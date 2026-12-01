@@ -24,6 +24,14 @@ const TRANSPORT_CONFIG_PATTERN = [
 
 const digest = (value: Buffer) => crypto.createHash('sha256').update(value).digest('base64url');
 
+const TRANSIENT_TRACE_HEADER = /(?:x-request-id|x-correlation-id|traceparent|tracestate|x-trace-id|x-b3-|x-amzn-trace-id)/i;
+
+const withoutTransientTraceHeaders = (value: Buffer) => {
+  const records = value.toString('latin1').split('\0');
+  const kept = records.filter((record) => !(/extraheader/i.test(record) && TRANSIENT_TRACE_HEADER.test(record)));
+  return kept.length === records.length ? value : Buffer.from(kept.join('\0'), 'latin1');
+};
+
 export interface TransportRevisionOptions {
   gitBinary?: string;
   execFileImpl?: (file: string, args: string[], options: ExecFileOptionsWithBufferEncoding) => Promise<{ stdout: Buffer }>;
@@ -77,7 +85,7 @@ export async function readEffectiveGitTransportRevision(directory: string, {
         throw error;
       }
     }
-    return digest(Buffer.concat([Buffer.from(configOutput), Buffer.from([0]), Buffer.from(checkoutConfigObjects)]));
+    return digest(Buffer.concat([withoutTransientTraceHeaders(Buffer.from(configOutput)), Buffer.from([0]), Buffer.from(checkoutConfigObjects)]));
   } catch {
     throw Object.assign(new Error('Effective Git transport configuration is unavailable'), {
       code: 'STALE_CONFIG',

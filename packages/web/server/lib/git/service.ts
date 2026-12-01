@@ -643,7 +643,7 @@ const readGitEntryMode = async (repoRoot: string, args: string[], repoPath: stri
   return null;
 };
 
-const resolveGitFileContext = async (directoryPath: string, git: SimpleGit, filePath: string | undefined, repoRootOverride: string | null = null) => {
+const resolveGitFileContext = async (directoryPath: string, git: SimpleGit, filePath: string | undefined, repoRootOverride: string | null = null, { allowDirectory = false }: { allowDirectory?: boolean } = {}) => {
   if (filePath === undefined) throw new TypeError('Git file path is required');
   const repoRoot = repoRootOverride || await resolveGitRepositoryRoot(directoryPath, git);
   const candidates = Array.from(new Set([
@@ -678,6 +678,14 @@ const resolveGitFileContext = async (directoryPath: string, git: SimpleGit, file
     if (worktreeEntry?.isDirectory()) {
       if (await fsp.lstat(path.join(absolutePath, '.git')).then(() => true, () => false)) {
         nestedRepository = true;
+      } else if (allowDirectory) {
+        return {
+          absolutePath,
+          repoPath,
+          repoRoot,
+          isSymbolicLink: false,
+          isSubmodule: false,
+        };
       } else {
         untrackedDirectory = true;
       }
@@ -3802,7 +3810,7 @@ export async function stageFiles<Paths>(directory: string, paths: Paths) {
   await withGitIndexMutationQueue(directory, async () => {
     const { directoryPath, directoryGit, repoRoot, git } = await createRepositoryGitContext(directory);
     const repoPaths = Array.from(new Set(await Promise.all(filePaths.map(async (filePath) => {
-      const fileContext = await resolveGitFileContext(directoryPath, directoryGit, filePath, repoRoot);
+      const fileContext = await resolveGitFileContext(directoryPath, directoryGit, filePath, repoRoot, { allowDirectory: true });
       return fileContext.repoPath;
     }))));
     validateRepositoryFilePaths(repoRoot, repoPaths);
@@ -3891,20 +3899,23 @@ export async function commit(directory: string, message: string, options: { file
         await git.add('.');
       } else if (requestedFiles.length > 0) {
         filesToCommit = Array.from(new Set(await Promise.all(requestedFiles.map(async (filePath) => {
-          const fileContext = await resolveGitFileContext(directoryPath, directoryGit, filePath, repoRoot);
+          const fileContext = await resolveGitFileContext(directoryPath, directoryGit, filePath, repoRoot, { allowDirectory: true });
           return fileContext.repoPath;
         }))));
 
         const stageFilesToCommit = requestedStageFiles
           ? Array.from(new Set(await Promise.all(requestedStageFiles.map(async (filePath) => {
-            const fileContext = await resolveGitFileContext(directoryPath, directoryGit, filePath, repoRoot);
+            const fileContext = await resolveGitFileContext(directoryPath, directoryGit, filePath, repoRoot, { allowDirectory: true });
             return fileContext.repoPath;
           }))))
           : null;
 
         const status = await git.status();
         const fileStatusByPath = new Map(status.files.map((file) => [file.path, file]));
-      filesToCommit = filesToCommit.filter((filePath) => fileStatusByPath.has(filePath));
+        const hasStatusUnder = (repoPath: string) => status.files.some((file) => (
+          file.path === repoPath || file.path.startsWith(`${repoPath}/`)
+        ));
+        filesToCommit = filesToCommit.filter((filePath) => hasStatusUnder(filePath));
 
         if (filesToCommit.length === 0) {
           throw new Error('No selected files are available to commit. Refresh git status and try again.');
@@ -3926,11 +3937,11 @@ export async function commit(directory: string, message: string, options: { file
         }
 
         const filesNeedingAdd = requestedStageFiles
-          ? (stageFilesToCommit || []).filter((filePath) => fileStatusByPath.has(filePath))
+          ? (stageFilesToCommit || []).filter((filePath) => hasStatusUnder(filePath))
           : filesToCommit.filter((filePath) => {
             const fileStatus = fileStatusByPath.get(filePath);
             if (!fileStatus) {
-              return false;
+              return hasStatusUnder(filePath);
             }
 
             const alreadyFullyStaged = fileStatus.index !== ' ' && fileStatus.working_dir === ' ';

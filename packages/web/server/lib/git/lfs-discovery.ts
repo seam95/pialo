@@ -450,10 +450,11 @@ export function discoverLfs({
       candidate: httpsCandidate(configured[1] ?? '', gitRemoteUrl),
     });
   } else if (gitRemote.kind === 'https') {
+    const base = gitRemote.endpoint.replace(/\/$/, '');
     endpoint = Object.freeze({
       status: 'resolved',
       source: 'git-remote',
-      candidate: httpsCandidate(`${gitRemote.endpoint}/info/lfs`, gitRemoteUrl),
+      candidate: httpsCandidate(`${base}${base.endsWith('.git') ? '' : '.git'}/info/lfs`, gitRemoteUrl),
     });
   } else if (needed) {
     endpoint = Object.freeze({
