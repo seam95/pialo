@@ -237,7 +237,7 @@ describe('ActivityScrollBox', () => {
         const scroller = host.querySelector<HTMLElement>('#history-box');
         expect(scroller).not.toBeNull();
         expect(scroller?.getAttribute('data-scrollable')).toBe('true');
-        expect(scroller?.className).toContain('max-h-[min(300px,36vh)]');
+        expect(scroller?.className).toContain('max-h-[min(540px,62vh)]');
         expect(scroller?.scrollTop).toBe(0);
         expect(host.querySelector('button[aria-label="Scroll to bottom"]')).toBeNull();
     });

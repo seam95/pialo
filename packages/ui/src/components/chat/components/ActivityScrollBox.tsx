@@ -91,9 +91,9 @@ export const ActivityScrollBox: React.FC<ActivityScrollBoxProps> = ({
 
     const waitingBlink = useWaitingBlink(Boolean(autoFollow && headerSummary));
 
-    const maxHeightClass = autoFollow
-        ? (isMobile ? 'max-h-[min(420px,56vh)]' : 'max-h-[min(540px,62vh)]')
-        : (isMobile ? 'max-h-[min(240px,34vh)]' : 'max-h-[min(300px,36vh)]');
+    const maxHeightClass = isMobile
+        ? 'max-h-[min(420px,56vh)]'
+        : 'max-h-[min(540px,62vh)]';
 
     return (
         <div className="relative min-w-0">
