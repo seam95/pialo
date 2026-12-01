@@ -819,9 +819,9 @@ client (`web/server/lib/session-drafts/DOCUMENTATION.md`); `useSessionDraftsStor
 reads them and reads again on `session-drafts-changed`. Every opened project
 draft has its own `workDraftId`, and the composer keys its text by
 `draft:<id>` (`workDraftComposerKey`), so two drafts in one folder never share
-text; `useSessionDraftPublishing` mirrors the open draft, attachments
-included, a moment after typing stops and at once when the composer leaves
-it. The draft in the composer keeps its row, selected, until it is sent (the
+text; `useSessionDraftPublishing` mirrors the open draft a moment after
+typing stops and at once when the composer leaves it, carrying only the
+attachments its text cites, the same set a send would take. The draft in the composer keeps its row, selected, until it is sent (the
 session's row takes its place) or thrown away. A draft the user empties is discarded
 (a reopened draft showing empty before its text is restored is not), sending
 discards it for good (`sendMessage`, `discard` with `final`, which also drops
@@ -1647,3 +1647,14 @@ anchored like a session doing so. A hidden list (the phone's while projects
 are reordered) keeps nothing. The sidebar never scrolled to a session the
 user opened or created, and still does not; the phone's drawer brings its
 row into view after the anchor (`scrollRequest`).
+
+### Why the stored draft keeps only the attachments its text cites
+
+Deleting an attachment chip removes the `[name]` text and nothing else, so
+the stored draft kept a file the composer no longer showed. Reopening it
+appended the citation back (`withMissingCitations`), so the row stayed in the
+list as "a draft with 1 attachment" and the chip returned. The send path
+already decided by the text (`attachmentsToSend`, which also covers inline
+comment screenshots), and the draft now stores exactly that set: removing the
+citation with all the text discards the draft, and removing it beside other
+text stores the text without the file.

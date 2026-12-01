@@ -5,7 +5,6 @@ import { toast } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { SessionDraftTooLargeError, useSessionDraftsStore } from '@/stores/useSessionDraftsStore';
 import type { AttachedFile } from '@/stores/types/sessionTypes';
-import { useInputStore } from '@/sync/input-store';
 import { useComposerTextEffect, type ComposerText } from './composerText';
 
 const PUBLISH_DEBOUNCE_MS = 700;
@@ -46,14 +45,14 @@ export function useSessionDraftPublishing(options: {
   confirmedMentionsRef: React.RefObject<Set<string>>;
   projectId: string | null;
   enabled: boolean;
+  attachmentsFor: (text: string) => readonly AttachedFile[];
 }): void {
-  const { identity, text, confirmedMentionsRef, projectId, enabled } = options;
+  const { identity, text, confirmedMentionsRef, projectId, enabled, attachmentsFor } = options;
   const { t } = useI18n();
   const tRef = React.useRef(t);
   React.useEffect(() => {
     tRef.current = t;
   }, [t]);
-  const attachments = useInputStore((state) => state.attachedFiles);
   const draftId = enabled ? workDraftIdOfComposerKey(identity?.sessionId) : null;
   const directory = identity?.directory ?? null;
   const pendingRef = React.useRef<{ snapshot: Snapshot; timer: ReturnType<typeof setTimeout> } | null>(null);
@@ -81,10 +80,12 @@ export function useSessionDraftPublishing(options: {
   useComposerTextEffect(text, (message) => {
     if (!draftId || !directory) return;
     const mentions = [...confirmedMentionsRef.current].filter((mention) => message.includes(`@${mention}`));
-    const snapshot: Snapshot = { draftId, directory, projectId, text: message, mentions, attachments };
+    const snapshot: Snapshot = {
+      draftId, directory, projectId, text: message, mentions, attachments: attachmentsFor(message),
+    };
     if (pendingRef.current) clearTimeout(pendingRef.current.timer);
     pendingRef.current = { snapshot, timer: setTimeout(flush, PUBLISH_DEBOUNCE_MS) };
-  }, [attachments, confirmedMentionsRef, directory, draftId, flush, projectId]);
+  }, [attachmentsFor, confirmedMentionsRef, directory, draftId, flush, projectId]);
 
   React.useEffect(() => flush, [draftId, flush]);
   const previousDraftIdRef = React.useRef<string | null>(draftId);

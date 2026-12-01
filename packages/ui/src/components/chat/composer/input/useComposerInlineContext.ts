@@ -4,7 +4,7 @@ import type { useComposerColumn } from './useComposerColumn';
 import React from 'react';
 import { useInputStore, type ComposerAddress } from '@/sync/input-store';
 import type { AttachedFile } from '@/stores/types/sessionTypes';
-import { getInlineCommentDraftKey, useInlineCommentDraftStore, type InlineCommentDraftTarget } from '@/stores/useInlineCommentDraftStore';
+import { getInlineCommentDraftKey, useInlineCommentDraftStore, EMPTY_INLINE_COMMENT_DRAFTS, type InlineCommentDraftTarget } from '@/stores/useInlineCommentDraftStore';
 import { attachmentsCitedIn } from '@/lib/attachmentIdentity';
 import { useMobileCommentComposerController } from '../../composer/comment/MobileCommentComposerContext';
 
@@ -36,16 +36,22 @@ export function useComposerInlineContext({
         [inlineDraftDirectory, inlineDraftSessionKey],
     );
 
-    const attachmentsToSend = React.useCallback((text: string): AttachedFile[] => {
-        const drafts = inlineDraftTarget ? useInlineCommentDraftStore.getState().getDrafts(inlineDraftTarget) : [];
-        const screenshots = new Set(drafts.flatMap((draft) => (draft.screenshot ? [draft.screenshot.toLowerCase()] : [])));
-        const cited = new Set(attachmentsCitedIn([text, ...drafts.map((draft) => draft.text)].join('\n'), attachedFiles));
-        return attachedFiles.filter((file) => cited.has(file) || screenshots.has(file.filename.toLowerCase()));
-    }, [attachedFiles, inlineDraftTarget]);
-
     const inlineDraftKey = inlineDraftTarget
         ? getInlineCommentDraftKey(activeRuntimeKey, inlineDraftTarget.directory, inlineDraftTarget.sessionKey)
         : null;
+
+    const drafts = useInlineCommentDraftStore(
+        React.useCallback(
+            (state) => (inlineDraftKey ? state.drafts[inlineDraftKey] ?? EMPTY_INLINE_COMMENT_DRAFTS : EMPTY_INLINE_COMMENT_DRAFTS),
+            [inlineDraftKey],
+        ),
+    );
+
+    const attachmentsToSend = React.useCallback((text: string): AttachedFile[] => {
+        const screenshots = new Set(drafts.flatMap((draft) => (draft.screenshot ? [draft.screenshot.toLowerCase()] : [])));
+        const cited = new Set(attachmentsCitedIn([text, ...drafts.map((draft) => draft.text)].join('\n'), attachedFiles));
+        return attachedFiles.filter((file) => cited.has(file) || screenshots.has(file.filename.toLowerCase()));
+    }, [attachedFiles, drafts]);
 
     const composerAddress = React.useMemo<ComposerAddress | null>(
         () => ({ inline: inlineDraftTarget, attachments: chatDraftIdentity }),
@@ -58,12 +64,7 @@ export function useComposerInlineContext({
         return () => useInputStore.getState().setComposerAddress(null);
     }, [columnPinned, composerAddress]);
 
-    const draftCount = useInlineCommentDraftStore(
-        React.useCallback(
-            (state) => inlineDraftKey ? (state.drafts[inlineDraftKey] ?? []).length : 0,
-            [inlineDraftKey]
-        )
-    );
+    const draftCount = drafts.length;
 
     const consumeDrafts = useInlineCommentDraftStore((state) => state.consumeDrafts);
 

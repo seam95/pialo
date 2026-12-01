@@ -20,7 +20,7 @@ import { useUserMessageHistory } from '@/sync/sync-context';
 
 type Dependencies = {
     sessionScope: Pick<ReturnType<typeof useComposerSessionScope>, 'activeRuntimeKey' | 'currentSessionDirectoryForSync' | 'currentDirectory' | 'isBtwActive' | 'btwSessionId' | 'currentSessionId' | 'chatDraftIdentity' | 'inputMode' | 'isBtwPanelVisible' | 'newSessionDraftOpen' | 'newSessionDraft' | 'draftCaretModeRef'>;
-    inlineContext: Pick<ReturnType<typeof useComposerInlineContext>, 'inlineDraftSessionKey'>;
+    inlineContext: Pick<ReturnType<typeof useComposerInlineContext>, 'inlineDraftSessionKey' | 'attachmentsToSend'>;
     historySearchState: Pick<ReturnType<typeof useComposerHistorySearchState>, 'promptHistorySearch' | 'setPromptHistorySearch' | 'setHistoryFocusPending'>;
     draftText: Pick<ReturnType<typeof useComposerDraftText>, 'setMessage' | 'currentChatDraftIdentityRef' | 'composerText' | 'confirmedMentionsRef' | 'initialDraftRef' | 'initialDraftIdentityRef' | 'setInputMode'>;
     editorState: Pick<ReturnType<typeof useComposerEditorState>, 'composerRef'>;
@@ -36,7 +36,7 @@ export function useComposerDraftHistory({
         currentSessionId, chatDraftIdentity, inputMode, isBtwPanelVisible, newSessionDraftOpen,
         newSessionDraft, draftCaretModeRef,
     } = sessionScope;
-    const { inlineDraftSessionKey } = inlineContext;
+    const { inlineDraftSessionKey, attachmentsToSend } = inlineContext;
     const { promptHistorySearch, setPromptHistorySearch, setHistoryFocusPending } = historySearchState;
     const {
         setMessage, currentChatDraftIdentityRef, composerText, confirmedMentionsRef, initialDraftRef,
@@ -168,6 +168,7 @@ export function useComposerDraftHistory({
         confirmedMentionsRef,
         projectId: newSessionDraftOpen ? newSessionDraft.selectedProjectId ?? null : null,
         enabled: newSessionDraftOpen && !currentSessionId,
+        attachmentsFor: attachmentsToSend,
     });
 
     return {
