@@ -16,6 +16,7 @@ import { primaryWorktreeRootFromGitDir, unsupportedRepositoryRootReason } from '
 import { resolveSshAuthSock } from './ssh-auth-sock.js';
 import { randomUUID } from 'crypto';
 import { worktreeBootstrapFailureMessage } from './worktree-bootstrap-storage.js';
+import { createWorktreeListMemory } from './worktree-registry.js';
 import { readIntegrateCheckoutMarker } from './integrate-checkouts.js';
 import { provideIntegrateGitPort } from './integrate-git-port.js';
 import type { SimpleGit, BranchSummary, FileStatusResult, RemoteWithRefs } from 'simple-git';
@@ -1606,13 +1607,21 @@ export const resolveWorktreeProjectContext = async (directory: string, options: 
   };
 };
 
-const listWorktreeEntries = async (directory: string) => {
+const worktreeListMemory = createWorktreeListMemory<WorktreePorcelainEntry>();
+
+type WorktreePorcelainEntry = ReturnType<typeof parseWorktreePorcelain>[number];
+
+const loadWorktreeEntries = async (directory: string) => {
   const rawResult = await runGitCommandOrThrow(
     directory,
     ['worktree', 'list', '--porcelain'],
     'Failed to list git worktrees'
   );
   return parseWorktreePorcelain(rawResult.stdout);
+};
+
+const listWorktreeEntries = async (directory: string) => {
+  return worktreeListMemory.resolve(directory, () => loadWorktreeEntries(directory));
 };
 
 const resolveWorktreeNameCandidates = (baseName: string) => {

@@ -2,6 +2,7 @@ import { registerFsRoutes } from '../fs/routes.js';
 import { createRipgrepResolver } from '../fs/ripgrep.js';
 import { registerEnvironmentRoutes } from '../environment/routes.js';
 import { registerGitRoutes } from '../git/routes.js';
+import { createDirectoryReachabilityGate } from '../directory-reachability/route-gate.js';
 import { deleteBranch, isGitRepository, removeWorktree } from '../git/service.js';
 import { registerSessionFoldersRoutes } from '../session-folders/routes.js';
 import { registerSessionDraftRoutes } from '../session-drafts/routes.js';
@@ -179,6 +180,7 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       findMessageByToolCall,
     });
 
+    app.use('/api/git', createDirectoryReachabilityGate());
     const gitWorktreeCreation = registerGitRoutes(app, {
       worktreeBootstrapStore,
       integrateSessions: integrateSessions ?? null,
