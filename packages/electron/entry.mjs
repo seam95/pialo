@@ -3,7 +3,9 @@ import { app, crashReporter, protocol } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import v8 from 'node:v8';
 import { enableMainProcessCompileCache } from './compile-cache.mjs';
+import { startIdleHeapTrim } from './idle-heap-trim.mjs';
 import { shouldIgnoreLoopbackConnectionLimit } from './startup-url-selection.mjs';
 import { configureDevDataDir } from './dev-data-dir.mjs';
 import { assignInjectedEnv } from '@pialo/web/server/lib/injected-env.js';
@@ -30,6 +32,8 @@ const plainChromeUserAgent = (userAgent) => String(userAgent || '')
 
 widenThreadPool();
 recordEarlyStartupMark('electron.entry');
+v8.setFlagsFromString('--no-sparkplug');
+startIdleHeapTrim();
 
 if (app.isPackaged) {
   registerPackagedExtensionHooks({
@@ -71,7 +75,7 @@ if (shouldIgnoreLoopbackConnectionLimit({
 // external: https://www.electronjs.org/docs/latest/api/command-line-switches#disable-renderer-backgrounding Keep agent tabs at foreground renderer priority while user tabs retain timer throttling.
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 if (!app.commandLine.hasSwitch('js-flags')) {
-  app.commandLine.appendSwitch('js-flags', '--max-semi-space-size=4');
+  app.commandLine.appendSwitch('js-flags', '--max-semi-space-size=4 --heap-growing-percent=50');
 }
 const devRemoteDebuggingPort = String(process.env.PIALO_ELECTRON_REMOTE_DEBUGGING_PORT || '').trim();
 if (isDev && /^\d+$/.test(devRemoteDebuggingPort)) {

@@ -97,6 +97,8 @@ Electron owns native windows, privileged IPC, desktop host credentials, SSH and 
 - Diagnostics persist the embedded server's console output through electron-log. Startup target diagnostics log origins only because paths and queries can contain credentials.
 - Renderer recovery counts crashes in a row, drops the saved layout on its safe-start reload, and eventually stops reloading. A short per-minute reload budget can reset between repeated layout-induced crashes and loop indefinitely; settings and the active chat remain intact.
 - Packaged HTML bypasses cache because it names versioned assets; otherwise a newly installed app can keep loading the previous UI. HMR startup clears HTTP cache because regenerated dependency filenames can change under the same immutable cache key. V8 bytecode caching remains independent of that HTTP cache.
+- The main process sets `--no-sparkplug` and starts the idle heap trim before the server graph loads, and the renderer's default `js-flags` carry both the 4 MB semi-space cap and the 50% heap growth cap. A command-line `--js-flags` replaces the renderer default; the main process reads V8 flags only from its real command line.
+- The idle trim never exposes a global `gc`. It absorbs undelivered GC records before deciding, and remembers the slack a trim could not return so it does not repeat against memory V8 keeps.
 - Unpackaged Dock branch badges take precedence over unread counts so worktree copies remain distinguishable. The window's development tape ignores pointer input and is reapplied on document readiness because inserted CSS lasts only until reload.
 
 ## Decisions
@@ -116,6 +118,18 @@ Otty registers no folder document type, so Launch Services has nothing to hand a
 ### Why a small renderer young generation
 
 Streaming turns create short-lived objects, and macOS compression keeps the renderer's peak footprint charged after V8 returns memory. The 4 MB semi-space cap reduces that retained footprint; an explicit command-line V8 configuration still wins for measurement.
+
+### Why the renderer heap grows by 50 percent and not 100
+
+V8 lets the old generation grow to about 2.3 times its last surviving size before marking again, so a turn on a 95 MB live heap leaves 225 to 240 MB of garbage to return, and macOS charges the pages that were compressed before the next collection. 50 caps the turn peak near 140 MB with no measurable renderer CPU cost; 25 costs about 17% more renderer CPU and `--memory-saver-mode` doubles it while peaking near 175 MB. A command-line `--js-flags` still replaces the default for measurement.
+
+### Why the main process runs without Sparkplug
+
+The main process hosts the server and spends its time waiting on file and socket I/O, so baseline-compiled code is a cost without a payoff: Sparkplug's machine code was about half of the main process's code space. `entry.mjs` sets `--no-sparkplug` with `v8.setFlagsFromString` before `main.mjs` loads its graph; V8 reads the flag each time it compiles a function, so the runtime setting covers every module after it. A command-line `--js-flags` still replaces the renderer default.
+
+### Why the main process trims its heap when it goes quiet
+
+Startup allocates in a burst that ends about 3 s in, and V8's memory reducer waits about 30 s before releasing it. On a machine that swaps, macOS compresses those pages first, and they stay charged to the process after V8 frees them. `idle-heap-trim.mjs` trims once GC has been quiet for 3 s, the collectable slack exceeds 16 MB, and 30 s have passed since the last trim. It takes `gc` from a throwaway `vm` context with `--expose-gc` turned on and off around it, so no global `gc` reaches the main context. The slack left after a trim is remembered as an unreturned baseline, so the timer does not spin every 30 s against memory V8 cannot give back.
 
 ### 菜单栏图标为什么保持静态
 
