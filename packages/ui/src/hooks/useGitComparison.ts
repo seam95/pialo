@@ -9,6 +9,7 @@ import {
   getGitRangeFileVersions,
 } from '@/lib/gitApi';
 import { useI18n } from '@/lib/i18n';
+import { requestGitRemoteRefRefresh } from '@/lib/gitRemoteRefRefresh';
 import { getRuntimeKey } from '@/lib/runtime-switch';
 import { useGitStore } from '@/stores/useGitStore';
 
@@ -44,6 +45,7 @@ export function useGitComparison(
   const sourceRef = useRef({ key, source, enabled });
   sourceRef.current = { key, source, enabled };
   const [result, setResult] = useState<ComparisonFiles | null>(null);
+  const [remoteRefRevision, setRemoteRefRevision] = useState(0);
   const generation = useRef(0);
 
   const read = useCallback(async (force: boolean) => {
@@ -75,9 +77,21 @@ export function useGitComparison(
   const refresh = useCallback(() => read(true), [read]);
 
   useEffect(() => {
+    if (!enabled || !directory) return;
+    const target = sourceRef.current.source;
+    if (!target || target.kind !== 'branch') return;
+    let cancelled = false;
+    void requestGitRemoteRefRefresh(directory, target.baseRef).then((outcome) => {
+      if (cancelled || !outcome.refreshed) return;
+      setRemoteRefRevision((value) => value + 1);
+    });
+    return () => { cancelled = true; };
+  }, [directory, enabled, key]);
+
+  useEffect(() => {
     void read(false);
     return () => { generation.current += 1; };
-  }, [read, revision]);
+  }, [read, revision, remoteRefRevision]);
 
   const current = result?.key === key ? result : null;
   const files = current?.status === 'ready' ? current.files : null;

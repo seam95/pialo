@@ -17,6 +17,7 @@ import { resolveSshAuthSock } from './ssh-auth-sock.js';
 import { randomUUID } from 'crypto';
 import { worktreeBootstrapFailureMessage } from './worktree-bootstrap-storage.js';
 import { createWorktreeListMemory } from './worktree-registry.js';
+import { createRemoteRefRefresher } from './refresh-remote-ref.js';
 import { readIntegrateCheckoutMarker } from './integrate-checkouts.js';
 import { provideIntegrateGitPort } from './integrate-git-port.js';
 import type { SimpleGit, BranchSummary, FileStatusResult, RemoteWithRefs } from 'simple-git';
@@ -2305,6 +2306,14 @@ export async function getGlobalIdentity() {
       sshCommand: null
     };
   }
+}
+
+const remoteRefRefresher = createRemoteRefRefresher({
+  run: (directory, args) => runGitCommand(directory, args),
+});
+
+export function refreshRemoteRef(directory: string, ref: string) {
+  return remoteRefRefresher.refresh(directory, ref);
 }
 
 export async function getRemoteUrl(directory: string, remoteName = 'origin') {

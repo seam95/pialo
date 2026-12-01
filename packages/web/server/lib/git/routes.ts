@@ -644,6 +644,24 @@ export function registerGitRoutes(app: Application, {
     return { isGitRepository: true, status: await getStatus(directory, { mode }) };
   });
 
+  app.post('/api/git/refresh-remote-ref', async (req, res) => {
+    const fields = fieldsOf(req.body);
+    const directory = isString(fields?.directory) ? fields.directory : '';
+    const ref = isString(fields?.ref) ? fields.ref : '';
+    if (!directory || !ref) {
+      return res.status(400).json({ code: 'INVALID_REQUEST', error: 'directory and ref are required' });
+    }
+    try {
+      res.set('Cache-Control', 'no-store');
+      return res.json(await (await getGitLibraries()).refreshRemoteRef(directory, ref));
+    } catch (error) {
+      return res.status(400).json({
+        code: 'INVALID_REQUEST',
+        error: error instanceof Error ? error.message : 'Failed to refresh the remote ref',
+      });
+    }
+  });
+
   app.get('/api/git/status', async (req, res) => {
     const { getStatus, isGitRepository, observeWorktreeTopology } = await getGitLibraries();
 
