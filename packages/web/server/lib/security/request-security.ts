@@ -41,6 +41,47 @@ export const allowsLocalDevOrigins = (env: NodeJS.ProcessEnv) => env.PIALO_ELECT
 export const isLocalDevClientOrigin = (origin: string) => /^https?:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin);
 
 const PACKAGED_FRAME_ANCESTORS = ['pialo-ui://app', 'capacitor://localhost', 'https://localhost'];
+const PACKAGED_CLIENT_CORS_ORIGINS = new Set(['pialo-ui://app', 'https://localhost']);
+const CLIENT_ALLOWED_HEADERS = 'Content-Type,Authorization,Accept,X-Requested-With,Cache-Control,X-Pialo-Directory,X-Pialo-Directory-Encoding,Ngrok-Skip-Browser-Warning,CF-Access-Client-Id,CF-Access-Client-Secret,X-Pialo-Surface,X-Pialo-Provider,X-Pialo-Model,X-Pialo-Part-Shells,X-Base-URL,X-Model,X-Language,X-Endpoint-Path,X-STT-API-Key';
+const HTTP_TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
+
+const requestedHeaderValue = (value: string | string[] | undefined) => {
+  const raw = Array.isArray(value) ? value.join(',') : String(value ?? '');
+  return raw.split(',').map((entry) => entry.trim()).filter(Boolean);
+};
+
+export interface ClientCorsOptions {
+  allowLocalDevOrigins?: boolean;
+}
+
+export const resolveClientCorsHeaders = (
+  req: Pick<SecurityRequest, 'headers'>,
+  { allowLocalDevOrigins = false }: ClientCorsOptions = {},
+) => {
+  const header = req.headers.origin;
+  const origin = String((Array.isArray(header) ? header[0] : header) ?? '').trim();
+  const allowedOrigin = PACKAGED_CLIENT_CORS_ORIGINS.has(origin)
+    || (allowLocalDevOrigins && isLocalDevClientOrigin(origin));
+  if (!allowedOrigin) return null;
+
+  let allowedHeaders = CLIENT_ALLOWED_HEADERS;
+  if (origin === 'pialo-ui://app') {
+    const requested = requestedHeaderValue(req.headers['access-control-request-headers']);
+    if (requested.length > 0 && requested.every((name) => name !== '*' && HTTP_TOKEN.test(name))) {
+      allowedHeaders = requested.join(',');
+    }
+  }
+
+  return {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Credentials': 'true',
+    'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
+    'Access-Control-Allow-Headers': allowedHeaders,
+    'Access-Control-Expose-Headers': 'x-next-cursor',
+    'Access-Control-Max-Age': '7200',
+    'Vary': 'Origin, Access-Control-Request-Headers',
+  };
+};
 const FRAME_ANCESTOR_SOURCE = /^(?:\*|https?:\/\/[a-z0-9.-]+(?::(?:\d{1,5}|\*))?)$/i;
 
 export const buildFrameAncestorsPolicy = ({ allowLocalDevOrigins = false, extra = '' }: FrameAncestorsOptions = {}) => {

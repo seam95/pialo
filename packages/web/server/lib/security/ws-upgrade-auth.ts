@@ -1,5 +1,7 @@
 import type { IncomingMessage } from 'node:http';
 
+import { hasRelayProvenance } from '../relay/provenance.js';
+
 import type { createTunnelAuth } from '../tunnels/tunnel-auth.js';
 import {
   isOpaqueOriginRequest,
@@ -59,7 +61,7 @@ export const authorizeWsUpgrade = async (
     return { ok: true, interactive: true };
   }
 
-  if (dependencies.uiAuthController?.enabled || req.headers['x-pialo-relay-connection']) {
+  if (dependencies.uiAuthController?.enabled || hasRelayProvenance(req) || req.headers['x-pialo-relay-connection']) {
     const token = await dependencies.uiAuthController?.ensureSessionToken(req, null);
     if (!token) return denied(401, 'UI authentication required');
     if (!await dependencies.isRequestOriginAllowed(securityRequest)) {

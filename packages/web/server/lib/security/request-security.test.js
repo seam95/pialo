@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { allowsLocalDevOrigins, buildFrameAncestorsPolicy, createRequestSecurityRuntime, isPasswordlessSocketOriginAllowed } from './request-security.js';
+import { allowsLocalDevOrigins, buildFrameAncestorsPolicy, createRequestSecurityRuntime, isPasswordlessSocketOriginAllowed, resolveClientCorsHeaders } from './request-security.js';
 
 const createRuntime = () => createRequestSecurityRuntime({
   readSettingsFromDiskMigrated: async () => ({}),
@@ -203,5 +203,56 @@ describe('request security runtime', () => {
     expect(destroyed).toBe(true);
     socket.destroy = () => { throw new Error('closed'); };
     expect(() => runtime.rejectWebSocketUpgrade(socket, 403, 'Denied')).not.toThrow();
+  });
+});
+
+describe('desktop client CORS preflight', () => {
+  const request = (headers) => ({ headers });
+
+  test('echoes validated request headers for the packaged desktop origin', () => {
+    const resolved = resolveClientCorsHeaders(request({
+      origin: 'pialo-ui://app',
+      'access-control-request-headers': 'X-Custom-One, X-Pialo-Surface, Authorization',
+    }));
+
+    expect(resolved).toMatchObject({
+      'Access-Control-Allow-Origin': 'pialo-ui://app',
+      'Access-Control-Allow-Headers': 'X-Custom-One,X-Pialo-Surface,Authorization',
+      'Access-Control-Allow-Credentials': 'true',
+      Vary: 'Origin, Access-Control-Request-Headers',
+    });
+    expect(resolved?.['Access-Control-Allow-Methods']).toContain('OPTIONS');
+  });
+
+  test('falls back to the default header list for wildcards, invalid tokens and missing requests', () => {
+    const fallback = resolveClientCorsHeaders(request({ origin: 'pialo-ui://app' }))?.['Access-Control-Allow-Headers'];
+    expect(fallback).toContain('X-Pialo-Directory');
+    expect(fallback).toContain('X-STT-API-Key');
+
+    for (const requested of ['*', 'X-One, bad header', 'X-One,\u0000bad', 'X-One, *']) {
+      const resolved = resolveClientCorsHeaders(request({
+        origin: 'pialo-ui://app',
+        'access-control-request-headers': requested,
+      }));
+      expect(resolved?.['Access-Control-Allow-Headers']).toBe(fallback);
+    }
+  });
+
+  test('does not echo custom headers for other packaged or development origins', () => {
+    const packaged = resolveClientCorsHeaders(request({
+      origin: 'https://localhost',
+      'access-control-request-headers': 'X-Custom-One',
+    }));
+    expect(packaged?.['Access-Control-Allow-Headers']).toContain('X-Pialo-Directory');
+    expect(packaged?.['Access-Control-Allow-Headers']).not.toBe('X-Custom-One');
+
+    expect(resolveClientCorsHeaders(request({ origin: 'http://localhost:5173' }))).toBeNull();
+    const dev = resolveClientCorsHeaders(request({ origin: 'http://localhost:5173' }), { allowLocalDevOrigins: true });
+    expect(dev?.['Access-Control-Allow-Origin']).toBe('http://localhost:5173');
+  });
+
+  test('answers nothing for unknown origins', () => {
+    expect(resolveClientCorsHeaders(request({ origin: 'https://evil.example' }))).toBeNull();
+    expect(resolveClientCorsHeaders(request({}))).toBeNull();
   });
 });

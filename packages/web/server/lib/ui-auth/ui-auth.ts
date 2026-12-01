@@ -3,9 +3,11 @@ import type { IncomingMessage } from 'node:http';
 import type { Request, Response, NextFunction, RequestHandler } from '../shared/http-contracts.js';
 import type { BearerRequest, ClientInput, CreatedClient, RemoteClient } from '../client-auth/contracts.js';
 import type { PasskeyOptions } from './ui-passkeys.js';
+import { hasRelayProvenance } from '../relay/provenance.js';
+import { rateLimitKey } from '../security/client-address.js';
 
 type AuthRequest = Pick<IncomingMessage, 'headers' | 'method' | 'url'> & Partial<Pick<Request, 'query' | 'originalUrl' | 'baseUrl' | 'path' | 'secure'>>;
-const isRelayed = (req: AuthRequest) => Boolean(req.headers['x-pialo-relay-connection']);
+const isRelayed = (req: AuthRequest) => hasRelayProvenance(req);
 type CookieResponse = { setHeader: (name: string, value: string) => void } | null;
 
 export interface ClientAuthentication {
@@ -119,22 +121,7 @@ let rateLimitCleanupTimer: ReturnType<typeof setInterval> | null = null;
 
 const rateLimitLocks = new Map<string, Promise<boolean>>();
 
-const getClientIp = (req: Request) => {
-  const ip = req.ip || req.socket?.remoteAddress;
-  if (ip) {
-    if (ip.startsWith('::ffff:')) {
-      return ip.substring(7);
-    }
-    return ip;
-  }
-  return null;
-};
-
-const getRateLimitKey = (req: Request) => {
-  const ip = getClientIp(req);
-  if (ip) return ip;
-  return 'rate-limit:no-ip';
-};
+const getRateLimitKey = (req: Request) => rateLimitKey(req, 'rate-limit:no-ip');
 
 const getRateLimitConfig = (key: string) => {
   if (key === 'rate-limit:no-ip') {

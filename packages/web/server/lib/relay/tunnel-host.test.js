@@ -6,6 +6,7 @@ import { gunzipSync } from 'node:zlib';
 
 import { createFrameDecryptor, createFrameEncryptor } from './e2ee.js';
 import { createTunnelHost, isAllowedRelayWebSocketPath } from './tunnel-host.js';
+import { consumeRelayProof, hasRelayProvenance, RELAY_PROOF_HEADER } from './provenance.js';
 import {
   chunkPayload,
   createOutboundFrameBatcher,
@@ -27,6 +28,7 @@ const startLoopback = () =>
         requests.push({
           method: req.method,
           url: req.url,
+          headers: req.headers,
           body: Buffer.concat(chunks).toString('utf8'),
         });
         res.writeHead(200, { 'content-type': 'application/json' });
@@ -90,6 +92,11 @@ describe('tunnel-host HTTP body forwarding', () => {
     expect(loopback.requests[0].method).toBe('POST');
     expect(loopback.requests[0].body).toBe('alphabeta');
     expect(sentFrames.some((f) => f.frameType === TunnelFrameType.StreamEnd)).toBe(true);
+
+    const provenRequest = { headers: { ...loopback.requests[0].headers } };
+    expect(provenRequest.headers[RELAY_PROOF_HEADER]).toBeTypeOf('string');
+    consumeRelayProof(provenRequest);
+    expect(hasRelayProvenance(provenRequest)).toBe(true);
     await loopback.stop();
   });
 
@@ -305,8 +312,10 @@ describe('tunnel-host response compression', () => {
 describe('relay host WebSocket forwarding', () => {
   test('opens the Pi WebSocket locally and forwards text frames both ways', async () => {
     const server = http.createServer();
+    let dialedHeaders = null;
     const wss = new WebSocketServer({ server });
     wss.on('connection', (socket, request) => {
+      dialedHeaders = request.headers;
       socket.send(JSON.stringify({ channel: 'server.welcome', path: request.url }));
       socket.on('message', (data) => socket.send(String(data)));
     });
@@ -344,6 +353,10 @@ describe('relay host WebSocket forwarding', () => {
       channel: 'server.welcome',
       path: '/api/pi/ws?client=e2e&protocol=1',
     });
+    const provenUpgrade = { headers: { ...dialedHeaders } };
+    expect(provenUpgrade.headers[RELAY_PROOF_HEADER]).toBeTypeOf('string');
+    consumeRelayProof(provenUpgrade);
+    expect(hasRelayProvenance(provenUpgrade)).toBe(true);
     sentFrames.length = 0;
 
     await host.handleFrame(encodeTunnelFrame(

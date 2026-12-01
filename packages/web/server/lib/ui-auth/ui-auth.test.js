@@ -2,6 +2,7 @@ import { afterAll, describe, expect, it } from 'bun:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { consumeRelayProof, relayProofHeaders } from '../relay/provenance.js';
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pialo-ui-auth-test-'));
 process.env.PIALO_DATA_DIR = dataDir;
@@ -549,5 +550,60 @@ describe('ui auth login rate limit', () => {
     } finally {
       auth.dispose();
     }
+  });
+
+  it('follows a trusted proxy chain instead of the direct peer when hops are configured', async () => {
+    process.env.PIALO_TRUSTED_PROXY_HOPS = '1';
+    try {
+      const createUiAuth = await loadCreateUiAuth();
+      const auth = createUiAuth({ password: 'secret' });
+      const attempt = async (clientIp) => {
+        const req = {
+          method: 'POST',
+          ip: '127.0.0.1',
+          socket: { remoteAddress: '127.0.0.1' },
+          headers: { host: '127.0.0.1:3000', 'x-forwarded-for': clientIp },
+          body: { password: 'wrong' },
+        };
+        const res = createResponse();
+        await auth.handleSessionCreate(req, res);
+        return res.statusCode;
+      };
+
+      const repeated = [];
+      for (let index = 0; index < 11; index += 1) repeated.push(await attempt('198.51.100.21'));
+      expect(repeated.slice(0, 10)).toEqual(Array(10).fill(401));
+      expect(repeated[10]).toBe(429);
+
+      const otherClient = [];
+      for (let index = 0; index < 11; index += 1) otherClient.push(await attempt('198.51.100.22'));
+      expect(otherClient.slice(0, 10)).toEqual(Array(10).fill(401));
+      expect(otherClient[10]).toBe(429);
+    } finally {
+      delete process.env.PIALO_TRUSTED_PROXY_HOPS;
+    }
+  });
+
+  it('shares one login bucket for requests proven to arrive through the relay', async () => {
+    const createUiAuth = await loadCreateUiAuth();
+    const auth = createUiAuth({ password: 'secret' });
+    const attempt = async (forwardedFor) => {
+      const req = {
+        method: 'POST',
+        ip: '127.0.0.1',
+        socket: { remoteAddress: '127.0.0.1' },
+        headers: { host: '127.0.0.1:3000', 'x-forwarded-for': forwardedFor, ...relayProofHeaders() },
+        body: { password: 'wrong' },
+      };
+      consumeRelayProof(req);
+      const res = createResponse();
+      await auth.handleSessionCreate(req, res);
+      return res.statusCode;
+    };
+
+    const statuses = [];
+    for (let index = 0; index < 11; index += 1) statuses.push(await attempt(`198.51.100.${100 + index}`));
+    expect(statuses.slice(0, 10)).toEqual(Array(10).fill(401));
+    expect(statuses[10]).toBe(429);
   });
 });

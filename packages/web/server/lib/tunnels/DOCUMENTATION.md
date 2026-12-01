@@ -31,7 +31,7 @@ In enterprise mode (`../enterprise-mode.js`) no tunnel starts at all: Cloudflare
   unsupported port; saved defaults apply only to modes listing that port.
 - Request fields remain unchecked until normalization. An explicit own
   `configPath` overrides defaults even when its value is undefined.
-- Tunnel-locality checks account for forwarded client addresses even when the Host header says localhost. Tailscale passes Host through, so a remote caller can choose it; forwarded non-loopback addresses can only reduce trust. Login rate-limit buckets use Express's trusted-proxy resolution.
+- Tunnel-locality checks account for forwarded client addresses even when the Host header says localhost. Tailscale passes Host through, so a remote caller can choose it; forwarded non-loopback addresses can only reduce trust. Connect rate-limit buckets use the connection peer, follow `x-forwarded-for` only behind `PIALO_TRUSTED_PROXY_HOPS` trusted hops, and collapse proven relay requests into one bucket.
 
 ## TypeScript boundaries
 

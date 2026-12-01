@@ -3,6 +3,7 @@ import type { IncomingMessage } from 'node:http';
 import { describe, expect, test } from 'vitest';
 
 import { authorizeWsUpgrade, type WsUpgradeAuthDependencies, type WsUpgradeTunnelAuth } from './ws-upgrade-auth.js';
+import { consumeRelayProof, relayProofHeaders } from '../relay/provenance.js';
 
 // SAFETY: the guard reads only headers and the socket from an upgrade request.
 const request = (headers: Record<string, string> = {}): IncomingMessage => ({
@@ -101,7 +102,8 @@ describe('WebSocket upgrade authorization', () => {
   });
 
   test('checks client credentials for relayed upgrades with UI passwords disabled', async () => {
-    const relayed = request({ 'x-pialo-relay-connection': 'fixture-connection' });
+    const relayed = request({ ...relayProofHeaders() });
+    consumeRelayProof(relayed);
     await expect(authorize(relayed, {
       uiAuthController: { enabled: false, ensureSessionToken: async () => null },
     })).resolves.toMatchObject({ ok: false, statusCode: 401 });

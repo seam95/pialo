@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTunnelAuth } from './tunnel-auth.js';
+import { consumeRelayProof, relayProofHeaders } from '../relay/provenance.js';
 
 const request = (cookie, ip = '203.0.113.10') => ({
   headers: { host: 'tunnel.example.com', cookie, 'x-forwarded-proto': 'https' },
@@ -106,5 +107,64 @@ describe('tunnel authentication lifecycle', () => {
     expect(() => auth.getTunnelSessionFromRequest(request('pl_tunnel_session=%'))).toThrow(URIError);
     expect(auth.getTunnelSessionFromRequest(request('constructor=value; toString=other'))).toBeNull();
     expect(auth.getTunnelSessionFromRequest(request('pl_tunnel_session=constructor'))).toBeNull();
+  });
+});
+
+describe('tunnel connect rate limiting', () => {
+  const attempt = (auth, { ip = '203.0.113.10', forwardedFor, proof = false } = {}) => {
+    const req = request('', ip);
+    if (forwardedFor) req.headers['x-forwarded-for'] = forwardedFor;
+    if (proof) {
+      Object.assign(req.headers, relayProofHeaders());
+      consumeRelayProof(req);
+    }
+    return auth.exchangeBootstrapToken({
+      req,
+      res: response(),
+      token: 'invalid-bootstrap-token',
+      sessionTtlMs: 60_000,
+    });
+  };
+
+  afterEach(() => {
+    delete process.env.PIALO_TRUSTED_PROXY_HOPS;
+  });
+
+  it('locks out a peer that rotates X-Forwarded-For values without a trusted proxy', () => {
+    const auth = activeAuth();
+    const results = [];
+    for (let index = 0; index < 21; index += 1) {
+      results.push(attempt(auth, { forwardedFor: `198.51.100.${index}` }));
+    }
+    expect(results.slice(0, 20).every((result) => result.reason === 'inactive')).toBe(true);
+    expect(results[20]).toMatchObject({ ok: false, reason: 'rate-limited' });
+  });
+
+  it('keys attempts on the client address reported by a trusted proxy chain', () => {
+    process.env.PIALO_TRUSTED_PROXY_HOPS = '1';
+    const auth = activeAuth();
+    const results = [];
+    for (let index = 0; index < 21; index += 1) {
+      results.push(attempt(auth, {
+        ip: '127.0.0.1',
+        forwardedFor: '198.51.100.31',
+      }));
+    }
+    expect(results.slice(0, 20).every((result) => result.reason === 'inactive')).toBe(true);
+    expect(results[20]).toMatchObject({ ok: false, reason: 'rate-limited' });
+  });
+
+  it('puts every proven relay client into the same bucket', () => {
+    const auth = activeAuth();
+    const results = [];
+    for (let index = 0; index < 21; index += 1) {
+      results.push(attempt(auth, {
+        ip: '127.0.0.1',
+        forwardedFor: `198.51.100.${200 + index}`,
+        proof: true,
+      }));
+    }
+    expect(results.slice(0, 20).every((result) => result.reason === 'inactive')).toBe(true);
+    expect(results[20]).toMatchObject({ ok: false, reason: 'rate-limited' });
   });
 });

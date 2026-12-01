@@ -31,6 +31,15 @@ policy.
   HTTP headers and the stored `publicOrigin` retain string validation at use.
 - Origin decisions return either a boolean immediately or a promise when
   reading settings. Upgrade consumers must support both forms.
+- Rate-limit keys start from the real connection peer. `x-forwarded-for` is
+  consulted only when `PIALO_TRUSTED_PROXY_HOPS` is set and the peer is a
+  loopback or private proxy, moving from the right. A request proven to come
+  through the relay shares one bucket regardless of its forwarded chain.
+- CORS preflight answers only `pialo-ui://app`, `https://localhost` and, in
+  development, loopback UI origins. The desktop origin echoes request headers
+  that pass the RFC 9110 token rule and refuses `*`; every other allowed origin
+  receives the fixed app header list. `Vary` always names both `Origin` and
+  `Access-Control-Request-Headers`.
 - Forwarded-host and host arrays use their first entry. Empty arrays still fail
   instead of becoming an absent header. Malformed cookie escapes return their
   raw value.
