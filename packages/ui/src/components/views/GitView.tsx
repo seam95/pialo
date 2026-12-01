@@ -967,7 +967,7 @@ export const GitView: React.FC<GitViewProps> = ({ isActive }) => {
     };
   }, [isActive, changeEntries, gitDirectory, git, prefetchDiffs, stagedChangeEntries, visibleChangePaths]);
 
-  const handleCommit = async (options: { origin?: HTMLElement } = {}) => {
+  const handleCommit = async () => {
     if (!gitDirectory) return;
     if (!commitMessage.trim()) {
       toast.error(t('gitView.toast.enterCommitMessage'));
@@ -988,7 +988,7 @@ export const GitView: React.FC<GitViewProps> = ({ isActive }) => {
         stageFiles: [],
       });
       bumpIndexRevision(gitDirectory);
-      commitCelebration.committed(commit.summary, options);
+      commitCelebration.committed(commit.summary);
       setCommitMessage('');
       clearGeneratedHighlights();
       await refreshAfterGitAction(() => setIntegrateRefreshKey((v) => v + 1));
@@ -2038,7 +2038,7 @@ export const GitView: React.FC<GitViewProps> = ({ isActive }) => {
                         onInsertHighlights={handleInsertHighlights}
                         onGenerateMessage={() => undefined}
                         isGeneratingMessage={isGeneratingMessage}
-                        onCommit={(origin) => handleCommit({ origin })}
+                        onCommit={() => handleCommit()}
                         commitAction={commitAction}
                         hasPendingIndexMutation={hasPendingIndexMutation}
                         onOpenGitmojiPicker={() => setIsGitmojiPickerOpen(true)}

@@ -4,7 +4,6 @@ import { AppStartupOverlay } from '@/components/ui/AppStartupOverlay';
 import { MainLayout } from '@/components/layout/MainLayout';
 import { AppLinkConfirmDialog } from '@/components/chat/AppLinkConfirmDialog';
 import { GlobalQuestionDialogs } from '@/components/layout/GlobalQuestionDialogs';
-import { FireworksProvider } from '@/contexts/FireworksContext';
 import { AppToaster } from '@/apps/AppToaster';
 import { toast } from '@/components/ui';
 import { Button } from '@/components/ui/button';
@@ -795,25 +794,23 @@ function App({ apis }: AppProps) {
     <ErrorBoundary>
       <SyncProvider key={runtimeEndpointEpoch} sdk={piClient} directory={currentDirectory || ''}>
         <RuntimeAPIProvider apis={apis}>
-          <FireworksProvider>
-              <TooltipProvider delayDuration={300} skipDelayDuration={150}>
-                <div className={isDesktopRuntime ? 'h-full text-foreground bg-transparent' : 'h-full text-foreground bg-background'}>
-                  <SyncAppEffects backgroundWorkEnabled />
-                  <ProjectConfigErrorToast />
-                  <MainLayout />
-                  {/* Unmounted, not faded: the shell under it is ready, and a
-                      fade only delays the moment it is seen. */}
-                  {isDesktopRuntime && !(bootOutcomeKnown && bootViewIsMain) ? <AppStartupOverlay ready={false} /> : null}
-                  <AppToaster />
-                  <AppLinkConfirmDialog />
-                  <GlobalQuestionDialogs />
-                  <AboutDialogWrapper />
-                  {showMemoryDebug && (
-                    <MemoryDebugPanelLoader onClose={() => setShowMemoryDebug(false)} />
-                  )}
-                </div>
-              </TooltipProvider>
-          </FireworksProvider>
+          <TooltipProvider delayDuration={300} skipDelayDuration={150}>
+            <div className={isDesktopRuntime ? 'h-full text-foreground bg-transparent' : 'h-full text-foreground bg-background'}>
+              <SyncAppEffects backgroundWorkEnabled />
+              <ProjectConfigErrorToast />
+              <MainLayout />
+              {/* Unmounted, not faded: the shell under it is ready, and a
+                  fade only delays the moment it is seen. */}
+              {isDesktopRuntime && !(bootOutcomeKnown && bootViewIsMain) ? <AppStartupOverlay ready={false} /> : null}
+              <AppToaster />
+              <AppLinkConfirmDialog />
+              <GlobalQuestionDialogs />
+              <AboutDialogWrapper />
+              {showMemoryDebug && (
+                <MemoryDebugPanelLoader onClose={() => setShowMemoryDebug(false)} />
+              )}
+            </div>
+          </TooltipProvider>
         </RuntimeAPIProvider>
       </SyncProvider>
     </ErrorBoundary>

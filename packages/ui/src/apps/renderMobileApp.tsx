@@ -5,7 +5,6 @@ import '@/styles/katex-css';
 import '@/index.css';
 import '@/lib/debug';
 import { DiffWorkerProvider } from '@/contexts/DiffWorkerProvider';
-import { FireworksProvider } from '@/contexts/FireworksContext';
 import { ThemeProvider } from '@/components/providers/ThemeProvider';
 import { ThemeSystemProvider } from '@/contexts/ThemeSystemContext';
 import type { RuntimeAPIs } from '@/lib/api/types';
@@ -32,7 +31,7 @@ export function renderMobileApp(apis: RuntimeAPIs) {
     throw new Error('Root element not found');
   }
 
-  const app = <FireworksProvider><MobileApp apis={apis} /></FireworksProvider>;
+  const app = <MobileApp apis={apis} />;
 
   createRoot(rootElement).render(
     <StrictMode>

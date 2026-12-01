@@ -792,7 +792,7 @@ export const MobileChangesPane: React.FC<MobileChangesPaneProps> = ({ rootDirect
     setGeneratedHighlights([]);
   }, []);
 
-  const handleCommit = async (options: { origin?: HTMLElement } = {}) => {
+  const handleCommit = async () => {
     if (!currentDirectory) return;
     if (!commitMessage.trim()) {
       toast.error(t('gitView.toast.enterCommitMessage'));
@@ -808,7 +808,7 @@ export const MobileChangesPane: React.FC<MobileChangesPaneProps> = ({ rootDirect
     try {
       if (!git.createGitCommit) throw new Error('Git commit is unavailable on this runtime');
       const commit = await git.createGitCommit(currentDirectory, commitMessage.trim(), { files: filesToCommit });
-      commitCelebration.committed(commit.summary, { origin: options.origin });
+      commitCelebration.committed(commit.summary);
       setCommitMessage('');
       setGeneratedHighlights([]);
       await refreshStatusAndBranches(false);
@@ -1203,7 +1203,7 @@ export const MobileChangesPane: React.FC<MobileChangesPaneProps> = ({ rootDirect
                   type="button"
                   variant="default"
                   size="sm"
-                  onClick={(event) => void handleCommit({ origin: event.currentTarget })}
+                  onClick={() => void handleCommit()}
                   disabled={!commitMessage.trim() || stagedChangeEntries.length === 0 || commitAction !== null}
                   aria-label={t('gitView.commit.commitAria')}
                   style={{ touchAction: 'manipulation' }}

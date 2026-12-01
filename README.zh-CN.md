@@ -61,9 +61,8 @@ bun run electron:build --dir --publish never
 ## 致谢
 
 - [Pi](https://github.com/earendil-works/pi) 提供编码 agent 运行时。
-- [Pierre](https://pierrejs-docs.vercel.app/) 提供 diff 查看器和语法高亮。
+- [Pierre](https://diffs.com) 提供 diff 查看器和语法高亮。
 - [T3 Code](https://github.com/pingdotgg/t3code) 团队为 [libghostty-vt](https://github.com/ghostty-org/ghostty) 提供浏览器适配器，我们的终端构建在其上。
-- [Yulia Ivashko](https://github.com/yulia-ivashko) 构建了每次成功 push 时播放的烟花庆祝动画。
 - 所有贡献代码、报告 bug 或分享想法的人。
 
 ## 许可证

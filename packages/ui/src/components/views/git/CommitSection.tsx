@@ -17,7 +17,7 @@ interface CommitSectionProps {
   onInsertHighlights: (highlights: string[]) => void;
   onGenerateMessage: () => void;
   isGeneratingMessage: boolean;
-  onCommit: (origin?: HTMLElement) => void;
+  onCommit: () => void;
   commitAction: CommitAction;
   hasPendingIndexMutation?: boolean;
   onOpenGitmojiPicker: () => void;
@@ -112,7 +112,7 @@ export const CommitSection: React.FC<CommitSectionProps> = ({
             <Button
               size="sm"
               variant="outline"
-              onClick={(event) => onCommit(event.currentTarget)}
+              onClick={() => onCommit()}
               disabled={!canCommit || isGeneratingMessage}
               className="commit-actions__btn whitespace-nowrap"
               aria-label={t('gitView.commit.commitAria')}

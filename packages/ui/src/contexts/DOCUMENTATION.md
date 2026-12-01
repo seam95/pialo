@@ -2,7 +2,7 @@
 
 ## Ownership
 
-This module owns React providers for runtime APIs, cached file reads, theme preferences, diff worker pools, and fireworks. Runtime adapters own platform I/O. Theme parsing, palettes, and CSS generation belong to `../lib/theme`; persistence owns settings synchronization.
+This module owns React providers for runtime APIs, cached file reads, theme preferences, and diff worker pools. Runtime adapters own platform I/O. Theme parsing, palettes, and CSS generation belong to `../lib/theme`; persistence owns settings synchronization.
 
 ## Invariants
 
@@ -22,7 +22,6 @@ This module owns React providers for runtime APIs, cached file reads, theme pref
 - The provider creates a pool's workers together before handing the first one to Pierre. If worker creation throws, the provider terminates the workers already created for that attempt. This avoids rejecting a worker setup request before Pierre starts awaiting it.
 - Worker initialization and theme update failures are logged at the provider boundary. Pierre can fall back to rendering on the main thread when a worker fails to initialize.
 - The idle warm-up loads the diff pools and the chat highlights engine as optional work. Every rejection is caught and logged at the provider, because an idle callback that leaves a rejected import unhandled fails the whole page's error reporting.
-- Fireworks calls without a mounted overlay are no-ops, allowing Mini Chat and other consumers to use the same hook without displaying celebrations.
 
 ## Decisions
 

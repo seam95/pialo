@@ -61,9 +61,8 @@ The packaged desktop application reads `PIALO_UPDATER_URL`, `PIALO_RELAY_URL`, `
 ## Acknowledgments
 
 - [Pi](https://github.com/earendil-works/pi) for the coding agent runtime
-- [Pierre](https://pierrejs-docs.vercel.app/) for the diff viewer and syntax highlighting
+- [Pierre](https://diffs.com) for the diff viewer and syntax highlighting
 - The [T3 Code](https://github.com/pingdotgg/t3code) team for their browser adapter for [libghostty-vt](https://github.com/ghostty-org/ghostty), which our terminal is built on
-- [Yulia Ivashko](https://github.com/yulia-ivashko), who built the firework celebration that plays on every successful push
 - Everyone who contributed code, reported bugs, or shared ideas
 
 ## License
