@@ -76,3 +76,25 @@ test('a session moved to another directory renders there at once', () => {
   // it had the chat read the session back into the directory it left.
   expect(rendered.slice(1).every((shown) => shown.sessionId === 'ses_a' && shown.directory === '/repo')).toBe(true);
 });
+
+test('a run of switches ends on the last target and never falls back', () => {
+  const rendered = renderSelections([
+    { sessionId: 'ses_a', directory: '/repo' },
+    { sessionId: 'ses_b', directory: '/repo' },
+    { sessionId: 'ses_c', directory: '/repo' },
+  ]);
+
+  expect(rendered.at(-1)).toBe('ses_c');
+  const lastIndexA = rendered.lastIndexOf('ses_a');
+  const lastIndexC = rendered.lastIndexOf('ses_c');
+  expect(lastIndexC).toBeGreaterThan(lastIndexA);
+});
+
+test('clearing the selection never commits a stale session', () => {
+  const rendered = renderSelections([
+    { sessionId: 'ses_a', directory: '/repo' },
+    { sessionId: null, directory: null },
+  ]);
+
+  expect(rendered.at(-1)).toBeNull();
+});

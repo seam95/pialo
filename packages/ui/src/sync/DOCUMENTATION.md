@@ -144,6 +144,10 @@ streamed; its own `start` names the end.
 
 ## Decisions
 
+### Why a starving session switch commits after 300 ms
+
+The chat column renders the session `useDeferredValue` last settled on. While another session streams, every store update is urgent and restarts the interruptible transition, so React only commits the target when its own expiration fires, about five seconds later. The column measures how long the deferred value has been behind and returns the target once that reaches 300 ms, which the same render path cannot be interrupted. A quiet switch settles well inside the window, so it keeps the smooth transition; a cleared selection is never forced, because the empty column has nothing to protect.
+
 ### Why the pipeline batches events before the reducer runs
 
 A streaming turn produces many small Pi events. Reducing each one separately

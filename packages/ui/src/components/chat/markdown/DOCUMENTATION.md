@@ -81,6 +81,10 @@ split avoids running a full-text lexer whose result static rendering discards.
 
 Disabling HTML and character references in the parser preserves typed characters in prose, code and formulas. Escaping the source makes entities appear literally in code and can break formulas.
 
+### Why a settled block reuses its parse and a mutable tree does not
+
+Streamdown parses each block's Markdown into a syntax tree and then renders it. A row that scrolls out of the virtual window unmounts and parses its block again when it returns, so `bun-patches/streamdown@2.7.1.patch` keeps the last 400 trees (or 1,000,000 characters) per processor and returns the same tree for the same text. The cache is skipped when `urlTransform`, `allowElement`, `allowedElements`, `disallowedElements` or `skipHtml` is set, because those options rewrite the tree in place and a cached tree would come back already rewritten. Carry the patch over on a Streamdown bump; without it the cache silently disappears and scroll-back parses every block again.
+
 ### Why lazy renderers and not eager Markdown imports
 
 Mermaid brings ELK and about 1.6 MB of script, so the first diagram loads it while the source remains visible; a later diagram retries a failed load. UI blocks load on first use with a code fallback, and command blocks load their session-sync dependency only when needed.

@@ -97,6 +97,10 @@ Transform motion and sticky-header handover remain governed by
   The held rows only grow while the selection lasts, so an end in the list's header or footer, which is in no row, releases nothing. A collapsed selection releases them all.
 - **A Mermaid diagram lets the wheel through.** The diagram once stopped a plain wheel at its host, and the timeline's gesture handler never heard it: a reader who scrolled up over a diagram stayed in follow, and the next change to the content pulled them back to the end. The diagram's viewer zooms only on a modified wheel and stops that one itself.
 
+### Why the DOM reorder keeps the heaviest rows in place
+
+When rows move in the list's data order, LegendList reorders the DOM. A plain longest-increasing-subsequence keeps the most rows still but counts each row the same, so a 2,000-node row moves as readily as a one-node spacer and the move recalculates style for everything under it. `bun-patches/@legendapp%2Flist@3.7.2.patch` weights each row by its subtree size and keeps the heaviest increasing subsequence instead, and gives a row holding the current text selection a weight far above any subtree so the selection cannot break. It applies only to containers that support `moveBefore`, are connected, and hold at most 200 rows; elsewhere the library's own `findLIS` runs. The final DOM order is the same either way.
+
 ### Why the follow draws its own glide
 
 The follow used to issue a native smooth `scrollTo` for every landed block. Chromium starts each programmatic smooth scroll from rest on an ease curve of about 250 ms, so with a block every 400 ms the viewport moved, stopped, and moved again: measured per frame in the desktop app's engine, 16 starts from rest over a seven-second agent turn. The spring in `followGlide.ts` keeps its speed when re-aimed, so blocks landing one after another read as one motion. It is the spring Gecko animates `scroll-behavior: smooth` with (spring constant 250, critically damped), whose retargeting keeps the speed too: the follow looked smooth in Firefox and stepped in the desktop app, and now moves the same in both.
