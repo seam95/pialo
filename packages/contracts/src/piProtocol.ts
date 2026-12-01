@@ -148,6 +148,7 @@ export type PiEvent =
 export interface CompactionEndResult {
   tokensBefore: number;
   estimatedTokensAfter?: number;
+  summary?: string;
 }
 
 export interface SessionEventPayload {

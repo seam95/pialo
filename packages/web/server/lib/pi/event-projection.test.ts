@@ -52,7 +52,7 @@ describe('projectSessionEvent', () => {
     expect(projected).toEqual({ type: 'entry_appended', entryType: 'message' });
   });
 
-  test('compaction_end drops the full summary and keeps the counters', () => {
+  test('compaction_end keeps the summary the host wrote', () => {
     // SAFETY: the fixture result carries the fields the projection reads.
     const projected = project({
       type: 'compaction_end',
@@ -64,8 +64,26 @@ describe('projectSessionEvent', () => {
     expect(projected).toEqual({
       type: 'compaction_end',
       reason: 'manual',
-      result: { tokensBefore: 900, estimatedTokensAfter: 300 },
+      result: { tokensBefore: 900, estimatedTokensAfter: 300, summary: 'long text' },
       aborted: false,
+      willRetry: false,
+    });
+  });
+
+  test('compaction_end without a result keeps result undefined', () => {
+    // SAFETY: the fixture carries the fields the projection reads.
+    const projected = project({
+      type: 'compaction_end',
+      reason: 'overflow',
+      result: undefined,
+      aborted: true,
+      willRetry: false,
+    } as AgentSessionEvent);
+    expect(projected).toEqual({
+      type: 'compaction_end',
+      reason: 'overflow',
+      result: undefined,
+      aborted: true,
       willRetry: false,
     });
   });

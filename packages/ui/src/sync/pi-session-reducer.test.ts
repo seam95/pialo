@@ -552,3 +552,38 @@ test("subsequent tool call seals prior reasoning even if thinking_end was coales
   parts = result.events.find((event) => event.type === "message.parts.replaced")?.properties.parts
   expect(parts?.[0]).toMatchObject({ type: "text", time: { start: 9000, end: 9000 } })
 })
+
+test("compaction_end completes the running notice with the host summary", () => {
+  const start = reducePiSessionEvent("session-1", asPiEvent({ type: "compaction_start", reason: "threshold" }), initialPiReducerState())
+  const end = reducePiSessionEvent("session-1", asPiEvent({
+    type: "compaction_end",
+    reason: "threshold",
+    result: { tokensBefore: 900, estimatedTokensAfter: 300, summary: "Decided to keep the retry loop." },
+    aborted: false,
+    willRetry: false,
+  }), start.state)
+  const running = start.events.find((event) => event.type === "message.updated")
+  const completed = end.events.find((event) => event.type === "message.updated")
+  if (running?.type !== "message.updated" || completed?.type !== "message.updated") throw new Error("expected message.updated")
+  expect(running.properties.info).toMatchObject({ role: "compaction", status: "running", summary: "" })
+  expect(completed.properties.info).toMatchObject({
+    id: running.properties.info.id,
+    role: "compaction",
+    status: "completed",
+    summary: "Decided to keep the retry loop.",
+  })
+})
+
+test("a compaction that ends without a result leaves the summary empty", () => {
+  const start = reducePiSessionEvent("session-1", asPiEvent({ type: "compaction_start", reason: "overflow" }), initialPiReducerState())
+  const end = reducePiSessionEvent("session-1", asPiEvent({
+    type: "compaction_end",
+    reason: "overflow",
+    result: undefined,
+    aborted: true,
+    willRetry: false,
+  }), start.state)
+  const completed = end.events.find((event) => event.type === "message.updated")
+  if (completed?.type !== "message.updated") throw new Error("expected message.updated")
+  expect(completed.properties.info).toMatchObject({ role: "compaction", status: "failed", summary: "" })
+})

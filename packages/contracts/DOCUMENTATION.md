@@ -21,6 +21,8 @@ Entry point: `src/index.ts`, re-exporting seven runtime-agnostic modules:
 
 `session.todosGet` 是工作状态面板使用的只读方法，按 `SessionTodoScope`（宿主为会话解析的目录加会话 ID）返回一个会话的 Todo 列表。列表由模型调用的 `TodoWrite` 工具整份替换，全部条目完成时清空为 `[]`。服务端每次改变列表后在 `session.todosChanged` 上推送 `SessionTodosChangedPush`，客户端按修订号丢弃较旧的快照；重连后的权威读取可以覆盖更高的本地修订号。
 
+`compaction_end` 的 `result` 携带宿主写出的摘要 `summary`。实时时间线直接展开这份摘要，刷新后从历史加载的压缩摘要显示同一份内容。
+
 发送提示词时可以附带 `PromptDisplay`。实时用户消息和历史消息使用同一结构。`contextParts` 保留用户附加的结构化上下文。会话引用只存标签需要的字段，引用全文随模型输入发送。图片名称按对应消息中保留的图片顺序排列。`session.navigateTree` 和 `session.prompt` 可携带预期叶节点；宿主核对分支后才执行，`null` 表示空根。提示词允许其后追加的模型、思考级别和会话标题记录，其他分支变更返回错误。
 
 `session.steer` 接受可选的 `submitted: true`。宿主仍按 steering 规则交付已提交的消息，队列快照只公布待用户处理的条目。`session.removeQueued` 的索引指向快照中对应的队列。旧客户端省略该字段时，宿主继续公开该条目。

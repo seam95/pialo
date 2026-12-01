@@ -96,7 +96,7 @@ function compactionEndEvent(
   event: Extract<AgentSessionEvent, { type: 'compaction_end' }>,
 ): PiEvent {
   const result: CompactionEndResult | undefined = event.result
-    ? { tokensBefore: event.result.tokensBefore }
+    ? { tokensBefore: event.result.tokensBefore, summary: event.result.summary }
     : undefined;
   if (result && event.result?.estimatedTokensAfter !== undefined) {
     result.estimatedTokensAfter = event.result.estimatedTokensAfter;

@@ -534,7 +534,7 @@ export function reducePiSessionEvent(
       const info = compactionMessage(
         id,
         sessionId,
-        event.aborted ? "" : "Context compacted",
+        event.result?.summary ?? "",
         event.aborted ? "failed" : "completed",
         event.reason,
       )

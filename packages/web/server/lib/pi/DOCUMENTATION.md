@@ -21,7 +21,7 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 | `session-repair.ts` | Appends the missing `toolResult` for tail tool calls left open by a crash or a truncated response. |
 | `session-deletion-batches.ts` | 会话删除的预览与批次：按谱系递归计算范围，签发绑定连接的预览版本，落盘批次，按孩子在先的顺序执行，恢复冻结范围，提供会话树锁。 |
 | `session-deletion-routes.ts` | `session.delete` 与预览、确认、续删、取消批次四个 RPC，外加 `session.detachSubsessions` 归档前解绑。`session.delete` 遇到有子会话的会话要求确认；确认可带 `subsessionPolicy: 'delete' \| 'detach'`。 |
-| `event-projection.ts` | Whitelists session events for the wire: strips both `structuredContent` copies (top level and `details`), shrinks compaction results, sanitizes ANSI, and projects images. |
+| `event-projection.ts` | Whitelists session events for the wire: strips both `structuredContent` copies (top level and `details`), keeps the compaction summary while shrinking its counters, sanitizes ANSI, and projects images. |
 | `wire-frame-budget.ts` | Measures the final serialized frame in UTF-8 bytes, truncates long strings to a budget, and reports when a structure cannot be reduced; session transcripts and subagent transcripts share its per-message and envelope budgets. |
 | `bounded-settle.ts` | Waits on a group of shutdown tasks with one budget and reports `{ settled, timedOut, failed }` instead of swallowing overruns. |
 | `image-store.ts` | Structural-sharing image projection with a SHA-256 reference, a 256 MiB base64 LRU, a live-session lookup, and bounded image serving. |
