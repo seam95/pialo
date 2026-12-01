@@ -284,6 +284,12 @@ export function createSkillsStore(options: SkillsStoreOptions): SkillsStore {
     const root = managedRoot(scope, input.directory, options.agentDir);
     assertNoSymlinks(root, entry.path);
     assertVersion(entry.path, input.expectedMtimeMs);
+    if (options.sources !== undefined) {
+      await options.sources.forget({
+        id: entry.id,
+        directory: scope === 'user' ? null : normalizeDirectory(input.directory ?? ''),
+      });
+    }
     try {
       fs.unlinkSync(entry.path);
       const parent = path.dirname(entry.path);
@@ -297,12 +303,6 @@ export function createSkillsStore(options: SkillsStoreOptions): SkillsStore {
     } catch (error) {
       if (error instanceof PiHostError) throw error;
       throw new PiHostError('INTERNAL_ERROR', `Cannot remove the skill: ${entry.path}`);
-    }
-    if (options.sources !== undefined) {
-      await options.sources.forget({
-        id: entry.id,
-        directory: scope === 'user' ? null : normalizeDirectory(input.directory ?? ''),
-      });
     }
     return { removed: true as const, snapshot: await snapshotFor(input.directory) };
   };

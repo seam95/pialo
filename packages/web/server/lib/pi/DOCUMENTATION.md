@@ -544,6 +544,7 @@ Pi 在用户提交时创建 steer 和 follow-up 的消息对象，两者要等�
 - `skill-sources.json` 不存在是有效空集，损坏（非法 JSON、未知版本、符号链接、无权限）是 `unreadable`：列表仍正常返回，`SkillSettingsSnapshot.sourcesStatus` 透传该状态，写入直接抛错，绝不覆盖原文件。
 - 用户分区与 `projects[<realpath>]` 分区互不共享键，同一个 slug 在两个项目下各有自己的记录。
 - 更新采用 `.update-<uuid>` 暂存 + `.backup-<uuid>` 交换；替换失败或来源记录写入失败都会把原目录移回，用户仍能打开旧版本。
+- 删除技能先清来源记录再删文件：记录清理失败时技能仍完整可重试，而不会出现「文件已删但界面报失败」。
 - 单个仓库检查失败只影响它自己的条目；`checkSkillUpdates` 仍然返回其他仓库的结果。
 
 ### 为什么客户端只传不透明 id 而不是仓库路径

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import { createProjectTrustRuntime } from './project-trust.js';
+import { createSkillSourcesStore, type SkillSourcesStore } from './skill-sources-store.js';
 import { discoverSkillCandidates, type SkillCandidate } from './skills-governance.js';
 import { createSkillsStore } from './skills-store.js';
 
@@ -56,12 +57,26 @@ const candidatesFor = (directory?: string): SkillCandidate[] => {
   return discoverSkillCandidates({ cwd: directory ?? agent, agentDir: agent, resources });
 };
 
-const store = () => {
+const store = (sources?: SkillSourcesStore) => {
   const trust = createProjectTrustRuntime({ dataDir: data });
-  return { trust, skills: createSkillsStore({ agentDir: agent, trust, candidatesFor }) };
+  const options: Parameters<typeof createSkillsStore>[0] = { agentDir: agent, trust, candidatesFor };
+  if (sources !== undefined) options.sources = sources;
+  return { trust, skills: createSkillsStore(options) };
 };
 
 describe('skills store', () => {
+  test('keeps the skill file when its source record cannot be removed', async () => {
+    fs.writeFileSync(path.join(data, 'skill-sources.json'), '{ broken');
+    const sources = createSkillSourcesStore({ dataDir: data });
+    const { skills } = store(sources);
+    const entry = (await skills.listManaged()).skills.find((candidate) => candidate.name === 'user-skill');
+    const target = path.join(agent, 'skills', 'user-skill', 'SKILL.md');
+
+    await expect(skills.remove({ id: entry?.id ?? '', expectedMtimeMs: fs.statSync(target).mtimeMs }))
+      .rejects.toThrow(/Repair or remove/);
+    expect(fs.existsSync(target)).toBe(true);
+  });
+
   test('reads a managed skill with its edit version', async () => {
     const { skills } = store();
     const snapshot = await skills.listManaged(project);
