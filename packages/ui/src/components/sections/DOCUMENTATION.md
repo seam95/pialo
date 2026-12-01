@@ -127,7 +127,9 @@ The skills tab uses `skills.listManaged` and groups entries as Built-in, User
 effective, disabled, shadowed by a same-name entry, waiting for project trust,
 or off in the global scope. The row keeps the name, its states and one
 truncated description line; the file path appears in the editor dialog, and
-the group header already names the folder. User and built-in entries have a
+the group header already names the folder. A pane narrower than 24rem (the
+project's three-column settings layout) stacks the switches under the text
+instead of pushing the name out. User and built-in entries have a
 global switch on
 the global page only; the project capability tab gives them a project switch
 plus Inherit global. A project switch is disabled while the global id is off,

@@ -340,11 +340,11 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
     return (
       <div
         key={skill.id}
-        className="tr-tile flex items-center gap-3 rounded-lg px-3.5 py-2"
+        className="tr-tile flex flex-col gap-2 rounded-lg px-3.5 py-2 @sm:flex-row @sm:items-center @sm:gap-3"
       >
         <div className="min-w-0 flex-1 space-y-0.5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="typography-ui-label font-medium text-foreground">{skill.name}</span>
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span title={skill.name} className="min-w-0 truncate typography-ui-label font-medium text-foreground">{skill.name}</span>
             <SettingsCardPill tone={status.tone}>{status.label}</SettingsCardPill>
             {skill.disableModelInvocation ? (
               <SettingsCardChip>{t('settings.skills.workbench.manualOnly')}</SettingsCardChip>
@@ -409,11 +409,11 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
   const renderPrompt = (prompt: ManagedPromptView) => (
     <div
       key={prompt.id}
-      className="tr-tile flex items-center gap-3 rounded-lg px-3.5 py-2"
+      className="tr-tile flex flex-col gap-2 rounded-lg px-3.5 py-2 @sm:flex-row @sm:items-center @sm:gap-3"
     >
       <div className="min-w-0 flex-1 space-y-0.5">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="typography-ui-label font-medium text-foreground">{prompt.name}</span>
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span title={prompt.name} className="min-w-0 truncate typography-ui-label font-medium text-foreground">{prompt.name}</span>
           {prompt.readOnly ? (
             <SettingsCardChip>{t('settings.prompts.workbench.readOnly')}</SettingsCardChip>
           ) : null}
