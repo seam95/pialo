@@ -104,3 +104,27 @@ export const getDisplayPath = (root: string | null, path: string): string => {
   const relative = normalizedFilePath.slice(root.length);
   return relative.startsWith('/') ? relative.slice(1) : relative;
 };
+
+export const expandedFoldersOnScreen = (root: string, expandedPaths: readonly string[]): string[] => {
+  const normalizedRoot = normalizePath(root);
+  if (!normalizedRoot) return [];
+  const rootPrefix = normalizedRoot === '/' ? '/' : `${normalizedRoot}/`;
+  const expanded = new Set(expandedPaths.map((path) => normalizePath(path)).filter(Boolean));
+  const visible: string[] = [];
+  for (const path of expanded) {
+    if (path === normalizedRoot || !path.startsWith(rootPrefix)) continue;
+    let parent = getParentDirectoryPath(path);
+    let onScreen = true;
+    while (parent && parent !== normalizedRoot) {
+      if (!expanded.has(parent)) {
+        onScreen = false;
+        break;
+      }
+      const next = getParentDirectoryPath(parent);
+      if (next === parent) break;
+      parent = next;
+    }
+    if (onScreen) visible.push(path);
+  }
+  return visible.sort((left, right) => left.split('/').length - right.split('/').length);
+};

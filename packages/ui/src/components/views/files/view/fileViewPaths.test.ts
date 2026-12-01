@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import {
+  expandedFoldersOnScreen,
   getAncestorPaths,
   getDisplayPath,
   getParentDirectoryPath,
@@ -37,4 +38,18 @@ describe('file view paths', () => {
     expect(getParentDirectoryPath('C:/Users/me')).toBe('C:/Users');
     expect(normalizePath('C:\\\\Users\\\\me\\\\')).toBe('C:/Users/me');
   });
+});
+
+test('only folders whose whole ancestor chain is expanded are on screen', () => {
+  const expanded = ['/repo/src', '/repo/docs', '/repo/src/ui', '/repo/src/ui/buttons', '/repo/vendor/lib'];
+  expect(expandedFoldersOnScreen('/repo', expanded)).toEqual([
+    '/repo/src',
+    '/repo/docs',
+    '/repo/src/ui',
+    '/repo/src/ui/buttons',
+  ]);
+});
+
+test('a root and a path outside it are never listed as expanded folders', () => {
+  expect(expandedFoldersOnScreen('/repo', ['/repo', '/elsewhere/src'])).toEqual([]);
 });

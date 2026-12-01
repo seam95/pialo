@@ -154,6 +154,12 @@ the list, takes the widest as its width, and forgets rows that leave the
 tree. That keeps the sideways scroll when wide rows scroll out of view or
 another folder opens.
 
+### Why the tree lists only the folders on screen
+
+An expanded folder under a collapsed parent is not on screen, so listing it spends a request and keeps a subtree nobody can see. `expandedFoldersOnScreen` returns only paths whose whole ancestor chain is expanded, and both the initial listing and a refresh walk that set. Changes reported for a forgotten directory only mark it forgotten; they never re-list a loaded ancestor.
+
+While the panel is hidden, change events are held instead of dropped. Reopening within 30 seconds replays the held directories, so a quick close and open costs no full re-list. A longer hide re-lists the on-screen folders once the opening animation settles, because the file system may have moved on. The phone's 8-second poll and its focus refresh run only while the tree is active and not covered by an open file, and they poll the same on-screen set.
+
 ### Why `FilesView`'s row menus share one tooltip
 
 `FilesView`'s tree mounts every row and each row's menu button stays mounted,

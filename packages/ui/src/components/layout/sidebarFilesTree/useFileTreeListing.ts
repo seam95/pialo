@@ -8,8 +8,12 @@ import { areDirectoryNodesEqual } from '@/components/views/files/fileTreeStatus'
 import { AUTO_RELIST_MAX_ENTRIES, useFileTreeChanges, type FileTreeChangeBatch } from '@/components/views/files/useFileTreeChanges';
 import { piClient } from '@/lib/pi/client';
 import { sortNodes, type FileNode } from './fileNode';
-import { getParentPath, isAbsolutePath, isPathUnderRoot, normalizePath, shouldIgnoreEntryName } from './treePaths';
+import { expandedFoldersOnScreen } from '@/components/views/files/view/fileViewPaths';
+import { runWhenLayoutSettled } from '@/lib/layoutAnimation';
+import { getParentPath, isAbsolutePath, normalizePath, shouldIgnoreEntryName } from './treePaths';
 import { fileTreeCacheByRoot, fileTreeCacheKey, getOrCreateCache, touchCache } from './treeCache';
+
+const RESUME_RELIST_AFTER_MS = 30_000;
 
 export const useFileTreeListing = ({
   root,
@@ -149,9 +153,7 @@ export const useFileTreeListing = ({
 
     try {
       const currentExpanded = useFilesViewTabsStore.getState().byRoot[root]?.expandedPaths ?? [];
-      const normalizedExpanded = currentExpanded
-        .map((p) => normalizePath(p))
-        .filter((normalized): normalized is string => isPathUnderRoot(root, normalized));
+      const normalizedExpanded = expandedFoldersOnScreen(root, currentExpanded);
       const pathsToRefresh = [root, ...normalizedExpanded];
 
       loadedDirsRef.current = new Set(loadedDirsRef.current);
@@ -214,14 +216,8 @@ export const useFileTreeListing = ({
   React.useEffect(() => {
     if (!visible || !root || expandedPaths.length === 0) return;
 
-    const toLoad = expandedPaths
-      .map((p) => normalizePath(p))
-      .filter((normalized): normalized is string =>
-        isPathUnderRoot(root, normalized) &&
-        !loadedDirsRef.current.has(normalized) &&
-          !directoryRequests.has(normalized),
-      )
-      .sort((a, b) => a.split('/').length - b.split('/').length);
+    const toLoad = expandedFoldersOnScreen(root, expandedPaths)
+      .filter((normalized) => !loadedDirsRef.current.has(normalized) && !directoryRequests.has(normalized));
 
     if (toLoad.length === 0) return;
 
@@ -236,12 +232,18 @@ export const useFileTreeListing = ({
     return () => { cancelled = true; };
   }, [directoryRequests, expandedPaths, loadDirectory, root, visible]);
 
-  const wasVisibleRef = React.useRef(visible);
+  const hiddenSinceRef = React.useRef<number | null>(visible ? null : Date.now());
   React.useEffect(() => {
-    const resumed = visible && !wasVisibleRef.current;
-    wasVisibleRef.current = visible;
-    if (resumed) void refreshRoot();
-  }, [refreshRoot, visible]);
+    if (!root) return;
+    if (!visible) {
+      hiddenSinceRef.current = Date.now();
+      return;
+    }
+    const hiddenSince = hiddenSinceRef.current;
+    hiddenSinceRef.current = null;
+    if (hiddenSince === null || Date.now() - hiddenSince < RESUME_RELIST_AFTER_MS) return;
+    runWhenLayoutSettled(() => { void refreshRoot(); });
+  }, [refreshRoot, root, visible]);
 
   const applyFileTreeChanges = React.useCallback(({ directories }: FileTreeChangeBatch) => {
     if (!root) return;
@@ -283,7 +285,7 @@ export const useFileTreeListing = ({
     })();
   }, [loadDirectory, root]);
 
-  useFileTreeChanges({ root, active: visible, whileInactive: 'drop', onChanges: applyFileTreeChanges });
+  useFileTreeChanges({ root, active: visible, whileInactive: 'hold', onChanges: applyFileTreeChanges });
 
   return { childrenByDir, loadErrorsByDir, loadedDirsRef, loadDirectory, refreshRoot, refreshDirectory };
 };

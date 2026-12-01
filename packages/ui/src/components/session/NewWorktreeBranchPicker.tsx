@@ -28,6 +28,8 @@ export type PickedBranch = { value: string; label: string };
 
 type BranchSection = { heading: string; branches: PickedBranch[] };
 
+const RENDER_STEP = 200;
+
 const findScrollableAncestor = (start: HTMLElement | null): HTMLElement | null => {
   let node = start;
   while (node && node !== document.body) {
@@ -62,6 +64,7 @@ export function NewWorktreeBranchPicker({
   const { t } = useI18n();
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState('');
+  const [renderLimit, setRenderLimit] = React.useState(RENDER_STEP);
   const desktopContentRef = React.useRef<HTMLDivElement | null>(null);
   const mobileListRef = React.useRef<HTMLDivElement | null>(null);
 
@@ -79,6 +82,33 @@ export function NewWorktreeBranchPicker({
     ].filter((section) => section.branches.length > 0);
   }, [localBranches, remoteBranches, query, searching, t]);
 
+  const totalBranches = sections.reduce((total, section) => total + section.branches.length, 0);
+  const visibleSections = React.useMemo(() => {
+    let remaining = renderLimit;
+    const shown: BranchSection[] = [];
+    for (const section of sections) {
+      if (remaining <= 0) break;
+      const branches = section.branches.slice(0, remaining);
+      shown.push({ heading: section.heading, branches });
+      remaining -= branches.length;
+    }
+    return shown;
+  }, [renderLimit, sections]);
+  const sentinelRef = React.useRef<HTMLDivElement | null>(null);
+  const hasMore = open && renderLimit < totalBranches;
+
+  React.useEffect(() => {
+    const sentinel = sentinelRef.current;
+    if (!hasMore || !sentinel) return;
+    const root = isMobile ? findScrollableAncestor(sentinel) : sentinel.closest<HTMLElement>('[data-slot="command-list"]');
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      setRenderLimit((limit) => Math.min(limit + RENDER_STEP, totalBranches));
+    }, { root, rootMargin: '200px' });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasMore, isMobile, totalBranches]);
+
   React.useEffect(() => {
     if (!open) return;
     if (isMobile) {
@@ -92,7 +122,14 @@ export function NewWorktreeBranchPicker({
 
   const changeOpen = (next: boolean) => {
     setOpen(next);
-    if (!next) setQuery('');
+    if (!next) {
+      setQuery('');
+      setRenderLimit(RENDER_STEP);
+    }
+  };
+  const changeQuery = (next: string) => {
+    setQuery(next);
+    setRenderLimit(RENDER_STEP);
   };
   const choose = (branch: PickedBranch) => {
     onSelect(branch);
@@ -122,12 +159,12 @@ export function NewWorktreeBranchPicker({
           open={open}
           title={title}
           onClose={() => changeOpen(false)}
-          subheader={<MobileSheetSearch value={query} onChange={setQuery} placeholder={t('session.newWorktree.searchBranches')} />}
+          subheader={<MobileSheetSearch value={query} onChange={changeQuery} placeholder={t('session.newWorktree.searchBranches')} />}
         >
           <div ref={mobileListRef}>
             {status ? (
               <div className="px-2 py-8 text-center typography-meta text-muted-foreground">{status}</div>
-            ) : sections.map((section) => (
+            ) : visibleSections.map((section) => (
               <MobileSheetSection key={section.heading} title={section.heading}>
                 {section.branches.map((branch) => (
                   <MobileSheetRow key={branch.value} selected={value === branch.value} onClick={() => choose(branch)}>
@@ -136,6 +173,7 @@ export function NewWorktreeBranchPicker({
                 ))}
               </MobileSheetSection>
             ))}
+            {hasMore ? <div ref={sentinelRef} aria-hidden="true" className="h-px" /> : null}
           </div>
         </MobileOverlayPanel>
       </>
@@ -165,12 +203,12 @@ export function NewWorktreeBranchPicker({
             autoFocus
             placeholder={t('session.newWorktree.searchBranches')}
             value={query}
-            onValueChange={setQuery}
+            onValueChange={changeQuery}
           />
           <CommandList disableHorizontal>
             {status ? (
               <CommandEmpty>{status}</CommandEmpty>
-            ) : sections.map((section, index) => (
+            ) : visibleSections.map((section, index) => (
               <React.Fragment key={section.heading}>
                 {index > 0 ? <CommandSeparator /> : null}
                 <CommandGroup heading={section.heading}>
@@ -182,6 +220,7 @@ export function NewWorktreeBranchPicker({
                 </CommandGroup>
               </React.Fragment>
             ))}
+            {hasMore ? <div ref={sentinelRef} aria-hidden="true" className="h-px" /> : null}
           </CommandList>
         </Command>
       </DropdownMenuContent>
