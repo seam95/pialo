@@ -1262,17 +1262,10 @@ export function createNetworkOperations({
         const resultPath = prefix ? `${prefix}/${module.path}` : module.path;
         let endpoint;
         try {
-          if (module.orphan) {
-            submodules.push({ path: resultPath, status: 'skipped', error: publicError(
-              'SUBMODULE_WITHOUT_SOURCE',
-              `Submodule ${resultPath} has no .gitmodules entry; its gitlink commit ${module.gitlink} was not fetched`,
-            ) });
-            continue;
-          }
-          if (!parentEndpoint || !parentRemoteName) {
-            submodules.push({ path: resultPath, status: 'authorization-required', error: publicError(
-              'AUTHENTICATION_REQUIRED', 'Submodule hydration requires the exact parent fetch source and an explicit endpoint grant; fetch from a selected source and retry',
-            ) });
+          if (module.orphan || !parentEndpoint || !parentRemoteName) {
+            submodules.push({ path: resultPath, status: module.orphan ? 'skipped' : 'authorization-required', error: module.orphan
+              ? publicError('SUBMODULE_WITHOUT_SOURCE', `Submodule ${resultPath} has no .gitmodules entry; its gitlink commit ${module.gitlink} was not fetched`)
+              : publicError('AUTHENTICATION_REQUIRED', 'Submodule hydration requires the exact parent fetch source and an explicit endpoint grant; fetch from a selected source and retry') });
             continue;
           }
           endpoint = resolveGitRelativeEndpoint(module.url, parentEndpoint);
