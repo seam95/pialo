@@ -8,6 +8,8 @@ runtime APIs own filesystem access, and `lib/codemirror` owns text-editor aids.
 
 ## Invariants
 
+- Relay 连接下 HTML 预览不再显示不可用占位：页面与相对 CSS/JS/媒体经 `inlineRelayHtmlDocument` 读取后以 `srcDoc` 渲染，文档前置 `https://preview.invalid/...` 的 base，越界地址改写为该 origin，页内 `#fragment` 由注入脚本滚动。预览失败只显示在预览区域内，不写入共享 fileError。服务端 `inline=1` 读取强制限制在 grant.readRoot 内。
+
 - Folder disclosure releases pinned rows even when loading fails or no rows
   appear. Closing ghosts retain their final clipped state until removal, so
   they cannot flash back after the animation ends.

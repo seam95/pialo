@@ -1451,6 +1451,9 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
       if (stats.size > MAX_SERVE_BYTES) {
         return res.status(413).json({ error: 'File too large to serve' });
       }
+      if (req.query?.inline === '1' && !isPathWithinRoot(canonicalPath, grant.readRoot, path, os)) {
+        return res.status(403).json({ error: 'Inline preview is limited to the granted read root' });
+      }
 
       const ext = path.extname(canonicalPath).toLowerCase();
       const mimeType = FILE_MIME_MAP[ext] || 'application/octet-stream';

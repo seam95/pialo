@@ -12,11 +12,11 @@ import { type useFileTabs } from './useFileTabs';
 import { useI18n } from '@/lib/i18n';
 import type React from 'react';
 
-export function renderFileContent({ artifacts, diagram, draft, fileAssets, fileDocument, fileKinds, filePreviewModes, filePreviewRendering, tabs, viewModes, htmlContent, htmlUnavailableContent, markdownContent, sourceEditor, t }: {
+export function renderFileContent({ artifacts, diagram, draft, fileAssets, fileDocument, fileKinds, filePreviewModes, filePreviewRendering, tabs, viewModes, htmlContent, markdownContent, sourceEditor, t }: {
   artifacts: Pick<ReturnType<typeof useArtifactPreview>, 'artifactPreview' | 'fileLoadingState' | 'renderFileErrorState'>;
   diagram: Pick<ReturnType<typeof useFileDiagram>, 'diagramEditorRef' | 'drawioRemountNonce'>;
   draft: Pick<ReturnType<typeof useFileDraft>, 'draftContent'>;
-  fileAssets: Pick<ReturnType<typeof useFileAssets>, 'htmlPreviewUnreachable' | 'isPdfAssetAuthLoading'>;
+  fileAssets: Pick<ReturnType<typeof useFileAssets>, 'isPdfAssetAuthLoading'>;
   fileDocument: Pick<ReturnType<typeof useFileDocument>, 'editorDocumentPath' | 'fileContent' | 'fileError' | 'fileLoading'>;
   fileKinds: Pick<ReturnType<typeof useFileKinds>, 'canUseShikiFileView' | 'isDrawio' | 'isHtml' | 'isJson' | 'isMarkdown'>;
   filePreviewModes: Pick<ReturnType<typeof useFilePreviewModes>, 'diagramEditorXml' | 'getMdViewMode' | 'handleDiagramChange'>;
@@ -24,7 +24,6 @@ export function renderFileContent({ artifacts, diagram, draft, fileAssets, fileD
   tabs: Pick<ReturnType<typeof useFileTabs>, 'selectedFile'>;
   viewModes: Pick<ReturnType<typeof useFileViewModes>, 'drawioViewMode' | 'htmlViewMode' | 'jsonViewMode' | 'textViewMode'>;
   htmlContent: () => React.ReactNode;
-  htmlUnavailableContent: () => React.ReactNode;
   markdownContent: () => React.ReactNode;
   sourceEditor: () => React.ReactNode;
   t: ReturnType<typeof useI18n>['t'];
@@ -32,7 +31,7 @@ export function renderFileContent({ artifacts, diagram, draft, fileAssets, fileD
   const { artifactPreview, fileLoadingState, renderFileErrorState } = artifacts;
   const { diagramEditorRef, drawioRemountNonce } = diagram;
   const { draftContent } = draft;
-  const { htmlPreviewUnreachable, isPdfAssetAuthLoading } = fileAssets;
+  const { isPdfAssetAuthLoading } = fileAssets;
   const { editorDocumentPath, fileContent, fileError, fileLoading } = fileDocument;
   const { canUseShikiFileView, isDrawio, isHtml, isJson, isMarkdown } = fileKinds;
   const { diagramEditorXml, getMdViewMode, handleDiagramChange } = filePreviewModes;
@@ -80,8 +79,6 @@ export function renderFileContent({ artifacts, diagram, draft, fileAssets, fileD
             </ErrorBoundary>
           ) : selectedFile && isMarkdown && getMdViewMode() === 'preview' ? (
             markdownContent()
-          ) : selectedFile && isHtml && htmlViewMode === 'preview' && htmlPreviewUnreachable ? (
-            htmlUnavailableContent()
           ) : selectedFile && isHtml && htmlViewMode === 'preview' ? (
             htmlContent()
           ) : selectedFile && canUseShikiFileView && textViewMode === 'view' ? (

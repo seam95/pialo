@@ -2745,10 +2745,10 @@ describe('fs html preview grants', () => {
       await mintHandler({ body: { path: pagePath }, query }, res);
       return res;
     };
-    const serve = async (url) => {
+    const serve = async (url, query = {}) => {
       const match = url.match(serveRoute.routePath);
       const res = createMockResponse();
-      await serveRoute.handler({ params: { 0: decodeURIComponent(match[1]), 1: decodeURIComponent(match[2]) }, query: {} }, res);
+      await serveRoute.handler({ params: { 0: decodeURIComponent(match[1]), 1: decodeURIComponent(match[2]) }, query }, res);
       return res;
     };
     return { mint, serve };
@@ -2777,6 +2777,18 @@ describe('fs html preview grants', () => {
     const managed = await serve(`/api/fs/preview/${grant}/home/user/.config/pialo/guest-auth.json`);
     expect(managed.statusCode).toBe(200);
     expect(managed.getHeader('access-control-allow-origin')).toBeUndefined();
+  });
+
+  it('refuses to inline a resource outside the granted read root', async () => {
+    const { mint, serve } = register();
+    const { grant } = (await mint('/workspace/site/index.html')).body;
+
+    const sibling = await serve(`/api/fs/preview/${grant}/workspace/data.json`, { inline: '1' });
+    expect(sibling.statusCode).toBe(200);
+
+    const outside = await serve(`/api/fs/preview/${grant}/home/user/.config/pialo/guest-auth.json`, { inline: '1' });
+    expect(outside.statusCode).toBe(403);
+    expect(outside.body).toEqual({ error: 'Inline preview is limited to the granted read root' });
   });
 
   it('limits a page inside the Pialo folder to reading its own folder', async () => {

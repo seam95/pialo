@@ -2,6 +2,8 @@ import React from 'react';
 import { z } from 'zod';
 import { runtimeFetch } from '@/lib/runtime-fetch';
 import { getRuntimeUrlResolver } from '@/lib/runtime-url';
+import { runtimeAssetsNeedFetch } from '@/lib/runtime-asset';
+import { inlineRelayHtmlDocument } from '@/lib/relay/inline-document';
 
 
 type HtmlPreviewRequest = { path: string; directory: string; revision: string; outsideWorkspace: boolean };
@@ -9,7 +11,7 @@ type HtmlPreviewRequest = { path: string; directory: string; revision: string; o
 type HtmlPreviewUrlState =
   | { status: 'idle' }
   | { status: 'loading' }
-  | { status: 'ready'; url: string }
+  | { status: 'ready'; url: string; html?: string }
   | { status: 'error'; message: string };
 
 type MintHtmlPreviewGrant = (request: HtmlPreviewRequest, signal: AbortSignal) => Promise<string>;
@@ -51,6 +53,7 @@ export const useHtmlPreviewUrl = (
   request: HtmlPreviewRequest | null,
   errorFallback: string,
   mint: MintHtmlPreviewGrant = mintHtmlPreviewGrant,
+  inline = runtimeAssetsNeedFetch(),
 ): HtmlPreviewUrlState => {
   const [state, setState] = React.useState<HtmlPreviewUrlState>({ status: 'idle' });
   const path = request?.path ?? '';
@@ -68,7 +71,17 @@ export const useHtmlPreviewUrl = (
     const load = async () => {
       try {
         const grant = await mint({ path, directory, revision, outsideWorkspace }, controller.signal);
-        if (!controller.signal.aborted) setState({ status: 'ready', url: htmlPreviewUrl(grant, path) });
+        const url = htmlPreviewUrl(grant, path);
+        if (inline) {
+          const html = await inlineRelayHtmlDocument({
+            pageUrl: url,
+            signal: controller.signal,
+            fetchResource: (target, signal) => runtimeFetch(target, { signal }),
+          });
+          if (!controller.signal.aborted) setState({ status: 'ready', url, html });
+          return;
+        }
+        if (!controller.signal.aborted) setState({ status: 'ready', url });
       } catch (error) {
         if (controller.signal.aborted) return;
         setState({ status: 'error', message: error instanceof Error ? error.message : errorFallback });
@@ -76,7 +89,7 @@ export const useHtmlPreviewUrl = (
     };
     void load();
     return () => controller.abort();
-  }, [path, directory, revision, outsideWorkspace, errorFallback, mint]);
+  }, [path, directory, revision, outsideWorkspace, errorFallback, mint, inline]);
 
   return state;
 };

@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { getImageMimeType } from '@/lib/toolHelpers';
 import { MAX_DATA_PREVIEW_BYTES, MAX_OFFICE_PREVIEW_BYTES } from '@/lib/fileOpenLimits';
-import { isRelayModeActive } from '@/lib/relay/runtime-tunnel';
 import { useHtmlPreviewUrl } from '../useHtmlPreviewUrl';
 import { useRawAssetUrl } from '../useRawAssetUrl';
 import { Icon } from '@/components/icon/Icon';
@@ -56,9 +55,8 @@ export function useFileAssets({ draft, fileDocument, fileKinds, fileSaving, scop
     [runtimeKey, selectedFile?.path, usesRawAssetUrl, root, fileContentRevision, selectedFileReadOptions.allowOutsideWorkspace],
   );
 
-  const htmlPreviewUnreachable = isRelayModeActive();
   const htmlPreviewRequest = React.useMemo(
-    () => (selectedFile?.path && isHtml && htmlViewMode === 'preview' && !htmlPreviewUnreachable
+    () => (selectedFile?.path && isHtml && htmlViewMode === 'preview'
       ? {
         path: selectedFile.path,
         directory: root || '',
@@ -66,16 +64,12 @@ export function useFileAssets({ draft, fileDocument, fileKinds, fileSaving, scop
         outsideWorkspace: selectedFileReadOptions.allowOutsideWorkspace,
       }
       : null),
-    [selectedFile?.path, isHtml, htmlViewMode, htmlPreviewUnreachable, root, fileContentRevision, selectedFileReadOptions.allowOutsideWorkspace],
+    [selectedFile?.path, isHtml, htmlViewMode, root, fileContentRevision, selectedFileReadOptions.allowOutsideWorkspace],
   );
 
   const assetAuthErrorFallback = t('filesView.error.readFileFailed');
   const htmlPreview = useHtmlPreviewUrl(htmlPreviewRequest, assetAuthErrorFallback);
   const htmlPreviewFrameRef = React.useRef<HTMLIFrameElement | null>(null);
-  React.useEffect(() => {
-    if (htmlPreview.status === 'error') setFileError(htmlPreview.message);
-    else if (htmlPreview.status === 'ready') setFileError(null);
-  }, [htmlPreview, setFileError]);
   const rawAsset = useRawAssetUrl(rawAssetRequest, setFileError, assetAuthErrorFallback);
   const isPdfAssetAuthLoading = rawAsset.loading;
 
@@ -214,7 +208,7 @@ export function useFileAssets({ draft, fileDocument, fileKinds, fileSaving, scop
   ) : null;
   const binaryFileActions = <>{downloadButton}{openInDefaultAppButton}</>;
   return {
-  htmlPreviewUnreachable, assetAuthErrorFallback, htmlPreview, htmlPreviewFrameRef,
+  assetAuthErrorFallback, htmlPreview, htmlPreviewFrameRef,
   rawAsset, isPdfAssetAuthLoading, imageSrc, pdfSrc, downloadButton,
   loadCanvasBytes, maxDataBytes, loadOfficeBytes, loadDataBytes, exportDocument, saveOfficeBytes, binaryFileActions,
   };

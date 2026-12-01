@@ -1,7 +1,6 @@
 import { renderFileContent } from './files/view/renderFileContent';
 import { renderFileSourceEditor } from './files/view/renderFileSourceEditor';
 import { renderFileHtmlPreview } from './files/view/renderFileHtmlPreview';
-import { renderFileHtmlUnavailable } from './files/view/renderFileHtmlUnavailable';
 import { renderFileMarkdownPreview } from './files/view/renderFileMarkdownPreview';
 import { renderFileTabs } from './files/view/renderFileTabs';
 import { renderFileDiscardDialog } from './files/view/renderFileDiscardDialog';
@@ -125,7 +124,6 @@ export const FilesView: React.FC<FilesViewProps> = ({ mode = 'full', visible = t
   const markdownContent = () => renderFileMarkdownPreview({
     fileComments, fileDocument, fileEditorExtensions, filePreviewRendering, fullscreen, markdownPreview, tabs, t,
   });
-  const htmlUnavailableContent = () => renderFileHtmlUnavailable({ tabs, viewModes, t });
   const htmlContent = () => renderFileHtmlPreview({ fileAssets, tabs, t });
   const sourceEditor = () => renderFileSourceEditor({
     draft, editor, fileComments, fileDocument, fileEditorExtensions, fileKinds, filePreviewRendering, fullscreen,
@@ -133,7 +131,7 @@ export const FilesView: React.FC<FilesViewProps> = ({ mode = 'full', visible = t
   });
   const content = renderFileContent({
     artifacts, diagram, draft, fileAssets, fileDocument, fileKinds, filePreviewModes, filePreviewRendering,
-    tabs, viewModes, htmlContent, htmlUnavailableContent, markdownContent, sourceEditor, t,
+    tabs, viewModes, htmlContent, markdownContent, sourceEditor, t,
   });
   const fileViewer = renderFileViewer({
     commentPanel: !(mode === 'full' && fullscreen.isFullscreen) && fileComments.wholeFileCommentPanel, content,
