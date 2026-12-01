@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { simpleGit } from 'simple-git';
 import { createSerialRefresh } from './serial-refresh.js';
+import { probeStatusLayout } from './status-layout.js';
 import { stripAppImageLauncherEnv } from '../inherited-env.js';
 import fs from 'fs';
 import path from 'path';
@@ -2580,9 +2581,9 @@ async function readStatus(normalizedDirectory: string, lightMode: boolean) {
       ? { directoryPath: normalizedDirectory, repoRoot: repository.repoRoot, git: await createGit(repository.repoRoot, gitOptions) }
       : await createRepositoryGitContext(normalizedDirectory, gitOptions);
 
-    const [status, headProbe] = await Promise.all([
+    const [status, layout] = await Promise.all([
       git.status(['-unormal']),
-      runGitCommand(repoRoot, ['rev-parse', '--verify', '--quiet', 'HEAD'], { timeoutMs: GIT_PROBE_TIMEOUT_MS }),
+      probeStatusLayout((args) => runGitCommand(repoRoot, args, { timeoutMs: GIT_PROBE_TIMEOUT_MS })),
     ]);
     status.files = await expandUntrackedDirectories(repoRoot, status.files);
 
@@ -2737,7 +2738,7 @@ async function readStatus(normalizedDirectory: string, lightMode: boolean) {
     let aheadBase = null;
     let upstreamComparison;
 
-    if (!lightMode && !tracking && status.current) {
+    if (!lightMode && !tracking && status.current && (!layout || layout.hasHeadCommit)) {
       const baseRef = await selectBaseRefForUnpublished();
       if (baseRef) {
         const countRaw = await git
@@ -2764,12 +2765,14 @@ async function readStatus(normalizedDirectory: string, lightMode: boolean) {
 
     let mergeInProgress = null;
     let rebaseInProgress = null;
-    const [mergeHeadPath = '', mergeMsgPath = '', rebaseMergePath = '', rebaseApplyPath = ''] = await git
-      .raw(['rev-parse', '--git-path', 'MERGE_HEAD', '--git-path', 'MERGE_MSG', '--git-path', 'rebase-merge', '--git-path', 'rebase-apply'])
-      .then((value) => String(value || '').split(/\r?\n/).slice(0, 4).map((line) => (
-        line.trim() ? path.resolve(repoRoot, normalizeGitOutputPath(line.trim())) : ''
-      )))
-      .catch(() => []);
+    const [mergeHeadPath = '', mergeMsgPath = '', rebaseMergePath = '', rebaseApplyPath = ''] = layout
+      ? [layout.mergeHeadPath, layout.mergeMsgPath, layout.rebaseMergePath, layout.rebaseApplyPath]
+      : await git
+        .raw(['rev-parse', '--git-path', 'MERGE_HEAD', '--git-path', 'MERGE_MSG', '--git-path', 'rebase-merge', '--git-path', 'rebase-apply'])
+        .then((value) => String(value || '').split(/\r?\n/).slice(0, 4).map((line) => (
+          line.trim() ? path.resolve(repoRoot, normalizeGitOutputPath(line.trim())) : ''
+        )))
+        .catch(() => []);
     const pathExists = (target: string) => (target ? fsp.stat(target).then(() => true).catch(() => false) : false);
 
     try {
@@ -2814,7 +2817,9 @@ async function readStatus(normalizedDirectory: string, lightMode: boolean) {
     return {
       current: status.current,
       tracking,
-      unborn: headProbe.exitCode === 1,
+      unborn: layout
+        ? !layout.hasHeadCommit
+        : (await runGitCommand(repoRoot, ['rev-parse', '--verify', '--quiet', 'HEAD'], { timeoutMs: GIT_PROBE_TIMEOUT_MS })).exitCode === 1,
       ahead,
       behind,
       aheadBase,

@@ -26,6 +26,10 @@ This module owns Pialo's settings persistence: the instance and profile files, t
 
 ## Decisions
 
+### Why an unchanged settings text skips the parse
+
+`settings-file-state.ts` keeps the last accepted text and document per file. When a read returns the same bytes, it hands back a `structuredClone` of the accepted document instead of parsing again, so a status poll or a settings page open does not rebuild the document each time. The comparison is on the text, not on `mtime`, because two writes can land in the same millisecond. The clone keeps a caller that edits the returned object from poisoning the cache, and a text change, a missing file or invalid JSON clears the entry.
+
 ### Why every save re-reads instead of trusting the caller's document
 
 调用方通常在请求开始时读取设置，再提交自己修改过的整份文档。若直接写入这份快照，另一个请求、relay 更新或外部编辑器在这段时间写入的字段会被旧值覆盖。保存因此在持锁后重新读取磁盘，只合并自己声明的字段（用户保存用 `changedKeys`，relay/push/publicOrigin 用 `ownedKeys`，迁移写入整份文档），再核对修订后落盘。

@@ -565,6 +565,10 @@ Push resolves and stores the source commit SHA while planning, rechecks it durin
 
 Remote-branch deletion never deletes the remote's default branch. Right before the push, the executor asks the remote with `ls-remote --symref <endpoint> HEAD` through the same transport, and refuses with `INVALID_REQUEST` when HEAD names the destination. Some hosts refuse that deletion and some carry it out, so the check cannot be left to the remote. A worktree can end up on `main`, and deleting its branch would then delete main.
 
+### Why a status read asks one layout question and not five
+
+A status read used to run `rev-parse --git-dir --show-toplevel`, a separate `--verify HEAD`, and a third call for the merge and rebase paths. `status-layout.ts` asks all of it in one `rev-parse --path-format=absolute --show-toplevel --git-path MERGE_HEAD --git-path MERGE_MSG --git-path rebase-merge --git-path rebase-apply --verify HEAD`. The result is trusted only when the exit code is 0, 1 or 128, the output holds five or six lines, and every path is absolute; otherwise the read falls back to the separate probes, so a Git older than 2.31 keeps working. A repository with no commit skips the unpublished-base lookup, which would otherwise run up to six more `git` processes to find a base that cannot exist.
+
 ### Why the remote is asked and not `refs/remotes/<remote>/HEAD`
 
 The local symref is written by clone and by fetch on recent git only, and it goes stale when the remote changes its default. A deletion that trusted it could take the real default branch. Worktree removal keeps the local branch on the local symref alone: it runs offline, and a deleted local branch can be fetched back.

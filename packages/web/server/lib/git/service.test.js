@@ -1975,8 +1975,7 @@ exec "${realGit}" "$@"
       'diff-files -M --numstat -z',
       'remote get-url -- upstream',
       'rev-parse --git-dir --show-toplevel',
-      'rev-parse --git-path MERGE_HEAD --git-path MERGE_MSG --git-path rebase-merge --git-path rebase-apply',
-      'rev-parse --verify --quiet HEAD',
+      'rev-parse --path-format=absolute --show-toplevel --git-path MERGE_HEAD --git-path MERGE_MSG --git-path rebase-merge --git-path rebase-apply --verify HEAD',
       'status --porcelain -b -u --null -unormal',
     ]);
   });

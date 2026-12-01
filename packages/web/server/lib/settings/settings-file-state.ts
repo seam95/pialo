@@ -46,6 +46,8 @@ export const createSettingsFileState = ({
   onSetAside = () => {},
 }: SettingsFileStateOptions) => {
   const setAside: string[] = [];
+  const contents = new Map<string, string>();
+  const accepted = new Map<string, SettingsDocument>();
   const hashOf = (text: string) => crypto.createHash('sha256').update(text).digest('hex');
 
   const revisionFor = async (filePath: string, text: string): Promise<SettingsFileRevision> => {
@@ -88,13 +90,24 @@ export const createSettingsFileState = ({
       return { status: 'missing', revision: emptyRevision };
     }
     const revision = await revisionFor(filePath, text);
+    const unchanged = contents.get(filePath) === text;
+    const cached = unchanged ? accepted.get(filePath) : undefined;
+    if (cached) {
+      return { status: 'ok', text, document: structuredClone(cached), revision };
+    }
     try {
       const parsed: unknown = JSON.parse(text);
       if (!isSettingsDocument(parsed)) {
+        contents.delete(filePath);
+        accepted.delete(filePath);
         return { status: 'invalid', revision };
       }
-      return { status: 'ok', text, document: parsed, revision };
+      contents.set(filePath, text);
+      accepted.set(filePath, parsed);
+      return { status: 'ok', text, document: structuredClone(parsed), revision };
     } catch {
+      contents.delete(filePath);
+      accepted.delete(filePath);
       return { status: 'invalid', revision };
     }
   };

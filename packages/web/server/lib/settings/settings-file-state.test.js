@@ -41,6 +41,44 @@ describe('settings file state', () => {
     expect(state.setAsideFiles()).toEqual([]);
   });
 
+  it('reuses the accepted document while the text is unchanged', async () => {
+    const { root, state } = await setup();
+    const file = path.join(root, 'settings.json');
+    await fs.writeFile(file, '{"theme":"dark"}');
+    const first = await state.read(file);
+    expect(first.status).toBe('ok');
+
+    const second = await state.read(file);
+
+    expect(second.status).toBe('ok');
+    expect(second.status === 'ok' ? second.document : null).toEqual({ theme: 'dark' });
+    expect(second.revision.hash).toBe(first.revision.hash);
+  });
+
+  it('a caller mutating the document does not poison the cache', async () => {
+    const { root, state } = await setup();
+    const file = path.join(root, 'settings.json');
+    await fs.writeFile(file, '{"theme":"dark"}');
+    const first = await state.read(file);
+    if (first.status === 'ok') first.document.theme = 'mutated';
+
+    const second = await state.read(file);
+
+    expect(second.status === 'ok' ? second.document : null).toEqual({ theme: 'dark' });
+  });
+
+  it('re-reads the file after the text changes', async () => {
+    const { root, state } = await setup();
+    const file = path.join(root, 'settings.json');
+    await fs.writeFile(file, '{"theme":"dark"}');
+    await state.read(file);
+    await fs.writeFile(file, '{"theme":"light"}');
+
+    const read = await state.read(file);
+
+    expect(read.status === 'ok' ? read.document : null).toEqual({ theme: 'light' });
+  });
+
   it('reports a missing file without creating one', async () => {
     const { root, state } = await setup();
 
