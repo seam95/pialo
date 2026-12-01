@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { settleOptionalWarmup } from './DiffWorkerProvider'
+import { settleOptionalWarmup, terminateWorkerPoolsForTests, warmDiffWorkerRuntime } from './DiffWorkerProvider'
 
 test('an optional warm-up failure is reported instead of escaping', async () => {
   const warnings: string[] = []
@@ -28,4 +28,31 @@ test('an optional warm-up success stays silent', async () => {
   } finally {
     console.warn = originalWarn
   }
+})
+
+test('the idle warm-up creates no diff worker pool', async () => {
+  const originalWorker = Object.getOwnPropertyDescriptor(globalThis, 'Worker')
+  const created: unknown[] = []
+  const stubWorker = class {
+    constructor(...args: unknown[]) { created.push(args) }
+    terminate() {}
+  }
+  Object.defineProperty(globalThis, 'Worker', { value: stubWorker, configurable: true, writable: true })
+  const originalWarn = console.warn
+  console.warn = () => {}
+  try {
+    warmDiffWorkerRuntime()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(created).toHaveLength(0)
+  } finally {
+    if (originalWorker) Object.defineProperty(globalThis, 'Worker', originalWorker)
+    else Reflect.deleteProperty(globalThis, 'Worker')
+    console.warn = originalWarn
+  }
+})
+
+test('terminating the pools resolves when none were created', async () => {
+  await terminateWorkerPoolsForTests()
+  await terminateWorkerPoolsForTests()
 })

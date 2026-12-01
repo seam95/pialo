@@ -15,6 +15,7 @@ import { SessionMentionChipButton } from '../message/parts/SessionMentionChipBut
 
 import { useI18n } from '@/lib/i18n';
 import { attachmentBasename } from '@/lib/attachmentIdentity';
+import { ensureFileTypeSymbol } from '@/lib/fileTypeIcons';
 import { parseAttachmentHref, parseSkillHref, INLINE_REFERENCE_CHIP_CLASS, INTERACTIVE_REFERENCE_CHIP_CLASS, REFERENCE_CHIP_LABEL_CLASS } from '@/lib/messages/inlineMessageLinks';
 import { openAppLinkWithConfirmation } from '../appLinkConfirmation';
 import { useOpenChatLink } from '../useOpenChatLink';
@@ -137,6 +138,10 @@ function ScreenMarkdownHref({ href, children: originalChildren, node, ...props }
   const text = textOf(node);
   const skill = parseSkillHref(href);
   const attachment = parseAttachmentHref(href);
+  const attachmentIconId = attachment?.iconId;
+  React.useEffect(() => {
+    if (attachmentIconId) void ensureFileTypeSymbol(attachmentIconId);
+  }, [attachmentIconId]);
   const session = parseSessionLink(href, appOwnOrigins());
   const mentionChips = React.useContext(SessionMentionChipsContext);
   const mentionChip = session ? mentionChips.get(sessionLinkKey(session)) : undefined;

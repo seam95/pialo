@@ -4,33 +4,61 @@ import { FILE_TYPE_ICON_IDS } from '@/lib/fileTypeIconIds';
 type ThemeVariant = 'light' | 'dark';
 
 const FILE_TYPE_SPRITE_ROOT_ID = 'tr-file-type-icon-sprite-root';
-
-let spriteRequested = false;
+const SVG_NS = 'http://www.w3.org/2000/svg';
 
 const hasDocument = (): boolean => typeof document !== 'undefined';
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
-const hideSpriteFromLayout = (root: HTMLElement): void => {
-  const sprite = root.querySelector('svg');
-  if (!sprite) return;
-  const paintServers = sprite.querySelectorAll('linearGradient, radialGradient, clipPath, mask, pattern, filter');
-  if (paintServers.length > 0) {
-    const holder = document.createElementNS(SVG_NS, 'svg');
-    holder.setAttribute('width', '0');
-    holder.setAttribute('height', '0');
-    const defs = document.createElementNS(SVG_NS, 'defs');
-    for (const server of paintServers) defs.appendChild(server);
-    holder.appendChild(defs);
-    root.appendChild(holder);
-  }
-  sprite.style.display = 'none';
+type SpriteIndex = {
+  symbols: Map<string, string>;
+  paintServers: Map<string, string>;
 };
 
-const mountFileTypeSprite = (spriteContent: string): void => {
-  if (!hasDocument() || document.getElementById(FILE_TYPE_SPRITE_ROOT_ID)) {
-    return;
-  }
+const parseSvgElement = (markup: string): Element | null => {
+  const holder = document.createElement('div');
+  holder.innerHTML = `<svg xmlns="${SVG_NS}">${markup}</svg>`;
+  return holder.querySelector('svg')?.firstElementChild ?? null;
+};
+
+const buildSpriteIndex = (content: string): SpriteIndex => {
+  const holder = document.createElement('div');
+  holder.innerHTML = content;
+  const sprite = holder.querySelector('svg');
+  const symbols = new Map<string, string>();
+  const paintServers = new Map<string, string>();
+  for (const node of holder.querySelectorAll('symbol[id]')) symbols.set(node.id, node.outerHTML);
+  const rootDefs = sprite ? Array.from(sprite.children).find((child) => child.tagName.toLowerCase() === 'defs') : null;
+  const serverSelector = ':scope > linearGradient[id], :scope > radialGradient[id], :scope > clipPath[id], :scope > mask[id], :scope > pattern[id], :scope > filter[id]';
+  for (const node of rootDefs?.querySelectorAll(serverSelector) ?? []) paintServers.set(node.id, node.outerHTML);
+  return { symbols, paintServers };
+};
+
+let spriteIndexPromise: Promise<SpriteIndex | null> | null = null;
+const mountedSymbols = new Set<string>();
+const requestedSymbols = new Set<string>();
+const mountedPaintServers = new Set<string>();
+
+const loadSpriteIndex = (): Promise<SpriteIndex | null> => {
+  if (!hasDocument()) return Promise.resolve(null);
+  spriteIndexPromise ??= (async () => {
+    try {
+      const module = await import('../assets/icons/file-types/sprite.svg?raw');
+      if (!hasDocument()) {
+        spriteIndexPromise = null;
+        return null;
+      }
+      return buildSpriteIndex(module.default);
+    } catch (error) {
+      spriteIndexPromise = null;
+      console.warn('[file-type-icons] failed to load the icon sprite', error);
+      return null;
+    }
+  })();
+  return spriteIndexPromise;
+};
+
+const spriteRoot = (): HTMLElement => {
+  const existing = document.getElementById(FILE_TYPE_SPRITE_ROOT_ID);
+  if (existing) return existing;
   const root = document.createElement('div');
   root.id = FILE_TYPE_SPRITE_ROOT_ID;
   root.setAttribute('aria-hidden', 'true');
@@ -38,37 +66,62 @@ const mountFileTypeSprite = (spriteContent: string): void => {
   root.style.width = '0';
   root.style.height = '0';
   root.style.overflow = 'hidden';
-  root.innerHTML = spriteContent;
-  hideSpriteFromLayout(root);
   document.body.appendChild(root);
+  return root;
 };
 
-const ensureFileTypeSprite = (): void => {
-  if (spriteRequested || !hasDocument()) {
+const childSvg = (root: HTMLElement, marker: string): Element => {
+  const existing = root.querySelector(`:scope > svg[${marker}]`);
+  if (existing) return existing;
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute(marker, '');
+  svg.setAttribute('width', '0');
+  svg.setAttribute('height', '0');
+  root.appendChild(svg);
+  return svg;
+};
+
+const mountPaintServer = (index: SpriteIndex, root: HTMLElement, id: string): void => {
+  if (mountedPaintServers.has(id)) return;
+  const markup = index.paintServers.get(id);
+  if (!markup) return;
+  const element = parseSvgElement(markup);
+  if (!element) return;
+  const svg = childSvg(root, 'data-file-type-paint');
+  let defs = svg.querySelector('defs');
+  if (!defs) {
+    defs = document.createElementNS(SVG_NS, 'defs');
+    svg.appendChild(defs);
+  }
+  defs.appendChild(element);
+  mountedPaintServers.add(id);
+};
+
+const mountSymbol = (index: SpriteIndex, root: HTMLElement, iconId: string): void => {
+  if (mountedSymbols.has(iconId)) return;
+  const markup = index.symbols.get(iconId);
+  if (!markup) return;
+  mountedSymbols.add(iconId);
+  for (const use of markup.matchAll(/<use[^>]*(?:xlink:)?href="#([^"]+)"/g)) mountSymbol(index, root, use[1]);
+  for (const reference of markup.matchAll(/url\(#([^)]+)\)/g)) mountPaintServer(index, root, reference[1]);
+  const element = parseSvgElement(markup);
+  if (element) childSvg(root, 'data-file-type-symbols').appendChild(element);
+};
+
+export const ensureFileTypeSymbol = async (iconId: string): Promise<void> => {
+  if (!hasDocument() || !iconId || mountedSymbols.has(iconId) || requestedSymbols.has(iconId)) return;
+  requestedSymbols.add(iconId);
+  const index = await loadSpriteIndex();
+  if (!index || !hasDocument()) {
+    requestedSymbols.delete(iconId);
     return;
   }
-  spriteRequested = true;
-  void import('../assets/icons/file-types/sprite.svg?raw').then(
-    (module) => mountFileTypeSprite(module.default),
-    (error) => {
-      spriteRequested = false;
-      console.warn('[file-type-icons] failed to load the icon sprite', error);
-    },
-  );
+  mountSymbol(index, spriteRoot(), iconId);
 };
-
-let preloadScheduled = false;
 
 export const preloadFileTypeSprite = (): void => {
-  if (preloadScheduled || typeof window === 'undefined') {
-    return;
-  }
-  preloadScheduled = true;
-  if (typeof window.requestIdleCallback === 'function') {
-    window.requestIdleCallback(ensureFileTypeSprite, { timeout: 3_000 });
-  } else {
-    window.setTimeout(ensureFileTypeSprite, 1_000);
-  }
+  if (typeof window === 'undefined') return;
+  void loadSpriteIndex();
 };
 
 const fileNameIconMap: Record<string, string> = {
@@ -273,9 +326,9 @@ export const getFileTypeIconHref = (
   filePath: string,
   options?: { extension?: string; themeVariant?: ThemeVariant }
 ): string => {
-  ensureFileTypeSprite();
   const resolvedBaseIconName = resolveIconName(filePath, options?.extension);
   const baseIconName = FILE_TYPE_ICON_IDS.has(resolvedBaseIconName) ? resolvedBaseIconName : fallbackIconName;
   const iconName = selectVariantIconName(baseIconName, options?.themeVariant || 'dark');
+  void ensureFileTypeSymbol(iconName);
   return `#${iconName}`;
 };

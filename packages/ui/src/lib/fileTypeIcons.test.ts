@@ -1,37 +1,41 @@
 import { expect, test } from 'bun:test';
 import { Window } from 'happy-dom';
 
-import { getFileTypeIconHref } from './fileTypeIcons';
-
-const dom = new Window();
-Object.assign(globalThis, { window: dom, document: dom.document });
-
-const spriteRoot = async (): Promise<Element> => {
-  for (let attempt = 0; attempt < 100; attempt++) {
-    const root = document.getElementById('tr-file-type-icon-sprite-root');
-    if (root) return root;
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-  throw new Error('the sprite never mounted');
+const installDom = () => {
+  const dom = new Window();
+  Object.assign(globalThis, { window: dom, document: dom.document });
+  return dom;
 };
 
-// iOS WebKit walks the rendered DOM on every text field focus. Rendered, the
-// sprite's thousand internal `<use>` elements added about 150 ms before the
-// keyboard could start (performance-engineering, references/ios-webkit.md).
-test('the icon sprite stays out of rendering, its paint servers stay reachable', async () => {
-  getFileTypeIconHref('index.ts');
-  const root = await spriteRoot();
-  const [sprite, ...rendered] = Array.from(root.children);
+// First: the sprite import resolves after the page is gone.
+test('a mount requested as the document goes away stays silent', async () => {
+  installDom();
+  const { ensureFileTypeSymbol } = await import('./fileTypeIcons');
+  const pending = ensureFileTypeSymbol('typescript');
+  Reflect.deleteProperty(globalThis, 'document');
+  Reflect.deleteProperty(globalThis, 'window');
+  await pending;
+  const next = installDom();
+  await Promise.resolve();
+  expect(next.document.getElementById('tr-file-type-icon-sprite-root')).toBeNull();
+});
 
-  expect(/display:\s*none/.test(sprite.getAttribute('style') ?? '')).toBe(true);
-  expect(sprite.querySelectorAll('linearGradient, radialGradient, clipPath, mask, pattern, filter')).toHaveLength(0);
+test('a requested icon mounts only its own symbols and their paint servers', async () => {
+  const dom = installDom();
+  const { ensureFileTypeSymbol } = await import('./fileTypeIcons');
+  await ensureFileTypeSymbol('aurelia_light');
 
-  // Every `url(#id)` a symbol paints with resolves outside the hidden sprite.
-  const referenced = new Set(Array.from(sprite.innerHTML.matchAll(/url\(#([^)]+)\)/g), (match) => match[1]));
+  const root = dom.document.getElementById('tr-file-type-icon-sprite-root');
+  expect(root).not.toBeNull();
+  const symbols = Array.from(root!.querySelectorAll('symbol'), (node) => node.id).sort();
+  expect(symbols).toEqual(['aurelia', 'aurelia_light']);
+
+  // iOS WebKit walks the rendered DOM on every text field focus; the full
+  // sprite's thousand internal `<use>` elements added about 150 ms.
+  expect(root!.querySelectorAll('symbol').length).toBeLessThan(10);
+
+  const referenced = new Set(Array.from(root!.innerHTML.matchAll(/url\(#([^)]+)\)/g), (match) => match[1]));
   expect(referenced.size).toBeGreaterThan(0);
-  const unreachable = Array.from(referenced).filter((id) => {
-    const target = document.getElementById(id);
-    return !target || sprite.contains(target) || !rendered.some((holder) => holder.contains(target));
-  });
+  const unreachable = Array.from(referenced).filter((id) => !dom.document.getElementById(id));
   expect(unreachable).toEqual([]);
 });

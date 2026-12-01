@@ -143,6 +143,7 @@ const setRenderTheme = (renderTheme: { light: string; dark: string }) => {
     return;
   }
   currentRenderTheme = renderTheme;
+  // SAFETY: pools is keyed only by WorkerPoolStyle.
   for (const style of Object.keys(pools) as WorkerPoolStyle[]) {
     const pool = pools[style];
     if (pool) applyRenderOptions(style, pool);
@@ -158,8 +159,6 @@ export const settleOptionalWarmup = (task: Promise<unknown>, message: string): P
 
 // oxlint-disable-next-line react/only-export-components
 export const warmDiffWorkerRuntime = (): void => {
-  ensurePool('unified');
-  ensurePool('split');
   void settleOptionalWarmup(
     import('@/components/chat/markdown/highlightsEngine').then(({ loadHighlights }) => loadHighlights()),
     'Chat highlights are unavailable:',
@@ -210,6 +209,17 @@ export const DiffWorkerProvider: React.FC<DiffWorkerProviderProps> = ({ children
 };
 
 // oxlint-disable-next-line react/only-export-components
+export const terminateWorkerPoolsForTests = async (): Promise<void> => {
+  if (poolModulesPromise) await poolModulesPromise.catch(() => undefined);
+  for (const style of Object.keys(pools) as WorkerPoolStyle[]) {
+    pools[style]?.terminate();
+    delete pools[style];
+  }
+  poolsRequested.clear();
+  notifyPoolListeners();
+};
+
+// oxlint-disable-next-line react/only-export-components
 export const useWorkerPool = (style: WorkerPoolStyle = 'unified'): WorkerPoolManager | undefined => {
   const pool = useSyncExternalStore(
     subscribeToPools,
@@ -217,6 +227,7 @@ export const useWorkerPool = (style: WorkerPoolStyle = 'unified'): WorkerPoolMan
     () => undefined,
   );
   useEffect(() => {
+    ensurePool('unified');
     ensurePool(style);
   }, [style]);
   return pool;

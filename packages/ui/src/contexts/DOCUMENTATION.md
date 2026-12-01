@@ -21,7 +21,8 @@ This module owns React providers for runtime APIs, cached file reads, theme pref
 - Diff theme registration uses deferred imports to keep the Pierre runtime out of the eager startup graph. Each diff view also registers its own themes so rendering order remains valid before provider registration resolves.
 - The provider creates a pool's workers together before handing the first one to Pierre. If worker creation throws, the provider terminates the workers already created for that attempt. This avoids rejecting a worker setup request before Pierre starts awaiting it.
 - Worker initialization and theme update failures are logged at the provider boundary. Pierre can fall back to rendering on the main thread when a worker fails to initialize.
-- The idle warm-up loads the diff pools and the chat highlights engine as optional work. Every rejection is caught and logged at the provider, because an idle callback that leaves a rejected import unhandled fails the whole page's error reporting.
+- The idle warm-up loads the chat highlights engine only. A diff pool is created when a view first asks for one, so a chat-only window holds no diff worker. Every rejection is caught and logged at the provider, because an idle callback that leaves a rejected import unhandled fails the whole page's error reporting.
+- A pool request always creates the `unified` pool beside the requested style: large-content views fall back to `unified` when they switch, and a missing pool there would send the work to the main thread.
 
 ## Decisions
 
@@ -36,6 +37,12 @@ React Strict Mode disposes and remounts effects, so each effect setup creates a 
 ### Why defer diff warmup and not initialize pools during mount
 
 Static Pierre runtime imports pull Highlights and fallback Shiki into the eager graph, and pool initialization creates workers and a main-thread highlighter before a diff is visible. Heavy modules load on demand, pool and chat Highlights warmup waits for startup idle to avoid competing with initial load, and language preloading stays small because workers load other languages on demand.
+
+### Why the diff worker pools start on first use and not at startup
+
+Three workers per window cost about 9 MB of worker heap and 10 to 15 MB of process memory, and a user who only chats never asks for a diff. The idle warm-up therefore loads the chat highlights engine only; `useWorkerPool` creates `unified` and the requested style when a diff or file view mounts. Until the pool is ready, the view highlights on the main thread through the 64 KiB path, so the first frame does not wait for a worker.
+
+`terminateWorkerPoolsForTests` waits for an in-flight module load, terminates every pool and clears the requested set, so a test can prove the idle warm-up creates none and can start the next case from an empty pool registry.
 
 ### Why highlight small inputs on the main thread and not send every input to a worker
 
