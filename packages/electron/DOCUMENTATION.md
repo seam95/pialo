@@ -127,6 +127,19 @@ V8 lets the old generation grow to about 2.3 times its last surviving size befor
 
 The main process hosts the server and spends its time waiting on file and socket I/O, so baseline-compiled code is a cost without a payoff: Sparkplug's machine code was about half of the main process's code space. `entry.mjs` sets `--no-sparkplug` with `v8.setFlagsFromString` before `main.mjs` loads its graph; V8 reads the flag each time it compiles a function, so the runtime setting covers every module after it. A command-line `--js-flags` still replaces the renderer default.
 
+### Why the main bundle is external to zod and rewritten as one-byte source
+
+`scripts/bundle-main.mjs` bundles the main process with `@pialo/web` and `zod`
+external. `zod` is a declared dependency of this package, and the server loads
+its own copy at runtime; inlining a second copy into the bundle put two module
+graphs and two sets of compiled schema code in the main process. After the
+bundle writes `dist-bundle/{entry,main,early-startup}.mjs`, it runs the web
+package's `scripts/one-byte-source.mjs` over each output. V8 keeps a script's
+source for the process lifetime and holds the whole file as UTF-16 once one
+character is above U+00FF, which the main bundle reaches through translated
+menu text and log messages. The Nix build links `packages/web/scripts` beside
+the runtime tree for that step and removes the link after bundling.
+
 ### Why the main process trims its heap when it goes quiet
 
 Startup allocates in a burst that ends about 3 s in, and V8's memory reducer waits about 30 s before releasing it. On a machine that swaps, macOS compresses those pages first, and they stay charged to the process after V8 frees them. `idle-heap-trim.mjs` trims once GC has been quiet for 3 s, the collectable slack exceeds 16 MB, and 30 s have passed since the last trim. It takes `gc` from a throwaway `vm` context with `--expose-gc` turned on and off around it, so no global `gc` reaches the main context. The slack left after a trim is remembered as an unreturned baseline, so the timer does not spin every 30 s against memory V8 cannot give back.

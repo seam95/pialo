@@ -2,6 +2,12 @@
 
 ## Purpose
 
+`luxon.ts` loads the CommonJS build once and re-exports `DateTime` and
+`IANAZone` as both values and types. `cron-parser` requires the CommonJS build
+itself, so a server module that imports `luxon` as ESM holds a second copy of
+the library (about 0.7 MB of heap). Every server module that needs Luxon imports
+it from here.
+
 `guards.ts` exposes the small value predicates and coercions that several
 feature modules used to define privately. It re-exports from `object-guards.ts`,
 which has no imports or feature dependencies. Sharing the predicates keeps

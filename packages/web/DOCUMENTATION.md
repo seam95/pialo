@@ -15,8 +15,15 @@ This package owns the browser build, Vite plugins, development launchers and web
   follow [the server conversion brief](server/DOCUMENTATION.md#converting-a-folder-to-typescript).
 
 - `build:server` emits JavaScript, declarations and inline-source maps into
-  `build/{server,bin}`. The UI build owns `dist` and cannot erase server output.
-  `build` and `prepack` run the server build; development and tests read sources.
+  `build/{server,bin}`, then runs `scripts/one-byte-source.mjs` over
+  `build/server`. V8 keeps every loaded script's source for the life of the
+  process, and one character above U+00FF makes it hold the whole file as
+  UTF-16; the rewriter escapes wide characters in strings, template text,
+  regular expressions, identifiers and comments, keeps tagged-template text
+  untouched, and shifts the source map's generated columns with the rewrite. A
+  file it cannot rewrite is left unchanged and named in the build log. The UI
+  build owns `dist` and cannot erase server output. `build` and `prepack` run
+  the server build; development and tests read sources.
 - The server compiler program is checked before type-checking or deleting the
   previous build. Only implementation sources physically inside this package
   may participate; dependency declarations can remain external.

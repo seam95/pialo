@@ -103,11 +103,15 @@ stdenv.mkDerivation {
 
     # bundle:main — small electron-* deps get inlined; @pialo/web and
     # the native modules stay external and resolve from node_modules at
-    # runtime, exactly as in the packaged AppImage.
+    # runtime, exactly as in the packaged AppImage. The bundle rewriter lives
+    # in the web package's scripts, which the runtime tree does not carry.
+    mkdir -p ./app/packages/web
+    ln -s "$PWD/packages/web/scripts" ./app/packages/web/scripts
     (
       cd ./app/packages/electron
       bun ./scripts/bundle-main.mjs
     )
+    rm ./app/packages/web/scripts
 
     # ...plus rebuild:native. Under Electron the server runs on Node, so
     # node-pty must exist as a compiled addon. bun-pty stays untouched: its

@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+
+import { adjustMappings, rewriteDirectory, toOneByteSource } from './one-byte-source.mjs';
+
+const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+const decodeVlq = (segment) => {
+  const values = [];
+  let value = 0;
+  let shift = 0;
+  for (const char of segment) {
+    const digit = BASE64.indexOf(char);
+    value += (digit & 31) << shift;
+    if (digit & 32) {
+      shift += 5;
+      continue;
+    }
+    values.push(value & 1 ? -(value >> 1) : value >> 1);
+    value = 0;
+    shift = 0;
+  }
+  return values;
+};
+
+test('a file without wide characters is returned unchanged', () => {
+  const code = 'const value = 1;\n';
+  assert.deepEqual(toOneByteSource(code), { code, replacements: [] });
+});
+
+test('strings, comments, plain templates and regexes are escaped', () => {
+  const code = [
+    'const s = "中文";',
+    '// 注释',
+    'const t = `模板`;',
+    'const r = /中+/gu;',
+    '',
+  ].join('\n');
+  const result = toOneByteSource(code);
+  assert.ok(result, 'expected a rewrite');
+  assert.equal(result.code, [
+    'const s = "\\u4e2d\\u6587";',
+    '// \\u6ce8\\u91ca',
+    'const t = `\\u6a21\\u677f`;',
+    'const r = /\\u4e2d+/gu;',
+    '',
+  ].join('\n'));
+  assert.equal(/[^\x00-\xff]/.test(result.code), false);
+});
+
+test('a wide identifier is escaped and still parses', () => {
+  const result = toOneByteSource('const 中文 = 1;\nconsole.log(中文);\n');
+  assert.ok(result);
+  assert.equal(result.code, 'const \\u4e2d\\u6587 = 1;\nconsole.log(\\u4e2d\\u6587);\n');
+});
+
+test('a tagged template keeps its raw text and the file is left unchanged', () => {
+  assert.equal(toOneByteSource('const text = tag`中文`;\n'), null);
+});
+
+test('a comment marker inside a string or a regex is not treated as a comment', () => {
+  const code = 'const u = "http://例子.com";\nconst r = /a\\/\\/中/;\n';
+  const result = toOneByteSource(code);
+  assert.ok(result);
+  assert.match(result.code, /"http:\/\/\\u4f8b\\u5b50\.com"/);
+  assert.match(result.code, /\/a\\\/\\\/\\u4e2d\//);
+});
+
+test('a wide character in template expression code is escaped beside the text', () => {
+  const code = 'const t = `前缀${"值"}`;\n';
+  const result = toOneByteSource(code);
+  assert.ok(result);
+  assert.equal(result.code, 'const t = `\\u524d\\u7f00${"\\u503c"}`;\n');
+});
+
+test('a rewrite past a segment column shifts that segment', () => {
+  const code = 'const ab中文 = 1;';
+  const result = toOneByteSource(code);
+  assert.ok(result);
+  // Segment 0 maps column 0, segment 1 maps column 8 (the rewrite start).
+  const mappings = 'AAAA,QAAA';
+  const adjusted = adjustMappings(mappings, result.replacements, code);
+  const segments = adjusted.split(',');
+  assert.equal(decodeVlq(segments[0])[0], 0);
+  const delta = result.replacements[0].replacement.length - (result.replacements[0].end - result.replacements[0].start);
+  assert.equal(decodeVlq(segments[1])[0], 8 + delta);
+});
+
+test('a directory rewrite updates scripts and their source maps', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'tr-one-byte-'));
+  try {
+    const file = path.join(root, 'sample.js');
+    const code = 'const label = "中文";\n';
+    writeFileSync(file, code);
+    writeFileSync(`${file}.map`, JSON.stringify({
+      version: 3,
+      sources: ['sample.ts'],
+      mappings: 'AAAA',
+      names: [],
+    }));
+    assert.equal(rewriteDirectory(root), 0);
+    assert.equal(readFileSync(file, 'utf8'), 'const label = "\\u4e2d\\u6587";\n');
+    const map = JSON.parse(readFileSync(`${file}.map`, 'utf8'));
+    assert.equal(map.version, 3);
+    assert.deepEqual(map.sources, ['sample.ts']);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

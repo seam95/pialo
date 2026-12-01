@@ -31,7 +31,7 @@
     "dev:server": "PIALO_RELAY_HOST=${PIALO_RELAY_HOST:-off} PIALO_ALLOW_DEV_ORIGINS=1 bun server/index.js --port ${PIALO_PORT:-3101}",
     "dev:server:watch": "node ./scripts/dev-server-watch.mjs",
     "build": "bun run build:server && NODE_OPTIONS=--max-old-space-size=6144 vite build",
-    "build:server": "bun run --cwd ../contracts build && node scripts/build-server.mjs",
+    "build:server": "bun run --cwd ../contracts build && node scripts/build-server.mjs && bun scripts/one-byte-source.mjs build/server",
     "build:diag": "NODE_OPTIONS=--max-old-space-size=6144 vite build --config vite.diag.config.ts",
     "build:watch": "vite build --watch",
     "prepack": "bun run build:server",
