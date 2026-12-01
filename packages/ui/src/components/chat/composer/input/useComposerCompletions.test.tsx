@@ -20,7 +20,12 @@ type Dependencies = Parameters<typeof useComposerCompletions>[0];
 // SAFETY: the hook only reads these dependency fields; the doubles stand in for the hooks that own them.
 const asDependencies = (value: unknown): Dependencies => value as Dependencies;
 
-const pickCommand = async (text: string, name: string) => {
+interface EditorDouble {
+  value: string;
+  selection: { start: number; end: number };
+}
+
+const pickCommand = async (text: string, name: string, editor: EditorDouble | null = null) => {
   const win = new Window({ url: 'http://localhost' });
   const values = { window: win, document: win.document, navigator: win.navigator, localStorage: win.localStorage, Element: win.Element, IS_REACT_ACT_ENVIRONMENT: true };
   const previous = new Map(Object.keys(values).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
@@ -30,7 +35,21 @@ const pickCommand = async (text: string, name: string) => {
   const autocompleteUpdates: { value: string; cursor: number }[] = [];
   const closeAutocomplete = mock(() => {});
   const dependencies = asDependencies({
-    editorState: { composerRef: { current: null } },
+    editorState: {
+      composerRef: {
+        current: editor
+          ? {
+            getValue: () => editor.value,
+            getSelection: () => editor.selection,
+            replaceRange: (from: number, to: number, insert: string, caret: number) => {
+              editor.value = `${editor.value.slice(0, from)}${insert}${editor.value.slice(to)}`;
+              editor.selection = { start: caret, end: caret };
+            },
+            focus: () => {},
+          }
+          : null,
+      },
+    },
     autocompleteState: {
       completingMentionRef: { current: false },
       closeAutocomplete,
@@ -86,6 +105,14 @@ describe('handleCommandSelect', () => {
     expect(compactedSessions).toEqual(['ses_1']);
     expect(calls.messages).toEqual(['']);
     expect(calls.autocompleteUpdates).toEqual([{ value: '', cursor: 0 }]);
+    expect(calls.closeAutocomplete).toHaveBeenCalled();
+  });
+
+  test('a command picked while the IME still owns the draft inserts into the live document', async () => {
+    const calls = await pickCommand('', 'model', { value: '/mod', selection: { start: 4, end: 4 } });
+
+    expect(calls.messages).toEqual([]);
+    expect(calls.autocompleteUpdates).toEqual([{ value: '/model ', cursor: 7 }]);
     expect(calls.closeAutocomplete).toHaveBeenCalled();
   });
 

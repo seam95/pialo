@@ -165,6 +165,9 @@ export function renderComposerForm({
         handleEditorBlur,
     } = editorHandlers;
     const { handlePaste } = paste;
+    const historyResetKey = isBtwActive
+        ? `btw:${btwComposerSessionId ?? ''}`
+        : (currentSessionId ?? (newSessionDraftOpen ? `new-session:${selectedDraftProject?.id ?? ''}:${selectedDraftDirectory ?? ''}` : 'no-session'));
     const { handleDictationInsert, handleDictationInsertAndSend, markDictationStart } = dictation;
     const {
         effectiveBtwSelection, btwModelSelectorOpen, setBtwModelSelectorOpen, pinnedComposerSelection,
@@ -407,7 +410,7 @@ export function renderComposerForm({
                                 data-testid="chat-input"
                                 value={composerText.get()}
                                 valueRevision={editorValueRevision}
-                                historyResetKey={isBtwActive ? `btw:${btwComposerSessionId ?? ''}` : (currentSessionId ?? (newSessionDraftOpen ? 'new-session' : 'no-session'))}
+                                historyResetKey={historyResetKey}
                                 languageContext={languageContext}
                                 onChange={handleEditorChange}
                                 onKeyDown={handleEditorKeyDown}
@@ -434,7 +437,7 @@ export function renderComposerForm({
                                 boundSelector={isMobile ? '[data-composer-bound]' : undefined}
                                 boundGapPx={MOBILE_COMPOSER_BOUND_GAP_PX}
                                 className={cn(
-                                    'min-h-[52px] px-3 relative z-10',
+                                    'min-h-[52px] ps-3 relative z-10',
                                     isComposerExpanded
                                         ? cn('h-full min-h-0', isMobile ? 'py-2.5' : 'py-4')
                                         : isMobile

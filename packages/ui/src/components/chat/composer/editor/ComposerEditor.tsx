@@ -17,13 +17,14 @@ import type { ComposerLanguageContext } from '../language/tokenize';
 import type { ComposerAutoCorrect } from './autocorrect';
 import { composerLanguage, setLanguageContext } from './composerLanguage';
 import { composerBidi } from './bidi';
-import { replaceWithCaret } from './documentEdits';
+import { replacePreservingSelection, replaceWithCaret } from './documentEdits';
 import type { ComposerEditorViewStore } from './viewStore';
 import { ComposerEditorView } from './ComposerEditorView';
 import { composerEditorTheme, composerSelectionExtension, isCodeMirrorIOSNavigator } from './theme';
 import { handleComposerHostMouseDown } from './hostMouseDown';
 import { getComposerHeightLimit, isComposerContentCapped } from './heightLimit';
 import { imeNewlineCleanup } from './imeNewline';
+import { composerWordBoundaries } from './wordBoundaries';
 import { restoreDeferredEnterModifiers } from '../keyboardPolicy';
 import { timerCaretBlink } from '@/lib/codemirror/caretBlink';
 
@@ -216,6 +217,7 @@ export const ComposerEditor = React.memo(React.forwardRef<ComposerEditorHandle, 
                         ]),
                         composerLanguage(handlersRef.current.languageContext),
                         composerBidi,
+                        composerWordBoundaries(),
                         editableCompartment.of(
                             EditorView.editable.of(handlersRef.current.editable ?? true),
                         ),
@@ -464,13 +466,10 @@ export const ComposerEditor = React.memo(React.forwardRef<ComposerEditorHandle, 
             replaceRange(from, to, text, selectionStart, selectionEnd = selectionStart) {
                 const view = viewRef.current;
                 if (!view) return;
-                const caret = selectionStart === undefined
-                    ? undefined
-                    : { anchor: selectionStart, head: selectionEnd ?? selectionStart };
-                view.dispatch({
-                    ...replaceWithCaret(view.state, from, to, text, caret),
-                    userEvent: 'input.type',
-                });
+                const spec = selectionStart === undefined
+                    ? replacePreservingSelection(view.state, from, to, text)
+                    : replaceWithCaret(view.state, from, to, text, { anchor: selectionStart, head: selectionEnd ?? selectionStart });
+                view.dispatch({ ...spec, userEvent: 'input.type' });
             },
             caretCoords(position) {
                 const view = viewRef.current;

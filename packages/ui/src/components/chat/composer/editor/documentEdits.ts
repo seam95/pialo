@@ -15,3 +15,29 @@ export const replaceWithCaret = (
     const head = caret ? clamp(caret.head) : anchor;
     return { changes, selection: { anchor, head } };
 };
+
+export const replacePreservingSelection = (
+    state: EditorState,
+    from: number,
+    to: number,
+    insert: string,
+): TransactionSpec => {
+    const changes = state.changes({ from, to, insert });
+    const shift = changes.newLength - state.doc.length;
+    const insertEnd = from + insert.length;
+    const mapCaret = (position: number): number => {
+        if (from === to) return position >= from ? position + insert.length : position;
+        if (position <= from) return position;
+        if (position >= to) return position + shift;
+        return insertEnd;
+    };
+    const range = state.selection.main;
+    if (range.empty) {
+        const head = mapCaret(range.head);
+        return { changes, selection: { anchor: head, head } };
+    }
+    if (range.from < to && range.to > from) {
+        return { changes, selection: { anchor: insertEnd, head: insertEnd } };
+    }
+    return { changes, selection: { anchor: mapCaret(range.anchor), head: mapCaret(range.head) } };
+};

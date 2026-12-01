@@ -122,8 +122,8 @@ export function useComposerCompletions({
     });
 
     const clearCommandWord = useStableHandler(() => {
-        const message = composerText.get();
         const editor = composerRef.current;
+        const message = editor?.getValue() ?? composerText.get();
         const cursorPosition = editor?.getSelection().start ?? message.length;
         const removal = removeCommandAtSlashWord(message, cursorPosition);
         if (!removal) return;
@@ -155,8 +155,8 @@ export function useComposerCompletions({
             return;
         }
 
-        const message = composerText.get();
         const editor = composerRef.current;
+        const message = editor?.getValue() ?? composerText.get();
         const cursorPosition = editor?.getSelection().start ?? message.length;
         const insertion = insertCommandAtSlashWord(message, cursorPosition, command.name);
         if (!insertion) {
