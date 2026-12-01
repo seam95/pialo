@@ -6,6 +6,8 @@ This module owns the frame around the feature runtimes: CLI options and the dire
 
 ## Invariants
 
+- `/`、`index.html` 与 `mobile.html` 由内容字节计算强 ETag；`If-None-Match` 只在字节完全一致时返回 304，重新构建后即使大小和 mtime 未变也会返回新内容。
+
 - Private diagnostic exports check the socket peer and reject relayed requests because forwarding headers do not prove that the caller is on this machine. Pairing redemption rate limits also use the socket peer because that endpoint is unauthenticated and forwarding headers can change a bucket.
 - Learned server addresses carry the stable signing-key identity so clients can verify an address before sending it a bearer token. Reachable non-loopback browser origins supplement interface discovery because a reverse-proxy domain may be the only usable direct address.
 - UI sessions and the desktop shell's local client can manage all devices; other client tokens are limited to their own record. Push registrations are removed before revoked device rows, while their ownership can still be identified; cleanup failure preserves rows for retry. A revocation already persisted remains successful if its later push cleanup fails.
