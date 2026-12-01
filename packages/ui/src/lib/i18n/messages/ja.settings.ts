@@ -2439,4 +2439,7 @@ export const settingsDict = {
   'settings.pialo.rendererDiagnostics.error.loadFailed': '診断設定を読み込めませんでした。',
   'settings.pialo.rendererDiagnostics.error.openFailed': '診断フォルダーを開けませんでした。',
 
+  'settings.files.reset.title': '設定ファイルを退避しました',
+  'settings.files.reset.titleMany': '設定ファイルを複数退避しました',
+  'settings.files.reset.description': 'Pialo は {files} が空か NUL バイトで埋まっていることを検出し、バックアップを残して既定値で起動しました。設定を保存すると新しいファイルが作成されます。',
 } as const;

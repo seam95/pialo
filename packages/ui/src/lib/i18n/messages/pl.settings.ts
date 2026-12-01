@@ -2435,4 +2435,7 @@ export const settingsDict = {
   'settings.pialo.rendererDiagnostics.error.saveFailed': 'Nie udało się zapisać ustawienia diagnostyki.',
   'settings.pialo.rendererDiagnostics.error.loadFailed': 'Nie udało się wczytać ustawienia diagnostyki.',
   'settings.pialo.rendererDiagnostics.error.openFailed': 'Nie udało się otworzyć folderu diagnostyki.',
+  'settings.files.reset.title': 'Plik ustawień został odłożony',
+  'settings.files.reset.titleMany': 'Pliki ustawień zostały odłożone',
+  'settings.files.reset.description': 'Pialo znalazł {files} jako pusty lub wypełniony bajtami null, zachował kopię i uruchomił się z wartościami domyślnymi. Zapisz dowolne ustawienie, aby utworzyć nowy plik.',
 };

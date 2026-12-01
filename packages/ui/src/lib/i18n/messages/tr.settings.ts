@@ -2428,4 +2428,7 @@ export const settingsDict = {
   'settings.pialo.rendererDiagnostics.error.saveFailed': 'Tanılama ayarı kaydedilemedi.',
   'settings.pialo.rendererDiagnostics.error.loadFailed': 'Tanılama ayarı yüklenemedi.',
   'settings.pialo.rendererDiagnostics.error.openFailed': 'Tanılama klasörü açılamadı.',
+  'settings.files.reset.title': 'Bir ayar dosyası ayrıldı',
+  'settings.files.reset.titleMany': 'Ayar dosyaları ayrıldı',
+  'settings.files.reset.description': 'Pialo {files} dosyasını boş veya null baytlarla dolu buldu, yedek bıraktı ve varsayılanlarla başladı. Yeni bir dosya yazmak için bir ayarı kaydedin.',
 };

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createShellEnvironmentLoader } from './shell-environment.mjs';
+import { readJsonFileWithRetry } from './windows-file-replace.mjs';
 import { isSplashColor } from './remote-page-policy.mjs';
 import { clearAppImageArgv0FromProcessEnv } from '@pialo/web/server/lib/inherited-env.js';
 
@@ -87,6 +88,11 @@ const readJsonFile = (filePath) => {
     console.warn('[electron] failed to read JSON file', filePath, error);
     return {};
   }
+};
+
+export const readSettingsRootStrict = () => {
+  const root = readJsonFileWithRetry(settingsFilePath());
+  return root && typeof root === 'object' && !Array.isArray(root) ? root : {};
 };
 
 export const readSettingsRoot = () => {

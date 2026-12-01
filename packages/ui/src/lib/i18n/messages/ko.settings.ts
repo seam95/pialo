@@ -2439,4 +2439,7 @@ export const settingsDict = {
   'settings.pialo.rendererDiagnostics.error.loadFailed': '진단 설정을 불러오지 못했습니다.',
   'settings.pialo.rendererDiagnostics.error.openFailed': '진단 폴더를 열지 못했습니다.',
 
+  'settings.files.reset.title': '설정 파일을 따로 보관했습니다',
+  'settings.files.reset.titleMany': '설정 파일 여러 개를 따로 보관했습니다',
+  'settings.files.reset.description': 'Pialo가 {files}이(가) 비어 있거나 널 바이트로 채워진 것을 발견해 백업을 남기고 기본값으로 시작했습니다. 설정을 저장하면 새 파일이 만들어집니다.',
 } as const;

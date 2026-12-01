@@ -2429,4 +2429,7 @@ export const settingsDict = {
   'settings.pialo.rendererDiagnostics.error.loadFailed': 'Could not load the diagnostics setting.',
   'settings.pialo.rendererDiagnostics.error.openFailed': 'Could not open the diagnostics folder.',
 
+  'settings.files.reset.title': 'A settings file was set aside',
+  'settings.files.reset.titleMany': 'Settings files were set aside',
+  'settings.files.reset.description': 'Pialo found {files} empty or filled with null bytes, kept a backup and started with defaults. Save any setting to write a fresh file.',
 } as const;

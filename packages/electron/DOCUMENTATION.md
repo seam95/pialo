@@ -19,6 +19,10 @@ Electron owns native windows, privileged IPC, desktop host credentials, SSH and 
 - Splash defaults match the web loading page and the native frame uses the opening theme's background, so startup does not flash a different appearance. Persisted nested splash colours retain the legacy flat-key fallback.
 - Compile-cache failure cannot prevent startup. Cache pruning is confined to the known userData cache root and proceeds only when Node's active directory is its direct child. The cache environment never leaks into user tools. Cache flushing runs off the startup path because it writes synchronously.
 
+### Settings files
+
+- The main process and the SSH manager write through `windows-file-replace.mjs`: the temporary file is flushed with `datasync` (or `sync`) before the rename, and transient Windows lock errors are retried. A read that is not a missing file retries a half-written or briefly locked JSON document a few times and then fails, so a failed read cannot become `{}` and overwrite `projects` on the next save. Startup-only reads keep their tolerant fallback.
+
 ### Windows and navigation
 
 - App windows use the unsandboxed ESM preload with context isolation and Node integration disabled. Enabling the sandbox breaks that preload and removes the desktop bridge.

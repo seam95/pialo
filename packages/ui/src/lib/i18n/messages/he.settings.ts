@@ -2419,4 +2419,7 @@ export const settingsDict = {
   'settings.pialo.rendererDiagnostics.error.loadFailed': 'לא ניתן היה לטעון את הגדרת האבחון.',
   'settings.pialo.rendererDiagnostics.error.openFailed': 'לא ניתן היה לפתוח את תיקיית האבחון.',
 
+  'settings.files.reset.title': 'קובץ הגדרות הועבר הצידה',
+  'settings.files.reset.titleMany': 'קובצי הגדרות הועברו הצידה',
+  'settings.files.reset.description': 'Pialo מצא את {files} ריק או מלא בתווי null, שמר גיבוי והתחיל עם ברירות מחדל. שמור הגדרה כדי לכתוב קובץ חדש.',
 } as const;

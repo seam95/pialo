@@ -2439,4 +2439,7 @@ export const settingsDict = {
   'settings.pialo.rendererDiagnostics.error.loadFailed': 'No se pudo cargar el ajuste de diagnóstico.',
   'settings.pialo.rendererDiagnostics.error.openFailed': 'No se pudo abrir la carpeta de diagnóstico.',
 
+  'settings.files.reset.title': 'Se apartó un archivo de ajustes',
+  'settings.files.reset.titleMany': 'Se apartaron varios archivos de ajustes',
+  'settings.files.reset.description': 'Pialo encontró {files} vacío o lleno de bytes nulos, guardó una copia y usó los valores predeterminados. Guarda cualquier ajuste para escribir un archivo nuevo.',
 } as const;

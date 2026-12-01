@@ -2429,4 +2429,7 @@ export const settingsDict = {
   'settings.pialo.rendererDiagnostics.error.loadFailed': 'De diagnose-instelling kon niet worden geladen.',
   'settings.pialo.rendererDiagnostics.error.openFailed': 'De diagnosemap kon niet worden geopend.',
 
+  'settings.files.reset.title': 'Een instellingenbestand is opzijgezet',
+  'settings.files.reset.titleMany': 'Instellingenbestanden zijn opzijgezet',
+  'settings.files.reset.description': 'Pialo vond {files} leeg of gevuld met nulbytes, bewaarde een kopie en startte met standaardwaarden. Sla een instelling op om een nieuw bestand te schrijven.',
 } as const;

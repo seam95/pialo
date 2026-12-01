@@ -2419,4 +2419,7 @@ export const settingsDict = {
   'settings.pialo.rendererDiagnostics.error.loadFailed': 'تعذّر تحميل إعداد التشخيص.',
   'settings.pialo.rendererDiagnostics.error.openFailed': 'تعذّر فتح مجلد التشخيص.',
 
+  'settings.files.reset.title': 'تم وضع ملف إعدادات جانباً',
+  'settings.files.reset.titleMany': 'تم وضع ملفات إعدادات جانباً',
+  'settings.files.reset.description': 'وجد Pialo أن {files} فارغ أو مليء بالبايتات الصفرية، فاحتفظ بنسخة احتياطية وبدأ بالإعدادات الافتراضية. احفظ أي إعداد لكتابة ملف جديد.',
 } as const;

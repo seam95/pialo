@@ -2439,4 +2439,7 @@ export const settingsDict = {
   'settings.pialo.rendererDiagnostics.error.loadFailed': '无法加载诊断设置。',
   'settings.pialo.rendererDiagnostics.error.openFailed': '无法打开诊断目录。',
 
+  'settings.files.reset.title': '设置文件已隔离',
+  'settings.files.reset.titleMany': '多个设置文件已隔离',
+  'settings.files.reset.description': 'Pialo 发现 {files} 为空或全是空字节，已保留备份并使用默认值。保存任一设置即可写入新文件。',
 } as const;

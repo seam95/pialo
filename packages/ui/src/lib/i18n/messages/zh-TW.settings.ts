@@ -2439,4 +2439,7 @@ export const settingsDict = {
   'settings.pialo.rendererDiagnostics.error.loadFailed': '無法載入診斷設定。',
   'settings.pialo.rendererDiagnostics.error.openFailed': '無法開啟診斷資料夾。',
 
+  'settings.files.reset.title': '設定檔已隔離',
+  'settings.files.reset.titleMany': '多個設定檔已隔離',
+  'settings.files.reset.description': 'Pialo 發現 {files} 為空或全是空位元組，已保留備份並使用預設值。儲存任一設定即可寫入新檔案。',
 } as const;

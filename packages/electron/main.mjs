@@ -13,7 +13,7 @@ import updaterPkg from 'electron-updater';
 import { z } from 'zod';
 import { ElectronSshManager } from './ssh-manager.mjs';
 import { collectLocalFileDiagnostics, collectSshBufferDiagnostics } from '@pialo/web/server/lib/diagnostics/local-files.js';
-import { replaceFileWithRetry } from './windows-file-replace.mjs';
+import { writeFileAtomicWithRetry } from './windows-file-replace.mjs';
 import { COMMANDS_SAFE_FOR_REMOTE, createLocalSender } from './local-sender.mjs';
 import { createRendererDiagnosticsHost } from './renderer-diagnostics-host.mjs';
 import { persistMainWindowState } from './window-state.mjs';
@@ -49,6 +49,7 @@ import {
   macosMajorVersion,
   readLoginItemSettings,
   readSettingsRoot,
+  readSettingsRootStrict,
   readPreferredLocale,
   readThemeSource,
   resolveMainWindowBounds,
@@ -580,25 +581,13 @@ const sshManager = new ElectronSshManager({
 });
 
 const writeJsonFile = async (filePath, data) => {
-  const directory = path.dirname(filePath);
-  const created = await fsp.mkdir(directory, { recursive: true, mode: 0o700 });
-  if (created && process.platform !== 'win32') await fsp.chmod(directory, 0o700);
-  const tmp = `${filePath}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  try {
-    await fsp.writeFile(tmp, JSON.stringify(data, null, 2), { encoding: 'utf8', mode: 0o600 });
-    if (process.platform !== 'win32') await fsp.chmod(tmp, 0o600);
-    await replaceFileWithRetry(tmp, filePath);
-    if (process.platform !== 'win32') await fsp.chmod(filePath, 0o600);
-  } catch (error) {
-    await fsp.rm(tmp, { force: true }).catch(() => {});
-    throw error;
-  }
+  await writeFileAtomicWithRetry(filePath, JSON.stringify(data, null, 2));
 };
 
 let settingsMutationChain = Promise.resolve();
 const mutateSettingsRoot = (mutator) => {
   const next = settingsMutationChain.then(async () => {
-    const current = readSettingsRoot();
+    const current = readSettingsRootStrict();
     const result = await mutator(current);
     const nextRoot = result ?? current;
     await writeJsonFile(settingsFilePath(), nextRoot);

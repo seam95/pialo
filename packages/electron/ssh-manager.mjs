@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 
-import { replaceFileWithRetry } from './windows-file-replace.mjs';
+import { readJsonFileWithRetry, writeFileAtomicWithRetry } from './windows-file-replace.mjs';
 
 const LOCAL_HOST_ID = 'local';
 const DEFAULT_CONNECTION_TIMEOUT_SEC = 60;
@@ -85,15 +85,7 @@ const readJsonRoot = (settingsFilePath) => {
 };
 
 const writeJsonRoot = async (settingsFilePath, root) => {
-  await fsp.mkdir(path.dirname(settingsFilePath), { recursive: true });
-  const tmp = `${settingsFilePath}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  try {
-    await fsp.writeFile(tmp, JSON.stringify(root, null, 2));
-    await replaceFileWithRetry(tmp, settingsFilePath);
-  } catch (error) {
-    await fsp.rm(tmp, { force: true }).catch(() => {});
-    throw error;
-  }
+  await writeFileAtomicWithRetry(settingsFilePath, JSON.stringify(root, null, 2));
 };
 
 const defaultTrue = () => true;
@@ -797,7 +789,7 @@ export class ElectronSshManager {
   }
 
   async setInstances(config) {
-    const root = readJsonRoot(this.settingsFilePath);
+    const root = readJsonFileWithRetry(this.settingsFilePath);
     const previousSshIds = new Set(
       (Array.isArray(root.desktopSshInstances) ? root.desktopSshInstances : [])
         .map((entry) => String(entry?.id || '').trim())
@@ -922,7 +914,7 @@ export class ElectronSshManager {
   }
 
   async updateHostRuntime(instanceId, label, localUrl, clientToken = '') {
-    const root = readJsonRoot(this.settingsFilePath);
+    const root = readJsonFileWithRetry(this.settingsFilePath);
     const hosts = Array.isArray(root.desktopHosts) ? root.desktopHosts : [];
     const existing = hosts.find((entry) => entry?.id === instanceId);
     const token = typeof clientToken === 'string' ? clientToken.trim() : '';
@@ -997,7 +989,7 @@ export class ElectronSshManager {
   }
 
   async persistLocalPort(instanceId, localPort) {
-    const root = readJsonRoot(this.settingsFilePath);
+    const root = readJsonFileWithRetry(this.settingsFilePath);
     const instances = Array.isArray(root.desktopSshInstances) ? root.desktopSshInstances : [];
     for (const instance of instances) {
       if (instance?.id !== instanceId) continue;

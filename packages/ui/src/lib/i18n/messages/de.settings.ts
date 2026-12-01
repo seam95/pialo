@@ -2428,4 +2428,7 @@ export const settingsDict = {
   'settings.pialo.rendererDiagnostics.error.saveFailed': 'Die Diagnoseeinstellung konnte nicht gespeichert werden.',
   'settings.pialo.rendererDiagnostics.error.loadFailed': 'Die Diagnoseeinstellung konnte nicht geladen werden.',
   'settings.pialo.rendererDiagnostics.error.openFailed': 'Der Diagnoseordner konnte nicht geöffnet werden.',
+  'settings.files.reset.title': 'Eine Einstellungsdatei wurde beiseitegelegt',
+  'settings.files.reset.titleMany': 'Einstellungsdateien wurden beiseitegelegt',
+  'settings.files.reset.description': 'Pialo hat {files} als leer oder mit Nullbytes gefüllt gefunden, eine Sicherung behalten und mit Standardwerten gestartet. Speichere eine Einstellung, um eine neue Datei zu schreiben.',
 };

@@ -2439,4 +2439,7 @@ export const settingsDict = {
   'settings.pialo.rendererDiagnostics.error.loadFailed': 'Impossible de charger le réglage de diagnostic.',
   'settings.pialo.rendererDiagnostics.error.openFailed': 'Impossible d\'ouvrir le dossier de diagnostic.',
 
+  'settings.files.reset.title': 'Un fichier de réglages a été mis de côté',
+  'settings.files.reset.titleMany': 'Des fichiers de réglages ont été mis de côté',
+  'settings.files.reset.description': 'Pialo a trouvé {files} vide ou rempli d’octets nuls, en a gardé une copie et a démarré avec les valeurs par défaut. Enregistrez un réglage pour écrire un nouveau fichier.',
 } as const;

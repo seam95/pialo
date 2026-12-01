@@ -2439,4 +2439,7 @@ export const settingsDict = {
   'settings.pialo.rendererDiagnostics.error.loadFailed': 'Не вдалося завантажити налаштування діагностики.',
   'settings.pialo.rendererDiagnostics.error.openFailed': 'Не вдалося відкрити теку діагностики.',
 
+  'settings.files.reset.title': 'Файл налаштувань відкладено',
+  'settings.files.reset.titleMany': 'Файли налаштувань відкладено',
+  'settings.files.reset.description': 'Pialo виявив, що {files} порожній або заповнений нульовими байтами, зберіг резервну копію й запустився з типовими значеннями. Збережіть будь-яке налаштування, щоб створити новий файл.',
 } as const;

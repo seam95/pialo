@@ -16,6 +16,7 @@ import {
   SETTINGS_KEYS,
 } from '@/lib/settings/registry';
 import { SETTINGS_SURFACE_QUERY, getSettingsSurface } from '@/lib/settings/surface';
+import { publishSetAsideSettingsFiles, readSetAsideSettingsFiles } from '@/lib/settings/setAsideSettingsFiles';
 
 export const applyPersistedHomeDirectoryToWindow = (homeDirectory: string): void => {
   if (typeof window === 'undefined') {
@@ -509,6 +510,7 @@ const fetchWebSettings = async (context = captureSettingsRuntimeContext()): Prom
         }
         const data = await response.json().catch(() => null);
         if (!isSettingsRuntimeContextCurrent(context)) return null;
+        publishSetAsideSettingsFiles(readSetAsideSettingsFiles(data));
         const settings = sanitizeWebSettings(data);
         return commitRead(settings);
       } catch (error) {
