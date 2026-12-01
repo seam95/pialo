@@ -7,6 +7,7 @@ import { enableMainProcessCompileCache } from './compile-cache.mjs';
 import { shouldIgnoreLoopbackConnectionLimit } from './startup-url-selection.mjs';
 import { configureDevDataDir } from './dev-data-dir.mjs';
 import { assignInjectedEnv } from '@pialo/web/server/lib/injected-env.js';
+import { widenThreadPool } from '@pialo/web/server/lib/directory-reachability/thread-pool.js';
 import { createProjectTrustRuntime } from '@pialo/web/server/lib/pi/project-trust.js';
 import { registerPackagedExtensionHooks } from './packaged-extension-hooks.mjs';
 import {
@@ -17,7 +18,7 @@ import {
   isDev,
   recordEarlyStartupMark,
   settingsFilePath,
-  shellEnvironmentProbeBlocksMainThread,
+  shellEnvironmentProbeDelaysWindow,
   shouldStartInBackground,
   startShellEnvironmentProbe,
 } from './early-startup.mjs';
@@ -27,6 +28,7 @@ const plainChromeUserAgent = (userAgent) => String(userAgent || '')
   .replace(/\s{2,}/g, ' ')
   .trim();
 
+widenThreadPool();
 recordEarlyStartupMark('electron.entry');
 
 if (app.isPackaged) {
@@ -108,11 +110,11 @@ deferAppEventsUntilMainLoads();
 
 app.whenReady().then(async () => {
   recordEarlyStartupMark('electron.app.ready');
-  if (!shellEnvironmentProbeBlocksMainThread) void startShellEnvironmentProbe().catch(() => {});
+  if (!shellEnvironmentProbeDelaysWindow) void startShellEnvironmentProbe().catch(() => {});
   if (!shouldStartInBackground()) {
     await createEarlyWindow().whenShown;
   }
-  if (shellEnvironmentProbeBlocksMainThread) void startShellEnvironmentProbe().catch(() => {});
+  if (shellEnvironmentProbeDelaysWindow) void startShellEnvironmentProbe().catch(() => {});
   const hmrStartFile = process.env.PIALO_ELECTRON_HMR_START_FILE;
   if (!app.isPackaged && hmrStartFile) {
     const deadline = Date.now() + 75_000;

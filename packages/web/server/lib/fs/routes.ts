@@ -5,6 +5,7 @@ import { resolveByteRange } from './byte-range.js';
 import { injectPreviewBridge } from './preview-bridge.js';
 import { openWindowsShellTarget } from './windows-shell-open.js';
 import { createTextWriteRuntime } from './text-write.js';
+import { directoryReachability } from '../directory-reachability/index.js';
 import { createWorkspaceFileNameIndex } from './workspace-file-names.js';
 import { createFsSearchRuntime, createGitCheckIgnoreTimeoutMs } from './search.js';
 import { EXEC_JOB_MAX_OUTPUT_BYTES } from './exec-output.js';
@@ -1964,6 +1965,14 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
 
     try {
       requestedPath = path.resolve(normalizeDirectoryPath(rawPath));
+      const probe = await directoryReachability.check(requestedPath);
+      if (probe.state === 'unreachable') {
+        return res.status(503).json({
+          error: 'Directory is unreachable',
+          reason: 'unreachable',
+          detail: probe.detail ?? null,
+        });
+      }
       resolvedPath = await realpathCache.resolve(requestedPath);
 
       const stats = await fsPromises.stat(resolvedPath);

@@ -200,3 +200,23 @@ test('quit cancels a real in-flight shell, waits for exit and skips fallback', {
   assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
   await assert.rejects(load(), { name: 'AbortError' });
 });
+
+test('aborts a Windows environment read as soon as the probe is cancelled', async () => {
+  const controller = new AbortController();
+  let started;
+  const loading = createShellEnvironmentLoader({
+    platform: 'win32',
+    signal: controller.signal,
+    loadWindowsEnv: async () => {
+      started?.();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return { PATH: 'C:\\tools' };
+    },
+  });
+  const began = new Promise((resolve) => { started = resolve; });
+  const probe = loading();
+  await began;
+  controller.abort();
+
+  await assert.rejects(probe, { name: 'AbortError' });
+});

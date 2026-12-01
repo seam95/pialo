@@ -21,6 +21,8 @@ Electron owns native windows, privileged IPC, desktop host credentials, SSH and 
 
 ### Settings files
 
+- Windows PATH is read with asynchronous `reg.exe` calls for HKLM and HKCU in parallel, and an aborted startup probe rejects instead of waiting for both reads. The widened libuv thread pool is requested before the main process starts filesystem work.
+
 - The main process and the SSH manager write through `windows-file-replace.mjs`: the temporary file is flushed with `datasync` (or `sync`) before the rename, and transient Windows lock errors are retried. A read that is not a missing file retries a half-written or briefly locked JSON document a few times and then fails, so a failed read cannot become `{}` and overwrite `projects` on the next save. Startup-only reads keep their tolerant fallback.
 
 ### Windows and navigation
