@@ -13,6 +13,20 @@ export type SessionNotice =
   | { kind: "restart"; text: string }
   | { kind: "command-failed"; command: string; text: string }
   | { kind: "moved"; folder: string | null; text: string }
+  | {
+      kind: "subagent-completion"
+      status: "completed" | "failed" | "stopped"
+      name: string | null
+      count: number
+      text: string
+    }
+  | { kind: "side-sessions-event"; waiting: boolean; text: string }
+  | {
+      kind: "background-command-completion"
+      status: "exited" | "failed" | "stopped"
+      commandId: string | null
+      text: string
+    }
 
 const HIDDEN_DESCRIPTIONS = new Set(["ACP embedded context"])
 
@@ -20,9 +34,156 @@ const restartSchema = z.object({ notice: z.literal("restart") })
 const instructionsLoadedSchema = z.object({ instruction: z.object({ paths: z.array(z.string()) }) })
 const failedCommandSchema = z.object({ source: z.literal("shell"), state: z.literal("error") })
 
+const subagentStatusSchema = z.enum(["completed", "failed", "stopped"])
+const subagentEntryDetailsSchema = z.object({
+  status: subagentStatusSchema.optional().catch(undefined),
+  name: z.string().optional().catch(undefined),
+})
+const subagentDetailsSchema = z.object({
+  status: subagentStatusSchema.optional().catch(undefined),
+  name: z.string().optional().catch(undefined),
+  completions: z.array(subagentEntryDetailsSchema).optional().catch(undefined),
+})
+type SubagentDetails = z.infer<typeof subagentDetailsSchema>
+
+const backgroundCommandStatusSchema = z.enum(["exited", "failed", "stopped"])
+const backgroundCommandDetailsSchema = z.object({
+  commandId: z.string().optional().catch(undefined),
+  status: backgroundCommandStatusSchema.optional().catch(undefined),
+})
+type BackgroundCommandDetails = z.infer<typeof backgroundCommandDetailsSchema>
+
+const hostEventMetadataSchema = z.object({
+  pialoHostEvent: z.discriminatedUnion("customType", [
+    z.object({
+      customType: z.literal("subagent-completion"),
+      details: subagentDetailsSchema.optional().catch(undefined),
+    }),
+    z.object({
+      customType: z.literal("side-sessions-event"),
+    }),
+    z.object({
+      customType: z.literal("background-command-completion"),
+      details: backgroundCommandDetailsSchema.optional().catch(undefined),
+    }),
+  ]),
+})
+
 const instructionsUpdatedSchema = z.object({ notice: z.literal("instructions"), instructionSources: z.array(z.string()) })
 const ENVIRONMENT_SOURCE = "core/environment"
 const WORKING_DIRECTORY_LINE = /^\s*Working directory: (.+)$/m
+const TASK_NOTIFICATION_BLOCKS = /<task-notification>([\s\S]*?)<\/task-notification>/g
+const SUMMARY_TAG = /<summary>([\s\S]*?)<\/summary>/
+const STATUS_TAG = /<status>([\s\S]*?)<\/status>/
+const RESULT_TAG = /<result>([\s\S]*?)<\/result>/
+const SUBAGENT_SUMMARY_NAME = /^Subagent "([^"]+)"/
+const SIDE_SESSIONS_ENVELOPE = /^\s*<side-sessions-event>([\s\S]*?)<\/side-sessions-event>\s*$/
+const BACKGROUND_COMMAND_ID = /^Background command (\S+)\b/
+
+const decodeXmlText = (value: string): string => (
+  value
+    .replace(/&quot;/g, "\"")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&")
+    .replace(/\\n/g, "\n")
+    .trim()
+)
+
+const extractSubagentReport = (resultBlock: string): string | null => {
+  const start = resultBlock.indexOf("\n\n")
+  if (start < 0) return null
+  const afterIntro = resultBlock.slice(start + 2)
+  const metaIndex = afterIntro.search(/\nchildSessionId: /)
+  const body = metaIndex >= 0 ? afterIntro.slice(0, metaIndex) : afterIntro
+  const unindented = body
+    .split("\n")
+    .map((line) => (line.startsWith("  ") ? line.slice(2) : line))
+    .join("\n")
+    .trim()
+  if (!unindented || unindented === "(no report text)") return null
+  return unindented
+}
+
+const formatSubagentNotice = (
+  rawText: string,
+  details: SubagentDetails | undefined,
+): Extract<SessionNotice, { kind: "subagent-completion" }> => {
+  const detailData = details ?? {}
+  const blocks = [...rawText.matchAll(TASK_NOTIFICATION_BLOCKS)].map((match) => match[1] ?? "")
+  const sections: string[] = []
+  const parsedStatuses: Array<"completed" | "failed" | "stopped"> = []
+  let firstSummaryName: string | null = null
+
+  for (const block of blocks) {
+    const summaryMatch = block.match(SUMMARY_TAG)
+    const summary = summaryMatch ? decodeXmlText(summaryMatch[1] ?? "") : ""
+    if (!firstSummaryName && summary) {
+      const nameMatch = summary.match(SUBAGENT_SUMMARY_NAME)
+      if (nameMatch?.[1]?.trim()) firstSummaryName = nameMatch[1].trim()
+    }
+    const statusMatch = block.match(STATUS_TAG)
+    const parsedStatus = statusMatch ? subagentStatusSchema.safeParse(statusMatch[1]?.trim()) : null
+    if (parsedStatus?.success) parsedStatuses.push(parsedStatus.data)
+
+    const resultMatch = block.match(RESULT_TAG)
+    const report = resultMatch ? extractSubagentReport(resultMatch[1] ?? "") : null
+    const lines = [summary, report].filter((item): item is string => Boolean(item))
+    if (lines.length > 0) sections.push(lines.join("\n\n"))
+  }
+
+  const batch = detailData.completions
+  const count = Math.max(1, batch?.length ?? 0, blocks.length)
+  const statuses = batch?.length
+    ? batch
+        .map((item) => item.status)
+        .filter((item): item is "completed" | "failed" | "stopped" => item !== undefined)
+    : detailData.status
+      ? [detailData.status]
+      : parsedStatuses
+
+  let status: "completed" | "failed" | "stopped" = "completed"
+  if (statuses.includes("failed")) status = "failed"
+  else if (statuses.length > 0 && statuses.every((item) => item === "stopped")) status = "stopped"
+  else if (statuses[0]) status = statuses[0]
+
+  const detailName = count === 1
+    ? (detailData.name?.trim() || batch?.[0]?.name?.trim() || null)
+    : null
+  const name = count === 1 ? (detailName ?? firstSummaryName) : null
+  const text = sections.length > 0 ? sections.join("\n\n---\n\n") : rawText.trim()
+
+  return { kind: "subagent-completion", status, name, count, text }
+}
+
+const formatSideSessionsNotice = (
+  rawText: string,
+): Extract<SessionNotice, { kind: "side-sessions-event" }> => {
+  const match = rawText.match(SIDE_SESSIONS_ENVELOPE)
+  const text = (match ? match[1] ?? "" : rawText).trim()
+  return {
+    kind: "side-sessions-event",
+    waiting: text.includes("\"needs the user\""),
+    text,
+  }
+}
+
+const formatBackgroundCommandNotice = (
+  rawText: string,
+  details: BackgroundCommandDetails | undefined,
+): Extract<SessionNotice, { kind: "background-command-completion" }> => {
+  const detailData = details ?? {}
+  const trimmed = rawText.trim()
+  const commandId = detailData.commandId?.trim() || trimmed.match(BACKGROUND_COMMAND_ID)?.[1] || null
+  const status = detailData.status
+    ?? (/\bfailed\b/i.test(trimmed) ? "failed" : /\bstopped\b/i.test(trimmed) ? "stopped" : "exited")
+  return {
+    kind: "background-command-completion",
+    status,
+    commandId,
+    text: trimmed,
+  }
+}
 
 const readMove = (message: Extract<Message, { role: "system" }>): SessionNotice | undefined => {
   const parsed = instructionsUpdatedSchema.safeParse(message.metadata ?? {})
@@ -34,9 +195,21 @@ const readMove = (message: Extract<Message, { role: "system" }>): SessionNotice 
 export function readSessionNotice(message: Message): SessionNotice | undefined {
   if (message.role === "system") return readMove(message)
   if (message.role !== "synthetic") return undefined
+  const metadata = message.metadata ?? {}
+  const hostEvent = hostEventMetadataSchema.safeParse(metadata)
+  if (hostEvent.success) {
+    const payload = hostEvent.data.pialoHostEvent
+    switch (payload.customType) {
+      case "subagent-completion":
+        return formatSubagentNotice(message.text, payload.details)
+      case "side-sessions-event":
+        return formatSideSessionsNotice(message.text)
+      case "background-command-completion":
+        return formatBackgroundCommandNotice(message.text, payload.details)
+    }
+  }
   const description = message.description?.trim()
   if (!description) return undefined
-  const metadata = message.metadata ?? {}
   if (readContextPart({ type: "text", metadata: message.metadata })) return undefined
   if (readSubagentRun(message) || readDispatchedSessionResult(message)) return undefined
   if (readShellCompletion(message) || readShellCancellation(message) || isSubagentCancellationNote(message)) return undefined
@@ -57,6 +230,20 @@ const noticeSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("restart"), text: z.string() }),
   z.object({ kind: z.literal("command-failed"), command: z.string(), text: z.string() }),
   z.object({ kind: z.literal("moved"), folder: z.string().nullable(), text: z.string() }),
+  z.object({
+    kind: z.literal("subagent-completion"),
+    status: subagentStatusSchema,
+    name: z.string().nullable(),
+    count: z.number(),
+    text: z.string(),
+  }),
+  z.object({ kind: z.literal("side-sessions-event"), waiting: z.boolean(), text: z.string() }),
+  z.object({
+    kind: z.literal("background-command-completion"),
+    status: backgroundCommandStatusSchema,
+    commandId: z.string().nullable(),
+    text: z.string(),
+  }),
 ])
 
 const noticePartMetadataSchema = z.object({ [NOTICE_METADATA_KEY]: noticeSchema })

@@ -626,31 +626,92 @@ describe("render tool metadata", () => {
     )
   })
 
-  test("omits custom messages with display: false while projecting display: true custom messages", () => {
-    const hidden = {
-      entryId: "entry-bg",
+  test("omits internal display: false custom messages while projecting display: true and host wake custom messages", () => {
+    const reminder = {
+      entryId: "entry-todo",
+      role: "custom",
+      customType: "pialo-todo-reminder",
+      content: "<system-reminder>Update todos.</system-reminder>",
+      display: false,
+      timestamp: 25,
+    } as TranscriptMessage
+    const bgLive = {
       role: "custom",
       customType: "background-command-completion",
       content: "Background command bg-13 finished with exit code 0.",
       display: false,
+      details: { commandId: "bg-13", status: "exited" },
       timestamp: 30,
+    }
+    const bgDisk = {
+      ...bgLive,
+      entryId: "entry-bg",
+      timestamp: 33,
     } as TranscriptMessage
-    const visible = {
-      entryId: "entry-notice",
+    const subagentLive = {
+      role: "custom",
+      customType: "subagent-completion",
+      content: "<task-notification><status>failed</status><summary>Subagent \"review\" failed</summary></task-notification>",
+      display: false,
+      details: { childSessionId: "child-1", executionId: "exec-1", status: "failed" },
+      timestamp: 31,
+    }
+    const subagentDisk = {
+      ...subagentLive,
+      entryId: "entry-sub",
+      timestamp: 34,
+    } as TranscriptMessage
+    const sideLive = {
+      role: "custom",
+      customType: "side-sessions-event",
+      content: "<side-sessions-event>Done</side-sessions-event>",
+      display: false,
+      details: { eventId: "evt-1" },
+      timestamp: 32,
+    }
+    const sideDisk = {
+      ...sideLive,
+      entryId: "entry-side",
+      timestamp: 35,
+    } as TranscriptMessage
+    const visibleLive = {
       role: "custom",
       customType: "extension-status",
       content: "Visible extension notice",
       display: true,
-      timestamp: 35,
+      timestamp: 36,
+    }
+    const visible = {
+      ...visibleLive,
+      entryId: "entry-notice",
     } as TranscriptMessage
 
-    expect(projectPiMessage(hidden, "session-1")).toBeNull()
-    const records = projectPiTranscript([user, hidden, visible], "session-1")
+    expect(projectPiMessage(reminder, "session-1")).toBeNull()
+    expect(projectPiMessage(visibleLive, "session-1")).toBeNull()
+    expect(projectPiMessage(bgLive, "session-1")?.info.id).toBe(projectPiMessage(bgDisk, "session-1")?.info.id)
+    expect(projectPiMessage(subagentLive, "session-1")?.info.id).toBe(projectPiMessage(subagentDisk, "session-1")?.info.id)
+    expect(projectPiMessage(sideLive, "session-1")?.info.id).toBe(projectPiMessage(sideDisk, "session-1")?.info.id)
+
+    const records = projectPiTranscript([user, reminder, bgDisk, subagentDisk, sideDisk, visible], "session-1")
     expect(records.map((record) => record.info.id)).toEqual([
       projectPiMessage(user, "session-1")?.info.id,
+      "pi:session-1:custom:background-command-completion:bg-13:exited",
+      "pi:session-1:custom:subagent-completion:exec-1",
+      "pi:session-1:custom:side-sessions-event:evt-1",
       "entry-notice",
     ])
-    expect(records[1]?.info).toMatchObject({
+    expect(records[2]?.info).toMatchObject({
+      role: "synthetic",
+      entryID: "entry-sub",
+      description: "subagent-completion",
+      metadata: {
+        pialoHostEvent: {
+          customType: "subagent-completion",
+          details: { childSessionId: "child-1", executionId: "exec-1", status: "failed" },
+        },
+      },
+    })
+    expect(records[4]?.info).toMatchObject({
       role: "synthetic",
       description: "extension-status",
       text: "Visible extension notice",

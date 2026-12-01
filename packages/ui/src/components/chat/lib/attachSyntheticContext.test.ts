@@ -298,6 +298,39 @@ describe('attachSyntheticContext', () => {
         expect(attachSyntheticContext(messages)).toBe(messages);
     });
 
+    test('keeps a visible wake notice as the turn opener when idle or model-switched follows it', () => {
+        const answer = entry({
+            id: 'a1',
+            sessionID: SESSION,
+            role: 'assistant',
+            time: { created: 1, completed: 10 },
+            agent: 'build',
+            providerID: 'openai',
+            modelID: 'gpt-5',
+            finish: 'stop',
+        });
+        const idle = entry({ id: 'idle-1', sessionID: SESSION, role: 'idle', time: { created: 11 }, outcome: 'succeeded' });
+        const wake: ChatMessageEntry = entry({
+            id: 'wake-1',
+            sessionID: SESSION,
+            role: 'synthetic',
+            time: { created: 12 },
+            description: 'subagent-completion',
+            text: '<task-notification><status>failed</status><summary>Subagent "review" failed</summary></task-notification>',
+            metadata: {
+                pialoHostEvent: {
+                    customType: 'subagent-completion',
+                    details: { childSessionId: 'c1', executionId: 'e1', status: 'failed' },
+                },
+            },
+        });
+        const switched = roleMessage('m1', 'model-switched');
+        const followup = step('a2', 'stop');
+        const result = attachSyntheticContext([userMessage('u1', 'hello'), answer, idle, wake, switched, followup]);
+
+        expect(result.map((message) => message.info.id)).toEqual(['u1', 'a1', 'idle-1', 'wake-1', 'a2']);
+    });
+
     test('keeps the merged user entry identical while its context is unchanged', () => {
         const messages = [contextMessage('s1'), userMessage('u1', 'hello')];
         const first = attachSyntheticContext(messages);

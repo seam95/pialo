@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test';
+import type { TranscriptMessage } from '@pialo/contracts';
 import type { Message, Part } from '@/lib/pi/model';
+import { projectPiTranscript } from '@/lib/pi/projection';
+import { attachSyntheticContext } from '../attachSyntheticContext';
 import { projectTurnRecords } from './projectTurnRecords';
+import { buildTimelineRows } from './timelineRows';
 import type { ChatMessageEntry } from './types';
 
 function createMessageEntry({
@@ -322,5 +326,113 @@ describe('projectTurnRecords', () => {
 
         const turn = projection.turns[0];
         expect(turn?.activityParts.map((activity) => [activity.partIndex, activity.kind])).toEqual([[1, 'tool']]);
+    });
+
+    test('splits a subagent completion wake into its own turn so both finished answers stay visible when folded', () => {
+        const transcript: TranscriptMessage[] = [
+            {
+                entryId: 'e-u1',
+                role: 'user',
+                content: [{ type: 'text', text: 'Continue' }],
+                timestamp: 100,
+            } as TranscriptMessage,
+            {
+                entryId: 'e-a0',
+                role: 'assistant',
+                content: [{ type: 'toolCall', id: 'tc-1', name: 'bash', arguments: { command: 'git status' } }],
+                api: 'openai-responses',
+                provider: 'p',
+                model: 'm',
+                usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+                stopReason: 'toolUse',
+                timestamp: 110,
+                durationMs: 10,
+            } as TranscriptMessage,
+            {
+                entryId: 'e-tr1',
+                role: 'toolResult',
+                toolCallId: 'tc-1',
+                toolName: 'bash',
+                content: [{ type: 'text', text: 'clean' }],
+                isError: false,
+                timestamp: 120,
+            } as TranscriptMessage,
+            {
+                entryId: 'e-a1',
+                role: 'assistant',
+                content: [{ type: 'text', text: 'Committed 184c119 and summarized remaining items.' }],
+                api: 'openai-responses',
+                provider: 'p',
+                model: 'm',
+                usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+                stopReason: 'stop',
+                timestamp: 130,
+                durationMs: 20,
+            } as TranscriptMessage,
+            {
+                entryId: 'e-sub',
+                role: 'custom',
+                customType: 'subagent-completion',
+                content: '<task-notification><status>failed</status><summary>Subagent "Review changes" failed: quota</summary></task-notification>',
+                display: false,
+                details: { childSessionId: 'c1', executionId: 'exec-1', status: 'failed' },
+                timestamp: 160,
+            } as TranscriptMessage,
+            {
+                entryId: 'e-a2',
+                role: 'assistant',
+                content: [
+                    { type: 'thinking', thinking: 'Checking failure reason' },
+                    { type: 'text', text: 'Reviewer subagent did not run because quota was exhausted.' },
+                ],
+                api: 'openai-responses',
+                provider: 'p',
+                model: 'm',
+                usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+                stopReason: 'stop',
+                timestamp: 170,
+                durationMs: 15,
+            } as TranscriptMessage,
+        ];
+
+        const prepared = attachSyntheticContext(projectPiTranscript(transcript, 'ses-1'));
+        const projection = projectTurnRecords(prepared);
+
+        expect(projection.turns).toHaveLength(2);
+        const [firstTurn, wakeTurn] = projection.turns;
+        expect(firstTurn?.assistantMessages.at(-1)?.parts.find((part) => part.type === 'text')).toMatchObject({
+            text: 'Committed 184c119 and summarized remaining items.',
+        });
+        expect(wakeTurn?.userMessage.info).toMatchObject({
+            id: 'pi:ses-1:custom:subagent-completion:exec-1',
+            role: 'synthetic',
+            description: 'subagent-completion',
+        });
+        expect(wakeTurn?.assistantMessages).toHaveLength(1);
+
+        const rows = buildTimelineRows(
+            [
+                { kind: 'turn', key: `turn:${firstTurn!.turnId}`, turn: firstTurn!, isLastTurn: false, hasLaterAssistant: true },
+                { kind: 'turn', key: `turn:${wakeTurn!.turnId}`, turn: wakeTurn!, isLastTurn: true },
+            ],
+            {
+                activityRenderMode: 'standard',
+                expandedTurns: new Map(),
+                showReasoningTraces: true,
+            },
+            [],
+        );
+
+        const renderedMessageIds = rows
+            .filter((row): row is Extract<typeof row, { kind: 'turn-message' }> => row.kind === 'turn-message')
+            .map((row) => row.messageId);
+        expect(renderedMessageIds).toEqual([
+            firstTurn!.assistantMessages.at(-1)!.info.id,
+            wakeTurn!.assistantMessages[0]!.info.id,
+        ]);
+        expect(rows.filter((row) => row.kind === 'turn-head').map((row) => row.entry.turn.userMessage.info.id)).toEqual([
+            firstTurn!.userMessage.info.id,
+            'pi:ses-1:custom:subagent-completion:exec-1',
+        ]);
     });
 });

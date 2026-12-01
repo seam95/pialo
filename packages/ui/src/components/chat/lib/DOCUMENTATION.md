@@ -28,7 +28,10 @@ remain with the Pi host and sync modules.
 - Background reports and compactions open turns so the agent's reaction appears
   below them. The last skipped notice between an answer ending with `stop` and
   the next assistant message separates their turns; notices between `tool-calls`
-  steps leave the run together. The splitter consumes every message in order.
+  steps leave the run together. `idle` entries leave the splitter state untouched,
+  and an invisible skipped record after a visible session notice (such as a model
+  switch after a subagent completion) does not replace that visible turn opener.
+  The splitter consumes every message in order.
 - Prompt previews use the same folded context as user bubbles, so an
   attachment-only prompt has a label. A lone empty text part supplies no visible
   prompt. Change requests without a provider retain the GitHub pull-request

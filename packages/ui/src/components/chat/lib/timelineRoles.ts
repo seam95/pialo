@@ -1,5 +1,6 @@
 import type { Message } from '@/lib/pi/model';
 import { readDispatchedSessionResult } from '@/lib/chat/dispatched-session';
+import { readSessionNotice } from '@/lib/chat/session-notices';
 import { readSubagentRun } from '@/lib/chat/subagent-run';
 
 const NOTICE_ROLES = new Set<Message['role']>(['compaction', 'shell']);
@@ -31,19 +32,29 @@ export const isSkippedTimelineMessage = (message: Message): boolean =>
 export const createNoticeTurnSplitter = () => {
     let afterAnswer = false;
     let noticeIndex = -1;
+    let noticeVisible = false;
     return (message: Message, index: number): number => {
+        if (message.role === 'idle') {
+            return -1;
+        }
         if (message.role === 'assistant') {
             const splitAt = noticeIndex;
             afterAnswer = message.finish === 'stop';
             noticeIndex = -1;
+            noticeVisible = false;
             return splitAt;
         }
         if (afterAnswer && isSkippedTimelineMessage(message)) {
-            noticeIndex = index;
+            const visible = readSessionNotice(message) !== undefined;
+            if (visible || !noticeVisible) {
+                noticeIndex = index;
+                noticeVisible = visible;
+            }
             return -1;
         }
         afterAnswer = false;
         noticeIndex = -1;
+        noticeVisible = false;
         return -1;
     };
 };

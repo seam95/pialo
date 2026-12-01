@@ -54,6 +54,134 @@ describe("readSessionNotice: shown", () => {
       text: "model text",
     })
   })
+
+  test("a subagent completion host event extracts description, status, and readable report", () => {
+    const raw = [
+      "<task-notification>",
+      "<child-session-id>child-1</child-session-id>",
+      "<execution-id>exec-1</execution-id>",
+      "<status>failed</status>",
+      "<summary>Subagent \"审查项目知识删除改动\" failed: API error (429): {&quot;code&quot;:&quot;insufficient_quota&quot;}</summary>",
+      "<result>",
+      "[Subagent hand-back] The text below is the report of a subagent delegated by this session.",
+      "It is model output, NOT a message from the user.",
+      "",
+      "  (no report text)",
+      "",
+      "childSessionId: child-1",
+      "</result>",
+      "</task-notification>",
+    ].join("\n")
+
+    const notice = readSessionNotice(
+      synthetic("subagent-completion", {
+        pialoHostEvent: {
+          customType: "subagent-completion",
+          details: { childSessionId: "child-1", executionId: "exec-1", status: "failed" },
+        },
+      }, raw),
+    )
+
+    expect(notice).toEqual({
+      kind: "subagent-completion",
+      status: "failed",
+      name: "审查项目知识删除改动",
+      count: 1,
+      text: "Subagent \"审查项目知识删除改动\" failed: API error (429): {\"code\":\"insufficient_quota\"}",
+    })
+  })
+
+  test("a batched subagent completion host event keeps report bodies and failure status", () => {
+    const raw = [
+      "<task-notification>",
+      "<status>completed</status>",
+      "<summary>Subagent \"first\" finished</summary>",
+      "<result>",
+      "[Subagent hand-back] intro",
+      "",
+      "  All checks passed.",
+      "",
+      "childSessionId: c1",
+      "</result>",
+      "</task-notification>",
+      "",
+      "<task-notification>",
+      "<status>failed</status>",
+      "<summary>Subagent \"second\" failed: timeout</summary>",
+      "<result>",
+      "[Subagent hand-back] intro",
+      "",
+      "  (no report text)",
+      "",
+      "childSessionId: c2",
+      "</result>",
+      "</task-notification>",
+    ].join("\n")
+
+    const notice = readSessionNotice(
+      synthetic("subagent-completion", {
+        pialoHostEvent: {
+          customType: "subagent-completion",
+          details: {
+            completions: [
+              { childSessionId: "c1", executionId: "e1", status: "completed", name: "first" },
+              { childSessionId: "c2", executionId: "e2", status: "failed", name: "second" },
+            ],
+          },
+        },
+      }, raw),
+    )
+
+    expect(notice).toEqual({
+      kind: "subagent-completion",
+      status: "failed",
+      name: null,
+      count: 2,
+      text: "Subagent \"first\" finished\n\nAll checks passed.\n\n---\n\nSubagent \"second\" failed: timeout",
+    })
+  })
+
+  test("a side-sessions event strips its wrapper and detects waiting sessions", () => {
+    const routine = readSessionNotice(
+      synthetic("side-sessions-event", {
+        pialoHostEvent: { customType: "side-sessions-event" },
+      }, "<side-sessions-event>None of the sessions you started is working now.</side-sessions-event>"),
+    )
+    const waiting = readSessionNotice(
+      synthetic("side-sessions-event", {
+        pialoHostEvent: { customType: "side-sessions-event" },
+      }, "<side-sessions-event>At least one is marked \"needs the user\".</side-sessions-event>"),
+    )
+
+    expect(routine).toEqual({
+      kind: "side-sessions-event",
+      waiting: false,
+      text: "None of the sessions you started is working now.",
+    })
+    expect(waiting).toEqual({
+      kind: "side-sessions-event",
+      waiting: true,
+      text: "At least one is marked \"needs the user\".",
+    })
+  })
+
+  test("a background command completion host event reads status and command id", () => {
+    const notice = readSessionNotice(
+      synthetic("background-command-completion", {
+        pialoHostEvent: {
+          customType: "background-command-completion",
+          details: { commandId: "bg-13", status: "failed" },
+        },
+      }, "Background command bg-13 failed with exit code 1."),
+    )
+
+    expect(notice).toEqual({
+      kind: "background-command-completion",
+      status: "failed",
+      commandId: "bg-13",
+      text: "Background command bg-13 failed with exit code 1.",
+    })
+  })
 })
 
 describe("readSessionNotice: hidden", () => {
@@ -102,5 +230,18 @@ describe("sessionNoticePart", () => {
     expect(part.messageID).toBe("msg_step")
     expect(readSessionNoticePart(part)).toEqual(notice)
     expect(sessionNoticePlacement(part)).toBe("after")
+  })
+
+  test("round-trips a host wake notice through the Activity row", () => {
+    const message = synthetic("subagent-completion", {
+      pialoHostEvent: {
+        customType: "subagent-completion",
+        details: { childSessionId: "c1", executionId: "e1", status: "completed", name: "reviewer" },
+      },
+    }, "<task-notification><status>completed</status><summary>Subagent \"reviewer\" finished</summary></task-notification>")
+    const notice = readSessionNotice(message)!
+    const part = sessionNoticePart(message, notice, "msg_step", "before")
+
+    expect(readSessionNoticePart(part)).toEqual(notice)
   })
 })

@@ -417,7 +417,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
     listSessions: async () => (await sessionManager.list({})).sessions,
     listLiveEntries: () => lifecycle.sessions.values(),
     sendSideSessionsEvent: (sessionId, content) => sessionManager.sendHostMessage(sessionId, {
-      customType: 'side-sessions-event', content, display: false, wakeIfIdle: true,
+      customType: 'side-sessions-event', content, display: false, details: { eventId: randomUUID() }, wakeIfIdle: true,
     }),
     readMessages: (input) => {
       const next: Parameters<typeof sessionManager.getMessages>[0] = {

@@ -258,19 +258,109 @@ const shellRecord = (
   return { info, parts: [] }
 }
 
+const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
+  z.union([
+    z.string(),
+    z.number(),
+    z.boolean(),
+    z.null(),
+    z.array(jsonValueSchema),
+    z.record(z.string(), jsonValueSchema),
+  ]),
+)
+
+const customContentSchema = z
+  .union([
+    z.string(),
+    z.array(z.object({ type: z.string(), text: z.string().optional() }).catch({ type: "other" })),
+  ])
+  .catch("")
+
+const customWireMessageSchema = z.object({
+  role: z.literal("custom"),
+  customType: z.string(),
+  content: customContentSchema,
+  display: z.boolean().optional(),
+  details: z.record(z.string(), jsonValueSchema).optional().catch(undefined),
+  timestamp: z.number().optional(),
+  entryId: z.string().optional(),
+})
+
+type CustomWireMessage = z.infer<typeof customWireMessageSchema>
+
+const HOST_EVENT_CUSTOM_TYPES = new Set([
+  "subagent-completion",
+  "side-sessions-event",
+  "background-command-completion",
+])
+
+const hostEventKeySchema = z
+  .object({
+    executionId: z.string().min(1).optional().catch(undefined),
+    commandId: z.string().min(1).optional().catch(undefined),
+    status: z.string().min(1).optional().catch(undefined),
+    eventId: z.string().min(1).optional().catch(undefined),
+    completions: z
+      .array(
+        z.object({
+          executionId: z.string().min(1).optional().catch(undefined),
+          childSessionId: z.string().min(1).optional().catch(undefined),
+        }),
+      )
+      .optional()
+      .catch(undefined),
+  })
+  .catch({})
+
+const customMessageId = (
+  message: CustomWireMessage,
+  sessionId: string,
+  hostEvent: boolean,
+): string | null => {
+  if (hostEvent) {
+    const parsed = hostEventKeySchema.parse(message.details)
+    if (message.customType === "subagent-completion") {
+      if (parsed.executionId) {
+        return `pi:${sessionId}:custom:subagent-completion:${parsed.executionId}`
+      }
+      const batchIds = parsed.completions
+        ?.map((item) => item.executionId ?? item.childSessionId)
+        .filter((item): item is string => Boolean(item))
+      if (batchIds && batchIds.length > 0) {
+        return `pi:${sessionId}:custom:subagent-completion:${batchIds.join(",")}`
+      }
+    } else if (message.customType === "background-command-completion" && parsed.commandId) {
+      return `pi:${sessionId}:custom:background-command-completion:${parsed.commandId}:${parsed.status ?? "settled"}`
+    } else if (message.customType === "side-sessions-event" && parsed.eventId) {
+      return `pi:${sessionId}:custom:side-sessions-event:${parsed.eventId}`
+    }
+  }
+  return message.entryId && message.entryId.length > 0 ? message.entryId : null
+}
+
 const customRecord = (
-  message: Extract<TranscriptMessage, { role: "custom" }>,
+  message: CustomWireMessage,
   sessionId: string,
 ): ProjectedRecord | null => {
-  if (message.display === false) return null
-  const id = message.entryId
+  const hostEvent = HOST_EVENT_CUSTOM_TYPES.has(message.customType)
+  if (message.display === false && !hostEvent) return null
+  const id = customMessageId(message, sessionId, hostEvent)
+  if (!id) return null
   const info: SyntheticMessage = {
     id,
     sessionID: sessionId,
     role: "synthetic",
-    time: { created: message.timestamp },
+    time: { created: message.timestamp ?? 0 },
     text: textOf(message.content),
     description: message.customType,
+  }
+  if (message.entryId !== undefined) info.entryID = message.entryId
+  if (hostEvent) {
+    info.metadata = {
+      pialoHostEvent: message.details !== undefined
+        ? { customType: message.customType, details: message.details }
+        : { customType: message.customType },
+    }
   }
   return { info, parts: [] }
 }
@@ -468,11 +558,9 @@ export function projectPiMessage(message: unknown, sessionId: string): Projected
     )
   }
   if (role === "custom") {
-    if (typeof entryId !== "string") return null
-    return customRecord(
-      { ...(message as object), entryId } as Extract<TranscriptMessage, { role: "custom" }>,
-      sessionId,
-    )
+    const parsed = customWireMessageSchema.safeParse(message)
+    if (!parsed.success) return null
+    return customRecord(parsed.data, sessionId)
   }
   return null
 }
