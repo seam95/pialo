@@ -71,6 +71,11 @@ const CASES = [
     source: 'declare const SettingsManager: { create: (input: unknown) => unknown };\nexport const make = () => SettingsManager.create({});\n',
   },
   {
+    rule: 'no-opendir',
+    file: 'packages/web/server/lib/dir.ts',
+    source: "import fs from 'node:fs';\nexport const open = () => fs.opendir('/tmp');\n",
+  },
+  {
     rule: 'origin-check-awaited',
     file: 'packages/web/server/lib/origin.ts',
     source: 'declare const isRequestOriginAllowed: (req: object) => Promise<boolean>;\nexport const allowed = (req: object) => isRequestOriginAllowed(req) ? true : false;\n',
@@ -184,4 +189,10 @@ test('origin checks that are awaited, returned or chained pass', () => {
   ].join('\n');
   const output = lint('origin-check-awaited', 'packages/web/server/lib/clean-origin.ts', source);
   assert.doesNotMatch(output, /origin-check-awaited/, `origin-check-awaited reported allowed code:\n${output}`);
+});
+
+test('directory listing through readdir passes the opendir rule', () => {
+  const source = "import fs from 'node:fs';\nexport const list = () => fs.readdir('/tmp');\n";
+  const output = lint('no-opendir', 'packages/electron/readdir.mjs', source);
+  assert.doesNotMatch(output, /no-opendir/, `no-opendir reported readdir:\n${output}`);
 });

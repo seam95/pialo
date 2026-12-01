@@ -58,6 +58,7 @@ Electron owns native windows, privileged IPC, desktop host credentials, SSH and 
 
 ### Renderer diagnostics
 
+- The main process starts Electron's crash reporter after it wins the single-instance lock, with uploads disabled and compression on. A second instance that loses the lock starts no reporter. `child-process-gone` records the process type, reason, exit code and service name when the exit is not clean, and a renderer that crashes past the recovery policy is logged once as not restored with the same fields.
 - Device switches live in `<userData>/renderer-diagnostics.json`, never in `settings.json`, so the server's `PUT /api/config/settings` cannot change them. Missing, unreadable or non-boolean values mean off. Automatic heap snapshots need continuous diagnostics on, and a failed write keeps the last valid settings.
 - Capture eligibility is decided in main from the window's connection record: the local embedded server only, in the top frame of an app document. A direct, SSH or relay target, an unknown target, a subframe or a remote document never qualifies, whatever the page URL or a renderer-reported runtime key says.
 - A renderer process that showed a remote target cannot produce a full heap snapshot until a later local process is confirmed. Eligibility is tied to `webContents.id`, the OS pid, its creation time and the document generation.

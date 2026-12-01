@@ -122,6 +122,12 @@ export default defineConfig({
       }
     },
     {
+      files: ["packages/web/server/**/*.js", "packages/web/server/**/*.mjs", "packages/electron/**/*.mjs"],
+      rules: {
+        "pialo/no-opendir": "error"
+      }
+    },
+    {
       files: ["packages/contracts/src/**/*.ts"],
       excludeFiles: ["packages/contracts/src/**/*.test.ts"],
       rules: {
