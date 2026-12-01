@@ -8,6 +8,8 @@ const TEST_ENV = { ProgramFiles: '/nonexistent-pialo-test-program-files', System
 const ON_PATH = new Map([
   ['code.exe', 'C:\\Tools\\VS Code\\Code.exe'],
   ['wt.exe', 'C:\\Tools\\wt.exe'],
+  ['wezterm-gui.exe', 'C:\\Tools\\WezTerm\\wezterm-gui.exe'],
+  ['alacritty.exe', 'C:\\Tools\\Alacritty\\alacritty.exe'],
   ['powershell.exe', 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'],
 ]);
 
@@ -70,4 +72,32 @@ test('builds editor launch specs from the CLI, the executable and the app name',
   const specs = await discovery.buildWindowsOpenFileSpecs({ filePath: 'C:\\work\\a.txt', appId: 'vscode', appName: 'Visual Studio Code' });
 
   assert.deepEqual(specs, [{ program: 'C:\\Tools\\VS Code\\Code.exe', args: ['C:\\work\\a.txt'] }]);
+});
+
+test('a terminal added to the built-in list is discovered by its own executable', async () => {
+  const discovery = createWindowsAppDiscovery({
+    run: createRunner([]),
+    getFileIcon: async (filePath) => fakeIcon(filePath),
+    env: TEST_ENV,
+  });
+
+  const apps = await discovery.buildWindowsInstalledApps(['WezTerm', 'Alacritty', 'Winc']);
+
+  assert.deepEqual(apps.map((app) => app.name), ['WezTerm', 'Alacritty']);
+  assert.deepEqual(apps.map((app) => app.iconDataUrl), [
+    'data:icon,C:\\Tools\\WezTerm\\wezterm-gui.exe',
+    'data:icon,C:\\Tools\\Alacritty\\alacritty.exe',
+  ]);
+});
+
+test('a terminal opens the project directory as its argument', async () => {
+  const discovery = createWindowsAppDiscovery({
+    run: createRunner([]),
+    getFileIcon: async (filePath) => fakeIcon(filePath),
+    env: TEST_ENV,
+  });
+
+  const specs = await discovery.buildWindowsOpenProjectSpecs({ projectPath: 'C:\\work', appId: 'wezterm', appName: 'WezTerm' });
+
+  assert.deepEqual(specs, [{ program: 'C:\\Tools\\WezTerm\\wezterm-gui.exe', args: ['C:\\work'] }]);
 });

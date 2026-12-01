@@ -50,6 +50,49 @@ test('Open In specs never launch a non-ASCII-only entry for another app', () => 
   assert.deepEqual(specs, []);
 });
 
+test('a terminal added to the built-in list resolves its own entry and starts in the project directory', () => {
+  const entry = parseEntryAt(`[Desktop Entry]
+Type=Application
+Name=WezTerm
+Exec=/usr/bin/wezterm
+Icon=org.wezfurlong.wezterm
+Categories=TerminalEmulator;System;`, 'org.wezfurlong.wezterm');
+
+  const specs = buildLinuxOpenSpecs({
+    targetPath: '/tmp/project',
+    appId: 'wezterm',
+    appName: 'WezTerm',
+    entries: [entry],
+    env: TEST_ENV,
+  });
+
+  assert.equal(specs.length, 1);
+  assert.equal(specs[0].program, '/usr/bin/wezterm');
+  assert.deepEqual(specs[0].args, []);
+  assert.equal(specs[0].cwd, '/tmp/project');
+});
+
+test('a terminal entry that declares a field code gets the directory as its argument', () => {
+  const entry = parseEntryAt(`[Desktop Entry]
+Type=Application
+Name=Alacritty
+Exec=/usr/bin/alacritty %f
+Icon=Alacritty
+Categories=TerminalEmulator;`, 'Alacritty');
+
+  const specs = buildLinuxOpenSpecs({
+    targetPath: '/tmp/project',
+    appId: 'alacritty',
+    appName: 'Alacritty',
+    entries: [entry],
+    env: TEST_ENV,
+  });
+
+  assert.equal(specs.length, 1);
+  assert.deepEqual(specs[0].args, ['/tmp/project']);
+  assert.equal(specs[0].cwd, '/tmp/project');
+});
+
 test('ASCII desktop entries still match their own app and build their own launch spec', async () => {
   const entry = parseEntryAt(`[Desktop Entry]
 Type=Application

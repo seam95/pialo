@@ -6,7 +6,18 @@ import path from 'node:path';
 
 const DEFAULT_XDG_DATA_DIRS = ['/usr/local/share', '/usr/share'];
 const TARGET_FIELD_CODES = new Set(['f', 'F', 'u', 'U']);
-const TERMINAL_APP_IDS = new Set(['terminal', 'iterm2', 'ghostty']);
+const TERMINAL_APP_IDS = new Set([
+  'terminal',
+  'iterm2',
+  'ghostty',
+  'otty',
+  'warp',
+  'wezterm',
+  'alacritty',
+  'kitty',
+  'tabby',
+  'hyper',
+]);
 const TERMINAL_DIRECTORY_FLAGS = new Map([
   ['alacritty', '--working-directory='],
   ['foot', '--working-directory='],

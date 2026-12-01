@@ -7,6 +7,7 @@ This module owns the desktop instance menu, host-switching UI, project app launc
 ## Invariants
 
 - The menu trigger and switcher header resolve the current instance through the same resolver, including the runtime fallback when saved instances are unavailable. The sidebar survives runtime switches, so endpoint-change notifications refresh its label.
+- A built-in app entry names the app bundle's real file name in `appName`, since that string is what the desktop shell looks for. A terminal entry belongs to the shell's terminal set, or the shell passes it the project path as a document instead of a directory.
 - The default label names only a selectable host. Local can be absent when no local server exists.
 - Remote update checks are status-only and do not report usage for the remote installation. Shared response parsing preserves `installBlocked` so the dialog cannot offer an unusable update command.
 - The keyboard shortcut opens the sidebar before its footer menu, because a collapsed sidebar gives the menu a zero-width anchor.

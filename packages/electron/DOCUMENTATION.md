@@ -95,6 +95,14 @@ Electron owns native windows, privileged IPC, desktop host credentials, SSH and 
 
 Installed-app discovery shares in-flight scans and awaits bounded subprocess lookups. Synchronous candidate-by-candidate lookups freeze the main event loop, and an unbounded lookup can keep every later scan waiting until restart; discovery cache versions change when result shape or matching semantics change.
 
+### Why Otty opens through its own CLI and not `open -a`
+
+Otty registers no folder document type, so Launch Services has nothing to hand a project directory to and `open -a Otty <dir>` would land on the app without opening the project. `otty-cli open <dir>` inside its bundle is the documented way in, so the macOS spec builder looks for that binary under each `/Applications` root and uses it, falling back to `open -a` when a build stops shipping it. The lookup is synchronous and bounded to those four directories because the spec builder runs per open and cannot await; a bundle somewhere else still falls back rather than failing the open.
+
+### Why the macOS launch rules live beside the other platforms
+
+`macos-app-discovery.mjs` holds what `main.mjs` used to inline: the JetBrains and CLI tables, the terminal set, and the two spec builders. The Linux and Windows counterparts were already modules with tests, and the macOS rules could only be checked by launching the app. Moving them made each platform's candidate chain testable the same way, with no behaviour change; `main.mjs` keeps only the spawn chain that runs them.
+
 ### Why a small renderer young generation
 
 Streaming turns create short-lived objects, and macOS compression keeps the renderer's peak footprint charged after V8 returns memory. The 4 MB semi-space cap reduces that retained footprint; an explicit command-line V8 configuration still wins for measurement.

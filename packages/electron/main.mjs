@@ -103,6 +103,7 @@ import {
   readLinuxDesktopEntries,
 } from './linux-app-discovery.mjs';
 import { createWindowsAppDiscovery } from './windows-app-discovery.mjs';
+import { buildMacOpenFileSpecs, buildMacOpenProjectSpecs } from './macos-app-discovery.mjs';
 import {
   readLinuxAutostartEnabled,
   setLinuxAutostartEnabled,
@@ -244,7 +245,7 @@ const GITHUB_FEATURE_REQUEST_URL = ISSUES_URL ? `${ISSUES_URL}/new?template=feat
 const DISCORD_INVITE_URL = process.env.PIALO_DISCORD_URL?.trim() || '';
 const INSTALLED_APPS_CACHE_TTL_SECS = 60 * 60 * 24;
 const INSTALLED_APPS_CACHE_FILE = 'discovered-apps.json';
-const INSTALLED_APPS_CACHE_VERSION = 3;
+const INSTALLED_APPS_CACHE_VERSION = 4;
 const LINUX_DESKTOP_ENTRIES_CACHE_TTL_MS = 30_000;
 const { autoUpdater } = updaterPkg;
 
@@ -2753,24 +2754,6 @@ const updateHostUrlForSshInstance = async (id, label, localUrl) => {
   await writeDesktopHostsConfig({ hosts: nextHosts, defaultHostId: config.defaultHostId });
 };
 
-const JETBRAINS_APP_IDS = new Set([
-  'pycharm',
-  'intellij',
-  'webstorm',
-  'phpstorm',
-  'rider',
-  'rustrover',
-  'android-studio',
-]);
-
-const CLI_BY_APP_ID = {
-  vscode: 'code',
-  cursor: 'cursor',
-  vscodium: 'codium',
-  windsurf: 'windsurf',
-  zed: 'zed',
-};
-
 const {
   runWhere,
   buildWindowsInstalledApps,
@@ -2778,51 +2761,6 @@ const {
   buildWindowsOpenProjectSpecs,
   buildWindowsOpenFileSpecs,
 } = createWindowsAppDiscovery({ getFileIcon: (filePath, options) => app.getFileIcon(filePath, options) });
-
-const buildOpenProjectSpecs = ({ projectPath, appId, appName }) => {
-  if (appId === 'finder') {
-    return [{ program: 'open', args: [projectPath] }];
-  }
-
-  if (appId === 'terminal' || appId === 'iterm2' || appId === 'ghostty') {
-    return [{ program: 'open', args: ['-a', appName, projectPath] }];
-  }
-
-  const specs = [];
-
-  const cli = CLI_BY_APP_ID[appId];
-  if (cli) {
-    specs.push({ program: cli, args: ['-n', projectPath] });
-  }
-
-  if (JETBRAINS_APP_IDS.has(appId)) {
-    specs.push({ program: 'open', args: ['-na', appName, '--args', projectPath] });
-  }
-
-  specs.push({ program: 'open', args: ['-a', appName, projectPath] });
-  return specs;
-};
-
-const buildOpenFileSpecs = ({ filePath, appId, appName }) => {
-  if (appId === 'finder') {
-    return [{ program: 'open', args: ['-R', filePath] }];
-  }
-
-  const parentDir = path.dirname(filePath);
-  if (appId === 'terminal' || appId === 'iterm2' || appId === 'ghostty') {
-    return [{ program: 'open', args: ['-a', appName, parentDir] }];
-  }
-
-  const specs = [];
-
-  const cli = CLI_BY_APP_ID[appId];
-  if (cli) {
-    specs.push({ program: cli, args: [filePath] });
-  }
-
-  specs.push({ program: 'open', args: ['-a', appName, filePath] });
-  return specs;
-};
 
 const quoteWindowsCommandArg = (value) => `"${String(value).replace(/"/g, '""')}"`;
 
@@ -3274,7 +3212,7 @@ const handleInvoke = async (browserWindow, command, args = {}, senderFrame = nul
       if (process.platform !== 'darwin') {
         throw new Error(unsupportedAppSpecificOpenError('projects'));
       }
-      await runSpecChain(buildOpenProjectSpecs({ projectPath: validated.path, appId, appName }), appName);
+      await runSpecChain(buildMacOpenProjectSpecs({ projectPath: validated.path, appId, appName }), appName);
       return null;
     }
 
@@ -3308,7 +3246,7 @@ const handleInvoke = async (browserWindow, command, args = {}, senderFrame = nul
       if (process.platform !== 'darwin') {
         throw new Error(unsupportedAppSpecificOpenError('files'));
       }
-      await runSpecChain(buildOpenFileSpecs({ filePath: validated.path, appId, appName }), appName);
+      await runSpecChain(buildMacOpenFileSpecs({ filePath: validated.path, appId, appName }), appName);
       return null;
     }
 

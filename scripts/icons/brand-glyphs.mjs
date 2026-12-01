@@ -54,4 +54,10 @@ export const brandAndCustomGlyphs = [
     'panel-card',
     '<g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M13 3v9h8"/></g>',
   ],
+  // Fork-from-here: a branch leaving the current turn, drawn on Lucide's grid
+  // (Lucide has no standalone `fork`, only `git-fork`, whose shape differs).
+  [
+    'fork',
+    '<g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21v-8"/><path d="M12 13c0-3 2-5 5-5h3"/><path d="M12 13c0-3-2-5-5-5H4"/><path d="m17 5 3 3-3 3"/><path d="m7 5-3 3 3 3"/></g>',
+  ],
 ]
