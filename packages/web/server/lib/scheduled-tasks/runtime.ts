@@ -4,8 +4,10 @@ import { z } from 'zod';
 
 import { asNonEmptyString } from '../shared/guards.js';
 import { discoverLoops } from './loops.js';
+import { directoryReachability } from '../directory-reachability/index.js';
 import { PialoControlError } from './errors.js';
 import { computeNextRunAt } from './schedule-clock.js';
+import { waitForTaskFolder } from './folder-wait.js';
 import { createScheduledTaskExecutor, type ScheduledTaskSessionHost } from './pi-executor.js';
 import type { ScheduledTaskExecutor } from './pi-executor.js';
 import type { ScheduledWorktreeBridge } from './worktree-bridge.js';
@@ -251,6 +253,14 @@ export const createScheduledTasksRuntime = (deps: ScheduledTasksDependencies) =>
           if (dueAt === undefined) continue;
           const nowMs = Date.now();
           if (dueAt > nowMs) continue;
+          const projectPath = projectID === chatsScope?.id ? null : await ensureProjectPath(projectID);
+          if (projectPath && !await waitForTaskFolder(projectPath, {
+            isReachable: async (directory) => (await directoryReachability.check(directory)).state !== 'unreachable',
+            signal,
+          })) {
+            logger.warn?.(`[ScheduledTasks] project folder offline, keeping ${task.id} due: ${projectPath}`);
+            continue;
+          }
           try {
             const result = await dispatch({ projectID, taskID: task.id, expectedDueAt: dueAt, signal });
             if (halted()) return;

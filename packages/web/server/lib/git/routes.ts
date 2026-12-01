@@ -14,6 +14,7 @@ import type { JsonValue } from '../shared/json-values.js';
 import type { createManagedSshInventory } from './credentials.js';
 import type { createNetworkOperations } from './network-operations.js';
 import { completeWorktreeCheckoutHydration, type subscribeWorktreeTopologyChanges } from './service.js';
+import { createDirectoryReachabilityGate } from '../directory-reachability/route-gate.js';
 import type { createWorktreeBootstrapStore } from './worktree-bootstrap-storage.js';
 
 export interface GitRouteDependencies {
@@ -129,6 +130,7 @@ export function registerGitRoutes(app: Application, {
   emitWorktreeChanged,
   integrateSessions = null,
 }: GitRouteDependencies = {}) {
+  app.use('/api/git', createDirectoryReachabilityGate());
   const instanceDisposer = () => (disposeDirectoryTree
     ? createWorktreeInstanceDisposer({ disposeDirectoryTree })
     : undefined);

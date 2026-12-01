@@ -8,6 +8,8 @@ import type fsModule from 'node:fs/promises';
 import type pathModule from 'node:path';
 import type cryptoModule from 'node:crypto';
 import { createSettingsFileState } from './settings-file-state.js';
+import { createProjectEntryValidator } from './project-validation.js';
+import { directoryReachability } from '../directory-reachability/index.js';
 import { writeSettingsFileAtomic } from './settings-file-replace.js';
 import { createSettingsWriteQueue } from './settings-write-queue.js';
 import { createExclusiveSettingsSave } from './settings-exclusive-save.js';
@@ -619,34 +621,11 @@ export const createSettingsRuntime = (deps: SettingsRuntimeDependencies) => {
     await exclusiveSave.save({ settings, surface: normalizeSettingsSurface(surface), changedKeys, ownedKeys });
   };
 
-  const validateProjectEntries = async (projects: unknown[]) => {
-    if (!isList(projects)) {
-      return [];
-    }
-
-    const validations = projects.map(async (project) => {
-      if (!project || !hasProjectFields(project) || !isString(project.path) || project.path.length === 0) {
-        console.warn('[validateProjectEntries] Dropping project entry with missing or empty path');
-        return null;
-      }
-      try {
-        const stats = await fsPromises.stat(project.path);
-        if (!stats.isDirectory()) {
-          console.warn(`[validateProjectEntries] Dropping project — path is not a directory: ${project.path}`);
-          return null;
-        }
-        return project;
-      } catch (error) {
-        if (hasErrorCode(error) && error.code === 'ENOENT') {
-          console.warn(`[validateProjectEntries] Dropping project — directory no longer exists: ${project.path}`);
-          return null;
-        }
-        return project;
-      }
-    });
-
-    return (await Promise.all(validations)).filter((p) => p !== null);
-  };
+  const validateProjectEntries = createProjectEntryValidator({
+    stat: (directory) => fsPromises.stat(directory),
+    probe: (directory) => directoryReachability.check(directory),
+    warn: (message) => console.warn(message),
+  });
 
   const isWithinRoot = (candidate: string, root: string) => {
     const relative = path.relative(root, candidate);

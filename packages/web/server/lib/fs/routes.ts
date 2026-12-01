@@ -1038,6 +1038,14 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
         }
         requestedPath = path.resolve(normalizeDirectoryPath(project.requestedDirectory || project.directory));
       }
+      const searchProbe = await directoryReachability.check(requestedPath);
+      if (searchProbe.state === 'unreachable') {
+        return res.status(503).json({
+          error: 'Directory is unreachable',
+          reason: 'unreachable',
+          detail: searchProbe.detail ?? null,
+        });
+      }
       resolvedPath = await realpathCache.resolve(requestedPath);
       const stats = await fsPromises.stat(resolvedPath);
       if (!stats.isDirectory()) {
