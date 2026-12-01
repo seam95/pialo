@@ -149,3 +149,77 @@ describe('reading a session branch without mounting it', () => {
     expect(fs.statSync(file).size).toBe(before);
   });
 });
+
+describe('relocating a session to another directory', () => {
+  const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
+  let root = '';
+  let source = '';
+  let destination = '';
+
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'tr-session-relocate-'));
+    source = path.join(root, 'checkout');
+    destination = path.join(root, 'project');
+    fs.mkdirSync(source, { recursive: true });
+    fs.mkdirSync(destination, { recursive: true });
+    process.env.PI_CODING_AGENT_DIR = path.join(root, 'agent');
+  });
+
+  afterEach(() => {
+    if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  const createDisk = () => createSessionDisk({
+    lifecycle: createSessionLifecycle(),
+    validateDirectoryPath: async (candidate) => ({ ok: true, directory: candidate }),
+    buildSettings: () => { throw new Error('not used by a branch read'); },
+    getGeneration: async () => { throw new Error('not used by a branch read'); },
+    readArchivedSessions: async () => ({ ok: true, archivedAtById: new Map() }),
+  });
+
+  test('rewrites the header and keeps the message history in the destination', async () => {
+    const manager = SessionManager.create(source);
+    manager.appendMessage({ role: 'user', content: 'keep this message', timestamp: 1 });
+    const sessionId = manager.getSessionId();
+    const sourceFile = manager.getSessionFile();
+    if (!sourceFile) throw new Error('the fixture session was not persisted');
+
+    const moved = await createDisk().relocateSessionDirectory({
+      sessionId,
+      sourceDirectory: source,
+      destinationDirectory: destination,
+    });
+
+    expect(moved.to).toBe(destination);
+    expect(fs.existsSync(sourceFile)).toBe(false);
+    const targetFile = SessionManager.findById(destination, sessionId);
+    if (!targetFile) throw new Error('the relocated session was not found');
+    const lines = String(fs.readFileSync(targetFile, 'utf8')).trim().split('\n');
+    const firstLine = lines[0] ?? '';
+    expect(JSON.parse(firstLine)).toMatchObject({ type: 'session', id: sessionId, cwd: destination });
+    expect(lines.some((line) => line.includes('"customType":"pialo.session.directory-relocation"'))).toBe(true);
+
+    const branch = await createDisk().readSessionBranch(sessionId, destination);
+    expect(branch.some((entry) => entry.type === 'message')).toBe(true);
+  });
+
+  test('lists sessions under the requested roots only', async () => {
+    const manager = SessionManager.create(source);
+    manager.appendMessage({ role: 'user', content: 'inside', timestamp: 1 });
+    const disk = createDisk();
+
+    const listed = await disk.listSessionsUnderRoots([root]);
+    expect(listed.map((entry) => entry.sessionId)).toContain(manager.getSessionId());
+    expect(await disk.listSessionsUnderRoots([path.join(root, 'elsewhere')])).toEqual([]);
+  });
+
+  test('leaves the source in place when the session is unknown', async () => {
+    await expect(createDisk().relocateSessionDirectory({
+      sessionId: 'missing-session',
+      sourceDirectory: source,
+      destinationDirectory: destination,
+    })).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' });
+  });
+});

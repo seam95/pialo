@@ -68,6 +68,7 @@ interface RouteDependencies
   ) => Promise<TranscriptMessage | null>;
   sessionSearchIndex: Parameters<typeof registerSessionSearchRoutes>[1]['sessionSearchIndex'];
   registerPiImageRoutes?: (app: Application) => void;
+  integrateSessions?: import('../git/integrate-sessions.js').IntegrateSessionManager | null;
 }
 
 export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependencies) => {
@@ -116,6 +117,7 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       readMessageByEntryId,
       findMessageByToolCall,
       sessionSearchIndex,
+      integrateSessions,
     } = routeDependencies;
 
     registerSettingsUtilityRoutes(app, {
@@ -179,6 +181,7 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
 
     const gitWorktreeCreation = registerGitRoutes(app, {
       worktreeBootstrapStore,
+      integrateSessions: integrateSessions ?? null,
       disposeDirectoryTree,
       emitWorktreeChanged: ({ directories, at }) => {
         const clients = getPialoEventClients();

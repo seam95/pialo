@@ -28,6 +28,7 @@ import {
   integrateWorktreeCommits,
   getIntegrateConflictDetails,
   isCherryPickInProgress,
+  listIntegrateStates,
   type IntegrateConflictDetails,
   type IntegrateInProgress,
   type IntegratePlan,
@@ -132,6 +133,21 @@ export const IntegrateCommitsSection: React.FC<{
       cancelled = true;
     };
   }, [conflictStorageKey, repoRoot]);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    void listIntegrateStates(repoRoot).then(({ states }) => {
+      if (cancelled || !states.length) return;
+      const persisted = states.find((entry) => entry.status === 'conflict' && entry.state.sourceBranch === sourceBranch) ?? null;
+      if (!persisted?.details) return;
+      setUi((current) => current.kind === 'conflict'
+        ? current
+        : { kind: 'conflict', state: persisted.state, details: persisted.details as IntegrateConflictDetails });
+    }).catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [repoRoot, sourceBranch, refreshKey]);
 
   React.useEffect(() => {
     if (!isEligible) {

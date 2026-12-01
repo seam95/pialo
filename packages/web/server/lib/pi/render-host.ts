@@ -55,6 +55,7 @@ export interface RenderHost {
   answerLaterPage: (input: RenderLaterAnswerInput) => Promise<{ page: LaterRenderPage; delivered: boolean }>;
   retryPendingDeliveries: (sessionId?: string) => Promise<void>;
   removeSession: (sessionId: string) => Promise<void>;
+  relocateSessionDirectory: (sessionId: string, directory: string) => Promise<void>;
 }
 
 export function readPageAnswer(input: PageAnswerInput = {}): ParsedPageAnswer {
@@ -230,6 +231,11 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
       await store.load();
       const removed = await store.removeSession(sessionId);
       for (const page of removed) publishPage(null, page.sessionId, page.callId);
+    },
+    relocateSessionDirectory: async (sessionId, directory) => {
+      await store.load();
+      const updated = await store.relocateSessionDirectory(sessionId, directory);
+      for (const page of updated) publishPage(page, page.sessionId, page.callId);
     },
   };
 }

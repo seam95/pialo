@@ -20,6 +20,7 @@ export interface RenderWiring {
   extension: InlineExtension;
   onSessionSettled: (sessionId: string) => void;
   onSessionDeleted: (sessionId: string) => Promise<void>;
+  relocateSessionDirectory: (sessionId: string, directory: string) => Promise<void>;
 }
 
 export function createRenderWiring(options: RenderWiringOptions): RenderWiring {
@@ -53,5 +54,6 @@ export function createRenderWiring(options: RenderWiringOptions): RenderWiring {
       });
     },
     onSessionDeleted: (sessionId) => host.removeSession(sessionId),
+    relocateSessionDirectory: (sessionId, directory) => host.relocateSessionDirectory(sessionId, directory),
   };
 }

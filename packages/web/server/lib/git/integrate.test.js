@@ -1,0 +1,158 @@
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import {
+  abortIntegrate,
+  continueIntegrate,
+  getWorktrees,
+  integrateWorktreeCommits,
+  listIntegrateStates,
+} from './service.js';
+
+const roots = [];
+const previousTmpDir = process.env.PIALO_INTEGRATE_TMP_DIR;
+afterEach(async () => {
+  if (previousTmpDir === undefined) delete process.env.PIALO_INTEGRATE_TMP_DIR;
+  else process.env.PIALO_INTEGRATE_TMP_DIR = previousTmpDir;
+  for (const root of roots.splice(0)) await fs.rm(root, { recursive: true, force: true });
+});
+
+const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+
+const createRepo = async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pialo-integrate-'));
+  roots.push(root);
+  const repo = path.join(root, 'repo');
+  await fs.mkdir(repo);
+  process.env.PIALO_INTEGRATE_TMP_DIR = path.join(root, 'integrate-tmp');
+  git(repo, 'init', '-q', '-b', 'main');
+  git(repo, 'config', 'user.email', 'test@example.test');
+  git(repo, 'config', 'user.name', 'Test');
+  await fs.writeFile(path.join(repo, 'file.txt'), 'base\n');
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-q', '-m', 'base');
+  git(repo, 'branch', 'target');
+  git(repo, 'checkout', '-q', '-b', 'feature');
+  await fs.writeFile(path.join(repo, 'file.txt'), 'base\nfeature\n');
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-q', '-m', 'feature change');
+  const commits = git(repo, 'rev-list', '--reverse', 'target..feature').split('\n').filter(Boolean);
+  git(repo, 'checkout', '-q', 'target');
+  return { root, repo, commits };
+};
+
+const createSessionManager = () => {
+  const moved = [];
+  return {
+    moved,
+    listSessionsUnderRoots: async (candidateRoots) => candidateRoots.flatMap((directory) => (
+      [{ sessionId: 'session-1', directory }]
+    )),
+    relocateSessionDirectory: async (input) => {
+      moved.push(input);
+      return { sessionId: input.sessionId, from: input.sourceDirectory, to: input.destinationDirectory };
+    },
+  };
+};
+
+describe('worktree integration', () => {
+  it('publishes the target branch from a detached checkout and removes it', async () => {
+    const { repo, commits } = await createRepo();
+    const sessions = createSessionManager();
+
+    const result = await integrateWorktreeCommits({
+      repoRoot: repo,
+      sourceBranch: 'feature',
+      targetBranch: 'target',
+      commits,
+    }, { sessionManager: sessions, projectRoot: repo });
+
+    expect(result.kind).toBe('success');
+    expect(git(repo, 'show', 'target:file.txt')).toBe('base\nfeature');
+    expect(git(repo, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('target');
+    expect(sessions.moved).toHaveLength(1);
+    expect(sessions.moved[0]?.destinationDirectory).toBe(repo);
+    expect(await listIntegrateStates({ repoRoot: repo })).toEqual({ states: [] });
+
+    const worktrees = await getWorktrees(repo);
+    expect(worktrees.some((worktree) => worktree.path.includes('tr-integrate-'))).toBe(false);
+  });
+
+  it('refuses to integrate when another checkout of the target branch has local changes', async () => {
+    const { root, repo, commits } = await createRepo();
+    const worktree = path.join(root, 'target-worktree');
+    git(repo, 'checkout', '-q', 'main');
+    git(repo, 'worktree', 'add', '-q', worktree, 'target');
+    await fs.writeFile(path.join(worktree, 'file.txt'), 'local edit\n');
+
+    await expect(integrateWorktreeCommits({
+      repoRoot: repo,
+      sourceBranch: 'feature',
+      targetBranch: 'target',
+      commits,
+    })).rejects.toThrow(/local changes/i);
+
+    expect(await fs.readFile(path.join(worktree, 'file.txt'), 'utf8')).toBe('local edit\n');
+    expect(git(repo, 'show', 'target:file.txt')).toBe('base');
+  });
+
+  it('persists a conflict, hides the checkout and aborts without moving the branch', async () => {
+    const { root, repo, commits } = await createRepo();
+    git(repo, 'checkout', '-q', 'target');
+    await fs.writeFile(path.join(repo, 'file.txt'), 'target change\n');
+    git(repo, 'commit', '-q', '-am', 'target change');
+    git(repo, 'checkout', '-q', 'main');
+    const targetBefore = git(repo, 'rev-parse', 'target');
+
+    const result = await integrateWorktreeCommits({
+      repoRoot: repo,
+      sourceBranch: 'feature',
+      targetBranch: 'target',
+      commits,
+    });
+    expect(result.kind).toBe('conflict');
+    if (result.kind !== 'conflict') throw new Error('expected a conflict');
+
+    const states = await listIntegrateStates({ repoRoot: repo });
+    expect(states.states).toHaveLength(1);
+    expect(states.states[0]?.state.tempWorktreePath).toBe(result.state.tempWorktreePath);
+    expect(git(repo, 'rev-parse', 'target')).toBe(targetBefore);
+    expect((await getWorktrees(repo)).some((worktree) => worktree.path === result.state.tempWorktreePath)).toBe(false);
+
+    const sessions = createSessionManager();
+    await abortIntegrate(result.state, { sessionManager: sessions, projectRoot: repo });
+    expect(sessions.moved).toHaveLength(1);
+    await expect(fs.stat(result.state.tempWorktreePath)).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(await listIntegrateStates({ repoRoot: repo })).toEqual({ states: [] });
+    expect(git(repo, 'rev-parse', 'target')).toBe(targetBefore);
+    expect(root).toBeTruthy();
+  });
+
+  it('continues a resolved conflict and moves the target once', async () => {
+    const { repo, commits } = await createRepo();
+    git(repo, 'checkout', '-q', 'target');
+    await fs.writeFile(path.join(repo, 'file.txt'), 'target change\n');
+    git(repo, 'commit', '-q', '-am', 'target change');
+    git(repo, 'checkout', '-q', 'main');
+
+    const result = await integrateWorktreeCommits({
+      repoRoot: repo,
+      sourceBranch: 'feature',
+      targetBranch: 'target',
+      commits,
+    });
+    if (result.kind !== 'conflict') throw new Error('expected a conflict');
+
+    await fs.writeFile(path.join(result.state.tempWorktreePath, 'file.txt'), 'resolved\n');
+    git(result.state.tempWorktreePath, 'add', 'file.txt');
+
+    const continued = await continueIntegrate(result.state);
+    expect(continued.kind).toBe('success');
+    expect(git(repo, 'show', 'target:file.txt')).toBe('resolved');
+    await expect(fs.stat(result.state.tempWorktreePath)).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(await listIntegrateStates({ repoRoot: repo })).toEqual({ states: [] });
+  });
+});

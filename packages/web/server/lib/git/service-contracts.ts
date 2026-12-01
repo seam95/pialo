@@ -155,6 +155,7 @@ export interface IntegrateStateInput extends IntegratePlanInput {
   cleanTargetWorktrees?: unknown;
   remainingCommits?: unknown;
   currentCommit?: unknown;
+  targetBaseSha?: unknown;
 }
 export interface DiffOptions {
   path?: string | undefined;

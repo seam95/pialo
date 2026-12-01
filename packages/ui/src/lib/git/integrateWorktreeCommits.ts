@@ -23,6 +23,7 @@ export type IntegrateInProgress = {
   cleanTargetWorktrees: string[];
   remainingCommits: string[];
   currentCommit: string;
+  targetBaseSha?: string;
 };
 
 export type IntegrateResult =
@@ -42,6 +43,14 @@ const postIntegrate = async <T>(action: string, body: unknown): Promise<T> => {
   }
   return response.json() as Promise<T>;
 };
+
+export async function listIntegrateStates(repoRoot: string): Promise<{ states: Array<{
+  status: 'running' | 'conflict';
+  state: IntegrateInProgress;
+  details: IntegrateConflictDetails | null;
+}> }> {
+  return postIntegrate('states', { repoRoot });
+}
 
 export async function computeIntegratePlan(args: {
   repoRoot: string;

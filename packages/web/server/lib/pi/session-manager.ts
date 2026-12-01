@@ -76,6 +76,8 @@ export interface PiSessionManagerDependencies {
   trash: (target: string) => Promise<void>;
   onSessionDisposed?: (sessionId: string, entry?: PiSessionEntry) => void | Promise<void>;
   onSessionDeleted?: (sessionId: string, directory: string) => void | Promise<void>;
+  relocateRenderLater?: (sessionId: string, directory: string) => Promise<void>;
+  sessionDirectoryChanged?: (payload: { sessionId: string; from: string; to: string }) => void;
   onSessionSettled?: (sessionId: string) => void;
   onTurnToolResults?: (sessionId: string, session: AgentSession, results: readonly ToolResultMessage[]) => void;
   onUserMessageStarted?: (sessionId: string) => void;
@@ -132,6 +134,12 @@ export interface PiSessionManager {
     rootDirectory: string,
     options?: DisposeDirectoryOptions,
   ) => Promise<{ disposed: number; directories: string[] }>;
+  listSessionsUnderRoots: (roots: string[]) => Promise<Array<{ sessionId: string; directory: string; path: string }>>;
+  relocateSessionDirectory: (input: {
+    sessionId: string;
+    sourceDirectory: string;
+    destinationDirectory: string;
+  }) => Promise<{ sessionId: string; from: string; to: string; sessionFile: string }>;
   readMessageByEntryId: (
     directory: string,
     sessionId: string,
@@ -811,7 +819,33 @@ export function createPiSessionManager(
 
   const imageSource = (): ImageSource => createSessionImageSource(lifecycle, subagentImageFallback);
 
+  const listSessionsUnderRoots = (roots: string[]) => disk.listSessionsUnderRoots(roots);
+
+  const relocateSessionDirectory = async (input: {
+    sessionId: string;
+    sourceDirectory: string;
+    destinationDirectory: string;
+  }) => {
+    const source = path.resolve(input.sourceDirectory);
+    const live = lifecycle.sessions.get(input.sessionId);
+    if (live) {
+      await dependencies.onSessionDisposed?.(input.sessionId, live);
+      await queue.abort(input.sessionId, false, live).catch(() => undefined);
+      await lifecycle.dispose(input.sessionId, undefined, finalizeDisposal);
+    }
+    const moved = await disk.relocateSessionDirectory({
+      sessionId: input.sessionId,
+      sourceDirectory: source,
+      destinationDirectory: input.destinationDirectory,
+    });
+    await dependencies.relocateRenderLater?.(moved.sessionId, moved.to);
+    dependencies.sessionDirectoryChanged?.({ sessionId: moved.sessionId, from: moved.from, to: moved.to });
+    return moved;
+  };
+
   return {
+    listSessionsUnderRoots,
+    relocateSessionDirectory,
     create,
     list,
     getMessages,

@@ -1,4 +1,6 @@
 import fs from 'node:fs';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type {
@@ -29,7 +31,7 @@ import { captureDeletionTranscript } from './session-deletion-journal.js';
 import { repairDanglingToolCalls } from './session-repair.js';
 import { lineageOfManager } from './session-lineage.js';
 import { queueStateOf } from './session-queue.js';
-import { discoverSessions, discoverSessionsThrottled } from './session-scan.js';
+import { discoverSessions, discoverSessionsThrottled, invalidateSessionDiscoveryCache } from './session-scan.js';
 export { discoverSessions, discoverSessionsThrottled } from './session-scan.js';
 import type { PiSessionEntry, SessionLifecycle } from './session-lifecycle.js';
 import { stampListedSessions, stampOpenedSession, type SessionArchiveReader, type SessionMetadataReader } from './session-summary-state.js';
@@ -621,8 +623,115 @@ export function createSessionDisk(dependencies: SessionDiskDependencies) {
     return false;
   };
 
+  const listSessionsUnderRoots = async (roots: string[]) => {
+    const resolvedRoots = roots.map((root) => path.resolve(root));
+    const infos = await discoverSessionsThrottled();
+    return infos
+      .filter((info) => resolvedRoots.some((root) => {
+        const relative = path.relative(root, info.cwd);
+        return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+      }))
+      .map((info) => ({ sessionId: info.id, directory: info.cwd, path: info.path }));
+  };
+
+  const relocationRecord = (parentId: string, from: string, to: string) => JSON.stringify({
+    type: 'custom',
+    customType: 'pialo.session.directory-relocation',
+    data: { from, to },
+    id: randomUUID(),
+    parentId,
+    timestamp: new Date().toISOString(),
+  });
+
+  const lastEntryIdOf = (entriesText: string) => {
+    const lines = entriesText.trimEnd().split('\n').filter((line) => line.trim().length > 0);
+    for (let index = lines.length - 1; index >= 0; index -= 1) {
+      try {
+        const line = lines[index];
+        if (line === undefined) continue;
+        const entry: unknown = JSON.parse(line);
+        if (isRecord(entry) && isString(entry.id)) return entry.id;
+      } catch {
+        continue;
+      }
+    }
+    return null;
+  };
+
+  const relocateSessionDirectory = async ({
+    sessionId,
+    sourceDirectory,
+    destinationDirectory,
+  }: {
+    sessionId: string;
+    sourceDirectory: string;
+    destinationDirectory: string;
+  }) => {
+    const requestedSource = path.resolve(sourceDirectory);
+    const canonicalSource = await fs.promises.realpath(requestedSource).catch(() => requestedSource);
+    const sourceCandidates = requestedSource === canonicalSource ? [requestedSource] : [requestedSource, canonicalSource];
+    let source = requestedSource;
+    let sourceFile: string | undefined;
+    for (const candidate of sourceCandidates) {
+      const found = PiSessionManager.findById(candidate, sessionId);
+      if (found) {
+        source = candidate;
+        sourceFile = found;
+        break;
+      }
+    }
+    if (!sourceFile) throw new PiHostError('SESSION_NOT_FOUND', `Unknown session: ${sessionId}`);
+    const destination = await normalizeDirectory(destinationDirectory);
+
+    const content = await fs.promises.readFile(sourceFile);
+    const newline = content.indexOf(0x0a);
+    const firstLineEnd = newline === -1 ? content.length : newline;
+    const header: unknown = JSON.parse(content.subarray(0, firstLineEnd).toString('utf8'));
+    if (!isRecord(header) || header.type !== 'session' || header.id !== sessionId || header.cwd !== source) {
+      throw new PiHostError('SESSION_NOT_FOUND', `Session transcript scope mismatch: ${sessionId}`);
+    }
+
+    const rest = content.subarray(newline === -1 ? content.length : newline + 1).toString('utf8');
+    const relocatedHeader = { ...header, cwd: destination };
+    const body = [
+      `${JSON.stringify(relocatedHeader)}\n`,
+      rest.endsWith('\n') || rest.length === 0 ? rest : `${rest}\n`,
+      `${relocationRecord(lastEntryIdOf(rest) ?? sessionId, source, destination)}\n`,
+    ].join('');
+
+    const targetDirectory = PiSessionManager.create(destination).getSessionDir();
+    await fs.promises.mkdir(targetDirectory, { recursive: true, mode: 0o700 });
+    const targetFile = path.join(targetDirectory, path.basename(sourceFile));
+    const temporary = `${targetFile}.tmp-${process.pid}-${Date.now()}-${randomUUID()}`;
+    try {
+      const handle = await fs.promises.open(temporary, 'wx', 0o600);
+      try {
+        await handle.writeFile(body, 'utf8');
+        await handle.datasync();
+      } finally {
+        await handle.close();
+      }
+      await fs.promises.rename(temporary, targetFile);
+    } catch (error) {
+      await fs.promises.rm(temporary, { force: true }).catch(() => undefined);
+      throw error;
+    }
+
+    const verify = await readHeader(targetFile);
+    if (verify.id !== sessionId || verify.cwd !== destination) {
+      throw new PiHostError('SESSION_NOT_FOUND', `Relocated session transcript did not verify: ${sessionId}`);
+    }
+    if (targetFile !== sourceFile) {
+      await fs.promises.unlink(sourceFile);
+    }
+    invalidateSessionDiscoveryCache();
+    return { sessionId, from: source, to: destination, sessionFile: targetFile };
+  };
+
   return {
     normalizeDirectory,
+    listSessionsUnderRoots,
+    relocateSessionDirectory,
     directoryOf,
     listInfos,
     listSessions,

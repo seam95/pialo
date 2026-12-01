@@ -1126,6 +1126,7 @@ async function main(options: WebUiServerOptions = {}) {
     readSettingsFromDiskMigrated,
     persistSettings,
     persistResolvedSettings: (...args) => settingsRuntime.persistResolvedSettings(...args),
+    integrateSessions: piHost ? piHost.sessionManager : null,
     takeSetAsideSettingsFiles: () => settingsRuntime.takeSetAsideSettingsFiles(),
     sanitizeProjects: sanitizeProjectList,
     buildAugmentedPath,

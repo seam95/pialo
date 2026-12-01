@@ -529,6 +529,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
       subagents.list(sessionId).some((subagent) => subagent.status === 'running' || subagent.status === 'queued')
       || background.snapshot(sessionId).some((command) => command.status === 'running')
     ),
+    relocateRenderLater: (sessionId, directory) => render.relocateSessionDirectory(sessionId, directory),
     onSessionDisposed: async (sessionId, entry) => {
       await subsessions.onSessionDisposed(sessionId, entry).catch((error: Error) => {
         console.warn(`[pi] subsession disposal note failed for ${sessionId}`, error);

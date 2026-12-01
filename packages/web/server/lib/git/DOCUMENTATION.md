@@ -25,6 +25,10 @@ This module provides Git repository operations for the web server runtime, inclu
 
 ## Invariants
 
+- Worktree integration runs in a temporary detached checkout created under `PIALO_INTEGRATE_TMP_DIR` (default `<home>/.config/pialo/tmp`). The target branch ref is advanced with a compare-and-swap `update-ref` only after every cherry-pick succeeds, so a conflict or a target that moved during the run leaves the branch untouched. A target branch checked out elsewhere with local changes refuses the run before any checkout is created.
+- The temporary checkout's git admin directory holds `pialo-integrate.json`; worktree listings skip a checkout with that marker, and the marker carries the persisted conflict state (remaining commits, current commit, target base and conflict details) so another client or a restarted server can continue or abort. Removing the checkout clears the marker.
+- Abort and continue move every Pi session that was started inside the checkout back to the project root before the checkout is removed, and the target ref is published before removal. A failed session move keeps the checkout instead of deleting its sessions.
+
 - Source TypeScript retains `.js` import specifiers. The Git helper bootstraps
   register the source resolver before loading their runtime modules; emitted
   helpers use ordinary JavaScript resolution.
