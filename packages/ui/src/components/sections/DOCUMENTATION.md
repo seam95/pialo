@@ -125,7 +125,10 @@ The skills tab uses `skills.listManaged` and groups entries as Built-in, User
 (`~/.pi/agent/skills`), Project (`<directory>/.pi/skills`) and Alias
 (`.claude`, `.github`, `.gemini`). Each row shows whether the entry is
 effective, disabled, shadowed by a same-name entry, waiting for project trust,
-or off in the global scope. User and built-in entries have a global switch on
+or off in the global scope. The row keeps the name, its states and one
+truncated description line; the file path appears in the editor dialog, and
+the group header already names the folder. User and built-in entries have a
+global switch on
 the global page only; the project capability tab gives them a project switch
 plus Inherit global. A project switch is disabled while the global id is off,
 and the row shows Disabled globally with a link to the global Skills page.
@@ -447,6 +450,10 @@ Shell 退出关闭标签页和项目操作打开终端按用户要求保留。
 ### 为什么删除前总是确认
 
 删除会话、从归档区删除和删除文件夹都先打开确认对话框，没有“不再询问”的开关。行内快速删除按钮是显式的永久删除动作，保持直接执行。
+
+### 为什么技能行不显示文件路径
+
+技能目录一长，每行的描述和路径各占一行，加上开关行，一屏只看得到三个技能。列表只保留名字、状态和一行截断的描述；分组头已经写出目录，完整路径放在编辑对话框里，需要确认文件时点开就有。
 
 ### 为什么项目信任统一放在「项目 -> 常规」
 

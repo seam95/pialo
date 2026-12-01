@@ -169,7 +169,20 @@ describe('SkillsPage', () => {
       )),
       refresh: { completed: [], deferred: [], failed: [] },
     }));
-    spies.push(listManagedSkills, listPrompts, projectTrustSummary, setSkillEnabled, scanSkills, runSkillImport);
+    const readSkill = spyOn(piClient, 'readSkill').mockImplementation(async (input) => ({
+      id: input.id,
+      content: '---\nname: review\n---\n',
+      metadata: {
+        name: 'review',
+        description: 'Review a diff',
+        scope: 'user',
+        path: '/home/me/.pi/agent/skills/review/SKILL.md',
+        readOnly: false,
+        mtimeMs: 1,
+        disableModelInvocation: false,
+      },
+    }));
+    spies.push(listManagedSkills, listPrompts, projectTrustSummary, setSkillEnabled, scanSkills, runSkillImport, readSkill);
     return { piClient, listManagedSkills, listPrompts, projectTrustSummary, setSkillEnabled, scanSkills, runSkillImport };
   };
 
@@ -296,6 +309,20 @@ describe('SkillsPage', () => {
     expect(container.querySelector('[aria-label="Toggle review in this project"]')).not.toBeNull();
     expect(container.querySelector('[aria-label="Toggle review everywhere"]')).toBeNull();
     expect(client.setSkillEnabled).toHaveBeenCalledTimes(1);
+  });
+
+  test('keeps the skill path out of the row and shows it in the editor', async () => {
+    await setup();
+    const container = await render({ workbench: 'alpha' });
+    await settle();
+
+    const row = Array.from(container.querySelectorAll('.tr-tile')).find((entry) => entry.textContent?.includes('review'));
+    if (!row) throw new Error('Missing review row');
+    expect(row.textContent).not.toContain('/home/me/.pi/agent/skills/review/SKILL.md');
+
+    await act(async () => { button(row, 'Edit').click(); });
+    await settle();
+    expect(document.body.textContent).toContain('/home/me/.pi/agent/skills/review/SKILL.md');
   });
 
   test('shows manual-only and read-only state without a switch on package-like rows', async () => {

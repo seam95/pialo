@@ -69,6 +69,7 @@ interface DocumentDialogProps {
   mode: EditorMode;
   kind: 'skill' | 'prompt';
   name: string;
+  path?: string | null;
   onNameChange: (name: string) => void;
   content: string;
   onContentChange: (content: string) => void;
@@ -85,6 +86,7 @@ const DocumentDialog: React.FC<DocumentDialogProps> = ({
   mode,
   kind,
   name,
+  path,
   onNameChange,
   content,
   onContentChange,
@@ -102,6 +104,9 @@ const DocumentDialog: React.FC<DocumentDialogProps> = ({
       <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
+          {path ? (
+            <p dir="ltr" className="break-all font-mono typography-micro text-muted-foreground">{path}</p>
+          ) : null}
           <DialogDescription>{t('settings.skills.workbench.editor.description')}</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
@@ -335,9 +340,9 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
     return (
       <div
         key={skill.id}
-        className="tr-tile flex flex-col gap-3 rounded-lg px-3.5 py-3 @xl:flex-row @xl:items-start @xl:justify-between"
+        className="tr-tile flex items-center gap-3 rounded-lg px-3.5 py-2"
       >
-        <div className="min-w-0 flex-1 space-y-1">
+        <div className="min-w-0 flex-1 space-y-0.5">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="typography-ui-label font-medium text-foreground">{skill.name}</span>
             <SettingsCardPill tone={status.tone}>{status.label}</SettingsCardPill>
@@ -347,13 +352,13 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
             {skill.readOnly ? (
               <SettingsCardChip>{t('settings.skills.workbench.status.readOnly')}</SettingsCardChip>
             ) : null}
+            {skill.packageSource ? <SettingsCardChip>{skill.packageSource}</SettingsCardChip> : null}
           </div>
           {skill.description ? (
-            <p className="typography-meta text-muted-foreground">{skill.description}</p>
+            <p title={skill.description} className="truncate typography-meta text-muted-foreground">{skill.description}</p>
           ) : null}
-          <p dir="ltr" className="typography-micro break-all font-mono text-muted-foreground">{skill.path}</p>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2 @xl:justify-end">
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
           {!skill.packageSource ? (
             <>
               {globalScope && !directory ? (
@@ -404,9 +409,9 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
   const renderPrompt = (prompt: ManagedPromptView) => (
     <div
       key={prompt.id}
-      className="tr-tile flex flex-col gap-3 rounded-lg px-3.5 py-3 @xl:flex-row @xl:items-start @xl:justify-between"
+      className="tr-tile flex items-center gap-3 rounded-lg px-3.5 py-2"
     >
-      <div className="min-w-0 flex-1 space-y-1">
+      <div className="min-w-0 flex-1 space-y-0.5">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="typography-ui-label font-medium text-foreground">{prompt.name}</span>
           {prompt.readOnly ? (
@@ -417,11 +422,10 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
           ) : null}
         </div>
         {prompt.description ? (
-          <p className="typography-meta text-muted-foreground">{prompt.description}</p>
+          <p title={prompt.description} className="truncate typography-meta text-muted-foreground">{prompt.description}</p>
         ) : null}
-        <p dir="ltr" className="typography-micro break-all font-mono text-muted-foreground">{prompt.path}</p>
       </div>
-      <div className="flex shrink-0 items-center gap-1.5 @xl:justify-end">
+      <div className="flex shrink-0 items-center gap-1.5">
         <Button size="sm" variant="ghost" onClick={() => void openPromptEditor(prompt, prompt.readOnly ? 'preview' : 'edit')}>
           {t('settings.mcp.workbench.actions.edit')}
         </Button>
@@ -550,6 +554,7 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
           mode={editor.mode}
           kind={editor.kind}
           name={draftName}
+          path={editor.entry?.path ?? null}
           onNameChange={setDraftName}
           content={draftContent}
           onContentChange={setDraftContent}
