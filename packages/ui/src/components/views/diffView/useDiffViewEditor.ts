@@ -6,6 +6,7 @@ import { toastContextFileOpenFailure, validateContextFileOpen } from '@/lib/cont
 import { getFirstChangedModifiedLineFromPatch } from '../diffPatchUtils';
 import type { DiffData } from './types';
 import { toAbsolutePath, getFirstChangedModifiedLine } from './diffData';
+import { mapIndexLineToWorktree } from './stagedLineJump';
 import type { RuntimeAPIs } from '@/lib/api/types';
 import type { useGitStore } from '@/stores/useGitStore';
 import type { useUIStore } from '@/stores/useUIStore';
@@ -88,10 +89,20 @@ export function useDiffViewEditor({
                 return;
             }
 
+            let fileLine = resolvedTargetLine;
+            if (stagedOverride ?? activeDiffStaged) {
+                const unstagedPatch = git.getGitDiff
+                    ? await git.getGitDiff(effectiveDirectory, { path: filePath, staged: false, contextLines: 3 })
+                        .then((response) => response.diff ?? '')
+                        .catch(() => '')
+                    : '';
+                fileLine = mapIndexLineToWorktree(resolvedTargetLine, unstagedPatch);
+            }
+
             openContextFileAtLine(
                 rootDirectory,
                 absolutePath,
-                resolvedTargetLine,
+                fileLine,
                 1,
             );
         } finally {
