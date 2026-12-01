@@ -96,3 +96,24 @@ describe('session drafts', () => {
     expect((await call('GET', '/api/session-drafts')).statusCode).toBe(500);
   });
 });
+
+  it('writes no attachment files when the combined draft exceeds the size limit', async () => {
+    const { call, dataDir } = setup();
+    const chunk = Buffer.alloc(13 * 1024 * 1024, 'x');
+    const dataUrl = `data:application/octet-stream;base64,${chunk.toString('base64')}`;
+
+    const saved = await call('PUT', '/api/session-drafts/:id', {
+      params: { id: 'too-big' },
+      body: {
+        directory: '/repo',
+        text: 'Big draft',
+        attachments: [
+          { id: 'a1', filename: 'one.bin', mimeType: 'application/octet-stream', size: chunk.length, dataUrl },
+          { id: 'a2', filename: 'two.bin', mimeType: 'application/octet-stream', size: chunk.length, dataUrl },
+        ],
+      },
+    });
+
+    expect(saved.statusCode).toBe(413);
+    await expect(fsPromises.stat(path.join(dataDir, 'session-drafts', 'too-big'))).rejects.toMatchObject({ code: 'ENOENT' });
+  });

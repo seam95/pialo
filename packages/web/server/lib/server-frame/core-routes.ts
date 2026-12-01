@@ -5,10 +5,12 @@ import { registerThemeCatalogRoutes } from '../appearance/theme-catalog.js';
 import { collectLocalFileDiagnostics } from '../diagnostics/local-files.js';
 import { serverDiagnosticJournal } from '../diagnostics/server-journal.js';
 import { getBearerTokenFromRequest } from '../ui-auth/ui-auth.js';
-import { clientStreamAuth } from '../client-auth/event-stream-auth.js';
+
 import { candidateUrlType, isLocalOnlyCandidateSet, isLoopbackCandidateUrl, normalizeCandidateUrl } from '../client-auth/pairing-candidates.js';
 import { isBoolean, isString } from '../shared/object-guards.js';
-import type { AddressInfo, Server } from 'node:net';
+import { hasRelayProvenance } from '../relay/provenance.js';
+import { createApiAuthGate } from './api-auth-gate.js';
+import { SERVER_COMPATIBILITY } from './health-route.js';
 import type { Application, ExpressFactory, NextFunction, Request, RequestHandler, Response } from '../shared/http-contracts.js';
 import type { DiagnosticJournal } from '../diagnostics/contracts.js';
 import type { AuthContext, createUiAuth } from '../ui-auth/ui-auth.js';
@@ -38,7 +40,6 @@ export interface ServerStatusDependencies {
   runtimeName: string;
   serverStartedAt: string;
   gracefulShutdown: (options: { exitProcess: boolean }) => Promise<void>;
-  getHealthSnapshot: () => object;
   getServerPort?: () => number | null;
   getTunnelUrl?: () => string | null;
   getServerId?: () => Promise<string | null>;
@@ -109,7 +110,6 @@ const hasRouteInput = (value: unknown): value is RouteInput => value != null;
 const readBody = (req: Request) => hasRouteInput(req.body) ? req.body : undefined;
 const hasErrorDetails = (value: unknown): value is { message?: unknown; statusCode?: unknown } => value != null;
 const isNumber = (value: unknown): value is number => typeof value === 'number';
-const isAddressInfo = (value: ReturnType<Server['address']>): value is AddressInfo => Boolean(value) && typeof value === 'object';
 
 export const registerHttpResponseDiagnostics = (app: Application, journal: DiagnosticJournal = serverDiagnosticJournal) => {
   app.use((req, res, next) => {
@@ -137,7 +137,6 @@ export const registerServerStatusRoutes = (app: Application, dependencies: Serve
     runtimeName,
     serverStartedAt,
     gracefulShutdown,
-    getHealthSnapshot,
     getServerPort = () => null,
     getTunnelUrl = () => null,
     getServerId = async () => null,
@@ -157,44 +156,7 @@ export const registerServerStatusRoutes = (app: Application, dependencies: Serve
     return cachedServerId;
   };
 
-  const allocateLoopbackPort = async () => {
-    const net = await import('node:net');
-    return await new Promise<number>((resolve, reject) => {
-      const server = net.createServer();
-      server.on('error', reject);
-      server.listen(0, '127.0.0.1', () => {
-        try {
-          const address = server.address();
-          const port = isAddressInfo(address) ? address.port : 0;
-          server.close(() => {
-            resolve(port);
-          });
-        } catch (error) {
-          try {
-            server.close();
-          } catch {
-            void 0;
-          }
-          reject(error);
-        }
-      });
-    });
-  };
-
-  const compatibility = {
-    apiVersion: 1,
-    minClientApiVersion: 1,
-    capabilities: [
-      'api.health.v1',
-      'api.runtime-url.v1',
-      'api.raw-file.v1',
-      'api.notifications.emit.v1',
-      'realtime.sse.v1',
-      'realtime.websocket.global-events.v1',
-      'terminal.websocket.v1',
-      'api.message-part-shells.v1',
-    ],
-  };
+  const compatibility = SERVER_COMPATIBILITY;
 
   const isDevShutdownAllowed = () => {
     return process.env.PIALO_DEV_SHUTDOWN === 'true';
@@ -302,24 +264,9 @@ export const registerServerStatusRoutes = (app: Application, dependencies: Serve
     }
   };
 
-  app.get('/health', async (_req, res) => {
-    const serverId = await resolveServerId();
-    const identity: ServerIdentity = {};
-    if (serverId) identity.serverId = serverId;
-    res.json({
-      status: 'ok',
-      timestamp: new Date().toISOString(),
-      pialoVersion,
-      runtime: runtimeName,
-      compatibility,
-      ...identity,
-      ...getHealthSnapshot(),
-    });
-  });
-
   const requireLocalDiagnostics: RequestHandler = (req, res, next) => {
     if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket?.remoteAddress ?? '')
-      || req.headers['x-pialo-relay-connection']
+      || hasRelayProvenance(req)
       || (tunnelAuthController?.classifyRequestScope && tunnelAuthController.classifyRequestScope(req) !== 'local')) {
       res.status(403).json({ error: 'Local diagnostics require a loopback connection' });
       return;
@@ -455,18 +402,6 @@ export const registerServerStatusRoutes = (app: Application, dependencies: Serve
       info.tunnelUrl = getTunnelUrl();
     }
     res.json(info);
-  });
-
-  app.get('/api/system/free-port', async (_req, res) => {
-    try {
-      const port = await allocateLoopbackPort();
-      if (!Number.isFinite(port) || port <= 0) {
-        return res.status(500).json({ error: 'Failed to allocate port' });
-      }
-      return res.json({ port });
-    } catch (error) {
-      return res.status(500).json({ error: (hasErrorDetails(error) && error.message) || 'Failed to allocate port' });
-    }
   });
 
 };
@@ -656,25 +591,11 @@ export const registerAuthAndAccessRoutes = (app: Application, dependencies: Auth
     res.status(statusCode).json({ error: 'Invalid or expired pairing session' });
   };
 
-  const isMcpOauthCallback = (req: Request) => (
-    req.method === 'GET'
-    && /^\/mcp\/oauth\/[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?\/callback$/.test(req.path || '')
-  );
-
-  const isFilePreviewRead = (req: Request) => (
-    req.method === 'GET'
-    && /^\/fs\/preview\/[^/]+\/./.test(req.path || '')
-  );
-
-  const requireUiApiAuth = clientStreamAuth(uiAuthController, remoteClientAuthRuntime);
-  const requireApiAuth: RequestHandler = async (req, res, next) => {
-    if (!req.headers['x-pialo-relay-connection'] && (isMcpOauthCallback(req) || isFilePreviewRead(req))) return next();
-    const requestScope = tunnelAuthController.classifyRequestScope(req);
-    if (requestScope === 'tunnel' || requestScope === 'unknown-public') {
-      return tunnelAuthController.requireTunnelSession(req, res, next);
-    }
-    return requireUiApiAuth(req, res, next);
-  };
+  const requireApiAuth = createApiAuthGate({
+    tunnelAuthController,
+    uiAuthController,
+    remoteClientAuthRuntime,
+  });
 
   app.get('/auth/session', async (req, res) => {
     const requestScope = tunnelAuthController.classifyRequestScope(req);

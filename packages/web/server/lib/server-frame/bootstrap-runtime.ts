@@ -1,4 +1,6 @@
 import { registerHttpResponseDiagnostics } from './core-routes.js';
+import { registerHealthRoute } from './health-route.js';
+import { registerFreePortRoute } from './free-port-route.js';
 import type {
   AuthAndAccessDependencies,
   CommonRequestDependencies,
@@ -37,6 +39,7 @@ type BaseRoutesOptions =
   & Required<Omit<Notifications, 'uiAuthController'>>
   & Required<Omit<PialoRouteDependencies, 'desktopUpdater'>>
   & { desktopUpdater: PialoRouteDependencies['desktopUpdater'] }
+  & { getHealthSnapshot: () => object }
   & SayTtsDependencies
   & {
     uiPassword: string | null;
@@ -61,7 +64,6 @@ export const createBootstrapRuntime = (dependencies: BootstrapDependencies) => {
       runtimeName,
       serverStartedAt,
       gracefulShutdown,
-      getHealthSnapshot,
       getServerPort,
       getTunnelUrl,
       verboseRequestLogs,
@@ -124,12 +126,19 @@ export const createBootstrapRuntime = (dependencies: BootstrapDependencies) => {
       runtimeName,
       serverStartedAt,
       gracefulShutdown,
-      getHealthSnapshot,
       getServerId,
       getServerPort,
       getTunnelUrl,
       tunnelAuthController,
       uiAuthController,
+    });
+
+    registerHealthRoute(app, {
+      pialoVersion,
+      runtimeName,
+      getHealthSnapshot: options.getHealthSnapshot,
+      getServerId,
+      tunnelAuthController,
     });
 
     registerCommonRequestMiddleware(app, { express, verboseRequestLogs });
@@ -151,6 +160,7 @@ export const createBootstrapRuntime = (dependencies: BootstrapDependencies) => {
       normalizeTunnelSessionTtlMs,
     });
 
+    registerFreePortRoute(app);
     registerTtsRoutes(app, { sayTTSCapability, resolveApiKey });
 
     registerNotificationRoutes(app, {

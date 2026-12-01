@@ -62,11 +62,13 @@ integer, so omitting the null port preserves its source selection.
 
 ## Public exports (core-routes.js)
 - `registerServerStatusRoutes(app, dependencies)`: registers status/system endpoints:
-  - `GET /health`
   - `POST /api/system/shutdown`
   - `GET /api/system/info`: open before login, because the CLI matches `pid` against its pid file to recognise its own server. `port` and `tunnelUrl` are included only for a caller `isRequestAuthorized` accepts.
 - `isRequestAuthorized(req, res, { tunnelAuthController, uiAuthController })`: whether a request carries credentials `/api` would accept, without refusing it. Routes open before login use it to leave private details out.
- - `registerAuthAndAccessRoutes(app, dependencies)`: registers browser auth/session exchange and API access middleware:
+ - `createApiAuthGate({ tunnelAuthController, uiAuthController, remoteClientAuthRuntime })` from `api-auth-gate.js`: the one `/api` gate. It matches exempt paths on the original URL without its query, admits `GET /api/mcp/oauth/<id>/callback` and `GET /api/fs/preview/<grant>/<path>` only without relay provenance, and otherwise applies the tunnel scope or UI/client credential check. `registerAuthAndAccessRoutes` mounts it once for every later `/api` route.
+- `registerHealthRoute(app, dependencies)` from `health-route.js`: `GET /health`. A direct loopback request with no forwarding header, no relay provenance and local tunnel scope receives `getHealthSnapshot()`; every other caller receives only status, version, runtime, compatibility and server id.
+- `registerFreePortRoute(app, dependencies)` from `free-port-route.js`: `GET /api/system/free-port`. It is registered after the `/api` gate, so an anonymous caller receives 401 and no port is allocated.
+- `registerAuthAndAccessRoutes(app, dependencies)`: registers browser auth/session exchange and API access middleware:
    - `GET /auth/session`
    - `POST /auth/session`
    - `GET /auth/passkey/status`

@@ -326,3 +326,38 @@ describe('normalizeCustomOpenAIBaseURL', () => {
     expect(result.value).toBeUndefined();
   });
 });
+
+  it('rejects form-encoded speech requests before parsing text', async () => {
+    for (const pathname of ['/api/tts/speak', '/api/tts/say/speak']) {
+      const response = await request(createApp(Promise.resolve({ available: true, voices: [] })))
+        .post(pathname)
+        .type('form')
+        .send({ text: 'Hello' });
+      expect(response.status).toBe(415);
+      expect(response.body).toEqual({ error: 'Send the speech request as JSON' });
+    }
+  });
+
+  it.runIf(process.platform === 'darwin')('separates option-like text from say arguments with --', async () => {
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'pialo-say-bin-'));
+    const argsFile = path.join(bin, 'args.txt');
+    const sayPath = path.join(bin, 'say');
+    fs.writeFileSync(sayPath, `#!/bin/sh\nprintf '%s\\n' "$@" > ${JSON.stringify(argsFile)}\nout=""\nwhile [ $# -gt 0 ]; do if [ "$1" = "-o" ]; then out="$2"; fi; shift; done\nprintf 'audio' > "$out"\n`);
+    fs.chmodSync(sayPath, 0o755);
+    const previousPath = process.env.PATH;
+    process.env.PATH = `${bin}:${previousPath}`;
+    try {
+      const response = await request(createApp(Promise.resolve({ available: true, voices: [] })))
+        .post('/api/tts/say/speak')
+        .send({ text: '-o /tmp/evil' });
+
+      expect(response.status).toBe(200);
+      const args = fs.readFileSync(argsFile, 'utf8').split('\n');
+      const separator = args.indexOf('--');
+      expect(separator).toBeGreaterThan(-1);
+      expect(args[separator + 1]).toBe('-o /tmp/evil');
+    } finally {
+      process.env.PATH = previousPath;
+      fs.rmSync(bin, { recursive: true, force: true });
+    }
+  });

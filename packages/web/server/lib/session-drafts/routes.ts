@@ -177,7 +177,7 @@ export const registerSessionDraftRoutes = (app: Application, dependencies: Sessi
         if (!existing && store.drafts.length >= MAX_DRAFTS) {
           return res.status(409).json({ error: `At most ${MAX_DRAFTS} drafts are kept; send or discard one first` });
         }
-        const attachments: StoredAttachment[] = [];
+        const planned: Array<{ attachment: StoredAttachment; data: Buffer | null }> = [];
         let bytes = 0;
         for (const incoming of body.data.attachments ?? []) {
           const kept = existing?.attachments.find((attachment) => attachment.id === incoming.id);
@@ -186,15 +186,31 @@ export const registerSessionDraftRoutes = (app: Application, dependencies: Sessi
             if (!data) return res.status(400).json({ error: `Attachment ${incoming.filename} is not a base64 data URL` });
             bytes += data.length;
             if (bytes > MAX_ATTACHMENT_BYTES) return res.status(413).json({ error: 'The draft\'s attachments are too large' });
-            await fsPromises.mkdir(draftFolder(draftId.data), { recursive: true });
-            await fsPromises.writeFile(attachmentPath(draftId.data, incoming.id), data);
-            attachments.push({ kind: 'data', id: incoming.id, filename: incoming.filename, mimeType: incoming.mimeType, size: data.length });
+            planned.push({
+              attachment: { kind: 'data', id: incoming.id, filename: incoming.filename, mimeType: incoming.mimeType, size: data.length },
+              data,
+            });
           } else if (incoming.path) {
-            attachments.push({ kind: 'path', id: incoming.id, filename: incoming.filename, mimeType: incoming.mimeType, size: incoming.size, path: incoming.path });
+            planned.push({
+              attachment: { kind: 'path', id: incoming.id, filename: incoming.filename, mimeType: incoming.mimeType, size: incoming.size, path: incoming.path },
+              data: null,
+            });
           } else if (kept) {
-            if (kept.kind === 'data') bytes += kept.size;
-            attachments.push(kept);
+            if (kept.kind === 'data') {
+              bytes += kept.size;
+              if (bytes > MAX_ATTACHMENT_BYTES) return res.status(413).json({ error: 'The draft\'s attachments are too large' });
+            }
+            planned.push({ attachment: kept, data: null });
           }
+        }
+
+        const attachments: StoredAttachment[] = [];
+        for (const { attachment, data } of planned) {
+          if (data) {
+            await fsPromises.mkdir(draftFolder(draftId.data), { recursive: true });
+            await fsPromises.writeFile(attachmentPath(draftId.data, attachment.id), data);
+          }
+          attachments.push(attachment);
         }
         const at = now();
         const draft = {
