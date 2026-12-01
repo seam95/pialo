@@ -37,7 +37,8 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 | `held-snapshots.ts` | Coalesces stream snapshots while a socket is buffered and flushes them behind a per-session barrier. |
 | `socket-send.ts` | Outbound backpressure isolation over the `ws` socket captured from `handleUpgrade`; no private `_socket` access. |
 | `ws-server.ts` | `/api/pi/ws`: upgrade auth and origin checks, zod frame validation, replay responses, welcome, pushes, ping/pong, and bounded close. |
-| `server-wiring.ts` | Composes the host, routes the RPC methods with zod parameter parsing, mounts image routes, attaches the WebSocket, and owns shutdown order. |
+| `server-wiring.ts` | Composes the host, routes the RPC methods, mounts image routes, attaches the WebSocket, and owns shutdown order. |
+| `ws-method-schemas.ts` | Zod parameter schemas for the RPC methods `server-wiring.ts` parses, kept in their own module so the wiring file stays under the size limit. |
 | `host-routes.ts` | 处理模型、provider、自定义端点、宿主环境、缓存预热和全局会话默认模型的 RPC。 |
 | `ecosystem-wiring.ts` | Dispatches the Stage 5 method families to the MCP, governance and session-resource route modules. |
 | `web-ui-context.ts` | Pi extension UI bridge: select/confirm/input/editor dialogs, tool-call anchors, multi-client dismiss, timeout/abort handling, and headless safe stubs. |
