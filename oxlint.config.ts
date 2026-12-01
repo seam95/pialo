@@ -117,7 +117,8 @@ export default defineConfig({
     {
       files: ["packages/web/server/**/*.ts"],
       rules: {
-        "pialo/single-pi-settings-factory": "error"
+        "pialo/single-pi-settings-factory": "error",
+        "pialo/origin-check-awaited": "error"
       }
     },
     {

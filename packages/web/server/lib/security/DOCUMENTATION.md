@@ -29,8 +29,9 @@ policy.
   LAN address is invisible inside a container. An invalid value is ignored.
 - Bind helpers receive strings already resolved by server startup or the CLI.
   HTTP headers and the stored `publicOrigin` retain string validation at use.
-- Origin decisions return either a boolean immediately or a promise when
-  reading settings. Upgrade consumers must support both forms.
+- Origin decisions always return a promise, including packaged-origin and
+  header-only branches. `pialo/origin-check-awaited` rejects an unawaited
+  call, because a truthy Promise would let an untrusted origin pass.
 - Rate-limit keys start from the real connection peer. `x-forwarded-for` is
   consulted only when `PIALO_TRUSTED_PROXY_HOPS` is set and the peer is a
   loopback or private proxy, moving from the right. A request proven to come

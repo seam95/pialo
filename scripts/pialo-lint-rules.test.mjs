@@ -71,6 +71,11 @@ const CASES = [
     source: 'declare const SettingsManager: { create: (input: unknown) => unknown };\nexport const make = () => SettingsManager.create({});\n',
   },
   {
+    rule: 'origin-check-awaited',
+    file: 'packages/web/server/lib/origin.ts',
+    source: 'declare const isRequestOriginAllowed: (req: object) => Promise<boolean>;\nexport const allowed = (req: object) => isRequestOriginAllowed(req) ? true : false;\n',
+  },
+  {
     rule: 'no-short-enum-select',
     file: 'packages/ui/src/components/sections/Panel.tsx',
     source: [
@@ -166,4 +171,17 @@ test('a Select keeps its place for a list built from data, for six or more optio
     const output = lint('no-short-enum-select', 'packages/ui/src/components/sections/Panel.tsx', source);
     assert.doesNotMatch(output, /no-short-enum-select/, `no-short-enum-select reported an allowed Select:\n${output}`);
   }
+});
+
+test('origin checks that are awaited, returned or chained pass', () => {
+  const source = [
+    'declare const isRequestOriginAllowed: (req: object) => Promise<boolean>;',
+    'export const awaited = async (req: object) => { if (!await isRequestOriginAllowed(req)) return false; return true; };',
+    'export const returned = (req: object) => isRequestOriginAllowed(req);',
+    'export const chained = (req: object) => isRequestOriginAllowed(req).then((value) => value);',
+    'export const alsoChained = (req: object) => isRequestOriginAllowed(req).then((value) => Boolean(value));',
+    'export const conditional = async (req: object) => (await isRequestOriginAllowed(req)) ? 1 : 0;',
+  ].join('\n');
+  const output = lint('origin-check-awaited', 'packages/web/server/lib/clean-origin.ts', source);
+  assert.doesNotMatch(output, /origin-check-awaited/, `origin-check-awaited reported allowed code:\n${output}`);
 });

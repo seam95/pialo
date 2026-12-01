@@ -176,10 +176,10 @@ describe('request security runtime', () => {
     expect(await runtime.isRequestOriginAllowed({
       headers: { origin: 'https://public.example', 'x-forwarded-host': ['public.example', 'other.example'] },
     })).toBe(true);
-    expect(runtime.isRequestOriginAllowed({ headers: { origin: ['https://public.example'] } })).toBe(false);
-    expect(() => runtime.isRequestOriginAllowed({
+    expect(await runtime.isRequestOriginAllowed({ headers: { origin: ['https://public.example'] } })).toBe(false);
+    await expect(runtime.isRequestOriginAllowed({
       headers: { origin: 'https://public.example', 'x-forwarded-host': [] },
-    })).toThrow(TypeError);
+    })).rejects.toThrow(TypeError);
     expect(runtime.getUiSessionTokenFromRequest({ headers: { cookie: ['pl_ui_session=value'] } })).toBeNull();
     expect(runtime.getUiSessionTokenFromRequest({ headers: { cookie: 'pl_ui_session=%bad' } })).toBe('%bad');
   });
@@ -254,5 +254,31 @@ describe('desktop client CORS preflight', () => {
   test('answers nothing for unknown origins', () => {
     expect(resolveClientCorsHeaders(request({ origin: 'https://evil.example' }))).toBeNull();
     expect(resolveClientCorsHeaders(request({}))).toBeNull();
+  });
+});
+
+describe('async origin decisions', () => {
+  test('returns a promise from every branch, including early rejections', async () => {
+    const runtime = createRuntime();
+    const cases = [
+      { headers: {} },
+      { headers: { origin: 'null' } },
+      { headers: { origin: ['https://public.example'] } },
+      { headers: { origin: 'pialo-ui://app' } },
+      { headers: { origin: 'https://elsewhere.example' } },
+      { headers: { origin: 'https://public.example', host: 'public.example' } },
+    ];
+
+    for (const request of cases) {
+      const result = runtime.isRequestOriginAllowed(request);
+      expect(result).toBeInstanceOf(Promise);
+      await result;
+    }
+
+    const malformed = runtime.isRequestOriginAllowed({
+      headers: { origin: 'https://public.example', 'x-forwarded-host': [] },
+    });
+    expect(malformed).toBeInstanceOf(Promise);
+    await expect(malformed).rejects.toThrow(TypeError);
   });
 });

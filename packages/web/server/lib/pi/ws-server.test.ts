@@ -61,7 +61,7 @@ async function start(auth?: {
       ? null
       : { enabled: auth.enabled, ensureSessionToken: () => auth.ensureSessionToken() },
     tunnelAuthController: auth?.tunnelAuthController ?? null,
-    isRequestOriginAllowed: () => true,
+    isRequestOriginAllowed: async () => true,
     rejectWebSocketUpgrade: reject,
     welcome: () => ({ protocolVersion: PROTOCOL_VERSION, hostInstanceId: 'host-1', hostPlatform: 'linux', appVersion: 'test' }),
     handleRequest: overrides.handleRequest ?? (async (request) => {

@@ -74,7 +74,7 @@ test('a worktree subsession reports each turn, wakes the parent, and answers ses
     appVersion: 'test',
     hostEnvironment: createHostEnvironmentRuntime({ dataDir: root }),
     validateDirectoryPath: async (candidate) => ({ ok: true, directory: fs.realpathSync(candidate) }),
-    isRequestOriginAllowed: () => true,
+    isRequestOriginAllowed: async () => true,
     rejectWebSocketUpgrade: () => {},
     readArchivedSessions: async () => ({ ok: true, archivedAtById: new Map() }),
   });

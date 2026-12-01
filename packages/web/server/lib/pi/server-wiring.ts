@@ -167,7 +167,7 @@ export interface PiHostOptions {
   ) => Promise<{ ok: true; directory: string } | { ok: false; error: string }>;
   uiAuthController?: PiWsAuthController | null;
   tunnelAuthController?: PiWsServerOptions['tunnelAuthController'];
-  isRequestOriginAllowed: (req: SecurityRequest) => boolean | Promise<boolean>;
+  isRequestOriginAllowed: (req: SecurityRequest) => Promise<boolean>;
   rejectWebSocketUpgrade: (socket: Duplex | null | undefined, statusCode: number, reason?: string) => void;
   trashFile?: (target: string) => Promise<void>;
   onSessionState?: (record: import('@pialo/contracts').SessionStateRecord) => void;
