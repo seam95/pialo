@@ -1,10 +1,11 @@
 import type { Session } from "@/lib/pi/model";
 import type { SessionListOptions, SessionPage } from "@/lib/pi/client";
 import { runSessionListNetworkTask } from '@/lib/background-network';
-import { captureRuntimeInstance } from '@/lib/runtime-switch';
+import { captureRuntimeInstance, getRuntimeKey } from '@/lib/runtime-switch';
 import { retry } from "@/sync/retry";
 import { stripSessionListDetails } from "@/sync/sanitize";
 import { startSessionLoadPerformanceEvent } from "@/sync/session-load-performance";
+import { internSessionRecord } from "@/sync/session-record-intern";
 
 export type GlobalSessionRecord = Session & {
     project?: {
@@ -42,6 +43,7 @@ export async function listGlobalSessionPages(
 ): Promise<GlobalSessionRecord[]> {
     const all: GlobalSessionRecord[] = [];
     const isCurrent = captureRuntimeInstance();
+    const runtimeKey = getRuntimeKey();
     const seenIds = new Set<string>();
     const seenCursors = new Set<string>();
     let cursor: string | undefined;
@@ -74,7 +76,8 @@ export async function listGlobalSessionPages(
             finishPerformanceEvent("error", { retryCount: Math.max(0, attempts - 1) });
             throw new Error('Runtime instance changed');
         }
-        const payload = page.sessions.map((session) => stripSessionListDetails(session) as GlobalSessionRecord);
+        if (!isCurrent()) throw new Error('Runtime instance changed');
+        const payload = page.sessions.map((session) => internSessionRecord(runtimeKey, stripSessionListDetails(session) as GlobalSessionRecord));
         finishPerformanceEvent("complete", {
             retryCount: Math.max(0, attempts - 1),
             recordCount: payload.length,

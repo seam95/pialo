@@ -59,6 +59,14 @@ using their explicit archived boolean. It does not invent a full session or an
 archive timestamp. A complete session record takes precedence when one is
 present.
 
+### Why the Chats root lookup is cached per root set
+
+The sidebar asks whether each session's directory is under the chats root on every rebuild, thousands of times, and each answer normalized the path and ran four prefix checks. `getChatsRootFromDirectory` keeps the answers in a map bound to the current `ChatRoots` object: a runtime switch or a roots refresh replaces the object and empties the map, and the map stops at 5,000 entries. A cached answer is the same answer the checks would produce, because the roots and the directory text are the only inputs.
+
+### Why the session list reuses records across pages and stores
+
+`listGlobalSessionPages` parses a page into new objects each time, so the same session held a different object in the global list and in a directory store. `internSessionRecord` compares a page's record with the recent versions it kept for the same runtime and id and returns the previous object when the JSON is equal, so selectors and memos see no change. Versions are held by `WeakRef`, at most four per session, and keyed by runtime so two runtimes never share a record. The intern never overwrites a newer record with a late page: the page loop still rejects a runtime that changed, and the intern only returns an equal object.
+
 ### Why search is a flat list and not the tree filtered
 
 The first version projected matches over the project, worktree and folder

@@ -9,6 +9,8 @@ type ChatRoots = { configured: string; legacy: string; canonicalConfigured: stri
 const chatsRootByRuntime = new Map<string, Promise<ChatRoots>>();
 const chatsRootCacheByRuntime = new Map<string, ChatRoots>();
 const chatsRootListeners = new Set<() => void>();
+const CHATS_ROOT_CACHE_LIMIT = 5000;
+let chatsRootLookup: { roots: ChatRoots; byDirectory: Map<string, string | null> } | null = null;
 
 const joinPath = (base: string, ...parts: string[]): string =>
   [base.replace(/[\\/]+$/, ''), ...parts].join('/');
@@ -31,11 +33,20 @@ function cachedRoots(): ChatRoots | undefined {
 }
 
 export function getChatsRootFromDirectory(directory: string | null | undefined): string | null {
-  const normalized = normalizePath(directory);
   const roots = cachedRoots();
-  if (!normalized || !roots) return null;
-  if (isWithinRoot(normalized, roots.configured) || isWithinRoot(normalized, roots.canonicalConfigured)) return roots.configured;
-  return isWithinRoot(normalized, roots.legacy) || isWithinRoot(normalized, roots.canonicalLegacy) ? roots.legacy : null;
+  if (!roots) return null;
+  if (chatsRootLookup?.roots !== roots) chatsRootLookup = { roots, byDirectory: new Map() };
+  const key = directory ?? '';
+  if (chatsRootLookup.byDirectory.has(key)) return chatsRootLookup.byDirectory.get(key) ?? null;
+  const normalized = normalizePath(directory);
+  let result: string | null = null;
+  if (normalized) {
+    if (isWithinRoot(normalized, roots.configured) || isWithinRoot(normalized, roots.canonicalConfigured)) result = roots.configured;
+    else if (isWithinRoot(normalized, roots.legacy) || isWithinRoot(normalized, roots.canonicalLegacy)) result = roots.legacy;
+  }
+  if (chatsRootLookup.byDirectory.size >= CHATS_ROOT_CACHE_LIMIT) chatsRootLookup.byDirectory.clear();
+  chatsRootLookup.byDirectory.set(key, result);
+  return result;
 }
 
 export function isChatDirectoryPath(directory: string | null | undefined): boolean {
