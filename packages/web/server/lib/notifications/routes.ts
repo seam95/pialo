@@ -29,7 +29,7 @@ interface NotificationRouteDependencies extends Pick<PushRuntime,
   uiAuthController?: { ensureSessionToken?: (req: NotificationRequest, res: NotificationResponse) => string | null | Promise<string | null> };
   getUiSessionTokenFromRequest: (req: NotificationRequest) => string | null;
   readSettingsFromDiskMigrated: () => Promise<PushSettings>;
-  writeSettingsToDisk: (settings: PushSettings) => Promise<void>;
+  writeSettingsToDisk: (settings: PushSettings, options?: { ownedKeys?: string[] }) => Promise<void>;
   addOrUpdateApnsToken?: (token: string, deviceToken: string, userAgent: string | undefined, platform: string, environment: string, pushKey: JsonValue | undefined) => Promise<void>;
   removeApnsToken?: (token: string, deviceToken: string) => Promise<void>;
   clearPendingPushBadge?: () => void;
@@ -95,7 +95,7 @@ export const registerNotificationRoutes = (app: {
     try {
       const settings = await readSettingsFromDiskMigrated();
       if (!isString(settings?.publicOrigin) || settings.publicOrigin.trim().length === 0) {
-        await writeSettingsToDisk({ ...settings, publicOrigin: origin });
+        await writeSettingsToDisk({ ...settings, publicOrigin: origin }, { ownedKeys: ['publicOrigin'] });
         setPushInitialized(false);
       }
     } catch {

@@ -1,3 +1,5 @@
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import crypto from 'crypto';
 import fsPromises from 'fs/promises';
@@ -534,14 +536,14 @@ describe('settings runtime', () => {
     let failNextSettingsWrite = true;
     const fs = {
       ...fsPromises,
-      writeFile: async (file, ...rest) => {
+      open: async (file, ...rest) => {
         if (failNextSettingsWrite && path.basename(String(file)).startsWith('settings.json.tmp-')) {
           failNextSettingsWrite = false;
           const error = new Error('ENOSPC: no space left on device, write');
           error.code = 'ENOSPC';
           throw error;
         }
-        return fsPromises.writeFile(file, ...rest);
+        return fsPromises.open(file, ...rest);
       },
     };
     const { runtime, settingsFilePath, cleanup } = await createRuntime({
@@ -565,14 +567,14 @@ describe('settings runtime', () => {
     let failNextSettingsWrite = true;
     const fs = {
       ...fsPromises,
-      writeFile: async (file, ...rest) => {
+      open: async (file, ...rest) => {
         if (failNextSettingsWrite && path.basename(String(file)).startsWith('settings.json.tmp-')) {
           failNextSettingsWrite = false;
           const error = new Error('ENOSPC: no space left on device, write');
           error.code = 'ENOSPC';
           throw error;
         }
-        return fsPromises.writeFile(file, ...rest);
+        return fsPromises.open(file, ...rest);
       },
     };
     const { runtime, settingsFilePath, cleanup } = await createRuntime({
@@ -590,6 +592,98 @@ describe('settings runtime', () => {
       expect((await runtime.readSettingsFromDisk()).lightThemeId).toBeUndefined();
     } finally {
       warn.mockRestore();
+      await cleanup();
+    }
+  });
+
+  it('merges an external edit made after the runtime read', async () => {
+    const { runtime, settingsFilePath, cleanup } = await createRuntime({
+      mergePersistedSettings: (current, changes) => ({ ...current, ...changes }),
+    });
+    try {
+      await fsPromises.writeFile(settingsFilePath, JSON.stringify({ lastDirectory: '/old', lightThemeId: 'old' }));
+      await runtime.readSettingsFromDisk();
+      await fsPromises.writeFile(settingsFilePath, JSON.stringify({ lastDirectory: '/external', lightThemeId: 'old' }));
+
+      await runtime.persistSettings({ lightThemeId: 'new' });
+
+      const onDisk = JSON.parse(await fsPromises.readFile(settingsFilePath, 'utf8'));
+      expect(onDisk.lastDirectory).toBe('/external');
+      expect(onDisk.lightThemeId).toBe('new');
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it('sets a NUL-filled settings file aside, serves defaults and saves again', async () => {
+    const { runtime, settingsFilePath, tempRoot, cleanup } = await createRuntime({
+      mergePersistedSettings: (current, changes) => ({ ...current, ...changes }),
+    });
+    try {
+      await fsPromises.writeFile(settingsFilePath, Buffer.alloc(128));
+
+      expect(await runtime.readSettingsFromDisk()).toEqual({});
+      const setAside = runtime.takeSetAsideSettingsFiles();
+      expect(setAside).toHaveLength(1);
+      expect(setAside[0]).toMatch(/^settings\.json\.damaged-/);
+      expect((await fsPromises.readdir(tempRoot)).filter((name) => name.includes('.damaged-'))).toHaveLength(1);
+      expect(runtime.takeSetAsideSettingsFiles()).toEqual([]);
+
+      await runtime.persistSettings({ lightThemeId: 'flexoki-light' });
+      expect(JSON.parse(await fsPromises.readFile(settingsFilePath, 'utf8')).lightThemeId).toBe('flexoki-light');
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it('sets a whitespace-only preferences file aside and seeds a fresh one', async () => {
+    const { runtime, settingsFilePath, tempRoot, cleanup } = await createRuntime({
+      mergePersistedSettings: (current, changes) => ({ ...current, ...changes }),
+    });
+    try {
+      await fsPromises.writeFile(settingsFilePath, JSON.stringify({ lightThemeId: 'flexoki-light' }));
+      await fsPromises.writeFile(path.join(tempRoot, 'preferences.json'), '   \n\0');
+
+      await runtime.readSettingsFromDisk();
+      expect(runtime.takeSetAsideSettingsFiles()).toEqual([expect.stringMatching(/^preferences\.json\.damaged-/)]).toString();
+
+      await runtime.persistSettings({ fontSize: 120 });
+      const preferences = JSON.parse(await fsPromises.readFile(path.join(tempRoot, 'preferences.json'), 'utf8'));
+      expect(preferences.fields.fontSize.value).toBe(120);
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it('keeps both fields when two processes save the same directory at once', async () => {
+    const { tempRoot, cleanup } = await createRuntime();
+    try {
+      const fixture = fileURLToPath(new URL('./settings-process.fixture.mjs', import.meta.url));
+      const run = (key) => new Promise((resolve, reject) => {
+        const child = spawn('bun', [fixture], {
+          env: {
+            ...process.env,
+            PIALO_SETTINGS_FIXTURE_DIR: tempRoot,
+            PIALO_SETTINGS_FIXTURE_KEY: key,
+            PIALO_SETTINGS_FIXTURE_VALUE: `${key}-value`,
+          },
+          stdio: 'pipe',
+        });
+        let stderr = '';
+        child.stderr.on('data', (chunk) => { stderr += String(chunk); });
+        child.once('error', reject);
+        child.once('exit', (code) => {
+          if (code === 0) resolve(undefined);
+          else reject(new Error(`settings fixture exited with ${code}: ${stderr}`));
+        });
+      });
+
+      await Promise.all([run('lastDirectory'), run('lightThemeId')]);
+
+      const onDisk = JSON.parse(await fsPromises.readFile(path.join(tempRoot, 'settings.json'), 'utf8'));
+      expect(onDisk.lastDirectory).toBe('lastDirectory-value');
+      expect(onDisk.lightThemeId).toBe('lightThemeId-value');
+    } finally {
       await cleanup();
     }
   });
@@ -709,7 +803,8 @@ describe('settings runtime: preferences.json split', () => {
 
       expect(await runtime.readSettingsFromDisk()).toEqual({ desktopLanAccessEnabled: true });
 
-      await runtime.persistSettings({ fontSize: 130, desktopKeepAwakeEnabled: true });
+      await expect(runtime.persistSettings({ fontSize: 130, desktopKeepAwakeEnabled: true }))
+        .rejects.toThrow(/Preferences file is unreadable; unsaved fields/);
 
       expect(await fsPromises.readFile(preferencesPath, 'utf8')).toBe('{ not json');
       const settings = await readJson(settingsFilePath);

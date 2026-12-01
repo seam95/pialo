@@ -29,7 +29,7 @@ type RelayLegacyKeyFields = Pick<RelayLegacySettings, typeof SLOTS[RelayKeySlot]
 export interface RelaySettingsAccess<MigratedSettings = RelayLegacySettings> {
   readSettingsFromDiskMigrated: () => Promise<MigratedSettings>;
   readSettingsStrict: () => Promise<RelayLegacyKeyFields>;
-  writeSettingsToDisk: (settings: RelayLegacySettings) => Promise<void>;
+  writeSettingsToDisk: (settings: RelayLegacySettings, options?: { ownedKeys?: string[] }) => Promise<void>;
 }
 
 const isJwkPair = (value: unknown): value is z.infer<typeof jwkPairSchema> => jwkPairSchema.safeParse(value).success;
@@ -103,7 +103,7 @@ export const createRelayKeyStore = <MigratedSettings>({
       if (stale.length === 0) return;
       const next = { ...(await readSettingsFromDiskMigrated()), ...raw };
       for (const key of stale) delete next[key];
-      await writeSettingsToDisk(next);
+      await writeSettingsToDisk(next, { ownedKeys: stale });
     } catch (error) {
       logger.warn('[relay-identity] Could not remove the moved relay keys from settings.json:', error);
     }
@@ -136,7 +136,7 @@ export const createRelayKeyStore = <MigratedSettings>({
     if (legacyKeys.length > 0) {
       const next = { ...(await readSettingsFromDiskMigrated()), ...raw };
       for (const key of legacyKeys) delete next[key];
-      await writeSettingsToDisk(next);
+      await writeSettingsToDisk(next, { ownedKeys: legacyKeys });
     }
     generation += 1;
   });

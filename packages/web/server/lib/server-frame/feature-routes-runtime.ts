@@ -41,7 +41,7 @@ interface RouteDependencies
   extends Pick<FsOptions, 'os' | 'path' | 'fsPromises' | 'spawn' | 'normalizeDirectoryPath' | 'buildAugmentedPath' | 'resolveGitBinaryForSpawn' | 'pialoUserConfigRoot'>,
   Required<Pick<FsOptions, 'managedChatsRoot'>>,
   Pick<IconOptions, 'createFsSearchRuntime' | 'pialoDataDir'>,
-  Pick<SettingsRuntime, 'readSettingsFromDisk' | 'readSettingsFromDiskMigrated' | 'persistSettings' | 'persistResolvedSettings'>,
+  Pick<SettingsRuntime, 'readSettingsFromDisk' | 'readSettingsFromDiskMigrated' | 'persistSettings' | 'persistResolvedSettings' | 'takeSetAsideSettingsFiles'>,
   Pick<ReturnType<typeof createProjectDirectoryRuntime>, 'resolveProjectDirectory' | 'resolveOptionalProjectDirectory' | 'validateDirectoryPath'>,
   Pick<Parameters<typeof registerSettingsUtilityRoutes>[1], 'readCustomThemesFromDisk' | 'saveImportedTheme' | 'deleteImportedTheme'>,
   Pick<ScheduledTaskOptions, 'projectConfigRuntime' | 'scheduledTasksRuntime' | 'sanitizeProjects'>,
@@ -100,6 +100,7 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       readSettingsFromDiskMigrated,
       persistSettings,
       persistResolvedSettings,
+      takeSetAsideSettingsFiles,
       sanitizeProjects,
       buildAugmentedPath,
       environmentStore,
@@ -129,6 +130,7 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       formatSettingsResponse,
       readSettingsFromDiskMigrated,
       persistSettings,
+      takeSetAsideSettingsFiles,
     });
     registerPialoEventsRoutes(app, {
       getPialoEventClients,

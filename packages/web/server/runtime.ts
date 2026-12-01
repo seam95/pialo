@@ -1126,6 +1126,7 @@ async function main(options: WebUiServerOptions = {}) {
     readSettingsFromDiskMigrated,
     persistSettings,
     persistResolvedSettings: (...args) => settingsRuntime.persistResolvedSettings(...args),
+    takeSetAsideSettingsFiles: () => settingsRuntime.takeSetAsideSettingsFiles(),
     sanitizeProjects: sanitizeProjectList,
     buildAugmentedPath,
     projectConfigRuntime,

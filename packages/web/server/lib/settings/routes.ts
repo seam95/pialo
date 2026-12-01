@@ -2,8 +2,9 @@ import type { Application } from '../shared/http-contracts.js';
 import type { JsonObject } from '../shared/json-values.js';
 import { settingsSurfaceOf } from './settings-files.js';
 
-export interface SettingsRouteDependencies<Settings, SettingsResponse> {
+export interface SettingsRouteDependencies<Settings, SettingsResponse extends object> {
   formatSettingsResponse: (settings: Settings) => SettingsResponse;
+  takeSetAsideSettingsFiles?: () => string[];
   readSettingsFromDiskMigrated: (
     options?: { surface?: ReturnType<typeof settingsSurfaceOf> },
   ) => Promise<Settings>;
@@ -13,7 +14,7 @@ export interface SettingsRouteDependencies<Settings, SettingsResponse> {
   ) => Promise<SettingsResponse>;
 }
 
-export function registerSettingsRoutes<Settings, SettingsResponse>(
+export function registerSettingsRoutes<Settings, SettingsResponse extends object>(
   app: Application,
   dependencies: SettingsRouteDependencies<Settings, SettingsResponse>,
 ): void {
@@ -22,7 +23,9 @@ export function registerSettingsRoutes<Settings, SettingsResponse>(
       const settings = await dependencies.readSettingsFromDiskMigrated({
         surface: settingsSurfaceOf(req),
       });
-      res.json(dependencies.formatSettingsResponse(settings));
+      const response = dependencies.formatSettingsResponse(settings);
+      const setAsideSettingsFiles = dependencies.takeSetAsideSettingsFiles?.() ?? [];
+      res.json(setAsideSettingsFiles.length > 0 ? { ...response, setAsideSettingsFiles } : response);
     } catch (error) {
       console.error('Failed to read settings:', error);
       res.status(500).json({ error: 'Failed to read settings' });

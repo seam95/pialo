@@ -1,0 +1,90 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { withFileLock } from './file-lock.js';
+
+const roots = [];
+afterEach(async () => {
+  for (const root of roots.splice(0)) await fs.rm(root, { recursive: true, force: true });
+});
+
+const createLockPath = async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pialo-file-lock-'));
+  roots.push(root);
+  return path.join(root, 'settings.lock');
+};
+
+describe('file lock', () => {
+  it('holds the lock exclusively until the holder finishes', async () => {
+    const lockPath = await createLockPath();
+    let releaseFirst;
+    const firstGate = new Promise((resolve) => { releaseFirst = resolve; });
+    const order = [];
+
+    const first = withFileLock(lockPath, async () => {
+      order.push('first:start');
+      await firstGate;
+      order.push('first:end');
+      return 'first';
+    }, { fsPromises: fs });
+
+    let secondStarted = false;
+    const second = withFileLock(lockPath, async () => {
+      secondStarted = true;
+      order.push('second');
+      return 'second';
+    }, { fsPromises: fs, pollMs: 5 });
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(secondStarted).toBe(false);
+    releaseFirst();
+
+    expect(await first).toBe('first');
+    expect(await second).toBe('second');
+    expect(order).toEqual(['first:start', 'first:end', 'second']);
+    await expect(fs.stat(lockPath)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('reclaims a lock left behind by a process that died', async () => {
+    const lockPath = await createLockPath();
+    await fs.writeFile(lockPath, 'stale');
+    await fs.utimes(lockPath, new Date(0), new Date(0));
+
+    await expect(withFileLock(lockPath, async () => 'reclaimed', {
+      fsPromises: fs,
+      staleMs: 5,
+      pollMs: 5,
+    })).resolves.toBe('reclaimed');
+  });
+
+  it('fails with a retryable message while a live holder keeps the lock', async () => {
+    const lockPath = await createLockPath();
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    const held = withFileLock(lockPath, async () => gate, { fsPromises: fs });
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      if (await fs.stat(lockPath).catch(() => null)) break;
+      await new Promise((resolve) => setTimeout(resolve, 2));
+    }
+
+    await expect(withFileLock(lockPath, async () => 'never', {
+      fsPromises: fs,
+      waitMs: 30,
+      pollMs: 5,
+    })).rejects.toThrow(/busy in another process/);
+
+    release();
+    await held;
+  });
+
+  it('releases the lock when the task throws', async () => {
+    const lockPath = await createLockPath();
+    await expect(withFileLock(lockPath, async () => {
+      throw new Error('save failed');
+    }, { fsPromises: fs })).rejects.toThrow('save failed');
+
+    await expect(withFileLock(lockPath, async () => 'after', { fsPromises: fs })).resolves.toBe('after');
+  });
+});

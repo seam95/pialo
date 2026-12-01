@@ -29,7 +29,7 @@ interface PushDependencies {
   }>;
   PUSH_SUBSCRIPTIONS_FILE_PATH: string;
   readSettingsFromDiskMigrated: () => Promise<PushSettings>;
-  writeSettingsToDisk: (settings: PushSettings) => Promise<void>;
+  writeSettingsToDisk: (settings: PushSettings, options?: { ownedKeys?: string[] }) => Promise<void>;
   getInvalidSessionKeys?: () => Promise<Set<string>>;
 }
 
@@ -136,7 +136,7 @@ export const createPushRuntime = (deps: PushDependencies) => {
       },
     };
 
-    await writeSettingsToDisk(next);
+    await writeSettingsToDisk(next, { ownedKeys: ['vapidKeys'] });
     return { publicKey: generated.publicKey, privateKey: generated.privateKey };
   };
 

@@ -12,7 +12,7 @@ import type { RelayHostLock } from './host-lock.js';
 
 export interface RelayServiceDependencies extends RelaySigningDependencies {
   readSettingsFromDiskMigrated: () => Promise<RelayLegacySettings>;
-  writeSettingsToDisk: (settings: RelayLegacySettings) => Promise<void>;
+  writeSettingsToDisk: (settings: RelayLegacySettings, options?: { ownedKeys?: string[] }) => Promise<void>;
   getLocalPort: () => number;
   hasRelayDemand?: () => Promise<boolean>;
   hostLock?: RelayHostLock | null;
@@ -115,7 +115,7 @@ export const createRelayService = ({
     await writeSettingsToDisk({
       ...settings,
       privateRelay: { enabled: config.enabled === true, relayUrl: normalizeRelayUrl(config.relayUrl) },
-    });
+    }, { ownedKeys: ['privateRelay'] });
   };
 
   const stopHostClient = () => {
