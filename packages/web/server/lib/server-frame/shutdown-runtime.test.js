@@ -234,4 +234,13 @@ describe('graceful shutdown runtime', () => {
     expect(dictation.stop).toHaveBeenCalledTimes(1);
     expect(process.exit).toHaveBeenCalledWith(0);
   });
+
+  it('stops commands still running in the workspace before shutting down', async () => {
+    const stopCommands = vi.fn();
+    const runtime = createRuntime(null, { stopCommands });
+
+    await runtime.gracefulShutdown({ exitProcess: false });
+
+    expect(stopCommands).toHaveBeenCalledTimes(1);
+  });
 });

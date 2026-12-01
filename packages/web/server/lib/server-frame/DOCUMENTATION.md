@@ -53,7 +53,7 @@ integer, so omitting the null port preserves its source selection.
 - `feature-routes-runtime.ts`: composes the retained Pialo feature routes: settings, themes, project context, session folders/drafts, session archive, Git/FS/environment/terminal-adjacent routes, scheduled-task config, markdown image grants, Pi images and the global AGENTS.md editor. Git and worktree bootstrap share one durable store.
 - `startup-pipeline-runtime.ts`: startup orchestration for terminal, dictation, static routes, the Pi WebSocket and the listener.
 - `server-startup-runtime.ts`: listener startup, tunnel startup and process handlers.
-- `shutdown-runtime.ts`: graceful teardown. It releases the Pi host first, then relays, tunnels, dictation, scheduled-task config and the HTTP listener.
+- `shutdown-runtime.ts`: graceful teardown. It stops workspace commands still running, releases the Pi host first, then relays, tunnels, dictation, scheduled-task config and the HTTP listener.
 
 ## Public exports (bootstrap-runtime.js)
 - `createBootstrapRuntime(dependencies)`: creates runtime for base app route bootstrap and UI auth controller initialization.
@@ -104,7 +104,7 @@ integer, so omitting the null port preserves its source selection.
 
 ## Public exports (shutdown-runtime.js)
 - `createGracefulShutdownRuntime(dependencies)`: creates graceful shutdown runtime for the Pi host and web server teardown sequencing.
-- Daemon signals, `POST /api/system/shutdown`, and embedded `stop()` share one shutdown promise. The Pi host shuts down first (WebSocket close, provider-auth cancel, bounded concurrent session shutdown, credential settling, image reset); then the relay reconciliation timer, realtime proxy, relay host, dictation worker and scheduled-task config stop. Each cleanup is best-effort and runs once per shutdown, including after partial startup. A hard kill skips all of this.
+- Daemon signals, `POST /api/system/shutdown`, and embedded `stop()` share one shutdown promise. Commands still running through `/api/fs/exec` are killed first; the Pi host shuts down next (WebSocket close, provider-auth cancel, bounded concurrent session shutdown, credential settling, image reset); then the relay reconciliation timer, realtime proxy, relay host, dictation worker and scheduled-task config stop. Each cleanup is best-effort and runs once per shutdown, including after partial startup. A hard kill skips all of this.
 - Register TCP connection tracking before the HTTP server starts listening. After stopping owned runtimes and the Pi host, HTTP shutdown closes the listener and all remaining sockets, including WebSocket upgrades and unanswered upgrade requests accepted during cleanup. This prevents client reconnects from holding Desktop open until the HTTP close deadline. Each runtime still owns its protocol cleanup; socket teardown runs afterwards and preserves the existing terminal and process grace periods.
 - Returned API:
   - `gracefulShutdown(options?)`

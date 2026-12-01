@@ -5,6 +5,8 @@ Own filesystem API behavior for the web server runtime, including workspace-boun
 
 ## Entrypoints and structure
 - `packages/web/server/lib/fs/routes.ts`: route registration and runtime-owned state for `/api/fs/*` endpoints.
+- `workspace-target.ts` owns workspace containment for mutating file routes: `containedPath` resolves the nearest existing ancestor, then checks both that real path and the missing tail against the canonical workspace root. `containedMkdirPath`, `containedWritePath` and `containedRenamePaths` wrap it for the four mutating routes, which answer `403 { error: 'Access denied' }` when a symlinked directory points outside the workspace.
+- `exec-command.ts` owns child-process execution: a POSIX command gets its own process group, a timeout destroys the pipes and kills the whole tree, and `stopActiveCommands()` runs during shutdown. `exec-output.ts` collects stdout and stderr under `EXEC_JOB_MAX_OUTPUT_BYTES` (1 MiB) with UTF-8-safe truncation. `exec-jobs.ts` stores finished jobs with 64 entries, 16 MiB of results and a 30-minute TTL, evicting least-recently-used jobs.
 - `packages/web/server/lib/fs/search.ts`: fuzzy filesystem search for workspace supplements and project icon discovery.
 - `canonical-path.ts` resolves existing path aliases and missing descendants without creating folders. Filesystem authorization and chat-directory cleanup share it so a missing child cannot hide its existing ancestor's identity. Permission, symlink-loop and non-directory failures propagate.
 - `packages/web/server/lib/fs/content-search.ts`: find in files, run by ripgrep (`GET /api/fs/find-in-files`).
@@ -14,6 +16,14 @@ Own filesystem API behavior for the web server runtime, including workspace-boun
 ### Why folder change checks retain a safety interval
 
 The interval reopens the watcher before checking, so Linux/Windows folder deletion and recreation recovers even when the old watcher emits nothing. A failed, errored or closed watcher uses the caller's fast cadence until a safety tick restores it; healthy roots read files only on signals, settling checks and safety ticks.
+
+### Why symlink containment walks to the nearest existing ancestor
+
+`realpath` on a path that does not exist yet fails, which is exactly the case for `mkdir`, a new file and a rename destination. Resolving the deepest existing ancestor and appending the missing tail keeps the check honest without requiring the target to exist, and it still resolves symlinks in every ancestor. Comparing against a canonical root that is itself missing uses the same walk, so aliased roots such as `/var` and `/private/var` do not produce false rejections.
+
+### Why exec output is capped per command instead of per result
+
+A single command that prints without stopping would otherwise exhaust memory before the job store's byte cap sees a finished job. The collector stops accepting bytes at 1 MiB across stdout and stderr, decodes through `StringDecoder`, and drops a trailing partial UTF-8 sequence instead of emitting a replacement character.
 
 ## Public exports
 - `registerFsRoutes(app, dependencies)` from `routes.js`
@@ -63,9 +73,10 @@ The interval reopens the watcher before checking, so Linux/Windows folder deleti
       a discovered repository is the one a surface works in; junk directories are skipped;
       symlinked directories are followed, each real directory walked once,
       and repositories are reported under the link path)
-  - Owns exec job queue state (`execJobs`) and lifecycle/TTL pruning.
+  - Owns exec job storage through `createExecJobStore` in `exec-jobs.ts`; finished jobs survive 30 minutes, at most 64 are kept, and combined results are capped at 16 MiB.
   - Exec commands run with the terminal's PATH plus the user's and the project's environment variables for their directory (`environmentRuntime`, see `../environment`).
   - Enforces workspace boundary checks with active project + worktree fallback support.
+  - Mutating routes (`mkdir`, `write`, `delete`, `rename`) check containment through `workspace-target.ts` after workspace resolution, so a symlinked directory that points outside the workspace cannot be written, created, deleted or renamed through.
   - The active project directory is validated with `fs.realpath`, so when the project root is itself a symlink the workspace base no longer matches the paths the client sends. Workspace resolution therefore retries against the raw directory the client requested (`requestedDirectory` from `resolveProjectDirectory`) before falling back to worktree roots. Symlinks are still resolved afterwards, and write/exec routes keep their canonical containment check against the resolved base.
 - `createFsSearchRuntime({ fsPromises, path, spawn, resolveGitBinaryForSpawn })` from `search.js`
   - Returns `{ searchFilesystemFiles(rootPath, options) }`.
