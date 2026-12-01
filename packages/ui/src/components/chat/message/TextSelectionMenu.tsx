@@ -4,17 +4,11 @@ import { createPortal, flushSync } from 'react-dom';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { useChatColumnActions, useChatSessionSelection } from '../chatColumnSession';
 import { useInlineCommentDraftStore } from '@/stores/useInlineCommentDraftStore';
-import { useSessionDirectory } from '@/sync/sync-context';
 import { useInputStore } from '@/sync/input-store';
 import { useUIStore } from '@/stores/useUIStore';
-import { useProjectsStore } from '@/stores/useProjectsStore';
 import { cn } from '@/lib/utils';
 import { toast } from '@/components/ui';
 import { Icon } from "@/components/icon/Icon";
-import { PROJECT_NOTE_BODY_MAX_LENGTH } from '@/lib/projectContextApi';
-import { useProjectContextStore } from '@/stores/useProjectContextStore';
-import { resolveProjectForSessionDirectory } from '@/lib/projectResolution';
-import { useEffectiveDirectory } from '@/hooks/useEffectiveDirectory';
 import { HoverTooltip } from '@/components/ui/row-tooltip';
 import { useI18n } from '@/lib/i18n';
 import { getTypeToCommentText } from '@/lib/typeToComment';
@@ -128,8 +122,6 @@ const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef,
   const { attachCitedImages, discardPastedImages } = commentImagePaste;
   const isDraggingRef = React.useRef(false);
   const [isOpening, setIsOpening] = React.useState(false);
-  const [isAddingToNotes, setIsAddingToNotes] = React.useState(false);
-  const addingToNotesRef = React.useRef(false);
   const menuRef = React.useRef<HTMLDivElement>(null);
   const menuWidthRef = React.useRef(DESKTOP_MENU_FALLBACK_WIDTH_PX);
   const menuHeightRef = React.useRef(DESKTOP_MENU_FALLBACK_HEIGHT_PX);
@@ -147,10 +139,6 @@ const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef,
   const requestBtwComposer = useInputStore((state) => state.requestBtwComposer);
   const isMobile = useUIStore((state) => state.isMobile);
   const shortcutOverrides = useUIStore((state) => state.shortcutOverrides);
-  const projects = useProjectsStore((state) => state.projects);
-  const availableWorktreesByProject = useSessionUIStore((state) => state.availableWorktreesByProject);
-  const effectiveDirectory = useEffectiveDirectory();
-  const currentSessionDirectory = useSessionDirectory(currentSessionId);
   const mobileCommentController = useMobileCommentComposerController();
   const mobileCommentDraft = useMobileCommentDraft(mobileCommentController);
   const mobileCommentActive = mobileCommentDraft.status === 'open';
@@ -696,39 +684,6 @@ const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef,
     window.getSelection()?.removeAllRanges();
   }, [hideMenu]);
 
-  const selectionDirectory = effectiveDirectory ?? currentSessionDirectory ?? '';
-  const currentProjectRef = React.useMemo(() => {
-    const resolved = resolveProjectForSessionDirectory(projects, availableWorktreesByProject, selectionDirectory, null);
-    return resolved ? { id: resolved.id, path: resolved.path } : null;
-  }, [availableWorktreesByProject, projects, selectionDirectory]);
-
-  const handleAddToNotes = React.useCallback(async () => {
-    const body = (selectedTextMarkdown.trim() || selectedText.trim()).slice(0, PROJECT_NOTE_BODY_MAX_LENGTH);
-    if (!body || addingToNotesRef.current) return;
-    if (!currentProjectRef) {
-      toast.error(t('chat.textSelection.toast.noProject'));
-      return;
-    }
-
-    addingToNotesRef.current = true;
-    setIsAddingToNotes(true);
-    const saved = await useProjectContextStore.getState().createNote(currentProjectRef, {
-      body,
-      source: 'selection',
-      ...(currentSessionId ? { origin: { sessionId: currentSessionId } } : {}),
-    }).catch(() => null);
-    addingToNotesRef.current = false;
-    setIsAddingToNotes(false);
-
-    if (!saved) {
-      toast.error(t('chat.textSelection.toast.addToNotesFailed'));
-      return;
-    }
-    toast.success(t('chat.textSelection.toast.addToNotesSuccess'));
-    hideMenu();
-    window.getSelection()?.removeAllRanges();
-  }, [currentProjectRef, currentSessionId, hideMenu, selectedText, selectedTextMarkdown, t]);
-
   if (!position.show) return null;
 
   const commentHighlightOverlay = commentMode && commentRects && commentRects.length > 0
@@ -884,25 +839,6 @@ const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef,
               </button>
             ) : null}
 
-            {(
-              <button
-                onClick={handleAddToNotes}
-                disabled={isAddingToNotes}
-                className={cn(
-                  'flex min-w-0 items-center gap-2 rounded-xl px-3 py-2.5 text-start',
-                  'text-sm font-medium leading-tight',
-                  'bg-foreground/[0.04] text-foreground',
-                  'active:opacity-80 disabled:opacity-60 disabled:cursor-not-allowed',
-                  'transition-opacity duration-150'
-                )}
-                title={t('chat.textSelection.title.saveInsightToNotes')}
-                type="button"
-              >
-                {isAddingToNotes ? <Icon name="loader-4" className="h-5 w-5 flex-shrink-0 animate-spin" /> : <Icon name="booklet" className="h-5 w-5 flex-shrink-0" />}
-                <span className="min-w-0 whitespace-normal">{t('chat.textSelection.actions.addToNotes')}</span>
-              </button>
-            )}
-
             {approvalButton}
           </div>
         </div>
@@ -970,33 +906,6 @@ const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef,
               </HoverTooltip>
             </>
           ) : null}
-
-
-          {(
-            <>
-              <div className="mx-0.5 h-5 w-px shrink-0 bg-[var(--interactive-border)]" />
-
-              <HoverTooltip label={t('chat.textSelection.title.saveInsightToNotes')}>
-                <span className="inline-flex">
-                  <button
-                    onClick={handleAddToNotes}
-                    disabled={isAddingToNotes}
-                    className={cn(
-                      'flex items-center gap-1.5 px-3.5 py-1.5 rounded-full',
-                      'text-sm font-medium',
-                      'text-foreground',
-                      'hover:bg-[var(--interactive-hover)] disabled:opacity-60 disabled:cursor-not-allowed',
-                      'transition-colors duration-150'
-                    )}
-                    type="button"
-                  >
-                    {isAddingToNotes ? <Icon name="loader-4" className="h-4 w-4 animate-spin" /> : null}
-                    <span className="whitespace-nowrap">{t('chat.textSelection.actions.addToNotes')}</span>
-                  </button>
-                </span>
-              </HoverTooltip>
-            </>
-          )}
 
           {approvalButton ? (
             <>

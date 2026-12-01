@@ -62,7 +62,6 @@ import { registerSessionProjectRoutes } from './lib/projects/session-directory.j
 import { createStaticRoutesRuntime } from './lib/server-frame/static-routes-runtime.js';
 import { createSettingsRuntime } from './lib/settings/settings-runtime.js';
 import { createBootstrapRuntime } from './lib/server-frame/bootstrap-runtime.js';
-import { createProjectContextRuntime } from './lib/project-context/runtime.js';
 import { readPiModelCatalog as readHostModelCatalog } from './lib/pi/model-catalog.js';
 import { createProjectConfigRuntime } from './lib/projects/project-config.js';
 import { configureGitEnvironment, resolveGitBinary, resolvePrimaryWorktreeRoot } from './lib/git/service.js';
@@ -82,8 +81,6 @@ import { createChatsScope } from './lib/scheduled-tasks/chats-scope.js';
 import { createScheduledTasksRuntime } from './lib/scheduled-tasks/runtime.js';
 import { createScheduledTaskService } from './lib/scheduled-tasks/service.js';
 import { createUnregisteredScheduledWorktreeBridge } from './lib/scheduled-tasks/worktree-bridge.js';
-import { createSessionKnowledgeRuntime } from './lib/session-knowledge/runtime.js';
-import { createSessionPinsStore } from './lib/session-knowledge/session-pins-store.js';
 import { createSessionDefaultsResolver } from './lib/scheduled-tasks/session-defaults.js';
 import { scheduledTaskRanEvent } from './lib/scheduled-tasks/events.js';
 import { createSessionDirectoryReader } from './lib/scheduled-tasks/session-directory.js';
@@ -101,7 +98,7 @@ import { createApnsRuntime } from './lib/notifications/apns-runtime.js';
 import { createGracefulShutdownRuntime } from './lib/server-frame/shutdown-runtime.js';
 import { createPairingTransportRuntime } from './lib/server-frame/pairing-transports-runtime.js';
 import { createHostEnvironmentRuntime } from './lib/pi/host-env.js';
-import { createKnowledgeProjectResolver, createPiHostFactory, createPlanShower } from './lib/pi/host-integrations.js';
+import { createPiHostFactory } from './lib/pi/host-integrations.js';
 import type { PiHost } from './lib/pi/server-wiring.js';
 import { applyConnectAttemptTimeout } from './lib/network-defaults.js';
 import { applyOutboundProxyFromEnv } from './lib/outbound-proxy.js';
@@ -470,26 +467,12 @@ const emitDesktopNotification: typeof notificationEmitterRuntime.emitDesktopNoti
 const broadcastUiNotification: typeof notificationEmitterRuntime.broadcastUiNotification = (...args) => notificationEmitterRuntime.broadcastUiNotification(...args);
 
 const sessionMetadataStore = createSessionMetadataStore({ dataDir: PIALO_DATA_DIR });
-const sessionPinsStore = createSessionPinsStore({ dataDir: PIALO_DATA_DIR });
 const readStoredSessionMetadata = (sessionID: string | null) => sessionMetadataStore.get(sessionID);
 
 const projectConfigRuntime = createProjectConfigRuntime({
   fsPromises,
   path,
   projectsDirPath: PIALO_PROJECTS_CONFIG_DIR,
-  switchNotesTodosStorage: (projectId, change) => projectContextRuntime.switchNotesTodosStorage(projectId, change),
-});
-
-const projectContextRuntime = createProjectContextRuntime({
-  fsPromises,
-  path,
-  projectsDirPath: PIALO_PROJECTS_CONFIG_DIR,
-  resolveSharedPlansDir: (projectId) => projectConfigRuntime.resolveSharedPlansDir(projectId),
-  resolveNotesTodosFile: (projectId) => projectConfigRuntime.resolveNotesTodosFile(projectId),
-  onChanged: (projectId) => broadcastPialoUiEvent({
-    type: 'pialo:project-context-changed',
-    properties: { projectId },
-  }),
 });
 
 let server: http.Server | null = null;
@@ -627,11 +610,6 @@ const scheduledTasksRuntime = createScheduledTasksRuntime({
   publishScheduledTaskRan: (event) => broadcastPialoUiEvent(scheduledTaskRanEvent(event)),
   logger: console,
 });
-const resolveKnowledgeProjectId = createKnowledgeProjectResolver({
-  readProjects: async () => sanitizeProjects((await readSettingsFromDiskMigrated())?.projects || []) ?? [],
-  resolvePrimaryWorktreeRoot,
-  chatsRoots: [PIALO_CHATS_DIR, path.join(PIALO_DEFAULT_CONFIG_ROOT, 'chats')],
-});
 const readPiModelCatalog = () => readHostModelCatalog(() => piHost);
 const scheduledTaskService = createScheduledTaskService({
   readSettingsFromDiskMigrated,
@@ -641,14 +619,6 @@ const scheduledTaskService = createScheduledTaskService({
   chatsScope: scheduledChatsScope,
   resolvePrimaryWorktreeRoot,
   readModelCatalog: readPiModelCatalog,
-});
-const sessionKnowledgeRuntime = createSessionKnowledgeRuntime({
-  projectContextRuntime,
-  sessionPinsStore,
-  resolveProjectId: resolveKnowledgeProjectId,
-  resolveSessionDirectory: readSessionDirectory,
-  isSessionLinkingAvailable: () => false,
-  isWorkNamingAvailable: async () => false, isPageRenderingAvailable: async () => (await readSettingsFromDiskMigrated())?.agentRenderToolEnabled !== false,
 });
 const notificationTriggerRuntime = createNotificationTriggerRuntime({
   getHostGeneration: () => piHostGenerationId,
@@ -812,17 +782,10 @@ const createHost = createPiHostFactory({
   },
   onSessionDeleted: async (sessionId) => {
     notificationTriggerRuntime.invalidateSession(sessionId);
-    await Promise.all([sessionPinsStore.remove(sessionId), sessionMetadataStore.remove(sessionId)]);
+    await sessionMetadataStore.remove(sessionId);
   },
-  sessionMetadataStore, sessionArchive, sessionKnowledgeRuntime,
-  projectContextRuntime,
-  resolveKnowledgeProjectId, scheduledTaskService,
-  isKnowledgeToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentKnowledgeToolEnabled !== false, isTodosToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentTodosToolEnabled !== false, isRenderToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentRenderToolEnabled !== false, isScheduleToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentScheduleToolEnabled !== false, isBackgroundCommandsToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentBackgroundCommandsToolEnabled !== false, getSubsessionNewTaskPrompt: () => readSubsessionNewTaskPrompt(readSettingsFromDiskMigrated),
-  showPlan: createPlanShower({ getClients: () => uiPialoEventClients, writeSseEvent }), isSessionInProject: async (sessionId, projectId) => {
-    const directory = await readSessionDirectory(sessionId);
-    if (!directory) return false;
-    return await resolveKnowledgeProjectId(directory) === projectId;
-  },
+  sessionMetadataStore, sessionArchive, scheduledTaskService,
+  isTodosToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentTodosToolEnabled !== false, isRenderToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentRenderToolEnabled !== false, isScheduleToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentScheduleToolEnabled !== false, isBackgroundCommandsToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentBackgroundCommandsToolEnabled !== false, getSubsessionNewTaskPrompt: () => readSubsessionNewTaskPrompt(readSettingsFromDiskMigrated),
 });
 
 const restartPiHost = async () => {
@@ -1162,8 +1125,6 @@ async function main(options: WebUiServerOptions = {}) {
     sanitizeProjects: sanitizeProjectList,
     buildAugmentedPath,
     projectConfigRuntime,
-    projectContextRuntime,
-    sessionKnowledgeRuntime,
     scheduledTasksRuntime,
     scheduledTaskService,
     getPialoEventClients: () => uiPialoEventClients,

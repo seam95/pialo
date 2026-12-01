@@ -35,7 +35,6 @@ import {
   getLog,
   getStatus,
   getTrackingBranch,
-  getCheckedOutBranch,
   getPathsWithoutChanges,
   stashPush,
   stashApply,
@@ -46,9 +45,6 @@ import {
   setWorktreePinned,
   isWorktreeDirectoryPinned,
   seedBranchTaskTitle,
-  markGeneratedBranchName,
-  readRenameableGeneratedBranch,
-  renameGeneratedWorktreeBranch,
   isGitRepository,
   observeWorktreeTopology,
   populateWorktreeWithLockRecovery,
@@ -7406,35 +7402,6 @@ describe('getTrackingBranch', () => {
   });
 });
 
-describe('getCheckedOutBranch', () => {
-  it('names the checked-out branch, and returns empty when there is none to name', async () => {
-    if (!canRunGit()) return;
-
-    const repo = createTempDir();
-    runGit(repo, ['init', '-b', 'main']);
-    await expect(getCheckedOutBranch(repo)).resolves.toBe('main');
-    runGit(repo, ['config', 'user.email', 'test@example.com']);
-    runGit(repo, ['config', 'user.name', 'Test User']);
-    runGit(repo, ['commit', '--allow-empty', '-m', 'Initial commit']);
-    await expect(getCheckedOutBranch(repo)).resolves.toBe('main');
-
-    runGit(repo, ['checkout', '-b', 'fix/other-session']);
-    await expect(getCheckedOutBranch(repo)).resolves.toBe('fix/other-session');
-
-    runGit(repo, ['checkout', '--detach']);
-    await expect(getCheckedOutBranch(repo)).resolves.toBe('');
-    await expect(getCheckedOutBranch(createTempDir())).resolves.toBe('');
-  });
-
-  it('throws for a real git failure', async () => {
-    if (!canRunGit()) return;
-    const repo = createTempDir();
-    runGit(repo, ['init', '-b', 'main']);
-    fs.writeFileSync(path.join(repo, '.git', 'config'), '[broken config\n');
-    await expect(getCheckedOutBranch(repo)).rejects.toThrow(/bad config/i);
-  });
-});
-
 describe('carry path validation and stashing', () => {
   it.each([
     { name: 'only untracked', tracked: false, untracked: true, staged: false, count: 1 },
@@ -7849,73 +7816,14 @@ describe('worktree task titles', () => {
     expect(await setWorktreeTaskTitle(linked, { title: 'Agent', by: 'agent' })).toMatchObject({ applied: false, title: 'Mine' });
   });
 
-  it('offers a generated, unpushed branch for renaming, and stops once it is renamed or pushed', async () => {
-    const { repo, linked } = createLinkedWorktree();
-    expect(await readRenameableGeneratedBranch(linked)).toBeNull();
-
-    await markGeneratedBranchName(repo, 'feature/task');
-    expect(await readRenameableGeneratedBranch(linked)).toBe('feature/task');
-    expect(await readRenameableGeneratedBranch(linked, 'feature/task')).toBe('feature/task');
-
-    // The record travels with the branch but names the old name.
-    runGit(linked, ['branch', '-m', 'feature/task', 'fix/login-timeout']);
-    expect(await readRenameableGeneratedBranch(linked)).toBeNull();
-
-    // A branch with an upstream is followed by a remote: not offered.
-    runGit(linked, ['branch', '-m', 'fix/login-timeout', 'feature/task']);
-    expect(await readRenameableGeneratedBranch(linked)).toBe('feature/task');
-    runGit(repo, ['config', 'branch.feature/task.remote', 'origin']);
-    expect(await readRenameableGeneratedBranch(linked)).toBeNull();
-  });
-
-  it('renames only a generated, unpushed branch, to a name git accepts', async () => {
-    const { repo, linked } = createLinkedWorktree();
-    expect(await renameGeneratedWorktreeBranch(linked, 'fix/login-timeout')).toBeNull();
-    expect(runGit(linked, ['branch', '--show-current']).trim()).toBe('feature/task');
-
-    await markGeneratedBranchName(repo, 'feature/task');
-    await expect(renameGeneratedWorktreeBranch(linked, 'bad..name')).rejects.toMatchObject({ status: 400 });
-    await expect(renameGeneratedWorktreeBranch(linked, 'feature/task')).rejects.toMatchObject({ status: 400 });
-    await expect(renameGeneratedWorktreeBranch(linked, 'main')).rejects.toMatchObject({ status: 409 });
-
-    expect(await renameGeneratedWorktreeBranch(linked, 'fix/login-timeout')).toEqual({ from: 'feature/task', to: 'fix/login-timeout' });
-    expect(runGit(linked, ['branch', '--show-current']).trim()).toBe('fix/login-timeout');
-    // Renamed, it is the agent's own name now and is not renamed again.
-    expect(await renameGeneratedWorktreeBranch(linked, 'fix/other')).toBeNull();
-  });
-
-  it('records a generated name even while another git process holds the config lock', async () => {
+  it('writes the task title even while another git process holds the config lock', async () => {
     const { repo, linked } = createLinkedWorktree();
     const lock = path.join(repo, '.git', 'config.lock');
     fs.writeFileSync(lock, '');
     // Git holds the lock for a moment, as a worktree being made in the background does.
     setTimeout(() => fs.rmSync(lock), 120);
-    await markGeneratedBranchName(repo, 'feature/task', 'feature/');
-    expect(await readRenameableGeneratedBranch(linked)).toBe('feature/task');
-  });
-
-  const renameItemBranch = async (placeholder, prefix, requested) => {
-    const { repo, linked } = createLinkedWorktree();
-    runGit(linked, ['branch', '-m', 'feature/task', placeholder]);
-    await markGeneratedBranchName(repo, placeholder, prefix);
-    return (await renameGeneratedWorktreeBranch(linked, requested))?.to;
-  };
-
-  it('puts the item key of an issue branch in front of the last segment of the agent\'s name', async () => {
-    expect(await renameItemBranch('issue-180-merry-salamander', 'issue-180-', 'fix/documentation-catalog'))
-      .toBe('fix/180-documentation-catalog');
-    expect(await renameItemBranch('issue-ENG-12-merry-salamander', 'issue-ENG-12-', 'fix/docs-catalog'))
-      .toBe('fix/eng-12-docs-catalog');
-    expect(await renameItemBranch('discussion-12-merry-salamander', 'discussion-12-', 'docs-catalog'))
-      .toBe('discussion-12-docs-catalog');
-  });
-
-  it('takes a name that already carries the item key as it is', async () => {
-    expect(await renameItemBranch('issue-180-merry-salamander', 'issue-180-', 'issue-180-docs-catalog')).toBe('issue-180-docs-catalog');
-    expect(await renameItemBranch('issue-180-merry-salamander', 'issue-180-', 'fix/180-docs-catalog')).toBe('fix/180-docs-catalog');
-    expect(await renameItemBranch('issue-ENG-12-merry-salamander', 'issue-ENG-12-', 'fix/ENG-12-docs')).toBe('fix/ENG-12-docs');
-    // 1800 is not 180.
-    expect(await renameItemBranch('issue-180-merry-salamander', 'issue-180-', 'fix/1800-docs')).toBe('fix/180-1800-docs');
+    await expect(setWorktreeTaskTitle(linked, { title: 'Name', by: 'user' })).resolves.toMatchObject({ applied: true });
+    expect(runGit(linked, ['config', '--get', 'branch.feature/task.description']).trim()).toBe('Name');
   });
 
   it('refuses a detached worktree, which has no branch to hold a title', async () => {

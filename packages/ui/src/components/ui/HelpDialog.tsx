@@ -230,16 +230,6 @@ export const HelpDialog: React.FC = () => {
           keys: '',
         },
         {
-          id: 'open_notes',
-          icon: 'sticky-note',
-          keys: '',
-        },
-        {
-          id: 'open_todos',
-          icon: 'checkbox-circle',
-          keys: '',
-        },
-        {
           id: 'show_context_usage',
           icon: 'pie-chart',
           keys: '',

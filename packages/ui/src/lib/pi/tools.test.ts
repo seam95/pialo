@@ -21,10 +21,6 @@ import {
   directToolName,
   executeNamespace,
   renderedPage,
-  requestedSecret,
-  requestedSecretRun,
-  pialoCallSummary,
-  secretRunCommandLine,
   piSubagentMetadata,
   subagentDescription,
   subagentAgent,
@@ -34,7 +30,7 @@ import {
   toolListingChanges,
   isTodoWriteTool,
   toolFileDiffs,
-  toolInputPath, isShownInPlace, proposedWorkflowRunId, generatedImagePaths, subsessionProposalId,
+  toolInputPath, isShownInPlace, subsessionProposalId,
   stripLeadingCdCommand,
   readToolLineRange } from "./tools"
 import type { Metadata, ToolInput, ToolState } from "./model"
@@ -124,26 +120,14 @@ describe("tool input and metadata", () => {
 
 describe("tool row description", () => {
   test("Pialo tools show their action and the detail that tells calls apart", () => {
-    expect(toolDescription("pialo", {
-      action: "session.link",
-      parameters: { sessionId: "ses_1", link: { identifier: "#3998", title: "Keep PR badges after rebases", url: "https://x", kind: "change" } },
-    }, undefined)).toEqual({ kind: "text", value: "session.link · #3998 Keep PR badges after rebases" })
-    expect(toolDescription("pialo", { action: "session.unlink", parameters: { identifier: "ENG-7" } }, undefined))
-      .toEqual({ kind: "text", value: "session.unlink · ENG-7" })
-    expect(toolDescription("pialo", {
-      action: "session.send",
-      parameters: { sessionId: "ses_1", prompt: "Addition from the maintainer\nmore" },
-    }, undefined)).toEqual({ kind: "text", value: "session.send · Addition from the maintainer" })
-    expect(toolDescription("pialo_memory", { action: "memory.save", parameters: { title: "Drafts rule" } }, undefined))
-      .toEqual({ kind: "text", value: "memory.save · Drafts rule" })
-    expect(toolDescription("pialo_web", { action: "browser.snapshot", parameters: {} }, undefined))
-      .toEqual({ kind: "text", value: "browser.snapshot" })
-    expect(toolDescription("pialo_notify", { title: "Review ready" }, undefined))
-      .toEqual({ kind: "text", value: "Review ready" })
-    expect(toolDescription("pialo_usage", { action: "usage.read", parameters: { providerId: "claude" } }, undefined))
-      .toEqual({ kind: "text", value: "usage.read · claude" })
-    expect(toolDescription("pialo_usage", { action: "usage.read", parameters: {} }, undefined))
-      .toEqual({ kind: "text", value: "usage.read" })
+    expect(toolDescription("pialo_schedule", {
+      action: "create",
+      parameters: { name: "Nightly sweep", schedule: { kind: "daily" } },
+    }, undefined)).toEqual({ kind: "text", value: "schedule.create · Nightly sweep" })
+    expect(toolDescription("pialo_schedule", { action: "list", parameters: {} }, undefined))
+      .toEqual({ kind: "text", value: "schedule.list" })
+    expect(toolDescription("pialo_render", { title: "Login options", html: "<p>x</p>" }, undefined))
+      .toEqual({ kind: "text", value: "Login options" })
   })
 
   test("shell and bash show the first line of the command, strip leading cd, and prefer description", () => {
@@ -299,10 +283,10 @@ describe("tool row description", () => {
   })
 
   test("execute keeps the actions Pialo calls ran, counted per tool", () => {
-    const web = (action: string) => ({ tool: "pialo_web", status: "completed", input: { action, parameters: {} } })
-    expect(toolDescription("execute", {}, { toolCalls: [web("browser.open"), web("browser.click"), web("browser.click")] })).toEqual({
+    const schedule = (action: string) => ({ tool: "pialo_schedule", status: "completed", input: { action, parameters: {} } })
+    expect(toolDescription("execute", {}, { toolCalls: [schedule("list"), schedule("run"), schedule("run")] })).toEqual({
       kind: "tools",
-      calls: [{ name: "pialo_web", count: 3, completed: true, actions: [{ action: "browser.open", count: 1 }, { action: "browser.click", count: 2 }] }],
+      calls: [{ name: "pialo_schedule", count: 3, completed: true, actions: [{ action: "schedule.list", count: 1 }, { action: "schedule.run", count: 2 }] }],
       overflow: 0,
     })
   })
@@ -512,8 +496,7 @@ describe("renderedPage", () => {
   test("counts a spilled waiting call as waiting only on the render tool, which revives it", () => {
     const spilled = { action: JSON.stringify({ awaitAnswer: true, ui: "root = Stack([q1])" }) }
     expect(pialoToolCall("pialo_render", spilled)?.awaitsAnswer).toBe(true)
-    expect(pialoToolCall("pialo", spilled)?.awaitsAnswer).toBe(false)
-    expect(pialoToolCall("pialo_memory", spilled)?.awaitsAnswer).toBe(false)
+    expect(pialoToolCall("pialo_schedule", spilled)?.awaitsAnswer).toBe(false)
   })
 
   test("leaves a refused, unfinished, empty or foreign call to its tool row", () => {
@@ -536,107 +519,6 @@ describe("renderedPage", () => {
   })
 })
 
-describe("requestedSecret", () => {
-  const completed = (input: ToolInput, metadata?: Metadata): ToolState => ({ status: "completed", input, output: "", metadata, time: { start: 1, end: 2 } })
-  const running = (input: ToolInput): ToolState => ({ status: "running", input, time: { start: 1 } })
-  const input = { action: "secret.request", parameters: { label: "Cloudflare API token", reason: "To deploy the worker.", placeholder: "cf-..." } }
-  const request = { label: "Cloudflare API token", reason: "To deploy the worker.", placeholder: "cf-..." }
-
-  test("asks while its call runs, and leaves an answered request to its tool row", () => {
-    expect(requestedSecret("pialo_secret", running(input))).toEqual(request)
-    // Beside the action, as the plugin also accepts it.
-    expect(requestedSecret("pialo_secret", running({ action: "secret.request", label: "Key", reason: "Why" })))
-      .toEqual({ label: "Key", reason: "Why", placeholder: undefined })
-    const saved = completed(input, { pialo: { ok: true, answer: { status: "saved" } } })
-    expect(requestedSecret("pialo_secret", saved)).toBeNull()
-    expect(isShownInPlace("pialo_secret", saved)).toBe(false)
-    expect(pialoCallSummary("pialo_secret", input)).toEqual({ action: "secret.request", detail: "Cloudflare API token" })
-  })
-
-  test("leaves a refused, incomplete or foreign call to its tool row", () => {
-    expect(requestedSecret("pialo_secret", running({ action: "secret.request", parameters: { label: "Key" } }))).toBeNull()
-    expect(requestedSecret("pialo_render", running(input))).toBeNull()
-  })
-
-  test("is shown in place and always counts as waiting for the user", () => {
-    expect(isShownInPlace("pialo_secret", running(input))).toBe(true)
-    expect(pialoToolCall("pialo_secret", input)?.awaitsAnswer).toBe(true)
-    expect(pialoToolCall("pialo_secret", { action: "secret.forget" })?.awaitsAnswer).toBe(false)
-  })
-})
-
-describe("requestedSecretRun", () => {
-  const input = {
-    action: "secret.run",
-    parameters: { program: "wrangler", args: ["deploy", "my worker"], reason: "To deploy.", inputs: [{ env: "CF_TOKEN", label: "Cloudflare token" }, { env: "CF_ACCOUNT", label: "Account id" }] },
-  }
-  const running = (metadata?: Metadata): ToolState => ({ status: "running", input, metadata, time: { start: 1 } })
-  const completed = (metadata?: Metadata): ToolState => ({ status: "completed", input, output: "", metadata, time: { start: 1, end: 2 } })
-
-  test("draws the card while the call runs, and leaves a finished run to its tool row", () => {
-    expect(requestedSecretRun("pialo_secret", running())).toEqual({
-      reason: "To deploy.",
-      program: "wrangler",
-      command: "wrangler deploy 'my worker'",
-      fields: [{ env: "CF_TOKEN", label: "Cloudflare token", placeholder: undefined }, { env: "CF_ACCOUNT", label: "Account id", placeholder: undefined }],
-    })
-    expect(isShownInPlace("pialo_secret", running())).toBe(true)
-    const finished = completed({ pialo: { ok: true, answer: { status: "ran", outcome: "exited", exitCode: 0 } } })
-    expect(requestedSecretRun("pialo_secret", finished)).toBeNull()
-    expect(isShownInPlace("pialo_secret", finished)).toBe(false)
-    // The row names the command it ran.
-    expect(pialoCallSummary("pialo_secret", input)).toEqual({ action: "secret.run", detail: "wrangler deploy 'my worker'" })
-  })
-
-  test("leaves a refused call and other actions to their own rendering", () => {
-    expect(requestedSecretRun("pialo_secret", completed({ pialo: { ok: false } }))).toBeNull()
-    expect(requestedSecretRun("pialo_secret", { status: "running", input: { action: "secret.request", label: "Key", reason: "Why" }, time: { start: 1 } })).toBeNull()
-    // A run is not drawn as a file request, even when it carries a label.
-    expect(requestedSecret("pialo_secret", { status: "running", input: { ...input, parameters: { ...input.parameters, label: "x" } }, time: { start: 1 } })).toBeNull()
-  })
-
-  test("shows characters that would hide or reorder the command line", () => {
-    expect(secretRunCommandLine("echo", [`a${String.fromCharCode(0x202e)}b`])).toBe("echo 'a\\u{202E}b'")
-  })
-})
-
-describe("proposedWorkflowRunId", () => {
-  const completed = (output: string, tool = "pialo_workflow"): [string, ToolState] => [tool, { status: "completed", input: { action: "workflow.run" }, output, time: { start: 1, end: 2 } }]
-  type Envelope = { ok: boolean; action: string; data?: { runId: string; state?: string }; error?: { message: string } }
-  const envelope = (body: Envelope) => JSON.stringify({ schemaVersion: 1, ...body })
-
-  test("reads the run a workflow.run call proposed, which the chat draws in place of the row", () => {
-    const call = completed(envelope({ ok: true, action: "workflow.run", data: { runId: "wf_one", state: "awaiting-approval" } }))
-    expect(proposedWorkflowRunId(...call)).toBe("wf_one")
-    expect(isShownInPlace(...call)).toBe(true)
-  })
-
-  test("leaves other actions, refusals and other tools to their rows", () => {
-    expect(proposedWorkflowRunId(...completed(envelope({ ok: true, action: "workflow.status", data: { runId: "wf_one" } })))).toBeNull()
-    expect(proposedWorkflowRunId(...completed(envelope({ ok: false, action: "workflow.run", error: { message: "bad script" } })))).toBeNull()
-    expect(proposedWorkflowRunId(...completed("not json"))).toBeNull()
-    expect(proposedWorkflowRunId(...completed(envelope({ ok: true, action: "workflow.run", data: { runId: "wf_one" } }), "pialo"))).toBeNull()
-  })
-})
-
-describe("generatedImagePaths", () => {
-  const completed = (output: string, tool = "pialo_image"): [string, ToolState] => [tool, { status: "completed", input: { prompt: "a cat" }, output, time: { start: 1, end: 2 } }]
-  const envelope = (ok: boolean, paths: string[]) => JSON.stringify({ schemaVersion: 1, ok, action: "image.generate", data: { images: paths.map((path) => ({ path, mime: "image/png" })) } })
-
-  test("reads the files an image.generate call saved, which the chat draws in place of the row", () => {
-    const call = completed(envelope(true, ["/tmp/pialo/generated-images/a.png", "/repo/b.png"]))
-    expect(generatedImagePaths(...call)).toEqual(["/tmp/pialo/generated-images/a.png", "/repo/b.png"])
-    expect(isShownInPlace(...call)).toBe(true)
-  })
-
-  test("leaves refusals, running calls and other tools to their rows", () => {
-    expect(generatedImagePaths(...completed(envelope(false, ["/tmp/a.png"])))).toEqual([])
-    expect(generatedImagePaths(...completed(envelope(true, [])))).toEqual([])
-    expect(generatedImagePaths(...completed(envelope(true, ["/tmp/a.png"]), "pialo_render"))).toEqual([])
-    expect(generatedImagePaths("pialo_image", { status: "running", input: {}, time: { start: 1 } })).toEqual([])
-  })
-})
-
 describe("isShownInPlace", () => {
   const running = (input: ToolInput): ToolState => ({ status: "running", input, time: { start: 1 } })
 
@@ -651,18 +533,16 @@ describe("isShownInPlace", () => {
 })
 
 describe("pialoToolCall", () => {
-  test("names a knowledge action the way the status line and the result envelope do", () => {
-    expect(pialoToolCall("pialo_knowledge", { action: "show", kind: "plan", id: "p1" })).toEqual({ tool: "pialo_knowledge", action: "knowledge.show", awaitsAnswer: false })
-    expect(pialoToolCall("pialo_knowledge", { action: "knowledge.list" })?.action).toBe("knowledge.list")
+  test("names a schedule action the way the status line does, and leaves an already-prefixed one alone", () => {
+    expect(pialoToolCall("pialo_schedule", { action: "run", taskId: "t1" })).toEqual({ tool: "pialo_schedule", action: "schedule.run", awaitsAnswer: false })
+    expect(pialoToolCall("pialo_schedule", { action: "schedule.list" })?.action).toBe("schedule.list")
   })
 
-  test("summarizes a knowledge call by action, kind and the first line of its body", () => {
-    expect(toolDescription("pialo_knowledge", { action: "save", kind: "todo", body: "Finish docs" }, undefined))
-      .toMatchObject({ kind: "text", value: "knowledge.save · todo · Finish docs" })
-    expect(toolDescription("pialo_knowledge", { action: "show", kind: "plan", id: "p1" }, undefined))
-      .toMatchObject({ kind: "text", value: "knowledge.show · plan · p1" })
-    expect(toolDescription("pialo_knowledge", { action: "save", kind: "note", body: "First line\nSecond line" }, undefined))
-      .toMatchObject({ kind: "text", value: "knowledge.save · note · First line" })
+  test("summarizes a schedule call by action and the first line of its detail", () => {
+    expect(toolDescription("pialo_schedule", { action: "update", parameters: { name: "Nightly sweep" } }, undefined))
+      .toMatchObject({ kind: "text", value: "schedule.update · Nightly sweep" })
+    expect(toolDescription("pialo_schedule", { action: "create", parameters: { body: "First line\nSecond line" } }, undefined))
+      .toMatchObject({ kind: "text", value: "schedule.create · First line" })
   })
 
   test("reads a stringified awaitAnswer the way the plugin normalizes it", () => {
@@ -681,12 +561,12 @@ describe("executeNamespace", () => {
 
   test("is the one namespace every call went to", () => {
     expect(executeNamespace(calls("linear.list_issues", "linear.get_workspace"))).toBe("linear")
-    expect(executeNamespace(calls("pialo_web", "pialo_web"))).toBe("pialo_web")
+    expect(executeNamespace(calls("pialo_schedule", "pialo_schedule"))).toBe("pialo_schedule")
   })
 
   test("is nothing for mixed namespaces, bare names, or no calls", () => {
-    expect(executeNamespace(calls("linear.list_issues", "pialo_web"))).toBeUndefined()
-    expect(executeNamespace(calls("pialo_web", "pialo_memory"))).toBeUndefined()
+    expect(executeNamespace(calls("linear.list_issues", "pialo_schedule"))).toBeUndefined()
+    expect(executeNamespace(calls("pialo_schedule", "pialo_render"))).toBeUndefined()
     expect(executeNamespace(calls("custom_tool"))).toBeUndefined()
     expect(executeNamespace({})).toBeUndefined()
   })
@@ -694,15 +574,14 @@ describe("executeNamespace", () => {
 
 describe("soleNamedCall", () => {
   test("is the one Pialo call of a script, and nothing for any other script", () => {
-    const call = (tool: string) => ({ tool, status: "completed", input: { action: "memory.save", parameters: { title: "Uses bun" } } })
-    expect(soleNamedCall({ toolCalls: [call("pialo_memory")] })).toEqual({ tool: "pialo_memory", input: { action: "memory.save", parameters: { title: "Uses bun" } }, status: "completed" })
-    expect(soleNamedCall({ toolCalls: [{ tool: "pialo", status: "completed" }] })).toEqual({ tool: "pialo", input: {}, status: "completed" })
-    expect(soleNamedCall({ toolCalls: [call("pialo_memory"), call("pialo_notify")] })).toBeUndefined()
+    const call = (tool: string) => ({ tool, status: "completed", input: { action: "list" } })
+    expect(soleNamedCall({ toolCalls: [call("pialo_schedule")] })).toEqual({ tool: "pialo_schedule", input: { action: "list" }, status: "completed" })
+    expect(soleNamedCall({ toolCalls: [{ tool: "pialo_render", status: "completed" }] })).toEqual({ tool: "pialo_render", input: {}, status: "completed" })
+    expect(soleNamedCall({ toolCalls: [call("pialo_schedule"), call("pialo_render")] })).toBeUndefined()
     expect(soleNamedCall({ toolCalls: [call("cloud_dns_record_list")] })).toBeUndefined()
     expect(soleNamedCall({ toolCalls: [] })).toBeUndefined()
     expect(soleNamedCall(undefined)).toBeUndefined()
   })
-
 })
 
 describe("directToolName", () => {

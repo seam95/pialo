@@ -12,8 +12,6 @@ import { runtimeFetch } from "@/lib/runtime-fetch"
 import { useConfigStore } from "@/stores/useConfigStore"
 import { useProjectsStore } from "@/stores/useProjectsStore"
 import { useSessionDisplayStore } from "@/stores/useSessionDisplayStore"
-import { syncSessionKnowledge } from "@/lib/sessionKnowledgeApi"
-import { fetchResponseStyleInstruction } from "@/lib/responseStyle"
 import { filesForModel } from "./text-model-images"
 import { promptFileInput, type PromptFileInput } from "./session-prompt-parts"
 import { useGlobalSessionsStore, resolveGlobalSessionDirectory } from "@/stores/useGlobalSessionsStore"
@@ -293,7 +291,6 @@ export type NewSessionDraftState = {
   initialPrompt?: string
   syntheticParts?: SyntheticContextPart[]
   targetFolderId?: string
-  projectContextPins?: { notes: string[]; plans: string[] }
   target: NewSessionDraftTarget
   preparedChatDirectory?: string | null
   workDraftId?: string
@@ -338,7 +335,6 @@ export type SessionUIState = {
   setNewSessionDraftTarget: (target: { projectId?: string | null; selectedProjectId?: string | null; directoryOverride?: string | null }, options?: { force?: boolean }) => void
   setDraftPreserveDirectoryOverride: (value: boolean) => void
   setDraftPermissionMode: (mode: PermissionMode) => void
-  setDraftProjectContextPin: (kind: "note" | "plan", id: string, pinned: boolean) => void
   acknowledgeSessionAbort: (sessionId: string) => void
   clearAbortPrompt: () => void
   armAbortPrompt: (durationMs?: number, sessionId?: string) => number | null
@@ -1013,9 +1009,6 @@ export async function materializeOpenDraftSession(
   useSessionUIStore.getState().closeNewSessionDraft()
 
   const createdDirectory = finishDraftSession(draft, created, directory)
-  if (draft.projectContextPins) {
-    await syncSessionKnowledge(createdDirectory, created.id, undefined, expectedRuntimeKey, draft.projectContextPins)
-  }
   saveDraftSessionSelection(created.id, selection)
 
   return {
@@ -1393,7 +1386,6 @@ export const useSessionUIStore = create<SessionUIState>()((set, get) => ({
       initialPrompt: options?.initialPrompt,
       syntheticParts: options?.syntheticParts,
       targetFolderId: options?.targetFolderId,
-      projectContextPins: options?.projectContextPins,
     }
 
     set({
@@ -1540,22 +1532,6 @@ export const useSessionUIStore = create<SessionUIState>()((set, get) => ({
       return { newSessionDraft: { ...s.newSessionDraft, permissionMode: mode } }
     }),
 
-  setDraftProjectContextPin: (kind, id, pinned) =>
-    set((s) => {
-      if (!s.newSessionDraft?.open) return s
-      const pins = s.newSessionDraft.projectContextPins ?? { notes: [], plans: [] }
-      const key = kind === "note" ? "notes" : "plans"
-      const next = new Set(pins[key])
-      if (pinned) next.add(id)
-      else next.delete(id)
-      return {
-        newSessionDraft: {
-          ...s.newSessionDraft,
-          projectContextPins: { ...pins, [key]: [...next] },
-        },
-      }
-    }),
-
   acknowledgeSessionAbort: (sessionId) =>
     set((s) => {
       const flags = new Map(s.sessionAbortFlags)
@@ -1682,10 +1658,6 @@ export const useSessionUIStore = create<SessionUIState>()((set, get) => ({
       if (capturedRuntimeKey !== getRuntimeKey()) {
         throw new Error("Message was not sent because the runtime changed.")
       }
-      const responseStyleInstruction = inputMode === "shell"
-        ? undefined
-        : fetchResponseStyleInstruction().catch(() => undefined)
-
 
       if (!capturedTarget && !options?.sessionId && draft?.open) {
         if (sentDraftIds.has(draft.draftId)) throw new Error("The session is still being created.")
@@ -1745,15 +1717,6 @@ export const useSessionUIStore = create<SessionUIState>()((set, get) => ({
               if (get().currentSessionId === sessionId) get().setCurrentSession(sessionId, createdDirectory, { transition: "submitted-draft" })
             }
             markSessionStatus(sessionId, createdDirectory, "busy")
-            const draftPins = draft.projectContextPins
-            const hasDraftPins = Boolean(draftPins?.notes.length || draftPins?.plans.length)
-            try {
-              await syncSessionKnowledge(createdDirectory, sessionId, inputMode === "shell" ? undefined : await responseStyleInstruction, capturedRuntimeKey, draftPins)
-            } catch (error) {
-              if (!hasDraftPins) throw error
-              void deleteSessionAction(sessionId).catch(() => undefined)
-              throw error
-            }
             resolveSessionCreated(true)
           } finally {
             resolveSessionCreated(false)
@@ -1859,10 +1822,6 @@ export const useSessionUIStore = create<SessionUIState>()((set, get) => ({
 
       const files = attachments?.map(promptFileInput)
 
-      const knowledgeSync = responseStyleInstruction
-        ? responseStyleInstruction.then((style) => syncSessionKnowledge(currentSessionDirectory, targetSessionId, style, capturedRuntimeKey)).catch(() => undefined)
-        : undefined
-
       const historyIdentity = createInputHistoryIdentity(
         capturedRuntimeKey,
         currentSessionDirectory ?? '',
@@ -1889,7 +1848,6 @@ export const useSessionUIStore = create<SessionUIState>()((set, get) => ({
         skills: options?.skills,
         metadata: options?.metadata,
         displayText: options?.displayText,
-        ready: knowledgeSync,
         beforeSend: options?.progress?.requestLeaving,
         onMessageMinted: options?.progress?.messageMinted,
         additionalParts: additionalParts?.map((p) => ({

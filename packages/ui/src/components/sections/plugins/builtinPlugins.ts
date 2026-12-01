@@ -4,7 +4,7 @@ import { matchesCapabilityQuery } from '@/components/sections/shared/capabilityQ
 import type { I18nKey, I18nParams } from '@/lib/i18n';
 
 export type CatalogPluginId = 'subagents' | 'subsessions' | 'toolSearch';
-export type InstancePluginId = 'knowledge' | 'todos' | 'render' | 'schedule' | 'backgroundCommands';
+export type InstancePluginId = 'todos' | 'render' | 'schedule' | 'backgroundCommands';
 export type BuiltinPluginId = CatalogPluginId | 'codemode' | InstancePluginId;
 
 interface BuiltinPluginBase {
@@ -39,7 +39,6 @@ export const BUILTIN_PLUGINS: readonly BuiltinPluginDefinition[] = [
   },
   { kind: 'codemode', id: 'codemode', tools: ['codemode'] },
   { kind: 'catalog', id: 'toolSearch', catalogId: 'toolSearch', tools: ['tool_search'] },
-  { kind: 'instance', id: 'knowledge', instanceId: 'knowledge', tools: ['pialo_knowledge'] },
   { kind: 'instance', id: 'todos', instanceId: 'todos', tools: ['TodoWrite'] },
   { kind: 'instance', id: 'render', instanceId: 'render', tools: ['pialo_render'] },
   { kind: 'instance', id: 'schedule', instanceId: 'schedule', tools: ['pialo_schedule'] },

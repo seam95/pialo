@@ -8,7 +8,6 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { WebSocket } from 'ws';
-import { runKnowledgeToolScenarios, systemTextOf, transcriptText, turnRequest } from './stage6-knowledge-scenarios.mjs';
 
 const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const serverEntry = path.join(webRoot, 'build', 'server', 'index.js');
@@ -39,8 +38,6 @@ const png = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
   'base64',
 );
-const noteMarker = 'STAGE6_PINNED_NOTE_MARKER';
-const planMarker = 'STAGE6_PINNED_PLAN_MARKER';
 
 const log = (message) => console.log(`[stage6] ${message}`);
 const delay = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -314,12 +311,6 @@ function openSse(port, pathname, cookie) {
 }
 
 let projectId = '';
-const contextUrl = (suffix = '') => `/api/project-context/${encodeURIComponent(projectId)}${suffix}`;
-
-async function projectContext(port, cookie, suffix = '') {
-  const response = await httpRequest(port, contextUrl(suffix), { headers: { cookie } });
-  return { response, body: jsonBody(response) };
-}
 
 async function readTasks(port, cookie, scopeId = projectId) {
   const response = await httpRequest(port, `/api/projects/${encodeURIComponent(scopeId)}/scheduled-tasks`, { headers: { cookie } });
@@ -338,10 +329,6 @@ async function waitForTaskStatus(port, cookie, scopeId, taskId, status, timeoutM
   }
   const tasks = await readTasks(port, cookie, scopeId);
   throw new Error(`task ${taskId} ${status} timed out: ${JSON.stringify(tasks.find((entry) => entry.id === taskId) ?? null)}`);
-}
-
-function sessionPinsFile() {
-  return path.join(dataDir, 'session-pins.json');
 }
 
 function projectConfigFile() {
@@ -434,20 +421,6 @@ async function main() {
   const models = await rpc(socket, messages, 'model.list', {});
   check(Boolean(models.models.find((entry) => entry.provider === endpointId && entry.id === 'stage6-model')), 'the loopback model is available');
 
-  const noteResponse = await httpRequest(port, contextUrl('/notes'), {
-    method: 'POST',
-    headers: { cookie, 'content-type': 'application/json' },
-    body: JSON.stringify({ body: `${noteMarker} pinned note body`, source: 'manual' }),
-  });
-  const note = jsonBody(noteResponse).note;
-  const planResponse = await httpRequest(port, contextUrl('/plans'), {
-    method: 'POST',
-    headers: { cookie, 'content-type': 'application/json' },
-    body: JSON.stringify({ title: 'Stage 6 plan', body: `# Stage 6 plan\n\n${planMarker} pinned plan body` }),
-  });
-  const plan = jsonBody(planResponse).plan;
-  check(noteResponse.status === 201 && planResponse.status === 201, 'project notes and plans create through HTTP');
-
   const draftId = `ses_stage6_${Date.now().toString(36)}`;
   const created = await rpc(socket, messages, 'session.create', {
     id: draftId,
@@ -455,50 +428,6 @@ async function main() {
     model: { provider: endpointId, id: 'stage6-model' },
   });
   check(created.session.sessionId === draftId, 'session.create honors an explicitly supplied id');
-
-  const sync = await httpRequest(port, '/api/session-knowledge/sync', {
-    method: 'POST',
-    headers: { cookie, 'content-type': 'application/json' },
-    body: JSON.stringify({
-      sessionId: draftId,
-      directory: projectDir,
-      pins: { notes: [note.id], plans: [plan.id] },
-      responseStyleInstruction: 'Keep replies short.',
-    }),
-  });
-  check(sync.status === 200 && jsonBody(sync).synced === true, 'session knowledge sync stores draft pins');
-  check(fs.existsSync(sessionPinsFile()), 'session-pins.json exists');
-
-  const systemRequestsBefore = stub.requests.length;
-  await rpc(socket, messages, 'session.prompt', { sessionId: draftId, text: 'what is pinned?' });
-  await waitForEvent(messages, draftId, 'agent_settled');
-  const pinnedRequest = turnRequest(stub, systemRequestsBefore, 'what is pinned?');
-  const systemText = systemTextOf(pinnedRequest);
-  check(systemText.includes(noteMarker), 'the pinned note reaches the Pi system prompt');
-  check(systemText.includes(planMarker), 'the pinned plan reaches the Pi system prompt');
-  check(systemText.includes('Keep replies short.'), 'the response style reaches the Pi system prompt');
-  const transcript = await transcriptText(agentDir);
-  check(!transcript.includes(noteMarker) && !transcript.includes(planMarker), 'the injected context never enters a transcript');
-
-  const contextEvents = openSse(port, `/api/pialo/events?pl_url_token=${encodeURIComponent(urlToken)}`, '');
-  await contextEvents.ready;
-  stub.setTool({
-    name: 'pialo_knowledge',
-    arguments: { action: 'save', kind: 'todo', body: 'Stage 6 tool todo' },
-  });
-  await rpc(socket, messages, 'session.prompt', { sessionId: draftId, text: 'add a todo' });
-  await waitForEvent(messages, draftId, 'agent_settled');
-  const toolContext = await projectContext(port, cookie);
-  check(toolContext.response.status === 200 && toolContext.body.todos.some((todo) => todo.text === 'Stage 6 tool todo'), 'pialo_knowledge creates a project todo');
-  const changed = await contextEvents.next((event) => (
-    event?.type === 'pialo:project-context-changed' && event?.properties?.projectId === projectId
-  )).catch(() => null);
-  check(changed !== null, 'pialo_knowledge broadcasts project-context-changed');
-
-  await runKnowledgeToolScenarios({
-    stub, messages, socket, rpc, waitForEvent, check, projectContext, contextEvents, httpRequest, jsonBody,
-    port, cookie, projectId, projectDir, draftId, noteMarker, agentDir,
-  });
 
   stub.setTool({
     name: 'read',
@@ -525,8 +454,6 @@ async function main() {
   await rpc(socket, messages, 'session.delete', { directory: projectDir, sessionId: draftId });
   const imageGone = await httpRequest(port, ref, { headers: { cookie } });
   check(imageGone.status === 404, 'a deleted parent session stops serving its image');
-  const pinsAfterDelete = JSON.parse(fs.readFileSync(sessionPinsFile(), 'utf8'));
-  check(!Object.hasOwn(pinsAfterDelete.sessions ?? {}, draftId), 'deleting a cold session clears its pins');
 
   const autoTask = await httpRequest(port, `/api/projects/${encodeURIComponent(projectId)}/scheduled-tasks`, {
     method: 'PUT',
@@ -594,28 +521,14 @@ async function main() {
   check(chatsRun.status === 200, 'a manual chats task run is accepted');
   const chatsFinished = await waitForTaskStatus(port, cookie, 'pialo:chats', chatsTaskId, 'success', 60_000);
   check(chatsFinished.state.lastStatus === 'success', 'the chats task finishes successfully');
+  const contextEvents = openSse(port, `/api/pialo/events?pl_url_token=${encodeURIComponent(urlToken)}`, '');
+  await contextEvents.ready;
   const scheduledEvent = await contextEvents.next((event) => (
     event?.type === 'pialo:scheduled-task-ran' && event.properties?.taskId === chatsTaskId && event.properties.status === 'success'
   ));
   check(scheduledEvent.properties.projectId === 'pialo:chats' && scheduledEvent.properties.sessionId === chatsFinished.state.lastSessionId, 'scheduled-task-ran names the public Chats project and the settled session');
   const chatSessionDirectories = fs.readdirSync(chatsDir, { recursive: true }).map(String).filter((entry) => entry.includes('session-'));
   check(chatSessionDirectories.length > 0, 'the chats task created its own chats session directory');
-  const chat = jsonBody(chatsRun);
-  const chatContextId = `path_${Buffer.from(chatsDir, 'utf8').toString('base64url')}`;
-  const chatNote = await httpRequest(port, `/api/project-context/${chatContextId}/notes`, {
-    method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ body: 'Chats-only note' }),
-  });
-  const chatNoteId = jsonBody(chatNote).note.id;
-  const chatPin = await httpRequest(port, '/api/session-knowledge/pin', {
-    method: 'POST', headers: { cookie, 'content-type': 'application/json' },
-    body: JSON.stringify({ directory: chat.directory, sessionId: chat.sessionId, kind: 'note', id: chatNoteId, pinned: true }),
-  });
-  check(chatPin.status === 200, 'Chats pins use the same storage as project context');
-  const chatSummary = await httpRequest(port, `/api/session-knowledge/summary?${new URLSearchParams({ directory: chat.directory, sessionId: chat.sessionId })}`, { headers: { cookie } });
-  check(jsonBody(chatSummary).notes.some((note) => note.id === chatNoteId), 'Chats pin summary reads the same note');
-  await rpc(socket, messages, 'session.prompt', { sessionId: chat.sessionId, text: 'read the Chats pin' });
-  const chatsPrompt = await waitFor(() => stub.requests.find((request) => request.messages?.some((message) => message.role === 'user' && JSON.stringify(message.content).includes('read the Chats pin'))), 'Chats knowledge prompt');
-  check(chatsPrompt.messages.some((message) => message.role === 'system' && String(message.content).includes('Chats-only note')), 'Chats pins reach the Pi system prompt');
   const loopDirectory = path.join(projectDir, '.agents', 'loops');
   fs.mkdirSync(loopDirectory, { recursive: true });
   fs.writeFileSync(path.join(loopDirectory, 'stage6.md'), '---\nname: stage6 loop\nschedule: "0 0 1 1 *"\nmodel: ' + endpointId + '/stage6-model\nenabled: true\n---\n\nRun the loop.\n');

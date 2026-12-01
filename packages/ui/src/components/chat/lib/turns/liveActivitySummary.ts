@@ -3,7 +3,6 @@ import { isSessionNoticePart } from '@/lib/chat/session-notices';
 import { getRelativeFilePath, normalizeFilePath, toAbsoluteFilePath } from '@/lib/path-utils';
 import {
     PIALO_TOOLS,
-    generatedImagePaths,
     isExplorationTool,
     isFileChangeTool,
     isPatchTool,
@@ -12,10 +11,7 @@ import {
     isSubagentTool,
     isWebTool,
     normalizeToolName,
-    proposedWorkflowRunId,
     renderedPage,
-    requestedSecret,
-    requestedSecretRun,
     subagentSessionId,
 } from '@/lib/pi/tools';
 import { isInvisibleText } from '@/lib/invisibleText';
@@ -179,10 +175,6 @@ export function summarizeLiveActivity(
             if (page) {
                 if (page.ask.kind === 'show') summary.pages++;
                 else summary.forms++;
-            } else if (requestedSecret(tool, state) !== null || requestedSecretRun(tool, state) !== null) {
-                summary.forms++;
-            } else if (proposedWorkflowRunId(tool, state) !== null || generatedImagePaths(tool, state).length > 0) {
-                summary.pages++;
             }
             if (state.status !== 'completed' && state.status !== 'error') continue;
             if (isShellTool(tool) && (state.status === 'completed' || metadata?.exit !== undefined)) {

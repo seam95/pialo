@@ -9,7 +9,7 @@ import {
 
 const facts = (overrides: Partial<SidebarWorkFacts> = {}): SidebarWorkFacts => ({
   kind: 'session', projectId: 'p1', folderId: null, pin: null, inWork: false, done: false, running: false, needsAnswer: false,
-  unread: false, failed: false, looksDone: false, hasPlan: false, lastActivityAt: 0, texts: [], scheduled: false, ...overrides,
+  unread: false, failed: false, looksDone: false, lastActivityAt: 0, texts: [], scheduled: false, ...overrides,
 });
 
 describe('sidebarSectionsSchema', () => {
@@ -57,13 +57,13 @@ describe('sidebarSectionsSchema', () => {
     expect(clients?.kind === 'custom' ? clients.filter.folders : null).toEqual([]);
   });
 
-  test('saved filters drop retired work kinds and links while keeping worktrees and plans', () => {
+  test('saved filters drop retired work kinds and links while keeping worktrees', () => {
     const [entry] = sidebarSectionsSchema.parse([{
       kind: 'custom', id: 'saved', name: 'Saved work',
       filter: { kinds: ['space', 'run', 'worktree'], links: ['pr', 'issue', 'tracker', 'goal', 'plan'] },
     }]).filter((section) => section.kind === 'custom');
     expect(entry?.filter.kinds).toEqual(['worktree']);
-    expect(entry?.filter.links).toEqual(['plan']);
+    expect(entry).not.toHaveProperty('filter.links');
   });
 
   test('a folder condition matches the works filed there', () => {

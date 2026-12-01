@@ -125,18 +125,12 @@ export const createInitialUIState = (): Pick<UIStore,
   | 'summaryLength'
   | 'maxLastMessageLength'
   | 'sessionTabsEnabled'
-  | 'agentControlToolEnabled'
   | 'agentScheduleToolEnabled'
-  | 'agentKnowledgeToolEnabled'
   | 'agentTodosToolEnabled'
-  | 'agentNotifyToolEnabled'
-  | 'agentTerminalToolEnabled'
   | 'agentRenderToolEnabled'
   | 'agentBackgroundCommandsToolEnabled'
   | 'subsessionNewTaskPrompt'
   | 'permissionDefaultMode'
-  | 'projectContextTab'
-  | 'projectKnowledgePlanRequest'
   | 'inputSpellcheckEnabled'
   | 'largeTextPasteBehavior'
   | 'enterToSend'
@@ -269,18 +263,12 @@ export const createInitialUIState = (): Pick<UIStore,
   summaryLength: 100,
   maxLastMessageLength: 250,
   sessionTabsEnabled: false,
-  agentControlToolEnabled: true,
   agentScheduleToolEnabled: true,
-  agentKnowledgeToolEnabled: true,
   agentTodosToolEnabled: true,
-  agentNotifyToolEnabled: false,
-  agentTerminalToolEnabled: false,
   agentRenderToolEnabled: true,
   agentBackgroundCommandsToolEnabled: true,
   subsessionNewTaskPrompt: 'ask',
   permissionDefaultMode: 'ask',
-  projectContextTab: 'notes',
-  projectKnowledgePlanRequest: null,
   inputSpellcheckEnabled: false,
   largeTextPasteBehavior: DEFAULT_LARGE_TEXT_PASTE_BEHAVIOR,
   enterToSend: false,

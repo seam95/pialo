@@ -6,7 +6,6 @@ import { MobileAppUpdateToast } from '@/components/update/MobileAppUpdateToast';
 import { PialoLogo } from '@/components/ui/PialoLogo';
 import { AppStartupOverlay } from '@/components/ui/AppStartupOverlay';
 import { ChatView } from '@/components/views/ChatView';
-import { PlanView } from '@/components/views/PlanView';
 import { SettingsView } from '@/components/views/SettingsView';
 import { AppLinkConfirmDialog } from '@/components/chat/AppLinkConfirmDialog';
 import { GlobalQuestionDialogs } from '@/components/layout/GlobalQuestionDialogs';
@@ -22,10 +21,8 @@ import { useRouter } from '@/hooks/useRouter';
 import { useTerminalSessionKeepalive } from '@/hooks/useTerminalSessionKeepalive';
 import { useUpdatePolling } from '@/hooks/useUpdatePolling';
 import { useWindowTitle } from '@/hooks/useWindowTitle';
-import { resolvePlanRequestOwner } from '@/hooks/useProjectContextOwner';
 import { piClient } from '@/lib/pi/client';
 import type { RuntimeAPIs } from '@/lib/api/types';
-import type { ProjectRef } from '@/lib/projectContextApi';
 import { readTabletLayout, useOrientation, useTabletLayout } from '@/lib/device';
 import { useHardwareKeyboard } from '@/lib/hardwareKeyboard';
 import { useI18n } from '@/lib/i18n';
@@ -112,7 +109,6 @@ const MobileShell: React.FC = () => {
     setWorkspaceTab((current) => (shown.some((id) => id === current) ? current : shown[0]));
     setWorkspaceOpen(true);
   }, []);
-  const [openPlan, setOpenPlan] = React.useState<{ id: string; title: string; projectRef: ProjectRef } | null>(null);
 
   const [settingsInitialMobileStage, setSettingsInitialMobileStage] = React.useState<'nav' | 'page-content'>('nav');
   const [changesRequest, setChangesRequest] = React.useState<
@@ -127,7 +123,6 @@ const MobileShell: React.FC = () => {
 
   const closeSurface = React.useCallback(() => {
     setActiveSurface(null);
-    setOpenPlan(null);
   }, []);
 
   const openSurface = React.useCallback((surface: MobileSurface) => {
@@ -215,13 +210,6 @@ const MobileShell: React.FC = () => {
     });
   }), [closeSurface, openFilesSurface, t]);
 
-  React.useEffect(() => subscribePialoEvents((event) => {
-    if (event.type !== 'plan-open-request') return;
-    const projectRef = resolvePlanRequestOwner(event.directory ?? useDirectoryStore.getState().currentDirectory, event.projectId);
-    if (!projectRef) return;
-    setOpenPlan({ id: event.planId, title: event.title, projectRef });
-  }), []);
-
   const openChangesSurface = React.useCallback((diff: { path: string; staged: boolean; scope?: 'turn' } | null = null) => {
     setChangesRequest(diff ? { diff } : null);
     setWorkspaceTab('changes');
@@ -299,7 +287,6 @@ const MobileShell: React.FC = () => {
         openChangesSurface(diffPath ? { path: diffPath, staged: staged === true, scope } : null);
       },
       openFiles: () => openFilesSurface(),
-      openPlan: setOpenPlan,
     }),
     [openChangesSurface, openFilesSurface],
   );
@@ -324,10 +311,6 @@ const MobileShell: React.FC = () => {
     if (closeTopmostBackLayer()) {
       return true;
     }
-    if (openPlan) {
-      setOpenPlan(null);
-      return true;
-    }
     if (activeSurface === 'settings' && settingsBackRef.current?.()) {
       return true;
     }
@@ -344,9 +327,9 @@ const MobileShell: React.FC = () => {
       return true;
     }
     return false;
-  }, [activeSurface, closeSurface, closeWorkspace, openPlan, sessionsSheetOpen, workspaceOpen]);
+  }, [activeSurface, closeSurface, closeWorkspace, sessionsSheetOpen, workspaceOpen]);
 
-  useMobileWebBackButton(handleNativeBack, Boolean(openPlan || activeSurface || workspaceOpen || sessionsSheetOpen));
+  useMobileWebBackButton(handleNativeBack, Boolean(activeSurface || workspaceOpen || sessionsSheetOpen));
 
   const showUpdateItem = updateAvailable
     && (updateRuntimeType === 'desktop' || updateRuntimeType === 'web');
@@ -482,7 +465,6 @@ const MobileShell: React.FC = () => {
                 onTabChange={setWorkspaceTab}
                 pendingChangesDiff={pendingChangesDiff}
                 pendingChangesCommit={pendingChangesCommit}
-                onOpenPlan={setOpenPlan}
                 variant={workspaceAsPanel ? 'panel' : 'drawer'}
               />
             </ErrorBoundary>
@@ -496,27 +478,6 @@ const MobileShell: React.FC = () => {
             />
           ) : null}
         </aside>
-
-        {openPlan ? (
-          <MobileFullscreenSurface
-            open
-            variant={surfaceVariant}
-            onClose={() => setOpenPlan(null)}
-            ariaLabel={openPlan.title}
-            title={openPlan.title}
-          >
-            <ErrorBoundary>
-              <PlanView
-                savedProjectPlan={{ projectRef: openPlan.projectRef, planId: openPlan.id }}
-                onClose={() => setOpenPlan(null)}
-                onNavigatedToChat={() => {
-                  closeSurface();
-                  closeWorkspace();
-                }}
-              />
-            </ErrorBoundary>
-          </MobileFullscreenSurface>
-        ) : null}
 
         {activeSurface === 'settings' ? (
           <MobileFullscreenSurface

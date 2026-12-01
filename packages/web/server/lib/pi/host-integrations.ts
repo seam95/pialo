@@ -1,6 +1,4 @@
 import type { Server as HttpServer } from 'node:http';
-import fs from 'node:fs/promises';
-import path from 'node:path';
 
 import type { HostEnvironmentRuntime } from './host-env.js';
 import type { createArchiveStore } from '../host-sessions/archive-store.js';
@@ -9,50 +7,9 @@ import type { createSessionMetadataStore } from '../host-sessions/session-metada
 import { createPiHost, type PiHost, type PiHostOptions } from './server-wiring.js';
 import type { SubsessionNewTaskPrompt } from '@pialo/contracts';
 import type { WsUpgradeTunnelAuth } from '../security/ws-upgrade-auth.js';
-import type { createProjectContextRuntime } from '../project-context/runtime.js';
-import type { createSessionKnowledgeRuntime } from '../session-knowledge/runtime.js';
-import type { createNotificationEmitterRuntime } from '../notifications/emitter-runtime.js';
-import type { PialoEventClient } from '../server-frame/pialo-events-routes.js';
 import { readSessionArchive } from './session-summary-state.js';
 import type { createScheduledTaskService } from '../scheduled-tasks/service.js';
-import { createKnowledgeExtension, type ShowPlanRequest } from './extensions/knowledge.js';
 import { createScheduleExtension } from './extensions/schedule.js';
-import { canonicalDirectoryPath } from '../fs/canonical-path.js';
-import { createProjectIdFromPath } from '../projects/project-id.js';
-
-export interface ProjectReference {
-  id: string;
-  path: string;
-}
-
-export interface KnowledgeProjectResolverDependencies {
-  readProjects: () => Promise<readonly ProjectReference[]>;
-  resolvePrimaryWorktreeRoot: (directory: string) => Promise<{ root: string } | null>;
-  chatsRoots: readonly string[];
-}
-
-const normalizedPath = (value: string) => value.replace(/\\/g, '/').replace(/\/+$/, '');
-const coversDirectory = (root: string, directory: string) => directory === root || directory.startsWith(`${root}/`);
-
-export const createKnowledgeProjectResolver = (dependencies: KnowledgeProjectResolverDependencies) => (
-  async (directory: string): Promise<string | null> => {
-    const target = normalizedPath(directory);
-    for (const chatsRoot of new Set(dependencies.chatsRoots)) {
-      if (coversDirectory(normalizedPath(chatsRoot), target)) return createProjectIdFromPath(chatsRoot);
-      const canonical = await canonicalDirectoryPath(chatsRoot, fs, path).catch(() => chatsRoot);
-      if (coversDirectory(normalizedPath(canonical), target)) return createProjectIdFromPath(chatsRoot);
-    }
-    const projects = await dependencies.readProjects();
-    const matchUnder = (candidate: string) => projects
-      .filter((project) => coversDirectory(normalizedPath(project.path), candidate))
-      .sort((left, right) => normalizedPath(right.path).length - normalizedPath(left.path).length)[0] ?? null;
-
-    const direct = matchUnder(target);
-    if (direct) return direct.id;
-    const root = (await dependencies.resolvePrimaryWorktreeRoot(directory).catch(() => null))?.root;
-    return root ? matchUnder(normalizedPath(root))?.id ?? null : null;
-  }
-);
 
 export interface PiHostIntegrationDependencies {
   server: HttpServer;
@@ -73,42 +30,17 @@ export interface PiHostIntegrationDependencies {
   >;
   sessionArchive: Pick<ReturnType<typeof createArchiveStore>, 'load' | 'getAll'>;
   extraExtensionFactories?: PiHostOptions['extraExtensionFactories'];
-  sessionKnowledgeRuntime: Pick<ReturnType<typeof createSessionKnowledgeRuntime>, 'buildPromptInjection'>;
-  projectContextRuntime: ReturnType<typeof createProjectContextRuntime>;
-  resolveKnowledgeProjectId: (directory: string) => Promise<string | null>;
-  isSessionInProject: (sessionId: string, projectId: string) => Promise<boolean>;
-  isKnowledgeToolEnabled?: () => Promise<boolean>;
   isScheduleToolEnabled?: () => Promise<boolean>;
   isBackgroundCommandsToolEnabled?: () => Promise<boolean>;
   isTodosToolEnabled?: () => Promise<boolean>;
   isRenderToolEnabled?: () => Promise<boolean>;
   getSubsessionNewTaskPrompt?: () => Promise<SubsessionNewTaskPrompt>;
-  showPlan?: (request: ShowPlanRequest) => number;
   scheduledTaskService: Pick<
     ReturnType<typeof createScheduledTaskService>,
     'resolveProjectID' | 'list' | 'upsert' | 'remove' | 'run'
   >;
   log?: { warn: (message: string, error?: Error) => void };
 }
-
-export interface PlanShowerDependencies {
-  getClients: () => Set<PialoEventClient>;
-  writeSseEvent: ReturnType<typeof createNotificationEmitterRuntime>['writeSseEvent'];
-}
-
-export const createPlanShower = ({ getClients, writeSseEvent }: PlanShowerDependencies) =>
-  (request: ShowPlanRequest): number => {
-    let delivered = 0;
-    for (const client of getClients()) {
-      try {
-        writeSseEvent(client, { type: 'pialo:plan-open-request', properties: request });
-        delivered += 1;
-      } catch {
-        getClients().delete(client);
-      }
-    }
-    return delivered;
-  };
 
 const integrationLogger = (prefix: string, log: PiHostIntegrationDependencies['log']) => log ?? {
   warn: (message: string, error?: Error) => {
@@ -121,7 +53,6 @@ export const createPiHostIntegrations = (dependencies: PiHostIntegrationDependen
     const uiAuthController = dependencies.getUiAuthController();
     if (!uiAuthController) throw new Error('UI auth controller is not ready');
     const trashFile = dependencies.getTrashFile();
-    const log = integrationLogger('pi-knowledge', dependencies.log);
     const options: PiHostOptions = {
       server: dependencies.server,
       dataDir: dependencies.dataDir,
@@ -144,7 +75,6 @@ export const createPiHostIntegrations = (dependencies: PiHostIntegrationDependen
     options.sessionTitleStore = createSessionTitleStore(dependencies.sessionMetadataStore);
     options.sessionMetadataStore = dependencies.sessionMetadataStore;
     options.extraExtensionFactories = (sessionId, directory) => [
-      { name: 'pialo-knowledge', hidden: true, factory: createKnowledgeExtension(knowledgeDependencies(sessionId, directory, dependencies, log)) },
       { name: 'pialo-schedule', hidden: true, factory: createScheduleExtension(scheduleDependencies(directory, dependencies)) },
       ...(dependencies.extraExtensionFactories?.(sessionId, directory) ?? []),
     ];
@@ -153,26 +83,6 @@ export const createPiHostIntegrations = (dependencies: PiHostIntegrationDependen
     return host;
   },
 });
-
-const knowledgeDependencies = (
-  sessionId: string,
-  directory: string,
-  dependencies: PiHostIntegrationDependencies,
-  log: NonNullable<PiHostIntegrationDependencies['log']>,
-): Parameters<typeof createKnowledgeExtension>[0] => {
-  const knowledge: Parameters<typeof createKnowledgeExtension>[0] = {
-    sessionId,
-    directory,
-    sessionKnowledgeRuntime: dependencies.sessionKnowledgeRuntime,
-    projectContextRuntime: dependencies.projectContextRuntime,
-    resolveKnowledgeProjectId: dependencies.resolveKnowledgeProjectId,
-    isSessionInProject: dependencies.isSessionInProject,
-    log,
-  };
-  if (dependencies.isKnowledgeToolEnabled) knowledge.isEnabled = dependencies.isKnowledgeToolEnabled;
-  if (dependencies.showPlan) knowledge.showPlan = dependencies.showPlan;
-  return knowledge;
-};
 
 const scheduleDependencies = (
   directory: string,

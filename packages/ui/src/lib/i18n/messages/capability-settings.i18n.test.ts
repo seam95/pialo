@@ -44,7 +44,6 @@ describe('capability settings translations', () => {
       'settings.projects.trust.banner.title',
       'settings.plugins.builtin.section',
       'settings.plugins.workbench.emptyInstalled',
-      'settings.plugins.knowledge.description',
     ] as const;
 
     for (const locale of LOCALES) {

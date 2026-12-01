@@ -25,8 +25,6 @@ import {
   copyCurrentSessionId,
   openArchive,
   openNewWorktreeDialog,
-  openNotes,
-  openTodos,
   pinCurrentSession,
   reloadUi,
   showContextUsage,
@@ -102,18 +100,6 @@ export const CommandPalette: React.FC = () => {
         title: t('commandPalette.item.openArchive'),
         icon: <Icon name="archive" className="me-2 h-4 w-4" />,
         onSelect: () => run(openArchive),
-      },
-      {
-        id: 'open-notes',
-        title: t('commandPalette.item.openNotes'),
-        icon: <Icon name="sticky-note" className="me-2 h-4 w-4" />,
-        onSelect: () => run(openNotes),
-      },
-      {
-        id: 'open-todos',
-        title: t('commandPalette.item.openTodos'),
-        icon: <Icon name="task" className="me-2 h-4 w-4" />,
-        onSelect: () => run(openTodos),
       },
       {
         id: 'context-usage',

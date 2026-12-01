@@ -89,6 +89,7 @@ export const createSettingsRuntime = (deps: SettingsRuntimeDependencies) => {
   let preferencesFailureLogged = false;
 
   let orphanRecoveryDone = false;
+  let retiredKnowledgeFilesRemoved = false;
 
   const PROJECTS_ROOT_DIR = path.join(path.dirname(SETTINGS_FILE_PATH), 'projects');
   const PROJECT_ICONS_DIR = path.join(path.dirname(SETTINGS_FILE_PATH), 'project-icons');
@@ -250,40 +251,6 @@ export const createSettingsRuntime = (deps: SettingsRuntimeDependencies) => {
     }
   };
 
-  const mergeProjectContextFiles = async (oldStorageDir: string, newStorageDir: string) => {
-    const oldContextPath = path.join(oldStorageDir, 'context.json');
-    const newContextPath = path.join(newStorageDir, 'context.json');
-
-    const [oldContext, newContext] = await Promise.all([
-      readJsonFile(oldContextPath).catch(() => null),
-      readJsonFile(newContextPath).catch(() => null),
-    ]);
-
-    if (!oldContext || !newContext) {
-      return;
-    }
-
-    const mergeNotes = () => {
-      const oldIsList = Array.isArray(oldContext.notes);
-      const newIsList = Array.isArray(newContext.notes);
-      if (oldIsList && newIsList) {
-        return mergeByKey(oldContext.notes, newContext.notes, (item) => item.id);
-      }
-      if (newIsList) return newContext.notes;
-      if (oldIsList) return oldContext.notes;
-      return newContext.notes || oldContext.notes || '';
-    };
-
-    await writeJsonFile(newContextPath, {
-      ...oldContext,
-      ...newContext,
-      notes: mergeNotes(),
-      todos: mergeByKey(oldContext.todos, newContext.todos, (item) => item.id),
-      plans: mergeByKey(oldContext.plans, newContext.plans, (item) => item.id || item.file),
-    });
-    await fsPromises.rm(oldContextPath, { force: true });
-  };
-
   const migrateProjectScopedStorage = async ({ oldId, newId, projectPath }: { oldId: string; newId: string; projectPath: string }) => {
     if (!oldId || !newId || oldId === newId) {
       return;
@@ -304,7 +271,6 @@ export const createSettingsRuntime = (deps: SettingsRuntimeDependencies) => {
       await writeJsonFile(newConfigPath, merged);
     }
 
-    await mergeProjectContextFiles(oldStorageDir, newStorageDir);
     await moveDirectoryContents(oldStorageDir, newStorageDir);
     await fsPromises.rm(oldConfigPath, { force: true });
   };
@@ -320,7 +286,6 @@ export const createSettingsRuntime = (deps: SettingsRuntimeDependencies) => {
       throw error;
     }
     const boundedStorageDir = path.join(PROJECTS_ROOT_DIR, stem);
-    await mergeProjectContextFiles(rawStorageDir, boundedStorageDir);
     await moveDirectoryContents(rawStorageDir, boundedStorageDir);
   };
 
@@ -637,6 +602,24 @@ export const createSettingsRuntime = (deps: SettingsRuntimeDependencies) => {
     } catch {
       return;
     }
+  };
+
+  const removeRetiredKnowledgeFiles = async (dataDir: string) => {
+    const projectsDir = path.join(dataDir, 'projects');
+    const removals = [fsPromises.rm(path.join(dataDir, 'session-pins.json'), { force: true })];
+    let projectDirs: string[] = [];
+    try {
+      projectDirs = (await fsPromises.readdir(projectsDir, { withFileTypes: true }))
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => path.join(projectsDir, entry.name));
+    } catch {
+      projectDirs = [];
+    }
+    for (const projectDir of projectDirs) {
+      removals.push(fsPromises.rm(path.join(projectDir, 'context.json'), { force: true }));
+      removals.push(fsPromises.rm(path.join(projectDir, 'plans'), { recursive: true, force: true }));
+    }
+    await Promise.all(removals.map((removal) => removal.catch(() => {})));
   };
 
   const writeJsonFileAtomic = async (filePath: string, text: string) => {
@@ -962,14 +945,6 @@ export const createSettingsRuntime = (deps: SettingsRuntimeDependencies) => {
     return { settings: next, changed: true };
   };
 
-  const migrateSettingsScheduleToolFromControl = (settings: SettingsDocument) => {
-    const chosen = settings.agentScheduleToolEnabled === true || settings.agentScheduleToolEnabled === false;
-    if (settings.agentControlToolEnabled !== false || chosen) {
-      return { settings, changed: false };
-    }
-    return { settings: { ...settings, agentScheduleToolEnabled: false }, changed: true };
-  };
-
   const migrateSettingsRetentionArchiveOnly = (settings: SettingsDocument) => {
     if (!RETIRED_RETENTION_KEYS.some((key) => Object.prototype.hasOwnProperty.call(settings, key))) {
       return { settings, changed: false };
@@ -990,6 +965,10 @@ export const createSettingsRuntime = (deps: SettingsRuntimeDependencies) => {
       hasCleanedOrphanedTempFiles = true;
       await cleanupOrphanedSettingsTempFiles(path.dirname(SETTINGS_FILE_PATH));
     }
+    if (!retiredKnowledgeFilesRemoved) {
+      retiredKnowledgeFilesRemoved = true;
+      await removeRetiredKnowledgeFiles(path.dirname(SETTINGS_FILE_PATH));
+    }
     const current = await readSettingsFromDisk();
     const migration1 = await migrateSettingsFromLegacyLastDirectory(current);
     const migration2 = await migrateSettingsFromLegacyThemePreferences(migration1.settings);
@@ -999,12 +978,11 @@ export const createSettingsRuntime = (deps: SettingsRuntimeDependencies) => {
     const migration6 = normalizeSettingsPaths(migration5.settings);
     const migration7 = await migrateSettingsToDeterministicProjectIds(migration6.settings);
     const migration8 = migrateSettingsRemoveApprovedDirectories(migration7.settings);
-    const migration9 = migrateSettingsScheduleToolFromControl(migration8.settings);
-    const migration10 = migrateSettingsRetentionArchiveOnly(migration9.settings);
-    if (migration1.changed || migration2.changed || migration3.changed || migration4.changed || migration5.changed || migration6.changed || migration7.changed || migration8.changed || migration9.changed || migration10.changed) {
-      await writeSettingsToDisk(migration10.settings);
+    const migration9 = migrateSettingsRetentionArchiveOnly(migration8.settings);
+    if (migration1.changed || migration2.changed || migration3.changed || migration4.changed || migration5.changed || migration6.changed || migration7.changed || migration8.changed || migration9.changed) {
+      await writeSettingsToDisk(migration9.settings);
     }
-    return normalizeSettingsSurface(surface) ? readSettingsFromDisk({ surface }) : migration10.settings;
+    return normalizeSettingsSurface(surface) ? readSettingsFromDisk({ surface }) : migration9.settings;
   };
 
   const persistResolvedSettings = async (resolveChanges: (current: SettingsDocument) => SettingsDocument, { surface = null }: SettingsReadOptions = {}) => {

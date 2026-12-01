@@ -6,11 +6,6 @@ import { projectSettingsTabAnchors, projectSettingsTabForSearchTarget } from './
 const HEADER_TARGETS = new Set(['projects.name', 'projects.icon', 'projects.close']);
 
 describe('project settings search targets', () => {
-  test('the repository notes and todos option opens the General tab', () => {
-    expect(projectSettingsTabForSearchTarget('projects.notes-todos.repository')).toBe('general');
-    expect(projectSettingsTabAnchors('general')).toContain('projects.notes-todos.repository');
-  });
-
   test('project trust controls open the Trust tab', () => {
     expect(projectSettingsTabForSearchTarget('projects.trust.pi-resources')).toBe('trust');
     expect(projectSettingsTabForSearchTarget('projects.trust.alias-skills')).toBe('trust');

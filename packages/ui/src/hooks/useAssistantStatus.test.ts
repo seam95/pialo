@@ -266,23 +266,18 @@ describe('createParsedStatus', () => {
         });
 
         test('say what the action does instead of the tool name', () => {
-            expect(english(statusOf([call('pialo_web', { action: 'browser.snapshot', parameters: {} })]).status)).toBe('reading a page');
-            expect(english(statusOf([call('pialo_memory', { action: 'memory.save', parameters: { title: 'x' } })]).status)).toBe('saving to memory');
-            expect(english(statusOf([call('pialo', { action: 'session.create' })]).status)).toBe('starting a session');
-            expect(english(statusOf([call('pialo_notify', { title: 'Done' })]).status)).toBe('sending a notification');
-            expect(english(statusOf([call('pialo_usage', { action: 'usage.read', parameters: {} })]).status)).toBe('checking usage limits');
+            expect(english(statusOf([call('pialo_schedule', { action: 'schedule.list', parameters: {} })]).status)).toBe('checking scheduled tasks');
         });
 
         test('fall back to the tool phrase for an action without its own', () => {
-            expect(english(statusOf([call('pialo_web', { action: 'browser.click' })]).status)).toBe('using the browser');
-            expect(english(statusOf([call('pialo_knowledge', {})]).status)).toBe('checking project knowledge');
+            expect(english(statusOf([call('pialo_render', { action: 'render.page' })]).status)).toBe('drawing a page');
         });
 
         test('read the same from inside a Code Mode script', () => {
             expect(english(statusOf([script([
-                { tool: 'pialo_web', status: 'completed', input: { action: 'browser.open' } },
-                { tool: 'pialo_memory', status: 'running', input: { action: 'memory.read' } },
-            ])]).status)).toBe('checking memory');
+                { tool: 'pialo_schedule', status: 'completed', input: { action: 'schedule.update' } },
+                { tool: 'pialo_render', status: 'running', input: { action: 'render.page' } },
+            ])]).status)).toBe('drawing a page');
         });
     });
 

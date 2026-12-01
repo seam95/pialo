@@ -1,11 +1,9 @@
 /* oxlint-disable react/only-export-components */
 import React from 'react';
-import type { ProjectRef } from '@/lib/projectContextApi';
 
 export type MobileAppActions = {
   openChanges: (options?: { diffPath?: string | null; staged?: boolean; scope?: 'turn' }) => void;
   openFiles: () => void;
-  openPlan: (plan: { id: string; title: string; projectRef: ProjectRef }) => void;
 };
 
 const DedicatedMobileAppContext = React.createContext<MobileAppActions | null>(null);

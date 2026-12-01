@@ -160,7 +160,7 @@ export const ToolPartContent: React.FC<ToolPartProps & {
         shouldRenderExpandedContent,
         storeDirectory ?? undefined,
     );
-    const showsDuration = isShellTool(normalizedPartTool) || isTaskTool || part.tool === 'pialo_image';
+    const showsDuration = isShellTool(normalizedPartTool) || isTaskTool;
 
     if (!shouldTreatAsFinalized && !isActive && !isTaskTool) {
         return null;

@@ -48,7 +48,6 @@ const baseSetup = (): ProjectSetup => ({
     teardownWorktree: ['docker compose down'],
     projectActions: [{ id: 'dev', name: 'Dev', command: 'bun run dev' }],
     draftStarters: [],
-    plansDir: null,
   },
   personal: {
     setupWorktree: ['cp .env.example .env'],
@@ -61,7 +60,6 @@ const baseSetup = (): ProjectSetup => ({
     draftStarters: [],
     hiddenSharedActionIds: [],
     sharedTrust: null,
-    notesTodosInRepository: false,
   },
 });
 

@@ -6,7 +6,6 @@ import { Switch } from '@/components/ui/switch';
 import { SettingsCardChip, SettingsCardPill } from '@/components/sections/shared/SettingsCards';
 import {
   openGlobalCapabilitySettings,
-  openProjectKnowledgeSettings,
 } from '@/components/sections/shared/capabilityTrustNavigation';
 import {
   SettingsChipGroup,
@@ -14,7 +13,6 @@ import {
   SettingsSection,
 } from '@/components/sections/shared/SettingsSection';
 import { usePiSettingsLoad } from '@/hooks/usePiSettingsLoad';
-import { useSettingsDirectory } from '@/hooks/useSettingsDirectory';
 import { useI18n } from '@/lib/i18n';
 import type { I18nKey } from '@/lib/i18n';
 import { usePiSettingsStore } from '@/stores/usePiSettingsStore';
@@ -64,7 +62,6 @@ export const BuiltinPluginsSection: React.FC<BuiltinPluginsSectionProps> = ({
   onSetResourceEnabled,
 }) => {
   const { t } = useI18n();
-  const directory = useSettingsDirectory();
   usePiSettingsLoad();
   const piSettings = usePiSettingsStore((state) => state.settings);
   const piStatus = usePiSettingsStore((state) => state.status);
@@ -73,14 +70,12 @@ export const BuiltinPluginsSection: React.FC<BuiltinPluginsSectionProps> = ({
   const piLoad = usePiSettingsStore((state) => state.load);
   const piUpdate = usePiSettingsStore((state) => state.update);
   const instanceTools = useUIStore(useShallow((state) => ({
-    knowledge: state.agentKnowledgeToolEnabled,
     todos: state.agentTodosToolEnabled,
     render: state.agentRenderToolEnabled,
     schedule: state.agentScheduleToolEnabled,
     backgroundCommands: state.agentBackgroundCommandsToolEnabled,
   })));
   const setters = useUIStore(useShallow((state) => ({
-    knowledge: state.setAgentKnowledgeToolEnabled,
     todos: state.setAgentTodosToolEnabled,
     render: state.setAgentRenderToolEnabled,
     schedule: state.setAgentScheduleToolEnabled,
@@ -179,15 +174,6 @@ export const BuiltinPluginsSection: React.FC<BuiltinPluginsSectionProps> = ({
               ]}
             />
           </div>
-        </div>
-      );
-    }
-    if (plugin.kind === 'instance' && plugin.instanceId === 'knowledge') {
-      return (
-        <div className="border-t border-[var(--interactive-border)] pt-3">
-          <Button size="sm" variant="ghost" onClick={() => openProjectKnowledgeSettings(directory)}>
-            {t('settings.plugins.knowledge.repository')}
-          </Button>
         </div>
       );
     }

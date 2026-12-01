@@ -11,8 +11,6 @@ export const SIDEBAR_SECTION_WORK_STATES = ['in-work', 'done'] as const;
 export type SidebarSectionWorkState = typeof SIDEBAR_SECTION_WORK_STATES[number];
 export const SIDEBAR_SECTION_KINDS = ['session', 'worktree', 'scheduled'] as const;
 export type SidebarSectionKind = typeof SIDEBAR_SECTION_KINDS[number];
-export const SIDEBAR_SECTION_LINKS = ['plan'] as const;
-export type SidebarSectionLink = typeof SIDEBAR_SECTION_LINKS[number];
 export const SIDEBAR_SECTION_ACTIVITY = ['any', 'today', 'two-days', 'week', 'stalled'] as const;
 export type SidebarSectionActivity = typeof SIDEBAR_SECTION_ACTIVITY[number];
 
@@ -23,7 +21,6 @@ export type SidebarSectionFilter = {
   work: readonly SidebarSectionWorkState[];
   pins: readonly string[];
   kinds: readonly SidebarSectionKind[];
-  links: readonly SidebarSectionLink[];
   projectIds: readonly string[];
   folders: readonly string[];
   activity: SidebarSectionActivity;
@@ -58,7 +55,7 @@ export const clampSessionBatchSize = (size: number): number => (
 );
 
 export const EMPTY_SIDEBAR_SECTION_FILTER: SidebarSectionFilter = Object.freeze({
-  states: [], work: [], pins: [], kinds: [], links: [], projectIds: [], folders: [], activity: 'any', text: [],
+  states: [], work: [], pins: [], kinds: [], projectIds: [], folders: [], activity: 'any', text: [],
 });
 
 
@@ -86,7 +83,6 @@ const filterSchema = z.object({
   work: chips(SIDEBAR_SECTION_WORK_STATES).catch([]),
   pins: ids.catch([]),
   kinds: chips(SIDEBAR_SECTION_KINDS).catch([]),
-  links: chips(SIDEBAR_SECTION_LINKS).catch([]),
   projectIds: projectIds.catch([]),
   folders: ids.catch([]),
   activity: z.enum(SIDEBAR_SECTION_ACTIVITY).catch('any'),
@@ -119,7 +115,6 @@ const toFilter = (filter: z.infer<typeof filterSchema>, grouping: 'time' | 'proj
       work: filter.work ?? [],
       pins: filter.pins ?? [],
       kinds: filter.kinds ?? [],
-      links: filter.links ?? [],
       projectIds: filter.projectIds ?? [],
       folders: filter.folders ?? [],
       activity: filter.activity ?? 'any',
@@ -183,14 +178,11 @@ export const hasSidebarSectionConditions = (filter: SidebarSectionFilter): boole
   || filter.work.length > 0
   || filter.pins.length > 0
   || filter.kinds.length > 0
-  || filter.links.length > 0
   || filter.projectIds.length > 0
   || filter.folders.length > 0
   || filter.activity !== 'any'
   || filter.text.length > 0
 );
-
-export const sidebarSectionReadsPlans = (filter: SidebarSectionFilter): boolean => filter.links.includes('plan');
 
 export const sidebarSectionReadsLiveState = (filter: SidebarSectionFilter): boolean => (
   filter.states.some((state) => state !== 'looks-done')
@@ -209,7 +201,6 @@ export type SidebarWorkFacts = {
   unread: boolean;
   failed: boolean;
   looksDone: boolean;
-  hasPlan: boolean;
   lastActivityAt: number;
   texts: readonly string[];
 };
@@ -248,7 +239,6 @@ export const matchesSidebarSectionFilter = (filter: SidebarSectionFilter, facts:
   if (filter.work.length > 0 && !filter.work.some((state) => (state === 'in-work' ? facts.inWork : facts.done))) return false;
   if (filter.pins.length > 0 && (facts.pin === null || !filter.pins.includes(facts.pin))) return false;
   if (filter.kinds.length > 0 && !filter.kinds.some((kind) => (kind === 'scheduled' ? facts.scheduled : kind === facts.kind))) return false;
-  if (sidebarSectionReadsPlans(filter) && !facts.hasPlan) return false;
   if (filter.projectIds.length > 0 && (facts.projectId === null || !filter.projectIds.includes(facts.projectId))) return false;
   if (filter.folders.length > 0 && (facts.folderId === null || !filter.folders.includes(facts.folderId))) return false;
   if (filter.text.length > 0 && !filter.text.some((phrase) => matchesRankQuery(facts.texts, phrase, SIDEBAR_SEARCH))) return false;

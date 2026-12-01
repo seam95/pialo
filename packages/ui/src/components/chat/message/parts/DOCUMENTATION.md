@@ -99,8 +99,6 @@ The folder has 42 non-test modules at its root and 29 under `toolRow/`.
 | File | Responsibility |
 |---|---|
 | `JsonSummaryView.tsx` | Collapsible JSON summary, tree and link rows |
-| `knowledgeToolOutput.ts` | The zod schemas of a `pialo_knowledge` result envelope and `parseKnowledgeToolOutput` |
-| `PialoKnowledgeToolOutput.tsx` | The knowledge tool's cards: list, save, show and delete; `KnowledgeToolSummary` wires their actions to the panel or to the mobile app |
 | `GeneratedJsonResultCard.tsx`, `generatedJsonResult.ts` | Commit and pull request results parsed from a JSON answer |
 | `generatedImageDestination.ts` | Names the saved destination for a generated image |
 | `saveFile.ts` | Saves a blob or file through the active runtime |
@@ -318,16 +316,6 @@ A session notice is a Pialo-owned synthetic row with placement rules that
 span turns. `@/lib/chat/session-notices` owns which notices show and how they
 attach to a step. The message renderer only draws the block the notice decides
 to show, so a new notice kind does not need a change in every part renderer.
-
-### Why the knowledge card is the summary form of the JSON output
-
-A `pialo_knowledge` result is a JSON envelope and already renders through
-`JsonToolOutput`, whose header carries the navigable, formatted and raw switch
-and a persisted view mode. The card replaces only the navigable form, through
-`JsonToolOutput`'s `summary` prop, so the switch, the copy button and the view
-mode stay as they are and a result that is not a knowledge envelope falls back
-to the generic summary. A branch of its own in `ToolExpandedContent` would have
-repeated the switch and hidden the raw result.
 
 ### Why a card's first row holds no end-aligned button
 

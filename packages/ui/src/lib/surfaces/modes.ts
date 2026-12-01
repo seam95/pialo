@@ -4,7 +4,6 @@ const CONTEXT_PANEL_MODES = [
   'context',
   'chat',
   'git',
-  'notes',
   'terminal',
   'subagents',
 ] as const;

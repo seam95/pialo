@@ -130,8 +130,6 @@ const sessionDisplayField = <K extends keyof SessionDisplayState>(
   autoSave: false,
 });
 
-const RESPONSE_STYLE_PRESETS = ['concise', 'detailed', 'mentor', 'pushback', 'noFiller', 'matchEnergy', 'warmPeer', 'custom'] as const;
-
 const parseTerminalShell: SettingsParser<TerminalShell> = parseGuarded(isTerminalShell);
 const parseUiFont: SettingsParser<UiFontOption> = parseGuarded(isUiFontOption);
 const parseMonoFont: SettingsParser<MonoFontOption> = parseGuarded(isMonoFontOption);
@@ -203,14 +201,10 @@ export const SETTINGS_REGISTRY = {
     parse: fromSchema(z.enum(['ask', 'safety', 'auto'])),
     ui: uiStore('permissionDefaultMode', (v) => useUIStore.getState().setPermissionDefaultMode(v)),
   }),
-  agentControlToolEnabled: field({ scope: 'instance', parse: parseBoolean, ui: uiStore('agentControlToolEnabled', (v) => useUIStore.getState().setAgentControlToolEnabled(v)) }),
   agentScheduleToolEnabled: field({ scope: 'instance', parse: parseBoolean, ui: uiStore('agentScheduleToolEnabled', (v) => useUIStore.getState().setAgentScheduleToolEnabled(v)) }),
-  agentNotifyToolEnabled: field({ scope: 'instance', parse: parseBoolean, ui: uiStore('agentNotifyToolEnabled', (v) => useUIStore.getState().setAgentNotifyToolEnabled(v)) }),
-  agentTerminalToolEnabled: field({ scope: 'instance', parse: parseBoolean, ui: uiStore('agentTerminalToolEnabled', (v) => useUIStore.getState().setAgentTerminalToolEnabled(v)) }),
   agentRenderToolEnabled: field({ scope: 'instance', parse: parseBoolean, ui: uiStore('agentRenderToolEnabled', (v) => useUIStore.getState().setAgentRenderToolEnabled(v)) }),
   agentBackgroundCommandsToolEnabled: field({ scope: 'instance', parse: parseBoolean, ui: uiStore('agentBackgroundCommandsToolEnabled', (v) => useUIStore.getState().setAgentBackgroundCommandsToolEnabled(v)) }),
   subsessionNewTaskPrompt: field({ scope: 'instance', parse: parseOneOf(['ask', 'here', 'new_session']), ui: uiStore('subsessionNewTaskPrompt', (v) => useUIStore.getState().setSubsessionNewTaskPrompt(v)) }),
-  agentKnowledgeToolEnabled: field({ scope: 'instance', parse: parseBoolean, ui: uiStore('agentKnowledgeToolEnabled', (v) => useUIStore.getState().setAgentKnowledgeToolEnabled(v)) }),
   agentTodosToolEnabled: field({ scope: 'instance', parse: parseBoolean, ui: uiStore('agentTodosToolEnabled', (v) => useUIStore.getState().setAgentTodosToolEnabled(v)) }),
   autoDeleteEnabled: field({ scope: 'instance', parse: parseBoolean, ui: uiStore('autoDeleteEnabled', (v) => useUIStore.getState().setAutoDeleteEnabled(v)) }),
   autoDeleteAfterDays: field({ scope: 'instance', parse: parseIntegerInRange(1, 365), ui: uiStore('autoDeleteAfterDays', (v) => useUIStore.getState().setAutoDeleteAfterDays(v)) }),
@@ -397,9 +391,6 @@ export const SETTINGS_REGISTRY = {
   notifyOnError: field({ scope: 'profile', parse: parseBoolean, ui: uiStore('notifyOnError', (v) => useUIStore.getState().setNotifyOnError(v)) }),
   notifyOnQuestion: field({ scope: 'profile', parse: parseBoolean, ui: uiStore('notifyOnQuestion', (v) => useUIStore.getState().setNotifyOnQuestion(v)) }),
   globalBehaviorPrompt: field({ scope: 'profile', parse: parseTextUpTo(1024 * 1024) }),
-  responseStyleEnabled: field({ scope: 'profile', parse: parseBoolean }),
-  responseStylePreset: field({ scope: 'profile', parse: parseOneOf(RESPONSE_STYLE_PRESETS) }),
-  responseStyleCustomInstructions: field({ scope: 'profile', parse: parseTextUpTo(50_000) }),
 
   pwaAppName: field({ scope: 'instance', surfaces: ['web'], parse: parsePwaAppName }),
   pwaOrientation: field({ scope: 'instance', surfaces: ['web'], parse: parseOneOf(['system', 'portrait', 'landscape']) }),

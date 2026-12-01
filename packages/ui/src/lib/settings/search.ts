@@ -441,25 +441,11 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     keywords: ['environment', 'env', 'variables', 'direnv', 'devenv', 'nix', 'envrc', 'path', 'terminal', 'git hooks'],
   },
   {
-    id: 'projects.notes-todos.repository',
-    page: 'projects',
-    titleKey: 'settings.projects.notesTodos.inRepository',
-    descriptionKey: 'settings.projects.notesTodos.inRepositoryDescription',
-    keywords: ['notes', 'todos', 'repository', 'git', 'sync', '.pialo', 'notes-todos.json'],
-  },
-  {
     id: 'projects.shared',
     page: 'projects',
     titleKey: 'settings.projects.team.title',
     descriptionKey: 'settings.projects.team.info',
     keywords: ['shared', 'team', 'repository', '.pialo', 'project.json', 'trust'],
-  },
-  {
-    id: 'projects.shared.plansDir',
-    page: 'projects',
-    titleKey: 'settings.projects.shared.plansDir',
-    descriptionKey: 'settings.projects.shared.plansDirInfo',
-    keywords: ['plans', 'folder', 'shared', 'team', 'docs'],
   },
   {
     id: 'projects.trust.pi-resources',
@@ -496,13 +482,6 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     titleKey: 'settings.behavior.page.section.systemPrompt',
     descriptionKey: 'settings.behavior.page.warning.title',
     keywords: ['agents.md', 'global instructions', 'system prompt'],
-  },
-  {
-    id: 'behavior.response-style',
-    page: 'behavior',
-    titleKey: 'settings.behavior.page.section.responseStyle',
-    descriptionKey: 'settings.behavior.page.responseStyle.tooltip',
-    keywords: ['tone', 'concise', 'detailed', 'custom instructions'],
   },
   {
     id: 'commands.create',

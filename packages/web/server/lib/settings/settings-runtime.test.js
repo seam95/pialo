@@ -152,23 +152,6 @@ describe('settings runtime', () => {
     }
   });
 
-  it('keeps scheduling off for someone who had switched the control tool off', async () => {
-    const { runtime, cleanup } = await createRuntime();
-    try {
-      await runtime.persistSettings({ agentControlToolEnabled: false });
-      expect(await runtime.readSettingsFromDiskMigrated()).toMatchObject({ agentControlToolEnabled: false, agentScheduleToolEnabled: false });
-
-      // A choice made after the split stays.
-      await runtime.persistSettings({ agentControlToolEnabled: false, agentScheduleToolEnabled: true });
-      expect((await runtime.readSettingsFromDiskMigrated()).agentScheduleToolEnabled).toBe(true);
-
-      await runtime.persistSettings({ agentControlToolEnabled: true });
-      expect(await runtime.readSettingsFromDiskMigrated()).not.toHaveProperty('agentScheduleToolEnabled');
-    } finally {
-      await cleanup();
-    }
-  });
-
   it('turns a stored last directory into a project only while one is stored', async () => {
     const { runtime, tempRoot, cleanup } = await createRuntime();
     try {
@@ -416,9 +399,7 @@ describe('settings runtime', () => {
       const newStorageDir = path.join(projectsRoot, stem);
 
       await fsPromises.mkdir(projectPath, { recursive: true });
-      await fsPromises.mkdir(path.join(oldStorageDir, 'plans'), { recursive: true });
-      await fsPromises.writeFile(path.join(oldStorageDir, 'context.json'), JSON.stringify({ version: 2, notes: [], todos: [{ id: 't1', text: 'keep', completed: false, createdAt: 1 }], plans: [] }), 'utf8');
-      await fsPromises.writeFile(path.join(oldStorageDir, 'plans', 'inside.md'), '# Inside\n', 'utf8');
+      await fsPromises.mkdir(oldStorageDir, { recursive: true });
       await fsPromises.writeFile(path.join(oldStorageDir, 'memory.json'), JSON.stringify({ version: 1, entries: [] }), 'utf8');
       await fsPromises.writeFile(
         settingsFilePath,
@@ -428,21 +409,12 @@ describe('settings runtime', () => {
         }, null, 2),
         'utf8',
       );
-      await fsPromises.writeFile(
-        path.join(projectsRoot, `${oldProjectId}.json`),
-        JSON.stringify({ projectPlanFiles: [{ id: 'inside', path: path.join(oldStorageDir, 'plans', 'inside.md') }] }, null, 2),
-        'utf8',
-      );
 
       const settings = await runtime.readSettingsFromDiskMigrated();
 
       expect(settings.projects.map((project) => project.id)).toEqual([newProjectId]);
-      const migratedConfig = JSON.parse(await fsPromises.readFile(path.join(projectsRoot, `${stem}.json`), 'utf8'));
-      expect(migratedConfig.projectPlanFiles).toEqual([{ id: 'inside', path: path.join(newStorageDir, 'plans', 'inside.md') }]);
-      expect(JSON.parse(await fsPromises.readFile(path.join(newStorageDir, 'context.json'), 'utf8')).todos).toHaveLength(1);
-      await fsPromises.access(path.join(newStorageDir, 'plans', 'inside.md'));
       await fsPromises.access(path.join(newStorageDir, 'memory.json'));
-      expect((await fsPromises.readdir(projectsRoot)).sort()).toEqual([stem, `${stem}.json`]);
+      expect((await fsPromises.readdir(projectsRoot)).sort()).toEqual([stem]);
     } finally {
       await cleanup();
     }
@@ -468,13 +440,10 @@ describe('settings runtime', () => {
       const boundedStorageDir = path.join(projectsRoot, stem);
 
       await fsPromises.mkdir(projectPath, { recursive: true });
-      await fsPromises.mkdir(path.join(rawStorageDir, 'plans'), { recursive: true });
-      await fsPromises.writeFile(path.join(rawStorageDir, 'context.json'), JSON.stringify({ version: 2, notes: [{ id: 'n1', body: 'old note', createdAt: 1, updatedAt: 1 }], todos: [], plans: [] }), 'utf8');
-      await fsPromises.writeFile(path.join(rawStorageDir, 'plans', 'old.md'), '# Old\n', 'utf8');
+      await fsPromises.mkdir(rawStorageDir, { recursive: true });
       await fsPromises.writeFile(path.join(rawStorageDir, 'memory.json'), JSON.stringify({ version: 1, entries: [{ id: 'm1', title: 'Old memory', body: 'x', type: 'fact', createdAt: 1, updatedAt: 1 }] }), 'utf8');
-      // The bounded folder already holds newer context: both sides survive.
       await fsPromises.mkdir(boundedStorageDir, { recursive: true });
-      await fsPromises.writeFile(path.join(boundedStorageDir, 'context.json'), JSON.stringify({ version: 2, notes: [{ id: 'n2', body: 'new note', createdAt: 2, updatedAt: 2 }], todos: [], plans: [] }), 'utf8');
+      await fsPromises.writeFile(path.join(boundedStorageDir, 'memory-extra.json'), JSON.stringify({ version: 1, entries: [{ id: 'm2', title: 'New memory', body: 'y', type: 'fact', createdAt: 2, updatedAt: 2 }] }), 'utf8');
       await fsPromises.writeFile(
         settingsFilePath,
         JSON.stringify({ projects: [{ id: projectId, path: projectPath, addedAt: 1, lastOpenedAt: 1 }], activeProjectId: projectId }, null, 2),
@@ -484,15 +453,13 @@ describe('settings runtime', () => {
       const settings = await runtime.readSettingsFromDiskMigrated();
 
       expect(settings.projects.map((project) => project.id)).toEqual([projectId]);
-      const context = JSON.parse(await fsPromises.readFile(path.join(boundedStorageDir, 'context.json'), 'utf8'));
-      expect(context.notes.map((note) => note.id).sort()).toEqual(['n1', 'n2']);
-      await fsPromises.access(path.join(boundedStorageDir, 'plans', 'old.md'));
       expect(JSON.parse(await fsPromises.readFile(path.join(boundedStorageDir, 'memory.json'), 'utf8')).entries).toHaveLength(1);
+      await fsPromises.access(path.join(boundedStorageDir, 'memory-extra.json'));
       await expect(fsPromises.access(rawStorageDir)).rejects.toMatchObject({ code: 'ENOENT' });
 
       // A second startup finds nothing left to move.
       await runtime.readSettingsFromDiskMigrated();
-      expect(JSON.parse(await fsPromises.readFile(path.join(boundedStorageDir, 'context.json'), 'utf8')).notes).toHaveLength(2);
+      await fsPromises.access(path.join(boundedStorageDir, 'memory-extra.json'));
     } finally {
       await cleanup();
     }

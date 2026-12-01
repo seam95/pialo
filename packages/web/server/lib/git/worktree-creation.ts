@@ -8,12 +8,10 @@ export interface WorktreeCreationInput extends WorktreeCreateInput {
   changeRequestTransfer?: unknown;
   contributorTransferComplete?: unknown;
   taskTitle?: unknown;
-  generatedBranchName?: unknown;
-  generatedBranchPrefix?: unknown;
 }
 
 type GitLibraries = Pick<typeof import('./index.js'), 'createWorktree' | 'validateWorktreeCreate'
-  | 'markGeneratedBranchName' | 'seedBranchTaskTitle' | 'getRemoteUrl'>;
+  | 'seedBranchTaskTitle' | 'getRemoteUrl'>;
 type OptionalDependency<Key extends keyof GitRouteDependencies> = GitRouteDependencies[Key];
 interface WorktreeCreationOptions {
   getGitLibraries(): Promise<GitLibraries>;
@@ -43,7 +41,7 @@ export const createWorktreeCreation = ({
   worktreeBootstrapStore,
 }: WorktreeCreationOptions) => {
   const create = async (directory: string, requestInput: WorktreeCreationInput | null | undefined) => {
-    const { createWorktree, getRemoteUrl, markGeneratedBranchName, seedBranchTaskTitle, validateWorktreeCreate } = await getGitLibraries();
+    const { createWorktree, getRemoteUrl, seedBranchTaskTitle, validateWorktreeCreate } = await getGitLibraries();
     if (!(createWorktree instanceof Function) || !(validateWorktreeCreate instanceof Function)) {
       throw new WorktreeCreationError('Worktree creation is not available', 501);
     }
@@ -69,10 +67,6 @@ export const createWorktreeCreation = ({
     const taskTitle = asNonEmptyString(requestInput?.taskTitle);
     if (taskTitle && seedBranchTaskTitle instanceof Function) {
       await seedBranchTaskTitle(directory, result?.branch, taskTitle);
-    }
-    const generatedName = asNonEmptyString(requestInput?.generatedBranchName);
-    if (generatedName && generatedName === result?.branch && markGeneratedBranchName instanceof Function) {
-      await markGeneratedBranchName(directory, generatedName, asNonEmptyString(requestInput?.generatedBranchPrefix));
     }
     return result;
   };

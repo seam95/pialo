@@ -10,7 +10,6 @@ import {
   applySharedProjectSetupPatch,
   isSharedProjectConfigEmpty,
   mergeProjectSetup,
-  normalizePlansDir,
   serializeSharedProjectConfig,
   parseSharedProjectConfig,
   sharedTrustHashOf,
@@ -32,7 +31,6 @@ const emptyPersonal = {
   draftStarters: [],
   hiddenSharedActionIds: [],
   sharedTrust: null,
-  notesTodosInRepository: false,
 };
 
 const createRuntime = async (deps = {}) => {
@@ -121,7 +119,6 @@ describe('project setup sanitizers', () => {
       draftStarters: [{ type: 'skill', name: 's' }],
       hiddenSharedActionIds: ['dev', '', 'dev', 7],
       sharedTrust: { hash: 'sha256:abc', trustedAt: 5 },
-      notesTodosInRepository: true,
       scheduledTasks: [{ id: 't' }],
     })).toEqual({
       setupWorktree: ['bun install'],
@@ -134,7 +131,6 @@ describe('project setup sanitizers', () => {
       draftStarters: [{ type: 'skill', name: 's' }],
       hiddenSharedActionIds: ['dev'],
       sharedTrust: { hash: 'sha256:abc', trustedAt: 5 },
-      notesTodosInRepository: true,
     });
     expect(projectSetupViewOf(null)).toEqual(emptyPersonal);
   });
@@ -166,27 +162,12 @@ describe('project setup sanitizers', () => {
     expect(() => projectSetupPatchToStored({ setupWorktreeMode: 'merge' })).toThrow('setupWorktreeMode must be');
     expect(() => projectSetupPatchToStored({ sharedTrustHash: '' })).toThrow('sharedTrustHash must be');
     expect(projectSetupPatchToStored({ sharedTrustHash: null })).toEqual({ sharedTrust: undefined });
-    expect(projectSetupPatchToStored({ notesTodosInRepository: true })).toEqual({ notesTodosInRepository: true });
-    // Off removes the key: the personal file holds only what the user turned on.
-    expect(projectSetupPatchToStored({ notesTodosInRepository: false })).toEqual({ notesTodosInRepository: undefined });
-    expect(() => projectSetupPatchToStored({ notesTodosInRepository: 'yes' })).toThrow('notesTodosInRepository must be');
     expect(projectSetupPatchToStored({ sharedTrustHash: 'sha256:x' }).sharedTrust).toMatchObject({ hash: 'sha256:x' });
     expect(() => projectSetupPatchToStored([])).toThrow('patch must be');
   });
 });
 
 describe('shared project config', () => {
-  it('accepts a relative plansDir inside the repo only', () => {
-    expect(normalizePlansDir(' docs/plans/ ')).toBe('docs/plans');
-    expect(normalizePlansDir('./.pialo/plans')).toBe('.pialo/plans');
-    expect(normalizePlansDir('docs\\plans')).toBe('docs/plans');
-    expect(normalizePlansDir('/etc')).toBeNull();
-    expect(normalizePlansDir('C:/plans')).toBeNull();
-    expect(normalizePlansDir('../sibling/plans')).toBeNull();
-    expect(normalizePlansDir('docs/../../x')).toBeNull();
-    expect(normalizePlansDir('')).toBeNull();
-  });
-
   it('parses a version-1 file and sanitizes its lists', () => {
     const document = {
       version: 1,
@@ -195,7 +176,6 @@ describe('shared project config', () => {
       teardownWorktree: ['docker compose down', ' '],
       projectActions: [{ id: 'dev', name: 'Dev', command: 'bun run dev' }, { id: '', name: 'x', command: 'y' }],
       draftStarters: [{ type: 'skill', name: 's' }],
-      plansDir: 'docs/plans',
       magicPrompts: { 'git.commit.generate.instructions': '' },
     };
     expect(parseSharedProjectConfig(JSON.stringify(document))).toEqual({
@@ -207,13 +187,12 @@ describe('shared project config', () => {
         teardownWorktree: ['docker compose down'],
         projectActions: [{ id: 'dev', name: 'Dev', command: 'bun run dev', icon: null }],
         draftStarters: [{ type: 'skill', name: 's' }],
-        plansDir: 'docs/plans',
       },
     });
     expect(parseSharedProjectConfig('{"version":1}')).toEqual({
       status: 'ok',
       document: { version: 1 },
-      config: { setupWorktree: [], setupWorktreeWait: null, teardownWorktree: [], projectActions: [], draftStarters: [], plansDir: null },
+      config: { setupWorktree: [], setupWorktreeWait: null, teardownWorktree: [], projectActions: [], draftStarters: [] },
     });
   });
 
@@ -223,7 +202,6 @@ describe('shared project config', () => {
     expect(parseSharedProjectConfig('{"version":2}').reason).toMatch(/unsupported version/);
     expect(parseSharedProjectConfig('{"version":1,"setupWorktree":"bun install"}').reason).toMatch(/setupWorktree must be/);
     expect(parseSharedProjectConfig('{"version":1,"teardownWorktree":"docker compose down"}').reason).toMatch(/teardownWorktree must be/);
-    expect(parseSharedProjectConfig('{"version":1,"plansDir":"/etc"}').reason).toMatch(/plansDir/);
   });
 
   it('merges shared and personal by the agreed rules', () => {
@@ -239,7 +217,6 @@ describe('shared project config', () => {
           { id: 'lint', name: 'Lint', command: 'bun lint', icon: null },
         ],
         draftStarters: [{ type: 'skill', name: 'shared-skill' }, { type: 'command', name: 'both' }],
-        plansDir: 'docs/plans',
       },
     };
     const personal = {
@@ -272,7 +249,7 @@ describe('shared project config', () => {
   });
 
   it('hashes the executable parts of the shared config, order-independent for actions', () => {
-    const base = { setupWorktree: ['bun install'], teardownWorktree: [], projectActions: [{ id: 'b', name: 'B', command: 'y', icon: null }, { id: 'a', name: 'A', command: 'x', icon: null }], draftStarters: [], plansDir: null, setupWorktreeWait: null };
+    const base = { setupWorktree: ['bun install'], teardownWorktree: [], projectActions: [{ id: 'b', name: 'B', command: 'y', icon: null }, { id: 'a', name: 'A', command: 'x', icon: null }], draftStarters: [], setupWorktreeWait: null };
     const hash = sharedTrustHashOf(base);
     expect(hash).toMatch(/^sha256:[0-9a-f]{64}$/);
     // A trust answer recorded before teardown commands existed still matches.
@@ -292,7 +269,7 @@ describe('shared project config', () => {
   });
 
   it('reports trust: nothing to trust without executable shared parts, trusted only for the recorded hash', () => {
-    const inert = { status: 'ok', config: { setupWorktree: [], setupWorktreeWait: null, teardownWorktree: [], projectActions: [], draftStarters: [{ type: 'skill', name: 's' }], plansDir: null } };
+    const inert = { status: 'ok', config: { setupWorktree: [], setupWorktreeWait: null, teardownWorktree: [], projectActions: [], draftStarters: [{ type: 'skill', name: 's' }] } };
     expect(mergeProjectSetup(emptyPersonal, inert).trust).toEqual({ hash: null, trusted: true });
     expect(mergeProjectSetup(emptyPersonal, { status: 'missing' }).trust).toEqual({ hash: null, trusted: true });
 
@@ -304,7 +281,7 @@ describe('shared project config', () => {
   });
 
   it('lets the personal wait flag and replace mode win over shared, and keeps the shared teardown in replace mode', () => {
-    const shared = { status: 'ok', config: { setupWorktree: ['bun install'], setupWorktreeWait: true, teardownWorktree: ['docker compose down'], projectActions: [], draftStarters: [], plansDir: null } };
+    const shared = { status: 'ok', config: { setupWorktree: ['bun install'], setupWorktreeWait: true, teardownWorktree: ['docker compose down'], projectActions: [], draftStarters: [] } };
     const merged = mergeProjectSetup({ ...emptyPersonal, setupWorktree: ['mine'], setupWorktreeWait: false, setupWorktreeMode: 'replace' }, shared);
     expect(merged.setupWorktree).toEqual(['mine']);
     expect(merged.setupWorktreeWait).toBe(false);
@@ -321,24 +298,20 @@ describe('shared project config', () => {
 });
 
 describe('shared project config writes', () => {
-  const empty = { setupWorktree: [], setupWorktreeWait: null, teardownWorktree: [], projectActions: [], draftStarters: [], plansDir: null };
+  const empty = { setupWorktree: [], setupWorktreeWait: null, teardownWorktree: [], projectActions: [], draftStarters: [] };
 
   it('applies a patch over the current config and refuses wrong shapes', () => {
     const next = applySharedProjectSetupPatch({ ...empty, setupWorktree: ['old'] }, {
       projectActions: [{ id: 'dev', name: 'Dev', command: 'bun run dev', source: 'personal', icon: '' }],
-      plansDir: './docs/plans/',
     });
     expect(next.setupWorktree).toEqual(['old']);
     expect(next.projectActions).toEqual([{ id: 'dev', name: 'Dev', command: 'bun run dev', icon: null }]);
-    expect(next.plansDir).toBe('docs/plans');
-    expect(applySharedProjectSetupPatch(next, { plansDir: '' }).plansDir).toBeNull();
-    expect(() => applySharedProjectSetupPatch(empty, { plansDir: '/etc' })).toThrow('plansDir must be');
     expect(() => applySharedProjectSetupPatch(empty, { setupWorktree: 'x' })).toThrow('setupWorktree must be');
     expect(() => applySharedProjectSetupPatch(empty, { setupWorktreeWait: 'yes' })).toThrow('setupWorktreeWait must be');
   });
 
   it('serializes version first, only the keys that carry something, without source marks', () => {
-    expect(serializeSharedProjectConfig({ ...empty, projectActions: [{ id: 'dev', name: 'Dev', command: 'x', icon: null, source: 'personal' }], plansDir: 'docs/plans' })).toBe([
+    expect(serializeSharedProjectConfig({ ...empty, projectActions: [{ id: 'dev', name: 'Dev', command: 'x', icon: null, source: 'personal' }] })).toBe([
       '{',
       '  "version": 1,',
       '  "projectActions": [',
@@ -347,8 +320,7 @@ describe('shared project config writes', () => {
       '      "name": "Dev",',
       '      "command": "x"',
       '    }',
-      '  ],',
-      '  "plansDir": "docs/plans"',
+      '  ]',
       '}',
       '',
     ].join('\n'));
@@ -443,43 +415,6 @@ describe('project setup runtime', () => {
     }
   });
 
-  it('turns repository notes and todos on per project through the switch, which commits the option', async () => {
-    const switched = [];
-    const { runtime, tempRoot, cleanup } = await createRuntime({
-      switchNotesTodosStorage: async (id, { enabled, file, commit }) => {
-        switched.push({ id, enabled, file });
-        await commit();
-      },
-    });
-    try {
-      const projectID = createProjectIdFromPath(path.join(tempRoot, 'repo'));
-      const file = path.join(tempRoot, 'repo', '.pialo', 'notes-todos.json');
-      expect(await runtime.resolveNotesTodosFile(projectID)).toBeNull();
-      await runtime.updateProjectSetup(projectID, { notesTodosInRepository: true });
-      expect((await runtime.readProjectSetup(projectID)).personal.notesTodosInRepository).toBe(true);
-      expect(await runtime.resolveNotesTodosFile(projectID)).toBe(file);
-      await runtime.updateProjectSetup(projectID, { notesTodosInRepository: true });
-      await runtime.updateProjectSetup(projectID, { notesTodosInRepository: false });
-      expect(await runtime.resolveNotesTodosFile(projectID)).toBeNull();
-      expect(switched).toEqual([{ id: projectID, enabled: true, file }, { id: projectID, enabled: false, file }]);
-    } finally {
-      await cleanup();
-    }
-  });
-
-  it('keeps the option when the switch fails', async () => {
-    const { runtime, tempRoot, cleanup } = await createRuntime({
-      switchNotesTodosStorage: async () => { throw new Error('move failed'); },
-    });
-    try {
-      const projectID = createProjectIdFromPath(path.join(tempRoot, 'repo'));
-      await expect(runtime.updateProjectSetup(projectID, { notesTodosInRepository: true })).rejects.toThrow('move failed');
-      expect((await runtime.readProjectSetup(projectID)).personal.notesTodosInRepository).toBe(false);
-    } finally {
-      await cleanup();
-    }
-  });
-
   it('leaves the file alone when the patch is invalid', async () => {
     const { runtime, tempRoot, cleanup } = await createRuntime();
     try {
@@ -522,13 +457,11 @@ describe('project setup runtime', () => {
         setupWorktree: ['bun install'],
         projectActions: [{ id: 'dev', name: 'Dev', command: 'bun run dev' }, { id: 'lint', name: 'Lint', command: 'bun lint' }],
         draftStarters: [{ type: 'skill', name: 'triage' }],
-        plansDir: 'docs/plans',
       }));
       const projectId = createProjectIdFromPath(repo);
 
       const fresh = await runtime.readProjectSetup(projectId);
       expect(fresh.shared.status).toBe('ok');
-      expect(fresh.shared.plansDir).toBe('docs/plans');
       expect(fresh.setupWorktree).toEqual(['bun install']);
       expect(fresh.projectActions.map((action) => `${action.id}:${action.source}`)).toEqual(['dev:shared', 'lint:shared']);
 
@@ -580,11 +513,11 @@ describe('project setup runtime', () => {
       expect((await readRaw(projectId)).sharedTrust.hash).toBe(shared.trust.hash);
 
       // A second patch replaces only the keys it names.
-      const withPlans = await runtime.updateSharedProjectSetup(projectId, { plansDir: 'docs/plans' });
-      expect(withPlans.shared.plansDir).toBe('docs/plans');
-      expect(withPlans.shared.setupWorktree).toEqual(['bun install']);
+      const withStarters = await runtime.updateSharedProjectSetup(projectId, { draftStarters: [{ type: 'command', name: 'smoke' }] });
+      expect(withStarters.shared.draftStarters).toEqual([{ type: 'command', name: 'smoke' }]);
+      expect(withStarters.shared.setupWorktree).toEqual(['bun install']);
 
-      const emptied = await runtime.updateSharedProjectSetup(projectId, { setupWorktree: [], projectActions: [], plansDir: null });
+      const emptied = await runtime.updateSharedProjectSetup(projectId, { setupWorktree: [], projectActions: [], draftStarters: [] });
       expect(emptied.shared.status).toBe('missing');
       await expect(readFile(sharedPath, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
       await expect(readFile(path.join(repo, '.pialo'), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
@@ -602,23 +535,8 @@ describe('project setup runtime', () => {
       await expect(runtime.updateSharedProjectSetup('project-test', { setupWorktree: ['x'] })).rejects.toThrow('project checkout not found');
       const repo = path.join(tempRoot, 'repo');
       await mkdir(repo, { recursive: true });
-      await expect(runtime.updateSharedProjectSetup(createProjectIdFromPath(repo), { plansDir: '../x' })).rejects.toThrow('plansDir must be');
+      await expect(runtime.updateSharedProjectSetup(createProjectIdFromPath(repo), { setupWorktree: 'x' })).rejects.toThrow('setupWorktree must be');
       await expect(readFile(path.join(repo, '.pialo', 'project.json'), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
-    } finally {
-      await cleanup();
-    }
-  });
-
-  it('resolves the repository plans folder: the default without plansDir, the configured one instead of it', async () => {
-    const { runtime, tempRoot, cleanup } = await createRuntime();
-    try {
-      const repo = path.join(tempRoot, 'repo');
-      await mkdir(repo, { recursive: true });
-      const projectId = createProjectIdFromPath(repo);
-      expect(await runtime.resolveSharedPlansDir(projectId)).toBe(path.join(repo, '.pialo', 'plans'));
-      await runtime.updateSharedProjectSetup(projectId, { plansDir: 'docs/plans' });
-      expect(await runtime.resolveSharedPlansDir(projectId)).toBe(path.join(repo, 'docs', 'plans'));
-      expect(await runtime.resolveSharedPlansDir('project-test')).toBeNull();
     } finally {
       await cleanup();
     }

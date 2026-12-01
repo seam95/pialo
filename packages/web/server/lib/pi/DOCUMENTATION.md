@@ -43,7 +43,7 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 | `web-ui-context.ts` | Pi extension UI bridge: select/confirm/input/editor dialogs, tool-call anchors, multi-client dismiss, timeout/abort handling, and headless safe stubs. |
 | `tool-responses.ts` | Five-phase interactive tool mailbox: expected, waiting, accepted-uncommitted, superseded and stopped, with `turn_end` persistence confirmation and abort grace. |
 | `ask-user-question.ts` | Built-in `ask_user_question` inline extension; isolates parallel calls in one assistant message and pre-registers the first interactive call. |
-| `extensions/` | 内联 Pi 扩展：`pialo_knowledge`、`pialo_schedule`、隐藏子智能体的 `subagents.ts`、可见子会话的 `subsessions.ts`，以及按设置开关撤下与恢复工具的 `tool-setting-gate.ts`。契约与不变式见 `extensions/DOCUMENTATION.md`。 |
+| `extensions/` | 内联 Pi 扩展：`pialo_schedule`、隐藏子智能体的 `subagents.ts`、可见子会话的 `subsessions.ts`，以及按设置开关撤下与恢复工具的 `tool-setting-gate.ts`。契约与不变式见 `extensions/DOCUMENTATION.md`。 |
 | `extensions-host.ts` | Builds each session's `DefaultResourceLoader`: inline ask-user-question, MCP, tool search, skill catalog/carryover, subagents, subsessions and background commands; records loaded extensions. |
 | `mcp-config.ts` | `mcp-grants.json` (`0600`, symlink-refusing), canonical entry fingerprints, target fingerprints, global/project switches and tool grants keyed by primary worktree storage directory. |
 | `mcp-host.ts` | Built-in MCP, tool-search and codemode factories, write-tool four-state approval, read-only passthrough, 64 KiB result trimming, OAuth lock and redacted log tail. `mcp` and `codemode` are always registered as replaceable builtins; only `tool-search` follows its resource switch. |

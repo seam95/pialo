@@ -315,19 +315,12 @@ describe('live activity report', () => {
         });
         const result = summarizeLiveActivity([assistant('a', [
             tool('form', 'pialo_render', { status: 'running', input: { html: '<h1>Form</h1>', awaitAnswer: true } }),
-            tool('secret', 'pialo_secret', { status: 'running', input: { action: 'secret.request', label: 'Key', reason: 'Why' } }),
             failedPage,
             failedPage,
-            tool('image', 'pialo_image', {
-                output: JSON.stringify({ ok: true, action: 'image.generate', data: { images: [{ path: '/a.png' }] } }),
-            }),
-            tool('workflow', 'pialo_workflow', {
-                output: JSON.stringify({ ok: true, action: 'workflow.run', data: { runId: 'run-1' } }),
-            }),
             tool('notice', 'pialo-session-notice'),
             tool('notice', 'pialo-session-notice'),
         ])]);
-        expect(result).toMatchObject({ forms: 2, pages: 3, notices: 1 });
+        expect(result).toMatchObject({ forms: 1, pages: 1, notices: 1 });
     });
 
     test('counts intermediate replies and UI-block pages outside the final answer', () => {

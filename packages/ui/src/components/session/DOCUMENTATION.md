@@ -4,9 +4,8 @@
 
 This module owns session dialogs, project and worktree entry points, scheduled-task
 editing, and shared session controls. The sidebar owns work projection and row
-interactions in `sidebar/DOCUMENTATION.md`. Project knowledge and project discovery
-own their contracts in `project-context/DOCUMENTATION.md` and
-`project-import/DOCUMENTATION.md`.
+interactions in `sidebar/DOCUMENTATION.md`. Project discovery owns its
+contracts in `project-import/DOCUMENTATION.md`.
 
 ## Invariants
 

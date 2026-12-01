@@ -155,23 +155,7 @@ describe('useUIStore context panel tabs', () => {
     expect(tabs[0]?.readOnly).toBe(false);
   });
 
-  test('opens an agent-shown plan in the Project knowledge surface, not a plan tab', () => {
-    useUIStore.setState({ projectContextTab: 'notes', projectKnowledgePlanRequest: null });
-
-    useUIStore.getState().openProjectKnowledgePlan('/repo', 'path_repo', 'plan-1');
-
-    const state = useUIStore.getState();
-    expect(state.projectContextTab).toBe('plans');
-    expect(state.projectKnowledgePlanRequest).toEqual({ projectContextId: 'path_repo', planId: 'plan-1' });
-    const tabs = getContextPanelTabs('/repo');
-    expect(tabs.map((tab) => tab.mode)).toEqual(['notes']);
-    expect(state.contextPanelByDirectory['/repo'].activeTabId).toBe(tabs[0].id);
-
-    state.clearProjectKnowledgePlanRequest();
-    expect(useUIStore.getState().projectKnowledgePlanRequest).toBeNull();
-  });
-
-  test('drops persisted plan tabs: saved plans open in Project knowledge and plan mode is gone', () => {
+  test('drops persisted plan tabs: plan mode is gone', () => {
     const directory = '/repo';
     const planTab = (id: string, projectPlanId: string | null, projectPlanRef: { id: string; path: string } | null) => ({
       id,
@@ -844,13 +828,13 @@ describe('useUIStore zone sizes', () => {
       isOpen: true,
       expanded: false,
       widthByMode: { git: 500, terminal: 700, diff: 900 },
-      heightByMode: { notes: 250, terminal: 400 },
+      heightByMode: { terminal: 400, diff: 250 },
       touchedAt: 1,
       activeTabId: 'git',
-      tabs: [tab('git', 'git'), tab('terminal', 'terminal'), tab('notes', 'notes'), tab('diff', 'diff')],
+      tabs: [tab('git', 'git'), tab('terminal', 'terminal'), tab('editor', 'editor'), tab('diff', 'diff')],
       zones: {
         left: { isOpen: true, expanded: false, activeTabId: 'terminal' },
-        bottom: { isOpen: false, expanded: false, activeTabId: 'notes' },
+        bottom: { isOpen: false, expanded: false, activeTabId: 'diff' },
       },
     } });
 

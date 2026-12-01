@@ -42,20 +42,6 @@ export const openArchive: PaletteCommand = () => {
   ui.setArchivePageOpen(true);
 };
 
-const openProjectNotesTab = (tab: 'notes' | 'todos'): boolean => {
-  const directory = useDirectoryStore.getState().currentDirectory;
-  if (!directory) return false;
-  const ui = useUIStore.getState();
-  ui.setProjectContextTab(tab);
-  ui.openContextSurface(directory, 'notes');
-  return true;
-};
-
-export const openNotes: PaletteCommand = () => openProjectNotesTab('notes');
-
-export const openTodos: PaletteCommand = () => openProjectNotesTab('todos');
-
-
 export const pinCurrentSession = (t: Translate): PaletteCommand => () => {
   const sessionId = useSessionUIStore.getState().currentSessionId;
   const directory = useDirectoryStore.getState().currentDirectory;

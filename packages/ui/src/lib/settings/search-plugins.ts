@@ -37,13 +37,6 @@ export const PLUGIN_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     keywords: ['tool search', 'tool_search', 'built-in', 'builtin', 'deferred tools'],
   },
   {
-    id: 'plugins.knowledge',
-    page: 'plugins',
-    titleKey: 'settings.plugins.knowledge.title',
-    descriptionKey: 'settings.plugins.knowledge.description',
-    keywords: ['knowledge', 'pialo_knowledge', 'notes', 'plans', 'built-in', 'builtin', 'project context'],
-  },
-  {
     id: 'plugins.todos',
     page: 'plugins',
     titleKey: 'settings.plugins.todos.title',

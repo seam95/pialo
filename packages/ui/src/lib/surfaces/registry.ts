@@ -7,7 +7,6 @@ type BuiltInContextSurfaceId =
   | 'git'
   | 'diff'
   | 'terminal'
-  | 'notes'
   | 'context'
   | 'subagents'
   | 'chat';
@@ -67,14 +66,6 @@ export const CONTEXT_SURFACES: readonly ContextSurfaceDescriptor[] = [
     availability: 'always',
   },
   {
-    id: 'notes',
-    descriptionKey: 'contextRail.surface.notes.description',
-    mode: 'notes',
-    icon: 'book-marked',
-    labelKey: 'contextRail.surface.notes',
-    availability: 'always',
-  },
-  {
     id: 'subagents',
     descriptionKey: 'contextRail.surface.subagents.description',
     mode: 'subagents',
@@ -100,7 +91,6 @@ const BUILT_IN_SURFACE_GROUPS = {
   diff: 'changes',
   editor: 'tools',
   terminal: 'tools',
-  notes: 'workspace',
   subagents: 'workspace',
   chat: 'workspace',
 } satisfies Record<BuiltInContextSurfaceId, ContextSurfaceGroup>;

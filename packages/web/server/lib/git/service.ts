@@ -2812,17 +2812,6 @@ export async function getTrackingBranch(directory: string) {
   return tracking || null;
 }
 
-export async function getCheckedOutBranch(directory: string) {
-  const normalizedDirectory = normalizeDirectoryPath(directory);
-  if (!normalizedDirectory) {
-    throw new Error('directory is required to read the checked-out branch');
-  }
-  const head = await runGitCommand(normalizedDirectory, ['symbolic-ref', '--quiet', '--short', 'HEAD']);
-  if (head.success) return head.stdout.trim();
-  if ((head.exitCode === 1 && !head.stderr.trim()) || isNotGitRepositoryError(head.message)) return '';
-  throw new Error(head.message || 'Failed to read the checked-out branch');
-}
-
 export async function getPathsWithoutChanges(directory: string, paths: string[]) {
   const unchanged = [];
   for (const filePath of paths) {
@@ -4818,64 +4807,6 @@ const applyBranchTaskTitle = async (directory: string, branch: string, by: strin
   void publishWorktreeTopologyChange(directory);
   return { applied: true, title, branch, by };
 };
-
-export async function markGeneratedBranchName(directory: string, branch: string, prefix: string | null = null) {
-  const branchName = String(branch || '').trim();
-  const directoryPath = normalizeDirectoryPath(directory);
-  if (!branchName || !directoryPath) return;
-  const keep = String(prefix || '').trim();
-  try {
-    await writeGitConfigValue(directoryPath, `branch.${branchName}.pialoGeneratedName`, branchName);
-    if (keep && keep.length < branchName.length && branchName.startsWith(keep)) {
-      await writeGitConfigValue(directoryPath, `branch.${branchName}.pialoGeneratedPrefix`, keep);
-    }
-  } catch (error) {
-    console.warn('Failed to mark a generated branch name:', error instanceof Error ? error.message : String(error));
-  }
-}
-
-export async function readRenameableGeneratedBranch(directory: string, checkedOutBranch: string | null = null) {
-  const directoryPath = normalizeDirectoryPath(directory);
-  if (!directoryPath) return null;
-  let branch = String(checkedOutBranch || '').trim();
-  if (!branch) {
-    const head = await runGitCommand(directoryPath, ['symbolic-ref', '--quiet', '--short', 'HEAD']);
-    branch = head.success ? String(head.stdout || '').trim() : '';
-  }
-  if (!branch) return null;
-  if ((await readGitConfigValue(directoryPath, `branch.${branch}.pialoGeneratedName`)).trim() !== branch) return null;
-  if ((await readGitConfigValue(directoryPath, `branch.${branch}.remote`)).trim()) return null;
-  const remote = await runGitCommand(directoryPath, ['for-each-ref', '--format=%(refname)', `refs/remotes/*/${branch}`]);
-  if (!remote.success || String(remote.stdout || '').trim()) return null;
-  return branch;
-}
-
-const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-const withItemKey = (requested: string, prefix: string) => {
-  const key = prefix.replace(/^issue-/, '').replace(/-+$/, '').toLowerCase();
-  if (!key || !requested) return requested;
-  if (new RegExp(`(^|[/-])${escapeRegExp(key)}($|[/-])`, 'i').test(requested)) return requested;
-  const segments = requested.split('/');
-  const last = segments.pop();
-  return [...segments, `${key}-${last}`].join('/');
-};
-
-export async function renameGeneratedWorktreeBranch(directory: string, newName: string) {
-  const directoryPath = normalizeDirectoryPath(directory);
-  const current = directoryPath ? await readRenameableGeneratedBranch(directoryPath) : null;
-  if (!current) return null;
-  const prefix = (await readGitConfigValue(directoryPath, `branch.${current}.pialoGeneratedPrefix`)).trim();
-  const name = withItemKey(String(newName || '').trim(), prefix);
-  const fail = (message: string, status: number) => Object.assign(new Error(message), { status });
-  if (!name || name === current) throw fail(`Name the branch after the task, not \`${current}\``, 400);
-  const valid = await runGitCommand(directoryPath, ['check-ref-format', '--branch', name]);
-  if (!valid.success) throw fail(`\`${name}\` is not a valid branch name`, 400);
-  await renameBranch(directoryPath, current, name).catch((error) => {
-    throw fail(error instanceof Error ? error.message : String(error), error?.statusCode ?? 500);
-  });
-  return { from: current, to: name };
-}
 
 export async function seedBranchTaskTitle(directory: string, branch: string, rawTitle: string) {
   const title = toTaskTitle(rawTitle);

@@ -4,7 +4,6 @@ import type { StreamPhase } from '../types';
 import { cn } from '@/lib/utils';
 import { isEmptyTextPart } from '../partUtils';
 import { ErrorResponseDetails } from '@/components/chat/ErrorResponseDetails';
-import { SaveProjectPlanDialog } from '@/components/session/SaveProjectPlanDialog';
 import { SimpleMarkdownRenderer } from '../../MarkdownRenderer';
 import { LongErrorText } from '../../LongErrorText';
 import { flattenAssistantTextParts } from '@/lib/messages/messageText';
@@ -32,10 +31,8 @@ import { AssistantTurnFooter } from './AssistantTurnFooter';
 import { ForkMessageDialog } from './ForkMessageDialog';
 import { useAssistantForkAction } from './useAssistantForkAction';
 import { useAssistantImageShare } from './useAssistantImageShare';
-import { useAssistantPlanActions } from './useAssistantPlanActions';
 import { useAssistantRenderedParts } from './useAssistantRenderedParts';
 import { useFooterSheetActions } from './useFooterSheetActions';
-import { useSessionProjectRef } from './useSessionProjectRef';
 import { isCompletedAssistantFinish } from '@/sync/transcript-cut';
 
 const formatTurnDuration = (durationMs: number): string => {
@@ -103,8 +100,6 @@ export const AssistantMessageBody = React.memo(({
     const assistantPlanText = React.useMemo(() => flattenAssistantTextParts(assistantTextParts), [assistantTextParts]);
 
 
-    const canUseProjectPlanActions = !isMobile;
-
 
     const effectiveDirectory = useEffectiveDirectory();
     const transcriptDirectory = useChatTranscriptDirectory();
@@ -119,19 +114,8 @@ export const AssistantMessageBody = React.memo(({
     const hasStopFinish = messageFinish === 'stop';
     const effectiveStreamPhase: StreamPhase = hasStopFinish ? 'completed' : streamPhase;
 
-    const { currentProjectRef } = useSessionProjectRef({ effectiveDirectory, canUseProjectPlanActions });
-
     const hasCopyableText = Boolean(hasTextContent) && !awaitingMessageCompletion;
 
-    const {
-        isPlanDialogOpen,
-        setIsPlanDialogOpen,
-        isPlanDialogMounted,
-        suggestedPlanTitle,
-        isSavingPlan,
-        handleSaveAsPlanClick,
-        handleConfirmSaveAsPlan,
-    } = useAssistantPlanActions({ assistantPlanText, currentProjectRef });
     const { shareTurnAsImage } = useAssistantImageShare({
         messageId,
         messageContentRef,
@@ -211,12 +195,9 @@ export const AssistantMessageBody = React.memo(({
 
     const footerSheetActions = useFooterSheetActions({
         assistantPlanText,
-        canUseProjectPlanActions,
         contextPinPending,
         contextPinned,
-        currentProjectRef,
         extraActions,
-        handleSaveAsPlanClick,
         hasCopyableText,
         isFooterTTSPlaying,
         onCopyFooter,
@@ -264,16 +245,6 @@ export const AssistantMessageBody = React.memo(({
                   readingKey={messageId}
                   canReadAloud={showMessageTTSButtons}
               />
-             {canUseProjectPlanActions && isPlanDialogMounted ? (
-                 <SaveProjectPlanDialog
-                     open={isPlanDialogOpen}
-                     onOpenChange={setIsPlanDialogOpen}
-                     initialTitle={suggestedPlanTitle}
-                     sourceText={assistantPlanText}
-                     saving={isSavingPlan}
-                     onSave={handleConfirmSaveAsPlan}
-                 />
-             ) : null}
              {isForkDialogMounted ? (
                  <ForkMessageDialog
                      open={isForkDialogOpen}

@@ -8,7 +8,7 @@ This module owns Pialo's settings persistence: the instance and profile files, t
 
 - Settings callers that regenerate persisted identity use the strict reader: only ENOENT means first run. Corrupt JSON, non-object content, and I/O errors throw so a transient read failure cannot replace pairing keys and orphan devices.
 - Settings writes replace complete files atomically because Electron and SSH readers can treat a partial JSON read as an empty document and then overwrite the user's settings. Only directories created by the write receive tightened permissions; existing administrator permissions and ACLs remain intact.
-- Project validation preserves entries after permission or transient filesystem failures. Project context reconciliation merges lists by identity across ID changes because a directory move cannot merge two existing `context.json` files; version-1 string conversion stays owned by `project-context`, and the destination wins when both values remain strings.
+- Project validation preserves entries after permission or transient filesystem failures. A project ID change moves the project's storage folder rather than merging it, because a directory move has one destination per project.
 - Project-folder migration also checks raw names that the filesystem can hold because older IDs can still have data there. Orphan recovery uses a unique setup-command match against an otherwise empty canonical project; an orphan's folder is named by its actual raw filename.
 - 旧的通知模板设置保留在文件中，通知使用内置的本地化文案。计划任务工具拆分时保留用户先前关闭控制工具的选择。
 - 旧的会话清理配置（`sessionRetentionOnlyArchived`、`sessionRetentionAction`、`sessionRetentionIncludeInWork`）在首次读取时删除。精简后的自动清理只归档未归档会话，所以原来删除会话或只清理已归档会话的配置把 `autoDeleteEnabled` 迁移为关闭，由用户在会话页重新启用；原来就是自动归档的配置保持启用。

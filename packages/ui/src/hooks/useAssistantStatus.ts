@@ -189,36 +189,7 @@ const PIALO_STATUS = new Map(Object.entries<ToolActionStatus>({
             'schedule.run': 'chat.agentStatus.schedule.run',
         },
     },
-    pialo_web: {
-        fallback: 'chat.agentStatus.browser.use',
-        actions: {
-            'browser.open': 'chat.agentStatus.browser.open',
-            'browser.snapshot': 'chat.agentStatus.browser.read',
-            'browser.inspect': 'chat.agentStatus.browser.inspect',
-            'browser.capture': 'chat.agentStatus.browser.capture',
-            'browser.close': 'chat.agentStatus.browser.close',
-        },
-    },
-    pialo_memory: {
-        fallback: 'chat.agentStatus.memory.check',
-        actions: {
-            'memory.save': 'chat.agentStatus.memory.save',
-            'memory.delete': 'chat.agentStatus.memory.delete',
-        },
-    },
-    pialo_knowledge: {
-        fallback: 'chat.agentStatus.knowledge.check',
-        actions: {
-            'knowledge.save': 'chat.agentStatus.knowledge.update',
-            'knowledge.delete': 'chat.agentStatus.knowledge.update',
-            'knowledge.show': 'chat.agentStatus.knowledge.showPlan',
-        },
-    },
-    pialo_notify: { fallback: 'chat.agentStatus.notify' },
-    pialo_usage: { fallback: 'chat.agentStatus.usage' },
     pialo_render: { fallback: 'chat.agentStatus.render' },
-    pialo_image: { fallback: 'chat.agentStatus.image' },
-    pialo_secret: { fallback: 'chat.agentStatus.secret', actions: { 'secret.run': 'chat.agentStatus.secretRun' } },
 }));
 
 const getPialoStatus = (call: PialoToolCall): AgentStatus => {

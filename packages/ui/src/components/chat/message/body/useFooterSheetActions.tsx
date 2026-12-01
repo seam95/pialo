@@ -8,12 +8,9 @@ export type FooterSheetAction = { id: string; label: string; icon: React.ReactNo
 
 type FooterSheetActionsParams = {
     assistantPlanText: string;
-    canUseProjectPlanActions: boolean;
     contextPinPending: boolean | undefined;
     contextPinned: boolean | undefined;
-    currentProjectRef: unknown;
     extraActions: Array<{ id: string; label: string; icon: React.ReactNode; onSelect: () => void }> | undefined;
-    handleSaveAsPlanClick: () => void;
     hasCopyableText: boolean;
     isFooterTTSPlaying: boolean;
     onCopyFooter: (() => void | boolean | Promise<void | boolean>) | undefined;
@@ -29,12 +26,9 @@ type FooterSheetActionsParams = {
 
 export const useFooterSheetActions = ({
     assistantPlanText,
-    canUseProjectPlanActions,
     contextPinPending,
     contextPinned,
-    currentProjectRef,
     extraActions,
-    handleSaveAsPlanClick,
     hasCopyableText,
     isFooterTTSPlaying,
     onCopyFooter,
@@ -112,15 +106,6 @@ export const useFooterSheetActions = ({
                 },
             });
         }
-        if (canUseProjectPlanActions) {
-            actions.push({
-                id: 'save-as-plan',
-                label: t('chat.messageBody.actions.saveAsPlan'),
-                icon: <Icon name="booklet" className="h-3.5 w-3.5" />,
-                disabled: !hasCopyableText || !currentProjectRef,
-                onSelect: () => { handleSaveAsPlanClick(); },
-            });
-        }
         if (onToggleContextPin && hasCopyableText) {
             actions.push({
                 id: 'pin-context',
@@ -135,5 +120,5 @@ export const useFooterSheetActions = ({
             actions.push({ id: extra.id, label: extra.label, icon: extra.icon, onSelect: extra.onSelect });
         }
         return actions;
-    }, [assistantPlanText, canUseProjectPlanActions, contextPinPending, contextPinned, currentProjectRef, extraActions, handleSaveAsPlanClick, hasCopyableText, isFooterTTSPlaying, onCopyFooter, onCopyLink, onForkFromHere, onSelectMessages, onToggleContextPin, playFooterTTS, shareTurnAsImage, showMessageTTSButtons, stopFooterTTS, t]);
+    }, [assistantPlanText, contextPinPending, contextPinned, extraActions, hasCopyableText, isFooterTTSPlaying, onCopyFooter, onCopyLink, onForkFromHere, onSelectMessages, onToggleContextPin, playFooterTTS, shareTurnAsImage, showMessageTTSButtons, stopFooterTTS, t]);
 };

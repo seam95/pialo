@@ -36,9 +36,9 @@ import { buildSessionSidebarRowModel, PROJECTS_CAPTION_COLLAPSE_KEY, sessionExpa
 import { useSidebarBlockDragStore } from './blockDrag';
 import { resolveSidebarSectionMembership, resolveVisibleSidebarSections } from '../sections/sectionMembership';
 import { buildSidebarWorkFacts } from '../sections/workFacts';
-import { useSidebarLiveFacts, useSidebarPlanSessions, useSidebarSectionsNow } from '../sections/useSidebarLiveFacts';
+import { useSidebarLiveFacts, useSidebarSectionsNow } from '../sections/useSidebarLiveFacts';
 import { useSidebarSectionsUiStore } from '../sections/sectionActions';
-import { DEFAULT_PIN_LIST, sidebarSectionReadsLiveState, sidebarSectionReadsPlans, type SidebarWorkFacts } from '@/lib/sidebarSections';
+import { DEFAULT_PIN_LIST, sidebarSectionReadsLiveState, type SidebarWorkFacts } from '@/lib/sidebarSections';
 import { useRemovingWorktreePaths } from '@/lib/worktrees/worktreeRemovalState';
 import { buildSessionRootIndex, buildSidebarWorkIndex, buildWorktreeArchiveAnchors, isFiledInFolder, isGroupWork, orderInWorkWorks, orderSidebarWorks, type SidebarFolderMembership, type SidebarWorkRef } from '../works/sidebarWorks';
 import { getSessionLifecycleOrderValue } from '@/sync/session-ordering';
@@ -60,7 +60,6 @@ const EMPTY_WORK_ENTRIES: readonly SessionSidebarWorkEntry[] = [];
 const EMPTY_IDS: ReadonlySet<string> = new Set();
 const NO_DRAFTS: readonly SessionDraft[] = [];
 const NO_SESSIONS: readonly Session[] = [];
-const NO_PLAN_PROJECTS: readonly { id: string; path: string }[] = [];
 type ZoneWorks = { pinned: readonly Session[]; pinnedWorktrees: readonly SidebarWorkRef[]; work: readonly SidebarWorkRef[] };
 const EMPTY_ZONE_WORKS: ZoneWorks = { pinned: [], pinnedWorktrees: [], work: [] };
 
@@ -312,22 +311,6 @@ const VisibleSessionProjects: React.FC<SessionProjectCollectionProps> = ({ topol
   const liveFacts = useSidebarLiveFacts(view.isVisible && visibleSections.some((section) => (
     section.kind === 'custom' && section.section.grouping === 'time' && sidebarSectionReadsLiveState(section.section.filter)
   )));
-  const planProjectIds = React.useMemo(() => {
-    if (!view.isVisible) return null;
-    const ids = new Set<string>();
-    for (const section of visibleSections) {
-      if (section.kind !== 'custom' || section.section.grouping !== 'time' || !sidebarSectionReadsPlans(section.section.filter)) continue;
-      const named = section.section.filter.projectIds;
-      if (named.length === 0) return 'all';
-      named.forEach((id) => ids.add(id));
-    }
-    return ids.size > 0 ? ids : null;
-  }, [view.isVisible, visibleSections]);
-  const planProjects = React.useMemo(() => {
-    if (!planProjectIds) return NO_PLAN_PROJECTS;
-    return topology.projects.filter((project) => planProjectIds === 'all' || planProjectIds.has(project.id));
-  }, [planProjectIds, topology.projects]);
-  const planSessionIds = useSidebarPlanSessions(planProjects);
   const sectionsNow = useSidebarSectionsNow(view.isVisible && visibleSections.some((section) => (
     section.kind === 'custom' && section.section.grouping === 'time' && section.section.filter.activity !== 'any'
   )));
@@ -450,7 +433,7 @@ const VisibleSessionProjects: React.FC<SessionProjectCollectionProps> = ({ topol
     return byMember;
   }, [foldersMap, topology.projects]);
   const membership = React.useMemo(() => {
-    const context = { sessionById: collection.sessionById, childrenMap: collection.childrenMap, live: liveFacts, planSessionIds, folderByMember };
+    const context = { sessionById: collection.sessionById, childrenMap: collection.childrenMap, live: liveFacts, folderByMember };
     const factsByKey = new Map<string, SidebarWorkFacts>();
     return resolveSidebarSectionMembership({
       sections: visibleSections,
@@ -467,7 +450,7 @@ const VisibleSessionProjects: React.FC<SessionProjectCollectionProps> = ({ topol
       },
       now: Math.max(sectionsNow, Date.now()),
     });
-  }, [collection.childrenMap, collection.sessionById, folderByMember, liveFacts, planSessionIds, projectIds, sectionCandidates, sectionsNow, visibleSections]);
+  }, [collection.childrenMap, collection.sessionById, folderByMember, liveFacts, projectIds, sectionCandidates, sectionsNow, visibleSections]);
   React.useEffect(() => {
     if (!sectionDraft) return;
     const count = sectionDraft.grouping === 'project'

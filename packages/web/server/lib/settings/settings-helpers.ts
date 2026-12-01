@@ -225,7 +225,7 @@ type BooleanSettingsKey =
   | 'mobileReturnKeySends' | 'isolatedSpacesEnabled'
   | 'showToolFileIcons' | 'collapsibleUserMessages' | 'stickyUserHeader'
   | 'promptNavigatorEnabled' | 'wideChatLayoutEnabled' | 'showSplitAssistantMessageActions' | 'directoryShowHidden'
-  | 'filesViewShowGitignored' | 'responseStyleEnabled' | 'dictationEnabled' | 'dictationAutoSend'
+  | 'filesViewShowGitignored' | 'dictationEnabled' | 'dictationAutoSend'
   | (typeof AGENT_TOOL_BOOLEAN_KEYS)[number];
 
 type StringSettingsKey =
@@ -234,7 +234,7 @@ type StringSettingsKey =
   | 'uiFont' | 'monoFont' | 'customUiFont' | 'customMonoFont' | 'uiFontWeight'
   | 'fileEditorVimMappings' | 'tunnelProvider' | 'tunnelMode' | 'lastSelectedModel'
   | 'pwaAppName' | 'pwaOrientation' | 'mobileKeyboardMode' | 'isolatedSpacesSshHost'
-  | 'terminalShell' | 'openInAppId' | 'globalBehaviorPrompt' | 'responseStylePreset' | 'responseStyleCustomInstructions'
+  | 'terminalShell' | 'openInAppId' | 'globalBehaviorPrompt'
   | 'sttServerUrl' | 'sttModel' | 'sttEndpointPath' | 'sttLocalModel' | 'sttLanguage' | 'sidebarProjectDisplayMode'
   | 'sidebarViewMode' | 'sidebarListSessionGrouping' | 'sidebarGrouping' | 'sidebarProjectSortOrder'
   | 'selectionApprovalText';
@@ -1214,24 +1214,6 @@ export const createSettingsHelpers = (dependencies: SettingsHelpersDependencies)
       const value = candidate.globalBehaviorPrompt;
       if (value.length <= 1024 * 1024) {
         result.globalBehaviorPrompt = value;
-      }
-    }
-
-    if (isBoolean(candidate.responseStyleEnabled)) {
-      result.responseStyleEnabled = candidate.responseStyleEnabled;
-    }
-
-    if (
-      isString(candidate.responseStylePreset) &&
-      ['concise', 'detailed', 'mentor', 'pushback', 'noFiller', 'matchEnergy', 'warmPeer', 'custom'].includes(candidate.responseStylePreset)
-    ) {
-      result.responseStylePreset = candidate.responseStylePreset;
-    }
-
-    if (isString(candidate.responseStyleCustomInstructions)) {
-      const value = candidate.responseStyleCustomInstructions;
-      if (value.length <= 50_000) {
-        result.responseStyleCustomInstructions = value;
       }
     }
 

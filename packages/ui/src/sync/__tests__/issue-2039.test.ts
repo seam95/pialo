@@ -4,7 +4,6 @@ import { nextPermissionMode } from "@/stores/utils/permissionAutoAccept"
 
 const storage = new Map<string, string>()
 const createSessionCalls: Array<{ title?: string; directory: string | null; metadata?: unknown }> = []
-const knowledgeSyncCalls: unknown[][] = []
 const permissionAutoAcceptCalls: Array<[string, string]> = []
 const savedVariantCalls: Array<string | undefined> = []
 const savedAgentModelCalls: Array<[string, string, string, string]> = []
@@ -351,7 +350,6 @@ mock.module("../session-actions", () => ({
 
 mock.module("@/lib/git/branchNameGenerator", () => ({
   generateBranchName: () => "generated-branch",
-  generatedBranchPrefix: (name: string) => (name === "generated-branch" ? "" : null),
 }))
 
 mock.module("@/lib/pialoConfig", () => ({
@@ -387,14 +385,6 @@ mock.module("@/lib/worktrees/worktreeCreate", () => ({
       label: "generated-branch",
     }
   },
-}))
-
-mock.module("@/lib/sessionKnowledgeApi", () => ({
-  syncSessionKnowledge: async (...args: unknown[]) => {
-    knowledgeSyncCalls.push(args)
-  },
-  fetchSessionKnowledgeSummary: async () => null,
-  setSessionProjectContextPin: async () => null,
 }))
 
 const { materializeOpenDraftSession, useSessionUIStore } = await import("../session-ui-store")
@@ -703,30 +693,6 @@ describe("issue 2039 draft auto-accept", () => {
     expect(result).toBeNull()
     expect(createSessionCalls).toHaveLength(0)
     expect(permissionAutoAcceptCalls).toHaveLength(0)
-  })
-
-  test("transfers draft project context pins only to the session it creates", async () => {
-    useSessionUIStore.getState().openNewSessionDraft({
-      projectContextPins: { notes: ["note-a"], plans: [] },
-    })
-    useSessionUIStore.getState().setDraftProjectContextPin("plan", "plan-a", true)
-
-    const first = await materializeOpenDraftSession({ providerID: "provider", modelID: "model" })
-
-    expect(createSessionCalls[0]?.metadata).toBe(undefined)
-    expect(knowledgeSyncCalls).toHaveLength(1)
-    expect(knowledgeSyncCalls[0]?.[0]).toBe(first?.directory)
-    expect(knowledgeSyncCalls[0]?.[1]).toBe("ses_issue_2039")
-    expect(knowledgeSyncCalls[0]?.[2]).toBe(undefined)
-    expect(typeof knowledgeSyncCalls[0]?.[3]).toBe("string")
-    expect(knowledgeSyncCalls[0]?.[4]).toEqual({ notes: ["note-a"], plans: ["plan-a"] })
-    expect(useSessionUIStore.getState().newSessionDraft.projectContextPins).toBe(undefined)
-
-    useSessionUIStore.getState().openNewSessionDraft()
-    await materializeOpenDraftSession({ providerID: "provider", modelID: "model" })
-
-    expect(createSessionCalls[1]?.metadata).toBe(undefined)
-    expect(knowledgeSyncCalls).toHaveLength(1)
   })
 
   test("uses the server-authoritative directory after worktree session creation", async () => {

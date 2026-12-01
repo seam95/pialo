@@ -25,7 +25,6 @@ import type {
 } from '@/lib/api/types';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { useSessionWorktreeStore } from '@/sync/session-worktree-store';
-import { generatedBranchPrefix } from '@/lib/git/branchNameGenerator';
 
 type WorktreeListEntry = {
   path?: string;
@@ -265,11 +264,6 @@ const toCreatePayload = (args: {
   if (args.expectedRevision) payload.expectedRevision = args.expectedRevision;
   if (args.returnAfterDirectoryCreated) payload.returnAfterDirectoryCreated = true;
   if (args.taskTitle?.trim()) payload.taskTitle = args.taskTitle.trim();
-  const generatedPrefix = mode === 'new' && branchName ? generatedBranchPrefix(branchName) : null;
-  if (generatedPrefix !== null) {
-    payload.generatedBranchName = branchName;
-    if (generatedPrefix) payload.generatedBranchPrefix = generatedPrefix;
-  }
   return payload;
 };
 

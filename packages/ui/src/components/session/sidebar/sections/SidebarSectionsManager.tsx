@@ -29,7 +29,6 @@ import {
   hasSidebarSectionConditions,
   SIDEBAR_SECTION_ACTIVITY,
   SIDEBAR_SECTION_KINDS,
-  SIDEBAR_SECTION_LINKS,
   SIDEBAR_SECTION_NAME_MAX,
   SIDEBAR_SECTION_PHRASES_MAX,
   SIDEBAR_SECTION_TEXT_MAX,
@@ -101,9 +100,6 @@ const KIND_KEY = {
   worktree: 'sessions.sidebar.sections.kind.worktree',
   scheduled: 'sessions.sidebar.sections.kind.scheduled',
 } as const satisfies Record<SidebarSectionFilter['kinds'][number], I18nKey>;
-const LINK_KEY = {
-  plan: 'sessions.sidebar.sections.link.plan',
-} as const satisfies Record<SidebarSectionFilter['links'][number], I18nKey>;
 const ACTIVITY_KEY = {
   any: 'sessions.sidebar.sections.activity.any',
   today: 'sessions.sidebar.sections.activity.today',
@@ -325,7 +321,7 @@ const SectionRow: React.FC<{ entry: SidebarSectionEntry }> = ({ entry }) => {
   );
 };
 
-type ConditionCategory = 'text' | 'states' | 'work' | 'pins' | 'kinds' | 'links' | 'projectIds' | 'folders' | 'activity';
+type ConditionCategory = 'text' | 'states' | 'work' | 'pins' | 'kinds' | 'projectIds' | 'folders' | 'activity';
 type ConditionOption = { value: string; label: string };
 
 const CATEGORY_KEY = {
@@ -334,13 +330,12 @@ const CATEGORY_KEY = {
   work: 'sessions.sidebar.sections.category.work',
   pins: 'sessions.sidebar.sections.category.pins',
   kinds: 'sessions.sidebar.sections.category.kind',
-  links: 'sessions.sidebar.sections.category.links',
   projectIds: 'sessions.sidebar.sections.category.projects',
   folders: 'sessions.sidebar.sections.category.folders',
   activity: 'sessions.sidebar.sections.category.activity',
 } as const satisfies Record<ConditionCategory, I18nKey>;
 
-const TIME_CATEGORIES: readonly ConditionCategory[] = ['text', 'states', 'work', 'pins', 'kinds', 'links', 'projectIds', 'folders', 'activity'];
+const TIME_CATEGORIES: readonly ConditionCategory[] = ['text', 'states', 'work', 'pins', 'kinds', 'projectIds', 'folders', 'activity'];
 
 const conditionValues = (filter: SidebarSectionFilter, category: ConditionCategory): readonly string[] => {
   if (category === 'activity') return filter.activity === 'any' ? [] : [filter.activity];
@@ -364,10 +359,6 @@ const toggleCondition = (filter: SidebarSectionFilter, category: Exclude<Conditi
   if (category === 'kinds') {
     const kind = SIDEBAR_SECTION_KINDS.find((entry) => entry === value);
     return kind ? { ...filter, kinds: toggleIn(filter.kinds, kind) } : filter;
-  }
-  if (category === 'links') {
-    const link = SIDEBAR_SECTION_LINKS.find((entry) => entry === value);
-    return link ? { ...filter, links: toggleIn(filter.links, link) } : filter;
   }
   return { ...filter, [category]: toggleIn(filter[category], value) };
 };
@@ -395,7 +386,6 @@ const SectionEditor: React.FC<{ draft: CustomSidebarSection }> = ({ draft }) => 
       case 'work': return SIDEBAR_SECTION_WORK_STATES.map((value) => ({ value, label: t(WORK_KEY[value]) }));
       case 'pins': return [{ value: DEFAULT_PIN_LIST, label: t('sessions.sidebar.activity.pinnedTitle') }, ...pinLists.map((list) => ({ value: list.id, label: list.name }))];
       case 'kinds': return SIDEBAR_SECTION_KINDS.map((value) => ({ value, label: t(KIND_KEY[value]) }));
-      case 'links': return SIDEBAR_SECTION_LINKS.map((value) => ({ value, label: t(LINK_KEY[value]) }));
       case 'projectIds': return projects.map((project) => ({ value: project.id, label: projectLabelOf(project) }));
       case 'folders': return projects.flatMap((project) => (foldersMap[normalizePath(project.path) ?? ''] ?? [])
         .filter((folder) => !folder.parentId)

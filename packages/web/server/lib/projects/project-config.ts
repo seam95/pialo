@@ -8,15 +8,12 @@ import type { promises as fsPromises } from 'node:fs';
 import { withFileLock } from '../shared/file-lock.js';
 import type { PlatformPath } from 'node:path';
 import type { JsonObject, JsonValue } from '../shared/json-values.js';
-import type { StorageSwitch } from '../project-context/contracts.js';
 import type { DiscoveredLoop, LoopDefinition } from '../scheduled-tasks/loops.js';
 import type { ScheduledTask, ScheduledTaskConfig, ScheduledTaskExecution, ScheduledTaskInput, ScheduledTaskSchedule, ScheduledTaskState, ScheduledTaskStatePatch, ScheduledTaskStatus, ScheduledTaskStore, ScheduledWorktreeCleanup, SharedProjectDocument, SharedProjectRead } from './contracts.js';
 
 import { projectConfigFileStemOf, projectPathFromId } from './project-id.js';
 import {
-  DEFAULT_PLANS_DIR,
   EMPTY_SHARED_PROJECT_CONFIG,
-  NOTES_TODOS_RELATIVE_PATH,
   SHARED_CONFIG_RELATIVE_PATH,
   SHARED_SETUP_KEYS,
   applySharedProjectSetupPatch,
@@ -55,7 +52,6 @@ export interface ProjectConfigDependencies {
   path: PlatformPath;
   projectsDirPath: string;
   createTaskID?: () => string;
-  switchNotesTodosStorage?: (projectID: string, change: StorageSwitch) => Promise<void>;
 }
 
 interface NormalizeTaskOptions {
@@ -469,7 +465,6 @@ export const createProjectConfigRuntime = (deps: ProjectConfigDependencies) => {
     path,
     projectsDirPath,
     createTaskID,
-    switchNotesTodosStorage,
   } = deps;
 
   const taskIDFactory = isTaskFactory(createTaskID)
@@ -1050,12 +1045,7 @@ export const createProjectConfigRuntime = (deps: ProjectConfigDependencies) => {
         if (value === undefined) delete merged[key];
       }
       const commit = () => writeRawProjectConfigToDisk(projectID, merged);
-      const enabled = merged.notesTodosInRepository === true;
-      if ((existing.notesTodosInRepository === true) !== enabled && switchNotesTodosStorage && projectID !== undefined) {
-        await switchNotesTodosStorage(projectID, { enabled, file: notesTodosFileOf(projectID, merged), commit });
-      } else {
-        await commit();
-      }
+      await commit();
       return mergedProjectSetupOf(projectID, merged);
     });
   };
@@ -1108,45 +1098,12 @@ export const createProjectConfigRuntime = (deps: ProjectConfigDependencies) => {
     });
   };
 
-  const resolveSharedPlansDir = async (projectID: string) => {
-    const personalRaw = await readRawProjectConfigFromDisk(projectID);
-    const projectPath = projectPathOf(projectID, personalRaw);
-    if (!projectPath) return null;
-    const shared = await readSharedProjectConfig(projectID, personalRaw);
-    const relative = shared.status === 'ok' && shared.config.plansDir ? shared.config.plansDir : DEFAULT_PLANS_DIR;
-    let directory = projectPath;
-    for (const segment of relative.split('/')) {
-      directory = path.join(directory, segment);
-      const stats = await fsPromises.lstat(directory).catch((error) => {
-        if (hasReadableErrorFields(error) && error.code === 'ENOENT') return null;
-        throw error;
-      });
-      if (stats && !stats.isDirectory()) throw new Error('Shared plans must stay inside the project checkout');
-    }
-    return directory;
-  };
-
-  const notesTodosFileOf = (projectID: string | undefined, personalRaw: SharedProjectDocument) => {
-    const projectPath = projectPathOf(projectID, personalRaw);
-    return projectPath ? path.join(projectPath, ...NOTES_TODOS_RELATIVE_PATH.split('/')) : null;
-  };
-
-  const resolveNotesTodosFile = async (projectID: string) => {
-    const personalRaw = await readRawProjectConfigFromDisk(projectID);
-    if (personalRaw.notesTodosInRepository !== true) return null;
-    const file = notesTodosFileOf(projectID, personalRaw);
-    if (!file) throw new Error('project checkout not found');
-    return file;
-  };
-
   return {
     readProjectSetup,
     updateProjectSetup,
     updateSharedProjectSetup,
     readSharedProjectFile,
     updateSharedProjectEntry,
-    resolveSharedPlansDir,
-    resolveNotesTodosFile,
     listScheduledTasks,
     listScheduledWorktreeCleanups,
     saveScheduledWorktreeCleanup,

@@ -26,7 +26,6 @@ import { buildBtwTabDedupeKey, buildContextPanelTabID } from '@/stores/ui/contex
 import { getModeLabel, getTabLabel } from './contextPanelTabLabels';
 import { ChatTabIcon, PiSubagentTabIcon } from './contextPanelChatTabIcons';
 import { usePiSubagentTabMetaMap } from '@/hooks/usePiSubagentTabMetaMap';
-import { ProjectContextPanel } from './RightSidebarTabs';
 import { SubagentsPanel } from '@/components/chat/subagents/SubagentsPanel';
 import { useEffectiveDirectory } from '@/hooks/useEffectiveDirectory';
 import { useContextPanelSessionScope } from '@/hooks/useContextPanelSession';
@@ -104,10 +103,6 @@ const getTabIcon = (
     return <DiffViewIcon className="h-3.5 w-3.5" />;
   }
 
-  if (tab.mode === 'notes') {
-    return <Icon name="sticky-note" className="h-3.5 w-3.5" />;
-  }
-
   if (tab.mode === 'chat' || tab.mode === 'subagents') {
     if (tab.mode === 'subagents' && isContextPanelSummaryTab({ mode: 'subagents', dedupeKey: tab.dedupeKey ?? '' })) {
       return <Icon name="ai-agent" className="h-3.5 w-3.5" />;
@@ -164,7 +159,7 @@ const HEADER_DRAG_DISTANCE_PX = 8;
 const HEADER_DRAG_EXCLUDED = 'button, a, input, textarea, select, label, [role="button"], [role="tab"], [role="combobox"], [role="switch"], [role="slider"], [data-sortable-tab-id], [contenteditable="true"]';
 
 const isRemountedSurface = (mode: ContextPanelMode): boolean => (
-  mode === 'context' || mode === 'git' || mode === 'notes'
+  mode === 'context' || mode === 'git'
 );
 
 const CONTEXT_PANEL_DEFAULT_HEIGHT = 320;
@@ -581,8 +576,6 @@ export const ContextPanel: React.FC<{ zone?: ContextZone }> = ({ zone = 'right' 
         ? <ContextPanelHeaderSlotProvider value={headerSlotEl}><ContextPanelContent /></ContextPanelHeaderSlotProvider>
         : activeTab?.mode === 'git'
             ? <React.Suspense fallback={null}><ContextPanelHeaderSlotProvider value={headerSlotEl}><GitView isActive={isOpen} /></ContextPanelHeaderSlotProvider></React.Suspense>
-            : activeTab?.mode === 'notes'
-                ? <ContextPanelHeaderSlotProvider value={headerSlotEl}><ProjectContextPanel visible={isOpen} /></ContextPanelHeaderSlotProvider>
         : null;
 
   const isFileTabActive = activeTab?.mode === 'file';

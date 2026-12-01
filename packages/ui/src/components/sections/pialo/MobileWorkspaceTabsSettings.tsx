@@ -10,7 +10,6 @@ const TAB_LABEL_KEYS = {
   changes: 'mobile.menu.git',
   files: 'mobile.menu.files',
   terminal: 'mobile.menu.terminal',
-  notes: 'contextRail.surface.notes',
 } satisfies Record<BuiltInMobileWorkspaceTab, I18nKey>;
 
 export const MobileWorkspaceTabsSettings: React.FC = () => {

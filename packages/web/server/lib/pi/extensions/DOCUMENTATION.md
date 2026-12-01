@@ -4,9 +4,8 @@
 
 | 文件 | 职责 |
 |---|---|
-| `knowledge.ts` | `pialo_knowledge` 工具：读写项目的 Notes、Backlog Todos 与 Markdown Plans，并把计划打开到已连接的窗口。 |
 | `schedule.ts` | `pialo_schedule` 工具：列出、创建、更新、删除和运行项目计划任务，按 `agentScheduleToolEnabled` 门控。 |
-| `tool-setting-gate.ts` | 按设置开关撤下和恢复一个扩展的工具。`knowledge.ts` 和会话 Todo 扩展共用。 |
+| `tool-setting-gate.ts` | 按设置开关撤下和恢复一个扩展的工具。计划任务、后台命令、渲染和会话 Todo 扩展共用。 |
 | `todos.ts` | 会话 Todo 扩展：注册 `TodoWrite`，按 `agentTodosToolEnabled` 门控，在 10 轮未调用时提醒，在压缩后保留活跃待办，并在分支切换时同步列表。工具与存储见 `../todos/DOCUMENTATION.md`。 |
 | `render.ts` | `pialo_render` 工具：在聊天里原地绘制 HTML 沙盒页或 `openui-lang` 交互页，支持纯展示、阻塞等待（`awaitAnswer`）和稍后回答（`answerLater`），按 `agentRenderToolEnabled` 门控。 |
 | `delegation.ts` | 角色限制工厂：角色工具上限（回合开始时收窄激活集，在 `tool_call` 拒绝超限调用）与隐藏任务的 `max_turns`。 |
@@ -14,29 +13,11 @@
 | `subsessions.ts` | 可见子会话扩展：按开关注册 `start_session`、`hand_off_to_session`、`dismiss_task` 与同家族 `session_list` / `session_read` / `session_send`；顶层会话注入静态的 “Starting other sessions” 提示词，未解绑子会话注入静态的 “You are a session started from another session” 提示词，并在 `context` 钩子注入家族花名册与待读备注。子会话自身不注册创建与移交类工具。 |
 | `write-diff.ts` | `write` 工具差异扩展：在 `tool_call` 读取写入前的文本快照，在 `tool_result` 生成标准 unified patch 或 0/0 结构化计数挂到 `details`，供聊天工具行与回合变更文件卡片使用。 |
 
-## 所有权
+## 工具门控的不变式
 
-`knowledge.ts` 拥有工具的参数 Schema、参数校验、结果信封和工具描述。计划与待办的存储、校验和变更通知归 `../project-context`，本模块只调用它的运行时方法。置顶知识的读取归 `../session-knowledge`，本模块只负责把它注入模型请求。
-
-## `pialo_knowledge` 的结果信封
-
-每次调用都在 `content[0].text` 和 `details` 里给出同一份信封。
-
-- 成功：`{ ok: true, action: 'knowledge.<action>', data }`。
-- 失败：`isError: true`，信封为 `{ ok: false, action: 'knowledge.<action>', error }`。
-
-聊天界面的工具卡片按 `action` 渲染，摘要里的动作名也来自这里。参数校验失败时，`action` 取调用方写的值；写不出合法值时回退到 `knowledge.list`。
-
-## 不变式
-
-- **参数保持平铺。** 工具的参数是顶层字段，不是嵌套对象。模型已有的调用方式继续有效。
-- **每个调用先读设置。** `isEnabled` 返回 `false` 时，任何动作都返回错误，并且不触碰存储和窗口。`before_agent_start` 只决定模型能否看到工具，`execute` 里的这次检查拦截开关关闭前已排入的调用。
-- **设置关闭不影响置顶知识。** 置顶上下文照常注入模型请求。
 - **工具门控只在工具集必须变化时调用 `setActiveTools`。** Pi 在每次停用工具的 loadout 变更后丢弃从 transcript 恢复的工具，所以同一状态下重复应用会丢掉这些工具。
 - **门控只恢复自己撤下的工具。** 撤下时把工具名写进 `<entryType>` 自定义条目。恢复时读取当前分支上最近一条该类型记录，跳过已不再注册的工具。
 - **设置开启时，一条非空记录一定会被清空。** 无论这次有没有改动工具集，门控都写一条空记录。会话重开会把已注册的工具全部激活，这时记录里没有任何需要恢复的项；不清理的话，分支上会留下一条与实际工具集矛盾的记录，并且每个回合都被重新读取。
-- **置顶正文不进 transcript。** `before_agent_start` 返回 `{ systemPrompt }` 覆盖值。Pi 只把结构化 `sections` 写进会话文件，覆盖值只用于发给模型的请求。
-
 ## 子智能体与子会话扩展的不变式
 
 - **开关在每次加载时重新读取。** 子智能体插件关闭时扩展不注册工具，也不拼委派说明。`start_session` 只在子会话插件开启且当前会话不是子会话时注册。已注册的工具在每次执行前再读一次开关，关闭前的排队调用不会产生副作用。
@@ -97,7 +78,7 @@
 
 ## 计划任务与后台命令的门控不变式
 
-`schedule.ts` 和 `../background-commands.ts` 跟 `knowledge.ts`、`todos.ts`、`render.ts` 用同一套门控：`before_agent_start` 调用 `applyToolSettingGate` 撤下或恢复工具，`execute` 开头再读一次设置。两个扩展的 `isEnabled` 都是可选依赖，未提供时视为开启。
+`schedule.ts`、`../background-commands.ts` 和 `todos.ts`、`render.ts` 用同一套门控：`before_agent_start` 调用 `applyToolSettingGate` 撤下或恢复工具，`execute` 开头再读一次设置。扩展的 `isEnabled` 都是可选依赖，未提供时视为开启。
 
 - **门控失败不阻断对话。** `before_agent_start` 里读设置抛错只记一条 warn 日志，事件照常继续；`execute` 里读设置抛错则返回错误结果，不留下未捕获的 rejection。两条日志各用自己的前缀（`[pi-schedule]`、宿主通用前缀），便于从日志里分出是哪一个扩展。
 - **后台命令的门控只管模型侧。** 关闭后模型看不到也调不了 `background_command`，但已经启动的进程照常被跟踪：`snapshot`、`output`、`stop`、`dispose` 和 `shutdownAll` 不读设置，界面仍能查看输出、手动停止，会话销毁和服务退出时按原有超时回收进程。

@@ -10,7 +10,7 @@ const session = (metadata: Session['metadata']): Session => ({
 
 const factsFor = (record: Session) => buildSidebarWorkFacts(
   { kind: 'session', key: 'session:s1', projectId: 'p', rootSessionId: 's1' },
-  { sessionById: new Map([['s1', record]]), childrenMap: new Map(), live: EMPTY_SIDEBAR_LIVE_FACTS, planSessionIds: new Set(), folderByMember: new Map([['s1', { folderId: 'folder', projectId: 'p' }]]) },
+  { sessionById: new Map([['s1', record]]), childrenMap: new Map(), live: EMPTY_SIDEBAR_LIVE_FACTS, folderByMember: new Map([['s1', { folderId: 'folder', projectId: 'p' }]]) },
 );
 
 describe('buildSidebarWorkFacts', () => {

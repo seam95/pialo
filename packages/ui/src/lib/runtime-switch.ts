@@ -132,7 +132,6 @@ export const captureRuntimeInstance = (): (() => boolean) => {
   return () => generation === instanceGeneration && runtimeKey === getRuntimeKey();
 };
 
-export const getRuntimeInstanceGeneration = (): number => instanceGeneration;
 export const getRuntimeEndpointGeneration = (): number => endpointGeneration;
 
 export const initializeRuntimeEndpoint = (options: { apiBaseUrl?: string | null; runtimeKey?: string | null } = {}): void => {

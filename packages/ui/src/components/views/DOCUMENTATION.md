@@ -213,8 +213,7 @@ costs Chrome a 200 to 300 ms frame whenever an accessibility client is on,
 on every panel close and every switch away from the file surface; both must
 happen in one commit, so the editor is never hidden while attached.
 `CodeMirrorEditor` reconfigures only the compartments whose input changed,
-so `FilesView` and `PlanView` keep their line-number config's identity across
-renders.
+so `FilesView` keeps its line-number config's identity across renders.
 
 The go-to-line field takes focus in its opening layout effect. Deferring that
 handoff to an animation frame leaves the closing toolbar menu focused: fast
@@ -223,8 +222,7 @@ field before the jump.
 
 ## Selecting lines for a comment
 
-In `FilesView` and `PlanView` a press on a line number starts a line range for
-a comment, Shift+press extends it, and a press on the only selected line
+In `FilesView` a press on a line number starts a line range for a comment, Shift+press extends it, and a press on the only selected line
 clears it. `comments/useLineNumberDragSelection.ts` owns this for both, with
 the gutter config they pass to the editor. After the press the drag is
 followed on the window: the range ends at the line at the pointer's height

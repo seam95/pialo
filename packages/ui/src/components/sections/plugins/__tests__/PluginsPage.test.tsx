@@ -279,13 +279,13 @@ describe('PluginsPage', () => {
 
   const isDisabled = (element: HTMLElement): boolean => element.matches('[disabled], [aria-disabled="true"], [data-disabled]');
 
-  test('shows all nine built-in plugins and user local plugins without a project', async () => {
+  test('shows every built-in plugin and the user local plugins without a project', async () => {
     await setup({ directory: null, catalog: catalogOf([], [...builtinCatalog().extensions, localPlugin()]) });
     const container = await render();
     await settle();
 
     expect(container.querySelector('[aria-label="Switch project"]')).toBeNull();
-    for (const title of ['Subagents', 'Subsessions', 'Code Mode', 'Tool search', 'Project knowledge', 'Session todos', 'Page rendering', 'Scheduled tasks', 'Background commands']) {
+    for (const title of ['Subagents', 'Subsessions', 'Code Mode', 'Tool search', 'Session todos', 'Page rendering', 'Scheduled tasks', 'Background commands']) {
       expect(container.textContent).toContain(title);
     }
     expect(container.textContent).toContain('Built-in plugins');
@@ -313,7 +313,7 @@ describe('PluginsPage', () => {
     const container = await render();
     await settle();
 
-    for (const label of ['Enable tool search', 'Enable Code Mode', 'Enable project knowledge', 'Enable session todos', 'Enable page rendering', 'Enable scheduled tasks', 'Enable background commands']) {
+    for (const label of ['Enable tool search', 'Enable Code Mode', 'Enable session todos', 'Enable page rendering', 'Enable scheduled tasks', 'Enable background commands']) {
       await act(async () => { switchFor(container, label).click(); });
       await settle();
     }
@@ -322,7 +322,6 @@ describe('PluginsPage', () => {
     expect(update).toHaveBeenCalled();
     expect(update.mock.calls[0]).toEqual([{ codemodeEnabled: false }]);
     const state = useUIStore.getState();
-    expect(state.agentKnowledgeToolEnabled).toBe(false);
     expect(state.agentTodosToolEnabled).toBe(false);
     expect(state.agentRenderToolEnabled).toBe(false);
     expect(state.agentScheduleToolEnabled).toBe(false);
@@ -396,28 +395,14 @@ describe('PluginsPage', () => {
     expect(client.setResourceEnabled).toHaveBeenCalledTimes(1);
   });
 
-  test('opens agent roles and the project knowledge repository from the built-in cards', async () => {
+  test('opens agent roles from the built-in cards', async () => {
     await setup({ directory: '/repo/alpha', catalog: builtinCatalog() });
     const { useUIStore } = await import('@/stores/useUIStore');
     const container = await render();
     await settle();
 
-    await act(async () => { button(container, 'Manage agent roles').click(); });
+    await act(async () => { button(container, 'Manage subagents').click(); });
     expect(useUIStore.getState().settingsJumpRequest).toEqual({ page: 'agents', itemId: null });
-
-    await act(async () => { button(container, 'Project notes and plans directory').click(); });
-    expect(useUIStore.getState().settingsJumpRequest).toEqual({ page: 'projects', itemId: 'projects.notes-todos.repository' });
-    expect(useUIStore.getState().settingsProjectsSelectedId).toBe('alpha');
-  });
-
-  test('opens the projects page without an anchor when no project is open', async () => {
-    await setup({ directory: null, catalog: builtinCatalog() });
-    const { useUIStore } = await import('@/stores/useUIStore');
-    const container = await render();
-    await settle();
-
-    await act(async () => { button(container, 'Project notes and plans directory').click(); });
-    expect(useUIStore.getState().settingsJumpRequest).toEqual({ page: 'projects', itemId: null });
   });
 
   test('counts and filters across both sections', async () => {
@@ -426,8 +411,8 @@ describe('PluginsPage', () => {
     await settle();
 
     expect(container.querySelector('[aria-label="Switch project"]')).toBeNull();
-    expect(button(container, 'All 11')).toBeDefined();
-    expect(button(container, 'Built-in 9')).toBeDefined();
+    expect(button(container, 'All 10')).toBeDefined();
+    expect(button(container, 'Built-in 8')).toBeDefined();
     expect(button(container, 'User 1')).toBeDefined();
     expect(button(container, 'Project 1')).toBeDefined();
 
@@ -436,11 +421,11 @@ describe('PluginsPage', () => {
     expect(container.textContent).not.toContain('npm:alpha');
     expect(container.textContent).not.toContain('Built-in plugins');
 
-    await act(async () => { button(container, 'Built-in 9').click(); });
+    await act(async () => { button(container, 'Built-in 8').click(); });
     expect(container.textContent).toContain('Subagents');
     expect(container.textContent).not.toContain('npm:beta');
 
-    await act(async () => { button(container, 'All 11').click(); });
+    await act(async () => { button(container, 'All 10').click(); });
     await search(container, 'beta');
     expect(container.textContent).toContain('npm:beta');
     expect(container.textContent).not.toContain('npm:alpha');
@@ -474,7 +459,7 @@ describe('PluginsPage', () => {
     expect(container.querySelector('[aria-label="Enable Code Mode"]')).toBeNull();
     expect(container.querySelector('[data-settings-item="plugins.builtin"]')).toBeNull();
 
-    await act(async () => { button(container, 'Built-in 9').click(); });
+    await act(async () => { button(container, 'Built-in 8').click(); });
     await search(container, 'npm:alpha');
     expect(container.textContent).toContain('No plugins match "npm:alpha".');
     expect(container.querySelector('[aria-label="Enable npm:alpha"]')).toBeNull();
@@ -790,7 +775,7 @@ describe('PluginsPage', () => {
     expect(container.textContent).toContain('npm:alpha');
     expect(container.textContent).not.toContain('npm:beta');
 
-    await act(async () => { button(container, 'All 11').click(); });
+    await act(async () => { button(container, 'All 10').click(); });
     const search = container.querySelector<HTMLInputElement>('input[placeholder="Search plugins"]');
     if (!search) throw new Error('Missing package search');
     const setValue = Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, 'value')?.set;

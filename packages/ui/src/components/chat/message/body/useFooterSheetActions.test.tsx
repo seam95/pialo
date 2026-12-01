@@ -8,12 +8,9 @@ import { useFooterSheetActions } from './useFooterSheetActions';
 const Probe = ({ onForkFromHere }: { onForkFromHere?: () => void }) => {
   const actions = useFooterSheetActions({
     assistantPlanText: '',
-    canUseProjectPlanActions: false,
     contextPinPending: undefined,
     contextPinned: undefined,
-    currentProjectRef: null,
     extraActions: undefined,
-    handleSaveAsPlanClick: () => undefined,
     hasCopyableText: true,
     isFooterTTSPlaying: false,
     onCopyFooter: () => undefined,

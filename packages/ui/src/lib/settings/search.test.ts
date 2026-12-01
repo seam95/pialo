@@ -227,15 +227,15 @@ describe('settings search', () => {
     expect(plugins.some((entry) => entry.id === 'plugins.extensions')).toBe(false);
     for (const id of [
       'plugins.subagents', 'plugins.subsessions', 'plugins.subsessions.newTaskPrompt', 'plugins.codemode',
-      'plugins.toolSearch', 'plugins.knowledge', 'plugins.todos', 'plugins.render', 'plugins.schedule', 'plugins.backgroundCommands',
+      'plugins.toolSearch', 'plugins.todos', 'plugins.render', 'plugins.schedule', 'plugins.backgroundCommands',
     ]) {
       expect(plugins.some((entry) => entry.id === id && entry.page === 'plugins')).toBe(true);
     }
     expect(plugins.every((entry) => entry.page === 'plugins')).toBe(true);
 
-    const toolNames = ['codemode', 'tool_search', 'pialo_knowledge', 'TodoWrite', 'pialo_render', 'pialo_schedule', 'background_command']
+    const toolNames = ['codemode', 'tool_search', 'TodoWrite', 'pialo_render', 'pialo_schedule', 'background_command']
       .flatMap((query) => ids(query));
-    for (const id of ['plugins.codemode', 'plugins.toolSearch', 'plugins.knowledge', 'plugins.todos', 'plugins.render', 'plugins.schedule', 'plugins.backgroundCommands']) {
+    for (const id of ['plugins.codemode', 'plugins.toolSearch', 'plugins.todos', 'plugins.render', 'plugins.schedule', 'plugins.backgroundCommands']) {
       expect(toolNames.some((entry) => entry.id === id)).toBe(true);
     }
     expect(ids('builtin plugins').some((entry) => entry.id === 'plugins.subsessions')).toBe(true);

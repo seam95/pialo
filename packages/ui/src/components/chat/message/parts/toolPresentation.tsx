@@ -82,35 +82,11 @@ export const getToolIcon = (toolName: string) => {
     if (tool === 'cloudflare' || tool.startsWith('cloudflare_') || tool === 'claudflare' || tool.startsWith('claudflare_')) {
         return <Icon name="cloudflare" className={iconClass} />;
     }
-    if (tool === 'pialo_web') {
-        return <Icon name="global" className={iconClass} />;
-    }
     if (tool === 'pialo_schedule') {
         return <Icon name="calendar-schedule" className={iconClass} />;
     }
-    if (tool === 'pialo_notify') {
-        return <Icon name="notification-3" className={iconClass} />;
-    }
-    if (tool === 'pialo_usage') {
-        return <Icon name="bar-chart-2" className={iconClass} />;
-    }
     if (tool === 'pialo_render') {
         return <Icon name="bar-chart-box" className={iconClass} />;
-    }
-    if (tool === 'pialo_image') {
-        return <Icon name="image" className={iconClass} />;
-    }
-    if (tool === 'pialo_secret') {
-        return <Icon name="shield-keyhole" className={iconClass} />;
-    }
-    if (tool === 'pialo_knowledge') {
-        return <Icon name="sticky-note" className={iconClass} />;
-    }
-    if (tool === 'pialo_memory') {
-        return <Icon name="brain-4" className={iconClass} />;
-    }
-    if (tool === 'pialo_workflow') {
-        return <Icon name="flow-chart" className={iconClass} />;
     }
     if (tool === 'question') {
         return <Icon name="survey" className={iconClass} />;

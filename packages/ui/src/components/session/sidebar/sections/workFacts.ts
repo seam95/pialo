@@ -37,8 +37,6 @@ const recordFacts = (session: Session): SessionRecordFacts => {
   return facts;
 };
 
-type SidebarPlanFacts = ReadonlySet<string>;
-
 export const EMPTY_SIDEBAR_LIVE_FACTS: SidebarLiveFacts = {
   activeIds: new Set(), blockingIds: new Set(), unreadIds: new Set(), failedIds: new Set(),
 };
@@ -47,7 +45,6 @@ type FactsContext = {
   sessionById: ReadonlyMap<string, Session>;
   childrenMap: ReadonlyMap<string, readonly Session[]>;
   live: SidebarLiveFacts;
-  planSessionIds: SidebarPlanFacts;
   folderByMember: ReadonlyMap<string, SidebarFolderMembership>;
 };
 
@@ -100,7 +97,6 @@ export const buildSidebarWorkFacts = (ref: SidebarWorkRef, context: FactsContext
     unread: top.some((session) => context.live.unreadIds.has(session.id)),
     failed: top.some((session) => context.live.failedIds.has(session.id)),
     looksDone: topFacts.some((facts) => facts.looksDone),
-    hasPlan: all.some((session) => context.planSessionIds.has(session.id)),
     lastActivityAt: all.reduce((latest, session) => Math.max(latest, session.time.updated), 0),
     texts: [
       ...top.map((session) => session.title ?? ''),

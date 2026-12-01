@@ -83,8 +83,7 @@ describe('settings helpers', () => {
       agentMemoryFeatureAvailable: true, agentWorkflowFeatureAvailable: true, routingFeatureAvailable: true,
     };
     const active = {
-      agentControlToolEnabled: false, agentScheduleToolEnabled: true, agentKnowledgeToolEnabled: false,
-      agentTerminalToolEnabled: true, agentNotifyToolEnabled: false, agentTodosToolEnabled: false,
+      agentScheduleToolEnabled: true, agentTodosToolEnabled: false,
       agentRenderToolEnabled: true, agentBackgroundCommandsToolEnabled: false,
     };
     expect(helpers.sanitizeSettingsUpdate({ ...removed, ...active })).toEqual(active);
@@ -824,7 +823,7 @@ describe('settings registry gate', () => {
     desktopLanAccessEnabled: true, desktopKeepAwakeEnabled: true, desktopMinimizeToTrayEnabled: true, desktopUpdateChannel: 'canary', serverUpdateChannel: 'canary', desktopLinuxNativeFrame: true, sidebarShowChatsSection: false, sidebarShowWorkSection: false, sidebarShowPinnedSection: true, sidebarDetailedZoneRows: true, sidebarWorktreeNameByBranch: true,
     desktopUiPassword: 'secret', skillCatalogs: [{ id: 'c', label: 'C', source: 'https://x' }],
     defaultGitIdentityId: 'global', permissionAutoAccept: { sessions: { s: true }, revision: 1 }, permissionDefaultMode: 'safety',
-    agentControlToolEnabled: true, agentScheduleToolEnabled: true, agentKnowledgeToolEnabled: true, agentNotifyToolEnabled: true, agentTerminalToolEnabled: true, agentTodosToolEnabled: true, agentRenderToolEnabled: true, agentBackgroundCommandsToolEnabled: true,
+    agentScheduleToolEnabled: true, agentTodosToolEnabled: true, agentRenderToolEnabled: true, agentBackgroundCommandsToolEnabled: true,
     subsessionNewTaskPrompt: 'new_session',
     autoDeleteEnabled: true, autoDeleteAfterDays: 30, sessionRetentionOnlyArchived: false, sessionRetentionIncludeInWork: true, sessionRetentionAction: 'archive', terminalShell: 'zsh', terminalLoginShells: ['zsh'], terminalCloseOnExit: false, terminalOpenOnProjectAction: false,
     openInAppId: 'vscode', dictationEnabled: true, dictationAutoSend: true, sttProvider: 'local', sttServerUrl: 'http://localhost:8001/v1', sttEndpointPath: '/speech_to_text', sttModel: 'm', sttLocalModel: 'm', sttLanguage: 'en', sttCorrectTranscript: true,
@@ -858,7 +857,7 @@ describe('settings registry gate', () => {
     notificationTemplates: { completion: { title: 't', message: 'm' } },
     usageDisplayMode: 'usage', usageDropdownProviders: ['anthropic'], usageSelectedModels: { anthropic: ['claude'] }, usageCollapsedFamilies: { anthropic: ['f'] },
     usageExpandedFamilies: { anthropic: ['f'] }, usageModelGroups: { anthropic: { customGroups: [{ id: 'g', label: 'G', models: ['claude'], order: 0 }] } },
-    globalBehaviorPrompt: 'Be brief.', responseStyleEnabled: true, responseStylePreset: 'concise', responseStyleCustomInstructions: 'x',
+    globalBehaviorPrompt: 'Be brief.',
     pwaAppName: 'Pialo', pwaOrientation: 'portrait', mobileKeyboardMode: 'native',
     inputBarOffset: 10,
     customProviderIcons: { 'campus-llm': 'cloud' },

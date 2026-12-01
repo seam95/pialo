@@ -6,9 +6,7 @@ import { deleteBranch, isGitRepository, removeWorktree } from '../git/service.js
 import { registerSessionFoldersRoutes } from '../session-folders/routes.js';
 import { registerSessionDraftRoutes } from '../session-drafts/routes.js';
 import { registerHostSessionRoutes, type HostSessionRoutesDependencies } from '../host-sessions/routes.js';
-import { registerProjectContextRoutes } from '../project-context/routes.js';
 import { registerProjectDirectoryRoutes, registerProjectSetupRoutes } from '../projects/routes.js';
-import { registerSessionKnowledgeRoutes } from '../session-knowledge/routes.js';
 import { createThemeFolderWatch } from '../appearance/theme-watch.js';
 import { registerSettingsUtilityRoutes } from './core-routes.js';
 import { registerProjectIconRoutes } from '../appearance/project-icon-routes.js';
@@ -57,8 +55,6 @@ interface RouteDependencies
   environmentStore: Parameters<typeof registerEnvironmentRoutes>[1]['store'];
   environmentRuntime: NonNullable<FsOptions['environmentRuntime']>;
   listConfiguredProjects: Parameters<typeof registerEnvironmentRoutes>[1]['listProjects'];
-  projectContextRuntime: Parameters<typeof registerProjectContextRoutes>[1]['projectContextRuntime'];
-  sessionKnowledgeRuntime: Parameters<typeof registerSessionKnowledgeRoutes>[1]['sessionKnowledgeRuntime'];
   scheduledWorktreeBridge: Parameters<typeof fillScheduledWorktreeBridge>[0];
   getPialoEventClients: () => Set<EventClient>;
   writeSseEvent: ReturnType<typeof createNotificationEmitterRuntime>['writeSseEvent'];
@@ -110,8 +106,6 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       environmentRuntime,
       listConfiguredProjects,
       projectConfigRuntime,
-      projectContextRuntime,
-      sessionKnowledgeRuntime,
       scheduledTasksRuntime,
       scheduledTaskService,
       getPialoEventClients,
@@ -208,7 +202,6 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       bootstrapStore: worktreeBootstrapStore,
     });
 
-    registerProjectContextRoutes(app, { projectContextRuntime });
     registerProjectDirectoryRoutes(app, {
       fsPromises,
       validateDirectoryPath,
@@ -217,7 +210,6 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       persistSettings,
     });
     registerProjectSetupRoutes(app, { projectConfigRuntime });
-    registerSessionKnowledgeRoutes(app, { sessionKnowledgeRuntime });
 
     registerSessionFoldersRoutes(app, {
       fsPromises,

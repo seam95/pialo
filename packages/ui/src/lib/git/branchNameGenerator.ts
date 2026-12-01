@@ -28,9 +28,3 @@ export function generateBranchName(prefix?: string): string {
   return slug;
 }
 
-const GENERATED_NAME = new RegExp(`^((?:issue|discussion)-[^\\s/]+-)?(?:${ADJECTIVES.join('|')})-(?:${NOUNS.join('|')})(?:-[a-z0-9]{4})?$`);
-
-export function generatedBranchPrefix(name: string): string | null {
-  const match = GENERATED_NAME.exec(name.trim());
-  return match ? match[1] ?? '' : null;
-}

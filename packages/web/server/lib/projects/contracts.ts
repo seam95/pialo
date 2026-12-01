@@ -29,16 +29,14 @@ export interface SharedProjectConfig {
   teardownWorktree: string[];
   projectActions: ProjectAction[];
   draftStarters: DraftStarter[];
-  plansDir: string | null;
 }
 
-export interface PersonalProjectSetup extends Omit<SharedProjectConfig, 'plansDir'> {
+export interface PersonalProjectSetup extends SharedProjectConfig {
   setupWorktreeMode: 'append' | 'replace';
   createWorktreeCommand: string;
   projectActionsPrimaryId: string | null;
   hiddenSharedActionIds: string[];
   sharedTrust: { hash: string; trustedAt: number } | null;
-  notesTodosInRepository: boolean;
 }
 
 export type SharedProjectRead<Document extends SharedProjectDocument = SharedProjectDocument> =
@@ -57,7 +55,6 @@ export interface StoredProjectSetupPatch {
   hiddenSharedActionIds?: string[];
   setupWorktreeMode?: 'append' | 'replace';
   sharedTrust?: { hash: string; trustedAt: number } | undefined;
-  notesTodosInRepository?: true | undefined;
   projectPath?: string;
 }
 

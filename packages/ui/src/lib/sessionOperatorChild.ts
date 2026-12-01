@@ -8,7 +8,7 @@ const operatorChildLinkSchema = z.object({
   pialo: z.object({ kind: z.literal('operator-child'), parentID: z.string().min(1) }),
 });
 
-const OPERATOR_CHILD_DENIED_TOOLS = new Set(['question', 'pialo_secret']);
+const OPERATOR_CHILD_DENIED_TOOLS = new Set(['question']);
 
 const pialoSchema = z.object({ pialo: z.record(z.string(), z.json()) });
 

@@ -232,64 +232,8 @@ const TOOL_METADATA: Record<string, ToolMetadata> = {
       inputFields: []
     },
 
-    pialo_web: {
-      displayName: 'Pialo Web',
-      category: 'system',
-      outputLanguage: 'json',
-      inputFields: []
-    },
-
-    pialo_memory: {
-      displayName: 'Pialo Memory',
-      category: 'system',
-      outputLanguage: 'json',
-      inputFields: []
-    },
-
-    pialo_knowledge: {
-      displayName: 'Pialo Knowledge',
-      category: 'system',
-      outputLanguage: 'json',
-      inputFields: []
-    },
-
-    pialo_notify: {
-      displayName: 'Pialo Notify',
-      category: 'system',
-      outputLanguage: 'json',
-      inputFields: []
-    },
-
-    pialo_usage: {
-      displayName: 'Pialo Usage',
-      category: 'system',
-      outputLanguage: 'json',
-      inputFields: []
-    },
-
     pialo_render: {
       displayName: 'Pialo Render',
-      category: 'system',
-      outputLanguage: 'json',
-      inputFields: []
-    },
-
-    pialo_image: {
-      displayName: 'Pialo Image',
-      category: 'system',
-      outputLanguage: 'json',
-      inputFields: []
-    },
-
-    pialo_secret: {
-      displayName: 'Pialo Secret',
-      category: 'system',
-      outputLanguage: 'json',
-      inputFields: []
-    },
-
-    pialo_workflow: {
-      displayName: 'Pialo Workflow',
       category: 'system',
       outputLanguage: 'json',
       inputFields: []
@@ -331,7 +275,6 @@ function formatUnknownToolDisplayName(toolName: string): string {
     .replace(/\s+/g, ' ')
     .replace(/^./, (char) => char.toUpperCase());
 }
-
 
 export function getToolMetadata(toolName: string): ToolMetadata {
   return TOOL_METADATA[toolName] || TOOL_METADATA[normalizeToolName(toolName)] || {
@@ -725,8 +668,6 @@ export function getLanguageFromExtension(filePath: string): string | null {
     'diff': 'diff',
     'patch': 'diff',
 
-
-
     'prisma': 'prisma',
 
     'proto': 'protobuf',
@@ -735,8 +676,6 @@ export function getLanguageFromExtension(filePath: string): string | null {
 
     'wat': 'wasm',
     'wast': 'wasm',
-
-
 
     'glsl': 'glsl',
     'vert': 'glsl',

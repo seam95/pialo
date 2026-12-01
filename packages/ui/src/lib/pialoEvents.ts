@@ -41,18 +41,6 @@ const fileOpenRequestSchema = z.object({
 });
 type FileOpenRequestEvent = { type: 'file-open-request' } & z.infer<typeof fileOpenRequestSchema>;
 
-const planOpenRequestSchema = z.object({
-  projectId: z.string().min(1),
-  planId: z.string().min(1),
-  title: z.string(),
-  directory: z.string().min(1).nullable(),
-  sessionId: z.string().min(1).nullable(),
-});
-type PlanOpenRequestEvent = { type: 'plan-open-request' } & z.infer<typeof planOpenRequestSchema>;
-
-const projectContextChangedSchema = z.object({ projectId: z.string().min(1) });
-type ProjectContextChangedEvent = { type: 'project-context-changed' } & z.infer<typeof projectContextChangedSchema>;
-
 const sessionFoldersChangedSchema = z.object({ updatedAt: z.number().finite() });
 type SessionFoldersChangedEvent = { type: 'session-folders-changed' } & z.infer<typeof sessionFoldersChangedSchema>;
 
@@ -119,13 +107,11 @@ type PialoEvent =
   | SessionCreatedEvent
   | WorktreeChangedEvent
   | FileOpenRequestEvent
-  | PlanOpenRequestEvent
   | SourceControlProvidersChangedEvent
   | TrackerProvidersChangedEvent
   | QuotaProvidersChangedEvent
   | ThemesChangedEvent
   | LimitFailoverEvent
-  | ProjectContextChangedEvent
   | SessionFoldersChangedEvent
   | SessionDraftsChangedEvent;
 type Listener = (event: PialoEvent) => void;
@@ -347,12 +333,6 @@ const dispatchFromEnvelope = (envelope: { type: string; properties: unknown }) =
     return;
   }
 
-  if (envelope.type === 'pialo:plan-open-request') {
-    const parsed = planOpenRequestSchema.safeParse(envelope.properties);
-    if (parsed.success) for (const listener of listeners) listener({ type: 'plan-open-request', ...parsed.data });
-    return;
-  }
-
   if (envelope.type === 'pialo:file-open-request') {
     const parsed = fileOpenRequestSchema.safeParse(envelope.properties);
     if (parsed.success) for (const listener of listeners) listener({ type: 'file-open-request', ...parsed.data });
@@ -382,12 +362,6 @@ const dispatchFromEnvelope = (envelope: { type: string; properties: unknown }) =
   if (envelope.type === 'pialo:limit-failover') {
     const parsed = limitFailoverSchema.safeParse(envelope.properties);
     if (parsed.success) for (const listener of listeners) listener({ type: 'limit-failover', failover: parsed.data });
-    return;
-  }
-
-  if (envelope.type === 'pialo:project-context-changed') {
-    const parsed = projectContextChangedSchema.safeParse(envelope.properties);
-    if (parsed.success) for (const listener of listeners) listener({ type: 'project-context-changed', ...parsed.data });
     return;
   }
 

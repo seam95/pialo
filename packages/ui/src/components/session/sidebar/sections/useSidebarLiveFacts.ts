@@ -6,10 +6,6 @@ import { useGlobalBlockingRequestsStore } from '@/sync/global-blocking-requests'
 import { collectOpenTurnSessionIds, useGlobalSessionStatusStore } from '@/sync/global-session-status';
 import { isSessionUnread } from '@/sync/session-unread';
 import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
-import { useProjectContextStore } from '@/stores/useProjectContextStore';
-import { runBackgroundNetworkTask } from '@/lib/background-network';
-import { subscribePialoEvents } from '@/lib/pialoEvents';
-import { resolveProjectContextId, type ProjectRef } from '@/lib/projectContextApi';
 import { EMPTY_SIDEBAR_LIVE_FACTS, type SidebarLiveFacts } from './workFacts';
 
 const EMPTY_IDS: ReadonlySet<string> = new Set();
@@ -68,36 +64,4 @@ export const useSidebarSectionsNow = (active: boolean): number => {
     return () => window.clearInterval(timer);
   }, [active]);
   return hourStart;
-};
-
-const EMPTY_PLAN_SESSIONS: ReadonlySet<string> = new Set();
-
-export const useSidebarPlanSessions = (projects: readonly ProjectRef[]): ReadonlySet<string> => {
-  const enabled = projects.length > 0;
-  const entries = useProjectContextStore((state) => (enabled ? state.entries : null));
-  React.useEffect(() => {
-    if (!enabled) return;
-    const byContextId = new Map(projects.map((project) => [resolveProjectContextId(project), project]));
-    const read = (project: ProjectRef, force: boolean): void => {
-      void runBackgroundNetworkTask(() => useProjectContextStore.getState().load(project, { force }));
-    };
-    const store = useProjectContextStore.getState();
-    for (const [contextId, project] of byContextId) {
-      const entry = store.entries[contextId];
-      if (!entry || (!entry.loaded && !entry.loading && !entry.error)) read(project, false);
-    }
-    return subscribePialoEvents((event) => {
-      if (event.type !== 'project-context-changed') return;
-      const project = byContextId.get(event.projectId);
-      if (project) read(project, true);
-    });
-  }, [enabled, projects]);
-  return React.useMemo(() => {
-    if (!entries) return EMPTY_PLAN_SESSIONS;
-    const ids = new Set<string>();
-    for (const project of projects) {
-      for (const plan of entries[resolveProjectContextId(project)]?.plans ?? []) if (plan.session) ids.add(plan.session.sessionId);
-    }
-    return ids;
-  }, [entries, projects]);
 };

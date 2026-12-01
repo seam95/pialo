@@ -8,9 +8,7 @@ import { useEffectiveDirectory } from '@/hooks/useEffectiveDirectory';
 import { useContextPanelSessionScope } from '@/hooks/useContextPanelSession';
 import { filterContextPanelTabsForOwner } from '@/stores/ui/contextTabs';
 import { resolveVisibleZoneActiveTab } from '@/stores/ui/contextPanelSession';
-import { resolvePlanRequestOwner } from '@/hooks/useProjectContextOwner';
 import { isRightToLeft, useI18n } from '@/lib/i18n';
-import { resolveProjectContextId } from '@/lib/projectContextApi';
 import { cn } from '@/lib/utils';
 import { subscribePialoEvents } from '@/lib/pialoEvents';
 import {
@@ -260,13 +258,6 @@ export const ContextSurfacePanes: React.FC = () => {
     if (!directory) return;
     openContextFile(directory, event.path);
   }), [effectiveDirectory, openContextFile]);
-  React.useEffect(() => subscribePialoEvents((event) => {
-    if (event.type !== 'plan-open-request') return;
-    const directory = event.directory ?? effectiveDirectory;
-    const projectRef = resolvePlanRequestOwner(directory, event.projectId);
-    if (!directory || !projectRef) return;
-    useUIStore.getState().openProjectKnowledgePlan(directory, resolveProjectContextId(projectRef), event.planId);
-  }), [effectiveDirectory]);
 
   const fileActiveTab = storedZones[fileZone.zone].activeTab;
   React.useEffect(() => {

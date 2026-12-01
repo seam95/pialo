@@ -62,7 +62,6 @@ const sharedSchema = z.object({
   teardownWorktree: z.array(z.string()).default([]),
   projectActions: z.array(projectActionSchema),
   draftStarters: starterRefsSchema,
-  plansDir: z.string().nullable(),
 });
 
 const personalSchema = z.object({
@@ -76,7 +75,6 @@ const personalSchema = z.object({
   draftStarters: starterRefsSchema,
   hiddenSharedActionIds: z.array(z.string()),
   sharedTrust: z.object({ hash: z.string(), trustedAt: z.number() }).nullable(),
-  notesTodosInRepository: z.boolean().default(false),
 });
 
 const projectSetupSchema = z.object({
@@ -104,7 +102,6 @@ export type ProjectSetupPatch = Partial<{
   draftStarters: DraftStarterRef[];
   hiddenSharedActionIds: string[];
   sharedTrustHash: string | null;
-  notesTodosInRepository: boolean;
 }>;
 
 const EMPTY_PROJECT_SETUP: ProjectSetup = {
@@ -123,7 +120,6 @@ const EMPTY_PROJECT_SETUP: ProjectSetup = {
     teardownWorktree: [],
     projectActions: [],
     draftStarters: [],
-    plansDir: null,
   },
   personal: {
     setupWorktree: [],
@@ -136,7 +132,6 @@ const EMPTY_PROJECT_SETUP: ProjectSetup = {
     draftStarters: [],
     hiddenSharedActionIds: [],
     sharedTrust: null,
-    notesTodosInRepository: false,
   },
 };
 
@@ -204,7 +199,6 @@ export type SharedProjectSetupPatch = Partial<{
   teardownWorktree: string[];
   projectActions: PialoProjectAction[];
   draftStarters: DraftStarterRef[];
-  plansDir: string | null;
 }>;
 
 export async function updateSharedProjectSetup(project: ProjectRef, patch: SharedProjectSetupPatch): Promise<ProjectSetup | null> {

@@ -120,7 +120,6 @@ export const projectSetupViewOf = z.unknown().transform((raw): PersonalProjectSe
     draftStarters: sanitizeDraftStarters(document.draftStarters),
     hiddenSharedActionIds: sanitizeIdList(document.hiddenSharedActionIds),
     sharedTrust: sharedTrustOf(document.sharedTrust),
-    notesTodosInRepository: document.notesTodosInRepository === true,
   };
 }).parse;
 
@@ -178,12 +177,6 @@ export const projectSetupPatchToStored = z.unknown().transform((patch): StoredPr
     if (hash !== null && (!isText(hash) || !hash.trim())) throw new Error('sharedTrustHash must be a non-empty string or null');
     stored.sharedTrust = hash === null ? undefined : { hash: hash.trim(), trustedAt: Date.now() };
   }
-  if ('notesTodosInRepository' in patch) {
-    if (patch.notesTodosInRepository !== true && patch.notesTodosInRepository !== false) {
-      throw new Error('notesTodosInRepository must be a boolean');
-    }
-    stored.notesTodosInRepository = patch.notesTodosInRepository || undefined;
-  }
   if ('projectPath' in patch) {
     if (!isText(patch.projectPath)) throw new Error('projectPath must be a string');
     const projectPath = patch.projectPath.trim();
@@ -193,10 +186,8 @@ export const projectSetupPatchToStored = z.unknown().transform((patch): StoredPr
 }).parse;
 
 export const SHARED_CONFIG_RELATIVE_PATH = '.pialo/project.json';
-export const DEFAULT_PLANS_DIR = '.pialo/plans';
-export const NOTES_TODOS_RELATIVE_PATH = '.pialo/notes-todos.json';
 const SHARED_CONFIG_VERSION = 1;
-export const SHARED_SETUP_KEYS = Object.freeze(['version', 'setupWorktree', 'setupWorktreeWait', 'teardownWorktree', 'projectActions', 'draftStarters', 'plansDir']);
+export const SHARED_SETUP_KEYS = Object.freeze(['version', 'setupWorktree', 'setupWorktreeWait', 'teardownWorktree', 'projectActions', 'draftStarters']);
 const SHARED_SETUP_KEY_SET = new Set(SHARED_SETUP_KEYS);
 
 const foreignSharedEntriesOf = (document: SharedProjectDocument) => (
@@ -207,22 +198,12 @@ export const defineOwnEntry = <Value>(target: SharedProjectDocument, key: string
   Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
 };
 
-export const normalizePlansDir = z.unknown().transform((value) => {
-  const raw = trimmedString(value).replace(/\\/g, '/');
-  if (!raw) return null;
-  if (raw.startsWith('/') || /^[A-Za-z]:/.test(raw)) return null;
-  const segments = raw.split('/').filter((segment) => segment.length > 0 && segment !== '.');
-  if (segments.length === 0 || segments.some((segment) => segment === '..')) return null;
-  return segments.join('/');
-}).parse;
-
 const EMPTY_SHARED: Readonly<SharedProjectConfig> = Object.freeze({
   setupWorktree: [],
   setupWorktreeWait: null,
   teardownWorktree: [],
   projectActions: [],
   draftStarters: [],
-  plansDir: null,
 });
 
 const isJsonObject = (value: JsonValue): value is JsonObject => isObjectRecord(value);
@@ -243,11 +224,6 @@ export const parseSharedProjectConfig = (raw: string): Exclude<SharedProjectRead
   if ('teardownWorktree' in parsed && !Array.isArray(parsed.teardownWorktree)) return invalid('teardownWorktree must be an array');
   if ('projectActions' in parsed && !Array.isArray(parsed.projectActions)) return invalid('projectActions must be an array');
   if ('draftStarters' in parsed && !Array.isArray(parsed.draftStarters)) return invalid('draftStarters must be an array');
-  let plansDir: string | null = null;
-  if ('plansDir' in parsed && parsed.plansDir !== null) {
-    plansDir = normalizePlansDir(parsed.plansDir);
-    if (!plansDir) return invalid('plansDir must be a relative path inside the repository');
-  }
   return {
     status: 'ok',
     document: parsed,
@@ -257,7 +233,6 @@ export const parseSharedProjectConfig = (raw: string): Exclude<SharedProjectRead
       teardownWorktree: sanitizeSetupCommands(parsed.teardownWorktree),
       projectActions: sanitizeProjectActions(parsed.projectActions),
       draftStarters: sanitizeDraftStarters(parsed.draftStarters),
-      plansDir,
     },
   };
 };
@@ -325,7 +300,6 @@ export const isSharedProjectConfigEmpty = (config: SharedProjectConfig, document
   && config.teardownWorktree.length === 0
   && config.projectActions.length === 0
   && config.draftStarters.length === 0
-  && config.plansDir === null
   && foreignSharedEntriesOf(document).length === 0
 );
 
@@ -336,7 +310,6 @@ export const serializeSharedProjectConfig = (config: SharedProjectConfig, docume
   if (config.teardownWorktree.length > 0) output.teardownWorktree = config.teardownWorktree;
   if (config.projectActions.length > 0) output.projectActions = sanitizeProjectActions(config.projectActions).map(withoutEmptyIcon);
   if (config.draftStarters.length > 0) output.draftStarters = config.draftStarters;
-  if (config.plansDir !== null) output.plansDir = config.plansDir;
   for (const [key, value] of foreignSharedEntriesOf(document)) defineOwnEntry(output, key, value);
   return `${JSON.stringify(output, null, 2)}\n`;
 };
@@ -368,15 +341,6 @@ export const applySharedProjectSetupPatch = (current: SharedProjectConfig, patch
   if ('draftStarters' in patch) {
     if (!Array.isArray(patch.draftStarters)) throw new Error('draftStarters must be an array');
     next.draftStarters = sanitizeDraftStarters(patch.draftStarters);
-  }
-  if ('plansDir' in patch) {
-    if (patch.plansDir === null || (isText(patch.plansDir) && !patch.plansDir.trim())) {
-      next.plansDir = null;
-    } else {
-      const plansDir = normalizePlansDir(patch.plansDir);
-      if (!plansDir) throw new Error('plansDir must be a relative path inside the repository');
-      next.plansDir = plansDir;
-    }
   }
   return next;
 };

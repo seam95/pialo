@@ -3,7 +3,6 @@ import { subscribeRuntimeEndpointChanged, type RuntimeEndpointChangedDetail } fr
 import { disposeTerminalInputTransport } from '@/lib/terminalApi';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { useProjectsStore } from '@/stores/useProjectsStore';
-import { useProjectContextStore } from '@/stores/useProjectContextStore';
 import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
 import { usePermissionStore } from '@/stores/permissionStore';
 import { useMessageQueueStore } from '@/stores/messageQueueStore';
@@ -50,7 +49,6 @@ export const resetAppForRuntimeEndpointChange = (detail: RuntimeEndpointChangedD
     lastDisconnectReason: null,
   });
   useProjectsStore.getState().resetForRuntimeSwitch();
-  useProjectContextStore.getState().reset();
   useGlobalSessionsStore.getState().resetForRuntimeSwitch();
   useSessionMultiSelectStore.getState().disable();
   replaceGlobalSessionStatusById(new Map());

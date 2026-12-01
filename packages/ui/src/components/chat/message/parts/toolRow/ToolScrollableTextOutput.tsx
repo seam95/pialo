@@ -4,9 +4,7 @@ import type { ToolPart as ToolPartType } from '@/lib/pi/model';
 import { HighlightedCode } from '@/components/code/HighlightedCode';
 import type { ToolPopupContent } from '../../types';
 import { tryParseJsonOutput } from '../../toolRenderers';
-import { isShellTool, normalizeToolName } from '@/lib/pi/tools';
-import { KnowledgeToolSummary } from '../PialoKnowledgeToolOutput';
-import { parseKnowledgeToolOutput } from '../knowledgeToolOutput';
+import { isShellTool } from '@/lib/pi/tools';
 import { TOOL_COLLAPSED_CUSTOM_STYLE, CODE_TAG_PROPS } from './toolRowStyles';
 import { getToolOutputLanguage, getToolOutputText } from './toolOutputText';
 import { StreamingPlainTextOutput } from './StreamingPlainTextOutput';
@@ -24,10 +22,6 @@ export const ToolScrollableTextOutput: React.FC<{
     const renderedOutput = getToolOutputText(output, part, metadata);
     const outputLanguage = getToolOutputLanguage(output, part, metadata, input);
     const jsonResult = React.useMemo(() => tryParseJsonOutput(renderedOutput), [renderedOutput]);
-    const knowledgeOutput = React.useMemo(
-        () => (normalizeToolName(part.tool) === 'pialo_knowledge' ? parseKnowledgeToolOutput(renderedOutput) : null),
-        [part.tool, renderedOutput],
-    );
     if (isShellTool(part.tool) && isStreaming) {
         return (
             <div className="typography-code text-muted-foreground">
@@ -41,7 +35,6 @@ export const ToolScrollableTextOutput: React.FC<{
             <JsonToolOutput
                 jsonResult={jsonResult}
                 renderedOutput={renderedOutput}
-                summary={knowledgeOutput ? <KnowledgeToolSummary output={knowledgeOutput} /> : undefined}
             />
         );
     }

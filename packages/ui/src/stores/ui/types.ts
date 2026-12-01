@@ -225,18 +225,12 @@ export interface UIStore {
   maxLastMessageLength: number;
 
   sessionTabsEnabled: boolean;
-  agentControlToolEnabled: boolean;
   agentScheduleToolEnabled: boolean;
-  agentKnowledgeToolEnabled: boolean;
   agentTodosToolEnabled: boolean;
-  agentNotifyToolEnabled: boolean;
-  agentTerminalToolEnabled: boolean;
   agentRenderToolEnabled: boolean;
   agentBackgroundCommandsToolEnabled: boolean;
   subsessionNewTaskPrompt: SubsessionNewTaskPrompt;
   permissionDefaultMode: PermissionMode;
-  projectContextTab: string;
-  projectKnowledgePlanRequest: { projectContextId: string; planId: string } | null;
   inputSpellcheckEnabled: boolean;
   largeTextPasteBehavior: LargeTextPasteBehavior;
   enterToSend: boolean;
@@ -409,19 +403,12 @@ export interface UIStore {
   setSummaryThreshold: (value: number) => void;
   setSummaryLength: (value: number) => void;
   setMaxLastMessageLength: (value: number) => void;
-  setAgentControlToolEnabled: (value: boolean) => void;
   setAgentScheduleToolEnabled: (value: boolean) => void;
-  setAgentKnowledgeToolEnabled: (value: boolean) => void;
   setAgentTodosToolEnabled: (value: boolean) => void;
-  setAgentNotifyToolEnabled: (value: boolean) => void;
-  setAgentTerminalToolEnabled: (value: boolean) => void;
   setAgentRenderToolEnabled: (value: boolean) => void;
   setAgentBackgroundCommandsToolEnabled: (value: boolean) => void;
   setSubsessionNewTaskPrompt: (value: SubsessionNewTaskPrompt) => void;
   setPermissionDefaultMode: (value: PermissionMode) => void;
-  setProjectContextTab: (value: string) => void;
-  openProjectKnowledgePlan: (directory: string, projectContextId: string, planId: string) => void;
-  clearProjectKnowledgePlanRequest: () => void;
   setInputSpellcheckEnabled: (value: boolean) => void;
   setLargeTextPasteBehavior: (value: LargeTextPasteBehavior) => void;
   setEnterToSend: (value: boolean) => void;

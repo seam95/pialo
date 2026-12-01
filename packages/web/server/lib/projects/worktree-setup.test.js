@@ -19,7 +19,7 @@ const personalWith = (overrides = {}) => ({
 
 const sharedWith = (setupWorktree) => ({
   status: 'ok',
-  config: { setupWorktree, setupWorktreeWait: null, teardownWorktree: [], projectActions: [], draftStarters: [], plansDir: null },
+  config: { setupWorktree, setupWorktreeWait: null, teardownWorktree: [], projectActions: [], draftStarters: [] },
 });
 
 const SHARED = sharedWith(['bash .git-hooks/copy-local-config.sh "$ROOT_PROJECT_PATH"', 'pnpm install']);

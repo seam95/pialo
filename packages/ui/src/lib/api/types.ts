@@ -846,8 +846,6 @@ export interface CreateGitWorktreePayload {
   expectedRevision?: string;
   returnAfterDirectoryCreated?: boolean;
   taskTitle?: string;
-  generatedBranchName?: string;
-  generatedBranchPrefix?: string;
 }
 
 export interface GitWorktreeCreateResult {

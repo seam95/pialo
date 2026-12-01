@@ -407,94 +407,6 @@ export function todoWriteItems(input: ToolInput | undefined): TodoItem[] | null 
   return todos.filter((item): item is TodoItem => item !== null)
 }
 
-const secretRequestFields = z.object({
-  label: optionalText,
-  reason: optionalText,
-  placeholder: optionalText,
-})
-
-const secretRequestInputSchema = secretRequestFields
-  .extend({ parameters: secretRequestFields.optional().catch(undefined) })
-  .catch({})
-
-export type RequestedSecret = { label: string; reason: string; placeholder: string | undefined }
-
-const secretRunField = z.object({ env: z.string().trim().min(1), label: z.string().trim().min(1), placeholder: optionalText })
-
-const secretRunFields = z.object({
-  program: optionalText,
-  args: z.array(z.string()).optional().catch(undefined),
-  reason: optionalText,
-  inputs: z.array(secretRunField).min(1).optional().catch(undefined),
-})
-
-const secretRunInputSchema = secretRunFields
-  .extend({ action: z.string().optional().catch(undefined), parameters: secretRunFields.optional().catch(undefined) })
-  .catch({})
-
-const isSecretRun = (action: string | undefined) => action === "secret.run" || action === "run"
-const isSecretForget = (action: string | undefined) => action === "secret.forget" || action === "forget"
-
-export type RequestedSecretRun = {
-  reason: string
-  command: string
-  program: string
-  fields: { env: string; label: string; placeholder: string | undefined }[]
-}
-
-export function secretRunCommandLine(program: string, args: readonly string[]): string {
-  const hidden = (code: number) => code < 0x20 || (code >= 0x7f && code <= 0x9f) || code === 0x61c
-    || (code >= 0x200b && code <= 0x200f) || (code >= 0x2028 && code <= 0x202e)
-    || (code >= 0x2060 && code <= 0x2069) || code === 0xfeff
-  const visible = (value: string) => Array.from(value, (char) => {
-    const code = char.codePointAt(0) ?? 0
-    return hidden(code) ? `\\u{${code.toString(16).toUpperCase().padStart(4, "0")}}` : char
-  }).join("")
-  const word = (value: string) => (/^[A-Za-z0-9_/.,:=@%+-]+$/.test(value) ? value : `'${visible(value).replaceAll("'", "'\\''")}'`)
-  return [program, ...args].map(word).join(" ")
-}
-
-function secretDetail(action: string | undefined, input: ToolInput | undefined): string | undefined {
-  if (action === "secret.run" || action === "run") {
-    const parsed = secretRunInputSchema.parse(input ?? {})
-    const program = parsed.parameters?.program ?? parsed.program
-    return program ? secretRunCommandLine(program, parsed.parameters?.args ?? parsed.args ?? []) : undefined
-  }
-  if (action === "secret.request" || action === "request") {
-    const parsed = secretRequestInputSchema.parse(input ?? {})
-    return parsed.parameters?.label ?? parsed.label
-  }
-  return undefined
-}
-
-export function requestedSecretRun(toolName: ToolName, state: ToolState): RequestedSecretRun | null {
-  if (toolName !== PIALO_SECRET_TOOL || state.status !== "running") return null
-  const parsed = secretRunInputSchema.parse(state.input ?? {})
-  if (!isSecretRun(parsed.action)) return null
-  const program = parsed.parameters?.program ?? parsed.program
-  const reason = parsed.parameters?.reason ?? parsed.reason
-  const inputs = parsed.parameters?.inputs ?? parsed.inputs
-  if (!program || !reason || !inputs) return null
-  const args = parsed.parameters?.args ?? parsed.args ?? []
-  return {
-    reason,
-    program,
-    command: secretRunCommandLine(program, args),
-    fields: inputs.map((field) => ({ env: field.env, label: field.label, placeholder: field.placeholder })),
-  }
-}
-
-export function requestedSecret(toolName: ToolName, state: ToolState): RequestedSecret | null {
-  if (toolName !== PIALO_SECRET_TOOL || state.status !== "running") return null
-  const action = secretRunInputSchema.parse(state.input ?? {}).action
-  if (isSecretRun(action) || isSecretForget(action)) return null
-  const parsed = secretRequestInputSchema.parse(state.input ?? {})
-  const label = parsed.parameters?.label ?? parsed.label
-  const reason = parsed.parameters?.reason ?? parsed.reason
-  if (!label || !reason) return null
-  return { label, reason, placeholder: parsed.parameters?.placeholder ?? parsed.placeholder }
-}
-
 export function subagentAgent(input: ToolInput | undefined): string | undefined {
   const parsed = readInput(input)
   return parsed.agent ?? parsed.role
@@ -521,49 +433,10 @@ const MAX_DESCRIBED_TOOL_CALLS = 4
 const MAX_TEXT_LENGTH = 120
 
 const PIALO_RENDER_TOOL = "pialo_render"
-const PIALO_SECRET_TOOL = "pialo_secret"
-const PIALO_WORKFLOW_TOOL = "pialo_workflow"
-const PIALO_IMAGE_TOOL = "pialo_image"
 
-const PIALO_TOOL_NAMES = new Set(["pialo", "pialo_schedule", "pialo_web", "pialo_memory", "pialo_knowledge", "pialo_notify", "pialo_usage", PIALO_RENDER_TOOL, PIALO_IMAGE_TOOL, PIALO_SECRET_TOOL, PIALO_WORKFLOW_TOOL])
+const PIALO_TOOL_NAMES = new Set(["pialo_schedule", PIALO_RENDER_TOOL])
 
 export const isPialoTool = (toolName: ToolName): boolean => PIALO_TOOL_NAMES.has(normalizeToolName(toolName))
-
-const proposedWorkflowResultSchema = z.object({
-  ok: z.literal(true),
-  action: z.literal("workflow.run"),
-  data: z.object({ runId: z.string().min(1) }),
-})
-
-export function proposedWorkflowRunId(toolName: ToolName, state: ToolState): string | null {
-  if (toolName !== PIALO_WORKFLOW_TOOL || state.status !== "completed") return null
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(state.output)
-  } catch {
-    return null
-  }
-  const result = proposedWorkflowResultSchema.safeParse(parsed)
-  return result.success ? result.data.data.runId : null
-}
-
-const generatedImagesResultSchema = z.object({
-  ok: z.literal(true),
-  action: z.literal("image.generate"),
-  data: z.object({ images: z.array(z.object({ path: z.string().min(1) })).min(1) }),
-})
-
-export function generatedImagePaths(toolName: ToolName, state: ToolState): string[] {
-  if (toolName !== PIALO_IMAGE_TOOL || state.status !== "completed") return []
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(state.output)
-  } catch {
-    return []
-  }
-  const result = generatedImagesResultSchema.safeParse(parsed)
-  return result.success ? result.data.data.images.map((image) => image.path) : []
-}
 
 const subsessionOfferInputSchema = z
   .object({ initiation: z.literal("offer"), prompt: z.string().optional() })
@@ -592,10 +465,6 @@ export const subsessionProposalId = (toolName: ToolName, state: ToolState): stri
 
 export const isShownInPlace = (toolName: ToolName, state: ToolState): boolean => (
   renderedPage(toolName, state) !== null
-  || proposedWorkflowRunId(toolName, state) !== null
-  || generatedImagePaths(toolName, state).length > 0
-  || requestedSecret(toolName, state) !== null
-  || requestedSecretRun(toolName, state) !== null
   || isSubsessionOfferWaiting(toolName, state)
   || subsessionProposalId(toolName, state) !== undefined
 )
@@ -627,7 +496,7 @@ export function pialoToolCall(toolName: ToolName, input: JsonValue | undefined):
   const parsed = pialoCallSchema.parse(input ?? {})
   const spilledWait = tool === PIALO_RENDER_TOOL ? spilledCallFields(input).awaitAnswer : undefined
   const waits = parsed.parameters?.awaitAnswer ?? parsed.awaitAnswer ?? spilledWait
-  const awaitsAnswer = (tool === PIALO_SECRET_TOOL && !isSecretForget(parsed.action)) || waits === true
+  const awaitsAnswer = waits === true
   return { tool, action: qualifiedPialoAction(tool, parsed.action), awaitsAnswer }
 }
 
@@ -660,32 +529,15 @@ function pialoDetail(parsed: ParsedInput): string | undefined {
 }
 
 function describePialoTool(parsed: ParsedInput, input: ToolInput | undefined, tool: string): ToolDescription | null {
-  const detail = secretDetail(parsed.action, input) ?? pialoDetail(parsed)
+  const detail = pialoDetail(parsed)
   const label = [qualifiedPialoAction(tool, parsed.action), parsed.kind, detail].filter(Boolean).join(" · ")
   return label ? { kind: "text", value: label.slice(0, MAX_COMMAND_LENGTH) } : null
 }
 
 const ACTION_PREFIX_BY_TOOL = new Map<string, string>(Object.entries({
-  pialo_memory: "memory",
-  pialo_knowledge: "knowledge",
   pialo_schedule: "schedule",
-  pialo_notify: "notify",
-  pialo_usage: "usage",
-  pialo_web: "browser",
   pialo_render: "render",
-  pialo_image: "image",
-  pialo_secret: "secret",
-  pialo_workflow: "workflow",
 }))
-
-export function pialoCallSummary(toolName: ToolName, input: ToolInput | undefined): { action: string | undefined; detail: string | undefined } | null {
-  const tool = normalizeToolName(toolName)
-  if (!PIALO_TOOL_NAMES.has(tool)) return null
-  const parsed = readInput(input)
-  const raw = parsed.action ?? (tool === "pialo_notify" ? "send" : undefined)
-  const action = qualifiedPialoAction(tool, raw)
-  return { action, detail: secretDetail(action, input) ?? pialoDetail(parsed) }
-}
 
 const text = (value: string | undefined): ToolDescription | null =>
   value ? { kind: "text", value: value.slice(0, MAX_TEXT_LENGTH) } : null

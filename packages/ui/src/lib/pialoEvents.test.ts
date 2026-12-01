@@ -252,24 +252,6 @@ describe('pialo events', () => {
     }
   });
 
-  test('dispatches a project-context invalidation only with a valid owner id', async () => {
-    const { subscribePialoEvents } = await import('./pialoEvents');
-    const owners: string[] = [];
-    const unsubscribe = subscribePialoEvents((event) => {
-      if (event.type === 'project-context-changed') owners.push(event.projectId);
-    });
-    try {
-      for (const properties of [{ projectId: 'path_chats' }, {}, { projectId: '' }, { projectId: 42 }]) {
-        MockEventSource.instances[0].onmessage?.({
-          data: JSON.stringify({ type: 'pialo:project-context-changed', properties }),
-        });
-      }
-      expect(owners).toEqual(['path_chats']);
-    } finally {
-      unsubscribe();
-    }
-  });
-
   test('dispatches a chat-folder change only with its stored revision', async () => {
     const { subscribePialoEvents } = await import('./pialoEvents');
     const revisions: number[] = [];
@@ -313,28 +295,4 @@ describe('pialo events', () => {
     unsubscribe();
   });
 
-  test('dispatches an agent plan-open request and drops one without a plan id', async () => {
-    const { subscribePialoEvents } = await import('./pialoEvents');
-    const events: unknown[] = [];
-    const unsubscribe = subscribePialoEvents((event) => events.push(event));
-    const source = MockEventSource.instances[0];
-
-    source.onmessage?.({
-      data: JSON.stringify({
-        type: 'pialo:plan-open-request',
-        properties: { projectId: 'path_repo', planId: 'p1', title: 'Plan', directory: '/repo', sessionId: 'ses_1' },
-      }),
-    });
-    source.onmessage?.({
-      data: JSON.stringify({
-        type: 'pialo:plan-open-request',
-        properties: { projectId: 'path_repo', title: 'Plan', directory: '/repo', sessionId: null },
-      }),
-    });
-
-    expect(events).toEqual([
-      { type: 'plan-open-request', projectId: 'path_repo', planId: 'p1', title: 'Plan', directory: '/repo', sessionId: 'ses_1' },
-    ]);
-    unsubscribe();
-  });
 });
