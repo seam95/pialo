@@ -105,4 +105,36 @@ describe('ProviderLoginDialog', () => {
     await act(async () => { continueButton.click(); });
     expect(replies).toEqual(['http://localhost/callback?code=abc']);
   });
+
+  test('allows blank submission for text prompts and shows connecting copy for api_key login', async () => {
+    const replies: string[] = [];
+    const container = await render(
+      {
+        loginId: 'github-copilot:1',
+        provider: 'github-copilot',
+        method: 'oauth',
+        status: 'pending',
+        prompt: {
+          type: 'text',
+          message: 'GitHub Enterprise URL/domain (blank for github.com)',
+          placeholder: 'company.ghe.com',
+        },
+      },
+      async (value) => { replies.push(value); },
+    );
+
+    const continueButton = Array.from(container.querySelectorAll('button')).find((button) => button.textContent?.trim() === 'Continue');
+    if (!continueButton) throw new Error('Missing Continue button');
+    expect(continueButton.disabled).toBe(false);
+    await act(async () => { continueButton.click(); });
+    expect(replies).toEqual(['']);
+
+    const apiKeyContainer = await render({
+      loginId: 'deepseek:1',
+      provider: 'deepseek',
+      method: 'api_key',
+      status: 'pending',
+    });
+    expect(apiKeyContainer.textContent).not.toContain('Waiting for authorization');
+  });
 });

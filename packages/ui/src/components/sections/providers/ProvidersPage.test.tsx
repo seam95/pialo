@@ -1,0 +1,321 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { Window } from 'happy-dom';
+import React, { act } from 'react';
+import type { Root } from 'react-dom/client';
+
+import type {
+  CustomEndpoint,
+  CustomEndpointInput,
+  CustomEndpointProbeResult,
+  ProviderStatus,
+  WireModel,
+} from '@pialo/contracts';
+
+import type { CustomEndpointsController } from '@/hooks/useCustomEndpoints';
+import type { PiModelsCatalog } from '@/hooks/usePiModelsCatalog';
+import type { ProviderAuthController } from '@/hooks/useProviderAuth';
+
+describe('Providers settings components', () => {
+  let dom: Window;
+  let root: Root | undefined;
+  const globals = new Map<string, PropertyDescriptor | undefined>();
+
+  beforeEach(() => {
+    dom = new Window({ url: 'http://localhost/' });
+    const values = {
+      window: dom,
+      document: dom.document,
+      navigator: dom.navigator,
+      localStorage: dom.localStorage,
+      Node: dom.Node,
+      Element: dom.Element,
+      HTMLElement: dom.HTMLElement,
+      HTMLInputElement: dom.HTMLInputElement,
+      HTMLButtonElement: dom.HTMLButtonElement,
+      Event: dom.Event,
+      CustomEvent: dom.CustomEvent,
+      MouseEvent: dom.MouseEvent,
+      KeyboardEvent: dom.KeyboardEvent,
+      MutationObserver: dom.MutationObserver,
+      ResizeObserver: dom.ResizeObserver,
+      getComputedStyle: dom.getComputedStyle.bind(dom),
+      requestAnimationFrame: dom.requestAnimationFrame.bind(dom),
+      cancelAnimationFrame: dom.cancelAnimationFrame.bind(dom),
+      IS_REACT_ACT_ENVIRONMENT: true,
+    };
+    for (const [key, value] of Object.entries(values)) {
+      globals.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+      Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+    }
+  });
+
+  afterEach(async () => {
+    const mounted = root;
+    if (mounted) await act(async () => { mounted.unmount(); });
+    root = undefined;
+    await dom.happyDOM.close();
+    for (const [key, value] of globals) {
+      if (value) Object.defineProperty(globalThis, key, value);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+    globals.clear();
+  });
+
+  const setInputValue = async (input: HTMLInputElement, next: string) => {
+    const setter = Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, 'value')?.set;
+    if (!setter) throw new Error('Missing HTMLInputElement value setter');
+    await act(async () => {
+      setter.call(input, next);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  };
+
+  test('ProvidersListTab deduplicates custom endpoints that also appear in provider status', async () => {
+    const { createRoot } = await import('react-dom/client');
+    const { I18nProvider } = await import('@/lib/i18n');
+    const { ProvidersListTab } = await import('./ProvidersListTab');
+
+    const providers: ProviderStatus[] = [
+      {
+        id: 'deepseek',
+        name: 'DeepSeek',
+        authKind: 'other',
+        configured: false,
+        oauth: false,
+        apiKey: false,
+        loginSupported: true,
+        methods: ['api_key'],
+      },
+      {
+        id: 'custom-my-gateway',
+        name: 'My Gateway',
+        authKind: 'api-key',
+        configured: true,
+        oauth: false,
+        apiKey: true,
+        loginSupported: true,
+        methods: ['api_key'],
+      },
+    ];
+    const customEndpoint: CustomEndpoint = {
+      id: 'custom-my-gateway',
+      name: 'My Gateway',
+      baseUrl: 'https://gateway.example/v1',
+      api: 'openai-completions',
+      hasApiKey: true,
+      models: [{ id: 'deepseek-chat' }],
+    };
+    const auth: ProviderAuthController = {
+      providers,
+      loading: false,
+      error: null,
+      login: null,
+      refresh: async () => {},
+      start: async () => null,
+      reply: async () => {},
+      cancel: async () => {},
+      logout: async () => {},
+      dismiss: () => {},
+    };
+    const endpoints: CustomEndpointsController = {
+      endpoints: [customEndpoint],
+      loading: false,
+      probing: false,
+      error: null,
+      probe: null,
+      refresh: async () => {},
+      save: async () => null,
+      remove: async () => {},
+      probeEndpoint: async () => ({ ok: true, models: [] }),
+      clearProbe: () => {},
+    };
+
+    const container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+    await act(async () => {
+      root?.render(
+        <I18nProvider>
+          <ProvidersListTab
+            auth={auth}
+            endpoints={endpoints}
+            selectedProviderId={null}
+            onStartLogin={() => {}}
+            onDismissLogin={() => {}}
+            onAddCustom={() => {}}
+            onEditCustom={() => {}}
+            onRemoveCustom={() => {}}
+          />
+        </I18nProvider>,
+      );
+    });
+
+    const matches = container.textContent?.match(/My Gateway/g) ?? [];
+    expect(matches).toHaveLength(1);
+    expect(container.textContent).toContain('DeepSeek');
+  });
+
+  test('CustomEndpointDialog supports probing with endpointId, manual model entry, vision toggle, and clearing models', async () => {
+    const { createRoot } = await import('react-dom/client');
+    const { I18nProvider } = await import('@/lib/i18n');
+    const { CustomEndpointDialog } = await import('./CustomEndpointDialog');
+
+    const savedInputs: CustomEndpointInput[] = [];
+    const probeInputs: Array<{ baseUrl: string; api: CustomEndpoint['api']; apiKey?: string; endpointId?: string }> = [];
+    const existing: CustomEndpoint = {
+      id: 'custom-gw',
+      name: 'Existing GW',
+      baseUrl: 'https://gw.example/v1',
+      api: 'openai-completions',
+      hasApiKey: true,
+      models: [{ id: 'old-model', input: ['text'] }],
+    };
+
+    const container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+
+    const Harness: React.FC = () => {
+      const [probe, setProbe] = React.useState<CustomEndpointProbeResult | null>(null);
+      return (
+        <I18nProvider>
+          <CustomEndpointDialog
+            open
+            editing={existing}
+            probing={false}
+            probe={probe}
+            error={null}
+            onOpenChange={() => {}}
+            onSave={async (input) => {
+              savedInputs.push(input);
+              return true;
+            }}
+            onProbe={async (input) => {
+              probeInputs.push(input);
+              const result: CustomEndpointProbeResult = { ok: true, models: ['fetched-model'] };
+              setProbe(result);
+              return result;
+            }}
+            onClearProbe={() => setProbe(null)}
+          />
+        </I18nProvider>
+      );
+    };
+
+    await act(async () => {
+      root?.render(<Harness />);
+    });
+
+    const findButton = (text: string) =>
+      Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.includes(text));
+
+    const fetchBtn = findButton('Find models');
+    if (!fetchBtn) throw new Error('Missing Find models button');
+    await act(async () => { fetchBtn.click(); });
+    expect(probeInputs).toEqual([
+      { baseUrl: 'https://gw.example/v1', api: 'openai-completions', endpointId: 'custom-gw' },
+    ]);
+
+    const importBtn = findButton('Add selected (1)');
+    if (!importBtn) throw new Error('Missing Import selected button');
+    await act(async () => { importBtn.click(); });
+    expect(document.body.textContent).toContain('fetched-model');
+
+    const manualInput = document.querySelector<HTMLInputElement>('input[aria-label="Model ID"]');
+    if (!manualInput) throw new Error('Missing Model ID input');
+    await setInputValue(manualInput, 'manual-vision-model');
+    const addBtn = findButton('Add model');
+    if (!addBtn) throw new Error('Missing Add model button');
+    await act(async () => { addBtn.click(); });
+
+    const visionBtn = document.querySelector<HTMLButtonElement>('button[aria-label*="manual-vision-model"][aria-pressed]');
+    if (!visionBtn) throw new Error('Missing vision toggle for manual-vision-model');
+    await act(async () => { visionBtn.click(); });
+
+    const removeOld = document.querySelector<HTMLButtonElement>('button[aria-label="Remove model old-model"]');
+    if (!removeOld) throw new Error('Missing remove button for old-model');
+    await act(async () => { removeOld.click(); });
+
+    const saveBtn = findButton('Save');
+    if (!saveBtn) throw new Error('Missing Save button');
+    await act(async () => { saveBtn.click(); });
+
+    expect(savedInputs).toEqual([
+      {
+        id: 'custom-gw',
+        name: 'Existing GW',
+        baseUrl: 'https://gw.example/v1',
+        api: 'openai-completions',
+        models: [
+          { id: 'fetched-model', input: ['text'] },
+          { id: 'manual-vision-model', input: ['text', 'image'] },
+        ],
+      },
+    ]);
+  });
+
+  test('ProviderModelsTab syncs controlled inputs when context settings arrive asynchronously', async () => {
+    const { createRoot } = await import('react-dom/client');
+    const { I18nProvider } = await import('@/lib/i18n');
+    const { ProviderModelsTab } = await import('./ProviderModelsTab');
+
+    const model: WireModel = {
+      id: 'deepseek-chat',
+      name: 'DeepSeek Chat',
+      provider: 'deepseek',
+      contextWindow: 64000,
+      reasoning: false,
+      thinkingLevels: ['off'],
+      cost: { input: 0, output: 0 },
+      input: ['text'],
+      auth: { kind: 'api-key' },
+    };
+
+    const baseCatalog: PiModelsCatalog = {
+      models: [model],
+      context: null,
+      loading: false,
+      error: null,
+      refresh: async () => {},
+      setContextWindow: async () => {},
+      setFallback: async () => {},
+    };
+
+    const container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+    const providerNames = new Map([['deepseek', 'DeepSeek']]);
+
+    await act(async () => {
+      root?.render(
+        <I18nProvider>
+          <ProviderModelsTab catalog={baseCatalog} providerNames={providerNames} />
+        </I18nProvider>,
+      );
+    });
+
+    const ctxInput = container.querySelector<HTMLInputElement>('input[aria-label*="DeepSeek Chat"]');
+    expect(ctxInput?.value).toBe('');
+
+    await act(async () => {
+      root?.render(
+        <I18nProvider>
+          <ProviderModelsTab
+            catalog={{
+              ...baseCatalog,
+              context: {
+                models: [{ provider: 'deepseek', id: 'deepseek-chat', contextWindow: 64000, override: 128000 }],
+                fallbacks: [{ provider: 'deepseek', id: 'deepseek-chat', allowedFallbackModels: ['openai/gpt-4o'] }],
+              },
+            }}
+            providerNames={providerNames}
+          />
+        </I18nProvider>,
+      );
+    });
+
+    const inputs = container.querySelectorAll<HTMLInputElement>('input[aria-label*="DeepSeek Chat"]');
+    expect(inputs[0]?.value).toBe('128000');
+    expect(inputs[1]?.value).toBe('openai/gpt-4o');
+  });
+});

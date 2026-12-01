@@ -149,6 +149,7 @@ const schemas = {
     baseUrl: httpUrl,
     api: customEndpointApi,
     apiKey: literalCredential.optional(),
+    endpointId: z.string().min(1).optional(),
   }),
   customEndpointsSave: z.object({
     id: z.string().optional(),
@@ -264,10 +265,105 @@ async function readCappedBody(response: Response): Promise<string> {
   return Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))).toString('utf8');
 }
 
+const PROBE_MAX_REDIRECTS = 3;
+const ANTHROPIC_VERSION = '2023-06-01';
+
+function isRedirectStatus(status: number): boolean {
+  return status === 301 || status === 302 || status === 303 || status === 307 || status === 308;
+}
+
+function buildProbeUrls(baseUrl: string): URL[] {
+  const normalized = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
+  const primary = new URL('models', normalized);
+  const basePath = new URL(normalized).pathname.replace(/\/+$/, '');
+  if (basePath.endsWith('/v1')) return [primary];
+  return [primary, new URL('v1/models', normalized)];
+}
+
+function buildProbeHeaders(
+  api: CustomEndpoint['api'],
+  apiKey: string | undefined,
+  useBearerFallback: boolean,
+): Headers {
+  const headers = new Headers({ accept: 'application/json' });
+  if (api === 'anthropic-messages') {
+    headers.set('anthropic-version', ANTHROPIC_VERSION);
+    if (apiKey !== undefined && apiKey.length > 0) {
+      if (useBearerFallback) headers.set('authorization', `Bearer ${apiKey}`);
+      else headers.set('x-api-key', apiKey);
+    }
+    return headers;
+  }
+  if (apiKey !== undefined && apiKey.length > 0) {
+    headers.set('authorization', `Bearer ${apiKey}`);
+  }
+  return headers;
+}
+
+async function fetchWithSafeRedirects(
+  initialUrl: URL,
+  initialHeaders: Headers,
+  fetchImpl: (input: string | URL | Request, init?: RequestInit) => Promise<Response>,
+  signal: AbortSignal,
+): Promise<Response> {
+  let currentUrl = initialUrl;
+  let currentHeaders = new Headers(initialHeaders);
+  for (let hop = 0; hop <= PROBE_MAX_REDIRECTS; hop += 1) {
+    const response = await fetchImpl(currentUrl, {
+      headers: currentHeaders,
+      redirect: 'manual',
+      signal,
+    });
+    if (!isRedirectStatus(response.status)) return response;
+    const location = response.headers.get('location');
+    if (!location) return response;
+    const nextUrl = new URL(location, currentUrl);
+    if (!isHttpUrl(nextUrl.toString())) {
+      throw new Error('The endpoint redirected to a non-HTTP(S) URL');
+    }
+    if (nextUrl.origin !== currentUrl.origin) {
+      currentHeaders = new Headers(currentHeaders);
+      currentHeaders.delete('authorization');
+      currentHeaders.delete('x-api-key');
+    }
+    currentUrl = nextUrl;
+  }
+  throw new Error('The endpoint redirected too many times');
+}
+
+function parseProbeModelIds(source: string): string[] | { error: string } {
+  let body: WireJson;
+  try {
+    body = JSON.parse(source);
+  } catch {
+    return { error: 'The model listing is not valid JSON' };
+  }
+  const modelEntry = z.object({ id: z.string().min(1) }).passthrough();
+  if (Array.isArray(body)) {
+    const parsedArray = z.array(modelEntry).safeParse(body);
+    if (!parsedArray.success) return { error: 'Unexpected model listing' };
+    return [...new Set(parsedArray.data.map((entry) => entry.id))];
+  }
+  const parsed = z
+    .object({
+      data: z.array(modelEntry).optional(),
+      models: z.array(modelEntry).optional(),
+    })
+    .passthrough()
+    .safeParse(body);
+  if (!parsed.success) return { error: 'Unexpected model listing' };
+  const entries = parsed.data.data ?? parsed.data.models;
+  if (entries === undefined) {
+    return { error: 'The model listing has no data array' };
+  }
+  return [...new Set(entries.map((entry) => entry.id))];
+}
+
 async function probeEndpoint(
   baseUrl: string,
+  api: CustomEndpoint['api'],
   apiKey: string | undefined,
-  fetchImpl: typeof fetch,
+  fetchImpl: (input: string | URL | Request, init?: RequestInit) => Promise<Response>,
 ): Promise<CustomEndpointProbeResult> {
   if (!isHttpUrl(baseUrl)) {
     return { ok: false, models: [], error: 'The endpoint must be an HTTP(S) URL' };
@@ -275,36 +371,40 @@ async function probeEndpoint(
   if (apiKey?.startsWith('!')) {
     return { ok: false, models: [], error: 'Command-style credentials are not accepted' };
   }
-  const url = new URL('models', baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`);
-  const headers = new Headers({ accept: 'application/json' });
-  if (apiKey !== undefined && apiKey.length > 0) headers.set('authorization', `Bearer ${apiKey}`);
+  const urls = buildProbeUrls(baseUrl);
+  const signal = AbortSignal.timeout(PROBE_TIMEOUT_MS);
   try {
-    const response = await fetchImpl(url, {
-      headers,
-      redirect: 'error',
-      signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-    });
+    let response: Response | undefined;
+    for (let index = 0; index < urls.length; index += 1) {
+      const target = urls[index];
+      if (!target) continue;
+      response = await fetchWithSafeRedirects(
+        target,
+        buildProbeHeaders(api, apiKey, false),
+        fetchImpl,
+        signal,
+      );
+      if (
+        api === 'anthropic-messages'
+        && apiKey !== undefined
+        && apiKey.length > 0
+        && (response.status === 401 || response.status === 403)
+      ) {
+        response = await fetchWithSafeRedirects(
+          target,
+          buildProbeHeaders(api, apiKey, true),
+          fetchImpl,
+          signal,
+        );
+      }
+      if (response.status !== 404 || index === urls.length - 1) break;
+    }
+    if (!response) return { ok: false, models: [], error: 'Unable to reach endpoint' };
     if (!response.ok) return { ok: false, models: [], error: `HTTP ${response.status}` };
     const source = await readCappedBody(response);
-    let body: unknown;
-    try {
-      body = JSON.parse(source);
-    } catch {
-      return { ok: false, models: [], error: 'The model listing is not valid JSON' };
-    }
-    const parsed = z
-      .object({
-        data: z.array(z.object({ id: z.string().min(1) }).passthrough()).optional(),
-        models: z.array(z.object({ id: z.string().min(1) }).passthrough()).optional(),
-      })
-      .passthrough()
-      .safeParse(body);
-    if (!parsed.success) return { ok: false, models: [], error: 'Unexpected model listing' };
-    const entries = parsed.data.data ?? parsed.data.models;
-    if (entries === undefined) {
-      return { ok: false, models: [], error: 'The model listing has no data array' };
-    }
-    return { ok: true, models: entries.map((entry) => entry.id) };
+    const parsed = parseProbeModelIds(source);
+    if (!Array.isArray(parsed)) return { ok: false, models: [], error: parsed.error };
+    return { ok: true, models: parsed };
   } catch (cause) {
     return { ok: false, models: [], error: cause instanceof Error ? cause.message : String(cause) };
   }
@@ -349,7 +449,7 @@ export interface HostRoutesDependencies {
   publishHostDefaults: (setting: HostDefaultModelSetting) => void;
   publishHostPiSettings: (setting: HostPiSettings) => void;
   replyMcpPastedRedirectUrl?: (loginId: string, value: string) => boolean;
-  fetchImpl?: typeof fetch;
+  fetchImpl?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 }
 
 export interface HostRoutes {
@@ -471,8 +571,15 @@ export function createHostRoutes(dependencies: HostRoutesDependencies): HostRout
           return wireResult({ endpoints: dependencies.modelsFile.listCustomEndpoints() });
         case 'customEndpoints.probe': {
           const input = parseParams(schemas.customEndpointsProbe, params);
+          const effectiveApiKey = input.apiKey
+            ?? (input.endpointId ? dependencies.modelsFile.getCustomEndpointApiKey(input.endpointId) : undefined);
           return wireResult({
-            result: await probeEndpoint(input.baseUrl, input.apiKey, dependencies.fetchImpl ?? fetch),
+            result: await probeEndpoint(
+              input.baseUrl,
+              input.api,
+              effectiveApiKey,
+              dependencies.fetchImpl ?? fetch,
+            ),
           });
         }
         case 'customEndpoints.save': {

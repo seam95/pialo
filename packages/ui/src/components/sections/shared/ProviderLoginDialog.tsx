@@ -16,6 +16,7 @@ import { useI18n } from "@/lib/i18n"
 
 export interface ProviderLoginDialogProps {
   login: ProviderLoginState
+  providerName?: string
   onReply: (value: string) => Promise<void>
   onCancel: () => Promise<void>
   onDismiss: () => void
@@ -23,6 +24,7 @@ export interface ProviderLoginDialogProps {
 
 export const ProviderLoginDialog: React.FC<ProviderLoginDialogProps> = ({
   login,
+  providerName,
   onReply,
   onCancel,
   onDismiss,
@@ -34,10 +36,18 @@ export const ProviderLoginDialog: React.FC<ProviderLoginDialogProps> = ({
 
   const prompt = login.prompt
   const pending = login.status === "pending"
+  const allowsEmptyPrompt = prompt?.type === "text"
   const selected = prompt?.type === "select" ? selectValue : value
+  const canSubmitPrompt = !sending && (allowsEmptyPrompt || selected.trim().length > 0)
+  const promptKey = prompt ? `${login.loginId}:${prompt.type}:${prompt.message}` : login.loginId
 
-  const submit = async () => {
-    if (!selected) return
+  React.useEffect(() => {
+    setValue("")
+    setSelectValue("")
+  }, [promptKey])
+
+  const submitPrompt = async () => {
+    if (!canSubmitPrompt) return
     setSending(true)
     try {
       await onReply(selected)
@@ -48,22 +58,46 @@ export const ProviderLoginDialog: React.FC<ProviderLoginDialogProps> = ({
     }
   }
 
+  const submitRedirect = async () => {
+    if (!value.trim() || sending) return
+    setSending(true)
+    try {
+      await onReply(value.trim())
+      setValue("")
+    } finally {
+      setSending(false)
+    }
+  }
+
+  const statusText = React.useMemo(() => {
+    if (login.status === "completed") {
+      return login.method === "oauth"
+        ? t("settings.providers.page.toast.oauthCompleted")
+        : t("settings.providers.card.status.connected")
+    }
+    if (login.status === "failed") {
+      return login.error ?? t("settings.providers.page.auth.oauth.error.declined")
+    }
+    if (login.status === "cancelled") {
+      return t("settings.providers.page.actions.cancel")
+    }
+    if (login.message) return login.message
+    if (login.method === "api_key") {
+      return prompt ? null : t("settings.providers.page.auth.external.connecting")
+    }
+    return t("settings.providers.page.auth.oauth.waiting")
+  }, [login.error, login.message, login.method, login.status, prompt, t])
+
   return (
     <div className="tr-tile rounded-lg p-3.5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 space-y-0.5">
           <h3 className="typography-ui-label font-medium text-foreground">
-            {login.provider} · {login.method === "oauth" ? "OAuth" : t("settings.providers.page.auth.apiKeyLabel")}
+            {providerName ?? login.provider} · {login.method === "oauth" ? "OAuth" : t("settings.providers.page.auth.apiKeyLabel")}
           </h3>
-          <p className="typography-meta text-muted-foreground">
-            {login.status === "completed"
-              ? t("settings.providers.page.toast.oauthCompleted")
-              : login.status === "failed"
-                ? login.error ?? t("settings.providers.page.auth.oauth.error.declined")
-                : login.status === "cancelled"
-                  ? t("settings.providers.page.actions.cancel")
-                  : login.message ?? t("settings.providers.page.auth.oauth.waiting")}
-          </p>
+          {statusText ? (
+            <p className="typography-meta text-muted-foreground">{statusText}</p>
+          ) : null}
         </div>
         <Button variant="ghost" size="sm" onClick={login.status === "pending" ? onCancel : onDismiss}>
           {login.status === "pending" ? t("settings.providers.page.actions.cancel") : t("settings.providers.page.actions.complete")}
@@ -85,7 +119,13 @@ export const ProviderLoginDialog: React.FC<ProviderLoginDialogProps> = ({
       ) : null}
 
       {pending && !prompt && login.loginId.startsWith("mcplogin_") && Boolean(login.authUrl) ? (
-        <div className="mt-3 space-y-2">
+        <form
+          className="mt-3 space-y-2"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void submitRedirect()
+          }}
+        >
           <p className="typography-meta text-muted-foreground">{t("settings.providers.page.auth.oauth.pasteRedirectHint")}</p>
           <div className="flex flex-wrap items-center gap-2">
             <Input
@@ -95,15 +135,21 @@ export const ProviderLoginDialog: React.FC<ProviderLoginDialogProps> = ({
               placeholder={t("settings.providers.page.auth.oauth.pasteRedirectPlaceholder")}
               onChange={(event) => setValue(event.target.value)}
             />
-            <Button size="sm" disabled={!value.trim() || sending} onClick={() => void submit()}>
+            <Button type="submit" size="sm" disabled={!value.trim() || sending}>
               {t("settings.providers.page.actions.continue")}
             </Button>
           </div>
-        </div>
+        </form>
       ) : null}
 
       {pending && prompt ? (
-        <div className="mt-3 space-y-2">
+        <form
+          className="mt-3 space-y-2"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void submitPrompt()
+          }}
+        >
           <p className="typography-meta text-muted-foreground">{prompt.message}</p>
           <div className="flex flex-wrap items-center gap-2">
             {prompt.type === "select" ? (
@@ -123,18 +169,19 @@ export const ProviderLoginDialog: React.FC<ProviderLoginDialogProps> = ({
               </Select>
             ) : (
               <Input
+                autoFocus
                 type={prompt.type === "secret" ? "password" : "text"}
                 className={SETTINGS_CONTROL_CLUSTER_CLASS}
                 value={value}
-                placeholder={prompt.placeholder ?? t("settings.providers.page.auth.apiKeyPlaceholder")}
+                placeholder={prompt.placeholder ?? (prompt.type === "secret" ? t("settings.providers.page.auth.apiKeyPlaceholder") : "")}
                 onChange={(event) => setValue(event.target.value)}
               />
             )}
-            <Button size="sm" disabled={!selected || sending} onClick={() => void submit()}>
+            <Button type="submit" size="sm" disabled={!canSubmitPrompt}>
               {t("settings.providers.page.actions.continue")}
             </Button>
           </div>
-        </div>
+        </form>
       ) : null}
 
       {!pending && login.error ? (

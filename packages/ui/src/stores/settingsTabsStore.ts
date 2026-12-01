@@ -3,12 +3,14 @@ import { create } from 'zustand';
 import {
   isKnownChatSettingsTab,
   isKnownGeneralSettingsTab,
+  isKnownProvidersSettingsTab,
   isKnownRemoteAccessSettingsTab,
   isTabbedSettingsPage,
   settingsEntryTab,
   settingsTabForAnchor,
   type ChatSettingsTab,
   type GeneralSettingsTab,
+  type ProvidersSettingsTab,
   type RemoteAccessSettingsTab,
   type SettingsTabId,
   type TabbedSettingsPage,
@@ -19,18 +21,22 @@ interface SettingsTabsState {
   general: GeneralSettingsTab;
   chat: ChatSettingsTab;
   remoteAccess: RemoteAccessSettingsTab;
+  providers: ProvidersSettingsTab;
   setGeneralTab: (tab: GeneralSettingsTab) => void;
   setChatTab: (tab: ChatSettingsTab) => void;
   setRemoteAccessTab: (tab: RemoteAccessSettingsTab) => void;
+  setProvidersTab: (tab: ProvidersSettingsTab) => void;
 }
 
 export const useSettingsTabsStore = create<SettingsTabsState>((set) => ({
   general: 'regular',
   chat: 'messages',
   remoteAccess: 'instances',
+  providers: 'providers',
   setGeneralTab: (general) => set({ general }),
   setChatTab: (chat) => set({ chat }),
   setRemoteAccessTab: (remoteAccess) => set({ remoteAccess }),
+  setProvidersTab: (providers) => set({ providers }),
 }));
 
 export const applySettingsTab = (page: TabbedSettingsPage, tab: SettingsTabId): void => {
@@ -44,6 +50,9 @@ export const applySettingsTab = (page: TabbedSettingsPage, tab: SettingsTabId): 
       return;
     case 'remote-access':
       if (isKnownRemoteAccessSettingsTab(tab)) state.setRemoteAccessTab(tab);
+      return;
+    case 'providers':
+      if (isKnownProvidersSettingsTab(tab)) state.setProvidersTab(tab);
       return;
   }
 };

@@ -18,6 +18,7 @@ const TAB_IDS: Record<TabbedSettingsPage, SettingsTabId[]> = {
   general: ['regular', 'development', 'diagnostics'],
   chat: ['messages', 'sessions'],
   'remote-access': ['instances', 'tunnel'],
+  providers: ['providers', 'models', 'host'],
 };
 
 describe('settings page tabs', () => {
@@ -34,6 +35,7 @@ describe('settings page tabs', () => {
     expect(settingsEntryTab('general')).toBeNull();
     expect(settingsEntryTab('chat')).toBeNull();
     expect(settingsEntryTab('remote-access')).toBeNull();
+    expect(settingsEntryTab('providers')).toBeNull();
   });
 
   test('every search anchor of a tabbed page belongs to exactly one tab', () => {

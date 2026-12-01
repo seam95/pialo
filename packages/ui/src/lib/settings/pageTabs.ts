@@ -15,18 +15,25 @@ export const SETTINGS_TAB_TITLE_KEYS = {
     instances: 'settings.layout.remoteAccess.tab.instances',
     tunnel: 'settings.layout.remoteAccess.tab.tunnel',
   },
+  providers: {
+    providers: 'settings.layout.providers.tab.providers',
+    models: 'settings.layout.providers.tab.models',
+    host: 'settings.layout.providers.tab.host',
+  },
 } as const satisfies Partial<Record<SettingsPageSlug, Record<string, I18nKey>>>;
 
 export type TabbedSettingsPage = keyof typeof SETTINGS_TAB_TITLE_KEYS;
 export type GeneralSettingsTab = keyof (typeof SETTINGS_TAB_TITLE_KEYS)['general'];
 export type ChatSettingsTab = keyof (typeof SETTINGS_TAB_TITLE_KEYS)['chat'];
 export type RemoteAccessSettingsTab = keyof (typeof SETTINGS_TAB_TITLE_KEYS)['remote-access'];
-export type SettingsTabId = GeneralSettingsTab | ChatSettingsTab | RemoteAccessSettingsTab;
+export type ProvidersSettingsTab = keyof (typeof SETTINGS_TAB_TITLE_KEYS)['providers'];
+export type SettingsTabId = GeneralSettingsTab | ChatSettingsTab | RemoteAccessSettingsTab | ProvidersSettingsTab;
 
 export const DEFAULT_SETTINGS_TAB = {
   general: 'regular',
   chat: 'messages',
   'remote-access': 'instances',
+  providers: 'providers',
 } as const;
 
 const TAB_ANCHORS = {
@@ -106,10 +113,26 @@ const TAB_ANCHORS = {
       'sessions.desktop-lan-access',
     ],
   },
+  providers: {
+    providers: [
+      'providers.connect',
+      'providers.custom',
+      'providers.auth',
+      'providers.logo',
+    ],
+    models: [
+      'providers.models',
+    ],
+    host: [
+      'providers.transport',
+      'providers.retry-enabled',
+      'providers.retry-max-retries',
+    ],
+  },
 } as const;
 
 export const isTabbedSettingsPage = (page: SettingsPageSlug): page is TabbedSettingsPage =>
-  page === 'general' || page === 'chat' || page === 'remote-access';
+  page === 'general' || page === 'chat' || page === 'remote-access' || page === 'providers';
 
 export const isKnownGeneralSettingsTab = (value: string): value is GeneralSettingsTab =>
   value === 'regular' || value === 'development' || value === 'diagnostics';
@@ -119,6 +142,9 @@ export const isKnownChatSettingsTab = (value: string): value is ChatSettingsTab 
 
 export const isKnownRemoteAccessSettingsTab = (value: string): value is RemoteAccessSettingsTab =>
   value === 'instances' || value === 'tunnel';
+
+export const isKnownProvidersSettingsTab = (value: string): value is ProvidersSettingsTab =>
+  value === 'providers' || value === 'models' || value === 'host';
 
 export const settingsTabForAnchor = (page: TabbedSettingsPage, anchorId: string): SettingsTabId => {
   switch (page) {
@@ -132,6 +158,10 @@ export const settingsTabForAnchor = (page: TabbedSettingsPage, anchorId: string)
     case 'remote-access':
       if (TAB_ANCHORS['remote-access'].tunnel.some((id) => id === anchorId)) return 'tunnel';
       return 'instances';
+    case 'providers':
+      if (TAB_ANCHORS.providers.models.some((id) => id === anchorId)) return 'models';
+      if (TAB_ANCHORS.providers.host.some((id) => id === anchorId)) return 'host';
+      return 'providers';
   }
 };
 
@@ -143,6 +173,8 @@ export const settingsTabAnchors = (page: TabbedSettingsPage, tab: SettingsTabId)
       return isKnownChatSettingsTab(tab) ? TAB_ANCHORS.chat[tab] : TAB_ANCHORS.chat.messages;
     case 'remote-access':
       return isKnownRemoteAccessSettingsTab(tab) ? TAB_ANCHORS['remote-access'][tab] : TAB_ANCHORS['remote-access'].instances;
+    case 'providers':
+      return isKnownProvidersSettingsTab(tab) ? TAB_ANCHORS.providers[tab] : TAB_ANCHORS.providers.providers;
   }
 };
 
@@ -154,6 +186,8 @@ export const settingsTabTitleKey = (page: TabbedSettingsPage, tab: SettingsTabId
       return SETTINGS_TAB_TITLE_KEYS.chat[isKnownChatSettingsTab(tab) ? tab : 'messages'];
     case 'remote-access':
       return SETTINGS_TAB_TITLE_KEYS['remote-access'][isKnownRemoteAccessSettingsTab(tab) ? tab : 'instances'];
+    case 'providers':
+      return SETTINGS_TAB_TITLE_KEYS.providers[isKnownProvidersSettingsTab(tab) ? tab : 'providers'];
   }
 };
 

@@ -1,4 +1,5 @@
 import { settingsLayoutI18n } from './settings-layout.i18n';
+import { providersSettingsI18n } from './providers-settings.i18n';
 import { mobileAppSettingsI18n } from './mobile-app-settings.i18n';
 import { extensionsSettingsI18n } from './extensions.settings.i18n';
 import { guestIntegrationsI18n } from './guest-integrations.i18n';
@@ -2359,6 +2360,7 @@ export const settingsDict = {
   ...guestIntegrationsI18n['zh-CN'],
   ...extensionsSettingsI18n['zh-CN'],
   ...settingsLayoutI18n['zh-CN'],
+  ...providersSettingsI18n['zh-CN'],
   ...mobileAppSettingsI18n['zh-CN'],
   'settings.page.integrations.title': '集成',
   'settings.commands.page.field.subagent': '在子会话中运行',

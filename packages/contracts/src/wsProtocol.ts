@@ -631,7 +631,7 @@ export interface WsMethodMap {
     result: { endpoints: CustomEndpoint[] };
   };
   "customEndpoints.probe": {
-    params: { baseUrl: string; api: CustomEndpoint["api"]; apiKey?: string };
+    params: { baseUrl: string; api: CustomEndpoint["api"]; apiKey?: string; endpointId?: string };
     result: { result: CustomEndpointProbeResult };
   };
   "customEndpoints.save": {

@@ -34,42 +34,13 @@ action or a host RPC when the user changes them.
 
 ## Providers
 
-`providers/ProvidersPage.tsx` renders the provider settings in four sections.
+`providers/ProvidersPage.tsx` splits provider settings into three tabs through `useSettingsTabsStore` and `pageTabs.ts`:
 
-1. **Connect providers.** `useProviderAuth` reads `providerStatus` and
-   subscribes to `provider.changed` and `provider.login`. Each provider row
-   offers the methods the host reports, `oauth` and `api_key`, and a
-   Disconnect action for a configured provider. A failed status read keeps the
-   previous list and shows the error.
-2. **Custom endpoints.** `useCustomEndpoints` lists, saves, removes and probes
-   OpenAI-compatible endpoints. The form takes a name, base URL, protocol,
-   optional API key and a model list written as `id[:modalities]` per line.
-   The protocol is one of `openai-completions`, `openai-responses` and
-   `anthropic-messages`. Probe is a one-time model discovery; saving the
-   endpoint refreshes the catalog.
-3. **Models.** `usePiModelsCatalog` lists every model with its context window
-   and fallback list. A context override and a comma-separated fallback list
-   are written on blur.
-4. **Pi host environment.** `usePiHostSettings` reads the effective agent
-   directory, stored variable names and restart flag. It sets or unsets host
-   environment variables and chooses the cache warming mode: `off`,
-   `streaming` or `idle`. A change that needs a restart says so in the status
-   line. The same section reads `usePiSettingsStore` for the Pi transport
-   (`auto`, `sse`, `websocket`, `websocket-cached`) and request retry switch
-   and count. A failed Pi settings read shows its error there and disables the
-   controls.
+1. **Providers (`ProvidersListTab.tsx`, `CustomEndpointDialog.tsx`).** `useProviderAuth` reads `providerStatus` and subscribes to `provider.changed` and `provider.login`. Built-in providers and custom endpoints share one Connected group so `custom-*` entries never appear twice; remaining built-in providers sort popular entries first in a two-column grid with search and status filters. `CustomEndpointDialog` owns creating and editing custom endpoints in a dialog with structured model rows (ID, optional display name, image-input toggle), manual model entry, and on-demand `/models` discovery with selectable import. Saving always sends the explicit `models` array so clearing all models persists.
+2. **Models (`ProviderModelsTab.tsx`).** `usePiModelsCatalog` groups available models by provider with search, provider filtering, and collapsible provider cards. Each row uses controlled inputs synchronized to `catalog.context` so asynchronous context-window and fallback updates stay visible.
+3. **Host and transport (`ProviderHostTab.tsx`, `PiHostSettingsFields.tsx`).** Holds Pi transport (`auto`, `sse`, `websocket`, `websocket-cached`), request retry settings, prompt cache warming (`off`, `streaming`, `idle`), and host environment variables with the effective agent directory and restart badge.
 
-Provider, MCP, skill and package settings each have their own page. The
-Providers page ends with the Pi host environment and no longer embeds another
-settings surface.
-
-`shared/ProviderLoginDialog.tsx` renders a login that the host pushes. It
-handles a pending, completed, failed or cancelled state, shows the
-authorization URL and device code when present, and accepts a pasted redirect
-for MCP logins. A host prompt renders as a select, a secret field or a text
-field, and a login that carries both a host prompt and an MCP redirect renders
-one input rather than two. Cancel and Complete call back into the page that
-owns the login.
+`shared/ProviderLoginDialog.tsx` renders a host-pushed login. It distinguishes API key logins from OAuth copy, submits on Enter, allows blank submissions for optional `text` prompts (such as GitHub Enterprise domain or AWS credential-chain confirmation), shows the authorization URL and device code when present, and keeps a single input when both a host prompt and an MCP redirect exist. `useProviderAuth` clears stale login state when starting a new flow and preserves a pushed prompt if the `provider.loginStart` response settles after the push.
 
 ## MCP
 

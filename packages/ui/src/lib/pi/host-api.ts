@@ -63,7 +63,7 @@ export async function listCustomEndpoints(client: PiClient): Promise<CustomEndpo
 
 export async function probeCustomEndpoint(
   client: PiClient,
-  input: { baseUrl: string; api: CustomEndpoint["api"]; apiKey?: string },
+  input: { baseUrl: string; api: CustomEndpoint["api"]; apiKey?: string; endpointId?: string },
 ): Promise<CustomEndpointProbeResult> {
   return (await client.connection().request(WS_METHODS.customEndpointsProbe, input)).result
 }

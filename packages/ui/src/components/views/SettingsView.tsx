@@ -208,6 +208,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
   const generalSettingsTab = useSettingsTabsStore((state) => state.general);
   const chatSettingsTab = useSettingsTabsStore((state) => state.chat);
   const remoteAccessSettingsTab = useSettingsTabsStore((state) => state.remoteAccess);
+  const providersSettingsTab = useSettingsTabsStore((state) => state.providers);
 
   React.useEffect(() => {
     if (isMobile && mobileStage === 'nav') return;
@@ -218,7 +219,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
         ? generalSettingsTab
         : settingsSlug === 'chat'
           ? chatSettingsTab
-          : remoteAccessSettingsTab;
+          : settingsSlug === 'remote-access'
+            ? remoteAccessSettingsTab
+            : providersSettingsTab;
       if (acknowledgeNewSettingAnchors(settingsTabAnchors(settingsSlug, tab), searchAvailabilityCtx)) {
         refreshNewSettings();
       }
@@ -228,7 +231,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
     if (!newSettingPages.includes(settingsSlug)) return;
     acknowledgeNewSettingPage(settingsSlug, searchAvailabilityCtx);
     refreshNewSettings();
-  }, [chatSettingsTab, generalSettingsTab, isMobile, mobileStage, newSettingPages, remoteAccessSettingsTab, searchAvailabilityCtx, settingsSlug, visiblePages]);
+  }, [chatSettingsTab, generalSettingsTab, isMobile, mobileStage, newSettingPages, providersSettingsTab, remoteAccessSettingsTab, searchAvailabilityCtx, settingsSlug, visiblePages]);
 
   const activeProjectId = useProjectsStore((state) => state.activeProjectId);
   const settingsDirectory = useSettingsDirectory();

@@ -18,11 +18,41 @@ export interface ProviderAuthController {
   dismiss: () => void
 }
 
+export function mergeProviderLoginPush(
+  current: ProviderLoginState | null,
+  incoming: ProviderLoginState,
+  expectedProvider: string | null,
+): ProviderLoginState | null {
+  if (incoming.loginId.startsWith("mcplogin_")) return current
+  if (current !== null && current.loginId === incoming.loginId) return incoming
+  if (current === null && expectedProvider === incoming.provider) return incoming
+  return current
+}
+
+export function reconcileStartedLogin(
+  current: ProviderLoginState | null,
+  started: ProviderLoginState,
+): ProviderLoginState {
+  if (current !== null && current.loginId === started.loginId) return current
+  return started
+}
+
 export function useProviderAuth(): ProviderAuthController {
   const [providers, setProviders] = React.useState<ProviderStatus[]>([])
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
   const [login, setLogin] = React.useState<ProviderLoginState | null>(null)
+  const loginRef = React.useRef<ProviderLoginState | null>(null)
+  const expectedProviderRef = React.useRef<string | null>(null)
+  const startSeqRef = React.useRef(0)
+
+  const commitLogin = React.useCallback((updater: (current: ProviderLoginState | null) => ProviderLoginState | null) => {
+    setLogin((current) => {
+      const next = updater(current)
+      loginRef.current = next
+      return next
+    })
+  }, [])
 
   const refresh = React.useCallback(async () => {
     setLoading(true)
@@ -46,49 +76,76 @@ export function useProviderAuth(): ProviderAuthController {
       }
       if (push.channel === "provider.login") {
         const state = push.data as ProviderLoginState
-        if (state.loginId.startsWith("mcplogin_")) return
-        setLogin((current) => current === null || current.loginId === state.loginId ? state : current)
+        commitLogin((current) => mergeProviderLoginPush(current, state, expectedProviderRef.current))
       }
     })
-  }, [refresh])
+  }, [commitLogin, refresh])
 
   const start = React.useCallback(async (provider: string, method: ProviderLoginMethod) => {
     setError(null)
+    const seq = ++startSeqRef.current
+    const previous = loginRef.current
+    expectedProviderRef.current = provider
+    commitLogin(() => null)
+    if (previous && previous.status === "pending" && previous.provider !== provider) {
+      void hostApi.providerLoginCancel(piClient, previous.loginId).catch(() => {})
+    }
     try {
       const state = await hostApi.providerLoginStart(piClient, provider, method)
-      setLogin(state)
-      return state
+      if (seq !== startSeqRef.current) {
+        if (state.status === "pending" && state.loginId) {
+          void hostApi.providerLoginCancel(piClient, state.loginId).catch(() => {})
+        }
+        return null
+      }
+      let nextState = state
+      commitLogin((current) => {
+        nextState = reconcileStartedLogin(current, state)
+        return nextState
+      })
+      return nextState
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
+      if (seq === startSeqRef.current) {
+        expectedProviderRef.current = null
+        setError(cause instanceof Error ? cause.message : String(cause))
+      }
       return null
     }
-  }, [])
+  }, [commitLogin])
 
   const reply = React.useCallback(async (value: string) => {
-    if (!login) return
+    const active = loginRef.current
+    if (!active) return
     try {
-      await hostApi.providerLoginReply(piClient, login.loginId, value)
-      setLogin((current) => current ? { ...current, prompt: undefined } : current)
+      await hostApi.providerLoginReply(piClient, active.loginId, value)
+      commitLogin((current) => (current && current.loginId === active.loginId ? { ...current, prompt: undefined } : current))
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
     }
-  }, [login])
+  }, [commitLogin])
 
   const cancel = React.useCallback(async () => {
-    if (!login) return
+    const active = loginRef.current
+    expectedProviderRef.current = null
+    startSeqRef.current += 1
+    commitLogin(() => null)
+    if (!active) return
     try {
-      await hostApi.providerLoginCancel(piClient, login.loginId)
-    } finally {
-      setLogin(null)
+      await hostApi.providerLoginCancel(piClient, active.loginId)
+    } catch {
+      void 0
     }
-  }, [login])
+  }, [commitLogin])
 
   const logout = React.useCallback(async (provider: string) => {
     await hostApi.providerLogout(piClient, provider)
     await refresh()
   }, [refresh])
 
-  const dismiss = React.useCallback(() => setLogin(null), [])
+  const dismiss = React.useCallback(() => {
+    expectedProviderRef.current = null
+    commitLogin(() => null)
+  }, [commitLogin])
 
   return { providers, loading, error, login, refresh, start, reply, cancel, logout, dismiss }
 }

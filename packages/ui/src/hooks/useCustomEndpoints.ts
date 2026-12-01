@@ -3,7 +3,6 @@ import React from "react"
 import type {
   CustomEndpoint,
   CustomEndpointInput,
-  CustomEndpointModelConfig,
   CustomEndpointProbeResult,
 } from "@pialo/contracts"
 
@@ -13,18 +12,25 @@ import * as hostApi from "@/lib/pi/host-api"
 export interface CustomEndpointsController {
   endpoints: CustomEndpoint[]
   loading: boolean
+  probing: boolean
   error: string | null
   probe: CustomEndpointProbeResult | null
   refresh: () => Promise<void>
   save: (input: CustomEndpointInput) => Promise<CustomEndpoint | null>
   remove: (id: string) => Promise<void>
-  probeEndpoint: (input: { baseUrl: string; api: CustomEndpoint["api"]; apiKey?: string }) => Promise<void>
+  probeEndpoint: (input: {
+    baseUrl: string
+    api: CustomEndpoint["api"]
+    apiKey?: string
+    endpointId?: string
+  }) => Promise<CustomEndpointProbeResult>
   clearProbe: () => void
 }
 
 export function useCustomEndpoints(): CustomEndpointsController {
   const [endpoints, setEndpoints] = React.useState<CustomEndpoint[]>([])
   const [loading, setLoading] = React.useState(true)
+  const [probing, setProbing] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const [probe, setProbe] = React.useState<CustomEndpointProbeResult | null>(null)
 
@@ -68,46 +74,42 @@ export function useCustomEndpoints(): CustomEndpointsController {
     }
   }, [])
 
-  const probeEndpoint = React.useCallback(async (input: { baseUrl: string; api: CustomEndpoint["api"]; apiKey?: string }) => {
+  const probeEndpoint = React.useCallback(async (input: {
+    baseUrl: string
+    api: CustomEndpoint["api"]
+    apiKey?: string
+    endpointId?: string
+  }) => {
+    setProbing(true)
     try {
-      setProbe(await hostApi.probeCustomEndpoint(piClient, input))
+      const result = await hostApi.probeCustomEndpoint(piClient, input)
+      setProbe(result)
+      return result
     } catch (cause) {
-      setProbe({ ok: false, models: [], error: cause instanceof Error ? cause.message : String(cause) })
+      const failed: CustomEndpointProbeResult = {
+        ok: false,
+        models: [],
+        error: cause instanceof Error ? cause.message : String(cause),
+      }
+      setProbe(failed)
+      return failed
+    } finally {
+      setProbing(false)
     }
   }, [])
+
+  const clearProbe = React.useCallback(() => setProbe(null), [])
 
   return {
     endpoints,
     loading,
+    probing,
     error,
     probe,
     refresh,
     save,
     remove,
     probeEndpoint,
-    clearProbe: () => setProbe(null),
+    clearProbe,
   }
-}
-
-export function parseModelConfigs(value: string): CustomEndpointModelConfig[] {
-  return value
-    .split(/\n|,/)
-    .map((entry) => entry.trim())
-    .filter((entry) => entry.length > 0)
-    .map((entry) => {
-      const [id, ...modalities] = entry.split(":")
-      const input = modalities
-        .join(":")
-        .split("+")
-        .map((modality) => modality.trim())
-        .filter((modality): modality is "text" | "image" => modality === "text" || modality === "image")
-      return input.length > 0 ? { id: id ?? "", input } : (id ?? "")
-    })
-    .filter((entry) => typeof entry === "string" ? entry.length > 0 : entry.id.length > 0)
-}
-
-export function formatModelConfigs(models: CustomEndpoint["models"]): string {
-  return models
-    .map((model) => (model.input && model.input.length > 0 ? `${model.id}:${model.input.join("+")}` : model.id))
-    .join("\n")
 }

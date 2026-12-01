@@ -1,4 +1,5 @@
 import { settingsLayoutI18n } from './settings-layout.i18n';
+import { providersSettingsI18n } from './providers-settings.i18n';
 import { mobileAppSettingsI18n } from './mobile-app-settings.i18n';
 import { extensionsSettingsI18n } from './extensions.settings.i18n';
 import { guestIntegrationsI18n } from './guest-integrations.i18n';
@@ -2359,6 +2360,7 @@ export const settingsDict = {
   ...guestIntegrationsI18n.fr,
   ...extensionsSettingsI18n.fr,
   ...settingsLayoutI18n.fr,
+  ...providersSettingsI18n.fr,
   ...mobileAppSettingsI18n.fr,
   'settings.page.integrations.title': 'Intégrations',
   'settings.commands.page.field.subagent': 'Exécuter dans une session enfant',
