@@ -58,7 +58,7 @@ export const createStaticRoutesRuntime = (dependencies: StaticRoutesDependencies
         res.setHeader('ETag', etag);
         res.setHeader('Cache-Control', 'no-cache');
         const inm = req.headers['if-none-match'];
-        if (typeof inm === 'string' && inm.split(',').map((value) => value.trim()).includes(etag)) {
+        if (isString(inm) && inm.split(',').map((value) => value.trim()).includes(etag)) {
           res.status(304).end();
           return;
         }
