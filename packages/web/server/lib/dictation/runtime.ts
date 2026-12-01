@@ -9,6 +9,10 @@ import type { createUiAuth } from '../ui-auth/ui-auth.js';
 
 import { DictationStreamManager } from './stream-manager.js';
 import { createDictationService } from './service.js';
+import {
+  createDictationStreamOrphans,
+  isDictationResumeRequest,
+} from './stream-resume-options.js';
 import { authorizeWsUpgrade, type WsUpgradeTunnelAuth } from '../security/ws-upgrade-auth.js';
 
 const DICTATION_WS_PATH = '/api/dictation/ws';
@@ -176,6 +180,12 @@ export function createDictationRuntime({
     maxPayload: DICTATION_WS_MAX_PAYLOAD_BYTES,
   });
 
+  const connectionManagers = new Set<DictationStreamManager>();
+
+  const orphanedStreams = createDictationStreamOrphans<DictationStreamManager>({
+    release: (dictationId, manager) => manager.cleanupStream(dictationId, { releaseModel: true }),
+  });
+
   wsServer.on('connection', (socket) => {
     const send = (msg: DictationWireMessage) => {
       if (socket.readyState !== 1) {
@@ -192,6 +202,9 @@ export function createDictationRuntime({
       emit: ({ type, payload }) => send({ type, ...payload }),
       createSttSession: (options) => service.createSttSession(options),
     });
+    connectionManagers.add(manager);
+    const managerByDictation = new Map<string, DictationStreamManager>();
+    const managerFor = (dictationId: string) => managerByDictation.get(dictationId) ?? manager;
 
     send({ type: 'ready' });
 
@@ -227,7 +240,14 @@ export function createDictationRuntime({
           }
           const options =
             isMessageObject(message.options) ? message.options : {};
-          void manager.handleStart(message.dictationId, message.format, options);
+          const resume = isDictationResumeRequest(message.resume) ? message.resume : null;
+          const adopted = resume ? orphanedStreams.adopt(message.dictationId) : null;
+          const target = adopted ?? manager;
+          if (adopted) {
+            adopted.setEmit(({ type, payload }) => send({ type, ...payload }));
+          }
+          managerByDictation.set(message.dictationId, target);
+          void target.handleStart(message.dictationId, message.format, options, resume);
           return;
         }
         case 'chunk': {
@@ -238,7 +258,7 @@ export function createDictationRuntime({
           ) {
             return;
           }
-          manager.handleChunk({
+          managerFor(message.dictationId).handleChunk({
             dictationId: message.dictationId,
             seq: message.seq,
             audioBase64: message.audio,
@@ -249,14 +269,14 @@ export function createDictationRuntime({
           if (!isString(message.dictationId) || !isNumber(message.finalSeq)) {
             return;
           }
-          manager.handleFinish(message.dictationId, message.finalSeq);
+          managerFor(message.dictationId).handleFinish(message.dictationId, message.finalSeq);
           return;
         }
         case 'cancel': {
           if (!isString(message.dictationId)) {
             return;
           }
-          manager.handleCancel(message.dictationId);
+          managerFor(message.dictationId).handleCancel(message.dictationId);
           return;
         }
         case 'ping': {
@@ -269,7 +289,21 @@ export function createDictationRuntime({
 
     socket.on('close', () => {
       clearInterval(heartbeatInterval);
-      manager.cleanupAll();
+      connectionManagers.delete(manager);
+      const orphaned = new Set<string>();
+      for (const [dictationId, owner] of managerByDictation) {
+        if (!owner.streams.has(dictationId)) {
+          continue;
+        }
+        orphanedStreams.orphan(dictationId, owner);
+        orphaned.add(dictationId);
+      }
+      managerByDictation.clear();
+      for (const dictationId of Array.from(manager.streams.keys())) {
+        if (!orphaned.has(dictationId)) {
+          manager.cleanupStream(dictationId, { releaseModel: true });
+        }
+      }
     });
 
     socket.on('error', () => {
@@ -309,6 +343,11 @@ export function createDictationRuntime({
 
   const stop = () => {
     server.off('upgrade', upgradeHandler);
+    orphanedStreams.releaseAll();
+    for (const manager of connectionManagers) {
+      manager.cleanupAll();
+    }
+    connectionManagers.clear();
     for (const client of trackedClients(wsServer)) {
       try {
         client.close(1001, 'server shutting down');

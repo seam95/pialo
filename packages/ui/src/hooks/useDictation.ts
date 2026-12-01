@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { dictationClient, type DictationStartOptions } from '@/lib/dictation/dictation-client';
 import { DictationStreamSender } from '@/lib/dictation/dictation-stream-sender';
 import { useDictationAudioSource, type DictationLevelListener } from '@/lib/dictation/use-dictation-audio-source';
+import { delay } from '@/lib/timing/delay';
 import { useConfigStore } from '@/stores/useConfigStore';
 
 export type DictationStatus = 'idle' | 'recording' | 'uploading' | 'failed';
@@ -32,6 +33,7 @@ export interface UseDictationResult {
 }
 
 const DURATION_TICK_MS = 1000;
+const RECONNECT_DELAYS_MS = [1000, 2000, 5000, 10000];
 
 const toError = (value: unknown): Error =>
     value instanceof Error ? value : new Error(String(value));
@@ -74,6 +76,7 @@ export function useDictation(options: UseDictationOptions = {}): UseDictationRes
     const latestPartialRef = useRef('');
     const durationIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const actionGateRef = useRef({ starting: false, confirming: false, cancelling: false });
+    const reconnectRef = useRef<AbortController | null>(null);
 
     const onTranscriptRef = useRef(onTranscript);
     const onErrorRef = useRef(onError);
@@ -125,6 +128,42 @@ export function useDictation(options: UseDictationOptions = {}): UseDictationRes
         setPartialTranscript('');
     }, []);
 
+    const stopReconnecting = useCallback(() => {
+        reconnectRef.current?.abort();
+        reconnectRef.current = null;
+    }, []);
+
+    const retryStream = useCallback((attempt: number, controller: AbortController) => {
+        if (attempt >= RECONNECT_DELAYS_MS.length) {
+            if (reconnectRef.current === controller) reconnectRef.current = null;
+            return;
+        }
+        void (async () => {
+            try {
+                await delay(RECONNECT_DELAYS_MS[attempt], { signal: controller.signal });
+            } catch {
+                return;
+            }
+            if (controller.signal.aborted || statusRef.current !== 'recording') return;
+            try {
+                await senderRef.current?.restartStream();
+            } catch (err) {
+                reportError(err);
+                retryStream(attempt + 1, controller);
+                return;
+            }
+            if (reconnectRef.current === controller) reconnectRef.current = null;
+            clearError();
+        })();
+    }, [clearError, reportError]);
+
+    const scheduleReconnect = useCallback(() => {
+        if (reconnectRef.current || statusRef.current !== 'recording') return;
+        const controller = new AbortController();
+        reconnectRef.current = controller;
+        retryStream(0, controller);
+    }, [retryStream]);
+
     useEffect(() => {
         return dictationClient.onPartial((dictationId, text) => {
             const activeDictationId = senderRef.current?.getDictationId();
@@ -139,6 +178,7 @@ export function useDictation(options: UseDictationOptions = {}): UseDictationRes
     useEffect(() => {
         return dictationClient.subscribeConnectionStatus((connected) => {
             if (!connected) {
+                scheduleReconnect();
                 return;
             }
             if (statusRef.current !== 'recording') {
@@ -146,9 +186,10 @@ export function useDictation(options: UseDictationOptions = {}): UseDictationRes
             }
             void senderRef.current?.restartStream().catch((err) => {
                 reportError(err);
+                scheduleReconnect();
             });
         });
-    }, [reportError]);
+    }, [reportError, scheduleReconnect]);
 
     const audio = useDictationAudioSource({
         onPcmSegment: (audioData) => {
@@ -217,6 +258,7 @@ export function useDictation(options: UseDictationOptions = {}): UseDictationRes
             startDurationTracking();
             await senderRef.current?.restartStream().catch((err) => {
                 reportError(err);
+                scheduleReconnect();
             });
         } catch (err) {
             await audio.stop().catch(() => undefined);
@@ -227,7 +269,7 @@ export function useDictation(options: UseDictationOptions = {}): UseDictationRes
         } finally {
             gate.starting = false;
         }
-    }, [audio, canStart, clearError, clearStreamingState, reportError, startDurationTracking, stopDurationTracking]);
+    }, [audio, canStart, clearError, clearStreamingState, reportError, scheduleReconnect, startDurationTracking, stopDurationTracking]);
 
     const cancelDictation = useCallback(async () => {
         const gate = actionGateRef.current;
@@ -238,6 +280,7 @@ export function useDictation(options: UseDictationOptions = {}): UseDictationRes
             return;
         }
         gate.cancelling = true;
+        stopReconnecting();
         stopDurationTracking();
         setDuration(0);
         clearError();
@@ -258,7 +301,7 @@ export function useDictation(options: UseDictationOptions = {}): UseDictationRes
         } finally {
             gate.cancelling = false;
         }
-    }, [audio, clearError, clearStreamingState, stopDurationTracking]);
+    }, [audio, clearError, clearStreamingState, stopDurationTracking, stopReconnecting]);
 
     const confirmDictation = useCallback(async (): Promise<string | null> => {
         const gate = actionGateRef.current;
@@ -270,6 +313,7 @@ export function useDictation(options: UseDictationOptions = {}): UseDictationRes
         }
 
         gate.confirming = true;
+        stopReconnecting();
         clearError();
         stopDurationTracking();
 
@@ -291,7 +335,7 @@ export function useDictation(options: UseDictationOptions = {}): UseDictationRes
         } finally {
             gate.confirming = false;
         }
-    }, [audio, clearError, handleFailure, handleSuccess, stopDurationTracking]);
+    }, [audio, clearError, handleFailure, handleSuccess, stopDurationTracking, stopReconnecting]);
 
     const retryFailedDictation = useCallback(async (): Promise<string | null> => {
         if (statusRef.current !== 'failed' || !senderRef.current?.hasSegments()) {
@@ -361,11 +405,12 @@ export function useDictation(options: UseDictationOptions = {}): UseDictationRes
 
     useEffect(() => {
         return () => {
+            stopReconnecting();
             stopDurationTracking();
             void audioStopRef.current().catch(() => undefined);
             senderRef.current?.cancel();
         };
-    }, [stopDurationTracking]);
+    }, [stopDurationTracking, stopReconnecting]);
 
     return {
         status,

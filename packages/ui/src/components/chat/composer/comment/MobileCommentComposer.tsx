@@ -3,7 +3,7 @@ import React from 'react';
 
 import { useCommentEnterSubmit } from '@/components/comments/useCommentEnterSubmit';
 import { useCommentFieldPicker } from '@/components/comments/useCommentFieldPicker';
-import { ComposerDictation } from '@/components/dictation/ComposerDictation';
+import { FieldComposerDictation } from '@/components/dictation/ComposerDictation';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/icon/Icon';
 import { useI18n } from '@/lib/i18n';
@@ -142,7 +142,8 @@ export function MobileCommentComposer({ draft, theme: currentTheme, handlers }: 
                     className="min-h-[44px] flex-1 ps-2.5 py-2 typography-markdown"
                 />
                 <div className="mb-1 flex h-9 shrink-0 items-center">
-                    <ComposerDictation
+                    <FieldComposerDictation
+                        fieldKey={draft.draftId ?? 'mobile-comment'}
                         radius={MOBILE_COMMENT_RADIUS}
                         isMobile
                         footerIconButtonClass={FOOTER_ICON_BUTTON_CLASS}

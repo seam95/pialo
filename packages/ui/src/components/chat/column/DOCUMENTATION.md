@@ -120,3 +120,18 @@ Hydration can wait minutes for host startup. Loading rows use the shared 1 s bli
 ### Why keep a minimum scroller width and not allow it to collapse to zero
 
 The scroller keeps a 1 px minimum width because zero-width rows lose scrollable height and their saved scroll position.
+
+## Composer lifetime while the prompt is read-only
+
+`ComposerSlot` keeps the composer mounted and marks it `hidden` with
+`data-composer-hidden` when the prompt is read-only or the session is in message
+selection. The banner or selection bar takes the visible place. Unmounting the
+composer there would cancel a dictation in progress, drop the draft's editor
+state and restart the editor when the session becomes writable again.
+
+### Why the hidden composer is marked instead of only hidden
+
+Dictation reads that marker when it confirms a recording: a send from a
+composer the user cannot see would deliver a message with no visible cause. The
+marker also lets the composer tell "hidden by this slot" apart from "off
+screen", which a layout check cannot do in tests or inside a collapsed panel.

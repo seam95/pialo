@@ -175,3 +175,18 @@ test('auto-send disabled inserts only in the selected composer', async () => {
     expect(messages).toEqual([]);
     expect(insertions).toEqual([{ session: 'pinned', text: 'transcript' }]);
 });
+
+test('a hidden composer inserts instead of sending when the recording is confirmed', async () => {
+    await act(async () => root.render(
+        <div data-composer-hidden="true">
+            <Composer session="main" />
+        </div>,
+    ));
+    focus('main');
+    await toggle();
+    await toggle();
+    await finish();
+
+    expect(messages).toEqual([]);
+    expect(insertions).toEqual([{ session: 'main', text: 'transcript' }]);
+});

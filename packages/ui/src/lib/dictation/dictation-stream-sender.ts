@@ -17,8 +17,18 @@ export interface DictationFinishResult {
     text: string;
 }
 
+export type DictationStreamClient = Pick<
+    DictationClient,
+    | 'isConnected'
+    | 'getAcknowledgedSeq'
+    | 'startDictationStream'
+    | 'sendDictationStreamChunk'
+    | 'finishDictationStream'
+    | 'cancelDictationStream'
+>;
+
 export class DictationStreamSender {
-    private readonly client: DictationClient;
+    private readonly client: DictationStreamClient;
     private readonly format: string;
     private readonly createDictationId: () => string;
     private getStartOptions: () => DictationStartOptions;
@@ -34,7 +44,7 @@ export class DictationStreamSender {
     private startPromise: Promise<void> | null = null;
 
     constructor(params: {
-        client: DictationClient;
+        client: DictationStreamClient;
         getStartOptions: () => DictationStartOptions;
         format?: string;
         createDictationId?: () => string;
@@ -123,19 +133,26 @@ export class DictationStreamSender {
         this.startGeneration += 1;
         const generation = this.startGeneration;
 
-        const dictationId = this.createDictationId();
+        const dictationId = this.dictationId ?? this.createDictationId();
+        const acknowledged = this.client.getAcknowledgedSeq(dictationId);
         this.dictationId = dictationId;
-        this.sendSeq = 0;
         this.streamReady = false;
 
         const start = (async () => {
-            await this.client.startDictationStream(dictationId, this.format, this.getStartOptions());
+            await this.client.startDictationStream(
+                dictationId,
+                this.format,
+                this.getStartOptions(),
+                acknowledged === null ? null : { ackSeq: acknowledged },
+            );
             if (this.startGeneration !== generation) {
                 return;
             }
             if (this.dictationId !== dictationId) {
                 return;
             }
+            const resumedAt = this.client.getAcknowledgedSeq(dictationId);
+            this.sendSeq = resumedAt === null ? 0 : Math.max(0, resumedAt + 1);
             this.streamReady = true;
             this.flush();
         })()

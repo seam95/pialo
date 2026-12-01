@@ -48,3 +48,15 @@ A selection can reach rows the virtualized list has not mounted, and answers und
 ### Why a successful export ends the selection
 
 Sharing is the end of the task, and the composer coming back confirms it. Copying and saving the same selection takes a second start from the menu.
+
+## Dictation while selecting messages
+
+The selection bar renders `DictationStatusControls` above its own controls.
+Selecting messages hides the composer, and a recording started before the
+selection must stay visible and cancellable there; without the bar the only
+controls would be inside the hidden composer.
+
+
+### Why a prompt image keeps bare fences as source
+
+A user message can contain a sample UI fence meant to be read, not drawn. The prompt element renders with `prompt: true`, which skips the UI-block fencing used for answers, so the exported image shows the fence the person typed.

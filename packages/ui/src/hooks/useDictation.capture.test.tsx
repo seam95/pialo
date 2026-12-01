@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, spyOn, test, type Spy } from 'bun:test';
+import { afterEach, beforeEach, expect, jest, spyOn, test, type Spy } from 'bun:test';
 import { Window } from 'happy-dom';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -185,4 +185,32 @@ test('a microphone granted after unmount is released and starts no timer or stre
     expect(durationTimers()).toBe(0);
     expect(restartStream).not.toHaveBeenCalled();
     expect(errors).toEqual([]);
+});
+
+test('a failed stream restart retries on its own and clears the error once it connects', async () => {
+    jest.useFakeTimers();
+    try {
+        restartStream.mockRejectedValueOnce(new Error('connection lost'));
+        await act(async () => {
+            const started = dictation.startDictation();
+            prompts[0].grant();
+            await started;
+        });
+
+        expect(restartStream).toHaveBeenCalledTimes(1);
+        expect(dictation.error).toBe('connection lost');
+        expect(dictation.status).toBe('recording');
+
+        await act(async () => {
+            jest.advanceTimersByTime(1000);
+            await Promise.resolve();
+            await Promise.resolve();
+        });
+
+        expect(restartStream).toHaveBeenCalledTimes(2);
+        expect(dictation.error).toBeNull();
+        expect(dictation.status).toBe('recording');
+    } finally {
+        jest.useRealTimers();
+    }
 });
