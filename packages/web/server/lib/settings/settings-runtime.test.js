@@ -794,6 +794,25 @@ describe('settings runtime: preferences.json split', () => {
     }
   });
 
+  it('still saves instance fields when preferences.json is corrupt', async () => {
+    const { runtime, settingsFilePath, tempRoot, cleanup } = await createRuntime({
+      mergePersistedSettings: (current, changes) => ({ ...current, ...changes }),
+    });
+    try {
+      const preferencesPath = path.join(tempRoot, 'preferences.json');
+      await fsPromises.writeFile(settingsFilePath, JSON.stringify({ projects: [{ id: 'old', path: '/old' }] }));
+      await fsPromises.writeFile(preferencesPath, '{ not json');
+
+      await expect(runtime.persistSettings({ projects: [] })).resolves.toBeDefined();
+
+      const settings = JSON.parse(await fsPromises.readFile(settingsFilePath, 'utf8'));
+      expect(settings.projects).toEqual([]);
+      expect(await fsPromises.readFile(preferencesPath, 'utf8')).toBe('{ not json');
+    } finally {
+      await cleanup();
+    }
+  });
+
   it('treats an unreadable preferences.json as failure: no seed, no overwrite, profile writes refused, instance still served', async () => {
     const { runtime, settingsFilePath, tempRoot, cleanup } = await createRuntime();
     try {

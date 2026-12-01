@@ -46,6 +46,7 @@ export interface ExclusiveSettingsSaveDependencies {
   instancePartOf: (settings: SettingsDocument) => SettingsDocument;
   profilePartOf: (settings: SettingsDocument) => SettingsDocument;
   writeAtomic: (filePath: string, text: string) => Promise<void>;
+  isProfileKey?: (key: string) => boolean;
   lockFs: NonNullable<FileLockDependencies['fsPromises']>;
   lockOptions?: Omit<FileLockDependencies, 'fsPromises'>;
   now?: () => number;
@@ -78,6 +79,7 @@ export const createExclusiveSettingsSave = (dependencies: ExclusiveSettingsSaveD
     instancePartOf,
     profilePartOf,
     writeAtomic,
+    isProfileKey = () => false,
     lockFs,
     lockOptions = {},
     now = Date.now,
@@ -128,6 +130,10 @@ export const createExclusiveSettingsSave = (dependencies: ExclusiveSettingsSaveD
         if (!sameFileRevision(beforeWrite.revision, settingsRead.revision)) {
           continue;
         }
+        const preferencesBeforeWrite = await readPreferences();
+        if (!sameFileRevision(preferencesBeforeWrite.revision, preferences.revision)) {
+          continue;
+        }
 
         await writeAtomic(settingsPath, JSON.stringify(document, null, 2));
         if (nextFields) {
@@ -135,10 +141,11 @@ export const createExclusiveSettingsSave = (dependencies: ExclusiveSettingsSaveD
         }
         rememberGood(merged);
 
-        if (preferences.status === 'invalid') {
+        const unsavedProfileKeys = unsavedKeys.filter((key) => isProfileKey(key));
+        if (preferences.status === 'invalid' && unsavedProfileKeys.length > 0) {
           throw new SettingsSaveError(
-            `Preferences file is unreadable; unsaved fields: ${unsavedKeys.filter((key) => key !== 'projects').join(', ') || 'profile'}`,
-            unsavedKeys,
+            `Preferences file is unreadable; unsaved fields: ${unsavedProfileKeys.join(', ')}`,
+            unsavedProfileKeys,
           );
         }
         return;
