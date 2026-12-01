@@ -514,6 +514,8 @@ async function main() {
     } }),
   });
   const chatsTaskId = jsonBody(chatsTask).task?.id;
+  const contextEvents = openSse(port, `/api/pialo/events?pl_url_token=${encodeURIComponent(urlToken)}`, '');
+  await contextEvents.ready;
   const chatsRun = await httpRequest(port, '/api/projects/pialo%3Achats/scheduled-tasks/' + chatsTaskId + '/run', {
     method: 'POST',
     headers: { cookie },
@@ -521,8 +523,6 @@ async function main() {
   check(chatsRun.status === 200, 'a manual chats task run is accepted');
   const chatsFinished = await waitForTaskStatus(port, cookie, 'pialo:chats', chatsTaskId, 'success', 60_000);
   check(chatsFinished.state.lastStatus === 'success', 'the chats task finishes successfully');
-  const contextEvents = openSse(port, `/api/pialo/events?pl_url_token=${encodeURIComponent(urlToken)}`, '');
-  await contextEvents.ready;
   const scheduledEvent = await contextEvents.next((event) => (
     event?.type === 'pialo:scheduled-task-ran' && event.properties?.taskId === chatsTaskId && event.properties.status === 'success'
   ));

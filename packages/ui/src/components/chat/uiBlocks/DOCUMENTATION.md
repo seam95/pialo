@@ -2,7 +2,9 @@
 
 ## Ownership
 
-An assistant reply can carry fenced `openui-lang` blocks. This module owns the catalog of components those blocks may use (`catalog.ts`), how a block is parsed and drawn (`UiBlock.tsx`), The Markdown renderer decides where a block draws (`MarkdownCode`, `MarkdownUiBlock`); the grammar an agent writes against is the `pialo_render` tool description (`packages/web/server/lib/pi/extensions/render.ts`).
+An assistant reply can carry fenced `openui-lang` blocks. This module owns the catalog of components those blocks may use (`catalog.ts`), how a block is parsed and drawn (`UiBlock.tsx`), and the text that tells an agent how to write one (`guidance.ts`). The Markdown renderer decides where a block draws (`MarkdownCode`, `MarkdownUiBlock`).
+
+The guidance reaches the model through the `pialo_render` extension: `generate-guidance.ts` writes it to `packages/web/server/lib/pi/extensions/ui-blocks-guidance.ts`, and that extension adds it to the prompt as its own section while the tool is on.
 
 ## Invariants
 

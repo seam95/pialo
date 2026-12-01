@@ -81,6 +81,10 @@ describe('settings helpers', () => {
       agentUsageToolEnabled: true, sessionRecapEnabled: true, sessionSuggestionEnabled: true,
       messageSearchEnabled: true, messageSearchReasoningEnabled: true,
       agentMemoryFeatureAvailable: true, agentWorkflowFeatureAvailable: true, routingFeatureAvailable: true,
+      // Retired with the project-knowledge feature and the tools it came with.
+      agentKnowledgeToolEnabled: true, agentControlToolEnabled: true,
+      agentNotifyToolEnabled: true, agentTerminalToolEnabled: true,
+      responseStyleEnabled: true, responseStylePreset: 'concise', responseStyleCustomInstructions: 'Be brief.',
     };
     const active = {
       agentScheduleToolEnabled: true, agentTodosToolEnabled: false,

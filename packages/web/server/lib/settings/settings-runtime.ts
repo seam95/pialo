@@ -612,14 +612,19 @@ export const createSettingsRuntime = (deps: SettingsRuntimeDependencies) => {
       projectDirs = (await fsPromises.readdir(projectsDir, { withFileTypes: true }))
         .filter((entry) => entry.isDirectory())
         .map((entry) => path.join(projectsDir, entry.name));
-    } catch {
+    } catch (error) {
+      if (!(hasOptionalCode(error) && error.code === 'ENOENT')) {
+        console.warn('[projects] Retired project-knowledge cleanup could not read the projects folder:', error);
+      }
       projectDirs = [];
     }
     for (const projectDir of projectDirs) {
       removals.push(fsPromises.rm(path.join(projectDir, 'context.json'), { force: true }));
       removals.push(fsPromises.rm(path.join(projectDir, 'plans'), { recursive: true, force: true }));
     }
-    await Promise.all(removals.map((removal) => removal.catch(() => {})));
+    await Promise.all(removals.map((removal) => removal.catch((error) => {
+      console.warn('[projects] Retired project-knowledge cleanup failed for one path, continuing startup:', error);
+    })));
   };
 
   const writeJsonFileAtomic = async (filePath: string, text: string) => {

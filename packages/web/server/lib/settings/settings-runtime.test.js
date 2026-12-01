@@ -490,6 +490,46 @@ describe('settings runtime', () => {
     }
   });
 
+  it('drops the project-knowledge storage the removed feature wrote and keeps the rest', async () => {
+    const { runtime, settingsFilePath, cleanup } = await createRuntime();
+    try {
+      const dataDir = path.dirname(settingsFilePath);
+      const projectsDir = path.join(dataDir, 'projects');
+      const projectDir = path.join(projectsDir, 'path_repo');
+      await fsPromises.mkdir(path.join(projectDir, 'plans'), { recursive: true });
+      await fsPromises.writeFile(path.join(dataDir, 'session-pins.json'), '{"sessions":{}}', 'utf8');
+      await fsPromises.writeFile(path.join(dataDir, 'session-metadata.json'), '{"sessions":{}}', 'utf8');
+      await fsPromises.writeFile(path.join(projectDir, 'context.json'), '{"version":2}', 'utf8');
+      await fsPromises.writeFile(path.join(projectDir, 'plans', 'one.md'), '# One\n', 'utf8');
+      await fsPromises.writeFile(path.join(projectDir, 'memory.json'), '{"version":1,"entries":[]}', 'utf8');
+      await fsPromises.writeFile(path.join(projectsDir, 'path_repo.json'), '{"projectPath":"/repo"}', 'utf8');
+
+      await runtime.readSettingsFromDiskMigrated();
+
+      await expect(fsPromises.access(path.join(dataDir, 'session-pins.json'))).rejects.toMatchObject({ code: 'ENOENT' });
+      await expect(fsPromises.access(path.join(projectDir, 'context.json'))).rejects.toMatchObject({ code: 'ENOENT' });
+      await expect(fsPromises.access(path.join(projectDir, 'plans'))).rejects.toMatchObject({ code: 'ENOENT' });
+      await fsPromises.access(path.join(dataDir, 'session-metadata.json'));
+      await fsPromises.access(path.join(projectDir, 'memory.json'));
+      await fsPromises.access(path.join(projectsDir, 'path_repo.json'));
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it('starts with no project-knowledge storage at all', async () => {
+    const { runtime, settingsFilePath, cleanup } = await createRuntime();
+    try {
+      const dataDir = path.dirname(settingsFilePath);
+      await expect(runtime.readSettingsFromDiskMigrated()).resolves.toBeDefined();
+      const written = await fsPromises.readdir(dataDir);
+      expect(written).not.toContain('session-pins.json');
+      expect(written).not.toContain('projects');
+    } finally {
+      await cleanup();
+    }
+  });
+
   it('writes the next save after one failed with a full disk', async () => {
     let failNextSettingsWrite = true;
     const fs = {

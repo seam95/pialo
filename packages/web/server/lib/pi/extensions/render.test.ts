@@ -14,7 +14,7 @@ import { RENDER_PAGE_MAX_HTML_LENGTH, PIALO_RENDER_TOOL, createRenderExtension, 
 type Execute = ToolDefinition['execute'];
 type ExecuteResult = Awaited<ReturnType<Execute>>;
 type BeforeAgentStart = (
-  event: { systemPromptOptions: { selectedTools: string[] } },
+  event: { systemPromptOptions: { selectedTools: string[]; sections: Record<string, string> } },
   ctx: { sessionManager: { getBranch: () => CustomEntry[] } },
 ) => Promise<void>;
 
@@ -23,6 +23,7 @@ interface Harness {
   mailbox: ToolResponseMailbox;
   renderHost: RenderHost;
   loadout: () => string[];
+  sections: () => Record<string, string>;
   start: () => Promise<void>;
   expected: () => Promise<void>;
   run: (args: Record<string, WireJson>, options?: { callId?: string; signal?: AbortSignal; pending?: boolean; subagent?: boolean }) => Promise<ExecuteResult>;
@@ -67,6 +68,7 @@ const createHarness = (options: { enabled?: boolean } = {}): Harness => {
   let registered: ToolDefinition | undefined;
   let started: BeforeAgentStart | undefined;
   let loadout = [PIALO_RENDER_TOOL];
+  let sections: Record<string, string> | undefined;
   const api: RenderToolApi = {
     registerTool: (tool: ToolDefinition) => {
       registered = tool;
@@ -120,10 +122,12 @@ const createHarness = (options: { enabled?: boolean } = {}): Harness => {
     mailbox,
     renderHost,
     loadout: () => [...loadout],
+    sections: () => ({ ...sections }),
     start: async () => {
       if (!started) throw new Error('before_agent_start was not registered');
-      const event = { systemPromptOptions: { selectedTools: [...loadout] } };
+      const event = { systemPromptOptions: { selectedTools: [...loadout], sections: {} } };
       await started(event, { sessionManager: { getBranch: () => [] } });
+      sections = event.systemPromptOptions.sections;
     },
     expected,
     run,
@@ -163,6 +167,21 @@ describe('the render tool', () => {
     const harness = createHarness();
     await harness.start();
     expect(harness.loadout()).toContain(PIALO_RENDER_TOOL);
+  });
+
+  test('describes the UI block language and the page rules only while the tool is on', async () => {
+    const on = createHarness();
+    await on.start();
+    const guidance = on.sections()['pialo-render'] ?? '';
+    expect(guidance).toContain('openui-lang');
+    expect(guidance).toContain('Components:');
+    expect(guidance).toContain('pialo_render tool draws an HTML page');
+    expect(guidance).toContain('Run button');
+    expect(guidance).toContain('never call it from inside a Code Mode execute script');
+
+    const off = createHarness({ enabled: false });
+    await off.start();
+    expect(off.sections()).not.toHaveProperty('pialo-render');
   });
 
   test('refuses html with ui, neither, an oversized page, a long title, and both answer modes', async () => {

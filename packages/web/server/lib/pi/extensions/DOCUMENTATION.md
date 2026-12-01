@@ -63,6 +63,7 @@
 - **两种回答模式在子智能体会话里被拒绝。** 子会话没有人和页面交互，工具直接返回错误文本，让模型改用纯文本提问。
 - **本地图片只报告不阻断。** 缺失、不可读或超出 25 MiB 页面预算的图片列进返回文本的 `images.notShown`，页面其余部分照常展示。
 - **稍后回答写入持久存储。** `answerLater` 调用 `renderHost.openLaterPage` 后立即返回；答案由 `render.laterAnswer` 写入并投递，投递失败时保留 `delivered: false`，会话空闲时由 `retryPendingDeliveries` 重投。
+- **UI block 语法、页面规则和可执行命令只在该工具启用时进提示词。** `before_agent_start` 把 `RENDER_GUIDANCE` 写进 `pialo-render` section：UI block 语言与组件清单（`ui-blocks-guidance.ts` 由 `packages/ui` 的 `ui-blocks:generate` 从 catalog 生成）、何时画页面、`bash` 代码块带 Run 按钮的约定，以及“不要在 Code Mode 脚本里调它”。工具被门控撤下时删除该 section，模型不会读到一个自己调不到的工具的说明。
 
 ## 会话 Todo 扩展的事件
 

@@ -10,7 +10,8 @@ This module owns Pialo's settings persistence: the instance and profile files, t
 - Settings writes replace complete files atomically because Electron and SSH readers can treat a partial JSON read as an empty document and then overwrite the user's settings. Only directories created by the write receive tightened permissions; existing administrator permissions and ACLs remain intact.
 - Project validation preserves entries after permission or transient filesystem failures. A project ID change moves the project's storage folder rather than merging it, because a directory move has one destination per project.
 - Project-folder migration also checks raw names that the filesystem can hold because older IDs can still have data there. Orphan recovery uses a unique setup-command match against an otherwise empty canonical project; an orphan's folder is named by its actual raw filename.
-- 旧的通知模板设置保留在文件中，通知使用内置的本地化文案。计划任务工具拆分时保留用户先前关闭控制工具的选择。
+- 旧的通知模板设置保留在文件中，通知使用内置的本地化文案。
+- 项目知识功能删除后，首次读取设置时清理它写过的磁盘数据：`session-pins.json`、每个项目的 `context.json` 与 `plans/`。不存在的文件是常态，只有真正的失败记一条 warn 日志，且不阻塞启动；`session-metadata.json`、`memory.json` 和项目配置文件不动。
 - 旧的会话清理配置（`sessionRetentionOnlyArchived`、`sessionRetentionAction`、`sessionRetentionIncludeInWork`）在首次读取时删除。精简后的自动清理只归档未归档会话，所以原来删除会话或只清理已归档会话的配置把 `autoDeleteEnabled` 迁移为关闭，由用户在会话页重新启用；原来就是自动归档的配置保持启用。
 - Settings logs contain changed field names only because values can include credentials. Device keys remain local to the client, and each failed queued save rejects only its own caller so later saves can still run.
 - A missing model-variant entry means the client never sent a selection; explicit null means Default. A variant without its model is discarded, and an empty dreaming-model selection remains a choice of the default model. Model IDs can contain slashes after the provider separator.

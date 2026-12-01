@@ -13,10 +13,30 @@ import { readPageAnswer } from '../render-host.js';
 import type { ToolResponseOutcome } from '../tool-responses.js';
 import type { ToolResponseRegistry } from '../tool-responses.js';
 import { applyToolSettingGate, type ToolGateContext, type ToolGateEvent, type ToolLoadoutApi } from './tool-setting-gate.js';
+import { UI_BLOCKS_GUIDANCE } from './ui-blocks-guidance.js';
 
 export const PIALO_RENDER_TOOL = 'pialo_render';
 export const RENDER_EXTENSION_NAME = 'pialo-render';
 const RENDER_TOOLS_ENTRY = 'pialo-render-tools';
+const RENDER_GUIDANCE_SECTION = 'pialo-render';
+
+const RENDER_PAGE_GUIDANCE = "The pialo_render tool draws an HTML page inline in the chat, above your reply."
+  + " Use it for what UI blocks cannot show: how something looks (a proposed interface change, before and after, layout options),"
+  + " or a custom drawing the block components do not cover. Never for data: charts, tables and comparisons are UI blocks, even when the user asks to see them."
+  + " At most one page per answer."
+  + " A mockup of the user's own project takes its look from that project's code (theme tokens, CSS variables, styles), not from Pialo's theme."
+  + " Draw a page that only shows right before your final reply, and keep the reply to what the page does not show."
+  + " A choice that sets the direction of the work goes through ui with awaitAnswer (see UI blocks);"
+  + " a choice between visual designs, through an html page with awaitAnswer."
+  + " When the rest of the task does not wait on the choice, send answerLater instead of awaitAnswer and keep working: the answer arrives later as a message.";
+
+const REPLY_COMMAND_GUIDANCE = "A command the user should run themselves, such as one that deletes or publishes something:"
+  + " put it in a ```bash block in your reply and end the turn. The block has a Run button; the command runs in this session's folder with no input,"
+  + " so nothing that prompts, and when it ends you get its output and continue on your own without a message from the user.";
+
+const DIRECT_TOOL_GUIDANCE = `${PIALO_RENDER_TOOL} is a direct tool call: never call it from inside a Code Mode execute script, where it does not exist.`;
+
+export const RENDER_GUIDANCE = [UI_BLOCKS_GUIDANCE, RENDER_PAGE_GUIDANCE, REPLY_COMMAND_GUIDANCE, DIRECT_TOOL_GUIDANCE].join('\n\n');
 
 export const RENDER_PAGE_MAX_HTML_LENGTH = 200_000;
 export const RENDER_PAGE_MAX_TITLE_LENGTH = 120;
@@ -111,7 +131,11 @@ export interface RenderExtensionDependencies {
 
 export interface RenderToolApi extends ToolLoadoutApi {
   registerTool: (tool: ToolDefinition) => void;
-  on: (event: 'before_agent_start', handler: (event: ToolGateEvent, ctx: ToolGateContext) => Promise<void>) => void;
+  on: (event: 'before_agent_start', handler: (event: RenderStartEvent, ctx: ToolGateContext) => Promise<void>) => void;
+}
+
+interface RenderStartEvent extends ToolGateEvent {
+  systemPromptOptions: { selectedTools: string[]; sections: Record<string, string> };
 }
 
 interface RenderArguments {
@@ -289,6 +313,11 @@ export function createRenderExtension(dependencies: RenderExtensionDependencies)
         });
       } catch (error) {
         dependencies.log?.warn('Render tool gate failed', error instanceof Error ? error : new Error(String(error)));
+      }
+      if (pi.getActiveTools().includes(PIALO_RENDER_TOOL)) {
+        event.systemPromptOptions.sections[RENDER_GUIDANCE_SECTION] = RENDER_GUIDANCE;
+      } else {
+        delete event.systemPromptOptions.sections[RENDER_GUIDANCE_SECTION];
       }
     });
   };
