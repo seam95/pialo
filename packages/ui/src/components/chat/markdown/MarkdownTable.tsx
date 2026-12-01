@@ -17,6 +17,12 @@ import { cn } from '@/lib/utils';
 import { ColumnResizeHandle } from '@/components/ui/ColumnResizeHandle';
 import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
 import { loadColumnWidths, saveColumnWidths, type ColumnWidths } from '@/lib/columnWidthMemory';
+import {
+  availableWidth,
+  recallMeasurement,
+  rememberMeasurement,
+  type RememberedMeasurement,
+} from './tableMeasurementCache';
 
 type TableFormat = 'csv' | 'tsv' | 'md';
 const copyFormats = ['csv', 'tsv', 'md'] as const;
@@ -142,7 +148,9 @@ export function MarkdownTable({ node, className, children, ...props }: React.Com
   const { purpose, settled, tableWidthScope } = useMarkdownPresentation();
   const ref = React.useRef<HTMLTableElement>(null);
   const wrapper = React.useRef<HTMLDivElement>(null);
-  const [measurement, setMeasurement] = React.useState<{ node: typeof node; natural: number[]; available: number; font: string } | null>(null);
+  const surface = `${purpose ?? ''}|${tableWidthScope ?? ''}`;
+  const dir = props.dir ?? 'ltr';
+  const [measurement, setMeasurement] = React.useState<(RememberedMeasurement & { node: typeof node }) | null>(null);
   const measured = measurement?.node === node ? measurement : null;
   React.useLayoutEffect(() => {
     const table = ref.current;
@@ -150,9 +158,15 @@ export function MarkdownTable({ node, className, children, ...props }: React.Com
     if (!table || !container || !settled) return;
     const view = table.ownerDocument.defaultView;
     if (!view) return;
+    const tableStyle = view.getComputedStyle(table);
+    const typography = `${tableStyle.getPropertyValue('--font-mono')}|${tableStyle.getPropertyValue('--text-code')}`;
+    const recalled = measured ? null : recallMeasurement(node, dir, surface, typography);
+    if (recalled) {
+      setMeasurement({ ...recalled, node, available: availableWidth(container, view) });
+      return;
+    }
     const measure = () => {
-      const style = view.getComputedStyle(container);
-      const available = Math.max(0, container.clientWidth - (parseFloat(style.paddingInlineStart) || 0) - (parseFloat(style.paddingInlineEnd) || 0) - 2);
+      const available = availableWidth(container, view);
       const font = view.getComputedStyle(table).font;
       if (measured && measured.font !== font) {
         setMeasurement(null);
@@ -178,13 +192,15 @@ export function MarkdownTable({ node, className, children, ...props }: React.Com
           natural[index] = Math.max(natural[index] ?? 0, width);
         });
       }
-      setMeasurement({ node, natural, available, font });
+      const value = { node, natural, available, font, dir, surface, typography };
+      setMeasurement(value);
+      if (view.document.fonts?.status !== 'loading') rememberMeasurement(node, value);
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(container);
     return () => observer.disconnect();
-  }, [node, measured, settled]);
+  }, [node, dir, surface, measured, settled]);
   const tableId = tableWidthScope && !purpose ? `${tableWidthScope}#${tableHeadings(node)}` : null;
   const [userWidths, setUserWidths] = React.useState<ColumnWidths>(() => (tableId ? loadColumnWidths(tableId) : {}));
   const [dragged, setDragged] = React.useState<{ column: number; width: number } | null>(null);

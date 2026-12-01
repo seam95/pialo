@@ -20,6 +20,8 @@ import { stripAnsi } from './highlightsEngine';
 import type { MarkdownCodePlugin } from './streamdownCode';
 import { MarkdownDiff } from './MarkdownDiff';
 import { MarkdownSuggestionContext, isSuggestionLanguage, suggestionPatch } from './markdownSuggestion';
+import { codeBlockHtml } from './codeBlockHtml';
+import { useSettledCodeLines } from '@/hooks/useSettledCodeLines';
 import { useChatSurfaceMode } from '../useChatSurfaceMode';
 import { isRunnableLanguage } from '@/lib/chat/reply-command';
 import { ReplyCommandCode, type RenderedCommand } from './ReplyCommand';
@@ -95,11 +97,20 @@ const MarkdownCodeBody = React.memo(function MarkdownCodeBody({ source, language
     if (result) publish(result);
   }, [plugin, input, lineage]);
 
+  const settledAtMount = React.useRef(!incomplete).current;
+  const [settledHtml] = React.useState(() => (settledAtMount ? codeBlockHtml(display.result.tokens) : null));
+  const codeRef = React.useRef<HTMLElement | null>(null);
+  useSettledCodeLines(codeRef, display.result.tokens, settledAtMount);
+
   return (
     <div data-streamdown="code-block-body" data-language={language}>
       <pre>
-        <code className="[counter-increment:line_0] [counter-reset:line]">
-          {display.result.tokens.map((tokens, index) => (
+        <code
+          ref={codeRef}
+          className="[counter-increment:line_0] [counter-reset:line]"
+          {...(settledHtml ? { dangerouslySetInnerHTML: settledHtml } : {})}
+        >
+          {settledHtml ? null : display.result.tokens.map((tokens, index) => (
             <CodeLine key={index} tokens={tokens} />
           ))}
         </code>

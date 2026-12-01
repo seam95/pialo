@@ -81,6 +81,14 @@ split avoids running a full-text lexer whose result static rendering discards.
 
 Disabling HTML and character references in the parser preserves typed characters in prose, code and formulas. Escaping the source makes entities appear literally in code and can break formulas.
 
+### Why a settled code block renders as one HTML string
+
+A row that scrolls back into the window mounts a fresh `MarkdownCode`. Rendering the block as React elements rebuilds one element per highlighted token, about 2,500 fibers and nodes for a 270-line block. A block that mounts complete renders `codeBlockHtml(lines)` once through `dangerouslySetInnerHTML`, which produces the same nodes (the test compares them) and reuses the cached string for the same token arrays. A block that mounts while streaming keeps the element path, because its text changes every frame and its selection must survive. A late highlight result for a settled block goes through `useSettledCodeLines`, which rewrites only the lines whose tokens changed, so the rest of the selection stays.
+
+### Why a table remembers its column measurement
+
+Measuring a table walks every cell with `getBoundingClientRect`, which forces layout. A table that scrolls out and back would measure again even though nothing changed. The measurement is kept on the HAST table node, so the same Markdown rendered again (the parse cache returns the same node) finds it, and it is reused only while the direction, the width scope and purpose, and the monospace and code type scale match. The available width is read again and updated; when the font is still loading the measurement is not stored, because it would record the fallback metrics.
+
 ### Why a settled block reuses its parse and a mutable tree does not
 
 Streamdown parses each block's Markdown into a syntax tree and then renders it. A row that scrolls out of the virtual window unmounts and parses its block again when it returns, so `bun-patches/streamdown@2.7.1.patch` keeps the last 400 trees (or 1,000,000 characters) per processor and returns the same tree for the same text. The cache is skipped when `urlTransform`, `allowElement`, `allowedElements`, `disallowedElements` or `skipHtml` is set, because those options rewrite the tree in place and a cached tree would come back already rewritten. Carry the patch over on a Streamdown bump; without it the cache silently disappears and scroll-back parses every block again.
