@@ -33,7 +33,6 @@ const affectedPlatforms: Array<[string, Navigator]> = [
 ];
 
 const unaffectedPlatforms: Array<[string, Navigator]> = [
-    ['Windows', platform({ platform: 'Win32' })],
     ['Linux', platform({ platform: 'Linux x86_64' })],
 ];
 
@@ -53,6 +52,13 @@ describe('composerAutoCorrect', () => {
             expect(composerAutoCorrect({ isMobile: false, navigator })).toBe('off');
         });
     }
+
+    test('enables native correction on Windows desktop', () => {
+        expect(composerAutoCorrect({
+            isMobile: false,
+            navigator: platform({ platform: 'Win32', userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }),
+        })).toBe('on');
+    });
 
     test('uses CodeMirror platform detection rather than a macOS user agent', () => {
         expect(composerAutoCorrect({

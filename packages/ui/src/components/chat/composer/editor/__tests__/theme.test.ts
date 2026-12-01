@@ -302,3 +302,7 @@ describe('composerSelectionExtension', () => {
         )).toBe(false);
     });
 });
+
+test('the content reserves a 12px physical channel for the overlay scrollbar', () => {
+    expect((COMPOSER_EDITOR_THEME_SPEC as Record<string, Record<string, string>>)['.cm-content']?.paddingInlineEnd).toBe('12px');
+});

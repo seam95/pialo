@@ -3,15 +3,21 @@ import type { MouseEvent } from 'react';
 
 type ComposerHostMouseDownEvent = Pick<
     MouseEvent,
-    'target' | 'clientX' | 'clientY' | 'preventDefault'
->;
+    'clientX' | 'clientY' | 'preventDefault'
+> & { target: unknown };
+
+const hasClosest = (value: unknown): value is { closest: (selector: string) => Element | null } => (
+    value !== null && typeof value === 'object' && 'closest' in value && typeof value.closest === 'function'
+);
 
 export function handleComposerHostMouseDown(
     view: EditorView | null,
     event: ComposerHostMouseDownEvent,
 ): void {
     if (!view || view.state.readOnly || !view.contentDOM.isContentEditable) return;
-    if (view.contentDOM.contains(event.target as Node)) return;
+    const target = event.target;
+    if (hasClosest(target) && target.closest('[data-overlay-scrollbar-thumb]')) return;
+    if (view.contentDOM.contains(target as Node)) return;
 
     event.preventDefault();
     const position = view.posAtCoords({ x: event.clientX, y: clampToText(view, event.clientY) })

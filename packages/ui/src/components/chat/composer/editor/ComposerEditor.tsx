@@ -1,5 +1,6 @@
 
 import React from 'react';
+import { useComposerHistoryReset } from '@/hooks/useComposerHistoryReset';
 import { history, historyKeymap, insertNewline, standardKeymap } from '@codemirror/commands';
 import { Annotation, Compartment, EditorState, Prec, type ChangeDesc, type Extension } from '@codemirror/state';
 import {
@@ -57,6 +58,7 @@ export interface ComposerEditorHandle {
 export interface ComposerEditorProps {
     value: string;
     valueRevision?: number;
+    historyResetKey?: string;
     onChange: (change: ComposerChange) => void;
     onSelectionChange?: (selection: ComposerSelection) => void;
     onKeyDown?: (event: KeyboardEvent) => boolean;
@@ -144,8 +146,10 @@ export const ComposerEditor = React.memo(React.forwardRef<ComposerEditorHandle, 
         } = props;
 
         const hostRef = React.useRef<HTMLDivElement | null>(null);
-        const [mountedView, setMountedView] = React.useState<EditorView | null>(null);
+        const historyCompartment = React.useMemo(() => new Compartment(), []);
         const viewRef = React.useRef<EditorView | null>(null);
+        const [mountedView, setMountedView] = React.useState<EditorView | null>(null);
+        useComposerHistoryReset(mountedView, historyCompartment, props.historyResetKey);
 
         const lastRealEnterModsRef = React.useRef({ shiftKey: false, ctrlKey: false, metaKey: false, altKey: false });
         const deferredEnterModsTimeoutRef = React.useRef<number | null>(null);
@@ -195,7 +199,7 @@ export const ComposerEditor = React.memo(React.forwardRef<ComposerEditorHandle, 
                 state: EditorState.create({
                     doc: handlersRef.current.value,
                     extensions: [
-                        history(),
+                        historyCompartment.of(history()),
                         drawSelection(),
                         timerCaretBlink(),
                         composerSelectionExtension(),

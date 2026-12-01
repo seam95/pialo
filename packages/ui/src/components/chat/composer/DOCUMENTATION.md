@@ -70,6 +70,10 @@ name to keep in sync.
 
 ## Invariants
 
+- 每个编辑器实例的 undo 历史放在独立 Compartment 中。切换会话、进入/退出 /btw 或新建会话导致整段草稿替换时，重新配置该 Compartment 清空历史，`Cmd+Z` 不会撤回上一个草稿；同一草稿内的补全、发送失败恢复和历史搜索不受影响。
+- Windows 桌面启用浏览器原生自动更正（`autocorrect=on`），其他平台保持 CodeMirror 的句点保护值。
+- `.cm-content` 在物理右侧预留 12px 通道给覆盖式滚动条；点击 `[data-overlay-scrollbar-thumb]` 不移动光标，避免拖拽滚动条时把插入点拉到点击位置。
+
 - A leading `!` stays in the message draft. The Pi host has no inline shell
   session, so typing or pasting `!` does not switch the composer into shell
   mode. A shell draft restored from an older build can still leave that mode

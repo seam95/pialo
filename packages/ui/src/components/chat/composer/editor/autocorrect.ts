@@ -18,6 +18,7 @@ export function composerAutoCorrect(options: {
     // external: https://code.haverbeke.berlin/codemirror/view/src/tag/6.43.15/src/input.ts The period revert requires an exact lowercase "off" and matching browser flags.
     const ios = /Apple Computer/.test(nav.vendor)
         && (/Mobile\/\w+/.test(nav.userAgent) || nav.maxTouchPoints > 2);
+    if (/Win/.test(nav.platform) || /Windows\b/.test(nav.userAgent)) return 'on';
     return ios || /Mac/.test(nav.platform) || /Android\b/.test(nav.userAgent)
         ? 'Off'
         : 'off';

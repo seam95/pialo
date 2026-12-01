@@ -407,6 +407,7 @@ export function renderComposerForm({
                                 data-testid="chat-input"
                                 value={composerText.get()}
                                 valueRevision={editorValueRevision}
+                                historyResetKey={isBtwActive ? `btw:${btwComposerSessionId ?? ''}` : (currentSessionId ?? (newSessionDraftOpen ? 'new-session' : 'no-session'))}
                                 languageContext={languageContext}
                                 onChange={handleEditorChange}
                                 onKeyDown={handleEditorKeyDown}
