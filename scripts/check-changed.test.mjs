@@ -6,7 +6,7 @@ import { createServer } from 'node:net';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { findOversizedGrowth, findRatchetViolations, parseNoIndexRenames, parseOxlintReport, parseRenames, withKnipSnapshot } from './check-changed.mjs';
+import { findOversizedGrowth, findRatchetViolations, gateSteps, parseNoIndexRenames, parseOxlintReport, parseRenames, withKnipSnapshot } from './check-changed.mjs';
 
 const counts = (entries) => new Map(entries.map(([file, rule, count]) => [`${file}\0${rule}`, count]));
 const testTempRoot = process.platform === 'win32' ? tmpdir() : '/tmp';
@@ -234,4 +234,12 @@ test('runtime sockets do not prevent a source snapshot', { skip: process.platfor
     await new Promise((resolve) => server.close(resolve));
     rmSync(temp, { recursive: true, force: true });
   }
+});
+
+test('--fast skips dead code and keeps every other gate step', () => {
+  assert.deepEqual(gateSteps({ fast: true }), ['type-check', 'lint', 'ratchet', 'file size']);
+  assert.deepEqual(gateSteps({ fast: false }), ['type-check', 'lint', 'dead code', 'ratchet', 'file size']);
+  assert.deepEqual(gateSteps(), ['type-check', 'lint', 'dead code', 'ratchet', 'file size']);
+  assert.deepEqual(gateSteps({ ratchetOnly: true }), ['server TypeScript lint and declaration pairs']);
+  assert.deepEqual(gateSteps({ ratchetOnly: true, fast: true }), ['server TypeScript lint and declaration pairs']);
 });

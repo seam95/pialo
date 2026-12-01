@@ -17,9 +17,11 @@
 // The base is where the branch left origin/main, so the comparison covers
 // uncommitted edits and commits not yet in main alike.
 //
-// Usage: bun run check:changed [-- --base <ref>] [-- --ratchet-only]
+// Usage: bun run check:changed [-- --base <ref>] [-- --ratchet-only] [-- --fast]
 // `--ratchet-only` skips workspace type-check, lint and dead code. Server
 // TypeScript lint and declaration pairs still fail outright in that mode.
+// `--fast` skips only the dead code step, for iterating inside a phase; the
+// gate before a commit or a push runs without it.
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import { constants, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -295,6 +297,12 @@ export const withKnipSnapshot = (root, analyze) => {
   }
 };
 
+/** The gate steps in order; `--fast` drops only the dead code scan. */
+export const gateSteps = ({ ratchetOnly = false, fast = false } = {}) => {
+  if (ratchetOnly) return ['server TypeScript lint and declaration pairs'];
+  return ['type-check', 'lint', ...(fast ? [] : ['dead code']), 'ratchet', 'file size'];
+};
+
 const runStep = (label, command, args, cwd = REPO_ROOT) => {
   console.log(`\n▶ ${label}`);
   const result = spawnSync(command, args, { cwd, stdio: 'inherit' });
@@ -305,6 +313,8 @@ const main = () => {
   const argv = process.argv.slice(2);
   const base = readBase(argv);
   const ratchetOnly = argv.includes('--ratchet-only');
+  const fast = argv.includes('--fast');
+  const steps = gateSteps({ ratchetOnly, fast });
   const files = listChangedFiles(base).filter((file) => existsSync(path.join(REPO_ROOT, file)));
   const renames = new Map([
     ...listUntrackedRenames(base, listDeletedFiles(base), listFilesUntracked()),
@@ -314,9 +324,13 @@ const main = () => {
 
   const failed = [];
   if (!ratchetOnly) {
-    if (!runStep('type-check', 'bun', ['run', 'type-check'])) failed.push('type-check');
-    if (!runStep('lint', 'bun', ['run', 'lint'])) failed.push('lint');
-    if (!withKnipSnapshot(REPO_ROOT, (cwd) => runStep('dead code', 'bun', ['run', 'dead-code'], cwd))) failed.push('dead code');
+    if (steps.includes('type-check') && !runStep('type-check', 'bun', ['run', 'type-check'])) failed.push('type-check');
+    if (steps.includes('lint') && !runStep('lint', 'bun', ['run', 'lint'])) failed.push('lint');
+    if (!steps.includes('dead code')) {
+      console.log('\n▶ dead code\n  --fast: no dead code');
+    } else if (!withKnipSnapshot(REPO_ROOT, (cwd) => runStep('dead code', 'bun', ['run', 'dead-code'], cwd))) {
+      failed.push('dead code');
+    }
   }
   if (ratchetOnly && !runStep('server TypeScript lint and declaration pairs', 'bun', ['run', '--cwd', 'packages/web', 'lint:server'])) {
     failed.push('server TypeScript lint and declaration pairs');
