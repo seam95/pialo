@@ -68,14 +68,16 @@ export const ProvidersPage: React.FC = () => {
   }, [auth]);
 
   const handleAddCustom = React.useCallback(() => {
+    endpoints.clearError();
     setEditingEndpoint(null);
     setCustomDialogOpen(true);
-  }, []);
+  }, [endpoints]);
 
   const handleEditCustom = React.useCallback((endpoint: CustomEndpoint) => {
+    endpoints.clearError();
     setEditingEndpoint(endpoint);
     setCustomDialogOpen(true);
-  }, []);
+  }, [endpoints]);
 
   const handleSaveCustom = React.useCallback(async (input: CustomEndpointInput): Promise<boolean> => {
     const saved = await endpoints.save(input);

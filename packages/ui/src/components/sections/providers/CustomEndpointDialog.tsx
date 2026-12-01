@@ -84,8 +84,12 @@ export const CustomEndpointDialog: React.FC<CustomEndpointDialogProps> = ({
 
   const onClearProbeRef = React.useRef(onClearProbe);
   onClearProbeRef.current = onClearProbe;
+  const probeSeqRef = React.useRef(0);
+  const modelsRef = React.useRef(models);
+  modelsRef.current = models;
 
   React.useEffect(() => {
+    probeSeqRef.current += 1;
     if (!open) return;
     if (editing) {
       setName(editing.name);
@@ -165,16 +169,19 @@ export const CustomEndpointDialog: React.FC<CustomEndpointDialogProps> = ({
   const handleProbe = async () => {
     const trimmedUrl = baseUrl.trim();
     if (!trimmedUrl) return;
+    const seq = ++probeSeqRef.current;
     const result = await onProbe({
       baseUrl: trimmedUrl,
       api,
       ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
       ...(editing ? { endpointId: editing.id } : {}),
     });
+    if (seq !== probeSeqRef.current) return;
     setProbeOpen(true);
     setProbeFilter('');
     if (result.ok) {
-      const candidates = result.models.filter((id) => !existingIds.has(id));
+      const currentIds = new Set(modelsRef.current.map((model) => model.id));
+      const candidates = result.models.filter((id) => !currentIds.has(id));
       setSelectedProbeIds(new Set(candidates.length <= 5 ? candidates : []));
     } else {
       setSelectedProbeIds(new Set());
@@ -328,7 +335,12 @@ export const CustomEndpointDialog: React.FC<CustomEndpointDialogProps> = ({
                 variant="ghost"
                 size="icon"
                 className="absolute inset-e-1 top-1/2 size-7 -translate-y-1/2"
-                aria-label={t('settings.providers.page.custom.field.apiKey.label')}
+                aria-label={
+                  showApiKey
+                    ? t('settings.providers.page.custom.field.apiKey.hide')
+                    : t('settings.providers.page.custom.field.apiKey.show')
+                }
+                aria-pressed={showApiKey}
                 onClick={() => setShowApiKey((visible) => !visible)}
               >
                 <Icon name={showApiKey ? 'eye-off' : 'eye'} className="size-3.5" />

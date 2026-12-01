@@ -87,7 +87,7 @@ export interface ModelsFileRuntime {
     fallbacks: Array<{ provider: string; model: string; cost: Record<string, number> }> | null,
   ) => Promise<boolean>;
   listCustomEndpoints: () => CustomEndpoint[];
-  getCustomEndpointApiKey: (id: string) => string | undefined;
+  getCustomEndpointApiKey: (id: string, baseUrl: string) => string | undefined;
   saveCustomEndpoint: (input: CustomEndpointInput) => Promise<CustomEndpoint>;
   removeCustomEndpoint: (id: string) => Promise<boolean>;
 }
@@ -303,10 +303,16 @@ export function createModelsFileRuntime(): ModelsFileRuntime {
     return endpoints;
   };
 
-  const getCustomEndpointApiKey = (id: string): string | undefined => {
+  const getCustomEndpointApiKey = (id: string, baseUrl: string): string | undefined => {
     if (!id.startsWith('custom-')) return undefined;
     const provider = parseDocument(readSource()).providers[id];
     if (!provider || !isString(provider.apiKey) || provider.apiKey.length === 0) return undefined;
+    if (!isString(provider.baseUrl) || provider.baseUrl.length === 0) return undefined;
+    try {
+      if (new URL(provider.baseUrl).origin !== new URL(baseUrl).origin) return undefined;
+    } catch {
+      return undefined;
+    }
     return provider.apiKey;
   };
 

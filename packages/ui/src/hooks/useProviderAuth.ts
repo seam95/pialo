@@ -1,6 +1,6 @@
 import React from "react"
 
-import type { ProviderLoginMethod, ProviderLoginState, ProviderStatus } from "@pialo/contracts"
+import type { ProviderLoginMethod, ProviderLoginPrompt, ProviderLoginState, ProviderStatus } from "@pialo/contracts"
 
 import { piClient } from "@/lib/pi/client"
 import * as hostApi from "@/lib/pi/host-api"
@@ -18,14 +18,33 @@ export interface ProviderAuthController {
   dismiss: () => void
 }
 
+const MAX_IGNORED_LOGINS = 32
+
+function rememberIgnoredLogin(ignored: Set<string>, loginId: string): void {
+  if (!loginId) return
+  ignored.add(loginId)
+  if (ignored.size > MAX_IGNORED_LOGINS) {
+    const oldest = ignored.values().next().value
+    if (oldest !== undefined) ignored.delete(oldest)
+  }
+}
+
 export function mergeProviderLoginPush(
   current: ProviderLoginState | null,
   incoming: ProviderLoginState,
   expectedProvider: string | null,
+  ignoredLoginIds?: ReadonlySet<string>,
 ): ProviderLoginState | null {
   if (incoming.loginId.startsWith("mcplogin_")) return current
+  if (ignoredLoginIds?.has(incoming.loginId)) return current
   if (current !== null && current.loginId === incoming.loginId) return incoming
-  if (current === null && expectedProvider === incoming.provider) return incoming
+  if (incoming.status !== "pending") return current
+  if (expectedProvider !== null) {
+    return incoming.provider === expectedProvider ? incoming : current
+  }
+  if (current === null || current.status !== "pending" || current.provider === incoming.provider) {
+    return incoming
+  }
   return current
 }
 
@@ -37,6 +56,16 @@ export function reconcileStartedLogin(
   return started
 }
 
+export function clearRepliedPrompt(
+  current: ProviderLoginState | null,
+  loginId: string,
+  repliedPrompt: ProviderLoginPrompt | undefined,
+): ProviderLoginState | null {
+  if (!current || current.loginId !== loginId) return current
+  if (current.prompt !== repliedPrompt) return current
+  return { ...current, prompt: undefined }
+}
+
 export function useProviderAuth(): ProviderAuthController {
   const [providers, setProviders] = React.useState<ProviderStatus[]>([])
   const [loading, setLoading] = React.useState(true)
@@ -44,6 +73,7 @@ export function useProviderAuth(): ProviderAuthController {
   const [login, setLogin] = React.useState<ProviderLoginState | null>(null)
   const loginRef = React.useRef<ProviderLoginState | null>(null)
   const expectedProviderRef = React.useRef<string | null>(null)
+  const ignoredLoginIdsRef = React.useRef<Set<string>>(new Set())
   const startSeqRef = React.useRef(0)
 
   const commitLogin = React.useCallback((updater: (current: ProviderLoginState | null) => ProviderLoginState | null) => {
@@ -76,7 +106,9 @@ export function useProviderAuth(): ProviderAuthController {
       }
       if (push.channel === "provider.login") {
         const state = push.data as ProviderLoginState
-        commitLogin((current) => mergeProviderLoginPush(current, state, expectedProviderRef.current))
+        commitLogin((current) =>
+          mergeProviderLoginPush(current, state, expectedProviderRef.current, ignoredLoginIdsRef.current),
+        )
       }
     })
   }, [commitLogin, refresh])
@@ -85,6 +117,9 @@ export function useProviderAuth(): ProviderAuthController {
     setError(null)
     const seq = ++startSeqRef.current
     const previous = loginRef.current
+    if (previous?.loginId) {
+      rememberIgnoredLogin(ignoredLoginIdsRef.current, previous.loginId)
+    }
     expectedProviderRef.current = provider
     commitLogin(() => null)
     if (previous && previous.status === "pending" && previous.provider !== provider) {
@@ -93,6 +128,7 @@ export function useProviderAuth(): ProviderAuthController {
     try {
       const state = await hostApi.providerLoginStart(piClient, provider, method)
       if (seq !== startSeqRef.current) {
+        if (state.loginId) rememberIgnoredLogin(ignoredLoginIdsRef.current, state.loginId)
         if (state.status === "pending" && state.loginId) {
           void hostApi.providerLoginCancel(piClient, state.loginId).catch(() => {})
         }
@@ -116,9 +152,10 @@ export function useProviderAuth(): ProviderAuthController {
   const reply = React.useCallback(async (value: string) => {
     const active = loginRef.current
     if (!active) return
+    const repliedPrompt = active.prompt
     try {
       await hostApi.providerLoginReply(piClient, active.loginId, value)
-      commitLogin((current) => (current && current.loginId === active.loginId ? { ...current, prompt: undefined } : current))
+      commitLogin((current) => clearRepliedPrompt(current, active.loginId, repliedPrompt))
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
     }
@@ -126,6 +163,9 @@ export function useProviderAuth(): ProviderAuthController {
 
   const cancel = React.useCallback(async () => {
     const active = loginRef.current
+    if (active?.loginId) {
+      rememberIgnoredLogin(ignoredLoginIdsRef.current, active.loginId)
+    }
     expectedProviderRef.current = null
     startSeqRef.current += 1
     commitLogin(() => null)
@@ -143,6 +183,10 @@ export function useProviderAuth(): ProviderAuthController {
   }, [refresh])
 
   const dismiss = React.useCallback(() => {
+    const active = loginRef.current
+    if (active?.loginId) {
+      rememberIgnoredLogin(ignoredLoginIdsRef.current, active.loginId)
+    }
     expectedProviderRef.current = null
     commitLogin(() => null)
   }, [commitLogin])

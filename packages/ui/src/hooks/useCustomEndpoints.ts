@@ -18,6 +18,7 @@ export interface CustomEndpointsController {
   refresh: () => Promise<void>
   save: (input: CustomEndpointInput) => Promise<CustomEndpoint | null>
   remove: (id: string) => Promise<void>
+  clearError: () => void
   probeEndpoint: (input: {
     baseUrl: string
     api: CustomEndpoint["api"]
@@ -99,6 +100,7 @@ export function useCustomEndpoints(): CustomEndpointsController {
   }, [])
 
   const clearProbe = React.useCallback(() => setProbe(null), [])
+  const clearError = React.useCallback(() => setError(null), [])
 
   return {
     endpoints,
@@ -109,6 +111,7 @@ export function useCustomEndpoints(): CustomEndpointsController {
     refresh,
     save,
     remove,
+    clearError,
     probeEndpoint,
     clearProbe,
   }

@@ -572,7 +572,9 @@ export function createHostRoutes(dependencies: HostRoutesDependencies): HostRout
         case 'customEndpoints.probe': {
           const input = parseParams(schemas.customEndpointsProbe, params);
           const effectiveApiKey = input.apiKey
-            ?? (input.endpointId ? dependencies.modelsFile.getCustomEndpointApiKey(input.endpointId) : undefined);
+            ?? (input.endpointId
+              ? dependencies.modelsFile.getCustomEndpointApiKey(input.endpointId, input.baseUrl)
+              : undefined);
           return wireResult({
             result: await probeEndpoint(
               input.baseUrl,

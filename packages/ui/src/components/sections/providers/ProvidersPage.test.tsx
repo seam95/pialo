@@ -126,6 +126,7 @@ describe('Providers settings components', () => {
       refresh: async () => {},
       save: async () => null,
       remove: async () => {},
+      clearError: () => {},
       probeEndpoint: async () => ({ ok: true, models: [] }),
       clearProbe: () => {},
     };
@@ -252,6 +253,116 @@ describe('Providers settings components', () => {
         ],
       },
     ]);
+
+    const toggle = document.querySelector<HTMLButtonElement>('button[aria-pressed][aria-label="Show key"]');
+    if (!toggle) throw new Error('Missing API key visibility toggle');
+    await act(async () => { toggle.click(); });
+    expect(document.querySelector('button[aria-pressed="true"][aria-label="Hide key"]')).not.toBeNull();
+  });
+
+  test('CustomEndpointDialog saves an empty models array after every model is removed', async () => {
+    const { createRoot } = await import('react-dom/client');
+    const { I18nProvider } = await import('@/lib/i18n');
+    const { CustomEndpointDialog } = await import('./CustomEndpointDialog');
+
+    const savedInputs: CustomEndpointInput[] = [];
+    const existing: CustomEndpoint = {
+      id: 'custom-empty',
+      name: 'Empty Models',
+      baseUrl: 'https://empty.example/v1',
+      api: 'openai-completions',
+      hasApiKey: false,
+      models: [{ id: 'only-model', input: ['text'] }],
+    };
+
+    const container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+    await act(async () => {
+      root?.render(
+        <I18nProvider>
+          <CustomEndpointDialog
+            open
+            editing={existing}
+            probing={false}
+            probe={null}
+            error={null}
+            onOpenChange={() => {}}
+            onSave={async (input) => {
+              savedInputs.push(input);
+              return true;
+            }}
+            onProbe={async () => ({ ok: true, models: [] })}
+            onClearProbe={() => {}}
+          />
+        </I18nProvider>,
+      );
+    });
+
+    const remove = document.querySelector<HTMLButtonElement>('button[aria-label="Remove model only-model"]');
+    if (!remove) throw new Error('Missing remove button for only-model');
+    await act(async () => { remove.click(); });
+
+    const saveBtn = Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === 'Save provider');
+    if (!saveBtn) throw new Error('Missing Save button');
+    await act(async () => { saveBtn.click(); });
+
+    expect(savedInputs).toHaveLength(1);
+    expect(savedInputs[0]?.models).toEqual([]);
+  });
+
+  test('CustomEndpointDialog ignores a probe result that arrives after the dialog closes', async () => {
+    const { createRoot } = await import('react-dom/client');
+    const { I18nProvider } = await import('@/lib/i18n');
+    const { CustomEndpointDialog } = await import('./CustomEndpointDialog');
+
+    let releaseProbe: ((result: CustomEndpointProbeResult) => void) | null = null;
+    const container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+
+    const Harness: React.FC = () => {
+      const [open, setOpen] = React.useState(true);
+      const [probe, setProbe] = React.useState<CustomEndpointProbeResult | null>(null);
+      return (
+        <I18nProvider>
+          <CustomEndpointDialog
+            open={open}
+            editing={null}
+            probing={false}
+            probe={probe}
+            error={null}
+            onOpenChange={setOpen}
+            onSave={async () => true}
+            onProbe={() => new Promise<CustomEndpointProbeResult>((resolve) => { releaseProbe = resolve; })}
+            onClearProbe={() => setProbe(null)}
+          />
+        </I18nProvider>
+      );
+    };
+
+    await act(async () => { root?.render(<Harness />); });
+
+    const nameInput = document.querySelector<HTMLInputElement>('input[aria-label="Display name"]');
+    const baseUrlInput = document.querySelector<HTMLInputElement>('input[aria-label="Base URL"]');
+    if (!nameInput || !baseUrlInput) throw new Error('Missing custom endpoint fields');
+    await setInputValue(nameInput, 'Late Probe');
+    await setInputValue(baseUrlInput, 'https://late.example/v1');
+
+    const fetchBtn = Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.includes('Find models'));
+    if (!fetchBtn) throw new Error('Missing Find models button');
+    await act(async () => { fetchBtn.click(); });
+
+    const cancelBtn = Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.trim() === 'Cancel');
+    if (!cancelBtn) throw new Error('Missing Cancel button');
+    await act(async () => { cancelBtn.click(); });
+
+    await act(async () => {
+      releaseProbe?.({ ok: true, models: ['late-model'] });
+      await Promise.resolve();
+    });
+
+    expect(document.body.textContent).not.toContain('late-model');
   });
 
   test('ProviderModelsTab syncs controlled inputs when context settings arrive asynchronously', async () => {
@@ -317,5 +428,45 @@ describe('Providers settings components', () => {
     const inputs = container.querySelectorAll<HTMLInputElement>('input[aria-label*="DeepSeek Chat"]');
     expect(inputs[0]?.value).toBe('128000');
     expect(inputs[1]?.value).toBe('openai/gpt-4o');
+
+    const wrote: Array<{ provider: string; id: string; value: number | null }> = [];
+    await act(async () => {
+      root?.render(
+        <I18nProvider>
+          <ProviderModelsTab
+            catalog={{
+              ...baseCatalog,
+              context: {
+                models: [{ provider: 'deepseek', id: 'deepseek-chat', contextWindow: 64000, override: 128000 }],
+                fallbacks: [],
+              },
+              setContextWindow: async (provider, id, value) => { wrote.push({ provider, id, value }); },
+            }}
+            providerNames={providerNames}
+          />
+        </I18nProvider>,
+      );
+    });
+
+    const contextInput = container.querySelector<HTMLInputElement>('input[aria-label*="DeepSeek Chat"]');
+    if (!contextInput) throw new Error('Missing context override input');
+
+    await setInputValue(contextInput, '128k');
+    await act(async () => { contextInput.dispatchEvent(new Event('focusout', { bubbles: true })); });
+    expect(contextInput.value).toBe('128000');
+
+    await setInputValue(contextInput, '500');
+    await act(async () => { contextInput.dispatchEvent(new Event('focusout', { bubbles: true })); });
+    expect(contextInput.value).toBe('128000');
+
+    await setInputValue(contextInput, '128000abc');
+    await act(async () => { contextInput.dispatchEvent(new Event('focusout', { bubbles: true })); });
+    expect(contextInput.value).toBe('128000');
+    expect(wrote).toEqual([]);
+
+    await setInputValue(contextInput, '64000');
+    await act(async () => { contextInput.dispatchEvent(new Event('focusout', { bubbles: true })); });
+    expect(contextInput.value).toBe('64000');
+    expect(wrote).toEqual([{ provider: 'deepseek', id: 'deepseek-chat', value: 64000 }]);
   });
 });

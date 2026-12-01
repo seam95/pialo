@@ -1,5 +1,7 @@
 export const providersSettingsI18n = {
   en: {
+    'settings.providers.page.custom.field.apiKey.show': 'Show key',
+    'settings.providers.page.custom.field.apiKey.hide': 'Hide key',
     'settings.layout.providers.tab.providers': 'Providers',
     'settings.layout.providers.tab.models': 'Models',
     'settings.layout.providers.tab.host': 'Host and transport',
@@ -26,6 +28,8 @@ export const providersSettingsI18n = {
     'settings.providers.page.models.count': '{count} models',
   },
   de: {
+    'settings.providers.page.custom.field.apiKey.show': 'Schlüssel anzeigen',
+    'settings.providers.page.custom.field.apiKey.hide': 'Schlüssel verbergen',
     'settings.layout.providers.tab.providers': 'Anbieter',
     'settings.layout.providers.tab.models': 'Modelle',
     'settings.layout.providers.tab.host': 'Host und Transport',
@@ -52,6 +56,8 @@ export const providersSettingsI18n = {
     'settings.providers.page.models.count': '{count} Modelle',
   },
   es: {
+    'settings.providers.page.custom.field.apiKey.show': 'Mostrar clave',
+    'settings.providers.page.custom.field.apiKey.hide': 'Ocultar clave',
     'settings.layout.providers.tab.providers': 'Proveedores',
     'settings.layout.providers.tab.models': 'Modelos',
     'settings.layout.providers.tab.host': 'Host y transporte',
@@ -78,6 +84,8 @@ export const providersSettingsI18n = {
     'settings.providers.page.models.count': '{count} modelos',
   },
   fr: {
+    'settings.providers.page.custom.field.apiKey.show': 'Afficher la clé',
+    'settings.providers.page.custom.field.apiKey.hide': 'Masquer la clé',
     'settings.layout.providers.tab.providers': 'Fournisseurs',
     'settings.layout.providers.tab.models': 'Modèles',
     'settings.layout.providers.tab.host': 'Hôte et transport',
@@ -104,6 +112,8 @@ export const providersSettingsI18n = {
     'settings.providers.page.models.count': '{count} modèles',
   },
   ja: {
+    'settings.providers.page.custom.field.apiKey.show': 'キーを表示',
+    'settings.providers.page.custom.field.apiKey.hide': 'キーを隠す',
     'settings.layout.providers.tab.providers': 'プロバイダー',
     'settings.layout.providers.tab.models': 'モデル',
     'settings.layout.providers.tab.host': 'ホストと通信',
@@ -130,6 +140,8 @@ export const providersSettingsI18n = {
     'settings.providers.page.models.count': '{count} 件のモデル',
   },
   ko: {
+    'settings.providers.page.custom.field.apiKey.show': '키 표시',
+    'settings.providers.page.custom.field.apiKey.hide': '키 숨기기',
     'settings.layout.providers.tab.providers': '제공자',
     'settings.layout.providers.tab.models': '모델',
     'settings.layout.providers.tab.host': '호스트 및 전송',
@@ -156,6 +168,8 @@ export const providersSettingsI18n = {
     'settings.providers.page.models.count': '모델 {count}개',
   },
   nl: {
+    'settings.providers.page.custom.field.apiKey.show': 'Sleutel tonen',
+    'settings.providers.page.custom.field.apiKey.hide': 'Sleutel verbergen',
     'settings.layout.providers.tab.providers': 'Aanbieders',
     'settings.layout.providers.tab.models': 'Modellen',
     'settings.layout.providers.tab.host': 'Host en transport',
@@ -182,6 +196,8 @@ export const providersSettingsI18n = {
     'settings.providers.page.models.count': '{count} modellen',
   },
   pl: {
+    'settings.providers.page.custom.field.apiKey.show': 'Pokaż klucz',
+    'settings.providers.page.custom.field.apiKey.hide': 'Ukryj klucz',
     'settings.layout.providers.tab.providers': 'Dostawcy',
     'settings.layout.providers.tab.models': 'Modele',
     'settings.layout.providers.tab.host': 'Host i transport',
@@ -208,6 +224,8 @@ export const providersSettingsI18n = {
     'settings.providers.page.models.count': 'Modele: {count}',
   },
   'pt-BR': {
+    'settings.providers.page.custom.field.apiKey.show': 'Mostrar chave',
+    'settings.providers.page.custom.field.apiKey.hide': 'Ocultar chave',
     'settings.layout.providers.tab.providers': 'Provedores',
     'settings.layout.providers.tab.models': 'Modelos',
     'settings.layout.providers.tab.host': 'Host e transporte',
@@ -234,6 +252,8 @@ export const providersSettingsI18n = {
     'settings.providers.page.models.count': '{count} modelos',
   },
   tr: {
+    'settings.providers.page.custom.field.apiKey.show': 'Anahtarı göster',
+    'settings.providers.page.custom.field.apiKey.hide': 'Anahtarı gizle',
     'settings.layout.providers.tab.providers': 'Sağlayıcılar',
     'settings.layout.providers.tab.models': 'Modeller',
     'settings.layout.providers.tab.host': 'Ana bilgisayar ve aktarım',
@@ -260,6 +280,8 @@ export const providersSettingsI18n = {
     'settings.providers.page.models.count': '{count} model',
   },
   uk: {
+    'settings.providers.page.custom.field.apiKey.show': 'Показати ключ',
+    'settings.providers.page.custom.field.apiKey.hide': 'Приховати ключ',
     'settings.layout.providers.tab.providers': 'Провайдери',
     'settings.layout.providers.tab.models': 'Моделі',
     'settings.layout.providers.tab.host': 'Хост і транспорт',
@@ -286,6 +308,8 @@ export const providersSettingsI18n = {
     'settings.providers.page.models.count': 'Моделей: {count}',
   },
   ar: {
+    'settings.providers.page.custom.field.apiKey.show': 'إظهار المفتاح',
+    'settings.providers.page.custom.field.apiKey.hide': 'إخفاء المفتاح',
     'settings.layout.providers.tab.providers': 'المزودون',
     'settings.layout.providers.tab.models': 'النماذج',
     'settings.layout.providers.tab.host': 'المضيف والنقل',
@@ -312,6 +336,8 @@ export const providersSettingsI18n = {
     'settings.providers.page.models.count': '{count} نموذج',
   },
   he: {
+    'settings.providers.page.custom.field.apiKey.show': 'הצג מפתח',
+    'settings.providers.page.custom.field.apiKey.hide': 'הסתר מפתח',
     'settings.layout.providers.tab.providers': 'ספקים',
     'settings.layout.providers.tab.models': 'מודלים',
     'settings.layout.providers.tab.host': 'מארח ותעבורה',
@@ -338,6 +364,8 @@ export const providersSettingsI18n = {
     'settings.providers.page.models.count': '{count} מודלים',
   },
   'zh-CN': {
+    'settings.providers.page.custom.field.apiKey.show': '显示密钥',
+    'settings.providers.page.custom.field.apiKey.hide': '隐藏密钥',
     'settings.layout.providers.tab.providers': '提供商',
     'settings.layout.providers.tab.models': '模型',
     'settings.layout.providers.tab.host': '主机与传输',
@@ -364,6 +392,8 @@ export const providersSettingsI18n = {
     'settings.providers.page.models.count': '{count} 个模型',
   },
   'zh-TW': {
+    'settings.providers.page.custom.field.apiKey.show': '顯示金鑰',
+    'settings.providers.page.custom.field.apiKey.hide': '隱藏金鑰',
     'settings.layout.providers.tab.providers': '提供者',
     'settings.layout.providers.tab.models': '模型',
     'settings.layout.providers.tab.host': '主機與傳輸',

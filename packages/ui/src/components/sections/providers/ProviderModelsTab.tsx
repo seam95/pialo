@@ -93,14 +93,20 @@ const ModelConfigRow: React.FC<ModelConfigRowProps> = ({
             onBlur={() => {
               const trimmed = contextDraft.trim();
               if (!trimmed) {
+                setContextDraft('');
                 if (contextOverride !== null) onSetContextWindow(null);
                 return;
               }
-              const parsed = Number.parseInt(trimmed, 10);
-              if (!Number.isFinite(parsed)) {
+              if (!/^\d+$/.test(trimmed)) {
                 setContextDraft(externalContext);
                 return;
               }
+              const parsed = Number.parseInt(trimmed, 10);
+              if (parsed < 1024) {
+                setContextDraft(externalContext);
+                return;
+              }
+              setContextDraft(String(parsed));
               if (parsed !== contextOverride) onSetContextWindow(parsed);
             }}
           />

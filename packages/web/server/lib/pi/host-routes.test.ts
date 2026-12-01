@@ -211,6 +211,14 @@ describe('customEndpoints.probe', () => {
 
     expect(result).toEqual({ result: { ok: true, models: ['deepseek-chat'] } });
     expect(seenAuth).toEqual(['Bearer sk-saved-secret']);
+
+    const crossOrigin = await routes.handleRequest(
+      'customEndpoints.probe',
+      { baseUrl: 'https://other.example/v1', api: 'openai-completions', endpointId: savedId },
+      'client',
+    );
+    expect(crossOrigin).toEqual({ result: { ok: true, models: ['deepseek-chat'] } });
+    expect(seenAuth).toEqual(['Bearer sk-saved-secret', null]);
   });
 
   test('follows safe redirects and strips auth headers on cross-origin redirects', async () => {
