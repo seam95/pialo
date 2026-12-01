@@ -61,6 +61,7 @@ interface CandidateCardProps {
   duplicateLabel: string;
   directoryName: string;
   directoryLabel: string;
+  disabled: boolean;
   onToggle: () => void;
 }
 
@@ -72,16 +73,20 @@ const CandidateCard: React.FC<CandidateCardProps> = ({
   duplicateLabel,
   directoryName,
   directoryLabel,
+  disabled,
   onToggle,
 }) => (
   <div
     role="checkbox"
     aria-checked={checked}
+    aria-disabled={disabled}
     aria-label={candidate.name}
-    tabIndex={0}
-    onClick={onToggle}
+    tabIndex={disabled ? -1 : 0}
+    onClick={() => {
+      if (!disabled) onToggle();
+    }}
     onKeyDown={(event) => {
-      if (event.target !== event.currentTarget) return;
+      if (disabled || event.target !== event.currentTarget) return;
       if (event.key !== ' ' && event.key !== 'Enter') return;
       event.preventDefault();
       onToggle();
@@ -89,11 +94,12 @@ const CandidateCard: React.FC<CandidateCardProps> = ({
     className={cn(
       'tr-tile tr-tile-hover flex cursor-pointer items-start gap-2.5 rounded-lg px-3.5 py-2.5 transition-colors',
       'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--interactive-focus-ring)]',
+      disabled && 'pointer-events-none opacity-60',
     )}
     style={checked ? selectedStyle : undefined}
   >
     <span className="mt-0.5">
-      <Checkbox checked={checked} onChange={onToggle} ariaLabel={candidate.name} />
+      <Checkbox checked={checked} onChange={onToggle} disabled={disabled} ariaLabel={candidate.name} />
     </span>
     <span className="min-w-0 flex-1 space-y-0.5">
       <span className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -134,8 +140,10 @@ export const SkillImportPanel: React.FC<SkillImportPanelProps> = ({ directory, o
   const [running, setRunning] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [result, setResult] = React.useState<SkillImportRunResult | null>(null);
+  const scanSequence = React.useRef(0);
+  const previousDirectory = React.useRef(directory);
 
-  const scanning = githubScanning || localScanning;
+  const tabScanning = tab === 'github' ? githubScanning : localScanning;
   const candidates = tab === 'github' ? githubScan?.candidates ?? [] : localScan?.candidates ?? [];
   const selected = tab === 'github' ? githubSelected : localSelected;
   const activeScanId = tab === 'github' ? githubScan?.scanId : localScan?.scanId;
@@ -169,45 +177,63 @@ export const SkillImportPanel: React.FC<SkillImportPanelProps> = ({ directory, o
     setLocalError(null);
   };
 
+  React.useEffect(() => {
+    if (previousDirectory.current === directory) return;
+    previousDirectory.current = directory;
+    scanSequence.current += 1;
+    setScope(directory ? 'project' : 'user');
+    setGithubScan(null);
+    setGithubSelected(new Set());
+    setLocalScan(null);
+    setLocalSelected(new Set());
+    setSearch('');
+    resetTransient();
+  }, [directory]);
+
   const scanGithub = async (): Promise<void> => {
+    const sequence = ++scanSequence.current;
     setGithubScanning(true);
     setGithubError(null);
     setError(null);
     setResult(null);
+    setGithubScan(null);
+    setGithubSelected(new Set());
     try {
       const next = await piClient.scanGithubSkills({ source, directory });
+      if (sequence !== scanSequence.current) return;
       setGithubScan(next);
-      setGithubSelected(new Set());
       setSearch('');
     } catch (cause) {
-      setGithubScan(null);
-      setGithubSelected(new Set());
+      if (sequence !== scanSequence.current) return;
       setGithubError(messageOf(cause));
     } finally {
-      setGithubScanning(false);
+      if (sequence === scanSequence.current) setGithubScanning(false);
     }
   };
 
   const scanLocal = async (): Promise<void> => {
+    const sequence = ++scanSequence.current;
     setLocalScanning(true);
     setLocalError(null);
     setError(null);
     setResult(null);
+    setLocalScan(null);
+    setLocalSelected(new Set());
     try {
       const next = await piClient.scanSkills(directory);
+      if (sequence !== scanSequence.current) return;
       setLocalScan(next);
-      setLocalSelected(new Set());
       setSearch('');
     } catch (cause) {
-      setLocalScan(null);
-      setLocalSelected(new Set());
+      if (sequence !== scanSequence.current) return;
       setLocalError(messageOf(cause));
     } finally {
-      setLocalScanning(false);
+      if (sequence === scanSequence.current) setLocalScanning(false);
     }
   };
 
   const switchTab = (next: ImportTab): void => {
+    if (running) return;
     setTab(next);
     setSearch('');
     setError(null);
@@ -337,8 +363,8 @@ export const SkillImportPanel: React.FC<SkillImportPanelProps> = ({ directory, o
           <SettingsChipGroup
             value={scope}
             options={[
-              { value: 'user', label: t('settings.skills.import.user'), disabled: directory !== null },
-              { value: 'project', label: t('settings.skills.import.project'), disabled: directory === null },
+              { value: 'user', label: t('settings.skills.import.user'), disabled: directory !== null || running },
+              { value: 'project', label: t('settings.skills.import.project'), disabled: directory === null || running },
             ]}
             onChange={setScope}
             aria-label={t('settings.skills.import.scope')}
@@ -350,11 +376,11 @@ export const SkillImportPanel: React.FC<SkillImportPanelProps> = ({ directory, o
         <div className="flex items-center justify-end gap-2">
           <Button variant="ghost" onClick={() => setOpen(false)}>{t('settings.skills.import.close')}</Button>
           {tab === 'local' ? (
-            <Button variant="ghost" disabled={scanning || running} onClick={() => void scanLocal()}>
+            <Button variant="ghost" disabled={tabScanning || running} onClick={() => void scanLocal()}>
               {t('settings.skills.import.rescan')}
             </Button>
           ) : null}
-          <Button disabled={activeScanId === undefined || selected.size === 0 || running} onClick={() => void run()}>
+          <Button disabled={activeScanId === undefined || selected.size === 0 || running || tabScanning} onClick={() => void run()}>
             {running ? (
               <span className="inline-flex items-center gap-1.5">
                 <Spinner className="size-3.5" aria-hidden />
@@ -425,19 +451,20 @@ export const SkillImportPanel: React.FC<SkillImportPanelProps> = ({ directory, o
                           dir="ltr"
                           value={source}
                           autoFocus
+                          disabled={running}
                           className="ps-8"
                           placeholder={t('settings.skills.import.github.placeholder')}
                           aria-label={t('settings.skills.import.github.placeholder')}
                           onChange={(event: React.ChangeEvent<HTMLInputElement>) => setSource(event.target.value)}
                           onKeyDown={(event: React.KeyboardEvent<HTMLInputElement>) => {
                             if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
-                            if (scanning || source.trim() === '') return;
+                            if (tabScanning || running || source.trim() === '') return;
                             void scanGithub();
                           }}
                         />
                       </div>
                       <Button
-                        disabled={scanning || source.trim() === ''}
+                        disabled={tabScanning || running || source.trim() === ''}
                         onClick={() => void scanGithub()}
                       >
                         {githubScanning ? <Spinner className="size-3.5" aria-hidden /> : t('settings.skills.import.github.scan')}
@@ -458,7 +485,7 @@ export const SkillImportPanel: React.FC<SkillImportPanelProps> = ({ directory, o
                         ? t('settings.skills.import.scanning')
                         : localScan === null ? '' : t('settings.skills.import.local.sources', { count: localScan.sources.length })}
                     </p>
-                    <Button size="sm" variant="ghost" disabled={scanning || running} onClick={() => void scanLocal()}>
+                    <Button size="sm" variant="ghost" disabled={tabScanning || running} onClick={() => void scanLocal()}>
                       {t('settings.skills.import.rescan')}
                     </Button>
                   </div>
@@ -471,7 +498,7 @@ export const SkillImportPanel: React.FC<SkillImportPanelProps> = ({ directory, o
                   </div>
                 ) : null}
 
-                {scanning ? (
+                {tabScanning ? (
                   <div className="tr-tile-inset flex items-center justify-center gap-2 rounded-lg px-3.5 py-6">
                     <Spinner className="size-4" aria-hidden />
                     <span className="typography-meta text-muted-foreground">
@@ -481,14 +508,15 @@ export const SkillImportPanel: React.FC<SkillImportPanelProps> = ({ directory, o
                   </div>
                 ) : null}
 
-                {tab === 'github' && githubScan !== null && !scanning ? renderGithubSummary(githubScan) : null}
+                {tab === 'github' && githubScan !== null && !tabScanning ? renderGithubSummary(githubScan) : null}
 
-                {!scanning && candidates.length > 0 ? (
+                {!tabScanning && candidates.length > 0 ? (
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <Checkbox
                         checked={allSelected}
                         indeterminate={someSelected}
+                        disabled={running || selectable.length === 0}
                         onChange={toggleAll}
                         ariaLabel={t('settings.skills.import.selectAll')}
                       />
@@ -517,11 +545,11 @@ export const SkillImportPanel: React.FC<SkillImportPanelProps> = ({ directory, o
                   </div>
                 ) : null}
 
-                {!scanning && tab === 'local' && localScan !== null && localScan.candidates.length === 0 ? (
+                {!tabScanning && tab === 'local' && localScan !== null && localScan.candidates.length === 0 ? (
                   <p className="typography-meta text-muted-foreground">{t('settings.skills.import.empty')}</p>
                 ) : null}
 
-                {!scanning && groupedCandidates().map((group) => (
+                {!tabScanning && groupedCandidates().map((group) => (
                   <div key={group.key} className="space-y-2">
                     {group.label !== null ? (
                       <div className="flex min-w-0 items-baseline gap-2">
@@ -539,6 +567,7 @@ export const SkillImportPanel: React.FC<SkillImportPanelProps> = ({ directory, o
                         duplicateLabel={t('settings.skills.import.duplicateName')}
                         directoryName={slugOf(candidate)}
                         directoryLabel={t('settings.skills.import.targetDirectory', { name: slugOf(candidate) })}
+                        disabled={running}
                         onToggle={() => toggleCandidate(candidate.id)}
                       />
                     ))}

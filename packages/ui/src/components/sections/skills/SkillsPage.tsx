@@ -202,6 +202,7 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
   const [updateItems, setUpdateItems] = React.useState<ReadonlyMap<string, SkillUpdateCheckItem>>(new Map());
   const [updatingId, setUpdatingId] = React.useState<string | null>(null);
   const [updateError, setUpdateError] = React.useState<string | null>(null);
+  const previousUpdateDirectory = React.useRef(directory);
 
   const skills = controller.skills;
   const prompts = controller.prompts;
@@ -344,6 +345,16 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
     }
   };
 
+  React.useEffect(() => {
+    if (previousUpdateDirectory.current === directory) return;
+    previousUpdateDirectory.current = directory;
+    setUpdateCheck(null);
+    setUpdateCheckDismissed(false);
+    setUpdateItems(new Map());
+    setUpdateError(null);
+    setUpdatingId(null);
+  }, [directory]);
+
   const hasTrackedSkills = skills.some((skill) => skill.origin !== undefined);
 
   const checkForUpdates = async (): Promise<void> => {
@@ -471,7 +482,7 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
             <Button
               size="sm"
               variant="outline"
-              disabled={updating}
+              disabled={updatingId !== null}
               onClick={() => void updateFromSource(skill)}
             >
               {updating ? <Spinner className="size-3.5" aria-hidden /> : t('settings.skills.updates.update')}
@@ -598,7 +609,12 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
               {t('settings.capability.actions.refresh')}
             </Button>
             {tab === 'skills' && hasTrackedSkills ? (
-              <Button size="sm" variant="ghost" disabled={checkingUpdates} onClick={() => void checkForUpdates()}>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={checkingUpdates || updatingId !== null}
+                onClick={() => void checkForUpdates()}
+              >
                 {checkingUpdates ? (
                   <Spinner className="me-1.5 size-3.5" aria-hidden />
                 ) : (
@@ -652,7 +668,9 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
 
       {updateCheck !== null && !updateCheckDismissed ? (() => {
         const available = updateCheck.items.filter((item) => item.status === 'update-available').length;
-        const failures = updateCheck.items.filter((item) => item.status === 'error').length;
+        const failures = new Set(
+          updateCheck.items.filter((item) => item.status === 'error').map((item) => item.repository),
+        ).size;
         const toneClass = failures > 0
           ? 'bg-[var(--status-warning)]/10 text-[var(--status-warning)]'
           : available > 0
