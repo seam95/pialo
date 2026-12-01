@@ -72,7 +72,7 @@ export const ProviderHostTab: React.FC<ProviderHostTabProps> = ({ host }) => {
         />
       </SettingsFieldRow>
 
-      <div className="space-y-2">
+      <div data-settings-item="providers.host-environment" className="space-y-2">
         <EnvironmentVariablesEditor
           names={host.status?.stored.varNames ?? []}
           disabled={host.loading}

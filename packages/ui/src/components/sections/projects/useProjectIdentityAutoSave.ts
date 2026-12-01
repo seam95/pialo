@@ -1,6 +1,7 @@
 import React from 'react';
 import { toast } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
+import { reportSettingsSaveState } from '@/lib/persistence';
 import type { ProjectIdentitySaveData, useProjectIdentityForm } from './useProjectIdentityForm';
 
 type ProjectIdentityFormState = ReturnType<typeof useProjectIdentityForm>;
@@ -48,9 +49,12 @@ export const useProjectIdentityAutoSave = (
           const serialized = JSON.stringify(data);
           const lastSaved = lastSavedRef.current;
           if (lastSaved?.projectId === snapshot.projectId && lastSaved.data === serialized) continue;
+          reportSettingsSaveState('saving');
           await snapshot.onSave(data);
           lastSavedRef.current = { projectId: snapshot.projectId, data: serialized };
+          reportSettingsSaveState('saved');
         } catch {
+          reportSettingsSaveState('error');
           snapshot.onError();
         }
       }

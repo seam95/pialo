@@ -2,15 +2,12 @@ import React from 'react';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/icon/Icon';
 import { SortableTabsStrip, type SortableTabsStripItem } from '@/components/ui/sortable-tabs-strip';
-import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
 import { SettingsPageLayout } from '@/components/sections/shared/SettingsPageLayout';
-import { ProjectActionsTab } from '@/components/sections/projects/ProjectActionsTab';
 import { ProjectCapabilityTab } from '@/components/sections/projects/ProjectCapabilityTab';
 import { ProjectEnvironmentSection } from '@/components/sections/projects/ProjectEnvironmentSection';
 import { ProjectGeneralTab } from '@/components/sections/projects/ProjectGeneralTab';
 import { ProjectSettingsHeader } from '@/components/sections/projects/ProjectSettingsHeader';
-import { ProjectTrustTab } from '@/components/sections/projects/ProjectTrustTab';
-import { ProjectWorktreesTab } from '@/components/sections/projects/ProjectWorktreesTab';
+import { ProjectWorkflowTab } from '@/components/sections/projects/ProjectWorkflowTab';
 import { projectSettingsTabAnchors, type ProjectSettingsTab } from '@/components/sections/projects/projectSettingsTabs';
 import { SettingsNewBadge } from '@/components/sections/shared/SettingsSection';
 import { useProjectSetup } from '@/components/sections/projects/useProjectSetup';
@@ -27,13 +24,12 @@ type ProjectSettingsPanelProps = {
   onIdentitySave: (data: ProjectIdentitySaveData) => void | Promise<void>;
   tab: ProjectSettingsTab;
   onTabChange: (tab: ProjectSettingsTab) => void;
-  frame: 'page' | 'dialog';
   onOpenWorktrees?: () => void;
   onCloseProject?: () => void;
 };
 
 const isProjectSettingsTab = (id: string): id is ProjectSettingsTab => (
-  id === 'general' || id === 'capability' || id === 'trust' || id === 'actions' || id === 'worktrees' || id === 'environment'
+  id === 'general' || id === 'capability' || id === 'workflow' || id === 'environment'
 );
 
 export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
@@ -41,7 +37,6 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
   onIdentitySave,
   tab,
   onTabChange,
-  frame,
   onOpenWorktrees,
   onCloseProject,
 }) => {
@@ -53,7 +48,7 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
   const setupState = useProjectSetup(projectRef);
 
   const tabs = React.useMemo<SortableTabsStripItem[]>(() => {
-    const ids: ProjectSettingsTab[] = ['general', 'capability', 'trust', 'actions', 'worktrees', 'environment'];
+    const ids: ProjectSettingsTab[] = ['general', 'capability', 'workflow', 'environment'];
     return ids.map((id) => ({
       id,
       label: t(`settings.projects.tab.${id}`),
@@ -76,47 +71,27 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
       className="h-8 w-fit max-w-[32rem]"
     />
   );
-  const tabContent = (
-    <>
-      {tab === 'general' ? <ProjectGeneralTab form={form} projectRef={projectRef} setupState={setupState} /> : null}
-      {tab === 'capability' ? <ProjectCapabilityTab directory={project.path} /> : null}
-      {tab === 'trust' ? <ProjectTrustTab directory={project.path} /> : null}
-      {tab === 'actions' ? <ProjectActionsTab setupState={setupState} /> : null}
-      {tab === 'worktrees' ? <ProjectWorktreesTab projectRef={projectRef} setupState={setupState} onOpenWorktrees={onOpenWorktrees} /> : null}
-      {tab === 'environment' ? <ProjectEnvironmentSection projectRef={projectRef} /> : null}
-    </>
-  );
 
-  if (frame === 'page') {
-    const closeButton = onCloseProject ? (
-      <Button
-        variant="ghost"
-        size="xs"
-        className="!font-normal text-[var(--status-error)] hover:text-[var(--status-error)]"
-        data-settings-item="projects.close"
-        onClick={onCloseProject}
-      >
-        <Icon name="close" className="size-3.5" />
-        {t('settings.projects.page.actions.closeProject')}
-      </Button>
-    ) : null;
-    return (
-      <SettingsPageLayout title={header} headerEnd={closeButton} showSaveStatus outerClassName="bg-background">
-        <div className="mb-6">{tabStrip}</div>
-        {tabContent}
-      </SettingsPageLayout>
-    );
-  }
+  const closeButton = onCloseProject ? (
+    <Button
+      variant="ghost"
+      size="xs"
+      className="!font-normal text-[var(--status-error)] hover:text-[var(--status-error)]"
+      data-settings-item="projects.close"
+      onClick={onCloseProject}
+    >
+      <Icon name="close" className="size-3.5" />
+      {t('settings.projects.page.actions.closeProject')}
+    </Button>
+  ) : null;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col @container">
-      <div className="shrink-0 space-y-6 px-4 pt-6 pb-5 sm:px-6 sm:pt-8">
-        {header}
-        {tabStrip}
-      </div>
-      <ScrollableOverlay outerClassName="min-h-0 flex-1" className="w-full">
-        <div className="px-4 pb-6 sm:px-6 [&>section:first-of-type]:border-t-0 [&>section:first-of-type]:pt-0">{tabContent}</div>
-      </ScrollableOverlay>
-    </div>
+    <SettingsPageLayout title={header} headerEnd={closeButton} showSaveStatus outerClassName="bg-background">
+      <div className="mb-6">{tabStrip}</div>
+      {tab === 'general' ? <ProjectGeneralTab form={form} projectRef={projectRef} setupState={setupState} /> : null}
+      {tab === 'capability' ? <ProjectCapabilityTab directory={project.path} /> : null}
+      {tab === 'workflow' ? <ProjectWorkflowTab projectRef={projectRef} setupState={setupState} onOpenWorktrees={onOpenWorktrees} /> : null}
+      {tab === 'environment' ? <ProjectEnvironmentSection projectRef={projectRef} /> : null}
+    </SettingsPageLayout>
   );
 };

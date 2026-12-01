@@ -87,7 +87,6 @@ export const ProjectsPage: React.FC = () => {
   return (
     <>
       <ProjectSettingsPanel
-        frame="page"
         project={selectedProject}
         onIdentitySave={handleIdentitySave}
         tab={tab}

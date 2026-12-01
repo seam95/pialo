@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type ProjectSettingsTab = 'general' | 'capability' | 'trust' | 'actions' | 'worktrees' | 'environment';
+export type ProjectSettingsTab = 'general' | 'capability' | 'workflow' | 'environment';
 
 export const useProjectSettingsTabStore = create<{
   tab: ProjectSettingsTab;
@@ -10,7 +10,7 @@ export const useProjectSettingsTabStore = create<{
   setTab: (tab) => set({ tab }),
 }));
 
-export type ProjectCapabilityView = 'skills' | 'mcp' | 'prompts' | 'agents';
+export type ProjectCapabilityView = 'skills' | 'mcp' | 'prompts' | 'agents' | 'plugins';
 
 export const useProjectCapabilityViewStore = create<{
   view: ProjectCapabilityView;
@@ -25,27 +25,27 @@ export const projectCapabilityViewForSearchTarget = (id: string): ProjectCapabil
   if (id === 'projects.capability.prompts') return 'prompts';
   if (id === 'projects.capability.skills') return 'skills';
   if (id === 'projects.capability.agents') return 'agents';
+  if (id === 'projects.capability.plugins') return 'plugins';
   return null;
 };
 
 const SEARCH_TARGET_TABS = new Map<string, ProjectSettingsTab>([
-  ['projects.default-agent', 'general'],
   ['projects.default-model', 'general'],
   ['projects.default-thinking', 'general'],
-  ['projects.shared', 'general'],
-  ['projects.trust.pi-resources', 'trust'],
-  ['projects.trust.alias-skills', 'trust'],
+  ['projects.trust.pi-resources', 'general'],
+  ['projects.trust.alias-skills', 'general'],
   ['projects.capability.skills', 'capability'],
   ['projects.capability.mcp', 'capability'],
   ['projects.capability.prompts', 'capability'],
   ['projects.capability.agents', 'capability'],
+  ['projects.capability.plugins', 'capability'],
   ['mcp.reload', 'capability'],
-  ['projects.actions', 'actions'],
-  ['projects.worktree', 'worktrees'],
-  ['projects.worktree.create', 'worktrees'],
-  ['projects.worktree.setup.wait', 'worktrees'],
-  ['projects.worktree.setup.replace', 'worktrees'],
-  ['projects.worktree.teardown', 'worktrees'],
+  ['projects.actions', 'workflow'],
+  ['projects.worktree', 'workflow'],
+  ['projects.worktree.create', 'workflow'],
+  ['projects.worktree.setup.wait', 'workflow'],
+  ['projects.worktree.setup.replace', 'workflow'],
+  ['projects.worktree.teardown', 'workflow'],
   ['projects.environment', 'environment'],
 ]);
 

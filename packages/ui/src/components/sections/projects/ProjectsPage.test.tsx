@@ -120,19 +120,19 @@ describe('ProjectsPage', () => {
     expect(closed).toEqual([]);
   });
 
-  test('the Trust tab shows the project resource trust controls', async () => {
+  test('shows the 4 redesigned tabs and renders project resource trust controls on General', async () => {
     await render();
-    const trustTab = Array.from(document.querySelectorAll<HTMLElement>('[role="tab"]'))
-      .find((tab) => tab.textContent?.trim() === 'Trust');
-    if (!trustTab) throw new Error('Missing Trust tab');
-    await act(async () => { trustTab.click(); });
     await act(async () => {
       await Promise.resolve();
       await Promise.resolve();
     });
 
+    const tabs = Array.from(document.querySelectorAll<HTMLElement>('[role="tab"]'))
+      .map((tab) => tab.textContent?.trim());
+    expect(tabs).toEqual(['General', 'Capability', 'Workflow', 'Environment']);
+
     const section = document.querySelector('[data-settings-item="projects.trust.pi-resources"]');
-    expect(section?.textContent).toContain('Grant trust');
+    expect(section?.textContent).toContain('Waiting for trust: settings.json');
     expect(document.querySelector('[role="switch"]')).not.toBeNull();
   });
 

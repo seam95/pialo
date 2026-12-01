@@ -109,7 +109,7 @@ describe('SettingsView voice search availability', () => {
     expect(labels).toEqual(['Providers', 'Behavior', 'Roles', 'Skills', 'MCP', 'Plugins']);
   });
 
-  test('a settings jump to a project trust control opens projects and selects the Trust tab', async () => {
+  test('a settings jump to a project trust control opens projects and selects the General tab', async () => {
     await act(async () => {
       root.render(<I18nProvider><SettingsView visiblePageSlugs={[...capabilityPages, 'projects']} /></I18nProvider>);
     });
@@ -117,7 +117,7 @@ describe('SettingsView voice search availability', () => {
       useUIStore.getState().requestSettingsJump('projects', 'projects.trust.pi-resources');
     });
     expect(useUIStore.getState().settingsPage).toBe('projects');
-    expect(useProjectSettingsTabStore.getState().tab).toBe('trust');
+    expect(useProjectSettingsTabStore.getState().tab).toBe('general');
   });
 
   test('a settings jump to a tunnel control opens Remote access on the External tunnel tab', async () => {

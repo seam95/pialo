@@ -3,6 +3,7 @@ import React from 'react';
 import { AgentsWorkbench } from '@/components/sections/agents/AgentsPage';
 import { SortableTabsStrip, type SortableTabsStripItem } from '@/components/ui/sortable-tabs-strip';
 import { McpWorkbench } from '@/components/sections/mcp/McpSettingsPage';
+import { PluginsWorkbench } from '@/components/sections/plugins/PluginsPage';
 import { SkillsWorkbench } from '@/components/sections/skills/SkillsPage';
 import { useProjectCapabilityViewStore } from '@/components/sections/projects/projectSettingsTabs';
 import { useI18n } from '@/lib/i18n';
@@ -21,6 +22,7 @@ export const ProjectCapabilityTab: React.FC<ProjectCapabilityTabProps> = ({ dire
     { id: 'mcp', label: t('settings.page.mcp.title') },
     { id: 'prompts', label: t('settings.skills.workbench.tab.prompts') },
     { id: 'agents', label: t('settings.page.agents.title') },
+    { id: 'plugins', label: t('settings.page.plugins.title') },
   ], [t]);
 
   return (
@@ -32,18 +34,20 @@ export const ProjectCapabilityTab: React.FC<ProjectCapabilityTabProps> = ({ dire
         items={items}
         activeId={view}
         onSelect={(id) => {
-          if (id === 'skills' || id === 'mcp' || id === 'prompts' || id === 'agents') setView(id);
+          if (id === 'skills' || id === 'mcp' || id === 'prompts' || id === 'agents' || id === 'plugins') setView(id);
         }}
-        layoutMode="fit"
+        layoutMode="scrollable"
         variant="active-pill"
         intrinsicWidth
         pillSize="form"
-        className="h-8 w-fit max-w-[20rem]"
+        className="h-8 w-fit max-w-full"
       />
       {view === 'mcp' ? (
         <McpWorkbench directory={directory} />
       ) : view === 'agents' ? (
         <AgentsWorkbench directory={directory} scope="project" />
+      ) : view === 'plugins' ? (
+        <PluginsWorkbench directory={directory} scope="project" />
       ) : (
         <SkillsWorkbench
           directory={directory}

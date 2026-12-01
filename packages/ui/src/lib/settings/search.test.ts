@@ -3,7 +3,7 @@ import type { I18nKey, I18nParams } from '@/lib/i18n/store';
 import { dict as enSettings } from '@/lib/i18n/messages/en';
 import { dict as zhSettings } from '@/lib/i18n/messages/zh-CN';
 import { settingsPageTitleKey } from './pageTitle';
-import { buildSettingsSearchResults } from './search';
+import { buildSettingsSearchResults, SETTINGS_ANCHOR_PAGES } from './search';
 
 const t = (key: I18nKey, params?: I18nParams): string => (params ? `${key} ${JSON.stringify(params)}` : key);
 
@@ -231,7 +231,9 @@ describe('settings search', () => {
     ]) {
       expect(plugins.some((entry) => entry.id === id && entry.page === 'plugins')).toBe(true);
     }
-    expect(plugins.every((entry) => entry.page === 'plugins')).toBe(true);
+    expect(plugins.some((entry) => entry.id === 'projects.capability.plugins' && entry.page === 'projects')).toBe(true);
+    expect(plugins.every((entry) => entry.page === 'plugins' || entry.id === 'projects.capability.plugins')).toBe(true);
+    expect(SETTINGS_ANCHOR_PAGES.has('projects.shared')).toBe(false);
 
     const toolNames = ['codemode', 'tool_search', 'TodoWrite', 'pialo_render', 'pialo_schedule', 'background_command']
       .flatMap((query) => ids(query));

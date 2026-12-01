@@ -29,4 +29,11 @@ export const PROJECT_CAPABILITY_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     descriptionKey: 'settings.agents.searchPlaceholder',
     keywords: ['capability', 'agents', 'roles', 'subagents', 'project roles'],
   },
+  {
+    id: 'projects.capability.plugins',
+    page: 'projects',
+    titleKey: 'settings.page.plugins.title',
+    descriptionKey: 'settings.plugins.workbench.group.installed',
+    keywords: ['capability', 'plugins', 'packages', 'extensions', 'project plugins', 'install'],
+  },
 ];

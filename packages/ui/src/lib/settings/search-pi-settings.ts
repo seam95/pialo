@@ -44,6 +44,12 @@ export const PI_SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     keywords: ['retry', 'attempts', 'max', 'request', '重试', '次数'],
   },
   {
+    id: 'providers.host-environment',
+    page: 'providers',
+    titleKey: 'settings.environment.user.title',
+    keywords: ['environment', 'variables', 'agent', 'host', '环境变量', '变量'],
+  },
+  {
     id: 'general.pi-shell-path',
     page: 'general',
     titleKey: 'settings.pi.runtime.shellPath',

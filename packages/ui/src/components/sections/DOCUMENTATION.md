@@ -155,13 +155,13 @@ visible before the run. The badge does not change selection or import behavior.
 The project scope is disabled without an open project.
 
 The shared trust summary decides whether the workbench shows a notice. A
-missing `.pi` trust or pending alias skills link to the project's Trust tab.
+missing `.pi` trust or pending alias skills link to the project's General tab trust section.
 The workbench does not own the trust controls.
 
 ## Plugins
 
-`plugins/PluginsPage.tsx` is a page in the `host` group with two sections.
-`BuiltinPluginsSection.tsx` renders the nine user-facing built-in plugins;
+`plugins/PluginsPage.tsx` exports `PluginsWorkbench` and renders `PluginsPage` in the `host` group for global built-in and user plugins (`directory={null}`, `scope="user"`). Project-installed plugins and local project extensions live in `ProjectCapabilityTab` (`scope="project"`), matching Skills, MCP, Prompts, and Roles.
+`BuiltinPluginsSection.tsx` renders the user-facing built-in plugins;
 `InstalledPluginsSection.tsx` renders installed packages and standalone local
 plugin files. `builtinPlugins.ts` and `installedPlugins.ts` hold the plugin
 table, the search matching and the grouping, so both stay testable without a
@@ -175,14 +175,13 @@ component.
   `builtin:subagents`, `builtin:subsessions` and `builtin:tool-search` go
   through `packages.setResourceEnabled`; Code Mode goes through
   `usePiSettingsStore.update`, which writes `~/.pi/agent/settings.json`; the
-  five Pialo tool switches write `useUIStore` and autosave. The three
+  Pialo tool switches write `useUIStore` and autosave. The three
   catalog-driven switches are disabled while their catalog entry is missing,
   and show no state pill until the host answers.
 - A plugin's own setting lives inside its card. Subsessions embeds
   `subsessionNewTaskPrompt` and disables it while the plugin is off; subagents
-  and project knowledge link to the pages that own their configuration.
-  Code Mode shows the store's error and a retry while its settings are
-  unreadable, and never blocks the other cards.
+  link to the Roles page. Code Mode shows the store's error and a retry while
+  its settings are unreadable, and never blocks the other cards.
 - Packages group as Enabled and Disabled together with local plugins. A
   package claims the extensions whose `packageSource` and scope match it, so
   one package installed twice never claims the other scope's files; without
@@ -190,11 +189,10 @@ component.
   extensions add their tool and command counts to the package card and do not
   appear again as local plugins. A local file the Pi settings exclude is
   listed as read-only.
-- The scope filter counts built-in, user and project plugins; `all` is their
-  sum. Search matches both sections and leaves only the hits. With a query
-  that hits nothing the page shows one empty state; with no query and an empty
-  installed section it shows the installed empty state; with no query and an
-  empty scope chip it shows that scope's empty state, without a quoted query.
+- On the global page, the scope filter counts built-in and user plugins; `all` is
+  their sum. On the project Capability tab, only `project`-scoped packages,
+  local extensions, failures, and updates appear. Search matches the active
+  sections and leaves only the hits.
 - Install failures from the catalog's `installFailures` and extension load
   errors appear in an attention section above the two sections.
 - 子智能体与子会话使用全局插件开关。无项目时仍可查看和切换。目录分别提供已保存的目标和宿主应用状态。插件页在 `catalog.changed` 或重连后重新读取目录。重载失败时，重试会重新提交已保存的目标。
@@ -202,54 +200,57 @@ component.
   runs `packages.update`; `plugins.updates` is the search anchor.
 - `setPackageEnabled` is followed by `listPackages(directory)`. The server's
   own response is resolved without the current directory and can drop project
-  packages and extensions, so the page replaces it with the authoritative
-  directory catalog.
+  packages and extensions, so the workbench replaces it with the authoritative
+  directory catalog when `directory` is present.
 
-The page turns on the shared save indicator: the five instance switches, the
+The page turns on the shared save indicator: the instance switches, the
 embedded subsession setting and Code Mode all persist through it.
 
 ## Project settings
 
-`projects/` owns the Projects page and the project settings panel.
+`projects/` owns the Projects page and `ProjectSettingsPanel`.
 `ProjectsPage` lists projects and opens a project's worktrees.
-`ProjectSettingsPanel` splits into General, Capability, Trust, Actions,
-Worktrees and Environment tabs through `projectSettingsTabs.ts`.
+`ProjectSettingsPanel` splits into four tabs (`general`, `capability`,
+`workflow`, `environment`) through `projectSettingsTabs.ts`.
 
+- General edits default model and thinking level (`ChatDefaultsSection`) using a
+  provider-grouped `Select` that falls back to global providers when the
+  selected project has no cached directory catalog yet. Below it,
+  `ProjectTrustSection` unifies `.pi`/`.agents` resource trust, alias-skill
+  acknowledgements, and `.pialo/project.json` team command trust in one place;
+  `useProjectTrust` reads and writes `projectTrustSummary`,
+  `project.setPiResourceTrust`, `project.setAliasSkillTrust`,
+  `project.acknowledgeAliasSkills` and `project.deferTrustReview`, ignoring
+  stale directory responses and preserving the last summary on failure.
+  Header identity changes (name, icon, color) and default model/thinking
+  autosave after 450 ms via `useProjectIdentityAutoSave` and report state
+  through `reportSettingsSaveState`.
 - Capability renders `ProjectCapabilityTab` for the selected project, with
-  Skills, MCP, Prompt templates and Roles sub-views through
+  Skills, MCP, Prompt templates, Roles, and Plugins sub-views through
   `useProjectCapabilityViewStore`. Each sub-view reuses the global workbench
-  (`SkillsWorkbench`, `McpWorkbench` or `AgentsWorkbench`) with the project
-  directory, so project skills, MCP approvals, project prompts and project
-  roles are managed in place. A search
-  target selects the sub-view through `projectCapabilityViewForSearchTarget`,
-  and the container carries the live `projects.capability.*` anchor.
-- General edits name, color and icon, plus the project's default model and
-  effort. `useProjectIdentityForm` prepares the payload, and
-  `useProjectIdentityAutoSave` writes after 450 ms of inactivity, serialized
-  per project id through a shared tail. An icon upload or removal is part of
-  the same snapshot.
-- The same tab edits the shared team setup through
-  `updateSharedProjectSetup` and `updateProjectSetup`: plans directory, trust
-  for the shared file, and the notes and todos repository.
-- Actions edits project action commands through
-  `ProjectActionEditorDialog`.
-- Worktrees lists and manages worktrees through `useProjectWorktrees`.
-- Trust owns `.pi` and `.agents` resource trust and alias-skill
-  acknowledgements. `useProjectTrust` reads and writes
-  `projectTrustSummary`, `project.setPiResourceTrust`,
-  `project.setAliasSkillTrust`, `project.acknowledgeAliasSkills` and
-  `project.deferTrustReview`; it ignores responses for a previous directory and
-  keeps the last summary when a write fails. `deferred` reports that the user
-  chose Review later for every pending item. The MCP approvals moved to the
-  Capability tab, so the Trust tab no longer links to the global MCP page.
-- Environment edits the project's environment variables through
-  `ProjectEnvironmentSection`.
+  (`SkillsWorkbench`, `McpWorkbench`, `AgentsWorkbench`, or `PluginsWorkbench`)
+  with the project directory. A search target selects the sub-view through
+  `projectCapabilityViewForSearchTarget`, and the container carries the live
+  `projects.capability.*` anchor.
+- Workflow (`ProjectWorkflowTab`) combines `ProjectActionsSection` (editing
+  project action commands through a single-column `ProjectActionEditorDialog`
+  with collapsible advanced options) and `ProjectWorktreesSection` (hidden for
+  non-Git folders, ordered as setup commands with the Manage worktrees header
+  action, teardown commands, and a collapsible custom create-command
+  disclosure).
+- Environment (`ProjectEnvironmentSection`) edits the project's environment
+  variables, shows the scope boundary (Git, terminal, and project actions only;
+  not passed to AI agents) with a link to Providers host settings, and keeps
+  the optional environment command inside a collapsible disclosure when empty.
 - `ProjectTrustBanner` explains a missing trust decision when one blocks the
   project. It reads the same `useProjectTrust` state, offers the quick trust
-  actions, and opens the project's Trust tab for the rest. `Review later`
-  calls `project.deferTrustReview`, which persists the pending items per
-  project; the banner returns after a new item appears and stays hidden while
-  the review is deferred.
+  actions, and opens the project's General tab trust section (`projects.trust.pi-resources`).
+  `Review later` calls `project.deferTrustReview`, which persists the pending
+  items per project.
+- Opening a project's edit dialog from the session sidebar (`ProjectEditDialog`)
+  renders a lightweight identity modal (name, color, icon) reusing
+  `ProjectIconPreview` and `ProjectAppearancePicker`, with a link to open the
+  full Projects settings page.
 
 ## Git identities
 
@@ -402,8 +403,9 @@ restore and delete with their confirmations, the draft kept after a conflict,
 and the reload on `catalog.changed`. `agents/agentSaveInput.test.ts` covers
 how a draft becomes a save or remove request. The model dropdown
 itself is a base-ui Select, which happy-dom cannot open, so picking a model
-there is verified in the running app. `projects/ProjectTrustTab.test.tsx` covers trust writes, alias
-acknowledgements and stale responses.
+there is verified in the running app. `projects/ProjectTrustSection.test.tsx` covers trust writes, alias
+acknowledgements, team command trust, and stale responses. `projects/ProjectGeneralTab.test.tsx`
+covers the grouped model picker and global fallback providers.
 `behavior/BehaviorPage.test.tsx` covers the autosave contract and the conflict
 answer. `shared/SettingsAutosave.test.tsx` covers serialization, follow-up
 writes and failure reporting. Project identity tests live beside
@@ -446,13 +448,21 @@ Shell 退出关闭标签页和项目操作打开终端按用户要求保留。
 
 删除会话、从归档区删除和删除文件夹都先打开确认对话框，没有“不再询问”的开关。行内快速删除按钮是显式的永久删除动作，保持直接执行。
 
-### Why project trust lives in Projects and not Skills or MCP
+### 为什么项目信任统一放在「项目 -> 常规」
 
-Trust applies to every project resource: settings, extensions, skills, prompts,
-agents and MCP servers. A switch on the Skills or MCP page would edit one part
-of that decision while the other pages kept reading it. The Trust tab sits next
-to the project it belongs to, and the capability pages link to it. The chat
-banner shares the same state instead of holding a second copy.
+项目信任覆盖 `.pi`/`.agents` 目录下的扩展、技能、提示词、角色和 MCP 服务器，也包括第三方别名技能和 `.pialo/project.json` 中的团队命令。过去这三类信任分别散落在全局能力提示、独立“信任”标签和团队共享卡片中，用户既要记住不同目录的作用，又容易忽略待确认项。将三项信任收拢到“常规”标签末尾的同一个“项目信任”区块后，项目级安全授权只有一处权威入口，各能力视图和聊天横幅都直接跳转到这里。
+
+### 为什么项目级插件放在「项目 -> 能力」而不是全局插件页
+
+技能、MCP、提示词和角色早已在“项目 -> 能力”中按项目作用域管理，唯独项目级插件与本地项目扩展还混在全局“插件”页的“项目”筛选里。拆分后，全局“插件”页只负责内置插件与用户级插件，“项目 -> 能力”新增“插件”子视图，专门管理当前项目安装的包与本地扩展，模型切换项目时作用域边界也更清晰。
+
+### 为什么操作与工作树合并为「工作流」标签
+
+项目操作和工作树初始化、清理命令都服务于当前项目的自动化与运行环境生命周期，且共同读写 `.pialo/project.json` 中的团队命令；分开成两个标签后，“操作”页往往只有一个列表，而打开非 Git 目录时“工作树”标签又成了一页空占位。合并为“工作流”标签后，非 Git 目录只需隐藏工作树区块即可，配置结构也与团队命令文件保持一致。
+
+### 为什么侧边栏的编辑项目弹窗只保留身份信息
+
+从会话侧边栏打开编辑项目弹窗时，用户通常只想快速修改名称、图标或颜色；在窄弹窗里嵌套完整的 4 标签设置面板不仅与“项目”设置页重复，还容易误改默认模型或命令设置。精简为纯身份弹窗后保留原有默认值字段并在底部提供“完整项目设置”跳转链接，需要进一步配置时直接打开项目设置页。
 
 ### Why packages and extensions share the Plugins page
 

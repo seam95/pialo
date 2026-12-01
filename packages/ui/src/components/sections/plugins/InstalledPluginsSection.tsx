@@ -20,6 +20,7 @@ interface InstalledPluginsSectionProps {
   items: InstalledItem[];
   emptyState: React.ReactNode;
   busy: boolean;
+  settingsItem?: string;
   onSetPackageEnabled: (source: string, enabled: boolean) => Promise<void>;
   onUpdate: (scope: InstalledScope, source: string) => Promise<void>;
   onRemove: (entry: WirePackageEntry) => Promise<void>;
@@ -30,6 +31,7 @@ export const InstalledPluginsSection: React.FC<InstalledPluginsSectionProps> = (
   items,
   emptyState,
   busy,
+  settingsItem,
   onSetPackageEnabled,
   onUpdate,
   onRemove,
@@ -130,7 +132,7 @@ export const InstalledPluginsSection: React.FC<InstalledPluginsSectionProps> = (
   };
 
   return (
-    <SettingsSection title={t('settings.plugins.workbench.group.installed')} settingsItem="plugins.packages">
+    <SettingsSection title={t('settings.plugins.workbench.group.installed')} settingsItem={settingsItem}>
       {items.length === 0 ? emptyState : (
         <div className="space-y-6">
           {enabled.length > 0 ? (

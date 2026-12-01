@@ -127,6 +127,7 @@ const TAB_ANCHORS = {
       'providers.transport',
       'providers.retry-enabled',
       'providers.retry-max-retries',
+      'providers.host-environment',
     ],
   },
 } as const;

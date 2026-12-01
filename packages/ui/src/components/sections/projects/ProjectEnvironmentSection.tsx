@@ -1,14 +1,15 @@
 import React from 'react';
 import { Button } from '@/components/ui/button';
+import { Icon } from '@/components/icon/Icon';
 import { Input } from '@/components/ui/input';
 import { toast } from '@/components/ui';
 import { EnvironmentVariablesEditor } from '@/components/sections/shared/EnvironmentVariablesEditor';
 import {
   SettingsSection,
-  SETTINGS_FIELD_LABEL_CLASS,
   SETTINGS_HELPER_CLASS,
 } from '@/components/sections/shared/SettingsSection';
 import { SettingsInfoHint } from '@/components/sections/shared/SettingsInfoHint';
+import { SettingsInlineLink } from '@/components/sections/shared/SettingsInlineLink';
 import {
   fetchProjectEnvironment,
   reloadProjectEnvironment,
@@ -20,6 +21,8 @@ import {
 import type { ProjectRef } from '@/lib/pialoConfig';
 import { reportSettingsSaveState } from '@/lib/persistence';
 import { useI18n, type I18nKey } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
+import { useUIStore } from '@/stores/useUIStore';
 
 type LoadState =
   | { state: 'loading' }
@@ -56,16 +59,20 @@ export const ProjectEnvironmentSection: React.FC<{ projectRef: ProjectRef }> = (
   const { t } = useI18n();
   const [load, setLoad] = React.useState<LoadState>({ state: 'loading' });
   const [commandDraft, setCommandDraft] = React.useState('');
+  const [commandOpen, setCommandOpen] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
 
   const applyEnvironment = React.useCallback((environment: ProjectEnvironment) => {
     setLoad({ state: 'ready', environment });
-    setCommandDraft(environment.command ?? '');
+    const command = environment.command ?? '';
+    setCommandDraft(command);
+    if (command.trim().length > 0) setCommandOpen(true);
   }, []);
 
   React.useEffect(() => {
     let cancelled = false;
     setLoad({ state: 'loading' });
+    setCommandOpen(false);
     fetchProjectEnvironment(projectRef.id)
       .then((environment) => {
         if (!cancelled) applyEnvironment(environment);
@@ -126,7 +133,16 @@ export const ProjectEnvironmentSection: React.FC<{ projectRef: ProjectRef }> = (
   return (
     <SettingsSection
       title={t('settings.projects.environment.title')}
-      info={t('settings.projects.environment.info')}
+      description={(
+        <div className="space-y-1">
+          <p>{t('settings.projects.environment.info')}</p>
+          <p>
+            <SettingsInlineLink onClick={() => useUIStore.getState().openSettingsAt('providers', 'providers.host-environment')}>
+              {t('settings.projects.environment.agentEnvLink')}
+            </SettingsInlineLink>
+          </p>
+        </div>
+      )}
       settingsItem="projects.environment"
     >
       {load.state === 'failed' ? (
@@ -140,51 +156,67 @@ export const ProjectEnvironmentSection: React.FC<{ projectRef: ProjectRef }> = (
             onRemove={(name) => save({ variables: { [name]: null } })}
           />
 
-          <div className="space-y-2">
+          <div className="max-w-[32rem] space-y-2">
             <div className="flex items-center gap-1.5">
-              <span className={SETTINGS_FIELD_LABEL_CLASS}>{t('settings.projects.environment.command.label')}</span>
+              <button
+                type="button"
+                aria-expanded={commandOpen}
+                onClick={() => setCommandOpen((open) => !open)}
+                className="flex items-center gap-2 py-1 text-start typography-ui-label font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--interactive-focus-ring)]"
+              >
+                <Icon
+                  name="arrow-right-s"
+                  className={cn('size-4 shrink-0 transition-transform', commandOpen && 'rotate-90 rtl:-rotate-90')}
+                />
+                <span>{t('settings.projects.environment.command.advanced')}</span>
+              </button>
               <SettingsInfoHint>{t('settings.projects.environment.command.info')}</SettingsInfoHint>
             </div>
-            <form
-              className="flex w-full max-w-[32rem] flex-wrap items-center gap-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void handleSaveCommand();
-              }}
-            >
-              <Input
-                value={commandDraft}
-                onChange={(event) => setCommandDraft(event.target.value)}
-                placeholder="direnv export json"
-                aria-label={t('settings.projects.environment.command.label')}
-                disabled={disabled}
-                className="h-8 min-w-0 flex-1 font-mono text-xs"
-              />
-              {commandChanged ? (
-                <Button type="submit" size="xs" disabled={disabled} className="shrink-0 !font-normal">
-                  {t('settings.environment.editor.save')}
-                </Button>
-              ) : storedCommand ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  onClick={() => void handleRunAgain()}
-                  disabled={disabled}
-                  className="shrink-0 !font-normal"
+
+            {commandOpen ? (
+              <div className="space-y-2 border-s border-[var(--interactive-border)] ps-4">
+                <form
+                  className="flex w-full flex-wrap items-center gap-2"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void handleSaveCommand();
+                  }}
                 >
-                  {t('settings.projects.environment.command.runAgain')}
-                </Button>
-              ) : null}
-            </form>
-            {storedCommand && statusText ? (
-              <p
-                className={status?.state === 'failed'
-                  ? 'typography-meta text-[var(--status-error)]'
-                  : SETTINGS_HELPER_CLASS}
-              >
-                {statusText}
-              </p>
+                  <Input
+                    value={commandDraft}
+                    onChange={(event) => setCommandDraft(event.target.value)}
+                    placeholder="direnv export json"
+                    aria-label={t('settings.projects.environment.command.label')}
+                    disabled={disabled}
+                    className="h-8 min-w-0 flex-1 font-mono text-xs"
+                  />
+                  {commandChanged ? (
+                    <Button type="submit" size="xs" disabled={disabled} className="shrink-0 !font-normal">
+                      {t('settings.environment.editor.save')}
+                    </Button>
+                  ) : storedCommand ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      onClick={() => void handleRunAgain()}
+                      disabled={disabled}
+                      className="shrink-0 !font-normal"
+                    >
+                      {t('settings.projects.environment.command.runAgain')}
+                    </Button>
+                  ) : null}
+                </form>
+                {storedCommand && statusText ? (
+                  <p
+                    className={status?.state === 'failed'
+                      ? 'typography-meta text-[var(--status-error)]'
+                      : SETTINGS_HELPER_CLASS}
+                  >
+                    {statusText}
+                  </p>
+                ) : null}
+              </div>
             ) : null}
           </div>
         </div>

@@ -1,35 +1,39 @@
 import React from 'react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { toast } from '@/components/ui';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   SettingsFieldRow,
   SettingsSection,
-  SETTINGS_HELPER_CLASS,
   SETTINGS_SELECT_ROW_TRIGGER_CLASS,
 } from '@/components/sections/shared/SettingsSection';
 import { selectIsModelMissingFromCatalog, selectProvidersForDirectory, useConfigStore } from '@/stores/useConfigStore';
 import { parseModelIdentifier } from '@/lib/modelIdentifier';
 import { modelVariantNames } from '@/lib/modelVariants';
 import type { ProjectRef } from '@/lib/pialoConfig';
-import { ensureSharedSetupTrusted, resetSharedSetupTrust } from '@/lib/sharedTrustConfirmation';
 import { useI18n } from '@/lib/i18n';
-import { cn } from '@/lib/utils';
-import { Icon } from '@/components/icon/Icon';
 import type { useProjectIdentityForm } from './useProjectIdentityForm';
 import type { ProjectSetupState } from './useProjectSetup';
-import { ProjectSetupUnavailable } from './ProjectSettingsBits';
+import { ProjectTrustSection } from './ProjectTrustSection';
 
 type ProjectIdentityFormState = ReturnType<typeof useProjectIdentityForm>;
 
+const INHERIT_MODEL_VALUE = '__inherit__';
 const NO_VARIANT_VALUE = '__default__';
 
 const formatVariantLabel = (variant: string): string => variant.charAt(0).toUpperCase() + variant.slice(1);
 
 const ChatDefaultsSection: React.FC<{ form: ProjectIdentityFormState }> = ({ form }) => {
   const { t } = useI18n();
-  const providers = useConfigStore((state) => selectProvidersForDirectory(state, form.project?.path));
+  const directoryProviders = useConfigStore((state) => selectProvidersForDirectory(state, form.project?.path));
+  const globalProviders = useConfigStore((state) => state.providers);
+  const providers = directoryProviders.length > 0 ? directoryProviders : globalProviders;
   const { parsedDefaultModel, defaultVariant } = form;
   const modelUnavailableNote = useConfigStore((state) => {
     const directory = form.project?.path;
@@ -42,12 +46,32 @@ const ChatDefaultsSection: React.FC<{ form: ProjectIdentityFormState }> = ({ for
       : 'settings.projects.page.field.projectModelUnavailable' as const;
   });
 
+  const modelGroups = React.useMemo(() => providers.map((provider) => ({
+    id: provider.id,
+    label: provider.name,
+    models: provider.models.map((model) => {
+      const providerKey = model.providerID || provider.id;
+      const modelKey = model.modelID || model.id;
+      return { value: `${providerKey}/${modelKey}`, label: model.name || modelKey };
+    }),
+  })).filter((provider) => provider.models.length > 0), [providers]);
+
+  const defaultModel = form.defaultModel ?? '';
+  const selectedModel = modelGroups
+    .flatMap((group) => group.models)
+    .find((model) => model.value === defaultModel);
+  const modelKnown = Boolean(selectedModel);
+  const modelValue = defaultModel ? defaultModel : INHERIT_MODEL_VALUE;
+  const selectedModelLabel = defaultModel
+    ? (selectedModel?.label ?? defaultModel)
+    : t('settings.projects.page.option.modelInherit');
+
   const availableVariants = React.useMemo(() => {
     const { providerId, modelId } = parsedDefaultModel;
     if (!providerId || !modelId) return [];
     const model = providers
       .find((provider) => provider.id === providerId)
-      ?.models.find((entry) => entry.id === modelId);
+      ?.models.find((entry) => entry.id === modelId || entry.modelID === modelId);
     return modelVariantNames(model);
   }, [parsedDefaultModel, providers]);
 
@@ -66,15 +90,35 @@ const ChatDefaultsSection: React.FC<{ form: ProjectIdentityFormState }> = ({ for
           ? <span className="text-[var(--status-warning)]">{t(modelUnavailableNote)}</span>
           : undefined}
       >
-        <Input
-          inputSize="compact"
-          value={form.defaultModel ?? ''}
-          placeholder="provider/model"
-          onChange={(event) => {
-            const [providerId, modelId] = event.target.value.split('/');
-            form.handleDefaultModelChange(providerId ?? '', modelId ?? '');
+        <Select
+          value={modelValue}
+          onValueChange={(value) => {
+            if (!value || value === INHERIT_MODEL_VALUE) {
+              form.handleDefaultModelChange('', '');
+              return;
+            }
+            const parsed = parseModelIdentifier(value);
+            if (parsed) {
+              form.handleDefaultModelChange(parsed.providerId, parsed.modelId);
+            }
           }}
-        />
+        >
+          <SelectTrigger className={SETTINGS_SELECT_ROW_TRIGGER_CLASS} aria-label={t('settings.projects.page.field.projectModel')}>
+            <SelectValue>{selectedModelLabel}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={INHERIT_MODEL_VALUE}>{t('settings.projects.page.option.modelInherit')}</SelectItem>
+            {defaultModel && !modelKnown ? <SelectItem value={defaultModel}>{defaultModel}</SelectItem> : null}
+            {modelGroups.map((group) => (
+              <SelectGroup key={group.id}>
+                <SelectLabel>{group.label}</SelectLabel>
+                {group.models.map((model) => (
+                  <SelectItem key={model.value} value={model.value}>{model.label}</SelectItem>
+                ))}
+              </SelectGroup>
+            ))}
+          </SelectContent>
+        </Select>
       </SettingsFieldRow>
 
       {availableVariants.length > 0 ? (
@@ -101,86 +145,6 @@ const ChatDefaultsSection: React.FC<{ form: ProjectIdentityFormState }> = ({ for
   );
 };
 
-const TeamFileSection: React.FC<{ projectRef: ProjectRef; setupState: ProjectSetupState }> = ({ projectRef, setupState }) => {
-  const { t } = useI18n();
-  const { load, reload } = setupState;
-  const setup = load.state === 'ready' ? load.setup : null;
-  const [busy, setBusy] = React.useState(false);
-
-  const reviewTrust = async () => {
-    if (!setup) return;
-    setBusy(true);
-    try {
-      await ensureSharedSetupTrusted(projectRef, setup);
-      await reload();
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const forgetTrust = async () => {
-    setBusy(true);
-    try {
-      if (!(await resetSharedSetupTrust(projectRef))) {
-        toast.error(t('settings.projects.shared.toast.shareFailed'));
-      }
-      await reload();
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <SettingsSection
-      title={t('settings.projects.team.title')}
-      settingsItem="projects.shared"
-      contentClassName="space-y-5"
-    >
-      {!setup ? (
-        <ProjectSetupUnavailable setupState={setupState} />
-      ) : (
-        <>
-          <p className={cn('max-w-[40rem]', setup.shared.status === 'invalid' ? 'typography-meta text-[var(--status-warning)]' : SETTINGS_HELPER_CLASS)}>
-            {setup.shared.status === 'invalid'
-              ? t('settings.projects.shared.invalid', { path: setup.shared.path, reason: setup.shared.reason ?? '' })
-              : setup.shared.status === 'ok'
-                ? t('settings.projects.team.description.ok', { path: setup.shared.path })
-                : t('settings.projects.team.description.missing', { path: setup.shared.path })}
-          </p>
-
-          {setup.trust.hash !== null ? (
-            <div
-              className={cn(
-                'flex max-w-[40rem] items-center gap-3 rounded-lg p-3',
-                setup.trust.trusted
-                  ? 'tr-tile'
-                  : 'bg-[var(--status-warning)]/10',
-              )}
-            >
-              <Icon
-                name={setup.trust.trusted ? 'shield-check' : 'error-warning'}
-                className={cn('size-4 shrink-0', setup.trust.trusted ? 'text-[var(--status-success)]' : 'text-[var(--status-warning)]')}
-              />
-              <p className="min-w-0 flex-1 typography-meta text-foreground">
-                {setup.trust.trusted ? t('settings.projects.team.trust.allowed') : t('settings.projects.team.trust.waiting')}
-              </p>
-              {setup.trust.trusted ? (
-                <Button type="button" size="xs" variant="ghost" className="shrink-0 !font-normal" disabled={busy} onClick={() => void forgetTrust()}>
-                  {t('settings.projects.team.trust.revoke')}
-                </Button>
-              ) : (
-                <Button type="button" size="xs" variant="outline" className="shrink-0" disabled={busy} onClick={() => void reviewTrust()}>
-                  {t('settings.projects.team.trust.review')}
-                </Button>
-              )}
-            </div>
-          ) : null}
-        </>
-      )}
-    </SettingsSection>
-  );
-};
-
 export const ProjectGeneralTab: React.FC<{
   form: ProjectIdentityFormState;
   projectRef: ProjectRef;
@@ -188,6 +152,6 @@ export const ProjectGeneralTab: React.FC<{
 }> = ({ form, projectRef, setupState }) => (
   <>
     <ChatDefaultsSection form={form} />
-    <TeamFileSection projectRef={projectRef} setupState={setupState} />
+    <ProjectTrustSection directory={form.project?.path ?? null} projectRef={projectRef} setupState={setupState} />
   </>
 );

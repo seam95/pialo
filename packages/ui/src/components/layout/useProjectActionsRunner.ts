@@ -102,8 +102,6 @@ export const useProjectActionsRunner = ({
 
   const terminalShell = useUIStore((state) => state.terminalShell);
   const terminalLoginShell = useUIStore((state) => state.terminalLoginShells.includes(state.terminalShell));
-  const setSettingsPage = useUIStore((state) => state.setSettingsPage);
-  const setSettingsDialogOpen = useUIStore((state) => state.setSettingsDialogOpen);
   const setSettingsProjectsSelectedId = useUIStore((state) => state.setSettingsProjectsSelectedId);
 
   const ensureDirectory = useTerminalStore((state) => state.ensureDirectory);
@@ -745,9 +743,8 @@ export const useProjectActionsRunner = ({
       return;
     }
     setSettingsProjectsSelectedId(stableProjectRef.id);
-    setSettingsPage('projects');
-    setSettingsDialogOpen(true);
-  }, [setSettingsDialogOpen, setSettingsPage, setSettingsProjectsSelectedId, stableProjectRef?.id]);
+    useUIStore.getState().openSettingsAt('projects', 'projects.actions');
+  }, [setSettingsProjectsSelectedId, stableProjectRef?.id]);
 
   const available = (allowMobile || !isMobile) && Boolean(stableProjectRef) && Boolean(normalizedDirectory);
 

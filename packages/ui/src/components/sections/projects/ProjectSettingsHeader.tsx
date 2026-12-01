@@ -28,7 +28,7 @@ type ProjectIdentityFormState = ReturnType<typeof useProjectIdentityForm>;
 
 type IconMode = 'symbol' | 'image';
 
-const ProjectIconPreview: React.FC<{ form: ProjectIdentityFormState; className?: string }> = ({ form, className }) => {
+export const ProjectIconPreview: React.FC<{ form: ProjectIdentityFormState; className?: string }> = ({ form, className }) => {
   const { currentTheme } = useThemeSystem();
   const { project } = form;
   if (!project) return null;
@@ -74,7 +74,7 @@ const ProjectIconPreview: React.FC<{ form: ProjectIdentityFormState; className?:
 
 const ICON_CELL_CLASS = 'flex h-8 w-8 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--interactive-focus-ring)]';
 
-const ProjectAppearancePicker: React.FC<{
+export const ProjectAppearancePicker: React.FC<{
   form: ProjectIdentityFormState;
   onUploadClick: () => void;
 }> = ({ form, onUploadClick }) => {

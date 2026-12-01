@@ -16,7 +16,7 @@ import { checkIsGitRepository } from '@/lib/gitApi';
 import { saveWorktreeSetupWaitEnabled, updateProjectSetup, type ProjectRef, type ProjectSetup } from '@/lib/pialoConfig';
 import { useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-import { ProjectScopeChip, ProjectSetupUnavailable } from './ProjectSettingsBits';
+import { ProjectTeamChip, ProjectSetupUnavailable } from './ProjectSettingsBits';
 import {
   addSetupCommand,
   canWriteShared,
@@ -92,6 +92,11 @@ const SetupCommands: React.FC<{ projectRef: ProjectRef; setup: ProjectSetup; set
 
   return (
     <div className="space-y-4">
+      {kind === 'setup' && setup.shared.status === 'invalid' ? (
+        <p className="typography-meta text-[var(--status-warning)]">
+          {t('settings.projects.shared.invalid', { path: setup.shared.path, reason: setup.shared.reason ?? '' })}
+        </p>
+      ) : null}
       {entries.length > 0 ? (
         <ol className="max-w-[40rem] space-y-1.5">
           {entries.map((entry, position) => {
@@ -107,9 +112,9 @@ const SetupCommands: React.FC<{ projectRef: ProjectRef; setup: ProjectSetup; set
                 />
                 {entry.skipped ? (
                   <SettingsCardPill tone="neutral">{t('settings.projects.worktrees.skipped')}</SettingsCardPill>
-                ) : (
-                  <ProjectScopeChip source={entry.source} />
-                )}
+                ) : entry.source === 'shared' ? (
+                  <ProjectTeamChip />
+                ) : null}
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0 text-muted-foreground" aria-label={t('settings.projects.worktrees.commandMenuAria')} disabled={!editable}>
@@ -178,32 +183,56 @@ const SetupCommands: React.FC<{ projectRef: ProjectRef; setup: ProjectSetup; set
   );
 };
 
-const CreateCommand: React.FC<{ projectRef: ProjectRef; setup: ProjectSetup; setupState: ProjectSetupState }> = ({ projectRef, setup, setupState }) => {
+const CreateCommandDisclosure: React.FC<{ projectRef: ProjectRef; setup: ProjectSetup; setupState: ProjectSetupState }> = ({ projectRef, setup, setupState }) => {
   const { t } = useI18n();
   const value = setup.personal.createWorktreeCommand;
+  const [open, setOpen] = React.useState(value.trim().length > 0);
+  React.useEffect(() => {
+    if (value.trim().length > 0) setOpen(true);
+  }, [value]);
+
   return (
-    <div className="space-y-2">
-      <div className="flex max-w-[40rem] items-center gap-2">
-        <CommandInput
-          value={value}
-          placeholder={t('settings.pialo.worktrees.create.commandPlaceholder')}
-          ariaLabel={t('settings.pialo.worktrees.create.commandAria')}
-          onCommit={(command) => void updateProjectSetup(projectRef, { createWorktreeCommand: command.trim() }).then(async (ok) => {
-            if (!ok) toast.error(t('settings.pialo.worktrees.create.toast.saveFailed'));
-            await setupState.reload();
-          })}
-        />
-        <ProjectScopeChip source="personal" />
+    <div data-settings-item="projects.worktree.create" className="max-w-[40rem] pt-6">
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((current) => !current)}
+          className="flex items-center gap-2 py-1 text-start typography-ui-label font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--interactive-focus-ring)]"
+        >
+          <Icon
+            name="arrow-right-s"
+            className={cn('size-4 shrink-0 transition-transform', open && 'rotate-90 rtl:-rotate-90')}
+          />
+          <span>{t('settings.projects.worktrees.createAdvanced')}</span>
+        </button>
+        <SettingsInfoHint>{t('settings.pialo.worktrees.create.info')}</SettingsInfoHint>
       </div>
-      <div className="space-y-0.5">
-        <p className="typography-meta font-medium text-foreground">{t('settings.pialo.worktrees.create.emptyUsesGit')}</p>
-        <p className={SETTINGS_HELPER_CLASS}>{t('settings.pialo.worktrees.create.syntax')}</p>
-      </div>
+
+      {open ? (
+        <div className="mt-3 space-y-2 border-s border-[var(--interactive-border)] ps-4">
+          <div className="flex items-center gap-2">
+            <CommandInput
+              value={value}
+              placeholder={t('settings.pialo.worktrees.create.commandPlaceholder')}
+              ariaLabel={t('settings.pialo.worktrees.create.commandAria')}
+              onCommit={(command) => void updateProjectSetup(projectRef, { createWorktreeCommand: command.trim() }).then(async (ok) => {
+                if (!ok) toast.error(t('settings.pialo.worktrees.create.toast.saveFailed'));
+                await setupState.reload();
+              })}
+            />
+          </div>
+          <div className="space-y-0.5">
+            <p className="typography-meta font-medium text-foreground">{t('settings.pialo.worktrees.create.emptyUsesGit')}</p>
+            <p className={SETTINGS_HELPER_CLASS}>{t('settings.pialo.worktrees.create.syntax')}</p>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 };
 
-export const ProjectWorktreesTab: React.FC<{
+export const ProjectWorktreesSection: React.FC<{
   projectRef: ProjectRef;
   setupState: ProjectSetupState;
   onOpenWorktrees?: () => void;
@@ -225,25 +254,11 @@ export const ProjectWorktreesTab: React.FC<{
   }, [projectRef.path]);
 
   if (isGitRepo === false) {
-    return (
-      <SettingsSection title={t('settings.pialo.worktrees.setup.title')} settingsItem="projects.worktree">
-        <p className={SETTINGS_HELPER_CLASS}>{t('settings.pialo.worktrees.state.gitOnly')}</p>
-      </SettingsSection>
-    );
+    return null;
   }
 
   return (
     <>
-      {setupState.load.state === 'ready' ? (
-        <SettingsSection
-          title={t('settings.pialo.worktrees.create.title')}
-          settingsItem="projects.worktree.create"
-          info={t('settings.pialo.worktrees.create.info')}
-        >
-          <CreateCommand projectRef={projectRef} setup={setupState.load.setup} setupState={setupState} />
-        </SettingsSection>
-      ) : null}
-
       <SettingsSection
         title={t('settings.pialo.worktrees.setup.title')}
         settingsItem="projects.worktree"
@@ -256,6 +271,12 @@ export const ProjectWorktreesTab: React.FC<{
             {t('settings.pialo.worktrees.setup.tooltipSuffix')}
           </SettingsInfoHint>
         )}
+        headerAction={onOpenWorktrees ? (
+          <Button type="button" variant="outline" size="sm" onClick={onOpenWorktrees}>
+            {t('sessions.sidebar.project.actions.manageWorktrees')}
+            <Icon name="arrow-right-s" className="h-4 w-4" />
+          </Button>
+        ) : undefined}
       >
         {setupState.load.state === 'ready'
           ? <SetupCommands projectRef={projectRef} setup={setupState.load.setup} setupState={setupState} kind="setup" />
@@ -280,16 +301,8 @@ export const ProjectWorktreesTab: React.FC<{
         </SettingsSection>
       ) : null}
 
-      {onOpenWorktrees ? (
-        <SettingsSection title={t('settings.projects.worktrees.manageTitle')}>
-          <div className="flex flex-wrap items-center gap-3">
-            <p className={SETTINGS_HELPER_CLASS}>{t('settings.projects.worktrees.manageDescription')}</p>
-            <Button type="button" variant="outline" size="sm" onClick={onOpenWorktrees}>
-              {t('sessions.sidebar.project.actions.manageWorktrees')}
-              <Icon name="arrow-right-s" className="h-4 w-4" />
-            </Button>
-          </div>
-        </SettingsSection>
+      {setupState.load.state === 'ready' ? (
+        <CreateCommandDisclosure key={projectRef.id} projectRef={projectRef} setup={setupState.load.setup} setupState={setupState} />
       ) : null}
     </>
   );

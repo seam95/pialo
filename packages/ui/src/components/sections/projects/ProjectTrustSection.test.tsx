@@ -4,6 +4,8 @@ import React, { act } from 'react';
 import type { Root } from 'react-dom/client';
 
 import type { ProjectTrustSummary } from '@pialo/contracts';
+import type { ProjectSetup } from '@/lib/pialoConfig';
+import type { ProjectSetupState } from './useProjectSetup';
 
 const summaryOf = (overrides: Partial<ProjectTrustSummary> = {}): ProjectTrustSummary => ({
   directory: '/repo/alpha',
@@ -16,7 +18,55 @@ const summaryOf = (overrides: Partial<ProjectTrustSummary> = {}): ProjectTrustSu
   ...overrides,
 });
 
-describe('ProjectTrustTab', () => {
+const setupOf = (overrides: { hash?: string | null; trusted?: boolean } = {}): ProjectSetup => ({
+  trust: {
+    hash: overrides.hash === undefined ? null : overrides.hash,
+    trusted: overrides.trusted ?? true,
+  },
+  setupWorktree: [],
+  setupWorktreeWait: false,
+  teardownWorktree: [],
+  projectActions: [],
+  projectActionsPrimaryId: null,
+  draftStarters: [],
+  shared: {
+    status: overrides.hash ? 'ok' : 'missing',
+    path: '.pialo/project.json',
+    setupWorktree: [],
+    setupWorktreeWait: null,
+    teardownWorktree: [],
+    projectActions: [],
+    draftStarters: [],
+  },
+  personal: {
+    setupWorktree: [],
+    setupWorktreeWait: null,
+    setupWorktreeMode: 'append',
+    teardownWorktree: [],
+    createWorktreeCommand: '',
+    projectActions: [],
+    projectActionsPrimaryId: null,
+    draftStarters: [],
+    hiddenSharedActionIds: [],
+    sharedTrust: null,
+  },
+});
+
+const makeSetupState = (setup: ProjectSetup, reload: () => Promise<void> = async () => undefined): ProjectSetupState => ({
+  load: { state: 'ready', setup },
+  reload,
+  write: {
+    personalActions: async () => true,
+    sharedActions: async () => true,
+    hiddenSharedActionIds: async () => true,
+    personalCommands: async () => true,
+    sharedCommands: async () => true,
+    personalTeardownCommands: async () => true,
+    sharedTeardownCommands: async () => true,
+  },
+});
+
+describe('ProjectTrustSection', () => {
   let dom: Window;
   let root: Root | undefined;
   const globals = new Map<string, PropertyDescriptor | undefined>();
@@ -44,6 +94,7 @@ describe('ProjectTrustTab', () => {
       requestAnimationFrame: dom.requestAnimationFrame.bind(dom),
       cancelAnimationFrame: dom.cancelAnimationFrame.bind(dom),
       IS_REACT_ACT_ENVIRONMENT: true,
+      fetch: async () => new Response('{}', { status: 200 }),
     };
     for (const [key, value] of Object.entries(values)) {
       globals.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
@@ -65,11 +116,11 @@ describe('ProjectTrustTab', () => {
     globals.clear();
   });
 
-  const render = async (directory: string) => {
+  const render = async (directory: string, setupState: ProjectSetupState = makeSetupState(setupOf())) => {
     const { createRoot } = await import('react-dom/client');
     const { I18nProvider } = await import('@/lib/i18n');
     const { useUIStore } = await import('@/stores/useUIStore');
-    const { ProjectTrustTab } = await import('./ProjectTrustTab');
+    const { ProjectTrustSection } = await import('./ProjectTrustSection');
 
     const initialUI = useUIStore.getState();
     restoreStores = () => useUIStore.setState(initialUI, true);
@@ -80,20 +131,20 @@ describe('ProjectTrustTab', () => {
     await act(async () => {
       root?.render(
         <I18nProvider>
-          <ProjectTrustTab directory={directory} />
+          <ProjectTrustSection directory={directory} projectRef={{ id: 'alpha', path: directory }} setupState={setupState} />
         </I18nProvider>,
       );
     });
     return container;
   };
 
-  const rerender = async (directory: string) => {
+  const rerender = async (directory: string, setupState: ProjectSetupState = makeSetupState(setupOf())) => {
     const { I18nProvider } = await import('@/lib/i18n');
-    const { ProjectTrustTab } = await import('./ProjectTrustTab');
+    const { ProjectTrustSection } = await import('./ProjectTrustSection');
     await act(async () => {
       root?.render(
         <I18nProvider>
-          <ProjectTrustTab directory={directory} />
+          <ProjectTrustSection directory={directory} projectRef={{ id: 'alpha', path: directory }} setupState={setupState} />
         </I18nProvider>,
       );
     });
@@ -112,6 +163,12 @@ describe('ProjectTrustTab', () => {
     return found;
   };
 
+  const switchByLabel = (container: HTMLElement, label: string): HTMLButtonElement => {
+    const found = container.querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${label}"]`);
+    if (!found) throw new Error(`Missing switch: ${label}`);
+    return found;
+  };
+
   const spyClient = async () => {
     const { piClient } = await import('@/lib/pi/client');
     const projectTrustSummary = spyOn(piClient, 'projectTrustSummary');
@@ -122,36 +179,41 @@ describe('ProjectTrustTab', () => {
     return { piClient, projectTrustSummary, setPiResourceTrust, setAliasSkillTrust, acknowledgeAliasSkills };
   };
 
-  test('grants and revokes .pi resource trust for the selected project', async () => {
+  test('grants and revokes .pi resource trust via switch for the selected project', async () => {
     const client = await spyClient();
     client.projectTrustSummary.mockResolvedValue(summaryOf({ pendingPiResources: ['settings.json', 'skills/demo'] }));
-    client.setPiResourceTrust.mockResolvedValue(summaryOf({ piResourceTrust: 'granted', pendingPiResources: [] }));
+    client.setPiResourceTrust.mockResolvedValueOnce(summaryOf({ piResourceTrust: 'granted', pendingPiResources: [] }))
+      .mockResolvedValueOnce(summaryOf({ piResourceTrust: 'untrusted', pendingPiResources: [] }));
 
     const container = await render('/repo/alpha');
     await settle();
     expect(container.textContent).toContain('Waiting for trust: settings.json, skills/demo');
-    await act(async () => { button(container, 'Grant trust').click(); });
+
+    const piSwitch = switchByLabel(container, 'Project resources');
+    await act(async () => { piSwitch.click(); });
     await settle();
     expect(client.setPiResourceTrust.mock.calls[0]).toEqual(['/repo/alpha', 'granted']);
-    expect(container.textContent).toContain('Trusted');
+    expect(piSwitch.getAttribute('aria-checked')).toBe('true');
     expect(container.textContent).not.toContain('Waiting for trust');
 
-    await act(async () => { button(container, 'Revoke trust').click(); });
+    await act(async () => { piSwitch.click(); });
     await settle();
     expect(client.setPiResourceTrust.mock.calls.at(-1)).toEqual(['/repo/alpha', 'untrusted']);
+    expect(piSwitch.getAttribute('aria-checked')).toBe('false');
   });
 
-  test('toggles alias skill trust and acknowledges single or all pending alias skills', async () => {
+  test('toggles alias skill trust, acknowledges pending skills, and hides acknowledged list when empty', async () => {
     const client = await spyClient();
-    const pending = summaryOf({ pendingAliasSkills: ['one', 'two'] });
+    const pending = summaryOf({ pendingAliasSkills: ['one', 'two'], acknowledgedSkills: [] });
     client.projectTrustSummary.mockResolvedValue(pending);
     client.setAliasSkillTrust.mockResolvedValue(pending);
-    client.acknowledgeAliasSkills.mockResolvedValue(pending);
+    client.acknowledgeAliasSkills.mockResolvedValue(summaryOf({ pendingAliasSkills: [], acknowledgedSkills: ['one', 'two'] }));
 
     const container = await render('/repo/alpha');
     await settle();
-    const toggle = container.querySelector<HTMLButtonElement>('[role="switch"]');
-    if (!toggle) throw new Error('Missing alias trust switch');
+    expect(container.textContent).not.toContain('Acknowledged skills:');
+
+    const toggle = switchByLabel(container, 'Trust alias skills');
     await act(async () => { toggle.click(); });
     await settle();
     expect(client.setAliasSkillTrust.mock.calls[0]).toEqual(['/repo/alpha', false]);
@@ -159,10 +221,58 @@ describe('ProjectTrustTab', () => {
     await act(async () => { button(container, 'one').click(); });
     await settle();
     expect(client.acknowledgeAliasSkills.mock.calls[0]).toEqual(['/repo/alpha', ['one']]);
+    expect(container.textContent).toContain('Acknowledged skills: one, two');
+  });
 
+  test('acknowledges all pending alias skills in one action', async () => {
+    const client = await spyClient();
+    const pending = summaryOf({ pendingAliasSkills: ['one', 'two'] });
+    client.projectTrustSummary.mockResolvedValue(pending);
+    client.acknowledgeAliasSkills.mockResolvedValue(summaryOf({ acknowledgedSkills: ['one', 'two'] }));
+
+    const container = await render('/repo/alpha');
+    await settle();
     await act(async () => { button(container, 'Acknowledge all').click(); });
     await settle();
-    expect(client.acknowledgeAliasSkills.mock.calls.at(-1)).toEqual(['/repo/alpha', ['one', 'two']]);
+    expect(client.acknowledgeAliasSkills.mock.calls[0]).toEqual(['/repo/alpha', ['one', 'two']]);
+  });
+
+  test('shows team command trust row only when hash is present and handles review and revoke', async () => {
+    const client = await spyClient();
+    client.projectTrustSummary.mockResolvedValue(summaryOf({ piResourceTrust: 'granted' }));
+
+    const container = await render('/repo/alpha', makeSetupState(setupOf({ hash: null })));
+    await settle();
+    expect(container.textContent).not.toContain('Team commands');
+
+    let reloadCount = 0;
+    const reload = async () => { reloadCount += 1; };
+    await rerender('/repo/alpha', makeSetupState(setupOf({ hash: 'abc123', trusted: false }), reload));
+    await settle();
+    expect(container.textContent).toContain('Team commands');
+    expect(container.textContent).toContain("Team commands are new or changed in the repository. They won't run here until you review them.");
+
+    const confirmation = await import('@/lib/sharedTrustConfirmation');
+    const reviewButton = button(container, 'Review');
+    await act(async () => {
+      reviewButton.click();
+      await Promise.resolve();
+    });
+    expect(confirmation.getSharedTrustConfirmationSnapshot()?.project.path).toBe('/repo/alpha');
+    confirmation.settleSharedTrustConfirmation('skip');
+    await settle();
+    expect(reloadCount).toBe(1);
+
+    const pialoConfig = await import('@/lib/pialoConfig');
+    const updateSpy = spyOn(pialoConfig, 'updateProjectSetup').mockResolvedValue(true);
+    spies.push(updateSpy);
+    await rerender('/repo/alpha', makeSetupState(setupOf({ hash: 'abc123', trusted: true }), reload));
+    await settle();
+    expect(container.textContent).toContain('Team commands are allowed to run on this machine.');
+    await act(async () => { button(container, 'Revoke').click(); });
+    await settle();
+    expect(updateSpy.mock.calls[0]?.[1]).toEqual({ sharedTrustHash: null });
+    expect(reloadCount).toBe(2);
   });
 
   test('ignores stale trust responses after switching directories', async () => {
@@ -178,14 +288,14 @@ describe('ProjectTrustTab', () => {
     const container = await render('/repo/alpha');
     await rerender('/repo/beta');
     await settle();
-    expect(container.textContent).toContain('Trusted');
+    expect(switchByLabel(container, 'Project resources').getAttribute('aria-checked')).toBe('true');
 
     await act(async () => {
       resolveAlpha(summaryOf({ directory: '/repo/alpha', pendingPiResources: ['settings.json'] }));
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(container.textContent).toContain('Trusted');
+    expect(switchByLabel(container, 'Project resources').getAttribute('aria-checked')).toBe('true');
     expect(container.textContent).not.toContain('Waiting for trust');
   });
 
@@ -196,10 +306,10 @@ describe('ProjectTrustTab', () => {
 
     const container = await render('/repo/alpha');
     await settle();
-    await act(async () => { button(container, 'Grant trust').click(); });
+    await act(async () => { switchByLabel(container, 'Project resources').click(); });
     await settle();
     expect(container.textContent).toContain('Waiting for trust: settings.json');
-    expect(container.textContent).toContain('permission denied');
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('permission denied');
   });
 });
 

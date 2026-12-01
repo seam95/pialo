@@ -441,13 +441,6 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     keywords: ['environment', 'env', 'variables', 'direnv', 'devenv', 'nix', 'envrc', 'path', 'terminal', 'git hooks'],
   },
   {
-    id: 'projects.shared',
-    page: 'projects',
-    titleKey: 'settings.projects.team.title',
-    descriptionKey: 'settings.projects.team.info',
-    keywords: ['shared', 'team', 'repository', '.pialo', 'project.json', 'trust'],
-  },
-  {
     id: 'projects.trust.pi-resources',
     page: 'projects',
     titleKey: 'settings.projects.trust.pi.title',

@@ -39,21 +39,26 @@ export function CapabilityToolbar<T extends string>({
   showProjectSelector = true,
   actions,
 }: CapabilityToolbarProps<T>) {
+  const showFilter = filterOptions.length > 1;
   return (
     <div className="mb-6 space-y-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <SettingsChipGroup
-          value={filterValue}
-          options={filterOptions.map((option) => ({ value: option.value, label: `${option.label} ${option.count}` }))}
-          onChange={onFilterChange}
-          aria-label={filterAriaLabel}
-        />
-        {actions ? (
-          <div className="flex flex-wrap items-center justify-end gap-1.5">
-            {actions}
-          </div>
-        ) : null}
-      </div>
+      {showFilter || actions ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {showFilter ? (
+            <SettingsChipGroup
+              value={filterValue}
+              options={filterOptions.map((option) => ({ value: option.value, label: `${option.label} ${option.count}` }))}
+              onChange={onFilterChange}
+              aria-label={filterAriaLabel}
+            />
+          ) : <span />}
+          {actions ? (
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
+              {actions}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="relative min-w-0 flex-1 max-w-[18rem]">
           <Icon

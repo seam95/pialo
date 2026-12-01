@@ -64,12 +64,13 @@ const piSettings = (overrides: Partial<HostPiSettings> = {}): HostPiSettings => 
 });
 
 const userPackage = packageEntry({ source: 'npm:alpha', scope: 'user', enabled: true, installedPath: '/packages/alpha' });
+const disabledUserPackage = packageEntry({ source: 'npm:gamma', scope: 'user', enabled: false, installedPath: '/packages/gamma' });
 const projectPackage = packageEntry({ source: 'npm:beta', scope: 'project', enabled: false, installedPath: '/repo/alpha/packages/beta' });
 const fullCatalog = catalogOf(
   [userPackage, projectPackage],
   [
     extension({ path: '/packages/alpha/dist/index.js', tools: ['read'], commands: ['build'] }),
-    extension({ path: '/repo/alpha/packages/beta/dist/index.js', tools: [], commands: [], error: 'failed to load' }),
+    extension({ path: '/repo/alpha/packages/beta/dist/index.js', scope: 'project', tools: [], commands: [], error: 'failed to load' }),
   ],
 );
 
@@ -182,15 +183,35 @@ describe('PluginsPage', () => {
     return container;
   };
 
-  const rerender = async () => {
+  const renderProjectWorkbench = async (directory: string) => {
+    const { createRoot } = await import('react-dom/client');
     const { I18nProvider } = await import('@/lib/i18n');
     const { ThemeSystemProvider } = await import('@/contexts/ThemeSystemContext');
-    const { PluginsPage } = await import('../PluginsPage');
+    const { PluginsWorkbench } = await import('../PluginsPage');
+    const container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
     await act(async () => {
       root?.render(
         <ThemeSystemProvider>
           <I18nProvider>
-            <PluginsPage />
+            <PluginsWorkbench directory={directory} scope="project" />
+          </I18nProvider>
+        </ThemeSystemProvider>,
+      );
+    });
+    return container;
+  };
+
+  const rerenderProjectWorkbench = async (directory: string) => {
+    const { I18nProvider } = await import('@/lib/i18n');
+    const { ThemeSystemProvider } = await import('@/contexts/ThemeSystemContext');
+    const { PluginsWorkbench } = await import('../PluginsPage');
+    await act(async () => {
+      root?.render(
+        <ThemeSystemProvider>
+          <I18nProvider>
+            <PluginsWorkbench directory={directory} scope="project" />
           </I18nProvider>
         </ThemeSystemProvider>,
       );
@@ -405,45 +426,45 @@ describe('PluginsPage', () => {
     expect(useUIStore.getState().settingsJumpRequest).toEqual({ page: 'agents', itemId: null });
   });
 
-  test('counts and filters across both sections', async () => {
+  test('counts and filters global built-in and user sections only', async () => {
     await setup();
     const container = await render();
     await settle();
 
     expect(container.querySelector('[aria-label="Switch project"]')).toBeNull();
-    expect(button(container, 'All 10')).toBeDefined();
+    expect(container.textContent).not.toContain('npm:beta');
+    expect(button(container, 'All 9')).toBeDefined();
     expect(button(container, 'Built-in 8')).toBeDefined();
     expect(button(container, 'User 1')).toBeDefined();
-    expect(button(container, 'Project 1')).toBeDefined();
+    expect(Array.from(container.querySelectorAll('button')).some((entry) => entry.textContent?.startsWith('Project '))).toBe(false);
 
-    await act(async () => { button(container, 'Project 1').click(); });
-    expect(container.textContent).toContain('npm:beta');
-    expect(container.textContent).not.toContain('npm:alpha');
+    await act(async () => { button(container, 'User 1').click(); });
+    expect(container.textContent).toContain('npm:alpha');
     expect(container.textContent).not.toContain('Built-in plugins');
 
     await act(async () => { button(container, 'Built-in 8').click(); });
     expect(container.textContent).toContain('Subagents');
-    expect(container.textContent).not.toContain('npm:beta');
-
-    await act(async () => { button(container, 'All 10').click(); });
-    await search(container, 'beta');
-    expect(container.textContent).toContain('npm:beta');
     expect(container.textContent).not.toContain('npm:alpha');
+
+    await act(async () => { button(container, 'All 9').click(); });
+    await search(container, 'alpha');
+    expect(container.textContent).toContain('npm:alpha');
     expect(container.textContent).not.toContain('Subagents');
 
     await search(container, 'tool_search');
     expect(container.textContent).toContain('Tool search');
-    expect(container.textContent).not.toContain('npm:beta');
+    expect(container.textContent).not.toContain('npm:alpha');
     expect(container.textContent).not.toContain('Subagents');
   });
 
-  test('shows the scope empty state without quotes when a filter has no plugins', async () => {
-    await setup({ catalog: catalogOf([userPackage]) });
+  test('shows the empty states on All and User filters without quotes', async () => {
+    await setup({ directory: null, catalog: catalogOf([]) });
     const container = await render();
     await settle();
 
-    await act(async () => { button(container, 'Project 0').click(); });
-    expect(container.textContent).toContain('No plugins are installed in this project.');
+    expect(container.textContent).toContain('No plugins are installed yet.');
+    await act(async () => { button(container, 'User 0').click(); });
+    expect(container.textContent).toContain('No plugins are installed for the user.');
     expect(container.textContent).not.toContain('""');
     expect(container.textContent).not.toContain('Subagents');
   });
@@ -498,8 +519,9 @@ describe('PluginsPage', () => {
     expect(isDisabled(switchFor(container, 'Enable extension:/home/me/.pi/agent/extensions/locked.ts'))).toBe(true);
   });
 
-  test('toggles a local plugin through its own scope', async () => {
+  test('toggles user local plugins on the global page and omits project locals', async () => {
     const client = await setup({
+      directory: null,
       catalog: catalogOf([], [
         localPlugin(),
         localPlugin({ path: '/repo/alpha/.pi/extensions/team.ts', id: 'extension:/repo/alpha/.pi/extensions/team.ts', scope: 'project', tools: [] }),
@@ -508,14 +530,12 @@ describe('PluginsPage', () => {
     const container = await render();
     await settle();
 
+    expect(container.textContent).not.toContain('team.ts');
     await act(async () => { switchFor(container, 'Enable extension:/home/me/.pi/agent/extensions/local.ts').click(); });
-    await settle();
-    await act(async () => { switchFor(container, 'Enable extension:/repo/alpha/.pi/extensions/team.ts').click(); });
     await settle();
 
     expect(client.setResourceEnabled.mock.calls.map((call) => call[0])).toEqual([
-      { id: 'extension:/home/me/.pi/agent/extensions/local.ts', scope: 'user', directory: '/repo/alpha', enabled: false },
-      { id: 'extension:/repo/alpha/.pi/extensions/team.ts', scope: 'project', directory: '/repo/alpha', enabled: false },
+      { id: 'extension:/home/me/.pi/agent/extensions/local.ts', scope: 'user', directory: null, enabled: false },
     ]);
   });
 
@@ -631,31 +651,18 @@ describe('PluginsPage', () => {
     expect(container.textContent).toContain('Off');
   });
 
-  test('re-fetches the directory catalog after a package toggle', async () => {
-    const client = await setup();
-    client.setPackageEnabled.mockResolvedValue(catalogOf([userPackage], []));
-
-    const container = await render();
-    await settle();
-    expect(container.textContent).toContain('npm:beta');
-
-    const toggle = container.querySelector<HTMLButtonElement>('[aria-label="Enable npm:alpha"]');
-    if (!toggle) throw new Error('Missing package switch');
-    await act(async () => { toggle.click(); });
-    await settle();
-
-    expect(client.setPackageEnabled).toHaveBeenCalledTimes(1);
-    expect(client.listPackages.mock.calls.length).toBeGreaterThanOrEqual(2);
-    expect(container.textContent).toContain('npm:beta');
-    expect(container.textContent).toContain('/repo/alpha/packages/beta/dist/index.js');
-  });
-
-  test('surfaces install failures and extension errors at the top', async () => {
+  test('surfaces user install failures and extension errors at the top and ignores project failures', async () => {
     await setup({
       catalog: catalogOf(
         [userPackage],
-        [extension({ path: '/packages/broken/dist/index.js', tools: [], commands: [], error: 'cannot import' })],
-        [{ source: 'npm:broken', scope: 'project', message: 'network down' }],
+        [
+          extension({ path: '/packages/broken/dist/index.js', scope: 'user', tools: [], commands: [], error: 'cannot import' }),
+          extension({ path: '/repo/alpha/broken/index.js', scope: 'project', tools: [], commands: [], error: 'project error' }),
+        ],
+        [
+          { source: 'npm:broken', scope: 'user', message: 'network down' },
+          { source: 'npm:proj-broken', scope: 'project', message: 'project failure' },
+        ],
       ),
     });
     const container = await render();
@@ -667,11 +674,21 @@ describe('PluginsPage', () => {
     expect(container.textContent).toContain('network down');
     expect(container.textContent).toContain('Plugin failed to load');
     expect(container.textContent).toContain('cannot import');
+    expect(container.textContent).not.toContain('npm:proj-broken');
+    expect(container.textContent).not.toContain('project error');
     expect(attention).not.toBeNull();
   });
 
-  test('groups enabled and disabled packages and links their extension capabilities', async () => {
-    await setup();
+  test('groups enabled and disabled user packages and links their extension capabilities', async () => {
+    await setup({
+      catalog: catalogOf(
+        [userPackage, disabledUserPackage],
+        [
+          extension({ path: '/packages/alpha/dist/index.js', scope: 'user', tools: ['read'], commands: ['build'] }),
+          extension({ path: '/packages/gamma/dist/index.js', scope: 'user', tools: [], commands: [] }),
+        ],
+      ),
+    });
     const container = await render();
     await settle();
 
@@ -680,18 +697,15 @@ describe('PluginsPage', () => {
     expect(container.textContent).toContain('1 tools');
     expect(container.textContent).toContain('1 commands');
     expect(container.textContent).not.toContain('/packages/alpha/dist/index.js');
-    expect(container.textContent).toContain('/repo/alpha/packages/beta/dist/index.js');
   });
 
-  test('installs a package through the dialog', async () => {
-    const client = await setup();
+  test('installs a user package directly without a scope selector', async () => {
+    const client = await setup({ directory: null });
     const container = await render();
     await settle();
 
     await act(async () => { button(container, 'Install plugin').click(); });
-    const scope = document.querySelector<HTMLElement>('#plugins-scope');
-    if (!scope) throw new Error('Missing install scope');
-    expect(button(scope, 'Project').getAttribute('aria-pressed')).toBe('true');
+    expect(document.querySelector('#plugins-scope')).toBeNull();
 
     const source = document.querySelector<HTMLInputElement>('#plugins-source');
     if (!source) throw new Error('Missing package source');
@@ -703,12 +717,12 @@ describe('PluginsPage', () => {
     });
     await act(async () => { button(document, 'Install').click(); });
     await settle();
-    expect(client.installPackage.mock.calls[0]).toEqual(['project', '/repo/alpha', 'npm:gamma']);
+    expect(client.installPackage.mock.calls[0]).toEqual(['user', null, 'npm:gamma']);
     expect(document.querySelector('#plugins-source')).toBeNull();
   });
 
   test('shows the host error inside the install dialog', async () => {
-    const client = await setup();
+    const client = await setup({ directory: null });
     client.installPackage.mockRejectedValue(new Error('404 Not Found'));
     const container = await render();
     await settle();
@@ -729,94 +743,32 @@ describe('PluginsPage', () => {
     expect(dialog?.textContent).toContain('404 Not Found');
   });
 
-  test('disables project scope in the install dialog when no project is open', async () => {
+  test('asks for confirmation before removing a configured user package', async () => {
     const client = await setup({ directory: null });
     const container = await render();
     await settle();
-    expect(client.listPackages.mock.calls[0]).toEqual([undefined]);
 
-    await act(async () => { button(container, 'Install plugin').click(); });
-    const scope = document.querySelector<HTMLElement>('#plugins-scope');
-    if (!scope) throw new Error('Missing install scope');
-    expect(button(scope, 'User').getAttribute('aria-pressed')).toBe('true');
-    expect(button(scope, 'Project').disabled).toBe(true);
-    expect(document.body.textContent).toContain('No project is open, so the plugin is installed for the user.');
-  });
-
-  test('asks for confirmation before removing a configured package', async () => {
-    const client = await setup();
-    const container = await render();
-    await settle();
-
-    await openActions(container, 'npm:beta');
+    await openActions(container, 'npm:alpha');
     await clickMenuItem('Remove');
     const dialog = document.querySelector('[role="dialog"]');
-    expect(dialog?.textContent).toContain('Remove npm:beta?');
+    expect(dialog?.textContent).toContain('Remove npm:alpha?');
     if (!dialog) throw new Error('Missing remove dialog');
     await act(async () => { button(dialog, 'Cancel').click(); });
     expect(client.removePackage).toHaveBeenCalledTimes(0);
 
-    await openActions(container, 'npm:beta');
+    await openActions(container, 'npm:alpha');
     await clickMenuItem('Remove');
     const confirmDialog = document.querySelector('[role="dialog"]');
     const confirm = confirmDialog?.querySelector<HTMLButtonElement>('[data-slot="dialog-footer"] button:last-child');
     if (!confirm) throw new Error('Missing confirm button');
     await act(async () => { confirm.click(); });
     await settle();
-    expect(client.removePackage.mock.calls[0]).toEqual(['project', '/repo/alpha', 'npm:beta']);
-  });
-
-  test('filters packages and extensions by scope and search', async () => {
-    await setup();
-    const container = await render();
-    await settle();
-
-    await act(async () => { button(container, 'User 1').click(); });
-    expect(container.textContent).toContain('npm:alpha');
-    expect(container.textContent).not.toContain('npm:beta');
-
-    await act(async () => { button(container, 'All 10').click(); });
-    const search = container.querySelector<HTMLInputElement>('input[placeholder="Search plugins"]');
-    if (!search) throw new Error('Missing package search');
-    const setValue = Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, 'value')?.set;
-    if (!setValue) throw new Error('Missing input value setter');
-    await act(async () => {
-      setValue.call(search, 'beta');
-      search.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    expect(container.textContent).toContain('npm:beta');
-    expect(container.textContent).not.toContain('npm:alpha');
-    expect(container.textContent).not.toContain('/packages/alpha/dist/index.js');
-  });
-
-  test('ignores stale catalog responses after switching directories', async () => {
-    const client = await setup();
-    let resolveAlpha: (value: PackagesCatalogResult) => void = () => {};
-    const alpha = new Promise<PackagesCatalogResult>((resolve) => { resolveAlpha = resolve; });
-    client.listPackages.mockImplementation((directory?: string | null) => (
-      directory === '/repo/alpha'
-        ? alpha
-        : Promise.resolve(catalogOf([packageEntry({ source: 'npm:beta', scope: 'project' })]))
-    ));
-
-    const container = await render();
-    const { useUIStore } = await import('@/stores/useUIStore');
-    useUIStore.getState().setSettingsProjectPath('/repo/beta');
-    await rerender();
-    await settle();
-    expect(container.textContent).toContain('npm:beta');
-
-    await act(async () => {
-      resolveAlpha(catalogOf([packageEntry({ source: 'npm:alpha' })]));
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(container.textContent).not.toContain('npm:alpha');
+    expect(client.removePackage.mock.calls[0]).toEqual(['user', null, 'npm:alpha']);
   });
 
   test('clears previous host catalog and ignores stale responses after switching runtime endpoint', async () => {
     const { switchRuntimeEndpoint } = await import('@/lib/runtime-switch');
-    const client = await setup();
+    const client = await setup({ directory: null });
     let resolveHostA: (value: PackagesCatalogResult) => void = () => {};
     let callCount = 0;
     client.listPackages.mockImplementation(() => {
@@ -841,5 +793,121 @@ describe('PluginsPage', () => {
     });
     expect(container.textContent).toContain('npm:host-b-only');
     expect(container.textContent).not.toContain('npm:host-a-stale');
+  });
+
+  describe('PluginsWorkbench (project scope)', () => {
+    test('renders only project-scoped packages, local extensions, and failures without scope filter chips', async () => {
+      await setup({
+        catalog: catalogOf(
+          [userPackage, projectPackage],
+          [
+            extension({ path: '/home/me/.pi/agent/extensions/local.ts', id: 'extension:/home/me/.pi/agent/extensions/local.ts', scope: 'user' }),
+            extension({ path: '/repo/alpha/.pi/extensions/team.ts', id: 'extension:/repo/alpha/.pi/extensions/team.ts', scope: 'project', tools: ['team_tool'], commands: [] }),
+          ],
+          [
+            { source: 'npm:user-fail', scope: 'user', message: 'user fail' },
+            { source: 'npm:proj-fail', scope: 'project', message: 'proj fail' },
+          ],
+        ),
+      });
+
+      const container = await renderProjectWorkbench('/repo/alpha');
+      await settle();
+
+      expect(container.textContent).toContain('npm:beta');
+      expect(container.textContent).toContain('team.ts');
+      expect(container.textContent).toContain('npm:proj-fail');
+      expect(container.textContent).not.toContain('npm:alpha');
+      expect(container.textContent).not.toContain('local.ts');
+      expect(container.textContent).not.toContain('npm:user-fail');
+      expect(container.textContent).not.toContain('Built-in plugins');
+      expect(container.querySelector('[aria-label="Filter plugins by scope"]')).toBeNull();
+    });
+
+    test('shows project trust notice when untrusted and links to project trust settings', async () => {
+      await setup({
+        summary: trust({ piResourceTrust: 'untrusted', pendingPiResources: ['extensions/team.ts'] }),
+      });
+      const { useUIStore } = await import('@/stores/useUIStore');
+      const container = await renderProjectWorkbench('/repo/alpha');
+      await settle();
+
+      expect(container.textContent).toContain('Plugins are waiting for trust');
+      await act(async () => { button(container, 'Manage project trust').click(); });
+      expect(useUIStore.getState().settingsJumpRequest).toEqual({ page: 'projects', itemId: 'projects.trust.pi-resources' });
+    });
+
+    test('installs directly to project scope without a scope selector', async () => {
+      const client = await setup();
+      const container = await renderProjectWorkbench('/repo/alpha');
+      await settle();
+
+      await act(async () => { button(container, 'Install plugin').click(); });
+      expect(document.querySelector('#plugins-scope')).toBeNull();
+      const source = document.querySelector<HTMLInputElement>('#plugins-source');
+      if (!source) throw new Error('Missing package source');
+      const setValue = Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, 'value')?.set;
+      if (!setValue) throw new Error('Missing input value setter');
+      await act(async () => {
+        setValue.call(source, 'npm:gamma');
+        source.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => { button(document, 'Install').click(); });
+      await settle();
+      expect(client.installPackage.mock.calls[0]).toEqual(['project', '/repo/alpha', 'npm:gamma']);
+    });
+
+    test('re-fetches directory catalog on package toggle and toggles project local extensions', async () => {
+      const client = await setup({
+        catalog: catalogOf(
+          [userPackage, projectPackage],
+          [
+            extension({ path: '/repo/alpha/.pi/extensions/team.ts', id: 'extension:/repo/alpha/.pi/extensions/team.ts', scope: 'project', enabled: true }),
+          ],
+        ),
+      });
+      client.setPackageEnabled.mockResolvedValue(catalogOf([userPackage], []));
+
+      const container = await renderProjectWorkbench('/repo/alpha');
+      await settle();
+
+      await act(async () => { switchFor(container, 'Enable npm:beta').click(); });
+      await settle();
+      expect(client.setPackageEnabled).toHaveBeenCalledTimes(1);
+      expect(client.listPackages.mock.calls.length).toBeGreaterThanOrEqual(2);
+      expect(container.textContent).toContain('npm:beta');
+
+      await act(async () => { switchFor(container, 'Enable extension:/repo/alpha/.pi/extensions/team.ts').click(); });
+      await settle();
+      expect(client.setResourceEnabled.mock.calls[0]?.[0]).toEqual({
+        id: 'extension:/repo/alpha/.pi/extensions/team.ts',
+        scope: 'project',
+        directory: '/repo/alpha',
+        enabled: false,
+      });
+    });
+
+    test('ignores stale catalog responses after switching directories', async () => {
+      const client = await setup();
+      let resolveAlpha: (value: PackagesCatalogResult) => void = () => {};
+      const alpha = new Promise<PackagesCatalogResult>((resolve) => { resolveAlpha = resolve; });
+      client.listPackages.mockImplementation((directory?: string | null) => (
+        directory === '/repo/alpha'
+          ? alpha
+          : Promise.resolve(catalogOf([packageEntry({ source: 'npm:beta-only', scope: 'project' })]))
+      ));
+
+      const container = await renderProjectWorkbench('/repo/alpha');
+      await rerenderProjectWorkbench('/repo/beta');
+      await settle();
+      expect(container.textContent).toContain('npm:beta-only');
+
+      await act(async () => {
+        resolveAlpha(catalogOf([packageEntry({ source: 'npm:alpha-stale', scope: 'project' })]));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(container.textContent).not.toContain('npm:alpha-stale');
+    });
   });
 });

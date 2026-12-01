@@ -11,7 +11,7 @@ import { SettingsSection } from '@/components/sections/shared/SettingsSection';
 import type { ProjectSetup } from '@/lib/pialoConfig';
 import { useI18n } from '@/lib/i18n';
 import { ProjectActionEditorDialog, type ProjectActionEditorTarget } from './ProjectActionEditorDialog';
-import { ProjectScopeChip, ProjectSetupUnavailable } from './ProjectSettingsBits';
+import { ProjectTeamChip, ProjectSetupUnavailable } from './ProjectSettingsBits';
 import {
   PROJECT_ACTION_PLATFORMS,
   projectActionIconName,
@@ -96,7 +96,7 @@ const ActionsGrid: React.FC<{ setup: ProjectSetup; setupState: ProjectSetupState
                   </span>
                 ) : null}
                 {entry.hidden ? <SettingsCardPill tone="neutral">{t('settings.projects.actions.hiddenBadge')}</SettingsCardPill> : null}
-                <ProjectScopeChip source={entry.source} />
+                {entry.source === 'shared' ? <ProjectTeamChip /> : null}
               </button>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -150,7 +150,7 @@ const ActionsGrid: React.FC<{ setup: ProjectSetup; setupState: ProjectSetupState
   );
 };
 
-export const ProjectActionsTab: React.FC<{ setupState: ProjectSetupState }> = ({ setupState }) => {
+export const ProjectActionsSection: React.FC<{ setupState: ProjectSetupState }> = ({ setupState }) => {
   const { t } = useI18n();
   return (
     <SettingsSection

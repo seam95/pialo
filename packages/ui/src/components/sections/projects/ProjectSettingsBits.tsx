@@ -1,16 +1,13 @@
 import React from 'react';
 import { Button } from '@/components/ui/button';
-import { SettingsCardChip, SettingsCardPill } from '@/components/sections/shared/SettingsCards';
+import { SettingsCardPill } from '@/components/sections/shared/SettingsCards';
 import { SETTINGS_HELPER_CLASS } from '@/components/sections/shared/SettingsSection';
-import type { ProjectSetupSource } from '@/lib/pialoConfig';
 import { useI18n } from '@/lib/i18n';
 import type { ProjectSetupState } from './useProjectSetup';
 
-export const ProjectScopeChip: React.FC<{ source: ProjectSetupSource }> = ({ source }) => {
+export const ProjectTeamChip: React.FC = () => {
   const { t } = useI18n();
-  return source === 'shared'
-    ? <SettingsCardPill tone="info">{t('settings.projects.scope.team')}</SettingsCardPill>
-    : <SettingsCardChip>{t('settings.projects.scope.personal')}</SettingsCardChip>;
+  return <SettingsCardPill tone="info">{t('settings.projects.scope.team')}</SettingsCardPill>;
 };
 
 export const ProjectSetupUnavailable: React.FC<{ setupState: ProjectSetupState }> = ({ setupState }) => {
