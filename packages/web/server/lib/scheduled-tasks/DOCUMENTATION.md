@@ -16,8 +16,9 @@ timing and dispatch; the service owns the HTTP-facing contract.
   cleans Worktrees. `session-directory.ts` finds a target across project roots,
   chat roots, and persisted state.
 - `loops.ts` discovers `.agents/loops/*.md` and parses/writes frontmatter.
-  `events.ts` builds `pialo:scheduled-task-ran`; `worktree-bridge.ts` exposes
-  the Git hooks.
+  A loop whose name or body exceeds the shared task-text limits is skipped with
+  a warning. `events.ts` builds `pialo:scheduled-task-ran`; `worktree-bridge.ts`
+  exposes the Git hooks.
 
 - `session-defaults.ts` 解析启用了会话默认设置的任务。优先使用项目默认模型，其次使用 Pi 全局默认模型。Pi 未设置全局模型时，读取旧 Pialo profile 中的默认值。Pi 设置文件读取失败时，依赖全局默认值的任务会报告错误，便于修复文件后重试。
 
@@ -43,6 +44,9 @@ timing and dispatch; the service owns the HTTP-facing contract.
 7. `pause()` stops new ticks before the Pi host shuts down; `resume()` resyncs
    and advances stale times. Late watchers whose host generation changed are
    dropped.
+8. A task name or prompt over its limit is rejected before target validation,
+   model lookup, or storage. The service answers `400`; the Pi tool returns the
+   same reason without calling the service.
 
 ## Decisions
 

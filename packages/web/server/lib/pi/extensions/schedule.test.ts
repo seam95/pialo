@@ -119,6 +119,46 @@ describe('pialo_schedule', () => {
     });
   });
 
+  test('rejects an overlong task name after trimming', async () => {
+    const harness = createHarness();
+    const result = await harness.execute({
+      action: 'create',
+      task: { name: ` ${'n'.repeat(81)} `, prompt: 'work', schedule: { kind: 'once', date: '2026-12-01', time: '09:00', timezone: 'UTC' } },
+    });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain('80');
+    expect(harness.calls.some((call) => call.method === 'upsert')).toBe(false);
+  });
+
+  test('rejects an overlong prompt after trimming', async () => {
+    const harness = createHarness();
+    const result = await harness.execute({
+      action: 'create',
+      task: { name: 'Long prompt', prompt: `\n${'p'.repeat(20_001)}\n`, schedule: { kind: 'once', date: '2026-12-01', time: '09:00', timezone: 'UTC' } },
+    });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain('20000');
+    expect(harness.calls.some((call) => call.method === 'upsert')).toBe(false);
+  });
+
+  test('accepts a task name and prompt at the trim-length limit', async () => {
+    const harness = createHarness();
+    const result = await harness.execute({
+      action: 'create',
+      task: {
+        name: ` ${'n'.repeat(80)} `,
+        prompt: `\n${'p'.repeat(20_000)}\n`,
+        schedule: { kind: 'once', date: '2026-12-01', time: '09:00', timezone: 'UTC' },
+      },
+    });
+    expect(result.isError).toBeUndefined();
+    const upsert = harness.calls.find((call) => call.method === 'upsert');
+    expect(upsert?.args[1]).toMatchObject({
+      name: 'n'.repeat(80),
+      execution: { prompt: 'p'.repeat(20_000) },
+    });
+  });
+
   test('never creates a task from an update of a missing id', async () => {
     const harness = createHarness();
     const result = await harness.execute({ action: 'update', taskId: 'missing', task: { name: 'Ghost' } });

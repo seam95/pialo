@@ -132,6 +132,7 @@ would lose an intervening append. A malformed registry fails without repair.
 
 - `project-id.js` — `createProjectIdFromPath` / `projectPathFromId`: the path-derived id (`path_<base64url>`) that names the file, and the checkout path back from it. The shared UI derives the same id (`packages/ui/src/lib/projectId.ts`); both sides must agree. `projectConfigFileStemOf`: the stem that names the file and the sibling folder for an id, see the file name invariant below.
 - `project-config.js` — `createProjectConfigRuntime`: raw read, atomic write, the cross-process file lock (Electron and a CLI `serve` can share one projects dir), scheduled-task normalization, and the project-setup read/update.
+- `task-text-limits.js` — the task name and prompt ceilings (`MAX_TASK_NAME_LENGTH`, `MAX_TASK_PROMPT_LENGTH`) and the trim-first check shared by stored config, the scheduled-task service, and the Pi `pialo_schedule` tool.
 - `project-setup.js` — sanitizers, the shared-file parser (`parseSharedProjectConfig`, `normalizePlansDir`), the merge (`mergeProjectSetup`), and the personal view for the setup keys.
 - `routes.js` — directory activation and setup routes. `/api/pialo/directory` and `/api/projects` are on the JSON-body allowlist in `server-frame/core-routes.js`. Web, Electron, hosted mobile, and Capacitor use the server route. VS Code handles the directory route locally through `api:pialo/directory` and keeps its existing manager-owned directory selection.
 
@@ -192,6 +193,14 @@ Parsing the file establishes JSON values, and the object check establishes the
 top-level document. Setup normalization validates only the keys it owns.
 Magic Prompts receives the original JSON entries and checks its own key before
 using it. The shared setup writer keeps the other keys through a repair.
+
+### Why task text over a limit is rejected instead of truncated
+
+A truncated name no longer matches the task the user typed, and a truncated
+prompt silently changes what runs hours later. Both fields are checked after
+trimming, so surrounding whitespace does not count, and a value at the limit is
+stored whole. Stored records that exceed a limit fail normalization, which the
+list reader already treats as a malformed record and skips.
 
 ### Why task normalization keeps input checks
 

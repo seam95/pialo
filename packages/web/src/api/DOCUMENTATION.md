@@ -47,6 +47,14 @@ The wire answer is cached per runtime key because the adapter outlives a runtime
 
 The Pialo server owns `/api/fs/*`; a removed agent route has no proxy behind it, so the client must not fall back to one.
 
+### Why a tagged foreground notification requests renotify
+
+The foreground path deduplicates repeated payloads for five seconds, then shows
+a later turn's notification under the same tag. Without `renotify`, the browser
+replaces the old banner silently, and the new turn looks like the same event.
+The option is set only when the payload has a tag; notifications without one
+never replace an earlier banner.
+
 ### Why a notification suppresses the foreground copy when background push is active
 
 Background push is the delivery channel when the web/PWA client is not focused. The main notification toggle and templates stay enabled, but a hidden page with an active push subscription does not also show the same foreground notification. Installed PWAs differ here: some expose `Notification.permission` yet only allow notifications through an active service worker registration.

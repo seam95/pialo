@@ -86,6 +86,7 @@ import { scheduledTaskRanEvent } from './lib/scheduled-tasks/events.js';
 import { createSessionDirectoryReader } from './lib/scheduled-tasks/session-directory.js';
 import { createArchiveStore } from './lib/host-sessions/archive-store.js';
 import { createSessionMetadataStore } from './lib/host-sessions/session-metadata-store.js';
+import { sessionParentId } from './lib/session-lineage.js';
 import { createServerStartupRuntime } from './lib/server-frame/server-startup-runtime.js';
 import { createTunnelWiringRuntime } from './lib/tunnels/tunnel-wiring-runtime.js';
 import { createStartupPipelineRuntime } from './lib/server-frame/startup-pipeline-runtime.js';
@@ -483,6 +484,34 @@ const broadcastUiNotification: typeof notificationEmitterRuntime.broadcastUiNoti
 const sessionMetadataStore = createSessionMetadataStore({ dataDir: PIALO_DATA_DIR });
 const readStoredSessionMetadata = (sessionID: string | null) => sessionMetadataStore.get(sessionID);
 
+const listSessionDescendants = async (sessionID: string) => {
+  if (!piHost) return [];
+  const { sessions } = await piHost.sessionManager.list({});
+  const parentById = new Map<string, string>();
+  for (const session of sessions) {
+    const parentID = session.lineage?.parentSessionId;
+    if (parentID) parentById.set(session.sessionId, parentID);
+  }
+  await Promise.all(sessions.map(async (session) => {
+    if (parentById.has(session.sessionId)) return;
+    const metadata = await readStoredSessionMetadata(session.sessionId).catch(() => null);
+    const parentID = sessionParentId({ metadata });
+    if (parentID) parentById.set(session.sessionId, parentID);
+  }));
+  const descendants = new Set<string>();
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const [childID, parentID] of parentById) {
+      if (descendants.has(childID)) continue;
+      if (parentID !== sessionID && !descendants.has(parentID)) continue;
+      descendants.add(childID);
+      grew = true;
+    }
+  }
+  return [...descendants];
+};
+
 const projectConfigRuntime = createProjectConfigRuntime({
   fsPromises,
   path,
@@ -662,6 +691,7 @@ const notificationTriggerRuntime = createNotificationTriggerRuntime({
   isAnyInteractiveClientVisible,
   isAnyUiVisible,
   readSessionMetadata: (sessionID) => readStoredSessionMetadata(sessionID),
+  listSessionDescendants,
   readSessionSummary: async (sessionID, directory) => {
     if (!piHost) return null;
     const { sessions } = await piHost.sessionManager.list({ directory });
@@ -1000,7 +1030,7 @@ async function main(options: WebUiServerOptions = {}) {
     removeApnsToken,
     updateUiVisibility,
     clearPendingPushBadge: () => clearPendingPushBadge(),
-    clearSessionPushNotifications: (sessionId) => notificationTriggerRuntime.clearSessionPushNotifications(sessionId),
+    clearSessionPushNotifications: (sessionId, options) => notificationTriggerRuntime.clearSessionPushNotifications(sessionId, options),
     isUiVisible,
     getUiNotificationClients: () => uiNotificationClients,
     writeSseEvent,

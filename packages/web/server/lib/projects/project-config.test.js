@@ -303,6 +303,48 @@ describe('project-config runtime', () => {
     }
   });
 
+  it.each([
+    ['prompt', 20_000, (task, value) => ({ ...task, execution: { ...task.execution, prompt: value } }), 'execution.prompt is invalid: at most 20000 characters, got 20001'],
+    ['name', 80, (task, value) => ({ ...task, name: value }), 'task.name is invalid: at most 80 characters, got 81'],
+  ])('refuses a %s over the limit on create and update, and saves one at the limit whole', async (_field, limit, withValue, message) => {
+    const { runtime, tempRoot, cleanup } = await createRuntime();
+    const input = {
+      name: 'Digest', enabled: false, schedule: { kind: 'daily', time: '09:00' },
+      execution: { prompt: 'Summarise', useDefaults: true },
+    };
+    const file = path.join(tempRoot, 'project-test.json');
+    try {
+      await expect(runtime.upsertScheduledTask('project-test', withValue(input, 'x'.repeat(limit + 1)))).rejects.toThrow(message);
+      expect(await runtime.listScheduledTasks('project-test')).toEqual([]);
+      await expect(readFile(file, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+
+      const saved = await runtime.upsertScheduledTask('project-test', withValue(input, 'x'.repeat(limit)));
+      const stored = await readFile(file, 'utf8');
+      expect(JSON.stringify(JSON.parse(stored).scheduledTasks[0])).toContain('x'.repeat(limit));
+
+      await expect(runtime.upsertScheduledTask('project-test', {
+        ...withValue(input, 'y'.repeat(limit + 1)), id: saved.task.id,
+      })).rejects.toThrow(message);
+      expect(await readFile(file, 'utf8')).toBe(stored);
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it('counts the limit after trimming, as the stored value is measured', async () => {
+    const { runtime, cleanup } = await createRuntime();
+    try {
+      const saved = await runtime.upsertScheduledTask('project-test', {
+        name: ` ${'n'.repeat(80)} `, enabled: false, schedule: { kind: 'daily', time: '09:00' },
+        execution: { prompt: `\n${'p'.repeat(20_000)}\n`, useDefaults: true },
+      });
+      expect(saved.task.name).toHaveLength(80);
+      expect(saved.task.execution.prompt).toHaveLength(20_000);
+    } finally {
+      await cleanup();
+    }
+  });
+
   it('rejects invalid cron expressions', async () => {
     const { runtime, cleanup } = await createRuntime();
     try {
