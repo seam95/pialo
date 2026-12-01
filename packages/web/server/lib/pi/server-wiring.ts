@@ -463,6 +463,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
       sessionManager.refreshState(sessionId);
     },
     publishProposals: (parentSessionId, proposals) => ws?.pushChannel(WS_CHANNELS.subsessionProposalsChanged, { parentSessionId, proposals }),
+    publishQueuedNotes: (snapshot) => ws?.pushChannel(WS_CHANNELS.subsessionQueuedNotesChanged, snapshot),
     publishLineageChanged: (payload) => ws?.pushChannel(WS_CHANNELS.sessionLineageChanged, payload),
     sendCompletion: (sessionId, content, details) => sessionManager.sendHostMessage(sessionId, {
       customType: 'subagent-completion', content, display: false, details, wakeIfIdle: true,
@@ -733,6 +734,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
     resourcesRoutes: createResourcesRoutes({ subagents, subsessions, background }),
     subsessionsRoutes: createSubsessionsRoutes({
       listProposals: (parentSessionId) => subsessions.listProposals(parentSessionId),
+      listQueuedNotes: (parentSessionId) => subsessions.listQueuedNotes(parentSessionId),
       startProposal: async (input) => subsessions.startProposal(input),
       dismissProposal: async (input) => { await subsessions.dismissProposal(input); },
     }),

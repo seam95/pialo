@@ -174,6 +174,7 @@ describe("wire protocol constants", () => {
   test("push channels cover the stage three surfaces", () => {
     expect(WS_CHANNELS.hostPiSettingsChanged).toBe("host.piSettingsChanged");
     expect(WS_CHANNELS.sessionTodosChanged).toBe("session.todosChanged");
+    expect(WS_CHANNELS.subsessionQueuedNotesChanged).toBe("subsession.queuedNotesChanged");
     expect(Object.values(WS_CHANNELS)).toEqual([
       "server.welcome",
       "pi.event",
@@ -191,6 +192,9 @@ describe("wire protocol constants", () => {
       "host.defaultsChanged",
       "host.piSettingsChanged",
       "catalog.changed",
+      "subsession.proposalsChanged",
+      "subsession.queuedNotesChanged",
+      "session.lineageChanged",
     ]);
   });
 

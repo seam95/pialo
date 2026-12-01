@@ -218,7 +218,8 @@ export class PiWsClient {
       case "catalog.changed":
       case "session.resourcesChanged":
       case "session.todosChanged":
-      case "subsession.proposalsChanged": {
+      case "subsession.proposalsChanged":
+      case "subsession.queuedNotesChanged": {
         this.options.onPush?.(push)
         return
       }

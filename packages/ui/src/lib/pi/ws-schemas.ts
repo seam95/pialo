@@ -271,6 +271,36 @@ const subsessionProposalsSchema = z.object({
   proposals: z.array(subsessionProposalSchema),
 })
 
+const subsessionContextUsageSchema = z.object({
+  tokens: z.number().int().nonnegative(),
+  contextWindow: z.number().int().positive(),
+  percent: z.number().finite().min(0).max(100),
+  compactAtTokens: z.number().int().positive().optional(),
+  stale: z.boolean().optional(),
+})
+
+const subsessionQueuedNoteSchema = z.object({
+  noteId: z.string(),
+  parentSessionId: z.string(),
+  childSessionId: z.string(),
+  title: z.string(),
+  ending: z.enum(["finished", "failed", "stopped", "lost"]),
+  turnOrigin: z.enum(["user", "agent"]),
+  excerpt: z.string(),
+  totalChars: z.number().int().nonnegative(),
+  createdAt: z.number(),
+  name: z.string().optional(),
+  worktreeBranch: z.string().optional(),
+  waitsOnUser: z.boolean().optional(),
+  contextUsage: subsessionContextUsageSchema.optional(),
+})
+
+export const subsessionQueuedNotesSnapshotSchema = z.object({
+  parentSessionId: z.string(),
+  notes: z.array(subsessionQueuedNoteSchema),
+  wakePausedReason: z.enum(["wake_cap", "stopped"]).nullable(),
+})
+
 export const sessionStateRecordSchema = z.object({
   sessionId: z.string(),
   directory: z.string(),
@@ -489,6 +519,7 @@ export const wsPushSchema = z.discriminatedUnion("channel", [
   z.object({ ...basePush, channel: z.literal(WS_CHANNELS.sessionTodosChanged), data: sessionTodosChangedPushSchema }),
   z.object({ ...basePush, channel: z.literal(WS_CHANNELS.renderLaterChanged), data: renderLaterChangedPushSchema }),
   z.object({ ...basePush, channel: z.literal(WS_CHANNELS.subsessionProposalsChanged), data: subsessionProposalsSchema }),
+  z.object({ ...basePush, channel: z.literal(WS_CHANNELS.subsessionQueuedNotesChanged), data: subsessionQueuedNotesSnapshotSchema }),
 ])
 
 export type ParsedServerFrame =
@@ -829,6 +860,7 @@ export const METHOD_RESULT_SCHEMAS = {
   [WS_METHODS.subsessionListProposals]: z.object({ proposals: z.array(subsessionProposalSchema) }),
   [WS_METHODS.subsessionStartProposal]: z.object({ session: sessionSummarySchema }),
   [WS_METHODS.subsessionDismissProposal]: z.object({ dismissed: z.literal(true) }),
+  [WS_METHODS.subsessionListQueuedNotes]: subsessionQueuedNotesSnapshotSchema,
 } satisfies Record<WsMethodName, z.ZodType>
 
 export function parseMethodResult<Method extends WsMethodName>(

@@ -391,4 +391,42 @@ describe('host Pi settings', () => {
     ).toBe(true);
     expect(sameHostPiSettings(null, null)).toBe(true);
   });
+
+  test('buildSessionSettings reserves 20% for large context windows unless compaction.reserveTokens is explicit', () => {
+    const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pialo-compact-proj-'));
+    const makeModel = (id: string, contextWindow: number) => ({
+      provider: 'fixture',
+      id,
+      name: id,
+      api: 'openai-responses' as const,
+      baseUrl: 'https://example.invalid',
+      reasoning: false,
+      input: ['text' as const],
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      contextWindow,
+      maxTokens: 4096,
+    });
+    try {
+      const defaults = buildSessionSettings(projectDir, false);
+      expect(defaults.getCompactionReserveTokens(makeModel('million', 1_000_000))).toBe(200_000);
+      expect(defaults.getCompactionReserveTokens(makeModel('small', 64_000))).toBe(16_384);
+
+      fs.writeFileSync(
+        settingsFile(),
+        JSON.stringify({ compaction: { reserveTokens: 32_000 } }),
+      );
+      const explicitGlobal = buildSessionSettings(projectDir, false);
+      expect(explicitGlobal.getCompactionReserveTokens(makeModel('million', 1_000_000))).toBe(32_000);
+
+      fs.writeFileSync(
+        settingsFile(),
+        JSON.stringify({ compaction: { modelOverrides: { 'fixture/million': { reserveTokens: 50_000 } } } }),
+      );
+      const explicitModel = buildSessionSettings(projectDir, false);
+      expect(explicitModel.getCompactionReserveTokens(makeModel('million', 1_000_000))).toBe(50_000);
+      expect(explicitModel.getCompactionReserveTokens(makeModel('other', 1_000_000))).toBe(200_000);
+    } finally {
+      fs.rmSync(projectDir, { recursive: true, force: true });
+    }
+  });
 });

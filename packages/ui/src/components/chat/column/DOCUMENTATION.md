@@ -120,3 +120,7 @@ Hydration can wait minutes for host startup. Loading rows use the shared 1 s bli
 ### Why keep a minimum scroller width and not allow it to collapse to zero
 
 The scroller keeps a 1 px minimum width because zero-width rows lose scrollable height and their saved scroll position.
+
+### 为什么未消费子会话汇报条只在父会话空闲时显示，且读取失败保留旧快照
+
+正常自动唤醒期间，待读备注会在父会话下一回合确认注入后清空；在 `sessionIsWorking` 为真时隐藏底部汇报条可以避免常规唤醒流程在末尾短暂闪现。当自动唤醒因上限或上次中断暂停、或子会话被手动停止而不会自动续跑时，父会话保持空闲，底部汇报条稳定呈现未消费备注并提示回复继续。`useSubsessionQueuedNotes` 在瞬时读取失败时保留上一份同会话的权威快照，避免网络抖动把待读汇报误清成空。

@@ -556,6 +556,42 @@ export interface SubsessionProposalsChangedPush {
   proposals: SubsessionProposal[];
 }
 
+export type SubsessionQueuedNoteEnding = "finished" | "failed" | "stopped" | "lost";
+
+export type SubsessionWakePauseReason = "wake_cap" | "stopped";
+
+export interface SubsessionContextUsage {
+  tokens: number;
+  contextWindow: number;
+  percent: number;
+  compactAtTokens?: number;
+  stale?: boolean;
+}
+
+export interface SubsessionQueuedNote {
+  noteId: string;
+  parentSessionId: string;
+  childSessionId: string;
+  title: string;
+  ending: SubsessionQueuedNoteEnding;
+  turnOrigin: "user" | "agent";
+  excerpt: string;
+  totalChars: number;
+  createdAt: number;
+  name?: string;
+  worktreeBranch?: string;
+  waitsOnUser?: boolean;
+  contextUsage?: SubsessionContextUsage;
+}
+
+export interface SubsessionQueuedNotesSnapshot {
+  parentSessionId: string;
+  notes: SubsessionQueuedNote[];
+  wakePausedReason: SubsessionWakePauseReason | null;
+}
+
+export type SubsessionQueuedNotesChangedPush = SubsessionQueuedNotesSnapshot;
+
 export type DelegationRef = SubagentExecutionRef | SubsessionRef;
 
 export interface SubagentExecutionRef {

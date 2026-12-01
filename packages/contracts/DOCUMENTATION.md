@@ -29,6 +29,8 @@ Entry point: `src/index.ts`, re-exporting seven runtime-agnostic modules:
 
 `SUBAGENTS_PLUGIN_ID`、`SUBSESSIONS_PLUGIN_ID` 和 `TOOL_SEARCH_PLUGIN_ID` 是由 `pi-trust.json` 管理开关的三个内置插件 ID，同时用作 `packages.list` 返回条目的 `path` 与 `id`。`WireExtensionEntry.scope` 区分用户级与项目级扩展；`packageSource` 标出扩展归属的已安装包，有值时前端把该扩展汇总到包卡片下，不提供独立开关。两者均为可选，旧宿主省略时前端按路径归入用户级。
 
+`subsession.listQueuedNotes` 返回某个父会话尚未注入上下文的子会话备注列表及自动唤醒暂停原因（`wake_cap` 或 `stopped`）；备注写入、投递确认、解绑或暂停状态变化时，宿主通过 `subsession.queuedNotesChanged` 推送完整 `SubsessionQueuedNotesSnapshot`。备注可选携带 `SubsessionContextUsage`（包含已用 tokens、窗口上限、百分比、可选自动压缩阈值和离线兜底标记 `stale`）。
+
 ## Hard Boundaries
 
 - `session_model_changed` 是会话的 Pi 推送事件，携带宿主确认的模型和思考级别。

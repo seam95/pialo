@@ -22,12 +22,14 @@ import type {
   SessionSummary,
   SessionTarget,
   SubsessionProposal,
+  SubsessionQueuedNotesSnapshot,
   WireModel,
 } from "@pialo/contracts"
 import { WS_METHODS } from "@pialo/contracts"
 
 import type { PiClient } from "./client"
 import { PiWsError } from "./ws-client"
+import { subsessionQueuedNotesSnapshotSchema } from "./ws-schemas"
 
 export async function providerStatus(client: PiClient): Promise<ProviderStatus[]> {
   return (await client.connection().request(WS_METHODS.providerStatus, {})).providers
@@ -163,6 +165,18 @@ export async function dismissSubsessionProposal(
   proposalId: string,
 ): Promise<void> {
   await client.connection().request(WS_METHODS.subsessionDismissProposal, { parentSessionId, proposalId })
+}
+
+export async function listSubsessionQueuedNotes(
+  client: PiClient,
+  parentSessionId: string,
+): Promise<SubsessionQueuedNotesSnapshot> {
+  return client.connection().request(WS_METHODS.subsessionListQueuedNotes, { parentSessionId })
+}
+
+export function parseSubsessionQueuedNotesPush(data: unknown): SubsessionQueuedNotesSnapshot | null {
+  const parsed = subsessionQueuedNotesSnapshotSchema.safeParse(data)
+  return parsed.success ? parsed.data : null
 }
 
 export async function promoteSubagent(
