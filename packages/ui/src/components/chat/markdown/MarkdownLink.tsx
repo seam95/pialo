@@ -3,7 +3,7 @@ import type { ExtraProps } from 'streamdown';
 import { Icon } from '@/components/icon/Icon';
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon';
 
-import { getExternalFaviconUrl, isAppLinkUrl, isExternalHttpUrl } from '@/lib/url';
+import { getExternalFaviconUrl, isAppLinkUrl, isExternalHttpUrl, isMailtoUrl } from '@/lib/url';
 import { parseSessionLink } from '@/lib/sessionLinks';
 import { openSessionLink } from '@/lib/router/openSessionFromRoute';
 import { getRuntimeKey } from '@/lib/runtime-switch';
@@ -148,6 +148,7 @@ function ScreenMarkdownHref({ href, children: originalChildren, node, ...props }
   const path = useConfirmedInlineFile(probe, probeHref ? 'href' : 'path');
   const textFile = Boolean(path && !probeHref);
   const external = isExternalHttpUrl(href);
+  const mail = isMailtoUrl(href);
   const reference = node?.properties.dataTrReference !== undefined;
   const favicon = external && !path && !reference ? getExternalFaviconUrl(href) : null;
   const handleClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
@@ -186,7 +187,7 @@ function ScreenMarkdownHref({ href, children: originalChildren, node, ...props }
       target?.scrollIntoView({ block: 'nearest' });
       return;
     }
-    if (external && !presentation.disableLinkSafety && !modified(event)) {
+    if ((external || mail) && !presentation.disableLinkSafety && !modified(event)) {
       event.preventDefault();
       event.stopPropagation();
       openChatLink(href);

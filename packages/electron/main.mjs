@@ -28,6 +28,7 @@ import { describeStartupEnvironmentOverrides, resolveStartupUrlProbePlan } from 
 import { clearAppCache } from './app-cache.mjs';
 import { hideWindow, isWindowHidePending, showWindow } from './window-hide.mjs';
 import { parseExternalUrl } from './external-url-policy.mjs';
+import { createWindowNavigationGuards } from './window-navigation-guards.mjs';
 import { shouldBlockPreviewFrameNavigation } from './preview-frame-navigation.mjs';
 import {
   BACKGROUND_START_ARG,
@@ -1938,27 +1939,16 @@ const createBrowserWindow = ({ label, restoreGeometry, url, runtimeConfig = {}, 
     }
   };
 
-  browserWindow.webContents.setWindowOpenHandler(({ url }) => {
-    const host = findConfiguredHostForUrl(url);
-    if (host) {
-      void openHostWindow(host, sessionRouteFromUrl(url), { reuseOpenWindow: true }).catch((error) => {
-        log.warn('[electron] failed to open host window from link:', error);
-      });
-      return { action: 'deny' };
-    }
-    if (isAllowedNavigationUrl(url, { includeHosts: false })) {
-      const route = sessionRouteFromUrl(url);
-      if (route) emitToWindow(browserWindow, 'pialo:open-session', route);
-      return { action: 'deny' };
-    }
-    void shell.openExternal(url).catch(() => {});
-    return { action: 'deny' };
-  });
-
-  browserWindow.webContents.on('will-navigate', (event, url) => {
-    if (isAllowedNavigationUrl(url)) return;
-    event.preventDefault();
-    void shell.openExternal(url).catch(() => {});
+  createWindowNavigationGuards({
+    webContents: browserWindow.webContents,
+    isAllowedNavigationUrl,
+    openExternal: (url) => shell.openExternal(url),
+    resolveHost: findConfiguredHostForUrl,
+    openHostWindow: (host, route) => openHostWindow(host, route, { reuseOpenWindow: true }).catch((error) => {
+      log.warn('[electron] failed to open host window from link:', error);
+    }),
+    routeFromUrl: sessionRouteFromUrl,
+    emitSessionRoute: (route) => emitToWindow(browserWindow, 'pialo:open-session', route),
   });
 
   browserWindow.webContents.on('will-frame-navigate', (details) => {
