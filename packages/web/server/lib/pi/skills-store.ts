@@ -4,6 +4,7 @@ import path from 'node:path';
 import type {
   ManagedSkillView,
   SkillDocument,
+  SkillOriginInfo,
   SkillRemoveInput,
   SkillSaveInput,
   SkillSetEnabledInput,
@@ -15,6 +16,7 @@ import { writeFileAtomicSync } from '../shared/atomic-write.js';
 import { isRecord } from '../shared/object-guards.js';
 import { PiHostError } from './errors.js';
 import type { ProjectTrustRuntime } from './project-trust.js';
+import type { SkillSourceRecord, SkillSourcesStore } from './skill-sources-store.js';
 import { managedSkills, type SkillCandidate } from './skills-governance.js';
 
 const MAX_DOCUMENT_BYTES = 128 * 1024;
@@ -23,6 +25,7 @@ const SLUG_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 export interface SkillsStoreOptions {
   agentDir: string;
   trust: ProjectTrustRuntime;
+  sources?: SkillSourcesStore;
   candidatesFor: (directory?: string) => Promise<SkillCandidate[]> | SkillCandidate[];
 }
 
@@ -100,18 +103,52 @@ function scopeOfEntry(entry: ManagedSkillView): 'user' | 'project' {
   throw new PiHostError('INVALID_PARAMS', `The ${entry.scope} skill is read-only`);
 }
 
+function originOf(record: SkillSourceRecord): SkillOriginInfo {
+  const origin: SkillOriginInfo = {
+    kind: 'github',
+    repository: record.repository,
+    ref: record.ref,
+    commit: record.commit,
+    repoPath: record.repoPath,
+    importedAt: record.importedAt,
+    updatedAt: record.updatedAt,
+  };
+  if (record.pluginName !== undefined) origin.pluginName = record.pluginName;
+  return origin;
+}
+
+function withOrigins(input: {
+  skills: ManagedSkillView[];
+  sources: SkillSourcesStore;
+  directory: string | null;
+}): SkillSettingsSnapshot {
+  const sources = input.sources.snapshot();
+  if (sources.status === 'unreadable') {
+    const snapshot: SkillSettingsSnapshot = { directory: input.directory, skills: input.skills, sourcesStatus: 'unreadable' };
+    if (sources.error !== undefined) snapshot.sourcesError = sources.error;
+    return snapshot;
+  }
+  for (const skill of input.skills) {
+    if (skill.readOnly || (skill.scope !== 'user' && skill.scope !== 'project')) continue;
+    const record = input.sources.lookup(skill.id, skill.scope === 'user' ? null : input.directory);
+    if (record !== undefined) skill.origin = originOf(record);
+  }
+  return { directory: input.directory, skills: input.skills, sourcesStatus: 'ok' };
+}
+
 export function createSkillsStore(options: SkillsStoreOptions): SkillsStore {
   const snapshotFor = async (directory?: string): Promise<SkillSettingsSnapshot> => {
     const normalized = directory === undefined ? undefined : normalizeDirectory(directory);
     const candidates = await options.candidatesFor(normalized);
-    return {
-      directory: normalized ?? null,
-      skills: managedSkills({
-        cwd: normalized ?? options.agentDir,
-        candidates,
-        trust: options.trust,
-      }),
-    };
+    const skills = managedSkills({
+      cwd: normalized ?? options.agentDir,
+      candidates,
+      trust: options.trust,
+    });
+    if (options.sources === undefined) {
+      return { directory: normalized ?? null, skills };
+    }
+    return withOrigins({ skills, sources: options.sources, directory: normalized ?? null });
   };
 
   const readEntry = async (id: string, directory?: string | undefined): Promise<{ entry: ManagedSkillView; snapshot: SkillSettingsSnapshot }> => {
@@ -260,6 +297,12 @@ export function createSkillsStore(options: SkillsStoreOptions): SkillsStore {
     } catch (error) {
       if (error instanceof PiHostError) throw error;
       throw new PiHostError('INTERNAL_ERROR', `Cannot remove the skill: ${entry.path}`);
+    }
+    if (options.sources !== undefined) {
+      await options.sources.forget({
+        id: entry.id,
+        directory: scope === 'user' ? null : normalizeDirectory(input.directory ?? ''),
+      });
     }
     return { removed: true as const, snapshot: await snapshotFor(input.directory) };
   };

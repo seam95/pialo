@@ -1,6 +1,7 @@
 import { z } from "zod"
 import type {
   CatalogRefreshResult,
+  GithubSkillScanResult,
   ManagedSkillView,
   McpImportRunResult,
   PackagesCatalogResult,
@@ -12,6 +13,8 @@ import type {
   PromptSettingsSnapshot,
   SkillDocument,
   SkillSettingsSnapshot,
+  SkillUpdateFromSourceResult,
+  SkillUpdatesCheckResult,
   WireSkillEntry,
   McpTestServerResult,
   SkillImportCandidate,
@@ -132,6 +135,17 @@ export const catalogRefreshSchema = z.object({
   failed: z.array(z.object({ directory: z.string(), error: z.string() })),
 }) satisfies z.ZodType<CatalogRefreshResult>
 
+const skillOriginSchema = z.object({
+  kind: z.literal("github"),
+  repository: z.string(),
+  ref: z.string(),
+  commit: z.string(),
+  repoPath: z.string(),
+  pluginName: z.string().optional(),
+  importedAt: z.number(),
+  updatedAt: z.number(),
+})
+
 export const managedSkillSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -147,11 +161,14 @@ export const managedSkillSchema = z.object({
   projectOverride: z.boolean().nullable(),
   disableModelInvocation: z.boolean(),
   packageSource: z.string().optional(),
+  origin: skillOriginSchema.optional(),
 }) satisfies z.ZodType<ManagedSkillView>
 
 export const skillSettingsSnapshotSchema = z.object({
   directory: z.string().nullable(),
   skills: z.array(managedSkillSchema),
+  sourcesStatus: z.enum(["ok", "unreadable"]).optional(),
+  sourcesError: z.string().optional(),
 }) satisfies z.ZodType<SkillSettingsSnapshot>
 
 export const skillSettingsWithRefreshSchema = skillSettingsSnapshotSchema.extend({ refresh: catalogRefreshSchema })
@@ -224,6 +241,7 @@ const skillImportTool = z.enum([
   "project-claude",
   "project-copilot",
   "project-gemini",
+  "github",
 ])
 
 const skillImportSourceSchema = z.object({
@@ -241,6 +259,12 @@ const skillImportCandidateSchema = z.object({
   tool: skillImportTool,
   source: z.string(),
   path: z.string(),
+  slug: z.string().optional(),
+  alreadyExists: z.boolean().optional(),
+  pluginName: z.string().optional(),
+  repository: z.string().optional(),
+  ref: z.string().optional(),
+  commit: z.string().optional(),
 }) satisfies z.ZodType<SkillImportCandidate>
 
 export const skillScanSchema = z.object({
@@ -248,3 +272,59 @@ export const skillScanSchema = z.object({
   sources: z.array(skillImportSourceSchema),
   candidates: z.array(skillImportCandidateSchema),
 }) satisfies z.ZodType<SkillScanResult>
+
+export const githubSkillScanSchema = z.object({
+  scanId: z.string(),
+  repository: z.string(),
+  ref: z.string(),
+  commit: z.string(),
+  subpath: z.string().nullable(),
+  discoveryMode: z.enum(["marketplace", "scan"]),
+  totalCount: z.number(),
+  truncated: z.boolean(),
+  warnings: z.array(z.string()),
+  candidates: z.array(skillImportCandidateSchema),
+}) satisfies z.ZodType<GithubSkillScanResult>
+
+export const skillUpdatesCheckSchema = z.object({
+  checkedAt: z.number(),
+  sourcesStatus: z.enum(["ok", "unreadable"]),
+  sourcesError: z.string().optional(),
+  items: z.array(z.object({
+    id: z.string(),
+    name: z.string(),
+    scope: z.enum(["user", "project"]),
+    repository: z.string(),
+    ref: z.string(),
+    currentCommit: z.string(),
+    latestCommit: z.string().optional(),
+    status: z.enum(["up-to-date", "update-available", "error"]),
+    error: z.string().optional(),
+  })),
+}) satisfies z.ZodType<SkillUpdatesCheckResult>
+
+export const skillUpdateFromSourceSchema = z.union([
+  z.object({
+    status: z.literal("updated"),
+    id: z.string(),
+    name: z.string(),
+    previousCommit: z.string(),
+    commit: z.string(),
+    skills: z.array(managedSkillSchema),
+    refresh: catalogRefreshSchema,
+  }),
+  z.object({
+    status: z.literal("up-to-date"),
+    id: z.string(),
+    name: z.string(),
+    commit: z.string(),
+    skills: z.array(managedSkillSchema),
+  }),
+  z.object({
+    status: z.literal("local-changes-conflict"),
+    id: z.string(),
+    name: z.string(),
+    currentCommit: z.string(),
+    latestCommit: z.string(),
+  }),
+]) satisfies z.ZodType<SkillUpdateFromSourceResult>

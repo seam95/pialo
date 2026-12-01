@@ -5,6 +5,7 @@ import { createAgentDefinitions, type AgentDefinitionsStore } from './agent-defi
 import type { PackagesCatalogRuntime } from './packages-catalog.js';
 import type { ProjectTrustRuntime } from './project-trust.js';
 import { promptCandidatesFrom, createPromptsStore, type PromptsStore } from './prompts-store.js';
+import { createSkillSourcesStore, type SkillSourcesStore } from './skill-sources-store.js';
 import { ALIAS_DIRS, discoverSkillCandidates } from './skills-governance.js';
 import { createSkillsStore, type SkillsStore } from './skills-store.js';
 import { loadStaticPromptTemplates } from './static-prompts.js';
@@ -18,6 +19,7 @@ export interface CatalogResourcesOptions {
 
 export interface CatalogResources {
   skills: SkillsStore;
+  sources: SkillSourcesStore;
   prompts: PromptsStore;
   agents: AgentDefinitionsStore;
 }
@@ -30,9 +32,11 @@ function aliasDirectoriesOf(directory: string | undefined): string[] {
 }
 
 export function createCatalogResources(options: CatalogResourcesOptions): CatalogResources {
+  const sources = createSkillSourcesStore({ dataDir: options.dataDir });
   const skills = createSkillsStore({
     agentDir: options.agentDir,
     trust: options.trust,
+    sources,
     candidatesFor: async (directory) => {
       const resolved = await options.packages.resolveResources(directory);
       const cwd = directory ?? options.agentDir;
@@ -71,5 +75,5 @@ export function createCatalogResources(options: CatalogResourcesOptions): Catalo
     trust: options.trust,
   });
 
-  return { skills, prompts, agents };
+  return { skills, sources, prompts, agents };
 }

@@ -24,6 +24,10 @@ import type {
   SkillSaveInput,
   SkillSetEnabledInput,
   SkillSettingsSnapshot,
+  SkillUpdateFromSourceInput,
+  SkillUpdateFromSourceResult,
+  SkillUpdatesCheckResult,
+  GithubSkillScanResult,
   WireJson,
   WireSessionTreeNode,
   WireSkillEntry,
@@ -379,6 +383,27 @@ export async function runSkillImport(
   input: { scanId: string; candidateIds: string[]; scope: "user" | "project"; directory?: string | null },
 ): Promise<SkillImportRunResult> {
   return client.request(WS_METHODS.importRunSkills, normalizeMutation(input))
+}
+
+export async function scanGithubSkills(
+  client: PiWsClient,
+  input: { source: string; directory?: string | null },
+): Promise<GithubSkillScanResult> {
+  return client.request(WS_METHODS.importScanGithubSkills, normalizeMutation(input))
+}
+
+export async function checkSkillUpdates(
+  client: PiWsClient,
+  directory?: string | null,
+): Promise<SkillUpdatesCheckResult> {
+  return client.request(WS_METHODS.importCheckSkillUpdates, directoryParams(directory))
+}
+
+export async function updateSkillFromSource(
+  client: PiWsClient,
+  input: SkillUpdateFromSourceInput,
+): Promise<SkillUpdateFromSourceResult> {
+  return client.request(WS_METHODS.importUpdateSkillFromSource, normalizeMutation(input))
 }
 
 export async function listPackages(client: PiWsClient, directory?: string | null): Promise<PackagesCatalogResult> {

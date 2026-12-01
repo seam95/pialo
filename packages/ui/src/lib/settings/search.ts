@@ -607,7 +607,7 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     page: 'skills.installed',
     titleKey: 'settings.skills.import.action',
     descriptionKey: 'settings.skills.import.description',
-    keywords: ['import', 'claude', 'codex', 'copilot', 'gemini', 'agents', 'skills'],
+    keywords: ['import', 'github', 'repository', 'repo', 'claude', 'codex', 'copilot', 'gemini', 'agents', 'skills'],
   },
   {
     id: 'prompts.list',

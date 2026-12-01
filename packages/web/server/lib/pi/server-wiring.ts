@@ -719,6 +719,16 @@ export function createPiHost(options: PiHostOptions): PiHost {
     }
   };
 
+  const importRoutes = createImportRoutes({
+    agentDir: getAgentDir(),
+    trust,
+    skills: catalog.skills,
+    sources: catalog.sources,
+    mcp: mcpConfig,
+    refreshCatalog,
+    publishCatalogChanged,
+  });
+
   const ecosystem: EcosystemWiring = createEcosystemWiring({
     sessionManager,
     webUiRuntime, renderHost: render.host,
@@ -755,14 +765,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
       publishCatalogChanged,
       publishMcpStatus: (directory) => publishMcpStatusFor(directory, mcpConfig.status(directory)),
     }),
-    importRoutes: createImportRoutes({
-      agentDir: getAgentDir(),
-      trust,
-      skills: catalog.skills,
-      mcp: mcpConfig,
-      refreshCatalog,
-      publishCatalogChanged,
-    }),
+    importRoutes,
   });
 
   const publishSessionResources = createSessionResourcesPublisher({
@@ -947,6 +950,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
   };
 
   const stopHost = async (timeoutMs: number): Promise<void> => {
+    importRoutes.dispose();
     await subsessions.onShutdown().catch((error: Error) => {
       log.warn(`subsession lost notes failed: ${error.message}`);
     });

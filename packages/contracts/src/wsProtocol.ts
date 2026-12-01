@@ -24,6 +24,7 @@ import type {
   PromptRemoveInput,
   PromptSaveInput,
   PromptSettingsSnapshot,
+  GithubSkillScanResult,
   SkillDocument,
   SkillImportRunResult,
   SkillRemoveInput,
@@ -31,6 +32,9 @@ import type {
   SkillSetEnabledInput,
   SkillSettingsSnapshot,
   SkillScanResult,
+  SkillUpdateFromSourceInput,
+  SkillUpdateFromSourceResult,
+  SkillUpdatesCheckResult,
   AgentDefinition,
   AgentDefinitionsSnapshot,
   RemoveAgentDefinitionInput,
@@ -153,7 +157,10 @@ export const WS_METHODS = {
   agentsSave: "agents.save",
   agentsRemove: "agents.remove",
   importScanSkills: "import.scanSkills",
+  importScanGithubSkills: "import.scanGithubSkills",
   importRunSkills: "import.runSkills",
+  importCheckSkillUpdates: "import.checkSkillUpdates",
+  importUpdateSkillFromSource: "import.updateSkillFromSource",
   importScanMcp: "import.scanMcp",
   importRunMcp: "import.runMcp",
   packagesList: "packages.list",
@@ -480,6 +487,10 @@ export interface WsMethodMap {
     result: { removed: true; snapshot: AgentDefinitionsSnapshot };
   };
   "import.scanSkills": { params: { directory?: string }; result: SkillScanResult };
+  "import.scanGithubSkills": {
+    params: { source: string; directory?: string };
+    result: GithubSkillScanResult;
+  };
   "import.runSkills": {
     params: {
       scanId: string;
@@ -488,6 +499,11 @@ export interface WsMethodMap {
       directory?: string;
     };
     result: SkillImportRunResult;
+  };
+  "import.checkSkillUpdates": { params: { directory?: string }; result: SkillUpdatesCheckResult };
+  "import.updateSkillFromSource": {
+    params: SkillUpdateFromSourceInput;
+    result: SkillUpdateFromSourceResult;
   };
   "import.scanMcp": { params: { directory?: string }; result: McpScanResult };
   "import.runMcp": {

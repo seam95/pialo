@@ -10,6 +10,10 @@ import type {
   SkillDocument,
   SkillRemoveInput,
   SkillSaveInput,
+  SkillSourcesStatus,
+  SkillUpdateFromSourceInput,
+  SkillUpdateFromSourceResult,
+  SkillUpdatesCheckResult,
 } from '@pialo/contracts';
 
 import { piClient } from '@/lib/pi/client';
@@ -19,6 +23,8 @@ export interface SkillsSettingsController {
   skills: ManagedSkillView[];
   prompts: ManagedPromptView[];
   trust: ProjectTrustSummary | null;
+  sourcesStatus: SkillSourcesStatus;
+  sourcesError: string | null;
   loading: boolean;
   busy: boolean;
   error: string | null;
@@ -27,6 +33,8 @@ export interface SkillsSettingsController {
   saveSkill: (input: SkillSaveInput) => Promise<SkillDocument>;
   removeSkill: (input: Omit<SkillRemoveInput, 'directory'>) => Promise<void>;
   readSkill: (id: string) => Promise<SkillDocument>;
+  updateSkill: (input: Omit<SkillUpdateFromSourceInput, 'directory'>) => Promise<SkillUpdateFromSourceResult>;
+  checkUpdates: () => Promise<SkillUpdatesCheckResult>;
   savePrompt: (input: PromptSaveInput) => Promise<PromptDocument>;
   removePrompt: (input: Omit<PromptRemoveInput, 'directory'>) => Promise<void>;
   readPrompt: (id: string) => Promise<PromptDocument>;
@@ -38,6 +46,8 @@ export function useSkillsSettings(directory: string | null): SkillsSettingsContr
   const [skills, setSkills] = React.useState<ManagedSkillView[]>([]);
   const [prompts, setPrompts] = React.useState<ManagedPromptView[]>([]);
   const [trust, setTrust] = React.useState<ProjectTrustSummary | null>(null);
+  const [sourcesStatus, setSourcesStatus] = React.useState<SkillSourcesStatus>('ok');
+  const [sourcesError, setSourcesError] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -52,7 +62,11 @@ export function useSkillsSettings(directory: string | null): SkillsSettingsContr
       directory ? piClient.projectTrustSummary(directory) : Promise.resolve(null),
     ]);
     if (seq !== requestSeq.current) return;
-    if (skillsResult.status === 'fulfilled') setSkills(skillsResult.value.skills);
+    if (skillsResult.status === 'fulfilled') {
+      setSkills(skillsResult.value.skills);
+      setSourcesStatus(skillsResult.value.sourcesStatus ?? 'ok');
+      setSourcesError(skillsResult.value.sourcesError ?? null);
+    }
     if (promptsResult.status === 'fulfilled') setPrompts(promptsResult.value.prompts);
     if (trustResult.status === 'fulfilled') setTrust(trustResult.value);
     setError(skillsResult.status === 'rejected'
@@ -73,6 +87,8 @@ export function useSkillsSettings(directory: string | null): SkillsSettingsContr
     setSkills([]);
     setPrompts([]);
     setTrust(null);
+    setSourcesStatus('ok');
+    setSourcesError(null);
     setError(null);
   }, [directory]);
 
@@ -141,6 +157,19 @@ export function useSkillsSettings(directory: string | null): SkillsSettingsContr
     [directory],
   );
 
+  const updateSkill = React.useCallback(
+    (input: Omit<SkillUpdateFromSourceInput, 'directory'>) => piClient.updateSkillFromSource({
+      ...input,
+      directory: directory ?? undefined,
+    }),
+    [directory],
+  );
+
+  const checkUpdates = React.useCallback(
+    () => piClient.checkSkillUpdates(directory),
+    [directory],
+  );
+
   const savePrompt = React.useCallback(async (input: PromptSaveInput) => {
     const result = await runMutation(
       () => piClient.savePrompt(input),
@@ -165,6 +194,8 @@ export function useSkillsSettings(directory: string | null): SkillsSettingsContr
     skills,
     prompts,
     trust,
+    sourcesStatus,
+    sourcesError,
     loading,
     busy,
     error,
@@ -173,6 +204,8 @@ export function useSkillsSettings(directory: string | null): SkillsSettingsContr
     saveSkill,
     removeSkill,
     readSkill,
+    updateSkill,
+    checkUpdates,
     savePrompt,
     removePrompt,
     readPrompt,

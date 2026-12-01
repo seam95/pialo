@@ -20,6 +20,10 @@ import type {
   SkillSaveInput,
   SkillSetEnabledInput,
   SkillSettingsSnapshot,
+  SkillUpdateFromSourceInput,
+  SkillUpdateFromSourceResult,
+  SkillUpdatesCheckResult,
+  GithubSkillScanResult,
   ThinkingLevel,
   WireJson,
   WireModel,
@@ -75,6 +79,9 @@ import {
   listPrompts,
   runSkillImport,
   scanSkills,
+  scanGithubSkills,
+  checkSkillUpdates,
+  updateSkillFromSource,
   listSkills,
   readPrompt,
   readSkill,
@@ -585,6 +592,18 @@ export class PiClient {
 
   async runSkillImport(input: { scanId: string; candidateIds: string[]; scope: 'user' | 'project'; directory?: string | null }): Promise<SkillImportRunResult> {
     return runSkillImport(this.connect(), input)
+  }
+
+  async scanGithubSkills(input: { source: string; directory?: string | null }): Promise<GithubSkillScanResult> {
+    return scanGithubSkills(this.connect(), input)
+  }
+
+  async checkSkillUpdates(directory?: string | null): Promise<SkillUpdatesCheckResult> {
+    return checkSkillUpdates(this.connect(), directory)
+  }
+
+  async updateSkillFromSource(input: SkillUpdateFromSourceInput): Promise<SkillUpdateFromSourceResult> {
+    return updateSkillFromSource(this.connect(), input)
   }
 
   async setSkillEnabled(input: SkillSetEnabledInput): Promise<SkillSettingsSnapshot> {

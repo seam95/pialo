@@ -110,6 +110,17 @@ export interface WireSkillEntry {
   disableModelInvocation: boolean;
 }
 
+export interface SkillOriginInfo {
+  kind: 'github';
+  repository: string;
+  ref: string;
+  commit: string;
+  repoPath: string;
+  pluginName?: string;
+  importedAt: number;
+  updatedAt: number;
+}
+
 export interface ManagedSkillView {
   id: string;
   name: string;
@@ -125,11 +136,16 @@ export interface ManagedSkillView {
   projectOverride: boolean | null;
   disableModelInvocation: boolean;
   packageSource?: string;
+  origin?: SkillOriginInfo;
 }
+
+export type SkillSourcesStatus = 'ok' | 'unreadable';
 
 export interface SkillSettingsSnapshot {
   directory: string | null;
   skills: ManagedSkillView[];
+  sourcesStatus?: SkillSourcesStatus;
+  sourcesError?: string;
 }
 
 export interface SkillDocument {
@@ -308,7 +324,8 @@ export type SkillImportTool =
   | 'agents'
   | 'project-claude'
   | 'project-copilot'
-  | 'project-gemini';
+  | 'project-gemini'
+  | 'github';
 
 export interface SkillImportSource {
   tool: SkillImportTool;
@@ -325,6 +342,12 @@ export interface SkillImportCandidate {
   tool: SkillImportTool;
   source: string;
   path: string;
+  slug?: string;
+  alreadyExists?: boolean;
+  pluginName?: string;
+  repository?: string;
+  ref?: string;
+  commit?: string;
 }
 
 export interface SkillScanResult {
@@ -332,6 +355,74 @@ export interface SkillScanResult {
   sources: SkillImportSource[];
   candidates: SkillImportCandidate[];
 }
+
+export type GithubSkillDiscoveryMode = 'marketplace' | 'scan';
+
+export interface GithubSkillScanResult {
+  scanId: string;
+  repository: string;
+  ref: string;
+  commit: string;
+  subpath: string | null;
+  discoveryMode: GithubSkillDiscoveryMode;
+  totalCount: number;
+  truncated: boolean;
+  warnings: string[];
+  candidates: SkillImportCandidate[];
+}
+
+export type SkillUpdateItemStatus = 'up-to-date' | 'update-available' | 'error';
+
+export interface SkillUpdateCheckItem {
+  id: string;
+  name: string;
+  scope: 'user' | 'project';
+  repository: string;
+  ref: string;
+  currentCommit: string;
+  latestCommit?: string;
+  status: SkillUpdateItemStatus;
+  error?: string;
+}
+
+export interface SkillUpdatesCheckResult {
+  checkedAt: number;
+  sourcesStatus: SkillSourcesStatus;
+  sourcesError?: string;
+  items: SkillUpdateCheckItem[];
+}
+
+export interface SkillUpdateFromSourceInput {
+  id: string;
+  scope: 'user' | 'project';
+  directory?: string;
+  overwriteLocalChanges?: boolean;
+}
+
+export type SkillUpdateFromSourceResult =
+  | {
+      status: 'updated';
+      id: string;
+      name: string;
+      previousCommit: string;
+      commit: string;
+      skills: ManagedSkillView[];
+      refresh: CatalogRefreshResult;
+    }
+  | {
+      status: 'up-to-date';
+      id: string;
+      name: string;
+      commit: string;
+      skills: ManagedSkillView[];
+    }
+  | {
+      status: 'local-changes-conflict';
+      id: string;
+      name: string;
+      currentCommit: string;
+      latestCommit: string;
+    };
 
 export interface SkillImportOutcome {
   id: string;

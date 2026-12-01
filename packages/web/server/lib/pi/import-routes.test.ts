@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,6 +10,8 @@ import { isRecord, isString } from '../shared/object-guards.js';
 import { createImportRoutes } from './import-routes.js';
 import { createMcpConfigRuntime } from './mcp-config.js';
 import { createProjectTrustRuntime } from './project-trust.js';
+import type { GithubTransportPolicy } from './github-skill-source.js';
+import { createSkillSourcesStore, type SkillSourcesStore } from './skill-sources-store.js';
 import { discoverSkillCandidates, type SkillResourceInput } from './skills-governance.js';
 import { createSkillsStore } from './skills-store.js';
 
@@ -64,11 +67,18 @@ const scanOf = (value: WireJson): TestScanView => {
   return { scanId: value.scanId, candidates };
 };
 
-const setup = () => {
+interface SetupOptions {
+  githubTransport?: GithubTransportPolicy;
+  sourcesOverride?: SkillSourcesStore;
+}
+
+const setup = (options: SetupOptions = {}) => {
   const trust = createProjectTrustRuntime({ dataDir: data });
+  const sources = createSkillSourcesStore({ dataDir: data });
   const skills = createSkillsStore({
     agentDir: agent,
     trust,
+    sources,
     candidatesFor: (directory) => {
       const resources: SkillResourceInput[] = [];
       const skillsDirectory = path.join(agent, 'skills');
@@ -90,16 +100,19 @@ const setup = () => {
   });
   const refresh = vi.fn(async (): Promise<CatalogRefreshResult> => ({ completed: [], deferred: [], failed: [] }));
   const published = vi.fn();
-  const routes = createImportRoutes({
+  const routeOptions: Parameters<typeof createImportRoutes>[0] = {
     agentDir: agent,
     home,
     trust,
     skills,
+    sources: options.sourcesOverride ?? sources,
     mcp: createMcpConfigRuntime({ dataDir: data, agentDir: agent, isProjectTrusted: (directory) => trust.isPiResourceTrusted(directory) }),
     refreshCatalog: refresh,
     publishCatalogChanged: published,
-  });
-  return { routes, trust, refresh, published };
+  };
+  if (options.githubTransport !== undefined) routeOptions.githubTransport = options.githubTransport;
+  const routes = createImportRoutes(routeOptions);
+  return { routes, trust, refresh, published, sources, skills };
 };
 
 describe('import routes', () => {
@@ -291,4 +304,260 @@ describe('import routes', () => {
     });
     expect(result).toMatchObject({ failed: [{ name: 'project-skill' }] });
   });
+});
+
+interface GithubFixture {
+  work: string;
+  bare: string;
+  transport: GithubTransportPolicy;
+  publish: () => void;
+}
+
+const gitSync = (cwd: string, args: string[]): void => {
+  execFileSync('git', args, {
+    cwd,
+    env: {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: '/dev/null',
+      GIT_CONFIG_NOSYSTEM: '1',
+      GIT_AUTHOR_NAME: 'Test',
+      GIT_AUTHOR_EMAIL: 'test@example.com',
+      GIT_COMMITTER_NAME: 'Test',
+      GIT_COMMITTER_EMAIL: 'test@example.com',
+    },
+    stdio: 'pipe',
+  });
+};
+
+const createGithubFixture = (name: string): GithubFixture => {
+  const work = path.join(root, `${name}-work`);
+  const bare = path.join(root, `${name}.git`);
+  fs.mkdirSync(work, { recursive: true });
+  gitSync(work, ['init', '-b', 'main']);
+  return {
+    work,
+    bare,
+    transport: { cloneUrlFor: () => bare, configArgs: ['-c', 'protocol.file.allow=always'] },
+    publish: () => {
+      gitSync(work, ['add', '-A']);
+      gitSync(work, ['commit', '-m', 'fixture']);
+      if (fs.existsSync(bare)) {
+        gitSync(work, ['push', bare, 'main']);
+        return;
+      }
+      gitSync(root, ['clone', '--bare', work, bare]);
+    },
+  };
+};
+
+const writeRepoSkill = (work: string, relative: string, name: string, body = 'Body.'): void => {
+  const directory = path.join(work, relative);
+  fs.mkdirSync(directory, { recursive: true });
+  fs.writeFileSync(
+    path.join(directory, 'SKILL.md'),
+    `---\nname: ${name}\ndescription: ${name} description\n---\n\n${body}\n`,
+  );
+};
+
+interface GithubScanView {
+  scanId: string;
+  repository: string;
+  ref: string;
+  commit: string;
+  discoveryMode: string;
+  warnings: string[];
+  candidates: Array<{ id: string; name: string; path: string; slug?: string }>;
+}
+
+const githubScanOf = (value: WireJson): GithubScanView => {
+  if (!isRecord(value) || !isString(value.scanId) || !isString(value.repository) || !Array.isArray(value.candidates)) {
+    throw new Error('Unexpected GitHub scan result');
+  }
+  const candidates: GithubScanView['candidates'] = [];
+  for (const candidate of value.candidates) {
+    if (!isRecord(candidate)) continue;
+    const entry: GithubScanView['candidates'][number] = {
+      id: isString(candidate.id) ? candidate.id : '',
+      name: isString(candidate.name) ? candidate.name : '',
+      path: isString(candidate.path) ? candidate.path : '',
+    };
+    if (isString(candidate.slug)) entry.slug = candidate.slug;
+    candidates.push(entry);
+  }
+  return {
+    scanId: value.scanId,
+    repository: value.repository,
+    ref: isString(value.ref) ? value.ref : '',
+    commit: isString(value.commit) ? value.commit : '',
+    discoveryMode: isString(value.discoveryMode) ? value.discoveryMode : '',
+    warnings: Array.isArray(value.warnings) ? value.warnings.filter(isString) : [],
+    candidates,
+  };
+};
+
+describe('github skill import', () => {
+  test('scans a repository, imports the selected skill and tracks its source', async () => {
+    const fixture = createGithubFixture('acme');
+    writeRepoSkill(fixture.work, 'skills/code-review', 'code-review', 'First version.');
+    fixture.publish();
+    const { routes, skills } = setup({ githubTransport: fixture.transport });
+    try {
+      const scan = githubScanOf(await routes.handleRequest('import.scanGithubSkills', { source: 'acme/skills' }));
+      expect(scan).toMatchObject({ repository: 'acme/skills', ref: 'main', discoveryMode: 'scan' });
+      expect(scan.commit).toMatch(/^[0-9a-f]{40}$/);
+      const candidate = scan.candidates.find((entry) => entry.name === 'code-review');
+      expect(candidate).toMatchObject({ path: 'skills/code-review', slug: 'code-review' });
+
+      const result = await routes.handleRequest('import.runSkills', {
+        scanId: scan.scanId,
+        candidateIds: [candidate?.id ?? ''],
+        scope: 'user',
+      });
+      expect(result).toMatchObject({ imported: [{ name: 'code-review', scope: 'user' }], skipped: [], failed: [] });
+      expect(fs.readFileSync(path.join(agent, 'skills', 'code-review', 'SKILL.md'), 'utf8')).toContain('First version.');
+
+      const snapshot = await skills.listManaged();
+      const tracked = snapshot.skills.find((entry) => entry.id === 'user:skills/code-review/SKILL.md');
+      expect(tracked?.origin).toMatchObject({
+        kind: 'github',
+        repository: 'acme/skills',
+        ref: 'main',
+        repoPath: 'skills/code-review',
+        commit: scan.commit,
+      });
+      expect(snapshot.sourcesStatus).toBe('ok');
+
+      const check = await routes.handleRequest('import.checkSkillUpdates', {});
+      expect(check).toMatchObject({ sourcesStatus: 'ok', items: [{ status: 'up-to-date', currentCommit: scan.commit }] });
+    } finally {
+      routes.dispose();
+    }
+  }, 60_000);
+
+  test('detects a local edit, then updates from the remote source on request', async () => {
+    const fixture = createGithubFixture('acme');
+    writeRepoSkill(fixture.work, 'skills/code-review', 'code-review', 'First version.');
+    fixture.publish();
+    const { routes } = setup({ githubTransport: fixture.transport });
+    try {
+      const scan = githubScanOf(await routes.handleRequest('import.scanGithubSkills', { source: 'acme/skills' }));
+      const candidate = scan.candidates[0];
+      await routes.handleRequest('import.runSkills', {
+        scanId: scan.scanId,
+        candidateIds: [candidate?.id ?? ''],
+        scope: 'user',
+      });
+
+      writeRepoSkill(fixture.work, 'skills/code-review', 'code-review', 'Second version.');
+      fixture.publish();
+      const check = await routes.handleRequest('import.checkSkillUpdates', {});
+      expect(check).toMatchObject({ items: [{ status: 'update-available' }] });
+
+      fs.writeFileSync(
+        path.join(agent, 'skills', 'code-review', 'SKILL.md'),
+        '---\nname: code-review\ndescription: code-review description\n---\n\nLocal edit.\n',
+      );
+      const conflict = await routes.handleRequest('import.updateSkillFromSource', {
+        id: 'user:skills/code-review/SKILL.md',
+        scope: 'user',
+      });
+      expect(conflict).toMatchObject({ status: 'local-changes-conflict' });
+      expect(fs.readFileSync(path.join(agent, 'skills', 'code-review', 'SKILL.md'), 'utf8')).toContain('Local edit.');
+
+      const updated = await routes.handleRequest('import.updateSkillFromSource', {
+        id: 'user:skills/code-review/SKILL.md',
+        scope: 'user',
+        overwriteLocalChanges: true,
+      });
+      expect(updated).toMatchObject({ status: 'updated' });
+      expect(fs.readFileSync(path.join(agent, 'skills', 'code-review', 'SKILL.md'), 'utf8')).toContain('Second version.');
+
+      const after = await routes.handleRequest('import.checkSkillUpdates', {});
+      expect(after).toMatchObject({ items: [{ status: 'up-to-date' }] });
+    } finally {
+      routes.dispose();
+    }
+  }, 60_000);
+
+  test('restores the previous skill when the source record cannot be written', async () => {
+    const fixture = createGithubFixture('acme');
+    writeRepoSkill(fixture.work, 'skills/code-review', 'code-review', 'First version.');
+    fixture.publish();
+    const sources = createSkillSourcesStore({ dataDir: data });
+    let failWrites = false;
+    const wrapped: SkillSourcesStore = {
+      ...sources,
+      upsert: async (input) => {
+        if (failWrites) throw new Error('disk full');
+        return sources.upsert(input);
+      },
+    };
+    const { routes } = setup({ githubTransport: fixture.transport, sourcesOverride: wrapped });
+    try {
+      const scan = githubScanOf(await routes.handleRequest('import.scanGithubSkills', { source: 'acme/skills' }));
+      await routes.handleRequest('import.runSkills', {
+        scanId: scan.scanId,
+        candidateIds: [scan.candidates[0]?.id ?? ''],
+        scope: 'user',
+      });
+
+      writeRepoSkill(fixture.work, 'skills/code-review', 'code-review', 'Second version.');
+      fixture.publish();
+      failWrites = true;
+      await expect(routes.handleRequest('import.updateSkillFromSource', {
+        id: 'user:skills/code-review/SKILL.md',
+        scope: 'user',
+      })).rejects.toThrow(/disk full/);
+
+      expect(fs.readFileSync(path.join(agent, 'skills', 'code-review', 'SKILL.md'), 'utf8')).toContain('First version.');
+      expect(sources.lookup('user:skills/code-review/SKILL.md', null)?.commit).toBe(scan.commit);
+    } finally {
+      routes.dispose();
+    }
+  }, 60_000);
+
+  test('keeps a failing repository from hiding another repository result', async () => {
+    const good = createGithubFixture('good');
+    writeRepoSkill(good.work, 'skills/alpha', 'alpha');
+    good.publish();
+    const bad = createGithubFixture('bad');
+    writeRepoSkill(bad.work, 'skills/beta', 'beta');
+    bad.publish();
+    const transport: GithubTransportPolicy = {
+      cloneUrlFor: (repository) => {
+        if (repository === 'acme/good') return good.bare;
+        if (repository === 'acme/bad') return bad.bare;
+        return path.join(root, 'missing.git');
+      },
+      configArgs: ['-c', 'protocol.file.allow=always'],
+    };
+    const { routes } = setup({ githubTransport: transport });
+    try {
+      for (const source of ['acme/good', 'acme/bad']) {
+        const scan = githubScanOf(await routes.handleRequest('import.scanGithubSkills', { source }));
+        expect(scan.candidates).toHaveLength(1);
+        const result = await routes.handleRequest('import.runSkills', {
+          scanId: scan.scanId,
+          candidateIds: [scan.candidates[0]?.id ?? ''],
+          scope: 'user',
+        });
+        expect(result).toMatchObject({ imported: [{ scope: 'user' }] });
+      }
+
+      fs.rmSync(bad.bare, { recursive: true, force: true });
+      const check = await routes.handleRequest('import.checkSkillUpdates', {});
+      if (!isRecord(check) || !Array.isArray(check.items)) throw new Error('Unexpected update check');
+      const items: Array<{ id: string; status: string }> = [];
+      for (const item of check.items) {
+        if (!isRecord(item) || !isString(item.id)) continue;
+        items.push({ id: item.id, status: isString(item.status) ? item.status : '' });
+      }
+      const alpha = items.find((item) => item.id.includes('alpha'));
+      const beta = items.find((item) => item.id.includes('beta'));
+      expect(alpha?.status).toBe('up-to-date');
+      expect(beta?.status).toBe('error');
+    } finally {
+      routes.dispose();
+    }
+  }, 60_000);
 });

@@ -4,8 +4,12 @@ import type {
   ManagedSkillView,
   SkillDocument,
   PromptDocument,
+  SkillUpdateCheckItem,
+  SkillUpdateFromSourceResult,
+  SkillUpdatesCheckResult,
 } from '@pialo/contracts';
 
+import { Icon } from '@/components/icon/Icon';
 import { Button } from '@/components/ui/button';
 import { useConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
@@ -18,6 +22,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { SortableTabsStrip, type SortableTabsStripItem } from '@/components/ui/sortable-tabs-strip';
+import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -60,6 +65,15 @@ const skillTemplate = '---\nname: my-skill\ndescription: Describe when this skil
 const promptTemplate = '---\ndescription: Describe the prompt.\n---\n\nWrite the prompt here. Use $1 and $@ for arguments.\n';
 
 const bytesOf = (content: string): number => new TextEncoder().encode(content).length;
+
+const shortCommit = (commit: string): string => commit.slice(0, 7);
+
+const skillAnchorIcon = (skill: ManagedSkillView): 'github' | 'sparkling' | 'book-open' | 'file-text' => {
+  if (skill.origin !== undefined) return 'github';
+  if (skill.scope === 'builtin') return 'sparkling';
+  if (skill.packageSource !== undefined) return 'book-open';
+  return 'file-text';
+};
 
 const errorMessage = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause));
 
@@ -182,6 +196,12 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
   const [draftContent, setDraftContent] = React.useState('');
   const [saving, setSaving] = React.useState(false);
   const [editorError, setEditorError] = React.useState<string | null>(null);
+  const [checkingUpdates, setCheckingUpdates] = React.useState(false);
+  const [updateCheck, setUpdateCheck] = React.useState<SkillUpdatesCheckResult | null>(null);
+  const [updateCheckDismissed, setUpdateCheckDismissed] = React.useState(false);
+  const [updateItems, setUpdateItems] = React.useState<ReadonlyMap<string, SkillUpdateCheckItem>>(new Map());
+  const [updatingId, setUpdatingId] = React.useState<string | null>(null);
+  const [updateError, setUpdateError] = React.useState<string | null>(null);
 
   const skills = controller.skills;
   const prompts = controller.prompts;
@@ -324,41 +344,139 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
     }
   };
 
+  const hasTrackedSkills = skills.some((skill) => skill.origin !== undefined);
+
+  const checkForUpdates = async (): Promise<void> => {
+    setCheckingUpdates(true);
+    setUpdateCheckDismissed(false);
+    setUpdateError(null);
+    try {
+      const result = await controller.checkUpdates();
+      setUpdateCheck(result);
+      setUpdateItems(new Map(result.items.map((item) => [item.id, item])));
+    } catch (cause) {
+      setUpdateError(errorMessage(cause));
+    } finally {
+      setCheckingUpdates(false);
+    }
+  };
+
+  const applyUpdateOutcome = (outcome: SkillUpdateFromSourceResult): void => {
+    setUpdateItems((current) => {
+      const next = new Map(current);
+      next.delete(outcome.id);
+      return next;
+    });
+    setUpdateCheck((current) => {
+      if (current === null) return current;
+      return { ...current, items: current.items.filter((item) => item.id !== outcome.id) };
+    });
+  };
+
+  const updateFromSource = async (skill: ManagedSkillView): Promise<void> => {
+    if (skill.origin === undefined) return;
+    const scope = skill.scope === 'project' ? 'project' : 'user';
+    setUpdatingId(skill.id);
+    setUpdateError(null);
+    try {
+      const outcome = await controller.updateSkill({ id: skill.id, scope });
+      if (outcome.status === 'local-changes-conflict') {
+        const approved = await confirm({
+          title: t('settings.skills.updates.conflict.title', { name: skill.name }),
+          message: t('settings.skills.updates.conflict.message'),
+          action: t('settings.skills.updates.update'),
+          destructive: true,
+        });
+        if (!approved) return;
+        const forced = await controller.updateSkill({ id: skill.id, scope, overwriteLocalChanges: true });
+        applyUpdateOutcome(forced);
+        if (forced.status !== 'local-changes-conflict') await controller.refresh();
+        return;
+      }
+      applyUpdateOutcome(outcome);
+      if (outcome.status === 'updated') await controller.refresh();
+    } catch (cause) {
+      setUpdateError(errorMessage(cause));
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
   const renderSkill = (skill: ManagedSkillView) => {
     const status = statusOf(skill);
+    const updateItem = updateItems.get(skill.id);
+    const updateAvailable = updateItem?.status === 'update-available';
+    const updating = updatingId === skill.id;
     const globalScope = skill.scope === 'user' || skill.scope === 'builtin';
     const globallyLocked = globalScope && !skill.globalEnabled;
     const projectSwitch = globalScope && !directory ? null : (
       <Switch
         size="sm"
         checked={skill.enabled}
-        disabled={globallyLocked}
+        disabled={globallyLocked || updating}
         aria-label={t('settings.skills.workbench.switch.project', { name: skill.name })}
         onCheckedChange={(checked: boolean) => void controller.setSkillEnabled(skill.id, 'project', checked)}
       />
     );
+    const secondaryChips = skill.disableModelInvocation || skill.readOnly || skill.packageSource !== undefined;
     return (
       <div
         key={skill.id}
-        className="tr-tile flex flex-col gap-2 rounded-lg px-3.5 py-2 @sm:flex-row @sm:items-center @sm:gap-3"
+        className="tr-tile flex flex-col gap-2.5 rounded-lg px-4 py-3 @sm:flex-row @sm:items-center @sm:gap-3"
       >
-        <div className="min-w-0 flex-1 space-y-0.5">
+        <span className="tr-tile-inset hidden size-8 shrink-0 items-center justify-center rounded-md @sm:flex">
+          <Icon name={skillAnchorIcon(skill)} className="size-4 text-muted-foreground" />
+        </span>
+        <div className="min-w-0 flex-1 space-y-1">
           <div className="flex min-w-0 items-center gap-1.5">
             <span title={skill.name} className="min-w-0 truncate typography-ui-label font-medium text-foreground">{skill.name}</span>
             <SettingsCardPill tone={status.tone}>{status.label}</SettingsCardPill>
-            {skill.disableModelInvocation ? (
-              <SettingsCardChip>{t('settings.skills.workbench.manualOnly')}</SettingsCardChip>
+            {updateAvailable ? (
+              <SettingsCardPill tone="info">{t('settings.skills.updates.available')}</SettingsCardPill>
             ) : null}
-            {skill.readOnly ? (
-              <SettingsCardChip>{t('settings.skills.workbench.status.readOnly')}</SettingsCardChip>
-            ) : null}
-            {skill.packageSource ? <SettingsCardChip>{skill.packageSource}</SettingsCardChip> : null}
           </div>
           {skill.description ? (
-            <p title={skill.description} className="truncate typography-meta text-muted-foreground">{skill.description}</p>
+            <p title={skill.description} className="typography-meta text-muted-foreground line-clamp-2">{skill.description}</p>
+          ) : null}
+          {skill.origin !== undefined || secondaryChips ? (
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 typography-micro text-muted-foreground">
+              {skill.origin !== undefined ? (
+                <span className="inline-flex min-w-0 flex-wrap items-center gap-1">
+                  <Icon name="github" className="size-3 shrink-0" />
+                  <span dir="ltr" className="min-w-0 truncate">{skill.origin.repository}</span>
+                  <span dir="ltr" className="font-mono">@{skill.origin.ref}</span>
+                  <span dir="ltr" className="font-mono tabular-nums">
+                    {updateAvailable && updateItem?.latestCommit !== undefined
+                      ? `${shortCommit(skill.origin.commit)} -> ${shortCommit(updateItem.latestCommit)}`
+                      : shortCommit(skill.origin.commit)}
+                  </span>
+                  <span dir="ltr" className="min-w-0 truncate font-mono opacity-70">{skill.origin.repoPath}</span>
+                </span>
+              ) : null}
+              {updateItem?.status === 'error' && updateItem.error !== undefined ? (
+                <span className="text-[var(--status-error)]">{updateItem.error}</span>
+              ) : null}
+              {skill.disableModelInvocation ? (
+                <SettingsCardChip>{t('settings.skills.workbench.manualOnly')}</SettingsCardChip>
+              ) : null}
+              {skill.readOnly ? (
+                <SettingsCardChip>{t('settings.skills.workbench.status.readOnly')}</SettingsCardChip>
+              ) : null}
+              {skill.packageSource ? <SettingsCardChip>{skill.packageSource}</SettingsCardChip> : null}
+            </div>
           ) : null}
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+          {updateAvailable ? (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={updating}
+              onClick={() => void updateFromSource(skill)}
+            >
+              {updating ? <Spinner className="size-3.5" aria-hidden /> : t('settings.skills.updates.update')}
+            </Button>
+          ) : null}
           {!skill.packageSource ? (
             <>
               {globalScope && !directory ? (
@@ -367,6 +485,7 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
                   <Switch
                     size="sm"
                     checked={skill.globalEnabled}
+                    disabled={updating}
                     aria-label={t('settings.skills.workbench.switch.global', { name: skill.name })}
                     onCheckedChange={(checked: boolean) => void controller.setSkillEnabled(skill.id, 'global', checked)}
                   />
@@ -382,6 +501,7 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
                 <Button
                   size="sm"
                   variant="ghost"
+                  disabled={updating}
                   onClick={() => void controller.setSkillEnabled(skill.id, 'project', null)}
                 >
                   {t('settings.skills.workbench.inherit')}
@@ -391,6 +511,7 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
                 <Button
                   size="sm"
                   variant="ghost"
+                  disabled={updating}
                   onClick={() => openGlobalCapabilitySettings('skills.installed')}
                 >
                   {t('settings.capability.globalSettings')}
@@ -398,7 +519,7 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
               ) : null}
             </>
           ) : null}
-          <Button size="sm" variant="ghost" onClick={() => void openSkillEditor(skill, skill.readOnly ? 'preview' : 'edit')}>
+          <Button size="sm" variant="ghost" disabled={updating} onClick={() => void openSkillEditor(skill, skill.readOnly ? 'preview' : 'edit')}>
             {t('settings.mcp.workbench.actions.edit')}
           </Button>
         </div>
@@ -476,6 +597,16 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
             <Button size="sm" variant="ghost" disabled={controller.loading} onClick={() => void controller.refresh()}>
               {t('settings.capability.actions.refresh')}
             </Button>
+            {tab === 'skills' && hasTrackedSkills ? (
+              <Button size="sm" variant="ghost" disabled={checkingUpdates} onClick={() => void checkForUpdates()}>
+                {checkingUpdates ? (
+                  <Spinner className="me-1.5 size-3.5" aria-hidden />
+                ) : (
+                  <Icon name="refresh" className="me-1.5 size-3.5" />
+                )}
+                {t('settings.skills.updates.check')}
+              </Button>
+            ) : null}
             {tab === 'skills' ? (
               <SkillImportPanel directory={directory} onImported={() => void controller.refresh()} />
             ) : null}
@@ -484,6 +615,7 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
               data-settings-item={tab === 'skills' ? 'skills.create' : 'prompts.create'}
               onClick={() => void (tab === 'skills' ? openSkillEditor(null, 'create') : openPromptEditor(null, 'create'))}
             >
+              <Icon name="add" className="me-1.5 size-3.5" />
               {tab === 'skills' ? t('settings.skills.workbench.create') : t('settings.prompts.workbench.create')}
             </Button>
           </>
@@ -501,6 +633,51 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
           />
         </div>
       ) : null}
+
+      {controller.sourcesStatus === 'unreadable' ? (
+        <div className="mb-5 flex items-start gap-2 rounded-lg bg-[var(--status-warning)]/10 px-3 py-2 text-[var(--status-warning)]">
+          <Icon name="alert" className="mt-0.5 size-3.5 shrink-0" />
+          <div className="min-w-0 space-y-0.5">
+            <p className="typography-meta break-words">{t('settings.skills.updates.sourcesUnreadable')}</p>
+            {controller.sourcesError ? (
+              <p className="typography-micro break-words opacity-80">{controller.sourcesError}</p>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {updateError ? (
+        <p role="alert" className="mb-5 typography-meta text-[var(--status-error)]">{updateError}</p>
+      ) : null}
+
+      {updateCheck !== null && !updateCheckDismissed ? (() => {
+        const available = updateCheck.items.filter((item) => item.status === 'update-available').length;
+        const failures = updateCheck.items.filter((item) => item.status === 'error').length;
+        const toneClass = failures > 0
+          ? 'bg-[var(--status-warning)]/10 text-[var(--status-warning)]'
+          : available > 0
+            ? 'bg-[var(--status-info)]/10 text-[var(--status-info)]'
+            : 'bg-[var(--status-success)]/10 text-[var(--status-success)]';
+        const message = failures > 0
+          ? t('settings.skills.updates.partialFailed', { count: failures })
+          : available > 0
+            ? t('settings.skills.updates.found', { count: available })
+            : t('settings.skills.updates.upToDate');
+        return (
+          <div className={`mb-5 flex items-start gap-2 rounded-lg px-3 py-2 ${toneClass}`}>
+            <Icon name={failures > 0 ? 'alert' : available > 0 ? 'refresh' : 'check'} className="mt-0.5 size-3.5 shrink-0" />
+            <p className="min-w-0 flex-1 typography-meta break-words">{message}</p>
+            <button
+              type="button"
+              className="shrink-0 rounded-sm p-0.5 hover:bg-[var(--interactive-hover)]"
+              aria-label={t('settings.skills.updates.dismiss')}
+              onClick={() => setUpdateCheckDismissed(true)}
+            >
+              <Icon name="close" className="size-3.5" />
+            </button>
+          </div>
+        );
+      })() : null}
 
       {controller.error ? (
         <p role="alert" className="mb-5 typography-meta text-[var(--status-error)]">{controller.error}</p>

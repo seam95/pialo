@@ -123,20 +123,31 @@ the project directory and without its own tab strip.
 
 The skills tab uses `skills.listManaged` and groups entries as Built-in, User
 (`~/.pi/agent/skills`), Project (`<directory>/.pi/skills`) and Alias
-(`.claude`, `.github`, `.gemini`). Each row shows whether the entry is
-effective, disabled, shadowed by a same-name entry, waiting for project trust,
-or off in the global scope. The row keeps the name, its states and one
-truncated description line; the file path appears in the editor dialog, and
-the group header already names the folder. A pane narrower than 24rem (the
-project's three-column settings layout) stacks the switches under the text
-instead of pushing the name out. User and built-in entries have a
-global switch on
+(`.claude`, `.github`, `.gemini`). Each row starts with a 32×32 source mark
+(GitHub import, built-in, package, or local file), then the name with one
+status pill, a two-line description, and a muted metadata line that carries
+the GitHub origin and the secondary chips (`manualOnly`, `readOnly`,
+`packageSource`). The file path appears in the editor dialog, and the group
+header already names the folder. A pane narrower than 24rem (the project's
+three-column settings layout) stacks the switches under the text instead of
+pushing the name out. User and built-in entries have a global switch on
 the global page only; the project capability tab gives them a project switch
 plus Inherit global. A project switch is disabled while the global id is off,
 and the row shows Disabled globally with a link to the global Skills page.
 Project and alias entries have a project switch. Package entries show their
 package source and follow the package switch, so they have no row switch.
 Read-only entries open the editor in preview mode.
+
+A row with an `origin` shows `owner/repo`, `@ref` and the 7-character commit.
+Check for updates appears only while the list holds at least one tracked skill;
+it calls `import.checkSkillUpdates` and marks rows that point at a newer
+commit with an info pill and an `old -> new` commit pair. `import.updateSkillFromSource`
+without `overwriteLocalChanges` answers `local-changes-conflict` when the
+tracked hash no longer matches the directory; the row then asks for
+confirmation before repeating the call with `overwriteLocalChanges: true`.
+An unreadable source store renders a warning banner and hides the check
+button, because the host cannot distinguish "up to date" from "no records".
+The update button and the row switches are disabled while a row updates.
 
 Creating and editing write the full `SKILL.md` through `skills.save` and
 `skills.remove`; delete confirms first and sends the mtime read from the
@@ -149,15 +160,26 @@ and `prompts.remove` against `~/.pi/agent/prompts` and
 `skills.installed`; `useSkillsTab` switches to the prompts tab before
 `SettingsView` reveals the anchor.
 
-`SkillImportPanel` scans other tools through `import.scanSkills`, groups the
-candidates by tool, and imports the selected ids through `import.runSkills`.
-The panel shows imported, skipped and failed entries separately; a skipped
-target or changed source never blocks the rest of the batch. A scan that finds
-source folders but no skills shows the empty message. Candidates that would be
-written to the same folder name (`skillImportSlug` in `@pialo/contracts`) show
-a duplicate badge on every matching row, so a name the import would skip is
-visible before the run. The badge does not change selection or import behavior.
-The project scope is disabled without an open project.
+`SkillImportPanel` opens on the GitHub tab with the address input focused.
+The GitHub tab scans through `import.scanGithubSkills` and shows a repository
+summary (name, ref, short commit, subpath, total count, `marketplace.json`
+chip) plus any warnings; the local tab scans through `import.scanSkills` the
+first time it is opened. Each source keeps its own scan result and selection,
+so switching tabs does not lose either. Both tabs import the checked ids
+through `import.runSkills` and render one result view with imported, skipped
+and failed cards; a skipped target or changed source never blocks the rest of
+the batch. A local scan that finds source folders but no skills shows the empty
+message. Candidates that would be written to the same folder name
+(`skillImportSlug` in `@pialo/contracts`) show a duplicate badge on every
+matching row, so a name the import would skip is visible before the run. A
+candidate whose target directory already exists is marked Already exists and
+starts outside Select all; the user can still select it. The GitHub tab groups
+marketplace candidates by plugin name and otherwise lists them in repository
+order; the local tab groups by tool. The search field appears from five
+candidates on and filters by name, description, plugin, repository and
+in-repository path. The badge does not change import behavior; the existing
+folder still decides the skip. The project scope is disabled without an open
+project.
 
 The shared trust summary decides whether the workbench shows a notice. A
 missing `.pi` trust or pending alias skills link to the project's General tab trust section.

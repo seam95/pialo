@@ -37,7 +37,7 @@ import type {
   WsResult,
 } from "@pialo/contracts"
 import { WS_CHANNELS, WS_METHODS } from "@pialo/contracts"
-import { catalogRefreshSchema, mcpImportRunSchema, mcpScanSchema, mcpTestServerSchema, packagesUpdateCheckResultSchema, promptDocumentSchema, promptSettingsSnapshotSchema, skillDocumentSchema, skillImportRunSchema, skillScanSchema, skillSettingsSnapshotSchema, skillSettingsWithRefreshSchema, wirePackagesSchema, wireSkillSchema } from "./ws-schemas-import"
+import { catalogRefreshSchema, githubSkillScanSchema, mcpImportRunSchema, mcpScanSchema, mcpTestServerSchema, packagesUpdateCheckResultSchema, promptDocumentSchema, promptSettingsSnapshotSchema, skillDocumentSchema, skillImportRunSchema, skillScanSchema, skillSettingsSnapshotSchema, skillSettingsWithRefreshSchema, skillUpdateFromSourceSchema, skillUpdatesCheckSchema, wirePackagesSchema, wireSkillSchema } from "./ws-schemas-import"
 import { sessionTodosChangedPushSchema, sessionTodosSnapshotSchema } from "./ws-schemas-session-todos"
 import { subagentExecutionRefSchema, subagentExecutionResultSchema, subagentSummarySchema } from "./ws-schemas-subagents"
 import { renderLaterAnswerResultSchema, renderLaterChangedPushSchema, renderLaterListResultSchema } from "./ws-schemas-render-later"
@@ -780,6 +780,9 @@ export const METHOD_RESULT_SCHEMAS = {
     snapshot: agentDefinitionsSnapshotSchema,
   }),
   [WS_METHODS.importScanSkills]: skillScanSchema,
+  [WS_METHODS.importScanGithubSkills]: githubSkillScanSchema,
+  [WS_METHODS.importCheckSkillUpdates]: skillUpdatesCheckSchema,
+  [WS_METHODS.importUpdateSkillFromSource]: skillUpdateFromSourceSchema,
   [WS_METHODS.importScanMcp]: mcpScanSchema,
   [WS_METHODS.importRunMcp]: mcpImportRunSchema,
   [WS_METHODS.importRunSkills]: skillImportRunSchema,

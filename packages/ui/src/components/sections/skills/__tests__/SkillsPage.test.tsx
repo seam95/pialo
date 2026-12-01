@@ -4,11 +4,15 @@ import React, { act } from 'react';
 import type { Root } from 'react-dom/client';
 
 import type {
+  GithubSkillScanResult,
   ManagedPromptView,
   ManagedSkillView,
   ProjectTrustSummary,
   SkillImportRunResult,
   SkillScanResult,
+  SkillSettingsSnapshot,
+  SkillUpdateFromSourceResult,
+  SkillUpdatesCheckResult,
 } from '@pialo/contracts';
 
 const skill = (overrides: Partial<ManagedSkillView>): ManagedSkillView => ({
@@ -106,12 +110,31 @@ describe('SkillsPage', () => {
     globals.clear();
   });
 
+  const githubCandidate = {
+    id: 'gh-1:0',
+    name: 'gh-skill',
+    description: 'From GitHub',
+    tool: 'github' as const,
+    source: 'acme/skills',
+    path: 'skills/gh-skill',
+    slug: 'gh-skill',
+    alreadyExists: false,
+    repository: 'acme/skills',
+    ref: 'main',
+    commit: '0123456789abcdef0123456789abcdef01234567',
+  };
+
   const setup = async (options: {
     directory?: string | null;
     listed?: ManagedSkillView[];
     prompts?: ManagedPromptView[];
     summary?: ProjectTrustSummary | null;
     scan?: SkillScanResult;
+    githubScan?: GithubSkillScanResult;
+    updates?: SkillUpdatesCheckResult;
+    updateOutcomes?: SkillUpdateFromSourceResult[];
+    sourcesStatus?: 'ok' | 'unreadable';
+    sourcesError?: string;
   } = {}) => {
     const directory = options.directory === undefined ? '/repo/alpha' : options.directory;
     const { piClient } = await import('@/lib/pi/client');
@@ -132,10 +155,15 @@ describe('SkillsPage', () => {
     });
     useUIStore.setState({ settingsProjectPath: directory, settingsProjectsSelectedId: 'alpha' });
 
-    const listManagedSkills = spyOn(piClient, 'listManagedSkills').mockImplementation(async (target?: string | null) => ({
-      directory: target ?? null,
-      skills: options.listed ?? skills,
-    }));
+    const listManagedSkills = spyOn(piClient, 'listManagedSkills').mockImplementation(async (target?: string | null) => {
+      const snapshot: SkillSettingsSnapshot = {
+        directory: target ?? null,
+        skills: options.listed ?? skills,
+        sourcesStatus: options.sourcesStatus ?? 'ok',
+      };
+      if (options.sourcesError !== undefined) snapshot.sourcesError = options.sourcesError;
+      return snapshot;
+    });
     const listPrompts = spyOn(piClient, 'listPrompts').mockResolvedValue({
       directory,
       prompts: options.prompts ?? [prompt({})],
@@ -162,6 +190,31 @@ describe('SkillsPage', () => {
     };
     const scanSkills = spyOn(piClient, 'scanSkills').mockResolvedValue(scan);
     const runSkillImport = spyOn(piClient, 'runSkillImport').mockResolvedValue(outcome);
+    const githubScan: GithubSkillScanResult = options.githubScan ?? {
+      scanId: 'gh-1',
+      repository: 'acme/skills',
+      ref: 'main',
+      commit: githubCandidate.commit,
+      subpath: null,
+      discoveryMode: 'scan',
+      totalCount: 1,
+      truncated: false,
+      warnings: [],
+      candidates: [githubCandidate],
+    };
+    const scanGithubSkills = spyOn(piClient, 'scanGithubSkills').mockResolvedValue(githubScan);
+    const updates: SkillUpdatesCheckResult = options.updates ?? { checkedAt: 1, sourcesStatus: 'ok', items: [] };
+    const checkSkillUpdates = spyOn(piClient, 'checkSkillUpdates').mockResolvedValue(updates);
+    const outcomes = [...(options.updateOutcomes ?? [])];
+    const updateSkillFromSource = spyOn(piClient, 'updateSkillFromSource').mockImplementation(async (input) => (
+      outcomes.shift() ?? {
+        status: 'up-to-date',
+        id: input.id,
+        name: 'review',
+        commit: '0123456789abcdef0123456789abcdef01234567',
+        skills: options.listed ?? skills,
+      }
+    ));
     const setSkillEnabled = spyOn(piClient, 'setSkillEnabled').mockImplementation(async (input) => ({
       directory,
       skills: (options.listed ?? skills).map((entry) => (
@@ -182,8 +235,30 @@ describe('SkillsPage', () => {
         disableModelInvocation: false,
       },
     }));
-    spies.push(listManagedSkills, listPrompts, projectTrustSummary, setSkillEnabled, scanSkills, runSkillImport, readSkill);
-    return { piClient, listManagedSkills, listPrompts, projectTrustSummary, setSkillEnabled, scanSkills, runSkillImport };
+    spies.push(
+      listManagedSkills,
+      listPrompts,
+      projectTrustSummary,
+      setSkillEnabled,
+      scanSkills,
+      runSkillImport,
+      readSkill,
+      scanGithubSkills,
+      checkSkillUpdates,
+      updateSkillFromSource,
+    );
+    return {
+      piClient,
+      listManagedSkills,
+      listPrompts,
+      projectTrustSummary,
+      setSkillEnabled,
+      scanSkills,
+      runSkillImport,
+      scanGithubSkills,
+      checkSkillUpdates,
+      updateSkillFromSource,
+    };
   };
 
   const render = async (options: { workbench?: 'alpha' | 'beta' } = {}) => {
@@ -407,16 +482,18 @@ describe('SkillsPage', () => {
     const container = await render({ workbench: 'alpha' });
     await settle();
 
-    await act(async () => { button(container, 'Import from other tools').click(); });
+    await act(async () => { button(container, 'Import skills').click(); });
+    await settle();
+    await act(async () => { button(document.body, 'Local tools').click(); });
     await settle();
     expect(document.body.textContent).toContain('Claude Code');
     expect(document.body.textContent).toContain('legacy');
 
-    const selectAll = document.body.querySelector<HTMLInputElement>('input[aria-label="Select all"]');
+    const selectAll = document.body.querySelector<HTMLElement>('[aria-label="Select all"]');
     if (!selectAll) throw new Error('Missing select-all checkbox');
     await act(async () => { selectAll.click(); });
     await settle();
-    await act(async () => { button(document.body, 'Import selected').click(); });
+    await act(async () => { button(document.body, 'Import selected (1)').click(); });
     await settle();
 
     expect(client.runSkillImport.mock.calls[0]?.[0]).toEqual({
@@ -483,17 +560,17 @@ describe('SkillsPage', () => {
     const container = await render();
     await settle();
 
-    await act(async () => { button(container, 'Import from other tools').click(); });
+    await act(async () => { button(container, 'Import skills').click(); });
+    await settle();
+    await act(async () => { button(document.body, 'Local tools').click(); });
     await settle();
 
-    const duplicateRows = [
-      ...Array.from(document.body.querySelectorAll<HTMLInputElement>('input[aria-label="legacy"]')),
-      ...Array.from(document.body.querySelectorAll<HTMLInputElement>('input[aria-label="PDF Tools"]')),
-      ...Array.from(document.body.querySelectorAll<HTMLInputElement>('input[aria-label="pdf-tools"]')),
-    ].map((input) => input.closest('label'));
+    const cards = Array.from(document.body.querySelectorAll<HTMLElement>('.tr-tile[role="checkbox"]'));
+    const rowsFor = (name: string) => cards.filter((card) => card.getAttribute('aria-label') === name);
+    const duplicateRows = [...rowsFor('legacy'), ...rowsFor('PDF Tools'), ...rowsFor('pdf-tools')];
     expect(duplicateRows).toHaveLength(4);
-    expect(duplicateRows.every((row) => row?.textContent?.includes('Duplicate name'))).toBe(true);
-    const uniqueRow = document.body.querySelector<HTMLInputElement>('input[aria-label="unique"]')?.closest('label');
+    expect(duplicateRows.every((row) => row.textContent?.includes('Duplicate name'))).toBe(true);
+    const uniqueRow = rowsFor('unique')[0];
     expect(uniqueRow?.textContent).not.toContain('Duplicate name');
   });
 
@@ -508,7 +585,9 @@ describe('SkillsPage', () => {
     const container = await render();
     await settle();
 
-    await act(async () => { button(container, 'Import from other tools').click(); });
+    await act(async () => { button(container, 'Import skills').click(); });
+    await settle();
+    await act(async () => { button(document.body, 'Local tools').click(); });
     await settle();
 
     expect(document.body.textContent).toContain('No skills were found.');
@@ -526,4 +605,213 @@ describe('SkillsPage', () => {
     expect(container.textContent).toContain('kept');
     expect(container.textContent).toContain('host offline');
   });
+  test('scans a GitHub repository and imports the checked candidates', async () => {
+    const client = await setup();
+    const container = await render({ workbench: 'alpha' });
+    await settle();
+
+    await act(async () => { button(container, 'Import skills').click(); });
+    await settle();
+
+    const source = document.body.querySelector<HTMLInputElement>('input[placeholder="owner/repo or https://github.com/owner/repo"]');
+    if (!source) throw new Error('Missing GitHub source input');
+    const setValue = Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, 'value')?.set;
+    if (!setValue) throw new Error('Missing input value setter');
+    await act(async () => {
+      setValue.call(source, 'acme/skills');
+      source.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { button(document.body, 'Scan').click(); });
+    await settle();
+
+    expect(client.scanGithubSkills.mock.calls[0]?.[0]).toEqual({ source: 'acme/skills', directory: '/repo/alpha' });
+    expect(document.body.textContent).toContain('acme/skills');
+    expect(document.body.textContent).toContain('1 skills');
+    expect(document.body.textContent).toContain('skills/gh-skill');
+
+    const selectAll = document.body.querySelector<HTMLElement>('[aria-label="Select all"]');
+    if (!selectAll) throw new Error('Missing select-all checkbox');
+    await act(async () => { selectAll.click(); });
+    await settle();
+    expect(document.body.textContent).toContain('1 of 1 selected');
+
+    await act(async () => { button(document.body, 'Import selected (1)').click(); });
+    await settle();
+    expect(client.runSkillImport.mock.calls[0]?.[0]).toEqual({
+      scanId: 'gh-1',
+      candidateIds: ['gh-1:0'],
+      scope: 'project',
+      directory: '/repo/alpha',
+    });
+    expect(document.body.textContent).toContain('0 skipped');
+  });
+
+  test('marks existing GitHub candidates and duplicate folder names before import', async () => {
+    await setup({
+      githubScan: {
+        scanId: 'gh-dup',
+        repository: 'acme/skills',
+        ref: 'main',
+        commit: '0123456789abcdef0123456789abcdef01234567',
+        subpath: null,
+        discoveryMode: 'scan',
+        totalCount: 3,
+        truncated: false,
+        warnings: [],
+        candidates: [
+          {
+            id: 'gh-dup:0',
+            name: 'gh-skill',
+            description: 'Already imported',
+            tool: 'github',
+            source: 'acme/skills',
+            path: 'skills/gh-skill',
+            slug: 'gh-skill',
+            alreadyExists: true,
+          },
+          {
+            id: 'gh-dup:1',
+            name: 'PDF Tools',
+            description: 'One of two',
+            tool: 'github',
+            source: 'acme/skills',
+            path: 'skills/pdf-tools',
+            slug: 'pdf-tools',
+          },
+          {
+            id: 'gh-dup:2',
+            name: 'pdf-tools',
+            description: 'Two of two',
+            tool: 'github',
+            source: 'acme/skills',
+            path: 'other/pdf-tools',
+            slug: 'pdf-tools',
+          },
+        ],
+      },
+    });
+    const container = await render({ workbench: 'alpha' });
+    await settle();
+    await act(async () => { button(container, 'Import skills').click(); });
+    await settle();
+    const source = document.body.querySelector<HTMLInputElement>('input[placeholder="owner/repo or https://github.com/owner/repo"]');
+    if (!source) throw new Error('Missing GitHub source input');
+    const setValue = Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, 'value')?.set;
+    if (!setValue) throw new Error('Missing input value setter');
+    await act(async () => {
+      setValue.call(source, 'acme/skills');
+      source.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { button(document.body, 'Scan').click(); });
+    await settle();
+
+    const cards = Array.from(document.body.querySelectorAll<HTMLElement>('.tr-tile[role="checkbox"]'));
+    const existing = cards.find((card) => card.getAttribute('aria-label') === 'gh-skill');
+    expect(existing?.textContent).toContain('Already exists');
+    const duplicates = cards.filter((card) => (
+      card.getAttribute('aria-label') === 'PDF Tools' || card.getAttribute('aria-label') === 'pdf-tools'
+    ));
+    expect(duplicates).toHaveLength(2);
+    expect(duplicates.every((card) => card.textContent?.includes('Duplicate name'))).toBe(true);
+  });
+
+  test('checks tracked skills on request and confirms overwriting local changes', async () => {
+    const tracked = skill({
+      id: 'user:skills/review/SKILL.md',
+      name: 'review',
+      scope: 'user',
+      path: '/home/me/.pi/agent/skills/review/SKILL.md',
+      origin: {
+        kind: 'github',
+        repository: 'acme/skills',
+        ref: 'main',
+        commit: '0123456789abcdef0123456789abcdef01234567',
+        repoPath: 'skills/review',
+        importedAt: 1,
+        updatedAt: 1,
+      },
+    });
+    const client = await setup({
+      listed: [tracked],
+      updates: {
+        checkedAt: 2,
+        sourcesStatus: 'ok',
+        items: [{
+          id: tracked.id,
+          name: 'review',
+          scope: 'user',
+          repository: 'acme/skills',
+          ref: 'main',
+          currentCommit: '0123456789abcdef0123456789abcdef01234567',
+          latestCommit: 'fedcba9876543210fedcba9876543210fedcba98',
+          status: 'update-available',
+        }],
+      },
+      updateOutcomes: [
+        {
+          status: 'local-changes-conflict',
+          id: tracked.id,
+          name: 'review',
+          currentCommit: '0123456789abcdef0123456789abcdef01234567',
+          latestCommit: 'fedcba9876543210fedcba9876543210fedcba98',
+        },
+        {
+          status: 'updated',
+          id: tracked.id,
+          name: 'review',
+          previousCommit: '0123456789abcdef0123456789abcdef01234567',
+          commit: 'fedcba9876543210fedcba9876543210fedcba98',
+          skills: [tracked],
+          refresh: { completed: [], deferred: [], failed: [] },
+        },
+      ],
+    });
+    const container = await render({ workbench: 'alpha' });
+    await settle();
+
+    expect(container.textContent).toContain('acme/skills');
+    expect(container.textContent).toContain('@main');
+    expect(container.textContent).not.toContain('/home/me/.pi/agent/skills/review/SKILL.md');
+
+    await act(async () => { button(container, 'Check for updates').click(); });
+    await settle();
+    expect(client.checkSkillUpdates.mock.calls[0]?.[0]).toBe('/repo/alpha');
+    expect(container.textContent).toContain('Update available');
+    expect(container.textContent).toContain('0123456 -> fedcba9');
+    expect(container.textContent).toContain('1 skills can be updated');
+
+    await act(async () => { button(container, 'Update').click(); });
+    await settle();
+    const dialog = document.body.querySelector('[data-slot="dialog-content"]');
+    if (!dialog) throw new Error('Missing confirmation dialog');
+    const confirmButton = Array.from(dialog.querySelectorAll('button')).find((entry) => entry.textContent?.trim() === 'Update');
+    if (!confirmButton) throw new Error('Missing confirmation action');
+    await act(async () => { confirmButton.click(); });
+    await settle();
+
+    expect(client.updateSkillFromSource.mock.calls[0]?.[0]).toEqual({
+      id: tracked.id,
+      scope: 'user',
+      directory: '/repo/alpha',
+    });
+    expect(client.updateSkillFromSource.mock.calls[1]?.[0]).toEqual({
+      id: tracked.id,
+      scope: 'user',
+      directory: '/repo/alpha',
+      overwriteLocalChanges: true,
+    });
+  });
+
+  test('hides the update check without tracked skills and reports an unreadable source store', async () => {
+    const container = await render({ workbench: 'alpha' });
+    await settle();
+    expect(container.textContent).not.toContain('Check for updates');
+
+    await setup({ sourcesStatus: 'unreadable', sourcesError: 'The skill source records are not valid JSON.' });
+    const unreadable = await render({ workbench: 'alpha' });
+    await settle();
+    expect(unreadable.textContent).toContain('Skill source records cannot be read');
+    expect(unreadable.textContent).toContain('The skill source records are not valid JSON.');
+  });
+
 });

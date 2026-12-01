@@ -530,6 +530,46 @@ Pi 在用户提交时创建 steer 和 follow-up 的消息对象，两者要等�
   that the file would only grow, and a reused id would inherit a stranger's
   metadata.
 
+## GitHub 技能导入与来源追踪
+
+`github-skill-source.ts` 拥有地址解析、隔离浅克隆、仓库内技能发现，以及按需检出单个技能目录；`skill-sources-store.ts` 拥有 `skill-sources.json` 的读写；`import-routes.ts` 只做编排：`import.scanGithubSkills` 把工作区保存在扫描表里，`import.runSkills` 复制勾选的目录，`import.checkSkillUpdates` 与 `import.updateSkillFromSource` 走来源记录。`skills-store.ts` 读取来源记录拼出 `ManagedSkillView.origin`，删技能时同步清理记录。
+
+必须保持：
+
+- 只有 `https://github.com/<owner>/<repo>` 能成为克隆地址。解析后再用 `new URL` 复核协议、主机、凭据、查询串和 pathname，任何一项不同就拒绝。
+- 子进程只经 `execFile` 启动，固定注入禁用系统配置、凭据助手、hooks、符号链接、LFS smudge 与子模块的环境，永远不经过 shell。
+- 发现阶段只认 `ls-tree` 中的普通文件（`100644`/`100755`）；符号链接与子模块不进入候选，也不会被复制。
+- `.claude-plugin/marketplace.json` 优先，但它只能展开同仓相对路径；其他来源记一条 warning 后跳过，不阻塞同仓条目。清单无效或没有解析出仓库内技能时回退到递归扫描。
+- 临时工作区只属于一个 `scanId`，绑客户端、绑项目目录、10 分钟过期；最多 8 个活跃远端扫描，启动时清理 1 小时以上的孤儿目录，关闭时全部删除。
+- `skill-sources.json` 不存在是有效空集，损坏（非法 JSON、未知版本、符号链接、无权限）是 `unreadable`：列表仍正常返回，`SkillSettingsSnapshot.sourcesStatus` 透传该状态，写入直接抛错，绝不覆盖原文件。
+- 用户分区与 `projects[<realpath>]` 分区互不共享键，同一个 slug 在两个项目下各有自己的记录。
+- 更新采用 `.update-<uuid>` 暂存 + `.backup-<uuid>` 交换；替换失败或来源记录写入失败都会把原目录移回，用户仍能打开旧版本。
+- 单个仓库检查失败只影响它自己的条目；`checkSkillUpdates` 仍然返回其他仓库的结果。
+
+### 为什么客户端只传不透明 id 而不是仓库路径
+
+扫描时服务端把每个候选的真实仓库路径留在扫描表里，客户端只拿到 `scanId:index`。如果客户端回传路径，读写边界就得在路由层再归一化一次，任何遗漏都会把复制范围带出仓库。现在路径的唯一来源是服务端自己解析的 `ls-tree` 结果。
+
+### 为什么先浅克隆再按需检出
+
+`git clone --depth 1 --filter=blob:none --no-checkout` 只拉提交与目录树，勾选后才用一次 `sparse-checkout set --no-cone` 加 `checkout --force` 批量取所选技能的文件。另一种做法是每次 `git show` 读单个文件，但大仓库要起几十个子进程；批量检出只起两次。
+
+### 为什么超时是 45 秒与 15 秒
+
+前端 WS 请求 60 秒超时。克隆与检出的硬顶设为 45 秒，`ls-remote` / `ls-tree` / `rev-parse` 设为 15 秒，服务端一定先于前端放弃并返回可读错误，不会让连接超时被当成断线重连。`--depth` 在本地 transport 下会被 git 忽略，测试注入的 transport 因此只能验证发现逻辑，不能验证协议行为。
+
+### 为什么 marketplace 只展开同仓相对路径
+
+外部插件条目可能是另一个仓库、npm 包或 URL。跨站下载会把一次用户点击变成对任意主机的请求，也会让来源记录无法用一个 `repository` 表达。跳过后给出 warning，同仓的其他插件照常显示。
+
+### 为什么根目录技能只复制 SKILL.md
+
+如果候选的仓库目录是 `.`，整棵仓库会被复制进技能目录，包括 `.git` 与无关源码，很快就超过 16 MiB 限制。根技能因此只取单个 `SKILL.md`，其他候选复制自己的目录，符号链接与超限文件仍由 `copyTree` 拦截。
+
+### 为什么来源记录用双分区而不是一个键前缀
+
+用户级技能和每个项目的 `.pi/skills` 都可以有 `review`。单分区加前缀只能避免字符串碰撞，删除项目时仍要扫描全表；分区让查找、删除和损坏判定都局限在一个项目内。目录用 realpath 作键，项目的不同写法或符号链接不会产生第二份记录。
+
 ## Tests
 
 `server/lib/pi/*.test.{ts,js}` covers the state derivation, settings overrides, host
