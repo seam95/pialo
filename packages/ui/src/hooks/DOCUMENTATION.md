@@ -161,3 +161,16 @@ An empty list reads as "nothing available" and leaves a restored walkthrough pic
 ### Why one clock drives every live readout
 
 Each indicator with its own timer drew on its own schedule, and a page with many indicators produced a frame for each. One clock puts them in the same frames: a spinner beat every 250 ms, and one second for counters and blinks.
+
+
+### Why popup previews register a dismiss layer
+
+An image or diagram preview can open over a dialog or another preview. Each open preview pushes a dismiss callback, and one Escape listener closes only the newest; the shortcut handler stands aside while any layer is open. A handler per preview would close every layer at once, and a dialog-level listener would act on the page underneath.
+
+### Why the markdown tool popup is owned by a host component
+
+`MarkdownRendererToolPopupHost` renders its child with the popup handler and mounts `ToolOutputDialog` only after a preview was asked for. Markdown surfaces outside the transcript, such as the Files preview, get the same viewer without importing the dialog into the startup graph.
+
+### Why auto-cleanup listens for interaction
+
+The retention interval is measured in days of use. A page that nobody touches, or one in a hidden window, must not spend a day of that budget, so the hook starts a run only at startup or on a pointer, key or wheel event after the cooldown.

@@ -1,4 +1,5 @@
 import type { Theme } from '@/types/theme';
+import { prepareExportFontCss } from '@/lib/fontLoader';
 
 export const MESSAGE_IMAGE_EXPORT_EXCLUDE_ATTRIBUTE = 'data-message-image-export-exclude';
 
@@ -29,7 +30,12 @@ const isPainted = (element: HTMLElement, root: HTMLElement): boolean => {
     return true;
 };
 
-export const widenMessageImageExportOverflow = (root: HTMLElement): { left: number; right: number } => {
+export interface MessageImageExportOverflow {
+    left: number;
+    right: number;
+}
+
+export const widenMessageImageExportOverflow = (root: HTMLElement): MessageImageExportOverflow => {
     const content = root.getBoundingClientRect();
     const elements = Array.from(root.querySelectorAll<HTMLElement>('*')).filter(element => isPainted(element, root));
     const overflowing = elements.filter(element => {
@@ -157,16 +163,21 @@ export const saveMessageImageExport = async ({ source, width, fileName }: {
         wrapper.appendChild(clone);
         document.body.appendChild(wrapper);
         if (width) fitMessageImageExportLayout(wrapper, clone, width);
+        const fontEmbedCSS = await prepareExportFontCss(clone).catch(() => '');
         const bounds = wrapper.getBoundingClientRect();
         const canvasWidth = Math.ceil(bounds.width);
         const canvasHeight = Math.ceil(bounds.height);
-        const dataUrl = await toPng(wrapper, {
+        const pngOptions = {
             quality: 1,
             width: canvasWidth,
             height: canvasHeight,
             pixelRatio: resolveMessageImageExportPixelRatio(canvasWidth, canvasHeight),
             backgroundColor,
-        });
+        };
+        if (fontEmbedCSS) {
+            Object.assign(pngOptions, { fontEmbedCSS });
+        }
+        const dataUrl = await toPng(wrapper, pngOptions);
         return await deliverMessageImage(dataUrl, fileName);
     } finally {
         wrapper?.remove();

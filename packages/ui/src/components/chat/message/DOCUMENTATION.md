@@ -157,3 +157,20 @@ native deep links. Web copies its own address.
 
 A chat preview's column is too narrow for side-by-side content. Dynamic layout
 therefore resolves to unified, matching the walkthrough.
+
+
+## Web fonts in an exported message image
+
+### Ownership
+
+`lib/fontLoader.ts` prepares the export stylesheet: it waits for the document's font faces under a deadline and collects the `@font-face` rules whose families the exported node actually uses. A face the app loaded through the FontFace API is recorded when it loads, because the API exposes no source URL afterwards. `imageExport.ts` passes that CSS to `html-to-image` as `fontEmbedCSS` instead of letting the library walk every stylesheet.
+
+### Invariants
+
+- Font preparation never blocks the screenshot past its deadline; a timeout or failure exports with the fonts that are available.
+- Only rules used by the exported subtree are inlined, and all copies are deduplicated by rule text. A stylesheet rule wins over a recorded FontFace rule for the same family and weight.
+- A font rule in a nested group rule is found, and a cross-origin stylesheet that throws on `cssRules` is skipped.
+
+### Why the rules are collected instead of letting the library fetch every font
+
+The library's default pass reads every stylesheet and fetches every font it finds, so an unrelated CDN face could delay or fail the export. The exported message uses a few families, and naming them keeps the screenshot faithful without the extra requests.

@@ -4,6 +4,9 @@ import type { Processor } from 'unified';
 import type { Tokenizer, Construct, Code, State } from 'micromark-util-types';
 import type { Extension } from 'mdast-util-from-markdown';
 import type {} from 'remark-parse';
+import { collapseBlankLinesInBracketMath } from './mathBlocks';
+
+export const prepareMathMarkdown = (source: string): string => collapseBlankLinesInBracketMath(source);
 
 declare module 'micromark-util-types' {
   interface TokenTypeMap {

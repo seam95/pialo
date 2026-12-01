@@ -7,7 +7,7 @@ import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
 import { useUIStore } from '@/stores/useUIStore';
 import { useSessionUIStore } from './session-ui-store';
 import { replaceGlobalSessionStatusById } from './global-session-status';
-import { buildSessionRetentionCandidates, inWorkKeepsSessions, isSessionKeptByUser, runSessionRetentionCleanup, useSessionRetentionRunStore } from './session-retention';
+import { buildSessionRetentionCandidates, inWorkKeepsSessions, isSessionKeptByUser, recordSessionRetentionUse, runSessionRetentionCleanup, sessionRetentionCutoffTime, SESSION_RETENTION_USAGE_KEY, useSessionRetentionRunStore } from './session-retention';
 
 const now = Date.now();
 const day = 86_400_000;
@@ -195,5 +195,60 @@ describe('retention execution', () => {
     const archive = spyOn(sessionActions, 'archiveSession').mockResolvedValue(true);
     expect((await runSessionRetentionCleanup({ force: true })).completedIds).toEqual(['old']);
     expect(archive.mock.calls).toEqual([['old', 'retention-test']]);
+  });
+});
+
+describe('retention by active-use days', () => {
+  const base = 1_800_000_000_000;
+  beforeEach(() => { localStorage.removeItem(SESSION_RETENTION_USAGE_KEY); });
+
+  test('each automatic run counts one day and a long gap is kept as an absence', () => {
+    const first = recordSessionRetentionUse(base, 30);
+    expect(first.runs).toEqual([base]);
+    const second = recordSessionRetentionUse(base + day, 30);
+    expect(second.runs).toEqual([base, base + day]);
+    const third = recordSessionRetentionUse(base + 6 * day, 30);
+    expect(third.absences).toEqual([{ start: base + day, end: base + 6 * day }]);
+  });
+
+  test('the cutoff is the run the configured number of active days back', () => {
+    const usage = { runs: [base - 40 * day, base - 30 * day, base - 20 * day], absences: [] };
+    expect(sessionRetentionCutoffTime({ usage, cutoffDays: 1, now: base })).toBe(base - 30 * day);
+    expect(sessionRetentionCutoffTime({ usage, cutoffDays: 2, now: base })).toBe(base - 40 * day);
+  });
+
+  test('with fewer runs than the period, recorded absences do not count as elapsed days', () => {
+    const usage = { runs: [base - 2 * day], absences: [{ start: base - 20 * day, end: base - 10 * day }] };
+    expect(sessionRetentionCutoffTime({ usage, cutoffDays: 30, now: base })).toBe(base - 40 * day);
+  });
+
+  test('a run merges the absences another tab recorded', () => {
+    localStorage.setItem(SESSION_RETENTION_USAGE_KEY, JSON.stringify({
+      runs: [base - 40 * day],
+      absences: [{ start: base - 20 * day, end: base - 15 * day }],
+    }));
+    const usage = recordSessionRetentionUse(base, 10);
+    expect(usage.runs).toEqual([base - 40 * day, base]);
+    expect(usage.absences).toEqual([{ start: base - 40 * day, end: base }]);
+    expect(JSON.parse(localStorage.getItem(SESSION_RETENTION_USAGE_KEY) ?? '{}')).toEqual(usage);
+  });
+
+  test('a run drops absences that ended before the cutoff', () => {
+    localStorage.setItem(SESSION_RETENTION_USAGE_KEY, JSON.stringify({
+      runs: [base - 40 * day, base - day],
+      absences: [{ start: base - 100 * day, end: base - 95 * day }],
+    }));
+    const usage = recordSessionRetentionUse(base, 10);
+    expect(usage.runs).toEqual([base - 40 * day, base - day, base]);
+    expect(usage.absences).toEqual([]);
+  });
+
+  test('a session inside the absence-extended window stays, and one outside it goes', () => {
+    const sessions = [session('kept', { time: { created: base - 45 * day, updated: base - 45 * day } }), session('gone', { time: { created: base - 60 * day, updated: base - 60 * day } })];
+    expect(buildSessionRetentionCandidates({
+      sessions: [...recent.map((item) => ({ ...item, time: { created: base - day, updated: base - day } })), ...sessions],
+      currentSessionId: null, cutoffDays: 30, activeSessionIds: new Set(), now: base,
+      cutoffTime: base - 50 * day,
+    })).toEqual(['gone']);
   });
 });

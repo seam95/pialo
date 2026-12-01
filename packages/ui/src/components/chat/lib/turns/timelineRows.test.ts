@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { AssistantMessage, Part, TextPart, ToolPart } from '@/lib/pi/model';
 import { answerChunkCuts } from './answerChunks';
+import { bracketMathBlocks } from '@/components/chat/markdown/mathBlocks';
 import { projectTurnRecords } from './projectTurnRecords';
 import { attachSyntheticContext } from '../attachSyntheticContext';
 import { foldedDividerKey } from './foldedReplyDividers';
@@ -97,6 +98,16 @@ describe('answerChunkCuts', () => {
         const cuts = answerChunkCuts(text);
         expect(cuts.length).toBeGreaterThan(0);
         for (const cut of cuts) expect(text.slice(cut).startsWith('Paragraph ')).toBe(true);
+    });
+
+    test('never cuts inside a bracket formula that holds a blank line', () => {
+        const formula = `\\[\n\\begin{aligned}\n${'a &= b\n'.repeat(20)}\n${'c &= d\n'.repeat(20)}\\end{aligned}\n\\]\n\n`;
+        const text = `${longAnswer}${formula}${longAnswer}`;
+        const blocks = bracketMathBlocks(text);
+        expect(blocks).toHaveLength(1);
+        const cuts = answerChunkCuts(text);
+        expect(cuts.length).toBeGreaterThan(1);
+        for (const cut of cuts) expect(cut <= blocks[0].start || cut >= blocks[0].end).toBe(true);
     });
 
     test('leaves a text with footnotes or link definitions whole', () => {

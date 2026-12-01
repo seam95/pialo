@@ -10,6 +10,7 @@ import { useMenuWindowDismiss } from "./menu-window-dismiss";
 import { dropdownMenuItemClass, dropdownMenuPopupClass, dropdownMenuSeparatorClass, dropdownMenuSubTriggerClass } from "./dropdown-menu.styles";
 import { GlassRedrawGuard } from "./glass-redraw-guard"
 import { PopupOverlayScrollbar } from "./AttachedOverlayScrollbar"
+import { usePopupScroller } from "./popup-scroller-ref"
 
 type AsChildProps = { asChild?: boolean };
 type AsChildRenderProps = {
@@ -168,20 +169,23 @@ function DropdownMenuContent({
   const portalContext = React.useContext(DropdownPortalContext);
   void onCloseAutoFocus
   const morphHeight = useHeightMorphRef();
+  const { ref: popupScrollerRef } = usePopupScroller();
   const [popup, setPopup] = React.useState<HTMLDivElement | null>(null);
   const setPopupRef = React.useCallback((node: HTMLDivElement | null) => {
     morphHeight(node);
+    popupScrollerRef(node);
     setPopup(node);
     const cleanup = typeof ref === 'function' ? ref(node) : undefined;
     if (ref && typeof ref !== 'function') ref.current = node;
     return () => {
       morphHeight(null);
+      popupScrollerRef(null);
       setPopup(null);
       if (typeof cleanup === 'function') cleanup();
       else if (typeof ref === 'function') ref(null);
       else if (ref) ref.current = null;
     };
-  }, [morphHeight, ref]);
+  }, [morphHeight, popupScrollerRef, ref]);
 
   const handleKeyDown: NonNullable<React.ComponentProps<typeof BaseMenu.Popup>['onKeyDown']> = (event) => {
     onKeyDown?.(event);
@@ -364,7 +368,7 @@ function DropdownMenuSubContent({
   ...props
 }: Omit<React.ComponentProps<typeof BaseMenu.Popup>, 'ref'>) {
   const portalContext = React.useContext(DropdownPortalContext);
-  const [popup, setPopup] = React.useState<HTMLDivElement | null>(null);
+  const { scroller, ref: popupScrollerRef } = usePopupScroller();
   const handleKeyDown: NonNullable<React.ComponentProps<typeof BaseMenu.Popup>['onKeyDown']> = (event) => {
     onKeyDown?.(event);
     handleDropdownNavigationKey(event, (navigationKey) => {
@@ -380,7 +384,7 @@ function DropdownMenuSubContent({
     <BaseMenu.Portal className="contents" container={portalContext?.portalContainer || undefined}>
       <BaseMenu.Positioner className="z-50">
         <BaseMenu.Popup
-          ref={setPopup}
+          ref={popupScrollerRef}
           data-slot="dropdown-menu-sub-content"
           style={{
             color: 'var(--surface-elevated-foreground)',
@@ -396,7 +400,7 @@ function DropdownMenuSubContent({
           {children}
           <GlassRedrawGuard />
         </BaseMenu.Popup>
-        <PopupOverlayScrollbar scroller={popup} />
+        <PopupOverlayScrollbar scroller={scroller} />
       </BaseMenu.Positioner>
     </BaseMenu.Portal>
   )

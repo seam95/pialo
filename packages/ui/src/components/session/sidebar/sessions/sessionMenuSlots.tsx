@@ -8,6 +8,8 @@ import {
   DropdownMenuSubTrigger,
 } from '@/components/ui/dropdown-menu';
 import { dropdownMenuItemClass, dropdownMenuPopupClass, dropdownMenuSeparatorClass, dropdownMenuSubTriggerClass } from '@/components/ui/dropdown-menu.styles';
+import { PopupOverlayScrollbar } from '@/components/ui/AttachedOverlayScrollbar';
+import { usePopupScroller } from '@/components/ui/popup-scroller-ref';
 import { Icon } from '@/components/icon/Icon';
 import { cn } from '@/lib/utils';
 
@@ -41,21 +43,26 @@ export const contextSessionMenuSlots: SessionMenuSlots = {
       <Icon name="arrow-right-s" className="ms-auto size-3.5" />
     </ContextMenu.SubmenuTrigger>
   ),
-  SubContent: ({ className, children, ...props }: React.ComponentProps<typeof ContextMenu.Popup>) => (
-    <ContextMenu.Portal>
-      <ContextMenu.Positioner className="app-region-no-drag z-50">
-        <ContextMenu.Popup
-          data-slot="dropdown-menu-sub-content"
-          style={{
-            backgroundColor: 'var(--surface-elevated)',
-            color: 'var(--surface-elevated-foreground)',
-          }}
-          className={cn(dropdownMenuPopupClass, className)}
-          {...props}
-        >
-          {children}
-        </ContextMenu.Popup>
-      </ContextMenu.Positioner>
-    </ContextMenu.Portal>
-  ),
+  SubContent: ({ className, children, ...props }: React.ComponentProps<typeof ContextMenu.Popup>) => {
+    const { scroller, ref } = usePopupScroller();
+    return (
+      <ContextMenu.Portal>
+        <ContextMenu.Positioner className="app-region-no-drag z-50">
+          <ContextMenu.Popup
+            ref={ref}
+            data-slot="dropdown-menu-sub-content"
+            style={{
+              backgroundColor: 'var(--surface-elevated)',
+              color: 'var(--surface-elevated-foreground)',
+            }}
+            className={cn(dropdownMenuPopupClass, 'overlay-scrollbar-target', className)}
+            {...props}
+          >
+            {children}
+          </ContextMenu.Popup>
+          <PopupOverlayScrollbar scroller={scroller} />
+        </ContextMenu.Positioner>
+      </ContextMenu.Portal>
+    );
+  },
 };

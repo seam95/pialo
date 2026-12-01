@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
+import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 
 import type { RuntimeAPIs, SettingsPayload } from '@/lib/api/types';
 import { registerRuntimeAPIs } from '@/contexts/runtimeAPIRegistry';
@@ -25,7 +25,7 @@ import {
   updateDesktopSettings,
   type SettingsSyncedDetail,
 } from './persistence';
-import { switchRuntimeEndpoint } from './runtime-switch';
+import { getRuntimeKey, switchRuntimeEndpoint } from './runtime-switch';
 
 type TestWindow = {
   __PIALO_HOME__?: string;
@@ -433,6 +433,9 @@ describe('updateDesktopSettings', () => {
 
     try {
       await syncDesktopSettings();
+      for (let attempt = 0; attempt < 40 && useI18nStore.getState().locale !== 'uk'; attempt += 1) {
+        await delay(25);
+      }
 
       expect(useI18nStore.getState().locale).toBe('uk');
       // The next launch paints in the restored language before the server answers.
@@ -441,6 +444,37 @@ describe('updateDesktopSettings', () => {
       expect(saves).toEqual([]);
     } finally {
       useI18nStore.getState().setLocale('en');
+      if (!hadWindowStorage) delete testWindow.localStorage;
+    }
+  });
+
+  test('keeps the active language when the restored language cannot load', async () => {
+    const testWindow = getWindow();
+    const hadWindowStorage = testWindow.localStorage !== undefined;
+    testWindow.localStorage ??= localStorage;
+    await useI18nStore.getState().setLocale('en');
+    localStorage.clear();
+    localStorage.setItem(LOCALE_STORAGE_KEY, JSON.stringify({ locale: 'en' }));
+    mock.module(new URL('./i18n/messages/ja.ts', import.meta.url).href, () => {
+      throw new Error('offline');
+    });
+    const logged = spyOn(console, 'error').mockImplementation(() => {});
+    registerSettingsApi(async () => ({}), async () => ({
+      settings: { locale: 'ja', draftStartersCraftGoalAdded: true, draftStartersScheduleTaskAdded: true },
+      source: 'web',
+    }));
+
+    try {
+      await syncDesktopSettings();
+      await delay(100);
+
+      expect(useI18nStore.getState().locale).toBe('en');
+      expect(JSON.parse(localStorage.getItem(LOCALE_STORAGE_KEY) ?? '{}')).toEqual({ locale: 'en' });
+      const mirror: { locale?: string } = JSON.parse(localStorage.getItem(getRuntimeSettingsMirrorStorageKey(getRuntimeKey())) ?? '{}');
+      expect(mirror.locale).toBeUndefined();
+    } finally {
+      logged.mockRestore();
+      mock.restore();
       if (!hadWindowStorage) delete testWindow.localStorage;
     }
   });

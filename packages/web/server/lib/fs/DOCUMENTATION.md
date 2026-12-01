@@ -290,3 +290,15 @@ The Git service validates a selected commit identity before planning or spawning
 - `routes.js` and the sibling modules it imports (`byte-range.js`, `workspace-file-names.js`, `content-search.js`, `../shared/guards.js`, `../git/redaction.js`, `../path-realpath-cache.js`) load with Node built-ins only: `routes.test.js` imports a copy of them in a bare Node process without `node_modules`, the way a packaged desktop build once failed to load them. A new sibling module goes into that test's copy list and takes its value guards from `../shared/guards.js` rather than from a dependency.
 - `GET /api/fs/list` may resolve symlinks with `realpath` to read directory contents, but the response `path` and each entry `path` must stay in the caller's requested path space (`path.join(requestedPath, name)`). Returning real paths breaks file-tree expansion for directories reached through workspace symlinks.
 - `POST /api/fs/upload` accepts one `application/octet-stream` body with `path` and optional `overwrite=true` query parameters. The body streams into a same-directory temp file with a 100 MiB default cap configurable through `PIALO_FS_UPLOAD_MAX_BYTES`; failed and oversized uploads clean up that temp file. An oversized body is rejected with `413` carrying `reason: 'too-large'` and the effective `maxBytes`, so a client can name the limit it hit. A path that resolves outside the workspace is rejected with `403` carrying `reason: 'outside-workspace'`. New files commit through an atomic no-replace link, existing files return `409` unless overwrite is explicit, directory targets are rejected, and the destination parent resolves before writing so uploads cannot escape through workspace symlinks.
+
+## Sandbox storage in the preview bridge
+
+### Invariants
+
+- A preview response gets the sandbox storage shim before its own scripts, followed by the existing eval bridge. UTF-16 pages are returned untouched, as before.
+- `SANDBOX_STORAGE_SOURCE` is byte-identical to `SANDBOX_STORAGE_SCRIPT` in `packages/ui/src/lib/sandboxStorage.ts`. `preview-bridge.test.js` compares the two sources, so a change to one without the other fails the test.
+- The injected script is ASCII, which keeps the latin1 insertion byte-preserving for every ASCII-compatible page encoding.
+
+### Why the copy lives here
+
+The bridge runs in the server process, and the UI module carries React-era imports the server build must not pull in. A test on the exported source string keeps the two copies in step.

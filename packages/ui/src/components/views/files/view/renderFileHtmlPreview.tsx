@@ -1,6 +1,7 @@
 import { type useFileAssets } from './useFileAssets';
 import { type useFileTabs } from './useFileTabs';
 import { useI18n } from '@/lib/i18n';
+import { injectSandboxStorage } from '@/lib/sandboxStorage';
 
 export function renderFileHtmlPreview({ fileAssets, tabs, t }: {
   fileAssets: Pick<ReturnType<typeof useFileAssets>, 'htmlPreview' | 'htmlPreviewFrameRef'>;
@@ -27,7 +28,7 @@ export function renderFileHtmlPreview({ fileAssets, tabs, t }: {
               <iframe
                 ref={htmlPreviewFrameRef}
                 src={htmlPreview.status === 'ready' && !htmlPreview.html ? htmlPreview.url : undefined}
-                srcDoc={htmlPreview.status === 'ready' ? htmlPreview.html : undefined}
+                srcDoc={htmlPreview.status === 'ready' && htmlPreview.html ? injectSandboxStorage(htmlPreview.html) : undefined}
                 className="w-full h-full border-none"
                 sandbox="allow-scripts allow-forms allow-popups allow-modals allow-downloads"
                 title={t('filesView.editor.htmlPreviewTitle')}

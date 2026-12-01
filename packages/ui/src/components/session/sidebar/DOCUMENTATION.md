@@ -1643,3 +1643,15 @@ anchored like a session doing so. A hidden list (the phone's while projects
 are reordered) keeps nothing. The sidebar never scrolled to a session the
 user opened or created, and still does not; the phone's drawer brings its
 row into view after the anchor (`scrollRequest`).
+
+
+## Nested folders
+
+### Invariants
+
+- A child folder's row sits one indentation level deeper than its parent folder's row. Its sessions and worktrees take the row's depth plus one.
+- A folder row shows its own name. The parent path is not printed beside it.
+
+### Why the depth comes from the folder tree
+
+The row model renders folders before their children, so passing the parent's depth down the recursion keeps every row's indent in one place. Building the label from the parent name made a deep tree read as a path instead of a tree, and duplicated a name the row above already shows.

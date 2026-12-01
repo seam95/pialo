@@ -4,6 +4,7 @@ import { DirectionProvider } from '@base-ui/react/direction-provider';
 import { useI18nStore, formatMessage, type I18nKey, type I18nParams } from './store';
 import { I18nContext, type I18nContextValue } from './react-context';
 import { getLocaleDirection, LOCALE_LABEL_KEYS, LOCALES } from './runtime';
+import { applyAppearanceLocaleAttributes } from '@/lib/settings/appearanceLocale';
 import { invokeDesktop } from '../desktop';
 
 export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -13,12 +14,8 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const direction = getLocaleDirection(locale);
 
   React.useEffect(() => {
-    if (typeof document === 'undefined') {
-      return;
-    }
-    document.documentElement.lang = locale;
-    document.documentElement.dir = direction;
-  }, [direction, locale]);
+    applyAppearanceLocaleAttributes(locale);
+  }, [locale]);
 
   React.useEffect(() => {
     invokeDesktop('desktop_set_locale', { locale }).catch((error) => {

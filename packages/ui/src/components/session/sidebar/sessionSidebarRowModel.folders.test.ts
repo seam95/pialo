@@ -160,6 +160,23 @@ describe('sidebar subsession disclosure', () => {
   });
 });
 
+describe('sidebar folder nesting', () => {
+  test('a child folder takes one more indent and keeps its own name', () => {
+    const model = build({
+      foldersMap: { '/repo': [
+        { id: 'parent', name: 'Parent', createdAt: 1, sessionIds: ['root'] },
+        { id: 'child', name: 'Child', parentId: 'parent', createdAt: 1, sessionIds: ['nested'] },
+      ] },
+      sections: [{ project: { id: 'p', normalizedPath: '/repo' }, groups: [rootGroup([node('root'), node('nested'), node('wt', '/wt')])] }],
+      authoritativeSections: [{ project: { id: 'p', normalizedPath: '/repo' }, groups: [rootGroup([node('root'), node('nested'), node('wt', '/wt')])] }],
+    });
+    const folders = model.rows.filter((row) => row.kind === 'folder-header');
+    expect(folders.map((row) => [row.displayName, row.depth])).toEqual([['Parent', 0], ['Child', 1]]);
+    expect(sessionRow(model, 'root').depth).toBe(1);
+    expect(sessionRow(model, 'nested').depth).toBe(2);
+  });
+});
+
 describe('sidebar folder members', () => {
   test('a session a section took still counts, so the folder keeps its collapse', () => {
     const model = build({ movedSessionIds: new Set(['root']), collapsedFolders: new Set(['f']) });

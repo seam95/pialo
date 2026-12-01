@@ -494,3 +494,19 @@ test('a selection across two separate documents stays native', () => {
   const second = render('<p>Another one.</p>');
   expect(getMarkdownSelectionText(selectionOf(textIn(first, 'p'), 0, textIn(second, 'p'), 3))).toBeNull();
 });
+
+test('a user prompt keeps its sample fence as source while an answer draws it', async () => {
+  const { loadProgramCheck } = await import('../uiBlocks/taggedBlocks');
+  const { renderMarkdownForExport } = await import('./renderMarkdownForExport');
+  await loadProgramCheck();
+  const source = 'Try this:\n\n```\nroot = Stack([a])\na = Text("x")\n```';
+  const answer = await renderMarkdownForExport(source, { purpose: 'image' });
+  for (let attempt = 0; attempt < 40 && !answer.querySelector('[data-tr-ui-block]'); attempt += 1) {
+    await Promise.resolve();
+  }
+  expect(answer.querySelector('[data-tr-ui-block]')).not.toBeNull();
+
+  const prompt = await renderMarkdownForExport(source, { purpose: 'image', prompt: true });
+  expect(prompt.querySelector('[data-tr-ui-block]')).toBeNull();
+  expect(prompt.querySelector('pre code')?.textContent).toContain('root = Stack');
+});

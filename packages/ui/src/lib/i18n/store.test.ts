@@ -1,6 +1,24 @@
-import { beforeEach, describe, expect, test } from 'bun:test';
-import { DEFAULT_LOCALE, type Locale } from './runtime';
+import { beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
+import { Window } from 'happy-dom';
+import { DEFAULT_LOCALE, LOCALE_STORAGE_KEY, type Locale } from './runtime';
 import { resetI18nDictionaryCacheForTests, useI18nStore } from './store';
+
+const withWindowStorage = async (run: () => Promise<void>) => {
+  const dom = new Window({ url: 'http://localhost/' });
+  const windowDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const storageDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'window', { configurable: true, writable: true, value: dom });
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, writable: true, value: dom.localStorage });
+  try {
+    await run();
+  } finally {
+    if (windowDescriptor) Object.defineProperty(globalThis, 'window', windowDescriptor);
+    else Reflect.deleteProperty(globalThis, 'window');
+    if (storageDescriptor) Object.defineProperty(globalThis, 'localStorage', storageDescriptor);
+    else Reflect.deleteProperty(globalThis, 'localStorage');
+    dom.happyDOM.close();
+  }
+};
 
 const defaultDictionary = useI18nStore.getState().dictionary;
 
@@ -41,6 +59,38 @@ describe('i18n store', () => {
     } finally {
       resetStore();
     }
+  });
+
+  test('writes the saved preference only after the dictionary arrives', async () => {
+    await withWindowStorage(async () => {
+      localStorage.clear();
+      expect(await useI18nStore.getState().setLocale('de')).toBe(true);
+      expect(JSON.parse(localStorage.getItem(LOCALE_STORAGE_KEY) ?? '{}')).toEqual({ locale: 'de' });
+      resetStore();
+    });
+  });
+
+  test('keeps the active language and saved preference when the target dictionary fails', async () => {
+    await withWindowStorage(async () => {
+      localStorage.setItem(LOCALE_STORAGE_KEY, JSON.stringify({ locale: 'en' }));
+      mock.module(new URL('./messages/ja.ts', import.meta.url).href, () => {
+        throw new Error('offline');
+      });
+      const logged = spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        const applied = await useI18nStore.getState().setLocale('ja');
+
+        expect(applied).toBe(false);
+        expect(useI18nStore.getState().locale).toBe(DEFAULT_LOCALE);
+        expect(useI18nStore.getState().dictionary).toBe(defaultDictionary);
+        expect(useI18nStore.getState().loadingLocale).toBeNull();
+        expect(JSON.parse(localStorage.getItem(LOCALE_STORAGE_KEY) ?? '{}')).toEqual({ locale: 'en' });
+      } finally {
+        logged.mockRestore();
+        mock.restore();
+        localStorage.clear();
+      }
+    });
   });
 
   test('loads the french dictionary', async () => {

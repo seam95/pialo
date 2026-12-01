@@ -188,3 +188,20 @@ An `svg` fence in the Files Markdown preview draws as an image (`MarkdownSvg`). 
 ### Why an image and not inline markup
 
 Inline markup needs a sanitizer, and the app has none for SVG: `rehype-sanitize` strips `svg`, and a hand-written allowlist would be code to keep current against new attack forms. An image load gives the same picture for the case asked for (a static diagram) with no sanitizer, at the cost that the figure does not inherit page fonts or `currentColor`.
+
+
+## Bracket formulas that contain a blank line
+
+### Ownership
+
+`mathBlocks.ts` finds `\[ ... \]` blocks whose closing marker ends a line. `prepareMathMarkdown` in `remarkMathCompatibility.ts` removes blank lines inside them before the renderer splits the answer into blocks, and `answerChunks.ts` refuses to cut inside one.
+
+### Invariants
+
+- A block formula that holds a blank line reaches the Markdown parser as one paragraph, so it renders as one display formula instead of two half formulas.
+- Only interior blank lines are collapsed. A blank line before the opening marker or after the closing marker still splits paragraphs, and `\[` that does not start a line stays prose.
+- Answer splitting never starts a piece between a formula's opening and closing markers.
+
+### Why the source is rewritten before parsing
+
+Micromark ends a paragraph at a blank line, and Streamdown splits an answer into blocks at paragraph boundaries before the math plugin runs. A parser extension cannot join blocks that were already split. Collapsing the interior blank line keeps the formula's meaning, since a blank line inside TeX math is a paragraph break the renderer cannot draw.

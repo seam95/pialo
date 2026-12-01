@@ -16,3 +16,60 @@ export function inlineRenderPageImages(html: string, images: ReadonlyMap<string,
     return quote ? `${quote}${url}${quote}` : `url(${url})`
   })
 }
+
+export const RENDER_PAGE_IMAGE_DEADLINE_MS = 30_000;
+
+export type RenderPageImageLoader = (
+  signal: AbortSignal,
+  onImage: (source: string, url: string) => void,
+) => Promise<void>;
+
+export type RenderPageImagesResult = {
+  images: Map<string, string>;
+  timedOut: boolean;
+  aborted: boolean;
+};
+
+export async function collectRenderPageImages({ load, signal, deadlineMs = RENDER_PAGE_IMAGE_DEADLINE_MS }: {
+  load: RenderPageImageLoader;
+  signal?: AbortSignal;
+  deadlineMs?: number;
+}): Promise<RenderPageImagesResult> {
+  const images = new Map<string, string>();
+  if (signal?.aborted) return { images, timedOut: false, aborted: true };
+
+  const work = new AbortController();
+  let finished = false;
+  let timedOut = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const deadline = new Promise<void>((resolve) => {
+    timer = setTimeout(() => {
+      timedOut = true;
+      work.abort();
+      resolve();
+    }, deadlineMs);
+  });
+  const stopped = new Promise<void>((resolve) => {
+    signal?.addEventListener('abort', () => {
+      work.abort();
+      resolve();
+    }, { once: true });
+  });
+
+  try {
+    await Promise.race([
+      load(work.signal, (source, url) => {
+        if (!finished) images.set(source, url);
+      }).catch(() => undefined),
+      deadline,
+      stopped,
+    ]);
+  } finally {
+    finished = true;
+    if (timer !== undefined) clearTimeout(timer);
+    work.abort();
+  }
+
+  return { images, timedOut, aborted: signal?.aborted === true };
+}

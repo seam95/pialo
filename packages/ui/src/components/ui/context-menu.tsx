@@ -11,6 +11,7 @@ import {
 import { Icon } from "@/components/icon/Icon";
 import { GlassRedrawGuard } from "./glass-redraw-guard"
 import { PopupOverlayScrollbar } from "./AttachedOverlayScrollbar";
+import { usePopupScroller } from "./popup-scroller-ref";
 import { handleDropdownNavigationKey } from "./dropdown-navigation";
 import { useMenuWindowDismiss } from "./menu-window-dismiss";
 import { openContextMenuFromKeyboard } from "./contextMenuKeyboard";
@@ -54,7 +55,7 @@ type ContentProps = {
 } & Omit<React.ComponentProps<typeof BaseContextMenu.Popup>, "ref">;
 
 function ContextMenuContent({ className, positionerClassName, children, style, onKeyDown, ...props }: ContentProps) {
-  const [popup, setPopup] = React.useState<HTMLDivElement | null>(null);
+  const { scroller, ref: popupScrollerRef } = usePopupScroller();
   const handleKeyDown: NonNullable<React.ComponentProps<typeof BaseContextMenu.Popup>["onKeyDown"]> = (event) => {
     onKeyDown?.(event);
     handleDropdownNavigationKey(event, (navigationKey) => {
@@ -70,7 +71,7 @@ function ContextMenuContent({ className, positionerClassName, children, style, o
     <BaseContextMenu.Portal>
       <BaseContextMenu.Positioner className={cn("app-region-no-drag z-50", positionerClassName)}>
         <BaseContextMenu.Popup
-          ref={setPopup}
+          ref={popupScrollerRef}
           data-slot="dropdown-menu-content"
           style={{
             color: "var(--surface-elevated-foreground)",
@@ -83,7 +84,7 @@ function ContextMenuContent({ className, positionerClassName, children, style, o
           {children}
           <GlassRedrawGuard />
         </BaseContextMenu.Popup>
-        <PopupOverlayScrollbar scroller={popup} />
+        <PopupOverlayScrollbar scroller={scroller} />
       </BaseContextMenu.Positioner>
     </BaseContextMenu.Portal>
   );
@@ -109,21 +110,24 @@ function ContextMenuSubTrigger({ className, children, ...props }: React.Componen
 }
 
 function ContextMenuSubContent({ className, children, style, ...props }: React.ComponentProps<typeof BaseContextMenu.Popup>) {
+  const { scroller, ref: popupScrollerRef } = usePopupScroller();
   return (
     <BaseContextMenu.Portal>
       <BaseContextMenu.Positioner className="app-region-no-drag z-50">
         <BaseContextMenu.Popup
+          ref={popupScrollerRef}
           data-slot="dropdown-menu-sub-content"
           style={{
             color: "var(--surface-elevated-foreground)",
             ...style,
           }}
-          className={cn(dropdownMenuPopupClass, className)}
+          className={cn(dropdownMenuPopupClass, "overlay-scrollbar-target", className)}
           {...props}
         >
           {children}
           <GlassRedrawGuard />
         </BaseContextMenu.Popup>
+        <PopupOverlayScrollbar scroller={scroller} />
       </BaseContextMenu.Positioner>
     </BaseContextMenu.Portal>
   );

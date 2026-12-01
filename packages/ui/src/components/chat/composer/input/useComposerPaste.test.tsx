@@ -56,7 +56,8 @@ describe('composer large paste', () => {
 
     const renderHook = async (behavior: 'ask' | 'attach' | 'inline') => {
         const gesture = new LargeTextPasteGesture();
-        const pasteRef: { current: ReturnType<typeof useComposerPaste> | null } = { current: null };
+        // SAFETY: the hook result is assigned during the render below, before the accessor runs.
+        const pasteRef = { current: null as ReturnType<typeof useComposerPaste> | null };
         const dependencies = asDependencies({
             sessionScope: {
                 inputMode: 'normal',
@@ -113,15 +114,19 @@ describe('composer large paste', () => {
         };
     };
 
-    const asPasteEvent = (value: unknown): ClipboardEvent => {
-        // SAFETY: the hook reads clipboardData and preventDefault only; a clipboard is the system edge here.
-        return value as ClipboardEvent;
+    const pasteEvent = (text: string) => {
+        const clipboardData = new browser.DataTransfer();
+        clipboardData.setData('text/plain', text);
+        return new browser.ClipboardEvent('paste', { clipboardData });
     };
 
-    const pasteEvent = (text: string) => asPasteEvent({
-        clipboardData: { getData: () => text, files: [], items: [] },
-        preventDefault: () => {},
-    });
+    const callHandlePaste = async (
+        handle: (event: ClipboardEvent) => Promise<void>,
+        event: unknown,
+    ) => {
+        // SAFETY: happy-dom's ClipboardEvent is the clipboard the hook reads in a browser; only its class identity differs.
+        await handle(event as ClipboardEvent);
+    };
 
     beforeEach(() => {
         browser = new Window();
@@ -147,7 +152,7 @@ describe('composer large paste', () => {
 
     test('attaching a large paste puts the citation where the paste happened, not where focus went', async () => {
         const hook = await renderHook('ask');
-        await act(async () => hook.paste().handlePaste(pasteEvent(largePaste)));
+        await act(async () => callHandlePaste(hook.paste().handlePaste, pasteEvent(largePaste)));
         expect(offers).toHaveLength(1);
 
         editor.selection = { start: 0, end: 0 };
@@ -161,7 +166,7 @@ describe('composer large paste', () => {
 
     test('keeping the text inline inserts it at the paste point as well', async () => {
         const hook = await renderHook('ask');
-        await act(async () => hook.paste().handlePaste(pasteEvent(largePaste)));
+        await act(async () => callHandlePaste(hook.paste().handlePaste, pasteEvent(largePaste)));
 
         editor.selection = { start: 0, end: 0 };
         await act(async () => offers[0].resolve('inline', true));

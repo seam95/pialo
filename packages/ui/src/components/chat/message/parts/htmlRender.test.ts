@@ -133,7 +133,8 @@ describe('buildHtmlRenderDocument', () => {
         const document = buildHtmlRenderDocument('<p>a</p>', theme);
         const scripts = [...document.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)]
             .filter((match) => !match[0].startsWith('<script type="application/json"'));
-        expect(scripts).toHaveLength(3);
+        expect(scripts).toHaveLength(4);
+        expect(scripts[0]?.[0].startsWith('<script data-pialo-sandbox-storage>')).toBe(true);
         const failures = scripts.flatMap((script) => {
             try {
                 new Script(script[1] ?? '');
@@ -166,7 +167,7 @@ describe('answer state', () => {
         const start = document.indexOf('<script type="application/json" id="tr-html-render-answer">');
         const json = document.slice(document.indexOf('>', start) + 1, document.indexOf('</script>', start));
         expect(JSON.parse(json)).toEqual({ waiting: false, answer: { note: '</script><script>alert(1)</script>' }, declineLabel: 'Decline' });
-        expect(document.match(/<\/script>/g)?.length).toBe(4);
+        expect(document.match(/<\/script>/g)?.length).toBe(5);
     });
 
     test('starts a page as not waiting unless told', () => {

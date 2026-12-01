@@ -4,7 +4,7 @@ import { sanitizeStarterRefs, type DraftStarterRef } from '@/lib/draftStarters';
 import { getFilesViewShowGitignored, setFilesViewShowGitignored } from '@/lib/filesViewShowGitignored';
 import { UI_FONT_WEIGHT_OPTIONS, isMonoFontOption, isUiFontOption, type MonoFontOption, type UiFontOption } from '@/lib/fontOptions';
 import { LOCALES } from '@/lib/i18n/runtime';
-import { useI18nStore } from '@/lib/i18n/store';
+import { activeAppearanceLocale, applyAppearanceLocale } from '@/lib/settings/appearanceLocale';
 import { isInputHistoryLimit, isInputHistoryScope, type InputHistoryScope } from '@/lib/inputHistoryScope';
 import { useInputHistoryStore } from '@/stores/useInputHistoryStore';
 import { normalizeMobileKeyboardMode } from '@/lib/mobileKeyboardMode';
@@ -164,8 +164,8 @@ export const SETTINGS_REGISTRY = {
     scope: 'profile',
     parse: parseOneOf(LOCALES),
     ui: {
-      read: () => useI18nStore.getState().locale,
-      write: (value) => useI18nStore.getState().setLocale(value),
+      read: () => activeAppearanceLocale(),
+      write: (value) => { void applyAppearanceLocale(value); },
       autoSave: false,
     },
   }),

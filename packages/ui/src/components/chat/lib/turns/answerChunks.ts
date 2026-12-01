@@ -1,4 +1,5 @@
 import { parseMarkdownIntoBlocks } from 'streamdown';
+import { bracketMathBlocks } from '@/components/chat/markdown/mathBlocks';
 
 const ANSWER_CHUNK_MIN_LENGTH = 3000;
 
@@ -21,13 +22,16 @@ export const answerChunkCuts = (text: string): readonly number[] => {
     const cached = cache.get(text);
     if (cached) return cached;
 
+    const mathBlocks = bracketMathBlocks(text);
+    const insideMath = (offset: number): boolean => mathBlocks.some((block) => offset > block.start && offset < block.end);
     const cuts: number[] = [];
     let offset = 0;
     let chunkStart = 0;
     for (const block of parseMarkdownIntoBlocks(text)) {
         if (offset - chunkStart >= ANSWER_CHUNK_TARGET_LENGTH
             && text.length - offset >= ANSWER_CHUNK_TARGET_LENGTH / 2
-            && startsWithParagraphOrHeading(block)) {
+            && startsWithParagraphOrHeading(block)
+            && !insideMath(offset)) {
             cuts.push(offset);
             chunkStart = offset;
         }

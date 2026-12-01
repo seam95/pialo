@@ -6,6 +6,7 @@ import { setStoredMobileKeyboardMode } from '@/lib/mobileKeyboardMode';
 import { runtimeFetch } from '@/lib/runtime-fetch';
 import { keysRejectedByEcho } from './settings/echoed-settings';
 import { getRuntimeKey, subscribeRuntimeEndpointChanged, subscribeRuntimeEndpointWillChange } from '@/lib/runtime-switch';
+import { activeAppearanceLocale } from '@/lib/settings/appearanceLocale';
 import { useSessionDisplayStore } from '@/stores/useSessionDisplayStore';
 import {
   applySettingsToStores,
@@ -72,7 +73,9 @@ const setOrRemoveLocalStorage = (key: string, value: string | null): void => {
 const persistRuntimeSettingsMirror = (settings: DesktopSettings, runtimeKey: string): void => {
   const mirror: DesktopSettings = {};
   for (const key of MIRRORED_KEYS) {
-    if (settings[key] !== undefined) Object.assign(mirror, { [key]: settings[key] });
+    if (settings[key] === undefined) continue;
+    if (key === 'locale' && settings.locale !== activeAppearanceLocale()) continue;
+    Object.assign(mirror, { [key]: settings[key] });
   }
   localStorage.setItem(getRuntimeSettingsMirrorStorageKey(runtimeKey), JSON.stringify(mirror));
 

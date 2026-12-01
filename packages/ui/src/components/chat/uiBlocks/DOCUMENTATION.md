@@ -169,3 +169,8 @@ A new source clears a drawing failure while preserving a working tree. Streaming
 ### Why answer summaries omit send controls and keep full data separately
 
 A form's Send and a lone button beneath fields only dispatch the values, so naming them adds no answer information. The server limits the summary's length, while the answer data retains the full values.
+
+
+### Why the live transcript runs the program check
+
+`taggedBlocks.ts` could already recover a bare fence for exports and copied answers, but the class that decides it is loaded from a chunk. `useProgramCheck(text)` starts that load on demand and re-renders when it arrives; `MarkdownContent` (assistant answers) and the subagent output pass their text through it before `fenceUiBlocks`. The subagent output renders blocks read-only because it has no reply target, so fields and buttons stay disabled. A user prompt is exported with `prompt: true`, which skips the fencing so an example fence stays source.

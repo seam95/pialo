@@ -272,3 +272,20 @@ The JSON tree keeps a small arrow with an expanded invisible hit area because th
 ### Why update actions follow installation ownership
 
 Web fallback commands apply only to package-manager installations because they cannot update a manually installed copy. Linux desktop-host installations request their password on the host's own screen, every Canary build links to the shared `canary` prerelease, and long Canary groups fold so a night with hundreds of commits does not fill the dialog before the reader chooses to expand it.
+
+
+## Popups taller than the viewport
+
+### Ownership
+
+`popup-scroller-ref.ts` owns the measured scroll state of a popup. `DropdownMenuContent`, `DropdownMenuSubContent`, `ContextMenuContent` and the session context menu's submenu pass their popup through `usePopupScroller`; `dropdownMenuPopupClass` carries the styling and `PopupOverlayScrollbar` draws the thumb.
+
+### Invariants
+
+- A popup keeps `overflow: visible` until its measured content is taller than its box, then sets `data-popup-scrollable="true"` and scrolls vertically inside itself. Shrinking content (a filtered list) removes the attribute again.
+- `OverlayScrollbar` reads the scroller's computed overflow on every measurement, so a popup that becomes scrollable after the binding measured it still gets a thumb.
+- The scroller attribute is set from a ref callback before the popup's first measured frame, and a child-list mutation or resize re-measures it.
+
+### Why the overflow is measured instead of always auto
+
+A popup that scrolls its own box clips anything drawn outside it. Menus whose content fits keep the previous rendering, and only a menu taller than the available height pays for a scroller. Measuring also matches `OverlayScrollbar`, which draws a thumb only on an axis whose computed overflow is `auto` or `scroll`.

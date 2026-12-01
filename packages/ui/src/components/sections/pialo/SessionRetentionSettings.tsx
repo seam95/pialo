@@ -71,6 +71,7 @@ export const SessionRetentionSettings: React.FC = () => {
         <SettingsFieldRow
           settingsItem="sessions.retention-period"
           label={t('settings.pialo.sessionRetention.field.retentionPeriod')}
+          info={t('settings.pialo.sessionRetention.field.retentionPeriodInfo')}
         >
           <div className={SETTINGS_NUMBER_STEPPER_ROW_CLASS}>
             <NumberInput
