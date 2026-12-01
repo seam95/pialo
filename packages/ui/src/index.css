@@ -1186,7 +1186,7 @@ html:not(.dark) .chat-scroll {
 /* A UI block's bar grows from its start once, when it first appears. */
 .tr-bar-grow {
   transform-origin: left center;
-  animation: tr-bar-grow 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: tr-bar-grow 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
 
 [dir="rtl"] .tr-bar-grow {
@@ -2595,7 +2595,7 @@ diffs-container {
 }
 
 .tr-md-block-enter {
-  animation: tr-md-block-enter 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: tr-md-block-enter 320ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
   animation-delay: var(--tr-md-enter-delay, 0ms);
 }
 

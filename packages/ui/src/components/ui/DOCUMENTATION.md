@@ -95,7 +95,13 @@ so it cannot provide the same capture guarantee. Same-key updates do not capture
 
 ### Why hover dismissal follows the opening reason
 
-Base UI 1.4 has no opening DOM event when a caller changes the controlled `open` prop, so it treats that popup as hover-dismissible. Filtering can shrink it away from a stationary pointer and close it during typing. The shared dropdown root cancels that hover close unless a trigger-hover event opened the menu, preserving explicit hover menus without caller-specific workarounds.
+Base UI has no opening DOM event when a caller changes the controlled `open` prop, so it treats that popup as hover-dismissible. Filtering can shrink it away from a stationary pointer and close it during typing. The shared dropdown root cancels that hover close unless a trigger-hover event opened the menu, preserving explicit hover menus without caller-specific workarounds. The 1.7 release already removed the earlier exit-transition leak that kept a dismissed popup mounted; 1.9 keeps that fix and adds the controlled popup lifecycle corrections.
+
+### Why Base UI stays at 1.7 or later
+
+Base UI 1.4 left a dismissed popup mounted through its exit transition, which held a GPU layer and leaked about 230 MB in a long session. 1.7 fixed the unmount after the transition, and 1.9 adds the controlled popup lifecycle corrections this folder relies on. A downgrade brings the leak back, so the version is pinned in the root and both workspace manifests.
+
+The module picks its layout-effect hook at load time, which is why a test that imports a Base UI module installs a DOM with `MutationObserver` first and removes it right after the import.
 
 ### Why the search-level notice belongs to the search and not to a group
 

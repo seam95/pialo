@@ -14,7 +14,7 @@
     "ui-blocks:generate": "bun src/components/chat/uiBlocks/generate-guidance.ts"
   },
   "dependencies": {
-    "@base-ui/react": "1.7.0",
+    "@base-ui/react": "1.9.0",
     "@codemirror/autocomplete": "^6.20.3",
     "@codemirror/commands": "^6.11.0",
     "@codemirror/lang-cpp": "^6.0.3",
