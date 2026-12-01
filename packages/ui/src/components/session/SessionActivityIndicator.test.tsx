@@ -72,7 +72,7 @@ describe('SessionActivityIndicator', () => {
     await renderIndicator({ state: 'subagent' });
     expect(iconHref('subagent')).toBe('#tr-robot-2');
     await renderIndicator({ state: 'subsession' });
-    expect(iconHref('subsession')).toBe('#tr-fork');
+    expect(iconHref('subsession')).toBe('#tr-team');
     await renderIndicator({ state: 'shell' });
     expect(iconHref('shell')).toBe('#tr-terminal');
     await renderIndicator({ state: 'unread' });
@@ -106,7 +106,7 @@ describe('SessionActivityIndicator', () => {
     await renderIndicator({ state: 'subagent' });
     const subagentLabel = host.querySelector('[data-session-activity-indicator="subagent"]')?.getAttribute('aria-label');
     await renderIndicator({ state: 'subsession' });
-    expect(iconHref('subsession')).toBe('#tr-fork');
+    expect(iconHref('subsession')).toBe('#tr-team');
     expect(host.querySelector('[data-session-activity-indicator="subsession"]')?.getAttribute('aria-label'))
       .not.toBe(subagentLabel);
   });

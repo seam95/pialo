@@ -21,7 +21,7 @@ const PRESENTATION = {
   running: { icon: 'circle', colorClass: 'text-status-info', labelKey: 'sessions.sidebar.session.status.active', motion: 'wave' },
   workflow: { icon: 'flow-chart', colorClass: 'text-status-info', labelKey: 'sessions.sidebar.session.status.workflowRunning', motion: 'wave' },
   subagent: { icon: 'robot-2', colorClass: 'text-status-info', labelKey: 'sessions.sidebar.session.status.backgroundSubagent', motion: 'blink' },
-  subsession: { icon: 'fork', colorClass: 'text-status-info', labelKey: 'sessions.sidebar.session.status.backgroundSubsession', motion: 'blink' },
+  subsession: { icon: 'team', colorClass: 'text-status-info', labelKey: 'sessions.sidebar.session.status.backgroundSubsession', motion: 'blink' },
   shell: { icon: 'terminal', colorClass: 'text-status-info', labelKey: 'sessions.sidebar.session.status.backgroundCommand', motion: 'wave' },
   image: { icon: 'image', colorClass: 'text-status-info', labelKey: 'sessions.sidebar.session.status.backgroundImage', motion: 'wave' },
   pullRequest: { icon: 'circle', colorClass: 'text-status-info', labelKey: 'sessions.sidebar.session.status.waitingOnPullRequest', motion: 'wave' },

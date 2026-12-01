@@ -153,10 +153,11 @@ is never treated as an authoritative empty list.
 Activity indicators use `SessionActivityIndicator` in project and timeline rows,
 header tabs, switchers and collapsed aggregates. Each state is a static icon:
 the session's own run is `circle`. A session whose own turn is idle while a
-waking subsession still runs is `fork`, because that subsession is a session
-the user can open and answers through the same lineage; one idle while a
-hidden Pi subagent runs is `robot-2`, so the two kinds of waiting read apart at
-12px (a subsession with `wakeParentWhenDone: false` runs independently and
+waking subsession still runs is `team`, because that subsession is a second
+conversation the user can open and answer in beside this one, where a hidden
+Pi subagent is one worker with no conversation to read; that one is
+`robot-2`, so the two kinds of waiting read apart at 12px (a subsession with
+`wakeParentWhenDone: false` runs independently and
 marks neither). One held open by a
 background command is `terminal`, an agent that
 ended its turn to wait on its pull request (`sync/pr-watch.ts`) is `circle`
