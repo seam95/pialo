@@ -72,10 +72,12 @@ const hostEventMetadataSchema = z.object({
 const instructionsUpdatedSchema = z.object({ notice: z.literal("instructions"), instructionSources: z.array(z.string()) })
 const ENVIRONMENT_SOURCE = "core/environment"
 const WORKING_DIRECTORY_LINE = /^\s*Working directory: (.+)$/m
-const TASK_NOTIFICATION_BLOCKS = /<task-notification>([\s\S]*?)<\/task-notification>/g
+const TASK_NOTIFICATION_MULTILINE = /(?:^|\n)<task-notification>\n([\s\S]*?)\n<\/task-notification>(?=\n|$)/g
+const TASK_NOTIFICATION_INLINE = /<task-notification>([\s\S]*?)<\/task-notification>/g
 const SUMMARY_TAG = /<summary>([\s\S]*?)<\/summary>/
 const STATUS_TAG = /<status>([\s\S]*?)<\/status>/
-const RESULT_TAG = /<result>([\s\S]*?)<\/result>/
+const RESULT_MULTILINE = /(?:^|\n)<result>\n([\s\S]*?)\n<\/result>(?=\n|$)/
+const RESULT_INLINE = /<result>([\s\S]*?)<\/result>/
 const SUBAGENT_SUMMARY_NAME = /^Subagent "([^"]+)"/
 const SIDE_SESSIONS_ENVELOPE = /^\s*<side-sessions-event>([\s\S]*?)<\/side-sessions-event>\s*$/
 const BACKGROUND_COMMAND_ID = /^Background command (\S+)\b/
@@ -86,9 +88,21 @@ const decodeXmlText = (value: string): string => (
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&amp;/g, "&")
-    .replace(/\\n/g, "\n")
     .trim()
 )
+
+const extractTaskNotificationBlocks = (normalized: string): string[] => {
+  const pattern = normalized.includes("\n</task-notification>")
+    ? TASK_NOTIFICATION_MULTILINE
+    : TASK_NOTIFICATION_INLINE
+  return [...normalized.matchAll(pattern)].map((match) => match[1] ?? "")
+}
+
+const extractResultBlock = (block: string): string | null => {
+  const pattern = block.includes("\n</result>") ? RESULT_MULTILINE : RESULT_INLINE
+  const match = block.match(pattern)
+  return match ? (match[1] ?? "") : null
+}
 
 const extractSubagentReport = (resultBlock: string): string | null => {
   const start = resultBlock.indexOf("\n\n")
@@ -110,24 +124,27 @@ const formatSubagentNotice = (
   details: SubagentDetails | undefined,
 ): Extract<SessionNotice, { kind: "subagent-completion" }> => {
   const detailData = details ?? {}
-  const blocks = [...rawText.matchAll(TASK_NOTIFICATION_BLOCKS)].map((match) => match[1] ?? "")
+  const normalized = rawText.replace(/\r\n?/g, "\n")
+  const blocks = extractTaskNotificationBlocks(normalized)
   const sections: string[] = []
   const parsedStatuses: Array<"completed" | "failed" | "stopped"> = []
   let firstSummaryName: string | null = null
 
   for (const block of blocks) {
     const summaryMatch = block.match(SUMMARY_TAG)
-    const summary = summaryMatch ? decodeXmlText(summaryMatch[1] ?? "") : ""
-    if (!firstSummaryName && summary) {
-      const nameMatch = summary.match(SUBAGENT_SUMMARY_NAME)
-      if (nameMatch?.[1]?.trim()) firstSummaryName = nameMatch[1].trim()
+    const rawSummary = summaryMatch ? (summaryMatch[1] ?? "").trim() : ""
+    if (!firstSummaryName && rawSummary) {
+      const nameMatch = rawSummary.match(SUBAGENT_SUMMARY_NAME)
+      const decodedName = nameMatch?.[1] ? decodeXmlText(nameMatch[1]) : ""
+      if (decodedName) firstSummaryName = decodedName
     }
+    const summary = rawSummary ? decodeXmlText(rawSummary) : ""
     const statusMatch = block.match(STATUS_TAG)
     const parsedStatus = statusMatch ? subagentStatusSchema.safeParse(statusMatch[1]?.trim()) : null
     if (parsedStatus?.success) parsedStatuses.push(parsedStatus.data)
 
-    const resultMatch = block.match(RESULT_TAG)
-    const report = resultMatch ? extractSubagentReport(resultMatch[1] ?? "") : null
+    const resultBlock = extractResultBlock(block)
+    const report = resultBlock !== null ? extractSubagentReport(resultBlock) : null
     const lines = [summary, report].filter((item): item is string => Boolean(item))
     if (lines.length > 0) sections.push(lines.join("\n\n"))
   }
@@ -160,7 +177,8 @@ const formatSideSessionsNotice = (
   rawText: string,
 ): Extract<SessionNotice, { kind: "side-sessions-event" }> => {
   const match = rawText.match(SIDE_SESSIONS_ENVELOPE)
-  const text = (match ? match[1] ?? "" : rawText).trim()
+  const inner = match ? (match[1] ?? "").trim() : ""
+  const text = inner || rawText.trim()
   return {
     kind: "side-sessions-event",
     waiting: text.includes("\"needs the user\""),

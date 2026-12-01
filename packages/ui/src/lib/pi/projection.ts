@@ -258,6 +258,16 @@ const shellRecord = (
   return { info, parts: [] }
 }
 
+const jsonRecordSchema: z.ZodType<Record<string, JsonValue>> = z.lazy(() =>
+  z
+    .record(z.string(), jsonValueSchema.optional())
+    .transform((record) =>
+      Object.fromEntries(
+        Object.entries(record).flatMap(([key, value]) => (value === undefined ? [] : [[key, value]])),
+      ),
+    ),
+)
+
 const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
   z.union([
     z.string(),
@@ -265,7 +275,7 @@ const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
     z.boolean(),
     z.null(),
     z.array(jsonValueSchema),
-    z.record(z.string(), jsonValueSchema),
+    jsonRecordSchema,
   ]),
 )
 
@@ -281,7 +291,7 @@ const customWireMessageSchema = z.object({
   customType: z.string(),
   content: customContentSchema,
   display: z.boolean().optional(),
-  details: z.record(z.string(), jsonValueSchema).optional().catch(undefined),
+  details: jsonRecordSchema.optional().catch(undefined),
   timestamp: z.number().optional(),
   entryId: z.string().optional(),
 })

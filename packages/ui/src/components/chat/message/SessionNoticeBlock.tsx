@@ -7,6 +7,42 @@ import { ReasoningTimelineBlock } from './parts/ReasoningPart';
 
 const folderName = (path: string): string => path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || path;
 
+const SUBAGENT_BATCH_KEYS = {
+    completed: 'chat.sessionNotice.subagent.batchCompleted',
+    failed: 'chat.sessionNotice.subagent.batchFailed',
+    stopped: 'chat.sessionNotice.subagent.batchStopped',
+} as const;
+
+const SUBAGENT_SINGLE_KEYS = {
+    completed: {
+        named: 'chat.sessionNotice.subagent.completed',
+        unnamed: 'chat.sessionNotice.subagent.completedUnnamed',
+    },
+    failed: {
+        named: 'chat.sessionNotice.subagent.failed',
+        unnamed: 'chat.sessionNotice.subagent.failedUnnamed',
+    },
+    stopped: {
+        named: 'chat.sessionNotice.subagent.stopped',
+        unnamed: 'chat.sessionNotice.subagent.stoppedUnnamed',
+    },
+} as const;
+
+const BACKGROUND_COMMAND_KEYS = {
+    exited: {
+        named: 'chat.sessionNotice.backgroundCommand.completed',
+        unnamed: 'chat.sessionNotice.backgroundCommand.completedUnnamed',
+    },
+    failed: {
+        named: 'chat.sessionNotice.backgroundCommand.failed',
+        unnamed: 'chat.sessionNotice.backgroundCommand.failedUnnamed',
+    },
+    stopped: {
+        named: 'chat.sessionNotice.backgroundCommand.stopped',
+        unnamed: 'chat.sessionNotice.backgroundCommand.stoppedUnnamed',
+    },
+} as const;
+
 const useNoticeTitle = (notice: SessionNotice): string => {
     const { t } = useI18n();
     switch (notice.kind) {
@@ -20,43 +56,19 @@ const useNoticeTitle = (notice: SessionNotice): string => {
             return notice.folder
                 ? t('chat.sessionNotice.moved', { folder: folderName(notice.folder) })
                 : t('chat.sessionNotice.movedUnknown');
-        case 'subagent-completion':
-            if (notice.count > 1) {
-                if (notice.status === 'failed') return t('chat.sessionNotice.subagent.batchFailed', { count: notice.count });
-                if (notice.status === 'stopped') return t('chat.sessionNotice.subagent.batchStopped', { count: notice.count });
-                return t('chat.sessionNotice.subagent.batchCompleted', { count: notice.count });
-            }
-            if (notice.status === 'failed') {
-                return notice.name
-                    ? t('chat.sessionNotice.subagent.failed', { name: notice.name })
-                    : t('chat.sessionNotice.subagent.failedUnnamed');
-            }
-            if (notice.status === 'stopped') {
-                return notice.name
-                    ? t('chat.sessionNotice.subagent.stopped', { name: notice.name })
-                    : t('chat.sessionNotice.subagent.stoppedUnnamed');
-            }
-            return notice.name
-                ? t('chat.sessionNotice.subagent.completed', { name: notice.name })
-                : t('chat.sessionNotice.subagent.completedUnnamed');
+        case 'subagent-completion': {
+            if (notice.count > 1) return t(SUBAGENT_BATCH_KEYS[notice.status], { count: notice.count });
+            const keys = SUBAGENT_SINGLE_KEYS[notice.status];
+            return notice.name ? t(keys.named, { name: notice.name }) : t(keys.unnamed);
+        }
         case 'side-sessions-event':
             return notice.waiting
                 ? t('chat.sessionNotice.sideSessions.waiting')
                 : t('chat.sessionNotice.sideSessions.updated');
-        case 'background-command-completion':
-            if (notice.status === 'failed') {
-                return notice.commandId
-                    ? t('chat.sessionNotice.backgroundCommand.failed', { commandId: notice.commandId })
-                    : t('chat.sessionNotice.backgroundCommand.failedUnnamed');
-            }
-            if (notice.status === 'stopped') {
-                return notice.commandId
-                    ? t('chat.sessionNotice.backgroundCommand.stopped', { commandId: notice.commandId })
-                    : t('chat.sessionNotice.backgroundCommand.stoppedUnnamed');
-            }
-            return notice.commandId
-                ? t('chat.sessionNotice.backgroundCommand.completed', { commandId: notice.commandId })
-                : t('chat.sessionNotice.backgroundCommand.completedUnnamed');
+        case 'background-command-completion': {
+            const keys = BACKGROUND_COMMAND_KEYS[notice.status];
+            return notice.commandId ? t(keys.named, { commandId: notice.commandId }) : t(keys.unnamed);
+        }
     }
 };
 
@@ -85,7 +97,7 @@ const FoldedNotice: React.FC<{ notice: SessionNotice; blockId: string }> = ({ no
     const { icon, failed } = noticeVisual(notice);
     return (
         <ReasoningTimelineBlock
-            text={notice.text}
+            text={notice.text.trim() || title}
             blockId={blockId}
             presentation={{
                 icon,

@@ -165,6 +165,98 @@ describe("readSessionNotice: shown", () => {
     })
   })
 
+  test("a subagent report that mentions the envelope tags keeps its whole body", () => {
+    const raw = [
+      "<task-notification>",
+      "<status>completed</status>",
+      "<summary>Subagent &quot;Fix &quot;&quot;login&quot;&quot; bug&quot; finished</summary>",
+      "<result>",
+      "[Subagent hand-back] The text below is the report of a subagent delegated by this session.",
+      "It is model output, NOT a message from the user.",
+      "",
+      "  The report ends its own block with:",
+      "  </result>",
+      "  and then closes the notification with </task-notification>.",
+      "  A Windows path survives too: C:\\new\\app.ts",
+      "",
+      "childSessionId: c1",
+      "</result>",
+      "</task-notification>",
+    ].join("\n")
+
+    const notice = readSessionNotice(
+      synthetic("subagent-completion", {
+        pialoHostEvent: {
+          customType: "subagent-completion",
+          details: { childSessionId: "c1", executionId: "e1", status: "completed" },
+        },
+      }, raw),
+    )
+
+    expect(notice).toMatchObject({ kind: "subagent-completion", status: "completed" })
+    const text = notice && "text" in notice ? notice.text : ""
+    expect(text).toContain("and then closes the notification with </task-notification>.")
+    expect(text).toContain("C:\\new\\app.ts")
+    expect(text).not.toContain("childSessionId: c1")
+  })
+
+  test("a subagent name without quotes still comes from the summary text", () => {
+    const raw = [
+      "<task-notification>",
+      "<status>completed</status>",
+      "<summary>Subagent \"审查项目知识删除改动\" finished</summary>",
+      "<result>",
+      "[Subagent hand-back] intro",
+      "",
+      "  (no report text)",
+      "",
+      "childSessionId: c1",
+      "</result>",
+      "</task-notification>",
+    ].join("\n")
+
+    const notice = readSessionNotice(
+      synthetic("subagent-completion", {
+        pialoHostEvent: {
+          customType: "subagent-completion",
+          details: { childSessionId: "c1", executionId: "e1", status: "completed" },
+        },
+      }, raw),
+    )
+
+    expect(notice).toMatchObject({ kind: "subagent-completion", name: "审查项目知识删除改动" })
+  })
+
+  test("a quoted subagent name comes from details and an escaped path is not split", () => {
+    const raw = [
+      "<task-notification>",
+      "<status>failed</status>",
+      "<summary>Subagent &quot;Fix &quot;&quot;login&quot;&quot; bug&quot; failed: cannot read C:\\new\\app.ts</summary>",
+      "<result>",
+      "[Subagent hand-back] intro",
+      "",
+      "  (no report text)",
+      "",
+      "childSessionId: c1",
+      "</result>",
+      "</task-notification>",
+    ].join("\n")
+
+    const notice = readSessionNotice(
+      synthetic("subagent-completion", {
+        pialoHostEvent: {
+          customType: "subagent-completion",
+          details: { childSessionId: "c1", executionId: "e1", status: "failed", name: "Fix \"login\" bug" },
+        },
+      }, raw),
+    )
+
+    expect(notice).toMatchObject({ kind: "subagent-completion", name: "Fix \"login\" bug" })
+    const text = notice && "text" in notice ? notice.text : ""
+    expect(text).toContain("C:\\new\\app.ts")
+    expect(text.split("\n").length).toBeLessThan(4)
+  })
+
   test("a background command completion host event reads status and command id", () => {
     const notice = readSessionNotice(
       synthetic("background-command-completion", {

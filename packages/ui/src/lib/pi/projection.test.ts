@@ -717,4 +717,28 @@ describe("render tool metadata", () => {
       text: "Visible extension notice",
     })
   })
+
+  test("keeps a live host wake event whose details carry an undefined field", () => {
+    const live = {
+      role: "custom",
+      customType: "subagent-completion",
+      content: "<task-notification><status>completed</status><summary>Subagent \"review\" finished</summary></task-notification>",
+      display: false,
+      details: { childSessionId: "child-1", executionId: "exec-1", status: "completed", name: undefined },
+      timestamp: 40,
+    }
+
+    const record = projectPiMessage(live, "session-1")
+
+    expect(record?.info.id).toBe("pi:session-1:custom:subagent-completion:exec-1")
+    expect(record?.info).toMatchObject({
+      role: "synthetic",
+      metadata: {
+        pialoHostEvent: {
+          customType: "subagent-completion",
+          details: { childSessionId: "child-1", executionId: "exec-1", status: "completed" },
+        },
+      },
+    })
+  })
 })
