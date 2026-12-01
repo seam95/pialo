@@ -1,4 +1,19 @@
 const MAX_PAIRING_PAYLOAD_LENGTH = 16_384;
+const isInvisibleTransportCharacter = (char: string) => {
+  const code = char.codePointAt(0) ?? 0;
+  return code <= 0x1f
+    || (code >= 0x7f && code <= 0x9f)
+    || (code >= 0x200b && code <= 0x200f)
+    || (code >= 0x202a && code <= 0x202e)
+    || (code >= 0x2060 && code <= 0x2064)
+    || (code >= 0x2066 && code <= 0x2069)
+    || code === 0xfeff;
+};
+
+const cleanConnectionLink = (value: string) => [...value]
+  .filter((char) => !isInvisibleTransportCharacter(char))
+  .join('')
+  .replace(/\s+/g, '');
 
 type PairingDirectCandidate = {
   type: 'lan' | 'tunnel';
@@ -182,7 +197,7 @@ export const encodePairingConnectionPayload = (payload: PairingConnectionPayload
 };
 
 export const parsePairingConnectionPayload = (value: string): PairingConnectionPayload | null => {
-  const trimmed = value.trim();
+  const trimmed = cleanConnectionLink(value);
   if (!trimmed || trimmed.length > MAX_PAIRING_PAYLOAD_LENGTH) return null;
   try {
     const url = new URL(trimmed);
@@ -199,7 +214,7 @@ export const parsePairingConnectionPayload = (value: string): PairingConnectionP
 };
 
 export const parsePairingConnectionPayloadString = (value: string): PairingConnectionPayload | null => {
-  const trimmed = value.trim();
+  const trimmed = cleanConnectionLink(value);
   if (!trimmed || trimmed.length > MAX_PAIRING_PAYLOAD_LENGTH) return null;
   const question = trimmed.indexOf('?');
   if (question === -1 || !/^pialo:\/\/connect\/?$/i.test(trimmed.slice(0, question))) return null;

@@ -103,3 +103,15 @@ test('desktop file download links save through the runtime files API', async () 
     Reflect.deleteProperty(browser, '__PIALO_RUNTIME_APIS__');
   }
 });
+
+test('a malformed anchor fragment does not throw and stays in the page', async () => {
+  await act(() => root.render(<I18nProvider>
+    <MarkdownContent content={'[Jump](#100%)'} directory="/repo" mode="static" />
+  </I18nProvider>));
+  const link = host.querySelector('a');
+  if (!link) throw new Error('Missing rendered anchor');
+  const click = new window.MouseEvent('click', { bubbles: true, cancelable: true });
+  await act(() => { link.dispatchEvent(click); });
+
+  expect(click.defaultPrevented).toBe(true);
+});
