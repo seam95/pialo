@@ -455,4 +455,113 @@ describe('lost turns and cleanup', () => {
     expect(after?.systemPrompt).not.toContain('You are a session started from another session');
     runtime.dispose();
   });
+
+  test('records child context usage, publishes queued notes snapshot, and clears it once delivered', async () => {
+    const directory = path.join(root, 'project-notes');
+    fs.mkdirSync(directory, { recursive: true });
+    const childManager = SessionManager.create(directory);
+    appendSessionLineage(childManager, { kind: 'subsession', parentSessionId: 'parent-1', name: 'phase-2' });
+    childManager.appendMessage({
+      role: 'assistant',
+      content: [{ type: 'text', text: 'Task 14 done, context nearly full' }],
+      api: 'openai-responses',
+      provider: 'fixture',
+      model: 'big',
+      usage: { input: 900_000, output: 25_000, cacheRead: 0, cacheWrite: 0, totalTokens: 925_000, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+      stopReason: 'stop',
+      timestamp: 1,
+    });
+    const childEntry: SubsessionsSessionEntry = {
+      // SAFETY: only the inspected session fields are read by recordNote.
+      session: {
+        sessionId: 'child-1',
+        sessionName: 'Phase 2',
+        model: { provider: 'fixture', id: 'big', contextWindow: 1_000_000 },
+        sessionManager: childManager,
+        getContextUsage: () => ({ tokens: 925_000, contextWindow: 1_000_000, percent: 92.5 }),
+        settingsManager: {
+          getCompactionSettings: () => ({ enabled: true, reserveTokens: 200_000, keepRecentTokens: 20_000 }),
+        },
+      } as never,
+      directory,
+      disposed: false,
+      lastSettlement: { stopReason: 'stop' },
+      activeTurnOrigin: 'agent',
+      webUi: { pending: () => null },
+      toolResponses: { hasPending: () => false, pendingToolCallId: () => null },
+    };
+    const parentManager = SessionManager.create(directory);
+    const parentEntry = entryFor(parentManager, { lastSettlement: { stopReason: 'stop' } });
+    const published: Array<{ parent: string; notes: number; paused: string | null }> = [];
+
+    const runtime = createSubsessionsRuntime({
+      dataDir: root,
+      trust: createProjectTrustRuntime({ dataDir: root }),
+      operations: operationStub(),
+      getSessionEntry: (sessionId) => (sessionId === 'child-1' ? childEntry : sessionId === 'parent-1' ? parentEntry : undefined),
+      getParent: () => undefined,
+      toolResponses: { forSession: () => mailboxStub() },
+      isSubsession: (sessionId) => sessionId === 'child-1',
+      isDeletionFrozen: () => false,
+      isSessionRemoved: () => false,
+      listSessions: async () => [
+        { sessionId: 'parent-1', directory, title: 'Parent', model: null, thinkingLevel: 'off', isStreaming: false, messageCount: 0, updatedAt: 1, live: true },
+        { sessionId: 'child-1', directory, title: 'Phase 2', model: null, thinkingLevel: 'off', isStreaming: false, messageCount: 1, updatedAt: 2, live: true, lineage: { kind: 'subsession', parentSessionId: 'parent-1', name: 'phase-2' } },
+      ],
+      listLiveEntries: () => [],
+      loadDefinitions: async () => { throw new Error('unused'); },
+      createSubsession: async () => { throw new Error('unused'); },
+      promoteSubagent: async () => { throw new Error('unused'); },
+      sendSideSessionsEvent: async () => undefined,
+      ensureAttached: async () => undefined,
+      readMessages: async () => ({ messages: [] }),
+      sendToSession: async () => undefined,
+      publishQueuedNotes: (snapshot) => {
+        published.push({ parent: snapshot.parentSessionId, notes: snapshot.notes.length, paused: snapshot.wakePausedReason });
+      },
+      readSessionMetadata: async () => ({}),
+    });
+
+    await runtime.onSessionSettled('child-1');
+    const queued = await runtime.listQueuedNotes('parent-1');
+    expect(queued.notes).toHaveLength(1);
+    expect(queued.notes[0]?.contextUsage).toEqual({
+      tokens: 925_000,
+      contextWindow: 1_000_000,
+      percent: 92.5,
+      compactAtTokens: 800_000,
+    });
+    expect(published[0]).toEqual({ parent: 'parent-1', notes: 1, paused: null });
+
+    await runtime.onSessionDeleted('child-1');
+    expect(published.some((item) => item.parent === 'parent-1' && item.notes === 0)).toBe(true);
+    expect((await runtime.listQueuedNotes('parent-1')).notes).toHaveLength(0);
+
+    await runtime.onSessionSettled('child-1');
+    await runtime.injectContext('parent-1', [{ role: 'user', content: 'continue', timestamp: 2 }]);
+    await runtime.onSessionSettled('parent-1');
+    const afterDelivery = await runtime.listQueuedNotes('parent-1');
+    expect(afterDelivery.notes).toHaveLength(0);
+    expect(published[published.length - 1]).toEqual({ parent: 'parent-1', notes: 0, paused: null });
+    runtime.dispose();
+  });
+
+  test('persists 400+ non-BMP emoji excerpts and strips BiDi controls', async () => {
+    const store = createSubsessionNotesStore({ dataDir: root });
+    const note = await store.append({
+      parentSessionId: 'parent-emoji',
+      childSessionId: 'child-emoji',
+      title: 'Emoji Child',
+      ending: 'finished',
+      turnOrigin: 'agent',
+      text: `\u202E${'🙂'.repeat(450)}\u2028done`,
+    });
+    expect([...note.excerpt]).toHaveLength(400);
+    expect(note.totalChars).toBe(454);
+    expect(note.excerpt).not.toContain('\u202E');
+    expect(note.excerpt).not.toContain('\u2028');
+    const listed = await store.list('parent-emoji');
+    expect(listed).toHaveLength(1);
+    expect(listed[0]?.totalChars).toBe(454);
+  });
 });

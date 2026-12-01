@@ -74,6 +74,7 @@ export interface DelegationWiringDependencies {
   sendHostNote?: ((sessionId: string, content: string, options?: { customType?: string; persistWhenIdle?: boolean }) => Promise<void>) | undefined;
   reloadSession?: ((sessionId: string) => Promise<void>) | undefined;
   publishProposals?: ((parentSessionId: string, proposals: import('@pialo/contracts').SubsessionProposal[]) => void) | undefined;
+  publishQueuedNotes?: ((snapshot: import('@pialo/contracts').SubsessionQueuedNotesSnapshot) => void) | undefined;
   publishLineageChanged?: ((payload: import('@pialo/contracts').SessionLineageChangedPush) => void) | undefined;
 }
 
@@ -234,6 +235,7 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
     sendHostNote: dependencies.sendHostNote,
     reloadSession: dependencies.reloadSession,
     publishProposals: dependencies.publishProposals,
+    publishQueuedNotes: dependencies.publishQueuedNotes,
     publishLineageChanged: dependencies.publishLineageChanged,
     readSessionMetadata: dependencies.readSessionMetadata,
   });

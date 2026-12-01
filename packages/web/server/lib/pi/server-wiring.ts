@@ -25,6 +25,7 @@ import type { SecurityRequest } from '../security/request-security.js';
 import { createAgentDirWatcher } from './agent-dir-watcher.js';
 import { createEcosystemWiring, type EcosystemWiring } from './ecosystem-wiring.js';
 import { createSubsessionsRoutes } from './subsessions-routes.js';
+import { subsessionPublishDependencies, subsessionRouteDependencies } from './subsession-wiring.js';
 import { createTodosHost, TODOS_EXTENSION_NAME } from './todos-host.js';
 import { createRenderWiring } from './render-wiring.js';
 import { createWriteDiffExtension, WRITE_DIFF_EXTENSION_NAME } from './extensions/write-diff.js';
@@ -462,7 +463,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
       await sessionManager.reload(sessionId);
       sessionManager.refreshState(sessionId);
     },
-    publishProposals: (parentSessionId, proposals) => ws?.pushChannel(WS_CHANNELS.subsessionProposalsChanged, { parentSessionId, proposals }),
+    ...subsessionPublishDependencies((channel, data) => ws?.pushChannel(channel, data)),
     publishLineageChanged: (payload) => ws?.pushChannel(WS_CHANNELS.sessionLineageChanged, payload),
     sendCompletion: (sessionId, content, details) => sessionManager.sendHostMessage(sessionId, {
       customType: 'subagent-completion', content, display: false, details, wakeIfIdle: true,
@@ -742,7 +743,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
     }),
     resourcesRoutes: createResourcesRoutes({ subagents, subsessions, background }),
     subsessionsRoutes: createSubsessionsRoutes({
-      listProposals: (parentSessionId) => subsessions.listProposals(parentSessionId),
+      ...subsessionRouteDependencies(subsessions),
       startProposal: async (input) => subsessions.startProposal(input),
       dismissProposal: async (input) => { await subsessions.dismissProposal(input); },
     }),

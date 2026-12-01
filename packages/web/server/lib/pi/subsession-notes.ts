@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
+import type { SubsessionContextUsage } from '@pialo/contracts';
 import { z } from 'zod';
 
 import { writeFileAtomicSync } from '../shared/atomic-write.js';
@@ -18,15 +19,39 @@ const isDroppedControl = (code: number): boolean => (
   (code < 32 && code !== 9 && code !== 10)
   || code === 127
   || (code >= 128 && code <= 159)
+  || code === 0x061C
   || code === 0x200B
   || code === 0x200C
   || code === 0x200D
+  || code === 0x200E
+  || code === 0x200F
+  || code === 0x2028
+  || code === 0x2029
+  || (code >= 0x202A && code <= 0x202E)
   || code === 0x2060
+  || (code >= 0x2066 && code <= 0x2069)
   || code === 0xFEFF
 );
 
 export type SubsessionTurnEnding = 'finished' | 'failed' | 'stopped' | 'lost';
 export type SubsessionTurnOrigin = 'user' | 'agent';
+
+export const subsessionContextUsageSchema = z.object({
+  tokens: z.number().int().nonnegative(),
+  contextWindow: z.number().int().positive(),
+  percent: z.number().finite().min(0).max(100),
+  compactAtTokens: z.number().int().positive().optional(),
+  stale: z.boolean().optional(),
+}).transform((raw): SubsessionContextUsage => {
+  const usage: SubsessionContextUsage = {
+    tokens: raw.tokens,
+    contextWindow: raw.contextWindow,
+    percent: raw.percent,
+  };
+  if (raw.compactAtTokens !== undefined) usage.compactAtTokens = raw.compactAtTokens;
+  if (raw.stale !== undefined) usage.stale = raw.stale;
+  return usage;
+});
 
 const noteSchema = z.object({
   version: z.literal(1),
@@ -36,7 +61,7 @@ const noteSchema = z.object({
   title: z.string().min(1).max(200),
   ending: z.enum(['finished', 'failed', 'stopped', 'lost']),
   turnOrigin: z.enum(['user', 'agent']),
-  excerpt: z.string().max(SUBSESSION_NOTE_EXCERPT_MAX),
+  excerpt: z.string().refine((value) => [...value].length <= SUBSESSION_NOTE_EXCERPT_MAX),
   totalChars: z.number().int().nonnegative(),
   createdAt: z.number(),
   name: z.string().max(64).optional(),
@@ -45,6 +70,7 @@ const noteSchema = z.object({
   wakeWhenDone: z.boolean().optional(),
   deliveredToContextAt: z.number().optional(),
   wakeConsumed: z.boolean().optional(),
+  contextUsage: subsessionContextUsageSchema.optional(),
 });
 
 type NoteRecord = z.infer<typeof noteSchema>;
@@ -64,6 +90,7 @@ export interface NewSubsessionNote {
   worktreeBranch?: string | undefined;
   waitsOnUser?: boolean | undefined;
   wakeWhenDone?: boolean | undefined;
+  contextUsage?: SubsessionContextUsage | undefined;
 }
 
 export interface SubsessionNotesStore {
@@ -72,8 +99,8 @@ export interface SubsessionNotesStore {
   markDelivered: (parentSessionId: string, noteIds: readonly string[], at: number) => Promise<void>;
   markWakeConsumed: (parentSessionId: string, noteIds: readonly string[]) => Promise<void>;
   remove: (parentSessionId: string) => Promise<void>;
-  removeChild: (parentSessionId: string, childSessionId: string) => Promise<void>;
-  removeChildAcrossParents: (childSessionId: string) => Promise<void>;
+  removeChild: (parentSessionId: string, childSessionId: string) => Promise<boolean>;
+  removeChildAcrossParents: (childSessionId: string) => Promise<string[]>;
 }
 
 export interface SubsessionNotesStoreOptions {
@@ -175,6 +202,7 @@ export function createSubsessionNotesStore(options: SubsessionNotesStoreOptions)
       if (input.worktreeBranch !== undefined) record.worktreeBranch = input.worktreeBranch;
       if (input.waitsOnUser !== undefined) record.waitsOnUser = input.waitsOnUser;
       if (input.wakeWhenDone !== undefined) record.wakeWhenDone = input.wakeWhenDone;
+      if (input.contextUsage !== undefined) record.contextUsage = input.contextUsage;
       const parsed = noteSchema.safeParse(record);
       if (!parsed.success) throw new PiHostError('INVALID_PARAMS', 'The subsession note could not be recorded');
       const notes = [...read(file, input.parentSessionId), parsed.data].slice(-SUBSESSION_NOTES_MAX);
@@ -236,26 +264,28 @@ export function createSubsessionNotesStore(options: SubsessionNotesStoreOptions)
     }, { waitMs: 10_000 });
   };
 
-  const removeChild = async (parentSessionId: string, childSessionId: string): Promise<void> => {
+  const removeChild = async (parentSessionId: string, childSessionId: string): Promise<boolean> => {
     const file = fileOf(parentSessionId);
-    await withFileLock(`${file}.lock`, async () => {
+    return withFileLock(`${file}.lock`, async () => {
       const notes = read(file, parentSessionId);
       const next = notes.filter((note) => note.childSessionId !== childSessionId);
-      if (next.length === notes.length) return;
+      if (next.length === notes.length) return false;
       if (next.length === 0) fs.rmSync(file, { force: true });
       else write(file, next);
+      return true;
     }, { waitMs: 10_000 });
   };
 
-  const removeChildAcrossParents = async (childSessionId: string): Promise<void> => {
+  const removeChildAcrossParents = async (childSessionId: string): Promise<string[]> => {
     if (!SAFE_ID.test(childSessionId)) throw new PiHostError('INVALID_PARAMS', 'Invalid child session id');
-    if (!fs.existsSync(root)) return;
+    if (!fs.existsSync(root)) return [];
     let entries: string[];
     try {
       entries = fs.readdirSync(root);
     } catch {
-      return;
+      return [];
     }
+    const affectedParents: string[] = [];
     for (const name of entries) {
       if (!name.endsWith('.json')) continue;
       const parentSessionId = name.slice(0, -'.json'.length);
@@ -268,8 +298,11 @@ export function createSubsessionNotesStore(options: SubsessionNotesStoreOptions)
         continue;
       }
       if (!raw.includes(childSessionId)) continue;
-      await removeChild(parentSessionId, childSessionId);
+      if (await removeChild(parentSessionId, childSessionId)) {
+        affectedParents.push(parentSessionId);
+      }
     }
+    return affectedParents;
   };
 
   return { append, list, markDelivered, markWakeConsumed, remove, removeChild, removeChildAcrossParents };

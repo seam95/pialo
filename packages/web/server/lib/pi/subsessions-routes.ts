@@ -1,6 +1,12 @@
 import { z } from 'zod';
 
-import type { SessionSummary, SubsessionProposal, WireJson, WsMethodName } from '@pialo/contracts';
+import type {
+  SessionSummary,
+  SubsessionProposal,
+  SubsessionQueuedNotesSnapshot,
+  WireJson,
+  WsMethodName,
+} from '@pialo/contracts';
 
 import { PiHostError } from './errors.js';
 
@@ -14,10 +20,12 @@ export const SUBSESSIONS_METHODS: ReadonlySet<WsMethodName> = new Set<WsMethodNa
   'subsession.listProposals',
   'subsession.startProposal',
   'subsession.dismissProposal',
+  'subsession.listQueuedNotes',
 ]);
 
 export interface SubsessionsRoutesDependencies {
   listProposals: (parentSessionId: string) => Promise<SubsessionProposal[]>;
+  listQueuedNotes?: ((parentSessionId: string) => Promise<SubsessionQueuedNotesSnapshot>) | undefined;
   startProposal: (input: { parentSessionId: string; proposalId: string }) => Promise<SessionSummary>;
   dismissProposal: (input: { parentSessionId: string; proposalId: string }) => Promise<void>;
   publish?: ((parentSessionId: string, proposals: SubsessionProposal[]) => void) | undefined;
@@ -66,6 +74,13 @@ export function createSubsessionsRoutes(dependencies: SubsessionsRoutesDependenc
           await dependencies.dismissProposal(input);
           await publish(input.parentSessionId);
           return wireResult({ dismissed: true });
+        }
+        case 'subsession.listQueuedNotes': {
+          const input = parse(listParams, params);
+          const snapshot = dependencies.listQueuedNotes
+            ? await dependencies.listQueuedNotes(input.parentSessionId)
+            : { parentSessionId: input.parentSessionId, notes: [], wakePausedReason: null };
+          return wireResult(snapshot);
         }
         default:
           throw new PiHostError('UNKNOWN_METHOD', `Unknown subsession method: ${String(method)}`);

@@ -483,4 +483,68 @@ describe('context injection', () => {
     expect(remainingNotes[0]?.deliveredToContextAt).toEqual(expect.any(Number));
     runtime.dispose();
   });
+
+  test('formats live context usage and offline last-known usage without fabricating missing numbers', async () => {
+    const dataDir = path.join(root, 'data-usage');
+    const notesStore = createSubsessionNotesStore({ dataDir });
+    await notesStore.append({
+      parentSessionId: 'parent-1',
+      childSessionId: 'child-offline',
+      title: 'Offline Child',
+      name: 'offline',
+      ending: 'finished',
+      turnOrigin: 'agent',
+      text: 'done',
+      contextUsage: { tokens: 820_000, contextWindow: 1_000_000, percent: 82, compactAtTokens: 800_000 },
+    });
+    const liveChild: SubsessionsSessionEntry = {
+      // SAFETY: roster reads only sessionId, streaming flags, model, getContextUsage, and settingsManager.
+      session: {
+        sessionId: 'child-live',
+        isStreaming: false,
+        isIdle: true,
+        pendingMessageCount: 0,
+        model: { provider: 'fixture', id: 'big', contextWindow: 1_000_000 },
+        getContextUsage: () => ({ tokens: 925_000, contextWindow: 1_000_000, percent: 92.5 }),
+        settingsManager: {
+          getCompactionSettings: () => ({ enabled: true, reserveTokens: 200_000, keepRecentTokens: 20_000 }),
+        },
+        sessionManager: { getEntries: () => [], getBranch: () => [] },
+      } as never,
+      directory,
+      disposed: false,
+      lastSettlement: { stopReason: 'stop' },
+      webUi: { pending: () => null },
+      toolResponses: { hasPending: () => false, pendingToolCallId: () => null },
+    };
+    const roster = createSubsessionRoster({
+      listSessions: async () => [
+        summary('parent-1', { title: 'Parent' }),
+        summary('child-live', { title: 'Live Child', lineage: { kind: 'subsession', parentSessionId: 'parent-1', name: 'live' } }),
+        summary('child-offline', { title: 'Offline Child', lineage: { kind: 'subsession', parentSessionId: 'parent-1', name: 'offline' } }),
+        summary('child-empty', { title: 'Empty Child', lineage: { kind: 'subsession', parentSessionId: 'parent-1', name: 'empty' } }),
+      ],
+      getSessionEntry: (sessionId) => (sessionId === 'child-live' ? liveChild : undefined),
+      isSessionRemoved: () => false,
+      latestContextUsageByChild: async (rootSessionId) => {
+        const map = new Map<string, NonNullable<Awaited<ReturnType<typeof notesStore.list>>[number]['contextUsage']>>();
+        for (const note of await notesStore.list(rootSessionId)) {
+          if (note.contextUsage !== undefined) map.set(note.childSessionId, note.contextUsage);
+        }
+        return map;
+      },
+    });
+    const snapshot = await roster.buildLinkedFamilyRoster('parent-1');
+    if (!snapshot) throw new Error('expected snapshot');
+    const formatted = formatFamilyRoster(snapshot);
+    expect(formatted).toContain('live (child-live) "Live Child" — done, context 93% (925k/1000k, compact at 800k)');
+    expect(formatted).toContain('offline (child-offline) "Offline Child" — idle, context 82% last known (820k/1000k, compact at 800k)');
+    expect(formatted).toContain('empty (child-empty) "Empty Child" — idle');
+    expect(formatted).not.toContain('empty (child-empty) "Empty Child" — idle, context');
+
+    const stored = await notesStore.list('parent-1');
+    const firstNote = stored[0];
+    if (!firstNote) throw new Error('expected stored note');
+    expect(formatNoteText(firstNote)).toContain('[context 82% (820k/1000k, compact at 800k)]');
+  });
 });

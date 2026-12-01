@@ -242,3 +242,36 @@ test("decodes subsession proposal pushes and RPC results", () => {
     },
   })).toMatchObject({ session: { sessionId: "child" } })
 })
+
+test("decodes subsession queued notes pushes and RPC results", () => {
+  const snapshot = {
+    parentSessionId: "parent",
+    wakePausedReason: "wake_cap" as const,
+    notes: [{
+      noteId: "note-1",
+      parentSessionId: "parent",
+      childSessionId: "child-1",
+      title: "Phase 2",
+      ending: "finished" as const,
+      turnOrigin: "agent" as const,
+      excerpt: "Task 14 done",
+      totalChars: 12,
+      createdAt: 100,
+      name: "phase-2",
+      worktreeBranch: "upstream-security-sync",
+      contextUsage: {
+        tokens: 925_000,
+        contextWindow: 1_000_000,
+        percent: 92.5,
+        compactAtTokens: 800_000,
+      },
+    }],
+  }
+  const push = { channel: "subsession.queuedNotesChanged", data: snapshot }
+  expect(parseServerFrame(JSON.stringify(push))).toEqual({ kind: "push", push })
+  expect(parseMethodResult(WS_METHODS.subsessionListQueuedNotes, snapshot)).toEqual(snapshot)
+  expect(parseServerFrame(JSON.stringify({
+    channel: "subsession.queuedNotesChanged",
+    data: { parentSessionId: "parent", notes: [], wakePausedReason: "unknown_reason" },
+  }))).toBeNull()
+})

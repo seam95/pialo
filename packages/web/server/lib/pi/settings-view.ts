@@ -19,7 +19,7 @@ import { DEFAULT_CACHE_WARMING_MODE } from '@pialo/contracts';
 import { z } from 'zod';
 import { writeFileAtomicSync } from '../shared/atomic-write.js';
 import { withFileLock } from '../shared/file-lock.js';
-import { isRecord } from '../shared/object-guards.js';
+import { isNumber, isRecord } from '../shared/object-guards.js';
 import { errorMessageOf, PiHostError } from './errors.js';
 
 export type PiSettingsPackages = 'all' | 'enabled' | 'none';
@@ -134,6 +134,42 @@ function configuredCacheWarming(): CacheWarmingMode {
   return persistedCacheWarmingMode() ?? DEFAULT_CACHE_WARMING_MODE;
 }
 
+export const DEFAULT_COMPACTION_RESERVE_RATIO = 0.2;
+
+interface CompactionModelInfo {
+  provider: string;
+  id: string;
+  contextWindow?: number | undefined;
+}
+
+function hasExplicitCompactionReserve(
+  settings: SettingsManager,
+  model: CompactionModelInfo | undefined,
+): boolean {
+  const modelKey = model ? `${model.provider}/${model.id}` : undefined;
+  for (const snapshot of [settings.getGlobalSettings(), settings.getProjectSettings()]) {
+    const compaction = snapshot.compaction;
+    if (!isRecord(compaction)) continue;
+    if (isNumber(compaction.reserveTokens)) return true;
+    if (modelKey !== undefined && isRecord(compaction.modelOverrides)) {
+      const override = compaction.modelOverrides[modelKey];
+      if (isRecord(override) && isNumber(override.reserveTokens)) return true;
+    }
+  }
+  return false;
+}
+
+export function effectiveCompactionReserveTokens(
+  settings: SettingsManager,
+  model: CompactionModelInfo | undefined,
+  baseReserveTokens: number,
+): number {
+  if (hasExplicitCompactionReserve(settings, model)) return baseReserveTokens;
+  const contextWindow = model?.contextWindow;
+  if (!isNumber(contextWindow) || contextWindow <= 0) return baseReserveTokens;
+  return Math.max(baseReserveTokens, Math.floor(contextWindow * DEFAULT_COMPACTION_RESERVE_RATIO));
+}
+
 export function buildSessionSettings(
   cwd: string,
   projectTrusted: boolean,
@@ -142,6 +178,10 @@ export function buildSessionSettings(
   const options: PiSettingsOptions = { projectTrusted, packages: 'enabled' };
   if (isPackageEnabled !== undefined) options.isPackageEnabled = isPackageEnabled;
   const settings = createPiSettings(cwd, undefined, options);
+  const readReserveTokens = settings.getCompactionReserveTokens.bind(settings);
+  settings.getCompactionReserveTokens = (model) => (
+    effectiveCompactionReserveTokens(settings, model, readReserveTokens(model))
+  );
   settings.getImageAutoResize = () => false;
   settings.getCacheWarmingMode = () => configuredCacheWarming();
   return settings;

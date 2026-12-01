@@ -10,6 +10,8 @@ import { createSubsessionNotesStore } from './subsession-notes.js';
 import type { LinkedRosterSnapshot } from './subsession-roster.js';
 import {
   createSubsessionWakeController,
+  MAX_CONSECUTIVE_AUTO_WAKES,
+  MAX_WAKE_TURN_STARTS,
   SIDE_SESSIONS_EVENT_ROUTINE,
   SIDE_SESSIONS_EVENT_WAITING,
 } from './subsession-wake.js';
@@ -219,55 +221,76 @@ describe('subsession wake engine', () => {
     h.controller.dispose();
   });
 
-  test('holds wake after parent abort/error or 5 consecutive auto-wakes until user sends a message', async () => {
+  test('holds wake after parent abort/error or 10 consecutive auto-wakes until user sends a message', async () => {
     const h = harness();
     h.setSnapshot(rosterOf([{ sessionId: 'child-1', status: 'done' }]));
-    for (let index = 0; index < 5; index += 1) {
+    for (let index = 0; index < MAX_CONSECUTIVE_AUTO_WAKES; index += 1) {
       await agentNote(h.notes, `output ${index}`);
       await h.controller.maybeWakeParent('parent-1');
     }
-    expect(h.sent).toHaveLength(5);
+    expect(h.sent).toHaveLength(MAX_CONSECUTIVE_AUTO_WAKES);
+    expect(h.controller.pauseReasonOf('parent-1')).toBe('wake_cap');
 
-    await agentNote(h.notes, 'sixth output');
+    await agentNote(h.notes, 'eleventh output');
     await h.controller.maybeWakeParent('parent-1');
-    expect(h.sent).toHaveLength(5);
+    expect(h.sent).toHaveLength(MAX_CONSECUTIVE_AUTO_WAKES);
 
     h.controller.noteParentUserMessage('parent-1');
+    expect(h.controller.pauseReasonOf('parent-1')).toBeNull();
     await h.controller.maybeWakeParent('parent-1');
-    expect(h.sent).toHaveLength(6);
+    expect(h.sent).toHaveLength(MAX_CONSECUTIVE_AUTO_WAKES + 1);
 
     h.controller.noteParentTurnEnded('parent-1', { stopReason: 'aborted' });
+    expect(h.controller.pauseReasonOf('parent-1')).toBe('stopped');
     await agentNote(h.notes, 'after abort');
     await h.controller.maybeWakeParent('parent-1');
-    expect(h.sent).toHaveLength(6);
+    expect(h.sent).toHaveLength(MAX_CONSECUTIVE_AUTO_WAKES + 1);
 
     h.controller.noteParentUserMessage('parent-1');
+    expect(h.controller.pauseReasonOf('parent-1')).toBeNull();
     await h.controller.maybeWakeParent('parent-1');
-    expect(h.sent).toHaveLength(7);
+    expect(h.sent).toHaveLength(MAX_CONSECUTIVE_AUTO_WAKES + 2);
 
     h.controller.noteParentTurnEnded('parent-1', { stopReason: 'error' });
+    expect(h.controller.pauseReasonOf('parent-1')).toBe('stopped');
     await agentNote(h.notes, 'after error');
     await h.controller.maybeWakeParent('parent-1');
-    expect(h.sent).toHaveLength(7);
+    expect(h.sent).toHaveLength(MAX_CONSECUTIVE_AUTO_WAKES + 2);
     h.controller.dispose();
   });
 
-  test('blocks start_session with initiation=user_asked during an auto-wake turn', async () => {
+  test('allows fresh start_session up to 5 times in side-sessions-event wake turns, rejects fork and non-wake agent turns', async () => {
     const tools = new Map<string, ToolDefinition>();
     // SAFETY: registerSubsessionTools calls only registerTool on the extension API.
     const recorder = Object.assign({} as ExtensionAPI, {
       registerTool: (tool: ToolDefinition) => { tools.set(tool.name, tool); },
     });
+    const notes = createSubsessionNotesStore({ dataDir: root });
+    const parent = parentFake();
+    const entries = new Map<string, SubsessionsSessionEntry>([['parent-1', parent.entry]]);
+    let activeWake = false;
+    const controller = createSubsessionWakeController({
+      notes,
+      buildLinkedFamilyRoster: async () => rosterOf([{ sessionId: 'child-1', status: 'done' }]),
+      getSessionEntry: (sessionId) => entries.get(sessionId),
+      isEnabled: () => true,
+      isDeletionFrozen: () => false,
+      isSessionRemoved: () => false,
+      sendSideSessionsEvent: async () => { activeWake = true; },
+    });
     let started = 0;
+    let agentOrigin = false;
+    const startedContexts: Array<string | undefined> = [];
     registerSubsessionTools(recorder, 'parent-1', directory, {
       disabled: () => false,
       resolveConfig: async () => ({ model: { provider: 'fixture', id: 'parent' }, thinking: 'off' }),
-      startSession: async () => {
+      startSession: async (input) => {
         started += 1;
+        startedContexts.push(input.context);
         return {
-          sessionId: 'child-1',
+          sessionId: `child-${started}`,
           directory,
-          title: 'Child',
+          title: input.title,
           model: null,
           thinkingLevel: 'off',
           isStreaming: false,
@@ -284,21 +307,66 @@ describe('subsession wake engine', () => {
       dismissProposal: async () => { throw new Error('unused'); },
       offerDecision: async () => 'ask',
       muteOffers: () => {},
-      // SAFETY: the blocked branch never asks the mailbox for a waiter.
+      // SAFETY: this test never asks the mailbox for a waiter.
       toolResponses: { forSession: () => ({}) as never },
-      turnContext: { isUserTurn: () => true, proposalTurnId: () => 'turn:1' },
-      isAutoWakeTurn: () => true,
+      turnContext: { isUserTurn: () => false, proposalTurnId: () => 'turn:1' },
+      isAutoWakeTurn: () => controller.isAutoWakeTurn('parent-1'),
+      canStartInWakeTurn: () => controller.canStartInWakeTurn('parent-1'),
+      noteWakeTurnStart: () => controller.noteWakeTurnStart('parent-1'),
+      isAgentOriginTurn: () => agentOrigin,
     });
     const tool = tools.get(START_SESSION_TOOL);
     if (!tool) throw new Error('missing start_session');
-    const args = { initiation: 'user_asked', title: 'Child', prompt: 'Do the work', background: 'x'.repeat(100) };
-    // SAFETY: the blocked branch reads only hasPendingMessages from the tool context.
+    const freshArgs = { initiation: 'user_asked', title: 'Next step', prompt: 'Finish Task 15', background: 'x'.repeat(100) };
+    const forkArgs = { initiation: 'user_asked', title: 'Forked step', prompt: 'Finish Task 15', context: 'fork' };
+    // SAFETY: the tool reads only hasPendingMessages from the tool context.
     const ctx = { hasPendingMessages: () => false } as never;
-    // SAFETY: start_session returns text content and an optional error flag.
-    const blocked = await tool.execute('call-1', args, undefined, undefined, ctx) as { content: Array<{ text?: string }>; isError?: boolean };
-    expect(blocked.isError).toBe(true);
-    expect(blocked.content[0]?.text).toContain('automated wake turn');
+
+    const executeStart = async (callId: string, args: typeof freshArgs | typeof forkArgs) => {
+      // SAFETY: start_session returns text content and an optional error flag.
+      return await tool.execute(callId, args, undefined, undefined, ctx) as { content: Array<{ text?: string }>; isError?: boolean };
+    };
+
+    const nonWake = await executeStart('call-0', freshArgs);
+    expect(nonWake.isError).toBe(true);
     expect(started).toBe(0);
+
+    await agentNote(notes, 'phase-2 hit context limit');
+    await controller.maybeWakeParent('parent-1');
+    expect(activeWake).toBe(true);
+
+    const forkBlocked = await executeStart('call-fork', forkArgs);
+    expect(forkBlocked.isError).toBe(true);
+    expect(forkBlocked.content[0]?.text).toContain('fresh');
+
+    agentOrigin = true;
+    const agentBlocked = await executeStart('call-agent-origin', freshArgs);
+    expect(agentBlocked.isError).toBe(true);
+    agentOrigin = false;
+
+    for (let index = 0; index < MAX_WAKE_TURN_STARTS; index += 1) {
+      const ok = await executeStart(`call-${index + 1}`, freshArgs);
+      expect(ok.isError).toBeUndefined();
+    }
+    expect(started).toBe(MAX_WAKE_TURN_STARTS);
+    expect(startedContexts.every((value) => value === 'fresh')).toBe(true);
+
+    const capped = await executeStart('call-cap', freshArgs);
+    expect(capped.isError).toBe(true);
+    expect(capped.content[0]?.text).toContain('start cap');
+    expect(started).toBe(MAX_WAKE_TURN_STARTS);
+
+    controller.noteParentUserMessage('parent-1');
+    await agentNote(notes, 'next batch');
+    await controller.maybeWakeParent('parent-1');
+    const afterReset = await executeStart('call-after-reset', freshArgs);
+    expect(afterReset.isError).toBeUndefined();
+    expect(started).toBe(MAX_WAKE_TURN_STARTS + 1);
+
+    controller.noteParentAgentMessage('parent-1');
+    const afterAgentMsg = await executeStart('call-after-agent-msg', freshArgs);
+    expect(afterAgentMsg.isError).toBe(true);
+    controller.dispose();
   });
 
   test('marks isAutoWakeTurn during sendSideSessionsEvent, respects mid-turn user reset, and rolls back on delivery error', async () => {

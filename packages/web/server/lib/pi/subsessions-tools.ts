@@ -11,6 +11,7 @@ import type { SubsessionTurnContext } from './extensions/subsessions.js';
 import { WAKE_CUSTOM_MESSAGE_TYPES, proposalTurnIdOf, turnIdOf } from './subsession-proposals.js';
 import type { LinkedSessionStatus } from './subsession-roster.js';
 import { formatSessionReadFrame } from './subsession-handback.js';
+import { MAX_WAKE_TURN_STARTS, type WakeTurnStartCheck } from './subsession-wake.js';
 import type { ToolResponseRegistry } from './tool-responses.js';
 
 const THINKING_LEVELS: readonly ThinkingLevel[] = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
@@ -130,6 +131,8 @@ export interface SubsessionsToolsDependencies {
   toolResponses: Pick<ToolResponseRegistry, 'forSession'>;
   turnContext?: SubsessionTurnContext | undefined;
   isAutoWakeTurn?: (() => boolean) | undefined;
+  canStartInWakeTurn?: (() => WakeTurnStartCheck) | undefined;
+  noteWakeTurnStart?: (() => void) | undefined;
   isAgentOriginTurn?: (() => boolean) | undefined;
 }
 
@@ -468,8 +471,24 @@ export function registerSubsessionTools(
       }
 
       if (value.kind === 'session') {
-        if (!userDriven || dependencies.isAutoWakeTurn?.() === true) {
-          return fail('On an automated wake turn, propose the work with initiation "own_initiative" instead.');
+        const autoWakeTurn = dependencies.isAutoWakeTurn?.() === true;
+        const agentOriginTurn = dependencies.isAgentOriginTurn?.() === true;
+        let startedFromAutoWake = false;
+        if (!userDriven || autoWakeTurn) {
+          if (agentOriginTurn) {
+            return fail('On an automated wake turn, propose the work with initiation "own_initiative" instead.');
+          }
+          const wakeCheck = dependencies.canStartInWakeTurn?.();
+          if (wakeCheck?.ok !== true) {
+            if (wakeCheck?.reason === 'start_cap') {
+              return fail(`This wake chain already reached the automatic session start cap (${MAX_WAKE_TURN_STARTS}); propose further work with initiation "own_initiative" instead.`);
+            }
+            return fail('On an automated wake turn, propose the work with initiation "own_initiative" instead.');
+          }
+          if (value.context === 'fork') {
+            return fail('On a <side-sessions-event> wake turn, start a fresh session (context "fresh" with prompt and background) instead of forking this conversation.');
+          }
+          startedFromAutoWake = true;
         }
         try {
           const summary = await dependencies.startSession({
@@ -479,13 +498,14 @@ export function registerSubsessionTools(
             title: value.title,
             prompt: value.prompt,
             background: value.background,
-            context: value.context,
+            context: startedFromAutoWake ? 'fresh' : value.context,
             name: value.name,
             config,
             useWorktree: value.useWorktree,
             wakeWhenDone: value.wakeWhenDone !== false,
             startedBy: 'user_asked',
           });
+          if (startedFromAutoWake) dependencies.noteWakeTurnStart?.();
           const details = sessionDetails(summary);
           if (value.wakeWhenDone !== false) details.wakeWhenDone = true;
           return { content: [{ type: 'text' as const, text: sessionText(summary) }], details };
