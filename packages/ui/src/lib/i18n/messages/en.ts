@@ -851,6 +851,7 @@ export const dict = {
   'sessions.sidebar.session.status.active': 'Session active',
   'sessions.sidebar.session.status.unread': 'Unread updates',
   'sessions.sidebar.session.status.backgroundSubagent': 'Subagent running in the background',
+  'sessions.sidebar.session.status.backgroundSubsession': 'Subsession running in the background',
   'sessions.sidebar.session.status.backgroundCommand': 'Command running in the background',
   'sessions.sidebar.session.status.backgroundImage': 'Image generating in the background',
   'sessions.sidebar.session.status.waitingOnPullRequest': 'Waiting on checks or a review',

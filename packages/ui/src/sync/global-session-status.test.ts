@@ -288,11 +288,12 @@ describe("global session status index", () => {
 })
 
 describe("what a session row says keeps its turn open", () => {
-  test("the session's own run outranks a subagent, which outranks a command and an image", () => {
-    expect(resolveSessionTurnActivity(true, true, true, true)).toBe("running")
-    expect(resolveSessionTurnActivity(false, true, true, true)).toBe("subagent")
-    expect(resolveSessionTurnActivity(false, false, true, false)).toBe("shell")
-    expect(resolveSessionTurnActivity(false, false, false, true)).toBe("image")
+  test("the session's own run outranks a subsession, which outranks a hidden subagent, a command and an image", () => {
+    expect(resolveSessionTurnActivity(true, true, true, true, true)).toBe("running")
+    expect(resolveSessionTurnActivity(false, true, true, true, true)).toBe("subsession")
+    expect(resolveSessionTurnActivity(false, false, true, true, true)).toBe("subagent")
+    expect(resolveSessionTurnActivity(false, false, false, true, false)).toBe("shell")
+    expect(resolveSessionTurnActivity(false, false, false, false, true)).toBe("image")
     expect(resolveSessionTurnActivity(false, false, false, false)).toBeNull()
   })
 })

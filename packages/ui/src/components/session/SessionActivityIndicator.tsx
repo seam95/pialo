@@ -8,7 +8,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { prefersReducedMotion } from '@/lib/layoutAnimation';
 import { cn } from '@/lib/utils';
 
-type SessionActivityIndicatorState = 'running' | 'workflow' | 'subagent' | 'shell' | 'image' | 'pullRequest' | 'extensionWait' | 'unread';
+type SessionActivityIndicatorState = 'running' | 'workflow' | 'subsession' | 'subagent' | 'shell' | 'image' | 'pullRequest' | 'extensionWait' | 'unread';
 
 type Presentation = {
   icon: IconName;
@@ -21,6 +21,7 @@ const PRESENTATION = {
   running: { icon: 'circle', colorClass: 'text-status-info', labelKey: 'sessions.sidebar.session.status.active', motion: 'wave' },
   workflow: { icon: 'flow-chart', colorClass: 'text-status-info', labelKey: 'sessions.sidebar.session.status.workflowRunning', motion: 'wave' },
   subagent: { icon: 'robot-2', colorClass: 'text-status-info', labelKey: 'sessions.sidebar.session.status.backgroundSubagent', motion: 'blink' },
+  subsession: { icon: 'fork', colorClass: 'text-status-info', labelKey: 'sessions.sidebar.session.status.backgroundSubsession', motion: 'blink' },
   shell: { icon: 'terminal', colorClass: 'text-status-info', labelKey: 'sessions.sidebar.session.status.backgroundCommand', motion: 'wave' },
   image: { icon: 'image', colorClass: 'text-status-info', labelKey: 'sessions.sidebar.session.status.backgroundImage', motion: 'wave' },
   pullRequest: { icon: 'circle', colorClass: 'text-status-info', labelKey: 'sessions.sidebar.session.status.waitingOnPullRequest', motion: 'wave' },

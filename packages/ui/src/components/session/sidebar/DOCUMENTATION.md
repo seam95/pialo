@@ -152,21 +152,24 @@ is never treated as an authoritative empty list.
 
 Activity indicators use `SessionActivityIndicator` in project and timeline rows,
 header tabs, switchers and collapsed aggregates. Each state is a static icon:
-the session's own run is `circle`, a session whose own turn is idle while a
-background subagent or a waking subsession still runs is `robot` (a subsession
-with `wakeParentWhenDone: false` runs independently and does not mark its
-parent), one held open by a
+the session's own run is `circle`. A session whose own turn is idle while a
+waking subsession still runs is `fork`, because that subsession is a session
+the user can open and answers through the same lineage; one idle while a
+hidden Pi subagent runs is `robot-2`, so the two kinds of waiting read apart at
+12px (a subsession with `wakeParentWhenDone: false` runs independently and
+marks neither). One held open by a
 background command is `terminal`, an agent that
 ended its turn to wait on its pull request (`sync/pr-watch.ts`) is `circle`
 again, because a linked pull request already puts `git-pull-request` on the
 row, and only the tooltip tells it from a run (all info color;
 `useSessionTurnActivity` in `sync/global-session-status.ts` decides, the
-session's own run first, then a subagent, the command, the image), and
+session's own run first, then a subsession, a hidden subagent, the command,
+the image), and
 a finished unseen turn is `checkbox-circle` (success color). Collapsed
 aggregates show only running or
 unread. A running kind shows a stepped three-bar wave, and a static icon when
-the OS asks for reduced motion; the unread icon stays. A subagent's robot keeps
-its shape during motion too and dims every other second (`useWaitingBlink`)
+the OS asks for reduced motion; the unread icon stays. A waiting-on-child mark
+keeps its shape during motion too and dims every other second (`useWaitingBlink`)
 instead of waving, because the wave would hide which kind is running. A permission
 or a question waiting on the user is one warning-colored glyph (`shield`,
 `question`) with no tinted pad, in the row's leading status slot, and a

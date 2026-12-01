@@ -148,15 +148,17 @@ export const hasBackgroundWork = (sessionId: string, activeSessionIds: ReadonlyS
   || hasRunningImage(sessionId)
 );
 
-type SessionTurnActivity = 'running' | 'subagent' | 'shell' | 'image';
+type SessionTurnActivity = 'running' | 'subsession' | 'subagent' | 'shell' | 'image';
 
 export const resolveSessionTurnActivity = (
   running: boolean,
+  subsession: boolean,
   subagent: boolean,
   waitingOnShell: boolean,
   waitingOnImage = false,
 ): SessionTurnActivity | null => {
   if (running) return 'running';
+  if (subsession) return 'subsession';
   if (subagent) return 'subagent';
   if (waitingOnShell) return 'shell';
   if (waitingOnImage) return 'image';
@@ -165,11 +167,11 @@ export const resolveSessionTurnActivity = (
 
 export const useSessionTurnActivity = (sessionId: string): SessionTurnActivity | null => {
   const running = useGlobalSessionStatusStore((state) => state.activeSessionIds.has(sessionId));
-  const activeSubsession = useGlobalSessionStatusStore((state) => hasActiveSubagent(sessionId, state.activeSessionIds));
-  const backgroundSubagent = useBackgroundSubagentsStore((state) => state.sessionIds.has(sessionId));
+  const subsession = useGlobalSessionStatusStore((state) => hasActiveSubagent(sessionId, state.activeSessionIds));
+  const subagent = useBackgroundSubagentsStore((state) => state.sessionIds.has(sessionId));
   const waitingOnShell = useBackgroundShellsStore((state) => state.sessionIds.has(sessionId));
   const waitingOnImage = useBackgroundImagesStore((state) => state.sessionIds.has(sessionId));
-  return resolveSessionTurnActivity(running, activeSubsession || backgroundSubagent, waitingOnShell, waitingOnImage);
+  return resolveSessionTurnActivity(running, subsession, subagent, waitingOnShell, waitingOnImage);
 };
 
 export const useFirstSessionWithOpenTurn = (sessionIds: readonly string[]): string | null => {

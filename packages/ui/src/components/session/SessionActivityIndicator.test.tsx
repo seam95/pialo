@@ -71,6 +71,8 @@ describe('SessionActivityIndicator', () => {
     expect(iconHref('running')).toBe('#tr-circle');
     await renderIndicator({ state: 'subagent' });
     expect(iconHref('subagent')).toBe('#tr-robot-2');
+    await renderIndicator({ state: 'subsession' });
+    expect(iconHref('subsession')).toBe('#tr-fork');
     await renderIndicator({ state: 'shell' });
     expect(iconHref('shell')).toBe('#tr-terminal');
     await renderIndicator({ state: 'unread' });
@@ -96,6 +98,17 @@ describe('SessionActivityIndicator', () => {
     const indicator = host.querySelector('[data-session-activity-indicator="shell"]');
     expect(indicator?.getAttribute('aria-label')).toBe('Command running in the background');
     expect(indicator?.getAttribute('title')).toBe('Command running in the background');
+  });
+
+  test('a running subsession and a running hidden subagent carry different icons and labels', async () => {
+    reducedMotion = true;
+    installMatchMedia();
+    await renderIndicator({ state: 'subagent' });
+    const subagentLabel = host.querySelector('[data-session-activity-indicator="subagent"]')?.getAttribute('aria-label');
+    await renderIndicator({ state: 'subsession' });
+    expect(iconHref('subsession')).toBe('#tr-fork');
+    expect(host.querySelector('[data-session-activity-indicator="subsession"]')?.getAttribute('aria-label'))
+      .not.toBe(subagentLabel);
   });
 
   test('applies running-only classes to running kinds, never to unread', async () => {

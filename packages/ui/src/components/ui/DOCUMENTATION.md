@@ -151,7 +151,7 @@ Spinners step on the shared clock at 4 frames per second, avoiding a continuousl
 
 ### Why the sidebar's running mark is a three-bar wave
 
-The activity mark sits at 12px, where the spinner's eight bars land under a pixel each and read as noise. `ActivityWave` (`components/ui/activity-wave.tsx`) uses three bars on the same shared clock and the same path geometry, so the mark stays legible at that size and still costs 4 renders a second; unread and reduced-motion states keep their static icons, and so does a running subagent, whose robot dims every other second (`useWaitingBlink`) so the mark still says which kind is running.
+The activity mark sits at 12px, where the spinner's eight bars land under a pixel each and read as noise. `ActivityWave` (`components/ui/activity-wave.tsx`) uses three bars on the same shared clock and the same path geometry, so the mark stays legible at that size and still costs 4 renders a second; unread and reduced-motion states keep their static icons, and so does a session waiting on a child, whose `fork` or `robot-2` mark dims every other second (`useWaitingBlink`) so the mark still says which kind is running and which child it waits on.
 
 ### Why startup overlays mount with the real shell
 
