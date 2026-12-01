@@ -19,7 +19,9 @@ const setRuntimeWindow = (apis: { runtime: { isDesktop: boolean }; files: { down
 describe('file download links', () => {
   test('recognizes only raw file links that ask for a download', () => {
     expect(parseFileDownloadLink('/api/fs/raw?path=%2Frepo%2Ffile.txt&download=true')).toEqual({ path: '/repo/file.txt' });
-    expect(parseFileDownloadLink('https://localhost/api/fs/raw?download=true&path=C%3A%2Frepo%2Ffile.txt')).toEqual({ path: 'C:/repo/file.txt' });
+    expect(parseFileDownloadLink('https://localhost/api/fs/raw?download=true&path=C%3A%2Frepo%2Ffile.txt')).toBeNull();
+    expect(parseFileDownloadLink('https://evil.example/api/fs/raw?download=true&path=%2Fetc%2Fpasswd')).toBeNull();
+    expect(parseFileDownloadLink('//evil.example/api/fs/raw?download=true&path=%2Fetc%2Fpasswd')).toBeNull();
     expect(parseFileDownloadLink('/api/fs/raw?path=%2Frepo%2Ffile.txt')).toBeNull();
     expect(parseFileDownloadLink('/api/fs/raw?download=true')).toBeNull();
     expect(parseFileDownloadLink('/api/fs/read?path=%2Frepo%2Ffile.txt&download=true')).toBeNull();

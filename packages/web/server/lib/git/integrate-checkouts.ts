@@ -11,6 +11,9 @@ export interface IntegrateCheckoutMarker {
   createdAt: number;
   updatedAt: number;
   state?: {
+    repoRoot?: string;
+    sourceBranch?: string;
+    targetBranch?: string;
     tempWorktreePath: string;
     cleanTargetWorktrees: string[];
     remainingCommits: string[];

@@ -74,7 +74,7 @@ export const containedPath = async (
     return { ok: false, reason: 'outside' };
   }
 
-  const canonicalTarget = await canonicalizeWithMissingTail(resolved, path, fsPromises).catch(() => resolved);
+  const canonicalTarget = await canonicalizeWithMissingTail(resolved, path, fsPromises);
   if (!isPathWithinRoot(canonicalTarget, canonicalRoot, path, os)) {
     return { ok: false, reason: 'outside' };
   }

@@ -133,7 +133,7 @@ const formatRelativeEndpoint = (parent: ParsedEndpoint, endpointPath: string) =>
     return `${parent.user ? `${parent.user}@` : ''}${parent.host}:${endpointPath}`;
   }
   const authority = `${parent.user ? `${parent.user}@` : ''}${parent.host}${parent.port ? `:${parent.port}` : ''}`;
-  return `${parent.kind}://${authority}${endpointPath}`;
+  return `${parent.kind}://${authority}${endpointPath.replace(/ /g, '%20')}`;
 };
 
 const publicEndpoint = <Extra extends object>(parsed: ParsedEndpoint, extra: Extra) => Object.freeze({

@@ -1039,7 +1039,10 @@ export const createSettingsRuntime = (deps: SettingsRuntimeDependencies) => {
       }
 
       const changedKeys = Object.keys(sanitized);
-      await writeSettingsToDisk(next, { surface, changedKeys });
+      const ownedKeys = Array.from(new Set([...Object.keys(current), ...Object.keys(next)])).filter((key) => (
+        JSON.stringify(current[key]) !== JSON.stringify(next[key])
+      ));
+      await writeSettingsToDisk(next, { surface, changedKeys, ownedKeys });
       if (changedKeys.includes('permissionDefaultMode') && next.permissionDefaultMode !== current.permissionDefaultMode) {
         onPermissionDefaultModeChanged(next.permissionDefaultMode);
       }

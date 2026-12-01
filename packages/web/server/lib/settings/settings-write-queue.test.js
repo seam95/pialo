@@ -47,3 +47,24 @@ describe('settings write queue', () => {
     expect(queue.isBusy()).toBe(false);
   });
 });
+
+it('an unrelated task arriving during an await waits its turn', async () => {
+  const queue = createSettingsWriteQueue();
+  const order = [];
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const first = queue.run(async () => {
+    order.push('first:start');
+    await gate;
+    order.push('first:end');
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  const second = queue.run(async () => {
+    order.push('second');
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(order).toEqual(['first:start']);
+  release();
+  await Promise.all([first, second]);
+  expect(order).toEqual(['first:start', 'first:end', 'second']);
+});

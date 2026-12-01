@@ -119,6 +119,13 @@ export async function computeIntegratePlan(input: IntegratePlanInput = {}) {
   return { repoRoot, sourceBranch, targetBranch, commits };
 }
 
+const assertManagedIntegrateCheckout = async (state: { repoRoot: string; tempWorktreePath: string }) => {
+  const marker = await readIntegrateCheckoutMarker(state.tempWorktreePath);
+  if (!marker || marker.state?.repoRoot !== state.repoRoot || marker.state?.tempWorktreePath !== state.tempWorktreePath) {
+    throw new Error('Integration state does not match a managed checkout');
+  }
+};
+
 const assertNoDirtyTargetWorktrees = async ({
   repoRoot,
   targetBranch,
@@ -177,14 +184,11 @@ const publishIntegratedTarget = async ({
 }) => {
   const head = port().stdout(await port().runOrThrow(tmpDir, ['rev-parse', 'HEAD'], 'Failed to resolve the integrated commit'));
   if (!head) throw new Error('Integrated checkout has no commit');
-  if (targetBaseSha) {
-    const updated = await port().run(repoRoot, ['update-ref', `refs/heads/${targetBranch}`, head, targetBaseSha]);
-    if (!port().ok(updated)) {
-      throw new Error(port().stderr(updated) || 'Target branch moved during integration; retry');
-    }
-    return;
+  if (!targetBaseSha) throw new Error('Integration state is missing the target base commit; retry the integration');
+  const updated = await port().run(repoRoot, ['update-ref', `refs/heads/${targetBranch}`, head, targetBaseSha]);
+  if (!port().ok(updated)) {
+    throw new Error(port().stderr(updated) || 'Target branch moved during integration; retry');
   }
-  await port().runOrThrow(repoRoot, ['update-ref', `refs/heads/${targetBranch}`, head], 'Failed to publish the target branch');
 };
 
 const maybeFastForwardIntegrateUpstream = async (tmpDir: string) => {
@@ -357,7 +361,12 @@ export async function integrateWorktreeCommits(inputPlan: IntegratePlanInput = {
       tmpDir,
     });
     await removeIntegrateTempWorktree(plan.repoRoot, tmpDir);
-    await syncCleanIntegrateTargetWorktrees(cleanTargetWorktrees).catch(() => undefined);
+    const stillClean = await computeCleanIntegrateWorktreesToSync({
+      repoRoot: plan.repoRoot,
+      targetBranch: plan.targetBranch,
+      excludePaths: [],
+    }).catch(() => []);
+    await syncCleanIntegrateTargetWorktrees(stillClean).catch(() => undefined);
     return { kind: 'success', moved: plan.commits.length };
   } catch (error) {
     if (options.sessionManager) {
@@ -388,6 +397,7 @@ export async function listIntegrateStates(input: IntegratePlanInput = {}) {
 
 export async function abortIntegrate(stateInput: IntegrateStateInput = {}, options: IntegrateRunOptions = {}) {
   const state = normalizeIntegrateState(stateInput);
+  await assertManagedIntegrateCheckout(state);
   await port().run(state.tempWorktreePath, ['cherry-pick', '--abort']).catch(() => undefined);
   if (options.sessionManager) {
     await relocateSessionsOutOfCheckout(state.tempWorktreePath, {
@@ -401,6 +411,7 @@ export async function abortIntegrate(stateInput: IntegrateStateInput = {}, optio
 
 export async function continueIntegrate(stateInput: IntegrateStateInput = {}, options: IntegrateRunOptions = {}) {
   const state = normalizeIntegrateState(stateInput);
+  await assertManagedIntegrateCheckout(state);
   const cont = await port().run(state.tempWorktreePath, ['cherry-pick', '--continue']);
   if (!port().ok(cont)) {
     const unmerged = await port().run(state.tempWorktreePath, ['diff', '--name-only', '--diff-filter=U']);
@@ -470,7 +481,12 @@ export async function continueIntegrate(stateInput: IntegrateStateInput = {}, op
     tmpDir: state.tempWorktreePath,
   });
   await removeIntegrateTempWorktree(state.repoRoot, state.tempWorktreePath);
-  await syncCleanIntegrateTargetWorktrees(state.cleanTargetWorktrees).catch(() => undefined);
+  const stillClean = await computeCleanIntegrateWorktreesToSync({
+    repoRoot: state.repoRoot,
+    targetBranch: state.targetBranch,
+    excludePaths: [],
+  }).catch(() => []);
+  await syncCleanIntegrateTargetWorktrees(stillClean).catch(() => undefined);
   return { kind: 'success', moved: state.remainingCommits.length };
 }
 

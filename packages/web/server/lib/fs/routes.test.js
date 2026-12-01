@@ -2540,7 +2540,7 @@ describe('fs managed chats root', () => {
       fsPromises: {
         realpath: async directory => {
           if (directory === '/srv/chat-alias') return '/storage/chats';
-          throw Object.assign(new Error('permission denied'), { code: 'EACCES' });
+          throw Object.assign(new Error('not found'), { code: 'ENOENT' });
         },
       },
     });

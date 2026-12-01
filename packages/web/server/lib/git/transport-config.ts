@@ -24,11 +24,11 @@ const TRANSPORT_CONFIG_PATTERN = [
 
 const digest = (value: Buffer) => crypto.createHash('sha256').update(value).digest('base64url');
 
-const TRANSIENT_TRACE_HEADER = /(?:x-request-id|x-correlation-id|traceparent|tracestate|x-trace-id|x-b3-|x-amzn-trace-id)/i;
+const TRANSIENT_TRACE_HEADER = /\bextraheader\b[\s\S]*\n\s*(?:x-request-id|x-correlation-id|traceparent|tracestate|x-trace-id|x-b3-[a-z0-9-]+|x-amzn-trace-id)\s*:/i;
 
 const withoutTransientTraceHeaders = (value: Buffer) => {
   const records = value.toString('latin1').split('\0');
-  const kept = records.filter((record) => !(/extraheader/i.test(record) && TRANSIENT_TRACE_HEADER.test(record)));
+  const kept = records.filter((record) => !TRANSIENT_TRACE_HEADER.test(record));
   return kept.length === records.length ? value : Buffer.from(kept.join('\0'), 'latin1');
 };
 

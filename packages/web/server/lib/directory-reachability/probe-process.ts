@@ -10,10 +10,24 @@ export interface DirectoryProbeResult {
 
 const PROBE_SCRIPT = `
 const fs = require('node:fs/promises');
-const target = process.argv[1];
-fs.open(target, 'r')
-  .then((handle) => handle.close().then(() => process.exit(0)))
-  .catch((error) => process.exit(error && error.code === 'ENOENT' ? 2 : 3));
+const target = process.env.PIALO_PROBE_DIR;
+(async () => {
+  try {
+    const stats = await fs.stat(target);
+    if (!stats.isDirectory()) { process.exit(0); return; }
+  } catch (error) {
+    process.exit(error && error.code === 'ENOENT' ? 2 : 3);
+    return;
+  }
+  try {
+    const handle = await fs.open(target, 'r');
+    await handle.close();
+    process.exit(0);
+  } catch (error) {
+    const code = error && error.code;
+    process.exit(code === 'EISDIR' || code === 'EPERM' ? 0 : 3);
+  }
+})();
 `;
 
 export interface DirectoryProbeOptions {
@@ -49,8 +63,8 @@ export const probeDirectoryWithProcess = (
 
   let child: ReturnType<typeof nodeChildProcess.spawn>;
   try {
-    child = spawn(execPath, ['-e', PROBE_SCRIPT, directory], {
-      env: { ...env, ELECTRON_RUN_AS_NODE: '1' },
+    child = spawn(execPath, ['-e', PROBE_SCRIPT], {
+      env: { ...env, ELECTRON_RUN_AS_NODE: '1', PIALO_PROBE_DIR: directory },
       stdio: 'ignore',
       windowsHide: true,
     });

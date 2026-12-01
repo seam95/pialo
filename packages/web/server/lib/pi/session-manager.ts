@@ -829,8 +829,8 @@ export function createPiSessionManager(
     const source = path.resolve(input.sourceDirectory);
     const live = lifecycle.sessions.get(input.sessionId);
     if (live) {
-      await dependencies.onSessionDisposed?.(input.sessionId, live);
       await queue.abort(input.sessionId, false, live).catch(() => undefined);
+      await dependencies.onSessionDisposed?.(input.sessionId, live);
       await lifecycle.dispose(input.sessionId, undefined, finalizeDisposal);
     }
     const moved = await disk.relocateSessionDirectory({

@@ -624,17 +624,25 @@ export function createSessionDisk(dependencies: SessionDiskDependencies) {
   };
 
   const listSessionsUnderRoots = async (roots: string[]) => {
-    const resolvedRoots = roots.map((root) => path.resolve(root));
+    const resolvedRoots = await Promise.all(roots.map(async (root) => {
+      const resolved = path.resolve(root);
+      return fs.promises.realpath(resolved).catch(() => resolved);
+    }));
     const infos = await discoverSessionsThrottled();
+    const canonicalCwds = new Map(await Promise.all(infos.map(async (info) => [
+      info.cwd,
+      await fs.promises.realpath(info.cwd).catch(() => info.cwd),
+    ] as const)));
+    const underRoot = (candidate: string) => resolvedRoots.some((root) => {
+      const relative = path.relative(root, candidate);
+      return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+    });
     return infos
-      .filter((info) => resolvedRoots.some((root) => {
-        const relative = path.relative(root, info.cwd);
-        return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
-      }))
+      .filter((info) => underRoot(info.cwd) || underRoot(canonicalCwds.get(info.cwd) ?? info.cwd))
       .map((info) => ({ sessionId: info.id, directory: info.cwd, path: info.path }));
   };
 
-  const relocationRecord = (parentId: string, from: string, to: string) => JSON.stringify({
+  const relocationRecord = (parentId: string | null, from: string, to: string) => JSON.stringify({
     type: 'custom',
     customType: 'pialo.session.directory-relocation',
     data: { from, to },
@@ -696,7 +704,7 @@ export function createSessionDisk(dependencies: SessionDiskDependencies) {
     const body = [
       `${JSON.stringify(relocatedHeader)}\n`,
       rest.endsWith('\n') || rest.length === 0 ? rest : `${rest}\n`,
-      `${relocationRecord(lastEntryIdOf(rest) ?? sessionId, source, destination)}\n`,
+      `${relocationRecord(lastEntryIdOf(rest), source, destination)}\n`,
     ].join('');
 
     const targetDirectory = PiSessionManager.create(destination).getSessionDir();

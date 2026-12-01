@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+
 export interface SettingsWriteQueue {
   run: <Result>(task: () => Promise<Result>) => Promise<Result>;
   isBusy: () => boolean;
@@ -6,13 +8,14 @@ export interface SettingsWriteQueue {
 export const createSettingsWriteQueue = (): SettingsWriteQueue => {
   let tail: Promise<unknown> = Promise.resolve();
   let depth = 0;
+  const context = new AsyncLocalStorage<true>();
 
   const run = <Result>(task: () => Promise<Result>): Promise<Result> => {
-    if (depth > 0) return task();
+    if (context.getStore()) return task();
     const result = tail.then(async () => {
       depth += 1;
       try {
-        return await task();
+        return await context.run(true, task);
       } finally {
         depth -= 1;
       }

@@ -1867,6 +1867,10 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
         return res.status(403).json({ error: resolvedForWorkspace.error });
       }
       const resolvedCwd = resolvedForWorkspace.resolved;
+      const cwdContainment = await containedPath(resolvedCwd, resolvedForWorkspace.base, { path, fsPromises, os });
+      if (!cwdContainment.ok) {
+        return res.status(403).json({ error: 'Access denied' });
+      }
       const stats = await fsPromises.stat(resolvedCwd);
       if (!stats.isDirectory()) {
         return res.status(400).json({ error: 'Specified cwd is not a directory' });

@@ -37,13 +37,12 @@ export const createBoundedOutputCollector = ({ maxBytes = EXEC_JOB_MAX_OUTPUT_BY
       if (buffer.length > 0) outputTruncated = true;
       return;
     }
-    if (buffer.length > remaining) {
-      outputTruncated = true;
-    }
     const accepted = Math.min(buffer.length, remaining);
     remaining -= accepted;
-    const text = streams[name].decoder.write(buffer.subarray(0, cutAtUtf8Boundary(buffer, accepted)));
-    streams[name].text += text;
+    const complete = accepted < buffer.length;
+    if (complete) outputTruncated = true;
+    const slice = complete ? buffer.subarray(0, cutAtUtf8Boundary(buffer, accepted)) : buffer;
+    streams[name].text += streams[name].decoder.write(slice);
   };
 
   return {

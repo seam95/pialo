@@ -5,6 +5,7 @@ export interface FileDownloadTarget {
 }
 
 export const parseFileDownloadLink = (href: string): FileDownloadTarget | null => {
+  if (!href.startsWith('/') || href.startsWith('//')) return null;
   let parsed: URL;
   try {
     parsed = new URL(href, 'http://pialo.local');
