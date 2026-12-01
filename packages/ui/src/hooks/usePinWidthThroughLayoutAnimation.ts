@@ -12,7 +12,7 @@ const WIDTH_PANEL = '[data-context-panel][data-zone-axis="width"]';
 
 const inlineWidth = (element: Element | null): number | null => {
   if (!element) return null;
-  const inline = (element as HTMLElement).style.width;
+  const inline = element instanceof HTMLElement ? element.style.width : '';
   const parsed = inline.endsWith('px') ? Number.parseFloat(inline) : Number.NaN;
   return Number.isFinite(parsed) ? parsed : element.getBoundingClientRect().width;
 };

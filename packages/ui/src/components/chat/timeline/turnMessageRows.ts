@@ -30,12 +30,12 @@ export interface TurnMessageState {
 }
 
 const isAssistantMessageCompleted = (message: ChatMessageEntry): boolean => {
-  const info = message.info as { time?: { completed?: unknown }; status?: unknown };
-  const completed = info.time?.completed;
-  const status = info.status;
-  if (typeof completed !== 'number' || completed <= 0) return false;
-  if (typeof status === 'string') return status === 'completed';
-  return true;
+  const info = message.info;
+  if (info.role !== 'assistant') return false;
+  const completed = info.time.completed;
+  if (completed === undefined || completed <= 0) return false;
+  const status = 'status' in info ? info.status : undefined;
+  return status === undefined || status === 'completed';
 };
 
 const statesByTurn = new WeakMap<TurnRecord, Map<string | null, TurnMessageState>>();
@@ -78,7 +78,7 @@ const buildState = (turn: TurnRecord, activeStreamingMessageId: string | null): 
     entry.parts.some((part) => part.type === 'text' && !isEmptyTextPart(part))
   ))?.info.id;
 
-  const userCreatedAt = (turn.userMessage.info.time as { created?: number } | undefined)?.created;
+  const userCreatedAt = turn.userMessage.info.time.created;
   let assistantVariant: string | undefined;
   for (const entry of turn.assistantMessages) {
     const variant = entry.info.role === 'assistant' ? entry.info.variant?.trim() : undefined;
@@ -103,7 +103,7 @@ const buildState = (turn: TurnRecord, activeStreamingMessageId: string | null): 
       hasTools: turn.hasTools,
       hasReasoning: turn.hasReasoning,
       changedFiles: turn.changedFiles,
-      userMessageCreatedAt: typeof userCreatedAt === 'number' ? userCreatedAt : undefined,
+      userMessageCreatedAt: userCreatedAt,
       assistantVariant,
     },
   };
@@ -155,8 +155,9 @@ export const messageRowInputs = (
   const nextMessage = isAssistantMessage && isLastAssistant ? settings.nextEntryFirstMessage : undefined;
   const base = state.groupingBase;
 
-  const turnGroupingContext = isAssistantMessage
-    ? {
+  let turnGroupingContext: TurnGroupingContext | undefined;
+  if (isAssistantMessage) {
+    const common: TurnGroupingContext = {
       turnId: turn.turnId,
       isFirstAssistantInTurn: isFirstAssistant,
       isLastAssistantInTurn: isLastAssistant,
@@ -166,16 +167,19 @@ export const messageRowInputs = (
       isWorking: settings.isLastTurn && settings.sessionIsWorking && message.info.id === state.streamingAssistantMessageId,
       hasTools: turn.hasTools,
       hasReasoning: turn.hasReasoning,
-      ...(shouldAttachFullTurnContext ? {
+    };
+    turnGroupingContext = shouldAttachFullTurnContext
+      ? {
+        ...common,
         summaryBody: base.summaryBody,
         activityParts: base.activityParts,
         headerMessageId: base.headerMessageId,
         changedFiles: base.changedFiles,
         userMessageCreatedAt: base.userMessageCreatedAt,
         assistantVariant: base.assistantVariant,
-      } : {}),
-    } satisfies TurnGroupingContext
-    : undefined;
+      }
+      : common;
+  }
 
   return {
     message,
