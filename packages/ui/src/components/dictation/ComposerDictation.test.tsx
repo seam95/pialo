@@ -39,7 +39,11 @@ mock.module('@/lib/dictation/use-dictation-audio-source', () => ({ isDictationCa
 mock.module('@/hooks/useDurationTicker', () => ({ useWaitingBlink: () => '' }));
 mock.module('@/components/dictation/DictationWaveform', () => ({ DictationWaveform: () => null }));
 mock.module('@/components/icon/Icon', () => ({ Icon: () => null }));
-mock.module('@/lib/shortcuts', () => ({ formatShortcutForDisplay: () => '', getEffectiveShortcutCombo: () => '' }));
+mock.module('@/lib/shortcuts', () => ({
+    formatShortcutForDisplay: () => '',
+    getEffectiveShortcutCombo: () => '',
+    resolveShortcutEventKey: (event: { key: string }) => event.key,
+}));
 mock.module('@/components/ui/action-toolbar', () => ({ ButtonTooltip: Passthrough, TooltipLabelWithShortcut: () => null }));
 const Passthrough = ({ children }: { children?: React.ReactNode }) => <>{children}</>;
 mock.module('@/components/ui/tooltip', () => ({ Tooltip: Passthrough, TooltipTrigger: Passthrough, TooltipContent: () => null }));
