@@ -23,6 +23,7 @@ import { cn } from '@/lib/utils';
 import type { TurnChangedFile } from '../lib/turns/types';
 import type { RenderRow, ToggleTurnActivity, TurnEntry } from './types';
 import { useTurnMessageRenderer, type TurnRendererInput } from './useTurnMessageRenderer';
+import { isSameTurnMessageRow, turnMessageState } from './turnMessageRows';
 
 const SyncEffectiveChangedFilesCard = ({ files }: { files: TurnChangedFile[] }) => {
     const effectiveDirectory = useEffectiveDirectory();
@@ -52,7 +53,7 @@ type TurnRowProps = Omit<TurnRendererInput, 'turn' | 'isLastTurn' | 'nextEntryFi
     onToggleTurnActivity: ToggleTurnActivity;
 };
 
-export const TurnRow = React.memo(({
+const TurnRowView = ({
     row,
     entry,
     onToggleTurnActivity,
@@ -155,7 +156,7 @@ export const TurnRow = React.memo(({
     } else if (row.kind === 'turn-changed-files') {
         content = <TurnChangedFilesRow files={row.files} />;
     } else {
-        const message = turn.assistantMessages.find((candidate) => candidate.info.id === row.messageId);
+        const message = turnMessageState(turn, rendererInput.activeStreamingMessageId).assistantById.get(row.messageId);
         if (message) {
             content = (
                 <MessageFoldedDividersContext.Provider value={foldedDividersContext}>
@@ -177,6 +178,18 @@ export const TurnRow = React.memo(({
             {content}
         </div>
     );
-});
+};
+
+export const TurnRow = React.memo(TurnRowView, (prev, next) => (
+    prev.row === next.row
+    && prev.onToggleTurnActivity === next.onToggleTurnActivity
+    && prev.scrollToBottom === next.scrollToBottom
+    && prev.sessionIsWorking === next.sessionIsWorking
+    && prev.shouldAnimateUserMessage === next.shouldAnimateUserMessage
+    && prev.onUserAnimationConsumed === next.onUserAnimationConsumed
+    && prev.activeStreamingMessageId === next.activeStreamingMessageId
+    && prev.activeStreamingPhase === next.activeStreamingPhase
+    && (prev.entry === next.entry || isSameTurnMessageRow(prev, next))
+));
 
 TurnRow.displayName = 'TurnRow';

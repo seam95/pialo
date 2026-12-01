@@ -44,6 +44,12 @@ A new user message needs its animation flag on its first render so it starts at 
 
 The assistant message carries the variant used to run the turn. The first available assistant variant represents the selection shared by later steps and is available before the final answer exists.
 
+### Why a settled message row skips the render and a live row never does
+
+A streaming turn rebuilds its `TurnRecord` on every flush, so every row of that turn would re-render even though only the step that grows changed. `isSameTurnMessageRow` compares a row's message (through `areRenderRelevantMessagesEqual`), the next entry's first message, the grouping context the row would receive, and the renderer props. It runs only for `turn-message` rows that are not final and whose row object is the same as before, so every other row kind always renders: `turn-live-activity`, `turn-head`, `turn-fold`, `turn-activity-group` and `turn-changed-files` keep the live activity box, its step count and its header summary current.
+
+The comparator does not short-circuit on `underFold`. Pialo sets `underFold` on every turn that can fold, in the compact, standard and detailed modes, so a guard on it would disable the skip for every turn with a tool or reasoning step. The row's own fields are already equal because the row object is the same reference.
+
 ### Why `TurnRow` resolves the live activity group by anchor with fallback
 
 During streaming, `LiveTailSource` updates message parts at a higher cadence than the memoized `timelineRows` array. Resolving the active group in `TurnRow` from the latest `getFoldedReplyGroups` by `anchorKey` keeps live steps and `FoldedActivityDivider` streaming smoothly while keeping the `turn-live-activity` row key stable so `ActivityScrollBox` retains its scroll position, falling back to `row.group` if the anchor has just transitioned.

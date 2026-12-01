@@ -77,7 +77,7 @@ const shellPart = (id: string, status: 'running' | 'completed'): Part => ({
         : { status: 'completed', input: { command: 'npm test' }, output: 'ok', metadata: { exit: 0 }, time: { start: 1, end: 2 } },
 });
 
-const buildTurn = (messages: ChatMessageEntry[], overrides: Partial<TimelineRowsOptions> = {}) => {
+const buildTurn = (messages: ChatMessageEntry[], overrides: Partial<TimelineRowsOptions> = {}, previous: TimelineRow[] = []) => {
     const turn = projectTurnRecords([user, ...messages]).turns[0]!;
     const entry = { kind: 'turn' as const, key: 'turn:prompt', isLastTurn: true, turn };
     const rows = buildTimelineRows([entry], {
@@ -85,7 +85,7 @@ const buildTurn = (messages: ChatMessageEntry[], overrides: Partial<TimelineRows
         expandedTurns: new Map(),
         showReasoningTraces: true,
         ...overrides,
-    }, []);
+    }, previous);
     return { entry, rows };
 };
 
@@ -157,6 +157,47 @@ test('renders a page and its explanation once, and keeps reasoning off a running
 
 afterAll(() => {
     browser.close();
+});
+
+test('a streaming step refreshes the live activity row while the settled rows keep their identity', async () => {
+    await loadMarkdownRendererModule();
+    const childStores = new ChildStoreManager();
+    const sdk = { getSessionMessages: async () => ({ items: [], cursor: {} }) };
+    const runtime: SyncSystem = {
+        directory: '/fixture', childStores, sdk, runtimeKey: 'test',
+        messageLoader: new SessionMessageLoader(childStores, { sdk, runtimeKey: 'test' }),
+        currentDirectory: { get: () => '/fixture', subscribe: () => () => undefined },
+    };
+    const settled = assistantWith('stage', [textPart('stage-text', 'Working'), shellPart('shell', 'completed')], 'tool-calls');
+    const firstStream = assistantWith('live', [shellPart('live-shell', 'running')], 'tool-calls');
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    const show = (entry: TurnEntry, rows: TimelineRow[]) => act(async () => root.render(
+        <SyncContext.Provider value={runtime}>
+            <SyncRuntimeContext.Provider value={runtime}>
+                <I18nProvider><ThemeSystemProvider>{renderRows(entry, rows)}</ThemeSystemProvider></I18nProvider>
+            </SyncRuntimeContext.Provider>
+        </SyncContext.Provider>,
+    ));
+
+    const first = buildTurn([settled, firstStream], { runningTurnId: 'prompt' });
+    await show(first.entry, first.rows);
+    expect(container.textContent).toContain('npm test');
+
+    const liveRow = first.rows.find((row) => row.kind === 'turn-live-activity');
+    expect(liveRow).toBeDefined();
+
+    const secondStream = assistantWith('live', [shellPart('live-shell', 'running'), shellPart('live-shell-2', 'running')], 'tool-calls');
+    const second = buildTurn([settled, secondStream], { runningTurnId: 'prompt' }, first.rows);
+    await show(second.entry, second.rows);
+
+    const nextLiveRow = second.rows.find((row) => row.kind === 'turn-live-activity');
+    expect(nextLiveRow).not.toBe(liveRow);
+    expect(container.textContent).toContain('npm test');
+
+    await act(async () => root.unmount());
+    container.remove();
 });
 
 test('the total summary includes outcome summary when collapsed and hides it when expanded', async () => {
