@@ -40,5 +40,3 @@ export const internSessionRecord = (
   versions.set(key, alive);
   return record;
 };
-
-export const internedSessionRecordCount = (): number => versions.size;
