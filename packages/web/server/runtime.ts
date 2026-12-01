@@ -153,6 +153,20 @@ const TUNNEL_SESSION_TTL_MIN_MS = 5 * 60 * 1000;
 const TUNNEL_SESSION_TTL_MAX_MS = 30 * 24 * 60 * 60 * 1000;
 
 const isNumber = (value: unknown): value is number => typeof value === 'number';
+
+const probeWindowsAppsExecutable = (candidate: string) => new Promise<boolean>((resolve) => {
+  try {
+    const child = spawn(candidate, ['-NoProfile', '-NonInteractive', '-Command', 'exit 0'], {
+      windowsHide: true,
+      stdio: 'ignore',
+      timeout: 5000,
+    });
+    child.once('error', () => resolve(false));
+    child.once('exit', (code) => resolve(code === 0));
+  } catch {
+    resolve(false);
+  }
+});
 const isCallback = <Callback extends (...args: never[]) => void>(value: Callback | null | undefined): value is Callback => typeof value === 'function';
 
 function headerIncludesEventStream(value: string | number | readonly string[] | undefined) {
@@ -1158,6 +1172,7 @@ async function main(options: WebUiServerOptions = {}) {
     buildAugmentedPath,
     searchPathFor,
     isExecutable,
+    probeExecutable: probeWindowsAppsExecutable,
     isRequestOriginAllowed,
     rejectWebSocketUpgrade,
     terminalHeartbeatIntervalMs: TERMINAL_INPUT_WS_HEARTBEAT_INTERVAL_MS,

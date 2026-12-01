@@ -55,7 +55,7 @@ export interface TerminalPtyProvider extends TerminalPtyModule {
   backend: TerminalBackend;
 }
 
-export interface TerminalRuntimeOptions extends Pick<TerminalShellResolverOptions, 'searchPathFor' | 'isExecutable'> {
+export interface TerminalRuntimeOptions extends Pick<TerminalShellResolverOptions, 'searchPathFor' | 'isExecutable' | 'probeExecutable'> {
   app: Pick<Application, 'get' | 'post' | 'delete'>;
   server: Pick<Server, 'on' | 'off'>;
   fs: { promises: TerminalShellResolverOptions['fs']['promises'] & { stat(cwd: string): Promise<Pick<Stats, 'isDirectory'>> } };
@@ -388,7 +388,7 @@ export async function loadTerminalPtyProvider(
 }
 
 export function createTerminalRuntime({
-  app, server, fs, path, uiAuthController = null, tunnelAuthController = null, buildAugmentedPath, searchPathFor, isExecutable,
+  app, server, fs, path, uiAuthController = null, tunnelAuthController = null, buildAugmentedPath, searchPathFor, isExecutable, probeExecutable,
   isRequestOriginAllowed, rejectWebSocketUpgrade, TERMINAL_INPUT_WS_HEARTBEAT_INTERVAL_MS,
   loadPtyProvider, terminalTerminationGraceMs = TERMINATION_GRACE_MS, shutdownProcesses = shutdownTerminalProcesses,
   environmentRuntime = null,
@@ -405,7 +405,7 @@ export function createTerminalRuntime({
   let ptyProviderPromise: TerminalPtyProvider | Promise<TerminalPtyProvider> | null = null;
   let shutdownPromise: Promise<void> | null = null;
   let wsServer: TerminalWebSocketServer | null = new WebSocketServer({ noServer: true, maxPayload: TERMINAL_WS_MAX_PAYLOAD_BYTES });
-  const shellResolver = createTerminalShellResolver({ fs, path, searchPathFor, isExecutable, buildAugmentedPath });
+  const shellResolver = createTerminalShellResolver({ fs, path, searchPathFor, isExecutable, probeExecutable, buildAugmentedPath });
 
   const getPtyProvider = async () => {
     if (!ptyProviderPromise) {

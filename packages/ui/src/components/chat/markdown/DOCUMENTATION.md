@@ -11,6 +11,7 @@ This module owns shared Markdown parsing, sanitization, presentation, code highl
 - A delayed mobile file confirmation checks that the session and directory still match before opening the Files drawer. Ambiguous matches remain distinct from missing files. The drawer opens on Files so the staged file is visible.
 - Automatic file probes exclude emails, handles and digit-leading suffixes. Click classification stays broader so file-looking links cannot fall through to `target="_blank"`. An `@` with a slash can identify a scoped package path.
 - File links that reach system reveal use the Files tree's runtime restrictions. A browser has no matching system-file-manager action.
+- A chat link to `/api/fs/raw` with `download=true` saves through the active runtime's files API on the desktop, using the same download path as the Files tree. A browser leaves the link to its native download behavior.
 - Scheme parsing avoids constructing a URL for ordinary highlighted identifiers and paths. Malformed href escapes retain their literal spelling.
 - Unsafe or unsupported links remain inert after policy filtering.
 - Author-provided HTML cannot supply application navigation metadata or arbitrary utility classes. Only approved language classes survive on code; surviving inputs are disabled checkboxes. Validated generated links can restore their application URL after hardening changes custom schemes.

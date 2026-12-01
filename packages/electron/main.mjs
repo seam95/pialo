@@ -80,7 +80,7 @@ import { settleMainProcessCompileCache } from './compile-cache.mjs';
 import { probeDirectHostWithRetry } from './host-probe-policy.mjs';
 import { probeElectronHostWithDeadline } from './electron-host-probe.mjs';
 import { requestRemoteHostUpdate } from './remote-host-update.mjs';
-import { assertUpdaterCapability, readLinuxPackageType } from './updater-capability.mjs';
+import { assertMacUpdaterWritable, assertUpdaterCapability, readLinuxPackageType } from './updater-capability.mjs';
 import { relaunchAfterExit } from './linux-relaunch.mjs';
 import { installLinuxPackage } from './linux-package-install.mjs';
 import { checkForDesktopUpdate, downloadPendingDesktopUpdate, markDesktopUpdateDownloaded } from './updater-check.mjs';
@@ -115,6 +115,7 @@ import { parsePairingDeepLink } from './pairing-deep-link.mjs';
 import { attachRendererRecovery, takeSafeStart } from './renderer-recovery.mjs';
 import { createLoadFailureWarningFilter } from './load-failure-warnings.mjs';
 import { mintOutsideFileGrant } from '@pialo/web/server/lib/fs/routes.js';
+import { openWindowsShellTarget } from '@pialo/web/server/lib/fs/windows-shell-open.js';
 import { fetchUpdateNotes } from '@pialo/web/server/lib/changelog/update-notes.js';
 import { compareVersions } from '@pialo/web/server/lib/version-order.js';
 import { applyConnectAttemptTimeout } from '@pialo/web/server/lib/network-defaults.js';
@@ -3181,8 +3182,7 @@ const handleInvoke = async (browserWindow, command, args = {}, senderFrame = nul
       const validated = await validateLocalPath(projectPath, 'Project path');
       if (process.platform === 'win32') {
         if (appId === 'finder') {
-          const error = await shell.openPath(validated.path);
-          if (error) throw new Error(error);
+          await openWindowsShellTarget({ targetPath: validated.path, mode: 'open', spawn });
           return null;
         }
         await runSpecChain(await buildWindowsOpenProjectSpecs({ projectPath: validated.path, appId, appName }), appName);
@@ -3216,7 +3216,7 @@ const handleInvoke = async (browserWindow, command, args = {}, senderFrame = nul
       const validated = await validateLocalPath(filePath, 'File path');
       if (process.platform === 'win32') {
         if (appId === 'finder') {
-          shell.showItemInFolder(validated.path);
+          await openWindowsShellTarget({ targetPath: validated.path, mode: 'reveal', spawn });
           return null;
         }
         await runSpecChain(await buildWindowsOpenFileSpecs({ filePath: validated.path, appId, appName }), appName);
@@ -3511,11 +3511,9 @@ const handleInvoke = async (browserWindow, command, args = {}, senderFrame = nul
       const applyUpdate = Boolean(state.pendingUpdate?.downloaded && app.isPackaged && !state.updaterDisabled);
       if (applyUpdate) assertUpdaterCapability({ packaged: app.isPackaged });
       log.info(`[electron] desktop_restart applyUpdate=${applyUpdate} packaged=${app.isPackaged}`);
-      if (applyUpdate && process.platform === 'darwin' && typeof app.isInApplicationsFolder === 'function') {
+      if (applyUpdate && process.platform === 'darwin') {
         try {
-          if (!app.isInApplicationsFolder()) {
-            throw new Error('Desktop update requires Pialo.app to be installed in /Applications');
-          }
+          assertMacUpdaterWritable({ packaged: app.isPackaged });
         } catch (error) {
           log.warn('[electron] desktop_restart blocked', error);
           throw error;

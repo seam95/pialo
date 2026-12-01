@@ -14,6 +14,7 @@ type TerminalOptions =
     rejectWebSocketUpgrade: RejectWebSocketUpgrade;
     searchPathFor: (binaryName: string, searchPath?: string) => string | null;
     isExecutable: (filePath: string) => boolean;
+    probeExecutable?: ((candidate: string) => Promise<boolean>) | undefined;
     server: ServerStartupDependencies['server'];
     fs: typeof import('node:fs');
     path: typeof import('node:path');
@@ -34,7 +35,7 @@ interface StartupPipelineDependencies {
 type PipelineOptions =
   & ServerStartupDependencies
   & Pick<ListenOptions, 'port' | 'startupTunnelRequest' | 'onTunnelReady'>
-  & Pick<TerminalOptions, 'fs' | 'path' | 'buildAugmentedPath' | 'searchPathFor' | 'isExecutable' | 'broadcastUiEvent'>
+  & Pick<TerminalOptions, 'fs' | 'path' | 'buildAugmentedPath' | 'searchPathFor' | 'isExecutable' | 'probeExecutable' | 'broadcastUiEvent'>
   & Pick<TerminalOptions, 'app' | 'express' | 'uiAuthController' | 'isRequestOriginAllowed' | 'rejectWebSocketUpgrade'>
   & {
     host: string | undefined;
@@ -71,6 +72,7 @@ export const createStartupPipelineRuntime = (dependencies: StartupPipelineDepend
       buildAugmentedPath,
       searchPathFor,
       isExecutable,
+      probeExecutable,
       isRequestOriginAllowed,
       rejectWebSocketUpgrade,
       terminalHeartbeatIntervalMs,
@@ -113,6 +115,7 @@ export const createStartupPipelineRuntime = (dependencies: StartupPipelineDepend
       buildAugmentedPath,
       searchPathFor,
       isExecutable,
+      probeExecutable,
       isRequestOriginAllowed,
       rejectWebSocketUpgrade,
       TERMINAL_INPUT_WS_HEARTBEAT_INTERVAL_MS: terminalHeartbeatIntervalMs,

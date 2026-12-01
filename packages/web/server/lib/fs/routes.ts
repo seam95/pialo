@@ -3,6 +3,7 @@ import { canonicalDirectoryPath } from './canonical-path.js';
 import { redactGitText } from '../git/redaction.js';
 import { resolveByteRange } from './byte-range.js';
 import { injectPreviewBridge } from './preview-bridge.js';
+import { openWindowsShellTarget } from './windows-shell-open.js';
 import { createWorkspaceFileNameIndex } from './workspace-file-names.js';
 import { createFsSearchRuntime, createGitCheckIgnoreTimeoutMs } from './search.js';
 import { EXEC_JOB_MAX_OUTPUT_BYTES } from './exec-output.js';
@@ -1807,23 +1808,10 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
         }
       } else if (platform === 'win32') {
         const stat = await fsPromises.stat(resolved);
-        const escapedPath = resolved.replace(/'/g, "''");
-        const command = stat.isDirectory()
-          ? `Start-Process -FilePath '${escapedPath}'`
-          : `Start-Process -FilePath explorer.exe -ArgumentList '/select,${escapedPath}'`;
-        await new Promise<void>((resolve, reject) => {
-          const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], {
-            windowsHide: true,
-            stdio: 'ignore',
-          });
-          child.once('error', reject);
-          child.once('exit', (code) => {
-            if (code === 0) {
-              resolve();
-              return;
-            }
-            reject(new Error(`Explorer launch failed with code ${code ?? 'unknown'}`));
-          });
+        await openWindowsShellTarget({
+          targetPath: resolved,
+          mode: stat.isDirectory() ? 'open' : 'reveal',
+          spawn,
         });
       } else {
         const stat = await fsPromises.stat(resolved);

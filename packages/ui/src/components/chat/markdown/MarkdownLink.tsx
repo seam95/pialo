@@ -23,6 +23,7 @@ import { activateMarkdownFile, resolveMarkdownFile, useOpenMarkdownFile, useOpen
 import { localPathFromFileUrl } from '../fileReferenceParser';
 import { MarkdownMediaLinkContext, useMarkdownMedia } from './markdown-media-context';
 import { openMarkdownDocumentLink } from '@/components/views/files/previews/useMarkdownLocalAssets';
+import { startDesktopFileDownload } from './fileDownloadLink';
 
 function useConfirmedInlineFile(raw: string, inputKind: FileReferenceSource = 'path'): string | null {
   const { directory, fileReferences, confirmFile } = useMarkdownPresentation();
@@ -153,6 +154,11 @@ function ScreenMarkdownHref({ href, children: originalChildren, node, ...props }
   const favicon = external && !path && !reference ? getExternalFaviconUrl(href) : null;
   const handleClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
     if (media?.documentAssets && openMarkdownDocumentLink(event, media.documentAssets)) return;
+    if (!modified(event) && startDesktopFileDownload(href)) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     if (textFile && path) {
       activateMarkdownFile(event, (external) => { void openFile(text, path, external); });
       return;

@@ -78,3 +78,28 @@ test('mail links open through the external channel instead of navigating the app
     open.mockRestore();
   }
 });
+
+test('desktop file download links save through the runtime files API', async () => {
+  const downloaded: string[] = [];
+  Object.defineProperty(browser, '__PIALO_RUNTIME_APIS__', {
+    configurable: true,
+    value: {
+      runtime: { isDesktop: true },
+      files: { downloadFile: async (target: string) => { downloaded.push(target); } },
+    },
+  });
+  try {
+    await act(() => root.render(<I18nProvider>
+      <MarkdownContent content={'[Download](/api/fs/raw?path=%2Frepo%2Ffile.txt&download=true)'} directory="/repo" mode="static" />
+    </I18nProvider>));
+    const link = host.querySelector('a');
+    if (!link) throw new Error('Missing rendered download link');
+    const click = new window.MouseEvent('click', { bubbles: true, cancelable: true });
+    await act(() => { link.dispatchEvent(click); });
+
+    expect(click.defaultPrevented).toBe(true);
+    expect(downloaded).toEqual(['/repo/file.txt']);
+  } finally {
+    Reflect.deleteProperty(browser, '__PIALO_RUNTIME_APIS__');
+  }
+});

@@ -1358,6 +1358,36 @@ describe('fs reveal', () => {
     expect(child.unref).toHaveBeenCalledOnce();
   });
 
+  it('passes a Windows target through the environment instead of the command string', async () => {
+    const target = "C:\\Users\\Bob\u2019s app; Remove-Item C:\\ -Recurse";
+    const children = [];
+    const spawn = vi.fn((command, args, options) => {
+      const child = new EventEmitter();
+      children.push({ command, args, options });
+      queueMicrotask(() => child.emit('exit', 0));
+      return child;
+    });
+    const handler = registerReveal({
+      fsPromises: {
+        access: vi.fn(async () => undefined),
+        stat: vi.fn(async () => ({ isDirectory: () => true })),
+      },
+      spawn,
+      platform: 'win32',
+    });
+
+    const res = await callReveal(handler, { path: target });
+
+    expect(res.statusCode).toBe(200);
+    expect(children).toHaveLength(1);
+    const [{ command, args, options }] = children;
+    expect(command).toBe('powershell.exe');
+    expect(args.join(' ')).not.toContain(target);
+    expect(options.env.PIALO_OPEN_TARGET).toBe(res.body.path);
+    expect(res.body.path).toContain('Bob\u2019s app');
+    expect(args.join(' ')).not.toContain('Bob\u2019s app');
+  });
+
   it('returns a controlled error when the launcher throws synchronously', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const spawnError = Object.assign(new Error('not found'), { code: 'ENOENT' });
@@ -2186,7 +2216,7 @@ describe('fs stat directory error handling', () => {
       await mkdir(path.join(directory, 'fs'));
       await mkdir(path.join(directory, 'git'));
       await mkdir(path.join(directory, 'shared'));
-      const helpers = ['routes', 'canonical-path', 'byte-range', 'preview-bridge', 'workspace-file-names', 'content-search', 'search', 'workspace-target', 'exec-output', 'exec-command', 'exec-jobs'];
+      const helpers = ['routes', 'canonical-path', 'byte-range', 'preview-bridge', 'workspace-file-names', 'content-search', 'search', 'workspace-target', 'exec-output', 'exec-command', 'exec-jobs', 'windows-shell-open'];
       const require = createRequire(import.meta.url);
       const compiler = path.join(path.dirname(require.resolve('typescript/package.json')), 'bin/tsc');
       execFileSync(process.execPath, [
