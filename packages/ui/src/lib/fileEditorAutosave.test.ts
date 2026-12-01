@@ -12,8 +12,7 @@ describe('shouldScheduleFileAutosave', () => {
     selectedFilePath: '/repo/a.txt',
     loadedFilePath: '/repo/a.txt',
     isNonEditableBinary: false,
-    wouldEmptyFile: false,
-  };
+    };
 
   test('schedules when dirty text file is fully loaded', () => {
     expect(shouldScheduleFileAutosave(ready)).toBe(true);
@@ -30,8 +29,8 @@ describe('shouldScheduleFileAutosave', () => {
     expect(shouldScheduleFileAutosave({ ...ready, isNonEditableBinary: true })).toBe(false);
   });
 
-  test('never empties a non-empty file on its own', () => {
-    expect(shouldScheduleFileAutosave({ ...ready, wouldEmptyFile: true })).toBe(false);
+  test('schedules an autosave when the draft was emptied', () => {
+    expect(shouldScheduleFileAutosave(ready)).toBe(true);
   });
 
   test('skips when not dirty, cannot write, or already saving', () => {

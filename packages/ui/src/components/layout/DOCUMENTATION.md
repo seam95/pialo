@@ -102,6 +102,7 @@ so it survives the sidebar closing and reopening. A folder change remounts the t
 - Zone frames register body and toolbar hosts and start layout animations
   before keep-alive panes attach. Settle hooks run after the effect that starts
   the animation, so detachment and interactivity settle in the same commit.
+- 文件树列拖动只在按下时生效，并在窗口级 pointerup、pointercancel 或失焦时结束：指针移出窗口后释放不会留下一个仍然可拖动却点不中的覆盖层。宽度在结束时按最后一次实时值写回。
 - A toolbar receives a header slot only while its pane is visible. Other hosts
   render it inline, and an empty or loading toolbar leaves the zone label visible.
 - Docked sizes stay fixed across folders and surfaces. Expanded zones preserve

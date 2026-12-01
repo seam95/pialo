@@ -1,3 +1,4 @@
+import type { TableDelimiter } from './tableDelimiter';
 import type { CellRestore, CellInput } from './workbook/workbookSession';
 import type { StructureChange } from './workbook/model';
 import type { SheetDifference } from './workbook/workbookDiff';
@@ -49,7 +50,7 @@ export type DocumentCalls = {
   'sqlite.query': { args: { database: string; query: string; rowCap: number }; chunk: TableChunk; result: DataTableEnd };
   'sqlite.close': { args: { database: string }; chunk: never; result: null };
   'parquet.read': { args: { bytes: Uint8Array<ArrayBuffer>; rowCap: number }; chunk: TableChunk; result: DataTableEnd };
-  'delimited.read': { args: { bytes: Uint8Array<ArrayBuffer>; delimiter: ',' | '\t'; rowCap: number }; chunk: TableChunk; result: DataTableEnd };
+  'delimited.read': { args: { bytes: Uint8Array<ArrayBuffer>; delimiter: TableDelimiter; rowCap: number }; chunk: TableChunk; result: DataTableEnd };
 };
 
 type Op = keyof DocumentCalls;

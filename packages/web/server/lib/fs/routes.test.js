@@ -554,59 +554,14 @@ describe('fs write', () => {
     const fsPromises = {
       readFile: vi.fn(async () => 'same'),
       mkdir: vi.fn(async () => undefined),
-      writeFile: vi.fn(async () => undefined),
+      open: vi.fn(),
     };
     const handler = registerWrite(fsPromises);
 
     const res = await callWrite(handler, { path: '/repo/file.txt', content: 'same' });
 
     expect(res.body).toEqual({ success: true, path: '/repo/file.txt' });
-    expect(fsPromises.writeFile).not.toHaveBeenCalled();
-  });
-
-  it('writes a file when content changed', async () => {
-    const fsPromises = {
-      readFile: vi.fn(async () => 'old'),
-      mkdir: vi.fn(async () => undefined),
-      writeFile: vi.fn(async () => undefined),
-      rename: vi.fn(async () => undefined),
-      unlink: vi.fn(async () => undefined),
-    };
-    const handler = registerWrite(fsPromises);
-
-    const res = await callWrite(handler, { path: '/repo/file.txt', content: 'new' });
-
-    expect(res.body).toEqual({ success: true, path: '/repo/file.txt' });
-    expect(fsPromises.mkdir).toHaveBeenCalledWith('/repo', { recursive: true });
-    const tmp = fsPromises.writeFile.mock.calls[0][0];
-    expect(tmp).toMatch(/^\/repo\/file\.txt\.tmp-/);
-    expect(fsPromises.writeFile).toHaveBeenCalledWith(tmp, 'new', 'utf8');
-    expect(fsPromises.rename).toHaveBeenCalledWith(tmp, '/repo/file.txt');
-    expect(fsPromises.unlink).not.toHaveBeenCalled();
-  });
-
-  it('writes through existing symlinks without replacing the link', async () => {
-    const fsPromises = {
-      realpath: vi.fn(async (targetPath) => {
-        if (targetPath === '/repo/link.txt') return '/repo/target.txt';
-        return targetPath;
-      }),
-      readFile: vi.fn(async () => 'old'),
-      mkdir: vi.fn(async () => undefined),
-      writeFile: vi.fn(async () => undefined),
-      rename: vi.fn(async () => undefined),
-      unlink: vi.fn(async () => undefined),
-    };
-    const handler = registerWrite(fsPromises);
-
-    const res = await callWrite(handler, { path: '/repo/link.txt', content: 'new' });
-
-    expect(res.body).toEqual({ success: true, path: '/repo/link.txt' });
-    expect(fsPromises.readFile).toHaveBeenCalledWith('/repo/target.txt', 'utf8');
-    const tmp = fsPromises.writeFile.mock.calls[0][0];
-    expect(tmp).toMatch(/^\/repo\/target\.txt\.tmp-/);
-    expect(fsPromises.rename).toHaveBeenCalledWith(tmp, '/repo/target.txt');
-    expect(fsPromises.rename).not.toHaveBeenCalledWith(expect.any(String), '/repo/link.txt');
+    expect(fsPromises.open).not.toHaveBeenCalled();
   });
 
   it('rejects existing symlinks that resolve outside the workspace', async () => {
@@ -616,10 +571,7 @@ describe('fs write', () => {
         return targetPath;
       }),
       readFile: vi.fn(async () => 'old'),
-      mkdir: vi.fn(async () => undefined),
-      writeFile: vi.fn(async () => undefined),
-      rename: vi.fn(async () => undefined),
-      unlink: vi.fn(async () => undefined),
+      open: vi.fn(),
     };
     const handler = registerWrite(fsPromises);
 
@@ -627,8 +579,115 @@ describe('fs write', () => {
 
     expect(res.statusCode).toBe(403);
     expect(res.body).toEqual({ error: 'Access denied' });
-    expect(fsPromises.writeFile).not.toHaveBeenCalled();
-    expect(fsPromises.rename).not.toHaveBeenCalled();
+    expect(fsPromises.open).not.toHaveBeenCalled();
+  });
+
+  describe('on a real disk', () => {
+    let root;
+    let repo;
+    let outside;
+    let write;
+
+    beforeEach(async () => {
+      root = await mkdtemp(path.join(tmpdir(), 'pialo-fs-write-'));
+      repo = path.join(root, 'repo');
+      outside = path.join(root, 'outside');
+      await mkdir(repo, { recursive: true });
+      await mkdir(outside, { recursive: true });
+      const { app, getRoute } = createRouteRegistry();
+      registerFsRoutes(app, {
+        os: { homedir: () => '/home/user' },
+        path,
+        fsPromises: nativeFs,
+        spawn: vi.fn(),
+        crypto: { randomUUID: () => 'job-0' },
+        normalizeDirectoryPath: (value) => value,
+        resolveProjectDirectory: async () => ({ directory: repo }),
+        buildAugmentedPath: () => '/usr/bin',
+        resolveGitBinaryForSpawn: () => 'git',
+        pialoUserConfigRoot: '/home/user/.config',
+      });
+      const handler = getRoute('POST', '/api/fs/write');
+      write = async (filePath, content) => {
+        const res = createMockResponse();
+        await handler({ body: { path: filePath, content } }, res);
+        return res;
+      };
+    });
+
+    afterEach(async () => {
+      await rm(root, { recursive: true, force: true });
+    });
+
+    it('rewrites in place and truncates while keeping the inode and hard links', async () => {
+      const file = path.join(repo, 'note.txt');
+      const hardLink = path.join(root, 'hard-link.txt');
+      await nativeFs.writeFile(file, 'a much longer original content');
+      await nativeFs.link(file, hardLink);
+      const before = await nativeFs.stat(file);
+
+      const res = await write(file, 'short');
+
+      expect(res.statusCode).toBe(200);
+      expect(await nativeFs.readFile(file, 'utf8')).toBe('short');
+      expect(await nativeFs.readFile(hardLink, 'utf8')).toBe('short');
+      const after = await nativeFs.stat(file);
+      expect(after.ino).toBe(before.ino);
+      expect(after.nlink).toBe(2);
+      const entries = await nativeFs.readdir(repo);
+      expect(entries).toEqual(['note.txt']);
+    });
+
+    it('writes through an existing symlink without replacing the link', async () => {
+      const target = path.join(repo, 'target.txt');
+      const link = path.join(repo, 'link.txt');
+      await nativeFs.writeFile(target, 'old');
+      await nativeFs.symlink(target, link);
+
+      const res = await write(link, 'new');
+
+      expect(res.statusCode).toBe(200);
+      expect((await nativeFs.lstat(link)).isSymbolicLink()).toBe(true);
+      expect(await nativeFs.readFile(target, 'utf8')).toBe('new');
+    });
+
+    it('denies a read-only file and leaves its content unchanged', async () => {
+      const file = path.join(repo, 'readonly.txt');
+      await nativeFs.writeFile(file, 'keep me');
+      await nativeFs.chmod(file, 0o444);
+      try {
+        const res = await write(file, 'overwritten');
+        expect(res.statusCode).toBe(403);
+        expect(res.body).toEqual({ error: 'Access denied', reason: 'os-permission' });
+        expect(await nativeFs.readFile(file, 'utf8')).toBe('keep me');
+      } finally {
+        await nativeFs.chmod(file, 0o644);
+      }
+    });
+
+    it('refuses a dangling symlink when creating a new file', async () => {
+      const link = path.join(repo, 'link.txt');
+      const outsideFile = path.join(outside, 'secret.txt');
+      await nativeFs.symlink(outsideFile, link);
+
+      const res = await write(link, 'escaped');
+
+      expect(res.statusCode).toBe(409);
+      await expect(nativeFs.stat(outsideFile)).rejects.toMatchObject({ code: 'ENOENT' });
+    });
+
+    it('serializes concurrent writes to one path in arrival order', async () => {
+      const file = path.join(repo, 'race.txt');
+      await nativeFs.writeFile(file, 'start');
+
+      const first = write(file, 'first '.repeat(500));
+      const second = write(file, 'second');
+      const [firstResponse, secondResponse] = await Promise.all([first, second]);
+
+      expect(firstResponse.statusCode).toBe(200);
+      expect(secondResponse.statusCode).toBe(200);
+      expect(await nativeFs.readFile(file, 'utf8')).toBe('second');
+    });
   });
 });
 
@@ -2216,7 +2275,7 @@ describe('fs stat directory error handling', () => {
       await mkdir(path.join(directory, 'fs'));
       await mkdir(path.join(directory, 'git'));
       await mkdir(path.join(directory, 'shared'));
-      const helpers = ['routes', 'canonical-path', 'byte-range', 'preview-bridge', 'workspace-file-names', 'content-search', 'search', 'workspace-target', 'exec-output', 'exec-command', 'exec-jobs', 'windows-shell-open'];
+      const helpers = ['routes', 'canonical-path', 'byte-range', 'preview-bridge', 'workspace-file-names', 'content-search', 'search', 'workspace-target', 'exec-output', 'exec-command', 'exec-jobs', 'windows-shell-open', 'text-write'];
       const require = createRequire(import.meta.url);
       const compiler = path.join(path.dirname(require.resolve('typescript/package.json')), 'bin/tsc');
       execFileSync(process.execPath, [

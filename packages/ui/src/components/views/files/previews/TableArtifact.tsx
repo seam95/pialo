@@ -25,7 +25,8 @@ import { openExternalUrl } from '@/lib/url';
 import { cn } from '@/lib/utils';
 import { ArtifactMetaBar } from './ArtifactMetaBar';
 import { formatArtifactSize } from './artifactMeta';
-import { delimiterForPath, parseDelimitedText, setDelimitedField, shiftDelimitedColumn, shiftDelimitedRow } from './delimitedText';
+import { parseDelimitedText, setDelimitedField, shiftDelimitedColumn, shiftDelimitedRow } from './delimitedText';
+import { useTableDelimiter } from '../view/useTableDelimiter';
 import { columnName } from '@/sync/document-attachments';
 import { markSeen, traceTableRows } from './cellTraces';
 import { cellParts, columnSlots, fromTsv, selectionSummary, sortedRowOrder, toTsv, type SortDirection } from './tableCells';
@@ -860,7 +861,7 @@ export const TableArtifact: React.FC<{
   sizeBytes: number | null;
   onContentChange?: (content: string) => void;
 }> = ({ path, content, sizeBytes, onContentChange }) => {
-  const delimiter = delimiterForPath(path);
+  const { delimiter } = useTableDelimiter(content, path);
   const table = React.useMemo(() => parseDelimitedText(content, delimiter), [content, delimiter]);
   const undoStack = React.useRef<string[]>([]);
   const redoStack = React.useRef<string[]>([]);

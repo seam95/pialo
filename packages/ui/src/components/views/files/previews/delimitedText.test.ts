@@ -89,3 +89,16 @@ describe('rows and columns of a delimited file', () => {
     expect(shiftDelimitedColumn('a,b\n1\n', ',', 1, 1)).toBe('a,,b\n1,\n');
   });
 });
+
+describe('other separators', () => {
+  test('parses semicolon and pipe tables with quoted fields', () => {
+    expect(parseDelimitedText('a;b\n1;"x;y"', ';').rows).toEqual([['1', 'x;y']]);
+    expect(parseDelimitedText('a|b\n1|2', '|').rows).toEqual([['1', '2']]);
+    expect(parseDelimitedText('a,b\n1,2', ';')).toMatchObject({ header: ['a,b'], rows: [['1,2']] });
+  });
+
+  test('edits a semicolon file without touching quoted separators', () => {
+    const edited = setDelimitedField('a;b\n1;"x;y"', ';', 1, 0, '2');
+    expect(edited).toBe('a;b\n2;"x;y"');
+  });
+});

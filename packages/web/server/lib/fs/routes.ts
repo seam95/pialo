@@ -4,6 +4,7 @@ import { redactGitText } from '../git/redaction.js';
 import { resolveByteRange } from './byte-range.js';
 import { injectPreviewBridge } from './preview-bridge.js';
 import { openWindowsShellTarget } from './windows-shell-open.js';
+import { createTextWriteRuntime } from './text-write.js';
 import { createWorkspaceFileNameIndex } from './workspace-file-names.js';
 import { createFsSearchRuntime, createGitCheckIgnoreTimeoutMs } from './search.js';
 import { EXEC_JOB_MAX_OUTPUT_BYTES } from './exec-output.js';
@@ -664,6 +665,7 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
   });
 
   const execJobStore = createExecJobStore<ExecJob>();
+  const textWrite = createTextWriteRuntime({ fsPromises });
   const commandTimeoutMs = createCommandTimeoutMs();
   const gitReadCacheTtlMs = createGitReadCacheTtlMs();
   const gitCheckIgnoreTimeoutMs = createGitCheckIgnoreTimeoutMs();
@@ -1483,50 +1485,47 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
     }
 
     try {
-      const resolved = await resolveWorkspacePathFromContext({
-        fsPromises,
-        req,
-        targetPath: filePath,
-        resolveProjectDirectory,
-        path,
-        os,
-        normalizeDirectoryPath,
-        managedRoots,
-        chatsRoots,
-      });
-      if (!resolved.ok) {
-        return res.status(400).json({ error: resolved.error });
-      }
-
-      const writePath = await fsPromises.realpath(resolved.resolved).catch((error) => {
-        if (isErrorObject(error) && error.code === 'ENOENT') {
-          return resolved.resolved;
+      return await textWrite.run(filePath, async () => {
+        const resolved = await resolveWorkspacePathFromContext({
+          fsPromises,
+          req,
+          targetPath: filePath,
+          resolveProjectDirectory,
+          path,
+          os,
+          normalizeDirectoryPath,
+          managedRoots,
+          chatsRoots,
+        });
+        if (!resolved.ok) {
+          return res.status(400).json({ error: resolved.error });
         }
-        throw error;
-      });
-      const containment = await containedWritePath(writePath, resolved.base, { path, fsPromises, os });
-      if (!containment.ok) {
-        return res.status(403).json({ error: 'Access denied' });
-      }
 
-      const existing = await fsPromises.readFile(writePath, 'utf8').catch(() => null);
-      if (existing === content) {
+        const writePath = await fsPromises.realpath(resolved.resolved).catch((error) => {
+          if (isErrorObject(error) && error.code === 'ENOENT') {
+            return resolved.resolved;
+          }
+          throw error;
+        });
+        const containment = await containedWritePath(resolved.resolved, resolved.base, { path, fsPromises, os });
+        if (!containment.ok) {
+          return res.status(403).json({ error: 'Access denied' });
+        }
+
+        const existing = await fsPromises.readFile(writePath, 'utf8').catch(() => null);
+        if (existing === content) {
+          return res.json({ success: true, path: resolved.resolved });
+        }
+
+        await fsPromises.mkdir(path.dirname(writePath), { recursive: true });
+        await textWrite.write(writePath, content);
         return res.json({ success: true, path: resolved.resolved });
-      }
-
-      await fsPromises.mkdir(path.dirname(writePath), { recursive: true });
-
-      const tmp = `${writePath}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      try {
-        await fsPromises.writeFile(tmp, content, 'utf8');
-        await fsPromises.rename(tmp, writePath);
-      } catch (error) {
-        await fsPromises.unlink(tmp).catch(() => {});
-        throw error;
-      }
-      return res.json({ success: true, path: resolved.resolved });
+      });
     } catch (error) {
       const err = error;
+      if (isErrorObject(err) && err.code === 'EEXIST') {
+        return res.status(409).json({ error: 'File already exists' });
+      }
       if (isOsPermissionError(err)) {
         return sendOsPermissionDenied(res, 'Access denied');
       }

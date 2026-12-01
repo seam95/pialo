@@ -459,9 +459,6 @@ export const createContextTabActions: UIStoreSlice<
       }
 
       const next = closeContextPanelTabs(current, normalizedTabIds, placement);
-      const fileView = getZoneView(next, zoneOfMode(placement, 'file'));
-      const activeTab = next.tabs.find((tab) => tab.id === fileView.activeTabId);
-      const returnedToTree = fileView.isOpen && activeTab?.mode === 'file' && !activeTab.targetPath;
       const byDirectory = {
         ...state.contextPanelByDirectory,
         [normalizedDirectory]: next,
@@ -469,7 +466,6 @@ export const createContextTabActions: UIStoreSlice<
 
       return {
         contextPanelByDirectory: clampContextPanelRoots(byDirectory, 20),
-        contextEditorTreeVisible: returnedToTree || state.contextEditorTreeVisible,
       };
     });
 

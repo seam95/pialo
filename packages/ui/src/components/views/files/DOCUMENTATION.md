@@ -72,7 +72,7 @@ Hidden surfaces retain drafts, loaded content and scroll state. They stop
 directory and file metadata polling; reopening checks freshness once before
 normal polling resumes. The visible open file polls every 2 seconds while the
 document is shown; a hidden document reads nothing. An open plan in the
-repository polls the same way. Autosave is independent of visibility.
+repository polls the same way. Autosave is independent of visibility. An empty draft is a real edit: the gate blocks only while the file is loading, failed to load, is read-only or is being saved, so clearing a file autosaves the empty content. Delimited previews detect the separator from the first sample rows instead of trusting the extension alone; a semicolon, tab or pipe file opens as columns, and quoted separators stay inside their field.
 
 Background polling never supersedes an in-flight directory read. Explicit
 refresh after file mutations does. Each directory failure remains local and
