@@ -8,7 +8,7 @@ import { areDirectoryNodesEqual } from '@/components/views/files/fileTreeStatus'
 import { AUTO_RELIST_MAX_ENTRIES, useFileTreeChanges, type FileTreeChangeBatch } from '@/components/views/files/useFileTreeChanges';
 import { piClient } from '@/lib/pi/client';
 import { sortNodes, type FileNode } from './fileNode';
-import { getParentPath, isAbsolutePath, normalizePath, shouldIgnoreEntryName } from './treePaths';
+import { getParentPath, isAbsolutePath, isPathUnderRoot, normalizePath, shouldIgnoreEntryName } from './treePaths';
 import { fileTreeCacheByRoot, fileTreeCacheKey, getOrCreateCache, touchCache } from './treeCache';
 
 export const useFileTreeListing = ({
@@ -151,9 +151,7 @@ export const useFileTreeListing = ({
       const currentExpanded = useFilesViewTabsStore.getState().byRoot[root]?.expandedPaths ?? [];
       const normalizedExpanded = currentExpanded
         .map((p) => normalizePath(p))
-        .filter((normalized): normalized is string =>
-          Boolean(normalized) && normalized !== root && normalized.startsWith(`${root}/`),
-        );
+        .filter((normalized): normalized is string => isPathUnderRoot(root, normalized));
       const pathsToRefresh = [root, ...normalizedExpanded];
 
       loadedDirsRef.current = new Set(loadedDirsRef.current);
@@ -219,9 +217,7 @@ export const useFileTreeListing = ({
     const toLoad = expandedPaths
       .map((p) => normalizePath(p))
       .filter((normalized): normalized is string =>
-        !!normalized &&
-        normalized !== root &&
-        normalized.startsWith(`${root}/`) &&
+        isPathUnderRoot(root, normalized) &&
         !loadedDirsRef.current.has(normalized) &&
           !directoryRequests.has(normalized),
       )

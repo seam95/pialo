@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 
 import type { IntegratePlanInput, IntegrateStateInput } from './service-contracts.js';
@@ -139,11 +138,15 @@ const assertNoDirtyTargetWorktrees = async ({
 };
 
 const createIntegrateTempWorktree = async (repoRoot: string, targetBranch: string) => {
-  const tmpParent = process.env.PIALO_INTEGRATE_TMP_DIR?.trim()
-    ? path.resolve(process.env.PIALO_INTEGRATE_TMP_DIR.trim())
-    : path.join(os.homedir(), '.config', 'pialo', 'tmp');
+  const configuredParent = process.env.PIALO_INTEGRATE_TMP_DIR?.trim();
+  const tmpParent = configuredParent
+    ? path.resolve(configuredParent)
+    : path.dirname(repoRoot);
+  const tmpPrefix = configuredParent
+    ? 'tr-integrate-'
+    : `${path.basename(repoRoot)}-pialo-integrate-`;
   await fsp.mkdir(tmpParent, { recursive: true });
-  const tmpDir = await fsp.mkdtemp(path.join(tmpParent, 'tr-integrate-'));
+  const tmpDir = await fsp.mkdtemp(path.join(tmpParent, tmpPrefix));
   try {
     const targetSha = port().stdout(await port().runOrThrow(repoRoot, ['rev-parse', '--verify', `${targetBranch}^{commit}`], 'Failed to resolve the target commit'));
     if (!targetSha) throw new Error('Target branch has no commit to integrate onto');
