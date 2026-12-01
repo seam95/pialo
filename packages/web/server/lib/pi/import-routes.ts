@@ -393,6 +393,7 @@ export function createImportRoutes(dependencies: ImportRoutesDependencies): Impo
     input: z.infer<typeof runSchema>,
     clientKey: string,
   ): Promise<SkillImportRunResult> => {
+    pruneScans();
     const scan = scans.get(input.scanId);
     const scope = input.scope;
     const directory = input.directory === undefined ? undefined : normalizeDirectory(input.directory);
@@ -607,6 +608,7 @@ export function createImportRoutes(dependencies: ImportRoutesDependencies): Impo
     input: z.infer<typeof runSchema>,
     clientKey: string,
   ): Promise<McpImportRunResult> => {
+    pruneScans();
     const scan = scans.get(input.scanId);
     const scope = input.scope;
     const directory = input.directory === undefined ? undefined : normalizeDirectory(input.directory);

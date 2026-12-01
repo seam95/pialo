@@ -609,4 +609,22 @@ describe('github skill import', () => {
     }
   }, 60_000);
 
+  test('rejects a scan that outlived its time to live', async () => {
+    const { routes } = setup();
+    const scan = scanOf(await routes.handleRequest('import.scanSkills', {}));
+    const entry = scan.candidates.find((candidate) => candidate.name === 'review');
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 11 * 60 * 1000);
+    try {
+      const result = await routes.handleRequest('import.runSkills', {
+        scanId: scan.scanId,
+        candidateIds: [entry?.id ?? ''],
+        scope: 'user',
+      });
+      expect(result).toMatchObject({ failed: [{ reason: expect.stringContaining('expired') }] });
+      expect(fs.existsSync(path.join(agent, 'skills', 'review'))).toBe(false);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
 });
