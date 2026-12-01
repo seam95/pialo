@@ -532,19 +532,22 @@ Pi 在用户提交时创建 steer 和 follow-up 的消息对象，两者要等�
 
 ## GitHub 技能导入与来源追踪
 
-`github-skill-source.ts` 拥有地址解析、隔离浅克隆、仓库内技能发现，以及按需检出单个技能目录；`skill-sources-store.ts` 拥有 `skill-sources.json` 的读写；`import-routes.ts` 只做编排：`import.scanGithubSkills` 把工作区保存在扫描表里，`import.runSkills` 复制勾选的目录，`import.checkSkillUpdates` 与 `import.updateSkillFromSource` 走来源记录。`skills-store.ts` 读取来源记录拼出 `ManagedSkillView.origin`，删技能时同步清理记录。
+`github-skill-source.ts` 拥有地址解析、隔离浅克隆、仓库内技能发现，以及按需检出单个技能目录；`github-skill-import.ts` 拥有勾选导入、更新检查和带回滚的目录替换；`skill-sources-store.ts` 拥有 `skill-sources.json` 的读写；`import-routes.ts` 只做编排：`import.scanGithubSkills` 把工作区保存在扫描表里，`import.runSkills` 复制勾选的目录，`import.checkSkillUpdates` 与 `import.updateSkillFromSource` 走来源记录。`skills-store.ts` 读取来源记录拼出 `ManagedSkillView.origin`，删技能时同步清理记录。
 
 必须保持：
 
 - 只有 `https://github.com/<owner>/<repo>` 能成为克隆地址。解析后再用 `new URL` 复核协议、主机、凭据、查询串和 pathname，任何一项不同就拒绝。
-- 子进程只经 `execFile` 启动，固定注入禁用系统配置、凭据助手、hooks、符号链接、LFS smudge 与子模块的环境，永远不经过 shell。
+- 子进程只经 `execFile` 启动，永远不经过 shell。环境变量取白名单（`PATH`、`HOME`、代理与证书变量等）后覆盖隔离值，绝不继承宿主机的 `GIT_DIR`、`GIT_WORK_TREE`、`GIT_INDEX_FILE` 或 `GIT_CONFIG_*`；配置固定禁用系统/全局配置、凭据助手、hooks、符号链接、LFS smudge、子模块与非 https 协议。
+- `sparse-checkout` 的每个路径都转义 gitignore 元字符并加前导 `/` 锚定到仓库根；否则根技能的 `SKILL.md` 会匹配任意层级，目录名里的 `*`、`?`、`[` 会改变检出集合。
 - 发现阶段只认 `ls-tree` 中的普通文件（`100644`/`100755`）；符号链接与子模块不进入候选，也不会被复制。
 - `.claude-plugin/marketplace.json` 优先，但它只能展开同仓相对路径；其他来源记一条 warning 后跳过，不阻塞同仓条目。清单无效或没有解析出仓库内技能时回退到递归扫描。
-- 临时工作区只属于一个 `scanId`，绑客户端、绑项目目录、10 分钟过期；最多 8 个活跃远端扫描，启动时清理 1 小时以上的孤儿目录，关闭时全部删除。
+- 临时工作区只属于一个 `scanId`，绑客户端、绑项目目录、10 分钟过期；正在导入或检查的扫描不计入过期清理，也不会被新扫描驱逐；最多 8 个活跃远端扫描（含正在克隆的请求），启动时清理 1 小时以上的孤儿目录，关闭时全部删除。
 - `skill-sources.json` 不存在是有效空集，损坏（非法 JSON、未知版本、符号链接、无权限）是 `unreadable`：列表仍正常返回，`SkillSettingsSnapshot.sourcesStatus` 透传该状态，写入直接抛错，绝不覆盖原文件。
 - 用户分区与 `projects[<realpath>]` 分区互不共享键，同一个 slug 在两个项目下各有自己的记录。
-- 更新采用 `.update-<uuid>` 暂存 + `.backup-<uuid>` 交换；替换失败或来源记录写入失败都会把原目录移回，用户仍能打开旧版本。
-- 删除技能先清来源记录再删文件：记录清理失败时技能仍完整可重试，而不会出现「文件已删但界面报失败」。
+- 更新采用 `.update-<uuid>` 暂存 + `.backup-<uuid>` 交换；替换失败、哈希计算失败或来源记录写入失败都会把原目录移回，用户仍能打开旧版本。
+- 本地改动检查做两次：克隆前比一次，替换前再比一次。克隆期间的编辑同样让更新以 `SESSION_CONFLICT` 失败，而不是被远端版本覆盖；`overwriteLocalChanges` 才跳过这两次检查。远端 commit 仍等于导入 commit 时直接返回 `up-to-date`，不弹覆盖确认。
+- 同一个技能同时只允许一个更新；第二个请求在改动任何文件之前失败。
+- 删除技能先清来源记录再删整个技能目录（含附件）；没有记录或记录存储损坏时照常删除，删除失败才回补记录。来源存储损坏不能阻止用户删掉一个本地技能，孤儿记录会被更新检查过滤。
 - 单个仓库检查失败只影响它自己的条目；`checkSkillUpdates` 仍然返回其他仓库的结果。
 
 ### 为什么客户端只传不透明 id 而不是仓库路径

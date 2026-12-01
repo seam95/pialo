@@ -34,7 +34,9 @@ const UNSAFE_PROTOCOL_PATTERN = /^(?:git@|ssh:|git:|file:|ftp:)/i;
 const ISOLATED_CONFIG_ARGS: readonly string[] = [
   '-c', 'core.hooksPath=/dev/null',
   '-c', 'core.symlinks=false',
-  '-c', 'protocol.file.allow=never',
+  '-c', 'core.askPass=',
+  '-c', 'protocol.allow=never',
+  '-c', 'protocol.https.allow=always',
   '-c', 'submodule.recurse=false',
   '-c', 'credential.helper=',
 ];
@@ -45,7 +47,26 @@ const ISOLATED_ENV = {
   GIT_CONFIG_GLOBAL: '/dev/null',
   GIT_LFS_SKIP_SMUDGE: '1',
   GIT_ASKPASS: '',
+  SSH_ASKPASS: '',
+  GIT_SSH_COMMAND: 'false',
 } as const;
+
+const INHERITED_ENV_KEYS: readonly string[] = [
+  'PATH', 'HOME', 'TMPDIR', 'TEMP', 'TMP', 'LANG', 'LC_ALL', 'LC_CTYPE',
+  'SSL_CERT_FILE', 'SSL_CERT_DIR', 'NODE_EXTRA_CA_CERTS',
+  'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy',
+  'SystemRoot', 'SystemDrive', 'windir', 'PATHEXT', 'ComSpec', 'USERPROFILE', 'APPDATA',
+  'LOCALAPPDATA', 'PROGRAMFILES', 'PROGRAMFILES(X86)', 'PROGRAMDATA',
+];
+
+function isolatedEnvironment(): NodeJS.ProcessEnv {
+  const environment: NodeJS.ProcessEnv = {};
+  for (const key of INHERITED_ENV_KEYS) {
+    const value = process.env[key];
+    if (value !== undefined) environment[key] = value;
+  }
+  return { ...environment, ...ISOLATED_ENV };
+}
 
 export interface ParsedGithubSkillSource {
   repository: string;
@@ -261,7 +282,7 @@ export function parsePublicGithubSkillSource(rawInput: string): ParsedGithubSkil
       ref: refSegments[0] ?? '',
       subpath: subpath === '' ? null : assertSubpath(subpath),
       cloneUrl,
-      treeRefSegments: refSegments,
+      treeRefSegments: refSegments.slice(0, -1),
     };
   }
   fail('The GitHub address must point at a repository, a tree, or a SKILL.md file.');
@@ -273,7 +294,7 @@ function execGit(
   options: { cwd?: string; timeoutMs: number },
 ): Promise<{ stdout: string; stderr: string }> {
   const baseOptions = {
-    env: { ...process.env, ...ISOLATED_ENV },
+    env: isolatedEnvironment(),
     timeout: options.timeoutMs,
     maxBuffer: MAX_OUTPUT_BYTES,
     encoding: 'utf8' as const,
@@ -428,7 +449,7 @@ async function cloneRepository(input: {
     '--depth', '1',
     ...(filter ? ['--filter=blob:none'] : []),
     '--no-checkout',
-    ...(input.ref === null ? [] : ['--branch', input.ref]),
+    ...(input.ref === null || input.ref === 'HEAD' ? [] : ['--branch', input.ref]),
     '--', input.cloneUrl, input.tempDir,
   ];
   try {
@@ -515,6 +536,17 @@ function skillFilesForRoot(files: ReadonlySet<string>, root: string): string[] {
   return results;
 }
 
+function skillFilesUnder(files: ReadonlySet<string>, root: string): string[] {
+  const direct = root === '' ? 'SKILL.md' : `${root}/SKILL.md`;
+  const prefix = root === '' ? '' : `${root}/`;
+  const results: string[] = [];
+  if (files.has(direct)) results.push(direct);
+  for (const file of files) {
+    if (file !== direct && file.startsWith(prefix) && file.endsWith('/SKILL.md')) results.push(file);
+  }
+  return results;
+}
+
 function declaredSkillRoots(value: WireJson | undefined): string[] {
   if (isString(value)) return value.trim() === '' ? [] : [value.trim()];
   if (!Array.isArray(value)) return [];
@@ -575,7 +607,6 @@ async function discoverFromMarketplace(input: {
   }
 
   const discovered = new Map<string, DiscoveredSkill>();
-  const pluginDirectories: string[] = [];
   for (const entry of plugins.slice(0, MAX_MARKETPLACE_PLUGINS)) {
     if (!isRecord(entry)) continue;
     const pluginName = isString(entry.name) ? entry.name.trim() : '';
@@ -590,14 +621,13 @@ async function discoverFromMarketplace(input: {
       warnings.push(`Skipped the plugin ${pluginName}: its source points outside the repository.`);
       continue;
     }
-    pluginDirectories.push(pluginDirectory);
     for (const declared of declaredSkillRoots(entry.skills)) {
       const root = joinInsideRoot(pluginDirectory, declared);
       if (root === null || !isInsideRoot(input.searchRoot, root)) {
         warnings.push(`Skipped a declared skill path of the plugin ${pluginName}: it points outside the repository.`);
         continue;
       }
-      for (const file of skillFilesForRoot(input.files, root)) {
+      for (const file of skillFilesUnder(input.files, root)) {
         discovered.set(file, { skillPath: file, pluginName });
       }
     }
@@ -614,13 +644,18 @@ async function discoverFromMarketplace(input: {
   return { skills: [...discovered.values()], warnings };
 }
 
+function sparsePattern(repoPath: string): string {
+  const escaped = repoPath.replace(/[\\*?[\]]/g, (character) => `\\${character}`);
+  return `/${escaped}`;
+}
+
 async function checkoutPaths(
   policy: GithubTransportPolicy,
   tempDir: string,
   paths: readonly string[],
 ): Promise<void> {
   if (paths.length === 0) return;
-  await runGit(policy, ['sparse-checkout', 'set', '--no-cone', '--', ...paths], {
+  await runGit(policy, ['sparse-checkout', 'set', '--no-cone', '--', ...paths.map(sparsePattern)], {
     cwd: tempDir,
     timeoutMs: CHECKOUT_TIMEOUT_MS,
   });
@@ -701,6 +736,7 @@ export async function scanGithubSkillWorkspace(input: {
         ? await resolveRefWithSlashes({ policy, cloneUrl, segments: parsed.treeRefSegments })
         : null;
       if (clarified === null) throw error;
+      assertRef(clarified.ref);
       removeGithubWorkspace(tempDir);
       fs.mkdirSync(tempDir, { recursive: true, mode: 0o700 });
       ref = clarified.ref;
@@ -857,27 +893,32 @@ export async function fetchGithubSkillDirectory(input: {
   if (input.ref === '') fail('The tracked branch or tag is missing.');
   assertRef(input.ref);
   const cloneUrl = policy.cloneUrlFor(repository);
+  const normalized = input.repoPath === '.' ? '.' : joinInsideRoot('', input.repoPath);
+  if (normalized === null || normalized === '' || normalized.split('/').includes('.git')) {
+    throw new PiHostError('INVALID_PARAMS', 'The tracked skill path is not valid.');
+  }
+  const skillFile = normalized === '.' ? 'SKILL.md' : `${normalized}/SKILL.md`;
   const tempDir = createWorkspaceDirectory();
   try {
     await cloneRepository({ policy, cloneUrl, ref: input.ref, tempDir });
-    if (input.repoPath !== '.') {
-      const normalized = joinInsideRoot('', input.repoPath);
-      if (normalized === null || !isInsideRoot('', normalized)) {
-        throw new PiHostError('INVALID_PARAMS', 'The tracked skill path is not valid.');
-      }
-      await checkoutPaths(policy, tempDir, [normalized]);
-    } else {
-      await checkoutPaths(policy, tempDir, ['SKILL.md']);
-    }
+    await checkoutPaths(policy, tempDir, [skillFile]);
     const commit = (await gitOrFail(policy, ['rev-parse', 'HEAD'], {
       cwd: tempDir,
       timeoutMs: LS_TREE_TIMEOUT_MS,
     })).stdout.trim();
-    const directory = input.repoPath === '.' ? tempDir : path.join(tempDir, ...input.repoPath.split('/'));
-    const entry = path.join(directory, 'SKILL.md');
+    const tracked = parseTree((await gitOrFail(
+      policy,
+      ['ls-tree', '-z', '--full-tree', 'HEAD', '--', skillFile],
+      { cwd: tempDir, timeoutMs: LS_TREE_TIMEOUT_MS },
+    )).stdout).find((candidate) => candidate.path === skillFile);
+    if (tracked === undefined || !isRegularFileMode(tracked.mode)) {
+      throw new PiHostError('INVALID_PARAMS', 'The tracked SKILL.md no longer exists in the repository.');
+    }
+    const directory = normalized === '.' ? tempDir : path.join(tempDir, ...normalized.split('/'));
+    const absolute = path.join(directory, 'SKILL.md');
     try {
-      const stat = fs.statSync(entry);
-      if (!stat.isFile() || stat.size > MAX_SKILL_DOCUMENT_BYTES) {
+      const stat = fs.lstatSync(absolute);
+      if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_SKILL_DOCUMENT_BYTES) {
         throw new PiHostError('INVALID_PARAMS', 'The tracked SKILL.md is missing or exceeds 128 KiB.');
       }
     } catch (error) {
@@ -904,6 +945,7 @@ export async function listRemoteCommit(input: {
   const policy = input.transport ?? PUBLIC_GITHUB_TRANSPORT;
   const { repository } = splitRepository(input.repository);
   if (isPinnedCommit(input.ref)) return input.ref;
+  if (input.ref !== 'HEAD') assertRef(input.ref);
   const cloneUrl = policy.cloneUrlFor(repository);
   const references = input.ref === 'HEAD' ? ['HEAD'] : [`refs/heads/${input.ref}`, `refs/tags/${input.ref}`];
   const result = await gitOrFail(policy, ['ls-remote', '--', cloneUrl, ...references], {

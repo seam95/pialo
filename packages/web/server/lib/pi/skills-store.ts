@@ -58,7 +58,7 @@ function assertInside(root: string, target: string): void {
   }
 }
 
-function assertNoSymlinks(root: string, target: string): void {
+export function assertNoSymlinks(root: string, target: string): void {
   assertInside(root, target);
   const base = path.resolve(root);
   const relative = path.relative(base, path.resolve(target));
@@ -130,7 +130,9 @@ function withOrigins(input: {
   }
   for (const skill of input.skills) {
     if (skill.readOnly || (skill.scope !== 'user' && skill.scope !== 'project')) continue;
-    const record = input.sources.lookup(skill.id, skill.scope === 'user' ? null : input.directory);
+    const record = skill.scope === 'user'
+      ? sources.user[skill.id]
+      : input.directory === null ? undefined : sources.projects[input.directory]?.[skill.id];
     if (record !== undefined) skill.origin = originOf(record);
   }
   return { directory: input.directory, skills: input.skills, sourcesStatus: 'ok' };
@@ -230,6 +232,9 @@ export function createSkillsStore(options: SkillsStoreOptions): SkillsStore {
       const id = input.scope === 'user'
         ? `user:${path.relative(options.agentDir, target).split(path.sep).join('/')}`
         : `project:${path.relative(cwd, target).split(path.sep).join('/')}`;
+      if (options.sources !== undefined && options.sources.lookup(id, input.scope === 'user' ? null : cwd) !== undefined) {
+        await options.sources.forget({ id, directory: input.scope === 'user' ? null : cwd });
+      }
       return {
         document: {
           id,
@@ -284,23 +289,29 @@ export function createSkillsStore(options: SkillsStoreOptions): SkillsStore {
     const root = managedRoot(scope, input.directory, options.agentDir);
     assertNoSymlinks(root, entry.path);
     assertVersion(entry.path, input.expectedMtimeMs);
-    if (options.sources !== undefined) {
-      await options.sources.forget({
-        id: entry.id,
-        directory: scope === 'user' ? null : normalizeDirectory(input.directory ?? ''),
-      });
+    const storeDirectory = scope === 'user' ? null : normalizeDirectory(input.directory ?? '');
+    const record = options.sources?.lookup(entry.id, storeDirectory);
+    if (options.sources !== undefined && record !== undefined) {
+      await options.sources.forget({ id: entry.id, directory: storeDirectory });
     }
+    const parent = path.dirname(entry.path);
     try {
-      fs.unlinkSync(entry.path);
-      const parent = path.dirname(entry.path);
-      if (parent !== root) {
-        try {
-          fs.rmdirSync(parent);
-        } catch (error) {
-          if (!isRecord(error) || (error.code !== 'ENOTEMPTY' && error.code !== 'ENOENT')) throw error;
+      if (path.basename(entry.path) === 'SKILL.md' && parent !== root) {
+        fs.rmSync(parent, { recursive: true, force: true });
+      } else {
+        fs.unlinkSync(entry.path);
+        if (parent !== root) {
+          try {
+            fs.rmdirSync(parent);
+          } catch (error) {
+            if (!isRecord(error) || (error.code !== 'ENOTEMPTY' && error.code !== 'ENOENT')) throw error;
+          }
         }
       }
     } catch (error) {
+      if (options.sources !== undefined && record !== undefined) {
+        await options.sources.upsert({ id: entry.id, directory: storeDirectory, record }).catch(() => undefined);
+      }
       if (error instanceof PiHostError) throw error;
       throw new PiHostError('INTERNAL_ERROR', `Cannot remove the skill: ${entry.path}`);
     }

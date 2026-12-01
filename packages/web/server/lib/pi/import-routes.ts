@@ -7,14 +7,12 @@ import type {
   CatalogRefreshResult,
   GithubSkillDiscoveryMode,
   GithubSkillScanResult,
-  ManagedSkillView,
   McpImportRunResult,
   McpScanCandidate,
   McpScanResult,
   SkillImportCandidate,
   SkillImportRunResult,
   SkillScanResult,
-  SkillUpdateCheckItem,
   SkillUpdateFromSourceResult,
   SkillUpdatesCheckResult,
   WireJson,
@@ -32,10 +30,6 @@ import {
   type SkillScanCandidateInternal,
 } from './external-skill-scan.js';
 import {
-  checkoutGithubSkillDirectories,
-  fetchGithubSkillDirectory,
-  isPinnedCommit,
-  listRemoteCommit,
   removeGithubWorkspace,
   scanGithubSkillWorkspace,
   sweepStaleGithubWorkspaces,
@@ -43,18 +37,21 @@ import {
   type GithubScanOptions,
   type GithubTransportPolicy,
 } from './github-skill-source.js';
+import {
+  checkGithubSkillUpdates,
+  copyTree,
+  importGithubCandidates,
+  MAX_DOCUMENT_BYTES,
+  updateGithubSkill,
+  type GithubImportWorkspace,
+} from './github-skill-import.js';
 import type { McpConfigRuntime } from './mcp-config.js';
 import type { ProjectTrustRuntime } from './project-trust.js';
-import { hashSkillDirectory, type SkillSourceRecord, type SkillSourcesStore } from './skill-sources-store.js';
+import type { SkillSourcesStore } from './skill-sources-store.js';
 import type { SkillsStore } from './skills-store.js';
 
 const SCAN_TTL_MS = 10 * 60 * 1000;
 const MAX_ACTIVE_REMOTE_SCANS = 8;
-const MAX_DOCUMENT_BYTES = 128 * 1024;
-const MAX_ATTACHMENT_BYTES = 2 * 1024 * 1024;
-const MAX_TOTAL_BYTES = 16 * 1024 * 1024;
-const MAX_FILES = 256;
-const UPDATE_CHECK_CONCURRENCY = 4;
 
 export const IMPORT_METHODS: ReadonlySet<WsMethodName> = new Set<WsMethodName>([
   'import.scanSkills',
@@ -66,17 +63,12 @@ export const IMPORT_METHODS: ReadonlySet<WsMethodName> = new Set<WsMethodName>([
   'import.runMcp',
 ]);
 
-interface StoredGithubScan {
-  repository: string;
-  ref: string;
-  commit: string;
+interface StoredGithubScan extends GithubImportWorkspace {
   subpath: string | null;
   discoveryMode: GithubSkillDiscoveryMode;
-  tempDir: string;
   warnings: string[];
   truncated: boolean;
   totalCount: number;
-  candidates: Map<string, GithubScanCandidate>;
 }
 
 interface StoredScan {
@@ -84,6 +76,8 @@ interface StoredScan {
   clientKey: string;
   directory: string | null;
   createdAt: number;
+  active: number;
+  busy: boolean;
   skillCandidates: Map<string, SkillScanCandidateInternal>;
   github: StoredGithubScan | null;
   mcpCandidates: Map<string, McpScanCandidateInternal>;
@@ -168,45 +162,6 @@ function versionOf(filePath: string): string {
   return `${stat.mtimeMs}:${stat.size}`;
 }
 
-function copyTree(sourceDirectory: string, staging: string): void {
-  let files = 0;
-  let total = 0;
-  const walk = (source: string, relative: string): void => {
-    for (const entry of fs.readdirSync(source, { withFileTypes: true })) {
-      if (entry.isSymbolicLink()) continue;
-      const sourcePath = path.join(source, entry.name);
-      const nextRelative = relative === '' ? entry.name : path.join(relative, entry.name);
-      if (entry.isDirectory()) {
-        fs.mkdirSync(path.join(staging, nextRelative), { recursive: true, mode: 0o700 });
-        walk(sourcePath, nextRelative);
-        continue;
-      }
-      if (!entry.isFile()) continue;
-      files += 1;
-      if (files > MAX_FILES) throw new PiHostError('INVALID_PARAMS', 'The skill has more than 256 files');
-      const stat = fs.statSync(sourcePath);
-      if (stat.size > MAX_ATTACHMENT_BYTES) {
-        throw new PiHostError('INVALID_PARAMS', `The file ${entry.name} exceeds 2 MiB`);
-      }
-      if (nextRelative === 'SKILL.md' && stat.size > MAX_DOCUMENT_BYTES) {
-        throw new PiHostError('INVALID_PARAMS', 'SKILL.md exceeds 128 KiB');
-      }
-      total += stat.size;
-      if (total > MAX_TOTAL_BYTES) throw new PiHostError('INVALID_PARAMS', 'The skill exceeds 16 MiB');
-      fs.copyFileSync(sourcePath, path.join(staging, nextRelative));
-    }
-  };
-  walk(sourceDirectory, '');
-}
-
-function copyDocument(source: string, staging: string): void {
-  const stat = fs.statSync(source);
-  if (!stat.isFile() || stat.size > MAX_DOCUMENT_BYTES) {
-    throw new PiHostError('INVALID_PARAMS', 'SKILL.md exceeds 128 KiB');
-  }
-  fs.copyFileSync(source, path.join(staging, 'SKILL.md'));
-}
-
 type CopyCandidateResult =
   | { status: 'imported'; path: string }
   | { status: 'skipped' | 'failed'; reason: string };
@@ -243,40 +198,6 @@ function copyCandidate(
     if (error instanceof PiHostError) return { status: 'failed', reason: error.message };
     return { status: 'failed', reason: error instanceof Error ? error.message : String(error) };
   }
-}
-
-function copyGithubCandidate(input: {
-  candidate: GithubScanCandidate;
-  workspace: string;
-  targetRoot: string;
-}): CopyCandidateResult {
-  const target = path.join(input.targetRoot, input.candidate.slug);
-  if (fs.existsSync(target)) return { status: 'skipped', reason: 'A skill with the same name already exists' };
-
-  fs.mkdirSync(input.targetRoot, { recursive: true, mode: 0o700 });
-  const staging = path.join(input.targetRoot, `.import-${randomUUID()}`);
-  fs.mkdirSync(staging, { recursive: true, mode: 0o700 });
-  try {
-    if (input.candidate.repoPath === '.') {
-      copyDocument(path.join(input.workspace, 'SKILL.md'), staging);
-    } else {
-      copyTree(path.join(input.workspace, ...input.candidate.repoPath.split('/')), staging);
-    }
-    if (fs.existsSync(target)) {
-      fs.rmSync(staging, { recursive: true, force: true });
-      return { status: 'skipped', reason: 'A skill with the same name already exists' };
-    }
-    fs.renameSync(staging, target);
-    return { status: 'imported', path: path.join(target, 'SKILL.md') };
-  } catch (error) {
-    fs.rmSync(staging, { recursive: true, force: true });
-    if (error instanceof PiHostError) return { status: 'failed', reason: error.message };
-    return { status: 'failed', reason: error instanceof Error ? error.message : String(error) };
-  }
-}
-
-function skillIdOf(scope: 'user' | 'project', slug: string): string {
-  return scope === 'user' ? `user:skills/${slug}/SKILL.md` : `project:.pi/skills/${slug}/SKILL.md`;
 }
 
 function publicCandidate(input: {
@@ -322,32 +243,11 @@ function publicGithubCandidate(input: {
   return result;
 }
 
-async function mapWithConcurrency<Value, Result>(
-  values: readonly Value[],
-  limit: number,
-  run: (value: Value) => Promise<Result>,
-): Promise<Result[]> {
-  const results: Result[] = new Array(values.length);
-  let cursor = 0;
-  const workers = Array.from({ length: Math.min(limit, values.length) }, async () => {
-    while (cursor < values.length) {
-      const index = cursor;
-      cursor += 1;
-      const value = values[index];
-      if (value === undefined) continue;
-      results[index] = await run(value);
-    }
-  });
-  await Promise.all(workers);
-  return results;
-}
-
-function errorOf(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause);
-}
-
 export function createImportRoutes(dependencies: ImportRoutesDependencies): ImportRoutes {
   const scans = new Map<string, StoredScan>();
+  const activeUpdates = new Set<string>();
+  let pendingRemoteScans = 0;
+  let disposed = false;
 
   setTimeout(() => {
     sweepStaleGithubWorkspaces();
@@ -360,20 +260,32 @@ export function createImportRoutes(dependencies: ImportRoutesDependencies): Impo
   const pruneScans = (): void => {
     const now = Date.now();
     for (const [id, scan] of scans) {
-      if (now - scan.createdAt <= SCAN_TTL_MS) continue;
+      if (scan.active > 0 || now - scan.createdAt <= SCAN_TTL_MS) continue;
       disposeScan(scan);
       scans.delete(id);
     }
   };
 
   const evictRemoteScans = (): void => {
-    const remote = [...scans.entries()].filter(([, scan]) => scan.github !== null);
-    if (remote.length < MAX_ACTIVE_REMOTE_SCANS) return;
-    remote.sort((left, right) => left[1].createdAt - right[1].createdAt);
-    for (const [id, scan] of remote.slice(0, remote.length - MAX_ACTIVE_REMOTE_SCANS + 1)) {
+    const remote = [...scans.entries()]
+      .filter(([, scan]) => scan.github !== null && scan.active === 0)
+      .sort((left, right) => left[1].createdAt - right[1].createdAt);
+    const live = [...scans.values()].filter((scan) => scan.github !== null).length;
+    const excess = live + pendingRemoteScans - MAX_ACTIVE_REMOTE_SCANS;
+    if (excess <= 0) return;
+    for (const [id, scan] of remote.slice(0, excess)) {
       disposeScan(scan);
       scans.delete(id);
     }
+  };
+
+  const reserveRemoteScan = (): void => {
+    evictRemoteScans();
+    const live = [...scans.values()].filter((scan) => scan.github !== null).length;
+    if (live + pendingRemoteScans >= MAX_ACTIVE_REMOTE_SCANS) {
+      throw new PiHostError('INVALID_PARAMS', 'Too many GitHub scans are running. Try again in a moment.');
+    }
+    pendingRemoteScans += 1;
   };
 
   const storeScan = (input: {
@@ -390,6 +302,8 @@ export function createImportRoutes(dependencies: ImportRoutesDependencies): Impo
       clientKey: input.clientKey,
       directory: input.directory,
       createdAt: Date.now(),
+      active: 0,
+      busy: false,
       skillCandidates: input.skillCandidates ?? new Map(),
       github: input.github ?? null,
       mcpCandidates: input.mcpCandidates ?? new Map(),
@@ -427,12 +341,21 @@ export function createImportRoutes(dependencies: ImportRoutesDependencies): Impo
     clientKey: string,
   ): Promise<GithubSkillScanResult> => {
     pruneScans();
-    evictRemoteScans();
     const directory = input.directory === undefined ? undefined : normalizeDirectory(input.directory);
     const scanOptions: GithubScanOptions = { agentDir: dependencies.agentDir };
     if (directory !== undefined) scanOptions.directory = directory;
     if (dependencies.githubTransport !== undefined) scanOptions.transport = dependencies.githubTransport;
-    const workspace = await scanGithubSkillWorkspace({ source: input.source, options: scanOptions });
+    reserveRemoteScan();
+    let workspace: Awaited<ReturnType<typeof scanGithubSkillWorkspace>>;
+    try {
+      workspace = await scanGithubSkillWorkspace({ source: input.source, options: scanOptions });
+    } finally {
+      pendingRemoteScans -= 1;
+    }
+    if (disposed) {
+      removeGithubWorkspace(workspace.tempDir);
+      throw new PiHostError('INTERNAL_ERROR', 'The Pialo host is shutting down.');
+    }
     const storedGithub: StoredGithubScan = {
       repository: workspace.repository,
       ref: workspace.ref,
@@ -466,88 +389,6 @@ export function createImportRoutes(dependencies: ImportRoutesDependencies): Impo
     };
   };
 
-  const recordGithubImport = async (input: {
-    id: string;
-    directory: string | null;
-    skillPath: string;
-    scan: StoredGithubScan;
-    candidate: GithubScanCandidate;
-  }): Promise<SkillSourceRecord> => {
-    const now = Date.now();
-    const record: SkillSourceRecord = {
-      kind: 'github',
-      repository: input.scan.repository,
-      ref: input.scan.ref,
-      commit: input.scan.commit,
-      repoPath: input.candidate.repoPath,
-      contentHash: hashSkillDirectory(path.dirname(input.skillPath)),
-      importedAt: now,
-      updatedAt: now,
-    };
-    if (input.candidate.pluginName !== undefined) record.pluginName = input.candidate.pluginName;
-    await dependencies.sources.upsert({ id: input.id, directory: input.directory, record });
-    return record;
-  };
-
-  const runGithubSkills = async (input: {
-    scan: StoredScan;
-    candidateIds: readonly string[];
-    scope: 'user' | 'project';
-    directory: string | undefined;
-    root: string;
-    imported: SkillImportRunResult['imported'];
-    skipped: SkillImportRunResult['skipped'];
-    failed: SkillImportRunResult['failed'];
-  }): Promise<void> => {
-    const github = input.scan.github;
-    if (github === null) return;
-    const selected: Array<{ id: string; candidate: GithubScanCandidate }> = [];
-    for (const id of input.candidateIds) {
-      const candidate = github.candidates.get(id);
-      if (candidate === undefined) {
-        input.failed.push({ id, name: id, reason: 'The candidate is no longer available' });
-        continue;
-      }
-      selected.push({ id, candidate });
-    }
-    if (selected.length === 0) return;
-    const checkout: Parameters<typeof checkoutGithubSkillDirectories>[0] = {
-      tempDir: github.tempDir,
-      paths: selected.map((entry) => (entry.candidate.repoPath === '.' ? 'SKILL.md' : entry.candidate.repoPath)),
-    };
-    if (dependencies.githubTransport !== undefined) checkout.transport = dependencies.githubTransport;
-    await checkoutGithubSkillDirectories(checkout);
-    for (const entry of selected) {
-      const result = copyGithubCandidate({
-        candidate: entry.candidate,
-        workspace: github.tempDir,
-        targetRoot: input.root,
-      });
-      if (result.status !== 'imported') {
-        const problem = { id: entry.id, name: entry.candidate.name, reason: result.reason };
-        if (result.status === 'skipped') input.skipped.push(problem);
-        else input.failed.push(problem);
-        continue;
-      }
-      const id = skillIdOf(input.scope, entry.candidate.slug);
-      const directory = input.scope === 'user' ? null : input.directory ?? null;
-      try {
-        await recordGithubImport({
-          id,
-          directory,
-          skillPath: result.path,
-          scan: github,
-          candidate: entry.candidate,
-        });
-      } catch (error) {
-        fs.rmSync(path.dirname(result.path), { recursive: true, force: true });
-        input.failed.push({ id: entry.id, name: entry.candidate.name, reason: errorOf(error) });
-        continue;
-      }
-      input.imported.push({ id: entry.id, name: entry.candidate.name, scope: input.scope, path: result.path });
-    }
-  };
-
   const runSkills = async (
     input: z.infer<typeof runSchema>,
     clientKey: string,
@@ -569,7 +410,11 @@ export function createImportRoutes(dependencies: ImportRoutesDependencies): Impo
       }
     };
 
-    if (!scan || (scan.kind !== 'skills' && scan.kind !== 'github') || scan.clientKey !== clientKey) {
+    if (scan === undefined) {
+      rejectAll('The scan expired. Scan again.');
+    } else if (scan.kind !== 'skills' && scan.kind !== 'github') {
+      rejectAll('The scan is not a skill scan');
+    } else if (scan.clientKey !== clientKey) {
       rejectAll('The scan belongs to another client');
     } else if (scan.directory === null && scope === 'project') {
       rejectAll('A project scan is required');
@@ -584,43 +429,63 @@ export function createImportRoutes(dependencies: ImportRoutesDependencies): Impo
       if (root === null) {
         rejectAll('A project directory is required');
       } else if (scan.kind === 'github') {
-        await runGithubSkills({
-          scan,
-          candidateIds,
-          scope,
-          directory,
-          root,
-          imported,
-          skipped,
-          failed,
-        });
-      } else {
-        for (const id of candidateIds) {
-          const candidate = scan.skillCandidates.get(id);
-          if (!candidate) {
-            failed.push({ id, name: id, reason: 'The candidate is no longer available' });
-            continue;
-          }
+        const workspace = scan.github;
+        if (workspace === null) {
+          rejectAll('The scan is no longer available');
+        } else if (scan.busy) {
+          rejectAll('The scan is already importing');
+        } else {
+          scan.active += 1;
+          scan.busy = true;
           try {
-            if (versionOf(candidate.entryPath) !== candidate.version) {
-              failed.push({ id, name: candidate.name, reason: 'The source changed since the scan' });
+            const importInput: Parameters<typeof importGithubCandidates>[0] = {
+              workspace,
+              candidateIds,
+              scope,
+              directory,
+              root,
+              sources: dependencies.sources,
+              outcome: { imported, skipped, failed },
+            };
+            if (dependencies.githubTransport !== undefined) importInput.transport = dependencies.githubTransport;
+            await importGithubCandidates(importInput);
+          } finally {
+            scan.busy = false;
+            scan.active -= 1;
+          }
+        }
+      } else {
+        scan.active += 1;
+        try {
+          for (const id of candidateIds) {
+            const candidate = scan.skillCandidates.get(id);
+            if (!candidate) {
+              failed.push({ id, name: id, reason: 'The candidate is no longer available' });
               continue;
             }
-            const result = copyCandidate(candidate, root);
-            if (result.status === 'imported') {
-              imported.push({ id, name: candidate.name, scope, path: result.path });
-            } else if (result.status === 'skipped') {
-              skipped.push({ id, name: candidate.name, reason: result.reason });
-            } else {
-              failed.push({ id, name: candidate.name, reason: result.reason });
+            try {
+              if (versionOf(candidate.entryPath) !== candidate.version) {
+                failed.push({ id, name: candidate.name, reason: 'The source changed since the scan' });
+                continue;
+              }
+              const result = copyCandidate(candidate, root);
+              if (result.status === 'imported') {
+                imported.push({ id, name: candidate.name, scope, path: result.path });
+              } else if (result.status === 'skipped') {
+                skipped.push({ id, name: candidate.name, reason: result.reason });
+              } else {
+                failed.push({ id, name: candidate.name, reason: result.reason });
+              }
+            } catch (error) {
+              failed.push({
+                id,
+                name: candidate.name,
+                reason: error instanceof Error ? error.message : String(error),
+              });
             }
-          } catch (error) {
-            failed.push({
-              id,
-              name: candidate.name,
-              reason: error instanceof Error ? error.message : String(error),
-            });
           }
+        } finally {
+          scan.active -= 1;
         }
       }
     }
@@ -648,66 +513,9 @@ export function createImportRoutes(dependencies: ImportRoutesDependencies): Impo
       if (snapshot.sourcesError !== undefined) result.sourcesError = snapshot.sourcesError;
       return result;
     }
-
-    const tracked = snapshot.skills.filter((skill) => (
-      skill.origin !== undefined && (skill.scope === 'user' || skill.scope === 'project')
-    ));
-    const groups = new Map<string, { repository: string; ref: string; skills: ManagedSkillView[] }>();
-    for (const skill of tracked) {
-      const origin = skill.origin;
-      if (origin === undefined) continue;
-      const key = `${origin.repository}#${origin.ref}`;
-      const group = groups.get(key);
-      if (group === undefined) groups.set(key, { repository: origin.repository, ref: origin.ref, skills: [skill] });
-      else group.skills.push(skill);
-    }
-
-    const groupResults = await mapWithConcurrency(
-      [...groups.values()],
-      UPDATE_CHECK_CONCURRENCY,
-      async (group): Promise<{ group: typeof group; latestCommit: string | null; error?: string }> => {
-        if (isPinnedCommit(group.ref)) return { group, latestCommit: group.ref };
-        try {
-          const remote: Parameters<typeof listRemoteCommit>[0] = {
-            repository: group.repository,
-            ref: group.ref,
-          };
-          if (dependencies.githubTransport !== undefined) remote.transport = dependencies.githubTransport;
-          const latestCommit = await listRemoteCommit(remote);
-          if (latestCommit === null) {
-            return { group, latestCommit: null, error: 'The tracked branch or tag no longer exists.' };
-          }
-          return { group, latestCommit };
-        } catch (error) {
-          return { group, latestCommit: null, error: errorOf(error) };
-        }
-      },
-    );
-
-    const items: SkillUpdateCheckItem[] = [];
-    for (const entry of groupResults) {
-      for (const skill of entry.group.skills) {
-        const origin = skill.origin;
-        if (origin === undefined) continue;
-        const item: SkillUpdateCheckItem = {
-          id: skill.id,
-          name: skill.name,
-          scope: skill.scope === 'project' ? 'project' : 'user',
-          repository: origin.repository,
-          ref: origin.ref,
-          currentCommit: origin.commit,
-          status: 'up-to-date',
-        };
-        if (entry.error !== undefined) {
-          item.status = 'error';
-          item.error = entry.error;
-        } else if (entry.latestCommit !== null) {
-          item.latestCommit = entry.latestCommit;
-          item.status = entry.latestCommit === origin.commit ? 'up-to-date' : 'update-available';
-        }
-        items.push(item);
-      }
-    }
+    const checkInput: Parameters<typeof checkGithubSkillUpdates>[0] = { snapshot };
+    if (dependencies.githubTransport !== undefined) checkInput.transport = dependencies.githubTransport;
+    const items = await checkGithubSkillUpdates(checkInput);
     return { checkedAt, sourcesStatus: 'ok', items };
   };
 
@@ -728,8 +536,7 @@ export function createImportRoutes(dependencies: ImportRoutesDependencies): Impo
     if ((skill.scope === 'project' ? 'project' : 'user') !== input.scope) {
       throw new PiHostError('INVALID_PARAMS', 'The skill belongs to another scope');
     }
-    const origin = skill.origin;
-    if (origin === undefined) throw new PiHostError('INVALID_PARAMS', 'The skill has no tracked GitHub source');
+    if (skill.origin === undefined) throw new PiHostError('INVALID_PARAMS', 'The skill has no tracked GitHub source');
     const root = managedRoot(input.scope, directory, dependencies.agentDir);
     const targetDirectory = path.dirname(skill.path);
     const inside = path.relative(root, targetDirectory);
@@ -739,110 +546,31 @@ export function createImportRoutes(dependencies: ImportRoutesDependencies): Impo
     const storeDirectory = input.scope === 'user' ? null : directory ?? null;
     const record = dependencies.sources.lookup(input.id, storeDirectory);
     if (record === undefined) throw new PiHostError('INVALID_PARAMS', 'The skill has no tracked GitHub source');
-
-    if (input.overwriteLocalChanges !== true) {
-      let currentHash: string;
-      try {
-        currentHash = hashSkillDirectory(targetDirectory);
-      } catch (error) {
-        throw new PiHostError('INVALID_PARAMS', `The skill files cannot be read: ${errorOf(error)}`);
-      }
-      if (currentHash !== record.contentHash) {
-        const remote: Parameters<typeof listRemoteCommit>[0] = {
-          repository: record.repository,
-          ref: record.ref,
-        };
-        if (dependencies.githubTransport !== undefined) remote.transport = dependencies.githubTransport;
-        const latestCommit = await listRemoteCommit(remote);
-        if (latestCommit === null) {
-          throw new PiHostError('INVALID_PARAMS', 'The tracked branch or tag no longer exists.');
-        }
-        return {
-          status: 'local-changes-conflict',
-          id: input.id,
-          name: skill.name,
-          currentCommit: record.commit,
-          latestCommit,
-        };
-      }
+    const updateKey = `${storeDirectory ?? 'user'}\0${input.id}`;
+    if (activeUpdates.has(updateKey)) {
+      throw new PiHostError('INVALID_PARAMS', 'The skill is already being updated');
     }
-
-    const fetchInput: Parameters<typeof fetchGithubSkillDirectory>[0] = {
-      repository: record.repository,
-      ref: record.ref,
-      repoPath: record.repoPath,
-    };
-    if (dependencies.githubTransport !== undefined) fetchInput.transport = dependencies.githubTransport;
-    const fetched = await fetchGithubSkillDirectory(fetchInput);
+    activeUpdates.add(updateKey);
     try {
-      if (fetched.commit === record.commit) {
-        return {
-          status: 'up-to-date',
-          id: input.id,
-          name: skill.name,
-          commit: record.commit,
-          skills: snapshot.skills,
-        };
-      }
-
-      const staging = path.join(root, `.update-${randomUUID()}`);
-      fs.mkdirSync(staging, { recursive: true, mode: 0o700 });
-      try {
-        if (record.repoPath === '.') copyDocument(path.join(fetched.directory, 'SKILL.md'), staging);
-        else copyTree(fetched.directory, staging);
-      } catch (error) {
-        fs.rmSync(staging, { recursive: true, force: true });
-        throw error;
-      }
-
-      const backup = path.join(root, `.backup-${randomUUID()}`);
-      try {
-        fs.renameSync(targetDirectory, backup);
-      } catch (error) {
-        fs.rmSync(staging, { recursive: true, force: true });
-        throw new PiHostError('INTERNAL_ERROR', `The skill directory cannot be replaced: ${errorOf(error)}`);
-      }
-      try {
-        fs.renameSync(staging, targetDirectory);
-      } catch (error) {
-        fs.renameSync(backup, targetDirectory);
-        fs.rmSync(staging, { recursive: true, force: true });
-        throw new PiHostError('INTERNAL_ERROR', `The skill directory cannot be replaced: ${errorOf(error)}`);
-      }
-
-      const updatedAt = Date.now();
-      const nextRecord: SkillSourceRecord = {
-        ...record,
-        commit: fetched.commit,
-        updatedAt,
-        contentHash: hashSkillDirectory(targetDirectory),
-      };
-      try {
-        await dependencies.sources.upsert({ id: input.id, directory: storeDirectory, record: nextRecord });
-      } catch (error) {
-        fs.rmSync(targetDirectory, { recursive: true, force: true });
-        fs.renameSync(backup, targetDirectory);
-        throw error;
-      }
-      fs.rmSync(backup, { recursive: true, force: true });
-
-      const target = input.scope === 'user'
-        ? { scope: 'global' as const, directory: null }
-        : { scope: 'project' as const, directory: directory ?? null };
-      const refresh = await dependencies.refreshCatalog(target.scope, target.directory);
-      dependencies.publishCatalogChanged(target.scope, target.directory);
-      const next = await dependencies.skills.listManaged(directory);
-      return {
-        status: 'updated',
+      const update: Parameters<typeof updateGithubSkill>[0] = {
         id: input.id,
         name: skill.name,
-        previousCommit: record.commit,
-        commit: fetched.commit,
-        skills: next.skills,
-        refresh,
+        scope: input.scope,
+        directory: storeDirectory,
+        overwriteLocalChanges: input.overwriteLocalChanges === true,
+        root,
+        targetDirectory,
+        record,
+        snapshotSkills: snapshot.skills,
+        sources: dependencies.sources,
+        skills: dependencies.skills,
+        refreshCatalog: dependencies.refreshCatalog,
+        publishCatalogChanged: dependencies.publishCatalogChanged,
       };
+      if (dependencies.githubTransport !== undefined) update.transport = dependencies.githubTransport;
+      return await updateGithubSkill(update);
     } finally {
-      removeGithubWorkspace(fetched.tempDir);
+      activeUpdates.delete(updateKey);
     }
   };
 
@@ -903,34 +631,39 @@ export function createImportRoutes(dependencies: ImportRoutesDependencies): Impo
     } else if (scope === 'project' && (directory === undefined || !dependencies.trust.isPiResourceTrusted(directory))) {
       rejectAll('The project resources are not trusted');
     } else {
-      for (const id of candidateIds) {
-        const candidate = scan.mcpCandidates.get(id);
-        if (!candidate) {
-          failed.push({ id, name: id, reason: 'The candidate is no longer available' });
-          continue;
-        }
-        try {
-          if (versionOf(candidate.filePath) !== candidate.version) {
-            failed.push({ id, name: candidate.name, reason: 'The source changed since the scan' });
+      scan.active += 1;
+      try {
+        for (const id of candidateIds) {
+          const candidate = scan.mcpCandidates.get(id);
+          if (!candidate) {
+            failed.push({ id, name: id, reason: 'The candidate is no longer available' });
             continue;
           }
-          if (scope === 'project' && (candidate.config.auth !== undefined || candidate.risk.includes('credentials'))) {
-            failed.push({ id, name: candidate.name, reason: 'Project imports cannot contain credentials or auth' });
-            continue;
-          }
-          dependencies.mcp.addServer(scope, directory, candidate.name, candidate.config);
-          imported.push({ id, name: candidate.name, scope, target: candidate.target });
-        } catch (error) {
-          if (error instanceof PiHostError && error.code === 'SESSION_CONFLICT') {
-            skipped.push({ id, name: candidate.name, reason: 'A server with the same name already exists' });
-          } else {
-            failed.push({
-              id,
-              name: candidate.name,
-              reason: error instanceof Error ? error.message : String(error),
-            });
+          try {
+            if (versionOf(candidate.filePath) !== candidate.version) {
+              failed.push({ id, name: candidate.name, reason: 'The source changed since the scan' });
+              continue;
+            }
+            if (scope === 'project' && (candidate.config.auth !== undefined || candidate.risk.includes('credentials'))) {
+              failed.push({ id, name: candidate.name, reason: 'Project imports cannot contain credentials or auth' });
+              continue;
+            }
+            dependencies.mcp.addServer(scope, directory, candidate.name, candidate.config);
+            imported.push({ id, name: candidate.name, scope, target: candidate.target });
+          } catch (error) {
+            if (error instanceof PiHostError && error.code === 'SESSION_CONFLICT') {
+              skipped.push({ id, name: candidate.name, reason: 'A server with the same name already exists' });
+            } else {
+              failed.push({
+                id,
+                name: candidate.name,
+                reason: error instanceof Error ? error.message : String(error),
+              });
+            }
           }
         }
+      } finally {
+        scan.active -= 1;
       }
     }
 
@@ -962,6 +695,7 @@ export function createImportRoutes(dependencies: ImportRoutesDependencies): Impo
       throw new PiHostError('UNKNOWN_METHOD', `Unknown import method: ${String(method)}`);
     },
     dispose: () => {
+      disposed = true;
       for (const scan of scans.values()) disposeScan(scan);
       scans.clear();
     },

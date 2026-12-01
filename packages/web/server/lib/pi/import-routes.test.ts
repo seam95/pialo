@@ -560,4 +560,53 @@ describe('github skill import', () => {
       routes.dispose();
     }
   }, 60_000);
+  test('imports a repository root skill as a single document', async () => {
+    const fixture = createGithubFixture('root');
+    writeRepoSkill(fixture.work, '', 'root-skill');
+    fs.writeFileSync(path.join(fixture.work, 'notes.txt'), 'notes');
+    fs.mkdirSync(path.join(fixture.work, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(fixture.work, 'src', 'unrelated.ts'), 'export {};');
+    fixture.publish();
+    const { routes } = setup({ githubTransport: fixture.transport });
+    try {
+      const scan = githubScanOf(await routes.handleRequest('import.scanGithubSkills', { source: 'acme/root' }));
+      expect(scan.candidates[0]).toMatchObject({ path: '.', slug: 'root-skill' });
+      const result = await routes.handleRequest('import.runSkills', {
+        scanId: scan.scanId,
+        candidateIds: [scan.candidates[0]?.id ?? ''],
+        scope: 'user',
+      });
+      expect(result).toMatchObject({ imported: [{ name: 'root-skill' }] });
+      expect(fs.readdirSync(path.join(agent, 'skills', 'root-skill'))).toEqual(['SKILL.md']);
+    } finally {
+      routes.dispose();
+    }
+  }, 60_000);
+
+  test('reports up to date without overwriting a local edit when the remote did not move', async () => {
+    const fixture = createGithubFixture('steady');
+    writeRepoSkill(fixture.work, 'skills/code-review', 'code-review', 'First version.');
+    fixture.publish();
+    const { routes } = setup({ githubTransport: fixture.transport });
+    try {
+      const scan = githubScanOf(await routes.handleRequest('import.scanGithubSkills', { source: 'acme/steady' }));
+      await routes.handleRequest('import.runSkills', {
+        scanId: scan.scanId,
+        candidateIds: [scan.candidates[0]?.id ?? ''],
+        scope: 'user',
+      });
+      const target = path.join(agent, 'skills', 'code-review', 'SKILL.md');
+      fs.writeFileSync(target, '---\nname: code-review\ndescription: code-review description\n---\n\nLocal edit.\n');
+
+      const outcome = await routes.handleRequest('import.updateSkillFromSource', {
+        id: 'user:skills/code-review/SKILL.md',
+        scope: 'user',
+      });
+      expect(outcome).toMatchObject({ status: 'up-to-date' });
+      expect(fs.readFileSync(target, 'utf8')).toContain('Local edit.');
+    } finally {
+      routes.dispose();
+    }
+  }, 60_000);
+
 });

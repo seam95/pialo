@@ -65,16 +65,27 @@ const store = (sources?: SkillSourcesStore) => {
 };
 
 describe('skills store', () => {
-  test('keeps the skill file when its source record cannot be removed', async () => {
+  test('removes a skill even when the source record store is unreadable', async () => {
     fs.writeFileSync(path.join(data, 'skill-sources.json'), '{ broken');
     const sources = createSkillSourcesStore({ dataDir: data });
     const { skills } = store(sources);
     const entry = (await skills.listManaged()).skills.find((candidate) => candidate.name === 'user-skill');
     const target = path.join(agent, 'skills', 'user-skill', 'SKILL.md');
 
-    await expect(skills.remove({ id: entry?.id ?? '', expectedMtimeMs: fs.statSync(target).mtimeMs }))
-      .rejects.toThrow(/Repair or remove/);
-    expect(fs.existsSync(target)).toBe(true);
+    await skills.remove({ id: entry?.id ?? '', expectedMtimeMs: fs.statSync(target).mtimeMs });
+    expect(fs.existsSync(path.dirname(target))).toBe(false);
+  });
+
+  test('removes the attachments of a skill together with its document', async () => {
+    const sources = createSkillSourcesStore({ dataDir: data });
+    const { skills } = store(sources);
+    const entry = (await skills.listManaged()).skills.find((candidate) => candidate.name === 'user-skill');
+    const directory = path.join(agent, 'skills', 'user-skill');
+    fs.mkdirSync(path.join(directory, 'scripts'), { recursive: true });
+    fs.writeFileSync(path.join(directory, 'scripts', 'run.sh'), 'echo hi');
+
+    await skills.remove({ id: entry?.id ?? '', expectedMtimeMs: fs.statSync(path.join(directory, 'SKILL.md')).mtimeMs });
+    expect(fs.existsSync(directory)).toBe(false);
   });
 
   test('reads a managed skill with its edit version', async () => {

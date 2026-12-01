@@ -158,6 +158,7 @@ describe('parsePublicGithubSkillSource', () => {
 describe('scanGithubSkillWorkspace', () => {
   test('discovers skills from marketplace.json and groups them by plugin', async () => {
     writeSkill('plugins/review/skills/code-review', 'code-review');
+    writeSkill('plugins/review/custom/extra-skill', 'extra-skill');
     writeSkill('plugins/review', 'review-root');
     writeSkill('plugins/deploy/skills/ship', 'ship');
     fs.mkdirSync(path.join(work, '.claude-plugin'), { recursive: true });
@@ -166,7 +167,7 @@ describe('scanGithubSkillWorkspace', () => {
       JSON.stringify({
         metadata: { pluginRoot: 'plugins' },
         plugins: [
-          { name: 'review-suite', source: 'review', skills: ['./skills'] },
+          { name: 'review-suite', source: 'review', skills: ['./skills', './custom'] },
           { name: 'remote-suite', source: { source: 'github', repo: 'other/repo' } },
           { name: 'deploy-suite', source: 'deploy' },
         ],
@@ -180,7 +181,12 @@ describe('scanGithubSkillWorkspace', () => {
       expect(workspace.repository).toBe('acme/skills');
       expect(workspace.ref).toBe('main');
       expect(workspace.commit).toMatch(/^[0-9a-f]{40}$/);
-      expect(workspace.candidates.map((candidate) => candidate.name).sort()).toEqual(['code-review', 'review-root', 'ship']);
+      expect(workspace.candidates.map((candidate) => candidate.name).sort()).toEqual([
+        'code-review',
+        'extra-skill',
+        'review-root',
+        'ship',
+      ]);
       expect(workspace.candidates.every((candidate) => candidate.pluginName !== undefined)).toBe(true);
       expect(workspace.warnings.join(' ')).toContain('remote-suite');
       expect(workspace.candidates.every((candidate) => candidate.alreadyExists === false)).toBe(true);

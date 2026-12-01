@@ -13,6 +13,7 @@ import { PiHostError } from './errors.js';
 const STORE_VERSION = 1;
 const STORE_FILE = 'skill-sources.json';
 const MAX_ATTACHMENT_DEPTH = 32;
+const MAX_HASH_BYTES = 64 * 1024 * 1024;
 
 export interface SkillSourceRecord {
   kind: 'github';
@@ -85,7 +86,7 @@ function parseDocument(value: WireJson): StoreDocument | null {
 }
 
 export function hashSkillDirectory(directory: string): string {
-  const files: string[] = [];
+  const files: Array<{ relative: string; size: number }> = [];
   const walk = (current: string, depth: number): void => {
     if (depth > MAX_ATTACHMENT_DEPTH) return;
     for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
@@ -95,16 +96,24 @@ export function hashSkillDirectory(directory: string): string {
         walk(full, depth + 1);
         continue;
       }
-      if (entry.isFile()) files.push(path.relative(directory, full));
+      if (entry.isFile()) {
+        files.push({
+          relative: path.relative(directory, full).split(path.sep).join('/'),
+          size: fs.statSync(full).size,
+        });
+      }
     }
   };
   walk(directory, 0);
-  files.sort();
+  files.sort((left, right) => left.relative.localeCompare(right.relative));
   const hash = createHash('sha256');
-  for (const relative of files) {
-    hash.update(relative.split(path.sep).join('/'));
+  let total = 0;
+  for (const file of files) {
+    total += file.size;
+    if (total > MAX_HASH_BYTES) throw new Error('The skill directory is larger than 64 MiB');
+    hash.update(file.relative);
     hash.update('\0');
-    hash.update(fs.readFileSync(path.join(directory, relative)));
+    hash.update(fs.readFileSync(path.join(directory, ...file.relative.split('/'))));
     hash.update('\0');
   }
   return `sha256:${hash.digest('hex')}`;
@@ -127,6 +136,9 @@ export function createSkillSourcesStore(options: { dataDir: string }): SkillSour
     }
     if (stat.isSymbolicLink()) {
       return { status: 'unreadable', error: 'The skill source records were replaced by a symbolic link.' };
+    }
+    if (!stat.isFile()) {
+      return { status: 'unreadable', error: 'The skill source records are not a regular file.' };
     }
     let raw: string;
     try {
