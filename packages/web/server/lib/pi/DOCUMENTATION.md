@@ -143,7 +143,7 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
    input. Subagents recheck cancellation after loader and session creation, and
    a POSIX background group that remains alive receives `SIGKILL`. Session
    shutdown uses a 3 s per-session budget. The host then settles credential
-   writes and resets images. Pi 1.5.2 waits for pending writes and absorbs their
+   writes and resets images. Pi waits for pending writes and absorbs their
    failures. The host reports deadline expiry and visible rejections. An isolated
    OAuth rotation test rereads `auth.json` after settlement.
 10. **Deletion is recoverable.** A transcript is moved to the OS trash. When the
