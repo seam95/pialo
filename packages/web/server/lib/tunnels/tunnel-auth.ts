@@ -258,6 +258,20 @@ export const createTunnelAuth = () => {
 
   const tunnelSessions = new Map<string, TunnelSession>();
   const connectRateLimiter = new Map<string, ConnectRateLimitRecord>();
+  const sessionInvalidationListeners = new Map<string, Set<() => void>>();
+
+  const notifySessionInvalidated = (sessionId: string) => {
+    const listeners = sessionInvalidationListeners.get(sessionId);
+    if (!listeners) return;
+    sessionInvalidationListeners.delete(sessionId);
+    for (const listener of [...listeners]) {
+      try {
+        listener();
+      } catch {
+        void 0;
+      }
+    }
+  };
 
   const clearTunnelSessionCookie = (req: Request, res: Response) => {
     const secure = isSecureRequest(req);
@@ -324,6 +338,7 @@ export const createTunnelAuth = () => {
         record.revokedAt = revokedAt;
         record.revokedReason = reason;
         count += 1;
+        notifySessionInvalidated(record.sessionId);
       }
     }
     return count;
@@ -342,6 +357,9 @@ export const createTunnelAuth = () => {
     publicUrl: string;
     mode?: string | null;
   }) => {
+    if (activeTunnelId && activeTunnelId !== tunnelId) {
+      invalidateTunnelSessions(activeTunnelId, 'tunnel-replaced');
+    }
     activeTunnelId = tunnelId;
     activeTunnelMode = mode;
     activeTunnelPublicUrl = publicUrl || null;
@@ -485,6 +503,7 @@ export const createTunnelAuth = () => {
     if (session.expiresAt <= nowTs()) {
       if (!session.expiredAt) {
         session.expiredAt = nowTs();
+        notifySessionInvalidated(session.sessionId);
       }
       return null;
     }
@@ -614,8 +633,39 @@ export const createTunnelAuth = () => {
     return sessions;
   };
 
+  const getActiveTunnelOrigin = () => {
+    if (!activeTunnelPublicUrl) return null;
+    try {
+      return new URL(activeTunnelPublicUrl).origin;
+    } catch {
+      return null;
+    }
+  };
+
+  const bindTunnelSession = (req: Pick<Request, 'headers'>, onInvalidate: () => void) => {
+    const session = getTunnelSessionFromRequest(req);
+    if (!session) return null;
+    let listeners = sessionInvalidationListeners.get(session.sessionId);
+    if (!listeners) {
+      listeners = new Set();
+      sessionInvalidationListeners.set(session.sessionId, listeners);
+    }
+    const listener = () => {
+      listeners?.delete(listener);
+      if (listeners?.size === 0) sessionInvalidationListeners.delete(session.sessionId);
+      onInvalidate();
+    };
+    listeners.add(listener);
+    return () => {
+      listeners?.delete(listener);
+      if (listeners?.size === 0) sessionInvalidationListeners.delete(session.sessionId);
+    };
+  };
+
   return {
     classifyRequestScope,
+    getActiveTunnelOrigin,
+    bindTunnelSession,
     setActiveTunnel,
     clearActiveTunnel,
     revokeTunnelArtifacts,

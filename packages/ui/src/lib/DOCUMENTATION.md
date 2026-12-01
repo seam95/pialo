@@ -6,6 +6,8 @@
 
 ## Invariants
 
+- 同源隧道会话（存在 tunnel-session cookie 且页面为 http/https）下，终端 WebSocket 直接使用 cookie 建连，URL 中不再追加 `pl_url_token`。
+
 - An explicit stamp or `?surface=` override wins over the heuristic, and an override stops the resize watcher.
 - Rotating a phone never changes its surface, so it never reloads the document.
 - Tablets and fine-pointer touch desktops follow the viewport width: a coarse-pointer tablet is mobile up to 768 CSS px wide, so rotating it can still reload into the other shell.

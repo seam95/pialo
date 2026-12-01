@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTunnelAuth } from './tunnel-auth.js';
+
 import { consumeRelayProof, relayProofHeaders } from '../relay/provenance.js';
 
 const request = (cookie, ip = '203.0.113.10') => ({
@@ -166,5 +167,53 @@ describe('tunnel connect rate limiting', () => {
     }
     expect(results.slice(0, 20).every((result) => result.reason === 'inactive')).toBe(true);
     expect(results[20]).toMatchObject({ ok: false, reason: 'rate-limited' });
+  });
+});
+
+describe('tunnel session lifecycle binding', () => {
+  const openSession = (auth) => {
+    const bootstrap = auth.issueBootstrapToken({ ttlMs: 10_000 });
+    const res = response();
+    const exchange = auth.exchangeBootstrapToken({ req: request(), res, token: bootstrap.token, sessionTtlMs: 60_000 });
+    expect(exchange.ok).toBe(true);
+    const cookie = String(res.setHeader.mock.calls[0][1]).split(';')[0];
+    return request(cookie);
+  };
+
+  it('reports the active tunnel origin and closes bound sockets on revoke', () => {
+    const auth = activeAuth();
+    expect(auth.getActiveTunnelOrigin()).toBe('https://tunnel.example.com');
+    const sessionRequest = openSession(auth);
+    const closed = [];
+
+    const unbind = auth.bindTunnelSession(sessionRequest, () => closed.push('closed'));
+    expect(typeof unbind).toBe('function');
+    auth.clearActiveTunnel();
+
+    expect(closed).toEqual(['closed']);
+    expect(auth.getActiveTunnelOrigin()).toBeNull();
+    unbind();
+  });
+
+  it('closes bound sockets when a different tunnel replaces the active one', () => {
+    const auth = activeAuth();
+    const sessionRequest = openSession(auth);
+    const closed = [];
+    auth.bindTunnelSession(sessionRequest, () => closed.push('closed'));
+
+    auth.setActiveTunnel({ tunnelId: 'tunnel-2', publicUrl: 'https://two.example.com' });
+
+    expect(closed).toEqual(['closed']);
+  });
+
+  it('stops notifying after the socket unbinds itself', () => {
+    const auth = activeAuth();
+    const sessionRequest = openSession(auth);
+    const closed = [];
+    const unbind = auth.bindTunnelSession(sessionRequest, () => closed.push('closed'));
+    unbind();
+
+    auth.clearActiveTunnel();
+    expect(closed).toEqual([]);
   });
 });

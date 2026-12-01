@@ -23,6 +23,8 @@ In enterprise mode (`../enterprise-mode.js`) no tunnel starts at all: Cloudflare
 
 ## Invariants
 
+- `bindTunnelSession` 为隧道会话注册失效回调，返回解除函数；撤销、过期、替换或停止隧道都会触发回调一次。`getActiveTunnelOrigin` 返回当前公开隧道的 origin，没有活动隧道时返回 null。
+
 - Tunnel starts run under one mutex so concurrent starts cannot orphan child
   processes. A failed preset write releases the queue without replaying its
   failure into every later settings save.

@@ -14,10 +14,12 @@ const request = (headers: Record<string, string> = {}): IncomingMessage => ({
 const tunnel = (
   scope: 'local' | 'tunnel' | 'unknown-public',
   session: { sessionId: string } | null = null,
+  activeOrigin: string | null = null,
 ): WsUpgradeTunnelAuth => ({
   classifyRequestScope: () => scope,
   // SAFETY: the upgrade guard only checks that a tunnel session exists.
   getTunnelSessionFromRequest: () => session as never,
+  getActiveTunnelOrigin: () => activeOrigin,
 });
 
 const authorize = (
@@ -116,5 +118,18 @@ describe('WebSocket upgrade authorization', () => {
     await expect(authorize(request({ origin: 'https://evil.example' }), {
       isRequestOriginAllowed: async () => false,
     })).resolves.toEqual({ ok: false, statusCode: 403, reason: 'Invalid origin' });
+  });
+});
+
+describe('tunnel origin validation', () => {
+  test('rejects an upgrade whose origin is not the active tunnel origin', async () => {
+    const controller = tunnel('tunnel', { sessionId: 's-1' }, 'https://tunnel.example.com');
+    await expect(authorize(request({ origin: 'https://evil.example' }), {
+      tunnelAuthController: controller,
+    })).resolves.toEqual({ ok: false, statusCode: 403, reason: 'Invalid origin' });
+
+    await expect(authorize(request({ origin: 'https://tunnel.example.com' }), {
+      tunnelAuthController: controller,
+    })).resolves.toEqual({ ok: true, interactive: true });
   });
 });

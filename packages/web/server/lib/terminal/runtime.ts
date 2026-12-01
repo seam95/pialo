@@ -15,6 +15,7 @@ import { stripAppImageArgv0Leak, stripAppImageLauncherEnv, resolvePosixPtyLaunch
 import { shutdownTerminalProcesses } from './shutdown.js';
 import { bunVersionRunsBunPty } from './bun-pty-support.js';
 import { authorizeWsUpgrade, type WsUpgradeTunnelAuth } from '../security/ws-upgrade-auth.js';
+import { bindTerminalSocketLifetime } from './socket-upgrade.js';
 import { isString as isText } from '../shared/object-guards.js';
 import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
@@ -745,7 +746,21 @@ export function createTerminalRuntime({
       const acceptingServer = wsServer;
       if (!acceptingServer) { rejectWebSocketUpgrade(socket, 500, 'Terminal WebSocket unavailable'); return; }
       try {
-        acceptingServer.handleUpgrade(req, socket, head, (ws) => acceptingServer.emit('connection', ws, req));
+        acceptingServer.handleUpgrade(req, socket, head, (ws) => {
+          bindTerminalSocketLifetime({
+            req,
+            socket: ws,
+            tunnelAuthController,
+            close: () => {
+              try {
+                ws.close(1008, 'Tunnel session ended');
+              } catch {
+                ws.terminate?.();
+              }
+            },
+          });
+          acceptingServer.emit('connection', ws, req);
+        });
       } catch (error) {
         logUpgradeFailure({ error });
         socket.destroy();

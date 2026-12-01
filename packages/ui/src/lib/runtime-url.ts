@@ -1,4 +1,4 @@
-import { getLocalRuntimeUrlAuthTokenSync, getRuntimeExtraHeadersSync, getRuntimeUrlAuthTokenSync } from '@/lib/runtime-auth';
+import { getLocalRuntimeUrlAuthTokenSync, getRuntimeExtraHeadersSync, getRuntimeUrlAuthTokenSync, hasSameOriginTunnelSession } from '@/lib/runtime-auth';
 
 type QueryValue = string | number | boolean | null | undefined;
 
@@ -166,10 +166,21 @@ export const createRuntimeUrlResolver = (config: RuntimeUrlConfig = {}): Runtime
       return toRealtimeProxyUrl('sse', target, config) || target;
     },
     websocket: (path, query) => {
-      const target = toWebSocketUrl(withUrlAuth(realtime(path, query)), config);
+      const target = sameOriginCookieWebSocket(realtime(path, query), config);
       return toRealtimeProxyUrl('ws', target, config) || target;
     },
   };
+};
+
+export const sameOriginCookieWebSocket = (
+  urlValue: string,
+  config: RuntimeUrlConfig = {},
+): string => {
+  const target = toWebSocketUrl(
+    hasSameOriginTunnelSession() ? urlValue : withUrlAuth(urlValue),
+    config,
+  );
+  return target;
 };
 
 let activeRuntimeUrlResolver = createRuntimeUrlResolver();
