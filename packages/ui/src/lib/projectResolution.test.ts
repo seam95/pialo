@@ -57,3 +57,24 @@ describe('resolveProjectForSessionDirectory', () => {
     expect(resolveProjectForSessionDirectory(projects, new Map(), '/workspace/other-pialo-integrate-a1b2c3')).toBeNull();
   });
 });
+
+describe('path segment boundaries', () => {
+  test('a nested path belongs to its project and a sibling with the same prefix does not', () => {
+    expect(resolveProjectForSessionDirectory(projects, new Map(), '/workspace/pialo/packages/ui')?.id).toBe('pialo');
+    expect(resolveProjectForSessionDirectory(projects, new Map(), '/workspace/pialo-other')).toBeNull();
+    expect(resolveProjectForSessionDirectory(projects, new Map(), '/workspace/pialo-other/src')).toBeNull();
+  });
+
+  test('a worktree path matches only at a segment boundary', () => {
+    const worktrees = new Map([
+      ['/workspace/pialo', [{
+        path: '/workspace/pialo-feature',
+        projectDirectory: '/workspace/pialo',
+        branch: 'feature',
+        label: 'feature',
+      }]],
+    ]);
+    expect(resolveProjectForSessionDirectory(projects, worktrees, '/workspace/pialo-feature/src')?.id).toBe('pialo');
+    expect(resolveProjectForSessionDirectory(projects, worktrees, '/workspace/pialo-feature-other')).toBeNull();
+  });
+});

@@ -15,11 +15,13 @@ import { getPinnedSessionKey } from '@/lib/sessionPins';
 import { getRuntimeKey } from '@/lib/runtime-switch';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { applyBackgroundShellEvents } from '@/sync/background-shells';
+import { compareSessionsByLifecycleOrder, useSessionOrderingStore } from '@/sync/session-ordering';
 import { replaceGlobalSessionStatusById, setSessionParentResolver } from '@/sync/global-session-status';
 import {
   applyGlobalBlockingRequestEvents,
   readHostBlockingRequestsSnapshot,
   resetGlobalBlockingRequests,
+  setPiPendingQuestions,
 } from '@/sync/global-blocking-requests';
 
 const session = (id: string, parentID?: string, directory = '/project', projectID = 'project'): Session => ({
@@ -360,7 +362,7 @@ describe('tray approvals carry whether a permission can be remembered', () => {
 
 type TraySnapshotForTest = {
   sessions?: Array<{ id: string }>;
-  approvals?: Array<{ id: string }>;
+  approvals?: Array<{ id: string; sessionTitle?: string }>;
   dockBadgeCount?: number;
 };
 
@@ -497,6 +499,34 @@ describe('Tray sessions follow the configured projects', () => {
     await act(async () => root.render(<Harness />));
     await flush();
     expect(lastSnapshot()?.sessions?.map((entry) => entry.id)).toEqual(['in-project']);
+  });
+
+  test('keeps the first 20 sessions in the same order as a full sort', async () => {
+    const many = Array.from({ length: 25 }, (_, index) => ({
+      ...session(`s${String(index).padStart(2, '0')}`),
+      time: { created: 1, updated: 1, idle: index % 5 },
+    }));
+    useGlobalSessionsStore.setState({ activeSessions: many });
+    await act(async () => root.render(<Harness />));
+    await flush();
+
+    const rankById = useSessionOrderingStore.getState().rankById;
+    const expected = many
+      .slice()
+      .sort((left, right) => compareSessionsByLifecycleOrder(left, right, new Set(), rankById))
+      .slice(0, 20)
+      .map((item) => item.id);
+    expect(lastSnapshot()?.sessions?.map((entry) => entry.id)).toEqual(expected);
+  });
+
+  test('a pending question carries its session title into the tray', async () => {
+    useGlobalSessionsStore.setState({ activeSessions: [{ ...session('in-project'), title: 'Project chat' }] });
+    await act(async () => root.render(<Harness />));
+    setPiPendingQuestions('in-project', '/project', [{ id: 'question-1', sessionID: 'in-project', title: 'Pick one' }]);
+    await flush();
+
+    const approval = lastSnapshot()?.approvals?.find((entry) => entry.id === 'question-1');
+    expect(approval?.sessionTitle).toBe('Project chat');
   });
 
   test('hides a pending approval from an unregistered session destination', async () => {

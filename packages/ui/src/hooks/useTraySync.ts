@@ -112,6 +112,22 @@ const formLabel = (request: BlockingFormRequest): string => request.title.trim()
 
 const NO_PINNED_SESSIONS = new Set<string>();
 
+const firstInOrder = <T>(items: readonly T[], limit: number, compare: (left: T, right: T) => number): T[] => {
+  const kept: T[] = [];
+  for (const item of items) {
+    if (kept.length < limit) {
+      kept.push(item);
+      kept.sort(compare);
+      continue;
+    }
+    if (compare(item, kept[kept.length - 1]) >= 0) continue;
+    kept.push(item);
+    kept.sort(compare);
+    kept.pop();
+  }
+  return kept;
+};
+
 const compareSessionOrder = (left: Session, right: Session): number => (
   compareSessionsByLifecycleOrder(
     left,
@@ -179,20 +195,20 @@ type LiveData = {
   statusById: Map<string, TraySessionStatus>;
   branchByDirectory: Map<string, string>;
   approvals: TrayApproval[];
-  titleById: Map<string, string>;
+  sessions: Session[];
 };
 
 const collectLiveData = (): LiveData => {
   const statusById = new Map<string, TraySessionStatus>();
   const branchByDirectory = new Map<string, string>();
   const approvals: TrayApproval[] = [];
-  const titleById = new Map<string, string>();
+  const sessions: Session[] = [];
 
   let stores;
   try {
     stores = getSyncChildStores();
   } catch {
-    return { statusById, branchByDirectory, approvals, titleById };
+    return { statusById, branchByDirectory, approvals, sessions };
   }
 
   for (const [directory, store] of stores.children.entries()) {
@@ -200,8 +216,7 @@ const collectLiveData = (): LiveData => {
     if (state.vcs?.branch) branchByDirectory.set(normalizeProjectPath(directory) ?? directory, state.vcs.branch);
 
     for (const session of state.session) {
-      if (!session?.id) continue;
-      titleById.set(session.id, session.title);
+      if (session?.id) sessions.push(session);
     }
 
     for (const [sessionId, status] of Object.entries(state.session_status ?? {})) {
@@ -227,7 +242,7 @@ const collectLiveData = (): LiveData => {
     }
   }
 
-  return { statusById, branchByDirectory, approvals, titleById };
+  return { statusById, branchByDirectory, approvals, sessions };
 };
 
 const buildSnapshot = (instanceName: string, includeTray: boolean): TraySnapshot => {
@@ -240,17 +255,36 @@ const buildSnapshot = (instanceName: string, includeTray: boolean): TraySnapshot
   const projects = useProjectsStore.getState().projects;
   const worktreesByProject = useSessionUIStore.getState().availableWorktreesByProject;
 
+  const admittedByDir = new Map<string, boolean>();
+  const placedByDir = new Map<string, boolean>();
+  const isAdmitted = (directory: string | null): boolean => {
+    const key = directory ?? '';
+    const cached = admittedByDir.get(key);
+    if (cached !== undefined) return cached;
+    const value = isSessionDirectoryAdmitted(directory, projects, worktreesByProject);
+    admittedByDir.set(key, value);
+    return value;
+  };
+  const isPlaced = (directory: string | null): boolean => {
+    const key = directory ?? '';
+    const cached = placedByDir.get(key);
+    if (cached !== undefined) return cached;
+    const value = resolveProjectForSessionDirectory(projects, worktreesByProject, directory) !== null;
+    placedByDir.set(key, value);
+    return value;
+  };
+
   const pinnedIds = useSessionPinnedStore.getState().ids;
   type Sections = { chats: boolean; pinned: boolean; work: boolean };
   const hasRowIn = (session: Session, sections: Sections): boolean => {
     const directory = resolveGlobalSessionDirectory(session);
-    const isAdmitted = isSessionDirectoryAdmitted(directory, projects, worktreesByProject);
+    const admitted = isAdmitted(directory);
     if (isChatDirectoryPath(directory) || session.projectID === CHAT_DRAFT_PROJECT_ID) {
-      return sessionHasSidebarRow(session, { isAdmitted, isPlaced: sections.chats, isPinned: false, zones: { pinned: false, work: false } });
+      return sessionHasSidebarRow(session, { isAdmitted: admitted, isPlaced: sections.chats, isPinned: false, zones: { pinned: false, work: false } });
     }
     return sessionHasSidebarRow(session, {
-      isAdmitted,
-      isPlaced: resolveProjectForSessionDirectory(projects, worktreesByProject, directory) !== null,
+      isAdmitted: admitted,
+      isPlaced: isPlaced(directory),
       isPinned: isSessionPinned(pinnedIds, session.directory, session.id),
       zones: sections,
     });
@@ -272,19 +306,25 @@ const buildSnapshot = (instanceName: string, includeTray: boolean): TraySnapshot
 
   const dockUnread = allSessions.filter((session) => hasUnreadTurn(session) && hasRowIn(session, shownSections));
   const dockBadgeCount = dockUnread.length;
-  const dockUnreadSessions = dockUnread
-    .sort((left, right) => (right.time.idle ?? right.time.updated) - (left.time.idle ?? left.time.updated) || left.id.localeCompare(right.id))
-    .slice(0, 10)
-    .map((session) => ({ id: session.id, title: session.title, directory: resolveGlobalSessionDirectory(session) ?? '' }));
+  const dockUnreadSessions = firstInOrder(dockUnread, 10, (left, right) => (
+    (right.time.idle ?? right.time.updated) - (left.time.idle ?? left.time.updated) || left.id.localeCompare(right.id)
+  )).map((session) => ({ id: session.id, title: session.title, directory: resolveGlobalSessionDirectory(session) ?? '' }));
   if (!includeTray) {
     return { sessions: [], approvals: [], instanceName, usage: { mode: 'usage', groups: [] }, dockBadgeCount, dockUnreadSessions };
   }
 
   const live = collectLiveData();
-  const titleById = new Map<string, string>(live.titleById);
-  for (const session of allSessions) {
-    if (session?.id && session.title) titleById.set(session.id, session.title);
-  }
+  let titleById: Map<string, string> | null = null;
+  const titleOf = (sessionId: string): string => {
+    if (titleById === null) {
+      titleById = new Map<string, string>();
+      for (const session of live.sessions) titleById.set(session.id, session.title);
+      for (const session of allSessions) {
+        if (session?.id && session.title) titleById.set(session.id, session.title);
+      }
+    }
+    return titleById.get(sessionId) ?? '';
+  };
 
   const globalStatusById = useGlobalSessionStatusStore.getState().statusById;
   const resolveStatus = (id: string): TraySessionStatus => {
@@ -300,13 +340,11 @@ const buildSnapshot = (instanceName: string, includeTray: boolean): TraySnapshot
     return 'idle';
   };
 
-  const sessions: TraySession[] = allSessions
-    .filter((s) => s?.id && !s.parentID)
-    .filter((session) => hasRowIn(session, allSections))
-    .slice()
-    .sort(compareSessionOrder)
-    .slice(0, MAX_SESSIONS)
-    .map((session) => {
+  const sessions: TraySession[] = firstInOrder(
+    allSessions.filter((s) => s?.id && !s.parentID).filter((session) => hasRowIn(session, allSections)),
+    MAX_SESSIONS,
+    compareSessionOrder,
+  ).map((session) => {
       const family = [session.id, ...collectDescendants(session.id)];
       const directory = resolveGlobalSessionDirectory(session) ?? '';
       return {
@@ -321,10 +359,13 @@ const buildSnapshot = (instanceName: string, includeTray: boolean): TraySnapshot
       };
     });
 
-  const approvals = live.approvals.map((a) => ({ ...a, sessionTitle: titleById.get(a.sessionId) || '' }));
-  const seen = new Set(approvals.map((a) => a.id));
+  const approvals = live.approvals
+    .filter((approval) => isAdmitted(approval.directory))
+    .map((approval) => ({ ...approval, sessionTitle: titleOf(approval.sessionId) }));
+  const seen = new Set(approvals.map((approval) => approval.id));
   for (const [sessionId, pending] of useGlobalBlockingRequestsStore.getState().bySession) {
-    const sessionTitle = titleById.get(sessionId) || '';
+    if (!isAdmitted(pending.directory)) continue;
+    const sessionTitle = titleOf(sessionId);
     for (const request of pending.permissions) {
       if (seen.has(request.id)) continue;
       seen.add(request.id);
@@ -344,7 +385,7 @@ const buildSnapshot = (instanceName: string, includeTray: boolean): TraySnapshot
 
   return {
     sessions,
-    approvals: approvals.filter((approval) => isSessionDirectoryAdmitted(approval.directory, projects, worktreesByProject)),
+    approvals,
     instanceName, usage: buildUsage(), dockBadgeCount, dockUnreadSessions,
   };
 };

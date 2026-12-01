@@ -4,6 +4,13 @@ import type { WorktreeMetadata } from "@/types/worktree";
 import { normalizePath } from "@/lib/pathNormalization";
 export const normalizeProjectPath = normalizePath;
 
+const isAtOrUnder = (path: string, base: string): boolean => {
+  if (path === base) return true;
+  if (!path.startsWith(base)) return false;
+  if (base.endsWith('/')) return true;
+  return path.charCodeAt(base.length) === 47;
+};
+
 export const resolveProjectForDirectory = (
   projects: readonly ProjectEntry[],
   directory: string | null,
@@ -14,7 +21,7 @@ export const resolveProjectForDirectory = (
   for (const p of projects) {
     const pp = normalizeProjectPath(p.path);
     if (!pp) continue;
-    if (nd !== pp && !nd.startsWith(pp.endsWith('/') ? pp : `${pp}/`)) continue;
+    if (!isAtOrUnder(nd, pp)) continue;
     if (!best || pp.length > (normalizeProjectPath(best.path)?.length ?? 0)) best = p;
   }
   return best;
@@ -34,7 +41,7 @@ const resolveProjectFromWorktreeDirectory = (
     for (const wt of worktrees) {
       const wp = normalizeProjectPath(wt.path);
       if (!wp) continue;
-      if (nd !== wp && !nd.startsWith(wp.endsWith('/') ? wp : `${wp}/`)) continue;
+      if (!isAtOrUnder(nd, wp)) continue;
       if (wp.length > bestLen) {
         bestLen = wp.length;
         matchedWorktree = wt;
