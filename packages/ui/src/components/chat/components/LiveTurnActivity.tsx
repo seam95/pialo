@@ -54,7 +54,7 @@ export function TurnFold({ turn, expanded, finalMessageId, onToggle }: TurnFoldP
     }, [expanded, onToggle]);
     const headerClass = 'group/turn-fold h-auto min-h-6 w-fit max-w-full justify-start gap-1.5 normal-case !px-0 py-0.5 text-[var(--tools-description)] hover:text-foreground hover:!bg-transparent active:!bg-transparent';
     return (
-        <div className="relative z-0 pt-1 pb-4" data-live-turn-activity={turn.turnId}>
+        <div className="relative z-0 pt-1 pb-3" data-live-turn-activity={turn.turnId}>
             <div className="chat-message-column @container">
                 <div className="border-b border-edge-muted pb-2" data-turn-summary-divider="true">
                     <Button variant="ghost" size="sm" className={headerClass} onClick={handleToggle}

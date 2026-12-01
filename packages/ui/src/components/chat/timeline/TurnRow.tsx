@@ -171,7 +171,7 @@ export const TurnRow = React.memo(({
 
     return (
         <div
-            className={cn('relative w-full', row.gapBelow ? 'pb-2' : hasProcessBlockBottomGap && 'pb-3.5')}
+            className={cn('relative w-full', (row.gapBelow || hasProcessBlockBottomGap) && 'pb-2')}
             data-turn-row={turn.turnId}
         >
             {content}

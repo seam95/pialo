@@ -468,9 +468,8 @@ test('single-step segments render inline while multi-step segments fold with cli
         expect(dividers[2]?.querySelector('[data-activity-row-trigger="true"]')).not.toBeNull();
 
         const midRow = container.querySelector('[data-message-id="mid"]')?.closest('[data-turn-row]');
-        expect(midRow?.className).toContain('pb-3.5');
-        const finalRow = container.querySelector('[data-message-id="answer"]')?.closest('[data-turn-row]');
-        expect(finalRow?.className).not.toContain('pb-3.5');
+        expect(midRow?.className).toContain('pb-2');
+        expect(dividers[0]?.className).toContain('pt-2 pb-2');
     } finally {
         openFileSpy.mockRestore();
         await act(async () => root.unmount());

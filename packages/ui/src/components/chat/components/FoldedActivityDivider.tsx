@@ -150,7 +150,7 @@ export const FoldedActivityDivider: React.FC<FoldedActivityDividerProps> = ({
                 data-folded-activity-divider="true"
                 data-folded-activity-single="true"
                 data-export-ignore="true"
-                className={cn('first:pt-0 pt-3.5 pb-3.5', className)}
+                className={cn('first:pt-0 pt-2 pb-2', className)}
             >
                 <FoldedActivityGroupBody messages={messages} />
             </div>
@@ -187,7 +187,7 @@ export const FoldedActivityDivider: React.FC<FoldedActivityDividerProps> = ({
         <div
             data-folded-activity-divider="true"
             data-export-ignore="true"
-            className={cn('@container first:pt-0 pt-3.5 pb-3.5', className)}
+            className={cn('@container first:pt-0 pt-2 pb-2', className)}
         >
             {showInlineChangedFiles ? (
                 <div className="group/fold flex min-h-6 w-fit max-w-full items-center gap-2 py-0.5 typography-meta text-[var(--tools-description)] select-none">

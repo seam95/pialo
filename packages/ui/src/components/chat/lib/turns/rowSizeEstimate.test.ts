@@ -126,7 +126,7 @@ test('an expanded segment summary sits above the content that follows it', () =>
     const expanded = { expandedTurns: new Map([['user', true]]) };
     const standard = messageRow(rowsOf(messages, 'Explain', { activityRenderMode: 'standard', ...expanded }), 'answer');
     const detailed = messageRow(rowsOf(messages, 'Explain', { ...expanded }), 'answer');
-    expect(estimateTimelineRowSize(standard, metrics)! - estimateTimelineRowSize(detailed, metrics)!).toBe(40);
+    expect(estimateTimelineRowSize(standard, metrics)! - estimateTimelineRowSize(detailed, metrics)!).toBe(34);
 });
 
 test('a collapsed final answer estimates only its visible content', () => {
@@ -182,9 +182,9 @@ test('intermediate reply-only rows include their bottom block gap without wideni
     const detailedStage = estimateTimelineRowSize(messageRow(detailedRows, 'stage'), metrics)!;
     const expandedFinal = estimateTimelineRowSize(messageRow(expandedRows, 'answer'), metrics)!;
     const collapsedFinal = estimateTimelineRowSize(messageRow(collapsedRows, 'answer'), metrics)!;
-    // detailedStage has body + shell (36px), expandedStage is replyOnly so body + bottom gap (14px)
-    expect(detailedStage - expandedStage).toBe(36 - 14);
-    expect(expandedFinal - collapsedFinal).toBe(40);
+    // detailedStage has body + shell (36px), expandedStage is replyOnly so body + bottom gap (8px)
+    expect(detailedStage - expandedStage).toBe(36 - 8);
+    expect(expandedFinal - collapsedFinal).toBe(34);
 });
 
 test('a non-leading folded divider inside a message adds its top spacing to the estimate', () => {
@@ -206,6 +206,6 @@ test('a non-leading folded divider inside a message adds its top spacing to the 
     });
     const expandedHeight = estimateTimelineRowSize(messageRow(expanded, 'answer'), metrics)!;
     const collapsedHeight = estimateTimelineRowSize(messageRow(collapsed, 'answer'), metrics)!;
-    // leading text already precedes the divider, so divider adds 40px + 14px top padding
-    expect(expandedHeight - collapsedHeight).toBe(54);
+    // leading text already precedes the divider, so divider adds 34px + 8px top padding
+    expect(expandedHeight - collapsedHeight).toBe(42);
 });
