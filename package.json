@@ -173,6 +173,6 @@
     "happy-dom@21.0.4": "bun-patches/happy-dom@21.0.4.patch",
     "@legendapp/list@3.7.2": "bun-patches/@legendapp%2Flist@3.7.2.patch",
     "zod@4.6.7": "bun-patches/zod@4.6.7.patch",
-    "@earendil-works/pi-ai@1.5.2": "bun-patches/@earendil-works%2Fpi-ai@1.5.2.patch"
+    "@earendil-works/pi-ai@1.7.0": "bun-patches/@earendil-works%2Fpi-ai@1.7.0.patch"
   }
 }

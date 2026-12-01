@@ -1,6 +1,6 @@
 # Pi Host (`server/lib/pi`)
 
-The in-process host for `@earendil-works/pi-coding-agent@1.5.2`. It owns the Pi
+The in-process host for `@earendil-works/pi-coding-agent@1.7.0`. It owns the Pi
 runtime, sessions, model and provider state, image references, and the
 `/api/pi/ws` gateway. `server/lib/shared`, `server/lib/git` and `@pialo/contracts` are its only
 shared layers; the deleted upstream runtime has no remaining dependency path.

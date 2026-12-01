@@ -1,0 +1,39 @@
+diff --git a/dist/api/anthropic-messages.js b/dist/api/anthropic-messages.js
+index e54a4db070ccad890d530adf8fcda5e8acc31cd9..139ee398a36966db69de61ca71d8e3d1fdd0544a 100644
+--- a/dist/api/anthropic-messages.js
++++ b/dist/api/anthropic-messages.js
+@@ -440,8 +440,20 @@ async function* iterateAnthropicEvents(response, signal) {
+         if (!ANTHROPIC_MESSAGE_EVENTS.has(sse.event ?? "")) {
+             continue;
+         }
++        let trailingEvent;
++        if (sse.incomplete) {
++            try {
++                trailingEvent = JSON.parse(sse.data);
++            }
++            catch {
++                continue;
++            }
++            if (typeof trailingEvent !== "object" || trailingEvent === null) {
++                continue;
++            }
++        }
+         try {
+-            const event = parseJsonWithRepair(sse.data);
++            const event = trailingEvent ?? parseJsonWithRepair(sse.data);
+             if (event.type === "message_start") {
+                 sawMessageStart = true;
+             }
+diff --git a/dist/utils/sse.js b/dist/utils/sse.js
+index c7d9c7211445ee2482ae6b08eed2621138a936f0..a0ee4e09b2b5778cfdec0ebc3e43099ca928d9b7 100644
+--- a/dist/utils/sse.js
++++ b/dist/utils/sse.js
+@@ -25,7 +25,7 @@ export class SseDecoder {
+         this.skipLeadingLf = false;
+         const last = this.flush();
+         if (last)
+-            events.push(last);
++            events.push({ ...last, incomplete: true });
+         return events;
+     }
+     decodeText(text) {
