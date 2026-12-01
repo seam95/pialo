@@ -4,7 +4,7 @@ import * as shells from './shells.js';
 
 const { createTerminalShellResolver, getTerminalShellLoginArgs } = shells;
 
-const createResolver = ({ platform = 'linux', env = {}, augmentedPath = '/augmented/bin', executables = [] } = {}) => {
+const createResolver = ({ platform = 'linux', env = {}, augmentedPath = '/augmented/bin', executables = [], probeExecutable, searchPathFor } = {}) => {
   const available = new Set(executables);
   const path = {
     delimiter: platform === 'win32' ? ';' : ':',
@@ -22,6 +22,7 @@ const createResolver = ({ platform = 'linux', env = {}, augmentedPath = '/augmen
       buildAugmentedPath: () => augmentedPath,
       searchPathFor: (name, searchPath) => {
         searches.push([name, searchPath]);
+        if (searchPathFor) return searchPathFor(name, searchPath);
         const suffixes = platform === 'win32' ? ['', '.exe'] : [''];
         for (const suffix of suffixes) {
           const match = [...available].find((candidate) => candidate.toLowerCase().endsWith(`${platform === 'win32' ? '\\' : '/'}${name}${suffix}`.toLowerCase()));
@@ -30,6 +31,7 @@ const createResolver = ({ platform = 'linux', env = {}, augmentedPath = '/augmen
         return null;
       },
       isExecutable: (candidate) => available.has(candidate),
+      probeExecutable,
     }),
   };
 };
@@ -100,5 +102,62 @@ describe('terminal shell resolver', () => {
     expect(() => buildLaunch('/bin/sh', { mode: 'interactive', loginShell: true, platform: 'linux' })).toThrow('does not support login mode');
     expect(() => buildLaunch('/bin/dash', { mode: 'command', command: 'pwd', loginShell: true, platform: 'linux' })).toThrow('does not support login mode');
     expect(() => buildLaunch('/bin/bash', { mode: 'command', command: '', loginShell: false, platform: 'linux' })).toThrow('Terminal command is required');
+  });
+});
+
+describe('Windows Store PowerShell aliases', () => {
+  it('probes a WindowsApps pwsh alias that stat cannot read', async () => {
+    const probed = [];
+    const alias = 'C:\\Users\\me\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe';
+    const { resolver } = createResolver({
+      platform: 'win32',
+      augmentedPath: 'C:\\Windows',
+      probeExecutable: async (candidate) => {
+        probed.push(candidate);
+        return true;
+      },
+      searchPathFor: (name) => (name === 'pwsh.exe' ? alias : null),
+    });
+
+    await expect(resolver.list()).resolves.toContainEqual({
+      id: 'pwsh',
+      name: 'PowerShell',
+      executable: alias,
+      supportsLogin: false,
+    });
+    expect(probed).toEqual([alias]);
+  });
+
+  it('never starts a probe for an inaccessible pwsh outside WindowsApps', async () => {
+    const probed = [];
+    const { resolver } = createResolver({
+      platform: 'win32',
+      augmentedPath: 'C:\\Program Files\\PowerShell\\7',
+      probeExecutable: async (candidate) => {
+        probed.push(candidate);
+        return true;
+      },
+      searchPathFor: (name) => (name === 'pwsh.exe' ? 'C:\\Program Files\\PowerShell\\7\\pwsh.exe' : null),
+    });
+
+    const shells = await resolver.list();
+    expect(shells.some((shell) => shell.id === 'pwsh')).toBe(false);
+    expect(probed).toEqual([]);
+  });
+
+  it('keeps the bare pwsh fallback when the PATH lookup misses', async () => {
+    const { resolver } = createResolver({
+      platform: 'win32',
+      augmentedPath: 'C:\\Tools',
+      executables: ['C:\\Tools\\pwsh.exe'],
+      searchPathFor: (name) => (name === 'pwsh.exe' ? 'C:\\Tools\\pwsh.exe' : null),
+    });
+
+    await expect(resolver.list()).resolves.toContainEqual({
+      id: 'pwsh',
+      name: 'PowerShell',
+      executable: 'C:\\Tools\\pwsh.exe',
+      supportsLogin: false,
+    });
   });
 });

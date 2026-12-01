@@ -8,6 +8,7 @@ import type { JsonValue } from '@/lib/pi/model';
 import { chartSeriesColors, KIT_SHARED_CSS, kitVariables } from '@/components/chat/lib/visualKit';
 import { getReadableThemeColors } from '@/lib/theme/readableColors';
 import type { Theme } from '@/types/theme';
+import { sandboxStorageMarkup } from '@/lib/sandboxStorage';
 
 
 export const HTML_RENDER_MIN_HEIGHT = 48;
@@ -316,6 +317,7 @@ export function buildHtmlRenderDocument(
     return insertHeadMarkup(html, [
         `<style id="tr-html-render-theme">${themeCss(theme)}</style>`,
         `<style type="text/tailwindcss">${TAILWIND_CSS}</style>`,
+        sandboxStorageMarkup(),
         `<script>${tailwindBrowser}</script>`,
         contained ? '<style>html{overscroll-behavior:none}</style>' : '',
         `<script>${BOOTSTRAP_SCRIPT}</script>`,

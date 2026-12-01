@@ -70,6 +70,12 @@ name to keep in sync.
 
 ## Invariants
 
+- 每个编辑器实例的 undo 历史放在独立 Compartment 中。切换会话、进入/退出 /btw、切换新会话草稿的目标项目或目录，或新建会话导致整段草稿替换时，重新配置该 Compartment 清空历史，`Cmd+Z` 不会撤回上一个草稿；同一草稿内的补全、发送失败恢复和历史搜索不受影响。清空键在挂载时也会重新配置，因此移动端折叠后重挂载的编辑器不会带回旧历史。
+- Windows 桌面启用浏览器原生自动更正（`autocorrect=on`），其他平台保持 CodeMirror 的句点保护值。
+- `.cm-content` 在物理右侧预留 12px 通道给覆盖式滚动条，滚动条本身固定在物理右侧，因此该通道用物理 `padding-right` 而不是 `padding-inline-end`；外层容器不再重复留同侧内边距。点击 `[data-overlay-scrollbar-thumb]` 不移动光标，避免拖拽滚动条时把插入点拉到点击位置。
+- 中日韩文字之间没有空格，CodeMirror 会把一整段连同标点当成一个词。`editor/wordBoundaries.ts` 把每个中日韩字符当作一个词单位：双击选一个字，词级前后移动与词级删除按字推进。相邻字符不是中日韩文字、或所在行含从右到左文字时，命令返回 `false`，交给 CodeMirror 自己的分组命令，因此拉丁词、bidi 段落和选区行为保持原样。
+- `replaceRange` 未显式给出光标时按变更集映射当前选区：光标落在被替换区间内才移到插入文本末尾，落在区间外保持原位。程序化替换（补全、粘贴转附件、字段选择器）不会夺走用户放在别处的选区。
+
 - A leading `!` stays in the message draft. The Pi host has no inline shell
   session, so typing or pasting `!` does not switch the composer into shell
   mode. A shell draft restored from an older build can still leave that mode
@@ -166,6 +172,27 @@ losing editor focus would collapse the composer under a menu. The keyboard
 shortcut still cycles, which keeps the one-key route. The safety net stays out
 of the menu while no classifier is available; a mode the session cannot run with
 would be a dead choice.
+
+### Why a CJK character is its own word unit
+
+CodeMirror groups text by character category, and its category table has no
+entry for Han, Kana or Hangul: a whole Chinese sentence, punctuation included,
+is one "other" run. Double-clicking selected the paragraph, and word-back or
+word-delete swallowed it in one step. Teaching CodeMirror's categorizer about
+those scripts would mean feeding it tens of thousands of literal characters.
+The commands therefore act only when the character next to the caret is CJK and
+decline otherwise, so Latin words keep CodeMirror's grouping. Lines that contain
+right-to-left text decline as well: a CJK character is left-to-right even inside
+an RTL paragraph, so moving by one does not match the visual direction there,
+and CodeMirror's bidi-aware command stays in charge.
+
+### Why the large-paste choice inserts at the paste point
+
+The paste offer renders two buttons, and pressing one moves focus out of the
+editor, which collapses the selection to the start of the document on some
+platforms. Reading the selection at click time then inserted the citation at the
+top of the draft. The selection is captured when the paste is intercepted and
+both choices use it, so the citation lands where the user pasted.
 
 ### Why the composer does not own extension dialogs
 

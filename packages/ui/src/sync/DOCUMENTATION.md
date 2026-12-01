@@ -419,3 +419,21 @@ cache retention and location release have their own colocated suites.
 Use a test that fails without the change. For a behavior that only appears in
 the running app, start a dev instance and open the scenario there before
 reporting it fixed.
+
+
+## Session retention by days of use
+
+### Ownership
+
+`session-retention.ts` owns the candidate rule, the active-use record and the cutoff. `hooks/useSessionAutoCleanup.ts` decides when an automatic run may start.
+
+### Invariants
+
+- Each automatic run counts one day of use. A gap longer than a day is stored as an absence in its own `localStorage` key; the cutoff moves back by the recorded absence so days when the app stayed closed do not age sessions.
+- The usage record is read, merged and written on every run, so a tab with an older memory cannot drop an absence another tab recorded. Absences that ended before the cutoff are trimmed.
+- Auto-cleanup starts on startup or on the first real interaction after the cooldown. An idle page, a hidden window, loading sessions and a run already in flight do not start one.
+- A manual run does not count as a day of use.
+
+### Why interaction, not a timer
+
+A timer deletes sessions while nobody is looking, and a hidden window may be a background tab the user forgot. Requiring an interaction proves someone is using the app, which is the same unit the setting is written in.

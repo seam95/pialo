@@ -12,6 +12,7 @@ import type { DiscoveredLoop, LoopDefinition } from '../scheduled-tasks/loops.js
 import type { ScheduledTask, ScheduledTaskConfig, ScheduledTaskExecution, ScheduledTaskInput, ScheduledTaskSchedule, ScheduledTaskState, ScheduledTaskStatePatch, ScheduledTaskStatus, ScheduledTaskStore, ScheduledWorktreeCleanup, SharedProjectDocument, SharedProjectRead } from './contracts.js';
 
 import { projectConfigFileStemOf, projectPathFromId } from './project-id.js';
+import { assertTaskTextWithinLimits } from './task-text-limits.js';
 import {
   EMPTY_SHARED_PROJECT_CONFIG,
   SHARED_CONFIG_RELATIVE_PATH,
@@ -28,8 +29,6 @@ import {
 } from './project-setup.js';
 
 const PROJECT_CONFIG_VERSION = 1;
-export const MAX_TASK_NAME_LENGTH = 80;
-const MAX_TASK_PROMPT_LENGTH = 20_000;
 const MAX_CRON_LENGTH = 200;
 const MAX_BRANCH_LENGTH = 200;
 const MAX_LAST_ERROR_LENGTH = 2_000;
@@ -280,7 +279,7 @@ const normalizeExecution = (value: ScheduledTaskInput['execution'], targetSessio
     throw new Error('execution is required');
   }
 
-  const prompt = clampLength(asNonEmptyString(value.prompt) || '', MAX_TASK_PROMPT_LENGTH);
+  const prompt = asNonEmptyString(value.prompt) || '';
   const providerID = asNonEmptyString(value.providerID);
   const modelID = asNonEmptyString(value.modelID);
   const variant = asNonEmptyString(value.variant);
@@ -375,6 +374,8 @@ const normalizeTaskForStorage = (value: JsonValue | ScheduledTaskInput, options:
     throw new Error('task is required');
   }
 
+  assertTaskTextWithinLimits(value);
+
   const incomingId = asNonEmptyString(value.id);
   const existingId = asNonEmptyString(existingTask?.id);
 
@@ -389,7 +390,7 @@ const normalizeTaskForStorage = (value: JsonValue | ScheduledTaskInput, options:
   }
 
   const id = existingId || incomingId || createId();
-  const name = clampLength(asNonEmptyString(value.name) || '', MAX_TASK_NAME_LENGTH);
+  const name = asNonEmptyString(value.name) || '';
   if (!name) {
     throw new Error('task.name is required');
   }

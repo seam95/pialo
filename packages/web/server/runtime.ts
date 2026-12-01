@@ -18,7 +18,7 @@ import { createTunnelProviderRegistry } from './lib/tunnels/registry.js';
 import { createCloudflareTunnelProvider } from './lib/tunnels/providers/cloudflare.js';
 import { createNgrokTunnelProvider } from './lib/tunnels/providers/ngrok.js';
 import { createTailscaleTunnelProvider } from './lib/tunnels/providers/tailscale.js';
-import { allowsLocalDevOrigins, buildFrameAncestorsPolicy, createRequestSecurityRuntime, isLocalDevClientOrigin } from './lib/security/request-security.js';
+import { allowsLocalDevOrigins, buildFrameAncestorsPolicy, createRequestSecurityRuntime, resolveClientCorsHeaders } from './lib/security/request-security.js';
 import {
   getUnauthenticatedLanErrorMessage,
   isNetworkExposedBindHost,
@@ -86,6 +86,7 @@ import { scheduledTaskRanEvent } from './lib/scheduled-tasks/events.js';
 import { createSessionDirectoryReader } from './lib/scheduled-tasks/session-directory.js';
 import { createArchiveStore } from './lib/host-sessions/archive-store.js';
 import { createSessionMetadataStore } from './lib/host-sessions/session-metadata-store.js';
+import { sessionParentId } from './lib/session-lineage.js';
 import { createServerStartupRuntime } from './lib/server-frame/server-startup-runtime.js';
 import { createTunnelWiringRuntime } from './lib/tunnels/tunnel-wiring-runtime.js';
 import { createStartupPipelineRuntime } from './lib/server-frame/startup-pipeline-runtime.js';
@@ -153,6 +154,20 @@ const TUNNEL_SESSION_TTL_MIN_MS = 5 * 60 * 1000;
 const TUNNEL_SESSION_TTL_MAX_MS = 30 * 24 * 60 * 60 * 1000;
 
 const isNumber = (value: unknown): value is number => typeof value === 'number';
+
+const probeWindowsAppsExecutable = (candidate: string) => new Promise<boolean>((resolve) => {
+  try {
+    const child = spawn(candidate, ['-NoProfile', '-NonInteractive', '-Command', 'exit 0'], {
+      windowsHide: true,
+      stdio: 'ignore',
+      timeout: 5000,
+    });
+    child.once('error', () => resolve(false));
+    child.once('exit', (code) => resolve(code === 0));
+  } catch {
+    resolve(false);
+  }
+});
 const isCallback = <Callback extends (...args: never[]) => void>(value: Callback | null | undefined): value is Callback => typeof value === 'function';
 
 function headerIncludesEventStream(value: string | number | readonly string[] | undefined) {
@@ -469,6 +484,34 @@ const broadcastUiNotification: typeof notificationEmitterRuntime.broadcastUiNoti
 const sessionMetadataStore = createSessionMetadataStore({ dataDir: PIALO_DATA_DIR });
 const readStoredSessionMetadata = (sessionID: string | null) => sessionMetadataStore.get(sessionID);
 
+const listSessionDescendants = async (sessionID: string) => {
+  if (!piHost) return [];
+  const { sessions } = await piHost.sessionManager.list({});
+  const parentById = new Map<string, string>();
+  for (const session of sessions) {
+    const parentID = session.lineage?.parentSessionId;
+    if (parentID) parentById.set(session.sessionId, parentID);
+  }
+  await Promise.all(sessions.map(async (session) => {
+    if (parentById.has(session.sessionId)) return;
+    const metadata = await readStoredSessionMetadata(session.sessionId).catch(() => null);
+    const parentID = sessionParentId({ metadata });
+    if (parentID) parentById.set(session.sessionId, parentID);
+  }));
+  const descendants = new Set<string>();
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const [childID, parentID] of parentById) {
+      if (descendants.has(childID)) continue;
+      if (parentID !== sessionID && !descendants.has(parentID)) continue;
+      descendants.add(childID);
+      grew = true;
+    }
+  }
+  return [...descendants];
+};
+
 const projectConfigRuntime = createProjectConfigRuntime({
   fsPromises,
   path,
@@ -648,6 +691,7 @@ const notificationTriggerRuntime = createNotificationTriggerRuntime({
   isAnyInteractiveClientVisible,
   isAnyUiVisible,
   readSessionMetadata: (sessionID) => readStoredSessionMetadata(sessionID),
+  listSessionDescendants,
   readSessionSummary: async (sessionID, directory) => {
     if (!piHost) return null;
     const { sessions } = await piHost.sessionManager.list({ directory });
@@ -879,12 +923,6 @@ async function main(options: WebUiServerOptions = {}) {
 
   const app = express();
   const serverStartedAt = new Date().toISOString();
-  const packagedClientOrigins = new Set([
-    'pialo-ui://app',
-    'capacitor://localhost',
-    'http://localhost',
-    'https://localhost',
-  ]);
   const allowLocalDevOrigins = allowsLocalDevOrigins(process.env);
   const frameAncestorsPolicy = buildFrameAncestorsPolicy({
     allowLocalDevOrigins,
@@ -904,15 +942,11 @@ async function main(options: WebUiServerOptions = {}) {
     res.type('text/plain').send('User-agent: *\nDisallow: /\n');
   });
   app.use((req, res, next) => {
-    const origin = isString(req.headers.origin) ? req.headers.origin : '';
-    if (packagedClientOrigins.has(origin) || (allowLocalDevOrigins && isLocalDevClientOrigin(origin))) {
-      res.setHeader('Access-Control-Allow-Origin', origin);
-      res.setHeader('Access-Control-Allow-Credentials', 'true');
-      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization,Accept,X-Requested-With,Cache-Control,X-Pialo-Directory,X-Pialo-Directory-Encoding,Ngrok-Skip-Browser-Warning,CF-Access-Client-Id,CF-Access-Client-Secret,X-Pialo-Surface,X-Pialo-Provider,X-Pialo-Model,X-Pialo-Part-Shells,X-Base-URL,X-Model,X-Language,X-Endpoint-Path,X-STT-API-Key');
-      res.setHeader('Access-Control-Expose-Headers', 'x-next-cursor');
-      res.setHeader('Access-Control-Max-Age', '7200');
-      res.setHeader('Vary', 'Origin');
+    const corsHeaders = resolveClientCorsHeaders(req, { allowLocalDevOrigins });
+    if (corsHeaders) {
+      for (const [name, value] of Object.entries(corsHeaders)) {
+        res.setHeader(name, value);
+      }
       if (req.method === 'OPTIONS') {
         res.status(204).end();
         return;
@@ -996,7 +1030,7 @@ async function main(options: WebUiServerOptions = {}) {
     removeApnsToken,
     updateUiVisibility,
     clearPendingPushBadge: () => clearPendingPushBadge(),
-    clearSessionPushNotifications: (sessionId) => notificationTriggerRuntime.clearSessionPushNotifications(sessionId),
+    clearSessionPushNotifications: (sessionId, options) => notificationTriggerRuntime.clearSessionPushNotifications(sessionId, options),
     isUiVisible,
     getUiNotificationClients: () => uiNotificationClients,
     writeSseEvent,
@@ -1076,7 +1110,7 @@ async function main(options: WebUiServerOptions = {}) {
     },
   });
   relayServiceInstance = relayService;
-  relayService.registerRoutes(app);
+  relayService.registerRoutes(app, server);
   registerSessionProjectRoutes(app, {
     validateDirectoryPath,
     registerSessionProject: settingsRuntime.registerSessionProject,
@@ -1122,6 +1156,8 @@ async function main(options: WebUiServerOptions = {}) {
     readSettingsFromDiskMigrated,
     persistSettings,
     persistResolvedSettings: (...args) => settingsRuntime.persistResolvedSettings(...args),
+    integrateSessions: piHost ? piHost.sessionManager : null,
+    takeSetAsideSettingsFiles: () => settingsRuntime.takeSetAsideSettingsFiles(),
     sanitizeProjects: sanitizeProjectList,
     buildAugmentedPath,
     projectConfigRuntime,
@@ -1168,6 +1204,7 @@ async function main(options: WebUiServerOptions = {}) {
     buildAugmentedPath,
     searchPathFor,
     isExecutable,
+    probeExecutable: probeWindowsAppsExecutable,
     isRequestOriginAllowed,
     rejectWebSocketUpgrade,
     terminalHeartbeatIntervalMs: TERMINAL_INPUT_WS_HEARTBEAT_INTERVAL_MS,

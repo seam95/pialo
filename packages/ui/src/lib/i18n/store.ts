@@ -10,10 +10,11 @@ type I18nState = {
   locale: Locale;
   dictionary: I18nDictionary;
   loadingLocale: Locale | null;
-  setLocale: (locale: Locale) => void;
+  setLocale: (locale: Locale) => Promise<boolean>;
 };
 
 const dictionaries = new Map<Locale, I18nDictionary>([[DEFAULT_LOCALE, enDict]]);
+let dictionaryRequest = 0;
 
 export function resetI18nDictionaryCacheForTests(): void {
   dictionaries.clear();
@@ -67,37 +68,33 @@ export const useI18nStore = create<I18nState>()((set, get) => ({
     const current = get();
     const cached = dictionaries.get(locale);
     if (current.locale === locale && current.loadingLocale !== locale && cached) {
-      return;
+      return Promise.resolve(true);
     }
-
-    writeStoredLocale(locale);
-
-    set({
-      locale,
-      dictionary: cached ?? current.dictionary,
-      loadingLocale: cached ? null : locale,
-    });
-
     if (cached) {
-      return;
+      writeStoredLocale(locale);
+      set({ locale, dictionary: cached, loadingLocale: null });
+      return Promise.resolve(true);
     }
 
-    void loadDictionary(locale).then((dictionary) => {
-      if (get().locale !== locale) {
-        return;
-      }
-      set({ dictionary, loadingLocale: null });
-    }).catch((error) => {
+    const request = ++dictionaryRequest;
+    set({ loadingLocale: locale });
+    return loadDictionary(locale).then((dictionary) => {
+      if (request !== dictionaryRequest) return false;
+      writeStoredLocale(locale);
+      set({ locale, dictionary, loadingLocale: null });
+      return true;
+    }, (error: unknown) => {
       console.error(`[i18n] failed to load locale ${locale}`, error);
-      if (get().locale === locale) {
-        set({ dictionary: enDict, loadingLocale: null });
+      if (request === dictionaryRequest) {
+        set({ loadingLocale: null });
       }
+      return false;
     });
   },
 }));
 
 export function initializeLocale(): void {
-  useI18nStore.getState().setLocale(detectInitialLocale());
+  void useI18nStore.getState().setLocale(detectInitialLocale());
 }
 
 export function formatMessage(dictionary: I18nDictionary, key: I18nKey, params?: I18nParams): string {

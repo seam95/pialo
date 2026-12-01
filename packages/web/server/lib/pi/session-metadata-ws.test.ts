@@ -33,7 +33,7 @@ test('metadata writes require a live session in the requested directory and cann
     server, dataDir: root, appVersion: 'test',
     hostEnvironment: createHostEnvironmentRuntime({ dataDir: root }),
     validateDirectoryPath: async (candidate) => ({ ok: true, directory: fs.realpathSync(candidate) }),
-    isRequestOriginAllowed: () => true,
+    isRequestOriginAllowed: async () => true,
     rejectWebSocketUpgrade: () => {},
     readArchivedSessions: async () => ({ ok: true, archivedAtById: new Map() }),
     onSessionDeleted: async (id) => { await metadata.remove(id); },

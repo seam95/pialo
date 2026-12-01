@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { assertUpdaterCapability } from './updater-capability.mjs';
+import { assertMacUpdaterWritable, assertUpdaterCapability, macAppBundlePath } from './updater-capability.mjs';
 
 test('preserves updater behavior outside packaged Linux', () => {
   assert.doesNotThrow(() => assertUpdaterCapability({ platform: 'darwin', packaged: true }));
@@ -56,4 +56,47 @@ test('accepts a writable packaged AppImage', () => {
     stat: () => ({ isFile: () => true }),
     access: () => {},
   }));
+});
+
+test('does not ask for elevation when the app bundle is writable but /Applications is not', () => {
+  const accessed = [];
+  const bundle = assertMacUpdaterWritable({
+    platform: 'darwin',
+    packaged: true,
+    execPath: '/Applications/Pialo.app/Contents/MacOS/Pialo',
+    access: (target) => {
+      accessed.push(target);
+      if (target === '/Applications') throw new Error('EACCES');
+    },
+  });
+
+  assert.equal(macAppBundlePath('/Applications/Pialo.app/Contents/MacOS/Pialo'), '/Applications/Pialo.app');
+  assert.equal(bundle, '/Applications/Pialo.app');
+  assert.deepEqual(accessed, ['/Applications/Pialo.app']);
+});
+
+test('refuses a macOS update when the app bundle itself is read-only', () => {
+  assert.throws(
+    () => assertMacUpdaterWritable({
+      platform: 'darwin',
+      packaged: true,
+      execPath: '/Applications/Pialo.app/Contents/MacOS/Pialo',
+      access: () => { throw new Error('EACCES'); },
+    }),
+    /Pialo\.app is not writable.*grant write permission/,
+  );
+});
+
+test('requires a bundle path on macOS and leaves other platforms alone', () => {
+  assert.throws(
+    () => assertMacUpdaterWritable({
+      platform: 'darwin',
+      packaged: true,
+      execPath: '/tmp/Pialo',
+      access: () => {},
+    }),
+    /packaged Pialo\.app bundle/,
+  );
+  assert.equal(assertMacUpdaterWritable({ platform: 'win32', packaged: true }), null);
+  assert.equal(assertMacUpdaterWritable({ platform: 'darwin', packaged: false }), null);
 });

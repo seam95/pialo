@@ -16,6 +16,12 @@ import {
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
 import { Input } from '@/components/ui/input';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { ColumnResizeHandle } from '@/components/ui/ColumnResizeHandle';
 import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
 import { copyTextToClipboard } from '@/lib/clipboard';
@@ -25,7 +31,9 @@ import { openExternalUrl } from '@/lib/url';
 import { cn } from '@/lib/utils';
 import { ArtifactMetaBar } from './ArtifactMetaBar';
 import { formatArtifactSize } from './artifactMeta';
-import { delimiterForPath, parseDelimitedText, setDelimitedField, shiftDelimitedColumn, shiftDelimitedRow } from './delimitedText';
+import { parseDelimitedText, setDelimitedField, shiftDelimitedColumn, shiftDelimitedRow } from './delimitedText';
+import { useTableDelimiter } from '../view/useTableDelimiter';
+import { TABLE_DELIMITERS, type TableDelimiter } from './tableDelimiter';
 import { columnName } from '@/sync/document-attachments';
 import { markSeen, traceTableRows } from './cellTraces';
 import { cellParts, columnSlots, fromTsv, selectionSummary, sortedRowOrder, toTsv, type SortDirection } from './tableCells';
@@ -854,13 +862,21 @@ export const TableGrid: React.FC<{
   );
 };
 
+const DELIMITER_KEY: Record<TableDelimiter, 'comma' | 'semicolon' | 'tab' | 'pipe'> = {
+  ',': 'comma',
+  ';': 'semicolon',
+  '\t': 'tab',
+  '|': 'pipe',
+};
+
 export const TableArtifact: React.FC<{
   path: string;
   content: string;
   sizeBytes: number | null;
   onContentChange?: (content: string) => void;
 }> = ({ path, content, sizeBytes, onContentChange }) => {
-  const delimiter = delimiterForPath(path);
+  const { t } = useI18n();
+  const { delimiter, setDelimiter } = useTableDelimiter(content, path);
   const table = React.useMemo(() => parseDelimitedText(content, delimiter), [content, delimiter]);
   const undoStack = React.useRef<string[]>([]);
   const redoStack = React.useRef<string[]>([]);
@@ -938,6 +954,29 @@ export const TableArtifact: React.FC<{
       commentTarget={{ fileLabel: path }}
       changedCells={changedCells}
       onSeen={(keys) => setChangedCells(markSeen(path, keys))}
+      actions={(
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-label={t('filesView.artifact.table.delimiter')}
+              title={t('filesView.artifact.table.delimiter')}
+            >
+              <Icon name="table-2" className="size-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {TABLE_DELIMITERS.map((candidate: TableDelimiter) => (
+              <DropdownMenuItem key={candidate} onSelect={() => setDelimiter(candidate)}>
+                {t(`filesView.artifact.table.delimiter.${DELIMITER_KEY[candidate]}`)}
+                {candidate === delimiter ? <Icon name="check" className="ms-auto size-4" /> : null}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     />
   );
 };

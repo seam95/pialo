@@ -15,6 +15,7 @@ import { stripAppImageArgv0Leak, stripAppImageLauncherEnv, resolvePosixPtyLaunch
 import { shutdownTerminalProcesses } from './shutdown.js';
 import { bunVersionRunsBunPty } from './bun-pty-support.js';
 import { authorizeWsUpgrade, type WsUpgradeTunnelAuth } from '../security/ws-upgrade-auth.js';
+import { bindTerminalSocketLifetime } from './socket-upgrade.js';
 import { isString as isText } from '../shared/object-guards.js';
 import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
@@ -55,7 +56,7 @@ export interface TerminalPtyProvider extends TerminalPtyModule {
   backend: TerminalBackend;
 }
 
-export interface TerminalRuntimeOptions extends Pick<TerminalShellResolverOptions, 'searchPathFor' | 'isExecutable'> {
+export interface TerminalRuntimeOptions extends Pick<TerminalShellResolverOptions, 'searchPathFor' | 'isExecutable' | 'probeExecutable'> {
   app: Pick<Application, 'get' | 'post' | 'delete'>;
   server: Pick<Server, 'on' | 'off'>;
   fs: { promises: TerminalShellResolverOptions['fs']['promises'] & { stat(cwd: string): Promise<Pick<Stats, 'isDirectory'>> } };
@@ -388,7 +389,7 @@ export async function loadTerminalPtyProvider(
 }
 
 export function createTerminalRuntime({
-  app, server, fs, path, uiAuthController = null, tunnelAuthController = null, buildAugmentedPath, searchPathFor, isExecutable,
+  app, server, fs, path, uiAuthController = null, tunnelAuthController = null, buildAugmentedPath, searchPathFor, isExecutable, probeExecutable,
   isRequestOriginAllowed, rejectWebSocketUpgrade, TERMINAL_INPUT_WS_HEARTBEAT_INTERVAL_MS,
   loadPtyProvider, terminalTerminationGraceMs = TERMINATION_GRACE_MS, shutdownProcesses = shutdownTerminalProcesses,
   environmentRuntime = null,
@@ -405,7 +406,7 @@ export function createTerminalRuntime({
   let ptyProviderPromise: TerminalPtyProvider | Promise<TerminalPtyProvider> | null = null;
   let shutdownPromise: Promise<void> | null = null;
   let wsServer: TerminalWebSocketServer | null = new WebSocketServer({ noServer: true, maxPayload: TERMINAL_WS_MAX_PAYLOAD_BYTES });
-  const shellResolver = createTerminalShellResolver({ fs, path, searchPathFor, isExecutable, buildAugmentedPath });
+  const shellResolver = createTerminalShellResolver({ fs, path, searchPathFor, isExecutable, probeExecutable, buildAugmentedPath });
 
   const getPtyProvider = async () => {
     if (!ptyProviderPromise) {
@@ -745,7 +746,21 @@ export function createTerminalRuntime({
       const acceptingServer = wsServer;
       if (!acceptingServer) { rejectWebSocketUpgrade(socket, 500, 'Terminal WebSocket unavailable'); return; }
       try {
-        acceptingServer.handleUpgrade(req, socket, head, (ws) => acceptingServer.emit('connection', ws, req));
+        acceptingServer.handleUpgrade(req, socket, head, (ws) => {
+          bindTerminalSocketLifetime({
+            req,
+            socket: ws,
+            tunnelAuthController,
+            close: () => {
+              try {
+                ws.close(1008, 'Tunnel session ended');
+              } catch {
+                ws.terminate?.();
+              }
+            },
+          });
+          acceptingServer.emit('connection', ws, req);
+        });
       } catch (error) {
         logUpgradeFailure({ error });
         socket.destroy();

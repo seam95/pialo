@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
 
-import { applyOutboundProxyFromEnv, resolveOutboundProxyEnv } from './outbound-proxy.js';
+import { applyOutboundProxyFromEnv, createProxyWebSocket, resolveOutboundProxyEnv, resolveWebSocketProxy } from './outbound-proxy.js';
 
 describe('resolveOutboundProxyEnv', () => {
   it('is null without a proxy', () => {
@@ -57,5 +57,34 @@ describe('applyOutboundProxyFromEnv', () => {
       process.exit(0);
     `], { encoding: 'utf8', timeout: 15_000, windowsHide: true });
     expect(result.status, result.stderr).toBe(0);
+  });
+});
+
+describe('WebSocket proxy routing', () => {
+  it('picks HTTPS_PROXY for wss and HTTP_PROXY for ws, honoring NO_PROXY', () => {
+    const env = { HTTP_PROXY: 'http://proxy.local:8080', HTTPS_PROXY: 'http://secure-proxy.local:8443', NO_PROXY: 'internal.example' };
+    expect(resolveWebSocketProxy('wss://relay.example/ws', env)?.proxyUrl).toBe('http://secure-proxy.local:8443');
+    expect(resolveWebSocketProxy('ws://relay.example/ws', env)?.proxyUrl).toBe('http://proxy.local:8080');
+    expect(resolveWebSocketProxy('wss://internal.example/ws', env)).toBeNull();
+    expect(resolveWebSocketProxy('wss://relay.example/ws', {})).toBeNull();
+  });
+
+  it('dials through the proxy agent only when a proxy applies', () => {
+    const created = [];
+    class FakeSocket {
+      constructor(url, options) {
+        created.push({ url, options });
+      }
+    }
+    const env = { HTTPS_PROXY: 'http://proxy.local:3128' };
+
+    createProxyWebSocket('wss://relay.example/ws', FakeSocket, env);
+    createProxyWebSocket('ws://localhost:3000/ws', FakeSocket, env);
+    createProxyWebSocket('wss://relay.example/ws', FakeSocket, {});
+
+    expect(created).toHaveLength(3);
+    expect(created[0].options.agent).toBeTruthy();
+    expect(created[1].options).toBeUndefined();
+    expect(created[2].options?.agent ?? null).toBeNull();
   });
 });

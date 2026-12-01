@@ -77,7 +77,7 @@ export interface PiWsServerOptions {
   server: HttpServer;
   uiAuthController?: PiWsAuthController | null;
   tunnelAuthController?: WsUpgradeTunnelAuth | null;
-  isRequestOriginAllowed: (req: SecurityRequest) => boolean | Promise<boolean>;
+  isRequestOriginAllowed: (req: SecurityRequest) => Promise<boolean>;
   rejectWebSocketUpgrade: (socket: Duplex | null | undefined, statusCode: number, reason?: string) => void;
   welcome: () => ServerWelcome;
   handleRequest: (request: PiRequestEnvelope) => Promise<WireJson>;

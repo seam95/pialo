@@ -2,7 +2,9 @@
 import express from 'express';
 
 import { createRelayIdentityRuntime } from './identity.js';
+import { consumeRelayProof } from './provenance.js';
 import { describeRelayError, startRelayHost } from './host-client.js';
+import type { Server } from 'node:http';
 import type { Application } from '../shared/http-contracts.js';
 import type { RelaySigningDependencies } from './signing-key.js';
 import type { RelayLegacySettings, RelayPublicJwk } from './key-store.js';
@@ -10,7 +12,7 @@ import type { RelayHostLock } from './host-lock.js';
 
 export interface RelayServiceDependencies extends RelaySigningDependencies {
   readSettingsFromDiskMigrated: () => Promise<RelayLegacySettings>;
-  writeSettingsToDisk: (settings: RelayLegacySettings) => Promise<void>;
+  writeSettingsToDisk: (settings: RelayLegacySettings, options?: { ownedKeys?: string[] }) => Promise<void>;
   getLocalPort: () => number;
   hasRelayDemand?: () => Promise<boolean>;
   hostLock?: RelayHostLock | null;
@@ -113,7 +115,7 @@ export const createRelayService = ({
     await writeSettingsToDisk({
       ...settings,
       privateRelay: { enabled: config.enabled === true, relayUrl: normalizeRelayUrl(config.relayUrl) },
-    });
+    }, { ownedKeys: ['privateRelay'] });
   };
 
   const stopHostClient = () => {
@@ -322,7 +324,9 @@ export const createRelayService = ({
     if (wasHosting) await start((await readConfig()).relayUrl);
   };
 
-  const registerRoutes = (app: Application) => {
+  const registerRoutes = (app: Application, server?: Server | null) => {
+    server?.prependListener('request', (req) => consumeRelayProof(req));
+    server?.prependListener('upgrade', (req) => consumeRelayProof(req));
     app.get('/api/pialo/relay/status', async (_req, res) => {
       try {
         res.json(await getStatus());

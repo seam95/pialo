@@ -147,6 +147,8 @@ export function useComposerPaste({
 
             e.preventDefault();
 
+            const pasteSelection = composerRef.current?.getSelection() ?? null;
+
             const pasteInline = () => {
                 if (pastedText.includes('@')) {
                     markFileMentionPasteSuppression();
@@ -154,6 +156,7 @@ export function useComposerPaste({
                 insertTextAtSelection(
                     pastedText,
                     getFileMentionInputSourceForInsertedText(pastedText),
+                    pasteSelection ?? undefined,
                 );
                 readLinksOfPaste(pastedText);
             };
@@ -167,8 +170,8 @@ export function useComposerPaste({
                 const citationText = buildAttachmentCitationText([filename]);
                 const editor = composerRef.current;
                 const currentMessage = editor?.getValue() ?? composerText.get();
-                const selectionStart = editor?.getSelection().start ?? currentMessage.length;
-                const selectionEnd = editor?.getSelection().end ?? currentMessage.length;
+                const selectionStart = candidate?.from ?? pasteSelection?.start ?? currentMessage.length;
+                const selectionEnd = candidate?.to ?? pasteSelection?.end ?? currentMessage.length;
                 const insertionText = withInlineInsertionBoundaries(
                     citationText,
                     currentMessage.slice(0, candidate?.from ?? selectionStart),
@@ -182,6 +185,7 @@ export function useComposerPaste({
                         insertTextAtSelection(
                             insertionText,
                             getFileMentionInputSourceForInsertedText(insertionText),
+                            { start: selectionStart, end: selectionEnd },
                         );
                     }
 

@@ -24,6 +24,9 @@ sidebar on the phone too and opens there with its attachments.
 - Request limits account for base64's extra third of attachment size. Client
   responses expose server paths only for path attachments and omit the private
   storage location of uploaded bytes.
+- A save validates and sizes every attachment in memory before writing any
+  file. A rejected request leaves the attachment folder unchanged; the 413 for
+  an oversized draft is decided before the first `mkdir` or `writeFile`.
 
 ## Routes
 

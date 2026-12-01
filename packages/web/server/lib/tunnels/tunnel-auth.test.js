@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTunnelAuth } from './tunnel-auth.js';
 
+import { consumeRelayProof, relayProofHeaders } from '../relay/provenance.js';
+
 const request = (cookie, ip = '203.0.113.10') => ({
   headers: { host: 'tunnel.example.com', cookie, 'x-forwarded-proto': 'https' },
   hostname: 'tunnel.example.com',
@@ -106,5 +108,112 @@ describe('tunnel authentication lifecycle', () => {
     expect(() => auth.getTunnelSessionFromRequest(request('pl_tunnel_session=%'))).toThrow(URIError);
     expect(auth.getTunnelSessionFromRequest(request('constructor=value; toString=other'))).toBeNull();
     expect(auth.getTunnelSessionFromRequest(request('pl_tunnel_session=constructor'))).toBeNull();
+  });
+});
+
+describe('tunnel connect rate limiting', () => {
+  const attempt = (auth, { ip = '203.0.113.10', forwardedFor, proof = false } = {}) => {
+    const req = request('', ip);
+    if (forwardedFor) req.headers['x-forwarded-for'] = forwardedFor;
+    if (proof) {
+      Object.assign(req.headers, relayProofHeaders());
+      consumeRelayProof(req);
+    }
+    return auth.exchangeBootstrapToken({
+      req,
+      res: response(),
+      token: 'invalid-bootstrap-token',
+      sessionTtlMs: 60_000,
+    });
+  };
+
+  afterEach(() => {
+    delete process.env.PIALO_TRUSTED_PROXY_HOPS;
+  });
+
+  it('locks out a peer that rotates X-Forwarded-For values without a trusted proxy', () => {
+    const auth = activeAuth();
+    const results = [];
+    for (let index = 0; index < 21; index += 1) {
+      results.push(attempt(auth, { forwardedFor: `198.51.100.${index}` }));
+    }
+    expect(results.slice(0, 20).every((result) => result.reason === 'inactive')).toBe(true);
+    expect(results[20]).toMatchObject({ ok: false, reason: 'rate-limited' });
+  });
+
+  it('keys attempts on the client address reported by a trusted proxy chain', () => {
+    process.env.PIALO_TRUSTED_PROXY_HOPS = '1';
+    const auth = activeAuth();
+    const results = [];
+    for (let index = 0; index < 21; index += 1) {
+      results.push(attempt(auth, {
+        ip: '127.0.0.1',
+        forwardedFor: '198.51.100.31',
+      }));
+    }
+    expect(results.slice(0, 20).every((result) => result.reason === 'inactive')).toBe(true);
+    expect(results[20]).toMatchObject({ ok: false, reason: 'rate-limited' });
+  });
+
+  it('puts every proven relay client into the same bucket', () => {
+    const auth = activeAuth();
+    const results = [];
+    for (let index = 0; index < 21; index += 1) {
+      results.push(attempt(auth, {
+        ip: '127.0.0.1',
+        forwardedFor: `198.51.100.${200 + index}`,
+        proof: true,
+      }));
+    }
+    expect(results.slice(0, 20).every((result) => result.reason === 'inactive')).toBe(true);
+    expect(results[20]).toMatchObject({ ok: false, reason: 'rate-limited' });
+  });
+});
+
+describe('tunnel session lifecycle binding', () => {
+  const openSession = (auth) => {
+    const bootstrap = auth.issueBootstrapToken({ ttlMs: 10_000 });
+    const res = response();
+    const exchange = auth.exchangeBootstrapToken({ req: request(), res, token: bootstrap.token, sessionTtlMs: 60_000 });
+    expect(exchange.ok).toBe(true);
+    const cookie = String(res.setHeader.mock.calls[0][1]).split(';')[0];
+    return request(cookie);
+  };
+
+  it('reports the active tunnel origin and closes bound sockets on revoke', () => {
+    const auth = activeAuth();
+    expect(auth.getActiveTunnelOrigin()).toBe('https://tunnel.example.com');
+    const sessionRequest = openSession(auth);
+    const closed = [];
+
+    const unbind = auth.bindTunnelSession(sessionRequest, () => closed.push('closed'));
+    expect(typeof unbind).toBe('function');
+    auth.clearActiveTunnel();
+
+    expect(closed).toEqual(['closed']);
+    expect(auth.getActiveTunnelOrigin()).toBeNull();
+    unbind();
+  });
+
+  it('closes bound sockets when a different tunnel replaces the active one', () => {
+    const auth = activeAuth();
+    const sessionRequest = openSession(auth);
+    const closed = [];
+    auth.bindTunnelSession(sessionRequest, () => closed.push('closed'));
+
+    auth.setActiveTunnel({ tunnelId: 'tunnel-2', publicUrl: 'https://two.example.com' });
+
+    expect(closed).toEqual(['closed']);
+  });
+
+  it('stops notifying after the socket unbinds itself', () => {
+    const auth = activeAuth();
+    const sessionRequest = openSession(auth);
+    const closed = [];
+    const unbind = auth.bindTunnelSession(sessionRequest, () => closed.push('closed'));
+    unbind();
+
+    auth.clearActiveTunnel();
+    expect(closed).toEqual([]);
   });
 });

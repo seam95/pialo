@@ -19,6 +19,12 @@ Electron owns native windows, privileged IPC, desktop host credentials, SSH and 
 - Splash defaults match the web loading page and the native frame uses the opening theme's background, so startup does not flash a different appearance. Persisted nested splash colours retain the legacy flat-key fallback.
 - Compile-cache failure cannot prevent startup. Cache pruning is confined to the known userData cache root and proceeds only when Node's active directory is its direct child. The cache environment never leaks into user tools. Cache flushing runs off the startup path because it writes synchronously.
 
+### Settings files
+
+- Windows PATH is read with asynchronous `reg.exe` calls for HKLM and HKCU in parallel, and an aborted startup probe rejects instead of waiting for both reads. The widened libuv thread pool is requested before the main process starts filesystem work.
+
+- The main process and the SSH manager write through `windows-file-replace.mjs`: the temporary file is flushed with `datasync` (or `sync`) before the rename, and transient Windows lock errors are retried. A read that is not a missing file retries a half-written or briefly locked JSON document a few times and then fails, so a failed read cannot become `{}` and overwrite `projects` on the next save. Startup-only reads keep their tolerant fallback.
+
 ### Windows and navigation
 
 - App windows use the unsandboxed ESM preload with context isolation and Node integration disabled. Enabling the sandbox breaks that preload and removes the desktop bridge.
@@ -50,7 +56,10 @@ Electron owns native windows, privileged IPC, desktop host credentials, SSH and 
 - Connect links require explicit consent before storing credentials or changing the destination of API traffic. Confirmed pairing and relay activation run in the main renderer, which owns the E2EE client. The queue hands one-time secrets only to that renderer.
 - Remote pages receive saved-host metadata without any host's tokens or authentication headers. Saved-host update commands accept a host id and obtain credentials and destination from storage, so a caller cannot redirect a token. Host URL path prefixes survive authentication requests.
 - Returning a remote-served page to Local reloads the Local UI because local CORS and token ownership do not permit that page to switch in place. That navigation is not awaited by the page it replaces.
-- External URL validation in main remains aligned with the shared UI scheme exclusions. Arbitrary filesystem reads additionally resolve beneath home or temporary directories and reject known credential paths, even for a compromised local renderer.
+- A macOS update needs write access to the `.app` bundle itself, not to its parent directory. An app installed in `/Applications` with a read-only `/Applications` still updates without an administrator prompt, and a read-only bundle fails before installation with the bundle path in the error.
+- Calendar and Reminders usage strings and the calendar entitlement ship with the app because terminal commands and agents may call those apps; without them macOS denies the request with no prompt.
+- Windows folder open and file reveal pass the target through `PIALO_OPEN_TARGET` to PowerShell instead of building a single-quoted command string, so a curly quote or command text in a folder name cannot truncate or extend the command.
+- External URL validation in main opens only `http:`, `https:` and `mailto:`; every other scheme, including previously trusted app links, is refused before the OS protocol handler runs. Window navigation, redirects and popup requests use the same rule through `window-navigation-guards.mjs`, so a link cannot reach the OS through a path that skips the policy. Arbitrary filesystem reads additionally resolve beneath home or temporary directories and reject known credential paths, even for a compromised local renderer.
 - HTML previews run in opaque-origin frames. Main confines preview navigation to its grant. Only an empty direct child of the app qualifies for initial preview or PDF loading.
 - Packaged extension hooks redirect only whitelisted host packages, and only for files under the agent's `extensions` directory or a trusted project `.pi/extensions` directory. The hook never loads a file. Pi has already decided to evaluate the importing module.
 - Every redirected import points at the host's resolved `app.asar` URL. A second physical copy of Pi or TypeBox would create a second module instance and break `defineTool` and schema identity.
@@ -58,6 +67,7 @@ Electron owns native windows, privileged IPC, desktop host credentials, SSH and 
 
 ### Renderer diagnostics
 
+- The main process starts Electron's crash reporter after it wins the single-instance lock, with uploads disabled and compression on. A second instance that loses the lock starts no reporter. `child-process-gone` records the process type, reason, exit code and service name when the exit is not clean, and a renderer that crashes past the recovery policy is logged once as not restored with the same fields.
 - Device switches live in `<userData>/renderer-diagnostics.json`, never in `settings.json`, so the server's `PUT /api/config/settings` cannot change them. Missing, unreadable or non-boolean values mean off. Automatic heap snapshots need continuous diagnostics on, and a failed write keeps the last valid settings.
 - Capture eligibility is decided in main from the window's connection record: the local embedded server only, in the top frame of an app document. A direct, SSH or relay target, an unknown target, a subframe or a remote document never qualifies, whatever the page URL or a renderer-reported runtime key says.
 - A renderer process that showed a remote target cannot produce a full heap snapshot until a later local process is confirmed. Eligibility is tied to `webContents.id`, the OS pid, its creation time and the document generation.

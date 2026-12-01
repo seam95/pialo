@@ -113,3 +113,25 @@ describe('static routes runtime', () => {
     expect(health.body).not.toEqual({ ok: true, mode: 'api-only', message: 'Pialo is running in API-only mode' });
   });
 });
+
+describe('HTML entry etags', () => {
+  it('changes the etag with the file bytes even when the size is unchanged', async () => {
+    const distPath = fs.mkdtempSync(path.join(os.tmpdir(), 'tr-static-etag-'));
+    try {
+      fs.writeFileSync(path.join(distPath, 'index.html'), '<!doctype html>');
+      const app = express();
+      createServingRuntime(distPath).registerStaticRoutes(app);
+
+      const first = await request(app).get('/').expect(200);
+      const etag = first.headers.etag;
+      expect(etag).toMatch(/^"[A-Za-z0-9_-]{32}"$/);
+      await request(app).get('/').set('If-None-Match', etag).expect(304);
+
+      fs.writeFileSync(path.join(distPath, 'index.html'), '<!doctype HMTL>');
+      const changed = await request(app).get('/').set('If-None-Match', etag).expect(200);
+      expect(changed.headers.etag).not.toBe(etag);
+    } finally {
+      fs.rmSync(distPath, { recursive: true, force: true });
+    }
+  });
+});

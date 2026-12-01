@@ -44,4 +44,16 @@ describe('resolveProjectForSessionDirectory', () => {
     expect(resolveProjectForSessionDirectory(configuredProjects, worktrees, worktreePath)).toEqual(configuredProjects[1]);
   });
 
+  test('resolves sessions inside a hidden integrate checkout back to the project root', () => {
+    const checkout = '/workspace/pialo-pialo-integrate-a1b2c3';
+    expect(resolveProjectForSessionDirectory(projects, new Map(), checkout)?.id).toBe('pialo');
+    expect(resolveProjectForSessionDirectory(projects, new Map(), `${checkout}/src` )?.id).toBe('pialo');
+
+    const nested = [
+      { id: 'workspace', path: '/workspace', label: 'Workspace' },
+      { id: 'pialo', path: '/workspace/pialo', label: 'Pialo' },
+    ];
+    expect(resolveProjectForSessionDirectory(nested, new Map(), checkout)?.id).toBe('pialo');
+    expect(resolveProjectForSessionDirectory(projects, new Map(), '/workspace/other-pialo-integrate-a1b2c3')).toBeNull();
+  });
 });

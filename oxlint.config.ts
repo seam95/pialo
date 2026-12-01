@@ -117,7 +117,15 @@ export default defineConfig({
     {
       files: ["packages/web/server/**/*.ts"],
       rules: {
-        "pialo/single-pi-settings-factory": "error"
+        "pialo/single-pi-settings-factory": "error",
+        "pialo/origin-check-awaited": "error",
+        "pialo/no-opendir": "error"
+      }
+    },
+    {
+      files: ["packages/web/server/**/*.js", "packages/web/server/**/*.mjs", "packages/electron/**/*.mjs"],
+      rules: {
+        "pialo/no-opendir": "error"
       }
     },
     {

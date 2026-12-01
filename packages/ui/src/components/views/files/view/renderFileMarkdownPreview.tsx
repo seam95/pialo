@@ -12,6 +12,7 @@ import { type useFileFullscreen } from './useFileCanvas';
 import { type useFileMarkdownPreview } from './useFileMarkdownPreview';
 import { type useFileTabs } from './useFileTabs';
 import { useI18n } from '@/lib/i18n';
+import { MarkdownRendererToolPopupHost } from '@/hooks/useMarkdownRendererToolPopup';
 
 export function renderFileMarkdownPreview({ fileComments, fileDocument, fileEditorExtensions, filePreviewRendering, fullscreen, markdownPreview, tabs, t }: {
   fileComments: Pick<ReturnType<typeof useFileComments>, 'markdownPreviewRef'>;
@@ -60,17 +61,22 @@ export function renderFileMarkdownPreview({ fileComments, fileDocument, fileEdit
                   }
                 >
                   <div style={previewFontStyle}>
-                    <SimpleMarkdownRenderer
-                      content={fileContent}
-                      documentAssets={markdownDocumentAssets}
-                      className="typography-markdown-body"
-                      frontmatter="properties"
-                      enableFileReferences={false}
-                      allowRawHtml
-                      svgFences
-                      windowed
-                      tableWidthScope={selectedFile.path}
-                    />
+                    <MarkdownRendererToolPopupHost>
+                      {(onShowPopup) => (
+                        <SimpleMarkdownRenderer
+                          content={fileContent}
+                          documentAssets={markdownDocumentAssets}
+                          className="typography-markdown-body"
+                          frontmatter="properties"
+                          enableFileReferences={false}
+                          allowRawHtml
+                          svgFences
+                          windowed
+                          tableWidthScope={selectedFile.path}
+                          onShowPopup={onShowPopup}
+                        />
+                      )}
+                    </MarkdownRendererToolPopupHost>
                   </div>
                 </ErrorBoundary>
               </div>

@@ -14,6 +14,7 @@ message.
 | `emitter-runtime.ts` | Desktop/stdout delivery and the SSE notification event. |
 | `routes.ts` | Push subscription, APNs token, visibility and notification-stream routes. |
 | `push-runtime.ts`, `apns-runtime.ts`, `push-seal.ts` | Channel delivery, subscriptions, sealing, and badge state. |
+| `push-tags.ts` | Open push claims, delivery ids, pending badge, and the recently cleared entries replayed to phones. |
 | `client-push-access.ts` | Rejects pushes for revoked or expired paired clients. |
 | `contracts.ts`, `inputs.ts` | Shared payloads and boundary guards. |
 
@@ -57,7 +58,11 @@ receives the Pi state record that the host also pushes on `session.state`.
    payload.
 6. Clearing a session's badge clears its open ready/error tag and the APNs
    entries created for it. A turn start clears the previous turn's tag.
-7. Settings failures fall back to defaults; a notification failure never blocks
+7. Viewing a session clears the deliveries for that session and every session
+   below it in the lineage at the moment of the view. A push delivered while the
+   lineage is being resolved stays open, and the older delivery still reaches
+   the phones as a background clear.
+8. Settings failures fall back to defaults; a notification failure never blocks
    the session state push.
 
 ## Decisions
@@ -76,6 +81,23 @@ A notification must not make a cold session live. Pi's state store and disk
 listing give the title, directory, and model without attaching, and the
 transcript reader opens the file without creating an `AgentSession`. That keeps
 notification latency independent of session count.
+
+### Why the view clears captured delivery ids
+
+Descendants are found by walking Pi session lineage and stored session metadata,
+which can take longer than the request. Clearing by tag after that walk would
+close a notification delivered in the meantime. The view captures the open
+claims first, then clears only those delivery ids; a claim that replaced one
+during the walk keeps its own id. The captured id still goes to
+`clearApnsNotifications`, and its `${tag}@${id}` entry stays in the persisted
+cleared list so a phone that was offline during the view withdraws the old
+banner on its next push.
+
+### Why APNs clears are batched by request size
+
+A parent can have more descendants with open pushes than one relay request
+accepts. The runtime sends the tags in consecutive batches instead of dropping
+everything past the first request.
 
 ### Why deduplication keeps both ids
 

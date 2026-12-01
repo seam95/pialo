@@ -6,6 +6,7 @@ import { webPackagePaths } from '../web-package-paths.js';
 import { RELAY_PROTOCOL_VERSION, RelayCloseCode, createHostHandshake } from './e2ee.js';
 import { createOutboundFrameBatcher, decodeFrameBatch, decodeTunnelFrame, decodeDeliveryAck, encodeFrameBatch, TunnelFrameType } from './tunnel-codec.js';
 import { createTunnelHost } from './tunnel-host.js';
+import { createProxyWebSocket } from '../outbound-proxy.js';
 import { createDownstreamScheduler, DOWNSTREAM_CHUNK_BYTES } from './downstream-scheduler.js';
 import { redactSensitiveText } from '../shared/url-redaction.js';
 import { z } from 'zod';
@@ -88,7 +89,7 @@ const resolveBatchWindowMs = (option: number | undefined) => {
 
 export const describeRelayError = (cause: unknown) => redactSensitiveText(String(((hasErrorMessage(cause) ? cause.message : undefined) ?? cause) || ''));
 
-export const startRelayHost = ({ relayUrl, identity, localPort, getLocalPort, onStatus, onShareState, logger = console, createSocket = (url) => new WebSocket(url), batchWindowMs, batch, flowControl }: RelayHostOptions) => {
+export const startRelayHost = ({ relayUrl, identity, localPort, getLocalPort, onStatus, onShareState, logger = console, createSocket = (url) => createProxyWebSocket(url, WebSocket), batchWindowMs, batch, flowControl }: RelayHostOptions) => {
   const { version }: { version?: unknown } = createRequire(import.meta.url)(webPackagePaths.packageJson);
   const platform = process.env.PIALO_RUNTIME || 'web';
   const resolveLocalPort = getLocalPort ?? (() => localPort);

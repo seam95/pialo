@@ -19,6 +19,8 @@ export const isExternalHttpUrl = (url: string): boolean => {
   return parsed.protocol === 'http:' || parsed.protocol === 'https:';
 };
 
+export const isMailtoUrl = (url: string): boolean => parseUrlSafely(url.trim())?.protocol === 'mailto:';
+
 export const getUrlScheme = (url: string): string | null => {
   const parsed = parseUrlSafely(url.trim());
   if (!parsed) {
@@ -139,7 +141,7 @@ const openValidatedExternalUrl = async (url: string): Promise<boolean> => {
 };
 
 export const openExternalUrl = (url: string): Promise<boolean> =>
-  isExternalHttpUrl(url) ? openValidatedExternalUrl(url) : Promise.resolve(false);
+  isExternalHttpUrl(url) || isMailtoUrl(url) ? openValidatedExternalUrl(url) : Promise.resolve(false);
 
 export const openConfirmedAppLinkUrl = (url: string): Promise<boolean> =>
   isAppLinkUrl(url) ? openValidatedExternalUrl(url) : Promise.resolve(false);

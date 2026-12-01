@@ -3,6 +3,7 @@ import type { IncomingMessage } from 'node:http';
 import { describe, expect, test } from 'vitest';
 
 import { authorizeWsUpgrade, type WsUpgradeAuthDependencies, type WsUpgradeTunnelAuth } from './ws-upgrade-auth.js';
+import { consumeRelayProof, relayProofHeaders } from '../relay/provenance.js';
 
 // SAFETY: the guard reads only headers and the socket from an upgrade request.
 const request = (headers: Record<string, string> = {}): IncomingMessage => ({
@@ -13,10 +14,12 @@ const request = (headers: Record<string, string> = {}): IncomingMessage => ({
 const tunnel = (
   scope: 'local' | 'tunnel' | 'unknown-public',
   session: { sessionId: string } | null = null,
+  activeOrigin: string | null = null,
 ): WsUpgradeTunnelAuth => ({
   classifyRequestScope: () => scope,
   // SAFETY: the upgrade guard only checks that a tunnel session exists.
   getTunnelSessionFromRequest: () => session as never,
+  getActiveTunnelOrigin: () => activeOrigin,
 });
 
 const authorize = (
@@ -101,7 +104,8 @@ describe('WebSocket upgrade authorization', () => {
   });
 
   test('checks client credentials for relayed upgrades with UI passwords disabled', async () => {
-    const relayed = request({ 'x-pialo-relay-connection': 'fixture-connection' });
+    const relayed = request({ ...relayProofHeaders() });
+    consumeRelayProof(relayed);
     await expect(authorize(relayed, {
       uiAuthController: { enabled: false, ensureSessionToken: async () => null },
     })).resolves.toMatchObject({ ok: false, statusCode: 401 });
@@ -114,5 +118,18 @@ describe('WebSocket upgrade authorization', () => {
     await expect(authorize(request({ origin: 'https://evil.example' }), {
       isRequestOriginAllowed: async () => false,
     })).resolves.toEqual({ ok: false, statusCode: 403, reason: 'Invalid origin' });
+  });
+});
+
+describe('tunnel origin validation', () => {
+  test('rejects an upgrade whose origin is not the active tunnel origin', async () => {
+    const controller = tunnel('tunnel', { sessionId: 's-1' }, 'https://tunnel.example.com');
+    await expect(authorize(request({ origin: 'https://evil.example' }), {
+      tunnelAuthController: controller,
+    })).resolves.toEqual({ ok: false, statusCode: 403, reason: 'Invalid origin' });
+
+    await expect(authorize(request({ origin: 'https://tunnel.example.com' }), {
+      tunnelAuthController: controller,
+    })).resolves.toEqual({ ok: true, interactive: true });
   });
 });

@@ -134,3 +134,14 @@ describe('path-utils', () => {
     expect(folders.get('x/a/README.md')).toBe('x/a');
   });
 });
+
+test('treats a filesystem root as a directory prefix without doubling its separator', () => {
+  expect(isFilePathWithinDirectory('/etc/hosts', '/')).toBe(true);
+  expect(isFilePathWithinDirectory('/', '/')).toBe(true);
+  expect(getRelativeFilePath('/etc/hosts', '/')).toBe('etc/hosts');
+  expect(getRelativeFilePath('/', '/')).toBe('.');
+
+  expect(isFilePathWithinDirectory('C:/Users/me/file.txt', 'C:/')).toBe(true);
+  expect(isFilePathWithinDirectory('D:/Users/me/file.txt', 'C:/')).toBe(false);
+  expect(getRelativeFilePath('C:/Users/me/file.txt', 'C:/')).toBe('Users/me/file.txt');
+});

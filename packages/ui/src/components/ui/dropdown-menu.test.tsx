@@ -17,6 +17,7 @@ beforeEach(async () => {
     Event: dom.Event, MouseEvent: dom.MouseEvent, PointerEvent: dom.PointerEvent,
     KeyboardEvent: dom.KeyboardEvent, FocusEvent: dom.FocusEvent,
     getComputedStyle: dom.getComputedStyle.bind(dom), ResizeObserver: dom.ResizeObserver,
+    MutationObserver: dom.MutationObserver,
     requestAnimationFrame: dom.requestAnimationFrame.bind(dom),
     cancelAnimationFrame: dom.cancelAnimationFrame.bind(dom), IS_REACT_ACT_ENVIRONMENT: true,
   };
@@ -79,6 +80,65 @@ const leavePopup = async () => {
     popup!.parentElement!.dispatchEvent(new MouseEvent('mouseleave', { relatedTarget: document.body }));
   });
 };
+
+const LongMenu = ({ count }: { count: number }) => {
+  const { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } = menus;
+  const [open, setOpen] = React.useState(false);
+  React.useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey && event.shiftKey && event.key === 'm') setOpen(true);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, []);
+  return (
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger>Actions</DropdownMenuTrigger>
+      <DropdownMenuContent>
+        {Array.from({ length: count }, (_, index) => <DropdownMenuItem key={index}>Action {index}</DropdownMenuItem>)}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+};
+
+const settleMutations = async () => {
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+};
+
+test('a menu taller than the available height scrolls inside itself and stops when it fits again', async () => {
+  Object.defineProperty(dom.HTMLElement.prototype, 'scrollHeight', {
+    configurable: true,
+    get(this: HTMLElement) { return Number(this.dataset.testScrollHeight ?? 0); },
+  });
+  Object.defineProperty(dom.HTMLElement.prototype, 'clientHeight', {
+    configurable: true,
+    get(this: HTMLElement) { return Number(this.dataset.testClientHeight ?? 0); },
+  });
+
+  await act(async () => root.render(<LongMenu count={40} />));
+  await openWithShortcut();
+  const popup = document.querySelector<HTMLElement>('[data-slot="dropdown-menu-content"]');
+  expect(popup !== null).toBe(true);
+  expect(popup!.getAttribute('data-popup-scrollable')).toBe('false');
+
+  popup!.dataset.testScrollHeight = '900';
+  popup!.dataset.testClientHeight = '400';
+  await act(async () => {
+    popup!.append(document.createElement('div'));
+  });
+  await settleMutations();
+  expect(popup!.getAttribute('data-popup-scrollable')).toBe('true');
+
+  popup!.dataset.testScrollHeight = '380';
+  await act(async () => {
+    popup!.lastElementChild?.remove();
+  });
+  await settleMutations();
+  expect(popup!.getAttribute('data-popup-scrollable')).toBe('false');
+});
 
 test('a shortcut-opened search menu survives filtering under the pointer and still dismisses explicitly', async () => {
   await act(async () => root.render(<SearchMenu />));

@@ -5,7 +5,9 @@ import { useI18n } from '@/lib/i18n';
 import { useThemeSystem } from '@/contexts/useThemeSystem';
 import { cn } from '@/lib/utils';
 import { runtimeFetch } from '@/lib/runtime-fetch';
-import { useDictation } from '@/hooks/useDictation';
+import { useDictation, type UseDictationResult } from '@/hooks/useDictation';
+import { useFieldRecordingEngine } from '@/hooks/useFieldRecordingEngine';
+import { useComposerRecordingPublication } from '@/hooks/useComposerRecordingPublication';
 import { useWaitingBlink } from '@/hooks/useDurationTicker';
 import { DictationWaveform } from '@/components/dictation/DictationWaveform';
 import { isDictationCaptureSupported } from '@/lib/dictation/use-dictation-audio-source';
@@ -85,7 +87,12 @@ const useModelDownloadProgress = (active: boolean): number | null => {
     return active ? percent : null;
 };
 
-export const ComposerDictation: React.FC<ComposerDictationProps> = ({
+interface ComposerDictationViewProps extends ComposerDictationProps {
+    dictation: UseDictationResult;
+    requestAction: (action: 'insert' | 'send') => void;
+}
+
+const ComposerDictationView: React.FC<ComposerDictationViewProps> = ({
     radius,
     isMobile,
     footerIconButtonClass,
@@ -93,14 +100,13 @@ export const ComposerDictation: React.FC<ComposerDictationProps> = ({
     iconSizeClass,
     sendIconSizeClass,
     disabled,
-    onInsert,
-    onInsertAndSend,
     onStart,
-    onSendStart,
     onActiveChange,
     onContentHeightChange,
     renderTrigger = true,
     topAccessory,
+    dictation,
+    requestAction,
 }) => {
     const { t } = useI18n();
     const { currentTheme } = useThemeSystem();
@@ -110,27 +116,7 @@ export const ComposerDictation: React.FC<ComposerDictationProps> = ({
     const dictationShortcut = formatShortcutForDisplay(getEffectiveShortcutCombo('toggle_dictation', shortcutOverrides), '');
     const [supported] = React.useState(() => isDictationCaptureSupported());
 
-    const pendingActionRef = React.useRef<'insert' | 'send' | null>(null);
     const composerMarkerRef = React.useRef<HTMLSpanElement | null>(null);
-    const onInsertRef = React.useRef(onInsert);
-    const onInsertAndSendRef = React.useRef(onInsertAndSend);
-    React.useEffect(() => {
-        onInsertRef.current = onInsert;
-        onInsertAndSendRef.current = onInsertAndSend;
-    }, [onInsert, onInsertAndSend]);
-
-    const dictation = useDictation({
-        onTranscript: (text) => {
-            const action = pendingActionRef.current;
-            pendingActionRef.current = null;
-            if (action === 'send') {
-                onInsertAndSendRef.current(text);
-            } else {
-                onInsertRef.current(text);
-            }
-        },
-    });
-
     const {
         status,
         partialTranscript,
@@ -160,6 +146,7 @@ export const ComposerDictation: React.FC<ComposerDictationProps> = ({
 
     const startRecording = React.useCallback(() => {
         if (!supported || !dictationEnabled || disabled || recordingOwner || statusRef.current !== 'idle') return;
+        if (composerMarkerRef.current?.closest('[data-composer-readonly]')) return;
         recordingOwner = composerMarkerRef.current;
         void startDictation();
     }, [supported, dictationEnabled, disabled, startDictation]);
@@ -168,18 +155,22 @@ export const ComposerDictation: React.FC<ComposerDictationProps> = ({
     React.useEffect(() => {
         onStartRef.current = onStart;
     }, [onStart]);
-    const onSendStartRef = React.useRef(onSendStart);
-    React.useEffect(() => {
-        onSendStartRef.current = onSendStart;
-    }, [onSendStart]);
-
     const confirmWith = React.useCallback((action: 'insert' | 'send') => {
-        pendingActionRef.current = action;
-        if (action === 'send') {
-            onSendStartRef.current?.();
-        }
+        const hidden = Boolean(composerMarkerRef.current?.closest('[data-composer-hidden]'));
+        const resolved = action === 'send' && hidden ? 'insert' : action;
+        requestAction(resolved);
         void confirmDictation();
-    }, [confirmDictation]);
+    }, [confirmDictation, requestAction]);
+
+    useComposerRecordingPublication({
+        status,
+        duration,
+        partialTranscript,
+        error,
+        confirm: () => confirmWith(dictationAutoSend ? 'send' : 'insert'),
+        cancel: () => { void cancelDictation(); },
+        retry: () => { void retryFailedDictation(); },
+    });
 
     const wasIdleRef = React.useRef(true);
     React.useLayoutEffect(() => {
@@ -327,7 +318,7 @@ export const ComposerDictation: React.FC<ComposerDictationProps> = ({
     const isActive = status !== 'idle';
 
     const retry = () => {
-        pendingActionRef.current = 'insert';
+        requestAction('insert');
         void retryFailedDictation();
     };
 
@@ -519,7 +510,7 @@ export const ComposerDictation: React.FC<ComposerDictationProps> = ({
                                             {...keepKeyboardFocusProps}
                                             className={footerIconButtonClass}
                                             onClick={() => {
-                                                pendingActionRef.current = 'insert';
+                                                requestAction('insert');
                                                 acceptPartialTranscript();
                                             }}
                                             title={t('chat.dictation.insert')}
@@ -536,4 +527,62 @@ export const ComposerDictation: React.FC<ComposerDictationProps> = ({
             ) : null}
         </>
     );
+};
+
+export const ComposerDictation: React.FC<ComposerDictationProps> = (props) => {
+    const { onInsert, onInsertAndSend, onSendStart } = props;
+    const pendingActionRef = React.useRef<'insert' | 'send' | null>(null);
+    const onInsertRef = React.useRef(onInsert);
+    const onInsertAndSendRef = React.useRef(onInsertAndSend);
+    React.useEffect(() => {
+        onInsertRef.current = onInsert;
+        onInsertAndSendRef.current = onInsertAndSend;
+    }, [onInsert, onInsertAndSend]);
+
+    const dictation = useDictation({
+        onTranscript: (text) => {
+            const action = pendingActionRef.current;
+            pendingActionRef.current = null;
+            if (action === 'send') {
+                onInsertAndSendRef.current(text);
+            } else {
+                onInsertRef.current(text);
+            }
+        },
+    });
+
+    const onSendStartRef = React.useRef(onSendStart);
+    React.useEffect(() => {
+        onSendStartRef.current = onSendStart;
+    }, [onSendStart]);
+    const requestAction = React.useCallback((action: 'insert' | 'send') => {
+        pendingActionRef.current = action;
+        if (action === 'send') {
+            onSendStartRef.current?.();
+        }
+    }, []);
+
+    return <ComposerDictationView {...props} dictation={dictation} requestAction={requestAction} />;
+};
+
+export const FieldComposerDictation: React.FC<ComposerDictationProps & { fieldKey: string }> = ({ fieldKey, ...props }) => {
+    const dictationAutoSend = useConfigStore((state) => state.dictationAutoSend);
+    const engine = useFieldRecordingEngine({
+        fieldKey,
+        onInsert: props.onInsert,
+        onInsertAndSend: props.onInsertAndSend,
+        autoSend: dictationAutoSend,
+    });
+    const onSendStartRef = React.useRef(props.onSendStart);
+    React.useEffect(() => {
+        onSendStartRef.current = props.onSendStart;
+    }, [props.onSendStart]);
+    const requestAction = React.useCallback((action: 'insert' | 'send') => {
+        engine.setPendingAction(action);
+        if (action === 'send') {
+            onSendStartRef.current?.();
+        }
+    }, [engine]);
+
+    return <ComposerDictationView {...props} dictation={engine.dictation} requestAction={requestAction} />;
 };

@@ -52,6 +52,10 @@ import { MarkdownBlockquote } from './markdown/MarkdownBlockquote';
 import { createMarkdownCodePlugin } from './markdown/streamdownCode';
 import { confirmCodePaths, confirmMarkdownFile, resolveMarkdownFile } from './markdown/markdownFileReferences';
 import { getMarkdownSyntaxVars } from './markdown/markdownSyntaxVars';
+import { prepareMathMarkdown } from './markdown/remarkMathCompatibility';
+import { useMarkdownRendererToolPopup } from '@/hooks/useMarkdownRendererToolPopup';
+import { fenceUiBlocks } from './uiBlocks/taggedBlocks';
+import { useProgramCheck } from './uiBlocks/useUiBlockComponent';
 import { splitFrontmatter } from './markdown/frontmatter';
 import { MarkdownWindow, MarkdownWindowContext } from './markdown/markdownWindow';
 import { WindowedMarkdownBlock } from './markdown/WindowedMarkdownBlock';
@@ -264,6 +268,7 @@ export interface MarkdownContentProps {
   documentAssets?: MarkdownDocumentAssets;
   onShowPopup?: (content: ToolPopupContent) => void;
   mermaidControls?: MermaidControls;
+  uiBlocks?: boolean;
   purpose?: 'copy' | 'image';
   theme?: Theme;
   preparedHighlights?: ReadonlyMap<string, ReadonlyMap<string, HighlightResult>>;
@@ -294,6 +299,7 @@ export function MarkdownContent({
   documentAssets,
   onShowPopup,
   mermaidControls = defaultMermaidControls,
+  uiBlocks,
   purpose,
   theme: exportTheme,
   preparedHighlights,
@@ -313,6 +319,14 @@ export function MarkdownContent({
   const arrivalActive = mode === 'streaming' && isStreaming && !purpose && committedBlockCount.current !== null;
   const firstNewIndex = committedBlockCount.current ?? 0;
   const syntaxVars = React.useMemo(() => getMarkdownSyntaxVars(theme), [theme]);
+  const renderedContent = React.useMemo(() => prepareMathMarkdown(content), [content]);
+  const fencedContent = React.useMemo(
+    () => (variant === 'assistant' && !purpose ? fenceUiBlocks(renderedContent) : renderedContent),
+    [purpose, renderedContent, variant],
+  );
+  useProgramCheck(variant === 'assistant' ? content : '');
+  const ownedPopup = useMarkdownRendererToolPopup();
+  const showPopup = purpose ? onShowPopup : onShowPopup ?? ownedPopup.onShowPopup;
   const arrival = React.useRef<BlockArrival>({ active: false, firstNewIndex: 0 });
   arrival.current = { active: arrivalActive, firstNewIndex };
 
@@ -412,19 +426,19 @@ export function MarkdownContent({
     purpose,
     svgFences: svgFences && !purpose,
     settledReply: !purpose && settled && sessionId && messageId ? { sessionId, messageId } : null,
-    uiBlocks: variant === 'assistant' && !purpose,
+    uiBlocks: uiBlocks ?? (variant === 'assistant' && !purpose),
     disableLinkSafety,
     tableWidthScope,
     theme,
     mermaidControls,
-    onShowPopup,
+    onShowPopup: showPopup,
     onExportCode,
     preparedHighlights,
     confirmFile,
     code,
   }), [
-    directory, fileReferences, fileNavigation, loopbackPreview, settled, purpose, svgFences, disableLinkSafety, tableWidthScope, theme,
-    mermaidControls, onShowPopup, onExportCode, preparedHighlights, confirmFile, code,
+    directory, fileReferences, fileNavigation, loopbackPreview, settled, purpose, svgFences, uiBlocks, disableLinkSafety, tableWidthScope, theme,
+    mermaidControls, showPopup, onExportCode, preparedHighlights, confirmFile, code,
   ]);
 
   let body = (
@@ -453,21 +467,21 @@ export function MarkdownContent({
       data-tr-file-references={fileReferences ? 'enabled' : 'disabled'}
       className="min-w-0 space-y-0"
     >
-      {content}
+      {fencedContent}
     </Streamdown>
   );
 
   if (!purpose) {
     body = (
       <MarkdownMediaProvider
-        content={content}
+        content={fencedContent}
         mode={documentAssets || allowRawHtml ? 'document' : mediaMode}
         directory={directory}
         settled={settled}
         sessionId={sessionId}
         messageId={messageId}
         documentAssets={documentAssets}
-        onShowPopup={onShowPopup}
+        onShowPopup={showPopup}
       >
         {body}
       </MarkdownMediaProvider>
@@ -494,6 +508,7 @@ export function MarkdownContent({
         <BlockArrivalContext.Provider value={arrival}>
           <MarkdownWindowContext.Provider value={blockWindow}>
             <MarkdownErrorBoundary content={content}>{body}</MarkdownErrorBoundary>
+            {!purpose && !onShowPopup ? ownedPopup.dialog : null}
           </MarkdownWindowContext.Provider>
         </BlockArrivalContext.Provider>
       </MarkdownPresentationContext.Provider>

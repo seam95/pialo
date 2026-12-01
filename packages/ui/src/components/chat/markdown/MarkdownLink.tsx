@@ -3,7 +3,7 @@ import type { ExtraProps } from 'streamdown';
 import { Icon } from '@/components/icon/Icon';
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon';
 
-import { getExternalFaviconUrl, isAppLinkUrl, isExternalHttpUrl } from '@/lib/url';
+import { getExternalFaviconUrl, isAppLinkUrl, isExternalHttpUrl, isMailtoUrl } from '@/lib/url';
 import { parseSessionLink } from '@/lib/sessionLinks';
 import { openSessionLink } from '@/lib/router/openSessionFromRoute';
 import { getRuntimeKey } from '@/lib/runtime-switch';
@@ -23,6 +23,7 @@ import { activateMarkdownFile, resolveMarkdownFile, useOpenMarkdownFile, useOpen
 import { localPathFromFileUrl } from '../fileReferenceParser';
 import { MarkdownMediaLinkContext, useMarkdownMedia } from './markdown-media-context';
 import { openMarkdownDocumentLink } from '@/components/views/files/previews/useMarkdownLocalAssets';
+import { startDesktopFileDownload } from './fileDownloadLink';
 
 function useConfirmedInlineFile(raw: string, inputKind: FileReferenceSource = 'path'): string | null {
   const { directory, fileReferences, confirmFile } = useMarkdownPresentation();
@@ -148,10 +149,16 @@ function ScreenMarkdownHref({ href, children: originalChildren, node, ...props }
   const path = useConfirmedInlineFile(probe, probeHref ? 'href' : 'path');
   const textFile = Boolean(path && !probeHref);
   const external = isExternalHttpUrl(href);
+  const mail = isMailtoUrl(href);
   const reference = node?.properties.dataTrReference !== undefined;
   const favicon = external && !path && !reference ? getExternalFaviconUrl(href) : null;
   const handleClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
     if (media?.documentAssets && openMarkdownDocumentLink(event, media.documentAssets)) return;
+    if (!modified(event) && startDesktopFileDownload(href)) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     if (textFile && path) {
       activateMarkdownFile(event, (external) => { void openFile(text, path, external); });
       return;
@@ -180,13 +187,18 @@ function ScreenMarkdownHref({ href, children: originalChildren, node, ...props }
     }
     if (href.startsWith('#') && !media?.documentAssets) {
       event.preventDefault();
-      const id = decodeURIComponent(href.slice(1));
+      let id = href.slice(1);
+      try {
+        id = decodeURIComponent(id);
+      } catch {
+        void 0;
+      }
       const root = event.currentTarget.closest('[data-markdown-content]');
       const target = root ? Array.from(root.querySelectorAll<HTMLElement>('[id]')).find((element) => element.id === id) : null;
       target?.scrollIntoView({ block: 'nearest' });
       return;
     }
-    if (external && !presentation.disableLinkSafety && !modified(event)) {
+    if ((external || mail) && !presentation.disableLinkSafety && !modified(event)) {
       event.preventDefault();
       event.stopPropagation();
       openChatLink(href);

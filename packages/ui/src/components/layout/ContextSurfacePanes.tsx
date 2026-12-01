@@ -8,7 +8,7 @@ import { useEffectiveDirectory } from '@/hooks/useEffectiveDirectory';
 import { useContextPanelSessionScope } from '@/hooks/useContextPanelSession';
 import { filterContextPanelTabsForOwner } from '@/stores/ui/contextTabs';
 import { resolveVisibleZoneActiveTab } from '@/stores/ui/contextPanelSession';
-import { isRightToLeft, useI18n } from '@/lib/i18n';
+import { useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { subscribePialoEvents } from '@/lib/pialoEvents';
 import {
@@ -17,7 +17,7 @@ import {
   type ContextZone,
 } from '@/lib/workspace/zones';
 import { useFilesViewTabsStore } from '@/stores/useFilesViewTabsStore';
-import { clampContextEditorTreeWidth, normalizeContextPanelDirectoryKey, useUIStore, type PendingDiffScope } from '@/stores/useUIStore';
+import { normalizeContextPanelDirectoryKey, useUIStore, type PendingDiffScope } from '@/stores/useUIStore';
 import { markSessionViewed } from '@/sync/notification-store';
 import { setExternallyViewedSession } from '@/sync/sync-context';
 import { ContextPanelHeaderSlotProvider } from './contextPanelHeaderSlot';
@@ -27,7 +27,7 @@ import { PiSubagentChatPane } from '@/components/chat/subagents/PiSubagentChatPa
 import { isContextPanelSummaryTab, parseBtwTabDedupeKey, parseSubagentSessionTabDedupeKey } from '@/stores/ui/contextTabs';
 import { BtwTabView } from '@/components/chat/btw/BtwTabView';
 import { MovablePane } from './MovablePane';
-import { SidebarFilesTree } from './SidebarFilesTree';
+import { EditorTreeColumn } from './EditorTreeColumn';
 import { startZoneDragGesture } from './zoneDrag';
 import { ZoneSurfaceDragContext } from './zoneSurfaceDragContext';
 import { useZoneHostsStore } from './zoneHosts';
@@ -40,127 +40,6 @@ import { DockedPanelSurfaceContext } from '@/hooks/usePageColors';
 
 const DiffView = lazyWithChunkRecovery(() => import('@/components/views/DiffView').then((m) => ({ default: m.DiffView })));
 const FilesView = lazyWithChunkRecovery(() => import('@/components/views/FilesView').then((m) => ({ default: m.FilesView })));
-
-const EditorTreeColumn: React.FC<{ visible: boolean; active: boolean; fill?: boolean; side: 'left' | 'right' }> = ({ visible, active, fill = false, side }) => {
-  const { t } = useI18n();
-  const width = useUIStore((state) => state.contextEditorTreeWidth);
-  const setWidth = useUIStore((state) => state.setContextEditorTreeWidth);
-  const [isResizing, setIsResizing] = React.useState(false);
-  const startXRef = React.useRef(0);
-  const startWidthRef = React.useRef(width);
-  const liveWidthRef = React.useRef<number | null>(null);
-  const pointerIDRef = React.useRef<number | null>(null);
-  const columnRef = React.useRef<HTMLDivElement | null>(null);
-
-  const applyLiveTreeWidth = React.useCallback((nextWidth: number) => {
-    const column = columnRef.current;
-    if (!column) {
-      return;
-    }
-    column.style.width = `${nextWidth}px`;
-    column.style.setProperty('--tr-editor-tree-width', `${nextWidth}px`);
-  }, []);
-
-  const handlePointerDown = (event: React.PointerEvent) => {
-    if (!visible) {
-      return;
-    }
-    try {
-      event.currentTarget.setPointerCapture(event.pointerId);
-    } catch {
-      // ignore
-    }
-    pointerIDRef.current = event.pointerId;
-    setIsResizing(true);
-    startXRef.current = event.clientX;
-    startWidthRef.current = width;
-    liveWidthRef.current = width;
-    event.preventDefault();
-  };
-
-  const handlePointerMove = (event: React.PointerEvent) => {
-    if (!isResizing || pointerIDRef.current !== event.pointerId) {
-      return;
-    }
-    const towardEditor = side === 'left' ? event.clientX - startXRef.current : startXRef.current - event.clientX;
-    const delta = isRightToLeft(event.currentTarget) ? -towardEditor : towardEditor;
-    const nextWidth = clampContextEditorTreeWidth(startWidthRef.current + delta);
-    if (liveWidthRef.current === nextWidth) {
-      return;
-    }
-    liveWidthRef.current = nextWidth;
-    applyLiveTreeWidth(nextWidth);
-  };
-
-  const handlePointerEnd = (event: React.PointerEvent) => {
-    if (pointerIDRef.current !== event.pointerId) {
-      return;
-    }
-    try {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    } catch {
-      // ignore
-    }
-    const finalWidth = clampContextEditorTreeWidth(liveWidthRef.current ?? width);
-    pointerIDRef.current = null;
-    liveWidthRef.current = null;
-    setIsResizing(false);
-    setWidth(finalWidth);
-  };
-
-  const appliedWidth = visible ? width : 0;
-
-  return (
-    <div
-      ref={columnRef}
-      className={cn(
-        'relative h-full flex-shrink-0 overflow-hidden bg-background will-change-[width] motion-reduce:transition-none',
-        fill && (side === 'left' ? 'me-auto' : 'ms-auto'),
-      )}
-      style={{
-        width: `${isResizing ? (liveWidthRef.current ?? appliedWidth) : appliedWidth}px`,
-        maxWidth: fill ? '100%' : undefined,
-        ['--tr-editor-tree-width' as string]: `${isResizing ? (liveWidthRef.current ?? width) : width}px`,
-        overflowX: 'clip',
-        transitionProperty: isResizing ? 'none' : 'width',
-        transitionDuration: '200ms',
-        transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
-      }}
-      aria-hidden={!visible}
-    >
-      {visible && !fill && (
-        <div aria-hidden="true" className={cn('pointer-events-none absolute inset-y-0 z-20 w-px bg-border', side === 'left' ? 'inset-e-0' : 'inset-s-0')} />
-      )}
-      {visible && !fill && (
-        <div
-          className={cn(
-            'absolute top-0 z-20 h-full w-[3px] cursor-col-resize transition-colors hover:bg-[var(--interactive-border)]/80',
-            side === 'left' ? 'inset-e-0' : 'inset-s-0',
-            isResizing && 'bg-[var(--interactive-border)]'
-          )}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerEnd}
-          onPointerCancel={handlePointerEnd}
-          role="separator"
-          aria-orientation="vertical"
-          aria-label={t('contextPanel.actions.resizePanelAria')}
-        />
-      )}
-      <div
-        className={cn(
-          'relative z-10 h-full shrink-0 transition-opacity duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
-          isResizing && 'pointer-events-none',
-          !visible && 'pointer-events-none select-none opacity-0'
-        )}
-        style={{ width: 'var(--tr-editor-tree-width)', maxWidth: fill ? '100%' : undefined }}
-        aria-hidden={!visible}
-      >
-        <SidebarFilesTree visible={visible && active} />
-      </div>
-    </div>
-  );
-};
 
 const ZonePane: React.FC<{
   zone: ContextZone;

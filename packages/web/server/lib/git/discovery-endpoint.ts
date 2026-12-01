@@ -2,6 +2,13 @@ import { isString } from '../shared/guards.js';
 import path from 'node:path';
 
 const CONTROL_PATTERN = /[\0-\x20\x7f]/;
+const hasControlCharacter = (value: string) => {
+  for (const char of value) {
+    const code = char.codePointAt(0) ?? 0;
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+};
 const SCP_PATTERN = /^(?:([^@/:\s]+)@)?([A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?):([^\\]+)$/;
 
 interface EndpointOptions {
@@ -34,7 +41,7 @@ const validatePath = (value: string, { absolute }: { absolute: boolean }) => {
   const decoded = decodePath(value);
   const parts = decoded.split('/');
   const content = absolute ? parts.slice(1) : parts;
-  if (CONTROL_PATTERN.test(decoded) || decoded.includes('\\') || !content.length
+  if (hasControlCharacter(decoded) || decoded.includes('\\') || !content.length
     || content.some((part) => !part || part === '.' || part === '..')) {
     throw discoveryError('Git discovery endpoint path is unsafe');
   }
@@ -43,7 +50,8 @@ const validatePath = (value: string, { absolute }: { absolute: boolean }) => {
 
 const parseEndpoint = (value: string, { ownRemote = false }: EndpointOptions = {}): ParsedEndpoint => {
   if (!isString(value) || !value || value.trim() !== value
-    || value.startsWith('-') || CONTROL_PATTERN.test(value) || value.includes('::')) {
+    || value.startsWith('-') || CONTROL_PATTERN.test(value) || value.includes('::')
+    || /%2e/i.test(value)) {
     throw discoveryError('Git discovery endpoint is invalid');
   }
 
@@ -125,7 +133,7 @@ const formatRelativeEndpoint = (parent: ParsedEndpoint, endpointPath: string) =>
     return `${parent.user ? `${parent.user}@` : ''}${parent.host}:${endpointPath}`;
   }
   const authority = `${parent.user ? `${parent.user}@` : ''}${parent.host}${parent.port ? `:${parent.port}` : ''}`;
-  return `${parent.kind}://${authority}${endpointPath}`;
+  return `${parent.kind}://${authority}${endpointPath.replace(/ /g, '%20')}`;
 };
 
 const publicEndpoint = <Extra extends object>(parsed: ParsedEndpoint, extra: Extra) => Object.freeze({

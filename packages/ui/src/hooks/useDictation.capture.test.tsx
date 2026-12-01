@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, spyOn, test, type Spy } from 'bun:test';
+import { afterEach, beforeEach, expect, jest, spyOn, test, type Spy } from 'bun:test';
 import { Window } from 'happy-dom';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -47,9 +47,21 @@ const Probe = () => {
     return null;
 };
 
+const transcripts: string[] = [];
+
+const FieldProbe = () => {
+    dictation = useDictation({
+        finalizeOnUnmount: true,
+        onTranscript: (text) => transcripts.push(text),
+        onError: (error) => errors.push(error),
+    });
+    return null;
+};
+
 const durationTimers = () => setIntervalSpy.mock.calls.filter(([, delay]) => delay === 1000).length;
 
 beforeEach(async () => {
+    transcripts.length = 0;
     prompts.length = 0;
     stoppedTracks.length = 0;
     errors.length = 0;
@@ -185,4 +197,62 @@ test('a microphone granted after unmount is released and starts no timer or stre
     expect(durationTimers()).toBe(0);
     expect(restartStream).not.toHaveBeenCalled();
     expect(errors).toEqual([]);
+});
+
+test('a failed stream restart retries on its own and clears the error once it connects', async () => {
+    jest.useFakeTimers();
+    try {
+        restartStream.mockRejectedValueOnce(new Error('connection lost'));
+        await act(async () => {
+            const started = dictation.startDictation();
+            prompts[0].grant();
+            await started;
+        });
+
+        expect(restartStream).toHaveBeenCalledTimes(1);
+        expect(dictation.error).toBe('connection lost');
+        expect(dictation.status).toBe('recording');
+
+        await act(async () => {
+            jest.advanceTimersByTime(1000);
+            await Promise.resolve();
+            await Promise.resolve();
+        });
+
+        expect(restartStream).toHaveBeenCalledTimes(2);
+        expect(dictation.error).toBeNull();
+        expect(dictation.status).toBe('recording');
+    } finally {
+        jest.useRealTimers();
+    }
+});
+
+test('unmounting a field recorder finalizes the recording instead of discarding it', async () => {
+    restartStream = spyOn(DictationStreamSender.prototype, 'restartStream').mockResolvedValue(undefined);
+    const finish = spyOn(DictationStreamSender.prototype, 'finish').mockResolvedValue({ dictationId: 'dic_1', text: ' final words ' });
+    const cancel = spyOn(DictationStreamSender.prototype, 'cancel').mockImplementation(() => {});
+
+    await act(async () => root.render(<FieldProbe />));
+    const finishesBefore = finish.mock.calls.length;
+    const cancelsBefore = cancel.mock.calls.length;
+    await act(async () => {
+        const started = dictation.startDictation();
+        prompts[0].grant();
+        await started;
+    });
+    expect(dictation.status).toBe('recording');
+    expect(stoppedTracks).toEqual([]);
+
+    await act(async () => root.unmount());
+    mounted = false;
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+
+    expect(finish.mock.calls.length - finishesBefore).toBe(1);
+    expect(cancel.mock.calls.length - cancelsBefore).toBe(0);
+    expect(transcripts).toEqual(['final words']);
+    expect(errors).toEqual([]);
+
+    finish.mockRestore();
+    cancel.mockRestore();
+    restartStream.mockRestore();
 });

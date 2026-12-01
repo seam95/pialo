@@ -124,3 +124,18 @@ The scroller keeps a 1 px minimum width because zero-width rows lose scrollable 
 ### 为什么未消费子会话汇报条只在父会话空闲时显示，且读取失败保留旧快照
 
 正常自动唤醒期间，待读备注会在父会话下一回合确认注入后清空；在 `sessionIsWorking` 为真时隐藏底部汇报条可以避免常规唤醒流程在末尾短暂闪现。当自动唤醒因上限或上次中断暂停、或子会话被手动停止而不会自动续跑时，父会话保持空闲，底部汇报条稳定呈现未消费备注并提示回复继续。`useSubsessionQueuedNotes` 在瞬时读取失败时保留上一份同会话的权威快照，避免网络抖动把待读汇报误清成空。
+
+## Composer lifetime while the prompt is read-only
+
+`ComposerSlot` keeps the composer mounted and marks it `hidden` with
+`data-composer-hidden` when the prompt is read-only or the session is in message
+selection. The banner or selection bar takes the visible place. Unmounting the
+composer there would cancel a dictation in progress, drop the draft's editor
+state and restart the editor when the session becomes writable again.
+
+### Why the hidden composer is marked instead of only hidden
+
+Dictation reads that marker when it confirms a recording: a send from a
+composer the user cannot see would deliver a message with no visible cause. The
+marker also lets the composer tell "hidden by this slot" apart from "off
+screen", which a layout check cannot do in tests or inside a collapsed panel.

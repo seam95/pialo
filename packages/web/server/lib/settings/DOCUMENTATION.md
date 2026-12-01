@@ -6,6 +6,11 @@ This module owns Pialo's settings persistence: the instance and profile files, t
 
 ## Invariants
 
+- 所有 settings.json 与 preferences.json 的写入经过同一进程内串行队列和同一数据目录内的 `.settings-write.lock`。锁以独占创建获取，遗留超过 60 秒的锁视为失效；队列内任务重入时直接执行，不会自锁。
+- 每次保存都在锁内重新读取磁盘文档与修订（内容哈希、大小），只把自己的顶层字段合并到最新磁盘状态之上，写前再次核对修订；修订变化时最多重试三次。因此两个进程或外部编辑器并发保存不会互相丢字段。
+- Preferences 的可用状态只来自本轮的读取结果，不再使用模块级标志；非空非法 JSON 的 settings.json 或 preferences.json 一律拒绝覆盖并抛出带未保存字段名的错误。
+- 仅含 NUL 或空白的 settings.json / preferences.json 视为损坏：重命名为 `<name>.damaged-<timestamp>` 后按缺失处理，并记入一次性 set-aside 列表，`GET /api/config/settings` 的首次响应带出该列表。
+- 临时文件写入后先 `datasync`（不可用时 `sync`）再重命名；重命名失败会清理临时文件，旧文件保持可读。
 - Settings callers that regenerate persisted identity use the strict reader: only ENOENT means first run. Corrupt JSON, non-object content, and I/O errors throw so a transient read failure cannot replace pairing keys and orphan devices.
 - Settings writes replace complete files atomically because Electron and SSH readers can treat a partial JSON read as an empty document and then overwrite the user's settings. Only directories created by the write receive tightened permissions; existing administrator permissions and ACLs remain intact.
 - Project validation preserves entries after permission or transient filesystem failures. A project ID change moves the project's storage folder rather than merging it, because a directory move has one destination per project.
@@ -20,6 +25,14 @@ This module owns Pialo's settings persistence: the instance and profile files, t
 - Sidebar-order saves from older clients preserve omitted built-in sections beside their stored neighbours. The generated settings registry remains authoritative for writable keys; its JSON snapshot is loaded with `createRequire` because the server runs plain ESM across Node versions with differing import-attribute support.
 
 ## Decisions
+
+### Why every save re-reads instead of trusting the caller's document
+
+调用方通常在请求开始时读取设置，再提交自己修改过的整份文档。若直接写入这份快照，另一个请求、relay 更新或外部编辑器在这段时间写入的字段会被旧值覆盖。保存因此在持锁后重新读取磁盘，只合并自己声明的字段（用户保存用 `changedKeys`，relay/push/publicOrigin 用 `ownedKeys`，迁移写入整份文档），再核对修订后落盘。
+
+### Why damaged files are set aside instead of repaired
+
+断电后出现的全 NUL 文件没有可恢复的用户内容，继续拒绝保存会让每次修改设置都失败。改名留下证据，随后按缺失重建；含真实内容的语法错误仍拒绝覆盖，因为那可能是用户手写内容。
 
 ### Why request values and sanitized settings have separate types
 

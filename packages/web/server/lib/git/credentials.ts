@@ -63,10 +63,6 @@ type ImportCandidateInput = ({
   confirmed?: false;
 }) & { passphrase?: string };
 
-const rethrowDirectoryCloseFailure = <Failure>(error: Failure) => {
-  if (gitCredentialErrorFields(error)?.code !== 'ERR_DIR_CLOSED') throw error;
-};
-
 const assertImportCleanup = (snapshotRemoved: boolean, keyRemoved: boolean) => {
   if (!snapshotRemoved || !keyRemoved) throw new Error('Managed SSH credential import cleanup failed');
 };
@@ -74,6 +70,11 @@ const SSH_FINGERPRINT = /^SHA256:[A-Za-z0-9+/]{43}=?$/;
 const SAFE_ID = /^[A-Za-z0-9_-]{1,200}$/;
 const SAFE_LABEL = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const likelyPrivateKeyName = (name: string) => /^(?:id_[A-Za-z0-9._-]+|identity)$/i.test(name) && !name.endsWith('.pub');
+const COMMON_KEY_NAMES = ['id_ed25519', 'id_ecdsa', 'id_rsa', 'id_dsa', 'identity'];
+const keyNamePriority = (name: string) => {
+  const index = COMMON_KEY_NAMES.indexOf(name);
+  return index === -1 ? COMMON_KEY_NAMES.length : index;
+};
 const statIdentity = (stats: Stats | BigIntStats) => `${stats.dev}:${stats.ino}`;
 const removeOwnedFile = async (filePath: string, identity: string, fsImpl: typeof fsp) => {
   try {
@@ -171,47 +172,37 @@ export function createManagedSshInventory({
   const discover = async ({ passphrase = '' }: { passphrase?: string } = {}) => {
     pruneExpiredCandidates();
     let approvedRoot;
-    let directory;
     try {
       const configuredRoot = await fsImpl.lstat(discoveryRoot);
       if (!configuredRoot.isDirectory() || configuredRoot.isSymbolicLink()) {
         throw new Error('Managed SSH discovery root is invalid');
       }
       approvedRoot = await fsImpl.realpath(discoveryRoot);
-      directory = await fsImpl.opendir(approvedRoot);
     } catch (error) {
       if (gitCredentialErrorFields(error)?.code === 'ENOENT') return { status: 'discovered', candidates: [], truncated: false };
       throw error;
     }
-    const entries = [];
-    let truncated = false;
-    try {
-      for await (const entry of directory) {
-        if (entries.length >= discoveryEntryLimit) {
-          truncated = true;
-          break;
-        }
-        entries.push(entry);
-      }
-    } finally {
-      try {
-        await directory.close();
-      } catch (error) {
-        rethrowDirectoryCloseFailure(error);
-      }
-    }
-    entries.sort((left, right) => left.name.localeCompare(right.name));
+    const entries = (await fsImpl.readdir(approvedRoot))
+      .sort((left, right) => keyNamePriority(left) - keyNamePriority(right) || left.localeCompare(right));
+    const truncated = entries.length > discoveryEntryLimit;
+    const selected = entries.slice(0, discoveryEntryLimit);
     const discovered: DiscoveredSshCandidate[] = [];
     const deadline = now() + 10_000;
-    for (const entry of entries) {
+    for (const name of selected) {
       if (now() >= deadline) throw new Error('Managed SSH credential discovery timed out');
-      const label = SAFE_LABEL.test(entry.name) ? entry.name : null;
+      const label = SAFE_LABEL.test(name) ? name : null;
       if (!label) continue;
-      if (!entry.isFile() && !entry.isSymbolicLink()) continue;
+      let entryStats;
+      try {
+        entryStats = await fsImpl.lstat(path.join(approvedRoot, name));
+      } catch {
+        continue;
+      }
+      if (!entryStats.isFile() && !entryStats.isSymbolicLink()) continue;
       let snapshot;
       try {
         snapshot = await snapshotSshPrivateKey({
-          privateKeyPath: path.join(approvedRoot, entry.name),
+          privateKeyPath: path.join(approvedRoot, name),
           realpath: fsImpl.realpath,
           execute: executeFile,
           fsImpl,
@@ -247,7 +238,7 @@ export function createManagedSshInventory({
           discovered.push({ label, capability: { status: 'unavailable', reason: 'encrypted-or-unverifiable' } });
           continue;
         }
-        if (gitCredentialErrorFields(error)?.code === 'SSH_KEY_UNREADABLE' && likelyPrivateKeyName(entry.name)) {
+        if (gitCredentialErrorFields(error)?.code === 'SSH_KEY_UNREADABLE' && likelyPrivateKeyName(name)) {
           discovered.push({ label, capability: { status: 'unavailable', reason: 'unreadable' } });
           continue;
         }

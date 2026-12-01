@@ -43,6 +43,7 @@ export interface RenderLaterStore {
     updatedAt: number,
   ) => Promise<LaterRenderPage>;
   removeSession: (sessionId: string) => Promise<LaterRenderPage[]>;
+  relocateSessionDirectory: (sessionId: string, directory: string) => Promise<LaterRenderPage[]>;
 }
 
 const pageKey = (sessionId: string, callId: string) => `${sessionId}\u0000${callId}`;
@@ -166,6 +167,15 @@ export function createRenderLaterStore(filePath: string, warn: (...args: string[
       for (const page of removed) pages.delete(pageKey(page.sessionId, page.callId));
       await writeLocked();
       return removed;
+    }),
+    relocateSessionDirectory: (sessionId, directory) => withWrite(async () => {
+      const updated = [...pages.values()]
+        .filter((page) => page.sessionId === sessionId)
+        .map((page) => ({ ...page, directory }));
+      if (updated.length === 0) return updated;
+      for (const page of updated) pages.set(pageKey(page.sessionId, page.callId), page);
+      await writeLocked();
+      return updated;
     }),
   };
 }

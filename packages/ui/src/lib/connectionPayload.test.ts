@@ -137,6 +137,14 @@ describe('parsePairingConnectionPayloadString (Android WebView fallback)', () =>
     expect(parsePairingConnectionPayloadString(`pialo://connect?p=${p}&v=2`)).toEqual(parsePairingConnectionPayload(encoded));
   });
 
+  test('cleans whitespace and zero-width characters from a pasted link', () => {
+    const noisy = `\n${encoded.slice(0, 24)}\u200b${encoded.slice(24)}\r\n`;
+    expect(parsePairingConnectionPayloadString(noisy)).toEqual(payload);
+    expect(parsePairingConnectionPayload(noisy)).toEqual(payload);
+    const wrapped = encoded.replace('&', '\n&');
+    expect(parsePairingConnectionPayloadString(wrapped)).toEqual(payload);
+  });
+
   test('still rejects non-pairing and malformed payloads', () => {
     expect(parsePairingConnectionPayloadString('')).toBeNull();
     expect(parsePairingConnectionPayloadString('hello world')).toBeNull();

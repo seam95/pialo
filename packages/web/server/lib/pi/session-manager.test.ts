@@ -1889,3 +1889,40 @@ describe('delegated sessions', () => {
     }]);
   });
 });
+
+describe('relocating a session directory', () => {
+  test('disposes the live session and moves its transcript to the destination', async () => {
+    const fixture = harness(authenticatedGeneration());
+    const model = firstCatalogModel();
+    const summary = await fixture.manager.create({
+      directory: projectDir,
+      model: { provider: model.provider, id: model.id },
+    });
+    const destination = path.join(root, 'relocated-project');
+    fs.mkdirSync(destination, { recursive: true });
+    const liveEntry = fixture.lifecycle.get(summary.sessionId);
+    liveEntry?.session.sessionManager.appendMessage({
+      role: 'user',
+      content: 'keep this message',
+      timestamp: 1,
+    });
+    const liveFile = liveEntry?.session.sessionManager.getSessionFile();
+    expect(liveFile && fs.existsSync(liveFile)).toBe(true);
+
+    const moved = await fixture.manager.relocateSessionDirectory({
+      sessionId: summary.sessionId,
+      sourceDirectory: projectDir,
+      destinationDirectory: destination,
+    });
+
+    const canonicalDestination = fs.realpathSync(destination);
+    expect(moved.to).toBe(canonicalDestination);
+    expect(fixture.lifecycle.get(summary.sessionId)).toBeUndefined();
+    expect(await fixture.manager.directoryOf(summary.sessionId)).toBe(canonicalDestination);
+    const listed = await fixture.manager.list({ directory: canonicalDestination });
+    expect(listed.sessions.map((session) => session.sessionId)).toContain(summary.sessionId);
+
+    const original = await fixture.manager.list({ directory: fs.realpathSync(projectDir) });
+    expect(original.sessions.map((session) => session.sessionId)).not.toContain(summary.sessionId);
+  });
+});

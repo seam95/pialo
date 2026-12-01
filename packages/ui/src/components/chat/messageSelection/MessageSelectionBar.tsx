@@ -2,6 +2,7 @@ import React from 'react';
 import { toast } from 'sonner';
 
 import { Icon } from '@/components/icon/Icon';
+import { DictationStatusControls } from '@/components/dictation/DictationStatusControls';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useOptionalThemeSystem } from '@/contexts/useThemeSystem';
@@ -96,6 +97,8 @@ export const MessageSelectionBar: React.FC<MessageSelectionBarProps> = ({ sessio
     const nothingSelected = keys.size === 0;
     const buttonSize = isMobile ? 'lg' : 'default';
     return (
+        <div className="flex flex-col gap-2">
+        <DictationStatusControls className="tr-surface-floating tr-composer-surface tr-glass-floating tr-composer-sheen flex items-center gap-2 p-2 typography-ui-label text-muted-foreground" />
         <div
             ref={barRef}
             data-message-selection-bar=""
@@ -148,6 +151,7 @@ export const MessageSelectionBar: React.FC<MessageSelectionBarProps> = ({ sessio
                 {busy === 'image' ? <Icon name="loader-4" className="size-4 animate-spin" /> : <Icon name="image-download" className="size-4" />}
                 {t(isMobile ? 'chat.messageSelection.saveImageShort' : 'chat.messageSelection.saveImage')}
             </Button>
+        </div>
         </div>
     );
 };

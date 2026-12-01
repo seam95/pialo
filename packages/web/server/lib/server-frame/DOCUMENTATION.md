@@ -6,6 +6,8 @@ This module owns the frame around the feature runtimes: CLI options and the dire
 
 ## Invariants
 
+- `/`、`index.html` 与 `mobile.html` 由内容字节计算强 ETag；`If-None-Match` 只在字节完全一致时返回 304，重新构建后即使大小和 mtime 未变也会返回新内容。
+
 - Private diagnostic exports check the socket peer and reject relayed requests because forwarding headers do not prove that the caller is on this machine. Pairing redemption rate limits also use the socket peer because that endpoint is unauthenticated and forwarding headers can change a bucket.
 - Learned server addresses carry the stable signing-key identity so clients can verify an address before sending it a bearer token. Reachable non-loopback browser origins supplement interface discovery because a reverse-proxy domain may be the only usable direct address.
 - UI sessions and the desktop shell's local client can manage all devices; other client tokens are limited to their own record. Push registrations are removed before revoked device rows, while their ownership can still be identified; cleanup failure preserves rows for retry. A revocation already persisted remains successful if its later push cleanup fails.
@@ -53,7 +55,7 @@ integer, so omitting the null port preserves its source selection.
 - `feature-routes-runtime.ts`: composes the retained Pialo feature routes: settings, themes, project context, session folders/drafts, session archive, Git/FS/environment/terminal-adjacent routes, scheduled-task config, markdown image grants, Pi images and the global AGENTS.md editor. Git and worktree bootstrap share one durable store.
 - `startup-pipeline-runtime.ts`: startup orchestration for terminal, dictation, static routes, the Pi WebSocket and the listener.
 - `server-startup-runtime.ts`: listener startup, tunnel startup and process handlers.
-- `shutdown-runtime.ts`: graceful teardown. It releases the Pi host first, then relays, tunnels, dictation, scheduled-task config and the HTTP listener.
+- `shutdown-runtime.ts`: graceful teardown. It stops workspace commands still running, releases the Pi host first, then relays, tunnels, dictation, scheduled-task config and the HTTP listener.
 
 ## Public exports (bootstrap-runtime.js)
 - `createBootstrapRuntime(dependencies)`: creates runtime for base app route bootstrap and UI auth controller initialization.
@@ -62,11 +64,13 @@ integer, so omitting the null port preserves its source selection.
 
 ## Public exports (core-routes.js)
 - `registerServerStatusRoutes(app, dependencies)`: registers status/system endpoints:
-  - `GET /health`
   - `POST /api/system/shutdown`
   - `GET /api/system/info`: open before login, because the CLI matches `pid` against its pid file to recognise its own server. `port` and `tunnelUrl` are included only for a caller `isRequestAuthorized` accepts.
 - `isRequestAuthorized(req, res, { tunnelAuthController, uiAuthController })`: whether a request carries credentials `/api` would accept, without refusing it. Routes open before login use it to leave private details out.
- - `registerAuthAndAccessRoutes(app, dependencies)`: registers browser auth/session exchange and API access middleware:
+ - `createApiAuthGate({ tunnelAuthController, uiAuthController, remoteClientAuthRuntime })` from `api-auth-gate.js`: the one `/api` gate. It matches exempt paths on the original URL without its query, admits `GET /api/mcp/oauth/<id>/callback` and `GET /api/fs/preview/<grant>/<path>` only without relay provenance, and otherwise applies the tunnel scope or UI/client credential check. `registerAuthAndAccessRoutes` mounts it once for every later `/api` route.
+- `registerHealthRoute(app, dependencies)` from `health-route.js`: `GET /health`. A direct loopback request with no forwarding header, no relay provenance and local tunnel scope receives `getHealthSnapshot()`; every other caller receives only status, version, runtime, compatibility and server id.
+- `registerFreePortRoute(app, dependencies)` from `free-port-route.js`: `GET /api/system/free-port`. It is registered after the `/api` gate, so an anonymous caller receives 401 and no port is allocated.
+- `registerAuthAndAccessRoutes(app, dependencies)`: registers browser auth/session exchange and API access middleware:
    - `GET /auth/session`
    - `POST /auth/session`
    - `GET /auth/passkey/status`
@@ -104,7 +108,7 @@ integer, so omitting the null port preserves its source selection.
 
 ## Public exports (shutdown-runtime.js)
 - `createGracefulShutdownRuntime(dependencies)`: creates graceful shutdown runtime for the Pi host and web server teardown sequencing.
-- Daemon signals, `POST /api/system/shutdown`, and embedded `stop()` share one shutdown promise. The Pi host shuts down first (WebSocket close, provider-auth cancel, bounded concurrent session shutdown, credential settling, image reset); then the relay reconciliation timer, realtime proxy, relay host, dictation worker and scheduled-task config stop. Each cleanup is best-effort and runs once per shutdown, including after partial startup. A hard kill skips all of this.
+- Daemon signals, `POST /api/system/shutdown`, and embedded `stop()` share one shutdown promise. Commands still running through `/api/fs/exec` are killed first; the Pi host shuts down next (WebSocket close, provider-auth cancel, bounded concurrent session shutdown, credential settling, image reset); then the relay reconciliation timer, realtime proxy, relay host, dictation worker and scheduled-task config stop. Each cleanup is best-effort and runs once per shutdown, including after partial startup. A hard kill skips all of this.
 - Register TCP connection tracking before the HTTP server starts listening. After stopping owned runtimes and the Pi host, HTTP shutdown closes the listener and all remaining sockets, including WebSocket upgrades and unanswered upgrade requests accepted during cleanup. This prevents client reconnects from holding Desktop open until the HTTP close deadline. Each runtime still owns its protocol cleanup; socket teardown runs afterwards and preserves the existing terminal and process grace periods.
 - Returned API:
   - `gracefulShutdown(options?)`

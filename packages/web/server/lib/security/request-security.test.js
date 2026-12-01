@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { allowsLocalDevOrigins, buildFrameAncestorsPolicy, createRequestSecurityRuntime, isPasswordlessSocketOriginAllowed } from './request-security.js';
+import { allowsLocalDevOrigins, buildFrameAncestorsPolicy, createRequestSecurityRuntime, isPasswordlessSocketOriginAllowed, resolveClientCorsHeaders } from './request-security.js';
 
 const createRuntime = () => createRequestSecurityRuntime({
   readSettingsFromDiskMigrated: async () => ({}),
@@ -176,10 +176,10 @@ describe('request security runtime', () => {
     expect(await runtime.isRequestOriginAllowed({
       headers: { origin: 'https://public.example', 'x-forwarded-host': ['public.example', 'other.example'] },
     })).toBe(true);
-    expect(runtime.isRequestOriginAllowed({ headers: { origin: ['https://public.example'] } })).toBe(false);
-    expect(() => runtime.isRequestOriginAllowed({
+    expect(await runtime.isRequestOriginAllowed({ headers: { origin: ['https://public.example'] } })).toBe(false);
+    await expect(runtime.isRequestOriginAllowed({
       headers: { origin: 'https://public.example', 'x-forwarded-host': [] },
-    })).toThrow(TypeError);
+    })).rejects.toThrow(TypeError);
     expect(runtime.getUiSessionTokenFromRequest({ headers: { cookie: ['pl_ui_session=value'] } })).toBeNull();
     expect(runtime.getUiSessionTokenFromRequest({ headers: { cookie: 'pl_ui_session=%bad' } })).toBe('%bad');
   });
@@ -203,5 +203,82 @@ describe('request security runtime', () => {
     expect(destroyed).toBe(true);
     socket.destroy = () => { throw new Error('closed'); };
     expect(() => runtime.rejectWebSocketUpgrade(socket, 403, 'Denied')).not.toThrow();
+  });
+});
+
+describe('desktop client CORS preflight', () => {
+  const request = (headers) => ({ headers });
+
+  test('echoes validated request headers for the packaged desktop origin', () => {
+    const resolved = resolveClientCorsHeaders(request({
+      origin: 'pialo-ui://app',
+      'access-control-request-headers': 'X-Custom-One, X-Pialo-Surface, Authorization',
+    }));
+
+    expect(resolved).toMatchObject({
+      'Access-Control-Allow-Origin': 'pialo-ui://app',
+      'Access-Control-Allow-Headers': 'X-Custom-One,X-Pialo-Surface,Authorization',
+      'Access-Control-Allow-Credentials': 'true',
+      Vary: 'Origin, Access-Control-Request-Headers',
+    });
+    expect(resolved?.['Access-Control-Allow-Methods']).toContain('OPTIONS');
+  });
+
+  test('falls back to the default header list for wildcards, invalid tokens and missing requests', () => {
+    const fallback = resolveClientCorsHeaders(request({ origin: 'pialo-ui://app' }))?.['Access-Control-Allow-Headers'];
+    expect(fallback).toContain('X-Pialo-Directory');
+    expect(fallback).toContain('X-STT-API-Key');
+
+    for (const requested of ['*', 'X-One, bad header', 'X-One,\u0000bad', 'X-One, *']) {
+      const resolved = resolveClientCorsHeaders(request({
+        origin: 'pialo-ui://app',
+        'access-control-request-headers': requested,
+      }));
+      expect(resolved?.['Access-Control-Allow-Headers']).toBe(fallback);
+    }
+  });
+
+  test('does not echo custom headers for other packaged or development origins', () => {
+    const packaged = resolveClientCorsHeaders(request({
+      origin: 'https://localhost',
+      'access-control-request-headers': 'X-Custom-One',
+    }));
+    expect(packaged?.['Access-Control-Allow-Headers']).toContain('X-Pialo-Directory');
+    expect(packaged?.['Access-Control-Allow-Headers']).not.toBe('X-Custom-One');
+
+    expect(resolveClientCorsHeaders(request({ origin: 'http://localhost:5173' }))).toBeNull();
+    const dev = resolveClientCorsHeaders(request({ origin: 'http://localhost:5173' }), { allowLocalDevOrigins: true });
+    expect(dev?.['Access-Control-Allow-Origin']).toBe('http://localhost:5173');
+  });
+
+  test('answers nothing for unknown origins', () => {
+    expect(resolveClientCorsHeaders(request({ origin: 'https://evil.example' }))).toBeNull();
+    expect(resolveClientCorsHeaders(request({}))).toBeNull();
+  });
+});
+
+describe('async origin decisions', () => {
+  test('returns a promise from every branch, including early rejections', async () => {
+    const runtime = createRuntime();
+    const cases = [
+      { headers: {} },
+      { headers: { origin: 'null' } },
+      { headers: { origin: ['https://public.example'] } },
+      { headers: { origin: 'pialo-ui://app' } },
+      { headers: { origin: 'https://elsewhere.example' } },
+      { headers: { origin: 'https://public.example', host: 'public.example' } },
+    ];
+
+    for (const request of cases) {
+      const result = runtime.isRequestOriginAllowed(request);
+      expect(result).toBeInstanceOf(Promise);
+      await result;
+    }
+
+    const malformed = runtime.isRequestOriginAllowed({
+      headers: { origin: 'https://public.example', 'x-forwarded-host': [] },
+    });
+    expect(malformed).toBeInstanceOf(Promise);
+    await expect(malformed).rejects.toThrow(TypeError);
   });
 });

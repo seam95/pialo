@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 
-import { getUrlScheme, isAppLinkUrl, isLoopbackHttpUrl, extractLoopbackUrls, openConfirmedAppLinkUrl, openExternalUrl } from '@/lib/url';
+import { getUrlScheme, isAppLinkUrl, isLoopbackHttpUrl, isMailtoUrl, extractLoopbackUrls, openConfirmedAppLinkUrl, openExternalUrl } from '@/lib/url';
 
 describe('confirmed desktop app links', () => {
   const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
@@ -43,6 +43,33 @@ describe('confirmed desktop app links', () => {
     } });
     expect(await openConfirmedAppLinkUrl('vscode://file/Project/a.ts:12')).toBe(true);
     expect(browserOpened).toEqual(['vscode://file/Project/a.ts:12']);
+  });
+});
+
+describe('isMailtoUrl', () => {
+  test('accepts mail links and rejects other schemes', () => {
+    expect(isMailtoUrl('mailto:user@example.test')).toBe(true);
+    expect(isMailtoUrl('MAILTO:user@example.test?subject=Hello')).toBe(true);
+    expect(isMailtoUrl('mailto:')).toBe(true);
+    expect(isMailtoUrl('tel:+123')).toBe(false);
+    expect(isMailtoUrl('obsidian://open')).toBe(false);
+    expect(isMailtoUrl('https://example.test')).toBe(false);
+    expect(isMailtoUrl('not a url')).toBe(false);
+  });
+
+  test('opens mail links through the standard external channel', async () => {
+    const browserOpened: string[] = [];
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: {
+      open: (url: string) => { browserOpened.push(url); },
+    } });
+    try {
+      expect(await openExternalUrl('mailto:user@example.test')).toBe(true);
+      expect(await openExternalUrl('tel:+123')).toBe(false);
+      expect(await openExternalUrl('obsidian://open?vault=Notes')).toBe(false);
+      expect(browserOpened).toEqual(['mailto:user@example.test']);
+    } finally {
+      Reflect.deleteProperty(globalThis, 'window');
+    }
   });
 });
 

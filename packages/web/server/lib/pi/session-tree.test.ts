@@ -445,7 +445,7 @@ describe('session tree runtime', () => {
       server,
       uiAuthController: null,
       tunnelAuthController: null,
-      isRequestOriginAllowed: () => true,
+      isRequestOriginAllowed: async () => true,
       rejectWebSocketUpgrade: () => {},
       welcome: () => ({
         protocolVersion: PROTOCOL_VERSION,

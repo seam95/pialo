@@ -100,10 +100,11 @@ function bindScrollbar(
     hideTimerId = setTimeout(hide, Math.max(hideDeadlineMs - performance.now(), 0));
   };
 
-  const containerStyle = container.ownerDocument.defaultView?.getComputedStyle(container) ?? null;
+  const readContainerStyle = () => container.ownerDocument.defaultView?.getComputedStyle(container) ?? null;
   const scrolls = (overflow: string | undefined) => !overflow || overflow === "auto" || overflow === "scroll";
 
   const measureThumbs = () => {
+    const containerStyle = readContainerStyle();
     const scrollsVertically = scrolls(containerStyle?.overflowY);
     const scrollsHorizontally = !options.disableHorizontal && scrolls(containerStyle?.overflowX);
     const clientHeight = scrollsVertically ? container.clientHeight : 0;

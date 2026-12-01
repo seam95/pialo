@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { inlineRenderPageImages, renderPageImageSources } from './renderPageImages'
+import { collectRenderPageImages, inlineRenderPageImages, renderPageImageSources } from './renderPageImages'
 
 const PAGE = [
   '<img src="/Users/me/Screen Shot 1.png">',
@@ -72,5 +72,44 @@ describe('inlineRenderPageImages', () => {
       ["C:/preview/chef's/icon.png", 'data:image/png;base64,AA'],
     ]))
     expect(inlined).toBe('<img src="data:image/png;base64,AA">')
+  })
+})
+
+describe('collectRenderPageImages', () => {
+  test('one budget stops waiting on a stalled read and keeps the images that arrived', async () => {
+    const result = await collectRenderPageImages({
+      deadlineMs: 10,
+      load: async (_signal, onImage) => {
+        onImage('/a.png', 'data:image/png;base64,A')
+        await new Promise(() => undefined)
+      },
+    })
+    expect([...result.images.keys()]).toEqual(['/a.png'])
+    expect(result.timedOut).toBe(true)
+    expect(result.aborted).toBe(false)
+  })
+
+  test('a read that finishes keeps every image and reports no timeout', async () => {
+    const result = await collectRenderPageImages({
+      deadlineMs: 1000,
+      load: async (_signal, onImage) => {
+        onImage('/a.png', 'data:image/png;base64,A')
+        onImage('/b.png', 'data:image/png;base64,B')
+      },
+    })
+    expect([...result.images.keys()]).toEqual(['/a.png', '/b.png'])
+    expect(result.timedOut).toBe(false)
+  })
+
+  test('an unmounted page stops waiting without drawing a timeout result', async () => {
+    const controller = new AbortController()
+    controller.abort()
+    const result = await collectRenderPageImages({
+      deadlineMs: 1000,
+      signal: controller.signal,
+      load: async (_signal, onImage) => { onImage('/a.png', 'data:image/png;base64,A') },
+    })
+    expect(result.images.size).toBe(0)
+    expect(result.aborted).toBe(true)
   })
 })

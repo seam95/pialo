@@ -131,15 +131,20 @@ preferences are inputs to these owners.
   conditionals so a morph cannot interrupt a recording or hide an open sheet.
   Salvage text height respects editor and screen bounds before becoming a floor.
 - Reference-picking and large-paste choices remain scoped to their original
-  draft. Delayed paste actions read live text and attachments, and unmounting a
-  focused composer disables native image commits for the next keyboard field.
+  draft. Delayed paste actions read live text and attachments, but insert at the
+  selection captured when the paste was intercepted: the choice buttons take
+  focus, and a collapsed live selection would move the citation to the start of
+  the draft. Unmounting a focused composer disables native image commits for the
+  next keyboard field.
 - Programmatic text restoration does not open typed-token pickers. Completion
   marks its occurrence before the synchronous edit callback resolves another
   trigger, and caret edits place text and selection in one transaction.
 - Command completion replaces the word under the caret, keeps the surrounding
   text and leaves the caret ready for a requirement. An inline `/skill:` search
   passes its inline flag to the command popup; a start-of-message search does
-  not.
+  not. The command word is read from the live editor document, because the draft
+  store does not yet carry text an IME is still composing; picking a command
+  mid-composition must not fall back to replacing the whole draft.
 - 选中后立即执行的命令（`compact`、`tree`）先删掉光标处的斜杠词再执行，
   因为搜索词只是查找入口，不是草稿内容。
 - A native first-message request waits for the target project's defaults. Existing

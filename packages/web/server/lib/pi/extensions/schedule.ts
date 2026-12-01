@@ -7,6 +7,7 @@ import type {
   ScheduledTaskInput,
 } from '../../projects/contracts.js';
 import type { createScheduledTaskService } from '../../scheduled-tasks/service.js';
+import { MAX_TASK_NAME_LENGTH, MAX_TASK_PROMPT_LENGTH } from '../../projects/task-text-limits.js';
 import { applyToolSettingGate, type ToolGateContext, type ToolGateEvent, type ToolLoadoutApi } from './tool-setting-gate.js';
 
 export const SCHEDULE_TOOL = 'pialo_schedule';
@@ -34,8 +35,8 @@ const scheduleSchema = z.discriminatedUnion('kind', [
 ]);
 
 const taskSchema = z.object({
-  name: z.string().min(1).max(80).optional(),
-  prompt: z.string().min(1).max(20000).optional(),
+  name: z.string().trim().min(1).max(MAX_TASK_NAME_LENGTH).optional(),
+  prompt: z.string().trim().min(1).max(MAX_TASK_PROMPT_LENGTH).optional(),
   schedule: scheduleSchema.optional(),
   enabled: z.boolean().optional(),
   providerID: z.string().min(1).max(200).optional(),
@@ -56,8 +57,8 @@ const parameters = {
     task: {
       type: 'object',
       properties: {
-        name: { type: 'string', minLength: 1, maxLength: 80 },
-        prompt: { type: 'string', minLength: 1, maxLength: 20000 },
+        name: { type: 'string', minLength: 1, maxLength: MAX_TASK_NAME_LENGTH },
+        prompt: { type: 'string', minLength: 1, maxLength: MAX_TASK_PROMPT_LENGTH },
         schedule: {
           type: 'object',
           properties: {

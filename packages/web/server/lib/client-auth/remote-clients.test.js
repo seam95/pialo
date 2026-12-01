@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import { once } from 'node:events';
 import express from 'express';
 import { createRemoteClientAuthRuntime } from './remote-clients.js';
+import { consumeRelayProof, relayProofHeaders } from '../relay/provenance.js';
 import { clientStreamAuth } from './event-stream-auth.js';
 import { createUiAuth } from '../ui-auth/ui-auth.js';
 
@@ -163,7 +164,8 @@ describe('remote client auth runtime', () => {
       expect(await runtime.hasActiveRelayClients()).toBe(false);
 
       // A tunneled request is the authoritative proof the device uses the relay.
-      const relayReq = { headers: { 'x-pialo-relay-connection': 'conn-1' } };
+      const relayReq = { headers: { ...relayProofHeaders() } };
+      consumeRelayProof(relayReq);
       const authenticated = await runtime.authenticateBearerToken(created.token, relayReq);
       expect(authenticated?.ok).toBe(true);
       expect(authenticated?.client.usesRelay).toBe(true);
@@ -175,6 +177,22 @@ describe('remote client auth runtime', () => {
       expect(listed[0].usesRelay).toBe(true);
       expect(listed[0].lastTransport).toBe('direct');
       expect(await runtime.hasActiveRelayClients()).toBe(true);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('ignores a forged relay-connection header without process provenance', async () => {
+    const { dir, runtime } = await createRuntime();
+    try {
+      const created = await runtime.createClient({ label: 'Forged' });
+      const authenticated = await runtime.authenticateBearerToken(created.token, {
+        headers: { 'x-pialo-relay-connection': 'conn-1' },
+      });
+
+      expect(authenticated?.client.usesRelay).toBe(false);
+      expect(authenticated?.client.lastTransport).toBe('direct');
+      expect(await runtime.hasActiveRelayClients()).toBe(false);
     } finally {
       await fs.rm(dir, { recursive: true, force: true });
     }

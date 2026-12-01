@@ -27,7 +27,13 @@ const createFakeWindow = () => {
 
 const createFakeLog = () => {
   const warnings = [];
-  return { warnings, warn: (message, payload) => warnings.push({ message, payload }) };
+  const errors = [];
+  return {
+    warnings,
+    errors,
+    warn: (message, payload) => warnings.push({ message, payload }),
+    error: (message, payload) => errors.push({ message, payload }),
+  };
 };
 
 test('reloads the first two crashes in a row, safe-starts the third and stops at the fourth', () => {
@@ -120,7 +126,13 @@ test('the third crash in a row reloads once without the saved layout, the fourth
   await setTimeout(150);
 
   assert.equal(browserWindow.state.reloads, 3);
-  assert.match(log.warnings[3].message, /no more reloads/);
+  assert.match(log.errors[0].message, /will not be restored/);
+  assert.deepEqual(log.errors[0].payload, {
+    label: 'main',
+    surface: 'window',
+    reason: 'crashed',
+    exitCode: 5,
+  });
   assert.equal(takeSafeStart(browserWindow.webContents), false);
 });
 

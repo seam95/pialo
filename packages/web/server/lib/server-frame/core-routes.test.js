@@ -5,6 +5,7 @@ import { createTunnelAuth } from '../tunnels/tunnel-auth.js';
 import { registerAuthAndAccessRoutes, registerCommonRequestMiddleware, registerHttpResponseDiagnostics, registerServerStatusRoutes, registerSettingsUtilityRoutes } from './core-routes.js';
 import { createServerDiagnosticJournal } from '../diagnostics/server-journal.js';
 import { createUiAuth } from '../ui-auth/ui-auth.js';
+import { consumeRelayProof, relayProofHeaders } from '../relay/provenance.js';
 
 describe('core-routes', () => {
   it('captures the final response status, including missing routes and parser errors, without request data', async () => {
@@ -77,8 +78,12 @@ describe('core-routes', () => {
     expect(requireAuth).not.toHaveBeenCalled();
   });
 
-  it('rejects diagnostics forwarded by the private relay over loopback', async () => {
+  it('rejects proven relay diagnostics and ignores a forged relay header', async () => {
     const app = express();
+    app.use((req, _res, next) => {
+      consumeRelayProof(req);
+      next();
+    });
     const requireAuth = vi.fn((_req, _res, next) => next());
     registerServerStatusRoutes(app, {
       express,
@@ -87,8 +92,12 @@ describe('core-routes', () => {
       tunnelAuthController: { classifyRequestScope: () => 'local' },
       uiAuthController: { requireAuth },
     });
-    await request(app).get('/api/diagnostics/local-files').set('x-pialo-relay-connection', 'conn-1').expect(403);
+
+    await request(app).get('/api/diagnostics/local-files').set(relayProofHeaders()).expect(403);
     expect(requireAuth).not.toHaveBeenCalled();
+
+    await request(app).get('/api/diagnostics/local-files').set('x-pialo-relay-connection', 'conn-1').expect(200);
+    expect(requireAuth).toHaveBeenCalledTimes(1);
   });
 
   afterEach(() => {

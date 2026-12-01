@@ -35,6 +35,90 @@ const record = (overrides = {}) => ({
   },
 });
 
+describe('clearing descendant pushes when a parent session is viewed', () => {
+  const entryOf = (tag, sessionId, nid, native = true) => [tag, { sessionId, cause: 'i1', native, nid }];
+  const openEntry = (sessionId, nid, native = true) => entryOf(`input-${sessionId}-i1`, sessionId, nid, native);
+
+  it('clears the parent and every descendant at view time and keeps unrelated sessions', async () => {
+    const write = vi.fn(async () => {});
+    const openPushTagsStore = {
+      read: async () => ({
+        open: [
+          openEntry('ses_parent', '11'),
+          openEntry('ses_child', '12'),
+          openEntry('ses_grand', '13', false),
+          openEntry('ses_other', '14'),
+        ],
+      }),
+      write,
+    };
+    const clearApnsNotifications = vi.fn(async () => {});
+    const listSessionDescendants = vi.fn(async (sessionId) => (sessionId === 'ses_parent' ? ['ses_child', 'ses_grand'] : []));
+    const { runtime } = createRuntime({ openPushTagsStore, clearApnsNotifications, listSessionDescendants });
+
+    await runtime.clearSessionPushNotifications('ses_parent', { viewed: true });
+
+    await vi.waitFor(() => expect(clearApnsNotifications.mock.calls.flatMap(([request]) => request.tags))
+      .toEqual(['input-ses_parent-i1@11', 'input-ses_child-i1@12']));
+    await vi.waitFor(() => expect(write.mock.calls.at(-1)?.[0].open).toEqual([
+      ['input-ses_other-i1', expect.objectContaining({ sessionId: 'ses_other', nid: '14' })],
+    ]));
+  });
+
+  it('keeps a newer descendant push delivered while descendants are resolved and remembers the phone clear', async () => {
+    const write = vi.fn(async () => {});
+    const openPushTagsStore = {
+      read: async () => ({ open: [entryOf('ready-ses_child', 'ses_child', '11')] }),
+      write,
+    };
+    const clearApnsNotifications = vi.fn(async () => {});
+    const onTagsCleared = vi.fn();
+    const descendants = Promise.withResolvers();
+    const listSessionDescendants = vi.fn(() => descendants.promise);
+    const { runtime, sendPushToAllUiSessions } = createRuntime({
+      openPushTagsStore, clearApnsNotifications, onTagsCleared, listSessionDescendants,
+    });
+
+    const viewing = runtime.clearSessionPushNotifications('ses_parent', { viewed: true });
+    await vi.waitFor(() => expect(listSessionDescendants).toHaveBeenCalled());
+
+    await runtime.handleSessionState({
+      sessionId: 'ses_child',
+      directory: '/work',
+      lastActivityAt: 1,
+      state: {
+        execution: 'idle', runId: 'run_child', completion: { completionId: 'ready_child', outcome: 'succeeded' },
+        completionUnread: true, needsInput: null, queuedCount: 0, backgroundWork: false,
+      },
+    });
+    const newId = sendPushToAllUiSessions.mock.calls[0][0].data.nid;
+    expect(Number(newId)).toBeGreaterThan(11);
+
+    descendants.resolve(['ses_child']);
+    await viewing;
+
+    await vi.waitFor(() => expect(clearApnsNotifications.mock.calls.flatMap(([request]) => request.tags))
+      .toEqual(['ready-ses_child@11']));
+    await vi.waitFor(() => {
+      const saved = write.mock.calls.at(-1)?.[0];
+      expect(saved.cleared).toContainEqual(['ready-ses_child', 'ready-ses_child@11']);
+      expect(saved.open).toContainEqual(['ready-ses_child', expect.objectContaining({ sessionId: 'ses_child', nid: newId })]);
+    });
+    expect(onTagsCleared).not.toHaveBeenCalled();
+  });
+
+  it('treats a failed descendant lookup as no descendants instead of failing the view', async () => {
+    const write = vi.fn(async () => {});
+    const { runtime } = createRuntime({
+      openPushTagsStore: { read: async () => ({ open: [openEntry('ses_child', '11')] }), write },
+      listSessionDescendants: async () => { throw new Error('host unavailable'); },
+    });
+
+    await expect(runtime.clearSessionPushNotifications('ses_parent', { viewed: true })).resolves.toBeUndefined();
+    expect(write).not.toHaveBeenCalled();
+  });
+});
+
 describe('Pi session state notifications', () => {
   it('sends one ready notification for a succeeded completion', async () => {
     const { runtime, emitDesktopNotification, broadcastUiNotification, sendPushToAllUiSessions } = createRuntime();

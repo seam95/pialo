@@ -7,7 +7,9 @@ import {
   buildSessionRetentionCandidates,
   inWorkKeepsSessions,
   isSessionKeptByUser,
+  readSessionRetentionUsage,
   RETENTION_INTERVAL_MS,
+  sessionRetentionCutoffTime,
   RETENTION_KEEP_RECENT,
   runSessionRetentionCleanup,
   useSessionRetentionRunStore,
@@ -17,6 +19,10 @@ import { useSessionPinnedStore } from '@/stores/useSessionPinnedStore';
 
 const EMPTY_SESSIONS: Session[] = [];
 type CleanupOptions = { autoRun?: boolean; enabled?: boolean };
+
+const isDue = (lastRunAt: number | null | undefined): boolean => !lastRunAt || Date.now() - lastRunAt >= RETENTION_INTERVAL_MS;
+
+const isVisible = (): boolean => typeof document === 'undefined' || document.visibilityState !== 'hidden';
 
 export const useSessionAutoCleanup = ({ autoRun = true, enabled = true }: CleanupOptions = {}) => {
   const currentSessionId = useSessionUIStore((state) => state.currentSessionId);
@@ -32,29 +38,60 @@ export const useSessionAutoCleanup = ({ autoRun = true, enabled = true }: Cleanu
   const isRunning = useSessionRetentionRunStore((state) => state.isRunning);
   const pinnedIds = useSessionPinnedStore((state) => state.ids);
   const workKeeps = useUIStore(inWorkKeepsSessions);
+  const startedRef = React.useRef(false);
 
   React.useEffect(() => {
     if (!needsGlobalSessions) return;
-    if (autoRun && autoDeleteLastRunAt && Date.now() - autoDeleteLastRunAt < RETENTION_INTERVAL_MS) return;
+    if (!isDue(autoDeleteLastRunAt)) return;
     void ensureGlobalSessionsLoaded();
-  }, [needsGlobalSessions, autoRun, autoDeleteLastRunAt]);
+  }, [needsGlobalSessions, autoDeleteLastRunAt]);
 
+  const runIfDue = React.useCallback((startup: boolean) => {
+    if (!enabled || !autoRun) return;
+    const settings = useUIStore.getState();
+    if (!settings.autoDeleteEnabled || settings.autoDeleteAfterDays < 1) return;
+    if (startup && startedRef.current) return;
+    if (useSessionUIStore.getState().isLoading) return;
+    if (useGlobalSessionsStore.getState().status !== 'ready') return;
+    if (useSessionRetentionRunStore.getState().isRunning) return;
+    if (!isVisible()) return;
+    if (!isDue(settings.autoDeleteLastRunAt)) return;
+    startedRef.current = true;
+    void runSessionRetentionCleanup().catch((error) => {
+      console.error('[SessionRetention] Cleanup failed', error);
+    });
+  }, [autoRun, enabled]);
+
+  React.useEffect(() => {
+    if (!needsGlobalSessions || status !== 'ready' || isLoading || isRunning) return;
+    runIfDue(true);
+  }, [isLoading, isRunning, needsGlobalSessions, runIfDue, status]);
+
+  React.useEffect(() => {
+    if (!enabled || !autoRun) return;
+    const onInteraction = () => runIfDue(false);
+    window.addEventListener('keydown', onInteraction, true);
+    window.addEventListener('pointerdown', onInteraction, true);
+    window.addEventListener('wheel', onInteraction, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener('keydown', onInteraction, true);
+      window.removeEventListener('pointerdown', onInteraction, true);
+      window.removeEventListener('wheel', onInteraction, true);
+    };
+  }, [autoRun, enabled, runIfDue]);
+
+  const cutoffTime = React.useMemo(
+    () => sessionRetentionCutoffTime({ usage: readSessionRetentionUsage(), cutoffDays: autoDeleteAfterDays }),
+    [autoDeleteAfterDays],
+  );
   const candidates = React.useMemo(() => buildSessionRetentionCandidates({
     sessions: [...activeSessions, ...archivedSessions],
     currentSessionId,
     cutoffDays: autoDeleteAfterDays,
     activeSessionIds,
     isKept: (session) => isSessionKeptByUser(session, pinnedIds, workKeeps),
-  }), [activeSessions, currentSessionId, autoDeleteAfterDays, activeSessionIds, pinnedIds, workKeeps]);
-
-  React.useEffect(() => {
-    if (!enabled || !autoRun || !autoDeleteEnabled || autoDeleteAfterDays <= 0
-      || isLoading || status !== 'ready' || isRunning) return;
-    if (autoDeleteLastRunAt && Date.now() - autoDeleteLastRunAt < RETENTION_INTERVAL_MS) return;
-    void runSessionRetentionCleanup().catch((error) => {
-      console.error('[SessionRetention] Cleanup failed', error);
-    });
-  }, [enabled, autoRun, autoDeleteEnabled, autoDeleteAfterDays, isLoading, status, isRunning, autoDeleteLastRunAt]);
+    cutoffTime,
+  }), [activeSessions, currentSessionId, autoDeleteAfterDays, activeSessionIds, pinnedIds, workKeeps, cutoffTime]);
 
   return {
     candidates,

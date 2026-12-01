@@ -6,6 +6,7 @@ import { setStoredMobileKeyboardMode } from '@/lib/mobileKeyboardMode';
 import { runtimeFetch } from '@/lib/runtime-fetch';
 import { keysRejectedByEcho } from './settings/echoed-settings';
 import { getRuntimeKey, subscribeRuntimeEndpointChanged, subscribeRuntimeEndpointWillChange } from '@/lib/runtime-switch';
+import { activeAppearanceLocale } from '@/lib/settings/appearanceLocale';
 import { useSessionDisplayStore } from '@/stores/useSessionDisplayStore';
 import {
   applySettingsToStores,
@@ -16,6 +17,7 @@ import {
   SETTINGS_KEYS,
 } from '@/lib/settings/registry';
 import { SETTINGS_SURFACE_QUERY, getSettingsSurface } from '@/lib/settings/surface';
+import { publishSetAsideSettingsFiles, readSetAsideSettingsFiles } from '@/lib/settings/setAsideSettingsFiles';
 
 export const applyPersistedHomeDirectoryToWindow = (homeDirectory: string): void => {
   if (typeof window === 'undefined') {
@@ -71,7 +73,9 @@ const setOrRemoveLocalStorage = (key: string, value: string | null): void => {
 const persistRuntimeSettingsMirror = (settings: DesktopSettings, runtimeKey: string): void => {
   const mirror: DesktopSettings = {};
   for (const key of MIRRORED_KEYS) {
-    if (settings[key] !== undefined) Object.assign(mirror, { [key]: settings[key] });
+    if (settings[key] === undefined) continue;
+    if (key === 'locale' && settings.locale !== activeAppearanceLocale()) continue;
+    Object.assign(mirror, { [key]: settings[key] });
   }
   localStorage.setItem(getRuntimeSettingsMirrorStorageKey(runtimeKey), JSON.stringify(mirror));
 
@@ -509,6 +513,7 @@ const fetchWebSettings = async (context = captureSettingsRuntimeContext()): Prom
         }
         const data = await response.json().catch(() => null);
         if (!isSettingsRuntimeContextCurrent(context)) return null;
+        publishSetAsideSettingsFiles(readSetAsideSettingsFiles(data));
         const settings = sanitizeWebSettings(data);
         return commitRead(settings);
       } catch (error) {

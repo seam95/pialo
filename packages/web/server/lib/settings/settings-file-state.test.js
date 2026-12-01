@@ -1,0 +1,89 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { createSettingsFileState } from './settings-file-state.js';
+
+const roots = [];
+afterEach(async () => {
+  for (const root of roots.splice(0)) await fs.rm(root, { recursive: true, force: true });
+});
+
+const setup = async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pialo-settings-state-'));
+  roots.push(root);
+  const setAside = [];
+  const state = createSettingsFileState({
+    fsPromises: fs,
+    path,
+    crypto,
+    now: () => Date.parse('2026-05-06T07:08:09.000Z'),
+    onSetAside: (name) => setAside.push(name),
+  });
+  return { root, state, setAside };
+};
+
+describe('settings file state', () => {
+  it('returns the parsed document with a revision', async () => {
+    const { root, state } = await setup();
+    const file = path.join(root, 'settings.json');
+    await fs.writeFile(file, '{"theme":"dark"}');
+
+    const read = await state.read(file);
+
+    expect(read.status).toBe('ok');
+    expect(read.status === 'ok' ? read.document : null).toEqual({ theme: 'dark' });
+    expect(read.revision.exists).toBe(true);
+    expect(read.revision.size).toBeGreaterThan(0);
+    expect(read.revision.hash).toHaveLength(64);
+    expect(state.setAsideFiles()).toEqual([]);
+  });
+
+  it('reports a missing file without creating one', async () => {
+    const { root, state } = await setup();
+
+    const read = await state.read(path.join(root, 'settings.json'));
+
+    expect(read.status).toBe('missing');
+    expect(read.revision.exists).toBe(false);
+    await expect(fs.stat(path.join(root, 'settings.json'))).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('reports non-empty invalid JSON without touching the file', async () => {
+    const { root, state } = await setup();
+    const file = path.join(root, 'settings.json');
+    await fs.writeFile(file, '{ not json');
+
+    const read = await state.read(file);
+
+    expect(read.status).toBe('invalid');
+    expect(await fs.readFile(file, 'utf8')).toBe('{ not json');
+    expect(state.setAsideFiles()).toEqual([]);
+  });
+
+  it('sets a NUL-filled file aside and reports it missing', async () => {
+    const { root, state, setAside } = await setup();
+    const file = path.join(root, 'preferences.json');
+    await fs.writeFile(file, Buffer.alloc(64));
+
+    const read = await state.read(file);
+
+    expect(read.status).toBe('missing');
+    const damaged = await fs.readdir(root);
+    expect(damaged).toEqual(['preferences.json.damaged-2026-05-06T07-08-09-000Z']);
+    expect(setAside).toEqual(['preferences.json.damaged-2026-05-06T07-08-09-000Z']);
+    expect(state.setAsideFiles()).toEqual(['preferences.json.damaged-2026-05-06T07-08-09-000Z']);
+    expect(state.setAsideFiles()).toEqual([]);
+  });
+
+  it('sets a whitespace-only file aside', async () => {
+    const { root, state } = await setup();
+    const file = path.join(root, 'settings.json');
+    await fs.writeFile(file, ' \n\t\0 ');
+
+    expect((await state.read(file)).status).toBe('missing');
+    expect((await fs.readdir(root)).some((name) => name.startsWith('settings.json.damaged-'))).toBe(true);
+  });
+});

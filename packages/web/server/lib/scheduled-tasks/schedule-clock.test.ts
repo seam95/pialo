@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 
 import type { ScheduledTask, ScheduledTaskSchedule } from '../projects/contracts.js';
-import { computeNextRunAt, reconcileNextRunAt } from './schedule-clock.js';
+import { computeNextRunAt, reconcileNextRunAt, sameSchedule, TASK_DUE_SLACK_MS, unstartedRunAt } from './schedule-clock.js';
 
 const task = (schedule: ScheduledTaskSchedule, enabled = true, nextRunAt?: number): Pick<ScheduledTask, 'enabled' | 'schedule' | 'state'> => {
   const state: ScheduledTask['state'] = {
@@ -112,5 +112,55 @@ describe('schedule clock', () => {
     expect(reconcileNextRunAt(task(schedule, true, Date.UTC(2026, 0, 1, 9, 0)), now))
       .toBe(Date.UTC(2026, 0, 2, 9, 0));
     expect(reconcileNextRunAt(task(schedule, false), now)).toBeUndefined();
+  });
+});
+
+describe('schedule comparison', () => {
+  test('compares schedules independent of time and weekday order', () => {
+    expect(sameSchedule(
+      { kind: 'daily', times: ['09:00', '18:00'], timezone: 'UTC' },
+      { kind: 'daily', times: ['18:00', '09:00'], timezone: 'UTC' },
+    )).toBe(true);
+    expect(sameSchedule(
+      { kind: 'weekly', times: ['09:00'], weekdays: [5, 1], timezone: 'UTC' },
+      { kind: 'weekly', times: ['09:00'], weekdays: [1, 5], timezone: 'UTC' },
+    )).toBe(true);
+    expect(sameSchedule(
+      { kind: 'once', date: '2026-05-06', time: '09:00', timezone: 'UTC' },
+      { kind: 'once', date: '2026-05-07', time: '09:00', timezone: 'UTC' },
+    )).toBe(false);
+    expect(sameSchedule(
+      { kind: 'cron', cron: '0 9 * * *', timezone: 'UTC' },
+      { kind: 'cron', cron: '0 8 * * *', timezone: 'UTC' },
+    )).toBe(false);
+  });
+
+  test('exposes a due slack window for late runs', () => {
+    expect(TASK_DUE_SLACK_MS).toBe(5 * 60_000);
+  });
+
+  test('reports a due once-only run that has not started', () => {
+    const task = {
+      enabled: true,
+      schedule: { kind: 'once' as const, date: '2026-05-06', time: '09:00', timezone: 'UTC' },
+      state: { createdAt: 0, updatedAt: 0, lastStatus: 'idle' as const },
+    };
+    const due = Date.parse('2026-05-06T09:00:00.000Z');
+
+    expect(unstartedRunAt(task, due - 1)).toBeUndefined();
+    expect(unstartedRunAt(task, due + 1)).toBe(due);
+    expect(unstartedRunAt({
+      ...task,
+      state: { ...task.state, lastRunAt: due + 5 },
+    }, due + 10)).toBeUndefined();
+    expect(unstartedRunAt({
+      ...task,
+      state: { ...task.state, lastScheduledFor: due },
+    }, due + 10)).toBeUndefined();
+    expect(unstartedRunAt({
+      ...task,
+      // SAFETY: the check only asks whether any run claim is present.
+      state: { ...task.state, runClaim: { id: 'claim' } as never },
+    }, due + 10)).toBeUndefined();
   });
 });

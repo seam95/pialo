@@ -13,7 +13,7 @@ import updaterPkg from 'electron-updater';
 import { z } from 'zod';
 import { ElectronSshManager } from './ssh-manager.mjs';
 import { collectLocalFileDiagnostics, collectSshBufferDiagnostics } from '@pialo/web/server/lib/diagnostics/local-files.js';
-import { replaceFileWithRetry } from './windows-file-replace.mjs';
+import { writeFileAtomicWithRetry } from './windows-file-replace.mjs';
 import { COMMANDS_SAFE_FOR_REMOTE, createLocalSender } from './local-sender.mjs';
 import { createRendererDiagnosticsHost } from './renderer-diagnostics-host.mjs';
 import { persistMainWindowState } from './window-state.mjs';
@@ -28,6 +28,7 @@ import { describeStartupEnvironmentOverrides, resolveStartupUrlProbePlan } from 
 import { clearAppCache } from './app-cache.mjs';
 import { hideWindow, isWindowHidePending, showWindow } from './window-hide.mjs';
 import { parseExternalUrl } from './external-url-policy.mjs';
+import { createWindowNavigationGuards } from './window-navigation-guards.mjs';
 import { shouldBlockPreviewFrameNavigation } from './preview-frame-navigation.mjs';
 import {
   BACKGROUND_START_ARG,
@@ -48,6 +49,7 @@ import {
   macosMajorVersion,
   readLoginItemSettings,
   readSettingsRoot,
+  readSettingsRootStrict,
   readPreferredLocale,
   readThemeSource,
   resolveMainWindowBounds,
@@ -79,7 +81,7 @@ import { settleMainProcessCompileCache } from './compile-cache.mjs';
 import { probeDirectHostWithRetry } from './host-probe-policy.mjs';
 import { probeElectronHostWithDeadline } from './electron-host-probe.mjs';
 import { requestRemoteHostUpdate } from './remote-host-update.mjs';
-import { assertUpdaterCapability, readLinuxPackageType } from './updater-capability.mjs';
+import { assertMacUpdaterWritable, assertUpdaterCapability, readLinuxPackageType } from './updater-capability.mjs';
 import { relaunchAfterExit } from './linux-relaunch.mjs';
 import { installLinuxPackage } from './linux-package-install.mjs';
 import { checkForDesktopUpdate, downloadPendingDesktopUpdate, markDesktopUpdateDownloaded } from './updater-check.mjs';
@@ -114,6 +116,7 @@ import { parsePairingDeepLink } from './pairing-deep-link.mjs';
 import { attachRendererRecovery, takeSafeStart } from './renderer-recovery.mjs';
 import { createLoadFailureWarningFilter } from './load-failure-warnings.mjs';
 import { mintOutsideFileGrant } from '@pialo/web/server/lib/fs/routes.js';
+import { openWindowsShellTarget } from '@pialo/web/server/lib/fs/windows-shell-open.js';
 import { fetchUpdateNotes } from '@pialo/web/server/lib/changelog/update-notes.js';
 import { compareVersions } from '@pialo/web/server/lib/version-order.js';
 import { applyConnectAttemptTimeout } from '@pialo/web/server/lib/network-defaults.js';
@@ -578,25 +581,13 @@ const sshManager = new ElectronSshManager({
 });
 
 const writeJsonFile = async (filePath, data) => {
-  const directory = path.dirname(filePath);
-  const created = await fsp.mkdir(directory, { recursive: true, mode: 0o700 });
-  if (created && process.platform !== 'win32') await fsp.chmod(directory, 0o700);
-  const tmp = `${filePath}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  try {
-    await fsp.writeFile(tmp, JSON.stringify(data, null, 2), { encoding: 'utf8', mode: 0o600 });
-    if (process.platform !== 'win32') await fsp.chmod(tmp, 0o600);
-    await replaceFileWithRetry(tmp, filePath);
-    if (process.platform !== 'win32') await fsp.chmod(filePath, 0o600);
-  } catch (error) {
-    await fsp.rm(tmp, { force: true }).catch(() => {});
-    throw error;
-  }
+  await writeFileAtomicWithRetry(filePath, JSON.stringify(data, null, 2));
 };
 
 let settingsMutationChain = Promise.resolve();
 const mutateSettingsRoot = (mutator) => {
   const next = settingsMutationChain.then(async () => {
-    const current = readSettingsRoot();
+    const current = readSettingsRootStrict();
     const result = await mutator(current);
     const nextRoot = result ?? current;
     await writeJsonFile(settingsFilePath(), nextRoot);
@@ -1938,27 +1929,16 @@ const createBrowserWindow = ({ label, restoreGeometry, url, runtimeConfig = {}, 
     }
   };
 
-  browserWindow.webContents.setWindowOpenHandler(({ url }) => {
-    const host = findConfiguredHostForUrl(url);
-    if (host) {
-      void openHostWindow(host, sessionRouteFromUrl(url), { reuseOpenWindow: true }).catch((error) => {
-        log.warn('[electron] failed to open host window from link:', error);
-      });
-      return { action: 'deny' };
-    }
-    if (isAllowedNavigationUrl(url, { includeHosts: false })) {
-      const route = sessionRouteFromUrl(url);
-      if (route) emitToWindow(browserWindow, 'pialo:open-session', route);
-      return { action: 'deny' };
-    }
-    void shell.openExternal(url).catch(() => {});
-    return { action: 'deny' };
-  });
-
-  browserWindow.webContents.on('will-navigate', (event, url) => {
-    if (isAllowedNavigationUrl(url)) return;
-    event.preventDefault();
-    void shell.openExternal(url).catch(() => {});
+  createWindowNavigationGuards({
+    webContents: browserWindow.webContents,
+    isAllowedNavigationUrl,
+    openExternal: (url) => shell.openExternal(url),
+    resolveHost: findConfiguredHostForUrl,
+    openHostWindow: (host, route) => openHostWindow(host, route, { reuseOpenWindow: true }).catch((error) => {
+      log.warn('[electron] failed to open host window from link:', error);
+    }),
+    routeFromUrl: sessionRouteFromUrl,
+    emitSessionRoute: (route) => emitToWindow(browserWindow, 'pialo:open-session', route),
   });
 
   browserWindow.webContents.on('will-frame-navigate', (details) => {
@@ -3191,8 +3171,7 @@ const handleInvoke = async (browserWindow, command, args = {}, senderFrame = nul
       const validated = await validateLocalPath(projectPath, 'Project path');
       if (process.platform === 'win32') {
         if (appId === 'finder') {
-          const error = await shell.openPath(validated.path);
-          if (error) throw new Error(error);
+          await openWindowsShellTarget({ targetPath: validated.path, mode: 'open', spawn });
           return null;
         }
         await runSpecChain(await buildWindowsOpenProjectSpecs({ projectPath: validated.path, appId, appName }), appName);
@@ -3226,7 +3205,7 @@ const handleInvoke = async (browserWindow, command, args = {}, senderFrame = nul
       const validated = await validateLocalPath(filePath, 'File path');
       if (process.platform === 'win32') {
         if (appId === 'finder') {
-          shell.showItemInFolder(validated.path);
+          await openWindowsShellTarget({ targetPath: validated.path, mode: 'reveal', spawn });
           return null;
         }
         await runSpecChain(await buildWindowsOpenFileSpecs({ filePath: validated.path, appId, appName }), appName);
@@ -3521,11 +3500,9 @@ const handleInvoke = async (browserWindow, command, args = {}, senderFrame = nul
       const applyUpdate = Boolean(state.pendingUpdate?.downloaded && app.isPackaged && !state.updaterDisabled);
       if (applyUpdate) assertUpdaterCapability({ packaged: app.isPackaged });
       log.info(`[electron] desktop_restart applyUpdate=${applyUpdate} packaged=${app.isPackaged}`);
-      if (applyUpdate && process.platform === 'darwin' && typeof app.isInApplicationsFolder === 'function') {
+      if (applyUpdate && process.platform === 'darwin') {
         try {
-          if (!app.isInApplicationsFolder()) {
-            throw new Error('Desktop update requires Pialo.app to be installed in /Applications');
-          }
+          assertMacUpdaterWritable({ packaged: app.isPackaged });
         } catch (error) {
           log.warn('[electron] desktop_restart blocked', error);
           throw error;

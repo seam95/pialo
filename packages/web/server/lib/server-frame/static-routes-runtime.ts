@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { registerPwaManifestRoute } from '../appearance/pwa-manifest-routes.js';
 import type { PwaManifestDependencies } from '../appearance/pwa-manifest-routes.js';
 import type { Application, ExpressFactory } from '../shared/http-contracts.js';
@@ -5,7 +6,7 @@ import { isString } from '../shared/object-guards.js';
 import { webPackagePaths } from '../web-package-paths.js';
 
 export interface StaticRoutesDependencies extends PwaManifestDependencies {
-  fs: Pick<typeof import('node:fs'), 'existsSync'>;
+  fs: Pick<typeof import('node:fs'), 'existsSync' | 'readFileSync'>;
   path: Pick<typeof import('node:path'), 'resolve' | 'join' | 'sep'>;
   process: Pick<NodeJS.Process, 'platform' | 'env'>;
   express: Pick<ExpressFactory, 'static'>;
@@ -38,6 +39,31 @@ export const createStaticRoutesRuntime = (dependencies: StaticRoutesDependencies
 
     if (fs.existsSync(distPath)) {
       console.log(`Serving static files from ${distPath}`);
+      const htmlEntries = new Map([
+        ['/', 'index.html'],
+        ['/index.html', 'index.html'],
+        ['/mobile.html', 'mobile.html'],
+      ]);
+      app.use((req, res, next) => {
+        if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+        const entry = htmlEntries.get(String(req.path || ''));
+        if (!entry) return next();
+        let bytes;
+        try {
+          bytes = fs.readFileSync(path.join(distPath, entry));
+        } catch {
+          return next();
+        }
+        const etag = `"${createHash('sha256').update(bytes).digest('base64url').slice(0, 32)}"`;
+        res.setHeader('ETag', etag);
+        res.setHeader('Cache-Control', 'no-cache');
+        const inm = req.headers['if-none-match'];
+        if (isString(inm) && inm.split(',').map((value) => value.trim()).includes(etag)) {
+          res.status(304).end();
+          return;
+        }
+        res.type('text/html').send(bytes);
+      });
       const hashedAssetsPrefix = path.join(distPath, 'assets') + path.sep;
       app.use(express.static(distPath, {
         setHeaders(res, filePath) {

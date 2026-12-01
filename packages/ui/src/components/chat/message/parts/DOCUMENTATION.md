@@ -352,3 +352,21 @@ descriptions, diffs, output and shell completion, including
 depends on a live session belongs in a dev instance: open a shell, a
 background command, a subagent and a long diff, then inspect the row collapsed
 and expanded.
+
+
+## Render-page images, loading and the sandbox storage shim
+
+### Ownership
+
+`renderPageImages.ts` finds local image paths in a rendered page and owns the shared read budget. `useRenderPageHtml.ts` turns the paths into data URLs and decides what is cached. `HtmlRenderFrame.tsx` draws the waiting state. `lib/sandboxStorage.ts` owns the memory-storage shim injected into sandboxed pages.
+
+### Invariants
+
+- One 30 second budget covers the image grant and every local image read. When it expires, the page draws with the images that arrived; a page whose reads return nothing draws its original HTML. A timed-out or empty result is not remembered, so scrolling back retries.
+- The reserved page height shows the loading label while the frame waits, and the full-screen action is absent until the page is ready.
+- The storage shim script is injected before the page's own scripts and never when the page already has working storage. The iframe sandbox attributes are unchanged and never gain `allow-same-origin`.
+- `packages/web/server/lib/fs/preview-bridge.ts` carries a byte-identical copy of the script; its test compares it against the UI source.
+
+### Why the shim ships twice
+
+The chat renderer builds a `srcDoc` in the UI process, while the preview bridge answers a server route. Sharing a module across the process boundary would put UI code into the server bundle, so the copy is checked by a test instead.

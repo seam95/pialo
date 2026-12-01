@@ -380,7 +380,7 @@ The payload budget reserves batch-envelope overhead so a single frame always fit
 
 ### Why rebuild loopback headers and not forward transport framing
 
-Hop-by-hop headers and content lengths describe the original transport, so loopback fetch computes its own framing and the tunnel strips obsolete response framing and encoding headers. The host supplies the actual loopback origin because browser-generated origins are unavailable to the tunnel client, custom-scheme WKWebViews can report empty or `null` origins, and an originless WebSocket upgrade fails the server's origin check; the tunneled client credential still supplies authentication.
+The tunnel stamps `x-pialo-relay-connection` as connection metadata and adds the process-local `x-pialo-relay-proof` to every loopback HTTP request and WebSocket dial. The server consumes the proof in a prepended listener before routing and records the request as relay-carried; a header supplied by any other client is removed and grants nothing. Hop-by-hop headers and content lengths describe the original transport, so loopback fetch computes its own framing and the tunnel strips obsolete response framing and encoding headers. The host supplies the actual loopback origin because browser-generated origins are unavailable to the tunnel client, custom-scheme WKWebViews can report empty or `null` origins, and an originless WebSocket upgrade fails the server's origin check; the tunneled client credential still supplies authentication.
 
 ### Why settle buffered-body waits and resume paused WebSockets during teardown
 

@@ -24,7 +24,7 @@ export interface RealtimeProxyOptions {
     ensureSessionToken?: (req: IncomingMessage, res: SessionResponse | null) => string | null | Promise<string | null>;
   } | null;
   getTunnelAuthController?: () => WsUpgradeTunnelAuth | null;
-  isRequestOriginAllowed?: (req: SecurityRequest) => boolean | Promise<boolean>;
+  isRequestOriginAllowed?: (req: SecurityRequest) => Promise<boolean>;
 }
 
 const isHeaderString = (value: unknown): value is string => typeof value === 'string';

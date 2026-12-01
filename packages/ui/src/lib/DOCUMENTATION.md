@@ -6,6 +6,8 @@
 
 ## Invariants
 
+- 同源隧道会话（存在 tunnel-session cookie 且页面为 http/https）下，终端 WebSocket 直接使用 cookie 建连，URL 中不再追加 `pl_url_token`。
+
 - An explicit stamp or `?surface=` override wins over the heuristic, and an override stops the resize watcher.
 - Rotating a phone never changes its surface, so it never reloads the document.
 - Tablets and fine-pointer touch desktops follow the viewport width: a coarse-pointer tablet is mobile up to 768 CSS px wide, so rotating it can still reload into the other shell.
@@ -167,3 +169,12 @@ The library owns shared session metadata readers, runtime transport and credenti
 ### Why candidate and asset reads bypass the runtime bridge
 
 Pairing and connection checks address a server before selecting it. Routing them through the active runtime could redeem a secret on the wrong server or attach that runtime's credentials. Bundled assets belong to the local UI build, while external and data/blob URLs retain their own destination. `fetchBypassingRuntimeBridge` preserves these requests without active-runtime URL rewriting or auth injection.
+
+
+### Why the sandbox storage shim is a string
+
+A sandboxed page needs `localStorage`, `sessionStorage` and `document.cookie` before its own scripts run, and the only place that can install them is inside the page. The shim is a self-contained script string injected into the head; it replaces storage only when the origin blocks it and leaves working storage alone.
+
+### Why export fonts get their own deadline
+
+`prepareExportFontCss` waits for the document's font faces and collects only the used `@font-face` rules. The screenshot proceeds with whatever is ready when the deadline passes, so a font CDN that never answers cannot hold the download.

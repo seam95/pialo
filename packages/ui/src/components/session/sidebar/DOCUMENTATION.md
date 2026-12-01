@@ -1658,3 +1658,14 @@ already decided by the text (`attachmentsToSend`, which also covers inline
 comment screenshots), and the draft now stores exactly that set: removing the
 citation with all the text discards the draft, and removing it beside other
 text stores the text without the file.
+
+## Nested folders
+
+### Invariants
+
+- A child folder's row sits one indentation level deeper than its parent folder's row. Its sessions and worktrees take the row's depth plus one.
+- A folder row shows its own name. The parent path is not printed beside it.
+
+### Why the depth comes from the folder tree
+
+The row model renders folders before their children, so passing the parent's depth down the recursion keeps every row's indent in one place. Building the label from the parent name made a deep tree read as a path instead of a tree, and duplicated a name the row above already shows.

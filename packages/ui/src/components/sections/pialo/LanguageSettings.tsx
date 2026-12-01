@@ -15,16 +15,18 @@ import {
 } from '@/components/sections/shared/SettingsSection';
 import { useI18n } from '@/lib/i18n';
 import { updateDesktopSettings } from '@/lib/persistence';
+import { applyAppearanceLocale } from '@/lib/settings/appearanceLocale';
 
 export const LanguageSettings: React.FC = () => {
-  const { locale, locales, setLocale, label, t } = useI18n();
+  const { locale, locales, label, t } = useI18n();
 
   const handleLocaleChange = React.useCallback((value: string) => {
     const next = locales.find((candidate) => candidate === value);
     if (!next) return;
-    setLocale(next);
-    void updateDesktopSettings({ locale: next });
-  }, [locales, setLocale]);
+    void applyAppearanceLocale(next).then((applied) => {
+      if (applied) void updateDesktopSettings({ locale: next });
+    });
+  }, [locales]);
 
   return (
     <SettingsSection title={t('settings.pialo.visual.section.localization')}>

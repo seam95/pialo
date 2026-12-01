@@ -54,6 +54,22 @@ const resolveProjectFromWorktreeDirectory = (
   return null;
 };
 
+const resolveIntegrateCheckoutProject = (
+  projects: readonly ProjectEntry[],
+  directory: string | null,
+): ProjectEntry | null => {
+  const nd = normalizeProjectPath(directory);
+  if (!nd) return null;
+  let best: ProjectEntry | null = null;
+  for (const project of projects) {
+    const pp = normalizeProjectPath(project.path)?.replace(/\/+$/, '') ?? '';
+    if (!pp) continue;
+    if (!nd.startsWith(`${pp}-pialo-integrate-`)) continue;
+    if (!best || pp.length > (normalizeProjectPath(best.path)?.replace(/\/+$/, '').length ?? 0)) best = project;
+  }
+  return best;
+};
+
 export const resolveProjectForSessionDirectory = (
   projects: readonly ProjectEntry[],
   availableWorktreesByProject: ReadonlyMap<string, readonly WorktreeMetadata[]>,
@@ -61,8 +77,16 @@ export const resolveProjectForSessionDirectory = (
   _spaceProjectDirectory?: string | null,
 ): ProjectEntry | null => {
   const directProject = resolveProjectForDirectory(projects, directory);
+  const integrateProject = resolveIntegrateCheckoutProject(projects, directory);
+  if (integrateProject) {
+    const integrateLen = normalizeProjectPath(integrateProject.path)?.length ?? 0;
+    const directLen = directProject ? (normalizeProjectPath(directProject.path)?.length ?? 0) : -1;
+    if (integrateLen > directLen) return integrateProject;
+  }
+  if (!directProject) {
+    return resolveProjectFromWorktreeDirectory(projects, availableWorktreesByProject, directory)?.project ?? null;
+  }
   const worktreeResolution = resolveProjectFromWorktreeDirectory(projects, availableWorktreesByProject, directory);
-  if (!directProject) return worktreeResolution?.project ?? null;
   if (!worktreeResolution) return directProject;
 
   const directPathLength = normalizeProjectPath(directProject.path)?.length ?? 0;

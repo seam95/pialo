@@ -53,7 +53,7 @@ class ComposerViewHarness {
         return line.from + Math.min(line.length, Math.round(x / 10));
     }
 
-    mouseDown(target: Node, clientX = 10, clientY = 20): void {
+    mouseDown(target: unknown, clientX = 10, clientY = 20): void {
         handleComposerHostMouseDown(this as unknown as EditorView, {
             target,
             clientX,
@@ -129,4 +129,15 @@ describe('composer host mouse down', () => {
         expect(readOnlyView.prevented).toBe(false);
         expect(readOnlyView.contentActive).toBe(false);
     });
+});
+
+test('ignores a click on the overlay scrollbar thumb', () => {
+    const harness = new ComposerViewHarness();
+    const thumb = { closest: (selector: string) => selector === '[data-overlay-scrollbar-thumb]' ? thumb : null };
+    const prevented = false;
+
+    harness.mouseDown(thumb, 0, 0);
+
+    expect(prevented).toBe(false);
+    expect(harness.position).toBe(2);
 });

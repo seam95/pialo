@@ -16,6 +16,10 @@ import { primaryWorktreeRootFromGitDir, unsupportedRepositoryRootReason } from '
 import { resolveSshAuthSock } from './ssh-auth-sock.js';
 import { randomUUID } from 'crypto';
 import { worktreeBootstrapFailureMessage } from './worktree-bootstrap-storage.js';
+import { createWorktreeListMemory } from './worktree-registry.js';
+import { createRemoteRefRefresher } from './refresh-remote-ref.js';
+import { readIntegrateCheckoutMarker } from './integrate-checkouts.js';
+import { provideIntegrateGitPort } from './integrate-git-port.js';
 import type { SimpleGit, BranchSummary, FileStatusResult, RemoteWithRefs } from 'simple-git';
 import type { ChildProcess } from 'node:child_process';
 import type { Readable } from 'node:stream';
@@ -24,7 +28,7 @@ import type {
   WorktreeEntry, WorktreeBootstrapState, BootstrapStore, BootstrapOptions,
   WorktreeCreateInput, WorktreeServerOptions, WorktreeCandidate, WorktreeProjectContext,
   WorktreeCreateResult, UpstreamConfiguration, WorktreeBootstrapTask, WorktreeRemovalInput,
-  WorktreeArchiveInput, IntegratePlanInput, IntegrateStateInput, DiffOptions, CommitDiffOptions, RangeOptions,
+  WorktreeArchiveInput, DiffOptions, CommitDiffOptions, RangeOptions,
   RepositoryGitContext, GitFileContext, DiffStats, WorktreeTopologyEntry, WorktreeTopologyEvent,
   StartCommandResult, StartCommandOptions, BranchStart, SnapshotOptions, LogOptions,
   HunkAction, PathDiffResult, CommitFile, RepositoryGitPaths, ErrorFields,
@@ -641,7 +645,7 @@ const readGitEntryMode = async (repoRoot: string, args: string[], repoPath: stri
   return null;
 };
 
-const resolveGitFileContext = async (directoryPath: string, git: SimpleGit, filePath: string | undefined, repoRootOverride: string | null = null) => {
+const resolveGitFileContext = async (directoryPath: string, git: SimpleGit, filePath: string | undefined, repoRootOverride: string | null = null, { allowDirectory = false }: { allowDirectory?: boolean } = {}) => {
   if (filePath === undefined) throw new TypeError('Git file path is required');
   const repoRoot = repoRootOverride || await resolveGitRepositoryRoot(directoryPath, git);
   const candidates = Array.from(new Set([
@@ -676,6 +680,14 @@ const resolveGitFileContext = async (directoryPath: string, git: SimpleGit, file
     if (worktreeEntry?.isDirectory()) {
       if (await fsp.lstat(path.join(absolutePath, '.git')).then(() => true, () => false)) {
         nestedRepository = true;
+      } else if (allowDirectory) {
+        return {
+          absolutePath,
+          repoPath,
+          repoRoot,
+          isSymbolicLink: false,
+          isSubmodule: false,
+        };
       } else {
         untrackedDirectory = true;
       }
@@ -1495,324 +1507,31 @@ const trimGitLines = (value: string) => String(value || '')
   .map((line) => line.trim())
   .filter(Boolean);
 
+const runGitOk = (result: GitCommandResult) => Boolean(result?.success);
 const gitStdoutText = (result: GitCommandResult) => String(result?.stdout || '').trim();
 const gitStderrText = (result: GitCommandResult) => String(result?.stderr || result?.message || '').trim();
 
-const normalizeIntegrateBranch = <Value>(value: Value, fieldName: string) => {
-  const branch = String(value || '').trim();
-  if (!branch) {
-    throw new Error(`${fieldName} is required`);
-  }
-  if (branch.startsWith('-') || branch.includes('\0')) {
-    throw new Error(`Invalid ${fieldName}`);
-  }
-  return branch;
-};
-
-const normalizeIntegrateSha = <Value>(value: Value) => {
-  const sha = String(value || '').trim();
-  if (!/^[0-9a-fA-F]{4,64}$/.test(sha)) {
-    throw new Error('Invalid commit SHA');
-  }
-  return sha;
-};
-
-const normalizeIntegratePath = <Value>(value: Value, fieldName: string) => {
-  const target = value === undefined ? value : normalizeDirectoryPath(value);
-  if (!target || !isPrimitiveString(target)) {
-    throw new Error(`${fieldName} is required`);
-  }
-  return path.resolve(target);
-};
-
-const runGitOk = (result: GitCommandResult) => Boolean(result?.success);
-
-const listGitWorktreesForIntegrate = async (repoRoot: string) => {
-  const out = await runGitCommandOrThrow(repoRoot, ['worktree', 'list', '--porcelain'], 'Failed to list git worktrees');
-  const entries = [];
-  let current: { path: string; branchRef: string | null } | null = null;
-  for (const line of String(out.stdout || '').split(/\r?\n/)) {
-    if (line.startsWith('worktree ')) {
-      if (current) entries.push(current);
-      current = { path: line.slice('worktree '.length).trim(), branchRef: null };
-      continue;
-    }
-    if (!current) continue;
-    if (line.startsWith('branch ')) {
-      current.branchRef = line.slice('branch '.length).trim();
-    }
-  }
-  if (current) entries.push(current);
-  return entries.filter((entry) => Boolean(entry.path));
-};
-
-const ensureLocalIntegrateBranch = async (repoRoot: string, candidate: string) => {
-  const raw = normalizeIntegrateBranch(candidate, 'targetBranch');
-  if (raw === 'HEAD') {
-    return 'HEAD';
-  }
-
-  const hasLocal = await runGitCommand(repoRoot, ['show-ref', '--verify', '--quiet', `refs/heads/${raw}`]);
-  if (runGitOk(hasLocal)) {
-    return raw;
-  }
-
-  if (raw.startsWith('remotes/')) {
-    const remoteRef = raw.slice('remotes/'.length);
-    const parts = remoteRef.split('/');
-    const remote = normalizeIntegrateBranch(parts[0] || 'origin', 'remote');
-    const name = normalizeIntegrateBranch(parts.slice(1).join('/'), 'branch');
-    await runGitCommandOrThrow(repoRoot, ['branch', '--track', name, `${remote}/${name}`], 'Failed to track remote branch');
-    return name;
-  }
-
-  const remoteCheck = await runGitCommand(repoRoot, ['show-ref', '--verify', '--quiet', `refs/remotes/origin/${raw}`]);
-  if (runGitOk(remoteCheck)) {
-    await runGitCommandOrThrow(repoRoot, ['branch', '--track', raw, `origin/${raw}`], 'Failed to track remote branch');
-    return raw;
-  }
-
-  return raw;
-};
-
-export async function computeIntegratePlan(input: IntegratePlanInput = {}) {
-  const repoRoot = normalizeIntegratePath(input.repoRoot, 'repoRoot');
-  const sourceBranch = normalizeIntegrateBranch(input.sourceBranch, 'sourceBranch');
-  const targetBranchRaw = normalizeIntegrateBranch(input.targetBranch, 'targetBranch');
-  if (sourceBranch === 'HEAD' || targetBranchRaw === 'HEAD') {
-    return { repoRoot, sourceBranch, targetBranch: targetBranchRaw, commits: [] };
-  }
-
-  const targetBranch = await ensureLocalIntegrateBranch(repoRoot, targetBranchRaw);
-  const cherry = await runGitCommandOrThrow(repoRoot, ['cherry', targetBranch, sourceBranch], 'Failed to compute cherry commits');
-  const plus = new Set<string>();
-  for (const line of trimGitLines(cherry.stdout)) {
-    const match = line.match(/^\+\s+([0-9a-f]{7,40})\b/i);
-    if (match) {
-      plus.add(match[1] ?? '');
-    }
-  }
-
-  const revList = await runGitCommandOrThrow(repoRoot, ['rev-list', '--reverse', `${targetBranch}..${sourceBranch}`], 'Failed to list commits');
-  const commits = trimGitLines(revList.stdout).filter((sha) => plus.has(sha));
-  return { repoRoot, sourceBranch, targetBranch, commits };
-}
-
-const createIntegrateTempWorktree = async (repoRoot: string, targetBranch: string) => {
-  const tmpParent = path.join(os.homedir(), '.config', 'pialo', 'tmp');
-  await fsp.mkdir(tmpParent, { recursive: true });
-  const tmpDir = await fsp.mkdtemp(path.join(tmpParent, 'tr-integrate-'));
-  try {
-    await runGitCommandOrThrow(repoRoot, ['worktree', 'add', '--force', tmpDir, targetBranch], 'Failed to create temp worktree');
-    return tmpDir;
-  } catch (error) {
-    await fsp.rm(tmpDir, { recursive: true, force: true }).catch(() => undefined);
-    throw error;
-  }
-};
-
-const removeIntegrateTempWorktree = async (repoRoot: string, tmpDir: string) => {
-  await runGitCommand(repoRoot, ['worktree', 'remove', '--force', tmpDir]).catch(() => undefined);
-  await runGitCommand(repoRoot, ['worktree', 'prune']).catch(() => undefined);
-};
-
-const maybeFastForwardIntegrateUpstream = async (tmpDir: string) => {
-  const upstream = await runGitCommand(tmpDir, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']);
-  const upstreamRef = gitStdoutText(upstream);
-  if (!upstreamRef) {
-    return;
-  }
-  const ff = await runGitCommand(tmpDir, ['merge', '--ff-only', upstreamRef]);
-  if (!runGitOk(ff)) {
-    throw new Error(gitStderrText(ff) || 'Fast-forward failed');
-  }
-};
-
-export async function getIntegrateConflictDetails<Path>(tmpDir: Path) {
-  const target = normalizeIntegratePath(tmpDir, 'tempWorktreePath');
-  const [status, unmerged, diff, meta, patch] = await Promise.all([
-    runGitCommand(target, ['status', '--porcelain']),
-    runGitCommand(target, ['diff', '--name-only', '--diff-filter=U']),
-    runGitCommand(target, ['diff', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/']),
-    runGitCommand(target, ['show', '--no-patch', '--pretty=fuller', 'CHERRY_PICK_HEAD']),
-    runGitCommand(target, ['show', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', 'CHERRY_PICK_HEAD']),
-  ]);
-
-  return {
-    statusPorcelain: String(status.stdout || ''),
-    unmergedFiles: trimGitLines(unmerged.stdout),
-    diff: String(diff.stdout || diff.stderr || ''),
-    currentPatchMeta: String(meta.stdout || meta.stderr || ''),
-    currentPatch: String(patch.stdout || patch.stderr || ''),
-  };
-}
-
-export async function isCherryPickInProgress<Path>(tmpDir: Path) {
-  const target = normalizeIntegratePath(tmpDir, 'tempWorktreePath');
-  const head = await runGitCommand(target, ['rev-parse', '--verify', '--quiet', 'CHERRY_PICK_HEAD']);
-  return { inProgress: runGitOk(head) };
-}
-
-const computeCleanIntegrateWorktreesToSync = async ({ repoRoot, targetBranch, excludePaths }: { repoRoot: string; targetBranch: string; excludePaths: string[] }) => {
-  const targetRef = `refs/heads/${targetBranch}`;
-  const exclude = new Set(excludePaths);
-  const entries = await listGitWorktreesForIntegrate(repoRoot);
-  const candidates = entries
-    .filter((entry) => entry.branchRef === targetRef)
-    .map((entry) => entry.path)
-    .filter((candidate) => candidate && !exclude.has(candidate));
-
-  const clean = [];
-  for (const candidate of candidates) {
-    const status = await runGitCommand(candidate, ['status', '--porcelain']);
-    if (!gitStdoutText(status)) {
-      clean.push(candidate);
-    }
-  }
-  return clean;
-};
-
-const syncCleanIntegrateTargetWorktrees = async (paths: string[]) => {
-  for (const target of paths) {
-    await runGitCommand(target, ['reset', '--hard']).catch(() => undefined);
-  }
-};
-
-const normalizeIntegratePlan = async (plan: IntegratePlanInput = {}) => {
-  const repoRoot = normalizeIntegratePath(plan.repoRoot, 'repoRoot');
-  const sourceBranch = normalizeIntegrateBranch(plan.sourceBranch, 'sourceBranch');
-  const targetBranch = normalizeIntegrateBranch(plan.targetBranch, 'targetBranch');
-  const commits = Array.isArray(plan.commits) ? plan.commits.map(normalizeIntegrateSha) : [];
-  return { repoRoot, sourceBranch, targetBranch, commits };
-};
-
-const normalizeIntegrateState = (state: IntegrateStateInput = {}) => ({
-  repoRoot: normalizeIntegratePath(state.repoRoot, 'repoRoot'),
-  tempWorktreePath: normalizeIntegratePath(state.tempWorktreePath, 'tempWorktreePath'),
-  sourceBranch: normalizeIntegrateBranch(state.sourceBranch, 'sourceBranch'),
-  targetBranch: normalizeIntegrateBranch(state.targetBranch, 'targetBranch'),
-  cleanTargetWorktrees: Array.isArray(state.cleanTargetWorktrees)
-    ? state.cleanTargetWorktrees.map((entry) => normalizeIntegratePath(entry, 'cleanTargetWorktree'))
-    : [],
-  remainingCommits: Array.isArray(state.remainingCommits) ? state.remainingCommits.map(normalizeIntegrateSha) : [],
-  currentCommit: normalizeIntegrateSha(state.currentCommit),
+provideIntegrateGitPort({
+  run: runGitCommand,
+  runOrThrow: runGitCommandOrThrow,
+  ok: runGitOk,
+  stdout: gitStdoutText,
+  stderr: gitStderrText,
+  trimLines: trimGitLines,
+  normalizePath: normalizeDirectoryPath,
+  isPrimitiveString,
 });
 
-export async function integrateWorktreeCommits(inputPlan: IntegratePlanInput = {}) {
-  const plan = await normalizeIntegratePlan(inputPlan);
-  if (plan.commits.length === 0) {
-    return { kind: 'noop', reason: 'No commits to move' };
-  }
-
-  const tmpDir = await createIntegrateTempWorktree(plan.repoRoot, plan.targetBranch);
-  let cleanTargetWorktrees: string[] = [];
-  let remaining: string[] = [];
-  try {
-    await maybeFastForwardIntegrateUpstream(tmpDir);
-
-    const clean = await runGitCommand(tmpDir, ['status', '--porcelain']);
-    if (gitStdoutText(clean)) {
-      throw new Error('Target branch has local changes; abort integration and retry');
-    }
-
-    cleanTargetWorktrees = await computeCleanIntegrateWorktreesToSync({
-      repoRoot: plan.repoRoot,
-      targetBranch: plan.targetBranch,
-      excludePaths: [tmpDir],
-    }).catch(() => []);
-
-    remaining = [...plan.commits];
-    while (remaining.length > 0) {
-      const sha = remaining[0] ?? '';
-      const pick = await runGitCommand(tmpDir, ['cherry-pick', sha]);
-      if (runGitOk(pick)) {
-        remaining.shift();
-        continue;
-      }
-
-      const unmerged = await runGitCommand(tmpDir, ['diff', '--name-only', '--diff-filter=U']);
-      const unmergedFiles = trimGitLines(unmerged.stdout);
-      if (unmergedFiles.length > 0) {
-        const details = await getIntegrateConflictDetails(tmpDir);
-        return {
-          kind: 'conflict',
-          state: {
-            repoRoot: plan.repoRoot,
-            tempWorktreePath: tmpDir,
-            sourceBranch: plan.sourceBranch,
-            targetBranch: plan.targetBranch,
-            cleanTargetWorktrees,
-            remainingCommits: remaining,
-            currentCommit: sha,
-          },
-          details,
-        };
-      }
-
-      throw new Error(gitStderrText(pick) || 'Cherry-pick failed');
-    }
-
-    await removeIntegrateTempWorktree(plan.repoRoot, tmpDir);
-    await syncCleanIntegrateTargetWorktrees(cleanTargetWorktrees).catch(() => undefined);
-    return { kind: 'success', moved: plan.commits.length };
-  } catch (error) {
-    await removeIntegrateTempWorktree(plan.repoRoot, tmpDir).catch(() => undefined);
-    throw error;
-  }
-}
-
-export async function abortIntegrate(stateInput: IntegrateStateInput = {}) {
-  const state = normalizeIntegrateState(stateInput);
-  await runGitCommand(state.tempWorktreePath, ['cherry-pick', '--abort']).catch(() => undefined);
-  await removeIntegrateTempWorktree(state.repoRoot, state.tempWorktreePath);
-  return { success: true };
-}
-
-export async function continueIntegrate(stateInput: IntegrateStateInput = {}) {
-  const state = normalizeIntegrateState(stateInput);
-  const cont = await runGitCommand(state.tempWorktreePath, ['cherry-pick', '--continue']);
-  if (!runGitOk(cont)) {
-    const unmerged = await runGitCommand(state.tempWorktreePath, ['diff', '--name-only', '--diff-filter=U']);
-    if (trimGitLines(unmerged.stdout).length > 0) {
-      const details = await getIntegrateConflictDetails(state.tempWorktreePath);
-      return { kind: 'conflict', state, details };
-    }
-    throw new Error(gitStderrText(cont) || 'Cherry-pick continue failed');
-  }
-
-  const remaining = [...state.remainingCommits];
-  if (remaining.length > 0 && remaining[0] === state.currentCommit) {
-    remaining.shift();
-  }
-
-  const still = [...remaining];
-  while (still.length > 0) {
-    const sha = still[0] ?? '';
-    const pick = await runGitCommand(state.tempWorktreePath, ['cherry-pick', sha]);
-    if (runGitOk(pick)) {
-      still.shift();
-      continue;
-    }
-    const unmerged = await runGitCommand(state.tempWorktreePath, ['diff', '--name-only', '--diff-filter=U']);
-    if (trimGitLines(unmerged.stdout).length > 0) {
-      const details = await getIntegrateConflictDetails(state.tempWorktreePath);
-      return {
-        kind: 'conflict',
-        state: {
-          ...state,
-          remainingCommits: still,
-          currentCommit: sha,
-        },
-        details,
-      };
-    }
-    throw new Error(gitStderrText(pick) || 'Cherry-pick failed');
-  }
-
-  await removeIntegrateTempWorktree(state.repoRoot, state.tempWorktreePath);
-  await syncCleanIntegrateTargetWorktrees(state.cleanTargetWorktrees).catch(() => undefined);
-  return { kind: 'success', moved: state.remainingCommits.length };
-}
+export {
+  abortIntegrate,
+  computeIntegratePlan,
+  continueIntegrate,
+  getIntegrateConflictDetails,
+  integrateWorktreeCommits,
+  isCherryPickInProgress,
+  listIntegrateStates,
+} from './integrate.js';
+export type { IntegrateRunOptions } from './integrate.js';
 
 const ensureRepositoryProjectId = async (primaryWorktree: string) => {
   const gitDir = path.join(primaryWorktree, '.git');
@@ -1889,13 +1608,21 @@ export const resolveWorktreeProjectContext = async (directory: string, options: 
   };
 };
 
-const listWorktreeEntries = async (directory: string) => {
+const worktreeListMemory = createWorktreeListMemory<WorktreePorcelainEntry>();
+
+type WorktreePorcelainEntry = ReturnType<typeof parseWorktreePorcelain>[number];
+
+const loadWorktreeEntries = async (directory: string) => {
   const rawResult = await runGitCommandOrThrow(
     directory,
     ['worktree', 'list', '--porcelain'],
     'Failed to list git worktrees'
   );
   return parseWorktreePorcelain(rawResult.stdout);
+};
+
+const listWorktreeEntries = async (directory: string) => {
+  return worktreeListMemory.resolve(directory, () => loadWorktreeEntries(directory));
 };
 
 const resolveWorktreeNameCandidates = (baseName: string) => {
@@ -2579,6 +2306,14 @@ export async function getGlobalIdentity() {
       sshCommand: null
     };
   }
+}
+
+const remoteRefRefresher = createRemoteRefRefresher({
+  run: (directory, args) => runGitCommand(directory, args),
+});
+
+export function refreshRemoteRef(directory: string, ref: string) {
+  return remoteRefRefresher.refresh(directory, ref);
 }
 
 export async function getRemoteUrl(directory: string, remoteName = 'origin') {
@@ -4093,7 +3828,7 @@ export async function stageFiles<Paths>(directory: string, paths: Paths) {
   await withGitIndexMutationQueue(directory, async () => {
     const { directoryPath, directoryGit, repoRoot, git } = await createRepositoryGitContext(directory);
     const repoPaths = Array.from(new Set(await Promise.all(filePaths.map(async (filePath) => {
-      const fileContext = await resolveGitFileContext(directoryPath, directoryGit, filePath, repoRoot);
+      const fileContext = await resolveGitFileContext(directoryPath, directoryGit, filePath, repoRoot, { allowDirectory: true });
       return fileContext.repoPath;
     }))));
     validateRepositoryFilePaths(repoRoot, repoPaths);
@@ -4182,20 +3917,23 @@ export async function commit(directory: string, message: string, options: { file
         await git.add('.');
       } else if (requestedFiles.length > 0) {
         filesToCommit = Array.from(new Set(await Promise.all(requestedFiles.map(async (filePath) => {
-          const fileContext = await resolveGitFileContext(directoryPath, directoryGit, filePath, repoRoot);
+          const fileContext = await resolveGitFileContext(directoryPath, directoryGit, filePath, repoRoot, { allowDirectory: true });
           return fileContext.repoPath;
         }))));
 
         const stageFilesToCommit = requestedStageFiles
           ? Array.from(new Set(await Promise.all(requestedStageFiles.map(async (filePath) => {
-            const fileContext = await resolveGitFileContext(directoryPath, directoryGit, filePath, repoRoot);
+            const fileContext = await resolveGitFileContext(directoryPath, directoryGit, filePath, repoRoot, { allowDirectory: true });
             return fileContext.repoPath;
           }))))
           : null;
 
         const status = await git.status();
         const fileStatusByPath = new Map(status.files.map((file) => [file.path, file]));
-      filesToCommit = filesToCommit.filter((filePath) => fileStatusByPath.has(filePath));
+        const hasStatusUnder = (repoPath: string) => status.files.some((file) => (
+          file.path === repoPath || file.path.startsWith(`${repoPath}/`)
+        ));
+        filesToCommit = filesToCommit.filter((filePath) => hasStatusUnder(filePath));
 
         if (filesToCommit.length === 0) {
           throw new Error('No selected files are available to commit. Refresh git status and try again.');
@@ -4217,11 +3955,11 @@ export async function commit(directory: string, message: string, options: { file
         }
 
         const filesNeedingAdd = requestedStageFiles
-          ? (stageFilesToCommit || []).filter((filePath) => fileStatusByPath.has(filePath))
+          ? (stageFilesToCommit || []).filter((filePath) => hasStatusUnder(filePath))
           : filesToCommit.filter((filePath) => {
             const fileStatus = fileStatusByPath.get(filePath);
             if (!fileStatus) {
-              return false;
+              return hasStatusUnder(filePath);
             }
 
             const alreadyFullyStaged = fileStatus.index !== ' ' && fileStatus.working_dir === ' ';
@@ -4624,8 +4362,12 @@ export async function getWorktrees(directory: string) {
       'Failed to list git worktrees'
     );
     const [titles, pins] = await Promise.all([readBranchTitles(listingDirectory), readBranchPins(listingDirectory)]);
-    return parseWorktreePorcelain(result.stdout)
-      .filter((entry) => entry.bare !== true)
+    const visible = [];
+    for (const entry of parseWorktreePorcelain(result.stdout).filter((candidate) => candidate.bare !== true)) {
+      if (entry.worktree && await readIntegrateCheckoutMarker(entry.worktree)) continue;
+      visible.push(entry);
+    }
+    return visible
       .map((entry) => {
         const title = entry.branch ? titles.get(entry.branch) : undefined;
         const pin = entry.branch ? pins.get(entry.branch) : undefined;

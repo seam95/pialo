@@ -39,7 +39,11 @@ mock.module('@/lib/dictation/use-dictation-audio-source', () => ({ isDictationCa
 mock.module('@/hooks/useDurationTicker', () => ({ useWaitingBlink: () => '' }));
 mock.module('@/components/dictation/DictationWaveform', () => ({ DictationWaveform: () => null }));
 mock.module('@/components/icon/Icon', () => ({ Icon: () => null }));
-mock.module('@/lib/shortcuts', () => ({ formatShortcutForDisplay: () => '', getEffectiveShortcutCombo: () => '' }));
+mock.module('@/lib/shortcuts', () => ({
+    formatShortcutForDisplay: () => '',
+    getEffectiveShortcutCombo: () => '',
+    resolveShortcutEventKey: (event: { key: string }) => event.key,
+}));
 mock.module('@/components/ui/action-toolbar', () => ({ ButtonTooltip: Passthrough, TooltipLabelWithShortcut: () => null }));
 const Passthrough = ({ children }: { children?: React.ReactNode }) => <>{children}</>;
 mock.module('@/components/ui/tooltip', () => ({ Tooltip: Passthrough, TooltipTrigger: Passthrough, TooltipContent: () => null }));
@@ -174,4 +178,32 @@ test('auto-send disabled inserts only in the selected composer', async () => {
     await finish();
     expect(messages).toEqual([]);
     expect(insertions).toEqual([{ session: 'pinned', text: 'transcript' }]);
+});
+
+test('a read-only composer refuses to start a recording from the shortcut', async () => {
+    await act(async () => root.render(
+        <div data-composer-readonly="true">
+            <Composer session="main" />
+        </div>,
+    ));
+    focus('main');
+    await toggle();
+
+    expect(starts).toEqual([]);
+    expect(completions).toHaveLength(0);
+});
+
+test('a hidden composer inserts instead of sending when the recording is confirmed', async () => {
+    await act(async () => root.render(
+        <div data-composer-hidden="true">
+            <Composer session="main" />
+        </div>,
+    ));
+    focus('main');
+    await toggle();
+    await toggle();
+    await finish();
+
+    expect(messages).toEqual([]);
+    expect(insertions).toEqual([{ session: 'main', text: 'transcript' }]);
 });

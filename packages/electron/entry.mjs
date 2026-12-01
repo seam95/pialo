@@ -1,5 +1,5 @@
 
-import { app, protocol } from 'electron';
+import { app, crashReporter, protocol } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -7,6 +7,7 @@ import { enableMainProcessCompileCache } from './compile-cache.mjs';
 import { shouldIgnoreLoopbackConnectionLimit } from './startup-url-selection.mjs';
 import { configureDevDataDir } from './dev-data-dir.mjs';
 import { assignInjectedEnv } from '@pialo/web/server/lib/injected-env.js';
+import { widenThreadPool } from '@pialo/web/server/lib/directory-reachability/thread-pool.js';
 import { createProjectTrustRuntime } from '@pialo/web/server/lib/pi/project-trust.js';
 import { registerPackagedExtensionHooks } from './packaged-extension-hooks.mjs';
 import {
@@ -17,7 +18,7 @@ import {
   isDev,
   recordEarlyStartupMark,
   settingsFilePath,
-  shellEnvironmentProbeBlocksMainThread,
+  shellEnvironmentProbeDelaysWindow,
   shouldStartInBackground,
   startShellEnvironmentProbe,
 } from './early-startup.mjs';
@@ -27,6 +28,7 @@ const plainChromeUserAgent = (userAgent) => String(userAgent || '')
   .replace(/\s{2,}/g, ' ')
   .trim();
 
+widenThreadPool();
 recordEarlyStartupMark('electron.entry');
 
 if (app.isPackaged) {
@@ -93,15 +95,26 @@ if (!app.requestSingleInstanceLock()) {
   process.exit(0);
 }
 
+crashReporter.start({ uploadToServer: false, compress: true });
+app.on('child-process-gone', (_event, details) => {
+  if (details.reason === 'clean-exit') return;
+  console.error('[electron] child process gone:', {
+    type: details.type,
+    reason: details.reason,
+    exitCode: details.exitCode,
+    serviceName: details.serviceName,
+  });
+});
+
 deferAppEventsUntilMainLoads();
 
 app.whenReady().then(async () => {
   recordEarlyStartupMark('electron.app.ready');
-  if (!shellEnvironmentProbeBlocksMainThread) void startShellEnvironmentProbe().catch(() => {});
+  if (!shellEnvironmentProbeDelaysWindow) void startShellEnvironmentProbe().catch(() => {});
   if (!shouldStartInBackground()) {
     await createEarlyWindow().whenShown;
   }
-  if (shellEnvironmentProbeBlocksMainThread) void startShellEnvironmentProbe().catch(() => {});
+  if (shellEnvironmentProbeDelaysWindow) void startShellEnvironmentProbe().catch(() => {});
   const hmrStartFile = process.env.PIALO_ELECTRON_HMR_START_FILE;
   if (!app.isPackaged && hmrStartFile) {
     const deadline = Date.now() + 75_000;

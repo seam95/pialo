@@ -1,4 +1,5 @@
 import React from 'react';
+import { FieldDictationHost } from '@/components/dictation/FieldDictationHost';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import { usePwaManifestSync } from '@/hooks/usePwaManifestSync';
 import { useSessionAutoCleanup } from '@/hooks/useSessionAutoCleanup';
@@ -34,5 +35,10 @@ export function SyncAppEffects({ backgroundWorkEnabled }: {
   useKeyboardShortcuts();
   useSessionAutoCleanup({ enabled: backgroundWorkEnabled });
 
-  return <SyncOptimisticBridge />;
+  return (
+    <>
+      <SyncOptimisticBridge />
+      <FieldDictationHost />
+    </>
+  );
 }

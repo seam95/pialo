@@ -34,6 +34,7 @@ import { Icon } from "@/components/icon/Icon";
 import { getToolIcon } from './parts/toolPresentation';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useI18n, type I18nKey, type I18nParams } from '@/lib/i18n';
+import { usePreviewDismissLayer } from '@/hooks/usePreviewDismissLayer';
 import { fetchBypassingRuntimeBridge, runtimeFetch } from '@/lib/runtime-fetch';
 import { fetchPiImageBlob, isPiImageRef } from '@/lib/pi/image-url';
 import { toast } from '@/components/ui';
@@ -305,6 +306,7 @@ const ImagePreviewDialog: React.FC<{
     const [imageNaturalSize, setImageNaturalSize] = React.useState<{ url: string; width: number; height: number } | null>(null);
     const { isRendered, isVisible, isTransitioning } = usePreviewOverlayState(popup.open);
     const viewport = usePreviewViewport(popup.open);
+    usePreviewDismissLayer(popup.open, () => onOpenChange(false));
 
     React.useEffect(() => {
         if (!popup.open || gallery.length === 0) {
@@ -354,11 +356,6 @@ const ImagePreviewDialog: React.FC<{
         }
 
         const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') {
-                onOpenChange(false);
-                return;
-            }
-
             const previousKey = direction === 'rtl' ? 'ArrowRight' : 'ArrowLeft';
             const nextKey = direction === 'rtl' ? 'ArrowLeft' : 'ArrowRight';
             if (event.key === previousKey && hasMultipleImages) {
@@ -644,6 +641,7 @@ const MermaidPreviewDialog: React.FC<{
     const { isRendered, isVisible, isTransitioning } = usePreviewOverlayState(popup.open);
     const [diagramAspectRatio, setDiagramAspectRatio] = React.useState<number | null>(null);
     const viewport = usePreviewViewport(popup.open);
+    usePreviewDismissLayer(popup.open, () => onOpenChange(false));
     const requestIdRef = React.useRef(0);
     const mermaidPreviewRef = React.useRef<HTMLDivElement | null>(null);
     const [toolbarSlot, setToolbarSlot] = React.useState<HTMLDivElement | null>(null);
@@ -777,23 +775,6 @@ const MermaidPreviewDialog: React.FC<{
         }
         void loadMermaidSource();
     }, [loadMermaidSource, popup.mermaid, popup.open]);
-
-    React.useEffect(() => {
-        if (!popup.open) {
-            return;
-        }
-
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') {
-                onOpenChange(false);
-            }
-        };
-
-        window.addEventListener('keydown', onKeyDown);
-        return () => {
-            window.removeEventListener('keydown', onKeyDown);
-        };
-    }, [onOpenChange, popup.open]);
 
     React.useEffect(() => {
         if (!popup.open || status !== 'ready') {

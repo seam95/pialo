@@ -22,6 +22,14 @@ let localRuntimeUrlAuthGeneration = 0;
 let runtimeAuthGeneration = 0;
 
 const URL_AUTH_REFRESH_SKEW_MS = 10_000;
+const TUNNEL_SESSION_COOKIE = 'pl_tunnel_session';
+
+export const hasSameOriginTunnelSession = (): boolean => {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return false;
+  if (!/^https?:$/.test(window.location?.protocol ?? '')) return false;
+  if (getActiveRelayTunnel()) return false;
+  return document.cookie.split(';').some((entry) => entry.trim().startsWith(`${TUNNEL_SESSION_COOKIE}=`));
+};
 
 const isReservedRuntimeExtraHeaderName = (name: string): boolean => name.toLowerCase() === 'authorization';
 

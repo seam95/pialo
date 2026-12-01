@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from 'bun:test';
+import { afterAll, expect, spyOn, test } from 'bun:test';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Window } from 'happy-dom';
@@ -58,4 +58,60 @@ test('local href clicks prevent browser navigation and open decoded files throug
     const panel = useUIStore.getState().contextPanelByDirectory['/repo'];
     expect(panel.tabs.find((tab) => tab.id === panel.activeTabId)?.targetPath).toBe(path);
   }
+});
+
+test('mail links open through the external channel instead of navigating the app', async () => {
+  const open = spyOn(browser, 'open').mockImplementation(() => null);
+  try {
+    await act(() => root.render(<I18nProvider>
+      <MarkdownContent content={'[Email us](mailto:user@example.test?subject=Hello)'} directory="/repo" mode="static" />
+    </I18nProvider>));
+    const link = host.querySelector('a');
+    if (!link) throw new Error('Missing rendered mail link');
+    const click = new window.MouseEvent('click', { bubbles: true, cancelable: true });
+    await act(() => { link.dispatchEvent(click); });
+
+    expect(click.defaultPrevented).toBe(true);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(open.mock.calls[0]?.[0]).toBe('mailto:user@example.test?subject=Hello');
+  } finally {
+    open.mockRestore();
+  }
+});
+
+test('desktop file download links save through the runtime files API', async () => {
+  const downloaded: string[] = [];
+  Object.defineProperty(browser, '__PIALO_RUNTIME_APIS__', {
+    configurable: true,
+    value: {
+      runtime: { isDesktop: true },
+      files: { downloadFile: async (target: string) => { downloaded.push(target); } },
+    },
+  });
+  try {
+    await act(() => root.render(<I18nProvider>
+      <MarkdownContent content={'[Download](/api/fs/raw?path=%2Frepo%2Ffile.txt&download=true)'} directory="/repo" mode="static" />
+    </I18nProvider>));
+    const link = host.querySelector('a');
+    if (!link) throw new Error('Missing rendered download link');
+    const click = new window.MouseEvent('click', { bubbles: true, cancelable: true });
+    await act(() => { link.dispatchEvent(click); });
+
+    expect(click.defaultPrevented).toBe(true);
+    expect(downloaded).toEqual(['/repo/file.txt']);
+  } finally {
+    Reflect.deleteProperty(browser, '__PIALO_RUNTIME_APIS__');
+  }
+});
+
+test('a malformed anchor fragment does not throw and stays in the page', async () => {
+  await act(() => root.render(<I18nProvider>
+    <MarkdownContent content={'[Jump](#100%)'} directory="/repo" mode="static" />
+  </I18nProvider>));
+  const link = host.querySelector('a');
+  if (!link) throw new Error('Missing rendered anchor');
+  const click = new window.MouseEvent('click', { bubbles: true, cancelable: true });
+  await act(() => { link.dispatchEvent(click); });
+
+  expect(click.defaultPrevented).toBe(true);
 });

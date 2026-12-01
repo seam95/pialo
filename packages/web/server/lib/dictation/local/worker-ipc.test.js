@@ -37,6 +37,22 @@ describe('what the dictation client takes from its worker', () => {
     client.shutdown();
   });
 
+  it('stops the worker once the cancelled session is closed when the model must be released', async () => {
+    const { client, sent } = clientWithWorker();
+    client.sessionEmitters.set('s', new EventEmitter());
+    let stopped = null;
+    client.stopWorker = async () => { stopped = 'stopped'; return 'exited'; };
+
+    client.closeSession('s', { releaseModel: true });
+    expect(sent.at(-1)).toMatchObject({ type: 'session.close', sessionId: 's' });
+    client.handleWorkerMessage({ type: 'response', requestId: sent.at(-1).requestId, ok: true, result: {} });
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(stopped).toBe('stopped');
+    expect(client.idleTimer).toBeNull();
+    client.shutdown();
+  });
+
   it('settles a request the worker answers with a malformed reply', async () => {
     const { client, sent } = clientWithWorker();
     const cleared = client.sendRequest({ type: 'session.clear', sessionId: 's' }, { timeoutMs: 0 });

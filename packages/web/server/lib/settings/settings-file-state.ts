@@ -1,0 +1,108 @@
+import type cryptoModule from 'node:crypto';
+import type fsModule from 'node:fs/promises';
+import type pathModule from 'node:path';
+
+import type { SettingsDocument } from './settings-helpers.js';
+
+type StateFs = Pick<typeof fsModule, 'readFile' | 'rename' | 'stat'>;
+
+export interface SettingsFileRevision {
+  exists: boolean;
+  mtimeMs: number;
+  size: number;
+  hash: string;
+}
+
+export type SettingsFileRead =
+  | { status: 'ok'; text: string; document: SettingsDocument; revision: SettingsFileRevision }
+  | { status: 'missing'; revision: SettingsFileRevision }
+  | { status: 'invalid'; revision: SettingsFileRevision };
+
+export interface SettingsFileStateOptions {
+  fsPromises: StateFs;
+  path: Pick<typeof pathModule, 'basename'>;
+  crypto: Pick<typeof cryptoModule, 'createHash'>;
+  now?: () => number;
+  onSetAside?: (damagedFileName: string) => void;
+}
+
+const isErrorWithCode = (value: unknown): value is { code: string } => (
+  value !== null && typeof value === 'object' && 'code' in value && typeof value.code === 'string'
+);
+
+const isSettingsDocument = (value: unknown): value is SettingsDocument => (
+  value !== null && typeof value === 'object' && !Array.isArray(value)
+);
+
+const emptyRevision: SettingsFileRevision = { exists: false, mtimeMs: 0, size: 0, hash: '' };
+
+const damagedStamp = (now: number) => new Date(now).toISOString().replace(/[:.]/g, '-');
+
+export const createSettingsFileState = ({
+  fsPromises,
+  path,
+  crypto,
+  now = Date.now,
+  onSetAside = () => {},
+}: SettingsFileStateOptions) => {
+  const setAside: string[] = [];
+  const hashOf = (text: string) => crypto.createHash('sha256').update(text).digest('hex');
+
+  const revisionFor = async (filePath: string, text: string): Promise<SettingsFileRevision> => {
+    const stats = await fsPromises.stat(filePath).catch(() => null);
+    return {
+      exists: stats !== null,
+      mtimeMs: stats?.mtimeMs ?? 0,
+      size: stats?.size ?? 0,
+      hash: hashOf(text),
+    };
+  };
+
+  const setAsideIfDamaged = async (filePath: string, text: string) => {
+    if (text.replace(/\0/g, '').trim() !== '') return false;
+    const damagedPath = `${filePath}.damaged-${damagedStamp(now())}`;
+    try {
+      await fsPromises.rename(filePath, damagedPath);
+      const name = path.basename(damagedPath);
+      setAside.push(name);
+      onSetAside(name);
+    } catch {
+      return false;
+    }
+    return true;
+  };
+
+  const read = async (filePath: string): Promise<SettingsFileRead> => {
+    let bytes: Buffer;
+    try {
+      bytes = await fsPromises.readFile(filePath);
+    } catch (error) {
+      if (isErrorWithCode(error) && error.code === 'ENOENT') {
+        return { status: 'missing', revision: emptyRevision };
+      }
+      throw error;
+    }
+
+    const text = bytes.toString('utf8');
+    if (await setAsideIfDamaged(filePath, text)) {
+      return { status: 'missing', revision: emptyRevision };
+    }
+    const revision = await revisionFor(filePath, text);
+    try {
+      const parsed: unknown = JSON.parse(text);
+      if (!isSettingsDocument(parsed)) {
+        return { status: 'invalid', revision };
+      }
+      return { status: 'ok', text, document: parsed, revision };
+    } catch {
+      return { status: 'invalid', revision };
+    }
+  };
+
+  return {
+    read,
+    setAsideFiles: () => setAside.splice(0),
+  };
+};
+
+export type SettingsFileState = ReturnType<typeof createSettingsFileState>;

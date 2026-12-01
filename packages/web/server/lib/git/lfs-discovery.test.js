@@ -353,7 +353,7 @@ describe('Git LFS discovery', () => {
   it('derives the LFS endpoint of an HTTPS remote that names a user without the name', () => {
     const gitRemoteUrl = 'https://myorg@dev.azure.com/myorg/app/_git/app';
     expect(discoverLfs(input({ gitRemoteUrl })).endpoint.candidate.endpoint)
-      .toBe('https://dev.azure.com/myorg/app/_git/app/info/lfs');
+      .toBe('https://dev.azure.com/myorg/app/_git/app.git/info/lfs');
     expect(resolveLfsPushConfig({ ...input({ gitRemoteUrl }), lfsConfigOutput: '', effectiveConfigOutput: '' }).endpoint.endpoint)
       .toBe('https://dev.azure.com/myorg/app/_git/app.git/info/lfs');
   });

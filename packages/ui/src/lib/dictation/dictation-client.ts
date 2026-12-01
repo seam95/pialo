@@ -42,6 +42,18 @@ const createStreamError = (message: string, retryable: boolean, reasonCode?: str
     return error;
 };
 
+export interface DictationClientDependencies {
+    resolveSocketUrl: () => string;
+    openSocket: (url: string) => RelayTunnelWebSocket;
+    refreshAuthToken: () => Promise<void>;
+}
+
+const defaultDependencies: DictationClientDependencies = {
+    resolveSocketUrl: () => getRuntimeUrlResolver().websocket('/api/dictation/ws'),
+    openSocket: (url) => openRuntimeWebSocket(url),
+    refreshAuthToken: () => refreshRuntimeUrlAuthToken().then(() => undefined),
+};
+
 const CONNECT_TIMEOUT_MS = 10000;
 const START_TIMEOUT_MS = 30000;
 const IDLE_CLOSE_DELAY_MS = 30000;
@@ -63,6 +75,7 @@ interface PendingFinish {
 }
 
 export class DictationClient {
+    private readonly dependencies: DictationClientDependencies;
     private socket: RelayTunnelWebSocket | null = null;
     private connectPromise: Promise<void> | null = null;
     private idleCloseTimer: ReturnType<typeof setTimeout> | null = null;
@@ -70,7 +83,12 @@ export class DictationClient {
     private readonly pendingFinishes = new Map<string, PendingFinish>();
     private readonly connectionListeners = new Set<ConnectionStatusListener>();
     private readonly partialListeners = new Set<PartialListener>();
+    private readonly acknowledgedSeq = new Map<string, number>();
     private activeDictations = 0;
+
+    constructor(dependencies: Partial<DictationClientDependencies> = {}) {
+        this.dependencies = { ...defaultDependencies, ...dependencies };
+    }
 
     get isConnected(): boolean {
         return this.socket?.readyState === WebSocket.OPEN;
@@ -100,7 +118,7 @@ export class DictationClient {
         }
 
         try {
-            await refreshRuntimeUrlAuthToken();
+            await this.dependencies.refreshAuthToken();
         } catch {
             // No auth configured (local runtime) — proceed without a token.
         }
@@ -109,8 +127,7 @@ export class DictationClient {
             let settled = false;
             let socket: RelayTunnelWebSocket;
             try {
-                const url = getRuntimeUrlResolver().websocket('/api/dictation/ws');
-                socket = openRuntimeWebSocket(url);
+                socket = this.dependencies.openSocket(this.dependencies.resolveSocketUrl());
             } catch (error) {
                 this.connectPromise = null;
                 reject(error instanceof Error ? error : new Error(String(error)));
@@ -183,10 +200,16 @@ export class DictationClient {
         await this.connectPromise;
     }
 
+    getAcknowledgedSeq(dictationId: string): number | null {
+        const ackSeq = this.acknowledgedSeq.get(dictationId);
+        return ackSeq === undefined ? null : ackSeq;
+    }
+
     async startDictationStream(
         dictationId: string,
         format: string,
         options: DictationStartOptions,
+        resume: { ackSeq: number } | null = null,
     ): Promise<void> {
         await this.ensureConnected();
         this.activeDictations += 1;
@@ -211,7 +234,7 @@ export class DictationClient {
                 },
             timeout });
 
-            if (!this.send({ type: 'start', dictationId, format, options })) {
+            if (!this.send({ type: 'start', dictationId, format, options, resume })) {
                 clearTimeout(timeout);
                 this.pendingStarts.delete(dictationId);
                 this.releaseDictation();
@@ -260,6 +283,7 @@ export class DictationClient {
 
     cancelDictationStream(dictationId: string): void {
         this.send({ type: 'cancel', dictationId });
+        this.acknowledgedSeq.delete(dictationId);
         const start = this.pendingStarts.get(dictationId);
         if (start) {
             this.pendingStarts.delete(dictationId);
@@ -282,6 +306,9 @@ export class DictationClient {
 
         switch (message.type) {
             case 'ack': {
+                if (typeof message.ackSeq === 'number') {
+                    this.acknowledgedSeq.set(dictationId, message.ackSeq);
+                }
                 const pendingStart = this.pendingStarts.get(dictationId);
                 if (pendingStart) {
                     this.pendingStarts.delete(dictationId);
@@ -309,6 +336,7 @@ export class DictationClient {
                 return;
             }
             case 'final': {
+                this.acknowledgedSeq.delete(dictationId);
                 const pendingFinish = this.pendingFinishes.get(dictationId);
                 if (pendingFinish) {
                     this.pendingFinishes.delete(dictationId);
@@ -318,6 +346,7 @@ export class DictationClient {
                 return;
             }
             case 'error': {
+                this.acknowledgedSeq.delete(dictationId);
                 const error = createStreamError(
                     message.error || 'Dictation failed',
                     message.retryable !== false,

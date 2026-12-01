@@ -5,6 +5,12 @@ import {
   pcm16leFrameRms,
   pcm16lePeakAbs,
 } from './audio.js';
+import {
+  DICTATION_IDLE_RECLAIM_MS,
+  canResumeDictationStream,
+  segmentLimitsForProvider,
+  type DictationResumeRequest,
+} from './stream-resume-options.js';
 
 export interface DictationStartOptions {
   provider?: unknown;
@@ -18,7 +24,7 @@ export interface StreamingTranscriptionSession {
   appendPcm16: (audio: Buffer) => void;
   commit: () => void;
   clear: () => void;
-  close: () => void;
+  close: (options?: { releaseModel?: boolean }) => void;
   on(event: 'committed', listener: (payload: { segmentId: unknown }) => void): void;
   on(event: 'transcript', listener: (payload: {
     segmentId: unknown;
@@ -52,6 +58,7 @@ export interface DictationStreamManagerOptions {
   finalTimeoutMs?: number;
   segmentMinSeconds?: number;
   segmentMaxSeconds?: number;
+  idleTimeoutMs?: number;
 }
 
 export interface DictationStreamState {
@@ -80,6 +87,7 @@ export interface DictationStreamState {
   finishSealed: boolean;
   finalSeq: number | null;
   finalTimeout: ReturnType<typeof setTimeout> | null;
+  idleTimeout: ReturnType<typeof setTimeout> | null;
 }
 
 function hasMessage(value: unknown): value is { message?: unknown } {
@@ -103,6 +111,12 @@ const QUIET_RMS_MIN = 200;
 
 const secondsToPcm16Bytes = (seconds: number, sampleRate: number) =>
   seconds > 0 ? Math.max(1, Math.round(seconds * sampleRate * 2)) : 0;
+
+function readProvider(options: DictationStartOptions): string | undefined {
+  return options.provider === 'openai-compatible' || options.provider === 'local'
+    ? options.provider
+    : undefined;
+}
 
 function findSegmentCut(state: DictationStreamState, pcm16: Buffer) {
   if (state.finishRequested) {
@@ -188,15 +202,26 @@ export class DictationStreamManager {
   declare finalTimeoutMs: number;
   declare segmentMinSeconds: number;
   declare segmentMaxSeconds: number;
+  declare idleTimeoutMs: number;
   declare streams: Map<string, DictationStreamState>;
 
-  constructor({ emit, createSttSession, finalTimeoutMs, segmentMinSeconds, segmentMaxSeconds }: DictationStreamManagerOptions) {
+  constructor({ emit, createSttSession, finalTimeoutMs, segmentMinSeconds, segmentMaxSeconds, idleTimeoutMs }: DictationStreamManagerOptions) {
     this.emit = emit;
     this.createSttSession = createSttSession;
     this.finalTimeoutMs = finalTimeoutMs ?? DEFAULT_FINAL_TIMEOUT_MS;
     this.segmentMinSeconds = segmentMinSeconds ?? DEFAULT_SEGMENT_MIN_SECONDS;
     this.segmentMaxSeconds = segmentMaxSeconds ?? DEFAULT_SEGMENT_MAX_SECONDS;
+    this.idleTimeoutMs = idleTimeoutMs ?? DICTATION_IDLE_RECLAIM_MS;
     this.streams = new Map();
+  }
+
+  setEmit(emit: DictationStreamManagerOptions['emit']) {
+    this.emit = emit;
+  }
+
+  canResume(dictationId: string, resume: DictationResumeRequest): boolean {
+    const state = this.streams.get(dictationId);
+    return state !== undefined && canResumeDictationStream(state.ackSeq, resume);
   }
 
   cleanupAll() {
@@ -205,7 +230,18 @@ export class DictationStreamManager {
     }
   }
 
-  async handleStart(dictationId: string, format: string, startOptions: DictationStartOptions = {}) {
+  async handleStart(
+    dictationId: string,
+    format: string,
+    startOptions: DictationStartOptions = {},
+    resume: DictationResumeRequest | null = null,
+  ) {
+    const resumable = resume && this.streams.get(dictationId);
+    if (resume && resumable && canResumeDictationStream(resumable.ackSeq, resume)) {
+      this.touchIdleTimeout(resumable);
+      this.emitAck(dictationId, resumable.ackSeq);
+      return;
+    }
     this.cleanupStream(dictationId);
 
     const inputRate = parsePcmRateFromFormat(format, 16000) ?? 16000;
@@ -275,6 +311,10 @@ export class DictationStreamManager {
       this.failAndCleanupStream(dictationId, message, true);
     });
 
+    const segmentLimits = segmentLimitsForProvider(readProvider(startOptions), {
+      minSeconds: this.segmentMinSeconds,
+      maxSeconds: this.segmentMaxSeconds,
+    });
     this.streams.set(dictationId, {
       dictationId,
       inputFormat: format,
@@ -288,8 +328,8 @@ export class DictationStreamManager {
       receivedChunks: new Map(),
       nextSeqToForward: 0,
       ackSeq: -1,
-      segmentMinBytes: secondsToPcm16Bytes(this.segmentMinSeconds, stt.requiredSampleRate),
-      segmentMaxBytes: secondsToPcm16Bytes(this.segmentMaxSeconds, stt.requiredSampleRate),
+      segmentMinBytes: secondsToPcm16Bytes(segmentLimits.minSeconds, stt.requiredSampleRate),
+      segmentMaxBytes: secondsToPcm16Bytes(segmentLimits.maxSeconds, stt.requiredSampleRate),
       pauseFrameSamples: Math.max(1, Math.round((stt.requiredSampleRate * PAUSE_FRAME_MS) / 1000)),
       recentChunkFloors: [],
       loudestRms: 0,
@@ -304,8 +344,10 @@ export class DictationStreamManager {
       finishSealed: false,
       finalSeq: null,
       finalTimeout: null,
+      idleTimeout: null,
     });
 
+    this.touchIdleTimeout(this.streams.get(dictationId));
     this.emitAck(dictationId, -1);
   }
 
@@ -315,6 +357,8 @@ export class DictationStreamManager {
       this.failStream(dictationId, 'Dictation stream not started', true);
       return;
     }
+
+    this.touchIdleTimeout(state);
 
     if (!Number.isInteger(seq) || seq < 0) {
       return;
@@ -410,7 +454,24 @@ export class DictationStreamManager {
   }
 
   handleCancel(dictationId: string) {
-    this.cleanupStream(dictationId);
+    this.cleanupStream(dictationId, { releaseModel: true });
+  }
+
+  touchIdleTimeout(state: DictationStreamState | undefined) {
+    if (!state) {
+      return;
+    }
+    if (state.idleTimeout) {
+      clearTimeout(state.idleTimeout);
+    }
+    if (this.idleTimeoutMs <= 0) {
+      state.idleTimeout = null;
+      return;
+    }
+    state.idleTimeout = setTimeout(() => {
+      this.failAndCleanupStream(state.dictationId, 'Dictation stream idle', true, 'idle_timeout');
+    }, this.idleTimeoutMs);
+    state.idleTimeout.unref?.();
   }
 
   emitAck(dictationId: string, ackSeq: number) {
@@ -430,12 +491,17 @@ export class DictationStreamManager {
     });
   }
 
-  failAndCleanupStream(dictationId: string, error: DictationSessionResult['error'], retryable: boolean) {
-    this.failStream(dictationId, error, retryable);
+  failAndCleanupStream(
+    dictationId: string,
+    error: DictationSessionResult['error'],
+    retryable: boolean,
+    reasonCode?: string,
+  ) {
+    this.failStream(dictationId, error, retryable, reasonCode);
     this.cleanupStream(dictationId);
   }
 
-  cleanupStream(dictationId: string) {
+  cleanupStream(dictationId: string, options: { releaseModel?: boolean } = {}) {
     const state = this.streams.get(dictationId);
     if (!state) {
       return;
@@ -443,8 +509,11 @@ export class DictationStreamManager {
     if (state.finalTimeout) {
       clearTimeout(state.finalTimeout);
     }
+    if (state.idleTimeout) {
+      clearTimeout(state.idleTimeout);
+    }
     try {
-      state.stt.close();
+      state.stt.close(options.releaseModel ? { releaseModel: true } : undefined);
     } catch {
       void 0;
     }

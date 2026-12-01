@@ -2,6 +2,7 @@ import { registerFsRoutes } from '../fs/routes.js';
 import { createRipgrepResolver } from '../fs/ripgrep.js';
 import { registerEnvironmentRoutes } from '../environment/routes.js';
 import { registerGitRoutes } from '../git/routes.js';
+import { createDirectoryReachabilityGate } from '../directory-reachability/route-gate.js';
 import { deleteBranch, isGitRepository, removeWorktree } from '../git/service.js';
 import { registerSessionFoldersRoutes } from '../session-folders/routes.js';
 import { registerSessionDraftRoutes } from '../session-drafts/routes.js';
@@ -41,7 +42,7 @@ interface RouteDependencies
   extends Pick<FsOptions, 'os' | 'path' | 'fsPromises' | 'spawn' | 'normalizeDirectoryPath' | 'buildAugmentedPath' | 'resolveGitBinaryForSpawn' | 'pialoUserConfigRoot'>,
   Required<Pick<FsOptions, 'managedChatsRoot'>>,
   Pick<IconOptions, 'createFsSearchRuntime' | 'pialoDataDir'>,
-  Pick<SettingsRuntime, 'readSettingsFromDisk' | 'readSettingsFromDiskMigrated' | 'persistSettings' | 'persistResolvedSettings'>,
+  Pick<SettingsRuntime, 'readSettingsFromDisk' | 'readSettingsFromDiskMigrated' | 'persistSettings' | 'persistResolvedSettings' | 'takeSetAsideSettingsFiles'>,
   Pick<ReturnType<typeof createProjectDirectoryRuntime>, 'resolveProjectDirectory' | 'resolveOptionalProjectDirectory' | 'validateDirectoryPath'>,
   Pick<Parameters<typeof registerSettingsUtilityRoutes>[1], 'readCustomThemesFromDisk' | 'saveImportedTheme' | 'deleteImportedTheme'>,
   Pick<ScheduledTaskOptions, 'projectConfigRuntime' | 'scheduledTasksRuntime' | 'sanitizeProjects'>,
@@ -68,6 +69,7 @@ interface RouteDependencies
   ) => Promise<TranscriptMessage | null>;
   sessionSearchIndex: Parameters<typeof registerSessionSearchRoutes>[1]['sessionSearchIndex'];
   registerPiImageRoutes?: (app: Application) => void;
+  integrateSessions?: import('../git/integrate-sessions.js').IntegrateSessionManager | null;
 }
 
 export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependencies) => {
@@ -100,6 +102,7 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       readSettingsFromDiskMigrated,
       persistSettings,
       persistResolvedSettings,
+      takeSetAsideSettingsFiles,
       sanitizeProjects,
       buildAugmentedPath,
       environmentStore,
@@ -115,6 +118,7 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       readMessageByEntryId,
       findMessageByToolCall,
       sessionSearchIndex,
+      integrateSessions,
     } = routeDependencies;
 
     registerSettingsUtilityRoutes(app, {
@@ -129,6 +133,7 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       formatSettingsResponse,
       readSettingsFromDiskMigrated,
       persistSettings,
+      takeSetAsideSettingsFiles,
     });
     registerPialoEventsRoutes(app, {
       getPialoEventClients,
@@ -175,8 +180,10 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       findMessageByToolCall,
     });
 
+    app.use('/api/git', createDirectoryReachabilityGate());
     const gitWorktreeCreation = registerGitRoutes(app, {
       worktreeBootstrapStore,
+      integrateSessions: integrateSessions ?? null,
       disposeDirectoryTree,
       emitWorktreeChanged: ({ directories, at }) => {
         const clients = getPialoEventClients();

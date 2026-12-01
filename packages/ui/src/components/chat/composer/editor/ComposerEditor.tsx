@@ -1,5 +1,6 @@
 
 import React from 'react';
+import { useComposerHistoryReset } from '@/hooks/useComposerHistoryReset';
 import { history, historyKeymap, insertNewline, standardKeymap } from '@codemirror/commands';
 import { Annotation, Compartment, EditorState, Prec, type ChangeDesc, type Extension } from '@codemirror/state';
 import {
@@ -16,13 +17,14 @@ import type { ComposerLanguageContext } from '../language/tokenize';
 import type { ComposerAutoCorrect } from './autocorrect';
 import { composerLanguage, setLanguageContext } from './composerLanguage';
 import { composerBidi } from './bidi';
-import { replaceWithCaret } from './documentEdits';
+import { replacePreservingSelection, replaceWithCaret } from './documentEdits';
 import type { ComposerEditorViewStore } from './viewStore';
 import { ComposerEditorView } from './ComposerEditorView';
 import { composerEditorTheme, composerSelectionExtension, isCodeMirrorIOSNavigator } from './theme';
 import { handleComposerHostMouseDown } from './hostMouseDown';
 import { getComposerHeightLimit, isComposerContentCapped } from './heightLimit';
 import { imeNewlineCleanup } from './imeNewline';
+import { composerWordBoundaries } from './wordBoundaries';
 import { restoreDeferredEnterModifiers } from '../keyboardPolicy';
 import { timerCaretBlink } from '@/lib/codemirror/caretBlink';
 
@@ -57,6 +59,7 @@ export interface ComposerEditorHandle {
 export interface ComposerEditorProps {
     value: string;
     valueRevision?: number;
+    historyResetKey?: string;
     onChange: (change: ComposerChange) => void;
     onSelectionChange?: (selection: ComposerSelection) => void;
     onKeyDown?: (event: KeyboardEvent) => boolean;
@@ -144,8 +147,10 @@ export const ComposerEditor = React.memo(React.forwardRef<ComposerEditorHandle, 
         } = props;
 
         const hostRef = React.useRef<HTMLDivElement | null>(null);
-        const [mountedView, setMountedView] = React.useState<EditorView | null>(null);
+        const historyCompartment = React.useMemo(() => new Compartment(), []);
         const viewRef = React.useRef<EditorView | null>(null);
+        const [mountedView, setMountedView] = React.useState<EditorView | null>(null);
+        useComposerHistoryReset(mountedView, historyCompartment, props.historyResetKey);
 
         const lastRealEnterModsRef = React.useRef({ shiftKey: false, ctrlKey: false, metaKey: false, altKey: false });
         const deferredEnterModsTimeoutRef = React.useRef<number | null>(null);
@@ -195,7 +200,7 @@ export const ComposerEditor = React.memo(React.forwardRef<ComposerEditorHandle, 
                 state: EditorState.create({
                     doc: handlersRef.current.value,
                     extensions: [
-                        history(),
+                        historyCompartment.of(history()),
                         drawSelection(),
                         timerCaretBlink(),
                         composerSelectionExtension(),
@@ -212,6 +217,7 @@ export const ComposerEditor = React.memo(React.forwardRef<ComposerEditorHandle, 
                         ]),
                         composerLanguage(handlersRef.current.languageContext),
                         composerBidi,
+                        composerWordBoundaries(),
                         editableCompartment.of(
                             EditorView.editable.of(handlersRef.current.editable ?? true),
                         ),
@@ -460,13 +466,10 @@ export const ComposerEditor = React.memo(React.forwardRef<ComposerEditorHandle, 
             replaceRange(from, to, text, selectionStart, selectionEnd = selectionStart) {
                 const view = viewRef.current;
                 if (!view) return;
-                const caret = selectionStart === undefined
-                    ? undefined
-                    : { anchor: selectionStart, head: selectionEnd ?? selectionStart };
-                view.dispatch({
-                    ...replaceWithCaret(view.state, from, to, text, caret),
-                    userEvent: 'input.type',
-                });
+                const spec = selectionStart === undefined
+                    ? replacePreservingSelection(view.state, from, to, text)
+                    : replaceWithCaret(view.state, from, to, text, { anchor: selectionStart, head: selectionEnd ?? selectionStart });
+                view.dispatch({ ...spec, userEvent: 'input.type' });
             },
             caretCoords(position) {
                 const view = viewRef.current;

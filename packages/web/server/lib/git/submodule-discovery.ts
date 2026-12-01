@@ -22,6 +22,7 @@ export interface SubmoduleEntry {
   url: string;
   update: string;
   gitlink: string;
+  orphan: boolean;
 }
 export interface SubmoduleManifest {
   recursionDepth: number;
@@ -139,7 +140,7 @@ export function parseSubmoduleManifest({ gitmodulesConfig, gitlinks, recursionDe
     if (seenPaths.has(modulePath)) throw manifestError(`Submodule path ${modulePath} is duplicated`);
     seenPaths.add(modulePath);
     const commit = gitlinksByPath.get(modulePath);
-    if (!commit) throw manifestError(`Submodule ${entry.name} has no matching gitlink`);
+    if (!commit) continue;
     const update = entry.update?.toLowerCase() ?? 'checkout';
     if (entry.update !== undefined) {
       if (entry.update.startsWith('!') || !UPDATE_MODES.has(update)) {
@@ -152,8 +153,22 @@ export function parseSubmoduleManifest({ gitmodulesConfig, gitlinks, recursionDe
       url: validateModuleUrl(entry.url),
       update,
       gitlink: commit,
+      orphan: false,
     }));
   }
-  if (modules.length !== gitlinksByPath.size) throw manifestError('Gitlink output contains an undeclared submodule');
+  for (const [modulePath, commit] of gitlinksByPath) {
+    if (seenPaths.has(modulePath)) continue;
+    if (modules.length >= limits.maxPublicRecords) {
+      throw manifestError('Submodule manifest exceeds its record limit', 'SUBMODULE_DISCOVERY_LIMIT_EXCEEDED');
+    }
+    modules.push(Object.freeze({
+      name: modulePath,
+      path: modulePath,
+      url: '',
+      update: 'none',
+      gitlink: commit,
+      orphan: true,
+    }));
+  }
   return Object.freeze({ recursionDepth, modules: Object.freeze(modules) });
 }

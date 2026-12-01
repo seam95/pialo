@@ -9,17 +9,23 @@ export function useOnDemandComponent<Props extends object>(
   const [component, setComponent] = React.useState<React.ComponentType<Props> | null>(null);
   const onFailureRef = React.useRef(onFailure);
   onFailureRef.current = onFailure;
+  const loadRef = React.useRef(load);
+  loadRef.current = load;
+  const loadingRef = React.useRef(false);
 
   React.useEffect(() => {
-    if (!needed || component) {
+    if (!needed || component || loadingRef.current) {
       return;
     }
+    loadingRef.current = true;
     let cancelled = false;
-    importWithChunkRecovery(load).then(
+    importWithChunkRecovery(() => loadRef.current()).then(
       (loaded) => {
+        loadingRef.current = false;
         if (!cancelled) setComponent(() => loaded);
       },
       (error) => {
+        loadingRef.current = false;
         console.error('[on-demand] failed to load component', error);
         if (!cancelled) onFailureRef.current();
       },
@@ -27,7 +33,7 @@ export function useOnDemandComponent<Props extends object>(
     return () => {
       cancelled = true;
     };
-  }, [component, load, needed]);
+  }, [component, needed]);
 
   return component;
 }

@@ -6,6 +6,7 @@ import { toastContextFileOpenFailure, validateContextFileOpen } from '@/lib/cont
 import { getFirstChangedModifiedLineFromPatch } from '../diffPatchUtils';
 import type { DiffData } from './types';
 import { toAbsolutePath, getFirstChangedModifiedLine } from './diffData';
+import { mapIndexLineToWorktree } from './stagedLineJump';
 import type { RuntimeAPIs } from '@/lib/api/types';
 import type { useGitStore } from '@/stores/useGitStore';
 import type { useUIStore } from '@/stores/useUIStore';
@@ -32,7 +33,7 @@ export function useDiffViewEditor({
 
     const [openingEditorFilePath, setOpeningEditorFilePath] = React.useState<string | null>(null);
 
-    const openFileInEditorAtChange = React.useCallback(async (filePath: string, cachedDiffData: DiffData | null) => {
+    const openFileInEditorAtChange = React.useCallback(async (filePath: string, cachedDiffData: DiffData | null, stagedOverride?: boolean) => {
         if (!rootDirectory || !effectiveDirectory || !filePath) {
             return;
         }
@@ -52,7 +53,7 @@ export function useDiffViewEditor({
                 try {
                     const patchResponse = await git.getGitDiff(effectiveDirectory, {
                         path: filePath,
-                        staged: activeDiffStaged,
+                        staged: stagedOverride ?? activeDiffStaged,
                         contextLines: 3,
                     });
                     targetLine = getFirstChangedModifiedLineFromPatch(patchResponse.diff);
@@ -63,7 +64,7 @@ export function useDiffViewEditor({
 
             let diffForNavigation = cachedDiffData;
             if ((targetLine === null || !diffForNavigation) && git.getGitFileDiff) {
-                const response = await git.getGitFileDiff(effectiveDirectory, { path: filePath, staged: activeDiffStaged });
+                const response = await git.getGitFileDiff(effectiveDirectory, { path: filePath, staged: stagedOverride ?? activeDiffStaged });
                 const fetchedDiff = {
                     original: response.original ?? '',
                     modified: response.modified ?? '',
@@ -88,18 +89,28 @@ export function useDiffViewEditor({
                 return;
             }
 
+            let fileLine = resolvedTargetLine;
+            if (stagedOverride ?? activeDiffStaged) {
+                const unstagedPatch = git.getGitDiff
+                    ? await git.getGitDiff(effectiveDirectory, { path: filePath, staged: false, contextLines: 3 })
+                        .then((response) => response.diff ?? '')
+                        .catch(() => '')
+                    : '';
+                fileLine = mapIndexLineToWorktree(resolvedTargetLine, unstagedPatch);
+            }
+
             openContextFileAtLine(
                 rootDirectory,
                 absolutePath,
-                resolvedTargetLine,
+                fileLine,
                 1,
             );
         } finally {
             setOpeningEditorFilePath((current) => (current === filePath ? null : current));
         }
     }, [activeDiffStaged, effectiveDirectory, files, git, openContextFileAtLine, rootDirectory, setDiff]);
-    const handleOpenInEditor = React.useCallback((filePath: string, diffData: DiffData | null) => {
-        void openFileInEditorAtChange(filePath, diffData);
+    const handleOpenInEditor = React.useCallback((filePath: string, diffData: DiffData | null, staged?: boolean) => {
+        void openFileInEditorAtChange(filePath, diffData, staged);
     }, [openFileInEditorAtChange]);
     const handleRetryComparisonDiff = React.useCallback(() => setComparisonRetryRevision((revision) => revision + 1), []);
 

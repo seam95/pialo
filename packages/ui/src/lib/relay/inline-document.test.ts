@@ -1,0 +1,60 @@
+import { describe, expect, test } from 'bun:test';
+
+import { inlineRelayHtmlDocument } from './inline-document';
+
+const PAGE_URL = 'https://server.test/api/fs/preview/grant-1/site/index.html';
+
+const bytesResponse = (body: string, type: string) => new Response(body, { headers: { 'content-type': type } });
+
+const createFetcher = (responses: Record<string, Response>, seen: string[] = []) => async (url: string, _signal: AbortSignal) => {
+  seen.push(url);
+  return responses[url] ?? bytesResponse('missing', 'text/plain');
+};
+
+describe('inline relay html preview', () => {
+  test('inlines local resources, adds a preview base and keeps fragment links', async () => {
+    const page = '<html><head><link rel="stylesheet" href="style.css"></head><body><h1 id="top">Hi</h1><img src="pic.png"><a href="#top">jump</a></body></html>';
+    const responses = {
+      [`${PAGE_URL}?inline=1`]: bytesResponse(page, 'text/html'),
+      'https://server.test/api/fs/preview/grant-1/site/style.css?inline=1': bytesResponse('h1{color:red}', 'text/css'),
+      'https://server.test/api/fs/preview/grant-1/site/pic.png?inline=1': bytesResponse('png', 'image/png'),
+    };
+    const seen: string[] = [];
+
+    const html = await inlineRelayHtmlDocument({
+      pageUrl: PAGE_URL,
+      fetchResource: createFetcher(responses, seen),
+      signal: new AbortController().signal,
+    });
+
+    expect(html).toContain('<base href="https://preview.invalid/api/fs/preview/grant-1/site/">');
+    expect(html).toContain('data:text/css;base64,');
+    expect(html).toContain('data:image/png;base64,');
+    expect(html).toContain('href="#top"');
+    expect(html).toContain('scrollIntoView');
+    expect(seen).toContain('https://server.test/api/fs/preview/grant-1/site/style.css?inline=1');
+  });
+
+  test('rewrites a same-origin resource outside the grant to the preview origin', async () => {
+    const page = '<html><body><img src="/outside/secret.png"></body></html>';
+    const responses = { [`${PAGE_URL}?inline=1`]: bytesResponse(page, 'text/html') };
+
+    const html = await inlineRelayHtmlDocument({
+      pageUrl: PAGE_URL,
+      fetchResource: createFetcher(responses),
+      signal: new AbortController().signal,
+    });
+
+    expect(html).toContain('src="https://preview.invalid/outside/secret.png"');
+  });
+
+  test('rejects when the request is aborted before or during inlining', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    await expect(inlineRelayHtmlDocument({
+      pageUrl: PAGE_URL,
+      fetchResource: async () => bytesResponse('<html></html>', 'text/html'),
+      signal: controller.signal,
+    })).rejects.toThrow();
+  });
+});

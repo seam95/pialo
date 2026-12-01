@@ -147,6 +147,7 @@ export const ComposerSlot: React.FC<{
 }) => {
     const edit = React.useContext(MessageEditContext);
     const editDraft = !promptReadOnly && directory && edit.draft?.target.sessionId === currentSessionId ? edit.draft : null;
+    const composerHidden = promptReadOnly;
     return (
     <div
         ref={attachComposerSlot}
@@ -172,7 +173,7 @@ export const ComposerSlot: React.FC<{
                 onStatusOverlayNode={onStatusOverlayNode}
             />
         )}
-        {promptReadOnly && messageSelectionActive && currentSessionId ? (
+        {composerHidden && messageSelectionActive && currentSessionId ? (
             <div className="w-full pb-4">
                 <div className="chat-input-column">
                     <MessageSelectionBar
@@ -183,26 +184,27 @@ export const ComposerSlot: React.FC<{
                     />
                 </div>
             </div>
-        ) : promptReadOnly ? (
+        ) : composerHidden ? (
             <ReadOnlyComposer
                 sessionId={currentSessionId}
                 directory={directory}
                 permissionCount={permissionCount}
                 sessionStatusType={sessionStatusType}
             />
-        ) : (
-            <>
-                <div className={editDraft ? 'hidden' : 'contents'}>
-                    <ChatInput
-                        active={active && !editDraft}
-                        scrollToBottom={scrollToBottomOnSend}
-                        scrollToLatest={resumeToLatestInstant}
-                        draftPresentationExiting={draftPresentationExiting}
-                    />
-                </div>
-                {editDraft && directory ? <MessageEditComposer key={editDraft.target.messageId} draft={editDraft} directory={directory} cancel={() => edit.cancel(editDraft.target.messageId)} /> : null}
-            </>
-        )}
+        ) : null}
+        <div
+            className={cn(editDraft || composerHidden ? 'hidden' : 'contents')}
+            data-composer-hidden={composerHidden ? 'true' : undefined}
+            data-composer-readonly={promptReadOnly ? 'true' : undefined}
+        >
+            <ChatInput
+                active={active && !editDraft && !composerHidden}
+                scrollToBottom={scrollToBottomOnSend}
+                scrollToLatest={resumeToLatestInstant}
+                draftPresentationExiting={draftPresentationExiting}
+            />
+        </div>
+        {editDraft && directory ? <MessageEditComposer key={editDraft.target.messageId} draft={editDraft} directory={directory} cancel={() => edit.cancel(editDraft.target.messageId)} /> : null}
     </div>
     );
 };

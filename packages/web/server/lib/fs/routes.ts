@@ -3,8 +3,21 @@ import { canonicalDirectoryPath } from './canonical-path.js';
 import { redactGitText } from '../git/redaction.js';
 import { resolveByteRange } from './byte-range.js';
 import { injectPreviewBridge } from './preview-bridge.js';
+import { openWindowsShellTarget } from './windows-shell-open.js';
+import { createTextWriteRuntime } from './text-write.js';
+import { directoryReachability } from '../directory-reachability/index.js';
 import { createWorkspaceFileNameIndex } from './workspace-file-names.js';
 import { createFsSearchRuntime, createGitCheckIgnoreTimeoutMs } from './search.js';
+import { EXEC_JOB_MAX_OUTPUT_BYTES } from './exec-output.js';
+import { runCommandInDirectory } from './exec-command.js';
+import { createExecJobStore } from './exec-jobs.js';
+import {
+  containedMkdirPath,
+  containedPath,
+  containedRenamePaths,
+  containedWritePath,
+  isPathWithinRoot,
+} from './workspace-target.js';
 import {
   CONTENT_SEARCH_DEFAULT_LIMIT,
   CONTENT_SEARCH_MAX_LIMIT,
@@ -107,12 +120,13 @@ interface CommandOptions {
 }
 
 interface CommandResult {
-  command: unknown;
+  command: string;
   success: boolean;
   exitCode?: number | undefined;
   stdout?: string;
   stderr?: string;
-  error?: unknown;
+  error?: string | undefined;
+  outputTruncated?: boolean | undefined;
 }
 
 interface ExecJob {
@@ -138,7 +152,6 @@ interface OutsideFileGrant {
   expiresAt: number;
 }
 
-const EXEC_JOB_TTL_MS = 30 * 60 * 1000;
 const OUTSIDE_FILE_GRANT_TTL_MS = 10 * 60 * 1000;
 
 const outsideFileGrants = new Map<string, OutsideFileGrant>();
@@ -351,15 +364,6 @@ const GIT_READ_CACHE_MAX_BYTES = 1024 * 1024;
 
 const gitReadEntryBytes = (key: string, result: CommandResult) =>
   key.length + (result?.stdout?.length || 0) + (result?.stderr?.length || 0);
-
-const isPathWithinRoot = (resolvedPath: string, rootPath: string | null | undefined, path: typeof nodePath, os: FsRouteDependencies['os']) => {
-  const resolvedRoot = path.resolve(rootPath || os.homedir());
-  const relative = path.relative(resolvedRoot, resolvedPath);
-  if (relative.startsWith('..') || path.isAbsolute(relative)) {
-    return false;
-  }
-  return true;
-};
 
 const resolveWorkspacePath = ({ targetPath, baseDirectory, path, os, normalizeDirectoryPath, managedRoots }: WorkspacePathOptions & { managedRoots: string[] }): WorkspacePathResult => {
   const normalized = normalizeDirectoryPath(targetPath);
@@ -611,75 +615,6 @@ const resolveReadPathFromContext = async ({ req, targetPath, resolveProjectDirec
   });
 };
 
-const runCommandInDirectory = ({ shell, shellFlag, command, resolvedCwd, spawn, execEnv, commandTimeoutMs }: CommandOptions & {
-  spawn: typeof nodeSpawn; execEnv: NodeJS.ProcessEnv; commandTimeoutMs: number;
-}) => {
-  return new Promise<CommandResult>((resolve) => {
-    let stdout = '';
-    let stderr = '';
-    let timedOut = false;
-
-    const child = spawn(shell, [shellFlag, command], {
-      cwd: resolvedCwd,
-      env: execEnv,
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-
-    const timeout = setTimeout(() => {
-      timedOut = true;
-      try {
-        child.kill('SIGKILL');
-      } catch {
-        void 0;
-      }
-    }, commandTimeoutMs);
-
-    child.stdout?.on('data', (chunk) => {
-      stdout += chunk.toString();
-    });
-
-    child.stderr?.on('data', (chunk) => {
-      stderr += chunk.toString();
-    });
-
-    child.on('error', (error) => {
-      clearTimeout(timeout);
-      resolve({
-        command,
-        success: false,
-        exitCode: undefined,
-        stdout: stdout.trim(),
-        stderr: stderr.trim(),
-        error: (error && error.message) || 'Command execution failed',
-      });
-    });
-
-    child.on('close', (code, signal) => {
-      clearTimeout(timeout);
-      const exitCode = code === null ? undefined : code;
-      const base = {
-        command,
-        success: exitCode === 0 && !timedOut,
-        exitCode,
-        stdout: stdout.trim(),
-        stderr: stderr.trim(),
-      };
-
-      if (timedOut) {
-        resolve({
-          ...base,
-          success: false,
-          error: `Command timed out after ${commandTimeoutMs}ms` + (signal ? ` (${signal})` : ''),
-        });
-        return;
-      }
-
-      resolve(base);
-    });
-  });
-};
-
 export const registerFsRoutes = (app: Application, dependencies: FsRouteDependencies) => {
   const {
     os,
@@ -730,22 +665,13 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
     child.once('spawn', onSpawn);
   });
 
-  const execJobs = new Map<string, ExecJob>();
+  const execJobStore = createExecJobStore<ExecJob>();
+  const textWrite = createTextWriteRuntime({ fsPromises });
   const commandTimeoutMs = createCommandTimeoutMs();
   const gitReadCacheTtlMs = createGitReadCacheTtlMs();
   const gitCheckIgnoreTimeoutMs = createGitCheckIgnoreTimeoutMs();
   const gitReadCache = new Map<string, { result: CommandResult; at: number }>();
   const inFlightGitReadCache = new Map<string, Promise<CommandResult>>();
-
-  const pruneExecJobs = () => {
-    const now = Date.now();
-    for (const [jobId, job] of execJobs.entries()) {
-      const updatedAt = job.updatedAt;
-      if (updatedAt && now - updatedAt > EXEC_JOB_TTL_MS) {
-        execJobs.delete(jobId);
-      }
-    }
-  };
 
   const pruneGitReadCache = () => {
     if (gitReadCacheTtlMs <= 0) {
@@ -808,6 +734,8 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
       command,
       resolvedCwd,
       spawn,
+      platform,
+      maxOutputBytes: EXEC_JOB_MAX_OUTPUT_BYTES,
       execEnv: environmentRuntime
         ? await environmentRuntime.applyToDirectory(resolvedCwd, { ...process.env, PATH: buildAugmentedPath() }, { refresh: !isCacheableGitReadCommand(command) })
         : { ...process.env, PATH: buildAugmentedPath() },
@@ -835,8 +763,9 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
     job.updatedAt = Date.now();
 
     const results: CommandResult[] = [];
-    for (const command of job.commands) {
-      if (!isStringInput(command) || !command.trim()) {
+    for (const rawCommand of job.commands) {
+      const command = isStringInput(rawCommand) ? rawCommand : '';
+      if (!command.trim()) {
         results.push({ command, success: false, error: 'Invalid command' });
         continue;
       }
@@ -850,10 +779,11 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
         });
         results.push(result);
       } catch (error) {
+        const message = errorFields(error)?.message;
         results.push({
           command,
           success: false,
-          error: (error && errorFields(error)?.message) || 'Command execution failed',
+          error: isStringInput(message) ? message : 'Command execution failed',
         });
       }
 
@@ -896,6 +826,7 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
       }
 
       let resolvedPath = '';
+      let resolvedBase = '';
       if (allowOutsideWorkspace) {
         console.warn('Rejected outside-workspace mkdir without trusted directory grant');
         return res.status(403).json({ error: 'Outside workspace directory creation requires a grant' });
@@ -915,6 +846,12 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
           return res.status(400).json({ error: resolved.error });
         }
         resolvedPath = resolved.resolved;
+        resolvedBase = resolved.base;
+      }
+
+      const containment = await containedMkdirPath(resolvedPath, resolvedBase, { path, fsPromises, os });
+      if (!containment.ok) {
+        return res.status(403).json({ error: 'Access denied' });
       }
 
       await fsPromises.mkdir(resolvedPath, { recursive: true });
@@ -1100,6 +1037,14 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
           return res.status(400).json({ error: project.error || 'Active workspace is required' });
         }
         requestedPath = path.resolve(normalizeDirectoryPath(project.requestedDirectory || project.directory));
+      }
+      const searchProbe = await directoryReachability.check(requestedPath);
+      if (searchProbe.state === 'unreachable') {
+        return res.status(503).json({
+          error: 'Directory is unreachable',
+          reason: 'unreachable',
+          detail: searchProbe.detail ?? null,
+        });
       }
       resolvedPath = await realpathCache.resolve(requestedPath);
       const stats = await fsPromises.stat(resolvedPath);
@@ -1514,6 +1459,9 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
       if (stats.size > MAX_SERVE_BYTES) {
         return res.status(413).json({ error: 'File too large to serve' });
       }
+      if (req.query?.inline === '1' && !isPathWithinRoot(canonicalPath, grant.readRoot, path, os)) {
+        return res.status(403).json({ error: 'Inline preview is limited to the granted read root' });
+      }
 
       const ext = path.extname(canonicalPath).toLowerCase();
       const mimeType = FILE_MIME_MAP[ext] || 'application/octet-stream';
@@ -1549,50 +1497,47 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
     }
 
     try {
-      const resolved = await resolveWorkspacePathFromContext({
-        fsPromises,
-        req,
-        targetPath: filePath,
-        resolveProjectDirectory,
-        path,
-        os,
-        normalizeDirectoryPath,
-        managedRoots,
-        chatsRoots,
-      });
-      if (!resolved.ok) {
-        return res.status(400).json({ error: resolved.error });
-      }
-
-      const writePath = await fsPromises.realpath(resolved.resolved).catch((error) => {
-        if (isErrorObject(error) && error.code === 'ENOENT') {
-          return resolved.resolved;
+      return await textWrite.run(filePath, async () => {
+        const resolved = await resolveWorkspacePathFromContext({
+          fsPromises,
+          req,
+          targetPath: filePath,
+          resolveProjectDirectory,
+          path,
+          os,
+          normalizeDirectoryPath,
+          managedRoots,
+          chatsRoots,
+        });
+        if (!resolved.ok) {
+          return res.status(400).json({ error: resolved.error });
         }
-        throw error;
-      });
-      const canonicalBase = await fsPromises.realpath(resolved.base).catch(() => path.resolve(resolved.base));
-      if (!isPathWithinRoot(writePath, canonicalBase, path, os)) {
-        return res.status(403).json({ error: 'Access denied' });
-      }
 
-      const existing = await fsPromises.readFile(writePath, 'utf8').catch(() => null);
-      if (existing === content) {
+        const writePath = await fsPromises.realpath(resolved.resolved).catch((error) => {
+          if (isErrorObject(error) && error.code === 'ENOENT') {
+            return resolved.resolved;
+          }
+          throw error;
+        });
+        const containment = await containedWritePath(resolved.resolved, resolved.base, { path, fsPromises, os });
+        if (!containment.ok) {
+          return res.status(403).json({ error: 'Access denied' });
+        }
+
+        const existing = await fsPromises.readFile(writePath, 'utf8').catch(() => null);
+        if (existing === content) {
+          return res.json({ success: true, path: resolved.resolved });
+        }
+
+        await fsPromises.mkdir(path.dirname(writePath), { recursive: true });
+        await textWrite.write(writePath, content);
         return res.json({ success: true, path: resolved.resolved });
-      }
-
-      await fsPromises.mkdir(path.dirname(writePath), { recursive: true });
-
-      const tmp = `${writePath}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      try {
-        await fsPromises.writeFile(tmp, content, 'utf8');
-        await fsPromises.rename(tmp, writePath);
-      } catch (error) {
-        await fsPromises.unlink(tmp).catch(() => {});
-        throw error;
-      }
-      return res.json({ success: true, path: resolved.resolved });
+      });
     } catch (error) {
       const err = error;
+      if (isErrorObject(err) && err.code === 'EEXIST') {
+        return res.status(409).json({ error: 'File already exists' });
+      }
       if (isOsPermissionError(err)) {
         return sendOsPermissionDenied(res, 'Access denied');
       }
@@ -1748,6 +1693,11 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
         return res.status(400).json({ error: resolved.error });
       }
 
+      const containment = await containedPath(resolved.resolved, resolved.base, { path, fsPromises, os });
+      if (!containment.ok) {
+        return res.status(403).json({ error: 'Access denied' });
+      }
+
       await fsPromises.rm(resolved.resolved, { recursive: true, force: true });
       return res.json({ success: true, path: resolved.resolved });
     } catch (error) {
@@ -1807,6 +1757,16 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
         return res.status(400).json({ error: 'Source and destination must share the same workspace root' });
       }
 
+      const containment = await containedRenamePaths(
+        resolvedOld.resolved,
+        resolvedNew.resolved,
+        resolvedOld.base,
+        { path, fsPromises, os },
+      );
+      if (!containment.ok) {
+        return res.status(403).json({ error: 'Access denied' });
+      }
+
       if (
         resolvedOld.resolved !== resolvedNew.resolved
         && isPathWithinRoot(resolvedNew.resolved, resolvedOld.resolved, path, os)
@@ -1859,23 +1819,10 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
         }
       } else if (platform === 'win32') {
         const stat = await fsPromises.stat(resolved);
-        const escapedPath = resolved.replace(/'/g, "''");
-        const command = stat.isDirectory()
-          ? `Start-Process -FilePath '${escapedPath}'`
-          : `Start-Process -FilePath explorer.exe -ArgumentList '/select,${escapedPath}'`;
-        await new Promise<void>((resolve, reject) => {
-          const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], {
-            windowsHide: true,
-            stdio: 'ignore',
-          });
-          child.once('error', reject);
-          child.once('exit', (code) => {
-            if (code === 0) {
-              resolve();
-              return;
-            }
-            reject(new Error(`Explorer launch failed with code ${code ?? 'unknown'}`));
-          });
+        await openWindowsShellTarget({
+          targetPath: resolved,
+          mode: stat.isDirectory() ? 'open' : 'reveal',
+          spawn,
         });
       } else {
         const stat = await fsPromises.stat(resolved);
@@ -1906,7 +1853,7 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
       return res.status(400).json({ error: 'Working directory (cwd) is required' });
     }
 
-    pruneExecJobs();
+    execJobStore.prune();
     pruneGitReadCache();
 
     try {
@@ -1931,6 +1878,10 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
         return res.status(403).json({ error: resolvedForWorkspace.error });
       }
       const resolvedCwd = resolvedForWorkspace.resolved;
+      const cwdContainment = await containedPath(resolvedCwd, resolvedForWorkspace.base, { path, fsPromises, os });
+      if (!cwdContainment.ok) {
+        return res.status(403).json({ error: 'Access denied' });
+      }
       const stats = await fsPromises.stat(resolvedCwd);
       if (!stats.isDirectory()) {
         return res.status(400).json({ error: 'Specified cwd is not a directory' });
@@ -1954,7 +1905,7 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
         updatedAt: Date.now(),
       };
 
-      execJobs.set(jobId, job);
+      execJobStore.set(jobId, job);
 
       const isBackground = false;
       if (isBackground) {
@@ -1978,6 +1929,7 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
       }
 
       await runExecJob(job);
+      execJobStore.set(jobId, job);
       return res.json({
         jobId,
         status: job.status,
@@ -1996,9 +1948,9 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
       return res.status(400).json({ error: 'Job id is required' });
     }
 
-    pruneExecJobs();
+    execJobStore.prune();
 
-    const job = execJobs.get(jobId);
+    const job = execJobStore.get(jobId);
     if (!job) {
       return res.status(404).json({ error: 'Job not found' });
     }
@@ -2028,6 +1980,14 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
 
     try {
       requestedPath = path.resolve(normalizeDirectoryPath(rawPath));
+      const probe = await directoryReachability.check(requestedPath);
+      if (probe.state === 'unreachable') {
+        return res.status(503).json({
+          error: 'Directory is unreachable',
+          reason: 'unreachable',
+          detail: probe.detail ?? null,
+        });
+      }
       resolvedPath = await realpathCache.resolve(requestedPath);
 
       const stats = await fsPromises.stat(resolvedPath);

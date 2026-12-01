@@ -47,7 +47,7 @@
     "package": "bun run build:web-assets && bun run prepare:ripgrep && bun run bundle:main && bun run rebuild:native && node ./scripts/package.mjs",
     "finalize:latest-yml": "node ./scripts/finalize-latest-yml.mjs",
     "type-check": "node --check ./entry.mjs && node --check ./early-startup.mjs && node --check ./main.mjs && node --check ./preload.mjs",
-    "lint": "node -e \"process.exit(0)\""
+    "lint": "oxlint -c ../../oxlint.config.ts"
   },
   "build": {
     "appId": "dev.pialo.desktop",
@@ -123,7 +123,11 @@
       "extendInfo": {
         "CFBundleIconName": "AppIcon",
         "NSLocalNetworkUsageDescription": "Pialo needs access to devices and services on your local network.",
-        "NSAppleEventsUsageDescription": "Lets commands that you or an agent run in Pialo control other apps."
+        "NSAppleEventsUsageDescription": "Lets commands that you or an agent run in Pialo control other apps.",
+        "NSCalendarsUsageDescription": "Lets commands that you or an agent run in Pialo read and create calendar events.",
+        "NSCalendarsFullAccessUsageDescription": "Lets commands that you or an agent run in Pialo read and create calendar events.",
+        "NSRemindersUsageDescription": "Lets commands that you or an agent run in Pialo read and create reminders.",
+        "NSRemindersFullAccessUsageDescription": "Lets commands that you or an agent run in Pialo read and create reminders."
       },
       "hardenedRuntime": true,
       "gatekeeperAssess": false,

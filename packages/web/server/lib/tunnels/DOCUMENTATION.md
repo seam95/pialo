@@ -23,6 +23,8 @@ In enterprise mode (`../enterprise-mode.js`) no tunnel starts at all: Cloudflare
 
 ## Invariants
 
+- `bindTunnelSession` 为隧道会话注册失效回调，返回解除函数；撤销、过期、替换或停止隧道都会触发回调一次。`getActiveTunnelOrigin` 返回当前公开隧道的 origin，没有活动隧道时返回 null。
+
 - Tunnel starts run under one mutex so concurrent starts cannot orphan child
   processes. A failed preset write releases the queue without replaying its
   failure into every later settings save.
@@ -31,7 +33,7 @@ In enterprise mode (`../enterprise-mode.js`) no tunnel starts at all: Cloudflare
   unsupported port; saved defaults apply only to modes listing that port.
 - Request fields remain unchecked until normalization. An explicit own
   `configPath` overrides defaults even when its value is undefined.
-- Tunnel-locality checks account for forwarded client addresses even when the Host header says localhost. Tailscale passes Host through, so a remote caller can choose it; forwarded non-loopback addresses can only reduce trust. Login rate-limit buckets use Express's trusted-proxy resolution.
+- Tunnel-locality checks account for forwarded client addresses even when the Host header says localhost. Tailscale passes Host through, so a remote caller can choose it; forwarded non-loopback addresses can only reduce trust. Connect rate-limit buckets use the connection peer, follow `x-forwarded-for` only behind `PIALO_TRUSTED_PROXY_HOPS` trusted hops, and collapse proven relay requests into one bucket.
 
 ## TypeScript boundaries
 

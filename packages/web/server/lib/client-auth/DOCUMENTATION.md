@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This module owns the two stores behind trusted-device access to an Pialo server: remote client bearer tokens (`remote-clients.json`) and short-lived Pairing v2 sessions (`client-pairing-sessions.json`). The routes that issue and redeem them, and password/passkey access, belong to `../ui-auth/` (`../ui-auth/DOCUMENTATION.md`); the relay that stamps `x-pialo-relay-connection` belongs to `../relay/`.
+This module owns the two stores behind trusted-device access to an Pialo server: remote client bearer tokens (`remote-clients.json`) and short-lived Pairing v2 sessions (`client-pairing-sessions.json`). The routes that issue and redeem them, and password/passkey access, belong to `../ui-auth/` (`../ui-auth/DOCUMENTATION.md`); the relay that forwards requests and adds the process proof belongs to `../relay/`.
 
 `remote-clients.js` mints, lists, revokes and authenticates `pl_client_...` bearer tokens. `pairing.js` creates a one-time session that a device redeems for that same token, marks the session used and records the created client id. Both stores keep only hashes, are normalized on every read and write, and are mutated under one serialized queue per runtime.
 
@@ -14,7 +14,7 @@ This module owns the two stores behind trusted-device access to an Pialo server:
 - Every store read-modify-write runs through `withStoreMutation`, so two concurrent requests cannot drop each other's client or resurrect a revoked record.
 - A pairing session is redeemable only when it is not used, not cancelled, not expired, allows the redeeming client kind, and its secret matches. Every failed check answers the same generic `Invalid or expired pairing session`, so a caller cannot learn which check failed.
 - A stored label of `null` means the operator did not name the device, and the stored value stays `null` until someone does. Labels are capped at 80 characters.
-- A request is relay-carried only when the relay tunnel proxy stamped `x-pialo-relay-connection`; every other request, including a local, LAN or tunnel-URL one, is direct. A relay request must never be classified as direct.
+- A request is relay-carried only when the server consumed the process-local `x-pialo-relay-proof` that the relay tunnel proxy adds to its loopback requests. `x-pialo-relay-connection` alone is untrusted metadata; every other request, including a local, LAN or tunnel-URL one, is direct. A relay request must never be classified as direct.
 - `usesRelay` is true when a device is known to use the relay, and once true stays true for the record's lifetime. `lastTransport` is the transport of the last authenticated request and may be `direct` after a relay request.
 - `localOnly` is true when every candidate in the device's pairing link was a plain `http` address (LAN or loopback): no relay and no `https` tunnel URL. It is set only at pairing and cleared, together with setting `usesRelay`, by the first request that arrives through the relay. A record without the field reads as `false`.
 - Relay demand counts any active (not revoked, not expired) client with `usesRelay === true` or `lastTransport === 'relay'`, and any still-redeemable pairing session with `usesRelay === true`.

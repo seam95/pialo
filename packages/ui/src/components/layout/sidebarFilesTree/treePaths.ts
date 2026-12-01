@@ -23,7 +23,12 @@ export const getRelativePath = (root: string, path: string): string => {
   if (normalizedPath === normalizedRoot) {
     return '.';
   }
-  if (!normalizedRoot || !normalizedPath.startsWith(`${normalizedRoot}/`)) {
+  if (!normalizedRoot) {
+    return normalizePath(root) === '/' && normalizedPath.startsWith('/')
+      ? normalizedPath.slice(1)
+      : normalizedPath;
+  }
+  if (!normalizedPath.startsWith(`${normalizedRoot}/`)) {
     return normalizedPath;
   }
   return normalizedPath.slice(normalizedRoot.length + 1);
@@ -35,6 +40,14 @@ export const getDropTargetLabel = (root: string, target: string): string => {
 
   const normalizedRoot = normalizePath(root);
   return normalizedRoot.split('/').filter(Boolean).pop() ?? normalizedRoot;
+};
+
+export const isPathUnderRoot = (root: string, path: string): boolean => {
+  const normalizedRoot = normalizePath(root);
+  const normalizedPath = normalizePath(path);
+  if (!normalizedRoot || !normalizedPath || normalizedPath === normalizedRoot) return false;
+  const prefix = normalizedRoot.endsWith('/') ? normalizedRoot : `${normalizedRoot}/`;
+  return normalizedPath.startsWith(prefix);
 };
 
 export const getParentPath = (value: string): string => {

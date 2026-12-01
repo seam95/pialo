@@ -91,14 +91,13 @@ describe('useSessionTabsStore', () => {
     expect(state().tabIds).toBe(before);
   });
 
-  test('caps pinned tabs at 10, evicting the oldest pinned one', () => {
-    useSessionTabsStore.setState({ tabIds: Array.from({ length: 10 }, (_, i) => `s${i}`) });
+  test('keeps every pinned tab beyond ten', () => {
+    useSessionTabsStore.setState({ tabIds: Array.from({ length: 12 }, (_, i) => `s${i}`) });
     state().ensureTab('s-new');
-    expect(state().tabIds).toHaveLength(11);
     state().pinTab('s-new');
     const ids = state().tabIds;
-    expect(ids).toHaveLength(10);
-    expect(ids[0]).toBe('s1');
+    expect(ids).toHaveLength(13);
+    expect(ids[0]).toBe('s0');
     expect(ids.at(-1)).toBe('s-new');
   });
 
@@ -129,13 +128,13 @@ describe('useSessionTabsStore', () => {
     expect(state().previewTabId).toBe('w3');
   });
 
-  test('entering the shown scope changes nothing, and a seed is capped', () => {
+  test('entering the shown scope changes nothing, and a seed opens every tab', () => {
     useSessionTabsStore.setState({ tabIds: ['a'] });
     const before = state().tabIds;
     state().enterScope(GLOBAL_SESSION_TAB_SCOPE, () => ['x']);
     expect(state().tabIds).toBe(before);
     state().enterScope('big', () => Array.from({ length: 15 }, (_, i) => `s${i}`));
-    expect(state().tabIds).toHaveLength(10);
+    expect(state().tabIds).toHaveLength(15);
   });
 
   test('removeTabs drops a gone session from every scope', () => {

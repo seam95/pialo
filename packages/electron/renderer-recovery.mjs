@@ -46,7 +46,7 @@ export const attachRendererRecovery = (browserWindow, { log, label }) => {
       exitCode: details.exitCode,
     };
     if (step === 'stop') {
-      log.warn('[electron] renderer keeps crashing after a safe start; no more reloads', payload);
+      log.error('[electron] renderer exited and will not be restored', payload);
       return;
     }
     if (step === 'safe-start') {

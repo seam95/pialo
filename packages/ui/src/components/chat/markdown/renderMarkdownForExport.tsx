@@ -11,10 +11,10 @@ import { loadMarkdownRendererModule } from '../markdownRendererLoader';
 import { fenceUiBlocks, loadProgramCheck, needsProgramCheck } from '../uiBlocks/taggedBlocks';
 import { useUiBlockComponent } from '../uiBlocks/useUiBlockComponent';
 
-export async function renderMarkdownForExport(text: string, options: { purpose: 'copy' | 'image'; syntaxStyle?: string | null; width?: number; theme?: Theme }): Promise<HTMLElement> {
+export async function renderMarkdownForExport(text: string, options: { purpose: 'copy' | 'image'; prompt?: boolean; syntaxStyle?: string | null; width?: number; theme?: Theme }): Promise<HTMLElement> {
   const { MarkdownContent } = await loadMarkdownRendererModule();
   if (/mermaid/i.test(text)) await loadMermaidRenderers().catch(() => null);
-  const blocks = options.purpose === 'image';
+  const blocks = options.purpose === 'image' && !options.prompt;
   if (blocks && needsProgramCheck(text)) await loadProgramCheck().catch(() => null);
   const contentText = blocks ? fenceUiBlocks(text) : text;
   if (blocks && contentText.includes('openui-lang')) await useUiBlockComponent.load().catch(() => null);

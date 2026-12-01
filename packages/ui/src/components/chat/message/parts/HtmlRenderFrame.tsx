@@ -2,6 +2,8 @@ import * as React from 'react'
 import { toast } from 'sonner'
 
 import { ToolbarTooltipButton } from '@/components/ui/action-toolbar'
+import { BusyDots } from '@/components/ui/busy-dots'
+import { Spinner } from '@/components/ui/spinner'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useHtmlRenderDocument } from '@/hooks/useHtmlRenderDocument'
 import { useHtmlRenderTheme } from '@/hooks/useHtmlRenderTheme'
@@ -208,12 +210,19 @@ function HtmlPageFrame({ part, page, ask }: HtmlRenderFrameProps & { ask: Render
         <div className={cn(
           'flex h-6 items-center justify-end gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/html-render:opacity-100 pointer-coarse:opacity-100',
         )}>
-          <ToolbarTooltipButton label={t('chat.htmlRender.fullscreen')} icon="fullscreen" onClick={() => setFullscreen(true)} />
+          {loadedHtml === null ? null : (
+            <ToolbarTooltipButton label={t('chat.htmlRender.fullscreen')} icon="fullscreen" onClick={() => setFullscreen(true)} />
+          )}
           <ToolbarTooltipButton label={t('chat.htmlRender.download')} icon="download" onClick={() => { void handleDownload() }} />
         </div>
       )}
       <PageSelectionScope messageId={messageId} partId={partId} className="relative" style={{ height }}>
-        {loadedHtml === null ? null : (
+        {loadedHtml === null ? (
+          <div className="flex h-full items-center justify-center gap-2 typography-meta text-muted-foreground" aria-live="polite">
+            <Spinner />
+            <span>{t('chat.htmlRender.loading')}<BusyDots /></span>
+          </div>
+        ) : (
           <HtmlRenderDocument
             partId={partId}
             html={loadedHtml}

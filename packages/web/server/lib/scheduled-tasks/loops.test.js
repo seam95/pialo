@@ -210,9 +210,32 @@ model: openai/gpt-5
 Run.
 `, 'utf8');
 
-        // Task names are clamped to 80 chars at storage time; a raw name that
-        // exceeds it could never match the stored task, so the file is treated
-        // as malformed rather than creating an unreachable definition.
+        // A name over the storage limit can never be saved, so the file is
+        // treated as malformed rather than creating an unreachable definition.
+        expect(parseLoopDefinition(filePath)).toBeNull();
+        expect(warn).toHaveBeenCalled();
+      } finally {
+        warn.mockRestore();
+      }
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it('rejects a prompt body longer than the storage limit', async () => {
+    const { projectPath, cleanup } = await createProject();
+    try {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      try {
+        const filePath = path.join(projectPath, 'long-prompt.md');
+        await writeFile(filePath, `---
+name: long-prompt
+schedule: "0 9 * * *"
+model: openai/gpt-5
+---
+${'p'.repeat(20_001)}
+`, 'utf8');
+
         expect(parseLoopDefinition(filePath)).toBeNull();
         expect(warn).toHaveBeenCalled();
       } finally {

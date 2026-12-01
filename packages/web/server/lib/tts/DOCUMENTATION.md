@@ -122,7 +122,7 @@ The server-side TTS approach bypasses mobile Safari's audio context restrictions
 - For Cyrillic text the letter markers decide Ukrainian or Russian; function words only settle text that shows neither marker set, and a tie with no Russian-only letter goes to Ukrainian.
 - `X-Speech-Voice` is percent-encoded: HTTP header values must be printable latin1, Node rejects non-latin1 header content, and macOS voice names can be localized (`Milena (Русский (Россия))`).
 - The startup `say` capability probe is a promise shared with `/api/tts/say/status`; an early status request awaits that result rather than starting another probe.
-- `/api/tts/speak` ignores the historical summarization request fields; the model-backed summarization provider is retired.
+- `/api/tts/speak` and `/api/tts/say/speak` accept only `application/json`; a form post answers 415 before any text is parsed, so a cross-site form cannot start synthesis. The `say` argument list ends with `--` before the text, so text that begins with an option such as `-o` is read as speech, not as a flag.
 - `PUT /api/voice/keys`: a string sets a key, `null` or `''` removes it, and an absent kind stays as it is.
 - STT derives the upload filename extension from the MIME type so a Whisper server can infer the codec when the stream header does not say.
 

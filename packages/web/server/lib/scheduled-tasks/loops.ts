@@ -7,7 +7,7 @@ import path from 'path';
 import yaml from 'yaml';
 import { z } from 'zod';
 import { writeFileAtomicSync } from '../shared/atomic-write.js';
-import { MAX_TASK_NAME_LENGTH } from '../projects/project-config.js';
+import { MAX_TASK_NAME_LENGTH, MAX_TASK_PROMPT_LENGTH } from '../projects/task-text-limits.js';
 import { isBoolean } from '../shared/object-guards.js';
 import type { JsonObject, JsonValue } from '../shared/json-values.js';
 
@@ -139,6 +139,10 @@ export const parseLoopDefinition = (filePath: string): LoopDefinition | null => 
   const prompt = asNonEmptyString(parsed.body);
   if (!prompt) {
     console.warn(`[loops] skipped ${filePath}: markdown body (the execution prompt) is required`);
+    return null;
+  }
+  if (prompt.length > MAX_TASK_PROMPT_LENGTH) {
+    console.warn(`[loops] skipped ${filePath}: markdown body exceeds ${MAX_TASK_PROMPT_LENGTH} characters`);
     return null;
   }
 

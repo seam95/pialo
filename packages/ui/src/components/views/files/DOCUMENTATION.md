@@ -8,6 +8,8 @@ runtime APIs own filesystem access, and `lib/codemirror` owns text-editor aids.
 
 ## Invariants
 
+- Relay 连接下 HTML 预览不再显示不可用占位：页面与相对 CSS/JS/媒体经 `inlineRelayHtmlDocument` 读取后以 `srcDoc` 渲染，文档前置 `https://preview.invalid/...` 的 base，越界地址改写为该 origin，页内 `#fragment` 由注入脚本滚动。预览失败只显示在预览区域内，不写入共享 fileError。服务端 `inline=1` 读取强制限制在 grant.readRoot 内。
+
 - Folder disclosure releases pinned rows even when loading fails or no rows
   appear. Closing ghosts retain their final clipped state until removal, so
   they cannot flash back after the animation ends.
@@ -72,7 +74,7 @@ Hidden surfaces retain drafts, loaded content and scroll state. They stop
 directory and file metadata polling; reopening checks freshness once before
 normal polling resumes. The visible open file polls every 2 seconds while the
 document is shown; a hidden document reads nothing. An open plan in the
-repository polls the same way. Autosave is independent of visibility.
+repository polls the same way. Autosave is independent of visibility. An empty draft is a real edit: the gate blocks only while the file is loading, failed to load, is read-only or is being saved, so clearing a file autosaves the empty content. Delimited previews detect the separator from the first sample rows instead of trusting the extension alone; a semicolon, tab or pipe file opens as columns, and quoted separators stay inside their field.
 
 Background polling never supersedes an in-flight directory read. Explicit
 refresh after file mutations does. Each directory failure remains local and

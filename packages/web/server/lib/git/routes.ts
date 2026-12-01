@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { registerGitStatusBatchRoute } from './status-batch.js';
+import { registerGitIntegrateRoutes } from './integrate-routes.js';
 import { registerGitLogRoute } from './log-filter.js';
 import { isPlainObject, isString } from '../shared/guards.js';
 import { createGitRedactor } from './redaction.js';
@@ -23,6 +24,7 @@ export interface GitRouteDependencies {
   localGit?: ReturnType<typeof createLocalGitRuntime>;
   emitWorktreeChanged?: Parameters<typeof subscribeWorktreeTopologyChanges>[0];
   disposeDirectoryTree?: (directory: string) => Promise<void>;
+  integrateSessions?: import('./integrate-sessions.js').IntegrateSessionManager | null;
 }
 type InstanceDisposerDependencies = {
   disposeDirectoryTree: (directory: string) => Promise<void>;
@@ -125,6 +127,7 @@ export function registerGitRoutes(app: Application, {
   networkOperations: injectedNetworkOperations, managedSshInventory: injectedSshInventory,
   errorRedactionSecrets = [], worktreeBootstrapStore, localGit, disposeDirectoryTree,
   emitWorktreeChanged,
+  integrateSessions = null,
 }: GitRouteDependencies = {}) {
   const instanceDisposer = () => (disposeDirectoryTree
     ? createWorktreeInstanceDisposer({ disposeDirectoryTree })
@@ -641,6 +644,24 @@ export function registerGitRoutes(app: Application, {
     return { isGitRepository: true, status: await getStatus(directory, { mode }) };
   });
 
+  app.post('/api/git/refresh-remote-ref', async (req, res) => {
+    const fields = fieldsOf(req.body);
+    const directory = isString(fields?.directory) ? fields.directory : '';
+    const ref = isString(fields?.ref) ? fields.ref : '';
+    if (!directory || !ref) {
+      return res.status(400).json({ code: 'INVALID_REQUEST', error: 'directory and ref are required' });
+    }
+    try {
+      res.set('Cache-Control', 'no-store');
+      return res.json(await (await getGitLibraries()).refreshRemoteRef(directory, ref));
+    } catch (error) {
+      return res.status(400).json({
+        code: 'INVALID_REQUEST',
+        error: error instanceof Error ? error.message : 'Failed to refresh the remote ref',
+      });
+    }
+  });
+
   app.get('/api/git/status', async (req, res) => {
     const { getStatus, isGitRepository, observeWorktreeTopology } = await getGitLibraries();
 
@@ -718,48 +739,7 @@ export function registerGitRoutes(app: Application, {
     }
   });
 
-  const handleIntegrateAction = <Result>(action: string, loadHandler: () => Promise<(body: UncheckedFields) => Promise<Result>>) => {
-    app.post(`/api/git/integrate/${action}`, async (req, res) => {
-      try {
-        const handler = await loadHandler();
-        const result = await handler(requiredFields(req.body || {}));
-        res.json(result);
-      } catch (error) {
-        console.error(`Failed to run git integrate ${action}:`, error);
-        res.status(400).json({ error: messageOf(error) || `Failed to run git integrate ${action}` });
-      }
-    });
-  };
-
-  handleIntegrateAction('plan', async () => {
-    const { computeIntegratePlan } = await getGitLibraries();
-    return (body: UncheckedFields) => computeIntegratePlan(body);
-  });
-
-  handleIntegrateAction('conflict-details', async () => {
-    const { getIntegrateConflictDetails } = await getGitLibraries();
-    return (body: UncheckedFields) => getIntegrateConflictDetails(body.tempWorktreePath);
-  });
-
-  handleIntegrateAction('cherry-pick-status', async () => {
-    const { isCherryPickInProgress } = await getGitLibraries();
-    return (body: UncheckedFields) => isCherryPickInProgress(body.tempWorktreePath);
-  });
-
-  handleIntegrateAction('run', async () => {
-    const { integrateWorktreeCommits } = await getGitLibraries();
-    return (body: UncheckedFields) => runAsUserAction(() => integrateWorktreeCommits(fieldsOf(body.plan)));
-  });
-
-  handleIntegrateAction('abort', async () => {
-    const { abortIntegrate } = await getGitLibraries();
-    return (body: UncheckedFields) => abortIntegrate(fieldsOf(body.state));
-  });
-
-  handleIntegrateAction('continue', async () => {
-    const { continueIntegrate } = await getGitLibraries();
-    return (body: UncheckedFields) => runAsUserAction(() => continueIntegrate(fieldsOf(body.state)));
-  });
+  registerGitIntegrateRoutes(app, { loadLibraries: getGitLibraries, integrateSessions });
 
   app.get('/api/git/diff', async (req, res) => {
     const { getPathDiff } = await getGitLibraries();

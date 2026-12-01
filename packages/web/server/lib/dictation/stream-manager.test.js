@@ -41,8 +41,9 @@ class FakeSttSession extends EventEmitter {
     this.clears += 1;
   }
 
-  close() {
+  close(options) {
     this.closed = true;
+    this.closeOptions = options;
   }
 }
 
@@ -377,5 +378,101 @@ describe('DictationStreamManager', () => {
 
     expect(session.commits).toBe(0);
     expect(session.clears).toBe(1);
+  });
+});
+
+describe('DictationStreamManager resume and lifetime', () => {
+  function createCountingManager(session, options = {}) {
+    const messages = [];
+    const created = [];
+    const manager = new DictationStreamManager({
+      emit: (msg) => messages.push(msg),
+      createSttSession: async (startOptions) => {
+        created.push(startOptions);
+        return { session };
+      },
+      ...options,
+    });
+    return { manager, messages, created };
+  }
+
+  it('resumes the same stream when the client resends from an acknowledged position', async () => {
+    const session = new FakeSttSession();
+    const { manager, messages, created } = createCountingManager(session);
+    await manager.handleStart('d1', FORMAT, {});
+    manager.handleChunk({ dictationId: 'd1', seq: 0, audioBase64: loudChunkBase64() });
+
+    const segmentId = 'seg-earlier';
+    session.emit('committed', { segmentId });
+    session.emit('transcript', { segmentId, transcript: 'earlier words', isFinal: true });
+    const ackSeq = manager.streams.get('d1').ackSeq;
+    messages.length = 0;
+
+    await manager.handleStart('d1', FORMAT, {}, { ackSeq });
+
+    expect(created).toHaveLength(1);
+    expect(messages).toEqual([{ type: 'ack', payload: { dictationId: 'd1', ackSeq } }]);
+    expect(session.closed).toBe(false);
+
+    manager.handleFinish('d1', 0);
+    await waitFor(() => messages.some((message) => message.type === 'final'));
+    expect(messages.find((message) => message.type === 'final').payload.text).toBe('earlier words hello world');
+  });
+
+  it('starts a fresh stream when the client claims audio the server never acknowledged', async () => {
+    const session = new FakeSttSession();
+    const { manager, created } = createCountingManager(session);
+    await manager.handleStart('d1', FORMAT, {});
+    manager.handleChunk({ dictationId: 'd1', seq: 0, audioBase64: loudChunkBase64() });
+
+    await manager.handleStart('d1', FORMAT, {}, { ackSeq: 9 });
+
+    expect(created).toHaveLength(2);
+    expect(session.closed).toBe(true);
+  });
+
+  it('gives the compatible provider a longer segment than the local one', async () => {
+    const threeSeconds = 16000 * 3;
+    const localSession = new FakeSttSession();
+    const local = createCountingManager(localSession, { segmentMinSeconds: 1, segmentMaxSeconds: 2 });
+    await local.manager.handleStart('d1', FORMAT, { provider: 'local' });
+    local.manager.handleChunk({ dictationId: 'd1', seq: 0, audioBase64: loudChunkBase64(threeSeconds) });
+    expect(localSession.commits).toBe(1);
+
+    const compatibleSession = new FakeSttSession();
+    const compatible = createCountingManager(compatibleSession, { segmentMinSeconds: 1, segmentMaxSeconds: 2 });
+    await compatible.manager.handleStart('d1', FORMAT, { provider: 'openai-compatible' });
+    compatible.manager.handleChunk({ dictationId: 'd1', seq: 0, audioBase64: loudChunkBase64(threeSeconds) });
+    expect(compatibleSession.commits).toBe(0);
+  });
+
+  it('reclaims a stream that stops receiving audio', async () => {
+    const session = new FakeSttSession();
+    const { manager, messages } = createCountingManager(session, { idleTimeoutMs: 5 });
+    await manager.handleStart('d1', FORMAT, {});
+
+    await waitFor(() => messages.some((message) => message.type === 'error'));
+
+    expect(messages.find((message) => message.type === 'error').payload).toMatchObject({
+      dictationId: 'd1',
+      retryable: true,
+      reasonCode: 'idle_timeout',
+    });
+    expect(session.closed).toBe(true);
+    expect(manager.streams.has('d1')).toBe(false);
+  });
+
+  it('asks the local engine to release its model on cancel but not on finish', async () => {
+    const session = new FakeSttSession();
+    const { manager } = createCountingManager(session);
+    await manager.handleStart('d1', FORMAT, {});
+    manager.handleCancel('d1');
+    expect(session.closeOptions).toEqual({ releaseModel: true });
+
+    const finishingSession = new FakeSttSession();
+    const finishing = createCountingManager(finishingSession);
+    await finishing.manager.handleStart('d2', FORMAT, {});
+    finishing.manager.handleFinish('d2', -1);
+    expect(finishingSession.closeOptions).toBeUndefined();
   });
 });

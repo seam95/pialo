@@ -111,6 +111,11 @@ the user is still speaking, so only the tail is left to transcribe on stop.
 
 ## Invariants
 
+- A start that carries the acknowledgement the client already has resumes the existing stream instead of building a new recognition session, so audio sent before a socket drop is not transcribed twice or lost. A start whose claimed position is ahead of the server's acknowledgement starts fresh, because resuming would skip audio the server never received.
+- A stream that stops receiving audio is reclaimed after five minutes: the recognition session closes and a retryable `idle_timeout` error reaches the client. Without it, an abandoned tab holds an ONNX model in memory forever.
+- Cancelling releases the local engine's model immediately; a finished or failed stream leaves the worker warm for the next recording. The compatible provider's segments run 30–60 seconds instead of 15–25, because a shorter cap makes that provider truncate words at the boundary.
+
+
 - The fork target `local/worker-process.js` stays a JavaScript bootstrap and
   registers the source resolver before loading `worker-runtime.js`. Forked
   processes have their own resolver state even when the parent loaded the hook.
@@ -339,3 +344,25 @@ libraries discoverable.
 Idle shutdown releases the ONNX runtime's memory while speech is unused. TTS
 uses a longer request budget because long text on slow hardware can exceed the
 ordinary IPC deadline.
+
+### Why a resumed stream keeps its recognition session and not just its audio
+
+The client resends from the last acknowledgement it saw. Rebuilding the session
+would make the server treat already-transcribed audio as new, duplicating words
+at the seam, and dropping the buffered transcripts would lose the beginning of a
+long recording. The stream therefore outlives the socket for a short window and
+a reconnecting start adopts it; after that window the stream is reclaimed with
+its model.
+
+### Why the compatible provider gets longer segments
+
+Whisper-style endpoints transcribe each committed segment independently, so a
+cut in the middle of a word costs accuracy on both sides. Fifteen-second
+segments cut far more often than the provider needs; the local engine keeps the
+shorter limits because its streaming decoder benefits from frequent commits.
+
+### Why cancelling frees the model at once
+
+A finished recording is often followed by another, so the worker stays warm for
+five minutes. A cancel means the user walked away; keeping the model resident
+for that window holds hundreds of megabytes for nothing.

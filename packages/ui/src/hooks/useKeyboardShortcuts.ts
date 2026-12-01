@@ -51,6 +51,7 @@ import {
 } from '@/lib/addSelectionToChat';
 import { isIMECompositionEvent } from '@/lib/ime';
 import { useComposerAbortEscape } from './useComposerAbortEscape';
+import { hasPreviewDismissLayer } from './usePreviewDismissLayer';
 import { getNextFavoriteModel } from '@/lib/modelRefs';
 import { dispatchPromptHistorySearch } from '@/components/chat/composer/state/promptHistorySearchRoute';
 import { isLinuxPlatform } from '@/lib/platform';
@@ -376,6 +377,7 @@ export const useKeyboardShortcuts = () => {
     };
     const handleEscapeKeyDownCapture = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
+      if (hasPreviewDismissLayer()) return;
       if (dispatcher.handleEscape()) {
         event.preventDefault();
         return;

@@ -3,9 +3,10 @@ import { app, BrowserWindow, nativeTheme, protocol, screen } from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createShellEnvironmentLoader } from './shell-environment.mjs';
+import { readJsonFileWithRetry } from './windows-file-replace.mjs';
 import { isSplashColor } from './remote-page-policy.mjs';
 import { clearAppImageArgv0FromProcessEnv } from '@pialo/web/server/lib/inherited-env.js';
 
@@ -87,6 +88,11 @@ const readJsonFile = (filePath) => {
     console.warn('[electron] failed to read JSON file', filePath, error);
     return {};
   }
+};
+
+export const readSettingsRootStrict = () => {
+  const root = readJsonFileWithRetry(settingsFilePath());
+  return root && typeof root === 'object' && !Array.isArray(root) ? root : {};
 };
 
 export const readSettingsRoot = () => {
@@ -467,27 +473,39 @@ export const takeDeferredAppEvents = () => {
   return deferredAppEvents.splice(0);
 };
 
-const queryWindowsRegistryValue = (key, name) => {
-  const result = spawnSync('reg.exe', ['query', key, '/v', name], {
+const queryWindowsRegistryValue = (key, name, signal) => new Promise((resolve) => {
+  execFile('reg.exe', ['query', key, '/v', name], {
     encoding: 'utf8',
     windowsHide: true,
     timeout: 10_000,
+    signal,
+  }, (error, stdout) => {
+    if (error) {
+      resolve('');
+      return;
+    }
+    const line = String(stdout || '')
+      .split(/\r?\n/)
+      .map((entry) => entry.trim())
+      .find((entry) => entry.toLowerCase().startsWith(name.toLowerCase()));
+    if (!line) {
+      resolve('');
+      return;
+    }
+    const match = line.match(/^\S+\s+REG_\S+\s+(.+)$/);
+    resolve(match?.[1]?.trim() || '');
   });
-  if (result.error || result.status !== 0) return '';
-  const line = String(result.stdout || '')
-    .split(/\r?\n/)
-    .map((entry) => entry.trim())
-    .find((entry) => entry.toLowerCase().startsWith(name.toLowerCase()));
-  if (!line) return '';
-  const match = line.match(/^\S+\s+REG_\S+\s+(.+)$/);
-  return match?.[1]?.trim() || '';
-};
+});
 
 const expandWindowsEnvRefs = (value) => String(value || '').replace(/%([^%]+)%/g, (_match, key) => process.env[key] || '');
 
-const loadWindowsEnv = () => {
-  const machinePath = queryWindowsRegistryValue('HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment', 'Path');
-  const userPath = queryWindowsRegistryValue('HKCU\\Environment', 'Path');
+const loadWindowsEnv = async (signal = shellEnvironmentAbort.signal) => {
+  signal?.throwIfAborted();
+  const [machinePath, userPath] = await Promise.all([
+    queryWindowsRegistryValue('HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment', 'Path', signal),
+    queryWindowsRegistryValue('HKCU\\Environment', 'Path', signal),
+  ]);
+  signal?.throwIfAborted();
   const homeDir = os.homedir();
   const localAppData = process.env.LOCALAPPDATA || path.join(homeDir, 'AppData', 'Local');
   const appData = process.env.APPDATA || path.join(homeDir, 'AppData', 'Roaming');
@@ -509,7 +527,7 @@ const loadWindowsEnv = () => {
 export const shellEnvironmentAbort = new AbortController();
 const loadShellEnv = createShellEnvironmentLoader({ loadWindowsEnv, signal: shellEnvironmentAbort.signal });
 
-export const shellEnvironmentProbeBlocksMainThread = process.platform === 'win32';
+export const shellEnvironmentProbeDelaysWindow = process.platform === 'win32';
 
 // external: #2588 Clear AppImage ARGV0 before shell discovery because zsh applies it to child argv[0].
 export const startShellEnvironmentProbe = () => {

@@ -1,6 +1,7 @@
 import type { Server } from 'node:http';
 import type { Socket } from 'node:net';
 import { isBoolean } from '../shared/object-guards.js';
+import { stopActiveCommands } from '../fs/exec-command.js';
 
 type Cleanup = () => void | Promise<void | object>;
 type Stop = { stop: Cleanup };
@@ -33,6 +34,7 @@ interface ShutdownDependencies {
   getRelayReconcileTimer: () => Timer | null;
   getPiHostRuntime?: () => { shutdown: Cleanup } | null;
   stopFolderWatches?: Cleanup;
+  stopCommands?: Cleanup;
 }
 
 export const createGracefulShutdownRuntime = (dependencies: ShutdownDependencies) => {
@@ -58,6 +60,7 @@ export const createGracefulShutdownRuntime = (dependencies: ShutdownDependencies
     getRelayReconcileTimer,
     getPiHostRuntime = () => null,
     stopFolderWatches = () => {},
+    stopCommands = stopActiveCommands,
   } = dependencies;
 
   let shutdownPromise: Promise<void> | null = null;
@@ -101,6 +104,7 @@ export const createGracefulShutdownRuntime = (dependencies: ShutdownDependencies
     }
 
     const cleanupOperations = [
+      stopCommands,
       () => clearInterval(getRelayReconcileTimer() ?? undefined),
       () => getRealtimeProxyRuntime()?.stop(),
       () => getRelayService()?.stop(),

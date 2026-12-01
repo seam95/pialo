@@ -122,24 +122,31 @@ describe('connected-server managed SSH inventory', () => {
     expect(await fs.readdir(context.snapshotRoot)).toEqual([]);
   });
 
-  it('discovers keys on a runtime whose directory close returns no promise', async () => {
-    // Bun's Dir.close() returns undefined where Node returns a promise, and the
-    // async iterator has already closed the directory. Assuming a promise threw
-    // before any key was seen, which broke discovery in the Docker image.
-    const { discoveryRoot, inventory } = await fixture({
-      fsImpl: {
-        ...fs,
-        opendir: async (target) => {
-          const directory = await fs.opendir(target);
-          return { [Symbol.asyncIterator]: () => directory[Symbol.asyncIterator](), close: () => undefined };
-        },
-      },
-    });
-    expect(discoveryRoot).toContain('.ssh');
+  it('lists common key names first and reports truncation at the entry limit', async () => {
+    const { discoveryRoot, inventory } = await fixture({ discoveryEntryLimit: 1 });
+    await run('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-f', path.join(discoveryRoot, 'zzz_custom_key')]);
 
     const result = await inventory.discover();
+
     expect(result.status).toBe('discovered');
-    expect(result.candidates.map((candidate) => candidate.label)).toContain('id_ed25519');
+    expect(result.truncated).toBe(true);
+    expect(result.candidates.map((candidate) => candidate.label)).toEqual(['id_ed25519']);
+  });
+
+  it('skips an entry that disappears before inspection without hiding the rest', async () => {
+    const lstat = async (target, options) => {
+      if (target.endsWith(`${path.sep}id_ed25519`)) {
+        throw Object.assign(new Error('gone'), { code: 'ENOENT' });
+      }
+      return fs.lstat(target, options);
+    };
+    const { discoveryRoot, inventory } = await fixture({ fsImpl: { ...fs, lstat } });
+    await run('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-f', path.join(discoveryRoot, 'id_rsa')]);
+
+    const result = await inventory.discover();
+
+    expect(result.status).toBe('discovered');
+    expect(result.candidates.map((candidate) => candidate.label)).toEqual(['id_rsa']);
   });
 
   it('discovers and imports only opaque verified metadata after exact confirmation', async () => {

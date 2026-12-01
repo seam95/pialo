@@ -9,6 +9,34 @@ export const readLinuxPackageType = (resourcesPath = process.resourcesPath) => {
   }
 };
 
+export const macAppBundlePath = (execPath = process.execPath, separator = path.sep) => {
+  const parts = String(execPath || '').split(separator);
+  const index = parts.findIndex((part) => part.toLowerCase().endsWith('.app'));
+  if (index === -1) return null;
+  return parts.slice(0, index + 1).join(separator) || separator;
+};
+
+export const assertMacUpdaterWritable = ({
+  platform = process.platform,
+  packaged,
+  execPath = process.execPath,
+  access = fs.accessSync,
+} = {}) => {
+  if (platform !== 'darwin' || !packaged) return null;
+  const bundlePath = macAppBundlePath(execPath);
+  if (!bundlePath) {
+    throw new Error('Desktop update requires the packaged Pialo.app bundle');
+  }
+  try {
+    access(bundlePath, fs.constants.W_OK);
+  } catch {
+    throw new Error(
+      `Pialo.app is not writable at ${bundlePath}. Move it to a writable location or grant write permission before updating.`,
+    );
+  }
+  return bundlePath;
+};
+
 export const assertUpdaterCapability = ({
   platform = process.platform,
   packaged,

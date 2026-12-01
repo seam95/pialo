@@ -168,10 +168,16 @@ export class DictationWorkerClient {
     });
   }
 
-  closeSession(sessionId: string) {
+  closeSession(sessionId: string, options: { releaseModel?: boolean } = {}) {
     if (!this.sessionEmitters.delete(sessionId) || !this.worker) return;
-    void this.sendRequest({ type: 'session.close', sessionId }, { timeoutMs: 0 }).catch(() => undefined);
-    this.scheduleIdleShutdownIfReady();
+    const settle = () => {
+      if (options.releaseModel) {
+        this.releaseIdleWorker();
+        return;
+      }
+      this.scheduleIdleShutdownIfReady();
+    };
+    void this.sendRequest({ type: 'session.close', sessionId }, { timeoutMs: 0 }).then(settle, settle);
   }
 
   shutdown(): Promise<WorkerExitOutcome> {
@@ -362,6 +368,14 @@ export class DictationWorkerClient {
     }, this.idleTtlMs);
   }
 
+  releaseIdleWorker() {
+    if (!this.worker || this.inFlightRequests > 0 || this.sessionEmitters.size > 0) {
+      return;
+    }
+    this.clearIdleTimer();
+    void this.stopWorker();
+  }
+
   clearIdleTimer() {
     if (this.idleTimer) {
       clearTimeout(this.idleTimer);
@@ -426,11 +440,11 @@ export class WorkerBackedTranscriptionSession extends EventEmitter {
     }
   }
 
-  close() {
+  close(options: { releaseModel?: boolean } = {}) {
     const sessionId = this.connectedSessionId;
     this.connectedSessionId = null;
     if (sessionId) {
-      this.client.closeSession(sessionId);
+      this.client.closeSession(sessionId, options);
     }
   }
 }

@@ -51,6 +51,21 @@ afterEach(async () => {
 });
 
 describe('ElectronSshManager', () => {
+  test('refuses to overwrite a settings file that is corrupt instead of clearing projects', async () => {
+    const directory = await fsp.mkdtemp(path.join(os.tmpdir(), 'pialo-ssh-corrupt-'));
+    tempDirs.push(directory);
+    const settingsFilePath = path.join(directory, 'settings.json');
+    await fsp.writeFile(settingsFilePath, '{"projects":["kept"],"broken":');
+    const manager = new ElectronSshManager({
+      settingsFilePath,
+      appVersion: '0.0.0-test',
+      emit: () => undefined,
+    });
+
+    await expect(manager.setInstances({ instances: [] })).rejects.toThrow();
+    expect(await fsp.readFile(settingsFilePath, 'utf8')).toBe('{"projects":["kept"],"broken":');
+  });
+
   test('bounds local diagnostic snapshots without reading any remote host', () => {
     const manager = new ElectronSshManager({
       settingsFilePath: path.join(os.tmpdir(), 'unused-settings.json'),

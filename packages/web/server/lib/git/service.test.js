@@ -7552,6 +7552,22 @@ describe('getStatus untracked directories', () => {
     ]);
   });
 
+  it('stages the whole collapsed directory from its single change row', async () => {
+    if (!canRunGit()) return;
+
+    const repo = createCommittedRepo();
+    writeFiles(path.join(repo, 'node_modules', 'pkg'), 1001);
+
+    const status = await getStatus(repo);
+    expect(status.files.map((file) => file.path)).toEqual(['node_modules/']);
+
+    await stageFiles(repo, ['node_modules/']);
+
+    const staged = await getStatus(repo, { mode: 'staged' });
+    expect(staged.files).toHaveLength(1001);
+    expect(staged.files.every((file) => file.path.startsWith('node_modules/pkg/') && file.index === 'A')).toBe(true);
+  });
+
   it('keeps a directory with more than a thousand new files as one entry the diff routes explain', async () => {
     if (!canRunGit()) return;
 

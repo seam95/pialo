@@ -168,7 +168,7 @@ export interface PiHostOptions {
   ) => Promise<{ ok: true; directory: string } | { ok: false; error: string }>;
   uiAuthController?: PiWsAuthController | null;
   tunnelAuthController?: PiWsServerOptions['tunnelAuthController'];
-  isRequestOriginAllowed: (req: SecurityRequest) => boolean | Promise<boolean>;
+  isRequestOriginAllowed: (req: SecurityRequest) => Promise<boolean>;
   rejectWebSocketUpgrade: (socket: Duplex | null | undefined, statusCode: number, reason?: string) => void;
   trashFile?: (target: string) => Promise<void>;
   onSessionState?: (record: import('@pialo/contracts').SessionStateRecord) => void;
@@ -530,6 +530,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
       subagents.list(sessionId).some((subagent) => subagent.status === 'running' || subagent.status === 'queued')
       || background.snapshot(sessionId).some((command) => command.status === 'running')
     ),
+    relocateRenderLater: (sessionId, directory) => render.relocateSessionDirectory(sessionId, directory),
     onSessionDisposed: async (sessionId, entry) => {
       await subsessions.onSessionDisposed(sessionId, entry).catch((error: Error) => {
         console.warn(`[pi] subsession disposal note failed for ${sessionId}`, error);

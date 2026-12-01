@@ -69,3 +69,21 @@ describe('effective Git transport configuration', () => {
       });
   });
 });
+
+describe('transient HTTP trace headers', () => {
+  it('ignores a per-call trace header while keeping real extra headers in the revision', async () => {
+    const checkoutObjects = Buffer.from(`100644 blob ${'a'.repeat(40)}\t.gitattributes\0`);
+    const revisionFor = async (trace, authorization = 'Bearer stable') => {
+      const raw = Buffer.from(`local\0file:/repo/.git/config\0http.https://example.com/.extraheader\nAuthorization: ${authorization}\0http.https://example.com/.extraheader\nx-request-id: ${trace}\0`);
+      return readEffectiveGitTransportRevision('/repository', {
+        execFileImpl: async (_binary, args) => ({
+          stdout: args[0] === 'config' ? raw : checkoutObjects,
+          stderr: Buffer.alloc(0),
+        }),
+      });
+    };
+
+    expect(await revisionFor('call-1')).toBe(await revisionFor('call-2'));
+    expect(await revisionFor('call-1', 'Bearer rotated')).not.toBe(await revisionFor('call-1'));
+  });
+});

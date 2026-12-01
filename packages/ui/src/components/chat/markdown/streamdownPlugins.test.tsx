@@ -5,6 +5,7 @@ import { Window } from 'happy-dom';
 import { Streamdown } from 'streamdown';
 import { getMarkdownCjk, getMarkdownProcessingOptions, markdownMath, remarkLiteralText } from './streamdownPlugins';
 import { prepareUserMarkdownContent } from '../message/parts/userTextPartContent';
+import { prepareMathMarkdown } from './remarkMathCompatibility';
 
 const dom = new Window();
 function render(source: string, raw = false, singleTilde = false) {
@@ -190,6 +191,19 @@ describe('Streamdown math and CJK compatibility', () => {
       expect(render(source).querySelectorAll('.katex').length).toBeGreaterThan(0);
     }
     expect(render('text \\[x\\]').querySelector('.katex')).toBeNull();
+  });
+
+  test('keeps a bracket formula that holds a blank line in one block', () => {
+    const source = 'Before\n\n\\[\n\\begin{aligned}\na &= b\n\nc &= d\n\\end{aligned}\n\\]\n\nAfter';
+    const result = render(prepareMathMarkdown(source));
+    expect(result.querySelectorAll('.katex')).toHaveLength(1);
+    expect(result.querySelectorAll('.katex-display')).toHaveLength(1);
+    expect(result.querySelector('annotation')?.textContent).toContain('a &= b');
+    expect(result.textContent).toContain('Before');
+    expect(result.textContent).toContain('After');
+
+    expect(prepareMathMarkdown('One\n\nTwo')).toBe('One\n\nTwo');
+    expect(prepareMathMarkdown('Text \\[x\n\ny\\] stays prose')).toBe('Text \\[x\n\ny\\] stays prose');
   });
 
   test('keeps LaTeX emphasis characters inside dollar math (#5303)', () => {

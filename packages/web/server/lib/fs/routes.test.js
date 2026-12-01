@@ -10,6 +10,7 @@ import { createRequire } from 'node:module';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { mintOutsideFileGrant, registerFsRoutes } from './routes.js';
+import { EXEC_JOB_MAX_OUTPUT_BYTES } from './exec-output.js';
 import { createProjectDirectoryRuntime } from '../projects/project-directory-runtime.js';
 
 const createRouteRegistry = () => {
@@ -553,59 +554,14 @@ describe('fs write', () => {
     const fsPromises = {
       readFile: vi.fn(async () => 'same'),
       mkdir: vi.fn(async () => undefined),
-      writeFile: vi.fn(async () => undefined),
+      open: vi.fn(),
     };
     const handler = registerWrite(fsPromises);
 
     const res = await callWrite(handler, { path: '/repo/file.txt', content: 'same' });
 
     expect(res.body).toEqual({ success: true, path: '/repo/file.txt' });
-    expect(fsPromises.writeFile).not.toHaveBeenCalled();
-  });
-
-  it('writes a file when content changed', async () => {
-    const fsPromises = {
-      readFile: vi.fn(async () => 'old'),
-      mkdir: vi.fn(async () => undefined),
-      writeFile: vi.fn(async () => undefined),
-      rename: vi.fn(async () => undefined),
-      unlink: vi.fn(async () => undefined),
-    };
-    const handler = registerWrite(fsPromises);
-
-    const res = await callWrite(handler, { path: '/repo/file.txt', content: 'new' });
-
-    expect(res.body).toEqual({ success: true, path: '/repo/file.txt' });
-    expect(fsPromises.mkdir).toHaveBeenCalledWith('/repo', { recursive: true });
-    const tmp = fsPromises.writeFile.mock.calls[0][0];
-    expect(tmp).toMatch(/^\/repo\/file\.txt\.tmp-/);
-    expect(fsPromises.writeFile).toHaveBeenCalledWith(tmp, 'new', 'utf8');
-    expect(fsPromises.rename).toHaveBeenCalledWith(tmp, '/repo/file.txt');
-    expect(fsPromises.unlink).not.toHaveBeenCalled();
-  });
-
-  it('writes through existing symlinks without replacing the link', async () => {
-    const fsPromises = {
-      realpath: vi.fn(async (targetPath) => {
-        if (targetPath === '/repo/link.txt') return '/repo/target.txt';
-        return targetPath;
-      }),
-      readFile: vi.fn(async () => 'old'),
-      mkdir: vi.fn(async () => undefined),
-      writeFile: vi.fn(async () => undefined),
-      rename: vi.fn(async () => undefined),
-      unlink: vi.fn(async () => undefined),
-    };
-    const handler = registerWrite(fsPromises);
-
-    const res = await callWrite(handler, { path: '/repo/link.txt', content: 'new' });
-
-    expect(res.body).toEqual({ success: true, path: '/repo/link.txt' });
-    expect(fsPromises.readFile).toHaveBeenCalledWith('/repo/target.txt', 'utf8');
-    const tmp = fsPromises.writeFile.mock.calls[0][0];
-    expect(tmp).toMatch(/^\/repo\/target\.txt\.tmp-/);
-    expect(fsPromises.rename).toHaveBeenCalledWith(tmp, '/repo/target.txt');
-    expect(fsPromises.rename).not.toHaveBeenCalledWith(expect.any(String), '/repo/link.txt');
+    expect(fsPromises.open).not.toHaveBeenCalled();
   });
 
   it('rejects existing symlinks that resolve outside the workspace', async () => {
@@ -615,10 +571,7 @@ describe('fs write', () => {
         return targetPath;
       }),
       readFile: vi.fn(async () => 'old'),
-      mkdir: vi.fn(async () => undefined),
-      writeFile: vi.fn(async () => undefined),
-      rename: vi.fn(async () => undefined),
-      unlink: vi.fn(async () => undefined),
+      open: vi.fn(),
     };
     const handler = registerWrite(fsPromises);
 
@@ -626,8 +579,115 @@ describe('fs write', () => {
 
     expect(res.statusCode).toBe(403);
     expect(res.body).toEqual({ error: 'Access denied' });
-    expect(fsPromises.writeFile).not.toHaveBeenCalled();
-    expect(fsPromises.rename).not.toHaveBeenCalled();
+    expect(fsPromises.open).not.toHaveBeenCalled();
+  });
+
+  describe('on a real disk', () => {
+    let root;
+    let repo;
+    let outside;
+    let write;
+
+    beforeEach(async () => {
+      root = await mkdtemp(path.join(tmpdir(), 'pialo-fs-write-'));
+      repo = path.join(root, 'repo');
+      outside = path.join(root, 'outside');
+      await mkdir(repo, { recursive: true });
+      await mkdir(outside, { recursive: true });
+      const { app, getRoute } = createRouteRegistry();
+      registerFsRoutes(app, {
+        os: { homedir: () => '/home/user' },
+        path,
+        fsPromises: nativeFs,
+        spawn: vi.fn(),
+        crypto: { randomUUID: () => 'job-0' },
+        normalizeDirectoryPath: (value) => value,
+        resolveProjectDirectory: async () => ({ directory: repo }),
+        buildAugmentedPath: () => '/usr/bin',
+        resolveGitBinaryForSpawn: () => 'git',
+        pialoUserConfigRoot: '/home/user/.config',
+      });
+      const handler = getRoute('POST', '/api/fs/write');
+      write = async (filePath, content) => {
+        const res = createMockResponse();
+        await handler({ body: { path: filePath, content } }, res);
+        return res;
+      };
+    });
+
+    afterEach(async () => {
+      await rm(root, { recursive: true, force: true });
+    });
+
+    it('rewrites in place and truncates while keeping the inode and hard links', async () => {
+      const file = path.join(repo, 'note.txt');
+      const hardLink = path.join(root, 'hard-link.txt');
+      await nativeFs.writeFile(file, 'a much longer original content');
+      await nativeFs.link(file, hardLink);
+      const before = await nativeFs.stat(file);
+
+      const res = await write(file, 'short');
+
+      expect(res.statusCode).toBe(200);
+      expect(await nativeFs.readFile(file, 'utf8')).toBe('short');
+      expect(await nativeFs.readFile(hardLink, 'utf8')).toBe('short');
+      const after = await nativeFs.stat(file);
+      expect(after.ino).toBe(before.ino);
+      expect(after.nlink).toBe(2);
+      const entries = await nativeFs.readdir(repo);
+      expect(entries).toEqual(['note.txt']);
+    });
+
+    it('writes through an existing symlink without replacing the link', async () => {
+      const target = path.join(repo, 'target.txt');
+      const link = path.join(repo, 'link.txt');
+      await nativeFs.writeFile(target, 'old');
+      await nativeFs.symlink(target, link);
+
+      const res = await write(link, 'new');
+
+      expect(res.statusCode).toBe(200);
+      expect((await nativeFs.lstat(link)).isSymbolicLink()).toBe(true);
+      expect(await nativeFs.readFile(target, 'utf8')).toBe('new');
+    });
+
+    it('denies a read-only file and leaves its content unchanged', async () => {
+      const file = path.join(repo, 'readonly.txt');
+      await nativeFs.writeFile(file, 'keep me');
+      await nativeFs.chmod(file, 0o444);
+      try {
+        const res = await write(file, 'overwritten');
+        expect(res.statusCode).toBe(403);
+        expect(res.body).toEqual({ error: 'Access denied', reason: 'os-permission' });
+        expect(await nativeFs.readFile(file, 'utf8')).toBe('keep me');
+      } finally {
+        await nativeFs.chmod(file, 0o644);
+      }
+    });
+
+    it('refuses a dangling symlink when creating a new file', async () => {
+      const link = path.join(repo, 'link.txt');
+      const outsideFile = path.join(outside, 'secret.txt');
+      await nativeFs.symlink(outsideFile, link);
+
+      const res = await write(link, 'escaped');
+
+      expect(res.statusCode).toBe(409);
+      await expect(nativeFs.stat(outsideFile)).rejects.toMatchObject({ code: 'ENOENT' });
+    });
+
+    it('serializes concurrent writes to one path in arrival order', async () => {
+      const file = path.join(repo, 'race.txt');
+      await nativeFs.writeFile(file, 'start');
+
+      const first = write(file, 'first '.repeat(500));
+      const second = write(file, 'second');
+      const [firstResponse, secondResponse] = await Promise.all([first, second]);
+
+      expect(firstResponse.statusCode).toBe(200);
+      expect(secondResponse.statusCode).toBe(200);
+      expect(await nativeFs.readFile(file, 'utf8')).toBe('second');
+    });
   });
 });
 
@@ -1355,6 +1415,36 @@ describe('fs reveal', () => {
 
     expect(res.body).toEqual({ success: true, path: '/repo/file.txt' });
     expect(child.unref).toHaveBeenCalledOnce();
+  });
+
+  it('passes a Windows target through the environment instead of the command string', async () => {
+    const target = "C:\\Users\\Bob\u2019s app; Remove-Item C:\\ -Recurse";
+    const children = [];
+    const spawn = vi.fn((command, args, options) => {
+      const child = new EventEmitter();
+      children.push({ command, args, options });
+      queueMicrotask(() => child.emit('exit', 0));
+      return child;
+    });
+    const handler = registerReveal({
+      fsPromises: {
+        access: vi.fn(async () => undefined),
+        stat: vi.fn(async () => ({ isDirectory: () => true })),
+      },
+      spawn,
+      platform: 'win32',
+    });
+
+    const res = await callReveal(handler, { path: target });
+
+    expect(res.statusCode).toBe(200);
+    expect(children).toHaveLength(1);
+    const [{ command, args, options }] = children;
+    expect(command).toBe('powershell.exe');
+    expect(args.join(' ')).not.toContain(target);
+    expect(options.env.PIALO_OPEN_TARGET).toBe(res.body.path);
+    expect(res.body.path).toContain('Bob\u2019s app');
+    expect(args.join(' ')).not.toContain('Bob\u2019s app');
   });
 
   it('returns a controlled error when the launcher throws synchronously', async () => {
@@ -2185,7 +2275,7 @@ describe('fs stat directory error handling', () => {
       await mkdir(path.join(directory, 'fs'));
       await mkdir(path.join(directory, 'git'));
       await mkdir(path.join(directory, 'shared'));
-      const helpers = ['routes', 'canonical-path', 'byte-range', 'preview-bridge', 'workspace-file-names', 'content-search', 'search'];
+      const helpers = ['routes', 'canonical-path', 'byte-range', 'preview-bridge', 'workspace-file-names', 'content-search', 'search', 'workspace-target', 'exec-output', 'exec-command', 'exec-jobs', 'windows-shell-open', 'text-write'];
       const require = createRequire(import.meta.url);
       const compiler = path.join(path.dirname(require.resolve('typescript/package.json')), 'bin/tsc');
       execFileSync(process.execPath, [
@@ -2194,6 +2284,10 @@ describe('fs stat directory error handling', () => {
         '--outDir', directory,
         ...helpers.map((name) => fileURLToPath(new URL(`./${name}.ts`, import.meta.url))),
         fileURLToPath(new URL('../git/redaction.ts', import.meta.url)),
+        fileURLToPath(new URL('../git/integrate-checkouts.ts', import.meta.url)),
+        fileURLToPath(new URL('../git/integrate-sessions.ts', import.meta.url)),
+        fileURLToPath(new URL('../directory-reachability/index.ts', import.meta.url)),
+        fileURLToPath(new URL('../directory-reachability/probe-process.ts', import.meta.url)),
          fileURLToPath(new URL('../shared/object-guards.ts', import.meta.url)),
          fileURLToPath(new URL('../shared/guards.ts', import.meta.url)),
          fileURLToPath(new URL('../path-realpath-cache.ts', import.meta.url)),
@@ -2446,7 +2540,7 @@ describe('fs managed chats root', () => {
       fsPromises: {
         realpath: async directory => {
           if (directory === '/srv/chat-alias') return '/storage/chats';
-          throw Object.assign(new Error('permission denied'), { code: 'EACCES' });
+          throw Object.assign(new Error('not found'), { code: 'ENOENT' });
         },
       },
     });
@@ -2651,10 +2745,10 @@ describe('fs html preview grants', () => {
       await mintHandler({ body: { path: pagePath }, query }, res);
       return res;
     };
-    const serve = async (url) => {
+    const serve = async (url, query = {}) => {
       const match = url.match(serveRoute.routePath);
       const res = createMockResponse();
-      await serveRoute.handler({ params: { 0: decodeURIComponent(match[1]), 1: decodeURIComponent(match[2]) }, query: {} }, res);
+      await serveRoute.handler({ params: { 0: decodeURIComponent(match[1]), 1: decodeURIComponent(match[2]) }, query }, res);
       return res;
     };
     return { mint, serve };
@@ -2683,6 +2777,18 @@ describe('fs html preview grants', () => {
     const managed = await serve(`/api/fs/preview/${grant}/home/user/.config/pialo/guest-auth.json`);
     expect(managed.statusCode).toBe(200);
     expect(managed.getHeader('access-control-allow-origin')).toBeUndefined();
+  });
+
+  it('refuses to inline a resource outside the granted read root', async () => {
+    const { mint, serve } = register();
+    const { grant } = (await mint('/workspace/site/index.html')).body;
+
+    const sibling = await serve(`/api/fs/preview/${grant}/workspace/data.json`, { inline: '1' });
+    expect(sibling.statusCode).toBe(200);
+
+    const outside = await serve(`/api/fs/preview/${grant}/home/user/.config/pialo/guest-auth.json`, { inline: '1' });
+    expect(outside.statusCode).toBe(403);
+    expect(outside.body).toEqual({ error: 'Inline preview is limited to the granted read root' });
   });
 
   it('limits a page inside the Pialo folder to reading its own folder', async () => {
@@ -3016,5 +3122,194 @@ describe('GET /api/fs/find-in-files', () => {
     const res = await ask({ query: 'needle' });
     expect(res.statusCode).toBe(400);
     expect(res.body.error).toBe('No workspace');
+  });
+});
+
+describe('fs workspace symlink containment', () => {
+  let root;
+  let repo;
+  let outside;
+  let routes;
+
+  beforeEach(async () => {
+    root = await mkdtemp(path.join(tmpdir(), 'pialo-fs-containment-'));
+    repo = path.join(root, 'repo');
+    outside = path.join(root, 'outside');
+    await mkdir(repo, { recursive: true });
+    await mkdir(outside, { recursive: true });
+    await nativeFs.symlink(outside, path.join(repo, 'escape'), 'dir');
+
+    const { app, getRoute } = createRouteRegistry();
+    registerFsRoutes(app, {
+      os: { homedir: () => '/home/user' },
+      path,
+      fsPromises: nativeFs,
+      spawn: vi.fn(),
+      crypto: { randomUUID: () => 'job-0' },
+      normalizeDirectoryPath: (value) => value,
+      resolveProjectDirectory: async () => ({ directory: repo }),
+      buildAugmentedPath: () => '/usr/bin',
+      resolveGitBinaryForSpawn: () => 'git',
+      pialoUserConfigRoot: '/home/user/.config',
+    });
+    routes = {
+      mkdir: getRoute('POST', '/api/fs/mkdir'),
+      write: getRoute('POST', '/api/fs/write'),
+      delete: getRoute('POST', '/api/fs/delete'),
+      rename: getRoute('POST', '/api/fs/rename'),
+    };
+  });
+
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  const send = async (handler, body) => {
+    const res = createMockResponse();
+    await handler({ body }, res);
+    return res;
+  };
+
+  it('refuses to create a directory through a symlink that leaves the workspace', async () => {
+    const res = await send(routes.mkdir, { path: path.join(repo, 'escape', 'new-dir') });
+
+    expect(res.statusCode).toBe(403);
+    expect(res.body).toEqual({ error: 'Access denied' });
+    await expect(nativeFs.stat(path.join(outside, 'new-dir'))).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('refuses to write a new file through a symlink that leaves the workspace', async () => {
+    const res = await send(routes.write, { path: path.join(repo, 'escape', 'new.txt'), content: 'escaped' });
+
+    expect(res.statusCode).toBe(403);
+    expect(res.body).toEqual({ error: 'Access denied' });
+    await expect(nativeFs.readFile(path.join(outside, 'new.txt'), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('refuses to overwrite an existing outside file through a symlink', async () => {
+    await nativeFs.writeFile(path.join(outside, 'existing.txt'), 'keep me');
+
+    const res = await send(routes.write, { path: path.join(repo, 'escape', 'existing.txt'), content: 'overwritten' });
+
+    expect(res.statusCode).toBe(403);
+    expect(await nativeFs.readFile(path.join(outside, 'existing.txt'), 'utf8')).toBe('keep me');
+  });
+
+  it('refuses to delete through a symlink that leaves the workspace', async () => {
+    await nativeFs.writeFile(path.join(outside, 'existing.txt'), 'keep me');
+
+    const res = await send(routes.delete, { path: path.join(repo, 'escape', 'existing.txt') });
+
+    expect(res.statusCode).toBe(403);
+    expect(await nativeFs.readFile(path.join(outside, 'existing.txt'), 'utf8')).toBe('keep me');
+  });
+
+  it('refuses to move a file out through a symlinked directory', async () => {
+    await nativeFs.writeFile(path.join(repo, 'inside.txt'), 'inside');
+
+    const res = await send(routes.rename, {
+      oldPath: path.join(repo, 'inside.txt'),
+      newPath: path.join(repo, 'escape', 'inside.txt'),
+    });
+
+    expect(res.statusCode).toBe(403);
+    expect(await nativeFs.readFile(path.join(repo, 'inside.txt'), 'utf8')).toBe('inside');
+    await expect(nativeFs.stat(path.join(outside, 'inside.txt'))).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('refuses to move an outside file in through a symlinked directory', async () => {
+    await nativeFs.writeFile(path.join(outside, 'outside.txt'), 'outside');
+
+    const res = await send(routes.rename, {
+      oldPath: path.join(repo, 'escape', 'outside.txt'),
+      newPath: path.join(repo, 'outside.txt'),
+    });
+
+    expect(res.statusCode).toBe(403);
+    expect(await nativeFs.readFile(path.join(outside, 'outside.txt'), 'utf8')).toBe('outside');
+    await expect(nativeFs.stat(path.join(repo, 'outside.txt'))).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+});
+
+describe('fs exec containment limits', () => {
+  const createHangingSpawn = () => vi.fn(() => {
+    const child = new EventEmitter();
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    child.kill = vi.fn();
+    return child;
+  });
+
+  it('returns as soon as a command times out while a grandchild holds the pipes', async () => {
+    const previous = process.env.PIALO_FS_EXEC_TIMEOUT_MS;
+    process.env.PIALO_FS_EXEC_TIMEOUT_MS = '25';
+    try {
+      const spawn = createHangingSpawn();
+      const handler = registerExec({ spawn });
+      const startedAt = Date.now();
+      const res = await callExec(handler, { commands: ['sleep 60'], cwd: '/repo' });
+
+      expect(res.body.success).toBe(false);
+      expect(res.body.results[0].error).toContain('timed out after 25ms');
+      expect(Date.now() - startedAt).toBeLessThan(1000);
+    } finally {
+      if (previous === undefined) delete process.env.PIALO_FS_EXEC_TIMEOUT_MS;
+      else process.env.PIALO_FS_EXEC_TIMEOUT_MS = previous;
+    }
+  });
+
+  it('caps command output at one MiB and marks the result as truncated', async () => {
+    const spawn = vi.fn(() => {
+      const child = new EventEmitter();
+      child.stdout = new EventEmitter();
+      child.stderr = new EventEmitter();
+      child.kill = vi.fn();
+      queueMicrotask(() => {
+        child.stdout.emit('data', Buffer.alloc(EXEC_JOB_MAX_OUTPUT_BYTES + 1024, 'a'));
+        child.emit('close', 0, null);
+      });
+      return child;
+    });
+    const handler = registerExec({ spawn });
+    const res = await callExec(handler, { commands: ['yes'], cwd: '/repo' });
+
+    expect(res.body.success).toBe(true);
+    expect(res.body.results[0].outputTruncated).toBe(true);
+    expect(res.body.results[0].stdout.length).toBe(EXEC_JOB_MAX_OUTPUT_BYTES);
+  });
+
+  it('evicts the oldest stored job beyond 64 entries', async () => {
+    const { app, getRoute } = createRouteRegistry();
+    let sequence = 0;
+    registerFsRoutes(app, {
+      os: { homedir: () => '/home/user' },
+      path,
+      fsPromises: {
+        realpath: async (targetPath) => targetPath,
+        stat: async () => ({ isDirectory: () => true }),
+      },
+      spawn: createSpawn().spawn,
+      crypto: { randomUUID: () => `job-${sequence++}` },
+      normalizeDirectoryPath: (value) => value,
+      resolveProjectDirectory: async () => ({ directory: '/repo' }),
+      buildAugmentedPath: () => '/usr/bin',
+      resolveGitBinaryForSpawn: () => 'git',
+      pialoUserConfigRoot: '/home/user/.config',
+    });
+    const exec = getRoute('POST', '/api/fs/exec');
+    const job = getRoute('GET', '/api/fs/exec/:jobId');
+
+    for (let index = 0; index < 65; index += 1) {
+      const res = await callExec(exec, { commands: [`echo ${index}`], cwd: '/repo' });
+      expect(res.body.success).toBe(true);
+    }
+
+    const evicted = createMockResponse();
+    await job({ params: { jobId: 'job-0' } }, evicted);
+    expect(evicted.statusCode).toBe(404);
+
+    const retained = createMockResponse();
+    await job({ params: { jobId: 'job-64' } }, retained);
+    expect(retained.statusCode).toBe(200);
   });
 });
