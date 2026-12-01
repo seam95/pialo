@@ -4,6 +4,7 @@ import { Sidebar } from './Sidebar';
 import { SidebarTopBar } from './SidebarTopBar';
 import { useSidebarPeek } from './useSidebarPeek';
 import { useLayoutAnimationMs } from '@/hooks/useLayoutAnimationMs';
+import { usePinWidthThroughLayoutAnimation } from '@/hooks/usePinWidthThroughLayoutAnimation';
 import { useContextPanelSessionSync } from '@/hooks/useContextPanelSession';
 import { TitlebarLeftControls } from './TitlebarLeftControls';
 import { ContextPanel } from './ContextPanel';
@@ -74,6 +75,7 @@ const LeftSidebar = React.memo<{ isMobile: boolean }>(({ isMobile }) => {
 LeftSidebar.displayName = 'LeftSidebar';
 
 export const MainLayout: React.FC = () => {
+    const pinChatWidth = usePinWidthThroughLayoutAnimation();
     useContextPanelSessionSync();
     useSessionListSync();
     usePaletteShortcuts();
@@ -146,7 +148,7 @@ export const MainLayout: React.FC = () => {
                                     <div className="relative flex flex-1 min-h-0 min-w-0 overflow-hidden" data-page-scroll-lock="true" data-chat-area="true">
                                         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" data-workspace-chat="true">
                                         <main ref={mainRef} className="min-h-0 flex-1 overflow-hidden bg-background relative" data-page-scroll-lock="true">
-                                            <div className={cn('absolute inset-0', isSurfacePageOpen && 'invisible')}>
+                                            <div ref={pinChatWidth} className={cn('absolute inset-0', isSurfacePageOpen && 'invisible')}>
                                                 <ErrorBoundary><ChatView active={!isSettingsDialogOpen && !isSurfacePageOpen} /></ErrorBoundary>
                                             </div>
                                             <ErrorBoundary><OnDemand needed={isScheduledTasksPageOpen} load={loadScheduledTasksDialog} onFailure={closeMainSurfaces} /></ErrorBoundary>

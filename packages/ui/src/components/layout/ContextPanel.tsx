@@ -893,6 +893,7 @@ export const ContextPanel: React.FC<{ zone?: ContextZone }> = ({ zone = 'right' 
       ref={panelRef}
       data-context-panel="true"
       data-context-zone={zone}
+      data-zone-axis={isVertical ? 'height' : 'width'}
       data-right-slot={zone === 'right' ? '' : undefined}
       data-context-panel-open={isOpen ? 'true' : 'false'}
       data-zone-size={size}

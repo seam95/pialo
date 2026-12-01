@@ -69,7 +69,8 @@ type RailItemProps = {
   onSelect: (surface: ContextSurfaceDescriptor) => void;
 };
 
-const ContextPanelRailItem: React.FC<RailItemProps> = ({
+
+const ContextPanelRailItem = React.memo(function ContextPanelRailItem({
   surface,
   isActive,
   showActivityDot,
@@ -82,7 +83,7 @@ const ContextPanelRailItem: React.FC<RailItemProps> = ({
   showOrderNumber,
   tooltipSide,
   onSelect,
-}) => {
+}: RailItemProps) {
   const shortcutOverrides = useUIStore((state) => state.shortcutOverrides);
   const surfacePrefix = getEffectiveShortcutPrefix('switch_context_surface', shortcutOverrides);
   const surfaceShortcut = surfacePrefix && surfacePrefix !== UNASSIGNED_SHORTCUT && orderNumber != null && orderNumber <= 10
@@ -158,7 +159,7 @@ const ContextPanelRailItem: React.FC<RailItemProps> = ({
     </ContextMenu>
     </div>
   );
-};
+});
 
 export const ContextPanelRail: React.FC = () => {
   const { t, direction } = useI18n();
@@ -343,6 +344,10 @@ export const ContextPanelRail: React.FC = () => {
     }
     return runs;
   }, [surfaces]);
+  const groupIds = React.useMemo(() => groups.map((group) => group.map((surface) => surface.id)), [groups]);
+  const selectSurface = React.useCallback((selected: ContextSurfaceDescriptor) => {
+    openContextSurface(directoryKey, selected.mode);
+  }, [directoryKey, openContextSurface]);
   const collisionDetection = React.useCallback<CollisionDetection>((args) => {
     const activeSurface = surfaces.find((surface) => surface.id === args.active.id);
     if (!activeSurface) return closestCenter(args);
@@ -378,7 +383,7 @@ export const ContextPanelRail: React.FC = () => {
         {groups.map((group, groupIndex) => (
           <React.Fragment key={contextSurfaceGroup(group[0])}>
           {groupIndex > 0 ? <div aria-hidden="true" className="h-1.5 shrink-0" /> : null}
-          <SortableContext items={group.map((surface) => surface.id)} strategy={verticalListSortingStrategy}>
+          <SortableContext items={groupIds[groupIndex]} strategy={verticalListSortingStrategy}>
           {group.map((surface) => {
             orderNumber += 1;
             const label = surface.label ?? t(surface.labelKey);
@@ -408,9 +413,7 @@ export const ContextPanelRail: React.FC = () => {
                 orderNumber={orderNumber}
                 showOrderNumber={revealNumbers}
                 tooltipSide={tooltipSide}
-                onSelect={(selected) => {
-                  openContextSurface(directoryKey, selected.mode);
-                }}
+                onSelect={selectSurface}
               />
             );
           })}

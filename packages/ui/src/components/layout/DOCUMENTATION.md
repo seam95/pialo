@@ -269,6 +269,12 @@ so it survives the sidebar closing and reopening. A folder change remounts the t
 
 ## Decisions
 
+### Why one 180 ms animation and a pinned chat width
+
+The sidebar, the top bar and the context panel read one duration. Different durations let a chat column squeezed from both sides finish one edge before the other and stutter mid-animation; 180 ms reads as settled without feeling abrupt.
+
+A width-animated panel reflows the chat column on every frame, and the text re-wraps as it moves. `usePinWidthThroughLayoutAnimation` sets the chat wrapper's final width on the click that starts the animation and anchors it to the edge that does not move, so the column reflows once and then stays put while the panel slides over it. It watches the sibling panels' declared widths with a `MutationObserver` because React commits the new width after the click handler, releases the pin on a width drag, and clears the inline styles when the animation settles. It does not pin when the text column is capped at both ends, where the column width does not change, or in the full chat width, where the transcript and the composer have different caps and a pin would make the composer jump.
+
 ### Why lazy surfaces and not eager imports
 
 Git, files, diffs, walkthroughs, settings and guest hosts load on demand because

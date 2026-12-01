@@ -109,6 +109,21 @@ describe('author profile storage', () => {
     expect(writes).toEqual([]);
   });
 
+  test('a second load of unchanged profiles keeps the same array', async () => {
+    savedProfiles = JSON.stringify([author]);
+    expect(await useGitIdentitiesStore.getState().loadProfiles()).toBe(true);
+    const first = useGitIdentitiesStore.getState().profiles;
+    expect(await useGitIdentitiesStore.getState().loadProfiles()).toBe(true);
+    expect(useGitIdentitiesStore.getState().profiles).toBe(first);
+  });
+
+  test('a second load of the unchanged global identity keeps the same object', async () => {
+    expect(await useGitIdentitiesStore.getState().loadGlobalIdentity()).toBe(true);
+    const first = useGitIdentitiesStore.getState().globalIdentity;
+    expect(await useGitIdentitiesStore.getState().loadGlobalIdentity()).toBe(true);
+    expect(useGitIdentitiesStore.getState().globalIdentity).toBe(first);
+  });
+
   test('a stale profile load cannot publish into the replacement runtime', async () => {
     let resolveRead: (response: Response) => void = () => undefined;
     pendingProfileRead = new Promise((resolve) => { resolveRead = resolve; });

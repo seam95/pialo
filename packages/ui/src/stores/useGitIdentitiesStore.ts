@@ -76,6 +76,8 @@ const isProfileMutationCurrent = (
   id: string,
 ): boolean => isRuntimeCurrent(token) && profileMutationGenerations.get(id) === token.mutationGeneration;
 
+const sameJson = (left: unknown, right: unknown): boolean => JSON.stringify(left) === JSON.stringify(right);
+
 const defaultIdentityIdSchema = z.union([gitIdentityProfileIdSchema, z.literal('')])
   .nullable()
   .transform((value) => value || null);
@@ -99,8 +101,12 @@ export const useGitIdentitiesStore = create<GitIdentitiesStore>()(
         try {
           const profiles = gitIdentityProfilesSchema.parse(await getGitIdentities());
           if (!isRuntimeCurrent(runtime) || loadGeneration !== profilesLoadGeneration) return false;
-          if (mutationRevision === profilesMutationRevision) set({ profiles, isLoading: false });
-          else set({ isLoading: false });
+          if (mutationRevision === profilesMutationRevision) {
+            if (sameJson(get().profiles, profiles)) set({ isLoading: false });
+            else set({ profiles, isLoading: false });
+          } else {
+            set({ isLoading: false });
+          }
           return true;
         } catch (error) {
           if (!isRuntimeCurrent(runtime) || loadGeneration !== profilesLoadGeneration) return false;
@@ -117,16 +123,15 @@ export const useGitIdentitiesStore = create<GitIdentitiesStore>()(
           const raw = await getGlobalGitIdentity();
           const data = raw === null ? null : gitIdentitySummarySchema.parse(raw);
           if (!isRuntimeCurrent(runtime) || loadGeneration !== globalIdentityLoadGeneration) return false;
-          set({
-            globalIdentity: {
-              id: 'global',
-              name: data?.userName ?? '',
-              userName: data?.userName ?? '',
-              userEmail: data?.userEmail ?? '',
-              color: 'info',
-              icon: 'fingerprint',
-            },
-          });
+          const globalIdentity: GitIdentityProfile = {
+            id: 'global',
+            name: data?.userName ?? '',
+            userName: data?.userName ?? '',
+            userEmail: data?.userEmail ?? '',
+            color: 'info',
+            icon: 'fingerprint',
+          };
+          if (!sameJson(get().globalIdentity, globalIdentity)) set({ globalIdentity });
           return true;
         } catch (error) {
           if (!isRuntimeCurrent(runtime) || loadGeneration !== globalIdentityLoadGeneration) return false;
