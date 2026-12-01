@@ -22,6 +22,7 @@ export interface SubmoduleEntry {
   url: string;
   update: string;
   gitlink: string;
+  orphan: boolean;
 }
 export interface SubmoduleManifest {
   recursionDepth: number;
@@ -152,8 +153,22 @@ export function parseSubmoduleManifest({ gitmodulesConfig, gitlinks, recursionDe
       url: validateModuleUrl(entry.url),
       update,
       gitlink: commit,
+      orphan: false,
     }));
   }
-  if (modules.length !== gitlinksByPath.size) throw manifestError('Gitlink output contains an undeclared submodule');
+  for (const [modulePath, commit] of gitlinksByPath) {
+    if (seenPaths.has(modulePath)) continue;
+    if (modules.length >= limits.maxPublicRecords) {
+      throw manifestError('Submodule manifest exceeds its record limit', 'SUBMODULE_DISCOVERY_LIMIT_EXCEEDED');
+    }
+    modules.push(Object.freeze({
+      name: modulePath,
+      path: modulePath,
+      url: '',
+      update: 'none',
+      gitlink: commit,
+      orphan: true,
+    }));
+  }
   return Object.freeze({ recursionDepth, modules: Object.freeze(modules) });
 }

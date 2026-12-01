@@ -24,10 +24,12 @@ describe('submodule discovery', () => {
     expect(result).toEqual({
       recursionDepth: 2,
       modules: [
-        { name: 'alpha', path: 'vendor/alpha', url: '../alpha.git', update: 'rebase', gitlink: SHA_A },
+        {
+          name: 'alpha', path: 'vendor/alpha', url: '../alpha.git', update: 'rebase', gitlink: SHA_A, orphan: false,
+        },
         {
           name: 'beta', path: 'vendor/beta', url: 'https://example.com/team/beta.git',
-          update: 'checkout', gitlink: SHA_B,
+          update: 'checkout', gitlink: SHA_B, orphan: false,
         },
       ],
     });
@@ -92,7 +94,19 @@ describe('submodule discovery', () => {
     })).toThrow(expect.objectContaining({ code: 'INVALID_SUBMODULE_MANIFEST' }));
   });
 
-  it('rejects incomplete null output, undeclared gitlinks, duplicate keys, and malformed modes', () => {
+  it('keeps a gitlink without a .gitmodules entry as a source-less submodule', () => {
+    const result = parseSubmoduleManifest({
+      gitmodulesConfig: configOutput([['submodule.a.path', 'a'], ['submodule.a.url', '../a.git']]),
+      gitlinks: gitlinkOutput([[SHA_A, 'a'], [SHA_B, 'orphan']]),
+    });
+
+    expect(result.modules).toEqual([
+      { name: 'a', path: 'a', url: '../a.git', update: 'checkout', gitlink: SHA_A, orphan: false },
+      { name: 'orphan', path: 'orphan', url: '', update: 'none', gitlink: SHA_B, orphan: true },
+    ]);
+  });
+
+  it('rejects incomplete null output, duplicate keys, and malformed modes', () => {
     expect(() => parseSubmoduleManifest({ gitmodulesConfig: 'submodule.a.path\na', gitlinks: '' })).toThrow('incomplete');
     expect(() => parseSubmoduleManifest({
       gitmodulesConfig: configOutput([
@@ -100,9 +114,11 @@ describe('submodule discovery', () => {
       ]),
       gitlinks: gitlinkOutput([[SHA_A, 'a']]),
     })).toThrow('duplicate path');
-    expect(() => parseSubmoduleManifest({
+    expect(parseSubmoduleManifest({
       gitmodulesConfig: '', gitlinks: gitlinkOutput([[SHA_A, 'a']]),
-    })).toThrow('undeclared');
+    }).modules).toEqual([
+      { name: 'a', path: 'a', url: '', update: 'none', gitlink: SHA_A, orphan: true },
+    ]);
     expect(() => parseSubmoduleManifest({
       gitmodulesConfig: configOutput([['submodule.a.path', 'a'], ['submodule.a.url', '../a.git']]),
       gitlinks: `100644 ${SHA_A} 0\ta\0`,
