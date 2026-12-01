@@ -30,6 +30,11 @@ describe('file lock', () => {
       return 'first';
     }, { fsPromises: fs });
 
+    for (let attempt = 0; attempt < 200 && !order.includes('first:start'); attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 2));
+    }
+    expect(order).toEqual(['first:start']);
+
     let secondStarted = false;
     const second = withFileLock(lockPath, async () => {
       secondStarted = true;
