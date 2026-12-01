@@ -195,6 +195,7 @@ export const ComposerSlot: React.FC<{
         <div
             className={cn(editDraft || composerHidden ? 'hidden' : 'contents')}
             data-composer-hidden={composerHidden ? 'true' : undefined}
+            data-composer-readonly={promptReadOnly ? 'true' : undefined}
         >
             <ChatInput
                 active={active && !editDraft && !composerHidden}

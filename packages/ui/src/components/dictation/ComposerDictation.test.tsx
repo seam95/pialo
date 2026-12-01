@@ -180,6 +180,19 @@ test('auto-send disabled inserts only in the selected composer', async () => {
     expect(insertions).toEqual([{ session: 'pinned', text: 'transcript' }]);
 });
 
+test('a read-only composer refuses to start a recording from the shortcut', async () => {
+    await act(async () => root.render(
+        <div data-composer-readonly="true">
+            <Composer session="main" />
+        </div>,
+    ));
+    focus('main');
+    await toggle();
+
+    expect(starts).toEqual([]);
+    expect(completions).toHaveLength(0);
+});
+
 test('a hidden composer inserts instead of sending when the recording is confirmed', async () => {
     await act(async () => root.render(
         <div data-composer-hidden="true">

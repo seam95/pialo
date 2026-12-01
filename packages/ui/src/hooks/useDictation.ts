@@ -13,6 +13,7 @@ export interface UseDictationOptions {
     onTranscript?: (text: string) => void;
     onError?: (error: Error) => void;
     canStart?: () => boolean;
+    finalizeOnUnmount?: boolean;
 }
 
 export interface UseDictationResult {
@@ -60,7 +61,7 @@ export const getDictationStartOptions = (): DictationStartOptions => {
 };
 
 export function useDictation(options: UseDictationOptions = {}): UseDictationResult {
-    const { onTranscript, onError, canStart } = options;
+    const { onTranscript, onError, canStart, finalizeOnUnmount = false } = options;
 
     const [status, setStatus] = useState<DictationStatus>('idle');
     const [partialTranscript, setPartialTranscript] = useState('');
@@ -80,6 +81,8 @@ export function useDictation(options: UseDictationOptions = {}): UseDictationRes
 
     const onTranscriptRef = useRef(onTranscript);
     const onErrorRef = useRef(onError);
+    const finalizeOnUnmountRef = useRef(finalizeOnUnmount);
+    finalizeOnUnmountRef.current = finalizeOnUnmount;
     useEffect(() => {
         onTranscriptRef.current = onTranscript;
         onErrorRef.current = onError;
@@ -407,8 +410,20 @@ export function useDictation(options: UseDictationOptions = {}): UseDictationRes
         return () => {
             stopReconnecting();
             stopDurationTracking();
+            const sender = senderRef.current;
+            if (finalizeOnUnmountRef.current && sender && statusRef.current === 'recording') {
+                const finalSeq = sender.getFinalSeq();
+                void audioStopRef.current()
+                    .then(() => sender.finish(finalSeq))
+                    .then((result) => {
+                        const text = result.text.trim();
+                        if (text) onTranscriptRef.current?.(text);
+                    })
+                    .catch(() => undefined);
+                return;
+            }
             void audioStopRef.current().catch(() => undefined);
-            senderRef.current?.cancel();
+            sender?.cancel();
         };
     }, [stopDurationTracking, stopReconnecting]);
 

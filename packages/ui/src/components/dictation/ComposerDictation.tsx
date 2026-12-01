@@ -146,6 +146,7 @@ const ComposerDictationView: React.FC<ComposerDictationViewProps> = ({
 
     const startRecording = React.useCallback(() => {
         if (!supported || !dictationEnabled || disabled || recordingOwner || statusRef.current !== 'idle') return;
+        if (composerMarkerRef.current?.closest('[data-composer-readonly]')) return;
         recordingOwner = composerMarkerRef.current;
         void startDictation();
     }, [supported, dictationEnabled, disabled, startDictation]);

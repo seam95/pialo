@@ -170,12 +170,14 @@ export class DictationWorkerClient {
 
   closeSession(sessionId: string, options: { releaseModel?: boolean } = {}) {
     if (!this.sessionEmitters.delete(sessionId) || !this.worker) return;
-    void this.sendRequest({ type: 'session.close', sessionId }, { timeoutMs: 0 }).catch(() => undefined);
-    if (options.releaseModel) {
-      this.releaseIdleWorker();
-      return;
-    }
-    this.scheduleIdleShutdownIfReady();
+    const settle = () => {
+      if (options.releaseModel) {
+        this.releaseIdleWorker();
+        return;
+      }
+      this.scheduleIdleShutdownIfReady();
+    };
+    void this.sendRequest({ type: 'session.close', sessionId }, { timeoutMs: 0 }).then(settle, settle);
   }
 
   shutdown(): Promise<WorkerExitOutcome> {

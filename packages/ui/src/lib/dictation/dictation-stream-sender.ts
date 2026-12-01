@@ -130,6 +130,13 @@ export class DictationStreamSender {
     }
 
     async restartStream(): Promise<void> {
+        const pending = this.startPromise;
+        if (pending) {
+            await pending.catch(() => undefined);
+            if (this.streamReady && this.dictationId) {
+                return;
+            }
+        }
         this.startGeneration += 1;
         const generation = this.startGeneration;
 

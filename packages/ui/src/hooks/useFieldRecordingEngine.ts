@@ -26,16 +26,14 @@ export function useFieldRecordingEngine(options: FieldRecordingEngineOptions): F
     const { fieldKey } = options;
     const optionsRef = React.useRef(options);
     optionsRef.current = options;
-    const engineRef = React.useRef<UseDictationResult | null>(null);
     const pendingActionRef = React.useRef<'insert' | 'send' | null>(null);
 
     const dictation = useDictation({
+        finalizeOnUnmount: true,
         onTranscript: (text) => {
             finishFieldDictation(fieldKey, text);
         },
     });
-    engineRef.current = dictation;
-
     React.useEffect(() => registerFieldDictation(fieldKey, {
         insert: (text) => {
             const current = optionsRef.current;
@@ -73,17 +71,6 @@ export function useFieldRecordingEngine(options: FieldRecordingEngineOptions): F
             publishComposerRecording(null);
         };
     }, [cancelDictation, confirmDictation, duration, error, fieldKey, partialTranscript, retryFailedDictation, status]);
-
-    React.useEffect(() => {
-        const engine = engineRef;
-        return () => {
-            const current = engine.current;
-            if (!current || current.status !== 'recording') {
-                return;
-            }
-            void current.confirmDictation();
-        };
-    }, [fieldKey]);
 
     return {
         dictation,

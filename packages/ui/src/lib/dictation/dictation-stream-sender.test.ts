@@ -85,6 +85,36 @@ describe('DictationStreamSender reconnect', () => {
         expect(harness.chunks.map((chunk) => chunk.seq)).toEqual([0, 1, 0, 1]);
     });
 
+    test('a second start while the first is in flight joins it instead of starting twice', async () => {
+        let releaseStart: () => void = () => {};
+        const gate = new Promise<void>((resolve) => { releaseStart = resolve; });
+        const starts: string[] = [];
+        const chunks: number[] = [];
+        let acknowledged: number | null = null;
+        const client = {
+            get isConnected() { return true; },
+            getAcknowledgedSeq: () => acknowledged,
+            startDictationStream: async (dictationId: string) => {
+                starts.push(dictationId);
+                await gate;
+                acknowledged = -1;
+            },
+            sendDictationStreamChunk: (_dictationId: string, seq: number) => { chunks.push(seq); return true; },
+            finishDictationStream: async () => ({ text: 'done' }),
+            cancelDictationStream: () => {},
+        };
+        const sender = createSender(client);
+
+        const recording = sender.restartStream();
+        const reconnected = sender.restartStream();
+        releaseStart();
+        await Promise.all([recording, reconnected]);
+        sender.enqueueSegment('first');
+
+        expect(starts).toEqual(['dic_1']);
+        expect(chunks).toEqual([0]);
+    });
+
     test('a retry after a failure starts a new stream and replays the audio', async () => {
         const harness = createClient();
         const sender = createSender(harness.client);
