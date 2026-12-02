@@ -83,19 +83,19 @@ describe('new settings badge', () => {
   });
 
   test('acknowledging one tab leaves another tab on the same page pending', () => {
-    startFromBaseline(baselineWithout('sessions.compaction-auto', 'chat.reasoning-traces'));
-    expect(getPages(runtimeCtx)).toEqual(['chat']);
+    startFromBaseline(baselineWithout('general.pi-shell-path', 'appearance.language'));
+    expect(getPages(runtimeCtx)).toEqual(['general']);
 
-    expect(acknowledgeNewSettingAnchors(settingsTabAnchors('chat', 'messages'), runtimeCtx)).toBe(true);
-    expect(storedBaseline()).toContain('chat.reasoning-traces');
-    expect(storedBaseline()).not.toContain('sessions.compaction-auto');
+    expect(acknowledgeNewSettingAnchors(settingsTabAnchors('general', 'regular'), runtimeCtx)).toBe(true);
+    expect(storedBaseline()).toContain('appearance.language');
+    expect(storedBaseline()).not.toContain('general.pi-shell-path');
     resetNewSettingsBadgeCacheForTests();
-    expect(getPages(runtimeCtx)).toEqual(['chat']);
+    expect(getPages(runtimeCtx)).toEqual(['general']);
 
-    expect(acknowledgeNewSettingAnchors(settingsTabAnchors('chat', 'sessions'), runtimeCtx)).toBe(true);
+    expect(acknowledgeNewSettingAnchors(settingsTabAnchors('general', 'development'), runtimeCtx)).toBe(true);
     resetNewSettingsBadgeCacheForTests();
     expect(getPages(runtimeCtx)).toEqual([]);
-    expect(acknowledgeNewSettingAnchors(settingsTabAnchors('chat', 'sessions'), runtimeCtx)).toBe(false);
+    expect(acknowledgeNewSettingAnchors(settingsTabAnchors('general', 'development'), runtimeCtx)).toBe(false);
   });
 
   test('a page with only unavailable new controls has no badge and cannot acknowledge them', () => {

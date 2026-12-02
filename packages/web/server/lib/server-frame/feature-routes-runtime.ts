@@ -91,6 +91,7 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       managedChatsRoot,
       normalizeDirectoryPath,
       resolveProjectDirectory,
+      resolveOptionalProjectDirectory,
       validateDirectoryPath,
       customThemesDir = null,
       readCustomThemesFromDisk,
@@ -284,7 +285,7 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
     registerEnvironmentRoutes(app, { store: environmentStore, runtime: environmentRuntime, listProjects: listConfiguredProjects });
     registerSessionSearchRoutes(app, { sessionSearchIndex });
     routeDependencies.registerPiImageRoutes?.(app);
-    registerAgentsMdRoutes(app);
+    registerAgentsMdRoutes(app, { resolveOptionalProjectDirectory });
 
     const announceChange = (type: string) => {
       const clients = getPialoEventClients();

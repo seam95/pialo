@@ -153,9 +153,16 @@ describe('settings search', () => {
     expect(find('压缩')).toContain('sessions.compaction-auto');
     expect(find('预留')).toContain('sessions.compaction-buffer');
     expect(find('保留')).toContain('sessions.compaction-keep');
+    expect(find('steering')).toContain('behavior.steering-mode');
+    expect(find('queued')).toContain('behavior.follow-up-mode');
     expect(find('background')).not.toContain('sessions.background-compaction');
     expect(find('steering')).not.toContain('chat.steering-mode');
     expect(find('后续')).not.toContain('chat.follow-up-mode');
+    expect(SETTINGS_ANCHOR_PAGES.get('sessions.compaction-auto')).toBe('behavior');
+    expect(SETTINGS_ANCHOR_PAGES.get('sessions.default-model')).toBe('behavior');
+    expect(SETTINGS_ANCHOR_PAGES.get('sessions.permission-default')).toBe('behavior');
+    expect(SETTINGS_ANCHOR_PAGES.get('chat.follow-up-behavior')).toBe('behavior');
+    expect(SETTINGS_ANCHOR_PAGES.get('projects.capability.instructions')).toBe('projects');
   });
 
   test('finds Pi provider and runtime settings with matching availability', () => {

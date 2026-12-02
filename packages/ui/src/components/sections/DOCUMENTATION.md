@@ -11,26 +11,18 @@ sidebar order and search. `views/settingsHostPages.ts` maps each `host` page
 slug to the component `SettingsView` renders; the other groups keep their
 branches in `SettingsView.tsx`.
 
-## Autosave belongs to Behavior only
+## Behavior 与 AGENTS.md 自动保存
 
-`behavior/` is the only section that uses `shared/SettingsAutosave.tsx`.
-`BehaviorPage` writes two things:
+`behavior/` 聚合智能体的默认执行行为，单页依次展示新会话默认（模型、思考级别、权限模式）、运行中消息调度（插话/排队及多条投递方式）、上下文自动压缩和全局 `AGENTS.md`。
 
-- The global behavior prompt through `/api/behavior/agents-md`. A write sends
-  `{ content, expectedContent }`, so a file changed elsewhere answers 409 and
-  the page reports a conflict instead of overwriting it.
-- Response style settings through `updateDesktopSettings`.
+`behavior/AgentsMdEditor.tsx` 是唯一使用 `shared/SettingsAutosave.tsx` 的组件，同时服务于全局“行为”页和“项目 > 能力 > 指令”视图：
 
-Toggles and selects call `requestSave()` after they set state. Text fields
-save through `SettingsPageLayout`'s `onBlurCapture`. Saves run serially, a
-request during a save queues one follow-up, and a failed save raises an error
-toast. Successful saves are silent.
+- 通过 `/api/behavior/agents-md` 读写磁盘文件（传 `directory` 时读写项目根目录，未传时读写全局 agentDir）。写入携带 `{ content, expectedContent }`，磁盘被外部修改时返回 409 并保留草稿不覆盖。
+- 仅全局模式同步写入 `updateDesktopSettings({ globalBehaviorPrompt })`；项目模式不写全局镜像。
+- 文本框失焦时通过容器 `onBlurCapture` 触发串行保存，并同步上报 `reportSettingsSaveState`。窗口重新获得焦点或回到可见时，若没有未保存草稿，则自动重载磁盘内容。
+- 在本机桌面端（`isDesktopLocalOriginActive()`）且文件已存在时，提供“打开文件”按钮调用系统默认编辑器；Web 与移动端仅展示路径。
 
-The page reloads `agents.md` when the window regains focus or becomes visible,
-but leaves the form alone while the user has unsaved edits.
-
-No other section is wired through `useAutosave`. Their controls call a store
-action or a host RPC when the user changes them.
+页面上其他控件不走 `useAutosave`，改变时直接调用对应 store 或宿主 RPC。
 
 ## Providers
 
@@ -304,6 +296,7 @@ SSH or Pialo password is stored in settings.
 
 - 全局页只管用户级角色，不跟随设置目录里的项目；项目角色在项目设置的能力标签里管理，入口是 `projects.capability.agents`。两边都通过 `agents.list` 读取，区别只在传不传 directory。
 - 一张卡对应一个角色名。同名的高优先级文件覆盖内置角色时，内置卡显示覆盖文件的描述和路径，并标出“已被用户角色覆盖”或“已被项目角色覆盖”，不再单独列出被覆盖的内置行。项目页上，内置角色只在被项目文件覆盖时出现；用户角色不属于项目页，不显示。快照里的 `diagnostics` 作为“配置问题”显示在列表上方，因为一个无效文件会让同名的角色无法运行。
+- 卡的排列和技能页一致：左侧是类型图标，名称一行截断，描述最多两行，路径和工具在下面。有文件的角色在右侧显示“在文件夹中显示”图标按钮，点击走运行时的 `files.revealPath` 打开文件所在文件夹，失败时提示。内置角色没有文件，不显示这个按钮；在浏览器里访问服务时也不显示，因为打开的文件夹在运行服务的那台机器上。
 - 编辑器编辑名称、描述、模型、工具和提示词。模型下拉框的第一项是“继承主会话”，其余选项来自 `model.list` 的 `provider/modelId`。工具区第一项是“继承父聊天的工具”，选中时文件里不写 `tools`；取消后勾选允许的工具，一个也不勾就写入 `tools: []`。候选是 Pi 自带的 7 个工具（`roleTools.ts`），不含 `codemode`、MCP 工具和宿主自己注册的 `TodoWrite`：子智能体的会话不挂 todos 扩展，列出来勾了也调不到。只读角色由快照的 `readOnly` 字段标出，宿主按角色名决定；编辑器对它们只列出 read、grep、find、ls，并在工具区下方说明原因。宿主不带这个字段时编辑器按普通角色列出全部工具。
 - 文件里有候选清单之外的工具名时（MCP 工具、扩展工具），编辑器保留它们并在工具区下方列出，保存时原样写回。只读角色也一样：编辑器只把清单内的工具限制在四个只读项，清单外的名字不动，因为宿主对只读角色也是这样处理的：直接调用的工具钉死在四个之内，带只读标记的 MCP 工具按文件声明放行。
 - `agents/agentSaveInput.ts` 把编辑器的草稿变成 `agents.save` 或 `agents.remove` 的请求。对话框只收集表单里的值，请求里带哪些字段由这个纯函数决定。
@@ -425,7 +418,8 @@ config editing, fingerprints, deletion and MCP login pushes.
 and stale directories. `plugins/__tests__/PluginsPage.test.tsx` covers package
 groups, linked extensions, install, removal and the catalog reload after a
 toggle. `agents/AgentsPage.test.tsx` covers the role groups, the merged card
-of an overridden built-in, the save request with tools, the project sub-view,
+of an overridden built-in, the reveal of a role file and the missing reveal on
+a built-in role, the save request with tools, the project sub-view,
 restore and delete with their confirmations, the draft kept after a conflict,
 and the reload on `catalog.changed`. `agents/agentSaveInput.test.ts` covers
 how a draft becomes a save or remove request. The model dropdown
@@ -540,6 +534,10 @@ directly.
 
 被覆盖的内置角色和覆盖它的文件是同一个角色名的两份定义。分两张卡显示，用户看到的是“内置 reviewer 已被覆盖”和一张用户 reviewer，要自己把两行对上。合成一张卡，卡上写的是覆盖文件的内容和路径，并说明它覆盖了内置角色，编辑打开的就是覆盖文件，还原就是删掉它。
 
+### Why the role card reveals an absolute path from the snapshot
+
+`file` 是给人看的相对路径（`agents/reviewer.md`、`.agents/agents/auditor.md`），界面无法从它推出磁盘位置：用户级目录来自宿主的 agentDir，可以被环境变量改掉；项目级还有 `.pi/agents` 和 `.agents/agents` 两个根。所以 `agents.list` 的快照额外带 `path`，只有文件角色有值，内置角色是 `null`，因为内置提示词写在宿主代码里，磁盘上没有对应文件。替代做法是让界面自己拼路径，但那要把 agentDir 和环境变量覆盖一并抄进前端。
+
 ### Why a role conflict shows the saved version instead of offering an overwrite
 
 宿主在版本冲突时只返回错误码和消息，不带磁盘上的内容。 Behavior 页遇到同样的问题时也是保留草稿、让用户重新打开页面。一个“覆盖”按钮会丢掉磁盘上的外部修改，而用户在两个版本都在屏幕上时可以自己合并：复制需要的内容，重新打开角色，再编辑已保存的版本。
@@ -562,14 +560,9 @@ this device. The three tabs keep the page from turning into one long list. The
 Development and Diagnostics tabs carry the rows, so a search result or a
 Settings link opens the tab that renders its anchor.
 
-### Why Chat and Sessions share one page
+### 为什么默认模型、权限、消息调度和压缩迁到行为页，聊天与会话改为单页
 
-Both words name the same corner of the app: what a new conversation starts
-with, what happens to the message you send while a turn runs, and when an old
-conversation is archived or compacted. As two sidebar entries users guessed
-wrong about which one held the default model or the queue behavior. Two tabs
-keep the same controls in one place, and the Messages and input tab keeps the
-chat controls together as before.
+此前行为页只剩全局 `AGENTS.md` 一个输入框，而决定智能体怎么执行的默认模型、思考级别、权限模式、上下文压缩和运行中消息调度散在聊天与会话页。把这组智能体执行规则统一收进“行为”页后，单页按短区块在上、长文本框在下的顺序排布；聊天与会话页只剩消息展示、输入习惯和会话自动归档三个区块，不再需要为了自动归档单开第二个标签页，直接合并为单页。项目级 `AGENTS.md` 同步落到项目设置的能力页，与技能、MCP、提示词、子智能体和插件对称。
 
 ### Why Remote instances and External tunnel share the Remote access page
 

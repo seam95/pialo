@@ -13,7 +13,6 @@ import {
 import { useDeviceInfo } from '@/lib/device';
 import { useI18n, type I18nKey } from '@/lib/i18n';
 import { updateDesktopSettings } from '@/lib/persistence';
-import { useMessageQueueStore, type FollowUpBehavior } from '@/stores/messageQueueStore';
 import { useUIStore, type ActivityRenderMode, type ChatWidth, type LargeTextPasteBehavior } from '@/stores/useUIStore';
 
 type ChipOption<T extends string> = { id: T; labelKey: I18nKey };
@@ -28,11 +27,6 @@ const CHAT_WIDTH_OPTIONS: ChipOption<ChatWidth>[] = [
   { id: 'default', labelKey: 'settings.pialo.visual.option.chatWidth.default.label' },
   { id: 'wider', labelKey: 'settings.pialo.visual.option.chatWidth.wider.label' },
   { id: 'full', labelKey: 'settings.pialo.visual.option.chatWidth.full.label' },
-];
-
-const FOLLOW_UP_BEHAVIOR_OPTIONS: ChipOption<FollowUpBehavior>[] = [
-  { id: 'steer', labelKey: 'settings.pialo.visual.option.followUpBehavior.steer.label' },
-  { id: 'queue', labelKey: 'settings.pialo.visual.option.followUpBehavior.queue.label' },
 ];
 
 const QUESTIONS_PLACEMENT_OPTIONS: ChipOption<'popup' | 'chat'>[] = [
@@ -74,8 +68,6 @@ export const ChatSettings: React.FC = () => {
   const setEnterToSendConfigured = useUIStore((state) => state.setEnterToSendConfigured);
   const mobileReturnKeySends = useUIStore((state) => state.mobileReturnKeySends);
   const setMobileReturnKeySends = useUIStore((state) => state.setMobileReturnKeySends);
-  const followUpBehavior = useMessageQueueStore((state) => state.followUpBehavior);
-  const setFollowUpBehavior = useMessageQueueStore((state) => state.setFollowUpBehavior);
   const questionsInChat = useUIStore((state) => state.questionsInChat);
   const setQuestionsInChat = useUIStore((state) => state.setQuestionsInChat);
   const largeTextPasteBehavior = useUIStore((state) => state.largeTextPasteBehavior);
@@ -87,7 +79,6 @@ export const ChatSettings: React.FC = () => {
 
   const activityOptions = useChipOptions(ACTIVITY_RENDER_MODE_OPTIONS);
   const chatWidthOptions = useChipOptions(CHAT_WIDTH_OPTIONS);
-  const followUpOptions = useChipOptions(FOLLOW_UP_BEHAVIOR_OPTIONS);
   const questionsPlacementOptions = useChipOptions(QUESTIONS_PLACEMENT_OPTIONS);
   const enterSendSelected = enterToSendConfigured ? enterToSend : !isMobile;
 
@@ -203,17 +194,6 @@ export const ChatSettings: React.FC = () => {
               />
             </SettingsFieldRow>
           )}
-          <SettingsFieldRow
-            label={t('settings.pialo.visual.section.followUpBehavior')}
-            settingsItem="chat.follow-up-behavior"
-          >
-            <SettingsChipGroup
-              value={followUpBehavior}
-              options={followUpOptions}
-              onChange={setFollowUpBehavior}
-              aria-label={t('settings.pialo.visual.section.followUpBehaviorAria')}
-            />
-          </SettingsFieldRow>
           <SettingsFieldRow
             label={t('settings.pialo.visual.field.questionsPlacement')}
             info={t('settings.pialo.visual.field.questionsPlacementInfo')}

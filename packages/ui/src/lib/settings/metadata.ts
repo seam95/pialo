@@ -85,7 +85,7 @@ export const SETTINGS_PAGE_METADATA: readonly SettingsPageMeta[] = [
     title: 'Behavior',
     group: 'host',
     kind: 'single',
-    keywords: ['behavior', 'agents.md', 'system prompt', 'global rules', 'instructions', 'override'],
+    keywords: ['behavior', 'agents.md', 'system prompt', 'global rules', 'instructions', 'override', 'defaults', 'model', 'thinking', 'permissions', 'steer', 'queue', 'follow up', 'compaction', 'context'],
   },
   {
     slug: 'agents',
@@ -127,7 +127,7 @@ export const SETTINGS_PAGE_METADATA: readonly SettingsPageMeta[] = [
     title: 'Chat and sessions',
     group: 'general',
     kind: 'single',
-    keywords: ['tools', 'diff', 'reasoning', 'dotfiles', 'draft', 'queue', 'output', 'copy', 'image', 'split messages', 'message actions', 'sessions', 'defaults', 'model', 'permissions', 'retention', 'archive', 'compaction', 'context'],
+    keywords: ['tools', 'diff', 'reasoning', 'dotfiles', 'draft', 'output', 'copy', 'image', 'split messages', 'message actions', 'sessions', 'retention', 'archive'],
   },
   { slug: 'shortcuts', title: 'Shortcuts', group: 'general', kind: 'single', keywords: ['keyboard', 'hotkeys', 'shortcuts', 'bindings'] },
   { slug: 'voice', title: 'Voice', group: 'general', kind: 'single', keywords: ['tts', 'speech', 'voice'] },

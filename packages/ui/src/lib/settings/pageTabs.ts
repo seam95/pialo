@@ -7,10 +7,6 @@ export const SETTINGS_TAB_TITLE_KEYS = {
     development: 'settings.layout.general.tab.development',
     diagnostics: 'settings.layout.general.tab.diagnostics',
   },
-  chat: {
-    messages: 'settings.layout.chat.tab.messagesAndComposer',
-    sessions: 'settings.layout.chat.tab.sessions',
-  },
   'remote-access': {
     instances: 'settings.layout.remoteAccess.tab.instances',
     tunnel: 'settings.layout.remoteAccess.tab.tunnel',
@@ -24,14 +20,12 @@ export const SETTINGS_TAB_TITLE_KEYS = {
 
 export type TabbedSettingsPage = keyof typeof SETTINGS_TAB_TITLE_KEYS;
 export type GeneralSettingsTab = keyof (typeof SETTINGS_TAB_TITLE_KEYS)['general'];
-export type ChatSettingsTab = keyof (typeof SETTINGS_TAB_TITLE_KEYS)['chat'];
 export type RemoteAccessSettingsTab = keyof (typeof SETTINGS_TAB_TITLE_KEYS)['remote-access'];
 export type ProvidersSettingsTab = keyof (typeof SETTINGS_TAB_TITLE_KEYS)['providers'];
-export type SettingsTabId = GeneralSettingsTab | ChatSettingsTab | RemoteAccessSettingsTab | ProvidersSettingsTab;
+export type SettingsTabId = GeneralSettingsTab | RemoteAccessSettingsTab | ProvidersSettingsTab;
 
 export const DEFAULT_SETTINGS_TAB = {
   general: 'regular',
-  chat: 'messages',
   'remote-access': 'instances',
   providers: 'providers',
 } as const;
@@ -67,34 +61,6 @@ const TAB_ANCHORS = {
       'general.desktop-renderer-watchdog',
       'general.desktop-auto-heap-snapshots',
       'general.desktop-create-heap-snapshot',
-    ],
-  },
-  chat: {
-    messages: [
-      'chat.activity-default',
-      'chat.reasoning-traces',
-      'chat.sticky-user-header',
-      'chat.width',
-      'chat.message-appearance',
-      'chat.copy-plain-text',
-      'chat.save-pasted-images',
-      'chat.follow-up-behavior',
-      'chat.questions-placement',
-      'chat.composer',
-      'chat.spellcheck',
-      'chat.large-text-paste',
-      'chat.enter-to-send',
-      'chat.mobile-return-key-sends',
-    ],
-    sessions: [
-      'sessions.default-model',
-      'sessions.permission-default',
-      'sessions.show-chats',
-      'sessions.auto-cleanup',
-      'sessions.retention-period',
-      'sessions.compaction-auto',
-      'sessions.compaction-buffer',
-      'sessions.compaction-keep',
     ],
   },
   'remote-access': {
@@ -133,13 +99,10 @@ const TAB_ANCHORS = {
 } as const;
 
 export const isTabbedSettingsPage = (page: SettingsPageSlug): page is TabbedSettingsPage =>
-  page === 'general' || page === 'chat' || page === 'remote-access' || page === 'providers';
+  page === 'general' || page === 'remote-access' || page === 'providers';
 
 export const isKnownGeneralSettingsTab = (value: string): value is GeneralSettingsTab =>
   value === 'regular' || value === 'development' || value === 'diagnostics';
-
-export const isKnownChatSettingsTab = (value: string): value is ChatSettingsTab =>
-  value === 'messages' || value === 'sessions';
 
 export const isKnownRemoteAccessSettingsTab = (value: string): value is RemoteAccessSettingsTab =>
   value === 'instances' || value === 'tunnel';
@@ -153,9 +116,6 @@ export const settingsTabForAnchor = (page: TabbedSettingsPage, anchorId: string)
       if (TAB_ANCHORS.general.diagnostics.some((id) => id === anchorId)) return 'diagnostics';
       if (TAB_ANCHORS.general.development.some((id) => id === anchorId)) return 'development';
       return 'regular';
-    case 'chat':
-      if (TAB_ANCHORS.chat.sessions.some((id) => id === anchorId)) return 'sessions';
-      return 'messages';
     case 'remote-access':
       if (TAB_ANCHORS['remote-access'].tunnel.some((id) => id === anchorId)) return 'tunnel';
       return 'instances';
@@ -170,8 +130,6 @@ export const settingsTabAnchors = (page: TabbedSettingsPage, tab: SettingsTabId)
   switch (page) {
     case 'general':
       return isKnownGeneralSettingsTab(tab) ? TAB_ANCHORS.general[tab] : TAB_ANCHORS.general.regular;
-    case 'chat':
-      return isKnownChatSettingsTab(tab) ? TAB_ANCHORS.chat[tab] : TAB_ANCHORS.chat.messages;
     case 'remote-access':
       return isKnownRemoteAccessSettingsTab(tab) ? TAB_ANCHORS['remote-access'][tab] : TAB_ANCHORS['remote-access'].instances;
     case 'providers':
@@ -183,8 +141,6 @@ export const settingsTabTitleKey = (page: TabbedSettingsPage, tab: SettingsTabId
   switch (page) {
     case 'general':
       return SETTINGS_TAB_TITLE_KEYS.general[isKnownGeneralSettingsTab(tab) ? tab : 'regular'];
-    case 'chat':
-      return SETTINGS_TAB_TITLE_KEYS.chat[isKnownChatSettingsTab(tab) ? tab : 'messages'];
     case 'remote-access':
       return SETTINGS_TAB_TITLE_KEYS['remote-access'][isKnownRemoteAccessSettingsTab(tab) ? tab : 'instances'];
     case 'providers':
@@ -196,7 +152,6 @@ export const settingsTabTitleKeyForAnchor = (page: TabbedSettingsPage, anchorId:
   settingsTabTitleKey(page, settingsTabForAnchor(page, anchorId));
 
 const LEGACY_ENTRY_TABS = {
-  sessions: { page: 'chat', tab: 'sessions' },
   git: { page: 'general', tab: 'development' },
   'git-identities': { page: 'general', tab: 'development' },
   notifications: { page: 'general', tab: 'regular' },

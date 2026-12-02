@@ -267,7 +267,7 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
   },
   {
     id: 'chat.follow-up-behavior',
-    page: 'chat',
+    page: 'behavior',
     titleKey: 'settings.pialo.visual.section.followUpBehavior',
     descriptionKey: 'settings.pialo.visual.field.followUpBehaviorDescription',
     keywords: ['follow up', 'queue', 'steer', 'send immediately'],
@@ -317,14 +317,14 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
   },
   {
     id: 'sessions.default-model',
-    page: 'chat',
+    page: 'behavior',
     titleKey: 'settings.pialo.defaults.field.defaultModel',
     keywords: ['model', 'provider', 'new sessions', 'thinking', 'reasoning', 'variant'],
   },
 
   {
     id: 'sessions.permission-default',
-    page: 'chat',
+    page: 'behavior',
     titleKey: 'settings.sessions.permissions.defaultMode',
     descriptionKey: 'settings.sessions.permissions.defaultModeInfo',
     keywords: ['permissions', 'auto-accept', 'accept', 'safety net', 'ask', 'shield', 'approval', 'new session'],

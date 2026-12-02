@@ -23,10 +23,10 @@ afterEach(() => {
 
 // Production parses this path in `registerCommonRequestMiddleware` with an
 // 8 MiB envelope limit, so the route's own 1 MiB content check stays reachable.
-const app = () => {
+const app = (options) => {
   const server = express();
   server.use(express.json({ limit: '8mb' }));
-  registerAgentsMdRoutes(server);
+  registerAgentsMdRoutes(server, options);
   return server;
 };
 
@@ -145,5 +145,91 @@ describe('global AGENTS.md route', () => {
     }).expect(200);
     expect(fs.readFileSync(shared, 'utf8')).toBe('updated\n');
     expect(fs.lstatSync(file('AGENTS.md')).isSymbolicLink()).toBe(true);
+  });
+
+  test('reads and writes project AGENTS.md when directory resolves and rejects invalid directories', async () => {
+    const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tr-pi-project-agents-md-'));
+    try {
+      const server = app({
+        resolveOptionalProjectDirectory: async (req) => {
+          const dir = typeof req.query?.directory === 'string' ? req.query.directory : null;
+          if (!dir) return { directory: null, requestedDirectory: null, error: null };
+          if (dir === projectDir) return { directory: projectDir, requestedDirectory: projectDir, error: null };
+          return { directory: null, requestedDirectory: null, error: 'Directory not found' };
+        },
+      });
+
+      const missing = await request(server).get(ENDPOINT).query({ directory: projectDir }).expect(200);
+      expect(missing.body).toEqual({
+        content: '',
+        exists: false,
+        path: path.join(projectDir, 'AGENTS.md'),
+      });
+
+      await request(server)
+        .put(ENDPOINT)
+        .query({ directory: projectDir })
+        .send({ content: 'project rules\n', expectedContent: null })
+        .expect(200);
+      expect(fs.readFileSync(path.join(projectDir, 'AGENTS.md'), 'utf8')).toBe('project rules\n');
+      expect(fs.existsSync(file('AGENTS.md'))).toBe(false);
+
+      await request(server)
+        .put(ENDPOINT)
+        .query({ directory: projectDir })
+        .send({ content: 'stale\n', expectedContent: null })
+        .expect(409);
+
+      await request(server)
+        .get(ENDPOINT)
+        .query({ directory: '/nonexistent/project' })
+        .expect(400, { error: 'Directory not found' });
+
+      await request(server)
+        .get(ENDPOINT)
+        .query({ directory: '' })
+        .expect(400, { error: 'Directory parameter is required' });
+
+      await request(app())
+        .get(ENDPOINT)
+        .query({ directory: projectDir })
+        .expect(400);
+    } finally {
+      fs.rmSync(projectDir, { recursive: true, force: true });
+    }
+  });
+
+  test('refuses to read or write a project symlink pointing outside the project directory', async () => {
+    const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tr-pi-project-escape-'));
+    const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tr-pi-outside-'));
+    try {
+      const secret = path.join(outsideDir, 'secret.txt');
+      fs.writeFileSync(secret, 'top secret\n');
+      fs.symlinkSync(secret, path.join(projectDir, 'AGENTS.md'));
+
+      const server = app({
+        resolveOptionalProjectDirectory: async () => ({
+          directory: projectDir,
+          requestedDirectory: projectDir,
+          error: null,
+        }),
+      });
+
+      await request(server)
+        .get(ENDPOINT)
+        .query({ directory: projectDir })
+        .expect(403);
+
+      await request(server)
+        .put(ENDPOINT)
+        .query({ directory: projectDir })
+        .send({ content: 'overwritten\n', expectedContent: 'top secret\n' })
+        .expect(403);
+
+      expect(fs.readFileSync(secret, 'utf8')).toBe('top secret\n');
+    } finally {
+      fs.rmSync(projectDir, { recursive: true, force: true });
+      fs.rmSync(outsideDir, { recursive: true, force: true });
+    }
   });
 });

@@ -17,9 +17,11 @@ describe('project settings search targets', () => {
     expect(projectSettingsTabAnchors('general')).toContain('projects.trust.alias-skills');
   });
 
-  test('project capability plugin target opens Capability and selects plugins sub-view', () => {
+  test('project capability targets open Capability and select matching sub-views', () => {
     expect(projectSettingsTabForSearchTarget('projects.capability.plugins')).toBe('capability');
     expect(projectCapabilityViewForSearchTarget('projects.capability.plugins')).toBe('plugins');
+    expect(projectSettingsTabForSearchTarget('projects.capability.instructions')).toBe('capability');
+    expect(projectCapabilityViewForSearchTarget('projects.capability.instructions')).toBe('instructions');
   });
 
   test('actions and worktree targets open the Workflow tab', () => {

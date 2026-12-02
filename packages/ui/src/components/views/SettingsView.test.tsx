@@ -49,7 +49,7 @@ describe('SettingsView voice search availability', () => {
     initialConfig = useConfigStore.getState();
     initialUI = useUIStore.getState();
     useProjectSettingsTabStore.setState({ tab: 'general' });
-    useSettingsTabsStore.setState({ general: 'regular', chat: 'messages', remoteAccess: 'instances' });
+    useSettingsTabsStore.setState({ general: 'regular', remoteAccess: 'instances' });
     const globals = {
       window: windowInstance,
       document: windowInstance.document,
@@ -81,7 +81,7 @@ describe('SettingsView voice search availability', () => {
       useConfigStore.setState(initialConfig);
       useUIStore.setState(initialUI, true);
       useProjectSettingsTabStore.setState({ tab: 'general' });
-      useSettingsTabsStore.setState({ general: 'regular', chat: 'messages', remoteAccess: 'instances' });
+      useSettingsTabsStore.setState({ general: 'regular', remoteAccess: 'instances' });
       windowInstance.close();
       for (const [name, descriptor] of descriptors) {
         if (descriptor) Object.defineProperty(globalThis, name, descriptor);

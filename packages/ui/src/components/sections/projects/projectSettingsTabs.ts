@@ -10,7 +10,7 @@ export const useProjectSettingsTabStore = create<{
   setTab: (tab) => set({ tab }),
 }));
 
-export type ProjectCapabilityView = 'skills' | 'mcp' | 'prompts' | 'agents' | 'plugins';
+export type ProjectCapabilityView = 'skills' | 'mcp' | 'prompts' | 'agents' | 'plugins' | 'instructions';
 
 export const useProjectCapabilityViewStore = create<{
   view: ProjectCapabilityView;
@@ -26,6 +26,7 @@ export const projectCapabilityViewForSearchTarget = (id: string): ProjectCapabil
   if (id === 'projects.capability.skills') return 'skills';
   if (id === 'projects.capability.agents') return 'agents';
   if (id === 'projects.capability.plugins') return 'plugins';
+  if (id === 'projects.capability.instructions') return 'instructions';
   return null;
 };
 
@@ -39,6 +40,7 @@ const SEARCH_TARGET_TABS = new Map<string, ProjectSettingsTab>([
   ['projects.capability.prompts', 'capability'],
   ['projects.capability.agents', 'capability'],
   ['projects.capability.plugins', 'capability'],
+  ['projects.capability.instructions', 'capability'],
   ['mcp.reload', 'capability'],
   ['projects.actions', 'workflow'],
   ['projects.worktree', 'workflow'],

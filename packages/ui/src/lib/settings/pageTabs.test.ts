@@ -16,14 +16,13 @@ import { SETTINGS_ANCHOR_PAGES } from './search';
 const TABBED_PAGES = Object.keys(SETTINGS_TAB_TITLE_KEYS) as TabbedSettingsPage[];
 const TAB_IDS: Record<TabbedSettingsPage, SettingsTabId[]> = {
   general: ['regular', 'development', 'diagnostics'],
-  chat: ['messages', 'sessions'],
   'remote-access': ['instances', 'tunnel'],
   providers: ['providers', 'models', 'host'],
 };
 
 describe('settings page tabs', () => {
   test('a slug saved before the merge opens the tab that holds its controls', () => {
-    expect(settingsEntryTab('sessions')).toEqual({ page: 'chat', tab: 'sessions' });
+    expect(settingsEntryTab('sessions')).toBeNull();
     expect(settingsEntryTab('git')).toEqual({ page: 'general', tab: 'development' });
     expect(settingsEntryTab('git-identities')).toEqual({ page: 'general', tab: 'development' });
     expect(settingsEntryTab('notifications')).toEqual({ page: 'general', tab: 'regular' });

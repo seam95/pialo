@@ -36,4 +36,11 @@ export const PROJECT_CAPABILITY_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     descriptionKey: 'settings.plugins.workbench.group.installed',
     keywords: ['capability', 'plugins', 'packages', 'extensions', 'project plugins', 'install'],
   },
+  {
+    id: 'projects.capability.instructions',
+    page: 'projects',
+    titleKey: 'settings.projects.capability.instructions.title',
+    descriptionKey: 'settings.projects.capability.instructions.placeholder',
+    keywords: ['capability', 'instructions', 'agents.md', 'claude.md', 'project rules', 'project instructions', '指令'],
+  },
 ];

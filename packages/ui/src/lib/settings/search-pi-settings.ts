@@ -2,22 +2,36 @@ import type { SettingsSearchItem } from './search';
 
 export const PI_SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
   {
+    id: 'behavior.steering-mode',
+    page: 'behavior',
+    titleKey: 'settings.behavior.queue.steeringMode',
+    descriptionKey: 'settings.behavior.queue.steeringModeInfo',
+    keywords: ['steer', 'steering', 'delivery', 'one at a time', 'all at once', 'queue', 'active turn', '引导', '投递'],
+  },
+  {
+    id: 'behavior.follow-up-mode',
+    page: 'behavior',
+    titleKey: 'settings.behavior.queue.followUpMode',
+    descriptionKey: 'settings.behavior.queue.followUpModeInfo',
+    keywords: ['follow up', 'queued', 'queue', 'delivery', 'one at a time', 'all at once', '排队', '投递'],
+  },
+  {
     id: 'sessions.compaction-auto',
-    page: 'chat',
+    page: 'behavior',
     titleKey: 'settings.pi.compaction.auto',
     descriptionKey: 'settings.pi.compaction.autoInfo',
     keywords: ['compaction', 'compact', 'auto', 'automatic', 'context limit', 'summary', 'overflow', '压缩'],
   },
   {
     id: 'sessions.compaction-buffer',
-    page: 'chat',
+    page: 'behavior',
     titleKey: 'settings.pi.compaction.buffer',
     descriptionKey: 'settings.pi.compaction.bufferInfo',
     keywords: ['compaction', 'compact', 'buffer', 'threshold', 'context limit', 'context window', 'summary', 'tokens', '预留'],
   },
   {
     id: 'sessions.compaction-keep',
-    page: 'chat',
+    page: 'behavior',
     titleKey: 'settings.pi.compaction.keep',
     descriptionKey: 'settings.pi.compaction.keepInfo',
     keywords: ['compaction', 'compact', 'keep', 'recent', 'tail', 'summary', 'tokens', '保留'],
