@@ -627,7 +627,12 @@ export function createSessionQueue(dependencies: SessionQueueDependencies): Sess
       });
       entry.cancelledRunId = null;
       const admitted = await admitInput(entry, () => {
-        const execution = entry.session.prompt(text, { preflightResult: (status) => admission.resolve(status === 'started') });
+        const execution = entry.session.prompt(text, {
+          preflightResult: (status) => {
+            if (status === 'started') startPromptCapture(entry.session, undefined, undefined, 'agent');
+            admission.resolve(status === 'started');
+          },
+        });
         void execution.then(() => admission.resolve(false), admission.reject).finally(() => {
           if (!finished) stop(null);
         });

@@ -99,15 +99,7 @@ import {
   type PiWsServerOptions,
 } from './ws-server.js';
 import { schemas } from './ws-method-schemas.js';
-import type { createSessionSearchIndex } from '../session-search/index.js';
-import {
-  SESSION_SEARCH_DEFAULT_LIMIT,
-  SESSION_SEARCH_MAX_LIMIT,
-  type SessionSearchMatch,
-  type SessionSearchOptions,
-} from './subsession-handback.js';
-
-type SessionSearchIndex = ReturnType<typeof createSessionSearchIndex>;
+import { createSessionSearchAdapter, type SessionSearchIndexLike } from './session-management-ops.js';
 export interface PiHostOptions {
   server: HttpServer;
   dataDir: string;
@@ -125,7 +117,7 @@ export interface PiHostOptions {
   onSessionDeleted?: (sessionId: string, directory: string) => void | Promise<void>;
   sessionTitleStore?: SessionTitleStore | null;
   sessionMetadataStore?: SessionMetadataStore | null;
-  sessionSearchIndex?: Pick<SessionSearchIndex, 'searchConversations'> | null;
+  sessionSearchIndex?: SessionSearchIndexLike | null;
   readArchivedSessions: SessionArchiveReader;
   extraExtensionFactories?: (sessionId: string, directory: string) => InlineExtension[];
   isTodosToolEnabled?: () => Promise<boolean>; isRenderToolEnabled?: () => Promise<boolean>;
@@ -382,49 +374,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
       if (input.strictCursor === true) next.strictCursor = true;
       return sessionManager.readTranscriptPage(next);
     },
-    searchSessions: async (input: SessionSearchOptions): Promise<SessionSearchMatch[]> => {
-      const index = options.sessionSearchIndex;
-      if (!index) throw new PiHostError('INVALID_PARAMS', 'Session search is unavailable.');
-      const limit = Math.max(1, Math.min(Math.floor(input.limit ?? SESSION_SEARCH_DEFAULT_LIMIT), SESSION_SEARCH_MAX_LIMIT));
-      const toMatches = (hits: Awaited<ReturnType<typeof index.searchConversations>>['items']): SessionSearchMatch[] => {
-        const matches: SessionSearchMatch[] = [];
-        for (const hit of hits) {
-          if (!('root' in hit)) continue;
-          const match: SessionSearchMatch = {
-            sessionId: hit.root.sessionId,
-            title: hit.root.title ?? 'Session',
-            archived: hit.archived,
-          };
-          if (hit.root.directory !== null) match.directory = hit.root.directory;
-          if (hit.updatedAt !== null) match.updatedAt = hit.updatedAt;
-          if (hit.bestParentMatch !== null) {
-            match.snippet = hit.bestParentMatch.snippet;
-            match.role = hit.bestParentMatch.role;
-          }
-          matches.push(match);
-        }
-        return matches;
-      };
-      const active = await index.searchConversations({
-        mode: 'roots',
-        query: input.query,
-        scope: { kind: 'all' },
-        lifecycle: 'active',
-        role: 'any',
-        limit: limit + 1,
-      });
-      if (input.includeArchived !== true) return toMatches(active.items);
-      const archived = await index.searchConversations({
-        mode: 'roots',
-        query: input.query,
-        scope: { kind: 'all' },
-        lifecycle: 'archived',
-        role: 'any',
-        limit: limit + 1,
-      });
-      return [...toMatches(active.items), ...toMatches(archived.items)]
-        .sort((left, right) => (right.updatedAt ?? 0) - (left.updatedAt ?? 0));
-    },
+    searchSessions: createSessionSearchAdapter(options.sessionSearchIndex),
     isToolSearchEnabled: () => trust.isResourceEnabled(TOOL_SEARCH_PLUGIN_ID),
     sendToSession: async (sessionId, text, turnOrigin) => {
       await sessionManager.followUp(sessionId, text, undefined, undefined, turnOrigin);

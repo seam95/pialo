@@ -22,7 +22,7 @@ import type { SessionQueue } from './session-queue.js';
 import { buildSessionSettings } from './settings-view.js';
 import { captureSessionForkSnapshot, writeSessionForkSnapshot, SUBSESSION_FORK_TOOL_RESULT } from './session-fork-snapshot.js';
 import { createSubagentsRuntime, type SubagentsRuntime } from './subagents-host.js';
-import type { SessionSearchMatch, SessionSearchOptions } from './subsession-handback.js';
+import type { SessionSearchOptions, SessionSearchResult } from './subsession-handback.js';
 import { createSubsessionsRuntime, type SubsessionsRuntime } from './subsessions-host.js';
 import type { CreateSessionInput } from './session-manager.js';
 import {
@@ -64,7 +64,7 @@ export interface DelegationWiringDependencies {
     hasMore?: boolean | undefined;
     oldestEntryId?: string | null | undefined;
   }>;
-  searchSessions?: ((input: SessionSearchOptions) => Promise<SessionSearchMatch[]>) | undefined;
+  searchSessions?: ((input: SessionSearchOptions) => Promise<SessionSearchResult>) | undefined;
   isToolSearchEnabled?: (() => boolean) | undefined;
   sendToSession: (sessionId: string, text: string, turnOrigin: 'user' | 'agent') => Promise<void>;
   readSessionMetadata?: ((sessionId: string) => Promise<Record<string, WireJson>>) | undefined;

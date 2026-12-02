@@ -40,7 +40,7 @@ import {
   type LinkedRosterSnapshot,
   type StagedContextReplay,
 } from './subsession-roster.js';
-import type { SessionSearchMatch, SessionSearchOptions } from './subsession-handback.js';
+import type { SessionSearchOptions, SessionSearchResult } from './subsession-handback.js';
 import { createSessionManagementOps } from './session-management-ops.js';
 import { createSubsessionWakeController } from './subsession-wake.js';
 
@@ -90,7 +90,7 @@ export interface SubsessionsDependencies {
     hasMore?: boolean | undefined;
     oldestEntryId?: string | null | undefined;
   }>;
-  searchSessions?: ((input: SessionSearchOptions) => Promise<SessionSearchMatch[]>) | undefined;
+  searchSessions?: ((input: SessionSearchOptions) => Promise<SessionSearchResult>) | undefined;
   isToolSearchEnabled?: (() => boolean) | undefined;
   sendToSession: (sessionId: string, text: string, turnOrigin: 'user' | 'agent') => Promise<void>;
   sendHostNote?: ((sessionId: string, content: string, options?: { customType?: string; persistWhenIdle?: boolean }) => Promise<void>) | undefined;
@@ -670,15 +670,17 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
     getSessionEntry: dependencies.getSessionEntry,
     isDeletionFrozen: dependencies.isDeletionFrozen,
     isSessionRemoved: dependencies.isSessionRemoved,
+    isDisabled: () => !trust.isSubsessionsEnabled(),
     ensureAttached: dependencies.ensureAttached,
     readMessages: dependencies.readMessages,
     sendToSession: dependencies.sendToSession,
     searchSessions: dependencies.searchSessions,
     readSessionMetadata: dependencies.readSessionMetadata,
     buildFamilySnapshot: (callerSessionId) => roster.buildLinkedFamilyRoster(callerSessionId),
-    isAutomatedTurn: (callerSessionId) => (
+    isAutomatedTurn: (callerSessionId, isUserTurn) => (
       wake.isAutoWakeTurn(callerSessionId)
       || dependencies.getSessionEntry(callerSessionId)?.activeTurnOrigin === 'agent'
+      || isUserTurn === false
     ),
     parentSentTurns,
   });
@@ -722,7 +724,14 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
       readTranscript: sessionOps.readTranscript,
       searchSessions: (options) => sessionOps.searchSessionsText(sessionId, options),
       sendMessage: (target, message, confirmCrossSession) => (
-        sessionOps.sendMessage(sessionId, target, message, turnContext?.proposalTurnId(), confirmCrossSession)
+        sessionOps.sendMessage(
+          sessionId,
+          target,
+          message,
+          turnContext?.proposalTurnId(),
+          confirmCrossSession,
+          turnContext?.isUserTurn(),
+        )
       ),
     });
     if (dependencies.isSubsession(sessionId)) return;

@@ -10,7 +10,7 @@ import type { SubsessionModelConfig, OfferShellResult } from './delegation-opera
 import type { SubsessionTurnContext } from './extensions/subsessions.js';
 import { WAKE_CUSTOM_MESSAGE_TYPES, proposalTurnIdOf, turnIdOf } from './subsession-proposals.js';
 import type { LinkedSessionStatus } from './subsession-roster.js';
-import { formatSessionReadFrame, type SessionSearchOptions } from './subsession-handback.js';
+import { formatSessionReadFrame, safeLinkedText, type SessionSearchOptions } from './subsession-handback.js';
 import { MAX_WAKE_TURN_STARTS, type WakeTurnStartCheck } from './subsession-wake.js';
 import type { ToolResponseRegistry } from './tool-responses.js';
 
@@ -793,7 +793,9 @@ const familySendToolParameters = familySendParameters as ToolDefinition['paramet
 
 const crossSessionPreview = (message: string): string => {
   const compact = message.replace(/\s+/g, ' ').trim();
-  return compact.length <= 240 ? compact : `${compact.slice(0, 239)}…`;
+  if (compact.length <= 240) return compact;
+  const hidden = compact.length - 239;
+  return `${compact.slice(0, 239)}… [${compact.length} chars total, ${hidden} hidden]`;
 };
 
 export function registerFamilySessionTools(
@@ -931,8 +933,8 @@ export function registerFamilySessionTools(
         ): Promise<'approved' | 'declined' | 'unavailable'> => {
           if (!ctx?.hasUI || !ctx.ui?.confirm) return 'unavailable';
           const body = [
-            `Target: "${confirmedTarget.title}" (${confirmedTarget.sessionId})`,
-            `Directory: ${confirmedTarget.directory}`,
+            `Target: "${safeLinkedText(confirmedTarget.title)}" (${confirmedTarget.sessionId})`,
+            `Directory: ${safeLinkedText(confirmedTarget.directory)}`,
             `Message: ${crossSessionPreview(text)}`,
           ].join('\n');
           const approved = await ctx.ui.confirm('Send message to another session?', body, signal ? { signal } : undefined);

@@ -772,7 +772,7 @@ Pi 的 `turn_end` 只能提议继续，不能阻止工具结果自然触发的�
 
 ### 为什么动态花名册与备注不进系统提示
 
-系统提示是请求前缀的一部分，逐字变化会让 provider 的前缀缓存失效。花名册和备注都通过 `context` 钩子的 `custom` 消息注入：紧跟用户或唤醒消息的尾部时插在它之前，保证“notes are above”的顺序；处于同一回合的工具循环时只在所有 `toolResult` 之后追加最新花名册，绝不插入 `assistant(toolCall)` 与 `toolResult` 之间。子会话系统提示只按建会话时固化的 `sharedCheckout` 二选一，生命周期内不再变化。
+系统提示是请求前缀的一部分，逐字变化会让 provider 的前缀缓存失效。花名册和备注都通过 `context` 钩子的 `custom` 消息注入：只在回合入口（尾部为用户或唤醒消息）插在尾部消息之前，保证“notes are above”的顺序；工具循环 `toolResult` 后不再重复追加花名册，仅在存在首步备注时按原样重放首步块，绝不插入 `assistant(toolCall)` 与 `toolResult` 之间。子会话系统提示只按建会话时固化的 `sharedCheckout` 二选一，生命周期内不再变化。
 
 ### 为什么 fork 会解绑继承的子会话谱系
 
@@ -784,9 +784,9 @@ Pi 的 `turn_end` 只能提议继续，不能阻止工具结果自然触发的�
 
 花名册只在家族里不止一个会话或确有备注待读时注入，单独的顶层会话请求保持原样。父会话的自动回合只应在它能一次性看懂全部结果时发生。只要同家族还有一个子会话在 `working`，宿主就等它结算后再评估，避免同一批结果拆成多次唤醒。`needs the user` 的交互在满 10 秒后才算触发源，并按 `interactionId` 去重；父会话在用户中止或出错后不再自动唤醒，连续 5 次自动唤醒后也停下来，直到用户亲自发消息重置。
 
-### 为什么同家族通信只认花名册
+### 为什么会话管理工具优先按家族解析再放开到同机
 
-`session_list` / `session_read` / `session_send` 的目标先从跨目录花名册解析，因此 worktree 里的子会话、短名、`sessionId` 与 `"parent"` 都能命中，而无关会话、已解绑会话和 `/btw` 解析失败；归档会话可读但拒绝发信。`session_read` 直接经 `getMessages` 读冷盘；`session_send` 先把冷盘目标 `ensureAttached` 再排队，发送成功后才消耗子→父的本轮配额。父→子显式标记 `turnOrigin: 'agent'`，避免子会话把追问当成用户轮次；子会话发出的消息都带非指令边框（对父会话说明它被阻塞并提问，对兄弟会话说明这是数据），`needs the user` 的会话拒绝发信。
+`session_list` / `session_info` / `session_read` / `session_search` / `session_send` 归在同一个会话管理扩展下，开启 `tool_search` 时以 `exposure: 'deferred'` 按需加载（关闭时自动降级为 `direct`）。目标解析优先匹配跨目录家族花名册（支持短名、`"parent"` 与 `sessionId`），未命中再按同机 `sessionId` 匹配其他非 `/btw` 会话；归档会话可读但拒绝发信。`session_read` 经 `readTranscriptPage` 直接读冷盘投影、不触发 `ensureAttached`，并用严格游标拒绝失效 `before_entry_id`。`session_search` 复用 `sessionSearchRuntime.index` 展开子会话命中并透传 `coverage` 状态，绝不把构建中或部分失败伪装成权威空成功。`session_send` 对家族内继续免确认并保留子→父单回合配额，对家族外会话禁止在自动/定时/非用户回合发送，并强制走用户确认弹窗且在确认后二次校验最新状态，发送前才 `ensureAttached` 并套非指令来源边框。
 
 ### 为什么子会话可以有工作树
 
