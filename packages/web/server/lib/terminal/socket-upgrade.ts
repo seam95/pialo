@@ -15,11 +15,25 @@ export const bindTerminalSocketLifetime = ({
   socket: BindableSocket;
   tunnelAuthController?: WsUpgradeTunnelAuth | null;
   close: () => void;
-}) => {
+}): { accepted: boolean; unbind: () => void } => {
+  const scope = tunnelAuthController?.classifyRequestScope?.(req);
+  const tunnelScoped = scope === 'tunnel' || scope === 'unknown-public';
   const bind = tunnelAuthController?.bindTunnelSession;
-  if (!bind) return () => {};
+  if (!bind) {
+    if (tunnelScoped) {
+      close();
+      return { accepted: false, unbind: () => {} };
+    }
+    return { accepted: true, unbind: () => {} };
+  }
   const unbind = bind(req, close);
-  if (!unbind) return () => {};
+  if (!unbind) {
+    if (tunnelScoped) {
+      close();
+      return { accepted: false, unbind: () => {} };
+    }
+    return { accepted: true, unbind: () => {} };
+  }
   socket.once?.('close', unbind);
-  return unbind;
+  return { accepted: true, unbind };
 };

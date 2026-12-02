@@ -227,58 +227,23 @@ describe('createRuntimeUrlResolver', () => {
 });
 
 describe('same-origin tunnel terminal WebSocket', () => {
-  const withDocument = <T,>(cookie: string, callback: () => T): T => {
-    const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
-    try {
-      Object.defineProperty(globalThis, 'document', { configurable: true, value: { cookie } });
-      return callback();
-    } finally {
-      if (originalDocument) Object.defineProperty(globalThis, 'document', originalDocument);
-      else Reflect.deleteProperty(globalThis, 'document');
-    }
-  };
-
-  test('uses the tunnel cookie and never appends a URL token', () => {
+  test('omits URL token on sameOriginCookieWebSocket and keeps it on regular websocket', () => {
     setRuntimeUrlAuthToken('url-token', Date.now() + 60_000);
+    const originalWindow = globalThis.window;
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: { location: { protocol: 'https:', href: 'https://tunnel.example/app', origin: 'https://tunnel.example' } },
+    });
     try {
-      withDocument('pl_tunnel_session=session-1', () => {
-        const originalWindow = globalThis.window;
-        Object.defineProperty(globalThis, 'window', {
-          configurable: true,
-          value: { location: { protocol: 'https:', href: 'https://tunnel.example/app', origin: 'https://tunnel.example' } },
-        });
-        try {
-          const resolver = createRuntimeUrlResolver({ apiBaseUrl: 'https://tunnel.example' });
-          const socket = new URL(resolver.websocket('/api/terminal/ws'));
-          expect(socket.searchParams.get('pl_url_token')).toBeNull();
-          expect(socket.searchParams.get('token')).toBeNull();
-        } finally {
-          Object.defineProperty(globalThis, 'window', { configurable: true, value: originalWindow });
-        }
-      });
-    } finally {
-      clearRuntimeUrlAuthToken();
-    }
-  });
+      const resolver = createRuntimeUrlResolver({ apiBaseUrl: 'https://tunnel.example' });
+      const tunnelSocket = new URL(resolver.sameOriginCookieWebSocket('/api/terminal/ws'));
+      expect(tunnelSocket.searchParams.get('pl_url_token')).toBeNull();
+      expect(tunnelSocket.searchParams.get('token')).toBeNull();
 
-  test('keeps the URL token outside an tunnel cookie session', () => {
-    setRuntimeUrlAuthToken('url-token', Date.now() + 60_000);
-    try {
-      withDocument('', () => {
-        const originalWindow = globalThis.window;
-        Object.defineProperty(globalThis, 'window', {
-          configurable: true,
-          value: { location: { protocol: 'https:', href: 'https://tunnel.example/app', origin: 'https://tunnel.example' } },
-        });
-        try {
-          const resolver = createRuntimeUrlResolver({ apiBaseUrl: 'https://tunnel.example' });
-          const socket = new URL(resolver.websocket('/api/terminal/ws'));
-          expect(socket.searchParams.get('pl_url_token')).toBe('url-token');
-        } finally {
-          Object.defineProperty(globalThis, 'window', { configurable: true, value: originalWindow });
-        }
-      });
+      const standardSocket = new URL(resolver.websocket('/api/terminal/ws'));
+      expect(standardSocket.searchParams.get('pl_url_token')).toBe('url-token');
     } finally {
+      Object.defineProperty(globalThis, 'window', { configurable: true, value: originalWindow });
       clearRuntimeUrlAuthToken();
     }
   });

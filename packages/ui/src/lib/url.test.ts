@@ -47,10 +47,13 @@ describe('confirmed desktop app links', () => {
 });
 
 describe('isMailtoUrl', () => {
-  test('accepts mail links and rejects other schemes', () => {
+  test('accepts mail links and rejects unsafe mailto inputs or other schemes', () => {
     expect(isMailtoUrl('mailto:user@example.test')).toBe(true);
-    expect(isMailtoUrl('MAILTO:user@example.test?subject=Hello')).toBe(true);
+    expect(isMailtoUrl('MAILTO:user@example.test?subject=Hello&body=Line%0A2')).toBe(true);
     expect(isMailtoUrl('mailto:')).toBe(true);
+    expect(isMailtoUrl('mailto://evil.example/user@example.test')).toBe(false);
+    expect(isMailtoUrl('mailto:user@example.test?attach=/etc/passwd')).toBe(false);
+    expect(isMailtoUrl('mailto:user@example.test?subject=hi%0aBcc:x')).toBe(false);
     expect(isMailtoUrl('tel:+123')).toBe(false);
     expect(isMailtoUrl('obsidian://open')).toBe(false);
     expect(isMailtoUrl('https://example.test')).toBe(false);
@@ -118,6 +121,8 @@ describe('isAppLinkUrl', () => {
     expect(isAppLinkUrl('ms-msdt:/id%20PCWDiagnostic')).toBe(false);
     expect(isAppLinkUrl('search-ms:query=report')).toBe(false);
     expect(isAppLinkUrl('shell:AppsFolder')).toBe(false);
+    expect(isAppLinkUrl('smb://files.example.test/share')).toBe(false);
+    expect(isAppLinkUrl('ssh://host.example.test')).toBe(false);
   });
 
   test('rejects Pialo and Capacitor self-deep-links', () => {

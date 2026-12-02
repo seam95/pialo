@@ -19,7 +19,36 @@ export const isExternalHttpUrl = (url: string): boolean => {
   return parsed.protocol === 'http:' || parsed.protocol === 'https:';
 };
 
-export const isMailtoUrl = (url: string): boolean => parseUrlSafely(url.trim())?.protocol === 'mailto:';
+const ENCODED_CONTROL_BYTE_RE = /%([01][0-9a-f]|7f)/i;
+const ALLOWED_MAILTO_QUERY_KEYS = new Set(['to', 'cc', 'bcc', 'subject', 'body', 'in-reply-to', 'references']);
+
+const hasControlCharacters = (value: string, allowLineBreaks = false): boolean => {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (allowLineBreaks && (code === 0x09 || code === 0x0a || code === 0x0d)) continue;
+    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) return true;
+  }
+  return false;
+};
+
+const hasUnsafeMailtoRawCharacters = (value: string): boolean => /\s/.test(value) || value.includes('\\') || value.includes('"');
+
+export const isMailtoUrl = (url: string): boolean => {
+  const raw = url.trim();
+  if (!raw || hasControlCharacters(raw) || /^mailto:\/\//i.test(raw) || hasUnsafeMailtoRawCharacters(raw)) {
+    return false;
+  }
+  const parsed = parseUrlSafely(raw);
+  if (!parsed || parsed.protocol !== 'mailto:') return false;
+  if (ENCODED_CONTROL_BYTE_RE.test(parsed.pathname) || ENCODED_CONTROL_BYTE_RE.test(parsed.hash)) return false;
+  for (const [key, value] of parsed.searchParams.entries()) {
+    const normalizedKey = key.toLowerCase();
+    if (!ALLOWED_MAILTO_QUERY_KEYS.has(normalizedKey)) return false;
+    if (hasControlCharacters(value, normalizedKey === 'body')) return false;
+  }
+  const serialized = parsed.toString();
+  return !hasControlCharacters(serialized) && !hasUnsafeMailtoRawCharacters(serialized);
+};
 
 export const getUrlScheme = (url: string): string | null => {
   const parsed = parseUrlSafely(url.trim());
@@ -34,10 +63,10 @@ const BROWSER_HANDLED_SCHEMES = new Set(['http', 'https', 'mailto', 'tel', 'sms'
 const BLOCKED_APP_LINK_SCHEMES = new Set([
   'javascript', 'data', 'vbscript', 'blob', 'filesystem', 'about',
   'chrome', 'chrome-extension', 'devtools', 'moz-extension', 'ms-browser-extension',
-  'file',
+  'file', 'smb',
   'ws', 'wss', 'ftp', 'ftps',
   'intent',
-  'ms-msdt', 'search-ms', 'shell',
+  'ms-msdt', 'search-ms', 'shell', 'ssh',
   'pialo', 'pialo-ui', 'capacitor',
 ]);
 

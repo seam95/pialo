@@ -47,11 +47,13 @@ export const applyOutboundProxyFromEnv = ({ env = process.env, httpModule = http
   return true;
 };
 
+const stripIpv6Brackets = (value: string) => value.replace(/^\[(.*)\]$/, '$1');
+
 const noProxyMatches = (hostname: string, noProxy: string) => {
-  const host = hostname.toLowerCase();
+  const host = stripIpv6Brackets(hostname.toLowerCase());
   return noProxy.split(',').map((entry) => entry.trim().toLowerCase()).filter(Boolean).some((entry) => {
     if (entry === '*') return true;
-    const candidate = entry.startsWith('.') ? entry.slice(1) : entry;
+    const candidate = stripIpv6Brackets(entry.startsWith('.') ? entry.slice(1) : entry);
     return host === candidate || host.endsWith(`.${candidate}`);
   });
 };
@@ -77,18 +79,34 @@ export const createWebSocketProxyAgent = (url: string, env: NodeJS.ProcessEnv = 
   const resolved = resolveWebSocketProxy(url, env);
   if (!resolved) return null;
   const { proxyUrl, target } = resolved;
-  const proxy = new URL(proxyUrl);
+  let proxy: URL;
+  try {
+    proxy = new URL(proxyUrl);
+  } catch {
+    return null;
+  }
+  if (!proxy.hostname || (proxy.protocol !== 'http:' && proxy.protocol !== 'https:')) {
+    return null;
+  }
   const secure = target.protocol === 'wss:';
+  const targetHost = stripIpv6Brackets(target.hostname);
   const targetPort = target.port || (secure ? '443' : '80');
   const agent = secure ? new https.Agent({ keepAlive: false }) : new http.Agent({ keepAlive: false });
+  const proxyTransport = proxy.protocol === 'https:' ? https : http;
+  const headers: Record<string, string> = { host: `${target.hostname}:${targetPort}` };
+  if (proxy.username || proxy.password) {
+    const user = decodeURIComponent(proxy.username);
+    const pass = decodeURIComponent(proxy.password);
+    headers['proxy-authorization'] = `Basic ${Buffer.from(`${user}:${pass}`).toString('base64')}`;
+  }
 
-  agent.createConnection = (options, callback) => {
-    const request = http.request({
-      host: proxy.hostname,
+  agent.createConnection = (_options, callback) => {
+    const request = proxyTransport.request({
+      host: stripIpv6Brackets(proxy.hostname),
       port: proxy.port || (proxy.protocol === 'https:' ? 443 : 80),
       method: 'CONNECT',
       path: `${target.hostname}:${targetPort}`,
-      headers: { host: `${target.hostname}:${targetPort}` },
+      headers,
     });
     request.once('connect', (response, socket) => {
       if (response.statusCode !== 200) {
@@ -97,7 +115,7 @@ export const createWebSocketProxyAgent = (url: string, env: NodeJS.ProcessEnv = 
         return;
       }
       if (secure) {
-        const tlsSocket = tls.connect({ socket, servername: target.hostname });
+        const tlsSocket = tls.connect({ socket, servername: targetHost });
         callback?.(null, tlsSocket);
       } else {
         callback?.(null, socket);

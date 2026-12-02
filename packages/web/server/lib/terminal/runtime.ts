@@ -747,7 +747,7 @@ export function createTerminalRuntime({
       if (!acceptingServer) { rejectWebSocketUpgrade(socket, 500, 'Terminal WebSocket unavailable'); return; }
       try {
         acceptingServer.handleUpgrade(req, socket, head, (ws) => {
-          bindTerminalSocketLifetime({
+          const lifetime = bindTerminalSocketLifetime({
             req,
             socket: ws,
             tunnelAuthController,
@@ -759,6 +759,7 @@ export function createTerminalRuntime({
               }
             },
           });
+          if (!lifetime.accepted) return;
           acceptingServer.emit('connection', ws, req);
         });
       } catch (error) {

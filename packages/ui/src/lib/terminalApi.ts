@@ -249,8 +249,9 @@ export const parseTerminalSession = (value: TerminalSessionInput): TerminalSessi
 
 type TerminalTransportDependencies = {
   refreshAuth: () => Promise<unknown>;
-  openSocket: () => RelayTunnelWebSocket;
+  openSocket: (useSameOriginTunnelCookie?: boolean) => RelayTunnelWebSocket;
   clearUrlAuthToken?: () => void;
+  hasSameOriginTunnelSession?: () => Promise<boolean>;
 };
 
 export class TerminalTransport {
@@ -358,7 +359,9 @@ export class TerminalTransport {
     }
     const generation = this.generation;
     const opening = (async () => {
-      if (!hasSameOriginTunnelSession()) await this.dependencies.refreshAuth();
+      const checkTunnelSession = this.dependencies.hasSameOriginTunnelSession ?? hasSameOriginTunnelSession;
+      const useSameOriginTunnelCookie = await checkTunnelSession();
+      if (!useSameOriginTunnelCookie) await this.dependencies.refreshAuth();
       if (generation !== this.generation || this.disposed) throw new Error('Terminal runtime changed');
       await new Promise<void>((resolve, reject) => {
         let settled = false;
@@ -389,7 +392,7 @@ export class TerminalTransport {
           finish(new Error('Terminal connection timed out'));
         }, 10_000);
         try {
-          const socket = this.dependencies.openSocket();
+          const socket = this.dependencies.openSocket(useSameOriginTunnelCookie);
           pendingSocket = socket;
           socket.binaryType = 'arraybuffer';
           this.socket = socket;
@@ -565,7 +568,12 @@ const terminalSocketPath = (): string => '/api/terminal/ws';
 function hostTransportDependencies(): TerminalTransportDependencies {
   return {
     refreshAuth: refreshRuntimeUrlAuthToken,
-    openSocket: () => openRuntimeWebSocket(getRuntimeUrlResolver().websocket(terminalSocketPath())),
+    hasSameOriginTunnelSession: () => hasSameOriginTunnelSession(),
+    openSocket: (useSameOriginTunnelCookie = false) => openRuntimeWebSocket(
+      useSameOriginTunnelCookie
+        ? getRuntimeUrlResolver().sameOriginCookieWebSocket(terminalSocketPath())
+        : getRuntimeUrlResolver().websocket(terminalSocketPath()),
+    ),
     clearUrlAuthToken: clearRuntimeUrlAuthToken,
   };
 }

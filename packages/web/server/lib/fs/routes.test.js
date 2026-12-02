@@ -3229,6 +3229,26 @@ describe('fs workspace symlink containment', () => {
     expect(await nativeFs.readFile(path.join(outside, 'outside.txt'), 'utf8')).toBe('outside');
     await expect(nativeFs.stat(path.join(repo, 'outside.txt'))).rejects.toMatchObject({ code: 'ENOENT' });
   });
+
+  it('allows writing ..-prefixed workspace filenames and deleting/renaming an in-workspace symlink entry itself', async () => {
+    const writeDotDot = await send(routes.write, { path: path.join(repo, '..env'), content: 'KEY=1' });
+    expect(writeDotDot.statusCode).toBe(200);
+    expect(await nativeFs.readFile(path.join(repo, '..env'), 'utf8')).toBe('KEY=1');
+
+    await nativeFs.writeFile(path.join(outside, 'keep.txt'), 'keep');
+    const fileLink = path.join(repo, 'outside-link.txt');
+    await nativeFs.symlink(path.join(outside, 'keep.txt'), fileLink);
+
+    const writeChildThroughFileLink = await send(routes.write, { path: path.join(fileLink, 'child'), content: 'x' });
+    expect(writeChildThroughFileLink.statusCode).toBe(403);
+
+    const renamedLink = path.join(repo, 'renamed-link.txt');
+    const renameLinkRes = await send(routes.rename, { oldPath: fileLink, newPath: renamedLink });
+    expect(renameLinkRes.statusCode).toBe(200);
+    const deleteLinkRes = await send(routes.delete, { path: renamedLink });
+    expect(deleteLinkRes.statusCode).toBe(200);
+    expect(await nativeFs.readFile(path.join(outside, 'keep.txt'), 'utf8')).toBe('keep');
+  });
 });
 
 describe('fs exec containment limits', () => {

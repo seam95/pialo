@@ -14,13 +14,14 @@ describe('terminal socket tunnel lifetime', () => {
     });
     const close = vi.fn();
 
-    bindTerminalSocketLifetime({
+    const binding = bindTerminalSocketLifetime({
       req: { headers: {} },
       socket,
       tunnelAuthController: { classifyRequestScope: () => 'tunnel', getTunnelSessionFromRequest: () => ({}), bindTunnelSession: bind },
       close,
     });
 
+    expect(binding.accepted).toBe(true);
     expect(bind).toHaveBeenCalledTimes(1);
     invalidate();
     expect(close).toHaveBeenCalledTimes(1);
@@ -29,16 +30,30 @@ describe('terminal socket tunnel lifetime', () => {
     expect(unbind).toHaveBeenCalledTimes(1);
   });
 
+  it('closes immediately and rejects connection when a tunnel-scoped bind returns null', () => {
+    const close = vi.fn();
+    const binding = bindTerminalSocketLifetime({
+      req: { headers: {} },
+      socket: new EventEmitter(),
+      tunnelAuthController: { classifyRequestScope: () => 'tunnel', getTunnelSessionFromRequest: () => null, bindTunnelSession: () => null },
+      close,
+    });
+
+    expect(binding.accepted).toBe(false);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
   it('does nothing for a request without a tunnel session', () => {
     const close = vi.fn();
-    const unbind = bindTerminalSocketLifetime({
+    const binding = bindTerminalSocketLifetime({
       req: { headers: {} },
       socket: new EventEmitter(),
       tunnelAuthController: { classifyRequestScope: () => 'local', getTunnelSessionFromRequest: () => null },
       close,
     });
 
-    expect(unbind()).toBeUndefined();
+    expect(binding.accepted).toBe(true);
+    expect(binding.unbind()).toBeUndefined();
     expect(close).not.toHaveBeenCalled();
   });
 });

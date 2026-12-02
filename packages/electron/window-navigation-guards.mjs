@@ -1,3 +1,5 @@
+import { parseAutoOpenableExternalUrl } from './external-url-policy.mjs';
+
 export const createWindowNavigationGuards = ({
   webContents,
   isAllowedNavigationUrl,
@@ -8,7 +10,9 @@ export const createWindowNavigationGuards = ({
   emitSessionRoute,
 }) => {
   const openExternally = (url) => {
-    void Promise.resolve(openExternal(url)).catch(() => {});
+    const parsed = parseAutoOpenableExternalUrl(url);
+    if (!parsed) return;
+    void Promise.resolve(openExternal(parsed.toString())).catch(() => {});
   };
 
   const onWindowOpen = ({ url }) => {

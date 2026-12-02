@@ -12,6 +12,7 @@ import { EXEC_JOB_MAX_OUTPUT_BYTES } from './exec-output.js';
 import { runCommandInDirectory } from './exec-command.js';
 import { createExecJobStore } from './exec-jobs.js';
 import {
+  containedEntryPath,
   containedMkdirPath,
   containedPath,
   containedRenamePaths,
@@ -1497,7 +1498,8 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
     }
 
     try {
-      return await textWrite.run(filePath, async () => {
+      const writeKey = path.resolve(normalizeDirectoryPath(filePath));
+      return await textWrite.run(writeKey, async () => {
         const resolved = await resolveWorkspacePathFromContext({
           fsPromises,
           req,
@@ -1513,16 +1515,11 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
           return res.status(400).json({ error: resolved.error });
         }
 
-        const writePath = await fsPromises.realpath(resolved.resolved).catch((error) => {
-          if (isErrorObject(error) && error.code === 'ENOENT') {
-            return resolved.resolved;
-          }
-          throw error;
-        });
         const containment = await containedWritePath(resolved.resolved, resolved.base, { path, fsPromises, os });
         if (!containment.ok) {
           return res.status(403).json({ error: 'Access denied' });
         }
+        const writePath = containment.resolved;
 
         const existing = await fsPromises.readFile(writePath, 'utf8').catch(() => null);
         if (existing === content) {
@@ -1693,7 +1690,7 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
         return res.status(400).json({ error: resolved.error });
       }
 
-      const containment = await containedPath(resolved.resolved, resolved.base, { path, fsPromises, os });
+      const containment = await containedEntryPath(resolved.resolved, resolved.base, { path, fsPromises, os });
       if (!containment.ok) {
         return res.status(403).json({ error: 'Access denied' });
       }

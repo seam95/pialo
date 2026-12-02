@@ -1,5 +1,5 @@
 import React from 'react';
-import { readAssetBlob } from '@/lib/runtime-asset';
+import { readAssetBlob, runtimeAssetsNeedFetch } from '@/lib/runtime-asset';
 import { runtimeFetch } from '@/lib/runtime-fetch';
 import { toast } from '@/components/ui';
 import { Button } from '@/components/ui/button';
@@ -55,16 +55,19 @@ export function useFileAssets({ draft, fileDocument, fileKinds, fileSaving, scop
     [runtimeKey, selectedFile?.path, usesRawAssetUrl, root, fileContentRevision, selectedFileReadOptions.allowOutsideWorkspace],
   );
 
+  const htmlPreviewUsesRelay = runtimeAssetsNeedFetch();
   const htmlPreviewRequest = React.useMemo(
     () => (selectedFile?.path && isHtml && htmlViewMode === 'preview'
       ? {
+        runtime: runtimeKey,
+        relayActive: htmlPreviewUsesRelay,
         path: selectedFile.path,
         directory: root || '',
         revision: String(fileContentRevision),
         outsideWorkspace: selectedFileReadOptions.allowOutsideWorkspace,
       }
       : null),
-    [selectedFile?.path, isHtml, htmlViewMode, root, fileContentRevision, selectedFileReadOptions.allowOutsideWorkspace],
+    [runtimeKey, htmlPreviewUsesRelay, selectedFile?.path, isHtml, htmlViewMode, root, fileContentRevision, selectedFileReadOptions.allowOutsideWorkspace],
   );
 
   const assetAuthErrorFallback = t('filesView.error.readFileFailed');

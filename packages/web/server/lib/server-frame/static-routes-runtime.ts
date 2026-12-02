@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { registerPwaManifestRoute } from '../appearance/pwa-manifest-routes.js';
 import type { PwaManifestDependencies } from '../appearance/pwa-manifest-routes.js';
-import type { Application, ExpressFactory } from '../shared/http-contracts.js';
+import type { Application, ExpressFactory, Request, Response } from '../shared/http-contracts.js';
 import { isString } from '../shared/object-guards.js';
 import { webPackagePaths } from '../web-package-paths.js';
 
@@ -39,6 +39,24 @@ export const createStaticRoutesRuntime = (dependencies: StaticRoutesDependencies
 
     if (fs.existsSync(distPath)) {
       console.log(`Serving static files from ${distPath}`);
+      const sendHtmlWithContentEtag = (req: Request, res: Response, entry: string): boolean => {
+        let bytes;
+        try {
+          bytes = fs.readFileSync(path.join(distPath, entry));
+        } catch {
+          return false;
+        }
+        const etag = `"${createHash('sha256').update(bytes).digest('base64url').slice(0, 32)}"`;
+        res.setHeader('ETag', etag);
+        res.setHeader('Cache-Control', 'no-cache');
+        const inm = req.headers['if-none-match'];
+        if (isString(inm) && inm.split(',').map((value) => value.trim()).some((token) => token === '*' || token.replace(/^W\//, '') === etag)) {
+          res.status(304).end();
+          return true;
+        }
+        res.type('text/html').send(bytes);
+        return true;
+      };
       const htmlEntries = new Map([
         ['/', 'index.html'],
         ['/index.html', 'index.html'],
@@ -47,22 +65,7 @@ export const createStaticRoutesRuntime = (dependencies: StaticRoutesDependencies
       app.use((req, res, next) => {
         if (req.method !== 'GET' && req.method !== 'HEAD') return next();
         const entry = htmlEntries.get(String(req.path || ''));
-        if (!entry) return next();
-        let bytes;
-        try {
-          bytes = fs.readFileSync(path.join(distPath, entry));
-        } catch {
-          return next();
-        }
-        const etag = `"${createHash('sha256').update(bytes).digest('base64url').slice(0, 32)}"`;
-        res.setHeader('ETag', etag);
-        res.setHeader('Cache-Control', 'no-cache');
-        const inm = req.headers['if-none-match'];
-        if (isString(inm) && inm.split(',').map((value) => value.trim()).includes(etag)) {
-          res.status(304).end();
-          return;
-        }
-        res.type('text/html').send(bytes);
+        if (!entry || !sendHtmlWithContentEtag(req, res, entry)) return next();
       });
       const hashedAssetsPrefix = path.join(distPath, 'assets') + path.sep;
       app.use(express.static(distPath, {
@@ -86,8 +89,9 @@ export const createStaticRoutesRuntime = (dependencies: StaticRoutesDependencies
         isRequestAuthorized,
       });
 
-      app.get(/^(?!\/api|\/linear|.*\.(js|css|svg|png|jpg|jpeg|gif|ico|woff|woff2|ttf|eot|map)).*$/, (_req, res) => {
-        res.sendFile(path.join(distPath, 'index.html'));
+      app.get(/^(?!\/api|\/linear|.*\.(js|css|svg|png|jpg|jpeg|gif|ico|woff|woff2|ttf|eot|map)).*$/, (req, res) => {
+        if (sendHtmlWithContentEtag(req, res, 'index.html')) return;
+        res.status(404).send('Static files not found. Please build the application first.');
       });
       return;
     }

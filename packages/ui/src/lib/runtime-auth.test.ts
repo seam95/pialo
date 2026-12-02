@@ -4,6 +4,7 @@ import {
   clearRuntimeAuthCredentialProvider,
   clearRuntimeUrlAuthToken,
   getRuntimeBearerTokenSync,
+  hasSameOriginTunnelSession,
   refreshRuntimeUrlAuthToken,
   refreshLocalRuntimeUrlAuthToken,
   getLocalRuntimeUrlAuthTokenSync,
@@ -219,6 +220,46 @@ describe('runtime auth headers', () => {
     } finally {
       globalThis.fetch = previousFetch;
       clearRuntimeUrlAuthToken();
+    }
+  });
+
+  test('probes GET /auth/session asynchronously for HttpOnly tunnel sessions', async () => {
+    const previousFetch = globalThis.fetch;
+    const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    let seenUrl = '';
+    let seenInit: RequestInit | undefined;
+    try {
+      clearRuntimeAuthCredentialProvider();
+      setRuntimeExtraHeaders(null);
+      Object.defineProperty(globalThis, 'window', {
+        configurable: true,
+        value: { location: { protocol: 'https:', href: 'https://tunnel.example/app', origin: 'https://tunnel.example' } },
+      });
+      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        seenUrl = String(input);
+        seenInit = init;
+        return Response.json({ authenticated: true, scope: 'tunnel' });
+      }) as typeof fetch;
+
+      expect(await hasSameOriginTunnelSession('https://tunnel.example')).toBe(true);
+      expect(seenUrl).toBe('https://tunnel.example/auth/session');
+      expect(seenInit?.credentials).toBe('same-origin');
+      expect(seenInit?.mode).toBe('same-origin');
+      expect(seenInit?.redirect).toBe('error');
+
+      // Rejects non-tunnel scope or when bearer credentials are active.
+      globalThis.fetch = (async () => Response.json({ authenticated: true, scope: 'ui' })) as typeof fetch;
+      expect(await hasSameOriginTunnelSession('https://tunnel.example')).toBe(false);
+
+      setRuntimeBearerToken('pl_client_token');
+      globalThis.fetch = (async () => Response.json({ authenticated: true, scope: 'tunnel' })) as typeof fetch;
+      expect(await hasSameOriginTunnelSession('https://tunnel.example')).toBe(false);
+    } finally {
+      globalThis.fetch = previousFetch;
+      clearRuntimeAuthCredentialProvider();
+      setRuntimeExtraHeaders(null);
+      if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+      else Reflect.deleteProperty(globalThis, 'window');
     }
   });
 });

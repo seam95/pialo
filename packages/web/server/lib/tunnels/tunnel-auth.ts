@@ -609,6 +609,7 @@ export const createTunnelAuth = () => {
       const isExpired = record.expiresAt <= now;
       if (isExpired && !record.expiredAt) {
         record.expiredAt = now;
+        notifySessionInvalidated(record.sessionId);
       }
 
       const active = !record.revokedAt && !isExpired && record.tunnelId === activeTunnelId;
@@ -642,6 +643,8 @@ export const createTunnelAuth = () => {
     }
   };
 
+  const MAX_TIMER_MS = 2_147_483_647;
+
   const bindTunnelSession = (req: Pick<Request, 'headers'>, onInvalidate: () => void) => {
     const session = getTunnelSessionFromRequest(req);
     if (!session) return null;
@@ -650,16 +653,43 @@ export const createTunnelAuth = () => {
       listeners = new Set();
       sessionInvalidationListeners.set(session.sessionId, listeners);
     }
-    const listener = () => {
+    let active = true;
+    let expiryTimer: ReturnType<typeof setTimeout> | null = null;
+    const clearExpiryTimer = () => {
+      if (expiryTimer !== null) {
+        clearTimeout(expiryTimer);
+        expiryTimer = null;
+      }
+    };
+    const cleanupListener = () => {
+      active = false;
+      clearExpiryTimer();
       listeners?.delete(listener);
       if (listeners?.size === 0) sessionInvalidationListeners.delete(session.sessionId);
+    };
+    const listener = () => {
+      if (!active) return;
+      cleanupListener();
       onInvalidate();
     };
-    listeners.add(listener);
-    return () => {
-      listeners?.delete(listener);
-      if (listeners?.size === 0) sessionInvalidationListeners.delete(session.sessionId);
+    const scheduleExpiry = () => {
+      if (!active) return;
+      const remaining = session.expiresAt - nowTs();
+      if (remaining <= 0) {
+        if (!session.expiredAt) session.expiredAt = nowTs();
+        notifySessionInvalidated(session.sessionId);
+        return;
+      }
+      const delay = Math.min(remaining, MAX_TIMER_MS);
+      expiryTimer = setTimeout(() => {
+        expiryTimer = null;
+        scheduleExpiry();
+      }, delay);
+      expiryTimer.unref?.();
     };
+    listeners.add(listener);
+    scheduleExpiry();
+    return cleanupListener;
   };
 
   return {

@@ -29,6 +29,7 @@ const createActiveRuntimeUrlResolver = (): RuntimeUrlResolver => ({
   rawFile: (...args) => getRuntimeUrlResolver().rawFile(...args),
   sse: (...args) => getRuntimeUrlResolver().sse(...args),
   websocket: (...args) => getRuntimeUrlResolver().websocket(...args),
+  sameOriginCookieWebSocket: (...args) => getRuntimeUrlResolver().sameOriginCookieWebSocket(...args),
 });
 
 export const createWebAPIs = (options: WebAPIsOptions = {}): RuntimeAPIs => {

@@ -22,13 +22,40 @@ let localRuntimeUrlAuthGeneration = 0;
 let runtimeAuthGeneration = 0;
 
 const URL_AUTH_REFRESH_SKEW_MS = 10_000;
-const TUNNEL_SESSION_COOKIE = 'pl_tunnel_session';
 
-export const hasSameOriginTunnelSession = (): boolean => {
-  if (typeof window === 'undefined' || typeof document === 'undefined') return false;
+export const hasSameOriginTunnelSession = async (apiBaseUrl?: string | null): Promise<boolean> => {
+  if (typeof window === 'undefined' || typeof fetch !== 'function') return false;
   if (!/^https?:$/.test(window.location?.protocol ?? '')) return false;
   if (getActiveRelayTunnel()) return false;
-  return document.cookie.split(';').some((entry) => entry.trim().startsWith(`${TUNNEL_SESSION_COOKIE}=`));
+  if (Object.keys(getRuntimeExtraHeadersSync()).length > 0) return false;
+  if (getRuntimeBearerTokenSync()) return false;
+  const credential = await Promise.resolve(credentialProvider()).catch(() => null);
+  if (credential?.type === 'bearer' && normalizeBearerToken(credential.token)) return false;
+
+  const target = buildAuthUrl(apiBaseUrl, '/auth/session');
+  try {
+    const resolvedOrigin = new URL(target, window.location.href).origin;
+    if (resolvedOrigin !== window.location.origin) return false;
+  } catch {
+    return false;
+  }
+
+  const generation = runtimeAuthGeneration;
+  try {
+    const response = await fetch(target, {
+      method: 'GET',
+      credentials: 'same-origin',
+      mode: 'same-origin',
+      redirect: 'error',
+      cache: 'no-store',
+    });
+    if (!response.ok || generation !== runtimeAuthGeneration) return false;
+    const payload = await response.json().catch(() => null) as { authenticated?: unknown; scope?: unknown } | null;
+    if (generation !== runtimeAuthGeneration) return false;
+    return payload?.authenticated === true && payload?.scope === 'tunnel';
+  } catch {
+    return false;
+  }
 };
 
 const isReservedRuntimeExtraHeaderName = (name: string): boolean => name.toLowerCase() === 'authorization';

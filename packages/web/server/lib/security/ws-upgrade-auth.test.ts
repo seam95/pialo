@@ -119,6 +119,13 @@ describe('WebSocket upgrade authorization', () => {
       isRequestOriginAllowed: async () => false,
     })).resolves.toEqual({ ok: false, statusCode: 403, reason: 'Invalid origin' });
   });
+
+  test('does not trust a forged x-pialo-relay-connection header when UI auth is disabled', async () => {
+    await expect(authorize(request({ 'x-pialo-relay-connection': '1' }), {
+      tunnelAuthController: tunnel('local'),
+      uiAuthController: { enabled: false, ensureSessionToken: async () => null },
+    })).resolves.toEqual({ ok: true, interactive: false });
+  });
 });
 
 describe('tunnel origin validation', () => {

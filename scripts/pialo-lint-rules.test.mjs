@@ -81,6 +81,11 @@ const CASES = [
     source: 'declare const isRequestOriginAllowed: (req: object) => Promise<boolean>;\nexport const allowed = (req: object) => isRequestOriginAllowed(req) ? true : false;\n',
   },
   {
+    rule: 'origin-check-awaited',
+    file: 'packages/web/server/lib/origin-seq.js',
+    source: 'export const allowed = async (req, isRequestOriginAllowed) => await (isRequestOriginAllowed(req), true);\n',
+  },
+  {
     rule: 'no-short-enum-select',
     file: 'packages/ui/src/components/sections/Panel.tsx',
     source: [

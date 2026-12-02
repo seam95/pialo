@@ -57,4 +57,29 @@ describe('inline relay html preview', () => {
       signal: controller.signal,
     })).rejects.toThrow();
   });
+
+  test('supports relative page URLs, skips anchor hrefs and <header>, and leaves oversized resources un-inlined', async () => {
+    const page = '<header>Banner</header><a href="other.html">Next</a><img src="ok.png"><img src="huge.bin">';
+    const seen: string[] = [];
+    const responses: Record<string, Response> = {
+      '/api/fs/preview/grant-1/site/index.html?inline=1': bytesResponse(page, 'text/html'),
+      '/api/fs/preview/grant-1/site/ok.png?inline=1': bytesResponse('ok', 'image/png'),
+      '/api/fs/preview/grant-1/site/huge.bin?inline=1': new Response('x', {
+        headers: { 'content-type': 'application/octet-stream', 'content-length': String(10 * 1024 * 1024) },
+      }),
+    };
+
+    const html = await inlineRelayHtmlDocument({
+      pageUrl: '/api/fs/preview/grant-1/site/index.html',
+      fetchResource: createFetcher(responses, seen),
+      signal: new AbortController().signal,
+    });
+
+    expect(html.startsWith('<base href="https://preview.invalid/api/fs/preview/grant-1/site/">')).toBe(true);
+    expect(html).toContain('<header>Banner</header>');
+    expect(html).toContain('<a href="other.html">Next</a>');
+    expect(html).toContain('data:image/png;base64,');
+    expect(html).toContain('src="huge.bin"');
+    expect(seen).not.toContain('/api/fs/preview/grant-1/site/other.html?inline=1');
+  });
 });

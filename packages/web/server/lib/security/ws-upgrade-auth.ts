@@ -74,7 +74,7 @@ export const authorizeWsUpgrade = async (
     return { ok: true, interactive: true };
   }
 
-  if (dependencies.uiAuthController?.enabled || hasRelayProvenance(req) || req.headers['x-pialo-relay-connection']) {
+  if (dependencies.uiAuthController?.enabled || hasRelayProvenance(req)) {
     const token = await dependencies.uiAuthController?.ensureSessionToken(req, null);
     if (!token) return denied(401, 'UI authentication required');
     if (!await dependencies.isRequestOriginAllowed(securityRequest)) {

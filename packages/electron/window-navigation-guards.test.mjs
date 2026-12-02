@@ -32,16 +32,30 @@ const createHarness = ({ allowed = () => false, host = () => null } = {}) => {
   return { webContents, opened, hostWindows, sessionRoutes };
 };
 
-test('keeps navigation inside the app and opens everything else externally', () => {
+test('keeps navigation inside the app, opens external web URLs, and drops non-http(s) navigations', () => {
   const { webContents, opened } = createHarness({ allowed: (url) => url.startsWith('pialo-ui://') });
   const allowedEvent = { preventDefault: () => { throw new Error('allowed navigation was blocked'); } };
   webContents.emit('will-navigate', allowedEvent, 'pialo-ui://app/index.html');
   assert.deepEqual(opened, []);
 
-  const blockedEvent = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
-  webContents.emit('will-navigate', blockedEvent, 'obsidian://open?vault=Notes');
-  assert.equal(blockedEvent.defaultPrevented, true);
-  assert.deepEqual(opened, ['obsidian://open?vault=Notes']);
+  for (const blockedUrl of [
+    'obsidian://open?vault=Notes',
+    'smb://files.example.test/share',
+    'file:///etc/passwd',
+    'ms-msdt:/id%20PCWDiagnostic',
+    'search-ms:query=report',
+    'ssh://host.example.test',
+  ]) {
+    const blockedEvent = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+    webContents.emit('will-navigate', blockedEvent, blockedUrl);
+    assert.equal(blockedEvent.defaultPrevented, true, blockedUrl);
+  }
+  assert.deepEqual(opened, []);
+
+  const externalWebEvent = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+  webContents.emit('will-navigate', externalWebEvent, 'https://outside.example.test/docs');
+  assert.equal(externalWebEvent.defaultPrevented, true);
+  assert.deepEqual(opened, ['https://outside.example.test/docs']);
 });
 
 test('applies the same rule to server redirects', () => {
@@ -69,8 +83,12 @@ test('routes known hosts and session links to windows instead of the browser', (
   assert.deepEqual(opened, []);
 });
 
-test('sends any other popup to the operating system and always denies the window', () => {
+test('sends only http(s) popups to the operating system and always denies the window', () => {
   const { webContents, opened } = createHarness();
+
+  assert.deepEqual(webContents.windowOpenHandler({ url: 'file:///etc/passwd' }), { action: 'deny' });
+  assert.deepEqual(webContents.windowOpenHandler({ url: 'smb://files.example.test/share' }), { action: 'deny' });
+  assert.deepEqual(opened, []);
 
   const result = webContents.windowOpenHandler({ url: 'https://outside.example.test/docs' });
 

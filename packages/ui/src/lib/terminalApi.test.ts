@@ -5,9 +5,15 @@ import type { RelayTunnelWebSocket } from './relay/tunnel-client';
 let nextFetchResponse = (): Response => new Response(null, { status: 500 });
 mock.module('./runtime-fetch', () => ({ runtimeFetch: async () => nextFetchResponse() }));
 const socketPaths: string[] = [];
-mock.module('./runtime-url', () => ({ getRuntimeUrlResolver: () => ({ websocket: (path: string) => { socketPaths.push(path); return 'ws://example.test/terminal'; } }) }));
+mock.module('./runtime-url', () => ({
+  getRuntimeUrlResolver: () => ({
+    websocket: (path: string) => { socketPaths.push(path); return 'ws://example.test/terminal'; },
+    sameOriginCookieWebSocket: (path: string) => { socketPaths.push(path); return 'ws://example.test/terminal'; },
+  }),
+}));
 mock.module('./runtime-auth', () => ({
   clearRuntimeUrlAuthToken: () => undefined,
+  hasSameOriginTunnelSession: async () => false,
   refreshRuntimeUrlAuthToken: async () => undefined,
 }));
 mock.module('./relay/runtime-socket', () => ({ openRuntimeWebSocket: () => { throw new Error('not used in tests'); } }));
@@ -592,6 +598,28 @@ describe('terminal transport', () => {
     expect(sockets[0].sent.filter((message) => message.t === 'write')).toEqual([
       { t: 'write', v: 3, s: 'term-1', d: 'bun run dev\r' },
     ]);
+    transport.dispose();
+  });
+
+  test('skips URL token refresh when a same-origin tunnel session is verified', async () => {
+    const sockets: FakeSocket[] = [];
+    const seenCookieFlags: Array<boolean | undefined> = [];
+    let authCalls = 0;
+    const transport = new TerminalTransport({
+      hasSameOriginTunnelSession: async () => true,
+      refreshAuth: async () => { authCalls += 1; },
+      openSocket: (useTunnelCookie) => {
+        seenCookieFlags.push(useTunnelCookie);
+        const socket = new FakeSocket();
+        sockets.push(socket);
+        queueMicrotask(() => socket.open());
+        return socket;
+      },
+    });
+    transport.subscribe('term-1', { onEvent: () => {} });
+    await transport.write('term-1', 'ls\r');
+    expect(authCalls).toBe(0);
+    expect(seenCookieFlags).toEqual([true]);
     transport.dispose();
   });
 });

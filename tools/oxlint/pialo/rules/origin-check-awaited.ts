@@ -17,6 +17,7 @@ const isTransparentParent = (parent: ESTree.Node, child: ESTree.Node): boolean =
     case "ConditionalExpression":
       return parent.test !== child;
     case "SequenceExpression":
+      return parent.expressions[parent.expressions.length - 1] === child;
     case "TSAsExpression":
     case "TSTypeAssertion":
     case "TSNonNullExpression":

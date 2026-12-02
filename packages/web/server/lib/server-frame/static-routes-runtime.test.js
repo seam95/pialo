@@ -126,10 +126,14 @@ describe('HTML entry etags', () => {
       const etag = first.headers.etag;
       expect(etag).toMatch(/^"[A-Za-z0-9_-]{32}"$/);
       await request(app).get('/').set('If-None-Match', etag).expect(304);
+      await request(app).get('/').set('If-None-Match', `W/${etag}`).expect(304);
+      await request(app).get('/session/abc').set('If-None-Match', etag).expect(304);
 
       fs.writeFileSync(path.join(distPath, 'index.html'), '<!doctype HMTL>');
       const changed = await request(app).get('/').set('If-None-Match', etag).expect(200);
       expect(changed.headers.etag).not.toBe(etag);
+      const spaChanged = await request(app).get('/session/abc').set('If-None-Match', etag).expect(200);
+      expect(spaChanged.headers.etag).toBe(changed.headers.etag);
     } finally {
       fs.rmSync(distPath, { recursive: true, force: true });
     }

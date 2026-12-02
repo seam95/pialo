@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
 
-import { applyOutboundProxyFromEnv, createProxyWebSocket, resolveOutboundProxyEnv, resolveWebSocketProxy } from './outbound-proxy.js';
+import { applyOutboundProxyFromEnv, createProxyWebSocket, createWebSocketProxyAgent, resolveOutboundProxyEnv, resolveWebSocketProxy } from './outbound-proxy.js';
 
 describe('resolveOutboundProxyEnv', () => {
   it('is null without a proxy', () => {
@@ -86,5 +86,38 @@ describe('WebSocket proxy routing', () => {
     expect(created[0].options.agent).toBeTruthy();
     expect(created[1].options).toBeUndefined();
     expect(created[2].options?.agent ?? null).toBeNull();
+  });
+
+  it('bypasses bracketed IPv6 loopback and handles schemeless proxy URLs without throwing', () => {
+    expect(resolveWebSocketProxy('ws://[::1]:8787/ws', { HTTP_PROXY: 'http://proxy.local:8080' })).toBeNull();
+    expect(createWebSocketProxyAgent('wss://relay.example/ws', { HTTPS_PROXY: 'proxy.local:8443' })).toBeNull();
+  });
+
+  it('uses https transport and Proxy-Authorization for authenticated HTTPS proxies', async () => {
+    const https = await import('node:https');
+    const spy = vi.spyOn(https.default, 'request').mockImplementation((options, _cb) => {
+      expect(options.host).toBe('secure-proxy.local');
+      expect(options.port).toBe('8443');
+      expect(options.headers['proxy-authorization']).toBe(`Basic ${Buffer.from('alice:s3cr3t').toString('base64')}`);
+      const fakeReq = {
+        once: (event, handler) => {
+          if (event === 'error') queueMicrotask(() => handler(new Error('stopped')));
+          return fakeReq;
+        },
+        end: () => {},
+      };
+      return fakeReq;
+    });
+    try {
+      const agent = createWebSocketProxyAgent('wss://relay.example/ws', {
+        HTTPS_PROXY: 'https://alice:s3cr3t@secure-proxy.local:8443',
+      });
+      await new Promise((resolve) => {
+        agent.createConnection({}, () => resolve());
+      });
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

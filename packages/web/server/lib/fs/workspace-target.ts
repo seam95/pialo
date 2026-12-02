@@ -24,7 +24,8 @@ export const isPathWithinRoot = (
 ) => {
   const resolvedRoot = path.resolve(rootPath || os.homedir());
   const relative = path.relative(resolvedRoot, resolvedPath);
-  if (relative.startsWith('..') || path.isAbsolute(relative)) {
+  if (relative === '') return true;
+  if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
     return false;
   }
   return true;
@@ -79,6 +80,26 @@ export const containedPath = async (
     return { ok: false, reason: 'outside' };
   }
 
+  return { ok: true, resolved: canonicalTarget };
+};
+
+export const containedEntryPath = async (
+  targetPath: string,
+  rootPath: string | null | undefined,
+  options: ContainmentOptions = {},
+): Promise<ContainmentResult> => {
+  const { path = nodePath, fsPromises = nodeFsPromises, os = nodeOs } = options;
+  const resolved = path.resolve(targetPath);
+  const resolvedRoot = path.resolve(rootPath || os.homedir());
+  if (!isPathWithinRoot(resolved, resolvedRoot, path, os)) {
+    return { ok: false, reason: 'outside' };
+  }
+  const canonicalRoot = await canonicalizeWithMissingTail(resolvedRoot, path, fsPromises).catch(() => resolvedRoot);
+  const canonicalParent = await canonicalizeWithMissingTail(path.dirname(resolved), path, fsPromises);
+  const entryInCanonicalParent = path.join(canonicalParent, path.basename(resolved));
+  if (!isPathWithinRoot(entryInCanonicalParent, canonicalRoot, path, os)) {
+    return { ok: false, reason: 'outside' };
+  }
   return { ok: true, resolved };
 };
 
@@ -103,9 +124,9 @@ export const containedRenamePaths = async (
   | { ok: true; source: string; destination: string }
   | { ok: false; reason: 'outside' }
 > => {
-  const source = await containedPath(sourcePath, rootPath, options);
+  const source = await containedEntryPath(sourcePath, rootPath, options);
   if (!source.ok) return { ok: false, reason: 'outside' };
-  const destination = await containedPath(destinationPath, rootPath, options);
+  const destination = await containedEntryPath(destinationPath, rootPath, options);
   if (!destination.ok) return { ok: false, reason: 'outside' };
   return { ok: true, source: source.resolved, destination: destination.resolved };
 };

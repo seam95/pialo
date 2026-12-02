@@ -4,9 +4,11 @@ import { runtimeFetch } from '@/lib/runtime-fetch';
 import { getRuntimeUrlResolver } from '@/lib/runtime-url';
 import { runtimeAssetsNeedFetch } from '@/lib/runtime-asset';
 import { inlineRelayHtmlDocument } from '@/lib/relay/inline-document';
+import { captureRuntimeInstance } from '@/lib/runtime-switch';
+import { getActiveRelayTunnel } from '@/lib/relay/runtime-tunnel';
 
 
-type HtmlPreviewRequest = { path: string; directory: string; revision: string; outsideWorkspace: boolean };
+type HtmlPreviewRequest = { runtime?: string; relayActive?: boolean; path: string; directory: string; revision: string; outsideWorkspace: boolean };
 
 type HtmlPreviewUrlState =
   | { status: 'idle' }
@@ -56,6 +58,8 @@ export const useHtmlPreviewUrl = (
   inline = runtimeAssetsNeedFetch(),
 ): HtmlPreviewUrlState => {
   const [state, setState] = React.useState<HtmlPreviewUrlState>({ status: 'idle' });
+  const runtime = request?.runtime ?? '';
+  const relayActive = request?.relayActive ?? false;
   const path = request?.path ?? '';
   const directory = request?.directory ?? '';
   const revision = request?.revision ?? '';
@@ -67,10 +71,14 @@ export const useHtmlPreviewUrl = (
       return;
     }
     const controller = new AbortController();
+    const isSameRuntime = captureRuntimeInstance();
+    const startingRelay = getActiveRelayTunnel();
+    const isCurrentOwner = () => !controller.signal.aborted && isSameRuntime() && getActiveRelayTunnel() === startingRelay;
     setState({ status: 'loading' });
     const load = async () => {
       try {
-        const grant = await mint({ path, directory, revision, outsideWorkspace }, controller.signal);
+        const grant = await mint({ runtime, relayActive, path, directory, revision, outsideWorkspace }, controller.signal);
+        if (!isCurrentOwner()) return;
         const url = htmlPreviewUrl(grant, path);
         if (inline) {
           const html = await inlineRelayHtmlDocument({
@@ -78,18 +86,18 @@ export const useHtmlPreviewUrl = (
             signal: controller.signal,
             fetchResource: (target, signal) => runtimeFetch(target, { signal }),
           });
-          if (!controller.signal.aborted) setState({ status: 'ready', url, html });
+          if (isCurrentOwner()) setState({ status: 'ready', url, html });
           return;
         }
-        if (!controller.signal.aborted) setState({ status: 'ready', url });
+        if (isCurrentOwner()) setState({ status: 'ready', url });
       } catch (error) {
-        if (controller.signal.aborted) return;
+        if (!isCurrentOwner()) return;
         setState({ status: 'error', message: error instanceof Error ? error.message : errorFallback });
       }
     };
     void load();
     return () => controller.abort();
-  }, [path, directory, revision, outsideWorkspace, errorFallback, mint, inline]);
+  }, [runtime, relayActive, path, directory, revision, outsideWorkspace, errorFallback, mint, inline]);
 
   return state;
 };
