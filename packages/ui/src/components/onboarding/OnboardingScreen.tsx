@@ -1,10 +1,9 @@
 import React from 'react';
-import { ChooserScreen } from './ChooserScreen';
 import { LocalSetupScreen } from './LocalSetupScreen';
 import { RecoveryScreen } from './RecoveryScreen';
 import type { RecoveryVariant } from './DesktopConnectionRecovery';
 
-type OnboardingScreenMode = 'first-launch' | 'local-setup' | 'recovery';
+type OnboardingScreenMode = 'local-setup' | 'recovery';
 
 type OnboardingScreenProps = {
   onBack?: () => void;
@@ -15,14 +14,13 @@ type OnboardingScreenProps = {
   recoveryHostLabel?: string;
   recoveryHostId?: string;
   onEnterLocalSetup?: () => void;
-  onChooseRemote?: () => void;
   localAvailable?: boolean;
 };
 
 export function OnboardingScreen({
   onBack,
   onLocalReady,
-  mode = 'first-launch',
+  mode = 'recovery',
   recoveryVariant = 'missing-default-host',
   recoveryHostUrl,
   recoveryHostLabel,
@@ -63,26 +61,20 @@ export function OnboardingScreen({
     );
   }
 
-  if (effectiveMode === 'local-setup') {
-    return (
-      <LocalSetupScreen
-        onBack={() => {
-          if (recoveryEnteredLocalSetup) {
-            setRecoveryEnteredLocalSetup(false);
-          } else {
-            onBack?.();
-          }
-        }}
-        onLocalReady={onLocalReady}
-        onSwitchToRemote={() => setShowRecoveryRemoteForm(true)}
-      />
-    );
-  }
-
   return (
-    <ChooserScreen
+    <LocalSetupScreen
+      onBack={() => {
+        if (recoveryEnteredLocalSetup) {
+          setRecoveryEnteredLocalSetup(false);
+        } else {
+          onBack?.();
+        }
+      }}
       onLocalReady={onLocalReady}
-      localAvailable={localAvailable}
+      onSwitchToRemote={() => {
+        setShowRecoveryRemoteForm(true);
+        setRecoveryEnteredLocalSetup(false);
+      }}
     />
   );
 }

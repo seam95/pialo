@@ -20,7 +20,6 @@ export type DesktopBootOutcome =
 export type DesktopBootView =
   | ({ screen: 'main' } & DesktopBootAvailability)
   | ({ screen: 'main'; hostId: string; url: string } & DesktopBootAvailability)
-  | ({ screen: 'chooser' } & DesktopBootAvailability)
   | ({ screen: 'recovery'; variant: 'local-unavailable' } & DesktopBootAvailability)
   | ({ screen: 'recovery'; variant: 'remote-unreachable'; hostId: string; url: string } & DesktopBootAvailability)
   | ({ screen: 'recovery'; variant: 'remote-incompatible'; hostId: string; url: string } & DesktopBootAvailability)
@@ -140,11 +139,15 @@ export function resolveDesktopBootView(
   }
 
   if (outcome.target === null && outcome.status === 'not-configured') {
-    return { screen: 'chooser', ...availability };
+    return outcome.localAvailable === false
+      ? { screen: 'recovery', variant: 'local-unavailable', ...availability }
+      : { screen: 'main', ...availability };
   }
 
   if (outcome.target === 'local' && outcome.status === 'unreachable') {
-    return { screen: 'chooser', ...availability };
+    return outcome.localAvailable === false
+      ? { screen: 'recovery', variant: 'local-unavailable', ...availability }
+      : { screen: 'main', ...availability };
   }
 
   if (outcome.target === 'remote') {

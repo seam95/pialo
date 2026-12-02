@@ -302,7 +302,7 @@ function App({ apis }: AppProps) {
 
   // Splash dismissal: the shell and composer are usable before the host is
   // ready, so the splash leaves as soon as the shell mounts. Desktop shells
-  // still require a valid boot outcome, which picks main, chooser or recovery.
+  // still require a valid boot outcome, which picks main or recovery.
   React.useEffect(() => {
     if (!canDismissInitialLoading({
       isDesktopShell: isDesktopRuntime,
@@ -726,33 +726,12 @@ function App({ apis }: AppProps) {
   };
 
   // Desktop boot view routing.
-  // When the boot outcome resolves to a non-main screen (chooser, recovery),
-  // render OnboardingScreen with appropriate mode/variant.
+  // When the boot outcome resolves to a non-main screen, render the recovery
+  // screen for that variant.
   if (isDesktopRuntime && bootView && bootView.screen !== 'main') {
-    // First-launch chooser
-    if (bootView.screen === 'chooser') {
-      return (
-        <ErrorBoundary>
-          <div className="h-full text-foreground bg-background">
-            <React.Suspense fallback={<div className="h-full" />}>
-              <OnboardingScreen
-                mode="first-launch"
-                localAvailable={bootView.localAvailable !== false}
-                onLocalReady={handleDesktopBootDismiss}
-                onChooseRemote={() => {
-                  // Switch to remote tab - handled internally by OnboardingScreen
-                }}
-              />
-            </React.Suspense>
-          </div>
-        </ErrorBoundary>
-      );
-    }
-
-    // Recovery screens
     const recoveryVariant = mapBootViewToRecoveryVariant(bootView);
-    const hostUrl = bootView.screen === 'recovery' && 'url' in bootView ? bootView.url : undefined;
-    const hostId = bootView.screen === 'recovery' && 'hostId' in bootView ? bootView.hostId : undefined;
+    const hostUrl = 'url' in bootView ? bootView.url : undefined;
+    const hostId = 'hostId' in bootView ? bootView.hostId : undefined;
 
     return (
       <ErrorBoundary>

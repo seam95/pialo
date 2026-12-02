@@ -2,19 +2,19 @@
 
 ## Ownership
 
-This module owns the first-launch host choice, the local server readiness watch,
-desktop connection recovery, and the remote connection form shared by onboarding
-and recovery. Host persistence, probing, pairing import and server update belong
-to `lib/desktopHosts`; the desktop shell owns the boot outcome and the restart
+This module owns the desktop connection recovery flow, the local setup screen it
+can open, and the remote connection form used by recovery. Host
+persistence, probing, pairing import and server update belong to
+`lib/desktopHosts`; the desktop shell owns the boot outcome and the restart
 call.
 
 ## Invariants
 
 - The local setup screen polls `/health` every 1.2 seconds and continues by
   itself when the server answers. Check now runs the same read once.
-- Recording the first choice sets `initialHostChoiceCompleted`. Selecting local
-  also sets `defaultHostId: 'local'`; choosing remote leaves the stored default
-  alone, or null, until a connection succeeds.
+- Recording a choice sets `initialHostChoiceCompleted`. Choosing local in recovery
+  also sets `defaultHostId: 'local'`; a successful remote connection or pairing
+  import stores that host as the default.
 - Recovery offers a server update only for `remote-incompatible` when the boot
   named a saved host that is still in the hosts file and resolves to a direct
   address. A server reached through an environment override has no hosts entry,
@@ -34,10 +34,16 @@ call.
 
 ## Decisions
 
-### Why the waiting dot is its own component
+### Why first launch opens the app instead of a host chooser
 
-`WatchingDot` re-renders once a second through `useWaitingBlink`. Keeping it
-separate leaves the chooser and its inputs out of that render.
+A boot outcome of `not-configured` or `local unreachable` renders the main app
+when a local runtime exists, so a first launch goes straight to the local host.
+The chooser was removed because the local server is already reachable when the
+shell paints, and its `/health` watch made the screen dismiss itself after 1.2
+seconds. Without a local runtime the same outcomes render `local-unavailable`
+recovery instead: the main app cannot initialize from an empty origin, and that
+recovery screen keeps the remote connection form reachable. Connecting to a
+remote host belongs to the remote instances page.
 
 ### Why local setup waits on `/health` instead of a CLI path
 
