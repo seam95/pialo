@@ -128,13 +128,13 @@ const SessionChatContainer: React.FC<Omit<ChatContainerProps, 'externalTranscrip
 
     const { isMobile } = useDeviceInfo();
     const draftOpen = !pinned && Boolean(newSessionDraft?.open);
+    const sessionStarted = Boolean(currentSessionId) && !draftOpen;
     const initError = useGlobalSyncStore((s) => s.error);
     const isDesktopExpandedInput = isExpandedInput;
     const useCompactDraftLayout = isMobile;
     const {
         attachColumnRoot,
         isManagedChatContext,
-        workStatusDirectory,
         workStatusPanelMountable,
         showWorkStatusPanel,
         workStatusHost,
@@ -145,8 +145,7 @@ const SessionChatContainer: React.FC<Omit<ChatContainerProps, 'externalTranscrip
     } = useWorkStatusPlacement({
         pinned,
         isMobile,
-        draftOpen,
-        newSessionDraft,
+        sessionStarted,
         effectiveSessionDirectory,
         columnRootRef,
     });
@@ -448,7 +447,7 @@ const SessionChatContainer: React.FC<Omit<ChatContainerProps, 'externalTranscrip
                             overlay
                             visible={showWorkStatusOverlay}
                             sessionId={currentSessionId ?? null}
-                            directory={workStatusDirectory ?? null}
+                            directory={effectiveSessionDirectory ?? null}
                             repositoryEnabled={!isManagedChatContext}
                         />
                     ) : null}
@@ -472,7 +471,7 @@ const SessionChatContainer: React.FC<Omit<ChatContainerProps, 'externalTranscrip
                     reserved={workStatusReserved}
                     besidePanel={workStatusRoomyBesidePanel}
                     sessionId={currentSessionId ?? null}
-                    directory={workStatusDirectory ?? null}
+                    directory={effectiveSessionDirectory ?? null}
                     repositoryEnabled={!isManagedChatContext}
                 />,
                 workStatusHost,

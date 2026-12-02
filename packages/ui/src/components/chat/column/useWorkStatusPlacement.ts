@@ -4,34 +4,30 @@ import { useRightSlotStore } from '@/components/layout/rightSlot';
 import { isChatDirectoryPath } from '@/lib/chatDirectories';
 import { useWorkStatusVisibility } from '../work-status/useWorkStatusVisibility';
 
-type NewSessionDraft = {
-    open?: boolean;
-    target?: string;
-    bootstrapPendingDirectory?: string | null;
-    directoryOverride?: string | null;
-};
+export const isWorkStatusPanelMountable = ({
+    isMobile,
+    pinned,
+    sessionStarted,
+}: {
+    isMobile: boolean;
+    pinned: boolean;
+    sessionStarted: boolean;
+}): boolean => !isMobile && !pinned && sessionStarted;
 
 export const useWorkStatusPlacement = ({
     pinned,
     isMobile,
-    draftOpen,
-    newSessionDraft,
+    sessionStarted,
     effectiveSessionDirectory,
     columnRootRef,
 }: {
     pinned: boolean;
     isMobile: boolean;
-    draftOpen: boolean;
-    newSessionDraft: NewSessionDraft | undefined;
+    sessionStarted: boolean;
     effectiveSessionDirectory: string | undefined;
     columnRootRef: React.MutableRefObject<HTMLDivElement | null>;
 }) => {
-    const isManagedChatContext = draftOpen
-        ? newSessionDraft?.target === 'chat'
-        : isChatDirectoryPath(effectiveSessionDirectory);
-    const workStatusDirectory = draftOpen
-        ? (isManagedChatContext ? null : newSessionDraft?.bootstrapPendingDirectory ?? newSessionDraft?.directoryOverride ?? effectiveSessionDirectory)
-        : effectiveSessionDirectory;
+    const isManagedChatContext = isChatDirectoryPath(effectiveSessionDirectory);
     const {
         rowRef: workStatusRowRef,
         visible: workStatusVisible,
@@ -45,13 +41,15 @@ export const useWorkStatusPlacement = ({
         columnRootRef.current = node;
         workStatusRowRef(node);
     }, [columnRootRef, workStatusRowRef]);
-    const workStatusPanelMountable = !isMobile && !pinned;
+    const workStatusPanelMountable = isWorkStatusPanelMountable({ isMobile, pinned, sessionStarted });
     const showWorkStatusPanel = workStatusPanelMountable && workStatusVisible;
     const workStatusHost = useRightSlotStore((state) => state.workStatusHost);
 
     const workStatusPanelEnabled = useUIStore((state) => state.workStatusPanelEnabled);
     const workStatusOverlayOpen = useUIStore((state) => state.workStatusOverlayOpen);
     const setWorkStatusPanelFits = useUIStore((state) => state.setWorkStatusPanelFits);
+    const setWorkStatusOverlayOpen = useUIStore((state) => state.setWorkStatusOverlayOpen);
+    const setWorkStatusScrollTop = useUIStore((state) => state.setWorkStatusScrollTop);
     const workStatusOverlayMountable = workStatusPanelMountable
         && workStatusPanelEnabled
         && !workStatusFits;
@@ -64,6 +62,16 @@ export const useWorkStatusPlacement = ({
         return () => setWorkStatusPanelFits(false);
     }, [pinned, setWorkStatusPanelFits, workStatusFits, workStatusPanelMountable]);
 
+    React.useEffect(() => {
+        if (pinned || sessionStarted) return;
+        setWorkStatusOverlayOpen(false);
+    }, [pinned, sessionStarted, setWorkStatusOverlayOpen]);
+
+    React.useEffect(() => {
+        if (pinned || sessionStarted) return;
+        setWorkStatusScrollTop(0);
+    }, [pinned, sessionStarted, setWorkStatusScrollTop]);
+
     const setWorkStatusPanelVisible = useUIStore((state) => state.setWorkStatusPanelVisible);
     React.useEffect(() => {
         if (pinned) return;
@@ -74,7 +82,6 @@ export const useWorkStatusPlacement = ({
     return {
         attachColumnRoot,
         isManagedChatContext,
-        workStatusDirectory,
         workStatusPanelMountable,
         showWorkStatusPanel,
         workStatusHost,

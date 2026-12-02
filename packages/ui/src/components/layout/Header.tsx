@@ -171,6 +171,7 @@ export const Header: React.FC = () => {
   const workStatusOverlayOpen = useUIStore((state) => state.workStatusOverlayOpen);
   const setWorkStatusOverlayOpen = useUIStore((state) => state.setWorkStatusOverlayOpen);
 
+  const sessionStarted = Boolean(currentSessionId) && !isNewSessionDraftOpen;
   const workStatusPanelShownInline = workStatusPanelEnabled && workStatusPanelFits;
   const workStatusToggleActive = workStatusPanelShownInline || workStatusOverlayOpen;
   const handleWorkStatusToggle = React.useCallback(() => {
@@ -875,7 +876,7 @@ export const Header: React.FC = () => {
           {(
             <HeaderSearchButton className={DESKTOP_HEADER_ICON_BUTTON_CLASS} />
           )}
-          {(
+          {sessionStarted ? (
             <Tooltip>
               <TooltipTrigger asChild>
                 <button
@@ -902,7 +903,7 @@ export const Header: React.FC = () => {
                     : t('header.workStatusPanel.show')}
               </TooltipContent>
             </Tooltip>
-          )}
+          ) : null}
 
           <WindowsWindowControls visible={endEdgeOwnedByInWindowControls} position={windowControlsSide} />
         </div>

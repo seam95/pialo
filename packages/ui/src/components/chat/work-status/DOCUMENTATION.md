@@ -188,10 +188,21 @@ setting, so a resize or a surface switch moves the threshold and the last
 area reading is re-decided before paint.
 
 `ChatContainer` additionally suppresses it in expanded-input mode.
-It remains available on a new-session draft: when the draft targets a
-project or pending worktree, the panel uses that directory before a session
-exists. A managed Chat passes no fallback directory to the panel, so an active
-project's branch cannot leak into it, and the Project section stays absent.
+
+The card mounts only once a session has started. A new-session draft, or a
+frame with no current session, mounts neither the card nor its overlay, and the
+header offers no toggle: there is no session to report on. A managed Chat passes
+no fallback directory to the panel, so an active project's branch cannot leak
+into it, and the Project section stays absent.
+
+### Why a new-session draft shows no work-status panel
+
+The card reports a session, and a draft has none. The only rows it could fill
+before the first message are the project's branch and the directory's MCP
+servers, so the toggle above the draft composer opened a card of counts that
+belong to the page rather than to a session. The alternative, keeping the card
+in the draft for those counts, is what made an empty page look like work was
+already under way.
 
 `rowRef` is a **callback ref, not an object ref**. An object ref gives no signal
 when the node attaches, so the measuring effect read `.current`, found nothing
@@ -602,7 +613,9 @@ so project names and section summaries cannot push actions under settings.
 ## Switching it off
 
 A persisted preference (`workStatusPanelEnabled`) drives a header toggle, and a
-dialog behind the equalizer icon switches individual sections off. Hidden
+dialog behind the equalizer icon switches individual sections off. The toggle is
+not rendered on a new-session draft; the preference keeps its value and the
+toggle returns with the next session. Hidden
 sections are stored rather than visible ones. Every section, including Turn
 stats, is enabled by default. UI-store v21 migration and server-list hydration
 remove the old automatic telemetry hiding unless `workStatusHiddenSectionsExplicit`
@@ -653,6 +666,11 @@ Expanded sections (`workStatusExpandedSections`, keyed by a stable section id)
 and the scroll offset (`workStatusScrollTop`) live in the persisted
 `useUIStore`. Component state would not do: the content unmounts every time the
 context panel opens, which would silently discard the user's arrangement.
+
+The card is unmounted while no session has started, so nothing inside it can
+reset these values on the way out. `useWorkStatusPlacement` clears the overlay
+open flag and the stored scroll offset once no session has started, which is
+the reset the card used to perform from its own `sessionId` effect.
 
 The scroll offset is restored in the scroller's callback ref, at the moment it
 attaches, and read through `useUIStore.getState()` rather than a subscription —
