@@ -7,6 +7,7 @@ import type { ChildSessionExport } from '@/lib/exportSession';
 import { useI18n } from '@/lib/i18n';
 import type { Session } from '@/lib/pi/model';
 import { useSessionMessageRecordsForExport } from '@/sync/use-sync';
+import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
 import type { SessionNode } from '../types';
 import { buildActiveSessionTreeFromCache } from './sessionSubtreeActions';
 
@@ -113,9 +114,10 @@ export function useSessionMarkdownExport(): {
   }, [collectChildExports, loadExportRecords, showSkippedSubtasksWarning, t]);
 
   const requestExport = React.useCallback((session: Session, directory: string | null, knownTree?: SessionNode | null) => {
-    const tree = knownTree && knownTree.children.length > 0 ? knownTree : buildActiveSessionTreeFromCache(session);
+    const live = useGlobalSessionsStore.getState().entityById.get(session.id) ?? session;
+    const tree = knownTree && knownTree.children.length > 0 ? knownTree : buildActiveSessionTreeFromCache(live);
     if (tree.children.length > 0) {
-      setTarget({ session, directory, tree });
+      setTarget({ session: live, directory, tree });
       setIncludeSubtasks(true);
       setDialogOpen(true);
       return;

@@ -16,6 +16,8 @@ import { resolveSessionNestingParentId } from '@/lib/sessionWorkLineage';
 import type { GlobalSessionStructure } from '@/stores/globalSessionStructure';
 import { countSyncPerformance } from '@/sync/performance-diagnostics';
 import type { SessionNode } from '../types';
+import { sidebarStructureKey } from './sidebarStructureKey';
+import { useSidebarReadsActivityTime } from './useSidebarReadsActivityTime';
 
 type ProjectSidebarActiveSessionsArgs = {
   globalActiveSessions: Session[];
@@ -282,12 +284,41 @@ export const useSessionProjectCollection = ({
     [globalActiveSessions, rawArchivedSessions],
   );
   const liveGapSessions = useLiveSessionsExcluding(globalSessionIds);
-  const structure = React.useMemo(() => buildSidebarSessionStructure({
-    globalActiveSessions,
-    globalStructure,
-    liveSessions: liveGapSessions,
-    knownDirectories,
-  }), [globalActiveSessions, globalStructure, knownDirectories, liveGapSessions]);
+  const readsActivityTime = useSidebarReadsActivityTime();
+  const activeKey = React.useMemo(
+    () => sidebarStructureKey(globalActiveSessions, readsActivityTime),
+    [globalActiveSessions, readsActivityTime],
+  );
+  const liveKey = React.useMemo(
+    () => sidebarStructureKey(liveGapSessions, readsActivityTime),
+    [liveGapSessions, readsActivityTime],
+  );
+  const previousStructureRef = React.useRef<{
+    activeKey: string;
+    liveKey: string;
+    knownDirectories: Set<string>;
+    globalStructure: GlobalSessionStructure | undefined;
+    structure: ReturnType<typeof buildSidebarSessionStructure>;
+  } | null>(null);
+  const structure = React.useMemo(() => {
+    const previous = previousStructureRef.current;
+    if (previous
+      && previous.activeKey === activeKey
+      && previous.liveKey === liveKey
+      && previous.knownDirectories === knownDirectories
+      && previous.globalStructure === globalStructure) {
+      countSyncPerformance('sidebarStructureReuses');
+      return previous.structure;
+    }
+    const next = buildSidebarSessionStructure({
+      globalActiveSessions,
+      globalStructure,
+      liveSessions: liveGapSessions,
+      knownDirectories,
+    });
+    previousStructureRef.current = { activeKey, liveKey, knownDirectories, globalStructure, structure: next };
+    return next;
+  }, [activeKey, globalStructure, knownDirectories, liveGapSessions, liveKey]);
   const ordering = React.useMemo(
     () => orderSidebarSessionStructure(structure, pinnedSessionIds, sessionOrderRanks),
     [pinnedSessionIds, sessionOrderRanks, structure],

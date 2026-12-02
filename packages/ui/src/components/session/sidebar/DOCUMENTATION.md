@@ -59,6 +59,14 @@ using their explicit archived boolean. It does not invent a full session or an
 archive timestamp. A complete session record takes precedence when one is
 present.
 
+### Why the list rebuilds on structure and not on every session field
+
+A streaming turn updates `tokens`, `cost`, `time.idle` and `metadata.pialo.turn` on every flush, and the sidebar rebuilt its whole structure for each update even though none of those fields move a row. `sidebarStructureKey` keys each session on the fields that shape the list (id, directory, parent, title, project, archived, and `time.updated` only when the sidebar reads activity time), and the collection reuses the previous structure when the key, the live-gap list, the known directories and the global structure are unchanged. `countSyncPerformance('sidebarStructureReuses')` makes the reuse visible in the diagnostics.
+
+`useSidebarReadsActivityTime` answers whether anything currently reads `time.updated`: project sorting by recent activity and custom sections filtered by activity. When nothing does, the field stays out of the key and a finished turn does not rebuild the list.
+
+A reused structure holds the session objects it was built from, so a row reads its own record from the store through `useLiveSessionNode`; the row's copy is the fallback when the store no longer holds the session. That keeps unread marks, titles and activity times current without rebuilding the structure, and the markdown export reads the same live record for the session it exports.
+
 ### Why the Chats root lookup is cached per root set
 
 The sidebar asks whether each session's directory is under the chats root on every rebuild, thousands of times, and each answer normalized the path and ran four prefix checks. `getChatsRootFromDirectory` keeps the answers in a map bound to the current `ChatRoots` object: a runtime switch or a roots refresh replaces the object and empties the map, and the map stops at 5,000 entries. A cached answer is the same answer the checks would produce, because the roots and the directory text are the only inputs.

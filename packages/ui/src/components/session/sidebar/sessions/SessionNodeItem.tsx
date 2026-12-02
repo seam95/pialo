@@ -28,6 +28,7 @@ import { sessionDetailedRowPaddingLeft, sessionTreeRowPaddingLeft } from './sess
 import { useScrollDismissedTooltip } from './useScrollDismissedTooltip';
 import { useSessionRowContext } from './useSessionRowContext';
 import { useSessionRowInteractions } from './useSessionRowInteractions';
+import { useLiveSessionNode } from './useLiveSessionNode';
 import { useSessionRowLiveState } from './useSessionRowLiveState';
 import { useSessionRowMenus } from './useSessionRowMenus';
 import { useSessionRowPlace } from './useSessionRowPlace';
@@ -80,7 +81,7 @@ function SessionNodeItemComponent(props: SessionNodeItemProps): React.ReactNode 
     children,
   } = props;
   const rowTooltip = useScrollDismissedTooltip();
-  const session = node.session;
+  const session = useLiveSessionNode(node);
   const { isOneLineTimelineRow, isTwoLineRow, isTimelineRow, isZoneRow } = resolveSessionRowLines(renderContext, detailed);
   const hidePinnedMarker = rowKey !== undefined && isPinnedZoneRowKey(rowKey);
 
