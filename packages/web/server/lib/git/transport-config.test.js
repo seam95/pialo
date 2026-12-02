@@ -86,4 +86,24 @@ describe('transient HTTP trace headers', () => {
     expect(await revisionFor('call-1')).toBe(await revisionFor('call-2'));
     expect(await revisionFor('call-1', 'Bearer rotated')).not.toBe(await revisionFor('call-1'));
   });
+
+  it('drops full 3-tuples (scope, origin, keyValue) when a trace header sits in its own tuple', async () => {
+    const checkoutObjects = Buffer.from(`100644 blob ${'a'.repeat(40)}\t.gitattributes\0`);
+    const revisionFor = async (trace, origin = 'file:/tmp/trace-a.gitconfig') => {
+      const raw = Buffer.from(
+        `local\0file:/repo/.git/config\0http.https://example.com/.extraheader\nAuthorization: Bearer stable\0`
+        + `command\0${origin}\0http.https://example.com/.extraheader\nx-request-id: ${trace}\0`,
+      );
+      return readEffectiveGitTransportRevision('/repository', {
+        execFileImpl: async (_binary, args) => ({
+          stdout: args[0] === 'config' ? raw : checkoutObjects,
+          stderr: Buffer.alloc(0),
+        }),
+      });
+    };
+
+    expect(await revisionFor('call-1', 'file:/tmp/trace-1.gitconfig')).toBe(
+      await revisionFor('call-2', 'file:/tmp/trace-2.gitconfig'),
+    );
+  });
 });

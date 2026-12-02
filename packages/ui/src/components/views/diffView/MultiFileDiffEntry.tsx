@@ -54,7 +54,7 @@ interface MultiFileDiffEntryProps {
     registerSectionRef: (path: string, node: HTMLDivElement | null) => void;
     showOpenInEditorAction?: boolean;
     isOpeningInEditor?: boolean;
-    onOpenInEditor?: (filePath: string, diffData: DiffData | null) => void;
+    onOpenInEditor?: (filePath: string, diffData: DiffData | null, staged?: boolean) => void;
     staged?: boolean;
     loadFullFiles?: boolean;
     initialDiffData?: DiffData | null;
@@ -415,7 +415,7 @@ export const MultiFileDiffEntry = React.memo<MultiFileDiffEntryProps>(({
                     iconClassName={isOpeningInEditor ? 'animate-spin' : undefined}
                     onClick={(event) => {
                         event.stopPropagation();
-                        onOpenInEditor(file.path, diffData);
+                        onOpenInEditor(file.path, diffData, staged);
                     }}
                     disabled={isOpeningInEditor}
                 />

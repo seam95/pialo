@@ -2,6 +2,7 @@ import type { GitCommandOptions, GitCommandResult } from './service-contracts.js
 
 export interface IntegrateGitPort {
   run: (cwd: string, args: string[], options?: GitCommandOptions) => Promise<GitCommandResult>;
+  runNonInteractive?: (cwd: string, args: string[], options?: GitCommandOptions) => Promise<GitCommandResult>;
   runOrThrow: (cwd: string, args: string[], fallbackMessage?: string) => Promise<GitCommandResult>;
   ok: (result: GitCommandResult) => boolean;
   stdout: (result: GitCommandResult) => string;

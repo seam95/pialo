@@ -80,8 +80,10 @@ const resolveNow = async ({
       gpgAgentLaunchesWithoutSocket.add(candidate);
       retryAfter = now() + failedRetryMs;
     }
+    return null;
   }
 
+  retryAfter = now() + failedRetryMs;
   return null;
 };
 

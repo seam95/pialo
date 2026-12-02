@@ -39,13 +39,14 @@ const decodePath = (value: string) => {
 
 const validatePath = (value: string, { absolute }: { absolute: boolean }) => {
   const decoded = decodePath(value);
-  const parts = decoded.split('/');
+  const trimmed = decoded.length > 1 && decoded.endsWith('/') ? decoded.slice(0, -1) : decoded;
+  const parts = trimmed.split('/');
   const content = absolute ? parts.slice(1) : parts;
-  if (hasControlCharacter(decoded) || decoded.includes('\\') || !content.length
+  if (hasControlCharacter(trimmed) || trimmed.includes('\\') || !content.length
     || content.some((part) => !part || part === '.' || part === '..')) {
     throw discoveryError('Git discovery endpoint path is unsafe');
   }
-  return decoded;
+  return trimmed;
 };
 
 const parseEndpoint = (value: string, { ownRemote = false }: EndpointOptions = {}): ParsedEndpoint => {
@@ -129,11 +130,12 @@ const joinRelativePath = (parentPath: string, relative: string) => {
 };
 
 const formatRelativeEndpoint = (parent: ParsedEndpoint, endpointPath: string) => {
+  const encodedPath = endpointPath.replace(/ /g, '%20');
   if (parent.style === 'scp') {
-    return `${parent.user ? `${parent.user}@` : ''}${parent.host}:${endpointPath}`;
+    return `${parent.user ? `${parent.user}@` : ''}${parent.host}:${encodedPath}`;
   }
   const authority = `${parent.user ? `${parent.user}@` : ''}${parent.host}${parent.port ? `:${parent.port}` : ''}`;
-  return `${parent.kind}://${authority}${endpointPath.replace(/ /g, '%20')}`;
+  return `${parent.kind}://${authority}${encodedPath}`;
 };
 
 const publicEndpoint = <Extra extends object>(parsed: ParsedEndpoint, extra: Extra) => Object.freeze({

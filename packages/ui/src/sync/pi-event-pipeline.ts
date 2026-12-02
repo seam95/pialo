@@ -204,6 +204,17 @@ export function createPiEventPipeline(input: PiEventPipelineInput): PiEventPipel
         }
         return
       }
+      case "session.directoryChanged": {
+        // SAFETY: the WebSocket boundary validates this channel's payload.
+        const payload = push.data as { sessionId: string; from: string; to: string }
+        batcher?.flush()
+        sessionDirectories.set(payload.sessionId, payload.to)
+        flushEvents(payload.to, [{
+          type: "session.patched",
+          properties: { sessionID: payload.sessionId, patch: { directory: payload.to } },
+        }])
+        return
+      }
       case "session.deleted": {
         const payload = push.data as { sessionId: string }
         reducers.delete(payload.sessionId)

@@ -628,7 +628,7 @@ export function createSessionDisk(dependencies: SessionDiskDependencies) {
       const resolved = path.resolve(root);
       return fs.promises.realpath(resolved).catch(() => resolved);
     }));
-    const infos = await discoverSessionsThrottled();
+    const infos = await discoverSessions();
     const canonicalCwds = new Map(await Promise.all(infos.map(async (info) => [
       info.cwd,
       await fs.promises.realpath(info.cwd).catch(() => info.cwd),

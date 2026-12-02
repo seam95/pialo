@@ -58,7 +58,11 @@ const getAncestors = (startDir: string, stopDir: string) => {
 const findWorktreeRoot = (startDir: string) => {
   let current = path.resolve(startDir);
   while (true) {
-    if (fs.existsSync(path.join(current, '.git'))) return current;
+    try {
+      if (fs.existsSync(path.join(current, '.git'))) return current;
+    } catch {
+      return null;
+    }
     const parent = path.dirname(current);
     if (parent === current) return null;
     current = parent;
@@ -190,7 +194,8 @@ const walkLoopMdFiles = (rootDir: string) => {
       .sort();
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return [];
-    throw error;
+    console.warn(`[loops] failed to read loop directory ${rootDir}:`, error instanceof Error ? error.message : error);
+    return [];
   }
 };
 

@@ -16,7 +16,10 @@ const target = process.env.PIALO_PROBE_DIR;
     const stats = await fs.stat(target);
     if (!stats.isDirectory()) { process.exit(0); return; }
   } catch (error) {
-    process.exit(error && error.code === 'ENOENT' ? 2 : 3);
+    const code = error && error.code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') { process.exit(2); return; }
+    if (code === 'EACCES') { process.exit(0); return; }
+    process.exit(3);
     return;
   }
   try {
@@ -25,7 +28,7 @@ const target = process.env.PIALO_PROBE_DIR;
     process.exit(0);
   } catch (error) {
     const code = error && error.code;
-    process.exit(code === 'EISDIR' || code === 'EPERM' ? 0 : 3);
+    process.exit(code === 'EISDIR' || code === 'EPERM' || code === 'EACCES' ? 0 : (code === 'ENOTDIR' || code === 'ENOENT' ? 2 : 3));
   }
 })();
 `;
@@ -45,6 +48,19 @@ export const probeDirectoryInProcess = async (
   await handle.close();
 };
 
+const activeProbeChildren = new Set<ReturnType<typeof nodeChildProcess.spawn>>();
+
+export const stopDirectoryProbeProcesses = () => {
+  for (const child of activeProbeChildren) {
+    try {
+      child.kill('SIGKILL');
+    } catch {
+      void 0;
+    }
+  }
+  activeProbeChildren.clear();
+};
+
 export const probeDirectoryWithProcess = (
   directory: string,
   {
@@ -55,19 +71,23 @@ export const probeDirectoryWithProcess = (
   }: DirectoryProbeOptions = {},
 ): Promise<DirectoryProbeResult> => new Promise((resolve) => {
   let settled = false;
+  let child: ReturnType<typeof nodeChildProcess.spawn> | null = null;
   const finish = (result: DirectoryProbeResult) => {
     if (settled) return;
     settled = true;
+    if (child) activeProbeChildren.delete(child);
     resolve(result);
   };
 
-  let child: ReturnType<typeof nodeChildProcess.spawn>;
   try {
+    const childEnv: NodeJS.ProcessEnv = { ...env, ELECTRON_RUN_AS_NODE: '1', PIALO_PROBE_DIR: directory };
+    delete childEnv.NODE_OPTIONS;
     child = spawn(execPath, ['-e', PROBE_SCRIPT], {
-      env: { ...env, ELECTRON_RUN_AS_NODE: '1', PIALO_PROBE_DIR: directory },
+      env: childEnv,
       stdio: 'ignore',
       windowsHide: true,
     });
+    activeProbeChildren.add(child);
   } catch (error) {
     finish({ state: 'unreachable', detail: error instanceof Error ? error.message : String(error) });
     return;
@@ -75,7 +95,7 @@ export const probeDirectoryWithProcess = (
 
   const timer = setTimeout(() => {
     try {
-      child.kill('SIGKILL');
+      child?.kill('SIGKILL');
     } catch {
       void 0;
     }

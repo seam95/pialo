@@ -1,4 +1,5 @@
 import { runtimeFetch } from '@/lib/runtime-fetch';
+import { getRuntimeKey } from '@/lib/runtime-switch';
 
 export interface RemoteRefRefreshResponse {
     refreshed: boolean;
@@ -16,7 +17,7 @@ const COOLDOWN_MS = 60_000;
 const inFlight = new Map<string, Promise<RemoteRefRefreshOutcome>>();
 const attemptedAt = new Map<string, number>();
 
-const keyOf = (directory: string, ref: string) => `${directory}\u0000${ref}`;
+const keyOf = (directory: string, ref: string) => `${getRuntimeKey()}\u0000${directory}\u0000${ref}`;
 
 const isRemoteTrackingRef = (ref: string): boolean => /^[A-Za-z0-9._-]+\/[A-Za-z0-9._/-]+$/.test(ref);
 

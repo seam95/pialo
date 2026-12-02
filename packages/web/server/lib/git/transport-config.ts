@@ -26,10 +26,37 @@ const digest = (value: Buffer) => crypto.createHash('sha256').update(value).dige
 
 const TRANSIENT_TRACE_HEADER = /\bextraheader\b[\s\S]*\n\s*(?:x-request-id|x-correlation-id|traceparent|tracestate|x-trace-id|x-b3-[a-z0-9-]+|x-amzn-trace-id)\s*:/i;
 
+const CONFIG_SCOPES = new Set(['local', 'global', 'system', 'worktree', 'command', 'submodule']);
+
 const withoutTransientTraceHeaders = (value: Buffer) => {
   const records = value.toString('latin1').split('\0');
-  const kept = records.filter((record) => !TRANSIENT_TRACE_HEADER.test(record));
-  return kept.length === records.length ? value : Buffer.from(kept.join('\0'), 'latin1');
+  const kept: string[] = [];
+  let changed = false;
+  for (let index = 0; index < records.length; index += 1) {
+    const scopeRecord = records[index];
+    if (
+      scopeRecord !== undefined
+      && CONFIG_SCOPES.has(scopeRecord)
+      && index + 2 < records.length
+    ) {
+      const originRecord = records[index + 1] ?? '';
+      const entryRecord = records[index + 2] ?? '';
+      if (TRANSIENT_TRACE_HEADER.test(entryRecord)) {
+        changed = true;
+        index += 2;
+        continue;
+      }
+      kept.push(scopeRecord, originRecord, entryRecord);
+      index += 2;
+      continue;
+    }
+    if (scopeRecord !== undefined && TRANSIENT_TRACE_HEADER.test(scopeRecord)) {
+      changed = true;
+      continue;
+    }
+    if (scopeRecord !== undefined) kept.push(scopeRecord);
+  }
+  return changed ? Buffer.from(kept.join('\0'), 'latin1') : value;
 };
 
 export interface TransportRevisionOptions {

@@ -8,6 +8,7 @@ import { runAsUserAction } from '../environment/refresh-scope.js';
 import { isDiskPathRemoteUrl, redactRemoteUrl } from '../shared/url-redaction.js';
 import { parsePublicGitIdentityProfile, toPublicGitIdentityProfile } from './identity-storage.js';
 import { createLocalGitRuntime } from './local-runtime.js';
+import { directoryReachability } from '../directory-reachability/index.js';
 import { WorktreeCreationError, createWorktreeCreation, hasClientContributorAuthority } from './worktree-creation.js';
 import type { Application, NextFunction, Request, Response } from '../shared/http-contracts.js';
 import type { JsonValue } from '../shared/json-values.js';
@@ -475,6 +476,16 @@ export function registerGitRoutes(app: Application, {
     };
     return readProjectBatch(req, res, async (directory) => {
       try {
+        const reachability = await directoryReachability.check(directory);
+        if (reachability.state === 'unreachable') {
+          return {
+            directory,
+            isGitRepository: true,
+            ...(wantsStatus ? { status: null } : {}),
+            ...(wantsRoot ? { root: null } : {}),
+            errors: ['unreachable'],
+          };
+        }
         const isRepo = await isGitRepository(directory, probeOptions);
         if (!isRepo) {
           return nonRepoEntry(directory);
@@ -528,7 +539,10 @@ export function registerGitRoutes(app: Application, {
       try {
         const worktrees = await getWorktrees(directory);
         if (worktrees.length > 0) {
-          void observeWorktreeTopology(directory);
+          const reachability = await directoryReachability.check(directory);
+          if (reachability.state !== 'unreachable') {
+            void observeWorktreeTopology(directory);
+          }
         }
         return { directory, worktrees };
       } catch (error) {

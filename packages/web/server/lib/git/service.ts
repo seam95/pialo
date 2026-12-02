@@ -12,6 +12,7 @@ import { createRequire } from 'module';
 import { normalizeGitOutputPath } from './output-path.js';
 import { assertLogFiltersNeedAll, readFilteredLog } from './log-filter.js';
 import { overlayEnvironment } from '../environment/variables.js';
+import { directoryReachability } from '../directory-reachability/index.js';
 import { isRecord, isString as isStringValue } from '../shared/object-guards.js';
 import { primaryWorktreeRootFromGitDir, unsupportedRepositoryRootReason } from './repository-root.js';
 import { resolveSshAuthSock } from './ssh-auth-sock.js';
@@ -1514,6 +1515,7 @@ const gitStderrText = (result: GitCommandResult) => String(result?.stderr || res
 
 provideIntegrateGitPort({
   run: runGitCommand,
+  runNonInteractive: (cwd, args, options) => runGitCommand(cwd, args, { ...options, env: { ...options?.env, GIT_EDITOR: 'true' } }),
   runOrThrow: runGitCommandOrThrow,
   ok: runGitOk,
   stdout: gitStdoutText,
@@ -4356,19 +4358,31 @@ const resolveWorktreeListingDirectory = async (directoryPath: string) => {
 
 export async function getWorktrees(directory: string) {
   const directoryPath = normalizeDirectoryPath(directory);
-  if (!directoryPath || !fs.existsSync(directoryPath)) {
+  if (!directoryPath) {
     return [];
+  }
+  const reachability = await directoryReachability.check(directoryPath);
+  if (reachability.state === 'missing') {
+    return [];
+  }
+  if (reachability.state === 'unreachable') {
+    const cached = worktreeListMemory.read(directoryPath) ?? [];
+    return cached
+      .filter((candidate) => candidate.bare !== true)
+      .map((entry) => ({
+        head: entry.head || '',
+        name: path.basename(entry.worktree || ''),
+        branch: entry.branch || '',
+        path: entry.worktree,
+        prunable: entry.prunable === true,
+      }));
   }
   try {
     const listingDirectory = await resolveWorktreeListingDirectory(directoryPath);
-    const result = await runGitCommandOrThrow(
-      listingDirectory,
-      ['worktree', 'list', '--porcelain'],
-      'Failed to list git worktrees'
-    );
+    const entries = await worktreeListMemory.resolve(directoryPath, () => loadWorktreeEntries(listingDirectory));
     const [titles, pins] = await Promise.all([readBranchTitles(listingDirectory), readBranchPins(listingDirectory)]);
     const visible = [];
-    for (const entry of parseWorktreePorcelain(result.stdout).filter((candidate) => candidate.bare !== true)) {
+    for (const entry of entries.filter((candidate) => candidate.bare !== true)) {
       if (entry.worktree && await readIntegrateCheckoutMarker(entry.worktree)) continue;
       visible.push(entry);
     }

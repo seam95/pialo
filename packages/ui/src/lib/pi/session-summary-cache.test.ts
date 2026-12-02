@@ -64,6 +64,14 @@ describe("SessionSummaryCache", () => {
     expect(cache.projected("ses_1")).toMatchObject({ title: "Renamed", time: { archived: 20 }, completion: { unread: true } })
   })
 
+  test("a session.directoryChanged push updates the cached session directory", () => {
+    const cache = new SessionSummaryCache()
+    cache.remember(summary)
+    cache.ingest({ channel: "session.directoryChanged", data: { sessionId: "ses_1", from: "/repo", to: "/repo-relocated" } })
+    expect(cache.directoryOf("ses_1")).toBe("/repo-relocated")
+    expect(cache.projected("ses_1")).toMatchObject({ directory: "/repo-relocated", title: "Title" })
+  })
+
   test("a model change updates the cached session and its thinking level", () => {
     const cache = new SessionSummaryCache()
     const model: WireModel = { provider: "fixture", id: "a", name: "A", reasoning: true, contextWindow: 1000,

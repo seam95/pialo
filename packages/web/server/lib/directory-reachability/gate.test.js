@@ -84,6 +84,18 @@ describe('directory gate middleware', () => {
     expect(res.statusCode).toBe(200);
   });
 
+  it('lets GET /worktrees through even when its directory appears unreachable', async () => {
+    const next = vi.fn();
+    const res = response();
+    await createDirectoryReachabilityGate(runtimeWith('unreachable'))(
+      { method: 'GET', baseUrl: '/api/git', path: '/worktrees', query: { directory: '/mnt/offline' } },
+      res,
+      next,
+    );
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(res.statusCode).toBe(200);
+  });
+
   it('answers an unreachable directory without running the route', async () => {
     const next = vi.fn();
     const res = response();

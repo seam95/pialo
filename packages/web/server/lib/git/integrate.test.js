@@ -46,13 +46,15 @@ const createRepo = async () => {
 
 const createSessionManager = () => {
   const moved = [];
+  const relocatedIds = new Set();
   return {
     moved,
-    listSessionsUnderRoots: async (candidateRoots) => candidateRoots.flatMap((directory) => (
-      [{ sessionId: 'session-1', directory }]
-    )),
+    listSessionsUnderRoots: async (candidateRoots) => (relocatedIds.has('session-1')
+      ? []
+      : candidateRoots.flatMap((directory) => [{ sessionId: 'session-1', directory }])),
     relocateSessionDirectory: async (input) => {
       moved.push(input);
+      relocatedIds.add(input.sessionId);
       return { sessionId: input.sessionId, from: input.sourceDirectory, to: input.destinationDirectory };
     },
   };

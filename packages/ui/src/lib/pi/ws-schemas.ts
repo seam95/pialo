@@ -509,6 +509,7 @@ export const wsPushSchema = z.discriminatedUnion("channel", [
   z.object({ ...basePush, channel: z.literal(WS_CHANNELS.sessionDeleted), data: sessionDeletedSchema }),
   z.object({ ...basePush, channel: z.literal(WS_CHANNELS.sessionMetadataChanged), data: z.object({ sessionId: z.string(), directory: z.string(), metadata: z.record(z.string(), z.json()) }) }),
   z.object({ ...basePush, channel: z.literal(WS_CHANNELS.sessionLineageChanged), data: z.object({ sessionId: z.string(), directory: z.string(), lineage: sessionLineageSchema.nullable() }) }),
+  z.object({ ...basePush, channel: z.literal(WS_CHANNELS.sessionDirectoryChanged), data: z.object({ sessionId: z.string(), from: z.string(), to: z.string() }) }),
   z.object({ ...basePush, channel: z.literal(WS_CHANNELS.providerChanged), data: providerStatusReportSchema }),
   z.object({ ...basePush, channel: z.literal(WS_CHANNELS.providerLogin), data: providerLoginStateSchema }),
   z.object({ ...basePush, channel: z.literal(WS_CHANNELS.extensionUi), data: extUiRequestSchema }),

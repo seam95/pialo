@@ -72,7 +72,7 @@ export function useDiffViewEditor({
                     submodule: response.submodule,
                 };
                 diffForNavigation = fetchedDiff;
-                if (!activeDiffStaged) {
+                if (!(stagedOverride ?? activeDiffStaged)) {
                     setDiff(effectiveDirectory, filePath, fetchedDiff, runtimeKey);
                 }
             }
@@ -92,7 +92,7 @@ export function useDiffViewEditor({
             let fileLine = resolvedTargetLine;
             if (stagedOverride ?? activeDiffStaged) {
                 const unstagedPatch = git.getGitDiff
-                    ? await git.getGitDiff(effectiveDirectory, { path: filePath, staged: false, contextLines: 3 })
+                    ? await git.getGitDiff(effectiveDirectory, { path: filePath, staged: false, contextLines: 0 })
                         .then((response) => response.diff ?? '')
                         .catch(() => '')
                     : '';

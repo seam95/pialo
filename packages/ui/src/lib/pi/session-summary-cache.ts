@@ -59,6 +59,13 @@ export class SessionSummaryCache {
       this.patchMetadata(data.sessionId, data.metadata)
       return
     }
+    if (push.channel === "session.directoryChanged") {
+      // SAFETY: the WebSocket boundary validates this channel's payload.
+      const data = push.data as { sessionId: string; from: string; to: string }
+      const existing = this.summaries.get(data.sessionId)
+      if (existing) this.remember({ ...existing, directory: data.to })
+      return
+    }
     if (push.channel === "session.deleted") {
       this.remove((push.data as { sessionId: string }).sessionId)
       return

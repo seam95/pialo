@@ -63,4 +63,22 @@ describe('mapIndexLineToWorktree', () => {
         expect(mapIndexLineToWorktree(0, '')).toBe(1);
         expect(mapIndexLineToWorktree(0, patchOf('@@ -1,2 +1,0 @@', '-a', '-b'))).toBe(1);
     });
+
+    test('maps lines inside a hunk with unstaged edits near context lines and shrinking replacements', () => {
+        const contextPatch = patchOf(
+            '@@ -10,5 +10,6 @@',
+            ' line 10',
+            '+inserted 11a',
+            '+inserted 11b',
+            ' line 11',
+            '-removed 12',
+            ' line 13',
+        );
+        expect(mapIndexLineToWorktree(10, contextPatch)).toBe(10);
+        expect(mapIndexLineToWorktree(11, contextPatch)).toBe(13);
+        expect(mapIndexLineToWorktree(13, contextPatch)).toBe(14);
+
+        const shrinkPatch = patchOf('@@ -10,3 +10,1 @@', '-old1', '-old2', '-old3', '+only');
+        expect(mapIndexLineToWorktree(12, shrinkPatch)).toBe(10);
+    });
 });

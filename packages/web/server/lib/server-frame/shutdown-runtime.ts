@@ -2,6 +2,7 @@ import type { Server } from 'node:http';
 import type { Socket } from 'node:net';
 import { isBoolean } from '../shared/object-guards.js';
 import { stopActiveCommands } from '../fs/exec-command.js';
+import { stopDirectoryProbeProcesses } from '../directory-reachability/probe-process.js';
 
 type Cleanup = () => void | Promise<void | object>;
 type Stop = { stop: Cleanup };
@@ -105,6 +106,7 @@ export const createGracefulShutdownRuntime = (dependencies: ShutdownDependencies
 
     const cleanupOperations = [
       stopCommands,
+      stopDirectoryProbeProcesses,
       () => clearInterval(getRelayReconcileTimer() ?? undefined),
       () => getRealtimeProxyRuntime()?.stop(),
       () => getRelayService()?.stop(),

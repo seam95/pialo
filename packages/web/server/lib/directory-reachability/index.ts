@@ -24,6 +24,7 @@ export const createDirectoryReachabilityRuntime = ({
   now = Date.now,
 }: DirectoryReachabilityOptions = {}) => {
   const cache = new Map<string, DirectoryCacheEntry>();
+  const inFlight = new Map<string, Promise<DirectoryProbeResult>>();
 
   const prune = () => {
     const at = now();
@@ -40,17 +41,29 @@ export const createDirectoryReachabilityRuntime = ({
   const check = async (directory: string, { force = false }: { force?: boolean } = {}): Promise<DirectoryProbeResult> => {
     const cached = cache.get(directory);
     if (!force && cached && now() - cached.checkedAt <= ttlMs) return cached.result;
-    const result = await probe(directory).catch((error) => ({
-      state: 'unreachable' as const,
-      detail: error instanceof Error ? error.message : String(error),
-    }));
-    if (result.state === 'reachable') {
-      cache.set(directory, { result, checkedAt: now() });
-    } else {
-      cache.delete(directory);
+    if (!force) {
+      const pending = inFlight.get(directory);
+      if (pending) return pending;
     }
-    prune();
-    return result;
+    const task = probe(directory)
+      .catch((error) => ({
+        state: 'unreachable' as const,
+        detail: error instanceof Error ? error.message : String(error),
+      }))
+      .then((result) => {
+        if (result.state === 'reachable') {
+          cache.set(directory, { result, checkedAt: now() });
+        } else {
+          cache.delete(directory);
+        }
+        prune();
+        return result;
+      })
+      .finally(() => {
+        if (inFlight.get(directory) === task) inFlight.delete(directory);
+      });
+    if (!force) inFlight.set(directory, task);
+    return task;
   };
 
   return {

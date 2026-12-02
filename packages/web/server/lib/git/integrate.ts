@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { IntegratePlanInput, IntegrateStateInput } from './service-contracts.js';
 import { clearIntegrateCheckoutMarker, readIntegrateCheckoutMarker, writeIntegrateCheckoutMarker } from './integrate-checkouts.js';
 import { integrateGit } from './integrate-git-port.js';
-import { relocateSessionsOutOfCheckout } from './integrate-sessions.js';
+import { checkoutIsEmptyOfSessions, relocateSessionsOutOfCheckout } from './integrate-sessions.js';
 import type { IntegrateSessionManager } from './integrate-sessions.js';
 
 const fsp = fs.promises;
@@ -276,6 +276,13 @@ const normalizeIntegrateState = (state: IntegrateStateInput = {}) => ({
     : normalizeIntegrateSha(state.targetBaseSha),
 });
 
+const assertNoSessionsInCheckout = async (checkoutDir: string, sessionManager?: IntegrateRunOptions['sessionManager'] | null) => {
+  if (!sessionManager) return;
+  if (!(await checkoutIsEmptyOfSessions(checkoutDir, sessionManager))) {
+    throw new Error(`Sessions remain under temporary integration checkout ${checkoutDir}; abort cleanup aborted`);
+  }
+};
+
 export async function integrateWorktreeCommits(inputPlan: IntegratePlanInput = {}, options: IntegrateRunOptions = {}) {
   const plan = await normalizeIntegratePlan(inputPlan);
   if (plan.commits.length === 0) {
@@ -348,18 +355,19 @@ export async function integrateWorktreeCommits(inputPlan: IntegratePlanInput = {
       throw new Error(port().stderr(pick) || 'Cherry-pick failed');
     }
 
-    if (options.sessionManager) {
-      await relocateSessionsOutOfCheckout(tmpDir, {
-        sessionManager: options.sessionManager,
-        projectRoot: options.projectRoot ?? plan.repoRoot,
-      });
-    }
     await publishIntegratedTarget({
       repoRoot: plan.repoRoot,
       targetBranch: plan.targetBranch,
       targetBaseSha,
       tmpDir,
     });
+    if (options.sessionManager) {
+      await relocateSessionsOutOfCheckout(tmpDir, {
+        sessionManager: options.sessionManager,
+        projectRoot: options.projectRoot ?? plan.repoRoot,
+      });
+      await assertNoSessionsInCheckout(tmpDir, options.sessionManager);
+    }
     await removeIntegrateTempWorktree(plan.repoRoot, tmpDir);
     const stillClean = await computeCleanIntegrateWorktreesToSync({
       repoRoot: plan.repoRoot,
@@ -369,15 +377,16 @@ export async function integrateWorktreeCommits(inputPlan: IntegratePlanInput = {
     await syncCleanIntegrateTargetWorktrees(stillClean).catch(() => undefined);
     return { kind: 'success', moved: plan.commits.length };
   } catch (error) {
-    if (options.sessionManager) {
-      await relocateSessionsOutOfCheckout(tmpDir, {
-        sessionManager: options.sessionManager,
-        projectRoot: options.projectRoot ?? plan.repoRoot,
-      }).catch(() => {
-        throw error;
-      });
+    try {
+      if (options.sessionManager) {
+        await relocateSessionsOutOfCheckout(tmpDir, {
+          sessionManager: options.sessionManager,
+          projectRoot: options.projectRoot ?? plan.repoRoot,
+        }).catch(() => undefined);
+      }
+    } finally {
+      await removeIntegrateTempWorktree(plan.repoRoot, tmpDir).catch(() => undefined);
     }
-    await removeIntegrateTempWorktree(plan.repoRoot, tmpDir).catch(() => undefined);
     throw error;
   }
 }
@@ -404,6 +413,7 @@ export async function abortIntegrate(stateInput: IntegrateStateInput = {}, optio
       sessionManager: options.sessionManager,
       projectRoot: options.projectRoot ?? state.repoRoot,
     });
+    await assertNoSessionsInCheckout(state.tempWorktreePath, options.sessionManager);
   }
   await removeIntegrateTempWorktree(state.repoRoot, state.tempWorktreePath);
   return { success: true };
@@ -412,24 +422,34 @@ export async function abortIntegrate(stateInput: IntegrateStateInput = {}, optio
 export async function continueIntegrate(stateInput: IntegrateStateInput = {}, options: IntegrateRunOptions = {}) {
   const state = normalizeIntegrateState(stateInput);
   await assertManagedIntegrateCheckout(state);
-  const cont = await port().run(state.tempWorktreePath, ['cherry-pick', '--continue']);
-  if (!port().ok(cont)) {
-    const unmerged = await port().run(state.tempWorktreePath, ['diff', '--name-only', '--diff-filter=U']);
-    if (port().trimLines(unmerged.stdout).length > 0) {
-      const details = await getIntegrateConflictDetails(state.tempWorktreePath);
-      await writeIntegrateCheckoutMarker(state.tempWorktreePath, {
-        status: 'conflict',
-        repoRoot: state.repoRoot,
-        targetBranch: state.targetBranch,
-        sourceBranch: state.sourceBranch,
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-        state,
-        details,
-      });
-      return { kind: 'conflict', state, details };
+  const { inProgress } = await isCherryPickInProgress(state.tempWorktreePath);
+  if (inProgress) {
+    const runContinue = port().runNonInteractive ?? port().run;
+    const cont = await runContinue(state.tempWorktreePath, ['cherry-pick', '--continue']);
+    if (!port().ok(cont)) {
+      const unmerged = await port().run(state.tempWorktreePath, ['diff', '--name-only', '--diff-filter=U']);
+      if (port().trimLines(unmerged.stdout).length > 0) {
+        const details = await getIntegrateConflictDetails(state.tempWorktreePath);
+        await writeIntegrateCheckoutMarker(state.tempWorktreePath, {
+          status: 'conflict',
+          repoRoot: state.repoRoot,
+          targetBranch: state.targetBranch,
+          sourceBranch: state.sourceBranch,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          state,
+          details,
+        });
+        return { kind: 'conflict', state, details };
+      }
+      throw new Error(port().stderr(cont) || 'Cherry-pick continue failed');
     }
-    throw new Error(port().stderr(cont) || 'Cherry-pick continue failed');
+  } else {
+    const clean = await port().run(state.tempWorktreePath, ['status', '--porcelain']);
+    const headSha = port().stdout(await port().run(state.tempWorktreePath, ['rev-parse', '--verify', 'HEAD']));
+    if (port().stdout(clean) || (state.targetBaseSha && headSha === state.targetBaseSha)) {
+      throw new Error('Cherry-pick is not in progress and the conflict commit was not committed');
+    }
   }
 
   const remaining = [...state.remainingCommits];
@@ -468,18 +488,19 @@ export async function continueIntegrate(stateInput: IntegrateStateInput = {}, op
     throw new Error(port().stderr(pick) || 'Cherry-pick failed');
   }
 
-  if (options.sessionManager) {
-    await relocateSessionsOutOfCheckout(state.tempWorktreePath, {
-      sessionManager: options.sessionManager,
-      projectRoot: options.projectRoot ?? state.repoRoot,
-    });
-  }
   await publishIntegratedTarget({
     repoRoot: state.repoRoot,
     targetBranch: state.targetBranch,
     targetBaseSha: state.targetBaseSha,
     tmpDir: state.tempWorktreePath,
   });
+  if (options.sessionManager) {
+    await relocateSessionsOutOfCheckout(state.tempWorktreePath, {
+      sessionManager: options.sessionManager,
+      projectRoot: options.projectRoot ?? state.repoRoot,
+    });
+    await assertNoSessionsInCheckout(state.tempWorktreePath, options.sessionManager);
+  }
   await removeIntegrateTempWorktree(state.repoRoot, state.tempWorktreePath);
   const stillClean = await computeCleanIntegrateWorktreesToSync({
     repoRoot: state.repoRoot,

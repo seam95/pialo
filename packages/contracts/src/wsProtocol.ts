@@ -233,6 +233,7 @@ export const WS_CHANNELS = {
   subsessionProposalsChanged: "subsession.proposalsChanged",
   subsessionQueuedNotesChanged: "subsession.queuedNotesChanged",
   sessionLineageChanged: "session.lineageChanged",
+  sessionDirectoryChanged: "session.directoryChanged",
 } as const;
 
 type SameUnion<A extends B, B extends C, C = A> = A;
@@ -724,6 +725,12 @@ export interface WsResponse {
   errorCode?: WsErrorCode;
 }
 
+export interface SessionDirectoryChangedPush {
+  sessionId: string;
+  from: string;
+  to: string;
+}
+
 export type WsPushData =
   | ServerWelcome
   | SessionEventPayload
@@ -731,6 +738,7 @@ export type WsPushData =
   | SessionSummary
   | { sessionId: string; directory: string }
   | { sessionId: string; directory: string; metadata: Record<string, WireJson> }
+  | SessionDirectoryChangedPush
   | ProviderLoginState
   | ProviderStatusReport
   | ExtUiRequest

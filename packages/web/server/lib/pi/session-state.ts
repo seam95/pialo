@@ -136,6 +136,7 @@ export interface SessionStateStore {
   acknowledge: (sessionId: string, completionId: string) => SessionStateRecord | undefined;
   handledCompletionId: (sessionId: string) => string | undefined;
   remove: (sessionId: string) => void;
+  relocateDirectory?: (sessionId: string, directory: string) => boolean;
   reset: () => void;
 }
 
@@ -269,6 +270,15 @@ export function createSessionStateStore(options: SessionStateStoreOptions): Sess
     remove: (sessionId) => {
       if (records.delete(sessionId)) persistLifecycle();
       if (receipts.delete(sessionId)) persistReceipts();
+    },
+    relocateDirectory: (sessionId: string, directory: string) => {
+      const existing = records.get(sessionId);
+      if (!existing || existing.directory === directory) return false;
+      const next: SessionStateRecord = { ...existing, directory };
+      records.set(sessionId, next);
+      persistLifecycle();
+      publish(next);
+      return true;
     },
     reset: () => {
       records.clear();

@@ -205,6 +205,17 @@ export function createPiSessionManager(
   const { lifecycle, disk, images, stateStore, generation } = dependencies;
   const subagentImageFallback = dependencies.subagentImageFallback;
   const attaching = new Map<string, Promise<void>>();
+  const sessionOps = new Map<string, Promise<unknown>>();
+  const serializeSessionOp = <Result>(sessionId: string, operation: () => Promise<Result>): Promise<Result> => {
+    const previous = sessionOps.get(sessionId) ?? Promise.resolve();
+    const next = previous.catch(() => undefined).then(operation);
+    const sentinel = next.then(() => undefined, () => undefined);
+    sessionOps.set(sessionId, sentinel);
+    void sentinel.finally(() => {
+      if (sessionOps.get(sessionId) === sentinel) sessionOps.delete(sessionId);
+    });
+    return next;
+  };
 
   const buildResourceLoader = async (
     cwd: string,
@@ -454,7 +465,7 @@ export function createPiSessionManager(
     return errors.length === 0 ? { sessions } : { sessions, errors };
   };
 
-  const ensureAttached = async (sessionId: string, directory: string): Promise<void> => {
+  const ensureAttached = (sessionId: string, directory: string): Promise<void> => serializeSessionOp(sessionId, async () => {
     if (lifecycle.tearingDownEntries.has(sessionId)) throw new PiHostError('SESSION_BUSY', 'Session teardown is still in progress');
     const live = lifecycle.get(sessionId);
     if (live) {
@@ -479,7 +490,7 @@ export function createPiSessionManager(
     });
     attaching.set(sessionId, tracked);
     await tracked;
-  };
+  });
 
   const attachOnce = async (sessionId: string, directory: string): Promise<void> => {
     const token = lifecycle.captureDirectory(directory);
@@ -819,29 +830,68 @@ export function createPiSessionManager(
 
   const imageSource = (): ImageSource => createSessionImageSource(lifecycle, subagentImageFallback);
 
-  const listSessionsUnderRoots = (roots: string[]) => disk.listSessionsUnderRoots(roots);
+  const listSessionsUnderRoots = async (roots: string[]) => {
+    const fromDisk = await disk.listSessionsUnderRoots(roots);
+    const seen = new Set(fromDisk.map((entry) => entry.sessionId));
+    const canonicalRoots = roots.map((root) => {
+      const resolved = path.resolve(root);
+      try {
+        return fs.realpathSync(resolved);
+      } catch {
+        return resolved;
+      }
+    });
+    const underRoot = (candidate: string) => canonicalRoots.some((root) => {
+      const relative = path.relative(root, candidate);
+      return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+    });
+    const combined = [...fromDisk];
+    for (const entry of lifecycle.sessions.values()) {
+      const id = entry.session.sessionId;
+      if (seen.has(id)) continue;
+      let canonical = entry.directory;
+      try {
+        canonical = fs.realpathSync(entry.directory);
+      } catch {
+        void 0;
+      }
+      if (underRoot(entry.directory) || underRoot(canonical)) {
+        seen.add(id);
+        combined.push({ sessionId: id, directory: entry.directory, path: entry.session.sessionFile ?? '' });
+      }
+    }
+    return combined;
+  };
 
   const relocateSessionDirectory = async (input: {
     sessionId: string;
     sourceDirectory: string;
     destinationDirectory: string;
-  }) => {
+  }) => serializeSessionOp(input.sessionId, async () => {
     const source = path.resolve(input.sourceDirectory);
-    const live = lifecycle.sessions.get(input.sessionId);
-    if (live) {
-      await queue.abort(input.sessionId, false, live).catch(() => undefined);
-      await dependencies.onSessionDisposed?.(input.sessionId, live);
-      await lifecycle.dispose(input.sessionId, undefined, finalizeDisposal);
+    lifecycle.closeDirectory(source);
+    try {
+      const live = lifecycle.sessions.get(input.sessionId);
+      if (live) {
+        await queue.abort(input.sessionId, false, live).catch(() => undefined);
+        const settled = await lifecycle.dispose(input.sessionId, undefined, finalizeDisposal);
+        if (!settled) {
+          throw new PiHostError('SESSION_BUSY', `Session ${input.sessionId} did not finish tearing down before relocation`);
+        }
+      }
+      const moved = await disk.relocateSessionDirectory({
+        sessionId: input.sessionId,
+        sourceDirectory: source,
+        destinationDirectory: input.destinationDirectory,
+      });
+      stateStore.relocateDirectory?.(moved.sessionId, moved.to);
+      await dependencies.relocateRenderLater?.(moved.sessionId, moved.to);
+      dependencies.sessionDirectoryChanged?.({ sessionId: moved.sessionId, from: moved.from, to: moved.to });
+      return moved;
+    } finally {
+      lifecycle.reopenDirectory(source);
     }
-    const moved = await disk.relocateSessionDirectory({
-      sessionId: input.sessionId,
-      sourceDirectory: source,
-      destinationDirectory: input.destinationDirectory,
-    });
-    await dependencies.relocateRenderLater?.(moved.sessionId, moved.to);
-    dependencies.sessionDirectoryChanged?.({ sessionId: moved.sessionId, from: moved.from, to: moved.to });
-    return moved;
-  };
+  });
 
   return {
     listSessionsUnderRoots,

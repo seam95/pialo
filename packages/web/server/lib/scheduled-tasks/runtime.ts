@@ -185,7 +185,12 @@ export const createScheduledTasksRuntime = (deps: ScheduledTasksDependencies) =>
     const projectPath = await ensureProjectPath(projectID);
     let tasks: ScheduledTask[];
     if (projectPath && projectID !== chatsScope?.id) {
-      tasks = await projectConfigRuntime.reconcileLoopTasks(projectID, await discoverLoops(projectPath));
+      const reachability = await directoryReachability.check(projectPath);
+      if (reachability.state === 'unreachable') {
+        tasks = await projectConfigRuntime.listScheduledTasks(projectID);
+      } else {
+        tasks = await projectConfigRuntime.reconcileLoopTasks(projectID, await discoverLoops(projectPath));
+      }
     } else {
       tasks = await projectConfigRuntime.listScheduledTasks(projectID);
     }
@@ -256,6 +261,8 @@ export const createScheduledTasksRuntime = (deps: ScheduledTasksDependencies) =>
           const projectPath = projectID === chatsScope?.id ? null : await ensureProjectPath(projectID);
           if (projectPath && !await waitForTaskFolder(projectPath, {
             isReachable: async (directory) => (await directoryReachability.check(directory)).state !== 'unreachable',
+            timeoutMs: 0,
+            pollMs: 0,
             signal,
           })) {
             logger.warn?.(`[ScheduledTasks] project folder offline, keeping ${task.id} due: ${projectPath}`);
@@ -332,6 +339,7 @@ export const createScheduledTasksRuntime = (deps: ScheduledTasksDependencies) =>
     stopTickLoop();
     executor?.stop();
     tasksByProject.clear();
+    projectPathByID.clear();
   };
 
   const getStatus = () => {

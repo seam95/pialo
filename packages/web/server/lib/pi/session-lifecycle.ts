@@ -258,24 +258,23 @@ export function createSessionLifecycle(journal?: ReturnType<typeof import('./ses
     sessionId: string,
     timeoutMs = SESSION_SHUTDOWN_BUDGET_MS,
     finalize?: FinalizeSession,
-  ): Promise<void> => {
+  ): Promise<boolean> => {
     const pending = sessionTeardowns.get(sessionId);
     if (pending) {
       const entry = tearingDownEntries.get(sessionId);
       const finish = entry === undefined
         ? pending.then(() => undefined)
         : pending.then(() => finalizeSession(entry, finalize));
-      await settleWithin(finish, timeoutMs);
-      return;
+      return settleWithin(finish, timeoutMs);
     }
     const entry = sessions.get(sessionId) ?? tearingDownEntries.get(sessionId);
-    if (!entry) return;
+    if (!entry) return true;
     tearingDownEntries.set(sessionId, entry);
     entry.unsubscribe();
     clearQueues(entry);
     sessions.delete(sessionId);
     const finish = teardownSession(entry).then(() => finalizeSession(entry, finalize));
-    await settleWithin(finish, timeoutMs);
+    return settleWithin(finish, timeoutMs);
   };
 
   const directoryTreeOf = (rootDirectory: string, descendants: readonly string[] = []): string[] => {

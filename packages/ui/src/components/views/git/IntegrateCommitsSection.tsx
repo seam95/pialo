@@ -151,16 +151,16 @@ export const IntegrateCommitsSection: React.FC<{
 
   React.useEffect(() => {
     if (!isEligible) {
-      setUi({ kind: 'idle' });
+      setUi((current) => (current.kind === 'conflict' ? current : { kind: 'idle' }));
       return;
     }
     let cancelled = false;
-    setUi({ kind: 'loading' });
+    setUi((current) => (current.kind === 'conflict' ? current : { kind: 'loading' }));
     void (async () => {
       try {
         const plan = await computeIntegratePlan({ repoRoot, sourceBranch, targetBranch });
         if (cancelled) return;
-        setUi({ kind: 'ready', plan });
+        setUi((current) => (current.kind === 'conflict' ? current : { kind: 'ready', plan }));
 
         if (plan.commits.length > 0) {
           const max = 50;
@@ -177,7 +177,7 @@ export const IntegrateCommitsSection: React.FC<{
           }
         }
       } catch {
-        if (!cancelled) setUi({ kind: 'idle' });
+        if (!cancelled) setUi((current) => (current.kind === 'conflict' ? current : { kind: 'idle' }));
       }
     })();
     return () => {

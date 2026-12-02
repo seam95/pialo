@@ -522,6 +522,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
     publishCreated: (summary) => ws?.pushCreated(summary),
     publishDeleted: (payload) => ws?.pushDeleted(payload),
     notifyResourcesChanged: (directory) => ws?.pushChannel(WS_CHANNELS.catalogChanged, { scope: 'project', directory }),
+    sessionDirectoryChanged: (payload) => ws?.pushChannel(WS_CHANNELS.sessionDirectoryChanged, payload),
     trash: (target) => trash.trash(target),
   });
   images.setSource(sessionManager.imageSource());
