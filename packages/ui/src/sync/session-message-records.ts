@@ -1,6 +1,7 @@
 import React, { useRef, useCallback } from "react"
 import type { StoreApi } from "zustand"
 import type { Message, Part } from "@/lib/pi/model"
+import { isShownInPlace } from "@/lib/pi/tools"
 import { isMobileSurfaceRuntime } from "@/lib/runtimeSurface"
 import { subscribeDirectorySessionMessages, type DirectoryStore } from "./child-store"
 import { countSyncPerformance } from "./performance-diagnostics"
@@ -146,13 +147,31 @@ const hasTaskSessionIdentityChange = (previous: Part[], current: Part[] | undefi
   return previousTaskCount !== currentTaskCount
 }
 
+const isInPlaceToolPart = (part: Part): boolean => (
+  part.type === "tool" && isShownInPlace(part.tool, part.state)
+)
+
+const canSuspendPartUpdates = (previous: Part[], current: Part[] = EMPTY_PARTS): boolean => {
+  if (previous === current) return true
+  if (hasTaskSessionIdentityChange(previous, current)) return false
+
+  const previousInPlaceTools = previous.filter(isInPlaceToolPart)
+  let index = 0
+  for (const part of current) {
+    if (!isInPlaceToolPart(part)) continue
+    if (previousInPlaceTools[index]?.id !== part.id) return false
+    index += 1
+  }
+  return index === previousInPlaceTools.length
+}
+
 const snapshotPartsMatchState = (snapshot: SessionMessageRecordsSnapshot, state: State): boolean => {
   for (const record of snapshot.list) {
     if (snapshot.suspendPartUpdates) {
       const suspendedID = snapshot.suspendedPartUpdatesMessageID
       if (
         (!suspendedID || record.info.id === suspendedID)
-        && !hasTaskSessionIdentityChange(record.parts, state.part[record.info.id])
+        && canSuspendPartUpdates(record.parts, state.part[record.info.id])
       ) {
         continue
       }
@@ -234,7 +253,7 @@ export function buildSessionMessageRecordsSnapshot(
     const shouldSuspendParts = suspendPartUpdates
       && previousRecord
       && (!suspendedPartUpdatesMessageID || message.id === suspendedPartUpdatesMessageID)
-      && !hasTaskSessionIdentityChange(previousRecord.parts, state.part[message.id])
+      && canSuspendPartUpdates(previousRecord.parts, state.part[message.id])
     const parts = shouldSuspendParts
       ? previousRecord.parts
       : (state.part[message.id] ?? EMPTY_PARTS)
@@ -350,7 +369,7 @@ export function useSessionMessageRecords(
           const previousParts = snapshot?.byId.get(messageID)?.parts
           return Boolean(
             previousParts
-            && !hasTaskSessionIdentityChange(previousParts, state.part[messageID]),
+            && canSuspendPartUpdates(previousParts, state.part[messageID]),
           )
         })
         if (allChangesSuspended) {

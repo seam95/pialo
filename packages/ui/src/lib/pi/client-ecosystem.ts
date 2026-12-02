@@ -608,7 +608,9 @@ export async function getSessionMessagePage(
   if (options?.limit !== undefined) params.limit = options.limit
   const result = await client.request(WS_METHODS.sessionGetMessages, params)
   host.rememberSummary(result.summary)
-  const records = projectPiTranscript(result.messages as Parameters<typeof projectPiTranscript>[0], id)
+  const needsInput = result.summary.state?.needsInput
+  const waitingToolCallId = needsInput?.kind === "tool-response" ? needsInput.toolCallId : undefined
+  const records = projectPiTranscript(result.messages as Parameters<typeof projectPiTranscript>[0], id, waitingToolCallId)
   const cursor: { previous?: string; next?: string } = {}
   if (result.hasMore && result.oldestEntryId) cursor.next = result.oldestEntryId
   return { items: records.map((record) => ({ info: record.info, parts: record.parts })), cursor }

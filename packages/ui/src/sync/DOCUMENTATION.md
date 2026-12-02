@@ -155,6 +155,10 @@ would publish a store update per delta. The batcher groups one session's events
 into a single ordered slice, so the reducer walks them once and the directory
 batch publishes once.
 
+### 原位工具卡片何时更新聊天列表
+
+流式消息的普通内容由已挂载的行直接读取。原位工具卡片的顺序或成员变化时，消息快照也要发布更新，因为聊天列表需要据此创建或移除独立行。等待回答的页面在工具开始执行时就需要这条独立行，否则会话已经在等用户，聊天区却没有卡片可答。
+
 ### Why hydration is discarded after a disconnect
 
 The host keeps running while the WebSocket drops. A `session.stateList` answer

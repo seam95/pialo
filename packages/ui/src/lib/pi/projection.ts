@@ -519,19 +519,31 @@ const toolResultPart = (
   }
 }
 
-const attachToolResults = (records: ProjectedRecord[], results: readonly WireToolResultMessage[]): void => {
-  if (results.length === 0) return
+const attachToolResults = (
+  records: ProjectedRecord[],
+  results: readonly WireToolResultMessage[],
+  waitingToolCallId?: string,
+): void => {
+  if (results.length === 0 && !waitingToolCallId) return
   const byCall = new Map<string, WireToolResultMessage>()
   for (const result of results) {
     if (typeof result.toolCallId === "string") byCall.set(result.toolCallId, result)
   }
   for (const record of records) {
     if (record.info.role !== "assistant") continue
+    const { id, sessionID, time } = record.info
     record.parts = record.parts.map((part) => {
       if (part.type !== "tool") return part
       const result = byCall.get(part.callID)
-      if (!result) return part
-      const projected = toolResultPart(result, { sessionID: record.info.sessionID, messageID: record.info.id })
+      if (!result) {
+        if (part.callID !== waitingToolCallId || part.state.status !== "pending") return part
+        return {
+          ...part,
+          executed: true,
+          state: { status: "running", input: part.state.input, time: { start: time.responseCompleted ?? time.created } },
+        }
+      }
+      const projected = toolResultPart(result, { sessionID, messageID: id })
       if (!projected) return part
       if (part.entryID === undefined) {
         return { ...projected, state: { ...projected.state, input: part.state.input } }
@@ -578,6 +590,7 @@ export function projectPiMessage(message: unknown, sessionId: string): Projected
 export function projectPiTranscript(
   messages: readonly TranscriptMessage[],
   sessionId: string,
+  waitingToolCallId?: string,
 ): ProjectedRecord[] {
   const records: ProjectedRecord[] = []
   const results: WireToolResultMessage[] = []
@@ -589,7 +602,7 @@ export function projectPiTranscript(
     const record = projectPiMessage(message, sessionId)
     if (record) records.push(record)
   }
-  attachToolResults(records, results)
+  attachToolResults(records, results, waitingToolCallId)
   return records
 }
 

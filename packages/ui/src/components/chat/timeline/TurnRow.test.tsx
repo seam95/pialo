@@ -8,7 +8,8 @@ import { piClient } from '@/lib/pi/client';
 import type { AssistantMessage, Part } from '@/lib/pi/model';
 import { useDirectoryStore } from '@/stores/useDirectoryStore';
 import { useUIStore } from '@/stores/useUIStore';
-import { ChildStoreManager } from '@/sync/child-store';
+import { ChildStoreManager, markDirectorySessionPartChanged } from '@/sync/child-store';
+import { useSessionMessageRecords } from '@/sync/session-message-records';
 import { SessionMessageLoader } from '@/sync/session-message-loader';
 import { SyncContext, SyncRuntimeContext, type SyncSystem } from '@/sync/sync-runtime-context';
 import { loadMarkdownRendererModule } from '../markdownRendererLoader';
@@ -148,6 +149,63 @@ test('renders a page and its explanation once, and keeps reasoning off a running
         expect(container.querySelectorAll('[data-ui-render-part="page"]')).toHaveLength(1);
         expect(container.textContent.split(explanation)).toHaveLength(2);
         expect(container.querySelectorAll('#message-question')).toHaveLength(1);
+    } finally {
+        await act(async () => root.unmount());
+        listLaterPages.mockRestore();
+        subscribePushes.mockRestore();
+    }
+});
+
+test('shows a waiting page when a live tool call moves out of the activity group', async () => {
+    await loadMarkdownRendererModule();
+    await import('../message/parts/HtmlRenderFrame');
+    const listLaterPages = spyOn(piClient, 'listLaterRenderPages').mockResolvedValue([]);
+    const subscribePushes = spyOn(piClient, 'subscribePushes');
+    subscribePushes.mockReturnValue(() => undefined);
+    const directory = '/fixture';
+    const childStores = new ChildStoreManager();
+    const sdk = { getSessionMessages: async () => ({ items: [], cursor: {} }) };
+    const runtime: SyncSystem = {
+        directory, childStores, sdk, runtimeKey: 'test',
+        messageLoader: new SessionMessageLoader(childStores, { sdk, runtimeKey: 'test' }),
+        currentDirectory: { get: () => directory, subscribe: () => () => undefined },
+    };
+    const store = childStores.ensureChild(directory, { bootstrap: false });
+    const input = { awaitAnswer: true, ui: 'root = Stack([Text("Pick a design")])' };
+    const page = { ...assistantSource, type: 'tool', tool: 'pialo_render', id: 'page', callID: 'page' } as const;
+    const command = shellPart('command', 'completed');
+    store.setState({
+        message: { session: [user.info, assistant.info] },
+        part: { question: [command, { ...page, state: { status: 'pending', input, raw: '' } }] },
+        session_status: { session: { type: 'busy' } },
+    });
+
+    const Transcript = () => {
+        const records = useSessionMessageRecords('session', directory, {
+            suspendPartUpdates: true,
+            suspendPartUpdatesForMessageId: 'question',
+        });
+        const { entry, rows } = buildTurn(records.slice(1), { runningTurnId: 'prompt' });
+        return renderRows(entry, rows);
+    };
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    try {
+        await act(async () => root.render(
+            <SyncContext.Provider value={runtime}>
+                <SyncRuntimeContext.Provider value={runtime}>
+                    <I18nProvider><ThemeSystemProvider><Transcript /></ThemeSystemProvider></I18nProvider>
+                </SyncRuntimeContext.Provider>
+            </SyncContext.Provider>,
+        ));
+        expect(container.querySelector('[data-activity-scroll-box="true"]')).not.toBeNull();
+        expect(container.querySelector('[data-waiting-page]')).toBeNull();
+
+        await act(async () => {
+            markDirectorySessionPartChanged(store, 'session', 'question');
+            store.setState({ part: { question: [command, { ...page, state: { status: 'running', input, time: { start: 4 } } }] } });
+        });
+        expect(container.querySelectorAll('[data-waiting-page="page"]')).toHaveLength(1);
     } finally {
         await act(async () => root.unmount());
         listLaterPages.mockRestore();

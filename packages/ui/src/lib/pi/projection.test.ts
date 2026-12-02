@@ -608,6 +608,20 @@ describe("render tool metadata", () => {
     expect(renderedPage(part.tool, withInput)?.ask).toEqual({ kind: "answered", summary: "A", data: { pick: "A" } })
   })
 
+  test("restores a waiting page from history while the host is still waiting for its call", () => {
+    const [waiting] = projectPiTranscript([assistantWithRender], "session-1", "call-render")
+    const [unconfirmed] = projectPiTranscript([assistantWithRender], "session-1", "another-call")
+    const [answered] = projectPiTranscript([assistantWithRender, toolResult], "session-1", "call-render")
+    const readPage = (record: typeof waiting) => {
+      const part = record.parts.find((candidate) => candidate.type === "tool")
+      return part ? renderedPage(part.tool, part.state) : null
+    }
+
+    expect(readPage(waiting)?.ask).toEqual({ kind: "waiting" })
+    expect(readPage(unconfirmed)).toBeNull()
+    expect(readPage(answered)?.ask).toEqual({ kind: "answered", summary: "A", data: { pick: "A" } })
+  })
+
   test("the stored transcript gives the same part as the live event", () => {
     const live = projectToolExecutionEnd("session-1", "message-1", {
       toolCallId: "call-render",
