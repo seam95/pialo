@@ -15,6 +15,7 @@ import { useProviderAuth } from '@/hooks/useProviderAuth';
 import { useI18n, type I18nKey } from '@/lib/i18n';
 import {
   isKnownProvidersSettingsTab,
+  normalizeProvidersSettingsTab,
   settingsTabAnchors,
   type ProvidersSettingsTab,
 } from '@/lib/settings/pageTabs';
@@ -22,12 +23,10 @@ import { cn } from '@/lib/utils';
 import { useSettingsTabsStore } from '@/stores/settingsTabsStore';
 import { CustomEndpointDialog } from './CustomEndpointDialog';
 import { ProviderHostTab } from './ProviderHostTab';
-import { ProviderModelsTab } from './ProviderModelsTab';
 import { ProvidersListTab } from './ProvidersListTab';
 
 const TAB_LABEL_KEYS = {
   providers: 'settings.layout.providers.tab.providers',
-  models: 'settings.layout.providers.tab.models',
   host: 'settings.layout.providers.tab.host',
 } as const satisfies Record<ProvidersSettingsTab, I18nKey>;
 
@@ -37,7 +36,9 @@ export const ProvidersPage: React.FC = () => {
   const endpoints = useCustomEndpoints();
   const catalog = usePiModelsCatalog();
   const host = usePiHostSettings();
-  const storedTab = useSettingsTabsStore((state) => state.providers);
+  const storedTab = normalizeProvidersSettingsTab(
+    useSettingsTabsStore((state) => state.providers),
+  );
   const setTab = useSettingsTabsStore((state) => state.setProvidersTab);
 
   const [selectedProviderId, setSelectedProviderId] = React.useState<string | null>(null);
@@ -52,13 +53,6 @@ export const ProvidersPage: React.FC = () => {
     })),
     [t],
   );
-
-  const providerNames = React.useMemo(() => {
-    const map = new Map<string, string>();
-    for (const provider of auth.providers) map.set(provider.id, provider.name);
-    for (const endpoint of endpoints.endpoints) map.set(endpoint.id, endpoint.name);
-    return map;
-  }, [auth.providers, endpoints.endpoints]);
 
   const handleStartLogin = React.useCallback((providerId: string, method: ProviderLoginMethod) => {
     setSelectedProviderId(providerId);
@@ -130,10 +124,11 @@ export const ProvidersPage: React.FC = () => {
           <div className="flex items-center gap-1.5">
             <CapabilityRefreshButton
               label={t('settings.capability.actions.refresh')}
-              loading={auth.loading || endpoints.loading}
+              loading={auth.loading || endpoints.loading || catalog.loading}
               onClick={() => {
                 void auth.refresh();
                 void endpoints.refresh();
+                void catalog.refresh();
               }}
             />
             <Button
@@ -154,6 +149,7 @@ export const ProvidersPage: React.FC = () => {
         <ProvidersListTab
           auth={auth}
           endpoints={endpoints}
+          catalog={catalog}
           selectedProviderId={selectedProviderId}
           onStartLogin={handleStartLogin}
           onDismissLogin={handleDismissLogin}
@@ -161,10 +157,6 @@ export const ProvidersPage: React.FC = () => {
           onEditCustom={handleEditCustom}
           onRemoveCustom={handleRemoveCustom}
         />
-      ) : null}
-
-      {storedTab === 'models' ? (
-        <ProviderModelsTab catalog={catalog} providerNames={providerNames} />
       ) : null}
 
       {storedTab === 'host' ? (

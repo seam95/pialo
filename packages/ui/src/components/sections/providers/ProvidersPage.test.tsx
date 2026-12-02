@@ -85,7 +85,7 @@ describe('Providers settings components', () => {
     ...overrides,
   });
 
-  const emptyEndpoints = (): CustomEndpointsController => ({
+  const emptyEndpoints: CustomEndpointsController = {
     endpoints: [],
     loading: false,
     probing: false,
@@ -97,7 +97,16 @@ describe('Providers settings components', () => {
     clearError: () => {},
     probeEndpoint: async () => ({ ok: true, models: [] }),
     clearProbe: () => {},
-  });
+  };
+
+  const emptyCatalog: PiModelsCatalog = {
+    models: [],
+    context: null,
+    loading: false,
+    error: null,
+    refresh: async () => {},
+    setContextWindow: async () => true,
+  };
 
   test('ProvidersListTab deduplicates custom endpoints that also appear in provider status', async () => {
     const { createRoot } = await import('react-dom/client');
@@ -169,6 +178,7 @@ describe('Providers settings components', () => {
           <ProvidersListTab
             auth={auth}
             endpoints={endpoints}
+            catalog={emptyCatalog}
             selectedProviderId={null}
             onStartLogin={() => {}}
             onDismissLogin={() => {}}
@@ -405,10 +415,360 @@ describe('Providers settings components', () => {
     expect(document.body.textContent).not.toContain('late-model');
   });
 
-  test('ProviderModelsTab syncs controlled inputs when context settings arrive asynchronously', async () => {
+  test('ProvidersListTab keeps provider models folded until the card is expanded', async () => {
     const { createRoot } = await import('react-dom/client');
     const { I18nProvider } = await import('@/lib/i18n');
-    const { ProviderModelsTab } = await import('./ProviderModelsTab');
+    const { ProvidersListTab } = await import('./ProvidersListTab');
+
+    const model: WireModel = {
+      id: 'deepseek-chat',
+      name: 'DeepSeek Chat',
+      provider: 'deepseek',
+      contextWindow: 64000,
+      reasoning: false,
+      thinkingLevels: ['off'],
+      cost: { input: 0, output: 0 },
+      input: ['text'],
+      auth: { kind: 'api-key' },
+    };
+    const auth: ProviderAuthController = {
+      providers: [
+        {
+          id: 'deepseek',
+          name: 'DeepSeek',
+          authKind: 'api-key',
+          configured: true,
+          oauth: false,
+          apiKey: true,
+          loginSupported: true,
+          methods: ['api_key'],
+        },
+      ],
+      loading: false,
+      error: null,
+      login: null,
+      refresh: async () => {},
+      start: async () => null,
+      reply: async () => {},
+      cancel: async () => {},
+      logout: async () => {},
+      dismiss: () => {},
+    };
+    const endpoints: CustomEndpointsController = {
+      endpoints: [],
+      loading: false,
+      probing: false,
+      error: null,
+      probe: null,
+      refresh: async () => {},
+      save: async () => null,
+      remove: async () => {},
+      clearError: () => {},
+      probeEndpoint: async () => ({ ok: true, models: [] }),
+      clearProbe: () => {},
+    };
+    const catalog: PiModelsCatalog = {
+      models: [model],
+      context: null,
+      loading: false,
+      error: null,
+      refresh: async () => {},
+      setContextWindow: async () => true,
+    };
+
+    const container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+    await act(async () => {
+      root?.render(
+        <I18nProvider>
+          <ProvidersListTab
+            auth={auth}
+            endpoints={endpoints}
+            catalog={catalog}
+            selectedProviderId={null}
+            onStartLogin={() => {}}
+            onDismissLogin={() => {}}
+            onAddCustom={() => {}}
+            onEditCustom={() => {}}
+            onRemoveCustom={() => {}}
+          />
+        </I18nProvider>,
+      );
+    });
+
+    expect(container.textContent).toContain('1 models');
+    expect(container.querySelector('input[aria-label*="DeepSeek Chat"]')).toBeNull();
+
+    const toggle = container.querySelector<HTMLButtonElement>('button[aria-expanded="false"]');
+    if (!toggle) throw new Error('Missing collapsed provider card');
+    await act(async () => { toggle.click(); });
+
+    expect(container.querySelector('button[aria-expanded="true"]')).not.toBeNull();
+    expect(container.querySelector<HTMLInputElement>('input[aria-label*="DeepSeek Chat"]')?.value).toBe('');
+  });
+
+  const connectedDeepSeekAuth: ProviderAuthController = {
+    providers: [
+      {
+        id: 'deepseek',
+        name: 'DeepSeek',
+        authKind: 'api-key',
+        configured: true,
+        oauth: false,
+        apiKey: true,
+        loginSupported: true,
+        methods: ['api_key'],
+      },
+    ],
+    loading: false,
+    error: null,
+    login: null,
+    refresh: async () => {},
+    start: async () => null,
+    reply: async () => {},
+    cancel: async () => {},
+    logout: async () => {},
+    dismiss: () => {},
+  };
+
+  const deepSeekChatModel: WireModel = {
+    id: 'deepseek-chat',
+    name: 'DeepSeek Chat',
+    provider: 'deepseek',
+    contextWindow: 64000,
+    reasoning: false,
+    thinkingLevels: ['off'],
+    cost: { input: 0, output: 0 },
+    input: ['text'],
+    auth: { kind: 'api-key' },
+  };
+
+  test('ProvidersListTab opens a card on a model search and lets it collapse again', async () => {
+    const { createRoot } = await import('react-dom/client');
+    const { I18nProvider } = await import('@/lib/i18n');
+    const { ProvidersListTab } = await import('./ProvidersListTab');
+
+    const container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+    await act(async () => {
+      root?.render(
+        <I18nProvider>
+          <ProvidersListTab
+            auth={connectedDeepSeekAuth}
+            endpoints={emptyEndpoints}
+            catalog={{ ...emptyCatalog, models: [deepSeekChatModel] }}
+            selectedProviderId={null}
+            onStartLogin={() => {}}
+            onDismissLogin={() => {}}
+            onAddCustom={() => {}}
+            onEditCustom={() => {}}
+            onRemoveCustom={() => {}}
+          />
+        </I18nProvider>,
+      );
+    });
+
+    const search = container.querySelector<HTMLInputElement>('input[aria-label="Search providers"]');
+    if (!search) throw new Error('Missing provider search');
+    await setInputValue(search, 'DeepSeek Chat');
+
+    const opened = container.querySelector<HTMLButtonElement>('button[aria-expanded="true"]');
+    if (!opened) throw new Error('Search did not open the matching provider card');
+    expect(container.querySelector('input[aria-label*="DeepSeek Chat"]')).not.toBeNull();
+
+    await act(async () => { opened.click(); });
+    expect(container.querySelector('button[aria-expanded="false"]')).not.toBeNull();
+    expect(container.querySelector('input[aria-label*="DeepSeek Chat"]')).toBeNull();
+  });
+
+  test('ProvidersListTab shows a failed model catalog read', async () => {
+    const { createRoot } = await import('react-dom/client');
+    const { I18nProvider } = await import('@/lib/i18n');
+    const { ProvidersListTab } = await import('./ProvidersListTab');
+
+    const container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+    await act(async () => {
+      root?.render(
+        <I18nProvider>
+          <ProvidersListTab
+            auth={connectedDeepSeekAuth}
+            endpoints={emptyEndpoints}
+            catalog={{ ...emptyCatalog, error: 'Could not read models.json' }}
+            selectedProviderId={null}
+            onStartLogin={() => {}}
+            onDismissLogin={() => {}}
+            onAddCustom={() => {}}
+            onEditCustom={() => {}}
+            onRemoveCustom={() => {}}
+          />
+        </I18nProvider>,
+      );
+    });
+
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('Could not read models.json');
+  });
+
+  test('ProviderModelsSection restores the saved value when a context write fails', async () => {
+    const { createRoot } = await import('react-dom/client');
+    const { I18nProvider } = await import('@/lib/i18n');
+    const { ProviderModelsSection } = await import('./ProviderModelsSection');
+
+    const container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+    await act(async () => {
+      root?.render(
+        <I18nProvider>
+          <ProviderModelsSection
+            models={[deepSeekChatModel]}
+            contextByKey={new Map([['deepseek/deepseek-chat', 128000]])}
+            onSetContextWindow={async () => false}
+          />
+        </I18nProvider>,
+      );
+    });
+
+    const input = container.querySelector<HTMLInputElement>('input[aria-label*="DeepSeek Chat"]');
+    if (!input) throw new Error('Missing context input');
+    await setInputValue(input, '256000');
+    await act(async () => {
+      input.dispatchEvent(new Event('focusout', { bubbles: true }));
+      await Promise.resolve();
+    });
+
+    expect(input.value).toBe('128000');
+  });
+
+  test('ProvidersListTab keeps a pending login inside its provider tile', async () => {
+    const { createRoot } = await import('react-dom/client');
+    const { I18nProvider } = await import('@/lib/i18n');
+    const { ProvidersListTab } = await import('./ProvidersListTab');
+
+    const model: WireModel = {
+      id: 'deepseek-chat',
+      name: 'DeepSeek Chat',
+      provider: 'deepseek',
+      contextWindow: 64000,
+      reasoning: false,
+      thinkingLevels: ['off'],
+      cost: { input: 0, output: 0 },
+      input: ['text'],
+      auth: { kind: 'api-key' },
+    };
+    const auth: ProviderAuthController = {
+      providers: [
+        {
+          id: 'deepseek',
+          name: 'DeepSeek',
+          authKind: 'api-key',
+          configured: true,
+          oauth: false,
+          apiKey: true,
+          loginSupported: true,
+          methods: ['api_key'],
+        },
+      ],
+      loading: false,
+      error: null,
+      login: { loginId: 'deepseek:1', provider: 'deepseek', method: 'api_key', status: 'pending' },
+      refresh: async () => {},
+      start: async () => null,
+      reply: async () => {},
+      cancel: async () => {},
+      logout: async () => {},
+      dismiss: () => {},
+    };
+    const endpoints: CustomEndpointsController = {
+      endpoints: [],
+      loading: false,
+      probing: false,
+      error: null,
+      probe: null,
+      refresh: async () => {},
+      save: async () => null,
+      remove: async () => {},
+      clearError: () => {},
+      probeEndpoint: async () => ({ ok: true, models: [] }),
+      clearProbe: () => {},
+    };
+
+    const container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+    await act(async () => {
+      root?.render(
+        <I18nProvider>
+          <ProvidersListTab
+            auth={auth}
+            endpoints={endpoints}
+            catalog={{ ...emptyCatalog, models: [model] }}
+            selectedProviderId="deepseek"
+            onStartLogin={() => {}}
+            onDismissLogin={() => {}}
+            onAddCustom={() => {}}
+            onEditCustom={() => {}}
+            onRemoveCustom={() => {}}
+          />
+        </I18nProvider>,
+      );
+    });
+
+    const tiles = Array.from(container.querySelectorAll('.tr-tile'));
+    const providerTile = tiles.find((tile) => (tile.textContent ?? '').includes('1 models'));
+    expect(providerTile).toBeDefined();
+    expect(providerTile?.textContent).toContain('Connecting');
+  });
+
+  test('ProviderModelsSection filters a long model list inline', async () => {
+    const { createRoot } = await import('react-dom/client');
+    const { I18nProvider } = await import('@/lib/i18n');
+    const { ProviderModelsSection } = await import('./ProviderModelsSection');
+
+    const models: WireModel[] = Array.from({ length: 7 }, (_, index) => ({
+      id: `deepseek-model-${index}`,
+      name: `DeepSeek Model ${index}`,
+      provider: 'deepseek',
+      contextWindow: 64000,
+      reasoning: false,
+      thinkingLevels: ['off'],
+      cost: { input: 0, output: 0 },
+      input: ['text'],
+      auth: { kind: 'api-key' },
+    }));
+
+    const container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+    await act(async () => {
+      root?.render(
+        <I18nProvider>
+          <ProviderModelsSection
+            models={models}
+            contextByKey={new Map()}
+            onSetContextWindow={async () => true}
+          />
+        </I18nProvider>,
+      );
+    });
+
+    const filter = container.querySelector<HTMLInputElement>('input[aria-label="Filter models..."]');
+    if (!filter) throw new Error('Missing inline model filter for a long list');
+    await setInputValue(filter, 'model-3');
+
+    const inputs = container.querySelectorAll<HTMLInputElement>('input[aria-label*="Max context"]');
+    expect(inputs).toHaveLength(1);
+    expect(container.textContent).toContain('DeepSeek Model 3');
+    expect(container.textContent).not.toContain('DeepSeek Model 4');
+  });
+
+  test('ProviderModelsSection syncs context inputs when settings arrive asynchronously', async () => {
+    const { createRoot } = await import('react-dom/client');
+    const { I18nProvider } = await import('@/lib/i18n');
+    const { ProviderModelsSection } = await import('./ProviderModelsSection');
 
     const model: WireModel = {
       id: 'deepseek-chat',
@@ -422,25 +782,18 @@ describe('Providers settings components', () => {
       auth: { kind: 'api-key' },
     };
 
-    const baseCatalog: PiModelsCatalog = {
-      models: [model],
-      context: null,
-      loading: false,
-      error: null,
-      refresh: async () => {},
-      setContextWindow: async () => {},
-      setFallback: async () => {},
-    };
-
     const container = document.createElement('div');
     document.body.append(container);
     root = createRoot(container);
-    const providerNames = new Map([['deepseek', 'DeepSeek']]);
 
     await act(async () => {
       root?.render(
         <I18nProvider>
-          <ProviderModelsTab catalog={baseCatalog} providerNames={providerNames} />
+          <ProviderModelsSection
+            models={[model]}
+            contextByKey={new Map()}
+            onSetContextWindow={async () => true}
+          />
         </I18nProvider>,
       );
     });
@@ -451,38 +804,27 @@ describe('Providers settings components', () => {
     await act(async () => {
       root?.render(
         <I18nProvider>
-          <ProviderModelsTab
-            catalog={{
-              ...baseCatalog,
-              context: {
-                models: [{ provider: 'deepseek', id: 'deepseek-chat', contextWindow: 64000, override: 128000 }],
-                fallbacks: [{ provider: 'deepseek', id: 'deepseek-chat', allowedFallbackModels: ['openai/gpt-4o'] }],
-              },
-            }}
-            providerNames={providerNames}
+          <ProviderModelsSection
+            models={[model]}
+            contextByKey={new Map([['deepseek/deepseek-chat', 128000]])}
+            onSetContextWindow={async () => true}
           />
         </I18nProvider>,
       );
     });
 
     const inputs = container.querySelectorAll<HTMLInputElement>('input[aria-label*="DeepSeek Chat"]');
+    expect(inputs).toHaveLength(1);
     expect(inputs[0]?.value).toBe('128000');
-    expect(inputs[1]?.value).toBe('openai/gpt-4o');
 
     const wrote: Array<{ provider: string; id: string; value: number | null }> = [];
     await act(async () => {
       root?.render(
         <I18nProvider>
-          <ProviderModelsTab
-            catalog={{
-              ...baseCatalog,
-              context: {
-                models: [{ provider: 'deepseek', id: 'deepseek-chat', contextWindow: 64000, override: 128000 }],
-                fallbacks: [],
-              },
-              setContextWindow: async (provider, id, value) => { wrote.push({ provider, id, value }); },
-            }}
-            providerNames={providerNames}
+          <ProviderModelsSection
+            models={[model]}
+            contextByKey={new Map([['deepseek/deepseek-chat', 128000]])}
+            onSetContextWindow={async (provider, id, value) => { wrote.push({ provider, id, value }); return true; }}
           />
         </I18nProvider>,
       );
@@ -549,7 +891,8 @@ describe('Providers settings components', () => {
         <I18nProvider>
           <ProvidersListTab
             auth={auth}
-            endpoints={emptyEndpoints()}
+            endpoints={emptyEndpoints}
+            catalog={emptyCatalog}
             selectedProviderId={null}
             onStartLogin={() => {}}
             onDismissLogin={() => {}}
@@ -611,7 +954,8 @@ describe('Providers settings components', () => {
               ],
               login,
             })}
-            endpoints={emptyEndpoints()}
+            endpoints={emptyEndpoints}
+            catalog={emptyCatalog}
             selectedProviderId="openai"
             onStartLogin={() => {}}
             onDismissLogin={onDismissLogin}

@@ -98,19 +98,6 @@ export async function setContextWindow(
   return client.connection().request(WS_METHODS.modelSetContextWindow, { provider, id, contextWindow })
 }
 
-export async function setServerFallback(
-  client: PiClient,
-  provider: string,
-  id: string,
-  allowedFallbackModels: string[] | null,
-): Promise<void> {
-  await client.connection().request(WS_METHODS.modelSetServerFallback, {
-    provider,
-    id,
-    allowedFallbackModels,
-  })
-}
-
 export async function hostEnvironmentStatus(client: PiClient): Promise<HostEnvironmentStatus> {
   return (await client.connection().request(WS_METHODS.hostEnvironmentStatus, {})).status
 }

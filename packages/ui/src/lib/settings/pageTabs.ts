@@ -13,7 +13,6 @@ export const SETTINGS_TAB_TITLE_KEYS = {
   },
   providers: {
     providers: 'settings.layout.providers.tab.providers',
-    models: 'settings.layout.providers.tab.models',
     host: 'settings.layout.providers.tab.host',
   },
 } as const satisfies Partial<Record<SettingsPageSlug, Record<string, I18nKey>>>;
@@ -85,8 +84,6 @@ const TAB_ANCHORS = {
       'providers.custom',
       'providers.auth',
       'providers.logo',
-    ],
-    models: [
       'providers.models',
     ],
     host: [
@@ -108,7 +105,17 @@ export const isKnownRemoteAccessSettingsTab = (value: string): value is RemoteAc
   value === 'instances' || value === 'tunnel';
 
 export const isKnownProvidersSettingsTab = (value: string): value is ProvidersSettingsTab =>
-  value === 'providers' || value === 'models' || value === 'host';
+  value === 'providers' || value === 'host';
+
+const LEGACY_PROVIDERS_TABS: Readonly<Record<string, ProvidersSettingsTab>> = {
+  models: 'providers',
+};
+
+/** A tab saved before the model view merged into Providers opens the tab that absorbed it. */
+export const normalizeProvidersSettingsTab = (value: string): ProvidersSettingsTab =>
+  isKnownProvidersSettingsTab(value)
+    ? value
+    : (LEGACY_PROVIDERS_TABS[value] ?? DEFAULT_SETTINGS_TAB.providers);
 
 export const settingsTabForAnchor = (page: TabbedSettingsPage, anchorId: string): SettingsTabId => {
   switch (page) {
@@ -120,7 +127,6 @@ export const settingsTabForAnchor = (page: TabbedSettingsPage, anchorId: string)
       if (TAB_ANCHORS['remote-access'].tunnel.some((id) => id === anchorId)) return 'tunnel';
       return 'instances';
     case 'providers':
-      if (TAB_ANCHORS.providers.models.some((id) => id === anchorId)) return 'models';
       if (TAB_ANCHORS.providers.host.some((id) => id === anchorId)) return 'host';
       return 'providers';
   }

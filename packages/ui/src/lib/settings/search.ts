@@ -571,7 +571,7 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     id: 'providers.models',
     page: 'providers',
     titleKey: 'settings.providers.page.models.title',
-    keywords: ['models', 'hide', 'show'],
+    keywords: ['models', 'context window', 'max context', 'model list'],
   },
 
   {
