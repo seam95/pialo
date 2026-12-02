@@ -34,8 +34,27 @@ describe('Pi sessions and chat settings', () => {
   let host: HTMLDivElement;
   let root: Root;
   let globalDescriptors: Map<string, PropertyDescriptor | undefined>;
+  let saveSucceeds: boolean;
 
-  const globalNames = ['window', 'document', 'HTMLElement', 'Element', 'Node', 'Event', 'PointerEvent', 'ResizeObserver', 'localStorage', 'sessionStorage', 'IS_REACT_ACT_ENVIRONMENT'];
+  const globalNames = ['window', 'document', 'HTMLElement', 'Element', 'Node', 'Event', 'FocusEvent', 'KeyboardEvent', 'PointerEvent', 'ResizeObserver', 'localStorage', 'sessionStorage', 'IS_REACT_ACT_ENVIRONMENT'];
+
+  const applyUpdate = (patch: HostPiSettingsUpdate) => {
+    const current = usePiSettingsStore.getState().settings;
+    if (!current) return;
+    usePiSettingsStore.setState({
+      settings: {
+        ...current,
+        transport: patch.transport ?? current.transport,
+        steeringMode: patch.steeringMode ?? current.steeringMode,
+        followUpMode: patch.followUpMode ?? current.followUpMode,
+        compaction: { ...current.compaction, ...patch.compaction },
+        retry: { ...current.retry, ...patch.retry },
+        shellPath: patch.shellPath === undefined ? current.shellPath : patch.shellPath,
+        npmCommand: patch.npmCommand === undefined ? current.npmCommand : patch.npmCommand,
+        codemodeEnabled: patch.codemodeEnabled ?? current.codemodeEnabled,
+      },
+    });
+  };
 
   beforeEach(async () => {
     windowInstance = new Window();
@@ -47,6 +66,8 @@ describe('Pi sessions and chat settings', () => {
       Element: windowInstance.Element,
       Node: windowInstance.Node,
       Event: windowInstance.Event,
+      FocusEvent: windowInstance.FocusEvent,
+      KeyboardEvent: windowInstance.KeyboardEvent,
       PointerEvent: windowInstance.PointerEvent,
       ResizeObserver: windowInstance.ResizeObserver,
       localStorage: windowInstance.localStorage,
@@ -58,6 +79,7 @@ describe('Pi sessions and chat settings', () => {
     const { createRoot } = await import('react-dom/client');
     root = createRoot(host);
     updates.length = 0;
+    saveSucceeds = true;
     usePiSettingsStore.setState({
       settings: settings(),
       status: 'ready',
@@ -66,7 +88,8 @@ describe('Pi sessions and chat settings', () => {
       load: async () => undefined,
       update: async (patch) => {
         updates.push(patch);
-        return true;
+        if (saveSucceeds) applyUpdate(patch);
+        return saveSucceeds;
       },
     });
     useConfigStore.setState({
@@ -93,6 +116,12 @@ describe('Pi sessions and chat settings', () => {
     await act(async () => root.render(<I18nProvider>{element}</I18nProvider>));
   };
 
+  const flush = async () => {
+    for (let step = 0; step < 4; step += 1) {
+      await act(async () => { await Promise.resolve(); });
+    }
+  };
+
   const setInputValue = (input: HTMLInputElement, value: string) => {
     const setter = Object.getOwnPropertyDescriptor(
       windowInstance.HTMLInputElement.prototype,
@@ -102,27 +131,183 @@ describe('Pi sessions and chat settings', () => {
     input.dispatchEvent(new Event('input', { bubbles: true }));
   };
 
+  const blur = async (input: HTMLInputElement) => {
+    await act(async () => {
+      input.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    });
+  };
+
+  const pressKey = async (input: HTMLInputElement, key: string, isComposing = false) => {
+    await act(async () => {
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', { key, isComposing, bubbles: true, cancelable: true }),
+      );
+    });
+  };
+
+  const tokenInput = (settingsItem: string): HTMLInputElement => {
+    const input = host.querySelector<HTMLInputElement>(`[data-settings-item="${settingsItem}"] input`);
+    if (!input) throw new Error(`missing input for ${settingsItem}`);
+    return input;
+  };
+
   test('SessionCompactionSettings edits the global values and disables them on error', async () => {
     await render(<SessionCompactionSettings />);
+
+    const bufferInput = tokenInput('sessions.compaction-buffer');
+    await act(async () => setInputValue(bufferInput, '1024'));
+    await blur(bufferInput);
+    await flush();
+    expect(hasUpdate({ compaction: { reserveTokens: 1024 } })).toBe(true);
+    expect(bufferInput.value).toBe('1024');
 
     const auto = host.querySelector<HTMLElement>('[data-settings-item="sessions.compaction-auto"]');
     if (!auto) throw new Error('missing compaction row');
     await act(async () => auto.click());
+    await flush();
     expect(hasUpdate({ compaction: { enabled: false } })).toBe(true);
-
-    const bufferInput = host.querySelector<HTMLInputElement>(
-      '[data-settings-item="sessions.compaction-buffer"] input',
-    );
-    if (!bufferInput) throw new Error('missing buffer input');
-    await act(async () => setInputValue(bufferInput, '1024'));
-    expect(hasUpdate({ compaction: { reserveTokens: 1024 } })).toBe(true);
+    expect(tokenInput('sessions.compaction-buffer').disabled).toBe(true);
 
     await act(async () => usePiSettingsStore.setState({ settings: null, status: 'error' }));
     await render(<SessionCompactionSettings />);
     expect(host.textContent).toContain("Couldn't load the Pi settings. Fix the settings file and try again.");
-    const disabledInput = host.querySelector<HTMLInputElement>(
-      '[data-settings-item="sessions.compaction-buffer"] input',
+    expect(tokenInput('sessions.compaction-buffer').disabled).toBe(true);
+  });
+
+  test('token fields are plain numeric inputs that commit once on blur and Enter', async () => {
+    await render(<SessionCompactionSettings />);
+
+    const bufferRow = host.querySelector<HTMLElement>('[data-settings-item="sessions.compaction-buffer"]');
+    expect(bufferRow?.querySelector('button[aria-label="Decrease value"]')).toBeNull();
+    expect(bufferRow?.querySelector('button[aria-label="Increase value"]')).toBeNull();
+    expect(bufferRow?.querySelectorAll('input')).toHaveLength(1);
+
+    const bufferInput = tokenInput('sessions.compaction-buffer');
+    expect(bufferInput.value).toBe('16384');
+    expect(bufferInput.getAttribute('inputmode')).toBe('numeric');
+    expect(bufferInput.getAttribute('dir')).toBe('ltr');
+    expect(bufferInput.getAttribute('aria-label')).toBe('Room before the limit');
+
+    await act(async () => setInputValue(bufferInput, '1024'));
+    expect(updates).toHaveLength(0);
+
+    await blur(bufferInput);
+    await flush();
+    expect(hasUpdate({ compaction: { reserveTokens: 1024 } })).toBe(true);
+    expect(bufferInput.value).toBe('1024');
+
+    updates.length = 0;
+    const keepInput = tokenInput('sessions.compaction-keep');
+    await act(async () => setInputValue(keepInput, '2000'));
+    await pressKey(keepInput, 'Enter');
+    await flush();
+    expect(hasUpdate({ compaction: { keepRecentTokens: 2000 } })).toBe(true);
+    expect(keepInput.value).toBe('2000');
+
+    await blur(keepInput);
+    await flush();
+    expect(updates).toHaveLength(1);
+  });
+
+  test('token fields restore invalid drafts and keep valid edge values', async () => {
+    await render(<SessionCompactionSettings />);
+    const bufferInput = tokenInput('sessions.compaction-buffer');
+
+    for (const invalid of ['', '   ', '12k', '-1', '12.5']) {
+      await act(async () => setInputValue(bufferInput, invalid));
+      await blur(bufferInput);
+      await flush();
+      expect(bufferInput.value).toBe('16384');
+    }
+    expect(updates).toHaveLength(0);
+
+    await act(async () => setInputValue(bufferInput, '0'));
+    await blur(bufferInput);
+    await flush();
+    expect(bufferInput.value).toBe('0');
+    expect(hasUpdate({ compaction: { reserveTokens: 0 } })).toBe(true);
+
+    updates.length = 0;
+    await act(async () => setInputValue(bufferInput, ' 001024 '));
+    await blur(bufferInput);
+    await flush();
+    expect(bufferInput.value).toBe('1024');
+    expect(hasUpdate({ compaction: { reserveTokens: 1024 } })).toBe(true);
+
+    updates.length = 0;
+    await act(async () => setInputValue(bufferInput, '5000000'));
+    await blur(bufferInput);
+    await flush();
+    expect(bufferInput.value).toBe('2000000');
+    expect(hasUpdate({ compaction: { reserveTokens: 2_000_000 } })).toBe(true);
+
+    updates.length = 0;
+    await act(async () => setInputValue(bufferInput, '2000000'));
+    await blur(bufferInput);
+    await flush();
+    expect(updates).toHaveLength(0);
+  });
+
+  test('a failed save rolls the field back and a later attempt can retry', async () => {
+    saveSucceeds = false;
+    await render(<SessionCompactionSettings />);
+    const bufferInput = tokenInput('sessions.compaction-buffer');
+
+    await act(async () => setInputValue(bufferInput, '4096'));
+    await blur(bufferInput);
+    await flush();
+    expect(hasUpdate({ compaction: { reserveTokens: 4096 } })).toBe(true);
+    expect(bufferInput.value).toBe('16384');
+
+    updates.length = 0;
+    await act(async () => setInputValue(bufferInput, '4096'));
+    await blur(bufferInput);
+    await flush();
+    expect(hasUpdate({ compaction: { reserveTokens: 4096 } })).toBe(true);
+  });
+
+  test('Escape drops the draft without saving and only when a draft exists', async () => {
+    const parentKeys: string[] = [];
+    await render(
+      <div onKeyDown={(event) => { parentKeys.push(event.key); }}>
+        <SessionCompactionSettings />
+      </div>,
     );
-    expect(disabledInput?.disabled).toBe(true);
+    const keepInput = tokenInput('sessions.compaction-keep');
+
+    await act(async () => setInputValue(keepInput, '42'));
+    await pressKey(keepInput, 'Escape');
+    expect(keepInput.value).toBe('20000');
+    expect(updates).toHaveLength(0);
+    expect(parentKeys).toHaveLength(0);
+
+    await blur(keepInput);
+    await flush();
+    expect(updates).toHaveLength(0);
+
+    await pressKey(keepInput, 'Escape');
+    expect(parentKeys).toEqual(['Escape']);
+
+    await act(async () => {
+      usePiSettingsStore.setState({
+        settings: settings({ compaction: { enabled: true, reserveTokens: 16384, keepRecentTokens: 12345 } }),
+      });
+    });
+    await flush();
+    expect(keepInput.value).toBe('12345');
+  });
+
+  test('composing Enter keeps the draft instead of committing', async () => {
+    await render(<SessionCompactionSettings />);
+    const bufferInput = tokenInput('sessions.compaction-buffer');
+
+    await act(async () => setInputValue(bufferInput, '2048'));
+    await pressKey(bufferInput, 'Enter', true);
+    await flush();
+    expect(updates).toHaveLength(0);
+
+    await pressKey(bufferInput, 'Enter');
+    await flush();
+    expect(hasUpdate({ compaction: { reserveTokens: 2048 } })).toBe(true);
   });
 });
