@@ -18,8 +18,7 @@ interface MarkdownDocument {
   body: string;
 }
 
-const parseMarkdown = (filePath: string): MarkdownDocument => {
-  const raw = fs.readFileSync(filePath, 'utf8');
+const parseMarkdownContent = (raw: string): MarkdownDocument => {
   const content = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
   const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)([\s\S]*)$/);
   if (!match) return { frontmatter: {}, body: content.trim() };
@@ -32,6 +31,10 @@ const parseMarkdown = (filePath: string): MarkdownDocument => {
   const parsed = frontmatterSchema.safeParse(source);
   return { frontmatter: parsed.success ? parsed.data : {}, body: (match[2] ?? '').trim() };
 };
+
+const parseMarkdown = (filePath: string): MarkdownDocument => (
+  parseMarkdownContent(fs.readFileSync(filePath, 'utf8'))
+);
 
 const writeMarkdown = (filePath: string, frontmatter: JsonObject, body: string) => {
   const cleaned: JsonObject = {};
@@ -55,13 +58,16 @@ const getAncestors = (startDir: string, stopDir: string) => {
   return result;
 };
 
-const findWorktreeRoot = (startDir: string) => {
+const findWorktreeRoot = async (startDir: string) => {
   let current = path.resolve(startDir);
   while (true) {
     try {
-      if (fs.existsSync(path.join(current, '.git'))) return current;
-    } catch {
-      return null;
+      await fs.promises.access(path.join(current, '.git'));
+      return current;
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+        return null;
+      }
     }
     const parent = path.dirname(current);
     if (parent === current) return null;
@@ -112,15 +118,7 @@ const splitProviderModel = (value: string | null) => {
   };
 };
 
-export const parseLoopDefinition = (filePath: string): LoopDefinition | null => {
-  let parsed;
-  try {
-    parsed = parseMarkdown(filePath);
-  } catch (error) {
-    console.warn(`[loops] skipped malformed loop file ${filePath}:`, error instanceof Error ? error.message : error);
-    return null;
-  }
-
+const parseLoopDefinitionFromParsed = (filePath: string, parsed: MarkdownDocument): LoopDefinition | null => {
   const frontmatter = isLoopFrontmatter(parsed.frontmatter)
     ? parsed.frontmatter
     : {};
@@ -173,6 +171,26 @@ export const parseLoopDefinition = (filePath: string): LoopDefinition | null => 
   };
 };
 
+const parseLoopDefinitionFromContent = (filePath: string, raw: string): LoopDefinition | null => {
+  try {
+    return parseLoopDefinitionFromParsed(filePath, parseMarkdownContent(raw));
+  } catch (error) {
+    console.warn(`[loops] skipped malformed loop file ${filePath}:`, error instanceof Error ? error.message : error);
+    return null;
+  }
+};
+
+export const parseLoopDefinition = (filePath: string): LoopDefinition | null => {
+  let parsed;
+  try {
+    parsed = parseMarkdown(filePath);
+  } catch (error) {
+    console.warn(`[loops] skipped malformed loop file ${filePath}:`, error instanceof Error ? error.message : error);
+    return null;
+  }
+  return parseLoopDefinitionFromParsed(filePath, parsed);
+};
+
 export const loopFingerprint = (definition: LoopDefinition) => createHash('sha256')
   .update(JSON.stringify({ name: definition.name, schedule: definition.schedule, execution: definition.execution }))
   .digest('hex');
@@ -186,9 +204,10 @@ export const setLoopFileEnabled = (filePath: string, enabled: boolean) => {
   return true;
 };
 
-const walkLoopMdFiles = (rootDir: string) => {
+const walkLoopMdFiles = async (rootDir: string) => {
   try {
-    return fs.readdirSync(rootDir, { withFileTypes: true })
+    const entries = await fs.promises.readdir(rootDir, { withFileTypes: true });
+    return entries
       .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
       .map((entry) => path.join(rootDir, entry.name))
       .sort();
@@ -199,16 +218,16 @@ const walkLoopMdFiles = (rootDir: string) => {
   }
 };
 
-export const discoverLoopFiles = (projectPath: string | null | undefined) => {
+export const discoverLoopFiles = async (projectPath: string | null | undefined): Promise<LoopFile[]> => {
   const files: LoopFile[] = [];
-  for (const filePath of walkLoopMdFiles(USER_LOOP_ROOT())) {
+  for (const filePath of await walkLoopMdFiles(USER_LOOP_ROOT())) {
     files.push({ filePath, scope: 'user' });
   }
   if (projectPath) {
-    const worktreeRoot = findWorktreeRoot(projectPath) || path.resolve(projectPath);
+    const worktreeRoot = (await findWorktreeRoot(projectPath)) || path.resolve(projectPath);
     for (const ancestor of getAncestors(projectPath, worktreeRoot)) {
       const root = path.join(ancestor, '.agents', LOOP_DIR_NAME);
-      for (const filePath of walkLoopMdFiles(root)) {
+      for (const filePath of await walkLoopMdFiles(root)) {
         files.push({ filePath, scope: 'project' });
       }
     }
@@ -216,11 +235,17 @@ export const discoverLoopFiles = (projectPath: string | null | undefined) => {
   return files;
 };
 
-export const discoverLoops = (projectPath: string | null | undefined) => {
+export const discoverLoops = async (projectPath: string | null | undefined): Promise<DiscoveredLoop[]> => {
   const byName = new Map<string, DiscoveredLoop>();
   const loops: DiscoveredLoop[] = [];
-  for (const { filePath, scope } of discoverLoopFiles(projectPath)) {
-    const definition = parseLoopDefinition(filePath);
+  for (const { filePath, scope } of await discoverLoopFiles(projectPath)) {
+    let definition: LoopDefinition | null = null;
+    try {
+      const raw = await fs.promises.readFile(filePath, 'utf8');
+      definition = parseLoopDefinitionFromContent(filePath, raw);
+    } catch (error) {
+      console.warn(`[loops] skipped malformed loop file ${filePath}:`, error instanceof Error ? error.message : error);
+    }
     if (!definition) {
       loops.push({ scope, filePath, definition: null });
       continue;

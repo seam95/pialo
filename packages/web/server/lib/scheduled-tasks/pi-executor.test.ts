@@ -72,7 +72,7 @@ const createHarness = (options: {
   const projectConfigRuntime: ScheduledTaskExecutorDependencies['projectConfigRuntime'] = {
     listScheduledTasks: async () => [currentTask],
     updateScheduledTaskStateIf: async (_projectID, _taskID, predicate, patchInput) => {
-      const accepts = predicate(currentTask, {}, [currentTask]);
+      const accepts = await predicate(currentTask, {}, [currentTask]);
       const patch = patchInput instanceof Function ? patchInput(currentTask) : patchInput;
       claims.push({ predicate: accepts, patch });
       if (options.updated === false) {
@@ -241,5 +241,23 @@ describe('scheduled task Pi executor', () => {
     });
     expect(harness.cancelIfOwned).not.toHaveBeenCalled();
     harness.executor.stop();
+  });
+
+  test('skips loop scanning and claiming when the project directory is unreachable', async () => {
+    const { directoryReachability } = await import('../directory-reachability/index.js');
+    const loopTask = task({ loopFile: '/offline/.agents/loops/daily.md' });
+    const harness = createHarness({ task: loopTask });
+    const checkSpy = vi.spyOn(directoryReachability, 'check').mockResolvedValueOnce({
+      state: 'unreachable',
+      detail: 'mount offline',
+    });
+    try {
+      const result = await harness.executor.dispatch({ projectID: 'project-1', taskID: 'task-1' });
+      expect(result).toMatchObject({ ok: false, skipped: true, status: 'error', reason: 'project-unreachable' });
+      expect(harness.claims).toEqual([]);
+    } finally {
+      checkSpy.mockRestore();
+      harness.executor.stop();
+    }
   });
 });

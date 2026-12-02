@@ -8,7 +8,7 @@ This module decides whether a project directory answers at all before the server
 
 - A probe runs in a separate child process with `fs.promises.open` and `close`. A hung network mount therefore cannot hold the server's libuv pool, and Windows never reaches `fs.opendir`.
 - The child exits 0 for reachable, 2 for a missing path and any other code or a timeout for unreachable. Missing is not a failure: the caller's own ENOENT behavior remains in charge.
-- Only a reachable result is cached, for 30 seconds by default. An unreachable directory is probed again on the next call, so a recovered mount is usable without restarting.
+- A reachable result is cached for 30 seconds by default. An unreachable result is cached briefly (5 seconds by default) to coalesce concurrent probe storms on offline mounts while still allowing quick recovery on retry.
 - `widenThreadPool` is called before the server or Electron touches the filesystem, because `UV_THREADPOOL_SIZE` is read once when the pool starts.
 - `waitForDirectoryReachable` returns on reachable or missing, honours an AbortSignal and stops at its timeout with the last unreachable result.
 

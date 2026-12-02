@@ -101,6 +101,14 @@ export const IntegrateCommitsSection: React.FC<{
     return `pialo.integrate.conflict:${currentSessionId}`;
   }, [currentSessionId]);
 
+  const conflictMatchesScope = React.useCallback(
+    (candidate: IntegrateUiState): candidate is Extract<IntegrateUiState, { kind: 'conflict' }> =>
+      candidate.kind === 'conflict'
+      && candidate.state.repoRoot === repoRoot
+      && candidate.state.sourceBranch === sourceBranch,
+    [repoRoot, sourceBranch]
+  );
+
   React.useEffect(() => {
     if (!conflictStorageKey || typeof window === 'undefined') return;
     const raw = window.localStorage.getItem(conflictStorageKey);
@@ -110,6 +118,9 @@ export const IntegrateCommitsSection: React.FC<{
       const parsed = JSON.parse(raw) as IntegrateInProgress;
       if (!parsed?.tempWorktreePath || parsed.repoRoot !== repoRoot) {
         window.localStorage.removeItem(conflictStorageKey);
+        return;
+      }
+      if (parsed.sourceBranch !== sourceBranch) {
         return;
       }
       void (async () => {
@@ -132,35 +143,39 @@ export const IntegrateCommitsSection: React.FC<{
     return () => {
       cancelled = true;
     };
-  }, [conflictStorageKey, repoRoot]);
+  }, [conflictStorageKey, repoRoot, sourceBranch]);
 
   React.useEffect(() => {
     let cancelled = false;
     void listIntegrateStates(repoRoot).then(({ states }) => {
       if (cancelled || !states.length) return;
-      const persisted = states.find((entry) => entry.status === 'conflict' && entry.state.sourceBranch === sourceBranch) ?? null;
+      const persisted = states.find((entry) => (
+        entry.status === 'conflict'
+        && (!entry.state.repoRoot || entry.state.repoRoot === repoRoot)
+        && entry.state.sourceBranch === sourceBranch
+      )) ?? null;
       if (!persisted?.details) return;
-      setUi((current) => current.kind === 'conflict'
+      setUi((current) => conflictMatchesScope(current)
         ? current
         : { kind: 'conflict', state: persisted.state, details: persisted.details as IntegrateConflictDetails });
     }).catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [repoRoot, sourceBranch, refreshKey]);
+  }, [repoRoot, sourceBranch, refreshKey, conflictMatchesScope]);
 
   React.useEffect(() => {
     if (!isEligible) {
-      setUi((current) => (current.kind === 'conflict' ? current : { kind: 'idle' }));
+      setUi((current) => (conflictMatchesScope(current) ? current : { kind: 'idle' }));
       return;
     }
     let cancelled = false;
-    setUi((current) => (current.kind === 'conflict' ? current : { kind: 'loading' }));
+    setUi((current) => (conflictMatchesScope(current) ? current : { kind: 'loading' }));
     void (async () => {
       try {
         const plan = await computeIntegratePlan({ repoRoot, sourceBranch, targetBranch });
         if (cancelled) return;
-        setUi((current) => (current.kind === 'conflict' ? current : { kind: 'ready', plan }));
+        setUi((current) => (conflictMatchesScope(current) ? current : { kind: 'ready', plan }));
 
         if (plan.commits.length > 0) {
           const max = 50;
@@ -177,13 +192,13 @@ export const IntegrateCommitsSection: React.FC<{
           }
         }
       } catch {
-        if (!cancelled) setUi((current) => (current.kind === 'conflict' ? current : { kind: 'idle' }));
+        if (!cancelled) setUi((current) => (conflictMatchesScope(current) ? current : { kind: 'idle' }));
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [isEligible, repoRoot, sourceBranch, targetBranch, refreshKey]);
+  }, [isEligible, repoRoot, sourceBranch, targetBranch, refreshKey, conflictMatchesScope]);
 
   const persistTarget = React.useCallback(
     (branch: string) => {

@@ -89,7 +89,7 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 
 ## Invariants
 
-- `relocateSessionDirectory` stops a live session first (abort, settle, dispose), then rewrites the JSONL header `cwd` through a temporary file with `datasync` and `rename`, verifies the destination header and message history, and only then removes the source file. It appends one `custom` entry of type `pialo.session.directory-relocation` whose parent is the previous leaf, so the message branch stays connected. `listSessionsUnderRoots` reports sessions inside a checkout, including its subdirectories, without changing archive, metadata or title stores keyed by session id.
+- `relocateSessionDirectory` closes both the requested source directory and its canonical realpath before tearing down a live session (abort, settle, dispose without clearing `stateStore`), then rewrites the JSONL header `cwd` through a temporary file with `datasync` and `rename`, verifies the destination header and message history, and only then removes the source file. If a live session has not written a JSONL transcript yet (`SESSION_NOT_FOUND`), relocation updates its destination directory directly instead of rejecting, and preserves/relocates `stateStore` and deferred renders. It appends one `custom` entry of type `pialo.session.directory-relocation` whose parent is the previous leaf, so the message branch stays connected. `listSessionsUnderRoots` reports sessions inside a checkout, including its subdirectories, without changing archive, metadata or title stores keyed by session id.
 
 - 编辑历史消息时，导航和随后提示词各自校验预期叶节点。提示词允许叶节点之后的模型、思考级别与会话标题记录；其他记录或活跃回合阻止提交。树导航期间宿主拒绝并发输入和模型变更。
 

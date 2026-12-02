@@ -718,7 +718,7 @@ export const createProjectConfigRuntime = (deps: ProjectConfigDependencies) => {
         return { task: null, tasks: current.scheduledTasks, updated: false };
       }
 
-      if (!predicate(currentTask, current.loopApprovals, current.scheduledTasks)) {
+      if (!(await predicate(currentTask, current.loopApprovals, current.scheduledTasks))) {
         return {
           task: currentTask,
           tasks: current.scheduledTasks,

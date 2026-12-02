@@ -138,7 +138,7 @@ export interface ScheduledTaskStateResult {
 export interface ScheduledTaskConfig {
   listScheduledTasks: (projectID: string) => Promise<ScheduledTask[]>;
   updateScheduledTaskState: (projectID: string, taskID: string, patch: ScheduledTaskStatePatch) => Promise<ScheduledTaskStateResult>;
-  updateScheduledTaskStateIf: (projectID: string, taskID: string, predicate: (task: ScheduledTask, loopApprovals: JsonObject, tasks: readonly ScheduledTask[]) => boolean, patch: ScheduledTaskStatePatch | ((task: ScheduledTask) => ScheduledTaskStatePatch)) => Promise<ScheduledTaskStateResult>;
+  updateScheduledTaskStateIf: (projectID: string, taskID: string, predicate: (task: ScheduledTask, loopApprovals: JsonObject, tasks: readonly ScheduledTask[]) => boolean | Promise<boolean>, patch: ScheduledTaskStatePatch | ((task: ScheduledTask) => ScheduledTaskStatePatch)) => Promise<ScheduledTaskStateResult>;
 }
 
 export interface ScheduledWorktreeCleanup {

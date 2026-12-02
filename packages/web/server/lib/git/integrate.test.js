@@ -157,4 +157,61 @@ describe('worktree integration', () => {
     await expect(fs.stat(result.state.tempWorktreePath)).rejects.toMatchObject({ code: 'ENOENT' });
     expect(await listIntegrateStates({ repoRoot: repo })).toEqual({ states: [] });
   });
+
+  it('rejects continueIntegrate when the user aborts a second-commit conflict in a multi-commit run', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pialo-integrate-multi-'));
+    roots.push(root);
+    const repo = path.join(root, 'repo');
+    await fs.mkdir(repo);
+    process.env.PIALO_INTEGRATE_TMP_DIR = path.join(root, 'integrate-tmp');
+    git(repo, 'init', '-q', '-b', 'main');
+    git(repo, 'config', 'user.email', 'test@example.test');
+    git(repo, 'config', 'user.name', 'Test');
+    await fs.writeFile(path.join(repo, 'a.txt'), 'base-a\n');
+    await fs.writeFile(path.join(repo, 'b.txt'), 'base-b\n');
+    git(repo, 'add', '.');
+    git(repo, 'commit', '-q', '-m', 'base');
+    git(repo, 'branch', 'target');
+
+    git(repo, 'checkout', '-q', 'target');
+    await fs.writeFile(path.join(repo, 'b.txt'), 'target-b\n');
+    git(repo, 'commit', '-q', '-am', 'target edits b');
+
+    git(repo, 'checkout', '-q', '-b', 'feature', 'main');
+    await fs.writeFile(path.join(repo, 'a.txt'), 'feature-a\n');
+    git(repo, 'commit', '-q', '-am', 'commit 1 on a');
+    await fs.writeFile(path.join(repo, 'b.txt'), 'feature-b\n');
+    git(repo, 'commit', '-q', '-am', 'commit 2 on b');
+    const commits = git(repo, 'rev-list', '--reverse', 'target..feature').split('\n').filter(Boolean);
+    expect(commits).toHaveLength(2);
+    git(repo, 'checkout', '-q', 'target');
+
+    const result = await integrateWorktreeCommits({
+      repoRoot: repo,
+      sourceBranch: 'feature',
+      targetBranch: 'target',
+      commits,
+    });
+    expect(result.kind).toBe('conflict');
+    if (result.kind !== 'conflict') throw new Error('expected a conflict');
+    expect(result.state.currentCommit).toBe(commits[1]);
+    expect(result.state.conflictBaseSha).toBeTruthy();
+
+    git(result.state.tempWorktreePath, 'cherry-pick', '--abort');
+    await expect(continueIntegrate(result.state)).rejects.toThrow(
+      'Cherry-pick is not in progress and the conflict commit was not committed',
+    );
+    await abortIntegrate(result.state);
+  });
+
+  it('runNonInteractive merges buildGitEnv with GIT_EDITOR=true', async () => {
+    const { integrateGit } = await import('./integrate-git-port.js');
+    const { repo } = await createRepo();
+    const res = await integrateGit().runNonInteractive(repo, [
+      '-c',
+      'alias.envcheck=!printf "%s|%s" "$GIT_EDITOR" "$GIT_TERMINAL_PROMPT"',
+      'envcheck',
+    ]);
+    expect(res.stdout?.trim()).toBe('true|0');
+  });
 });

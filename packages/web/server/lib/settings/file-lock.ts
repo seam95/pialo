@@ -1,5 +1,7 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import crypto from 'node:crypto';
 import type fsModule from 'node:fs/promises';
+import path from 'node:path';
 import { isRecord, isString } from '../shared/object-guards.js';
 
 type LockHandle = Awaited<ReturnType<typeof fsModule.open>> & {
@@ -27,6 +29,7 @@ const isErrorWithCode = (value: unknown): value is { code: string } => (
 );
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const heldLocks = new AsyncLocalStorage<ReadonlySet<string>>();
 
 const readOwnerToken = (raw: string): string | null => {
   try {
@@ -50,6 +53,12 @@ export const withFileLock = async <Result>(
   }: FileLockDependencies & { fsPromises: LockFs },
 ): Promise<Result> => {
   if (!fsPromises) throw new TypeError('File lock requires a filesystem');
+
+  const canonicalLockPath = path.resolve(lockPath);
+  const currentHeld = heldLocks.getStore();
+  if (currentHeld?.has(canonicalLockPath)) {
+    return await task();
+  }
 
   const ownerToken = `${process.pid}-${now()}-${crypto.randomUUID()}`;
   const deadline = now() + waitMs;
@@ -81,7 +90,9 @@ export const withFileLock = async <Result>(
       acquiredStat = await handle.stat().catch(() => null);
     }
     await handle.close().catch(() => undefined);
-    return await task();
+    const nextHeld = new Set(currentHeld);
+    nextHeld.add(canonicalLockPath);
+    return await heldLocks.run(nextHeld, task);
   } finally {
     await handle.close().catch(() => undefined);
     let ownsLock = true;

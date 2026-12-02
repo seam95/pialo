@@ -614,6 +614,13 @@ export function createPiSessionManager(
     images.forgetSession(sessionId);
     stateStore.remove(sessionId);
   };
+
+  const finalizeDisposalForRelocation = async (entry: PiSessionEntry) => {
+    const { sessionId } = entry.session;
+    await dependencies.onSessionDisposed?.(sessionId, entry);
+    dependencies.toolResponses.remove(sessionId);
+    images.forgetSession(sessionId);
+  };
   const dispose = async (sessionId: string): Promise<{ disposed: true }> => {
     await lifecycle.dispose(sessionId, undefined, finalizeDisposal);
     return { disposed: true };
@@ -869,27 +876,45 @@ export function createPiSessionManager(
     destinationDirectory: string;
   }) => serializeSessionOp(input.sessionId, async () => {
     const source = path.resolve(input.sourceDirectory);
-    lifecycle.closeDirectory(source);
+    const canonicalSource = fs.existsSync(source) ? fs.realpathSync(source) : source;
+    const gatedDirectories = canonicalSource === source ? [source] : [source, canonicalSource];
+    for (const directory of gatedDirectories) {
+      lifecycle.closeDirectory(directory);
+    }
     try {
       const live = lifecycle.sessions.get(input.sessionId);
+      const hadLive = Boolean(live);
+      const liveDirectory = live?.directory ?? source;
       if (live) {
         await queue.abort(input.sessionId, false, live).catch(() => undefined);
-        const settled = await lifecycle.dispose(input.sessionId, undefined, finalizeDisposal);
+        const settled = await lifecycle.dispose(input.sessionId, undefined, finalizeDisposalForRelocation);
         if (!settled) {
           throw new PiHostError('SESSION_BUSY', `Session ${input.sessionId} did not finish tearing down before relocation`);
         }
       }
-      const moved = await disk.relocateSessionDirectory({
-        sessionId: input.sessionId,
-        sourceDirectory: source,
-        destinationDirectory: input.destinationDirectory,
-      });
+      const moved = await (async () => {
+        try {
+          return await disk.relocateSessionDirectory({
+            sessionId: input.sessionId,
+            sourceDirectory: source,
+            destinationDirectory: input.destinationDirectory,
+          });
+        } catch (error) {
+          if (error instanceof PiHostError && error.code === 'SESSION_NOT_FOUND' && hadLive) {
+            const destination = await disk.normalizeDirectory(input.destinationDirectory);
+            return { sessionId: input.sessionId, from: liveDirectory, to: destination, sessionFile: '' };
+          }
+          throw error;
+        }
+      })();
       stateStore.relocateDirectory?.(moved.sessionId, moved.to);
       await dependencies.relocateRenderLater?.(moved.sessionId, moved.to);
       dependencies.sessionDirectoryChanged?.({ sessionId: moved.sessionId, from: moved.from, to: moved.to });
       return moved;
     } finally {
-      lifecycle.reopenDirectory(source);
+      for (const directory of gatedDirectories) {
+        lifecycle.reopenDirectory(directory);
+      }
     }
   });
 

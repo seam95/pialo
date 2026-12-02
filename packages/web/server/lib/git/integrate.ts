@@ -16,11 +16,6 @@ export interface IntegrateRunOptions {
 
 const port = () => integrateGit();
 
-export interface IntegrateRunOptions {
-  sessionManager?: IntegrateSessionManager | null;
-  projectRoot?: string | null;
-}
-
 const normalizeIntegrateBranch = <Value>(value: Value, fieldName: string) => {
   const branch = String(value || '').trim();
   if (!branch) {
@@ -274,6 +269,9 @@ const normalizeIntegrateState = (state: IntegrateStateInput = {}) => ({
   targetBaseSha: state.targetBaseSha === undefined || state.targetBaseSha === null || state.targetBaseSha === ''
     ? undefined
     : normalizeIntegrateSha(state.targetBaseSha),
+  conflictBaseSha: state.conflictBaseSha === undefined || state.conflictBaseSha === null || state.conflictBaseSha === ''
+    ? undefined
+    : normalizeIntegrateSha(state.conflictBaseSha),
 });
 
 const assertNoSessionsInCheckout = async (checkoutDir: string, sessionManager?: IntegrateRunOptions['sessionManager'] | null) => {
@@ -329,6 +327,7 @@ export async function integrateWorktreeCommits(inputPlan: IntegratePlanInput = {
       const unmergedFiles = port().trimLines(unmerged.stdout);
       if (unmergedFiles.length > 0) {
         const details = await getIntegrateConflictDetails(tmpDir);
+        const conflictBaseSha = port().stdout(await port().run(tmpDir, ['rev-parse', '--verify', 'HEAD'])) || undefined;
         const state = {
           repoRoot: plan.repoRoot,
           tempWorktreePath: tmpDir,
@@ -338,6 +337,7 @@ export async function integrateWorktreeCommits(inputPlan: IntegratePlanInput = {
           remainingCommits: remaining,
           currentCommit: sha,
           targetBaseSha,
+          conflictBaseSha,
         };
         await writeIntegrateCheckoutMarker(tmpDir, {
           status: 'conflict',
@@ -447,7 +447,8 @@ export async function continueIntegrate(stateInput: IntegrateStateInput = {}, op
   } else {
     const clean = await port().run(state.tempWorktreePath, ['status', '--porcelain']);
     const headSha = port().stdout(await port().run(state.tempWorktreePath, ['rev-parse', '--verify', 'HEAD']));
-    if (port().stdout(clean) || (state.targetBaseSha && headSha === state.targetBaseSha)) {
+    const expectedBase = state.conflictBaseSha || state.targetBaseSha;
+    if (port().stdout(clean) || (expectedBase && headSha === expectedBase)) {
       throw new Error('Cherry-pick is not in progress and the conflict commit was not committed');
     }
   }
@@ -468,10 +469,12 @@ export async function continueIntegrate(stateInput: IntegrateStateInput = {}, op
     const unmerged = await port().run(state.tempWorktreePath, ['diff', '--name-only', '--diff-filter=U']);
     if (port().trimLines(unmerged.stdout).length > 0) {
       const details = await getIntegrateConflictDetails(state.tempWorktreePath);
+      const conflictBaseSha = port().stdout(await port().run(state.tempWorktreePath, ['rev-parse', '--verify', 'HEAD'])) || undefined;
       const nextState = {
         ...state,
         remainingCommits: still,
         currentCommit: sha,
+        conflictBaseSha,
       };
       await writeIntegrateCheckoutMarker(state.tempWorktreePath, {
         status: 'conflict',

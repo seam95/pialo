@@ -45,7 +45,7 @@ export const openWindowsShellTarget = async ({
     }
     child.once('error', reject);
     child.once('exit', (code) => {
-      if (code === 0) {
+      if (code === 0 || (mode === 'reveal' && code === 1)) {
         resolve();
         return;
       }

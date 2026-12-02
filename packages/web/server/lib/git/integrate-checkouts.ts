@@ -19,6 +19,7 @@ export interface IntegrateCheckoutMarker {
     remainingCommits: string[];
     currentCommit: string;
     targetBaseSha?: string | undefined;
+    conflictBaseSha?: string | undefined;
   };
   details?: {
     statusPorcelain: string;

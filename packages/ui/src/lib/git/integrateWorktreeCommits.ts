@@ -24,6 +24,7 @@ export type IntegrateInProgress = {
   remainingCommits: string[];
   currentCommit: string;
   targetBaseSha?: string;
+  conflictBaseSha?: string;
 };
 
 export type IntegrateResult =

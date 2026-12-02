@@ -15,9 +15,9 @@ timing and dispatch; the service owns the HTTP-facing contract.
   `pi-executor.ts` claims, creates or reuses sessions, watches settlement, and
   cleans Worktrees. `session-directory.ts` finds a target across project roots,
   chat roots, and persisted state.
-- `loops.ts` discovers `.agents/loops/*.md` and parses/writes frontmatter.
+- `loops.ts` discovers `.agents/loops/*.md` asynchronously (`fs.promises`) and parses/writes frontmatter.
   A loop whose name or body exceeds the shared task-text limits is skipped with
-  a warning. `events.ts` builds `pialo:scheduled-task-ran`; `worktree-bridge.ts`
+  a warning; `pi-executor.ts` checks `directoryReachability` before rescanning loop files on dispatch or claim. `events.ts` builds `pialo:scheduled-task-ran`; `worktree-bridge.ts`
   exposes the Git hooks.
 
 - `session-defaults.ts` 解析启用了会话默认设置的任务。优先使用项目默认模型，其次使用 Pi 全局默认模型。Pi 未设置全局模型时，读取旧 Pialo profile 中的默认值。Pi 设置文件读取失败时，依赖全局默认值的任务会报告错误，便于修复文件后重试。

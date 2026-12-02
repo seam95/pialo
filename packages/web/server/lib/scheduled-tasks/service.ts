@@ -63,7 +63,7 @@ const hasLoopFile = (task: ScheduledTask): task is ScheduledTask & { loopFile: s
 const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const samePath = (a: string, b: string) => a && b && path.resolve(a) === path.resolve(b);
 
-const isRepositoryLoop = (projectPath: string, loopFile: string) => discoverLoopFiles(projectPath)
+const isRepositoryLoop = async (projectPath: string, loopFile: string) => (await discoverLoopFiles(projectPath))
   .some((entry) => entry.scope === 'project' && entry.filePath === loopFile);
 
 export const createScheduledTaskService = (dependencies: ScheduledTaskServiceDependencies) => {
@@ -171,7 +171,7 @@ export const createScheduledTaskService = (dependencies: ScheduledTaskServiceDep
     if (!task) throw new PialoControlError('Task not found', 404);
     if (!hasLoopFile(task)) throw new PialoControlError('Task is not managed by a loop file', 400);
     const project = await findProjectByID(id);
-    if (id === chatsScope?.id || !discoverLoopFiles(project.path).some((entry) => entry.filePath === task.loopFile)) {
+    if (id === chatsScope?.id || !(await discoverLoopFiles(project.path)).some((entry) => entry.filePath === task.loopFile)) {
       throw new PialoControlError('Loop file not found', 404);
     }
     return { id, task };
@@ -299,7 +299,7 @@ export const createScheduledTaskService = (dependencies: ScheduledTaskServiceDep
       return result.task;
     }
     if (enabled === task.enabled) return task;
-    if (enabled && isRepositoryLoop(project.path, task.loopFile)) {
+    if (enabled && (await isRepositoryLoop(project.path, task.loopFile))) {
       throw new PialoControlError(`"${task.name}" comes from this repository. Enable it in Scheduled tasks.`, 409);
     }
     return setLoopEnabled(project.id, task.id, enabled);

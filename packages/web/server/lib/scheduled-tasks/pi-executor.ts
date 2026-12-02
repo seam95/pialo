@@ -14,6 +14,7 @@ import type {
 import type { createChatsScope } from './chats-scope.js';
 import type { ScheduledWorktreeBridge } from './worktree-bridge.js';
 import { discoverLoops, type DiscoveredLoop } from './loops.js';
+import { directoryReachability } from '../directory-reachability/index.js';
 import { readProcessInstance } from './process-instance.js';
 import { computeNextRunAt } from './schedule-clock.js';
 import { errorMessageOf } from '../pi/errors.js';
@@ -324,7 +325,11 @@ export const createScheduledTaskExecutor = (dependencies: ScheduledTaskExecutorD
     let loop: DiscoveredLoop | undefined;
     if (task.loopFile) {
       if (projectID === chatsScope?.id) return { ok: false, status: 'error', statusCode: 409, error: 'Chats tasks cannot come from loop files' };
-      const loops = discoverLoops(projectPath);
+      const reachability = await directoryReachability.check(projectPath);
+      if (reachability.state === 'unreachable') {
+        return { ok: false, skipped: true, status: 'error', task, reason: 'project-unreachable' };
+      }
+      const loops = await discoverLoops(projectPath);
       loop = loops.find((entry) => entry.filePath === task?.loopFile);
       const reconciled = await projectConfigRuntime.reconcileLoopTasks(projectID, loops);
       task = reconciled.find((entry) => entry.id === taskID) ?? null;
@@ -362,14 +367,16 @@ export const createScheduledTaskExecutor = (dependencies: ScheduledTaskExecutorD
       if (target) claim.targetSessionId = target;
       localClaims.set(claim.id, sessionId);
       const expected = task;
-      claimed = await projectConfigRuntime.updateScheduledTaskStateIf(projectID, taskID, (current, approvals, tasks) => {
+      claimed = await projectConfigRuntime.updateScheduledTaskStateIf(projectID, taskID, async (current, approvals, tasks) => {
         if (signal.aborted || getHost()?.generationId !== hostRef.generationId) return false;
         if (target && tasks.some((entry) => entry.id !== taskID && entry.state.lastStatus === 'running'
           && (entry.state.runClaim?.targetSessionId ?? entry.targetSessionId) === target)) return false;
         if (current.targetSessionId !== target || current.loopFile !== expected.loopFile || current.state.lastStatus === 'running') return false;
         if (expectedDueAt !== undefined && (!current.enabled || current.state.nextRunAt !== expectedDueAt || current.state.lastScheduledFor === expectedDueAt)) return false;
         if (!current.loopFile) return true;
-        const disk = discoverLoops(projectPath).find((entry) => entry.filePath === current.loopFile);
+        const reachability = await directoryReachability.check(projectPath);
+        if (reachability.state === 'unreachable') return false;
+        const disk = (await discoverLoops(projectPath)).find((entry) => entry.filePath === current.loopFile);
         return Boolean(current.enabled && disk?.definition?.enabled && disk.fingerprint === loop?.fingerprint
           && (disk.scope === 'user' || approvals[disk.filePath] === disk.fingerprint)
           && JSON.stringify(current.execution) === JSON.stringify(expected.execution)

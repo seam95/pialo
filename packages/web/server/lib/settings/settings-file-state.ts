@@ -64,8 +64,16 @@ export const createSettingsFileState = ({
 
   const setAsideIfDamaged = async (filePath: string, text: string): Promise<'ok' | 'missing' | 'recovered'> => {
     if (!isBlankOrNull(text)) return 'ok';
-    const confirmed = await fsPromises.readFile(filePath).then((bytes) => bytes.toString('utf8'), () => null);
-    if (confirmed !== null && !isBlankOrNull(confirmed)) {
+    let confirmed: string;
+    try {
+      confirmed = (await fsPromises.readFile(filePath)).toString('utf8');
+    } catch (error) {
+      if (isErrorWithCode(error) && error.code === 'ENOENT') {
+        return 'missing';
+      }
+      throw error;
+    }
+    if (!isBlankOrNull(confirmed)) {
       return 'recovered';
     }
     const damagedPath = `${filePath}.damaged-${damagedStamp(now())}`;
@@ -97,9 +105,14 @@ export const createSettingsFileState = ({
       return { status: 'missing', revision: emptyRevision };
     }
     if (disposition === 'recovered') {
-      const latestBytes = await fsPromises.readFile(filePath).catch(() => null);
-      if (latestBytes === null) return { status: 'missing', revision: emptyRevision };
-      text = latestBytes.toString('utf8');
+      try {
+        text = (await fsPromises.readFile(filePath)).toString('utf8');
+      } catch (error) {
+        if (isErrorWithCode(error) && error.code === 'ENOENT') {
+          return { status: 'missing', revision: emptyRevision };
+        }
+        throw error;
+      }
     }
     const revision = await revisionFor(filePath, text);
     const unchanged = contents.get(filePath) === text;

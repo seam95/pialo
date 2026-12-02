@@ -737,6 +737,18 @@ describe('git worktree topology routes', () => {
     await route({ query: { directory: '/repo' } }, failed);
     expect(failed.statusCode).toBe(500);
     expect(failed.body).toEqual({ error: 'git failed' });
+
+    const { directoryReachability } = await import('../directory-reachability/index.js');
+    const reachabilitySpy = vi.spyOn(directoryReachability, 'check').mockResolvedValueOnce({
+      state: 'unreachable',
+      detail: 'mount offline',
+    });
+    gitLibraries.getWorktrees.mockResolvedValueOnce([{ path: '/mnt/offline', branch: 'main' }]);
+    const unreachableResponse = createMockResponse();
+    await route({ query: { directory: '/mnt/offline' } }, unreachableResponse);
+    expect(unreachableResponse.body).toEqual([{ path: '/mnt/offline', branch: 'main' }]);
+    expect(gitLibraries.observeWorktreeTopology).toHaveBeenCalledTimes(1);
+    reachabilitySpy.mockRestore();
     errorSpy.mockRestore();
   });
 

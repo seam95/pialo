@@ -1515,7 +1515,10 @@ const gitStderrText = (result: GitCommandResult) => String(result?.stderr || res
 
 provideIntegrateGitPort({
   run: runGitCommand,
-  runNonInteractive: (cwd, args, options) => runGitCommand(cwd, args, { ...options, env: { ...options?.env, GIT_EDITOR: 'true' } }),
+  runNonInteractive: async (cwd, args, options) => runGitCommand(cwd, args, {
+    ...options,
+    env: { ...(await buildGitEnv(cwd)), ...options?.env, GIT_EDITOR: 'true' },
+  }),
   runOrThrow: runGitCommandOrThrow,
   ok: runGitOk,
   stdout: gitStdoutText,

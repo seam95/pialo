@@ -78,4 +78,24 @@ describe('windows-shell-open', () => {
       PIALO_OPEN_TARGET: 'C:\\Users\\Bob\\folder name',
     });
   });
+
+  it('treats exit code 1 as success in reveal mode but rejects code 1 in open mode and code 2 in reveal mode', async () => {
+    await expect(openWindowsShellTarget({
+      targetPath: 'C:\\Users\\Bob\\note.md',
+      mode: 'reveal',
+      spawn: vi.fn(() => createFakeChild(1)),
+    })).resolves.toBeUndefined();
+
+    await expect(openWindowsShellTarget({
+      targetPath: 'C:\\Users\\Bob\\note.md',
+      mode: 'reveal',
+      spawn: vi.fn(() => createFakeChild(2)),
+    })).rejects.toThrow(/code 2/);
+
+    await expect(openWindowsShellTarget({
+      targetPath: 'C:\\Users\\Bob\\note.md',
+      mode: 'open',
+      spawn: vi.fn(() => createFakeChild(1)),
+    })).rejects.toThrow(/code 1/);
+  });
 });

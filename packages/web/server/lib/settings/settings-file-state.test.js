@@ -150,4 +150,30 @@ describe('settings file state', () => {
     expect(read.status === 'ok' ? read.document : null).toEqual({ theme: 'dark' });
     expect(setAside).toEqual([]);
   });
+
+  it('does not quarantine a file when the confirmation read fails with a transient error', async () => {
+    const { root, setAside } = await setup();
+    const file = path.join(root, 'settings.json');
+    await fs.writeFile(file, '{"theme":"dark"}');
+    let reads = 0;
+    const flakyFs = {
+      ...fs,
+      readFile: async () => {
+        reads += 1;
+        if (reads === 1) return Buffer.alloc(0);
+        throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' });
+      },
+    };
+    const state = createSettingsFileState({
+      fsPromises: flakyFs,
+      path,
+      crypto,
+      now: () => Date.parse('2026-05-06T07:08:09.000Z'),
+      onSetAside: (name) => setAside.push(name),
+    });
+
+    await expect(state.read(file)).rejects.toMatchObject({ code: 'EBUSY' });
+    expect(setAside).toEqual([]);
+    expect((await fs.readdir(root))).toEqual(['settings.json']);
+  });
 });

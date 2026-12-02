@@ -130,4 +130,25 @@ describe('file lock', () => {
     })).rejects.toThrow(/busy in another process/);
     expect(unlinks).toHaveLength(1);
   });
+
+  it('allows re-entrant calls on the same lock path without deadlocking', async () => {
+    const lockPath = await createLockPath();
+    const events = [];
+
+    const result = await withFileLock(lockPath, async () => {
+      events.push('outer-start');
+      await expect(fs.stat(lockPath)).resolves.toBeTruthy();
+      const inner = await withFileLock(lockPath, async () => {
+        events.push('inner');
+        return 'inner-value';
+      }, { fsPromises: fs, waitMs: 50, pollMs: 10 });
+      await expect(fs.stat(lockPath)).resolves.toBeTruthy();
+      events.push('outer-end');
+      return inner;
+    }, { fsPromises: fs, waitMs: 50, pollMs: 10 });
+
+    expect(result).toBe('inner-value');
+    expect(events).toEqual(['outer-start', 'inner', 'outer-end']);
+    await expect(fs.stat(lockPath)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
 });

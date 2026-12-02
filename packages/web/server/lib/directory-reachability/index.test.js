@@ -56,15 +56,31 @@ describe('directory reachability cache', () => {
     expect(calls).toBe(2);
   });
 
-  it('does not cache an unreachable result', async () => {
+  it('caches unreachable results for a short unreachableTtlMs and supports disabling via unreachableTtlMs: 0', async () => {
     let calls = 0;
+    let current = 1_000;
     const runtime = createDirectoryReachabilityRuntime({
       probe: async () => { calls += 1; return { state: 'unreachable', detail: 'timed out' }; },
+      now: () => current,
+      unreachableTtlMs: 5_000,
     });
 
     await runtime.check('/mnt/offline');
     await runtime.check('/mnt/offline');
+    expect(calls).toBe(1);
+
+    current += 5_001;
+    await runtime.check('/mnt/offline');
     expect(calls).toBe(2);
+
+    let uncachedCalls = 0;
+    const uncached = createDirectoryReachabilityRuntime({
+      probe: async () => { uncachedCalls += 1; return { state: 'unreachable', detail: 'timed out' }; },
+      unreachableTtlMs: 0,
+    });
+    await uncached.check('/mnt/offline');
+    await uncached.check('/mnt/offline');
+    expect(uncachedCalls).toBe(2);
   });
 
   it('turns a thrown probe into an unreachable result', async () => {

@@ -1523,7 +1523,7 @@ export function registerGitRoutes(app: Application, {
 
       const worktrees = await getWorktrees(directory);
       if (worktrees.length > 0) {
-        void observeWorktreeTopology(directory);
+        await observeWorktreeTopologyIfReachable(directory, observeWorktreeTopology);
       }
       res.json(worktrees);
     } catch (error) {

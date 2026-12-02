@@ -259,7 +259,7 @@ model: openai/gpt-5
 Summarize.
 `);
 
-      const loops = discoverLoops(projectPath);
+      const loops = await discoverLoops(projectPath);
 
       expect(loops).toHaveLength(1);
       expect(loops[0].scope).toBe('project');
@@ -284,7 +284,7 @@ model: openai/gpt-5
 From the root.
 `);
 
-      const loops = discoverLoops(nested);
+      const loops = await discoverLoops(nested);
 
       expect(loops.map((loop) => loop.definition.name)).toEqual(['root-loop']);
       expect(loops[0].scope).toBe('project');
@@ -309,7 +309,7 @@ User scope.
     vi.spyOn(os, 'homedir').mockReturnValue(home);
 
     try {
-      const loops = discoverLoops(projectPath);
+      const loops = await discoverLoops(projectPath);
 
       expect(loops.map((loop) => loop.definition.name)).toEqual(['user-loop']);
       expect(loops[0].scope).toBe('user');
@@ -343,7 +343,7 @@ Project version.
     vi.spyOn(os, 'homedir').mockReturnValue(home);
 
     try {
-      const loops = discoverLoops(projectPath);
+      const loops = await discoverLoops(projectPath);
 
       expect(loops).toHaveLength(1);
       expect(loops[0].scope).toBe('project');
@@ -374,7 +374,7 @@ Valid.
 `);
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       try {
-        const loops = discoverLoops(projectPath);
+        const loops = await discoverLoops(projectPath);
 
         // The malformed file stays visible as a `definition: null` entry so
         // the scheduler can keep its task alive while the file is fixed.
@@ -396,7 +396,7 @@ Valid.
   it('returns an empty list when nothing exists', async () => {
     const { projectPath, cleanup } = await createProject();
     try {
-      expect(discoverLoops(projectPath)).toEqual([]);
+      expect(await discoverLoops(projectPath)).toEqual([]);
     } finally {
       await cleanup();
     }
@@ -414,7 +414,7 @@ One.
 `);
       await writeFile(path.join(projectPath, 'not-a-loop.txt'), 'ignore me', 'utf8');
 
-      const files = discoverLoopFiles(projectPath);
+      const files = await discoverLoopFiles(projectPath);
 
       expect(files).toHaveLength(1);
       expect(files[0].scope).toBe('project');

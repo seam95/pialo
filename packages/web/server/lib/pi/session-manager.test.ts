@@ -1925,4 +1925,37 @@ describe('relocating a session directory', () => {
     const original = await fixture.manager.list({ directory: fs.realpathSync(projectDir) });
     expect(original.sessions.map((session) => session.sessionId)).not.toContain(summary.sessionId);
   });
+
+  test('relocating an unsaved live session retains stateStore and closes canonical realpath', async () => {
+    const fixture = harness(authenticatedGeneration());
+    const model = firstCatalogModel();
+    const realSource = path.join(root, 'real-relocate-src');
+    const symlinkSource = path.join(root, 'link-relocate-src');
+    const destination = path.join(root, 'relocated-unsaved-dest');
+    fs.mkdirSync(realSource, { recursive: true });
+    fs.mkdirSync(destination, { recursive: true });
+    fs.symlinkSync(realSource, symlinkSource, 'dir');
+
+    const summary = await fixture.manager.create({
+      directory: symlinkSource,
+      model: { provider: model.provider, id: model.id },
+    });
+    expect(fixture.stateStore.get(summary.sessionId)?.directory).toBe(fs.realpathSync(realSource));
+    const closeSpy = vi.spyOn(fixture.lifecycle, 'closeDirectory');
+    const reopenSpy = vi.spyOn(fixture.lifecycle, 'reopenDirectory');
+
+    const moved = await fixture.manager.relocateSessionDirectory({
+      sessionId: summary.sessionId,
+      sourceDirectory: symlinkSource,
+      destinationDirectory: destination,
+    });
+
+    const canonicalDestination = fs.realpathSync(destination);
+    expect(moved.to).toBe(canonicalDestination);
+    expect(fixture.stateStore.get(summary.sessionId)?.directory).toBe(canonicalDestination);
+    expect(closeSpy).toHaveBeenCalledWith(path.resolve(symlinkSource));
+    expect(closeSpy).toHaveBeenCalledWith(fs.realpathSync(realSource));
+    expect(reopenSpy).toHaveBeenCalledWith(path.resolve(symlinkSource));
+    expect(reopenSpy).toHaveBeenCalledWith(fs.realpathSync(realSource));
+  });
 });
