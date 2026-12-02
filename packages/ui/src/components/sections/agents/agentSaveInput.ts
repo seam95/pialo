@@ -7,7 +7,7 @@ import type {
   WireModel,
 } from '@pialo/contracts';
 
-export const ALL_THINKING_LEVELS: readonly ThinkingLevel[] = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+import { ALL_THINKING_LEVELS } from '@/lib/modelEfforts';
 
 export type AgentDefinitionFileScope = 'user' | 'project';
 
@@ -24,31 +24,18 @@ export interface AgentEditorDraft {
   tools: string[] | null;
 }
 
-export const modelThinkingLevelsOf = (model: WireModel | null): readonly ThinkingLevel[] => {
-  if (model === null) return ALL_THINKING_LEVELS;
-  if (!model.reasoning) return [];
-  return model.thinkingLevels;
-};
-
-export type ThinkingClearedReason = 'unsupported-model' | 'unsupported-level' | null;
-
-export interface ThinkingForModelChange {
-  thinking: ThinkingLevel | null;
-  clearedReason: ThinkingClearedReason;
-}
+export const modelThinkingLevelsOf = (model: WireModel | null): readonly ThinkingLevel[] => (
+  model === null ? ALL_THINKING_LEVELS : model.thinkingLevels
+);
 
 export const resolveThinkingForModelChange = (
   current: ThinkingLevel | null,
   nextModel: WireModel | null,
-): ThinkingForModelChange => {
-  const levels = modelThinkingLevelsOf(nextModel);
-  if (nextModel !== null && levels.length === 0) {
-    return { thinking: null, clearedReason: current !== null ? 'unsupported-model' : null };
-  }
-  if (current !== null && !levels.includes(current)) {
-    return { thinking: null, clearedReason: 'unsupported-level' };
-  }
-  return { thinking: current, clearedReason: null };
+): { thinking: ThinkingLevel | null; cleared: boolean } => {
+  if (current === null) return { thinking: null, cleared: false };
+  return modelThinkingLevelsOf(nextModel).some((level) => level === current)
+    ? { thinking: current, cleared: false }
+    : { thinking: null, cleared: true };
 };
 
 export const agentEditorTargetOf = (

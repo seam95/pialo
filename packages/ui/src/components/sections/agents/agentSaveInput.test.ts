@@ -2,8 +2,8 @@ import { describe, expect, test } from 'bun:test';
 
 import type { AgentDefinition, WireModel } from '@pialo/contracts';
 
+import { ALL_THINKING_LEVELS } from '@/lib/modelEfforts';
 import {
-  ALL_THINKING_LEVELS,
   agentEditorTargetOf,
   agentRemoveInputOf,
   agentSaveInputOf,
@@ -159,17 +159,21 @@ describe('thinking level helpers', () => {
     thinkingLevels: ['off'],
   };
 
-  test('lists all levels when model is inherited or unknown, model levels for reasoning models, and none for non-reasoning models', () => {
+  test('lists every level while the model is inherited, and the levels the model reports otherwise', () => {
     expect(modelThinkingLevelsOf(null)).toEqual(ALL_THINKING_LEVELS);
     expect(modelThinkingLevelsOf(reasoningModel)).toEqual(['off', 'low', 'medium', 'high']);
-    expect(modelThinkingLevelsOf(plainModel)).toEqual([]);
+    expect(modelThinkingLevelsOf(plainModel)).toEqual(['off']);
   });
 
   test('keeps supported levels and resets unsupported ones when switching models', () => {
-    expect(resolveThinkingForModelChange('high', reasoningModel)).toEqual({ thinking: 'high', clearedReason: null });
-    expect(resolveThinkingForModelChange('xhigh', reasoningModel)).toEqual({ thinking: null, clearedReason: 'unsupported-level' });
-    expect(resolveThinkingForModelChange('medium', plainModel)).toEqual({ thinking: null, clearedReason: 'unsupported-model' });
-    expect(resolveThinkingForModelChange(null, plainModel)).toEqual({ thinking: null, clearedReason: null });
-    expect(resolveThinkingForModelChange('xhigh', null)).toEqual({ thinking: 'xhigh', clearedReason: null });
+    expect(resolveThinkingForModelChange('high', reasoningModel)).toEqual({ thinking: 'high', cleared: false });
+    expect(resolveThinkingForModelChange('xhigh', reasoningModel)).toEqual({ thinking: null, cleared: true });
+    expect(resolveThinkingForModelChange('medium', plainModel)).toEqual({ thinking: null, cleared: true });
+    expect(resolveThinkingForModelChange(null, plainModel)).toEqual({ thinking: null, cleared: false });
+    expect(resolveThinkingForModelChange('xhigh', null)).toEqual({ thinking: 'xhigh', cleared: false });
+  });
+
+  test('keeps off on a model without reasoning, because the host runs it as off', () => {
+    expect(resolveThinkingForModelChange('off', plainModel)).toEqual({ thinking: 'off', cleared: false });
   });
 });

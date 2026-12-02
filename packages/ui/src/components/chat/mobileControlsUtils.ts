@@ -1,5 +1,7 @@
 import { getProviderModelDisplayName, type DisplayProvider } from '@/lib/modelDisplay';
 
+export { formatEffortLabel } from '@/lib/modelEfforts';
+
 export type MobileControlsPanel = 'model' | 'variant' | null;
 
 export const getModelDisplayName = (
@@ -29,13 +31,3 @@ export const getEffortTone = (variant?: string): EffortTone => {
 
 export const getEffortToneClass = (variant?: string) => EFFORT_TONE_CLASS[getEffortTone(variant)];
 
-export const formatEffortLabel = (variant?: string) => {
-    if (!variant || variant.trim().length === 0) {
-        return 'Default';
-    }
-    const trimmed = variant.trim();
-    if (/^\d+(\.\d+)?$/.test(trimmed)) {
-        return trimmed;
-    }
-    return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
-};

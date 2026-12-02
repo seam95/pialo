@@ -7,7 +7,6 @@ import type {
   WireModel,
 } from '@pialo/contracts';
 
-import { formatEffortLabel } from '@/components/chat/mobileControlsUtils';
 import { Button } from '@/components/ui/button';
 import { useConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -36,8 +35,8 @@ import {
 import type { AgentDefinitionRemoveOutcome, AgentDefinitionSaveOutcome } from '@/hooks/useAgentDefinitions';
 import { usePiModelsCatalog } from '@/hooks/usePiModelsCatalog';
 import { useI18n } from '@/lib/i18n';
+import { ALL_THINKING_LEVELS, formatEffortLabel } from '@/lib/modelEfforts';
 import {
-  ALL_THINKING_LEVELS,
   agentRemoveInputOf,
   agentSaveInputOf,
   modelThinkingLevelsOf,
@@ -117,10 +116,8 @@ export const AgentEditorDialog: React.FC<AgentEditorDialogProps> = ({
     : catalog.models.find((entry) => `${entry.provider}/${entry.id}` === model) ?? null;
   const modelKnown = model === INHERIT_MODEL || selectedCatalogModel !== null;
   const availableThinkingLevels = modelThinkingLevelsOf(selectedCatalogModel);
-  const modelSupportsThinking = selectedCatalogModel === null || availableThinkingLevels.length > 0;
   const thinkingKnown = thinking === null
-    || (modelSupportsThinking && availableThinkingLevels.some((level) => level === thinking));
-  const thinkingDisabled = !modelSupportsThinking && thinking === null;
+    || availableThinkingLevels.some((level) => level === thinking);
   const keepsAdvancedFields = source !== null && source.maxTurns !== undefined;
   const modelNotice = catalog.error
     ? t('settings.agents.editor.modelsFailed')
@@ -158,14 +155,9 @@ export const AgentEditorDialog: React.FC<AgentEditorDialogProps> = ({
       : catalog.models.find((entry) => `${entry.provider}/${entry.id}` === nextModel) ?? null;
     const resolved = resolveThinkingForModelChange(thinking, nextCatalogModel);
     setThinking(resolved.thinking);
-    if (resolved.clearedReason !== null && thinking !== null) {
-      const level = formatEffortLabel(thinking);
-      setThinkingResetNotice(t(resolved.clearedReason === 'unsupported-model'
-        ? 'settings.agents.editor.thinkingClearedUnsupportedModel'
-        : 'settings.agents.editor.thinkingClearedUnsupportedLevel', { level }));
-    } else {
-      setThinkingResetNotice(null);
-    }
+    setThinkingResetNotice(resolved.cleared && thinking !== null
+      ? t('settings.agents.editor.thinkingClearedUnsupportedLevel', { level: formatEffortLabel(thinking) })
+      : null);
   };
 
   const toggleTool = (tool: string, checked: boolean): void => {
@@ -323,7 +315,6 @@ export const AgentEditorDialog: React.FC<AgentEditorDialogProps> = ({
               >
                 <Select
                   value={thinking ?? INHERIT_THINKING}
-                  disabled={thinkingDisabled}
                   onValueChange={(value: string) => {
                     setThinking(thinkingLevelOf(value));
                     setThinkingResetNotice(null);
@@ -331,11 +322,9 @@ export const AgentEditorDialog: React.FC<AgentEditorDialogProps> = ({
                 >
                   <SelectTrigger className="w-full" aria-label={t('settings.agents.editor.thinking')}>
                     <SelectValue>
-                      {thinkingDisabled
-                        ? t('settings.agents.editor.thinkingUnsupported')
-                        : thinking === null
-                          ? t('settings.agents.editor.thinkingInherit')
-                          : formatEffortLabel(thinking)}
+                      {thinking === null
+                        ? t('settings.agents.editor.thinkingInherit')
+                        : formatEffortLabel(thinking)}
                     </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
