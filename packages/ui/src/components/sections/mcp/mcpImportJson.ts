@@ -7,9 +7,12 @@ export interface McpJsonCandidate {
   target: string;
   risk: Array<'credentials' | 'value-commands' | 'plain-http'>;
   disabled: boolean;
+  needsName: boolean;
 }
 
 const CREDENTIAL_KEY = /(authorization|api[_-]?key|token|secret|password|credential)/i;
+const ENV_REFERENCE = /\$\{[^}]+\}|\$[A-Za-z_][A-Za-z0-9_]*/;
+const SERVER_TYPE = new Set(['local', 'stdio', 'remote', 'http', 'sse', 'streamable-http']);
 
 const isRecord = (value: WireJson): value is Record<string, WireJson> => (
   value !== null && Object.prototype.toString.call(value) === '[object Object]'
@@ -17,19 +20,26 @@ const isRecord = (value: WireJson): value is Record<string, WireJson> => (
 
 const isString = (value: WireJson): value is string => Object.prototype.toString.call(value) === '[object String]';
 
+const isServerConfig = (value: Record<string, WireJson>): boolean => (
+  isString(value.command) || Array.isArray(value.command) || isString(value.url)
+);
+
+const isHardcodedCredential = (key: string, value: string): boolean => (
+  CREDENTIAL_KEY.test(key) && value.trim().length > 0 && !ENV_REFERENCE.test(value)
+);
+
 function normalizeEntry(name: string, raw: Record<string, WireJson>): McpJsonCandidate {
   const config: Record<string, WireJson> = { ...raw };
   if (Array.isArray(raw.command)) {
     const parts = raw.command.filter(isString);
     config.command = parts[0] ?? '';
     if (parts.length > 1) config.args = parts.slice(1);
-    delete config.type;
   }
   if (isRecord(raw.environment)) {
     config.env = raw.environment;
     delete config.environment;
   }
-  if (raw.type === 'remote' || raw.type === 'http') delete config.type;
+  if (isString(raw.type) && SERVER_TYPE.has(raw.type)) delete config.type;
   if (raw.disabled === true || raw.enabled === false) {
     config.enabled = false;
     delete config.disabled;
@@ -43,7 +53,9 @@ function normalizeEntry(name: string, raw: Record<string, WireJson>): McpJsonCan
       if (isString(value)) values.push([entryKey, value]);
     }
   }
-  if (values.some(([key, value]) => CREDENTIAL_KEY.test(key) || /bearer\s+/i.test(value))) risk.push('credentials');
+  if (values.some(([key, value]) => isHardcodedCredential(key, value) || /bearer\s+(?!\$)/i.test(value))) {
+    risk.push('credentials');
+  }
   if (values.some(([, value]) => value.startsWith('!'))) risk.push('value-commands');
   if (isString(config.url) && /^http:\/\//i.test(config.url)) {
     try {
@@ -57,7 +69,15 @@ function normalizeEntry(name: string, raw: Record<string, WireJson>): McpJsonCan
   const target = isString(config.url)
     ? config.url
     : [isString(config.command) ? config.command : '', ...(Array.isArray(config.args) ? config.args.filter(isString).slice(0, 4) : [])].filter(Boolean).join(' ');
-  return { name, config, transport, target, risk, disabled: config.enabled === false };
+  return {
+    name,
+    config,
+    transport,
+    target,
+    risk,
+    disabled: config.enabled === false,
+    needsName: name.trim().length === 0,
+  };
 }
 
 export function parseMcpJson(text: string): McpJsonCandidate[] {
@@ -72,15 +92,13 @@ export function parseMcpJson(text: string): McpJsonCandidate[] {
       break;
     }
   }
-  if (entries === null && (isString(parsed.command) || isString(parsed.url))) {
-    const name = isString(parsed.name) ? parsed.name : 'pasted-server';
+  if (entries === null && isServerConfig(parsed)) {
+    const name = isString(parsed.name) ? parsed.name.trim() : '';
     entries = { [name]: parsed };
   }
   if (entries === null) {
     const values = Object.values(parsed);
-    if (values.length > 0 && values.every((value) => (
-      isRecord(value) && (isString(value.command) || isString(value.url))
-    ))) {
+    if (values.length > 0 && values.every((value) => isRecord(value) && isServerConfig(value))) {
       entries = parsed;
     }
   }
@@ -88,9 +106,18 @@ export function parseMcpJson(text: string): McpJsonCandidate[] {
   const candidates: McpJsonCandidate[] = [];
   for (const [name, raw] of Object.entries(entries)) {
     if (!isRecord(raw)) continue;
-    const candidate = normalizeEntry(name, raw);
-    if (!isString(candidate.config.command) && !isString(candidate.config.url)) continue;
-    candidates.push(candidate);
+    candidates.push(normalizeEntry(name, raw));
   }
   return candidates;
+}
+
+export function mcpJsonTextOf(configs: ReadonlyArray<{ name: string; config: WireJson }>, wrapped: boolean): string {
+  if (!wrapped) return JSON.stringify(configs[0]?.config ?? {}, null, 2);
+  const servers: Record<string, WireJson> = {};
+  for (const entry of configs) servers[entry.name] = entry.config;
+  return JSON.stringify({ mcpServers: servers }, null, 2);
+}
+
+export function formatMcpJsonText(text: string): string {
+  return JSON.stringify(JSON.parse(text), null, 2);
 }

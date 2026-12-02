@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { parseMcpJson } from '../mcpImportJson';
+import { formatMcpJsonText, mcpJsonTextOf, parseMcpJson } from '../mcpImportJson';
 
 describe('MCP JSON import preview', () => {
   test('reads mcpServers, servers and a bare map', () => {
@@ -19,18 +19,57 @@ describe('MCP JSON import preview', () => {
     }));
     expect(opencode[0]?.config.command).toBe('node');
     expect(opencode[0]?.config.args).toEqual(['server.mjs']);
+    expect(opencode[0]?.config.type).toBeUndefined();
     expect(opencode[0]?.risk).toContain('value-commands');
   });
 
-  test('flags credentials and plain HTTP, and rejects invalid input', () => {
+  test('marks an object without a name as needing one', () => {
+    const [candidate] = parseMcpJson(JSON.stringify({ command: 'uvx', args: ['tool'] }));
+    expect(candidate?.name).toBe('');
+    expect(candidate?.needsName).toBe(true);
+    expect(candidate?.config).toEqual({ command: 'uvx', args: ['tool'] });
+  });
+
+  test('flags hardcoded credentials and plain HTTP, but not environment references', () => {
     const candidate = parseMcpJson(JSON.stringify({
       mcpServers: { web: { url: 'http://example.com/mcp', headers: { Authorization: 'Bearer x' } } },
     }))[0];
     expect(candidate?.transport).toBe('http');
     expect(candidate?.risk).toContain('credentials');
     expect(candidate?.risk).toContain('plain-http');
+
+    const referenced = parseMcpJson(JSON.stringify({
+      mcpServers: {
+        web: { url: 'https://example.com/mcp', headers: { Authorization: 'Bearer ${DOCS_TOKEN}' } },
+      },
+    }))[0];
+    expect(referenced?.risk).not.toContain('credentials');
+
     expect(() => parseMcpJson('{')).toThrow();
     expect(() => parseMcpJson('[]')).toThrow();
     expect(() => parseMcpJson('{}')).toThrow();
+  });
+
+  test('keeps an override-only entry for the editor', () => {
+    const [candidate] = parseMcpJson(JSON.stringify({ mcpServers: { docs: { env: { TOKEN: 'p' } } } }));
+    expect(candidate?.config).toEqual({ env: { TOKEN: 'p' } });
+    expect(candidate?.transport).toBe('stdio');
+  });
+});
+
+describe('MCP JSON text', () => {
+  test('wraps entries in mcpServers or writes one bare config', () => {
+    const entries = [
+      { name: 'alpha', config: { command: 'npx', args: ['-y', 'alpha'] } },
+      { name: 'beta', config: { url: 'https://beta.example/mcp' } },
+    ];
+    expect(JSON.parse(mcpJsonTextOf(entries, true))).toEqual({ mcpServers: Object.fromEntries(entries.map((entry) => [entry.name, entry.config])) });
+    expect(JSON.parse(mcpJsonTextOf([entries[0]], false))).toEqual(entries[0].config);
+    expect(JSON.parse(mcpJsonTextOf([], false))).toEqual({});
+  });
+
+  test('formats valid JSON and rejects invalid JSON', () => {
+    expect(formatMcpJsonText('{"a":1}')).toBe('{\n  "a": 1\n}');
+    expect(() => formatMcpJsonText('{')).toThrow();
   });
 });
