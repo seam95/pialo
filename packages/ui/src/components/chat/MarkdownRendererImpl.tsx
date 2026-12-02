@@ -320,11 +320,11 @@ export function MarkdownContent({
   const firstNewIndex = committedBlockCount.current ?? 0;
   const syntaxVars = React.useMemo(() => getMarkdownSyntaxVars(theme), [theme]);
   const renderedContent = React.useMemo(() => prepareMathMarkdown(content), [content]);
-  const fencedContent = React.useMemo(
-    () => (variant === 'assistant' && !purpose ? fenceUiBlocks(renderedContent) : renderedContent),
-    [purpose, renderedContent, variant],
-  );
-  useProgramCheck(variant === 'assistant' ? content : '');
+  const programCheckVersion = useProgramCheck(variant === 'assistant' ? content : '');
+  const fencedContent = React.useMemo(() => {
+    void programCheckVersion;
+    return variant === 'assistant' && !purpose ? fenceUiBlocks(renderedContent) : renderedContent;
+  }, [programCheckVersion, purpose, renderedContent, variant]);
   const ownedPopup = useMarkdownRendererToolPopup();
   const showPopup = purpose ? onShowPopup : onShowPopup ?? ownedPopup.onShowPopup;
   const arrival = React.useRef<BlockArrival>({ active: false, firstNewIndex: 0 });

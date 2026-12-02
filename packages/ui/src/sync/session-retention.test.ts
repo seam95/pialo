@@ -208,7 +208,7 @@ describe('retention by active-use days', () => {
     const second = recordSessionRetentionUse(base + day, 30);
     expect(second.runs).toEqual([base, base + day]);
     const third = recordSessionRetentionUse(base + 6 * day, 30);
-    expect(third.absences).toEqual([{ start: base + day, end: base + 6 * day }]);
+    expect(third.absences).toEqual([{ start: base + 2 * day, end: base + 6 * day }]);
   });
 
   test('the cutoff is the run the configured number of active days back', () => {
@@ -229,7 +229,7 @@ describe('retention by active-use days', () => {
     }));
     const usage = recordSessionRetentionUse(base, 10);
     expect(usage.runs).toEqual([base - 40 * day, base]);
-    expect(usage.absences).toEqual([{ start: base - 40 * day, end: base }]);
+    expect(usage.absences).toEqual([{ start: base - 39 * day, end: base }]);
     expect(JSON.parse(localStorage.getItem(SESSION_RETENTION_USAGE_KEY) ?? '{}')).toEqual(usage);
   });
 
@@ -250,5 +250,22 @@ describe('retention by active-use days', () => {
       currentSessionId: null, cutoffDays: 30, activeSessionIds: new Set(), now: base,
       cutoffTime: base - 50 * day,
     })).toEqual(['gone']);
+  });
+
+  test('force cleanup accounts for current unrecorded offline gap in cutoff calculation', async () => {
+    const gapCutoffNow = Date.now();
+    const lastRun = gapCutoffNow - 10 * day;
+    localStorage.setItem(SESSION_RETENTION_USAGE_KEY, JSON.stringify({
+      runs: [lastRun],
+      absences: [],
+    }));
+    // Kept session is 35 days old, inside 30 active days + 9d offline gap (= 39d).
+    const keptByGap = session('kept-gap', { time: { created: gapCutoffNow - 35 * day, updated: gapCutoffNow - 35 * day } });
+    seed([keptByGap]);
+    const archive = spyOn(sessionActions, 'archiveSession').mockResolvedValue(true);
+
+    const res = await runSessionRetentionCleanup({ force: true });
+    expect(res.skippedReason).toBe('no-candidates');
+    expect(archive).not.toHaveBeenCalled();
   });
 });

@@ -81,7 +81,7 @@ export function recordSessionRetentionUse(now: number = Date.now(), cutoffDays =
   const lastRun = stored.runs[stored.runs.length - 1];
   const added: SessionRetentionUsage = {
     runs: [now],
-    absences: lastRun !== undefined && now - lastRun > DAY_MS ? [{ start: lastRun, end: now }] : [],
+    absences: lastRun !== undefined && now - lastRun > DAY_MS ? [{ start: lastRun + DAY_MS, end: now }] : [],
   };
   const merged = mergeUsage(stored, added);
   const cutoff = sessionRetentionCutoffTime({ usage: merged, cutoffDays, now });
@@ -175,9 +175,16 @@ export async function runSessionRetentionCleanup({ force = false } = {}): Promis
     if (useGlobalSessionsStore.getState().status !== 'ready') {
       throw new Error('Session retention requires a complete session list');
     }
-    const usage = force
-      ? readSessionRetentionUsage()
-      : recordSessionRetentionUse(now, settings.autoDeleteAfterDays);
+    const usage = (() => {
+      if (!force) {
+        return recordSessionRetentionUse(now, settings.autoDeleteAfterDays);
+      }
+      const stored = readSessionRetentionUsage();
+      const lastRun = stored.runs[stored.runs.length - 1];
+      return lastRun !== undefined && now - lastRun > DAY_MS
+        ? mergeUsage(stored, { runs: [], absences: [{ start: lastRun + DAY_MS, end: now }] })
+        : stored;
+    })();
     const cutoffTime = sessionRetentionCutoffTime({ usage, cutoffDays: settings.autoDeleteAfterDays, now });
     const candidateIds = buildSessionRetentionCandidates({
       sessions: [...useGlobalSessionsStore.getState().entityById.values()],

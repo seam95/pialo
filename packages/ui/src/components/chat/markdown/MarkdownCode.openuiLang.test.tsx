@@ -42,3 +42,12 @@ test('an image export draws an openui-lang fence as a block', async () => {
   expect(node.querySelector('[data-tr-ui-block]')).not.toBe(null);
   expect(node.querySelector('[data-streamdown="code-block"]')).toBe(null);
 }, 30000);
+
+test('a prompt image export keeps openui-lang as source code instead of rendering a block', async () => {
+  const node = await renderMarkdownForExport(
+    '```openui-lang\nroot = Stack([items])\nitems = Table(["a", "b"], [["1", "2"]])\n```',
+    { purpose: 'image', prompt: true },
+  );
+  expect(node.querySelector('[data-tr-ui-block]')).toBe(null);
+  expect(node.textContent).toContain('root = Stack([items])');
+}, 30000);

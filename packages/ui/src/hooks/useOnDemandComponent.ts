@@ -11,21 +11,28 @@ export function useOnDemandComponent<Props extends object>(
   onFailureRef.current = onFailure;
   const loadRef = React.useRef(load);
   loadRef.current = load;
-  const loadingRef = React.useRef(false);
+  const inFlightRef = React.useRef<Promise<React.ComponentType<Props>> | null>(null);
 
   React.useEffect(() => {
-    if (!needed || component || loadingRef.current) {
+    if (!needed || component) {
       return;
     }
-    loadingRef.current = true;
     let cancelled = false;
-    importWithChunkRecovery(() => loadRef.current()).then(
+    let promise = inFlightRef.current;
+    if (!promise) {
+      const started = importWithChunkRecovery(() => loadRef.current()).finally(() => {
+        if (inFlightRef.current === started) {
+          inFlightRef.current = null;
+        }
+      });
+      inFlightRef.current = started;
+      promise = started;
+    }
+    promise.then(
       (loaded) => {
-        loadingRef.current = false;
         if (!cancelled) setComponent(() => loaded);
       },
       (error) => {
-        loadingRef.current = false;
         console.error('[on-demand] failed to load component', error);
         if (!cancelled) onFailureRef.current();
       },

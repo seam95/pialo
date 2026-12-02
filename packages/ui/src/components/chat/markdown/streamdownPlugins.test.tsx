@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { Window } from 'happy-dom';
 import { Streamdown } from 'streamdown';
 import { getMarkdownCjk, getMarkdownProcessingOptions, markdownMath, remarkLiteralText } from './streamdownPlugins';
+import { bracketMathBlocks, collapseBlankLinesInBracketMath } from './mathBlocks';
 import { prepareUserMarkdownContent } from '../message/parts/userTextPartContent';
 import { prepareMathMarkdown } from './remarkMathCompatibility';
 
@@ -328,5 +329,20 @@ describe('literal text a person typed', () => {
     const result = renderTyped(prepareUserMarkdownContent({ textContent: 'C:\\x\\.y\n\n    a\\.b', skillNames: new Set() }));
     expect(result.querySelector('pre code, code')?.textContent?.trim()).toBe('a\\.b');
     expect(result.textContent).toContain('C:\\x\\.y');
+  });
+
+  test('skips bracket math inside backtick and tilde fences and forbids cross-fence pairing', () => {
+    const insideBackticks = '```md\n\\[\n\nx+y\n\n\\]\n```';
+    expect(bracketMathBlocks(insideBackticks)).toEqual([]);
+    expect(collapseBlankLinesInBracketMath(insideBackticks)).toBe(insideBackticks);
+
+    const insideTildes = '~~~\n\\[\n\na+b\n\n\\]\n~~~';
+    expect(bracketMathBlocks(insideTildes)).toEqual([]);
+
+    const nestedFence = '````md\n```js\n\\[\n\nx\n\n\\]\n```\n````';
+    expect(bracketMathBlocks(nestedFence)).toEqual([]);
+
+    const crossFence = '\\[\na\n\n```js\n\\]\n```\n\nAfter\n\\]';
+    expect(bracketMathBlocks(crossFence)).toEqual([]);
   });
 });

@@ -115,3 +115,31 @@ test('reports a failed load and tries again on the next open', () => withDom(asy
     console.error = originalConsoleError;
   }
 }));
+
+test('reattaches to an in-flight load across StrictMode remounts', () => withDom(async () => {
+  const { useOnDemandComponent } = await import('./useOnDemandComponent');
+  const { calls, load } = createLoader();
+  const Host: React.FC<{ needed: boolean }> = ({ needed }) => {
+    const Component = useOnDemandComponent(needed, load, () => {});
+    return Component ? <Component label="strict" /> : null;
+  };
+
+  const { createRoot } = await import('react-dom/client');
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  await act(async () => {
+    root.render(
+      <React.StrictMode>
+        <Host needed />
+      </React.StrictMode>,
+    );
+  });
+  expect(calls.length).toBe(1);
+
+  await act(async () => {
+    calls[0].resolve();
+    await calls[0].promise;
+  });
+  expect(container.querySelector('[data-loaded]')?.textContent).toBe('strict');
+  await act(async () => root.unmount());
+}));

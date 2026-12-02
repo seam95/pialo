@@ -94,28 +94,106 @@ function fontFamiliesIn(root: Element): Set<string> {
   return families;
 }
 
-function collectFontFaceRules(rules: CSSRuleList, families: ReadonlySet<string>, into: string[], seen: Set<string>): void {
+interface CollectedFaceRule {
+  cssText: string;
+  baseUrl: string;
+}
+
+const inlinedFontUrlCache = new Map<string, string>();
+
+const mimeTypeForFontUrl = (url: string, contentType: string | null): string => {
+  const headerMime = contentType?.split(';')[0]?.trim();
+  if (headerMime && headerMime !== 'application/octet-stream') {
+    return headerMime;
+  }
+  const cleanUrl = url.split('?')[0]?.split('#')[0]?.toLowerCase() ?? '';
+  if (cleanUrl.endsWith('.woff2')) return 'font/woff2';
+  if (cleanUrl.endsWith('.woff')) return 'font/woff';
+  if (cleanUrl.endsWith('.ttf')) return 'font/ttf';
+  if (cleanUrl.endsWith('.otf')) return 'font/otf';
+  return 'application/octet-stream';
+};
+
+const bytesToBase64 = (bytes: Uint8Array): string => {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+};
+
+async function inlineFontAssetUrl(rawUrl: string, baseUrl: string, signal?: AbortSignal): Promise<string | null> {
+  if (/^data:/i.test(rawUrl)) return null;
+  let resolved: string;
+  try {
+    resolved = new URL(rawUrl, baseUrl).href;
+  } catch {
+    return null;
+  }
+  const cached = inlinedFontUrlCache.get(resolved);
+  if (cached) return cached;
+  if (typeof fetch !== 'function') return null;
+  try {
+    const response = await fetch(resolved, { signal });
+    if (!response.ok) return null;
+    const buffer = await response.arrayBuffer();
+    if (buffer.byteLength === 0) return null;
+    const mime = mimeTypeForFontUrl(resolved, response.headers.get('content-type'));
+    const dataUri = `data:${mime};base64,${bytesToBase64(new Uint8Array(buffer))}`;
+    inlinedFontUrlCache.set(resolved, dataUri);
+    return dataUri;
+  } catch {
+    return null;
+  }
+}
+
+async function inlineRuleFontUrls(rule: CollectedFaceRule, signal?: AbortSignal): Promise<string> {
+  const matches = Array.from(rule.cssText.matchAll(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g));
+  if (matches.length === 0) return rule.cssText;
+  const replacements = new Map<string, string>();
+  await Promise.all(matches.map(async (match) => {
+    const rawUrl = match[2]?.trim();
+    if (!rawUrl || replacements.has(rawUrl)) return;
+    const dataUri = await inlineFontAssetUrl(rawUrl, rule.baseUrl, signal);
+    if (dataUri) replacements.set(rawUrl, dataUri);
+  }));
+  if (replacements.size === 0) return rule.cssText;
+  return rule.cssText.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g, (full, _quote, rawUrl: string) => {
+    const dataUri = replacements.get(rawUrl.trim());
+    return dataUri ? `url("${dataUri}")` : full;
+  });
+}
+
+function collectFontFaceRules(
+  rules: CSSRuleList,
+  families: ReadonlySet<string>,
+  into: CollectedFaceRule[],
+  seen: Set<string>,
+  baseUrl: string,
+): void {
   for (const rule of Array.from(rules)) {
     if (typeof CSSFontFaceRule !== 'undefined' && rule instanceof CSSFontFaceRule) {
       const family = rule.style.getPropertyValue('font-family').trim().replace(/^['"]|['"]$/g, '');
       if (!families.has(family) || seen.has(rule.cssText)) continue;
       seen.add(rule.cssText);
-      into.push(rule.cssText);
+      into.push({ cssText: rule.cssText, baseUrl });
       continue;
     }
     if (typeof CSSGroupingRule === 'undefined' || !(rule instanceof CSSGroupingRule)) continue;
     try {
-      collectFontFaceRules(rule.cssRules, families, into, seen);
+      collectFontFaceRules(rule.cssRules, families, into, seen, baseUrl);
     } catch {
       continue;
     }
   }
 }
 
-export function inlineActiveWebFontRules(root: Element): string {
-  if (typeof document === 'undefined') return '';
+function collectActiveWebFontRuleEntries(root: Element): CollectedFaceRule[] {
+  if (typeof document === 'undefined') return [];
+  const docBase = document.baseURI || 'http://localhost/';
   const families = fontFamiliesIn(root);
-  const rules: string[] = [];
+  const rules: CollectedFaceRule[] = [];
   const seen = new Set<string>();
   const covered = new Set<string>();
   for (const sheet of Array.from(document.styleSheets)) {
@@ -125,11 +203,11 @@ export function inlineActiveWebFontRules(root: Element): string {
     } catch {
       continue;
     }
-    collectFontFaceRules(cssRules, families, rules, seen);
+    collectFontFaceRules(cssRules, families, rules, seen, sheet.href || docBase);
   }
   for (const rule of rules) {
-    const family = /font-family:\s*['"]?([^;'"]+)/i.exec(rule)?.[1]?.trim();
-    const weight = /font-weight:\s*([^;]+)/i.exec(rule)?.[1]?.trim();
+    const family = /font-family:\s*['"]?([^;'"]+)/i.exec(rule.cssText)?.[1]?.trim();
+    const weight = /font-weight:\s*([^;]+)/i.exec(rule.cssText)?.[1]?.trim();
     if (family) covered.add(`${family}:${weight ?? '400'}`);
   }
   for (const face of loadedFaceRules.values()) {
@@ -137,9 +215,13 @@ export function inlineActiveWebFontRules(root: Element): string {
     const css = `@font-face { font-family: "${face.family}"; src: url("${face.url}") format("woff2"); font-weight: ${face.weight}; font-style: normal; }`;
     if (seen.has(css)) continue;
     seen.add(css);
-    rules.push(css);
+    rules.push({ cssText: css, baseUrl: docBase });
   }
-  return rules.join('\n');
+  return rules;
+}
+
+export function inlineActiveWebFontRules(root: Element): string {
+  return collectActiveWebFontRuleEntries(root).map((rule) => rule.cssText).join('\n');
 }
 
 async function waitForWebFonts(): Promise<void> {
@@ -152,10 +234,28 @@ export async function prepareExportFontCss(
   root: Element,
   { timeoutMs = MESSAGE_IMAGE_EXPORT_FONT_TIMEOUT_MS, signal }: { timeoutMs?: number; signal?: AbortSignal } = {},
 ): Promise<string> {
-  const outcome = await withAbortDeadline(
-    waitForWebFonts().then(() => inlineActiveWebFontRules(root)),
-    '',
-    { timeoutMs, signal },
-  );
-  return outcome.status === 'aborted' ? '' : outcome.value;
+  const fetchController = new AbortController();
+  const onAbort = () => fetchController.abort();
+  signal?.addEventListener('abort', onAbort, { once: true });
+  const fetchTimeoutMs = Number.isFinite(timeoutMs) && timeoutMs > 0
+    ? Math.max(50, Math.floor(timeoutMs * 0.7))
+    : null;
+  const timeoutId = fetchTimeoutMs !== null
+    ? setTimeout(() => fetchController.abort(), fetchTimeoutMs)
+    : null;
+  try {
+    const outcome = await withAbortDeadline(
+      waitForWebFonts().then(async () => {
+        const entries = collectActiveWebFontRuleEntries(root);
+        const inlined = await Promise.all(entries.map((entry) => inlineRuleFontUrls(entry, fetchController.signal)));
+        return inlined.join('\n');
+      }),
+      '',
+      { timeoutMs, signal },
+    );
+    return outcome.status === 'aborted' ? '' : outcome.value;
+  } finally {
+    if (timeoutId !== null) clearTimeout(timeoutId);
+    signal?.removeEventListener('abort', onAbort);
+  }
 }

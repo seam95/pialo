@@ -5,8 +5,8 @@ import { isLiteralFence } from '../uiBlocks/taggedBlocks'
 import { useReplyUiBlockComponent, useUiBlockComponent } from '../uiBlocks/useUiBlockComponent'
 
 export function MarkdownUiBlock(props: CustomRendererProps) {
-  const { purpose } = useMarkdownPresentation()
-  if (isLiteralFence(props.meta)) return <pre dir="ltr"><code>{props.code}</code></pre>
+  const { purpose, uiBlocks } = useMarkdownPresentation()
+  if (!uiBlocks || isLiteralFence(props.meta)) return <pre dir="ltr"><code>{props.code}</code></pre>
   return purpose === 'image' ? <ImageUiBlock {...props} /> : <ReplyMarkdownUiBlock {...props} />
 }
 

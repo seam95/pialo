@@ -104,4 +104,22 @@ describe('i18n store', () => {
       resetStore();
     }
   });
+
+  test('switching back to active cached locale cancels an in-flight load and clears loadingLocale', async () => {
+    try {
+      const pending = useI18nStore.getState().setLocale('zh-CN');
+      expect(useI18nStore.getState().loadingLocale).toBe('zh-CN');
+
+      const back = await useI18nStore.getState().setLocale(DEFAULT_LOCALE);
+      expect(back).toBe(true);
+      expect(useI18nStore.getState().locale).toBe(DEFAULT_LOCALE);
+      expect(useI18nStore.getState().loadingLocale).toBeNull();
+
+      expect(await pending).toBe(false);
+      expect(useI18nStore.getState().locale).toBe(DEFAULT_LOCALE);
+      expect(useI18nStore.getState().loadingLocale).toBeNull();
+    } finally {
+      resetStore();
+    }
+  });
 });

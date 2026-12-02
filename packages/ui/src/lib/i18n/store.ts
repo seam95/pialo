@@ -65,9 +65,13 @@ export const useI18nStore = create<I18nState>()((set, get) => ({
   dictionary: enDict,
   loadingLocale: null,
   setLocale: (locale) => {
+    const request = ++dictionaryRequest;
     const current = get();
     const cached = dictionaries.get(locale);
     if (current.locale === locale && current.loadingLocale !== locale && cached) {
+      if (current.loadingLocale !== null) {
+        set({ loadingLocale: null });
+      }
       return Promise.resolve(true);
     }
     if (cached) {
@@ -76,7 +80,6 @@ export const useI18nStore = create<I18nState>()((set, get) => ({
       return Promise.resolve(true);
     }
 
-    const request = ++dictionaryRequest;
     set({ loadingLocale: locale });
     return loadDictionary(locale).then((dictionary) => {
       if (request !== dictionaryRequest) return false;

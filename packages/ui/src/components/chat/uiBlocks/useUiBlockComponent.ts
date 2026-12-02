@@ -22,8 +22,8 @@ export const useUiBlockComponent = onDemand(() => import('./UiBlock').then((modu
 
 export const useReplyUiBlockComponent = onDemand(() => import('./ReplyUiBlock').then((module) => module.ReplyUiBlock))
 
-export function useProgramCheck(text: string): void {
-  const [, rerender] = React.useReducer((count: number) => count + 1, 0)
+export function useProgramCheck(text: string): number {
+  const [version, rerender] = React.useReducer((count: number) => count + 1, 0)
   React.useEffect(() => {
     if (!needsProgramCheck(text)) return
     let cancelled = false
@@ -34,4 +34,5 @@ export function useProgramCheck(text: string): void {
       cancelled = true
     }
   }, [text])
+  return version
 }

@@ -122,3 +122,34 @@ test('preparing export fonts resolves to the active rules within the deadline', 
   root.remove();
   style.remove();
 });
+
+test('prepareExportFontCss inlines fetched font assets as data URIs and caches repeated URLs', async () => {
+  const originalFetch = globalThis.fetch;
+  let fetchCalls = 0;
+  globalThis.fetch = (async () => {
+    fetchCalls += 1;
+    return new Response(Uint8Array.from([119, 79, 70, 50]), {
+      status: 200,
+      headers: { 'content-type': 'font/woff2' },
+    });
+  }) as unknown as typeof fetch;
+
+  const style = document.createElement('style');
+  style.textContent = '@font-face { font-family: "Cached Export"; src: url(https://cdn.test/cached-export.woff2); }';
+  document.head.append(style);
+  const root = document.createElement('div');
+  root.style.fontFamily = '"Cached Export"';
+  document.body.append(root);
+
+  try {
+    const first = await prepareExportFontCss(root, { timeoutMs: 1000 });
+    const second = await prepareExportFontCss(root, { timeoutMs: 1000 });
+    expect(first).toContain('data:font/woff2;base64,');
+    expect(second).toBe(first);
+    expect(fetchCalls).toBe(1);
+  } finally {
+    globalThis.fetch = originalFetch;
+    root.remove();
+    style.remove();
+  }
+});

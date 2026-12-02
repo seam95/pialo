@@ -30,7 +30,7 @@ export async function renderMarkdownForExport(text: string, options: { purpose: 
     texts.add(source.replace(/\n$/, ''));
   };
   const draw = (preparedHighlights?: ReadonlyMap<string, ReadonlyMap<string, HighlightResult>>) => flushSync(() => root.render(
-    <I18nProvider><MarkdownContent content={contentText} singleTilde={false} purpose={options.purpose} theme={options.theme} enableFileReferences={false} onExportCode={collect} preparedHighlights={preparedHighlights} /></I18nProvider>,
+    <I18nProvider><MarkdownContent content={contentText} singleTilde={false} purpose={options.purpose} theme={options.theme} enableFileReferences={false} uiBlocks={blocks} onExportCode={collect} preparedHighlights={preparedHighlights} /></I18nProvider>,
   ));
   try {
     draw();

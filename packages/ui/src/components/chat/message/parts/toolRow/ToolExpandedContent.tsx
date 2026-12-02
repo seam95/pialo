@@ -84,11 +84,11 @@ export const ToolExpandedContent: React.FC<ToolExpandedContentProps> = React.mem
     });
     const outputString = isStreamingBash ? throttledOutputString : rawOutputString;
     const isSubagentOutput = isSubagentTool(part.tool);
-    useProgramCheck(isSubagentOutput ? rawOutputString : '');
-    const subagentOutput = React.useMemo(
-        () => (isSubagentOutput ? fenceUiBlocks(prepareTaskToolOutput(outputString)) : outputString),
-        [isSubagentOutput, outputString],
-    );
+    const programCheckVersion = useProgramCheck(isSubagentOutput ? rawOutputString : '');
+    const subagentOutput = React.useMemo(() => {
+        void programCheckVersion;
+        return isSubagentOutput ? fenceUiBlocks(prepareTaskToolOutput(outputString)) : outputString;
+    }, [isSubagentOutput, outputString, programCheckVersion]);
     const _isMobile = useUIStore((store) => store.isMobile);
     const attachments = stateWithData.attachments;
     const diffContent = getToolFallbackDiff(metadata) ?? null;
