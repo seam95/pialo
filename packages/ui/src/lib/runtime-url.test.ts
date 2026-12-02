@@ -236,9 +236,14 @@ describe('same-origin tunnel terminal WebSocket', () => {
     });
     try {
       const resolver = createRuntimeUrlResolver({ apiBaseUrl: 'https://tunnel.example' });
-      const tunnelSocket = new URL(resolver.sameOriginCookieWebSocket('/api/terminal/ws'));
+      const tunnelSocketUrl = resolver.sameOriginCookieWebSocket('/api/terminal/ws');
+      expect(tunnelSocketUrl).not.toBeNull();
+      const tunnelSocket = new URL(tunnelSocketUrl ?? '');
       expect(tunnelSocket.searchParams.get('pl_url_token')).toBeNull();
       expect(tunnelSocket.searchParams.get('token')).toBeNull();
+
+      const crossOriginResolver = createRuntimeUrlResolver({ apiBaseUrl: 'https://other.example' });
+      expect(crossOriginResolver.sameOriginCookieWebSocket('/api/terminal/ws')).toBeNull();
 
       const standardSocket = new URL(resolver.websocket('/api/terminal/ws'));
       expect(standardSocket.searchParams.get('pl_url_token')).toBe('url-token');

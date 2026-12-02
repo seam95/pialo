@@ -742,7 +742,7 @@ export function createTerminalRuntime({
     const logUpgradeFailure = ({ error }: { error: unknown }) => {
       logger.warn?.(`[terminal] websocket upgrade failed: ${(hasErrorFields(error) && error.message) || error}`);
     };
-    const accept = () => {
+    const accept = (authorizedScope: 'tunnel' | 'credential' | 'local') => {
       const acceptingServer = wsServer;
       if (!acceptingServer) { rejectWebSocketUpgrade(socket, 500, 'Terminal WebSocket unavailable'); return; }
       try {
@@ -750,7 +750,7 @@ export function createTerminalRuntime({
           const closeUpgradeSocket = () => {
             try { ws.close(1008, 'Tunnel session ended'); } catch { ws.terminate?.(); }
           };
-          if (!bindTerminalSocketLifetime({ req, socket: ws, tunnelAuthController, close: closeUpgradeSocket }).accepted) return;
+          if (!bindTerminalSocketLifetime({ req, socket: ws, tunnelAuthController, authorizedScope, close: closeUpgradeSocket }).accepted) return;
           acceptingServer.emit('connection', ws, req);
         });
       } catch (error) {
@@ -759,7 +759,7 @@ export function createTerminalRuntime({
       }
     };
     void authorizeWsUpgrade(req, { uiAuthController, tunnelAuthController, isRequestOriginAllowed }).then((result) => {
-      if (result.ok) accept();
+      if (result.ok) accept(result.scope);
       else rejectWebSocketUpgrade(socket, result.statusCode, result.reason);
     }).catch((error) => { logUpgradeFailure({ error }); rejectWebSocketUpgrade(socket, 500, 'Upgrade failed'); });
   };

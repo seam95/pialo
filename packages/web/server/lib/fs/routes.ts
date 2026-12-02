@@ -4,7 +4,7 @@ import { redactGitText } from '../git/redaction.js';
 import { resolveByteRange } from './byte-range.js';
 import { injectPreviewBridge } from './preview-bridge.js';
 import { openWindowsShellTarget } from './windows-shell-open.js';
-import { createTextWriteRuntime } from './text-write.js';
+import { createTextWriteRuntime, createTextWriteScheduler } from './text-write.js';
 import { directoryReachability } from '../directory-reachability/index.js';
 import { createWorkspaceFileNameIndex } from './workspace-file-names.js';
 import { createFsSearchRuntime, createGitCheckIgnoreTimeoutMs } from './search.js';
@@ -668,6 +668,7 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
 
   const execJobStore = createExecJobStore<ExecJob>();
   const textWrite = createTextWriteRuntime({ fsPromises });
+  const enqueueWrite = createTextWriteScheduler();
   const commandTimeoutMs = createCommandTimeoutMs();
   const gitReadCacheTtlMs = createGitReadCacheTtlMs();
   const gitCheckIgnoreTimeoutMs = createGitCheckIgnoreTimeoutMs();
@@ -1498,8 +1499,8 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
     }
 
     try {
-      const writeKey = path.resolve(normalizeDirectoryPath(filePath));
-      return await textWrite.run(writeKey, async () => {
+      let writeTask: Promise<Response> | undefined;
+      const preflight = await enqueueWrite.schedule('fs-write-preflight', async () => {
         const resolved = await resolveWorkspacePathFromContext({
           fsPromises,
           req,
@@ -1515,21 +1516,34 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
           return res.status(400).json({ error: resolved.error });
         }
 
-        const containment = await containedWritePath(resolved.resolved, resolved.base, { path, fsPromises, os });
-        if (!containment.ok) {
+        const preCheck = await containedWritePath(resolved.resolved, resolved.base, { path, fsPromises, os });
+        if (!preCheck.ok) {
           return res.status(403).json({ error: 'Access denied' });
         }
-        const writePath = containment.resolved;
+        const writeKey = platform === 'win32' ? preCheck.resolved.toLowerCase() : preCheck.resolved;
 
-        const existing = await fsPromises.readFile(writePath, 'utf8').catch(() => null);
-        if (existing === content) {
+        writeTask = textWrite.run(writeKey, async () => {
+          const containment = await containedWritePath(resolved.resolved, resolved.base, { path, fsPromises, os });
+          if (!containment.ok) {
+            return res.status(403).json({ error: 'Access denied' });
+          }
+          const writePath = containment.resolved;
+
+          const existing = await fsPromises.readFile(writePath, 'utf8').catch(() => null);
+          if (existing === content) {
+            return res.json({ success: true, path: resolved.resolved });
+          }
+
+          await fsPromises.mkdir(path.dirname(writePath), { recursive: true });
+          await textWrite.write(writePath, content);
           return res.json({ success: true, path: resolved.resolved });
-        }
-
-        await fsPromises.mkdir(path.dirname(writePath), { recursive: true });
-        await textWrite.write(writePath, content);
-        return res.json({ success: true, path: resolved.resolved });
+        });
+        return undefined;
       });
+      if (writeTask) {
+        return await writeTask;
+      }
+      return preflight;
     } catch (error) {
       const err = error;
       if (isErrorObject(err) && err.code === 'EEXIST') {

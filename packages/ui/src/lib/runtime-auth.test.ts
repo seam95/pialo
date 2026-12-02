@@ -249,6 +249,17 @@ describe('runtime auth headers', () => {
       setRuntimeBearerToken('pl_client_token');
       fetchSpy.mockImplementation(async () => Response.json({ authenticated: true, scope: 'tunnel' }));
       expect(await hasSameOriginTunnelSession('https://tunnel.example')).toBe(false);
+
+      clearRuntimeAuthCredentialProvider();
+      let seenSignal: AbortSignal | undefined;
+      fetchSpy.mockImplementation(async (input, init) => {
+        seenUrl = String(input);
+        seenSignal = init?.signal ?? undefined;
+        return Response.json({ authenticated: true, scope: 'tunnel' });
+      });
+      expect(await hasSameOriginTunnelSession('https://tunnel.example/auth/session')).toBe(true);
+      expect(seenUrl).toBe('https://tunnel.example/auth/session');
+      expect(seenSignal).toBeDefined();
     } finally {
       fetchSpy.mockRestore();
       clearRuntimeAuthCredentialProvider();

@@ -25,6 +25,7 @@ import {
 } from '@pialo/contracts';
 
 import type { SecurityRequest } from '../security/request-security.js';
+import { bindTunnelSocketLifetime } from '../security/tunnel-socket-lifetime.js';
 import { authorizeWsUpgrade, type WsUpgradeTunnelAuth } from '../security/ws-upgrade-auth.js';
 import { isRecord, isString } from '../shared/object-guards.js';
 import { errorCodeOf, errorMessageOf, PiHostError } from './errors.js';
@@ -422,6 +423,21 @@ export function createPiWsServer(options: PiWsServerOptions): PiWsServer {
         if (authorization.interactive) interactiveUpgrades.add(req);
         upgradeSockets.set(req, socket);
         socketServer.handleUpgrade(req, socket, head, (ws) => {
+          const closeUpgradeSocket = () => {
+            try { ws.close(1008, 'Tunnel session closed'); } catch { ws.terminate(); }
+          };
+          const lifetime = bindTunnelSocketLifetime({
+            req,
+            socket: ws,
+            tunnelAuthController: options.tunnelAuthController ?? null,
+            authorizedScope: authorization.scope,
+            close: closeUpgradeSocket,
+          });
+          if (!lifetime.accepted) {
+            upgradeSockets.delete(req);
+            interactiveUpgrades.delete(req);
+            return;
+          }
           socketServer.emit('connection', ws, req);
         });
       } catch {

@@ -43,6 +43,20 @@ describe('terminal socket tunnel lifetime', () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 
+  it('rejects a tunnel-authorized upgrade even if the tunnel stops before binding runs', () => {
+    const close = vi.fn();
+    const binding = bindTerminalSocketLifetime({
+      req: { headers: {} },
+      socket: new EventEmitter(),
+      authorizedScope: 'tunnel',
+      tunnelAuthController: { classifyRequestScope: () => 'local', getTunnelSessionFromRequest: () => null, bindTunnelSession: () => null },
+      close,
+    });
+
+    expect(binding.accepted).toBe(false);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
   it('does nothing for a request without a tunnel session', () => {
     const close = vi.fn();
     const binding = bindTerminalSocketLifetime({

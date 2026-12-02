@@ -568,12 +568,20 @@ const terminalSocketPath = (): string => '/api/terminal/ws';
 function hostTransportDependencies(): TerminalTransportDependencies {
   return {
     refreshAuth: refreshRuntimeUrlAuthToken,
-    hasSameOriginTunnelSession: () => hasSameOriginTunnelSession(),
-    openSocket: (useSameOriginTunnelCookie = false) => openRuntimeWebSocket(
-      useSameOriginTunnelCookie
-        ? getRuntimeUrlResolver().sameOriginCookieWebSocket(terminalSocketPath())
-        : getRuntimeUrlResolver().websocket(terminalSocketPath()),
-    ),
+    hasSameOriginTunnelSession: async () => {
+      const resolver = getRuntimeUrlResolver();
+      if (!resolver.sameOriginCookieWebSocket(terminalSocketPath())) return false;
+      return hasSameOriginTunnelSession(resolver.auth('/auth/session'));
+    },
+    openSocket: (useSameOriginTunnelCookie = false) => {
+      const resolver = getRuntimeUrlResolver();
+      if (useSameOriginTunnelCookie) {
+        const tunnelUrl = resolver.sameOriginCookieWebSocket(terminalSocketPath());
+        if (!tunnelUrl) throw new Error('Same-origin tunnel socket unavailable');
+        return openRuntimeWebSocket(tunnelUrl);
+      }
+      return openRuntimeWebSocket(resolver.websocket(terminalSocketPath()));
+    },
     clearUrlAuthToken: clearRuntimeUrlAuthToken,
   };
 }

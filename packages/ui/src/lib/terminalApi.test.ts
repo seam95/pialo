@@ -5,18 +5,26 @@ import type { RelayTunnelWebSocket } from './relay/tunnel-client';
 let nextFetchResponse = (): Response => new Response(null, { status: 500 });
 mock.module('./runtime-fetch', () => ({ runtimeFetch: async () => nextFetchResponse() }));
 const socketPaths: string[] = [];
+let nextCookieSocketUrl: string | null = 'ws://example.test/terminal';
+let nextTunnelSession = false;
 mock.module('./runtime-url', () => ({
   getRuntimeUrlResolver: () => ({
     websocket: (path: string) => { socketPaths.push(path); return 'ws://example.test/terminal'; },
-    sameOriginCookieWebSocket: (path: string) => { socketPaths.push(path); return 'ws://example.test/terminal'; },
+    sameOriginCookieWebSocket: (path: string) => { socketPaths.push(path); return nextCookieSocketUrl; },
   }),
 }));
+let nextRuntimeSocketFactory: ((url: string) => RelayTunnelWebSocket) | null = null;
 mock.module('./runtime-auth', () => ({
   clearRuntimeUrlAuthToken: () => undefined,
-  hasSameOriginTunnelSession: async () => false,
+  hasSameOriginTunnelSession: async () => nextTunnelSession,
   refreshRuntimeUrlAuthToken: async () => undefined,
 }));
-mock.module('./relay/runtime-socket', () => ({ openRuntimeWebSocket: () => { throw new Error('not used in tests'); } }));
+mock.module('./relay/runtime-socket', () => ({
+  openRuntimeWebSocket: (url: string) => {
+    if (!nextRuntimeSocketFactory) throw new Error('not used in tests');
+    return nextRuntimeSocketFactory(url);
+  },
+}));
 
 const { createTerminalSession, isTerminalCwdMissingError, parseTerminalSession, parseTerminalSessionPurpose, TerminalRequestError, TerminalTransport } = await import('./terminalApi');
 
@@ -621,5 +629,52 @@ describe('terminal transport', () => {
     expect(authCalls).toBe(0);
     expect(seenCookieFlags).toEqual([true]);
     transport.dispose();
+  });
+
+  test('fails closed and avoids unauthenticated cookie sockets when sameOriginCookieWebSocket returns null', async () => {
+    const openedUrls: string[] = [];
+    nextRuntimeSocketFactory = (url) => {
+      openedUrls.push(url);
+      const socket = new FakeSocket();
+      queueMicrotask(() => socket.open());
+      return socket;
+    };
+    let resolverCalls = 0;
+    const previousResolver = socketPaths.length;
+    try {
+      nextCookieSocketUrl = null;
+      nextTunnelSession = true;
+      const transport = new TerminalTransport();
+      await transport.write('term-1', 'ls\r');
+      // Falls back to regular websocket URL when sameOriginCookieWebSocket returns null before probe.
+      expect(openedUrls).toEqual(['ws://example.test/terminal']);
+      transport.dispose();
+
+      // If sameOriginCookieWebSocket becomes null between probe and open, fail closed instead of opening a socket.
+      openedUrls.length = 0;
+      nextCookieSocketUrl = 'ws://example.test/cookie';
+      const racedTransport = new TerminalTransport({
+        refreshAuth: async () => undefined,
+        hasSameOriginTunnelSession: async () => {
+          nextCookieSocketUrl = null;
+          return true;
+        },
+        openSocket: (useCookie) => {
+          resolverCalls += 1;
+          if (useCookie && !nextCookieSocketUrl) throw new Error('Same-origin tunnel socket unavailable');
+          if (!nextRuntimeSocketFactory) throw new Error('missing socket factory');
+          return nextRuntimeSocketFactory('ws://example.test/fallback');
+        },
+      });
+      await expect(racedTransport.write('term-2', 'ls\r')).rejects.toThrow('Same-origin tunnel socket unavailable');
+      expect(resolverCalls).toBe(1);
+      expect(openedUrls).toHaveLength(0);
+      racedTransport.dispose();
+    } finally {
+      socketPaths.length = previousResolver;
+      nextRuntimeSocketFactory = null;
+      nextCookieSocketUrl = 'ws://example.test/terminal';
+      nextTunnelSession = false;
+    }
   });
 });

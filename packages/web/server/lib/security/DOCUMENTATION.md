@@ -4,9 +4,13 @@
 
 This module owns bind-address helpers and browser-origin decisions shared by
 HTTP and WebSocket consumers. `ws-upgrade-auth.ts` owns the upgrade-time scope
-matrix reused by Pi, dictation, and the realtime proxy. `../ui-auth` owns
-credentials and session cookies; `../enterprise-mode.js` owns administrator
-policy.
+matrix reused by Pi, dictation, and the realtime proxy, and
+`tunnel-socket-lifetime.ts` binds accepted tunnel-scoped WebSocket connections
+across `/api/terminal/ws`, `/api/pi/ws`, and `/api/dictation/ws` to their
+tunnel session lifetime using the upgrade-time authorized scope so stopping or
+expiring the tunnel closes active sockets even across async origin checks.
+`../ui-auth` owns credentials and session cookies; `../enterprise-mode.js` owns
+administrator policy.
 
 ## Invariants
 

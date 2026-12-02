@@ -22,6 +22,7 @@ let localRuntimeUrlAuthGeneration = 0;
 let runtimeAuthGeneration = 0;
 
 const URL_AUTH_REFRESH_SKEW_MS = 10_000;
+const TUNNEL_SESSION_PROBE_TIMEOUT_MS = 1_500;
 
 const tunnelSessionPayloadSchema = z.object({
   authenticated: z.boolean().optional(),
@@ -33,6 +34,20 @@ const localUrlAuthPayloadSchema = z.object({
   expiresAt: z.number().optional(),
 });
 
+const resolveTunnelSessionProbeUrl = (targetOrBaseUrl: string | null | undefined): string => {
+  const raw = typeof targetOrBaseUrl === 'string' ? targetOrBaseUrl.trim() : '';
+  if (!raw) return buildAuthUrl(undefined, '/auth/session');
+  try {
+    const parsed = new URL(raw, window.location.href);
+    if (parsed.pathname === '/auth/session' || parsed.pathname.endsWith('/auth/session')) {
+      return parsed.toString();
+    }
+  } catch {
+    return buildAuthUrl(raw, '/auth/session');
+  }
+  return buildAuthUrl(raw, '/auth/session');
+};
+
 export const hasSameOriginTunnelSession = async (apiBaseUrl?: string | null): Promise<boolean> => {
   if (typeof window === 'undefined' || typeof fetch !== 'function') return false;
   if (!/^https?:$/.test(window.location?.protocol ?? '')) return false;
@@ -42,7 +57,7 @@ export const hasSameOriginTunnelSession = async (apiBaseUrl?: string | null): Pr
   const credential = await Promise.resolve(credentialProvider()).catch(() => null);
   if (credential?.type === 'bearer' && normalizeBearerToken(credential.token)) return false;
 
-  const target = buildAuthUrl(apiBaseUrl, '/auth/session');
+  const target = resolveTunnelSessionProbeUrl(apiBaseUrl);
   try {
     const resolvedOrigin = new URL(target, window.location.href).origin;
     if (resolvedOrigin !== window.location.origin) return false;
@@ -51,6 +66,8 @@ export const hasSameOriginTunnelSession = async (apiBaseUrl?: string | null): Pr
   }
 
   const generation = runtimeAuthGeneration;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), TUNNEL_SESSION_PROBE_TIMEOUT_MS);
   try {
     const response = await fetch(target, {
       method: 'GET',
@@ -58,6 +75,7 @@ export const hasSameOriginTunnelSession = async (apiBaseUrl?: string | null): Pr
       mode: 'same-origin',
       redirect: 'error',
       cache: 'no-store',
+      signal: controller.signal,
     });
     if (!response.ok || generation !== runtimeAuthGeneration) return false;
     const raw: unknown = await response.json().catch(() => null);
@@ -66,6 +84,8 @@ export const hasSameOriginTunnelSession = async (apiBaseUrl?: string | null): Pr
     return parsed.success && parsed.data.authenticated === true && parsed.data.scope === 'tunnel';
   } catch {
     return false;
+  } finally {
+    clearTimeout(timeoutId);
   }
 };
 

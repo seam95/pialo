@@ -131,10 +131,11 @@ PDF iframes also start with an opaque origin under the packaged UI protocol. The
 The preload bridge exposes desktop-only APIs to the web UI through `window.__PIALO_DESKTOP__`. Privileged commands are checked in `main.mjs`, not only in the UI.
 
 Confirmed chat application links use the local-page-gated `desktop_open_external_url`
-command and the OS protocol handler. `external-url-policy.mjs` allows only
-`http:`, `https:` and `mailto:`; a confirmed custom scheme fails closed, and a
-failed native open does not fall back to a browser window. `window-navigation-guards.mjs`
-applies the same navigation, redirect and popup rules to every app window.
+command and the OS protocol handler. `window-navigation-guards.mjs` limits
+automatic navigation, redirects and popups to `http:` and `https:`, while
+`external-url-policy.mjs` permits `http:`, `https:`, safe `mailto:` and
+non-excluded confirmed custom schemes; a failed native open does not fall back
+to a browser window.
 
 Native menu actions reach the renderer as one DOM event per click. Main must not also send them over IPC: preload turns every IPC emit into a call to its bridge listeners and a DOM event, so the action would run again. Update-check notifications go over IPC only, for the same reason.
 

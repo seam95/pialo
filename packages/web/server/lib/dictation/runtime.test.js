@@ -31,7 +31,7 @@ function setup(options = {}) {
     server,
     express: { json: () => () => {} },
     tunnelAuthController: options.tunnelAuthController ?? null,
-    isRequestOriginAllowed: () => false,
+    isRequestOriginAllowed: options.isRequestOriginAllowed ?? (() => false),
     rejectWebSocketUpgrade,
     modelsDir,
   });
@@ -121,5 +121,55 @@ describe('dictation runtime boundaries', () => {
     await vi.waitFor(() => {
       expect(rejectWebSocketUpgrade).toHaveBeenCalledWith(socket, 401, 'Tunnel authentication required');
     });
+  });
+
+  it('binds tunnel lifetime on /api/dictation/ws and rejects tunnel stop races', async () => {
+    const http = await import('node:http');
+    const { WebSocket } = await import('ws');
+    const server = http.createServer();
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    let scope = 'tunnel';
+    let invalidate = null;
+    const unbind = vi.fn();
+    let rejectNext = false;
+    const runtime = createDictationRuntime({
+      app: { post: () => {}, get: () => {}, delete: () => {} },
+      server,
+      express: { json: () => () => {} },
+      tunnelAuthController: {
+        classifyRequestScope: () => scope,
+        getTunnelSessionFromRequest: () => ({ sessionId: 'd-1' }),
+        bindTunnelSession: (_req, onInvalidate) => {
+          if (rejectNext) return null;
+          invalidate = onInvalidate;
+          return unbind;
+        },
+      },
+      isRequestOriginAllowed: async () => {
+        if (rejectNext) scope = 'local';
+        return true;
+      },
+      rejectWebSocketUpgrade: (sock) => sock.destroy?.(),
+      modelsDir,
+    });
+    runtimes.push(runtime);
+    try {
+      const port = server.address().port;
+      const ws = new WebSocket(`ws://127.0.0.1:${port}/api/dictation/ws`, { origin: 'https://tunnel.example' });
+      await new Promise((resolve) => ws.once('open', resolve));
+      const closed = new Promise((resolve) => ws.once('close', (code) => resolve(code)));
+      invalidate?.();
+      expect(await closed).toBe(1008);
+      await vi.waitFor(() => {
+        expect(unbind).toHaveBeenCalledTimes(1);
+      });
+
+      rejectNext = true;
+      const raced = new WebSocket(`ws://127.0.0.1:${port}/api/dictation/ws`, { origin: 'https://tunnel.example' });
+      const racedClosed = new Promise((resolve) => raced.once('close', (code) => resolve(code)));
+      expect(await racedClosed).toBe(1008);
+    } finally {
+      await new Promise((resolve) => server.close(() => resolve()));
+    }
   });
 });

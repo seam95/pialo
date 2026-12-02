@@ -1,5 +1,6 @@
 import http from 'node:http';
 import https from 'node:https';
+import net from 'node:net';
 import tls from 'node:tls';
 
 
@@ -100,8 +101,14 @@ export const createWebSocketProxyAgent = (url: string, env: NodeJS.ProcessEnv = 
   }
   const headers: ProxyConnectHeaders = { host: `${target.hostname}:${targetPort}` };
   if (proxy.username || proxy.password) {
-    const user = decodeURIComponent(proxy.username);
-    const pass = decodeURIComponent(proxy.password);
+    let user = '';
+    let pass = '';
+    try {
+      user = decodeURIComponent(proxy.username);
+      pass = decodeURIComponent(proxy.password);
+    } catch {
+      return null;
+    }
     headers['proxy-authorization'] = `Basic ${Buffer.from(`${user}:${pass}`).toString('base64')}`;
   }
 
@@ -113,14 +120,18 @@ export const createWebSocketProxyAgent = (url: string, env: NodeJS.ProcessEnv = 
       path: `${target.hostname}:${targetPort}`,
       headers,
     });
-    request.once('connect', (response, socket) => {
+    request.once('connect', (response, socket, head) => {
       if (response.statusCode !== 200) {
         socket.destroy();
         callback?.(new Error(`Proxy CONNECT failed with ${response.statusCode ?? 'unknown status'}`), socket);
         return;
       }
+      if (head && head.length > 0) {
+        socket.unshift(head);
+      }
       if (secure) {
-        const tlsSocket = tls.connect({ socket, servername: targetHost });
+        const servername = net.isIP(targetHost) ? undefined : targetHost;
+        const tlsSocket = tls.connect(servername ? { socket, servername } : { socket });
         callback?.(null, tlsSocket);
       } else {
         callback?.(null, socket);

@@ -8,6 +8,7 @@ import { WebSocket, type RawData } from 'ws';
 import { PROTOCOL_VERSION, type WireJson } from '@pialo/contracts';
 
 import { utf8Bytes } from './wire-frame-budget.js';
+import type { WsUpgradeTunnelAuth } from '../security/ws-upgrade-auth.js';
 import { createPiWsServer, parseClientQuery, type PiRequestEnvelope } from './ws-server.js';
 
 interface Harness {
@@ -40,15 +41,13 @@ function reject(socket: Duplex | null | undefined, status: number, reason = 'den
 async function start(auth?: {
   enabled: boolean;
   ensureSessionToken: () => Promise<string | null>;
-  tunnelAuthController?: {
-    classifyRequestScope: () => 'local' | 'tunnel' | 'unknown-public';
-    getTunnelSessionFromRequest: () => never;
-  } | null;
+  tunnelAuthController?: WsUpgradeTunnelAuth | null;
 }, overrides: {
   handleRequest?: (request: PiRequestEnvelope) => Promise<WireJson>;
   maxFrameBytes?: number;
   reconcileIntervalMs?: number;
   clientRetentionMs?: number;
+  isRequestOriginAllowed?: () => Promise<boolean>;
 } = {}): Promise<Harness> {
   const server = http.createServer();
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -61,7 +60,7 @@ async function start(auth?: {
       ? null
       : { enabled: auth.enabled, ensureSessionToken: () => auth.ensureSessionToken() },
     tunnelAuthController: auth?.tunnelAuthController ?? null,
-    isRequestOriginAllowed: async () => true,
+    isRequestOriginAllowed: overrides.isRequestOriginAllowed ?? (async () => true),
     rejectWebSocketUpgrade: reject,
     welcome: () => ({ protocolVersion: PROTOCOL_VERSION, hostInstanceId: 'host-1', hostPlatform: 'linux', appVersion: 'test' }),
     handleRequest: overrides.handleRequest ?? (async (request) => {
@@ -262,6 +261,7 @@ describe('websocket gateway', () => {
         classifyRequestScope: () => 'tunnel',
         // SAFETY: the upgrade guard only checks that a tunnel session exists.
         getTunnelSessionFromRequest: () => ({ sessionId: 'tunnel-1' }) as never,
+        bindTunnelSession: () => () => {},
       },
     });
     const client = connect(port);
@@ -479,5 +479,51 @@ describe('outbound frame budget', () => {
     client.send(JSON.stringify({ id: 'big-1', method: 'session.list', params: {} }));
     const response = await next();
     expect(response).toMatchObject({ id: 'big-1', ok: false, errorCode: 'INVALID_PARAMS' });
+  });
+
+  test('closes a tunnel-scoped /api/pi/ws socket when the tunnel session invalidates and rejects stop races', async () => {
+    const invalidators: Array<() => void> = [];
+    const unbind = vi.fn();
+    const { port } = await start({
+      enabled: false,
+      ensureSessionToken: async () => null,
+      tunnelAuthController: {
+        classifyRequestScope: () => 'tunnel',
+        // SAFETY: the upgrade guard only checks that a tunnel session exists.
+        getTunnelSessionFromRequest: () => ({ sessionId: 's-1' } as never),
+        bindTunnelSession: (_req, onInvalidate) => {
+          invalidators.push(onInvalidate);
+          return unbind;
+        },
+      },
+    });
+    const client = connect(port, 'client=tunnel-1&protocol=1', 'https://tunnel.example');
+    const next = collect(client);
+    await next();
+    const closed = new Promise<number>((resolve) => client.once('close', (code) => resolve(code)));
+    expect(invalidators).toHaveLength(1);
+    invalidators[0]?.();
+    await expect(closed).resolves.toBe(1008);
+    expect(unbind).toHaveBeenCalledTimes(1);
+
+    let scope: 'tunnel' | 'local' = 'tunnel';
+    const raced = await start({
+      enabled: false,
+      ensureSessionToken: async () => null,
+      tunnelAuthController: {
+        classifyRequestScope: () => scope,
+        // SAFETY: the upgrade guard only checks that a tunnel session exists.
+        getTunnelSessionFromRequest: () => ({ sessionId: 's-2' } as never),
+        bindTunnelSession: () => null,
+      },
+    }, {
+      isRequestOriginAllowed: async () => {
+        scope = 'local';
+        return true;
+      },
+    });
+    const racedClient = connect(raced.port, 'client=tunnel-race&protocol=1', 'https://tunnel.example');
+    const racedClosed = new Promise<number>((resolve) => racedClient.once('close', (code) => resolve(code)));
+    await expect(racedClosed).resolves.toBe(1008);
   });
 });

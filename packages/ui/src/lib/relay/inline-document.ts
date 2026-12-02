@@ -54,7 +54,13 @@ const injectBase = (html: string, baseHref: string) => {
   return `${tag}${html}`;
 };
 
-const FRAGMENT_NAVIGATION_SCRIPT = `<script>(function(){document.addEventListener('click',function(event){var anchor=event.target&&event.target.closest?event.target.closest('a[href^="#"]'):null;if(!anchor)return;var id=anchor.getAttribute('href').slice(1);event.preventDefault();try{id=decodeURIComponent(id);}catch(error){}var target=document.getElementById(id);if(target)target.scrollIntoView({block:'nearest'});});})();</script>`;
+const FRAGMENT_NAVIGATION_SCRIPT_BODY = "(function(){document.addEventListener('click',function(event){var anchor=event.target&&event.target.closest?event.target.closest('a[href^=\"#\"]'):null;if(!anchor)return;var id=anchor.getAttribute('href').slice(1);event.preventDefault();try{id=decodeURIComponent(id);}catch(error){}var target=document.getElementById(id);if(target)target.scrollIntoView({block:'nearest'});});})();";
+const FRAGMENT_NAVIGATION_SCRIPT = `<script>${FRAGMENT_NAVIGATION_SCRIPT_BODY}</script>`;
+
+const sanitizeContentType = (headerValue: string | null): string => {
+  const mime = (headerValue ?? '').split(';')[0]?.trim() ?? '';
+  return mime || 'application/octet-stream';
+};
 
 const grantPathPrefixOf = (pathname: string) => {
   const match = pathname.match(/^(\/api\/fs\/preview\/[^/]+\/)/);
@@ -106,14 +112,14 @@ const collectSubresourceRefsFromTags = (html: string): Array<{ attr: 'src' | 'hr
   const refs: Array<{ attr: 'src' | 'href' | 'poster'; value: string }> = [];
   const seen = new Set<string>();
   const tagPattern = /<(img|script|link|source|audio|video)\b([^>]*)>/gi;
-  const attrPattern = /\b(src|href|poster|rel)\s*=\s*(["'])([^"']*)\2/gi;
+  const attrPattern = /\b(src|href|poster|rel)\s*=\s*(?:(["'])([^"']*)\2|([^\s"'=<>`]+))/gi;
   for (const tagMatch of html.matchAll(tagPattern)) {
     const tag = tagMatch[1]?.toLowerCase() ?? '';
     const attrsText = tagMatch[2] ?? '';
     const attrs = new Map<string, string>();
     for (const attrMatch of attrsText.matchAll(attrPattern)) {
       const name = attrMatch[1]?.toLowerCase() ?? '';
-      if (name) attrs.set(name, attrMatch[3] ?? '');
+      if (name) attrs.set(name, attrMatch[3] ?? attrMatch[4] ?? '');
     }
     if (tag === 'link') {
       const relTokens = (attrs.get('rel') ?? '').toLowerCase().split(/\s+/).filter(Boolean);
@@ -140,39 +146,46 @@ const collectSubresourceRefsFromTags = (html: string): Array<{ attr: 'src' | 'hr
   return refs;
 };
 
-const collectSubresourceRefs = (html: string): Array<{ attr: 'src' | 'href' | 'poster'; value: string }> => {
-  if (typeof DOMParser !== 'function') return collectSubresourceRefsFromTags(html);
-  const doc = new DOMParser().parseFromString(html, 'text/html');
-  const refs: Array<{ attr: 'src' | 'href' | 'poster'; value: string }> = [];
-  const seen = new Set<string>();
-  for (const element of doc.querySelectorAll(INLINE_RESOURCE_SELECTOR)) {
-    const tag = element.tagName.toLowerCase();
-    const attr: 'src' | 'href' | 'poster' = tag === 'link' ? 'href' : (tag === 'video' && element.hasAttribute('poster') && !element.hasAttribute('src') ? 'poster' : 'src');
-    const candidateAttrs: Array<'src' | 'href' | 'poster'> = tag === 'video'
-      ? ['src', 'poster']
-      : [attr];
-    for (const currentAttr of candidateAttrs) {
-      const value = element.getAttribute(currentAttr);
-      if (!value || SKIPPED_RESOURCE.test(value)) continue;
-      const key = `${currentAttr}\0${value}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      refs.push({ attr: currentAttr, value });
-    }
-  }
-  return refs;
+type ReplacementMaps = {
+  src: Map<string, string>;
+  href: Map<string, string>;
+  poster: Map<string, string>;
 };
 
-const replaceAttributeValues = (
-  html: string,
-  attr: 'src' | 'href' | 'poster',
-  replacements: Map<string, string>,
-): string => {
-  if (replacements.size === 0) return html;
-  const pattern = new RegExp(`(\\s${attr}\\s*=\\s*)(["'])([^"']+)\\2`, 'gi');
-  return html.replace(pattern, (whole, prefix: string, quote: string, value: string) => (
-    replacements.has(value) ? `${prefix}${quote}${replacements.get(value)}${quote}` : whole
-  ));
+const replaceSubresourceTagAttributes = (html: string, replacementsByAttr: ReplacementMaps): string => {
+  if (replacementsByAttr.src.size === 0 && replacementsByAttr.href.size === 0 && replacementsByAttr.poster.size === 0) {
+    return html;
+  }
+  const tagPattern = /<(img|script|link|source|audio|video)\b([^>]*)>/gi;
+  const relPattern = /\brel\s*=\s*(?:(["'])([^"']*)\1|([^\s"'=<>`]+))/i;
+  const attrPattern = /\b(src|href|poster)\s*=\s*(?:(["'])([^"']*)\2|([^\s"'=<>`]+))/gi;
+  return html.replace(tagPattern, (whole, rawTag: string, attrsText: string) => {
+    const tag = rawTag.toLowerCase();
+    let allowHref = false;
+    if (tag === 'link') {
+      const relMatch = attrsText.match(relPattern);
+      const relTokens = (relMatch?.[2] ?? relMatch?.[3] ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+      allowHref = relTokens.includes('stylesheet') || relTokens.includes('icon');
+    }
+    const updatedAttrs = attrsText.replace(attrPattern, (attrWhole, rawAttr: string, quote: string | undefined, quotedVal: string | undefined, unquotedVal: string | undefined) => {
+      const attr = rawAttr.toLowerCase() as 'src' | 'href' | 'poster';
+      if (attr === 'href' && !allowHref) return attrWhole;
+      if (attr === 'poster' && tag !== 'video') return attrWhole;
+      const value = quotedVal ?? unquotedVal ?? '';
+      const replacement = replacementsByAttr[attr].get(value);
+      if (replacement === undefined) return attrWhole;
+      const usedQuote = quote ?? '"';
+      return `${rawAttr}=${usedQuote}${replacement}${usedQuote}`;
+    });
+    return `<${rawTag}${updatedAttrs}>`;
+  });
+};
+
+const serializeDoctype = (doctype: DocumentType | null): string => {
+  if (!doctype) return '';
+  const pub = doctype.publicId ? ` PUBLIC "${doctype.publicId}"` : '';
+  const sys = doctype.systemId ? `${doctype.publicId ? '' : ' SYSTEM'} "${doctype.systemId}"` : '';
+  return `<!DOCTYPE ${doctype.name}${pub}${sys}>\n`;
 };
 
 export const inlineRelayHtmlDocument = async ({ pageUrl, fetchResource, signal }: InlineDocumentOptions): Promise<string> => {
@@ -181,11 +194,42 @@ export const inlineRelayHtmlDocument = async ({ pageUrl, fetchResource, signal }
   const inlinePageTarget = toFetchTarget(resolvedPage, isAbsolute);
   const response = await fetchResource(inlinePageTarget, signal);
   if (!response.ok) throw new Error(`Preview request failed (${response.status})`);
-  const html = await response.text();
+  const htmlBytes = await readBoundedBytes(response, MAX_INLINE_HTML_CHARS, signal);
   signal.throwIfAborted();
+  if (!htmlBytes) throw new Error('Preview document exceeds maximum inline size');
+  const html = new TextDecoder().decode(htmlBytes);
 
-  const refs = collectSubresourceRefs(html);
-  const replacementsByAttr = {
+  const parsedDoc = typeof DOMParser === 'function'
+    ? new DOMParser().parseFromString(html, 'text/html')
+    : null;
+
+  const domTargets: Array<{ element: Element; attr: 'src' | 'href' | 'poster'; value: string }> = [];
+  const refs: Array<{ attr: 'src' | 'href' | 'poster'; value: string }> = [];
+  if (parsedDoc) {
+    const seen = new Set<string>();
+    for (const element of parsedDoc.querySelectorAll(INLINE_RESOURCE_SELECTOR)) {
+      const tag = element.tagName.toLowerCase();
+      const candidateAttrs: Array<'src' | 'href' | 'poster'> = tag === 'link'
+        ? ['href']
+        : tag === 'video'
+          ? ['src', 'poster']
+          : ['src'];
+      for (const currentAttr of candidateAttrs) {
+        const value = element.getAttribute(currentAttr);
+        if (!value || SKIPPED_RESOURCE.test(value)) continue;
+        domTargets.push({ element, attr: currentAttr, value });
+        const key = `${currentAttr}\0${value}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          refs.push({ attr: currentAttr, value });
+        }
+      }
+    }
+  } else {
+    refs.push(...collectSubresourceRefsFromTags(html));
+  }
+
+  const replacementsByAttr: ReplacementMaps = {
     src: new Map<string, string>(),
     href: new Map<string, string>(),
     poster: new Map<string, string>(),
@@ -214,21 +258,36 @@ export const inlineRelayHtmlDocument = async ({ pageUrl, fetchResource, signal }
       signal.throwIfAborted();
       if (!bytes) continue;
       totalInlinedBytes += bytes.byteLength;
-      const mime = resource.headers.get('content-type') || 'application/octet-stream';
+      const mime = sanitizeContentType(resource.headers.get('content-type'));
       replacementsByAttr[attr].set(value, `data:${mime};base64,${bytesToBase64(bytes)}`);
     } catch {
       if (signal.aborted) throw new Error('Preview inline was cancelled');
     }
   }
 
-  let replaced = replaceAttributeValues(html, 'src', replacementsByAttr.src);
-  replaced = replaceAttributeValues(replaced, 'href', replacementsByAttr.href);
-  replaced = replaceAttributeValues(replaced, 'poster', replacementsByAttr.poster);
+  let result: string;
+  if (parsedDoc) {
+    for (const target of domTargets) {
+      const replacement = replacementsByAttr[target.attr].get(target.value);
+      if (replacement !== undefined) target.element.setAttribute(target.attr, replacement);
+    }
+    const head = parsedDoc.head ?? parsedDoc.createElement('head');
+    if (!parsedDoc.head) parsedDoc.documentElement.prepend(head);
+    const base = parsedDoc.createElement('base');
+    base.setAttribute('href', previewBaseHref(resolvedPage));
+    head.prepend(base);
+    const navScript = parsedDoc.createElement('script');
+    navScript.textContent = FRAGMENT_NAVIGATION_SCRIPT_BODY;
+    (parsedDoc.body ?? parsedDoc.documentElement).append(navScript);
+    result = `${serializeDoctype(parsedDoc.doctype)}${parsedDoc.documentElement.outerHTML}`;
+  } else {
+    const replaced = replaceSubresourceTagAttributes(html, replacementsByAttr);
+    const withBase = injectBase(replaced, previewBaseHref(resolvedPage));
+    result = /<\/body>/i.test(withBase)
+      ? withBase.replace(/<\/body>/i, `${FRAGMENT_NAVIGATION_SCRIPT}</body>`)
+      : `${withBase}${FRAGMENT_NAVIGATION_SCRIPT}`;
+  }
 
-  const withBase = injectBase(replaced, previewBaseHref(resolvedPage));
-  const result = /<\/body>/i.test(withBase)
-    ? withBase.replace(/<\/body>/i, `${FRAGMENT_NAVIGATION_SCRIPT}</body>`)
-    : `${withBase}${FRAGMENT_NAVIGATION_SCRIPT}`;
   if (result.length > MAX_INLINE_HTML_CHARS) {
     throw new Error('Preview document exceeds maximum inline size');
   }

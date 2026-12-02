@@ -83,4 +83,33 @@ describe('inline relay html preview', () => {
     expect(html).toContain('src="huge.bin"');
     expect(seen).not.toContain('/api/fs/preview/grant-1/site/other.html?inline=1');
   });
+
+  test('never rewrites <a href> matching an inlined stylesheet, strips content-type params, and rejects oversized main HTML', async () => {
+    const page = '<html><head><link rel="stylesheet" href="app.css"></head><body><a href="app.css">Download</a></body></html>';
+    const responses = new Map<string, Response>([
+      ['/api/fs/preview/grant-1/site/index.html?inline=1', bytesResponse(page, 'text/html')],
+      ['/api/fs/preview/grant-1/site/app.css?inline=1', bytesResponse('body{}', 'text/css; charset="utf-8"')],
+    ]);
+
+    const html = await inlineRelayHtmlDocument({
+      pageUrl: '/api/fs/preview/grant-1/site/index.html',
+      fetchResource: createFetcher(responses),
+      signal: new AbortController().signal,
+    });
+
+    expect(html).toContain('href="data:text/css;base64,');
+    expect(html).not.toContain('charset="utf-8"');
+    expect(html).toContain('<a href="app.css">Download</a>');
+
+    const oversized = new Map<string, Response>([
+      ['/api/fs/preview/grant-1/site/index.html?inline=1', new Response('x', {
+        headers: { 'content-type': 'text/html', 'content-length': String(30 * 1024 * 1024) },
+      })],
+    ]);
+    await expect(inlineRelayHtmlDocument({
+      pageUrl: '/api/fs/preview/grant-1/site/index.html',
+      fetchResource: createFetcher(oversized),
+      signal: new AbortController().signal,
+    })).rejects.toThrow('maximum inline size');
+  });
 });

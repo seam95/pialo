@@ -19,7 +19,7 @@ export interface RuntimeUrlResolver {
   rawFile(path: string, options?: { download?: boolean; allowOutsideWorkspace?: boolean; outsideFileGrant?: string }): string;
   sse(path: string, query?: RuntimeUrlQuery): string;
   websocket(path: string, query?: RuntimeUrlQuery): string;
-  sameOriginCookieWebSocket(path: string, query?: RuntimeUrlQuery): string;
+  sameOriginCookieWebSocket(path: string, query?: RuntimeUrlQuery): string | null;
 }
 
 const ABSOLUTE_URL_PATTERN = /^[a-z][a-z\d+.-]*:\/\//i;
@@ -171,8 +171,20 @@ export const createRuntimeUrlResolver = (config: RuntimeUrlConfig = {}): Runtime
       return toRealtimeProxyUrl('ws', target, config) || target;
     },
     sameOriginCookieWebSocket: (path, query) => {
-      const target = toWebSocketUrl(realtime(path, query), config);
-      return toRealtimeProxyUrl('ws', target, config) || target;
+      const pageHref = currentHref(config);
+      if (!pageHref) return null;
+      try {
+        const page = new URL(pageHref);
+        if (page.protocol !== 'http:' && page.protocol !== 'https:') return null;
+        const expectedWsProtocol = page.protocol === 'https:' ? 'wss:' : 'ws:';
+        const target = toWebSocketUrl(realtime(path, query), config);
+        const resolved = toRealtimeProxyUrl('ws', target, config) || target;
+        const parsed = new URL(resolved);
+        if (parsed.protocol !== expectedWsProtocol || parsed.host !== page.host) return null;
+        return parsed.toString();
+      } catch {
+        return null;
+      }
     },
   };
 };

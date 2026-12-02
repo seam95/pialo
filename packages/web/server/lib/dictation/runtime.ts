@@ -13,6 +13,7 @@ import {
   createDictationStreamOrphans,
   isDictationResumeRequest,
 } from './stream-resume-options.js';
+import { bindTunnelSocketLifetime } from '../security/tunnel-socket-lifetime.js';
 import { authorizeWsUpgrade, type WsUpgradeTunnelAuth } from '../security/ws-upgrade-auth.js';
 
 const DICTATION_WS_PATH = '/api/dictation/ws';
@@ -329,6 +330,17 @@ export function createDictationRuntime({
         }
 
         wsServer.handleUpgrade(req, socket, head, (ws) => {
+          const closeUpgradeSocket = () => {
+            try { ws.close(1008, 'Tunnel session closed'); } catch { ws.terminate(); }
+          };
+          const lifetime = bindTunnelSocketLifetime({
+            req,
+            socket: ws,
+            tunnelAuthController: tunnelAuthController ?? null,
+            authorizedScope: authorization.scope,
+            close: closeUpgradeSocket,
+          });
+          if (!lifetime.accepted) return;
           wsServer.emit('connection', ws, req);
         });
       } catch {

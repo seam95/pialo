@@ -29,8 +29,10 @@ export interface WsUpgradeAuthDependencies {
   isRequestOriginAllowed: RequestOriginChecker;
 }
 
+export type WsUpgradeAuthScope = 'tunnel' | 'credential' | 'local';
+
 export type WsUpgradeAuthorization =
-  | { ok: true; interactive: boolean }
+  | { ok: true; interactive: boolean; scope: WsUpgradeAuthScope }
   | { ok: false; statusCode: 401 | 403; reason: string };
 
 const isStringValue = (value: unknown): value is string => typeof value === 'string';
@@ -71,7 +73,7 @@ export const authorizeWsUpgrade = async (
     if (!await dependencies.isRequestOriginAllowed(securityRequest)) {
       return denied(403, 'Invalid origin');
     }
-    return { ok: true, interactive: true };
+    return { ok: true, interactive: true, scope: 'tunnel' };
   }
 
   if (dependencies.uiAuthController?.enabled || hasRelayProvenance(req)) {
@@ -80,11 +82,11 @@ export const authorizeWsUpgrade = async (
     if (!await dependencies.isRequestOriginAllowed(securityRequest)) {
       return denied(403, 'Invalid origin');
     }
-    return { ok: true, interactive: true };
+    return { ok: true, interactive: true, scope: 'credential' };
   }
 
   if (!await isPasswordlessSocketOriginAllowed(securityRequest, dependencies.isRequestOriginAllowed)) {
     return denied(403, 'Invalid origin');
   }
-  return { ok: true, interactive: Boolean(String(req.headers.origin ?? '').trim()) };
+  return { ok: true, interactive: Boolean(String(req.headers.origin ?? '').trim()), scope: 'local' };
 };

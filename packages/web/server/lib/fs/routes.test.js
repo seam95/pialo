@@ -688,6 +688,73 @@ describe('fs write', () => {
       expect(secondResponse.statusCode).toBe(200);
       expect(await nativeFs.readFile(file, 'utf8')).toBe('second');
     });
+
+    it('serializes concurrent symlink and target writes to the same workspace file', async () => {
+      const file = path.join(repo, 'mixed.txt');
+      const link = path.join(repo, 'mixed-link.txt');
+      await nativeFs.writeFile(file, 'start');
+      await nativeFs.symlink(file, link);
+
+      const firstContent = 'first '.repeat(500);
+      const first = write(link, firstContent);
+      const second = write(file, 'second');
+      const [firstResponse, secondResponse] = await Promise.all([first, second]);
+
+      expect(firstResponse.statusCode).toBe(200);
+      expect(secondResponse.statusCode).toBe(200);
+      expect(await nativeFs.readFile(file, 'utf8')).toBe('second');
+    });
+
+    it('enforces mutual exclusion across distinct workspace path aliases', async () => {
+      let releaseFirstWrite;
+      const firstWriteEntered = new Promise((resolve) => {
+        releaseFirstWrite = resolve;
+      });
+      let firstOpenStarted;
+      const firstOpenPromise = new Promise((resolve) => {
+        firstOpenStarted = resolve;
+      });
+      let concurrentOpens = 0;
+      let maxConcurrentOpens = 0;
+      const realpath = vi.fn(async (targetPath) => (
+        targetPath === '/repo/alias.txt' ? '/repo/target.txt' : targetPath
+      ));
+      const open = vi.fn(async (targetPath) => {
+        expect(targetPath).toBe('/repo/target.txt');
+        concurrentOpens += 1;
+        maxConcurrentOpens = Math.max(maxConcurrentOpens, concurrentOpens);
+        if (open.mock.calls.length === 1) {
+          firstOpenStarted();
+          await firstWriteEntered;
+        }
+        return {
+          writeFile: vi.fn(async () => undefined),
+          truncate: vi.fn(async () => undefined),
+          close: vi.fn(async () => {
+            concurrentOpens -= 1;
+          }),
+        };
+      });
+      const handler = registerWrite({
+        realpath,
+        readFile: vi.fn(async () => 'old'),
+        mkdir: vi.fn(async () => undefined),
+        open,
+      });
+
+      const firstPromise = callWrite(handler, { path: '/repo/alias.txt', content: 'one' });
+      await firstOpenPromise;
+      const secondPromise = callWrite(handler, { path: '/repo/target.txt', content: 'two' });
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      expect(open).toHaveBeenCalledTimes(1);
+      releaseFirstWrite();
+
+      const [firstRes, secondRes] = await Promise.all([firstPromise, secondPromise]);
+      expect(firstRes.statusCode).toBe(200);
+      expect(secondRes.statusCode).toBe(200);
+      expect(open).toHaveBeenCalledTimes(2);
+      expect(maxConcurrentOpens).toBe(1);
+    });
   });
 });
 

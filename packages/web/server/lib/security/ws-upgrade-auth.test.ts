@@ -55,7 +55,7 @@ describe('WebSocket upgrade authorization', () => {
     const publicRequest = request({ origin: 'https://host.example' });
     await expect(authorize(publicRequest, {
       tunnelAuthController: tunnel('tunnel', { sessionId: 's-1' }),
-    })).resolves.toEqual({ ok: true, interactive: true });
+    })).resolves.toEqual({ ok: true, interactive: true, scope: 'tunnel' });
 
     await expect(authorize(publicRequest, {
       tunnelAuthController: tunnel('unknown-public', { sessionId: 's-1' }),
@@ -83,18 +83,18 @@ describe('WebSocket upgrade authorization', () => {
     await expect(authorize(local, {
       tunnelAuthController: tunnel('local'),
       uiAuthController: { enabled: true, ensureSessionToken: async () => 'cookie-token' },
-    })).resolves.toEqual({ ok: true, interactive: true });
+    })).resolves.toEqual({ ok: true, interactive: true, scope: 'credential' });
   });
 
   test('validates origin only for passwordless local upgrades', async () => {
     await expect(authorize(request(), {
       tunnelAuthController: tunnel('local'),
       uiAuthController: { enabled: false, ensureSessionToken: async () => 'token' },
-    })).resolves.toEqual({ ok: true, interactive: false });
+    })).resolves.toEqual({ ok: true, interactive: false, scope: 'local' });
     await expect(authorize(request({ origin: 'http://localhost:5280' }), {
       tunnelAuthController: tunnel('local'),
       uiAuthController: { enabled: false, ensureSessionToken: async () => 'token' },
-    })).resolves.toEqual({ ok: true, interactive: true });
+    })).resolves.toEqual({ ok: true, interactive: true, scope: 'local' });
 
     await expect(authorize(request({ origin: 'https://evil.example' }), {
       tunnelAuthController: tunnel('local'),
@@ -111,7 +111,7 @@ describe('WebSocket upgrade authorization', () => {
     })).resolves.toMatchObject({ ok: false, statusCode: 401 });
     await expect(authorize(relayed, {
       uiAuthController: { enabled: false, ensureSessionToken: async () => 'client:fixture' },
-    })).resolves.toEqual({ ok: true, interactive: true });
+    })).resolves.toEqual({ ok: true, interactive: true, scope: 'credential' });
   });
 
   test('treats a missing tunnel controller as local', async () => {
@@ -124,7 +124,7 @@ describe('WebSocket upgrade authorization', () => {
     await expect(authorize(request({ 'x-pialo-relay-connection': '1' }), {
       tunnelAuthController: tunnel('local'),
       uiAuthController: { enabled: false, ensureSessionToken: async () => null },
-    })).resolves.toEqual({ ok: true, interactive: false });
+    })).resolves.toEqual({ ok: true, interactive: false, scope: 'local' });
   });
 });
 
@@ -137,6 +137,6 @@ describe('tunnel origin validation', () => {
 
     await expect(authorize(request({ origin: 'https://tunnel.example.com' }), {
       tunnelAuthController: controller,
-    })).resolves.toEqual({ ok: true, interactive: true });
+    })).resolves.toEqual({ ok: true, interactive: true, scope: 'tunnel' });
   });
 });

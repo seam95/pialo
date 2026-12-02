@@ -120,4 +120,43 @@ describe('WebSocket proxy routing', () => {
       spy.mockRestore();
     }
   });
+
+  it('falls back cleanly on malformed percent-encoded credentials, unshifts connect head, and omits IP servername', async () => {
+    expect(createWebSocketProxyAgent('wss://relay.example/ws', {
+      HTTPS_PROXY: 'http://user%ZZ:pass@proxy.local:8080',
+    })).toBeNull();
+
+    const http = await import('node:http');
+    const tls = await import('node:tls');
+    const fakeSocket = {
+      unshift: vi.fn(),
+      destroy: vi.fn(),
+    };
+    const headBuffer = Buffer.from('buffered-tls-bytes');
+    const reqSpy = vi.spyOn(http.default, 'request').mockImplementation((_opts) => {
+      const fakeReq = {
+        once: (event, handler) => {
+          if (event === 'connect') queueMicrotask(() => handler({ statusCode: 200 }, fakeSocket, headBuffer));
+          return fakeReq;
+        },
+        end: () => {},
+      };
+      return fakeReq;
+    });
+    const tlsSpy = vi.spyOn(tls.default, 'connect').mockImplementation((opts) => ({ opts }));
+    try {
+      const agent = createWebSocketProxyAgent('wss://127.0.0.2:9443/ws', {
+        HTTPS_PROXY: 'http://proxy.local:8080',
+      });
+      const connected = await new Promise((resolve, reject) => {
+        agent.createConnection({}, (err, sock) => (err ? reject(err) : resolve(sock)));
+      });
+      expect(fakeSocket.unshift).toHaveBeenCalledWith(headBuffer);
+      expect(tlsSpy).toHaveBeenCalledWith({ socket: fakeSocket });
+      expect(connected.opts.servername).toBeUndefined();
+    } finally {
+      reqSpy.mockRestore();
+      tlsSpy.mockRestore();
+    }
+  });
 });
