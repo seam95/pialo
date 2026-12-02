@@ -121,10 +121,11 @@ export const ProvidersPage: React.FC = () => {
           <div className="flex items-center gap-1.5">
             <CapabilityRefreshButton
               label={t('settings.capability.actions.refresh')}
-              loading={auth.loading || endpoints.loading}
+              loading={auth.loading || endpoints.loading || catalog.loading}
               onClick={() => {
                 void auth.refresh();
                 void endpoints.refresh();
+                void catalog.refresh();
               }}
             />
             <Button

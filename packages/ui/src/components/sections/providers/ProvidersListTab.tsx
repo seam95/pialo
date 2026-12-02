@@ -75,6 +75,7 @@ interface ProviderTileProps {
   expanded: boolean;
   onToggle: () => void;
   children?: React.ReactNode;
+  footer?: React.ReactNode;
 }
 
 const ProviderTile: React.FC<ProviderTileProps> = ({
@@ -88,6 +89,7 @@ const ProviderTile: React.FC<ProviderTileProps> = ({
   expanded,
   onToggle,
   children,
+  footer,
 }) => {
   const { t } = useI18n();
   const header = (
@@ -137,6 +139,9 @@ const ProviderTile: React.FC<ProviderTileProps> = ({
       </div>
       {expanded && children ? (
         <div className="mt-3 border-t border-edge-muted pt-3">{children}</div>
+      ) : null}
+      {footer ? (
+        <div className="mt-3 border-t border-edge-muted pt-3">{footer}</div>
       ) : null}
     </div>
   );
@@ -343,73 +348,70 @@ export const ProvidersListTab: React.FC<ProvidersListTabProps> = ({
             const isLoggingIn = selectedProviderId === provider.id && auth.login !== null;
             const models = modelsOf(provider.id);
             return (
-              <React.Fragment key={provider.id}>
-                <ProviderTile
-                  name={provider.name}
-                  logo={<ProviderLogo providerId={provider.id} alt="" className="size-4" />}
-                  badges={(
-                    <>
-                      <SettingsCardPill tone="success">
-                        {t('settings.providers.card.status.connected')}
-                      </SettingsCardPill>
-                      {authKindLabel(provider.authKind) ? (
-                        <SettingsCardChip>{authKindLabel(provider.authKind)}</SettingsCardChip>
-                      ) : null}
-                    </>
-                  )}
-                  modelCount={models.length}
-                  detail={provider.detail}
-                  expandable={models.length > 0}
-                  expanded={isExpanded(provider.id)}
-                  onToggle={() => toggleProvider(provider.id)}
-                  actions={(
-                    <>
-                      {provider.methods.includes('oauth') ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => onStartLogin(provider.id, 'oauth')}
-                        >
-                          {t('settings.providers.page.actions.connect')}
-                        </Button>
-                      ) : null}
-                      {provider.methods.includes('api_key') ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => onStartLogin(provider.id, 'api_key')}
-                        >
-                          {t('settings.providers.page.auth.apiKeyLabel')}
-                        </Button>
-                      ) : null}
+              <ProviderTile
+                key={provider.id}
+                name={provider.name}
+                logo={<ProviderLogo providerId={provider.id} alt="" className="size-4" />}
+                badges={(
+                  <>
+                    <SettingsCardPill tone="success">
+                      {t('settings.providers.card.status.connected')}
+                    </SettingsCardPill>
+                    {authKindLabel(provider.authKind) ? (
+                      <SettingsCardChip>{authKindLabel(provider.authKind)}</SettingsCardChip>
+                    ) : null}
+                  </>
+                )}
+                modelCount={models.length}
+                detail={provider.detail}
+                expandable={models.length > 0}
+                expanded={isExpanded(provider.id)}
+                onToggle={() => toggleProvider(provider.id)}
+                footer={isLoggingIn && auth.login ? (
+                  <ProviderLoginDialog
+                    login={auth.login}
+                    providerName={provider.name}
+                    onReply={auth.reply}
+                    onCancel={auth.cancel}
+                    onDismiss={onDismissLogin}
+                  />
+                ) : null}
+                actions={(
+                  <>
+                    {provider.methods.includes('oauth') ? (
                       <Button
                         type="button"
                         size="sm"
-                        variant="ghost"
-                        className="text-muted-foreground hover:text-destructive"
-                        onClick={() => void auth.logout(provider.id)}
+                        variant="outline"
+                        onClick={() => onStartLogin(provider.id, 'oauth')}
                       >
-                        {t('settings.providers.page.actions.disconnect')}
+                        {t('settings.providers.page.actions.connect')}
                       </Button>
-                    </>
-                  )}
-                >
-                  {renderModels(provider.id)}
-                </ProviderTile>
-                {isLoggingIn && auth.login ? (
-                  <div className="tr-tile rounded-lg px-3.5 py-3">
-                    <ProviderLoginDialog
-                      login={auth.login}
-                      providerName={provider.name}
-                      onReply={auth.reply}
-                      onCancel={auth.cancel}
-                      onDismiss={onDismissLogin}
-                    />
-                  </div>
-                ) : null}
-              </React.Fragment>
+                    ) : null}
+                    {provider.methods.includes('api_key') ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => onStartLogin(provider.id, 'api_key')}
+                      >
+                        {t('settings.providers.page.auth.apiKeyLabel')}
+                      </Button>
+                    ) : null}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="text-muted-foreground hover:text-destructive"
+                      onClick={() => void auth.logout(provider.id)}
+                    >
+                      {t('settings.providers.page.actions.disconnect')}
+                    </Button>
+                  </>
+                )}
+              >
+                {renderModels(provider.id)}
+              </ProviderTile>
             );
           })}
 

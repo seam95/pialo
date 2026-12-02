@@ -479,6 +479,86 @@ describe('Providers settings components', () => {
     expect(container.querySelector<HTMLInputElement>('input[aria-label*="DeepSeek Chat"]')?.value).toBe('');
   });
 
+  test('ProvidersListTab keeps a pending login inside its provider tile', async () => {
+    const { createRoot } = await import('react-dom/client');
+    const { I18nProvider } = await import('@/lib/i18n');
+    const { ProvidersListTab } = await import('./ProvidersListTab');
+
+    const model: WireModel = {
+      id: 'deepseek-chat',
+      name: 'DeepSeek Chat',
+      provider: 'deepseek',
+      contextWindow: 64000,
+      reasoning: false,
+      thinkingLevels: ['off'],
+      cost: { input: 0, output: 0 },
+      input: ['text'],
+      auth: { kind: 'api-key' },
+    };
+    const auth: ProviderAuthController = {
+      providers: [
+        {
+          id: 'deepseek',
+          name: 'DeepSeek',
+          authKind: 'api-key',
+          configured: true,
+          oauth: false,
+          apiKey: true,
+          loginSupported: true,
+          methods: ['api_key'],
+        },
+      ],
+      loading: false,
+      error: null,
+      login: { loginId: 'deepseek:1', provider: 'deepseek', method: 'api_key', status: 'pending' },
+      refresh: async () => {},
+      start: async () => null,
+      reply: async () => {},
+      cancel: async () => {},
+      logout: async () => {},
+      dismiss: () => {},
+    };
+    const endpoints: CustomEndpointsController = {
+      endpoints: [],
+      loading: false,
+      probing: false,
+      error: null,
+      probe: null,
+      refresh: async () => {},
+      save: async () => null,
+      remove: async () => {},
+      clearError: () => {},
+      probeEndpoint: async () => ({ ok: true, models: [] }),
+      clearProbe: () => {},
+    };
+
+    const container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+    await act(async () => {
+      root?.render(
+        <I18nProvider>
+          <ProvidersListTab
+            auth={auth}
+            endpoints={endpoints}
+            catalog={{ ...emptyCatalog, models: [model] }}
+            selectedProviderId="deepseek"
+            onStartLogin={() => {}}
+            onDismissLogin={() => {}}
+            onAddCustom={() => {}}
+            onEditCustom={() => {}}
+            onRemoveCustom={() => {}}
+          />
+        </I18nProvider>,
+      );
+    });
+
+    const tiles = Array.from(container.querySelectorAll('.tr-tile'));
+    const providerTile = tiles.find((tile) => (tile.textContent ?? '').includes('1 models'));
+    expect(providerTile).toBeDefined();
+    expect(providerTile?.textContent).toContain('Connecting');
+  });
+
   test('ProviderModelsSection filters a long model list inline', async () => {
     const { createRoot } = await import('react-dom/client');
     const { I18nProvider } = await import('@/lib/i18n');
