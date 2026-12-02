@@ -173,7 +173,7 @@ export const ProvidersListTab: React.FC<ProvidersListTabProps> = ({
   const { t } = useI18n();
   const [query, setQuery] = React.useState('');
   const [filter, setFilter] = React.useState<ProviderFilter>('all');
-  const [expandedProviders, setExpandedProviders] = React.useState<ReadonlySet<string>>(new Set());
+  const [expandedOverrides, setExpandedOverrides] = React.useState<ReadonlyMap<string, boolean>>(new Map());
 
   const modelsByProvider = React.useMemo(() => {
     const map = new Map<string, WireModel[]>();
@@ -238,7 +238,7 @@ export const ProvidersListTab: React.FC<ProvidersListTabProps> = ({
         provider.name,
         provider.id,
         provider.detail,
-        ...modelsOf(provider.id).map((model) => model.id),
+        ...modelsOf(provider.id).flatMap((model) => [model.name, model.id]),
       ))),
     [connectedBuiltIns, filter, modelsOf, query],
   );
@@ -251,7 +251,7 @@ export const ProvidersListTab: React.FC<ProvidersListTabProps> = ({
         endpoint.id,
         endpoint.baseUrl,
         ...endpoint.models.map((model) => model.id),
-        ...modelsOf(endpoint.id).map((model) => model.id),
+        ...modelsOf(endpoint.id).flatMap((model) => [model.name, model.id]),
       )),
     [endpoints.endpoints, modelsOf, query],
   );
@@ -282,23 +282,24 @@ export const ProvidersListTab: React.FC<ProvidersListTabProps> = ({
     return null;
   };
 
+  const isExpandable = (providerId: string): boolean => modelsOf(providerId).length > 0;
+
+  const isExpanded = (providerId: string): boolean =>
+    isExpandable(providerId) && (expandedOverrides.get(providerId) ?? matchedByQuery(providerId));
+
   const toggleProvider = (providerId: string) => {
-    setExpandedProviders((current) => {
-      const next = new Set(current);
-      if (next.has(providerId)) next.delete(providerId);
-      else next.add(providerId);
+    setExpandedOverrides((current) => {
+      const next = new Map(current);
+      next.set(providerId, !isExpanded(providerId));
       return next;
     });
   };
-
-  const isExpanded = (providerId: string): boolean =>
-    expandedProviders.has(providerId) || matchedByQuery(providerId);
 
   const renderModels = (providerId: string) => (
     <ProviderModelsSection
       models={modelsOf(providerId)}
       contextByKey={contextByKey}
-      onSetContextWindow={(provider, id, value) => void catalog.setContextWindow(provider, id, value)}
+      onSetContextWindow={(provider, id, value) => catalog.setContextWindow(provider, id, value)}
     />
   );
 
@@ -330,6 +331,9 @@ export const ProvidersListTab: React.FC<ProvidersListTabProps> = ({
         ) : null}
         {endpoints.error ? (
           <p role="alert" className="typography-meta text-[var(--status-error)]">{endpoints.error}</p>
+        ) : null}
+        {catalog.error ? (
+          <p role="alert" className="typography-meta text-[var(--status-error)]">{catalog.error}</p>
         ) : null}
       </div>
 
@@ -364,7 +368,7 @@ export const ProvidersListTab: React.FC<ProvidersListTabProps> = ({
                 )}
                 modelCount={models.length}
                 detail={provider.detail}
-                expandable={models.length > 0}
+                expandable={isExpandable(provider.id)}
                 expanded={isExpanded(provider.id)}
                 onToggle={() => toggleProvider(provider.id)}
                 footer={isLoggingIn && auth.login ? (
@@ -439,7 +443,7 @@ export const ProvidersListTab: React.FC<ProvidersListTabProps> = ({
                 )}
                 modelCount={models.length}
                 detail={endpoint.baseUrl}
-                expandable={models.length > 0}
+                expandable={isExpandable(endpoint.id)}
                 expanded={isExpanded(endpoint.id)}
                 onToggle={() => toggleProvider(endpoint.id)}
                 actions={(

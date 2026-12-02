@@ -25,7 +25,7 @@ function formatContextWindow(tokens: number): string {
 interface ModelContextRowProps {
   model: WireModel;
   contextOverride: number | null;
-  onSetContextWindow: (value: number | null) => void;
+  onSetContextWindow: (value: number | null) => Promise<boolean>;
 }
 
 const ModelContextRow: React.FC<ModelContextRowProps> = ({
@@ -36,10 +36,46 @@ const ModelContextRow: React.FC<ModelContextRowProps> = ({
   const { t } = useI18n();
   const externalContext = contextOverride === null ? '' : String(contextOverride);
   const [contextDraft, setContextDraft] = React.useState(externalContext);
+  const writingRef = React.useRef(false);
 
   React.useEffect(() => {
     setContextDraft(externalContext);
   }, [externalContext]);
+
+  const commitContext = async (draft: string) => {
+    const trimmed = draft.trim();
+    if (!trimmed) {
+      setContextDraft('');
+      if (contextOverride === null) return;
+      writingRef.current = true;
+      try {
+        if (!(await onSetContextWindow(null))) setContextDraft(externalContext);
+      } finally {
+        writingRef.current = false;
+      }
+      return;
+    }
+    if (!/^\d+$/.test(trimmed)) {
+      setContextDraft(externalContext);
+      return;
+    }
+    const parsed = Number.parseInt(trimmed, 10);
+    if (parsed < 1024) {
+      setContextDraft(externalContext);
+      return;
+    }
+    if (parsed === contextOverride) {
+      setContextDraft(String(parsed));
+      return;
+    }
+    setContextDraft(String(parsed));
+    writingRef.current = true;
+    try {
+      if (!(await onSetContextWindow(parsed))) setContextDraft(externalContext);
+    } finally {
+      writingRef.current = false;
+    }
+  };
 
   return (
     <div className="tr-tile-inset flex flex-col gap-3 rounded-md px-3 py-2.5 @2xl:flex-row @2xl:items-center @2xl:justify-between">
@@ -68,23 +104,8 @@ const ModelContextRow: React.FC<ModelContextRowProps> = ({
             aria-label={`${model.name} ${t('settings.providers.models.contextOverride')}`}
             onChange={(event) => setContextDraft(event.target.value)}
             onBlur={() => {
-              const trimmed = contextDraft.trim();
-              if (!trimmed) {
-                setContextDraft('');
-                if (contextOverride !== null) onSetContextWindow(null);
-                return;
-              }
-              if (!/^\d+$/.test(trimmed)) {
-                setContextDraft(externalContext);
-                return;
-              }
-              const parsed = Number.parseInt(trimmed, 10);
-              if (parsed < 1024) {
-                setContextDraft(externalContext);
-                return;
-              }
-              setContextDraft(String(parsed));
-              if (parsed !== contextOverride) onSetContextWindow(parsed);
+              if (writingRef.current) return;
+              void commitContext(contextDraft);
             }}
           />
         </div>
@@ -96,7 +117,7 @@ const ModelContextRow: React.FC<ModelContextRowProps> = ({
 export interface ProviderModelsSectionProps {
   models: readonly WireModel[];
   contextByKey: ReadonlyMap<string, number | null>;
-  onSetContextWindow: (provider: string, id: string, value: number | null) => void;
+  onSetContextWindow: (provider: string, id: string, value: number | null) => Promise<boolean>;
 }
 
 export const ProviderModelsSection: React.FC<ProviderModelsSectionProps> = ({
