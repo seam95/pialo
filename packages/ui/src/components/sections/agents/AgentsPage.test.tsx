@@ -63,6 +63,7 @@ const snapshotOf = (overrides: Partial<AgentDefinitionsSnapshot> = {}): AgentDef
 const models: WireModel[] = [
   { id: 'child', provider: 'fixture', name: 'Child Fixture', contextWindow: 1000, reasoning: true, thinkingLevels: ['medium'] },
   { id: 'parent', provider: 'fixture', name: 'Parent Fixture', contextWindow: 1000, reasoning: true, thinkingLevels: ['medium'] },
+  { id: 'plain', provider: 'longcat', name: 'Plain Fixture', contextWindow: 1000, reasoning: false, thinkingLevels: ['off'] },
 ];
 
 describe('AgentsPage', () => {
@@ -507,6 +508,91 @@ describe('AgentsPage', () => {
     expect(client.removeAgentDefinition.mock.calls[0]?.[1]).toEqual({ scope: 'user', sourceName: 'helper', expectedVersion: 'h1' });
     expect(dialog().querySelector('[role="alert"]')?.textContent).toContain('changed on disk');
     expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+  });
+
+  test('replaces the long header text with an info hint and an override badge', async () => {
+    await setup();
+    const container = await render();
+    await settle();
+
+    await act(async () => { editButton(container, 'scout').click(); });
+    await settle();
+
+    const open = dialog();
+    // 覆盖内置时标题旁有徽章和提示图标，说明文字收进提示里
+    expect(open.textContent).toContain('Overrides built-in');
+    expect(open.querySelector('button[aria-label="More information"]')).not.toBeNull();
+    expect(open.textContent).toContain('Saving writes a subagent file of the same name');
+  });
+
+  test('edits the thinking level next to the model and keeps it in the save request', async () => {
+    const client = await setup();
+    const container = await render();
+    await settle();
+    await act(async () => { editButton(container, 'worker', 'agents/worker.md').click(); });
+    await settle();
+
+    const open = dialog();
+    // 模型与思考强度并排：后者列出当前模型支持的档位，并显示文件里的值
+    expect(open.querySelector('[role="combobox"][aria-label="Model"]')?.textContent).toContain('fixture/child');
+    expect(open.querySelector('[role="combobox"][aria-label="Thinking level"]')?.textContent).toContain('Medium');
+
+    await act(async () => { button(open, 'Save').click(); });
+    await settle();
+    expect(client.saveAgentDefinition.mock.calls[0]?.[1].definition.thinking).toBe('medium');
+  });
+
+  test('offers every thinking level while the model is inherited and writes none', async () => {
+    const client = await setup();
+    const inherited = role({
+      source: 'user:agents/helper.md',
+      scope: 'user',
+      file: 'agents/helper.md',
+      name: 'helper',
+      prompt: 'HELPER PROMPT',
+      version: 'h1',
+    });
+    client.listAgentDefinitions.mockResolvedValue(snapshotOf({ definitions: [builtinScout, overriddenWorker, inherited, projectAuditor] }));
+    const container = await render();
+    await settle();
+    await act(async () => { editButton(container, 'helper').click(); });
+    await settle();
+
+    const open = dialog();
+    expect(open.querySelector('[role="combobox"][aria-label="Model"]')?.textContent).toContain('Inherit from the parent chat');
+    expect(open.querySelector('[role="combobox"][aria-label="Thinking level"]')?.textContent).toContain('Inherit from the parent chat');
+
+    await act(async () => { button(open, 'Save').click(); });
+    await settle();
+    // 继承主会话时不写 thinking，由宿主决定
+    expect(client.saveAgentDefinition.mock.calls[0]?.[1].definition).not.toHaveProperty('thinking');
+  });
+
+  test('keeps an unsupported thinking level from the file instead of clearing it silently', async () => {
+    const client = await setup();
+    const plainRole = role({
+      source: 'user:agents/plain.md',
+      scope: 'user',
+      file: 'agents/plain.md',
+      name: 'plain',
+      prompt: 'PLAIN PROMPT',
+      model: 'longcat/plain',
+      thinking: 'low',
+      version: 'p1',
+    });
+    client.listAgentDefinitions.mockResolvedValue(snapshotOf({ definitions: [builtinScout, overriddenWorker, plainRole, projectAuditor] }));
+    const container = await render();
+    await settle();
+    await act(async () => { editButton(container, 'plain').click(); });
+    await settle();
+
+    const open = dialog();
+    expect(open.textContent).toContain('Low is not listed for this model');
+    expect(open.querySelector('[role="combobox"][aria-label="Thinking level"]')?.textContent).toContain('Low');
+
+    await act(async () => { button(open, 'Save').click(); });
+    await settle();
+    expect(client.saveAgentDefinition.mock.calls[0]?.[1].definition.thinking).toBe('low');
   });
 
   test('keeps a role the host marks read-only to its read-only tools', async () => {

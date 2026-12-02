@@ -1,4 +1,13 @@
-import type { AgentDefinition, AgentDefinitionFields, RemoveAgentDefinitionInput, SaveAgentDefinitionInput } from '@pialo/contracts';
+import type {
+  AgentDefinition,
+  AgentDefinitionFields,
+  RemoveAgentDefinitionInput,
+  SaveAgentDefinitionInput,
+  ThinkingLevel,
+  WireModel,
+} from '@pialo/contracts';
+
+export const ALL_THINKING_LEVELS: readonly ThinkingLevel[] = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 
 export type AgentDefinitionFileScope = 'user' | 'project';
 
@@ -11,8 +20,36 @@ export interface AgentEditorDraft {
   description: string;
   prompt: string;
   model: string | null;
+  thinking: ThinkingLevel | null;
   tools: string[] | null;
 }
+
+export const modelThinkingLevelsOf = (model: WireModel | null): readonly ThinkingLevel[] => {
+  if (model === null) return ALL_THINKING_LEVELS;
+  if (!model.reasoning) return [];
+  return model.thinkingLevels;
+};
+
+export type ThinkingClearedReason = 'unsupported-model' | 'unsupported-level' | null;
+
+export interface ThinkingForModelChange {
+  thinking: ThinkingLevel | null;
+  clearedReason: ThinkingClearedReason;
+}
+
+export const resolveThinkingForModelChange = (
+  current: ThinkingLevel | null,
+  nextModel: WireModel | null,
+): ThinkingForModelChange => {
+  const levels = modelThinkingLevelsOf(nextModel);
+  if (nextModel !== null && levels.length === 0) {
+    return { thinking: null, clearedReason: current !== null ? 'unsupported-model' : null };
+  }
+  if (current !== null && !levels.includes(current)) {
+    return { thinking: null, clearedReason: 'unsupported-level' };
+  }
+  return { thinking: current, clearedReason: null };
+};
 
 export const agentEditorTargetOf = (
   definition: AgentDefinition,
@@ -44,8 +81,8 @@ export const agentSaveInputOf = (target: AgentEditorTarget, draft: AgentEditorDr
   const source = target.kind === 'edit' ? target.definition : null;
   const fields: AgentDefinitionFields = { name: draft.name.trim(), description: draft.description.trim(), prompt: draft.prompt };
   if (draft.model !== null) fields.model = draft.model;
+  if (draft.thinking !== null) fields.thinking = draft.thinking;
   if (draft.tools !== null) fields.tools = draft.tools;
-  if (source?.thinking !== undefined) fields.thinking = source.thinking;
   if (source?.maxTurns !== undefined) fields.maxTurns = source.maxTurns;
   const input: SaveAgentDefinitionInput = { scope: target.scope, definition: fields };
   if (target.directory !== null) input.directory = target.directory;
