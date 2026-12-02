@@ -4,7 +4,9 @@ import {
   getBtwBoundaryMessageID,
   getBtwOriginalSessionID,
   getBtwSessionID,
+  getBtwSessionIDFromMetadata,
   isBtwSession,
+  replaceBtwSessionLink,
   withBtwSessionLink,
   withBtwSessionMarker,
   withoutBtwSessionLink,
@@ -35,6 +37,23 @@ describe('parent link', () => {
 
   test('withoutBtwSessionLink drops an emptied pialo object', () => {
     expect(withoutBtwSessionLink({ pialo: { btwSessionID: 'fork-1' } }, 'fork-1')).toEqual({});
+  });
+
+  test('getBtwSessionIDFromMetadata reads a non-empty link directly from metadata', () => {
+    expect(getBtwSessionIDFromMetadata({ pialo: { btwSessionID: 'fork-1' } })).toBe('fork-1');
+    expect(getBtwSessionIDFromMetadata({ pialo: { btwSessionID: '   ' } })).toBeNull();
+    expect(getBtwSessionIDFromMetadata({})).toBeNull();
+  });
+
+  test('replaceBtwSessionLink swaps or removes only when the expected link matches', () => {
+    const linked = { pialo: { btwSessionID: 'fork-2', reviewSessionID: 'r-1' } };
+    expect(replaceBtwSessionLink(linked, 'fork-other', 'fork-1')).toBe(linked);
+    expect(replaceBtwSessionLink(linked, 'fork-2', 'fork-1')).toEqual({
+      pialo: { btwSessionID: 'fork-1', reviewSessionID: 'r-1' },
+    });
+    expect(replaceBtwSessionLink(linked, 'fork-2', null)).toEqual({
+      pialo: { reviewSessionID: 'r-1' },
+    });
   });
 });
 

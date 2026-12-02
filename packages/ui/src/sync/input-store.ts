@@ -150,6 +150,7 @@ type PendingBtwComposerRequest = {
   text: string
 
   autoSubmit?: boolean
+  replaceExisting?: boolean
 }
 
 export type ComposerAddress = {

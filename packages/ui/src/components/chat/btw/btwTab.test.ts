@@ -21,4 +21,26 @@ describe('openBtwTab', () => {
       collapsed: false,
     });
   });
+
+  test('opening for replacement marks pending and replacing', () => {
+    openBtwTab('/repo', 'parent-1', { pending: true, replacing: true });
+
+    expect(useBtwStore.getState().byParent['parent-1']).toMatchObject({
+      collapsed: false,
+      pending: true,
+      replacing: true,
+    });
+  });
+
+  test('plain reopen clears a stale failed replacement state even when callers pass pending: true', () => {
+    useBtwStore.getState().setPanelState('parent-1', { pending: true, replacing: true, collapsed: true });
+
+    openBtwTab('/repo', 'parent-1', { pending: true, replacing: false });
+
+    expect(useBtwStore.getState().byParent['parent-1']).toMatchObject({
+      collapsed: false,
+      pending: false,
+      replacing: false,
+    });
+  });
 });

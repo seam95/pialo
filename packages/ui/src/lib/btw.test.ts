@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, mock, test } from 'bun:test';
-import type { Message, Part, Session } from '@/lib/pi/model';
+import type { Message, Metadata, Part, Session } from '@/lib/pi/model';
 import type { MessagePage } from '@/lib/pi/client';
 import type { StartBtwInput } from './btw';
 import { normalizePath } from '@/lib/pathNormalization';
@@ -83,7 +83,7 @@ mock.module('@/sync/sync-refs', () => ({
   }),
 }));
 
-const { preparePendingBtwSend, btwSessionTitle, startBtwSession, destroyBtwSession, promoteBtwSession, cancelBtwOperation, BtwCreateCancelledError, filterBtwTailMessages, buildBtwInFlightNote, BTW_BOUNDARY_INSTRUCTION, BTW_PROMOTION_NOTICE, buildBtwSyntheticTexts } =
+const { preparePendingBtwSend, btwSessionTitle, startBtwSession, destroyBtwSession, promoteBtwSession, cancelBtwOperation, waitForBtwOperation, BtwCreateCancelledError, filterBtwTailMessages, buildBtwInFlightNote, BTW_BOUNDARY_INSTRUCTION, BTW_PROMOTION_NOTICE, buildBtwSyntheticTexts } =
   await import('@/lib/btw');
 const { useBtwStore } = await import('@/stores/useBtwStore');
 const { useUIStore } = await import('@/stores/useUIStore');
@@ -437,6 +437,85 @@ describe('startBtwSession', () => {
     await expect(startBtwSession(startInput)).rejects.toThrow('btw session creation already in progress');
     releaseFork?.(makeSession('fork-1', '/project'));
     await first;
+  });
+
+  const trackParentMetadata = (initial: Metadata) => {
+    let current = initial;
+    patchSessionMetadataImpl = (sessionId, _directory, updater) => {
+      const base = sessionId === 'parent-1' ? current : {};
+      const result = updater(base);
+      if (sessionId === 'parent-1') {
+        // SAFETY: `btw.test.ts` stubs `patchSessionMetadata` with an untyped updater; our metadata helpers only return `Metadata`.
+        current = result as Metadata;
+      }
+      metadataPatches.push({ sessionId, result });
+      return Promise.resolve(makeSession(sessionId, '/project'));
+    };
+    return () => current;
+  };
+
+  test('replaces an existing parent btw link with a fresh fork and deletes the previous fork after sending', async () => {
+    const readParentMetadata = trackParentMetadata({ pialo: { btwSessionID: 'fork-old', reviewSessionID: 'r-1' } });
+    forkSessionImpl = () => Promise.resolve(makeSession('fork-new', '/project'));
+    const deleted: string[] = [];
+    deleteSessionImpl = (sessionId) => { deleted.push(sessionId); return Promise.resolve(true); };
+
+    const forked = await startBtwSession(startInput);
+
+    expect(forked.id).toBe('fork-new');
+    expect(readParentMetadata()).toEqual({ pialo: { btwSessionID: 'fork-new', reviewSessionID: 'r-1' } });
+    expect(deleted).toEqual(['fork-old']);
+  });
+
+  test('restores the previous btw link and keeps the old fork when replacement sending fails', async () => {
+    const readParentMetadata = trackParentMetadata({ pialo: { btwSessionID: 'fork-old' } });
+    forkSessionImpl = () => Promise.resolve(makeSession('fork-new', '/project'));
+    sendMessageImpl = () => Promise.reject(new Error('send failed'));
+    const deleted: string[] = [];
+    deleteSessionImpl = (sessionId) => { deleted.push(sessionId); return Promise.resolve(true); };
+
+    await expect(startBtwSession(startInput)).rejects.toThrow('send failed');
+
+    expect(readParentMetadata()).toEqual({ pialo: { btwSessionID: 'fork-old' } });
+    expect(deleted).toEqual(['fork-new']);
+  });
+
+  test('cancelling a replacement restores the previous link and resolves waitForBtwOperation after cleanup', async () => {
+    const readParentMetadata = trackParentMetadata({ pialo: { btwSessionID: 'fork-old' } });
+    let resolveSend: (() => void) | undefined;
+    forkSessionImpl = () => Promise.resolve(makeSession('fork-new', '/project'));
+    sendMessageImpl = () => new Promise<void>((resolve) => { resolveSend = resolve; });
+    const deleted: string[] = [];
+    deleteSessionImpl = (sessionId) => { deleted.push(sessionId); return Promise.resolve(true); };
+
+    const creation = startBtwSession(startInput);
+    await waitForBtw(() => Boolean(resolveSend));
+    cancelBtwOperation('parent-1');
+    const settled = waitForBtwOperation('parent-1');
+    resolveSend?.();
+
+    await expect(creation).rejects.toBeInstanceOf(BtwCreateCancelledError);
+    await settled;
+    expect(readParentMetadata()).toEqual({ pialo: { btwSessionID: 'fork-old' } });
+    expect(deleted).toEqual(['fork-new']);
+  });
+
+  test('cancelling a replacement before forkSession settles deletes the new fork without rewriting the parent link', async () => {
+    const readParentMetadata = trackParentMetadata({ pialo: { btwSessionID: 'fork-old' } });
+    let resolveFork: ((session: Session) => void) | undefined;
+    forkSessionImpl = () => new Promise((resolve) => { resolveFork = resolve; });
+    const deleted: string[] = [];
+    deleteSessionImpl = (sessionId) => { deleted.push(sessionId); return Promise.resolve(true); };
+
+    const creation = startBtwSession(startInput);
+    await waitForBtw(() => Boolean(resolveFork));
+    cancelBtwOperation('parent-1');
+    resolveFork?.(makeSession('fork-new', '/project'));
+
+    await expect(creation).rejects.toBeInstanceOf(BtwCreateCancelledError);
+    expect(metadataPatches).toEqual([]);
+    expect(readParentMetadata()).toEqual({ pialo: { btwSessionID: 'fork-old' } });
+    expect(deleted).toEqual(['fork-new']);
   });
 });
 

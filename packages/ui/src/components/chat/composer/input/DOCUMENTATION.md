@@ -19,9 +19,14 @@ preferences are inputs to these owners.
   composer takeover because it has no context panel. A `/btw` request from the
   main composer hands its text and attachments to that side composer; a
   request with a question uses the pending request's `autoSubmit` to send the
-  first turn there. The side scope treats its composer as the `/btw` owner even
-  before a fork exists, and a creating or destroying panel blocks the send
-  instead of routing it to the parent session.
+  first turn there, and sets `replaceExisting` when a fork already exists so
+  the side composer switches to the pending draft and replaces the old fork
+  from the parent's latest history. Side composers match requests and store
+  state by `btwPanelSessionId` rather than `currentSessionId`, because an
+  established fork's composer has the fork ID as `currentSessionId`. The side
+  scope treats its composer as the `/btw` owner even before a fork exists, and
+  a creating or destroying panel blocks the send instead of routing it to the
+  parent session.
 
 - Hooks run unconditionally in the same composer instance. Effects retain their
   ordering, including draft restoration before pending text is consumed.

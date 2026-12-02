@@ -75,7 +75,7 @@ const ChatInputComponent: React.FC<ChatInputProps> = ({
     });
     const expansion = useComposerExpansion(sessionScope.isBtwActive, preferences.isMobile);
     const mentionPaths = useComposerMentionPaths();
-    const permissionSettings = useComposerPermissionSettings(sessionScope.currentSessionId);
+    const permissionSettings = useComposerPermissionSettings(sessionScope.btwPanelSessionId);
     const attachmentPreview = useComposerAttachmentPreview();
     useComposerAttachmentCompatibility({ selection, sessionScope, i18n });
     const { git } = useRuntimeAPIs();

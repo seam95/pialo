@@ -38,6 +38,7 @@ type BtwPanelUIState = {
   creating?: boolean;
   destroying?: boolean;
   pending?: boolean;
+  replacing?: boolean;
   pendingPermissionMode?: PermissionMode;
   pendingSend?: symbol;
 

@@ -59,7 +59,7 @@ type Dependencies = {
     inlineContext: Pick<ReturnType<typeof useComposerInlineContext>, 'isMobileCommentOpen' | 'hasDrafts' | 'attachmentsToSend' | 'inlineDraftTarget' | 'consumeDrafts'>;
     sendHandlers: Pick<ComposerSendHandlers, 'handleSubmitRef'>;
     sendAvailability: Pick<ReturnType<typeof useComposerSendAvailability>, 'pendingFirstSend' | 'composerQueuedMessages' | 'getCurrentInputSnapshot' | 'hasQueuedMessages'>;
-    sessionScope: Pick<ReturnType<typeof useComposerSessionScope>, 'isBtwActive' | 'currentSessionId' | 'btwPanel' | 'newSessionDraftOpen' | 'newSessionDraft' | 'btwDirectory' | 'currentSessionDirectoryForSync' | 'currentDirectory' | 'attachedFiles' | 'inputMode' | 'btwSessionId' | 'activeRuntimeKey' | 'chatDraftIdentity' | 'immediateBtwSubmitRef' | 'sendHeldByMissingFolder' | 'setReviewDialogOpen' | 'consumePendingSyntheticParts' | 'isPromotedBtwSession' | 'projectActionsRef' | 'clearAttachedFiles' | 'btwComposerSessionId' | 'sessionFolder'>;
+    sessionScope: Pick<ReturnType<typeof useComposerSessionScope>, 'isBtwActive' | 'currentSessionId' | 'btwPanel' | 'btwPanelSessionId' | 'btwTakesComposer' | 'newSessionDraftOpen' | 'newSessionDraft' | 'btwDirectory' | 'currentSessionDirectoryForSync' | 'currentDirectory' | 'attachedFiles' | 'inputMode' | 'btwSessionId' | 'activeRuntimeKey' | 'chatDraftIdentity' | 'immediateBtwSubmitRef' | 'sendHeldByMissingFolder' | 'setReviewDialogOpen' | 'consumePendingSyntheticParts' | 'isPromotedBtwSession' | 'projectActionsRef' | 'clearAttachedFiles' | 'btwComposerSessionId' | 'sessionFolder'>;
     queueState: Pick<ReturnType<typeof useComposerQueueState>, 'messageQueueTarget' | 'takeForSend'>;
     selection: Pick<ReturnType<typeof useComposerSelection>, 'effectiveBtwSelection' | 'currentProviderId' | 'currentModelId' | 'currentVariant' | 'mailboxTarget'>;
     language: Pick<ReturnType<typeof useComposerLanguage>, 'readSessionMentionsBeforeSend' | 'availableSkills' | 'sessionMentionsIn'>;
@@ -89,7 +89,7 @@ export function useComposerSubmission({
     const { handleSubmitRef } = sendHandlers;
     const { pendingFirstSend, composerQueuedMessages, getCurrentInputSnapshot, hasQueuedMessages } = sendAvailability;
     const {
-        isBtwActive, currentSessionId, btwPanel, newSessionDraftOpen, newSessionDraft, btwDirectory,
+        isBtwActive, currentSessionId, btwPanel, btwPanelSessionId, btwTakesComposer, newSessionDraftOpen, newSessionDraft, btwDirectory,
         currentSessionDirectoryForSync, currentDirectory, attachedFiles, inputMode, btwSessionId,
         activeRuntimeKey, chatDraftIdentity, immediateBtwSubmitRef, sendHeldByMissingFolder,
         setReviewDialogOpen, consumePendingSyntheticParts, isPromotedBtwSession, projectActionsRef,
@@ -122,7 +122,8 @@ export function useComposerSubmission({
             void handleSubmitRef.current(options);
             return;
         }
-        if (isBtwActive && currentSessionId && (btwPanel.creating || useBtwStore.getState().byParent[currentSessionId]?.pendingSend)) return;
+        const btwTargetParentId = btwPanelSessionId ?? currentSessionId;
+        if (isBtwActive && btwTargetParentId && (btwPanel.creating || useBtwStore.getState().byParent[btwTargetParentId]?.pendingSend)) return;
         if (pendingFirstSend) return;
         const queuedOnly = options?.queuedOnly ?? false;
         const queuedMessageId = options?.queuedMessageId;
@@ -178,19 +179,45 @@ export function useComposerSubmission({
         if (commandPlan?.kind === 'prompt' && commandPlan.command.name === 'btw' && currentSessionId) {
             const argument = commandPlan.command.argument.trim();
             const directory = btwDirectory ?? currentSessionDirectoryForSync ?? currentDirectory;
+            const parentId = btwTargetParentId ?? currentSessionId;
+            const btwBusy = btwPanel.creating || btwPanel.destroying || btwPanel.promoting
+                || Boolean(useBtwStore.getState().byParent[parentId]?.pendingSend);
+            if (btwBusy) {
+                if (!isBtwActive && !btwTakesComposer && directory) {
+                    openBtwTab(directory, parentId);
+                }
+                return;
+            }
 
             if (!isBtwActive) {
-                const targetIdentity = createChatDraftIdentity(
-                    activeRuntimeKey,
-                    directory,
-                    btwPendingComposerKey(currentSessionId),
-                );
+                if (!btwTakesComposer && !directory) return;
+                const livePanel = useBtwStore.getState().byParent[parentId];
+                const hasExistingFork = Boolean(btwSessionId || livePanel?.replacing);
+                const replaceExisting = Boolean(hasExistingFork && argument);
+                const targetComposerId = (!hasExistingFork || replaceExisting)
+                    ? btwPendingComposerKey(parentId)
+                    : btwSessionId ?? btwPendingComposerKey(parentId);
+                const targetIdentity = createChatDraftIdentity(activeRuntimeKey, directory, targetComposerId);
                 if (targetIdentity) useInputStore.getState().moveAttachedFiles(chatDraftIdentity, targetIdentity);
-                if (directory) openBtwTab(directory, currentSessionId, { pending: !btwSessionId });
+                if (btwTakesComposer) {
+                    useBtwStore.getState().setPanelState(
+                        parentId,
+                        replaceExisting
+                            ? { collapsed: false, pending: true, replacing: true }
+                            : livePanel?.replacing && !livePanel.creating
+                                ? { collapsed: false, pending: false, replacing: false }
+                                : btwSessionId
+                                    ? { collapsed: false }
+                                    : { collapsed: false, pending: true },
+                    );
+                } else if (directory) {
+                    openBtwTab(directory, parentId, { pending: !hasExistingFork || replaceExisting, replacing: replaceExisting });
+                }
                 useInputStore.getState().requestBtwComposer({
-                    parentSessionId: currentSessionId,
+                    parentSessionId: parentId,
                     text: argument,
                     autoSubmit: Boolean(argument),
+                    replaceExisting,
                 });
                 setMessage('');
                 persistDraftImmediately(chatDraftIdentity, '');
@@ -198,20 +225,27 @@ export function useComposerSubmission({
                 return;
             }
 
-            const targetComposerId = btwSessionId ?? btwPendingComposerKey(currentSessionId);
+            const targetComposerId = btwSessionId ?? btwPendingComposerKey(parentId);
             const targetIdentity = createChatDraftIdentity(activeRuntimeKey, directory, targetComposerId);
             handoffDraft(targetIdentity, argument || null);
             useInputStore.getState().moveAttachedFiles(chatDraftIdentity, targetIdentity);
             if (argument && targetIdentity) immediateBtwSubmitRef.current = { identity: targetIdentity, text: argument };
             if (btwSessionId) {
-                useBtwStore.getState().setPanelState(currentSessionId, { collapsed: false });
+                useBtwStore.getState().setPanelState(parentId, { collapsed: false });
                 return;
             }
-            useBtwStore.getState().setPanelState(currentSessionId, { pending: true, creating: false, collapsed: false });
+            useBtwStore.getState().setPanelState(parentId, { pending: true, creating: false, collapsed: false });
             return;
         }
 
+        const exitFailedReplacement = () => {
+            if (isBtwActive && !btwSessionId && btwTargetParentId && useBtwStore.getState().byParent[btwTargetParentId]?.replacing) {
+                useBtwStore.getState().setPanelState(btwTargetParentId, { pending: false, replacing: false, pendingSend: undefined });
+            }
+        };
+
         if (useAuthSessionStore.getState().state !== 'ok') {
+            exitFailedReplacement();
             toast.error(t('sessionAuth.expired.sendBlocked'));
             return;
         }
@@ -225,6 +259,7 @@ export function useComposerSubmission({
         };
 
         if (!providerIdToSend || !modelIdToSend) {
+            exitFailedReplacement();
             console.warn('Cannot send message: provider or model not selected');
             toast.error(t('chat.chatInput.toast.noModelSelected'));
             return;
@@ -445,8 +480,8 @@ export function useComposerSubmission({
 
         const expandOutgoingSnippets = async () => {};
         let pendingBtwSend: symbol | null = null;
-        if (isBtwActive && !btwSessionId && currentSessionId) {
-            pendingBtwSend = await preparePendingBtwSend(currentSessionId, submitRuntimeKey, expandOutgoingSnippets);
+        if (isBtwActive && !btwSessionId && btwTargetParentId) {
+            pendingBtwSend = await preparePendingBtwSend(btwTargetParentId, submitRuntimeKey, expandOutgoingSnippets);
             if (!pendingBtwSend) {
                 if (getRuntimeKey() !== submitRuntimeKey) restoreComposerText();
                 return;
@@ -454,8 +489,8 @@ export function useComposerSubmission({
         } else {
             await expandOutgoingSnippets();
         }
-        const ownsPendingBtwSend = () => Boolean(pendingBtwSend && currentSessionId
-            && useBtwStore.getState().byParent[currentSessionId]?.pendingSend === pendingBtwSend);
+        const ownsPendingBtwSend = () => Boolean(pendingBtwSend && btwTargetParentId
+            && useBtwStore.getState().byParent[btwTargetParentId]?.pendingSend === pendingBtwSend);
 
         const allAttachments = [
             ...sendableAttachments,
@@ -464,19 +499,23 @@ export function useComposerSubmission({
 
         scrollToBottom?.();
 
-        if (isBtwActive && !btwSessionId && currentSessionId && btwComposerSessionId) {
-            const targetDirectory = useSessionUIStore.getState().getDirectoryForSession(currentSessionId)
+        if (isBtwActive && !btwSessionId && btwTargetParentId && btwComposerSessionId) {
+            const targetDirectory = useSessionUIStore.getState().getDirectoryForSession(btwTargetParentId)
                 || currentDirectory
                 || null;
             if (!targetDirectory) {
-                useBtwStore.getState().setPanelState(currentSessionId, { pendingSend: undefined });
+                const wasReplacing = Boolean(useBtwStore.getState().byParent[btwTargetParentId]?.replacing);
+                useBtwStore.getState().setPanelState(btwTargetParentId, {
+                    pendingSend: undefined,
+                    ...(wasReplacing ? { pending: false, replacing: false } : {}),
+                });
                 restoreConsumedInput();
                 toast.error(t('chat.btw.toast.createFailed'));
                 return;
             }
             try {
                 const fork = await startBtwSession({
-                    parentSessionId: currentSessionId,
+                    parentSessionId: btwTargetParentId,
                     expectedRuntimeKey: submitRuntimeKey,
                     question: primaryText,
                     directory: targetDirectory,
@@ -490,7 +529,7 @@ export function useComposerSubmission({
                 });
                 if (!ownsPendingBtwSend()) return;
                 if (getRuntimeKey() !== submitRuntimeKey) {
-                    useBtwStore.getState().clearPanelState(currentSessionId);
+                    useBtwStore.getState().clearPanelState(btwTargetParentId);
                     return;
                 }
                 const forkDirectory = fork.directory ?? targetDirectory;
@@ -501,21 +540,23 @@ export function useComposerSubmission({
                     const drafts = useInlineCommentDraftStore.getState();
                     drafts.restoreDrafts({ directory: forkDirectory, sessionKey: fork.id }, drafts.consumeDrafts(inlineDraftTarget));
                 }
-                useBtwStore.getState().setPanelState(currentSessionId, { pending: false, creating: false, pendingSend: undefined });
+                useBtwStore.getState().setPanelState(btwTargetParentId, { pending: false, creating: false, replacing: false, pendingSend: undefined });
                 useSelectionStore.getState().clearSessionSelections(btwComposerSessionId);
                 scrollToBottom?.();
             } catch (error) {
                 if (error instanceof BtwCreateCancelledError) {
-                    useBtwStore.getState().clearPanelState(currentSessionId);
+                    if (ownsPendingBtwSend()) {
+                        useBtwStore.getState().clearPanelState(btwTargetParentId);
+                    }
                     return;
                 }
                 if (!ownsPendingBtwSend()) return;
                 if (getRuntimeKey() !== submitRuntimeKey) {
-                    useBtwStore.getState().clearPanelState(currentSessionId);
+                    useBtwStore.getState().clearPanelState(btwTargetParentId);
                     restoreComposerText();
                     return;
                 }
-                useBtwStore.getState().setPanelState(currentSessionId, { pending: true, creating: false, collapsed: false, pendingSend: undefined });
+                useBtwStore.getState().setPanelState(btwTargetParentId, { pending: true, creating: false, collapsed: false, pendingSend: undefined });
                 restoreConsumedInput();
                 toast.error(getSubmitErrorMessage(error, t('chat.btw.toast.createFailed')));
             }

@@ -3,6 +3,7 @@ import { createChatDraftIdentity } from '@/lib/chatDraftPersistence';
 import { createPortal, flushSync } from 'react-dom';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { useChatColumnActions, useChatSessionSelection } from '../chatColumnSession';
+import { BtwComposerOwnerContext } from '../btw/btwComposerScope';
 import { useInlineCommentDraftStore } from '@/stores/useInlineCommentDraftStore';
 import { useInputStore } from '@/sync/input-store';
 import { useUIStore } from '@/stores/useUIStore';
@@ -132,6 +133,8 @@ const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef,
   const isMenuVisibleRef = React.useRef(false);
   const activeAddToChatCleanupRef = React.useRef<(() => void) | null>(null);
   const currentSessionId = useChatSessionSelection().sessionId;
+  const btwScope = React.useContext(BtwComposerOwnerContext);
+  const btwParentSessionId = btwScope.owner === 'side' ? btwScope.parentSessionId : currentSessionId;
   const { focusInput: focusColumnInput, pinned: columnPinned } = useChatColumnActions();
   const newSessionDraftOpen = useSessionUIStore((state) => state.newSessionDraft?.open);
   const addContextDraft = useInlineCommentDraftStore((state) => state.addDraft);
@@ -549,9 +552,9 @@ const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef,
   }, [addMarkdownToChat, selectedTextMarkdown]);
 
   const handleAskPialo = React.useCallback(() => {
-    if (!currentSessionId || !selectedTextMarkdown) return;
+    if (!btwParentSessionId || !selectedTextMarkdown) return;
     requestBtwComposer({
-      parentSessionId: currentSessionId,
+      parentSessionId: btwParentSessionId,
       text: appendWithLineBreaks('', wrapMarkdownSelectionForChat(selectedTextMarkdown)),
     });
     hideMenu();
@@ -559,7 +562,7 @@ const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef,
     queueMicrotask(() => {
       focusColumnInput();
     });
-  }, [currentSessionId, focusColumnInput, hideMenu, requestBtwComposer, selectedTextMarkdown]);
+  }, [btwParentSessionId, focusColumnInput, hideMenu, requestBtwComposer, selectedTextMarkdown]);
 
   const handleReadAloud = React.useCallback(() => {
     if (isReading) {

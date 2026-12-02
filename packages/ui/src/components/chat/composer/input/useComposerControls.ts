@@ -30,7 +30,7 @@ type Dependencies = {
     preferences: Pick<ReturnType<typeof useComposerPreferences>, 'isMobile'>;
     expansion: Pick<ReturnType<typeof useComposerExpansion>, 'isMobileExpanded'>;
     permissionSettings: Pick<ReturnType<typeof useComposerPermissionSettings>, 'pendingBtwPermissionMode' | 'setSessionMode'>;
-    sessionScope: Pick<ReturnType<typeof useComposerSessionScope>, 'newSessionDraftOpen' | 'isBtwActive' | 'btwSessionId' | 'currentSessionId' | 'currentManagementSessionId' | 'draftPermissionMode' | 'setDraftPermissionMode' | 'abortPromptSessionId' | 'acknowledgeSessionAbort'>;
+    sessionScope: Pick<ReturnType<typeof useComposerSessionScope>, 'newSessionDraftOpen' | 'isBtwActive' | 'btwSessionId' | 'btwPanelSessionId' | 'currentSessionId' | 'currentManagementSessionId' | 'draftPermissionMode' | 'setDraftPermissionMode' | 'abortPromptSessionId' | 'acknowledgeSessionAbort'>;
     mobileShell: Pick<ReturnType<typeof useComposerMobileShell>, 'mobileTextareaFocused' | 'mobileComposerExpanded'>;
     draftHistory: Pick<ReturnType<typeof useComposerDraftHistory>, 'isPromptHistorySearchOpen'>;
 };
@@ -47,7 +47,7 @@ export function useComposerControls({
     const { isMobileExpanded } = expansion;
     const { pendingBtwPermissionMode, setSessionMode } = permissionSettings;
     const {
-        newSessionDraftOpen, isBtwActive, btwSessionId, currentSessionId, currentManagementSessionId,
+        newSessionDraftOpen, isBtwActive, btwSessionId, btwPanelSessionId, currentSessionId, currentManagementSessionId,
         draftPermissionMode, setDraftPermissionMode, abortPromptSessionId, acknowledgeSessionAbort,
     } = sessionScope;
     const { mobileTextareaFocused, mobileComposerExpanded } = mobileShell;
@@ -123,8 +123,8 @@ export function useComposerControls({
     const isPermissionAutoAcceptInteractive = Boolean(permissionScopeSessionId || newSessionDraftOpen);
 
     const handlePermissionModeSelect = React.useCallback((mode: PermissionMode) => {
-        if (isBtwActive && !btwSessionId && currentSessionId) {
-            useBtwStore.getState().setPanelState(currentSessionId, {
+        if (isBtwActive && !btwSessionId && btwPanelSessionId) {
+            useBtwStore.getState().setPanelState(btwPanelSessionId, {
                 pendingPermissionMode: mode,
             });
             return;
@@ -142,7 +142,7 @@ export function useComposerControls({
         permissionScopeSessionId,
         isBtwActive,
         btwSessionId,
-        currentSessionId,
+        btwPanelSessionId,
         setDraftPermissionMode,
         setSessionMode,
         t,

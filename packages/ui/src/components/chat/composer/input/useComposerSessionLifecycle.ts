@@ -19,8 +19,8 @@ import { type MobileControlsPanel } from '../../mobileControlsUtils';
 import { usePendingComposerText } from '../../composer/state/usePendingComposerText';
 
 type Dependencies = {
-    sessionScope: Pick<ReturnType<typeof useComposerSessionScope>, 'currentSessionId' | 'immediateBtwSubmitRef' | 'btwSessionId' | 'activeRuntimeKey' | 'currentSessionDirectoryForSync' | 'currentDirectory' | 'pendingBtwComposerRequest' | 'isBtwActive' | 'btwTakesComposer' | 'isBtwSideScope' | 'chatDraftIdentity' | 'consumePendingBtwComposerRequest' | 'newSessionDraftOpen' | 'btwDirectory'>;
-    draftHistory: Pick<ReturnType<typeof useComposerDraftHistory>, 'restoreDraft'>;
+    sessionScope: Pick<ReturnType<typeof useComposerSessionScope>, 'currentSessionId' | 'btwPanelSessionId' | 'immediateBtwSubmitRef' | 'btwSessionId' | 'activeRuntimeKey' | 'currentSessionDirectoryForSync' | 'currentDirectory' | 'pendingBtwComposerRequest' | 'isBtwActive' | 'btwTakesComposer' | 'isBtwSideScope' | 'chatDraftIdentity' | 'consumePendingBtwComposerRequest' | 'newSessionDraftOpen' | 'btwDirectory'>;
+    draftHistory: Pick<ReturnType<typeof useComposerDraftHistory>, 'restoreDraft' | 'handoffDraft'>;
     column: Pick<ReturnType<typeof useComposerColumn>, 'focusColumnInput' | 'columnPinned'>;
     editorState: Pick<ReturnType<typeof useComposerEditorState>, 'composerRef'>;
     mobilePanels: Pick<ReturnType<typeof useComposerMobilePanels>, 'setMobileControlsPanel'>;
@@ -33,11 +33,11 @@ export function useComposerSessionLifecycle({
     sessionScope, draftHistory, column, editorState, mobilePanels, draftText, preferences, selection,
 }: Dependencies) {
     const {
-        currentSessionId, immediateBtwSubmitRef, btwSessionId, activeRuntimeKey,
+        currentSessionId, btwPanelSessionId, immediateBtwSubmitRef, btwSessionId, activeRuntimeKey,
         currentSessionDirectoryForSync, currentDirectory, pendingBtwComposerRequest, isBtwActive,
         btwTakesComposer, isBtwSideScope, chatDraftIdentity, consumePendingBtwComposerRequest, newSessionDraftOpen, btwDirectory,
     } = sessionScope;
-    const { restoreDraft } = draftHistory;
+    const { restoreDraft, handoffDraft } = draftHistory;
     const { focusColumnInput, columnPinned } = column;
     const { composerRef } = editorState;
     const { setMobileControlsPanel } = mobilePanels;
@@ -59,6 +59,10 @@ export function useComposerSessionLifecycle({
             }
             useSelectionStore.getState().clearSessionSelections(pendingSessionId);
             useInputStore.getState().consumePendingBtwComposerRequest(currentSessionId);
+            if (pending.replacing) {
+                panels.setPanelState(currentSessionId, { pending: false, replacing: false, collapsed: true });
+                return;
+            }
             panels.clearPanelState(currentSessionId);
             return;
         }
@@ -67,28 +71,48 @@ export function useComposerSessionLifecycle({
 
     React.useEffect(() => {
         const request = pendingBtwComposerRequest;
-        if (!request || request.parentSessionId !== currentSessionId) return;
+        if (!request || request.parentSessionId !== btwPanelSessionId) return;
         if (!isBtwActive) {
+            if (useInputStore.getState().pendingBtwComposerRequest !== request) return;
+            const currentPanel = useBtwStore.getState().byParent[request.parentSessionId];
             if (btwTakesComposer) {
                 useBtwStore.getState().setPanelState(
                     request.parentSessionId,
-                    btwSessionId ? { collapsed: false } : { pending: true, collapsed: false },
+                    request.replaceExisting
+                        ? { pending: true, replacing: true, collapsed: false }
+                        : currentPanel?.replacing && !currentPanel.creating
+                            ? { pending: false, replacing: false, collapsed: false }
+                            : btwSessionId
+                                ? { collapsed: false }
+                                : { pending: true, collapsed: false },
                 );
                 return;
             }
             const directory = currentSessionDirectoryForSync ?? currentDirectory;
-            if (directory) openBtwTab(directory, request.parentSessionId, { pending: !btwSessionId });
+            if (directory) {
+                openBtwTab(directory, request.parentSessionId, {
+                    pending: !btwSessionId || request.replaceExisting,
+                    replacing: request.replaceExisting,
+                });
+            }
             return;
         }
+        if (request.replaceExisting && btwSessionId) return;
         if (!chatDraftIdentity) return;
-        const consumed = consumePendingBtwComposerRequest(currentSessionId);
+        const consumed = consumePendingBtwComposerRequest(btwPanelSessionId);
         if (!consumed) return;
-        restoreDraft(chatDraftIdentity, consumed.text, new Set());
+        if (consumed.text) {
+            if (consumed.autoSubmit) {
+                handoffDraft(chatDraftIdentity, consumed.text);
+            } else {
+                restoreDraft(chatDraftIdentity, consumed.text, new Set());
+            }
+        }
         if (consumed.autoSubmit && consumed.text.trim()) {
             immediateBtwSubmitRef.current = { identity: chatDraftIdentity, text: consumed.text };
         }
         queueMicrotask(() => focusColumnInput());
-    }, [btwSessionId, btwTakesComposer, chatDraftIdentity, consumePendingBtwComposerRequest, currentDirectory, currentSessionDirectoryForSync, currentSessionId, focusColumnInput, immediateBtwSubmitRef, isBtwActive, pendingBtwComposerRequest, restoreDraft]);
+    }, [btwPanelSessionId, btwSessionId, btwTakesComposer, chatDraftIdentity, consumePendingBtwComposerRequest, currentDirectory, currentSessionDirectoryForSync, focusColumnInput, handoffDraft, immediateBtwSubmitRef, isBtwActive, pendingBtwComposerRequest, restoreDraft]);
 
     const prevNewSessionDraftOpenRef = React.useRef(newSessionDraftOpen);
 

@@ -3,7 +3,14 @@ import { useUIStore } from '@/stores/useUIStore';
 import type { Message, Part, Session } from '@/lib/pi/model';
 import { piClient, type SkillMentions } from '@/lib/pi/client';
 import * as sessionActions from '@/sync/session-actions';
-import { withBtwSessionLink, withBtwSessionMarker, withoutBtwSessionLink, withoutBtwSessionMarker } from '@/lib/sessionBtwMetadata';
+import {
+  getBtwSessionIDFromMetadata,
+  replaceBtwSessionLink,
+  withBtwSessionLink,
+  withBtwSessionMarker,
+  withoutBtwSessionLink,
+  withoutBtwSessionMarker,
+} from '@/lib/sessionBtwMetadata';
 import { useBtwStore } from '@/stores/useBtwStore';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { useSelectionStore } from '@/sync/selection-store';
@@ -21,7 +28,7 @@ export class BtwCreateCancelledError extends Error {
   }
 }
 
-type BtwOperation = { token: symbol; cancelled: boolean };
+type BtwOperation = { token: symbol; cancelled: boolean; done: Promise<void> };
 const btwOperations = new Map<string, BtwOperation>();
 
 export function cancelBtwOperation(parentSessionId: string): void {
@@ -31,6 +38,10 @@ export function cancelBtwOperation(parentSessionId: string): void {
   if (panel?.creating) {
     useBtwStore.getState().setPanelState(parentSessionId, { cancelRequested: true, pending: false });
   }
+}
+
+export function waitForBtwOperation(parentSessionId: string): Promise<void> {
+  return btwOperations.get(parentSessionId)?.done ?? Promise.resolve();
 }
 
 const isBtwOperationCancelled = (parentSessionId: string, operation: BtwOperation): boolean =>
@@ -162,7 +173,9 @@ export async function startBtwSession(input: StartBtwInput): Promise<Session> {
   }
   const expectedRuntimeKey = input.expectedRuntimeKey ?? getRuntimeKey();
   if (getRuntimeKey() !== expectedRuntimeKey) throw new Error('runtime changed');
-  const operation: BtwOperation = { token: Symbol('btw-create'), cancelled: false };
+  let resolveDone!: () => void;
+  const done = new Promise<void>((resolve) => { resolveDone = resolve; });
+  const operation: BtwOperation = { token: Symbol('btw-create'), cancelled: false, done };
   btwOperations.set(input.parentSessionId, operation);
   const checkCancelled = () => {
     if (isBtwOperationCancelled(input.parentSessionId, operation)) throw new BtwCreateCancelledError();
@@ -189,6 +202,7 @@ export async function startBtwSession(input: StartBtwInput): Promise<Session> {
 
     const sessionDirectory = forked.directory || input.directory;
     try {
+      checkCancelled();
       if (getRuntimeKey() !== expectedRuntimeKey) throw new Error('runtime changed');
       registerSessionDirectory(forked.id, sessionDirectory);
       const selections = useSelectionStore.getState();
@@ -217,8 +231,13 @@ export async function startBtwSession(input: StartBtwInput): Promise<Session> {
         expectedRuntimeKey,
       }).catch(() => undefined);
 
-      await sessionActions.patchSessionMetadata(input.parentSessionId, input.directory, (metadata) =>
-        withBtwSessionLink(metadata, forked.id), expectedRuntimeKey);
+      checkCancelled();
+      let previousBtwSessionId: string | null = null;
+      await sessionActions.patchSessionMetadata(input.parentSessionId, input.directory, (metadata) => {
+        const existing = getBtwSessionIDFromMetadata(metadata);
+        previousBtwSessionId = existing && existing !== forked.id ? existing : null;
+        return withBtwSessionLink(metadata, forked.id);
+      }, expectedRuntimeKey);
 
       try {
         checkCancelled();
@@ -245,8 +264,11 @@ export async function startBtwSession(input: StartBtwInput): Promise<Session> {
         checkCancelled();
       } catch (error) {
         await sessionActions.patchSessionMetadata(input.parentSessionId, input.directory, (metadata) =>
-          withoutBtwSessionLink(metadata, forked.id), expectedRuntimeKey).catch(() => undefined);
+          replaceBtwSessionLink(metadata, forked.id, previousBtwSessionId), expectedRuntimeKey).catch(() => undefined);
         throw error;
+      }
+      if (previousBtwSessionId) {
+        void sessionActions.deleteSession(previousBtwSessionId, { expectedRuntimeKey }).catch(() => undefined);
       }
     } catch (error) {
       await sessionActions.deleteSession(forked.id, { expectedRuntimeKey }).catch(() => undefined);
@@ -260,6 +282,7 @@ export async function startBtwSession(input: StartBtwInput): Promise<Session> {
       if (operation.cancelled) useBtwStore.getState().clearPanelState(input.parentSessionId);
       else setPanelState(input.parentSessionId, { creating: false });
     }
+    resolveDone();
   }
 }
 

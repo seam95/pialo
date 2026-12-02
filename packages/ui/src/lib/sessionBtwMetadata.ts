@@ -23,8 +23,11 @@ const getPialoMetadata = (metadata: SessionMetadataRecord): BtwMetadata => {
 const nonEmpty = (value: string | undefined): string | null =>
   typeof value === 'string' && value.trim().length > 0 ? value : null;
 
+export const getBtwSessionIDFromMetadata = (metadata: SessionMetadataRecord): string | null =>
+  nonEmpty(getPialoMetadata(metadata).btwSessionID);
+
 export const getBtwSessionID = (session: Session | null | undefined): string | null =>
-  nonEmpty(getPialoMetadata(getSessionMetadata(session)).btwSessionID);
+  getBtwSessionIDFromMetadata(getSessionMetadata(session));
 
 export const wasPromotedBtwSession = (session: Session | null | undefined): boolean =>
   getPialoMetadata(getSessionMetadata(session)).btwPromoted === true;
@@ -72,6 +75,18 @@ export const withoutBtwSessionMarker = (metadata: SessionMetadataRecord): Sessio
   delete rest.btwBoundaryMessageID;
   rest.btwPromoted = true;
   return { ...metadata, pialo: rest };
+};
+
+export const replaceBtwSessionLink = (
+  metadata: SessionMetadataRecord,
+  expectedBtwSessionID: string,
+  replacementBtwSessionID: string | null,
+): SessionMetadataRecord => {
+  const pialo = getPialoMetadata(metadata);
+  if (pialo.btwSessionID !== expectedBtwSessionID) return metadata;
+  return replacementBtwSessionID
+    ? withBtwSessionLink(metadata, replacementBtwSessionID)
+    : withoutBtwSessionLink(metadata, expectedBtwSessionID);
 };
 
 export const withoutBtwSessionLink = (

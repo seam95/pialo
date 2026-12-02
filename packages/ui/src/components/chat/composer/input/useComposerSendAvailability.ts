@@ -12,7 +12,7 @@ import { selectComposerQueue } from '../../composer/submit/buildOutgoingMessage'
 type Dependencies = {
     draftText: Pick<ReturnType<typeof useComposerDraftText>, 'hasText' | 'composerText'>;
     editorState: Pick<ReturnType<typeof useComposerEditorState>, 'composerRef'>;
-    sessionScope: Pick<ReturnType<typeof useComposerSessionScope>, 'attachedFiles' | 'isBtwActive' | 'currentSessionId' | 'btwPanel'>;
+    sessionScope: Pick<ReturnType<typeof useComposerSessionScope>, 'attachedFiles' | 'isBtwActive' | 'currentSessionId' | 'btwPanel' | 'btwPanelSessionId'>;
     inlineContext: Pick<ReturnType<typeof useComposerInlineContext>, 'hasDrafts'>;
     queueState: Pick<ReturnType<typeof useComposerQueueState>, 'queuedMessages'>;
     sessionLifecycle: Pick<ReturnType<typeof useComposerSessionLifecycle>, 'sessionPhase'>;
@@ -23,7 +23,7 @@ export function useComposerSendAvailability({
 }: Dependencies) {
     const { hasText, composerText } = draftText;
     const { composerRef } = editorState;
-    const { attachedFiles, isBtwActive, currentSessionId, btwPanel } = sessionScope;
+    const { attachedFiles, isBtwActive, currentSessionId, btwPanel, btwPanelSessionId } = sessionScope;
     const { hasDrafts } = inlineContext;
     const { queuedMessages } = queueState;
     const { sessionPhase } = sessionLifecycle;
@@ -34,7 +34,7 @@ export function useComposerSendAvailability({
 
     const hasQueuedMessages = composerQueuedMessages.length > 0;
 
-    const preparingBtwSend = useBtwStore((state) => Boolean(currentSessionId && state.byParent[currentSessionId]?.pendingSend));
+    const preparingBtwSend = useBtwStore((state) => Boolean(btwPanelSessionId && state.byParent[btwPanelSessionId]?.pendingSend));
 
     const pendingFirstSend = useSessionUIStore((s) => (currentSessionId ? s.pendingDraftSends.get(currentSessionId) ?? null : null));
 

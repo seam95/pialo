@@ -83,7 +83,7 @@ export function useComposerSessionScope({
     const btwDirectory = btwPanel.btwDirectory;
 
     const btwComposerSessionId = isSideBtw
-        ? btwSessionId ?? (currentSessionId ? btwPendingComposerKey(currentSessionId) : null)
+        ? btwSessionId ?? (btwPanelSessionId ? btwPendingComposerKey(btwPanelSessionId) : null)
         : btwPanel.pending && currentSessionId
             ? btwPendingComposerKey(currentSessionId)
             : btwSessionId;
@@ -217,7 +217,7 @@ export function useComposerSessionScope({
 
     return {
         currentSessionId, currentDirectory, isBtwActive, isBtwSideScope: isSideBtw, btwComposerSessionId,
-        btwTakesComposer,
+        btwTakesComposer, btwPanelSessionId,
         btwModelSelection, activeRuntimeKey, chatDraftIdentity, inputMode, attachedFiles,
         closeReviewDialog, newSessionDraftOpen, newSessionDraft, currentSessionDirectoryForSync,
         btwSessionId, isBtwPanelVisible, draftCaretModeRef, immediateBtwSubmitRef, pendingBtwComposerRequest,

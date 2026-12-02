@@ -87,7 +87,8 @@ export function useBtwPanelState(
   const creating = Boolean(uiState?.creating);
   const promoting = Boolean(uiState?.promoting);
   const pending = Boolean(uiState?.pending);
-  const btwSessionId = btwSessionExists && !destroying ? linkedBtwSessionId : null;
+  const replacing = Boolean(uiState?.replacing);
+  const btwSessionId = btwSessionExists && !destroying && !replacing ? linkedBtwSessionId : null;
   const btwDirectory = btwSessionId ? btwServerDirectory ?? directory ?? null : null;
   const boundaryMessageID = btwSessionId ? btwBoundaryMessageID : null;
   return React.useMemo(() => ({
