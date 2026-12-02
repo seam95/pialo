@@ -58,7 +58,7 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 | `external-skill-scan.ts` | Read-only scan of Claude Code and its plugins, Codex, Copilot, Gemini, `.agents` and project alias skill folders. Follows top-level linked skills and ignores links inside a skill. |
 | `external-mcp-scan.ts` | Read-only scan of Claude Desktop, Claude Code, Cursor, Codex TOML and OpenCode MCP configurations, with redacted targets and risks. |
 | `import-routes.ts` | Binds skill and MCP scans to their client and directory, rechecks source versions and project trust, stages skill copies under a managed root, creates MCP entries only, and refreshes the written scope. |
-| `packages-catalog.ts` | Read-only package/extension/skill/prompt/theme catalog through `DefaultPackageManager.resolve()`, merged with the runtime extension cache keyed by canonical directory, package and resource switches, install/remove/update and update checks. Internal `builtin:*` and `<inline:*` extensions never enter the cache or the list; disabled packages are read live so a switch applies without a restart. |
+| `packages-catalog.ts` | Read-only package/extension/skill/prompt/theme catalog through `DefaultPackageManager.resolve()`, merged with the runtime extension cache keyed by canonical directory, falling back to the last load recorded for that extension path when the viewed directory has none, package and resource switches, install/remove/update and update checks. Internal `builtin:*` and `<inline:*` extensions never enter the cache or the list; disabled packages are read live so a switch applies without a restart. |
 | `packages-identity.ts` | One package identity for npm versions, Git refs and local paths that share a repository through linked worktrees. |
 | `session-tree.ts` | `session.getTree`, branch navigation with an optional expected leaf, fork at a completed entry (directory attach, title inheritance, unanswered-tool-call refusal, `session_before_fork` and the copy's `session_start`) and the real slash-command directory. |
 | `agent-definitions.ts` | 角色定义：`<agentDir>/agents`、受信任项目的 `.agents/agents` 与 `.pi/agents`，YAML frontmatter 与旧纯 Markdown 文件，诊断、内容版本，以及 `agents.list` / `agents.save` / `agents.remove` 共用的读写锁。 |
@@ -360,6 +360,10 @@ a restored session omits it, exactly like one that was never archived.
 ### 停止、会话销毁和宿主关闭共用终止操作
 
 三者对同一记录调用 `startTermination`，共享已发出的 TERM 信号和 KILL 升级，每个调用方按自己的预算等待 `settled`。确认进程组已经消失的终止留在记录上，后来的停止请求复用它，不再向已经消失的进程组发信号；没有确认退出的终止被清除，再次请求会重新发信号。宿主关闭对超时的记录再发 `SIGKILL`，但只发给仍然存活的进程组，排空日志的记录只等结算。记录的公开状态保持 `running`，直到结算。停止成功后记录保留到结算完成，超时的记录留在表里供再次请求。单会话 `dispose` 在超时后仍等待 Pi 拆解完成并执行收尾，但不在调用方之后抛错。目录销毁让每个会话在拆解完成后立即执行自己的收尾，全部收尾后才删除工作树，一个会话的 `abort` 卡住不会挡住其他会话的收尾；收尾失败会阻止工作树删除，重试只重跑收尾。
+
+### 用户视图的插件工具清单回退到任意目录的加载记录
+
+工具和命令名只存在于扩展的实际加载结果里，`DefaultPackageManager.resolve()` 只解析路径。运行时缓存以规范化目录为键，而设置里的用户级插件页没有目录；只在当前目录的记录里查，装好的包就会显示 0 个工具、0 个命令，尽管会话里这些工具已经在用。宿主因此按规范化路径另存一份加载结果，查看的目录没有该路径的记录时回退到它。写进这份记录的只有成功加载的条目：同一个扩展一次加载失败只在当前目录的记录里留下错误，不会把用户页上工作正常的清单换成 0，而成功加载后不再注册工具的扩展能正常清空旧清单。错误仍只取当前目录的记录，一个项目的加载失败不会显示在用户页。另一种做法是列清单时真的加载所有扩展，那会在服务进程里执行第三方代码，还要为它管理运行时。代价是这份记录只在内存里：宿主重启后直到有新会话再次加载某个扩展之前，它的工具和命令数显示 0，刚装好、还没有会话加载过的包也一样。
 
 ### 用户输入的显示数据
 

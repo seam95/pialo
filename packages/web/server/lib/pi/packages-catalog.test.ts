@@ -131,7 +131,7 @@ describe('packages catalog', () => {
     expect((await runtime.checkUpdates(undefined, true)).updates).toHaveLength(1);
   });
 
-  test('lists the builtin plugins and user extensions without a project', async () => {
+  test('lists the builtin plugins and user extensions without a project, keeping the last loaded tools', async () => {
     const local = writeLocalExtension(agent, 'local.ts');
     const hiddenFile = path.join(agent, 'extensions', 'hidden.ts');
     const brokenFile = path.join(agent, 'extensions', 'broken.ts');
@@ -154,7 +154,7 @@ describe('packages catalog', () => {
       [...SUBSESSIONS_TOOL_NAMES, ...SUBSESSIONS_FAMILY_TOOL_NAMES],
     );
     expect(catalog.extensions.find((entry) => entry.id === `extension:${local}`)).toEqual({
-      path: local, id: `extension:${local}`, scope: 'user', enabled: true, tools: [], commands: [], mtimeMs: expect.any(Number),
+      path: local, id: `extension:${local}`, scope: 'user', enabled: true, tools: ['local_tool'], commands: ['/local'], mtimeMs: expect.any(Number),
     });
 
     trust.setPiResourceTrust(project, 'granted');
@@ -173,6 +173,24 @@ describe('packages catalog', () => {
     expect(withProject.extensions.flatMap((entry) => entry.tools)).not.toContain('mcp_tool');
     expect(withProject.extensions.some((entry) => entry.error === 'render failed to start')).toBe(false);
     expect(withProject.extensions.some((entry) => entry.path.startsWith('<inline:') || entry.path.startsWith('builtin:mcp'))).toBe(false);
+
+    const failed = await loaded([]);
+    failed.errors.push({ path: local, error: 'broken' });
+    runtime.record(project, failed);
+    const afterFailure = (await runtime.list(undefined)).extensions.find((entry) => entry.id === `extension:${local}`);
+    expect(afterFailure).toMatchObject({ tools: ['local_tool'], commands: ['/local'] });
+    expect(afterFailure?.error).toBeUndefined();
+    expect((await runtime.list(project)).extensions.find((entry) => entry.id === `extension:${local}`)).toMatchObject({
+      tools: [], commands: [], error: 'broken',
+    });
+
+    const hookOnly = writeLocalExtension(agent, 'hook-only.ts');
+    const emptied = await discoverAndLoadExtensions([hookOnly], root);
+    for (const extension of emptied.extensions) { extension.path = local; extension.resolvedPath = local; }
+    runtime.record(project, emptied);
+    expect((await runtime.list(undefined)).extensions.find((entry) => entry.id === `extension:${local}`)).toMatchObject({
+      tools: [], commands: [],
+    });
   });
 
   test('merges project extension metadata by directory and keeps local files outside the settings switch', async () => {
@@ -231,6 +249,9 @@ describe('packages catalog', () => {
     expect(catalog.extensions.find((entry) => entry.path === packageExtension)).toEqual({
       path: packageExtension, tools: ['pkg_tool'], commands: ['/pkg'], scope: 'user', packageSource: 'npm:fixture-pkg', mtimeMs: expect.any(Number),
     });
+    const userViewEntry = (await runtime.list(undefined)).extensions.find((entry) => entry.path === packageExtension);
+    expect(userViewEntry).toMatchObject({ tools: ['pkg_tool'], commands: ['/pkg'], packageSource: 'npm:fixture-pkg' });
+    expect(userViewEntry?.error).toBeUndefined();
     await expect(runtime.update('project', project, 'npm:fixture-pkg')).rejects.toMatchObject({ code: 'INVALID_PARAMS' });
   });
 

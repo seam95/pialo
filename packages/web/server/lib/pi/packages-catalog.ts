@@ -120,6 +120,7 @@ export interface PackagesCatalogRuntime {
 
 export function createPackagesCatalogRuntime(options: PackagesCatalogRuntimeOptions): PackagesCatalogRuntime {
   const extensions = new Map<string, WireExtensionEntry[]>();
+  const knownExtensions = new Map<string, WireExtensionEntry>();
 
   const settingsFor = (directory: string | undefined): SettingsManager => {
     const cwd = directory ?? options.agentDir;
@@ -216,17 +217,18 @@ export function createPackagesCatalogRuntime(options: PackagesCatalogRuntimeOpti
     for (const entry of resolved.extensions) {
       if (entry.metadata.source === 'builtin' || isInternalExtensionPath(entry.path)) continue;
       const key = canonicalPath(entry.path);
-      const runtime = runtimeByPath.get(key);
+      const local = runtimeByPath.get(key);
+      const recorded = local ?? knownExtensions.get(key);
       seen.add(key);
       const projected: WireExtensionEntry = {
         path: entry.path,
-        tools: runtime === undefined ? [] : [...runtime.tools],
-        commands: runtime === undefined ? [] : [...runtime.commands],
+        tools: recorded === undefined ? [] : [...recorded.tools],
+        commands: recorded === undefined ? [] : [...recorded.commands],
         scope: entry.metadata.origin === 'package'
           ? (entry.metadata.scope === 'project' ? 'project' : 'user')
           : extensionResourceScope(entry.path, directory, options.agentDir),
       };
-      if (runtime?.error !== undefined) projected.error = runtime.error;
+      if (local?.error !== undefined) projected.error = local.error;
       const mtimeMs = mtimeOf(entry.path);
       if (mtimeMs !== undefined) projected.mtimeMs = mtimeMs;
       if (entry.metadata.origin === 'package') {
@@ -269,16 +271,17 @@ export function createPackagesCatalogRuntime(options: PackagesCatalogRuntimeOpti
 
   return {
     record: (directory, result) => {
-      const recorded = result.extensions
+      const loaded = result.extensions
         .filter((extension) => extension.hidden !== true && !isInternalExtensionPath(extension.resolvedPath || extension.path))
         .map(extensionEntry);
+      for (const entry of loaded) knownExtensions.set(canonicalPath(entry.path), { ...entry });
       for (const error of result.errors) {
         if (isInternalExtensionPath(error.path)) continue;
-        const existing = recorded.find((entry) => entry.path === error.path);
+        const existing = loaded.find((entry) => entry.path === error.path);
         if (existing) existing.error = error.error;
-        else recorded.push({ path: error.path, tools: [], commands: [], error: error.error });
+        else loaded.push({ path: error.path, tools: [], commands: [], error: error.error });
       }
-      extensions.set(normalizeDirectory(directory), recorded);
+      extensions.set(normalizeDirectory(directory), loaded);
     },
     list: resolveList,
     setEnabled: (source, enabled, directory) => serialize(async () => {
