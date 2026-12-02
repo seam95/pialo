@@ -1,9 +1,10 @@
 import type { HostDefaultModelUpdate, ThinkingLevel } from '@pialo/contracts';
 import { parseModelIdentifier } from '@/lib/modelIdentifier';
+import { ALL_THINKING_LEVELS } from '@/lib/modelEfforts';
 
 export const NONE_VALUE = 'none';
 
-export const THINKING_LEVELS: readonly ThinkingLevel[] = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+export const THINKING_LEVELS: readonly ThinkingLevel[] = ALL_THINKING_LEVELS;
 const isThinkingLevel = (value: string): value is ThinkingLevel => THINKING_LEVELS.some((level) => level === value);
 
 export const defaultModelUpdateFor = (value: string): HostDefaultModelUpdate | null => {

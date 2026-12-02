@@ -1,8 +1,18 @@
 import { describe, expect, test } from 'bun:test';
 
-import type { AgentDefinition } from '@pialo/contracts';
+import type { AgentDefinition, WireModel } from '@pialo/contracts';
 
-import { agentEditorTargetOf, agentRemoveInputOf, agentSaveInputOf, removableDefinitionOf, type AgentEditorDraft, type AgentEditorTarget } from './agentSaveInput';
+import { ALL_THINKING_LEVELS } from '@/lib/modelEfforts';
+import {
+  agentEditorTargetOf,
+  agentRemoveInputOf,
+  agentSaveInputOf,
+  modelThinkingLevelsOf,
+  removableDefinitionOf,
+  resolveThinkingForModelChange,
+  type AgentEditorDraft,
+  type AgentEditorTarget,
+} from './agentSaveInput';
 
 const stored: AgentDefinition = {
   source: 'user:agents/worker.md',
@@ -24,6 +34,7 @@ const draft = (overrides: Partial<AgentEditorDraft> = {}): AgentEditorDraft => (
   description: 'Fixes the fixture',
   prompt: 'FIXER PROMPT',
   model: 'fixture/parent',
+  thinking: 'medium',
   tools: ['read', 'edit'],
   ...overrides,
 });
@@ -49,6 +60,20 @@ describe('agentSaveInputOf', () => {
     });
   });
 
+  test('writes the selected thinking level, or leaves the field out when inheriting', () => {
+    const target: AgentEditorTarget = { kind: 'edit', scope: 'user', definition: stored, directory: null };
+    expect(agentSaveInputOf(target, draft({ thinking: 'high' })).definition.thinking).toBe('high');
+    expect(agentSaveInputOf(target, draft({ model: null, thinking: 'low' })).definition).toEqual({
+      name: 'worker',
+      description: 'Fixes the fixture',
+      prompt: 'FIXER PROMPT',
+      thinking: 'low',
+      tools: ['read', 'edit'],
+      maxTurns: 12,
+    });
+    expect(agentSaveInputOf(target, draft({ thinking: null })).definition).not.toHaveProperty('thinking');
+  });
+
   test('writes the tool selection as the file says it, or leaves the field out when the role inherits', () => {
     const target: AgentEditorTarget = { kind: 'edit', scope: 'user', definition: stored, directory: null };
     expect(agentSaveInputOf(target, draft({ tools: [] })).definition.tools).toEqual([]);
@@ -58,7 +83,7 @@ describe('agentSaveInputOf', () => {
   });
 
   test('creates a role and overrides a built-in one without a source or a version', () => {
-    expect(agentSaveInputOf({ kind: 'create', scope: 'user', directory: null }, draft({ name: 'librarian', model: null, tools: null }))).toEqual({
+    expect(agentSaveInputOf({ kind: 'create', scope: 'user', directory: null }, draft({ name: 'librarian', model: null, thinking: null, tools: null }))).toEqual({
       scope: 'user',
       definition: { name: 'librarian', description: 'Fixes the fixture', prompt: 'FIXER PROMPT' },
     });
@@ -68,7 +93,7 @@ describe('agentSaveInputOf', () => {
     delete builtin.thinking;
     delete builtin.tools;
     delete builtin.maxTurns;
-    expect(agentSaveInputOf({ kind: 'edit', scope: 'project', definition: builtin, directory: '/repo/alpha' }, draft({ tools: ['read'] }))).toEqual({
+    expect(agentSaveInputOf({ kind: 'edit', scope: 'project', definition: builtin, directory: '/repo/alpha' }, draft({ thinking: null, tools: ['read'] }))).toEqual({
       scope: 'project',
       directory: '/repo/alpha',
       definition: {
@@ -113,5 +138,42 @@ describe('role removal', () => {
     expect(agentRemoveInputOf(target, removable, null)).toEqual({ scope: 'user', sourceName: 'worker', expectedVersion: 'v1' });
     expect(agentRemoveInputOf(target, removable, '/repo/alpha')).toEqual({ scope: 'user', directory: '/repo/alpha', sourceName: 'worker', expectedVersion: 'v1' });
     expect(removableDefinitionOf({ kind: 'create', scope: 'user', directory: null })).toBeNull();
+  });
+});
+
+describe('thinking level helpers', () => {
+  const reasoningModel: WireModel = {
+    id: 'sonnet',
+    provider: 'anthropic',
+    name: 'Sonnet',
+    contextWindow: 200_000,
+    reasoning: true,
+    thinkingLevels: ['off', 'low', 'medium', 'high'],
+  };
+  const plainModel: WireModel = {
+    id: 'chat',
+    provider: 'deepseek',
+    name: 'Chat',
+    contextWindow: 64_000,
+    reasoning: false,
+    thinkingLevels: ['off'],
+  };
+
+  test('lists every level while the model is inherited, and the levels the model reports otherwise', () => {
+    expect(modelThinkingLevelsOf(null)).toEqual(ALL_THINKING_LEVELS);
+    expect(modelThinkingLevelsOf(reasoningModel)).toEqual(['off', 'low', 'medium', 'high']);
+    expect(modelThinkingLevelsOf(plainModel)).toEqual(['off']);
+  });
+
+  test('keeps supported levels and resets unsupported ones when switching models', () => {
+    expect(resolveThinkingForModelChange('high', reasoningModel)).toEqual({ thinking: 'high', cleared: false });
+    expect(resolveThinkingForModelChange('xhigh', reasoningModel)).toEqual({ thinking: null, cleared: true });
+    expect(resolveThinkingForModelChange('medium', plainModel)).toEqual({ thinking: null, cleared: true });
+    expect(resolveThinkingForModelChange(null, plainModel)).toEqual({ thinking: null, cleared: false });
+    expect(resolveThinkingForModelChange('xhigh', null)).toEqual({ thinking: 'xhigh', cleared: false });
+  });
+
+  test('keeps off on a model without reasoning, because the host runs it as off', () => {
+    expect(resolveThinkingForModelChange('off', plainModel)).toEqual({ thinking: 'off', cleared: false });
   });
 });

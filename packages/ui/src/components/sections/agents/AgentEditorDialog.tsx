@@ -1,5 +1,11 @@
 import React from 'react';
-import type { AgentDefinitionsSnapshot, RemoveAgentDefinitionInput, SaveAgentDefinitionInput, WireModel } from '@pialo/contracts';
+import type {
+  AgentDefinitionsSnapshot,
+  RemoveAgentDefinitionInput,
+  SaveAgentDefinitionInput,
+  ThinkingLevel,
+  WireModel,
+} from '@pialo/contracts';
 
 import { Button } from '@/components/ui/button';
 import { useConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -16,11 +22,12 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { SettingsCardPill } from '@/components/sections/shared/SettingsCards';
+import { SettingsInfoHint } from '@/components/sections/shared/SettingsInfoHint';
 import {
   SETTINGS_FIELDS_STACK_CLASS,
   SETTINGS_FIELD_LABEL_CLASS,
   SETTINGS_OPTION_STACK_CLASS,
-  SETTINGS_SELECT_TRIGGER_CLASS,
   SettingsCheckboxRow,
   SettingsControlGroup,
   SettingsStackedField,
@@ -28,7 +35,15 @@ import {
 import type { AgentDefinitionRemoveOutcome, AgentDefinitionSaveOutcome } from '@/hooks/useAgentDefinitions';
 import { usePiModelsCatalog } from '@/hooks/usePiModelsCatalog';
 import { useI18n } from '@/lib/i18n';
-import { agentRemoveInputOf, agentSaveInputOf, removableDefinitionOf, type AgentEditorTarget } from './agentSaveInput';
+import { ALL_THINKING_LEVELS, formatEffortLabel } from '@/lib/modelEfforts';
+import {
+  agentRemoveInputOf,
+  agentSaveInputOf,
+  modelThinkingLevelsOf,
+  removableDefinitionOf,
+  resolveThinkingForModelChange,
+  type AgentEditorTarget,
+} from './agentSaveInput';
 import { READ_ONLY_SELECTABLE_TOOLS, SELECTABLE_TOOLS } from './roleTools';
 
 interface AgentEditorDialogProps {
@@ -47,7 +62,12 @@ interface EditorFailure {
 }
 
 const INHERIT_MODEL = 'inherit';
+const INHERIT_THINKING = 'inherit';
 const ROLE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+
+const thinkingLevelOf = (value: string): ThinkingLevel | null => (
+  ALL_THINKING_LEVELS.find((level) => level === value) ?? null
+);
 
 const modelGroups = (models: readonly WireModel[]): Array<{ provider: string; models: WireModel[] }> => {
   const groups = new Map<string, WireModel[]>();
@@ -76,6 +96,8 @@ export const AgentEditorDialog: React.FC<AgentEditorDialogProps> = ({
   const [name, setName] = React.useState(source?.name ?? '');
   const [description, setDescription] = React.useState(source?.description ?? '');
   const [model, setModel] = React.useState(source?.model ?? INHERIT_MODEL);
+  const [thinking, setThinking] = React.useState<ThinkingLevel | null>(source?.thinking ?? null);
+  const [thinkingResetNotice, setThinkingResetNotice] = React.useState<string | null>(null);
   const [prompt, setPrompt] = React.useState(source?.prompt ?? '');
   const [toolsInherited, setToolsInherited] = React.useState(source?.tools === undefined);
   const [tools, setTools] = React.useState<string[]>(source?.tools ?? []);
@@ -89,14 +111,23 @@ export const AgentEditorDialog: React.FC<AgentEditorDialogProps> = ({
   const promptValid = prompt.trim().length > 0;
   const conflict = failure?.conflict === true;
   const groups = modelGroups(catalog.models);
-  const modelKnown = model === INHERIT_MODEL || catalog.models.some((entry) => `${entry.provider}/${entry.id}` === model);
-  const keepsAdvancedFields = source !== null
-    && (source.thinking !== undefined || source.maxTurns !== undefined);
+  const selectedCatalogModel = model === INHERIT_MODEL
+    ? null
+    : catalog.models.find((entry) => `${entry.provider}/${entry.id}` === model) ?? null;
+  const modelKnown = model === INHERIT_MODEL || selectedCatalogModel !== null;
+  const availableThinkingLevels = modelThinkingLevelsOf(selectedCatalogModel);
+  const thinkingKnown = thinking === null
+    || availableThinkingLevels.some((level) => level === thinking);
+  const keepsAdvancedFields = source !== null && source.maxTurns !== undefined;
   const modelNotice = catalog.error
     ? t('settings.agents.editor.modelsFailed')
     : catalog.loading || modelKnown
       ? undefined
       : t('settings.agents.editor.modelMissing', { model });
+  const thinkingNotice = thinkingResetNotice
+    ?? (!catalog.loading && !thinkingKnown && thinking !== null
+      ? t('settings.agents.editor.thinkingNotSupportedByModel', { level: formatEffortLabel(thinking) })
+      : undefined);
   const trimmedName = name.trim();
   const collidingDefinition = (entries: AgentDefinitionsSnapshot | null | undefined) => {
     const lower = trimmedName.toLowerCase();
@@ -117,6 +148,18 @@ export const AgentEditorDialog: React.FC<AgentEditorDialogProps> = ({
     setFailure((current) => (current && (current.nameTaken || !current.conflict) ? null : current));
   };
 
+  const handleModelChange = (nextModel: string): void => {
+    setModel(nextModel);
+    const nextCatalogModel = nextModel === INHERIT_MODEL
+      ? null
+      : catalog.models.find((entry) => `${entry.provider}/${entry.id}` === nextModel) ?? null;
+    const resolved = resolveThinkingForModelChange(thinking, nextCatalogModel);
+    setThinking(resolved.thinking);
+    setThinkingResetNotice(resolved.cleared && thinking !== null
+      ? t('settings.agents.editor.thinkingClearedUnsupportedLevel', { level: formatEffortLabel(thinking) })
+      : null);
+  };
+
   const toggleTool = (tool: string, checked: boolean): void => {
     setTools((current) => (checked
       ? current.includes(tool) ? current : [...current, tool]
@@ -133,6 +176,7 @@ export const AgentEditorDialog: React.FC<AgentEditorDialogProps> = ({
       description,
       prompt,
       model: model === INHERIT_MODEL ? null : model,
+      thinking,
       tools: toolsInherited ? null : selected,
     });
     const outcome = await onSave(input);
@@ -188,15 +232,27 @@ export const AgentEditorDialog: React.FC<AgentEditorDialogProps> = ({
       <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>
-              {source ? t('settings.agents.editor.editTitle', { name: source.name }) : t('settings.agents.editor.createTitle')}
-            </DialogTitle>
-            <DialogDescription>{t('settings.agents.editor.description')}</DialogDescription>
+            <div className="flex flex-wrap items-center gap-1.5 pe-8">
+              <DialogTitle>
+                {source ? t('settings.agents.editor.editTitle', { name: source.name }) : t('settings.agents.editor.createTitle')}
+              </DialogTitle>
+              {overridesBuiltin ? (
+                <SettingsCardPill tone="info">{t('settings.agents.editor.overrideBadge')}</SettingsCardPill>
+              ) : null}
+              <SettingsInfoHint>
+                <div className="space-y-1.5">
+                  <p>{t('settings.agents.editor.description')}</p>
+                  {overridesBuiltin ? <p>{t('settings.agents.editor.overrideNotice')}</p> : null}
+                </div>
+              </SettingsInfoHint>
+            </div>
+            <DialogDescription className="sr-only">
+              {overridesBuiltin
+                ? `${t('settings.agents.editor.description')} ${t('settings.agents.editor.overrideNotice')}`
+                : t('settings.agents.editor.description')}
+            </DialogDescription>
           </DialogHeader>
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pe-1">
-            {overridesBuiltin ? (
-              <p className="typography-meta text-muted-foreground">{t('settings.agents.editor.overrideNotice')}</p>
-            ) : null}
             <SettingsStackedField
               label={t('settings.agents.editor.name')}
               description={name.trim().length > 0 && !nameValid ? t('settings.agents.editor.nameInvalid') : undefined}
@@ -221,33 +277,69 @@ export const AgentEditorDialog: React.FC<AgentEditorDialogProps> = ({
                 onChange={(event: React.ChangeEvent<HTMLInputElement>) => setDescription(event.target.value)}
               />
             </SettingsStackedField>
-            <SettingsStackedField
-              label={t('settings.agents.editor.model')}
-              info={t('settings.agents.editor.modelInfo')}
-              description={modelNotice}
-              descriptionPlacement="after"
-            >
-              <Select value={model} onValueChange={(value: string) => setModel(value)}>
-                <SelectTrigger className={SETTINGS_SELECT_TRIGGER_CLASS} aria-label={t('settings.agents.editor.model')}>
-                  <SelectValue>
-                    {model === INHERIT_MODEL ? t('settings.agents.editor.modelInherit') : model}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={INHERIT_MODEL}>{t('settings.agents.editor.modelInherit')}</SelectItem>
-                  {!modelKnown ? <SelectItem value={model}>{model}</SelectItem> : null}
-                  {groups.length > 0 ? <SelectSeparator /> : null}
-                  {groups.map((group) => (
-                    <SelectGroup key={group.provider}>
-                      {groups.length > 1 ? <SelectLabel>{group.provider}</SelectLabel> : null}
-                      {group.models.map((entry) => (
-                        <SelectItem key={entry.id} value={`${entry.provider}/${entry.id}`}>{`${entry.provider}/${entry.id}`}</SelectItem>
-                      ))}
-                    </SelectGroup>
-                  ))}
-                </SelectContent>
-              </Select>
-            </SettingsStackedField>
+            <div className="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+              <SettingsStackedField
+                label={t('settings.agents.editor.model')}
+                info={t('settings.agents.editor.modelInfo')}
+                description={modelNotice}
+                descriptionPlacement="after"
+                controlClassName="w-full max-w-none"
+              >
+                <Select value={model} onValueChange={handleModelChange}>
+                  <SelectTrigger className="w-full" aria-label={t('settings.agents.editor.model')}>
+                    <SelectValue>
+                      {model === INHERIT_MODEL ? t('settings.agents.editor.modelInherit') : model}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={INHERIT_MODEL}>{t('settings.agents.editor.modelInherit')}</SelectItem>
+                    {!modelKnown ? <SelectItem value={model}>{model}</SelectItem> : null}
+                    {groups.length > 0 ? <SelectSeparator /> : null}
+                    {groups.map((group) => (
+                      <SelectGroup key={group.provider}>
+                        {groups.length > 1 ? <SelectLabel>{group.provider}</SelectLabel> : null}
+                        {group.models.map((entry) => (
+                          <SelectItem key={entry.id} value={`${entry.provider}/${entry.id}`}>{`${entry.provider}/${entry.id}`}</SelectItem>
+                        ))}
+                      </SelectGroup>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </SettingsStackedField>
+              <SettingsStackedField
+                label={t('settings.agents.editor.thinking')}
+                info={t('settings.agents.editor.thinkingInfo')}
+                description={thinkingNotice}
+                descriptionPlacement="after"
+                controlClassName="w-full max-w-none"
+              >
+                <Select
+                  value={thinking ?? INHERIT_THINKING}
+                  onValueChange={(value: string) => {
+                    setThinking(thinkingLevelOf(value));
+                    setThinkingResetNotice(null);
+                  }}
+                >
+                  <SelectTrigger className="w-full" aria-label={t('settings.agents.editor.thinking')}>
+                    <SelectValue>
+                      {thinking === null
+                        ? t('settings.agents.editor.thinkingInherit')
+                        : formatEffortLabel(thinking)}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={INHERIT_THINKING}>{t('settings.agents.editor.thinkingInherit')}</SelectItem>
+                    {!thinkingKnown && thinking !== null ? (
+                      <SelectItem value={thinking}>{formatEffortLabel(thinking)}</SelectItem>
+                    ) : null}
+                    {availableThinkingLevels.length > 0 ? <SelectSeparator /> : null}
+                    {availableThinkingLevels.map((level) => (
+                      <SelectItem key={level} value={level}>{formatEffortLabel(level)}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </SettingsStackedField>
+            </div>
             <SettingsControlGroup
               title={t('settings.agents.editor.tools')}
               info={t('settings.agents.editor.toolsInfo')}
@@ -315,6 +407,7 @@ export const AgentEditorDialog: React.FC<AgentEditorDialogProps> = ({
                   {savedVersion.description || savedVersion.name}
                   {' · '}
                   {savedVersion.model ?? t('settings.agents.editor.modelInherit')}
+                  {savedVersion.thinking ? ` · ${formatEffortLabel(savedVersion.thinking)}` : ''}
                 </p>
                 <Textarea
                   rows={6}

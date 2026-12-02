@@ -317,7 +317,7 @@ SSH or Pialo password is stored in settings.
 - 全局页只管用户级角色，不跟随设置目录里的项目；项目角色在项目设置的能力标签里管理，入口是 `projects.capability.agents`。两边都通过 `agents.list` 读取，区别只在传不传 directory。
 - 一张卡对应一个角色名。同名的高优先级文件覆盖内置角色时，内置卡显示覆盖文件的描述和路径，并标出“已被用户角色覆盖”或“已被项目角色覆盖”，不再单独列出被覆盖的内置行。项目页上，内置角色只在被项目文件覆盖时出现；用户角色不属于项目页，不显示。快照里的 `diagnostics` 作为“配置问题”显示在列表上方，因为一个无效文件会让同名的角色无法运行。
 - 卡的排列和技能页一致：左侧是类型图标，名称一行截断，描述最多两行，路径和工具在下面。有文件的角色在右侧显示“在文件夹中显示”图标按钮，点击走运行时的 `files.revealPath` 打开文件所在文件夹，失败时提示。内置角色没有文件，不显示这个按钮；在浏览器里访问服务时也不显示，因为打开的文件夹在运行服务的那台机器上。
-- 编辑器编辑名称、描述、模型、工具和提示词。模型下拉框的第一项是“继承主会话”，其余选项来自 `model.list` 的 `provider/modelId`。工具区第一项是“继承父聊天的工具”，选中时文件里不写 `tools`；取消后勾选允许的工具，一个也不勾就写入 `tools: []`。候选是 Pi 自带的 7 个工具（`roleTools.ts`），不含 `codemode`、MCP 工具和宿主自己注册的 `TodoWrite`：子智能体的会话不挂 todos 扩展，列出来勾了也调不到。只读角色由快照的 `readOnly` 字段标出，宿主按角色名决定；编辑器对它们只列出 read、grep、find、ls，并在工具区下方说明原因。宿主不带这个字段时编辑器按普通角色列出全部工具。
+- 编辑器编辑名称、描述、模型、思考强度、工具和提示词。顶部标题行收起大段磁盘保存与覆盖说明至单个 `SettingsInfoHint`（无障碍 `DialogDescription` 以 `sr-only` 保留），覆盖内置角色时在标题旁以 `SettingsCardPill` 标出“覆盖内置”。模型与思考强度桌面端并排联动：模型下拉框第一项是“继承主会话”，其余来自 `model.list` 的 `provider/modelId`；思考强度第一项是“继承主会话”，继承模型或目录未命中时列出全部 7 档（运行时由宿主钳位），选择具体推理模型时按 `WireModel.thinkingLevels` 展示，选择非推理模型时禁用并提示不支持，主动切换模型且新模型不支持当前强度时自动回退为继承并提示；编辑已有文件时不静默清空磁盘中已有的不匹配值。工具区第一项是“继承父聊天的工具”，选中时文件里不写 `tools`；取消后勾选允许的工具，一个也不勾就写入 `tools: []`。候选是 Pi 自带的 7 个工具（`roleTools.ts`），不含 `codemode`、MCP 工具和宿主自己注册的 `TodoWrite`：子智能体的会话不挂 todos 扩展，列出来勾了也调不到。只读角色由快照的 `readOnly` 字段标出，宿主按角色名决定；编辑器对它们只列出 read、grep、find、ls，并在工具区下方说明原因。宿主不带这个字段时编辑器按普通角色列出全部工具。
 - 文件里有候选清单之外的工具名时（MCP 工具、扩展工具），编辑器保留它们并在工具区下方列出，保存时原样写回。只读角色也一样：编辑器只把清单内的工具限制在四个只读项，清单外的名字不动，因为宿主对只读角色也是这样处理的：直接调用的工具钉死在四个之内，带只读标记的 MCP 工具按文件声明放行。
 - `agents/agentSaveInput.ts` 把编辑器的草稿变成 `agents.save` 或 `agents.remove` 的请求。对话框只收集表单里的值，请求里带哪些字段由这个纯函数决定。
 - 有文件的角色可以在编辑器里删除，删除前弹确认框。文件覆盖了内置角色时，按钮改为“还原”：同样是删掉文件，但文案说明内置角色会重新生效。内置角色本身没有文件，第一次编辑时只有“保存”。删除走 `agents.remove`，带上读取时的版本；宿主发现文件已被外部修改时返回 `SESSION_CONFLICT`，编辑器保持打开并显示原因。
@@ -417,8 +417,8 @@ that page.
   does not own. Updates and deletes send the fingerprint.
 - 角色编辑器的保存目标在打开时固定：范围、目录、`sourceName` 和 `expectedVersion` 都取自打开的那一刻。范围由所在页面决定，全局页是用户，项目页是项目；目录是项目页的项目目录，全局页没有目录。
 - 角色页只显示与当前目录相符的快照。同一目录的刷新失败则保留原有的行并显示错误。
-- 编辑器保存时原样带回 `thinking` 和 `maxTurns`。表单不显示这两个字段，宿主返回的定义里有什么就写回什么。`tools` 由表单的勾选决定：继承时不写，否则写勾选结果加上文件里清单之外的工具名。
-- 编辑器的“继承主会话”在保存请求里是空模型，即不写 `model` 字段。
+- 编辑器保存时按表单写入 `thinking`，并原样带回 `maxTurns`。回合上限表单不显示，宿主返回的定义里有什么就写回什么。`thinking` 的「继承主会话」是不写这个字段；从文件读到、而当前模型不支持的那一档不会被静默清空，只有用户主动切换模型时才回退为继承并说明原因。`tools` 由表单的勾选决定：继承时不写，否则写勾选结果加上文件里清单之外的工具名。
+- 编辑器的模型和思考强度各有自己的“继承主会话”：模型继承时不写 `model`，思考强度继承时不写 `thinking`。模型继承而思考强度显式写入是合法的，宿主按实际选中的模型就近适配。
 - 保存遇到 `SESSION_CONFLICT` 时，编辑器保持打开并保留草稿，重新读取的列表和只读的“磁盘上的版本”显示服务端内容。页面不提供覆盖磁盘的操作。
 - 冲突文案按保存请求是否带版本号区分：带版本号是“磁盘上被修改”，不带的只能是“同名角色已存在”。两种都附上宿主返回的原始消息，因为宿主对这两种情况都用 `SESSION_CONFLICT`。新建冲突时按名称与范围在快照里找“磁盘上的版本”。
 - 模型目录还在读取时不显示“模型不在目录中”，否则每次打开都会先闪一条并不成立的警告。
@@ -445,9 +445,11 @@ of an overridden built-in, the reveal of a role file and the missing reveal on
 a built-in role, the save request with tools, the project sub-view,
 restore and delete with their confirmations, the draft kept after a conflict,
 and the reload on `catalog.changed`. `agents/agentSaveInput.test.ts` covers
-how a draft becomes a save or remove request. The model dropdown
-itself is a base-ui Select, which happy-dom cannot open, so picking a model
-there is verified in the running app. `projects/ProjectTrustSection.test.tsx` covers trust writes, alias
+how a draft becomes a save or remove request, and the two helpers that decide
+which thinking levels a model offers and when a switch resets the level. The
+model and thinking dropdowns are base-ui Selects, which happy-dom cannot open,
+so picking one there is verified in the running app; the page suite asserts the
+values they show, the reset notice and the request the form builds. `projects/ProjectTrustSection.test.tsx` covers trust writes, alias
 acknowledgements, team command trust, and stale responses. `projects/ProjectGeneralTab.test.tsx`
 covers the grouped model picker and global fallback providers.
 `behavior/BehaviorPage.test.tsx` covers the autosave contract and the conflict
@@ -562,11 +564,13 @@ toggle, the page calls `listPackages(directory)` and applies that snapshot. When
 no project is selected, the response is already the full list and is used
 directly.
 
-### Why the role editor edits tools but leaves thinking and the turn limit out of the form
+### Why the role editor edits thinking, tools and the model but leaves the turn limit out of the form
 
-设计文档让设置页编辑名称、描述、提示词和模型。思考级别和回合上限只能在文件里写对：回合上限只约束子智能体，思考级别要看模型支持哪几档。把它们放进表单，就要为它们各做一套校验和说明，而宿主已经会校验文件。编辑器把读到的值原样写回，所以经设置页保存不会丢掉文件里的高级字段。
+思考强度已经进入表单，因为候选项来自目录：`model.list` 每个模型都带 `thinkingLevels`（宿主用 `getSupportedThinkingLevels` 算好，非推理模型是 `['off']`），界面照着列就够了，不需要自己的校验表。模型继承时没有具体模型的档位可依据，就列出全部 7 档，让宿主在真正选中模型时就近适配；这比在设置页复刻一套钳位规则更省，也和聊天区的档位一致。
 
-工具不同：内置工具只有固定的几个，候选清单可以直接列出来；一个角色能用什么，是用户在设置页最想改的事。候选清单只收宿主自带的工具，不收 `codemode` 和 MCP 工具：MCP 工具跟着父会话的快照走，子智能体起不了父会话没有的 server，按工具名勾选没有意义。文件里写在清单之外的工具名原样保留，所以在文件里手写的 `mcp__*` 不会因为一次保存而丢失。
+回合上限仍留在表单外：它只约束子智能体，没有可枚举的候选，宿主要从文件里读。编辑器把它的值原样写回，所以经设置页保存不会丢掉这一项。
+
+工具的理由是候选清单固定：内置工具只有几个，一个角色能用什么，是用户在设置页最想改的事。候选清单只收宿主自带的工具，不收 `codemode` 和 MCP 工具：MCP 工具跟着父会话的快照走，子智能体起不了父会话没有的 server，按工具名勾选没有意义。文件里写在清单之外的工具名原样保留，所以在文件里手写的 `mcp__*` 不会因为一次保存而丢失。
 
 ### Why an override folds into the built-in card
 

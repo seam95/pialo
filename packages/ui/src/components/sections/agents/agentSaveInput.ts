@@ -1,4 +1,13 @@
-import type { AgentDefinition, AgentDefinitionFields, RemoveAgentDefinitionInput, SaveAgentDefinitionInput } from '@pialo/contracts';
+import type {
+  AgentDefinition,
+  AgentDefinitionFields,
+  RemoveAgentDefinitionInput,
+  SaveAgentDefinitionInput,
+  ThinkingLevel,
+  WireModel,
+} from '@pialo/contracts';
+
+import { ALL_THINKING_LEVELS } from '@/lib/modelEfforts';
 
 export type AgentDefinitionFileScope = 'user' | 'project';
 
@@ -11,8 +20,23 @@ export interface AgentEditorDraft {
   description: string;
   prompt: string;
   model: string | null;
+  thinking: ThinkingLevel | null;
   tools: string[] | null;
 }
+
+export const modelThinkingLevelsOf = (model: WireModel | null): readonly ThinkingLevel[] => (
+  model === null ? ALL_THINKING_LEVELS : model.thinkingLevels
+);
+
+export const resolveThinkingForModelChange = (
+  current: ThinkingLevel | null,
+  nextModel: WireModel | null,
+): { thinking: ThinkingLevel | null; cleared: boolean } => {
+  if (current === null) return { thinking: null, cleared: false };
+  return modelThinkingLevelsOf(nextModel).some((level) => level === current)
+    ? { thinking: current, cleared: false }
+    : { thinking: null, cleared: true };
+};
 
 export const agentEditorTargetOf = (
   definition: AgentDefinition,
@@ -44,8 +68,8 @@ export const agentSaveInputOf = (target: AgentEditorTarget, draft: AgentEditorDr
   const source = target.kind === 'edit' ? target.definition : null;
   const fields: AgentDefinitionFields = { name: draft.name.trim(), description: draft.description.trim(), prompt: draft.prompt };
   if (draft.model !== null) fields.model = draft.model;
+  if (draft.thinking !== null) fields.thinking = draft.thinking;
   if (draft.tools !== null) fields.tools = draft.tools;
-  if (source?.thinking !== undefined) fields.thinking = source.thinking;
   if (source?.maxTurns !== undefined) fields.maxTurns = source.maxTurns;
   const input: SaveAgentDefinitionInput = { scope: target.scope, definition: fields };
   if (target.directory !== null) input.directory = target.directory;

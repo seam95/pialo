@@ -1,6 +1,21 @@
+import type { ThinkingLevel } from '@pialo/contracts';
+
 import { useUIStore } from '@/stores/useUIStore';
 
 export type EffortChoice = string | null | undefined;
+
+export const ALL_THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const satisfies readonly ThinkingLevel[];
+
+export const formatEffortLabel = (variant?: string) => {
+  if (!variant || variant.trim().length === 0) {
+    return 'Default';
+  }
+  const trimmed = variant.trim();
+  if (/^\d+(\.\d+)?$/.test(trimmed)) {
+    return trimmed;
+  }
+  return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+};
 
 type EffortAgentPin = {
   name?: string;
