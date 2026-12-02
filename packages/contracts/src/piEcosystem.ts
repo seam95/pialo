@@ -253,6 +253,7 @@ export interface AgentDefinition {
   source: string;
   scope: AgentDefinitionScope;
   file: string | null;
+  path?: string | null;
   name: string;
   description: string;
   prompt: string;

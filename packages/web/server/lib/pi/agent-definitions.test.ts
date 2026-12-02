@@ -116,6 +116,7 @@ describe('agent definitions', () => {
       definition: expect.objectContaining({
         source: 'user:agents/legacy-scout.md',
         name: 'legacy-scout',
+        path: personal('legacy-scout'),
         description: '',
         prompt: 'Legacy body.',
         version: versionOf(personal('legacy-scout')),

@@ -1,6 +1,8 @@
 import React from 'react';
 import type { AgentDefinition } from '@pialo/contracts';
 
+import { Icon } from '@/components/icon/Icon';
+import { toast } from '@/components/ui';
 import { Button } from '@/components/ui/button';
 import {
   CapabilityEmptyState,
@@ -17,6 +19,8 @@ import { SettingsSection } from '@/components/sections/shared/SettingsSection';
 import { AgentEditorDialog } from './AgentEditorDialog';
 import { agentEditorTargetOf, type AgentDefinitionFileScope, type AgentEditorTarget } from './agentSaveInput';
 import { useAgentDefinitions } from '@/hooks/useAgentDefinitions';
+import { useRuntimeAPIs } from '@/hooks/useRuntimeAPIs';
+import { isBrowserClientRuntime } from '@/lib/desktop';
 import { useI18n } from '@/lib/i18n';
 
 type ScopeFilter = 'all' | 'builtin' | 'user' | 'project';
@@ -72,6 +76,16 @@ export const AgentsWorkbench: React.FC<AgentsWorkbenchProps> = ({ directory, sco
   const [scopeFilter, setScopeFilter] = React.useState<ScopeFilter>('all');
   const [search, setSearch] = React.useState('');
   const [editor, setEditor] = React.useState<AgentEditorTarget | null>(null);
+  const runtime = useRuntimeAPIs();
+  const revealPath = runtime.files.revealPath?.bind(runtime.files);
+  const canReveal = revealPath !== undefined && !isBrowserClientRuntime(runtime.runtime.platform);
+
+  const revealFile = (target: string): void => {
+    if (!revealPath) return;
+    void revealPath(target).catch(() => {
+      toast.error(t('sidebarFilesTree.toast.revealFailed'));
+    });
+  };
 
   const snapshot = controller.snapshot;
   const roles = snapshot?.definitions ?? [];
@@ -101,18 +115,24 @@ export const AgentsWorkbench: React.FC<AgentsWorkbenchProps> = ({ directory, sco
 
   const renderCard = ({ role, override }: RoleCard) => {
     const shown = override ?? role;
+    const revealTarget = canReveal ? shown.path : null;
     return (
       <div
         key={role.source}
-        className="tr-tile flex flex-col gap-3 rounded-lg px-3.5 py-3 @xl:flex-row @xl:items-start @xl:justify-between"
+        className="tr-tile flex flex-col gap-2.5 rounded-lg px-4 py-3 @sm:flex-row @sm:items-center @sm:gap-3"
       >
+        <span className="tr-tile-inset hidden size-8 shrink-0 items-center justify-center rounded-md @sm:flex">
+          <Icon name="robot-2" className="size-4 text-muted-foreground" />
+        </span>
         <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span dir="ltr" className="typography-ui-label font-medium text-foreground">{shown.name}</span>
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <span dir="ltr" title={shown.name} className="min-w-0 truncate typography-ui-label font-medium text-foreground">{shown.name}</span>
             <SettingsCardChip>{t(SCOPE_LABEL_KEYS[role.scope])}</SettingsCardChip>
             {override ? <SettingsCardChip>{t(OVERRIDE_LABEL_KEYS[override.scope])}</SettingsCardChip> : null}
           </div>
-          {shown.description ? <p className="typography-meta text-muted-foreground">{shown.description}</p> : null}
+          {shown.description ? (
+            <p title={shown.description} className="typography-meta text-muted-foreground line-clamp-2">{shown.description}</p>
+          ) : null}
           {shown.file ? (
             <p dir="ltr" className="typography-micro break-all font-mono text-muted-foreground">{shown.file}</p>
           ) : null}
@@ -120,7 +140,18 @@ export const AgentsWorkbench: React.FC<AgentsWorkbenchProps> = ({ directory, sco
             <p dir="ltr" className="typography-micro text-muted-foreground">{t('settings.agents.tools', { tools: shown.tools.join(', ') })}</p>
           ) : null}
         </div>
-        <div className="flex shrink-0 items-center gap-1.5 @xl:justify-end">
+        <div className="flex shrink-0 items-center justify-end gap-1.5">
+          {revealTarget ? (
+            <Button
+              size="icon"
+              variant="ghost"
+              className="size-7"
+              aria-label={t('settings.agents.actions.reveal', { name: shown.name })}
+              onClick={() => revealFile(revealTarget)}
+            >
+              <Icon name="folder-received" className="size-3.5" />
+            </Button>
+          ) : null}
           <Button
             size="sm"
             variant="ghost"

@@ -4,11 +4,13 @@ import React, { act } from 'react';
 import type { Root } from 'react-dom/client';
 
 import type { AgentDefinition, AgentDefinitionsSnapshot, WireModel } from '@pialo/contracts';
+import type { RuntimeAPIs } from '@/lib/api/types';
 
 const role = (overrides: Partial<AgentDefinition>): AgentDefinition => ({
   source: 'builtin:worker',
   scope: 'builtin',
   file: null,
+  path: null,
   name: 'worker',
   description: 'Worker that completes an implementation task and verifies it.',
   prompt: 'You are a worker.',
@@ -28,6 +30,7 @@ const userWorker = role({
   source: 'user:agents/worker.md',
   scope: 'user',
   file: 'agents/worker.md',
+  path: '/home/pialo/.pi/agent/agents/worker.md',
   description: 'Fixes the fixture',
   prompt: 'FIXER PROMPT',
   model: 'fixture/child',
@@ -40,6 +43,7 @@ const projectAuditor = role({
   source: 'project:.agents/agents/auditor.md',
   scope: 'project',
   file: '.agents/agents/auditor.md',
+  path: '/repo/alpha/.agents/agents/auditor.md',
   name: 'auditor',
   description: 'Audits the fixture',
   prompt: 'AUDIT PROMPT',
@@ -64,6 +68,8 @@ const models: WireModel[] = [
 describe('AgentsPage', () => {
   let dom: Window;
   let root: Root | undefined;
+  let runtimeApis: RuntimeAPIs | null = null;
+  const revealPaths: string[] = [];
   const globals = new Map<string, PropertyDescriptor | undefined>();
   const spies: Array<{ mockRestore: () => void }> = [];
   let restoreStores = () => {};
@@ -102,6 +108,8 @@ describe('AgentsPage', () => {
     const mounted = root;
     if (mounted) await act(async () => { mounted.unmount(); });
     root = undefined;
+    runtimeApis = null;
+    revealPaths.length = 0;
     for (const spy of spies.splice(0)) spy.mockRestore();
     restoreStores();
     await dom.happyDOM.close();
@@ -118,6 +126,19 @@ describe('AgentsPage', () => {
     const { useProjectsStore } = await import('@/stores/useProjectsStore');
     const { useUIStore } = await import('@/stores/useUIStore');
     const hostApi = await import('@/lib/pi/host-api');
+    const { createWebAPIs } = await import('../../../../../web/src/api/index');
+    const webApis = createWebAPIs();
+    runtimeApis = {
+      ...webApis,
+      runtime: { platform: 'desktop', isDesktop: true, label: 'desktop' },
+      files: {
+        ...webApis.files,
+        revealPath: async (path: string) => {
+          revealPaths.push(path);
+          return { success: true };
+        },
+      },
+    };
 
     const initialProjects = useProjectsStore.getState();
     const initialUI = useUIStore.getState();
@@ -157,6 +178,7 @@ describe('AgentsPage', () => {
   const render = async () => {
     const { createRoot } = await import('react-dom/client');
     const { I18nProvider } = await import('@/lib/i18n');
+    const { RuntimeAPIContext } = await import('@/contexts/runtimeAPIContext');
     const { ThemeSystemProvider } = await import('@/contexts/ThemeSystemContext');
     const { AgentsPage } = await import('./AgentsPage');
     const container = document.createElement('div');
@@ -166,7 +188,9 @@ describe('AgentsPage', () => {
       root?.render(
         <ThemeSystemProvider>
           <I18nProvider>
-            <AgentsPage />
+            <RuntimeAPIContext.Provider value={runtimeApis}>
+              <AgentsPage />
+            </RuntimeAPIContext.Provider>
           </I18nProvider>
         </ThemeSystemProvider>,
       );
@@ -253,6 +277,27 @@ describe('AgentsPage', () => {
     expect(workerTiles[0]?.textContent).toContain('Fixes the fixture');
     expect(workerTiles[0]?.textContent).toContain('agents/worker.md');
     expect(container.querySelectorAll('[aria-label="Edit subagent worker"]')).toHaveLength(1);
+  });
+
+  test('reveals the file of a role in its folder and offers no reveal for a built-in role', async () => {
+    await setup();
+    const container = await render();
+    await settle();
+
+    const tile = (text: string): HTMLElement => {
+      const found = Array.from(container.querySelectorAll<HTMLElement>('.tr-tile')).find((entry) => entry.textContent?.includes(text));
+      if (!found) throw new Error(`Missing role card: ${text}`);
+      return found;
+    };
+
+    expect(tile('scout').querySelector('[aria-label="Show scout in its folder"]')).toBeNull();
+
+    const reveal = tile('agents/worker.md').querySelector<HTMLButtonElement>('[aria-label="Show worker in its folder"]');
+    if (!reveal) throw new Error('Missing reveal button for worker');
+    await act(async () => { reveal.click(); });
+    await settle();
+
+    expect(revealPaths).toEqual(['/home/pialo/.pi/agent/agents/worker.md']);
   });
 
   test('role edits are effective in the next turn and preserve external edits on conflict', async () => {
@@ -362,13 +407,16 @@ describe('AgentsPage', () => {
     document.body.append(container);
     const { createRoot } = await import('react-dom/client');
     const { I18nProvider } = await import('@/lib/i18n');
+    const { RuntimeAPIContext } = await import('@/contexts/runtimeAPIContext');
     const { ThemeSystemProvider } = await import('@/contexts/ThemeSystemContext');
     root = createRoot(container);
     await act(async () => {
       root?.render(
         <ThemeSystemProvider>
           <I18nProvider>
-            <ProjectCapabilityTab directory="/repo/alpha" />
+            <RuntimeAPIContext.Provider value={runtimeApis}>
+              <ProjectCapabilityTab directory="/repo/alpha" />
+            </RuntimeAPIContext.Provider>
           </I18nProvider>
         </ThemeSystemProvider>,
       );

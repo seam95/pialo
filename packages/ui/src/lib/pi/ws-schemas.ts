@@ -440,6 +440,7 @@ const agentDefinitionSchema = z.object({
   source: z.string(),
   scope: z.enum(["builtin", "user", "project"]),
   file: z.string().nullable(),
+  path: z.string().nullable().optional(),
   name: z.string(),
   description: z.string(),
   prompt: z.string(),

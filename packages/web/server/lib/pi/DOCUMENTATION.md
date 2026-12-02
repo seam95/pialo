@@ -709,6 +709,10 @@ three-runtime smoke test is `packages/web/scripts/smoke-pi-node.mjs`.
 
 编辑器、dotfile 工具和文件同步会改写、移动或替换角色文件，修改时间在这些工具和文件系统之间不可靠。保存带回读取时的内容哈希，宿主在锁内重新读取并比对，外部编辑一定被识别为冲突，磁盘保留外部版本。
 
+### 为什么快照同时给相对 `file` 和绝对 `path`
+
+`file` 是设置页和诊断里显示的相对写法（`agents/reviewer.md`），用户能直接对上角色根目录的结构。打开所在文件夹需要磁盘位置，而前端拼不出来：用户级根目录跟着 agentDir 和环境变量走，项目级还有两个根。扫描时已经有绝对路径，`definitionOf` 直接把它填进 `path`，内置角色填 `null`，它们在磁盘上没有文件。
+
 ## 委派配置与工具上限
 
 `delegation-config.ts` 把一次 `Agent` 调用解析成固定的配置，`extensions/delegation.ts` 的工具上限与轮次限制扩展在每个隐藏任务里执行这份配置。`subagents-host.ts` 为隐藏任务使用它。子会话不写这份配置；`session-manager.ts` 重开任何带 `pialo:session-lineage` 历史的会话时都不再注入它，因此旧版子会话的只读上限不会复活。
