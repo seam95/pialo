@@ -1,7 +1,6 @@
 import React from 'react';
 
 import { WorkStatusPrimaryGroup } from './WorkStatusPrimaryGroup';
-import { WorkStatusContextSourcesSection } from './WorkStatusContextSourcesSection';
 import { WorkStatusTelemetrySection } from './WorkStatusTelemetrySection';
 import { WorkStatusSubagentsSection } from './WorkStatusSubagentsSection';
 import { WorkStatusPinnedSection } from './WorkStatusPinnedSection';
@@ -21,7 +20,6 @@ export const WorkStatusSectionList: React.FC<{
 
   const secondarySections = {
     tasks: <WorkStatusTasksSection sessionId={sessionId} directory={directory} />,
-    contextSources: <WorkStatusContextSourcesSection sessionId={sessionId} directory={directory} />,
     telemetry: <WorkStatusTelemetrySection sessionId={sessionId} directory={directory} />,
     subagents: <WorkStatusSubagentsSection sessionId={sessionId} directory={directory} />,
     pinned: <WorkStatusPinnedSection sessionId={sessionId} directory={directory} />,

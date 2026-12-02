@@ -39,6 +39,7 @@ import type {
 import { WS_CHANNELS, WS_METHODS } from "@pialo/contracts"
 import { catalogRefreshSchema, githubSkillScanSchema, mcpImportRunSchema, mcpScanSchema, mcpTestServerSchema, packagesUpdateCheckResultSchema, promptDocumentSchema, promptSettingsSnapshotSchema, skillDocumentSchema, skillImportRunSchema, skillScanSchema, skillSettingsSnapshotSchema, skillSettingsWithRefreshSchema, skillUpdateFromSourceSchema, skillUpdatesCheckSchema, wirePackagesSchema, wireSkillSchema } from "./ws-schemas-import"
 import { sessionTodosChangedPushSchema, sessionTodosSnapshotSchema } from "./ws-schemas-session-todos"
+import { sessionContextBreakdownSchema } from "./ws-schemas-session-context-breakdown"
 import { subagentExecutionRefSchema, subagentExecutionResultSchema, subagentSummarySchema } from "./ws-schemas-subagents"
 import { renderLaterAnswerResultSchema, renderLaterChangedPushSchema, renderLaterListResultSchema } from "./ws-schemas-render-later"
 
@@ -733,6 +734,7 @@ export const METHOD_RESULT_SCHEMAS = {
   [WS_METHODS.sessionSetThinkingLevel]: z.object({ level: thinkingLevel }),
   [WS_METHODS.sessionCompact]: z.object({ compacted: z.literal(true) }),
   [WS_METHODS.sessionGetStats]: z.object({ stats: z.unknown() }),
+  [WS_METHODS.sessionContextBreakdown]: sessionContextBreakdownSchema,
   [WS_METHODS.sessionAcknowledgeCompletion]: z.object({ record: sessionStateRecordSchema }),
   [WS_METHODS.sessionReload]: z.object({ reloaded: z.literal(true) }),
   [WS_METHODS.sessionExtUiReply]: z.object({ ok: z.literal(true) }),

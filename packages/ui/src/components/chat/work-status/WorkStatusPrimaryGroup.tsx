@@ -5,24 +5,19 @@ import { useRuntimeAPIs } from '@/hooks/useRuntimeAPIs';
 import { useNestedGitDirectory } from '@/hooks/useNestedGitDirectory';
 import { useWorktreeBootstrapPending } from '@/hooks/useWorktreeBootstrapPending';
 import { runBackgroundNetworkTask } from '@/lib/background-network';
-import { useSessionMessages } from '@/sync/sync-context';
-import { useContextWindowLimits } from '@/hooks/useContextWindowLimits';
 import { useUIStore } from '@/stores/useUIStore';
 import { useProjectsStore } from '@/stores/useProjectsStore';
 import { resolveProjectForSessionDirectory } from '@/lib/projectResolution';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { sessionEvents } from '@/lib/sessionEvents';
 import { normalizePath } from '@/lib/pathNormalization';
-import { computeContextUsage, computeLastReplyCacheHit, formatContextTokens } from './contextUsage';
-import { formatCost } from './subagentCost';
-import { useSubagentCostRollup } from './useSubagentCostRollup';
+import { WorkStatusSessionSection } from './WorkStatusSessionSection';
 import {
   WorkStatusCallout,
-  WorkStatusMeter,
-  WorkStatusNote,
   WorkStatusRow,
   WorkStatusSection,
-  WorkStatusValue } from './WorkStatusPrimitives';
+  WorkStatusValue,
+} from './WorkStatusPrimitives';
 import { useReportWorkStatusPresence } from './presenceContext';
 import { DiffCount } from '@/components/ui/diff-count';
 
@@ -33,13 +28,6 @@ type Props = {
   showRepository: boolean;
   children: (sections: { session: React.ReactNode; repository: React.ReactNode }) => React.ReactNode;
 };
-
-const formatPercent = (percent: number): string => `${Math.min(percent, 999).toFixed(1)}%`;
-const UNKNOWN_PERCENT = '\u2014';
-
-const resolveUsageTone = (percent: number): 'safe' | 'warn' | 'critical' => (
-  percent >= 80 ? 'critical' : percent >= 50 ? 'warn' : 'safe'
-);
 
 export const WorkStatusPrimaryGroup: React.FC<Props> = ({ sessionId, directory, showSession, showRepository, children }) => {
   const { t } = useI18n();
@@ -123,22 +111,8 @@ export const WorkStatusPrimaryGroup: React.FC<Props> = ({ sessionId, directory, 
     }, [availableWorktreesByProject, directory]),
   );
 
-  const sessionMessages = useSessionMessages(sessionId ?? '', directory ?? undefined);
-  const { context: contextLimit } = useContextWindowLimits(sessionId, directory ?? undefined);
-
-  const contextUsage = React.useMemo(
-    () => computeContextUsage(sessionMessages, contextLimit),
-    [sessionMessages, contextLimit],
-  );
-
-  const lastReplyCacheHit = React.useMemo(() => computeLastReplyCacheHit(sessionMessages), [sessionMessages]);
-
   const openContextSurface = useUIStore((state) => state.openContextSurface);
-  const openContextOverview = useUIStore((state) => state.openContextOverview);
   const openContextPanelTab = useUIStore((state) => state.openContextPanelTab);
-  const openContext = React.useCallback(() => {
-    if (directory) openContextOverview(directory);
-  }, [directory, openContextOverview]);
 
   const openSurface = React.useCallback(() => {
     if (directory) openContextSurface(directory, 'git');
@@ -175,117 +149,62 @@ export const WorkStatusPrimaryGroup: React.FC<Props> = ({ sessionId, directory, 
           : attentionReason === 'bisect' ? t('chat.workStatus.attention.bisect')
             : null;
 
-  const usagePercent = contextUsage?.state === 'measured' ? contextUsage.percent : null;
-  const usageTokens = contextUsage?.state === 'measured'
-    ? `${formatContextTokens(contextUsage.totalTokens)}/${formatContextTokens(contextUsage.limit)}`
-    : null;
-  const usageTone = usagePercent === null ? null : resolveUsageTone(Math.round(usagePercent));
-  const meterColor = usageTone === 'critical' ? 'var(--status-error)'
-    : usageTone === 'warn' ? 'var(--status-warning)'
-      : 'var(--muted-foreground)';
-
-  const { totalCost, ownCost, subagentCost, subagentCount } = useSubagentCostRollup(sessionId);
-  const cost = totalCost !== null && totalCost > 0 ? totalCost : null;
-  const showCostBreakdown = cost !== null && subagentCount > 0 && subagentCost > 0;
-  const hasSession = showSession && (contextUsage !== null || cost !== null);
   const hasRepository = showRepository && Boolean(branch || changed || attentionLabel);
-
-  useReportWorkStatusPresence('session-repository', hasSession || hasRepository);
+  useReportWorkStatusPresence('repository', hasRepository);
 
   return children({
-      session: hasSession ? (
-        <WorkStatusSection title={t('chat.workStatus.section.session')} icon="chat-4">
-          {contextUsage !== null ? (
-            <>
-              <WorkStatusRow
-                icon="donut-chart"
-                onClick={directory ? openContext : undefined}
-                ariaLabel={t('chat.workStatus.action.openContext')}
-                label={t('chat.workStatus.context.label')}
-                value={(
-                  <>
-                    <WorkStatusValue>
-                      {`${usagePercent !== null ? formatPercent(usagePercent) : UNKNOWN_PERCENT}${usageTokens !== null ? ` · ${usageTokens}` : ''}${cost !== null ? ` · ${formatCost(cost)}` : ''}`}
-                    </WorkStatusValue>
-                  </>
-                )}
-              />
-              <WorkStatusMeter percent={usagePercent ?? 0} color={meterColor} />
-              {contextUsage.state === 'compacted' ? (
-                <WorkStatusNote tooltip={t('contextUsage.compacted.description')}>{t('contextUsage.compacted.short')}</WorkStatusNote>
-              ) : null}
-              {showCostBreakdown ? (
-                <WorkStatusNote truncate>
-                  {t('chat.workStatus.cost.breakdown', {
-                    session: formatCost(ownCost),
-                    subagents: formatCost(subagentCost),
-                  })}
-                </WorkStatusNote>
-              ) : null}
-            </>
-          ) : null}
-          {lastReplyCacheHit !== null ? (
-            <WorkStatusRow
-              icon="database-2"
-              label={t('chat.workStatus.replyCacheHit')}
-              value={<WorkStatusValue>{`${lastReplyCacheHit.toFixed(1)}%`}</WorkStatusValue>}
-            />
-          ) : null}
-        </WorkStatusSection>
-      ) : null,
+    session: showSession ? <WorkStatusSessionSection sessionId={sessionId} directory={directory} /> : null,
+    repository: hasRepository ? (
+      <WorkStatusSection
+        title={t('chat.workStatus.section.project')}
+        icon="folder"
+        subject={projectLabel}
+      >
+        {attentionLabel ? <WorkStatusCallout>{attentionLabel}</WorkStatusCallout> : null}
 
-      repository: hasRepository ? (
-        <WorkStatusSection
-          title={t('chat.workStatus.section.project')}
-          icon="folder"
-          subject={projectLabel}
-        >
-          {attentionLabel ? <WorkStatusCallout>{attentionLabel}</WorkStatusCallout> : null}
+        {branch ? (
+          <WorkStatusRow
+            icon="git-branch"
+            onClick={directory ? openSurface : undefined}
+            ariaLabel={t('chat.workStatus.action.openGit')}
+            label={branch}
+            labelDir="ltr"
+            value={(gitStatus?.ahead ?? 0) > 0 || (gitStatus?.behind ?? 0) > 0 ? (
+              <>
+                {(gitStatus?.ahead ?? 0) > 0
+                  ? <WorkStatusValue tone="muted">{`↑${gitStatus?.ahead}`}</WorkStatusValue> : null}
+                {(gitStatus?.behind ?? 0) > 0
+                  ? <WorkStatusValue tone="muted">{`↓${gitStatus?.behind}`}</WorkStatusValue> : null}
+              </>
+            ) : undefined}
+          />
+        ) : null}
 
-          {branch ? (
-            <WorkStatusRow
-              icon="git-branch"
-              onClick={directory ? openSurface : undefined}
-              ariaLabel={t('chat.workStatus.action.openGit')}
-              label={branch}
-              labelDir="ltr"
-              value={(gitStatus?.ahead ?? 0) > 0 || (gitStatus?.behind ?? 0) > 0 ? (
-                <>
-                  {(gitStatus?.ahead ?? 0) > 0
-                    ? <WorkStatusValue tone="muted">{`↑${gitStatus?.ahead}`}</WorkStatusValue> : null}
-                  {(gitStatus?.behind ?? 0) > 0
-                    ? <WorkStatusValue tone="muted">{`↓${gitStatus?.behind}`}</WorkStatusValue> : null}
-                </>
-              ) : undefined}
-            />
-          ) : null}
+        {nestedRepoLabel ? (
+          <WorkStatusRow
+            icon="folder"
+            onClick={directory ? openSurface : undefined}
+            ariaLabel={t('chat.workStatus.action.openGit')}
+            label={nestedRepoLabel}
+            labelDir="ltr"
+            muted
+          />
+        ) : null}
 
-          {nestedRepoLabel ? (
-            <WorkStatusRow
-              icon="folder"
-              onClick={directory ? openSurface : undefined}
-              ariaLabel={t('chat.workStatus.action.openGit')}
-              label={nestedRepoLabel}
-              labelDir="ltr"
-              muted
-            />
-          ) : null}
-
-          {changed ? (
-            <WorkStatusRow
-              icon="file-edit"
-              onClick={directory ? openChanges : undefined}
-              ariaLabel={t('chat.workStatus.action.openChanges')}
-              label={changed.files === 1
-                ? t('chat.workStatus.git.changedFileSingle', { count: changed.files })
-                : t('chat.workStatus.git.changedFilePlural', { count: changed.files })}
-              value={changed.hasStats && (changed.additions > 0 || changed.deletions > 0) ? (
-                <DiffCount added={changed.additions} removed={changed.deletions} />
-              ) : undefined}
-            />
-          ) : null}
-
-        </WorkStatusSection>
-      ) : null,
+        {changed ? (
+          <WorkStatusRow
+            icon="file-edit"
+            onClick={directory ? openChanges : undefined}
+            ariaLabel={t('chat.workStatus.action.openChanges')}
+            label={changed.files === 1
+              ? t('chat.workStatus.git.changedFileSingle', { count: changed.files })
+              : t('chat.workStatus.git.changedFilePlural', { count: changed.files })}
+            value={changed.hasStats && (changed.additions > 0 || changed.deletions > 0) ? (
+              <DiffCount added={changed.additions} removed={changed.deletions} />
+            ) : undefined}
+          />
+        ) : null}
+      </WorkStatusSection>
+    ) : null,
   });
 };

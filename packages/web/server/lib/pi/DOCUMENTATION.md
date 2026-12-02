@@ -86,6 +86,7 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 | `resources-routes.ts` | 会话资源快照、子智能体 transcript/stop，以及后台命令的 output/stop RPC。stop 等待结算，超时返回 `SESSION_BUSY`。 |
 | `governance-routes.ts` | Project trust, skills, packages and session-tree RPCs. Every package mutation publishes `catalog.changed` for its scope, except the two plugin switches that the delegation wiring already publishes. |
 | `todos/`, `todos-routes.ts`, `todos-host.ts` | 会话级 Todo 列表：分支派生、`TodoWrite` 工具、面板的只读 RPC，以及把它们装配进宿主的对象。契约与不变式见 `todos/DOCUMENTATION.md`。 |
+| `context-breakdown.ts` | 从在线或重附着的 `AgentSession` 计算上下文窗口各分类（系统提示词、指令文件、技能索引、活跃与延迟系统工具、活跃与延迟 MCP 工具、MCP 服务说明、对话消息及剩余空间）的 token 用量与下钻明细，支撑 `session.contextBreakdown`。 |
 | `render-later-store.ts`, `render-host.ts` | `answerLater` 页面的持久化与投递：`render-later-pages.json` 的串行原子写入、`render.laterList`/`render.laterAnswer` 的数据来源，以及会话空闲时的失败重投。页面状态是 `@pialo/contracts` 的 `LaterRenderPage`。 |
 
 ## Invariants

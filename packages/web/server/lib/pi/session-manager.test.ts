@@ -1042,6 +1042,9 @@ describe('session lifecycle through the manager', () => {
     await expect(
       manager.getMessages({ directory: projectDir, sessionId: 'missing' }),
     ).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' });
+    await expect(
+      manager.getContextBreakdown({ directory: projectDir, sessionId: 'missing' }),
+    ).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' });
   });
 
   test('an unavailable saved model gates runs until an explicit model is chosen', async () => {

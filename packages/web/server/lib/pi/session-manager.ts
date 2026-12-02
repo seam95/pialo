@@ -15,6 +15,8 @@ import {
   type AgentSettlement,
   type ModelRef,
   type ResolvedDelegationConfig,
+  type SessionContextBreakdown,
+  type SessionContextBreakdownScope,
   type SessionEventPayload,
   type SessionLineage,
   type SessionQueueContent,
@@ -28,6 +30,7 @@ import {
   type WireModel,
 } from '@pialo/contracts';
 import { activateLoadedCodemode } from './codemode-activation.js';
+import { computeSessionContextBreakdown } from './context-breakdown.js';
 import { appendDelegationConfig, readDelegationConfig } from './delegation-config.js';
 import { PiHostError } from './errors.js';
 import { projectSessionEvent } from './event-projection.js';
@@ -164,6 +167,7 @@ export interface PiSessionManager {
   setThinkingLevel: (sessionId: string, level: ThinkingLevel) => Promise<{ level: ThinkingLevel }>;
   compact: (sessionId: string, instructions?: string) => Promise<{ compacted: true }>;
   getStats: (sessionId: string) => { stats: SessionStats };
+  getContextBreakdown: (input: SessionContextBreakdownScope) => Promise<SessionContextBreakdown>;
   acknowledgeCompletion: (sessionId: string, completionId: string) => { record: SessionStateRecord };
   reload: (sessionId: string) => Promise<{ reloaded: true }>;
   reloadDirectory: (directory: string) => Promise<{ reloaded: number; deferred: number }>;
@@ -702,6 +706,15 @@ export function createPiSessionManager(
     return { stats: projected };
   };
 
+  const getContextBreakdown = async (
+    input: SessionContextBreakdownScope,
+  ): Promise<SessionContextBreakdown> => {
+    const directory = await disk.normalizeDirectory(input.directory);
+    await ensureAttached(input.sessionId, directory);
+    const entry = lifecycle.mustGet(input.sessionId);
+    return computeSessionContextBreakdown(entry.session, entry.directory);
+  };
+
   const acknowledgeCompletion = (
     sessionId: string,
     completionId: string,
@@ -959,6 +972,7 @@ export function createPiSessionManager(
     setThinkingLevel,
     compact,
     getStats,
+    getContextBreakdown,
     acknowledgeCompletion,
     reload,
     reloadDirectory,

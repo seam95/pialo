@@ -112,6 +112,42 @@ test("decodes managed catalog results and catalog.changed pushes", () => {
   expect(parseServerFrame(JSON.stringify({ ...push, data: { scope: "elsewhere", directory: null } }))).toBeNull()
 })
 
+test("decodes session context breakdown and rejects invalid kinds or negative tokens", () => {
+  const valid = {
+    model: "anthropic/claude-sonnet-4-6",
+    contextWindow: 200_000,
+    usedTokens: 12_000,
+    compacted: false,
+    measured: true,
+    categories: [
+      { id: "messages", kind: "used", tokens: 9_000 },
+      { id: "system_prompt", kind: "used", tokens: 3_000 },
+      { id: "free_space", kind: "free", tokens: 188_000 },
+      { id: "mcp_tools_deferred", kind: "deferred", tokens: 4_500 },
+    ],
+    memoryFiles: [{ path: "/repo/AGENTS.md", scope: "project", tokens: 200 }],
+    mcpTools: [{
+      name: "mcp__github__get_pr",
+      serverName: "github",
+      toolName: "get_pr",
+      exposure: "codemode",
+      loaded: false,
+      tokens: 350,
+    }],
+    mcpInstructions: [{ serverName: "github", tokens: 40 }],
+    skills: [{ name: "review", path: "/repo/.agents/skills/review/SKILL.md", scope: "project", tokens: 120 }],
+  }
+  expect(parseMethodResult(WS_METHODS.sessionContextBreakdown, valid)).toEqual(valid)
+  expect(() => parseMethodResult(WS_METHODS.sessionContextBreakdown, {
+    ...valid,
+    categories: [{ id: "messages", kind: "unknown", tokens: 10 }],
+  })).toThrow()
+  expect(() => parseMethodResult(WS_METHODS.sessionContextBreakdown, {
+    ...valid,
+    categories: [{ id: "messages", kind: "used", tokens: -1 }],
+  })).toThrow()
+})
+
 test("keeps the hot reload state and the package origin of extension entries", () => {
   const catalog = {
     packages: [{ source: "npm:fixture-plugin", scope: "user" as const, enabled: true, installedPath: "/agent/extensions/fixture-plugin" }],

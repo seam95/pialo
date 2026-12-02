@@ -14,7 +14,7 @@ Enforced by `tools/oxlint/pialo/rules/pi-client-boundaries.ts`:
 | File | Responsibility |
 |---|---|
 | `ws-client.ts` | `PiWsClient` and `PiWsError`: manages `/api/pi/ws` lifecycle, URL token refresh, exponential backoff reconnect (`lib/timing/pi-timers.ts`), 64-frame / 16 MiB pending queue guard, 60 s request timeout, `ack` emission, `safeReplay` reconnect recovery, and validated push forwarding across all `WS_CHANNELS`. |
-| `ws-schemas.ts` | 用 Zod 校验服务端推送帧和 RPC 返回值，包括 Pi 默认模型与全局 Pi 设置的变更通知、`host.piSettingsGet`/`host.piSettingsSet` 结果和嵌套工具调用数据。 |
+| `ws-schemas.ts` | 用 Zod 校验服务端推送帧和 RPC 返回值，包括 Pi 默认模型与全局 Pi 设置的变更通知、`host.piSettingsGet`/`host.piSettingsSet` 结果、`session.contextBreakdown`（`ws-schemas-session-context-breakdown.ts`）和嵌套工具调用数据。 |
 | `event-batcher.ts` | `createPiSessionEventBatcher`: coalesces `pi.event` pushes (32 ms window / 128-frame threshold) and flushes in-order slices grouped by `sessionId`. |
 | `events.ts` | Internal UI `SyncEvent` union (`SessionPatch`, `MessagePatch`, `ToolTransition`, `hostTurnStart`) and ID extractors. |
 | `model.ts` | UI domain types (`Session`, `Message`, `Part`, `ToolPart`, `Model`, `Provider`, `FormRequest`, `PermissionRequest`) and pure helpers (`partIds`, `findCatalogModel`, `isIncompleteAssistantTurn`). |

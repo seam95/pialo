@@ -259,6 +259,19 @@ export {
 } from "./search.js";
 
 export type {
+  ContextBreakdownCategory,
+  ContextBreakdownCategoryId,
+  ContextBreakdownCategoryKind,
+  ContextBreakdownMcpInstruction,
+  ContextBreakdownMcpTool,
+  ContextBreakdownMcpToolExposure,
+  ContextBreakdownMemoryFile,
+  ContextBreakdownSkill,
+  SessionContextBreakdown,
+  SessionContextBreakdownScope,
+} from "./sessionContextBreakdown.js";
+
+export type {
   LaterRenderPage,
   LaterRenderPageAnswer,
   LaterRenderPageStatus,

@@ -1,9 +1,10 @@
 # Work-status panel
 
 A card rendered to the right of the transcript, in the right slot it shares
-with the context panel. It reports the current session's context use, cost,
-turn telemetry, its Git work, the context sources the next prompt can use, its
-subagents, its pinned messages and the session's todo plan.
+with the context panel. It reports the current session's context use, category
+breakdown, MCP servers and tools, skills, instruction files, cost, turn
+telemetry, its Git work, its subagents, its pinned messages and the session's
+todo plan.
 
 ## Ownership
 
@@ -33,14 +34,9 @@ own data fetching and reconciliation; the layout's right slot owns column width.
 - The Project section reports attention, branch, ahead and behind, a nested
   repository's path, and changed files. Changed files come from Git status, not
   from the session.
-- “上下文来源”显示当前会话实际加载的技能数量，以及当前目录已启用的 MCP 服务器数量；
-  目录可用技能总数在“技能”行的悬停提示中说明。标题下的“技能”和“MCP 服务器”各自是
-  一个可折叠分组，桌面端将展开箭头放在行首图标位，移动端保持行尾箭头，两组展开态持久
-  保存在 `workStatusExpandedSections`（`contextSources.skills` 默认为展开，
-  `contextSources.mcp` 默认折叠）。技能组从会话现有消息中列出已加载技能，包括命令展开、
-  `skill` 工具调用、附带技能以及对 `SKILL.md` 的已完成 `read` 读取（目录未收录或项目未
-  授信时仍按 `.../skills/<name>/SKILL.md` 路径与 frontmatter 兜底识别）；展开列表最多显示
-  8 行并在容器内滚动，MCP 组展开后列出服务器名。会话和目录均未知时，省略对应数量。
+- “会话”区块（`WorkStatusSessionSection`）将上下文多段占用条、按分类拆解明细、缓存命中率以及四个可折叠下钻分组直接合并展示，不再单独设置“上下文来源”区块。拆解数据来自服务端只读 RPC `session.contextBreakdown`：按 token 从高到低排列活跃分类，占用条最多展示前 5 项，超出部分合并为“其他”，未进入本轮统计的新增占用计入“上次统计后新增”并从“剩余空间”扣减，延迟加载工具在明细末尾以破折号展示百分比而不计入占用条宽度。
+- 分类标签中的“技能索引”“MCP 工具 / 服务说明 / 延迟 MCP 工具”“指令文件”带点状下划线：前两类直达对应设置页，存在指令文件时“指令文件”展开并滚动到“指令文件”下钻列表。四个下钻分组（`session.memoryFiles`、`session.skills`、`session.mcpTools`、`session.mcpServers`）桌面端把展开箭头放在行首图标位，移动端保持行尾箭头，展开态持久保存在 `workStatusExpandedSections`。其中“MCP 工具”按已加载优先、token 降序列出工具占用；“MCP 服务器”结合 `mcp.status` 按待鉴权、失败、连接中、已连接排序，存在待鉴权或失败服务器时默认展开，点击任一行打开 MCP 设置。
+- “技能”分组默认当存在已加载技能时展开，从会话现有消息提取已加载技能（命令展开、`skill` 工具调用、附带技能及已完成 `SKILL.md` 读取，目录未收录或项目未授信时按 `.../skills/<name>/SKILL.md` 与 frontmatter 兜底识别），并匹配拆解返回的 frontmatter token 开销；展开列表使用 `ScrollableOverlay` 内滚。会话和目录均未知时，省略对应数量。
 - A loaded skill row opens the skill's own file. A built-in or pathless skill
   opens the Skills settings page instead, because there is no project file to
   reveal.
@@ -280,7 +276,7 @@ and is shared with no other block.
 | Branch, ahead/behind, attention | `useGitStore` directory state through `useNestedGitDirectory` | warmed via `runBackgroundNetworkTask(ensureStatus)` and refreshed from Git mutation hints |
 | Changed files | `useGitStore` status `files` + `diffStats` | working tree, not session-authored edits |
 | Project label | `resolveProjectForSessionDirectory` over the project list | worktree-aware resolution |
-| 上下文来源 | 按目录订阅 `piCatalog`，通过 `useMcpStatusSnapshot` 读取 MCP，用 `useLoadedSkills` 从会话消息提取并稳定缓存已加载技能 | |
+| Session breakdown & drill-down | `session.contextBreakdown` via `useSessionContextBreakdown`, `useMcpStatusSnapshot`, `piCatalog`, `useLoadedSkills` | refetches on scope, idle transition, message count, model, MCP/catalog updates, or reconnect; never per stream chunk |
 | Subagents | child sessions from `useAllLiveSessions` (`parentID`, `kind !== 'subsession'`) + `useAllSessionStatuses`; per-row cost from `computeRollup`'s `perChildCost` (each child's own subtree total, so nested subagent-of-subagent cost rolls up under its immediate parent row); all of it in `useSubagentRows`, shared with the Subagents panel | |
 | Subagent activity and context | the child's own messages and parts in the directory store (`subagentActivity.ts`, `SubagentLive.tsx`), one leaf subscription per row | see *What a subagent is doing* below |
 | Subagent report | the newest `<subagent>` report in the parent: a report message for a background run, the call's own result for a foreground one (`useSubagentReports`) | recomputed when the parent's message list changes (per message, never per streamed part), with each message's and each part array's reports cached; nothing is read while the session has no subagents |
@@ -519,15 +515,13 @@ There is no cost-only fallback row. A row labelled "Context" showing nothing but
 a price is not a context reading; cost rides along with the percentage or waits
 for it.
 
-### 上下文来源的数据范围
+### 会话上下文拆解与流式渲染稳定性
 
-标题汇总当前会话已加载技能数与当前目录已启用的 MCP 数量，目录可用技能数放进“技能”行提示。
-面板从当前会话已经加载的消息提取技能，不为历史技能名单额外翻页；`mcp.status` 与已有推送提供 MCP 状态，设置页负责启停和配置。
+“会话”区块与右侧 Context 面板共享 `useSessionContextBreakdown`，通过 `session.contextBreakdown` 获取窗口拆解和指令文件、技能、MCP 工具明细。流式输出期间，钩子仅在会话切换、从忙碌回到空闲、空闲态消息数或模型变化、目录资源或 MCP 状态变更以及连接重连时重新请求，按增量文本分片刷新目录 store 不会触发 RPC；如果后台正在补充上下文而尚未产生新完成回复，前端用实测 `liveTotalTokens` 与上次拆解总量之差显示“上次统计后新增”。
 
-#### 为什么已加载技能要做 `Part[]` 级与引用稳定性缓存
-
-即使“上下文来源”处于折叠态，标题摘要仍需展示已加载技能数，因此组件始终订阅会话消息与 `part` 映射。
-流式回复期间每条文本增量都会触发目录 store 刷新并让消息或 `part` 容器更新，因此 `loadedSkills.ts` 以 `Part[]` 引用为键在 `WeakMap` 中缓存原始信号提取结果，且 `useLoadedSkills` 在 `useDirectorySync` 选择器内用 `sameLoadedSkills` 比对六个字段后再决定是否返回新数组引用，确保常规流式输出不引起面板重渲染。
+即使“技能”或下钻列表处于折叠态，组件仍订阅会话消息中已加载技能、上下文摘要与展开列表：
+- `loadedSkills.ts` 以 `Part[]` 引用为键在 `WeakMap` 中缓存原始信号提取结果，且 `useLoadedSkills` 在 `useDirectorySync` 选择器内用 `sameLoadedSkills` 比对六个字段后再决定是否返回新数组引用；
+- 上下文摘要选择器仅在 `message[sessionId]` 引用变化且 `contextUsage` 或 `lastReplyCacheHit` 实质变化时触发重渲染，确保流式正文增量不引起工作状态卡频繁重绘。
 
 ### Why the cache row shows the last reply and not session totals
 
@@ -582,12 +576,13 @@ the row reflects the reset tree rather than a mid-creation snapshot.
 
 ## Section order
 
-`WorkStatusSectionList` composes seven ids in the saved order: **Session**
-(context, tokens, cost, cache hit), **Project** (attention, branch, changed
-files), **Tasks**, **Context sources**, **Turn stats**, **Subagents**,
+`WorkStatusSectionList` composes six ids in the saved order: **Session**
+(context meter, breakdown, instructions/skills/MCP, cost, cache hit), **Project**
+(attention, branch, changed files), **Tasks**, **Turn stats**, **Subagents**,
 **Pinned messages**. The default order keeps the durable readouts first, the
-session's own plan next, the context sources after it, and the live readings
-last.
+session's own plan next, and the live readings last. Legacy `contextSources`
+ids persisted by older clients are dropped automatically by order and hidden-section
+sanitization.
 
 The sections dialog has drag handles for changing this order, including hidden
 sections. A drop updates the panel immediately. `workStatusSectionOrder` is a

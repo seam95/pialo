@@ -36,6 +36,7 @@ import { usageToolI18n } from './usage-tool.i18n';
 import { hostToolOutputI18n } from './host-tool-output.i18n';
 import { agentStatusI18n } from './agent-status.i18n';
 import { sessionTodosI18n } from './session-todos.i18n';
+import { sessionContextBreakdownI18n } from './session-context-breakdown.i18n';
 import { gitGraphSearchI18n } from './git-graph-search.i18n';
 import { headerWorkspaceI18n } from './header-workspace.i18n';
 import { androidWidgetsI18n } from './android-widgets.i18n';
@@ -229,6 +230,7 @@ export const dict = {
   ...hostToolOutputI18n.en,
   ...agentStatusI18n.en,
   ...sessionTodosI18n.en,
+  ...sessionContextBreakdownI18n.en,
   ...gitGraphSearchI18n.en,
   ...headerWorkspaceI18n.en,
   ...androidWidgetsI18n.en,

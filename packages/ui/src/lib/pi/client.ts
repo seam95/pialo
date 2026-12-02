@@ -34,7 +34,15 @@ import { WS_METHODS, type WsParams } from "@pialo/contracts"
 import { runtimeFs } from "@/lib/runtime-fs"
 import type { DirectoryAvailability, PiHealthProbe, PiSessionStatusSnapshot } from "./client-types"
 import { getRuntimeKey } from "@/lib/runtime-switch"
-import type { LaterRenderPage, RenderLaterChangedPush, SessionTodoScope, SessionTodosChangedPush, SessionTodosSnapshot } from "@pialo/contracts"
+import type {
+  LaterRenderPage,
+  RenderLaterChangedPush,
+  SessionContextBreakdown,
+  SessionContextBreakdownScope,
+  SessionTodoScope,
+  SessionTodosChangedPush,
+  SessionTodosSnapshot,
+} from "@pialo/contracts"
 import type {
   Command,
   FormRequest,
@@ -496,6 +504,10 @@ export class PiClient {
 
   async getStats(sessionId: string): Promise<unknown> {
     return (await this.connect().request(WS_METHODS.sessionGetStats, { sessionId })).stats
+  }
+
+  async getSessionContextBreakdown(scope: SessionContextBreakdownScope): Promise<SessionContextBreakdown> {
+    return this.connect().request(WS_METHODS.sessionContextBreakdown, scope)
   }
 
   listProjects(): Promise<Project[]> { return this.compat.listProjects() }

@@ -15,9 +15,9 @@ describe('section registry', () => {
     }
   });
 
-  test('drops a removed extension section and keeps the order of built-in sections', () => {
-    expect(sanitizeWorkStatusSectionOrder(['pinned', 'ext:example', 'session']).slice(0, 2)).toEqual(['pinned', 'session']);
-    expect(sanitizeWorkStatusSectionOrder(['ext:example'])).toEqual([...WORK_STATUS_SECTION_IDS]);
+  test('drops legacy contextSources and removed extension sections while keeping built-in order', () => {
+    expect(sanitizeWorkStatusSectionOrder(['pinned', 'contextSources', 'ext:example', 'session']).slice(0, 2)).toEqual(['pinned', 'session']);
+    expect(sanitizeWorkStatusSectionOrder(['ext:example', 'contextSources'])).toEqual([...WORK_STATUS_SECTION_IDS]);
   });
 
   test('keeps the tasks section after session and repository, before the readings', () => {
@@ -120,8 +120,8 @@ describe('getWorkStatusPanelPresentation', () => {
 });
 
 describe('sanitizeWorkStatusHiddenSections', () => {
-  test('keeps known ids and drops everything else', () => {
-    expect(sanitizeWorkStatusHiddenSections(['nope', 42, null, 'ext:example', 'pinned']))
+  test('keeps known ids and drops everything else including legacy contextSources', () => {
+    expect(sanitizeWorkStatusHiddenSections(['nope', 42, null, 'ext:example', 'contextSources', 'pinned']))
       .toEqual(['pinned']);
   });
 

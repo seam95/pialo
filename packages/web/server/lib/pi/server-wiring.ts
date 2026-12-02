@@ -188,6 +188,7 @@ const SESSION_METHODS: ReadonlySet<WsMethodName> = new Set<WsMethodName>([
   'session.setThinkingLevel',
   'session.compact',
   'session.getStats',
+  'session.contextBreakdown',
   'session.acknowledgeCompletion',
   'session.reload',
 ]);
@@ -841,6 +842,10 @@ export function createPiHost(options: PiHostOptions): PiHost {
       case 'session.getStats': {
         const input = parseParams(schemas.sessionGetStats, request.params);
         return wireResult(sessionManager.getStats(input.sessionId));
+      }
+      case 'session.contextBreakdown': {
+        const input = parseParams(schemas.sessionContextBreakdown, request.params);
+        return wireResult(await sessionManager.getContextBreakdown(input));
       }
       case 'session.acknowledgeCompletion': {
         const input = parseParams(schemas.sessionAcknowledgeCompletion, request.params);

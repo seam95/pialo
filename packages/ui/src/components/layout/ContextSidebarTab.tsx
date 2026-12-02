@@ -24,7 +24,19 @@ import { ContextPanelHeaderToolbar } from './contextPanelHeaderSlot';
 import { useInContextPanelHeader } from './contextPanelHeaderSlotContext';
 import { toolContentShellChars } from '@/lib/chat/toolContentShells';
 import { composeContextBreakdown, type ContextBuckets } from './contextBreakdown';
-import { computeSessionTokenTotals } from '@/components/chat/work-status/contextUsage';
+import {
+  CONTEXT_BREAKDOWN_LABEL_KEYS,
+  buildContextBreakdownView,
+  type ContextBreakdownRow,
+} from '@/components/chat/work-status/contextBreakdownView';
+import {
+  computeSessionTokenTotals,
+  formatContextTokens,
+} from '@/components/chat/work-status/contextUsage';
+import { useSessionContextBreakdown } from '@/hooks/useSessionContextBreakdown';
+import { WorkStatusSegmentedMeter } from '@/components/chat/work-status/WorkStatusSegmentedMeter';
+import { getDirectoryForFilePath } from '@/lib/path-utils';
+import { useUIStore } from '@/stores/useUIStore';
 
 type SessionMessage = { info: Message; parts: Part[] };
 
@@ -420,16 +432,23 @@ export const ContextPanelContent: React.FC = () => {
   const { t } = useI18n();
   const inPanelHeader = useInContextPanelHeader();
   const [expandedRawMessages, setExpandedRawMessages] = React.useState<Record<string, boolean>>({});
+  const [memoryFilesExpanded, setMemoryFilesExpanded] = React.useState(false);
+  const [mcpToolsExpanded, setMcpToolsExpanded] = React.useState(false);
   const [copiedRawMessageId, setCopiedRawMessageId] = React.useState<string | null>(null);
   const copyResetTimeoutRef = React.useRef<number | null>(null);
   const currentSessionId = useSessionUIStore((state) => state.currentSessionId);
   const currentSessionDirectory = useSessionUIStore((state) => state.currentSessionDirectory);
+  const openContextFile = useUIStore((state) => state.openContextFile);
   const sessions = useSessions(currentSessionDirectory ?? undefined);
   const sessionMessages = useSessionMessageRecords(
     currentSessionId ?? '',
     currentSessionDirectory ?? undefined,
   );
   const providers = useConfigStore((state) => state.providers);
+  const { breakdown: serverBreakdown } = useSessionContextBreakdown(
+    currentSessionId,
+    currentSessionDirectory,
+  );
 
   React.useEffect(() => {
     if (copyResetTimeoutRef.current !== null) {
@@ -437,6 +456,8 @@ export const ContextPanelContent: React.FC = () => {
       copyResetTimeoutRef.current = null;
     }
     setExpandedRawMessages((prev) => (Object.keys(prev).length > 0 ? {} : prev));
+    setMemoryFilesExpanded(false);
+    setMcpToolsExpanded(false);
     setCopiedRawMessageId(null);
   }, [currentSessionDirectory, currentSessionId]);
 
@@ -541,6 +562,21 @@ export const ContextPanelContent: React.FC = () => {
     };
   }, [currentSessionId, providers, sessionMessages, sessions, t]);
 
+  const structuredBreakdownView = React.useMemo(() => {
+    if (!serverBreakdown || serverBreakdown.compacted || viewModel.usagePercent === null) return null;
+    const liveTotal = viewModel.tokenBreakdown.total;
+    return buildContextBreakdownView(serverBreakdown, liveTotal);
+  }, [serverBreakdown, viewModel.tokenBreakdown.total, viewModel.usagePercent]);
+
+  const sortedMcpTools = React.useMemo(() => {
+    if (!serverBreakdown?.mcpTools.length) return [];
+    return [...serverBreakdown.mcpTools].sort((left, right) => {
+      if (left.loaded !== right.loaded) return left.loaded ? -1 : 1;
+      if (left.tokens !== right.tokens) return right.tokens - left.tokens;
+      return left.name.localeCompare(right.name);
+    });
+  }, [serverBreakdown?.mcpTools]);
+
   if (!currentSessionId) {
     return (
         <div className="flex h-full items-center justify-center p-6 text-center typography-ui-label text-muted-foreground">
@@ -548,6 +584,27 @@ export const ContextPanelContent: React.FC = () => {
       </div>
     );
   }
+
+  const renderStructuredRow = (row: ContextBreakdownRow) => (
+    <div key={row.id} className="flex items-center gap-2 py-0.5 typography-micro">
+      <span
+        className={cn(
+          'size-2.5 shrink-0 rounded-[2.5px]',
+          row.kind === 'free' && 'border border-foreground/15',
+        )}
+        style={{ backgroundColor: row.color }}
+      />
+      <span className={cn('min-w-0 flex-1 truncate', row.kind === 'deferred' ? 'text-muted-foreground/80' : 'text-muted-foreground')}>
+        {t(CONTEXT_BREAKDOWN_LABEL_KEYS[row.id])}
+      </span>
+      <span className="shrink-0 tabular-nums text-muted-foreground">
+        {formatContextTokens(row.tokens)}
+      </span>
+      <span className="w-[3rem] shrink-0 text-end tabular-nums text-muted-foreground">
+        {row.percent !== null ? `${row.percent.toFixed(1)}%` : '\u2014'}
+      </span>
+    </div>
+  );
 
   const segments: Array<{ key: string; label: string; value: number; color: string }> = [
     { key: 'user', label: t('contextSidebar.breakdown.user'), value: viewModel.breakdown.user, color: 'var(--status-success)' },
@@ -635,35 +692,120 @@ export const ContextPanelContent: React.FC = () => {
           }}
         />
 
-        <div className="mb-6">
-          <div className="flex h-1 w-full overflow-hidden rounded-full bg-[var(--surface-subtle)]">
-            {segments.map((segment) => {
-              if (segment.value <= 0 || viewModel.breakdownTotal <= 0) return null;
-              return (
-                <div
-                  key={segment.key}
-                  style={{
-                    width: `${(segment.value / viewModel.breakdownTotal) * 100}%`,
-                    backgroundColor: segment.color,
-                  }}
-                />
-              );
-            })}
+        {structuredBreakdownView && structuredBreakdownView.segments.length > 0 ? (
+          <div className="mb-6 rounded-lg bg-[var(--surface-elevated)]/70 px-4 py-3.5">
+            <WorkStatusSegmentedMeter
+              segments={structuredBreakdownView.segments}
+              className="mx-0 my-0"
+              formatTooltip={(segment) => (
+                `${t(CONTEXT_BREAKDOWN_LABEL_KEYS[segment.id])} · ${formatContextTokens(segment.tokens)} (${segment.percent.toFixed(1)}%)`
+              )}
+            />
+            <div className="mt-3 space-y-0.5">
+              {structuredBreakdownView.usedRows.map((row) => renderStructuredRow(row))}
+            </div>
+            {(structuredBreakdownView.freeRow || structuredBreakdownView.deferredRows.length > 0) ? (
+              <div className="mt-2 space-y-0.5 border-t border-[var(--surface-subtle)] pt-2">
+                {structuredBreakdownView.freeRow ? renderStructuredRow(structuredBreakdownView.freeRow) : null}
+                {structuredBreakdownView.deferredRows.map((row) => renderStructuredRow(row))}
+              </div>
+            ) : null}
+            {serverBreakdown && (serverBreakdown.memoryFiles.length > 0 || sortedMcpTools.length > 0) ? (
+              <div className="mt-3 space-y-1.5 border-t border-[var(--surface-subtle)] pt-2.5">
+                {serverBreakdown.memoryFiles.length > 0 ? (
+                  <div>
+                    <button
+                      type="button"
+                      aria-expanded={memoryFilesExpanded}
+                      onClick={() => setMemoryFilesExpanded((value) => !value)}
+                      className="flex w-full cursor-pointer items-center gap-1.5 py-0.5 text-start typography-micro text-muted-foreground hover:text-foreground"
+                    >
+                      <Icon name={memoryFilesExpanded ? 'arrow-down-s' : 'arrow-right-s'} className="size-3 shrink-0 rtl:-scale-x-100" />
+                      <span className="flex-1 truncate">{t('chat.workStatus.context.category.memoryFiles')}</span>
+                      <span className="tabular-nums">{serverBreakdown.memoryFiles.length}</span>
+                    </button>
+                    {memoryFilesExpanded ? (
+                      <div className="mt-1 space-y-0.5 ps-4">
+                        {serverBreakdown.memoryFiles.map((file) => (
+                          <button
+                            key={`${file.scope}:${file.path}`}
+                            type="button"
+                            onClick={() => {
+                              const owner = currentSessionDirectory ?? (getDirectoryForFilePath('', file.path) || '/');
+                              openContextFile(owner, file.path);
+                            }}
+                            className="flex w-full cursor-pointer items-center gap-2 py-0.5 text-start typography-micro text-muted-foreground hover:text-foreground"
+                          >
+                            <span dir="ltr" className="min-w-0 flex-1 truncate tr-ui-start-align">{file.path}</span>
+                            <span className="shrink-0 tabular-nums">{formatContextTokens(file.tokens)}</span>
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+                {sortedMcpTools.length > 0 ? (
+                  <div>
+                    <button
+                      type="button"
+                      aria-expanded={mcpToolsExpanded}
+                      onClick={() => setMcpToolsExpanded((value) => !value)}
+                      className="flex w-full cursor-pointer items-center gap-1.5 py-0.5 text-start typography-micro text-muted-foreground hover:text-foreground"
+                    >
+                      <Icon name={mcpToolsExpanded ? 'arrow-down-s' : 'arrow-right-s'} className="size-3 shrink-0 rtl:-scale-x-100" />
+                      <span className="flex-1 truncate">{t('chat.workStatus.context.category.mcpTools')}</span>
+                      <span className="tabular-nums">{sortedMcpTools.length}</span>
+                    </button>
+                    {mcpToolsExpanded ? (
+                      <ScrollableOverlay outerClassName="mt-1 max-h-[12rem]" disableHorizontal>
+                        <div className="space-y-0.5 ps-4">
+                          {sortedMcpTools.map((tool) => (
+                            <div key={tool.name} className="flex items-center gap-2 py-0.5 typography-micro text-muted-foreground">
+                              <span dir="ltr" className="min-w-0 flex-1 truncate tr-ui-start-align">
+                                {`${tool.serverName} · ${tool.toolName}`}
+                              </span>
+                              <span className="shrink-0 tabular-nums">{formatContextTokens(tool.tokens)}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </ScrollableOverlay>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
           </div>
-          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
-            {segments.map((segment) => {
-              const pct = viewModel.breakdownTotal > 0 ? (segment.value / viewModel.breakdownTotal) * 100 : 0;
-              return (
-                <div key={segment.key} className="inline-flex items-center gap-1.5">
-                  <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: segment.color }} />
-                  <span className="typography-micro text-muted-foreground">
-                    {segment.label} <span className="tabular-nums">{pct.toFixed(0)}%</span>
-                  </span>
-                </div>
-              );
-            })}
+        ) : (
+          <div className="mb-6">
+            <div className="flex h-1 w-full overflow-hidden rounded-full bg-[var(--surface-subtle)]">
+              {segments.map((segment) => {
+                if (segment.value <= 0 || viewModel.breakdownTotal <= 0) return null;
+                return (
+                  <div
+                    key={segment.key}
+                    style={{
+                      width: `${(segment.value / viewModel.breakdownTotal) * 100}%`,
+                      backgroundColor: segment.color,
+                    }}
+                  />
+                );
+              })}
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+              {segments.map((segment) => {
+                const pct = viewModel.breakdownTotal > 0 ? (segment.value / viewModel.breakdownTotal) * 100 : 0;
+                return (
+                  <div key={segment.key} className="inline-flex items-center gap-1.5">
+                    <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: segment.color }} />
+                    <span className="typography-micro text-muted-foreground">
+                      {segment.label} <span className="tabular-nums">{pct.toFixed(0)}%</span>
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        )}
 
         <div>
           <div className="typography-micro text-muted-foreground">{t('contextSidebar.section.rawMessages')}</div>
