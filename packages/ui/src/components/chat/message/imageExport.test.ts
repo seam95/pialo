@@ -37,6 +37,7 @@ const fetchBoundary = spyOn(globalThis, 'fetch').mockImplementation(async (input
     if (url.endsWith('/api/location')) return Response.json({ directory: '/project', project: { directory: '/project' } });
     if (new URL(url, browser.location.href).pathname === '/api/session-folders') return new Response(null, { status: 404 });
     if (new URL(url, browser.location.href).pathname === '/api/config/settings') return Response.json({});
+    if (url.startsWith('data:')) return new Response(new Uint8Array([1, 2, 3]));
     throw new Error(`Unexpected export request: ${url}`);
 });
 afterAll(() => { fetchBoundary.mockRestore(); return browser.happyDOM.abort(); });
@@ -163,6 +164,39 @@ describe('message image export', () => {
             expect((root.firstElementChild as HTMLElement).style.overflowX).toBe('visible');
         } finally {
             wrapper.remove();
+        }
+    });
+
+    test('always forwards fontEmbedCSS even when empty so html-to-image skips stylesheet CORS scanning', async () => {
+        const { saveMessageImageExport } = await import('./imageExport');
+        const seenOptions: Array<{ fontEmbedCSS: string }> = [];
+        const source = document.createElement('div');
+        source.textContent = 'Export';
+        document.body.append(source);
+        const anchorClick = spyOn(browser.HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+        const origCreateObjectUrl = URL.createObjectURL;
+        const origRevokeObjectUrl = URL.revokeObjectURL;
+        URL.createObjectURL = () => 'blob:export';
+        URL.revokeObjectURL = () => {};
+        try {
+            await saveMessageImageExport({
+                source,
+                width: 400,
+                fileName: 'msg.png',
+                prepareFontCss: async () => '',
+                toPngOverride: async (_node, options) => {
+                    seenOptions.push(options);
+                    return 'data:image/png;base64,ok';
+                },
+            });
+            expect(seenOptions).toHaveLength(1);
+            expect('fontEmbedCSS' in seenOptions[0]).toBe(true);
+            expect(seenOptions[0].fontEmbedCSS).toBe('');
+        } finally {
+            anchorClick.mockRestore();
+            URL.createObjectURL = origCreateObjectUrl;
+            URL.revokeObjectURL = origRevokeObjectUrl;
+            source.remove();
         }
     });
 });

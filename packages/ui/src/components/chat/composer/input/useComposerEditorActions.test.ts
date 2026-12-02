@@ -137,4 +137,35 @@ describe('composer editor actions shell trigger', () => {
         });
         expect(composerValues).toEqual(['hello']);
     });
+
+    test('insertTextAtSelection passes normalized caret position past replaced CRLF range', () => {
+        const { deps } = createDependencies();
+        const calls: Array<{
+            from: number;
+            to: number;
+            text: string;
+            caretStart?: number;
+            caretEnd?: number;
+        }> = [];
+        let value = 'prefix [pasted-1.txt] suffix';
+        let selection = { start: 21, end: 21 };
+        // SAFETY: insertTextAtSelection reads getSelection, getValue, and replaceRange on ComposerEditorHandle.
+        deps.editorState.composerRef.current = {
+            getValue: () => value,
+            getSelection: () => selection,
+            replaceRange: (from: number, to: number, text: string, caretStart?: number, caretEnd = caretStart) => {
+                calls.push({ from, to, text, caretStart, caretEnd });
+                value = value.slice(0, from) + text + value.slice(to);
+                const end = caretStart ?? from + text.length;
+                selection = { start: end, end };
+            },
+            insertText: () => {},
+        } as never;
+
+        const actions = mountActions(deps);
+        actions.insertTextAtSelection('a\r\nb\rc', 'paste', { start: 7, end: 21 });
+
+        expect(calls).toEqual([{ from: 7, to: 21, text: 'a\r\nb\rc', caretStart: 12, caretEnd: 12 }]);
+        expect(selection).toEqual({ start: 12, end: 12 });
+    });
 });

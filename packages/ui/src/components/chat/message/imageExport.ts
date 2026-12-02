@@ -134,14 +134,23 @@ const prepareMessageImageClone = (source: HTMLElement): HTMLElement => {
     return clone;
 };
 
-export const saveMessageImageExport = async ({ source, width, fileName }: {
+export const saveMessageImageExport = async ({ source, width, fileName, toPngOverride, prepareFontCss }: {
     source: HTMLElement;
     width: number;
     fileName: string;
+    toPngOverride?: (node: HTMLElement, options: {
+        quality: number;
+        width: number;
+        height: number;
+        pixelRatio: number;
+        backgroundColor: string;
+        fontEmbedCSS: string;
+    }) => Promise<string>;
+    prepareFontCss?: typeof prepareExportFontCss;
 }): Promise<MessageImageSaveResult> => {
     let wrapper: HTMLDivElement | null = null;
     try {
-        const { toPng } = await import('html-to-image');
+        const toPng = toPngOverride ?? (await import('html-to-image')).toPng;
         const backgroundColor = window.getComputedStyle(document.documentElement).getPropertyValue('--surface-background').trim()
             || window.getComputedStyle(source).backgroundColor
             || window.getComputedStyle(document.body).backgroundColor;
@@ -163,7 +172,7 @@ export const saveMessageImageExport = async ({ source, width, fileName }: {
         wrapper.appendChild(clone);
         document.body.appendChild(wrapper);
         if (width) fitMessageImageExportLayout(wrapper, clone, width);
-        const fontEmbedCSS = await prepareExportFontCss(clone).catch(() => '');
+        const fontEmbedCSS = await (prepareFontCss ?? prepareExportFontCss)(clone).catch(() => '');
         const bounds = wrapper.getBoundingClientRect();
         const canvasWidth = Math.ceil(bounds.width);
         const canvasHeight = Math.ceil(bounds.height);
@@ -173,10 +182,8 @@ export const saveMessageImageExport = async ({ source, width, fileName }: {
             height: canvasHeight,
             pixelRatio: resolveMessageImageExportPixelRatio(canvasWidth, canvasHeight),
             backgroundColor,
+            fontEmbedCSS: fontEmbedCSS ?? '',
         };
-        if (fontEmbedCSS) {
-            Object.assign(pngOptions, { fontEmbedCSS });
-        }
         const dataUrl = await toPng(wrapper, pngOptions);
         return await deliverMessageImage(dataUrl, fileName);
     } finally {

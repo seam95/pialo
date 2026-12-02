@@ -4,10 +4,15 @@ export const normalizePath = (value: string): string => {
   const raw = value.replace(/\\/g, '/');
   const hadUncPrefix = raw.startsWith('//');
 
-  let normalized = raw.replace(/\/+$/g, '');
-  normalized = normalized.replace(/\/+/g, '/');
+  let normalized = raw.replace(/\/+/g, '/');
   if (hadUncPrefix && !normalized.startsWith('//')) {
     normalized = `/${normalized}`;
+  }
+
+  const isUnixRoot = normalized === '/';
+  const isWindowsDriveRoot = /^[A-Za-z]:\/$/.test(normalized);
+  if (!isUnixRoot && !isWindowsDriveRoot) {
+    normalized = normalized.replace(/\/+$/g, '');
   }
 
   if (normalized === '') {
@@ -52,10 +57,13 @@ export const isPathUnderRoot = (root: string, path: string): boolean => {
 
 export const getParentPath = (value: string): string => {
   const normalized = normalizePath(value);
+  if (normalized === '/' || /^[A-Za-z]:\/$/.test(normalized)) return normalized;
   const separatorIndex = normalized.lastIndexOf('/');
   if (separatorIndex < 0) return '';
   if (separatorIndex === 0) return '/';
-  return normalized.slice(0, separatorIndex);
+  const parent = normalized.slice(0, separatorIndex);
+  if (/^[A-Za-z]:$/.test(parent)) return `${parent}/`;
+  return parent;
 };
 
 export const isAbsolutePath = (value: string): boolean => {

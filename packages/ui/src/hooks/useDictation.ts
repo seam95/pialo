@@ -423,6 +423,7 @@ export function useDictation(options: UseDictationOptions = {}): UseDictationRes
                     .then(async () => {
                         const finalSeq = sender.getFinalSeq();
                         if (finalSeq < 0) {
+                            sender.cancel();
                             return latestPartialRef.current.trim();
                         }
                         try {

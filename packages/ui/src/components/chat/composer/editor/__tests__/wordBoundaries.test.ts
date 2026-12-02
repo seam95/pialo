@@ -87,7 +87,7 @@ describe('wordUnitAtCoords', () => {
     type MinimalWordView = {
         state: EditorState;
         posAtCoords: (coords: { x: number; y: number }) => number | null;
-        coordsAtPos: (pos: number) => { left: number; right: number; top: number; bottom: number } | null;
+        coordsAtPos: (pos: number, side?: -1 | 1) => { left: number; right: number; top: number; bottom: number } | null;
     };
 
     const toEditorView = (view: MinimalWordView): EditorView => {
@@ -113,6 +113,27 @@ describe('wordUnitAtCoords', () => {
             coordsAtPos: () => null,
         });
         expect(wordUnitAtCoords(mockView, 120, 5)).toEqual({ from: 1, to: 2 });
+    });
+
+    test('uses trailing line-end side=-1 coords and y bounds for soft-wrapped CJK lines', () => {
+        const state = stateAt('世界', 1);
+        const seenCalls: Array<{ pos: number; side: -1 | 1 | undefined }> = [];
+        const mockView = toEditorView({
+            state,
+            posAtCoords: () => 1,
+            coordsAtPos: (pos: number, side?: -1 | 1) => {
+                seenCalls.push({ pos, side });
+                if (pos === 0) return { left: 90, right: 100, top: 0, bottom: 20 };
+                if (pos === 1 && side === -1) return { left: 95, right: 110, top: 0, bottom: 20 };
+                if (pos === 1) return { left: 0, right: 10, top: 20, bottom: 40 };
+                if (pos === 2 && side === -1) return { left: 0, right: 20, top: 20, bottom: 40 };
+                return { left: 0, right: 20, top: 20, bottom: 40 };
+            },
+        });
+
+        expect(wordUnitAtCoords(mockView, 12, 25)).toEqual({ from: 1, to: 2 });
+        expect(wordUnitAtCoords(mockView, 12, 10)).toBeNull();
+        expect(seenCalls.some((call) => call.pos === 2 && call.side === -1)).toBe(true);
     });
 });
 

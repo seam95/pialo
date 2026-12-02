@@ -177,3 +177,50 @@ test('escapes astral identifiers with \\u{...} syntax accepted by Node V8', () =
   assert.match(result.code, /\\u\{20bb7\}/);
   assert.doesNotThrow(() => new vm.Script(result.code));
 });
+
+test('handles CRLF line continuations inside strings and templates', () => {
+  const code = 'export const a = "前\\\r\n中"; export const b = `右\\\r\n后`;\n';
+  const result = toOneByteSource(code);
+  assert.ok(result);
+  assert.equal(/[^\x00-\xff]/.test(result.code), false);
+  assert.match(result.code, /\\u524d/);
+  assert.match(result.code, /\\u4e2d/);
+  assert.match(result.code, /\\u53f3/);
+  assert.match(result.code, /\\u540e/);
+});
+
+test('keeps optional chaining and nullish coalescing distinct from ternary colons', () => {
+  const code = 'const v = obj?.prop ?? { label: "中" }; const w = obj?.in`文`; const x = c ?.1 : .2; const s = "字";\n';
+  assert.equal(toOneByteSource(code), null);
+
+  const okCode = 'const v = obj?.prop ?? { label: "中" }; const r = c ?? /文/;\n';
+  const result = toOneByteSource(okCode);
+  assert.ok(result);
+  assert.equal(/[^\x00-\xff]/.test(result.code), false);
+  assert.match(result.code, /"\\u4e2d"/);
+  assert.match(result.code, /\/\\u6587\//);
+});
+
+test('treats division after function and class expressions as division instead of regex', () => {
+  const code = [
+    'const a = function() { return "中"; } / 2;',
+    'const b = async function named(p = { k: 1 }) { /reg/.test(p); } / 2;',
+    'const c = class extends Base { m() {} } / 2;',
+    'const tail = "文";',
+  ].join('\n');
+  const result = toOneByteSource(code);
+  assert.ok(result);
+  assert.equal(/[^\x00-\xff]/.test(result.code), false);
+  assert.match(result.code, /"\\u4e2d"/);
+  assert.match(result.code, /"\\u6587"/);
+});
+
+test('validates ESM module syntax under Node and rejects broken exports', () => {
+  const validEsm = 'export const msg = "中文";\n';
+  const okResult = toOneByteSource(validEsm);
+  assert.ok(okResult);
+  assert.equal(okResult.code, 'export const msg = "\\u4e2d\\u6587";\n');
+
+  const brokenEsm = 'export const msg = "中文"; const broken = ;\n';
+  assert.equal(toOneByteSource(brokenEsm), null);
+});

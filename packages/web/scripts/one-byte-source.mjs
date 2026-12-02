@@ -1,4 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 import path from 'node:path';
 import vm from 'node:vm';
 
@@ -96,7 +97,7 @@ const scanRanges = (code) => {
     while (index < code.length) {
       const char = code[index];
       if (char === '\\') {
-        index += 2;
+        index += code[index + 1] === '\r' && code[index + 2] === '\n' ? 3 : 2;
         continue;
       }
       if (char === quote) return index + 1;
@@ -156,6 +157,8 @@ const scanRanges = (code) => {
     let afterDot = false;
     let lastKeyword = '';
     let expectObject = stopAtBrace;
+    let atStatementStart = !stopAtBrace;
+    let pendingCallableBlock = null;
     let afterTernaryQuestion = 0;
 
     while (index < code.length) {
@@ -189,6 +192,7 @@ const scanRanges = (code) => {
         last = 'value';
         lastKeyword = '';
         expectObject = false;
+        atStatementStart = false;
         continue;
       }
       if (char === '`') {
@@ -197,6 +201,7 @@ const scanRanges = (code) => {
         last = 'value';
         lastKeyword = '';
         expectObject = false;
+        atStatementStart = false;
         continue;
       }
       if (char === '/' && last !== 'value' && last !== 'identifier') {
@@ -206,24 +211,36 @@ const scanRanges = (code) => {
         last = 'value';
         lastKeyword = '';
         expectObject = false;
+        atStatementStart = false;
         continue;
       }
       if (char === '{') {
-        const isBlock = !expectObject;
-        braceStack.push(isBlock ? 'block' : 'object');
+        let kind;
+        if (pendingCallableBlock && pendingCallableBlock.parenDepth === parenStack.length) {
+          kind = pendingCallableBlock.kind === 'expression' ? 'expr-block' : 'block';
+          pendingCallableBlock = null;
+        } else {
+          kind = expectObject ? 'object' : 'block';
+        }
+        braceStack.push(kind);
         index += 1;
         last = 'operator';
         lastKeyword = '';
         expectObject = false;
+        atStatementStart = kind === 'block' || kind === 'expr-block';
         continue;
       }
       if (char === '}') {
         if (stopAtBrace && braceStack.length === 0) return index;
+        if (pendingCallableBlock && pendingCallableBlock.parenDepth >= parenStack.length) {
+          pendingCallableBlock = null;
+        }
         const kind = braceStack.pop() ?? 'block';
         index += 1;
         last = kind === 'block' ? 'operator' : 'value';
         lastKeyword = '';
-        expectObject = kind === 'block' ? false : false;
+        expectObject = false;
+        atStatementStart = kind === 'block';
         continue;
       }
       if (char === '(') {
@@ -232,6 +249,7 @@ const scanRanges = (code) => {
         last = 'operator';
         lastKeyword = '';
         expectObject = true;
+        atStatementStart = false;
         continue;
       }
       if (char === ')') {
@@ -240,6 +258,7 @@ const scanRanges = (code) => {
         last = isControlHeader ? 'operator' : 'value';
         lastKeyword = '';
         expectObject = false;
+        atStatementStart = isControlHeader;
         continue;
       }
       if (char === ']') {
@@ -247,6 +266,7 @@ const scanRanges = (code) => {
         last = 'value';
         lastKeyword = '';
         expectObject = false;
+        atStatementStart = false;
         continue;
       }
       if (IDENTIFIER_START.test(char) || char.charCodeAt(0) > 127) {
@@ -255,9 +275,20 @@ const scanRanges = (code) => {
         addWide(index, end, 'identifier');
         index = end;
         const keyword = !afterDot;
+        if (keyword && (word === 'function' || word === 'class')) {
+          pendingCallableBlock = {
+            kind: atStatementStart ? 'statement' : 'expression',
+            parenDepth: parenStack.length,
+          };
+        }
         last = keyword && REGEX_AFTER_KEYWORD.has(word) ? 'operator' : 'identifier';
         lastKeyword = keyword ? word : '';
         expectObject = keyword && EXPRESSION_PREFIX_KEYWORDS.has(word);
+        if (keyword && (word === 'export' || word === 'default' || word === 'else' || word === 'do' || word === 'try' || word === 'finally')) {
+          atStatementStart = true;
+        } else if (!(keyword && word === 'async')) {
+          atStatementStart = false;
+        }
         afterDot = false;
         continue;
       }
@@ -266,6 +297,7 @@ const scanRanges = (code) => {
         last = 'value';
         lastKeyword = '';
         expectObject = false;
+        atStatementStart = false;
         continue;
       }
       if ((char === '+' && code[index + 1] === '+') || (char === '-' && code[index + 1] === '-')) {
@@ -273,6 +305,7 @@ const scanRanges = (code) => {
         last = 'value';
         lastKeyword = '';
         expectObject = false;
+        atStatementStart = false;
         continue;
       }
       if (char === '=' && code[index + 1] === '>') {
@@ -280,15 +313,35 @@ const scanRanges = (code) => {
         last = 'operator';
         lastKeyword = '';
         expectObject = false;
+        atStatementStart = false;
         afterDot = false;
         continue;
       }
       if (char === '?') {
+        if (code[index + 1] === '?') {
+          index += code[index + 2] === '=' ? 3 : 2;
+          last = 'operator';
+          lastKeyword = '';
+          expectObject = true;
+          atStatementStart = false;
+          afterDot = false;
+          continue;
+        }
+        if (code[index + 1] === '.' && !/[0-9]/.test(code[index + 2] ?? '')) {
+          index += 2;
+          last = 'operator';
+          lastKeyword = '';
+          expectObject = false;
+          atStatementStart = false;
+          afterDot = true;
+          continue;
+        }
         afterTernaryQuestion += 1;
         index += 1;
         last = 'operator';
         lastKeyword = '';
         expectObject = true;
+        atStatementStart = false;
         afterDot = false;
         continue;
       }
@@ -303,11 +356,16 @@ const scanRanges = (code) => {
         index += 1;
         last = 'operator';
         lastKeyword = '';
+        atStatementStart = false;
         afterDot = false;
         continue;
       }
+      if (char === ';') {
+        pendingCallableBlock = null;
+      }
       afterDot = char === '.';
       expectObject = EXPRESSION_PREFIX_OPERATORS.has(char);
+      atStatementStart = char === ';';
       lastKeyword = '';
       index += 1;
       last = 'operator';
@@ -322,7 +380,7 @@ const scanRanges = (code) => {
       if (aborted) return code.length;
       const char = code[index];
       if (char === '\\') {
-        index += 2;
+        index += code[index + 1] === '\r' && code[index + 2] === '\n' ? 3 : 2;
         continue;
       }
       if (char === '`') {
@@ -443,7 +501,15 @@ const parses = (code) => {
     return true;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return /Cannot use import statement outside a module|Unexpected token 'export'|await is only valid in async functions/i.test(message);
+    if (!/Cannot use import statement outside a module|Unexpected token 'export'|await is only valid in async functions/i.test(message)) {
+      return false;
+    }
+    try {
+      stripTypeScriptTypes(code);
+      return true;
+    } catch {
+      return false;
+    }
   }
 };
 

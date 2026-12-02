@@ -122,4 +122,16 @@ describe('i18n store', () => {
       resetStore();
     }
   });
+
+  test('writes stored default locale when cancelling an initial non-default cold load', async () => {
+    await withWindowStorage(async () => {
+      localStorage.setItem(LOCALE_STORAGE_KEY, JSON.stringify({ locale: 'es' }));
+      const pending = useI18nStore.getState().setLocale('es');
+      expect(useI18nStore.getState().loadingLocale).toBe('es');
+
+      expect(await useI18nStore.getState().setLocale(DEFAULT_LOCALE)).toBe(true);
+      expect(JSON.parse(localStorage.getItem(LOCALE_STORAGE_KEY) ?? '{}')).toEqual({ locale: DEFAULT_LOCALE });
+      expect(await pending).toBe(false);
+    });
+  });
 });

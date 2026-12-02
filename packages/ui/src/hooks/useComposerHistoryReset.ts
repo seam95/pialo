@@ -18,6 +18,7 @@ export const useComposerHistoryReset = (
     }
     if (lastResetKeyByView.get(view) === resetKey) return;
     lastResetKeyByView.set(view, resetKey);
+    view.dispatch({ effects: compartment.reconfigure([]) });
     view.dispatch({ effects: compartment.reconfigure(history()) });
   }, [compartment, resetKey, view]);
 };

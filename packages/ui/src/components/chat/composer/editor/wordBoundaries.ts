@@ -97,12 +97,14 @@ export function wordUnitAtCoords(view: EditorView, x: number, y: number): WordUn
     let measuredAny = false;
     const hit = units.find((unit) => {
         const start = view.coordsAtPos(unit.from);
-        const end = view.coordsAtPos(unit.to);
+        const end = view.coordsAtPos(unit.to, -1);
         if (!start || !end) return false;
         measuredAny = true;
         const left = Math.min(start.left, end.left);
         const right = Math.max(start.right, end.right);
-        return x >= left && x <= right;
+        const top = Math.min(start.top, end.top);
+        const bottom = Math.max(start.bottom, end.bottom);
+        return x >= left && x <= right && y >= top && y <= bottom;
     });
     if (hit) return hit;
     return measuredAny ? null : (units[0] ?? null);

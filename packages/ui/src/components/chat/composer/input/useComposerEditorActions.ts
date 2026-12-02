@@ -150,7 +150,8 @@ export function useComposerEditorActions({
         const clampedEnd = Math.max(clampedStart, Math.min(end, currentMessage.length));
 
         if (range) {
-            editor.replaceRange(clampedStart, clampedEnd, text);
+            const nextCaret = clampedStart + text.replace(/\r\n?/g, '\n').length;
+            editor.replaceRange(clampedStart, clampedEnd, text, nextCaret, nextCaret);
         } else {
             editor.insertText(text);
         }

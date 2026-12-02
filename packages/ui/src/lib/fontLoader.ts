@@ -224,10 +224,19 @@ export function inlineActiveWebFontRules(root: Element): string {
   return collectActiveWebFontRuleEntries(root).map((rule) => rule.cssText).join('\n');
 }
 
-async function waitForWebFonts(): Promise<void> {
+async function waitForWebFonts(timeoutMs: number, signal?: AbortSignal): Promise<void> {
   if (typeof document === 'undefined' || !document.fonts) return;
-  await Promise.all(Array.from(document.fonts, (face) => face.load().catch(() => undefined)));
-  await document.fonts.ready;
+  const ready = Promise.all(Array.from(document.fonts, (face) => face.load().catch(() => undefined)))
+    .then(() => document.fonts.ready)
+    .catch(() => undefined);
+  const subDeadlineMs = Number.isFinite(timeoutMs) && timeoutMs > 0
+    ? Math.min(timeoutMs, Math.max(250, Math.floor(timeoutMs / 2)))
+    : 0;
+  if (subDeadlineMs <= 0) {
+    await ready;
+    return;
+  }
+  await withAbortDeadline(ready, undefined, { timeoutMs: subDeadlineMs, signal });
 }
 
 export async function prepareExportFontCss(
@@ -240,7 +249,7 @@ export async function prepareExportFontCss(
   const timedFetch = createTimedAbortController(fetchTimeoutMs, signal);
   try {
     const outcome = await withAbortDeadline(
-      waitForWebFonts().then(async () => {
+      waitForWebFonts(timeoutMs, timedFetch.signal).then(async () => {
         const entries = collectActiveWebFontRuleEntries(root);
         const inlined = await Promise.all(entries.map((entry) => inlineRuleFontUrls(entry, timedFetch.signal)));
         return inlined.join('\n');

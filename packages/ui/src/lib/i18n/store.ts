@@ -70,6 +70,7 @@ export const useI18nStore = create<I18nState>()((set, get) => ({
     const cached = dictionaries.get(locale);
     if (current.locale === locale && current.loadingLocale !== locale && cached) {
       if (current.loadingLocale !== null) {
+        writeStoredLocale(locale);
         set({ loadingLocale: null });
       }
       return Promise.resolve(true);

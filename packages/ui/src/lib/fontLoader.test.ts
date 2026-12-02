@@ -123,6 +123,31 @@ test('preparing export fonts resolves to the active rules within the deadline', 
   style.remove();
 });
 
+test('prepareExportFontCss proceeds to inline rules even if document.fonts.ready stalls', async () => {
+  const previousReady = fakeFonts.ready;
+  fakeFonts.ready = new Promise<void>(() => undefined);
+  const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(
+    Uint8Array.from([119, 79, 70, 50]),
+    { status: 200, headers: { 'content-type': 'font/woff2' } },
+  ));
+  const style = document.createElement('style');
+  style.textContent = '@font-face { font-family: "Stalled Ready"; src: url(https://cdn.test/stalled.woff2); }';
+  document.head.append(style);
+  const root = document.createElement('div');
+  root.style.fontFamily = '"Stalled Ready"';
+  document.body.append(root);
+
+  try {
+    const css = await prepareExportFontCss(root, { timeoutMs: 700 });
+    expect(css).toContain('data:font/woff2;base64,');
+  } finally {
+    fakeFonts.ready = previousReady;
+    fetchSpy.mockRestore();
+    root.remove();
+    style.remove();
+  }
+});
+
 test('prepareExportFontCss inlines fetched font assets as data URIs and caches repeated URLs', async () => {
   let fetchCalls = 0;
   const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async () => {

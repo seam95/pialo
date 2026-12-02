@@ -268,6 +268,7 @@ test('unmounting a field recorder skips finish when no audio segment was queued'
 
     await act(async () => root.render(<FieldProbe />));
     const finishesBefore = finish.mock.calls.length;
+    const cancelsBefore = cancel.mock.calls.length;
     await act(async () => {
         const started = dictation.startDictation();
         prompts[0].grant();
@@ -280,6 +281,7 @@ test('unmounting a field recorder skips finish when no audio segment was queued'
 
     expect(stoppedTracks).toEqual(['track']);
     expect(finish.mock.calls.length - finishesBefore).toBe(0);
+    expect(cancel.mock.calls.length - cancelsBefore).toBe(1);
     expect(transcripts).toEqual([]);
 
     getFinalSeq.mockRestore();
