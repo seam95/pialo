@@ -328,19 +328,20 @@ export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory
             {directory ? (
               <Button
                 size="sm"
-                variant="ghost"
-                className="w-7 px-0"
+                variant="outline"
+                className="w-7 px-0 text-muted-foreground hover:text-foreground"
                 data-settings-item="mcp.reload"
                 aria-label={t('settings.mcp.workbench.reloadSessions')}
                 title={t('settings.mcp.workbench.reloadSessions')}
                 onClick={() => void actions.reload()}
               >
-                <Icon name="refresh" className="size-4" />
+                <Icon name="refresh" className="size-3.5" />
               </Button>
             ) : null}
             <McpImportPanel directory={directory} onImported={() => void actions.refresh()} />
             <div data-settings-item="mcp.presets" className="inline-flex">
-              <Button size="sm" data-settings-item="mcp.create" onClick={openCreate}>
+              <Button size="sm" variant="outline" data-settings-item="mcp.create" onClick={openCreate}>
+                <Icon name="add" className="size-3.5" />
                 {t('settings.mcp.workbench.addServer')}
               </Button>
             </div>

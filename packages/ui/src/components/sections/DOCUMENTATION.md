@@ -586,3 +586,9 @@ instances are not beta.
 上限取 5，因为朗读服务商已经有 5 个分段的先例，而会话有效期的 6 个选项横排就开始换行。lint 规则 `pialo/no-short-enum-select` 拦住设置界面上写死的短选项 `Select`，从数据生成的列表它不判断。
 
 项目动作的适用平台可以多选，「全部」代表空列表，不是一个受控值。它用 `SettingsChipTrack` 和 `SettingsChip` 组合，外观和 `SettingsChipGroup` 一致。
+
+### 为什么列表筛选用无凹槽的 `CapabilityFilterPills`
+
+Providers、MCP、插件、技能和子智能体页的列表筛选改用 `CapabilityWorkbench.tsx` 导出的 `CapabilityFilterPills`，不再复用带 `tr-recessed` 灰槽的 `SettingsChipGroup`。顶层页面切换和项目能力页都使用凹槽白块的 `SortableTabsStrip`，下方筛选再用同款凹槽控件会让两层导航在视觉上打架。
+
+同步调整的还有工具栏结构：Providers 页把刷新和添加自定义按钮提到顶栏与 Tab 同行，下方留左搜索、右筛选；`CapabilityToolbar` 把搜索框和右侧操作合在首行、筛选组放在次行，无筛选时（如项目插件页）自动收成一行，避免 600px 弹窗宽度内频繁折行，同时工具栏通过 `mb-6` 与下方首个 `SettingsSection` 保持稳定间距。

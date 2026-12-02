@@ -154,6 +154,17 @@ describe('Providers settings components', () => {
     const matches = container.textContent?.match(/My Gateway/g) ?? [];
     expect(matches).toHaveLength(1);
     expect(container.textContent).toContain('DeepSeek');
+
+    const findFilter = (label: string) => Array.from(container.querySelectorAll('button'))
+      .find((entry) => entry.textContent?.trim() === label);
+    const customFilter = findFilter('Custom 1');
+    const allFilter = findFilter('All 2');
+    expect(allFilter?.getAttribute('aria-pressed')).toBe('true');
+    if (!customFilter) throw new Error('Missing Custom 1 filter');
+    await act(async () => { customFilter.click(); });
+    expect(customFilter.getAttribute('aria-pressed')).toBe('true');
+    expect(container.textContent).toContain('My Gateway');
+    expect(container.textContent).not.toContain('DeepSeek');
   });
 
   test('CustomEndpointDialog supports probing with endpointId, manual model entry, vision toggle, and clearing models', async () => {

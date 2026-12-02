@@ -5,16 +5,17 @@ import type { CustomEndpoint, ProviderLoginMethod, ProviderStatus } from '@pialo
 import { Icon } from '@/components/icon/Icon';
 import { Button } from '@/components/ui/button';
 import { ProviderLogo } from '@/components/ui/ProviderLogo';
+import {
+  CapabilityFilterPills,
+  type CapabilityFilterOption,
+} from '@/components/sections/shared/CapabilityWorkbench';
 import { ProviderLoginDialog } from '@/components/sections/shared/ProviderLoginDialog';
 import {
   SettingsCardChip,
   SettingsCardPill,
   SettingsCardSearch,
 } from '@/components/sections/shared/SettingsCards';
-import {
-  SettingsChipGroup,
-  SettingsSection,
-} from '@/components/sections/shared/SettingsSection';
+import { SettingsSection } from '@/components/sections/shared/SettingsSection';
 import { matchesCapabilityQuery } from '@/components/sections/shared/capabilityQuery';
 import type { CustomEndpointsController } from '@/hooks/useCustomEndpoints';
 import type { ProviderAuthController } from '@/hooks/useProviderAuth';
@@ -137,11 +138,11 @@ export const ProvidersListTab: React.FC<ProvidersListTabProps> = ({
   const totalConnectedCount = connectedBuiltIns.length + endpoints.endpoints.length;
   const totalCount = builtInProviders.length + endpoints.endpoints.length;
 
-  const filterOptions = React.useMemo<Array<{ value: ProviderFilter; label: string }>>(
+  const filterOptions = React.useMemo<CapabilityFilterOption<ProviderFilter>[]>(
     () => [
-      { value: 'all', label: `${t('settings.capability.filter.all')} (${totalCount})` },
-      { value: 'connected', label: `${t('settings.providers.page.filter.connected')} (${totalConnectedCount})` },
-      { value: 'custom', label: `${t('settings.providers.page.filter.custom')} (${endpoints.endpoints.length})` },
+      { value: 'all', label: t('settings.capability.filter.all'), count: totalCount },
+      { value: 'connected', label: t('settings.providers.page.filter.connected'), count: totalConnectedCount },
+      { value: 'custom', label: t('settings.providers.page.filter.custom'), count: endpoints.endpoints.length },
     ],
     [endpoints.endpoints.length, t, totalConnectedCount, totalCount],
   );
@@ -159,44 +160,21 @@ export const ProvidersListTab: React.FC<ProvidersListTabProps> = ({
 
   return (
     <>
-      <div className="space-y-3" data-settings-item="providers.connect">
+      <div className="mb-6 space-y-3" data-settings-item="providers.connect">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <SettingsCardSearch
-              value={query}
-              onChange={setQuery}
-              placeholder={t('settings.providers.connect.searchPlaceholder')}
-              className="mb-0 w-56 max-w-full"
-              compact
-            />
-            <SettingsChipGroup<ProviderFilter>
-              value={filter}
-              options={filterOptions}
-              onChange={setFilter}
-              aria-label={t('settings.providers.page.connect.title')}
-            />
-          </div>
-
-          <div className="flex items-center gap-1.5" data-settings-item="providers.custom">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="size-7"
-              disabled={auth.loading || endpoints.loading}
-              aria-label={t('settings.capability.actions.refresh')}
-              onClick={() => {
-                void auth.refresh();
-                void endpoints.refresh();
-              }}
-            >
-              <Icon name="refresh" className={cn('size-3.5', (auth.loading || endpoints.loading) && 'animate-spin')} />
-            </Button>
-            <Button type="button" size="sm" onClick={onAddCustom}>
-              <Icon name="add" className="size-3.5" />
-              {t('settings.providers.page.custom.addButton')}
-            </Button>
-          </div>
+          <SettingsCardSearch
+            value={query}
+            onChange={setQuery}
+            placeholder={t('settings.providers.connect.searchPlaceholder')}
+            className="mb-0 min-w-[11rem] flex-1 max-w-[16rem]"
+            compact
+          />
+          <CapabilityFilterPills<ProviderFilter>
+            value={filter}
+            options={filterOptions}
+            onChange={setFilter}
+            aria-label={t('settings.providers.page.connect.title')}
+          />
         </div>
 
         {auth.error ? (
@@ -216,7 +194,6 @@ export const ProvidersListTab: React.FC<ProvidersListTabProps> = ({
           title={filter === 'custom'
             ? t('settings.providers.page.custom.title')
             : t('settings.providers.page.section.connected')}
-          className="pt-6"
           contentClassName="space-y-2"
         >
           {filteredConnectedBuiltIns.map((provider) => {
@@ -343,7 +320,7 @@ export const ProvidersListTab: React.FC<ProvidersListTabProps> = ({
       {showAvailableSection ? (
         <SettingsSection
           title={t('settings.providers.page.section.available')}
-          className={showConnectedSection ? 'pt-8' : 'pt-6'}
+          className={showConnectedSection ? 'pt-8' : undefined}
         >
           <div className="grid grid-cols-1 gap-2 @2xl:grid-cols-2">
             {filteredAvailableBuiltIns.map((provider) => {

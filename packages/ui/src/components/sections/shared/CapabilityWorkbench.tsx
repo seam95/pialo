@@ -4,14 +4,68 @@ import type { IconName } from '@/components/icon/icons';
 import { Icon } from '@/components/icon/Icon';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { SettingsChipGroup, SettingsGroupTitle } from '@/components/sections/shared/SettingsSection';
+import { SettingsGroupTitle } from '@/components/sections/shared/SettingsSection';
 import { SettingsProjectSelector } from '@/components/sections/shared/SettingsProjectSelector';
 import { openProjectTrustSettings } from '@/components/sections/shared/capabilityTrustNavigation';
+import { cn } from '@/lib/utils';
 
 export interface CapabilityFilterOption<T extends string> {
   value: T;
   label: string;
   count: number;
+}
+
+interface CapabilityFilterPillsProps<T extends string> {
+  value: T;
+  options: CapabilityFilterOption<T>[];
+  onChange: (value: T) => void;
+  'aria-label': string;
+}
+
+export function CapabilityFilterPills<T extends string>({
+  value,
+  options,
+  onChange,
+  'aria-label': ariaLabel,
+}: CapabilityFilterPillsProps<T>) {
+  return (
+    <div
+      role="group"
+      aria-label={ariaLabel}
+      className="inline-flex max-w-full flex-wrap items-center gap-1"
+    >
+      {options.map((option) => {
+        const selected = value === option.value;
+        return (
+          <Button
+            key={option.value}
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-pressed={selected}
+            className={cn(
+              'gap-1.5 border',
+              selected
+                ? 'border-edge-muted bg-interactive-selection text-interactive-selection-foreground hover:bg-interactive-selection hover:text-interactive-selection-foreground'
+                : 'border-transparent font-normal text-muted-foreground hover:bg-interactive-hover hover:text-foreground',
+            )}
+            onClick={() => onChange(option.value)}
+          >
+            <span>{option.label}</span>
+            {' '}
+            <span
+              className={cn(
+                'typography-micro tabular-nums',
+                selected ? 'text-interactive-selection-foreground' : 'text-muted-foreground',
+              )}
+            >
+              {option.count}
+            </span>
+          </Button>
+        );
+      })}
+    </div>
+  );
 }
 
 interface CapabilityToolbarProps<T extends string> {
@@ -42,25 +96,8 @@ export function CapabilityToolbar<T extends string>({
   const showFilter = filterOptions.length > 1;
   return (
     <div className="mb-6 space-y-2.5">
-      {showFilter || actions ? (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {showFilter ? (
-            <SettingsChipGroup
-              value={filterValue}
-              options={filterOptions.map((option) => ({ value: option.value, label: `${option.label} ${option.count}` }))}
-              onChange={onFilterChange}
-              aria-label={filterAriaLabel}
-            />
-          ) : <span />}
-          {actions ? (
-            <div className="flex flex-wrap items-center justify-end gap-1.5">
-              {actions}
-            </div>
-          ) : null}
-        </div>
-      ) : null}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="relative min-w-0 flex-1 max-w-[18rem]">
+        <div className="relative min-w-[11rem] flex-1 max-w-[16rem]">
           <Icon
             name="search"
             className="pointer-events-none absolute inset-s-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
@@ -75,10 +112,23 @@ export function CapabilityToolbar<T extends string>({
             onChange={(event) => onSearchChange(event.target.value)}
           />
         </div>
-        {showProjectSelector ? (
-          <SettingsProjectSelector className="min-w-0 max-w-[16rem] shrink-0" />
+        {actions || showProjectSelector ? (
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
+            {actions}
+            {showProjectSelector ? (
+              <SettingsProjectSelector className="min-w-0 max-w-[16rem] shrink-0" />
+            ) : null}
+          </div>
         ) : null}
       </div>
+      {showFilter ? (
+        <CapabilityFilterPills
+          value={filterValue}
+          options={filterOptions}
+          onChange={onFilterChange}
+          aria-label={filterAriaLabel}
+        />
+      ) : null}
     </div>
   );
 }

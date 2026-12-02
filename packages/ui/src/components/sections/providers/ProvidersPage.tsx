@@ -2,6 +2,8 @@ import React from 'react';
 
 import type { CustomEndpoint, CustomEndpointInput, ProviderLoginMethod } from '@pialo/contracts';
 
+import { Icon } from '@/components/icon/Icon';
+import { Button } from '@/components/ui/button';
 import { SortableTabsStrip, type SortableTabsStripItem } from '@/components/ui/sortable-tabs-strip';
 import { SettingsPageLayout } from '@/components/sections/shared/SettingsPageLayout';
 import { SettingsNewBadge } from '@/components/sections/shared/SettingsSection';
@@ -15,6 +17,7 @@ import {
   settingsTabAnchors,
   type ProvidersSettingsTab,
 } from '@/lib/settings/pageTabs';
+import { cn } from '@/lib/utils';
 import { useSettingsTabsStore } from '@/stores/settingsTabsStore';
 import { CustomEndpointDialog } from './CustomEndpointDialog';
 import { ProviderHostTab } from './ProviderHostTab';
@@ -101,7 +104,12 @@ export const ProvidersPage: React.FC = () => {
       namedBySidebar
       className="pialo-page-body"
     >
-      <div className="mb-6">
+      <div
+        className={cn(
+          'flex flex-wrap items-center justify-between gap-2.5',
+          storedTab === 'providers' ? 'mb-4' : 'mb-6',
+        )}
+      >
         <SortableTabsStrip
           items={tabs}
           activeId={storedTab}
@@ -114,6 +122,29 @@ export const ProvidersPage: React.FC = () => {
           pillSize="form"
           className="h-8 w-fit max-w-[32rem]"
         />
+        {storedTab === 'providers' ? (
+          <div className="flex items-center gap-1.5" data-settings-item="providers.custom">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="w-7 px-0 text-muted-foreground hover:text-foreground"
+              disabled={auth.loading || endpoints.loading}
+              aria-label={t('settings.capability.actions.refresh')}
+              title={t('settings.capability.actions.refresh')}
+              onClick={() => {
+                void auth.refresh();
+                void endpoints.refresh();
+              }}
+            >
+              <Icon name="refresh" className={cn('size-3.5', (auth.loading || endpoints.loading) && 'animate-spin')} />
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={handleAddCustom}>
+              <Icon name="add" className="size-3.5" />
+              {t('settings.providers.page.custom.addButton')}
+            </Button>
+          </div>
+        ) : null}
       </div>
 
       {storedTab === 'providers' ? (
