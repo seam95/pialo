@@ -10,7 +10,7 @@ import { piClient } from '@/lib/pi/client';
 import { sortNodes, type FileNode } from './fileNode';
 import { expandedFoldersOnScreen } from '@/components/views/files/view/fileViewPaths';
 import { cancelWhenLayoutSettled, runWhenLayoutSettled } from '@/lib/layoutAnimation';
-import { getParentPath, isAbsolutePath, normalizePath, shouldIgnoreEntryName } from './treePaths';
+import { isAbsolutePath, normalizePath, partitionFileTreeChanges, shouldIgnoreEntryName } from './treePaths';
 import { fileTreeCacheByRoot, fileTreeCacheKey, getOrCreateCache, touchCache } from './treeCache';
 
 const RESUME_RELIST_AFTER_MS = 30_000;
@@ -253,39 +253,13 @@ export const useFileTreeListing = ({
 
   const applyFileTreeChanges = React.useCallback(({ directories }: FileTreeChangeBatch) => {
     if (!root) return;
-    const expanded = new Set(
-      (useFilesViewTabsStore.getState().byRoot[root]?.expandedPaths ?? []).map((path) => normalizePath(path)),
-    );
-    const rootPrefix = root.endsWith('/') ? root : `${root}/`;
-    const isOnScreen = (dir: string): boolean => {
-      for (let current = dir; current !== root; current = getParentPath(current)) {
-        if (!current.startsWith(rootPrefix) || !expanded.has(current)) return false;
-      }
-      return true;
-    };
-    const nearestLoaded = (dir: string): string | null => {
-      for (let current = dir; current === root || current.startsWith(rootPrefix); current = getParentPath(current)) {
-        if (loadedDirsRef.current.has(current)) return current;
-        if (current === root) break;
-      }
-      return null;
-    };
-
-    const toLoad = new Set<string>();
-    const toForget = new Set<string>();
-    for (const changed of directories ?? loadedDirsRef.current) {
-      const normalized = normalizePath(changed);
-      if (isOnScreen(normalized)) {
-        const loaded = nearestLoaded(normalized);
-        if (loaded) toLoad.add(loaded);
-        continue;
-      }
-      for (let current = normalized; current !== root && current.startsWith(rootPrefix); current = getParentPath(current)) {
-        if (loadedDirsRef.current.has(current) && !isOnScreen(current)) {
-          toForget.add(current);
-        }
-      }
-    }
+    const expandedPaths = useFilesViewTabsStore.getState().byRoot[root]?.expandedPaths ?? [];
+    const { toLoad, toForget } = partitionFileTreeChanges({
+      root,
+      expandedPaths,
+      loadedDirs: loadedDirsRef.current,
+      directories,
+    });
     if (toForget.size > 0) {
       loadedDirsRef.current = new Set([...loadedDirsRef.current].filter((dir) => !toForget.has(dir)));
     }

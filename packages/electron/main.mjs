@@ -13,7 +13,7 @@ import updaterPkg from 'electron-updater';
 import { z } from 'zod';
 import { ElectronSshManager } from './ssh-manager.mjs';
 import { collectLocalFileDiagnostics, collectSshBufferDiagnostics } from '@pialo/web/server/lib/diagnostics/local-files.js';
-import { withSettingsFileLock, writeFileAtomicWithRetry } from './windows-file-replace.mjs';
+import { mutateJsonFileLocked, persistSettingRootQuietly, writeFileAtomicWithRetry } from './windows-file-replace.mjs';
 import { COMMANDS_SAFE_FOR_REMOTE, createLocalSender } from './local-sender.mjs';
 import { createRendererDiagnosticsHost } from './renderer-diagnostics-host.mjs';
 import { persistMainWindowState } from './window-state.mjs';
@@ -586,15 +586,10 @@ const writeJsonFile = async (filePath, data) => {
 
 let settingsMutationChain = Promise.resolve();
 const mutateSettingsRoot = (mutator) => {
-  const next = settingsMutationChain.then(async () => {
-    const filePath = settingsFilePath();
-    await withSettingsFileLock(filePath, async () => {
-      const current = readSettingsRootStrict();
-      const result = await mutator(current);
-      const nextRoot = result ?? current;
-      await writeJsonFile(filePath, nextRoot);
-    });
-  });
+  const filePath = settingsFilePath();
+  const next = settingsMutationChain.then(() => (
+    mutateJsonFileLocked(filePath, readSettingsRootStrict, (nextRoot) => writeJsonFile(filePath, nextRoot), mutator)
+  ));
   settingsMutationChain = next.catch(() => {});
   return next;
 };
@@ -620,15 +615,11 @@ const getOrCreateDesktopInstallId = async () => {
   const existing = readSettingsRoot().desktopInstallId;
   if (typeof existing === 'string' && existing.trim()) return existing.trim();
   const generated = globalThis.crypto.randomUUID();
-  try {
-    await mutateSettingsRoot((root) => {
-      if (typeof root.desktopInstallId === 'string' && root.desktopInstallId.trim()) return root;
-      root.desktopInstallId = generated;
-      return root;
-    });
-  } catch (error) {
-    log.warn('[electron] failed to persist desktopInstallId:', error);
-  }
+  await persistSettingRootQuietly(mutateSettingsRoot, log.warn.bind(log), '[electron] failed to persist desktopInstallId:', (root) => {
+    if (typeof root.desktopInstallId === 'string' && root.desktopInstallId.trim()) return root;
+    root.desktopInstallId = generated;
+    return root;
+  });
   const after = readSettingsRoot().desktopInstallId;
   return typeof after === 'string' && after.trim() ? after.trim() : generated;
 };
@@ -1227,13 +1218,7 @@ const spawnLocalServer = async () => {
     durationMs: performance.now() - serverStartedAt,
   });
 
-  try {
-    await mutateSettingsRoot((root) => {
-      root.desktopLocalPort = port;
-    });
-  } catch (error) {
-    log.warn('[electron] failed to persist desktopLocalPort:', error);
-  }
+  await persistSettingRootQuietly(mutateSettingsRoot, log.warn.bind(log), '[electron] failed to persist desktopLocalPort:', (root) => { root.desktopLocalPort = port; });
 
   return url;
 };

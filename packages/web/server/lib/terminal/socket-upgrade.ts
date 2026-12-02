@@ -5,6 +5,11 @@ interface BindableSocket {
   once?: (event: 'close', listener: () => void) => void;
 }
 
+export interface TerminalSocketLifetime {
+  accepted: boolean;
+  unbind: () => void;
+}
+
 export const bindTerminalSocketLifetime = ({
   req,
   socket,
@@ -15,7 +20,7 @@ export const bindTerminalSocketLifetime = ({
   socket: BindableSocket;
   tunnelAuthController?: WsUpgradeTunnelAuth | null;
   close: () => void;
-}): { accepted: boolean; unbind: () => void } => {
+}): TerminalSocketLifetime => {
   const scope = tunnelAuthController?.classifyRequestScope?.(req);
   const tunnelScoped = scope === 'tunnel' || scope === 'unknown-public';
   const bind = tunnelAuthController?.bindTunnelSession;

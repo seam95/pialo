@@ -87,14 +87,10 @@ test('a repeated block returns the same dangerouslySetInnerHTML object', () => {
 test('useSettledCodeLines preserves existing line DOM nodes when rendered HTML is unchanged', async () => {
   const host = document.createElement('div');
   const root = createRoot(host);
-  const codeRef: { current: HTMLElement | null } = { current: null };
 
   const Probe = ({ currentLines }: { currentLines: HighlightToken[][] }) => {
     const ref = React.useRef<HTMLElement>(null);
     const [initialHtml] = React.useState(() => codeBlockHtml(currentLines));
-    React.useLayoutEffect(() => {
-      codeRef.current = ref.current;
-    });
     useSettledCodeLines(ref, currentLines, true);
     return (
       <pre>
@@ -107,7 +103,8 @@ test('useSettledCodeLines preserves existing line DOM nodes when rendered HTML i
   await act(async () => {
     root.render(<Probe currentLines={initial} />);
   });
-  const firstNodeBefore = codeRef.current?.children[0];
+  const codeElement = host.querySelector('code');
+  const firstNodeBefore = codeElement?.children[0];
   expect(firstNodeBefore !== undefined).toBe(true);
 
   // New array reference for line 0 with identical rendered HTML, plus appended line 1.
@@ -118,7 +115,7 @@ test('useSettledCodeLines preserves existing line DOM nodes when rendered HTML i
   await act(async () => {
     root.render(<Probe currentLines={updated} />);
   });
-  expect(codeRef.current?.children.length).toBe(2);
-  expect(codeRef.current?.children[0] === firstNodeBefore).toBe(true);
+  expect(codeElement?.children.length).toBe(2);
+  expect(codeElement?.children[0] === firstNodeBefore).toBe(true);
   await act(async () => root.unmount());
 });

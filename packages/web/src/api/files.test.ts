@@ -29,6 +29,7 @@ const urls: RuntimeUrlResolver = {
   rawFile: (path: string) => toUrl('/api/fs/raw', new URLSearchParams({ path })),
   sse: toUrl,
   websocket: toUrl,
+  sameOriginCookieWebSocket: toUrl,
 };
 
 describe('createWebFilesAPI', () => {

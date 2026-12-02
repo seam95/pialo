@@ -12,7 +12,7 @@ import { createRequire } from 'module';
 import { normalizeGitOutputPath } from './output-path.js';
 import { assertLogFiltersNeedAll, readFilteredLog } from './log-filter.js';
 import { overlayEnvironment } from '../environment/variables.js';
-import { directoryReachability } from '../directory-reachability/index.js';
+import { listCachedWorktreesIfOffline } from './project-reachability.js';
 import { isRecord, isString as isStringValue } from '../shared/object-guards.js';
 import { primaryWorktreeRootFromGitDir, unsupportedRepositoryRootReason } from './repository-root.js';
 import { resolveSshAuthSock } from './ssh-auth-sock.js';
@@ -4358,25 +4358,9 @@ const resolveWorktreeListingDirectory = async (directoryPath: string) => {
 
 export async function getWorktrees(directory: string) {
   const directoryPath = normalizeDirectoryPath(directory);
-  if (!directoryPath) {
-    return [];
-  }
-  const reachability = await directoryReachability.check(directoryPath);
-  if (reachability.state === 'missing') {
-    return [];
-  }
-  if (reachability.state === 'unreachable') {
-    const cached = worktreeListMemory.read(directoryPath) ?? [];
-    return cached
-      .filter((candidate) => candidate.bare !== true)
-      .map((entry) => ({
-        head: entry.head || '',
-        name: path.basename(entry.worktree || ''),
-        branch: entry.branch || '',
-        path: entry.worktree,
-        prunable: entry.prunable === true,
-      }));
-  }
+  if (!directoryPath) return [];
+  const offline = await listCachedWorktreesIfOffline(directoryPath, worktreeListMemory);
+  if (offline.offline) return offline.worktrees;
   try {
     const listingDirectory = await resolveWorktreeListingDirectory(directoryPath);
     const entries = await worktreeListMemory.resolve(directoryPath, () => loadWorktreeEntries(listingDirectory));

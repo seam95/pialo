@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 
-import { readJsonFileWithRetry, withSettingsFileLock, writeFileAtomicWithRetry } from './windows-file-replace.mjs';
+import { mutateJsonFileLocked, readJsonFileWithRetry, writeFileAtomicWithRetry } from './windows-file-replace.mjs';
 
 const LOCAL_HOST_ID = 'local';
 const DEFAULT_CONNECTION_TIMEOUT_SEC = 60;
@@ -788,44 +788,40 @@ export class ElectronSshManager {
     return { instances: Array.isArray(root.desktopSshInstances) ? root.desktopSshInstances : [] };
   }
 
+  mutateSettings(mutator) {
+    return mutateJsonFileLocked(this.settingsFilePath, () => readJsonFileWithRetry(this.settingsFilePath), (root) => writeJsonRoot(this.settingsFilePath, root), mutator);
+  }
+
   async setInstances(config) {
-    await withSettingsFileLock(this.settingsFilePath, async () => {
-      const root = readJsonFileWithRetry(this.settingsFilePath);
-      const previousSshIds = new Set(
+    await this.mutateSettings((root) => {
+      const prevIds = new Set(
         (Array.isArray(root.desktopSshInstances) ? root.desktopSshInstances : [])
           .map((entry) => String(entry?.id || '').trim())
           .filter((id) => id && id !== LOCAL_HOST_ID)
       );
-      const instances = Array.isArray(config?.instances) ? config.instances.map((instance) => this.sanitizeInstance(instance)) : [];
+      const instances = Array.isArray(config?.instances) ? config.instances.map((i) => this.sanitizeInstance(i)) : [];
       root.desktopSshInstances = instances;
-
       const hosts = Array.isArray(root.desktopHosts) ? root.desktopHosts.filter(Boolean) : [];
       const nextIds = new Set(instances.map((instance) => instance.id));
-
       const filteredHosts = hosts.filter((entry) => {
         const id = String(entry?.id || '').trim();
-        return id && id !== LOCAL_HOST_ID && !(previousSshIds.has(id) && !nextIds.has(id));
+        return id && id !== LOCAL_HOST_ID && !(prevIds.has(id) && !nextIds.has(id));
       });
-
       for (const instance of instances) {
         const label = instance.nickname?.trim() || instance.sshParsed?.destination || instance.id;
         const existing = filteredHosts.find((entry) => entry?.id === instance.id);
         if (existing) {
           existing.label = label;
-          if (!existing.url || !String(existing.url).trim()) {
-            existing.url = 'http://127.0.0.1/';
-          }
+          if (!existing.url || !String(existing.url).trim()) existing.url = 'http://127.0.0.1/';
         } else {
           filteredHosts.push({ id: instance.id, label, url: 'http://127.0.0.1/' });
         }
       }
-
       root.desktopHosts = filteredHosts;
-      if (typeof root.desktopDefaultHostId === 'string' && previousSshIds.has(root.desktopDefaultHostId) && !nextIds.has(root.desktopDefaultHostId)) {
+      if (typeof root.desktopDefaultHostId === 'string' && prevIds.has(root.desktopDefaultHostId) && !nextIds.has(root.desktopDefaultHostId)) {
         root.desktopDefaultHostId = LOCAL_HOST_ID;
       }
-
-      await writeJsonRoot(this.settingsFilePath, root);
+      return root;
     });
   }
 
@@ -916,8 +912,7 @@ export class ElectronSshManager {
   }
 
   async updateHostRuntime(instanceId, label, localUrl, clientToken = '') {
-    await withSettingsFileLock(this.settingsFilePath, async () => {
-      const root = readJsonFileWithRetry(this.settingsFilePath);
+    await this.mutateSettings((root) => {
       const hosts = Array.isArray(root.desktopHosts) ? root.desktopHosts : [];
       const existing = hosts.find((entry) => entry?.id === instanceId);
       const token = typeof clientToken === 'string' ? clientToken.trim() : '';
@@ -930,7 +925,7 @@ export class ElectronSshManager {
         hosts.push({ id: instanceId, label, url: localUrl, apiUrl: localUrl, ...(token ? { clientToken: token } : {}) });
       }
       root.desktopHosts = hosts;
-      await writeJsonRoot(this.settingsFilePath, root);
+      return root;
     });
   }
 
@@ -993,8 +988,7 @@ export class ElectronSshManager {
   }
 
   async persistLocalPort(instanceId, localPort) {
-    await withSettingsFileLock(this.settingsFilePath, async () => {
-      const root = readJsonFileWithRetry(this.settingsFilePath);
+    await this.mutateSettings((root) => {
       const instances = Array.isArray(root.desktopSshInstances) ? root.desktopSshInstances : [];
       for (const instance of instances) {
         if (instance?.id !== instanceId) continue;
@@ -1002,7 +996,7 @@ export class ElectronSshManager {
         instance.localForward.preferredLocalPort = localPort;
       }
       root.desktopSshInstances = instances;
-      await writeJsonRoot(this.settingsFilePath, root);
+      return root;
     });
   }
 

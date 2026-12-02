@@ -70,3 +70,53 @@ export const shouldIgnorePath = (path: string): boolean => {
   const normalized = normalizePath(path);
   return normalized === 'node_modules' || normalized.endsWith('/node_modules') || normalized.includes('/node_modules/');
 };
+
+interface FileTreeChangePartition {
+  toLoad: Set<string>;
+  toForget: Set<string>;
+}
+
+export const partitionFileTreeChanges = ({
+  root,
+  expandedPaths,
+  loadedDirs,
+  directories,
+}: {
+  root: string;
+  expandedPaths: readonly string[];
+  loadedDirs: ReadonlySet<string>;
+  directories: readonly string[] | null;
+}): FileTreeChangePartition => {
+  const expanded = new Set(expandedPaths.map((entry) => normalizePath(entry)));
+  const rootPrefix = root.endsWith('/') ? root : `${root}/`;
+  const isOnScreen = (dir: string): boolean => {
+    for (let current = dir; current !== root; current = getParentPath(current)) {
+      if (!current.startsWith(rootPrefix) || !expanded.has(current)) return false;
+    }
+    return true;
+  };
+  const nearestLoaded = (dir: string): string | null => {
+    for (let current = dir; current === root || current.startsWith(rootPrefix); current = getParentPath(current)) {
+      if (loadedDirs.has(current)) return current;
+      if (current === root) break;
+    }
+    return null;
+  };
+
+  const toLoad = new Set<string>();
+  const toForget = new Set<string>();
+  for (const changed of directories ?? loadedDirs) {
+    const normalized = normalizePath(changed);
+    if (isOnScreen(normalized)) {
+      const loaded = nearestLoaded(normalized);
+      if (loaded) toLoad.add(loaded);
+      continue;
+    }
+    for (let current = normalized; current !== root && current.startsWith(rootPrefix); current = getParentPath(current)) {
+      if (loadedDirs.has(current) && !isOnScreen(current)) {
+        toForget.add(current);
+      }
+    }
+  }
+  return { toLoad, toForget };
+};

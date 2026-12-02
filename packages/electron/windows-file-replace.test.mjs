@@ -182,25 +182,37 @@ test('serializes access with the shared .settings-write.lock file and keeps repl
     const lockPath = path.join(root, '.settings-write.lock');
     const order = [];
     let releaseFirst;
+    let firstEntered;
     const gate = new Promise((resolve) => { releaseFirst = resolve; });
+    const enteredPromise = new Promise((resolve) => { firstEntered = resolve; });
     const first = withSettingsFileLock(settingsPath, async () => {
       order.push('first:start');
+      firstEntered();
       await gate;
       order.push('first:end');
     });
-    for (let i = 0; i < 100 && !order.includes('first:start'); i += 1) {
-      await new Promise((r) => setTimeout(r, 2));
-    }
+    await enteredPromise;
     let secondStarted = false;
+    let releaseWait;
+    let waitHit;
+    const polledPromise = new Promise((resolve) => { waitHit = resolve; });
     const second = withSettingsFileLock(settingsPath, async () => {
       secondStarted = true;
       order.push('second');
-    }, { pollMs: 5 });
-    await new Promise((r) => setTimeout(r, 30));
+    }, {
+      pollMs: 5,
+      wait: () => new Promise((resolve) => {
+        waitHit();
+        releaseWait = resolve;
+      }),
+    });
+    await polledPromise;
     assert.equal(secondStarted, false);
     assert.ok(await fs.stat(lockPath));
     releaseFirst();
-    await Promise.all([first, second]);
+    await first;
+    releaseWait?.();
+    await second;
     assert.deepEqual(order, ['first:start', 'first:end', 'second']);
   } finally {
     await fs.rm(root, { recursive: true, force: true });

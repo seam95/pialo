@@ -79,6 +79,22 @@ export const withSettingsFileLock = async (settingsFilePath, task, options = {})
   }
 };
 
+export const mutateJsonFileLocked = async (filePath, readRoot, writeRoot, mutator) => (
+  withSettingsFileLock(filePath, async () => {
+    const current = readRoot();
+    const result = await mutator(current);
+    await writeRoot(result ?? current);
+  })
+);
+
+export const persistSettingRootQuietly = async (mutate, warn, message, mutator) => {
+  try {
+    await mutate(mutator);
+  } catch (error) {
+    warn(message, error);
+  }
+};
+
 const isTransientWindowsFileError = (error, platform) => {
   if (platform !== 'win32') return false;
   const code = error?.code;

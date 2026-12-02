@@ -36,3 +36,31 @@ export function withAbortDeadline<T>(
     );
   });
 }
+
+interface TimedAbortController {
+  signal: AbortSignal;
+  dispose: () => void;
+}
+
+export function createTimedAbortController(
+  timeoutMs: number | null,
+  signal?: AbortSignal,
+): TimedAbortController {
+  const controller = new AbortController();
+  if (signal?.aborted) {
+    controller.abort();
+    return { signal: controller.signal, dispose: () => {} };
+  }
+  const onAbort = () => controller.abort();
+  signal?.addEventListener('abort', onAbort, { once: true });
+  const timer = timeoutMs !== null && Number.isFinite(timeoutMs) && timeoutMs > 0
+    ? setTimeout(() => controller.abort(), timeoutMs)
+    : null;
+  return {
+    signal: controller.signal,
+    dispose: () => {
+      if (timer !== null) clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+    },
+  };
+}

@@ -177,12 +177,6 @@ export const createRuntimeUrlResolver = (config: RuntimeUrlConfig = {}): Runtime
   };
 };
 
-export const sameOriginCookieWebSocket = (
-  urlValue: string,
-  config: RuntimeUrlConfig = {},
-  useTunnelCookie = false,
-): string => toWebSocketUrl(useTunnelCookie ? urlValue : withUrlAuth(urlValue), config);
-
 let activeRuntimeUrlResolver = createRuntimeUrlResolver();
 
 export const getRuntimeUrlResolver = (): RuntimeUrlResolver => activeRuntimeUrlResolver;

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { afterEach, beforeEach, expect, jest, spyOn, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -99,15 +99,9 @@ test('clearing the selection never commits a stale session', () => {
   expect(rendered.at(-1)).toBeNull();
 });
 
-test('clearing after a starved switch never flashes back to the previous stale session', async () => {
-  const originalSetTimeout = globalThis.setTimeout;
-  const scheduledDelays: number[] = [];
-  const callbacks: Array<() => void> = [];
-  globalThis.setTimeout = ((cb: (...args: unknown[]) => void, delay?: number) => {
-    scheduledDelays.push(delay ?? 0);
-    callbacks.push(() => cb());
-    return 1 as unknown as ReturnType<typeof setTimeout>;
-  }) as unknown as typeof setTimeout;
+test('clearing after a starved switch never flashes back to the previous stale session', () => {
+  jest.useFakeTimers();
+  const timeoutSpy = spyOn(globalThis, 'setTimeout');
 
   try {
     const seen: Array<string | null> = [];
@@ -122,18 +116,18 @@ test('clearing after a starved switch never flashes back to the previous stale s
 
     // Render B, simulate starved >300ms timer firing before deferred value catches up.
     act(() => root.render(<Probe target={{ sessionId: 'ses_b', directory: '/repo' }} />));
-    for (const cb of callbacks.splice(0)) {
-      act(() => cb());
-    }
+    act(() => jest.advanceTimersByTime(350));
     expect(seen.at(-1)).toBe('ses_b');
 
-    scheduledDelays.length = 0;
+    const callsBeforeClear = timeoutSpy.mock.calls.length;
     // Clear selection to null (New Session); should not schedule a 300ms timer and must end at null without reverting to ses_a.
     act(() => root.render(<Probe target={{ sessionId: null, directory: null }} />));
-    expect(scheduledDelays).toEqual([]);
+    const newDelays = timeoutSpy.mock.calls.slice(callsBeforeClear).map(([, delay]) => delay);
+    expect(newDelays).not.toContain(300);
     expect(seen).not.toContain(undefined);
     expect(seen.at(-1)).toBeNull();
   } finally {
-    globalThis.setTimeout = originalSetTimeout;
+    timeoutSpy.mockRestore();
+    jest.useRealTimers();
   }
 });

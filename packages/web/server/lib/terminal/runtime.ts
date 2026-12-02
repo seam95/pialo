@@ -747,19 +747,10 @@ export function createTerminalRuntime({
       if (!acceptingServer) { rejectWebSocketUpgrade(socket, 500, 'Terminal WebSocket unavailable'); return; }
       try {
         acceptingServer.handleUpgrade(req, socket, head, (ws) => {
-          const lifetime = bindTerminalSocketLifetime({
-            req,
-            socket: ws,
-            tunnelAuthController,
-            close: () => {
-              try {
-                ws.close(1008, 'Tunnel session ended');
-              } catch {
-                ws.terminate?.();
-              }
-            },
-          });
-          if (!lifetime.accepted) return;
+          const closeUpgradeSocket = () => {
+            try { ws.close(1008, 'Tunnel session ended'); } catch { ws.terminate?.(); }
+          };
+          if (!bindTerminalSocketLifetime({ req, socket: ws, tunnelAuthController, close: closeUpgradeSocket }).accepted) return;
           acceptingServer.emit('connection', ws, req);
         });
       } catch (error) {

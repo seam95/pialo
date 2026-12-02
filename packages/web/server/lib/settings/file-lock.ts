@@ -1,7 +1,17 @@
 import crypto from 'node:crypto';
 import type fsModule from 'node:fs/promises';
+import { isRecord, isString } from '../shared/object-guards.js';
 
-type LockFs = Pick<typeof fsModule, 'mkdir' | 'open' | 'stat' | 'unlink'> & Partial<Pick<typeof fsModule, 'readFile'>>;
+type LockHandle = Awaited<ReturnType<typeof fsModule.open>> & {
+  stat?: () => Promise<{ dev?: number | bigint; ino?: number | bigint }>;
+};
+type LockFs = {
+  mkdir: typeof fsModule.mkdir;
+  open: (...args: Parameters<typeof fsModule.open>) => Promise<LockHandle>;
+  stat: typeof fsModule.stat;
+  unlink: typeof fsModule.unlink;
+  readFile?: typeof fsModule.readFile;
+};
 
 export interface FileLockDependencies {
   fsPromises?: LockFs;
@@ -13,15 +23,15 @@ export interface FileLockDependencies {
 }
 
 const isErrorWithCode = (value: unknown): value is { code: string } => (
-  value !== null && typeof value === 'object' && 'code' in value && typeof value.code === 'string'
+  isRecord(value) && 'code' in value && isString(value.code)
 );
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const readOwnerToken = (raw: string): string | null => {
   try {
-    const parsed = JSON.parse(raw) as { token?: unknown };
-    return typeof parsed?.token === 'string' && parsed.token.length > 0 ? parsed.token : null;
+    const parsed: unknown = JSON.parse(raw);
+    return isRecord(parsed) && isString(parsed.token) && parsed.token.length > 0 ? parsed.token : null;
   } catch {
     return null;
   }
@@ -67,7 +77,7 @@ export const withFileLock = async <Result>(
   let acquiredStat: { dev?: number | bigint; ino?: number | bigint } | null = null;
   try {
     await handle.writeFile(JSON.stringify({ pid: process.pid, token: ownerToken, at: now() }), 'utf8');
-    if (typeof (handle as { stat?: unknown }).stat === 'function') {
+    if (handle.stat) {
       acquiredStat = await handle.stat().catch(() => null);
     }
     await handle.close().catch(() => undefined);
@@ -80,9 +90,9 @@ export const withFileLock = async <Result>(
       ownsLock = false;
     } else if (acquiredStat && (currentStats.dev !== acquiredStat.dev || currentStats.ino !== acquiredStat.ino)) {
       ownsLock = false;
-    } else if (typeof fsPromises.readFile === 'function') {
+    } else if (fsPromises.readFile) {
       const contents = await fsPromises.readFile(lockPath, 'utf8').catch(() => null);
-      const diskToken = contents === null ? null : readOwnerToken(contents);
+      const diskToken = isString(contents) ? readOwnerToken(contents) : null;
       if (diskToken !== null && diskToken !== ownerToken) {
         ownsLock = false;
       }

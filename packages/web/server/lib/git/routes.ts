@@ -8,7 +8,7 @@ import { runAsUserAction } from '../environment/refresh-scope.js';
 import { isDiskPathRemoteUrl, redactRemoteUrl } from '../shared/url-redaction.js';
 import { parsePublicGitIdentityProfile, toPublicGitIdentityProfile } from './identity-storage.js';
 import { createLocalGitRuntime } from './local-runtime.js';
-import { directoryReachability } from '../directory-reachability/index.js';
+import { buildUnreachableProjectEntry, isDirectoryUnreachable, observeWorktreeTopologyIfReachable } from './project-reachability.js';
 import { WorktreeCreationError, createWorktreeCreation, hasClientContributorAuthority } from './worktree-creation.js';
 import type { Application, NextFunction, Request, Response } from '../shared/http-contracts.js';
 import type { JsonValue } from '../shared/json-values.js';
@@ -476,16 +476,7 @@ export function registerGitRoutes(app: Application, {
     };
     return readProjectBatch(req, res, async (directory) => {
       try {
-        const reachability = await directoryReachability.check(directory);
-        if (reachability.state === 'unreachable') {
-          return {
-            directory,
-            isGitRepository: true,
-            ...(wantsStatus ? { status: null } : {}),
-            ...(wantsRoot ? { root: null } : {}),
-            errors: ['unreachable'],
-          };
-        }
+        if (await isDirectoryUnreachable(directory)) return buildUnreachableProjectEntry(directory, { wantsStatus, wantsRoot });
         const isRepo = await isGitRepository(directory, probeOptions);
         if (!isRepo) {
           return nonRepoEntry(directory);
@@ -538,12 +529,7 @@ export function registerGitRoutes(app: Application, {
     return readProjectBatch(req, res, async (directory) => {
       try {
         const worktrees = await getWorktrees(directory);
-        if (worktrees.length > 0) {
-          const reachability = await directoryReachability.check(directory);
-          if (reachability.state !== 'unreachable') {
-            void observeWorktreeTopology(directory);
-          }
-        }
+        if (worktrees.length > 0) await observeWorktreeTopologyIfReachable(directory, observeWorktreeTopology);
         return { directory, worktrees };
       } catch (error) {
         console.error('Git project worktree batch failed:', directory, error);

@@ -22,7 +22,12 @@ const bytesToBase64 = (bytes: Uint8Array) => {
   return btoa(binary);
 };
 
-const parsePageUrl = (pageUrl: string): { resolved: URL; isAbsolute: boolean } => {
+interface ParsedPageUrl {
+  resolved: URL;
+  isAbsolute: boolean;
+}
+
+const parsePageUrl = (pageUrl: string): ParsedPageUrl => {
   const isAbsolute = ABSOLUTE_URL_SCHEME.test(pageUrl);
   return {
     resolved: isAbsolute ? new URL(pageUrl) : new URL(pageUrl, PREVIEW_ORIGIN),

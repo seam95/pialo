@@ -1,9 +1,11 @@
-import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 
-import { getParentPath, getRelativePath, isPathUnderRoot, normalizePath } from './treePaths';
+import { RuntimeAPIContext } from '@/contexts/runtimeAPIContext';
+import { getParentPath, getRelativePath, isPathUnderRoot, normalizePath, partitionFileTreeChanges } from './treePaths';
+import { useFileTreeListing } from './useFileTreeListing';
 
 describe('file tree listing paths at a filesystem root', () => {
   test('accepts descendants of / and C:/ as expanded directories', () => {
@@ -30,18 +32,36 @@ describe('file tree listing paths at a filesystem root', () => {
     expect(getRelativePath('/repo', '/other/a.ts')).toBe('/other/a.ts');
     expect(normalizePath('/')).toBe('/');
   });
+
+  test('forgets collapsed descendants without re-listing root and supports C:/ prefix', () => {
+    const unixLoaded = new Set(['/repo-collapsed', '/repo-collapsed/closed/sub']);
+    const unixPlan = partitionFileTreeChanges({
+      root: '/repo-collapsed',
+      expandedPaths: [],
+      loadedDirs: unixLoaded,
+      directories: ['/repo-collapsed/closed/sub'],
+    });
+    expect([...unixPlan.toForget]).toEqual(['/repo-collapsed/closed/sub']);
+    expect([...unixPlan.toLoad]).toEqual([]);
+
+    const winLoaded = new Set(['C:/', 'C:/closed']);
+    const winPlan = partitionFileTreeChanges({
+      root: 'C:/',
+      expandedPaths: [],
+      loadedDirs: winLoaded,
+      directories: ['C:/closed'],
+    });
+    expect([...winPlan.toForget]).toEqual(['C:/closed']);
+    expect([...winPlan.toLoad]).toEqual([]);
+  });
 });
 
-describe('useFileTreeListing visibility and change batching', () => {
+describe('useFileTreeListing visibility', () => {
   let dom: Window;
   let root: Root;
   let descriptors: Map<string, PropertyDescriptor | undefined>;
-  let listedDirs: string[];
-  let changeListener: ((batch: { directories?: string[] }) => void) | null;
-  let useFileTreeListing: typeof import('./useFileTreeListing').useFileTreeListing;
-  let useFilesViewTabsStore: typeof import('@/stores/useFilesViewTabsStore').useFilesViewTabsStore;
 
-  beforeEach(async () => {
+  beforeEach(() => {
     dom = new Window({ url: 'http://localhost/' });
     const globals = {
       window: dom,
@@ -55,40 +75,14 @@ describe('useFileTreeListing visibility and change batching', () => {
       IS_REACT_ACT_ENVIRONMENT: true,
     };
     descriptors = new Map(Object.keys(globals).map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
-    for (const [name, value] of Object.entries(globals)) Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
-
-    listedDirs = [];
-    changeListener = null;
-    const runtimeApis = {
-      files: {
-        listDirectory: async (dir: string) => {
-          listedDirs.push(dir);
-          return { entries: [{ name: 'index.ts', path: `${dir}/index.ts`, isDirectory: false }] };
-        },
-      },
-    };
-    mock.module('@/hooks/useRuntimeAPIs', () => ({
-      useRuntimeAPIs: () => runtimeApis,
-    }));
-    mock.module('@/components/views/files/useFileTreeChanges', () => ({
-      AUTO_RELIST_MAX_ENTRIES: 500,
-      useFileTreeChanges: (opts: { onChanges: (batch: { directories?: string[] }) => void }) => {
-        changeListener = opts.onChanges;
-      },
-    }));
-    mock.module('@/lib/layoutAnimation', () => ({
-      runWhenLayoutSettled: (cb: () => void) => cb(),
-      cancelWhenLayoutSettled: () => {},
-    }));
-
-    ({ useFileTreeListing } = await import('./useFileTreeListing'));
-    ({ useFilesViewTabsStore } = await import('@/stores/useFilesViewTabsStore'));
+    for (const [name, value] of Object.entries(globals)) {
+      Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+    }
     root = createRoot(document.createElement('div'));
   });
 
   afterEach(async () => {
     await act(async () => root.unmount());
-    mock.restore();
     await dom.happyDOM.abort();
     for (const [name, descriptor] of descriptors) {
       if (descriptor) Object.defineProperty(globalThis, name, descriptor);
@@ -97,6 +91,17 @@ describe('useFileTreeListing visibility and change batching', () => {
   });
 
   test('loads root immediately when becoming visible after mounting hidden', async () => {
+    const listedDirs: string[] = [];
+    // SAFETY: useFileTreeListing only accesses files.listDirectory from RuntimeAPIs.
+    const runtimeApis = {
+      files: {
+        listDirectory: async (dir: string) => {
+          listedDirs.push(dir);
+          return { entries: [{ name: 'index.ts', path: `${dir}/index.ts`, isDirectory: false }], path: dir };
+        },
+      },
+    } as never;
+
     const Host = ({ visible }: { visible: boolean }) => {
       useFileTreeListing({
         root: '/repo-hidden-mount',
@@ -108,53 +113,19 @@ describe('useFileTreeListing visibility and change batching', () => {
       return null;
     };
 
-    await act(async () => root.render(<Host visible={false} />));
+    await act(async () => root.render(
+      <RuntimeAPIContext.Provider value={runtimeApis}>
+        <Host visible={false} />
+      </RuntimeAPIContext.Provider>,
+    ));
     expect(listedDirs).toEqual([]);
 
-    await act(async () => root.render(<Host visible />));
+    await act(async () => root.render(
+      <RuntimeAPIContext.Provider value={runtimeApis}>
+        <Host visible />
+      </RuntimeAPIContext.Provider>,
+    ));
     await act(async () => { await Promise.resolve(); });
     expect(listedDirs).toEqual(['/repo-hidden-mount']);
-  });
-
-  test('forgets collapsed descendants without re-listing root and supports C:/ prefix', async () => {
-    let loadedDirsRef!: React.MutableRefObject<Set<string>>;
-    const Host = ({ treeRoot }: { treeRoot: string }) => {
-      const state = useFileTreeListing({
-        root: treeRoot,
-        visible: true,
-        showHidden: false,
-        showGitignored: false,
-        expandedPaths: [],
-      });
-      loadedDirsRef = state.loadedDirsRef;
-      return null;
-    };
-
-    await act(async () => root.render(<Host treeRoot="/repo-collapsed" />));
-    await act(async () => { await Promise.resolve(); });
-    expect(listedDirs).toEqual(['/repo-collapsed']);
-
-    listedDirs = [];
-    loadedDirsRef.current.add('/repo-collapsed/closed/sub');
-    useFilesViewTabsStore.setState({ byRoot: { '/repo-collapsed': { expandedPaths: [] } } as never });
-
-    await act(async () => {
-      changeListener?.({ directories: ['/repo-collapsed/closed/sub'] });
-      await Promise.resolve();
-    });
-    expect(loadedDirsRef.current.has('/repo-collapsed/closed/sub')).toBe(false);
-    expect(loadedDirsRef.current.has('/repo-collapsed')).toBe(true);
-    expect(listedDirs).toEqual([]);
-
-    listedDirs = [];
-    await act(async () => root.render(<Host treeRoot="C:/" />));
-    await act(async () => { await Promise.resolve(); });
-    loadedDirsRef.current.add('C:/closed');
-    useFilesViewTabsStore.setState({ byRoot: { 'C:/': { expandedPaths: [] } } as never });
-    await act(async () => {
-      changeListener?.({ directories: ['C:/closed'] });
-      await Promise.resolve();
-    });
-    expect(loadedDirsRef.current.has('C:/closed')).toBe(false);
   });
 });

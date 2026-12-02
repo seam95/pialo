@@ -218,29 +218,33 @@ describe('tunnel session lifecycle binding', () => {
   });
 
   it('closes bound sockets when a session expires on timer or during listTunnelSessions', async () => {
-    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
-    const auth = createTunnelAuth();
-    auth.setActiveTunnel({ tunnelId: 'tunnel-exp', publicUrl: 'https://tunnel.example.com' });
-    const bootstrap = auth.issueBootstrapToken({ ttlMs: 10_000 });
-    const res = response();
-    auth.exchangeBootstrapToken({ req: request(), res, token: bootstrap.token, sessionTtlMs: 30 });
-    const cookie = String(res.setHeader.mock.calls[0][1]).split(';')[0];
+    vi.useFakeTimers();
+    try {
+      const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+      const auth = createTunnelAuth();
+      auth.setActiveTunnel({ tunnelId: 'tunnel-exp', publicUrl: 'https://tunnel.example.com' });
+      const bootstrap = auth.issueBootstrapToken({ ttlMs: 10_000 });
+      const res = response();
+      auth.exchangeBootstrapToken({ req: request(), res, token: bootstrap.token, sessionTtlMs: 30 });
+      const cookie = String(res.setHeader.mock.calls[0][1]).split(';')[0];
 
-    const timerClosed = [];
-    auth.bindTunnelSession(request(cookie), () => timerClosed.push('timer'));
-    await new Promise((resolve) => setTimeout(resolve, 40));
-    now.mockReturnValue(1_000_040);
-    await new Promise((resolve) => setTimeout(resolve, 40));
-    expect(timerClosed).toEqual(['timer']);
+      const timerClosed = [];
+      auth.bindTunnelSession(request(cookie), () => timerClosed.push('timer'));
+      now.mockReturnValue(1_000_040);
+      await vi.advanceTimersByTimeAsync(40);
+      expect(timerClosed).toEqual(['timer']);
 
-    const bootstrap2 = auth.issueBootstrapToken({ ttlMs: 10_000 });
-    const res2 = response();
-    auth.exchangeBootstrapToken({ req: request(), res: res2, token: bootstrap2.token, sessionTtlMs: 60_000 });
-    const cookie2 = String(res2.setHeader.mock.calls[0][1]).split(';')[0];
-    const listClosed = [];
-    auth.bindTunnelSession(request(cookie2), () => listClosed.push('list'));
-    now.mockReturnValue(1_065_040);
-    auth.listTunnelSessions();
-    expect(listClosed).toEqual(['list']);
+      const bootstrap2 = auth.issueBootstrapToken({ ttlMs: 10_000 });
+      const res2 = response();
+      auth.exchangeBootstrapToken({ req: request(), res: res2, token: bootstrap2.token, sessionTtlMs: 60_000 });
+      const cookie2 = String(res2.setHeader.mock.calls[0][1]).split(';')[0];
+      const listClosed = [];
+      auth.bindTunnelSession(request(cookie2), () => listClosed.push('list'));
+      now.mockReturnValue(1_065_040);
+      auth.listTunnelSessions();
+      expect(listClosed).toEqual(['list']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

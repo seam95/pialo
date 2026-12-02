@@ -93,7 +93,12 @@ export const createWebSocketProxyAgent = (url: string, env: NodeJS.ProcessEnv = 
   const targetPort = target.port || (secure ? '443' : '80');
   const agent = secure ? new https.Agent({ keepAlive: false }) : new http.Agent({ keepAlive: false });
   const proxyTransport = proxy.protocol === 'https:' ? https : http;
-  const headers: Record<string, string> = { host: `${target.hostname}:${targetPort}` };
+  interface ProxyConnectHeaders {
+    host: string;
+    'proxy-authorization'?: string;
+    [header: string]: string | undefined;
+  }
+  const headers: ProxyConnectHeaders = { host: `${target.hostname}:${targetPort}` };
   if (proxy.username || proxy.password) {
     const user = decodeURIComponent(proxy.username);
     const pass = decodeURIComponent(proxy.password);

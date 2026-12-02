@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from 'bun:test';
+import { afterAll, expect, spyOn, test } from 'bun:test';
 import { Window } from 'happy-dom';
 
 import { withAbortDeadline } from './timing/withAbortDeadline';
@@ -124,15 +124,14 @@ test('preparing export fonts resolves to the active rules within the deadline', 
 });
 
 test('prepareExportFontCss inlines fetched font assets as data URIs and caches repeated URLs', async () => {
-  const originalFetch = globalThis.fetch;
   let fetchCalls = 0;
-  globalThis.fetch = (async () => {
+  const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async () => {
     fetchCalls += 1;
     return new Response(Uint8Array.from([119, 79, 70, 50]), {
       status: 200,
       headers: { 'content-type': 'font/woff2' },
     });
-  }) as unknown as typeof fetch;
+  });
 
   const style = document.createElement('style');
   style.textContent = '@font-face { font-family: "Cached Export"; src: url(https://cdn.test/cached-export.woff2); }';
@@ -148,7 +147,7 @@ test('prepareExportFontCss inlines fetched font assets as data URIs and caches r
     expect(second).toBe(first);
     expect(fetchCalls).toBe(1);
   } finally {
-    globalThis.fetch = originalFetch;
+    fetchSpy.mockRestore();
     root.remove();
     style.remove();
   }

@@ -237,7 +237,11 @@ describe('NewWorktreeBranchPicker desktop dropdown', () => {
       expect(observerCallback).not.toBeNull();
 
       await act(async () => {
-        observerCallback!([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+        // SAFETY: IntersectionObserverCallback in NewWorktreeBranchPicker only reads entry.isIntersecting.
+        const entry = { isIntersecting: true } as IntersectionObserverEntry;
+        // SAFETY: NewWorktreeBranchPicker's observer callback ignores the second observer parameter.
+        const observer = {} as IntersectionObserver;
+        observerCallback!([entry], observer);
       });
 
       expect(document.querySelectorAll('[data-slot="command-item"]').length).toBe(260);

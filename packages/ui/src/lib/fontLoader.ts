@@ -1,5 +1,6 @@
 import { CODE_FONT_OPTION_MAP, UI_FONT_OPTION_MAP, type FontFaceSource, type MonoFontOption, type UiFontOption } from '@/lib/fontOptions';
-import { withAbortDeadline } from '@/lib/timing/withAbortDeadline';
+import { runtimeFetch } from '@/lib/runtime-fetch';
+import { createTimedAbortController, withAbortDeadline } from '@/lib/timing/withAbortDeadline';
 
 const loadedFaces = new Set<string>();
 const pendingFaces = new Map<string, Promise<void>>();
@@ -133,9 +134,8 @@ async function inlineFontAssetUrl(rawUrl: string, baseUrl: string, signal?: Abor
   }
   const cached = inlinedFontUrlCache.get(resolved);
   if (cached) return cached;
-  if (typeof fetch !== 'function') return null;
   try {
-    const response = await fetch(resolved, { signal });
+    const response = await runtimeFetch(resolved, { signal });
     if (!response.ok) return null;
     const buffer = await response.arrayBuffer();
     if (buffer.byteLength === 0) return null;
@@ -234,20 +234,15 @@ export async function prepareExportFontCss(
   root: Element,
   { timeoutMs = MESSAGE_IMAGE_EXPORT_FONT_TIMEOUT_MS, signal }: { timeoutMs?: number; signal?: AbortSignal } = {},
 ): Promise<string> {
-  const fetchController = new AbortController();
-  const onAbort = () => fetchController.abort();
-  signal?.addEventListener('abort', onAbort, { once: true });
   const fetchTimeoutMs = Number.isFinite(timeoutMs) && timeoutMs > 0
     ? Math.max(50, Math.floor(timeoutMs * 0.7))
     : null;
-  const timeoutId = fetchTimeoutMs !== null
-    ? setTimeout(() => fetchController.abort(), fetchTimeoutMs)
-    : null;
+  const timedFetch = createTimedAbortController(fetchTimeoutMs, signal);
   try {
     const outcome = await withAbortDeadline(
       waitForWebFonts().then(async () => {
         const entries = collectActiveWebFontRuleEntries(root);
-        const inlined = await Promise.all(entries.map((entry) => inlineRuleFontUrls(entry, fetchController.signal)));
+        const inlined = await Promise.all(entries.map((entry) => inlineRuleFontUrls(entry, timedFetch.signal)));
         return inlined.join('\n');
       }),
       '',
@@ -255,7 +250,6 @@ export async function prepareExportFontCss(
     );
     return outcome.status === 'aborted' ? '' : outcome.value;
   } finally {
-    if (timeoutId !== null) clearTimeout(timeoutId);
-    signal?.removeEventListener('abort', onAbort);
+    timedFetch.dispose();
   }
 }

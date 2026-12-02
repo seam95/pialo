@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import {
   buildRuntimeAuthHeaders,
   clearRuntimeAuthCredentialProvider,
@@ -87,9 +87,16 @@ describe('runtime auth headers', () => {
   });
 
   test('sends runtime extra headers when minting URL auth tokens', async () => {
-    const previousFetch = globalThis.fetch;
     let seenUrl = '';
     let seenHeaders = new Headers();
+    const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      seenUrl = String(input);
+      seenHeaders = new Headers(init?.headers);
+      return new Response(JSON.stringify({ token: 'url-token', expiresAt: Date.now() + 60_000 }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
     try {
       clearRuntimeUrlAuthToken();
       setRuntimeBearerToken('runtime-token');
@@ -97,14 +104,6 @@ describe('runtime auth headers', () => {
         'CF-Access-Client-Id': 'client-id',
         Authorization: 'Bearer proxy-token',
       });
-      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-        seenUrl = String(input);
-        seenHeaders = new Headers(init?.headers);
-        return new Response(JSON.stringify({ token: 'url-token', expiresAt: Date.now() + 60_000 }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        });
-      }) as typeof fetch;
 
       const token = await refreshRuntimeUrlAuthToken('https://runtime.example');
 
@@ -113,7 +112,7 @@ describe('runtime auth headers', () => {
       expect(seenHeaders.get('CF-Access-Client-Id')).toBe('client-id');
       expect(seenHeaders.get('Authorization')).toBe('Bearer runtime-token');
     } finally {
-      globalThis.fetch = previousFetch;
+      fetchSpy.mockRestore();
       clearRuntimeUrlAuthToken();
       setRuntimeExtraHeaders(null);
       clearRuntimeAuthCredentialProvider();
@@ -121,19 +120,18 @@ describe('runtime auth headers', () => {
   });
 
   test('does not remint URL auth token when setting equivalent empty runtime headers', async () => {
-    const previousFetch = globalThis.fetch;
     let fetchCount = 0;
+    const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      fetchCount += 1;
+      return new Response(JSON.stringify({ token: `url-token-${fetchCount}`, expiresAt: Date.now() + 60_000 }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
     try {
       clearRuntimeUrlAuthToken();
       setRuntimeBearerToken('runtime-token');
       setRuntimeExtraHeaders(null);
-      globalThis.fetch = (async () => {
-        fetchCount += 1;
-        return new Response(JSON.stringify({ token: `url-token-${fetchCount}`, expiresAt: Date.now() + 60_000 }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        });
-      }) as typeof fetch;
 
       const firstToken = await refreshRuntimeUrlAuthToken('https://runtime.example');
       setRuntimeExtraHeaders({});
@@ -143,7 +141,7 @@ describe('runtime auth headers', () => {
       expect(secondToken).toBe('url-token-1');
       expect(fetchCount).toBe(1);
     } finally {
-      globalThis.fetch = previousFetch;
+      fetchSpy.mockRestore();
       clearRuntimeUrlAuthToken();
       setRuntimeExtraHeaders(null);
       clearRuntimeAuthCredentialProvider();
@@ -175,15 +173,14 @@ describe('runtime auth headers', () => {
   });
 
   test('never reuses a local URL token for another origin', async () => {
-    const previousFetch = globalThis.fetch;
     let fetchCount = 0;
+    const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      fetchCount += 1;
+      const origin = new URL(String(input)).origin;
+      return Response.json({ token: `${origin}-token`, expiresAt: Date.now() + 60_000 });
+    });
     try {
       clearRuntimeUrlAuthToken();
-      globalThis.fetch = (async (input: RequestInfo | URL) => {
-        fetchCount += 1;
-        const origin = new URL(String(input)).origin;
-        return Response.json({ token: `${origin}-token`, expiresAt: Date.now() + 60_000 });
-      }) as typeof fetch;
 
       const a = await refreshLocalRuntimeUrlAuthToken('http://127.0.0.1:3001');
       const b = await refreshLocalRuntimeUrlAuthToken('http://127.0.0.1:3002');
@@ -194,21 +191,20 @@ describe('runtime auth headers', () => {
       expect(getLocalRuntimeUrlAuthTokenSync('http://127.0.0.1:3002')).toBe(b);
       expect(fetchCount).toBe(2);
     } finally {
-      globalThis.fetch = previousFetch;
+      fetchSpy.mockRestore();
       clearRuntimeUrlAuthToken();
     }
   });
 
   test('rejects a local mint that completes after switching origins', async () => {
-    const previousFetch = globalThis.fetch;
     let resolveA!: (response: Response) => void;
+    const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const origin = new URL(String(input)).origin;
+      if (origin.endsWith(':3001')) return new Promise<Response>((resolve) => { resolveA = resolve; });
+      return Promise.resolve(Response.json({ token: 'token-b', expiresAt: Date.now() + 60_000 }));
+    });
     try {
       clearRuntimeUrlAuthToken();
-      globalThis.fetch = ((input: RequestInfo | URL) => {
-        const origin = new URL(String(input)).origin;
-        if (origin.endsWith(':3001')) return new Promise<Response>((resolve) => { resolveA = resolve; });
-        return Promise.resolve(Response.json({ token: 'token-b', expiresAt: Date.now() + 60_000 }));
-      }) as typeof fetch;
 
       const requestA = refreshLocalRuntimeUrlAuthToken('http://127.0.0.1:3001');
       const tokenB = await refreshLocalRuntimeUrlAuthToken('http://127.0.0.1:3002');
@@ -218,16 +214,20 @@ describe('runtime auth headers', () => {
       await expect(requestA).rejects.toThrow('stale');
       expect(getLocalRuntimeUrlAuthTokenSync('http://127.0.0.1:3002')).toBe('token-b');
     } finally {
-      globalThis.fetch = previousFetch;
+      fetchSpy.mockRestore();
       clearRuntimeUrlAuthToken();
     }
   });
 
   test('probes GET /auth/session asynchronously for HttpOnly tunnel sessions', async () => {
-    const previousFetch = globalThis.fetch;
     const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
     let seenUrl = '';
     let seenInit: RequestInit | undefined;
+    const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      seenUrl = String(input);
+      seenInit = init;
+      return Response.json({ authenticated: true, scope: 'tunnel' });
+    });
     try {
       clearRuntimeAuthCredentialProvider();
       setRuntimeExtraHeaders(null);
@@ -235,11 +235,6 @@ describe('runtime auth headers', () => {
         configurable: true,
         value: { location: { protocol: 'https:', href: 'https://tunnel.example/app', origin: 'https://tunnel.example' } },
       });
-      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-        seenUrl = String(input);
-        seenInit = init;
-        return Response.json({ authenticated: true, scope: 'tunnel' });
-      }) as typeof fetch;
 
       expect(await hasSameOriginTunnelSession('https://tunnel.example')).toBe(true);
       expect(seenUrl).toBe('https://tunnel.example/auth/session');
@@ -248,14 +243,14 @@ describe('runtime auth headers', () => {
       expect(seenInit?.redirect).toBe('error');
 
       // Rejects non-tunnel scope or when bearer credentials are active.
-      globalThis.fetch = (async () => Response.json({ authenticated: true, scope: 'ui' })) as typeof fetch;
+      fetchSpy.mockImplementation(async () => Response.json({ authenticated: true, scope: 'ui' }));
       expect(await hasSameOriginTunnelSession('https://tunnel.example')).toBe(false);
 
       setRuntimeBearerToken('pl_client_token');
-      globalThis.fetch = (async () => Response.json({ authenticated: true, scope: 'tunnel' })) as typeof fetch;
+      fetchSpy.mockImplementation(async () => Response.json({ authenticated: true, scope: 'tunnel' }));
       expect(await hasSameOriginTunnelSession('https://tunnel.example')).toBe(false);
     } finally {
-      globalThis.fetch = previousFetch;
+      fetchSpy.mockRestore();
       clearRuntimeAuthCredentialProvider();
       setRuntimeExtraHeaders(null);
       if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);

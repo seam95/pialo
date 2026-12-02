@@ -23,6 +23,16 @@ let runtimeAuthGeneration = 0;
 
 const URL_AUTH_REFRESH_SKEW_MS = 10_000;
 
+const tunnelSessionPayloadSchema = z.object({
+  authenticated: z.boolean().optional(),
+  scope: z.string().optional(),
+});
+
+const localUrlAuthPayloadSchema = z.object({
+  token: z.string().optional(),
+  expiresAt: z.number().optional(),
+});
+
 export const hasSameOriginTunnelSession = async (apiBaseUrl?: string | null): Promise<boolean> => {
   if (typeof window === 'undefined' || typeof fetch !== 'function') return false;
   if (!/^https?:$/.test(window.location?.protocol ?? '')) return false;
@@ -50,24 +60,27 @@ export const hasSameOriginTunnelSession = async (apiBaseUrl?: string | null): Pr
       cache: 'no-store',
     });
     if (!response.ok || generation !== runtimeAuthGeneration) return false;
-    const payload = await response.json().catch(() => null) as { authenticated?: unknown; scope?: unknown } | null;
+    const raw: unknown = await response.json().catch(() => null);
     if (generation !== runtimeAuthGeneration) return false;
-    return payload?.authenticated === true && payload?.scope === 'tunnel';
+    const parsed = tunnelSessionPayloadSchema.safeParse(raw);
+    return parsed.success && parsed.data.authenticated === true && parsed.data.scope === 'tunnel';
   } catch {
     return false;
   }
 };
 
+type RuntimeExtraHeaders = Record<string, string>;
+
 const isReservedRuntimeExtraHeaderName = (name: string): boolean => name.toLowerCase() === 'authorization';
 
-const sanitizeRuntimeExtraHeaders = (headers: Record<string, string> | null | undefined): Record<string, string> => {
-  const next: Record<string, string> = {};
+const sanitizeRuntimeExtraHeaders = (headers: RuntimeExtraHeaders | null | undefined): RuntimeExtraHeaders => {
+  const entries: Array<[string, string]> = [];
   for (const [key, value] of Object.entries(headers || {})) {
     const name = key.trim();
     const headerValue = value.trim();
-    if (name && headerValue && !isReservedRuntimeExtraHeaderName(name)) next[name] = headerValue;
+    if (name && headerValue && !isReservedRuntimeExtraHeaderName(name)) entries.push([name, headerValue]);
   }
-  return next;
+  return Object.fromEntries(entries);
 };
 
 const runtimeExtraHeadersEqual = (left: Record<string, string>, right: Record<string, string>): boolean => {
@@ -83,12 +96,14 @@ const normalizeBearerToken = (token: string | null | undefined): string => {
 
 const readInjectedBearerToken = (): string => {
   if (typeof window === 'undefined') return '';
+  // SAFETY: window hosts optional server-injected runtime globals in pre-rendered HTML.
   const injected = (window as typeof window & { __PIALO_CLIENT_TOKEN__?: string }).__PIALO_CLIENT_TOKEN__;
   return normalizeBearerToken(injected);
 };
 
 const readInjectedApiBaseUrl = (): string => {
   if (typeof window === 'undefined') return '';
+  // SAFETY: window hosts optional server-injected runtime globals in pre-rendered HTML.
   const injected = (window as typeof window & { __PIALO_API_BASE_URL__?: string }).__PIALO_API_BASE_URL__;
   return typeof injected === 'string' ? injected.trim() : '';
 };
@@ -160,10 +175,11 @@ export const setRuntimeExtraHeaders = (headers: Record<string, string> | null | 
   resetRuntimeAuthGeneration();
 };
 
-export const getRuntimeExtraHeadersSync = (): Record<string, string> => {
+export const getRuntimeExtraHeadersSync = (): RuntimeExtraHeaders => {
   if (Object.keys(runtimeExtraHeaders).length > 0) return runtimeExtraHeaders;
   if (typeof window === 'undefined') return {};
-  const injected = (window as typeof window & { __PIALO_RUNTIME_HEADERS__?: Record<string, string> }).__PIALO_RUNTIME_HEADERS__;
+  // SAFETY: window hosts optional server-injected runtime globals in pre-rendered HTML.
+  const injected = (window as typeof window & { __PIALO_RUNTIME_HEADERS__?: RuntimeExtraHeaders }).__PIALO_RUNTIME_HEADERS__;
   return injected && typeof injected === 'object' ? sanitizeRuntimeExtraHeaders(injected) : {};
 };
 
@@ -323,9 +339,10 @@ const mintLocalRuntimeUrlAuthToken = (localOrigin: string): Promise<string> => {
       }
       throw new Error(`Failed to mint local runtime URL auth token (${response.status})`);
     }
-    const payload = await response.json().catch(() => null) as { token?: unknown; expiresAt?: unknown } | null;
-    const token = typeof payload?.token === 'string' ? payload.token.trim() : '';
-    const expiresAt = typeof payload?.expiresAt === 'number' ? payload.expiresAt : 0;
+    const raw: unknown = await response.json().catch(() => null);
+    const parsed = localUrlAuthPayloadSchema.safeParse(raw);
+    const token = parsed.success && typeof parsed.data.token === 'string' ? parsed.data.token.trim() : '';
+    const expiresAt = parsed.success && typeof parsed.data.expiresAt === 'number' ? parsed.data.expiresAt : 0;
     if (!token || !Number.isFinite(expiresAt)) {
       throw new Error('Local runtime URL auth token response was invalid');
     }

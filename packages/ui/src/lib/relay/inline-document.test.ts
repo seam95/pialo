@@ -6,9 +6,10 @@ const PAGE_URL = 'https://server.test/api/fs/preview/grant-1/site/index.html';
 
 const bytesResponse = (body: string, type: string) => new Response(body, { headers: { 'content-type': type } });
 
-const createFetcher = (responses: Record<string, Response>, seen: string[] = []) => async (url: string, _signal: AbortSignal) => {
+const createFetcher = (responses: ReadonlyMap<string, Response> | Record<string, Response>, seen: string[] = []) => async (url: string, _signal: AbortSignal) => {
   seen.push(url);
-  return responses[url] ?? bytesResponse('missing', 'text/plain');
+  if (responses instanceof Map) return responses.get(url) ?? bytesResponse('missing', 'text/plain');
+  return (responses as Record<string, Response>)[url] ?? bytesResponse('missing', 'text/plain');
 };
 
 describe('inline relay html preview', () => {
@@ -61,13 +62,13 @@ describe('inline relay html preview', () => {
   test('supports relative page URLs, skips anchor hrefs and <header>, and leaves oversized resources un-inlined', async () => {
     const page = '<header>Banner</header><a href="other.html">Next</a><img src="ok.png"><img src="huge.bin">';
     const seen: string[] = [];
-    const responses: Record<string, Response> = {
-      '/api/fs/preview/grant-1/site/index.html?inline=1': bytesResponse(page, 'text/html'),
-      '/api/fs/preview/grant-1/site/ok.png?inline=1': bytesResponse('ok', 'image/png'),
-      '/api/fs/preview/grant-1/site/huge.bin?inline=1': new Response('x', {
+    const responses = new Map<string, Response>([
+      ['/api/fs/preview/grant-1/site/index.html?inline=1', bytesResponse(page, 'text/html')],
+      ['/api/fs/preview/grant-1/site/ok.png?inline=1', bytesResponse('ok', 'image/png')],
+      ['/api/fs/preview/grant-1/site/huge.bin?inline=1', new Response('x', {
         headers: { 'content-type': 'application/octet-stream', 'content-length': String(10 * 1024 * 1024) },
-      }),
-    };
+      })],
+    ]);
 
     const html = await inlineRelayHtmlDocument({
       pageUrl: '/api/fs/preview/grant-1/site/index.html',

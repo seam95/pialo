@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import type { EditorView } from '@codemirror/view';
 import { EditorState, EditorSelection } from '@codemirror/state';
 
 import {
@@ -83,25 +84,35 @@ describe('wordUnitDeletion', () => {
 });
 
 describe('wordUnitAtCoords', () => {
+    type MinimalWordView = {
+        state: EditorState;
+        posAtCoords: (coords: { x: number; y: number }) => number | null;
+        coordsAtPos: (pos: number) => { left: number; right: number; top: number; bottom: number } | null;
+    };
+
+    const toEditorView = (view: MinimalWordView): EditorView => {
+        // SAFETY: wordUnitAtCoords only accesses state, posAtCoords, and coordsAtPos on EditorView.
+        return view as never;
+    };
     test('returns null when coordinates were measured and click x is outside all units', () => {
         const state = stateAt('世界', 1);
-        const mockView = {
+        const mockView = toEditorView({
             state,
             posAtCoords: () => 1,
             coordsAtPos: (pos: number) => ({ left: pos * 10, right: pos * 10 + 10, top: 0, bottom: 10 }),
-        };
-        expect(wordUnitAtCoords(mockView as never, 15, 5)).toEqual({ from: 1, to: 2 });
-        expect(wordUnitAtCoords(mockView as never, 120, 5)).toBeNull();
+        });
+        expect(wordUnitAtCoords(mockView, 15, 5)).toEqual({ from: 1, to: 2 });
+        expect(wordUnitAtCoords(mockView, 120, 5)).toBeNull();
     });
 
     test('falls back to first adjacent unit only when no coordinates can be measured', () => {
         const state = stateAt('世界', 1);
-        const mockView = {
+        const mockView = toEditorView({
             state,
             posAtCoords: () => 1,
             coordsAtPos: () => null,
-        };
-        expect(wordUnitAtCoords(mockView as never, 120, 5)).toEqual({ from: 1, to: 2 });
+        });
+        expect(wordUnitAtCoords(mockView, 120, 5)).toEqual({ from: 1, to: 2 });
     });
 });
 
