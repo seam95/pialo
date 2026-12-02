@@ -178,7 +178,6 @@ export const PluginsWorkbench: React.FC<PluginsWorkbenchProps> = ({ directory, s
             </Button>
             <Button
               size="sm"
-              variant="outline"
               data-settings-item={scope === 'user' ? 'plugins.install' : undefined}
               disabled={!canInstall}
               onClick={openInstall}

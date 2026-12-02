@@ -1,5 +1,6 @@
 import { SUBAGENTS_PLUGIN_ID, SUBSESSIONS_PLUGIN_ID, TOOL_SEARCH_PLUGIN_ID } from '@pialo/contracts';
 
+import type { IconName } from '@/components/icon/icons';
 import { matchesCapabilityQuery } from '@/components/sections/shared/capabilityQuery';
 import type { I18nKey, I18nParams } from '@/lib/i18n';
 
@@ -9,6 +10,7 @@ export type BuiltinPluginId = CatalogPluginId | 'codemode' | InstancePluginId;
 
 interface BuiltinPluginBase {
   readonly id: BuiltinPluginId;
+  readonly icon: IconName;
   readonly tools: readonly string[];
   readonly searchKeys?: readonly I18nKey[];
 }
@@ -23,12 +25,14 @@ export const BUILTIN_PLUGINS: readonly BuiltinPluginDefinition[] = [
     kind: 'catalog',
     id: 'subagents',
     catalogId: 'subagents',
+    icon: 'robot-2',
     tools: ['Agent', 'subagent_result', 'subagent_send', 'subagent_list', 'subagent_stop'],
   },
   {
     kind: 'catalog',
     id: 'subsessions',
     catalogId: 'subsessions',
+    icon: 'chat-3',
     tools: ['start_session', 'hand_off_to_session', 'dismiss_task', 'session_list', 'session_info', 'session_read', 'session_search', 'session_send'],
     searchKeys: [
       'settings.plugins.subsessions.newTaskPrompt.title',
@@ -37,12 +41,12 @@ export const BUILTIN_PLUGINS: readonly BuiltinPluginDefinition[] = [
       'settings.plugins.subsessions.newTaskPrompt.newSession',
     ],
   },
-  { kind: 'codemode', id: 'codemode', tools: ['codemode'] },
-  { kind: 'catalog', id: 'toolSearch', catalogId: 'toolSearch', tools: ['tool_search'] },
-  { kind: 'instance', id: 'todos', instanceId: 'todos', tools: ['TodoWrite'] },
-  { kind: 'instance', id: 'render', instanceId: 'render', tools: ['pialo_render'] },
-  { kind: 'instance', id: 'schedule', instanceId: 'schedule', tools: ['pialo_schedule'] },
-  { kind: 'instance', id: 'backgroundCommands', instanceId: 'backgroundCommands', tools: ['background_command'] },
+  { kind: 'codemode', id: 'codemode', icon: 'code-box', tools: ['codemode'] },
+  { kind: 'catalog', id: 'toolSearch', catalogId: 'toolSearch', icon: 'search', tools: ['tool_search'] },
+  { kind: 'instance', id: 'todos', instanceId: 'todos', icon: 'list-check-2', tools: ['TodoWrite'] },
+  { kind: 'instance', id: 'render', instanceId: 'render', icon: 'panel-card', tools: ['pialo_render'] },
+  { kind: 'instance', id: 'schedule', instanceId: 'schedule', icon: 'calendar-schedule', tools: ['pialo_schedule'] },
+  { kind: 'instance', id: 'backgroundCommands', instanceId: 'backgroundCommands', icon: 'terminal-box', tools: ['background_command'] },
 ];
 
 export const CATALOG_PLUGIN_IDS = {

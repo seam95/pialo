@@ -195,12 +195,18 @@ component.
   through `packages.setResourceEnabled`; Code Mode goes through
   `usePiSettingsStore.update`, which writes `~/.pi/agent/settings.json`; the
   Pialo tool switches write `useUIStore` and autosave. The three
-  catalog-driven switches are disabled while their catalog entry is missing,
-  and show no state pill until the host answers.
+  catalog-driven switches are disabled while their catalog entry is missing.
+  Built-in cards render in a two-column `@2xl` grid with a leading icon tile
+  and show status pills only for non-steady states (`saving`, `applying`,
+  `failed`, `loading`), leaving steady on/off state to the switch itself.
+  Single-tool built-in cards display the tool identifier inline, while
+  multi-tool cards keep the tool list collapsed behind a count toggle so the
+  grid stays compact.
 - A plugin's own setting lives inside its card. Subsessions embeds
-  `subsessionNewTaskPrompt` and disables it while the plugin is off; subagents
-  link to the Roles page. Code Mode shows the store's error and a retry while
-  its settings are unreadable, and never blocks the other cards.
+  `subsessionNewTaskPrompt` in the card footer and disables it while the plugin
+  is off; subagents link to the Roles page from the card footer. Code Mode
+  shows the store's error and a retry while its settings are unreadable, and
+  never blocks the other cards.
 - Packages group as Enabled and Disabled together with local plugins. A
   package claims the extensions whose `packageSource` and scope match it, so
   one package installed twice never claims the other scope's files; without

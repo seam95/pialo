@@ -374,7 +374,7 @@ describe('PluginsPage', () => {
     await settle();
 
     expect(container.textContent).toContain('Failed');
-    expect(container.textContent).toContain('Off');
+    expect(switchFor(container, 'Enable session management').getAttribute('aria-checked')).toBe('false');
     for (const option of ['Ask me', 'Keep it here', 'Start a new session']) {
       expect(isDisabled(button(container, option))).toBe(true);
     }
@@ -414,6 +414,26 @@ describe('PluginsPage', () => {
     await act(async () => { switchFor(container, 'Enable tool search').click(); });
     await settle();
     expect(client.setResourceEnabled).toHaveBeenCalledTimes(1);
+  });
+
+  test('expands and collapses the tool list on multi-tool built-in plugins', async () => {
+    await setup({ directory: null, catalog: builtinCatalog() });
+    const container = await render();
+    await settle();
+
+    const subagentsCard = container.querySelector('[data-settings-item="plugins.subagents"]');
+    expect(subagentsCard).not.toBeNull();
+    expect(subagentsCard?.textContent).not.toContain('subagent_result');
+
+    const toolsButton = button(subagentsCard!, '5 tools');
+    expect(toolsButton.getAttribute('aria-expanded')).toBe('false');
+    await act(async () => { toolsButton.click(); });
+    expect(toolsButton.getAttribute('aria-expanded')).toBe('true');
+    expect(subagentsCard?.textContent).toContain('subagent_result');
+
+    await act(async () => { toolsButton.click(); });
+    expect(toolsButton.getAttribute('aria-expanded')).toBe('false');
+    expect(subagentsCard?.textContent).not.toContain('subagent_result');
   });
 
   test('opens agent roles from the built-in cards', async () => {
@@ -564,9 +584,9 @@ describe('PluginsPage', () => {
     const container = await render();
     await settle();
 
-    expect(container.textContent).toContain('On');
     const toggle = container.querySelector<HTMLButtonElement>('[aria-label="Enable subagents"]');
     if (!toggle) throw new Error('Missing subagents switch');
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
     await act(async () => { toggle.click(); });
     await settle();
 
@@ -576,7 +596,7 @@ describe('PluginsPage', () => {
       directory: null,
       enabled: false,
     });
-    expect(container.textContent).toContain('Off');
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
   });
 
   test('toggles the built-in subsessions plugin independently', async () => {
@@ -635,9 +655,10 @@ describe('PluginsPage', () => {
     expect(container.textContent).toContain('Applying');
     client.listPackages.mockResolvedValue(catalogOf([], [{ ...subagents, activationState: 'disabled' }]));
     await act(async () => { publish?.({ channel: 'catalog.changed', data: { scope: 'global', directory: null } }); });
-    expect(container.textContent).toContain('Off');
+    expect(container.textContent).not.toContain('Applying');
     const toggle = container.querySelector<HTMLButtonElement>('[aria-label="Enable subagents"]');
     expect(toggle).not.toBeNull();
+    expect(toggle?.getAttribute('aria-checked')).toBe('false');
     expect(toggle?.matches('[disabled], [aria-disabled="true"], [data-disabled]')).toBe(false);
   });
 
@@ -646,9 +667,10 @@ describe('PluginsPage', () => {
     const client = await setup({ directory: null, catalog: catalogOf([], [subagents]) });
     client.setResourceEnabled.mockResolvedValue(catalogOf([], [{ ...subagents, activationState: 'disabled' }]));
     const container = await render();
+    expect(container.textContent).toContain('Failed');
     await act(async () => { button(container, 'Retry').click(); });
     expect(client.setResourceEnabled.mock.calls[0]?.[0]).toMatchObject({ enabled: false, scope: 'user' });
-    expect(container.textContent).toContain('Off');
+    expect(container.textContent).not.toContain('Failed');
   });
 
   test('surfaces user install failures and extension errors at the top and ignores project failures', async () => {

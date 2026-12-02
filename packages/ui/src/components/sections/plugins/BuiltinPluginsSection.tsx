@@ -1,12 +1,13 @@
 import React from 'react';
 import type { ActivationState, WireExtensionEntry } from '@pialo/contracts';
+import { useShallow } from 'zustand/react/shallow';
 
+import { Icon } from '@/components/icon/Icon';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
-import { SettingsCardChip, SettingsCardPill } from '@/components/sections/shared/SettingsCards';
-import {
-  openGlobalCapabilitySettings,
-} from '@/components/sections/shared/capabilityTrustNavigation';
+import { CapabilityGroupHeader } from '@/components/sections/shared/CapabilityWorkbench';
+import { SettingsCardPill } from '@/components/sections/shared/SettingsCards';
+import { openGlobalCapabilitySettings } from '@/components/sections/shared/capabilityTrustNavigation';
 import {
   SettingsChipGroup,
   SettingsNewBadge,
@@ -14,7 +15,7 @@ import {
 } from '@/components/sections/shared/SettingsSection';
 import { usePiSettingsLoad } from '@/hooks/usePiSettingsLoad';
 import { useI18n } from '@/lib/i18n';
-import type { I18nKey } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
 import { usePiSettingsStore } from '@/stores/usePiSettingsStore';
 import { useUIStore } from '@/stores/useUIStore';
 import {
@@ -23,23 +24,9 @@ import {
   CATALOG_PLUGIN_IDS,
   matchingBuiltinPlugins,
   type BuiltinPluginDefinition,
+  type BuiltinPluginId,
   type CatalogPluginId,
 } from './builtinPlugins';
-import { useShallow } from 'zustand/react/shallow';
-
-const stateKeys = {
-  enabled: 'settings.plugins.builtin.state.enabled',
-  disabled: 'settings.plugins.builtin.state.disabled',
-  applying: 'settings.plugins.builtin.state.applying',
-  failed: 'settings.plugins.builtin.state.failed',
-} as const satisfies Record<ActivationState, I18nKey>;
-
-const stateTone = (state: ActivationState): 'success' | 'warning' | 'error' | 'neutral' => {
-  if (state === 'enabled') return 'success';
-  if (state === 'applying') return 'warning';
-  if (state === 'failed') return 'error';
-  return 'neutral';
-};
 
 interface SwitchState {
   checked: boolean;
@@ -63,6 +50,7 @@ export const BuiltinPluginsSection: React.FC<BuiltinPluginsSectionProps> = ({
 }) => {
   const { t } = useI18n();
   usePiSettingsLoad();
+  const [expandedTools, setExpandedTools] = React.useState<ReadonlySet<BuiltinPluginId>>(() => new Set());
   const piSettings = usePiSettingsStore((state) => state.settings);
   const piStatus = usePiSettingsStore((state) => state.status);
   const piSaving = usePiSettingsStore((state) => state.saving);
@@ -84,19 +72,31 @@ export const BuiltinPluginsSection: React.FC<BuiltinPluginsSectionProps> = ({
   const subsessionNewTaskPrompt = useUIStore((state) => state.subsessionNewTaskPrompt);
   const setSubsessionNewTaskPrompt = useUIStore((state) => state.setSubsessionNewTaskPrompt);
 
+  const toggleToolsExpanded = (id: BuiltinPluginId) => {
+    setExpandedTools((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
   const catalogSwitch = (catalogId: CatalogPluginId): SwitchState => {
     const entry = catalogDriven[catalogId];
     const busy = busyKey !== null;
     if (entry === null) return { checked: false, disabled: true, pill: null, retry: null };
     const state: ActivationState = entry.activationState ?? (entry.enabled === false ? 'disabled' : 'enabled');
-    const pill = (
-      <SettingsCardPill tone={stateTone(state)}>
-        {busyKey === `resource:${CATALOG_PLUGIN_IDS[catalogId]}` ? t('settings.common.actions.saving') : t(stateKeys[state])}
-      </SettingsCardPill>
-    );
+    const isSaving = busyKey === `resource:${CATALOG_PLUGIN_IDS[catalogId]}`;
+    const pill = isSaving ? (
+      <SettingsCardPill tone="warning">{t('settings.common.actions.saving')}</SettingsCardPill>
+    ) : state === 'applying' ? (
+      <SettingsCardPill tone="warning">{t('settings.plugins.builtin.state.applying')}</SettingsCardPill>
+    ) : state === 'failed' ? (
+      <SettingsCardPill tone="error">{t('settings.plugins.builtin.state.failed')}</SettingsCardPill>
+    ) : null;
     const retry = state === 'failed' ? (
       <Button
-        size="sm"
+        size="xs"
         variant="ghost"
         disabled={busy}
         onClick={() => void onSetResourceEnabled(CATALOG_PLUGIN_IDS[catalogId], entry.enabled ?? true, 'user')}
@@ -115,7 +115,7 @@ export const BuiltinPluginsSection: React.FC<BuiltinPluginsSectionProps> = ({
       disabled: unavailable || piSaving,
       pill: loading ? <SettingsCardPill tone="info">{t('settings.capability.state.loading')}</SettingsCardPill> : null,
       retry: unavailable ? (
-        <Button size="sm" variant="ghost" disabled={piStatus === 'loading'} onClick={() => void piLoad()}>
+        <Button size="xs" variant="ghost" disabled={piStatus === 'loading'} onClick={() => void piLoad()}>
           {t('settings.plugins.builtin.retry')}
         </Button>
       ) : null,
@@ -136,93 +136,132 @@ export const BuiltinPluginsSection: React.FC<BuiltinPluginsSectionProps> = ({
   };
 
   const subsessionsOff = catalogDriven.subsessions?.enabled === false;
+  const visiblePlugins = matchingBuiltinPlugins(query, t);
 
-  const renderEmbedded = (plugin: BuiltinPluginDefinition): React.ReactNode => {
-    if (plugin.kind === 'catalog' && plugin.catalogId === 'subagents') {
-      return (
-        <div className="border-t border-[var(--interactive-border)] pt-3">
-          <Button size="sm" variant="ghost" onClick={() => openGlobalCapabilitySettings('agents')}>
-            {t('settings.plugins.subagents.manage')}
-          </Button>
-        </div>
-      );
-    }
-    if (plugin.kind === 'catalog' && plugin.catalogId === 'subsessions') {
-      return (
-        <div
-          data-settings-item="plugins.subsessions.newTaskPrompt"
-          className={subsessionsOff
-            ? 'space-y-2 border-t border-[var(--interactive-border)] pt-3 opacity-60'
-            : 'space-y-2 border-t border-[var(--interactive-border)] pt-3'}
-        >
-          <div className="flex flex-col gap-2 @xl:flex-row @xl:items-center @xl:justify-between">
-            <div className="min-w-0 flex-1 space-y-1">
-              <div className="flex items-center gap-1.5">
-                <p className="typography-ui-label font-medium text-foreground">{t('settings.plugins.subsessions.newTaskPrompt.title')}</p>
-                <SettingsNewBadge items={['plugins.subsessions.newTaskPrompt']} />
-              </div>
-              <p className="typography-meta text-muted-foreground">{t('settings.plugins.subsessions.newTaskPrompt.description')}</p>
-            </div>
-            <SettingsChipGroup
-              value={subsessionNewTaskPrompt}
-              aria-label={t('settings.plugins.subsessions.newTaskPrompt.title')}
-              onChange={setSubsessionNewTaskPrompt}
-              options={[
-                { value: 'ask', label: t('settings.plugins.subsessions.newTaskPrompt.ask'), disabled: subsessionsOff },
-                { value: 'here', label: t('settings.plugins.subsessions.newTaskPrompt.here'), disabled: subsessionsOff },
-                { value: 'new_session', label: t('settings.plugins.subsessions.newTaskPrompt.newSession'), disabled: subsessionsOff },
-              ]}
-            />
-          </div>
-        </div>
-      );
-    }
-    if (plugin.kind === 'codemode' && piError !== null) {
-      return (
-        <div className="border-t border-[var(--interactive-border)] pt-3">
-          <p role="alert" className="typography-meta break-all text-[var(--status-error)]">{piError}</p>
-        </div>
-      );
-    }
-    return null;
-  };
+  const renderToolsToggle = (plugin: BuiltinPluginDefinition, expanded: boolean, flush: 'start' | 'end') => (
+    <Button
+      size="xs"
+      variant="ghost"
+      aria-expanded={expanded}
+      className={cn(
+        'font-normal text-muted-foreground hover:text-foreground',
+        flush === 'start' ? '-ms-1.5' : '-me-1.5',
+      )}
+      onClick={() => toggleToolsExpanded(plugin.id)}
+    >
+      <span>{t('settings.plugins.workbench.extensionTools', { count: plugin.tools.length })}</span>
+      <Icon
+        name="arrow-down-s"
+        className={cn('size-3.5 transition-transform duration-150', expanded && 'rotate-180')}
+      />
+    </Button>
+  );
 
   return (
-    <SettingsSection title={t('settings.plugins.builtin.section')} settingsItem="plugins.builtin">
-      <div className="space-y-2">
-        {matchingBuiltinPlugins(query, t).map((plugin) => {
+    <SettingsSection settingsItem="plugins.builtin" contentClassName="space-y-2.5">
+      <CapabilityGroupHeader label={t('settings.plugins.builtin.section')} count={visiblePlugins.length} />
+      <div className="grid grid-cols-1 gap-2 @2xl:grid-cols-2">
+        {visiblePlugins.map((plugin) => {
           const state = switchStateOf(plugin);
           const text = builtinPluginText(plugin, t);
           const settingsItem = builtinPluginSettingsItem(plugin.id);
+          const toolsExpanded = expandedTools.has(plugin.id);
+          const isSubagents = plugin.kind === 'catalog' && plugin.catalogId === 'subagents';
+          const isSubsessions = plugin.kind === 'catalog' && plugin.catalogId === 'subsessions';
+
           return (
-            <div key={plugin.id} data-settings-item={settingsItem} className="tr-tile space-y-3 rounded-lg px-3.5 py-3">
-              <div className="flex flex-col gap-3 @xl:flex-row @xl:items-center @xl:justify-between">
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="typography-ui-label font-medium text-foreground">{text.title}</span>
-                    <SettingsNewBadge items={[settingsItem]} />
-                    <SettingsCardChip>{t('settings.capability.filter.builtin')}</SettingsCardChip>
-                    {state.pill}
+            <div
+              key={plugin.id}
+              data-settings-item={settingsItem}
+              className="tr-tile flex flex-col justify-between gap-2.5 rounded-lg px-3.5 py-3"
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2.5">
+                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                    <span className="tr-tile-inset flex size-7 shrink-0 items-center justify-center rounded-md">
+                      <Icon name={plugin.icon} className="size-4 text-muted-foreground" />
+                    </span>
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                      <span className="truncate typography-ui-label font-medium text-foreground">{text.title}</span>
+                      <SettingsNewBadge items={[settingsItem]} />
+                      {state.pill}
+                    </div>
                   </div>
-                  <p className="typography-meta text-muted-foreground">{text.description}</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {plugin.tools.map((tool) => (
-                      <span key={tool} dir="ltr" className="font-mono"><SettingsCardChip>{tool}</SettingsCardChip></span>
-                    ))}
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {state.retry}
+                    <Switch
+                      size="sm"
+                      checked={state.checked}
+                      disabled={state.disabled}
+                      aria-label={text.enableAria}
+                      onCheckedChange={(checked: boolean) => toggle(plugin, checked)}
+                    />
                   </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-2 @xl:justify-end">
-                  {state.retry}
-                  <Switch
-                    size="sm"
-                    checked={state.checked}
-                    disabled={state.disabled}
-                    aria-label={text.enableAria}
-                    onCheckedChange={(checked: boolean) => toggle(plugin, checked)}
+                <p className="mt-2 typography-meta text-muted-foreground">{text.description}</p>
+                {toolsExpanded ? (
+                  <div
+                    dir="ltr"
+                    className="tr-tile-inset mt-2 rounded-md px-2.5 py-1.5 font-mono typography-micro break-words text-muted-foreground"
+                  >
+                    {plugin.tools.join(' · ')}
+                  </div>
+                ) : null}
+                {plugin.kind === 'codemode' && piError !== null ? (
+                  <p role="alert" className="mt-2 typography-meta break-all text-[var(--status-error)]">{piError}</p>
+                ) : null}
+              </div>
+
+              {isSubsessions ? (
+                <div
+                  data-settings-item="plugins.subsessions.newTaskPrompt"
+                  className={cn(
+                    'space-y-2 border-t border-edge-muted pt-2.5',
+                    subsessionsOff && 'opacity-60',
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <span className="truncate typography-micro font-medium text-foreground">
+                        {t('settings.plugins.subsessions.newTaskPrompt.title')}
+                      </span>
+                      <SettingsNewBadge items={['plugins.subsessions.newTaskPrompt']} />
+                    </div>
+                    {renderToolsToggle(plugin, toolsExpanded, 'end')}
+                  </div>
+                  <SettingsChipGroup
+                    value={subsessionNewTaskPrompt}
+                    aria-label={t('settings.plugins.subsessions.newTaskPrompt.title')}
+                    onChange={setSubsessionNewTaskPrompt}
+                    options={[
+                      { value: 'ask', label: t('settings.plugins.subsessions.newTaskPrompt.ask'), disabled: subsessionsOff },
+                      { value: 'here', label: t('settings.plugins.subsessions.newTaskPrompt.here'), disabled: subsessionsOff },
+                      { value: 'new_session', label: t('settings.plugins.subsessions.newTaskPrompt.newSession'), disabled: subsessionsOff },
+                    ]}
                   />
                 </div>
-              </div>
-              {renderEmbedded(plugin)}
+              ) : (
+                <div className="flex items-center justify-between gap-2 pt-0.5">
+                  {plugin.tools.length > 1 ? (
+                    renderToolsToggle(plugin, toolsExpanded, 'start')
+                  ) : (
+                    <span dir="ltr" className="truncate font-mono typography-micro text-muted-foreground">
+                      {plugin.tools[0]}
+                    </span>
+                  )}
+                  {isSubagents ? (
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      className="-me-1.5"
+                      onClick={() => openGlobalCapabilitySettings('agents')}
+                    >
+                      {t('settings.plugins.subagents.manage')}
+                      <Icon name="arrow-right-s" className="size-3.5" />
+                    </Button>
+                  ) : null}
+                </div>
+              )}
             </div>
           );
         })}
