@@ -414,7 +414,8 @@ that page.
 - 模型目录还在读取时不显示“模型不在目录中”，否则每次打开都会先闪一条并不成立的警告。
 - A package toggle reloads the directory catalog. The direct response is only
   used when no project is selected.
-- 设置页的每个滚动区都打开 `useScrollShadow`：主内容和 `background` 变体的侧栏传 `var(--background)`，`sidebar` 变体的设置侧栏传 `var(--sidebar)`。漏掉这个开关，内容在滚动边缘就是硬切的。
+- 设置页外壳的滚动区（主内容、设置侧栏和设置导航）都打开 `useScrollShadow`，表面色取它背后的实色：主内容和 `background` 变体传 `var(--background)`，`sidebar` 变体传 `var(--sidebar)`。`.tr-tile`、`.tr-tile-inset` 这种叠在实色上的混合表面不套背景色彩带，交给遮罩。漏掉开关或传错颜色，滚动边缘就是硬切或一条色差。
+- 无页头的设置页把保存状态放在滚动容器之外。色带位于滚动容器之上，粘在里面的状态会被顶部渐隐涂掉。
 
 ## Testing
 
@@ -449,7 +450,11 @@ writes and failure reporting. Project identity tests live beside
 
 ### 为什么设置页用色带渐隐而不是遮罩
 
-`ScrollShadow` 在不透明表面上画两条同色渐隐带，只有背后是玻璃的滚动区才用 `mask-image`。设置页的每个滚动区背后都是实色（`bg-background` 或 `bg-sidebar`），所以传 `scrollShadowSurface` 走色带。用遮罩会把滚动区自己的背景一起渐隐，并且只要它在屏幕上就占一张和滚动区等大的 GPU 纹理。色带的颜色必须和面板背景一致，否则边缘会露出一条色差。`SettingsSidebarLayout` 早先自己画过两条 4px 和 6px 的渐变条，高度和出现时机都和其他滚动区不同，现在由同一个开关负责。
+`ScrollShadow` 在不透明表面上画两条同色渐隐带，只有背后是玻璃的滚动区才用 `mask-image`。设置页外壳的滚动区背后都是实色（`bg-background` 或 `bg-sidebar`），所以传 `scrollShadowSurface` 走色带。用遮罩会把滚动区自己的背景一起渐隐，并且只要它在屏幕上就占一张和滚动区等大的 GPU 纹理。色带的颜色必须和面板背景一致，否则边缘会露出一条色差。`SettingsSidebarLayout` 早先自己画过两条 4px 和 6px 的渐变条，高度和出现时机都和其他滚动区不同，现在由同一个开关负责。
+
+### 为什么无页头的保存状态在滚动容器外面
+
+色带作为滚动容器的兄弟节点画在最上层，`isolation: isolate` 让它里面的 sticky 元素（包括保存中、保存失败提示）跟着内容一起渐隐。失败提示是用户唯一能看到的保存失败信号，被顶部色带抹掉就漏了。所以无页头时 `SettingsPageLayout` 把状态放进滚动容器外的浮层，位置和滚动前一致，滚动时不再移动。有页头的页面状态本来就在页头里，随内容滚走，不受影响。
 
 ### 密码和局域网设置的位置
 

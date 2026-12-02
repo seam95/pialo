@@ -1,56 +1,64 @@
 /**
  * Settings panes meet their scroll edges the way the rest of the app does: the
  * shared scroll shadow fades the content out, on the colour of the pane behind
- * it. A pane that leaves the switch off ends in a hard cut.
+ * it. A pane that leaves the switch off ends in a hard cut, and a save status
+ * left inside the scroller would be covered by the fade.
  */
 
 import { describe, expect, test } from 'bun:test';
+import { Window } from 'happy-dom';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+
+import { I18nProvider } from '@/lib/i18n';
 
 import { SettingsPageLayout } from './SettingsPageLayout';
 import { SettingsSidebarLayout } from './SettingsSidebarLayout';
 
-const bandSurfaces = (markup: string): string[] => {
-  const bands = markup.match(/<div[^>]*class="scroll-fade-band[^"]*"[^>]*>/g) ?? [];
-  return bands.map((band) => {
-    const style = band.match(/style="([^"]*)"/)?.[1] ?? '';
-    return style.match(/--scroll-fade-surface:\s*([^;"]+)/)?.[1] ?? '';
-  });
+const parse = (markup: string): HTMLElement => {
+  const window = new Window();
+  window.document.body.innerHTML = markup;
+  return window.document.body as unknown as HTMLElement;
 };
 
-const scroller = (markup: string): string => {
-  const start = markup.indexOf('data-scroll-shadow="true"');
-  expect(start).toBeGreaterThan(-1);
-  return markup.slice(markup.lastIndexOf('<', start), start + 200);
+const scrollEdges = (root: HTMLElement) => {
+  const scroller = root.querySelector('[data-scroll-shadow="true"]');
+  expect(scroller?.getAttribute('data-scroll-fade-bands')).toBe('true');
+  const surfaces = [...root.querySelectorAll('.scroll-fade-band')].map(
+    (band) => (band as HTMLElement).style.getPropertyValue('--scroll-fade-surface'),
+  );
+  return { scroller, surfaces };
 };
 
 describe('settings scroll edges', () => {
   test('a settings page fades its content out over the background', () => {
-    const markup = renderToStaticMarkup(
-      <SettingsPageLayout title="Plugins">
-        <div style={{ height: 4000 }} />
-      </SettingsPageLayout>,
-    );
+    const root = parse(renderToStaticMarkup(
+      <I18nProvider>
+        <SettingsPageLayout title="Plugins" namedBySidebar showSaveStatus>
+          <div />
+        </SettingsPageLayout>
+      </I18nProvider>,
+    ));
 
-    expect(scroller(markup)).toContain('data-scroll-fade-bands="true"');
-    expect(bandSurfaces(markup)).toEqual(['var(--background)', 'var(--background)']);
+    const { scroller, surfaces } = scrollEdges(root);
+    expect(surfaces).toEqual(['var(--background)', 'var(--background)']);
+    expect(scroller?.querySelector('[data-settings-save-overlay]')).toBeNull();
+    expect(root.querySelector('[data-settings-save-overlay]')).not.toBeNull();
   });
 
   test('a settings sidebar fades over the surface it sits on', () => {
-    const sidebar = renderToStaticMarkup(
+    const sidebar = parse(renderToStaticMarkup(
       <SettingsSidebarLayout>
-        <div style={{ height: 4000 }} />
+        <div />
       </SettingsSidebarLayout>,
-    );
-    const background = renderToStaticMarkup(
+    ));
+    const background = parse(renderToStaticMarkup(
       <SettingsSidebarLayout variant="background">
-        <div style={{ height: 4000 }} />
+        <div />
       </SettingsSidebarLayout>,
-    );
+    ));
 
-    expect(scroller(sidebar)).toContain('data-scroll-fade-bands="true"');
-    expect(bandSurfaces(sidebar)).toEqual(['var(--sidebar)', 'var(--sidebar)']);
-    expect(bandSurfaces(background)).toEqual(['var(--background)', 'var(--background)']);
+    expect(scrollEdges(sidebar).surfaces).toEqual(['var(--sidebar)', 'var(--sidebar)']);
+    expect(scrollEdges(background).surfaces).toEqual(['var(--background)', 'var(--background)']);
   });
 });

@@ -45,41 +45,39 @@ export const SettingsPageLayout: React.FC<SettingsPageLayoutProps> = ({
   const hasHeader = title != null || description != null || headerEnd != null || showSaveStatus;
   const isPlainTitle = typeof title === 'string' || typeof title === 'number';
   const hasTitleChrome = titleLeading != null || titleAccessory != null;
+  // A page without its own header floats the save status at the top of the
+  // pane. It sits outside the scroller so the edge fade cannot cover it.
+  const floatsSaveStatus = namedBySidebar && headerEnd == null && showSaveStatus;
 
   return (
-    <ScrollableOverlay
-      outerClassName={cn('h-full', outerClassName)}
-      className={cn('w-full @container', fillHeight && 'flex flex-col')}
-      verticalTrackStart={scrollbarTopClearance}
-      useScrollShadow
-      scrollShadowSurface="var(--background)"
-    >
-      <div
-        className={cn(
-          'mx-auto max-w-[840px] space-y-0 px-6 py-6 @3xl:px-12 @3xl:py-8',
-          fillHeight && 'flex w-full flex-1 flex-col',
-          '[&>section:first-of-type]:border-t-0 [&>section:first-of-type]:pt-0',
-          className
-        )}
-        onBlurCapture={onBlurCapture}
+    <div className="relative h-full @container">
+      <ScrollableOverlay
+        outerClassName={cn('h-full', outerClassName)}
+        className={cn('w-full @container', fillHeight && 'flex flex-col')}
+        verticalTrackStart={scrollbarTopClearance}
+        useScrollShadow
+        scrollShadowSurface="var(--background)"
       >
-        {namedBySidebar ? (
-          <>
-            {title != null ? <h1 data-settings-page-heading tabIndex={-1} className="sr-only">{title}</h1> : null}
-            {headerEnd != null ? (
-              <div className="mb-6 flex flex-wrap items-center justify-end gap-3">
-                {headerEnd}
-                {showSaveStatus && <SettingsSaveStatus />}
-              </div>
-            ) : showSaveStatus ? (
-              <div className="pointer-events-none sticky top-0 z-10 flex h-0 justify-end">
-                <div className="pointer-events-auto rounded-md bg-background px-1">
-                  <SettingsSaveStatus />
+        <div
+          className={cn(
+            'mx-auto max-w-[840px] space-y-0 px-6 py-6 @3xl:px-12 @3xl:py-8',
+            fillHeight && 'flex w-full flex-1 flex-col',
+            '[&>section:first-of-type]:border-t-0 [&>section:first-of-type]:pt-0',
+            className
+          )}
+          onBlurCapture={onBlurCapture}
+        >
+          {namedBySidebar ? (
+            <>
+              {title != null ? <h1 data-settings-page-heading tabIndex={-1} className="sr-only">{title}</h1> : null}
+              {headerEnd != null ? (
+                <div className="mb-6 flex flex-wrap items-center justify-end gap-3">
+                  {headerEnd}
+                  {showSaveStatus && <SettingsSaveStatus />}
                 </div>
-              </div>
-            ) : null}
-          </>
-        ) : hasHeader && (
+              ) : null}
+            </>
+          ) : hasHeader && (
           <div className={cn(
             'flex flex-wrap items-start justify-between gap-x-4 gap-y-3',
             isMobile && description == null && headerEnd == null && !hasTitleChrome ? 'mb-0' : 'mb-2 pb-6',
@@ -114,9 +112,20 @@ export const SettingsPageLayout: React.FC<SettingsPageLayoutProps> = ({
             </div>
           </div>
         )}
-        {children}
-      </div>
-    </ScrollableOverlay>
+          {children}
+        </div>
+      </ScrollableOverlay>
+
+      {floatsSaveStatus ? (
+        <div data-settings-save-overlay="" className="pointer-events-none absolute inset-x-0 top-0 z-10">
+          <div className="mx-auto flex max-w-[840px] justify-end px-6 py-6 @3xl:px-12 @3xl:py-8">
+            <div className="pointer-events-auto rounded-md bg-background px-1">
+              <SettingsSaveStatus />
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 };
 
