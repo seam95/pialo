@@ -134,4 +134,77 @@ describe('DictationStreamSender reconnect', () => {
             ['dic_2', 0],
         ]);
     });
+
+    test('preserves dictationId across transient disconnected start failures and resumes on reconnect', async () => {
+        const base = createClient();
+        let failStart = false;
+        const client: DictationStreamClient = {
+            ...base.client,
+            get isConnected() {
+                return base.client.isConnected;
+            },
+            startDictationStream: async (dictationId, format, options, resume) => {
+                if (failStart) {
+                    throw new Error('offline');
+                }
+                return base.client.startDictationStream(dictationId, format, options, resume ?? null);
+            },
+        };
+        const sender = createSender(client);
+        await sender.restartStream();
+        sender.enqueueSegment('first');
+        base.acknowledged.set('dic_1', 0);
+        sender.enqueueSegment('second');
+
+        base.disconnect();
+        failStart = true;
+        await expect(sender.restartStream()).rejects.toThrow('offline');
+
+        failStart = false;
+        base.connect();
+        await sender.restartStream();
+
+        expect(base.starts).toEqual([
+            { dictationId: 'dic_1', resume: null },
+            { dictationId: 'dic_1', resume: { ackSeq: 0 } },
+        ]);
+        expect(base.chunks.map((chunk) => [chunk.dictationId, chunk.seq])).toEqual([
+            ['dic_1', 0],
+            ['dic_1', 1],
+            ['dic_1', 1],
+        ]);
+    });
+
+    test('finish restarts stream when socket was disconnected before finalizing', async () => {
+        const harness = createClient();
+        let finished = false;
+        const client: DictationStreamClient = {
+            ...harness.client,
+            get isConnected() {
+                return harness.client.isConnected;
+            },
+            finishDictationStream: async (dictationId, finalSeq) => {
+                finished = true;
+                expect(dictationId).toBe('dic_1');
+                expect(finalSeq).toBe(1);
+                return { text: 'resumed' };
+            },
+        };
+        const sender = createSender(client);
+        await sender.restartStream();
+        sender.enqueueSegment('first');
+        harness.acknowledged.set('dic_1', 0);
+
+        harness.disconnect();
+        sender.enqueueSegment('second');
+        harness.connect();
+        const result = await sender.finish(1);
+
+        expect(finished).toBe(true);
+        expect(result.text).toBe('resumed');
+        expect(harness.starts).toEqual([
+            { dictationId: 'dic_1', resume: null },
+            { dictationId: 'dic_1', resume: { ackSeq: 0 } },
+        ]);
+    });
 });

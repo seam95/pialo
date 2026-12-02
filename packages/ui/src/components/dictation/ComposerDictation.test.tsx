@@ -8,6 +8,7 @@ const settings = { dictationEnabled: true, dictationAutoSend: true };
 const starts: number[] = [];
 const completions: Array<() => void> = [];
 let nextEngine = 0;
+let declineNextStart = false;
 
 mock.module('@/hooks/useDictation', () => ({
     useDictation: (options: UseDictationOptions) => {
@@ -16,7 +17,15 @@ mock.module('@/hooks/useDictation', () => ({
         return {
             status, partialTranscript: '', duration: 0, error: null, errorReason: null,
             subscribeLevel: () => () => {},
-            startDictation: async () => { starts.push(id); setStatus('recording'); },
+            startDictation: async () => {
+                if (declineNextStart) {
+                    declineNextStart = false;
+                    return false;
+                }
+                starts.push(id);
+                setStatus('recording');
+                return true;
+            },
             confirmDictation: async () => {
                 setStatus('uploading');
                 completions.push(() => { setStatus('idle'); options.onTranscript?.('transcript'); });
@@ -206,4 +215,15 @@ test('a hidden composer inserts instead of sending when the recording is confirm
 
     expect(messages).toEqual([]);
     expect(insertions).toEqual([{ session: 'main', text: 'transcript' }]);
+});
+
+test('early start bail releases recording ownership so another composer can start', async () => {
+    declineNextStart = true;
+    focus('main');
+    await toggle();
+    expect(starts).toEqual([]);
+
+    focus('pinned');
+    await toggle();
+    expect(starts).toEqual([1]);
 });

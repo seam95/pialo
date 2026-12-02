@@ -83,4 +83,33 @@ describe('FieldDictationHost', () => {
 
         expect(controls()).toBeNull();
     });
+
+    test('owner-guarded clear ignores stale owners and clears only for the active owner', async () => {
+        const ownerA = Symbol('owner-a');
+        const ownerB = Symbol('owner-b');
+
+        await act(async () => {
+            publishComposerRecording({
+                surface: 'field',
+                status: 'recording',
+                duration: 2,
+                partialTranscript: '',
+                error: null,
+                confirm: () => {},
+                cancel: () => {},
+                retry: () => {},
+            }, ownerA);
+        });
+        expect(controls()?.textContent).toContain('0:02');
+
+        await act(async () => {
+            publishComposerRecording(null, ownerB);
+        });
+        expect(controls()?.textContent).toContain('0:02');
+
+        await act(async () => {
+            publishComposerRecording(null, ownerA);
+        });
+        expect(controls()).toBeNull();
+    });
 });

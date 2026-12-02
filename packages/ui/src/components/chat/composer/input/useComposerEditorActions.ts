@@ -146,14 +146,16 @@ export function useComposerEditorActions({
 
         const { start, end } = range ?? editor.getSelection();
         const currentMessage = editor.getValue();
-        const nextValue = `${currentMessage.substring(0, start)}${text}${currentMessage.substring(end)}`;
-        const cursorPosition = start + text.length;
+        const clampedStart = Math.max(0, Math.min(start, currentMessage.length));
+        const clampedEnd = Math.max(clampedStart, Math.min(end, currentMessage.length));
 
         if (range) {
-            editor.replaceRange(start, end, text, cursorPosition);
+            editor.replaceRange(clampedStart, clampedEnd, text);
         } else {
             editor.insertText(text);
         }
+        const nextValue = editor.getValue();
+        const cursorPosition = editor.getSelection().end;
         updateAutocompleteState(nextValue, cursorPosition, inputSource, text);
     }, [updateAutocompleteState, setMessage, composerText, composerRef]);
 

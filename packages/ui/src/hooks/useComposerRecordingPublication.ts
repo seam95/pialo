@@ -2,12 +2,13 @@ import React from 'react';
 
 import {
     publishComposerRecording,
-    readComposerRecording,
     type ComposerRecordingSnapshot,
+    type ComposerRecordingSurface,
 } from '@/lib/dictation/composerRecording';
 import type { DictationStatus } from '@/hooks/useDictation';
 
 export interface ComposerRecordingPublication {
+    surface?: ComposerRecordingSurface;
     status: DictationStatus;
     duration: number;
     partialTranscript: string;
@@ -19,29 +20,38 @@ export interface ComposerRecordingPublication {
 
 export function useComposerRecordingPublication(publication: ComposerRecordingPublication): void {
     const {
-        status, duration, partialTranscript, error, confirm, cancel, retry,
+        surface = 'composer', status, duration, partialTranscript, error, confirm, cancel, retry,
     } = publication;
+    const ownerRef = React.useRef<symbol | null>(null);
+    if (!ownerRef.current) ownerRef.current = Symbol('composerRecording');
+    const actionsRef = React.useRef({ confirm, cancel, retry });
+    actionsRef.current = { confirm, cancel, retry };
+    const stableActions = React.useMemo(() => ({
+        confirm: () => actionsRef.current.confirm(),
+        cancel: () => actionsRef.current.cancel(),
+        retry: () => actionsRef.current.retry(),
+    }), []);
 
     React.useEffect(() => {
+        const owner = ownerRef.current ?? undefined;
         if (status === 'idle') {
-            if (readComposerRecording() !== null) {
-                publishComposerRecording(null);
-            }
+            publishComposerRecording(null, owner);
             return;
         }
         const snapshot: ComposerRecordingSnapshot = {
-            surface: 'composer',
+            surface,
             status,
             duration,
             partialTranscript,
             error,
-            confirm,
-            cancel,
-            retry,
+            confirm: stableActions.confirm,
+            cancel: stableActions.cancel,
+            retry: stableActions.retry,
         };
-        publishComposerRecording(snapshot);
-        return () => {
-            publishComposerRecording(null);
-        };
-    }, [cancel, confirm, duration, error, partialTranscript, retry, status]);
+        publishComposerRecording(snapshot, owner);
+    }, [duration, error, partialTranscript, stableActions, status, surface]);
+
+    React.useEffect(() => () => {
+        publishComposerRecording(null, ownerRef.current ?? undefined);
+    }, []);
 }

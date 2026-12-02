@@ -2,7 +2,7 @@
 import React from 'react';
 import { useComposerHistoryReset } from '@/hooks/useComposerHistoryReset';
 import { history, historyKeymap, insertNewline, standardKeymap } from '@codemirror/commands';
-import { Annotation, Compartment, EditorState, Prec, type ChangeDesc, type Extension } from '@codemirror/state';
+import { Annotation, Compartment, EditorState, Prec, Transaction, type ChangeDesc, type Extension } from '@codemirror/state';
 import {
     EditorView,
     drawSelection,
@@ -103,6 +103,7 @@ function isDeferredSyntheticEvent(event: KeyboardEvent): boolean {
 const editableCompartment = new Compartment();
 const placeholderCompartment = new Compartment();
 const enterKeyHintCompartment = new Compartment();
+const historyCompartment = new Compartment();
 
 const enterKeyHintExtension = (send: boolean): Extension => {
     if (!send) return [];
@@ -147,7 +148,6 @@ export const ComposerEditor = React.memo(React.forwardRef<ComposerEditorHandle, 
         } = props;
 
         const hostRef = React.useRef<HTMLDivElement | null>(null);
-        const historyCompartment = React.useMemo(() => new Compartment(), []);
         const viewRef = React.useRef<EditorView | null>(null);
         const [mountedView, setMountedView] = React.useState<EditorView | null>(null);
         useComposerHistoryReset(mountedView, historyCompartment, props.historyResetKey);
@@ -315,7 +315,7 @@ export const ComposerEditor = React.memo(React.forwardRef<ComposerEditorHandle, 
             if (view.compositionStarted) return;
             view.dispatch({
                 ...replaceWithCaret(view.state, 0, current.length, value),
-                annotations: valuePropWrite.of(true),
+                annotations: [valuePropWrite.of(true), Transaction.addToHistory.of(false)],
             });
             requestAnimationFrame(() => {
                 requestAnimationFrame(() => {

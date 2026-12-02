@@ -90,6 +90,7 @@ export class DictationStreamSender {
         this.segments.push(base64Pcm);
 
         if (!this.client.isConnected) {
+            this.streamReady = false;
             return;
         }
 
@@ -107,7 +108,11 @@ export class DictationStreamSender {
 
     flush(): number {
         const dictationId = this.dictationId;
-        if (!this.client.isConnected || !dictationId || !this.streamReady) {
+        if (!this.client.isConnected) {
+            this.streamReady = false;
+            return 0;
+        }
+        if (!dictationId || !this.streamReady) {
             return 0;
         }
 
@@ -165,8 +170,10 @@ export class DictationStreamSender {
         })()
             .catch((error) => {
                 if (this.startGeneration === generation && this.dictationId === dictationId) {
-                    this.dictationId = null;
                     this.streamReady = false;
+                    if (this.client.isConnected && this.client.getAcknowledgedSeq(dictationId) === null) {
+                        this.dictationId = null;
+                    }
                 }
                 throw error;
             })
@@ -181,7 +188,7 @@ export class DictationStreamSender {
     }
 
     async finish(finalSeq: number): Promise<DictationFinishResult> {
-        if (!this.dictationId) {
+        if (!this.dictationId || !this.streamReady || !this.client.isConnected) {
             await this.restartStream();
         }
         if (this.startPromise) {

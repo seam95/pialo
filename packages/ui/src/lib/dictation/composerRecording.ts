@@ -16,10 +16,20 @@ export interface ComposerRecordingSnapshot {
 type Listener = () => void;
 
 let active: ComposerRecordingSnapshot | null = null;
+let activeOwner: symbol | undefined;
 const listeners = new Set<Listener>();
 
-export function publishComposerRecording(snapshot: ComposerRecordingSnapshot | null): void {
-    active = snapshot;
+export function publishComposerRecording(snapshot: ComposerRecordingSnapshot | null, owner?: symbol): void {
+    if (snapshot === null) {
+        if (owner !== undefined && activeOwner !== owner) {
+            return;
+        }
+        active = null;
+        activeOwner = undefined;
+    } else {
+        active = snapshot;
+        activeOwner = owner;
+    }
     for (const listener of listeners) {
         listener();
     }

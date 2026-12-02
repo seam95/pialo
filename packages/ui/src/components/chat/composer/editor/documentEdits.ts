@@ -23,12 +23,14 @@ export const replacePreservingSelection = (
     insert: string,
 ): TransactionSpec => {
     const changes = state.changes({ from, to, insert });
-    const shift = changes.newLength - state.doc.length;
-    const insertEnd = from + insert.length;
+    const clamp = (position: number): number => Math.min(Math.max(position, 0), changes.newLength);
+    const insertedLength = changes.newLength - (state.doc.length - (to - from));
+    const shift = insertedLength - (to - from);
+    const insertEnd = clamp(from + insertedLength);
     const mapCaret = (position: number): number => {
-        if (from === to) return position >= from ? position + insert.length : position;
-        if (position <= from) return position;
-        if (position >= to) return position + shift;
+        if (from === to) return clamp(position >= from ? position + insertedLength : position);
+        if (position <= from) return clamp(position);
+        if (position >= to) return clamp(position + shift);
         return insertEnd;
     };
     const range = state.selection.main;

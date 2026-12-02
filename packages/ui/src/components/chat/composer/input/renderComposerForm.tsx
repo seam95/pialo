@@ -261,7 +261,13 @@ export function renderComposerForm({
                         isMobile={isMobile}
                         radius={chatInputRadius}
                     />
-                ) : mobileCommentActive && mobileComment.draft.status === 'open' ? (
+                ) : null}
+                <div
+                    className={messageSelectionActive && currentSessionId ? 'hidden' : 'contents'}
+                    data-composer-hidden={messageSelectionActive && currentSessionId ? 'true' : undefined}
+                    data-composer-readonly={messageSelectionActive && currentSessionId ? 'true' : undefined}
+                >
+                {mobileCommentActive && mobileComment.draft.status === 'open' ? (
                     <MobileCommentComposer
                         key={mobileComment.draft.generation}
                         draft={mobileComment.draft}
@@ -496,10 +502,11 @@ export function renderComposerForm({
                 </div>
                 </>
                 )}
-                {isMobile && !isBtwActive && !mobileCommentActive && !messageSelectionActive ? (
+                {isMobile && !isBtwActive && !mobileCommentActive ? (
                     <MemoComposerDictation
                         radius={chatInputRadius}
                         isMobile={isMobile}
+                        disabled={Boolean(messageSelectionActive && currentSessionId)}
                         footerIconButtonClass={footerIconButtonClass}
                         footerPaddingClass={footerPaddingClass}
                         iconSizeClass={iconSizeClass}
@@ -513,6 +520,7 @@ export function renderComposerForm({
                         renderTrigger={false}
                     />
                 ) : null}
+                </div>
                 </div>
                 {isMobile && !isBtwActive ? (
                     pinnedComposerSelection ? (

@@ -25,7 +25,7 @@ export interface UseDictationResult {
     duration: number;
     error: string | null;
     errorReason: string | null;
-    startDictation: () => Promise<void>;
+    startDictation: () => Promise<boolean | void>;
     confirmDictation: () => Promise<string | null>;
     cancelDictation: () => Promise<void>;
     retryFailedDictation: () => Promise<string | null>;
@@ -237,13 +237,13 @@ export function useDictation(options: UseDictationOptions = {}): UseDictationRes
     const startDictation = useCallback(async () => {
         const gate = actionGateRef.current;
         if (gate.starting || gate.confirming || gate.cancelling) {
-            return;
+            return false;
         }
         if (statusRef.current !== 'idle') {
-            return;
+            return false;
         }
         if (canStart && !canStart()) {
-            return;
+            return false;
         }
 
         gate.starting = true;
@@ -256,19 +256,21 @@ export function useDictation(options: UseDictationOptions = {}): UseDictationRes
 
         try {
             if (!(await audio.start())) {
-                return;
+                return statusRef.current === 'recording';
             }
             startDurationTracking();
             await senderRef.current?.restartStream().catch((err) => {
                 reportError(err);
                 scheduleReconnect();
             });
+            return true;
         } catch (err) {
             await audio.stop().catch(() => undefined);
             stopDurationTracking();
             setStatus('idle');
             statusRef.current = 'idle';
             reportError(err);
+            return false;
         } finally {
             gate.starting = false;
         }
@@ -407,16 +409,30 @@ export function useDictation(options: UseDictationOptions = {}): UseDictationRes
     }, [status, errorReason, clearError, reportError]);
 
     useEffect(() => {
+        const actionGate = actionGateRef.current;
         return () => {
             stopReconnecting();
             stopDurationTracking();
+            if (finalizeOnUnmountRef.current && (statusRef.current === 'uploading' || actionGate.confirming)) {
+                return;
+            }
             const sender = senderRef.current;
             if (finalizeOnUnmountRef.current && sender && statusRef.current === 'recording') {
-                const finalSeq = sender.getFinalSeq();
                 void audioStopRef.current()
-                    .then(() => sender.finish(finalSeq))
-                    .then((result) => {
-                        const text = result.text.trim();
+                    .catch(() => undefined)
+                    .then(async () => {
+                        const finalSeq = sender.getFinalSeq();
+                        if (finalSeq < 0) {
+                            return latestPartialRef.current.trim();
+                        }
+                        try {
+                            const result = await sender.finish(finalSeq);
+                            return result.text.trim() || latestPartialRef.current.trim();
+                        } catch {
+                            return latestPartialRef.current.trim();
+                        }
+                    })
+                    .then((text) => {
                         if (text) onTranscriptRef.current?.(text);
                     })
                     .catch(() => undefined);

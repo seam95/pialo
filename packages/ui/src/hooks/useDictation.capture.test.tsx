@@ -100,7 +100,7 @@ afterEach(async () => {
 });
 
 const startWhilePromptOpen = () => {
-    let started!: Promise<void>;
+    let started!: Promise<boolean | void>;
     act(() => {
         started = dictation.startDictation();
     });
@@ -229,6 +229,7 @@ test('a failed stream restart retries on its own and clears the error once it co
 
 test('unmounting a field recorder finalizes the recording instead of discarding it', async () => {
     restartStream = spyOn(DictationStreamSender.prototype, 'restartStream').mockResolvedValue(undefined);
+    const getFinalSeq = spyOn(DictationStreamSender.prototype, 'getFinalSeq').mockImplementation(() => 0);
     const finish = spyOn(DictationStreamSender.prototype, 'finish').mockResolvedValue({ dictationId: 'dic_1', text: ' final words ' });
     const cancel = spyOn(DictationStreamSender.prototype, 'cancel').mockImplementation(() => {});
 
@@ -247,11 +248,82 @@ test('unmounting a field recorder finalizes the recording instead of discarding 
     mounted = false;
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
 
+    expect(stoppedTracks).toEqual(['track']);
     expect(finish.mock.calls.length - finishesBefore).toBe(1);
     expect(cancel.mock.calls.length - cancelsBefore).toBe(0);
     expect(transcripts).toEqual(['final words']);
     expect(errors).toEqual([]);
 
+    getFinalSeq.mockRestore();
+    finish.mockRestore();
+    cancel.mockRestore();
+    restartStream.mockRestore();
+});
+
+test('unmounting a field recorder skips finish when no audio segment was queued', async () => {
+    restartStream = spyOn(DictationStreamSender.prototype, 'restartStream').mockResolvedValue(undefined);
+    const getFinalSeq = spyOn(DictationStreamSender.prototype, 'getFinalSeq').mockImplementation(() => -1);
+    const finish = spyOn(DictationStreamSender.prototype, 'finish').mockResolvedValue({ dictationId: 'dic_1', text: 'unused' });
+    const cancel = spyOn(DictationStreamSender.prototype, 'cancel').mockImplementation(() => {});
+
+    await act(async () => root.render(<FieldProbe />));
+    const finishesBefore = finish.mock.calls.length;
+    await act(async () => {
+        const started = dictation.startDictation();
+        prompts[0].grant();
+        await started;
+    });
+
+    await act(async () => root.unmount());
+    mounted = false;
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+
+    expect(stoppedTracks).toEqual(['track']);
+    expect(finish.mock.calls.length - finishesBefore).toBe(0);
+    expect(transcripts).toEqual([]);
+
+    getFinalSeq.mockRestore();
+    finish.mockRestore();
+    cancel.mockRestore();
+    restartStream.mockRestore();
+});
+
+test('unmounting a field recorder while already uploading does not cancel or double-finish', async () => {
+    restartStream = spyOn(DictationStreamSender.prototype, 'restartStream').mockResolvedValue(undefined);
+    const getFinalSeq = spyOn(DictationStreamSender.prototype, 'getFinalSeq').mockImplementation(() => 0);
+    let releaseFinish!: (value: { dictationId: string; text: string }) => void;
+    const finish = spyOn(DictationStreamSender.prototype, 'finish').mockImplementation(
+        () => new Promise((resolve) => { releaseFinish = resolve; }),
+    );
+    const cancel = spyOn(DictationStreamSender.prototype, 'cancel').mockImplementation(() => {});
+
+    await act(async () => root.render(<FieldProbe />));
+    const finishesBefore = finish.mock.calls.length;
+    const cancelsBefore = cancel.mock.calls.length;
+    await act(async () => {
+        const started = dictation.startDictation();
+        prompts[0].grant();
+        await started;
+    });
+
+    let confirmPromise!: Promise<string | null>;
+    await act(async () => {
+        confirmPromise = dictation.confirmDictation();
+    });
+    expect(dictation.status).toBe('uploading');
+
+    await act(async () => root.unmount());
+    mounted = false;
+
+    expect(finish.mock.calls.length - finishesBefore).toBe(1);
+    expect(cancel.mock.calls.length - cancelsBefore).toBe(0);
+
+    await act(async () => {
+        releaseFinish({ dictationId: 'dic_1', text: 'uploaded' });
+        await confirmPromise;
+    });
+
+    getFinalSeq.mockRestore();
     finish.mockRestore();
     cancel.mockRestore();
     restartStream.mockRestore();

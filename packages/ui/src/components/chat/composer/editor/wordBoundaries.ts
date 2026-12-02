@@ -89,20 +89,23 @@ export const deleteWordUnitForward: Command = (view) => {
     return true;
 };
 
-function wordUnitAtCoords(view: EditorView, x: number, y: number): WordUnit | null {
+export function wordUnitAtCoords(view: EditorView, x: number, y: number): WordUnit | null {
     const pos = view.posAtCoords({ x, y });
     if (pos === null) return null;
     const units = [unitStartingAt(view.state, pos), unitEndingAt(view.state, pos)]
         .filter((unit): unit is WordUnit => unit !== null);
+    let measuredAny = false;
     const hit = units.find((unit) => {
         const start = view.coordsAtPos(unit.from);
         const end = view.coordsAtPos(unit.to);
         if (!start || !end) return false;
+        measuredAny = true;
         const left = Math.min(start.left, end.left);
         const right = Math.max(start.right, end.right);
         return x >= left && x <= right;
     });
-    return hit ?? units[0] ?? null;
+    if (hit) return hit;
+    return measuredAny ? null : (units[0] ?? null);
 }
 
 const selectWordUnitOnDoubleClick = (event: MouseEvent, view: EditorView): boolean => {

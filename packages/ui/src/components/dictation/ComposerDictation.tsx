@@ -87,9 +87,12 @@ const useModelDownloadProgress = (active: boolean): number | null => {
     return active ? percent : null;
 };
 
+import type { ComposerRecordingSurface } from '@/lib/dictation/composerRecording';
+
 interface ComposerDictationViewProps extends ComposerDictationProps {
     dictation: UseDictationResult;
     requestAction: (action: 'insert' | 'send') => void;
+    publishSurface?: ComposerRecordingSurface;
 }
 
 const ComposerDictationView: React.FC<ComposerDictationViewProps> = ({
@@ -107,6 +110,7 @@ const ComposerDictationView: React.FC<ComposerDictationViewProps> = ({
     topAccessory,
     dictation,
     requestAction,
+    publishSurface = 'composer',
 }) => {
     const { t } = useI18n();
     const { currentTheme } = useThemeSystem();
@@ -146,9 +150,20 @@ const ComposerDictationView: React.FC<ComposerDictationViewProps> = ({
 
     const startRecording = React.useCallback(() => {
         if (!supported || !dictationEnabled || disabled || recordingOwner || statusRef.current !== 'idle') return;
-        if (composerMarkerRef.current?.closest('[data-composer-readonly]')) return;
-        recordingOwner = composerMarkerRef.current;
-        void startDictation();
+        const marker = composerMarkerRef.current;
+        if (marker?.closest('[data-composer-readonly]')) return;
+        recordingOwner = marker;
+        void Promise.resolve(startDictation())
+            .then((started) => {
+                if (started === false && recordingOwner === marker) {
+                    recordingOwner = null;
+                }
+            })
+            .catch(() => {
+                if (recordingOwner === marker) {
+                    recordingOwner = null;
+                }
+            });
     }, [supported, dictationEnabled, disabled, startDictation]);
 
     const onStartRef = React.useRef(onStart);
@@ -163,6 +178,7 @@ const ComposerDictationView: React.FC<ComposerDictationViewProps> = ({
     }, [confirmDictation, requestAction]);
 
     useComposerRecordingPublication({
+        surface: publishSurface,
         status,
         duration,
         partialTranscript,
@@ -584,5 +600,5 @@ export const FieldComposerDictation: React.FC<ComposerDictationProps & { fieldKe
         }
     }, [engine]);
 
-    return <ComposerDictationView {...props} dictation={engine.dictation} requestAction={requestAction} />;
+    return <ComposerDictationView {...props} dictation={engine.dictation} requestAction={requestAction} publishSurface="field" />;
 };

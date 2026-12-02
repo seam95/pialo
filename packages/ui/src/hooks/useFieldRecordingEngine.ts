@@ -1,7 +1,6 @@
 import React from 'react';
 
 import { useDictation, type UseDictationResult } from '@/hooks/useDictation';
-import { publishComposerRecording } from '@/lib/dictation/composerRecording';
 import {
     finishFieldDictation,
     registerFieldDictation,
@@ -46,31 +45,6 @@ export function useFieldRecordingEngine(options: FieldRecordingEngineOptions): F
             current.onInsert(text);
         },
     }), [fieldKey]);
-
-    const {
-        status, duration, partialTranscript, error,
-        confirmDictation, cancelDictation, retryFailedDictation,
-    } = dictation;
-
-    React.useEffect(() => {
-        if (status === 'idle') {
-            publishComposerRecording(null);
-            return;
-        }
-        publishComposerRecording({
-            surface: 'field',
-            status,
-            duration,
-            partialTranscript,
-            error,
-            confirm: () => { void confirmDictation(); },
-            cancel: () => { void cancelDictation(); },
-            retry: () => { void retryFailedDictation(); },
-        });
-        return () => {
-            publishComposerRecording(null);
-        };
-    }, [cancelDictation, confirmDictation, duration, error, fieldKey, partialTranscript, retryFailedDictation, status]);
 
     return {
         dictation,

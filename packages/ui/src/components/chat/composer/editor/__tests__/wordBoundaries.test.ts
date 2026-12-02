@@ -4,9 +4,11 @@ import { EditorState, EditorSelection } from '@codemirror/state';
 import {
     isCjkCharacter,
     wordUnitAt,
+    wordUnitAtCoords,
     wordUnitBoundary,
     wordUnitDeletion,
 } from '../wordBoundaries';
+import { replacePreservingSelection } from '../documentEdits';
 
 const stateAt = (doc: string, pos: number): EditorState => EditorState.create({
     doc,
@@ -77,5 +79,41 @@ describe('wordUnitDeletion', () => {
         expect(wordUnitDeletion(stateAt('hello', 5), 'backward')).toBeNull();
         const selection = EditorState.create({ doc: '世界', selection: EditorSelection.range(0, 2) });
         expect(wordUnitDeletion(selection, 'backward')).toBeNull();
+    });
+});
+
+describe('wordUnitAtCoords', () => {
+    test('returns null when coordinates were measured and click x is outside all units', () => {
+        const state = stateAt('世界', 1);
+        const mockView = {
+            state,
+            posAtCoords: () => 1,
+            coordsAtPos: (pos: number) => ({ left: pos * 10, right: pos * 10 + 10, top: 0, bottom: 10 }),
+        };
+        expect(wordUnitAtCoords(mockView as never, 15, 5)).toEqual({ from: 1, to: 2 });
+        expect(wordUnitAtCoords(mockView as never, 120, 5)).toBeNull();
+    });
+
+    test('falls back to first adjacent unit only when no coordinates can be measured', () => {
+        const state = stateAt('世界', 1);
+        const mockView = {
+            state,
+            posAtCoords: () => 1,
+            coordsAtPos: () => null,
+        };
+        expect(wordUnitAtCoords(mockView as never, 120, 5)).toEqual({ from: 1, to: 2 });
+    });
+});
+
+describe('replacePreservingSelection', () => {
+    test('normalizes CRLF and clamps mapped selection inside new document length', () => {
+        const state = EditorState.create({
+            doc: 'hello world',
+            selection: EditorSelection.cursor(8),
+        });
+        const spec = replacePreservingSelection(state, 0, 5, 'a\r\nb');
+        const next = state.update(spec).state;
+        expect(next.doc.toString()).toBe('a\nb world');
+        expect(next.selection.main.head).toBe(6);
     });
 });

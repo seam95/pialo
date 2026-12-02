@@ -170,12 +170,12 @@ export function useComposerPaste({
                 const citationText = buildAttachmentCitationText([filename]);
                 const editor = composerRef.current;
                 const currentMessage = editor?.getValue() ?? composerText.get();
-                const selectionStart = candidate?.from ?? pasteSelection?.start ?? currentMessage.length;
-                const selectionEnd = candidate?.to ?? pasteSelection?.end ?? currentMessage.length;
+                const selectionStart = Math.max(0, Math.min(candidate?.from ?? pasteSelection?.start ?? currentMessage.length, currentMessage.length));
+                const selectionEnd = Math.max(selectionStart, Math.min(candidate?.to ?? pasteSelection?.end ?? currentMessage.length, currentMessage.length));
                 const insertionText = withInlineInsertionBoundaries(
                     citationText,
-                    currentMessage.slice(0, candidate?.from ?? selectionStart),
-                    currentMessage.slice(candidate?.to ?? selectionEnd),
+                    currentMessage.slice(0, selectionStart),
+                    currentMessage.slice(selectionEnd),
                 );
 
                 const file = createPastedContextFile(pastedText, filename);

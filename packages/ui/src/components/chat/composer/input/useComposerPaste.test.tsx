@@ -176,4 +176,24 @@ describe('composer large paste', () => {
         expect(insertions[0].text).toBe(largePaste);
         await hook.unmount();
     });
+
+    test('clamps out-of-range selection bounds before attaching large text', async () => {
+        editor = createEditor('hi', { start: 50, end: 80 });
+        const hook = await renderHook('attach');
+        await act(async () => callHandlePaste(hook.paste().handlePaste, pasteEvent(largePaste)));
+
+        expect(insertions).toHaveLength(1);
+        expect(insertions[0].range).toEqual({ start: 2, end: 2 });
+        expect(editor.value.startsWith('hi [')).toBe(true);
+        await hook.unmount();
+
+        insertions = [];
+        editor = createEditor('hi', { start: 50, end: 80 });
+        const askHook = await renderHook('ask');
+        await act(async () => callHandlePaste(askHook.paste().handlePaste, pasteEvent(largePaste)));
+        expect(offers).toHaveLength(1);
+        await act(async () => offers[0].resolve('attach', true));
+        expect(insertions[0].range).toEqual({ start: 2, end: 2 });
+        await askHook.unmount();
+    });
 });
