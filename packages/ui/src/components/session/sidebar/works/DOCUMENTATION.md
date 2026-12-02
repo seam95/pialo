@@ -61,3 +61,5 @@ Invariants:
   another folder, so a worktree's sessions are all of that worktree's work.
 - A subagent's work state never puts a work in work and is not counted on a
   folded row.
+- 工作树行的未读提示包括子会话。「标记为已读」确认该工作树中每个未读会话的
+  回执。「标记为未读」将标记写入最近完成的顶层会话。

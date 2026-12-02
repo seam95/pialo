@@ -27,7 +27,7 @@ const getSessionNodeActivityState = (
   if (activeSessionIds.has(node.session.id)) return 'active';
 
   let state: CollapsedActivityState = null;
-  if (unreadSessionIds.has(node.session.id) && !node.session.parentID) state = 'unread';
+  if (unreadSessionIds.has(node.session.id)) state = 'unread';
 
   for (const child of node.children) {
     state = mergeCollapsedActivityStates(
@@ -62,15 +62,13 @@ type SessionActivityProps = {
 };
 
 const collectActivityIds = (nodes: readonly SessionNode[]) => {
-  const active = new Set<string>();
-  const unread = new Set<string>();
-  const visit = (node: SessionNode, isSubtask: boolean): void => {
-    active.add(node.session.id);
-    if (!isSubtask) unread.add(node.session.id);
-    node.children.forEach((child) => visit(child, true));
+  const ids = new Set<string>();
+  const visit = (node: SessionNode): void => {
+    ids.add(node.session.id);
+    node.children.forEach(visit);
   };
-  nodes.forEach((node) => visit(node, false));
-  return { active, unread };
+  nodes.forEach(visit);
+  return ids;
 };
 
 export const useCollapsedSessionActivityState = ({
@@ -80,45 +78,45 @@ export const useCollapsedSessionActivityState = ({
 }: SessionActivityProps & { enabled?: boolean }): CollapsedActivityState => {
   const ids = React.useMemo(() => collectActivityIds(enabled ? nodes : []), [enabled, nodes]);
   const blockingIds = React.useMemo(
-    () => (blockingSessionIds && blockingSessionIds.length > 0 ? new Set([...ids.active, ...blockingSessionIds]) : ids.active),
-    [blockingSessionIds, ids.active],
+    () => (blockingSessionIds && blockingSessionIds.length > 0 ? new Set([...ids, ...blockingSessionIds]) : ids),
+    [blockingSessionIds, ids],
   );
   const active = useGlobalSessionStatusStore(React.useCallback((state): CollapsedActivityState => {
     if (!enabled) return null;
-    for (const sessionId of ids.active) {
+    for (const sessionId of ids) {
       const status = state.statusById.get(sessionId)?.status.type;
       if (status === 'busy' || status === 'retry') return 'active';
     }
     return null;
-  }, [enabled, ids.active]));
+  }, [enabled, ids]));
   const waitingOnSubagent = useBackgroundSubagentsStore(React.useCallback((state): CollapsedActivityState => {
     if (!enabled) return null;
-    for (const sessionId of ids.active) {
+    for (const sessionId of ids) {
       if (state.sessionIds.has(sessionId)) return 'active';
     }
     return null;
-  }, [enabled, ids.active]));
+  }, [enabled, ids]));
   const waitingOnShell = useBackgroundShellsStore(React.useCallback((state): CollapsedActivityState => {
     if (!enabled) return null;
-    for (const sessionId of ids.active) {
+    for (const sessionId of ids) {
       if (state.sessionIds.has(sessionId)) return 'active';
     }
     return null;
-  }, [enabled, ids.active]));
+  }, [enabled, ids]));
   const waitingOnImage = useBackgroundImagesStore(React.useCallback((state): CollapsedActivityState => {
     if (!enabled) return null;
-    for (const sessionId of ids.active) {
+    for (const sessionId of ids) {
       if (state.sessionIds.has(sessionId)) return 'active';
     }
     return null;
-  }, [enabled, ids.active]));
+  }, [enabled, ids]));
   const unread = useGlobalSessionsStore(React.useCallback((state): CollapsedActivityState => {
     if (!enabled) return null;
-    for (const sessionId of ids.unread) {
-      if (isSessionUnread(state.entityById.get(sessionId))) return 'unread';
+    for (const sessionId of ids) {
+      if (isSessionUnread(state.entityById.get(sessionId), state.entityById)) return 'unread';
     }
     return null;
-  }, [enabled, ids.unread]));
+  }, [enabled, ids]));
   const blocked = useGlobalBlockingRequestsStore(React.useCallback((state): CollapsedActivityState => {
     if (!enabled) return null;
     let result: CollapsedActivityState = null;

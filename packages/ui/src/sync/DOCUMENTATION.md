@@ -116,13 +116,12 @@ streamed; its own `start` names the end.
   later read with no completion or with a cancelled outcome clears the receipt.
   The session record's `completion` follows the same rule, and a cancelled turn
   removes it.
-- Unread state has one owner, the host's receipt. A session is unread when
-  `completion.unread` is set or the user marked it unread in its metadata.
-  Opening a session acknowledges its unread completion at once, so a session
-  read in a restored, mid-transcript viewport clears without scrolling. The
-  chat view acknowledges again at the end of the transcript, and "Mark as read"
-  and "Mark all as read" acknowledge directly. A mark made in this window stays
-  until the user leaves the session.
+- 未归档的会话在 `completion.unread` 为真或元数据有手动未读标记时显示未读。
+  子会话使用自己的完成回执，父会话是否自动续跑独立判断。工作流代理及其后代、
+  已归档分支下的子会话不参与列表的未读提示。打开会话立即确认它的完成回执，
+  即使恢复的位置在聊天记录中间。会话在前台完成时，聊天视图在记录
+  末尾确认回执。「标记为已读」和「全部标记为已读」直接确认回执。在当前窗口
+  手动标记未读后，标记会保留到用户离开该会话。
 - A service-sent user message confirms the oldest optimistic user message for
   that session after the event batch publishes. The optimistic id never reaches
   the host, so the confirmation cannot match on id.

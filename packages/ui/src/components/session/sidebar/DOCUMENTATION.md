@@ -1400,10 +1400,9 @@ decision, 2026-11-23).
 - Session rows allow vertical touch panning before the long-press drag activates.
   The TouchSensor owns movement only after activation; disabling touch panning on
   the whole row prevents quick swipes from scrolling even when no drag starts.
-- `folders/SessionSidebarFolderItem.tsx` owns activity subscriptions for mounted
-  collapsed folder headers. It includes descendant activity without mounting
-  those sessions; a subtask is never unread on its own. Expanded and archived
-  folders do not derive hidden activity.
+- `folders/SessionSidebarFolderItem.tsx` 为已挂载的折叠文件夹标题订阅后代会话的
+  活动和未读状态，子会话的未读也会计入。后代会话行无需挂载。仅在文件夹折叠且
+  未归档时显示这一汇总提示。
 - One number sets the reveal of projects, worktrees, Pinned and the user's
   sections: they show that many works, that many more per Show more, and
   Show less folds back to it (`sessionBatchSize`, the profile setting

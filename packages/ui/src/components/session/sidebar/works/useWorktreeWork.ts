@@ -146,23 +146,23 @@ export function useWorktreeWork({ group, projectId, collapsed, onNavigate }: Arg
     }
   };
   const activityState = useCollapsedSessionActivityState({ nodes: group.sessions });
-  const workSessionIds = React.useMemo(() => sessions.flatMap((session) => (session.parentID ? [] : [session.id])), [sessions]);
-  const runningSessionId = useFirstSessionWithOpenTurn(workSessionIds);
+  const workRootSessionIds = React.useMemo(() => sessions.flatMap((session) => (session.parentID ? [] : [session.id])), [sessions]);
+  const runningSessionId = useFirstSessionWithOpenTurn(workRootSessionIds);
   const unreadSessionId = useGlobalSessionsStore(React.useCallback((state) => (
-    workSessionIds.find((id) => isSessionUnread(state.entityById.get(id))) ?? null
-  ), [workSessionIds]));
+    sessions.find(({ id }) => isSessionUnread(state.entityById.get(id), state.entityById))?.id ?? null
+  ), [sessions]));
 
   const toggleRead = (): void => {
     const records = useGlobalSessionsStore.getState().entityById;
     if (unreadSessionId) {
-      for (const id of workSessionIds) {
-        if (isSessionUnread(records.get(id))) markSessionRead(id);
+      for (const { id } of sessions) {
+        if (isSessionUnread(records.get(id), records)) markSessionRead(id);
       }
       return;
     }
     let target: string | null = null;
     let targetRank: [number, number] = [-1, -1];
-    for (const id of workSessionIds) {
+    for (const id of workRootSessionIds) {
       const record = records.get(id);
       if (!canSessionBeUnread(record)) continue;
       const rank: [number, number] = record.time.idle !== undefined ? [1, record.time.idle] : [0, record.time.updated];
@@ -198,9 +198,9 @@ export function useWorktreeWork({ group, projectId, collapsed, onNavigate }: Arg
     canPin,
     activityState,
     runningSessionId,
-    durationSessionId: runningSessionId ?? unreadSessionId,
+    durationSessionId: runningSessionId ?? (activityState === 'active' ? null : unreadSessionId),
     hasUnread: unreadSessionId !== null,
-    canMarkUnread: workSessionIds.length > 0,
+    canMarkUnread: unreadSessionId !== null || workRootSessionIds.length > 0,
     toggleRead,
     open,
     newChat,

@@ -3,6 +3,7 @@ import { z } from "zod"
 import type { Metadata, Session } from "@/lib/pi/model"
 import { piClient } from "@/lib/pi/client"
 import { getRuntimeKey } from "@/lib/runtime-switch"
+import { isWorkflowAgentSession } from "@/lib/sessionWorkflowMetadata"
 import { resolveGlobalSessionDirectory, useGlobalSessionsStore } from "@/stores/useGlobalSessionsStore"
 import { clearCompletionReceipt } from "./completion-receipts"
 import { requestSessionMetadataUpdate } from "./session-archive-batch"
@@ -25,13 +26,31 @@ const markOf = (session: Session): number | null => {
 const hasUnreadMark = (session: Session): boolean => markOf(session) !== null
 
 export const canSessionBeUnread = (session: Session | undefined): session is Session => (
-  Boolean(session) && !session?.parentID && session?.time.archived === undefined
+  Boolean(session) && session?.time.archived === undefined && !isWorkflowAgentSession(session)
 )
 
 const hasUnreadCompletion = (session: Session): boolean => session.completion?.unread === true
 
-export const isSessionUnread = (session: Session | undefined): boolean => (
+const hasHiddenParent = (session: Session, sessionsById: ReadonlyMap<string, Session> | undefined): boolean => {
+  if (!sessionsById || !session.parentID) return false
+  const visited = new Set<string>()
+  let parentId: string | undefined = session.parentID
+  while (parentId && !visited.has(parentId)) {
+    visited.add(parentId)
+    const parent = sessionsById.get(parentId)
+    if (!parent) return false
+    if (!canSessionBeUnread(parent)) return true
+    parentId = parent.parentID
+  }
+  return false
+}
+
+export const isSessionUnread = (
+  session: Session | undefined,
+  sessionsById?: ReadonlyMap<string, Session>,
+): boolean => (
   canSessionBeUnread(session) && (hasUnreadCompletion(session) || hasUnreadMark(session))
+  && !hasHiddenParent(session, sessionsById)
 )
 
 export const isSessionMarkedUnread = (session: Session | undefined): boolean => (
@@ -43,7 +62,7 @@ export const isSessionUnreadWithError = (session: Session | undefined): boolean 
 )
 
 export const useSessionUnread = (sessionId: string): boolean => (
-  useGlobalSessionsStore(useCallback((state) => isSessionUnread(state.entityById.get(sessionId)), [sessionId]))
+  useGlobalSessionsStore(useCallback((state) => isSessionUnread(state.entityById.get(sessionId), state.entityById), [sessionId]))
 )
 
 export const useSessionMarkedUnread = (sessionId: string): boolean => (
@@ -52,7 +71,7 @@ export const useSessionMarkedUnread = (sessionId: string): boolean => (
 
 const hasUnreadSession = (state: { entityById: ReadonlyMap<string, Session> }): boolean => {
   for (const session of state.entityById.values()) {
-    if (isSessionUnread(session)) return true
+    if (isSessionUnread(session, state.entityById)) return true
   }
   return false
 }
@@ -157,8 +176,9 @@ export const markSessionUnreadSeen = (sessionId: string, options?: MarkSeenOptio
 
 export const getUnreadSessionIds = (): string[] => {
   const ids: string[] = []
-  for (const session of useGlobalSessionsStore.getState().entityById.values()) {
-    if (isSessionUnread(session)) ids.push(session.id)
+  const { entityById } = useGlobalSessionsStore.getState()
+  for (const session of entityById.values()) {
+    if (isSessionUnread(session, entityById)) ids.push(session.id)
   }
   return ids
 }

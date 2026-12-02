@@ -36,9 +36,11 @@ describe("isSessionUnread", () => {
     expect(isSessionUnread(undefined)).toBe(false)
   })
 
-  test("subtasks and archived sessions are never unread", () => {
-    expect(isSessionUnread(session("child", {}, { parentID: "parent", completion: receipt(true) }))).toBe(false)
-    expect(isSessionUnread(session("a", { archived: 20 }, { completion: receipt(true) }))).toBe(false)
+  test("a child completion is unread independently of its parent", () => {
+    expect(isSessionUnread(session("parent"))).toBe(false)
+    expect(isSessionUnread(session("child", {}, { parentID: "parent", completion: receipt(true) }))).toBe(true)
+    expect(isSessionUnread(session("child", {}, { parentID: "parent", completion: receipt(false) }))).toBe(false)
+    expect(isSessionUnread(session("child", { archived: 20 }, { parentID: "parent", completion: receipt(true) }))).toBe(false)
   })
 
   test("an unread failed turn carries the error mark", () => {
@@ -61,10 +63,17 @@ describe("markSessionUnreadSeen", () => {
     useGlobalSessionsStore.getState().resetForRuntimeSwitch()
   })
 
-  test("opening a session acknowledges its unread completion", () => {
+  test("opening the parent leaves the child unread until the child is opened", () => {
+    const child = session("child", {}, { parentID: "a", completion: receipt(true) })
+    useGlobalSessionsStore.getState().upsertSession(child)
     markSessionUnreadSeen("a")
     expect(acknowledge.mock.calls).toEqual([["a", "completion:run"]])
-    expect(isSessionUnread(record("a"))).toBe(true)
+    expect(isSessionUnread(record("child"))).toBe(true)
+
+    markSessionUnreadSeen("child")
+    expect(acknowledge.mock.calls).toEqual([["a", "completion:run"], ["child", "completion:run"]])
+    useGlobalSessionsStore.getState().upsertSession({ ...child, completion: receipt(false) })
+    expect(isSessionUnread(record("child"))).toBe(false)
   })
 
   test("Mark as read acknowledges the unread completion, and the host's answer clears it", () => {
@@ -74,6 +83,19 @@ describe("markSessionUnreadSeen", () => {
 
     useGlobalSessionsStore.getState().upsertSession(session("a", {}, { completion: receipt(false) }))
     expect(isSessionUnread(record("a"))).toBe(false)
+  })
+
+  test("hidden descendants do not appear among unread sessions", () => {
+    useGlobalSessionsStore.getState().upsertSessions([
+      session("workflow", {}, { parentID: "a", metadata: { pialo: { kind: "workflow-agent" } }, completion: receipt(true) }),
+      session("workflow-child", {}, { parentID: "workflow", completion: receipt(true) }),
+      session("archived", { archived: 20 }),
+      session("archived-child", {}, { parentID: "archived" }),
+      session("archived-grandchild", {}, { parentID: "archived-child", completion: receipt(true) }),
+      session("pending-parent-child", {}, { parentID: "not-loaded", completion: receipt(true) }),
+    ])
+    expect(isSessionUnread(record("workflow"))).toBe(false)
+    expect(getUnreadSessionIds().sort()).toEqual(["a", "pending-parent-child"])
   })
 
   test("a session without an unread completion acknowledges nothing", () => {
@@ -119,7 +141,7 @@ describe("sessions the user marked unread", () => {
     expect(isSessionUnread(session("a", {}, marked()))).toBe(true)
     expect(isSessionMarkedUnread(session("a", {}, marked()))).toBe(true)
     expect(isSessionUnreadWithError(session("a", {}, { ...marked(), completion: receipt(false, "failed") }))).toBe(false)
-    expect(isSessionUnread(session("child", {}, { ...marked(), parentID: "parent" }))).toBe(false)
+    expect(isSessionUnread(session("child", {}, { ...marked(), parentID: "parent" }))).toBe(true)
     expect(isSessionUnread(session("a", { archived: 20 }, marked()))).toBe(false)
   })
 

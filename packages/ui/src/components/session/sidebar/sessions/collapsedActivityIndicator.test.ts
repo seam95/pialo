@@ -21,10 +21,10 @@ describe('getSessionNodesActivityState', () => {
     )).toBe('active');
   });
 
-  test('never shows a subtask as unread; its parent carries the mark', () => {
+  test('shows unread updates from a child while its parent is read', () => {
     const nodes = [node('root', undefined, [node('unread-child', 'root')])];
 
-    expect(getSessionNodesActivityState(nodes, new Set(), new Set(['unread-child']))).toBeNull();
+    expect(getSessionNodesActivityState(nodes, new Set(), new Set(['unread-child']))).toBe('unread');
     expect(getSessionNodesActivityState(nodes, new Set(), new Set(['root']))).toBe('unread');
   });
 

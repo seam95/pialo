@@ -48,19 +48,21 @@ test('a collapsed virtual folder shows live and unread descendants without mount
     await act(async () => replaceGlobalSessionStatusById(new Map([['child', { status: { type: 'busy' }, directory: '/repo' }]])));
     expect(container.querySelector('[aria-label="Session active"]')).not.toBeNull();
     expect(container.querySelector('[data-hidden-session]')).toBeNull();
-    // A subtask's finished turn reports to its parent, never on its own.
     await act(async () => {
       replaceGlobalSessionStatusById(new Map());
       useGlobalSessionsStore.getState().upsertSession({ ...session('child', 'parent'), completion: unread });
-      render();
     });
     expect(container.querySelector('[aria-label="Session active"]')).toBeNull();
-    expect(container.querySelector('[aria-label="Unread updates"]')).toBeNull();
-    await act(async () => useGlobalSessionsStore.getState().upsertSession({ ...session('parent'), completion: unread }));
     expect(container.querySelector('[aria-label="Unread updates"]')).not.toBeNull();
     await act(async () => render(false));
     expect(container.querySelector('[aria-label="Unread updates"]')).toBeNull();
     await act(async () => render(true, true));
+    expect(container.querySelector('[aria-label="Unread updates"]')).toBeNull();
+    await act(async () => render());
+    expect(container.querySelector('[aria-label="Unread updates"]')).not.toBeNull();
+    await act(async () => useGlobalSessionsStore.getState().upsertSession({
+      ...session('child', 'parent'), completion: { ...unread, unread: false },
+    }));
     expect(container.querySelector('[aria-label="Unread updates"]')).toBeNull();
   } finally {
     await act(async () => root.unmount());
