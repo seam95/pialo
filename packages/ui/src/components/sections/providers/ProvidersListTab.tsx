@@ -1,6 +1,6 @@
 import React from 'react';
 
-import type { CustomEndpoint, ProviderLoginMethod, ProviderStatus } from '@pialo/contracts';
+import type { CustomEndpoint, ProviderLoginMethod, ProviderStatus, WireModel } from '@pialo/contracts';
 
 import { Icon } from '@/components/icon/Icon';
 import { Button } from '@/components/ui/button';
@@ -18,9 +18,11 @@ import {
 import { SettingsSection } from '@/components/sections/shared/SettingsSection';
 import { matchesCapabilityQuery } from '@/components/sections/shared/capabilityQuery';
 import type { CustomEndpointsController } from '@/hooks/useCustomEndpoints';
+import type { PiModelsCatalog } from '@/hooks/usePiModelsCatalog';
 import type { ProviderAuthController } from '@/hooks/useProviderAuth';
 import { useI18n, type I18nKey } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
+import { ProviderModelsSection } from './ProviderModelsSection';
 
 type ProviderFilter = 'all' | 'connected' | 'custom';
 
@@ -51,6 +53,8 @@ const PROTOCOL_LABEL_KEYS: Record<CustomEndpoint['api'], I18nKey> = {
   'anthropic-messages': 'settings.providers.page.custom.field.protocol.anthropicMessages',
 };
 
+const PROVIDER_TILE_HEADER_CLASS = 'flex min-w-0 flex-1 items-center gap-3 text-start';
+
 function compareAvailableProviders(left: ProviderStatus, right: ProviderStatus): number {
   const leftRank = POPULAR_PROVIDER_ORDER.indexOf(left.id);
   const rightRank = POPULAR_PROVIDER_ORDER.indexOf(right.id);
@@ -60,9 +64,88 @@ function compareAvailableProviders(left: ProviderStatus, right: ProviderStatus):
   return left.name.localeCompare(right.name);
 }
 
+interface ProviderTileProps {
+  name: string;
+  logo: React.ReactNode;
+  badges: React.ReactNode;
+  modelCount: number;
+  detail?: string | null;
+  actions: React.ReactNode;
+  expandable: boolean;
+  expanded: boolean;
+  onToggle: () => void;
+  children?: React.ReactNode;
+}
+
+const ProviderTile: React.FC<ProviderTileProps> = ({
+  name,
+  logo,
+  badges,
+  modelCount,
+  detail,
+  actions,
+  expandable,
+  expanded,
+  onToggle,
+  children,
+}) => {
+  const { t } = useI18n();
+  const header = (
+    <>
+      {expandable ? (
+        <Icon
+          name={expanded ? 'arrow-down-s' : 'arrow-right-s'}
+          className="size-4 shrink-0 text-muted-foreground"
+        />
+      ) : null}
+      <div className="tr-tile-inset flex size-8 shrink-0 items-center justify-center rounded-md">
+        {logo}
+      </div>
+      <div className="min-w-0 flex-1 space-y-0.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="typography-ui-label font-medium text-foreground">{name}</span>
+          {badges}
+          <SettingsCardChip>
+            {t('settings.providers.page.models.count', { count: modelCount })}
+          </SettingsCardChip>
+        </div>
+        {detail ? (
+          <p className="typography-meta truncate text-muted-foreground">{detail}</p>
+        ) : null}
+      </div>
+    </>
+  );
+
+  return (
+    <div className="tr-tile rounded-lg px-3.5 py-3">
+      <div className="flex flex-col gap-3 @xl:flex-row @xl:items-center @xl:justify-between">
+        {expandable ? (
+          <button
+            type="button"
+            className={PROVIDER_TILE_HEADER_CLASS}
+            aria-expanded={expanded}
+            onClick={onToggle}
+          >
+            {header}
+          </button>
+        ) : (
+          <div className={PROVIDER_TILE_HEADER_CLASS}>{header}</div>
+        )}
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5 @xl:justify-end">
+          {actions}
+        </div>
+      </div>
+      {expanded && children ? (
+        <div className="mt-3 border-t border-edge-muted pt-3">{children}</div>
+      ) : null}
+    </div>
+  );
+};
+
 export interface ProvidersListTabProps {
   auth: ProviderAuthController;
   endpoints: CustomEndpointsController;
+  catalog: PiModelsCatalog;
   selectedProviderId: string | null;
   onStartLogin: (providerId: string, method: ProviderLoginMethod) => void;
   onDismissLogin: () => void;
@@ -74,6 +157,7 @@ export interface ProvidersListTabProps {
 export const ProvidersListTab: React.FC<ProvidersListTabProps> = ({
   auth,
   endpoints,
+  catalog,
   selectedProviderId,
   onStartLogin,
   onDismissLogin,
@@ -84,6 +168,25 @@ export const ProvidersListTab: React.FC<ProvidersListTabProps> = ({
   const { t } = useI18n();
   const [query, setQuery] = React.useState('');
   const [filter, setFilter] = React.useState<ProviderFilter>('all');
+  const [expandedProviders, setExpandedProviders] = React.useState<ReadonlySet<string>>(new Set());
+
+  const modelsByProvider = React.useMemo(() => {
+    const map = new Map<string, WireModel[]>();
+    for (const model of catalog.models) {
+      const list = map.get(model.provider) ?? [];
+      list.push(model);
+      map.set(model.provider, list);
+    }
+    return map;
+  }, [catalog.models]);
+
+  const contextByKey = React.useMemo(() => {
+    const map = new Map<string, number | null>();
+    for (const entry of catalog.context?.models ?? []) {
+      map.set(`${entry.provider}/${entry.id}`, entry.override);
+    }
+    return map;
+  }, [catalog.context]);
 
   const customIds = React.useMemo(
     () => new Set(endpoints.endpoints.map((endpoint) => endpoint.id)),
@@ -109,11 +212,30 @@ export const ProvidersListTab: React.FC<ProvidersListTabProps> = ({
     [builtInProviders],
   );
 
+  const modelsOf = React.useCallback(
+    (providerId: string): readonly WireModel[] => modelsByProvider.get(providerId) ?? [],
+    [modelsByProvider],
+  );
+
+  const matchedByQuery = React.useCallback(
+    (providerId: string): boolean => {
+      if (!query.trim()) return false;
+      return modelsOf(providerId).some((model) => matchesCapabilityQuery(query, model.name, model.id));
+    },
+    [modelsOf, query],
+  );
+
   const filteredConnectedBuiltIns = React.useMemo(
     () => (filter === 'custom'
       ? []
-      : connectedBuiltIns.filter((provider) => matchesCapabilityQuery(query, provider.name, provider.id, provider.detail))),
-    [connectedBuiltIns, filter, query],
+      : connectedBuiltIns.filter((provider) => matchesCapabilityQuery(
+        query,
+        provider.name,
+        provider.id,
+        provider.detail,
+        ...modelsOf(provider.id).map((model) => model.id),
+      ))),
+    [connectedBuiltIns, filter, modelsOf, query],
   );
 
   const filteredCustomEndpoints = React.useMemo(
@@ -124,8 +246,9 @@ export const ProvidersListTab: React.FC<ProvidersListTabProps> = ({
         endpoint.id,
         endpoint.baseUrl,
         ...endpoint.models.map((model) => model.id),
+        ...modelsOf(endpoint.id).map((model) => model.id),
       )),
-    [endpoints.endpoints, query],
+    [endpoints.endpoints, modelsOf, query],
   );
 
   const filteredAvailableBuiltIns = React.useMemo(
@@ -154,12 +277,32 @@ export const ProvidersListTab: React.FC<ProvidersListTabProps> = ({
     return null;
   };
 
+  const toggleProvider = (providerId: string) => {
+    setExpandedProviders((current) => {
+      const next = new Set(current);
+      if (next.has(providerId)) next.delete(providerId);
+      else next.add(providerId);
+      return next;
+    });
+  };
+
+  const isExpanded = (providerId: string): boolean =>
+    expandedProviders.has(providerId) || matchedByQuery(providerId);
+
+  const renderModels = (providerId: string) => (
+    <ProviderModelsSection
+      models={modelsOf(providerId)}
+      contextByKey={contextByKey}
+      onSetContextWindow={(provider, id, value) => void catalog.setContextWindow(provider, id, value)}
+    />
+  );
+
   const showConnectedSection = filteredConnectedBuiltIns.length > 0 || filteredCustomEndpoints.length > 0;
   const showAvailableSection = filteredAvailableBuiltIns.length > 0;
   const nothingFound = !auth.loading && !showConnectedSection && !showAvailableSection;
 
   return (
-    <>
+    <div data-settings-item="providers.models">
       <div className="mb-6 space-y-3" data-settings-item="providers.connect">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <SettingsCardSearch
@@ -198,62 +341,65 @@ export const ProvidersListTab: React.FC<ProvidersListTabProps> = ({
         >
           {filteredConnectedBuiltIns.map((provider) => {
             const isLoggingIn = selectedProviderId === provider.id && auth.login !== null;
+            const models = modelsOf(provider.id);
             return (
-              <div key={provider.id} className="tr-tile rounded-lg px-3.5 py-3">
-                <div className="flex flex-col gap-3 @xl:flex-row @xl:items-center @xl:justify-between">
-                  <div className="flex min-w-0 flex-1 items-center gap-3">
-                    <div className="tr-tile-inset flex size-8 shrink-0 items-center justify-center rounded-md">
-                      <ProviderLogo providerId={provider.id} alt="" className="size-4" />
-                    </div>
-                    <div className="min-w-0 flex-1 space-y-0.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="typography-ui-label font-medium text-foreground">{provider.name}</span>
-                        <SettingsCardPill tone="success">
-                          {t('settings.providers.card.status.connected')}
-                        </SettingsCardPill>
-                        {authKindLabel(provider.authKind) ? (
-                          <SettingsCardChip>{authKindLabel(provider.authKind)}</SettingsCardChip>
-                        ) : null}
-                      </div>
-                      {provider.detail ? (
-                        <p className="typography-meta truncate text-muted-foreground">{provider.detail}</p>
+              <React.Fragment key={provider.id}>
+                <ProviderTile
+                  name={provider.name}
+                  logo={<ProviderLogo providerId={provider.id} alt="" className="size-4" />}
+                  badges={(
+                    <>
+                      <SettingsCardPill tone="success">
+                        {t('settings.providers.card.status.connected')}
+                      </SettingsCardPill>
+                      {authKindLabel(provider.authKind) ? (
+                        <SettingsCardChip>{authKindLabel(provider.authKind)}</SettingsCardChip>
                       ) : null}
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 flex-wrap items-center gap-1.5 @xl:justify-end">
-                    {provider.methods.includes('oauth') ? (
+                    </>
+                  )}
+                  modelCount={models.length}
+                  detail={provider.detail}
+                  expandable={models.length > 0}
+                  expanded={isExpanded(provider.id)}
+                  onToggle={() => toggleProvider(provider.id)}
+                  actions={(
+                    <>
+                      {provider.methods.includes('oauth') ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => onStartLogin(provider.id, 'oauth')}
+                        >
+                          {t('settings.providers.page.actions.connect')}
+                        </Button>
+                      ) : null}
+                      {provider.methods.includes('api_key') ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => onStartLogin(provider.id, 'api_key')}
+                        >
+                          {t('settings.providers.page.auth.apiKeyLabel')}
+                        </Button>
+                      ) : null}
                       <Button
                         type="button"
                         size="sm"
-                        variant="outline"
-                        onClick={() => onStartLogin(provider.id, 'oauth')}
+                        variant="ghost"
+                        className="text-muted-foreground hover:text-destructive"
+                        onClick={() => void auth.logout(provider.id)}
                       >
-                        {t('settings.providers.page.actions.connect')}
+                        {t('settings.providers.page.actions.disconnect')}
                       </Button>
-                    ) : null}
-                    {provider.methods.includes('api_key') ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => onStartLogin(provider.id, 'api_key')}
-                      >
-                        {t('settings.providers.page.auth.apiKeyLabel')}
-                      </Button>
-                    ) : null}
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      className="text-muted-foreground hover:text-destructive"
-                      onClick={() => void auth.logout(provider.id)}
-                    >
-                      {t('settings.providers.page.actions.disconnect')}
-                    </Button>
-                  </div>
-                </div>
+                    </>
+                  )}
+                >
+                  {renderModels(provider.id)}
+                </ProviderTile>
                 {isLoggingIn && auth.login ? (
-                  <div className="mt-3 border-t border-edge-muted pt-3">
+                  <div className="tr-tile rounded-lg px-3.5 py-3">
                     <ProviderLoginDialog
                       login={auth.login}
                       providerName={provider.name}
@@ -263,57 +409,58 @@ export const ProvidersListTab: React.FC<ProvidersListTabProps> = ({
                     />
                   </div>
                 ) : null}
-              </div>
+              </React.Fragment>
             );
           })}
 
-          {filteredCustomEndpoints.map((endpoint) => (
-            <div key={endpoint.id} className="tr-tile rounded-lg px-3.5 py-3">
-              <div className="flex flex-col gap-3 @xl:flex-row @xl:items-center @xl:justify-between">
-                <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <div className="tr-tile-inset flex size-8 shrink-0 items-center justify-center rounded-md">
-                    <ProviderLogo
-                      providerId={endpoint.id}
-                      alt=""
-                      className="size-4"
-                      fallback={<Icon name="server" className="size-4 text-muted-foreground" />}
-                    />
-                  </div>
-                  <div className="min-w-0 flex-1 space-y-0.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="typography-ui-label font-medium text-foreground">{endpoint.name}</span>
-                      <SettingsCardPill tone="info">
-                        {t('settings.providers.page.custom.badge')}
-                      </SettingsCardPill>
-                      <SettingsCardChip>{t(PROTOCOL_LABEL_KEYS[endpoint.api])}</SettingsCardChip>
-                    </div>
-                    <p dir="ltr" className="typography-meta truncate text-muted-foreground">
-                      {endpoint.baseUrl}
-                    </p>
-                    {endpoint.models.length > 0 ? (
-                      <p dir="ltr" className="typography-micro truncate font-mono text-muted-foreground">
-                        {endpoint.models.map((model) => model.id).join(', ')}
-                      </p>
-                    ) : null}
-                  </div>
-                </div>
-                <div className="flex shrink-0 flex-wrap items-center gap-1.5 @xl:justify-end">
-                  <Button type="button" size="sm" variant="outline" onClick={() => onEditCustom(endpoint)}>
-                    {t('settings.providers.page.actions.edit')}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    className="text-muted-foreground hover:text-destructive"
-                    onClick={() => onRemoveCustom(endpoint.id)}
-                  >
-                    {t('settings.providers.page.custom.remove')}
-                  </Button>
-                </div>
-              </div>
-            </div>
-          ))}
+          {filteredCustomEndpoints.map((endpoint) => {
+            const models = modelsOf(endpoint.id);
+            return (
+              <ProviderTile
+                key={endpoint.id}
+                name={endpoint.name}
+                logo={(
+                  <ProviderLogo
+                    providerId={endpoint.id}
+                    alt=""
+                    className="size-4"
+                    fallback={<Icon name="server" className="size-4 text-muted-foreground" />}
+                  />
+                )}
+                badges={(
+                  <>
+                    <SettingsCardPill tone="info">
+                      {t('settings.providers.page.custom.badge')}
+                    </SettingsCardPill>
+                    <SettingsCardChip>{t(PROTOCOL_LABEL_KEYS[endpoint.api])}</SettingsCardChip>
+                  </>
+                )}
+                modelCount={models.length}
+                detail={endpoint.baseUrl}
+                expandable={models.length > 0}
+                expanded={isExpanded(endpoint.id)}
+                onToggle={() => toggleProvider(endpoint.id)}
+                actions={(
+                  <>
+                    <Button type="button" size="sm" variant="outline" onClick={() => onEditCustom(endpoint)}>
+                      {t('settings.providers.page.actions.edit')}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="text-muted-foreground hover:text-destructive"
+                      onClick={() => onRemoveCustom(endpoint.id)}
+                    >
+                      {t('settings.providers.page.custom.remove')}
+                    </Button>
+                  </>
+                )}
+              >
+                {renderModels(endpoint.id)}
+              </ProviderTile>
+            );
+          })}
         </SettingsSection>
       ) : null}
 
@@ -396,6 +543,6 @@ export const ProvidersListTab: React.FC<ProvidersListTabProps> = ({
           ) : null}
         </div>
       ) : null}
-    </>
+    </div>
   );
 };

@@ -26,11 +26,10 @@ branches in `SettingsView.tsx`.
 
 ## Providers
 
-`providers/ProvidersPage.tsx` splits provider settings into three tabs through `useSettingsTabsStore` and `pageTabs.ts`:
+`providers/ProvidersPage.tsx` splits provider settings into two tabs through `useSettingsTabsStore` and `pageTabs.ts`:
 
-1. **Providers (`ProvidersListTab.tsx`, `CustomEndpointDialog.tsx`).** `useProviderAuth` reads `providerStatus` and subscribes to `provider.changed` and `provider.login`. Built-in providers and custom endpoints share one Connected group so `custom-*` entries never appear twice; remaining built-in providers sort popular entries first in a two-column grid with search and status filters. `CustomEndpointDialog` owns creating and editing custom endpoints in a dialog with structured model rows (ID, optional display name, image-input toggle), manual model entry, and on-demand `/models` discovery with selectable import. Saving always sends the explicit `models` array so clearing all models persists.
-2. **Models (`ProviderModelsTab.tsx`).** `usePiModelsCatalog` groups available models by provider with search, provider filtering, and collapsible provider cards. Each row uses controlled inputs synchronized to `catalog.context` so asynchronous context-window and fallback updates stay visible.
-3. **Host and transport (`ProviderHostTab.tsx`, `PiHostSettingsFields.tsx`).** Holds Pi transport (`auto`, `sse`, `websocket`, `websocket-cached`), request retry settings, prompt cache warming (`off`, `streaming`, `idle`), and host environment variables with the effective agent directory and restart badge.
+1. **Providers (`ProvidersListTab.tsx`, `ProviderModelsSection.tsx`, `CustomEndpointDialog.tsx`).** `useProviderAuth` reads `providerStatus` and subscribes to `provider.changed` and `provider.login`. Built-in providers and custom endpoints share one Connected group so `custom-*` entries never appear twice; remaining built-in providers sort popular entries first in a two-column grid with search and status filters. Every connected provider and custom endpoint is one tile that starts collapsed and carries a model-count chip. Expanding it renders `ProviderModelsSection`: the provider's models from `usePiModelsCatalog`, a max-context field per model, and an inline model filter once a provider has seven or more models. The max-context input is a controlled draft synchronized to `catalog.context`, so an override that arrives asynchronously replaces what the field shows. A page search that matches a model id opens the tile holding that model; a tile without models has no disclosure. `CustomEndpointDialog` owns creating and editing custom endpoints in a dialog with structured model rows (ID, optional display name, image-input toggle), manual model entry, and on-demand `/models` discovery with selectable import. Saving always sends the explicit `models` array so clearing all models persists.
+2. **Host and transport (`ProviderHostTab.tsx`, `PiHostSettingsFields.tsx`).** Holds Pi transport (`auto`, `sse`, `websocket`, `websocket-cached`), request retry settings, prompt cache warming (`off`, `streaming`, `idle`), and host environment variables with the effective agent directory and restart badge.
 
 `shared/ProviderLoginDialog.tsx` renders a host-pushed login. It distinguishes API key logins from OAuth copy, submits on Enter, allows blank submissions for optional `text` prompts (such as GitHub Enterprise domain or AWS credential-chain confirmation), shows the authorization URL and device code when present, and keeps a single input when both a host prompt and an MCP redirect exist. `useProviderAuth` clears stale login state when starting a new flow and preserves a pushed prompt if the `provider.loginStart` response settles after the push.
 
@@ -591,3 +590,15 @@ instances are not beta.
 Providers、MCP、插件、技能和子智能体页的列表筛选改用 `CapabilityWorkbench.tsx` 导出的 `CapabilityFilterPills`，不再复用带 `tr-recessed` 灰槽的 `SettingsChipGroup`。顶层页面切换和项目能力页都使用凹槽白块的 `SortableTabsStrip`，下方筛选再用同款凹槽控件会让两层导航在视觉上打架。
 
 同步调整的还有工具栏结构：Providers 页把刷新和添加自定义按钮提到顶栏与 Tab 同行，下方留起端搜索、末端筛选；`CapabilityToolbar` 把搜索框和末端操作合在首行、筛选组放在次行，无筛选时（如项目插件页）自动收成一行，避免 600px 弹窗宽度内频繁折行，同时工具栏通过 `mb-6` 与下方首个 `SettingsSection` 保持稳定间距。
+
+### 为什么模型配置放进提供商卡片
+
+模型只对它所属的提供商有意义：看到 DeepSeek 下面有几个模型，才能判断要不要给某个模型改上下文上限。分成两个标签页时，用户在「提供商」里连接，再跳到「模型」里找同一个名字，两页之间没有对应关系。合并后一张卡片同时回答「连上了吗」和「它有哪些模型」，模型数徽章让折叠态也能看出规模。
+
+卡片默认折叠，是因为已连接的提供商可能有十几个，全部展开时一屏只放得下两三个，找提供商反而更慢。页面搜索会打开命中模型所在的卡片，用户按模型名搜索时不需要先展开。超过 6 个模型时才给内联筛选框，少于这个数的列表本来就能一眼看完。
+
+### 为什么设置页不再编辑服务端回退模型
+
+`compat.allowedFallbackModels` 只被 Anthropic Messages API 的服务端拒绝回退使用，Pi 会把它写进请求的 `fallbacks` 字段并附带本地费用元数据；其它协议读到这个字段不会有任何行为。设置页原来给每个模型都摆一个自由文本输入框，既没有说明，也允许填入对其他提供商无效的值，用户看到的是一个不知道填什么的空格。
+
+需要这条设置的人本来就在手写 `models.json`，所以界面移除该输入，`model.setServerFallback` RPC、`listFallbacks` 与 `models.json` 的读写保留，扩展和脚本仍可调用。界面上的「额度用尽后换模型」由行为页的默认模型和提供商的账号切换负责，与这里无关。

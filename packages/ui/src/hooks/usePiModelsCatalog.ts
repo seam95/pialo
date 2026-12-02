@@ -12,7 +12,6 @@ export interface PiModelsCatalog {
   error: string | null
   refresh: () => Promise<void>
   setContextWindow: (provider: string, id: string, value: number | null) => Promise<void>
-  setFallback: (provider: string, id: string, models: string[] | null) => Promise<void>
 }
 
 export function usePiModelsCatalog(): PiModelsCatalog {
@@ -53,14 +52,5 @@ export function usePiModelsCatalog(): PiModelsCatalog {
     }
   }, [])
 
-  const setFallback = React.useCallback(async (provider: string, id: string, values: string[] | null) => {
-    try {
-      await hostApi.setServerFallback(piClient, provider, id, values)
-      setContext(await hostApi.modelContextSettings(piClient))
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
-    }
-  }, [])
-
-  return { models, context, loading, error, refresh, setContextWindow, setFallback }
+  return { models, context, loading, error, refresh, setContextWindow }
 }

@@ -8,6 +8,7 @@ import {
   settingsTabForAnchor,
   settingsTabTitleKey,
   settingsTabTitleKeyForAnchor,
+  normalizeProvidersSettingsTab,
   type SettingsTabId,
   type TabbedSettingsPage,
 } from './pageTabs';
@@ -17,7 +18,7 @@ const TABBED_PAGES = Object.keys(SETTINGS_TAB_TITLE_KEYS) as TabbedSettingsPage[
 const TAB_IDS: Record<TabbedSettingsPage, SettingsTabId[]> = {
   general: ['regular', 'development', 'diagnostics'],
   'remote-access': ['instances', 'tunnel'],
-  providers: ['providers', 'models', 'host'],
+  providers: ['providers', 'host'],
 };
 
 describe('settings page tabs', () => {
@@ -55,6 +56,13 @@ describe('settings page tabs', () => {
         }
       }
     }
+  });
+
+  test('a tab saved before the model view merged opens the tab that absorbed it', () => {
+    expect(normalizeProvidersSettingsTab('models')).toBe('providers');
+    expect(normalizeProvidersSettingsTab('host')).toBe('host');
+    expect(normalizeProvidersSettingsTab('providers')).toBe('providers');
+    expect(normalizeProvidersSettingsTab('not-a-tab')).toBe('providers');
   });
 
   test('an anchor outside the tab map lands on the page default', () => {
