@@ -510,7 +510,7 @@ describe('Providers settings components', () => {
     expect(wrote).toEqual([{ provider: 'deepseek', id: 'deepseek-chat', value: 64000 }]);
   });
 
-  test('a connected provider offers no connect action', async () => {
+  test('a connected provider offers no connect action unless its credential comes from somewhere else', async () => {
     const { createRoot } = await import('react-dom/client');
     const { I18nProvider } = await import('@/lib/i18n');
     const { ProvidersListTab } = await import('./ProvidersListTab');
@@ -524,6 +524,17 @@ describe('Providers settings components', () => {
           configured: true,
           oauth: true,
           apiKey: false,
+          loginSupported: true,
+          methods: ['oauth', 'api_key'],
+        },
+        {
+          id: 'anthropic',
+          name: 'Anthropic',
+          authKind: 'env',
+          detail: 'ANTHROPIC_API_KEY',
+          configured: true,
+          oauth: false,
+          apiKey: true,
           loginSupported: true,
           methods: ['oauth', 'api_key'],
         },
@@ -550,11 +561,16 @@ describe('Providers settings components', () => {
       );
     });
 
-    const labels = Array.from(container.querySelectorAll('button'))
-      .map((button) => button.textContent?.trim() ?? '');
-    expect(labels).toContain('API key');
-    expect(labels).toContain('Disconnect');
-    expect(labels).not.toContain('Connect');
+    const buttonsOf = (name: string) => {
+      const label = Array.from(container.querySelectorAll('span'))
+        .find((entry) => entry.textContent?.trim() === name);
+      const card = label?.closest('.tr-tile');
+      return Array.from(card?.querySelectorAll('button') ?? [])
+        .map((button) => button.textContent?.trim());
+    };
+
+    expect(buttonsOf('OpenAI')).toEqual(['API key', 'Disconnect']);
+    expect(buttonsOf('Anthropic')).toEqual(['Connect', 'API key', 'Disconnect']);
   });
 
   test('a completed login dismisses its panel without a click', async () => {

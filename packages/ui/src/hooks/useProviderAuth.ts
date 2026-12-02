@@ -178,8 +178,12 @@ export function useProviderAuth(): ProviderAuthController {
   }, [commitLogin])
 
   const logout = React.useCallback(async (provider: string) => {
-    await hostApi.providerLogout(piClient, provider)
-    await refresh()
+    try {
+      await hostApi.providerLogout(piClient, provider)
+      await refresh()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause))
+    }
   }, [refresh])
 
   const dismiss = React.useCallback(() => {

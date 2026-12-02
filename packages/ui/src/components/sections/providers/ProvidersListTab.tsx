@@ -228,6 +228,16 @@ export const ProvidersListTab: React.FC<ProvidersListTabProps> = ({
                     </div>
                   </div>
                   <div className="flex shrink-0 flex-wrap items-center gap-1.5 @xl:justify-end">
+                    {provider.methods.includes('oauth') && !provider.oauth ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => onStartLogin(provider.id, 'oauth')}
+                      >
+                        {t('settings.providers.page.actions.connect')}
+                      </Button>
+                    ) : null}
                     {provider.methods.includes('api_key') ? (
                       <Button
                         type="button"
