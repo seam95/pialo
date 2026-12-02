@@ -7,11 +7,13 @@ export interface WindowsShellOpenOptions {
   env?: NodeJS.ProcessEnv;
 }
 
-const commandFor = (mode: WindowsShellOpenOptions['mode']) => (
-  mode === 'reveal'
-    ? "Start-Process -FilePath explorer.exe -ArgumentList ('/select,\"' + ($env:PIALO_OPEN_TARGET -replace '\"', '') + '\"')"
-    : 'Start-Process -FilePath $env:PIALO_OPEN_TARGET'
-);
+const hasControlCharacter = (value: string): boolean => {
+  for (const char of value) {
+    const code = char.codePointAt(0) ?? 0;
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+};
 
 export const openWindowsShellTarget = async ({
   targetPath,
@@ -19,15 +21,24 @@ export const openWindowsShellTarget = async ({
   spawn,
   env = process.env,
 }: WindowsShellOpenOptions) => {
-  const command = commandFor(mode);
+  if (mode === 'reveal' && (targetPath.includes('"') || hasControlCharacter(targetPath))) {
+    throw new Error('Target path contains unsupported characters for reveal');
+  }
   await new Promise<void>((resolve, reject) => {
     let child;
     try {
-      child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], {
-        windowsHide: true,
-        stdio: 'ignore',
-        env: { ...env, PIALO_OPEN_TARGET: targetPath },
-      });
+      child = mode === 'reveal'
+        ? spawn('explorer.exe', [`/select,"${targetPath}"`], {
+            windowsHide: true,
+            windowsVerbatimArguments: true,
+            stdio: 'ignore',
+            env,
+          })
+        : spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Start-Process -FilePath $env:PIALO_OPEN_TARGET'], {
+            windowsHide: true,
+            stdio: 'ignore',
+            env: { ...env, PIALO_OPEN_TARGET: targetPath },
+          });
     } catch (error) {
       reject(error);
       return;

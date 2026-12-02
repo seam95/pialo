@@ -106,11 +106,20 @@ export const createTerminalShellResolver = ({ fs, path, searchPathFor, isExecuta
   const resolveExecutable = async (candidate: string | undefined) => {
     if (!candidate) return null;
     const value = String(candidate);
-    const found = value.includes('/') || value.includes('\\') ? value : searchPathFor(value, buildAugmentedPath());
+    const hasSeparator = value.includes('/') || value.includes('\\');
+    const augmentedPath = hasSeparator ? '' : buildAugmentedPath();
+    const found = hasSeparator ? value : searchPathFor(value, augmentedPath);
     if (found && isExecutable(found)) return found;
     if (isExecutable(value)) return value;
     if (found && isWindowsAppsPwsh(found) && await probeWindowsAppsPwsh(found)) {
       return found;
+    }
+    if (!found && platform === 'win32' && /^(?:pwsh|pwsh\.exe)$/i.test(value.trim())) {
+      for (const dir of augmentedPath.split(';').map((entry) => entry.trim()).filter(Boolean)) {
+        if (!/\\microsoft\\windowsapps$/i.test(dir.replace(/\//g, '\\').replace(/\\+$/, ''))) continue;
+        const alias = `${dir.replace(/[\\/]+$/, '')}\\pwsh.exe`;
+        if (await probeWindowsAppsPwsh(alias)) return alias;
+      }
     }
     return null;
   };

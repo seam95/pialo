@@ -933,7 +933,7 @@ export const createSettingsRuntime = (deps: SettingsRuntimeDependencies) => {
       }
       return { settings: next, changed };
     },
-    persist: (settings) => writeSettingsToDisk(settings, { ownedKeys: null }),
+    persist: (settings, changedKeys) => writeSettingsToDisk(settings, { ownedKeys: changedKeys, changedKeys }),
   });
 
   const readSettingsFromDiskMigrated = async ({ surface = null }: SettingsReadOptions = {}) => {

@@ -5,8 +5,21 @@ export interface SettingsMigratedReaderDependencies {
   queue: SettingsWriteQueue;
   read: () => Promise<SettingsDocument>;
   migrate: (current: SettingsDocument) => { settings: SettingsDocument; changed: boolean } | Promise<{ settings: SettingsDocument; changed: boolean }>;
-  persist: (settings: SettingsDocument) => Promise<void>;
+  persist: (settings: SettingsDocument, changedKeys: string[]) => Promise<void>;
 }
+
+const changedDocumentKeys = (before: SettingsDocument, after: SettingsDocument): string[] => {
+  const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+  const changed: string[] = [];
+  for (const key of keys) {
+    const hadBefore = Object.prototype.hasOwnProperty.call(before, key);
+    const hasAfter = Object.prototype.hasOwnProperty.call(after, key);
+    if (hadBefore !== hasAfter || JSON.stringify(before[key]) !== JSON.stringify(after[key])) {
+      changed.push(key);
+    }
+  }
+  return changed;
+};
 
 export const createSettingsMigratedReader = ({
   queue,
@@ -23,7 +36,10 @@ export const createSettingsMigratedReader = ({
     const latest = await read();
     const nextMigrated = await migrate(latest);
     if (nextMigrated.changed) {
-      await persist(nextMigrated.settings);
+      const changedKeys = changedDocumentKeys(latest, nextMigrated.settings);
+      if (changedKeys.length > 0) {
+        await persist(nextMigrated.settings, changedKeys);
+      }
     }
     return nextMigrated.settings;
   });

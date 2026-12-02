@@ -128,6 +128,29 @@ describe('Windows Store PowerShell aliases', () => {
     expect(probed).toEqual([alias]);
   });
 
+  it('probes a WindowsApps pwsh alias even when searchPathFor misses due to EACCES', async () => {
+    const probed = [];
+    const windowsAppsDir = 'C:\\Users\\me\\AppData\\Local\\Microsoft\\WindowsApps';
+    const expectedAlias = `${windowsAppsDir}\\pwsh.exe`;
+    const { resolver } = createResolver({
+      platform: 'win32',
+      augmentedPath: `C:\\Windows;${windowsAppsDir}`,
+      probeExecutable: async (candidate) => {
+        probed.push(candidate);
+        return true;
+      },
+      searchPathFor: () => null,
+    });
+
+    await expect(resolver.list()).resolves.toContainEqual({
+      id: 'pwsh',
+      name: 'PowerShell',
+      executable: expectedAlias,
+      supportsLogin: false,
+    });
+    expect(probed).toEqual([expectedAlias]);
+  });
+
   it('never starts a probe for an inaccessible pwsh outside WindowsApps', async () => {
     const probed = [];
     const { resolver } = createResolver({
