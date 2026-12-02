@@ -36,11 +36,12 @@ export function useSessionMarkdownExport(): {
     let skipped = 0;
     for (const child of children) {
       try {
-        const childRecords = await loadExportRecords({ directory, sessionID: child.session.id });
+        const liveChild = useGlobalSessionsStore.getState().entityById.get(child.session.id) ?? child.session;
+        const childRecords = await loadExportRecords({ directory, sessionID: liveChild.id });
         if (!childRecords) throw new Error('Session runtime changed during export');
-        const childTitle = child.session.title || t('sessions.sidebar.session.export.untitledSubagent');
+        const childTitle = liveChild.title || t('sessions.sidebar.session.export.untitledSubagent');
         // SAFETY: the host session payloads may carry the optional agent label used by exports.
-        const childAgent = (child.session as Session & { agent?: string }).agent;
+        const childAgent = (liveChild as Session & { agent?: string }).agent;
         const grandChildren = await collectChildExports(directory, child.children);
         skipped += grandChildren.skipped;
         results.push({
@@ -122,7 +123,7 @@ export function useSessionMarkdownExport(): {
       setDialogOpen(true);
       return;
     }
-    void runExport({ session, directory, tree }, false);
+    void runExport({ session: live, directory, tree }, false);
   }, [runExport]);
 
   const descendantCount = target ? countDescendants(target.tree) : 0;

@@ -241,18 +241,22 @@ export const useFileTreeListing = ({
     }
     const hiddenSince = hiddenSinceRef.current;
     hiddenSinceRef.current = null;
+    if (!loadedDirsRef.current.has(root)) {
+      void loadDirectory(root);
+      return;
+    }
     if (hiddenSince === null || Date.now() - hiddenSince < RESUME_RELIST_AFTER_MS) return;
     const relist = () => { void refreshRoot(); };
     runWhenLayoutSettled(relist);
     return () => cancelWhenLayoutSettled(relist);
-  }, [refreshRoot, root, visible]);
+  }, [loadDirectory, refreshRoot, root, visible]);
 
   const applyFileTreeChanges = React.useCallback(({ directories }: FileTreeChangeBatch) => {
     if (!root) return;
     const expanded = new Set(
       (useFilesViewTabsStore.getState().byRoot[root]?.expandedPaths ?? []).map((path) => normalizePath(path)),
     );
-    const rootPrefix = root === '/' ? '/' : `${root}/`;
+    const rootPrefix = root.endsWith('/') ? root : `${root}/`;
     const isOnScreen = (dir: string): boolean => {
       for (let current = dir; current !== root; current = getParentPath(current)) {
         if (!current.startsWith(rootPrefix) || !expanded.has(current)) return false;
@@ -270,9 +274,17 @@ export const useFileTreeListing = ({
     const toLoad = new Set<string>();
     const toForget = new Set<string>();
     for (const changed of directories ?? loadedDirsRef.current) {
-      const loaded = nearestLoaded(normalizePath(changed));
-      if (!loaded) continue;
-      (isOnScreen(loaded) ? toLoad : toForget).add(loaded);
+      const normalized = normalizePath(changed);
+      if (isOnScreen(normalized)) {
+        const loaded = nearestLoaded(normalized);
+        if (loaded) toLoad.add(loaded);
+        continue;
+      }
+      for (let current = normalized; current !== root && current.startsWith(rootPrefix); current = getParentPath(current)) {
+        if (loadedDirsRef.current.has(current) && !isOnScreen(current)) {
+          toForget.add(current);
+        }
+      }
     }
     if (toForget.size > 0) {
       loadedDirsRef.current = new Set([...loadedDirsRef.current].filter((dir) => !toForget.has(dir)));

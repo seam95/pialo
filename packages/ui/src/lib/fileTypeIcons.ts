@@ -34,7 +34,7 @@ const buildSpriteIndex = (content: string): SpriteIndex => {
 
 let spriteIndexPromise: Promise<SpriteIndex | null> | null = null;
 const mountedByRoot = new WeakMap<HTMLElement, { symbols: Set<string>; paintServers: Set<string> }>();
-const requestedSymbols = new Set<string>();
+const requestedSymbols = new Map<string, Promise<void>>();
 
 const mountedState = (root: HTMLElement) => {
   let state = mountedByRoot.get(root);
@@ -122,14 +122,19 @@ export const ensureFileTypeSymbol = async (iconId: string): Promise<void> => {
   if (!hasDocument() || !iconId) return;
   const existing = document.getElementById(FILE_TYPE_SPRITE_ROOT_ID);
   if (existing && mountedState(existing).symbols.has(iconId)) return;
-  if (requestedSymbols.has(iconId)) return;
-  requestedSymbols.add(iconId);
-  const index = await loadSpriteIndex();
-  if (!index || !hasDocument()) {
-    requestedSymbols.delete(iconId);
-    return;
-  }
-  mountSymbol(index, spriteRoot(), iconId);
+  const inFlight = requestedSymbols.get(iconId);
+  if (inFlight) return inFlight;
+  const task = (async () => {
+    try {
+      const index = await loadSpriteIndex();
+      if (!index || !hasDocument()) return;
+      mountSymbol(index, spriteRoot(), iconId);
+    } finally {
+      requestedSymbols.delete(iconId);
+    }
+  })();
+  requestedSymbols.set(iconId, task);
+  return task;
 };
 
 export const preloadFileTypeSprite = (): void => {

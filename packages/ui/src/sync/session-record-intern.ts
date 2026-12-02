@@ -2,6 +2,19 @@ import type { GlobalSessionRecord } from '@/stores/globalSessions';
 
 const MAX_VERSIONS = 4;
 const versions = new Map<string, WeakRef<GlobalSessionRecord>[]>();
+type InternFinalizerHeldValue = { key: string; ref: WeakRef<GlobalSessionRecord> };
+const versionRegistry = typeof FinalizationRegistry === 'function'
+  ? new FinalizationRegistry<InternFinalizerHeldValue>(({ key, ref }) => {
+    const list = versions.get(key);
+    if (!list) return;
+    const remaining = list.filter((entry) => entry !== ref && entry.deref() !== undefined);
+    if (remaining.length === 0) {
+      versions.delete(key);
+    } else {
+      versions.set(key, remaining);
+    }
+  })
+  : null;
 
 const isEqual = (left: unknown, right: unknown): boolean => {
   if (left === right) return true;
@@ -32,10 +45,12 @@ export const internSessionRecord = (
     if (!matched && isEqual(value, record)) matched = value;
   }
   if (matched) {
-    versions.set(key, alive);
+    if (alive.length > 0) versions.set(key, alive);
+    else versions.delete(key);
     return matched;
   }
   const reference = new WeakRef(record);
+  versionRegistry?.register(record, { key, ref: reference });
   alive.push(reference);
   while (alive.length > MAX_VERSIONS) alive.shift();
   versions.set(key, alive);

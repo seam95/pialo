@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import type { HighlightToken } from 'streamdown';
 
 import { CODE_LINE_CLASS, codeBlockHtml } from './codeBlockHtml';
+import { useSettledCodeLines } from '@/hooks/useSettledCodeLines';
 
 const dom = new Window({ url: 'http://localhost/' });
 Object.assign(globalThis, {
@@ -81,4 +82,43 @@ test('the HTML path renders the same nodes as the React line component', async (
 test('a repeated block returns the same dangerouslySetInnerHTML object', () => {
   expect(codeBlockHtml(lines)).toBe(codeBlockHtml(lines));
   expect(codeBlockHtml(lines).__html).toContain('data-pialo-file-path="/repo/a.ts"');
+});
+
+test('useSettledCodeLines preserves existing line DOM nodes when rendered HTML is unchanged', async () => {
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const codeRef: { current: HTMLElement | null } = { current: null };
+
+  const Probe = ({ currentLines }: { currentLines: HighlightToken[][] }) => {
+    const ref = React.useRef<HTMLElement>(null);
+    const [initialHtml] = React.useState(() => codeBlockHtml(currentLines));
+    React.useLayoutEffect(() => {
+      codeRef.current = ref.current;
+    });
+    useSettledCodeLines(ref, currentLines, true);
+    return (
+      <pre>
+        <code ref={ref} dangerouslySetInnerHTML={initialHtml} />
+      </pre>
+    );
+  };
+
+  const initial: HighlightToken[][] = [[{ content: 'line1', color: '#111111' }]];
+  await act(async () => {
+    root.render(<Probe currentLines={initial} />);
+  });
+  const firstNodeBefore = codeRef.current?.children[0];
+  expect(firstNodeBefore !== undefined).toBe(true);
+
+  // New array reference for line 0 with identical rendered HTML, plus appended line 1.
+  const updated: HighlightToken[][] = [
+    [{ content: 'line1', color: '#111111' }],
+    [{ content: 'line2', color: '#222222' }],
+  ];
+  await act(async () => {
+    root.render(<Probe currentLines={updated} />);
+  });
+  expect(codeRef.current?.children.length).toBe(2);
+  expect(codeRef.current?.children[0] === firstNodeBefore).toBe(true);
+  await act(async () => root.unmount());
 });

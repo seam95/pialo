@@ -60,3 +60,17 @@ test('work and pin metadata changes break the key, the per-turn stamp does not',
   const turnTwo = session('s1', { metadata: { pialo: { turn: 2 } } });
   expect(sidebarStructureKey([turnOne], false)).toBe(sidebarStructureKey([turnTwo], false));
 });
+
+test('done-suggested and review-suggested state changes break the structure key', () => {
+  const base = session('s1', { metadata: { pialo: { work: { state: 'open' } } }, time: { created: 1, updated: 100 } });
+  const doneSuggested = session('s1', {
+    metadata: { pialo: { work: { state: 'open', suggestDoneAt: 150 } } },
+    time: { created: 1, updated: 100 },
+  });
+  const reviewSuggested = session('s1', {
+    metadata: { pialo: { work: { state: 'open' }, reviewOffer: { at: 150 } } },
+    time: { created: 1, updated: 100 },
+  });
+  expect(sidebarStructureKey([doneSuggested], false)).not.toBe(sidebarStructureKey([base], false));
+  expect(sidebarStructureKey([reviewSuggested], false)).not.toBe(sidebarStructureKey([base], false));
+});

@@ -10,6 +10,7 @@ import { collectSessionSubtreeIds, confirmDeletionFlow, openDeletionFlow } from 
 import { resolveTooltipBranchLabel } from '@/components/session/sidebar/sessions/sessionNodeItemUtils';
 import { TimelineProjectName } from '@/components/session/sidebar/sessions/SessionTimelineRowBody';
 import { useZoneProjectNames } from '@/components/session/sidebar/sessions/useZoneProjectNames';
+import { useLiveSessionNode } from '@/components/session/sidebar/sessions/useLiveSessionNode';
 import { isMultiLineTimelineContext, isPinnedZoneRowKey, sessionExpansionKey, type SessionSidebarRow } from '@/components/session/sidebar/sessionSidebarRowModel';
 import { UnsentInputMark } from '@/components/session/sidebar/sessions/sessionRowMarks';
 import { useSessionHasUnsentInput } from '@/components/session/sidebar/sessions/useSessionHasUnsentInput';
@@ -53,7 +54,7 @@ export const MobileSessionRow: React.FC<{
   const { t } = useI18n();
   const actions = useMobileSidebarActions();
   const { node, depth } = row;
-  const session = node.session;
+  const session = useLiveSessionNode(node);
   const directory = getSessionDirectory(session);
   const hasUnsentInput = useSessionHasUnsentInput(directory, session.id);
   const { revealed, armed, renaming } = useMobileRowSwipe(row.key);

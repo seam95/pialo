@@ -43,3 +43,14 @@ test('nested changes replace the record and arrays compare in order', () => {
   const nested = internSessionRecord('runtime', recordWith('s1', [1, 2], 1));
   expect(internSessionRecord('runtime', recordWith('s1', [1, 2], 1))).toBe(nested);
 });
+
+test('caps retained distinct versions per session and continues interning cleanly across evictions', () => {
+  const first = internSessionRecord('runtime-cap', record('s_cap', 'v1'));
+  for (let idx = 2; idx <= 6; idx += 1) {
+    internSessionRecord('runtime-cap', record('s_cap', `v${idx}`));
+  }
+  const latest = internSessionRecord('runtime-cap', record('s_cap', 'v6'));
+  expect(latest.title).toBe('v6');
+  // v1 was evicted past MAX_VERSIONS (4), so re-interning v1 creates a new instance.
+  expect(internSessionRecord('runtime-cap', record('s_cap', 'v1'))).not.toBe(first);
+});

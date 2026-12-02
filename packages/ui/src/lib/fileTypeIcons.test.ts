@@ -39,3 +39,18 @@ test('a requested icon mounts only its own symbols and their paint servers', asy
   const unreachable = Array.from(referenced).filter((id) => !dom.document.getElementById(id));
   expect(unreachable).toEqual([]);
 });
+
+test('remounts a symbol after the sprite root element is removed from the DOM', async () => {
+  const dom = installDom();
+  const { ensureFileTypeSymbol } = await import('./fileTypeIcons');
+  await ensureFileTypeSymbol('typescript');
+
+  const firstRoot = dom.document.getElementById('tr-file-type-icon-sprite-root');
+  expect(firstRoot?.querySelector('symbol#typescript')).not.toBeNull();
+  firstRoot?.remove();
+  expect(dom.document.getElementById('tr-file-type-icon-sprite-root')).toBeNull();
+
+  await ensureFileTypeSymbol('typescript');
+  const secondRoot = dom.document.getElementById('tr-file-type-icon-sprite-root');
+  expect(secondRoot?.querySelector('symbol#typescript')).not.toBeNull();
+});

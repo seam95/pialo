@@ -1,39 +1,93 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 
 const WIDE = /[^\x00-\xff]/;
-const WIDE_GLOBAL = /[^\x00-\xff]/g;
 const SCRIPT_FILE = /\.[cm]?js$/;
 const IDENTIFIER_START = /[A-Za-z_$]/;
 const IDENTIFIER_PART = /[A-Za-z0-9_$]/;
 const REGEX_AFTER_KEYWORD = new Set([
-  'return', 'typeof', 'case', 'void', 'delete', 'in', 'of', 'instanceof', 'new',
+  'return', 'typeof', 'case', 'default', 'void', 'delete', 'in', 'of', 'instanceof', 'new',
   'yield', 'await', 'throw', 'else', 'do', 'if', 'while', 'for', 'switch', 'try',
   'catch', 'finally', 'var', 'let', 'const', 'function', 'class', 'extends',
 ]);
+const CONTROL_HEADER_KEYWORDS = new Set(['if', 'while', 'for', 'with']);
+const EXPRESSION_PREFIX_KEYWORDS = new Set([
+  'return', 'typeof', 'case', 'void', 'delete', 'in', 'of', 'instanceof', 'new',
+  'yield', 'await', 'throw', 'export', 'default',
+]);
+const EXPRESSION_PREFIX_OPERATORS = new Set(['=', '(', '[', ',', '?', '!', '~', '*', '%', '<', '>', '&', '|', '^', '+', '-', '/']);
 
-const escapeChar = (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`;
-const escapeWide = (text) => text.replace(/(\\*)([^\x00-\xff])/gu, (_match, slashes, char) => {
-  const escaped = Array.from({ length: char.length }, (_, index) => escapeChar(char[index])).join('');
-  return `${slashes.length % 2 === 1 ? slashes.slice(1) : slashes}${escaped}`;
+const escapeCodeUnit = (unit) => `\\u${unit.toString(16).padStart(4, '0')}`;
+const escapeScalarWide = (text) => Array.from(text, (scalar) => {
+  const cp = scalar.codePointAt(0);
+  if (cp <= 0xff) return scalar;
+  if (cp <= 0xffff) return escapeCodeUnit(cp);
+  return escapeCodeUnit(scalar.charCodeAt(0)) + escapeCodeUnit(scalar.charCodeAt(1));
+}).join('');
+
+const escapeWideString = (text) => text.replace(/(\\*)([^\x00-\xff])/gu, (_match, slashes, char) => {
+  if (slashes.length % 2 === 1 && (char === '\u2028' || char === '\u2029')) {
+    return slashes.slice(1);
+  }
+  return `${slashes.length % 2 === 1 ? slashes.slice(1) : slashes}${escapeScalarWide(char)}`;
 });
+
+const escapeWideIdentifier = (text) => Array.from(text, (scalar) => {
+  const cp = scalar.codePointAt(0);
+  if (cp <= 0xff) return scalar;
+  if (cp <= 0xffff) return escapeCodeUnit(cp);
+  return `\\u{${cp.toString(16)}}`;
+}).join('');
+
+const escapeWideOther = (text) => text.replace(/(\\*)([^\x00-\xff])/gu, (_match, slashes, char) => {
+  return `${slashes.length % 2 === 1 ? slashes.slice(1) : slashes}${escapeScalarWide(char)}`;
+});
+
+const escapeWideRange = (text, kind) => {
+  if (kind === 'string') return escapeWideString(text);
+  if (kind === 'identifier') return escapeWideIdentifier(text);
+  return escapeWideOther(text);
+};
 const hasWide = (text) => WIDE.test(text);
 
 const mergeRanges = (ranges) => {
   const sorted = [...ranges].sort((left, right) => left[0] - right[0]);
   const merged = [];
-  for (const [start, end] of sorted) {
+  for (const [start, end, kind] of sorted) {
     const last = merged[merged.length - 1];
-    if (last && start <= last[1]) last[1] = Math.max(last[1], end);
-    else merged.push([start, end]);
+    if (last && start <= last[1] && last[2] === kind) last[1] = Math.max(last[1], end);
+    else merged.push([start, end, kind]);
   }
   return merged;
 };
 
 const scanRanges = (code) => {
   const ranges = [];
-  const addWide = (start, end) => {
-    if (end > start && hasWide(code.slice(start, end))) ranges.push([start, end]);
+  let aborted = false;
+  const addWide = (start, end, kind = 'other') => {
+    if (end > start && hasWide(code.slice(start, end))) {
+      if (kind === 'identifier') {
+        const slice = code.slice(start, end);
+        for (let i = 0; i < slice.length; i += 1) {
+          const codeUnit = slice.charCodeAt(i);
+          if (codeUnit >= 0xd800 && codeUnit <= 0xdbff) {
+            const nextUnit = slice.charCodeAt(i + 1);
+            if (nextUnit >= 0xdc00 && nextUnit <= 0xdfff) {
+              i += 1;
+              continue;
+            }
+            aborted = true;
+            return;
+          }
+          if (codeUnit >= 0xdc00 && codeUnit <= 0xdfff) {
+            aborted = true;
+            return;
+          }
+        }
+      }
+      ranges.push([start, end, kind]);
+    }
   };
 
   const scanString = (start) => {
@@ -96,10 +150,16 @@ const scanRanges = (code) => {
 
   const scanExpression = (start, stopAtBrace) => {
     let index = start;
-    let depth = 0;
+    const braceStack = [];
+    const parenStack = [];
     let last = 'operator';
     let afterDot = false;
+    let lastKeyword = '';
+    let expectObject = stopAtBrace;
+    let afterTernaryQuestion = 0;
+
     while (index < code.length) {
+      if (aborted) return code.length;
       const char = code[index];
       if (/\s/.test(char)) {
         index += 1;
@@ -108,75 +168,147 @@ const scanRanges = (code) => {
       if (char === '/' && code[index + 1] === '/') {
         const lineEnd = code.slice(index).search(/[\n\r\u2028\u2029]/);
         const end = lineEnd === -1 ? code.length : index + lineEnd;
-        addWide(index, end);
+        const comment = code.slice(index, end);
+        if (!/^\/\/[#@]\s*source(?:Mapping)?URL=/.test(comment)) {
+          addWide(index, end, 'other');
+        }
         index = end;
         continue;
       }
       if (char === '/' && code[index + 1] === '*') {
         const close = code.indexOf('*/', index + 2);
         const end = close === -1 ? code.length : close + 2;
-        addWide(index, end);
+        addWide(index, end, 'other');
         index = end;
         continue;
       }
       if (char === '"' || char === "'") {
         const end = scanString(index);
-        addWide(index + 1, end - 1);
+        addWide(index + 1, end - 1, 'string');
         index = end;
         last = 'value';
+        lastKeyword = '';
+        expectObject = false;
         continue;
       }
       if (char === '`') {
         const tagged = last === 'identifier' || last === 'value';
         index = scanTemplate(index, tagged);
         last = 'value';
+        lastKeyword = '';
+        expectObject = false;
         continue;
       }
       if (char === '/' && last !== 'value' && last !== 'identifier') {
         const end = scanRegex(index);
-        addWide(index, end);
+        addWide(index, end, 'other');
         index = end;
         last = 'value';
+        lastKeyword = '';
+        expectObject = false;
         continue;
       }
       if (char === '{') {
-        depth += 1;
+        const isBlock = !expectObject;
+        braceStack.push(isBlock ? 'block' : 'object');
         index += 1;
         last = 'operator';
+        lastKeyword = '';
+        expectObject = false;
         continue;
       }
       if (char === '}') {
-        if (stopAtBrace && depth === 0) return index;
-        depth -= 1;
+        if (stopAtBrace && braceStack.length === 0) return index;
+        const kind = braceStack.pop() ?? 'block';
         index += 1;
-        last = 'value';
+        last = kind === 'block' ? 'operator' : 'value';
+        lastKeyword = '';
+        expectObject = kind === 'block' ? false : false;
         continue;
       }
-      if (char === ')' || char === ']') {
+      if (char === '(') {
+        parenStack.push(CONTROL_HEADER_KEYWORDS.has(lastKeyword));
+        index += 1;
+        last = 'operator';
+        lastKeyword = '';
+        expectObject = true;
+        continue;
+      }
+      if (char === ')') {
+        const isControlHeader = parenStack.pop() ?? false;
+        index += 1;
+        last = isControlHeader ? 'operator' : 'value';
+        lastKeyword = '';
+        expectObject = false;
+        continue;
+      }
+      if (char === ']') {
         index += 1;
         last = 'value';
+        lastKeyword = '';
+        expectObject = false;
         continue;
       }
       if (IDENTIFIER_START.test(char) || char.charCodeAt(0) > 127) {
         const end = scanIdentifier(index);
         const word = code.slice(index, end);
-        addWide(index, end);
+        addWide(index, end, 'identifier');
         index = end;
-        last = REGEX_AFTER_KEYWORD.has(word) && !afterDot ? 'operator' : 'identifier';
+        const keyword = !afterDot;
+        last = keyword && REGEX_AFTER_KEYWORD.has(word) ? 'operator' : 'identifier';
+        lastKeyword = keyword ? word : '';
+        expectObject = keyword && EXPRESSION_PREFIX_KEYWORDS.has(word);
         afterDot = false;
         continue;
       }
       if (/[0-9]/.test(char)) {
         index = scanNumber(index);
         last = 'value';
+        lastKeyword = '';
+        expectObject = false;
         continue;
       }
       if ((char === '+' && code[index + 1] === '+') || (char === '-' && code[index + 1] === '-')) {
         index += 2;
         last = 'value';
+        lastKeyword = '';
+        expectObject = false;
+        continue;
+      }
+      if (char === '=' && code[index + 1] === '>') {
+        index += 2;
+        last = 'operator';
+        lastKeyword = '';
+        expectObject = false;
+        afterDot = false;
+        continue;
+      }
+      if (char === '?') {
+        afterTernaryQuestion += 1;
+        index += 1;
+        last = 'operator';
+        lastKeyword = '';
+        expectObject = true;
+        afterDot = false;
+        continue;
+      }
+      if (char === ':') {
+        const topBrace = braceStack[braceStack.length - 1];
+        if (afterTernaryQuestion > 0) {
+          afterTernaryQuestion -= 1;
+          expectObject = true;
+        } else {
+          expectObject = topBrace === 'object';
+        }
+        index += 1;
+        last = 'operator';
+        lastKeyword = '';
+        afterDot = false;
         continue;
       }
       afterDot = char === '.';
+      expectObject = EXPRESSION_PREFIX_OPERATORS.has(char);
+      lastKeyword = '';
       index += 1;
       last = 'operator';
     }
@@ -187,17 +319,20 @@ const scanRanges = (code) => {
     let index = start + 1;
     let textStart = index;
     while (index < code.length) {
+      if (aborted) return code.length;
       const char = code[index];
       if (char === '\\') {
         index += 2;
         continue;
       }
       if (char === '`') {
-        if (!tagged) addWide(textStart, index);
+        if (tagged && hasWide(code.slice(textStart, index))) aborted = true;
+        else if (!tagged) addWide(textStart, index, 'string');
         return index + 1;
       }
       if (char === '$' && code[index + 1] === '{') {
-        if (!tagged) addWide(textStart, index);
+        if (tagged && hasWide(code.slice(textStart, index))) aborted = true;
+        else if (!tagged) addWide(textStart, index, 'string');
         index = scanExpression(index + 2, true) + 1;
         textStart = index;
         continue;
@@ -208,7 +343,7 @@ const scanRanges = (code) => {
   }
 
   scanExpression(0, false);
-  return mergeRanges(ranges);
+  return aborted ? null : mergeRanges(ranges);
 };
 
 const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -295,24 +430,32 @@ export const adjustMappings = (mappings, replacements, code) => {
 };
 
 const parses = (code) => {
-  if (!('Bun' in globalThis)) return true;
+  if ('Bun' in globalThis) {
+    try {
+      new globalThis.Bun.Transpiler({ loader: 'js' }).transformSync(code);
+      return true;
+    } catch {
+      return false;
+    }
+  }
   try {
-    new globalThis.Bun.Transpiler({ loader: 'js' }).transformSync(code);
+    new vm.Script(code);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return /Cannot use import statement outside a module|Unexpected token 'export'|await is only valid in async functions/i.test(message);
   }
 };
 
 export const toOneByteSource = (code) => {
   if (!hasWide(code)) return { code, replacements: [] };
   const ranges = scanRanges(code);
-  if (ranges.length === 0) return null;
+  if (!ranges || ranges.length === 0) return null;
   const replacements = [];
   let result = '';
   let from = 0;
-  for (const [start, end] of ranges) {
-    const replacement = escapeWide(code.slice(start, end));
+  for (const [start, end, kind] of ranges) {
+    const replacement = escapeWideRange(code.slice(start, end), kind);
     result += code.slice(from, start) + replacement;
     replacements.push({ start, end, replacement });
     from = end;

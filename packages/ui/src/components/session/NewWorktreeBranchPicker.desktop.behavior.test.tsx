@@ -159,4 +159,95 @@ describe('NewWorktreeBranchPicker desktop dropdown', () => {
       expect(document.querySelector('[data-slot="dropdown-menu-content"]') !== null).toBe(true);
     });
   });
+
+  test('loads additional branches when the IntersectionObserver sentinel enters view', async () => {
+    const dom = new Window({ url: 'http://localhost/' });
+    const originals = new Map<string, PropertyDescriptor | undefined>();
+    let observedTarget: Element | null = null;
+    let observerCallback: IntersectionObserverCallback | null = null;
+
+    class MockIntersectionObserver {
+      constructor(callback: IntersectionObserverCallback) {
+        observerCallback = callback;
+      }
+      observe(target: Element) {
+        observedTarget = target;
+      }
+      disconnect() {
+        observedTarget = null;
+      }
+      unobserve() {}
+      takeRecords() { return []; }
+      readonly root = null;
+      readonly rootMargin = '';
+      readonly thresholds = [];
+    }
+
+    const globals = {
+      window: dom, document: dom.document, navigator: dom.navigator,
+      location: dom.location, localStorage: dom.localStorage,
+      Element: dom.Element, HTMLElement: dom.HTMLElement, HTMLInputElement: dom.HTMLInputElement, Node: dom.Node,
+      KeyboardEvent: dom.KeyboardEvent, MouseEvent: dom.MouseEvent, PointerEvent: dom.PointerEvent,
+      Event: dom.Event, MutationObserver: dom.MutationObserver, ResizeObserver: dom.ResizeObserver,
+      getComputedStyle: dom.getComputedStyle.bind(dom),
+      IntersectionObserver: MockIntersectionObserver,
+      requestAnimationFrame: dom.requestAnimationFrame.bind(dom),
+      cancelAnimationFrame: dom.cancelAnimationFrame.bind(dom),
+      IS_REACT_ACT_ENVIRONMENT: true,
+    };
+    for (const [name, value] of Object.entries(globals)) {
+      originals.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
+      Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+    }
+
+    const { createRoot } = await import('react-dom/client');
+    const { NewWorktreeBranchPicker } = await import('./NewWorktreeBranchPicker');
+    const { I18nProvider } = await import('@/lib/i18n');
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    const branches = Array.from({ length: 260 }, (_, idx) => `branch-${String(idx).padStart(3, '0')}`);
+
+    try {
+      await act(async () => root.render(
+        <I18nProvider>
+          <NewWorktreeBranchPicker
+            value=""
+            placeholder="Choose a branch…"
+            title="Based on"
+            localBranches={branches}
+            remoteBranches={[]}
+            isLoading={false}
+            isMobile={false}
+            onSelect={() => {}}
+          />
+        </I18nProvider>,
+      ));
+
+      const trigger = container.querySelector<HTMLButtonElement>('button');
+      if (!trigger) throw new Error('Missing branch trigger');
+      await act(async () => {
+        trigger.dispatchEvent(new window.PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }));
+        trigger.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+        trigger.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+      });
+
+      expect(document.querySelectorAll('[data-slot="command-item"]').length).toBe(200);
+      expect(observedTarget).not.toBeNull();
+      expect(observerCallback).not.toBeNull();
+
+      await act(async () => {
+        observerCallback!([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+      });
+
+      expect(document.querySelectorAll('[data-slot="command-item"]').length).toBe(260);
+    } finally {
+      await act(async () => root.unmount());
+      await dom.happyDOM.abort();
+      for (const [name, descriptor] of originals) {
+        if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+        else Reflect.deleteProperty(globalThis, name);
+      }
+    }
+  });
 });

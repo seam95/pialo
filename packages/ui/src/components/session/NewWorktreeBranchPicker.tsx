@@ -94,11 +94,10 @@ export function NewWorktreeBranchPicker({
     }
     return shown;
   }, [renderLimit, sections]);
-  const sentinelRef = React.useRef<HTMLDivElement | null>(null);
+  const [sentinel, setSentinel] = React.useState<HTMLDivElement | null>(null);
   const hasMore = open && renderLimit < totalBranches;
 
   React.useEffect(() => {
-    const sentinel = sentinelRef.current;
     if (!hasMore || !sentinel) return;
     const root = isMobile ? findScrollableAncestor(sentinel) : sentinel.closest<HTMLElement>('[data-slot="command-list"]');
     const observer = new IntersectionObserver((entries) => {
@@ -107,7 +106,7 @@ export function NewWorktreeBranchPicker({
     }, { root, rootMargin: '200px' });
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [hasMore, isMobile, renderLimit, totalBranches]);
+  }, [hasMore, isMobile, renderLimit, sentinel, totalBranches]);
 
   React.useEffect(() => {
     if (!open) return;
@@ -173,7 +172,7 @@ export function NewWorktreeBranchPicker({
                 ))}
               </MobileSheetSection>
             ))}
-            {hasMore ? <div ref={sentinelRef} aria-hidden="true" className="h-px" /> : null}
+            {!status && hasMore ? <div ref={setSentinel} aria-hidden="true" className="h-px" /> : null}
           </div>
         </MobileOverlayPanel>
       </>
@@ -220,7 +219,7 @@ export function NewWorktreeBranchPicker({
                 </CommandGroup>
               </React.Fragment>
             ))}
-            {hasMore ? <div ref={sentinelRef} aria-hidden="true" className="h-px" /> : null}
+            {!status && hasMore ? <div ref={setSentinel} aria-hidden="true" className="h-px" /> : null}
           </CommandList>
         </Command>
       </DropdownMenuContent>

@@ -1,4 +1,5 @@
 import type { Session } from '@/lib/pi/model';
+import { isDoneSuggested, isReviewSuggested } from '@/lib/sessionWorkMetadata';
 
 type CachedKey = { plain?: string; withActivityTime?: string };
 
@@ -28,6 +29,8 @@ const buildKey = (session: Session, withActivityTime: boolean): string => [
   session.title,
   session.projectID ?? '',
   session.time?.archived ? '1' : '0',
+  isDoneSuggested(session) ? '1' : '0',
+  isReviewSuggested(session) ? '1' : '0',
   metadataKey(session),
   withActivityTime ? String(session.time?.updated ?? '') : '',
 ].join('\u0000');

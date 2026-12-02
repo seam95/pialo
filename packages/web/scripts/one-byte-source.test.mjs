@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import vm from 'node:vm';
 
 import { adjustMappings, rewriteDirectory, toOneByteSource } from './one-byte-source.mjs';
 
@@ -132,4 +133,47 @@ test('a line comment ends at a Unicode line terminator, and the file is left alo
   // Escaping the U+2028 would keep it inside the comment and swallow the next
   // line, so the file keeps its wide character and is not rewritten.
   assert.equal(toOneByteSource('// 注释\u2028const s = "中";\n'), null);
+});
+
+test('preserves sourceMappingURL pragma intact and bails if pragma contains wide chars', () => {
+  const asciiPragma = 'const s = "中文";\n//# sourceMappingURL=sample.js.map\n';
+  const result = toOneByteSource(asciiPragma);
+  assert.ok(result);
+  assert.ok(result.code.endsWith('//# sourceMappingURL=sample.js.map\n'));
+
+  const widePragma = 'const s = "中文";\n//# sourceMappingURL=中文.js.map\n';
+  assert.equal(toOneByteSource(widePragma), null);
+});
+
+test('escapes regex literals after default, control-header close paren, and block close brace', () => {
+  const code = [
+    'let a = null;',
+    'switch (x) { default: a = /中/; break; }',
+    'if (cond) /文/.test(x);',
+    '{ helper(); } /字/.test(y);',
+    '',
+  ].join('\n');
+  const result = toOneByteSource(code);
+  assert.ok(result);
+  assert.equal(/[^\x00-\xff]/.test(result.code), false);
+  assert.match(result.code, /\/\\u4e2d\//);
+  assert.match(result.code, /\/\\u6587\//);
+  assert.match(result.code, /\/\\u5b57\//);
+});
+
+test('removes odd-backslash LineContinuation with U+2028 or U+2029 without breaking strings or templates', () => {
+  const code = 'var out = ["a\\\u2028b", `c\\\u2029d`];';
+  const result = toOneByteSource(code);
+  assert.ok(result);
+  assert.equal(/[^\x00-\xff]/.test(result.code), false);
+  const sandbox = {};
+  vm.runInNewContext(result.code, sandbox);
+  assert.deepEqual([...sandbox.out], ['ab', 'cd']);
+});
+
+test('escapes astral identifiers with \\u{...} syntax accepted by Node V8', () => {
+  const result = toOneByteSource('const 𠮷 = "中文";\n');
+  assert.ok(result);
+  assert.match(result.code, /\\u\{20bb7\}/);
+  assert.doesNotThrow(() => new vm.Script(result.code));
 });
