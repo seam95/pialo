@@ -199,6 +199,10 @@ component.
   Built-in cards render in a two-column `@2xl` grid with a leading icon tile
   and show status pills only for non-steady states (`saving`, `applying`,
   `failed`, `loading`), leaving steady on/off state to the switch itself.
+  Each card's title row carries the plugin's origin: Code Mode and tool search
+  are Pi SDK built-ins, the other six are extensions this host registers, and
+  the static table in `builtinPlugins.ts` holds that split because the wire
+  catalog does not report which side shipped a `builtin:` entry.
   Single-tool built-in cards display the tool identifier inline, while
   multi-tool cards keep the tool list collapsed behind a count toggle so the
   grid stays compact.

@@ -318,6 +318,23 @@ describe('PluginsPage', () => {
     expect(container.querySelector('[data-settings-item="plugins.subsessions.newTaskPrompt"]')).not.toBeNull();
   });
 
+  test('marks each built-in plugin with the runtime that ships it', async () => {
+    await setup({ directory: null, catalog: builtinCatalog() });
+    const container = await render();
+    await settle();
+
+    const originOf = (id: string): string => (
+      container.querySelector(`[data-settings-item="plugins.${id}"]`)?.textContent ?? ''
+    );
+    for (const id of ['codemode', 'toolSearch']) {
+      expect(originOf(id)).toContain('Built into Pi');
+      expect(originOf(id)).not.toContain('Pialo');
+    }
+    for (const id of ['subagents', 'subsessions', 'todos', 'render', 'schedule', 'backgroundCommands']) {
+      expect(originOf(id)).toContain('Built into Pialo');
+    }
+  });
+
   test('routes each built-in switch to the store or host that owns it', async () => {
     const client = await setup({ directory: null, catalog: builtinCatalog() });
     const { usePiSettingsStore } = await import('@/stores/usePiSettingsStore');

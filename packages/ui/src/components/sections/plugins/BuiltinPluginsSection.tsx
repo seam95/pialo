@@ -6,7 +6,7 @@ import { Icon } from '@/components/icon/Icon';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { CapabilityGroupHeader } from '@/components/sections/shared/CapabilityWorkbench';
-import { SettingsCardPill } from '@/components/sections/shared/SettingsCards';
+import { SettingsCardChip, SettingsCardPill } from '@/components/sections/shared/SettingsCards';
 import { openGlobalCapabilitySettings } from '@/components/sections/shared/capabilityTrustNavigation';
 import {
   SettingsChipGroup,
@@ -194,6 +194,7 @@ export const BuiltinPluginsSection: React.FC<BuiltinPluginsSectionProps> = ({
                     </span>
                     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                       <span className="truncate typography-ui-label font-medium text-foreground">{text.title}</span>
+                      <SettingsCardChip>{text.originLabel}</SettingsCardChip>
                       <SettingsNewBadge items={[settingsItem]} />
                       {state.pill}
                     </div>
