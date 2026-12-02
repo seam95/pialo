@@ -138,15 +138,13 @@ export const BuiltinPluginsSection: React.FC<BuiltinPluginsSectionProps> = ({
   const subsessionsOff = catalogDriven.subsessions?.enabled === false;
   const visiblePlugins = matchingBuiltinPlugins(query, t);
 
-  const renderToolsToggle = (plugin: BuiltinPluginDefinition, expanded: boolean, flush: 'start' | 'end') => (
+  const renderToolsToggle = (plugin: BuiltinPluginDefinition, expanded: boolean, panelId: string) => (
     <Button
       size="xs"
       variant="ghost"
       aria-expanded={expanded}
-      className={cn(
-        'font-normal text-muted-foreground hover:text-foreground',
-        flush === 'start' ? '-ms-1.5' : '-me-1.5',
-      )}
+      aria-controls={panelId}
+      className="-ms-1.5 font-normal text-muted-foreground hover:text-foreground"
       onClick={() => toggleToolsExpanded(plugin.id)}
     >
       <span>{t('settings.plugins.workbench.extensionTools', { count: plugin.tools.length })}</span>
@@ -155,6 +153,18 @@ export const BuiltinPluginsSection: React.FC<BuiltinPluginsSectionProps> = ({
         className={cn('size-3.5 transition-transform duration-150', expanded && 'rotate-180')}
       />
     </Button>
+  );
+
+  const renderToolsDrawer = (plugin: BuiltinPluginDefinition, expanded: boolean, panelId: string) => (
+    expanded ? (
+      <div
+        id={panelId}
+        dir="ltr"
+        className="tr-tile-inset mt-1.5 rounded-md px-2.5 py-1.5 font-mono typography-micro break-words text-muted-foreground"
+      >
+        {plugin.tools.join(' · ')}
+      </div>
+    ) : null
   );
 
   return (
@@ -166,6 +176,7 @@ export const BuiltinPluginsSection: React.FC<BuiltinPluginsSectionProps> = ({
           const text = builtinPluginText(plugin, t);
           const settingsItem = builtinPluginSettingsItem(plugin.id);
           const toolsExpanded = expandedTools.has(plugin.id);
+          const toolsPanelId = `builtin-plugin-tools-${plugin.id}`;
           const isSubagents = plugin.kind === 'catalog' && plugin.catalogId === 'subagents';
           const isSubsessions = plugin.kind === 'catalog' && plugin.catalogId === 'subsessions';
 
@@ -199,12 +210,10 @@ export const BuiltinPluginsSection: React.FC<BuiltinPluginsSectionProps> = ({
                   </div>
                 </div>
                 <p className="mt-2 typography-meta text-muted-foreground">{text.description}</p>
-                {toolsExpanded ? (
-                  <div
-                    dir="ltr"
-                    className="tr-tile-inset mt-2 rounded-md px-2.5 py-1.5 font-mono typography-micro break-words text-muted-foreground"
-                  >
-                    {plugin.tools.join(' · ')}
+                {isSubsessions ? (
+                  <div className="mt-1.5">
+                    {renderToolsToggle(plugin, toolsExpanded, toolsPanelId)}
+                    {renderToolsDrawer(plugin, toolsExpanded, toolsPanelId)}
                   </div>
                 ) : null}
                 {plugin.kind === 'codemode' && piError !== null ? (
@@ -220,14 +229,11 @@ export const BuiltinPluginsSection: React.FC<BuiltinPluginsSectionProps> = ({
                     subsessionsOff && 'opacity-60',
                   )}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <span className="truncate typography-micro font-medium text-foreground">
-                        {t('settings.plugins.subsessions.newTaskPrompt.title')}
-                      </span>
-                      <SettingsNewBadge items={['plugins.subsessions.newTaskPrompt']} />
-                    </div>
-                    {renderToolsToggle(plugin, toolsExpanded, 'end')}
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate typography-micro font-medium text-foreground">
+                      {t('settings.plugins.subsessions.newTaskPrompt.title')}
+                    </span>
+                    <SettingsNewBadge items={['plugins.subsessions.newTaskPrompt']} />
                   </div>
                   <SettingsChipGroup
                     value={subsessionNewTaskPrompt}
@@ -241,25 +247,28 @@ export const BuiltinPluginsSection: React.FC<BuiltinPluginsSectionProps> = ({
                   />
                 </div>
               ) : (
-                <div className="flex items-center justify-between gap-2 pt-0.5">
-                  {plugin.tools.length > 1 ? (
-                    renderToolsToggle(plugin, toolsExpanded, 'start')
-                  ) : (
-                    <span dir="ltr" className="truncate font-mono typography-micro text-muted-foreground">
-                      {plugin.tools[0]}
-                    </span>
-                  )}
-                  {isSubagents ? (
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      className="-me-1.5"
-                      onClick={() => openGlobalCapabilitySettings('agents')}
-                    >
-                      {t('settings.plugins.subagents.manage')}
-                      <Icon name="arrow-right-s" className="size-3.5" />
-                    </Button>
-                  ) : null}
+                <div className="pt-0.5">
+                  <div className="flex items-center justify-between gap-2">
+                    {plugin.tools.length > 1 ? (
+                      renderToolsToggle(plugin, toolsExpanded, toolsPanelId)
+                    ) : (
+                      <span dir="ltr" className="truncate font-mono typography-micro text-muted-foreground">
+                        {plugin.tools[0]}
+                      </span>
+                    )}
+                    {isSubagents ? (
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        className="-me-1.5"
+                        onClick={() => openGlobalCapabilitySettings('agents')}
+                      >
+                        {t('settings.plugins.subagents.manage')}
+                        <Icon name="arrow-right-s" className="size-3.5" />
+                      </Button>
+                    ) : null}
+                  </div>
+                  {plugin.tools.length > 1 ? renderToolsDrawer(plugin, toolsExpanded, toolsPanelId) : null}
                 </div>
               )}
             </div>

@@ -416,8 +416,8 @@ describe('PluginsPage', () => {
     expect(client.setResourceEnabled).toHaveBeenCalledTimes(1);
   });
 
-  test('expands and collapses the tool list on multi-tool built-in plugins', async () => {
-    await setup({ directory: null, catalog: builtinCatalog() });
+  test('expands and collapses the tool list on multi-tool built-in plugins and keeps single-tool cards inline', async () => {
+    await setup({ directory: null, catalog: builtinCatalog({ subsessions: { enabled: false, activationState: 'disabled' } }) });
     const container = await render();
     await settle();
 
@@ -427,13 +427,29 @@ describe('PluginsPage', () => {
 
     const toolsButton = button(subagentsCard!, '5 tools');
     expect(toolsButton.getAttribute('aria-expanded')).toBe('false');
+    const subagentsPanelId = toolsButton.getAttribute('aria-controls');
+    expect(subagentsPanelId).toBeTruthy();
     await act(async () => { toolsButton.click(); });
     expect(toolsButton.getAttribute('aria-expanded')).toBe('true');
-    expect(subagentsCard?.textContent).toContain('subagent_result');
+    expect(subagentsCard?.querySelector(`#${subagentsPanelId}`)?.textContent).toContain('subagent_result');
 
     await act(async () => { toolsButton.click(); });
     expect(toolsButton.getAttribute('aria-expanded')).toBe('false');
-    expect(subagentsCard?.textContent).not.toContain('subagent_result');
+    expect(subagentsCard?.querySelector(`#${subagentsPanelId}`)).toBeNull();
+
+    const subsessionsCard = container.querySelector('[data-settings-item="plugins.subsessions"]');
+    const newTaskPrompt = subsessionsCard?.querySelector('[data-settings-item="plugins.subsessions.newTaskPrompt"]');
+    const subsessionsToolsButton = button(subsessionsCard!, '8 tools');
+    expect(newTaskPrompt?.contains(subsessionsToolsButton)).toBe(false);
+    expect(isDisabled(subsessionsToolsButton)).toBe(false);
+    const subsessionsPanelId = subsessionsToolsButton.getAttribute('aria-controls');
+    expect(subsessionsPanelId).toBeTruthy();
+    await act(async () => { subsessionsToolsButton.click(); });
+    expect(subsessionsCard?.querySelector(`#${subsessionsPanelId}`)?.textContent).toContain('session_search');
+
+    const codemodeCard = container.querySelector('[data-settings-item="plugins.codemode"]');
+    expect(codemodeCard?.querySelector('button[aria-expanded]')).toBeNull();
+    expect(codemodeCard?.textContent).toContain('codemode');
   });
 
   test('opens agent roles from the built-in cards', async () => {
@@ -843,7 +859,7 @@ describe('PluginsPage', () => {
       expect(container.textContent).not.toContain('local.ts');
       expect(container.textContent).not.toContain('npm:user-fail');
       expect(container.textContent).not.toContain('Built-in plugins');
-      expect(container.querySelector('[aria-label="Filter plugins by scope"]')).toBeNull();
+      expect(container.querySelector('[aria-label="Filter by scope"]')).toBeNull();
     });
 
     test('shows project trust notice when untrusted and links to project trust settings', async () => {

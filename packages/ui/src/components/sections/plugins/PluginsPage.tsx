@@ -258,7 +258,7 @@ export const PluginsWorkbench: React.FC<PluginsWorkbenchProps> = ({ directory, s
       ) : null}
 
       {searchMiss ? (
-        <SettingsSection title={t('settings.plugins.workbench.group.installed')} settingsItem={scope === 'user' ? 'plugins.packages' : undefined}>
+        <SettingsSection settingsItem={scope === 'user' ? 'plugins.packages' : undefined}>
           <CapabilityEmptyState icon="plug-2" title={t('settings.plugins.workbench.noMatches', { query })} />
         </SettingsSection>
       ) : (

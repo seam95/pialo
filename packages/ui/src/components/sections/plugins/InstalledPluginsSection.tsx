@@ -77,14 +77,15 @@ export const InstalledPluginsSection: React.FC<InstalledPluginsSectionProps> = (
               <Button
                 size="sm"
                 variant="ghost"
-                className="w-7 px-0"
+                disabled={busy}
+                className="w-7 px-0 has-[>svg]:px-0"
                 aria-label={t('settings.plugins.workbench.actions.more', { source: item.entry.source })}
               >
                 <Icon name="more" className="size-4" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem variant="destructive" onSelect={() => void onRemove(item.entry)}>
+              <DropdownMenuItem variant="destructive" disabled={busy} onSelect={() => void onRemove(item.entry)}>
                 {t('settings.plugins.workbench.remove')}
               </DropdownMenuItem>
             </DropdownMenuContent>
