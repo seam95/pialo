@@ -414,6 +414,7 @@ that page.
 - 模型目录还在读取时不显示“模型不在目录中”，否则每次打开都会先闪一条并不成立的警告。
 - A package toggle reloads the directory catalog. The direct response is only
   used when no project is selected.
+- 设置页的每个滚动区都打开 `useScrollShadow`：主内容和 `background` 变体的侧栏传 `var(--background)`，`sidebar` 变体的设置侧栏传 `var(--sidebar)`。漏掉这个开关，内容在滚动边缘就是硬切的。
 
 ## Testing
 
@@ -442,8 +443,13 @@ covers the grouped model picker and global fallback providers.
 answer. `shared/SettingsAutosave.test.tsx` covers serialization, follow-up
 writes and failure reporting. Project identity tests live beside
 `useProjectIdentityForm` and `useProjectIdentityAutoSave`.
+`shared/SettingsScrollFade.test.tsx` 覆盖设置页与设置侧栏的渐隐带和它的表面色。
 
 ## Decisions
+
+### 为什么设置页用色带渐隐而不是遮罩
+
+`ScrollShadow` 在不透明表面上画两条同色渐隐带，只有背后是玻璃的滚动区才用 `mask-image`。设置页的每个滚动区背后都是实色（`bg-background` 或 `bg-sidebar`），所以传 `scrollShadowSurface` 走色带。用遮罩会把滚动区自己的背景一起渐隐，并且只要它在屏幕上就占一张和滚动区等大的 GPU 纹理。色带的颜色必须和面板背景一致，否则边缘会露出一条色差。`SettingsSidebarLayout` 早先自己画过两条 4px 和 6px 的渐变条，高度和出现时机都和其他滚动区不同，现在由同一个开关负责。
 
 ### 密码和局域网设置的位置
 

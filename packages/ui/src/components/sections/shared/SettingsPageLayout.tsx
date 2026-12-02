@@ -51,6 +51,8 @@ export const SettingsPageLayout: React.FC<SettingsPageLayoutProps> = ({
       outerClassName={cn('h-full', outerClassName)}
       className={cn('w-full @container', fillHeight && 'flex flex-col')}
       verticalTrackStart={scrollbarTopClearance}
+      useScrollShadow
+      scrollShadowSurface="var(--background)"
     >
       <div
         className={cn(

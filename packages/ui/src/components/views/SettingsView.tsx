@@ -651,7 +651,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
           </div>
         </div>
 
-        <ScrollableOverlay outerClassName="flex-1 min-h-0" disableHorizontal>
+        <ScrollableOverlay
+          outerClassName="flex-1 min-h-0"
+          disableHorizontal
+          useScrollShadow
+          scrollShadowSurface={isMobile ? 'var(--background)' : 'var(--sidebar)'}
+        >
           <div className="flex flex-col gap-0.5 px-4 pt-4 pb-2">
             {hasSearchQuery ? (
               settingsSearchResults.length > 0 ? (() => {
