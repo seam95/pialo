@@ -36,16 +36,18 @@ const IssueLinkIcon: React.FC<{ kind: IssueLinkKind; className?: string }> = ({ 
 
 interface MessageFilesDisplayProps {
   files: FilePart[];
+  galleryFiles?: FilePart[];
   onShowPopup?: (content: ToolPopupContent) => void;
   compact?: boolean;
   className?: string;
 }
 
-export const MessageFilesDisplay = memo(({ files, onShowPopup, compact = false, className }: MessageFilesDisplayProps) => {
+export const MessageFilesDisplay = memo(({ files, galleryFiles, onShowPopup, compact = false, className }: MessageFilesDisplayProps) => {
   const { t } = useI18n();
   const openAttachment = useOpenAttachment(onShowPopup);
 
   const fileItems = files.filter(f => f.type === 'file' && (f.mime || f.url));
+  const galleryItems = galleryFiles ?? fileItems;
 
   const extractFilename = (path?: string): string => {
     if (!path) return 'Unnamed file';
@@ -67,7 +69,7 @@ export const MessageFilesDisplay = memo(({ files, onShowPopup, compact = false, 
 
 
   const resolveOpenTarget = (file: FilePart) => {
-    const target = resolveAttachmentOpenTarget(file, fileItems);
+    const target = resolveAttachmentOpenTarget(file, galleryItems);
     return target?.kind === 'popup' && !onShowPopup ? null : target;
   };
 

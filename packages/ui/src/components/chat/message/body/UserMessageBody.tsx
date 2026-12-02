@@ -1,6 +1,7 @@
 import React from 'react';
 import type { FilePart, Part } from '@/lib/pi/model';
 import { sessionMentionChipsOf } from '../parts/sessionMentionChips';
+import { filterUncitedUserFiles } from '../parts/userTextPartContent';
 import UserTextPart from '../parts/UserTextPart';
 import { MessageFilesDisplay } from '../../FileAttachment';
 import type { ToolPopupContent } from '../types';
@@ -105,6 +106,10 @@ export const UserMessageBody = React.memo(({ parts, messageCreatedAt, isMobile, 
     const attachmentFiles = React.useMemo(() => parts.filter((part): part is FilePart => (
         part.type === 'file' && Boolean(part.url)
     )), [parts]);
+    const uncitedFiles = React.useMemo(
+        () => filterUncitedUserFiles(parts, { allowPopup: Boolean(onShowPopup) }),
+        [onShowPopup, parts],
+    );
 
 
     const canCopyMessage = Boolean(onCopyMessage);
@@ -347,7 +352,8 @@ export const UserMessageBody = React.memo(({ parts, messageCreatedAt, isMobile, 
             onTouchStart={isTouchContext && canCopyMessage && hasCopyableText ? revealCopyHint : undefined}
         >
             <MessageFilesDisplay
-                files={parts}
+                files={uncitedFiles}
+                galleryFiles={attachmentFiles}
                 onShowPopup={onShowPopup}
                 compact
                 className={userContentParts.length > 0 ? 'mb-2' : 'mt-0'}

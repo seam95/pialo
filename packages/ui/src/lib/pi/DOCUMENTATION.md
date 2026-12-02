@@ -33,7 +33,7 @@ Enforced by `tools/oxlint/pialo/rules/pi-client-boundaries.ts`:
 
 ## Key Invariants
 
-- 文本附件（`text/plain`）的内容作为 `File: <名字>` 段进入模型输入，附件名写进 `inputDisplay.textAttachmentNames`，消息气泡再按名字渲染附件标签。`file:` 引用的附件由宿主读取，客户端不重复发送内容。
+- 文本附件（`text/plain`）的内容作为 `File: <名字>` 段进入模型输入，附件名写进 `inputDisplay.textAttachmentNames`。`user-projection.ts` 在投影实时回显和历史记录时，按 `textAttachmentNames` 顺序从原始消息文本的 `File: <名字>` 段提取正文并编码为 `data:text/plain;base64,...` 写入 `FilePart.url`，使正文里的附件标签点击后可以直接预览完整内容；无法匹配到对应段时回退为空字符串。`file:` 引用的附件由宿主读取，客户端不重复发送内容。
 
 - `stopSubagent` carries the `executionId` the caller saw. The store sends it and refreshes the list even when the host rejects a stale id, so a card for an earlier run cannot stop the run that replaced it.
 

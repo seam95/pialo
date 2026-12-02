@@ -5,11 +5,11 @@ import { defaultRemarkPlugins } from 'streamdown';
 import { unified } from 'unified';
 
 import { buildSkillHref } from '@/lib/messages/inlineMessageLinks';
-import type { Part } from '@/lib/pi/model';
+import type { FilePart, Metadata, Part, TextPart } from '@/lib/pi/model';
 import { projectPiMessage, projectPiTranscript } from '@/lib/pi/projection';
 import { CONTEXT_METADATA_KEY } from '@/lib/messages/contextParts';
 import { sessionMentionChipsOf } from './sessionMentionChips';
-import { prepareUserMarkdownContent } from './userTextPartContent';
+import { filterUncitedUserFiles, prepareUserMarkdownContent } from './userTextPartContent';
 
 describe('prepareUserMarkdownContent', () => {
     test('keeps fenced code < and -> unescaped for the markdown renderer', () => {
@@ -132,14 +132,35 @@ describe('prepareUserMarkdownContent', () => {
         expect(content).toContain('[docs](https://example.com)');
     });
 
-    test('leaves citations inside fenced code untouched', () => {
+    test('leaves citations inside fenced code, indented code, math, markdown images, and inline code untouched', () => {
         const content = prepareUserMarkdownContent({
-            textContent: '```\n[shot.png]\n```',
+            textContent: '````\n```\n[shot.png]\n```\n````\n\n    [shot.png]\n\n$[shot.png]$ ![shot.png] `[shot.png]`',
             skillNames: new Set(),
-            attachments: [{ filename: 'shot.png', iconId: 'png' }],
+            attachments: [{ filename: 'shot.png', iconId: 'png', openable: true, localLinkTarget: 'inline-image' }],
         });
 
-        expect(content).toContain('```\n[shot.png]\n```');
+        expect(content.match(/\[shot\.png\]/g)).toHaveLength(5);
+        expect(content).toContain('$[shot.png]$');
+        expect(content).toContain('![shot.png]');
+        expect(content).toContain('`[shot.png]`');
+        expect(content).not.toContain('#pialo-attachment');
+    });
+
+    test('turns local file path links into attachment chips only for matching openable attachments', () => {
+        const content = prepareUserMarkdownContent({
+            textContent: '[image-1.png](/tmp/pialo-images/image-1.png) [README.md](/repo/docs/README.md) [archive.zip](/tmp/archive.zip) [docs](https://example.com)',
+            skillNames: new Set(),
+            attachments: [
+                { filename: 'image-1.png', iconId: 'png', openable: true, localLinkTarget: 'inline-image' },
+                { filename: 'README.md', iconId: 'md', openable: true, localLinkTarget: '/repo/README.md' },
+                { filename: 'archive.zip', iconId: 'zip', openable: false, localLinkTarget: '/tmp/archive.zip' },
+            ],
+        });
+
+        expect(content).toContain('[image-1.png](#pialo-attachment-open:png:image-1.png)');
+        expect(content).toContain('[README.md](/repo/docs/README.md)');
+        expect(content).toContain('[archive.zip](/tmp/archive.zip)');
+        expect(content).toContain('[docs](https://example.com)');
     });
 
     test('a mentioned session link becomes a link labelled with its chip; one not mentioned stays text', () => {
@@ -284,5 +305,110 @@ describe('prepareUserMarkdownContent', () => {
         expect(prepare('$x\\.{z}$ and $$\\.{z}$$')).toBe('$x\\.{z}$ and $$\\.{z}$$');
         expect(prepare('\\[\n\\.{z}\n\\]')).toBe('\\[  \n\\.{z}  \n\\]');
         expect(prepare('text\n\n    a\\.b')).toBe('text  \n  \n    a\\.b');
+    });
+});
+
+describe('filterUncitedUserFiles', () => {
+    const filePart = (id: string, filename: string | undefined, mime = 'text/plain'): Part => {
+        const part: FilePart = {
+            id,
+            sessionID: 's',
+            messageID: 'm',
+            type: 'file',
+            mime,
+            url: mime.startsWith('image/') ? 'data:image/png;base64,aa' : 'data:text/plain;base64,aGk=',
+        };
+        if (filename !== undefined) part.filename = filename;
+        return part;
+    };
+
+    const textPart = (id: string, text: string, metadata?: Metadata): Part => {
+        const part: TextPart = {
+            id,
+            sessionID: 's',
+            messageID: 'm',
+            type: 'text',
+            text,
+        };
+        if (metadata) part.metadata = metadata;
+        return part;
+    };
+
+    test('omits text and image attachments already cited in visible message text', () => {
+        const parts: Part[] = [
+            textPart('t1', '[pasted-context-1.txt] and [image-1.png] and [saved.png](/tmp/saved.png)'),
+            filePart('f1', 'pasted-context-1.txt', 'text/plain'),
+            filePart('f2', 'image-1.png', 'image/png'),
+            filePart('f3', 'saved.png', 'image/png'),
+            filePart('f4', 'uncited.png', 'image/png'),
+            filePart('f5', undefined, 'image/png'),
+        ];
+
+        const remaining = filterUncitedUserFiles(parts).filter((part) => part.type === 'file');
+        expect(remaining.map((part) => part.id)).toEqual(['f4', 'f5']);
+    });
+
+    test('keeps top cards when citations appear only in code, math, markdown images, mismatched local links, or invisible contexts', () => {
+        const parts: Part[] = [
+            textPart('t1', '````\n[code.txt]\n````\n\n    [indented.txt]\n\n$[math.txt]$ ![img.png] `[inline.png]` [notes.md](/other/notes.md)'),
+            textPart('t2', '[hidden.txt]', {
+                [CONTEXT_METADATA_KEY]: { kind: 'session', sessionId: 'ses_1', title: 'Hidden' },
+            }),
+            textPart('t3', '', {
+                [CONTEXT_METADATA_KEY]: {
+                    kind: 'code-comment',
+                    source: 'file',
+                    fileLabel: 'app.ts',
+                    startLine: 1,
+                    endLine: 1,
+                    language: 'ts',
+                    code: 'const x = 1;',
+                    text: 'see [empty-part.png]',
+                },
+            }),
+            filePart('f1', 'code.txt', 'text/plain'),
+            filePart('f2', 'indented.txt', 'text/plain'),
+            filePart('f3', 'math.txt', 'text/plain'),
+            filePart('f4', 'img.png', 'image/png'),
+            filePart('f5', 'inline.png', 'image/png'),
+            filePart('f6', 'notes.md', 'text/plain'),
+            filePart('f7', 'hidden.txt', 'text/plain'),
+            filePart('f8', 'empty-part.png', 'image/png'),
+        ];
+
+        const remaining = filterUncitedUserFiles(parts);
+        expect(remaining.map((part) => part.id)).toEqual(['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'f8']);
+    });
+
+    test('keeps sibling attachments with duplicate basenames when a single citation resolves to only one file', () => {
+        const parts: Part[] = [
+            textPart('t1', 'check [config.json]'),
+            filePart('f1', '/repo/a/config.json', 'application/json'),
+            filePart('f2', '/repo/b/config.json', 'application/json'),
+        ];
+
+        const remaining = filterUncitedUserFiles(parts);
+        expect(remaining.map((part) => part.id)).toEqual(['f2']);
+    });
+
+    test('omits attachments already cited inside visible comment context cards', () => {
+        const parts: Part[] = [
+            textPart('t1', 'fallback', {
+                [CONTEXT_METADATA_KEY]: {
+                    kind: 'code-comment',
+                    source: 'file',
+                    fileLabel: 'app.ts',
+                    startLine: 1,
+                    endLine: 2,
+                    language: 'ts',
+                    code: 'const x = 1;',
+                    text: 'see [shot.png]',
+                },
+            }),
+            filePart('f1', 'shot.png', 'image/png'),
+        ];
+
+        const remaining = filterUncitedUserFiles(parts).filter((part) => part.type === 'file');
+        expect(remaining).toEqual([]);
     });
 });

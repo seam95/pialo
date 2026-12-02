@@ -59,6 +59,7 @@ turn projection and scroll-follow policy.
 - Image downloads read an owner-supplied loader or an inline data/object URL.
   The viewer does not fetch arbitrary remote or runtime asset URLs. Export geometry and runtime save contracts are documented
   in [message parts](parts/DOCUMENTATION.md#turn-footer-copy-and-image).
+- 用户消息正文中已经以 `[文件名]` 或匹配附件名的本地路径链接 `[文件名](/path)` 引用的附件（包括文本附件与图片），顶部 `MessageFilesDisplay` 不再重复绘制卡片，统一通过正文或可见评论上下文中的可点击 chip 打开预览弹窗。未在可见正文或评论中引用的附件（以及仅出现在代码块或行内代码中的字面文本）仍显示在顶部卡片区。
 
 ## Decisions
 
@@ -152,6 +153,10 @@ unchanged renders avoid the forced layout.
 
 Desktop window addresses do not open their sessions elsewhere, so they copy
 native deep links. Web copies its own address.
+
+### 为什么用户消息中已被正文引用的附件和图片不显示顶部卡片
+
+输入框以正文内的 `[文件名]` chip 作为附件引用和删除入口，发送后正文与可见评论区里的 chip 已提供完整的点击预览能力（文本附件打开内容弹窗，图片打开图片预览弹窗）。在顶部再画一份卡片会让同一个文件或图片在气泡里重复出现两遍。只在渲染层过滤顶部已引用附件，而不改写原始文本和草稿，可以避免破坏句中引用、编辑重发与草稿恢复，同时让未被引用的旧消息或无正文引用附件继续显示在顶部卡片区。
 
 ### Why dynamic diff previews use unified and not split layout
 

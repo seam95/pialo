@@ -58,7 +58,7 @@ export const isTextLikeFile = (file: { mime?: string }): boolean => {
 };
 
 export const decodeDataUrlText = (url: string): string | null => {
-    const match = /^data:[^,]*;base64,(.+)$/.exec(url);
+    const match = /^data:[^,]*;base64,(.*)$/.exec(url);
     if (!match) return null;
     try {
         const bytes = Uint8Array.from(atob(match[1]), (char) => char.charCodeAt(0));
@@ -144,20 +144,52 @@ export const resolveAttachmentOpenTarget = (
     };
 };
 
+const isBase64DataUrl = (url: string): boolean => /^data:[^,]*;base64,/.test(url);
+
+export const canOpenAttachmentPart = (
+    file: AttachmentFile | undefined,
+    options?: { allowPopup?: boolean },
+): boolean => {
+    if (!file?.url) return false;
+    if (getIssueLinkKind(file) !== null) return true;
+    if (isFileUrl(file.url)) {
+        if (file.mime === DIRECTORY_MIME) return false;
+        const path = normalizeDroppedPath(file.url);
+        return Boolean(path && !isFileUrl(path));
+    }
+    if (options?.allowPopup === false) return false;
+    const mime = file.mime ?? '';
+    if (mime.startsWith('image/')) return true;
+    if (mime === 'application/pdf') return file.url.startsWith('data:');
+    return isTextLikeFile(file) && isBase64DataUrl(file.url);
+};
+
+export const isInlineImageAttachment = (part: AttachmentFile): boolean => isInlineImage(part);
+
 const filenameKey = (filename: string): string => attachmentBasename(filename).trim().toLowerCase();
 
 export const findAttachmentPart = <T extends AttachmentFile>(
     filename: string | null | undefined,
     files: readonly T[],
+    options?: { allowPopup?: boolean },
 ): T | undefined => {
     const wanted = filenameKey(filename ?? '');
     if (!wanted) return undefined;
-    return files.find((file) => file.filename !== undefined && filenameKey(file.filename) === wanted);
+    let fallback: T | undefined;
+    for (const file of files) {
+        if (file.filename === undefined || filenameKey(file.filename) !== wanted) continue;
+        if (canOpenAttachmentPart(file, options)) return file;
+        fallback ??= file;
+    }
+    return fallback;
 };
 
-export const collectOpenableAttachmentNames = (files: readonly AttachmentFile[]): ReadonlySet<string> => new Set(
+export const collectOpenableAttachmentNames = (
+    files: readonly AttachmentFile[],
+    options?: { allowPopup?: boolean },
+): ReadonlySet<string> => new Set(
     files.flatMap((file) => (
-        file.filename && resolveAttachmentOpenTarget(file, files) !== null ? [filenameKey(file.filename)] : []
+        file.filename && canOpenAttachmentPart(file, options) ? [filenameKey(file.filename)] : []
     )),
 );
 

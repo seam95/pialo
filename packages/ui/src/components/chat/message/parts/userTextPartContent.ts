@@ -1,6 +1,13 @@
 import type { Root, RootContent } from 'mdast';
 import type { PromptFileMention } from '@pialo/contracts';
 import { attachmentBasename } from '@/lib/attachmentIdentity';
+import { isInvisibleText } from '@/lib/invisibleText';
+import { canOpenAttachmentPart, findAttachmentPart, isInlineImageAttachment } from '@/lib/messages/attachmentPreview';
+import { readContextPart } from '@/lib/messages/contextParts';
+import { extractTerminalContexts } from '@/lib/messages/terminalContext';
+import type { FilePart, Part } from '@/lib/pi/model';
+import { normalizeDroppedPath } from '../../composer/attachments/filePaths';
+import { isEmptyTextPart } from '../partUtils';
 import remarkParse from 'remark-parse';
 import { defaultRemarkPlugins } from 'streamdown';
 import { unified } from 'unified';
@@ -12,8 +19,9 @@ import {
     type AttachmentCitationLink,
 } from '@/lib/messages/inlineMessageLinks';
 import { findSessionLinks, sessionLinkKey } from '@/lib/sessionLinks';
-import { findAttachmentCitationRanges, findPromptFileMentionRanges } from '../../attachmentCitations';
+import { findAttachmentCitationRanges, findLocalFileLinks, findPromptFileMentionRanges } from '../../attachmentCitations';
 import { filterKnownTokens, scanSkillMentions } from '../../composer/language/prefixTokens';
+import { stripUiBlockAnswerMarker } from '../../uiBlocks/answer';
 import type { SessionMentionChips } from './sessionMentionChips';
 
 const FENCED_CODE_SEGMENT_PATTERN = /(```[\s\S]*?```|~~~[\s\S]*?~~~)/g;
@@ -29,23 +37,65 @@ const escapeMarkdownLinkText = (text: string): string => text.replace(/[\\`*_~[\
 
 const joinTrailing = (text: string, at: number): string => (CHIP_TRAILING_PUNCTUATION.test(text.slice(at, at + 8)) ? '\u2060' : '');
 
+const normalizeAttachmentKey = (filename: string): string => attachmentBasename(filename).trim().toLowerCase();
+
+const normalizeFilePathKey = (path: string): string => path.replace(/\\/g, '/').trim();
+
+const localLinkMatchesAttachment = (
+    linkPath: string,
+    attachment: { openable?: boolean; localLinkTarget?: 'inline-image' | string },
+): boolean => {
+    if (!attachment.openable || !attachment.localLinkTarget) return false;
+    if (attachment.localLinkTarget === 'inline-image') return true;
+    return normalizeFilePathKey(linkPath) === attachment.localLinkTarget;
+};
+
+const isInRanges = (position: number, ranges: ReadonlyArray<[number, number]>): boolean => (
+    ranges.some(([start, end]) => position >= start && position < end)
+);
+
+const findAttachmentMatchesInText = (
+    text: string,
+    attachmentsByKey: ReadonlyMap<string, { openable?: boolean; localLinkTarget?: 'inline-image' | string }>,
+): Array<{ start: number; end: number; key: string; path?: string }> => {
+    if (attachmentsByKey.size === 0 || !text.includes('[')) return [];
+    const literalRanges = literalSourceRanges(text, false);
+    const knownKeys = [...attachmentsByKey.keys()];
+    const citations = findAttachmentCitationRanges(text, knownKeys).flatMap((range) => {
+        if (isInRanges(range.start, literalRanges)) return [];
+        if (text[range.start - 1] === '!') return [];
+        if (text[range.end] === '[' || text[range.end] === ':') return [];
+        return [{ ...range, key: text.slice(range.start + 1, range.end - 1).trim().toLowerCase() }];
+    });
+    const localLinks = findLocalFileLinks(text).flatMap((range) => {
+        if (isInRanges(range.start, literalRanges)) return [];
+        if (text[range.start - 1] === '!') return [];
+        const key = range.name.trim().toLowerCase();
+        const attachment = attachmentsByKey.get(key);
+        if (!attachment || !localLinkMatchesAttachment(range.path, attachment)) return [];
+        return [{ start: range.start, end: range.end, key, path: range.path }];
+    });
+    return [...citations, ...localLinks];
+};
+
 const withAttachmentCitations = (
     segment: string,
-    attachments: ReadonlyArray<AttachmentCitationLink>,
+    attachments: ReadonlyArray<AttachmentCitationLink & { localLinkTarget?: 'inline-image' | string }>,
     fileMentions: { entries: readonly PromptFileMention[]; links: ReadonlyMap<string, AttachmentCitationLink> } | undefined,
 ): string => {
     if (attachments.length === 0 && !fileMentions?.entries.length) return segment;
-    const byName = new Map(attachments.map((attachment) => [attachment.filename.trim().toLowerCase(), attachment]));
-    const citations = findAttachmentCitationRanges(segment, [...byName.keys()]).map((range) => ({
-        ...range,
-        link: byName.get(segment.slice(range.start + 1, range.end - 1).trim().toLowerCase()),
+    const byName = new Map(attachments.map((attachment) => [normalizeAttachmentKey(attachment.filename), attachment]));
+    const attachmentMatches = findAttachmentMatchesInText(segment, byName).map(({ start, end, key }) => ({
+        start,
+        end,
+        link: byName.get(key),
     }));
     const mentions = fileMentions ? findPromptFileMentionRanges(segment, fileMentions.entries).map((range) => ({
         ...range,
         link: fileMentions.links.get(range.path),
     })) : [];
     const literalRanges = mentions.length ? literalSourceRanges(segment, true) : [];
-    const ranges = [...citations, ...mentions.filter(({ start }) => !literalRanges.some(([from, to]) => start >= from && start < to))];
+    const ranges = [...attachmentMatches, ...mentions.filter(({ start }) => !isInRanges(start, literalRanges))];
     ranges.sort((left, right) => left.start - right.start);
     let output = '';
     let cursor = 0;
@@ -61,9 +111,8 @@ const withAttachmentCitations = (
 const withSessionMentionLinks = (
     segment: string,
     mentions: { chips: SessionMentionChips; origins: readonly string[] } | undefined,
-    escapeRest: (text: string) => string,
 ): string => {
-    if (!mentions || mentions.chips.size === 0) return escapeRest(segment);
+    if (!mentions || mentions.chips.size === 0) return segment;
     const codeSpans = [...segment.matchAll(/(`+)[\s\S]*?\1/g)].map((match) => [match.index, match.index + match[0].length]);
     let output = '';
     let cursor = 0;
@@ -72,12 +121,12 @@ const withSessionMentionLinks = (
         if (!chip) continue;
         if (segment.slice(Math.max(0, range.start - 2), range.start) === '](' || segment[range.start - 1] === '<') continue;
         if (codeSpans.some(([start, end]) => range.start >= start && range.start < end)) continue;
-        output += escapeRest(segment.slice(cursor, range.start));
+        output += segment.slice(cursor, range.start);
         const destination = range.link.replace(/[\\<>]/g, (char) => encodeURIComponent(char));
         output += `[${escapeMarkdownLinkText(chip.label)}](<${destination}>)${joinTrailing(segment, range.end)}`;
         cursor = range.end;
     }
-    return output + escapeRest(segment.slice(cursor));
+    return output + segment.slice(cursor);
 };
 
 // external: https://spec.commonmark.org/0.31.2/#soft-line-breaks Preserve user newlines outside fenced code as hard breaks.
@@ -142,6 +191,18 @@ const withSkillLinks = (segment: string, skillNames: ReadonlySet<string>): strin
     return output + segment.slice(cursor);
 };
 
+export const localLinkTargetForAttachment = (
+    file: Pick<FilePart, 'mime' | 'url'> | undefined,
+): 'inline-image' | string | undefined => {
+    if (!file?.url) return undefined;
+    if (isInlineImageAttachment(file)) return 'inline-image';
+    if (file.url.toLowerCase().startsWith('file://')) {
+        const path = normalizeDroppedPath(file.url);
+        return path ? normalizeFilePathKey(path) : undefined;
+    }
+    return undefined;
+};
+
 export const prepareUserMarkdownContent = ({
     textContent,
     skillNames,
@@ -151,20 +212,76 @@ export const prepareUserMarkdownContent = ({
 }: {
     textContent: string;
     skillNames: ReadonlySet<string>;
-    attachments?: ReadonlyArray<AttachmentCitationLink>;
+    attachments?: ReadonlyArray<AttachmentCitationLink & { localLinkTarget?: 'inline-image' | string }>;
     fileMentions?: { entries: readonly PromptFileMention[]; links: ReadonlyMap<string, AttachmentCitationLink> };
     sessionMentions?: { chips: SessionMentionChips; origins: readonly string[] };
 }): string => {
     const loneListMarker = LONE_LIST_MARKER_PATTERN.exec(textContent);
     if (loneListMarker) return `\\${loneListMarker[1]}`;
 
-    let content = mapNonFencedSegments(escapeBackslashesBeforePunctuation(textContent), (segment) => withSessionMentionLinks(
-        segment,
-        sessionMentions,
-        (rest) => withAttachmentCitations(rest, attachments, fileMentions),
-    ));
+    const escaped = escapeBackslashesBeforePunctuation(textContent);
+    const withSessions = mapNonFencedSegments(escaped, (segment) => withSessionMentionLinks(segment, sessionMentions));
+    let content = withAttachmentCitations(withSessions, attachments, fileMentions);
 
     content = mapNonFencedSegments(content, (segment) => withSkillLinks(segment, skillNames));
 
     return applyHardLineBreaks(content);
+};
+
+const VISIBLE_COMMENT_CONTEXT_KINDS = new Set(['code-comment', 'chat-quote', 'file-quote']);
+
+export const filterUncitedUserFiles = (
+    parts: readonly Part[],
+    options?: { allowPopup?: boolean },
+): FilePart[] => {
+    const fileParts = parts.filter((part): part is FilePart => part.type === 'file');
+    if (fileParts.length === 0) return [];
+
+    const openableFiles = fileParts.filter((part) => Boolean(part.url));
+    const attachmentsByKey = new Map<string, { openable: boolean; localLinkTarget?: 'inline-image' | string }>();
+    for (const part of fileParts) {
+        if (!part.filename) continue;
+        const key = normalizeAttachmentKey(part.filename);
+        if (attachmentsByKey.has(key)) continue;
+        const resolved = findAttachmentPart(part.filename, openableFiles, options) ?? part;
+        attachmentsByKey.set(key, {
+            openable: canOpenAttachmentPart(resolved, options),
+            localLinkTarget: localLinkTargetForAttachment(resolved),
+        });
+    }
+    if (attachmentsByKey.size === 0) return fileParts;
+
+    const citedFiles = new Set<FilePart>();
+    const markCitedKey = (key: string) => {
+        const target = findAttachmentPart(key, openableFiles, options)
+            ?? findAttachmentPart(key, fileParts, options);
+        if (target) citedFiles.add(target);
+    };
+
+    const knownList = [...attachmentsByKey.keys()];
+    for (const part of parts) {
+        if (part.type !== 'text' || isEmptyTextPart(part)) continue;
+        const contextPayload = readContextPart(part);
+        if (contextPayload) {
+            if (VISIBLE_COMMENT_CONTEXT_KINDS.has(contextPayload.kind) && 'text' in contextPayload) {
+                const commentText = contextPayload.text.trim();
+                if (commentText) {
+                    for (const range of findAttachmentCitationRanges(commentText, knownList)) {
+                        markCitedKey(commentText.slice(range.start + 1, range.end - 1).trim().toLowerCase());
+                    }
+                }
+            }
+            continue;
+        }
+        const rawText = part.text;
+        if (typeof rawText !== 'string' || !rawText) continue;
+        const visibleText = extractTerminalContexts(stripUiBlockAnswerMarker(rawText)).visibleText;
+        if (isInvisibleText(visibleText)) continue;
+        for (const match of findAttachmentMatchesInText(visibleText, attachmentsByKey)) {
+            markCitedKey(match.key);
+        }
+    }
+
+    if (citedFiles.size === 0) return fileParts;
+    return fileParts.filter((part) => !citedFiles.has(part));
 };

@@ -24,7 +24,7 @@ import {
 } from '@/lib/messages/inlineMessageLinks';
 import { getFileTypeIconHref } from '@/lib/fileTypeIcons';
 import { useOptionalThemeSystem } from '@/contexts/useThemeSystem';
-import { prepareUserMarkdownContent } from './userTextPartContent';
+import { localLinkTargetForAttachment, prepareUserMarkdownContent } from './userTextPartContent';
 import { stripUiBlockAnswerMarker } from '../../uiBlocks/answer';
 import { extractTerminalContexts } from '@/lib/messages/terminalContext';
 import { readContextPart } from '@/lib/messages/contextParts';
@@ -94,20 +94,28 @@ const UserTextPart: React.FC<UserTextPartProps> = ({
     const skillByName = React.useMemo(() => new Map(skills.map((skill) => [skill.name, skill])), [skills]);
     const themeSystem = useOptionalThemeSystem();
     const themeVariant = themeSystem?.currentTheme.metadata.variant === 'light' ? 'light' : 'dark';
-    const openableAttachmentNames = React.useMemo(() => collectOpenableAttachmentNames(attachmentFiles), [attachmentFiles]);
+    const allowPopup = Boolean(onShowPopup);
+    const openableAttachmentNames = React.useMemo(
+        () => collectOpenableAttachmentNames(attachmentFiles, { allowPopup }),
+        [allowPopup, attachmentFiles],
+    );
     const isOpenableAttachment = React.useCallback(
         (filename: string) => isOpenableAttachmentName(openableAttachmentNames, filename),
         [openableAttachmentNames],
     );
-    const attachmentLinks = React.useMemo<AttachmentCitationLink[]>(() => (
+    const attachmentLinks = React.useMemo<Array<AttachmentCitationLink & { localLinkTarget?: 'inline-image' | string }>>(() => (
         attachmentFilenames.length === 0
             ? EMPTY_ATTACHMENT_LINKS
-            : attachmentFilenames.map((filename) => ({
-                filename,
-                iconId: getFileTypeIconHref(filename, { themeVariant }).slice(1),
-                openable: isOpenableAttachment(filename),
-            }))
-    ), [attachmentFilenames, isOpenableAttachment, themeVariant]);
+            : attachmentFilenames.map((filename) => {
+                const matched = findAttachmentPart(filename, attachmentFiles, { allowPopup });
+                return {
+                    filename,
+                    iconId: getFileTypeIconHref(filename, { themeVariant }).slice(1),
+                    openable: isOpenableAttachment(filename),
+                    localLinkTarget: localLinkTargetForAttachment(matched),
+                };
+            })
+    ), [allowPopup, attachmentFilenames, attachmentFiles, isOpenableAttachment, themeVariant]);
     const fileMentionLinks = React.useMemo(() => ({
         entries: fileMentions,
         links: new Map(fileMentions.map(({ path }) => [path, {
@@ -118,15 +126,21 @@ const UserTextPart: React.FC<UserTextPartProps> = ({
     }), [fileMentions, themeVariant]);
     const openAttachment = useOpenAttachment(onShowPopup);
 
-    const openCitedAttachment = React.useCallback((chip: HTMLElement) => {
-        const key = chip.getAttribute('data-attachment-open');
+    const openAttachmentByName = React.useCallback((key: string | null) => {
         if (key && fileMentionLinks.links.has(key)) {
             openAttachment({ kind: 'file', path: key });
             return;
         }
-        const target = resolveAttachmentOpenTarget(findAttachmentPart(key, attachmentFiles), attachmentFiles);
-        if (target) openAttachment(target);
-    }, [attachmentFiles, fileMentionLinks, openAttachment]);
+        const target = resolveAttachmentOpenTarget(
+            findAttachmentPart(key, attachmentFiles, { allowPopup }),
+            attachmentFiles,
+        );
+        if (target && (target.kind !== 'popup' || allowPopup)) openAttachment(target);
+    }, [allowPopup, attachmentFiles, fileMentionLinks, openAttachment]);
+
+    const openCitedAttachment = React.useCallback((chip: HTMLElement) => {
+        openAttachmentByName(chip.getAttribute('data-attachment-open'));
+    }, [openAttachmentByName]);
 
     const openSkill = React.useCallback((name: string) => {
         const skill = skillByName.get(name);
@@ -247,6 +261,8 @@ const UserTextPart: React.FC<UserTextPartProps> = ({
             <UserContextPart
                 payload={contextPayload}
                 attachmentFilenames={attachmentFilenames}
+                isOpenableAttachment={isOpenableAttachment}
+                onOpenAttachment={openAttachmentByName}
                 collapsed={isCollapsed}
                 onExpand={onExpandMessage}
             />

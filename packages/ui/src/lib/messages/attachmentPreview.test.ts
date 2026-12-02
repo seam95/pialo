@@ -129,12 +129,19 @@ describe('matching a citation to its attachment', () => {
         expect(findAttachmentPart(null, [pasted])).toBeUndefined();
     });
 
-    test('lists only the names whose chips open something', () => {
+    test('lists only the names whose chips open something and prefers openable duplicate basenames', () => {
         const pasted = file();
         const zip = file({ mime: 'application/zip', filename: 'build.zip', url: 'data:application/zip;base64,UEsDBA==' });
-        const openable = collectOpenableAttachmentNames([pasted, zip]);
+        const unopenableDup = file({ mime: 'application/x-directory', filename: '/repo/a/notes.txt', url: 'file:///repo/a/notes.txt' });
+        const openableDup = file({ filename: '/repo/b/notes.txt', url: 'file:///repo/b/notes.txt' });
+        const openable = collectOpenableAttachmentNames([pasted, zip, unopenableDup, openableDup]);
         expect(isOpenableAttachmentName(openable, 'PASTED-CONTEXT-1.txt')).toBe(true);
         expect(isOpenableAttachmentName(openable, 'build.zip')).toBe(false);
+        expect(findAttachmentPart('notes.txt', [unopenableDup, openableDup])).toBe(openableDup);
+
+        const withoutPopup = collectOpenableAttachmentNames([pasted, openableDup], { allowPopup: false });
+        expect(isOpenableAttachmentName(withoutPopup, 'pasted-context-1.txt')).toBe(false);
+        expect(isOpenableAttachmentName(withoutPopup, 'notes.txt')).toBe(true);
     });
 
     test('the text test and the data URL decoder keep their contracts', () => {
@@ -142,6 +149,7 @@ describe('matching a citation to its attachment', () => {
         expect(isTextLikeFile({ mime: 'application/json' })).toBe(true);
         expect(isTextLikeFile({ mime: 'image/png' })).toBe(false);
         expect(decodeDataUrlText('data:text/plain;base64,aGk=')).toBe('hi');
+        expect(decodeDataUrlText('data:text/plain;base64,')).toBe('');
         expect(decodeDataUrlText('https://example.com/x.txt')).toBeNull();
     });
 });

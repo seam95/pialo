@@ -6,6 +6,7 @@ import { legacyChatQuoteAnchor } from '@/lib/chatQuoteAnchor';
 import { useI18n } from '@/lib/i18n';
 import type { ContextPartPayload } from '@/lib/messages/contextParts';
 import { quoteDisplayText } from '@/lib/messages/quoteDisplayText';
+import { hasTextSelectionInside } from '@/lib/textSelection';
 import { cn } from '@/lib/utils';
 import { withAttachmentChips } from './attachmentCitationChips';
 
@@ -29,11 +30,27 @@ const ContextCard: React.FC<{
     onExpand?: () => void;
     reveal?: { label: string; onReveal: () => void };
     attachmentFilenames: readonly string[];
-}> = ({ icon, summary, title, body, text, mono, captionless, collapsed, onExpand, reveal, attachmentFilenames }) => {
+    isOpenableAttachment?: (filename: string) => boolean;
+    onOpenAttachment?: (filename: string) => void;
+}> = ({ icon, summary, title, body, text, mono, captionless, collapsed, onExpand, reveal, attachmentFilenames, isOpenableAttachment, onOpenAttachment }) => {
     const [expanded, setExpanded] = React.useState(false);
     const hasBody = body.trim().length > 0;
     const hasText = text.trim().length > 0;
     const showCaption = !captionless || !hasBody;
+    const handleCommentClick = (event: React.MouseEvent<HTMLDivElement>): void => {
+        const chip = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-attachment-open]');
+        if (chip) {
+            event.preventDefault();
+            event.stopPropagation();
+            if (hasTextSelectionInside(event.currentTarget)) return;
+            const filename = chip.getAttribute('data-attachment-open');
+            if (filename) onOpenAttachment?.(filename);
+            return;
+        }
+        if (collapsed && !hasTextSelectionInside(event.currentTarget)) {
+            onExpand?.();
+        }
+    };
     const caption = (
         <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
             <Icon name={icon} className="h-3.5 w-3.5 shrink-0" />
@@ -44,10 +61,11 @@ const ContextCard: React.FC<{
         <div
             className={cn(
                 'mt-1.5 break-words font-sans text-sm text-[var(--surface-foreground)]',
-                collapsed ? 'truncate' : 'whitespace-pre-wrap'
+                collapsed ? 'cursor-pointer truncate' : 'whitespace-pre-wrap'
             )}
+            onClick={handleCommentClick}
         >
-            {withAttachmentChips(text.trim(), attachmentFilenames, 'comment')}
+            {withAttachmentChips(text.trim(), attachmentFilenames, 'comment', isOpenableAttachment)}
         </div>
     ) : null;
 
@@ -58,15 +76,14 @@ const ContextCard: React.FC<{
             onExpand?.();
         };
         return (
-            <div
-                className="my-3 min-w-0 max-w-full cursor-pointer"
-                role="button"
-                tabIndex={0}
-                onClick={onExpand}
-                onKeyDown={handleKeyDown}
-                title={title}
-            >
-                <div className={QUOTE_BAR_CLASS}>
+            <div className="my-3 min-w-0 max-w-full" title={title}>
+                <div
+                    className={cn(QUOTE_BAR_CLASS, 'cursor-pointer')}
+                    role="button"
+                    tabIndex={0}
+                    onClick={onExpand}
+                    onKeyDown={handleKeyDown}
+                >
                     {showCaption ? caption : (
                         <div className="truncate text-sm text-muted-foreground">
                             <span className="sr-only">{summary}: </span>
@@ -131,10 +148,12 @@ const UserContextPart: React.FC<{
     collapsed?: boolean;
     onExpand?: () => void;
     attachmentFilenames: readonly string[];
-}> = ({ payload, collapsed, onExpand, attachmentFilenames }) => {
+    isOpenableAttachment?: (filename: string) => boolean;
+    onOpenAttachment?: (filename: string) => void;
+}> = ({ payload, collapsed, onExpand, attachmentFilenames, isOpenableAttachment, onOpenAttachment }) => {
     const { t } = useI18n();
     const quoteHighlights = useChatQuoteHighlightApi();
-    const shared = { collapsed, onExpand, attachmentFilenames };
+    const shared = { collapsed, onExpand, attachmentFilenames, isOpenableAttachment, onOpenAttachment };
 
     switch (payload.kind) {
         case 'code-comment': {

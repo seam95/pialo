@@ -2,12 +2,78 @@ import type { WireImage, WireUserMessage } from "@pialo/contracts"
 import type { FilePart, Part, TextPart, UserMessage } from "./model"
 import { stripBtwInstructionText } from "@/lib/btwInstruction"
 import { formatContextText, readContextPart } from "@/lib/messages/contextParts"
+import { stripTrailingSkillMentionInstruction } from "@/lib/skillMentionInstruction"
 import type { SyntheticContextInput } from "./client-types"
 import type { ProjectedRecord } from "./projection"
 
 export const wireImageUrl = (image: WireImage): string => "ref" in image ? image.ref : `data:${image.mimeType};base64,${image.data}`
 
 const skillHeader = /^<skill name="([^"\s]+)" location="[^"\r\n]+">\nReferences are relative to [^\r\n]+\.\n\n/
+const leadingSkillPrefix = /^(\/skill:[^\s]+)(?: ([\s\S]*))?$/
+
+const encodeTextDataUrl = (text: string): string => {
+  const bytes = new TextEncoder().encode(text)
+  const chunks: string[] = []
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    chunks.push(String.fromCharCode(...bytes.subarray(offset, offset + 0x8000)))
+  }
+  return `data:text/plain;base64,${btoa(chunks.join(""))}`
+}
+
+const findLastAttachmentHeader = (body: string, filename: string, endExclusive: number): number => {
+  const marker = `File: ${filename}\n\n`
+  let cursor = endExclusive - marker.length
+  while (cursor >= 0) {
+    const index = body.lastIndexOf(marker, cursor)
+    if (index === -1) return -1
+    if (index === 0 || body.slice(index - 2, index) === "\n\n") return index
+    cursor = index - 1
+  }
+  return -1
+}
+
+const extractTextAttachments = (
+  firstText: string,
+  expandedArgs: string | undefined,
+  names: readonly string[],
+  displayText: string | undefined,
+): Array<string | undefined> => {
+  if (names.length === 0) return []
+  let body = expandedArgs ?? firstText
+  let tail = displayText
+  if (displayText !== undefined) {
+    const leadingDisplay = leadingSkillPrefix.exec(displayText)
+    if (leadingDisplay) {
+      tail = leadingDisplay[2]?.trim() ?? ""
+      if (expandedArgs === undefined && body.startsWith(`${leadingDisplay[1]} `)) {
+        body = body.slice(leadingDisplay[1].length + 1)
+      }
+    }
+  }
+  if (tail && tail.trim().length > 0) {
+    const suffix = `\n\n${tail}`
+    if (body.endsWith(suffix)) {
+      body = body.slice(0, -suffix.length)
+    } else if (body === tail) {
+      return []
+    }
+  }
+  body = stripTrailingSkillMentionInstruction(body)
+
+  const contents = new Array<string | undefined>(names.length)
+  let contentEnd = body.length
+  for (let index = names.length - 1; index >= 0; index -= 1) {
+    const filename = names[index]
+    const headerStart = findLastAttachmentHeader(body, filename, contentEnd)
+    if (headerStart === -1) continue
+    const contentStart = headerStart + `File: ${filename}\n\n`.length
+    if (contentEnd >= contentStart) {
+      contents[index] = body.slice(contentStart, contentEnd)
+    }
+    contentEnd = Math.max(0, headerStart - 2)
+  }
+  return contents
+}
 
 function expandedSkillCommand(text: string): { name: string; args: string } | undefined {
   const header = skillHeader.exec(text)
@@ -91,14 +157,17 @@ export const userRecord = (
   }
   if (display?.contextParts?.length) parts.unshift(...promptContextParts(sessionId, id, display.contextParts))
   parts.push(...files)
-  for (const [index, filename] of (display?.textAttachmentNames ?? []).entries()) {
+  const textAttachmentNames = display?.textAttachmentNames ?? []
+  const textAttachmentContents = extractTextAttachments(firstText, expanded?.args, textAttachmentNames, display?.text)
+  for (const [index, filename] of textAttachmentNames.entries()) {
+    const content = textAttachmentContents[index]
     parts.push({
       id: `${id}:attachment:${index}`,
       sessionID: sessionId,
       messageID: id,
       type: "file",
       mime: "text/plain",
-      url: "",
+      url: content !== undefined ? encodeTextDataUrl(content) : "",
       filename,
     })
   }
