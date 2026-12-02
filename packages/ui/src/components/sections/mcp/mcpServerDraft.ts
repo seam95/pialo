@@ -170,6 +170,13 @@ export function hasServerTransport(rawConfig: WireJson): boolean {
   return isText(raw.command) || isText(raw.url)
 }
 
+export function hasConfiguredTransport(rawConfig: WireJson): boolean {
+  const raw = isConfigObject(rawConfig) ? rawConfig : {}
+  const command = raw.command
+  const url = raw.url
+  return (isText(command) && command.trim().length > 0) || (isText(url) && url.trim().length > 0)
+}
+
 export function serverConfigOf(rawFile: WireJson, name: string): McpConfig {
   if (!isConfigObject(rawFile) || !isConfigObject(rawFile.mcpServers)) return {}
   const entry = rawFile.mcpServers[name]

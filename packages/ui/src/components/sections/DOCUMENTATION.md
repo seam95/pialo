@@ -52,18 +52,27 @@ server is off in the global scope says so and disables its switch; the row
 offers the global MCP page. A host snapshot without `globalEnabled` shows the
 host-version note and keeps project switches disabled.
 
-`McpImportPanel` scans Claude Desktop, Claude Code, Cursor, Codex and OpenCode
-through `import.scanMcp`, groups candidates by tool, and imports selected ids
-through `import.runMcp`. Its JSON tab parses `mcpServers`, `servers`, a bare
-map or one server object locally, previews transport, target, risk and the
-disabled flag, then writes each entry through the create-only
-`mcp.addServer`. Project imports with credentials or `auth` are refused.
+`McpImportPanel` scans other tools' MCP configuration files through
+`import.scanMcp`, groups candidates by their source tool, and imports selected
+ids through `import.runMcp`. It writes only the selected entries; pasting a
+configuration belongs to the editor below.
 
 The editor offers the offline presets (Context7, DeepWiki, Linear, Sentry,
 Playwright) in create mode, keeps unknown fields, parses `KEY=value` lines at
 the first `=`, splits quoted arguments, and warns when an HTTP URL is plain
 HTTP. A test result shows the tool count and the first 24 tool names in a
 collapsed list.
+
+The editor has a Form/JSON switch. JSON mode parses a standard `mcpServers`
+object, a bare map, or one server object locally, previews transport, target
+and risk, and saves one or many entries through the create-only
+`mcp.addServer`. Create mode accepts several entries; editing accepts one
+server object, or the current entry wrapped in `mcpServers`, and writes it
+through `mcp.updateServer` with the fingerprint. An object without a name asks
+for one before saving. A project entry with hardcoded credentials or an `auth`
+field is refused in both views; strict `${VAR}` or `$VAR` references are
+allowed. The preview marks plain HTTP and command values, and a partial batch
+save keeps only the failed entries in the editor for a retry.
 
 Actions map to Pi WebSocket methods:
 
@@ -76,7 +85,8 @@ Actions map to Pi WebSocket methods:
 | Read the last 200 log lines | `mcp.getServerLog` |
 | Add a server | `mcp.addServer` |
 | Test one saved server | `mcp.testServer` |
-| Scan other tools or paste JSON | `import.scanMcp`, `import.runMcp`, `mcp.addServer` |
+| Scan other tools | `import.scanMcp`, `import.runMcp` |
+| Paste JSON in the editor | `mcp.addServer`, `mcp.updateServer` |
 | Edit a server | `mcp.getConfig`, `mcp.updateServer` |
 | Delete a server | `mcp.removeServer` |
 
