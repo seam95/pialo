@@ -85,6 +85,13 @@ export const ProvidersListTab: React.FC<ProvidersListTabProps> = ({
   const [query, setQuery] = React.useState('');
   const [filter, setFilter] = React.useState<ProviderFilter>('all');
 
+  const loginStatus = auth.login?.status ?? null;
+
+  React.useEffect(() => {
+    if (loginStatus !== 'completed') return;
+    onDismissLogin();
+  }, [loginStatus, onDismissLogin]);
+
   const customIds = React.useMemo(
     () => new Set(endpoints.endpoints.map((endpoint) => endpoint.id)),
     [endpoints.endpoints],
@@ -221,16 +228,6 @@ export const ProvidersListTab: React.FC<ProvidersListTabProps> = ({
                     </div>
                   </div>
                   <div className="flex shrink-0 flex-wrap items-center gap-1.5 @xl:justify-end">
-                    {provider.methods.includes('oauth') ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => onStartLogin(provider.id, 'oauth')}
-                      >
-                        {t('settings.providers.page.actions.connect')}
-                      </Button>
-                    ) : null}
                     {provider.methods.includes('api_key') ? (
                       <Button
                         type="button"

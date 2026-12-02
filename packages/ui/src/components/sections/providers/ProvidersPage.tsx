@@ -65,11 +65,14 @@ export const ProvidersPage: React.FC = () => {
     void auth.start(providerId, method);
   }, [auth]);
 
+  const dismissLogin = auth.dismiss;
+  const refreshProviders = auth.refresh;
+
   const handleDismissLogin = React.useCallback(() => {
-    auth.dismiss();
+    dismissLogin();
     setSelectedProviderId(null);
-    void auth.refresh();
-  }, [auth]);
+    void refreshProviders();
+  }, [dismissLogin, refreshProviders]);
 
   const handleAddCustom = React.useCallback(() => {
     endpoints.clearError();

@@ -395,6 +395,7 @@ that page.
   live directory is not its source.
 - A provider or MCP action reflects the host answer or push. The page does not
   keep an optimistic credential or connection state.
+- 登录会话一旦到达 `completed`，面板不再等用户点「完成」：`ProvidersListTab` 立刻走关闭流程，清掉这次会话和它占用的选中项。已连接的服务商卡片只给 API 密钥和断开连接。
 - A rejected project server stays visible and off. Approval is a separate
   action, and the fingerprint is sent with it.
 - An empty read stays distinct from a failed read. A failed list keeps the
@@ -595,3 +596,9 @@ instances are not beta.
 Providers、MCP、插件、技能和子智能体页的列表筛选改用 `CapabilityWorkbench.tsx` 导出的 `CapabilityFilterPills`，不再复用带 `tr-recessed` 灰槽的 `SettingsChipGroup`。顶层页面切换和项目能力页都使用凹槽白块的 `SortableTabsStrip`，下方筛选再用同款凹槽控件会让两层导航在视觉上打架。
 
 同步调整的还有工具栏结构：Providers 页把刷新和添加自定义按钮提到顶栏与 Tab 同行，下方留起端搜索、末端筛选；`CapabilityToolbar` 把搜索框和末端操作合在首行、筛选组放在次行，无筛选时（如项目插件页）自动收成一行，避免 600px 弹窗宽度内频繁折行，同时工具栏通过 `mb-6` 与下方首个 `SettingsSection` 保持稳定间距。
+
+### 为什么登录完成后自动收起面板，已连接的服务商不再显示「连接」
+
+`completed` 是登录会话的终态：授权已经在浏览器里做完，宿主的 `provider.changed` 推送已经把卡片移进已连接组，面板上再没有用户要做的动作。留着它只让一串已经作废的授权地址继续占住屏幕，还要用户点一下才收。所以 `ProvidersListTab` 收到 `completed` 就直接走关闭流程，和点「完成」是同一条路径。失败和取消仍然等人手动关，那时用户要读错误信息。
+
+已连接的卡片不显示「连接」，因为它原来的渲染条件只问这个服务商支不支持 OAuth，跟有没有连上无关，于是已连接、已登录的行上一直挂着一个「连接」。点它等于重新发起一次 OAuth，旧凭据要等新授权成功才被覆盖。换账号的入口因此变成先断开再连：断开是明确的动作，用户知道自己在丢什么。

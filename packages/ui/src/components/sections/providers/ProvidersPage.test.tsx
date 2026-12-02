@@ -7,6 +7,7 @@ import type {
   CustomEndpoint,
   CustomEndpointInput,
   CustomEndpointProbeResult,
+  ProviderLoginState,
   ProviderStatus,
   WireModel,
 } from '@pialo/contracts';
@@ -69,6 +70,34 @@ describe('Providers settings components', () => {
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
   };
+
+  const providerAuth = (overrides: Partial<ProviderAuthController> = {}): ProviderAuthController => ({
+    providers: [],
+    loading: false,
+    error: null,
+    login: null,
+    refresh: async () => {},
+    start: async () => null,
+    reply: async () => {},
+    cancel: async () => {},
+    logout: async () => {},
+    dismiss: () => {},
+    ...overrides,
+  });
+
+  const emptyEndpoints = (): CustomEndpointsController => ({
+    endpoints: [],
+    loading: false,
+    probing: false,
+    error: null,
+    probe: null,
+    refresh: async () => {},
+    save: async () => null,
+    remove: async () => {},
+    clearError: () => {},
+    probeEndpoint: async () => ({ ok: true, models: [] }),
+    clearProbe: () => {},
+  });
 
   test('ProvidersListTab deduplicates custom endpoints that also appear in provider status', async () => {
     const { createRoot } = await import('react-dom/client');
@@ -479,5 +508,111 @@ describe('Providers settings components', () => {
     await act(async () => { contextInput.dispatchEvent(new Event('focusout', { bubbles: true })); });
     expect(contextInput.value).toBe('64000');
     expect(wrote).toEqual([{ provider: 'deepseek', id: 'deepseek-chat', value: 64000 }]);
+  });
+
+  test('a connected provider offers no connect action', async () => {
+    const { createRoot } = await import('react-dom/client');
+    const { I18nProvider } = await import('@/lib/i18n');
+    const { ProvidersListTab } = await import('./ProvidersListTab');
+
+    const auth = providerAuth({
+      providers: [
+        {
+          id: 'openai',
+          name: 'OpenAI',
+          authKind: 'oauth',
+          configured: true,
+          oauth: true,
+          apiKey: false,
+          loginSupported: true,
+          methods: ['oauth', 'api_key'],
+        },
+      ],
+    });
+
+    const container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+    await act(async () => {
+      root?.render(
+        <I18nProvider>
+          <ProvidersListTab
+            auth={auth}
+            endpoints={emptyEndpoints()}
+            selectedProviderId={null}
+            onStartLogin={() => {}}
+            onDismissLogin={() => {}}
+            onAddCustom={() => {}}
+            onEditCustom={() => {}}
+            onRemoveCustom={() => {}}
+          />
+        </I18nProvider>,
+      );
+    });
+
+    const labels = Array.from(container.querySelectorAll('button'))
+      .map((button) => button.textContent?.trim() ?? '');
+    expect(labels).toContain('API key');
+    expect(labels).toContain('Disconnect');
+    expect(labels).not.toContain('Connect');
+  });
+
+  test('a completed login dismisses its panel without a click', async () => {
+    const { createRoot } = await import('react-dom/client');
+    const { I18nProvider } = await import('@/lib/i18n');
+    const { ProvidersListTab } = await import('./ProvidersListTab');
+
+    const dismissals: number[] = [];
+    const completedLogin: ProviderLoginState = {
+      loginId: 'openai:1',
+      provider: 'openai',
+      method: 'oauth',
+      status: 'completed',
+      authUrl: 'https://example.test/authorize',
+    };
+
+    const Harness: React.FC = () => {
+      const [login, setLogin] = React.useState<ProviderLoginState | null>(completedLogin);
+      const onDismissLogin = React.useCallback(() => {
+        dismissals.push(1);
+        setLogin(null);
+      }, []);
+      return (
+        <I18nProvider>
+          <ProvidersListTab
+            auth={providerAuth({
+              providers: [
+                {
+                  id: 'openai',
+                  name: 'OpenAI',
+                  authKind: 'oauth',
+                  configured: true,
+                  oauth: true,
+                  apiKey: false,
+                  loginSupported: true,
+                  methods: ['oauth', 'api_key'],
+                },
+              ],
+              login,
+            })}
+            endpoints={emptyEndpoints()}
+            selectedProviderId="openai"
+            onStartLogin={() => {}}
+            onDismissLogin={onDismissLogin}
+            onAddCustom={() => {}}
+            onEditCustom={() => {}}
+            onRemoveCustom={() => {}}
+          />
+        </I18nProvider>
+      );
+    };
+
+    const container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+    await act(async () => { root?.render(<Harness />); });
+
+    expect(dismissals).toHaveLength(1);
+    expect(container.textContent).not.toContain('OAuth connection completed');
   });
 });
