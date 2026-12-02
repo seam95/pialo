@@ -25,7 +25,7 @@ import {
   isValidMcpServerName,
   type ServerDraft,
 } from './mcpServerDraft';
-import { formatMcpJsonText, mcpJsonTextOf, parseMcpJson, type McpJsonCandidate } from './mcpImportJson';
+import { formatMcpJsonText, hasProjectBlockedCredentials, mcpJsonTextOf, parseMcpJson, type McpJsonCandidate } from './mcpImportJson';
 
 interface McpServerEditorDialogProps {
   open: boolean;
@@ -85,6 +85,7 @@ export const McpServerEditorDialog: React.FC<McpServerEditorDialogProps> = ({
   const [jsonResult, setJsonResult] = React.useState<JsonSaveResult | null>(null);
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const abortRef = React.useRef(false);
 
   const parsed = React.useMemo(() => {
     if (!jsonText.trim()) return { candidates: [] as McpJsonCandidate[], error: null };
@@ -104,20 +105,20 @@ export const McpServerEditorDialog: React.FC<McpServerEditorDialogProps> = ({
 
   const name = draft.name.trim();
   const nameValid = isValidMcpServerName(name);
-  const overrideOnly = mode === 'edit' && rawConfig != null && !hasServerTransport(rawConfig);
+  const formBase = jsonBase ?? (mode === 'edit' && rawConfig ? rawConfig : undefined);
+  const formProjectBlocked = draft.scope === 'project' && hasProjectBlockedCredentials(configOf(draft, formBase));
+  const overrideOnly = mode === 'edit' && draft.scope === 'project' && rawConfig != null && !hasServerTransport(rawConfig);
   const transportValid = overrideOnly || (draft.transport === 'http' ? draft.url.trim().length > 0 : draft.command.trim().length > 0);
-  const canSaveForm = !loading && !saving && nameValid && transportValid;
+  const canSaveForm = !loading && !saving && nameValid && transportValid && !formProjectBlocked;
 
   const jsonNamesValid = jsonCandidates.length > 0 && jsonCandidates.every((candidate) => isValidMcpServerName(candidate.name));
   const jsonConfigsValid = jsonCandidates.length > 0 && jsonCandidates.every((candidate) => Object.keys(candidate.config).length > 0);
   const jsonTransportsValid = jsonCandidates.length > 0 && jsonCandidates.every((candidate) => (
-    hasConfiguredTransport(candidate.config) || (mode === 'edit' && overrideOnly)
+    hasConfiguredTransport(candidate.config) || (overrideOnly && !hasServerTransport(candidate.config))
   ));
-  const jsonEditSingle = mode === 'create' || jsonCandidates.length === 1;
+  const jsonEditSingle = mode === 'create' || jsonCandidates.length <= 1;
   const jsonEditNameMatches = mode === 'create' || jsonCandidates.every((candidate) => candidate.needsName || candidate.name === server?.name);
-  const jsonProjectBlocked = draft.scope === 'project' && jsonCandidates.some((candidate) => (
-    candidate.risk.includes('credentials') || candidate.config.auth !== undefined
-  ));
+  const jsonProjectBlocked = draft.scope === 'project' && jsonCandidates.some((candidate) => hasProjectBlockedCredentials(candidate.config));
   const canSaveJson = !loading
     && !saving
     && parsed.error === null
@@ -128,16 +129,25 @@ export const McpServerEditorDialog: React.FC<McpServerEditorDialogProps> = ({
     && jsonEditNameMatches
     && !jsonProjectBlocked;
   const canSave = view === 'json' ? canSaveJson : canSaveForm;
-  const canReturnToForm = view === 'form' || jsonCandidates.length <= 1;
+  const canReturnToForm = view === 'form' || (
+    parsed.error === null
+    && jsonCandidates.length <= 1
+    && jsonEditNameMatches
+  );
 
   const switchView = (next: 'form' | 'json'): void => {
     if (next === view) return;
-    if (next === 'form' && jsonCandidates.length > 1) return;
+    if (next === 'form' && (parsed.error !== null || jsonCandidates.length > 1 || !jsonEditNameMatches)) return;
     if (next === 'json') {
-      const base = jsonBase ?? (mode === 'edit' && rawConfig ? rawConfig : undefined);
-      const config = configOf(draft, base);
+      const config = configOf(draft, formBase);
       const entry = { name: draft.name.trim(), config };
-      setJsonText(mcpJsonTextOf([entry], mode === 'create' && entry.name.length > 0));
+      if (mode === 'edit') {
+        setJsonText(mcpJsonTextOf([{ name: server?.name ?? entry.name, config }], !hasConfiguredTransport(config)));
+      } else if (entry.name.length === 0 && Object.keys(config).length === 0) {
+        setJsonText('');
+      } else {
+        setJsonText(mcpJsonTextOf([entry], entry.name.length > 0));
+      }
       setJsonName(draft.name);
       setJsonResult(null);
       setError(null);
@@ -147,7 +157,10 @@ export const McpServerEditorDialog: React.FC<McpServerEditorDialogProps> = ({
     const single = parsed.candidates.length === 1 ? parsed.candidates[0] : null;
     if (single) {
       setJsonBase(single.config);
-      setDraft(draftFromConfig(draft.scope, single.needsName ? jsonName.trim() || draft.name : single.name, single.config));
+      const nextName = mode === 'edit' && server
+        ? server.name
+        : (single.needsName ? jsonName.trim() || draft.name : single.name);
+      setDraft(draftFromConfig(draft.scope, nextName, single.config));
     }
     setJsonResult(null);
     setError(null);
@@ -162,7 +175,7 @@ export const McpServerEditorDialog: React.FC<McpServerEditorDialogProps> = ({
       await onSave({
         scope: draft.scope,
         name,
-        config: configOf(draft, mode === 'edit' && rawConfig ? rawConfig : undefined),
+        config: configOf(draft, formBase),
         expectedFingerprint: mode === 'edit' && server ? server.fingerprint : undefined,
         mode: mode === 'edit' ? 'update' : 'create',
       });
@@ -179,12 +192,14 @@ export const McpServerEditorDialog: React.FC<McpServerEditorDialogProps> = ({
     const targets = mode === 'edit'
       ? [{ name: server?.name ?? '', config: jsonCandidates[0]?.config ?? {} }]
       : jsonCandidates.map((candidate) => ({ name: candidate.name, config: candidate.config }));
+    abortRef.current = false;
     setSaving(true);
     setError(null);
     setJsonResult(null);
     const saved: string[] = [];
     const failed: Array<{ name: string; reason: string }> = [];
     for (const target of targets) {
+      if (abortRef.current) break;
       try {
         await onSave({
           scope: draft.scope,
@@ -199,10 +214,14 @@ export const McpServerEditorDialog: React.FC<McpServerEditorDialogProps> = ({
       }
     }
     setSaving(false);
+    if (abortRef.current) return;
     if (failed.length === 0) {
       onOpenChange(false);
       return;
     }
+    const failedNames = new Set(failed.map((entry) => entry.name));
+    const remaining = jsonCandidates.filter((candidate) => failedNames.has(candidate.name));
+    setJsonText(mcpJsonTextOf(remaining.map((candidate) => ({ name: candidate.name, config: candidate.config })), true));
     setJsonResult({ saved, failed });
   };
 
@@ -232,7 +251,10 @@ export const McpServerEditorDialog: React.FC<McpServerEditorDialogProps> = ({
   const jsonEditNameMismatch = view === 'json' && mode === 'edit' && jsonCandidates.length === 1 && !jsonEditNameMatches;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => {
+      if (!next) abortRef.current = true;
+      onOpenChange(next);
+    }}>
       <DialogContent className="max-w-3xl">
         <DialogHeader>
           <DialogTitle>{mode === 'edit' ? t('settings.mcp.workbench.editor.editTitle') : t('settings.mcp.workbench.editor.createTitle')}</DialogTitle>
@@ -393,6 +415,11 @@ export const McpServerEditorDialog: React.FC<McpServerEditorDialogProps> = ({
                     </SettingsStackedField>
                   </>
                 )}
+                {formProjectBlocked ? (
+                  <p className="typography-meta text-[var(--status-error)]">
+                    {t('settings.mcp.workbench.editor.json.projectCredentials')}
+                  </p>
+                ) : null}
               </>
             ) : (
               <>

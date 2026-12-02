@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { formatMcpJsonText, mcpJsonTextOf, parseMcpJson } from '../mcpImportJson';
+import { formatMcpJsonText, hasProjectBlockedCredentials, mcpJsonTextOf, parseMcpJson } from '../mcpImportJson';
 
 describe('MCP JSON import preview', () => {
   test('reads mcpServers, servers and a bare map', () => {
@@ -13,6 +13,7 @@ describe('MCP JSON import preview', () => {
   test('reads one server object and normalizes OpenCode fields', () => {
     const single = parseMcpJson(JSON.stringify({ name: 'solo', command: 'uvx', args: ['thing'] }));
     expect(single).toMatchObject([{ name: 'solo', transport: 'stdio', config: { command: 'uvx', args: ['thing'] } }]);
+    expect(single[0]?.config.name).toBeUndefined();
 
     const opencode = parseMcpJson(JSON.stringify({
       mcp: { oc: { type: 'local', command: ['node', 'server.mjs'], environment: { KEY: '!secret' } } },
@@ -21,6 +22,21 @@ describe('MCP JSON import preview', () => {
     expect(opencode[0]?.config.args).toEqual(['server.mjs']);
     expect(opencode[0]?.config.type).toBeUndefined();
     expect(opencode[0]?.risk).toContain('value-commands');
+  });
+
+  test('reads a bare map whose entry is named mcp', () => {
+    const parsed = parseMcpJson(JSON.stringify({
+      mcp: { command: 'npx', args: ['-y', 'foo'] },
+      docs: { url: 'https://docs.example/mcp' },
+    }));
+    expect(parsed.map((candidate) => candidate.name)).toEqual(['mcp', 'docs']);
+  });
+
+  test('keeps a legacy SSE type so the host can report it', () => {
+    const [candidate] = parseMcpJson(JSON.stringify({
+      mcpServers: { legacy: { type: 'sse', url: 'https://example.com/sse' } },
+    }));
+    expect(candidate?.config.type).toBe('sse');
   });
 
   test('marks an object without a name as needing one', () => {
@@ -45,9 +61,27 @@ describe('MCP JSON import preview', () => {
     }))[0];
     expect(referenced?.risk).not.toContain('credentials');
 
+    const extended = parseMcpJson(JSON.stringify({
+      mcpServers: {
+        web: { url: 'https://example.com/mcp', headers: { Authorization: 'Bearer ${PREFIX}real_secret' } },
+      },
+    }))[0];
+    expect(extended?.risk).toContain('credentials');
+
     expect(() => parseMcpJson('{')).toThrow();
     expect(() => parseMcpJson('[]')).toThrow();
     expect(() => parseMcpJson('{}')).toThrow();
+  });
+
+  test('blocks project credentials in oauth and in plain header values', () => {
+    expect(hasProjectBlockedCredentials({ oauth: { clientSecret: 'abc' } })).toBe(true);
+    expect(hasProjectBlockedCredentials({ oauth: { clientSecret: '${SECRET}' } })).toBe(false);
+    expect(hasProjectBlockedCredentials({ headers: { 'X-Auth': 'Bearer $123' } })).toBe(true);
+    expect(hasProjectBlockedCredentials({ headers: { Authorization: 'Bearer ${TOKEN}' } })).toBe(false);
+    expect(hasProjectBlockedCredentials({ env: { API_KEY: '$$secret' } })).toBe(true);
+    expect(hasProjectBlockedCredentials({ env: { API_KEY: '${sk-live-123}' } })).toBe(true);
+    expect(hasProjectBlockedCredentials({ auth: {} })).toBe(true);
+    expect(hasProjectBlockedCredentials({ env: { TOKEN: '${TOKEN}' } })).toBe(false);
   });
 
   test('keeps an override-only entry for the editor', () => {

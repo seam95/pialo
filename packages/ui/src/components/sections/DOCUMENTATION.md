@@ -70,9 +70,9 @@ and risk, and saves one or many entries through the create-only
 server object, or the current entry wrapped in `mcpServers`, and writes it
 through `mcp.updateServer` with the fingerprint. An object without a name asks
 for one before saving. A project entry with hardcoded credentials or an `auth`
-field is refused; `${VAR}` references are allowed. The preview marks plain
-HTTP and command values, and a partial batch save lists the entries that
-failed while the dialog stays open.
+field is refused in both views; strict `${VAR}` or `$VAR` references are
+allowed. The preview marks plain HTTP and command values, and a partial batch
+save keeps only the failed entries in the editor for a retry.
 
 Actions map to Pi WebSocket methods:
 

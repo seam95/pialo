@@ -358,6 +358,15 @@ describe('McpSettingsPage', () => {
     });
   };
 
+  const setInputValue = async (element: HTMLInputElement, value: string) => {
+    const setValue = Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, 'value')?.set;
+    if (!setValue) throw new Error('Missing input value setter');
+    await act(async () => {
+      setValue.call(element, value);
+      element.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  };
+
   const flush = async () => {
     await act(async () => {
       for (let index = 0; index < 8; index += 1) await Promise.resolve();
@@ -453,7 +462,7 @@ describe('McpSettingsPage', () => {
     const setValue = Object.getOwnPropertyDescriptor(dom.HTMLTextAreaElement.prototype, 'value')?.set;
     if (!setValue) throw new Error('Missing textarea value setter');
     await act(async () => {
-      setValue.call(env, 'TOKEN=new');
+      setValue.call(env, 'TOKEN=${TOKEN}');
       env.dispatchEvent(new Event('input', { bubbles: true }));
     });
     const save = button(document, 'Save');
@@ -463,7 +472,7 @@ describe('McpSettingsPage', () => {
 
     const input = client.mcpUpdateServer.mock.calls[0]?.[0];
     expect(input?.expectedFingerprint).toBe('project-fingerprint');
-    expect(input?.config).toEqual({ env: { TOKEN: 'new' } });
+    expect(input?.config).toEqual({ env: { TOKEN: '${TOKEN}' } });
   });
 
   test('closes the login dialog when the sign-in flow finishes', async () => {
@@ -565,6 +574,183 @@ describe('McpSettingsPage', () => {
     await act(async () => { button(container, 'Cancel').click(); });
     await settle();
     expect(client.providerLoginCancel.mock.calls[0]).toEqual([client.piClient, 'mcplogin_1']);
+  });
+
+  test('opens JSON mode from an empty create form without an error', async () => {
+    await setup();
+    const container = await render({ workbench: true });
+    await settle();
+
+    await act(async () => { button(container, 'Add server').click(); });
+    await settle();
+    await openJsonMode();
+
+    const textarea = document.querySelector<HTMLTextAreaElement>('#mcp-json');
+    expect(textarea?.value).toBe('');
+    expect(document.body.textContent).not.toContain('The JSON is not a valid MCP configuration.');
+  });
+
+  test('opens JSON mode for an override-only project entry', async () => {
+    const client = await setup();
+    client.mcpGetConfig.mockResolvedValue({
+      scope: 'project',
+      path: '/repo/alpha/.pi/mcp.json',
+      directory: '/repo/alpha',
+      exists: true,
+      raw: { mcpServers: { 'project-server': { env: { TOKEN: '${TOKEN}' } } } },
+    });
+    const container = await render({ workbench: true });
+    await settle();
+
+    await openActions(container, 'project-server');
+    await clickMenuItem('Edit');
+    await openJsonMode();
+
+    const textarea = document.querySelector<HTMLTextAreaElement>('#mcp-json');
+    expect(textarea?.value).toContain('mcpServers');
+    expect(textarea?.value).toContain('${TOKEN}');
+    expect(document.body.textContent).not.toContain('The JSON is not a valid MCP configuration.');
+  });
+
+  test('keeps JSON-only fields when saving from the form after a JSON edit', async () => {
+    const client = await setup();
+    const container = await render({ workbench: true });
+    await settle();
+
+    await act(async () => { button(container, 'Add server').click(); });
+    await settle();
+    await openJsonMode();
+
+    const textarea = document.querySelector<HTMLTextAreaElement>('#mcp-json');
+    if (!textarea) throw new Error('Missing JSON editor');
+    await setTextareaValue(textarea, JSON.stringify({
+      name: 'docs',
+      url: 'https://docs.example/mcp',
+      toolExposure: { mode: 'full' },
+    }));
+    await settle();
+
+    const formChip = Array.from(document.querySelectorAll<HTMLButtonElement>('#mcp-editor-mode button'))
+      .find((entry) => entry.textContent?.trim() === 'Form');
+    if (!formChip) throw new Error('Missing form mode');
+    await act(async () => { formChip.click(); });
+    await settle();
+
+    const save = button(document, 'Save');
+    expect(save.disabled).toBe(false);
+    await act(async () => { save.click(); });
+    await flush();
+
+    expect(client.mcpAddServer).toHaveBeenCalledTimes(1);
+    expect(client.mcpAddServer.mock.calls[0]?.[0]).toMatchObject({
+      scope: 'project',
+      name: 'docs',
+      config: {
+        url: 'https://docs.example/mcp',
+        toolExposure: { mode: 'full' },
+      },
+    });
+  });
+
+  test('retries only the failed entries after a partial batch save', async () => {
+    const client = await setup();
+    client.mcpAddServer.mockImplementation((input) => (
+      input.name === 'alpha'
+        ? Promise.resolve({ status: client.status })
+        : Promise.reject(new Error('already exists'))
+    ));
+    const container = await render({ workbench: true });
+    await settle();
+
+    await act(async () => { button(container, 'Add server').click(); });
+    await settle();
+    await openJsonMode();
+
+    const textarea = document.querySelector<HTMLTextAreaElement>('#mcp-json');
+    if (!textarea) throw new Error('Missing JSON editor');
+    await setTextareaValue(textarea, JSON.stringify({
+      mcpServers: {
+        alpha: { command: 'npx', args: ['-y', 'alpha'] },
+        beta: { url: 'https://beta.example/mcp' },
+      },
+    }));
+    await settle();
+
+    const save = button(document, 'Save 2 servers');
+    await act(async () => { save.click(); });
+    await flush();
+
+    expect(client.mcpAddServer.mock.calls.map((call) => call[0]?.name)).toEqual(['alpha', 'beta']);
+    expect(document.body.textContent).toContain('Failed');
+    const remaining = document.querySelector<HTMLTextAreaElement>('#mcp-json');
+    expect(remaining?.value).toContain('beta');
+    expect(remaining?.value).not.toContain('alpha');
+
+    client.mcpAddServer.mockResolvedValue({ status: client.status });
+    if (!remaining) throw new Error('Missing remaining JSON');
+    await setTextareaValue(remaining, JSON.stringify({
+      mcpServers: { beta: { url: 'https://beta.example/mcp' } },
+    }));
+    await settle();
+    const retry = button(document, 'Save');
+    await act(async () => { retry.click(); });
+    await flush();
+
+    expect(client.mcpAddServer.mock.calls.map((call) => call[0]?.name)).toEqual(['alpha', 'beta', 'beta']);
+  });
+
+  test('keeps the form switch disabled when JSON renames an edited server', async () => {
+    await setup();
+    const container = await render();
+    await settle();
+
+    await openActions(container, 'user-server');
+    await clickMenuItem('Edit');
+    await openJsonMode();
+
+    const textarea = document.querySelector<HTMLTextAreaElement>('#mcp-json');
+    if (!textarea) throw new Error('Missing JSON editor');
+    await setTextareaValue(textarea, JSON.stringify({
+      mcpServers: { renamed: { url: 'https://renamed.example/mcp' } },
+    }));
+    await settle();
+
+    const formChip = Array.from(document.querySelectorAll<HTMLButtonElement>('#mcp-editor-mode button'))
+      .find((entry) => entry.textContent?.trim() === 'Form');
+    expect(formChip?.disabled).toBe(true);
+    expect(document.body.textContent).toContain('Editing keeps the server name "user-server".');
+  });
+
+  test('blocks hardcoded credentials in the project form', async () => {
+    const client = await setup();
+    const container = await render({ workbench: true });
+    await settle();
+
+    await act(async () => { button(container, 'Add server').click(); });
+    await settle();
+
+    const name = document.querySelector<HTMLInputElement>('#mcp-name');
+    const command = document.querySelector<HTMLInputElement>('#mcp-command');
+    const env = document.querySelector<HTMLTextAreaElement>('#mcp-env');
+    if (!name || !command || !env) throw new Error('Missing form fields');
+    await setInputValue(name, 'docs');
+    await setInputValue(command, 'npx');
+    await setTextareaValue(env, 'TOKEN=secret');
+
+    expect(button(document, 'Save').disabled).toBe(true);
+    expect(document.body.textContent).toContain('Project files cannot hold hardcoded credentials');
+
+    await setTextareaValue(env, 'TOKEN=${TOKEN}');
+    expect(button(document, 'Save').disabled).toBe(false);
+
+    await act(async () => { button(document, 'Save').click(); });
+    await flush();
+    expect(client.mcpAddServer).toHaveBeenCalledTimes(1);
+    expect(client.mcpAddServer.mock.calls[0]?.[0]).toMatchObject({
+      scope: 'project',
+      name: 'docs',
+      config: { command: 'npx', env: { TOKEN: '${TOKEN}' } },
+    });
   });
 
   test('adds servers from a pasted mcpServers object', async () => {
