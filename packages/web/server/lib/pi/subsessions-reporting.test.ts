@@ -94,6 +94,7 @@ test('a worktree subsession reports each turn, wakes the parent, and answers ses
       }],
     },
     { text: 'Started it.' },
+    { toolCalls: [{ name: 'tool_search', args: { query: 'session_send session_read' } }] },
     { toolCalls: [{ name: 'session_send', args: { target: 'helper', message: 'Now do step two' } }] },
     { text: 'Relayed.' },
     { toolCalls: [{ name: 'session_read', args: { target: 'helper' } }] },

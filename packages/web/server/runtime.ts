@@ -828,7 +828,7 @@ const createHost = createPiHostFactory({
     notificationTriggerRuntime.invalidateSession(sessionId);
     await sessionMetadataStore.remove(sessionId);
   },
-  sessionMetadataStore, sessionArchive, scheduledTaskService,
+  sessionMetadataStore, sessionArchive, scheduledTaskService, sessionSearchIndex: sessionSearchRuntime.index,
   isTodosToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentTodosToolEnabled !== false, isRenderToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentRenderToolEnabled !== false, isScheduleToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentScheduleToolEnabled !== false, isBackgroundCommandsToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentBackgroundCommandsToolEnabled !== false, getSubsessionNewTaskPrompt: () => readSubsessionNewTaskPrompt(readSettingsFromDiskMigrated),
 });
 

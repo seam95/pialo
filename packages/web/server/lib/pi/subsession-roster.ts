@@ -146,7 +146,7 @@ const interactionIdOf = (
   return summary.state?.needsInput?.interactionId;
 };
 
-function statusOf(
+export function sessionStatusOf(
   summary: SessionSummary,
   entry: SubsessionsSessionEntry | undefined,
 ): LinkedSessionStatus {
@@ -229,7 +229,7 @@ export function createSubsessionRoster(dependencies: SubsessionRosterDependencie
         directory: summary.directory,
         title: summary.title,
         name: sessionNameOf(summary, isRoot),
-        status: statusOf(summary, entry),
+        status: sessionStatusOf(summary, entry),
         isRoot,
         wakeParentWhenDone: summary.lineage?.wakeParentWhenDone !== false,
       };

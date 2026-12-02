@@ -40,13 +40,8 @@ import {
   type LinkedRosterSnapshot,
   type StagedContextReplay,
 } from './subsession-roster.js';
-import {
-  formatSessionSendFrame,
-  formatSessionSiblingFrame,
-  SESSION_READ_DEFAULT_LIMIT,
-  SESSION_READ_MAX_LIMIT,
-} from './subsession-handback.js';
-import type { SubsessionFamilyTarget } from './subsessions-tools.js';
+import type { SessionSearchMatch, SessionSearchOptions } from './subsession-handback.js';
+import { createSessionManagementOps } from './session-management-ops.js';
 import { createSubsessionWakeController } from './subsession-wake.js';
 
 export interface SubsessionsSessionEntry {
@@ -89,11 +84,14 @@ export interface SubsessionsDependencies {
     beforeEntryId?: string | undefined;
     limit?: number | undefined;
     maxBytes?: number | undefined;
+    strictCursor?: boolean | undefined;
   }) => Promise<{
     messages: TranscriptMessage[];
     hasMore?: boolean | undefined;
     oldestEntryId?: string | null | undefined;
   }>;
+  searchSessions?: ((input: SessionSearchOptions) => Promise<SessionSearchMatch[]>) | undefined;
+  isToolSearchEnabled?: (() => boolean) | undefined;
   sendToSession: (sessionId: string, text: string, turnOrigin: 'user' | 'agent') => Promise<void>;
   sendHostNote?: ((sessionId: string, content: string, options?: { customType?: string; persistWhenIdle?: boolean }) => Promise<void>) | undefined;
   reloadSession?: ((sessionId: string) => Promise<void>) | undefined;
@@ -667,112 +665,23 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
     return 'ask';
   };
 
-  const familySnapshotOf = async (callerSessionId: string): Promise<LinkedRosterSnapshot> => {
-    const snapshot = await roster.buildLinkedFamilyRoster(callerSessionId);
-    if (!snapshot) throw new PiHostError('SESSION_NOT_FOUND', `Unknown session: ${callerSessionId}`);
-    return snapshot;
-  };
-
-  const familyTargetOf = (
-    member: LinkedRosterSnapshot['sessions'][number],
-  ): SubsessionFamilyTarget => {
-    const target: SubsessionFamilyTarget = {
-      sessionId: member.sessionId,
-      directory: member.directory,
-      title: member.title,
-      name: member.name,
-      status: member.status,
-    };
-    if (member.archived === true) target.archived = true;
-    return target;
-  };
-
-  const resolveFamilyTarget = async (callerSessionId: string, rawTarget: string): Promise<SubsessionFamilyTarget> => {
-    const targetText = rawTarget.trim();
-    const snapshot = await familySnapshotOf(callerSessionId);
-    let member: LinkedRosterSnapshot['sessions'][number] | undefined;
-    if (targetText === 'parent') {
-      const caller = dependencies.getSessionEntry(callerSessionId);
-      const lineage = caller ? lineageOfManager(caller.session.sessionManager) : null;
-      if (!lineage) throw new PiHostError('INVALID_PARAMS', 'This session has no parent session.');
-      member = snapshot.sessions.find((candidate) => candidate.sessionId === lineage.parentSessionId);
-      if (!member) throw new PiHostError('INVALID_PARAMS', 'The parent session is not in this family.');
-    } else {
-      member = snapshot.sessions.find((candidate) => candidate.sessionId === targetText)
-        ?? snapshot.sessions.find((candidate) => candidate.name === targetText)
-        ?? snapshot.sessions.find((candidate) => candidate.name === targetText.toLowerCase())
-        ?? snapshot.sessions.find((candidate) => candidate.title === targetText);
-      if (!member) throw new PiHostError('INVALID_PARAMS', `Not a session in this family: ${targetText}`);
-    }
-    if (member.sessionId === callerSessionId) throw new PiHostError('INVALID_PARAMS', 'A session cannot target itself.');
-    return familyTargetOf(member);
-  };
-
-  const readFamilyTranscript = async (
-    target: SubsessionFamilyTarget,
-    options?: { limit?: number | undefined; beforeEntryId?: string | undefined },
-  ): Promise<{
-    messages: TranscriptMessage[];
-    hasMore?: boolean | undefined;
-    oldestEntryId?: string | null | undefined;
-  }> => {
-    const rawLimit = options?.limit;
-    const limit = isNumber(rawLimit) && Number.isFinite(rawLimit) && rawLimit > 0
-      ? Math.max(1, Math.min(Math.floor(rawLimit), SESSION_READ_MAX_LIMIT))
-      : SESSION_READ_DEFAULT_LIMIT;
-    const input: Parameters<SubsessionsDependencies['readMessages']>[0] = {
-      directory: target.directory,
-      sessionId: target.sessionId,
-      limit,
-    };
-    if (options?.beforeEntryId !== undefined) input.beforeEntryId = options.beforeEntryId;
-    const result = await dependencies.readMessages(input);
-    return {
-      messages: result.messages,
-      hasMore: result.hasMore,
-      oldestEntryId: result.oldestEntryId,
-    };
-  };
-
-  const sendFamilyMessage = async (
-    callerSessionId: string,
-    target: SubsessionFamilyTarget,
-    message: string,
-    turnKey?: string | null,
-  ): Promise<void> => {
-    if (target.status === 'needs the user') {
-      throw new PiHostError('SESSION_BUSY', `${target.name} is waiting on the user; only the user can answer it.`);
-    }
-    if (target.archived === true) {
-      throw new PiHostError('SESSION_BUSY', `${target.name} is archived; restore it before messaging it.`);
-    }
-    if (dependencies.isDeletionFrozen(target.sessionId) || dependencies.isSessionRemoved(target.sessionId)) {
-      throw new PiHostError('SESSION_NOT_FOUND', `Unknown session: ${target.sessionId}`);
-    }
-    const caller = dependencies.getSessionEntry(callerSessionId);
-    const lineage = caller ? lineageOfManager(caller.session.sessionManager) : null;
-    const toParent = lineage !== null && lineage.parentSessionId === target.sessionId;
-    const runId = turnKey ?? caller?.runId ?? 'session-start';
-    if (toParent && parentSentTurns.get(callerSessionId) === runId) {
-      throw new PiHostError('INVALID_PARAMS', 'This turn already sent one message to the parent session.');
-    }
-    await dependencies.ensureAttached(target.sessionId, target.directory);
-    const callerRef = {
-      title: caller?.session.sessionName?.trim() || 'Session',
-      sessionId: callerSessionId,
-      name: lineage?.name ?? 'session',
-    };
-    if (toParent) {
-      await dependencies.sendToSession(target.sessionId, formatSessionSendFrame(callerRef, message), 'agent');
-      parentSentTurns.set(callerSessionId, runId);
-      return;
-    }
-    if (lineage !== null) {
-      await dependencies.sendToSession(target.sessionId, formatSessionSiblingFrame(callerRef, message), 'agent');
-      return;
-    }
-    await dependencies.sendToSession(target.sessionId, message, 'agent');
-  };
+  const sessionOps = createSessionManagementOps({
+    listSessions: dependencies.listSessions,
+    getSessionEntry: dependencies.getSessionEntry,
+    isDeletionFrozen: dependencies.isDeletionFrozen,
+    isSessionRemoved: dependencies.isSessionRemoved,
+    ensureAttached: dependencies.ensureAttached,
+    readMessages: dependencies.readMessages,
+    sendToSession: dependencies.sendToSession,
+    searchSessions: dependencies.searchSessions,
+    readSessionMetadata: dependencies.readSessionMetadata,
+    buildFamilySnapshot: (callerSessionId) => roster.buildLinkedFamilyRoster(callerSessionId),
+    isAutomatedTurn: (callerSessionId) => (
+      wake.isAutoWakeTurn(callerSessionId)
+      || dependencies.getSessionEntry(callerSessionId)?.activeTurnOrigin === 'agent'
+    ),
+    parentSentTurns,
+  });
 
   const handOffSession = async (input: {
     parentSessionId: string;
@@ -806,13 +715,15 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
     if (!trust.isSubsessionsEnabled()) return;
     registerFamilySessionTools(pi, {
       disabled: () => !trust.isSubsessionsEnabled(),
-      familyText: async () => {
-        const text = formatFamilyRoster(await familySnapshotOf(sessionId));
-        return text.length > 0 ? text : 'No other linked sessions in this family.';
-      },
-      resolveTarget: (target) => resolveFamilyTarget(sessionId, target),
-      readTranscript: readFamilyTranscript,
-      sendMessage: (target, message) => sendFamilyMessage(sessionId, target, message, turnContext?.proposalTurnId()),
+      deferTools: () => dependencies.isToolSearchEnabled?.() ?? false,
+      listSessions: (options) => sessionOps.listSessionsText(sessionId, options),
+      inspectSession: (target) => sessionOps.inspectSessionText(sessionId, target),
+      resolveTarget: (target) => sessionOps.resolveTarget(sessionId, target),
+      readTranscript: sessionOps.readTranscript,
+      searchSessions: (options) => sessionOps.searchSessionsText(sessionId, options),
+      sendMessage: (target, message, confirmCrossSession) => (
+        sessionOps.sendMessage(sessionId, target, message, turnContext?.proposalTurnId(), confirmCrossSession)
+      ),
     });
     if (dependencies.isSubsession(sessionId)) return;
     registerSubsessionTools(pi, sessionId, directory, {

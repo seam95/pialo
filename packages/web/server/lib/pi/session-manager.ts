@@ -37,7 +37,7 @@ import { type ImageSource, type ImageStore } from './image-store.js';
 import { createSessionImageSource } from './session-image-source.js';
 import { trashDeletionTranscript } from './session-deletion-journal.js';
 import type { SavedModelRef, SessionDisk } from './session-disk.js';
-import { paginateTranscript, sessionSummaryOf } from './session-disk.js';
+import { paginateTranscript, sessionSummaryOf, type ReadTranscriptPageInput } from './session-disk.js';
 import type { DisposeDirectoryOptions, PiSessionEntry, SessionLifecycle } from './session-lifecycle.js';
 import { publishSessionModel, resolveSessionModel } from './session-model.js';
 import { scheduleDeferredReload } from './session-lifecycle.js';
@@ -145,6 +145,11 @@ export interface PiSessionManager {
     sessionId: string,
     entryId: string,
   ) => Promise<TranscriptMessage | null>;
+  readTranscriptPage: (input: ReadTranscriptPageInput) => Promise<{
+    messages: TranscriptMessage[];
+    hasMore: boolean;
+    oldestEntryId: string | null;
+  }>;
   findMessageByToolCall: (
     directory: string,
     sessionId: string,
@@ -947,6 +952,7 @@ export function createPiSessionManager(
     dispose,
     disposeDirectoryTree,
     readMessageByEntryId: dependencies.disk.readMessageByEntryId,
+    readTranscriptPage: dependencies.disk.readTranscriptPage,
     findMessageByToolCall: dependencies.disk.findMessageByToolCall,
     readLastAssistantText: dependencies.disk.readLastAssistantText,
     setModel,

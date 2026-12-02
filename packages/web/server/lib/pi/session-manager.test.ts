@@ -1554,6 +1554,27 @@ describe('host completion messages and queue removal', () => {
     await entry.session.waitForIdle();
   });
 
+  test('readTranscriptPage reads a cold session without attaching it and enforces strictCursor', async () => {
+    const { lifecycle, manager } = harness(authenticatedGeneration());
+    const model = firstCatalogModel();
+    const { sessionId } = await manager.create({ directory: projectDir, model: { provider: model.provider, id: model.id } });
+    const entry = lifecycle.mustGet(sessionId);
+    entry.session.agent.streamFunction = () => streamTurn(assistantMessage(model, [{ type: 'text', text: 'cold reply' }], 'stop'), 'stop');
+
+    await manager.prompt(sessionId, 'cold question');
+    await entry.session.waitForIdle();
+    await manager.dispose(sessionId);
+    expect(lifecycle.get(sessionId)).toBeUndefined();
+
+    const page = await manager.readTranscriptPage({ directory: projectDir, sessionId, limit: 10, strictCursor: true });
+    expect(page.messages.length).toBeGreaterThanOrEqual(2);
+    expect(lifecycle.get(sessionId)).toBeUndefined();
+
+    await expect(
+      manager.readTranscriptPage({ directory: projectDir, sessionId, beforeEntryId: 'missing-entry-id', strictCursor: true }),
+    ).rejects.toMatchObject({ code: 'INVALID_PARAMS' });
+  });
+
   test('removing a queued message while a host notification is pending does not duplicate it or start an extra turn', async () => {
     const testHarness = harness(authenticatedGeneration());
     const model = firstCatalogModel();

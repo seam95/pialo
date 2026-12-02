@@ -22,6 +22,7 @@ import type { SessionQueue } from './session-queue.js';
 import { buildSessionSettings } from './settings-view.js';
 import { captureSessionForkSnapshot, writeSessionForkSnapshot, SUBSESSION_FORK_TOOL_RESULT } from './session-fork-snapshot.js';
 import { createSubagentsRuntime, type SubagentsRuntime } from './subagents-host.js';
+import type { SessionSearchMatch, SessionSearchOptions } from './subsession-handback.js';
 import { createSubsessionsRuntime, type SubsessionsRuntime } from './subsessions-host.js';
 import type { CreateSessionInput } from './session-manager.js';
 import {
@@ -57,11 +58,14 @@ export interface DelegationWiringDependencies {
     beforeEntryId?: string | undefined;
     limit?: number | undefined;
     maxBytes?: number | undefined;
+    strictCursor?: boolean | undefined;
   }) => Promise<{
     messages: TranscriptMessage[];
     hasMore?: boolean | undefined;
     oldestEntryId?: string | null | undefined;
   }>;
+  searchSessions?: ((input: SessionSearchOptions) => Promise<SessionSearchMatch[]>) | undefined;
+  isToolSearchEnabled?: (() => boolean) | undefined;
   sendToSession: (sessionId: string, text: string, turnOrigin: 'user' | 'agent') => Promise<void>;
   readSessionMetadata?: ((sessionId: string) => Promise<Record<string, WireJson>>) | undefined;
   findSession: (sessionId: string, directory: string) => Promise<SessionSummary | null>;
@@ -231,6 +235,8 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
     sendSideSessionsEvent: dependencies.sendSideSessionsEvent,
     ensureAttached: dependencies.attachSession,
     readMessages: dependencies.readMessages,
+    searchSessions: dependencies.searchSessions,
+    isToolSearchEnabled: dependencies.isToolSearchEnabled,
     sendToSession: dependencies.sendToSession,
     sendHostNote: dependencies.sendHostNote,
     reloadSession: dependencies.reloadSession,

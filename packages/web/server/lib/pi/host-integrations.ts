@@ -28,6 +28,7 @@ export interface PiHostIntegrationDependencies {
     ReturnType<typeof createSessionMetadataStore>,
     'get' | 'setSessionMetadata' | 'setSessionMetadataIfCurrent' | 'updateSessionMetadata'
   >;
+  sessionSearchIndex?: PiHostOptions['sessionSearchIndex'];
   sessionArchive: Pick<ReturnType<typeof createArchiveStore>, 'load' | 'getAll'>;
   extraExtensionFactories?: PiHostOptions['extraExtensionFactories'];
   isScheduleToolEnabled?: () => Promise<boolean>;
@@ -74,6 +75,7 @@ export const createPiHostIntegrations = (dependencies: PiHostIntegrationDependen
     if (dependencies.getSubsessionNewTaskPrompt) options.getSubsessionNewTaskPrompt = dependencies.getSubsessionNewTaskPrompt;
     options.sessionTitleStore = createSessionTitleStore(dependencies.sessionMetadataStore);
     options.sessionMetadataStore = dependencies.sessionMetadataStore;
+    if (dependencies.sessionSearchIndex) options.sessionSearchIndex = dependencies.sessionSearchIndex;
     options.extraExtensionFactories = (sessionId, directory) => [
       { name: 'pialo-schedule', hidden: true, factory: createScheduleExtension(scheduleDependencies(directory, dependencies)) },
       ...(dependencies.extraExtensionFactories?.(sessionId, directory) ?? []),

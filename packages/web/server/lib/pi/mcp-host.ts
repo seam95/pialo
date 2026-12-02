@@ -368,11 +368,13 @@ export function createMcpHost(dependencies: McpHostDependencies): McpHost {
 
     const ensureToolSearch = (): void => {
       if (!(dependencies.isResourceEnabled?.(TOOL_SEARCH_PLUGIN_ID, directory) ?? true)) return;
-      if (!pi.getAllTools().some((tool) => tool.name === TOOL_SEARCH)) return;
+      const allTools = pi.getAllTools();
+      if (!allTools.some((tool) => tool.name === TOOL_SEARCH)) return;
       const active = pi.getActiveTools();
       if (active.includes(TOOL_SEARCH)) return;
+      const hasDeferred = allTools.some((tool) => tool.exposure === 'deferred');
       const connected = dependencies.config.enabledEntries(directory, dependencies.isProjectTrusted(directory));
-      if (connected.length === 0) return;
+      if (!hasDeferred && connected.length === 0) return;
       pi.setActiveTools([...active, TOOL_SEARCH]);
     };
     pi.on('session_start', ensureToolSearch);

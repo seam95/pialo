@@ -29,7 +29,7 @@ export const BUILTIN_PLUGINS: readonly BuiltinPluginDefinition[] = [
     kind: 'catalog',
     id: 'subsessions',
     catalogId: 'subsessions',
-    tools: ['start_session', 'hand_off_to_session', 'dismiss_task', 'session_list', 'session_read', 'session_send'],
+    tools: ['start_session', 'hand_off_to_session', 'dismiss_task', 'session_list', 'session_info', 'session_read', 'session_search', 'session_send'],
     searchKeys: [
       'settings.plugins.subsessions.newTaskPrompt.title',
       'settings.plugins.subsessions.newTaskPrompt.ask',

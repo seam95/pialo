@@ -306,7 +306,7 @@ describe('PluginsPage', () => {
     await settle();
 
     expect(container.querySelector('[aria-label="Switch project"]')).toBeNull();
-    for (const title of ['Subagents', 'Subsessions', 'Code Mode', 'Tool search', 'Session todos', 'Page rendering', 'Scheduled tasks', 'Background commands']) {
+    for (const title of ['Subagents', 'Session management', 'Code Mode', 'Tool search', 'Session todos', 'Page rendering', 'Scheduled tasks', 'Background commands']) {
       expect(container.textContent).toContain(title);
     }
     expect(container.textContent).toContain('Built-in plugins');
@@ -355,7 +355,7 @@ describe('PluginsPage', () => {
     const container = await render();
     await settle();
 
-    for (const label of ['Enable subagents', 'Enable subsessions', 'Enable tool search']) {
+    for (const label of ['Enable subagents', 'Enable session management', 'Enable tool search']) {
       expect(isDisabled(switchFor(container, label))).toBe(true);
     }
     const subagentsCard = container.querySelector('[data-settings-item="plugins.subagents"]');
@@ -547,9 +547,9 @@ describe('PluginsPage', () => {
     await settle();
 
     expect(container.textContent).toContain('Subagents');
-    expect(container.textContent).toContain('Subsessions');
+    expect(container.textContent).toContain('Session management');
     expect(container.querySelector('[aria-label="Enable subagents"]')).not.toBeNull();
-    expect(container.querySelector('[aria-label="Enable subsessions"]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="Enable session management"]')).not.toBeNull();
   });
 
   test('toggles the built-in subagents plugin without a project', async () => {
@@ -591,7 +591,7 @@ describe('PluginsPage', () => {
     const container = await render();
     await settle();
 
-    const toggle = container.querySelector<HTMLButtonElement>('[aria-label="Enable subsessions"]');
+    const toggle = container.querySelector<HTMLButtonElement>('[aria-label="Enable session management"]');
     if (!toggle) throw new Error('Missing subsessions switch');
     await act(async () => { toggle.click(); });
     await settle();

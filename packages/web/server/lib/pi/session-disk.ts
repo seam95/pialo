@@ -274,15 +274,33 @@ const MAX_PAGE_BYTES = 8 * 1024 * 1024;
 const DEFAULT_PAGE_LIMIT = 500;
 const MAX_PAGE_LIMIT = 2000;
 
+export interface TranscriptPageInput {
+  beforeEntryId?: string | undefined;
+  limit?: number | undefined;
+  maxBytes?: number | undefined;
+  strictCursor?: boolean | undefined;
+}
+
+export interface ReadTranscriptPageInput extends TranscriptPageInput {
+  directory: string;
+  sessionId: string;
+}
+
 export function paginateTranscript(
   messages: readonly TranscriptMessage[],
-  input: { beforeEntryId?: string; limit?: number; maxBytes?: number },
+  input: TranscriptPageInput,
 ): MessagePage {
   const budget = Math.max(1024, Math.min(input.maxBytes ?? DEFAULT_PAGE_BYTES, MAX_PAGE_BYTES));
   const limit = Math.max(1, Math.min(input.limit ?? DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT));
   let end = messages.length;
   if (input.beforeEntryId !== undefined) {
     const index = messages.findIndex((message) => message.entryId === input.beforeEntryId);
+    if (index < 0 && input.strictCursor === true) {
+      throw new PiHostError(
+        'INVALID_PARAMS',
+        `before_entry_id "${input.beforeEntryId}" was not found in this session transcript. Omit before_entry_id to read the newest messages.`,
+      );
+    }
     end = index >= 0 ? index : messages.length;
   }
   const selected: TranscriptMessage[] = [];
@@ -534,6 +552,14 @@ export function createSessionDisk(dependencies: SessionDiskDependencies) {
   const readMessageByEntryId = async (directory: string, sessionId: string, entryId: string): Promise<TranscriptMessage | null> =>
     (await openTranscriptFor(sessionId, directory))?.find((message) => message.entryId === entryId) ?? null;
 
+  const readTranscriptPage = async (input: ReadTranscriptPageInput): Promise<MessagePage> => {
+    const messages = await openTranscriptFor(input.sessionId, input.directory);
+    if (messages === null) {
+      throw new PiHostError('SESSION_NOT_FOUND', `Unknown session: ${input.sessionId}`);
+    }
+    return paginateTranscript(messages, input);
+  };
+
   const findMessageByToolCall = async (directory: string, sessionId: string, toolCallId: string): Promise<TranscriptMessage | null> =>
     (await openTranscriptFor(sessionId, directory))?.find((message) => 'content' in message && Array.isArray(message.content)
       && message.content.some((part) => isRecord(part) && part.type === 'toolCall' && part.id === toolCallId)) ?? null;
@@ -752,6 +778,7 @@ export function createSessionDisk(dependencies: SessionDiskDependencies) {
     renameTranscript,
     presentSummary,
     readMessageByEntryId,
+    readTranscriptPage,
     findMessageByToolCall,
     readLastAssistantText,
     transcriptOf: displayTranscriptOf,
