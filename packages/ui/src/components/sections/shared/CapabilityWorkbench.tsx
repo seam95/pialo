@@ -44,10 +44,10 @@ export function CapabilityFilterPills<T extends string>({
             size="sm"
             aria-pressed={selected}
             className={cn(
-              'gap-1.5 border',
+              'gap-1.5 border font-normal',
               selected
-                ? 'border-edge-muted bg-interactive-selection text-interactive-selection-foreground hover:bg-interactive-selection hover:text-interactive-selection-foreground'
-                : 'border-transparent font-normal text-muted-foreground hover:bg-interactive-hover hover:text-foreground',
+                ? 'border-edge-muted bg-interactive-selection text-interactive-selection-foreground hover:bg-interactive-selection hover:text-interactive-selection-foreground active:bg-interactive-selection active:text-interactive-selection-foreground'
+                : 'border-transparent text-muted-foreground hover:bg-interactive-hover hover:text-foreground',
             )}
             onClick={() => onChange(option.value)}
           >
@@ -67,6 +67,34 @@ export function CapabilityFilterPills<T extends string>({
     </div>
   );
 }
+
+interface CapabilityRefreshButtonProps {
+  label: string;
+  loading?: boolean;
+  onClick: () => void;
+  settingsItem?: string;
+}
+
+export const CapabilityRefreshButton: React.FC<CapabilityRefreshButtonProps> = ({
+  label,
+  loading = false,
+  onClick,
+  settingsItem,
+}) => (
+  <Button
+    type="button"
+    variant="outline"
+    size="sm"
+    className="w-7 px-0 has-[>svg]:px-0 text-muted-foreground hover:text-foreground"
+    data-settings-item={settingsItem}
+    disabled={loading}
+    aria-label={label}
+    title={label}
+    onClick={onClick}
+  >
+    <Icon name="refresh" className={cn('size-3.5', loading && 'animate-spin')} />
+  </Button>
+);
 
 interface CapabilityToolbarProps<T extends string> {
   filterValue: T;

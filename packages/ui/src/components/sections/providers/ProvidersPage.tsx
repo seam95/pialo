@@ -5,6 +5,7 @@ import type { CustomEndpoint, CustomEndpointInput, ProviderLoginMethod } from '@
 import { Icon } from '@/components/icon/Icon';
 import { Button } from '@/components/ui/button';
 import { SortableTabsStrip, type SortableTabsStripItem } from '@/components/ui/sortable-tabs-strip';
+import { CapabilityRefreshButton } from '@/components/sections/shared/CapabilityWorkbench';
 import { SettingsPageLayout } from '@/components/sections/shared/SettingsPageLayout';
 import { SettingsNewBadge } from '@/components/sections/shared/SettingsSection';
 import { useCustomEndpoints } from '@/hooks/useCustomEndpoints';
@@ -123,23 +124,22 @@ export const ProvidersPage: React.FC = () => {
           className="h-8 w-fit max-w-[32rem]"
         />
         {storedTab === 'providers' ? (
-          <div className="flex items-center gap-1.5" data-settings-item="providers.custom">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="w-7 px-0 text-muted-foreground hover:text-foreground"
-              disabled={auth.loading || endpoints.loading}
-              aria-label={t('settings.capability.actions.refresh')}
-              title={t('settings.capability.actions.refresh')}
+          <div className="flex items-center gap-1.5">
+            <CapabilityRefreshButton
+              label={t('settings.capability.actions.refresh')}
+              loading={auth.loading || endpoints.loading}
               onClick={() => {
                 void auth.refresh();
                 void endpoints.refresh();
               }}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-settings-item="providers.custom"
+              onClick={handleAddCustom}
             >
-              <Icon name="refresh" className={cn('size-3.5', (auth.loading || endpoints.loading) && 'animate-spin')} />
-            </Button>
-            <Button type="button" variant="outline" size="sm" onClick={handleAddCustom}>
               <Icon name="add" className="size-3.5" />
               {t('settings.providers.page.custom.addButton')}
             </Button>

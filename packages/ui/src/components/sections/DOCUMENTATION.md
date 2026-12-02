@@ -591,4 +591,4 @@ instances are not beta.
 
 Providers、MCP、插件、技能和子智能体页的列表筛选改用 `CapabilityWorkbench.tsx` 导出的 `CapabilityFilterPills`，不再复用带 `tr-recessed` 灰槽的 `SettingsChipGroup`。顶层页面切换和项目能力页都使用凹槽白块的 `SortableTabsStrip`，下方筛选再用同款凹槽控件会让两层导航在视觉上打架。
 
-同步调整的还有工具栏结构：Providers 页把刷新和添加自定义按钮提到顶栏与 Tab 同行，下方留左搜索、右筛选；`CapabilityToolbar` 把搜索框和右侧操作合在首行、筛选组放在次行，无筛选时（如项目插件页）自动收成一行，避免 600px 弹窗宽度内频繁折行，同时工具栏通过 `mb-6` 与下方首个 `SettingsSection` 保持稳定间距。
+同步调整的还有工具栏结构：Providers 页把刷新和添加自定义按钮提到顶栏与 Tab 同行，下方留起端搜索、末端筛选；`CapabilityToolbar` 把搜索框和末端操作合在首行、筛选组放在次行，无筛选时（如项目插件页）自动收成一行，避免 600px 弹窗宽度内频繁折行，同时工具栏通过 `mb-6` 与下方首个 `SettingsSection` 保持稳定间距。

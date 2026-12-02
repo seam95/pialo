@@ -22,6 +22,7 @@ import { useConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
   CapabilityEmptyState,
   CapabilityGroupHeader,
+  CapabilityRefreshButton,
   CapabilityToolbar,
   ProjectTrustNotice,
   type CapabilityFilterOption,
@@ -87,6 +88,7 @@ export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory
   const [log, setLog] = React.useState<LogState | null>(null);
   const [tests, setTests] = React.useState<Record<string, McpTestServerResult>>({});
   const [testing, setTesting] = React.useState<string | null>(null);
+  const [reloading, setReloading] = React.useState(false);
   const editorSeq = React.useRef(0);
 
   const servers = actions.status?.servers ?? [];
@@ -326,17 +328,16 @@ export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory
         actions={(
           <>
             {directory ? (
-              <Button
-                size="sm"
-                variant="outline"
-                className="w-7 px-0 text-muted-foreground hover:text-foreground"
-                data-settings-item="mcp.reload"
-                aria-label={t('settings.mcp.workbench.reloadSessions')}
-                title={t('settings.mcp.workbench.reloadSessions')}
-                onClick={() => void actions.reload()}
-              >
-                <Icon name="refresh" className="size-3.5" />
-              </Button>
+              <CapabilityRefreshButton
+                label={t('settings.mcp.workbench.reloadSessions')}
+                loading={reloading}
+                settingsItem="mcp.reload"
+                onClick={() => {
+                  if (reloading) return;
+                  setReloading(true);
+                  void actions.reload().finally(() => { setReloading(false); });
+                }}
+              />
             ) : null}
             <McpImportPanel directory={directory} onImported={() => void actions.refresh()} />
             <div data-settings-item="mcp.presets" className="inline-flex">

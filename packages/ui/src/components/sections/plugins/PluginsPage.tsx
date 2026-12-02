@@ -16,6 +16,7 @@ import {
 import { useConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
   CapabilityEmptyState,
+  CapabilityRefreshButton,
   CapabilityToolbar,
   ProjectTrustNotice,
   type CapabilityFilterOption,
@@ -25,7 +26,6 @@ import { SettingsPageLayout } from '@/components/sections/shared/SettingsPageLay
 import { SettingsSection, SettingsStackedField } from '@/components/sections/shared/SettingsSection';
 import { usePluginsSettings } from '@/hooks/usePluginsSettings';
 import { useI18n } from '@/lib/i18n';
-import { cn } from '@/lib/utils';
 import { BuiltinPluginsSection } from './BuiltinPluginsSection';
 import { InstalledPluginsSection } from './InstalledPluginsSection';
 import { BUILTIN_PLUGINS, matchingBuiltinPlugins } from './builtinPlugins';
@@ -160,17 +160,11 @@ export const PluginsWorkbench: React.FC<PluginsWorkbenchProps> = ({ directory, s
         showProjectSelector={false}
         actions={(
           <>
-            <Button
-              size="sm"
-              variant="outline"
-              className="w-7 px-0 text-muted-foreground hover:text-foreground"
-              disabled={controller.loading}
-              aria-label={t('settings.capability.actions.refresh')}
-              title={t('settings.capability.actions.refresh')}
+            <CapabilityRefreshButton
+              label={t('settings.capability.actions.refresh')}
+              loading={controller.loading}
               onClick={() => void controller.refresh()}
-            >
-              <Icon name="refresh" className={cn('size-3.5', controller.loading && 'animate-spin')} />
-            </Button>
+            />
             <Button
               size="sm"
               variant="ghost"
