@@ -11,6 +11,7 @@ import { createSettingsFileState } from './settings-file-state.js';
 import { createProjectEntryValidator } from './project-validation.js';
 import { directoryReachability } from '../directory-reachability/index.js';
 import { writeSettingsFileAtomic } from './settings-file-replace.js';
+import { withFileLock } from './file-lock.js';
 import { createSettingsWriteQueue } from './settings-write-queue.js';
 import { createExclusiveSettingsSave } from './settings-exclusive-save.js';
 import { createSettingsMigratedReader } from './settings-migrated-reader.js';
@@ -517,6 +518,8 @@ export const createSettingsRuntime = (deps: SettingsRuntimeDependencies) => {
     return { status: 'ok', fields: parsed.fields, revision: read.revision };
   };
 
+  const settingsLockPath = path.join(path.dirname(SETTINGS_FILE_PATH), '.settings-write.lock');
+
   const writePreferencesToDisk = async (fields: PreferenceFields) => {
     await writeJsonFileAtomic(PREFERENCES_FILE_PATH, serializePreferencesDocument(fields));
   };
@@ -528,9 +531,17 @@ export const createSettingsRuntime = (deps: SettingsRuntimeDependencies) => {
       return instance;
     }
     if (preferences.status === 'missing') {
-      const seeded = seedPreferencesFrom(instance, Date.now());
       try {
-        await writePreferencesToDisk(seeded);
+        await writeQueue.run(async () => {
+          await fsPromises.mkdir(path.dirname(SETTINGS_FILE_PATH), { recursive: true, mode: 0o700 }).catch(() => undefined);
+          await withFileLock(settingsLockPath, async () => {
+            const latestPreferences = await readPreferenceFields();
+            if (latestPreferences.status !== 'missing') return;
+            const latestInstance = await readInstanceSettingsFromDisk();
+            const seeded = seedPreferencesFrom(latestInstance, Date.now());
+            await writePreferencesToDisk(seeded);
+          }, { fsPromises });
+        });
       } catch (error) {
         console.warn('Failed to seed preferences file:', error);
       }

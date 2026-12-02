@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeTheme, net as electronNet, Notification, powerMonitor, powerSaveBlocker, protocol, session, shell, webContents } from 'electron';
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeTheme, net as electronNet, Notification, powerMonitor, powerSaveBlocker, protocol, session, shell, systemPreferences, webContents } from 'electron';
 import contextMenu from 'electron-context-menu';
 import log from 'electron-log/main.js';
 import dgram from 'node:dgram';
@@ -13,7 +13,7 @@ import updaterPkg from 'electron-updater';
 import { z } from 'zod';
 import { ElectronSshManager } from './ssh-manager.mjs';
 import { collectLocalFileDiagnostics, collectSshBufferDiagnostics } from '@pialo/web/server/lib/diagnostics/local-files.js';
-import { writeFileAtomicWithRetry } from './windows-file-replace.mjs';
+import { withSettingsFileLock, writeFileAtomicWithRetry } from './windows-file-replace.mjs';
 import { COMMANDS_SAFE_FOR_REMOTE, createLocalSender } from './local-sender.mjs';
 import { createRendererDiagnosticsHost } from './renderer-diagnostics-host.mjs';
 import { persistMainWindowState } from './window-state.mjs';
@@ -81,7 +81,7 @@ import { settleMainProcessCompileCache } from './compile-cache.mjs';
 import { probeDirectHostWithRetry } from './host-probe-policy.mjs';
 import { probeElectronHostWithDeadline } from './electron-host-probe.mjs';
 import { requestRemoteHostUpdate } from './remote-host-update.mjs';
-import { assertMacUpdaterWritable, assertUpdaterCapability, readLinuxPackageType } from './updater-capability.mjs';
+import { assertMacUpdaterWritable, assertUpdaterCapability, enableMacosDirectContentsUpdates, readLinuxPackageType } from './updater-capability.mjs';
 import { relaunchAfterExit } from './linux-relaunch.mjs';
 import { installLinuxPackage } from './linux-package-install.mjs';
 import { checkForDesktopUpdate, downloadPendingDesktopUpdate, markDesktopUpdateDownloaded } from './updater-check.mjs';
@@ -587,10 +587,13 @@ const writeJsonFile = async (filePath, data) => {
 let settingsMutationChain = Promise.resolve();
 const mutateSettingsRoot = (mutator) => {
   const next = settingsMutationChain.then(async () => {
-    const current = readSettingsRootStrict();
-    const result = await mutator(current);
-    const nextRoot = result ?? current;
-    await writeJsonFile(settingsFilePath(), nextRoot);
+    const filePath = settingsFilePath();
+    await withSettingsFileLock(filePath, async () => {
+      const current = readSettingsRootStrict();
+      const result = await mutator(current);
+      const nextRoot = result ?? current;
+      await writeJsonFile(filePath, nextRoot);
+    });
   });
   settingsMutationChain = next.catch(() => {});
   return next;
@@ -617,11 +620,15 @@ const getOrCreateDesktopInstallId = async () => {
   const existing = readSettingsRoot().desktopInstallId;
   if (typeof existing === 'string' && existing.trim()) return existing.trim();
   const generated = globalThis.crypto.randomUUID();
-  await mutateSettingsRoot((root) => {
-    if (typeof root.desktopInstallId === 'string' && root.desktopInstallId.trim()) return root;
-    root.desktopInstallId = generated;
-    return root;
-  });
+  try {
+    await mutateSettingsRoot((root) => {
+      if (typeof root.desktopInstallId === 'string' && root.desktopInstallId.trim()) return root;
+      root.desktopInstallId = generated;
+      return root;
+    });
+  } catch (error) {
+    log.warn('[electron] failed to persist desktopInstallId:', error);
+  }
   const after = readSettingsRoot().desktopInstallId;
   return typeof after === 'string' && after.trim() ? after.trim() : generated;
 };
@@ -1220,9 +1227,13 @@ const spawnLocalServer = async () => {
     durationMs: performance.now() - serverStartedAt,
   });
 
-  await mutateSettingsRoot((root) => {
-    root.desktopLocalPort = port;
-  });
+  try {
+    await mutateSettingsRoot((root) => {
+      root.desktopLocalPort = port;
+    });
+  } catch (error) {
+    log.warn('[electron] failed to persist desktopLocalPort:', error);
+  }
 
   return url;
 };
@@ -2465,6 +2476,7 @@ const setupAutoUpdater = () => {
   if (!app.isPackaged) {
     return;
   }
+  enableMacosDirectContentsUpdates({ app, systemPreferences });
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = false;
   autoUpdater.allowPrerelease = false;
@@ -3386,7 +3398,9 @@ const handleInvoke = async (browserWindow, command, args = {}, senderFrame = nul
           const unchanged = current && typeof current === 'object'
             && ['bgLight', 'fgLight', 'bgDark', 'fgDark'].every((key) => current[key] === colors[key]);
           if (!unchanged) {
-            void mutateSettingsRoot((root) => ({ ...root, desktopSplashColors: colors }));
+            void mutateSettingsRoot((root) => ({ ...root, desktopSplashColors: colors })).catch((error) => {
+              log.warn('[electron] failed to persist desktopSplashColors:', error);
+            });
           }
         }
       }

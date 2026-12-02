@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -6,6 +7,77 @@ const WINDOWS_RETRY_DELAYS_MS = [50, 100, 200, 400, 800, 1_000, 1_000];
 const READ_RETRY_DELAYS_MS = [50, 100, 200, 400];
 
 const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+const readOwnerToken = (raw) => {
+  try {
+    const parsed = JSON.parse(raw);
+    return typeof parsed?.token === 'string' && parsed.token.length > 0 ? parsed.token : null;
+  } catch {
+    return null;
+  }
+};
+
+export const withSettingsFileLock = async (settingsFilePath, task, options = {}) => {
+  const fileSystem = options.fs ?? fsp;
+  const lockPath = path.join(path.dirname(settingsFilePath), '.settings-write.lock');
+  const waitMs = options.waitMs ?? 10_000;
+  const staleMs = options.staleMs ?? 60_000;
+  const pollMs = options.pollMs ?? 25;
+  const now = options.now ?? Date.now;
+  const wait = options.wait ?? sleep;
+
+  await fileSystem.mkdir(path.dirname(lockPath), { recursive: true, mode: 0o700 }).catch(() => undefined);
+  const ownerToken = `${process.pid}-${now()}-${crypto.randomUUID()}`;
+  const deadline = now() + waitMs;
+  let staleReclaims = 0;
+  let handle;
+  for (;;) {
+    try {
+      handle = await fileSystem.open(lockPath, 'wx', 0o600);
+      break;
+    } catch (error) {
+      if (error?.code !== 'EEXIST') throw error;
+      const stats = await fileSystem.stat(lockPath).catch(() => null);
+      if (stats && now() - stats.mtimeMs > staleMs && staleReclaims === 0) {
+        const unlinked = await fileSystem.unlink(lockPath).then(() => true, () => false);
+        staleReclaims += 1;
+        if (unlinked) continue;
+      }
+      if (now() >= deadline) {
+        throw new Error('Settings are busy in another process; retry in a moment');
+      }
+      await wait(pollMs);
+    }
+  }
+
+  let acquiredStat = null;
+  try {
+    await handle.writeFile(JSON.stringify({ pid: process.pid, token: ownerToken, at: now() }), 'utf8');
+    if (typeof handle.stat === 'function') {
+      acquiredStat = await handle.stat().catch(() => null);
+    }
+    await handle.close().catch(() => undefined);
+    return await task();
+  } finally {
+    await handle.close().catch(() => undefined);
+    let ownsLock = true;
+    const currentStats = await fileSystem.stat(lockPath).catch(() => null);
+    if (!currentStats) {
+      ownsLock = false;
+    } else if (acquiredStat && (currentStats.dev !== acquiredStat.dev || currentStats.ino !== acquiredStat.ino)) {
+      ownsLock = false;
+    } else if (typeof fileSystem.readFile === 'function') {
+      const contents = await fileSystem.readFile(lockPath, 'utf8').catch(() => null);
+      const diskToken = contents === null ? null : readOwnerToken(contents);
+      if (diskToken !== null && diskToken !== ownerToken) {
+        ownsLock = false;
+      }
+    }
+    if (ownsLock) {
+      await fileSystem.unlink(lockPath).catch(() => undefined);
+    }
+  }
+};
 
 const isTransientWindowsFileError = (error, platform) => {
   if (platform !== 'win32') return false;

@@ -92,4 +92,42 @@ describe('file lock', () => {
 
     await expect(withFileLock(lockPath, async () => 'after', { fsPromises: fs })).resolves.toBe('after');
   });
+
+  it('does not unlink a lock reclaimed by another holder while held', async () => {
+    const lockPath = await createLockPath();
+    await withFileLock(lockPath, async () => {
+      await fs.writeFile(lockPath, JSON.stringify({ pid: 999999, token: 'new-owner', at: Date.now() }));
+    }, { fsPromises: fs });
+
+    const remaining = JSON.parse(await fs.readFile(lockPath, 'utf8'));
+    expect(remaining.token).toBe('new-owner');
+  });
+
+  it('stops on waitMs deadline instead of spinning when stale lock unlink fails', async () => {
+    const lockPath = await createLockPath();
+    await fs.writeFile(lockPath, 'stale');
+    await fs.utimes(lockPath, new Date(0), new Date(0));
+    let clock = 1_000_000;
+    const unlinks = [];
+    const customFs = {
+      mkdir: fs.mkdir,
+      open: fs.open,
+      stat: fs.stat,
+      readFile: fs.readFile,
+      unlink: async (target) => {
+        unlinks.push(target);
+        throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
+      },
+    };
+
+    await expect(withFileLock(lockPath, async () => 'never', {
+      fsPromises: customFs,
+      staleMs: 5,
+      waitMs: 50,
+      pollMs: 20,
+      now: () => clock,
+      sleep: async (ms) => { clock += ms; },
+    })).rejects.toThrow(/busy in another process/);
+    expect(unlinks).toHaveLength(1);
+  });
 });

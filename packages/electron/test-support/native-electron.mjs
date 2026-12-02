@@ -76,7 +76,7 @@ export function installNativeElectron({ directory, app: appOverrides = {}, fetch
       getPrimaryDisplay: () => ({ workAreaSize: { width: 1920, height: 1080 } }),
     },
     session: { defaultSession: nativeSession, fromPartition: () => nativeSession },
-    shell: {}, webContents: {},
+    shell: {}, systemPreferences: { getUserDefault: () => '', setUserDefault() {} }, webContents: {},
   };
   const log = {
     initialize() {},

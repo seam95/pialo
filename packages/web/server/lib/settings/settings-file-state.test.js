@@ -124,4 +124,30 @@ describe('settings file state', () => {
     expect((await state.read(file)).status).toBe('missing');
     expect((await fs.readdir(root)).some((name) => name.startsWith('settings.json.damaged-'))).toBe(true);
   });
+
+  it('recovers instead of quarantining when a second read finds valid JSON', async () => {
+    const { root, setAside } = await setup();
+    const file = path.join(root, 'settings.json');
+    await fs.writeFile(file, '{"theme":"dark"}');
+    let reads = 0;
+    const transientFs = {
+      ...fs,
+      readFile: async (target) => {
+        reads += 1;
+        return reads === 1 ? Buffer.alloc(0) : fs.readFile(target);
+      },
+    };
+    const transientState = createSettingsFileState({
+      fsPromises: transientFs,
+      path,
+      crypto,
+      now: () => Date.parse('2026-05-06T07:08:09.000Z'),
+      onSetAside: (name) => setAside.push(name),
+    });
+
+    const read = await transientState.read(file);
+    expect(read.status).toBe('ok');
+    expect(read.status === 'ok' ? read.document : null).toEqual({ theme: 'dark' });
+    expect(setAside).toEqual([]);
+  });
 });

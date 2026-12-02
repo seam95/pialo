@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { readJsonFileWithRetry, replaceFileWithRetry, writeFileAtomicWithRetry } from './windows-file-replace.mjs';
+import { readJsonFileWithRetry, replaceFileWithRetry, withSettingsFileLock, writeFileAtomicWithRetry } from './windows-file-replace.mjs';
 
 const fileError = (code = 'EPERM') => Object.assign(new Error(code), { code });
 
@@ -170,4 +170,39 @@ test('does not retry a lock error outside Windows', () => {
     wait: async () => undefined,
   }), { code: 'EBUSY' });
   assert.equal(attempts, 1);
+});
+
+test('serializes access with the shared .settings-write.lock file and keeps replaced owner locks', async () => {
+  const fs = await import('node:fs/promises');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pialo-win-lock-'));
+  try {
+    const settingsPath = path.join(root, 'settings.json');
+    const lockPath = path.join(root, '.settings-write.lock');
+    const order = [];
+    let releaseFirst;
+    const gate = new Promise((resolve) => { releaseFirst = resolve; });
+    const first = withSettingsFileLock(settingsPath, async () => {
+      order.push('first:start');
+      await gate;
+      order.push('first:end');
+    });
+    for (let i = 0; i < 100 && !order.includes('first:start'); i += 1) {
+      await new Promise((r) => setTimeout(r, 2));
+    }
+    let secondStarted = false;
+    const second = withSettingsFileLock(settingsPath, async () => {
+      secondStarted = true;
+      order.push('second');
+    }, { pollMs: 5 });
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(secondStarted, false);
+    assert.ok(await fs.stat(lockPath));
+    releaseFirst();
+    await Promise.all([first, second]);
+    assert.deepEqual(order, ['first:start', 'first:end', 'second']);
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
 });

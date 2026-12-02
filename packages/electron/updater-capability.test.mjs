@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { assertMacUpdaterWritable, assertUpdaterCapability, macAppBundlePath } from './updater-capability.mjs';
+import { assertMacUpdaterWritable, assertUpdaterCapability, enableMacosDirectContentsUpdates, macAppBundlePath } from './updater-capability.mjs';
 
 test('preserves updater behavior outside packaged Linux', () => {
   assert.doesNotThrow(() => assertUpdaterCapability({ platform: 'darwin', packaged: true }));
@@ -99,4 +99,60 @@ test('requires a bundle path on macOS and leaves other platforms alone', () => {
   );
   assert.equal(assertMacUpdaterWritable({ platform: 'win32', packaged: true }), null);
   assert.equal(assertMacUpdaterWritable({ platform: 'darwin', packaged: false }), null);
+});
+
+test('resolves nested .app bundles instead of an ancestor .app directory name', () => {
+  assert.equal(
+    macAppBundlePath('/Users/me/Apps.app/Pialo.app/Contents/MacOS/Pialo', '/'),
+    '/Users/me/Apps.app/Pialo.app',
+  );
+  assert.equal(
+    macAppBundlePath('/Applications/Pialo.app/Contents/Frameworks/Helper.app/Contents/MacOS/Helper', '/'),
+    '/Applications/Pialo.app/Contents/Frameworks/Helper.app',
+  );
+});
+
+test('enables macOS direct Contents updates only when parent folder is protected and bundle is writable with plain permissions', () => {
+  const defaults = new Map();
+  const app = { getPath: () => '/Applications/Pialo.app/Contents/MacOS/Pialo' };
+  const systemPreferences = {
+    getUserDefault: (key) => defaults.get(key) ?? '',
+    setUserDefault: (key, _type, value) => defaults.set(key, value),
+  };
+  const access = (target) => {
+    if (target === '/Applications') throw new Error('EACCES');
+  };
+  const list = () => 'drwxr-xr-x@ 3 root wheel - 96 Pialo.app\ndrwxr-xr-x 6 me staff - 192 Contents\n';
+
+  assert.equal(enableMacosDirectContentsUpdates({
+    app,
+    systemPreferences,
+    platform: 'darwin',
+    access,
+    realpath: (value) => value,
+    list,
+  }), true);
+  assert.equal(defaults.get('SquirrelMacEnableDirectContentsWrite'), true);
+
+  defaults.set('SquirrelMacEnableDirectContentsWrite', false);
+  assert.equal(enableMacosDirectContentsUpdates({
+    app,
+    systemPreferences,
+    platform: 'darwin',
+    access,
+    realpath: (value) => value,
+    list,
+  }), false);
+  assert.equal(defaults.get('SquirrelMacEnableDirectContentsWrite'), false);
+
+  defaults.clear();
+  assert.equal(enableMacosDirectContentsUpdates({
+    app,
+    systemPreferences,
+    platform: 'darwin',
+    access,
+    realpath: (value) => value,
+    list: () => 'drwxrwxrwt 3 root wheel - 96 Pialo.app\ndrwxr-xr-x 6 me staff - 192 Contents\n',
+  }), false);
+  assert.equal(defaults.has('SquirrelMacEnableDirectContentsWrite'), false);
 });

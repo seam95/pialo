@@ -13,11 +13,18 @@ export const createSettingsMigratedReader = ({
   read,
   migrate,
   persist,
-}: SettingsMigratedReaderDependencies) => async () => queue.run(async () => {
+}: SettingsMigratedReaderDependencies) => async () => {
   const current = await read();
   const migrated = await migrate(current);
-  if (migrated.changed) {
-    await persist(migrated.settings);
+  if (!migrated.changed) {
+    return migrated.settings;
   }
-  return migrated.settings;
-});
+  return queue.run(async () => {
+    const latest = await read();
+    const nextMigrated = await migrate(latest);
+    if (nextMigrated.changed) {
+      await persist(nextMigrated.settings);
+    }
+    return nextMigrated.settings;
+  });
+};

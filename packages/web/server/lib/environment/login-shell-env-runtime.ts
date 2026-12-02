@@ -57,6 +57,21 @@ export const isExecutable = (filePath: string): boolean => {
   }
 };
 
+const isWindowsAppsPwsh = (candidate: string): boolean => (
+  process.platform === 'win32'
+  && /\\microsoft\\windowsapps\\pwsh\.exe$/i.test(candidate.replace(/\//g, '\\'))
+);
+
+const isWindowsAppsAlias = (candidate: string): boolean => {
+  if (!isWindowsAppsPwsh(candidate)) return false;
+  try {
+    fs.lstatSync(candidate);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 export const searchPathFor = (binaryName: string, searchPath = process.env.PATH || ''): string | null => {
   const trimmed = binaryName.trim();
   if (!trimmed) return null;
@@ -73,7 +88,7 @@ export const searchPathFor = (binaryName: string, searchPath = process.env.PATH 
   for (const directory of searchPath.split(path.delimiter).filter(Boolean)) {
     for (const candidateName of candidateNames) {
       const candidate = path.join(directory, candidateName);
-      if (isExecutable(candidate)) return candidate;
+      if (isExecutable(candidate) || isWindowsAppsAlias(candidate)) return candidate;
     }
   }
   return null;

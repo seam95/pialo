@@ -9,7 +9,7 @@ export interface WindowsShellOpenOptions {
 
 const commandFor = (mode: WindowsShellOpenOptions['mode']) => (
   mode === 'reveal'
-    ? "Start-Process -FilePath explorer.exe -ArgumentList '/select,', $env:PIALO_OPEN_TARGET"
+    ? "Start-Process -FilePath explorer.exe -ArgumentList ('/select,\"' + ($env:PIALO_OPEN_TARGET -replace '\"', '') + '\"')"
     : 'Start-Process -FilePath $env:PIALO_OPEN_TARGET'
 );
 
