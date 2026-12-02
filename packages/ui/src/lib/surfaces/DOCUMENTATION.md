@@ -3,29 +3,21 @@
 ## Purpose
 
 `packages/ui/src/lib/surfaces` owns the declarative registry of context panel
-surfaces — the desktop workspaces switched by the vertical rail on the right
-edge (`components/layout/ContextPanelRail.tsx`) and rendered in the zones
-around the chat by `components/layout/ContextPanel.tsx` (one per zone) and
-`components/layout/ContextSurfacePanes.tsx`.
+surfaces rendered as tool tabs across workspace zones around the chat by
+`components/layout/ContextPanel.tsx` (one per zone),
+`components/layout/ContextSurfacePanes.tsx`, and opened from
+`components/layout/HeaderZoneControls.tsx` and each zone's tool launcher/picker.
 
 ## Model
 
 Full-screen extension pages are separate from this rail registry. `contributes.page` appears in one sidebar-header menu and uses `useUIStore.openGuestPageId`, the same mutually exclusive main-page lifecycle as Archive and Scheduled tasks. It mounts `PluginPane` with `surface="page"`, closes on runtime switch/uninstall/disable, and is not persisted. `openContextSurface` and the guest's `openSurface` cannot open a full-screen page. Work Status sections (`contributes.statusSection`) are not rail surfaces either: they mount `PluginPane` with `surface="status"` inside the chat's Work Status panel and never open a tab. The entry-point restrictions below describe context-rail surfaces only.
 
 - A surface maps 1:1 to a `ContextPanelMode` tab mode in `useUIStore`.
-  Built-in modes stay a closed list. Installed guests add `plugin:${id}`
-  surfaces through `extras` on `sortContextSurfaces` /
-  `getVisibleContextRailSurfaces`. Do not copy guest types out of
-  `@pialo/sdk`.
-- The rail's icons scroll when the window is too short for them, without a
-  scrollbar, with the scroll fades drawn as bands in the rail's background
-  colour (`ScrollShadow` with `surface`), never a mask, which would keep a
-  GPU texture the height of the rail. Its configure button stays under the
-  scroller, always in reach.
-- `availability: 'always'` surfaces are always present on the rail.
-  `availability: 'has-content'` surfaces (chat) are hidden from the
-  rail until a tab of their mode exists, and stay visible for as long as one
-  does — they must not disappear while in use.
+  Built-in modes stay a closed list.
+- `availability: 'always'` surfaces appear in every zone's tool launcher and
+  picker. `availability: 'has-content'` surfaces (chat, subagents) appear when
+  an active session or tab of their mode exists, and stay visible for as long
+  as one does — they must not disappear while in use.
 - A zone has one size whatever surface it shows and whatever project or
   worktree is open, so neither switching surfaces on the rail nor switching
   folders moves its edge: 640 px wide for a side zone until the user resizes
@@ -64,26 +56,10 @@ Full-screen extension pages are separate from this rail registry. `contributes.p
   waits for the release, and the chat skips laying out its off-screen
   messages meanwhile (`components/chat/lib/scroll/DOCUMENTATION.md`). The
   session sidebar's drag holds it too.
-- Rail order is user-reorderable and persisted globally in
-  `useUIStore.contextRailOrder`; `sortContextSurfaces` applies it on top of the
-  registry's default order and appends any missing surfaces.
-  `ContextRailSurfacesDialog` edits this same order with drag handles beside
-  the visibility checkboxes (`SettingsSortableVisibilityList`, which the phone's
-  workspace tab settings also use; those tabs keep their own per-device order
-  and hidden set, `lib/mobileWorkspaceTabs.ts`, and an extension that opted
-  its panel into the phone is one of them under the same `plugin:<id>` id),
-  including hidden panels. Mouse, touch and keyboard
-  drops update the rail immediately; visibility changes and "Show all" preserve
-  the order. Dialog reorders retain saved ids of unavailable extensions at the
-  end of the preference. Escape cancels a drag before closing the dialog.
-- `getVisibleContextRailSurfaces` is the single visibility filter shared by the
-  rail and the global surface-switch shortcut (`switch_context_surface` in
-  `lib/shortcuts`): it drops surfaces the user hid
-  (`useUIStore.contextRailHiddenSurfaces`, edited from the rail's trailing
-  configure button — `ContextRailSurfacesDialog`),
-  drops the walkthrough below `WALKTHROUGH_MIN_WIDTH`, and hides
-  `has-content` surfaces until a tab of their mode exists. Both consumers use it so the digit shown
-  on a rail badge always maps to the same surface the shortcut opens.
+- Saved rail order (`useUIStore.contextRailOrder`) and hidden surface state
+  (`useUIStore.contextRailHiddenSurfaces`) remain in the store for
+  `switch_context_surface` digit shortcuts (`lib/shortcuts`) via
+  `getVisibleContextRailSurfaces`.
 
 ## Zones
 
@@ -95,21 +71,22 @@ keep the full height). The chat is always the centre and cannot move.
 - Placement is per surface and per device: `useUIStore.contextSurfaceZones`
   maps a mode to `left` or `bottom`; a mode not in it is on the right. A user
   who never moves anything sees the single right panel as before.
-- Each zone works like the right panel always has: the rail switches what it
-  shows, multi-instance surfaces list their instances in its strip, and it
-  closes, expands (one zone at a time) and resizes on its own. Per directory,
-  the right zone keeps the panel's original top-level fields and the other two
-  live in `zones`; read them through `getZoneView` / `resolveZoneActiveTab`,
-  which never return a tab whose surface is placed elsewhere.
-- A surface moves by dragging a rail icon out of the rail, a tab out of its
-  strip (the zone's own, or a surface's own such as the terminal's, through
-  `zoneSurfaceDragContext`), or a zone header anywhere no control takes the
-  pointer (`components/layout/zoneDrag.ts`; a native listener, since surface
-  toolbars are portalled into the header), or from "Move panel to …" on a
-  tab's or rail icon's context menu. Targets are
-  measured once at drag start; the layout changes once, on drop
-  (`moveContextSurfaceToZone`). A surface that was on screen stays on screen
-  in its new zone, in every project; one that was not is opened by the drop.
+- Each zone works independently: a unified `SortableTabsStrip` switches tools
+  or terminal tabs in that zone, a `+` `ContextPanelToolPicker` adds or focuses
+  tools, an empty zone shows `ContextPanelEmptyLauncher`, and it closes, expands
+  (one zone at a time) and resizes on its own. Per directory, the right zone
+  keeps the panel's original top-level fields and the other two live in `zones`;
+  read them through `getZoneView` / `resolveZoneActiveTab`, which never return a
+  tab whose surface is placed elsewhere.
+- A surface moves by dragging a tab out of its strip (through
+  `zoneSurfaceDragContext`), dragging a zone header anywhere no control takes
+  the pointer (`components/layout/zoneDrag.ts`; a native listener, since
+  terminal action buttons are portalled into the header), clicking the header's
+  quick move button (`bottom` / `right`), or choosing "Move panel to …" on a
+  tab's context menu. Targets are measured once at drag start; the layout
+  changes once, on drop (`moveContextSurfaceToZone`). Moving an active surface
+  out of a zone keeps the source zone open on its remaining most-recent tab (or
+  closes it if empty), and opens the destination zone on the moved surface.
 - Keep-alive surfaces mount once in `ContextSurfacePanes` and are portalled
   into the body of their zone (`MovablePane`), so a move keeps the editor's
   unsaved text and undo, the terminal session and the walkthrough's place. An
@@ -204,43 +181,35 @@ drawer, as a card's Open does from the chat.
 
 ## Panel header
 
-The panel has one header row. A single-instance surface with its own toolbar
-(terminal, diff, walkthrough, git's branch and sync controls, the notes
-search, the context surface's session title) renders that toolbar through
-`ContextPanelHeaderToolbar` (`components/layout/contextPanelHeaderSlot.tsx`)
-instead of stacking a second row under the header: the toolbar replaces the
-mode label and sits beside the fullscreen and close buttons. ContextPanel
-provides the header element only to the surface on screen, so inactive tabs
-and hosts outside the panel (the mobile workspace drawer) get no slot and
-render the toolbar inline as before. A surface nested inside another one that
-owns the header (the plan opened from the notes panel) is given a null slot. The label comes
-back whenever no toolbar is mounted, so empty and loading states stay named.
-Git moves only its first row: identity, pull request and upstream state stay
-in the body below.
+The zone header renders one unified `SortableTabsStrip`, a `+`
+`ContextPanelToolPicker`, and trailing zone controls (`move`, `expand`, `close`).
+`TerminalView` hides its nested tab strip (`hideTabsStrip`) and portals only its
+compact action buttons (restart, attach, copy, paste) into the zone header via
+`ContextPanelHeaderToolbar` (`components/layout/contextPanelHeaderSlot.tsx`).
+`Context`, `Git`, and `Diff` render their own toolbars inline inside the zone
+body below the unified tab strip, and `FilesView` renders its internal open-files
+tab row inside its workspace body while keeping one grouped `Files` tab on the
+outer strip.
 
-No new header buttons: the rail, `openContextSurface`, the composer +
-menu (`contributes.attach`), and New Worktree's guest icons are the entry
-points for opening surfaces or the attach window directly; deep links from
-chat/palette go through the `openContext*` actions in `useUIStore`.
+`HeaderZoneControls` (`right`, `bottom`, and `left` when populated),
+`ContextPanelToolPicker`, `ContextPanelEmptyLauncher`, `openContextSurface`,
+`openToolInZone`, and deep links from chat/palette through `openContext*`
+actions in `useUIStore` are the entry points for opening surfaces and tools.
 
 ## Invariants
 
-- Session surfaces advertise when they have live content, not only when a tab
-  exists. `subagents` needs a record or a detail tab; a saved summary shell
-  alone does not show the rail icon. `chat` shows when the main session has
-  messages, or when a chat tab is open. Rail and digit shortcuts pass the same
-  availability flags, so the icon order and the digit that selects it match.
+- Session surfaces (`subagents`, `chat`) remain available in the tool launcher
+  and picker whenever a session is active or a tab of their mode exists.
+  `getVisibleContextRailSurfaces` remains aligned with the digit shortcut
+  registry (`switch_context_surface`).
 
-- Opening a surface must never require a control outside the rail, the
-  command palette, an in-content link, a composer + menu row from
-  `contributes.attach`, or New Worktree's guest icons for dialog attach.
 - Multi-instance and session-holding surfaces (file/editor, diff, browser,
   terminal) are keep-alive panes in `ContextSurfacePanes.tsx`. Switching these
   surfaces must not reset their state (open tabs, xterm session, scroll
   positions). Chat tab records stay open, but only the active chat tab's
   pinned chat column is mounted while the panel is open. A selected chat
   restores its state from the session stores. A closed panel mounts no chat.
-  Surfaces rendered by the zone (git, notes, context) remount on every switch.
+  Surfaces rendered by the zone (git, context) remount on every switch.
   These surfaces must restore their state from stores or snapshots.
 - Escape never closes a zone. It belongs to what has focus inside (a menu, a
   field, the editor, the terminal), and a stray press while dismissing one of

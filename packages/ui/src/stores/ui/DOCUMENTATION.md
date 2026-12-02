@@ -48,6 +48,8 @@ Neighbouring stores still own terminal state and the files view's open paths.
 - 本地偏好使用 `pialo.ui-store` 键。版本 35 迁移旧子智能体标签；版本 34 读取旧数据时把原 `verbose` 读作 `detailed`，
   删除已移除的 `activityCollapseTiming`，并丢弃回复范围偏好；v32 保存的 `compact` 不再被改写。
 - Context-tab actions retain their terminal and files-view side effects.
+- `emptyContextZones` is directory-scoped transient UI state (omitted from persistence) that tracks zones opened via `toggleContextZone` while empty so `ContextPanel` renders its tool launcher; session owner switches, opening, activating, moving, or closing a zone clear it.
+- Closing a tab in a multi-tool zone activates the most recently touched remaining tab in that zone rather than closing the zone while other tools remain open; `closeContextFileSurface` removes all file tabs in the directory without recreating a placeholder.
 - Browser tab IDs share one module-level sequence across user and agent tabs.
 - Consumers continue to import the store, public types, constants, and helpers
   from `../useUIStore.ts`.

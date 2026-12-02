@@ -5,13 +5,18 @@ import { type FileNode } from './fileViewTypes';
 import { normalizePath, toComparablePath, isPathWithinRoot, getDisplayPath } from './fileViewPaths';
 import { type useFileScope } from './useFileScope';
 
-export function useFileTabs({ scope }: {
+export function useFileTabs({ scope, openFilePaths, selectedFilePath: controlledSelectedPath }: {
   scope: Pick<ReturnType<typeof useFileScope>, 'root'>;
+  openFilePaths?: readonly string[];
+  selectedFilePath?: string | null;
 }) {
   const { root } = scope;
   const EMPTY_PATHS: string[] = React.useMemo(() => [], []);
-  const openPaths = useFilesViewTabsStore((state) => (root ? (state.byRoot[root]?.openPaths ?? EMPTY_PATHS) : EMPTY_PATHS));
-  const selectedPath = useFilesViewTabsStore((state) => (root ? (state.byRoot[root]?.selectedPath ?? null) : null));
+  const storeOpenPaths = useFilesViewTabsStore((state) => (root ? (state.byRoot[root]?.openPaths ?? EMPTY_PATHS) : EMPTY_PATHS));
+  const storeSelectedPath = useFilesViewTabsStore((state) => (root ? (state.byRoot[root]?.selectedPath ?? null) : null));
+  const isControlled = openFilePaths !== undefined;
+  const openPaths = isControlled ? openFilePaths : storeOpenPaths;
+  const selectedPath = isControlled ? (controlledSelectedPath ?? null) : storeSelectedPath;
   const expandedPaths = useFilesViewTabsStore((state) => (root ? (state.byRoot[root]?.expandedPaths ?? EMPTY_PATHS) : EMPTY_PATHS));
   const expandedPathSet = React.useMemo(() => new Set(expandedPaths), [expandedPaths]);
   const removeOpenPath = useFilesViewTabsStore((state) => state.removeOpenPath);
@@ -56,13 +61,13 @@ export function useFileTabs({ scope }: {
   selectedFilePathRef.current = selectedFilePath;
 
   React.useEffect(() => {
-    if (!root || !selectedPath) return;
+    if (isControlled || !root || !selectedPath) return;
     const comparableSelected = toComparablePath(selectedPath);
     const selectedIsOpen = openPaths.some((path) => toComparablePath(path) === comparableSelected);
     if (!selectedIsOpen) {
       setSelectedPath(root, openPaths[0] ?? null);
     }
-  }, [openPaths, root, selectedPath, setSelectedPath]);
+  }, [isControlled, openPaths, root, selectedPath, setSelectedPath]);
 
   const selectedFileIsOutsideWorkspace = Boolean(root && selectedFilePath && !isPathWithinRoot(selectedFilePath, root));
   const selectedFileReadOptions = React.useMemo(

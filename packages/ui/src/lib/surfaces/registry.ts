@@ -95,9 +95,9 @@ const BUILT_IN_SURFACE_GROUPS = {
   chat: 'workspace',
 } satisfies Record<BuiltInContextSurfaceId, ContextSurfaceGroup>;
 
-export const contextSurfaceGroup = (surface: Pick<ContextSurfaceDescriptor, 'id'>): ContextSurfaceGroup => BUILT_IN_SURFACE_GROUPS[surface.id];
+const contextSurfaceGroup = (surface: Pick<ContextSurfaceDescriptor, 'id'>): ContextSurfaceGroup => BUILT_IN_SURFACE_GROUPS[surface.id];
 
-export const sortContextSurfaces = (
+const sortContextSurfaces = (
   railOrder: readonly string[],
   surfaces: readonly ContextSurfaceDescriptor[] = CONTEXT_SURFACES,
 ): ContextSurfaceDescriptor[] => {

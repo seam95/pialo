@@ -107,6 +107,7 @@ export interface UIStore {
   sidebarWidth: number;
   contextPanelByDirectory: Record<string, ContextPanelDirectoryState>;
   contextPanelOwnerKey: string | null;
+  emptyContextZones: Record<string, Partial<Record<ContextZone, boolean>>>;
   contextRailOrder: string[];
   contextRailHiddenSurfaces: string[];
   mobileWorkspaceTabOrder: string[];
@@ -255,6 +256,9 @@ export interface UIStore {
   toggleContextEditor: () => void;
   setContextEditorTreeWidth: (width: number) => void;
   openContextSurface: (directory: string, mode: ContextPanelMode) => void;
+  openToolInZone: (directory: string, mode: ContextPanelMode, zone: ContextZone, options?: { createNewTerminal?: boolean }) => void;
+  toggleContextZone: (directory: string, zone: ContextZone) => void;
+  closeContextFileSurface: (directory: string) => void;
   switchContextPanelOwner: (input: {
     from: { directory: string; ownerKey: string } | null;
     to: { directory: string; ownerKey: string; ownerSessionId: string | null };
@@ -268,7 +272,7 @@ export interface UIStore {
   setContextPanelTabTargetPath: (directory: string, tabID: string, targetPath: string) => void;
   moveContextFilePaths: (directory: string, fromPath: string, toPath: string, filesRoot?: string) => void;
   setActiveContextPanelTab: (directory: string, tabID: string) => void;
-  reorderContextPanelTabs: (directory: string, activeTabID: string, overTabID: string) => void;
+  reorderContextPanelTabs: (directory: string, activeTabID: string, overTabID: string, options?: { groupByMode?: boolean }) => void;
   closeContextPanelTab: (directory: string, tabID: string) => void;
   closeContextFile: (directory: string, filePath: string) => void;
   closeContextPanelTabs: (directory: string, tabIds: readonly string[]) => void;

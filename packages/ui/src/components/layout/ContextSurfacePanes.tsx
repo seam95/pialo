@@ -146,10 +146,12 @@ export const ContextSurfacePanes: React.FC = () => {
     setSelectedFilePath(normalizeContextPanelDirectoryKey(contentDirectory), fileActiveTab.targetPath, { allowOutsideRoot: true });
   }, [contentDirectory, fileActiveTab, setSelectedFilePath]);
 
-  const hasOpenEditorFile = React.useMemo(
-    () => visibleTabs.some((tab) => tab.mode === 'file' && tab.targetPath),
+  const openEditorFilePaths = React.useMemo(
+    () => visibleTabs.filter((tab) => tab.mode === 'file' && tab.targetPath).map((tab) => tab.targetPath as string),
     [visibleTabs],
   );
+  const activeEditorFilePath = fileZone.activeTab?.mode === 'file' ? fileZone.activeTab.targetPath : null;
+  const hasOpenEditorFile = openEditorFilePaths.length > 0;
   const hasFileTabs = React.useMemo(() => visibleTabs.some((tab) => tab.mode === 'file'), [visibleTabs]);
   const showsEditor = hasOpenEditorFile && (contextEditorVisible || !contextEditorTreeVisible);
   const isFileTabActive = fileZone.activeTab?.mode === 'file';
@@ -157,6 +159,25 @@ export const ContextSurfacePanes: React.FC = () => {
   const handleCloseEditorFile = React.useCallback((filePath: string) => {
     if (directoryKey) closeContextFile(directoryKey, filePath);
   }, [closeContextFile, directoryKey]);
+
+  const handleSelectEditorFile = React.useCallback((filePath: string) => {
+    if (!directoryKey) return;
+    const state = useUIStore.getState();
+    const existing = filterContextPanelTabsForOwner(
+      state.contextPanelByDirectory[directoryKey]?.tabs ?? [],
+      ownerSessionId,
+      ownerKey,
+    ).find((tab) => tab.mode === 'file' && tab.targetPath === filePath);
+    if (existing) {
+      state.setActiveContextPanelTab(directoryKey, existing.id);
+      return;
+    }
+    if (state.pendingFileNavigation?.path === filePath) {
+      state.openContextPanelTab(directoryKey, { mode: 'file', targetPath: filePath });
+      return;
+    }
+    openContextFile(directoryKey, filePath);
+  }, [directoryKey, openContextFile, ownerKey, ownerSessionId]);
 
   const subagentsActiveTab = subagentsZone.isOpen
     && subagentsZone.activeTab?.mode === 'subagents'
@@ -252,7 +273,17 @@ export const ContextSurfacePanes: React.FC = () => {
           {hasOpenEditorFile || !contextEditorTreeVisible ? (
             <div className={cn('h-full min-w-0 flex-1', hasOpenEditorFile && !showsEditor && 'hidden')}>
               {hasOpenEditorFile ? (
-                <React.Suspense fallback={null}><FilesView mode="editor-only" visible={!contentHidden(fileZone.zone) && isFileTabActive && showsEditor} onCloseFile={handleCloseEditorFile} /></React.Suspense>
+                <React.Suspense fallback={null}>
+                  <FilesView
+                    mode="editor-only"
+                    showEditorTabs
+                    openFilePaths={openEditorFilePaths}
+                    selectedFilePath={activeEditorFilePath}
+                    visible={!contentHidden(fileZone.zone) && isFileTabActive && showsEditor}
+                    onSelectFile={handleSelectEditorFile}
+                    onCloseFile={handleCloseEditorFile}
+                  />
+                </React.Suspense>
               ) : (
                 <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
                   <Icon name="file-code" className="h-12 w-12 text-muted-foreground/50" />
@@ -338,20 +369,18 @@ export const ContextSurfacePanes: React.FC = () => {
             className={cn('absolute inset-0', !active && 'hidden')}
           >
             <React.Suspense fallback={null}>
-              <ContextPanelHeaderSlotProvider value={headerSlotFor(diffZone.zone, active)}>
-                <DiffView
-                  directory={tab.targetDirectory ?? effectiveDirectory}
-                  visible={diffZone.isOpen && active}
-                  hideStackedFileSidebar
-                  stackedDefaultCollapsedAll
-                  pinSelectedFileHeaderToTopOnNavigate
-                  showOpenInEditorAction
-                  diffScope={tab.diffScope ?? (tab.stagedDiff ? 'staged' : null)}
-                  onDiffScopeChange={handleDiffScopeChange}
-                  targetFilePath={tab.targetPath}
-                  flushContent
-                />
-              </ContextPanelHeaderSlotProvider>
+              <DiffView
+                directory={tab.targetDirectory ?? effectiveDirectory}
+                visible={diffZone.isOpen && active}
+                hideStackedFileSidebar
+                stackedDefaultCollapsedAll
+                pinSelectedFileHeaderToTopOnNavigate
+                showOpenInEditorAction
+                diffScope={tab.diffScope ?? (tab.stagedDiff ? 'staged' : null)}
+                onDiffScopeChange={handleDiffScopeChange}
+                targetFilePath={tab.targetPath}
+                flushContent
+              />
             </React.Suspense>
           </ZonePane>
         );
@@ -369,6 +398,7 @@ export const ContextSurfacePanes: React.FC = () => {
               <TerminalView
                 visible={terminalZone.isOpen && terminalZone.activeTab?.mode === 'terminal'}
                 directory={terminalTab.targetDirectory}
+                hideTabsStrip
                 onLastTabClosed={() => { if (directoryKey) closeContextPanelTab(directoryKey, terminalTab.id); }}
               />
             </ZoneSurfaceDragContext.Provider>

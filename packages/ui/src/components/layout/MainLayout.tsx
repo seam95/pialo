@@ -11,7 +11,6 @@ import { ContextSurfacePanes } from './ContextSurfacePanes';
 import { ZoneDropOverlay } from './ZoneDropOverlay';
 import { ZoneFitArbiter } from './ZoneFitArbiter';
 import { followZonePlacementOfOtherWindows } from './zoneSync';
-import { ContextPanelRail } from './ContextPanelRail';
 import { ErrorBoundary } from '../ui/ErrorBoundary';
 import { SessionSidebar } from '@/components/session/SessionSidebar';
 import { SessionDialogs } from '@/components/session/SessionDialogs';
@@ -161,9 +160,6 @@ export const MainLayout: React.FC = () => {
                                         <ZoneFitArbiter />
                                     </div>
                                 </div>
-                            </div>
-                            <div data-page-scroll-lock="true">
-                                <ErrorBoundary><ContextPanelRail /></ErrorBoundary>
                             </div>
                         </div>
                     </div>

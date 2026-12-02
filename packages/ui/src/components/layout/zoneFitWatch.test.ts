@@ -19,6 +19,7 @@ beforeEach(() => {
   useUIStore.setState({
     contextPanelByDirectory: {},
     contextSurfaceZones: {},
+    emptyContextZones: {},
     isSidebarOpen: true,
     sidebarFoldedForExpandedZone: false,
     sidebarWidth: 280,
@@ -88,5 +89,34 @@ describe('watchZoneFit with an expanded zone', () => {
     store().openContextPanelTab(directory, { mode: 'terminal' });
     toggleExpanded();
     expect(sidebar()).toEqual({ open: true, foldedForExpanded: false });
+  });
+
+  test('opening an empty side launcher in a narrow window folds the sidebar and closing brings it back', () => {
+    rowWidth = 900;
+    store().closeContextPanelTab(directory, 'git');
+    watch();
+    expect(sidebar().open).toBe(true);
+
+    store().toggleContextZone(directory, 'right');
+    expect(store().emptyContextZones[directory]?.right).toBe(true);
+    expect(sidebar().open).toBe(false);
+
+    store().toggleContextZone(directory, 'right');
+    expect(store().emptyContextZones[directory]?.right).toBeUndefined();
+    expect(sidebar().open).toBe(true);
+  });
+
+  test('displacing an empty side zone when no directory panel exists yet does not throw', () => {
+    rowWidth = 1000;
+    useUIStore.setState({ contextPanelByDirectory: {} });
+    store().moveContextSurfaceToZone('terminal', 'left');
+    watch();
+
+    store().toggleContextZone(directory, 'right');
+    expect(store().emptyContextZones[directory]?.right).toBe(true);
+
+    store().openContextPanelTab(directory, { mode: 'terminal' });
+    expect(store().emptyContextZones[directory]?.right).toBeUndefined();
+    expect(store().contextPanelByDirectory[directory]?.zones.left.isOpen).toBe(true);
   });
 });

@@ -35,6 +35,7 @@ import {
   setContextPanelTabTargetPath,
   moveContextPanelFileTabs,
   clampContextPanelRoots,
+  setEmptyContextZone,
 } from './contextPanelState';
 
 const openFileTab = (state: UIStore, directory: string, filePath: string, preview: boolean) => {
@@ -44,6 +45,7 @@ const openFileTab = (state: UIStore, directory: string, filePath: string, previe
     : null;
   const alreadyOpen = tabs.some((tab) => tab.mode === 'file' && tab.targetPath === filePath);
   state.openContextPanelTab(directory, { mode: 'file', targetPath: filePath, preview });
+  useFilesViewTabsStore.getState().setSelectedPath(directory, filePath, { allowOutsideRoot: true });
   if (replacedPreviewPath && !alreadyOpen) {
     useFilesViewTabsStore.getState().removeOpenPath(directory, replacedPreviewPath);
   }
@@ -51,6 +53,7 @@ const openFileTab = (state: UIStore, directory: string, filePath: string, previe
 
 export const createContextTabActions: UIStoreSlice<
   | 'openContextSurface'
+  | 'openToolInZone'
   | 'switchContextPanelOwner'
   | 'openContextPanelTab'
   | 'openContextDiff'
@@ -64,6 +67,7 @@ export const createContextTabActions: UIStoreSlice<
   | 'pinContextPanelTab'
   | 'closeContextPanelTab'
   | 'closeContextFile'
+  | 'closeContextFileSurface'
   | 'closeContextPanelTabs'
 > = (set, get) => ({
   openContextSurface: (directory, mode) => {
@@ -160,6 +164,88 @@ export const createContextTabActions: UIStoreSlice<
     state.openContextPanelTab(normalizedDirectory, { mode });
   },
 
+  openToolInZone: (directory, mode, zone, options) => {
+    const normalizedDirectory = normalizeDirectoryPath((directory || '').trim());
+    if (!normalizedDirectory) {
+      return;
+    }
+
+    if (get().emptyContextZones[normalizedDirectory]?.[zone]) {
+      set((state) => ({
+        emptyContextZones: setEmptyContextZone(state.emptyContextZones, normalizedDirectory, zone, false),
+      }));
+    }
+
+    if (zoneOfMode(get().contextSurfaceZones, mode) !== zone) {
+      get().moveContextSurfaceToZone(mode, zone);
+    }
+
+    const state = get();
+    const panelState = state.contextPanelByDirectory[normalizedDirectory];
+    const allTabs = panelState?.tabs ?? [];
+    const ownerScope = contextPanelOwnerSessionScope();
+    const ownerSessionId = ownerScope.ownerSessionId;
+    const visibleTabs = filterContextPanelTabsForOwner(allTabs, ownerSessionId, ownerScope.ownerKey);
+
+    if (mode === 'terminal') {
+      const hasTerminalTab = allTabs.some((tab) => tab.mode === 'terminal');
+      const terminalStore = useTerminalStore.getState();
+      const dirState = terminalStore.getDirectoryState(normalizedDirectory);
+      if (options?.createNewTerminal && hasTerminalTab && (dirState?.tabs.length ?? 0) > 0) {
+        const createdTabId = terminalStore.createTab(normalizedDirectory);
+        terminalStore.setActiveTab(normalizedDirectory, createdTabId);
+      }
+      state.openContextPanelTab(normalizedDirectory, { mode: 'terminal', targetDirectory: null });
+      return;
+    }
+
+    if (mode === 'file') {
+      if (!state.contextEditorTreeVisible && !visibleTabs.some((tab) => tab.mode === 'file' && tab.targetPath)) {
+        set({ contextEditorTreeVisible: true });
+      }
+      const fileTabs = visibleTabs.filter((tab) => tab.mode === 'file');
+      if (fileTabs.length > 0) {
+        const mostRecent = fileTabs.reduce((best, tab) => (tab.touchedAt >= best.touchedAt ? tab : best));
+        state.setActiveContextPanelTab(normalizedDirectory, mostRecent.id);
+        return;
+      }
+      state.openContextPanelTab(normalizedDirectory, { mode: 'file' });
+      return;
+    }
+
+    if (mode === 'subagents') {
+      const defaultTab = pickContextPanelSubagentsTab(visibleTabs);
+      const summary = defaultTab ?? ensureSubagentsSummaryTab(allTabs, ownerSessionId, ownerScope.ownerKey)[0];
+      if (summary) {
+        state.openContextPanelTab(normalizedDirectory, {
+          mode: 'subagents',
+          dedupeKey: summary.dedupeKey,
+          ownerSessionId,
+        });
+      }
+      return;
+    }
+
+    if (mode === 'chat') {
+      const defaultTab = pickContextPanelChatTab(visibleTabs);
+      if (defaultTab) {
+        state.setActiveContextPanelTab(normalizedDirectory, defaultTab.id);
+        return;
+      }
+      if (ownerSessionId) {
+        state.openContextPanelTab(normalizedDirectory, {
+          mode: 'chat',
+          dedupeKey: buildBtwTabDedupeKey(ownerSessionId),
+          ownerSessionId,
+        });
+        useBtwStore.getState().setPanelState(ownerSessionId, { pending: true, collapsed: false });
+      }
+      return;
+    }
+
+    state.openContextPanelTab(normalizedDirectory, { mode });
+  },
+
   switchContextPanelOwner: ({ from, to }) => {
     set((state) => {
       const placement = state.contextSurfaceZones;
@@ -191,7 +277,11 @@ export const createContextTabActions: UIStoreSlice<
         };
       }
 
-      return { contextPanelByDirectory: byDirectory, contextPanelOwnerKey: to.ownerKey };
+      return {
+        contextPanelByDirectory: byDirectory,
+        contextPanelOwnerKey: to.ownerKey,
+        emptyContextZones: from?.ownerKey !== to.ownerKey ? {} : state.emptyContextZones,
+      };
     });
   },
 
@@ -223,10 +313,13 @@ export const createContextTabActions: UIStoreSlice<
         ...state.contextPanelByDirectory,
         [normalizedDirectory]: upsertContextPanelTab(current, nextTab, state.contextSurfaceZones, options),
       };
+      const targetZone = zoneOfMode(state.contextSurfaceZones, nextTab.mode);
+      const emptyContextZones = setEmptyContextZone(state.emptyContextZones, normalizedDirectory, targetZone, false);
 
       return {
         contextPanelByDirectory: clampContextPanelRoots(byDirectory, 20),
         contextEditorVisible: showsFile || state.contextEditorVisible,
+        emptyContextZones,
       };
     });
   },
@@ -348,9 +441,16 @@ export const createContextTabActions: UIStoreSlice<
       const showsFile = targetTab.mode === 'file' && Boolean(targetTab.targetPath);
       const zone = zoneOfMode(state.contextSurfaceZones, targetTab.mode);
       const view = getZoneView(current, zone);
+      const emptyContextZones = setEmptyContextZone(state.emptyContextZones, normalizedDirectory, zone, false);
 
       if (view.activeTabId === normalizedTabID && view.isOpen) {
-        return showsFile ? { contextEditorVisible: true } : state;
+        if (!showsFile && emptyContextZones === state.emptyContextZones) {
+          return state;
+        }
+        return {
+          ...(showsFile ? { contextEditorVisible: true } : null),
+          emptyContextZones,
+        };
       }
 
       const byDirectory = {
@@ -367,11 +467,17 @@ export const createContextTabActions: UIStoreSlice<
       return {
         contextPanelByDirectory: clampContextPanelRoots(byDirectory, 20),
         contextEditorVisible: showsFile || state.contextEditorVisible,
+        emptyContextZones,
       };
     });
+
+    const activatedTab = get().contextPanelByDirectory[normalizedDirectory]?.tabs.find((tab) => tab.id === normalizedTabID);
+    if (activatedTab?.mode === 'file' && activatedTab.targetPath) {
+      useFilesViewTabsStore.getState().setSelectedPath(normalizedDirectory, activatedTab.targetPath, { allowOutsideRoot: true });
+    }
   },
 
-  reorderContextPanelTabs: (directory, activeTabID, overTabID) => {
+  reorderContextPanelTabs: (directory, activeTabID, overTabID, options) => {
     const normalizedDirectory = normalizeDirectoryPath((directory || '').trim());
     const normalizedActiveTabID = (activeTabID || '').trim();
     const normalizedOverTabID = (overTabID || '').trim();
@@ -386,7 +492,7 @@ export const createContextTabActions: UIStoreSlice<
         return state;
       }
 
-      const next = reorderContextPanelTabs(current, normalizedActiveTabID, normalizedOverTabID);
+      const next = reorderContextPanelTabs(current, normalizedActiveTabID, normalizedOverTabID, options);
       if (next.tabs === current.tabs) {
         return state;
       }
@@ -435,6 +541,42 @@ export const createContextTabActions: UIStoreSlice<
       return;
     }
     useFilesViewTabsStore.getState().removeOpenPath(normalizedDirectory, normalizedFilePath);
+  },
+
+  closeContextFileSurface: (directory) => {
+    const normalizedDirectory = normalizeDirectoryPath((directory || '').trim());
+    if (!normalizedDirectory) {
+      return;
+    }
+
+    const closedFileTabs = (get().contextPanelByDirectory[normalizedDirectory]?.tabs ?? [])
+      .filter((tab) => tab.mode === 'file');
+    if (closedFileTabs.length === 0) {
+      return;
+    }
+    const closedIds = closedFileTabs.map((tab) => tab.id);
+
+    set((state) => {
+      const placement = state.contextSurfaceZones;
+      const prev = state.contextPanelByDirectory[normalizedDirectory];
+      const current = touchContextPanelState(prev, placement);
+      const next = closeContextPanelTabs(current, closedIds, placement, { dropFilePlaceholder: true });
+      if (next === current) {
+        return state;
+      }
+      return {
+        contextPanelByDirectory: clampContextPanelRoots({
+          ...state.contextPanelByDirectory,
+          [normalizedDirectory]: next,
+        }, 20),
+      };
+    });
+
+    for (const tab of closedFileTabs) {
+      if (tab.targetPath) {
+        useFilesViewTabsStore.getState().removeOpenPath(normalizedDirectory, tab.targetPath);
+      }
+    }
   },
 
   closeContextPanelTabs: (directory, tabIds) => {

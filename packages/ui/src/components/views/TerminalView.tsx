@@ -21,7 +21,6 @@ import { Button } from '@/components/ui/button';
 import { ButtonTooltip } from '@/components/ui/action-toolbar';
 import { toast } from '@/components/ui';
 import { copyTextToClipboard } from '@/lib/clipboard';
-import { SortableTabsStrip } from '@/components/ui/sortable-tabs-strip';
 import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu';
 import { TerminalTabRenameDialog } from '@/components/terminal/TerminalTabRenameDialog';
 import { Icon } from "@/components/icon/Icon";
@@ -35,7 +34,7 @@ import { useInlineCommentDraftStore } from '@/stores/useInlineCommentDraftStore'
 import { applyTerminalModifier, terminalControlCharacter, terminalSequenceForKey, type TerminalModifier as Modifier, type TerminalQuickKey as MobileKey } from '@/lib/terminalInput';
 import { formatShortcutForDisplay } from '@/lib/shortcuts';
 import { observeTerminalSessions } from '@/lib/terminalSessionObserver';
-import { ContextPanelHeaderToolbar } from '@/components/layout/contextPanelHeaderSlot';
+import { TerminalHeaderToolbar } from './TerminalHeaderToolbar';
 import { useInContextPanelHeader } from '@/components/layout/contextPanelHeaderSlotContext';
 import { useZoneSurfaceDragOut } from '@/components/layout/zoneSurfaceDragContext';
 import { useZoneInteractive } from '@/components/layout/zoneInteractiveContext';
@@ -45,6 +44,7 @@ import { registerCloseTabTarget } from '@/lib/closeTabTarget';
 type TerminalViewProps = {
     visible?: boolean;
     directory?: string | null;
+    hideTabsStrip?: boolean;
     onLastTabClosed?: () => void;
 };
 
@@ -105,7 +105,7 @@ const TerminalTabIcon: React.FC<{ iconName: IconName; active: boolean }> = ({ ic
     active ? <Spinner className="h-4 w-4 text-muted-foreground" /> : <Icon name={iconName} className="h-4 w-4" />
 );
 
-export const TerminalView: React.FC<TerminalViewProps> = ({ visible, directory, onLastTabClosed }) => {
+export const TerminalView: React.FC<TerminalViewProps> = ({ visible, directory, hideTabsStrip = false, onLastTabClosed }) => {
     const { t } = useI18n();
     const { terminal, runtime, clipboard } = useRuntimeAPIs();
     const { currentTheme } = useThemeSystem();
@@ -1246,83 +1246,26 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ visible, directory, 
                 onClose={() => setRenamingTabId(null)}
             />
             {enableTabs && directoryTerminalState ? (
-                <ContextPanelHeaderToolbar>
-                    <div className={cn('app-region-no-drag flex min-w-0 items-center gap-2 text-xs', inPanelHeader ? 'flex-1 pe-1' : cn('sticky top-0 z-20 shrink-0 bg-[var(--surface-background)]', isTouchTerminal ? 'px-4 py-1.5' : 'ps-4 pe-2.5 py-1'))}>
-                        <div className={cn('min-w-0 flex-1', inPanelHeader ? 'self-stretch' : isTouchTerminal ? 'h-8' : 'h-7')}>
-                            <SortableTabsStrip
-                                items={terminalTabItems}
-                                activeId={activeTabId}
-                                onSelect={handleSelectTab}
-                                onClose={handleCloseTab}
-                                onReorder={handleReorderTab}
-                                tabContextMenu={renderTabContextMenu}
-                                onTabDragOut={handleTabDragOut}
-                                layoutMode="scrollable"
-                                variant="default"
-                                className="h-full bg-transparent"
-                            />
-                        </div>
-
-                        <ButtonTooltip label={t('contextTooltips.terminalBrowser.terminal.newTab')} side="bottom" className="shrink-0">
-                            <Button
-                                type="button"
-                                size="xs"
-                                variant="ghost"
-                                className={cn('shrink-0', isTouchTerminal ? 'h-8 w-8 p-0' : 'h-7 w-7 p-0')}
-                                onClick={handleCreateTab}
-                                aria-label={t('contextTooltips.terminalBrowser.terminal.newTab')}
-                            >
-                                <Icon name="add" className={`${isTouchTerminal ? 'h-[18px] w-[18px]' : 'h-4 w-4'}`}/>
-                            </Button>
-                        </ButtonTooltip>
-
-                        <div className="flex shrink-0 items-center gap-1 overflow-visible">
-                            <ButtonTooltip label={t('terminalView.actions.restart')} side="bottom">
-                                <Button type="button" size="xs" variant="ghost" className="h-7 w-7 p-0" onClick={() => void handleRestart()} disabled={isRestarting || isActionTab} aria-label={t('terminalView.actions.restart')}>
-                                    <Icon name="restart" className="h-4 w-4" />
-                                </Button>
-                            </ButtonTooltip>
-                            <ButtonTooltip label={t('terminalView.actions.attachSelection')} side="bottom">
-                                <Button
-                                    type="button"
-                                    size="xs"
-                                    variant="ghost"
-                                    className="h-7 w-7 p-0"
-                                    onClick={handleAttachSelection}
-                                    aria-label={t('terminalView.actions.attachSelection')}
-                                >
-                                    <Icon name="attachment-2" className="h-4 w-4" />
-                                </Button>
-                            </ButtonTooltip>
-                            <ButtonTooltip label={t('terminalView.actions.copySelection')} side="bottom">
-                                <Button
-                                    type="button"
-                                    size="xs"
-                                    variant="ghost"
-                                    className="h-7 w-7 p-0"
-                                    onClick={handleCopySelection}
-                                    aria-label={t('terminalView.actions.copySelection')}
-                                >
-                                    <Icon name="file-copy" className="h-4 w-4" />
-                                </Button>
-                            </ButtonTooltip>
-                            {useTouchTerminalInput ? (
-                                <ButtonTooltip label={t('terminalView.actions.paste')} side="bottom">
-                                    <Button
-                                        type="button"
-                                        size="xs"
-                                        variant="ghost"
-                                        className="h-7 w-7 p-0"
-                                        onClick={handlePasteClipboard}
-                                        aria-label={t('terminalView.actions.paste')}
-                                    >
-                                        <Icon name="clipboard" className="h-4 w-4" />
-                                    </Button>
-                                </ButtonTooltip>
-                            ) : null}
-                        </div>
-                    </div>
-                </ContextPanelHeaderToolbar>
+                <TerminalHeaderToolbar
+                    inPanelHeader={inPanelHeader}
+                    hideTabsStrip={hideTabsStrip}
+                    isTouchTerminal={isTouchTerminal}
+                    items={terminalTabItems}
+                    activeTabId={activeTabId}
+                    onSelectTab={handleSelectTab}
+                    onCloseTab={handleCloseTab}
+                    onReorderTab={handleReorderTab}
+                    tabContextMenu={renderTabContextMenu}
+                    onTabDragOut={handleTabDragOut}
+                    onCreateTab={handleCreateTab}
+                    onRestart={() => void handleRestart()}
+                    isRestarting={isRestarting}
+                    isActionTab={isActionTab}
+                    onAttachSelection={handleAttachSelection}
+                    onCopySelection={handleCopySelection}
+                    showPaste={useTouchTerminalInput}
+                    onPasteClipboard={handlePasteClipboard}
+                />
             ) : null}
 
             {!isTouchTerminal && showQuickKeys ? (

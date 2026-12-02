@@ -9,6 +9,7 @@ import { linearPanelI18n } from './linear-panel.i18n';
 import { routingI18n } from './routing.i18n';
 import { pluginPanelI18n } from './plugin-panel.i18n';
 import { surfacePanelI18n } from './surface-panel.i18n';
+import { contextZoneTabsI18n } from './context-zone-tabs.i18n';
 import { fileArtifactsI18n } from './file-artifacts.i18n';
 import { fileContentSearchI18n } from './file-content-search.i18n';
 import { fileEditorAidsI18n } from './file-editor-aids.i18n';
@@ -201,6 +202,7 @@ export const dict: Record<I18nKey, string> = {
   ...routingI18n.pl,
   ...pluginPanelI18n.pl,
   ...surfacePanelI18n.pl,
+  ...contextZoneTabsI18n.pl,
   ...fileArtifactsI18n.pl,
   ...fileContentSearchI18n.pl,
   ...fileEditorAidsI18n.pl,

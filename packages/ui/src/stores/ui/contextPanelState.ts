@@ -170,6 +170,7 @@ export const closeContextPanelTabs = (
   current: ContextPanelDirectoryState,
   tabIds: readonly string[],
   placement: ContextZonePlacement,
+  options?: { dropFilePlaceholder?: boolean },
 ): ContextPanelDirectoryState => {
   const requested = new Set(tabIds);
   const closed = new Set([...requested].filter((id) => {
@@ -183,6 +184,10 @@ export const closeContextPanelTabs = (
     return current;
   }
 
+  const mostRecent = (list: readonly ContextPanelTab[]): ContextPanelTab | null => (
+    list.length > 0 ? list.reduce((best, tab) => (tab.touchedAt >= best.touchedAt ? tab : best)) : null
+  );
+
   const views: Partial<Record<ContextZone, Partial<ContextZoneView>>> = {};
   for (const zone of CONTEXT_ZONES) {
     const view = getZoneView(current, zone);
@@ -190,28 +195,29 @@ export const closeContextPanelTabs = (
     if (!activeClosed) continue;
 
     const activeMode = closedTabs.find((tab) => tab.id === view.activeTabId)?.mode ?? null;
-    const sameModeTabs = activeMode ? nextTabs.filter((tab) => tab.mode === activeMode) : [];
-    const nextSameModeTab = sameModeTabs.length > 0
-      ? sameModeTabs.reduce((best, tab) => (tab.touchedAt >= best.touchedAt ? tab : best))
-      : null;
+    const nextZoneTabs = nextTabs.filter((tab) => zoneOfMode(placement, tab.mode) === zone);
+    const sameModeTabs = activeMode ? nextZoneTabs.filter((tab) => tab.mode === activeMode) : [];
+    const nextSameModeTab = mostRecent(sameModeTabs);
 
     if (activeMode === 'subagents') {
-      const summary = nextTabs.find((tab) => tab.mode === 'subagents' && isContextPanelSummaryTab(tab));
-      views[zone] = summary
-        ? { activeTabId: summary.id, isOpen: true }
+      const summary = nextZoneTabs.find((tab) => tab.mode === 'subagents' && isContextPanelSummaryTab(tab));
+      const fallback = summary ?? mostRecent(nextZoneTabs);
+      views[zone] = fallback
+        ? { activeTabId: fallback.id, isOpen: true }
         : { activeTabId: null, isOpen: false, expanded: false };
       continue;
     }
 
-    if (activeMode === 'file' && !nextSameModeTab && closedTabs.some((tab) => tab.mode === 'file' && tab.targetPath)) {
+    if (activeMode === 'file' && !nextSameModeTab && !options?.dropFilePlaceholder && closedTabs.some((tab) => tab.mode === 'file' && tab.targetPath)) {
       const placeholder = createContextPanelTab({ mode: 'file' });
       nextTabs = [...nextTabs, placeholder];
       views[zone] = { activeTabId: placeholder.id };
       continue;
     }
 
-    views[zone] = nextSameModeTab
-      ? { activeTabId: nextSameModeTab.id }
+    const nextTab = nextSameModeTab ?? mostRecent(nextZoneTabs);
+    views[zone] = nextTab
+      ? { activeTabId: nextTab.id }
       : { activeTabId: null, isOpen: false, expanded: false };
   }
 
@@ -227,6 +233,7 @@ export const reorderContextPanelTabs = (
   current: ContextPanelDirectoryState,
   activeTabID: string,
   overTabID: string,
+  options?: { groupByMode?: boolean },
 ): ContextPanelDirectoryState => {
   if (activeTabID === overTabID) {
     return current;
@@ -241,6 +248,32 @@ export const reorderContextPanelTabs = (
   const movedTab = current.tabs[fromIndex];
   if (isProtectedContextPanelTab(movedTab)) {
     return current;
+  }
+
+  if (options?.groupByMode) {
+    const movedGroup = current.tabs.filter((tab) => tab.mode === movedTab.mode && !isProtectedContextPanelTab(tab));
+    const movedIds = new Set(movedGroup.map((tab) => tab.id));
+    if (movedIds.has(overTabID)) {
+      return current;
+    }
+
+    const tabs = current.tabs.filter((tab) => !movedIds.has(tab.id));
+    const targetIndex = tabs.findIndex((tab) => tab.id === overTabID);
+    if (targetIndex === -1) {
+      return current;
+    }
+
+    const movingRight = fromIndex < toIndex;
+    const rawInsertAt = movingRight ? targetIndex + 1 : targetIndex;
+    const summaryIndex = tabs.findIndex((tab) => tab.mode === movedTab.mode && isContextPanelSummaryTab(tab));
+    const insertAt = summaryIndex !== -1 && rawInsertAt <= summaryIndex ? summaryIndex + 1 : rawInsertAt;
+    tabs.splice(insertAt, 0, ...movedGroup);
+
+    return {
+      ...current,
+      tabs,
+      touchedAt: Date.now(),
+    };
   }
 
   const tabs = [...current.tabs];
@@ -399,6 +432,33 @@ export const sanitizeContextPanelByDirectory = (
   }
 
   return next;
+};
+
+export const setEmptyContextZone = (
+  current: Record<string, Partial<Record<ContextZone, boolean>>>,
+  directory: string,
+  zone: ContextZone,
+  open: boolean,
+) => {
+  const entry = current[directory];
+  const wasOpen = Boolean(entry?.[zone]);
+  if (wasOpen === open) {
+    return current;
+  }
+  if (open) {
+    return { ...current, [directory]: { ...entry, [zone]: true } };
+  }
+  if (!entry) {
+    return current;
+  }
+  const nextEntry = { ...entry };
+  delete nextEntry[zone];
+  if (Object.keys(nextEntry).length === 0) {
+    const next = { ...current };
+    delete next[directory];
+    return next;
+  }
+  return { ...current, [directory]: nextEntry };
 };
 
 export const clampContextPanelRoots = (

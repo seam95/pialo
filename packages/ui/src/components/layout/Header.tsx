@@ -32,7 +32,7 @@ import { SessionMenuItemHint } from '@/components/session/SessionMenuItemHint';
 import { HeaderSessionActionsMenuItems } from './HeaderSessionActionsMenuItems';
 import { dropdownSessionMenuSlots } from '@/components/session/sidebar/sessions/sessionMenuSlots';
 import { useSessionMarkdownExport } from '@/components/session/sidebar/sessions/useSessionMarkdownExport';
-import { HeaderContextUsage } from './HeaderContextUsage'; import { HeaderProjectControls } from './HeaderProjectControls'; import { HeaderSearchButton } from './HeaderSearchButton'; import { HeaderWorkspaceIndicator } from './HeaderWorkspaceIndicator';
+import { HeaderContextUsage } from './HeaderContextUsage'; import { HeaderProjectControls } from './HeaderProjectControls'; import { HeaderSearchButton } from './HeaderSearchButton'; import { HeaderWorkspaceIndicator } from './HeaderWorkspaceIndicator'; import { HeaderZoneControls } from './HeaderZoneControls';
 import { invokeDesktop, isDesktopShell, startDesktopWindowDrag } from '@/lib/desktop';
 import { Icon } from "@/components/icon/Icon";
 import { getInlineStartSide, useI18n } from '@/lib/i18n';
@@ -903,6 +903,10 @@ export const Header: React.FC = () => {
                     : t('header.workStatusPanel.show')}
               </TooltipContent>
             </Tooltip>
+          ) : null}
+
+          {!activeSurfaceHeader ? (
+            <HeaderZoneControls buttonClassName={DESKTOP_HEADER_ICON_BUTTON_CLASS} />
           ) : null}
 
           <WindowsWindowControls visible={endEdgeOwnedByInWindowControls} position={windowControlsSide} />
