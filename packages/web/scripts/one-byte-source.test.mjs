@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
 import { adjustMappings, rewriteDirectory, toOneByteSource } from './one-byte-source.mjs';
@@ -223,4 +225,23 @@ test('validates ESM module syntax under Node and rejects broken exports', () => 
 
   const brokenEsm = 'export const msg = "中文"; const broken = ;\n';
   assert.equal(toOneByteSource(brokenEsm), null);
+});
+
+test('loads and rewrites ESM modules cleanly when executed under Bun', () => {
+  const scriptPath = fileURLToPath(new URL('./one-byte-source.mjs', import.meta.url));
+  const check = spawnSync(
+    'bun',
+    [
+      '-e',
+      [
+        `import { toOneByteSource } from ${JSON.stringify(scriptPath)};`,
+        'const ok = toOneByteSource("export const s = \\"中文\\";\\n");',
+        'if (!ok || ok.code !== "export const s = \\"\\\\u4e2d\\\\u6587\\";\\n") process.exit(1);',
+        'if (toOneByteSource("export const broken = ; const s = \\"中文\\";\\n") !== null) process.exit(2);',
+      ].join(' '),
+    ],
+    { encoding: 'utf8' },
+  );
+  if (check.error?.code === 'ENOENT') return;
+  assert.equal(check.status, 0, check.stderr || check.stdout);
 });

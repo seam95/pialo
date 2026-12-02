@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { stripTypeScriptTypes } from 'node:module';
+import nodeModule from 'node:module';
 import path from 'node:path';
 import vm from 'node:vm';
 
@@ -504,8 +504,11 @@ const parses = (code) => {
     if (!/Cannot use import statement outside a module|Unexpected token 'export'|await is only valid in async functions/i.test(message)) {
       return false;
     }
+    if (typeof nodeModule.stripTypeScriptTypes !== 'function') {
+      return false;
+    }
     try {
-      stripTypeScriptTypes(code);
+      nodeModule.stripTypeScriptTypes(code);
       return true;
     } catch {
       return false;
