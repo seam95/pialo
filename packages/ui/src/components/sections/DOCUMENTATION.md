@@ -311,7 +311,7 @@ SSH or Pialo password is stored in settings.
 - 角色页不读取子智能体与子会话插件的开关。插件关闭时角色照常保存，重新开启后在聊天的下一回合使用。
 - 手机端的全局角色页和项目设置页都在白名单里，两个入口都能到达；编辑弹窗在手机上是对话框而不是底部弹层，和现有的技能编辑器一致。
 
-`agents/ModelSelector.tsx` 仍是 `provider/model` 的纯文本输入，供计划任务和待办发送的对话框使用。
+`agents/ModelSelector.tsx` 仍是 `provider/model` 的纯文本输入，供定时任务和待办发送的对话框使用。
 
 ## Agents and commands
 

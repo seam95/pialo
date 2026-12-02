@@ -77,7 +77,7 @@ Git 状态、worktree、堆叠 diff、文件编辑器和 Ghostty 终端，都在
 - **文件。** 浏览、搜索和编辑，支持 markdown 与语法预览。
 - **终端。** 编译成 WebAssembly 的 `libghostty-vt`，支持多标签。
 - **项目知识。** 笔记、待办和保存的计划放在项目旁边。
-- **计划任务。** 按一次、每天、每周或 cron 表达式运行提示词，可以跑在项目里，也可以跑在独立的 worktree 里。
+- **定时任务。** 按一次、每天、每周或 cron 表达式运行提示词，可以跑在项目里，也可以跑在独立的 worktree 里。
 
 ### 触达
 
@@ -85,7 +85,7 @@ Git 状态、worktree、堆叠 diff、文件编辑器和 Ghostty 终端，都在
 - **Web / PWA。** 在浏览器里使用同一套工作区，可以安装成应用。
 - **远程访问。** 用二维码配对设备，通过局域网、SSH、Cloudflare、ngrok 或 Tailscale 连接，也可以走自托管 relay。
 - **语音。** 平台支持时提供听写、朗读和本地语音模型。
-- **CLI。** 不打开界面也能启动、停止和检查实例，跟踪日志，跑隧道，管理计划任务和会话。
+- **CLI。** 不打开界面也能启动、停止和检查实例，跟踪日志，跑隧道，管理定时任务和会话。
 
 ## 手机上的视图
 
@@ -154,7 +154,7 @@ bun run electron:build --dir --publish never
 
 Pialo 从 [OpenChamber](https://github.com/btriapitsyn/openchamber) 分叉而来。工作区布局、终端、diff 查看器和 Git 流程最早都来自那里，感谢 Bohdan Triapitsyn 和 OpenChamber 的贡献者打下的基础。
 
-Pialo 自己完成的部分是进程内的 Pi 宿主、子代理委派、项目知识、计划任务和 Electron 桌面外壳。两个项目已经分开演进，Pialo 的问题请提到这个仓库，不要提到上游。
+Pialo 自己完成的部分是进程内的 Pi 宿主、子代理委派、项目知识、定时任务和 Electron 桌面外壳。两个项目已经分开演进，Pialo 的问题请提到这个仓库，不要提到上游。
 
 ## 致谢
 

@@ -886,7 +886,7 @@ export const sidebarSectionsI18n = {
     "sessions.sidebar.sections.work.done": "已完成",
     "sessions.sidebar.sections.kind.session": "会话",
     "sessions.sidebar.sections.kind.worktree": "工作树",
-    "sessions.sidebar.sections.kind.scheduled": "计划任务运行",
+    "sessions.sidebar.sections.kind.scheduled": "定时任务运行",
     "sessions.sidebar.sections.activity.any": "任何时间",
     "sessions.sidebar.sections.activity.today": "今天",
     "sessions.sidebar.sections.activity.week": "最近 7 天",

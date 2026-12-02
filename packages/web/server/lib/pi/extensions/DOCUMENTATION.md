@@ -4,8 +4,8 @@
 
 | 文件 | 职责 |
 |---|---|
-| `schedule.ts` | `pialo_schedule` 工具：列出、创建、更新、删除和运行项目计划任务，按 `agentScheduleToolEnabled` 门控。 |
-| `tool-setting-gate.ts` | 按设置开关撤下和恢复一个扩展的工具。计划任务、后台命令、渲染和会话 Todo 扩展共用。 |
+| `schedule.ts` | `pialo_schedule` 工具：列出、创建、更新、删除和运行项目定时任务，按 `agentScheduleToolEnabled` 门控。 |
+| `tool-setting-gate.ts` | 按设置开关撤下和恢复一个扩展的工具。定时任务、后台命令、渲染和会话 Todo 扩展共用。 |
 | `todos.ts` | 会话 Todo 扩展：注册 `TodoWrite`，按 `agentTodosToolEnabled` 门控，在 10 轮未调用时提醒，在压缩后保留活跃待办，并在分支切换时同步列表。工具与存储见 `../todos/DOCUMENTATION.md`。 |
 | `render.ts` | `pialo_render` 工具：在聊天里原地绘制 HTML 沙盒页或 `openui-lang` 交互页，支持纯展示、阻塞等待（`awaitAnswer`）和稍后回答（`answerLater`），按 `agentRenderToolEnabled` 门控。 |
 | `delegation.ts` | 角色限制工厂：角色工具上限（回合开始时收窄激活集，在 `tool_call` 拒绝超限调用）与隐藏任务的 `max_turns`。 |
@@ -77,7 +77,7 @@
 
 关闭设置时，门控撤下 `TodoWrite`，提醒和压缩保活都不再发送。
 
-## 计划任务与后台命令的门控不变式
+## 定时任务与后台命令的门控不变式
 
 `schedule.ts`、`../background-commands.ts` 和 `todos.ts`、`render.ts` 用同一套门控：`before_agent_start` 调用 `applyToolSettingGate` 撤下或恢复工具，`execute` 开头再读一次设置。扩展的 `isEnabled` 都是可选依赖，未提供时视为开启。
 
