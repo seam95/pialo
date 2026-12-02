@@ -108,7 +108,7 @@ export const getDisplayPath = (root: string | null, path: string): string => {
 export const expandedFoldersOnScreen = (root: string, expandedPaths: readonly string[]): string[] => {
   const normalizedRoot = normalizePath(root);
   if (!normalizedRoot) return [];
-  const rootPrefix = normalizedRoot === '/' ? '/' : `${normalizedRoot}/`;
+  const rootPrefix = normalizedRoot.endsWith('/') ? normalizedRoot : `${normalizedRoot}/`;
   const expanded = new Set(expandedPaths.map((path) => normalizePath(path)).filter(Boolean));
   const visible: string[] = [];
   for (const path of expanded) {

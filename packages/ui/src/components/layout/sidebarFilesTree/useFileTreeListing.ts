@@ -9,7 +9,7 @@ import { AUTO_RELIST_MAX_ENTRIES, useFileTreeChanges, type FileTreeChangeBatch }
 import { piClient } from '@/lib/pi/client';
 import { sortNodes, type FileNode } from './fileNode';
 import { expandedFoldersOnScreen } from '@/components/views/files/view/fileViewPaths';
-import { runWhenLayoutSettled } from '@/lib/layoutAnimation';
+import { cancelWhenLayoutSettled, runWhenLayoutSettled } from '@/lib/layoutAnimation';
 import { getParentPath, isAbsolutePath, normalizePath, shouldIgnoreEntryName } from './treePaths';
 import { fileTreeCacheByRoot, fileTreeCacheKey, getOrCreateCache, touchCache } from './treeCache';
 
@@ -242,7 +242,9 @@ export const useFileTreeListing = ({
     const hiddenSince = hiddenSinceRef.current;
     hiddenSinceRef.current = null;
     if (hiddenSince === null || Date.now() - hiddenSince < RESUME_RELIST_AFTER_MS) return;
-    runWhenLayoutSettled(() => { void refreshRoot(); });
+    const relist = () => { void refreshRoot(); };
+    runWhenLayoutSettled(relist);
+    return () => cancelWhenLayoutSettled(relist);
   }, [refreshRoot, root, visible]);
 
   const applyFileTreeChanges = React.useCallback(({ directories }: FileTreeChangeBatch) => {

@@ -110,3 +110,26 @@ test('a directory rewrite updates scripts and their source maps', () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('a division after an identifier is not read as a regex', () => {
+  const code = 'const a = b / c; const s = "中";\n';
+  const result = toOneByteSource(code);
+  assert.ok(result);
+  assert.equal(result.code, 'const a = b / c; const s = "\\u4e2d";\n');
+});
+
+test('an odd number of backslashes before a wide character keeps the value', () => {
+  const result = toOneByteSource('const s = "\\中";\n');
+  assert.ok(result);
+  assert.equal(result.code, 'const s = "\\u4e2d";\n');
+});
+
+test('a keyword property name after a dot is still a tagged template', () => {
+  assert.equal(toOneByteSource('const text = obj.in`中文`;\n'), null);
+});
+
+test('a line comment ends at a Unicode line terminator, and the file is left alone', () => {
+  // Escaping the U+2028 would keep it inside the comment and swallow the next
+  // line, so the file keeps its wide character and is not rewritten.
+  assert.equal(toOneByteSource('// 注释\u2028const s = "中";\n'), null);
+});

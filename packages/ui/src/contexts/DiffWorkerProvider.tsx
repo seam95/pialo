@@ -46,7 +46,12 @@ type PoolModules = {
 let poolModulesPromise: Promise<PoolModules> | null = null;
 
 const loadPoolModules = (): Promise<PoolModules> => {
-  poolModulesPromise ??= Promise.all([
+  poolModulesPromise ??= retryablePoolModules();
+  return poolModulesPromise;
+};
+
+const retryablePoolModules = (): Promise<PoolModules> => (
+  Promise.all([
     import('@pierre/diffs/worker'),
     import('@/lib/diff/workerFactory').then(({ workerFactory }) => workerFactory),
     import('@/lib/shiki/appThemeRegistry'),
@@ -56,9 +61,11 @@ const loadPoolModules = (): Promise<PoolModules> => {
     workerFactory,
     ensurePierreThemeRegistered: themeRegistryModule.ensurePierreThemeRegistered,
     highlighter: highlighterModule.DIFFS_HIGHLIGHTER,
-  }));
-  return poolModulesPromise;
-};
+  })).catch((error: Error) => {
+    poolModulesPromise = null;
+    throw error;
+  })
+);
 
 const pools: Partial<Record<WorkerPoolStyle, WorkerPoolManager>> = {};
 const poolsRequested = new Set<WorkerPoolStyle>();
@@ -130,7 +137,10 @@ const ensurePool = (style: WorkerPoolStyle): void => {
     pools[style] = pool;
     applyRenderOptions(style, pool);
     notifyPoolListeners();
-  }).catch((error: Error) => reportDiffWorkerFailure(style, error));
+  }).catch((error: Error) => {
+    poolsRequested.delete(style);
+    reportDiffWorkerFailure(style, error);
+  });
 };
 
 const subscribeToPools = (listener: () => void): (() => void) => {

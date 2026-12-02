@@ -13,7 +13,10 @@ const REGEX_AFTER_KEYWORD = new Set([
 ]);
 
 const escapeChar = (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`;
-const escapeWide = (text) => text.replace(WIDE_GLOBAL, escapeChar);
+const escapeWide = (text) => text.replace(/(\\*)([^\x00-\xff])/gu, (_match, slashes, char) => {
+  const escaped = Array.from({ length: char.length }, (_, index) => escapeChar(char[index])).join('');
+  return `${slashes.length % 2 === 1 ? slashes.slice(1) : slashes}${escaped}`;
+});
 const hasWide = (text) => WIDE.test(text);
 
 const mergeRanges = (ranges) => {
@@ -95,6 +98,7 @@ const scanRanges = (code) => {
     let index = start;
     let depth = 0;
     let last = 'operator';
+    let afterDot = false;
     while (index < code.length) {
       const char = code[index];
       if (/\s/.test(char)) {
@@ -102,8 +106,8 @@ const scanRanges = (code) => {
         continue;
       }
       if (char === '/' && code[index + 1] === '/') {
-        const lineEnd = code.indexOf('\n', index);
-        const end = lineEnd === -1 ? code.length : lineEnd;
+        const lineEnd = code.slice(index).search(/[\n\r\u2028\u2029]/);
+        const end = lineEnd === -1 ? code.length : index + lineEnd;
         addWide(index, end);
         index = end;
         continue;
@@ -128,7 +132,7 @@ const scanRanges = (code) => {
         last = 'value';
         continue;
       }
-      if (char === '/' && last !== 'value') {
+      if (char === '/' && last !== 'value' && last !== 'identifier') {
         const end = scanRegex(index);
         addWide(index, end);
         index = end;
@@ -158,7 +162,8 @@ const scanRanges = (code) => {
         const word = code.slice(index, end);
         addWide(index, end);
         index = end;
-        last = REGEX_AFTER_KEYWORD.has(word) ? 'operator' : 'identifier';
+        last = REGEX_AFTER_KEYWORD.has(word) && !afterDot ? 'operator' : 'identifier';
+        afterDot = false;
         continue;
       }
       if (/[0-9]/.test(char)) {
@@ -171,6 +176,7 @@ const scanRanges = (code) => {
         last = 'value';
         continue;
       }
+      afterDot = char === '.';
       index += 1;
       last = 'operator';
     }
@@ -244,15 +250,26 @@ export const adjustMappings = (mappings, replacements, code) => {
   for (let index = 0; index < code.length; index += 1) {
     if (code[index] === '\n') lineStarts.push(index + 1);
   }
+  const lineOf = (position) => {
+    let line = lineStarts.length - 1;
+    while (line > 0 && lineStarts[line] > position) line -= 1;
+    return line;
+  };
   const byLine = new Map();
   for (const replacement of replacements) {
-    let line = lineStarts.length - 1;
-    while (line > 0 && lineStarts[line] > replacement.start) line -= 1;
-    const column = replacement.start - lineStarts[line];
-    const delta = replacement.replacement.length - (replacement.end - replacement.start);
-    const entries = byLine.get(line) ?? [];
-    entries.push({ column, delta });
-    byLine.set(line, entries);
+    const originalLines = code.slice(replacement.start, replacement.end).split('\n');
+    const replacementLines = replacement.replacement.split('\n');
+    const startLine = lineOf(replacement.start);
+    const count = Math.max(originalLines.length, replacementLines.length);
+    for (let index = 0; index < count; index += 1) {
+      const delta = (replacementLines[index]?.length ?? 0) - (originalLines[index]?.length ?? 0);
+      if (delta === 0) continue;
+      const line = startLine + index;
+      const column = index === 0 ? replacement.start - lineStarts[startLine] : 0;
+      const entries = byLine.get(line) ?? [];
+      entries.push({ column, delta });
+      byLine.set(line, entries);
+    }
   }
   return mappings.split(';').map((segmentLine, index) => {
     const entries = byLine.get(index);

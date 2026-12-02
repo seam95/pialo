@@ -33,9 +33,17 @@ const buildSpriteIndex = (content: string): SpriteIndex => {
 };
 
 let spriteIndexPromise: Promise<SpriteIndex | null> | null = null;
-const mountedSymbols = new Set<string>();
+const mountedByRoot = new WeakMap<HTMLElement, { symbols: Set<string>; paintServers: Set<string> }>();
 const requestedSymbols = new Set<string>();
-const mountedPaintServers = new Set<string>();
+
+const mountedState = (root: HTMLElement) => {
+  let state = mountedByRoot.get(root);
+  if (!state) {
+    state = { symbols: new Set(), paintServers: new Set() };
+    mountedByRoot.set(root, state);
+  }
+  return state;
+};
 
 const loadSpriteIndex = (): Promise<SpriteIndex | null> => {
   if (!hasDocument()) return Promise.resolve(null);
@@ -82,7 +90,8 @@ const childSvg = (root: HTMLElement, marker: string): Element => {
 };
 
 const mountPaintServer = (index: SpriteIndex, root: HTMLElement, id: string): void => {
-  if (mountedPaintServers.has(id)) return;
+  const mounted = mountedState(root);
+  if (mounted.paintServers.has(id)) return;
   const markup = index.paintServers.get(id);
   if (!markup) return;
   const element = parseSvgElement(markup);
@@ -94,14 +103,15 @@ const mountPaintServer = (index: SpriteIndex, root: HTMLElement, id: string): vo
     svg.appendChild(defs);
   }
   defs.appendChild(element);
-  mountedPaintServers.add(id);
+  mounted.paintServers.add(id);
 };
 
 const mountSymbol = (index: SpriteIndex, root: HTMLElement, iconId: string): void => {
-  if (mountedSymbols.has(iconId)) return;
+  const mounted = mountedState(root);
+  if (mounted.symbols.has(iconId)) return;
   const markup = index.symbols.get(iconId);
   if (!markup) return;
-  mountedSymbols.add(iconId);
+  mounted.symbols.add(iconId);
   for (const use of markup.matchAll(/<use[^>]*(?:xlink:)?href="#([^"]+)"/g)) mountSymbol(index, root, use[1]);
   for (const reference of markup.matchAll(/url\(#([^)]+)\)/g)) mountPaintServer(index, root, reference[1]);
   const element = parseSvgElement(markup);
@@ -109,7 +119,10 @@ const mountSymbol = (index: SpriteIndex, root: HTMLElement, iconId: string): voi
 };
 
 export const ensureFileTypeSymbol = async (iconId: string): Promise<void> => {
-  if (!hasDocument() || !iconId || mountedSymbols.has(iconId) || requestedSymbols.has(iconId)) return;
+  if (!hasDocument() || !iconId) return;
+  const existing = document.getElementById(FILE_TYPE_SPRITE_ROOT_ID);
+  if (existing && mountedState(existing).symbols.has(iconId)) return;
+  if (requestedSymbols.has(iconId)) return;
   requestedSymbols.add(iconId);
   const index = await loadSpriteIndex();
   if (!index || !hasDocument()) {

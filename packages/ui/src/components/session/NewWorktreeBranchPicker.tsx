@@ -107,7 +107,7 @@ export function NewWorktreeBranchPicker({
     }, { root, rootMargin: '200px' });
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [hasMore, isMobile, totalBranches]);
+  }, [hasMore, isMobile, renderLimit, totalBranches]);
 
   React.useEffect(() => {
     if (!open) return;

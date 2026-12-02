@@ -8,12 +8,15 @@ const DEFAULT_MIN_SLACK_BYTES = 16 * 1024 * 1024;
 
 export const takeGc = () => {
   v8.setFlagsFromString('--expose-gc');
+  let gc = null;
   try {
-    const gc = vm.runInNewContext('gc');
-    if (typeof gc === 'function') gc({ flavor: 'last-resort' });
+    gc = vm.runInNewContext('gc');
+  } catch {
+    gc = null;
   } finally {
     v8.setFlagsFromString('--no-expose-gc');
   }
+  if (gc) gc({ flavor: 'last-resort' });
 };
 
 const observeGc = (onGc) => {
@@ -31,7 +34,11 @@ export const createIdleHeapTrim = (options = {}) => {
     minIntervalMs = DEFAULT_MIN_INTERVAL_MS,
     minSlackBytes = DEFAULT_MIN_SLACK_BYTES,
     now = () => performance.now(),
-    schedule = (callback, delayMs) => setTimeout(callback, delayMs),
+    schedule = (callback, delayMs) => {
+      const handle = setTimeout(callback, delayMs);
+      handle.unref?.();
+      return handle;
+    },
     cancel = (handle) => clearTimeout(handle),
     collect = takeGc,
     memoryUsage = () => process.memoryUsage(),

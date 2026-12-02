@@ -3,14 +3,32 @@ import type { Session } from '@/lib/pi/model';
 type CachedKey = { plain?: string; withActivityTime?: string };
 
 const keyCache = new WeakMap<Session, CachedKey>();
+const metadataKeys = new WeakMap<object, string>();
+
+const metadataKey = (session: Session): string => {
+  const metadata = session.metadata;
+  if (!metadata || typeof metadata !== 'object') return '';
+  const cached = metadataKeys.get(metadata);
+  if (cached !== undefined) return cached;
+  const pialo = (metadata as { pialo?: unknown }).pialo;
+  let key = '';
+  if (pialo && typeof pialo === 'object') {
+    const { turn: _turn, ...rest } = pialo as Record<string, unknown>;
+    key = Object.keys(rest).length === 0 ? '' : JSON.stringify(rest);
+  }
+  metadataKeys.set(metadata, key);
+  return key;
+};
 
 const buildKey = (session: Session, withActivityTime: boolean): string => [
   session.id,
   session.directory ?? '',
   session.parentID ?? '',
+  session.kind ?? '',
   session.title,
   session.projectID ?? '',
   session.time?.archived ? '1' : '0',
+  metadataKey(session),
   withActivityTime ? String(session.time?.updated ?? '') : '',
 ].join('\u0000');
 

@@ -34,10 +34,6 @@ The transcript is a LegendList (`@legendapp/list`) owned by `useChatTimelineScro
 
 ## Decisions
 
-### Why a panel animation pins the chat width
-
-The transcript's scroll geometry follows the chat column's width. A sidebar or context panel that animates its width reflows that column on every frame, so the transcript re-wraps under a stationary reading position and the list recalculates row heights for each frame. `usePinWidthThroughLayoutAnimation` holds the wrapper at its final width for the animation, so the geometry changes once, in the first frame, and the panel slides over a column that stays put. A width drag releases the pin immediately, because the user is asking for continuous geometry there.
-
 ### Why retired scroll content clears in a microtask and not a frame
 
 A scroll event target can retain an old timeline until Chromium renders again,

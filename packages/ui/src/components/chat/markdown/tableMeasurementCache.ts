@@ -20,11 +20,13 @@ export const recallMeasurement = (
   dir: string,
   surface: string,
   typography: string,
+  font: string,
 ): RememberedMeasurement | null => {
   if (!node) return null;
   const remembered = rememberedMeasurements.get(node);
   if (!remembered) return null;
-  return remembered.dir === dir && remembered.surface === surface && remembered.typography === typography
+  return remembered.dir === dir && remembered.surface === surface
+    && remembered.typography === typography && remembered.font === font
     ? remembered
     : null;
 };

@@ -24,15 +24,16 @@ export const internSessionRecord = (
   const key = `${runtimeKey}\u0000${record.id}`;
   const current = versions.get(key) ?? [];
   const alive: WeakRef<GlobalSessionRecord>[] = [];
+  let matched: GlobalSessionRecord | null = null;
   for (const reference of current) {
     const value = reference.deref();
     if (!value) continue;
-    if (isEqual(value, record)) {
-      alive.push(reference);
-      versions.set(key, alive);
-      return value;
-    }
     alive.push(reference);
+    if (!matched && isEqual(value, record)) matched = value;
+  }
+  if (matched) {
+    versions.set(key, alive);
+    return matched;
   }
   const reference = new WeakRef(record);
   alive.push(reference);

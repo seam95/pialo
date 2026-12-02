@@ -1,3 +1,5 @@
+import { normalizeGitOutputPath } from './output-path.js';
+
 export type RepositoryStatusLayout = {
   repoRoot: string;
   mergeHeadPath: string;
@@ -34,13 +36,12 @@ export const probeStatusLayout = async (
   if (result.exitCode !== 0 && result.exitCode !== 1 && result.exitCode !== 128) return null;
   const lines = result.stdout.split(/\r?\n/).filter((line) => line.length > 0);
   if (lines.length !== 5 && lines.length !== 6) return null;
-  const repoRoot = lines[0];
-  const mergeHeadPath = lines[1];
-  const mergeMsgPath = lines[2];
-  const rebaseMergePath = lines[3];
-  const rebaseApplyPath = lines[4];
+  const repoRoot = normalizeGitOutputPath(lines[0] ?? '');
+  const mergeHeadPath = normalizeGitOutputPath(lines[1] ?? '');
+  const mergeMsgPath = normalizeGitOutputPath(lines[2] ?? '');
+  const rebaseMergePath = normalizeGitOutputPath(lines[3] ?? '');
+  const rebaseApplyPath = normalizeGitOutputPath(lines[4] ?? '');
   const head = lines[5] ?? '';
-  if (!repoRoot || !mergeHeadPath || !mergeMsgPath || !rebaseMergePath || !rebaseApplyPath) return null;
   if (![repoRoot, mergeHeadPath, mergeMsgPath, rebaseMergePath, rebaseApplyPath].every(isAbsolute)) return null;
   const hasHeadCommit = lines.length === 6 && head.length > 0;
   if (hasHeadCommit !== (result.exitCode === 0)) return null;

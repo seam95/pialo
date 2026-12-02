@@ -48,3 +48,15 @@ test('an archived session and a removed session change the structure', () => {
   expect(sidebarStructureKey([archived], false)).not.toBe(sidebarStructureKey([base], false));
   expect(haveSameSidebarStructure([base], [], false)).toBe(false);
 });
+
+test('work and pin metadata changes break the key, the per-turn stamp does not', () => {
+  const base = session('s1');
+  const inWork = session('s1', { metadata: { pialo: { work: { state: 'in-work' } } } });
+  const pinned = session('s1', { metadata: { pialo: { pinned: { list: 'later' } } } });
+  expect(sidebarStructureKey([inWork], false)).not.toBe(sidebarStructureKey([base], false));
+  expect(sidebarStructureKey([pinned], false)).not.toBe(sidebarStructureKey([base], false));
+
+  const turnOne = session('s1', { metadata: { pialo: { turn: 1 } } });
+  const turnTwo = session('s1', { metadata: { pialo: { turn: 2 } } });
+  expect(sidebarStructureKey([turnOne], false)).toBe(sidebarStructureKey([turnTwo], false));
+});

@@ -160,7 +160,7 @@ export function MarkdownTable({ node, className, children, ...props }: React.Com
     if (!view) return;
     const tableStyle = view.getComputedStyle(table);
     const typography = `${tableStyle.getPropertyValue('--font-mono')}|${tableStyle.getPropertyValue('--text-code')}`;
-    const recalled = measured ? null : recallMeasurement(node, dir, surface, typography);
+    const recalled = measured ? null : recallMeasurement(node, dir, surface, typography, tableStyle.font);
     if (recalled) {
       setMeasurement({ ...recalled, node, available: availableWidth(container, view) });
       return;
