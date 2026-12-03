@@ -422,7 +422,7 @@ export const SortableTabsStrip: React.FC<SortableTabsStripProps> = ({
   }, [onReorder]);
 
   const list = (
-    <div className={cn('relative flex h-full min-w-0 flex-1', className)}>
+    <div className={cn('relative flex h-full min-w-0', intrinsicWidth ? 'flex-none' : 'flex-1', className)}>
       {isScrollable && overflow.start ? (
         <div
           className={cn(

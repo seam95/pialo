@@ -63,7 +63,7 @@ function Tabs({ props }: NodeProps) {
         layoutMode="scrollable"
         intrinsicWidth
         pillSize="toolbar"
-        className="h-7 max-w-full flex-none self-start"
+        className="h-7 max-w-full self-start"
       />
       {(current || footer) && (
         <div ref={panel} tabIndex={-1} className="tr-box flex flex-col gap-3 outline-none">
