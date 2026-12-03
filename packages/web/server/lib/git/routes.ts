@@ -15,7 +15,7 @@ import type { JsonValue } from '../shared/json-values.js';
 import type { createManagedSshInventory } from './credentials.js';
 import type { createNetworkOperations } from './network-operations.js';
 import { completeWorktreeCheckoutHydration, type subscribeWorktreeTopologyChanges } from './service.js';
-import type { createWorktreeBootstrapStore } from './worktree-bootstrap-storage.js';
+import type { createWorktreeBootstrapStore } from './worktree-bootstrap-storage.js'; import { registerCommitMessageRoute } from './commit-message-routes.js';
 
 export interface GitRouteDependencies {
   networkOperations?: ReturnType<typeof createNetworkOperations>;
@@ -25,7 +25,7 @@ export interface GitRouteDependencies {
   localGit?: ReturnType<typeof createLocalGitRuntime>;
   emitWorktreeChanged?: Parameters<typeof subscribeWorktreeTopologyChanges>[0];
   disposeDirectoryTree?: (directory: string) => Promise<void>;
-  integrateSessions?: import('./integrate-sessions.js').IntegrateSessionManager | null;
+  integrateSessions?: import('./integrate-sessions.js').IntegrateSessionManager | null; generateCommitMessage?: ((request: { directory: string; model?: { provider: string; id: string } | undefined }) => Promise<string>) | null;
 }
 type InstanceDisposerDependencies = {
   disposeDirectoryTree: (directory: string) => Promise<void>;
@@ -128,7 +128,7 @@ export function registerGitRoutes(app: Application, {
   networkOperations: injectedNetworkOperations, managedSshInventory: injectedSshInventory,
   errorRedactionSecrets = [], worktreeBootstrapStore, localGit, disposeDirectoryTree,
   emitWorktreeChanged,
-  integrateSessions = null,
+  integrateSessions = null, generateCommitMessage = null,
 }: GitRouteDependencies = {}) {
   const instanceDisposer = () => (disposeDirectoryTree
     ? createWorktreeInstanceDisposer({ disposeDirectoryTree })
@@ -1279,7 +1279,7 @@ export function registerGitRoutes(app: Application, {
       res.status(500).json({ error: messageOf(error) || 'Failed to get conflict details' });
     }
   });
-
+  registerCommitMessageRoute(app, generateCommitMessage);
   app.post('/api/git/commit', userAction(async (req, res) => {
     const { commit } = await getGitLibraries();
     try {

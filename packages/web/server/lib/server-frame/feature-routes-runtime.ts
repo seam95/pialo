@@ -26,6 +26,7 @@ import type { createSettingsRuntime } from '../settings/settings-runtime.js';
 import type { createSettingsHelpers } from '../settings/settings-helpers.js';
 import type { createProjectDirectoryRuntime } from '../projects/project-directory-runtime.js';
 import type { createWorktreeBootstrapStore } from '../git/worktree-bootstrap-storage.js';
+import type { CommitMessageRequest } from '../git/commit-message.js';
 
 type FsOptions = Parameters<typeof registerFsRoutes>[1];
 type IconOptions = Parameters<typeof registerProjectIconRoutes>[1];
@@ -70,6 +71,7 @@ interface RouteDependencies
   sessionSearchIndex: Parameters<typeof registerSessionSearchRoutes>[1]['sessionSearchIndex'];
   registerPiImageRoutes?: (app: Application) => void;
   integrateSessions?: import('../git/integrate-sessions.js').IntegrateSessionManager | null;
+  generateCommitMessage?: ((request: CommitMessageRequest) => Promise<string>) | null;
 }
 
 export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependencies) => {
@@ -120,6 +122,7 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       findMessageByToolCall,
       sessionSearchIndex,
       integrateSessions,
+      generateCommitMessage,
     } = routeDependencies;
 
     registerSettingsUtilityRoutes(app, {
@@ -185,6 +188,7 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
     const gitWorktreeCreation = registerGitRoutes(app, {
       worktreeBootstrapStore,
       integrateSessions: integrateSessions ?? null,
+      generateCommitMessage: generateCommitMessage ?? null,
       disposeDirectoryTree,
       emitWorktreeChanged: ({ directories, at }) => {
         const clients = getPialoEventClients();

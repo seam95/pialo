@@ -28,6 +28,7 @@ export const CommitSection: React.FC<CommitSectionProps> = ({
   onCommitMessageChange,
   generatedHighlights,
   onInsertHighlights,
+  onGenerateMessage,
   isGeneratingMessage,
   onCommit,
   commitAction,
@@ -86,6 +87,9 @@ export const CommitSection: React.FC<CommitSectionProps> = ({
               disabled={commitAction !== null}
               hasTouchInput={hasTouchInput}
               isMobile={isMobile}
+              onGenerate={onGenerateMessage}
+              isGenerating={isGeneratingMessage}
+              generateDisabled={!hasStagedFiles || commitAction !== null || hasPendingIndexMutation}
             />
           </div>
 

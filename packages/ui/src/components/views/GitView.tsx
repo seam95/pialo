@@ -42,7 +42,7 @@ import { getSessionWorktreeRepairActions, getMutationBlockingReasons } from '@/s
 import { IntegrateCommitsSection } from './git/IntegrateCommitsSection';
 
 import { GitHeader } from './git/GitHeader';
-import { useGitTransferActions } from './git/useGitTransferActions';
+import { useGitTransferActions } from './git/useGitTransferActions'; import { useGenerateCommitMessage } from './git/useGenerateCommitMessage';
 import { runGitNetworkOperation } from '@/lib/boundGitNetworkOperation';
 import { gitRequestErrorMessage } from './git/gitRequestErrorMessage';
 import { StashesDialog } from './git/StashesDialog';
@@ -533,11 +533,11 @@ export const GitView: React.FC<GitViewProps> = ({ isActive }) => {
   const [movingChangePaths, setMovingChangePaths] = React.useState<Set<string>>(new Set());
   const [isRevertingAll, setIsRevertingAll] = React.useState(false);
   const [integrateRefreshKey, setIntegrateRefreshKey] = React.useState(0);
-  const [isGeneratingMessage] = React.useState(false);
   const [generatedHighlights, setGeneratedHighlights] = React.useState<string[]>(
     initialSnapshot?.generatedHighlights ?? []
   );
   const hasPendingIndexMutation = movingChangePaths.size > 0 || gitIndexMutationQueue.size() > 0 || gitIndexMutationQueue.isRunning();
+  const { isGenerating: isGeneratingMessage, generate: generateCommitMessage } = useGenerateCommitMessage({ directory: gitDirectory ?? null, git, onGenerated: setCommitMessage });
 
   const repoRootForIntegrate = authoritativeProjectRoot || worktreeMetadata?.projectDirectory || null;
   const sourceBranchForIntegrate = status?.current || null;
@@ -2007,7 +2007,7 @@ export const GitView: React.FC<GitViewProps> = ({ isActive }) => {
                         onCommitMessageChange={setCommitMessage}
                         generatedHighlights={generatedHighlights}
                         onInsertHighlights={handleInsertHighlights}
-                        onGenerateMessage={() => undefined}
+                        onGenerateMessage={() => void generateCommitMessage()}
                         isGeneratingMessage={isGeneratingMessage}
                         onCommit={() => handleCommit()}
                         commitAction={commitAction}

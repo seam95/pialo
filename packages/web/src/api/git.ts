@@ -1,5 +1,6 @@
 import * as gitApiHttp from '@pialo/ui/lib/gitApiHttp';
 import { managedSshCredentials } from './managed-ssh';
+import { generateCommitMessage as generateCommitMessageHttp } from '@pialo/ui/lib/gitCommitMessageHttp';
 import type {
   GitAPI,
   CreateGitCommitOptions,
@@ -38,6 +39,9 @@ export const createWebGitAPI = (): GitAPI => ({
   canonicalizeWorktreeState: gitApiHttp.canonicalizeWorktreeState,
   createGitCommit(directory: string, message: string, options?: CreateGitCommitOptions) {
     return gitApiHttp.createGitCommit(directory, message, options);
+  },
+  generateCommitMessage(directory: string, request?: { model?: { provider: string; id: string } }) {
+    return generateCommitMessageHttp(directory, request);
   },
   planNetworkOperation: gitApiHttp.planNetworkOperation,
   getNetworkContext: gitApiHttp.getNetworkContext,

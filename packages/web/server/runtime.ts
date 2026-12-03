@@ -64,7 +64,7 @@ import { createSettingsRuntime } from './lib/settings/settings-runtime.js';
 import { createBootstrapRuntime } from './lib/server-frame/bootstrap-runtime.js';
 import { readPiModelCatalog as readHostModelCatalog } from './lib/pi/model-catalog.js';
 import { createProjectConfigRuntime } from './lib/projects/project-config.js';
-import { configureGitEnvironment, resolveGitBinary, resolvePrimaryWorktreeRoot } from './lib/git/service.js';
+import { configureGitEnvironment, resolveGitBinary, resolvePrimaryWorktreeRoot } from './lib/git/service.js'; import { createHostCommitMessageGenerator } from './lib/git/commit-message-runtime.js';
 import { createEnvironmentStore } from './lib/environment/store.js';
 import { createEnvironmentRuntime } from './lib/environment/runtime.js';
 import { providedLoginShellEnvSnapshot } from './lib/environment/login-shell-env.js';
@@ -1156,7 +1156,7 @@ async function main(options: WebUiServerOptions = {}) {
     readSettingsFromDiskMigrated,
     persistSettings,
     persistResolvedSettings: (...args) => settingsRuntime.persistResolvedSettings(...args),
-    integrateSessions: piHost ? piHost.sessionManager : null,
+    integrateSessions: piHost ? piHost.sessionManager : null, generateCommitMessage: createHostCommitMessageGenerator(() => piHost),
     takeSetAsideSettingsFiles: () => settingsRuntime.takeSetAsideSettingsFiles(),
     sanitizeProjects: sanitizeProjectList,
     buildAugmentedPath,
