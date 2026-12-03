@@ -8,7 +8,6 @@ import { linearPanelI18n } from './linear-panel.i18n';
 import { routingI18n } from './routing.i18n';
 import { pluginPanelI18n } from './plugin-panel.i18n';
 import { surfacePanelI18n } from './surface-panel.i18n';
-import { contextZoneTabsI18n } from './context-zone-tabs.i18n';
 import { fileArtifactsI18n } from './file-artifacts.i18n';
 import { fileContentSearchI18n } from './file-content-search.i18n';
 import { fileEditorAidsI18n } from './file-editor-aids.i18n';
@@ -202,7 +201,6 @@ export const dict = {
   ...routingI18n.en,
   ...pluginPanelI18n.en,
   ...surfacePanelI18n.en,
-  ...contextZoneTabsI18n.en,
   ...fileArtifactsI18n.en,
   ...fileContentSearchI18n.en,
   ...fileEditorAidsI18n.en,

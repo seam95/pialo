@@ -13,7 +13,6 @@ export const createInitialUIState = (): Pick<UIStore,
   | 'sidebarWidth'
   | 'contextPanelByDirectory'
   | 'contextPanelOwnerKey'
-  | 'emptyContextZones'
   | 'contextRailOrder'
   | 'contextRailHiddenSurfaces'
   | 'mobileWorkspaceTabOrder'
@@ -152,7 +151,6 @@ export const createInitialUIState = (): Pick<UIStore,
   sidebarWidth: LEFT_SIDEBAR_DEFAULT_WIDTH,
   contextPanelByDirectory: {},
   contextPanelOwnerKey: null,
-  emptyContextZones: {},
   contextRailOrder: [],
   contextRailHiddenSurfaces: [],
   mobileWorkspaceTabOrder: [],

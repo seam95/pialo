@@ -429,7 +429,7 @@ export const GitHeader: React.FC<GitHeaderProps> = ({
   }
 
   return (
-    <header className="@container/git-header border-b border-edge-muted px-3 py-2 bg-transparent">
+    <header className="@container/git-header px-3 py-2 bg-transparent">
       <div className="flex items-center justify-between gap-2 min-w-0">
         {branchControls}
         <div className="flex shrink-0 items-center gap-1">
@@ -438,7 +438,7 @@ export const GitHeader: React.FC<GitHeaderProps> = ({
         </div>
       </div>
 
-      <div className="mt-1.5 flex h-8 min-w-0 items-center gap-2">
+      <div className="mt-3 flex h-8 min-w-0 items-center gap-2">
         <div className="min-w-0 flex-1" />
         {upstreamStatusPill ? (
           <div className="min-w-0 shrink">{upstreamStatusPill}</div>

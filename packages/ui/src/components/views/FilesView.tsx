@@ -46,15 +46,7 @@ import { renderFileViewer } from './files/view/renderFileViewer';
 import { renderFileTreePanel } from './files/view/renderFileTreePanel';
 import { renderFullscreenFileViewer } from './files/view/renderFullscreenFileViewer';
 
-export const FilesView: React.FC<FilesViewProps> = ({
-  mode = 'full',
-  visible = true,
-  showEditorTabs,
-  openFilePaths,
-  selectedFilePath,
-  onSelectFile,
-  onCloseFile,
-}) => {
+export const FilesView: React.FC<FilesViewProps> = ({ mode = 'full', visible = true, onCloseFile }) => {
   const { t } = useI18n();
   const { files, runtime, git } = useRuntimeAPIs();
   const { isMobile, isTablet, screenWidth } = useDeviceInfo();
@@ -62,8 +54,8 @@ export const FilesView: React.FC<FilesViewProps> = ({
   const alwaysShowActions = isMobile || isTablet;
   const themes = useFileThemes();
   const scope = useFileScope({ isMobile, mode, visible });
-  const layout = useFileLayout({ isMobile, mode, showEditorTabs });
-  const tabs = useFileTabs({ scope, openFilePaths, selectedFilePath });
+  const layout = useFileLayout({ isMobile, mode });
+  const tabs = useFileTabs({ scope });
   const viewModes = useFileViewModes();
   const fileDocument = useFileDocument({ scope });
   const draft = useFileDraft();
@@ -87,7 +79,7 @@ export const FilesView: React.FC<FilesViewProps> = ({
   });
   const fileOpening = useFileOpening({
     canvasState, closeState, diagram, draft, fileDirectory, fileDocument, fileSaving, layout, scope, search, tabs,
-    viewModes, isMobile, runtime, t, visible, onSelectFile,
+    viewModes, isMobile, runtime, t, visible,
   });
   const fileFreshness = useFileFreshness({ diagram, draft, fileDocument, fileSaving, scope, tabs, t, visible });
   const fileClosing = useFileClosing({

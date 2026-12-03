@@ -148,17 +148,7 @@ export const carrySurfaceToZone = <P extends ZonedPanel>(
   const surfaceWasShown = source.isOpen && sourceTab?.mode === mode;
   let next = panel;
   if (surfaceWasShown && sourceTab) {
-    const remainingFrom = tabsInZone(panel.tabs, placementAfter, from);
-    const fallbackTab = remainingFrom.length > 0
-      ? remainingFrom.reduce((best, tab) => (tab.touchedAt >= best.touchedAt ? tab : best))
-      : null;
-    next = withZoneView(
-      next,
-      from,
-      fallbackTab
-        ? { isOpen: true, expanded: false, activeTabId: fallbackTab.id }
-        : { isOpen: false, expanded: false, activeTabId: null },
-    );
+    next = withZoneView(next, from, { isOpen: false, expanded: false });
     next = withZoneView(next, to, { isOpen: true, expanded: false, activeTabId: sourceTab.id });
   }
   return settleZones(next, placementAfter);

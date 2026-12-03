@@ -52,25 +52,13 @@ describe('workspace zones', () => {
     expect(settleZones(state, {}).zones.left).toEqual(CLOSED_ZONE_VIEW);
   });
 
-  test('a surface on screen takes its zone along, keeps the source open on its remaining tab, and closes when empty', () => {
+  test('a surface on screen takes its zone along, and the zone it left closes', () => {
     const state = panel({ isOpen: true, expanded: true, activeTabId: 'file:a' });
     const moved = carrySurfaceToZone(state, 'file', 'right', 'left', { file: 'left' });
 
     expect(moved.zones.left).toEqual({ isOpen: true, expanded: false, activeTabId: 'file:a' });
-    expect(moved.isOpen).toBe(true);
+    expect(moved.isOpen).toBe(false);
     expect(moved.expanded).toBe(false);
-    expect(moved.activeTabId).toBe('terminal');
-
-    const onlyFile = panel({
-      tabs: [tab('file:a', 'file', 3)],
-      isOpen: true,
-      expanded: true,
-      activeTabId: 'file:a',
-    });
-    const movedAlone = carrySurfaceToZone(onlyFile, 'file', 'right', 'left', { file: 'left' });
-    expect(movedAlone.zones.left).toEqual({ isOpen: true, expanded: false, activeTabId: 'file:a' });
-    expect(movedAlone.isOpen).toBe(false);
-    expect(movedAlone.expanded).toBe(false);
   });
 
   test('a surface off screen moves without opening anything', () => {

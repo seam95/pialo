@@ -24,7 +24,7 @@ import { type useFileTabs } from './useFileTabs';
 import { useRuntimeAPIs } from '@/hooks/useRuntimeAPIs';
 import { useI18n } from '@/lib/i18n';
 
-export function useFileOpening({ canvasState, closeState, diagram, draft, fileDirectory, fileDocument, fileSaving, layout, scope, search, tabs, viewModes, isMobile, runtime, t, visible, onSelectFile }: {
+export function useFileOpening({ canvasState, closeState, diagram, draft, fileDirectory, fileDocument, fileSaving, layout, scope, search, tabs, viewModes, isMobile, runtime, t, visible }: {
   canvasState: Pick<ReturnType<typeof useFileCanvasState>, 'setCanvasDirty'>;
   closeState: Pick<ReturnType<typeof useFileCloseState>, 'pendingSelectFileRef' | 'setConfirmDiscardOpen' | 'skipDirtyOnceRef'>;
   diagram: Pick<ReturnType<typeof useFileDiagram>, 'diagramSavedXmlRef' | 'diagramXmlRef'>;
@@ -35,13 +35,12 @@ export function useFileOpening({ canvasState, closeState, diagram, draft, fileDi
   layout: Pick<ReturnType<typeof useFileLayout>, 'setShowMobilePageContent'>;
   scope: Pick<ReturnType<typeof useFileScope>, 'fileScopeRef' | 'root' | 'treeActive'>;
   search: Pick<ReturnType<typeof useFileSearch>, 'searchQuery' | 'setSearchQuery'>;
-  tabs: Pick<ReturnType<typeof useFileTabs>, 'expandPaths' | 'selectedFile' | 'selectedFilePathRef' | 'setSelectedPath'>;
+  tabs: Pick<ReturnType<typeof useFileTabs>, 'expandPaths' | 'selectedFile' | 'setSelectedPath'>;
   viewModes: Pick<ReturnType<typeof useFileViewModes>, 'drawioViewModeByPathRef' | 'htmlViewModeByPathRef' | 'mdViewModeByPathRef' | 'mermaidViewModeByPathRef' | 'setTextViewMode' | 'svgViewModeByPathRef' | 'tableViewModeByPathRef' | 'textViewModeByPathRef'>;
   isMobile: boolean;
   runtime: ReturnType<typeof useRuntimeAPIs>['runtime'];
   t: ReturnType<typeof useI18n>['t'];
   visible: boolean;
-  onSelectFile?: (path: string) => void;
 }) {
   const { setCanvasDirty } = canvasState;
   const { pendingSelectFileRef, setConfirmDiscardOpen, skipDirtyOnceRef } = closeState;
@@ -53,7 +52,7 @@ export function useFileOpening({ canvasState, closeState, diagram, draft, fileDi
   const { setShowMobilePageContent } = layout;
   const { fileScopeRef, root, treeActive } = scope;
   const { searchQuery, setSearchQuery } = search;
-  const { expandPaths, selectedFile, selectedFilePathRef, setSelectedPath } = tabs;
+  const { expandPaths, selectedFile, setSelectedPath } = tabs;
   const { drawioViewModeByPathRef, htmlViewModeByPathRef, mdViewModeByPathRef, mermaidViewModeByPathRef, setTextViewMode, svgViewModeByPathRef, tableViewModeByPathRef, textViewModeByPathRef } = viewModes;
 
   const loadSelectedFile = React.useCallback(async (node: FileNode) => {
@@ -64,7 +63,7 @@ export function useFileOpening({ canvasState, closeState, diagram, draft, fileDi
     const isCurrentLoad = () => {
       if (!root || getRuntimeKey() !== requestRuntime || fileScopeRef.current !== requestScope) return false;
       const rootState = useFilesViewTabsStore.getState().byRoot[root];
-      const currentPath = selectedFilePathRef.current || rootState?.selectedPath || rootState?.openPaths[0] || null;
+      const currentPath = rootState?.selectedPath ?? rootState?.openPaths[0] ?? null;
       return activeFileLoadIdRef.current === loadId && currentPath === node.path;
     };
 
@@ -256,7 +255,6 @@ export function useFileOpening({ canvasState, closeState, diagram, draft, fileDi
       setSelectedPath(root, node.path);
       void ensurePathVisible(node.path, false);
     }
-    onSelectFile?.(node.path);
 
     setFileError(null);
     setDesktopImageSrc('');
@@ -269,7 +267,7 @@ export function useFileOpening({ canvasState, closeState, diagram, draft, fileDi
     if (isMobile) {
       setShowMobilePageContent(true);
     }
-  }, [ensurePathVisible, isDirty, isMobile, onSelectFile, root, setSelectedPath]);
+  }, [ensurePathVisible, isDirty, isMobile, root, setSelectedPath]);
 
   React.useEffect(() => {
     if (!selectedFile?.path) {

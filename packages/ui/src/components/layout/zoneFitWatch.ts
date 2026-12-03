@@ -15,18 +15,15 @@ type ZoneFitWatch = {
 export const watchZoneFit = ({ directoryKey, folded, readRowWidth }: ZoneFitWatch): (() => void) => {
   const sidesShown = (state: UIState) => {
     const panel = state.contextPanelByDirectory[directoryKey];
-    const emptyZones = state.emptyContextZones[directoryKey];
-    const hasTab = (side: Side) => Boolean(panel && resolveZoneActiveTab(panel, state.contextSurfaceZones, side));
     return {
-      left: isZoneShown(panel, state.contextSurfaceZones, 'left') || (!hasTab('left') && Boolean(emptyZones?.left)),
-      right: isZoneShown(panel, state.contextSurfaceZones, 'right') || (!hasTab('right') && Boolean(emptyZones?.right)),
+      left: isZoneShown(panel, state.contextSurfaceZones, 'left'),
+      right: isZoneShown(panel, state.contextSurfaceZones, 'right'),
     };
   };
   const shownWidth = (state: UIState, side: Side, shown: boolean): number => {
-    if (!shown) return 0;
     const panel = state.contextPanelByDirectory[directoryKey];
-    const tab = panel ? resolveZoneActiveTab(panel, state.contextSurfaceZones, side) : null;
-    if (!tab && !state.emptyContextZones[directoryKey]?.[side]) return 0;
+    const tab = shown && panel ? resolveZoneActiveTab(panel, state.contextSurfaceZones, side) : null;
+    if (!tab) return 0;
     return state.contextZoneSizes[side] ?? CONTEXT_ZONE_DEFAULT_WIDTH;
   };
   const anyZoneExpanded = (state: UIState): boolean => {
@@ -78,8 +75,7 @@ export const watchZoneFit = ({ directoryKey, folded, readRowWidth }: ZoneFitWatc
       opening,
     });
     if (plan.displace) {
-      const panel = state.contextPanelByDirectory[directoryKey];
-      const tabId = panel ? getZoneView(panel, plan.displace).activeTabId : null;
+      const tabId = getZoneView(state.contextPanelByDirectory[directoryKey], plan.displace).activeTabId;
       if (tabId) displaced = { side: plan.displace, by: opening, tabId };
     }
     if (plan.collapseSidebar) {

@@ -7,11 +7,17 @@ frames, file tree, project-action controls and extension hosts. The tab store,
 its scopes and seeding belong to `stores/DOCUMENTATION.md`
 (`useSessionTabsStore`); surface implementations own their content and editors.
 
-## Context panel zone tabs and tool launcher
+## Context panel file tab menu
 
-`HeaderZoneControls` toggles workspace zones (`right`, `bottom`, and `left` when populated) from the top-right header bar without a fixed vertical rail. Each zone renders a single unified `SortableTabsStrip` mixing all open tools in that zone alongside a `+` `ContextPanelToolPicker`, an optional inline `ContextPanelEmptyLauncher` when opened with no tabs, a quick move-between-zones button (`bottom` / `right`), and a collapse button that hides the zone while keeping its open tabs alive.
+The menu of a file tab in `ContextPanel.tsx` acts on the right-clicked tab,
+including when it is inactive. Copy relative path uses the current project
+directory (`contextPanelPaths.ts`, which also labels same-named tabs); reveal
+shows only where the file tree offers it (`files.revealPath` outside a browser
+client).
 
-All open `file` tabs in a zone collapse into one outer `Files` workspace tab, while `FilesView` mounts in `editor-only` mode with `showEditorTabs` enabled so open files render their own internal tab row inside the `Files` body; closing the outer `Files` tab clears the file workspace via `closeContextFileSurface`. `TerminalView` hides its nested tab strip (`hideTabsStrip`) inside the panel header and surfaces each terminal tab from `useTerminalStore` directly on the zone's unified tab strip. `Context`, `Git`, and `Diff` render their own toolbars inline below the unified tab strip (`ContextPanelHeaderSlotProvider` is used only by `TerminalView` for its trailing action buttons).
+## Context panel file tabs
+
+`ContextPanel` owns the open-file strip in each workspace zone. Its editor mounts `FilesView` in editor-only mode, which omits that view's own tab row. The file strip enables `SortableTabsStrip`'s `scrollWithWheel` option, so a regular vertical mouse wheel reaches tabs past either edge without changing the open file or showing a scrollbar. Other context panel tab modes keep their existing wheel behavior.
 
 ## Context panel session tabs
 
@@ -262,14 +268,6 @@ so it survives the sidebar closing and reopening. A folder change remounts the t
   use modal sheets and close through user dismissal or an overlaid host dialog.
 
 ## Decisions
-
-### Why unified zone tabs and header toggles rather than a fixed rail
-
-A fixed 44 px icon rail permanently reduced chat width and locked the panel header to whichever single tool mode was active. Moving zone toggles to `HeaderZoneControls` and mixing open tools in one `SortableTabsStrip` with a `+` picker and empty launcher reclaims horizontal space and lets users switch across tools or split tools between `right` and `bottom` without leaving the panel.
-
-### Why one outer Files tab and flattened terminal tabs
-
-Opening many files would crowd out `Git`, `Diff`, and `Terminal` on the outer zone strip, so files stay grouped under one `Files` workspace tab with their own internal tab row inside `FilesView`. Terminals are fewer and often run side-by-side tasks, so `TerminalView` hides its nested strip (`hideTabsStrip`) and exposes each terminal tab directly on the zone strip to avoid two stacked tab rows.
 
 ### Why one 180 ms animation and not a separate panel duration
 

@@ -1,8 +1,6 @@
 import React from 'react';
 import { normalizeContextPanelDirectoryKey, useUIStore } from '@/stores/useUIStore';
 import { useEffectiveDirectory } from '@/hooks/useEffectiveDirectory';
-import { useContextPanelSessionScope } from '@/hooks/useContextPanelSession';
-import { resolveVisibleZoneActiveTab } from '@/stores/ui/contextPanelSession';
 import { sidebarPendingWidth } from '@/components/layout/sidebarPendingWidth';
 import {
   CONTEXT_ZONE_DEFAULT_WIDTH,
@@ -46,18 +44,14 @@ export const useWorkStatusVisibility = ({ isMobile }: Options): Result => {
     [effectiveDirectory],
   );
 
-  const { ownerKey, ownerSessionId } = useContextPanelSessionScope();
   const contextPanelOpen = useUIStore(
     React.useCallback(
-      (state) => {
-        const panel = directoryKey ? state.contextPanelByDirectory[directoryKey] : undefined;
-        if (isZoneShown(panel, state.contextSurfaceZones, 'right')) return true;
-        const hasRightTab = panel
-          ? resolveVisibleZoneActiveTab(panel, state.contextSurfaceZones, 'right', ownerSessionId, ownerKey) !== null
-          : false;
-        return Boolean(directoryKey && !hasRightTab && state.emptyContextZones[directoryKey]?.right);
-      },
-      [directoryKey, ownerKey, ownerSessionId],
+      (state) => isZoneShown(
+        directoryKey ? state.contextPanelByDirectory[directoryKey] : undefined,
+        state.contextSurfaceZones,
+        'right',
+      ),
+      [directoryKey],
     ),
   );
 

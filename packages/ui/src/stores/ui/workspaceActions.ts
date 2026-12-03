@@ -1,21 +1,11 @@
 import { shownMobileWorkspaceTabs, storedMobileWorkspaceTabOrder } from '@/lib/mobileWorkspaceTabs';
-import {
-  carrySurfaceToZone,
-  CLOSED_ZONE_VIEW,
-  CONTEXT_ZONES,
-  getZoneView,
-  resolveZoneActiveTabId,
-  shownContextModes,
-  withZoneView,
-  zoneOfMode,
-} from '@/lib/workspace/zones';
+import { carrySurfaceToZone, getZoneView, withZoneView, zoneOfMode, CONTEXT_ZONES } from '@/lib/workspace/zones';
 import type { ContextZonePlacement } from '@/lib/workspace/zones';
 import { sanitizeWorkStatusSectionOrder } from '@/components/chat/work-status/sections';
 import { clampContextEditorTreeWidth } from './preferences';
 import type { ContextPanelDirectoryState, UIStoreSlice } from './types';
-import { filterContextPanelTabsForOwner, normalizeDirectoryPath, clampContextZoneSize } from './contextTabs';
-import { contextPanelOwnerSessionScope } from './contextPanelSession';
-import { touchContextPanelState, clampContextPanelRoots, setEmptyContextZone } from './contextPanelState';
+import { normalizeDirectoryPath, clampContextZoneSize } from './contextTabs';
+import { touchContextPanelState, clampContextPanelRoots } from './contextPanelState';
 
 export const createWorkspaceActions: UIStoreSlice<
   | 'toggleSidebar'
@@ -28,7 +18,6 @@ export const createWorkspaceActions: UIStoreSlice<
   | 'setContextEditorTreeWidth'
   | 'closeContextPanel'
   | 'closeContextZone'
-  | 'toggleContextZone'
   | 'toggleContextPanelExpanded'
   | 'setContextZoneSize'
   | 'setContextZoneExpandedChatSize'
@@ -103,14 +92,9 @@ export const createWorkspaceActions: UIStoreSlice<
     }
 
     set((state) => {
-      const emptyContextZones = setEmptyContextZone(state.emptyContextZones, normalizedDirectory, zone, false);
       const prev = state.contextPanelByDirectory[normalizedDirectory];
-      if ((!prev || !getZoneView(prev, zone).isOpen) && emptyContextZones === state.emptyContextZones) {
-        return state;
-      }
-
       if (!prev || !getZoneView(prev, zone).isOpen) {
-        return { emptyContextZones };
+        return state;
       }
 
       const byDirectory = {
@@ -118,62 +102,8 @@ export const createWorkspaceActions: UIStoreSlice<
         [normalizedDirectory]: withZoneView(touchContextPanelState(prev, state.contextSurfaceZones), zone, { isOpen: false }),
       };
 
-      return {
-        emptyContextZones,
-        contextPanelByDirectory: clampContextPanelRoots(byDirectory, 20),
-      };
+      return { contextPanelByDirectory: clampContextPanelRoots(byDirectory, 20) };
     });
-  },
-
-  toggleContextZone: (directory, zone) => {
-    const normalizedDirectory = normalizeDirectoryPath((directory || '').trim());
-    if (!normalizedDirectory) {
-      return;
-    }
-
-    const state = get();
-    const placement = state.contextSurfaceZones;
-    const panelState = state.contextPanelByDirectory[normalizedDirectory];
-    const ownerScope = contextPanelOwnerSessionScope();
-    const visibleTabs = filterContextPanelTabsForOwner(
-      panelState?.tabs ?? [],
-      ownerScope.ownerSessionId,
-      ownerScope.ownerKey,
-    );
-    const zoneTabs = visibleTabs.filter((tab) => zoneOfMode(placement, tab.mode) === zone);
-    const zoneView = panelState ? getZoneView(panelState, zone) : CLOSED_ZONE_VIEW;
-    const currentlyOpen = Boolean(
-      (zoneView.isOpen && zoneTabs.length > 0)
-      || (zoneTabs.length === 0 && state.emptyContextZones[normalizedDirectory]?.[zone]),
-    );
-
-    if (currentlyOpen) {
-      state.closeContextZone(normalizedDirectory, zone);
-      return;
-    }
-
-    if (zoneTabs.length > 0) {
-      const targetId = resolveZoneActiveTabId(zoneTabs, placement, zone, zoneView.activeTabId);
-      if (targetId) {
-        state.setActiveContextPanelTab(normalizedDirectory, targetId);
-        return;
-      }
-    }
-
-    if (zone === 'bottom') {
-      const shownElsewhere = shownContextModes(
-        panelState ? { ...panelState, tabs: visibleTabs } : undefined,
-        placement,
-      ).has('terminal') && zoneOfMode(placement, 'terminal') !== 'bottom';
-      if (!shownElsewhere) {
-        state.openToolInZone(normalizedDirectory, 'terminal', 'bottom');
-        return;
-      }
-    }
-
-    set((current) => ({
-      emptyContextZones: setEmptyContextZone(current.emptyContextZones, normalizedDirectory, zone, true),
-    }));
   },
 
   toggleContextPanelExpanded: (directory, zone = 'right') => {
@@ -222,21 +152,12 @@ export const createWorkspaceActions: UIStoreSlice<
         placement[mode] = zone;
       }
 
-      let emptyContextZones = state.emptyContextZones;
       const byDirectory: Record<string, ContextPanelDirectoryState> = {};
       for (const [directory, panel] of Object.entries(state.contextPanelByDirectory)) {
-        const carried = carrySurfaceToZone(panel, mode, from, zone, placement);
-        byDirectory[directory] = carried;
-        if (getZoneView(carried, zone).isOpen) {
-          emptyContextZones = setEmptyContextZone(emptyContextZones, directory, zone, false);
-        }
+        byDirectory[directory] = carrySurfaceToZone(panel, mode, from, zone, placement);
       }
 
-      return {
-        contextSurfaceZones: placement,
-        contextPanelByDirectory: byDirectory,
-        emptyContextZones,
-      };
+      return { contextSurfaceZones: placement, contextPanelByDirectory: byDirectory };
     });
   },
 

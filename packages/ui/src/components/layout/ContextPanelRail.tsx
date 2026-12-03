@@ -1,0 +1,445 @@
+import React from 'react';
+import { ScrollShadow, ScrollShadowBands } from '@/components/ui/ScrollShadow';
+import { TooltipLabelWithShortcut } from '@/components/ui/action-toolbar';
+import {
+  DndContext,
+  MouseSensor,
+  TouchSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type CollisionDetection,
+  type DragEndEvent,
+  type DragStartEvent,
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  arrayMove,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+
+import { Icon } from '@/components/icon/Icon';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useContextPanelVisibleTabs } from '@/hooks/useContextPanelSession';
+import { useEffectiveDirectory } from '@/hooks/useEffectiveDirectory';
+import { getInlineStartSide, useI18n } from '@/lib/i18n';
+import { contextSurfaceGroup, visibleContextRailSurfaces, type ContextSurfaceDescriptor } from '@/lib/surfaces/registry';
+import {
+  formatShortcutForDisplay,
+  getEffectiveShortcutCombo,
+  getEffectiveShortcutPrefix,
+  isShortcutPrefixHeld,
+  UNASSIGNED_SHORTCUT,
+} from '@/lib/shortcuts';
+import { cn } from '@/lib/utils';
+import { useEffectiveGitDirectory, useGitStatus, useGitStore } from '@/stores/useGitStore';
+import { useRuntimeAPIs } from '@/hooks/useRuntimeAPIs';
+import { runBackgroundNetworkTask } from '@/lib/background-network';
+import { normalizePath } from '@/lib/pathNormalization';
+import { sessionEvents } from '@/lib/sessionEvents';
+import { normalizeContextPanelDirectoryKey, useUIStore } from '@/stores/useUIStore';
+import { useSubagentList } from '@/hooks/useSubagentList';
+import { useSessionUIStore } from '@/sync/session-ui-store';
+import { useSessionMessageRecords } from '@/sync/sync-context';
+import { shownContextModes, zoneOfMode } from '@/lib/workspace/zones';
+import { ContextRailSurfacesDialog } from './ContextRailSurfacesDialog';
+import { ContextRailTooltipDetails } from './ContextRailUsage';
+import { ZoneMoveMenuItems } from './ZoneMoveMenuItems';
+import { startZoneDragGesture, type ZoneDragGesture } from './zoneDrag';
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu';
+
+const RAIL_TOOLTIP_DELAY_MS = 150;
+const RAIL_SCROLL_FADE_PX = 24;
+const RAIL_NUMBER_HOLD_DELAY_MS = 500;
+
+type RailItemProps = {
+  surface: ContextSurfaceDescriptor;
+  isActive: boolean;
+  showActivityDot: boolean;
+  label: string;
+  description: string;
+  badgeCount?: number | null;
+  badgeAriaLabel?: string | null;
+  badgeDescription?: string | null;
+  orderNumber?: number | null;
+  showOrderNumber?: boolean;
+  tooltipSide: 'left' | 'right';
+  onSelect: (surface: ContextSurfaceDescriptor) => void;
+};
+
+
+const ContextPanelRailItem = React.memo(function ContextPanelRailItem({
+  surface,
+  isActive,
+  showActivityDot,
+  label,
+  description,
+  badgeCount,
+  badgeAriaLabel,
+  badgeDescription,
+  orderNumber,
+  showOrderNumber,
+  tooltipSide,
+  onSelect,
+}: RailItemProps) {
+  const shortcutOverrides = useUIStore((state) => state.shortcutOverrides);
+  const surfacePrefix = getEffectiveShortcutPrefix('switch_context_surface', shortcutOverrides);
+  const surfaceShortcut = surfacePrefix && surfacePrefix !== UNASSIGNED_SHORTCUT && orderNumber != null && orderNumber <= 10
+    ? formatShortcutForDisplay(`${surfacePrefix}+${orderNumber === 10 ? '0' : orderNumber}`)
+    : undefined;
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: surface.id,
+  });
+
+  const hasBadge = badgeCount != null && badgeCount > 0;
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      className={cn('relative', isDragging && 'z-10 opacity-70')}
+    >
+    <ContextMenu>
+    <ContextMenuTrigger render={<div />}>
+      <Tooltip delayDuration={RAIL_TOOLTIP_DELAY_MS}>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            {...attributes}
+            {...listeners}
+            onClick={() => onSelect(surface)}
+            aria-label={badgeAriaLabel ?? label}
+            aria-pressed={isActive}
+            data-context-surface={surface.id}
+            className={cn(
+              'flex h-7 w-7 touch-none select-none items-center justify-center rounded-sm transition-colors',
+              isActive
+                ? 'bg-[var(--surface-elevated)] text-foreground shadow-[inset_0_0_0_1px_var(--tr-edge)]'
+                : 'text-muted-foreground hover:bg-interactive-hover hover:text-foreground',
+            )}
+          >
+            <Icon name={surface.icon} className="h-[17px] w-[17px]" />
+            {showOrderNumber && orderNumber != null ? (
+              <span
+                aria-hidden="true"
+                className="absolute inset-e-0 top-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-surface-muted px-1 text-[0.625rem] font-medium leading-none text-muted-foreground"
+              >
+                {orderNumber === 10 ? '0' : orderNumber}
+              </span>
+            ) : hasBadge ? (
+              <span
+                aria-hidden="true"
+                className="absolute inset-e-1 top-1 h-1.5 w-1.5 rounded-full bg-[var(--status-info)]"
+              />
+            ) : showActivityDot ? (
+              <span
+                aria-hidden="true"
+                className="absolute inset-e-1 top-1 h-1.5 w-1.5 rounded-full bg-[var(--status-info)]"
+              />
+            ) : null}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side={tooltipSide} sideOffset={8} className="max-w-72 break-words">
+          <div className="flex flex-col gap-0.5">
+            <TooltipLabelWithShortcut label={label} shortcut={surface.id === 'terminal' ? formatShortcutForDisplay(getEffectiveShortcutCombo('toggle_terminal', shortcutOverrides), '') : surfaceShortcut} />
+            <span className="typography-micro text-muted-foreground">{description}</span>
+            {badgeDescription ? (
+              <span className="typography-micro text-muted-foreground">{badgeDescription}</span>
+            ) : null}
+            {surface.id === 'context' ? <ContextRailTooltipDetails /> : null}
+          </div>
+        </TooltipContent>
+      </Tooltip>
+    </ContextMenuTrigger>
+    <ContextMenuContent>
+      <ZoneMoveMenuItems mode={surface.mode} />
+    </ContextMenuContent>
+    </ContextMenu>
+    </div>
+  );
+});
+
+export const ContextPanelRail: React.FC = () => {
+  const { t, direction } = useI18n();
+  const tooltipSide = getInlineStartSide(direction);
+  const effectiveDirectory = useEffectiveDirectory();
+  const directoryKey = effectiveDirectory ? normalizeContextPanelDirectoryKey(effectiveDirectory) : '';
+
+  const panelState = useUIStore((state) => (directoryKey ? state.contextPanelByDirectory[directoryKey] : undefined));
+  const tabs = useContextPanelVisibleTabs();
+  const workStatusPanelVisible = useUIStore((state) => state.workStatusPanelVisible);
+  const contextRailOrder = useUIStore((state) => state.contextRailOrder);
+  const contextRailHiddenSurfaces = useUIStore((state) => state.contextRailHiddenSurfaces);
+  const setContextRailOrder = useUIStore((state) => state.setContextRailOrder);
+  const openContextSurface = useUIStore((state) => state.openContextSurface);
+  const contextSurfaceZones = useUIStore((state) => state.contextSurfaceZones);
+  const shortcutOverrides = useUIStore((state) => state.shortcutOverrides);
+  const gitRoot = effectiveDirectory ?? null;
+  const gitDirectory = useEffectiveGitDirectory(gitRoot);
+  const gitStatus = useGitStatus(gitDirectory);
+  const { git } = useRuntimeAPIs();
+  const ensureGitStatus = useGitStore((state) => state.ensureStatus);
+  const fetchGitStatus = useGitStore((state) => state.fetchStatus);
+  React.useEffect(() => {
+    if (!git || !gitRoot || !gitDirectory || gitDirectory === gitRoot) return;
+    void runBackgroundNetworkTask(() => ensureGitStatus(gitDirectory, git));
+    const root = normalizePath(gitRoot);
+    const repository = normalizePath(gitDirectory);
+    return sessionEvents.onGitRefreshHint((hint) => {
+      const hinted = normalizePath(hint.directory);
+      if (hinted !== root && hinted !== repository) return;
+      void runBackgroundNetworkTask(() => fetchGitStatus(gitDirectory, git, { silent: true }));
+    });
+  }, [ensureGitStatus, fetchGitStatus, git, gitDirectory, gitRoot]);
+
+  const sessionId = useSessionUIStore((state) => state.currentSessionId ?? null);
+  const subagentList = useSubagentList(sessionId);
+  const subagentsPresent = subagentList.count > 0;
+  const chatMessages = useSessionMessageRecords(sessionId ?? '', effectiveDirectory);
+  const chatHasMessages = chatMessages.length > 0;
+
+  const surfaceSwitchPrefix = React.useMemo(
+    () => getEffectiveShortcutPrefix('switch_context_surface', shortcutOverrides),
+    [shortcutOverrides],
+  );
+  const [revealNumbers, setRevealNumbers] = React.useState(false);
+
+  React.useEffect(() => {
+    const held = new Set<string>();
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let consumedWhileHeld = false;
+
+    const isDigitKey = (key: string) => key.length === 1 && key >= '0' && key <= '9';
+
+    const update = () => {
+      const armed = isShortcutPrefixHeld(surfaceSwitchPrefix, held);
+      if (armed) {
+        if (!consumedWhileHeld && timer === null) {
+          timer = setTimeout(() => setRevealNumbers(true), RAIL_NUMBER_HOLD_DELAY_MS);
+        }
+      } else {
+        consumedWhileHeld = false;
+        if (timer !== null) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        setRevealNumbers(false);
+      }
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      held.add(e.key.toLowerCase());
+      if (isDigitKey(e.key) && isShortcutPrefixHeld(surfaceSwitchPrefix, held)) {
+        consumedWhileHeld = true;
+        if (timer !== null) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        setRevealNumbers(false);
+        return;
+      }
+      update();
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      held.delete(e.key.toLowerCase());
+      update();
+    };
+    const onWindowBlur = () => {
+      held.clear();
+      consumedWhileHeld = false;
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      setRevealNumbers(false);
+    };
+
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('keyup', onKeyUp, true);
+    window.addEventListener('blur', onWindowBlur);
+
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('keyup', onKeyUp, true);
+      window.removeEventListener('blur', onWindowBlur);
+      if (timer !== null) {
+        clearTimeout(timer);
+      }
+    };
+  }, [surfaceSwitchPrefix]);
+
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 6 } }),
+  );
+
+  const shownModes = React.useMemo(
+    () => shownContextModes(panelState ? { ...panelState, tabs } : undefined, contextSurfaceZones),
+    [contextSurfaceZones, panelState, tabs],
+  );
+  const changedFilesCount = gitStatus?.files.length ?? 0;
+
+  const surfaces = React.useMemo(
+    () => visibleContextRailSurfaces(contextRailOrder, contextRailHiddenSurfaces, tabs, {
+      chat: chatHasMessages,
+      subagents: subagentsPresent,
+    }),
+    [chatHasMessages, contextRailHiddenSurfaces, contextRailOrder, subagentsPresent, tabs],
+  );
+
+  const [isSurfacesDialogOpen, setIsSurfacesDialogOpen] = React.useState(false);
+
+  const railRef = React.useRef<HTMLElement | null>(null);
+  const zoneGestureRef = React.useRef<ZoneDragGesture | null>(null);
+  const handleDragStart = React.useCallback((event: DragStartEvent) => {
+    const surface = surfaces.find((entry) => entry.id === event.active.id);
+    const railLeft = railRef.current?.getBoundingClientRect().left;
+    if (!surface || railLeft === undefined) return;
+    zoneGestureRef.current?.cancel();
+    zoneGestureRef.current = startZoneDragGesture({
+      mode: surface.mode,
+      label: surface.label ?? t(surface.labelKey),
+      from: zoneOfMode(useUIStore.getState().contextSurfaceZones, surface.mode),
+    }, (point) => point.x < railLeft - 16);
+  }, [surfaces, t]);
+  const handleDragCancel = React.useCallback(() => {
+    zoneGestureRef.current?.cancel();
+    zoneGestureRef.current = null;
+  }, []);
+  React.useEffect(() => () => zoneGestureRef.current?.cancel(), []);
+
+  const handleDragEnd = React.useCallback((event: DragEndEvent) => {
+    const gesture = zoneGestureRef.current;
+    zoneGestureRef.current = null;
+    if (gesture?.finish(directoryKey)) {
+      return;
+    }
+
+    const { active, over } = event;
+    if (!over || active.id === over.id) {
+      return;
+    }
+
+    const orderedIds = surfaces.map((surface) => surface.id);
+    const fromIndex = orderedIds.indexOf(active.id as (typeof orderedIds)[number]);
+    const toIndex = orderedIds.indexOf(over.id as (typeof orderedIds)[number]);
+    if (fromIndex === -1 || toIndex === -1) {
+      return;
+    }
+    if (contextSurfaceGroup(surfaces[fromIndex]) !== contextSurfaceGroup(surfaces[toIndex])) {
+      return;
+    }
+
+    setContextRailOrder(arrayMove([...orderedIds], fromIndex, toIndex));
+  }, [directoryKey, setContextRailOrder, surfaces]);
+
+  const groups = React.useMemo(() => {
+    const runs: ContextSurfaceDescriptor[][] = [];
+    for (const surface of surfaces) {
+      const last = runs.at(-1);
+      if (last && contextSurfaceGroup(last[0]) === contextSurfaceGroup(surface)) last.push(surface);
+      else runs.push([surface]);
+    }
+    return runs;
+  }, [surfaces]);
+  const groupIds = React.useMemo(() => groups.map((group) => group.map((surface) => surface.id)), [groups]);
+  const selectSurface = React.useCallback((selected: ContextSurfaceDescriptor) => {
+    openContextSurface(directoryKey, selected.mode);
+  }, [directoryKey, openContextSurface]);
+  const collisionDetection = React.useCallback<CollisionDetection>((args) => {
+    const activeSurface = surfaces.find((surface) => surface.id === args.active.id);
+    if (!activeSurface) return closestCenter(args);
+    const activeGroup = contextSurfaceGroup(activeSurface);
+    return closestCenter({
+      ...args,
+      droppableContainers: args.droppableContainers.filter((container) => {
+        const surface = surfaces.find((entry) => entry.id === container.id);
+        return surface !== undefined && contextSurfaceGroup(surface) === activeGroup;
+      }),
+    });
+  }, [surfaces]);
+
+  if (!directoryKey) {
+    return null;
+  }
+
+  let orderNumber = 0;
+
+  return (
+    <nav
+      ref={railRef}
+      aria-label={t('contextRail.aria.rail')}
+      className="flex h-full w-11 flex-shrink-0 flex-col items-center gap-2 border-s border-edge-muted bg-sidebar pb-2"
+    >
+      <div className="relative flex min-h-0 w-full flex-1 flex-col">
+      <ScrollShadow
+        surface="var(--sidebar)"
+        size={RAIL_SCROLL_FADE_PX}
+        className="scrollbar-none flex min-h-0 w-full flex-1 flex-col items-center gap-2 overflow-y-auto overflow-x-hidden pt-2"
+      >
+      <DndContext sensors={sensors} collisionDetection={collisionDetection} onDragStart={handleDragStart} onDragCancel={handleDragCancel} onDragEnd={handleDragEnd}>
+        {groups.map((group, groupIndex) => (
+          <React.Fragment key={contextSurfaceGroup(group[0])}>
+          {groupIndex > 0 ? <div aria-hidden="true" className="h-1.5 shrink-0" /> : null}
+          <SortableContext items={groupIds[groupIndex]} strategy={verticalListSortingStrategy}>
+          {group.map((surface) => {
+            orderNumber += 1;
+            const label = surface.label ?? t(surface.labelKey);
+            const gitChangedCount = surface.id === 'git' && !workStatusPanelVisible ? changedFilesCount : 0;
+            const badgeCount = gitChangedCount > 0 ? gitChangedCount : null;
+            return (
+              <ContextPanelRailItem
+                key={surface.id}
+                surface={surface}
+                isActive={shownModes.has(surface.mode)}
+                showActivityDot={false}
+                label={label}
+                description={t(surface.descriptionKey)}
+                badgeCount={badgeCount}
+                badgeAriaLabel={badgeCount !== null
+                  ? t(
+                      badgeCount === 1 ? 'contextRail.surface.git.changesCountAriaSingle' : 'contextRail.surface.git.changesCountAriaPlural',
+                      { label, count: badgeCount },
+                    )
+                  : null}
+                badgeDescription={badgeCount !== null
+                  ? t(
+                      badgeCount === 1 ? 'contextRail.surface.git.changesCountTooltipSingle' : 'contextRail.surface.git.changesCountTooltipPlural',
+                      { count: badgeCount },
+                    )
+                  : null}
+                orderNumber={orderNumber}
+                showOrderNumber={revealNumbers}
+                tooltipSide={tooltipSide}
+                onSelect={selectSurface}
+              />
+            );
+          })}
+          </SortableContext>
+          </React.Fragment>
+        ))}
+      </DndContext>
+      </ScrollShadow>
+      <ScrollShadowBands surface="var(--sidebar)" size={RAIL_SCROLL_FADE_PX} />
+      </div>
+      <Tooltip delayDuration={RAIL_TOOLTIP_DELAY_MS}>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            aria-label={t('contextRail.configure.open')}
+            onClick={() => setIsSurfacesDialogOpen(true)}
+            className="flex h-7 w-7 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground"
+          >
+            <Icon name="list-settings" className="h-[17px] w-[17px]" />
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side={tooltipSide} sideOffset={8}>
+          {t('contextRail.configure.open')}
+        </TooltipContent>
+      </Tooltip>
+      <ContextRailSurfacesDialog open={isSurfacesDialogOpen} onOpenChange={setIsSurfacesDialogOpen} />
+    </nav>
+  );
+};
