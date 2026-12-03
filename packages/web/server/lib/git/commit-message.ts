@@ -2,9 +2,10 @@ import {
   buildCommitMessageInput,
   type CommitMessageFile,
 } from '../pi/commit-message.js';
-import { getLog, getPathDiffs, getStatus } from './service.js';
+import { getDiff, getLog, getStatus } from './service.js';
 
 const MAX_DIFF_FILES = 40;
+const MAX_DIFF_CONCURRENCY = 8;
 const RECENT_COMMIT_COUNT = 8;
 
 export interface CommitMessageModelRequest {
@@ -17,7 +18,7 @@ export interface CommitMessageRequest {
   model?: CommitMessageModelRequest | undefined;
 }
 
-export type CommitMessageErrorCode = 'no_staged_changes' | 'no_model' | 'empty_message';
+export type CommitMessageErrorCode = 'no_staged_changes' | 'no_model' | 'host_unavailable' | 'timeout' | 'model_error' | 'empty_message';
 
 export class CommitMessageError extends Error {
   readonly code: CommitMessageErrorCode;
@@ -31,7 +32,7 @@ export class CommitMessageError extends Error {
 
 export interface CommitMessageReader {
   stagedFiles: (directory: string) => Promise<CommitMessageFile[]>;
-  diffs: (directory: string, paths: readonly string[]) => Promise<Map<string, string>>;
+  diffs: (directory: string, files: readonly CommitMessageFile[]) => Promise<Map<string, string>>;
   recentMessages: (directory: string) => Promise<string[]>;
 }
 
@@ -45,7 +46,11 @@ export interface CommitMessageGeneratorDependencies {
 
 const filesOf = async (directory: string): Promise<CommitMessageFile[]> => {
   const status = await getStatus(directory, { mode: 'light' });
-  return status.files.map((file) => ({ path: file.path, index: file.index }));
+  return status.files.map((file) => ({
+    path: file.path,
+    index: file.index,
+    previousPath: file.previousPath,
+  }));
 };
 
 const isStaged = (file: CommitMessageFile): boolean => {
@@ -53,15 +58,27 @@ const isStaged = (file: CommitMessageFile): boolean => {
   return index !== '' && index !== '?';
 };
 
-const diffMapOf = async (directory: string, paths: readonly string[]): Promise<Map<string, string>> => {
-  const results = await getPathDiffs(directory, { paths: [...paths], staged: true });
+const diffMapOf = async (directory: string, files: readonly CommitMessageFile[]): Promise<Map<string, string>> => {
   const diffs = new Map<string, string>();
-  for (const result of results) {
-    if (!result.path || 'error' in result) continue;
-    if (result.diff.length > 0) {
-      diffs.set(result.path, result.diff);
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < files.length) {
+      const file = files[cursor];
+      cursor += 1;
+      if (!file) break;
+      try {
+        const diff = await getDiff(directory, {
+          path: file.path,
+          staged: true,
+          previousPath: file.previousPath,
+        });
+        if (diff.length > 0) diffs.set(file.path, diff);
+      } catch {
+        continue;
+      }
     }
-  }
+  };
+  await Promise.all(Array.from({ length: Math.min(MAX_DIFF_CONCURRENCY, files.length) }, worker));
   return diffs;
 };
 
@@ -82,12 +99,17 @@ export const createCommitMessageGenerator = ({ complete, reader = defaultReader 
     if (files.length === 0) {
       throw new CommitMessageError('no_staged_changes', 'Stage files before generating a commit message');
     }
-    const paths = files.slice(0, MAX_DIFF_FILES).map((file) => file.path);
+    const diffFiles = files.slice(0, MAX_DIFF_FILES);
     const [diffByPath, recentMessages] = await Promise.all([
-      reader.diffs(directory, paths),
+      reader.diffs(directory, diffFiles),
       reader.recentMessages(directory),
     ]);
-    const input = buildCommitMessageInput({ files, diffByPath, recentMessages });
+    const input = buildCommitMessageInput({
+      files,
+      diffByPath,
+      recentMessages,
+      diffTruncated: files.length > diffFiles.length,
+    });
     const message = await complete(input, model);
     if (!message) {
       throw new CommitMessageError('empty_message', 'The model returned an empty commit message');

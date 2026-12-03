@@ -4,7 +4,7 @@ import { CommitMessageError, createCommitMessageGenerator, type CommitMessageRea
 
 const readerOf = (overrides: Partial<CommitMessageReader> = {}): CommitMessageReader => ({
   stagedFiles: async () => [{ path: 'src/staged.ts', index: 'M' }],
-  diffs: async (_directory, paths) => new Map(paths.map((path) => [path, `diff --git a/${path}`])),
+  diffs: async (_directory, files) => new Map(files.map((file) => [file.path, `diff --git a/${file.path}`])),
   recentMessages: async () => [],
   ...overrides,
 });
@@ -45,6 +45,20 @@ describe('commit message generator', () => {
     await generate({ directory: '/repo', model: { provider: 'anthropic', id: 'claude' } });
 
     expect(complete).toHaveBeenCalledWith(expect.any(String), { provider: 'anthropic', id: 'claude' });
+  });
+
+  it('marks the prompt when more staged files exist than were read', async () => {
+    const files = Array.from({ length: 41 }, (_, index) => ({ path: `src/file-${index}.ts`, index: 'M' }));
+    const complete = vi.fn(async () => 'feat: touch many files');
+    const generate = createCommitMessageGenerator({
+      complete,
+      reader: readerOf({ stagedFiles: async () => files }),
+    });
+
+    await generate({ directory: '/repo' });
+
+    const input = String(complete.mock.calls[0]?.[0] ?? '');
+    expect(input).toContain('The diff above was truncated');
   });
 
   it('reports an empty model answer', async () => {

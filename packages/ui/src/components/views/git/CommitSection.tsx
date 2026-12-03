@@ -90,6 +90,7 @@ export const CommitSection: React.FC<CommitSectionProps> = ({
               onGenerate={onGenerateMessage}
               isGenerating={isGeneratingMessage}
               generateDisabled={!hasStagedFiles || commitAction !== null || hasPendingIndexMutation}
+              generateBlockedHint={!hasStagedFiles ? t('contextTooltips.git.stageFilesFirst') : null}
             />
           </div>
 

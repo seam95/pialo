@@ -20,6 +20,7 @@ interface CommitInputProps {
   onGenerate?: () => void;
   isGenerating?: boolean;
   generateDisabled?: boolean;
+  generateBlockedHint?: string | null;
 }
 
 export const COMMIT_INPUT_MIN_HEIGHT = 38;
@@ -36,8 +37,10 @@ export const CommitInput: React.FC<CommitInputProps> = ({
   onGenerate,
   isGenerating = false,
   generateDisabled = false,
+  generateBlockedHint = null,
 }) => {
   const { t } = useI18n();
+  const generateHintId = React.useId();
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   const emojiPicker = useEmojiPicker(textareaRef);
   const inputSpellcheckEnabled = useUIStore((state) => state.inputSpellcheckEnabled);
@@ -76,23 +79,27 @@ export const CommitInput: React.FC<CommitInputProps> = ({
       {onGenerate ? (
         <ButtonTooltip
           sideOffset={8}
-          label={t('gitView.commit.generateAria')}
+          label={generateBlockedHint ?? t('gitView.commit.generateAria')}
           className="absolute end-1.5 bottom-1.5"
+          triggerTabIndex={generateBlockedHint ? 0 : undefined}
         >
           <Button
             type="button"
             variant="ghost"
             size="icon"
             className="size-6"
-            onClick={onGenerate}
-            disabled={generateDisabled || isGenerating}
+            onClick={isGenerating ? undefined : onGenerate}
+            disabled={generateDisabled && !isGenerating}
             aria-label={t('gitView.commit.generateAria')}
+            aria-busy={isGenerating || undefined}
+            aria-describedby={generateBlockedHint ? generateHintId : undefined}
           >
             <Icon
               name={isGenerating ? 'loader-4' : 'ai-generate-2'}
               className={cn('size-4', isGenerating && 'animate-spin')}
             />
           </Button>
+          {generateBlockedHint ? <span id={generateHintId} className="sr-only">{generateBlockedHint}</span> : null}
         </ButtonTooltip>
       ) : null}
       {emojiPicker}

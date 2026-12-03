@@ -59,6 +59,19 @@ describe('commit message parsing', () => {
       .toBe('fix: guard empty input\n\nAn empty file crashed the parser.');
   });
 
+  it('keeps a trailing backtick that belongs to the message', () => {
+    expect(parseGeneratedCommitMessage('{"message":"fix: trim empty `directory`"}'))
+      .toBe('fix: trim empty `directory`');
+  });
+
+  it('rejects a truncated JSON answer', () => {
+    expect(parseGeneratedCommitMessage('{"message":"feat: add')).toBeNull();
+  });
+
+  it('rejects an unclosed thinking block', () => {
+    expect(parseGeneratedCommitMessage('<think>draft only')).toBeNull();
+  });
+
   it('rejects an empty answer', () => {
     expect(parseGeneratedCommitMessage('   ')).toBeNull();
     expect(parseGeneratedCommitMessage('{"message":""}')).toBeNull();

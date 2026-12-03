@@ -39,7 +39,7 @@ export const createHostCommitMessageGenerator = (getHost: () => CommitMessageHos
   createCommitMessageGenerator({
     complete: async (input, requested) => {
       const host = getHost();
-      if (!host) throw new CommitMessageError('no_model', 'The Pi host is not ready yet');
+      if (!host) throw new CommitMessageError('host_unavailable', 'The Pi host is not ready yet');
       const runtime = (await host.generation.getGeneration()).runtime;
       const resolved = resolveCommitMessageModel(runtime, requested);
       if (!resolved) {
@@ -53,10 +53,16 @@ export const createHostCommitMessageGenerator = (getHost: () => CommitMessageHos
         },
         {
           signal: AbortSignal.timeout(COMMIT_MESSAGE_TIMEOUT_MS),
-          maxTokens: Math.min(4_000, resolved.maxTokens ?? 4_000),
+          maxTokens: resolved.maxTokens && resolved.maxTokens > 0 ? Math.min(4_000, resolved.maxTokens) : 4_000,
           reasoning: 'off',
         },
       );
+      if (completion.stopReason === 'aborted') {
+        throw new CommitMessageError('timeout', 'The model did not answer in time');
+      }
+      if (completion.stopReason === 'error') {
+        throw new CommitMessageError('model_error', completion.errorMessage || 'The model request failed');
+      }
       return parseGeneratedCommitMessage(assistantTextOf(completion));
     },
   });

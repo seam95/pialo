@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 const DIFF_BUDGET = 12_000;
+const FILE_DIFF_BUDGET = 4_000;
 const FILE_LIST_LIMIT = 120;
 const RECENT_COMMIT_LIMIT = 8;
 const RECENT_SUBJECT_MAX_LENGTH = 120;
@@ -21,12 +22,14 @@ Rules:
 export interface CommitMessageFile {
   path: string;
   index: string;
+  previousPath?: string | undefined;
 }
 
 export interface CommitMessageSource {
   files: readonly CommitMessageFile[];
   diffByPath: ReadonlyMap<string, string>;
   recentMessages: readonly string[];
+  diffTruncated?: boolean;
 }
 
 const statusLabel = (index: string): string => {
@@ -50,11 +53,12 @@ const statusLabel = (index: string): string => {
 
 const oneLine = (value: string): string => value.replace(/\s+/g, ' ').trim();
 
-export function buildCommitMessageInput({ files, diffByPath, recentMessages }: CommitMessageSource): string {
+export function buildCommitMessageInput({ files, diffByPath, recentMessages, diffTruncated = false }: CommitMessageSource): string {
   const listed = files.slice(0, FILE_LIST_LIMIT);
   const lines: string[] = ['Staged files:'];
   for (const file of listed) {
-    lines.push(`- ${statusLabel(file.index)} ${file.path}`);
+    const rename = file.previousPath ? ` (from ${file.previousPath})` : '';
+    lines.push(`- ${statusLabel(file.index)} ${file.path}${rename}`);
   }
   if (files.length > listed.length) {
     lines.push(`- ... ${files.length - listed.length} more files`);
@@ -73,7 +77,7 @@ export function buildCommitMessageInput({ files, diffByPath, recentMessages }: C
 
   lines.push('', 'Staged diff:');
   let used = 0;
-  let truncated = false;
+  let truncated = diffTruncated;
   for (const file of listed) {
     const diff = diffByPath.get(file.path);
     if (!diff) continue;
@@ -82,14 +86,16 @@ export function buildCommitMessageInput({ files, diffByPath, recentMessages }: C
       truncated = true;
       break;
     }
-    if (diff.length <= remaining) {
+    const budget = Math.min(FILE_DIFF_BUDGET, remaining);
+    if (diff.length <= budget) {
       lines.push(diff);
       used += diff.length;
       continue;
     }
-    lines.push(diff.slice(0, remaining), '... diff truncated ...');
+    lines.push(diff.slice(0, budget), '... diff truncated ...');
+    used += budget;
     truncated = true;
-    break;
+    if (budget === remaining) break;
   }
   if (truncated) {
     lines.push('', 'The diff above was truncated. Describe only what is visible.');
@@ -123,15 +129,40 @@ const stripFence = (text: string): string => {
   return fenced ?? trimmed;
 };
 
+const QUOTE_PAIRS: ReadonlyArray<readonly [string, string]> = [
+  ['"', '"'],
+  ["'", "'"],
+  ['`', '`'],
+  ['\u201c', '\u201d'],
+  ['\u2018', '\u2019'],
+];
+
+const stripOuterQuotes = (text: string): string => {
+  for (const [open, close] of QUOTE_PAIRS) {
+    if (text.length >= 2 && text.startsWith(open) && text.endsWith(close)) {
+      return text.slice(1, -1).trim();
+    }
+  }
+  return text;
+};
+
+const hasUnclosedThinking = (text: string): boolean => /<think\b/i.test(text) && !/<\/think>/i.test(text);
+
 export function parseGeneratedCommitMessage(raw: string): string | null {
-  const withoutThinking = raw.replace(/<think[\s\S]*?<\/think>/gi, '').trim();
+  const trimmed = raw.trim();
+  if (!trimmed || hasUnclosedThinking(trimmed)) return null;
+  const withoutThinking = trimmed.replace(/<think[\s\S]*?<\/think>/gi, '').trim();
   if (!withoutThinking) return null;
-  const candidate = parseMessageJson(withoutThinking) ?? stripFence(withoutThinking);
-  const cleaned = candidate
-    .replace(/\r\n/g, '\n')
-    .replace(/^[\s"'`]+/, '')
-    .replace(/[\s"'`]+$/, '')
-    .trim();
+
+  const fromJson = parseMessageJson(withoutThinking);
+  if (fromJson !== null) {
+    const message = fromJson.replace(/\r\n/g, '\n').trim();
+    return message ? message.slice(0, GENERATED_MESSAGE_MAX_LENGTH) : null;
+  }
+
+  const plain = stripFence(withoutThinking);
+  if (plain.startsWith('{')) return null;
+  const cleaned = stripOuterQuotes(plain).replace(/\r\n/g, '\n').trim();
   if (!cleaned) return null;
   return cleaned.slice(0, GENERATED_MESSAGE_MAX_LENGTH);
 }
