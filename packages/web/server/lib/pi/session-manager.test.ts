@@ -1038,13 +1038,51 @@ describe('session lifecycle through the manager', () => {
 
   test('an unknown session id fails with a typed error', async () => {
     const { manager } = harness();
-    expect(() => manager.getStats('missing')).toThrowError(/Unknown session/);
+    await expect(manager.getStats('missing')).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' });
     await expect(
       manager.getMessages({ directory: projectDir, sessionId: 'missing' }),
     ).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' });
     await expect(
       manager.getContextBreakdown({ directory: projectDir, sessionId: 'missing' }),
     ).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' });
+  });
+
+  test('getStats attaches a historical session by directory and totals reported reasoning', async () => {
+    const first = harness();
+    const summary = await first.manager.create({ directory: projectDir });
+    const entry = first.lifecycle.sessions.get(summary.sessionId);
+    expect(entry).toBeDefined();
+    entry?.session.sessionManager.appendMessage({
+      role: 'assistant',
+      api: 'anthropic-messages',
+      content: [{ type: 'text', text: 'a reply that reports reasoning tokens' }],
+      provider: 'anthropic',
+      model: 'claude-opus-4-1',
+      stopReason: 'stop',
+      usage: {
+        input: 10,
+        output: 5,
+        cacheRead: 2,
+        cacheWrite: 1,
+        reasoning: 4,
+        totalTokens: 18,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+      },
+      timestamp: Date.now(),
+    });
+    await first.manager.dispose(summary.sessionId);
+
+    await expect(first.manager.getStats(summary.sessionId)).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' });
+
+    const { stats } = await first.manager.getStats(summary.sessionId, projectDir);
+    expect(stats.totalMessages).toBe(1);
+    expect(stats.tokens).toMatchObject({
+      input: 10,
+      output: 5,
+      cacheRead: 2,
+      cacheWrite: 1,
+      reasoning: 4,
+    });
   });
 
   test('an unavailable saved model gates runs until an explicit model is chosen', async () => {

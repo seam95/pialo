@@ -841,7 +841,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
       }
       case 'session.getStats': {
         const input = parseParams(schemas.sessionGetStats, request.params);
-        return wireResult(sessionManager.getStats(input.sessionId));
+        return wireResult(await sessionManager.getStats(input.sessionId, input.directory));
       }
       case 'session.contextBreakdown': {
         const input = parseParams(schemas.sessionContextBreakdown, request.params);

@@ -165,7 +165,7 @@ export interface ContextUsage {
 export interface SessionStats {
   sessionId: string;
   totalMessages: number;
-  tokens: { input: number; output: number; cacheRead: number; cacheWrite: number; total: number };
+  tokens: { input: number; output: number; cacheRead: number; cacheWrite: number; reasoning?: number; total: number };
   cost: number;
   contextUsage?: ContextUsage;
 }

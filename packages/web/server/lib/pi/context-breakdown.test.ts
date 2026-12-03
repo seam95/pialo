@@ -1,6 +1,13 @@
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { SessionManager, type Skill, type ToolInfo } from '@earendil-works/pi-coding-agent';
+import type {
+  BranchSummaryEntry,
+  CompactionEntry,
+  FileEntry,
+  ModelChangeEntry,
+  SessionMessageEntry,
+} from '@earendil-works/pi-coding-agent';
 
 import { computeSessionContextBreakdown, type ContextBreakdownSessionInput } from './context-breakdown.js';
 
@@ -165,6 +172,250 @@ describe('computeSessionContextBreakdown', () => {
     expect(result.categories.find((cat) => cat.id === 'system_tools_deferred')?.tokens).toBeGreaterThan(0);
   });
 
+  test('splits the messages category into four reconciled parts and ranks tool footprints', () => {
+    const manager = SessionManager.inMemory(cwd);
+    const userMsg = {
+      role: 'user' as const,
+      content: [{ type: 'text' as const, text: 'Please inspect the repository' }],
+      timestamp: 1,
+    };
+    const assistantMsg = {
+      role: 'assistant' as const,
+      content: [
+        { type: 'thinking' as const, thinking: 'I should read the files first' },
+        { type: 'text' as const, text: 'Reading the files now' },
+        { type: 'toolCall' as const, id: 'call-1', name: 'read', arguments: { path: '/repo/app/src/index.ts' } },
+      ],
+      api: 'anthropic-messages' as const,
+      provider: 'anthropic',
+      model: 'claude-sonnet-4-6',
+      usage: {
+        input: 1000,
+        output: 50,
+        cacheRead: 4000,
+        cacheWrite: 0,
+        totalTokens: 5050,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+      },
+      stopReason: 'stop' as const,
+      timestamp: 2,
+    };
+    const toolResult = (toolName: string, length: number) => ({
+      role: 'toolResult' as const,
+      toolCallId: `call-${toolName}-${length}`,
+      toolName,
+      content: [{ type: 'text' as const, text: 'x'.repeat(length) }],
+      isError: false,
+      timestamp: 3,
+    });
+    const messages = [
+      userMsg,
+      assistantMsg,
+      toolResult('bash', 40),
+      toolResult('bash', 400),
+      toolResult('read', 80),
+      toolResult('grep', 800),
+      toolResult('edit', 160),
+      toolResult('write', 320),
+    ];
+    for (const message of messages) manager.appendMessage(message);
+
+    const result = computeSessionContextBreakdown({
+      model: { id: 'claude-sonnet-4-6', provider: 'anthropic', contextWindow: 200_000 },
+      routedModel: undefined,
+      systemPrompt: '',
+      messages,
+      resourceLoader: {
+        getAgentsFiles: () => ({ agentsFiles: [] }),
+        getSkills: () => ({ skills: [], diagnostics: [] }),
+      },
+      sessionManager: manager,
+      getAllTools: () => [],
+      getActiveToolNames: () => [],
+      getContextUsage: () => ({ tokens: 1000, contextWindow: 200_000, percent: 0.5 }),
+    }, cwd);
+
+    const messagesTokens = result.categories.find((category) => category.id === 'messages')?.tokens;
+    expect(messagesTokens).toBe(1000);
+    const split = result.messageBreakdown;
+    expect(split).toBeDefined();
+    expect(
+      (split?.toolResults ?? 0)
+      + (split?.assistantTextAndCalls ?? 0)
+      + (split?.reasoning ?? 0)
+      + (split?.userAndAttachments ?? 0),
+    ).toBe(messagesTokens);
+    expect(split?.reasoning).toBeGreaterThan(0);
+    expect(split?.topTools).toHaveLength(5);
+    expect(split?.topTools.map((tool) => tool.name)).toEqual(['grep', 'bash', 'write', 'edit', 'read']);
+    expect((split?.topTools ?? []).reduce((sum, tool) => sum + tool.tokens, 0)).toBeLessThanOrEqual(split?.toolResults ?? 0);
+    expect(split?.topTools[1]).toMatchObject({ name: 'bash', calls: 2 });
+  });
+
+  test('projects branch lifecycle events with model switches, compaction recovery, and truncation', () => {
+    const modelChange = (
+      id: string,
+      parentId: string | null,
+      timestamp: string,
+      provider: string,
+      modelId: string,
+    ): ModelChangeEntry => ({ id, parentId, timestamp, type: 'model_change', provider, modelId });
+    const compaction = (
+      id: string,
+      parentId: string | null,
+      timestamp: string,
+      summary: string,
+      tokensBefore: number,
+    ): CompactionEntry => ({
+      id,
+      parentId,
+      timestamp,
+      type: 'compaction',
+      summary,
+      firstKeptEntryId: 'u1',
+      tokensBefore,
+    });
+    const assistantEntry = (
+      id: string,
+      parentId: string | null,
+      timestamp: string,
+      input: number,
+      cacheRead: number,
+    ): SessionMessageEntry => ({
+      id,
+      parentId,
+      timestamp,
+      type: 'message',
+      message: {
+        role: 'assistant',
+        content: [{ type: 'text', text: 'A reply after compaction' }],
+        api: 'anthropic-messages',
+        provider: 'anthropic',
+        model: 'claude-sonnet-4-6',
+        usage: {
+          input,
+          output: 10,
+          cacheRead,
+          cacheWrite: 0,
+          totalTokens: input + cacheRead + 10,
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+        },
+        stopReason: 'stop',
+        timestamp: 1,
+      },
+    });
+    const branchSummary = (id: string, parentId: string | null, timestamp: string): BranchSummaryEntry => ({
+      id,
+      parentId,
+      timestamp,
+      type: 'branch_summary',
+      fromId: 'u1',
+      summary: 'Branch summary text',
+    });
+    const entries: FileEntry[] = [
+      modelChange('m1', null, '2026-01-01T00:00:00.000Z', 'anthropic', 'claude-sonnet-4-6'),
+      modelChange('m2', 'm1', '2026-01-01T00:01:00.000Z', 'openai', 'gpt-5'),
+      compaction('c1', 'm2', '2026-01-01T00:02:00.000Z', 'S'.repeat(200), 50_000),
+      assistantEntry('a1', 'c1', '2026-01-01T00:03:00.000Z', 1_000, 2_000),
+      branchSummary('b1', 'a1', 'not-a-date'),
+    ];
+    const manager = SessionManager.inMemory(cwd, undefined, entries);
+
+    const result = computeSessionContextBreakdown({
+      model: { id: 'gpt-5', provider: 'openai', contextWindow: 200_000 },
+      routedModel: undefined,
+      systemPrompt: '',
+      messages: [],
+      resourceLoader: {
+        getAgentsFiles: () => ({ agentsFiles: [] }),
+        getSkills: () => ({ skills: [], diagnostics: [] }),
+      },
+      sessionManager: manager,
+      getAllTools: () => [],
+      getActiveToolNames: () => [],
+      getContextUsage: () => ({ tokens: 3_000, contextWindow: 200_000, percent: 1.5 }),
+    }, cwd);
+
+    const events = result.events ?? [];
+    expect(events.map((event) => event.kind)).toEqual(['model_switch', 'compaction', 'branch_summary']);
+    expect(events[0]).toMatchObject({
+      id: 'm2',
+      fromModel: 'anthropic/claude-sonnet-4-6',
+      toModel: 'openai/gpt-5',
+      timestamp: Date.parse('2026-01-01T00:01:00.000Z'),
+    });
+    expect(events[1]).toMatchObject({ tokensBefore: 50_000, tokensAfter: 3_000 });
+    expect(events[1]?.summary).toHaveLength(160);
+    expect(events[2]).toMatchObject({ timestamp: 0, summary: 'Branch summary text' });
+
+    const abortedEntries: FileEntry[] = [
+      compaction('c2', null, '2026-01-01T00:00:00.000Z', 'Aborted recovery', 40_000),
+      {
+        id: 'a2',
+        parentId: 'c2',
+        timestamp: '2026-01-01T00:01:00.000Z',
+        type: 'message',
+        message: {
+          role: 'assistant',
+          content: [{ type: 'text', text: 'stopped' }],
+          api: 'anthropic-messages',
+          provider: 'anthropic',
+          model: 'claude-sonnet-4-6',
+          usage: {
+            input: 0,
+            output: 0,
+            cacheRead: 0,
+            cacheWrite: 0,
+            totalTokens: 0,
+            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+          },
+          stopReason: 'aborted',
+          timestamp: 1,
+        },
+      },
+    ];
+    const aborted = computeSessionContextBreakdown({
+      model: { id: 'gpt-5', provider: 'openai', contextWindow: 200_000 },
+      routedModel: undefined,
+      systemPrompt: '',
+      messages: [],
+      resourceLoader: {
+        getAgentsFiles: () => ({ agentsFiles: [] }),
+        getSkills: () => ({ skills: [], diagnostics: [] }),
+      },
+      sessionManager: SessionManager.inMemory(cwd, undefined, abortedEntries),
+      getAllTools: () => [],
+      getActiveToolNames: () => [],
+      getContextUsage: () => undefined,
+    }, cwd);
+    expect(aborted.events?.[0]).toMatchObject({ kind: 'compaction' });
+    expect(aborted.events?.[0]?.tokensAfter).toBeUndefined();
+
+    const longBranch: FileEntry[] = [];
+    let parentId: string | null = null;
+    for (let index = 0; index < 31; index += 1) {
+      const id = `c${index}`;
+      longBranch.push(compaction(id, parentId, `2026-01-01T00:${String(index).padStart(2, '0')}:00.000Z`, `Summary ${index}`, 1_000 + index));
+      parentId = id;
+    }
+    const truncated = computeSessionContextBreakdown({
+      model: { id: 'gpt-5', provider: 'openai', contextWindow: 200_000 },
+      routedModel: undefined,
+      systemPrompt: '',
+      messages: [],
+      resourceLoader: {
+        getAgentsFiles: () => ({ agentsFiles: [] }),
+        getSkills: () => ({ skills: [], diagnostics: [] }),
+      },
+      sessionManager: SessionManager.inMemory(cwd, undefined, longBranch),
+      getAllTools: () => [],
+      getActiveToolNames: () => [],
+      getContextUsage: () => undefined,
+    }, cwd);
+    expect(truncated.events).toHaveLength(30);
+    expect(truncated.events?.[0]?.id).toBe('c1');
+  });
+
   test('handles fresh sessions without transcript system message and compacted sessions', () => {
     const manager = SessionManager.inMemory(cwd);
     const promptWithTags = [
@@ -206,6 +457,7 @@ describe('computeSessionContextBreakdown', () => {
     expect(compacted.measured).toBe(false);
     expect(compacted.categories.some((c) => c.id === 'free_space')).toBe(false);
     expect(compacted.categories.some((c) => c.id === 'messages')).toBe(false);
+    expect(compacted.messageBreakdown).toBeUndefined();
 
     const compactBranchManager = SessionManager.inMemory(cwd);
     const uId = compactBranchManager.appendMessage({
@@ -214,6 +466,13 @@ describe('computeSessionContextBreakdown', () => {
       timestamp: 10,
     });
     compactBranchManager.appendCompaction('Compacted summary', uId, 12_000);
+    const unknownWindow = computeSessionContextBreakdown({
+      ...baseSession,
+      model: { id: 'unknown-model', provider: 'local', contextWindow: 0 },
+      getContextUsage: () => undefined,
+    }, cwd);
+    expect(unknownWindow.contextWindow).toBe(200_000);
+
     const modelLessCompacted = computeSessionContextBreakdown(
       {
         ...baseSession,

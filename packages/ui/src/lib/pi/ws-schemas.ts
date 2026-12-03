@@ -27,6 +27,7 @@ import type {
   ServerWelcome,
   SessionEventPayload,
   SessionStateRecord,
+  SessionStats,
   SessionSummary,
   WireJson,
   WireSessionTreeNode,
@@ -300,6 +301,27 @@ export const subsessionQueuedNotesSnapshotSchema = z.object({
   parentSessionId: z.string(),
   notes: z.array(subsessionQueuedNoteSchema),
   wakePausedReason: z.enum(["wake_cap", "stopped"]).nullable(),
+})
+
+export const sessionStatsSchema: z.ZodType<SessionStats> = z.object({
+  sessionId: z.string(),
+  totalMessages: z.number().int().nonnegative(),
+  tokens: z.object({
+    input: z.number().int().nonnegative(),
+    output: z.number().int().nonnegative(),
+    cacheRead: z.number().int().nonnegative(),
+    cacheWrite: z.number().int().nonnegative(),
+    reasoning: z.number().int().nonnegative().optional(),
+    total: z.number().int().nonnegative(),
+  }),
+  cost: z.number().finite(),
+  contextUsage: z
+    .object({
+      tokens: z.number().int().nonnegative().nullable(),
+      contextWindow: z.number().int().nonnegative(),
+      percent: z.number().finite().min(0).nullable(),
+    })
+    .optional(),
 })
 
 export const sessionStateRecordSchema = z.object({
@@ -733,7 +755,7 @@ export const METHOD_RESULT_SCHEMAS = {
   [WS_METHODS.sessionSetModel]: z.object({ model: wireModelSchema }),
   [WS_METHODS.sessionSetThinkingLevel]: z.object({ level: thinkingLevel }),
   [WS_METHODS.sessionCompact]: z.object({ compacted: z.literal(true) }),
-  [WS_METHODS.sessionGetStats]: z.object({ stats: z.unknown() }),
+  [WS_METHODS.sessionGetStats]: z.object({ stats: sessionStatsSchema }),
   [WS_METHODS.sessionContextBreakdown]: sessionContextBreakdownSchema,
   [WS_METHODS.sessionAcknowledgeCompletion]: z.object({ record: sessionStateRecordSchema }),
   [WS_METHODS.sessionReload]: z.object({ reloaded: z.literal(true) }),

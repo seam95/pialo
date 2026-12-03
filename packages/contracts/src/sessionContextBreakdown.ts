@@ -47,6 +47,33 @@ export interface ContextBreakdownSkill {
   tokens: number;
 }
 
+export interface ContextBreakdownToolFootprint {
+  name: string;
+  calls: number;
+  tokens: number;
+}
+
+export interface ContextBreakdownMessageSplit {
+  toolResults: number;
+  assistantTextAndCalls: number;
+  reasoning: number;
+  userAndAttachments: number;
+  topTools: ContextBreakdownToolFootprint[];
+}
+
+export type ContextBreakdownEventKind = "compaction" | "branch_summary" | "model_switch";
+
+export interface ContextBreakdownEvent {
+  id: string;
+  kind: ContextBreakdownEventKind;
+  timestamp: number;
+  summary?: string;
+  tokensBefore?: number;
+  tokensAfter?: number;
+  fromModel?: string;
+  toModel?: string;
+}
+
 export interface SessionContextBreakdownScope {
   directory: string;
   sessionId: string;
@@ -63,4 +90,6 @@ export interface SessionContextBreakdown {
   mcpTools: ContextBreakdownMcpTool[];
   mcpInstructions: ContextBreakdownMcpInstruction[];
   skills: ContextBreakdownSkill[];
+  messageBreakdown?: ContextBreakdownMessageSplit;
+  events?: ContextBreakdownEvent[];
 }

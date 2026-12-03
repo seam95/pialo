@@ -256,6 +256,102 @@ export function getPreviousCompletedTurnStats(records: readonly SessionMessageRe
   return null;
 }
 
+export type LoadedTurnsTimingSummary = {
+  turns: number;
+  steps: number;
+  toolCalls: number;
+  generatedTokens: number | null;
+  llmDurationMs: number | null;
+  toolDurationMs: number | null;
+  elapsedDurationMs: number | null;
+  avgTtftMs: number | null;
+  avgFirstOutputMs: number | null;
+  generationTokensPerSecond: number | null;
+};
+
+export function computeLoadedTurnsTimingSummary(
+  records: readonly SessionMessageRecord[] | null | undefined,
+): LoadedTurnsTimingSummary {
+  const empty: LoadedTurnsTimingSummary = {
+    turns: 0,
+    steps: 0,
+    toolCalls: 0,
+    generatedTokens: null,
+    llmDurationMs: null,
+    toolDurationMs: null,
+    elapsedDurationMs: null,
+    avgTtftMs: null,
+    avgFirstOutputMs: null,
+    generationTokensPerSecond: null,
+  };
+  if (!records || records.length === 0) return empty;
+
+  const turns: CompletedTurnStats[] = [];
+  for (let start = 0; start < records.length; start += 1) {
+    if (records[start].info.role !== 'user') continue;
+    let end = records.length;
+    for (let next = start + 1; next < records.length; next += 1) {
+      if (records[next].info.role === 'user') {
+        end = next;
+        break;
+      }
+    }
+    let lastAssistant = -1;
+    for (let index = end - 1; index > start; index -= 1) {
+      if (records[index].info.role === 'assistant') {
+        lastAssistant = index;
+        break;
+      }
+    }
+    if (lastAssistant < 0) continue;
+    const stats = calculateTurnStats(records, lastAssistant, false);
+    if (stats) turns.push(stats);
+  }
+  if (turns.length === 0) return empty;
+
+  let steps = 0;
+  let toolCalls = 0;
+  let generatedTokens: number | null = 0;
+  let llmDurationMs: number | null = 0;
+  let toolDurationMs: number | null = 0;
+  let elapsedDurationMs: number | null = 0;
+  let ttftSum = 0;
+  let ttftCount = 0;
+  let firstOutputSum = 0;
+  let firstOutputCount = 0;
+  for (const turn of turns) {
+    steps += turn.stepsCount;
+    toolCalls += turn.toolCallsCount;
+    generatedTokens = add(generatedTokens, turn.totalGeneratedTokens);
+    llmDurationMs = add(llmDurationMs, turn.totalLlmDurationMs);
+    toolDurationMs = add(toolDurationMs, turn.totalToolDurationMs);
+    elapsedDurationMs = add(elapsedDurationMs, turn.elapsedDurationMs);
+    if (turn.avgTtftMs !== null) {
+      ttftSum += turn.avgTtftMs;
+      ttftCount += 1;
+    }
+    if (turn.avgFirstOutputMs !== null) {
+      firstOutputSum += turn.avgFirstOutputMs;
+      firstOutputCount += 1;
+    }
+  }
+
+  return {
+    turns: turns.length,
+    steps,
+    toolCalls,
+    generatedTokens,
+    llmDurationMs,
+    toolDurationMs,
+    elapsedDurationMs,
+    avgTtftMs: ttftCount > 0 ? ttftSum / ttftCount : null,
+    avgFirstOutputMs: firstOutputCount > 0 ? firstOutputSum / firstOutputCount : null,
+    generationTokensPerSecond: generatedTokens !== null && llmDurationMs !== null
+      ? tokenRate(generatedTokens, llmDurationMs)
+      : null,
+  };
+}
+
 function calculateTurnStats(
   records: readonly SessionMessageRecord[],
   lastCompletedAssistantIdx: number,

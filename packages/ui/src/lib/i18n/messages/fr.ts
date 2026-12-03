@@ -79,6 +79,7 @@ import { tooltipsPanelI18n } from './tooltips-panel.i18n';
 import { tooltipsChatI18n } from './tooltips-chat.i18n';
 import { forkDialogI18n } from './fork-dialog.i18n';
 import { workStepsI18n } from './work-steps.i18n';
+import { contextInspectorI18n } from './context-inspector.i18n';
 
 export const dict = {
   'quota.family.zen': 'Modèles Zen',
@@ -271,6 +272,7 @@ export const dict = {
   ...tooltipsChatI18n['fr'],
 ...forkDialogI18n['fr'],
   ...workStepsI18n['fr'],
+  ...contextInspectorI18n['fr'],
   'terminalView.actions.attachSelection': 'Joindre la sortie sélectionnée',
   'terminalView.actions.copySelection': 'Copier la sortie sélectionnée',
   'terminalView.toast.selectionCopied': 'Sortie copiée',

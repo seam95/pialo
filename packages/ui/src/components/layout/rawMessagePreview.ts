@@ -1,8 +1,6 @@
 import type { Part } from '@/lib/pi/model';
 
 
-const PREVIEW_ID_LENGTH = 8;
-
 const partRecord = (part: Part): Record<string, unknown> => part as unknown as Record<string, unknown>;
 
 const partTypeOf = (part: Part): string => {
@@ -41,11 +39,6 @@ export const derivePartsLabel = (parts: Part[]): string => {
   return seen.join(' + ');
 };
 
-export const truncateMessageId = (id: string, length: number = PREVIEW_ID_LENGTH): string => {
-  if (typeof id !== 'string') return '';
-  return id.length <= length ? id : id.slice(-length);
-};
-
 const collapseWhitespace = (text: string): string =>
   text.replace(/\s+/g, ' ').trim();
 
@@ -61,12 +54,6 @@ export const deriveUserSnippet = (parts: Part[]): string => {
   if (nonTextCount === 0) return '';
   return `${nonTextCount} attachment${nonTextCount === 1 ? '' : 's'}`;
 };
-
-export const formatAssistantTokens = (
-  input: number,
-  output: number,
-  formatNumber: (value: number) => string,
-): string => `${formatNumber(input)} / ${formatNumber(output)}`;
 
 export const formatMessagePreviewTime = (timestamp: number | null): string => {
   if (!timestamp || !Number.isFinite(timestamp)) return '-';

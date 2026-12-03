@@ -12,7 +12,7 @@ Entry point: `src/index.ts`, re-exporting seven runtime-agnostic modules:
 | `src/piEcosystem.ts` | MCP 服务器视图与操作结果、项目资源信任摘要、包和技能目录、会话树、命令，以及子智能体和后台命令快照。`WireBackgroundCommand.directory` 可选，用于兼容旧宿主；支持该字段的宿主发送命令启动时的规范化目录。子智能体摘要可选包含 `model`、`thinking`（最近一次执行解析后的模型与思考级别）、`name`、`stoppedBy`、`toolUses`、`durationMs`、`contextMode` 和 `worktree`；执行摘要可选包含 `stoppedBy`、`toolUses` 和 `durationMs`。`SubagentProgress` 描述实时快照。新增字段保持可选，以兼容旧客户端和历史记录。 || `src/domain.ts` | 通用线协议类型、provider 认证和登录状态、自定义端点、模型与宿主设置、会话状态、连接欢迎帧及会话创建选项。`HostDefaultModelSetting` 和 `HostDefaultModelUpdate` 描述全局默认模型及思考级别。`HostPiSettings` 和 `HostPiSettingsUpdate` 描述 Pi 核心设置（transport、队列投递模式、compaction、retry、按模型思考等级、shell 路径、npm 命令与 Code Mode 开关）。 |
 | `src/errors.ts` | 类型化错误码 `WS_ERROR_CODES`、`WsErrorCode`、`isWsErrorCode` 和 `WireError`。 |
 | `src/sessionTodos.ts` | 会话级 Todo 列表的领域类型：条目状态 `SESSION_TODO_STATUSES`、条目 `SessionTodoItem`、作用域 `SessionTodoScope`、快照 `SessionTodosSnapshot` 与变更推送 `SessionTodosChangedPush`。条目只有 `content`、`status`、`activeForm` 三个字段，`revision` 是服务端内存快照的修订号，冷会话从分支懒派生后从 `0` 开始。 |
-| `src/sessionContextBreakdown.ts` | 会话上下文拆解的领域类型：`SessionContextBreakdownScope` 与 `SessionContextBreakdown`，按 `used` / `free` / `deferred` 三类输出各上下文分类（系统提示词、系统工具、活跃及延迟 MCP 工具、MCP 说明、指令文件、技能索引、对话消息与剩余空间）的 token 用量及下钻列表（指令文件、MCP 工具、MCP 说明、技能）。 |
+| `src/sessionContextBreakdown.ts` | 会话上下文拆解的领域类型：`SessionContextBreakdownScope` 与 `SessionContextBreakdown`，按 `used` / `free` / `deferred` 三类输出各上下文分类（系统提示词、系统工具、活跃及延迟 MCP 工具、MCP 说明、指令文件、技能索引、对话消息与剩余空间）的 token 用量及下钻列表（指令文件、MCP 工具、MCP 说明、技能）。`ContextBreakdownMessageSplit` 把 `messages` 分类拆成工具输出、助手正文与调用、推理思考、用户输入与附件四项，并用 `ContextBreakdownToolFootprint` 列出消耗最大的工具；`ContextBreakdownEvent`（`compaction` / `branch_summary` / `model_switch`）记录分支生命周期事件。两项均为可选字段，旧宿主省略时客户端按缺失处理。 |
 | `src/wsProtocol.ts` | 协议常量、108 个 RPC 方法、16 个服务端推送频道、双向帧类型及 `isWsMethodName`。Pi WebSocket 路径为 `/api/pi/ws`。 |
 | `src/pure.ts` | Side-effect-free predicates and normalizers (`SESSION_TITLE_MAX_LENGTH`, `sameModel`, `isRefImage`, `isSessionWorking`, `canMarkCompletionUnread`, `assistantToolCallsAreExecutable`, `normalizeSessionTitle`, `resolveForkTitle`, `isRetriedAttempt`, `base64EncodedLength`, `skillImportSlug` with `SKILL_IMPORT_SLUG_MAX_LENGTH`). |
 
@@ -23,6 +23,10 @@ Entry point: `src/index.ts`, re-exporting seven runtime-agnostic modules:
 `session.todosGet` 是工作状态面板使用的只读方法，按 `SessionTodoScope`（宿主为会话解析的目录加会话 ID）返回一个会话的 Todo 列表。列表由模型调用的 `TodoWrite` 工具整份替换，全部条目完成时清空为 `[]`。服务端每次改变列表后在 `session.todosChanged` 上推送 `SessionTodosChangedPush`，客户端按修订号丢弃较旧的快照；重连后的权威读取可以覆盖更高的本地修订号。
 
 `session.contextBreakdown` 是工作状态面板和 Context 侧边栏共用的只读方法，按 `SessionContextBreakdownScope` 返回当前分支的上下文窗口拆解与各明细列表。已产生过有效模型回复的分支，以实测上下文总量为准并用静态区块差值推算 `messages`；刚压缩后尚未有新回复的分支标记 `compacted: true`、`measured: false` 并保留静态区块占比。
+
+`messageBreakdown` 只在未压缩且 `messages` 大于零时出现，四项之和严格等于 `messages` 分类的 token 数；`topTools` 最多 5 项，按估算消耗降序。`events` 取当前分支最近 30 条压缩、分支总结和模型切换记录，摘要截断到 160 字符，时间戳是 `Date.parse` 后的毫秒数（无法解析时为 `0`），会话初始化时的首条 `model_change` 不产生事件。
+
+`session.getStats` 接受可选的 `directory`：宿主用它在历史会话尚未附着时按目录附着后再统计。`SessionStats.tokens.reasoning` 可选，只有模型或工具上报过推理用量时才出现。
 
 `compaction_end` 的 `result` 携带宿主写出的摘要 `summary`。实时时间线直接展开这份摘要，刷新后从历史加载的压缩摘要显示同一份内容。
 

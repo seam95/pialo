@@ -79,6 +79,7 @@ import { tooltipsPanelI18n } from './tooltips-panel.i18n';
 import { tooltipsChatI18n } from './tooltips-chat.i18n';
 import { forkDialogI18n } from './fork-dialog.i18n';
 import { workStepsI18n } from './work-steps.i18n';
+import { contextInspectorI18n } from './context-inspector.i18n';
 
 export const dict = {
   'quota.family.zen': 'Zen-Modelle',
@@ -271,6 +272,7 @@ export const dict = {
   ...tooltipsChatI18n['de'],
 ...forkDialogI18n['de'],
   ...workStepsI18n['de'],
+  ...contextInspectorI18n['de'],
   'common.language.german': 'Deutsch',
   'common.loading': 'Wird geladen...',
   'common.image.loading': 'Bild wird geladen',

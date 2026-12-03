@@ -39,6 +39,7 @@ import type {
   RenderLaterChangedPush,
   SessionContextBreakdown,
   SessionContextBreakdownScope,
+  SessionStats,
   SessionTodoScope,
   SessionTodosChangedPush,
   SessionTodosSnapshot,
@@ -502,8 +503,10 @@ export class PiClient {
     })
   }
 
-  async getStats(sessionId: string): Promise<unknown> {
-    return (await this.connect().request(WS_METHODS.sessionGetStats, { sessionId })).stats
+  async getStats(sessionId: string, directory?: string | null): Promise<SessionStats> {
+    const params: WsParams<"session.getStats"> = { sessionId }
+    if (directory) params.directory = directory
+    return (await this.connect().request(WS_METHODS.sessionGetStats, params)).stats
   }
 
   async getSessionContextBreakdown(scope: SessionContextBreakdownScope): Promise<SessionContextBreakdown> {

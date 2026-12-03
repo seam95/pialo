@@ -80,6 +80,7 @@ import { tooltipsPanelI18n } from './tooltips-panel.i18n';
 import { tooltipsChatI18n } from './tooltips-chat.i18n';
 import { forkDialogI18n } from './fork-dialog.i18n';
 import { workStepsI18n } from './work-steps.i18n';
+import { contextInspectorI18n } from './context-inspector.i18n';
 
 export const dict: Record<I18nKey, string> = {
   'quota.family.zen': 'نماذج Zen',
@@ -3786,6 +3787,7 @@ export const dict: Record<I18nKey, string> = {
   ...tooltipsChatI18n['ar'],
 ...forkDialogI18n['ar'],
   ...workStepsI18n['ar'],
+  ...contextInspectorI18n['ar'],
   'settings.usage.page.state.claudeSignedOutTitle': 'لم يتم تسجيل الدخول إلى Claude Code',
   'settings.usage.page.state.claudeSignInCommand': 'شغّل هذا الأمر في الطرفية:',
   'settings.pialo.visual.field.openLinksInBrowserPanel': 'فتح الروابط في المتصفح المدمج',

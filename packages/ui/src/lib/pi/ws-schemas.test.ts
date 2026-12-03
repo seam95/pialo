@@ -248,6 +248,55 @@ test("keeps extended subsession lineage fields and briefOwed on session summarie
   expect(parseSessionSummary(summary)).toEqual(summary)
 })
 
+test("decodes session stats and the extended context breakdown", () => {
+  const stats = {
+    sessionId: "session-1",
+    totalMessages: 12,
+    tokens: { input: 100, output: 40, cacheRead: 900, cacheWrite: 20, reasoning: 15, total: 1060 },
+    cost: 0.42,
+    contextUsage: { tokens: 1060, contextWindow: 200000, percent: 0.53 },
+  }
+  expect(parseMethodResult(WS_METHODS.sessionGetStats, { stats })).toEqual({ stats })
+  expect(() => parseMethodResult(WS_METHODS.sessionGetStats, {
+    stats: { ...stats, tokens: { ...stats.tokens, input: -1 } },
+  })).toThrow()
+  expect(() => parseMethodResult(WS_METHODS.sessionGetStats, {
+    stats: { ...stats, contextUsage: { tokens: null, contextWindow: -1, percent: null } },
+  })).toThrow()
+  expect(parseMethodResult(WS_METHODS.sessionGetStats, {
+    stats: { ...stats, contextUsage: { tokens: 250_000, contextWindow: 200_000, percent: 125 } },
+  })).toMatchObject({ stats: { contextUsage: { percent: 125 } } })
+
+  const breakdown = {
+    model: "anthropic/claude-opus-4-1",
+    contextWindow: 200000,
+    usedTokens: 1000,
+    compacted: false,
+    measured: true,
+    categories: [{ id: "messages", kind: "used", tokens: 1000 }],
+    memoryFiles: [],
+    mcpTools: [],
+    mcpInstructions: [],
+    skills: [],
+    messageBreakdown: {
+      toolResults: 600,
+      assistantTextAndCalls: 200,
+      reasoning: 100,
+      userAndAttachments: 100,
+      topTools: [{ name: "bash", calls: 3, tokens: 400 }],
+    },
+    events: [
+      { id: "e1", kind: "compaction", timestamp: 1, summary: "trimmed", tokensBefore: 5000, tokensAfter: 1000 },
+      { id: "e2", kind: "model_switch", timestamp: 2, fromModel: "a/b", toModel: "c/d" },
+    ],
+  }
+  expect(parseMethodResult(WS_METHODS.sessionContextBreakdown, breakdown)).toEqual(breakdown)
+  expect(() => parseMethodResult(WS_METHODS.sessionContextBreakdown, {
+    ...breakdown,
+    messageBreakdown: { ...breakdown.messageBreakdown, toolResults: -1 },
+  })).toThrow()
+})
+
 test("decodes subsession proposal pushes and RPC results", () => {
   const proposal = {
     proposalId: "task_0123456789ab",

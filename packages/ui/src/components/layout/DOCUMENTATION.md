@@ -38,6 +38,37 @@ archived read-only child renders the pinned `ChatView`. `/btw` renders
 `BtwTabView`, which mounts its own composer for the empty draft and returns to
 the fixed session view once the fork exists.
 
+## Context inspector
+
+`ContextSidebarTab.tsx` 是上下文面板的主体，四个页签由 `SortableTabsStrip`（`active-pill`、`intrinsicWidth`）切换：总览、浏览器、活动、家族。四个页签的视图分别在 `context-inspector/ContextOverviewTab.tsx`、`ContextBrowserTab.tsx`、`ContextActivityTab.tsx`、`ContextFamilyTab.tsx`；聚合计算集中在 `context-inspector/contextInspectorModel.ts`，数据读取由 `hooks/useSessionStats.ts` 与既有 `useSessionContextBreakdown` 负责。
+
+### 数据来源
+
+- 会话累计严格来自 `session.getStats`。拉取失败时六项显示 `--`，不回退累加前端尾部消息。
+- 窗口构成优先使用服务端 `session.contextBreakdown`；缺失或失败时退回 `contextBreakdown.ts` 的内容估算，仍以同一张卡片呈现。
+- 演进时间线、文件排行与命令列表只覆盖已加载消息。`stats.totalMessages` 大于已加载条数时，这三个区块都标注「最近 N 条」。
+- 家族页签只在存在父会话、子会话、Pi 子智能体或待注入备注时出现。子会话的迷你占用条只来自排队备注里的真实 `contextUsage`，不额外请求 `contextBreakdown`。
+
+### 压缩按钮
+
+停靠模式把会话标题和压缩按钮放进 `ContextPanelHeaderToolbar`；非停靠模式在同一行的 `<h2>` 右侧渲染同一个按钮。空会话、刚压缩且没有新回复、会话运行中、压缩进行中或请求在途时禁用。失败通过 `toast.error` 说明原因。
+
+### 交互状态
+
+筛选、搜索、展开行与下钻展开都保存在组件局部 state。总览的下钻不复用 `workStatusExpandedSections`，避免和工作状态卡联动。切换会话或目录时，外壳重新挂载浏览器页签并清空聚焦消息。
+
+### 为什么会话累计不累加已加载消息
+
+长会话只加载尾部消息，累加它们得到的数字会远小于真实累计值，而界面上没有任何标记能让用户看出这一点。权威值失败时显示 `--`，比一个看起来合理的错误总数更诚实。
+
+### 为什么家族占用条只来自真实 contextUsage
+
+每个子会话都请求一次上下文拆解会放大 RPC 与内存占用，而多数子会话没有实时读数。没有读数时只显示状态、时长、累计 Token 和成本，不画空进度条。
+
+### 为什么对话拆分在服务端配平
+
+前端逐条估算的取整误差会让四项之和对不上 `messages` 总量。服务端以权威总量为目标配平，前端因此可以直接展示完整拆解。
+
 ## Header session tabs
 
 `SessionTabsStrip.tsx` is the header's horizontal working set of sessions, in

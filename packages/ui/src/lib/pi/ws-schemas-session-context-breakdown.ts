@@ -1,6 +1,9 @@
 import { z } from "zod"
 
 import type {
+  ContextBreakdownEvent,
+  ContextBreakdownMessageSplit,
+  ContextBreakdownToolFootprint,
   ContextBreakdownCategory,
   ContextBreakdownMcpInstruction,
   ContextBreakdownMcpTool,
@@ -55,6 +58,31 @@ const skillSchema: z.ZodType<ContextBreakdownSkill> = z.object({
   tokens: nonNegativeInt,
 })
 
+const toolFootprintSchema: z.ZodType<ContextBreakdownToolFootprint> = z.object({
+  name: z.string(),
+  calls: nonNegativeInt,
+  tokens: nonNegativeInt,
+})
+
+const messageSplitSchema: z.ZodType<ContextBreakdownMessageSplit> = z.object({
+  toolResults: nonNegativeInt,
+  assistantTextAndCalls: nonNegativeInt,
+  reasoning: nonNegativeInt,
+  userAndAttachments: nonNegativeInt,
+  topTools: z.array(toolFootprintSchema),
+})
+
+const eventSchema: z.ZodType<ContextBreakdownEvent> = z.object({
+  id: z.string(),
+  kind: z.enum(["compaction", "branch_summary", "model_switch"]),
+  timestamp: z.number(),
+  summary: z.string().optional(),
+  tokensBefore: nonNegativeInt.optional(),
+  tokensAfter: nonNegativeInt.optional(),
+  fromModel: z.string().optional(),
+  toModel: z.string().optional(),
+})
+
 export const sessionContextBreakdownSchema: z.ZodType<SessionContextBreakdown> = z.object({
   model: z.string().nullable(),
   contextWindow: nonNegativeInt,
@@ -66,4 +94,6 @@ export const sessionContextBreakdownSchema: z.ZodType<SessionContextBreakdown> =
   mcpTools: z.array(mcpToolSchema),
   mcpInstructions: z.array(mcpInstructionSchema),
   skills: z.array(skillSchema),
+  messageBreakdown: messageSplitSchema.optional(),
+  events: z.array(eventSchema).optional(),
 })

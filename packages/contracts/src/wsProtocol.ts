@@ -372,7 +372,7 @@ export interface WsMethodMap {
     params: { sessionId: string; instructions?: string };
     result: { compacted: true };
   };
-  "session.getStats": { params: { sessionId: string }; result: { stats: SessionStats } };
+  "session.getStats": { params: { sessionId: string; directory?: string }; result: { stats: SessionStats } };
   "session.acknowledgeCompletion": {
     params: { sessionId: string; completionId: string };
     result: { record: SessionStateRecord };

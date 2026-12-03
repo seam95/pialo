@@ -86,7 +86,8 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 | `resources-routes.ts` | 会话资源快照、子智能体 transcript/stop，以及后台命令的 output/stop RPC。stop 等待结算，超时返回 `SESSION_BUSY`。 |
 | `governance-routes.ts` | Project trust, skills, packages and session-tree RPCs. Every package mutation publishes `catalog.changed` for its scope, except the two plugin switches that the delegation wiring already publishes. |
 | `todos/`, `todos-routes.ts`, `todos-host.ts` | 会话级 Todo 列表：分支派生、`TodoWrite` 工具、面板的只读 RPC，以及把它们装配进宿主的对象。契约与不变式见 `todos/DOCUMENTATION.md`。 |
-| `context-breakdown.ts` | 从在线或重附着的 `AgentSession` 计算上下文窗口各分类（系统提示词、指令文件、技能索引、活跃与延迟系统工具、活跃与延迟 MCP 工具、MCP 服务说明、对话消息及剩余空间）的 token 用量与下钻明细，支撑 `session.contextBreakdown`。 |
+| `context-breakdown.ts` | 从在线或重附着的 `AgentSession` 计算上下文窗口各分类（系统提示词、指令文件、技能索引、活跃与延迟系统工具、活跃与延迟 MCP 工具、MCP 服务说明、对话消息及剩余空间）的 token 用量与下钻明细，支撑 `session.contextBreakdown`。对话分类另按内容估算四类权重并用同一配平函数对齐权威 `messages` 总量，输出前 5 大工具；分支扫描产出压缩、分支总结与模型切换事件。 |
+| `session-usage.ts` | 按 `getSessionStats()` 相同的条目范围累加已上报的 `usage.reasoning`，供 `session.getStats` 补齐可选推理总量；没有任何上报时返回 `undefined`。 |
 | `render-later-store.ts`, `render-host.ts` | `answerLater` 页面的持久化与投递：`render-later-pages.json` 的串行原子写入、`render.laterList`/`render.laterAnswer` 的数据来源，以及会话空闲时的失败重投。页面状态是 `@pialo/contracts` 的 `LaterRenderPage`。 |
 
 ## Invariants
@@ -328,6 +329,21 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
     invalidate the cached prefix. The last announcement is read back from
     the session branch, so reopening a session does not repeat it and an
     unchanged turn adds nothing.
+
+## Context 面板的统计口径
+
+- `session.contextBreakdown` 的 `messageBreakdown` 只在未压缩且对话分类大于零时返回，四项之和严格等于 `messages` 分类；`topTools` 最多 5 项。配平复用分类拆解已有的 `allocateByWeight`，不做第二轮四舍五入。
+- `events` 最多保留最近 30 条，摘要截断到 160 字符。分支条目的 `timestamp` 是 ISO 字符串，统一用 `Date.parse` 转毫秒并在无效时落到 `0`；首条 `model_change` 没有前序模型，不产生切换事件。
+- `session.getStats` 传入 `directory` 时先按目录附着历史会话；`reasoning` 只在模型或工具上报过时出现，绝不以 `0` 冒充缺失数据。
+- 压缩后尚未产生新回复时，`compacted: true`，不返回 `messageBreakdown`，也不输出过期的窗口百分比。
+
+### 为什么按权重配平而不是逐条累加
+
+逐条估算的取整误差会在四项之间漂移，四项之和对不上权威的 `messages` 总量。配平以权威总量为目标，把估算值当作比例，客户端因此可以放心把四项当作完整拆解展示。
+
+### 为什么事件与对话拆分同一次响应返回
+
+面板在一次打开里同时需要窗口构成和演进事件，分两次请求会让两部分的截止时间不同。服务端已持有分支，扫描一次并截断到 30 条，比多一个 RPC 更省往返。
 
 ## Wire surface
 

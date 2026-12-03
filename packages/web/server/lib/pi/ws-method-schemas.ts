@@ -55,7 +55,7 @@ export const schemas = {
   sessionSetModel: modelRef.extend({ sessionId: z.string().min(1) }),
   sessionSetThinkingLevel: z.object({ sessionId: z.string().min(1), level: thinkingLevel }),
   sessionCompact: z.object({ sessionId: z.string().min(1), instructions: z.string().optional() }),
-  sessionGetStats: sessionParams,
+  sessionGetStats: z.object({ sessionId: z.string().min(1), directory: z.string().min(1).optional() }),
   sessionContextBreakdown: z.object({ directory: z.string().min(1), sessionId: z.string().min(1) }).strict(),
   sessionAcknowledgeCompletion: z.object({
     sessionId: z.string().min(1),

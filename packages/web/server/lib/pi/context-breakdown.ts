@@ -11,17 +11,23 @@ import {
   type ToolInfo,
 } from '@earendil-works/pi-coding-agent';
 import { getCurrentSystemMessage, getSystemMessageText } from '@earendil-works/pi-ai';
+import type { AssistantMessage } from '@earendil-works/pi-ai';
 import type {
   ContextBreakdownCategory,
+  ContextBreakdownEvent,
   ContextBreakdownMcpInstruction,
   ContextBreakdownMcpTool,
   ContextBreakdownMcpToolExposure,
   ContextBreakdownMemoryFile,
+  ContextBreakdownMessageSplit,
   ContextBreakdownSkill,
+  ContextBreakdownToolFootprint,
   SessionContextBreakdown,
 } from '@pialo/contracts';
 
 const DEFAULT_CONTEXT_WINDOW = 200_000;
+const EVENT_SUMMARY_LIMIT = 160;
+const EVENT_HISTORY_LIMIT = 30;
 
 const MCP_RESOURCE_TOOLS: ReadonlySet<string> = new Set([
   'list_mcp_resources',
@@ -219,6 +225,121 @@ function estimateConversationMessageTokens(messages: AgentSession['messages']): 
   return total;
 }
 
+function estimateContentBlockTokens(block: AssistantMessage['content'][number]): number {
+  if (block.type === 'text') return estimateTextTokens(block.text);
+  if (block.type === 'thinking') return estimateTextTokens(block.thinking);
+  if (block.type === 'toolCall') {
+    return estimateTextTokens(block.name) + estimateTextTokens(JSON.stringify(block.arguments ?? {}));
+  }
+  return 0;
+}
+
+function computeMessageSplit(
+  messages: AgentSession['messages'],
+  targetTokens: number,
+): ContextBreakdownMessageSplit | undefined {
+  if (targetTokens <= 0) return undefined;
+  let toolResults = 0;
+  let assistantTextAndCalls = 0;
+  let reasoning = 0;
+  let userAndAttachments = 0;
+  const toolTotals = new Map<string, ContextBreakdownToolFootprint>();
+  for (const message of messages) {
+    if (message.role === 'system') continue;
+    if (message.role === 'toolResult') {
+      const tokens = estimateTokens(message);
+      toolResults += tokens;
+      const footprint = toolTotals.get(message.toolName) ?? { name: message.toolName, calls: 0, tokens: 0 };
+      footprint.calls += 1;
+      footprint.tokens += tokens;
+      toolTotals.set(message.toolName, footprint);
+      continue;
+    }
+    if (message.role === 'assistant') {
+      for (const block of message.content) {
+        if (block.type === 'thinking') reasoning += estimateContentBlockTokens(block);
+        else assistantTextAndCalls += estimateContentBlockTokens(block);
+      }
+      continue;
+    }
+    userAndAttachments += estimateTokens(message);
+  }
+  const weights = [toolResults, assistantTextAndCalls, reasoning, userAndAttachments];
+  if (weights.every((weight) => weight <= 0)) return undefined;
+  const allocated = allocateByWeight(targetTokens, weights);
+  const toolResultsTokens = allocated[0] ?? 0;
+  const toolScale = toolResults > 0 ? toolResultsTokens / toolResults : 0;
+  return {
+    toolResults: toolResultsTokens,
+    assistantTextAndCalls: allocated[1] ?? 0,
+    reasoning: allocated[2] ?? 0,
+    userAndAttachments: allocated[3] ?? 0,
+    topTools: [...toolTotals.values()]
+      .sort((left, right) => right.tokens - left.tokens || right.calls - left.calls || left.name.localeCompare(right.name))
+      .slice(0, 5)
+      .map((tool) => ({ ...tool, tokens: Math.round(tool.tokens * toolScale) })),
+  };
+}
+
+function truncateEventSummary(summary: string | undefined): string | undefined {
+  const trimmed = summary?.trim();
+  if (!trimmed) return undefined;
+  return trimmed.length > EVENT_SUMMARY_LIMIT
+    ? `${trimmed.slice(0, EVENT_SUMMARY_LIMIT - 1)}…`
+    : trimmed;
+}
+
+function extractBranchEvents(
+  branch: ReturnType<AgentSession['sessionManager']['getBranch']>,
+): ContextBreakdownEvent[] {
+  const events: ContextBreakdownEvent[] = [];
+  const pendingCompactions: ContextBreakdownEvent[] = [];
+  let previousModel: string | undefined;
+  for (const entry of branch) {
+    const parsed = Date.parse(entry.timestamp);
+    const timestamp = Number.isNaN(parsed) ? 0 : parsed;
+    if (entry.type === 'model_change') {
+      const model = `${entry.provider}/${entry.modelId}`;
+      if (previousModel !== undefined && previousModel !== model) {
+        events.push({ id: entry.id, kind: 'model_switch', timestamp, fromModel: previousModel, toModel: model });
+      }
+      previousModel = model;
+      continue;
+    }
+    if (entry.type === 'compaction') {
+      const event: ContextBreakdownEvent = {
+        id: entry.id,
+        kind: 'compaction',
+        timestamp,
+        tokensBefore: entry.tokensBefore,
+      };
+      const summary = truncateEventSummary(entry.summary);
+      if (summary !== undefined) event.summary = summary;
+      events.push(event);
+      pendingCompactions.push(event);
+      continue;
+    }
+    if (entry.type === 'branch_summary') {
+      const event: ContextBreakdownEvent = { id: entry.id, kind: 'branch_summary', timestamp };
+      const summary = truncateEventSummary(entry.summary);
+      if (summary !== undefined) event.summary = summary;
+      events.push(event);
+      continue;
+    }
+    if (entry.type === 'message' && entry.message.role === 'assistant' && pendingCompactions.length > 0) {
+      const message = entry.message;
+      if (message.stopReason === 'aborted' || message.stopReason === 'error') continue;
+      const usage = message.usage;
+      const contextTokens = usage.input + usage.cacheRead + usage.cacheWrite;
+      if (contextTokens > 0) {
+        for (const event of pendingCompactions) event.tokensAfter = contextTokens;
+        pendingCompactions.length = 0;
+      }
+    }
+  }
+  return events.slice(-EVENT_HISTORY_LIMIT);
+}
+
 export function computeSessionContextBreakdown(
   session: ContextBreakdownSessionInput,
   cwd: string,
@@ -340,7 +461,13 @@ export function computeSessionContextBreakdown(
 
   const usage = session.getContextUsage();
   const activeModel = session.routedModel?.model ?? session.model;
-  const contextWindow = usage?.contextWindow ?? activeModel?.contextWindow ?? DEFAULT_CONTEXT_WINDOW;
+  const usageWindow = usage?.contextWindow ?? 0;
+  const modelWindow = activeModel?.contextWindow ?? 0;
+  const contextWindow = usageWindow > 0
+    ? usageWindow
+    : modelWindow > 0
+      ? modelWindow
+      : DEFAULT_CONTEXT_WINDOW;
   const branchState = inspectBranchCompactionState(session);
   const compacted = branchState.compactedWithoutReply || (usage !== undefined && usage.tokens === null);
   const hasReporting = branchState.hasReportingAssistant;
@@ -389,7 +516,11 @@ export function computeSessionContextBreakdown(
     categories.push({ id: 'system_tools_deferred', kind: 'deferred', tokens: systemToolsDeferredTokens });
   }
 
-  return {
+  const messageBreakdown = !compacted && messagesTokens > 0
+    ? computeMessageSplit(session.messages, messagesTokens)
+    : undefined;
+
+  const breakdown: SessionContextBreakdown = {
     model: activeModel ? `${activeModel.provider}/${activeModel.id}` : null,
     contextWindow,
     usedTokens,
@@ -401,4 +532,8 @@ export function computeSessionContextBreakdown(
     mcpInstructions,
     skills,
   };
+  if (messageBreakdown !== undefined) breakdown.messageBreakdown = messageBreakdown;
+  const events = extractBranchEvents(session.sessionManager.getBranch());
+  if (events.length > 0) breakdown.events = events;
+  return breakdown;
 }

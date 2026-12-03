@@ -49,6 +49,7 @@ import { appendSessionLineage, hasAnySessionLineageHistory, lineageOfManager } f
 import { SUBSESSION_FORK_TOOL_RESULT, writeSessionForkSnapshot, type SessionForkSnapshot } from './session-fork-snapshot.js';
 import { isDanglingInteractiveToolCall } from './session-repair.js';
 import { applyQueueUpdate, createSessionQueue, queueStateOf, type SessionQueue } from './session-queue.js';
+import { sumReportedReasoningTokens } from './session-usage.js';
 import type { SessionTitleController } from './session-title.js';
 import type { PiRuntimeGeneration, PiRuntimeGenerationRuntime } from './runtime-generation.js';
 import { deriveSessionState, type SessionStateStore } from './session-state.js';
@@ -167,7 +168,7 @@ export interface PiSessionManager {
   setModel: (sessionId: string, model: ModelRef) => Promise<{ model: WireModel }>;
   setThinkingLevel: (sessionId: string, level: ThinkingLevel) => Promise<{ level: ThinkingLevel }>;
   compact: (sessionId: string, instructions?: string) => Promise<{ compacted: true }>;
-  getStats: (sessionId: string) => { stats: SessionStats };
+  getStats: (sessionId: string, directory?: string) => Promise<{ stats: SessionStats }>;
   getContextBreakdown: (input: SessionContextBreakdownScope) => Promise<SessionContextBreakdown>;
   acknowledgeCompletion: (sessionId: string, completionId: string) => { record: SessionStateRecord };
   reload: (sessionId: string) => Promise<{ reloaded: true }>;
@@ -691,19 +692,19 @@ export function createPiSessionManager(
     return { compacted: true };
   };
 
-  const getStats = (sessionId: string) => {
+  const getStats = async (sessionId: string, directory?: string) => {
+    if (directory !== undefined) {
+      await ensureAttached(sessionId, await disk.normalizeDirectory(directory));
+    }
     const entry = lifecycle.mustGet(sessionId);
     const stats = entry.session.getSessionStats();
+    const reasoning = sumReportedReasoningTokens(entry.session);
+    const tokens: SessionStats['tokens'] = { ...stats.tokens };
+    if (reasoning !== undefined) tokens.reasoning = reasoning;
     const projected: SessionStats = {
       sessionId: stats.sessionId,
       totalMessages: stats.totalMessages,
-      tokens: {
-        input: stats.tokens.input,
-        output: stats.tokens.output,
-        cacheRead: stats.tokens.cacheRead,
-        cacheWrite: stats.tokens.cacheWrite,
-        total: stats.tokens.total,
-      },
+      tokens,
       cost: stats.cost,
     };
     if (stats.contextUsage !== undefined) projected.contextUsage = stats.contextUsage;
