@@ -82,11 +82,6 @@
     height: 2.5rem;
   }
 
-  /* Match the 43px height of SettingsTabs rows that include trailing 36px touch buttons. */
-  :root.mobile-pointer:not(.desktop-runtime) [data-settings-tabs] {
-    min-height: 43px;
-  }
-
   /* The Changes section and source pickers take their height from dropdownTriggerVariants,
      rather than the generic mobile button minimum. */
   :root.mobile-pointer:not(.desktop-runtime) button[data-mobile-comparison-trigger] {

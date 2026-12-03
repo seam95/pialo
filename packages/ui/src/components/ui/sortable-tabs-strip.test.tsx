@@ -56,15 +56,12 @@ describe('tab strip wheel scrolling', () => {
     restoreGlobals();
   });
 
-  const render = async (
-    options: Pick<React.ComponentProps<typeof SortableTabsStrip>, 'scrollWithWheel' | 'layoutMode' | 'tabContextMenu' | 'variant'> = { scrollWithWheel: true },
-    activeId = 'first',
-  ) => {
+  const render = async (options: Pick<React.ComponentProps<typeof SortableTabsStrip>, 'scrollWithWheel' | 'layoutMode' | 'tabContextMenu'> = { scrollWithWheel: true }) => {
     await act(async () => root.render(
       <I18nProvider>
         <SortableTabsStrip
           items={[{ id: 'first', label: 'first.ts' }, { id: 'second', label: 'second.ts' }]}
-          activeId={activeId}
+          activeId="first"
           onSelect={(id) => selections.push(id)}
           onReorder={(active, over) => reorders.push([active, over])}
           {...options}
@@ -146,33 +143,5 @@ describe('tab strip wheel scrolling', () => {
     await act(async () => { menu.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 120 })); });
     expect(strip.scrollLeft).toBe(0);
     expect(selections).toEqual([]);
-  });
-
-  test('renders underline variant flush without a recessed track and selects tabs', async () => {
-    const strip = await render({ variant: 'underline' });
-    expect(strip.className).not.toContain('tr-recessed');
-    const indicator = strip.querySelector<HTMLElement>('[aria-hidden="true"]');
-    expect(indicator?.className).toContain('bottom-0');
-    const tabs = Array.from(strip.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
-    expect(tabs[0]?.className).toContain('focus-visible:before:ring-inset');
-    expect(tabs[0]?.getAttribute('aria-selected')).toBe('true');
-    expect(tabs[1]?.getAttribute('aria-selected')).toBe('false');
-    await act(async () => { tabs[1]?.click(); });
-    expect(selections).toEqual(['second']);
-    await render({ variant: 'underline' }, 'second');
-    const updatedTabs = Array.from(strip.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
-    expect(updatedTabs[0]?.getAttribute('aria-selected')).toBe('false');
-    expect(updatedTabs[1]?.getAttribute('aria-selected')).toBe('true');
-  });
-
-  test('renders soft-pill variant without a recessed track and uses selection indicator', async () => {
-    const strip = await render({ variant: 'soft-pill' });
-    expect(strip.className).not.toContain('tr-recessed');
-    expect(strip.firstElementChild?.getAttribute('class')).toContain('bg-interactive-selection');
-    const tabs = Array.from(strip.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
-    expect(tabs[0]?.className).not.toContain('!min-h-0');
-    expect(tabs[0]?.className).toContain('text-interactive-selection-foreground');
-    await act(async () => { tabs[1]?.click(); });
-    expect(selections).toEqual(['second']);
   });
 });

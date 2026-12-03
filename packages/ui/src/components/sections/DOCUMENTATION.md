@@ -623,7 +623,7 @@ instances are not beta.
 
 ### 为什么列表筛选用无凹槽的 `CapabilityFilterPills`
 
-Providers、MCP、插件、技能和子智能体页的列表筛选改用 `CapabilityWorkbench.tsx` 导出的 `CapabilityFilterPills`，不再复用带 `tr-recessed` 灰槽的 `SettingsChipGroup`。顶层页面切换改为贴底滑线的 `SettingsTabs`，项目能力页子视图使用无槽的 `soft-pill`，下方列表筛选沿用轻边框选中态，让三层控件与表单枚举分段控件各自保持清晰区分。
+Providers、MCP、插件、技能和子智能体页的列表筛选改用 `CapabilityWorkbench.tsx` 导出的 `CapabilityFilterPills`，不再复用带 `tr-recessed` 灰槽的 `SettingsChipGroup`。顶层页面切换和项目能力页都使用凹槽白块的 `SortableTabsStrip`，下方筛选再用同款凹槽控件会让两层导航在视觉上打架。
 
 同步调整的还有工具栏结构：Providers 页把刷新和添加自定义按钮提到顶栏与 Tab 同行，下方留起端搜索、末端筛选；`CapabilityToolbar` 把搜索框和末端操作合在首行、筛选组放在次行，无筛选时（如项目插件页）自动收成一行，避免 600px 弹窗宽度内频繁折行，同时工具栏通过 `mb-6` 与下方首个 `SettingsSection` 保持稳定间距。
 
@@ -644,9 +644,3 @@ Providers、MCP、插件、技能和子智能体页的列表筛选改用 `Capabi
 `compat.allowedFallbackModels` 只被 Anthropic Messages API 的服务端拒绝回退使用，Pi 会把它写进请求的 `fallbacks` 字段并附带本地费用元数据；其它协议读到这个字段不会有任何行为。设置页原来给每个模型都摆一个自由文本输入框，既没有说明，也允许填入对其他提供商无效的值，用户看到的是一个不知道填什么的空格。
 
 需要这条设置的人本来就在手写 `models.json`，所以界面移除该输入，`model.setServerFallback` RPC、`listFallbacks` 与 `models.json` 的读写保留，扩展和脚本仍可调用。界面上的「额度用尽后换模型」由行为页的默认模型和提供商的账号切换负责，与这里无关。
-
-### 为什么设置页顶层切换用贴底滑线 `SettingsTabs`，项目能力页用无槽软胶囊
-
-顶层页面切换原本复用凹槽白块 `SortableTabsStrip`（`variant="active-pill"`），存在三个结构问题：与表单内 `SettingsChipGroup` 外观完全一致，在无页面大标题的画布顶部容易被读成表单选项；外槽内边距加按钮留白使首项文字比下方 `SettingsSection` 标题向右缩进 14px，外槽 10px 与内块 6px 圆角也不够同心；在项目设置页中，顶层标签与 `ProjectCapabilityTab` 出现上下两条同款凹槽条，主次层级打架。
-
-改为 `SettingsSection.tsx` 导出的共享原语 `SettingsTabs`（基于 `SortableTabsStrip variant="underline"`）：外层自带 `border-b border-edge` 通栏基线与可选 `end` 右侧动作槽，内部通过 `-ms-2` 与 `ps-2` 抵消留白使首项文字与下方标题严格左对齐，同时为悬停底色和焦点环保留边距；`ProjectCapabilityTab` 改用无 `tr-recessed` 外槽的 `variant="soft-pill"`，依赖 `bg-interactive-selection` 区分第二层局部切换，避免出现上下两条平行底线。
