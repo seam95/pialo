@@ -26,6 +26,7 @@ import type {
 import { isRecord, isString } from '../shared/object-guards.js';
 import { PiHostError } from './errors.js';
 import { stripStructuredContentFromMessage } from './event-projection.js';
+import { readAssistantTimingEntry } from './assistant-timing.js';
 import { readPromptDisplayEntry } from './prompt-display.js';
 import { captureDeletionTranscript } from './session-deletion-journal.js';
 import { repairDanglingToolCalls } from './session-repair.js';
@@ -255,9 +256,13 @@ export function displayTranscriptOf(manager: SessionManager): TranscriptMessage[
     const inputDisplay = projected.role === 'user' && replacement === undefined && entry.parentId
       ? readPromptDisplayEntry(manager.getEntry(entry.parentId), projected.timestamp)
       : undefined;
+    const firstTokenMs = projected.role === 'assistant' && entry.parentId
+      ? readAssistantTimingEntry(manager.getEntry(entry.parentId), projected.timestamp)
+      : undefined;
     // SAFETY: projected is a non-system AgentMessage, and the transcript union covers every agent message role.
     const message = stripStructuredContentFromMessage({ ...(projected as TranscriptMessage), entryId: entry.id });
     if (message.role === 'user' && inputDisplay) message.inputDisplay = inputDisplay;
+    if (message.role === 'assistant' && firstTokenMs !== undefined) message.firstTokenMs = firstTokenMs;
     messages.push(message);
   }
   return messages;

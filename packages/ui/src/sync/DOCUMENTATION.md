@@ -34,11 +34,13 @@ and turns each one into one or more `SyncEvent` values from `lib/pi/events`.
 flushes one ordered slice per session. The reducer is stateful per session. It
 tracks the current assistant message id so tool execution events attach to the
 message being streamed, the current compaction message id so a compaction keeps
-one record from start to end, and per-block start and end times for the active
-assistant message (`thinking_start`/`thinking_end`, `text_start`/`text_end`, any
-subsequent content block when intermediate frames were coalesced away, and
-`message_end`/`turn_end` clamped to Pi's `durationMs` window using elapsed
-time from `message_start` relative to `message.timestamp`).
+one record from start to end, an observed live `firstToken` timestamp across
+text, reasoning and tool-call updates when `WireAssistantMessage.firstTokenMs` is
+absent, and per-block start and end times for the active assistant message
+(`thinking_start`/`thinking_end`, `text_start`/`text_end`, any subsequent content
+block when intermediate frames were coalesced away, and `message_end`/`turn_end`
+clamped to Pi's `durationMs` window using elapsed time from `message_start`
+relative to `message.timestamp`).
 
 `pi-state-hydration.ts` calls `session.stateList` after `server.welcome`. It
 returns execution state, completion record and unread flag per session. The

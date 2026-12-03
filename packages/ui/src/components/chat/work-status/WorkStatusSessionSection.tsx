@@ -2,7 +2,6 @@ import React from 'react';
 import type { Message } from '@/lib/pi/model';
 
 import { useContextWindowLimits } from '@/hooks/useContextWindowLimits';
-import { useMcpStatusSnapshot } from '@/hooks/useMcpStatusSnapshot';
 import { useI18n } from '@/lib/i18n';
 import { normalizePath } from '@/lib/pathNormalization';
 import { cn } from '@/lib/utils';
@@ -36,7 +35,6 @@ import {
 } from './sessionContextGroups';
 import {
   MemoryFilesGroup,
-  McpServersGroup,
   McpToolsGroup,
   SkillsGroup,
 } from './WorkStatusSessionDetails';
@@ -109,12 +107,6 @@ export const WorkStatusSessionSection: React.FC<Props> = ({ sessionId, directory
   const loadedSkills = useLoadedSkills(sessionId, directory, skills);
   const loadedSkillCount = sessionId || catalog?.loaded ? loadedSkills.length : null;
 
-  const mcpStatus = useMcpStatusSnapshot(directory);
-  const mcpServers = mcpStatus && !mcpStatus.configErrors?.length
-    ? mcpStatus.servers.filter((server) => server.enabled)
-    : null;
-  const mcpCount = mcpServers?.length ?? null;
-
   const { breakdown } = useSessionContextBreakdown(sessionId, directory);
   const effectiveBreakdown = React.useMemo(() => {
     if (!breakdown) return null;
@@ -144,8 +136,7 @@ export const WorkStatusSessionSection: React.FC<Props> = ({ sessionId, directory
   const hasSession = hasContextReading
     || cost !== null
     || Boolean(sessionId)
-    || (availableSkillCount ?? 0) > 0
-    || (mcpCount ?? 0) > 0;
+    || (availableSkillCount ?? 0) > 0;
 
   useReportWorkStatusPresence('session', hasSession);
 
@@ -273,8 +264,7 @@ export const WorkStatusSessionSection: React.FC<Props> = ({ sessionId, directory
   const hasDrillDownGroups = (breakdown?.memoryFiles.length ?? 0) > 0
     || loadedSkillCount !== null
     || loadedSkills.length > 0
-    || (breakdown?.mcpTools.length ?? 0) > 0
-    || mcpServers !== null;
+    || (breakdown?.mcpTools.length ?? 0) > 0;
 
   return (
     <WorkStatusSection title={t('chat.workStatus.section.session')} icon="chat-4">
@@ -354,11 +344,6 @@ export const WorkStatusSessionSection: React.FC<Props> = ({ sessionId, directory
             availableCount={availableSkillCount}
           />
           <McpToolsGroup tools={breakdown?.mcpTools ?? []} />
-          <McpServersGroup
-            servers={mcpServers}
-            breakdownMcpTools={breakdown?.mcpTools ?? []}
-            breakdownMcpInstructions={breakdown?.mcpInstructions ?? []}
-          />
         </div>
       ) : null}
     </WorkStatusSection>

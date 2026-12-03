@@ -587,3 +587,48 @@ test("a compaction that ends without a result leaves the summary empty", () => {
   if (completed?.type !== "message.updated") throw new Error("expected message.updated")
   expect(completed.properties.info).toMatchObject({ role: "compaction", status: "failed", summary: "" })
 })
+
+test("preserves wire firstTokenMs and records live firstToken fallback for tool-only steps", () => {
+  const withServerTiming = { ...makeAssistantMessage({ timestamp: 1000, stopReason: "stop", content: [{ type: "text", text: "ok" }], durationMs: 800 }), firstTokenMs: 250 }
+  const serverResult = reducePiSessionEvent("session-1", asPiEvent({ type: "message_end", message: withServerTiming }), initialPiReducerState(), 5000)
+  const serverInfo = serverResult.events.find((event) => event.type === "message.updated")?.properties.info
+  expect(serverInfo?.time).toEqual({ created: 1000, completed: 1800, firstToken: 1250 })
+
+  let live = reducePiSessionEvent(
+    "session-1",
+    asPiEvent({ type: "message_start", message: makeAssistantMessage({ timestamp: 2000, stopReason: "pending", content: [] }) }),
+    initialPiReducerState(),
+    10_000,
+  )
+  const toolPartial = makeAssistantMessage({
+    timestamp: 2000,
+    stopReason: "pending",
+    content: [{ type: "toolCall", id: "c1", name: "bash", arguments: {} }],
+  })
+  live = reducePiSessionEvent(
+    "session-1",
+    asPiEvent({
+      type: "message_update",
+      assistantMessageEvent: { type: "toolcall_start", contentIndex: 0, partial: toolPartial },
+      message: toolPartial,
+    }),
+    live.state,
+    10_320,
+  )
+  live = reducePiSessionEvent(
+    "session-1",
+    asPiEvent({
+      type: "message_end",
+      message: makeAssistantMessage({
+        timestamp: 2000,
+        stopReason: "toolUse",
+        content: [{ type: "toolCall", id: "c1", name: "bash", arguments: {} }],
+        durationMs: 600,
+      }),
+    }),
+    live.state,
+    10_650,
+  )
+  const liveInfo = live.events.find((event) => event.type === "message.updated")?.properties.info
+  expect(liveInfo?.time).toEqual({ created: 2000, responseCompleted: 2600, firstToken: 2320 })
+})

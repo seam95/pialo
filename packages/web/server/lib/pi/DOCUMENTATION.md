@@ -370,6 +370,10 @@ a restored session omits it, exactly like one that was never archived.
 
 Pi 用展开后的文本运行模型。`prompt-display.ts` 在 Pi 生成用户消息时按对象绑定原始输入和结构化引用，实时事件只在发往 UI 时加上这些字段。历史把显示数据写在用户消息前的自定义条目中。会话从该消息分叉时也会带上对应条目。显示数据缺失或写入失败时，历史仍可读取用户消息。Pi 的开始回调在延迟提交实际开始时绑定显示数据。排队请求在 Pi 实际入队时更新跟踪记录。图片名按归一化后仍保留的图像内容匹配，避免缺失一张导致后续名称错位。
 
+### 助手消息的首字延迟（TTFT）持久化
+
+`assistant-timing.ts` 沿用与 `prompt-display.ts` 相同的自定义条目和 `WeakMap` 机制：流式响应中首个有效内容事件（文本、推理或工具调用增量）到达时记录耗时并钳制到 `durationMs`，在 `message_end` 通过 `WireAssistantMessage.firstTokenMs` 随实时事件发出，并在助手消息写入 transcript 前追加 `pialo:assistant-timing` 自定义条目。历史回读时由 `displayTranscriptOf` 通过相邻父条目恢复 `firstTokenMs`，使重载后的会话与含纯工具步骤的轮次仍能精确计算 TTFT。
+
 ### 排队消息的时间戳
 
 Pi 在用户提交时创建 steer 和 follow-up 的消息对象，两者要等到 agent loop 的边界才真正进入对话。宿主在 `message_start` 时把这条消息的 `timestamp` 改成投递时刻，实时事件和 session 文件因此都记录投递时刻。

@@ -3,8 +3,8 @@ import { z } from 'zod';
 import type { I18nKey } from '@/lib/i18n/messages/en';
 
 export const WORK_STATUS_SECTION_IDS = [
-  'session',
   'repository',
+  'session',
   'tasks',
   'telemetry',
   'subagents',
@@ -14,8 +14,8 @@ export const WORK_STATUS_SECTION_IDS = [
 export type WorkStatusSectionId = (typeof WORK_STATUS_SECTION_IDS)[number];
 
 export const WORK_STATUS_SECTION_LABEL_KEYS = {
-  session: 'chat.workStatus.section.session',
   repository: 'chat.workStatus.section.project',
+  session: 'chat.workStatus.section.session',
   tasks: 'chat.workStatus.section.tasks',
   telemetry: 'chat.workStatus.section.telemetry',
   subagents: 'chat.workStatus.section.subagents',
@@ -33,8 +33,11 @@ const readStoredSectionId = (value: unknown): WorkStatusPanelSectionId | null =>
 
 export const sanitizeWorkStatusSectionOrder = (
   value: readonly string[] | null | undefined,
-  _arranged = true,
+  arranged = true,
 ): WorkStatusPanelSectionId[] => {
+  if (!arranged) {
+    return [...WORK_STATUS_SECTION_IDS];
+  }
   const ordered = new Set<WorkStatusPanelSectionId>();
   if (Array.isArray(value)) {
     for (const entry of value) {

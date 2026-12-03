@@ -34,8 +34,8 @@ own data fetching and reconciliation; the layout's right slot owns column width.
 - The Project section reports attention, branch, ahead and behind, a nested
   repository's path, and changed files. Changed files come from Git status, not
   from the session.
-- “会话”区块（`WorkStatusSessionSection`）将上下文多段占用条、按分类拆解明细、缓存命中率以及四个可折叠下钻分组直接合并展示，不再单独设置“上下文来源”区块。拆解数据来自服务端只读 RPC `session.contextBreakdown`：按 token 从高到低排列活跃分类，占用条最多展示前 5 项，超出部分合并为“其他”，未进入本轮统计的新增占用计入“上次统计后新增”并从“剩余空间”扣减，延迟加载工具在明细末尾以破折号展示百分比而不计入占用条宽度。
-- 分类标签中的“技能索引”“MCP 工具 / 服务说明 / 延迟 MCP 工具”“指令文件”带点状下划线：前两类直达对应设置页，存在指令文件时“指令文件”展开并滚动到“指令文件”下钻列表。四个下钻分组（`session.memoryFiles`、`session.skills`、`session.mcpTools`、`session.mcpServers`）桌面端把展开箭头放在行首图标位，移动端保持行尾箭头，展开态持久保存在 `workStatusExpandedSections`。其中“MCP 工具”按已加载优先、token 降序列出工具占用；“MCP 服务器”结合 `mcp.status` 按待鉴权、失败、连接中、已连接排序，存在待鉴权或失败服务器时默认展开，点击任一行打开 MCP 设置。
+- “会话”区块（`WorkStatusSessionSection`）将上下文多段占用条、按分类拆解明细、缓存命中率以及三个可折叠下钻分组直接合并展示，不再单独设置“上下文来源”区块。拆解数据来自服务端只读 RPC `session.contextBreakdown`：按 token 从高到低排列活跃分类，占用条最多展示前 5 项，超出部分合并为“其他”，未进入本轮统计的新增占用计入“上次统计后新增”并从“剩余空间”扣减，延迟加载工具在明细末尾以破折号展示百分比而不计入占用条宽度。
+- 分类标签中的“技能索引”“MCP 工具 / 服务说明 / 延迟 MCP 工具”“指令文件”带点状下划线：前两类直达对应设置页，存在指令文件时“指令文件”展开并滚动到“指令文件”下钻列表。三个下钻分组（`session.memoryFiles`、`session.skills`、`session.mcpTools`）桌面端把展开箭头放在行首图标位，移动端保持行尾箭头，展开态持久保存在 `workStatusExpandedSections`。其中“MCP 工具”按已加载优先、token 降序列出工具占用，点击行打开 MCP 设置；“MCP 服务器”连接态列表已移除，仅保留工具级别下钻和顶部 `MCP 工具` 分类链接。
 - “技能”分组默认当存在已加载技能时展开，从会话现有消息提取已加载技能（命令展开、`skill` 工具调用、附带技能及已完成 `SKILL.md` 读取，目录未收录或项目未授信时按 `.../skills/<name>/SKILL.md` 与 frontmatter 兜底识别），并匹配拆解返回的 frontmatter token 开销；展开列表使用 `ScrollableOverlay` 内滚。会话和目录均未知时，省略对应数量。
 - A loaded skill row opens the skill's own file. A built-in or pathless skill
   opens the Skills settings page instead, because there is no project file to
@@ -276,7 +276,7 @@ and is shared with no other block.
 | Branch, ahead/behind, attention | `useGitStore` directory state through `useNestedGitDirectory` | warmed via `runBackgroundNetworkTask(ensureStatus)` and refreshed from Git mutation hints |
 | Changed files | `useGitStore` status `files` + `diffStats` | working tree, not session-authored edits |
 | Project label | `resolveProjectForSessionDirectory` over the project list | worktree-aware resolution |
-| Session breakdown & drill-down | `session.contextBreakdown` via `useSessionContextBreakdown`, `useMcpStatusSnapshot`, `piCatalog`, `useLoadedSkills` | refetches on scope, idle transition, message count, model, MCP/catalog updates, or reconnect; never per stream chunk |
+| Session breakdown & drill-down | `session.contextBreakdown` via `useSessionContextBreakdown`, `piCatalog`, `useLoadedSkills` | refetches on scope, idle transition, message count, model, MCP/catalog updates, or reconnect; never per stream chunk |
 | Subagents | child sessions from `useAllLiveSessions` (`parentID`, `kind !== 'subsession'`) + `useAllSessionStatuses`; per-row cost from `computeRollup`'s `perChildCost` (each child's own subtree total, so nested subagent-of-subagent cost rolls up under its immediate parent row); all of it in `useSubagentRows`, shared with the Subagents panel | |
 | Subagent activity and context | the child's own messages and parts in the directory store (`subagentActivity.ts`, `SubagentLive.tsx`), one leaf subscription per row | see *What a subagent is doing* below |
 | Subagent report | the newest `<subagent>` report in the parent: a report message for a background run, the call's own result for a foreground one (`useSubagentReports`) | recomputed when the parent's message list changes (per message, never per streamed part), with each message's and each part array's reports cached; nothing is read while the session has no subagents |
@@ -418,64 +418,16 @@ The agent and model came first in the design, and a real model name ("general ·
 DeepSeek V4.1 Flash 1017") left no room for the call, which is the part that
 changes. So the activity leads and the identity truncates first.
 
-### Turn stats
+### 轮次统计（Turn stats）
 
-The section starts folded: its rows took more height than the rest of the card,
-and the header line carries two of the figures people scan, joined with ` · `,
-folded and open alike. It reads already-loaded records without fetching history.
-The newest turn needs a preceding user message and completed assistant steps. A
-truncated or unfinished turn has no whole-turn result; later materialization can
-supply it. A newest user message with no reply yet arrives while the session
-still reports idle, so the section computes the turn before it instead and flags
-it as the previous turn.
+该区块默认折叠，标题栏保留最新已完整轮次的生成速度与总耗时摘要（用 ` · ` 连接）；用户消息尚未回复或正在执行时，标题与展开内容保留上一完整轮次的数据并标注“上一轮”。统计只在会话权威空闲且存在前置用户消息及完整助手步骤时计算，展开区精简为 4 项指标：
 
-实时事件和历史记录共用同一个消息投影。Pi 给出的模型时长覆盖从请求开始到回复结束。工具调用步骤使用 `time.responseCompleted` 计算模型耗时，从工具结果合并下一次模型请求前的工具区间。轮次完成和历史合并继续使用 `time.completed`。旧记录缺少时长时，面板省略依赖该时间的统计。
+1. **TTFT（`turnTtftMs`）**：各步骤从发起请求到模型首次输出任意内容（文本、推理或工具调用）的平均等待时间。优先读取宿主通过 `pialo:assistant-timing` 持久化并经 `WireAssistantMessage.firstTokenMs` 投影的 `info.time.firstToken`（包含仅调用工具的步骤，并在重载后依然可用），缺失时回退到部分区块的 `part.time.start`；旧会话未采集到 TTFT 时显示破折号 `—`。
+2. **生成速度（`generationTokensPerSecond`）**：所有步骤生成的输出 token 总数（服务商拆分推理字段时取 `output + reasoning`，正常缺失 `reasoning` 时直接取合法 `output`），除以扣除工具并行合并区间以及每步 TTFT 首字等待时间后的纯生成耗时；当部分步骤缺少 TTFT、或扣除 TTFT 后的生成窗口过短或超出 5,000 tok/s 合理上限时，自动回退为扣除工具时间后的整轮速度。若任一步骤出现负数或非有限数值的损坏 token 数据，则仍隐藏对应速率与 Token 行。
+3. **执行轨迹（`stepsCount`、`toolCallsCount`）**：展示“x 步 x 工具”，统计本轮调用模型的总步骤数及期间发起的全部工具调用次数（含失败的工具调用）。
+4. **Token（`inputTokens`、`effectiveGeneratedTokens`）**：以紧凑格式展示 `输入 ↑ · 输出 ↓`，悬停提示展示不含缓存的输入 token、输出及推理 token 完整明细（未单独拆分推理字段时推理显示 `0`）。
 
-Two rates answer different questions. Response speed uses the final assistant
-message's output tokens divided by the union of its nonempty text intervals. It
-excludes initial waiting, reasoning tokens and reasoning time, and earlier tool
-steps. It requires complete, valid text timing and a final message without
-tools, errors, synthetic text or ignored text. The header's rate is only this
-one; unavailable response timing never falls back to whole-turn speed.
-
-The host stores no timing for text, so a reloaded or never-watched turn has text
-stamped with its step's `created` and `completed`. A text start equal to `created`
-is that stamp, so Response speed is unknown after a reload.
-
-整轮速度用各步骤的输出和推理 token 总数除以模型总耗时，包含等待模型响应的时间。Pi 工具调用步骤直接使用记录的模型回复时长。只有步骤的起止时间可用时，从步骤耗时中扣除已完成和失败的工具区间，重叠部分只扣一次。数据缺失或无效时省略依赖该数据的读数，明确报告的零值仍然有效。
-TTFT averages the earliest text or reasoning start delay from every step, only
-when all steps have a valid sample.
-
-"Average first output" is a separate row from the step's `firstToken`: when the
-provider streamed its first output of any kind, a tool call included. It is
-hidden when any step of the turn lacks the field. It does not replace TTFT: a
-step that opens with a tool call would change what TTFT means, so the number
-would no longer be the time to the first visible text.
-
-Either rate above 5,000 tok/s is reported as unknown. No provider streams that
-fast, so such a value means the measured window is broken: a tool that runs for
-nearly the whole step leaves a residual of a millisecond, and a text interval
-can be equally short. The row is omitted rather than shown wrong.
-
-Elapsed time is wall-clock time from the first user message in the turn through
-the final assistant completion. It includes model waits, tool execution,
-compaction, and other gaps; it is not used as a throughput denominator.
-
-Metric labels stay short. Every row is a single hover and keyboard-focus target
-for a shared tooltip that opens above the row after a 300ms hover delay, with a
-portal outside the panel's scroller. Tooltips explain the measurement in every
-locale. The token row uses compact input/output arrows; its tooltip gives full
-counts and explains that input excludes cached tokens and output includes
-reasoning across all steps.
-
-Records subscriptions stop while busy, retrying, or awaiting status authority.
-Explicit idle events or a successful directory status snapshot allow computation
-even when collapsed: the headline remains visible and updates when a turn
-completes, after a remount, or when idle records change. The collapsed body stays
-unmounted. One component-owned committed result keeps the headline and rows
-stable during the next active turn. Whenever the shown numbers belong to an
-earlier turn (a pending prompt, or a busy or retrying session), the header says
-"Previous turn", followed by the same two figures.
+与工作流吞吐相关的工具区间去重、5,000 tok/s 异常阈值拦截与空闲订阅隔离不变量保持不变；已用时间、模型/工具分项耗时、单独步骤行、缓存命中率与费用明细不再在“轮次统计”中平铺展示。
 
 ### Context usage has its own computation, on purpose
 
@@ -574,15 +526,11 @@ changes on the branch, so the panel neither fetches status nor renders the
 changed-files row until the bootstrap settles, then forces one status fetch so
 the row reflects the reset tree rather than a mid-creation snapshot.
 
-## Section order
+## 区块排序（Section order）
 
-`WorkStatusSectionList` composes six ids in the saved order: **Session**
-(context meter, breakdown, instructions/skills/MCP, cost, cache hit), **Project**
-(attention, branch, changed files), **Tasks**, **Turn stats**, **Subagents**,
-**Pinned messages**. The default order keeps the durable readouts first, the
-session's own plan next, and the live readings last. Legacy `contextSources`
-ids persisted by older clients are dropped automatically by order and hidden-section
-sanitization.
+`WorkStatusSectionList` 按保存的顺序组合六个内置区块：**项目**（`repository`，关注提示、分支、领先/落后提交、子仓库与变更文件）、**会话**（`session`，上下文占用条、拆解明细、缓存命中、指令文件、技能、MCP 工具与费用）、**任务**（`tasks`）、**轮次统计**（`telemetry`）、**子智能体**（`subagents`）、**固定消息**（`pinned`）。默认把项目环境信息置顶、会话状态紧随其后，再依次放置任务、统计与实时进展；旧版持久化中的 `contextSources` 会在排序和隐藏清单清理时自动剔除。
+
+当用户的 `workStatusSectionOrderExplicit` 为 `false`（未曾手动拖拽排序）时，`sanitizeWorkStatusSectionOrder(order, false)` 直接采用最新默认顺序，UI store 升级到 v36 时也会据此自动迁移旧缓存；只有用户在对话框中显式调整过顺序，才会保留自定义顺序并把缺失区块按默认顺序追加到末尾。
 
 The sections dialog has drag handles for changing this order, including hidden
 sections. A drop updates the panel immediately. `workStatusSectionOrder` is a

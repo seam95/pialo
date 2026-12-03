@@ -14,12 +14,20 @@ import type { LegacyZoneSizes, UIStore } from './types';
 export const uiStorePersistOptions = {
   name: 'pialo.ui-store',
   storage: createDeferredSafeJSONStorage(),
-  version: 35,
+  version: 36,
   migrate: (persistedState, version) => {
     if (!persistedState || typeof persistedState !== 'object') {
       return persistedState;
     }
     const state = persistedState as Record<string, unknown>;
+
+    if (version < 36 && state.workStatusSectionOrderExplicit !== true) {
+      state.workStatusSectionOrder = sanitizeWorkStatusSectionOrder(
+        Array.isArray(state.workStatusSectionOrder) ? state.workStatusSectionOrder : undefined,
+        false,
+      );
+      state.workStatusSectionOrderExplicit = false;
+    }
 
     if (version < 27 && Array.isArray(state.workStatusSectionOrder)) {
       state.workStatusSectionOrder = sanitizeWorkStatusSectionOrder(state.workStatusSectionOrder, false);

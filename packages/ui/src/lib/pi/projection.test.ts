@@ -85,8 +85,11 @@ describe("Pi transcript projection", () => {
     expect(record.info.time).toEqual({ created: 20 })
 
     if (toolUse.role !== "assistant") throw new Error("expected an assistant message")
-    const timed = projectPiTranscript([{ ...toolUse, durationMs: 600 }], "session-1")[0]
-    expect(timed.info.time).toEqual({ created: 20, responseCompleted: 620 })
+    const timed = projectPiTranscript([{ ...toolUse, durationMs: 600, firstTokenMs: 140 }], "session-1")[0]
+    expect(timed.info.time).toEqual({ created: 20, responseCompleted: 620, firstToken: 160 })
+
+    const outOfWindow = projectPiTranscript([{ ...toolUse, durationMs: 600, firstTokenMs: 900 }], "session-1")[0]
+    expect(outOfWindow.info.time).toEqual({ created: 20, responseCompleted: 620 })
   })
 
   test("projects a tool result image reference into a file attachment", () => {

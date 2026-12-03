@@ -20,11 +20,22 @@ describe('section registry', () => {
     expect(sanitizeWorkStatusSectionOrder(['ext:example', 'contextSources'])).toEqual([...WORK_STATUS_SECTION_IDS]);
   });
 
-  test('keeps the tasks section after session and repository, before the readings', () => {
+  test('puts project before session and keeps tasks before telemetry', () => {
+    const repository = WORK_STATUS_SECTION_IDS.indexOf('repository');
+    const session = WORK_STATUS_SECTION_IDS.indexOf('session');
     const tasks = WORK_STATUS_SECTION_IDS.indexOf('tasks');
-    expect(tasks).toBeGreaterThan(WORK_STATUS_SECTION_IDS.indexOf('repository'));
+    expect(repository).toBe(0);
+    expect(session).toBe(1);
+    expect(tasks).toBeGreaterThan(session);
     expect(tasks).toBeLessThan(WORK_STATUS_SECTION_IDS.indexOf('telemetry'));
     expect(WORK_STATUS_SECTION_LABEL_KEYS.tasks).toBe('chat.workStatus.section.tasks');
+  });
+
+  test('adopts the default order when unarranged and preserves custom order when arranged', () => {
+    expect(sanitizeWorkStatusSectionOrder(['session', 'repository', 'tasks'], false))
+      .toEqual([...WORK_STATUS_SECTION_IDS]);
+    expect(sanitizeWorkStatusSectionOrder(['session', 'repository', 'tasks'], true))
+      .toEqual(['session', 'repository', 'tasks', 'telemetry', 'subagents', 'pinned']);
   });
 
   test('every section has a label, and every label a section', () => {

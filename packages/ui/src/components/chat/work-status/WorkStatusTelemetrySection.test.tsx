@@ -1,0 +1,245 @@
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { Window } from 'happy-dom';
+import React, { act } from 'react';
+import type { Root } from 'react-dom/client';
+
+import type { AssistantMessage, Message, Part, UserMessage } from '@/lib/pi/model';
+import { I18nProvider } from '@/lib/i18n';
+import { useUIStore } from '@/stores/useUIStore';
+import { SyncProvider } from '@/sync/sync-context';
+import { getSyncChildStores } from '@/sync/sync-refs';
+import { PresenceContext } from './presenceContext';
+import { WorkStatusTelemetrySection } from './WorkStatusTelemetrySection';
+
+const DIRECTORY = '/repo/telemetry';
+const SESSION_ID = 'ses_telemetry_test';
+
+const GLOBAL_NAMES = [
+  'window',
+  'document',
+  'navigator',
+  'HTMLElement',
+  'Element',
+  'Node',
+  'SVGElement',
+  'Event',
+  'getComputedStyle',
+  'IS_REACT_ACT_ENVIRONMENT',
+] as const;
+
+interface Harness {
+  host: HTMLDivElement;
+  root: Root | null;
+  dom: Window;
+  globals: Map<string, PropertyDescriptor | undefined>;
+}
+
+const createHarness = (): Harness => {
+  const dom = new Window({ url: 'http://work-status-telemetry.test' });
+  const globals = new Map(GLOBAL_NAMES.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
+  const values = {
+    window: dom,
+    document: dom.document,
+    navigator: dom.navigator,
+    HTMLElement: dom.HTMLElement,
+    Element: dom.Element,
+    Node: dom.Node,
+    SVGElement: dom.SVGElement,
+    Event: dom.Event,
+    getComputedStyle: dom.getComputedStyle.bind(dom),
+    IS_REACT_ACT_ENVIRONMENT: true,
+  };
+  for (const [name, value] of Object.entries(values)) {
+    Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+  }
+  const host = document.createElement('div');
+  document.body.append(host);
+  return { host, root: null, dom, globals };
+};
+
+const userMessage = (): UserMessage => ({
+  id: 'u1',
+  sessionID: SESSION_ID,
+  role: 'user',
+  time: { created: 1000 },
+});
+
+const assistantMessage = (
+  id: string,
+  overrides: Partial<AssistantMessage> = {},
+): AssistantMessage => ({
+  id,
+  sessionID: SESSION_ID,
+  role: 'assistant',
+  time: { created: 1000, completed: 5000 },
+  agent: 'pi',
+  providerID: 'anthropic',
+  modelID: 'claude-sonnet-4',
+  cost: 0.02,
+  tokens: { input: 24_700, output: 10_000, reasoning: 4_000, cache: { read: 20_000, write: 0 } },
+  ...overrides,
+});
+
+describe('WorkStatusTelemetrySection', () => {
+  let harness: Harness;
+  let previousExpanded: ReturnType<typeof useUIStore.getState>['workStatusExpandedSections'];
+  let fetchSpy: ReturnType<typeof spyOn>;
+
+  beforeEach(() => {
+    harness = createHarness();
+    previousExpanded = useUIStore.getState().workStatusExpandedSections;
+    useUIStore.setState({ workStatusExpandedSections: { telemetry: true } });
+    fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ home: '/home/test' }));
+  });
+
+  afterEach(async () => {
+    fetchSpy.mockRestore();
+    if (harness.root) await act(async () => harness.root?.unmount());
+    await act(async () => {
+      useUIStore.setState({ workStatusExpandedSections: previousExpanded });
+    });
+    await harness.dom.happyDOM.close();
+    for (const [name, descriptor] of harness.globals) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else Reflect.deleteProperty(globalThis, name);
+    }
+  });
+
+  const seedStore = async (messages: Message[], parts: Record<string, Part[]>): Promise<void> => {
+    const store = getSyncChildStores().ensureChild(DIRECTORY, { bootstrap: false });
+    await act(async () => {
+      store.setState((state) => ({
+        ...state,
+        sessionStatusReady: true,
+        session_status: { ...state.session_status, [SESSION_ID]: { type: 'idle' } },
+        message: { ...state.message, [SESSION_ID]: messages },
+        part: { ...state.part, ...parts },
+      }));
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+  };
+
+  const render = async (): Promise<void> => {
+    const { createRoot } = await import('react-dom/client');
+    const root = createRoot(harness.host);
+    harness.root = root;
+    await act(async () => {
+      root.render(
+        <I18nProvider>
+          <SyncProvider sdk={{}} directory={DIRECTORY}>
+            <PresenceContext.Provider value={() => undefined}>
+              <WorkStatusTelemetrySection sessionId={SESSION_ID} directory={DIRECTORY} />
+            </PresenceContext.Provider>
+          </SyncProvider>
+        </I18nProvider>,
+      );
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+  };
+
+  test('renders only TTFT, Generation speed, Execution trace, and Tokens rows', async () => {
+    await render();
+    await seedStore(
+      [
+        userMessage(),
+        assistantMessage('a1', {
+          time: { created: 1000, firstToken: 2200, responseCompleted: 5000, completed: 5000 },
+          tokens: { input: 10_000, output: 4_000, reasoning: 0, cache: { read: 0, write: 0 } },
+        }),
+        assistantMessage('a2', {
+          time: { created: 6000, firstToken: 7200, completed: 10_000 },
+          tokens: { input: 14_700, output: 6_000, reasoning: 4_000, cache: { read: 20_000, write: 0 } },
+        }),
+      ],
+      {
+        a1: [
+          {
+            id: 't1',
+            sessionID: SESSION_ID,
+            messageID: 'a1',
+            type: 'tool',
+            tool: 'read',
+            callID: 't1',
+            state: { status: 'completed', input: {}, output: '', metadata: {}, time: { start: 5000, end: 5500 } },
+          },
+          {
+            id: 't2',
+            sessionID: SESSION_ID,
+            messageID: 'a1',
+            type: 'tool',
+            tool: 'grep',
+            callID: 't2',
+            state: { status: 'error', input: {}, error: 'miss', time: { start: 5100, end: 5700 } },
+          },
+          {
+            id: 't3',
+            sessionID: SESSION_ID,
+            messageID: 'a1',
+            type: 'tool',
+            tool: 'edit',
+            callID: 't3',
+            state: { status: 'completed', input: {}, output: '', metadata: {}, time: { start: 5700, end: 5900 } },
+          },
+        ],
+        a2: [{ id: 'txt2', sessionID: SESSION_ID, messageID: 'a2', type: 'text', text: 'Done', time: { start: 7200, end: 10_000 } }],
+      },
+    );
+
+    const text = harness.host.textContent ?? '';
+    expect(text).toContain('TTFT');
+    expect(text).toContain('1.2s');
+    expect(text).toContain('Generation speed');
+    expect(text).toContain('~2500 tok/s');
+    expect(text).toContain('Execution trace');
+    expect(text).toContain('2 steps 3 tools');
+    expect(text).toContain('Tokens');
+    expect(text).toContain('24.7K ↑ · 14.0K ↓');
+
+    for (const removedLabel of ['Elapsed', 'Model time', 'Tool time', 'Cache', 'Cost', 'Steps', 'Whole turn']) {
+      expect(text).not.toContain(removedLabel);
+    }
+  });
+
+  test('shows a dash for missing TTFT and singular trace counts', async () => {
+    await render();
+    await seedStore(
+      [
+        userMessage(),
+        assistantMessage('a1', {
+          time: { created: 1000, completed: 5000 },
+          tokens: { input: 200, output: 100, reasoning: 0, cache: { read: 0, write: 0 } },
+        }),
+      ],
+      { a1: [] },
+    );
+
+    const text = harness.host.textContent ?? '';
+    expect(text).toContain('TTFT');
+    expect(text).toContain('\u2014');
+    expect(text).toContain('~25 tok/s');
+    expect(text).toContain('1 step 0 tools');
+  });
+
+  test('displays generation speed and Token row when provider omits reasoning breakdown', async () => {
+    await render();
+    await seedStore(
+      [
+        userMessage(),
+        assistantMessage('a1', {
+          time: { created: 1000, firstToken: 2000, completed: 5000 },
+          tokens: { input: 1_500, output: 300, cache: { read: 0, write: 0 } },
+        }),
+      ],
+      { a1: [] },
+    );
+
+    const text = harness.host.textContent ?? '';
+    expect(text).toContain('1.0s');
+    expect(text).toContain('~100 tok/s');
+    expect(text).toContain('1.5K ↑ · 300 ↓');
+  });
+});

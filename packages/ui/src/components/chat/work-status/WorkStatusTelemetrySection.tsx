@@ -23,7 +23,18 @@ type Props = {
   directory: string | null;
 };
 
-const formatCost = (cost: number): string => `$${cost.toFixed(3).replace(/0+$/, '').replace(/\.$/, '')}`;
+const UNKNOWN_VALUE = '\u2014';
+
+const traceValueKey = (steps: number, tools: number) => {
+  if (steps === 1) {
+    return tools === 1
+      ? 'chat.workStatus.telemetry.traceValue.oneStepOneTool'
+      : 'chat.workStatus.telemetry.traceValue.oneStepManyTools';
+  }
+  return tools === 1
+    ? 'chat.workStatus.telemetry.traceValue.manyStepsOneTool'
+    : 'chat.workStatus.telemetry.traceValue.manyStepsManyTools';
+};
 
 const TelemetryRow: React.FC<{ label: string; description: string; value: React.ReactNode }> = ({ label, description, value }) => (
   <Tooltip delayDuration={300}>
@@ -77,11 +88,9 @@ export const WorkStatusTelemetrySection: React.FC<Props> = ({ sessionId, directo
   }, [scope, status, eligibleForStats, computed, retained?.scope, store, sessionId]);
   const stats = eligibleForStats ? computed : status !== 'unknown' && retained?.scope === scope ? retained.stats : null;
   const previousTurn = stats !== null && (stats.previousTurn || !eligibleForStats);
-  const hasCost = stats !== null && stats.cost !== null && stats.cost > 0;
   const figures = stats ? [
-    !hasCost && stats.responseTokensPerSecond !== null ? formatThroughputRate(stats.responseTokensPerSecond) : null,
+    stats.generationTokensPerSecond !== null ? formatThroughputRate(stats.generationTokensPerSecond) : null,
     stats.elapsedDurationMs !== null ? formatTelemetryDuration(stats.elapsedDurationMs) : null,
-    hasCost && stats.cost !== null ? formatCost(stats.cost) : null,
   ].filter((figure): figure is string => figure !== null).join(' · ') : '';
   const summary = previousTurn
     ? figures
@@ -102,104 +111,55 @@ export const WorkStatusTelemetrySection: React.FC<Props> = ({ sessionId, directo
     >
       {stats ? (
         <>
-          {stats.responseTokensPerSecond !== null ? (
-            <TelemetryRow
-              label={t('chat.workStatus.telemetry.responseSpeed')}
-              description={t('chat.workStatus.telemetry.responseSpeedDescription')}
-              value={<WorkStatusValue>{formatThroughputRate(stats.responseTokensPerSecond)}</WorkStatusValue>}
-            />
-          ) : null}
-          {stats.tokensPerSecond !== null ? (
-            <TelemetryRow
-              label={t('chat.workStatus.telemetry.speed')}
-              description={t('chat.workStatus.telemetry.speedDescription')}
-              value={<WorkStatusValue>{formatThroughputRate(stats.tokensPerSecond)}</WorkStatusValue>}
-            />
-          ) : null}
-          {stats.elapsedDurationMs !== null ? (
-            <TelemetryRow
-              label={t('chat.workStatus.telemetry.elapsed')}
-              description={t('chat.workStatus.telemetry.elapsedDescription')}
-              value={<WorkStatusValue>{formatTelemetryDuration(stats.elapsedDurationMs)}</WorkStatusValue>}
-            />
-          ) : null}
+          <TelemetryRow
+            label={t('chat.workStatus.telemetry.ttftLabel')}
+            description={t('chat.workStatus.telemetry.ttftLabelDescription')}
+            value={(
+              <WorkStatusValue tone={stats.turnTtftMs === null ? 'muted' : 'default'}>
+                {stats.turnTtftMs !== null ? formatTelemetryDuration(stats.turnTtftMs) : UNKNOWN_VALUE}
+              </WorkStatusValue>
+            )}
+          />
 
-          {stats.totalLlmDurationMs !== null ? (
-            <TelemetryRow
-              label={t('chat.workStatus.telemetry.llmDuration')}
-              description={t('chat.workStatus.telemetry.llmDurationDescription')}
-              value={<WorkStatusValue>{formatTelemetryDuration(stats.totalLlmDurationMs)}</WorkStatusValue>}
-            />
-          ) : null}
+          <TelemetryRow
+            label={t('chat.workStatus.telemetry.generationSpeed')}
+            description={t('chat.workStatus.telemetry.generationSpeedDescription')}
+            value={(
+              <WorkStatusValue tone={stats.generationTokensPerSecond === null ? 'muted' : 'default'}>
+                {stats.generationTokensPerSecond !== null ? formatThroughputRate(stats.generationTokensPerSecond) : UNKNOWN_VALUE}
+              </WorkStatusValue>
+            )}
+          />
 
-          {stats.totalToolDurationMs !== null ? (
-            <TelemetryRow
-              label={t('chat.workStatus.telemetry.toolDuration')}
-              description={t('chat.workStatus.telemetry.toolDurationDescription')}
-              value={<WorkStatusValue>{formatTelemetryDuration(stats.totalToolDurationMs)}</WorkStatusValue>}
-            />
-          ) : null}
+          <TelemetryRow
+            label={t('chat.workStatus.telemetry.trace')}
+            description={t('chat.workStatus.telemetry.traceDescription')}
+            value={(
+              <WorkStatusValue>
+                {t(traceValueKey(stats.stepsCount, stats.toolCallsCount), {
+                  steps: stats.stepsCount,
+                  tools: stats.toolCallsCount,
+                })}
+              </WorkStatusValue>
+            )}
+          />
 
-          {stats.avgTtftMs !== null ? (
-            <TelemetryRow
-              label={t('chat.workStatus.telemetry.ttft')}
-              description={t('chat.workStatus.telemetry.ttftDescription')}
-              value={<WorkStatusValue>{formatTelemetryDuration(stats.avgTtftMs)}</WorkStatusValue>}
-            />
-          ) : null}
-
-          {stats.avgFirstOutputMs !== null ? (
-            <TelemetryRow
-              label={t('chat.workStatus.telemetry.firstOutput')}
-              description={t('chat.workStatus.telemetry.firstOutputDescription')}
-              value={<WorkStatusValue>{formatTelemetryDuration(stats.avgFirstOutputMs)}</WorkStatusValue>}
-            />
-          ) : null}
-
-          {stats.stepsCount > 1 ? (
-            <TelemetryRow
-              label={t('chat.workStatus.telemetry.steps')}
-              description={t('chat.workStatus.telemetry.stepsDescription')}
-              value={<WorkStatusValue>{stats.stepsCount}</WorkStatusValue>}
-            />
-          ) : null}
-
-          {stats.inputTokens !== null && stats.outputTokens !== null && stats.reasoningTokens !== null && stats.totalGeneratedTokens !== null ? (
+          {stats.inputTokens !== null && stats.outputTokens !== null && stats.effectiveGeneratedTokens !== null ? (
             <TelemetryRow
               label={t('chat.workStatus.telemetry.tokens')}
               description={t('chat.workStatus.telemetry.tokensDescription', {
                 input: stats.inputTokens.toLocaleString(getCurrentIntlLocale()),
                 output: stats.outputTokens.toLocaleString(getCurrentIntlLocale()),
-                reasoning: stats.reasoningTokens.toLocaleString(getCurrentIntlLocale()),
+                reasoning: (stats.reasoningTokens ?? 0).toLocaleString(getCurrentIntlLocale()),
               })}
               value={(
                 <WorkStatusValue>
                   {t('chat.workStatus.telemetry.tokens.inOut', {
                     input: formatTelemetryTokens(stats.inputTokens),
-                    output: formatTelemetryTokens(stats.totalGeneratedTokens),
+                    output: formatTelemetryTokens(stats.effectiveGeneratedTokens),
                   })}
                 </WorkStatusValue>
               )}
-            />
-          ) : null}
-
-          {stats.cacheHitPercent !== null ? (
-            <TelemetryRow
-              label={t('chat.workStatus.telemetry.cacheHit')}
-              description={t('chat.workStatus.telemetry.cacheHitDescription')}
-              value={(
-                <WorkStatusValue tone={stats.cacheHitPercent >= 50 ? 'success' : 'default'}>
-                  {`${stats.cacheHitPercent}%`}
-                </WorkStatusValue>
-              )}
-            />
-          ) : null}
-
-          {stats.cost !== null ? (
-            <TelemetryRow
-              label={t('chat.workStatus.telemetry.cost')}
-              description={t('chat.workStatus.telemetry.costDescription')}
-              value={<WorkStatusValue tone="muted">{formatCost(stats.cost)}</WorkStatusValue>}
             />
           ) : null}
         </>

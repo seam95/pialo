@@ -34,6 +34,7 @@ import { computeSessionContextBreakdown } from './context-breakdown.js';
 import { appendDelegationConfig, readDelegationConfig } from './delegation-config.js';
 import { PiHostError } from './errors.js';
 import { projectSessionEvent } from './event-projection.js';
+import { createAssistantTimingTracker, observeAssistantTiming } from './assistant-timing.js';
 import { applyPromptDisplay, stampDeferredDelivery, turnOriginOf } from './prompt-display.js';
 import type { ExtensionsHost } from './extensions-host.js';
 import { type ImageSource, type ImageStore } from './image-store.js';
@@ -316,7 +317,10 @@ export function createPiSessionManager(
       unsubscribe: () => {},
     };
     if (projectId !== undefined) entry.projectId = projectId;
+    observeAssistantTiming(session.sessionManager);
+    const assistantTiming = createAssistantTimingTracker();
     entry.unsubscribe = session.subscribe((event) => {
+      assistantTiming.onEvent(event);
       if (
         event.type === 'agent_start'
         || event.type === 'agent_end'

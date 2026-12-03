@@ -1,7 +1,7 @@
 import { z } from "zod"
 
 import type {
-  AssistantMessage as PiAssistantMessage,
+  WireAssistantMessage as PiAssistantMessage,
   SessionState,
   SessionSummary,
   ToolCall,
@@ -163,6 +163,12 @@ const assistantRecord = (
     responseEnd = message.timestamp + duration
     if (message.stopReason === "toolUse") time.responseCompleted = responseEnd
     else time.completed = responseEnd
+  }
+  if (message.firstTokenMs !== undefined && Number.isFinite(message.firstTokenMs) && message.firstTokenMs >= 0) {
+    const firstTokenAt = message.timestamp + message.firstTokenMs
+    if (Number.isFinite(firstTokenAt) && (responseEnd === undefined || firstTokenAt <= responseEnd)) {
+      time.firstToken = firstTokenAt
+    }
   }
   const messageResponseEnded = responseEnd !== undefined
     || (message.stopReason !== undefined && message.stopReason !== "pending")

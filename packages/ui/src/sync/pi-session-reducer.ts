@@ -1,6 +1,6 @@
 import type {
   AgentSettlement,
-  AssistantMessage as PiAssistantMessage,
+  WireAssistantMessage as PiAssistantMessage,
   AssistantMessageEvent,
   PiEvent,
   SessionQueueState,
@@ -38,6 +38,7 @@ interface AssistantPartTiming {
 export interface PiReducerState {
   assistantMessageId: string | undefined
   assistantStreamStartedAt: number | undefined
+  assistantFirstTokenAt: number | undefined
   assistantPartTimings: Record<number, AssistantPartTiming>
   compactionMessageId: string | undefined
   lastTerminal: AgentSettlement | null
@@ -48,6 +49,7 @@ export interface PiReducerState {
 export const initialPiReducerState = (): PiReducerState => ({
   assistantMessageId: undefined,
   assistantStreamStartedAt: undefined,
+  assistantFirstTokenAt: undefined,
   assistantPartTimings: {},
   compactionMessageId: undefined,
   lastTerminal: null,
@@ -240,6 +242,15 @@ const applyAssistantPartTimings = (
   }
 })
 
+const FIRST_OUTPUT_ASSISTANT_EVENTS = new Set<AssistantMessageEvent["type"]>([
+  "thinking_start",
+  "thinking_delta",
+  "text_start",
+  "text_delta",
+  "toolcall_start",
+  "toolcall_delta",
+])
+
 const reduceAssistantMessageEvent = (
   sessionId: string,
   state: PiReducerState,
@@ -253,16 +264,29 @@ const reduceAssistantMessageEvent = (
   const streamStartedAt = isNewMessage ? now : (state.assistantStreamStartedAt ?? now)
   const timings: Record<number, AssistantPartTiming> = isNewMessage ? {} : { ...state.assistantPartTimings }
   const streamNow = message.timestamp + Math.max(0, now - streamStartedAt)
+  let firstTokenAt = isNewMessage ? undefined : state.assistantFirstTokenAt
+  const responseEnd = assistantResponseEnd(message)
 
   if (event.type === "message_end" || event.type === "turn_end"
-    || (event.type === "message_start" && (assistantResponseEnd(message) !== undefined || message.stopReason !== "pending"))) {
+    || (event.type === "message_start" && (responseEnd !== undefined || message.stopReason !== "pending"))) {
     finalizeAssistantTimings(timings, message, streamNow)
+    if (firstTokenAt !== undefined && responseEnd !== undefined) {
+      firstTokenAt = Math.min(Math.max(firstTokenAt, message.timestamp), responseEnd)
+    }
   } else if (event.type === "message_update") {
     updateStreamingAssistantTimings(timings, message, event.assistantMessageEvent, streamNow)
+    if (firstTokenAt === undefined && FIRST_OUTPUT_ASSISTANT_EVENTS.has(event.assistantMessageEvent.type)) {
+      firstTokenAt = responseEnd !== undefined ? Math.min(streamNow, responseEnd) : streamNow
+    }
+  }
+
+  if (record.info.role === "assistant" && record.info.time.firstToken === undefined && firstTokenAt !== undefined) {
+    record.info.time.firstToken = firstTokenAt
   }
 
   state.assistantMessageId = record.info.id
   state.assistantStreamStartedAt = streamStartedAt
+  state.assistantFirstTokenAt = firstTokenAt
   state.assistantPartTimings = timings
   return {
     info: record.info,
@@ -302,6 +326,7 @@ export function reducePiSessionEvent(
       })
       state.assistantMessageId = undefined
       state.assistantStreamStartedAt = undefined
+      state.assistantFirstTokenAt = undefined
       state.assistantPartTimings = {}
       state.activeTools = {}
       state.nestedCalls = {}

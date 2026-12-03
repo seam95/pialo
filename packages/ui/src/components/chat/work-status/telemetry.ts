@@ -12,9 +12,11 @@ type CompletedStepStats = {
   adjustedLlmDurationMs: number | null;
   ttftMs: number | null;
   firstOutputMs: number | null;
+  toolCallsCount: number;
   inputTokens: number | null;
   outputTokens: number | null;
   reasoningTokens: number | null;
+  effectiveGeneratedTokens: number | null;
   cacheReadTokens: number | null;
   cacheWriteTokens: number | null;
   cost: number | null;
@@ -24,17 +26,21 @@ export type CompletedTurnStats = {
   lastAssistantMessageId: string;
   previousTurn: boolean;
   stepsCount: number;
+  toolCallsCount: number;
   elapsedDurationMs: number | null;
   totalLlmDurationMs: number | null;
   totalToolDurationMs: number | null;
   avgTtftMs: number | null;
   avgFirstOutputMs: number | null;
+  turnTtftMs: number | null;
   tokensPerSecond: number | null;
   responseTokensPerSecond: number | null;
+  generationTokensPerSecond: number | null;
   inputTokens: number | null;
   outputTokens: number | null;
   reasoningTokens: number | null;
   totalGeneratedTokens: number | null;
+  effectiveGeneratedTokens: number | null;
   cacheHitPercent: number | null;
   cost: number | null;
 };
@@ -155,8 +161,10 @@ function calculateCompletedStepStats(record: SessionMessageRecord, nextStepStart
   const rawToolIntervals: Array<[number, number]> = [];
   const toolWindowEnd = responseCompleted === undefined ? completed : nextStepStart;
   let validTools = validWindow;
+  let toolCallsCount = 0;
   for (const part of parts) {
     if (part.type !== 'tool') continue;
+    toolCallsCount += 1;
     if (part.state.status !== 'completed' && part.state.status !== 'error') {
       validTools = false;
       continue;
@@ -193,7 +201,11 @@ function calculateCompletedStepStats(record: SessionMessageRecord, nextStepStart
 
   const inputTokens = nonnegative(info.tokens?.input);
   const outputTokens = nonnegative(info.tokens?.output);
+  const hasReasoningField = info.tokens !== undefined && Object.prototype.hasOwnProperty.call(info.tokens, 'reasoning') && info.tokens.reasoning !== undefined;
   const reasoningTokens = nonnegative(info.tokens?.reasoning);
+  const effectiveGeneratedTokens = outputTokens !== null && (!hasReasoningField || reasoningTokens !== null)
+    ? outputTokens + (reasoningTokens ?? 0)
+    : null;
   const cacheReadTokens = nonnegative(info.tokens?.cache?.read);
   const cacheWriteTokens = nonnegative(info.tokens?.cache?.write);
   const cost = nonnegative(info.cost);
@@ -203,9 +215,11 @@ function calculateCompletedStepStats(record: SessionMessageRecord, nextStepStart
     adjustedLlmDurationMs,
     ttftMs,
     firstOutputMs,
+    toolCallsCount,
     inputTokens,
     outputTokens,
     reasoningTokens,
+    effectiveGeneratedTokens,
     cacheReadTokens,
     cacheWriteTokens,
     cost,
@@ -283,23 +297,39 @@ function calculateTurnStats(
   stepStatsList.reverse();
 
   let totalLlmDurationMs: number | null = 0;
+  let totalDecodeDurationMs: number | null = 0;
   let totalToolDurationMs: number | null = 0;
+  let toolCallsCount = 0;
   let totalInputTokens: number | null = 0;
   let totalOutputTokens: number | null = 0;
   let totalReasoningTokens: number | null = 0;
+  let totalEffectiveGeneratedTokens: number | null = 0;
   let totalCacheReadTokens: number | null = 0;
   let totalCacheWriteTokens: number | null = 0;
   let totalCost: number | null = 0;
   let totalTtft: number | null = 0;
   let totalFirstOutput: number | null = 0;
+  let turnTtftSum = 0;
+  let turnTtftCount = 0;
 
   for (const step of stepStatsList) {
+    const stepTtft = step.firstOutputMs ?? step.ttftMs;
+    if (stepTtft !== null) {
+      turnTtftSum += stepTtft;
+      turnTtftCount += 1;
+    }
+    const stepDecodeMs = step.adjustedLlmDurationMs !== null && stepTtft !== null && step.adjustedLlmDurationMs >= stepTtft
+      ? step.adjustedLlmDurationMs - stepTtft
+      : null;
+    totalDecodeDurationMs = add(totalDecodeDurationMs, stepDecodeMs);
+    toolCallsCount += step.toolCallsCount;
     totalFirstOutput = add(totalFirstOutput, step.firstOutputMs);
     totalLlmDurationMs = add(totalLlmDurationMs, step.adjustedLlmDurationMs);
     totalToolDurationMs = add(totalToolDurationMs, step.toolDurationMs);
     totalInputTokens = add(totalInputTokens, step.inputTokens);
     totalOutputTokens = add(totalOutputTokens, step.outputTokens);
     totalReasoningTokens = add(totalReasoningTokens, step.reasoningTokens);
+    totalEffectiveGeneratedTokens = add(totalEffectiveGeneratedTokens, step.effectiveGeneratedTokens);
     totalCacheReadTokens = add(totalCacheReadTokens, step.cacheReadTokens);
     totalCacheWriteTokens = add(totalCacheWriteTokens, step.cacheWriteTokens);
     totalCost = add(totalCost, step.cost);
@@ -308,11 +338,19 @@ function calculateTurnStats(
 
   const avgTtftMs = totalTtft === null ? null : totalTtft / stepStatsList.length;
   const avgFirstOutputMs = totalFirstOutput === null ? null : totalFirstOutput / stepStatsList.length;
+  const turnTtftMs = turnTtftCount > 0 ? turnTtftSum / turnTtftCount : null;
 
   const totalGeneratedTokens = add(totalOutputTokens, totalReasoningTokens);
   const tokensPerSecond = totalGeneratedTokens !== null && totalLlmDurationMs !== null
     ? tokenRate(totalGeneratedTokens, totalLlmDurationMs)
     : null;
+  const decodeTokensPerSecond = totalEffectiveGeneratedTokens !== null && totalDecodeDurationMs !== null
+    ? tokenRate(totalEffectiveGeneratedTokens, totalDecodeDurationMs)
+    : null;
+  const wholeTurnEffectiveRate = totalEffectiveGeneratedTokens !== null && totalLlmDurationMs !== null
+    ? tokenRate(totalEffectiveGeneratedTokens, totalLlmDurationMs)
+    : null;
+  const generationTokensPerSecond = decodeTokensPerSecond ?? wholeTurnEffectiveRate ?? tokensPerSecond;
 
   const cacheHit = totalInputTokens !== null && totalCacheReadTokens !== null && totalCacheWriteTokens !== null ? computeCacheHitRate({
     input: totalInputTokens,
@@ -323,17 +361,21 @@ function calculateTurnStats(
     lastAssistantMessageId: records[lastCompletedAssistantIdx].info.id,
     previousTurn,
     stepsCount: stepStatsList.length,
+    toolCallsCount,
     elapsedDurationMs,
     totalLlmDurationMs,
     totalToolDurationMs,
     avgTtftMs,
     avgFirstOutputMs,
+    turnTtftMs,
     tokensPerSecond,
     responseTokensPerSecond: calculateResponseTokenRate(records[lastCompletedAssistantIdx]),
+    generationTokensPerSecond,
     inputTokens: totalInputTokens,
     outputTokens: totalOutputTokens,
     reasoningTokens: totalReasoningTokens,
     totalGeneratedTokens,
+    effectiveGeneratedTokens: totalEffectiveGeneratedTokens,
     cacheHitPercent: cacheHit?.hasInput ? Math.round(cacheHit.percent) : null,
     cost: totalCost,
   };

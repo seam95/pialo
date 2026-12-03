@@ -11,6 +11,7 @@ import type {
 
 import { isWireRecord, type WireRecord } from './wire-frame-budget.js';
 import type { ImageStore } from './image-store.js';
+import { assistantFirstTokenMsOf } from './assistant-timing.js';
 import { promptDisplayOf } from './prompt-display.js';
 
 const ESCAPE = String.fromCharCode(27);
@@ -83,8 +84,16 @@ export function stripStructuredContentFromMessage<Value>(value: Value): Value {
 
 function wireMessage(message: AgentMessage): WireAgentMessage {
   const inputDisplay = promptDisplayOf(message);
+  const firstTokenMs = assistantFirstTokenMsOf(message);
+  let patched: AgentMessage | (AgentMessage & { inputDisplay?: ReturnType<typeof promptDisplayOf>; firstTokenMs?: number }) = message;
+  if (inputDisplay !== undefined || firstTokenMs !== undefined) {
+    const copy: AgentMessage & { inputDisplay?: ReturnType<typeof promptDisplayOf>; firstTokenMs?: number } = { ...message };
+    if (inputDisplay !== undefined) copy.inputDisplay = inputDisplay;
+    if (firstTokenMs !== undefined) copy.firstTokenMs = firstTokenMs;
+    patched = copy;
+  }
   // SAFETY: an agent message is the wire's message shape once structured content is removed.
-  return stripStructuredContentFromMessage(inputDisplay ? { ...message, inputDisplay } : message) as WireAgentMessage;
+  return stripStructuredContentFromMessage(patched) as WireAgentMessage;
 }
 
 function wireToolResult(message: ToolResultMessage): WireToolResultMessage {

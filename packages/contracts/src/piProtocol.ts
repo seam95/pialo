@@ -355,10 +355,14 @@ export type WireToolResultMessage = Omit<ToolResultMessage, "content" | "nestedC
   nestedCalls?: WireNestedCallsSummary;
 };
 
+export type WireAssistantMessage = AssistantMessage & {
+  firstTokenMs?: number;
+};
+
 export type WireMessage =
   | SystemMessage
   | WireUserMessage
-  | AssistantMessage
+  | WireAssistantMessage
   | WireToolResultMessage;
 
 export interface WireCustomMessage<T = WireJson> {

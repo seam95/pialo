@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import React, { act } from 'react';
 import type { Root } from 'react-dom/client';
-import type { McpStatusSnapshot, SessionContextBreakdown } from '@pialo/contracts';
+import type { SessionContextBreakdown } from '@pialo/contracts';
 
 import type { AssistantMessage, Message, Part, ToolPart } from '@/lib/pi/model';
 import { DedicatedMobileAppProvider, type MobileAppActions } from '@/apps/mobileAppContext';
@@ -168,34 +168,6 @@ const makeBreakdown = (overrides: Partial<SessionContextBreakdown> = {}): Sessio
   ...overrides,
 });
 
-const defaultMcpStatus: McpStatusSnapshot = {
-  directory: DIRECTORY,
-  projectTrusted: true,
-  servers: [
-    {
-      name: 'context7',
-      scope: 'user',
-      source: 'user',
-      transport: 'http',
-      state: 'connected',
-      enabled: true,
-      fingerprint: 'fp1',
-      target: 'https://context7.example',
-      tools: ['query-docs'],
-    },
-    {
-      name: 'dbx',
-      scope: 'project',
-      source: 'project',
-      transport: 'stdio',
-      state: 'connected',
-      enabled: true,
-      fingerprint: 'fp2',
-      target: 'dbx',
-    },
-  ],
-};
-
 describe('WorkStatusSessionSection', () => {
   let harness: Harness;
   let previousExpanded: ReturnType<typeof useUIStore.getState>['workStatusExpandedSections'];
@@ -205,7 +177,6 @@ describe('WorkStatusSessionSection', () => {
   let previousProviders: ReturnType<typeof useConfigStore.getState>['providers'];
   let spies: Array<{ mockRestore: () => void }> = [];
   let currentBreakdown: SessionContextBreakdown;
-  let currentMcpStatus: McpStatusSnapshot;
   let getBreakdownSpy: ReturnType<typeof spyOn>;
 
   beforeEach(() => {
@@ -243,7 +214,6 @@ describe('WorkStatusSessionSection', () => {
     });
 
     currentBreakdown = makeBreakdown();
-    currentMcpStatus = defaultMcpStatus;
     getBreakdownSpy = spyOn(piClient, 'getSessionContextBreakdown').mockImplementation(async () => currentBreakdown);
 
     spies = [
@@ -252,7 +222,6 @@ describe('WorkStatusSessionSection', () => {
         const url = input instanceof Request ? input.url : String(input);
         return Response.json(url.includes('/api/fs/home') ? { home: '/home/test' } : {});
       }),
-      spyOn(piClient, 'mcpStatus').mockImplementation(async () => currentMcpStatus),
       spyOn(piClient, 'subscribePushes').mockImplementation(() => () => undefined),
       spyOn(piClient, 'subscribeStatus').mockImplementation(() => () => undefined),
     ];
@@ -478,61 +447,15 @@ describe('WorkStatusSessionSection', () => {
     expect(openedSettings).toEqual([['skills.installed', 'skills.list']]);
   });
 
-  test('expands MCP tools list and sorts MCP servers with attention auto-expand', async () => {
+  test('expands MCP tools list and opens MCP settings without rendering an MCP servers group', async () => {
     const openedSettings: Array<[string, string | null | undefined]> = [];
     useUIStore.setState({
       openSettingsAt: (page, item) => { openedSettings.push([page, item]); },
     });
 
-    currentMcpStatus = {
-      directory: DIRECTORY,
-      projectTrusted: true,
-      servers: [
-        {
-          name: 'zeta-connected',
-          scope: 'project',
-          source: 'project',
-          transport: 'stdio',
-          state: 'connected',
-          enabled: true,
-          fingerprint: 'fp1',
-          target: 'zeta',
-        },
-        {
-          name: 'alpha-auth',
-          scope: 'user',
-          source: 'user',
-          transport: 'http',
-          state: 'needs-auth',
-          enabled: true,
-          fingerprint: 'fp2',
-          target: 'https://alpha.example',
-        },
-        {
-          name: 'beta-failed',
-          scope: 'project',
-          source: 'project',
-          transport: 'stdio',
-          state: 'failed',
-          enabled: true,
-          fingerprint: 'fp3',
-          target: 'beta',
-          detail: 'Process exited',
-        },
-      ],
-    };
-
     await render();
 
-    const mcpServersGroup = harness.host.querySelector('[data-session-group="mcp-servers"]');
-    expect(mcpServersGroup).not.toBeNull();
-    const serversText = mcpServersGroup?.textContent ?? '';
-    expect(serversText).toContain('alpha-auth');
-    expect(serversText).toContain('Sign in');
-    expect(serversText).toContain('beta-failed');
-    expect(serversText).toContain('Failed');
-    expect(serversText.indexOf('alpha-auth')).toBeLessThan(serversText.indexOf('beta-failed'));
-    expect(serversText.indexOf('beta-failed')).toBeLessThan(serversText.indexOf('zeta-connected'));
+    expect(harness.host.querySelector('[data-session-group="mcp-servers"]')).toBeNull();
 
     const mcpToolsButton = findRowButtonByLabel('MCP tools');
     expect(mcpToolsButton?.getAttribute('aria-expanded')).toBe('false');

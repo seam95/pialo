@@ -52,6 +52,7 @@ export type {
   Usage,
   UserMessage,
   WireAgentMessage,
+  WireAssistantMessage,
   WireBashExecution,
   WireBranchSummary,
   WireCompactionSummary,

@@ -73,11 +73,12 @@ export const WorkStatusSectionsDialog: React.FC<{
   const { t } = useI18n();
   const { hidden, setSectionVisible, setHiddenSections } = useWorkStatusHiddenSections();
   const storedOrder = useUIStore((state) => state.workStatusSectionOrder);
+  const explicitOrder = useUIStore((state) => state.workStatusSectionOrderExplicit);
   const setSectionOrder = useUIStore((state) => state.setWorkStatusSectionOrder);
   const sectionLabel = useSectionLabel();
   const sectionOrder = React.useMemo(
-    () => sanitizeWorkStatusSectionOrder(storedOrder),
-    [storedOrder],
+    () => sanitizeWorkStatusSectionOrder(storedOrder, explicitOrder),
+    [storedOrder, explicitOrder],
   );
   const dragging = React.useRef(false);
   const sensors = useSensors(

@@ -52,9 +52,9 @@ describe('turn telemetry', () => {
       tokens: { input: 1500, output: 100, reasoning: 0, cache: { read: 0, write: 0 } },
     }), parts: [text(21500)] });
     const stats = getLatestCompletedTurnStats(records);
-    expect(stats).toEqual({ stepsCount: 2, lastAssistantMessageId: 'a2', previousTurn: false, elapsedDurationMs: 24000, totalToolDurationMs: 3000,
-      totalLlmDurationMs: 10000, outputTokens: 300, reasoningTokens: 300, totalGeneratedTokens: 600,
-      inputTokens: 2500, cost: 0.015, tokensPerSecond: 60, responseTokensPerSecond: null, avgTtftMs: 1000, avgFirstOutputMs: null, cacheHitPercent: 44 });
+    expect(stats).toEqual({ stepsCount: 2, toolCallsCount: 2, lastAssistantMessageId: 'a2', previousTurn: false, elapsedDurationMs: 24000, totalToolDurationMs: 3000,
+      totalLlmDurationMs: 10000, outputTokens: 300, reasoningTokens: 300, totalGeneratedTokens: 600, effectiveGeneratedTokens: 600,
+      inputTokens: 2500, cost: 0.015, tokensPerSecond: 60, responseTokensPerSecond: null, generationTokensPerSecond: 75, avgTtftMs: 1000, avgFirstOutputMs: null, turnTtftMs: 1000, cacheHitPercent: 44 });
   });
 
   test('counts Pi model and overlapping tool timings when tools run after the reply ends', () => {
@@ -318,5 +318,86 @@ describe('turn telemetry', () => {
     expect(getLatestCompletedTurnStats(turn(missingUsage, parts))?.responseTokensPerSecond).toBeNull();
     expect(getLatestCompletedTurnStats(turn(assistant({ error: { type: 'MessageAbortedError', message: 'Stopped' } }), parts))?.responseTokensPerSecond).toBeNull();
     expect(getLatestCompletedTurnStats(turn(assistant({ time: { created: NaN, completed: 5000 } }), parts))?.responseTokensPerSecond).toBeNull();
+  });
+
+  test('tracks toolCallsCount, turnTtftMs across tool-only steps, and decode generation speed with fallback', () => {
+    const failedTool: Part = {
+      id: 'failed-tool',
+      sessionID: user.sessionID,
+      messageID: 'a1',
+      type: 'tool',
+      tool: 'bash',
+      callID: 'failed-tool',
+      state: { status: 'error', input: {}, error: 'boom', time: { start: 2500, end: 3500 } },
+    };
+    const multiStep = [
+      { info: user, parts: [] },
+      {
+        info: assistant({
+          id: 'a1',
+          time: { created: 1000, firstToken: 1500, responseCompleted: 2500, completed: 2500 },
+          tokens: { input: 100, output: 100, reasoning: 0, cache: { read: 0, write: 0 } },
+        }),
+        parts: [tool(2500, 3500), failedTool],
+      },
+      {
+        info: assistant({
+          id: 'a2',
+          time: { created: 4000, firstToken: 4500, completed: 6000 },
+          tokens: { input: 100, output: 200, reasoning: 100, cache: { read: 0, write: 0 } },
+        }),
+        parts: [{ ...text(4500), text: 'done', time: { start: 4500, end: 6000 } }],
+      },
+    ];
+    const multiStats = getLatestCompletedTurnStats(multiStep);
+    expect(multiStats?.stepsCount).toBe(2);
+    expect(multiStats?.toolCallsCount).toBe(2);
+    expect(multiStats?.turnTtftMs).toBe(500);
+    // totalGeneratedTokens = 400; totalLlmDurationMs = 1500 + 2000 = 3500; totalDecodeDurationMs = 1000 + 1500 = 2500ms -> 160 tok/s
+    expect(multiStats?.generationTokensPerSecond).toBe(160);
+
+    const partialTtft = [
+      { info: user, parts: [] },
+      {
+        info: assistant({
+          id: 'a1',
+          time: { created: 1000, firstToken: 1400, completed: 3000 },
+          tokens: { input: 100, output: 100, reasoning: 0, cache: { read: 0, write: 0 } },
+        }),
+        parts: [],
+      },
+      {
+        info: assistant({
+          id: 'a2',
+          time: { created: 4000, completed: 6000 },
+          tokens: { input: 100, output: 100, reasoning: 0, cache: { read: 0, write: 0 } },
+        }),
+        parts: [],
+      },
+    ];
+    const partialStats = getLatestCompletedTurnStats(partialTtft);
+    expect(partialStats?.turnTtftMs).toBe(400);
+    expect(partialStats?.generationTokensPerSecond).toBe(partialStats?.tokensPerSecond ?? null);
+
+    const zeroToolStats = getLatestCompletedTurnStats(turn(assistant({ time: { created: 1000, completed: 5000 } })));
+    expect(zeroToolStats?.toolCallsCount).toBe(0);
+    expect(zeroToolStats?.turnTtftMs).toBeNull();
+    expect(zeroToolStats?.generationTokensPerSecond).toBe(25);
+
+    const noReasoningTokens = { input: 250, output: 120, cache: { read: 0, write: 0 } };
+    const noReasoningStats = getLatestCompletedTurnStats(turn(assistant({
+      time: { created: 1000, firstToken: 2000, completed: 5000 },
+      tokens: noReasoningTokens,
+    })));
+    expect(noReasoningStats?.tokensPerSecond).toBeNull();
+    expect(noReasoningStats?.effectiveGeneratedTokens).toBe(120);
+    expect(noReasoningStats?.generationTokensPerSecond).toBe(40);
+
+    const invalidReasoningStats = getLatestCompletedTurnStats(turn(assistant({
+      time: { created: 1000, firstToken: 2000, completed: 5000 },
+      tokens: { input: 250, output: 120, reasoning: -1, cache: { read: 0, write: 0 } },
+    })));
+    expect(invalidReasoningStats?.effectiveGeneratedTokens).toBeNull();
+    expect(invalidReasoningStats?.generationTokensPerSecond).toBeNull();
   });
 });

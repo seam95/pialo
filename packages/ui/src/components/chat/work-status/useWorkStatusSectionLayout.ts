@@ -24,9 +24,10 @@ export type WorkStatusSectionLayout = {
 export const useWorkStatusSectionLayout = (): WorkStatusSectionLayout => {
   const { hidden } = useWorkStatusHiddenSections();
   const storedOrder = useUIStore((state) => state.workStatusSectionOrder);
+  const explicitOrder = useUIStore((state) => state.workStatusSectionOrderExplicit);
   const sectionOrder = React.useMemo(
-    () => sanitizeWorkStatusSectionOrder(storedOrder),
-    [storedOrder],
+    () => sanitizeWorkStatusSectionOrder(storedOrder, explicitOrder),
+    [storedOrder, explicitOrder],
   );
   return {
     sectionOrder,
