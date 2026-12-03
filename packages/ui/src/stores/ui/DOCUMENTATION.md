@@ -27,7 +27,9 @@ Neighbouring stores still own terminal state and the files view's open paths.
   Closing a tab resolves each zone's next active tab from the visible tabs
   only: a section whose visible active tab was closed and has no visible
   sibling of its mode closes, and a tab owned by another session never takes
-  the zone over.
+  the zone over. A close that lands after the main session changed, because a
+  fork is destroyed asynchronously, resolves that zone in the closed tab's own
+  scope instead of the current session's.
 - `ownerViews` remembers the last active tab and open state of the chat and
   subagents panels per main session, capped at eight entries. Only a chat or
   subagents tab is remembered; a zone showing a directory-level surface records

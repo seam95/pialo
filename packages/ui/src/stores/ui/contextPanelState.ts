@@ -185,15 +185,25 @@ export const closeContextPanelTabs = (
     return current;
   }
 
-  const visibleBefore = filterContextPanelTabsForOwner(current.tabs, owner.ownerSessionId, owner.ownerKey);
-  const visibleAfter = filterContextPanelTabsForOwner(nextTabs, owner.ownerSessionId, owner.ownerKey);
-
   const views: Partial<Record<ContextZone, Partial<ContextZoneView>>> = {};
   for (const zone of CONTEXT_ZONES) {
     const view = getZoneView(current, zone);
+    const storedTab = view.activeTabId
+      ? current.tabs.find((tab) => tab.id === view.activeTabId) ?? null
+      : null;
+    const scope = storedTab && closed.has(storedTab.id)
+      ? { ownerSessionId: storedTab.ownerSessionId, ownerKey: storedTab.ownerKey }
+      : owner;
+    const visibleBefore = filterContextPanelTabsForOwner(current.tabs, scope.ownerSessionId, scope.ownerKey);
     const visibleActiveId = resolveZoneActiveTabId(visibleBefore, placement, zone, view.activeTabId);
-    if (!visibleActiveId || !closed.has(visibleActiveId)) continue;
+    if (!visibleActiveId || !closed.has(visibleActiveId)) {
+      if (visibleActiveId !== view.activeTabId) {
+        views[zone] = { activeTabId: visibleActiveId };
+      }
+      continue;
+    }
 
+    const visibleAfter = filterContextPanelTabsForOwner(nextTabs, scope.ownerSessionId, scope.ownerKey);
     const activeMode = closedTabs.find((tab) => tab.id === visibleActiveId)?.mode ?? null;
     const sameModeTabs = activeMode ? visibleAfter.filter((tab) => tab.mode === activeMode) : [];
     const nextSameModeTab = sameModeTabs.length > 0
@@ -222,10 +232,18 @@ export const closeContextPanelTabs = (
 
   let next: ContextPanelDirectoryState = { ...current, tabs: nextTabs, touchedAt: Date.now() };
   for (const zone of CONTEXT_ZONES) {
+    const view = getZoneView(next, zone);
     const patch = views[zone];
-    if (patch) next = withZoneView(next, zone, patch);
+    const activeTabId = patch && 'activeTabId' in patch
+      ? patch.activeTabId ?? null
+      : resolveZoneActiveTabId(next.tabs, placement, zone, view.activeTabId);
+    const isOpen = (patch?.isOpen ?? view.isOpen) && activeTabId !== null;
+    const expanded = (patch?.expanded ?? view.expanded) && isOpen;
+    if (activeTabId !== view.activeTabId || isOpen !== view.isOpen || expanded !== view.expanded) {
+      next = withZoneView(next, zone, { activeTabId, isOpen, expanded });
+    }
   }
-  return settleZones(next, placement);
+  return next;
 };
 
 export const reorderContextPanelTabs = (
