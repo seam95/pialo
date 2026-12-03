@@ -394,7 +394,7 @@ never offers.
 | `session-fork.ts` | Fork at a completed reply, at the branch leaf or at HEAD, fork draft restore and inherited fork state |
 | `session-ui-store.ts` | Selection, drafts, abort prompts, worktree metadata and send entrypoints |
 | `global-session-status.ts` | Live status index and active session ids |
-| `session-ordering.ts` | Lifecycle rank used by user-visible session lists |
+| `session-ordering.ts` | Lifecycle rank used by user-visible session lists; it moves when a session starts working, not when a turn ends |
 | `session-activity-timing.ts` | Turn start and elapsed time |
 | `background-shells.ts`, `background-command-actions.ts`, `background-images.ts` | Session-owned background commands, their stop requests and image jobs |
 | `sync-catalog-refresh.ts` | Config and project reloads after catalog events |

@@ -235,6 +235,27 @@ const orderSidebarSessionStructure = (
   };
 };
 
+export const holdSessionOrder = (
+  sessions: readonly Session[],
+  heldIds: readonly string[],
+): Session[] => {
+  const heldRank = new Map(heldIds.map((id, index) => [id, index]));
+  const slots: number[] = [];
+  const held: Session[] = [];
+  sessions.forEach((session, index) => {
+    if (!heldRank.has(session.id)) return;
+    slots.push(index);
+    held.push(session);
+  });
+  if (held.length === 0) return [...sessions];
+  held.sort((left, right) => (heldRank.get(left.id) ?? 0) - (heldRank.get(right.id) ?? 0));
+  const ordered = [...sessions];
+  slots.forEach((slot, index) => {
+    ordered[slot] = held[index];
+  });
+  return ordered;
+};
+
 export const buildSidebarSessionProjection = ({
   globalActiveSessions,
   liveSessions,
@@ -323,15 +344,27 @@ export const useSessionProjectCollection = ({
     () => orderSidebarSessionStructure(structure, pinnedSessionIds, sessionOrderRanks),
     [pinnedSessionIds, sessionOrderRanks, structure],
   );
-  const { chatSessions, orderedSessions } = ordering;
+  const { chatSessions } = ordering;
+  const [heldSessionOrderIds, setHeldSessionOrderIds] = React.useState<readonly string[] | null>(null);
+  const freezeSessionOrder = React.useCallback(() => {
+    setHeldSessionOrderIds((current) => current
+      ?? ordering.orderedSessions.map((session) => session.id));
+  }, [ordering.orderedSessions]);
+  const releaseSessionOrder = React.useCallback(() => setHeldSessionOrderIds(null), []);
+  const orderedSessions = React.useMemo(
+    () => (heldSessionOrderIds
+      ? holdSessionOrder(ordering.orderedSessions, heldSessionOrderIds)
+      : ordering.orderedSessions),
+    [heldSessionOrderIds, ordering.orderedSessions],
+  );
   const getTimeOrderedSessions = React.useMemo(() => {
     let cached: Session[] | null = null;
     return (): readonly Session[] => {
       if (pinnedSessionIds.size === 0) return orderedSessions;
       cached ??= orderSidebarSessionStructure(structure, EMPTY_PINNED_SESSION_IDS, sessionOrderRanks).orderedSessions;
-      return cached;
+      return heldSessionOrderIds ? holdSessionOrder(cached, heldSessionOrderIds) : cached;
     };
-  }, [orderedSessions, pinnedSessionIds, sessionOrderRanks, structure]);
+  }, [heldSessionOrderIds, orderedSessions, pinnedSessionIds, sessionOrderRanks, structure]);
   const sessionById = React.useMemo(() => new Map(
     [...structure.sessions, ...archivedSessions].map((session) => [session.id, session]),
   ), [archivedSessions, structure.sessions]);
@@ -380,6 +413,8 @@ export const useSessionProjectCollection = ({
     chatSessions,
     getDescendantIds: getDescendantIdsForAction,
     hasAuthoritativeGlobalSessions,
+    freezeSessionOrder,
+    releaseSessionOrder,
     nestedSessionIds,
     orderedSessions,
     getTimeOrderedSessions,

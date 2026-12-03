@@ -89,7 +89,7 @@ export const applySessionOrderingMutations = (
     const previous = phaseById.get(mutation.sessionId);
     phaseById.set(mutation.sessionId, mutation.phase);
     if (previous === mutation.phase) continue;
-    if (previous === undefined && mutation.phase === 'settled') continue;
+    if (mutation.phase !== 'active') continue;
     rankById ??= new Map(currentRanks);
     rankById.set(mutation.sessionId, nextRank());
   }
@@ -113,7 +113,7 @@ export const reconcileSessionActivitySnapshot = (
     const phase: SessionActivityPhase = active.has(sessionId) ? 'active' : 'settled';
     const previous = phaseById.get(sessionId);
     phaseById.set(sessionId, phase);
-    if (previous !== undefined && previous !== phase) promoted.push(sessionId);
+    if (previous !== undefined && previous !== phase && phase === 'active') promoted.push(sessionId);
   }
 
   promoteSessions(promoted, true);

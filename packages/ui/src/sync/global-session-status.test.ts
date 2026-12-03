@@ -161,12 +161,13 @@ describe("global session status index", () => {
     expect(useGlobalSessionStatusStore.getState().statusById.has("session-a")).toBe(false)
   })
 
-  test("promotes on active and settled lifecycle edges only", () => {
+  test("promotes on the edge into activity and leaves the finished session in place", () => {
     applyGlobalSessionStatusEvent("/repo", {
       type: "session.status",
       properties: { sessionID: "session-a", status: { type: "busy" } },
     } as SyncEvent)
     const busyRank = useSessionOrderingStore.getState().rankById.get("session-a")
+    expect(busyRank ?? 0).toBeGreaterThan(0)
 
     applyGlobalSessionStatusEvent("/repo", {
       type: "session.status",
@@ -178,14 +179,13 @@ describe("global session status index", () => {
       type: "session.idle",
       properties: { sessionID: "session-a" },
     } as SyncEvent)
-    const idleRank = useSessionOrderingStore.getState().rankById.get("session-a")
-    expect(idleRank).toBeGreaterThan(busyRank ?? 0)
+    expect(useSessionOrderingStore.getState().rankById.get("session-a")).toBe(busyRank)
 
     applyGlobalSessionStatusEvent("/repo", {
       type: "session.error",
       properties: { sessionID: "session-a" },
     } as SyncEvent)
-    expect(useSessionOrderingStore.getState().rankById.get("session-a")).toBe(idleRank)
+    expect(useSessionOrderingStore.getState().rankById.get("session-a")).toBe(busyRank)
   })
 
   test("authoritative snapshots clear absent active entries for their directory", () => {

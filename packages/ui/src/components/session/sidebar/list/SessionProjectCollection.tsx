@@ -853,9 +853,14 @@ const VisibleSessionProjects: React.FC<SessionProjectCollectionProps> = ({ topol
       <div
         className="contents"
         onPointerEnter={(event) => {
-          if (holdsProjectOrder && event.pointerType === 'mouse') setHeldProjectOrder(shownProjectOrderRef.current);
+          if (event.pointerType !== 'mouse') return;
+          collection.freezeSessionOrder();
+          if (holdsProjectOrder) setHeldProjectOrder(shownProjectOrderRef.current);
         }}
-        onPointerLeave={() => setHeldProjectOrder(null)}
+        onPointerLeave={() => {
+          collection.releaseSessionOrder();
+          setHeldProjectOrder(null);
+        }}
       >
         {view.renderList
           ? view.renderList({ model: scrollerModel, view: scrollerView, actions: scrollerActionSet })

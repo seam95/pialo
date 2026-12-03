@@ -26,7 +26,7 @@ const session = (
 beforeEach(() => resetSessionOrdering());
 
 describe('session lifecycle ordering', () => {
-  test('promotes only meaningful event transitions', () => {
+  test('promotes a session that starts working and leaves a finished one in place', () => {
     observeSessionActivityEvent('session-a', 'settled');
     expect(useSessionOrderingStore.getState().rankById.has('session-a')).toBe(false);
 
@@ -38,7 +38,7 @@ describe('session lifecycle ordering', () => {
     expect(useSessionOrderingStore.getState().rankById.get('session-a')).toBe(activeRank);
 
     observeSessionActivityEvent('session-a', 'settled');
-    expect(useSessionOrderingStore.getState().rankById.get('session-a')).toBeGreaterThan(activeRank ?? 0);
+    expect(useSessionOrderingStore.getState().rankById.get('session-a')).toBe(activeRank);
   });
 
   test('treats an active event without a snapshot baseline as a real transition', () => {
@@ -52,8 +52,11 @@ describe('session lifecycle ordering', () => {
     expect(useSessionOrderingStore.getState().rankById.size).toBe(0);
 
     reconcileSessionActivitySnapshot([], ['session-a', 'session-b']);
-    expect(useSessionOrderingStore.getState().rankById.has('session-a')).toBe(true);
+    expect(useSessionOrderingStore.getState().rankById.has('session-a')).toBe(false);
     expect(useSessionOrderingStore.getState().rankById.has('session-b')).toBe(false);
+
+    reconcileSessionActivitySnapshot(['session-b'], ['session-a', 'session-b']);
+    expect(useSessionOrderingStore.getState().rankById.has('session-b')).toBe(true);
   });
 
   test('uses lifecycle rank only within the same parent scope', () => {

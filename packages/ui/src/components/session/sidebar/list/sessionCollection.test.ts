@@ -6,6 +6,7 @@ import {
   buildActiveSessionNode,
   buildSidebarSessionProjection,
   getDescendantIds,
+  holdSessionOrder,
   nestedSessionIdsOf,
   partitionSidebarSessions,
   projectSidebarActiveSessions,
@@ -228,6 +229,24 @@ describe('projectSidebarCollection', () => {
     expect(projection.childrenMap.get('managed-root')?.map((entry) => entry.id)).toEqual(['managed-child']);
   });
 
+});
+
+describe('holdSessionOrder', () => {
+  const listed = (...ids: string[]): Session[] => ids.map((id) => session(id, '/workspace'));
+  const idsOf = (sessions: readonly Session[]): string[] => sessions.map((entry) => entry.id);
+
+  test('restores the order the reader saw when a fresh ranking arrives', () => {
+    expect(idsOf(holdSessionOrder(listed('b', 'a', 'c'), ['a', 'b']))).toEqual(['a', 'b', 'c']);
+  });
+
+  test('leaves a session that appeared after the freeze in its own slot', () => {
+    expect(idsOf(holdSessionOrder(listed('new', 'b', 'a'), ['a', 'b']))).toEqual(['new', 'a', 'b']);
+  });
+
+  test('ignores ids that left the list and keeps the rest of the order', () => {
+    expect(idsOf(holdSessionOrder(listed('b', 'c'), ['a', 'b']))).toEqual(['b', 'c']);
+    expect(idsOf(holdSessionOrder(listed('b', 'a'), []))).toEqual(['b', 'a']);
+  });
 });
 
 describe('getDescendantIds', () => {

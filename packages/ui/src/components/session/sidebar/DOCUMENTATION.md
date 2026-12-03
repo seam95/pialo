@@ -246,7 +246,12 @@ then the rest by lifecycle order. The activity set includes a parent whose
 descendant is active, because that row shows the subagent mark. It comes from
 the global status, background-command and background-image indexes and is
 replaced whenever one of them changes, so a restored list puts running
-sessions on top without waiting for a new lifecycle event. A
+sessions on top without waiting for a new lifecycle event. A session takes its
+rank when it starts working and keeps it when the turn ends, so a turn that
+finishes in the background does not move a row the reader is not looking at.
+While the pointer is inside the list, the rows already on screen keep the
+order the reader saw (`holdSessionOrder`); a row that appears meanwhile takes
+its slot in the new order, and the order settles when the pointer leaves. A
 session in a worktree leads with the worktree mark before its title, and the
 mark's tooltip names the branch (or the worktree's name when it has no
 branch), so the checkout reads without a row of its own. The project's
@@ -1467,6 +1472,26 @@ indicators. Indicators stay inside the existing row/header action-padding bounda
 hover, keyboard focus, and always-visible action buttons move them left without hiding them.
 
 ## Decisions
+
+### Why a finished turn does not move a row
+
+A turn ends in the background: a subagent finishes, a background command
+drains, or a reconnect settles a status that was still running. Promoting the
+session on that settled edge put a row the reader had not touched at the top of
+the list, and a click aimed at the old position selected a different session.
+The rank now moves on the edge into activity only, and a row keeps the place it
+took when the work started. Rejected alternative: promoting on both edges,
+which made "most recently finished" read as "most recently used".
+
+### Why the rows freeze under the pointer
+
+Ranks arrive from the status sync while the reader is aiming at a row, so the
+list re-sorted under the pointer and a click landed on whichever row moved into
+that slot. `holdSessionOrder` freezes the rows already on screen while the
+pointer is inside the list, and a row that appears meanwhile keeps its own slot
+in the new order. The order settles as soon as the pointer leaves. Rejected
+alternative: freezing with a timer, which either expires while the reader is
+still deciding or keeps the order stale after the pointer left.
 
 ### Why row text has three levels and metadata is never faded
 
