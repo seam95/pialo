@@ -1,11 +1,9 @@
 import React from 'react';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import type { GitIdentityProfile, CommitFileEntry, GitStatus } from '@/lib/api/types';
-import { rankByQuery } from '@/lib/search/fuzzySearch';
 import { useGitIdentitiesStore } from '@/stores/useGitIdentitiesStore';
 import { useShallow } from 'zustand/react/shallow';
 import { useEffectiveDirectory } from '@/hooks/useEffectiveDirectory';
-import { useGitmojiList } from '@/hooks/useGitmojiList';
 import { copyTextToClipboard } from '@/lib/clipboard';
 import { captureRuntimeInstance, getRuntimeKey } from '@/lib/runtime-switch';
 import { normalizePath } from '@/lib/pathNormalization';
@@ -33,14 +31,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from '@/components/ui/command';
 import { Spinner } from "@/components/ui/spinner";
 import { Button } from '@/components/ui/button';
 
@@ -485,7 +475,6 @@ export const GitView: React.FC<GitViewProps> = ({ isActive }) => {
   }, [gitDirectory]);
 
   const [rootBranchHint, setRootBranchHint] = React.useState<string | null>(null);
-  const { gitmojis: gitmojiEmojis } = useGitmojiList(true);
 
   React.useEffect(() => {
     const projectRoot = authoritativeProjectRoot || worktreeMetadata?.projectDirectory;
@@ -516,7 +505,6 @@ export const GitView: React.FC<GitViewProps> = ({ isActive }) => {
     initialSnapshot?.commitMessage ?? ''
   );
   const [visibleChangePaths, setVisibleChangePaths] = React.useState<string[]>([]);
-  const [isGitmojiPickerOpen, setIsGitmojiPickerOpen] = React.useState(false);
   const actionPanelScrollRef = React.useRef<HTMLElement | null>(null);
   const [isStashesDialogOpen, setIsStashesDialogOpen] = React.useState(false);
   const [commitAction, setCommitAction] = React.useState<CommitAction>(null);
@@ -594,7 +582,6 @@ export const GitView: React.FC<GitViewProps> = ({ isActive }) => {
   const commitFilesMapRef = React.useRef(commitFilesMap);
   const loadingCommitHashesRef = React.useRef(loadingCommitHashes);
   const [historyBranchDivider, setHistoryBranchDivider] = React.useState<HistoryBranchDivider>(null);
-  const [gitmojiSearch, setGitmojiSearch] = React.useState('');
   const [gitLogDialogMode, setGitLogDialogMode] = React.useState<'history' | 'graph' | null>(null);
 
   const [isUpdateBranchDialogOpen, setIsUpdateBranchDialogOpen] = React.useState(false);
@@ -1483,22 +1470,6 @@ export const GitView: React.FC<GitViewProps> = ({ isActive }) => {
     clearGeneratedHighlights();
   }, [clearGeneratedHighlights]);
 
-  const handleSelectGitmoji = React.useCallback((emoji: string, code: string) => {
-    const token = code || emoji;
-    setCommitMessage((current) => {
-      const trimmed = current.trimStart();
-      if (trimmed.startsWith(emoji) || (code && trimmed.startsWith(code))) {
-        return current;
-      }
-      const prefix = token.endsWith(' ') ? token : `${token} `;
-      return `${prefix}${current}`.trimStart();
-    });
-    setGitmojiSearch('');
-    setIsGitmojiPickerOpen(false);
-  }, []);
-
-
-
   const isUncommittedChangesError = React.useCallback((error: unknown): boolean => {
     const message = error instanceof Error ? error.message.toLowerCase() : '';
     return (
@@ -2041,7 +2012,6 @@ export const GitView: React.FC<GitViewProps> = ({ isActive }) => {
                         onCommit={() => handleCommit()}
                         commitAction={commitAction}
                         hasPendingIndexMutation={hasPendingIndexMutation}
-                        onOpenGitmojiPicker={() => setIsGitmojiPickerOpen(true)}
                       />
                     </>
                   ) : (
@@ -2163,37 +2133,6 @@ export const GitView: React.FC<GitViewProps> = ({ isActive }) => {
           await refreshLog();
         }}
       />
-
-      <Dialog open={isGitmojiPickerOpen} onOpenChange={setIsGitmojiPickerOpen}>
-        <DialogContent className="max-w-md p-0 overflow-hidden">
-          <DialogHeader className="px-4 pt-4">
-            <DialogTitle>{t('gitView.gitmoji.title')}</DialogTitle>
-          </DialogHeader>
-          {/* external: https://github.com/dip/cmdk#command-commandmenu Disable cmdk filtering to preserve rankByQuery's ordering. */}
-          <Command className="h-[420px]" shouldFilter={false}>
-            <CommandInput
-              placeholder={t('gitView.gitmoji.searchPlaceholder')}
-              value={gitmojiSearch}
-              onValueChange={setGitmojiSearch}
-            />
-            <CommandList>
-              <CommandEmpty>{t('gitView.gitmoji.empty')}</CommandEmpty>
-              <CommandGroup>
-                {rankByQuery(gitmojiEmojis, gitmojiSearch, (entry) => [entry.code, entry.description, entry.emoji]).map((entry) => (
-                  <CommandItem
-                    key={entry.code}
-                    onSelect={() => handleSelectGitmoji(entry.emoji, entry.code)}
-                  >
-                    <span className="text-lg">{entry.emoji}</span>
-                    <span className="typography-ui-label text-foreground">{entry.code}</span>
-                    <span className="typography-meta text-muted-foreground">{entry.description}</span>
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            </CommandList>
-          </Command>
-        </DialogContent>
-      </Dialog>
 
       {gitDirectory && (
         <ConflictDialog

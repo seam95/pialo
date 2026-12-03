@@ -20,7 +20,6 @@ interface CommitSectionProps {
   onCommit: () => void;
   commitAction: CommitAction;
   hasPendingIndexMutation?: boolean;
-  onOpenGitmojiPicker: () => void;
 }
 
 export const CommitSection: React.FC<CommitSectionProps> = ({
@@ -33,7 +32,6 @@ export const CommitSection: React.FC<CommitSectionProps> = ({
   onCommit,
   commitAction,
   hasPendingIndexMutation = false,
-  onOpenGitmojiPicker,
 }) => {
   const { t } = useI18n();
   const hasStagedFiles = stagedCount > 0;
@@ -56,7 +54,7 @@ export const CommitSection: React.FC<CommitSectionProps> = ({
   }
 
   const containerClassName = 'border-0 bg-transparent rounded-none';
-  const headerClassName = 'flex w-full items-baseline gap-2 px-0 pt-2 pb-1';
+  const headerClassName = 'px-0 pt-2 pb-1';
   const contentClassName = 'flex flex-col gap-3 px-0 pt-1 pb-3';
 
   return (
@@ -67,11 +65,6 @@ export const CommitSection: React.FC<CommitSectionProps> = ({
     >
       <div className={headerClassName}>
         <h3 className="typography-ui-header font-semibold text-foreground">{t('gitView.commit.title')}</h3>
-        {!hasStagedFiles ? (
-          <span className="min-w-0 truncate typography-meta text-muted-foreground">
-            {t('gitView.commit.stageFilesHint')}
-          </span>
-        ) : null}
       </div>
 
       <div className={contentClassName}>
@@ -80,33 +73,20 @@ export const CommitSection: React.FC<CommitSectionProps> = ({
           onInsert={onInsertHighlights}
         />
 
-        <CommitInput
-          value={commitMessage}
-          onChange={onCommitMessageChange}
-          onSubmit={() => {
-            if (canCommit && !isGeneratingMessage) onCommit();
-          }}
-          placeholder={t('gitView.commit.messagePlaceholder')}
-          disabled={commitAction !== null}
-          hasTouchInput={hasTouchInput}
-          isMobile={isMobile}
-        />
-
-        <ButtonTooltip sideOffset={8} label={t('contextTooltips.git.addGitmoji')} className="w-fit">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onOpenGitmojiPicker}
-            className="w-fit"
-            type="button"
-          >
-            <Icon name="emotion-happy" className="size-4" />
-            {t('gitView.commit.addGitmoji')}
-          </Button>
-        </ButtonTooltip>
-
-        <div className="@container/commit-actions flex items-center gap-2 min-w-0">
-          <div className="flex-1" />
+        <div className="@container/commit-actions flex items-end gap-2 min-w-0">
+          <div className="min-w-0 flex-1">
+            <CommitInput
+              value={commitMessage}
+              onChange={onCommitMessageChange}
+              onSubmit={() => {
+                if (canCommit && !isGeneratingMessage) onCommit();
+              }}
+              placeholder={t('gitView.commit.messagePlaceholder')}
+              disabled={commitAction !== null}
+              hasTouchInput={hasTouchInput}
+              isMobile={isMobile}
+            />
+          </div>
 
           <ButtonTooltip sideOffset={8} label={commitBlockedHint ?? t('contextTooltips.git.commit')}>
             <Button
@@ -130,7 +110,6 @@ export const CommitSection: React.FC<CommitSectionProps> = ({
               )}
             </Button>
           </ButtonTooltip>
-
         </div>
       </div>
     </section>
