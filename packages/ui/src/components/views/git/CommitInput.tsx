@@ -1,6 +1,7 @@
 import React from 'react';
 
 import { useEmojiPicker } from '@/components/emoji/useEmojiPicker';
+import { useAutoGrowTextarea } from '@/hooks/useAutoGrowTextarea';
 import { cn } from '@/lib/utils';
 import { useUIStore } from '@/stores/useUIStore';
 import { useI18n } from '@/lib/i18n';
@@ -15,7 +16,7 @@ interface CommitInputProps {
   isMobile?: boolean;
 }
 
-const MIN_HEIGHT = 38;
+export const COMMIT_INPUT_MIN_HEIGHT = 38;
 const MAX_HEIGHT = 200;
 
 export const CommitInput: React.FC<CommitInputProps> = ({
@@ -32,29 +33,10 @@ export const CommitInput: React.FC<CommitInputProps> = ({
   const emojiPicker = useEmojiPicker(textareaRef);
   const inputSpellcheckEnabled = useUIStore((state) => state.inputSpellcheckEnabled);
 
-  React.useLayoutEffect(() => {
-    const textarea = textareaRef.current;
-    if (!textarea) return;
-    const hadFocus = document.activeElement === textarea;
-
-    const resize = () => {
-      textarea.style.height = `${MIN_HEIGHT}px`;
-      const contentHeight = textarea.scrollHeight;
-      const newHeight = Math.min(Math.max(contentHeight, MIN_HEIGHT), MAX_HEIGHT);
-      textarea.style.height = `${newHeight}px`;
-      textarea.style.overflowY = contentHeight > MAX_HEIGHT ? 'auto' : 'hidden';
-
-      if (contentHeight > MAX_HEIGHT && !hadFocus) {
-        textarea.scrollTop = textarea.scrollHeight;
-      }
-    };
-
-    resize();
-    const frameId = window.requestAnimationFrame(resize);
-    return () => {
-      window.cancelAnimationFrame(frameId);
-    };
-  }, [value]);
+  useAutoGrowTextarea(textareaRef, value, {
+    minHeight: COMMIT_INPUT_MIN_HEIGHT,
+    maxHeight: MAX_HEIGHT,
+  });
 
   return (
     <>
@@ -79,7 +61,7 @@ export const CommitInput: React.FC<CommitInputProps> = ({
           'resize-none outline-none',
           disabled && 'opacity-50'
         )}
-        style={{ minHeight: MIN_HEIGHT, maxHeight: MAX_HEIGHT }}
+        style={{ minHeight: COMMIT_INPUT_MIN_HEIGHT, maxHeight: MAX_HEIGHT }}
       />
       {emojiPicker}
     </>

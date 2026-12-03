@@ -77,17 +77,18 @@ export function TooltipLabelWithShortcut({ label, shortcut }: { label: React.Rea
   return <span className="inline-flex items-center gap-2">{label}<span className="text-muted-foreground">{shortcut}</span></span>;
 }
 
-export function ButtonTooltip({ label, side, sideOffset = 6, className, children }: {
+export function ButtonTooltip({ label, side, sideOffset = 6, className, triggerTabIndex, children }: {
   label: React.ReactNode;
   side?: 'top' | 'bottom';
   sideOffset?: number;
   className?: string;
+  triggerTabIndex?: number;
   children: React.ReactNode;
 }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span className={cn('inline-flex', className)}>{children}</span>
+        <span className={cn('inline-flex', className)} tabIndex={triggerTabIndex}>{children}</span>
       </TooltipTrigger>
       <TooltipContent side={side} sideOffset={sideOffset}>{label}</TooltipContent>
     </Tooltip>

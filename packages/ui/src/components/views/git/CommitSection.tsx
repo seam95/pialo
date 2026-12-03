@@ -1,6 +1,6 @@
 import React from 'react';
 import { Button } from '@/components/ui/button';
-import { CommitInput } from './CommitInput';
+import { CommitInput, COMMIT_INPUT_MIN_HEIGHT } from './CommitInput';
 import { AIHighlightsBox } from './AIHighlightsBox';
 import { ButtonTooltip } from '@/components/ui/action-toolbar';
 import { useDeviceInfo } from '@/lib/device';
@@ -38,6 +38,7 @@ export const CommitSection: React.FC<CommitSectionProps> = ({
   const canCommit = commitMessage.trim() && hasStagedFiles && commitAction === null && !hasPendingIndexMutation;
   const { isMobile, hasTouchInput } = useDeviceInfo();
   const [formFocused, setFormFocused] = React.useState(false);
+  const blockedHintId = React.useId();
   const commitBlockedHint = !hasStagedFiles
     ? t('contextTooltips.git.stageFilesFirst')
     : !commitMessage.trim()
@@ -88,14 +89,20 @@ export const CommitSection: React.FC<CommitSectionProps> = ({
             />
           </div>
 
-          <ButtonTooltip sideOffset={8} label={commitBlockedHint ?? t('contextTooltips.git.commit')}>
+          <ButtonTooltip
+            sideOffset={8}
+            label={commitBlockedHint ?? t('contextTooltips.git.commit')}
+            triggerTabIndex={commitBlockedHint ? 0 : undefined}
+          >
             <Button
               size="sm"
               variant="outline"
               onClick={() => onCommit()}
               disabled={!canCommit || isGeneratingMessage}
               className="commit-actions__btn whitespace-nowrap"
+              style={{ minHeight: COMMIT_INPUT_MIN_HEIGHT }}
               aria-label={t('gitView.commit.commitAria')}
+              aria-describedby={commitBlockedHint ? blockedHintId : undefined}
             >
               {commitAction === 'commit' ? (
                 <>
@@ -111,6 +118,9 @@ export const CommitSection: React.FC<CommitSectionProps> = ({
             </Button>
           </ButtonTooltip>
         </div>
+        {commitBlockedHint ? (
+          <span id={blockedHintId} className="sr-only">{commitBlockedHint}</span>
+        ) : null}
       </div>
     </section>
   );
