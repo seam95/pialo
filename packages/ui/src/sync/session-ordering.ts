@@ -169,29 +169,19 @@ const baselineRank = (session: Session, pinned: boolean): number => {
 };
 
 export const raiseSessionOrderingBaselines = (sessions: Iterable<Session>): void => {
-  const currentRanks = useSessionOrderingStore.getState().rankById;
-  let nextRanks: Map<string, number> | null = null;
   let baselinesChanged = false;
+  const liveRanks = useSessionOrderingStore.getState().rankById;
 
   for (const session of sessions) {
+    if (liveRanks.has(session.id)) continue;
     const fresh = getSessionActivityTime(session);
-    const liveRank = currentRanks.get(session.id);
-    if (liveRank !== undefined) {
-      if (fresh > liveRank) {
-        nextRanks = nextRanks ?? new Map(currentRanks);
-        nextRanks.set(session.id, fresh);
-      }
-      continue;
-    }
     const existing = baselineRankById.get(session.id);
     if (existing?.updated !== undefined && existing.updated >= fresh) continue;
     baselineRankById.set(session.id, { ...existing, updated: fresh });
     baselinesChanged = true;
   }
 
-  if (nextRanks) {
-    useSessionOrderingStore.setState({ rankById: nextRanks });
-  } else if (baselinesChanged) {
+  if (baselinesChanged) {
     useSessionOrderingStore.setState((state) => ({ rankById: new Map(state.rankById) }));
   }
 };

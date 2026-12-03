@@ -247,14 +247,18 @@ descendant is active, because that row shows the subagent mark. It comes from
 the global status, background-command and background-image indexes and is
 replaced whenever one of them changes, so a restored list puts running
 sessions on top without waiting for a new lifecycle event. A session takes its
-rank when it starts working and keeps it when the turn ends, so a turn that
-finishes in the background does not move a row the reader is not looking at.
-While the pointer is inside the list, the rows already on screen keep the
-order the reader saw (`holdSessionOrder`); a row that appears meanwhile takes
-its slot in the new order, and the order settles when the pointer leaves. A
-session in a worktree leads with the worktree mark before its title, and the
-mark's tooltip names the branch (or the worktree's name when it has no
-branch), so the checkout reads without a row of its own. The project's
+rank when it starts working and keeps it when the turn ends; an authoritative
+snapshot raises only the baselines of sessions without a live rank, so a turn
+that finishes in the background does not move a row the reader is not looking
+at. While a mouse pointer is inside the list, the rows already on screen keep
+the order the reader saw (`holdSessionOrder`): the project order and the pure
+time order are frozen on their own snapshots, a session's children freeze with
+it, and a row that appears meanwhile takes its slot in the new order. Any pin
+change, the pointer leaving or cancelling, the sidebar hiding, the window
+losing focus and the tab hiding all release the order. A session in a worktree
+leads with the worktree mark before its title, and the mark's tooltip names the
+branch (or the worktree's name when it has no branch), so the checkout reads
+without a row of its own. The project's
 folders keep their worktree scopes (`folderScopes`), so a worktree's folders
 list beside the project's. The archive bucket follows the list. A worktree
 has no row in a project: New worktree and Manage worktrees sit in the
@@ -1480,18 +1484,31 @@ drains, or a reconnect settles a status that was still running. Promoting the
 session on that settled edge put a row the reader had not touched at the top of
 the list, and a click aimed at the old position selected a different session.
 The rank now moves on the edge into activity only, and a row keeps the place it
-took when the work started. Rejected alternative: promoting on both edges,
-which made "most recently finished" read as "most recently used".
+took when the work started. The host stamps the end of the turn onto the
+session's `updated` and `idle`, so an authoritative snapshot must not raise a
+live rank either; it raises only the baselines of sessions that have none.
+Rejected alternative: promoting on both edges, which made "most recently
+finished" read as "most recently used".
 
 ### Why the rows freeze under the pointer
 
 Ranks arrive from the status sync while the reader is aiming at a row, so the
 list re-sorted under the pointer and a click landed on whichever row moved into
-that slot. `holdSessionOrder` freezes the rows already on screen while the
+that slot. `holdSessionOrder` freezes the rows already on screen while a mouse
 pointer is inside the list, and a row that appears meanwhile keeps its own slot
-in the new order. The order settles as soon as the pointer leaves. Rejected
-alternative: freezing with a timer, which either expires while the reader is
-still deciding or keeps the order stale after the pointer left.
+in the new order. The project order and the time order keep separate snapshots,
+because the time order deliberately leaves pins out and reusing the pinned
+snapshot would lift pinned rows as soon as the pointer entered. Children and
+managed Chats are rebuilt from the frozen order, since the row model renders
+subtree children in the order the node carries.
+
+The freeze ends on every way the pointer stops being a reliable witness: leaving
+or cancelling, the sidebar hiding, the window losing focus, the tab hiding, and
+any pin change the reader made on purpose. A portal that closes over the list,
+Switch app and a collapsed sidebar all drop `pointerleave`, which once left the
+order frozen until the pointer re-entered. Rejected alternative: freezing with a
+timer, which either expires while the reader is still deciding or keeps the
+order stale after the pointer left.
 
 ### Why row text has three levels and metadata is never faded
 

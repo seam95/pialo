@@ -204,10 +204,21 @@ describe('session lifecycle ordering', () => {
     expect(compareSessionsByLifecycleOrder(liveBump, newer, new Set(), new Map())).toBeLessThan(0);
   });
 
-  test('store-held stale live rank is raised by an authoritative snapshot', () => {
-    useSessionOrderingStore.setState({ rankById: new Map([['stale', 15]]) });
-    raiseSessionOrderingBaselines([session('stale', 40)]);
-    expect(useSessionOrderingStore.getState().rankById.get('stale')).toBe(40);
+  test('a live rank keeps where the work started when an authoritative snapshot arrives', () => {
+    useSessionOrderingStore.setState({ rankById: new Map([['started', 15]]) });
+    raiseSessionOrderingBaselines([session('started', 40)]);
+    expect(useSessionOrderingStore.getState().rankById.get('started')).toBe(15);
+  });
+
+  test('the end of a turn does not lift a row on the next snapshot', () => {
+    observeSessionActivityEvent('session-a', 'active');
+    const rank = useSessionOrderingStore.getState().rankById.get('session-a');
+
+    // The host stamps the end of the turn onto updated and idle.
+    const settled = { ...session('session-a', 100), time: { created: 100, updated: 500, idle: 500 } };
+    raiseSessionOrderingBaselines([settled]);
+
+    expect(useSessionOrderingStore.getState().rankById.get('session-a')).toBe(rank);
   });
 
   test('a metadata write that bumps updated does not lift a session past its last turn', () => {

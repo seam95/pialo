@@ -29,6 +29,7 @@ import type { DeleteSessionConfirmState } from '../sessions/useSessionActions';
 import { useCollapsedParents } from '../sessions/useCollapsedParents';
 import { getChatsRootFromDirectory, isChatDirectoryPath } from '@/lib/chatDirectories';
 import { useChatsRoot } from '@/hooks/useChatsRoot';
+import { useReleaseHeldOrder } from '@/hooks/useReleaseHeldOrder';
 import { isCapacitorApp } from '@/lib/platform';
 import { deriveTimelineActivityItems } from '../recent/activitySections';
 import { resolveSidebarSessionLocations } from '../recent/sessionLocation';
@@ -279,9 +280,18 @@ const VisibleSessionProjects: React.FC<SessionProjectCollectionProps> = ({ topol
   const [heldProjectOrder, setHeldProjectOrder] = React.useState<readonly string[] | null>(null);
   const shownProjectOrderRef = React.useRef<readonly string[]>([]);
   const holdsProjectOrder = view.projectSortOrder === 'recent';
+  const releaseHeldOrders = React.useCallback(() => {
+    collection.releaseSessionOrder();
+    setHeldProjectOrder(null);
+  }, [collection.releaseSessionOrder]);
   React.useEffect(() => {
     if (!holdsProjectOrder) setHeldProjectOrder(null);
   }, [holdsProjectOrder]);
+  useReleaseHeldOrder({
+    release: releaseHeldOrders,
+    visible: view.isVisible,
+    pinnedSessionIds: collection.pinnedSessionIds,
+  });
   const orderedSectionsForRender = React.useMemo(() => {
     const ranked = rankByLatestActivity(sectionsForSidebarRender, view.projectSortOrder, (section) => section.project.id, ownership.sessionsByProject);
     return [...(heldProjectOrder && holdsProjectOrder ? holdOrder(ranked, heldProjectOrder, (section) => section.project.id) : ranked)];
@@ -857,10 +867,8 @@ const VisibleSessionProjects: React.FC<SessionProjectCollectionProps> = ({ topol
           collection.freezeSessionOrder();
           if (holdsProjectOrder) setHeldProjectOrder(shownProjectOrderRef.current);
         }}
-        onPointerLeave={() => {
-          collection.releaseSessionOrder();
-          setHeldProjectOrder(null);
-        }}
+        onPointerLeave={releaseHeldOrders}
+        onPointerCancel={releaseHeldOrders}
       >
         {view.renderList
           ? view.renderList({ model: scrollerModel, view: scrollerView, actions: scrollerActionSet })

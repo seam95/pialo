@@ -344,32 +344,57 @@ export const useSessionProjectCollection = ({
     () => orderSidebarSessionStructure(structure, pinnedSessionIds, sessionOrderRanks),
     [pinnedSessionIds, sessionOrderRanks, structure],
   );
-  const { chatSessions } = ordering;
   const [heldSessionOrderIds, setHeldSessionOrderIds] = React.useState<readonly string[] | null>(null);
+  const [heldTimeOrderIds, setHeldTimeOrderIds] = React.useState<readonly string[] | null>(null);
   const freezeSessionOrder = React.useCallback(() => {
-    setHeldSessionOrderIds((current) => current
-      ?? ordering.orderedSessions.map((session) => session.id));
-  }, [ordering.orderedSessions]);
-  const releaseSessionOrder = React.useCallback(() => setHeldSessionOrderIds(null), []);
+    const idsOf = (sessions: readonly Session[]): string[] => sessions.map((session) => session.id);
+    const timeOrder = pinnedSessionIds.size === 0
+      ? ordering.orderedSessions
+      : orderSidebarSessionStructure(structure, EMPTY_PINNED_SESSION_IDS, sessionOrderRanks).orderedSessions;
+    setHeldSessionOrderIds((current) => current ?? idsOf(ordering.orderedSessions));
+    setHeldTimeOrderIds((current) => current ?? idsOf(timeOrder));
+  }, [ordering.orderedSessions, pinnedSessionIds, sessionOrderRanks, structure]);
+  const releaseSessionOrder = React.useCallback(() => {
+    setHeldSessionOrderIds(null);
+    setHeldTimeOrderIds(null);
+  }, []);
   const orderedSessions = React.useMemo(
     () => (heldSessionOrderIds
       ? holdSessionOrder(ordering.orderedSessions, heldSessionOrderIds)
       : ordering.orderedSessions),
     [heldSessionOrderIds, ordering.orderedSessions],
   );
+  const chatSessions = React.useMemo(() => {
+    if (!heldSessionOrderIds) return ordering.chatSessions;
+    const chatSessionIds = new Set(ordering.chatSessions.map((session) => session.id));
+    return orderedSessions.filter((session) => chatSessionIds.has(session.id));
+  }, [heldSessionOrderIds, orderedSessions, ordering.chatSessions]);
   const getTimeOrderedSessions = React.useMemo(() => {
     let cached: Session[] | null = null;
     return (): readonly Session[] => {
       if (pinnedSessionIds.size === 0) return orderedSessions;
       cached ??= orderSidebarSessionStructure(structure, EMPTY_PINNED_SESSION_IDS, sessionOrderRanks).orderedSessions;
-      return heldSessionOrderIds ? holdSessionOrder(cached, heldSessionOrderIds) : cached;
+      return heldTimeOrderIds ? holdSessionOrder(cached, heldTimeOrderIds) : cached;
     };
-  }, [heldSessionOrderIds, orderedSessions, pinnedSessionIds, sessionOrderRanks, structure]);
+  }, [heldTimeOrderIds, orderedSessions, pinnedSessionIds, sessionOrderRanks, structure]);
   const sessionById = React.useMemo(() => new Map(
     [...structure.sessions, ...archivedSessions].map((session) => [session.id, session]),
   ), [archivedSessions, structure.sessions]);
+  const activeChildrenMap = React.useMemo(() => {
+    if (!heldSessionOrderIds) return ordering.childrenMap;
+    const nestingParentOf = nestingParentResolver(structure.sessionById);
+    const children = new Map<string, Session[]>();
+    for (const session of orderedSessions) {
+      const parentID = nestingParentOf(session);
+      if (!parentID) continue;
+      const siblings = children.get(parentID);
+      if (siblings) siblings.push(session);
+      else children.set(parentID, [session]);
+    }
+    return children;
+  }, [heldSessionOrderIds, orderedSessions, ordering.childrenMap, structure.sessionById]);
   const childrenMap = React.useMemo(() => {
-    const children = new Map(ordering.childrenMap);
+    const children = new Map(activeChildrenMap);
     for (const session of archivedSessions) {
       // SAFETY: the host's session records carry parentID for sub-session
       // hierarchy; the SDK's base Session type does not currently expose it.
@@ -380,7 +405,7 @@ export const useSessionProjectCollection = ({
       children.set(parentID, siblings);
     }
     return children;
-  }, [archivedSessions, ordering.childrenMap]);
+  }, [activeChildrenMap, archivedSessions]);
   const activeSessionIds = React.useMemo(
     () => new Set(structure.sessions.map((session) => session.id)),
     [structure.sessions],
