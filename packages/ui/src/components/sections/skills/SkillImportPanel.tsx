@@ -18,10 +18,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { SortableTabsStrip, type SortableTabsStripItem } from '@/components/ui/sortable-tabs-strip';
 import { Spinner } from '@/components/ui/spinner';
 import { SettingsCardPill } from '@/components/sections/shared/SettingsCards';
-import { SettingsChipGroup } from '@/components/sections/shared/SettingsSection';
+import { SettingsChipGroup, SettingsTabs, type SettingsTabItem } from '@/components/sections/shared/SettingsSection';
 import { skillImportSlug } from '@pialo/contracts';
 
 import { piClient } from '@/lib/pi/client';
@@ -291,7 +290,7 @@ export const SkillImportPanel: React.FC<SkillImportPanelProps> = ({ directory, o
     else void scanLocal();
   };
 
-  const tabItems = React.useMemo<SortableTabsStripItem[]>(() => [
+  const tabItems = React.useMemo<Array<SettingsTabItem<ImportTab>>>(() => [
     { id: 'github', label: t('settings.skills.import.tabGithub'), icon: <Icon name="github" className="size-3.5" /> },
     { id: 'local', label: t('settings.skills.import.tabLocal'), icon: <Icon name="folder" className="size-3.5" /> },
   ], [t]);
@@ -417,18 +416,11 @@ export const SkillImportPanel: React.FC<SkillImportPanelProps> = ({ directory, o
               <DialogTitle>{t('settings.skills.import.title')}</DialogTitle>
               <DialogDescription>{t('settings.skills.import.description')}</DialogDescription>
             </DialogHeader>
-            <div className="pt-4">
-              <SortableTabsStrip
+            <div className="pt-3">
+              <SettingsTabs
                 items={tabItems}
-                activeId={tab}
-                onSelect={(id) => {
-                  if (id === 'github' || id === 'local') switchTab(id);
-                }}
-                layoutMode="fit"
-                variant="active-pill"
-                intrinsicWidth
-                pillSize="form"
-                className="h-8 w-fit max-w-[20rem]"
+                value={tab}
+                onChange={switchTab}
               />
             </div>
           </div>

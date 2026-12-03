@@ -59,7 +59,7 @@ type SortableTabsStripProps = {
   onDoubleClickTab?: (id: string) => void;
   layoutMode?: 'scrollable' | 'fit';
   scrollWithWheel?: boolean;
-  variant?: 'default' | 'active-pill' | 'animated';
+  variant?: 'default' | 'active-pill' | 'animated' | 'underline' | 'soft-pill';
   activePillInsetClassName?: string;
   activePillButtonClassName?: string;
   pillSize?: 'toolbar' | 'form';
@@ -157,13 +157,15 @@ export const SortableTabsStrip: React.FC<SortableTabsStripProps> = ({
   const itemIDs = React.useMemo(() => items.map((item) => item.id), [items]);
   const isScrollable = layoutMode === 'scrollable';
   const isDefaultVariant = variant === 'default';
+  const isUnderlineVariant = variant === 'underline';
   const isActivePillVariant = variant === 'active-pill';
+  const isSoftPillVariant = variant === 'soft-pill';
   const isAnimatedVariant = variant === 'animated';
-  const usesActivePillIndicator = isActivePillVariant || isAnimatedVariant;
-  const useUnderlineIndicator = isDefaultVariant;
+  const usesActivePillIndicator = isActivePillVariant || isSoftPillVariant || isAnimatedVariant;
+  const useUnderlineIndicator = isDefaultVariant || isUnderlineVariant;
   const usesIndicator = usesActivePillIndicator || useUnderlineIndicator;
-  const useIntrinsicPillSizing = isActivePillVariant && isScrollable;
-  const showPillTrackBackground = usesActivePillIndicator;
+  const useIntrinsicPillSizing = (isActivePillVariant || isSoftPillVariant) && isScrollable;
+  const showPillTrackBackground = isActivePillVariant || isAnimatedVariant;
   const shouldAnimateActivePill = animateActivePill ?? usesActivePillIndicator;
   const reorderEnabled = typeof onReorder === 'function';
   const Wrapper = reorderEnabled ? SortableTabWrapper : StaticTabWrapper;
@@ -421,9 +423,24 @@ export const SortableTabsStrip: React.FC<SortableTabsStripProps> = ({
     onReorder(String(active.id), String(over.id));
   }, [onReorder]);
 
+  const underlineMaskImage = React.useMemo(() => {
+    if (!isUnderlineVariant || !isScrollable) return undefined;
+    if (!overflow.start && !overflow.end) return undefined;
+    const gradientDir = isRtl ? 'to left' : 'to right';
+    const fadeStart = 8;
+    const fadeEnd = fadeStart + EDGE_FADE_PX;
+    if (overflow.start && overflow.end) {
+      return `linear-gradient(${gradientDir}, transparent ${fadeStart}px, black ${fadeEnd}px, black calc(100% - ${EDGE_FADE_PX}px), transparent)`;
+    }
+    if (overflow.start) {
+      return `linear-gradient(${gradientDir}, transparent ${fadeStart}px, black ${fadeEnd}px)`;
+    }
+    return `linear-gradient(${gradientDir}, black calc(100% - ${EDGE_FADE_PX}px), transparent)`;
+  }, [isRtl, isScrollable, isUnderlineVariant, overflow.end, overflow.start]);
+
   const list = (
-    <div className={cn('relative flex h-full min-w-0', intrinsicWidth ? 'flex-none' : 'flex-1', className)}>
-      {isScrollable && overflow.start ? (
+    <div className={cn('relative flex h-full min-w-0', intrinsicWidth ? 'flex-none' : 'flex-1', isUnderlineVariant && '-ms-2', className)}>
+      {isScrollable && !isUnderlineVariant && overflow.start ? (
         <div
           className={cn(
             'pointer-events-none absolute inset-y-0 inset-s-0 z-20 bg-gradient-to-r rtl:bg-gradient-to-l to-transparent',
@@ -433,7 +450,7 @@ export const SortableTabsStrip: React.FC<SortableTabsStripProps> = ({
           )}
         />
       ) : null}
-      {isScrollable && overflow.end ? (
+      {isScrollable && !isUnderlineVariant && overflow.end ? (
         <div
           className={cn(
             'pointer-events-none absolute inset-y-0 inset-e-0 z-20 bg-gradient-to-l rtl:bg-gradient-to-r to-transparent',
@@ -449,16 +466,24 @@ export const SortableTabsStrip: React.FC<SortableTabsStripProps> = ({
         className={cn(
           'relative flex h-full min-w-0 flex-1',
           usesActivePillIndicator ? 'items-center overflow-x-hidden overflow-y-hidden' : 'items-stretch',
-          usesActivePillIndicator && !intrinsicWidth && '@container/pill-tabs',
-          usesActivePillIndicator && 'pill-tabs__track',
-          usesActivePillIndicator && (activePillInsetClassName ?? 'gap-0.5 py-0.5'),
-          useUnderlineIndicator && 'items-center overflow-y-hidden',
+          showPillTrackBackground && !intrinsicWidth && '@container/pill-tabs',
+          showPillTrackBackground && 'pill-tabs__track',
+          showPillTrackBackground && (activePillInsetClassName ?? 'gap-0.5 py-0.5'),
+          isSoftPillVariant && 'gap-1',
+          isUnderlineVariant && 'gap-5 ps-2 pe-2 overflow-y-hidden',
+          isDefaultVariant && 'items-center overflow-y-hidden',
           showPillTrackBackground && 'tr-recessed rounded-lg bg-[color-mix(in_srgb,var(--foreground)_4%,transparent)] p-0.5 gap-0.5',
           isScrollable
             ? 'overflow-x-auto scrollbar-none'
             : 'overflow-x-hidden',
         )}
-        style={isScrollable ? { scrollbarWidth: 'none', msOverflowStyle: 'none' } : undefined}
+        style={isScrollable
+          ? {
+              scrollbarWidth: 'none',
+              msOverflowStyle: 'none',
+              ...(underlineMaskImage ? { maskImage: underlineMaskImage, WebkitMaskImage: underlineMaskImage } : null),
+            }
+          : undefined}
         role="tablist"
         aria-label={t('sortableTabsStrip.aria.tabs')}
       >
@@ -466,7 +491,10 @@ export const SortableTabsStrip: React.FC<SortableTabsStripProps> = ({
           <div
             className={cn(
               // oxlint-disable-next-line pialo/no-physical-sides -- positioned from offsetLeft, which is physical in either direction
-              'tr-raised pointer-events-none absolute left-0 top-0 z-0 rounded-sm bg-[var(--surface-elevated)]',
+              'pointer-events-none absolute left-0 top-0 z-0',
+              isSoftPillVariant
+                ? 'rounded-md bg-interactive-selection'
+                : 'tr-raised rounded-sm bg-[var(--surface-elevated)]',
               shouldAnimateActivePill && pillTransitionEnabled
                 && (nonCompositedIndicator ? 'pill-tabs__indicator--is-animated-layout' : 'pill-tabs__indicator--is-animated')
             )}
@@ -488,7 +516,8 @@ export const SortableTabsStrip: React.FC<SortableTabsStripProps> = ({
           <div
             className={cn(
               // oxlint-disable-next-line pialo/no-physical-sides -- positioned from offsetLeft, which is physical in either direction
-              'pointer-events-none absolute left-0 -bottom-px z-10 h-[2px] rounded-t-[1px] bg-foreground',
+              'pointer-events-none absolute left-0 z-10 h-[2px] rounded-t-[1px] bg-foreground',
+              isUnderlineVariant ? 'bottom-0' : '-bottom-px',
               pillTransitionEnabled && 'underline-tabs__indicator--is-animated'
             )}
             style={{
@@ -600,8 +629,18 @@ export const SortableTabsStrip: React.FC<SortableTabsStripProps> = ({
                   onPointerCancel={usesIndicator ? () => setPressedId(null) : undefined}
                   className={cn(
                     usesActivePillIndicator
-                      ? 'animated-tabs__button pill-tabs__button relative z-10 flex flex-1 min-w-0 flex-nowrap items-center justify-center rounded-md text-sm font-medium transition-colors duration-150 !min-h-0'
-                      : 'flex h-full min-w-0 flex-nowrap items-center typography-micro',
+                      ? cn(
+                        'animated-tabs__button pill-tabs__button relative z-10 flex flex-1 min-w-0 flex-nowrap items-center justify-center rounded-md text-sm font-medium transition-colors duration-150',
+                        !isSoftPillVariant && '!min-h-0',
+                      )
+                      : isUnderlineVariant
+                        ? cn(
+                          'relative z-10 flex h-full min-w-0 flex-nowrap items-center pb-1 text-sm font-medium transition-colors duration-150',
+                          "before:pointer-events-none before:absolute before:top-0.5 before:bottom-1.5 before:-inset-s-2 before:-inset-e-2 before:-z-10 before:rounded-md before:bg-transparent before:transition-colors before:duration-150 before:content-[''] hover:before:bg-interactive-hover",
+                          'focus-visible:outline-none focus-visible:before:ring-2 focus-visible:before:ring-inset focus-visible:before:ring-[var(--interactive-focus-ring)]',
+                          isActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
+                        )
+                        : 'flex h-full min-w-0 flex-nowrap items-center typography-micro',
                     usesActivePillIndicator && (showInactiveIconOnly ? 'gap-0' : 'gap-1.5'),
                     usesActivePillIndicator
                       ? useIntrinsicPillSizing
@@ -613,19 +652,36 @@ export const SortableTabsStrip: React.FC<SortableTabsStripProps> = ({
                             : useIntrinsicActiveTab
                               ? 'shrink-0 whitespace-nowrap px-3 text-center'
                               : 'px-3 text-center')
-                      : isScrollable
-                        ? cn(!item.labelFolder && 'max-w-56', 'justify-start truncate px-3 text-start')
-                        : 'w-full justify-center truncate px-3 text-center',
+                      : isUnderlineVariant
+                        ? (isScrollable
+                          ? 'shrink-0 whitespace-nowrap justify-start text-start'
+                          : 'w-full justify-center truncate text-center')
+                        : isScrollable
+                          ? cn(!item.labelFolder && 'max-w-56', 'justify-start truncate px-3 text-start')
+                          : 'w-full justify-center truncate px-3 text-center',
                     usesActivePillIndicator
-                      ? cn(isActivePillVariant ? (isMobile ? 'h-[38px]' : pillSize === 'form' ? 'h-7' : 'h-6') : 'h-7', activePillButtonClassName)
+                      ? cn(
+                        isSoftPillVariant
+                          ? (isMobile ? 'h-[38px]' : pillSize === 'form' ? 'h-8' : 'h-7')
+                          : isActivePillVariant
+                            ? (isMobile ? 'h-[38px]' : pillSize === 'form' ? 'h-7' : 'h-6')
+                            : 'h-7',
+                        activePillButtonClassName,
+                      )
                       : null,
                     usesActivePillIndicator
-                      ? isActive
-                        ? 'text-foreground'
-                        : 'text-muted-foreground hover:text-foreground'
+                      ? isSoftPillVariant
+                        ? (isActive
+                          ? 'text-interactive-selection-foreground'
+                          : 'text-muted-foreground hover:bg-interactive-hover hover:text-foreground')
+                        : (isActive
+                          ? 'text-foreground'
+                          : 'text-muted-foreground hover:text-foreground')
                       : null,
                     usesActivePillIndicator
-                      ? 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--interactive-focus-ring)] focus-visible:ring-offset-1 focus-visible:ring-offset-background'
+                      ? isSoftPillVariant
+                        ? 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--interactive-focus-ring)]'
+                        : 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--interactive-focus-ring)] focus-visible:ring-offset-1 focus-visible:ring-offset-background'
                       : null
                   )}
                   title={item.title ?? item.label}

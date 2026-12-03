@@ -1,7 +1,6 @@
 import React from 'react';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/icon/Icon';
-import { SortableTabsStrip, type SortableTabsStripItem } from '@/components/ui/sortable-tabs-strip';
 import { SettingsPageLayout } from '@/components/sections/shared/SettingsPageLayout';
 import { ProjectCapabilityTab } from '@/components/sections/projects/ProjectCapabilityTab';
 import { ProjectEnvironmentSection } from '@/components/sections/projects/ProjectEnvironmentSection';
@@ -9,7 +8,7 @@ import { ProjectGeneralTab } from '@/components/sections/projects/ProjectGeneral
 import { ProjectSettingsHeader } from '@/components/sections/projects/ProjectSettingsHeader';
 import { ProjectWorkflowTab } from '@/components/sections/projects/ProjectWorkflowTab';
 import { projectSettingsTabAnchors, type ProjectSettingsTab } from '@/components/sections/projects/projectSettingsTabs';
-import { SettingsNewBadge } from '@/components/sections/shared/SettingsSection';
+import { SettingsNewBadge, SettingsTabs, type SettingsTabItem } from '@/components/sections/shared/SettingsSection';
 import { useProjectSetup } from '@/components/sections/projects/useProjectSetup';
 import {
   useProjectIdentityForm,
@@ -28,10 +27,6 @@ type ProjectSettingsPanelProps = {
   onCloseProject?: () => void;
 };
 
-const isProjectSettingsTab = (id: string): id is ProjectSettingsTab => (
-  id === 'general' || id === 'capability' || id === 'workflow' || id === 'environment'
-);
-
 export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
   project,
   onIdentitySave,
@@ -47,7 +42,7 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
   const projectRef = React.useMemo(() => ({ id: project.id, path: project.path }), [project.id, project.path]);
   const setupState = useProjectSetup(projectRef);
 
-  const tabs = React.useMemo<SortableTabsStripItem[]>(() => {
+  const tabs = React.useMemo<SettingsTabItem<ProjectSettingsTab>[]>(() => {
     const ids: ProjectSettingsTab[] = ['general', 'capability', 'workflow', 'environment'];
     return ids.map((id) => ({
       id,
@@ -57,20 +52,6 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
   }, [t]);
 
   const header = <ProjectSettingsHeader form={form} />;
-  const tabStrip = (
-    <SortableTabsStrip
-      items={tabs}
-      activeId={tab}
-      onSelect={(id) => {
-        if (isProjectSettingsTab(id)) onTabChange(id);
-      }}
-      layoutMode="scrollable"
-      variant="active-pill"
-      intrinsicWidth
-      pillSize="form"
-      className="h-8 w-fit max-w-[32rem]"
-    />
-  );
 
   const closeButton = onCloseProject ? (
     <Button
@@ -87,7 +68,12 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
 
   return (
     <SettingsPageLayout title={header} headerEnd={closeButton} showSaveStatus outerClassName="bg-background">
-      <div className="mb-6">{tabStrip}</div>
+      <SettingsTabs
+        items={tabs}
+        value={tab}
+        onChange={onTabChange}
+        className="mb-6"
+      />
       {tab === 'general' ? <ProjectGeneralTab form={form} projectRef={projectRef} setupState={setupState} /> : null}
       {tab === 'capability' ? <ProjectCapabilityTab directory={project.path} /> : null}
       {tab === 'workflow' ? <ProjectWorkflowTab projectRef={projectRef} setupState={setupState} onOpenWorktrees={onOpenWorktrees} /> : null}

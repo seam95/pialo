@@ -1,8 +1,7 @@
 import React from 'react';
 
-import { SortableTabsStrip, type SortableTabsStripItem } from '@/components/ui/sortable-tabs-strip';
 import { SettingsPageLayout } from '@/components/sections/shared/SettingsPageLayout';
-import { SettingsNewBadge } from '@/components/sections/shared/SettingsSection';
+import { SettingsNewBadge, SettingsTabs, type SettingsTabItem } from '@/components/sections/shared/SettingsSection';
 import { GitIdentitiesSection } from '@/components/sections/git-identities/GitIdentitiesSection';
 import { isDesktopLocalOriginActive, isDesktopShell, isWebRuntime } from '@/lib/desktop';
 import { isCapacitorApp } from '@/lib/platform';
@@ -17,7 +16,7 @@ import { DesktopDiagnosticsSettings } from './DesktopDiagnosticsSettings';
 import { GeneralFilesAndTerminalSettings, GeneralInterfaceSettings } from './GeneralWorkspaceSettings';
 import { LanguageSettings } from './LanguageSettings';
 import { NotificationSettings } from './NotificationSettings';
-import { isKnownGeneralSettingsTab, settingsTabAnchors, type GeneralSettingsTab } from '@/lib/settings/pageTabs';
+import { settingsTabAnchors, type GeneralSettingsTab } from '@/lib/settings/pageTabs';
 import { useSettingsTabsStore } from '@/stores/settingsTabsStore';
 
 const TAB_LABEL_KEYS = {
@@ -42,7 +41,7 @@ export const GeneralSettingsPage: React.FC = () => {
   const isLocalDesktop = isDesktopShell() && isDesktopLocalOriginActive();
   const showPasskeySettings = isWebRuntime() && !isDesktopShell() && !isCapacitorApp();
 
-  const tabs = React.useMemo<SortableTabsStripItem[]>(() => {
+  const tabs = React.useMemo<SettingsTabItem<GeneralSettingsTab>[]>(() => {
     const ids: GeneralSettingsTab[] = ['regular', 'development', ...(isLocalDesktop ? ['diagnostics' as const] : [])];
     return ids.map((id) => ({
       id,
@@ -60,20 +59,12 @@ export const GeneralSettingsPage: React.FC = () => {
       showSaveStatus
       className="pialo-page-body"
     >
-      <div className="mb-6">
-        <SortableTabsStrip
-          items={tabs}
-          activeId={activeTab}
-          onSelect={(id) => {
-            if (isKnownGeneralSettingsTab(id)) setTab(id);
-          }}
-          layoutMode="scrollable"
-          variant="active-pill"
-          intrinsicWidth
-          pillSize="form"
-          className="h-8 w-fit max-w-[32rem]"
-        />
-      </div>
+      <SettingsTabs
+        items={tabs}
+        value={activeTab}
+        onChange={setTab}
+        className="mb-6"
+      />
 
       {activeTab === 'regular' ? (
         <>

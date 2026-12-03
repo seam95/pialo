@@ -21,7 +21,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { SortableTabsStrip, type SortableTabsStripItem } from '@/components/ui/sortable-tabs-strip';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
@@ -39,7 +38,7 @@ import {
   SettingsCardPill,
 } from '@/components/sections/shared/SettingsCards';
 import { SettingsPageLayout } from '@/components/sections/shared/SettingsPageLayout';
-import { SettingsSection, SettingsStackedField } from '@/components/sections/shared/SettingsSection';
+import { SettingsSection, SettingsStackedField, SettingsTabs, type SettingsTabItem } from '@/components/sections/shared/SettingsSection';
 import { SkillImportPanel } from './SkillImportPanel';
 import { useSkillsSettings } from '@/hooks/useSkillsSettings';
 import { useSkillsTab, type SkillsTab } from '@/hooks/useSkillsTab';
@@ -565,7 +564,7 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
     </div>
   );
 
-  const tabItems = React.useMemo<Array<SortableTabsStripItem & { id: 'skills' | 'prompts' }>>(() => [
+  const tabItems = React.useMemo<Array<SettingsTabItem<'skills' | 'prompts'>>>(() => [
     { id: 'skills', label: t('settings.skills.workbench.tab.skills') },
     { id: 'prompts', label: t('settings.skills.workbench.tab.prompts') },
   ], [t]);
@@ -573,20 +572,12 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
   return (
     <>
       {showTabStrip ? (
-        <div className="mb-5">
-          <SortableTabsStrip
-            items={tabItems}
-            activeId={tab}
-            onSelect={(id) => {
-              if (id === 'skills' || id === 'prompts') setTab(id);
-            }}
-            layoutMode="fit"
-            variant="active-pill"
-            intrinsicWidth
-            pillSize="form"
-            className="h-8 w-fit max-w-[20rem]"
-          />
-        </div>
+        <SettingsTabs
+          items={tabItems}
+          value={tab}
+          onChange={setTab}
+          className="mb-5"
+        />
       ) : null}
 
       <CapabilityToolbar

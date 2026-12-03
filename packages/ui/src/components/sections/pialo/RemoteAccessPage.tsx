@@ -1,14 +1,13 @@
 import React from 'react';
 
-import { SortableTabsStrip, type SortableTabsStripItem } from '@/components/ui/sortable-tabs-strip';
 import { SettingsPageLayout } from '@/components/sections/shared/SettingsPageLayout';
-import { SettingsBadge, SettingsNewBadge } from '@/components/sections/shared/SettingsSection';
+import { SettingsBadge, SettingsNewBadge, SettingsTabs, type SettingsTabItem } from '@/components/sections/shared/SettingsSection';
 import { RemoteInstancesPage } from '@/components/sections/remote-instances/RemoteInstancesPage';
 import { isDesktopLocalOriginActive, isDesktopShell } from '@/lib/desktop';
 import { useI18n, type I18nKey } from '@/lib/i18n';
 import { DesktopNetworkSettings } from './DesktopNetworkSettings';
 import { TunnelSettings } from './TunnelSettings';
-import { isKnownRemoteAccessSettingsTab, settingsTabAnchors, type RemoteAccessSettingsTab } from '@/lib/settings/pageTabs';
+import { settingsTabAnchors, type RemoteAccessSettingsTab } from '@/lib/settings/pageTabs';
 import { useSettingsTabsStore } from '@/stores/settingsTabsStore';
 
 const TAB_LABEL_KEYS = {
@@ -22,7 +21,7 @@ export const RemoteAccessPage: React.FC = () => {
   const setTab = useSettingsTabsStore((state) => state.setRemoteAccessTab);
   const isLocalDesktop = isDesktopShell() && isDesktopLocalOriginActive();
 
-  const tabs = React.useMemo<SortableTabsStripItem[]>(
+  const tabs = React.useMemo<SettingsTabItem<RemoteAccessSettingsTab>[]>(
     () => (Object.keys(TAB_LABEL_KEYS) as RemoteAccessSettingsTab[]).map((id) => ({
       id,
       label: t(TAB_LABEL_KEYS[id]),
@@ -43,20 +42,12 @@ export const RemoteAccessPage: React.FC = () => {
       showSaveStatus
       className="pialo-page-body"
     >
-      <div className="mb-6">
-        <SortableTabsStrip
-          items={tabs}
-          activeId={storedTab}
-          onSelect={(id) => {
-            if (isKnownRemoteAccessSettingsTab(id)) setTab(id);
-          }}
-          layoutMode="scrollable"
-          variant="active-pill"
-          intrinsicWidth
-          pillSize="form"
-          className="h-8 w-fit max-w-[32rem]"
-        />
-      </div>
+      <SettingsTabs
+        items={tabs}
+        value={storedTab}
+        onChange={setTab}
+        className="mb-6"
+      />
 
       {storedTab === 'instances' ? <RemoteInstancesPage /> : null}
 

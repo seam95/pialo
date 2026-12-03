@@ -4,22 +4,19 @@ import type { CustomEndpoint, CustomEndpointInput, ProviderLoginMethod } from '@
 
 import { Icon } from '@/components/icon/Icon';
 import { Button } from '@/components/ui/button';
-import { SortableTabsStrip, type SortableTabsStripItem } from '@/components/ui/sortable-tabs-strip';
 import { CapabilityRefreshButton } from '@/components/sections/shared/CapabilityWorkbench';
 import { SettingsPageLayout } from '@/components/sections/shared/SettingsPageLayout';
-import { SettingsNewBadge } from '@/components/sections/shared/SettingsSection';
+import { SettingsNewBadge, SettingsTabs, type SettingsTabItem } from '@/components/sections/shared/SettingsSection';
 import { useCustomEndpoints } from '@/hooks/useCustomEndpoints';
 import { usePiHostSettings } from '@/hooks/usePiHostSettings';
 import { usePiModelsCatalog } from '@/hooks/usePiModelsCatalog';
 import { useProviderAuth } from '@/hooks/useProviderAuth';
 import { useI18n, type I18nKey } from '@/lib/i18n';
 import {
-  isKnownProvidersSettingsTab,
   normalizeProvidersSettingsTab,
   settingsTabAnchors,
   type ProvidersSettingsTab,
 } from '@/lib/settings/pageTabs';
-import { cn } from '@/lib/utils';
 import { useSettingsTabsStore } from '@/stores/settingsTabsStore';
 import { CustomEndpointDialog } from './CustomEndpointDialog';
 import { ProviderHostTab } from './ProviderHostTab';
@@ -45,7 +42,7 @@ export const ProvidersPage: React.FC = () => {
   const [customDialogOpen, setCustomDialogOpen] = React.useState(false);
   const [editingEndpoint, setEditingEndpoint] = React.useState<CustomEndpoint | null>(null);
 
-  const tabs = React.useMemo<SortableTabsStripItem[]>(
+  const tabs = React.useMemo<SettingsTabItem<ProvidersSettingsTab>[]>(
     () => (Object.keys(TAB_LABEL_KEYS) as ProvidersSettingsTab[]).map((id) => ({
       id,
       label: t(TAB_LABEL_KEYS[id]),
@@ -102,26 +99,13 @@ export const ProvidersPage: React.FC = () => {
       namedBySidebar
       className="pialo-page-body"
     >
-      <div
-        className={cn(
-          'flex flex-wrap items-center justify-between gap-2.5',
-          storedTab === 'providers' ? 'mb-4' : 'mb-6',
-        )}
-      >
-        <SortableTabsStrip
-          items={tabs}
-          activeId={storedTab}
-          onSelect={(id) => {
-            if (isKnownProvidersSettingsTab(id)) setTab(id);
-          }}
-          layoutMode="scrollable"
-          variant="active-pill"
-          intrinsicWidth
-          pillSize="form"
-          className="h-8 w-fit max-w-[32rem]"
-        />
-        {storedTab === 'providers' ? (
-          <div className="flex items-center gap-1.5">
+      <SettingsTabs
+        items={tabs}
+        value={storedTab}
+        onChange={setTab}
+        className={storedTab === 'providers' ? 'mb-4' : 'mb-6'}
+        end={storedTab === 'providers' ? (
+          <>
             <CapabilityRefreshButton
               label={t('settings.capability.actions.refresh')}
               loading={auth.loading || endpoints.loading || catalog.loading}
@@ -141,9 +125,9 @@ export const ProvidersPage: React.FC = () => {
               <Icon name="add" className="size-3.5" />
               {t('settings.providers.page.custom.addButton')}
             </Button>
-          </div>
-        ) : null}
-      </div>
+          </>
+        ) : undefined}
+      />
 
       {storedTab === 'providers' ? (
         <ProvidersListTab

@@ -45,10 +45,10 @@ export const ProjectCapabilityTab: React.FC<ProjectCapabilityTabProps> = ({ dire
           if (id === 'skills' || id === 'mcp' || id === 'prompts' || id === 'agents' || id === 'plugins' || id === 'instructions') setView(id);
         }}
         layoutMode="scrollable"
-        variant="active-pill"
+        variant="soft-pill"
         intrinsicWidth
         pillSize="form"
-        className="h-8 w-fit max-w-full"
+        className="w-fit max-w-full"
       />
       {view === 'mcp' ? (
         <McpWorkbench directory={directory} />

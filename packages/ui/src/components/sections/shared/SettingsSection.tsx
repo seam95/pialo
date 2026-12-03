@@ -2,6 +2,7 @@ import React from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Radio } from '@/components/ui/radio';
+import { SortableTabsStrip } from '@/components/ui/sortable-tabs-strip';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useI18n } from '@/lib/i18n';
 import { isNewSetting } from '@/lib/settings/newSettings';
@@ -61,6 +62,58 @@ export const SettingsNewBadge: React.FC<{ items: readonly (string | undefined)[]
   if (!ctx || !items.some((item) => item != null && isNewSetting(item) && isSettingsAnchorAvailable(item, ctx))) return null;
   return <SettingsBadge>{t('settings.view.badge.new')}</SettingsBadge>;
 };
+
+export interface SettingsTabItem<T extends string = string> {
+  id: T;
+  label: string;
+  icon?: React.ReactNode;
+  title?: string;
+  accessory?: React.ReactNode;
+}
+
+interface SettingsTabsProps<T extends string> {
+  items: ReadonlyArray<SettingsTabItem<T>>;
+  value: T;
+  onChange: (value: T) => void;
+  end?: React.ReactNode;
+  className?: string;
+}
+
+export function SettingsTabs<T extends string>({
+  items,
+  value,
+  onChange,
+  end,
+  className,
+}: SettingsTabsProps<T>) {
+  const stripItems = React.useMemo(() => [...items], [items]);
+  const handleSelect = React.useCallback((id: string) => {
+    const matched = items.find((item) => item.id === id);
+    if (matched) onChange(matched.id);
+  }, [items, onChange]);
+
+  return (
+    <div
+      data-settings-tabs=""
+      className={cn(
+        'flex items-end justify-between gap-x-4 border-b border-edge',
+        className,
+      )}
+    >
+      <SortableTabsStrip
+        items={stripItems}
+        activeId={value}
+        onSelect={handleSelect}
+        layoutMode="scrollable"
+        variant="underline"
+        className="-mb-px h-9 min-w-0 flex-1"
+      />
+      {end != null ? (
+        <div className="flex shrink-0 items-center gap-1.5 pb-1.5">{end}</div>
+      ) : null}
+    </div>
+  );
+}
 
 interface SettingsSectionProps {
   title?: React.ReactNode;
