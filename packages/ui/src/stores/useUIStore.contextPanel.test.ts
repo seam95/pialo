@@ -973,6 +973,21 @@ describe('useUIStore session-scoped context tabs', () => {
     expect(getZoneView(panel(), 'right').activeTabId).toBe(`chat:${buildBtwTabDedupeKey('B')}`);
   });
 
+  test('closing the btw tab on screen closes the zone instead of activating another session btw', () => {
+    switchTo('A');
+    openBtw('A');
+    openBtw('B');
+    useUIStore.getState().openContextPanelTab(directory, { mode: 'git' });
+    useUIStore.getState().setActiveContextPanelTab(directory, `chat:${buildBtwTabDedupeKey('A')}`);
+
+    expect(getZoneView(panel(), 'right').activeTabId).toBe(`chat:${buildBtwTabDedupeKey('A')}`);
+
+    useUIStore.getState().closeContextPanelTab(directory, `chat:${buildBtwTabDedupeKey('A')}`);
+
+    expect(getZoneView(panel(), 'right').isOpen).toBe(false);
+    expect(getZoneView(panel(), 'right').activeTabId).not.toBe(`chat:${buildBtwTabDedupeKey('B')}`);
+  });
+
   test('switching to a session with no panel of its own leaves a directory-level file panel open', () => {
     switchTo('A');
     useUIStore.getState().openContextPanelTab(directory, { mode: 'file', targetPath: '/repo/a.ts' });

@@ -458,7 +458,7 @@ export const createContextTabActions: UIStoreSlice<
         return state;
       }
 
-      const next = closeContextPanelTabs(current, normalizedTabIds, placement);
+      const next = closeContextPanelTabs(current, normalizedTabIds, placement, contextPanelOwnerSessionScope());
       const byDirectory = {
         ...state.contextPanelByDirectory,
         [normalizedDirectory]: next,

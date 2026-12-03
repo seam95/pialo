@@ -18,6 +18,7 @@ import {
   CONTEXT_SUBAGENTS_SUMMARY_KEY,
   isContextPanelSummaryTab,
   isProtectedContextPanelTab,
+  filterContextPanelTabsForOwner,
   normalizeDirectoryPath,
   clampContextZoneSize,
   buildContextPanelTabID,
@@ -170,6 +171,7 @@ export const closeContextPanelTabs = (
   current: ContextPanelDirectoryState,
   tabIds: readonly string[],
   placement: ContextZonePlacement,
+  owner: { ownerSessionId: string | null; ownerKey?: string | null },
 ): ContextPanelDirectoryState => {
   const requested = new Set(tabIds);
   const closed = new Set([...requested].filter((id) => {
@@ -183,20 +185,23 @@ export const closeContextPanelTabs = (
     return current;
   }
 
+  const visibleBefore = filterContextPanelTabsForOwner(current.tabs, owner.ownerSessionId, owner.ownerKey);
+  const visibleAfter = filterContextPanelTabsForOwner(nextTabs, owner.ownerSessionId, owner.ownerKey);
+
   const views: Partial<Record<ContextZone, Partial<ContextZoneView>>> = {};
   for (const zone of CONTEXT_ZONES) {
     const view = getZoneView(current, zone);
-    const activeClosed = view.activeTabId ? closed.has(view.activeTabId) : false;
-    if (!activeClosed) continue;
+    const visibleActiveId = resolveZoneActiveTabId(visibleBefore, placement, zone, view.activeTabId);
+    if (!visibleActiveId || !closed.has(visibleActiveId)) continue;
 
-    const activeMode = closedTabs.find((tab) => tab.id === view.activeTabId)?.mode ?? null;
-    const sameModeTabs = activeMode ? nextTabs.filter((tab) => tab.mode === activeMode) : [];
+    const activeMode = closedTabs.find((tab) => tab.id === visibleActiveId)?.mode ?? null;
+    const sameModeTabs = activeMode ? visibleAfter.filter((tab) => tab.mode === activeMode) : [];
     const nextSameModeTab = sameModeTabs.length > 0
       ? sameModeTabs.reduce((best, tab) => (tab.touchedAt >= best.touchedAt ? tab : best))
       : null;
 
     if (activeMode === 'subagents') {
-      const summary = nextTabs.find((tab) => tab.mode === 'subagents' && isContextPanelSummaryTab(tab));
+      const summary = visibleAfter.find((tab) => tab.mode === 'subagents' && isContextPanelSummaryTab(tab));
       views[zone] = summary
         ? { activeTabId: summary.id, isOpen: true }
         : { activeTabId: null, isOpen: false, expanded: false };

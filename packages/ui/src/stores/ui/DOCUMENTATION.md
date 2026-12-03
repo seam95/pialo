@@ -24,6 +24,10 @@ Neighbouring stores still own terminal state and the files view's open paths.
   they stay visible across every main session. Read paths filter by the current
   runtime and main session; a tab whose owner is another session is never
   rendered, activated or counted, even when two runtimes reuse the same IDs.
+  Closing a tab resolves each zone's next active tab from the visible tabs
+  only: a section whose visible active tab was closed and has no visible
+  sibling of its mode closes, and a tab owned by another session never takes
+  the zone over.
 - `ownerViews` remembers the last active tab and open state of the chat and
   subagents panels per main session, capped at eight entries. Only a chat or
   subagents tab is remembered; a zone showing a directory-level surface records
