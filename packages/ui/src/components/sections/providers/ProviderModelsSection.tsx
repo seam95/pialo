@@ -78,7 +78,7 @@ const ModelContextRow: React.FC<ModelContextRowProps> = ({
   };
 
   return (
-    <div className="tr-tile-inset flex flex-col gap-3 rounded-md px-3 py-2.5 @2xl:flex-row @2xl:items-center @2xl:justify-between">
+    <div className="flex flex-col gap-3 py-2 @2xl:flex-row @2xl:items-center @2xl:justify-between">
       <div className="min-w-0 flex-1 space-y-0.5">
         <div className="flex flex-wrap items-center gap-2">
           <span className="typography-ui-label font-medium text-foreground">{model.name}</span>
@@ -149,17 +149,19 @@ export const ProviderModelsSection: React.FC<ProviderModelsSectionProps> = ({
           {t('settings.providers.page.models.noModelsMatchFilter')}
         </p>
       ) : (
-        visibleModels.map((model) => {
-          const key = `${model.provider}/${model.id}`;
-          return (
-            <ModelContextRow
-              key={key}
-              model={model}
-              contextOverride={contextByKey.get(key) ?? null}
-              onSetContextWindow={(value) => onSetContextWindow(model.provider, model.id, value)}
-            />
-          );
-        })
+        <div className="divide-y divide-edge-muted">
+          {visibleModels.map((model) => {
+            const key = `${model.provider}/${model.id}`;
+            return (
+              <ModelContextRow
+                key={key}
+                model={model}
+                contextOverride={contextByKey.get(key) ?? null}
+                onSetContextWindow={(value) => onSetContextWindow(model.provider, model.id, value)}
+              />
+            );
+          })}
+        </div>
       )}
     </div>
   );
