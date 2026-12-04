@@ -26,6 +26,9 @@ import {
 
 export const MCP_GRANTS_FILE = 'mcp-grants.json';
 
+const PROJECT_MCP_DIRECTORY = '.agents';
+const LEGACY_PROJECT_MCP_DIRECTORY = '.pi';
+
 export interface McpRawConfig {
   [key: string]: WireJson;
 }
@@ -250,7 +253,16 @@ export function createMcpConfigRuntime(options: McpConfigRuntimeOptions): McpCon
   };
 
   const userConfigPath = (): string => path.join(options.agentDir, 'mcp.json');
-  const projectConfigPath = (directory: string): string => path.join(directory, '.pi', 'mcp.json');
+  const projectConfigPath = (directory: string): string =>
+    path.join(directory, PROJECT_MCP_DIRECTORY, 'mcp.json');
+  const legacyProjectConfigPath = (directory: string): string =>
+    path.join(directory, LEGACY_PROJECT_MCP_DIRECTORY, 'mcp.json');
+
+  const serversOfConfig = (config: McpRawConfig): McpRawConfig => {
+    if (!isRecord(config.mcpServers)) return {};
+    // SAFETY: mcpServers was parsed from JSON and checked as an object; its values stay JSON.
+    return config.mcpServers as McpRawConfig;
+  };
 
   const readConfigFile = (filePath: string) => {
     const source = secureRead(filePath, 'MCP_CONFIG_INVALID');
@@ -298,6 +310,16 @@ export function createMcpConfigRuntime(options: McpConfigRuntimeOptions): McpCon
     }
   };
 
+  const projectEntries = (directory: string, errors?: McpConfigError[]): McpEntry[] => {
+    const byName = new Map<string, McpEntry>();
+    for (const filePath of [legacyProjectConfigPath(directory), projectConfigPath(directory)]) {
+      for (const entry of entriesOf(readConfigFileSafe(filePath, 'project', errors), 'project', filePath)) {
+        byName.set(entry.name, entry);
+      }
+    }
+    return [...byName.values()];
+  };
+
   const collectEntries = (
     directory: string,
     projectTrusted: boolean,
@@ -308,8 +330,7 @@ export function createMcpConfigRuntime(options: McpConfigRuntimeOptions): McpCon
       merged.set(entry.name, entry);
     }
     if (projectTrusted) {
-      const projectPath = projectConfigPath(directory);
-      for (const entry of entriesOf(readConfigFileSafe(projectPath, 'project', errors), 'project', projectPath)) {
+      for (const entry of projectEntries(directory, errors)) {
         const base = merged.get(entry.name);
         if (base && !isString(entry.config.url) && !isString(entry.config.command)) {
           merged.set(entry.name, {
@@ -317,7 +338,7 @@ export function createMcpConfigRuntime(options: McpConfigRuntimeOptions): McpCon
             config: { ...base.config, ...entry.config },
             raw: entry.config,
             scope: 'project',
-            source: projectPath,
+            source: entry.source,
           });
         } else {
           merged.set(entry.name, entry);
@@ -348,6 +369,13 @@ export function createMcpConfigRuntime(options: McpConfigRuntimeOptions): McpCon
     return entry.raw.enabled !== false;
   };
 
+  const targetLabelOf = (config: McpRawConfig): string | undefined => {
+    if (isString(config.url)) return config.url;
+    if (!isString(config.command)) return undefined;
+    const args = Array.isArray(config.args) ? config.args.filter(isString) : [];
+    return [config.command, ...args].join(' ');
+  };
+
   const statusOfEntry = (directory: string, entry: McpEntry, grants: McpGrantsData): McpServerView => {
     const fingerprint = fingerprintMcpEntry(entry.name, entry.raw);
     const effectiveFingerprint = fingerprintMcpEntry(entry.name, entry.config);
@@ -370,6 +398,8 @@ export function createMcpConfigRuntime(options: McpConfigRuntimeOptions): McpCon
       effectiveFingerprint,
       target,
     };
+    const targetLabel = targetLabelOf(entry.config);
+    if (targetLabel !== undefined) view.targetLabel = targetLabel;
     const key = storageKeyOf(directory);
     const grant = key === '' ? undefined : grants.directories[key]?.toolGrants[entry.name];
     if (grant && grant.target === target) view.grantedTools = [...grant.tools];
@@ -418,14 +448,30 @@ export function createMcpConfigRuntime(options: McpConfigRuntimeOptions): McpCon
     if (scope === 'project' && !directory) {
       throw new PiHostError('INVALID_PARAMS', 'A project MCP config needs a directory');
     }
-    const filePath = scope === 'project' && directory ? projectConfigPath(directory) : userConfigPath();
-    const raw = readConfigFile(filePath);
+    if (scope === 'project' && directory) {
+      const legacyPath = legacyProjectConfigPath(directory);
+      const currentPath = projectConfigPath(directory);
+      const legacy = fs.existsSync(legacyPath) ? readConfigFile(legacyPath) : { mcpServers: {} };
+      const current = fs.existsSync(currentPath) ? readConfigFile(currentPath) : { mcpServers: {} };
+      return {
+        scope,
+        path: currentPath,
+        directory,
+        exists: fs.existsSync(currentPath) || fs.existsSync(legacyPath),
+        raw: {
+          ...legacy,
+          ...current,
+          mcpServers: { ...serversOfConfig(legacy), ...serversOfConfig(current) },
+        },
+      };
+    }
+    const filePath = userConfigPath();
     return {
       scope,
       path: filePath,
       directory,
       exists: fs.existsSync(filePath),
-      raw,
+      raw: readConfigFile(filePath),
     };
   };
 
@@ -437,6 +483,15 @@ export function createMcpConfigRuntime(options: McpConfigRuntimeOptions): McpCon
   const mutate = (directoryInput: string | null | undefined): string => {
     if (!directoryInput) throw new PiHostError('INVALID_PARAMS', 'An MCP mutation needs a directory');
     return normalizeDirectory(directoryInput);
+  };
+
+  const dropEntryFromFile = (filePath: string, name: string): void => {
+    if (!fs.existsSync(filePath)) return;
+    const current = readConfigFile(filePath);
+    const servers = serversOfConfig(current);
+    if (servers[name] === undefined) return;
+    delete servers[name];
+    writeConfigFile(filePath, { ...current, mcpServers: servers });
   };
 
   const writeServer = (
@@ -452,25 +507,28 @@ export function createMcpConfigRuntime(options: McpConfigRuntimeOptions): McpCon
     const directory = scope === 'project'
       ? mutate(directoryInput)
       : directoryInput ? normalizeDirectory(directoryInput) : null;
+    const legacyPath = scope === 'project' && directory !== null ? legacyProjectConfigPath(directory) : null;
     const filePath = scope === 'project' && directory !== null ? projectConfigPath(directory) : userConfigPath();
     const current = readConfigFile(filePath);
-    // SAFETY: mcpServers was parsed from JSON and checked as an object; its values stay JSON.
-    const servers: McpRawConfig = isRecord(current.mcpServers) ? current.mcpServers as McpRawConfig : {};
+    const servers = serversOfConfig(current);
     const existing = servers[name];
-    if (mode === 'create' && existing !== undefined) {
+    const legacy = legacyPath === null ? undefined : serversOfConfig(readConfigFile(legacyPath))[name];
+    if (mode === 'create' && (existing !== undefined || legacy !== undefined)) {
       throw new PiHostError('SESSION_CONFLICT', `The MCP server already exists: ${name}`);
     }
-    if (mode === 'update' && existing === undefined) {
+    if (mode === 'update' && existing === undefined && legacy === undefined) {
       throw new PiHostError('MCP_CONFIG_INVALID', `Unknown MCP server: ${name}`);
     }
     if (expectedFingerprint !== undefined) {
-      const actual = existing === undefined ? '' : fingerprintMcpEntry(name, existing);
+      const source = existing ?? legacy;
+      const actual = source === undefined ? '' : fingerprintMcpEntry(name, source);
       if (actual !== expectedFingerprint) {
         throw new PiHostError('SESSION_BUSY', 'The MCP server changed before this write');
       }
     }
     servers[name] = config;
     writeConfigFile(filePath, { ...current, mcpServers: servers });
+    if (legacyPath !== null) dropEntryFromFile(legacyPath, name);
     if (directory !== null) invalidateStatus(directory, name);
     return { status: status(directory) };
   };
@@ -485,17 +543,17 @@ export function createMcpConfigRuntime(options: McpConfigRuntimeOptions): McpCon
     const directory = scope === 'project'
       ? mutate(directoryInput)
       : directoryInput ? normalizeDirectory(directoryInput) : null;
-    const filePath = scope === 'project' && directory !== null ? projectConfigPath(directory) : userConfigPath();
-    const current = readConfigFile(filePath);
-    // SAFETY: mcpServers was parsed from JSON and checked as an object; its values stay JSON.
-    const servers: McpRawConfig = isRecord(current.mcpServers) ? current.mcpServers as McpRawConfig : {};
-    const existing = servers[name];
-    if (existing === undefined) throw new PiHostError('MCP_CONFIG_INVALID', `Unknown MCP server: ${name}`);
+    const filePaths = scope === 'project' && directory !== null
+      ? [projectConfigPath(directory), legacyProjectConfigPath(directory)]
+      : [userConfigPath()];
+    const configs = filePaths.map((filePath) => ({ filePath, current: readConfigFile(filePath) }));
+    const defining = configs.find((candidate) => serversOfConfig(candidate.current)[name] !== undefined);
+    if (!defining) throw new PiHostError('MCP_CONFIG_INVALID', `Unknown MCP server: ${name}`);
+    const existing = serversOfConfig(defining.current)[name];
     if (expectedFingerprint !== undefined && fingerprintMcpEntry(name, existing) !== expectedFingerprint) {
       throw new PiHostError('SESSION_BUSY', 'The MCP server changed before this removal');
     }
-    delete servers[name];
-    writeConfigFile(filePath, { ...current, mcpServers: servers });
+    for (const candidate of configs) dropEntryFromFile(candidate.filePath, name);
     if (directory !== null) {
       invalidateStatus(directory, name);
       const key = storageKeyOf(directory);

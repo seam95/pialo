@@ -365,4 +365,91 @@ describe('MCP config runtime', () => {
     const runtime = createMcpConfigRuntime({ dataDir: data, agentDir: agent });
     expect(() => runtime.status(project)).toThrow(/regular file, not a symlink/);
   });
+
+  test('a project entry in .agents overrides the same name from the legacy .pi config', () => {
+    writeJson(path.join(project, '.pi', 'mcp.json'), {
+      mcpServers: {
+        docs: { command: 'node', args: ['legacy.mjs'] },
+        kept: { command: 'node', args: ['kept.mjs'] },
+      },
+    });
+    writeJson(path.join(project, '.agents', 'mcp.json'), {
+      mcpServers: { docs: { command: 'node', args: ['agents.mjs'] } },
+    });
+    const runtime = createMcpConfigRuntime({ dataDir: data, agentDir: agent, isProjectTrusted: () => true });
+    const snapshot = runtime.status(project);
+    expect(snapshot.servers.map((server) => server.name).sort()).toEqual(['docs', 'kept']);
+    const docs = snapshot.servers.find((server) => server.name === 'docs');
+    expect(docs?.targetLabel).toContain('agents.mjs');
+    expect(docs?.source).toBe(fs.realpathSync(path.join(project, '.agents', 'mcp.json')));
+  });
+
+  test('a new project server is written to .agents and a legacy name still conflicts', () => {
+    writeJson(path.join(project, '.pi', 'mcp.json'), {
+      mcpServers: { legacy: { command: 'node', args: ['legacy.mjs'] } },
+    });
+    const runtime = createMcpConfigRuntime({ dataDir: data, agentDir: agent, isProjectTrusted: () => true });
+    runtime.addServer('project', project, 'fresh', { command: 'node', args: ['fresh.mjs'] });
+    const agents = JSON.parse(fs.readFileSync(path.join(project, '.agents', 'mcp.json'), 'utf8'));
+    expect(Object.keys(agents.mcpServers)).toEqual(['fresh']);
+    expect(() => runtime.addServer('project', project, 'legacy', { command: 'node' }))
+      .toThrow(/already exists/);
+  });
+
+  test('editing a legacy project entry moves it to .agents and leaves its neighbours', () => {
+    writeJson(path.join(project, '.pi', 'mcp.json'), {
+      mcpServers: {
+        legacy: { command: 'node', args: ['legacy.mjs'] },
+        other: { command: 'node', args: ['other.mjs'] },
+      },
+    });
+    const runtime = createMcpConfigRuntime({ dataDir: data, agentDir: agent, isProjectTrusted: () => true });
+    const fingerprint = runtime.status(project).servers.find((server) => server.name === 'legacy')?.fingerprint;
+    runtime.updateServer('project', project, 'legacy', { command: 'node', args: ['migrated.mjs'] }, fingerprint);
+
+    const agents = JSON.parse(fs.readFileSync(path.join(project, '.agents', 'mcp.json'), 'utf8'));
+    expect(agents.mcpServers.legacy).toEqual({ command: 'node', args: ['migrated.mjs'] });
+    const legacy = JSON.parse(fs.readFileSync(path.join(project, '.pi', 'mcp.json'), 'utf8'));
+    expect(legacy.mcpServers.legacy).toBeUndefined();
+    expect(legacy.mcpServers.other).toEqual({ command: 'node', args: ['other.mjs'] });
+  });
+
+  test('removing a project server clears the name from both config files', () => {
+    writeJson(path.join(project, '.pi', 'mcp.json'), {
+      mcpServers: { shared: { command: 'node', args: ['legacy.mjs'] } },
+    });
+    writeJson(path.join(project, '.agents', 'mcp.json'), {
+      mcpServers: {
+        shared: { command: 'node', args: ['agents.mjs'] },
+        solo: { command: 'node', args: ['solo.mjs'] },
+      },
+    });
+    const runtime = createMcpConfigRuntime({ dataDir: data, agentDir: agent, isProjectTrusted: () => true });
+    const fingerprint = runtime.status(project).servers.find((server) => server.name === 'shared')?.fingerprint;
+    runtime.removeServer('project', project, 'shared', fingerprint);
+
+    const legacy = JSON.parse(fs.readFileSync(path.join(project, '.pi', 'mcp.json'), 'utf8'));
+    const agents = JSON.parse(fs.readFileSync(path.join(project, '.agents', 'mcp.json'), 'utf8'));
+    expect(legacy.mcpServers.shared).toBeUndefined();
+    expect(agents.mcpServers.shared).toBeUndefined();
+    expect(agents.mcpServers.solo).toEqual({ command: 'node', args: ['solo.mjs'] });
+  });
+
+  test('reading the project config for the editor shows both files and points writes at .agents', () => {
+    writeJson(path.join(project, '.pi', 'mcp.json'), {
+      mcpServers: { legacy: { command: 'node', args: ['legacy.mjs'] } },
+    });
+    writeJson(path.join(project, '.agents', 'mcp.json'), {
+      mcpServers: { fresh: { command: 'node', args: ['fresh.mjs'] } },
+    });
+    const runtime = createMcpConfigRuntime({ dataDir: data, agentDir: agent, isProjectTrusted: () => true });
+    const result = runtime.getConfig('project', project);
+    expect(result.path).toBe(fs.realpathSync(path.join(project, '.agents', 'mcp.json')));
+    expect(result.raw).toMatchObject({
+      mcpServers: {
+        fresh: { command: 'node', args: ['fresh.mjs'] },
+        legacy: { command: 'node', args: ['legacy.mjs'] },
+      },
+    });
+  });
 });

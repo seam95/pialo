@@ -193,9 +193,10 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
     the same scope rule the catalog uses, and the catalog lists every local file
     `DefaultPackageManager.resolve()` finds, disabled ones included, so Settings
     can show and re-enable them.
-18. **An MCP entry follows its user base, `.pi` trust gates project entries, and config errors are per file.**
+18. **An MCP entry follows its user base, project config lives in `.agents`, and config errors are per file.**
     Enabled user servers connect across all projects without per-project approval,
-    and project `.pi/mcp.json` entries connect once the project's `.pi` resources
+    and project entries from `<directory>/.agents/mcp.json`, plus the legacy
+    `<directory>/.pi/mcp.json`, connect once the project's `.pi` resources
     are trusted (`piResourceTrust === 'granted'`). A project entry that only overrides fields inherits the user server, so the
     user global switch holds for both: the `mcp-grants.json` global override,
     else the user declaration's `enabled`, default on. A project entry with its
@@ -204,7 +205,14 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
     over the declaration's `enabled`; a project enable request is refused while
     the user base is off. Project overrides and tool grants in `mcp-grants.json`
     use `resolveProjectStorageDirectory`, so linked worktrees share the primary
-    worktree's switches and grants while reading each checkout's own `.pi/mcp.json`.
+    worktree's switches and grants while reading each checkout's own project config.
+    A Settings create or edit writes `<directory>/.agents/mcp.json`; an edit of an
+    entry that only exists in `.pi/mcp.json` moves that entry out of the legacy file
+    in the same write, so one server never has two definitions. A project entry in
+    `.agents` wins over the same name in `.pi`, and a remove clears the name from
+    both files. `mcp.getConfig` returns the merged project view and names the
+    `.agents` file as its path. `target` is the grant fingerprint, so a client
+    that shows the entry reads `targetLabel` for the command or URL.
     `mcp.status` reports `globalEnabled`, and a client
     that reads a snapshot without it treats the global state as unknown instead
     of writing a project switch. `mcp.setServerEnabled` takes an explicit

@@ -257,10 +257,10 @@ export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory
           <td className={CAPABILITY_TABLE_CELL_CLASS}>
             <code
               dir="ltr"
-              title={server.target}
+              title={server.targetLabel}
               className="block truncate font-mono typography-micro text-muted-foreground"
             >
-              {server.target}
+              {server.targetLabel}
             </code>
             {test && !test.ok ? (
               <span
@@ -497,7 +497,7 @@ export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory
               <div className="space-y-2.5">
                 <CapabilityGroupHeader
                   label={t('settings.mcp.workbench.group.project')}
-                  path={directory ? `${directory}/.pi/mcp.json` : undefined}
+                  path={directory ? `${directory}/.agents/mcp.json` : undefined}
                   count={projectServers.length}
                 />
                 <CapabilityTable columns={serverColumns}>{projectServers.map(renderServer)}</CapabilityTable>

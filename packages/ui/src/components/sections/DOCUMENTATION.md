@@ -47,7 +47,9 @@ login flow, and the project capability tab renders the same workbench with
 the project directory. The workbench subscribes to `mcp.status` pushes only
 for its own directory, reloads on `catalog.changed` for the global scope or
 its own directory, and reloads on reconnect. Rows group under User
-(`~/.pi/agent/mcp.json`) and Project (`<directory>/.pi/mcp.json`).
+(`~/.pi/agent/mcp.json`) and Project (`<directory>/.agents/mcp.json`). A project
+entry that still lives in the legacy `<directory>/.pi/mcp.json` shows its own
+file in the row detail, and editing it moves the entry into `.agents`.
 
 Each group is a `CapabilityTable`: name with a state dot, the command or URL the
 entry starts, the approved tool count, and the switch. The command stays visible

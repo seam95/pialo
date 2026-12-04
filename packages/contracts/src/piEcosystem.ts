@@ -26,6 +26,7 @@ export interface McpServerView {
   globalEnabled?: boolean;
   fingerprint: string;
   target: string;
+  targetLabel?: string;
   exposure?: string;
   detail?: string;
   tools?: string[];
