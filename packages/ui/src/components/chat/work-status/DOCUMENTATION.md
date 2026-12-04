@@ -42,10 +42,13 @@ own data fetching and reconciliation; the layout's right slot owns column width.
   then forces one status fetch before showing the row.
 - Repository readouts follow the Git tab's selected nested repository while the
   project label follows the directory the panel reports about.
-- Turn stats read already-loaded records while the session is authoritatively
-  idle. The newest turn needs a preceding user message and completed assistant
-  steps; an unfinished turn keeps the previous turn's figures, labelled as the
-  previous turn.
+- Turn stats read already-loaded records. While the session runs, the prompt in
+  flight reports the step still streaming from its start and first-output
+  stamps, and the completed steps with the settled turn's timing and token
+  rules. A step's own rate waits for the provider's usage, so the section says
+  it is generating instead of showing a number. Settled sessions keep the
+  finished turn, and a trailing unanswered prompt keeps the turn before it,
+  labelled as the previous turn.
 - Telemetry unions overlapping tool intervals before subtracting tool time, so
   parallel tools cannot subtract the same time twice. TTFT excludes creation
   stamps copied onto parts, because they are not observed first-output times.
@@ -278,7 +281,7 @@ and is shared with no other block.
 | Subagent activity and context | the child's own messages and parts in the directory store (`subagentActivity.ts`, `SubagentLive.tsx`), one leaf subscription per row | see *What a subagent is doing* below |
 | Subagent report | the newest `<subagent>` report in the parent: a report message for a background run, the call's own result for a foreground one (`useSubagentReports`) | recomputed when the parent's message list changes (per message, never per streamed part), with each message's and each part array's reports cached; nothing is read while the session has no subagents |
 | Subagent blockers | directory `permission` / `form` maps | one subscription covers every child |
-| Turn stats | `telemetry.ts` over `useSessionMessageRecords` | computed while authoritatively idle; active mounts read warm records once for the previous turn |
+| Turn stats | `telemetry.ts` over `useSessionMessagesSelector` while the prompt runs and `useSessionMessageRecords` once it settles | the running reading subscribes to the message list alone, whose reference changes at step boundaries, never per stream delta |
 | Pinned messages | `getContextObligatoryMessages` + `state.part`, else one `getSessionMessage` read | see below |
 | Session todos | `useSessionTodosStore` through `session.todosGet` and the `session.todosChanged` push | see *The Tasks section* |
 
@@ -420,12 +423,20 @@ changes. So the activity leads and the identity truncates first.
 
 ### 轮次统计（Turn stats）
 
-该区块默认展开，展开区仅保留高频查看的 2 项指标（总耗时显示在标题栏右侧）；用户手动折叠后，标题栏改为展示 `TTFT · 生成速度` 摘要。用户消息尚未回复或正在执行时，标题与展开内容保留上一完整轮次的数据并标注“上一轮”。统计只在会话权威空闲且存在前置用户消息及完整助手步骤时计算：
+该区块默认展开，展开区仅保留高频查看的 2 项指标（总耗时显示在标题栏右侧）；用户手动折叠后，标题栏改为展示 `TTFT · 生成速度` 摘要。会话处于 `busy` 或 `retry` 状态时读取本轮已加载的消息：进行中的步骤在首字到达前显示等待计时，首字到达后显示该步骤的实测 TTFT；生成速度显示本轮已完成步骤的累计值，本轮还没有完成步骤时该行显示“生成中”。会话权威空闲且存在前置用户消息及完整助手步骤时才计算整轮统计，最后一条仍是未回复用户消息时展示上一完整轮次并标注“上一轮”：
 
-1. **TTFT（`turnTtftMs`）**：各步骤从发起请求到模型首次输出任意内容（文本、推理或工具调用）的平均等待时间。优先读取宿主通过 `pialo:assistant-timing` 持久化并经 `WireAssistantMessage.firstTokenMs` 投影的 `info.time.firstToken`（包含仅调用工具的步骤，并在重载后依然可用），缺失时回退到部分区块的 `part.time.start`；旧会话未采集到 TTFT 时显示破折号 `—`。
-2. **生成速度（`generationTokensPerSecond`）**：所有步骤生成的输出 token 总数（服务商拆分推理字段时取 `output + reasoning`，正常缺失 `reasoning` 时直接取合法 `output`），除以扣除工具并行合并区间以及每步 TTFT 首字等待时间后的纯生成耗时；当部分步骤缺少 TTFT、或扣除 TTFT 后的生成窗口过短或超出 5,000 tok/s 合理上限时，自动回退为扣除工具时间后的整轮速度。若任一步骤出现负数或非有限数值的损坏 token 数据，则仍隐藏对应速率行。
+1. **TTFT（`turnTtftMs`）**：各步骤从发起请求到模型首次输出任意内容（文本、推理或工具调用）的平均等待时间。优先读取宿主通过 `pialo:assistant-timing` 持久化并经 `WireAssistantMessage.firstTokenMs` 投影的 `info.time.firstToken`（包含仅调用工具的步骤，并在重载后依然可用），缺失时回退到部分区块的 `part.time.start`；旧会话未采集到 TTFT 时显示破折号 `—`。运行中的当前步骤只读 `info.time.firstToken`，不回退到部分区块。
+2. **生成速度（`generationTokensPerSecond`）**：所有步骤生成的输出 token 总数（服务商拆分推理字段时取 `output + reasoning`，正常缺失 `reasoning` 时直接取合法 `output`），除以扣除工具并行合并区间以及每步 TTFT 首字等待时间后的纯生成耗时；当部分步骤缺少 TTFT、或扣除 TTFT 后的生成窗口过短或超出 5,000 tok/s 合理上限时，自动回退为扣除工具时间后的整轮速度。若任一步骤出现负数或非有限数值的损坏 token 数据，则仍隐藏对应速率行。运行中只累计已完成步骤，进行中的步骤在响应结束后计入；本轮尚无完成步骤时该行显示“生成中”。
 
 与工作流吞吐相关的工具区间去重、5,000 tok/s 异常阈值拦截与空闲订阅隔离不变量保持不变；执行轨迹（步数与工具数）和单轮 Token 明细已收敛至右侧“上下文”面板，不再在“轮次统计”中展示。
+
+### 为什么运行中不估算进行中步骤的生成速度
+
+服务商的 token 用量随响应结束才返回，正在生成的步骤只有文本片段，没有 token 计数。按字符数折算受分词影响明显，中文一字约 1 到 1.5 token，英文约四个字符 1 token；步骤结束后换成真实值还会出现数字跳变，读者会以为统计出错。因此本轮还没有完成步骤时该行显示“生成中”，一旦有完成步骤就只给真实累计，进行中的步骤在响应结束后并入，结算前后同一个数字不会换口径。
+
+### 为什么运行中订阅消息列表而不是消息记录
+
+消息记录带有每个步骤的 parts，流式期间每个文字分片都会替换一次，按记录订阅会让卡片跟着分片重算重绘。运行中的轮次统计只需要每步的开始、首字、结束时刻和 token 用量，这些都写在消息信息里，只在步骤边界变化。运行中因此订阅消息列表的引用，空闲后才切回消息记录。等待首字的计时放在只显示该数值的叶子组件里，每秒只重绘这一行；它从渲染端第一次看到该步骤起算，因为步骤的 `created` 是宿主时钟，远端部署下减浏览器时间会得到几分钟的错值。中途打开页面时这段计时偏短，首字到达后由两端同源的 TTFT 接管。
 
 ### Context usage has its own computation, on purpose
 

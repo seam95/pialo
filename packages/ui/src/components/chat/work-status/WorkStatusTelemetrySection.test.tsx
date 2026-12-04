@@ -224,9 +224,9 @@ describe('WorkStatusTelemetrySection', () => {
         { id: 'u2', sessionID: SESSION_ID, role: 'user', time: { created: 11_000 } },
       ],
       { a1: [] },
-      'busy',
+      'idle',
     );
-    expect(heading?.textContent).toContain('Previous turn · 1.2s · ~2500 tok/s');
+    expect(heading?.textContent).toContain('Previous turn · 1.2s');
   });
 
   test('shows a dash for missing TTFT', async () => {
@@ -264,6 +264,64 @@ describe('WorkStatusTelemetrySection', () => {
     const text = harness.host.textContent ?? '';
     expect(text).toContain('1.0s');
     expect(text).toContain('~100 tok/s');
+  });
+
+  test('counts the wait before the first output from the moment the step is observed', async () => {
+    await render();
+    await seedStore(
+      [userMessage(), assistantMessage('a1', { time: { created: 1000 }, tokens: undefined })],
+      { a1: [] },
+      'busy',
+    );
+
+    const text = harness.host.textContent ?? '';
+    expect(text).toContain('<0.1s');
+    expect(text).toContain('Generating');
+  });
+
+  test('reads the step in flight while the reply streams', async () => {
+    await render();
+    await seedStore(
+      [
+        { ...userMessage(), time: { created: 900 } },
+        assistantMessage('a1', { time: { created: 1000, firstToken: 2000 }, tokens: undefined }),
+      ],
+      { a1: [] },
+      'busy',
+    );
+
+    const text = harness.host.textContent ?? '';
+    expect(text).toContain('TTFT');
+    expect(text).toContain('1.0s');
+    expect(text).toContain('Generating');
+  });
+
+  test('reports the completed steps of a running turn before the prompt settles', async () => {
+    await render();
+    await seedStore(
+      [
+        { ...userMessage(), time: { created: 900 } },
+        assistantMessage('a1', {
+          time: { created: 1000, firstToken: 2000, responseCompleted: 5000 },
+          tokens: { input: 100, output: 400, reasoning: 0, cache: { read: 0, write: 0 } },
+        }),
+        assistantMessage('a2', { time: { created: 6000 }, tokens: undefined }),
+      ],
+      { a1: [], a2: [] },
+      'busy',
+    );
+
+    const text = harness.host.textContent ?? '';
+    expect(text).toContain('~133 tok/s');
+  });
+
+  test('a running prompt without a model step yet shows no figures and says it is generating', async () => {
+    await render();
+    await seedStore([{ ...userMessage(), time: { created: 900 } }], {}, 'busy');
+
+    const text = harness.host.textContent ?? '';
+    expect(text).toContain('\u2014');
+    expect(text).toContain('Generating');
   });
 
   test('does not render an empty touch card before any turn completes', async () => {

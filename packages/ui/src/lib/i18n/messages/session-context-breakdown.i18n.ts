@@ -17,6 +17,7 @@ export const sessionContextBreakdownI18n = {
     'chat.workStatus.telemetry.ttftLabelDescription': 'Average wait from request start until the model emits its first output (text, reasoning, or tool call) across steps in this turn. Shows a dash for older turns without TTFT data.',
     'chat.workStatus.telemetry.generationSpeed': 'Generation speed',
     'chat.workStatus.telemetry.generationSpeedDescription': 'Generated tokens (output and reasoning) per second of model generation time, excluding tool execution and initial TTFT wait when recorded.',
+    'chat.workStatus.telemetry.generating': 'Generating',
   },
   de: {
     'chat.workStatus.context.percentUsed': '{percent}% belegt',
@@ -36,6 +37,7 @@ export const sessionContextBreakdownI18n = {
     'chat.workStatus.telemetry.ttftLabelDescription': 'Durchschnittliche Wartezeit vom Anfragestart bis zur ersten Modellantwort (Text, Reasoning oder Tool-Aufruf) in diesem Zug. Ältere Züge ohne TTFT zeigen einen Strich.',
     'chat.workStatus.telemetry.generationSpeed': 'Ausgabetempo',
     'chat.workStatus.telemetry.generationSpeedDescription': 'Erzeugte Tokens (Ausgabe und Reasoning) pro Sekunde Modellgenerierung, ohne Tool-Ausführung und ohne initiale TTFT-Wartezeit sofern erfasst.',
+    'chat.workStatus.telemetry.generating': 'Wird erzeugt',
   },
   fr: {
     'chat.workStatus.context.percentUsed': '{percent}% utilisé',
@@ -55,6 +57,7 @@ export const sessionContextBreakdownI18n = {
     'chat.workStatus.telemetry.ttftLabelDescription': "Attente moyenne entre le début de la requête et la première sortie du modèle (texte, raisonnement ou appel d'outil) sur ce tour. Affiche un tiret sans donnée TTFT.",
     'chat.workStatus.telemetry.generationSpeed': 'Vitesse',
     'chat.workStatus.telemetry.generationSpeedDescription': "Tokens générés (sortie et raisonnement) par seconde de génération du modèle, hors exécution des outils et attente TTFT initiale lorsqu'elle est mesurée.",
+    'chat.workStatus.telemetry.generating': 'Génération',
   },
   nl: {
     'chat.workStatus.context.percentUsed': '{percent}% gebruikt',
@@ -74,6 +77,7 @@ export const sessionContextBreakdownI18n = {
     'chat.workStatus.telemetry.ttftLabelDescription': 'Gemiddelde wachttijd vanaf de aanvraagstart tot de eerste uitvoer van het model (tekst, redenering of toolaanroep) in deze beurt. Toont een streepje zonder TTFT-meting.',
     'chat.workStatus.telemetry.generationSpeed': 'Generatiesnelheid',
     'chat.workStatus.telemetry.generationSpeedDescription': 'Gegenereerde tokens (uitvoer en redenering) per seconde modelgeneratie, exclusief tooluitvoering en initiële TTFT-wachttijd indien vastgelegd.',
+    'chat.workStatus.telemetry.generating': 'Genereren',
   },
   es: {
     'chat.workStatus.context.percentUsed': '{percent}% usado',
@@ -93,6 +97,7 @@ export const sessionContextBreakdownI18n = {
     'chat.workStatus.telemetry.ttftLabelDescription': 'Espera media desde el inicio de la petición hasta la primera salida del modelo (texto, razonamiento o herramienta) en este turno. Muestra un guion si falta.',
     'chat.workStatus.telemetry.generationSpeed': 'Velocidad',
     'chat.workStatus.telemetry.generationSpeedDescription': 'Tokens generados (salida y razonamiento) por segundo de generación del modelo, excluyendo herramientas y la espera TTFT inicial cuando se registra.',
+    'chat.workStatus.telemetry.generating': 'Generando',
   },
   ja: {
     'chat.workStatus.context.percentUsed': '{percent}% 使用中',
@@ -112,6 +117,7 @@ export const sessionContextBreakdownI18n = {
     'chat.workStatus.telemetry.ttftLabelDescription': 'このターンの各ステップでリクエスト開始からモデルが最初の出力（テキスト・推論・ツール呼び出し）を返すまでの平均待ち時間です。未計測時はダッシュを表示します。',
     'chat.workStatus.telemetry.generationSpeed': '生成速度',
     'chat.workStatus.telemetry.generationSpeedDescription': '全ステップで生成されたトークン（出力と推論）をモデル生成時間で割った値です。ツール実行時間と、記録がある場合の初回 TTFT を除外します。',
+    'chat.workStatus.telemetry.generating': '生成中',
   },
   'pt-BR': {
     'chat.workStatus.context.percentUsed': '{percent}% usado',
@@ -131,6 +137,7 @@ export const sessionContextBreakdownI18n = {
     'chat.workStatus.telemetry.ttftLabelDescription': 'Espera média do início da solicitação até a primeira saída do modelo (texto, raciocínio ou ferramenta) neste turno. Mostra um traço quando não há medição.',
     'chat.workStatus.telemetry.generationSpeed': 'Velocidade',
     'chat.workStatus.telemetry.generationSpeedDescription': 'Tokens gerados (saída e raciocínio) por segundo de geração do modelo, descontando execução de ferramentas e a espera inicial de TTFT quando registrada.',
+    'chat.workStatus.telemetry.generating': 'Gerando',
   },
   uk: {
     'chat.workStatus.context.percentUsed': 'Використано {percent}%',
@@ -150,6 +157,7 @@ export const sessionContextBreakdownI18n = {
     'chat.workStatus.telemetry.ttftLabelDescription': 'Середнє очікування від початку запиту до першого виводу моделі (текст, міркування чи виклик інструменту) у цьому ході. Показує тире за відсутності даних.',
     'chat.workStatus.telemetry.generationSpeed': 'Швидкість',
     'chat.workStatus.telemetry.generationSpeedDescription': 'Згенеровані токени (текст і міркування) за секунду генерації моделі, без часу виконання інструментів і початкового TTFT, якщо його зафіксовано.',
+    'chat.workStatus.telemetry.generating': 'Генерування',
   },
   ko: {
     'chat.workStatus.context.percentUsed': '{percent}% 사용됨',
@@ -169,6 +177,7 @@ export const sessionContextBreakdownI18n = {
     'chat.workStatus.telemetry.ttftLabelDescription': '이 턴의 각 모델 단계에서 요청 시작부터 첫 출력(텍스트, 추론 또는 도구 호출)까지의 평균 대기 시간입니다. 기록이 없으면 대시를 표시합니다.',
     'chat.workStatus.telemetry.generationSpeed': '생성 속도',
     'chat.workStatus.telemetry.generationSpeedDescription': '도구 실행 시간과 기록된 초기 TTFT 대기를 제외한 모델 생성 시간당 생성 토큰(출력 및 추론) 수입니다.',
+    'chat.workStatus.telemetry.generating': '생성 중',
   },
   pl: {
     'chat.workStatus.context.percentUsed': 'Użyto {percent}%',
@@ -188,6 +197,7 @@ export const sessionContextBreakdownI18n = {
     'chat.workStatus.telemetry.ttftLabelDescription': 'Średni czas od rozpoczęcia żądania do pierwszego wyniku modelu (tekst, rozumowanie lub wywołanie narzędzia) w tej turze. Brak danych pokazuje pauzę.',
     'chat.workStatus.telemetry.generationSpeed': 'Tempo generacji',
     'chat.workStatus.telemetry.generationSpeedDescription': 'Wygenerowane tokeny (wyjście i rozumowanie) na sekundę generowania modelu, bez czasu narzędzi i początkowego TTFT gdy jest zapisane.',
+    'chat.workStatus.telemetry.generating': 'Generowanie',
   },
   'zh-CN': {
     'chat.workStatus.context.percentUsed': '已用 {percent}%',
@@ -207,6 +217,7 @@ export const sessionContextBreakdownI18n = {
     'chat.workStatus.telemetry.ttftLabelDescription': '本轮各模型步骤从发起请求到输出首个内容（文本、推理或工具调用）的平均等待时间。旧记录未采集时显示破折号。',
     'chat.workStatus.telemetry.generationSpeed': '生成速度',
     'chat.workStatus.telemetry.generationSpeedDescription': '所有步骤生成的 token（含文本、工具调用和推理）除以模型生成耗时，已扣除工具执行时间；有 TTFT 记录时一并扣除首字等待时间。',
+    'chat.workStatus.telemetry.generating': '生成中',
   },
   'zh-TW': {
     'chat.workStatus.context.percentUsed': '已用 {percent}%',
@@ -226,6 +237,7 @@ export const sessionContextBreakdownI18n = {
     'chat.workStatus.telemetry.ttftLabelDescription': '本輪各模型步驟從發起請求到輸出首個內容（文字、推理或工具呼叫）的平均等待時間。舊紀錄未擷取時顯示破折號。',
     'chat.workStatus.telemetry.generationSpeed': '生成速度',
     'chat.workStatus.telemetry.generationSpeedDescription': '所有步驟生成的 token（含文字、工具呼叫和推理）除以模型生成耗時，已扣除工具執行時間；有 TTFT 紀錄時一併扣除首字等待時間。',
+    'chat.workStatus.telemetry.generating': '生成中',
   },
   tr: {
     'chat.workStatus.context.percentUsed': '%{percent} kullanıldı',
@@ -245,6 +257,7 @@ export const sessionContextBreakdownI18n = {
     'chat.workStatus.telemetry.ttftLabelDescription': 'Bu turdaki adımlarda istek başlangıcından modelin ilk çıktısına (metin, akıl yürütme veya araç çağrısı) kadar geçen ortalama bekleme. Kayıt yoksa tire gösterir.',
     'chat.workStatus.telemetry.generationSpeed': 'Üretim hızı',
     'chat.workStatus.telemetry.generationSpeedDescription': 'Araç yürütme ve kaydedilmiş ilk TTFT beklemesi hariç, model üretim süresinin saniyesi başına üretilen token (çıktı ve akıl yürütme).',
+    'chat.workStatus.telemetry.generating': 'Üretiliyor',
   },
   ar: {
     'chat.workStatus.context.percentUsed': 'المستخدم {percent}%',
@@ -264,6 +277,7 @@ export const sessionContextBreakdownI18n = {
     'chat.workStatus.telemetry.ttftLabelDescription': 'متوسط الانتظار من بدء الطلب حتى أول مخرج للنموذج (نص أو استدلال أو استدعاء أداة) عبر خطوات هذه الجولة. يعرض شرطة عند غياب القياس.',
     'chat.workStatus.telemetry.generationSpeed': 'سرعة التوليد',
     'chat.workStatus.telemetry.generationSpeedDescription': 'الرموز المولدة (المخرجات والاستدلال) في الثانية من زمن التوليد، باستثناء تنفيذ الأدوات وزمن TTFT الأولي عند توفره.',
+    'chat.workStatus.telemetry.generating': 'جارٍ التوليد',
   },
   he: {
     'chat.workStatus.context.percentUsed': '{percent}% בשימוש',
@@ -283,5 +297,6 @@ export const sessionContextBreakdownI18n = {
     'chat.workStatus.telemetry.ttftLabelDescription': 'המתנה ממוצעת מתחילת הבקשה ועד הפלט הראשון של המודל (טקסט, חשיבה או קריאה לכלי) בכל צעדי הסבב. מציג מקף בהיעדר מדידה.',
     'chat.workStatus.telemetry.generationSpeed': 'מהירות יצירה',
     'chat.workStatus.telemetry.generationSpeedDescription': 'טוקנים שנוצרו (פלט וחשיבה) לשנייה של זמן יצירת מודל, ללא הרצת כלים וללא המתנת TTFT התחלתית כשהיא נמדדת.',
+    'chat.workStatus.telemetry.generating': 'יוצר',
   },
 } as const;

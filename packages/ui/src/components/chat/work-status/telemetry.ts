@@ -1,4 +1,4 @@
-import type { Message, Part } from '@/lib/pi/model';
+import type { AssistantMessage, Message, Part } from '@/lib/pi/model';
 import { isConversationRole } from '@/lib/pi/model';
 import { computeCacheHitRate } from '@/stores/utils/tokenUtils';
 
@@ -146,6 +146,28 @@ function calculateResponseTokenRate(record: SessionMessageRecord): number | null
   return tokenRate(output, sumIntervalsDuration(mergeTimeIntervals(intervals)));
 }
 
+const stepUsageOf = (info: AssistantMessage) => {
+  const inputTokens = nonnegative(info.tokens?.input);
+  const outputTokens = nonnegative(info.tokens?.output);
+  const hasReasoningField = info.tokens !== undefined && Object.prototype.hasOwnProperty.call(info.tokens, 'reasoning') && info.tokens.reasoning !== undefined;
+  const reasoningTokens = nonnegative(info.tokens?.reasoning);
+  const effectiveGeneratedTokens = outputTokens !== null && (!hasReasoningField || reasoningTokens !== null)
+    ? outputTokens + (reasoningTokens ?? 0)
+    : null;
+  const cacheReadTokens = nonnegative(info.tokens?.cache?.read);
+  const cacheWriteTokens = nonnegative(info.tokens?.cache?.write);
+  const cost = nonnegative(info.cost);
+  return {
+    inputTokens,
+    outputTokens,
+    reasoningTokens,
+    effectiveGeneratedTokens,
+    cacheReadTokens,
+    cacheWriteTokens,
+    cost,
+  };
+};
+
 function calculateCompletedStepStats(record: SessionMessageRecord, nextStepStart: number): CompletedStepStats | null {
   const { info, parts } = record;
   if (info.role !== 'assistant') return null;
@@ -199,30 +221,13 @@ function calculateCompletedStepStats(record: SessionMessageRecord, nextStepStart
     ? firstToken - created
     : null;
 
-  const inputTokens = nonnegative(info.tokens?.input);
-  const outputTokens = nonnegative(info.tokens?.output);
-  const hasReasoningField = info.tokens !== undefined && Object.prototype.hasOwnProperty.call(info.tokens, 'reasoning') && info.tokens.reasoning !== undefined;
-  const reasoningTokens = nonnegative(info.tokens?.reasoning);
-  const effectiveGeneratedTokens = outputTokens !== null && (!hasReasoningField || reasoningTokens !== null)
-    ? outputTokens + (reasoningTokens ?? 0)
-    : null;
-  const cacheReadTokens = nonnegative(info.tokens?.cache?.read);
-  const cacheWriteTokens = nonnegative(info.tokens?.cache?.write);
-  const cost = nonnegative(info.cost);
-
   return {
     toolDurationMs,
     adjustedLlmDurationMs,
     ttftMs,
     firstOutputMs,
     toolCallsCount,
-    inputTokens,
-    outputTokens,
-    reasoningTokens,
-    effectiveGeneratedTokens,
-    cacheReadTokens,
-    cacheWriteTokens,
-    cost,
+    ...stepUsageOf(info),
   };
 }
 
@@ -247,13 +252,81 @@ export function getLatestCompletedTurnStats(
   return calculateTurnStats(records, newestIdx, false);
 }
 
-export function getPreviousCompletedTurnStats(records: readonly SessionMessageRecord[]): CompletedTurnStats | null {
-  for (let i = records.length - 1; i >= 0; i -= 1) {
-    if (records[i].info.role !== 'user') continue;
-    const previousIdx = lastConversationIndex(records, i);
-    return previousIdx < 0 ? null : calculateTurnStats(records, previousIdx, true);
+export type RunningTurnTelemetry = {
+  activeStepStartMs: number | null;
+  activeStepFirstTokenMs: number | null;
+  completed: CompletedStepsSummary | null;
+};
+
+export function getRunningTurnTelemetry(
+  messages: readonly Message[] | null | undefined,
+): RunningTurnTelemetry | null {
+  if (!messages || messages.length === 0) return null;
+
+  let turnStart = -1;
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    if (messages[i].role === 'user') {
+      turnStart = i + 1;
+      break;
+    }
   }
-  return null;
+  if (turnStart < 0) return null;
+
+  const assistantIndexes: number[] = [];
+  for (let i = turnStart; i < messages.length; i += 1) {
+    if (messages[i].role === 'assistant') assistantIndexes.push(i);
+  }
+
+  let activeStepStartMs: number | null = null;
+  let activeStepFirstTokenMs: number | null = null;
+  const completed: CompletedStepStats[] = [];
+
+  for (let position = 0; position < assistantIndexes.length; position += 1) {
+    const info = messages[assistantIndexes[position]];
+    if (info.role !== 'assistant') continue;
+    const responseEnd = info.time.responseCompleted ?? info.time.completed;
+    if (position === assistantIndexes.length - 1 && responseEnd === undefined) {
+      activeStepStartMs = nonnegative(info.time.created);
+      activeStepFirstTokenMs = nonnegative(info.time.firstToken);
+      continue;
+    }
+    const created = nonnegative(info.time.created);
+    if (created === null || responseEnd === undefined || responseEnd < created) continue;
+    const firstToken = nonnegative(info.time.firstToken);
+    const firstOutputMs = firstToken !== null && firstToken >= created && firstToken <= responseEnd
+      ? firstToken - created
+      : null;
+    completed.push({
+      toolDurationMs: null,
+      adjustedLlmDurationMs: responseEnd - created,
+      ttftMs: null,
+      firstOutputMs,
+      toolCallsCount: 0,
+      ...stepUsageOf(info),
+    });
+  }
+
+  return {
+    activeStepStartMs,
+    activeStepFirstTokenMs,
+    completed: completed.length > 0 ? summarizeCompletedSteps(completed) : null,
+  };
+}
+
+export function isSameRunningTurnTelemetry(
+  left: RunningTurnTelemetry | null,
+  right: RunningTurnTelemetry | null,
+): boolean {
+  if (left === right) return true;
+  if (left === null || right === null) return false;
+  return left.activeStepStartMs === right.activeStepStartMs
+    && left.activeStepFirstTokenMs === right.activeStepFirstTokenMs
+    && (left.completed === right.completed
+      || (left.completed !== null
+        && right.completed !== null
+        && left.completed.stepsCount === right.completed.stepsCount
+        && left.completed.turnTtftMs === right.completed.turnTtftMs
+        && left.completed.generationTokensPerSecond === right.completed.generationTokensPerSecond));
 }
 
 export type LoadedTurnsTimingSummary = {
@@ -392,6 +465,35 @@ function calculateTurnStats(
   if (stepStatsList.length === 0) return null;
   stepStatsList.reverse();
 
+  const summary = summarizeCompletedSteps(stepStatsList);
+  return {
+    lastAssistantMessageId: records[lastCompletedAssistantIdx].info.id,
+    previousTurn,
+    elapsedDurationMs,
+    responseTokensPerSecond: calculateResponseTokenRate(records[lastCompletedAssistantIdx]),
+    ...summary,
+  };
+}
+
+type CompletedStepsSummary = Pick<CompletedTurnStats,
+  | 'stepsCount'
+  | 'toolCallsCount'
+  | 'totalLlmDurationMs'
+  | 'totalToolDurationMs'
+  | 'avgTtftMs'
+  | 'avgFirstOutputMs'
+  | 'turnTtftMs'
+  | 'tokensPerSecond'
+  | 'generationTokensPerSecond'
+  | 'inputTokens'
+  | 'outputTokens'
+  | 'reasoningTokens'
+  | 'totalGeneratedTokens'
+  | 'effectiveGeneratedTokens'
+  | 'cacheHitPercent'
+  | 'cost'>;
+
+function summarizeCompletedSteps(stepStatsList: readonly CompletedStepStats[]): CompletedStepsSummary {
   let totalLlmDurationMs: number | null = 0;
   let totalDecodeDurationMs: number | null = 0;
   let totalToolDurationMs: number | null = 0;
@@ -454,18 +556,14 @@ function calculateTurnStats(
   }) : null;
 
   return {
-    lastAssistantMessageId: records[lastCompletedAssistantIdx].info.id,
-    previousTurn,
     stepsCount: stepStatsList.length,
     toolCallsCount,
-    elapsedDurationMs,
     totalLlmDurationMs,
     totalToolDurationMs,
     avgTtftMs,
     avgFirstOutputMs,
     turnTtftMs,
     tokensPerSecond,
-    responseTokensPerSecond: calculateResponseTokenRate(records[lastCompletedAssistantIdx]),
     generationTokensPerSecond,
     inputTokens: totalInputTokens,
     outputTokens: totalOutputTokens,

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { AssistantMessage, Part, SyntheticMessage, TextPart, TokenUsageInfo, UserMessage } from '@/lib/pi/model';
 import { projectPiMessage } from '@/lib/pi/projection';
-import { formatTelemetryDuration, formatTelemetryTokens, formatThroughputRate, getLatestCompletedTurnStats, mergeTimeIntervals, sumIntervalsDuration } from './telemetry';
+import { formatTelemetryDuration, formatTelemetryTokens, formatThroughputRate, getLatestCompletedTurnStats, getRunningTurnTelemetry, isSameRunningTurnTelemetry, mergeTimeIntervals, sumIntervalsDuration } from './telemetry';
 
 const user: UserMessage = { id: 'u1', sessionID: 'session-1', role: 'user', time: { created: 0 } };
 const baseTokens = (): TokenUsageInfo => ({ input: 100, output: 100, reasoning: 0, cache: { read: 0, write: 0 } });
@@ -399,5 +399,54 @@ describe('turn telemetry', () => {
     })));
     expect(invalidReasoningStats?.effectiveGeneratedTokens).toBeNull();
     expect(invalidReasoningStats?.generationTokensPerSecond).toBeNull();
+  });
+
+  test('reads the step in flight from its start and first output stamps', () => {
+    const messages = [
+      user,
+      assistant({ id: 'done', time: { created: 1000, firstToken: 2000, responseCompleted: 5000 },
+        tokens: { input: 100, output: 400, reasoning: 0, cache: { read: 0, write: 0 } } }),
+      assistant({ id: 'live', time: { created: 6000, firstToken: 7000 }, tokens: undefined }),
+    ];
+    const running = getRunningTurnTelemetry(messages);
+
+    expect(running?.activeStepStartMs).toBe(6000);
+    expect(running?.activeStepFirstTokenMs).toBe(7000);
+    expect(running?.completed?.stepsCount).toBe(1);
+    expect(running?.completed?.turnTtftMs).toBe(1000);
+    expect(running?.completed?.generationTokensPerSecond).toBeCloseTo(400 / 3, 5);
+  });
+
+  test('a step that has not emitted anything reports no first output, and a turn waits on tools without a step', () => {
+    const waitingOutput = getRunningTurnTelemetry([
+      user,
+      assistant({ id: 'live', time: { created: 1000 }, tokens: undefined }),
+    ]);
+    expect(waitingOutput?.activeStepStartMs).toBe(1000);
+    expect(waitingOutput?.activeStepFirstTokenMs).toBeNull();
+    expect(waitingOutput?.completed).toBeNull();
+
+    const waitingOnTools = getRunningTurnTelemetry([
+      user,
+      assistant({ id: 'step', time: { created: 1000, firstToken: 2000, responseCompleted: 5000 } }),
+    ]);
+    expect(waitingOnTools?.activeStepStartMs).toBeNull();
+    expect(waitingOnTools?.completed?.stepsCount).toBe(1);
+    expect(waitingOnTools?.completed?.generationTokensPerSecond).toBeCloseTo(100 / 3, 5);
+  });
+
+  test('a prompt without an assistant step or without a user message has nothing to read', () => {
+    expect(getRunningTurnTelemetry([])).toBeNull();
+    expect(getRunningTurnTelemetry([assistant()])).toBeNull();
+    expect(getRunningTurnTelemetry([user])).toEqual({ activeStepStartMs: null, activeStepFirstTokenMs: null, completed: null });
+  });
+
+  test('the running reading only changes when a rendered figure changes', () => {
+    const messages = [user, assistant({ id: 'live', time: { created: 1000, firstToken: 2000 }, tokens: undefined })];
+    const first = getRunningTurnTelemetry(messages);
+    expect(isSameRunningTurnTelemetry(first, getRunningTurnTelemetry(messages))).toBe(true);
+    expect(isSameRunningTurnTelemetry(first, getRunningTurnTelemetry([user, assistant({ id: 'live', time: { created: 1000, firstToken: 2100 }, tokens: undefined })]))).toBe(false);
+    expect(isSameRunningTurnTelemetry(null, first)).toBe(false);
+    expect(isSameRunningTurnTelemetry(null, null)).toBe(true);
   });
 });

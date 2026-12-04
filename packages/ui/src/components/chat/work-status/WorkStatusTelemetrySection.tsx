@@ -1,10 +1,11 @@
 import React from 'react';
 import type { IconName } from '@/components/icon/icons';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useDurationTickerNow } from '@/hooks/useDurationTicker';
 import { useI18n } from '@/lib/i18n';
-import { normalizePath } from '@/lib/pathNormalization';
+import type { Message } from '@/lib/pi/model';
 import { useUIStore } from '@/stores/useUIStore';
-import { buildSessionMessageRecordsSnapshot, useDirectoryStore, useDirectorySync, useSessionMessageRecords, useSyncDirectory, useSyncRuntime } from '@/sync/sync-context';
+import { useDirectorySync, useSessionMessageRecords, useSessionMessagesSelector } from '@/sync/sync-context';
 import {
   WorkStatusCollapsibleSection,
   WorkStatusRow,
@@ -15,8 +16,9 @@ import {
   formatTelemetryDuration,
   formatThroughputRate,
   getLatestCompletedTurnStats,
-  getPreviousCompletedTurnStats,
-  type CompletedTurnStats,
+  getRunningTurnTelemetry,
+  isSameRunningTurnTelemetry,
+  type RunningTurnTelemetry,
 } from './telemetry';
 
 type Props = {
@@ -25,6 +27,9 @@ type Props = {
 };
 
 const UNKNOWN_VALUE = '\u2014';
+
+const selectRunningTurnTelemetry = (messages: Message[]): RunningTurnTelemetry | null =>
+  getRunningTurnTelemetry(messages);
 
 const TelemetryRow: React.FC<{ icon: IconName; label: string; description: string; value: React.ReactNode }> = ({
   icon,
@@ -45,53 +50,83 @@ const TelemetryRow: React.FC<{ icon: IconName; label: string; description: strin
   </Tooltip>
 );
 
+const WaitingDuration: React.FC = () => {
+  const now = useDurationTickerNow(true);
+  const [startedAt] = React.useState(() => Date.now());
+  return <>{formatTelemetryDuration(Math.max(0, now - startedAt))}</>;
+};
+
 export const WorkStatusTelemetrySection: React.FC<Props> = ({ sessionId, directory }) => {
   const { t } = useI18n();
-  const { runtimeKey } = useSyncRuntime();
-  const syncDirectory = useSyncDirectory();
-  const store = useDirectoryStore(directory ?? undefined);
   const expanded = useUIStore((state) => state.workStatusExpandedSections.telemetry ?? true);
-  const scope = JSON.stringify([runtimeKey, normalizePath(directory ?? syncDirectory), sessionId]);
   const status = useDirectorySync(
     React.useCallback((state) => sessionId
       ? state.session_status[sessionId]?.type ?? (state.sessionStatusReady && !state.sessionStatusInvalidated?.[sessionId] ? 'idle' : 'unknown')
       : 'unknown', [sessionId]),
     directory ?? undefined,
   );
-  const eligibleForStats = Boolean(sessionId && status === 'idle');
+  const running = Boolean(sessionId) && (status === 'busy' || status === 'retry');
+  const settled = Boolean(sessionId) && status === 'idle';
+
+  const live = useSessionMessagesSelector(
+    running ? sessionId ?? '' : '',
+    directory ?? undefined,
+    selectRunningTurnTelemetry,
+    isSameRunningTurnTelemetry,
+  );
 
   const records = useSessionMessageRecords(
     sessionId ?? '',
     directory ?? undefined,
-    { enabled: eligibleForStats },
+    { enabled: settled },
   );
 
-  const computed = React.useMemo(() => {
-    if (!eligibleForStats) return null;
+  const stats = React.useMemo(() => {
+    if (!settled) return null;
     return getLatestCompletedTurnStats(records);
-  }, [eligibleForStats, records]);
+  }, [settled, records]);
 
-  const [retained, setRetained] = React.useState<{ scope: string; stats: CompletedTurnStats | null } | null>(null);
-  React.useEffect(() => {
-    if (eligibleForStats) {
-      setRetained({ scope, stats: computed });
-    } else if (status === 'unknown') {
-      setRetained(null);
-    } else if (retained?.scope !== scope) {
-      const snapshot = buildSessionMessageRecordsSnapshot(store.getState(), sessionId ?? '');
-      setRetained({ scope, stats: getPreviousCompletedTurnStats(snapshot.list) });
-    }
-  }, [scope, status, eligibleForStats, computed, retained?.scope, store, sessionId]);
-  const stats = eligibleForStats ? computed : status !== 'unknown' && retained?.scope === scope ? retained.stats : null;
-  const previousTurn = stats !== null && (stats.previousTurn || !eligibleForStats);
-  const figures = stats
-    ? (expanded
-        ? (stats.elapsedDurationMs !== null ? formatTelemetryDuration(stats.elapsedDurationMs) : '')
-        : [
-            stats.turnTtftMs !== null ? formatTelemetryDuration(stats.turnTtftMs) : null,
-            stats.generationTokensPerSecond !== null ? formatThroughputRate(stats.generationTokensPerSecond) : null,
-          ].filter((figure): figure is string => figure !== null).join(' · '))
-    : '';
+  const activeStart = live?.activeStepStartMs ?? null;
+  const activeFirstToken = live?.activeStepFirstTokenMs ?? null;
+  const waiting = running && activeStart !== null && activeFirstToken === null;
+  const liveTtftMs = activeStart !== null && activeFirstToken !== null
+    ? Math.max(0, activeFirstToken - activeStart)
+    : live?.completed?.turnTtftMs ?? null;
+  const liveRate = live?.completed?.generationTokensPerSecond ?? null;
+  const liveRatePending = running && (live === null || live.completed === null);
+
+  const settledTtftMs = stats?.turnTtftMs ?? null;
+  const settledRate = stats?.generationTokensPerSecond ?? null;
+  const shownTtftMs = running ? liveTtftMs : settledTtftMs;
+  const shownRate = running ? liveRate : settledRate;
+
+  const ttftValue = waiting
+    ? <WaitingDuration key={activeStart} />
+    : shownTtftMs !== null
+      ? formatTelemetryDuration(shownTtftMs)
+      : UNKNOWN_VALUE;
+  const rateValue = shownRate !== null
+    ? formatThroughputRate(shownRate)
+    : running && liveRatePending
+      ? t('chat.workStatus.telemetry.generating')
+      : UNKNOWN_VALUE;
+
+  const liveFigures = [
+    liveTtftMs !== null ? formatTelemetryDuration(liveTtftMs) : null,
+    liveRate !== null ? formatThroughputRate(liveRate) : (liveRatePending ? t('chat.workStatus.telemetry.generating') : null),
+  ].filter((figure): figure is string => figure !== null).join(' · ');
+
+  const figures = running
+    ? (expanded ? '' : liveFigures)
+    : stats
+      ? (expanded
+          ? (stats.elapsedDurationMs !== null ? formatTelemetryDuration(stats.elapsedDurationMs) : '')
+          : [
+              stats.turnTtftMs !== null ? formatTelemetryDuration(stats.turnTtftMs) : null,
+              stats.generationTokensPerSecond !== null ? formatThroughputRate(stats.generationTokensPerSecond) : null,
+            ].filter((figure): figure is string => figure !== null).join(' · '))
+      : '';
+  const previousTurn = !running && stats !== null && stats.previousTurn;
   const summary = previousTurn
     ? figures
       ? t('chat.workStatus.telemetry.previousTurnRate', { rate: figures })
@@ -110,15 +145,15 @@ export const WorkStatusTelemetrySection: React.FC<Props> = ({ sessionId, directo
       defaultExpanded
       summary={summary}
     >
-      {stats ? (
+      {running || stats ? (
         <>
           <TelemetryRow
             icon="timer"
             label={t('chat.workStatus.telemetry.ttftLabel')}
             description={t('chat.workStatus.telemetry.ttftLabelDescription')}
             value={(
-              <WorkStatusValue tone={stats.turnTtftMs === null ? 'muted' : 'default'}>
-                {stats.turnTtftMs !== null ? formatTelemetryDuration(stats.turnTtftMs) : UNKNOWN_VALUE}
+              <WorkStatusValue tone={shownTtftMs === null && !waiting ? 'muted' : 'default'}>
+                {ttftValue}
               </WorkStatusValue>
             )}
           />
@@ -128,8 +163,8 @@ export const WorkStatusTelemetrySection: React.FC<Props> = ({ sessionId, directo
             label={t('chat.workStatus.telemetry.generationSpeed')}
             description={t('chat.workStatus.telemetry.generationSpeedDescription')}
             value={(
-              <WorkStatusValue tone={stats.generationTokensPerSecond === null ? 'muted' : 'default'}>
-                {stats.generationTokensPerSecond !== null ? formatThroughputRate(stats.generationTokensPerSecond) : UNKNOWN_VALUE}
+              <WorkStatusValue tone={shownRate === null ? 'muted' : 'default'}>
+                {rateValue}
               </WorkStatusValue>
             )}
           />
