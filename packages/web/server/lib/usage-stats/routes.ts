@@ -111,7 +111,8 @@ export function registerUsageStatsRoutes(
         send(res, 503, failure('USAGE_STATS_UNAVAILABLE', error.message));
         return;
       }
-      send(res, 500, failure('USAGE_STATS_FAILED', error instanceof Error ? error.message : 'The usage report failed'));
+      console.warn('[usage-stats] report failed', error);
+      send(res, 500, failure('USAGE_STATS_FAILED', 'The usage report failed'));
     }
   });
 }

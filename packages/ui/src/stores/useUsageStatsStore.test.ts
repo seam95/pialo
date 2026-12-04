@@ -123,6 +123,33 @@ describe('the usage stats store', () => {
     expect(store.getState().toolEntries[key]).toBeUndefined();
   });
 
+  test('drops an in-flight tool request when today rolls over', async () => {
+    let clock = new Date(2026, 0, 1, 12).getTime();
+    let fail = false;
+    const tool = deferred<UsageTools>();
+    const store = createUsageStatsStore({
+      getRuntimeKey: () => 'runtime-a',
+      now: () => clock,
+      fetchStats: async () => {
+        if (fail) throw new Error('network down');
+        return buildStats(clock - 1_000, clock);
+      },
+      fetchTools: async () => tool.promise,
+    });
+
+    await store.getState().load({ range: '1d', projectId: null });
+    const key = Object.keys(store.getState().entries)[0];
+    if (key === undefined) throw new Error('missing entry');
+    const pendingTools = store.getState().loadTools({ range: '1d', projectId: null });
+
+    clock = new Date(2026, 0, 2, 9).getTime();
+    fail = true;
+    await store.getState().load({ range: '1d', projectId: null });
+    tool.resolve(toolDetail);
+    await pendingTools;
+    expect(store.getState().toolEntries[key]).toBeUndefined();
+  });
+
   test('reloads tool detail for a new range once it was requested', async () => {
     let clock = 1_000;
     const toolsCalls: UsageStatsRequest[] = [];

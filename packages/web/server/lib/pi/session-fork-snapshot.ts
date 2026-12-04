@@ -3,6 +3,8 @@ import type { WireJson } from '@pialo/contracts';
 
 import { danglingToolCallsInTail } from './session-repair.js';
 
+export const SUBAGENT_FORK_ENTRY_TYPE = 'pialo:subagent-fork';
+
 export const SUBSESSION_FORK_ENTRY_TYPE = 'pialo:subsession-fork';
 
 export const SUBSESSION_FORK_TOOL_RESULT = '[Forked session context] The parent tool call was omitted in this session; continue with the task in the first user message.';

@@ -198,6 +198,32 @@ export function createUsageStatsService(dependencies: UsageStatsServiceDependenc
     return value;
   };
 
+  let sharedScan: Promise<ExtractedSessionUsage[]> | null = null;
+
+  const scanRecords = async (signal: AbortSignal | undefined): Promise<ExtractedSessionUsage[]> => {
+    signal?.throwIfAborted();
+    if (sharedScan === null) {
+      const scan = loadRecords(undefined);
+      sharedScan = scan;
+      scan.then(
+        () => { if (sharedScan === scan) sharedScan = null; },
+        () => { if (sharedScan === scan) sharedScan = null; },
+      );
+    }
+    const scan = sharedScan;
+    if (signal === undefined) return scan;
+    let onAbort: (() => void) | undefined;
+    const aborted = new Promise<never>((_, reject) => {
+      onAbort = () => reject(new DOMException('Aborted', 'AbortError'));
+      signal.addEventListener('abort', onAbort, { once: true });
+    });
+    try {
+      return await Promise.race([scan, aborted]);
+    } finally {
+      if (onAbort !== undefined) signal.removeEventListener('abort', onAbort);
+    }
+  };
+
   const loadRecords = async (
     signal: AbortSignal | undefined,
   ): Promise<ExtractedSessionUsage[]> => {
@@ -287,7 +313,7 @@ export function createUsageStatsService(dependencies: UsageStatsServiceDependenc
         }
         target = resolved(project.path);
       }
-      const records = await loadRecords(signal);
+      const records = await scanRecords(signal);
       const scoped = target === null ? records : await filterByProject(records, target);
       return aggregateUsageStats(scoped, {
         from: request.from,

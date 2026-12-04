@@ -156,10 +156,19 @@ function accumulateActivity(
     day: '2-digit',
   });
   const stepsByDay = new Map<string, number>();
+  const dayByHour = new Map<number, string>();
+  const dayOf = (ts: number): string => {
+    const hour = Math.floor(ts / 3_600_000);
+    const cached = dayByHour.get(hour);
+    if (cached !== undefined) return cached;
+    const date = formatter.format(ts);
+    dayByHour.set(hour, date);
+    return date;
+  };
   for (const record of records) {
     for (const event of record.usageEvents) {
       if (event.kind !== 'step' || event.ts < from || event.ts >= to) continue;
-      const date = formatter.format(event.ts);
+      const date = dayOf(event.ts);
       stepsByDay.set(date, (stepsByDay.get(date) ?? 0) + 1);
     }
   }
@@ -250,7 +259,9 @@ export function aggregateUsageStats(
       : [];
     prompts += recordPrompts.length;
     const recordEvents = record.usageEvents.filter((event) => inWindow(event.ts));
-    const recordTools = record.toolEvents.filter((event) => inWindow(event.ts));
+    const recordTools = options.tools === 'detail'
+      ? record.toolEvents.filter((event) => inWindow(event.ts))
+      : [];
     toolsEvents.push(...recordTools);
     const active = record.kind === 'session'
       ? recordPrompts.length > 0 || recordEvents.length > 0

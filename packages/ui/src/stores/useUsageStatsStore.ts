@@ -115,11 +115,16 @@ const createStore = (options: UsageStatsStoreOptions = {}) => {
           && existing?.fetchedAt !== undefined
           && !isSameLocalDay(existing.fetchedAt, requestTime);
         if (expiredToday) {
-          setEntry(key, { unsupported: false, loading: true });
+          toolControllers.get(key)?.abort();
+          toolControllers.delete(key);
+          toolTokens.delete(key);
           set((state) => {
             const toolEntries = { ...state.toolEntries };
             delete toolEntries[key];
-            return { toolEntries };
+            return {
+              entries: { ...state.entries, [key]: { unsupported: false, loading: true } },
+              toolEntries,
+            };
           });
         } else if (!loadOptions.force) {
           if (existing?.loading === true) return;

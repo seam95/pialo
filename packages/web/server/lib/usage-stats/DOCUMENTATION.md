@@ -19,7 +19,7 @@
 - `tokens.total = input + output + cacheRead + cacheWrite`。`output` 已包含 `reasoning`，任何地方都不再叠加一次。
 - `reasoningReportedOutput` 只累加上报了 `usage.reasoning` 的记录。没有供应商上报时它是 0，推理占比返回 `null`，页面显示 `—`。
 - 工具调用只计顶层 `toolCall`，不展平 `nestedCalls`。窗口内发起、结果晚于 `to` 落盘的调用按实际结果归为成功或失败；只有整个文件都找不到结果的才算 `unfinished`。
-- 目录不可读时抛 `UsageStatsUnavailableError`，请求的 `projectId` 不存在时抛 `UsageStatsProjectNotFoundError`。两者都不会退化成空报表。
+- 两个根目录不可读时抛 `UsageStatsUnavailableError`，请求的 `projectId` 不存在时抛 `UsageStatsProjectNotFoundError`。两者都不会退化成空报表。单个子目录或单个文件在扫描中被删除或读取失败时跳过，不阻塞其他会话；这类跳过的数量比根目录故障少得多，页面不为其改变状态。
 - 缓存只保存 `promptTimestamps`、`usageEvents` 和 `toolEvents`。文件三元组变化时重新流式解析，本轮未出现的文件从缓存删除，最多保留 5000 个文件。
 - 不传 `projectId` 时不调用 `resolvePrimaryWorktreeRoot`，也不做目录分类。
 
@@ -44,6 +44,10 @@
 ### 为什么后台子智能体按 `ownerSessionId` 归属项目
 
 子智能体转录的 `header.cwd` 可能是隔离工作树或共享检出，和父会话的项目目录不同。目录名里的 `ownerSessionId` 指向发起它的主会话；主会话的 `cwd` 才代表用户当时所在的项目。只有主会话文件已经删除时才退回子智能体自己的 `cwd`。
+
+### 为什么项目本身是 worktree 时只看它自己的会话
+
+项目归属比较的是「会话目录是否在项目路径内」或「会话目录的主 worktree 根是否等于项目路径」。把某个 worktree 注册成独立项目后，它的会话目录在项目路径内，而主目录和兄弟 worktree 的会话解析出的主根不是这个 worktree 路径，所以不会出现。反向把主目录当项目时，所有 worktree 都会解析回主根，因而都能看到。这个不对称是有意的：worktree 项目是一个独立的工作上下文，统计页跟随项目注册的边界，而不是把所有共享同一仓库的目录合并。
 
 ### 为什么时间戳前缀只作为最后的回退
 

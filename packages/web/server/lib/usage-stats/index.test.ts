@@ -232,6 +232,36 @@ describe('the usage stats service', () => {
     expect(scopedB.subagents).toBe(1);
   });
 
+  test('shares one cold scan across concurrent queries', async () => {
+    const directory = path.join(sessionsRoot, 'slug');
+    for (let index = 0; index < 3; index += 1) {
+      transcript(directory, `s${index}.jsonl`, { id: `s${index}`, cwd: '/project-a', ts: 1_000 + index });
+    }
+    let parsed = 0;
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let started: () => void = () => {};
+    const startedAt = new Promise<void>((resolve) => { started = resolve; });
+    const stats = service({
+      extractFile: async (file, options) => {
+        parsed += 1;
+        if (parsed === 3) started();
+        await gate;
+        return extractUsageFromFile(file, options);
+      },
+    });
+
+    const first = stats.query({ to: 100_000, timezone: 'UTC' });
+    const second = stats.query({ to: 100_000, timezone: 'UTC' });
+    await startedAt;
+    expect(parsed).toBe(3);
+    release();
+    const [left, right] = await Promise.all([first, second]);
+    expect(left.sessions).toBe(3);
+    expect(right.sessions).toBe(3);
+    expect(parsed).toBe(3);
+  });
+
   test('shares one worktree lookup across concurrent records', async () => {
     const projectRoot = path.join(root, 'project');
     const worktreeDir = path.join(root, 'worktree');
