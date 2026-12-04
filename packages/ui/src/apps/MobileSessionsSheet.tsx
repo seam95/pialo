@@ -75,6 +75,7 @@ type MobileSessionsSheetProps = {
     onOpenSettings: () => void;
     onOpenScheduled: () => void;
     onOpenArchive: () => void;
+    onOpenUsageStats: () => void;
     onOpenUpdate?: () => void;
   };
 };
@@ -418,6 +419,7 @@ export const MobileSessionsSheet: React.FC<MobileSessionsSheetProps> = ({ open, 
       <DropdownMenuContent align="end" className="w-56">
         {pageItem('calendar-schedule', t('sessions.sidebar.nav.scheduledTasks'), footer.onOpenScheduled)}
         {pageItem('archive', t('sessions.sidebar.nav.archive'), footer.onOpenArchive)}
+        {pageItem('bar-chart-2', t('usageStats.openAction'), footer.onOpenUsageStats)}
       </DropdownMenuContent>
     </DropdownMenu>
   ) : null;

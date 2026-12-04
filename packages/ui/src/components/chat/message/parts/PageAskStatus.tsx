@@ -1,3 +1,4 @@
+import { useWaitingBlink } from '@/hooks/useDurationTicker'
 import { useI18n } from '@/lib/i18n'
 import type { RenderedPageAsk } from '@/lib/pi/rendered-page'
 
@@ -11,7 +12,8 @@ const STATUS_KEYS = {
 } as const
 
 function WaitingDot() {
-  return <span aria-hidden="true" className="size-1.5 shrink-0 animate-pulse rounded-full bg-primary" />
+  const blink = useWaitingBlink(true)
+  return <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full bg-primary ${blink ?? ''}`} />
 }
 
 export function PageAskStatus({ ask, answeredSummary }: { ask: RenderedPageAsk; answeredSummary?: string }) {

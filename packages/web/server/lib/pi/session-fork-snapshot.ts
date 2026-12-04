@@ -3,6 +3,10 @@ import type { WireJson } from '@pialo/contracts';
 
 import { danglingToolCallsInTail } from './session-repair.js';
 
+export const SUBAGENT_FORK_ENTRY_TYPE = 'pialo:subagent-fork';
+
+export const SUBSESSION_FORK_ENTRY_TYPE = 'pialo:subsession-fork';
+
 export const SUBSESSION_FORK_TOOL_RESULT = '[Forked session context] The parent tool call was omitted in this session; continue with the task in the first user message.';
 
 export interface SessionForkToolCall {
@@ -80,7 +84,8 @@ function copyEntry(
       remap.set(entry.id, target.appendUsage(entry.kind, entry.provider, entry.model, entry.usage, entry.note).id);
       return;
     case 'custom':
-      if (entry.customType === 'pialo:session-lineage'
+      if (entry.customType === SUBSESSION_FORK_ENTRY_TYPE
+        || entry.customType === 'pialo:session-lineage'
         || entry.customType === 'pialo:delegation-config'
         || entry.customType === 'pialo:subsession-notified'
         || entry.customType.startsWith('pialo:subagent')) return;
@@ -146,6 +151,26 @@ export function copySessionBranchEntries(
     copyEntry(target, entry, remap, options);
   }
   return remap;
+}
+
+export function appendSubsessionForkBoundary(
+  manager: Pick<SessionManager, 'appendCustomEntry'>,
+): void {
+  manager.appendCustomEntry(SUBSESSION_FORK_ENTRY_TYPE, { version: 1, anchorId: null });
+}
+
+export function writeSubsessionForkSnapshot(
+  target: SessionManager,
+  snapshot: SessionForkSnapshot,
+): SessionManager {
+  return writeSessionForkSnapshot(target, snapshot, {
+    skipSessionInfo: true,
+    toolResultText: SUBSESSION_FORK_TOOL_RESULT,
+    boundary: {
+      entryType: SUBSESSION_FORK_ENTRY_TYPE,
+      data: (anchorId) => ({ version: 1, anchorId }),
+    },
+  });
 }
 
 export function writeSessionForkSnapshot(

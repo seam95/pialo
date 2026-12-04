@@ -14,6 +14,7 @@ import {
 import { isRecord, isString } from '../shared/object-guards.js';
 import { PiHostError } from './errors.js';
 import { appendDetachedSessionLineage, lineageOfManager } from './session-lineage.js';
+import { appendSubsessionForkBoundary } from './session-fork-snapshot.js';
 import { invalidateSessionDiscoveryCache } from './session-scan.js';
 import type { PiSessionManager } from './session-manager.js';
 import type { ProjectTrustRuntime } from './project-trust.js';
@@ -209,6 +210,7 @@ export function createSessionTreeRuntime(dependencies: SessionTreeDependencies):
       const baseName = path.basename(filePath, '.jsonl');
       const newSessionId = baseName.includes('_') ? baseName.slice(baseName.lastIndexOf('_') + 1) : baseName;
       const forkedManager = SessionManager.open(filePath);
+      appendSubsessionForkBoundary(forkedManager);
       const inherited = lineageOfManager(forkedManager);
       if (inherited) {
         appendDetachedSessionLineage(forkedManager, {

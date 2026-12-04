@@ -3,13 +3,14 @@ import type { TranscriptMessage } from '@pialo/contracts';
 
 import { displayTranscriptOf } from './session-disk.js';
 import {
+  SUBAGENT_FORK_ENTRY_TYPE,
   captureSessionForkSnapshot,
   writeSessionForkSnapshot,
   type SessionForkSnapshot,
   type SessionForkToolCall,
 } from './session-fork-snapshot.js';
 
-export const SUBAGENT_FORK_ENTRY_TYPE = 'pialo:subagent-fork';
+export { SUBAGENT_FORK_ENTRY_TYPE } from './session-fork-snapshot.js';
 export const SUBAGENT_FORK_TOOL_RESULT = '[Forked subagent context] Parent tool call omitted in forked child; complete the delegated task in the next user message.';
 
 export type SubagentForkToolCall = SessionForkToolCall;

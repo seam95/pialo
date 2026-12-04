@@ -46,7 +46,7 @@ import type { DisposeDirectoryOptions, PiSessionEntry, SessionLifecycle } from '
 import { publishSessionModel, resolveSessionModel } from './session-model.js';
 import { scheduleDeferredReload } from './session-lifecycle.js';
 import { appendSessionLineage, hasAnySessionLineageHistory, lineageOfManager } from './session-lineage.js';
-import { SUBSESSION_FORK_TOOL_RESULT, writeSessionForkSnapshot, type SessionForkSnapshot } from './session-fork-snapshot.js';
+import { writeSubsessionForkSnapshot, type SessionForkSnapshot } from './session-fork-snapshot.js';
 import { isDanglingInteractiveToolCall } from './session-repair.js';
 import { applyQueueUpdate, createSessionQueue, queueStateOf, type SessionQueue } from './session-queue.js';
 import { sumReportedReasoningTokens } from './session-usage.js';
@@ -415,10 +415,7 @@ export function createPiSessionManager(
     if (title) sessionManager.appendSessionInfo(title);
     if (input.delegation) appendDelegationConfig(sessionManager, input.delegation);
     if (input.forkSnapshot) {
-      writeSessionForkSnapshot(sessionManager, input.forkSnapshot, {
-        skipSessionInfo: true,
-        toolResultText: SUBSESSION_FORK_TOOL_RESULT,
-      });
+      writeSubsessionForkSnapshot(sessionManager, input.forkSnapshot);
     }
     if (input.lineage) appendSessionLineage(sessionManager, input.lineage);
     lifecycle.markPreparing(sessionId);

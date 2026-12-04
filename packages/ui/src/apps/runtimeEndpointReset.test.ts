@@ -4,6 +4,7 @@ import { piClient } from '@/lib/pi/client';
 import { switchRuntimeEndpoint } from '@/lib/runtime-switch';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { useUIStore } from '@/stores/useUIStore';
+import { useUsageStatsStore } from '@/stores/useUsageStatsStore';
 import { resetGlobalBlockingRequests, setPiPendingQuestions, useGlobalBlockingRequestsStore } from '@/sync/global-blocking-requests';
 
 const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
@@ -111,3 +112,26 @@ describe('installRuntimeEndpointReset', () => {
     }
   });
 });
+
+describe('usage stats after a runtime switch', () => {
+  test('clears cached reports and the tool request flag', () => {
+    installWindow();
+    stubFetch();
+    const uninstall = installRuntimeEndpointReset();
+    try {
+      useUsageStatsStore.setState({
+        entries: { entry: { unsupported: false, loading: false } },
+        toolEntries: { entry: { loading: false } },
+        toolsRequested: true,
+      });
+      switchRuntimeEndpoint({ apiBaseUrl: 'https://remote.example', runtimeKey: 'remote' });
+      switchRuntimeEndpoint({ apiBaseUrl: 'http://127.0.0.1:4100', runtimeKey: 'local' });
+      expect(useUsageStatsStore.getState().entries).toEqual({});
+      expect(useUsageStatsStore.getState().toolEntries).toEqual({});
+      expect(useUsageStatsStore.getState().toolsRequested).toBe(false);
+    } finally {
+      uninstall();
+    }
+  });
+});
+

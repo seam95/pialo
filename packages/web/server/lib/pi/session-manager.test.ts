@@ -32,6 +32,11 @@ import { createMcpHost } from './mcp-host.js';
 import { promptMessageParams } from './prompt-display.js';
 import { createSessionDisk, discoverSessions } from './session-disk.js';
 import { appendSessionLineage } from './session-lineage.js';
+import {
+  SUBSESSION_FORK_ENTRY_TYPE,
+  SUBSESSION_FORK_TOOL_RESULT,
+  captureSessionForkSnapshot,
+} from './session-fork-snapshot.js';
 import { createSessionDeletionRoutesFor } from './session-deletion-routes.js';
 import { createSessionLifecycle, type PiSessionEntry } from './session-lifecycle.js';
 import { createPiSessionManager } from './session-manager.js';
@@ -786,6 +791,27 @@ describe('session lifecycle through the manager', () => {
     await expect(
       manager.create({ id: 'ses_draft_1', directory: projectDir }),
     ).rejects.toMatchObject({ code: 'SESSION_CONFLICT' });
+  });
+
+  test('marks the copied history of a forked session before its new messages', async () => {
+    const { manager } = harness();
+    const parent = await manager.create({ directory: projectDir });
+    const parentEntry = manager.sessionEntry(parent.sessionId);
+    if (!parentEntry) throw new Error('missing parent entry');
+    parentEntry.session.sessionManager.appendMessage({ role: 'user', content: 'inherited question', timestamp: 1 });
+    const snapshot = captureSessionForkSnapshot(parentEntry.session.sessionManager, null);
+    if (!snapshot) throw new Error('missing fork snapshot');
+
+    const child = await manager.create({ directory: projectDir, forkSnapshot: snapshot });
+    const childEntry = manager.sessionEntry(child.sessionId);
+    if (!childEntry) throw new Error('missing child entry');
+    childEntry.session.sessionManager.appendMessage({ role: 'user', content: 'new question', timestamp: 2 });
+    const branch = childEntry.session.sessionManager.getBranch();
+    const boundary = branch.findIndex((entry) => entry.type === 'custom' && entry.customType === SUBSESSION_FORK_ENTRY_TYPE);
+    expect(boundary).toBeGreaterThan(0);
+    expect(JSON.stringify(branch.slice(0, boundary))).toContain('inherited question');
+    expect(JSON.stringify(branch.slice(boundary + 1))).toContain('new question');
+    expect(JSON.stringify(branch.slice(0, boundary))).not.toContain(SUBSESSION_FORK_TOOL_RESULT);
   });
 
   test('a listed session carries its lineage and a disk scan reads it back', async () => {

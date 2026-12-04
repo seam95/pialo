@@ -65,7 +65,7 @@ afterAll(async () => {
 describe('SidebarPagesNav', () => {
   test('a row opens its page, and pressing the open row closes it again', async () => {
     await render(<SidebarPagesNav />);
-    expect(pageLabels()).toEqual(['Archive', 'Scheduled tasks']);
+    expect(pageLabels()).toEqual(['Archive', 'Scheduled tasks', 'Stats']);
 
     await act(async () => { pageButton('archive')?.click(); });
     expect(useUIStore.getState().isArchivePageOpen).toBe(true);
@@ -77,6 +77,20 @@ describe('SidebarPagesNav', () => {
     expect(useUIStore.getState().isArchivePageOpen).toBe(false);
     await act(async () => { pageButton('scheduledTasks')?.click(); });
     expect(useUIStore.getState().isScheduledTasksDialogOpen).toBe(false);
+  });
+
+  test('the stats row opens alone and closes on a second press', async () => {
+    await render(<SidebarPagesNav />);
+    await act(async () => { pageButton('archive')?.click(); });
+    await act(async () => { pageButton('scheduledTasks')?.click(); });
+    await act(async () => { pageButton('usageStats')?.click(); });
+    expect(useUIStore.getState().isUsageStatsPageOpen).toBe(true);
+    expect(useUIStore.getState().isArchivePageOpen).toBe(false);
+    expect(useUIStore.getState().isScheduledTasksDialogOpen).toBe(false);
+    expect(pageButton('usageStats')?.getAttribute('aria-current')).toBe('page');
+
+    await act(async () => { pageButton('usageStats')?.click(); });
+    expect(useUIStore.getState().isUsageStatsPageOpen).toBe(false);
   });
 
   test('the open page is marked, and a closed one is not', async () => {

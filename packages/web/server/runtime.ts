@@ -48,7 +48,7 @@ import { createProjectDirectoryRuntime } from './lib/projects/project-directory-
 import { createSettingsNormalizationRuntime } from './lib/settings/settings-normalization-runtime.js';
 import { createSettingsHelpers } from './lib/settings/settings-helpers.js'; import { readSubsessionNewTaskPrompt } from './lib/settings/subsession-settings.js';
 import { createThemeRuntime } from './lib/appearance/theme-runtime.js';
-import { createFeatureRoutesRuntime } from './lib/server-frame/feature-routes-runtime.js';
+import { createFeatureRoutesRuntime } from './lib/server-frame/feature-routes-runtime.js'; import { createUsageStatsRuntime } from './lib/usage-stats/host-runtime.js';
 import { parseServeCliOptions } from './lib/server-frame/cli-options.js';
 import {
   isRequestAuthorized,
@@ -1170,6 +1170,7 @@ async function main(options: WebUiServerOptions = {}) {
       if (piHost) await piHost.sessionManager.disposeDirectoryTree(directory, { timeoutMs: 4000 });
     },
     readMessageByEntryId: (directory, sessionId, entryId) => (piHost ? piHost.sessionManager.readMessageByEntryId(directory, sessionId, entryId) : Promise.resolve(null)), findMessageByToolCall: (directory, sessionId, toolCallId) => (piHost ? piHost.sessionManager.findMessageByToolCall(directory, sessionId, toolCallId) : Promise.resolve(null)), sessionSearchIndex: sessionSearchRuntime.index,
+    usageStatsService: createUsageStatsRuntime({ dataDir: PIALO_DATA_DIR, listProjects: async () => (await listConfiguredProjects()).map((project) => ({ id: project.id, path: project.path })), resolvePrimaryWorktreeRoot: async (directory) => (await resolvePrimaryWorktreeRoot(directory)).root }),
     registerPiImageRoutes: (app) => {
       const serveImage = (req: Request, res: Response) => {
         res.setHeader('Cache-Control', 'private, no-store');

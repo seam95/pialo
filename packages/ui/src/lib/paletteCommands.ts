@@ -42,6 +42,12 @@ export const openArchive: PaletteCommand = () => {
   ui.setArchivePageOpen(true);
 };
 
+export const openUsageStats: PaletteCommand = () => {
+  const ui = useUIStore.getState();
+  ui.setSessionSwitcherOpen(false);
+  ui.setUsageStatsPageOpen(true);
+};
+
 export const pinCurrentSession = (t: Translate): PaletteCommand => () => {
   const sessionId = useSessionUIStore.getState().currentSessionId;
   const directory = useDirectoryStore.getState().currentDirectory;

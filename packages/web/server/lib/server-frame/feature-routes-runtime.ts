@@ -19,6 +19,7 @@ import { registerSettingsRoutes } from '../settings/routes.js';
 import { fillScheduledWorktreeBridge } from '../scheduled-tasks/worktree-bridge.js';
 import { registerMarkdownImageGrantRoutes } from '../markdown-image-grants/routes.js';
 import { registerAgentsMdRoutes } from '../pi/agents-md.js';
+import { registerUsageStatsRoutes } from '../usage-stats/routes.js';
 import type { Application } from '../shared/http-contracts.js';
 import type { TranscriptMessage } from '@pialo/contracts';
 import type { createNotificationEmitterRuntime } from '../notifications/emitter-runtime.js';
@@ -69,6 +70,7 @@ interface RouteDependencies
     toolCallId: string,
   ) => Promise<TranscriptMessage | null>;
   sessionSearchIndex: Parameters<typeof registerSessionSearchRoutes>[1]['sessionSearchIndex'];
+  usageStatsService: Parameters<typeof registerUsageStatsRoutes>[1]['usageStatsService'];
   registerPiImageRoutes?: (app: Application) => void;
   integrateSessions?: import('../git/integrate-sessions.js').IntegrateSessionManager | null;
   generateCommitMessage?: ((request: CommitMessageRequest) => Promise<string>) | null;
@@ -121,6 +123,7 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       readMessageByEntryId,
       findMessageByToolCall,
       sessionSearchIndex,
+      usageStatsService,
       integrateSessions,
       generateCommitMessage,
     } = routeDependencies;
@@ -288,6 +291,7 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
     });
     registerEnvironmentRoutes(app, { store: environmentStore, runtime: environmentRuntime, listProjects: listConfiguredProjects });
     registerSessionSearchRoutes(app, { sessionSearchIndex });
+    registerUsageStatsRoutes(app, { usageStatsService });
     routeDependencies.registerPiImageRoutes?.(app);
     registerAgentsMdRoutes(app, { resolveOptionalProjectDirectory });
 
