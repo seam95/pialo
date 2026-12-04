@@ -197,6 +197,43 @@ export const CapabilityEmptyState: React.FC<CapabilityEmptyStateProps> = ({ icon
   </div>
 );
 
+export interface CapabilityTableColumn {
+  key: string;
+  label: React.ReactNode;
+  widthClass?: string;
+  align?: 'start' | 'end';
+  hideInNarrowPane?: boolean;
+}
+
+export const CAPABILITY_TABLE_CELL_CLASS = 'border-b border-edge-muted py-2 pe-2 align-middle typography-micro last:pe-0';
+
+export const CapabilityTable: React.FC<{
+  columns: readonly CapabilityTableColumn[];
+  children: React.ReactNode;
+}> = ({ columns, children }) => (
+  <table className="w-full table-fixed border-collapse">
+    <thead>
+      <tr>
+        {columns.map((column) => (
+          <th
+            key={column.key}
+            scope="col"
+            className={cn(
+              'border-b border-edge pb-1.5 pe-2 typography-micro font-medium text-muted-foreground last:pe-0',
+              column.widthClass,
+              column.align === 'end' ? 'text-end' : 'text-start',
+              column.hideInNarrowPane && 'hidden @xl:table-cell',
+            )}
+          >
+            {column.label}
+          </th>
+        ))}
+      </tr>
+    </thead>
+    <tbody className="[&>tr:last-child>td]:border-b-0">{children}</tbody>
+  </table>
+);
+
 interface ProjectTrustNoticeProps {
   directory: string | null;
   title: string;

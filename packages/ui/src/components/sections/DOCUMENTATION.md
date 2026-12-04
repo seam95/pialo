@@ -4,6 +4,11 @@ Most Settings pages have their own directory. `shared/` holds the page chrome
 and controls every page is built from. Page implementations render inside
 `SettingsPageLayout` and use `SettingsSection` for grouped rows.
 
+`shared/CapabilityWorkbench.tsx` owns the browse toolbar, the group header, and
+`CapabilityTable`, a run of same-shaped entities read down aligned columns. A
+column layout earns its place when two or more values per entity are worth
+comparing across the run; a single value worth a glance stays a card grid.
+
 `lib/settings/metadata.ts` owns page slugs, sidebar groups, keywords and
 runtime availability. `providers`, `behavior`, `agents`, `skills.installed`,
 `mcp` and `plugins` are in the `host` group. The group drives the Settings
@@ -42,11 +47,19 @@ login flow, and the project capability tab renders the same workbench with
 the project directory. The workbench subscribes to `mcp.status` pushes only
 for its own directory, reloads on `catalog.changed` for the global scope or
 its own directory, and reloads on reconnect. Rows group under User
-(`~/.pi/agent/mcp.json`) and Project (`<directory>/.pi/mcp.json`) and show
-state, transport, exposure and source. The states are `connected`,
-`connecting`, `needs-auth`, `disabled` and `failed`. A row
-shows approved tool names, a warning when an env or header value is a
-command, and the per-file `configErrors` appear above the list. A row whose
+(`~/.pi/agent/mcp.json`) and Project (`<directory>/.pi/mcp.json`).
+
+Each group is a `CapabilityTable`: name with a state dot, the command or URL the
+entry starts, the approved tool count, and the switch. The command stays visible
+because it is what tells two servers apart and what a person checks before
+toggling one; transport, exposure, the config path, approved tool names and the
+test result sit under the row that its name button expands. The group header
+already carries the config path, so a row does not repeat it.
+
+The states are `connected`, `connecting`, `needs-auth`, `disabled` and `failed`.
+Only a state other than `connected` adds its label beside the dot. A row shows a
+warning when an env or header value is a command, and the per-file `configErrors`
+appear above the list. A row whose
 server is off in the global scope says so and disables its switch; the row
 offers the global MCP page. A host snapshot without `globalEnabled` shows the
 host-version note and keeps project switches disabled.

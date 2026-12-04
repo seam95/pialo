@@ -23,17 +23,15 @@ import {
   CapabilityEmptyState,
   CapabilityGroupHeader,
   CapabilityRefreshButton,
+  CapabilityTable,
   CapabilityToolbar,
+  CAPABILITY_TABLE_CELL_CLASS,
   ProjectTrustNotice,
   type CapabilityFilterOption,
+  type CapabilityTableColumn,
 } from '@/components/sections/shared/CapabilityWorkbench';
 import { matchesCapabilityQuery } from '@/components/sections/shared/capabilityQuery';
 import { openGlobalCapabilitySettings, openProjectTrustSettings } from '@/components/sections/shared/capabilityTrustNavigation';
-import {
-  SettingsCardChip,
-  SettingsCardPill,
-  type SettingsCardTone,
-} from '@/components/sections/shared/SettingsCards';
 import { SettingsPageLayout } from '@/components/sections/shared/SettingsPageLayout';
 import { SettingsSection } from '@/components/sections/shared/SettingsSection';
 import { ProviderLoginDialog } from '@/components/sections/shared/ProviderLoginDialog';
@@ -48,13 +46,13 @@ import { serverConfigOf } from './mcpServerDraft';
 
 type ScopeFilter = 'all' | 'user' | 'project';
 
-const STATE_TONE = {
-  connected: 'success',
-  connecting: 'neutral',
-  disabled: 'neutral',
-  failed: 'error',
-  'needs-auth': 'warning',
-} satisfies Record<McpServerView['state'], SettingsCardTone>;
+const STATE_DOT_CLASS = {
+  connected: 'bg-[var(--status-success)]',
+  connecting: 'bg-muted-foreground/50',
+  disabled: 'bg-muted-foreground/30',
+  failed: 'bg-[var(--status-error)]',
+  'needs-auth': 'bg-[var(--status-warning)]',
+} satisfies Record<McpServerView['state'], string>;
 
 const STATE_LABEL_KEY = {
   connected: 'settings.mcp.workbench.state.connected',
@@ -89,6 +87,7 @@ export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory
   const [tests, setTests] = React.useState<Record<string, McpTestServerResult>>({});
   const [testing, setTesting] = React.useState<string | null>(null);
   const [reloading, setReloading] = React.useState(false);
+  const [expandedKey, setExpandedKey] = React.useState<string | null>(null);
   const editorSeq = React.useRef(0);
 
   const servers = actions.status?.servers ?? [];
@@ -187,132 +186,217 @@ export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory
     }
   };
 
+  const serverColumns: CapabilityTableColumn[] = [
+    { key: 'name', label: t('settings.mcp.workbench.column.name'), widthClass: 'w-[7.5rem] @xl:w-[9rem]' },
+    { key: 'command', label: t('settings.mcp.workbench.column.command') },
+    {
+      key: 'tools',
+      label: t('settings.mcp.workbench.column.tools'),
+      widthClass: 'w-[3.5rem]',
+      align: 'end',
+      hideInNarrowPane: true,
+    },
+    {
+      key: 'enabled',
+      label: t('settings.mcp.workbench.column.enabled'),
+      widthClass: 'w-[7rem] @xl:w-[8.5rem]',
+      align: 'end',
+    },
+  ];
+
   const renderServer = (server: McpServerView) => {
     const key = `${server.scope}:${server.name}`;
     const test = tests[key];
     const hostUnknown = directory !== null && server.globalEnabled === undefined;
     const globallyLocked = directory !== null && server.globalEnabled === false;
+    const expanded = expandedKey === key;
+    const approvedTools = server.grantedTools?.length ?? 0;
     return (
-      <div key={`${server.scope}:${server.name}`} className="tr-tile rounded-lg px-3.5 py-3">
-        <div className="flex flex-col gap-3 @xl:flex-row @xl:items-center @xl:justify-between">
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="typography-ui-label font-medium text-foreground">{server.name}</span>
-              <SettingsCardPill tone={STATE_TONE[server.state]}>
-                {t(STATE_LABEL_KEY[server.state])}
-              </SettingsCardPill>
-              {globallyLocked ? (
-                <SettingsCardPill tone="warning">{t('settings.capability.globalDisabled')}</SettingsCardPill>
+      <React.Fragment key={key}>
+        <tr className="hover:bg-interactive-hover">
+          <td className={cn(CAPABILITY_TABLE_CELL_CLASS, 'w-[7.5rem] @xl:w-[9rem]')}>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+              <span
+                role="img"
+                aria-label={t(STATE_LABEL_KEY[server.state])}
+                className={cn('size-1.5 shrink-0 rounded-full', STATE_DOT_CLASS[server.state])}
+              />
+              <button
+                type="button"
+                aria-expanded={expanded}
+                onClick={() => setExpandedKey(expanded ? null : key)}
+                className="min-w-0 truncate text-start typography-ui-label font-medium text-foreground"
+              >
+                {server.name}
+              </button>
+              {server.state !== 'connected' ? (
+                <span className="typography-micro text-muted-foreground">{t(STATE_LABEL_KEY[server.state])}</span>
               ) : null}
-              <SettingsCardChip>{server.transport}</SettingsCardChip>
-              {server.exposure ? <SettingsCardChip>{server.exposure}</SettingsCardChip> : null}
+              {globallyLocked ? (
+                <>
+                  <span className="typography-micro text-[var(--status-warning)]">
+                    {t('settings.capability.globalDisabled')}
+                  </span>
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    className="h-auto px-0 typography-micro text-muted-foreground hover:text-foreground"
+                    onClick={() => openGlobalCapabilitySettings('mcp')}
+                  >
+                    {t('settings.capability.globalSettings')}
+                  </Button>
+                </>
+              ) : null}
+              {hostUnknown ? (
+                <span className="typography-micro text-[var(--status-warning)]">
+                  {t('settings.mcp.workbench.hostTooOld')}
+                </span>
+              ) : null}
             </div>
-            <p dir="ltr" className="typography-micro break-all font-mono text-muted-foreground">{server.source}</p>
-            {server.detail ? <p className="typography-meta text-muted-foreground">{server.detail}</p> : null}
-            {server.hasValueCommands ? (
-              <p className="typography-meta text-[var(--status-warning)]">{t('settings.mcp.workbench.valueCommands')}</p>
-            ) : null}
-            {server.grantedTools && server.grantedTools.length > 0 ? (
-              <p dir="ltr" className="typography-meta text-muted-foreground">
-                {t('settings.mcp.workbench.grantedTools', { tools: server.grantedTools.join(', ') })}
-              </p>
-            ) : null}
-            {hostUnknown ? (
-              <p className="typography-meta text-[var(--status-warning)]">{t('settings.mcp.workbench.hostTooOld')}</p>
-            ) : null}
-          </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-1.5 @xl:justify-end">
-            {server.state === 'needs-auth' ? (
-              <Button size="sm" variant="outline" onClick={() => void actions.signIn(server.name)}>
-                {t('settings.mcp.workbench.actions.signIn')}
-              </Button>
-            ) : null}
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={testing === key}
-              onClick={() => void testServer(server)}
+          </td>
+          <td className={CAPABILITY_TABLE_CELL_CLASS}>
+            <code
+              dir="ltr"
+              title={server.target}
+              className="block truncate font-mono typography-micro text-muted-foreground"
             >
-              {testing === key ? t('settings.mcp.workbench.test.running') : t('settings.mcp.workbench.actions.test')}
-            </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
+              {server.target}
+            </code>
+            {test && !test.ok ? (
+              <span
+                dir="ltr"
+                title={test.error ?? test.status}
+                className="block truncate font-mono typography-micro text-[var(--status-error)]"
+              >
+                {test.error ?? test.status}
+              </span>
+            ) : null}
+          </td>
+          <td className={cn(CAPABILITY_TABLE_CELL_CLASS, 'hidden w-[3.5rem] text-end @xl:table-cell')}>
+            <span className="tabular-nums text-muted-foreground">{approvedTools > 0 ? approvedTools : '—'}</span>
+          </td>
+          <td className={cn(CAPABILITY_TABLE_CELL_CLASS, 'w-[7rem] text-end @xl:w-[8.5rem]')}>
+            <div className="flex items-center justify-end gap-1.5">
+              {server.state === 'needs-auth' ? (
+                <Button size="sm" variant="outline" onClick={() => void actions.signIn(server.name)}>
+                  {t('settings.mcp.workbench.actions.signIn')}
+                </Button>
+              ) : null}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="w-7 px-0"
+                    aria-label={t('settings.mcp.workbench.actions.more', { name: server.name })}
+                  >
+                    <Icon name="more" className="size-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={() => openEdit(server)}>
+                    {t('settings.mcp.workbench.actions.edit')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => void openLog(server.name)}>
+                    {t('settings.mcp.workbench.actions.viewLog')}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  {directory ? (
+                    <DropdownMenuItem onSelect={() => void actions.revoke(server.name)}>
+                      {t('settings.mcp.workbench.actions.revoke')}
+                    </DropdownMenuItem>
+                  ) : null}
+                  {directory ? (
+                    <DropdownMenuItem onSelect={() => void actions.signOut(server.name)}>
+                      {t('settings.mcp.workbench.actions.signOut')}
+                    </DropdownMenuItem>
+                  ) : null}
+                  <DropdownMenuItem variant="destructive" onSelect={() => void remove(server)}>
+                    {t('settings.mcp.workbench.actions.delete')}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <Switch
+                size="sm"
+                checked={server.enabled}
+                disabled={globallyLocked || hostUnknown}
+                aria-label={t('settings.mcp.workbench.enableAria', { name: server.name })}
+                onCheckedChange={(checked: boolean) => void actions.setEnabled(server.name, checked)}
+              />
+            </div>
+          </td>
+        </tr>
+        {expanded ? (
+          <tr>
+            <td colSpan={4} className="border-b border-edge-muted pb-3 pe-0">
+              <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 py-1">
+                <div className="min-w-0 space-y-0.5 typography-micro">
+                  <p className="flex gap-2">
+                    <span className="w-16 shrink-0 text-muted-foreground">
+                      {t('settings.mcp.workbench.detail.transport')}
+                    </span>
+                    <span className="min-w-0 text-foreground">
+                      {server.transport}
+                      {server.exposure ? ` · ${server.exposure}` : ''}
+                    </span>
+                  </p>
+                  <p className="flex gap-2">
+                    <span className="w-16 shrink-0 text-muted-foreground">
+                      {t('settings.mcp.workbench.detail.source')}
+                    </span>
+                    <code dir="ltr" className="min-w-0 break-all font-mono text-foreground">{server.source}</code>
+                  </p>
+                  {approvedTools > 0 ? (
+                    <p dir="ltr" className="text-muted-foreground">
+                      {t('settings.mcp.workbench.grantedTools', { tools: server.grantedTools?.join(', ') ?? '' })}
+                    </p>
+                  ) : null}
+                  {server.detail ? <p className="text-muted-foreground">{server.detail}</p> : null}
+                  {server.hasValueCommands ? (
+                    <p className="text-[var(--status-warning)]">{t('settings.mcp.workbench.valueCommands')}</p>
+                  ) : null}
+                </div>
                 <Button
                   size="sm"
-                  variant="ghost"
-                  className="w-7 px-0"
-                  aria-label={t('settings.mcp.workbench.actions.more', { name: server.name })}
+                  variant="outline"
+                  disabled={testing === key}
+                  onClick={() => void testServer(server)}
                 >
-                  <Icon name="more" className="size-4" />
+                  {testing === key ? t('settings.mcp.workbench.test.running') : t('settings.mcp.workbench.actions.test')}
                 </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={() => openEdit(server)}>
-                  {t('settings.mcp.workbench.actions.edit')}
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => void openLog(server.name)}>
-                  {t('settings.mcp.workbench.actions.viewLog')}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                {directory ? (
-                  <DropdownMenuItem onSelect={() => void actions.revoke(server.name)}>
-                    {t('settings.mcp.workbench.actions.revoke')}
-                  </DropdownMenuItem>
-                ) : null}
-                {directory ? (
-                  <DropdownMenuItem onSelect={() => void actions.signOut(server.name)}>
-                    {t('settings.mcp.workbench.actions.signOut')}
-                  </DropdownMenuItem>
-                ) : null}
-                <DropdownMenuItem variant="destructive" onSelect={() => void remove(server)}>
-                  {t('settings.mcp.workbench.actions.delete')}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            <Switch
-              size="sm"
-              checked={server.enabled}
-              disabled={globallyLocked || hostUnknown}
-              aria-label={t('settings.mcp.workbench.enableAria', { name: server.name })}
-              onCheckedChange={(checked: boolean) => void actions.setEnabled(server.name, checked)}
-            />
-            {globallyLocked ? (
-              <Button size="sm" variant="ghost" onClick={() => openGlobalCapabilitySettings('mcp')}>
-                {t('settings.capability.globalSettings')}
-              </Button>
-            ) : null}
-          </div>
-        </div>
-        {test ? (
-          <div className="mt-3 space-y-1 border-t border-edge-muted pt-2.5">
-            <p className={cn(
-              'typography-meta',
-              test.ok ? 'text-[var(--status-success)]' : 'text-[var(--status-error)]',
-            )}>
-              {test.ok
-                ? (test.toolCount > 0
-                  ? t('settings.mcp.workbench.test.ok', { count: test.toolCount })
-                  : t('settings.mcp.workbench.test.empty'))
-                : t('settings.mcp.workbench.test.failed', { status: test.status, error: test.error ?? '' })}
-            </p>
-            {test.tools.length > 0 ? (
-              <details>
-                <summary className="cursor-pointer typography-meta text-muted-foreground">
-                  {t('settings.mcp.workbench.test.tools')}
-                </summary>
-                <ul dir="ltr" className="mt-1 space-y-0.5">
-                  {test.tools.slice(0, 24).map((tool) => (
-                    <li key={tool} className="typography-code text-muted-foreground">{tool}</li>
-                  ))}
-                </ul>
-              </details>
-            ) : null}
-          </div>
+              </div>
+              {test ? (
+                <div className="mt-1 space-y-1 border-t border-edge-muted pt-2">
+                  <p className={cn(
+                    'typography-micro',
+                    test.ok ? 'text-[var(--status-success)]' : 'text-[var(--status-error)]',
+                  )}>
+                    {test.ok
+                      ? (test.toolCount > 0
+                        ? t('settings.mcp.workbench.test.ok', { count: test.toolCount })
+                        : t('settings.mcp.workbench.test.empty'))
+                      : t('settings.mcp.workbench.test.failed', { status: test.status, error: test.error ?? '' })}
+                  </p>
+                  {test.tools.length > 0 ? (
+                    <details>
+                      <summary className="cursor-pointer typography-micro text-muted-foreground">
+                        {t('settings.mcp.workbench.test.tools')}
+                      </summary>
+                      <ul dir="ltr" className="mt-1 space-y-0.5">
+                        {test.tools.slice(0, 24).map((tool) => (
+                          <li key={tool} className="typography-code text-muted-foreground">{tool}</li>
+                        ))}
+                      </ul>
+                    </details>
+                  ) : null}
+                </div>
+              ) : null}
+            </td>
+          </tr>
         ) : null}
-      </div>
+      </React.Fragment>
     );
   };
-
   return (
     <>
       <CapabilityToolbar
@@ -407,8 +491,7 @@ export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory
                   path="~/.pi/agent/mcp.json"
                   count={userServers.length}
                 />
-                <div className="space-y-2">{userServers.map(renderServer)}</div>
-              </div>
+                <CapabilityTable columns={serverColumns}>{userServers.map(renderServer)}</CapabilityTable>              </div>
             ) : null}
             {projectServers.length > 0 ? (
               <div className="space-y-2.5">
@@ -417,7 +500,7 @@ export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory
                   path={directory ? `${directory}/.pi/mcp.json` : undefined}
                   count={projectServers.length}
                 />
-                <div className="space-y-2">{projectServers.map(renderServer)}</div>
+                <CapabilityTable columns={serverColumns}>{projectServers.map(renderServer)}</CapabilityTable>
               </div>
             ) : null}
           </div>

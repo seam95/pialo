@@ -917,6 +917,8 @@ describe('McpSettingsPage', () => {
     await settle();
 
     expect(Array.from(container.querySelectorAll('button')).some((entry) => entry.textContent?.trim() === 'Approve')).toBe(false);
+    await act(async () => { button(container, 'user-server').click(); });
+    await settle();
     await act(async () => { button(container, 'Test').click(); });
     await settle();
 
