@@ -255,6 +255,10 @@ Dragging applies translation only so tabs retain their width over differently si
 
 Content-sized parents need intrinsic strip width because a container query cannot derive usable width from a parent that depends on its children. Scrolling strips do not shrink their tabs, folder-qualified labels remain uncapped, and active tabs clear edge fades where possible; oversized tabs keep nearest scrolling and the first and last tabs reach the track ends. Close buttons clear inherited native titles so custom tooltips do not appear beside browser titles.
 
+### Why the active tab pill carries no track or border
+
+The tab strip paints only the chosen tab, as a soft `interactive.selection` fill with no track fill, hairline or shadow. The same settings column also holds `SettingsChipGroup`, a form-level choice in a recessed `tr-recessed` track with a raised selected chip; giving page tabs the same chrome made the two read as one control, and inside a tile or a nested panel the track and its raised block added a second box around a row of words.
+
 ### Why tooltip state stays local and respects dismissal
 
 Repeated-row tooltips keep state in the tooltip leaf so hovering never renders the entire row, and delegated tooltips stay dismissed after a press or scroll until the pointer leaves so they cannot cover a newly opened menu. Dragging and touch do not start hover, grouped tooltip moves skip a second wait and entry animation, and a caller-cancelled state change leaves the tooltip unchanged.

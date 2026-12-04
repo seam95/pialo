@@ -163,7 +163,6 @@ export const SortableTabsStrip: React.FC<SortableTabsStripProps> = ({
   const useUnderlineIndicator = isDefaultVariant;
   const usesIndicator = usesActivePillIndicator || useUnderlineIndicator;
   const useIntrinsicPillSizing = isActivePillVariant && isScrollable;
-  const showPillTrackBackground = usesActivePillIndicator;
   const shouldAnimateActivePill = animateActivePill ?? usesActivePillIndicator;
   const reorderEnabled = typeof onReorder === 'function';
   const Wrapper = reorderEnabled ? SortableTabWrapper : StaticTabWrapper;
@@ -453,7 +452,6 @@ export const SortableTabsStrip: React.FC<SortableTabsStripProps> = ({
           usesActivePillIndicator && 'pill-tabs__track',
           usesActivePillIndicator && (activePillInsetClassName ?? 'gap-0.5 py-0.5'),
           useUnderlineIndicator && 'items-center overflow-y-hidden',
-          showPillTrackBackground && 'tr-recessed rounded-lg bg-[color-mix(in_srgb,var(--foreground)_4%,transparent)] p-0.5 gap-0.5',
           isScrollable
             ? 'overflow-x-auto scrollbar-none'
             : 'overflow-x-hidden',
@@ -466,7 +464,7 @@ export const SortableTabsStrip: React.FC<SortableTabsStripProps> = ({
           <div
             className={cn(
               // oxlint-disable-next-line pialo/no-physical-sides -- positioned from offsetLeft, which is physical in either direction
-              'tr-raised pointer-events-none absolute left-0 top-0 z-0 rounded-sm bg-[var(--surface-elevated)]',
+              'pointer-events-none absolute left-0 top-0 z-0 rounded-sm bg-interactive-selection',
               shouldAnimateActivePill && pillTransitionEnabled
                 && (nonCompositedIndicator ? 'pill-tabs__indicator--is-animated-layout' : 'pill-tabs__indicator--is-animated')
             )}
