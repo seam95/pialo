@@ -25,7 +25,7 @@ import {
   isValidMcpServerName,
   type ServerDraft,
 } from './mcpServerDraft';
-import { formatMcpJsonText, hasProjectBlockedCredentials, mcpJsonTextOf, parseMcpJson, type McpJsonCandidate } from './mcpImportJson';
+import { formatMcpJsonText, mcpJsonTextOf, parseMcpJson, type McpJsonCandidate } from './mcpImportJson';
 
 interface McpServerEditorDialogProps {
   open: boolean;
@@ -106,10 +106,9 @@ export const McpServerEditorDialog: React.FC<McpServerEditorDialogProps> = ({
   const name = draft.name.trim();
   const nameValid = isValidMcpServerName(name);
   const formBase = jsonBase ?? (mode === 'edit' && rawConfig ? rawConfig : undefined);
-  const formProjectBlocked = draft.scope === 'project' && hasProjectBlockedCredentials(configOf(draft, formBase));
   const overrideOnly = mode === 'edit' && draft.scope === 'project' && rawConfig != null && !hasServerTransport(rawConfig);
   const transportValid = overrideOnly || (draft.transport === 'http' ? draft.url.trim().length > 0 : draft.command.trim().length > 0);
-  const canSaveForm = !loading && !saving && nameValid && transportValid && !formProjectBlocked;
+  const canSaveForm = !loading && !saving && nameValid && transportValid;
 
   const jsonNamesValid = jsonCandidates.length > 0 && jsonCandidates.every((candidate) => isValidMcpServerName(candidate.name));
   const jsonConfigsValid = jsonCandidates.length > 0 && jsonCandidates.every((candidate) => Object.keys(candidate.config).length > 0);
@@ -118,7 +117,6 @@ export const McpServerEditorDialog: React.FC<McpServerEditorDialogProps> = ({
   ));
   const jsonEditSingle = mode === 'create' || jsonCandidates.length <= 1;
   const jsonEditNameMatches = mode === 'create' || jsonCandidates.every((candidate) => candidate.needsName || candidate.name === server?.name);
-  const jsonProjectBlocked = draft.scope === 'project' && jsonCandidates.some((candidate) => hasProjectBlockedCredentials(candidate.config));
   const canSaveJson = !loading
     && !saving
     && parsed.error === null
@@ -126,8 +124,7 @@ export const McpServerEditorDialog: React.FC<McpServerEditorDialogProps> = ({
     && jsonConfigsValid
     && jsonTransportsValid
     && jsonEditSingle
-    && jsonEditNameMatches
-    && !jsonProjectBlocked;
+    && jsonEditNameMatches;
   const canSave = view === 'json' ? canSaveJson : canSaveForm;
   const canReturnToForm = view === 'form' || (
     parsed.error === null
@@ -270,8 +267,6 @@ export const McpServerEditorDialog: React.FC<McpServerEditorDialogProps> = ({
             <div className="flex flex-wrap items-start gap-4">
               <SettingsStackedField
                 label={t('settings.mcp.workbench.editor.scope')}
-                description={!directory ? t('settings.mcp.workbench.editor.projectUnavailable') : undefined}
-                descriptionPlacement="after"
                 className="min-w-[12rem]"
                 controlClassName="max-w-none"
               >
@@ -376,13 +371,13 @@ export const McpServerEditorDialog: React.FC<McpServerEditorDialogProps> = ({
                     </SettingsStackedField>
                     <SettingsStackedField
                       label={t('settings.mcp.workbench.editor.environment')}
-                      description={t('settings.mcp.workbench.editor.keyValueHint')}
                       controlClassName="max-w-none"
                     >
                       <Textarea
                         id="mcp-env"
                         rows={3}
                         dir="ltr"
+                        placeholder={t('settings.mcp.workbench.editor.keyValuePlaceholder')}
                         aria-label={t('settings.mcp.workbench.editor.environment')}
                         value={draft.env}
                         onChange={(event) => setDraft((current) => ({ ...current, env: event.target.value }))}
@@ -400,13 +395,13 @@ export const McpServerEditorDialog: React.FC<McpServerEditorDialogProps> = ({
                     </SettingsStackedField>
                     <SettingsStackedField
                       label={t('settings.mcp.workbench.editor.headers')}
-                      description={t('settings.mcp.workbench.editor.keyValueHint')}
                       controlClassName="max-w-none"
                     >
                       <Textarea
                         id="mcp-headers"
                         rows={3}
                         dir="ltr"
+                        placeholder={t('settings.mcp.workbench.editor.keyValuePlaceholder')}
                         aria-label={t('settings.mcp.workbench.editor.headers')}
                         value={draft.headers}
                         onChange={(event) => setDraft((current) => ({ ...current, headers: event.target.value }))}
@@ -415,11 +410,6 @@ export const McpServerEditorDialog: React.FC<McpServerEditorDialogProps> = ({
                     </SettingsStackedField>
                   </>
                 )}
-                {formProjectBlocked ? (
-                  <p className="typography-meta text-[var(--status-error)]">
-                    {t('settings.mcp.workbench.editor.json.projectCredentials')}
-                  </p>
-                ) : null}
               </>
             ) : (
               <>
@@ -455,7 +445,6 @@ export const McpServerEditorDialog: React.FC<McpServerEditorDialogProps> = ({
 
                 <SettingsStackedField
                   label={t('settings.mcp.workbench.editor.json.label')}
-                  description={t('settings.mcp.import.json.placeholder')}
                   controlClassName="max-w-none flex-col items-stretch"
                 >
                   <Textarea
@@ -529,11 +518,6 @@ export const McpServerEditorDialog: React.FC<McpServerEditorDialogProps> = ({
                 {jsonEditNameMismatch && server ? (
                   <p className="typography-meta text-[var(--status-error)]">
                     {t('settings.mcp.workbench.editor.json.editNameMismatch', { name: server.name })}
-                  </p>
-                ) : null}
-                {jsonProjectBlocked ? (
-                  <p className="typography-meta text-[var(--status-error)]">
-                    {t('settings.mcp.workbench.editor.json.projectCredentials')}
                   </p>
                 ) : null}
 

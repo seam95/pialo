@@ -22,8 +22,8 @@ const isRecord = (value: WireJson): value is Record<string, WireJson> => (
 
 const isString = (value: WireJson): value is string => Object.prototype.toString.call(value) === '[object String]';
 
-const isServerConfig = (value: Record<string, WireJson>): boolean => (
-  isString(value.command) || Array.isArray(value.command) || isString(value.url)
+const isServerConfig = (value: WireJson): value is Record<string, WireJson> => (
+  isRecord(value) && (isString(value.command) || Array.isArray(value.command) || isString(value.url))
 );
 
 const isEnvValue = (value: string): boolean => ENV_VALUE.test(value.trim()) || AUTH_ENV_VALUE.test(value.trim());
@@ -33,22 +33,6 @@ const isPlainSecret = (key: string, value: string): boolean => {
   if (trimmed.length === 0 || isEnvValue(trimmed)) return false;
   return CREDENTIAL_KEY.test(key) || AUTH_SCHEME.test(trimmed);
 };
-
-export function hasProjectBlockedCredentials(config: Record<string, WireJson>): boolean {
-  if (config.auth !== undefined) return true;
-  const oauth = config.oauth;
-  if (isRecord(oauth) && isString(oauth.clientSecret) && isPlainSecret('clientSecret', oauth.clientSecret)) {
-    return true;
-  }
-  for (const key of ['env', 'headers'] as const) {
-    const record = config[key];
-    if (!isRecord(record)) continue;
-    for (const [entryKey, value] of Object.entries(record)) {
-      if (isString(value) && isPlainSecret(entryKey, value)) return true;
-    }
-  }
-  return false;
-}
 
 function normalizeEntry(name: string, raw: Record<string, WireJson>): McpJsonCandidate {
   const config: Record<string, WireJson> = { ...raw };
@@ -116,7 +100,7 @@ export function parseMcpJson(text: string): McpJsonCandidate[] {
   }
   if (entries === null && isServerConfig(parsed)) {
     const name = isString(parsed.name) ? parsed.name.trim() : '';
-    const config: Record<string, WireJson> = { ...parsed };
+    const config = { ...parsed };
     delete config.name;
     entries = { [name]: config };
   }

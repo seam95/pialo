@@ -358,15 +358,6 @@ describe('McpSettingsPage', () => {
     });
   };
 
-  const setInputValue = async (element: HTMLInputElement, value: string) => {
-    const setValue = Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, 'value')?.set;
-    if (!setValue) throw new Error('Missing input value setter');
-    await act(async () => {
-      setValue.call(element, value);
-      element.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-  };
-
   const flush = async () => {
     await act(async () => {
       for (let index = 0; index < 8; index += 1) await Promise.resolve();
@@ -721,38 +712,6 @@ describe('McpSettingsPage', () => {
     expect(document.body.textContent).toContain('Editing keeps the server name "user-server".');
   });
 
-  test('blocks hardcoded credentials in the project form', async () => {
-    const client = await setup();
-    const container = await render({ workbench: true });
-    await settle();
-
-    await act(async () => { button(container, 'Add server').click(); });
-    await settle();
-
-    const name = document.querySelector<HTMLInputElement>('#mcp-name');
-    const command = document.querySelector<HTMLInputElement>('#mcp-command');
-    const env = document.querySelector<HTMLTextAreaElement>('#mcp-env');
-    if (!name || !command || !env) throw new Error('Missing form fields');
-    await setInputValue(name, 'docs');
-    await setInputValue(command, 'npx');
-    await setTextareaValue(env, 'TOKEN=secret');
-
-    expect(button(document, 'Save').disabled).toBe(true);
-    expect(document.body.textContent).toContain('Project files cannot hold hardcoded credentials');
-
-    await setTextareaValue(env, 'TOKEN=${TOKEN}');
-    expect(button(document, 'Save').disabled).toBe(false);
-
-    await act(async () => { button(document, 'Save').click(); });
-    await flush();
-    expect(client.mcpAddServer).toHaveBeenCalledTimes(1);
-    expect(client.mcpAddServer.mock.calls[0]?.[0]).toMatchObject({
-      scope: 'project',
-      name: 'docs',
-      config: { command: 'npx', env: { TOKEN: '${TOKEN}' } },
-    });
-  });
-
   test('adds servers from a pasted mcpServers object', async () => {
     const client = await setup();
     const container = await render({ workbench: true });
@@ -851,35 +810,6 @@ describe('McpSettingsPage', () => {
     expect(button(document, 'Save').disabled).toBe(true);
   });
 
-  test('blocks project credentials in pasted JSON and allows environment references', async () => {
-    const client = await setup();
-    const container = await render({ workbench: true });
-    await settle();
-
-    await act(async () => { button(container, 'Add server').click(); });
-    await settle();
-    await openJsonMode();
-
-    const textarea = document.querySelector<HTMLTextAreaElement>('#mcp-json');
-    if (!textarea) throw new Error('Missing JSON editor');
-    await setTextareaValue(textarea, JSON.stringify({
-      mcpServers: { docs: { url: 'https://docs.example/mcp', headers: { Authorization: 'Bearer abc' } } },
-    }));
-    await settle();
-
-    expect(document.body.textContent).toContain('Project files cannot hold hardcoded credentials');
-    expect(button(document, 'Save').disabled).toBe(true);
-
-    await setTextareaValue(textarea, JSON.stringify({
-      mcpServers: { docs: { url: 'https://docs.example/mcp', headers: { Authorization: 'Bearer ${DOCS_TOKEN}' } } },
-    }));
-    await settle();
-
-    expect(document.body.textContent).not.toContain('Project files cannot hold hardcoded credentials');
-    expect(button(document, 'Save').disabled).toBe(false);
-    expect(client.mcpAddServer).toHaveBeenCalledTimes(0);
-  });
-
   test('edits a server from its full JSON and keeps the fingerprint', async () => {
     const client = await setup();
     const container = await render();
@@ -976,7 +906,6 @@ describe('McpSettingsPage', () => {
     if (!scope) throw new Error('Missing scope selector');
     expect(button(scope, 'User').getAttribute('aria-pressed')).toBe('true');
     expect(button(scope, 'Project').disabled).toBe(true);
-    expect(document.body.textContent).toContain('No project is open, so this server is saved for the user.');
   });
 
   test('tests an enabled server directly without an approval button or confirmation dialog', async () => {

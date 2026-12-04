@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { formatMcpJsonText, hasProjectBlockedCredentials, mcpJsonTextOf, parseMcpJson } from '../mcpImportJson';
+import { formatMcpJsonText, mcpJsonTextOf, parseMcpJson } from '../mcpImportJson';
 
 describe('MCP JSON import preview', () => {
   test('reads mcpServers, servers and a bare map', () => {
@@ -71,17 +71,6 @@ describe('MCP JSON import preview', () => {
     expect(() => parseMcpJson('{')).toThrow();
     expect(() => parseMcpJson('[]')).toThrow();
     expect(() => parseMcpJson('{}')).toThrow();
-  });
-
-  test('blocks project credentials in oauth and in plain header values', () => {
-    expect(hasProjectBlockedCredentials({ oauth: { clientSecret: 'abc' } })).toBe(true);
-    expect(hasProjectBlockedCredentials({ oauth: { clientSecret: '${SECRET}' } })).toBe(false);
-    expect(hasProjectBlockedCredentials({ headers: { 'X-Auth': 'Bearer $123' } })).toBe(true);
-    expect(hasProjectBlockedCredentials({ headers: { Authorization: 'Bearer ${TOKEN}' } })).toBe(false);
-    expect(hasProjectBlockedCredentials({ env: { API_KEY: '$$secret' } })).toBe(true);
-    expect(hasProjectBlockedCredentials({ env: { API_KEY: '${sk-live-123}' } })).toBe(true);
-    expect(hasProjectBlockedCredentials({ auth: {} })).toBe(true);
-    expect(hasProjectBlockedCredentials({ env: { TOKEN: '${TOKEN}' } })).toBe(false);
   });
 
   test('keeps an override-only entry for the editor', () => {
