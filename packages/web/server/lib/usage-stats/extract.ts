@@ -41,7 +41,7 @@ export interface ExtractedSessionUsage {
 export interface ExtractUsageOptions {
   kind: 'session' | 'subagent';
   ownerSessionId: string | null;
-  signal?: AbortSignal;
+  signal?: AbortSignal | undefined;
 }
 
 type JsonObject = { [key: string]: WireJson };

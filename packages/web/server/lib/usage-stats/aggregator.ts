@@ -14,7 +14,7 @@ import type { ExtractedSessionUsage, ToolEventRecord, UsageEventRecord } from '.
 export type { ExtractedSessionUsage, ToolEventRecord, UsageEventRecord } from './extract.js';
 
 export interface AggregateUsageOptions {
-  from?: number;
+  from?: number | undefined;
   to: number;
   timezone: string;
   tools: UsageStatsToolsMode;
