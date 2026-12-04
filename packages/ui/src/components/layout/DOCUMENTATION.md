@@ -466,3 +466,11 @@ A worktree Git reports as `missing` outranks any cached `ready` copy and replace
 the branch with the missing-folder warning: a stale branch beside a removed
 folder reads as a working checkout.
 
+### Why the rail shares the canvas and spaces its icons evenly
+
+The rail paints the canvas tone with no hairline on its inner edge, so the
+right side reads as one surface with a column of icons instead of a separate
+strip. Icons sit on a single 10px rhythm with no extra gap between surface
+groups. Groups still bound drag targets and keep their surfaces contiguous,
+but they no longer read as separate blocks: the extra gap made a short rail
+look scattered and the group boundaries were hard to see anyway.

@@ -116,7 +116,7 @@ const ContextPanelRailItem = React.memo(function ContextPanelRailItem({
             className={cn(
               'flex h-7 w-7 touch-none select-none items-center justify-center rounded-sm transition-colors',
               isActive
-                ? 'bg-[var(--surface-elevated)] text-foreground shadow-[inset_0_0_0_1px_var(--tr-edge)]'
+                ? 'bg-[var(--interactive-selection)] text-foreground'
                 : 'text-muted-foreground hover:bg-interactive-hover hover:text-foreground',
             )}
           >
@@ -371,18 +371,17 @@ export const ContextPanelRail: React.FC = () => {
     <nav
       ref={railRef}
       aria-label={t('contextRail.aria.rail')}
-      className="flex h-full w-11 flex-shrink-0 flex-col items-center gap-2 border-s border-edge-muted bg-sidebar pb-2"
+      className="flex h-full w-11 flex-shrink-0 flex-col items-center gap-2 bg-background pb-2"
     >
       <div className="relative flex min-h-0 w-full flex-1 flex-col">
       <ScrollShadow
-        surface="var(--sidebar)"
+        surface="var(--background)"
         size={RAIL_SCROLL_FADE_PX}
-        className="scrollbar-none flex min-h-0 w-full flex-1 flex-col items-center gap-2 overflow-y-auto overflow-x-hidden pt-2"
+        className="scrollbar-none flex min-h-0 w-full flex-1 flex-col items-center gap-2.5 overflow-y-auto overflow-x-hidden pt-2"
       >
       <DndContext sensors={sensors} collisionDetection={collisionDetection} onDragStart={handleDragStart} onDragCancel={handleDragCancel} onDragEnd={handleDragEnd}>
         {groups.map((group, groupIndex) => (
           <React.Fragment key={contextSurfaceGroup(group[0])}>
-          {groupIndex > 0 ? <div aria-hidden="true" className="h-1.5 shrink-0" /> : null}
           <SortableContext items={groupIds[groupIndex]} strategy={verticalListSortingStrategy}>
           {group.map((surface) => {
             orderNumber += 1;
@@ -422,7 +421,7 @@ export const ContextPanelRail: React.FC = () => {
         ))}
       </DndContext>
       </ScrollShadow>
-      <ScrollShadowBands surface="var(--sidebar)" size={RAIL_SCROLL_FADE_PX} />
+      <ScrollShadowBands surface="var(--background)" size={RAIL_SCROLL_FADE_PX} />
       </div>
       <Tooltip delayDuration={RAIL_TOOLTIP_DELAY_MS}>
         <TooltipTrigger asChild>
