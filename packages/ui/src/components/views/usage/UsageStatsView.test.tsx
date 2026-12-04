@@ -106,7 +106,7 @@ const flush = async (): Promise<void> => {
 };
 
 const buttonByText = (text: string): HTMLButtonElement | undefined =>
-  [...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === text);
+  [...host.querySelectorAll('button')].find((button) => button.textContent?.trim() === text);
 
 beforeEach(() => {
   useUsageStatsStore.getState().reset();
@@ -148,51 +148,56 @@ afterAll(async () => {
 
 describe('the usage stats view', () => {
   test('shows a spinner first and then the whole report', async () => {
-    let release: (response: Response) => void = () => {};
-    const pending = new Promise<Response>((resolve) => { release = resolve; });
-    globalThis.fetch = async () => pending;
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    useUsageStatsStore.getState().reset();
+    switchRuntimeEndpoint({ apiBaseUrl: 'https://runtime-loading.example', runtimeKey: 'runtime-loading' });
+    globalThis.fetch = async () => {
+      await gate;
+      return Response.json(buildStats());
+    };
     await render(<UsageStatsView />);
-    expect(document.body.textContent).toContain('Loading stats');
-    await act(async () => { release(Response.json(buildStats())); });
+    expect(host.textContent).toContain('Loading stats');
+    await act(async () => { release(); });
     await act(flush);
-    expect(document.body.textContent).toContain('Sessions');
-    expect(document.body.textContent).toContain('Subagents: 2');
-    expect(document.body.textContent).toContain('Token composition');
-    expect(document.body.textContent).toContain('Efficiency');
-    expect(document.body.textContent).toContain('Models');
-    expect(document.body.textContent).toContain('Tool calls');
+    expect(host.textContent).toContain('Sessions');
+    expect(host.textContent).toContain('Subagents: 2');
+    expect(host.textContent).toContain('Token composition');
+    expect(host.textContent).toContain('Efficiency');
+    expect(host.textContent).toContain('Models');
+    expect(host.textContent).toContain('Tool calls');
     expect(document.querySelectorAll('.tr-tile').length).toBeGreaterThanOrEqual(6);
   });
 
   test('hides the streak and the chart for today', async () => {
     await render(<UsageStatsView />);
     await act(flush);
-    expect(document.body.textContent).toContain('Active days');
-    expect(document.querySelector('[data-usage-activity]')).not.toBeNull();
+    expect(host.textContent).toContain('Active days');
+    expect(host.querySelector('[data-usage-activity]')).not.toBeNull();
 
     await act(async () => { buttonByText('Today')?.click(); });
     await act(flush);
-    expect(document.body.textContent).not.toContain('Active days');
-    expect(document.body.textContent).not.toContain('Longest streak');
-    expect(document.querySelector('[data-usage-activity]')).toBeNull();
+    expect(host.textContent).not.toContain('Active days');
+    expect(host.textContent).not.toContain('Longest streak');
+    expect(host.querySelector('[data-usage-activity]')).toBeNull();
   });
 
   test('moves the chart highlight with the keyboard and updates the tooltip', async () => {
     await render(<UsageStatsView />);
     await act(flush);
-    const bars = [...document.querySelectorAll<HTMLButtonElement>('[aria-label*="steps:"]')];
+    const bars = [...host.querySelectorAll<HTMLButtonElement>('[aria-label*="steps:"]')];
     expect(bars).toHaveLength(4);
     expect(bars[0]?.getAttribute('aria-label')).toContain('Jan 1');
     await act(async () => {
       bars[3]?.focus();
       bars[3]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
     });
-    const tooltip = document.querySelector('.tr-glass-tooltip');
+    const tooltip = host.querySelector('.tr-glass-tooltip');
     expect(tooltip?.textContent).toContain('Jan 1');
     await act(async () => {
       bars[0]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     });
-    expect(document.querySelector('.tr-glass-tooltip')?.textContent).toContain('Jan 2');
+    expect(host.querySelector('.tr-glass-tooltip')?.textContent).toContain('Jan 2');
   });
 
   test('filters by project and falls back to all projects when it disappears', async () => {
@@ -252,19 +257,19 @@ describe('the usage stats view', () => {
     });
     await render(<UsageStatsView />);
     await act(flush);
-    expect(document.body.textContent).toContain('Reasoning share—');
-    expect(document.body.textContent).toContain('Fixture Large');
+    expect(host.textContent).toContain('Reasoning share—');
+    expect(host.textContent).toContain('Fixture Large');
   });
 
   test('loads tool detail on request and keeps at most eight rows', async () => {
     await render(<UsageStatsView />);
     await act(flush);
-    expect(document.body.textContent).toContain('Show tool calls');
+    expect(host.textContent).toContain('Show tool calls');
     await act(async () => { buttonByText('Show tool calls')?.click(); });
     await act(flush);
-    expect(document.body.textContent).toContain('Success rate');
-    expect(document.body.textContent).toContain('tool-0');
-    expect(document.body.textContent).not.toContain('tool-8');
+    expect(host.textContent).toContain('Success rate');
+    expect(host.textContent).toContain('tool-0');
+    expect(host.textContent).not.toContain('tool-8');
     expect(calls).toBe(2);
   });
 
@@ -272,11 +277,11 @@ describe('the usage stats view', () => {
     await render(<UsageStatsView />);
     await act(flush);
     failRefresh = true;
-    const refresh = document.querySelector<HTMLButtonElement>('[aria-label="Refresh stats"]');
+    const refresh = host.querySelector<HTMLButtonElement>('[aria-label="Refresh stats"]');
     await act(async () => { refresh?.click(); });
     await act(flush);
-    expect(document.body.textContent).toContain('Sessions');
-    expect(document.body.textContent).toContain("Couldn't refresh");
+    expect(host.textContent).toContain('Sessions');
+    expect(host.textContent).toContain("Couldn't refresh");
 
     failRefresh = false;
     globalThis.fetch = async () => new Response('<html>Not Found</html>', { status: 404 });
@@ -285,7 +290,7 @@ describe('the usage stats view', () => {
     root = createRoot(host);
     await render(<UsageStatsView />);
     await act(flush);
-    expect(document.body.textContent).toContain("This host doesn't support stats");
+    expect(host.textContent).toContain("This host doesn't support stats");
     expect(buttonByText('Try again')).toBeUndefined();
   });
 
@@ -293,6 +298,6 @@ describe('the usage stats view', () => {
     responses = [buildStats({ prompts: 0, steps: 0, tokens: tokens({ total: 0 }), activity: [], activeDays: 0, streak: 0 })];
     await render(<UsageStatsView />);
     await act(flush);
-    expect(document.body.textContent).toContain('No activity in this period');
+    expect(host.textContent).toContain('No activity in this period');
   });
 });
