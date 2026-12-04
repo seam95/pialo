@@ -234,6 +234,18 @@ export type { WireError, WsErrorCode } from "./errors.js";
 export { isWsErrorCode, WS_ERROR_CODES } from "./errors.js";
 
 export type {
+  UsageActivityDay,
+  UsageModel,
+  UsageStats,
+  UsageStatsRequest,
+  UsageStatsToolsMode,
+  UsageTokens,
+  UsageToolTotals,
+  UsageTools,
+  UsageToolUsage,
+} from "./usageStats.js";
+
+export type {
   ConversationRootSummary,
   ConversationSearchGroupRequest,
   ConversationSearchHit,

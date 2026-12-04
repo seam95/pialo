@@ -40,7 +40,12 @@ import { createSubsessionsRuntime, type SubsessionsRuntime } from './subsessions
 import { createDelegationExtension } from './extensions/delegation.js';
 import { createSubsessionsExtension, startingSessionsPrompt, subsessionSystemPrompt } from './extensions/subsessions.js';
 import { DISMISS_TASK_TOOL, HAND_OFF_TO_SESSION_TOOL, START_SESSION_TOOL } from './subsessions-tools.js';
-import { captureSessionForkSnapshot, SUBSESSION_FORK_TOOL_RESULT, writeSessionForkSnapshot, type SessionForkSnapshot } from './session-fork-snapshot.js';
+import {
+  captureSessionForkSnapshot,
+  SUBSESSION_FORK_ENTRY_TYPE,
+  writeSubsessionForkSnapshot,
+  type SessionForkSnapshot,
+} from './session-fork-snapshot.js';
 import { isLinkedWorktreeDirectory, type SubagentWorktreePort } from './subagent-worktree.js';
 
 const provider = createFixtureProvider();
@@ -225,10 +230,7 @@ const modelRuntime = async (): Promise<ModelRuntime> => {
       applyForkSnapshot: async ({ sessionId, snapshot }) => {
         const session = sessions.get(sessionId);
         if (!session) return;
-        writeSessionForkSnapshot(session.sessionManager, snapshot, {
-          skipSessionInfo: true,
-          toolResultText: SUBSESSION_FORK_TOOL_RESULT,
-        });
+        writeSubsessionForkSnapshot(session.sessionManager, snapshot);
         session.refreshContext();
       },
       prompt: async (sessionId, text) => {
@@ -363,10 +365,7 @@ const createSession = async (input: {
   const settings = buildSessionSettings(input.directory, false, () => true);
   const manager = SessionManager.create(input.directory, undefined, { id: input.id });
   if (input.forkSnapshot) {
-    writeSessionForkSnapshot(manager, input.forkSnapshot, {
-      skipSessionInfo: true,
-      toolResultText: SUBSESSION_FORK_TOOL_RESULT,
-    });
+    writeSubsessionForkSnapshot(manager, input.forkSnapshot);
   }
   if (input.title) manager.appendSessionInfo(input.title);
   if (input.lineage) appendSessionLineage(manager, input.lineage);
@@ -624,6 +623,11 @@ describe('subsessions extension', () => {
     expect(copy?.getBranch().some((entry) => entry.type === 'custom' && entry.customType === 'pialo:delegation-config')).toBe(false);
     expect(copy?.getBranch().some((entry) => entry.type === 'custom' && entry.customType === SESSION_LINEAGE_ENTRY_TYPE)).toBe(true);
     expect(promoted.lineage?.startedBy).toBe('promoted');
+    const promotedBranch = copy?.getBranch() ?? [];
+    const boundaryIndex = promotedBranch.findIndex((entry) => entry.type === 'custom' && entry.customType === SUBSESSION_FORK_ENTRY_TYPE);
+    const lineageIndex = promotedBranch.findLastIndex((entry) => entry.type === 'custom' && entry.customType === SESSION_LINEAGE_ENTRY_TYPE);
+    expect(boundaryIndex).toBeGreaterThan(0);
+    expect(boundaryIndex).toBeLessThan(lineageIndex);
 
     trust.setResourceEnabled(SUBSESSIONS_PLUGIN_ID, 'global', null, false);
     await expect(promote()).resolves.toMatchObject({ sessionId: promoted.sessionId });
@@ -763,6 +767,11 @@ describe('subsessions extension', () => {
     expect(branchText).toContain('start the forked child');
     expect(branchText).toContain('Task (from the session that started this one):\\n\\nForked task');
     expect(branchText).not.toContain('Background:');
+    const branch = copy.getBranch();
+    const boundaryIndex = branch.findIndex((entry) => entry.type === 'custom' && entry.customType === SUBSESSION_FORK_ENTRY_TYPE);
+    const lastToolResult = branch.findLastIndex((entry) => entry.type === 'message' && entry.message.role === 'toolResult');
+    expect(boundaryIndex).toBeGreaterThan(lastToolResult);
+    expect(branch[boundaryIndex]).toMatchObject({ data: { version: 1, anchorId: expect.any(String) } });
   });
 
   test('context=fork from a plain checkout shares the directory and marks sharedCheckout', async () => {

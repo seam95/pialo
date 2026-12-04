@@ -12,7 +12,13 @@ import {
   displaySubagentTranscriptOf,
   writeSubagentFork,
 } from './subagent-fork.js';
-import { captureSessionForkSnapshot, writeSessionForkSnapshot } from './session-fork-snapshot.js';
+import {
+  SUBSESSION_FORK_ENTRY_TYPE,
+  appendSubsessionForkBoundary,
+  captureSessionForkSnapshot,
+  copySessionBranchEntries,
+  writeSessionForkSnapshot,
+} from './session-fork-snapshot.js';
 
 const tempDirs: string[] = [];
 
@@ -248,5 +254,26 @@ describe('branch-tip fork snapshots', () => {
     expect(text).toContain('root keep');
     expect(text).toContain('Summary of abandoned branch');
     expect(text).toContain('after summary');
+  });
+});
+
+describe('the visible subsession fork boundary', () => {
+  test('marks a fork point once and drops an inherited boundary on a second copy', () => {
+    const dir = tempDir();
+    const source = SessionManager.create(dir, dir);
+    source.appendMessage(user('inherited question', 1));
+    appendSubsessionForkBoundary(source);
+    source.appendMessage(user('new question', 2));
+
+    const boundary = source.getEntries().find((entry) => entry.type === 'custom' && entry.customType === SUBSESSION_FORK_ENTRY_TYPE);
+    expect(boundary).toMatchObject({ type: 'custom', customType: SUBSESSION_FORK_ENTRY_TYPE, data: { version: 1, anchorId: null } });
+
+    const copy = SessionManager.create(dir, dir);
+    copySessionBranchEntries(copy, source.getBranch());
+    const copied = copy.getEntries();
+    expect(copied.some((entry) => entry.type === 'custom' && entry.customType === SUBSESSION_FORK_ENTRY_TYPE)).toBe(false);
+    const text = JSON.stringify(copied);
+    expect(text).toContain('inherited question');
+    expect(text).toContain('new question');
   });
 });

@@ -5,7 +5,7 @@ import { SessionManager } from '@earendil-works/pi-coding-agent';
 import type { SessionLineage, SessionSummary, WireSubagentSummary } from '@pialo/contracts';
 
 import { PiHostError } from './errors.js';
-import { copySessionBranchEntries } from './session-fork-snapshot.js';
+import { appendSubsessionForkBoundary, copySessionBranchEntries } from './session-fork-snapshot.js';
 import { appendSessionLineage } from './session-lineage.js';
 import { repairDanglingToolCalls } from './session-repair.js';
 import {
@@ -82,6 +82,7 @@ function copyIntoSessionsDirectory(
       skipSessionInfo: false,
     });
     repairDanglingToolCalls(copy);
+    appendSubsessionForkBoundary(copy);
     appendSessionLineage(copy, lineage);
     const stagedFile = copy.getSessionFile();
     if (!stagedFile) throw new PiHostError('SESSION_NOT_FOUND', 'The converted session was not written.');

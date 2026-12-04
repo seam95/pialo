@@ -19,7 +19,8 @@ import { createSessionStateStore } from './session-state.js';
 import { buildSessionSettings } from './settings-view.js';
 import { createSessionTreeRuntime } from './session-tree.js';
 import type { SessionForkOptions } from './session-tree.js';
-import { hasAnySessionLineageHistory, lineageOfManager } from './session-lineage.js';
+import { SESSION_LINEAGE_ENTRY_TYPE, hasAnySessionLineageHistory, lineageOfManager } from './session-lineage.js';
+import { SUBSESSION_FORK_ENTRY_TYPE } from './session-fork-snapshot.js';
 import { createToolResponseRegistry } from './tool-responses.js';
 import { createWebUiRuntime } from './web-ui-context.js';
 import { createPiWsServer } from './ws-server.js';
@@ -270,6 +271,12 @@ describe('session tree runtime', () => {
     const forked = await forkOk(tree, summary.sessionId, assistantId, {});
     expect(forked.sessionId).not.toBe(summary.sessionId);
     expect(created.some((candidate) => candidate.sessionId === forked.sessionId)).toBe(true);
+    const forkedEntry = manager.sessionEntry(forked.sessionId);
+    if (!forkedEntry) throw new Error('missing forked entry');
+    const branch = forkedEntry.session.sessionManager.getBranch();
+    const boundaryIndex = branch.findIndex((entry) => entry.type === 'custom' && entry.customType === SUBSESSION_FORK_ENTRY_TYPE);
+    expect(boundaryIndex).toBeGreaterThan(0);
+    expect(branch.slice(0, boundaryIndex).some((entry) => entry.type === 'message')).toBe(true);
   });
 
   test('forks at an earlier completed answer without the later turns', async () => {
@@ -417,6 +424,11 @@ describe('session tree runtime', () => {
     if (!forkedEntry) throw new Error('missing forked entry');
     expect(lineageOfManager(forkedEntry.session.sessionManager)).toBeNull();
     expect(hasAnySessionLineageHistory(forkedEntry.session.sessionManager)).toBe(true);
+    const branch = forkedEntry.session.sessionManager.getBranch();
+    const boundaryIndex = branch.findIndex((entry) => entry.type === 'custom' && entry.customType === SUBSESSION_FORK_ENTRY_TYPE);
+    const lineageIndex = branch.findLastIndex((entry) => entry.type === 'custom' && entry.customType === SESSION_LINEAGE_ENTRY_TYPE);
+    expect(boundaryIndex).toBeGreaterThan(0);
+    expect(boundaryIndex).toBeLessThan(lineageIndex);
   });
 
   test('rejects a target that ends in an unanswered tool call or does not exist', async () => {

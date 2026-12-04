@@ -20,7 +20,7 @@ import type { ImageStore } from './image-store.js';
 import type { PiSessionEntry } from './session-lifecycle.js';
 import type { SessionQueue } from './session-queue.js';
 import { buildSessionSettings } from './settings-view.js';
-import { captureSessionForkSnapshot, writeSessionForkSnapshot, SUBSESSION_FORK_TOOL_RESULT } from './session-fork-snapshot.js';
+import { captureSessionForkSnapshot, writeSubsessionForkSnapshot } from './session-fork-snapshot.js';
 import { createSubagentsRuntime, type SubagentsRuntime } from './subagents-host.js';
 import type { SessionSearchOptions, SessionSearchResult } from './subsession-handback.js';
 import { createSubsessionsRuntime, type SubsessionsRuntime } from './subsessions-host.js';
@@ -148,10 +148,7 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
         entry = dependencies.sessionEntry(input.sessionId);
       }
       if (!entry) throw new Error(`Unknown subsession: ${input.sessionId}`);
-      writeSessionForkSnapshot(entry.session.sessionManager, input.snapshot, {
-        skipSessionInfo: true,
-        toolResultText: SUBSESSION_FORK_TOOL_RESULT,
-      });
+      writeSubsessionForkSnapshot(entry.session.sessionManager, input.snapshot);
       entry.session.refreshContext();
     },
   });
