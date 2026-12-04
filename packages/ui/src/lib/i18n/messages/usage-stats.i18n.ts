@@ -62,6 +62,8 @@ export const usageStatsI18n = {
     'usageStats.tools.caption': 'Counting them reads every message in the period, so they load on request.',
     'usageStats.tools.load': 'Show tool calls',
     'usageStats.tools.loadFailed': 'Could not load tool calls',
+    'usageStats.commandPalette.open': 'Open stats',
+    'usageStats.error.unsupported': "This host doesn't support stats. Update the host to see usage data.",
   },
   nl: {
     'usageStats.openAction': 'Statistieken',
@@ -125,6 +127,8 @@ export const usageStatsI18n = {
     'usageStats.tools.caption': 'Om ze te tellen wordt elk bericht in de periode gelezen, dus ze worden op aanvraag geladen.',
     'usageStats.tools.load': 'Toolaanroepen tonen',
     'usageStats.tools.loadFailed': 'Kan toolaanroepen niet laden',
+    'usageStats.commandPalette.open': 'Statistieken openen',
+    'usageStats.error.unsupported': 'Deze host ondersteunt geen statistieken. Werk de host bij om gebruiksgegevens te zien.',
   },
   de: {
     'usageStats.openAction': 'Statistik',
@@ -188,6 +192,8 @@ export const usageStatsI18n = {
     'usageStats.tools.caption': 'Dafür wird jede Nachricht im Zeitraum gelesen, deshalb werden sie auf Anfrage geladen.',
     'usageStats.tools.load': 'Werkzeugaufrufe anzeigen',
     'usageStats.tools.loadFailed': 'Werkzeugaufrufe konnten nicht geladen werden',
+    'usageStats.commandPalette.open': 'Statistiken öffnen',
+    'usageStats.error.unsupported': 'Dieser Host unterstützt keine Statistiken. Aktualisiere den Host, um Nutzungsdaten zu sehen.',
   },
   es: {
     'usageStats.openAction': 'Estadísticas',
@@ -251,6 +257,8 @@ export const usageStatsI18n = {
     'usageStats.tools.caption': 'Contarlas requiere leer cada mensaje del periodo, por eso se cargan bajo demanda.',
     'usageStats.tools.load': 'Mostrar llamadas a herramientas',
     'usageStats.tools.loadFailed': 'No se pudieron cargar las llamadas a herramientas',
+    'usageStats.commandPalette.open': 'Abrir estadísticas',
+    'usageStats.error.unsupported': 'Este host no admite estadísticas. Actualiza el host para ver los datos de uso.',
   },
   fr: {
     'usageStats.openAction': 'Statistiques',
@@ -314,6 +322,8 @@ export const usageStatsI18n = {
     'usageStats.tools.caption': 'Les compter demande de lire chaque message de la période ; ils se chargent donc à la demande.',
     'usageStats.tools.load': 'Afficher les appels d’outils',
     'usageStats.tools.loadFailed': 'Impossible de charger les appels d’outils',
+    'usageStats.commandPalette.open': 'Ouvrir les statistiques',
+    'usageStats.error.unsupported': "Cet hôte ne prend pas en charge les statistiques. Mettez à jour l'hôte pour voir les données d'utilisation.",
   },
   ja: {
     'usageStats.openAction': '統計',
@@ -377,6 +387,8 @@ export const usageStatsI18n = {
     'usageStats.tools.caption': '集計には期間内のすべてのメッセージを読むため、必要なときに読み込みます。',
     'usageStats.tools.load': 'ツール呼び出しを表示',
     'usageStats.tools.loadFailed': 'ツール呼び出しを読み込めませんでした',
+    'usageStats.commandPalette.open': '統計を開く',
+    'usageStats.error.unsupported': 'このホストは統計に対応していません。ホストを更新すると使用状況を表示できます。',
   },
   ko: {
     'usageStats.openAction': '통계',
@@ -440,6 +452,8 @@ export const usageStatsI18n = {
     'usageStats.tools.caption': '집계하려면 기간 내 모든 메시지를 읽어야 하므로 요청 시 불러옵니다.',
     'usageStats.tools.load': '도구 호출 보기',
     'usageStats.tools.loadFailed': '도구 호출을 불러오지 못했습니다',
+    'usageStats.commandPalette.open': '통계 열기',
+    'usageStats.error.unsupported': '이 호스트는 통계를 지원하지 않습니다. 호스트를 업데이트하면 사용량 데이터를 볼 수 있습니다.',
   },
   pl: {
     'usageStats.openAction': 'Statystyki',
@@ -503,6 +517,8 @@ export const usageStatsI18n = {
     'usageStats.tools.caption': 'Zliczenie ich wymaga odczytu każdej wiadomości z okresu, dlatego ładują się na żądanie.',
     'usageStats.tools.load': 'Pokaż wywołania narzędzi',
     'usageStats.tools.loadFailed': 'Nie udało się wczytać wywołań narzędzi',
+    'usageStats.commandPalette.open': 'Otwórz statystyki',
+    'usageStats.error.unsupported': 'Ten host nie obsługuje statystyk. Zaktualizuj hosta, aby zobaczyć dane o użyciu.',
   },
   'pt-BR': {
     'usageStats.openAction': 'Estatísticas',
@@ -566,6 +582,8 @@ export const usageStatsI18n = {
     'usageStats.tools.caption': 'Contá-las exige ler cada mensagem do período, por isso carregam sob demanda.',
     'usageStats.tools.load': 'Mostrar chamadas de ferramentas',
     'usageStats.tools.loadFailed': 'Não foi possível carregar as chamadas de ferramentas',
+    'usageStats.commandPalette.open': 'Abrir estatísticas',
+    'usageStats.error.unsupported': 'Este host não oferece suporte a estatísticas. Atualize o host para ver os dados de uso.',
   },
   tr: {
     'usageStats.openAction': 'İstatistikler',
@@ -629,6 +647,8 @@ export const usageStatsI18n = {
     'usageStats.tools.caption': 'Saymak için dönemdeki her mesajın okunması gerekir, bu yüzden istek üzerine yüklenir.',
     'usageStats.tools.load': 'Araç çağrılarını göster',
     'usageStats.tools.loadFailed': 'Araç çağrıları yüklenemedi',
+    'usageStats.commandPalette.open': 'İstatistikleri aç',
+    'usageStats.error.unsupported': 'Bu ana makine istatistikleri desteklemiyor. Kullanım verilerini görmek için ana makineyi güncelleyin.',
   },
   uk: {
     'usageStats.openAction': 'Статистика',
@@ -692,6 +712,8 @@ export const usageStatsI18n = {
     'usageStats.tools.caption': 'Щоб їх порахувати, треба прочитати кожне повідомлення за період, тому вони завантажуються на вимогу.',
     'usageStats.tools.load': 'Показати виклики інструментів',
     'usageStats.tools.loadFailed': 'Не вдалося завантажити виклики інструментів',
+    'usageStats.commandPalette.open': 'Відкрити статистику',
+    'usageStats.error.unsupported': 'Цей хост не підтримує статистику. Оновіть хост, щоб переглянути дані про використання.',
   },
   'zh-CN': {
     'usageStats.openAction': '统计',
@@ -755,6 +777,8 @@ export const usageStatsI18n = {
     'usageStats.tools.caption': '统计需要读取该时段内的每条消息，因此按需加载。',
     'usageStats.tools.load': '显示工具调用',
     'usageStats.tools.loadFailed': '无法加载工具调用',
+    'usageStats.commandPalette.open': '打开统计',
+    'usageStats.error.unsupported': '当前宿主不支持统计。更新宿主后即可查看使用数据。',
   },
   'zh-TW': {
     'usageStats.openAction': '統計',
@@ -818,6 +842,8 @@ export const usageStatsI18n = {
     'usageStats.tools.caption': '統計需要讀取該期間內的每則訊息，因此按需載入。',
     'usageStats.tools.load': '顯示工具呼叫',
     'usageStats.tools.loadFailed': '無法載入工具呼叫',
+    'usageStats.commandPalette.open': '開啟統計',
+    'usageStats.error.unsupported': '目前主機不支援統計。更新主機後即可查看使用資料。',
   },
   ar: {
     'usageStats.openAction': 'الإحصاءات',
@@ -880,6 +906,8 @@ export const usageStatsI18n = {
     'usageStats.tools.caption': 'عدّها يتطلب قراءة كل رسائل الفترة، لذا تُحمَّل عند الطلب.',
     'usageStats.tools.load': 'إظهار استدعاءات الأدوات',
     'usageStats.tools.loadFailed': 'تعذّر تحميل استدعاءات الأدوات',
+    'usageStats.commandPalette.open': 'فتح الإحصاءات',
+    'usageStats.error.unsupported': 'هذا المضيف لا يدعم الإحصاءات. حدّث المضيف لعرض بيانات الاستخدام.',
   },
   he: {
     'usageStats.openAction': 'סטטיסטיקה',
@@ -942,5 +970,7 @@ export const usageStatsI18n = {
     'usageStats.tools.caption': 'הספירה קוראת כל הודעה בתקופה, ולכן הן נטענות רק לפי בקשה.',
     'usageStats.tools.load': 'הצג קריאות לכלים',
     'usageStats.tools.loadFailed': 'לא ניתן היה לטעון את הקריאות לכלים',
+    'usageStats.commandPalette.open': 'פתיחת הסטטיסטיקה',
+    'usageStats.error.unsupported': 'המארח הזה אינו תומך בסטטיסטיקה. עדכן את המארח כדי לראות נתוני שימוש.',
   },
 } as const;
