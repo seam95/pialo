@@ -29,7 +29,7 @@ const stats: UsageStats = {
   tools: { mode: 'none' },
   activeDays: 1,
   streak: 1,
-  activity: [{ date: '2026-01-01', steps: 1 }],
+  activity: [{ date: '2026-01-01', steps: 1, tokens: 2 }],
   models: [],
 };
 

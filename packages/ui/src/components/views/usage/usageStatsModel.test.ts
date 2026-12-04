@@ -39,8 +39,8 @@ const stats = (overrides: Partial<UsageStats> = {}): UsageStats => ({
   activeDays: 3,
   streak: 2,
   activity: [
-    { date: '2026-01-01', steps: 1 },
-    { date: '2026-01-03', steps: 2 },
+    { date: '2026-01-01', steps: 1, tokens: 10 },
+    { date: '2026-01-03', steps: 2, tokens: 20 },
   ],
   models: [],
   ...overrides,
@@ -60,22 +60,22 @@ describe('the usage stats model', () => {
     const short = buildActivitySeries(stats());
     expect(short.weekly).toBe(false);
     expect(short.bars).toEqual([
-      { date: '2026-01-01', steps: 1 },
-      { date: '2026-01-02', steps: 0 },
-      { date: '2026-01-03', steps: 2 },
-      { date: '2026-01-04', steps: 0 },
+      { date: '2026-01-01', steps: 1, tokens: 10 },
+      { date: '2026-01-02', steps: 0, tokens: 0 },
+      { date: '2026-01-03', steps: 2, tokens: 20 },
+      { date: '2026-01-04', steps: 0, tokens: 0 },
     ]);
 
     const long = buildActivitySeries(stats({
       range: { from: new Date(2026, 0, 1).getTime(), to: new Date(2026, 5, 1).getTime() },
       activity: [
-        { date: '2026-01-01', steps: 1 },
-        { date: '2026-01-08', steps: 2 },
+        { date: '2026-01-01', steps: 1, tokens: 100 },
+        { date: '2026-01-08', steps: 2, tokens: 200 },
       ],
     }));
     expect(long.weekly).toBe(true);
-    expect(long.bars[0]).toEqual({ date: '2026-01-01', steps: 1 });
-    expect(long.bars[1]).toEqual({ date: '2026-01-08', steps: 2 });
+    expect(long.bars[0]).toEqual({ date: '2026-01-01', steps: 1, tokens: 100 });
+    expect(long.bars[1]).toEqual({ date: '2026-01-08', steps: 2, tokens: 200 });
     expect(long.bars).toHaveLength(22);
   });
 

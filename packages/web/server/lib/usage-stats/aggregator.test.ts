@@ -121,9 +121,9 @@ describe('aggregating Pi usage records', () => {
     const timestamp = Date.UTC(2026, 0, 1, 20, 0, 0);
     const records = [session({ usageEvents: [usageEvent({ ts: timestamp })] })];
 
-    expect(aggregate(records, { to: timestamp + 1 }).activity).toEqual([{ date: '2026-01-01', steps: 1 }]);
+    expect(aggregate(records, { to: timestamp + 1 }).activity).toEqual([{ date: '2026-01-01', steps: 1, tokens: 30 }]);
     expect(aggregate(records, { to: timestamp + 1, timezone: 'Asia/Shanghai' }).activity)
-      .toEqual([{ date: '2026-01-02', steps: 1 }]);
+      .toEqual([{ date: '2026-01-02', steps: 1, tokens: 30 }]);
   });
 
   test('keeps a streak across daylight-saving changes', () => {

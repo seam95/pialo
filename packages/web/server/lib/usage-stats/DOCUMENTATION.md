@@ -17,6 +17,7 @@
 - 同一底层文件只统计一次。缓存键与单次扫描的去重键都用 `realpath` 后的路径和 `dev:ino`；解析到根外的符号链接被跳过。
 - 计费起点在分叉边界之后。`pialo:subagent-fork`、`pialo:subsession-fork`、`kind: "subsession"` 谱系条目、历史 `SUBSESSION_FORK_TOOL_RESULT` 和 `header.parentSession` 的时间戳前缀一起评估，取最大下标。叠加分叉不会双算。
 - `tokens.total = input + output + cacheRead + cacheWrite`。`output` 已包含 `reasoning`，任何地方都不再叠加一次。
+- 活动序列按天同时累计步骤数和同一口径的 Token 总量，因此每天的 Token 柱相加等于顶部 Token 指标在窗口内的总量。
 - `reasoningReportedOutput` 只累加上报了 `usage.reasoning` 的记录。没有供应商上报时它是 0，推理占比返回 `null`，页面显示 `—`。
 - 工具调用只计顶层 `toolCall`，不展平 `nestedCalls`。窗口内发起、结果晚于 `to` 落盘的调用按实际结果归为成功或失败；只有整个文件都找不到结果的才算 `unfinished`。
 - 两个根目录不可读时抛 `UsageStatsUnavailableError`，请求的 `projectId` 不存在时抛 `UsageStatsProjectNotFoundError`。两者都不会退化成空报表。单个子目录或单个文件在扫描中被删除或读取失败时跳过，不阻塞其他会话；这类跳过的数量比根目录故障少得多，页面不为其改变状态。

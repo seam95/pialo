@@ -59,7 +59,11 @@ const statsSchema = z.object({
   tools: toolsSchema,
   activeDays: z.number().int().nonnegative(),
   streak: z.number().int().nonnegative(),
-  activity: z.array(z.object({ date: z.string(), steps: z.number().int().nonnegative() }).strict()),
+  activity: z.array(z.object({
+    date: z.string(),
+    steps: z.number().int().nonnegative(),
+    tokens: z.number().int().nonnegative().default(0),
+  }).strict()),
   models: z.array(modelSchema),
 }).strict();
 

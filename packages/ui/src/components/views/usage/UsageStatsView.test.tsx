@@ -72,8 +72,8 @@ const buildStats = (overrides: Partial<UsageStats> = {}): UsageStats => ({
   activeDays: 3,
   streak: 2,
   activity: [
-    { date: '2026-01-01', steps: 1 },
-    { date: '2026-01-03', steps: 2 },
+    { date: '2026-01-01', steps: 1, tokens: 10 },
+    { date: '2026-01-03', steps: 2, tokens: 20 },
   ],
   models: [
     { providerID: 'fixture', modelID: 'fixture-large', variant: 'high', steps: 20, tokens: tokens(), cost: 1 },
@@ -185,9 +185,11 @@ describe('the usage stats view', () => {
   test('moves the chart highlight with the keyboard and updates the tooltip', async () => {
     await render(<UsageStatsView />);
     await act(flush);
-    const bars = [...host.querySelectorAll<HTMLButtonElement>('[aria-label*="steps:"]')];
+    const bars = [...host.querySelectorAll<HTMLButtonElement>('[data-usage-activity] button')];
     expect(bars).toHaveLength(4);
     expect(bars[0]?.getAttribute('aria-label')).toContain('Jan 1');
+    expect(bars[0]?.getAttribute('aria-label')).toContain('tokens: 10');
+    expect(bars[0]?.getAttribute('aria-label')).toContain('steps: 1');
     await act(async () => {
       bars[3]?.focus();
       bars[3]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));

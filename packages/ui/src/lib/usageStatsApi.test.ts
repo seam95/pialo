@@ -31,7 +31,7 @@ const stats: UsageStats = {
   },
   activeDays: 1,
   streak: 1,
-  activity: [{ date: '2026-01-01', steps: 3 }],
+  activity: [{ date: '2026-01-01', steps: 3, tokens: 12 }],
   models: [{
     providerID: 'fixture',
     modelID: 'model',
@@ -109,6 +109,12 @@ describe('the usage stats client', () => {
     expect(failure).toBeInstanceOf(Error);
     expect((failure as Error).message).toBe('Unknown project');
     expect(failure instanceof UsageStatsUnsupportedError).toBe(false);
+  });
+
+  test('fills daily tokens for a host that predates the column', async () => {
+    nextResponse = () => Response.json({ ...stats, activity: [{ date: '2026-01-01', steps: 3 }] });
+    const result = await fetchUsageStats({ to: 2_000, timezone: 'UTC' });
+    expect(result.activity[0]).toEqual({ date: '2026-01-01', steps: 3, tokens: 0 });
   });
 
   test('rejects a malformed report instead of passing it through', async () => {

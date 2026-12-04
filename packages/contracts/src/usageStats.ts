@@ -46,6 +46,7 @@ export type UsageTools =
 export interface UsageActivityDay {
   date: string;
   steps: number;
+  tokens: number;
 }
 
 export interface UsageStats {

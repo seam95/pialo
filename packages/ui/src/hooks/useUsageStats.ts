@@ -44,7 +44,7 @@ export const useUsageStats = (request: UsageStatsRequestKey): UseUsageStatsResul
   }, [range, projectId, runtimeGeneration]);
 
   React.useLayoutEffect(() => {
-    if (range !== '1d' || typeof document === 'undefined') return;
+    if (range !== '1d' || globalThis.document === undefined) return;
     const check = (): void => {
       const current = useUsageStatsStore.getState().entries[key];
       if (current?.fetchedAt === undefined) return;

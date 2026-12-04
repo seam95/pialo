@@ -143,40 +143,6 @@ function longestStreak(activity: readonly UsageActivityDay[]): number {
   return best;
 }
 
-function accumulateActivity(
-  records: readonly ExtractedSessionUsage[],
-  from: number,
-  to: number,
-  timezone: string,
-): UsageActivityDay[] {
-  const formatter = new Intl.DateTimeFormat('en-CA', {
-    timeZone: timezone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  });
-  const stepsByDay = new Map<string, number>();
-  const dayByHour = new Map<number, string>();
-  const dayOf = (ts: number): string => {
-    const hour = Math.floor(ts / 3_600_000);
-    const cached = dayByHour.get(hour);
-    if (cached !== undefined) return cached;
-    const date = formatter.format(ts);
-    dayByHour.set(hour, date);
-    return date;
-  };
-  for (const record of records) {
-    for (const event of record.usageEvents) {
-      if (event.kind !== 'step' || event.ts < from || event.ts >= to) continue;
-      const date = dayOf(event.ts);
-      stepsByDay.set(date, (stepsByDay.get(date) ?? 0) + 1);
-    }
-  }
-  return [...stepsByDay.entries()]
-    .map(([date, steps]) => ({ date, steps }))
-    .sort((left, right) => (left.date < right.date ? -1 : left.date > right.date ? 1 : 0));
-}
-
 function median(values: readonly number[]): number | null {
   if (values.length === 0) return null;
   const sorted = [...values].sort((left, right) => left - right);
@@ -245,6 +211,23 @@ export function aggregateUsageStats(
 
   const inWindow = (ts: number): boolean => ts >= from && ts < to;
   const reportingModels = reasoningReportingModels(records, from, to);
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: options.timezone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+  const dayByHour = new Map<number, string>();
+  const dayOf = (ts: number): string => {
+    const hour = Math.floor(ts / 3_600_000);
+    const cached = dayByHour.get(hour);
+    if (cached !== undefined) return cached;
+    const date = formatter.format(ts);
+    dayByHour.set(hour, date);
+    return date;
+  };
+  const stepsByDay = new Map<string, number>();
+  const tokensByDay = new Map<string, number>();
   const tokens = emptyTokens();
   const toolsEvents: ToolEventRecord[] = [];
   let sessions = 0;
@@ -254,26 +237,28 @@ export function aggregateUsageStats(
   let cost = 0;
 
   for (const record of records) {
-    const recordPrompts = record.kind === 'session'
-      ? record.promptTimestamps.filter(inWindow)
-      : [];
-    prompts += recordPrompts.length;
-    const recordEvents = record.usageEvents.filter((event) => inWindow(event.ts));
-    const recordTools = options.tools === 'detail'
-      ? record.toolEvents.filter((event) => inWindow(event.ts))
-      : [];
-    toolsEvents.push(...recordTools);
-    const active = record.kind === 'session'
-      ? recordPrompts.length > 0 || recordEvents.length > 0
-      : recordEvents.length > 0;
-    if (active) {
-      if (record.kind === 'session') sessions += 1;
-      else subagents += 1;
+    let recordPrompts = 0;
+    if (record.kind === 'session') {
+      for (const ts of record.promptTimestamps) {
+        if (inWindow(ts)) recordPrompts += 1;
+      }
+      prompts += recordPrompts;
     }
-    for (const event of recordEvents) {
+    let recordEventCount = 0;
+    for (const event of record.usageEvents) {
+      if (!inWindow(event.ts)) continue;
+      recordEventCount += 1;
       addBaseUsage(tokens, event);
       cost += event.cost;
-      if (event.kind === 'step') steps += 1;
+      if (event.kind === 'step') {
+        steps += 1;
+        const date = dayOf(event.ts);
+        stepsByDay.set(date, (stepsByDay.get(date) ?? 0) + 1);
+        tokensByDay.set(
+          date,
+          (tokensByDay.get(date) ?? 0) + event.input + event.output + event.cacheRead + event.cacheWrite,
+        );
+      }
       if (event.reasoning !== undefined) {
         tokens.reasoning += event.reasoning;
         const key = modelKey(event);
@@ -282,9 +267,23 @@ export function aggregateUsageStats(
         }
       }
     }
+    if (options.tools === 'detail') {
+      for (const event of record.toolEvents) {
+        if (inWindow(event.ts)) toolsEvents.push(event);
+      }
+    }
+    const active = record.kind === 'session'
+      ? recordPrompts > 0 || recordEventCount > 0
+      : recordEventCount > 0;
+    if (active) {
+      if (record.kind === 'session') sessions += 1;
+      else subagents += 1;
+    }
   }
 
-  const activity = accumulateActivity(records, from, to, options.timezone);
+  const activity = [...stepsByDay.entries()]
+    .map(([date, daySteps]) => ({ date, steps: daySteps, tokens: tokensByDay.get(date) ?? 0 }))
+    .sort((left, right) => (left.date < right.date ? -1 : left.date > right.date ? 1 : 0));
   return {
     range: { from, to },
     sessions,

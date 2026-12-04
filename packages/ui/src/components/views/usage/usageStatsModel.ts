@@ -13,6 +13,7 @@ const RANGE_DAYS = {
 export interface ActivityBar {
   date: string;
   steps: number;
+  tokens: number;
 }
 
 export interface ActivitySeries {
@@ -46,7 +47,11 @@ const calendarDay = (date: Date): number => Date.UTC(date.getFullYear(), date.ge
 export const buildActivitySeries = (stats: UsageStats): ActivitySeries => {
   if (stats.range.to <= stats.range.from) return { bars: [], weekly: false };
   const stepsByDay = new Map<string, number>();
-  for (const day of stats.activity) stepsByDay.set(day.date, day.steps);
+  const tokensByDay = new Map<string, number>();
+  for (const day of stats.activity) {
+    stepsByDay.set(day.date, day.steps);
+    tokensByDay.set(day.date, day.tokens);
+  }
   const start = new Date(stats.range.from);
   start.setHours(0, 0, 0, 0);
   const end = new Date(stats.range.to - 1);
@@ -58,7 +63,7 @@ export const buildActivitySeries = (stats: UsageStats): ActivitySeries => {
   const cursor = new Date(start);
   for (let day = firstDay; day <= lastDay; day += 1) {
     const key = localDayKey(cursor);
-    days.push({ date: key, steps: stepsByDay.get(key) ?? 0 });
+    days.push({ date: key, steps: stepsByDay.get(key) ?? 0, tokens: tokensByDay.get(key) ?? 0 });
     cursor.setDate(cursor.getDate() + 1);
   }
   if (days.length <= 92) return { bars: days, weekly: false };
@@ -67,7 +72,11 @@ export const buildActivitySeries = (stats: UsageStats): ActivitySeries => {
     const week = days.slice(index, index + 7);
     const first = week[0];
     if (first === undefined) continue;
-    bars.push({ date: first.date, steps: week.reduce((sum, entry) => sum + entry.steps, 0) });
+    bars.push({
+      date: first.date,
+      steps: week.reduce((sum, entry) => sum + entry.steps, 0),
+      tokens: week.reduce((sum, entry) => sum + entry.tokens, 0),
+    });
   }
   return { bars, weekly: true };
 };

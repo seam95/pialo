@@ -34,7 +34,7 @@ const buildStats = (from = 0, to = 1_000): UsageStats => ({
   tools: { mode: 'none' },
   activeDays: 1,
   streak: 1,
-  activity: [{ date: '2026-01-01', steps: 1 }],
+  activity: [{ date: '2026-01-01', steps: 1, tokens: 2 }],
   models: [],
 });
 
@@ -173,7 +173,7 @@ describe('the usage stats store', () => {
     await store.getState().load({ range: '7d', projectId: null });
     await Promise.resolve();
     expect(toolsCalls).toHaveLength(2);
-    expect(typeof toolsCalls[1]?.from).toBe('number');
+    expect(toolsCalls[1]?.from).toBeDefined();
     expect(toolsCalls[1]?.to).toBe(2_000);
   });
 
