@@ -93,7 +93,7 @@ export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory
   const servers = actions.status?.servers ?? [];
   const filtered = servers.filter((server) => (
     (scopeFilter === 'all' || server.scope === scopeFilter)
-    && matchesCapabilityQuery(search, server.name, server.source, server.detail, server.target, server.transport, server.state)
+    && matchesCapabilityQuery(search, server.name, server.source, server.detail, server.target, server.targetLabel, server.transport, server.state)
   ));
   const userServers = filtered.filter((server) => server.scope === 'user');
   const projectServers = filtered.filter((server) => server.scope === 'project');
@@ -211,6 +211,7 @@ export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory
     const globallyLocked = directory !== null && server.globalEnabled === false;
     const expanded = expandedKey === key;
     const approvedTools = server.grantedTools?.length ?? 0;
+    const toolCount = server.tools?.length ?? 0;
     return (
       <React.Fragment key={key}>
         <tr className="hover:bg-interactive-hover">
@@ -273,10 +274,10 @@ export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory
             ) : null}
           </td>
           <td className={cn(CAPABILITY_TABLE_CELL_CLASS, 'hidden w-[3.5rem] text-end @xl:table-cell')}>
-            <span className="tabular-nums text-muted-foreground">{approvedTools > 0 ? approvedTools : '—'}</span>
+            <span className="tabular-nums text-muted-foreground">{toolCount > 0 ? toolCount : '—'}</span>
           </td>
           <td className={cn(CAPABILITY_TABLE_CELL_CLASS, 'w-[7rem] text-end @xl:w-[8.5rem]')}>
-            <div className="flex items-center justify-end gap-1.5">
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
               {server.state === 'needs-auth' ? (
                 <Button size="sm" variant="outline" onClick={() => void actions.signIn(server.name)}>
                   {t('settings.mcp.workbench.actions.signIn')}

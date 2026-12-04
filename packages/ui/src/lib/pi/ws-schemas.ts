@@ -403,6 +403,7 @@ const mcpServerViewSchema = z.object({
   globalEnabled: z.boolean().optional(),
   fingerprint: z.string(),
   target: z.string(),
+  targetLabel: z.string().optional(),
   exposure: z.string().optional(),
   detail: z.string().optional(),
   tools: z.array(z.string()).optional(),

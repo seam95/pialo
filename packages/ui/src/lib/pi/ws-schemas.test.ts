@@ -360,3 +360,26 @@ test("decodes subsession queued notes pushes and RPC results", () => {
     data: { parentSessionId: "parent", notes: [], wakePausedReason: "unknown_reason" },
   }))).toBeNull()
 })
+
+test("keeps an MCP server's display label apart from its grant fingerprint", () => {
+  const server = {
+    name: "tavily",
+    scope: "user",
+    source: "/home/me/.pi/agent/mcp.json",
+    transport: "stdio",
+    state: "connected",
+    enabled: true,
+    fingerprint: "entry-fingerprint",
+    target: "grant-fingerprint",
+    targetLabel: "npx -y tavily-mcp",
+  }
+  expect(parseMethodResult(WS_METHODS.mcpStatus, {
+    directory: null,
+    servers: [server],
+    projectTrusted: false,
+  })).toEqual({
+    directory: null,
+    servers: [server],
+    projectTrusted: false,
+  })
+})

@@ -370,7 +370,14 @@ export function createMcpConfigRuntime(options: McpConfigRuntimeOptions): McpCon
   };
 
   const targetLabelOf = (config: McpRawConfig): string | undefined => {
-    if (isString(config.url)) return config.url;
+    if (isString(config.url)) {
+      try {
+        const parsed = new URL(config.url);
+        return `${parsed.origin}${parsed.pathname}`;
+      } catch {
+        return config.url;
+      }
+    }
     if (!isString(config.command)) return undefined;
     const args = Array.isArray(config.args) ? config.args.filter(isString) : [];
     return [config.command, ...args].join(' ');
@@ -451,7 +458,7 @@ export function createMcpConfigRuntime(options: McpConfigRuntimeOptions): McpCon
     if (scope === 'project' && directory) {
       const legacyPath = legacyProjectConfigPath(directory);
       const currentPath = projectConfigPath(directory);
-      const legacy = fs.existsSync(legacyPath) ? readConfigFile(legacyPath) : { mcpServers: {} };
+      const legacy = readConfigFileSafe(legacyPath, 'project', undefined);
       const current = fs.existsSync(currentPath) ? readConfigFile(currentPath) : { mcpServers: {} };
       return {
         scope,
@@ -512,7 +519,9 @@ export function createMcpConfigRuntime(options: McpConfigRuntimeOptions): McpCon
     const current = readConfigFile(filePath);
     const servers = serversOfConfig(current);
     const existing = servers[name];
-    const legacy = legacyPath === null ? undefined : serversOfConfig(readConfigFile(legacyPath))[name];
+    const legacy = legacyPath === null
+      ? undefined
+      : serversOfConfig(readConfigFileSafe(legacyPath, 'project', undefined))[name];
     if (mode === 'create' && (existing !== undefined || legacy !== undefined)) {
       throw new PiHostError('SESSION_CONFLICT', `The MCP server already exists: ${name}`);
     }
@@ -528,7 +537,7 @@ export function createMcpConfigRuntime(options: McpConfigRuntimeOptions): McpCon
     }
     servers[name] = config;
     writeConfigFile(filePath, { ...current, mcpServers: servers });
-    if (legacyPath !== null) dropEntryFromFile(legacyPath, name);
+    if (legacyPath !== null && legacy !== undefined) dropEntryFromFile(legacyPath, name);
     if (directory !== null) invalidateStatus(directory, name);
     return { status: status(directory) };
   };
@@ -546,14 +555,19 @@ export function createMcpConfigRuntime(options: McpConfigRuntimeOptions): McpCon
     const filePaths = scope === 'project' && directory !== null
       ? [projectConfigPath(directory), legacyProjectConfigPath(directory)]
       : [userConfigPath()];
-    const configs = filePaths.map((filePath) => ({ filePath, current: readConfigFile(filePath) }));
-    const defining = configs.find((candidate) => serversOfConfig(candidate.current)[name] !== undefined);
+    const probes = filePaths.map((filePath) => ({
+      filePath,
+      servers: serversOfConfig(readConfigFileSafe(filePath, scope, undefined)),
+    }));
+    const defining = probes.find((probe) => probe.servers[name] !== undefined);
     if (!defining) throw new PiHostError('MCP_CONFIG_INVALID', `Unknown MCP server: ${name}`);
-    const existing = serversOfConfig(defining.current)[name];
+    const existing = defining.servers[name];
     if (expectedFingerprint !== undefined && fingerprintMcpEntry(name, existing) !== expectedFingerprint) {
       throw new PiHostError('SESSION_BUSY', 'The MCP server changed before this removal');
     }
-    for (const candidate of configs) dropEntryFromFile(candidate.filePath, name);
+    for (const probe of probes) {
+      if (probe.servers[name] !== undefined) dropEntryFromFile(probe.filePath, name);
+    }
     if (directory !== null) {
       invalidateStatus(directory, name);
       const key = storageKeyOf(directory);

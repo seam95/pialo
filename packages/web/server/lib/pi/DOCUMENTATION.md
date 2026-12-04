@@ -206,9 +206,11 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
     the user base is off. Project overrides and tool grants in `mcp-grants.json`
     use `resolveProjectStorageDirectory`, so linked worktrees share the primary
     worktree's switches and grants while reading each checkout's own project config.
-    A Settings create or edit writes `<directory>/.agents/mcp.json`; an edit of an
-    entry that only exists in `.pi/mcp.json` moves that entry out of the legacy file
-    in the same write, so one server never has two definitions. A project entry in
+    A Settings create or edit writes `<directory>/.agents/mcp.json`. A project write
+    also drops the same name from `.pi/mcp.json` when that file still defines it, so
+    one server never has two definitions; the legacy entry is shadowed anyway, and
+    leaving it behind would keep a stale copy that a later edit could resurrect.
+    A project entry in
     `.agents` wins over the same name in `.pi`, and a remove clears the name from
     both files. `mcp.getConfig` returns the merged project view and names the
     `.agents` file as its path. `target` is the grant fingerprint, so a client
