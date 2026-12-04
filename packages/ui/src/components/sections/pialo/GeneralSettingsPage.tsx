@@ -8,6 +8,7 @@ import { isDesktopLocalOriginActive, isDesktopShell, isWebRuntime } from '@/lib/
 import { isCapacitorApp } from '@/lib/platform';
 import { useI18n, type I18nKey } from '@/lib/i18n';
 import { subscribeRuntimeEndpointChanged } from '@/lib/runtime-switch';
+import { RENDERER_DIAGNOSTICS_ENABLED } from '@/lib/diagnostics/feature';
 import { DesktopAppSettings } from './DesktopAppSettings';
 import { MobileAppSettings } from './MobileAppSettings';
 import { PasskeySettings } from './PasskeySettings';
@@ -39,17 +40,17 @@ export const GeneralSettingsPage: React.FC = () => {
   const runtimeEndpointEpoch = useRuntimeEndpointEpoch();
   const storedTab = useSettingsTabsStore((state) => state.general);
   const setTab = useSettingsTabsStore((state) => state.setGeneralTab);
-  const isLocalDesktop = isDesktopShell() && isDesktopLocalOriginActive();
+  const showDiagnostics = RENDERER_DIAGNOSTICS_ENABLED && isDesktopShell() && isDesktopLocalOriginActive();
   const showPasskeySettings = isWebRuntime() && !isDesktopShell() && !isCapacitorApp();
 
   const tabs = React.useMemo<SortableTabsStripItem[]>(() => {
-    const ids: GeneralSettingsTab[] = ['regular', 'development', ...(isLocalDesktop ? ['diagnostics' as const] : [])];
+    const ids: GeneralSettingsTab[] = ['regular', 'development', ...(showDiagnostics ? ['diagnostics' as const] : [])];
     return ids.map((id) => ({
       id,
       label: t(TAB_LABEL_KEYS[id]),
       accessory: <SettingsNewBadge items={settingsTabAnchors('general', id)} />,
     }));
-  }, [isLocalDesktop, t]);
+  }, [showDiagnostics, t]);
 
   const activeTab = tabs.some((tab) => tab.id === storedTab) ? storedTab : 'regular';
 
@@ -95,7 +96,7 @@ export const GeneralSettingsPage: React.FC = () => {
         </>
       ) : null}
 
-      {activeTab === 'diagnostics' && isLocalDesktop ? <DesktopDiagnosticsSettings /> : null}
+      {activeTab === 'diagnostics' ? <DesktopDiagnosticsSettings /> : null}
     </SettingsPageLayout>
   );
 };

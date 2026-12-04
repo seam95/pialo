@@ -7,6 +7,7 @@ import { createRendererWatchdog, createRendererWatchdogLog } from './renderer-wa
 import { readTrimmedString } from './notification-host-routing.mjs';
 
 const APP_ORIGIN = 'pialo-ui://app';
+const RENDERER_DIAGNOSTICS_ENABLED = false;
 const UNKNOWN_TARGET = Object.freeze({ kind: 'unknown' });
 const LOCAL_MAIN_FRAME_COMMANDS = new Set([
   'desktop_get_renderer_diagnostics',
@@ -287,7 +288,11 @@ export const createRendererDiagnosticsHost = ({
     && !browserWindow.isMinimized(),
   );
 
-  const watchdogSettings = { enabled: settings.read().enabled, autoHeapSnapshots: settings.read().autoHeapSnapshots };
+  const storedSettings = settings.read();
+  const watchdogSettings = {
+    enabled: RENDERER_DIAGNOSTICS_ENABLED && storedSettings.enabled,
+    autoHeapSnapshots: RENDERER_DIAGNOSTICS_ENABLED && storedSettings.autoHeapSnapshots,
+  };
   let dumps = null;
   const diagnosticsDirectory = () => resolveRendererDiagnosticsDirectory({
     userDataDir: appUserDataDir,
@@ -399,6 +404,7 @@ export const createRendererDiagnosticsHost = ({
   );
 
   const openDiagnosticsFolder = async () => {
+    if (!RENDERER_DIAGNOSTICS_ENABLED) return false;
     try {
       await getDumps().ensureDirectory();
       const error = await openPath(diagnosticsDirectory());
@@ -409,6 +415,7 @@ export const createRendererDiagnosticsHost = ({
   };
 
   const createHeapSnapshot = async (browserWindow, senderFrame) => {
+    if (!RENDERER_DIAGNOSTICS_ENABLED) return { status: 'disabled' };
     const authorization = access.authorize(browserWindow, { senderFrame });
     if (!authorization.eligible) return { status: 'denied', reason: authorization.reason };
     try {
@@ -426,12 +433,12 @@ export const createRendererDiagnosticsHost = ({
     try {
       const wasEnabled = watchdogSettings.enabled;
       const next = await settings.update(patch);
-      watchdogSettings.enabled = next.enabled;
-      watchdogSettings.autoHeapSnapshots = next.autoHeapSnapshots;
+      watchdogSettings.enabled = RENDERER_DIAGNOSTICS_ENABLED && next.enabled;
+      watchdogSettings.autoHeapSnapshots = RENDERER_DIAGNOSTICS_ENABLED && next.autoHeapSnapshots;
       watchdog.applySettings();
-      if (!next.enabled) dumps?.cancelAutomatic();
-      if (!next.enabled) for (const browserWindow of getWindows()) dumps?.disarmStack(browserWindow);
-      if (next.enabled && !wasEnabled) {
+      if (!watchdogSettings.enabled) dumps?.cancelAutomatic();
+      if (!watchdogSettings.enabled) for (const browserWindow of getWindows()) dumps?.disarmStack(browserWindow);
+      if (watchdogSettings.enabled && !wasEnabled) {
         try {
           void getDumps().cleanupOnStartup().catch(() => {});
         } catch {

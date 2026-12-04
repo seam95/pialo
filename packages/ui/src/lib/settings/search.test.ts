@@ -40,34 +40,18 @@ describe('settings search', () => {
     }
   });
 
-  test('offers renderer diagnostics only on the local desktop', () => {
+  test('keeps renderer diagnostics out of search while the feature switch is off', () => {
     const local = { ...runtimeCtx, isWeb: false, isDesktop: true, isDesktopLocalOrigin: true };
-    const ids = (ctx: typeof runtimeCtx) => buildSettingsSearchResults({
-      query: 'renderer diagnostics',
-      runtimeCtx: ctx,
+    const ids = (query: string) => buildSettingsSearchResults({
+      query,
+      runtimeCtx: local,
       t,
       getPageTitle: (page) => page,
     }).map((result) => result.id);
-    expect(ids(local)).toContain('general.desktop-renderer-watchdog');
 
-    const snapshotIds = (ctx: typeof runtimeCtx) => buildSettingsSearchResults({
-      query: 'heap snapshot',
-      runtimeCtx: ctx,
-      t,
-      getPageTitle: (page) => page,
-    }).map((result) => result.id);
-    expect(snapshotIds(local)).toContain('general.desktop-auto-heap-snapshots');
-    expect(snapshotIds(local)).toContain('general.desktop-create-heap-snapshot');
-
-    for (const ctx of [
-      runtimeCtx,
-      { ...local, isDesktop: false, isWeb: true },
-      { ...local, isDesktopLocalOrigin: false },
-      { ...local, isMobile: true },
-    ]) {
-      expect(ids(ctx)).not.toContain('general.desktop-renderer-watchdog');
-      expect(snapshotIds(ctx)).not.toContain('general.desktop-create-heap-snapshot');
-    }
+    expect(ids('renderer diagnostics')).not.toContain('general.desktop-renderer-watchdog');
+    expect(ids('heap snapshot')).not.toContain('general.desktop-auto-heap-snapshots');
+    expect(ids('heap snapshot')).not.toContain('general.desktop-create-heap-snapshot');
   });
 
   test('speech recognition is searchable for dictation after transcript correction was removed', () => {

@@ -7,6 +7,7 @@ import {
 import { RENDERER_DIAGNOSTICS_SETTINGS_CHANGED_EVENT } from '@/lib/desktopDiagnosticsBridge';
 import { subscribeRuntimeEndpointChanged } from '@/lib/runtime-switch';
 import { createRepeatingTimer } from '@/lib/timing/repeatingTimer';
+import { RENDERER_DIAGNOSTICS_ENABLED } from './feature';
 
 export type RendererHeartbeatPayload = {
   visible: boolean;
@@ -88,6 +89,7 @@ const readHeapUsage = (): HeartbeatHeap | null => {
 let activeCleanup: (() => void) | null = null;
 
 export const startRendererDiagnosticsHeartbeat = (): (() => void) => {
+  if (!RENDERER_DIAGNOSTICS_ENABLED) return () => {};
   if (activeCleanup) return activeCleanup;
   let heartbeat: ReturnType<typeof createRendererHeartbeat> | null = null;
   let stopped = false;

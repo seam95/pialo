@@ -6,6 +6,8 @@ This module owns the renderer's in-memory diagnostic timeline. `timeline.ts` hol
 
 `buildDiagnosticLog()` is the report entry point for the About dialog and the Show Diagnostics shortcut. The developer console's app-status JSON remains a separate debugging tool. The server half owns the fixed vocabulary for routes and error messages. See `packages/web/server/lib/diagnostics/DOCUMENTATION.md`.
 
+`feature.ts` holds the switch for continuous renderer diagnostics, the Settings tab and the Settings search entries.
+
 The file is meant to be attached to a bug report, so nothing private may enter it: no session or message IDs, titles, paths, URLs, prompts, raw log lines, console arguments, stacks or response bodies.
 
 ## What the file contains
@@ -22,6 +24,10 @@ The file is meant to be attached to a bug report, so nothing private may enter i
 - Sessions, directories and messages appear as `session-1`, `directory-2`, `message-1`. `diagnosticIdentity()` keeps the map from real IDs to labels in memory only, capped at 5,000 entries.
 
 Events from the server cross a process boundary, so `parseFileDiagnostics()` validates each record again against the same fixed vocabulary the server uses. Invalid records are dropped one by one and counted under `Sources`; valid ones around them stay.
+
+## Feature switch
+
+`feature.ts` holds `RENDERER_DIAGNOSTICS_ENABLED`. While it is false, Settings shows no Diagnostics tab or search entry, and `startRendererDiagnosticsHeartbeat()` returns without reading the device setting, so a device that was left with diagnostics on stops reporting. The Electron host holds the same switch in `packages/electron/renderer-diagnostics-host.mjs`, which keeps the watchdog stopped and refuses snapshots and folder opens there; both switches change together. Turning them on restores the tab, the search entries, the heartbeat and the host work.
 
 ## Renderer heartbeat
 

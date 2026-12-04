@@ -1,4 +1,8 @@
-import type { SettingsSearchItem } from './search';
+import { RENDERER_DIAGNOSTICS_ENABLED } from '@/lib/diagnostics/feature';
+import type { SettingsSearchAvailabilityContext, SettingsSearchItem } from './search';
+
+const isRendererDiagnosticsAvailable = (ctx: SettingsSearchAvailabilityContext): boolean =>
+  RENDERER_DIAGNOSTICS_ENABLED && ctx.isDesktop && ctx.isDesktopLocalOrigin && !ctx.isMobile;
 
 export const DESKTOP_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
   {
@@ -55,7 +59,7 @@ export const DESKTOP_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     titleKey: 'settings.pialo.rendererDiagnostics.field.watchdog',
     descriptionKey: 'settings.pialo.rendererDiagnostics.field.watchdogInfo',
     keywords: ['desktop', 'diagnostics', 'renderer', 'heartbeat', 'memory', 'cpu', 'freeze', 'stall', 'hang', '诊断', '卡死', '内存'],
-    isAvailable: (ctx) => ctx.isDesktop && ctx.isDesktopLocalOrigin && !ctx.isMobile,
+    isAvailable: isRendererDiagnosticsAvailable,
   },
   {
     id: 'general.desktop-auto-heap-snapshots',
@@ -63,7 +67,7 @@ export const DESKTOP_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     titleKey: 'settings.pialo.rendererDiagnostics.field.autoHeapSnapshots',
     descriptionKey: 'settings.pialo.rendererDiagnostics.field.autoHeapSnapshotsInfo',
     keywords: ['desktop', 'diagnostics', 'heap', 'snapshot', 'memory', 'automatic', '堆快照', '内存'],
-    isAvailable: (ctx) => ctx.isDesktop && ctx.isDesktopLocalOrigin && !ctx.isMobile,
+    isAvailable: isRendererDiagnosticsAvailable,
   },
   {
     id: 'general.desktop-create-heap-snapshot',
@@ -71,6 +75,6 @@ export const DESKTOP_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     titleKey: 'settings.pialo.rendererDiagnostics.actions.createHeapSnapshot',
     descriptionKey: 'settings.pialo.rendererDiagnostics.confirm.manualMessage',
     keywords: ['desktop', 'diagnostics', 'heap', 'snapshot', 'memory', 'dump', '堆快照', '内存'],
-    isAvailable: (ctx) => ctx.isDesktop && ctx.isDesktopLocalOrigin && !ctx.isMobile,
+    isAvailable: isRendererDiagnosticsAvailable,
   },
 ];

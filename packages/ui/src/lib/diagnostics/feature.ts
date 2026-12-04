@@ -1,0 +1,1 @@
+export const RENDERER_DIAGNOSTICS_ENABLED = false;
