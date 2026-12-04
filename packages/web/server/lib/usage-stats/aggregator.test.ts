@@ -61,6 +61,24 @@ describe('aggregating Pi usage records', () => {
     expect(stats.models[1]?.tokens.total).toBe(310);
   });
 
+  test('keeps zero-only reasoning out of the denominator', () => {
+    const stats = aggregate([
+      session({
+        usageEvents: [
+          usageEvent({ ts: 1_000, providerID: 'openai', modelID: 'gpt-5', reasoning: 0, output: 100 }),
+          usageEvent({ ts: 2_000, providerID: 'anthropic', modelID: 'claude-sonnet-4', reasoning: 40, output: 300 }),
+        ],
+      }),
+    ], { to: 10_000 });
+
+    expect(stats.tokens.reasoning).toBe(40);
+    expect(stats.tokens.reasoningReportedOutput).toBe(300);
+    const gpt = stats.models.find((model) => model.modelID === 'gpt-5');
+    const claude = stats.models.find((model) => model.modelID === 'claude-sonnet-4');
+    expect(gpt?.tokens.reasoningReportedOutput).toBe(0);
+    expect(claude?.tokens.reasoningReportedOutput).toBe(300);
+  });
+
   test('filters by the half-open window and derives the start from the earliest event', () => {
     const stats = aggregate([
       session({

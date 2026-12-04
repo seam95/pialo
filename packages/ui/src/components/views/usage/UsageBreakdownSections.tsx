@@ -169,7 +169,7 @@ export function UsageBreakdownSections({ stats, tools }: UsageBreakdownSectionsP
             </Button>
           </div>
         ) : null}
-        {totals && !tools.entry?.loading && !tools.entry?.error ? (
+        {totals && !tools.entry?.error ? (
           <div className="mt-3 flex flex-col gap-3">
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {[

@@ -232,6 +232,40 @@ describe('the usage stats service', () => {
     expect(scopedB.subagents).toBe(1);
   });
 
+  test('shares one worktree lookup across concurrent records', async () => {
+    const projectRoot = path.join(root, 'project');
+    const worktreeDir = path.join(root, 'worktree');
+    fs.mkdirSync(projectRoot, { recursive: true });
+    fs.mkdirSync(worktreeDir, { recursive: true });
+    projects = [{ id: 'a', path: projectRoot }];
+    const directory = path.join(sessionsRoot, 'slug');
+    for (let index = 0; index < 6; index += 1) {
+      transcript(directory, `s${index}.jsonl`, { id: `s${index}`, cwd: worktreeDir, ts: 1_000 + index });
+    }
+    let resolves = 0;
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let started: () => void = () => {};
+    const startedAt = new Promise<void>((resolve) => { started = resolve; });
+    const stats = service({
+      resolvePrimaryWorktreeRoot: async () => {
+        resolves += 1;
+        started();
+        await gate;
+        return projectRoot;
+      },
+    });
+
+    const pending = stats.query({ to: 100_000, timezone: 'UTC', projectId: 'a' });
+    await startedAt;
+    await Promise.resolve();
+    expect(resolves).toBe(1);
+    release();
+    const result = await pending;
+    expect(result.sessions).toBe(6);
+    expect(resolves).toBe(1);
+  });
+
   test('reports an unknown project instead of falling back to every project', async () => {
     projects = [{ id: 'a', path: path.join(root, 'a') }];
     await expect(service().query({ to: 100_000, timezone: 'UTC', projectId: 'missing' }))

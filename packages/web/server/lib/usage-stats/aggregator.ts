@@ -30,15 +30,28 @@ const emptyTokens = (): UsageTokens => ({
   total: 0,
 });
 
-function addUsage(tokens: UsageTokens, event: UsageEventRecord): void {
+function addBaseUsage(tokens: UsageTokens, event: UsageEventRecord): void {
   tokens.input += event.input;
   tokens.output += event.output;
   tokens.cacheRead += event.cacheRead;
   tokens.cacheWrite += event.cacheWrite;
-  if (event.reasoning !== undefined) {
-    tokens.reasoning += event.reasoning;
-    tokens.reasoningReportedOutput += event.output;
+}
+
+function reasoningReportingModels(
+  records: readonly ExtractedSessionUsage[],
+  from: number,
+  to: number,
+): ReadonlySet<string> {
+  const reporting = new Set<string>();
+  for (const record of records) {
+    for (const event of record.usageEvents) {
+      if (event.ts < from || event.ts >= to) continue;
+      if (event.reasoning === undefined || event.reasoning <= 0) continue;
+      const key = modelKey(event);
+      if (key !== null) reporting.add(key);
+    }
   }
+  return reporting;
 }
 
 function finalizeTokens(tokens: UsageTokens): UsageTokens {
@@ -60,6 +73,8 @@ interface ModelAccumulator {
   steps: number;
   tokens: UsageTokens;
   cost: number;
+  allOutput: number;
+  reportsReasoning: boolean;
 }
 
 function accumulateModels(
@@ -82,15 +97,32 @@ function accumulateModels(
           steps: 0,
           tokens: emptyTokens(),
           cost: 0,
+          allOutput: 0,
+          reportsReasoning: false,
         };
         models.set(key, model);
       }
       if (event.kind === 'step') model.steps += 1;
-      addUsage(model.tokens, event);
+      addBaseUsage(model.tokens, event);
+      model.allOutput += event.output;
+      if (event.reasoning !== undefined) {
+        model.tokens.reasoning += event.reasoning;
+        if (event.reasoning > 0) model.reportsReasoning = true;
+      }
       model.cost += event.cost;
     }
   }
-  return [...models.values()].map((model) => ({ ...model, tokens: finalizeTokens(model.tokens) }));
+  return [...models.values()].map((model) => ({
+    providerID: model.providerID,
+    modelID: model.modelID,
+    variant: model.variant,
+    steps: model.steps,
+    tokens: finalizeTokens({
+      ...model.tokens,
+      reasoningReportedOutput: model.reportsReasoning ? model.allOutput : 0,
+    }),
+    cost: model.cost,
+  }));
 }
 
 function dayNumber(date: string): number {
@@ -203,6 +235,7 @@ export function aggregateUsageStats(
   }
 
   const inWindow = (ts: number): boolean => ts >= from && ts < to;
+  const reportingModels = reasoningReportingModels(records, from, to);
   const tokens = emptyTokens();
   const toolsEvents: ToolEventRecord[] = [];
   let sessions = 0;
@@ -227,9 +260,16 @@ export function aggregateUsageStats(
       else subagents += 1;
     }
     for (const event of recordEvents) {
-      addUsage(tokens, event);
+      addBaseUsage(tokens, event);
       cost += event.cost;
       if (event.kind === 'step') steps += 1;
+      if (event.reasoning !== undefined) {
+        tokens.reasoning += event.reasoning;
+        const key = modelKey(event);
+        if (key === null ? event.reasoning > 0 : reportingModels.has(key)) {
+          tokens.reasoningReportedOutput += event.output;
+        }
+      }
     }
   }
 

@@ -101,6 +101,20 @@ describe('the usage stats route', () => {
     });
   });
 
+  test('maps an unsupported body charset to a JSON 415', async () => {
+    await withServer(appWith({ query: async () => emptyStats }), async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/api/pialo/usage-stats`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json; charset=x-unknown' },
+        body: '{}',
+      });
+      expect(response.status).toBe(415);
+      expect(response.headers.get('cache-control')).toBe('private, no-store');
+      const payload: { error: { code: string } } = await response.json();
+      expect(payload.error.code).toBe('USAGE_STATS_INVALID_REQUEST');
+    });
+  });
+
   test('rejects a body over 64 KB with 413', async () => {
     await withServer(appWith({ query: async () => emptyStats }), async (baseUrl) => {
       const response = await post(baseUrl, JSON.stringify({ timezone: 'UTC', padding: 'x'.repeat(70 * 1024) }));

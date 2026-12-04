@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { UsageStats, UsageStatsRequest } from '@pialo/contracts';
 
 import type { Application, RequestHandler, Response } from '../shared/http-contracts.js';
+import { isNumber } from '../shared/object-guards.js';
 import {
   UsageStatsProjectNotFoundError,
   UsageStatsUnavailableError,
@@ -61,6 +62,11 @@ const readBody: RequestHandler = (req, res, next) => {
     }
     if (error instanceof SyntaxError) {
       send(res, 400, failure('USAGE_STATS_INVALID_REQUEST', 'The request body is not valid JSON'));
+      return;
+    }
+    if (error instanceof Error && 'status' in error && isNumber(error.status)
+      && error.status >= 400 && error.status < 500) {
+      send(res, error.status, failure('USAGE_STATS_INVALID_REQUEST', 'The request body could not be read'));
       return;
     }
     next(error);

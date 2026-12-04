@@ -45,7 +45,7 @@ interface CacheEntry {
 const MAX_CONCURRENT_FILE_READS = 8;
 const MAX_CACHED_FILES = 5000;
 const MAX_WORKTREE_CACHE = 500;
-const WORKTREE_CACHE_TTL_MS = 5 * 60_000;
+const WORKTREE_CACHE_TTL_MS = 60_000;
 const SAFE_ID = /^[A-Za-z0-9._-]{1,128}$/;
 
 function isInside(directory: string, root: string): boolean {
@@ -137,6 +137,7 @@ async function collectFromRoot(
 export function createUsageStatsService(dependencies: UsageStatsServiceDependencies): UsageStatsService {
   const cache = new Map<string, CacheEntry>();
   const worktreeRoots = new Map<string, { root: string | null; at: number }>();
+  const worktreeResolves = new Map<string, Promise<string | null>>();
   const extractFile = dependencies.extractFile ?? extractUsageFromFile;
   const now = dependencies.now ?? (() => Date.now());
 
@@ -223,21 +224,31 @@ export function createUsageStatsService(dependencies: UsageStatsServiceDependenc
       worktreeRoots.set(directory, cached);
       return cached.root;
     }
-    let exists = false;
+    const pending = worktreeResolves.get(directory);
+    if (pending !== undefined) return pending;
+    const resolve = (async (): Promise<string | null> => {
+      let exists = false;
+      try {
+        exists = (await fs.promises.stat(directory)).isDirectory();
+      } catch {
+        exists = false;
+      }
+      const root = exists ? await dependencies.resolvePrimaryWorktreeRoot(directory) : null;
+      worktreeRoots.delete(directory);
+      worktreeRoots.set(directory, { root, at: now() });
+      while (worktreeRoots.size > MAX_WORKTREE_CACHE) {
+        const oldest = worktreeRoots.keys().next().value;
+        if (oldest === undefined) break;
+        worktreeRoots.delete(oldest);
+      }
+      return root;
+    })();
+    worktreeResolves.set(directory, resolve);
     try {
-      exists = (await fs.promises.stat(directory)).isDirectory();
-    } catch {
-      exists = false;
+      return await resolve;
+    } finally {
+      worktreeResolves.delete(directory);
     }
-    const root = exists ? await dependencies.resolvePrimaryWorktreeRoot(directory) : null;
-    worktreeRoots.delete(directory);
-    worktreeRoots.set(directory, { root, at: now() });
-    while (worktreeRoots.size > MAX_WORKTREE_CACHE) {
-      const oldest = worktreeRoots.keys().next().value;
-      if (oldest === undefined) break;
-      worktreeRoots.delete(oldest);
-    }
-    return root;
   };
 
   const belongsTo = async (cwd: string, target: string): Promise<boolean> => {

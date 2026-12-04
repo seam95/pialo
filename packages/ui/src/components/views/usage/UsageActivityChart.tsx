@@ -22,7 +22,8 @@ export function UsageActivityChart({ series }: UsageActivityChartProps): React.R
   const barRefs = React.useRef<Array<HTMLButtonElement | null>>([]);
   const bars = series.bars;
   const maxSteps = Math.max(1, ...bars.map((bar) => bar.steps));
-  const activeBar: ActivityBar | undefined = activeIndex === null ? undefined : bars[activeIndex];
+  const active = activeIndex !== null && activeIndex < bars.length ? activeIndex : null;
+  const activeBar: ActivityBar | undefined = active === null ? undefined : bars[active];
   const tooltipId = React.useId();
 
   const focusBar = (index: number): void => {
@@ -34,7 +35,7 @@ export function UsageActivityChart({ series }: UsageActivityChartProps): React.R
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
     if (bars.length === 0) return;
-    const current = activeIndex ?? bars.length - 1;
+    const current = active ?? bars.length - 1;
     if (event.key === 'ArrowLeft') {
       event.preventDefault();
       focusBar(current - 1);
@@ -53,7 +54,7 @@ export function UsageActivityChart({ series }: UsageActivityChartProps): React.R
   return (
     <div dir="ltr" data-usage-activity="" className="flex h-32 items-end gap-0.5" onKeyDown={handleKeyDown} onMouseLeave={() => setActiveIndex(null)}>
       {bars.map((bar, index) => {
-        const active = activeIndex === index;
+        const isActive = active === index;
         const height = bar.steps === 0 ? '1px' : `${Math.max(2, (bar.steps / maxSteps) * 100)}%`;
         const align = index === 0
           ? 'start-0 translate-x-0'
@@ -65,9 +66,9 @@ export function UsageActivityChart({ series }: UsageActivityChartProps): React.R
             <button
               ref={(element) => { barRefs.current[index] = element; }}
               type="button"
-              tabIndex={activeIndex === null ? (index === bars.length - 1 ? 0 : -1) : index === activeIndex ? 0 : -1}
+              tabIndex={active === null ? (index === bars.length - 1 ? 0 : -1) : index === active ? 0 : -1}
               aria-label={t('usageStats.activity.barLabel', { date: dayLabel(bar.date), count: bar.steps })}
-              aria-describedby={active ? tooltipId : undefined}
+              aria-describedby={isActive ? tooltipId : undefined}
               onMouseEnter={() => setActiveIndex(index)}
               onFocus={() => setActiveIndex(index)}
               onBlur={() => setActiveIndex(null)}
@@ -78,7 +79,7 @@ export function UsageActivityChart({ series }: UsageActivityChartProps): React.R
                 style={{ height }}
               />
             </button>
-            {active && activeBar ? (
+            {isActive && activeBar ? (
               <div
                 id={tooltipId}
                 role="tooltip"

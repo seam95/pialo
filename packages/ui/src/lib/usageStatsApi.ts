@@ -95,7 +95,11 @@ async function requestStats(request: UsageStatsRequest, signal?: AbortSignal): P
     }
     throw new Error(error.message ?? `Usage stats failed (${response.status})`);
   }
-  return statsSchema.parse(await response.json());
+  try {
+    return statsSchema.parse(await response.json());
+  } catch {
+    throw new Error('The host returned an unexpected usage stats report');
+  }
 }
 
 export const fetchUsageStats = async (
