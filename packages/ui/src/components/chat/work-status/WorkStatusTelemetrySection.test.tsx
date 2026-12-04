@@ -9,6 +9,7 @@ import { useUIStore } from '@/stores/useUIStore';
 import { SyncProvider } from '@/sync/sync-context';
 import { getSyncChildStores } from '@/sync/sync-refs';
 import { PresenceContext } from './presenceContext';
+import { WorkStatusTouchContext } from './touchContext';
 import { WorkStatusTelemetrySection } from './WorkStatusTelemetrySection';
 
 const DIRECTORY = '/repo/telemetry';
@@ -88,7 +89,7 @@ describe('WorkStatusTelemetrySection', () => {
   beforeEach(() => {
     harness = createHarness();
     previousExpanded = useUIStore.getState().workStatusExpandedSections;
-    useUIStore.setState({ workStatusExpandedSections: { telemetry: true } });
+    useUIStore.setState({ workStatusExpandedSections: {} });
     fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ home: '/home/test' }));
   });
 
@@ -105,13 +106,17 @@ describe('WorkStatusTelemetrySection', () => {
     }
   });
 
-  const seedStore = async (messages: Message[], parts: Record<string, Part[]>): Promise<void> => {
+  const seedStore = async (
+    messages: Message[],
+    parts: Record<string, Part[]>,
+    status: 'idle' | 'busy' = 'idle',
+  ): Promise<void> => {
     const store = getSyncChildStores().ensureChild(DIRECTORY, { bootstrap: false });
     await act(async () => {
       store.setState((state) => ({
         ...state,
         sessionStatusReady: true,
-        session_status: { ...state.session_status, [SESSION_ID]: { type: 'idle' } },
+        session_status: { ...state.session_status, [SESSION_ID]: { type: status } },
         message: { ...state.message, [SESSION_ID]: messages },
         part: { ...state.part, ...parts },
       }));
@@ -141,7 +146,7 @@ describe('WorkStatusTelemetrySection', () => {
     });
   };
 
-  test('renders only TTFT, Generation speed, Execution trace, and Tokens rows', async () => {
+  test('defaults to expanded with TTFT and Generation speed rows, elapsed heading, and omits trace and Tokens', async () => {
     await render();
     await seedStore(
       [
@@ -189,22 +194,42 @@ describe('WorkStatusTelemetrySection', () => {
       },
     );
 
+    const heading = harness.host.querySelector('[data-work-status-heading]');
+    expect(heading?.textContent).toContain('9.0s');
+
     const text = harness.host.textContent ?? '';
     expect(text).toContain('TTFT');
     expect(text).toContain('1.2s');
     expect(text).toContain('Generation speed');
     expect(text).toContain('~2500 tok/s');
-    expect(text).toContain('Execution trace');
-    expect(text).toContain('2 steps 3 tools');
-    expect(text).toContain('Tokens');
-    expect(text).toContain('24.7K ↑ · 14.0K ↓');
 
-    for (const removedLabel of ['Elapsed', 'Model time', 'Tool time', 'Cache', 'Cost', 'Steps', 'Whole turn']) {
+    for (const removedLabel of ['Execution trace', 'Tokens', 'Elapsed', 'Model time', 'Tool time', 'Cache', 'Cost', 'Steps', 'Whole turn']) {
       expect(text).not.toContain(removedLabel);
     }
+
+    const toggle = harness.host.querySelector<HTMLButtonElement>('button[aria-expanded]');
+    expect(toggle?.getAttribute('aria-expanded')).toBe('true');
+    await act(async () => { toggle?.click(); });
+
+    expect(harness.host.textContent).not.toContain('Generation speed');
+    expect(heading?.textContent).toContain('1.2s · ~2500 tok/s');
+
+    await seedStore(
+      [
+        userMessage(),
+        assistantMessage('a1', {
+          time: { created: 1000, firstToken: 2200, responseCompleted: 5000, completed: 5000 },
+          tokens: { input: 10_000, output: 4_000, reasoning: 0, cache: { read: 0, write: 0 } },
+        }),
+        { id: 'u2', sessionID: SESSION_ID, role: 'user', time: { created: 11_000 } },
+      ],
+      { a1: [] },
+      'busy',
+    );
+    expect(heading?.textContent).toContain('Previous turn · 1.2s · ~2500 tok/s');
   });
 
-  test('shows a dash for missing TTFT and singular trace counts', async () => {
+  test('shows a dash for missing TTFT', async () => {
     await render();
     await seedStore(
       [
@@ -221,10 +246,9 @@ describe('WorkStatusTelemetrySection', () => {
     expect(text).toContain('TTFT');
     expect(text).toContain('\u2014');
     expect(text).toContain('~25 tok/s');
-    expect(text).toContain('1 step 0 tools');
   });
 
-  test('displays generation speed and Token row when provider omits reasoning breakdown', async () => {
+  test('displays generation speed when provider omits reasoning breakdown', async () => {
     await render();
     await seedStore(
       [
@@ -240,6 +264,27 @@ describe('WorkStatusTelemetrySection', () => {
     const text = harness.host.textContent ?? '';
     expect(text).toContain('1.0s');
     expect(text).toContain('~100 tok/s');
-    expect(text).toContain('1.5K ↑ · 300 ↓');
+  });
+
+  test('does not render an empty touch card before any turn completes', async () => {
+    const { createRoot } = await import('react-dom/client');
+    const root = createRoot(harness.host);
+    harness.root = root;
+    await act(async () => {
+      root.render(
+        <I18nProvider>
+          <SyncProvider sdk={{}} directory={DIRECTORY}>
+            <WorkStatusTouchContext.Provider value>
+              <PresenceContext.Provider value={() => undefined}>
+                <WorkStatusTelemetrySection sessionId={SESSION_ID} directory={DIRECTORY} />
+              </PresenceContext.Provider>
+            </WorkStatusTouchContext.Provider>
+          </SyncProvider>
+        </I18nProvider>,
+      );
+    });
+
+    expect(harness.host.textContent).toContain('Turn stats');
+    expect(harness.host.querySelector('[class*="rounded-xl"]')).toBeNull();
   });
 });

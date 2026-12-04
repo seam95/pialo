@@ -3,7 +3,7 @@ import type { Message, Part } from '@/lib/pi/model';
 import { isSkillTool, normalizeToolName, toolInputPath, PIALO_TOOLS } from '@/lib/pi/tools';
 import { normalizePath } from '@/lib/pathNormalization';
 
-export type LoadedSkillSource = 'command' | 'read' | 'tool' | 'attached';
+type LoadedSkillSource = 'command' | 'read' | 'tool' | 'attached';
 
 export type LoadedSkill = {
   id: string;
@@ -302,23 +302,6 @@ export const selectLoadedSkills = (
     }
   }
   return [...loaded.values()];
-};
-
-const isFilePath = (path: string | undefined): path is string => (
-  path !== undefined && path.length > 0 && path !== '<built-in>' && !path.includes('://')
-);
-
-export const resolveLoadedSkillTarget = (
-  skill: LoadedSkill,
-  installed: ReadonlyArray<{ id: string; name: string; path: string }>,
-): { kind: 'file'; path: string } | { kind: 'settings'; name: string } => {
-  const match = installed.find((entry) => entry.id === skill.id) ?? installed.find((entry) => entry.name === skill.name);
-  if (match) {
-    return isFilePath(match.path) ? { kind: 'file', path: match.path } : { kind: 'settings', name: match.name };
-  }
-  if (isFilePath(skill.path)) return { kind: 'file', path: skill.path };
-  if (isFilePath(skill.directory)) return { kind: 'file', path: `${skill.directory.replace(/[\\/]+$/, '')}/SKILL.md` };
-  return { kind: 'settings', name: skill.name };
 };
 
 export const sameLoadedSkills = (left: readonly LoadedSkill[], right: readonly LoadedSkill[]): boolean => (

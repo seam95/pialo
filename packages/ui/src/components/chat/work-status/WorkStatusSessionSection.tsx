@@ -1,25 +1,31 @@
 import React from 'react';
+import { toast } from 'sonner';
 import type { Message } from '@/lib/pi/model';
 
+import { Icon } from '@/components/icon/Icon';
+import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useContextWindowLimits } from '@/hooks/useContextWindowLimits';
+import { usePiSettingsLoad } from '@/hooks/usePiSettingsLoad';
+import { useSessionContextBreakdown } from '@/hooks/useSessionContextBreakdown';
 import { useI18n } from '@/lib/i18n';
-import { normalizePath } from '@/lib/pathNormalization';
 import { cn } from '@/lib/utils';
-import { usePiCatalogStore, type SkillCatalogEntry } from '@/stores/piCatalog';
+import { usePiSettingsStore } from '@/stores/usePiSettingsStore';
 import { useUIStore } from '@/stores/useUIStore';
-import { useSessionMessagesSelector } from '@/sync/sync-context';
+import { compactSession } from '@/sync/session-actions';
+import { useDirectorySync, useSessionMessagesSelector } from '@/sync/sync-context';
+import type { State } from '@/sync/types';
 import {
   CONTEXT_BREAKDOWN_LABEL_KEYS,
   buildContextBreakdownView,
   formatPercentNumber,
-  type ContextBreakdownSegmentId,
 } from './contextBreakdownView';
 import { computeContextUsage, computeLastReplyCacheHit, formatContextTokens } from './contextUsage';
 import { useLeaveWorkStatus } from './leaveWorkStatus';
 import { useReportWorkStatusPresence } from './presenceContext';
-import { WorkStatusTouchContext } from './touchContext';
 import { formatCost } from './subagentCost';
-import { useSessionContextBreakdown } from '@/hooks/useSessionContextBreakdown';
+import { WorkStatusTouchContext } from './touchContext';
 import { useSubagentCostRollup } from './useSubagentCostRollup';
 import {
   WorkStatusMeter,
@@ -29,15 +35,6 @@ import {
   WorkStatusValue,
 } from './WorkStatusPrimitives';
 import { WorkStatusSegmentedMeter } from './WorkStatusSegmentedMeter';
-import {
-  SESSION_MEMORY_FILES_GROUP_ID,
-  useLoadedSkills,
-} from './sessionContextGroups';
-import {
-  MemoryFilesGroup,
-  McpToolsGroup,
-  SkillsGroup,
-} from './WorkStatusSessionDetails';
 
 type Props = {
   sessionId: string | null;
@@ -47,17 +44,20 @@ type Props = {
 type SessionContextSummary = {
   contextUsage: ReturnType<typeof computeContextUsage>;
   lastReplyCacheHit: number | null;
+  hasAssistant: boolean;
+  hasRunningCompaction: boolean;
 };
 
-const EMPTY_SKILLS: readonly SkillCatalogEntry[] = [];
 const UNKNOWN_VALUE = '\u2014';
 
 const resolveUsageTone = (percent: number): 'safe' | 'warn' | 'critical' => (
-  percent >= 80 ? 'critical' : percent >= 50 ? 'warn' : 'safe'
+  percent >= 90 ? 'critical' : percent >= 80 ? 'warn' : 'safe'
 );
 
 const isSameContextSummary = (left: SessionContextSummary, right: SessionContextSummary): boolean => {
   if (left.lastReplyCacheHit !== right.lastReplyCacheHit) return false;
+  if (left.hasAssistant !== right.hasAssistant) return false;
+  if (left.hasRunningCompaction !== right.hasRunningCompaction) return false;
   if (left.contextUsage === right.contextUsage) return true;
   if (!left.contextUsage || !right.contextUsage) return false;
   if (left.contextUsage.state !== right.contextUsage.state) return false;
@@ -73,10 +73,9 @@ export const WorkStatusSessionSection: React.FC<Props> = ({ sessionId, directory
   const { t } = useI18n();
   const touch = React.useContext(WorkStatusTouchContext);
   const openContextOverview = useUIStore((state) => state.openContextOverview);
-  const openSettingsAt = useUIStore((state) => state.openSettingsAt);
-  const setSectionExpanded = useUIStore((state) => state.setWorkStatusSectionExpanded);
   const leaveWorkStatus = useLeaveWorkStatus();
-  const memoryFilesAnchorRef = React.useRef<HTMLDivElement | null>(null);
+  const piSettings = usePiSettingsStore((state) => state.settings);
+  usePiSettingsLoad();
 
   const { context: contextLimit } = useContextWindowLimits(sessionId, directory ?? undefined);
   const contextSummary = useSessionMessagesSelector(
@@ -86,6 +85,10 @@ export const WorkStatusSessionSection: React.FC<Props> = ({ sessionId, directory
       (messages: Message[]): SessionContextSummary => ({
         contextUsage: computeContextUsage(messages, contextLimit),
         lastReplyCacheHit: computeLastReplyCacheHit(messages),
+        hasAssistant: messages.some((message) => message.role === 'assistant'),
+        hasRunningCompaction: messages.some(
+          (message) => message.role === 'compaction' && message.status === 'running',
+        ),
       }),
       [contextLimit],
     ),
@@ -93,19 +96,21 @@ export const WorkStatusSessionSection: React.FC<Props> = ({ sessionId, directory
     false,
   );
 
-  const { contextUsage, lastReplyCacheHit } = contextSummary;
+  const sessionBusy = useDirectorySync(
+    React.useCallback((state: State): boolean => {
+      if (!sessionId) return false;
+      const type = state.session_status[sessionId]?.type;
+      return type === 'busy' || type === 'retry';
+    }, [sessionId]),
+    directory ?? undefined,
+  );
+
+  const { contextUsage, lastReplyCacheHit, hasAssistant, hasRunningCompaction } = contextSummary;
   const liveTotalTokens = contextUsage?.state === 'measured' ? contextUsage.totalTokens : null;
 
   const { totalCost, ownCost, subagentCost, subagentCount } = useSubagentCostRollup(sessionId);
   const cost = totalCost !== null && totalCost > 0 ? totalCost : null;
   const showCostBreakdown = cost !== null && subagentCount > 0 && subagentCost > 0;
-
-  const catalogKey = normalizePath(directory) ?? directory ?? '';
-  const catalog = usePiCatalogStore((state) => state.directories.get(catalogKey));
-  const skills = catalog?.skills ?? EMPTY_SKILLS;
-  const availableSkillCount = catalog?.loaded ? skills.length : null;
-  const loadedSkills = useLoadedSkills(sessionId, directory, skills);
-  const loadedSkillCount = sessionId || catalog?.loaded ? loadedSkills.length : null;
 
   const { breakdown } = useSessionContextBreakdown(sessionId, directory);
   const effectiveBreakdown = React.useMemo(() => {
@@ -132,11 +137,12 @@ export const WorkStatusSessionSection: React.FC<Props> = ({ sessionId, directory
     [effectiveBreakdown, liveTotalTokens],
   );
 
+  const scopeKey = `${directory ?? ''}\0${sessionId ?? ''}`;
+  const [compactingScope, setCompactingScope] = React.useState<string | null>(null);
+  const compacting = compactingScope === scopeKey;
+
   const hasContextReading = contextUsage !== null || breakdownView !== null;
-  const hasSession = hasContextReading
-    || cost !== null
-    || Boolean(sessionId)
-    || (availableSkillCount ?? 0) > 0;
+  const hasSession = hasContextReading;
 
   useReportWorkStatusPresence('session', hasSession);
 
@@ -145,23 +151,6 @@ export const WorkStatusSessionSection: React.FC<Props> = ({ sessionId, directory
     leaveWorkStatus?.();
     openContextOverview(directory);
   }, [directory, leaveWorkStatus, openContextOverview]);
-
-  const openSkillsSettings = React.useCallback(() => {
-    leaveWorkStatus?.();
-    openSettingsAt('skills.installed', 'skills.list');
-  }, [leaveWorkStatus, openSettingsAt]);
-
-  const openMcpSettings = React.useCallback(() => {
-    leaveWorkStatus?.();
-    openSettingsAt('mcp');
-  }, [leaveWorkStatus, openSettingsAt]);
-
-  const revealMemoryFiles = React.useCallback(() => {
-    setSectionExpanded(SESSION_MEMORY_FILES_GROUP_ID, true);
-    memoryFilesAnchorRef.current?.scrollIntoView?.({ block: 'nearest' });
-  }, [setSectionExpanded]);
-
-  if (!hasSession) return null;
 
   const isCompacted = contextUsage?.state === 'compacted' || effectiveBreakdown?.compacted === true;
   const effectivePercent = isCompacted
@@ -174,6 +163,28 @@ export const WorkStatusSessionSection: React.FC<Props> = ({ sessionId, directory
     ?? contextUsage?.limit
     ?? null;
 
+  const compactDisabled = !sessionId
+    || !hasAssistant
+    || isCompacted
+    || sessionBusy
+    || hasRunningCompaction
+    || compacting;
+
+  const handleCompact = React.useCallback(async () => {
+    if (!sessionId || compactDisabled) return;
+    setCompactingScope(scopeKey);
+    try {
+      await compactSession(sessionId, null, directory);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      toast.error(t('contextInspector.compact.error.failed', { reason }));
+    } finally {
+      setCompactingScope((current) => (current === scopeKey ? null : current));
+    }
+  }, [compactDisabled, directory, scopeKey, sessionId, t]);
+
+  if (!hasSession) return null;
+
   const usageTone = effectivePercent === null ? null : resolveUsageTone(Math.round(effectivePercent));
   const meterColor = usageTone === 'critical'
     ? 'var(--status-error)'
@@ -181,143 +192,142 @@ export const WorkStatusSessionSection: React.FC<Props> = ({ sessionId, directory
       ? 'var(--status-warning)'
       : 'var(--muted-foreground)';
 
+  const reserveTokens = piSettings?.compaction.enabled ? piSettings.compaction.reserveTokens : null;
+  const reservePercent = !isCompacted && reserveTokens !== null && effectiveLimit !== null && effectiveLimit > 0
+    ? (reserveTokens / effectiveLimit) * 100
+    : 0;
+  const autoCompactRemaining = reserveTokens !== null && effectiveUsed !== null && effectiveLimit !== null
+    ? Math.max(0, effectiveLimit - effectiveUsed - reserveTokens)
+    : null;
+  const freeRemaining = effectiveUsed !== null && effectiveLimit !== null
+    ? Math.max(0, effectiveLimit - effectiveUsed)
+    : null;
+  const showHighWaterCompact = Boolean(sessionId)
+    && !isCompacted
+    && (usageTone === 'warn' || usageTone === 'critical');
+
   const tokensSummary = effectiveUsed !== null && effectiveLimit !== null
     ? `${formatContextTokens(effectiveUsed)} / ${formatContextTokens(effectiveLimit)}`
     : null;
-  const headlineLabel = effectivePercent !== null
-    ? t('chat.workStatus.context.percentUsed', { percent: formatPercentNumber(effectivePercent) })
-    : t('chat.workStatus.context.label');
-  const headlineValue = `${tokensSummary ?? UNKNOWN_VALUE}${cost !== null ? ` · ${formatCost(cost)}` : ''}`;
 
-  const renderCategoryLabel = (id: ContextBreakdownSegmentId) => {
-    const labelText = t(CONTEXT_BREAKDOWN_LABEL_KEYS[id]);
-    let action: (() => void) | undefined;
-    let actionAriaLabel: string | undefined;
+  const headlineLabel = effectivePercent !== null ? (
+    <span
+      className={cn(
+        'font-medium',
+        usageTone === 'critical'
+          ? 'text-[var(--status-error-text)]'
+          : usageTone === 'warn'
+            ? 'text-[var(--status-warning-text)]'
+            : 'text-foreground',
+      )}
+    >
+      {t('chat.workStatus.context.percentUsed', { percent: formatPercentNumber(effectivePercent) })}
+    </span>
+  ) : t('chat.workStatus.context.label');
 
-    if (id === 'skills') {
-      action = openSkillsSettings;
-      actionAriaLabel = t('chat.workStatus.context.manageSkills');
-    } else if (id === 'mcp_tools' || id === 'mcp_instructions' || id === 'mcp_tools_deferred') {
-      action = openMcpSettings;
-      actionAriaLabel = t('chat.workStatus.context.manageMcp');
-    } else if (id === 'memory_files' && (breakdown?.memoryFiles.length ?? 0) > 0) {
-      action = revealMemoryFiles;
-      actionAriaLabel = t('chat.workStatus.context.revealMemoryFiles');
-    }
+  const headlineValue = (
+    <>
+      <WorkStatusValue tone="muted">{tokensSummary ?? UNKNOWN_VALUE}</WorkStatusValue>
+      {cost !== null ? (
+        <>
+          <span aria-hidden className="font-normal text-muted-foreground/60">·</span>
+          <WorkStatusValue>{formatCost(cost)}</WorkStatusValue>
+        </>
+      ) : null}
+    </>
+  );
 
-    if (!action) return labelText;
-
-    return (
-      <button
-        type="button"
-        onClick={action}
-        aria-label={actionAriaLabel}
-        className="inline max-w-full cursor-pointer truncate rounded-xs border-b border-dotted border-muted-foreground/60 text-start text-muted-foreground transition-colors hover:border-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--interactive-focus-ring)]"
-      >
-        {labelText}
-      </button>
-    );
-  };
-
-  const renderBreakdownRow = (
-    id: ContextBreakdownSegmentId,
-    tokens: number,
-    percent: number | null,
-    color: string,
-    kind: 'used' | 'free' | 'deferred',
-  ) => {
-    const rowTooltip = id === 'since_last_update'
-      ? t('chat.workStatus.context.sinceLastUpdateHint')
-      : kind === 'deferred'
-        ? t('chat.workStatus.context.deferredHint')
-        : undefined;
-
-    return (
-      <WorkStatusRow
-        key={id}
-        leading={(
-          <span
-            className={cn(
-              'inline-block size-2.5 shrink-0 rounded-[2.5px]',
-              kind === 'free' && 'border border-foreground/15',
-            )}
-            style={{ backgroundColor: color }}
-          />
-        )}
-        label={renderCategoryLabel(id)}
-        muted={kind === 'deferred'}
-        value={(
-          <span className="flex items-center gap-2">
-            <WorkStatusValue tone="muted">{formatContextTokens(tokens)}</WorkStatusValue>
-            <span className="w-[2.75rem] text-end">
-              <WorkStatusValue tone="muted">
-                {percent !== null ? `${percent.toFixed(1)}%` : UNKNOWN_VALUE}
-              </WorkStatusValue>
-            </span>
-          </span>
-        )}
-        tooltip={rowTooltip}
-      />
-    );
-  };
-
-  const hasDrillDownGroups = (breakdown?.memoryFiles.length ?? 0) > 0
-    || loadedSkillCount !== null
-    || loadedSkills.length > 0
-    || (breakdown?.mcpTools.length ?? 0) > 0;
+  const openContextAction = !touch && directory ? (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="inline-flex shrink-0">
+          <Button
+            size="icon"
+            variant="ghost"
+            className="size-6 shrink-0 text-muted-foreground"
+            onClick={openContext}
+            aria-label={t('chat.workStatus.action.openContext')}
+          >
+            <Icon name="external-link" className="size-[13px]" />
+          </Button>
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={6}>{t('chat.workStatus.action.openContext')}</TooltipContent>
+    </Tooltip>
+  ) : undefined;
 
   return (
-    <WorkStatusSection title={t('chat.workStatus.section.session')} icon="chat-4">
-      {hasContextReading ? (
-        <>
-          <WorkStatusRow
-            icon="donut-chart"
-            onClick={!touch && directory ? openContext : undefined}
-            ariaLabel={!touch && directory ? t('chat.workStatus.action.openContext') : undefined}
-            label={headlineLabel}
-            value={<WorkStatusValue>{headlineValue}</WorkStatusValue>}
-          />
-          {breakdownView && breakdownView.segments.length > 0 && !isCompacted ? (
-            <WorkStatusSegmentedMeter
-              segments={breakdownView.segments}
-              formatTooltip={(segment) => (
-                `${t(CONTEXT_BREAKDOWN_LABEL_KEYS[segment.id])} · ${formatContextTokens(segment.tokens)} (${segment.percent.toFixed(1)}%)`
-              )}
-            />
-          ) : (
-            <WorkStatusMeter percent={effectivePercent ?? 0} color={meterColor} />
+    <WorkStatusSection title={t('chat.workStatus.section.session')} icon="chat-4" action={openContextAction}>
+      <WorkStatusRow
+        icon="donut-chart"
+        iconColor={usageTone === 'critical' ? 'var(--status-error)' : usageTone === 'warn' ? 'var(--status-warning)' : undefined}
+        onClick={!touch && directory ? openContext : undefined}
+        ariaLabel={!touch && directory ? t('chat.workStatus.action.openContext') : undefined}
+        label={headlineLabel}
+        value={headlineValue}
+      />
+      {breakdownView && breakdownView.segments.length > 0 && !isCompacted ? (
+        <WorkStatusSegmentedMeter
+          segments={breakdownView.segments}
+          reservePercent={reservePercent}
+          reserveTooltip={t('contextInspector.window.reserve')}
+          formatTooltip={(segment) => (
+            `${t(CONTEXT_BREAKDOWN_LABEL_KEYS[segment.id])} · ${formatContextTokens(segment.tokens)} (${segment.percent.toFixed(1)}%)`
           )}
-          {isCompacted ? (
-            <WorkStatusNote tooltip={t('contextUsage.compacted.description')}>{t('contextUsage.compacted.short')}</WorkStatusNote>
-          ) : null}
-          {showCostBreakdown ? (
-            <WorkStatusNote truncate>
-              {t('chat.workStatus.cost.breakdown', {
-                session: formatCost(ownCost),
-                subagents: formatCost(subagentCost),
-              })}
-            </WorkStatusNote>
-          ) : null}
-          {breakdownView ? (
-            <div data-session-breakdown className="mt-1">
-              {breakdownView.usedRows.map((row) => renderBreakdownRow(row.id, row.tokens, row.percent, row.color, row.kind))}
-              {breakdownView.freeRow || breakdownView.deferredRows.length > 0 ? (
-                <div className="mt-1.5">
-                  {breakdownView.freeRow
-                    ? renderBreakdownRow(
-                        breakdownView.freeRow.id,
-                        breakdownView.freeRow.tokens,
-                        breakdownView.freeRow.percent,
-                        breakdownView.freeRow.color,
-                        breakdownView.freeRow.kind,
-                      )
-                    : null}
-                  {breakdownView.deferredRows.map((row) => renderBreakdownRow(row.id, row.tokens, row.percent, row.color, row.kind))}
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-        </>
+        />
+      ) : (
+        <WorkStatusMeter percent={effectivePercent ?? 0} color={meterColor} />
+      )}
+      {showHighWaterCompact ? (
+        <div
+          data-high-water-compact=""
+          className={cn(
+            'flex items-center justify-between gap-2',
+            touch ? 'mx-2.5 my-1.5 rounded-lg px-2.5 py-1.5' : 'mx-1.5 my-1 rounded-md px-2 py-1',
+          )}
+          style={usageTone === 'critical'
+            ? { backgroundColor: 'var(--status-error-background)', color: 'var(--status-error-text)' }
+            : { backgroundColor: 'var(--status-warning-background)', color: 'var(--status-warning-text)' }}
+        >
+          <span className="flex min-w-0 items-center gap-1.5">
+            <Icon name="alert" className="size-[13px] shrink-0" />
+            <span className={cn('min-w-0 truncate tabular-nums', touch ? 'typography-meta' : 'text-[0.75rem]')}>
+              {autoCompactRemaining !== null
+                ? t('contextInspector.window.toAutoCompact', { tokens: formatContextTokens(autoCompactRemaining) })
+                : t('contextInspector.window.free', { tokens: formatContextTokens(freeRemaining ?? 0) })}
+            </span>
+          </span>
+          <Button
+            variant="outline"
+            size={touch ? 'lg' : 'xs'}
+            className="shrink-0"
+            disabled={compactDisabled}
+            aria-label={compacting || hasRunningCompaction
+              ? t('contextInspector.action.compacting')
+              : t('contextInspector.action.compact')}
+            onClick={() => void handleCompact()}
+          >
+            {compacting || hasRunningCompaction
+              ? <Spinner className="size-3" />
+              : <Icon name="fullscreen-exit" className="size-3" />}
+            <span>
+              {compacting || hasRunningCompaction
+                ? t('contextInspector.action.compacting')
+                : t('contextInspector.action.compact')}
+            </span>
+          </Button>
+        </div>
+      ) : null}
+      {isCompacted ? (
+        <WorkStatusNote tooltip={t('contextUsage.compacted.description')}>{t('contextUsage.compacted.short')}</WorkStatusNote>
+      ) : null}
+      {showCostBreakdown ? (
+        <WorkStatusNote truncate>
+          {t('chat.workStatus.cost.breakdown', {
+            session: formatCost(ownCost),
+            subagents: formatCost(subagentCost),
+          })}
+        </WorkStatusNote>
       ) : null}
 
       {lastReplyCacheHit !== null ? (
@@ -326,25 +336,6 @@ export const WorkStatusSessionSection: React.FC<Props> = ({ sessionId, directory
           label={t('chat.workStatus.replyCacheHit')}
           value={<WorkStatusValue>{`${lastReplyCacheHit.toFixed(1)}%`}</WorkStatusValue>}
         />
-      ) : null}
-
-      {hasDrillDownGroups ? (
-        <div className={cn((hasContextReading || lastReplyCacheHit !== null) && 'mt-1.5')}>
-          <MemoryFilesGroup
-            directory={directory}
-            files={breakdown?.memoryFiles ?? []}
-            anchorRef={memoryFilesAnchorRef}
-          />
-          <SkillsGroup
-            directory={directory}
-            installed={skills}
-            loaded={loadedSkills}
-            breakdownSkills={breakdown?.skills ?? []}
-            count={loadedSkillCount}
-            availableCount={availableSkillCount}
-          />
-          <McpToolsGroup tools={breakdown?.mcpTools ?? []} />
-        </div>
       ) : null}
     </WorkStatusSection>
   );

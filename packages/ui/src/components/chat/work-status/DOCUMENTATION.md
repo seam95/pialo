@@ -1,10 +1,12 @@
 # Work-status panel
 
 A card rendered to the right of the transcript, in the right slot it shares
-with the context panel. It reports the current session's context use, category
-breakdown, MCP servers and tools, skills, instruction files, cost, turn
-telemetry, its Git work, its subagents, its pinned messages and the session's
-todo plan.
+with the context panel. It reports the current session's context use,
+auto-compaction reserve and high-water compact action, cache hit, high-frequency
+turn telemetry (TTFT and generation speed), its Git work, its subagents, its
+pinned messages and the session's todo plan. Detailed category tables,
+instruction files, skills and MCP tool breakdowns live exclusively in the right
+Context panel.
 
 ## Ownership
 
@@ -34,12 +36,7 @@ own data fetching and reconciliation; the layout's right slot owns column width.
 - The Project section reports attention, branch, ahead and behind, a nested
   repository's path, and changed files. Changed files come from Git status, not
   from the session.
-- “会话”区块（`WorkStatusSessionSection`）将上下文多段占用条、按分类拆解明细、缓存命中率以及三个可折叠下钻分组直接合并展示，不再单独设置“上下文来源”区块。拆解数据来自服务端只读 RPC `session.contextBreakdown`：按 token 从高到低排列活跃分类，占用条最多展示前 5 项，超出部分合并为“其他”，未进入本轮统计的新增占用计入“上次统计后新增”并从“剩余空间”扣减，延迟加载工具在明细末尾以破折号展示百分比而不计入占用条宽度。
-- 分类标签中的“技能索引”“MCP 工具 / 服务说明 / 延迟 MCP 工具”“指令文件”带点状下划线：前两类直达对应设置页，存在指令文件时“指令文件”展开并滚动到“指令文件”下钻列表。三个下钻分组（`session.memoryFiles`、`session.skills`、`session.mcpTools`）桌面端把展开箭头放在行首图标位，移动端保持行尾箭头，展开态持久保存在 `workStatusExpandedSections`。其中“MCP 工具”按已加载优先、token 降序列出工具占用，点击行打开 MCP 设置；“MCP 服务器”连接态列表已移除，仅保留工具级别下钻和顶部 `MCP 工具` 分类链接。
-- “技能”分组默认当存在已加载技能时展开，从会话现有消息提取已加载技能（命令展开、`skill` 工具调用、附带技能及已完成 `SKILL.md` 读取，目录未收录或项目未授信时按 `.../skills/<name>/SKILL.md` 与 frontmatter 兜底识别），并匹配拆解返回的 frontmatter token 开销；展开列表使用 `ScrollableOverlay` 内滚。会话和目录均未知时，省略对应数量。
-- A loaded skill row opens the skill's own file. A built-in or pathless skill
-  opens the Skills settings page instead, because there is no project file to
-  reveal.
+- “会话”区块（`WorkStatusSessionSection`）只展示当前最核心的状态与高频入口：标题栏右侧附带直达右侧“上下文”面板的操作按钮（仅桌面端），主体保留上下文使用率（80% / 90% 分别按警告与错误语义高亮）、`已用 / 上限 · 费用`（有子智能体费用时附带拆分说明）、带自动压缩预留线与悬停分类提示的多段占用条，以及“缓存命中率”行。当上下文未压缩且占用达到 80% 及以上时，进度条下方露出一行高水位提示（展示距自动压缩余量及一键“压缩”按钮，在忙碌、未就绪或压缩进行中禁用，失败时弹出错误 toast）。上下文窗口分类明细表与指令文件、技能、MCP 工具下钻列表不再放在工作状态卡内，统一在右侧“上下文”面板查看。
 - Worktree bootstrap transiently holds setup files that the initial reset
   removes, so changed files stay hidden until the bootstrap settles; the panel
   then forces one status fetch before showing the row.
@@ -276,7 +273,7 @@ and is shared with no other block.
 | Branch, ahead/behind, attention | `useGitStore` directory state through `useNestedGitDirectory` | warmed via `runBackgroundNetworkTask(ensureStatus)` and refreshed from Git mutation hints |
 | Changed files | `useGitStore` status `files` + `diffStats` | working tree, not session-authored edits |
 | Project label | `resolveProjectForSessionDirectory` over the project list | worktree-aware resolution |
-| Session breakdown & drill-down | `session.contextBreakdown` via `useSessionContextBreakdown`, `piCatalog`, `useLoadedSkills` | refetches on scope, idle transition, message count, model, MCP/catalog updates, or reconnect; never per stream chunk |
+| Session breakdown & compaction | `session.contextBreakdown` via `useSessionContextBreakdown`, `usePiSettingsStore`, `compactSession` | refetches on scope, idle transition, message count, model, MCP/catalog updates, or reconnect; never per stream chunk |
 | Subagents | child sessions from `useAllLiveSessions` (`parentID`, `kind !== 'subsession'`) + `useAllSessionStatuses`; per-row cost from `computeRollup`'s `perChildCost` (each child's own subtree total, so nested subagent-of-subagent cost rolls up under its immediate parent row); all of it in `useSubagentRows`, shared with the Subagents panel | |
 | Subagent activity and context | the child's own messages and parts in the directory store (`subagentActivity.ts`, `SubagentLive.tsx`), one leaf subscription per row | see *What a subagent is doing* below |
 | Subagent report | the newest `<subagent>` report in the parent: a report message for a background run, the call's own result for a foreground one (`useSubagentReports`) | recomputed when the parent's message list changes (per message, never per streamed part), with each message's and each part array's reports cached; nothing is read while the session has no subagents |
@@ -293,7 +290,9 @@ subscriptions; unmounting or moving to another session releases the scope, so a
 late read or a push for the old scope cannot revive it.
 
 The panel is read-only. It shows the list the model last sent through
-`TodoWrite`, in submission order. A row in progress shows its `activeForm`, its
+`TodoWrite`, in submission order, and defaults to expanded whenever the
+session has items (capped with `ScrollableOverlay` so long plans do not push
+other sections off-screen). A row in progress shows its `activeForm`, its
 tooltip shows the matching `content`, and it carries `aria-current="step"`.
 The body opens with a meter filled by completed over total, the header repeats
 that count, and a completed row is struck through. The collapsed body names the
@@ -420,14 +419,12 @@ changes. So the activity leads and the identity truncates first.
 
 ### 轮次统计（Turn stats）
 
-该区块默认折叠，标题栏保留最新已完整轮次的生成速度与总耗时摘要（用 ` · ` 连接）；用户消息尚未回复或正在执行时，标题与展开内容保留上一完整轮次的数据并标注“上一轮”。统计只在会话权威空闲且存在前置用户消息及完整助手步骤时计算，展开区精简为 4 项指标：
+该区块默认展开，展开区仅保留高频查看的 2 项指标（总耗时显示在标题栏右侧）；用户手动折叠后，标题栏改为展示 `TTFT · 生成速度` 摘要。用户消息尚未回复或正在执行时，标题与展开内容保留上一完整轮次的数据并标注“上一轮”。统计只在会话权威空闲且存在前置用户消息及完整助手步骤时计算：
 
 1. **TTFT（`turnTtftMs`）**：各步骤从发起请求到模型首次输出任意内容（文本、推理或工具调用）的平均等待时间。优先读取宿主通过 `pialo:assistant-timing` 持久化并经 `WireAssistantMessage.firstTokenMs` 投影的 `info.time.firstToken`（包含仅调用工具的步骤，并在重载后依然可用），缺失时回退到部分区块的 `part.time.start`；旧会话未采集到 TTFT 时显示破折号 `—`。
-2. **生成速度（`generationTokensPerSecond`）**：所有步骤生成的输出 token 总数（服务商拆分推理字段时取 `output + reasoning`，正常缺失 `reasoning` 时直接取合法 `output`），除以扣除工具并行合并区间以及每步 TTFT 首字等待时间后的纯生成耗时；当部分步骤缺少 TTFT、或扣除 TTFT 后的生成窗口过短或超出 5,000 tok/s 合理上限时，自动回退为扣除工具时间后的整轮速度。若任一步骤出现负数或非有限数值的损坏 token 数据，则仍隐藏对应速率与 Token 行。
-3. **执行轨迹（`stepsCount`、`toolCallsCount`）**：展示“x 步 x 工具”，统计本轮调用模型的总步骤数及期间发起的全部工具调用次数（含失败的工具调用）。
-4. **Token（`inputTokens`、`effectiveGeneratedTokens`）**：以紧凑格式展示 `输入 ↑ · 输出 ↓`，悬停提示展示不含缓存的输入 token、输出及推理 token 完整明细（未单独拆分推理字段时推理显示 `0`）。
+2. **生成速度（`generationTokensPerSecond`）**：所有步骤生成的输出 token 总数（服务商拆分推理字段时取 `output + reasoning`，正常缺失 `reasoning` 时直接取合法 `output`），除以扣除工具并行合并区间以及每步 TTFT 首字等待时间后的纯生成耗时；当部分步骤缺少 TTFT、或扣除 TTFT 后的生成窗口过短或超出 5,000 tok/s 合理上限时，自动回退为扣除工具时间后的整轮速度。若任一步骤出现负数或非有限数值的损坏 token 数据，则仍隐藏对应速率行。
 
-与工作流吞吐相关的工具区间去重、5,000 tok/s 异常阈值拦截与空闲订阅隔离不变量保持不变；已用时间、模型/工具分项耗时、单独步骤行、缓存命中率与费用明细不再在“轮次统计”中平铺展示。
+与工作流吞吐相关的工具区间去重、5,000 tok/s 异常阈值拦截与空闲订阅隔离不变量保持不变；执行轨迹（步数与工具数）和单轮 Token 明细已收敛至右侧“上下文”面板，不再在“轮次统计”中展示。
 
 ### Context usage has its own computation, on purpose
 
@@ -469,11 +466,9 @@ for it.
 
 ### 会话上下文拆解与流式渲染稳定性
 
-“会话”区块与右侧 Context 面板共享 `useSessionContextBreakdown`，通过 `session.contextBreakdown` 获取窗口拆解和指令文件、技能、MCP 工具明细。流式输出期间，钩子仅在会话切换、从忙碌回到空闲、空闲态消息数或模型变化、目录资源或 MCP 状态变更以及连接重连时重新请求，按增量文本分片刷新目录 store 不会触发 RPC；如果后台正在补充上下文而尚未产生新完成回复，前端用实测 `liveTotalTokens` 与上次拆解总量之差显示“上次统计后新增”。
+“会话”区块与右侧 Context 面板共享 `useSessionContextBreakdown`，通过 `session.contextBreakdown` 获取窗口拆解与预留线比例。流式输出期间，钩子仅在会话切换、从忙碌回到空闲、空闲态消息数或模型变化、目录资源或 MCP 状态变更以及连接重连时重新请求，按增量文本分片刷新目录 store 不会触发 RPC；如果后台正在补充上下文而尚未产生新完成回复，前端用实测 `liveTotalTokens` 与上次拆解总量之差归入“上次统计后新增”段。
 
-即使“技能”或下钻列表处于折叠态，组件仍订阅会话消息中已加载技能、上下文摘要与展开列表：
-- `loadedSkills.ts` 以 `Part[]` 引用为键在 `WeakMap` 中缓存原始信号提取结果，且 `useLoadedSkills` 在 `useDirectorySync` 选择器内用 `sameLoadedSkills` 比对六个字段后再决定是否返回新数组引用；
-- 上下文摘要选择器仅在 `message[sessionId]` 引用变化且 `contextUsage` 或 `lastReplyCacheHit` 实质变化时触发重渲染，确保流式正文增量不引起工作状态卡频繁重绘。
+卡片的上下文摘要选择器仅在 `message[sessionId]` 引用变化且 `contextUsage`、`lastReplyCacheHit`、`hasAssistant` 或 `hasRunningCompaction` 实质变化时触发重渲染，确保流式正文增量不引起工作状态卡频繁重绘。`loadedSkills.ts` 与 `useLoadedSkills` 保留给右侧 Context 面板统计本会话已加载技能使用。
 
 ### Why the cache row shows the last reply and not session totals
 
@@ -528,7 +523,7 @@ the row reflects the reset tree rather than a mid-creation snapshot.
 
 ## 区块排序（Section order）
 
-`WorkStatusSectionList` 按保存的顺序组合六个内置区块：**项目**（`repository`，关注提示、分支、领先/落后提交、子仓库与变更文件）、**会话**（`session`，上下文占用条、拆解明细、缓存命中、指令文件、技能、MCP 工具与费用）、**任务**（`tasks`）、**轮次统计**（`telemetry`）、**子智能体**（`subagents`）、**固定消息**（`pinned`）。默认把项目环境信息置顶、会话状态紧随其后，再依次放置任务、统计与实时进展；旧版持久化中的 `contextSources` 会在排序和隐藏清单清理时自动剔除。
+`WorkStatusSectionList` 按保存的顺序组合六个内置区块：**项目**（`repository`，关注提示、分支、领先/落后提交、子仓库与变更文件）、**会话**（`session`，上下文占用条、自动压缩预留与高水位压缩、缓存命中与费用）、**任务**（`tasks`）、**轮次统计**（`telemetry`，TTFT 与生成速度）、**子智能体**（`subagents`）、**固定消息**（`pinned`）。默认把项目环境信息置顶、会话状态紧随其后，再依次放置任务、统计与实时进展；旧版持久化中的 `contextSources` 会在排序和隐藏清单清理时自动剔除。
 
 当用户的 `workStatusSectionOrderExplicit` 为 `false`（未曾手动拖拽排序）时，`sanitizeWorkStatusSectionOrder(order, false)` 直接采用最新默认顺序，UI store 升级到 v36 时也会据此自动迁移旧缓存；只有用户在对话框中显式调整过顺序，才会保留自定义顺序并把缺失区块按默认顺序追加到末尾。
 

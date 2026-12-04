@@ -158,7 +158,7 @@ export const WorkStatusPanel: React.FC<Props> = ({ sessionId, directory, visible
             type="button"
             aria-label={t('chat.workStatus.sections.open')}
             onClick={() => setSectionsDialogOpen(true)}
-            className="absolute inset-e-2 top-2 z-10 inline-flex h-6 items-center rounded px-1 text-muted-foreground transition-colors hover:text-foreground"
+            className="absolute inset-e-2.5 top-2.5 z-10 inline-flex h-6 items-center rounded px-1 text-muted-foreground transition-colors hover:text-foreground"
           >
             <Icon name="list-settings" className="size-[13px]" />
           </button>
@@ -173,7 +173,7 @@ export const WorkStatusPanel: React.FC<Props> = ({ sessionId, directory, visible
         onScroll={handleScroll}
         size={24}
         surface={overlay ? undefined : 'var(--background)'}
-        className="tr-hide-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-2 [&>section:first-child>[data-work-status-heading]]:pe-7"
+        className="tr-hide-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-2.5 [&>section:first-child>[data-work-status-heading]]:pe-7"
       >
         <WorkStatusSectionList
           sessionId={sessionId}

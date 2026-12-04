@@ -7,11 +7,7 @@ const locales = ['en', 'de', 'fr', 'nl', 'es', 'ja', 'pt-BR', 'uk', 'ko', 'pl', 
 const KEYS = Object.keys(sessionContextBreakdownI18n.en);
 
 const LITERAL_ALLOWED_KEYS = new Map<string, ReadonlySet<string>>([
-  ['chat.workStatus.context.exposureCodemode', new Set(locales)],
-  ['chat.workStatus.context.exposureDirect', new Set(['fr', 'nl'])],
   ['chat.workStatus.context.category.messages', new Set(['fr'])],
-  ['chat.workStatus.context.scopeGlobal', new Set(['de', 'fr', 'es', 'pt-BR'])],
-  ['chat.workStatus.context.scopeProject', new Set(['nl'])],
   ['chat.workStatus.context.category.skills', new Set(['de', 'nl'])],
   ['chat.workStatus.telemetry.ttftLabel', new Set(locales)],
 ]);

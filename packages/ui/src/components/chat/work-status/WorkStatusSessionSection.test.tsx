@@ -2,14 +2,14 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import React, { act } from 'react';
 import type { Root } from 'react-dom/client';
-import type { SessionContextBreakdown } from '@pialo/contracts';
+import { toast } from 'sonner';
+import type { HostPiSettings, SessionContextBreakdown } from '@pialo/contracts';
 
-import type { AssistantMessage, Message, Part, ToolPart } from '@/lib/pi/model';
-import { DedicatedMobileAppProvider, type MobileAppActions } from '@/apps/mobileAppContext';
+import type { AssistantMessage, Message, Part, SessionStatus } from '@/lib/pi/model';
 import { piClient } from '@/lib/pi/client';
 import { I18nProvider } from '@/lib/i18n';
 import { useConfigStore } from '@/stores/useConfigStore';
-import { setPiCatalog, usePiCatalogStore } from '@/stores/piCatalog';
+import { usePiSettingsStore } from '@/stores/usePiSettingsStore';
 import { useUIStore } from '@/stores/useUIStore';
 import { SyncProvider } from '@/sync/sync-context';
 import { getSyncChildStores } from '@/sync/sync-refs';
@@ -38,6 +38,18 @@ const GLOBAL_NAMES = [
   'getComputedStyle',
   'IS_REACT_ACT_ENVIRONMENT',
 ] as const;
+
+const defaultPiSettings: HostPiSettings = {
+  transport: 'websocket',
+  steeringMode: 'all',
+  followUpMode: 'one-at-a-time',
+  compaction: { enabled: true, reserveTokens: 15_000, keepRecentTokens: 10_000 },
+  retry: { enabled: true, maxRetries: 3 },
+  modelThinkingLevels: {},
+  shellPath: null,
+  npmCommand: ['bun'],
+  codemodeEnabled: false,
+};
 
 interface Harness {
   host: HTMLDivElement;
@@ -95,30 +107,6 @@ const assistantMessage = (
   tokens,
 });
 
-const readToolPart = (messageID: string, callID: string, path: string): ToolPart => ({
-  id: `${messageID}:${callID}`,
-  sessionID: SESSION_ID,
-  messageID,
-  type: 'tool',
-  callID,
-  tool: 'read',
-  state: {
-    status: 'completed',
-    input: { path },
-    output: `---\nname: ${path.split('/').at(-2) ?? 'skill'}\ndescription: Skill description\n---\n`,
-    metadata: {},
-    time: { start: 10, end: 11 },
-  },
-});
-
-const skillCatalogEntry = (name: string, path: string) => ({
-  name,
-  description: `${name} description`,
-  path,
-  scope: 'project' as const,
-  disableModelInvocation: false,
-});
-
 const makeBreakdown = (overrides: Partial<SessionContextBreakdown> = {}): SessionContextBreakdown => ({
   model: 'anthropic/claude-sonnet-4',
   contextWindow: 100_000,
@@ -150,14 +138,6 @@ const makeBreakdown = (overrides: Partial<SessionContextBreakdown> = {}): Sessio
       loaded: true,
       tokens: 3_600,
     },
-    {
-      name: 'mcp__dbx__run_query',
-      serverName: 'dbx',
-      toolName: 'run_query',
-      exposure: 'deferred',
-      loaded: false,
-      tokens: 31_100,
-    },
   ],
   mcpInstructions: [
     { serverName: 'context7', tokens: 100 },
@@ -171,24 +151,26 @@ const makeBreakdown = (overrides: Partial<SessionContextBreakdown> = {}): Sessio
 describe('WorkStatusSessionSection', () => {
   let harness: Harness;
   let previousExpanded: ReturnType<typeof useUIStore.getState>['workStatusExpandedSections'];
-  let previousOpenContextFile: ReturnType<typeof useUIStore.getState>['openContextFile'];
   let previousOpenContextOverview: ReturnType<typeof useUIStore.getState>['openContextOverview'];
-  let previousOpenSettingsAt: ReturnType<typeof useUIStore.getState>['openSettingsAt'];
   let previousProviders: ReturnType<typeof useConfigStore.getState>['providers'];
+  let previousPiSettings: ReturnType<typeof usePiSettingsStore.getState>['settings'];
+  let previousPiStatus: ReturnType<typeof usePiSettingsStore.getState>['status'];
   let spies: Array<{ mockRestore: () => void }> = [];
   let currentBreakdown: SessionContextBreakdown;
   let getBreakdownSpy: ReturnType<typeof spyOn>;
+  let compactSpy: ReturnType<typeof spyOn>;
+  let toastErrorSpy: ReturnType<typeof spyOn>;
 
   beforeEach(() => {
     harness = createHarness();
     previousExpanded = useUIStore.getState().workStatusExpandedSections;
-    previousOpenContextFile = useUIStore.getState().openContextFile;
     previousOpenContextOverview = useUIStore.getState().openContextOverview;
-    previousOpenSettingsAt = useUIStore.getState().openSettingsAt;
     previousProviders = useConfigStore.getState().providers;
+    previousPiSettings = usePiSettingsStore.getState().settings;
+    previousPiStatus = usePiSettingsStore.getState().status;
 
-    usePiCatalogStore.setState({ currentDirectory: null, revision: 0, directories: new Map() });
     useUIStore.setState({ workStatusExpandedSections: {} });
+    usePiSettingsStore.setState({ settings: defaultPiSettings, status: 'ready', saving: false, error: null });
     useConfigStore.setState({
       providers: [
         {
@@ -215,9 +197,15 @@ describe('WorkStatusSessionSection', () => {
 
     currentBreakdown = makeBreakdown();
     getBreakdownSpy = spyOn(piClient, 'getSessionContextBreakdown').mockImplementation(async () => currentBreakdown);
+    compactSpy = spyOn(piClient, 'compactSession').mockImplementation(async () => undefined);
+    toastErrorSpy = spyOn(toast, 'error').mockImplementation(() => '');
 
     spies = [
       getBreakdownSpy,
+      compactSpy,
+      toastErrorSpy,
+      spyOn(piClient, 'getPiSettings').mockImplementation(async () => defaultPiSettings),
+      spyOn(piClient, 'clearSessionQueue').mockImplementation(async () => ({ steering: [], followUp: [] })),
       spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
         const url = input instanceof Request ? input.url : String(input);
         return Response.json(url.includes('/api/fs/home') ? { home: '/home/test' } : {});
@@ -225,12 +213,6 @@ describe('WorkStatusSessionSection', () => {
       spyOn(piClient, 'subscribePushes').mockImplementation(() => () => undefined),
       spyOn(piClient, 'subscribeStatus').mockImplementation(() => () => undefined),
     ];
-
-    setPiCatalog(
-      DIRECTORY,
-      [],
-      Array.from({ length: 20 }, (_, index) => skillCatalogEntry(`skill-${index}`, `${DIRECTORY}/.agents/skills/skill-${index}/SKILL.md`)),
-    );
   });
 
   afterEach(async () => {
@@ -239,11 +221,10 @@ describe('WorkStatusSessionSection', () => {
     await act(async () => {
       useUIStore.setState({
         workStatusExpandedSections: previousExpanded,
-        openContextFile: previousOpenContextFile,
         openContextOverview: previousOpenContextOverview,
-        openSettingsAt: previousOpenSettingsAt,
       });
       useConfigStore.setState({ providers: previousProviders });
+      usePiSettingsStore.setState({ settings: previousPiSettings, status: previousPiStatus });
     });
     await harness.dom.happyDOM.close();
     for (const [name, descriptor] of harness.globals) {
@@ -275,14 +256,25 @@ describe('WorkStatusSessionSection', () => {
     });
   };
 
-  const setSessionMessages = async (messages: Message[], parts: Record<string, Part[]>): Promise<void> => {
+  const setSessionMessages = async (
+    messages: Message[],
+    parts: Record<string, Part[]>,
+    status?: SessionStatus,
+  ): Promise<void> => {
     const store = getSyncChildStores().ensureChild(DIRECTORY, { bootstrap: false });
     await act(async () => {
-      store.setState((state) => ({
-        ...state,
-        message: { ...state.message, [SESSION_ID]: messages },
-        part: { ...state.part, ...parts },
-      }));
+      store.setState((state) => {
+        const nextState = {
+          ...state,
+          message: { ...state.message, [SESSION_ID]: messages },
+          part: { ...state.part, ...parts },
+        };
+        if (status) {
+          nextState.sessionStatusReady = true;
+          nextState.session_status = { ...state.session_status, [SESSION_ID]: status };
+        }
+        return nextState;
+      });
     });
     await act(async () => {
       await Promise.resolve();
@@ -290,26 +282,26 @@ describe('WorkStatusSessionSection', () => {
     });
   };
 
-  const findRowButtonByLabel = (label: string): HTMLButtonElement | undefined => (
-    Array.from(harness.host.querySelectorAll('button')).find((button) => {
-      if (button.getAttribute('aria-label') === label) return true;
-      const labelledBy = button.getAttribute('aria-labelledby');
-      if (!labelledBy) return false;
-      return document.getElementById(labelledBy)?.textContent === label;
-    })
-  );
+  test('renders headline usage, segmented bar with reserve, cache hit, open-context action, and omits duplicated breakdown tables', async () => {
+    const openedOverviews: string[] = [];
+    useUIStore.setState({ openContextOverview: (dir) => { openedOverviews.push(dir); } });
 
-  test('renders segmented bar, category breakdown rows, headline usage, and deferred dash rows', async () => {
     await render();
+    await setSessionMessages(
+      [assistantMessage('a1', { input: 11_000, output: 1_000, cache: { read: 45_000, write: 0 } }, 'stop')],
+      { a1: [] },
+    );
 
     const text = harness.host.textContent ?? '';
     expect(text).toContain('57.0% used');
     expect(text).toContain('57K / 100K');
-    expect(text).toContain('Messages');
-    expect(text).toContain('Free space');
-    expect(text).toContain('MCP tools (deferred)');
-    expect(text).toContain('31.1K');
-    expect(text).toContain('\u2014');
+    expect(text).toContain('Cache hit');
+    expect(text).toContain('80.4%');
+
+    expect(harness.host.querySelector('[data-session-breakdown]')).toBeNull();
+    expect(harness.host.querySelector('[data-session-group]')).toBeNull();
+    expect(text).not.toContain('Free space');
+    expect(text).not.toContain('MCP tools (deferred)');
 
     const segments = harness.host.querySelectorAll('[data-breakdown-segment]');
     expect(Array.from(segments).map((node) => node.getAttribute('data-breakdown-segment'))).toEqual([
@@ -320,159 +312,97 @@ describe('WorkStatusSessionSection', () => {
       'memory_files',
       'other',
     ]);
+    const reserve = harness.host.querySelector<HTMLElement>('[data-reserve-meter]');
+    expect(reserve).not.toBeNull();
+    expect(reserve?.style.width).toBe('15%');
+    expect(harness.host.querySelector('[data-high-water-compact]')).toBeNull();
+
+    const openButtons = harness.host.querySelectorAll<HTMLButtonElement>('button[aria-label="Open context panel"]');
+    expect(openButtons).toHaveLength(2);
+    await act(async () => { openButtons[0]?.click(); });
+    expect(openedOverviews).toEqual([DIRECTORY]);
     expect(harness.reports.at(-1)).toEqual(['session', true]);
   });
 
-  test('shows since_last_update delta when live assistant tokens exceed snapshot total', async () => {
+  test('shows since_last_update segment in bar without rendering breakdown rows and avoids re-renders on text streaming', async () => {
     await render();
     await setSessionMessages(
       [assistantMessage('a1', { input: 59_000, output: 1_000 }, 'stop')],
-      { a1: [] },
+      { a1: [{ id: 'a1:text:0', sessionID: SESSION_ID, messageID: 'a1', type: 'text', text: 'Checking' }] },
     );
 
     const text = harness.host.textContent ?? '';
     expect(text).toContain('60.0% used');
     expect(text).toContain('60K / 100K');
-    expect(text).toContain('Since last update');
-    expect(text).toContain('3K');
     expect(harness.host.querySelector('[data-breakdown-segment="since_last_update"]')).not.toBeNull();
-  });
-
-  test('supports dotted-underline category actions and opening instruction files', async () => {
-    const openedFiles: Array<[string, string]> = [];
-    const openedSettings: Array<[string, string | null | undefined]> = [];
-    useUIStore.setState({
-      openContextFile: (dir, filePath) => { openedFiles.push([dir, filePath]); },
-      openSettingsAt: (page, item) => { openedSettings.push([page, item]); },
-    });
-
-    await render();
-
-    const manageSkillsBtn = harness.host.querySelector<HTMLButtonElement>('button[aria-label="Manage skills"]');
-    const manageMcpBtn = harness.host.querySelector<HTMLButtonElement>('button[aria-label="Manage MCP servers"]');
-    const revealMemoryBtn = harness.host.querySelector<HTMLButtonElement>('button[aria-label="View instruction files"]');
-    expect(manageSkillsBtn).not.toBeNull();
-    expect(manageMcpBtn).not.toBeNull();
-    expect(revealMemoryBtn).not.toBeNull();
-
-    await act(async () => { manageSkillsBtn?.click(); });
-    await act(async () => { manageMcpBtn?.click(); });
-    expect(openedSettings).toEqual([
-      ['skills.installed', 'skills.list'],
-      ['mcp', undefined],
-    ]);
-
-    expect(harness.host.textContent).not.toContain('AGENTS.md');
-    await act(async () => { revealMemoryBtn?.click(); });
-    expect(useUIStore.getState().workStatusExpandedSections['session.memoryFiles']).toBe(true);
-    expect(harness.host.textContent).toContain('AGENTS.md');
-
-    const openMemoryBtn = harness.host.querySelector<HTMLButtonElement>('button[aria-label="Open AGENTS.md"]');
-    expect(openMemoryBtn).not.toBeNull();
-    await act(async () => { openMemoryBtn?.click(); });
-    expect(openedFiles).toEqual([[DIRECTORY, `${DIRECTORY}/AGENTS.md`]]);
-  });
-
-  test('tracks loaded skills, persists collapse, opens skill targets, and avoids re-renders while streaming text', async () => {
-    const openedFiles: Array<[string, string]> = [];
-    const openedSettings: Array<[string, string | null | undefined]> = [];
-    useUIStore.setState({
-      openContextFile: (dir, filePath) => { openedFiles.push([dir, filePath]); },
-      openSettingsAt: (page, item) => { openedSettings.push([page, item]); },
-    });
-
-    await render();
-    expect(findRowButtonByLabel('Skills')).toBeUndefined();
-
-    await setSessionMessages(
-      [assistantMessage('a1')],
-      {
-        a1: [
-          readToolPart('a1', 'c1', '.agents/skills/skill-0/SKILL.md'),
-          { id: 'a1:text:0', sessionID: SESSION_ID, messageID: 'a1', type: 'text', text: 'Checking' },
-        ],
-      },
-    );
-
-    const skillsButton = findRowButtonByLabel('Skills');
-    expect(skillsButton?.getAttribute('aria-expanded')).toBe('true');
-    expect(harness.host.textContent).toContain('skill-0');
-    expect(harness.host.textContent).toContain('650');
+    expect(harness.host.querySelector('[data-session-breakdown]')).toBeNull();
 
     const rendersBeforeStreaming = harness.renders;
     await setSessionMessages(
-      [assistantMessage('a1')],
-      {
-        a1: [
-          readToolPart('a1', 'c1', '.agents/skills/skill-0/SKILL.md'),
-          { id: 'a1:text:0', sessionID: SESSION_ID, messageID: 'a1', type: 'text', text: 'Checking more streamed output...' },
-        ],
-      },
+      [assistantMessage('a1', { input: 59_000, output: 1_000 }, 'stop')],
+      { a1: [{ id: 'a1:text:0', sessionID: SESSION_ID, messageID: 'a1', type: 'text', text: 'Checking more streamed output...' }] },
     );
     expect(harness.renders).toBe(rendersBeforeStreaming);
-
-    await act(async () => { skillsButton?.click(); });
-    expect(useUIStore.getState().workStatusExpandedSections['session.skills']).toBe(false);
-    expect(harness.host.textContent).not.toContain('skill-0');
-
-    await act(async () => { findRowButtonByLabel('Skills')?.click(); });
-    const skillRow = harness.host.querySelector<HTMLButtonElement>('button[aria-label="Open skill skill-0"]');
-    await act(async () => { skillRow?.click(); });
-    expect(openedFiles).toEqual([[DIRECTORY, `${DIRECTORY}/.agents/skills/skill-0/SKILL.md`]]);
-
-    await setSessionMessages(
-      [assistantMessage('a1')],
-      {
-        a1: [
-          {
-            id: 'a1:c2',
-            sessionID: SESSION_ID,
-            messageID: 'a1',
-            type: 'tool',
-            callID: 'c2',
-            tool: 'skill',
-            state: {
-              status: 'completed',
-              input: { id: 'builtin-helper' },
-              output: '<skill_content/>',
-              metadata: { name: 'builtin-helper', directory: 'skill://builtin-helper' },
-              time: { start: 12, end: 13 },
-            },
-          },
-        ],
-      },
-    );
-    const builtinRow = harness.host.querySelector<HTMLButtonElement>('button[aria-label="Open skill builtin-helper"]');
-    await act(async () => { builtinRow?.click(); });
-    expect(openedSettings).toEqual([['skills.installed', 'skills.list']]);
   });
 
-  test('expands MCP tools list and opens MCP settings without rendering an MCP servers group', async () => {
-    const openedSettings: Array<[string, string | null | undefined]> = [];
-    useUIStore.setState({
-      openSettingsAt: (page, item) => { openedSettings.push([page, item]); },
+  test('shows high-water compact banner at >= 80%, disables while busy or running compaction, and reports errors', async () => {
+    currentBreakdown = makeBreakdown({
+      usedTokens: 82_000,
+      categories: [
+        { id: 'messages', kind: 'used', tokens: 67_000 },
+        { id: 'system_prompt', kind: 'used', tokens: 15_000 },
+        { id: 'free_space', kind: 'free', tokens: 18_000 },
+      ],
     });
 
     await render();
+    await setSessionMessages(
+      [assistantMessage('a1', { input: 80_000, output: 2_000 }, 'stop')],
+      { a1: [] },
+      { type: 'idle' },
+    );
 
-    expect(harness.host.querySelector('[data-session-group="mcp-servers"]')).toBeNull();
+    const banner = harness.host.querySelector('[data-high-water-compact]');
+    expect(banner).not.toBeNull();
+    expect(banner?.textContent).toContain('3K to auto-compaction');
 
-    const mcpToolsButton = findRowButtonByLabel('MCP tools');
-    expect(mcpToolsButton?.getAttribute('aria-expanded')).toBe('false');
-    await act(async () => { mcpToolsButton?.click(); });
+    const compactButton = banner?.querySelector<HTMLButtonElement>('button[aria-label="Compact"]');
+    expect(compactButton).not.toBeNull();
+    expect(compactButton?.disabled).toBe(false);
 
-    const mcpToolsGroupText = harness.host.querySelector('[data-session-group="mcp-tools"]')?.textContent ?? '';
-    expect(mcpToolsGroupText).toContain('context7 · query-docs');
-    expect(mcpToolsGroupText).toContain('3.6K');
-    expect(mcpToolsGroupText).toContain('dbx · run_query');
+    await act(async () => { compactButton?.click(); });
+    expect(compactSpy.mock.calls).toEqual([[SESSION_ID, DIRECTORY]]);
 
-    const openMcpBtns = harness.host.querySelectorAll<HTMLButtonElement>('button[aria-label="Open MCP settings"]');
-    expect(openMcpBtns.length).toBeGreaterThan(0);
-    await act(async () => { openMcpBtns[0]?.click(); });
-    expect(openedSettings).toEqual([['mcp', undefined]]);
+    compactSpy.mockRejectedValueOnce(new Error('server unavailable'));
+    await act(async () => { compactButton?.click(); });
+    expect(toastErrorSpy.mock.calls).toEqual([['Could not compact: server unavailable']]);
+
+    await setSessionMessages(
+      [assistantMessage('a1', { input: 80_000, output: 2_000 }, 'stop')],
+      { a1: [] },
+      { type: 'busy' },
+    );
+    expect(harness.host.querySelector<HTMLButtonElement>('[data-high-water-compact] button')?.disabled).toBe(true);
   });
 
-  test('renders compacted state without free space or delta row', async () => {
+  test('aligns rounded 80% / 90% threshold across headline, banner visibility, and error tint', async () => {
+    currentBreakdown = makeBreakdown({ usedTokens: 79_600 });
+    await render();
+    const warningBanner = harness.host.querySelector<HTMLElement>('[data-high-water-compact]');
+    expect(warningBanner).not.toBeNull();
+    expect(warningBanner?.style.backgroundColor).toBe('var(--status-warning-background)');
+    expect(harness.host.textContent).toContain('79.6% used');
+
+    currentBreakdown = makeBreakdown({ usedTokens: 89_600 });
+    await setSessionMessages(
+      [assistantMessage('a1', { input: 87_600, output: 2_000 }, 'stop')],
+      { a1: [] },
+    );
+    const criticalBanner = harness.host.querySelector<HTMLElement>('[data-high-water-compact]');
+    expect(criticalBanner?.style.backgroundColor).toBe('var(--status-error-background)');
+  });
+
+  test('renders compacted state without high-water banner or reserve bar', async () => {
     currentBreakdown = makeBreakdown({
       compacted: true,
       measured: false,
@@ -480,22 +410,22 @@ describe('WorkStatusSessionSection', () => {
       categories: [
         { id: 'skills', kind: 'used', tokens: 7_300 },
         { id: 'system_prompt', kind: 'used', tokens: 6_400 },
-        { id: 'mcp_tools_deferred', kind: 'deferred', tokens: 31_100 },
       ],
     });
 
     await render();
     const text = harness.host.textContent ?? '';
     expect(text).toContain('Compacted');
-    expect(text).not.toContain('Free space');
-    expect(text).not.toContain('Since last update');
     expect(text).not.toContain('% used');
+    expect(harness.host.querySelector('[data-high-water-compact]')).toBeNull();
+    expect(harness.host.querySelector('[data-reserve-meter]')).toBeNull();
   });
 
-  test('handles draft session without fetching breakdown and falls back cleanly on RPC error', async () => {
+  test('hides session section without context reading and falls back cleanly on RPC error', async () => {
     await render(null);
     expect(getBreakdownSpy).not.toHaveBeenCalled();
-    expect(harness.reports.at(-1)).toEqual(['session', true]);
+    expect(harness.reports.at(-1)).toEqual(['session', false]);
+    expect(harness.host.textContent).toBe('');
 
     await act(async () => {
       harness.root?.unmount();
@@ -504,6 +434,9 @@ describe('WorkStatusSessionSection', () => {
 
     getBreakdownSpy.mockRejectedValue(new Error('offline'));
     await render(SESSION_ID);
+    expect(harness.reports.at(-1)).toEqual(['session', false]);
+    expect(harness.host.textContent).toBe('');
+
     await setSessionMessages(
       [assistantMessage('a1', { input: 20_000, output: 500 }, 'stop')],
       { a1: [] },
@@ -515,24 +448,11 @@ describe('WorkStatusSessionSection', () => {
     expect(harness.host.querySelector('[data-session-breakdown]')).toBeNull();
   });
 
-  test('routes mobile file clicks to the workspace Files tab without closing the drawer and disables inert context headline click', async () => {
-    const openedFiles: Array<[string, string]> = [];
-    const openedSettings: Array<[string, string | null | undefined]> = [];
-    const openedOverviews: string[] = [];
+  test('omits desktop open-context triggers in touch mode while keeping high-water compact action', async () => {
     let leaveCalls = 0;
-    let openFilesTabCalls = 0;
-
-    const mobileActions: MobileAppActions = {
-      openChanges: () => undefined,
-      openFiles: () => { openFilesTabCalls += 1; },
-    };
-
-    useUIStore.setState({
-      openContextFile: (dir, filePath) => { openedFiles.push([dir, filePath]); },
-      openContextOverview: (dir) => { openedOverviews.push(dir); },
-      openSettingsAt: (page, item) => { openedSettings.push([page, item]); },
-      workStatusExpandedSections: { 'session.memoryFiles': true },
-    });
+    const openedOverviews: string[] = [];
+    useUIStore.setState({ openContextOverview: (dir) => { openedOverviews.push(dir); } });
+    currentBreakdown = makeBreakdown({ usedTokens: 84_000 });
 
     const { createRoot } = await import('react-dom/client');
     const root = createRoot(harness.host);
@@ -541,15 +461,13 @@ describe('WorkStatusSessionSection', () => {
       root.render(
         <I18nProvider>
           <SyncProvider sdk={{}} directory={DIRECTORY}>
-            <DedicatedMobileAppProvider actions={mobileActions}>
-              <LeaveWorkStatusContext.Provider value={() => { leaveCalls += 1; }}>
-                <WorkStatusTouchContext.Provider value>
-                  <PresenceContext.Provider value={(id, present) => { harness.reports.push([id, present]); }}>
-                    <WorkStatusSessionSection sessionId={SESSION_ID} directory={DIRECTORY} />
-                  </PresenceContext.Provider>
-                </WorkStatusTouchContext.Provider>
-              </LeaveWorkStatusContext.Provider>
-            </DedicatedMobileAppProvider>
+            <LeaveWorkStatusContext.Provider value={() => { leaveCalls += 1; }}>
+              <WorkStatusTouchContext.Provider value>
+                <PresenceContext.Provider value={(id, present) => { harness.reports.push([id, present]); }}>
+                  <WorkStatusSessionSection sessionId={SESSION_ID} directory={DIRECTORY} />
+                </PresenceContext.Provider>
+              </WorkStatusTouchContext.Provider>
+            </LeaveWorkStatusContext.Provider>
           </SyncProvider>
         </I18nProvider>,
       );
@@ -559,52 +477,24 @@ describe('WorkStatusSessionSection', () => {
       await Promise.resolve();
     });
 
-    expect(harness.host.querySelector('button[aria-label="Open context details"]')).toBeNull();
-    expect(openedOverviews).toEqual([]);
-
     await setSessionMessages(
-      [assistantMessage('a1')],
-      {
-        a1: [
-          readToolPart('a1', 'c1', '.agents/skills/skill-0/SKILL.md'),
-          {
-            id: 'a1:c2',
-            sessionID: SESSION_ID,
-            messageID: 'a1',
-            type: 'tool',
-            callID: 'c2',
-            tool: 'skill',
-            state: {
-              status: 'completed',
-              input: { id: 'builtin-mobile' },
-              output: '<skill_content/>',
-              metadata: { name: 'builtin-mobile', directory: 'skill://builtin-mobile' },
-              time: { start: 12, end: 13 },
-            },
-          },
-        ],
-      },
+      [assistantMessage('a1', { input: 82_000, output: 2_000 }, 'stop')],
+      { a1: [] },
+      { type: 'idle' },
     );
 
-    const openMemoryBtn = harness.host.querySelector<HTMLButtonElement>('button[aria-label="Open AGENTS.md"]');
-    const openSkillBtn = harness.host.querySelector<HTMLButtonElement>('button[aria-label="Open skill skill-0"]');
-    const openBuiltinBtn = harness.host.querySelector<HTMLButtonElement>('button[aria-label="Open skill builtin-mobile"]');
-
-    await act(async () => { openMemoryBtn?.click(); });
-    await act(async () => { openSkillBtn?.click(); });
-    expect(openFilesTabCalls).toBe(2);
+    expect(harness.host.querySelector('button[aria-label="Open context panel"]')).toBeNull();
+    expect(openedOverviews).toEqual([]);
     expect(leaveCalls).toBe(0);
-    expect(openedFiles).toEqual([
-      [DIRECTORY, `${DIRECTORY}/AGENTS.md`],
-      [DIRECTORY, `${DIRECTORY}/.agents/skills/skill-0/SKILL.md`],
-    ]);
 
-    await act(async () => { openBuiltinBtn?.click(); });
-    expect(leaveCalls).toBe(1);
-    expect(openedSettings).toEqual([['skills.installed', 'skills.list']]);
+    const compactButton = harness.host.querySelector<HTMLButtonElement>('[data-high-water-compact] button[aria-label="Compact"]');
+    expect(compactButton).not.toBeNull();
+    expect(compactButton?.getAttribute('data-size')).toBe('lg');
+    await act(async () => { compactButton?.click(); });
+    expect(compactSpy.mock.calls).toEqual([[SESSION_ID, DIRECTORY]]);
   });
 
-  test('refetches after manual compaction completes and on equal-length idle branch switches without keeping stale used buckets', async () => {
+  test('refetches after manual compaction completes and on equal-length idle branch switches', async () => {
     await render(SESSION_ID);
     await setSessionMessages(
       [assistantMessage('a1', { input: 55_000, output: 2_000 }, 'stop')],
@@ -637,8 +527,6 @@ describe('WorkStatusSessionSection', () => {
       categories: [
         { id: 'skills', kind: 'used', tokens: 7_300 },
         { id: 'system_prompt', kind: 'used', tokens: 6_400 },
-        { id: 'memory_files', kind: 'used', tokens: 2_200 },
-        { id: 'mcp_tools_deferred', kind: 'deferred', tokens: 31_100 },
       ],
     });
 
@@ -659,10 +547,7 @@ describe('WorkStatusSessionSection', () => {
     );
 
     expect(getBreakdownSpy.mock.calls.length).toBe(callsBeforeCompact + 1);
-    const text = harness.host.textContent ?? '';
-    expect(text).toContain('Compacted');
-    expect(text).not.toContain('Free space');
-    expect(text).not.toContain('Messages');
+    expect(harness.host.textContent).toContain('Compacted');
 
     currentBreakdown = makeBreakdown({ usedTokens: 42_000 });
     await setSessionMessages(

@@ -5,7 +5,7 @@ import type {
 } from '@pialo/contracts';
 import type { I18nKey } from '@/lib/i18n/messages/en';
 
-export type ContextBreakdownSegmentId = ContextBreakdownCategoryId | 'other' | 'since_last_update';
+type ContextBreakdownSegmentId = ContextBreakdownCategoryId | 'other' | 'since_last_update';
 
 export interface ContextBreakdownSegment {
   id: ContextBreakdownSegmentId;

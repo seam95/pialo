@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { AssistantMessage, Message, Part, ToolPart, ToolState } from '@/lib/pi/model';
 import {
-  resolveLoadedSkillTarget,
   resolveSkillReadPath,
   sameLoadedSkills,
   selectLoadedSkills,
@@ -51,7 +50,7 @@ describe('selectLoadedSkills', () => {
       a1: [skillCall('a1', 'c1', completed('attached', { name: 'attached', directory: '/p/.agents/skills/attached' }))],
     } satisfies Record<string, Part[]>;
     const [attached] = selectLoadedSkills(messages, parts);
-    expect(resolveLoadedSkillTarget(attached, [])).toEqual({ kind: 'file', path: '/p/.agents/skills/attached/SKILL.md' });
+    expect(attached).toMatchObject({ id: 'attached', directory: '/p/.agents/skills/attached' });
   });
 
   test('a call that has not completed loaded nothing', () => {
@@ -147,8 +146,6 @@ describe('selectLoadedSkills', () => {
         source: 'read',
       },
     ]);
-    expect(resolveLoadedSkillTarget(loaded[0], [])).toEqual({ kind: 'file', path: '/ext/.agents/skills/outside-cmd/SKILL.md' });
-    expect(resolveLoadedSkillTarget(loaded[1], [])).toEqual({ kind: 'file', path: '/repo/.agents/skills/pialo-change-discipline/SKILL.md' });
   });
 
   test('ignores nested frontmatter keys and YAML block scalars, and does not match ~/ reads against project catalog entries', () => {
@@ -210,32 +207,5 @@ describe('resolveSkillReadPath and sameLoadedSkills', () => {
     expect(sameLoadedSkills(base, [{ ...base[0] }])).toBe(true);
     expect(sameLoadedSkills(base, [{ ...base[0], source: 'command' }])).toBe(false);
     expect(sameLoadedSkills(base, [{ ...base[0], description: 'other' }])).toBe(false);
-  });
-});
-
-describe('resolveLoadedSkillTarget', () => {
-  const installed = [
-    { id: 'demo', name: 'demo', path: '/p/.agents/skills/demo/SKILL.md' },
-    { id: 'host', name: 'the host', path: '<built-in>' },
-  ];
-
-  test('an installed skill file opens by its path', () => {
-    expect(resolveLoadedSkillTarget({ id: 'demo', name: 'demo' }, installed)).toEqual({ kind: 'file', path: '/p/.agents/skills/demo/SKILL.md' });
-  });
-
-  test('a built-in skill opens in Settings under its installed name', () => {
-    expect(resolveLoadedSkillTarget({ id: 'host', name: 'host', directory: 'skill://host' }, installed))
-      .toEqual({ kind: 'settings', name: 'the host' });
-    expect(resolveLoadedSkillTarget({ id: 'report', name: 'Report' }, [{ id: 'report', name: 'Report', path: 'skill://report/SKILL.md' }]))
-      .toEqual({ kind: 'settings', name: 'Report' });
-  });
-
-  test('a skill the list has not read opens from its path or folder, or in Settings without one', () => {
-    expect(resolveLoadedSkillTarget({ id: 'fresh', name: 'fresh', path: '/p/.agents/skills/fresh/SKILL.md' }, []))
-      .toEqual({ kind: 'file', path: '/p/.agents/skills/fresh/SKILL.md' });
-    expect(resolveLoadedSkillTarget({ id: 'fresh', name: 'fresh', directory: '/p/.agents/skills/fresh/' }, []))
-      .toEqual({ kind: 'file', path: '/p/.agents/skills/fresh/SKILL.md' });
-    expect(resolveLoadedSkillTarget({ id: 'gone', name: 'gone', directory: 'skill://gone' }, [])).toEqual({ kind: 'settings', name: 'gone' });
-    expect(resolveLoadedSkillTarget({ id: 'attached', name: 'attached' }, [])).toEqual({ kind: 'settings', name: 'attached' });
   });
 });

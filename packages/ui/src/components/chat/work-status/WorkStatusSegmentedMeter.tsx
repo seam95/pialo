@@ -29,7 +29,7 @@ export const WorkStatusSegmentedMeter: React.FC<Props> = ({
   onSegmentHover,
 }) => {
   const touch = React.useContext(WorkStatusTouchContext);
-  const trackMargin = touch ? 'mx-2.5 mb-2' : 'mx-1 mt-[3px] mb-[5px]';
+  const trackMargin = touch ? 'mx-2.5 mb-2' : 'mx-1.5 mt-1 mb-1.5';
   const totalPercent = segments.reduce((sum, segment) => sum + segment.percent, 0);
   const scale = totalPercent > 100 ? 100 / totalPercent : 1;
   const reserve = Number.isFinite(reservePercent) ? Math.max(0, Math.min(100, reservePercent)) : 0;

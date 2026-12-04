@@ -9,13 +9,13 @@ import { WorkStatusTouchContext } from './touchContext';
 
 const SECTION_CLASS = cn(
   'flex flex-col',
-  '[&:not(:first-child)]:mt-5',
+  '[&:not(:first-child)]:mt-4',
 );
 
-const HEADING_CLASS = 'text-[0.8125rem] font-medium text-foreground';
+const HEADING_CLASS = 'text-[0.75rem] font-medium text-muted-foreground';
 const TOUCH_HEADING_CLASS = 'typography-meta font-semibold text-muted-foreground';
 const SUMMARY_CLASS = 'min-w-0 max-w-[60%] truncate text-end tabular-nums';
-const SUMMARY_DESKTOP_CLASS = 'text-[0.8125rem] text-foreground';
+const SUMMARY_DESKTOP_CLASS = 'text-[0.75rem] text-muted-foreground';
 const SUMMARY_TOUCH_CLASS = 'typography-meta text-muted-foreground';
 
 const TouchCard: React.FC<{ children: React.ReactNode }> = ({ children }) => (
@@ -27,13 +27,14 @@ export const WorkStatusSection: React.FC<{
   icon: IconName;
   subject?: React.ReactNode;
   summary?: React.ReactNode;
+  action?: React.ReactNode;
   children: React.ReactNode;
-}> = ({ title, icon, subject, summary, children }) => {
+}> = ({ title, icon, subject, summary, action, children }) => {
   const touch = React.useContext(WorkStatusTouchContext);
   const trailing = summary ?? subject;
   return (
     <section className={SECTION_CLASS}>
-      <div data-work-status-heading className={cn('flex items-center gap-2', touch ? 'mb-1.5 min-h-6 px-2.5' : 'mb-0.5 h-6 px-1')}>
+      <div data-work-status-heading className={cn('flex items-center gap-2', touch ? 'mb-1.5 min-h-6 px-2.5' : 'mb-1 h-6 px-1.5')}>
         {touch ? null : <Icon name={icon} className="size-[13px] shrink-0 text-muted-foreground" />}
         <h3 className={cn(touch ? TOUCH_HEADING_CLASS : HEADING_CLASS, 'min-w-0 flex-1 truncate')}>
           {title}
@@ -41,6 +42,7 @@ export const WorkStatusSection: React.FC<{
         {trailing !== undefined && trailing !== null ? (
           <span dir="auto" className={cn(SUMMARY_CLASS, touch ? SUMMARY_TOUCH_CLASS : SUMMARY_DESKTOP_CLASS)}>{trailing}</span>
         ) : null}
+        {action}
       </div>
       {touch ? <TouchCard>{children}</TouchCard> : children}
     </section>
@@ -68,14 +70,14 @@ export const WorkStatusCollapsibleSection: React.FC<{
   const expanded = stored ?? defaultExpanded;
   return (
     <section data-work-status-section={id} className={SECTION_CLASS}>
-      <div data-work-status-heading className={cn('flex items-center gap-1', touch ? 'mb-1.5 min-h-9 ps-2.5' : 'mb-0.5', actionLayout === 'inline' && !touch && 'h-6')}>
+      <div data-work-status-heading className={cn('flex items-center gap-1', touch ? 'mb-1.5 min-h-9 ps-2.5' : 'mb-1', actionLayout === 'inline' && !touch && 'h-6')}>
         <button
           type="button"
           aria-expanded={expanded}
           onClick={() => setExpandedInStore(id, !expanded)}
           className={cn(
             'group/section flex min-w-0 flex-1 items-center gap-2 rounded-md text-start',
-            touch ? 'min-h-9' : 'px-1',
+            touch ? 'min-h-9' : 'px-1.5',
             'transition-colors hover:text-foreground',
           )}
         >
@@ -123,7 +125,9 @@ export const WorkStatusCollapsibleSection: React.FC<{
       </div>
       {actionLayout === 'below' ? action : null}
       {touch ? (
-        expanded ? <TouchCard>{children}</TouchCard> : collapsedContent ? <TouchCard>{collapsedContent}</TouchCard> : null
+        expanded
+          ? (children != null && children !== false ? <TouchCard>{children}</TouchCard> : null)
+          : (collapsedContent != null && collapsedContent !== false ? <TouchCard>{collapsedContent}</TouchCard> : null)
       ) : (expanded ? children : collapsedContent)}
     </section>
   );
@@ -181,7 +185,7 @@ export const WorkStatusRow: React.FC<RowProps> = ({
         {label}
       </span>
       {value !== undefined && value !== null ? (
-        <span className={cn('flex shrink-0 items-center gap-1.5 tabular-nums text-foreground', touch ? 'typography-ui-label font-medium' : 'text-[0.8125rem]')}>{value}</span>
+        <span className={cn('flex shrink-0 items-center gap-1.5 tabular-nums text-foreground', touch ? 'typography-ui-label font-medium' : 'text-[0.8125rem] font-medium')}>{value}</span>
       ) : null}
     </>
   );
@@ -205,7 +209,7 @@ export const WorkStatusRow: React.FC<RowProps> = ({
     twoLines ? 'items-start' : 'items-center',
     touch
       ? cn('min-h-11 gap-3 rounded-xl px-2.5', twoLines && 'py-1.5')
-      : cn('gap-2 rounded-md px-1', twoLines ? 'py-[3px]' : 'h-[1.625rem]'),
+      : cn('gap-2 rounded-md px-1.5', twoLines ? 'py-1' : 'h-7'),
     className,
   );
 
@@ -253,7 +257,7 @@ export const WorkStatusValue: React.FC<{
 }> = ({ children, tone = 'default' }) => (
   <span
     dir="auto"
-    className={tone === 'muted' ? 'text-muted-foreground' : undefined}
+    className={tone === 'muted' ? 'font-normal text-muted-foreground' : undefined}
     style={tone === 'default' || tone === 'muted' ? undefined : { color: TONE_COLOR[tone] }}
   >
     {children}
@@ -266,9 +270,9 @@ export const WorkStatusCallout: React.FC<{ children: React.ReactNode }> = ({ chi
     <div
       className={cn(
         'flex items-center gap-2 font-medium',
-        touch ? 'mx-1.5 my-1 rounded-lg px-2.5 py-2 typography-ui-label' : 'mx-1 mb-1 rounded-md px-2 py-1.5 text-[0.8125rem]',
+        touch ? 'mx-1.5 my-1 rounded-lg px-2.5 py-2 typography-ui-label' : 'mx-1.5 mb-1 rounded-md px-2 py-1.5 text-[0.8125rem]',
       )}
-      style={{ backgroundColor: 'var(--status-warning-background)', color: 'var(--status-warning)' }}
+      style={{ backgroundColor: 'var(--status-warning-background)', color: 'var(--status-warning-text)' }}
     >
       <Icon name="alert" className={cn('shrink-0', touch ? 'size-4' : 'size-[13px]')} />
       <span className="min-w-0 truncate">{children}</span>
@@ -279,7 +283,7 @@ export const WorkStatusCallout: React.FC<{ children: React.ReactNode }> = ({ chi
 export const WorkStatusMeter: React.FC<{ percent: number; color: string }> = ({ percent, color }) => {
   const touch = React.useContext(WorkStatusTouchContext);
   return (
-    <div className={cn('h-1 overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--foreground)_8%,transparent)] dark:bg-[color-mix(in_srgb,var(--foreground)_14%,transparent)]', touch ? 'mx-2.5 mb-2' : 'mx-1 mt-[3px] mb-[5px]')}>
+    <div className={cn('h-1 overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--foreground)_8%,transparent)] dark:bg-[color-mix(in_srgb,var(--foreground)_14%,transparent)]', touch ? 'mx-2.5 mb-2' : 'mx-1.5 mt-1 mb-1.5')}>
       <div
         className={cn('h-full rounded-full', percent > 0 && 'min-w-1')}
         style={{ width: `${Math.max(0, Math.min(100, percent))}%`, backgroundColor: color }}
@@ -294,7 +298,7 @@ export const WorkStatusNote: React.FC<{ children: React.ReactNode; truncate?: bo
     <p
       className={cn(
         'text-muted-foreground tabular-nums',
-        touch ? 'mb-2 ms-[2.625rem] me-2.5 typography-meta' : 'mx-1 mb-1 text-[0.6875rem] leading-4',
+        touch ? 'mb-2 ms-[2.625rem] me-2.5 typography-meta' : 'mx-1.5 mb-1 text-[0.6875rem] leading-4',
         (truncate || tooltip) && 'truncate',
       )}
       tabIndex={tooltip ? 0 : undefined}

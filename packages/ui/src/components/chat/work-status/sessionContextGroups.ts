@@ -6,10 +6,6 @@ import { useDirectorySync } from '@/sync/sync-context';
 import type { State } from '@/sync/types';
 import { sameLoadedSkills, selectLoadedSkills, type LoadedSkill } from './loadedSkills';
 
-export const SESSION_MEMORY_FILES_GROUP_ID = 'session.memoryFiles';
-export const SESSION_SKILLS_GROUP_ID = 'session.skills';
-export const SESSION_MCP_TOOLS_GROUP_ID = 'session.mcpTools';
-
 const EMPTY_MESSAGES: readonly Message[] = [];
 const EMPTY_LOADED_SKILLS: readonly LoadedSkill[] = [];
 

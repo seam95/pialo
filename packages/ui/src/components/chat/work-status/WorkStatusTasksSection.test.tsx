@@ -161,6 +161,18 @@ describe('WorkStatusTasksSection', () => {
     expect(harness.host.querySelectorAll('span.line-through')).toHaveLength(1);
   });
 
+  test('defaults to expanded when stored expansion state is unset', async () => {
+    responses.push({ snapshot: openList() });
+    await act(async () => useUIStore.setState({ workStatusExpandedSections: {} }));
+    await render();
+
+    const toggle = harness.host.querySelector<HTMLButtonElement>('button[aria-expanded]');
+    expect(toggle?.getAttribute('aria-expanded')).toBe('true');
+    expect(harness.host.textContent).toContain('Ship it');
+    expect(harness.host.textContent).toContain('Writing parser');
+    expect(harness.host.textContent).toContain('Add tests');
+  });
+
   test('collapsed content names the item in progress by its active form', async () => {
     responses.push({ snapshot: openList() });
     await setExpanded(false);
