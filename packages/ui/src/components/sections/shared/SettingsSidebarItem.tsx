@@ -39,7 +39,7 @@ export const SettingsSidebarItem: React.FC<SettingsSidebarItemProps> = ({
 }) => {
   const hasActions = actions && actions.length > 0;
   const rowClassName = cn(
-    'group relative flex items-center rounded-md px-1.5 py-0.5 transition-all duration-200',
+    'group relative flex items-center rounded-md px-1.5 transition-all duration-200',
     selected
       ? 'tr-selected'
       : 'hover:bg-interactive-hover',
@@ -63,7 +63,7 @@ export const SettingsSidebarItem: React.FC<SettingsSidebarItemProps> = ({
       <div className="flex min-w-0 flex-1 items-center">
         <button
           onClick={onSelect}
-          className="flex min-w-0 flex-1 flex-col gap-0 rounded-sm text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-0 rounded-sm text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8"
           tabIndex={0}
         >
           <div className="flex items-center gap-1.5">
