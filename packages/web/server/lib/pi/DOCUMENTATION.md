@@ -60,7 +60,7 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 | `import-routes.ts` | Binds skill and MCP scans to their client and directory, rechecks source versions and project trust, stages skill copies under a managed root, creates MCP entries only, and refreshes the written scope. |
 | `packages-catalog.ts` | Read-only package/extension/skill/prompt/theme catalog through `DefaultPackageManager.resolve()`, merged with the runtime extension cache keyed by canonical directory, falling back to the last load recorded for that extension path when the viewed directory has none, package and resource switches, install/remove/update and update checks. Internal `builtin:*` and `<inline:*` extensions never enter the cache or the list; disabled packages are read live so a switch applies without a restart. |
 | `packages-identity.ts` | One package identity for npm versions, Git refs and local paths that share a repository through linked worktrees. |
-| `session-tree.ts` | `session.getTree`, branch navigation with an optional expected leaf, fork at a completed entry (directory attach, title inheritance, unanswered-tool-call refusal, `session_before_fork` and the copy's `session_start`) and the real slash-command directory. |
+| `session-tree.ts` | `session.getTree`, branch navigation with an optional expected leaf, fork at a completed entry (directory attach, title inheritance, unanswered-tool-call refusal, `session_before_fork`, the copy's `session_start`, and a `pialo:subsession-fork` boundary after `createBranchedSession`) and the real slash-command directory. |
 | `agent-definitions.ts` | 角色定义：`<agentDir>/agents`、受信任项目的 `.agents/agents` 与 `.pi/agents`，YAML frontmatter 与旧纯 Markdown 文件，诊断、内容版本，以及 `agents.list` / `agents.save` / `agents.remove` 共用的读写锁。 |
 | `delegation-wiring.ts` | 双插件装配：创建隐藏子智能体运行时、子会话运行时、共享开关控制器和两个扩展工厂。子会话运行时把每轮备注写入父会话队列，并通过家族花名册与条件唤醒驱动父会话。`server-wiring.ts` 只提供会话和目录的访问回调。 |
 | `delegation-config.ts` | 委派配置：按“调用值、角色值、父会话值”解析模型与 thinking，得出角色工具上限，并把它作为 `pialo:delegation-config` 条目随会话保存和读回。 |
@@ -76,12 +76,12 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 | `subsessions-routes.ts` | `subsession.listProposals` / `startProposal` / `dismissProposal` / `listQueuedNotes` RPC：校验参数、调用子会话运行时并推送 `subsession.proposalsChanged`。 |
 | `subsession-proposals.ts` | `own_initiative` 提案存储：每个父会话一个 `<PIALO_DATA_DIR>/subsession-proposals/<id>.json`，0700/0600、拒符号链接、文件锁与原子写；单回合 3 张、队列 20 张 FIFO、7 天 TTL，`claimForStart` / `markStarted` / `dismiss` 提供 CAS 与幂等。 |
 | `subsession-messages.ts` | 子会话首条消息模板、移交正文与提案启动备注的纯格式化函数。 |
-| `session-fork-snapshot.ts` | 共享 fork 快照：按工具调用锚点截取父分支、过滤内部条目、补齐合成工具结果；可见子会话跳过 `session_info` 且不写隐藏边界。 |
+| `session-fork-snapshot.ts` | 共享 fork 快照：按工具调用锚点截取父分支、过滤内部条目、补齐合成工具结果；可见子会话写 `pialo:subsession-fork` 边界，二次拷贝跳过该边界。 |
 | `subagent-results.ts` | 读取在线或已落盘子智能体的终态报告，返回执行是否已结算；在 `turn_end` 按父会话实例、插件代次、工具调用号和报告正文确认读取后，按执行号取消待发完成通知。 |
 | `subagent-handback.ts` | Pure formatters: the two-space report frame, failure and max-turn partial progress, the 8 KiB live snapshot, `<task-notification>`, and `<subsession-event>`. |
 | `subagent-fork.ts` | 隐藏子智能体的 fork 包装：复用 `session-fork-snapshot.ts` 在派发 assistant 条目截取父分支，闭合同批悬空工具调用并写入 `pialo:subagent-fork` 边界。`displaySubagentTranscriptOf` 在详情、目标窗口和搜索里隐藏继承前缀。 |
 | `subagent-worktree.ts` | Worktree lifecycle behind a small port: resolve the base commit, create or reuse a checkout, and settle it. A clean checkout is removed; changes, commits, ignored artifacts, probe failures and late writes keep it. A cold `active` record reads as `kept`. |
-| `subagent-promotion.ts` | `subagent.promote`：把已结算的子智能体转成普通子会话。预留固定目标 ID，副本在暂存目录逐条写入并跳过 `pialo:delegation-config`、`pialo:subagent-*` 与 `pialo:session-lineage`，写完一次 rename 落位，谱系随副本保存。保留的工作树是副本的目标目录。 |
+| `subagent-promotion.ts` | `subagent.promote`：把已结算的子智能体转成普通子会话。预留固定目标 ID，副本在暂存目录逐条写入并跳过 `pialo:delegation-config`、`pialo:subagent-*` 与 `pialo:session-lineage`；补齐悬空工具调用后写入 `pialo:subsession-fork` 边界，再保存谱系，写完一次 rename 落位。保留的工作树是副本的目标目录。 |
 | `background-commands.ts` | `background_command` 的 start/list/output/stop：每会话 8 个活跃槽位，按完成顺序保留最近 20 条，4 KiB/40 行尾部缓冲，一次结算，完成通知与进程组清理。命令快照带启动时的规范化目录。 |
 | `resources-routes.ts` | 会话资源快照、子智能体 transcript/stop，以及后台命令的 output/stop RPC。stop 等待结算，超时返回 `SESSION_BUSY`。 |
 | `governance-routes.ts` | Project trust, skills, packages and session-tree RPCs. Every package mutation publishes `catalog.changed` for its scope, except the two plugin switches that the delegation wiring already publishes. |
@@ -507,6 +507,8 @@ Pi 在用户提交时创建 steer 和 follow-up 的消息对象，两者要等�
   Settings, including package skills, while `admittedSkills` scans ancestor
   `.agents/skills` (stopping at the Git repo root) and `~/.agents/skills` with
   identical `user-agents:` / `project-agents:` IDs so trust and switches align.
+- **Every copied prefix carries `pialo:subsession-fork`, and a copy never carries it forward.** The four places that copy a parent branch into a new file (a visible subsession's fork snapshot, `fulfillOfferBrief` through `applyForkSnapshot`, `subagent.promote`, and `session.getTree`'s user fork) append a `custom` entry with `data: { version: 1, anchorId }` after the copied entries. Usage statistics read that entry as the billing start, so the inherited history is not counted twice. `copySessionBranchEntries` skips an existing boundary: a session forked again must not pile up boundaries, and the newest one still marks where the current copy starts. The boundary is written before `appendDetachedSessionLineage`, so the detached lineage stays on the new side of the fork.
+
 - **The fork title is read before the branch file is written.**
   `SessionManager.createBranchedSession()` switches the opened manager to the new
   session, and a rename made after the fork point is not on that branch. Reading

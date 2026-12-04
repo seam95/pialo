@@ -32,6 +32,7 @@ interface Candidate {
   path: string;
   kind: 'session' | 'subagent';
   ownerSessionId: string | null;
+  stats: fs.Stats;
 }
 
 interface CacheEntry {
@@ -126,6 +127,7 @@ async function collectFromRoot(
         path: file,
         kind,
         ownerSessionId: kind === 'subagent' ? entry.name : null,
+        stats,
       });
     }
   }
@@ -161,18 +163,18 @@ export function createUsageStatsService(dependencies: UsageStatsServiceDependenc
     signal: AbortSignal | undefined,
   ): Promise<ExtractedSessionUsage | null> => {
     signal?.throwIfAborted();
+    const cached = readCached(candidate.path);
+    if (cached
+      && cached.mtimeMs === candidate.stats.mtimeMs
+      && cached.size === candidate.stats.size
+      && cached.ino === candidate.stats.ino) {
+      return cached.value;
+    }
     let stats: fs.Stats;
     try {
       stats = await fs.promises.stat(candidate.path);
     } catch {
       return null;
-    }
-    const cached = readCached(candidate.path);
-    if (cached
-      && cached.mtimeMs === stats.mtimeMs
-      && cached.size === stats.size
-      && cached.ino === stats.ino) {
-      return cached.value;
     }
     let value: ExtractedSessionUsage | null;
     try {

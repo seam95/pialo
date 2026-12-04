@@ -1155,15 +1155,17 @@ rest it is as quiet as the button was.
 
 ## Pages
 
-Two pages the list opens, directly above the sections, in this
-order: Archive and Scheduled tasks. Each row is the label with its icon, the
-icon muted at rest, and the row of the open page takes the selection fill.
+Three pages the list opens, directly above the sections, in this
+order: Archive, Scheduled tasks and Stats. Each row is the label with its icon,
+the icon muted at rest, and the row of the open page takes the selection fill.
 Pressing a row opens its page, pressing the open row closes it again, and the
 page's own close control does the same (`ArchiveView`,
-`ScheduledTasksDialog`). A row only calls its page's open setter, so the page
-decides what opening and closing mean. Archive shows its `open_archive`
-shortcut in the row's tooltip while the action has a key, and the phone's More
-menu holds both rows.
+`ScheduledTasksDialog`, `UsageStatsPage`). Opening one page closes the other
+two, so a user never sees two surfaces stacked. A row only calls its page's
+open setter, so the page decides what opening and closing mean. Archive shows
+its `open_archive` shortcut in the row's tooltip while the action has a key,
+and the phone's More menu holds all three rows in the order Scheduled tasks,
+Archive, Stats.
 
 A page holds no sessions, so it takes no place in the section order, has no
 show toggle and no filter, and the rows stay above the sections whatever the
