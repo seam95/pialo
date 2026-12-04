@@ -28,7 +28,7 @@ export const TitlebarLeftControls: React.FC = () => {
     useSessionUIStore.getState().openNewSessionDraft();
   }, []);
   const tabsShown = useUIStore((state) => state.sessionTabsEnabled && !(
-    state.isScheduledTasksDialogOpen || state.isArchivePageOpen || state.worktreesPageProjectId !== null
+    state.isScheduledTasksDialogOpen || state.isArchivePageOpen || state.isUsageStatsPageOpen || state.worktreesPageProjectId !== null
   ));
   const { usesFramelessChrome, side: windowControlsSide } = useDesktopWindowControlsLayout();
 

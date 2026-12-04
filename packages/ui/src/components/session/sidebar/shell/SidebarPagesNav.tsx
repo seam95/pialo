@@ -9,7 +9,7 @@ import { useI18n, type I18nKey } from '@/lib/i18n';
 import { useUIStore } from '@/stores/useUIStore';
 
 type SidebarPage = {
-  id: 'archive' | 'scheduledTasks';
+  id: 'archive' | 'scheduledTasks' | 'usageStats';
   icon: IconName;
   labelKey: I18nKey;
   shortcut: ShortcutActionId | null;
@@ -19,13 +19,20 @@ type SidebarPage = {
 const SIDEBAR_PAGES: readonly SidebarPage[] = [
   { id: 'archive', icon: 'archive', labelKey: 'sessions.sidebar.nav.archive', shortcut: 'open_archive', setOpen: (open) => useUIStore.getState().setArchivePageOpen(open) },
   { id: 'scheduledTasks', icon: 'calendar-schedule', labelKey: 'sessions.sidebar.nav.scheduledTasks', shortcut: null, setOpen: (open) => useUIStore.getState().setScheduledTasksDialogOpen(open) },
+  { id: 'usageStats', icon: 'bar-chart-2', labelKey: 'usageStats.openAction', shortcut: null, setOpen: (open) => useUIStore.getState().setUsageStatsPageOpen(open) },
 ];
 
 export function SidebarPagesNav(): React.ReactNode {
   const { t } = useI18n();
   const shortcutOverrides = useUIStore((state) => state.shortcutOverrides);
   const openPageId = useUIStore((state) => (
-    state.isArchivePageOpen ? 'archive' : state.isScheduledTasksDialogOpen ? 'scheduledTasks' : null
+    state.isArchivePageOpen
+      ? 'archive'
+      : state.isScheduledTasksDialogOpen
+        ? 'scheduledTasks'
+        : state.isUsageStatsPageOpen
+          ? 'usageStats'
+          : null
   ));
   return (
     <div className="shrink-0 pb-1" data-sidebar-pages="">

@@ -145,6 +145,7 @@ export interface UIStore {
   isSessionCreateDialogOpen: boolean;
   isScheduledTasksDialogOpen: boolean;
   isArchivePageOpen: boolean;
+  isUsageStatsPageOpen: boolean;
   archivePageOpenCount: number;
   worktreesPageProjectId: string | null;
   isSettingsDialogOpen: boolean;
@@ -312,6 +313,7 @@ export interface UIStore {
   setSessionCreateDialogOpen: (open: boolean) => void;
   setScheduledTasksDialogOpen: (open: boolean) => void;
   setArchivePageOpen: (open: boolean) => void;
+  setUsageStatsPageOpen: (open: boolean) => void;
   setWorktreesPageProjectId: (projectId: string | null) => void;
   closeMainSurfaces: () => void;
   setSettingsDialogOpen: (open: boolean) => void;

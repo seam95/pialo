@@ -21,6 +21,7 @@ export const createNavigationActions: UIStoreSlice<
   | 'setSessionCreateDialogOpen'
   | 'setScheduledTasksDialogOpen'
   | 'setArchivePageOpen'
+  | 'setUsageStatsPageOpen'
   | 'setWorktreesPageProjectId'
   | 'closeMainSurfaces'
   | 'setSettingsDialogOpen'
@@ -133,30 +134,37 @@ export const createNavigationActions: UIStoreSlice<
 
   setScheduledTasksDialogOpen: (open) => {
     set(open
-      ? { isScheduledTasksDialogOpen: true, isArchivePageOpen: false, worktreesPageProjectId: null }
+      ? { isScheduledTasksDialogOpen: true, isArchivePageOpen: false, isUsageStatsPageOpen: false, worktreesPageProjectId: null }
       : { isScheduledTasksDialogOpen: false });
   },
 
   setArchivePageOpen: (open) => {
     set(open
-      ? { isArchivePageOpen: true, archivePageOpenCount: get().archivePageOpenCount + 1, isScheduledTasksDialogOpen: false, worktreesPageProjectId: null }
+      ? { isArchivePageOpen: true, archivePageOpenCount: get().archivePageOpenCount + 1, isScheduledTasksDialogOpen: false, isUsageStatsPageOpen: false, worktreesPageProjectId: null }
       : { isArchivePageOpen: false });
+  },
+
+  setUsageStatsPageOpen: (open) => {
+    set(open
+      ? { isUsageStatsPageOpen: true, isScheduledTasksDialogOpen: false, isArchivePageOpen: false, worktreesPageProjectId: null }
+      : { isUsageStatsPageOpen: false });
   },
 
   setWorktreesPageProjectId: (projectId) => {
     set(projectId
-      ? { worktreesPageProjectId: projectId, isScheduledTasksDialogOpen: false, isArchivePageOpen: false }
+      ? { worktreesPageProjectId: projectId, isScheduledTasksDialogOpen: false, isArchivePageOpen: false, isUsageStatsPageOpen: false }
       : { worktreesPageProjectId: null });
   },
 
   closeMainSurfaces: () => {
     const state = get();
-    if (!state.isScheduledTasksDialogOpen && !state.isArchivePageOpen && !state.worktreesPageProjectId) {
+    if (!state.isScheduledTasksDialogOpen && !state.isArchivePageOpen && !state.isUsageStatsPageOpen && !state.worktreesPageProjectId) {
       return;
     }
     set({
       isScheduledTasksDialogOpen: false,
       isArchivePageOpen: false,
+      isUsageStatsPageOpen: false,
       worktreesPageProjectId: null,
     });
   },

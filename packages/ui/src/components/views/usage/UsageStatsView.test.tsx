@@ -1,0 +1,298 @@
+import { afterAll, afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { Window } from 'happy-dom';
+import React, { act } from 'react';
+import type { Root } from 'react-dom/client';
+
+import type { UsageStats } from '@pialo/contracts';
+import { z } from 'zod';
+
+const browser = new Window({ url: 'http://localhost' });
+const descriptors = new Map<string, PropertyDescriptor | undefined>();
+for (const [key, value] of Object.entries({
+  window: browser,
+  document: browser.document,
+  navigator: browser.navigator,
+  localStorage: browser.localStorage,
+  Element: browser.Element,
+  HTMLElement: browser.HTMLElement,
+  Node: browser.Node,
+  Event: browser.Event,
+  CustomEvent: browser.CustomEvent,
+  MouseEvent: browser.MouseEvent,
+  KeyboardEvent: browser.KeyboardEvent,
+  ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
+  MutationObserver: browser.MutationObserver,
+  getComputedStyle: browser.getComputedStyle.bind(browser),
+  requestAnimationFrame: (_callback: FrameRequestCallback): number => 0,
+  cancelAnimationFrame: () => {},
+  IS_REACT_ACT_ENVIRONMENT: true,
+})) {
+  descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+  Object.defineProperty(globalThis, key, { value, configurable: true });
+}
+
+const { createRoot } = await import('react-dom/client');
+const { I18nProvider } = await import('@/lib/i18n');
+const { TooltipProvider } = await import('@/components/ui/tooltip');
+const { UsageStatsView } = await import('./UsageStatsView');
+const { useUsageStatsStore } = await import('@/stores/useUsageStatsStore');
+const { useProjectsStore } = await import('@/stores/useProjectsStore');
+const { useConfigStore } = await import('@/stores/useConfigStore');
+const { switchRuntimeEndpoint } = await import('@/lib/runtime-switch');
+
+let host: HTMLDivElement;
+let root: Root;
+let responses: UsageStats[] = [];
+let toolResponses: UsageStats[] = [];
+let failRefresh = false;
+let calls = 0;
+const originalFetch = globalThis.fetch;
+const originalNow = Date.now;
+
+const tokens = (overrides: Partial<UsageStats['tokens']> = {}): UsageStats['tokens'] => ({
+  input: 100,
+  output: 50,
+  reasoning: 10,
+  reasoningReportedOutput: 50,
+  cacheRead: 25,
+  cacheWrite: 25,
+  total: 200,
+  ...overrides,
+});
+
+const buildStats = (overrides: Partial<UsageStats> = {}): UsageStats => ({
+  range: { from: new Date(2026, 0, 1).getTime(), to: new Date(2026, 0, 5).getTime() },
+  sessions: 4,
+  subagents: 2,
+  prompts: 12,
+  steps: 30,
+  tokens: tokens(),
+  cost: 1.5,
+  tools: { mode: 'none' },
+  activeDays: 3,
+  streak: 2,
+  activity: [
+    { date: '2026-01-01', steps: 1 },
+    { date: '2026-01-03', steps: 2 },
+  ],
+  models: [
+    { providerID: 'fixture', modelID: 'fixture-large', variant: 'high', steps: 20, tokens: tokens(), cost: 1 },
+    { providerID: 'other', modelID: 'other-small', variant: null, steps: 10, tokens: tokens({ total: 100 }), cost: 0.5 },
+  ],
+  ...overrides,
+});
+
+const toolStats = (): UsageStats => buildStats({
+  tools: {
+    mode: 'detail',
+    totals: { calls: 9, succeeded: 7, failed: 1, unfinished: 1 },
+    usage: Array.from({ length: 10 }, (_, index) => ({
+      name: `tool-${index}`,
+      calls: 10 - index,
+      succeeded: Math.max(0, 8 - index),
+      failed: 1,
+      unfinished: 1,
+      durationP50: index === 0 ? 12 : null,
+    })),
+  },
+});
+
+const render = (node: React.ReactNode) => act(async () => {
+  root.render(<I18nProvider><TooltipProvider>{node}</TooltipProvider></I18nProvider>);
+});
+
+const flush = async (): Promise<void> => {
+  for (let index = 0; index < 40; index += 1) await Promise.resolve();
+};
+
+const buttonByText = (text: string): HTMLButtonElement | undefined =>
+  [...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === text);
+
+beforeEach(() => {
+  useUsageStatsStore.getState().reset();
+  useProjectsStore.setState({ projects: [] });
+  useConfigStore.setState({ providers: [], directoryScoped: {}, settingsOnlyProviders: {} });
+  responses = [buildStats()];
+  toolResponses = [toolStats()];
+  failRefresh = false;
+  calls = 0;
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (!String(input).includes('/api/pialo/usage-stats')) return new Response(null, { status: 404 });
+    calls += 1;
+    const body = z.object({ tools: z.string().optional() }).safeParse(JSON.parse(String(init?.body ?? '{}')));
+    if (failRefresh) return new Response(JSON.stringify({ error: { code: 'USAGE_STATS_FAILED', message: 'down' } }), { status: 500 });
+    if (body.success && body.data.tools === 'detail') return Response.json(toolResponses[0] ?? buildStats());
+    return Response.json(responses[0] ?? buildStats());
+  };
+  switchRuntimeEndpoint({ apiBaseUrl: 'https://runtime-a.example', runtimeKey: 'runtime-a' });
+});
+
+afterEach(() => {
+  root.unmount();
+  host.remove();
+  useUsageStatsStore.getState().reset();
+  globalThis.fetch = originalFetch;
+  Date.now = originalNow;
+});
+
+afterAll(async () => {
+  await browser.happyDOM.close();
+  for (const [key, descriptor] of descriptors) {
+    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+    else Reflect.deleteProperty(globalThis, key);
+  }
+});
+
+describe('the usage stats view', () => {
+  test('shows a spinner first and then the whole report', async () => {
+    let release: (response: Response) => void = () => {};
+    const pending = new Promise<Response>((resolve) => { release = resolve; });
+    globalThis.fetch = async () => pending;
+    await render(<UsageStatsView />);
+    expect(document.body.textContent).toContain('Loading stats');
+    await act(async () => { release(Response.json(buildStats())); });
+    await act(flush);
+    expect(document.body.textContent).toContain('Sessions');
+    expect(document.body.textContent).toContain('Subagents: 2');
+    expect(document.body.textContent).toContain('Token composition');
+    expect(document.body.textContent).toContain('Efficiency');
+    expect(document.body.textContent).toContain('Models');
+    expect(document.body.textContent).toContain('Tool calls');
+    expect(document.querySelectorAll('.tr-tile').length).toBeGreaterThanOrEqual(6);
+  });
+
+  test('hides the streak and the chart for today', async () => {
+    await render(<UsageStatsView />);
+    await act(flush);
+    expect(document.body.textContent).toContain('Active days');
+    expect(document.querySelector('[data-usage-activity]')).not.toBeNull();
+
+    await act(async () => { buttonByText('Today')?.click(); });
+    await act(flush);
+    expect(document.body.textContent).not.toContain('Active days');
+    expect(document.body.textContent).not.toContain('Longest streak');
+    expect(document.querySelector('[data-usage-activity]')).toBeNull();
+  });
+
+  test('moves the chart highlight with the keyboard and updates the tooltip', async () => {
+    await render(<UsageStatsView />);
+    await act(flush);
+    const bars = [...document.querySelectorAll<HTMLButtonElement>('[aria-label*="steps:"]')];
+    expect(bars).toHaveLength(4);
+    expect(bars[0]?.getAttribute('aria-label')).toContain('Jan 1');
+    await act(async () => {
+      bars[3]?.focus();
+      bars[3]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+    });
+    const tooltip = document.querySelector('.tr-glass-tooltip');
+    expect(tooltip?.textContent).toContain('Jan 1');
+    await act(async () => {
+      bars[0]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    });
+    expect(document.querySelector('.tr-glass-tooltip')?.textContent).toContain('Jan 2');
+  });
+
+  test('filters by project and falls back to all projects when it disappears', async () => {
+    useProjectsStore.setState({
+      projects: [
+        { id: 'project-a', path: '/work/alpha', label: 'Alpha' },
+        { id: 'project-b', path: '/work/beta' },
+      ],
+    });
+    await render(<UsageStatsView />);
+    await act(flush);
+    expect(buttonByText('All projects')).toBeDefined();
+    const trigger = document.querySelector<HTMLButtonElement>('[aria-label="Projects"]');
+    await act(async () => { trigger?.click(); });
+    const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+    expect(options.map((option) => option.textContent?.trim())).toContain('Alpha');
+    await act(async () => {
+      options.find((option) => option.textContent?.trim() === 'Alpha')?.click();
+    });
+    await act(flush);
+    expect(buttonByText('Alpha')).toBeDefined();
+    expect(calls).toBe(2);
+
+    useProjectsStore.setState({ projects: [{ id: 'project-b', path: '/work/beta' }] });
+    await act(flush);
+    expect(buttonByText('All projects')).toBeDefined();
+  });
+
+  test('shows a dash when no provider reported reasoning and resolves a scoped model name', async () => {
+    responses = [buildStats({ tokens: tokens({ reasoningReportedOutput: 0 }) })];
+    useConfigStore.setState({
+      directoryScoped: {
+        '/work': {
+          providers: [{
+            id: 'fixture',
+            name: 'Fixture',
+            models: [{
+              id: 'fixture-large',
+              modelID: 'fixture-large',
+              providerID: 'fixture',
+              name: 'Fixture Large',
+              capabilities: { input: [], output: [], tools: false },
+              variants: [],
+              limit: { context: 1, output: 1 },
+              enabled: true,
+              status: 'active',
+              cost: [],
+              time: { released: 0 },
+            }],
+          }],
+          currentProviderId: 'fixture',
+          currentModelId: 'fixture-large',
+          selectedProviderId: 'fixture',
+          defaultProviders: {},
+        },
+      },
+    });
+    await render(<UsageStatsView />);
+    await act(flush);
+    expect(document.body.textContent).toContain('Reasoning share—');
+    expect(document.body.textContent).toContain('Fixture Large');
+  });
+
+  test('loads tool detail on request and keeps at most eight rows', async () => {
+    await render(<UsageStatsView />);
+    await act(flush);
+    expect(document.body.textContent).toContain('Show tool calls');
+    await act(async () => { buttonByText('Show tool calls')?.click(); });
+    await act(flush);
+    expect(document.body.textContent).toContain('Success rate');
+    expect(document.body.textContent).toContain('tool-0');
+    expect(document.body.textContent).not.toContain('tool-8');
+    expect(calls).toBe(2);
+  });
+
+  test('keeps the report when a refresh fails and explains an unsupported host', async () => {
+    await render(<UsageStatsView />);
+    await act(flush);
+    failRefresh = true;
+    const refresh = document.querySelector<HTMLButtonElement>('[aria-label="Refresh stats"]');
+    await act(async () => { refresh?.click(); });
+    await act(flush);
+    expect(document.body.textContent).toContain('Sessions');
+    expect(document.body.textContent).toContain("Couldn't refresh");
+
+    failRefresh = false;
+    globalThis.fetch = async () => new Response('<html>Not Found</html>', { status: 404 });
+    useUsageStatsStore.getState().reset();
+    root.unmount();
+    root = createRoot(host);
+    await render(<UsageStatsView />);
+    await act(flush);
+    expect(document.body.textContent).toContain("This host doesn't support stats");
+    expect(buttonByText('Try again')).toBeUndefined();
+  });
+
+  test('shows an empty state when the period has no activity', async () => {
+    responses = [buildStats({ prompts: 0, steps: 0, tokens: tokens({ total: 0 }), activity: [], activeDays: 0, streak: 0 })];
+    await render(<UsageStatsView />);
+    await act(flush);
+    expect(document.body.textContent).toContain('No activity in this period');
+  });
+});

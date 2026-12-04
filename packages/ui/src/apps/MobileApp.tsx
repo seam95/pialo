@@ -2,6 +2,7 @@ import React from 'react';
 
 import { AboutSettings } from '@/components/sections/pialo/AboutSettings';
 import { ArchiveSessionsView } from '@/components/views/ArchiveView';
+import { UsageStatsView } from '@/components/views/usage/UsageStatsView';
 import { MobileAppUpdateToast } from '@/components/update/MobileAppUpdateToast';
 import { PialoLogo } from '@/components/ui/PialoLogo';
 import { AppStartupOverlay } from '@/components/ui/AppStartupOverlay';
@@ -91,7 +92,7 @@ type MobileAppProps = {
   apis: RuntimeAPIs;
 };
 
-type MobileSurface = 'archive' | 'scheduled' | 'settings' | 'update';
+type MobileSurface = 'archive' | 'scheduled' | 'usageStats' | 'settings' | 'update';
 
 const MobileShell: React.FC = () => {
   const { t, direction } = useI18n();
@@ -341,6 +342,7 @@ const MobileShell: React.FC = () => {
       onOpenSettings: () => openSettingsSurface('nav'),
       onOpenScheduled: () => openSurface('scheduled'),
       onOpenArchive: () => openSurface('archive'),
+      onOpenUsageStats: () => openSurface('usageStats'),
       onOpenUpdate: showUpdateItem ? () => openSurface('update') : undefined,
     }),
     [openSettingsSurface, openSurface, showUpdateItem],
@@ -527,6 +529,21 @@ const MobileShell: React.FC = () => {
           >
             <ErrorBoundary>
               <ArchiveSessionsView layout="mobile" onLeave={leaveArchive} />
+            </ErrorBoundary>
+          </MobileFullscreenSurface>
+        ) : null}
+
+        {activeSurface === 'usageStats' ? (
+          <MobileFullscreenSurface
+            open
+            variant={surfaceVariant}
+            dialogAlign="app"
+            onClose={closeSurface}
+            ariaLabel={t('usageStats.title')}
+            title={t('usageStats.title')}
+          >
+            <ErrorBoundary>
+              <UsageStatsView className="min-h-0 flex-1" />
             </ErrorBoundary>
           </MobileFullscreenSurface>
         ) : null}

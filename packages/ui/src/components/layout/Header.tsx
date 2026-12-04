@@ -397,6 +397,7 @@ export const Header: React.FC = () => {
   const isScheduledSurfaceOpen = useUIStore((state) => state.isScheduledTasksDialogOpen);
   const isArchiveSurfaceOpen = useUIStore((state) => state.isArchivePageOpen);
   const worktreesSurfaceProjectId = useUIStore((state) => state.worktreesPageProjectId);
+  const isUsageStatsSurfaceOpen = useUIStore((state) => state.isUsageStatsPageOpen);
   const surfaceProjectLabel = useProjectsStore((state) => {
     if (!worktreesSurfaceProjectId) return null;
     const project = state.projects.find((entry) => entry.id === worktreesSurfaceProjectId);
@@ -415,8 +416,11 @@ export const Header: React.FC = () => {
         subtitle: null,
       };
     }
+    if (isUsageStatsSurfaceOpen) {
+      return { title: t('usageStats.title'), subtitle: null };
+    }
     return null;
-  }, [isArchiveSurfaceOpen, isScheduledSurfaceOpen, surfaceProjectLabel, t, worktreesSurfaceProjectId]);
+  }, [isArchiveSurfaceOpen, isScheduledSurfaceOpen, isUsageStatsSurfaceOpen, surfaceProjectLabel, t, worktreesSurfaceProjectId]);
 
   const desktopHeaderIconButtonClass = DESKTOP_HEADER_ICON_BUTTON_CLASS;
 

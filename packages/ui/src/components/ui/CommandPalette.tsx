@@ -25,6 +25,7 @@ import {
   copyCurrentSessionId,
   openArchive,
   openNewWorktreeDialog,
+  openUsageStats,
   pinCurrentSession,
   reloadUi,
   showContextUsage,
@@ -100,6 +101,12 @@ export const CommandPalette: React.FC = () => {
         title: t('commandPalette.item.openArchive'),
         icon: <Icon name="archive" className="me-2 h-4 w-4" />,
         onSelect: () => run(openArchive),
+      },
+      {
+        id: 'open-usage-stats',
+        title: t('usageStats.commandPalette.open'),
+        icon: <Icon name="bar-chart-2" className="me-2 h-4 w-4" />,
+        onSelect: () => run(openUsageStats),
       },
       {
         id: 'context-usage',

@@ -51,6 +51,7 @@ export const createInitialUIState = (): Pick<UIStore,
   | 'isSessionCreateDialogOpen'
   | 'isScheduledTasksDialogOpen'
   | 'isArchivePageOpen'
+  | 'isUsageStatsPageOpen'
   | 'archivePageOpenCount'
   | 'worktreesPageProjectId'
   | 'isSettingsDialogOpen'
@@ -189,6 +190,7 @@ export const createInitialUIState = (): Pick<UIStore,
   isSessionCreateDialogOpen: false,
   isScheduledTasksDialogOpen: false,
   isArchivePageOpen: false,
+  isUsageStatsPageOpen: false,
   archivePageOpenCount: 0,
   worktreesPageProjectId: null,
   isSettingsDialogOpen: false,
