@@ -9,6 +9,7 @@ import { PresenceContext } from '@/components/chat/work-status/presenceContext';
 import { I18nProvider } from '@/lib/i18n';
 import { useSessionTodosStore, type SessionTodosApi } from '@/stores/useSessionTodosStore';
 import { useUIStore } from '@/stores/useUIStore';
+import { useSessionUIStore } from '@/sync/session-ui-store';
 
 import { WorkStatusTasksSection } from './WorkStatusTasksSection';
 
@@ -61,12 +62,14 @@ const createHarness = (): Harness => {
 describe('WorkStatusTasksSection', () => {
   let harness: Harness;
   let previousExpanded: ReturnType<typeof useUIStore.getState>['workStatusExpandedSections'];
+  let previousPendingDraftSends: ReturnType<typeof useSessionUIStore.getState>['pendingDraftSends'];
   let responses: Array<{ snapshot: SessionTodosSnapshot } | { error: string }>;
   let api: SessionTodosApi;
 
   beforeEach(() => {
     harness = createHarness();
     previousExpanded = useUIStore.getState().workStatusExpandedSections;
+    previousPendingDraftSends = useSessionUIStore.getState().pendingDraftSends;
     responses = [];
     api = {
       getSessionTodos: async () => {
@@ -86,6 +89,7 @@ describe('WorkStatusTasksSection', () => {
   afterEach(async () => {
     if (harness.root) await act(async () => harness.root?.unmount());
     await act(async () => useUIStore.setState({ workStatusExpandedSections: previousExpanded }));
+    await act(async () => useSessionUIStore.setState({ pendingDraftSends: previousPendingDraftSends }));
     useSessionTodosStore.getState().resetForTests(null);
     await harness.dom.happyDOM.close();
     for (const [name, descriptor] of harness.globals) {
@@ -181,6 +185,27 @@ describe('WorkStatusTasksSection', () => {
     const text = harness.host.textContent ?? '';
     expect(text).toContain('Writing parser');
     expect(text).not.toContain('Ship it');
+  });
+
+  test('a session still being created is not read and is read once it exists', async () => {
+    await act(async () => useSessionUIStore.setState({
+      pendingDraftSends: new Map([[scope.sessionId, { draftId: 1, sessionCreated: false }]]),
+    }));
+    responses.push({ snapshot: snapshot([]) });
+    await render();
+
+    expect(harness.reads).toBe(0);
+    expect(harness.reports.at(-1)).toEqual(['tasks', false]);
+
+    await act(async () => {
+      useSessionUIStore.setState({
+        pendingDraftSends: new Map([[scope.sessionId, { draftId: 1, sessionCreated: true }]]),
+      });
+    });
+    await act(async () => { await Promise.resolve(); });
+
+    expect(harness.reads).toBe(1);
+    expect(harness.host.querySelector('section')).toBeNull();
   });
 
   test('a failed load reports presence and shows a retry that reads again', async () => {

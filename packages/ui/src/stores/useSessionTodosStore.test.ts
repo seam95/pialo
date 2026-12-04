@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from 'bun:test';
+import { beforeEach, expect, jest, test } from 'bun:test';
 
 import type { SessionTodoItem, SessionTodosChangedPush, SessionTodosSnapshot, SessionTodoScope } from '@pialo/contracts';
 
@@ -54,8 +54,13 @@ beforeEach(() => {
   pendingReads.length = 0;
   statusListeners.clear();
   deletedListeners.clear();
+  jest.useFakeTimers();
   useSessionTodosStore.getState().resetForTests(api);
 });
+
+const settle = async (): Promise<void> => {
+  for (let index = 0; index < 8; index += 1) await Promise.resolve();
+};
 
 const entryOf = (target: SessionTodoScope): { status: string; snapshot: SessionTodosSnapshot | null; error?: string } => {
   const key = `${runtime}\u0000${target.sessionId}\u0000${target.directory}`;
@@ -264,4 +269,43 @@ test('a push for a session this client does not watch starts nothing', () => {
   store.applyPush(push, runtime);
 
   expect(entryOf({ ...scope, sessionId: 'ses_unwatched' }).snapshot).toBeNull();
+});
+
+test('a read for a session the host does not have yet retries instead of reporting an error', async () => {
+  const store = useSessionTodosStore.getState();
+  const loading = store.load(scope, runtime);
+  pendingReads[0]?.reject(Object.assign(new Error('Unknown session: ses_a'), { code: 'SESSION_NOT_FOUND' }));
+  await loading;
+
+  expect(entry().status).toBe('loading');
+
+  jest.advanceTimersByTime(500);
+  await settle();
+  expect(pendingReads).toHaveLength(2);
+
+  pendingReads[1]?.resolve(snapshot(1, ['One']));
+  await settle();
+
+  expect(entry()).toMatchObject({ status: 'ready', snapshot: { revision: 1 } });
+  expect(contents()).toEqual(['One']);
+});
+
+test('a read that keeps failing after the retries reports the error', async () => {
+  const store = useSessionTodosStore.getState();
+  const unavailable = () => Object.assign(new Error('Unknown session: ses_a'), { code: 'SESSION_NOT_FOUND' });
+  const starting = store.load(scope, runtime);
+  pendingReads[0]?.reject(unavailable());
+  await starting;
+
+  jest.advanceTimersByTime(500);
+  await settle();
+  pendingReads[1]?.reject(unavailable());
+  await settle();
+
+  jest.advanceTimersByTime(1500);
+  await settle();
+  pendingReads[2]?.reject(unavailable());
+  await settle();
+
+  expect(entry()).toMatchObject({ status: 'error', error: 'Unknown session: ses_a' });
 });

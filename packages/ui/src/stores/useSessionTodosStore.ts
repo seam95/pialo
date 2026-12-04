@@ -22,6 +22,7 @@ export interface SessionTodosApi {
 
 interface LoadOptions {
   authoritative?: boolean;
+  retry?: number;
 }
 
 interface SessionTodosState {
@@ -60,6 +61,25 @@ let scopeGeneration = new Map<string, number>();
 let unsubscribePushes: (() => void) | null = null;
 let unsubscribeDeleted: (() => void) | null = null;
 let unsubscribeStatus: (() => void) | null = null;
+let retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+const RETRY_DELAYS_MS: readonly number[] = [500, 1500];
+
+const sessionUnavailable = (cause: unknown): boolean => (
+  cause instanceof Error && (cause as { code?: unknown }).code === 'SESSION_NOT_FOUND'
+);
+
+const clearRetryTimer = (key: string): void => {
+  const timer = retryTimers.get(key);
+  if (timer === undefined) return;
+  clearTimeout(timer);
+  retryTimers.delete(key);
+};
+
+const clearRetryTimers = (): void => {
+  for (const timer of retryTimers.values()) clearTimeout(timer);
+  retryTimers = new Map();
+};
 
 const entryOf = (state: SessionTodosState, key: string): SessionTodosEntry => state.entries[key] ?? idle;
 
@@ -116,6 +136,7 @@ export const useSessionTodosStore = create<SessionTodosState>()((set, get) => {
   const load = async (scope: SessionTodoScope, runtimeKey: string = getRuntimeKey(), options: LoadOptions = {}): Promise<void> => {
     attach();
     const key = scopeKey(runtimeKey, scope);
+    clearRetryTimer(key);
     const request = (readSequence.get(key) ?? 0) + 1;
     readSequence.set(key, request);
     if (!watched.has(key)) watched = new Map(watched).set(key, { runtimeKey, scope });
@@ -140,6 +161,18 @@ export const useSessionTodosStore = create<SessionTodosState>()((set, get) => {
     } catch (error) {
       if (readSequence.get(key) !== request) return;
       if (!isWatched(runtimeKey, scope)) return;
+      const attempt = options.retry ?? 0;
+      const delay = RETRY_DELAYS_MS.at(attempt);
+      if (delay !== undefined && sessionUnavailable(error)) {
+        const timer = setTimeout(() => {
+          retryTimers.delete(key);
+          if (readSequence.get(key) !== request) return;
+          if (!isWatched(runtimeKey, scope)) return;
+          void load(scope, runtimeKey, { ...options, retry: attempt + 1 });
+        }, delay);
+        retryTimers.set(key, timer);
+        return;
+      }
       set((state) => {
         const current = entryOf(state, key);
         return { entries: { ...state.entries, [key]: { status: 'error', snapshot: current.snapshot, error: errorMessage(error) } } };
@@ -160,6 +193,7 @@ export const useSessionTodosStore = create<SessionTodosState>()((set, get) => {
         const next = new Map(watched);
         next.delete(key);
         watched = next;
+        clearRetryTimer(key);
       };
     },
 
@@ -181,6 +215,9 @@ export const useSessionTodosStore = create<SessionTodosState>()((set, get) => {
         if (value.scope.sessionId !== sessionId) next.set(key, value);
       }
       watched = next;
+      for (const key of retryTimers.keys()) {
+        if (key.includes(`\u0000${sessionId}\u0000`)) clearRetryTimer(key);
+      }
       for (const key of readSequence.keys()) {
         if (key.includes(`\u0000${sessionId}\u0000`)) readSequence.delete(key);
       }
@@ -214,6 +251,7 @@ export const useSessionTodosEntry = (scope: SessionTodoScope | null): SessionTod
 
 const installSessionTodosApi = (next: SessionTodosApi | null): void => {
   api = next ?? defaultApi;
+  clearRetryTimers();
   watched = new Map();
   readSequence = new Map();
   pushGeneration = new Map();

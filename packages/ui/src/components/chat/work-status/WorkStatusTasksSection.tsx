@@ -10,6 +10,7 @@ import { useObserveSessionTodos } from '@/hooks/useObserveSessionTodos';
 import { useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { useSessionTodosEntry, useSessionTodosStore } from '@/stores/useSessionTodosStore';
+import { useSessionUIStore } from '@/sync/session-ui-store';
 
 import { WorkStatusCollapsibleSection, WorkStatusMeter, WorkStatusRow } from './WorkStatusPrimitives';
 import { useReportWorkStatusPresence } from './presenceContext';
@@ -39,9 +40,12 @@ const StatusIcon: React.FC<{ icon: { name: IconName; color?: string }; className
 export const WorkStatusTasksSection: React.FC<Props> = ({ sessionId, directory }) => {
   const { t } = useI18n();
   const touch = React.useContext(WorkStatusTouchContext);
+  const creationPending = useSessionUIStore((state) => (
+    sessionId !== null && state.pendingDraftSends.get(sessionId)?.sessionCreated === false
+  ));
   const scope = React.useMemo<SessionTodoScope | null>(
-    () => (sessionId && directory ? { sessionId, directory } : null),
-    [directory, sessionId],
+    () => (sessionId && directory && !creationPending ? { sessionId, directory } : null),
+    [creationPending, directory, sessionId],
   );
   const entry = useSessionTodosEntry(scope);
   useObserveSessionTodos(scope);

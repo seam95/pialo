@@ -315,8 +315,9 @@ snapshot for the current generation, the normal revision comparison applies, so
 a slow read cannot roll a newer push back. A `session.deleted` push drops the
 scope, its entry and its pending sequence in one step.
 
-Presence is reported while the list has items or the load failed. A failed load
-shows the reason and a retry that reads again.
+Presence is reported while the list has items or the load failed. 自动重试仍失败的读取会展示原因和一个再次读取的重试按钮。
+
+会话尚未在宿主创建时，本区块不读取待办。草稿发送先以客户端生成的 id 进入界面，宿主此时还不知道这个会话，首次读取因此得到“未知会话”，而面板会把这条错误保留整个会话。草稿发送报告 `sessionCreated: false` 期间，区块不持有 scope、不发请求；该标记变为 true 时才挂载读取。仍以 `SESSION_NOT_FOUND` 失败的读取（创建比标记更慢，或会话重开时 transcript 尚未可见）在 500ms 和 1500ms 后各重试一次，期间保持加载态，第三次失败才展示错误。
 
 ### Subagent rows
 
