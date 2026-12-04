@@ -412,6 +412,11 @@ export function subagentAgent(input: ToolInput | undefined): string | undefined 
   return parsed.agent ?? parsed.role
 }
 
+export function subagentName(input: ToolInput | undefined): string | undefined {
+  const parsed = readInput(input)
+  return parsed.name
+}
+
 export function subagentDescription(input: ToolInput | undefined): string | undefined {
   const parsed = readInput(input)
   return parsed.description ?? parsed.title

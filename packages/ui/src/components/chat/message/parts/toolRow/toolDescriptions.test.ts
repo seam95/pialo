@@ -4,7 +4,7 @@ import { formatTemplate, type I18nParams } from '@/lib/i18n/format';
 import { dict as enDict, type I18nKey } from '@/lib/i18n/messages/en';
 import { dict as zhDict } from '@/lib/i18n/messages/zh-CN';
 import type { Metadata, ToolInput, ToolPart } from '@/lib/pi/model';
-import { getReadLineRange, getToolDescription, toolDisplayName } from './toolDescriptions';
+import { getReadLineRange, getToolDescription, subagentRowTitle, toolDisplayName } from './toolDescriptions';
 
 const makePart = (tool: string, input: ToolInput, metadata: Metadata = {}): ToolPart => ({
     type: 'tool',
@@ -46,6 +46,14 @@ describe('toolDescriptions localization and ranges', () => {
 
         const tZh = makeTranslator(zhDict);
         expect(getToolDescription(part, part.state, '', tZh)).toBe('reviewer · 运行中');
+    });
+
+    test('a subagent row titles itself with the role, then the call name, then the live role', () => {
+        expect(subagentRowTitle({ role: 'reviewer' }, 'Explore')).toBe('reviewer');
+        expect(subagentRowTitle({ agent: 'Plan' }, undefined)).toBe('Plan');
+        expect(subagentRowTitle({ name: 'review-sync' }, 'reviewer')).toBe('review-sync');
+        expect(subagentRowTitle({ agent: 'subagent' }, 'reviewer')).toBe('reviewer');
+        expect(subagentRowTitle({}, undefined)).toBeUndefined();
     });
 
     test('getReadLineRange returns range only for read tool', () => {

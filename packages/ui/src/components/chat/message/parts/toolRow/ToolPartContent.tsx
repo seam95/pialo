@@ -34,6 +34,7 @@ export const ToolPartContent: React.FC<ToolPartProps & {
     subagentSessionId?: string;
     isPiSubagent?: boolean;
     isPiSubsession?: boolean;
+    agentName?: string;
 }> = ({
     part,
     isExpanded,
@@ -46,6 +47,7 @@ export const ToolPartContent: React.FC<ToolPartProps & {
     subagentSessionId: taskSessionId,
     isPiSubagent,
     isPiSubsession,
+    agentName,
 }) => {
     const { t } = useI18n();
     const rowRef = React.useRef<HTMLDivElement>(null);
@@ -98,10 +100,9 @@ export const ToolPartContent: React.FC<ToolPartProps & {
     const readLineRange = getReadLineRange(normalizedPart, state);
     const scriptNamespace = isExecuteTool(part.tool) ? executeNamespace(metadata) : undefined;
     const plainDescription = header?.command ? stripLeadingCdCommand(header.command) : getToolDescription(normalizedPart, state, currentDirectory, t, scriptNamespace);
-    const builtInDescription = plainDescription;
-    const description = builtInDescription;
+    const description = agentName && plainDescription === agentName ? undefined : plainDescription;
     const rowTool = scriptNamespace ?? (normalizedPartTool || part.tool);
-    const displayName = toolDisplayName(rowTool, t);
+    const displayName = agentName ?? toolDisplayName(rowTool, t);
 
     const failureDetail = locallyStopped && !isExpanded
         ? t('chat.toolPart.background.stoppedLabel')
@@ -122,10 +123,10 @@ export const ToolPartContent: React.FC<ToolPartProps & {
         }
         const inputDesc = input?.description;
         if (typeof inputDesc === 'string' && inputDesc.trim().length > 0) {
-            return inputDesc;
+            return agentName && inputDesc.trim() === agentName ? null : inputDesc;
         }
         return null;
-    }, [descriptionPath, normalizedPartTool, input]);
+    }, [agentName, descriptionPath, normalizedPartTool, input]);
     const { handleMainRowClick, handleMainKeyDown, quickOpenTarget, handleQuickOpen } = useToolRowOpenActions({
         part,
         normalizedPartTool,
@@ -146,7 +147,7 @@ export const ToolPartContent: React.FC<ToolPartProps & {
         <MinDurationShineText
             active={Boolean(isActive && !isError)}
             minDurationMs={300}
-            className={cn(TOOL_ROW_TITLE_CLASS, 'flex-shrink-0')}
+            className={cn(TOOL_ROW_TITLE_CLASS, 'flex-shrink-0', agentName && 'block max-w-[10rem] truncate')}
             style={taskSessionId ? undefined : titleStyle}
             title={taskSessionId ? undefined : displayName}
         >

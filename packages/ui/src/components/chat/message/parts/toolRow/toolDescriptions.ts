@@ -1,11 +1,13 @@
 import { getToolMetadata } from '@/lib/toolHelpers';
-import type { ToolPart as ToolPartType, ToolState as ToolStateUnion } from '@/lib/pi/model';
+import type { ToolInput, ToolPart as ToolPartType, ToolState as ToolStateUnion } from '@/lib/pi/model';
 import { useI18n, type I18nKey } from '@/lib/i18n';
 import {
     isTodoWriteTool,
     isPialoTool,
     normalizeToolName,
     readToolLineRange,
+    subagentAgent,
+    subagentName,
     toolDescription,
     type ToolDescription,
 } from '@/lib/pi/tools';
@@ -95,6 +97,15 @@ const describeTool = (described: ToolDescription | null, currentDirectory: strin
                 : named;
         }
     }
+};
+
+const SYNTHETIC_SUBAGENT_AGENT = 'subagent';
+
+export const subagentRowTitle = (input: ToolInput | undefined, liveRole: string | undefined): string | undefined => {
+    const agent = subagentAgent(input);
+    if (agent && agent !== SYNTHETIC_SUBAGENT_AGENT) return agent;
+    const name = subagentName(input);
+    return name ?? (liveRole?.trim() || undefined);
 };
 
 export const toolDisplayName = (toolName: string, t: DescriptionTranslate): string => {

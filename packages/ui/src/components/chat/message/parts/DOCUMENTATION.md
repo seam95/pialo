@@ -158,6 +158,12 @@ The folder has 42 non-test modules at its root and 29 under `toolRow/`.
   `piClient.stopSubagent`; cancellation detection comes from
   `@/lib/chat/subagent-run`. A foreground call stopped by the user reads
   `stopped`.
+- A subagent call row is titled with the role it ran under, so parallel work
+  names who did each part. A call without a role falls back to its name, then
+  to the live summary's role, then to the localized tool name. The synthetic
+  `subagent` value an older timeline record carries counts as no role. When
+  the row has no description and the description column would repeat the role,
+  it stays empty.
 - An assistant text part with `time.end` renders in full immediately, even
   while the turn waits on a question or a permission. A part without it
   streams through the throttled reveal.
@@ -291,6 +297,15 @@ The child session has its own chat and its own message loader. Loading it into
 the parent row would duplicate state, slow the parent and break when the child
 is not admitted in this client. The row reads the child's live status and its
 final report, and opens the child chat for the work itself.
+
+### Why the role leads the subagent row title and the name follows
+
+The role is what the call was delegated to, and the report and the subagent
+panel name the child by it. A call without a role comes from a resume or an
+older record; its name still tells two parallel calls apart. The live summary's
+role comes last because it loads asynchronously and would otherwise replace a
+title that already exists. The title is capped and truncates so a long role
+cannot push the description out of the row.
 
 ### Why shell output polls instead of streaming through the event channel
 

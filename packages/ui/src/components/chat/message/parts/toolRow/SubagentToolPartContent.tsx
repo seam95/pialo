@@ -12,14 +12,17 @@ import { usePiSubagentsStore } from '@/stores/usePiSubagentsStore';
 import { useGlobalSessionStatusStore } from '@/sync/global-session-status';
 import type { ToolPartProps, ToolRowHeader } from './types';
 import { useSubagentChildSessionId } from './subagentChildSession';
+import { subagentRowTitle } from './toolDescriptions';
 import { ToolPartContent } from './ToolPartContent';
 
 export const SubagentToolPartContent: React.FC<ToolPartProps> = (props) => {
     const { t } = useI18n();
     const directory = useEffectiveDirectory();
     const childSessionID = useSubagentChildSessionId(props.part, directory ?? '');
+    const toolName = normalizeToolName(props.part.tool);
+    const isAgentCall = toolName === 'agent' || toolName === 'subagent';
     const piMeta = props.part.state.status === 'pending' ? null : piSubagentMetadata(props.part.state.metadata);
-    const isPiSubagent = normalizeToolName(props.part.tool) === 'agent' || Boolean(piMeta?.childSessionId);
+    const isPiSubagent = toolName === 'agent' || Boolean(piMeta?.childSessionId);
     const isPiSubsession = isPiSubagent && piMeta?.kind === 'subsession';
     const livePiSubagent = usePiSubagentSummary(isPiSubagent ? props.part.sessionID : null, childSessionID);
     const isPiBackground = isPiSubagent && piMeta?.background === true;
@@ -55,6 +58,7 @@ export const SubagentToolPartContent: React.FC<ToolPartProps> = (props) => {
         ? (isPiBackground ? piBackgroundRunning : status === 'running')
         : (backgroundPhase ? backgroundPhase.kind === 'running' : status === 'running');
     const description = subagentDescription(props.part.state.input);
+    const agentName = isAgentCall ? subagentRowTitle(props.part.state.input, livePiSubagent?.role) : undefined;
     const stop = React.useCallback(() => {
         if (!childSessionID) return;
         setStopping(true);
@@ -93,6 +97,7 @@ export const SubagentToolPartContent: React.FC<ToolPartProps> = (props) => {
             subagentSessionId={childSessionID}
             isPiSubagent={isPiSubagent}
             isPiSubsession={isPiSubsession}
+            agentName={agentName}
         />
     );
 };
