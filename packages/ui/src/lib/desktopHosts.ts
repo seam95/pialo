@@ -406,15 +406,7 @@ const fetchRelayProbe = async (
   path: string,
   timeoutMs: number,
   init?: RequestInit,
-): Promise<Response> => {
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await tunnel.fetch(path, { ...init, signal: controller.signal });
-  } finally {
-    window.clearTimeout(timer);
-  }
-};
+): Promise<Response> => tunnel.fetch(path, { ...init, signal: AbortSignal.timeout(timeoutMs) });
 
 const fetchRelayProbeUntilDeadline = async (
   tunnel: ReturnType<typeof createRelayTunnelClient>,

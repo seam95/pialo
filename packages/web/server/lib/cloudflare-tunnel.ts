@@ -112,12 +112,10 @@ export async function checkCloudflareApiReachability({ fetchImpl = globalThis.fe
     };
   }
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetchImpl('https://api.trycloudflare.com/', {
       method: 'GET',
-      signal: controller.signal,
+      signal: AbortSignal.timeout(timeoutMs),
     });
     return {
       reachable: true,
@@ -131,8 +129,6 @@ export async function checkCloudflareApiReachability({ fetchImpl = globalThis.fe
       status: null,
       error: message,
     };
-  } finally {
-    clearTimeout(timeout);
   }
 }
 

@@ -142,16 +142,10 @@ const collectFiles = async (): Promise<FileDiagnostics | null> => {
   }
   const url = getRuntimeUrlResolver().api('/api/diagnostics/local-files');
   if (!url) return null;
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 8_000);
-  try {
-    const response = await runtimeFetch(url, { signal: controller.signal });
-    if (!response.ok) return null;
-    const payload = fileResponseSchema.safeParse(await response.json());
-    return payload.success ? parseFileDiagnostics(payload.data) : null;
-  } finally {
-    clearTimeout(timeout);
-  }
+  const response = await runtimeFetch(url, { signal: AbortSignal.timeout(8_000) });
+  if (!response.ok) return null;
+  const payload = fileResponseSchema.safeParse(await response.json());
+  return payload.success ? parseFileDiagnostics(payload.data) : null;
 };
 
 type ServerVersionProbe = { event: DiagnosticEvent; version?: string; runtime?: string; protocol?: number };
@@ -163,10 +157,9 @@ const versionResponseSchema = diagnosticVersionSchema.extend({
 const probeServerVersion = async (): Promise<ServerVersionProbe> => {
   const route = '/api/version';
   const startedAt = Date.now();
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 6_000);
+  const signal = AbortSignal.timeout(6_000);
   try {
-    const response = await runtimeFetch(getRuntimeUrlResolver().api(route), { signal: controller.signal });
+    const response = await runtimeFetch(getRuntimeUrlResolver().api(route), { signal });
     const contentType = response.headers.get('content-type')?.toLowerCase() ?? '';
     const content = contentType.includes('html') ? 'html' : contentType.includes('json') ? 'json' : contentType ? 'other' : 'none';
     const event = { at: Date.now(), source: 'server', action: 'version probe', detail: `method=GET route=${route} function=probeServerVersion http=${response.status} content=${content} timeMs=${Date.now() - startedAt}` };
@@ -176,9 +169,7 @@ const probeServerVersion = async (): Promise<ServerVersionProbe> => {
       ? { event, version: version.data.pialoVersion, runtime: version.data.runtime, protocol: version.data.piProtocolVersion }
       : { event };
   } catch {
-    return { event: { at: Date.now(), source: 'server', action: 'version probe failed', detail: `method=GET route=${route} function=probeServerVersion reason=${controller.signal.aborted ? 'timeout' : 'transport'} timeMs=${Date.now() - startedAt}` } };
-  } finally {
-    clearTimeout(timeout);
+    return { event: { at: Date.now(), source: 'server', action: 'version probe failed', detail: `method=GET route=${route} function=probeServerVersion reason=${signal.aborted ? 'timeout' : 'transport'} timeMs=${Date.now() - startedAt}` } };
   }
 };
 

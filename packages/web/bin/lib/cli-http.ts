@@ -90,8 +90,6 @@ async function createUiSessionCookie(port: number, password: string | null, time
   if (password === null || password.length === 0) {
     return null;
   }
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(buildLocalUrl(port, '/auth/session'), {
       method: 'POST',
@@ -100,7 +98,7 @@ async function createUiSessionCookie(port: number, password: string | null, time
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ password }),
-      signal: controller.signal,
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!response.ok) {
       return null;
@@ -108,8 +106,6 @@ async function createUiSessionCookie(port: number, password: string | null, time
     return extractUiSessionCookie(response);
   } catch {
     return null;
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
@@ -127,18 +123,14 @@ function getDesktopLocalAuthHeader(port: number, requestHeaders: JsonRequestHead
 
 async function requestServerShutdown(port: number | undefined, hostOverride?: JsonValue) {
   if (!isFiniteHttpNumber(port) || port <= 0) return false;
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 1500);
   try {
     const resp = await fetch(buildLocalUrl(port, '/api/system/shutdown', hostOverride), {
       method: 'POST',
-      signal: controller.signal,
+      signal: AbortSignal.timeout(1500),
     });
     return resp.ok;
   } catch {
     return false;
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
@@ -204,18 +196,14 @@ async function isServerHealthReady(port: number, timeoutMs = 1000) {
     return false;
   }
   const requestTimeout = Number.isFinite(timeoutMs) && timeoutMs > 0 ? Math.trunc(timeoutMs) : 1000;
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), requestTimeout);
   try {
     const response = await fetch(buildLocalUrl(port, '/health'), {
       headers: { Accept: 'text/plain' },
-      signal: controller.signal,
+      signal: AbortSignal.timeout(requestTimeout),
     });
     return response.ok;
   } catch {
     return false;
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
@@ -268,12 +256,10 @@ async function fetchSystemInfoFromPort(port: number, fetchImpl = globalThis.fetc
     return null;
   }
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 1500);
   try {
     const response = await fetchImpl(buildLocalUrl(port, '/api/system/info', hostOverride), {
       headers: { Accept: 'application/json' },
-      signal: controller.signal,
+      signal: AbortSignal.timeout(1500),
     });
     if (!response.ok) return null;
     const body = await response.json().catch(() => null);
@@ -288,8 +274,6 @@ async function fetchSystemInfoFromPort(port: number, fetchImpl = globalThis.fetc
     };
   } catch {
     return null;
-  } finally {
-    clearTimeout(timeout);
   }
 }
 

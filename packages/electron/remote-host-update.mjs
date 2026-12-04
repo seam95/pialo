@@ -37,14 +37,12 @@ export const requestRemoteHostUpdate = async ({
   const token = String(clientToken || '').trim();
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await chromiumFetch(updateUrl, {
       method: 'POST',
       headers,
       body: '{}',
-      signal: controller.signal,
+      signal: AbortSignal.timeout(timeoutMs),
       redirect: 'manual',
     });
     if (response.status === 401 || response.status === 403) return { status: 'auth' };
@@ -58,7 +56,5 @@ export const requestRemoteHostUpdate = async ({
     return { status: 'failed', error: refused.success ? refused.data.error : null };
   } catch {
     return { status: 'failed', error: null };
-  } finally {
-    clearTimeout(timer);
   }
 };

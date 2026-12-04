@@ -102,12 +102,10 @@ export async function checkNgrokApiReachability({ fetchImpl = globalThis.fetch, 
     return { reachable: false, status: null, error: 'Fetch API is unavailable in this runtime.' };
   }
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetchImpl('https://api.ngrok.com/', {
       method: 'GET',
-      signal: controller.signal,
+      signal: AbortSignal.timeout(timeoutMs),
     });
     return { reachable: true, status: response.status, error: null };
   } catch (error) {
@@ -116,8 +114,6 @@ export async function checkNgrokApiReachability({ fetchImpl = globalThis.fetch, 
       status: null,
       error: error instanceof Error ? error.message : String(error),
     };
-  } finally {
-    clearTimeout(timeout);
   }
 }
 

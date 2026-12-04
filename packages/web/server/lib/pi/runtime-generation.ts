@@ -137,19 +137,12 @@ export function createPiRuntimeGenerationRuntime(
     runtime: Pick<ModelRuntime, 'refresh'>,
     force: boolean,
   ): Promise<void> => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), refreshTimeoutMs);
-    timer.unref?.();
-    try {
-      const result = await runtime.refresh({
-        allowNetwork: true,
-        force,
-        signal: controller.signal,
-      });
-      if (result.aborted) throw new CatalogRefreshTimeout();
-    } finally {
-      clearTimeout(timer);
-    }
+    const result = await runtime.refresh({
+      allowNetwork: true,
+      force,
+      signal: AbortSignal.timeout(refreshTimeoutMs),
+    });
+    if (result.aborted) throw new CatalogRefreshTimeout();
   };
 
   const refreshCatalogs = async (

@@ -42,3 +42,13 @@ table: neither function reads `this`, and `restart` still reads `stop` and
 The server owns the Pi host in process and needs no external CLI. The CLI
 therefore resolves only its own runtime binary and starts the server; no
 executable discovery, no injected binary variable, and no skip flag remains.
+
+### Why `requestJson` keeps its own AbortController
+
+Every other timeout in `lib/cli-http.ts` passes `AbortSignal.timeout(ms)` to
+`fetch`. `requestJson` keeps the controller because its catch replaces any
+`AbortError` with `Request to <endpoint> timed out after <n>ms`, and a
+timed-out `AbortSignal.timeout` rejects with `TimeoutError` instead, so the
+message would be lost. Widening that check is the alternative; the controller
+keeps the message attached to the one call site that shares a single deadline
+across its first request and its authenticated retry.

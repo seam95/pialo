@@ -96,7 +96,7 @@ export const useDiffInstance = ({
       instanceOldFileRef.current = undefined;
       instanceNewFileRef.current = undefined;
       if (container) {
-        container.innerHTML = '';
+        container.replaceChildren();
       }
     };
   }, [diffContainerRef, diffInstanceRef, instanceVirtualizerRef, sharedVirtualizerRef]);
@@ -155,7 +155,7 @@ export const useDiffInstance = ({
     if (shouldReset) {
       currentInstance?.cleanUp();
       diffInstanceRef.current = null;
-      container.innerHTML = '';
+      container.replaceChildren();
     }
 
     let instance = diffInstanceRef.current;

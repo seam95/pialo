@@ -569,6 +569,13 @@ Pi 在用户提交时创建 steer 和 follow-up 的消息对象，两者要等�
   that the file would only grow, and a reused id would inherit a stranger's
   metadata.
 
+- **目录刷新用 `AbortSignal.timeout`，不必再 `unref` 定时器。**
+  `runRefresh` 原先手写 `AbortController` 加 `setTimeout`，还要
+  `timer.unref()` 才不让一次后台目录刷新拖住 Node 退出。
+  `AbortSignal.timeout()` 自己的定时器已经 unref，预算走完之前进程照样能退出，
+  所以换成它以后三行脚手架和 `unref` 一起消失。这个保证来自运行时实现而不是
+  标准，回退到旧写法会重新需要 `unref()`。
+
 ## GitHub 技能导入与来源追踪
 
 `github-skill-source.ts` 拥有地址解析、隔离浅克隆、仓库内技能发现，以及按需检出单个技能目录；`github-skill-import.ts` 拥有勾选导入、更新检查和带回滚的目录替换；`skill-sources-store.ts` 拥有 `skill-sources.json` 的读写；`import-routes.ts` 只做编排：`import.scanGithubSkills` 把工作区保存在扫描表里，`import.runSkills` 复制勾选的目录，`import.checkSkillUpdates` 与 `import.updateSkillFromSource` 走来源记录。`skills-store.ts` 读取来源记录拼出 `ManagedSkillView.origin`，删技能时同步清理记录。

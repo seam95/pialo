@@ -66,8 +66,6 @@ export const hasSameOriginTunnelSession = async (apiBaseUrl?: string | null): Pr
   }
 
   const generation = runtimeAuthGeneration;
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), TUNNEL_SESSION_PROBE_TIMEOUT_MS);
   try {
     const response = await fetch(target, {
       method: 'GET',
@@ -75,7 +73,7 @@ export const hasSameOriginTunnelSession = async (apiBaseUrl?: string | null): Pr
       mode: 'same-origin',
       redirect: 'error',
       cache: 'no-store',
-      signal: controller.signal,
+      signal: AbortSignal.timeout(TUNNEL_SESSION_PROBE_TIMEOUT_MS),
     });
     if (!response.ok || generation !== runtimeAuthGeneration) return false;
     const raw: unknown = await response.json().catch(() => null);
@@ -84,8 +82,6 @@ export const hasSameOriginTunnelSession = async (apiBaseUrl?: string | null): Pr
     return parsed.success && parsed.data.authenticated === true && parsed.data.scope === 'tunnel';
   } catch {
     return false;
-  } finally {
-    clearTimeout(timeoutId);
   }
 };
 

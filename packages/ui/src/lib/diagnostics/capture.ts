@@ -153,10 +153,8 @@ export async function readServerHealth(
   const url = getRuntimeUrlResolver().health();
   if (!url) return null;
   const startedAt = Date.now();
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 5_000);
   try {
-    const response = await runtimeFetch(url, { signal: controller.signal });
+    const response = await runtimeFetch(url, { signal: AbortSignal.timeout(5_000) });
     if (getRuntimeKey() !== scope) return null;
     if (!response.ok) {
       emit({ at: Date.now(), source: 'server', action: 'health probe', detail: `http=${response.status} timeMs=${Date.now() - startedAt}` });
@@ -187,7 +185,5 @@ export async function readServerHealth(
   } catch {
     if (getRuntimeKey() === scope) emit({ at: Date.now(), source: 'server', action: 'health probe failed' });
     return null;
-  } finally {
-    clearTimeout(timeout);
   }
 }
