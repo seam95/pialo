@@ -99,6 +99,13 @@ type EventStreamStatus =
 
 export type LegacyZoneSizes = { sizes: Partial<Record<ContextZone, number>>; touchedAt: number };
 
+export interface PluginsDetailSelection {
+  directory: string | null;
+  runtimeKey: string;
+  kind: 'builtin' | 'installed';
+  id: string;
+}
+
 export interface UIStore {
 
   theme: 'light' | 'dark' | 'system';
@@ -160,6 +167,7 @@ export interface UIStore {
   settingsProvidersConnectRequested: boolean;
   settingsProvidersOpenRequested: string | null;
   settingsJumpRequest: { page: string; itemId: string | null } | null;
+  pluginsDetailSelection: PluginsDetailSelection | null;
   settingsRemoteInstancesSelectedId: string | null;
   eventStreamStatus: EventStreamStatus;
   eventStreamHint: string | null;
@@ -329,6 +337,7 @@ export interface UIStore {
   requestSettingsJump: (page: string, itemId?: string | null) => void;
   openSettingsAt: (page: string, itemId?: string | null) => void;
   clearSettingsJumpRequest: () => void;
+  setPluginsDetailSelection: (selection: PluginsDetailSelection | null) => void;
   setSettingsRemoteInstancesSelectedId: (instanceId: string | null) => void;
   setEventStreamStatus: (status: EventStreamStatus, hint?: string | null) => void;
   setShowReasoningTraces: (value: boolean) => void;

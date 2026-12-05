@@ -1,5 +1,5 @@
 import React from 'react';
-import type { PackagesCatalogResult, WirePackageEntry } from '@pialo/contracts';
+import type { PackageUpdateEntry, PackagesCatalogResult, WirePackageEntry } from '@pialo/contracts';
 import { SUBAGENTS_PLUGIN_ID, SUBSESSIONS_PLUGIN_ID, TOOL_SEARCH_PLUGIN_ID } from '@pialo/contracts';
 
 import { Icon } from '@/components/icon/Icon';
@@ -25,10 +25,14 @@ import { openProjectTrustSettings } from '@/components/sections/shared/capabilit
 import { SettingsPageLayout } from '@/components/sections/shared/SettingsPageLayout';
 import { SettingsSection, SettingsStackedField } from '@/components/sections/shared/SettingsSection';
 import { usePluginsSettings } from '@/hooks/usePluginsSettings';
+import { getRuntimeKey } from '@/lib/runtime-switch';
 import { useI18n } from '@/lib/i18n';
+import { useUIStore } from '@/stores/useUIStore';
 import { BuiltinPluginsSection } from './BuiltinPluginsSection';
 import { InstalledPluginsSection } from './InstalledPluginsSection';
-import { BUILTIN_PLUGINS, matchingBuiltinPlugins } from './builtinPlugins';
+import { BuiltinPluginDetail, InstalledPluginDetail } from './PluginDetail';
+import { BUILTIN_PLUGINS, matchingBuiltinPlugins, type BuiltinPluginDefinition } from './builtinPlugins';
+import { useBuiltinPluginControls } from './builtinPluginControls';
 import { groupInstalledPlugins, installedPluginsMatch, type InstalledItem, type InstalledScope } from './installedPlugins';
 
 type ScopeFilter = 'all' | 'builtin' | 'user';
@@ -49,6 +53,14 @@ export const PluginsWorkbench: React.FC<PluginsWorkbenchProps> = ({ directory, s
   const [installSource, setInstallSource] = React.useState('');
   const [installing, setInstalling] = React.useState(false);
   const [installError, setInstallError] = React.useState<string | null>(null);
+  const detailSelection = useUIStore((state) => state.pluginsDetailSelection);
+  const setDetailSelection = useUIStore((state) => state.setPluginsDetailSelection);
+  const runtimeKey = getRuntimeKey();
+  const activeSelection = detailSelection !== null
+    && detailSelection.directory === directory
+    && detailSelection.runtimeKey === runtimeKey
+    ? detailSelection
+    : null;
 
   const catalog: PackagesCatalogResult | null = controller.catalog;
   const packages = catalog?.packages ?? [];
@@ -87,8 +99,16 @@ export const PluginsWorkbench: React.FC<PluginsWorkbenchProps> = ({ directory, s
     subsessions: extensions.find((entry) => entry.id === SUBSESSIONS_PLUGIN_ID) ?? null,
     toolSearch: extensions.find((entry) => entry.id === TOOL_SEARCH_PLUGIN_ID) ?? null,
   };
+  const controls = useBuiltinPluginControls({
+    catalogDriven,
+    busyKey: controller.busyKey,
+    onSetResourceEnabled: controller.setResourceEnabled,
+  });
   const scopedUpdates = (controller.updates?.updates ?? []).filter((update) => update.scope === scope);
   const canInstall = scope === 'user' || targetDirectory !== null;
+  const updatesFailure = controller.updates?.error ?? controller.updatesError;
+  const showUpdatesFailure = installed.length > 0 && updatesFailure !== null;
+  const showUpdatesOffline = installed.length > 0 && updatesFailure === null && controller.updates?.offline === true;
 
   const openInstall = () => {
     setInstallSource('');
@@ -116,6 +136,17 @@ export const PluginsWorkbench: React.FC<PluginsWorkbenchProps> = ({ directory, s
     });
     if (!confirmed) return;
     await controller.remove(entry.scope, entry.source);
+    setDetailSelection(null);
+  };
+
+  const update = async (itemScope: InstalledScope, source: string): Promise<void> => {
+    await controller.update(itemScope, source);
+    await controller.checkUpdates(true);
+  };
+
+  const updateOf = (item: InstalledItem): PackageUpdateEntry | null => {
+    if (item.kind !== 'package') return null;
+    return scopedUpdates.find((entry) => entry.scope === item.scope && entry.source === item.entry.source) ?? null;
   };
 
   const installedEmptyState = (): React.ReactNode => {
@@ -133,18 +164,49 @@ export const PluginsWorkbench: React.FC<PluginsWorkbenchProps> = ({ directory, s
     );
   };
 
-  const renderInstalled = (items: InstalledItem[]) => (
-    <InstalledPluginsSection
-      items={items}
-      emptyState={installedEmptyState()}
-      busy={busy}
-      settingsItem={scope === 'user' ? 'plugins.packages' : undefined}
-      onSetPackageEnabled={async (source, enabled) => { await controller.setPackageEnabled(source, enabled); }}
-      onUpdate={async (itemScope, source) => { await controller.update(itemScope, source); }}
-      onRemove={remove}
-      onSetResourceEnabled={async (id, enabled, itemScope: InstalledScope) => { await controller.setResourceEnabled(id, enabled, itemScope); }}
-    />
-  );
+  const selectedBuiltin: BuiltinPluginDefinition | null = activeSelection?.kind === 'builtin'
+    ? BUILTIN_PLUGINS.find((plugin) => plugin.id === activeSelection.id) ?? null
+    : null;
+  const selectedInstalled: InstalledItem | null = activeSelection?.kind === 'installed'
+    ? installed.find((item) => item.key === activeSelection.id) ?? null
+    : null;
+
+  const backToList = (): void => { setDetailSelection(null); };
+
+  if (selectedBuiltin !== null) {
+    return (
+      <>
+        <BuiltinPluginDetail
+          plugin={selectedBuiltin}
+          control={controls.controlOf(selectedBuiltin)}
+          error={controller.error}
+          codeModeError={controls.codeModeError}
+          subsessionsOff={catalogDriven.subsessions?.enabled === false}
+          onBack={backToList}
+        />
+        {confirmDialog}
+      </>
+    );
+  }
+
+  if (selectedInstalled !== null) {
+    return (
+      <>
+        <InstalledPluginDetail
+          item={selectedInstalled}
+          update={updateOf(selectedInstalled)}
+          error={controller.error}
+          busy={busy}
+          onBack={backToList}
+          onUpdate={update}
+          onRemove={remove}
+          onSetPackageEnabled={controller.setPackageEnabled}
+          onSetResourceEnabled={controller.setResourceEnabled}
+        />
+        {confirmDialog}
+      </>
+    );
+  }
 
   return (
     <>
@@ -165,17 +227,6 @@ export const PluginsWorkbench: React.FC<PluginsWorkbenchProps> = ({ directory, s
               loading={controller.loading}
               onClick={() => void controller.refresh()}
             />
-            <Button
-              size="sm"
-              variant="ghost"
-              data-settings-item={scope === 'user' ? 'plugins.updates' : undefined}
-              disabled={controller.checkingUpdates}
-              onClick={() => void controller.checkUpdates()}
-            >
-              {controller.checkingUpdates
-                ? t('settings.plugins.workbench.updates.checking')
-                : t('settings.plugins.workbench.updates.check')}
-            </Button>
             <Button
               size="sm"
               data-settings-item={scope === 'user' ? 'plugins.install' : undefined}
@@ -205,32 +256,16 @@ export const PluginsWorkbench: React.FC<PluginsWorkbenchProps> = ({ directory, s
         <p role="alert" className="mb-5 typography-meta text-[var(--status-error)]">{controller.error}</p>
       ) : null}
 
-      {controller.updates ? (
-        <SettingsSection title={t('settings.plugins.workbench.updates.title')}>
-          {controller.updates.offline ? (
-            <p className="typography-meta text-muted-foreground">{t('settings.plugins.workbench.updates.offline')}</p>
-          ) : controller.updates.error ? (
-            <p className="typography-meta text-[var(--status-error)]">
-              {t('settings.plugins.workbench.updates.failed', { error: controller.updates.error })}
-            </p>
-          ) : scopedUpdates.length === 0 ? (
-            <p className="typography-meta text-muted-foreground">{t('settings.plugins.workbench.updates.empty')}</p>
-          ) : (
-            <div className="space-y-2">
-              {scopedUpdates.map((update) => (
-                <div
-                  key={`${update.scope}:${update.source}`}
-                  className="tr-tile flex flex-wrap items-center justify-between gap-2 rounded-lg px-3.5 py-3"
-                >
-                  <span dir="ltr" className="typography-code break-all text-foreground">{update.displayName}</span>
-                  <Button size="sm" variant="outline" onClick={() => void controller.update(update.scope, update.source)}>
-                    {t('settings.plugins.workbench.updates.update')}
-                  </Button>
-                </div>
-              ))}
-            </div>
-          )}
-        </SettingsSection>
+      {showUpdatesFailure ? (
+        <p role="alert" className="mb-5 typography-meta break-words text-[var(--status-error)]">
+          {t('settings.plugins.workbench.updates.failed', { error: updatesFailure })}
+        </p>
+      ) : null}
+
+      {showUpdatesOffline ? (
+        <p className="mb-5 typography-meta text-muted-foreground">
+          {t('settings.plugins.workbench.updates.offline')}
+        </p>
       ) : null}
 
       {attention ? (
@@ -266,12 +301,22 @@ export const PluginsWorkbench: React.FC<PluginsWorkbenchProps> = ({ directory, s
           {showBuiltin ? (
             <BuiltinPluginsSection
               query={query}
-              catalogDriven={catalogDriven}
-              busyKey={controller.busyKey}
-              onSetResourceEnabled={async (id, enabled, resourceScope) => { await controller.setResourceEnabled(id, enabled, resourceScope); }}
+              controls={controls}
+              onSelect={(plugin) => setDetailSelection({ directory, runtimeKey, kind: 'builtin', id: plugin.id })}
             />
           ) : null}
-          {showInstalled ? renderInstalled(installedMatches) : null}
+          {showInstalled ? (
+            <InstalledPluginsSection
+              items={installedMatches}
+              emptyState={installedEmptyState()}
+              busy={busy}
+              settingsItem={scope === 'user' ? 'plugins.packages' : undefined}
+              updateOf={updateOf}
+              onSelect={(item) => setDetailSelection({ directory, runtimeKey, kind: 'installed', id: item.key })}
+              onSetPackageEnabled={controller.setPackageEnabled}
+              onSetResourceEnabled={controller.setResourceEnabled}
+            />
+          ) : null}
         </>
       )}
 

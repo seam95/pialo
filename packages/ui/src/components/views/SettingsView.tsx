@@ -285,6 +285,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
     if (result.id === 'providers.connect') {
       useUIStore.getState().setSettingsProvidersConnectRequested(true);
     }
+    if (result.page === 'plugins') {
+      useUIStore.getState().setPluginsDetailSelection(null);
+    }
 
     openSettingsTabFor(result.id, result.page);
 

@@ -78,3 +78,13 @@ export const installedPluginsMatch = (search: string, item: InstalledItem): bool
     ...item.entry.commands,
   );
 };
+
+export const resourceIdOf = (entry: WireExtensionEntry): string => entry.id ?? `extension:${entry.path}`;
+
+export const capabilitiesOf = (item: InstalledItem) => {
+  const extensions = item.kind === 'package' ? item.extensions : [item.entry];
+  return {
+    tools: extensions.flatMap((extension) => extension.tools),
+    commands: extensions.flatMap((extension) => extension.commands),
+  };
+};

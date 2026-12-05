@@ -1,0 +1,321 @@
+import React from 'react';
+import type { PackageUpdateEntry } from '@pialo/contracts';
+
+import { Icon } from '@/components/icon/Icon';
+import { Button } from '@/components/ui/button';
+import { Switch } from '@/components/ui/switch';
+import { SettingsCardChip, SettingsCardPill } from '@/components/sections/shared/SettingsCards';
+import {
+  SETTINGS_HELPER_CLASS,
+  SETTINGS_SECTION_TITLE_CLASS,
+  SettingsChipGroup,
+  SettingsFieldRow,
+  SettingsSection,
+} from '@/components/sections/shared/SettingsSection';
+import { openGlobalCapabilitySettings } from '@/components/sections/shared/capabilityTrustNavigation';
+import { useI18n } from '@/lib/i18n';
+import type { IconName } from '@/components/icon/icons';
+import { useUIStore } from '@/stores/useUIStore';
+import { builtinPluginText, type BuiltinPluginDefinition } from './builtinPlugins';
+import type { BuiltinPluginControl } from './builtinPluginControls';
+import {
+  basenameOf,
+  capabilitiesOf,
+  resourceIdOf,
+  type InstalledItem,
+  type InstalledScope,
+} from './installedPlugins';
+
+const PluginBackButton: React.FC<{ label: string; onBack: () => void }> = ({ label, onBack }) => (
+  <Button variant="ghost" size="sm" className="-ms-2 mb-4" onClick={onBack}>
+    <Icon name="arrow-left-s" className="size-4" />
+    {label}
+  </Button>
+);
+
+interface PluginHeadProps {
+  icon: IconName;
+  title: string;
+  chips?: React.ReactNode;
+  pill?: React.ReactNode;
+  description?: React.ReactNode;
+  control: React.ReactNode;
+  enableAria: string;
+  checked: boolean;
+  disabled: boolean;
+  onToggle: (checked: boolean) => void;
+}
+
+const PluginHead: React.FC<PluginHeadProps> = ({
+  icon,
+  title,
+  chips,
+  pill,
+  description,
+  control,
+  enableAria,
+  checked,
+  disabled,
+  onToggle,
+}) => (
+  <div className="flex items-start gap-3">
+    <span className="tr-tile-inset mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg">
+      <Icon name={icon} className="size-4 text-muted-foreground" />
+    </span>
+    <div className="min-w-0 flex-1">
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+        <h2 className={SETTINGS_SECTION_TITLE_CLASS}>{title}</h2>
+        {chips}
+        {pill}
+      </div>
+      {description != null ? (
+        <div className="mt-1 typography-meta break-words text-muted-foreground">{description}</div>
+      ) : null}
+    </div>
+    <div className="flex shrink-0 items-center gap-1.5">
+      {control}
+      <Switch
+        size="sm"
+        checked={checked}
+        disabled={disabled}
+        aria-label={enableAria}
+        onCheckedChange={onToggle}
+      />
+    </div>
+  </div>
+);
+
+const CapabilityChips: React.FC<{ values: readonly string[] }> = ({ values }) => (
+  <div dir="ltr" className="flex flex-wrap gap-1.5">
+    {values.map((value) => (
+      <code
+        key={value}
+        className="tr-tile-inset max-w-full truncate rounded-md px-1.5 py-0.5 font-mono typography-micro text-muted-foreground"
+      >
+        {value}
+      </code>
+    ))}
+  </div>
+);
+
+interface BuiltinPluginDetailProps {
+  plugin: BuiltinPluginDefinition;
+  control: BuiltinPluginControl;
+  error: string | null;
+  codeModeError: string | null;
+  subsessionsOff: boolean;
+  onBack: () => void;
+}
+
+export const BuiltinPluginDetail: React.FC<BuiltinPluginDetailProps> = ({
+  plugin,
+  control,
+  error,
+  codeModeError,
+  subsessionsOff,
+  onBack,
+}) => {
+  const { t } = useI18n();
+  const text = builtinPluginText(plugin, t);
+  const subsessionNewTaskPrompt = useUIStore((state) => state.subsessionNewTaskPrompt);
+  const setSubsessionNewTaskPrompt = useUIStore((state) => state.setSubsessionNewTaskPrompt);
+  const isSubsessions = plugin.kind === 'catalog' && plugin.catalogId === 'subsessions';
+  const isSubagents = plugin.kind === 'catalog' && plugin.catalogId === 'subagents';
+
+  return (
+    <div>
+      <PluginBackButton label={t('settings.page.plugins.title')} onBack={onBack} />
+      <PluginHead
+        icon={plugin.icon}
+        title={text.title}
+        chips={<SettingsCardChip>{text.originLabel}</SettingsCardChip>}
+        pill={control.pill}
+        description={text.description}
+        control={control.retry}
+        enableAria={text.enableAria}
+        checked={control.checked}
+        disabled={control.disabled}
+        onToggle={control.toggle}
+      />
+
+      {error !== null ? (
+        <p role="alert" className="mt-3 typography-meta break-all text-[var(--status-error)]">{error}</p>
+      ) : null}
+
+      {codeModeError !== null ? (
+        <p role="alert" className="mt-3 typography-meta break-all text-[var(--status-error)]">{codeModeError}</p>
+      ) : null}
+
+      {isSubsessions ? (
+        <SettingsSection title={t('settings.plugins.detail.settings')}>
+          <SettingsFieldRow
+            label={t('settings.plugins.subsessions.newTaskPrompt.title')}
+            controlClassName="max-w-none"
+          >
+            <SettingsChipGroup
+              value={subsessionNewTaskPrompt}
+              aria-label={t('settings.plugins.subsessions.newTaskPrompt.title')}
+              onChange={setSubsessionNewTaskPrompt}
+              options={[
+                { value: 'ask', label: t('settings.plugins.subsessions.newTaskPrompt.ask'), disabled: subsessionsOff },
+                { value: 'here', label: t('settings.plugins.subsessions.newTaskPrompt.here'), disabled: subsessionsOff },
+                { value: 'new_session', label: t('settings.plugins.subsessions.newTaskPrompt.newSession'), disabled: subsessionsOff },
+              ]}
+            />
+          </SettingsFieldRow>
+        </SettingsSection>
+      ) : null}
+
+      {isSubagents ? (
+        <SettingsSection title={t('settings.plugins.detail.settings')}>
+          <Button variant="outline" size="sm" onClick={() => openGlobalCapabilitySettings('agents')}>
+            {t('settings.plugins.subagents.manage')}
+            <Icon name="arrow-right-s" className="size-3.5" />
+          </Button>
+        </SettingsSection>
+      ) : null}
+
+      <SettingsSection title={t('settings.plugins.workbench.extensionTools', { count: plugin.tools.length })}>
+        <CapabilityChips values={plugin.tools} />
+      </SettingsSection>
+    </div>
+  );
+};
+
+interface InstalledPluginDetailProps {
+  item: InstalledItem;
+  update: PackageUpdateEntry | null;
+  error: string | null;
+  busy: boolean;
+  onBack: () => void;
+  onUpdate: (scope: InstalledScope, source: string) => Promise<void>;
+  onRemove: (entry: Extract<InstalledItem, { kind: 'package' }>['entry']) => Promise<void>;
+  onSetPackageEnabled: (source: string, enabled: boolean) => Promise<void>;
+  onSetResourceEnabled: (id: string, enabled: boolean, scope: InstalledScope) => Promise<void>;
+}
+
+export const InstalledPluginDetail: React.FC<InstalledPluginDetailProps> = ({
+  item,
+  update,
+  error,
+  busy,
+  onBack,
+  onUpdate,
+  onRemove,
+  onSetPackageEnabled,
+  onSetResourceEnabled,
+}) => {
+  const { t } = useI18n();
+  const scopeLabel = (scope: InstalledScope): string => (
+    scope === 'project' ? t('settings.capability.filter.project') : t('settings.capability.filter.user')
+  );
+  const capabilities = capabilitiesOf(item);
+  const isPackage = item.kind === 'package';
+  const title = isPackage ? item.entry.source : basenameOf(item.entry.path);
+  const location = isPackage ? item.entry.installedPath : item.entry.path;
+  const readOnly = !isPackage && item.entry.readOnly === true;
+  const setEnabled = (checked: boolean): void => {
+    if (isPackage) void onSetPackageEnabled(item.entry.source, checked);
+    else void onSetResourceEnabled(resourceIdOf(item.entry), checked, item.scope);
+  };
+  const errors = isPackage
+    ? item.extensions.filter((extension) => extension.error)
+    : (item.entry.error ? [item.entry] : []);
+
+  return (
+    <div>
+      <PluginBackButton label={t('settings.page.plugins.title')} onBack={onBack} />
+      <PluginHead
+        icon={isPackage ? 'box-3' : 'file-code'}
+        title={title}
+        chips={(
+          <>
+            <SettingsCardChip>{scopeLabel(item.scope)}</SettingsCardChip>
+            {isPackage ? null : <SettingsCardChip>{t('settings.plugins.chip.local')}</SettingsCardChip>}
+            {update !== null ? (
+              <SettingsCardPill tone="warning">{t('settings.plugins.workbench.updates.available')}</SettingsCardPill>
+            ) : null}
+          </>
+        )}
+        description={location ? <span dir="ltr" className="font-mono typography-micro">{location}</span> : null}
+        control={null}
+        enableAria={isPackage
+          ? t('settings.plugins.workbench.enableAria', { source: item.entry.source })
+          : t('settings.plugins.workbench.resourceEnabled', { id: resourceIdOf(item.entry) })}
+        checked={item.enabled}
+        disabled={busy || readOnly}
+        onToggle={setEnabled}
+      />
+
+      {error !== null ? (
+        <p role="alert" className="mt-3 typography-meta break-all text-[var(--status-error)]">{error}</p>
+      ) : null}
+
+      {errors.length > 0 ? (
+        <div className="mt-3 space-y-1.5">
+          {errors.map((extension) => (
+            <div key={extension.path} className="rounded-lg bg-[var(--status-error)]/10 px-3.5 py-2.5">
+              <p className="typography-ui-label font-medium text-foreground">
+                {t('settings.plugins.workbench.extensionFailed')}
+              </p>
+              <p dir="ltr" className="typography-meta break-all text-muted-foreground">{extension.path}</p>
+              <p className="typography-meta text-[var(--status-error)]">{extension.error}</p>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      {update !== null ? (
+        <SettingsSection title={t('settings.plugins.workbench.updates.title')}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span dir="ltr" className="min-w-0 typography-ui-label break-all text-foreground">{update.displayName}</span>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => void onUpdate(update.scope, update.source)}
+            >
+              {t('settings.plugins.workbench.updates.update')}
+            </Button>
+          </div>
+        </SettingsSection>
+      ) : null}
+
+      {capabilities.tools.length > 0 ? (
+        <SettingsSection title={t('settings.plugins.workbench.extensionTools', { count: capabilities.tools.length })}>
+          <CapabilityChips values={capabilities.tools} />
+        </SettingsSection>
+      ) : null}
+
+      {capabilities.commands.length > 0 ? (
+        <SettingsSection title={t('settings.plugins.workbench.extensionCommands', { count: capabilities.commands.length })}>
+          <CapabilityChips values={capabilities.commands} />
+        </SettingsSection>
+      ) : null}
+
+      <SettingsSection title={t('settings.plugins.detail.source')}>
+        <div className="space-y-1.5 typography-meta">
+          <div className="flex gap-3">
+            <span className="w-20 shrink-0 text-muted-foreground">{t('settings.plugins.workbench.scope')}</span>
+            <span>{scopeLabel(item.scope)}</span>
+          </div>
+          <div className="flex gap-3">
+            <span className="w-20 shrink-0 text-muted-foreground">{t('settings.plugins.workbench.source')}</span>
+            <span dir="ltr" className="min-w-0 break-all font-mono typography-micro">
+              {isPackage ? item.entry.source : item.entry.path}
+            </span>
+          </div>
+        </div>
+      </SettingsSection>
+
+      {isPackage ? (
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-edge-muted pt-4">
+          <p className={`${SETTINGS_HELPER_CLASS} max-w-[46ch]`}>{t('settings.plugins.workbench.removeMessage')}</p>
+          <Button size="sm" variant="destructive" disabled={busy} onClick={() => void onRemove(item.entry)}>
+            {t('settings.plugins.workbench.remove')}
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
+};

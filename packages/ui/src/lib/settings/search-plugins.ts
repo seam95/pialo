@@ -13,14 +13,7 @@ export const PLUGIN_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     page: 'plugins',
     titleKey: 'settings.plugins.subsessions.title',
     descriptionKey: 'settings.plugins.subsessions.description',
-    keywords: ['subsessions', 'built-in', 'builtin', 'start_session', 'hand_off_to_session', 'dismiss_task', 'session_list', 'session_read', 'session_send'],
-  },
-  {
-    id: 'plugins.subsessions.newTaskPrompt',
-    page: 'plugins',
-    titleKey: 'settings.plugins.subsessions.newTaskPrompt.title',
-    descriptionKey: 'settings.plugins.subsessions.newTaskPrompt.description',
-    keywords: ['unrelated task', 'new session', 'ask me', 'keep it here'],
+    keywords: ['subsessions', 'built-in', 'builtin', 'start_session', 'hand_off_to_session', 'dismiss_task', 'session_list', 'session_read', 'session_send', 'unrelated task', 'new session', 'ask me', 'keep it here'],
   },
   {
     id: 'plugins.codemode',

@@ -12,7 +12,7 @@ export interface PluginsSettingsController {
   busyKey: string | null;
   error: string | null;
   updates: PackagesUpdateCheckResult | null;
-  checkingUpdates: boolean;
+  updatesError: string | null;
   refresh: () => Promise<void>;
   setPackageEnabled: (source: string, enabled: boolean) => Promise<void>;
   setResourceEnabled: (id: string, enabled: boolean, scope: 'user' | 'project') => Promise<void>;
@@ -41,7 +41,7 @@ export function usePluginsSettings(directory: string | null): PluginsSettingsCon
   const [busyKey, setBusyKey] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [updates, setUpdates] = React.useState<PackagesUpdateCheckResult | null>(null);
-  const [checkingUpdates, setCheckingUpdates] = React.useState(false);
+  const [updatesError, setUpdatesError] = React.useState<string | null>(null);
   const requestSeq = React.useRef(0);
   const updatesSeq = React.useRef(0);
   const actionPending = React.useRef(false);
@@ -71,7 +71,7 @@ export function usePluginsSettings(directory: string | null): PluginsSettingsCon
     latestRefresh.current = refresh;
     updatesSeq.current += 1;
     setUpdates(null);
-    setCheckingUpdates(false);
+    setUpdatesError(null);
     void refresh();
   }, [refresh]);
 
@@ -83,7 +83,7 @@ export function usePluginsSettings(directory: string | null): PluginsSettingsCon
     setListedCatalog(null);
     setListedTrust(null);
     setUpdates(null);
-    setCheckingUpdates(false);
+    setUpdatesError(null);
     setBusyKey(null);
     setError(null);
     void latestRefresh.current();
@@ -152,16 +152,19 @@ export function usePluginsSettings(directory: string | null): PluginsSettingsCon
   const checkUpdates = React.useCallback(async (force = false) => {
     const seq = ++updatesSeq.current;
     const isCurrent = captureRuntimeInstance();
-    setCheckingUpdates(true);
     try {
       const result = await piClient.checkPackageUpdates({ directory, force });
-      if (seq === updatesSeq.current && isCurrent()) setUpdates(result);
+      if (seq !== updatesSeq.current || !isCurrent()) return;
+      setUpdates(result);
+      setUpdatesError(null);
     } catch (cause) {
-      if (seq === updatesSeq.current && isCurrent()) setError(messageOf(cause));
-    } finally {
-      if (seq === updatesSeq.current && isCurrent()) setCheckingUpdates(false);
+      if (seq === updatesSeq.current && isCurrent()) setUpdatesError(messageOf(cause));
     }
   }, [directory]);
+
+  React.useEffect(() => {
+    void checkUpdates();
+  }, [checkUpdates]);
 
   const install = React.useCallback(
     (scope: 'user' | 'project', source: string) => runCatalogAction(
@@ -181,5 +184,5 @@ export function usePluginsSettings(directory: string | null): PluginsSettingsCon
 
   const catalog = listedCatalog !== null && listedCatalog.directory === directory ? listedCatalog.catalog : null;
   const trust = listedTrust !== null && listedTrust.directory === directory ? listedTrust.trust : null;
-  return { catalog, trust, loading, busyKey, error, updates, checkingUpdates, refresh, setPackageEnabled, setResourceEnabled, checkUpdates, install, remove, update };
+  return { catalog, trust, loading, busyKey, error, updates, updatesError, refresh, setPackageEnabled, setResourceEnabled, checkUpdates, install, remove, update };
 }

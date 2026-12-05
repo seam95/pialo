@@ -217,7 +217,7 @@ describe('settings search', () => {
     expect(plugins.some((entry) => entry.id === 'plugins.packages' && entry.page === 'plugins')).toBe(true);
     expect(plugins.some((entry) => entry.id === 'plugins.extensions')).toBe(false);
     for (const id of [
-      'plugins.subagents', 'plugins.subsessions', 'plugins.subsessions.newTaskPrompt', 'plugins.codemode',
+      'plugins.subagents', 'plugins.subsessions', 'plugins.codemode',
       'plugins.toolSearch', 'plugins.todos', 'plugins.render', 'plugins.schedule', 'plugins.backgroundCommands',
     ]) {
       expect(plugins.some((entry) => entry.id === id && entry.page === 'plugins')).toBe(true);

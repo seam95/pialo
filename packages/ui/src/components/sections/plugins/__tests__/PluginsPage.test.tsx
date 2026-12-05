@@ -6,6 +6,7 @@ import type { Root } from 'react-dom/client';
 import type {
   HostPiSettings,
   PackagesCatalogResult,
+  PackagesUpdateCheckResult,
   ProjectTrustSummary,
   WireExtensionEntry,
   WirePackageEntry,
@@ -158,9 +159,15 @@ describe('PluginsPage', () => {
     const installPackage = spyOn(piClient, 'installPackage').mockResolvedValue(catalog);
     const removePackage = spyOn(piClient, 'removePackage').mockResolvedValue(catalog);
     const updatePackage = spyOn(piClient, 'updatePackage').mockResolvedValue(catalog);
+    const checkPackageUpdates = spyOn(piClient, 'checkPackageUpdates').mockResolvedValue({
+      updates: [],
+      checkedAt: 0,
+      fromCache: false,
+      offline: false,
+    } satisfies PackagesUpdateCheckResult);
     const projectTrustSummary = spyOn(piClient, 'projectTrustSummary').mockResolvedValue(options.summary ?? trust());
-    spies.push(listPackages, setPackageEnabled, setResourceEnabled, installPackage, removePackage, updatePackage, projectTrustSummary);
-    return { piClient, listPackages, setPackageEnabled, setResourceEnabled, installPackage, removePackage, updatePackage, projectTrustSummary };
+    spies.push(listPackages, setPackageEnabled, setResourceEnabled, installPackage, removePackage, updatePackage, checkPackageUpdates, projectTrustSummary);
+    return { piClient, listPackages, setPackageEnabled, setResourceEnabled, installPackage, removePackage, updatePackage, checkPackageUpdates, projectTrustSummary };
   };
 
   const render = async () => {
@@ -231,21 +238,6 @@ describe('PluginsPage', () => {
     return found;
   };
 
-  const openActions = async (container: ParentNode, source: string) => {
-    const trigger = container.querySelector<HTMLButtonElement>(`[aria-label="More actions for ${source}"]`);
-    if (!trigger) throw new Error(`Missing actions for ${source}`);
-    await act(async () => { trigger.click(); });
-    await settle();
-  };
-
-  const clickMenuItem = async (text: string) => {
-    const item = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
-      .find((entry) => entry.textContent?.trim() === text);
-    if (!item) throw new Error(`Missing menu item: ${text}`);
-    await act(async () => { item.click(); });
-    await settle();
-  };
-
   const builtinPlugin = (id: 'builtin:subagents' | 'builtin:subsessions', overrides: Partial<WireExtensionEntry> = {}) => extension({
     path: id,
     id,
@@ -300,6 +292,20 @@ describe('PluginsPage', () => {
 
   const isDisabled = (element: HTMLElement): boolean => element.matches('[disabled], [aria-disabled="true"], [data-disabled]');
 
+  const openRow = async (container: ParentNode, label: string) => {
+    const row = Array.from(container.querySelectorAll<HTMLElement>('[role="button"]'))
+      .find((entry) => Array.from(entry.querySelectorAll('span'))
+        .some((span) => span.textContent?.trim() === label));
+    if (!row) throw new Error(`Missing plugin row: ${label}`);
+    await act(async () => { row.click(); });
+    await settle();
+  };
+
+  const goBack = async (container: ParentNode) => {
+    await act(async () => { button(container, 'Plugins').click(); });
+    await settle();
+  };
+
   test('shows every built-in plugin and the user local plugins without a project', async () => {
     await setup({ directory: null, catalog: catalogOf([], [...builtinCatalog().extensions, localPlugin()]) });
     const container = await render();
@@ -315,7 +321,10 @@ describe('PluginsPage', () => {
     expect(container.textContent).not.toContain('builtin:mcp');
     expect(container.querySelector('[data-settings-item="plugins.builtin"]')).not.toBeNull();
     expect(container.querySelector('[data-settings-item="plugins.codemode"]')).not.toBeNull();
-    expect(container.querySelector('[data-settings-item="plugins.subsessions.newTaskPrompt"]')).not.toBeNull();
+    expect(container.querySelector('[data-settings-item="plugins.subsessions"]')?.textContent).toContain('8 tools');
+
+    await openRow(container, 'Session management');
+    expect(button(container, 'Ask me')).toBeDefined();
   });
 
   test('marks each built-in plugin with the runtime that ships it', async () => {
@@ -381,7 +390,7 @@ describe('PluginsPage', () => {
     expect(isDisabled(switchFor(container, 'Enable session todos'))).toBe(false);
   });
 
-  test('shows applying and failed states with retry, and locks the embedded setting while subsessions are off', async () => {
+  test('shows applying and failed states on the row, with retry in the detail', async () => {
     const client = await setup({
       directory: null,
       catalog: builtinCatalog({ subagents: { enabled: false, activationState: 'failed' }, subsessions: { enabled: false, activationState: 'disabled' } }),
@@ -390,11 +399,18 @@ describe('PluginsPage', () => {
     const container = await render();
     await settle();
 
-    expect(container.textContent).toContain('Failed');
+    const subagentsRow = container.querySelector('[data-settings-item="plugins.subagents"]');
+    expect(subagentsRow?.textContent).toContain('Failed');
     expect(switchFor(container, 'Enable session management').getAttribute('aria-checked')).toBe('false');
+
+    await openRow(container, 'Session management');
     for (const option of ['Ask me', 'Keep it here', 'Start a new session']) {
       expect(isDisabled(button(container, option))).toBe(true);
     }
+
+    await goBack(container);
+    await openRow(container, 'Subagents');
+    expect(container.textContent).toContain('Failed');
     await act(async () => { button(container, 'Retry').click(); });
     await settle();
     expect(client.setResourceEnabled.mock.calls[0]?.[0]).toMatchObject({ id: SUBAGENTS_PLUGIN_ID, enabled: false, scope: 'user' });
@@ -418,6 +434,7 @@ describe('PluginsPage', () => {
     expect(isDisabled(switchFor(container, 'Enable Code Mode'))).toBe(true);
     expect(isDisabled(switchFor(container, 'Enable session todos'))).toBe(false);
 
+    await openRow(container, 'Code Mode');
     await act(async () => { usePiSettingsStore.setState({ settings: null, status: 'error', error: 'settings.json is not valid JSON' }); });
     expect(container.textContent).toContain('settings.json is not valid JSON');
     expect(isDisabled(switchFor(container, 'Enable Code Mode'))).toBe(true);
@@ -428,53 +445,39 @@ describe('PluginsPage', () => {
     expect(container.textContent).toContain('Could not save settings');
     expect(container.textContent).not.toContain('Retry');
     expect(isDisabled(switchFor(container, 'Enable Code Mode'))).toBe(false);
+
+    await goBack(container);
     await act(async () => { switchFor(container, 'Enable tool search').click(); });
     await settle();
     expect(client.setResourceEnabled).toHaveBeenCalledTimes(1);
   });
 
-  test('expands and collapses the tool list on multi-tool built-in plugins and keeps single-tool cards inline', async () => {
-    await setup({ directory: null, catalog: builtinCatalog({ subsessions: { enabled: false, activationState: 'disabled' } }) });
+  test('lists each plugin row with its tool count and shows the full tool list in the detail', async () => {
+    await setup({ directory: null, catalog: builtinCatalog() });
     const container = await render();
     await settle();
 
-    const subagentsCard = container.querySelector('[data-settings-item="plugins.subagents"]');
-    expect(subagentsCard).not.toBeNull();
-    expect(subagentsCard?.textContent).not.toContain('subagent_result');
+    const subagentsRow = container.querySelector('[data-settings-item="plugins.subagents"]');
+    expect(subagentsRow?.textContent).toContain('5 tools');
+    expect(subagentsRow?.textContent).not.toContain('subagent_result');
+    expect(container.querySelector('[data-settings-item="plugins.codemode"]')?.textContent).toContain('1 tools');
 
-    const toolsButton = button(subagentsCard!, '5 tools');
-    expect(toolsButton.getAttribute('aria-expanded')).toBe('false');
-    const subagentsPanelId = toolsButton.getAttribute('aria-controls');
-    expect(subagentsPanelId).toBeTruthy();
-    await act(async () => { toolsButton.click(); });
-    expect(toolsButton.getAttribute('aria-expanded')).toBe('true');
-    expect(subagentsCard?.querySelector(`#${subagentsPanelId}`)?.textContent).toContain('subagent_result');
+    await openRow(container, 'Subagents');
+    expect(container.textContent).toContain('subagent_result');
 
-    await act(async () => { toolsButton.click(); });
-    expect(toolsButton.getAttribute('aria-expanded')).toBe('false');
-    expect(subagentsCard?.querySelector(`#${subagentsPanelId}`)).toBeNull();
-
-    const subsessionsCard = container.querySelector('[data-settings-item="plugins.subsessions"]');
-    const newTaskPrompt = subsessionsCard?.querySelector('[data-settings-item="plugins.subsessions.newTaskPrompt"]');
-    const subsessionsToolsButton = button(subsessionsCard!, '8 tools');
-    expect(newTaskPrompt?.contains(subsessionsToolsButton)).toBe(false);
-    expect(isDisabled(subsessionsToolsButton)).toBe(false);
-    const subsessionsPanelId = subsessionsToolsButton.getAttribute('aria-controls');
-    expect(subsessionsPanelId).toBeTruthy();
-    await act(async () => { subsessionsToolsButton.click(); });
-    expect(subsessionsCard?.querySelector(`#${subsessionsPanelId}`)?.textContent).toContain('session_search');
-
-    const codemodeCard = container.querySelector('[data-settings-item="plugins.codemode"]');
-    expect(codemodeCard?.querySelector('button[aria-expanded]')).toBeNull();
-    expect(codemodeCard?.textContent).toContain('codemode');
+    await goBack(container);
+    await openRow(container, 'Session management');
+    expect(container.textContent).toContain('session_search');
+    expect(button(container, 'Ask me')).toBeDefined();
   });
 
-  test('opens agent roles from the built-in cards', async () => {
+  test('opens agent roles from the subagents detail', async () => {
     await setup({ directory: '/repo/alpha', catalog: builtinCatalog() });
     const { useUIStore } = await import('@/stores/useUIStore');
     const container = await render();
     await settle();
 
+    await openRow(container, 'Subagents');
     await act(async () => { button(container, 'Manage subagents').click(); });
     expect(useUIStore.getState().settingsJumpRequest).toEqual({ page: 'agents', itemId: null });
   });
@@ -565,7 +568,7 @@ describe('PluginsPage', () => {
     await settle();
 
     expect(container.textContent).toContain('1 tools');
-    expect(container.querySelectorAll('[dir="ltr"]')).toBeTruthy();
+    expect(container.querySelector('[dir="ltr"]')).not.toBeNull();
     expect(container.textContent).not.toContain('/pkgs/alpha/index.js');
     expect(container.textContent).toContain('locked.ts');
     expect(container.textContent).toContain('Local');
@@ -701,6 +704,7 @@ describe('PluginsPage', () => {
     client.setResourceEnabled.mockResolvedValue(catalogOf([], [{ ...subagents, activationState: 'disabled' }]));
     const container = await render();
     expect(container.textContent).toContain('Failed');
+    await openRow(container, 'Subagents');
     await act(async () => { button(container, 'Retry').click(); });
     expect(client.setResourceEnabled.mock.calls[0]?.[0]).toMatchObject({ enabled: false, scope: 'user' });
     expect(container.textContent).not.toContain('Failed');
@@ -734,7 +738,7 @@ describe('PluginsPage', () => {
     expect(attention).not.toBeNull();
   });
 
-  test('groups enabled and disabled user packages and links their extension capabilities', async () => {
+  test('lists enabled and disabled user packages together with their capability counts', async () => {
     await setup({
       catalog: catalogOf(
         [userPackage, disabledUserPackage],
@@ -747,11 +751,11 @@ describe('PluginsPage', () => {
     const container = await render();
     await settle();
 
-    expect(container.textContent).toContain('Enabled');
-    expect(container.textContent).toContain('Disabled');
-    expect(container.textContent).toContain('1 tools');
-    expect(container.textContent).toContain('1 commands');
+    expect(container.textContent).not.toContain('Enabled');
+    expect(container.textContent).not.toContain('Disabled');
+    expect(container.textContent).toContain('1 tools · 1 commands');
     expect(container.textContent).not.toContain('/packages/alpha/dist/index.js');
+    expect(switchFor(container, 'Enable npm:gamma').getAttribute('aria-checked')).toBe('false');
   });
 
   test('installs a user package directly without a scope selector', async () => {
@@ -803,22 +807,117 @@ describe('PluginsPage', () => {
     const container = await render();
     await settle();
 
-    await openActions(container, 'npm:alpha');
-    await clickMenuItem('Remove');
+    await openRow(container, 'npm:alpha');
+    await act(async () => { button(container, 'Remove').click(); });
     const dialog = document.querySelector('[role="dialog"]');
     expect(dialog?.textContent).toContain('Remove npm:alpha?');
     if (!dialog) throw new Error('Missing remove dialog');
     await act(async () => { button(dialog, 'Cancel').click(); });
     expect(client.removePackage).toHaveBeenCalledTimes(0);
 
-    await openActions(container, 'npm:alpha');
-    await clickMenuItem('Remove');
+    await act(async () => { button(container, 'Remove').click(); });
     const confirmDialog = document.querySelector('[role="dialog"]');
     const confirm = confirmDialog?.querySelector<HTMLButtonElement>('[data-slot="dialog-footer"] button:last-child');
     if (!confirm) throw new Error('Missing confirm button');
     await act(async () => { confirm.click(); });
     await settle();
     expect(client.removePackage.mock.calls[0]).toEqual(['user', null, 'npm:alpha']);
+    expect(container.textContent).toContain('Built-in plugins');
+  });
+
+  test('checks for updates on open, marks the row and updates from the detail', async () => {
+    const client = await setup({
+      directory: null,
+      catalog: catalogOf([userPackage], [extension({ scope: 'user', packageSource: 'npm:alpha' })]),
+    });
+    client.checkPackageUpdates
+      .mockResolvedValueOnce({
+        updates: [{ source: 'npm:alpha', displayName: 'alpha', type: 'npm', scope: 'user' }],
+        checkedAt: 1,
+        fromCache: false,
+        offline: false,
+      })
+      .mockResolvedValue({ updates: [], checkedAt: 2, fromCache: false, offline: false });
+    const container = await render();
+    await settle();
+
+    expect(client.checkPackageUpdates).toHaveBeenCalledTimes(1);
+    const row = container.querySelector('[data-plugin-key="user:npm:alpha"]');
+    expect(row?.textContent).toContain('Update available');
+
+    await openRow(container, 'npm:alpha');
+    await act(async () => { button(container, 'Update').click(); });
+    await settle();
+    expect(client.updatePackage.mock.calls[0]).toEqual(['user', null, 'npm:alpha']);
+    expect(client.checkPackageUpdates).toHaveBeenCalledTimes(2);
+    expect(container.textContent).not.toContain('Update available');
+  });
+
+  test('reports a failed update check instead of claiming everything is current', async () => {
+    const client = await setup({ directory: null, catalog: catalogOf([userPackage], []) });
+    client.checkPackageUpdates.mockResolvedValue({
+      updates: [],
+      checkedAt: 1,
+      fromCache: false,
+      offline: false,
+      error: 'registry unreachable',
+    });
+    const container = await render();
+    await settle();
+
+    expect(container.textContent).toContain('Update check failed: registry unreachable');
+  });
+
+  test('reports an offline update check for installed plugins', async () => {
+    const client = await setup({ directory: null, catalog: catalogOf([userPackage], []) });
+    client.checkPackageUpdates.mockResolvedValue({
+      updates: [],
+      checkedAt: 1,
+      fromCache: false,
+      offline: true,
+    });
+    const container = await render();
+    await settle();
+
+    expect(container.textContent).toContain('Offline mode: updates cannot be checked.');
+  });
+
+  test('leaves the plugin detail when a search result targets the list', async () => {
+    await setup({ directory: null, catalog: builtinCatalog() });
+    const { useUIStore } = await import('@/stores/useUIStore');
+    const container = await render();
+    await settle();
+
+    await openRow(container, 'Session management');
+    expect(container.textContent).toContain('Ask me');
+
+    await act(async () => { useUIStore.getState().setPluginsDetailSelection(null); });
+    await settle();
+    expect(container.textContent).toContain('Built-in plugins');
+    expect(container.querySelector('[data-settings-item="plugins.codemode"]')).not.toBeNull();
+  });
+
+  test('finds the session-management row by its new-task keywords', async () => {
+    await setup({ directory: null, catalog: builtinCatalog() });
+    const container = await render();
+    await settle();
+
+    await search(container, 'unrelated task');
+    expect(container.textContent).toContain('Session management');
+    expect(container.textContent).not.toContain('Subagents');
+  });
+
+  test('toggling a row switch stays on the list', async () => {
+    const client = await setup({ directory: null, catalog: builtinCatalog() });
+    const container = await render();
+    await settle();
+
+    await act(async () => { switchFor(container, 'Enable session management').click(); });
+    await settle();
+
+    expect(client.setResourceEnabled).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain('Built-in plugins');
+    expect(container.querySelector('[data-settings-item="plugins.subagents"]')).not.toBeNull();
   });
 
   test('clears previous host catalog and ignores stale responses after switching runtime endpoint', async () => {

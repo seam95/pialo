@@ -532,7 +532,6 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     titleKey: 'settings.plugins.workbench.install',
     keywords: ['install', 'add', 'plugin', 'package', 'npm', 'git url'],
   },
-  { id: 'plugins.updates', page: 'plugins', titleKey: 'settings.plugins.workbench.updates.check', keywords: ['updates', 'outdated', 'upgrade', 'plugins'] },
   {
     id: 'plugins.packages',
     page: 'plugins',

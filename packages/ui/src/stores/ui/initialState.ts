@@ -65,6 +65,7 @@ export const createInitialUIState = (): Pick<UIStore,
   | 'settingsProvidersConnectRequested'
   | 'settingsProvidersOpenRequested'
   | 'settingsJumpRequest'
+  | 'pluginsDetailSelection'
   | 'settingsRemoteInstancesSelectedId'
   | 'eventStreamStatus'
   | 'eventStreamHint'
@@ -204,6 +205,7 @@ export const createInitialUIState = (): Pick<UIStore,
   settingsProvidersConnectRequested: false,
   settingsProvidersOpenRequested: null,
   settingsJumpRequest: null,
+  pluginsDetailSelection: null,
   settingsRemoteInstancesSelectedId: null,
   eventStreamStatus: 'idle',
   eventStreamHint: null,

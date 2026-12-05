@@ -203,58 +203,19 @@ The workbench does not own the trust controls.
 
 ## Plugins
 
-`plugins/PluginsPage.tsx` exports `PluginsWorkbench` and renders `PluginsPage` in the `host` group for global built-in and user plugins (`directory={null}`, `scope="user"`). Project-installed plugins and local project extensions live in `ProjectCapabilityTab` (`scope="project"`), matching Skills, MCP, Prompts, and Roles.
-`BuiltinPluginsSection.tsx` renders the user-facing built-in plugins;
-`InstalledPluginsSection.tsx` renders installed packages and standalone local
-plugin files. `builtinPlugins.ts` and `installedPlugins.ts` hold the plugin
-table, the search matching and the grouping, so both stay testable without a
-component.
+`plugins/PluginsPage.tsx` 导出 `PluginsWorkbench`，并在 `host` 组里渲染全局内置插件和用户插件页（`directory={null}`，`scope="user"`）。项目安装的插件和本地项目扩展在 `ProjectCapabilityTab`（`scope="project"`），与 Skills、MCP、Prompt、Roles 一致。`BuiltinPluginsSection.tsx` 和 `InstalledPluginsSection.tsx` 渲染列表行，`PluginDetail.tsx` 渲染单个插件的详情，`builtinPluginControls.tsx` 统一决定每个内置插件开关的读写目标，列表和详情读同一份状态。`builtinPlugins.ts` 和 `installedPlugins.ts` 持有插件表、搜索匹配和分组，保持不依赖组件即可测试。
 
-- `packages.list` fills both sections. Install, update, remove and enable
-  map to `packages.install`, `packages.update`, `packages.remove` and
-  `packages.setEnabled`. A local plugin's switch stores `extension:<path>`
-  through `packages.setResourceEnabled`, scoped by where the file lives.
-- Every built-in plugin has one switch, routed to the store that owns it.
-  `builtin:subagents`, `builtin:subsessions` and `builtin:tool-search` go
-  through `packages.setResourceEnabled`; Code Mode goes through
-  `usePiSettingsStore.update`, which writes `~/.pi/agent/settings.json`; the
-  Pialo tool switches write `useUIStore` and autosave. The three
-  catalog-driven switches are disabled while their catalog entry is missing.
-  Built-in cards render in a two-column `@2xl` grid with a leading icon tile
-  and show status pills only for non-steady states (`saving`, `applying`,
-  `failed`, `loading`), leaving steady on/off state to the switch itself.
-  Each card's title row carries the plugin's origin: Code Mode and tool search
-  are Pi SDK built-ins, the other six are extensions this host registers, and
-  the static table in `builtinPlugins.ts` holds that split because the wire
-  catalog does not report which side shipped a `builtin:` entry.
-  Single-tool built-in cards display the tool identifier inline, while
-  multi-tool cards keep the tool list collapsed behind a count toggle so the
-  grid stays compact.
-- A plugin's own setting lives inside its card. Subsessions embeds
-  `subsessionNewTaskPrompt` in the card footer and disables it while the plugin
-  is off; subagents link to the Roles page from the card footer. Code Mode
-  shows the store's error and a retry while its settings are unreadable, and
-  never blocks the other cards.
-- Packages group as Enabled and Disabled together with local plugins. A
-  package claims the extensions whose `packageSource` and scope match it, so
-  one package installed twice never claims the other scope's files; without
-  `packageSource` it falls back to an `installedPath` prefix match. Claimed
-  extensions add their tool and command counts to the package card and do not
-  appear again as local plugins. A local file the Pi settings exclude is
-  listed as read-only.
-- On the global page, the scope filter counts built-in and user plugins; `all` is
-  their sum. On the project Capability tab, only `project`-scoped packages,
-  local extensions, failures, and updates appear. Search matches the active
-  sections and leaves only the hits.
-- Install failures from the catalog's `installFailures` and extension load
-  errors appear in an attention section above the two sections.
+- `packages.list` 填充两个列表。安装、更新、移除、启用分别对应 `packages.install`、`packages.update`、`packages.remove`、`packages.setEnabled`。本地插件的开关通过 `packages.setResourceEnabled` 写入 `extension:<path>`，作用域由文件所在位置决定。
+- 列表每行只放一个开关和该插件的能力数量：内置插件显示工具数，安装的包和本地扩展显示工具数与命令数。其余操作在详情页。点行的其他位置进入详情，点开关只切换状态，不离开列表。
+- 每个内置插件只有一个开关，路由到拥有它的存储。`builtin:subagents`、`builtin:subsessions`、`builtin:tool-search` 走 `packages.setResourceEnabled`；Code Mode 走 `usePiSettingsStore.update`，写 `~/.pi/agent/settings.json`；Pialo 工具开关写 `useUIStore` 并自动保存。目录条目缺失时，三个目录驱动的开关禁用。行内只显示非稳定状态（`saving`、`applying`、`failed`、`loading`），开/关本身交给开关。来源标签说明 Code Mode 和工具搜索来自 Pi SDK，其余六个由本宿主注册；`builtinPlugins.ts` 的静态表持有这个划分，因为线上目录不报告 `builtin:` 条目来自哪一侧。
+- 插件自己的设置放在详情页。会话管理在详情里放 `subsessionNewTaskPrompt`，插件关闭时禁用；子智能体在详情里链接到 Roles 页。Code Mode 在详情里显示 store 的错误和重试，其他插件不受影响。
+- 已安装包和本地插件在同一列表里按名称排列，不再按启用状态分组。一个包认领 `packageSource` 和作用域都匹配的扩展，因此同一包装在两处不会认领另一作用域的文件；没有 `packageSource` 时回退到 `installedPath` 前缀匹配。被认领的扩展把工具和命令数量加到包行，不再作为本地插件出现。Pi 设置排除的本地文件显示为只读。
+- 全局页的作用域筛选统计内置和用户插件，`all` 是两者之和。项目 Capability 标签只显示 `project` 作用域的包、本地扩展、失败和更新。搜索只匹配当前显示的分组，并只留下命中项。
+- 目录的 `installFailures` 和扩展加载错误出现在列表上方的 attention 区。单个插件的错误同时出现在它的详情页。
 - 子智能体与子会话使用全局插件开关。无项目时仍可查看和切换。目录分别提供已保存的目标和宿主应用状态。插件页在 `catalog.changed` 或重连后重新读取目录。重载失败时，重试会重新提交已保存的目标。
-- The update bar runs `packages.checkUpdates`, lists available updates and
-  runs `packages.update`; `plugins.updates` is the search anchor.
-- `setPackageEnabled` is followed by `listPackages(directory)`. The server's
-  own response is resolved without the current directory and can drop project
-  packages and extensions, so the workbench replaces it with the authoritative
-  directory catalog when `directory` is present.
+- 页面打开时自动运行 `packages.checkUpdates`，走服务端缓存。有更新的包在行上显示“可更新”，更新按钮在详情页；更新之后强制复查一次。检查失败、传输异常或离线模式时，已安装列表上方显示一行提示，不把失败当成“全部最新”。`plugins.updates` 不再是搜索锚点。
+- 详情选择存在 `useUIStore.pluginsDetailSelection`，并带上所属 `directory`，目录一变就回到列表。`SettingsView` 的搜索点击也会清空它，因此停在某个详情页时搜索其他插件仍能回到列表看到锚点。会话管理的新任务关键词并入 `plugins.subsessions` 搜索项；详情页里的设置不单独索引。
+- `setPackageEnabled` 之后会跟一次 `listPackages(directory)`。服务端自己的响应在没有当前目录的情况下解析，可能丢掉项目包和扩展，所以工作台在 `directory` 存在时用权威的目录响应替换它。
 
 The page turns on the shared save indicator: the instance switches, the
 embedded subsession setting and Code Mode all persist through it.
@@ -543,14 +504,13 @@ Shell 退出关闭标签页和项目操作打开终端按用户要求保留。
 
 从会话侧边栏打开编辑项目弹窗时，用户通常只想快速修改名称、图标或颜色；在窄弹窗里嵌套完整的 4 标签设置面板不仅与“项目”设置页重复，还容易误改默认模型或命令设置。精简为纯身份弹窗后保留原有默认值字段并在底部提供“完整项目设置”跳转链接，需要进一步配置时直接打开项目设置页。
 
-### Why packages and extensions share the Plugins page
+### 为什么已安装包和扩展共用插件页
 
-A package is what a user installs; the extensions it loads are how it takes
-effect. Splitting them makes a package row that says nothing about its tools and
-an extension row whose source is hard to find. The page links them by
-`packageSource` and scope, falling back to `installedPath`, groups packages and
-local plugin files by enabled state, and keeps built-in plugins in their own
-section above.
+包是用户安装的东西，扩展是它生效的方式。拆开以后，包那一行说不清它带来哪些工具，扩展那一行找不到来源。页面按 `packageSource` 和作用域把两者连起来，没有时按 `installedPath` 匹配，并把内置插件放在上方的独立分组里。启用状态交给每行的开关，不再拆成两个分组。
+
+### 为什么每个插件有独立的详情页
+
+列表要能一次扫完八个内置插件和已安装项，所以行里只留来源、数量和一个开关。设置、工具清单、更新和移除都会把一个行撑高数倍，也会让“点哪里只是切换、点哪里会进详情”变得难以预料。详情页也让更新、移除和每项设置各归其位。代价是更新和移除多了一次点击，换来列表始终是一张可扫视的表。
 
 ### Why the catalog-driven built-in switches are disabled while the entry is missing
 
@@ -564,7 +524,7 @@ other six plugins stay usable because they read their own stores.
 ### Why Code Mode reads its own store instead of the catalog
 
 Code Mode lives in `~/.pi/agent/settings.json`, the file Pi itself reads, so it
-is the one built-in plugin that `pi-trust.json` does not own. The card binds to
+is the one built-in plugin that `pi-trust.json` does not own. The detail view binds to
 `usePiSettingsStore`, loads once on mount through `usePiSettingsLoad`, and shows
 the store's error text verbatim, so a corrupt settings file or a failed save is
 visible where the user just clicked.

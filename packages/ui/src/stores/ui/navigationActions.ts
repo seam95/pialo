@@ -33,6 +33,7 @@ export const createNavigationActions: UIStoreSlice<
   | 'requestSettingsJump'
   | 'openSettingsAt'
   | 'clearSettingsJumpRequest'
+  | 'setPluginsDetailSelection'
   | 'setSettingsProvidersConnectRequested'
   | 'setSettingsProjectPath'
   | 'setSettingsProjectsSelectedId'
@@ -212,6 +213,10 @@ export const createNavigationActions: UIStoreSlice<
 
   clearSettingsJumpRequest: () => {
     set({ settingsJumpRequest: null });
+  },
+
+  setPluginsDetailSelection: (selection) => {
+    set({ pluginsDetailSelection: selection });
   },
 
   setSettingsProvidersConnectRequested: (requested) => {
