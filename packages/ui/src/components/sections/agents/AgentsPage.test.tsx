@@ -563,9 +563,10 @@ describe('AgentsPage', () => {
     await settle();
 
     const open = dialog();
-    // 模型与思考强度并排：后者列出当前模型支持的档位，并显示文件里的值
-    expect(open.querySelector('[role="combobox"][aria-label="Model"]')?.textContent).toContain('fixture/child');
-    expect(open.querySelector('[role="combobox"][aria-label="Thinking level"]')?.textContent).toContain('Medium');
+    // 模型与思考强度在同一个选择器里：档位来自当前模型，并显示文件里的值
+    const model = open.querySelector('button[aria-label="Model"]');
+    expect(model?.textContent).toContain('fixture/child');
+    expect(model?.textContent).toContain('Medium');
 
     await act(async () => { button(open, 'Save').click(); });
     await settle();
@@ -589,8 +590,8 @@ describe('AgentsPage', () => {
     await settle();
 
     const open = dialog();
-    expect(open.querySelector('[role="combobox"][aria-label="Model"]')?.textContent).toContain('Inherit from the parent chat');
-    expect(open.querySelector('[role="combobox"][aria-label="Thinking level"]')?.textContent).toContain('Inherit from the parent chat');
+    const model = open.querySelector('button[aria-label="Model"]');
+    expect(model?.textContent).toContain('Inherit from the parent chat');
 
     await act(async () => { button(open, 'Save').click(); });
     await settle();
@@ -618,7 +619,7 @@ describe('AgentsPage', () => {
 
     const open = dialog();
     expect(open.textContent).toContain('Low is not listed for this model');
-    expect(open.querySelector('[role="combobox"][aria-label="Thinking level"]')?.textContent).toContain('Low');
+    expect(open.querySelector('button[aria-label="Model"]')?.textContent).toContain('Low');
 
     await act(async () => { button(open, 'Save').click(); });
     await settle();
@@ -646,7 +647,7 @@ describe('AgentsPage', () => {
     const open = dialog();
     // 宿主对非推理模型报 off，界面不该说它未列出
     expect(open.textContent).not.toContain('is not listed for this model');
-    expect(open.querySelector('[role="combobox"][aria-label="Thinking level"]')?.textContent).toContain('Off');
+    expect(open.querySelector('button[aria-label="Model"]')?.textContent).toContain('Off');
 
     await act(async () => { button(open, 'Save').click(); });
     await settle();
@@ -792,7 +793,7 @@ describe('AgentsPage', () => {
     await settle();
 
     expect(dialog().textContent).not.toContain('is not in the model catalog');
-    expect(dialog().querySelector('[role="combobox"]')?.textContent).toContain('fixture/child');
+    expect(dialog().querySelector('button[aria-label="Model"]')?.textContent).toContain('fixture/child');
   });
 
   test('keeps the global list project-free and reloads it on refresh', async () => {

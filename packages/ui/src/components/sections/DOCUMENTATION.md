@@ -227,9 +227,10 @@ embedded subsession setting and Code Mode all persist through it.
 `ProjectSettingsPanel` splits into four tabs (`general`, `capability`,
 `workflow`, `environment`) through `projectSettingsTabs.ts`.
 
-- General edits default model and thinking level (`ChatDefaultsSection`) using a
-  provider-grouped `Select` that falls back to global providers when the
-  selected project has no cached directory catalog yet. Below it,
+- General edits default model and thinking level (`ChatDefaultsSection`) through
+  one `ModelThinkingPicker`: the model list falls back to global providers when
+  the selected project has no cached directory catalog yet, and the thinking
+  slider under it lists only the picked model's variants. Below it,
   `ProjectTrustSection` unifies `.pi`/`.agents` resource trust, alias-skill
   acknowledgements, and `.pialo/project.json` team command trust in one place;
   `useProjectTrust` reads and writes `projectTrustSummary`,
@@ -292,7 +293,7 @@ SSH or Pialo password is stored in settings.
 - 全局页只管用户级角色，不跟随设置目录里的项目；项目角色在项目设置的能力标签里管理，入口是 `projects.capability.agents`。两边都通过 `agents.list` 读取，区别只在传不传 directory。
 - 一张卡对应一个角色名。同名的高优先级文件覆盖内置角色时，内置卡显示覆盖文件的描述和路径，并标出“已被用户角色覆盖”或“已被项目角色覆盖”，不再单独列出被覆盖的内置行。项目页上，内置角色只在被项目文件覆盖时出现；用户角色不属于项目页，不显示。快照里的 `diagnostics` 作为“配置问题”显示在列表上方，因为一个无效文件会让同名的角色无法运行。
 - 卡的排列和技能页一致：左侧是类型图标，名称一行截断，描述最多两行，路径和工具在下面。有文件的角色在右侧显示“在文件夹中显示”图标按钮，点击走运行时的 `files.revealPath` 打开文件所在文件夹，失败时提示。内置角色没有文件，不显示这个按钮；在浏览器里访问服务时也不显示，因为打开的文件夹在运行服务的那台机器上。
-- 编辑器编辑名称、描述、模型、思考强度、工具和提示词。顶部标题行收起大段磁盘保存与覆盖说明至单个 `SettingsInfoHint`（无障碍 `DialogDescription` 以 `sr-only` 保留），覆盖内置角色时在标题旁以 `SettingsCardPill` 标出“覆盖内置”。模型与思考强度桌面端并排联动：模型下拉框第一项是“继承主会话”，其余来自 `model.list` 的 `provider/modelId`；思考强度第一项是“继承主会话”，继承模型或目录未命中时列出全部 7 档（运行时由宿主钳位），选择具体推理模型时按 `WireModel.thinkingLevels` 展示，选择非推理模型时禁用并提示不支持，主动切换模型且新模型不支持当前强度时自动回退为继承并提示；编辑已有文件时不静默清空磁盘中已有的不匹配值。工具区第一项是“继承父聊天的工具”，选中时文件里不写 `tools`；取消后勾选允许的工具，一个也不勾就写入 `tools: []`。候选是 Pi 自带的 7 个工具（`roleTools.ts`），不含 `codemode`、MCP 工具和宿主自己注册的 `TodoWrite`：子智能体的会话不挂 todos 扩展，列出来勾了也调不到。只读角色由快照的 `readOnly` 字段标出，宿主按角色名决定；编辑器对它们只列出 read、grep、find、ls，并在工具区下方说明原因。宿主不带这个字段时编辑器按普通角色列出全部工具。
+- 编辑器编辑名称、描述、模型、思考强度、工具和提示词。顶部标题行收起大段磁盘保存与覆盖说明至单个 `SettingsInfoHint`（无障碍 `DialogDescription` 以 `sr-only` 保留），覆盖内置角色时在标题旁以 `SettingsCardPill` 标出“覆盖内置”。模型与思考强度在同一个 `ModelThinkingPicker` 里：触发按钮显示 `provider/model` 和当前档位，列表首项是“继承主会话”，其余来自 `model.list`；底部滑杆第一档是“继承主会话”，继承模型或目录未命中时列出全部 7 档（运行时由宿主钳位），选择具体推理模型时按 `WireModel.thinkingLevels` 展示，非推理模型只有 `off`，主动切换模型且新模型不支持当前强度时自动回退为继承并提示；编辑已有文件时不静默清空磁盘中已有的不匹配值，触发按钮照旧显示它，提示说明当前模型不支持。工具区第一项是“继承父聊天的工具”，选中时文件里不写 `tools`；取消后勾选允许的工具，一个也不勾就写入 `tools: []`。候选是 Pi 自带的 7 个工具（`roleTools.ts`），不含 `codemode`、MCP 工具和宿主自己注册的 `TodoWrite`：子智能体的会话不挂 todos 扩展，列出来勾了也调不到。只读角色由快照的 `readOnly` 字段标出，宿主按角色名决定；编辑器对它们只列出 read、grep、find、ls，并在工具区下方说明原因。宿主不带这个字段时编辑器按普通角色列出全部工具。
 - 文件里有候选清单之外的工具名时（MCP 工具、扩展工具），编辑器保留它们并在工具区下方列出，保存时原样写回。只读角色也一样：编辑器只把清单内的工具限制在四个只读项，清单外的名字不动，因为宿主对只读角色也是这样处理的：直接调用的工具钉死在四个之内，带只读标记的 MCP 工具按文件声明放行。
 - `agents/agentSaveInput.ts` 把编辑器的草稿变成 `agents.save` 或 `agents.remove` 的请求。对话框只收集表单里的值，请求里带哪些字段由这个纯函数决定。
 - 有文件的角色可以在编辑器里删除，删除前弹确认框。文件覆盖了内置角色时，按钮改为“还原”：同样是删掉文件，但文案说明内置角色会重新生效。内置角色本身没有文件，第一次编辑时只有“保存”。删除走 `agents.remove`，带上读取时的版本；宿主发现文件已被外部修改时返回 `SESSION_CONFLICT`，编辑器保持打开并显示原因。
@@ -300,7 +301,7 @@ SSH or Pialo password is stored in settings.
 - 角色页不读取子智能体与子会话插件的开关。插件关闭时角色照常保存，重新开启后在聊天的下一回合使用。
 - 手机端的全局角色页和项目设置页都在白名单里，两个入口都能到达；编辑弹窗在手机上是对话框而不是底部弹层，和现有的技能编辑器一致。
 
-`agents/ModelSelector.tsx` 仍是 `provider/model` 的纯文本输入，供定时任务和待办发送的对话框使用。
+定时任务编辑器也用 `ModelThinkingPicker` 选模型和思考级别；`provider/model` 不再是手输文本。
 
 ## Agents and commands
 
@@ -332,10 +333,10 @@ and cleanup (`DefaultsSettings`, `SessionRetentionSettings`,
 `ThemeCatalogDialog` imports and previews themes. `LanguageSettings` holds the
 interface language and lives on the General page.
 
-`DefaultsSettings` 通过配置 store 和 Pi 宿主读写全局默认模型与思考级别。两者都是下拉：
-模型按提供商分组列出目录里的模型，第一项是「无」；已保存的模型不在目录里时仍作为一项显示，
-并在行下提示它已不可用。思考等级是「跟随模型默认」加 Pi 的 7 个等级。两个下拉的「无」都用哨兵值，
-因为 Radix Select 不接受空字符串；选项到宿主更新的映射是导出的纯函数。页面并导出
+`DefaultsSettings` 通过配置 store 和 Pi 宿主读写全局默认模型与思考级别，两者共用一个
+`ModelThinkingPicker`：模型按提供商分组列出目录里的模型，首项是「无」；已保存的模型不在目录里时
+触发按钮仍显示它，并在行下提示它已不可用。滑杆列出所选模型的档位，模型为「无」时列出 Pi 的 7 个
+等级，第一档「跟随模型默认」写回 `thinkingLevel: null`。页面并导出
 `SessionContextSettings`，后者渲染 `SessionCompactionSettings`：自动压缩开关和两个
 token 输入框，失焦或回车时保存，读取失败时禁用控件并显示原因。
 

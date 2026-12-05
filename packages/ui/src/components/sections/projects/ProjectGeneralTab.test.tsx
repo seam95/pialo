@@ -181,7 +181,7 @@ describe('ProjectGeneralTab', () => {
     const container = await renderTab({ id: 'alpha', path: '/repo/alpha', label: 'Alpha' });
     const modelTrigger = container.querySelector('[aria-label="Project model"]');
     expect(modelTrigger?.textContent?.trim()).toBe('Follow global default');
-    expect(container.querySelector('[data-settings-item="projects.default-thinking"]')).toBeNull();
+    expect(container.querySelector('[data-settings-item="projects.default-model"]')).not.toBeNull();
   });
 
   test('renders friendly model label and thinking variants via global providers fallback for unvisited project', async () => {
@@ -194,10 +194,7 @@ describe('ProjectGeneralTab', () => {
     });
 
     const modelTrigger = container.querySelector('[aria-label="Project model"]');
-    expect(modelTrigger?.textContent?.trim()).toBe('Claude Sonnet 4');
-
-    const thinkingTrigger = container.querySelector('[aria-label="Project thinking"]');
-    expect(thinkingTrigger?.textContent?.trim()).toBe('High');
+    expect(modelTrigger?.textContent?.trim()).toBe('Claude Sonnet 4/ High');
     expect(container.textContent).not.toContain("This model isn't available anymore");
   });
 

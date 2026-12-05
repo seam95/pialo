@@ -22,6 +22,7 @@ import { PICKER_SEARCH_INPUT_CLASS } from '@/components/ui/MobileSheetList';
 import { matchesRankQuery } from '@/lib/search/fuzzySearch';
 import { ProviderLogo } from '@/components/ui/ProviderLogo';
 import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
+import { MODEL_PICKER_NONE_SLOT, ModelPickerNoneOption } from './ModelPickerNoneOption';
 import { Tooltip, TooltipContent } from '@/components/ui/tooltip';
 import { handleDropdownNavigationKey } from '@/components/ui/dropdown-navigation';
 import { getCurrentIntlLocale } from '@/lib/i18n';
@@ -256,10 +257,10 @@ const ModelPickerRowHighlight: React.FC<{
 });
 
 const LEADING_ACTION_SLOT = 'leading-action';
-type NavigationItem = ModelPickerEntry | typeof LEADING_ACTION_SLOT;
+type NavigationItem = ModelPickerEntry | typeof LEADING_ACTION_SLOT | typeof MODEL_PICKER_NONE_SLOT;
 
 const entryOf = (item: NavigationItem | undefined): ModelPickerEntry | undefined => (
-  item === LEADING_ACTION_SLOT ? undefined : item
+  item === LEADING_ACTION_SLOT || item === MODEL_PICKER_NONE_SLOT ? undefined : item
 );
 
 const ModelPickerFooter: React.FC<{
@@ -300,7 +301,7 @@ const SortableRow: React.FC<{
 type SectionKind = 'leading' | 'fav' | 'recent' | 'provider';
 
 type PickerRow =
-  | { kind: 'not-selected'; key: string; group: null }
+  | { kind: 'not-selected'; key: string; group: null; navIndex: number }
   | { kind: 'no-results'; key: string; group: null }
   | { kind: 'action'; key: string; group: null; navIndex: number }
   | { kind: 'header'; key: string; group: RowGroup; sectionKey: string; spaced: boolean; collapsed: boolean; providerId?: string }
@@ -604,7 +605,11 @@ export const ModelPickerList: React.FC<ModelPickerListProps> = ({
       rows.push({ kind: 'model', key, group, section, entry, navIndex: navigation.length });
       navigation.push(entry);
     };
-    if (includeNotSelected) rows.push({ kind: 'not-selected', key: 'not-selected', group: null });
+    if (includeNotSelected) {
+      navToRow.push(rows.length);
+      rows.push({ kind: 'not-selected', key: 'not-selected', group: null, navIndex: navigation.length });
+      navigation.push(MODEL_PICKER_NONE_SLOT);
+    }
     const hasModels = Boolean(visibleLeadingEntry) || filteredFavorites.length > 0 || filteredRecents.length > 0 || filteredProviders.length > 0;
     if (!hasModels) rows.push({ kind: 'no-results', key: 'no-results', group: null });
     if (visibleLeadingEntry) {
@@ -801,6 +806,7 @@ export const ModelPickerList: React.FC<ModelPickerListProps> = ({
       event.preventDefault();
       if (disabled) return;
       if (activeItem === LEADING_ACTION_SLOT) leadingAction?.onSelect();
+      else if (activeItem === MODEL_PICKER_NONE_SLOT) onSelectNone?.();
       else if (activeEntry) onSelect(activeEntry);
       return;
     }
@@ -808,7 +814,7 @@ export const ModelPickerList: React.FC<ModelPickerListProps> = ({
       event.preventDefault();
       onEscape?.();
     }
-  }, [disabled, leadingAction, moveSelection, navigation, onActiveKeyDown, onEscape, onSelect, onVariantKey, selectionStore]);
+  }, [disabled, leadingAction, moveSelection, navigation, onActiveKeyDown, onEscape, onSelect, onSelectNone, onVariantKey, selectionStore]);
 
   const syncStickyFade = React.useCallback((scroller: HTMLElement) => {
     const hasTopScroll = scroller.scrollTop > 1;
@@ -1052,17 +1058,7 @@ export const ModelPickerList: React.FC<ModelPickerListProps> = ({
   const renderRowContent = (row: PickerRow): React.ReactNode => {
     switch (row.kind) {
       case 'not-selected':
-        return (
-          <button
-            type="button"
-            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 typography-meta text-muted-foreground hover:bg-interactive-hover/50"
-            onClick={onSelectNone}
-          >
-            <Icon name="close" className="h-3.5 w-3.5" />
-            <span>{labels.notSelected}</span>
-            {!selectedModel ? <Icon name="check" className="h-4 w-4 text-inherit ms-auto" /> : null}
-          </button>
-        );
+        return <ModelPickerNoneOption optionId={optionId(row.navIndex)} rowRef={getItemRef(row.navIndex)} label={labels.notSelected ?? ''} selected={!selectedModel} disabled={disabled} onSelect={() => onSelectNone?.()} />;
       case 'no-results':
         return <div className="px-2 py-4 text-center typography-meta text-muted-foreground">{labels.noResults}</div>;
       case 'action':

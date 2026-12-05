@@ -8,7 +8,7 @@ import type { DesktopSettings } from '@/lib/desktop';
 type ProviderState = {
   id: string;
   name: string;
-  models: Array<{ id: string; modelID: string; providerID: string; name: string }>;
+  models: Array<{ id: string; modelID: string; providerID: string; name: string; variants?: Array<{ id: string }> }>;
 };
 
 type ConfigState = {
@@ -110,24 +110,7 @@ mock.module('@/lib/i18n', () => ({
 }));
 mock.module('@/components/chat/mobileControlsUtils', () => ({
   isPrimaryMode: (mode: string | undefined) => mode === 'primary',
-}));
-mock.module('@/components/sections/agents/ModelSelector', () => ({
-  ModelSelector: ({
-    providerId,
-    modelId,
-    onChange,
-  }: {
-    providerId: string;
-    modelId: string;
-    onChange: (providerId: string, modelId: string) => void;
-  }) => (
-    <button
-      type="button"
-      onClick={() => onChange(providerId, modelId === 'small' ? 'other' : modelId)}
-    >
-      {providerId}/{modelId}
-    </button>
-  ),
+  formatEffortLabel: (value?: string) => (value ? value.charAt(0).toUpperCase() + value.slice(1) : 'Default'),
 }));
 mock.module('@/components/sections/commands/AgentSelector', () => ({
   AgentSelector: () => <button type="button">agent</button>,
@@ -156,7 +139,6 @@ mock.module('@/components/sections/shared/SettingsSection', () => ({
 }));
 
 const { DefaultsSettings } = await import('./DefaultsSettings');
-const { defaultModelUpdateFor, defaultThinkingUpdateFor } = await import('./sessionDefaultPicks');
 
 describe('DefaultsSettings', () => {
   let windowInstance: Window;
@@ -171,7 +153,7 @@ describe('DefaultsSettings', () => {
     };
     updateCalls.length = 0;
     savedUpdates.length = 0;
-    configState.providers = [{ id: 'sidecar', name: 'Sidecar', models: [{ id: 'model', modelID: 'model', providerID: 'sidecar', name: 'Model' }] }];
+    configState.providers = [{ id: 'sidecar', name: 'Sidecar', models: [{ id: 'model', modelID: 'model', providerID: 'sidecar', name: 'Model', variants: [{ id: 'high' }, { id: 'low' }] }] }];
     windowInstance = new Window({ url: 'http://localhost/' });
     // SAFETY: the test installs a happy-dom Window for the component and restores the original global afterward.
     Object.assign(globalThis, {
@@ -199,13 +181,13 @@ describe('DefaultsSettings', () => {
     windowInstance.close();
   });
 
-  const triggers = () => Array.from(host.querySelectorAll<HTMLButtonElement>('button[role="combobox"]'));
+  const triggers = () => Array.from(host.querySelectorAll<HTMLButtonElement>('button[aria-label="settings.pialo.defaults.field.model"]'));
 
-  test('shows the load error and leaves the model and thinking selects disabled', async () => {
+  test('shows the load error and leaves the model picker disabled', async () => {
     configState.settingsDefaultsUnavailable = true;
     await act(async () => root.render(<DefaultsSettings />));
     expect(host.textContent).toContain('settings.pialo.defaults.loadFailed');
-    expect(triggers().map((trigger) => trigger.disabled)).toEqual([true, true]);
+    expect(triggers().map((trigger) => trigger.disabled)).toEqual([true]);
   });
 
   test('shows the saved default model and thinking level, and a missing model as unavailable', async () => {
@@ -213,9 +195,9 @@ describe('DefaultsSettings', () => {
       root.render(<DefaultsSettings />);
       await Promise.resolve();
     });
-    const [model, thinking] = triggers();
+    const [model] = triggers();
     expect(model?.textContent).toContain('sidecar/model');
-    expect(thinking?.textContent).toContain('high');
+    expect(model?.textContent).toContain('High');
     expect(savedUpdates).toEqual([]);
 
     configState.providers = [];
@@ -227,12 +209,13 @@ describe('DefaultsSettings', () => {
     expect(savedUpdates).toEqual([]);
   });
 
-  test('maps a picked model, the no-default choice and a picked thinking level to host updates', () => {
-    expect(defaultModelUpdateFor('sidecar/model')).toEqual({ model: { provider: 'sidecar', id: 'model' } });
-    expect(defaultModelUpdateFor('none')).toEqual({ model: null });
-    expect(defaultModelUpdateFor('no-slash')).toBeNull();
+  test('maps the picker values to host updates', async () => {
+    const { defaultModelUpdateFor, defaultThinkingUpdateFor } = await import('./sessionDefaultPicks');
+    expect(defaultModelUpdateFor({ providerID: 'sidecar', modelID: 'model' })).toEqual({ model: { provider: 'sidecar', id: 'model' } });
+    expect(defaultModelUpdateFor(null)).toEqual({ model: null });
     expect(defaultThinkingUpdateFor('low')).toEqual({ thinkingLevel: 'low' });
-    expect(defaultThinkingUpdateFor('none')).toEqual({ thinkingLevel: null });
+    expect(defaultThinkingUpdateFor(null)).toEqual({ thinkingLevel: null });
+    expect(defaultThinkingUpdateFor(undefined)).toEqual({ thinkingLevel: null });
     expect(defaultThinkingUpdateFor('sometimes')).toBeNull();
   });
 });

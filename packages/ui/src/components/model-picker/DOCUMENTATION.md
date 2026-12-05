@@ -3,11 +3,18 @@
 ## Ownership
 
 `ModelPickerList` is the searchable model list every model picker draws: the
-composer's model menu and its phone sheet, the multi-run model chooser and the
-agent model selector in Settings. It owns the rows (Auto, the leading action, Favorites,
-Recent, one section per provider), keyboard navigation from the search field,
-the details card, starring, collapsing and reordering. Callers own the menu
-around it, the footer's text and what a pick does.
+composer's model menu and its phone sheet, the multi-run model chooser, and
+`ModelThinkingPicker` in Settings. It owns the rows (Auto, the leading action,
+Favorites, Recent, one section per provider), keyboard navigation from the
+search field, the details card, starring, collapsing and reordering. Callers
+own the menu around it, the footer's text and what a pick does.
+
+`ModelThinkingPicker` is the model-and-level control the Settings pages and
+the scheduled-task dialog use: a trigger that shows the model and its level,
+the list above, and the composer's `EffortSlider` in the footer. It owns the
+level list of the picked model (the catalog's variants), the fallback list for
+an inherited or unknown model, and the write-back value of the slider's first
+step. Callers own what a pick persists and the empty option's wording.
 
 ## Invariants
 
@@ -48,6 +55,23 @@ around it, the footer's text and what a pick does.
   identify a pointer location.
 
 ## Decisions
+
+### Why Settings selects the model and its level in one menu
+
+The model and the level describe one send, so the settings pages and the
+scheduled-task dialog draw the same shape as the composer: one trigger, one
+menu, the level slider under the list. Two separate dropdowns made the level
+look independent of the model, listed levels the model does not offer, and
+left the model list without the search the same catalog needs elsewhere. The
+`ModelPickerList` inside also means these surfaces get the phone's row
+heights and section behavior without a second list.
+
+The slider maps its first step to the caller's default value (`undefined`,
+`null` or `''`, depending on the stored field), because the settings pages,
+the agent editor and scheduled tasks each spell "no explicit level"
+differently. A stored level the picked model does not offer stays visible in
+the trigger; the caller's notice explains it, and the slider starts at its
+first step because the level is not on the track.
 
 ### Why one virtual list and not a virtualizer per long section
 

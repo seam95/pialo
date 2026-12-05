@@ -1,19 +1,14 @@
-import type { HostDefaultModelUpdate, ThinkingLevel } from '@pialo/contracts';
-import { parseModelIdentifier } from '@/lib/modelIdentifier';
+import type { HostDefaultModelUpdate } from '@pialo/contracts';
+
 import { ALL_THINKING_LEVELS } from '@/lib/modelEfforts';
+import type { ModelThinkingValue } from '@/components/model-picker/modelThinkingLevels';
 
-export const NONE_VALUE = 'none';
+export const defaultModelUpdateFor = (value: ModelThinkingValue): HostDefaultModelUpdate => (
+  value ? { model: { provider: value.providerID, id: value.modelID } } : { model: null }
+);
 
-export const THINKING_LEVELS: readonly ThinkingLevel[] = ALL_THINKING_LEVELS;
-const isThinkingLevel = (value: string): value is ThinkingLevel => THINKING_LEVELS.some((level) => level === value);
-
-export const defaultModelUpdateFor = (value: string): HostDefaultModelUpdate | null => {
-  if (value === NONE_VALUE) return { model: null };
-  const model = parseModelIdentifier(value);
-  return model ? { model: { provider: model.providerId, id: model.modelId } } : null;
-};
-
-export const defaultThinkingUpdateFor = (value: string): HostDefaultModelUpdate | null => {
-  if (value === NONE_VALUE) return { thinkingLevel: null };
-  return isThinkingLevel(value) ? { thinkingLevel: value } : null;
+export const defaultThinkingUpdateFor = (level: string | null | undefined): HostDefaultModelUpdate | null => {
+  if (level == null) return { thinkingLevel: null };
+  const known = ALL_THINKING_LEVELS.find((entry) => entry === level);
+  return known ? { thinkingLevel: known } : null;
 };

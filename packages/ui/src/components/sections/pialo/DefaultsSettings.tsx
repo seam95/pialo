@@ -1,21 +1,15 @@
 import React from 'react';
 
 import { SETTINGS_SELECT_ROW_TRIGGER_CLASS, SettingsFieldRow, SettingsSection } from '@/components/sections/shared/SettingsSection';
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import type { HostDefaultModelUpdate } from '@pialo/contracts';
 import { reportSettingsSaveState } from '@/lib/persistence';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { useI18n } from '@/lib/i18n';
+import { parseModelIdentifier } from '@/lib/modelIdentifier';
+import { ALL_THINKING_LEVELS } from '@/lib/modelEfforts';
+import { ModelThinkingPicker, type ModelThinkingValue } from '@/components/model-picker/ModelThinkingPicker';
 import { PermissionDefaultModeField } from './PermissionDefaultModeField';
-import { NONE_VALUE, THINKING_LEVELS, defaultModelUpdateFor, defaultThinkingUpdateFor } from './sessionDefaultPicks';
+import { defaultModelUpdateFor, defaultThinkingUpdateFor } from './sessionDefaultPicks';
 
 export const DefaultsSettings: React.FC = () => {
   const { t } = useI18n();
@@ -27,14 +21,11 @@ export const DefaultsSettings: React.FC = () => {
   const providers = useConfigStore((state) => state.providers);
   const [saving, setSaving] = React.useState(false);
 
-  const modelGroups = React.useMemo(() => providers.map((provider) => ({
-    id: provider.id,
-    label: provider.name,
-    models: provider.models.map((model) => ({ value: `${model.providerID}/${model.modelID}`, label: model.name || model.modelID })),
-  })).filter((provider) => provider.models.length > 0), [providers]);
-  const modelKnown = modelGroups.some((group) => group.models.some((model) => model.value === defaultModel));
+  const savingRef = React.useRef(false);
 
   const save = async (update: HostDefaultModelUpdate) => {
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     reportSettingsSaveState('saving');
     try {
@@ -43,6 +34,7 @@ export const DefaultsSettings: React.FC = () => {
     } catch {
       reportSettingsSaveState('error');
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -52,7 +44,17 @@ export const DefaultsSettings: React.FC = () => {
     else reportSettingsSaveState('error');
   };
 
-  const modelValue = defaultModel && !modelKnown ? defaultModel : defaultModel || NONE_VALUE;
+  const parsedDefaultModel = React.useMemo(() => parseModelIdentifier(defaultModel), [defaultModel]);
+  const value = React.useMemo<ModelThinkingValue>(() => {
+    if (parsedDefaultModel) {
+      return { providerID: parsedDefaultModel.providerId, modelID: parsedDefaultModel.modelId };
+    }
+    return defaultModel ? { providerID: '', modelID: defaultModel } : null;
+  }, [defaultModel, parsedDefaultModel]);
+  const modelKnown = React.useMemo(() => Boolean(value && providers.some((provider) => (
+    provider.id === value.providerID
+    && (provider.models ?? []).some((model) => model.id === value.modelID || model.modelID === value.modelID)
+  ))), [providers, value]);
 
   return (
     <SettingsSection
@@ -65,39 +67,23 @@ export const DefaultsSettings: React.FC = () => {
           label={t('settings.pialo.defaults.field.model')}
           info={defaultModel && !modelKnown ? t('settings.pialo.defaults.field.modelUnavailable') : undefined}
         >
-          <Select value={modelValue} onValueChange={(value) => apply(defaultModelUpdateFor(value))} disabled={!loaded || unavailable || saving}>
-            <SelectTrigger className={SETTINGS_SELECT_ROW_TRIGGER_CLASS} aria-label={t('settings.pialo.defaults.field.model')}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={NONE_VALUE}>{t('settings.pialo.defaults.field.fallbackModelNone')}</SelectItem>
-              {!modelKnown && defaultModel ? <SelectItem value={defaultModel}>{defaultModel}</SelectItem> : null}
-              {modelGroups.map((group) => (
-                <SelectGroup key={group.id}>
-                  <SelectLabel>{group.label}</SelectLabel>
-                  {group.models.map((model) => (
-                    <SelectItem key={model.value} value={model.value}>{model.label}</SelectItem>
-                  ))}
-                </SelectGroup>
-              ))}
-            </SelectContent>
-          </Select>
-        </SettingsFieldRow>
-        <SettingsFieldRow
-          settingsItem="sessions.default-model"
-          label={t('settings.pialo.defaults.field.defaultThinking')}
-        >
-          <Select value={defaultVariant || NONE_VALUE} onValueChange={(value) => apply(defaultThinkingUpdateFor(value))} disabled={!loaded || unavailable || saving}>
-            <SelectTrigger className={SETTINGS_SELECT_ROW_TRIGGER_CLASS} aria-label={t('settings.pialo.defaults.field.defaultThinking')}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={NONE_VALUE}>{t('settings.pialo.defaults.field.thinkingDefault')}</SelectItem>
-              {THINKING_LEVELS.map((level) => (
-                <SelectItem key={level} value={level}>{level}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <ModelThinkingPicker
+            providers={providers}
+            value={value}
+            level={defaultVariant || null}
+            levelsWhenModelUnknown={ALL_THINKING_LEVELS}
+            defaultLevel={null}
+            onModelChange={(next) => apply(defaultModelUpdateFor(next))}
+            onLevelChange={(next) => apply(defaultThinkingUpdateFor(next))}
+            emptyModelLabel={t('settings.pialo.defaults.field.fallbackModelNone')}
+            noneOptionLabel={t('settings.pialo.defaults.field.fallbackModelNone')}
+            modelLabel={defaultModel || undefined}
+            levelTitle={t('settings.pialo.defaults.field.defaultThinking')}
+            defaultLevelLabel={t('settings.pialo.defaults.field.thinkingDefault')}
+            ariaLabel={t('settings.pialo.defaults.field.model')}
+            triggerClassName={SETTINGS_SELECT_ROW_TRIGGER_CLASS}
+            disabled={!loaded || unavailable || saving}
+          />
         </SettingsFieldRow>
         <PermissionDefaultModeField />
       </div>

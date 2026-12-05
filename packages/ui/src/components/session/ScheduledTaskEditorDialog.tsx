@@ -8,7 +8,7 @@ import { NumberInput } from '@/components/ui/number-input';
 import { Button } from '@/components/ui/button';
 import { MobileOverlayPanel } from '@/components/ui/MobileOverlayPanel';
 import { toast } from '@/components/ui';
-import { ModelSelector } from '@/components/sections/agents/ModelSelector';
+import { ModelThinkingPicker } from '@/components/model-picker/ModelThinkingPicker';
 import { CommandAutocomplete, type CommandAutocompleteHandle, type CommandInfo } from '@/components/chat/CommandAutocomplete';
 import { FileMentionAutocomplete, type FileMentionHandle } from '@/components/chat/FileMentionAutocomplete';
 import { Icon } from "@/components/icon/Icon";
@@ -26,7 +26,6 @@ import {
 import { useI18n } from '@/lib/i18n';
 import { isValidCronExpression, getNextRuns, CRON_EXAMPLES } from '@/lib/cron';
 import { canonicalizeTimezone } from '@/lib/timezones';
-import { listModelVariantIds, type ModelVariantSource } from '@/lib/modelVariants';
 import { useGlobalSessionsStore, refreshGlobalSessions } from '@/stores/useGlobalSessionsStore';
 import { useAllLiveSessions } from '@/sync/sync-context';
 import { SettingsCheckboxRow, SettingsChipGroup, SettingsStackedField } from '@/components/sections/shared/SettingsSection';
@@ -272,34 +271,10 @@ export function ScheduledTaskEditorDialog(props: {
     setMentionQuery('');
   }, [open, task, currentProviderID, currentModelID, currentVariant]);
 
-  const variantOptions = React.useMemo(() => {
+  const selectedModel = React.useMemo(() => {
     const provider = providers.find((item) => item.id === draft.execution.providerID);
-    const model = provider?.models?.find((item) => item.id === draft.execution.modelID) as { variants?: ModelVariantSource } | undefined;
-    return listModelVariantIds(model?.variants);
+    return provider?.models?.find((item) => item.id === draft.execution.modelID || item.modelID === draft.execution.modelID) ?? null;
   }, [providers, draft.execution.providerID, draft.execution.modelID]);
-  const hasVariantOptions = variantOptions.length > 0;
-  const selectedVariantValue = React.useMemo(() => {
-    if (!hasVariantOptions) {
-      return '__default';
-    }
-    if (!draft.execution.variant) {
-      return '__default';
-    }
-    return variantOptions.includes(draft.execution.variant) ? draft.execution.variant : '__default';
-  }, [draft.execution.variant, hasVariantOptions, variantOptions]);
-
-  React.useEffect(() => {
-    if (hasVariantOptions || !draft.execution.variant) {
-      return;
-    }
-    setDraft((prev) => ({
-      ...prev,
-      execution: {
-        ...prev.execution,
-        variant: '',
-      },
-    }));
-  }, [hasVariantOptions, draft.execution.variant]);
 
   const toggleWeekday = React.useCallback((weekday: number, nextChecked: boolean) => {
     setDraft((prev) => {
@@ -814,60 +789,40 @@ export function ScheduledTaskEditorDialog(props: {
           {draft.execution.useDefaults ? (
             <p className="typography-meta text-muted-foreground">{draft.sessionMode === 'existing' ? t('sessions.scheduledTasks.editor.targetHint') : t('sessions.scheduledTasks.editor.useDefaults.hint')}</p>
           ) : (
-          <>
-          <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
-            <div className="flex min-w-0 flex-col gap-1">
-              <FieldLabel required>{t('sessions.scheduledTasks.editor.model.label')}</FieldLabel>
-              <ModelSelector
-                providerId={draft.execution.providerID}
-                modelId={draft.execution.modelID}
-                onChange={(providerID, modelID) => {
-                  setDraft((prev) => ({
-                    ...prev,
-                    execution: {
-                      ...prev.execution,
-                      providerID,
-                      modelID,
-                      variant: '',
-                    },
-                  }));
-                }}
-              />
-            </div>
-
-            <div className="flex min-w-0 flex-col gap-1">
-              <FieldLabel>{t('sessions.scheduledTasks.editor.thinkingLevel.label')}</FieldLabel>
-              <Select
-                value={selectedVariantValue}
-                disabled={!hasVariantOptions}
-                onValueChange={(value) => {
-                  setDraft((prev) => ({
-                    ...prev,
-                    execution: {
-                      ...prev.execution,
-                      variant: value === '__default' ? '' : value,
-                    },
-                  }));
-                }}
-              >
-                <SelectTrigger className="w-fit max-w-full">
-                  <SelectValue>
-                    {(value) => value === '__default'
-                      ? t('sessions.scheduledTasks.editor.thinkingLevel.default')
-                      : value}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__default">{t('sessions.scheduledTasks.editor.thinkingLevel.default')}</SelectItem>
-                  {variantOptions.map((variant) => (
-                    <SelectItem key={variant} value={variant}>{variant}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+          <div className="flex min-w-0 flex-col gap-1">
+            <FieldLabel required>{t('sessions.scheduledTasks.editor.model.label')}</FieldLabel>
+            <ModelThinkingPicker
+              providers={providers}
+              value={draft.execution.providerID && draft.execution.modelID
+                ? { providerID: draft.execution.providerID, modelID: draft.execution.modelID }
+                : null}
+              level={draft.execution.variant || null}
+              defaultLevel=""
+              onModelChange={(next) => {
+                if (!next) return;
+                setDraft((prev) => ({
+                  ...prev,
+                  execution: {
+                    ...prev.execution,
+                    providerID: next.providerID,
+                    modelID: next.modelID,
+                    variant: '',
+                  },
+                }));
+              }}
+              onLevelChange={(next) => {
+                setDraft((prev) => ({
+                  ...prev,
+                  execution: { ...prev.execution, variant: next ?? '' },
+                }));
+              }}
+              emptyModelLabel={t('chat.modelControls.selectModel')}
+              modelLabel={selectedModel?.name || (draft.execution.modelID ? `${draft.execution.providerID}/${draft.execution.modelID}` : undefined)}
+              levelTitle={t('sessions.scheduledTasks.editor.thinkingLevel.label')}
+              defaultLevelLabel={t('sessions.scheduledTasks.editor.thinkingLevel.default')}
+              ariaLabel={t('sessions.scheduledTasks.editor.model.label')}
+            />
           </div>
-
-          </>
           )}
 
           <div className="flex flex-col gap-1">

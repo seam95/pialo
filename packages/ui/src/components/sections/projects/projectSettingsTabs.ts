@@ -32,7 +32,6 @@ export const projectCapabilityViewForSearchTarget = (id: string): ProjectCapabil
 
 const SEARCH_TARGET_TABS = new Map<string, ProjectSettingsTab>([
   ['projects.default-model', 'general'],
-  ['projects.default-thinking', 'general'],
   ['projects.trust.pi-resources', 'general'],
   ['projects.trust.alias-skills', 'general'],
   ['projects.capability.skills', 'capability'],

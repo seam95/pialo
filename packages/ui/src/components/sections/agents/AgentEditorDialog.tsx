@@ -11,17 +11,8 @@ import { Button } from '@/components/ui/button';
 import { useConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectSeparator,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { ModelThinkingPicker, type ModelThinkingValue } from '@/components/model-picker/ModelThinkingPicker';
 import { SettingsCardPill } from '@/components/sections/shared/SettingsCards';
 import { SettingsInfoHint } from '@/components/sections/shared/SettingsInfoHint';
 import {
@@ -62,7 +53,6 @@ interface EditorFailure {
 }
 
 const INHERIT_MODEL = 'inherit';
-const INHERIT_THINKING = 'inherit';
 const ROLE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
 const thinkingLevelOf = (value: string): ThinkingLevel | null => (
@@ -110,10 +100,30 @@ export const AgentEditorDialog: React.FC<AgentEditorDialogProps> = ({
   const nameValid = ROLE_NAME.test(name.trim());
   const promptValid = prompt.trim().length > 0;
   const conflict = failure?.conflict === true;
-  const groups = modelGroups(catalog.models);
+  const catalogProviders = React.useMemo(() => modelGroups(catalog.models).map((group) => ({
+    id: group.provider,
+    name: group.provider,
+    models: group.models.map((entry) => ({
+      id: entry.id,
+      modelID: entry.id,
+      providerID: entry.provider,
+      name: entry.name,
+      variants: entry.thinkingLevels.map((level) => ({ id: level })),
+    })),
+  })), [catalog.models]);
   const selectedCatalogModel = model === INHERIT_MODEL
     ? null
     : catalog.models.find((entry) => `${entry.provider}/${entry.id}` === model) ?? null;
+  const modelValue = React.useMemo<ModelThinkingValue>(() => {
+    if (model === INHERIT_MODEL) return null;
+    if (selectedCatalogModel) {
+      return { providerID: selectedCatalogModel.provider, modelID: selectedCatalogModel.id };
+    }
+    const slash = model.indexOf('/');
+    return slash > 0
+      ? { providerID: model.slice(0, slash), modelID: model.slice(slash + 1) }
+      : { providerID: '', modelID: model };
+  }, [model, selectedCatalogModel]);
   const modelKnown = model === INHERIT_MODEL || selectedCatalogModel !== null;
   const availableThinkingLevels = modelThinkingLevelsOf(selectedCatalogModel);
   const thinkingKnown = thinking === null
@@ -277,69 +287,39 @@ export const AgentEditorDialog: React.FC<AgentEditorDialogProps> = ({
                 onChange={(event: React.ChangeEvent<HTMLInputElement>) => setDescription(event.target.value)}
               />
             </SettingsStackedField>
-            <div className="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
-              <SettingsStackedField
-                label={t('settings.agents.editor.model')}
-                info={t('settings.agents.editor.modelInfo')}
-                description={modelNotice}
-                descriptionPlacement="after"
-                controlClassName="w-full max-w-none"
-              >
-                <Select value={model} onValueChange={handleModelChange}>
-                  <SelectTrigger className="w-full" aria-label={t('settings.agents.editor.model')}>
-                    <SelectValue>
-                      {model === INHERIT_MODEL ? t('settings.agents.editor.modelInherit') : model}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={INHERIT_MODEL}>{t('settings.agents.editor.modelInherit')}</SelectItem>
-                    {!modelKnown ? <SelectItem value={model}>{model}</SelectItem> : null}
-                    {groups.length > 0 ? <SelectSeparator /> : null}
-                    {groups.map((group) => (
-                      <SelectGroup key={group.provider}>
-                        {groups.length > 1 ? <SelectLabel>{group.provider}</SelectLabel> : null}
-                        {group.models.map((entry) => (
-                          <SelectItem key={entry.id} value={`${entry.provider}/${entry.id}`}>{`${entry.provider}/${entry.id}`}</SelectItem>
-                        ))}
-                      </SelectGroup>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </SettingsStackedField>
-              <SettingsStackedField
-                label={t('settings.agents.editor.thinking')}
-                info={t('settings.agents.editor.thinkingInfo')}
-                description={thinkingNotice}
-                descriptionPlacement="after"
-                controlClassName="w-full max-w-none"
-              >
-                <Select
-                  value={thinking ?? INHERIT_THINKING}
-                  onValueChange={(value: string) => {
-                    setThinking(thinkingLevelOf(value));
-                    setThinkingResetNotice(null);
-                  }}
-                >
-                  <SelectTrigger className="w-full" aria-label={t('settings.agents.editor.thinking')}>
-                    <SelectValue>
-                      {thinking === null
-                        ? t('settings.agents.editor.thinkingInherit')
-                        : formatEffortLabel(thinking)}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={INHERIT_THINKING}>{t('settings.agents.editor.thinkingInherit')}</SelectItem>
-                    {!thinkingKnown && thinking !== null ? (
-                      <SelectItem value={thinking}>{formatEffortLabel(thinking)}</SelectItem>
-                    ) : null}
-                    {availableThinkingLevels.length > 0 ? <SelectSeparator /> : null}
-                    {availableThinkingLevels.map((level) => (
-                      <SelectItem key={level} value={level}>{formatEffortLabel(level)}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </SettingsStackedField>
-            </div>
+            <SettingsStackedField
+              label={t('settings.agents.editor.model')}
+              info={(
+                <div className="space-y-1.5">
+                  <p>{t('settings.agents.editor.modelInfo')}</p>
+                  <p>{t('settings.agents.editor.thinkingInfo')}</p>
+                </div>
+              )}
+              description={thinkingNotice ?? modelNotice}
+              descriptionPlacement="after"
+              controlClassName="w-full max-w-none"
+            >
+              <ModelThinkingPicker
+                providers={catalogProviders}
+                value={modelValue}
+                level={thinking}
+                levelsWhenModelUnknown={ALL_THINKING_LEVELS}
+                defaultLevel={null}
+                onModelChange={(next) => {
+                  handleModelChange(next ? `${next.providerID}/${next.modelID}` : INHERIT_MODEL);
+                }}
+                onLevelChange={(next) => {
+                  setThinking(next == null ? null : thinkingLevelOf(next));
+                  setThinkingResetNotice(null);
+                }}
+                emptyModelLabel={t('settings.agents.editor.modelInherit')}
+                noneOptionLabel={t('settings.agents.editor.modelInherit')}
+                modelLabel={model === INHERIT_MODEL ? undefined : model}
+                levelTitle={t('settings.agents.editor.thinking')}
+                defaultLevelLabel={t('settings.agents.editor.thinkingInherit')}
+                ariaLabel={t('settings.agents.editor.model')}
+              />
+            </SettingsStackedField>
             <SettingsControlGroup
               title={t('settings.agents.editor.tools')}
               info={t('settings.agents.editor.toolsInfo')}
