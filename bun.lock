@@ -86,7 +86,7 @@
     },
     "packages/contracts": {
       "name": "@pialo/contracts",
-      "version": "0.2.2",
+      "version": "0.2.3",
       "devDependencies": {
         "@earendil-works/pi-agent-core": "1.7.0",
         "@earendil-works/pi-ai": "1.7.0",
@@ -96,7 +96,7 @@
     },
     "packages/electron": {
       "name": "@pialo/electron",
-      "version": "0.2.2",
+      "version": "0.2.3",
       "dependencies": {
         "@pialo/web": "workspace:*",
         "electron-context-menu": "^4.1.2",
@@ -113,7 +113,7 @@
     },
     "packages/ui": {
       "name": "@pialo/ui",
-      "version": "0.2.2",
+      "version": "0.2.3",
       "dependencies": {
         "@base-ui/react": "1.9.0",
         "@codemirror/autocomplete": "^6.20.3",
@@ -218,7 +218,7 @@
     },
     "packages/web": {
       "name": "@pialo/web",
-      "version": "0.2.2",
+      "version": "0.2.3",
       "bin": {
         "pialo": "./build/bin/cli.js",
       },
