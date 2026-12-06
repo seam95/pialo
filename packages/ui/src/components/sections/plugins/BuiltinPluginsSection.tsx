@@ -42,7 +42,7 @@ export const BuiltinPluginsSection: React.FC<BuiltinPluginsSectionProps> = ({
               role="button"
               tabIndex={0}
               data-settings-item={settingsItem}
-              className="tr-tile tr-tile-hover flex cursor-pointer items-center gap-3 rounded-lg px-3.5 py-2.5"
+              className="tr-tile tr-tile-hover group flex cursor-pointer items-center gap-3 rounded-lg px-3.5 py-2.5"
               onClick={() => onSelect(plugin)}
               onKeyDown={(event) => {
                 if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -62,8 +62,9 @@ export const BuiltinPluginsSection: React.FC<BuiltinPluginsSectionProps> = ({
                 </div>
                 <p className="mt-0.5 typography-micro truncate text-muted-foreground">{text.description}</p>
               </div>
-              <span className="shrink-0 typography-micro tabular-nums text-muted-foreground">
+              <span className="flex shrink-0 items-center gap-0.5 typography-micro tabular-nums text-muted-foreground group-hover:text-foreground">
                 {t('settings.plugins.workbench.extensionTools', { count: plugin.tools.length })}
+                <Icon name="arrow-right-s" className="size-3.5" />
               </span>
               <div
                 className="shrink-0"

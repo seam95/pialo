@@ -72,7 +72,7 @@ export const InstalledPluginsSection: React.FC<InstalledPluginsSectionProps> = (
                 data-plugin-key={item.key}
                 role="button"
                 tabIndex={0}
-                className="tr-tile tr-tile-hover flex cursor-pointer items-center gap-3 rounded-lg px-3.5 py-2.5"
+                className="tr-tile tr-tile-hover group flex cursor-pointer items-center gap-3 rounded-lg px-3.5 py-2.5"
                 onClick={() => onSelect(item)}
                 onKeyDown={(event) => {
                   if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -96,8 +96,9 @@ export const InstalledPluginsSection: React.FC<InstalledPluginsSectionProps> = (
                     <p dir="ltr" className="mt-0.5 typography-micro truncate font-mono text-muted-foreground">{location}</p>
                   ) : null}
                 </div>
-                <span className="shrink-0 typography-micro tabular-nums text-muted-foreground">
+                <span className="flex shrink-0 items-center gap-0.5 typography-micro tabular-nums text-muted-foreground group-hover:text-foreground">
                   {countLabelOf(item)}
+                  <Icon name="arrow-right-s" className="size-3.5" />
                 </span>
                 <div
                   className="shrink-0"
