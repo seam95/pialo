@@ -26,6 +26,7 @@ These scripts own desktop asset staging, Electron bundling and native-module rep
 - Electron repair validates executable architecture as well as version and presence. A same-version binary for another architecture still cannot launch. Repair removes partial extraction and stale path metadata before rerunning postinstall, preferring Bun extraction and retaining the Node fallback. Architecture selection follows Electron's Rosetta behavior.
 - Native rebuilding uses the hoisted workspace node_modules and forces relinking against Electron. Prebuilt Node-API addons used by the separate speech worker receive architecture verification rather than an Electron rebuild.
 - Cross-built Windows ARM64 executables cannot run on x64 builders. Ripgrep archives are verified against the lockfile's platform-specific sha512, including cached archives and architectures absent from the host installation.
+- A Windows build on macOS stages the target platform's ripgrep binary, `sherpa-onnx` package and node-pty prebuilds before `electron-builder` runs, then puts the host's node-pty build back and removes the staged Windows sherpa package, so a later macOS build packages neither. `afterPack` still rejects an installer missing any of the three.
 - Archive extraction uses paths relative to the destination because GNU tar under Git Bash interprets an absolute Windows drive path as a remote host.
 - A macOS update manifest contains both architectures. Otherwise electron-updater can choose Intel files for Apple Silicon through its x64 fallback. Minimum system versions use Darwin kernel versions because electron-updater compares with `os.release()`; Darwin 22 is the floor for Electron 45.
 - Release finalization can reconstruct Windows manifests from uploaded installers when earlier manifest artifacts are unavailable. Draft release assets are addressed by release id. Manifest hashes and blockmaps describe the final signed bytes, and Linux feeds contain each supported installer format for their architecture.
@@ -39,6 +40,10 @@ These scripts own desktop asset staging, Electron bundling and native-module rep
 ### Why executable headers and not installation metadata alone
 
 Version files and path metadata can survive a partial or wrong-architecture Electron installation. Reading Mach-O, ELF, and PE headers verifies the binary that actually launches, including Rosetta and cross-build cases.
+
+### Why the Windows cross build fetches two npm packages and not `bun install --os=win32`
+
+Installing with a Windows `--os` resolves the optional dependencies for that platform, but Bun also drops the host platform's packages from `node_modules`, so the Mac checkout stops building and running the desktop app until a plain install restores them. That install brings `sherpa-onnx-win-x64` and not the Windows ripgrep package, so the binary still has to be fetched separately. Downloading the two archives, checking them against `bun.lock` and unpacking them where the app resolves them stages exactly what the package needs and leaves the host installation alone.
 
 ### Why archive validation and not packaging patterns alone
 

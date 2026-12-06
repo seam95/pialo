@@ -222,6 +222,7 @@ and the open chat stay; a crash they cause still stops at the fourth crash.
 | `scripts/bundle-main.mjs` | Bundles Electron main code into `dist-bundle/{entry,main,early-startup}.mjs` for packaging |
 | `scripts/rebuild-native.mjs` | Rebuilds native modules against the Electron runtime |
 | `scripts/package.mjs` | Runs `electron-builder`, with unsigned Windows builds when signing env is missing. With `PIALO_DESKTOP_CHANNEL=canary` it passes the configuration from `scripts/canary-build-config.mjs`, which swaps in the Canary icons |
+| `scripts/package-windows-on-macos.mjs` | Builds the Windows NSIS installer on macOS: stages the win32-x64 ripgrep binary, the sherpa-onnx Windows package and node-pty's prebuilds before `electron-builder` runs (see *Building the Windows installer on macOS*) |
 | `scripts/windows-signpath.mjs` | Two-pass Windows build for SignPath signing, and the electron-builder sign hook it uses (see *Windows signing through SignPath*) |
 | `resources/` | Packaged web assets, icons, macOS entitlements, and the NSIS include for the Windows installer. Every file in `resources/icons` is written by `bun run brand:generate` (`scripts/brand`); do not edit them by hand. `resources/icons-canary` holds Canary's: its `AppIcon.icon` is hand-made, the rest is generated from it |
 
@@ -338,6 +339,16 @@ server and CLI trees, duplicate web UI output and unexpected app files.
 Windows voice-model installation uses the native decoder from `7zip-bin`, a runtime dependency of the web backend. Its executable stays in `app.asar.unpacked` so the server can spawn it directly with a hidden window. Windows packaging keeps only the target decoder architecture; macOS and Linux packaging exclude all decoder binaries. The `afterPack` check requires the target Windows decoder in both the ASAR header and the unpacked directory, including ARM64 builds on x64 hosts. Extraction and staging remain owned by the [dictation module](../web/server/lib/dictation/DOCUMENTATION.md).
 
 macOS builds produce `dmg` and `zip` artifacts. Windows builds produce an NSIS installer. Linux builds produce an AppImage, a `.deb` and an `.rpm` for the native x64 or arm64 host; the `.rpm` needs `rpmbuild` on the build host.
+
+### Building the Windows installer on macOS
+
+`bun run electron:build:win` writes `dist/Pialo-<version>-win-x64.exe` on a Mac. It builds the web assets and the main bundle, stages three artifacts that only a Windows host would produce, and then runs `electron-builder` for `win32-x64`:
+
+- `resources/ripgrep/rg.exe` comes from `@vscode/ripgrep-win32-x64`. `prepare:ripgrep` downloads the package for `process.platform` and writes `rg`, so on a Mac it never yields the Windows binary.
+- `sherpa-onnx-win-x64` is an optional dependency of `sherpa-onnx-node`, and Bun installs it only for a Windows host. The script unpacks it into the installed `sherpa-onnx-node`'s own `node_modules`, where the package's `require` finds it.
+- electron-builder packages `node-pty`'s prebuilds for the host platform only, so a Windows build from a Mac arrives without `conpty.node`. The script copies `prebuilds/win32-x64` into `build/Release`, the first directory node-pty loads from, and restores the host build in a `finally` so the next macOS build is unaffected.
+
+Both npm packages are checked against the sha512 in `bun.lock` before they are unpacked, and archives are cached under `.cache/windows-cross-build`. The staged Windows sherpa package and the swapped node-pty build are removed again when the run ends, because a later macOS build would otherwise package them. `afterPack` still refuses an installer that lacks any of the three. While the packaging step runs, `electron:dev` in the same checkout cannot load `pty.node`; build in a worktree beside the dev session. Only x64 is wired: an ARM64 Windows installer still comes from the Windows workflows.
 
 ### Why the macOS executable gets its own UUID
 
