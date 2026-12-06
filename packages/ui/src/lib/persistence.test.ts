@@ -393,7 +393,7 @@ describe('updateDesktopSettings', () => {
 
     switchRuntimeEndpoint({ apiBaseUrl: 'https://load-b.example', runtimeKey: 'load-b' });
     registerSettingsApi(async () => ({}), async () => ({
-      settings: { terminalShell: 'fish', draftStartersCraftGoalAdded: true, draftStartersScheduleTaskAdded: true },
+      settings: { terminalShell: 'fish' },
       source: 'web',
     }));
     await syncDesktopSettings();
@@ -401,14 +401,14 @@ describe('updateDesktopSettings', () => {
 
     switchRuntimeEndpoint({ apiBaseUrl: 'https://load-a.example', runtimeKey: 'load-a' });
     registerSettingsApi(async () => ({}), async () => ({
-      settings: { terminalShell: 'bash', draftStartersCraftGoalAdded: true, draftStartersScheduleTaskAdded: true },
+      settings: { terminalShell: 'bash' },
       source: 'web',
     }));
     await syncDesktopSettings();
     expect(useUIStore.getState().terminalShell).toBe('bash');
 
     originalLoad.resolve({
-      settings: { terminalShell: 'zsh', draftStartersCraftGoalAdded: true, draftStartersScheduleTaskAdded: true },
+      settings: { terminalShell: 'zsh' },
       source: 'web',
     });
     await firstSync;
@@ -427,7 +427,7 @@ describe('updateDesktopSettings', () => {
       saves.push(changes);
       return {};
     }, async () => ({
-      settings: { locale: 'uk', draftStartersCraftGoalAdded: true, draftStartersScheduleTaskAdded: true },
+      settings: { locale: 'uk' },
       source: 'web',
     }));
 
@@ -460,7 +460,7 @@ describe('updateDesktopSettings', () => {
     });
     const logged = spyOn(console, 'error').mockImplementation(() => {});
     registerSettingsApi(async () => ({}), async () => ({
-      settings: { locale: 'ja', draftStartersCraftGoalAdded: true, draftStartersScheduleTaskAdded: true },
+      settings: { locale: 'ja' },
       source: 'web',
     }));
 
@@ -488,7 +488,6 @@ describe('updateDesktopSettings', () => {
         themeId: 'theme-a',
         directoryShowHidden: true,
         sttModel: 'model-a',
-        draftStartersCraftGoalAdded: true, draftStartersScheduleTaskAdded: true,
       },
       source: 'web',
     }));
@@ -496,7 +495,7 @@ describe('updateDesktopSettings', () => {
 
     switchRuntimeEndpoint({ apiBaseUrl: 'https://mirror-b.example', runtimeKey: 'mirror-b' });
     registerSettingsApi(async () => ({}), async () => ({
-      settings: { draftStartersCraftGoalAdded: true, draftStartersScheduleTaskAdded: true },
+      settings: {},
       source: 'web',
     }));
     await syncDesktopSettings();
@@ -505,18 +504,13 @@ describe('updateDesktopSettings', () => {
     expect(localStorage.getItem('directoryTreeShowHidden')).toBeNull();
     expect(localStorage.getItem('pialo.sttModel')).toBeNull();
     // The mirror carries every user-owned field the server returned, so the
-    // draft-starter markers ride along with the three values under test.
+    // three values under test ride along.
     expect(JSON.parse(localStorage.getItem(getRuntimeSettingsMirrorStorageKey('mirror-a')) ?? '{}')).toEqual({
       themeId: 'theme-a',
       directoryShowHidden: true,
       sttModel: 'model-a',
-      draftStartersCraftGoalAdded: true,
-      draftStartersScheduleTaskAdded: true,
     });
-    expect(JSON.parse(localStorage.getItem(getRuntimeSettingsMirrorStorageKey('mirror-b')) ?? '{}')).toEqual({
-      draftStartersCraftGoalAdded: true,
-      draftStartersScheduleTaskAdded: true,
-    });
+    expect(JSON.parse(localStorage.getItem(getRuntimeSettingsMirrorStorageKey('mirror-b')) ?? '{}')).toEqual({});
   });
 
   test('mirrors a custom stt endpoint path into local storage', async () => {
@@ -543,7 +537,6 @@ describe('updateDesktopSettings', () => {
         toolJsonViewMode: 'raw',
         followUpBehavior: 'steer',
         draftStarters: [{ type: 'command', name: 'runtime-a' }],
-        draftStartersCraftGoalAdded: true, draftStartersScheduleTaskAdded: true,
       },
       source: 'web',
     }));
@@ -558,7 +551,7 @@ describe('updateDesktopSettings', () => {
 
     switchRuntimeEndpoint({ apiBaseUrl: 'https://preferences-b.example', runtimeKey: 'preferences-b' });
     registerSettingsApi(async () => ({}), async () => ({
-      settings: { draftStartersCraftGoalAdded: true, draftStartersScheduleTaskAdded: true },
+      settings: {},
       source: 'web',
     }));
     await syncDesktopSettings();
@@ -614,8 +607,6 @@ describe('updateDesktopSettings', () => {
         sidebarProjectSortOrder: 'recent',
         sidebarShowChatsSection: false,
         autoSaveEnabled: true,
-        draftStartersCraftGoalAdded: true,
-        draftStartersScheduleTaskAdded: true,
       },
       source: 'web',
     }));
@@ -653,8 +644,6 @@ describe('updateDesktopSettings', () => {
     }, async () => ({
       settings: {
         autoSaveEnabled: true,
-        draftStartersCraftGoalAdded: true,
-        draftStartersScheduleTaskAdded: true,
       },
       source: 'web',
     }));
@@ -770,8 +759,6 @@ describe('updateDesktopSettings', () => {
       loadedSettings.resolve({
         settings: {
           activeProjectId: 'project-a',
-          draftStartersCraftGoalAdded: true,
-          draftStartersScheduleTaskAdded: true,
         },
         source: 'web',
       });
@@ -803,8 +790,6 @@ describe('updateDesktopSettings', () => {
       loadedSettings.resolve({
         settings: {
           activeProjectId: 'project-a',
-          draftStartersCraftGoalAdded: true,
-          draftStartersScheduleTaskAdded: true,
         },
         source: 'web',
       });
@@ -837,8 +822,6 @@ describe('updateDesktopSettings', () => {
         settings: {
           activeProjectId: 'stale-project',
           showReasoningTraces: true,
-          draftStartersCraftGoalAdded: true,
-          draftStartersScheduleTaskAdded: true,
         },
         source: 'web',
       });
@@ -862,7 +845,6 @@ describe('updateDesktopSettings', () => {
       recentModels: [{ providerID: 'google', modelID: 'gemini-pro' }],
       recentEfforts: { 'anthropic/claude-haiku-4': ['high', 'default'] },
       lastUsedEfforts: { 'anthropic/claude-haiku-4': 'high', 'openai/gpt-5': null },
-      draftStartersCraftGoalAdded: true, draftStartersScheduleTaskAdded: true,
     } satisfies SettingsPayload;
     registerSettingsApi(async () => ({}), async () => ({ settings, source: 'web' }));
 
@@ -984,8 +966,7 @@ describe('updateDesktopSettings', () => {
     for (const explicit of [undefined, false, true]) {
       invalidateSettingsCache();
       registerSettingsApi(async (changes) => changes, async () => ({
-        settings: { workStatusHiddenSections: ['mcp', 'telemetry'], workStatusHiddenSectionsExplicit: explicit,
-          draftStartersCraftGoalAdded: true, draftStartersScheduleTaskAdded: true },
+        settings: { workStatusHiddenSections: ['mcp', 'telemetry'], workStatusHiddenSectionsExplicit: explicit },
         source: 'web',
       }));
       await syncDesktopSettings();
@@ -997,7 +978,7 @@ describe('updateDesktopSettings', () => {
   test('autosaves telemetry hiding and its list together, then restores them through settings load', async () => {
     getWindow();
     invalidateSettingsCache();
-    let server: SettingsPayload = { workStatusHiddenSections: [], draftStartersCraftGoalAdded: true, draftStartersScheduleTaskAdded: true };
+    let server: SettingsPayload = { workStatusHiddenSections: [] };
     const saves: Partial<SettingsPayload>[] = [];
     registerSettingsApi(async (changes) => { saves.push(changes); server = { ...server, ...changes }; return changes; },
       async () => ({ settings: server, source: 'web' }));
@@ -1023,7 +1004,7 @@ describe('updateDesktopSettings', () => {
     invalidateSettingsCache();
     useUIStore.getState().setAutoSaveEnabled(true);
     registerSettingsApi(async () => ({}), async () => ({
-      settings: { autoSaveEnabled: false, draftStartersCraftGoalAdded: true, draftStartersScheduleTaskAdded: true },
+      settings: { autoSaveEnabled: false },
       source: 'web',
     }));
 
@@ -1039,8 +1020,6 @@ describe('updateDesktopSettings', () => {
       settings: {
         inputHistoryScope: 'session',
         autoSaveEnabled: true,
-        draftStartersCraftGoalAdded: true,
-        draftStartersScheduleTaskAdded: true,
       },
       source: 'web',
     }));
@@ -1057,8 +1036,6 @@ describe('updateDesktopSettings', () => {
       settings: {
         inputHistoryLimit: 100,
         autoSaveEnabled: true,
-        draftStartersCraftGoalAdded: true,
-        draftStartersScheduleTaskAdded: true,
       },
       source: 'web',
     }));
@@ -1079,8 +1056,6 @@ describe('updateDesktopSettings', () => {
     }, async () => ({
       settings: {
         autoSaveEnabled: true,
-        draftStartersCraftGoalAdded: true,
-        draftStartersScheduleTaskAdded: true,
       },
       source: 'web',
     }));
@@ -1102,8 +1077,6 @@ describe('updateDesktopSettings', () => {
     }, async () => ({
       settings: {
         autoSaveEnabled: true,
-        draftStartersCraftGoalAdded: true,
-        draftStartersScheduleTaskAdded: true,
       },
       source: 'web',
     }));
@@ -1129,8 +1102,6 @@ describe('updateDesktopSettings', () => {
       settings: {
         inputHistoryScope: 'session',
         autoSaveEnabled: true,
-        draftStartersCraftGoalAdded: true,
-        draftStartersScheduleTaskAdded: true,
       },
       source: 'web',
     }));
@@ -1160,8 +1131,6 @@ describe('updateDesktopSettings', () => {
       settings: {
         inputHistoryLimit: 100,
         autoSaveEnabled: true,
-        draftStartersCraftGoalAdded: true,
-        draftStartersScheduleTaskAdded: true,
       },
       source: 'web',
     }));
@@ -1201,7 +1170,7 @@ describe('updateDesktopSettings', () => {
       saveCalls.push(changes);
       return { ...changes } as SettingsPayload;
     }, async () => ({
-      settings: { draftStartersCraftGoalAdded: true, draftStartersScheduleTaskAdded: true },
+      settings: {},
       source: 'web',
     }));
 
@@ -1230,8 +1199,6 @@ describe('updateDesktopSettings', () => {
         // A legacy list the client normalises on read: the normalised copy is
         // still not this window's change and must not be written back.
         workStatusHiddenSections: ['mcp', 'telemetry'],
-        draftStartersCraftGoalAdded: true,
-        draftStartersScheduleTaskAdded: true,
       },
       source: 'web',
     }));
@@ -1265,7 +1232,7 @@ describe('updateDesktopSettings', () => {
       saveCalls.push(changes);
       return { ...changes } as SettingsPayload;
     }, async () => ({
-      settings: { fontSize: 15, draftStartersCraftGoalAdded: true, draftStartersScheduleTaskAdded: true },
+      settings: { fontSize: 15 },
       source: 'web',
     }));
     await syncDesktopSettings();
@@ -1341,7 +1308,7 @@ describe('updateDesktopSettings', () => {
       saveCalls.push(changes);
       return { ...changes } as SettingsPayload;
     }, async () => ({
-      settings: { inputSpellcheckEnabled: true, draftStartersCraftGoalAdded: true, draftStartersScheduleTaskAdded: true },
+      settings: { inputSpellcheckEnabled: true },
       source: 'web',
     }));
     await syncDesktopSettings();
@@ -1378,7 +1345,7 @@ describe('updateDesktopSettings', () => {
       // the tests below only read fields the changes actually contain.
       async (changes) => ({ ...changes } as SettingsPayload),
       async () => ({
-        settings: { draftStartersCraftGoalAdded: true, draftStartersScheduleTaskAdded: true },
+        settings: {},
         source: 'web',
       }),
     );

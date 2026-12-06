@@ -1,7 +1,6 @@
 import React from 'react';
 import { cn } from '@/lib/utils';
 import { useChatSessionSelection } from './chatColumnSession';
-import { useSessionUIStore } from '@/sync/session-ui-store';
 import { isCommandOfferedInComposer, selectAvailableSkillsForDirectory, selectCatalogLoadedForDirectory, selectCommandsForDirectory, usePiCatalogRevision } from '@/stores/piCatalog';
 import { useComposerConfigDirectory } from '@/hooks/useComposerConfigDirectory';
 import { useEffectiveDirectory } from '@/hooks/useEffectiveDirectory';
@@ -52,8 +51,6 @@ export const CommandAutocomplete = React.forwardRef<CommandAutocompleteHandle, C
   const { t } = useI18n();
   const currentSessionId = useChatSessionSelection().sessionId;
   const hasSession = Boolean(currentSessionId);
-  const hasNewSessionDraft = useSessionUIStore((state) => Boolean(state.newSessionDraft?.open));
-  const canStartSessionCommand = hasSession || hasNewSessionDraft;
   const isMobile = useUIStore((state) => state.isMobile);
   const canUseReviewHandoffFlow = hasSession && !isMobile;
 
@@ -157,45 +154,13 @@ export const CommandAutocomplete = React.forwardRef<CommandAutocompleteHandle, C
         ? [{ id: 'pialo:clone', name: 'clone', source: 'pialo' as const, description: t('chat.commandAutocomplete.command.cloneDescription') }]
         : []
       ),
-      ...(hasSession
-        ? [{ id: 'pialo:summary', name: 'summary', source: 'pialo' as const, description: t('chat.commandAutocomplete.command.summaryDescription') }]
-        : []
-      ),
-      ...(canStartSessionCommand
-        ? [{ id: 'pialo:workspace-review', name: 'workspace-review', source: 'pialo' as const, description: t('chat.commandAutocomplete.command.workspaceReviewDescription') }]
-        : []
-      ),
       ...(canUseReviewHandoffFlow
         ? [{ id: 'pialo:handoff-review', name: 'handoff-review', source: 'pialo' as const, description: t('chat.commandAutocomplete.command.handoffReviewDescription') }]
         : []
       ),
-      ...(canStartSessionCommand
-        ? [{ id: 'pialo:plan-feature', name: 'plan-feature', source: 'pialo' as const, description: t('chat.commandAutocomplete.command.featurePlanDescription') }]
-        : []
-      ),
-      ...(canStartSessionCommand
-        ? [{ id: 'pialo:schedule-task', name: 'schedule-task', source: 'pialo' as const, description: t('chat.commandAutocomplete.command.scheduleTaskDescription') }]
-        : []
-      ),
-      ...(canStartSessionCommand
-        ? [{ id: 'pialo:catch-up', name: 'catch-up', source: 'pialo' as const, description: t('chat.commandAutocomplete.command.catchUpDescription') }]
-        : []
-      ),
-      ...(canStartSessionCommand
-        ? [{ id: 'pialo:debug', name: 'debug', source: 'pialo' as const, description: t('chat.commandAutocomplete.command.debugDescription') }]
-        : []
-      ),
-      ...(canStartSessionCommand
-        ? [{ id: 'pialo:weigh', name: 'weigh', source: 'pialo' as const, description: t('chat.commandAutocomplete.command.weighDescription') }]
-        : []
-      ),
-      ...(canStartSessionCommand
-        ? [{ id: 'pialo:explore', name: 'explore', source: 'pialo' as const, description: t('chat.commandAutocomplete.command.exploreDescription') }]
-        : []
-      ),
     ];
     return mergeCommandAutocompleteItems(builtInCommands, customCommands);
-  }, [hasSession, canStartSessionCommand, canUseReviewHandoffFlow, commandsWithMetadata, inlineSkills, inlineSkillNames, t]);
+  }, [hasSession, canUseReviewHandoffFlow, commandsWithMetadata, inlineSkills, inlineSkillNames, t]);
   const commands = React.useMemo(
     () => rankCommandAutocompleteItems(allCommands, searchQuery),
     [allCommands, searchQuery],

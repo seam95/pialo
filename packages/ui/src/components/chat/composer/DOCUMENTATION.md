@@ -49,10 +49,9 @@ attachments, and additional synthetic parts:
 
 `submit/slashCommands.ts` owns local command planning. `undo`, `redo`,
 `timeline`, `handoff-review`, `compact`, `fork` and `clone` are local actions and
-need a session. `btw` and the magic prompts such as `summary`, `workspace-review`,
-`plan-feature` and `schedule-task` build a prompt and can run from a draft.
-The full list is `MAGIC_PROMPT_COMMANDS`. A local action keeps attached
-context with the draft. A prompt command sends its attached context.
+need a session. `btw` is the only prompt command and needs a session too. A local
+action keeps attached context with the draft. A prompt command sends its attached
+context.
 
 `submit/forkCommand.ts` runs `/fork`: it forks the session, sends the prompt
 into the fork, and restores the text to the fork's draft if the send fails. A
@@ -101,6 +100,10 @@ name to keep in sync.
   transition. Remounting it would lose focus and interrupt the transition;
   `draftPresentationExiting` lets the draft chrome fade without moving the
   editor.
+- A recognised slash command carries a command mark in the editor: the theme
+  colour on a light fill. The names are the Pi catalog plus Pialo's own
+  commands (`LOCAL_COMMAND_NAMES`), so `/btw`, `/fork` and a prompt command mark
+  the same way.
 - `language/triggers.ts` owns what opens an autocomplete list: a command word at
   the start of the draft, an inline `/skill:` word after a word boundary, an
   `@` mention, and an emoji trigger. `$` and its IME spellings no longer open a
@@ -119,6 +122,9 @@ name to keep in sync.
   transcript or the composer.
 
 ## Decisions
+
+### Why a slash command is a marked token and not a chip
+`@file` and `/skill:` become chips because they stand for an object the user picked. A slash command stays editable prose: the user retypes it or inserts an argument at the caret, and a chip would make the word atomic and unclickable inside. The decoration keeps the characters in place and adds only a colour, a light fill and a radius. It adds no horizontal padding either: inline padding on a CodeMirror mark shifts caret probing away from the character the user clicked.
 
 ### Why the draft text lives outside React state
 

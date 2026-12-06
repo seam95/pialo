@@ -16,7 +16,7 @@ import { SessionMentionChipButton } from '../message/parts/SessionMentionChipBut
 import { useI18n } from '@/lib/i18n';
 import { attachmentBasename } from '@/lib/attachmentIdentity';
 import { ensureFileTypeSymbol } from '@/lib/fileTypeIcons';
-import { parseAttachmentHref, parseSkillHref, INLINE_REFERENCE_CHIP_CLASS, INTERACTIVE_REFERENCE_CHIP_CLASS, REFERENCE_CHIP_LABEL_CLASS } from '@/lib/messages/inlineMessageLinks';
+import { parseAttachmentHref, parseCommandHref, parseSkillHref, COMMAND_TOKEN_CLASS, INLINE_REFERENCE_CHIP_CLASS, INTERACTIVE_REFERENCE_CHIP_CLASS, REFERENCE_CHIP_LABEL_CLASS } from '@/lib/messages/inlineMessageLinks';
 import { openAppLinkWithConfirmation } from '../appLinkConfirmation';
 import { useOpenChatLink } from '../useOpenChatLink';
 import { useMarkdownPresentation, type FileReferenceSource } from './MarkdownPresentationContext';
@@ -137,6 +137,7 @@ function ScreenMarkdownHref({ href, children: originalChildren, node, ...props }
   const media = useMarkdownMedia();
   const text = textOf(node);
   const skill = parseSkillHref(href);
+  const command = parseCommandHref(href);
   const attachment = parseAttachmentHref(href);
   const attachmentIconId = attachment?.iconId;
   React.useEffect(() => {
@@ -149,7 +150,7 @@ function ScreenMarkdownHref({ href, children: originalChildren, node, ...props }
   const file = presentation.fileNavigation && resolveMarkdownFile(href, directory, 'click', 'href');
   const revealPath = useRevealMarkdownPath();
   const folder = presentation.fileNavigation && !file && revealPath ? localPathFromFileUrl(href) : null;
-  const probeHref = Boolean(file || folder || app || session || skill || attachment);
+  const probeHref = Boolean(command || file || folder || app || session || skill || attachment);
   const probe = probeHref ? href : text;
   const path = useConfirmedInlineFile(probe, probeHref ? 'href' : 'path');
   const textFile = Boolean(path && !probeHref);
@@ -209,6 +210,9 @@ function ScreenMarkdownHref({ href, children: originalChildren, node, ...props }
       openChatLink(href);
     }
   };
+  if (command) {
+    return <span className={`${COMMAND_TOKEN_CLASS} px-1 py-px`}>{children}</span>;
+  }
   if (attachment) {
     return (
       <span

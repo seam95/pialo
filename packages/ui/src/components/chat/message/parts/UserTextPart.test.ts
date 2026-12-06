@@ -4,7 +4,7 @@ import remarkParse from 'remark-parse';
 import { defaultRemarkPlugins } from 'streamdown';
 import { unified } from 'unified';
 
-import { buildSkillHref } from '@/lib/messages/inlineMessageLinks';
+import { buildCommandHref, buildSkillHref } from '@/lib/messages/inlineMessageLinks';
 import type { FilePart, Metadata, Part, TextPart } from '@/lib/pi/model';
 import { projectPiMessage, projectPiTranscript } from '@/lib/pi/projection';
 import { CONTEXT_METADATA_KEY } from '@/lib/messages/contextParts';
@@ -69,6 +69,19 @@ describe('prepareUserMarkdownContent', () => {
         expect(content.split(`](${buildSkillHref('review')})`)).toHaveLength(2);
         expect(content).toContain('`$review`');
         expect(content).toContain('```\n/skill:review\n```');
+    });
+
+    test('marks a known slash command only at the start of the message', () => {
+        const prepare = (textContent: string) => prepareUserMarkdownContent({
+            textContent,
+            skillNames: new Set(),
+            commandNames: new Set(['review']),
+        });
+
+        expect(prepare('/review the diff')).toBe(`[/review](${buildCommandHref('review')}) the diff`);
+        expect(prepare('  /Review')).toBe(`  [/Review](${buildCommandHref('review')})`);
+        expect(prepare('/reviewer and /review')).toBe('/reviewer and /review');
+        expect(prepare('/unknown stays text')).toBe('/unknown stays text');
     });
 
     test('adds hard line breaks outside fences but not inside', () => {

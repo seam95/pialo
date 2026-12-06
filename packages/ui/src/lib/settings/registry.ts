@@ -60,7 +60,6 @@ type SettingsScope = 'instance' | 'profile' | 'device';
 export type SettingsSurface = 'web' | 'desktop' | 'vscode' | 'mobile';
 
 type SettingsSiblingView = {
-  readonly draftStartersScheduleTaskAdded?: boolean;
   readonly workStatusHiddenSectionsExplicit?: boolean;
   readonly workStatusSectionOrderExplicit?: boolean;
 };
@@ -143,15 +142,6 @@ const parseFileEditorKeymap: SettingsParser<FileEditorKeymap> = parseOneOf(['def
 const parseCodeFontSize: SettingsParser<number> = (value, raw) => (
   parseFiniteNumber(value, raw) ?? parseFiniteNumber(raw.terminalFontSize, raw) ?? parseFiniteNumber(raw.editorFontSize, raw)
 );
-
-const withOfferedScheduleStarter = (starters: DraftStarterRef[], snapshot: SettingsSiblingView): DraftStarterRef[] => {
-  if (snapshot.draftStartersScheduleTaskAdded === true || starters.some((starter) => starter.type === 'command' && starter.name === 'schedule-task')) {
-    return starters;
-  }
-  const anchor = starters.findIndex((starter) => starter.type === 'command' && starter.name === 'plan-feature');
-  const insertAt = anchor >= 0 ? anchor + 1 : starters.length;
-  return [...starters.slice(0, insertAt), { type: 'command', name: 'schedule-task' }, ...starters.slice(insertAt)];
-};
 
 export const SETTINGS_REGISTRY = {
   themeId: field({ scope: 'profile', perSurface: true, parse: parseNonEmptyString }),
@@ -342,12 +332,10 @@ export const SETTINGS_REGISTRY = {
     parse: parseDraftStarters,
     ui: {
       read: () => useUIStore.getState().globalDraftStarters ?? undefined,
-      write: (value, snapshot) => useUIStore.getState().setGlobalDraftStarters(withOfferedScheduleStarter(value, snapshot)),
+      write: (value) => useUIStore.getState().setGlobalDraftStarters(value),
       autoSave: false,
     },
   }),
-  draftStartersCraftGoalAdded: field({ scope: 'profile', parse: parseBoolean }),
-  draftStartersScheduleTaskAdded: field({ scope: 'profile', parse: parseBoolean }),
 
   fontSize: field({ scope: 'profile', perSurface: true, parse: parseFiniteNumber, ui: uiStore('fontSize', (v) => useUIStore.getState().setFontSize(v)) }),
   uiFontSize: field({ scope: 'profile', perSurface: true, parse: parseIntegerAtLeast(MIN_UI_FONT_SIZE), ui: uiStore('uiFontSize', (v) => useUIStore.getState().setUiFontSize(v)) }),

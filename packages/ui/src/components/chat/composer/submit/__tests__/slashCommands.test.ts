@@ -1,14 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { DEFAULT_GLOBAL_STARTERS } from '@/lib/draftStarters';
 
-import {
-    buildCommandVariables,
-    canRunCommand,
-    findMagicPromptCommand,
-    MAGIC_PROMPT_COMMANDS,
-    parseSlashCommand,
-    planLocalSlashCommand,
-} from '../slashCommands';
+import { parseSlashCommand, planLocalSlashCommand, composerCommandNames } from '../slashCommands';
 
 describe('parseSlashCommand', () => {
     test('reads a bare command', () => {
@@ -46,21 +38,15 @@ describe('parseSlashCommand', () => {
     });
 });
 
-describe('findMagicPromptCommand', () => {
-    test('finds a registered command', () => {
-        expect(findMagicPromptCommand('explore')?.name).toBe('explore');
-    });
+describe('composerCommandNames', () => {
+    test('keeps the Pialo commands beside the catalog ones', () => {
+        const names = composerCommandNames([{ name: 'Review' }, { name: 'skill:brainstorming' }]);
 
-    test('commands handled elsewhere are not prompt-pair commands', () => {
-        // undo/redo/timeline/compact/handoff-review manipulate state or open
-        // UI rather than sending a message.
-        expect(findMagicPromptCommand('undo')).toBeNull();
-        expect(findMagicPromptCommand('timeline')).toBeNull();
-        expect(findMagicPromptCommand('compact')).toBeNull();
-    });
-
-    test('an unknown name finds nothing', () => {
-        expect(findMagicPromptCommand('nope')).toBeNull();
+        for (const local of ['undo', 'redo', 'timeline', 'handoff-review', 'compact', 'fork', 'clone', 'btw']) {
+            expect(names.has(local)).toBe(true);
+        }
+        expect(names.has('review')).toBe(true);
+        expect(names.has('skill:brainstorming')).toBe(true);
     });
 });
 
@@ -99,13 +85,13 @@ describe('planLocalSlashCommand', () => {
         });
     });
 
-    test('prompt commands send attached context instead of disabling command parsing', () => {
-        expect(planLocalSlashCommand('/summary auth', 'normal', true, true)).toEqual({
-            command: { name: 'summary', argument: 'auth' },
+    test('/btw sends attached context instead of disabling command parsing', () => {
+        expect(planLocalSlashCommand('/btw why?', 'normal', true, true)).toEqual({
+            command: { name: 'btw', argument: 'why?' },
             kind: 'prompt',
             attachedContext: 'send',
         });
-        expect(planLocalSlashCommand('/btw why?', 'normal', true, true)?.kind).toBe('prompt');
+        expect(planLocalSlashCommand('/btw why?', 'normal', true, false)).toBeNull();
     });
 
     test('session actions stay on the normal send path for a new-session draft', () => {
@@ -119,72 +105,19 @@ describe('planLocalSlashCommand', () => {
         expect(planLocalSlashCommand('/project-command', 'normal', true, true)).toBeNull();
     });
 
-    test('the retired Goal starter stays outside local command planning and draft defaults', () => {
-        expect(planLocalSlashCommand('/craft-goal an idea', 'normal', true, true)).toBeNull();
-        expect(DEFAULT_GLOBAL_STARTERS.map((starter) => starter.name)).not.toContain('craft-goal');
-    });
-});
-
-describe('canRunCommand', () => {
-    const summary = findMagicPromptCommand('summary')!;
-    const explore = findMagicPromptCommand('explore')!;
-
-    test('summarizing needs an existing conversation', () => {
-        expect(canRunCommand(summary, { hasSession: true, hasDraft: false })).toBe(true);
-        expect(canRunCommand(summary, { hasSession: false, hasDraft: true })).toBe(false);
-    });
-
-    test('most commands also run from a new-session draft', () => {
-        expect(canRunCommand(explore, { hasSession: false, hasDraft: true })).toBe(true);
-        expect(canRunCommand(explore, { hasSession: true, hasDraft: false })).toBe(true);
-    });
-
-    test('nothing runs with neither', () => {
-        expect(canRunCommand(explore, { hasSession: false, hasDraft: false })).toBe(false);
-        expect(canRunCommand(summary, { hasSession: false, hasDraft: false })).toBe(false);
-    });
-});
-
-describe('buildCommandVariables', () => {
-    test('a command without an argument contributes no variables', () => {
-        expect(buildCommandVariables(findMagicPromptCommand('explore')!, ''))
-            .toEqual({ visible: {}, instructions: {} });
-    });
-
-    test('a summary topic reaches both prompts', () => {
-        const variables = buildCommandVariables(findMagicPromptCommand('summary')!, 'auth');
-        expect(variables.visible.topic_line).toBe(' focused on: auth');
-        expect(variables.instructions.topic_block).toContain('auth');
-    });
-
-    test('an absent summary topic leaves both slots blank, not "undefined"', () => {
-        const variables = buildCommandVariables(findMagicPromptCommand('summary')!, '');
-        expect(variables.visible.topic_line).toBe('');
-        expect(variables.instructions.topic_block).toBe('');
-    });
-
-    test('an idea is formatted as its own block', () => {
-        const variables = buildCommandVariables(findMagicPromptCommand('schedule-task')!, 'a CLI');
-        expect(variables.visible.idea_block).toBe('\n\nHere is my initial idea:\na CLI');
-    });
-
-    test('an absent idea leaves the slot blank', () => {
-        expect(buildCommandVariables(findMagicPromptCommand('schedule-task')!, '').visible.idea_block)
-            .toBe('');
-    });
-});
-
-describe('the command table', () => {
-    test('names are unique', () => {
-        const names = MAGIC_PROMPT_COMMANDS.map((command) => command.name);
-        expect(new Set(names).size).toBe(names.length);
-    });
-
-    test('every command names both prompts and a failure toast', () => {
-        for (const command of MAGIC_PROMPT_COMMANDS) {
-            expect(command.visiblePrompt.startsWith('session.')).toBe(true);
-            expect(command.instructionsPrompt.startsWith('session.')).toBe(true);
-            expect(command.errorToastKey.startsWith('chat.chatInput.toast.')).toBe(true);
+    test('the retired prompt commands stay outside local planning', () => {
+        for (const command of [
+            'summary',
+            'workspace-review',
+            'plan-feature',
+            'schedule-task',
+            'catch-up',
+            'debug',
+            'weigh',
+            'explore',
+            'craft-goal',
+        ]) {
+            expect(planLocalSlashCommand(`/${command}`, 'normal', true, true)).toBeNull();
         }
     });
 });

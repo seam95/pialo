@@ -409,12 +409,6 @@
     "draftStarters": {
       "scope": "profile"
     },
-    "draftStartersCraftGoalAdded": {
-      "scope": "profile"
-    },
-    "draftStartersScheduleTaskAdded": {
-      "scope": "profile"
-    },
     "fontSize": {
       "scope": "profile",
       "perSurface": true

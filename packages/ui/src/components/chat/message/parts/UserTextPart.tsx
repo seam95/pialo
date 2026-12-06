@@ -13,7 +13,7 @@ import type { ToolPopupContent } from '../types';
 import { useOpenAttachment } from '../useOpenAttachment';
 import { SimpleMarkdownRenderer } from '../../MarkdownRenderer';
 import { useUIStore } from '@/stores/useUIStore';
-import { selectAvailableSkillsForDirectory, usePiCatalogRevision, type SkillCatalogEntry } from '@/stores/piCatalog';
+import { selectAvailableSkillsForDirectory, selectCommandsForDirectory, usePiCatalogRevision, type SkillCatalogEntry } from '@/stores/piCatalog';
 import { useEffectiveDirectory } from '@/hooks/useEffectiveDirectory';
 import { getDirectoryForFilePath } from '@/lib/path-utils';
 import { hasTextSelectionInside } from '@/lib/textSelection';
@@ -25,6 +25,7 @@ import {
 import { getFileTypeIconHref } from '@/lib/fileTypeIcons';
 import { useOptionalThemeSystem } from '@/contexts/useThemeSystem';
 import { localLinkTargetForAttachment, prepareUserMarkdownContent } from './userTextPartContent';
+import { composerCommandNames } from '../../composer/submit/slashCommands';
 import { stripUiBlockAnswerMarker } from '../../uiBlocks/answer';
 import { extractTerminalContexts } from '@/lib/messages/terminalContext';
 import { readContextPart } from '@/lib/messages/contextParts';
@@ -92,6 +93,10 @@ const UserTextPart: React.FC<UserTextPartProps> = ({
     const isCollapsed = !messageExpanded;
     const textRef = React.useRef<HTMLDivElement>(null);
     const skillByName = React.useMemo(() => new Map(skills.map((skill) => [skill.name, skill])), [skills]);
+    const commandNames = React.useMemo(() => {
+        void catalogRevision;
+        return composerCommandNames(selectCommandsForDirectory(effectiveDirectory ?? undefined));
+    }, [catalogRevision, effectiveDirectory]);
     const themeSystem = useOptionalThemeSystem();
     const themeVariant = themeSystem?.currentTheme.metadata.variant === 'light' ? 'light' : 'dark';
     const allowPopup = Boolean(onShowPopup);
@@ -250,11 +255,12 @@ const UserTextPart: React.FC<UserTextPartProps> = ({
         return prepareUserMarkdownContent({
             textContent,
             skillNames: new Set(skillByName.keys()),
+            commandNames,
             attachments: attachmentLinks,
             fileMentions: fileMentionLinks,
             sessionMentions: { chips: sessionMentionChips, origins: appOwnOrigins() },
         });
-    }, [attachmentLinks, fileMentionLinks, sessionMentionChips, skillByName, textContent]);
+    }, [attachmentLinks, commandNames, fileMentionLinks, sessionMentionChips, skillByName, textContent]);
 
     if (contextPayload) {
         return (

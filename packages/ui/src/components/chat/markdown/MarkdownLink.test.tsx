@@ -24,6 +24,7 @@ globalThis.fetch = async (input) => {
 
 const { MarkdownContent } = await import('../MarkdownRendererImpl');
 const { I18nProvider } = await import('@/lib/i18n');
+const { buildCommandHref } = await import('@/lib/messages/inlineMessageLinks');
 const { useUIStore } = await import('@/stores/useUIStore');
 const host = document.createElement('div');
 document.body.append(host);
@@ -102,6 +103,15 @@ test('desktop file download links save through the runtime files API', async () 
   } finally {
     Reflect.deleteProperty(browser, '__PIALO_RUNTIME_APIS__');
   }
+});
+
+test('a command link renders as inert marked text', async () => {
+  await act(() => root.render(<I18nProvider>
+    <MarkdownContent content={`[/btw](${buildCommandHref('btw')}) explain this`} directory="/repo" mode="static" />
+  </I18nProvider>));
+
+  expect(host.querySelector('a')).toBeNull();
+  expect(host.textContent).toBe('/btw explain this');
 });
 
 test('a malformed anchor fragment does not throw and stays in the page', async () => {

@@ -209,7 +209,7 @@ type BooleanSettingsKey =
   | 'desktopLinuxNativeFrame'
   | 'sidebarKeepWorkInPlace' | 'sidebarShowChatsSection' | 'sidebarShowWorkSection'
   | 'sidebarShowPinnedSection' | 'sidebarDetailedZoneRows' | 'sidebarWorktreeNameByBranch'
-  | 'draftStartersVisible' | 'draftStartersCraftGoalAdded' | 'draftStartersScheduleTaskAdded'
+  | 'draftStartersVisible'
   | 'showReasoningTraces' | 'streamingAutoFollowEnabled' | 'expandReasoningWhileStreaming'
   | 'copyMessagesAsPlainText' | 'autoSaveEnabled' | 'fileEditorWrapLines'
   | 'openLinksInBrowserPanel' | 'agentBrowserSharesLogins'
@@ -667,12 +667,6 @@ export const createSettingsHelpers = (dependencies: SettingsHelpersDependencies)
     }
     if (isBoolean(candidate.draftStartersVisible)) {
       result.draftStartersVisible = candidate.draftStartersVisible;
-    }
-    if (isBoolean(candidate.draftStartersCraftGoalAdded)) {
-      result.draftStartersCraftGoalAdded = candidate.draftStartersCraftGoalAdded;
-    }
-    if (isBoolean(candidate.draftStartersScheduleTaskAdded)) {
-      result.draftStartersScheduleTaskAdded = candidate.draftStartersScheduleTaskAdded;
     }
 
     if (isString(candidate.uiFont) && candidate.uiFont.length > 0) {

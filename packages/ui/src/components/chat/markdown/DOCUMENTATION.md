@@ -14,6 +14,7 @@ This module owns shared Markdown parsing, sanitization, presentation, code highl
 - A chat link to `/api/fs/raw` with `download=true` saves through the active runtime's files API on the desktop, using the same download path as the Files tree. A browser leaves the link to its native download behavior.
 - Scheme parsing avoids constructing a URL for ordinary highlighted identifiers and paths. Malformed href escapes retain their literal spelling.
 - Unsafe or unsupported links remain inert after policy filtering.
+- A `#pialo-command:` link renders as a plain command mark with no anchor, so it never navigates or probes a file path.
 - Author-provided HTML cannot supply application navigation metadata or arbitrary utility classes. Only approved language classes survive on code; surviving inputs are disabled checkboxes. Validated generated links can restore their application URL after hardening changes custom schemes.
 - Media `src` values remain HTTP(S) or relative addresses. Local files use validated source metadata.
 - Direction annotation runs after sanitization removes authored `dir`. Each prose block uses its own words, excluding code and independently resolved nested containers; adjacent raw HTML blocks contribute word boundaries. Uniform lists inherit their items' direction for markers and gutters, while mixed lists retain the surrounding direction.

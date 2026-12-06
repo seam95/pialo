@@ -17,6 +17,7 @@ import { selectCommandsForComposer, selectAvailableSkillsForDirectory } from '@/
 import { useComposerConfigDirectory } from '@/hooks/useComposerConfigDirectory';
 import { readDraftAttachmentNames, rememberDraftAttachmentNames } from '@/lib/draftAttachmentNames';
 import { dismissMention } from '../../composer/language/mentions';
+import { composerCommandNames } from '../../composer/submit/slashCommands';
 import { type ComposerChipTarget, type ComposerLanguageContext } from '../../composer/language/tokenize';
 import { useComposerTextEffect } from '../../composer/state/composerText';
 import { useStableHandler } from './useStableHandler';
@@ -56,7 +57,7 @@ export function useComposerLanguage({
     const availableCommands = selectCommandsForComposer();
 
     const knownSlashNames = React.useMemo(
-        () => new Set(availableCommands.map((command) => command.name.toLowerCase())),
+        () => composerCommandNames(availableCommands),
         [availableCommands],
     );
 

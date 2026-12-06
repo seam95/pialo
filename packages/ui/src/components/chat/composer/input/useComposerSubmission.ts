@@ -25,7 +25,6 @@ import { useSelectionStore } from '@/sync/selection-store';
 import { useInputStore } from '@/sync/input-store';
 import * as sessionActions from '@/sync/session-actions';
 import { useInlineCommentDraftStore, type InlineCommentDraft } from '@/stores/useInlineCommentDraftStore';
-import { loadMagicPrompts } from '@/lib/magicPrompts';
 import { getRuntimeKey } from '@/lib/runtime-switch';
 import { createChatDraftIdentity, type ChatDraftIdentity } from '@/lib/chatDraftPersistence';
 import { useBtwStore } from '@/stores/useBtwStore';
@@ -40,7 +39,7 @@ import { useAuthSessionStore } from '@/lib/runtime-auth-expiry';
 import { trackUnconfirmedSend } from '@/lib/unconfirmedSends';
 import { filterMissingInlineAttachments } from '../../composer/attachments/inlineMentionAttachments';
 import { buildOutgoingMessage } from '../../composer/submit/buildOutgoingMessage';
-import { buildCommandVariables, canRunCommand, findMagicPromptCommand, planLocalSlashCommand } from '../../composer/submit/slashCommands';
+import { planLocalSlashCommand } from '../../composer/submit/slashCommands';
 import { buildChatInputHistorySubmissions } from '../../inputHistory';
 import type { ChatInputProps, SubmitOptions } from './chatInputProps';
 import { runComposerActionCommand } from './runComposerActionCommand';
@@ -140,13 +139,6 @@ export function useComposerSubmission({
         const effortRevision = providerIdToSend && modelIdToSend
             ? readEffortRevision(providerIdToSend, modelIdToSend)
             : undefined;
-        const magicPromptDirectory = isBtwActive
-            ? btwDirectory ?? currentSessionDirectoryForSync ?? currentDirectory
-            : capturedTarget || !capturedDraftSnapshot
-                ? capturedTarget?.directory ?? currentDirectory
-                : capturedDraftSnapshot.target === 'chat'
-                    ? null
-                    : capturedDraftSnapshot.bootstrapPendingDirectory ?? capturedDraftSnapshot.directoryOverride ?? currentDirectory;
         const inputSnapshot = options?.presetText != null
             ? {
                 message: options.presetText,
@@ -164,16 +156,6 @@ export function useComposerSubmission({
         let commandPlan = !queuedOnly && inputSnapshot.hasContent
             ? planLocalSlashCommand(inputSnapshot.message, inputMode, hasDrafts, Boolean(currentSessionId))
             : null;
-        if (commandPlan?.kind === 'prompt') {
-            const magicCommand = findMagicPromptCommand(commandPlan.command.name);
-            const commandIsAvailable = commandPlan.command.name === 'btw'
-                ? Boolean(currentSessionId)
-                : magicCommand !== null && canRunCommand(magicCommand, {
-                    hasSession: Boolean(currentSessionId),
-                    hasDraft: newSessionDraftOpen,
-                });
-            if (!commandIsAvailable) commandPlan = null;
-        }
         if (commandPlan?.command.name === 'handoff-review' && (isMobile)) commandPlan = null;
 
         if (commandPlan?.kind === 'prompt' && commandPlan.command.name === 'btw' && currentSessionId) {
@@ -444,38 +426,6 @@ export function useComposerSubmission({
 
         if (isMobile) {
             composerRef.current?.blur();
-        }
-
-        if (commandPlan?.kind === 'prompt') {
-            const { name: commandName, argument } = commandPlan.command;
-
-            const command = findMagicPromptCommand(commandName);
-            if (command) {
-                const variables = buildCommandVariables(command, argument);
-                try {
-                    await sessionActions.waitForConnectionOrThrow();
-                    const prompts = await loadMagicPrompts(magicPromptDirectory);
-                    const visibleText = prompts.render(command.visiblePrompt, variables.visible);
-                    const instructionsText = prompts.render(command.instructionsPrompt, variables.instructions);
-                    scrollToBottom?.();
-                    await sendMessage(
-                        visibleText,
-                        providerIdToSend,
-                        modelIdToSend,
-                        sendableAttachments,
-                        [...additionalParts, { text: instructionsText, synthetic: true }],
-                        variantToSend,
-                        inputMode,
-                        sendMessageOptions,
-                    );
-                    if (currentSessionId) actionsNote?.commit(currentSessionId);
-                } catch (error) {
-                    restoreConsumedInput();
-                    toast.error(getSubmitErrorMessage(error, t(command.errorToastKey)));
-                }
-                unconfirmedSend?.settle();
-                return;
-            }
         }
 
         const expandOutgoingSnippets = async () => {};

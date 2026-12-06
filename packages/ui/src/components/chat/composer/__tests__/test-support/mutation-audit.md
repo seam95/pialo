@@ -63,7 +63,7 @@ Counts are executed cases, including parameterized cases. Each experiment ran on
 | `submit/__tests__/buildOutgoingMessage.test.ts` | 46 | 44 | 0 | 2 |
 | `submit/__tests__/forkCommand.test.ts` | 5 | 5 | 0 | 0 |
 | `submit/__tests__/guestCommands.test.ts` | 3 | 3 | 0 | 0 |
-| `submit/__tests__/slashCommands.test.ts` | 25 | 25 | 0 | 0 |
+| `submit/__tests__/slashCommands.test.ts` | 11 | 11 | 0 | 0 |
 | `ui/ComposerActionButtons.test.tsx` | 11 | 11 | 0 | 0 |
 | `ui/DraftTargetSelectors.test.tsx` | 3 | 3 | 0 | 0 |
 | `ui/LargeTextPasteChoice.test.tsx` | 7 | 7 | 0 | 0 |
@@ -1017,31 +1017,19 @@ Counts are executed cases, including parameterized cases. Each experiment ran on
 
 ## submit/__tests__/slashCommands.test.ts
 
-- `submit/__tests__/slashCommands.test.ts:13` parseSlashCommand > reads a bare command: `submit/slashCommands.ts`. Kept unchanged; red after `0` to `1`.
-- `submit/__tests__/slashCommands.test.ts:17` parseSlashCommand > reads a command with an argument: `submit/slashCommands.ts`. Kept unchanged; red after `0` to `1`.
-- `submit/__tests__/slashCommands.test.ts:22` parseSlashCommand > leading whitespace is tolerated: `submit/slashCommands.ts`. Kept unchanged; red after `0` to `1`.
-- `submit/__tests__/slashCommands.test.ts:26` parseSlashCommand > the name is lowercased but the argument keeps its casing: `submit/slashCommands.ts`. Kept unchanged; red after `0` to `1`.
-- `submit/__tests__/slashCommands.test.ts:31` parseSlashCommand > a multi-line argument is preserved: `submit/slashCommands.ts`. Kept unchanged; red after `0` to `1`.
-- `submit/__tests__/slashCommands.test.ts:36` parseSlashCommand > ordinary prose is not a command: `submit/slashCommands.ts`. Kept unchanged; red after `null` to `[]`.
-- `submit/__tests__/slashCommands.test.ts:42` parseSlashCommand > a bare slash is not a command: `submit/slashCommands.ts`. Kept unchanged; red after `null` to `[]`.
-- `submit/__tests__/slashCommands.test.ts:49` findMagicPromptCommand > finds a registered command: `submit/slashCommands.ts`. Kept unchanged; red after `'explore'` to `''`.
-- `submit/__tests__/slashCommands.test.ts:53` findMagicPromptCommand > commands handled elsewhere are not prompt-pair commands: `submit/slashCommands.ts`. Kept unchanged; red after `COMMANDS_BY_NAME.get(name) ?? null` to `COMMANDS_BY_NAME.get(name) ?? MAGIC_PROMPT_COMMANDS[0]`.
-- `submit/__tests__/slashCommands.test.ts:61` findMagicPromptCommand > an unknown name finds nothing: `submit/slashCommands.ts`. Kept unchanged; red after `COMMANDS_BY_NAME.get(name) ?? null` to `COMMANDS_BY_NAME.get(name) ?? MAGIC_PROMPT_COMMANDS[0]`.
-- `submit/__tests__/slashCommands.test.ts:67` planLocalSlashCommand > /fork is a session action that keeps its text as the argument: `submit/slashCommands.ts`. Kept unchanged; red after `null` to `[]`.
-- `submit/__tests__/slashCommands.test.ts:76` planLocalSlashCommand > an action command retains an attached inline comment: `submit/slashCommands.ts`. Kept unchanged; red after `'action'` to `''`.
-- `submit/__tests__/slashCommands.test.ts:84` planLocalSlashCommand > prompt commands send attached context instead of disabling command parsing: `submit/slashCommands.ts`. Kept unchanged; red after ` \|\| ` to ` && `.
-- `submit/__tests__/slashCommands.test.ts:93` planLocalSlashCommand > session actions stay on the normal send path for a new-session draft: `submit/slashCommands.ts`. Kept unchanged; red after `null` to `[]`.
-- `submit/__tests__/slashCommands.test.ts:99` planLocalSlashCommand > shell mode and server-owned commands stay outside local planning: `submit/slashCommands.ts`. Kept unchanged; red after `COMMANDS_BY_NAME.get(name) ?? null` to `COMMANDS_BY_NAME.get(name) ?? MAGIC_PROMPT_COMMANDS[0]`.
-- `submit/__tests__/slashCommands.test.ts:109` canRunCommand > summarizing needs an existing conversation: `submit/slashCommands.ts`. Kept unchanged; red after `name: 'workspace-review',` to `name: 'summary',`.
-- `submit/__tests__/slashCommands.test.ts:114` canRunCommand > most commands also run from a new-session draft: `submit/slashCommands.ts`. Kept unchanged; red after `: state.hasSession \|\| state.hasDraft;` to `: !(state.hasSession \|\| state.hasDraft);`.
-- `submit/__tests__/slashCommands.test.ts:119` canRunCommand > nothing runs with neither: `submit/slashCommands.ts`. Kept unchanged; red after `: state.hasSession \|\| state.hasDraft;` to `: !(state.hasSession \|\| state.hasDraft);`.
-- `submit/__tests__/slashCommands.test.ts:126` buildCommandVariables > a command without an argument contributes no variables: `submit/slashCommands.ts`. Kept unchanged; red after `visible: built.visible ?? {},` to `visible: built.visible ?? { argument },`.
-- `submit/__tests__/slashCommands.test.ts:131` buildCommandVariables > a summary topic reaches both prompts: `submit/slashCommands.ts`. Kept unchanged; red after `name: 'workspace-review',` to `name: 'summary',`.
-- `submit/__tests__/slashCommands.test.ts:137` buildCommandVariables > an absent summary topic leaves both slots blank, not "undefined": `submit/slashCommands.ts`. Kept unchanged; red after `name: 'workspace-review',` to `name: 'summary',`.
-- `submit/__tests__/slashCommands.test.ts:143` buildCommandVariables > an idea is formatted as its own block: `submit/slashCommands.ts`. Kept unchanged; red after `idea` to `!(idea)`.
-- `submit/__tests__/slashCommands.test.ts:148` buildCommandVariables > an absent idea leaves the slot blank: `submit/slashCommands.ts`. Kept unchanged; red after `idea` to `!(idea)`.
-- `submit/__tests__/slashCommands.test.ts:155` the command table > names are unique: `submit/slashCommands.ts`. Kept unchanged; red after `name: 'workspace-review',` to `name: 'summary',`.
-- `submit/__tests__/slashCommands.test.ts:160` the command table > every command names both prompts and a failure toast: `submit/slashCommands.ts`. Kept unchanged; red after `'session.plan.visible'` to `''`.
+The prompt command cases retired with those commands; the cases below keep their behavior under new line numbers.
+
+- `submit/__tests__/slashCommands.test.ts:6` parseSlashCommand > reads a bare command: `submit/slashCommands.ts`. Kept unchanged; red after `0` to `1`.
+- `submit/__tests__/slashCommands.test.ts:10` parseSlashCommand > reads a command with an argument: `submit/slashCommands.ts`. Kept unchanged; red after `0` to `1`.
+- `submit/__tests__/slashCommands.test.ts:15` parseSlashCommand > leading whitespace is tolerated: `submit/slashCommands.ts`. Kept unchanged; red after `0` to `1`.
+- `submit/__tests__/slashCommands.test.ts:19` parseSlashCommand > the name is lowercased but the argument keeps its casing: `submit/slashCommands.ts`. Kept unchanged; red after `0` to `1`.
+- `submit/__tests__/slashCommands.test.ts:24` parseSlashCommand > a multi-line argument is preserved: `submit/slashCommands.ts`. Kept unchanged; red after `0` to `1`.
+- `submit/__tests__/slashCommands.test.ts:29` parseSlashCommand > ordinary prose is not a command: `submit/slashCommands.ts`. Kept unchanged; red after `null` to `[]`.
+- `submit/__tests__/slashCommands.test.ts:35` parseSlashCommand > a bare slash is not a command: `submit/slashCommands.ts`. Kept unchanged; red after `null` to `[]`.
+- `submit/__tests__/slashCommands.test.ts:42` planLocalSlashCommand > /fork is a session action that keeps its text as the argument: `submit/slashCommands.ts`. Kept unchanged; red after `null` to `[]`.
+- `submit/__tests__/slashCommands.test.ts:68` planLocalSlashCommand > an action command retains an attached inline comment: `submit/slashCommands.ts`. Kept unchanged; red after `'action'` to `''`.
+- `submit/__tests__/slashCommands.test.ts:84` planLocalSlashCommand > session actions stay on the normal send path for a new-session draft: `submit/slashCommands.ts`. Kept unchanged; red after `null` to `[]`.
+- `submit/__tests__/slashCommands.test.ts:90` planLocalSlashCommand > shell mode and server-owned commands stay outside local planning: `submit/slashCommands.ts`. Kept unchanged; red after `inputMode !== 'normal'` to `inputMode === 'normal'`.
 
 ## ui/ComposerActionButtons.test.tsx
 

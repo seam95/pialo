@@ -181,6 +181,9 @@ The folder has 42 non-test modules at its root and 29 under `toolRow/`.
 - User text links `$name`, its IME spellings and `/skill:name` against the
   current directory's skill catalog. Fenced and inline code stay text, and an
   unknown name or an ordinary path keeps its prose form.
+- The first word of a user message is marked as a command when it is a known
+  slash command. Only the leading word counts, so a path or a later `/word`
+  stays prose, and the mark is plain text with no link target.
 - A vertical block's content starts at the same inset from the connector line
   in every block. Content adds no inline padding of its own.
 - Code text uses the mono role and prose uses the sans meta role across blocks.

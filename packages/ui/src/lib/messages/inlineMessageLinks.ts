@@ -1,4 +1,5 @@
 const SKILL_LINK_PREFIX = '#pialo-skill:';
+const COMMAND_LINK_PREFIX = '#pialo-command:';
 const ATTACHMENT_LINK_PREFIX = '#pialo-attachment:';
 const OPENABLE_ATTACHMENT_LINK_PREFIX = '#pialo-attachment-open:';
 
@@ -17,6 +18,9 @@ export const INTERACTIVE_REFERENCE_CHIP_CLASS = `${INLINE_REFERENCE_CHIP_CLASS} 
 
 export const SKILL_CHIP_ICON_HREF = '#tr-book-open';
 
+export const COMMAND_TOKEN_CLASS =
+    'rounded-[4px] bg-[color-mix(in_srgb,var(--primary)_14%,transparent)] text-[var(--primary)]';
+
 export type AttachmentCitationLink = {
     filename: string;
     iconId: string;
@@ -24,6 +28,17 @@ export type AttachmentCitationLink = {
 };
 
 export const buildSkillHref = (name: string): string => `${SKILL_LINK_PREFIX}${encodeURIComponent(name)}`;
+
+export const buildCommandHref = (name: string): string => `${COMMAND_LINK_PREFIX}${encodeURIComponent(name)}`;
+
+export const parseCommandHref = (href: string | null | undefined): string | null => {
+    if (!href?.startsWith(COMMAND_LINK_PREFIX)) return null;
+    try {
+        return decodeURIComponent(href.slice(COMMAND_LINK_PREFIX.length));
+    } catch {
+        return null;
+    }
+};
 
 
 export const parseSkillHref = (href: string | null | undefined): string | null => {

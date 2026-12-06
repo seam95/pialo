@@ -15,8 +15,7 @@ import { cn } from '@/lib/utils';
 import type { PinnableItem, PinnableSection, ResolvedStarter } from './useDraftStarters';
 
 
-const PICKER_SECTIONS: { key: PinnableSection; headingKey: 'chat.draftStarters.sectionBuiltIn' | 'chat.draftStarters.sectionCommands' | 'chat.draftStarters.sectionSkills' }[] = [
-    { key: 'built-in', headingKey: 'chat.draftStarters.sectionBuiltIn' },
+const PICKER_SECTIONS: { key: PinnableSection; headingKey: 'chat.draftStarters.sectionCommands' | 'chat.draftStarters.sectionSkills' }[] = [
     { key: 'command', headingKey: 'chat.draftStarters.sectionCommands' },
     { key: 'skill', headingKey: 'chat.draftStarters.sectionSkills' },
 ];

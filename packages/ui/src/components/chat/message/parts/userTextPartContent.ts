@@ -15,6 +15,7 @@ import { markdownMath, remarkLiteralText } from '../../markdown/streamdownPlugin
 import {
     CHIP_TRAILING_PUNCTUATION,
     buildAttachmentHref,
+    buildCommandHref,
     buildSkillHref,
     type AttachmentCitationLink,
 } from '@/lib/messages/inlineMessageLinks';
@@ -203,15 +204,31 @@ export const localLinkTargetForAttachment = (
     return undefined;
 };
 
+const LEADING_COMMAND_PATTERN = /^(\s*)\/([A-Za-z0-9][A-Za-z0-9_-]*)(?=\s|$)/;
+
+const NO_COMMANDS: ReadonlySet<string> = new Set();
+
+const withLeadingCommandLink = (text: string, commandNames: ReadonlySet<string>): string => {
+    const match = LEADING_COMMAND_PATTERN.exec(text);
+    if (!match) return text;
+    const name = match[2].toLowerCase();
+    if (!commandNames.has(name)) return text;
+    const start = match[1].length;
+    const end = start + 1 + match[2].length;
+    return `${text.slice(0, start)}[${text.slice(start, end)}](${buildCommandHref(name)})${text.slice(end)}`;
+};
+
 export const prepareUserMarkdownContent = ({
     textContent,
     skillNames,
+    commandNames = NO_COMMANDS,
     attachments = [],
     fileMentions,
     sessionMentions,
 }: {
     textContent: string;
     skillNames: ReadonlySet<string>;
+    commandNames?: ReadonlySet<string>;
     attachments?: ReadonlyArray<AttachmentCitationLink & { localLinkTarget?: 'inline-image' | string }>;
     fileMentions?: { entries: readonly PromptFileMention[]; links: ReadonlyMap<string, AttachmentCitationLink> };
     sessionMentions?: { chips: SessionMentionChips; origins: readonly string[] };
@@ -219,7 +236,7 @@ export const prepareUserMarkdownContent = ({
     const loneListMarker = LONE_LIST_MARKER_PATTERN.exec(textContent);
     if (loneListMarker) return `\\${loneListMarker[1]}`;
 
-    const escaped = escapeBackslashesBeforePunctuation(textContent);
+    const escaped = withLeadingCommandLink(escapeBackslashesBeforePunctuation(textContent), commandNames);
     const withSessions = mapNonFencedSegments(escaped, (segment) => withSessionMentionLinks(segment, sessionMentions));
     let content = withAttachmentCitations(withSessions, attachments, fileMentions);
 

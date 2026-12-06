@@ -1,4 +1,6 @@
 
+import { COMMAND_TOKEN_CLASS } from '@/lib/messages/inlineMessageLinks';
+
 type HighlightStyle =
     | 'marker'
     | 'code'
@@ -62,7 +64,7 @@ const STYLE_PRIORITY: Record<AnyStyle, number> = {
 
 const STYLE_CLASS: Record<AnyStyle, string> = {
     mentionFile: 'text-[var(--status-info)]',
-    mentionCommand: 'text-[var(--primary)]',
+    mentionCommand: COMMAND_TOKEN_CLASS,
     mentionSnippet: 'text-[var(--status-warning)]',
     code: 'rounded-[6px] bg-[var(--surface-muted)]',
     codeFence: 'bg-[var(--surface-subtle)]',

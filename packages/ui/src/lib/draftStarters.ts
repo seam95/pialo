@@ -1,5 +1,4 @@
 import type { IconName } from "@/components/icon/icons";
-import type { I18nKey } from "@/lib/i18n";
 
 export type DraftStarterType = 'command' | 'skill';
 
@@ -7,33 +6,6 @@ export type DraftStarterRef = {
     type: DraftStarterType;
     name: string;
 };
-
-type BuiltInStarter = {
-    name: string;
-    icon: IconName;
-    labelKey: I18nKey;
-    command: string;
-};
-
-export const BUILTIN_STARTERS: readonly BuiltInStarter[] = [
-    { name: 'explore', icon: 'compass-3', labelKey: 'chat.draftPresets.explore.label', command: '/explore' },
-    { name: 'debug', icon: 'bug', labelKey: 'chat.draftPresets.debug.label', command: '/debug' },
-    { name: 'review', icon: 'search-eye', labelKey: 'chat.draftPresets.review.label', command: '/workspace-review' },
-    { name: 'plan-feature', icon: 'survey', labelKey: 'chat.draftPresets.plan.label', command: '/plan-feature' },
-    { name: 'catch-up', icon: 'history', labelKey: 'chat.draftPresets.catchup.label', command: '/catch-up' },
-    { name: 'weigh', icon: 'scales-3', labelKey: 'chat.draftPresets.weigh.label', command: '/weigh' },
-    { name: 'schedule-task', icon: 'calendar-schedule', labelKey: 'chat.draftPresets.scheduleTask.label', command: '/schedule-task' },
-    { name: 'new-extension', icon: 'puzzle', labelKey: 'chat.draftPresets.newExtension.label', command: '/new-extension' },
-];
-
-const BUILTIN_BY_NAME = new Map<string, BuiltInStarter>(BUILTIN_STARTERS.map((s) => [s.name, s]));
-
-export const getBuiltInStarter = (name: string): BuiltInStarter | undefined => BUILTIN_BY_NAME.get(name);
-
-export const DEFAULT_GLOBAL_STARTERS: readonly DraftStarterRef[] = BUILTIN_STARTERS.map((s) => ({
-    type: 'command' as const,
-    name: s.name,
-}));
 
 export const COMMAND_FALLBACK_ICON: IconName = 'terminal-box';
 export const SKILL_FALLBACK_ICON: IconName = 'book-open';

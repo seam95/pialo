@@ -1,8 +1,8 @@
 import React from 'react';
 import { arrayMove } from '@dnd-kit/sortable';
-import { useI18n } from '@/lib/i18n';
 import { useUIStore } from '@/stores/useUIStore';
-import { isCommandOfferedInComposer, selectCommandsForComposer, selectAvailableSkillsForDirectory } from '@/stores/piCatalog';
+import { isCommandOfferedInComposer, selectCommandsForComposer, selectAvailableSkillsForDirectory, selectCatalogLoadedForDirectory, usePiCatalogRevision } from '@/stores/piCatalog';
+import { loadPiCatalog } from '@/hooks/usePiCatalog';
 import { useEffectiveDirectory } from '@/hooks/useEffectiveDirectory';
 import { useComposerConfigDirectory } from '@/hooks/useComposerConfigDirectory';
 import { useProjectsStore } from '@/stores/useProjectsStore';
@@ -10,11 +10,8 @@ import { updateDesktopSettings } from '@/lib/persistence';
 import { getProjectDraftStarters, saveProjectDraftStarters, updateSharedProjectSetup, type ProjectDraftStarter } from '@/lib/pialoConfig';
 import type { IconName } from '@/components/icon/icons';
 import {
-    BUILTIN_STARTERS,
-    DEFAULT_GLOBAL_STARTERS,
     COMMAND_FALLBACK_ICON,
     SKILL_FALLBACK_ICON,
-    getBuiltInStarter,
     normalizeStarterLabel,
     sameStarter,
     starterKey,
@@ -34,7 +31,7 @@ export type ResolvedStarter = {
     shared: boolean;
 };
 
-export type PinnableSection = 'built-in' | 'command' | 'skill';
+export type PinnableSection = 'command' | 'skill';
 
 export type PinnableItem = {
     type: DraftStarterType;
@@ -47,6 +44,8 @@ export type PinnableItem = {
 
 const chipId = (group: StarterGroup, ref: DraftStarterRef): string => `${group}:${starterKey(ref)}`;
 const EMPTY_SKILLS: [] = [];
+const EMPTY_COMMANDS: [] = [];
+const EMPTY_STARTERS: DraftStarterRef[] = [];
 
 export type UseDraftStartersResult = {
     global: ResolvedStarter[];
@@ -62,16 +61,29 @@ export type UseDraftStartersResult = {
 };
 
 export function useDraftStarters(): UseDraftStartersResult {
-    const { t } = useI18n();
     const globalRaw = useUIStore((s) => s.globalDraftStarters);
     const target = useComposerConfigDirectory(useEffectiveDirectory());
-    const commands = selectCommandsForComposer();
-    const skills = target?.status === 'pending' ? EMPTY_SKILLS : selectAvailableSkillsForDirectory();
+    const catalogRevision = usePiCatalogRevision();
+    const commands = React.useMemo(
+        () => (target?.status === 'pending'
+            ? EMPTY_COMMANDS
+            : selectCommandsForComposer(undefined, target)),
+        [catalogRevision, target],
+    );
+    const skills = React.useMemo(
+        () => (target?.status === 'pending'
+            ? EMPTY_SKILLS
+            : selectAvailableSkillsForDirectory(target?.status === 'resolved' ? target.directory : undefined)),
+        [catalogRevision, target],
+    );
     const activeProjectId = useProjectsStore((s) => s.activeProjectId);
     const projects = useProjectsStore((s) => s.projects);
 
-    // Pi 不提供可预加载的命令或技能清单，保留空实现供调用方复用。
-    const ensureLoaded = React.useCallback(() => {}, []);
+    const ensureLoaded = React.useCallback(() => {
+        if (target?.status !== 'resolved' || !target.directory) return;
+        if (selectCatalogLoadedForDirectory(target.directory)) return;
+        void loadPiCatalog(target.directory).catch(() => undefined);
+    }, [target]);
 
     const projectRef = React.useMemo(() => {
         if (!activeProjectId) return null;
@@ -102,25 +114,18 @@ export function useDraftStarters(): UseDraftStartersResult {
     const commandNames = React.useMemo(() => new Set(commands.map((c) => c.name)), [commands]);
     const skillNames = React.useMemo(() => new Set(skills.map((s) => s.name)), [skills]);
 
-    const offersNewExtension = commandNames.has('new-extension');
-
     const resolve = React.useCallback((ref: DraftStarterRef, group: StarterGroup, shared = false): ResolvedStarter | null => {
-        if (ref.type === 'command' && ref.name === 'new-extension' && !offersNewExtension) return null;
         const plain: DraftStarterRef = { type: ref.type, name: ref.name };
         if (ref.type === 'command') {
-            const builtin = getBuiltInStarter(ref.name);
-            if (builtin) {
-                return { id: chipId(group, plain), ref: plain, group, label: t(builtin.labelKey), icon: builtin.icon, submitText: builtin.command, shared };
-            }
             if (!commandNames.has(ref.name)) return null;
             return { id: chipId(group, plain), ref: plain, group, label: normalizeStarterLabel(ref.name), icon: COMMAND_FALLBACK_ICON, submitText: `/${ref.name}`, shared };
         }
         if (!skillNames.has(ref.name)) return null;
         return { id: chipId(group, plain), ref: plain, group, label: normalizeStarterLabel(ref.name), icon: SKILL_FALLBACK_ICON, submitText: `$${ref.name}`, shared };
-    }, [t, commandNames, skillNames, offersNewExtension]);
+    }, [commandNames, skillNames]);
 
     const globalRefs = React.useMemo<readonly DraftStarterRef[]>(
-        () => globalRaw ?? DEFAULT_GLOBAL_STARTERS,
+        () => globalRaw ?? EMPTY_STARTERS,
         [globalRaw],
     );
 
@@ -142,26 +147,20 @@ export function useDraftStarters(): UseDraftStartersResult {
 
     const pinnable = React.useMemo<PinnableItem[]>(() => {
         const items: PinnableItem[] = [];
-        for (const b of BUILTIN_STARTERS) {
-            if (b.name === 'new-extension' && !offersNewExtension) continue;
-            items.push({ type: 'command', name: b.name, label: t(b.labelKey), icon: b.icon, section: 'built-in', scope: 'user' });
-        }
         for (const c of commands) {
-            if (c.isBuiltIn || c.source === 'skill' || getBuiltInStarter(c.name) || !isCommandOfferedInComposer(c)) continue;
+            if (c.isBuiltIn || c.source === 'skill' || !isCommandOfferedInComposer(c)) continue;
             items.push({ type: 'command', name: c.name, label: normalizeStarterLabel(c.name), icon: COMMAND_FALLBACK_ICON, section: 'command', scope: c.scope === 'project' ? 'project' : 'user' });
         }
         for (const sk of skills) {
             items.push({ type: 'skill', name: sk.name, label: normalizeStarterLabel(sk.name), icon: SKILL_FALLBACK_ICON, section: 'skill', scope: sk.scope === 'project' ? 'project' : 'user' });
         }
         return items.filter((item) => !pinnedKeys.has(`${item.type}:${item.name}`));
-    }, [t, commands, skills, pinnedKeys, offersNewExtension]);
+    }, [commands, skills, pinnedKeys]);
 
     const persistGlobal = React.useCallback((next: DraftStarterRef[]) => {
         useUIStore.getState().setGlobalDraftStarters(next);
         void updateDesktopSettings({
             draftStarters: next,
-            draftStartersCraftGoalAdded: true,
-            draftStartersScheduleTaskAdded: true,
         });
     }, []);
 
@@ -179,7 +178,7 @@ export function useDraftStarters(): UseDraftStartersResult {
             if (!projectRef || projectStarters.some((r) => sameStarter(r, ref))) return;
             persistProject([...personalProjectStarters, ref]);
         } else {
-            const base = globalRaw ?? DEFAULT_GLOBAL_STARTERS;
+            const base = globalRaw ?? EMPTY_STARTERS;
             if (base.some((r) => sameStarter(r, ref))) return;
             persistGlobal([...base, ref]);
         }
@@ -190,7 +189,7 @@ export function useDraftStarters(): UseDraftStartersResult {
             if (!personalProjectStarters.some((r) => sameStarter(r, ref))) return;
             persistProject(personalProjectStarters.filter((r) => !sameStarter(r, ref)));
         } else {
-            const base = globalRaw ?? DEFAULT_GLOBAL_STARTERS;
+            const base = globalRaw ?? EMPTY_STARTERS;
             persistGlobal(base.filter((r) => !sameStarter(r, ref)));
         }
     }, [personalProjectStarters, globalRaw, persistProject, persistGlobal]);
@@ -223,7 +222,7 @@ export function useDraftStarters(): UseDraftStartersResult {
     }, [personalProjectStarters, projectRef, projectStarters, reloadProjectStarters]);
 
     const reorder = React.useCallback((group: StarterGroup, fromId: string, toId: string) => {
-        const base = group === 'project' ? personalProjectStarters : (globalRaw ?? DEFAULT_GLOBAL_STARTERS);
+        const base = group === 'project' ? personalProjectStarters : (globalRaw ?? EMPTY_STARTERS);
         const from = base.findIndex((r) => chipId(group, r) === fromId);
         const to = base.findIndex((r) => chipId(group, r) === toId);
         if (from < 0 || to < 0 || from === to) return;
