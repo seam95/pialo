@@ -297,10 +297,9 @@ The panel is read-only. It shows the list the model last sent through
 session has items (capped with `ScrollableOverlay` so long plans do not push
 other sections off-screen). A row in progress shows its `activeForm`, its
 tooltip shows the matching `content`, and it carries `aria-current="step"`.
-The body opens with a meter filled by completed over total, the header repeats
-that count, and a completed row is struck through. The collapsed body names the
-item in progress. No add field, remove control, group heading or summary is
-rendered.
+The header carries the completed count over the total, and a completed row is
+struck through. The collapsed body names the item in progress. No meter, add
+field, remove control, group heading or summary is rendered.
 
 The row in progress takes an info tint and a 2px info edge, so the step being
 worked on reads apart from the completed rows at rest. It keeps the row height

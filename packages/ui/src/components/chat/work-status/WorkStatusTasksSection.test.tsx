@@ -141,7 +141,7 @@ describe('WorkStatusTasksSection', () => {
     expect(text).not.toContain('Loose');
   });
 
-  test('the item in progress is marked as the current step and fills the meter by completed over total', async () => {
+  test('the item in progress is marked as the current step', async () => {
     responses.push({ snapshot: openList() });
     await setExpanded(true);
     await render();
@@ -149,10 +149,6 @@ describe('WorkStatusTasksSection', () => {
     const current = harness.host.querySelectorAll('[aria-current="step"]');
     expect(current).toHaveLength(1);
     expect(current[0]?.textContent).toContain('Writing parser');
-
-    const fills = harness.host.querySelectorAll<HTMLElement>('[style*="width"]');
-    expect(fills).toHaveLength(1);
-    expect(Number.parseFloat(fills[0].style.width)).toBeCloseTo(100 / 3, 3);
   });
 
   test('completed items are struck through', async () => {

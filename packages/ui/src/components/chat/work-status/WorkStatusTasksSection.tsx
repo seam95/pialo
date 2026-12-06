@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils';
 import { useSessionTodosEntry, useSessionTodosStore } from '@/stores/useSessionTodosStore';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 
-import { WorkStatusCollapsibleSection, WorkStatusMeter, WorkStatusRow } from './WorkStatusPrimitives';
+import { WorkStatusCollapsibleSection, WorkStatusRow } from './WorkStatusPrimitives';
 import { useReportWorkStatusPresence } from './presenceContext';
 import { WorkStatusTouchContext } from './touchContext';
 
@@ -77,7 +77,6 @@ export const WorkStatusTasksSection: React.FC<Props> = ({ sessionId, directory }
       summary={total > 0 ? <span aria-label={t('chat.workStatus.tasks.progress', { done, total })}>{done}/{total}</span> : undefined}
       collapsedContent={collapsedContent}
     >
-      {total > 0 ? <WorkStatusMeter percent={(done / total) * 100} color="var(--status-success)" /> : null}
       <ScrollableOverlay outerClassName={touch ? 'max-h-[22rem]' : 'max-h-[14rem]'} disableHorizontal>
         <div className="space-y-0.5">
           {entry.status === 'error' ? (
