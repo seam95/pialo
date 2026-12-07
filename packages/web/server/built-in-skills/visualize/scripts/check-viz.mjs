@@ -10,7 +10,6 @@ const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const VIZ_ASSETS_VERSION = '1.0.0';
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const BRIDGE_MARKER = 'standalone-host-bridge';
-const FALLBACK_BRIDGE = 'globalThis.pialo = Object.freeze({ standalone: true });';
 const USAGE = [
   'check-viz --check <fragment.html> [--chart-state <config.json>]',
   'check-viz --export <fragment.html> <out.html>',
@@ -28,8 +27,7 @@ const IMAGE_MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/
 const SCRIPT_BLOCK = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
 const MODULE_ATTRIBUTE = /\btype\s*=\s*["']?module\b/i;
 const JSON_ATTRIBUTE = /\btype\s*=\s*["']?application\/json\b/i;
-const VIZ_STATIC_IMPORT = /\b(?:import|export)\s+(?:[^"'`]*?\bfrom\s*)?["'](@pialo\/viz\/[a-z0-9-]+(?:\/[a-z0-9-]+)*)["']/g;
-const VIZ_DYNAMIC_IMPORT = /\bimport\s*\(\s*["'](@pialo\/viz\/[a-z0-9-]+(?:\/[a-z0-9-]+)*)["']\s*\)/g;
+const VIZ_SPECIFIER = /^@pialo\/viz\/[a-z0-9-]+(?:\/[a-z0-9-]+)*$/;
 const SUPPORTED_VIZ_MODULES = new Set([
   '@pialo/viz/charts',
   '@pialo/viz/widgets/flame-chart',
@@ -51,7 +49,7 @@ const fail = (message) => {
   process.exit(1);
 };
 
-const bytesOf = (file) => {
+const bytesOf = (file, kind = 'visualization') => {
   let stats;
   try {
     stats = fs.lstatSync(file);
@@ -61,7 +59,7 @@ const bytesOf = (file) => {
   if (stats.isSymbolicLink()) fail(`${file} is a symbolic link`);
   if (!stats.isFile()) fail(`${file} is not a regular file`);
   const bytes = fs.readFileSync(file);
-  if (bytes.length > MAX_BYTES) fail(`${file} is ${bytes.length} bytes; a visualization is limited to ${MAX_BYTES} bytes`);
+  if (bytes.length > MAX_BYTES) fail(`${file} is ${bytes.length} bytes; a ${kind} is limited to ${MAX_BYTES} bytes`);
   return bytes;
 };
 
@@ -120,24 +118,162 @@ const scriptBlocks = (html) => [...html.matchAll(SCRIPT_BLOCK)].map((match) => (
   code: match[2] ?? '',
 }));
 
-const stripJsComments = (code) => code
-  .replace(/\/\*[\s\S]*?\*\//g, '')
-  .replace(/(^|[^:"'`\\])\/\/[^\n]*/g, '$1');
+const withoutCommentsOutsideScripts = (html) => {
+  let output = '';
+  let cursor = 0;
+  while (cursor < html.length) {
+    const comment = html.indexOf('<!--', cursor);
+    const script = html.indexOf('<script', cursor);
+    if (comment === -1 && script === -1) {
+      output += html.slice(cursor);
+      break;
+    }
+    if (comment !== -1 && (script === -1 || comment < script)) {
+      output += html.slice(cursor, comment);
+      const end = html.indexOf('-->', comment + 4);
+      cursor = end === -1 ? html.length : end + 3;
+      continue;
+    }
+    const match = /<script\b([^>]*)>[\s\S]*?<\/script\s*>/i.exec(html.slice(script));
+    if (match === null) {
+      output += html.slice(cursor);
+      break;
+    }
+    output += html.slice(cursor, script + match[0].length);
+    cursor = script + match[0].length;
+  }
+  return output;
+};
+
+const isWordAt = (code, index, word) => {
+  if (!code.startsWith(word, index)) return false;
+  const before = code[index - 1];
+  const after = code[index + word.length];
+  const wordChar = (character) => character !== undefined && /[A-Za-z0-9_$]/.test(character);
+  return !wordChar(before) && !wordChar(after);
+};
+
+const skipString = (code, index) => {
+  const quote = code[index];
+  let cursor = index + 1;
+  while (cursor < code.length) {
+    if (code[cursor] === '\\') { cursor += 2; continue; }
+    if (code[cursor] === quote) return cursor + 1;
+    cursor += 1;
+  }
+  return cursor;
+};
+
+const skipTrivia = (code, index) => {
+  let cursor = index;
+  while (cursor < code.length) {
+    const character = code[cursor];
+    if (/\s/.test(character)) { cursor += 1; continue; }
+    if (character === '/' && code[cursor + 1] === '/') {
+      const end = code.indexOf('\n', cursor);
+      cursor = end === -1 ? code.length : end + 1;
+      continue;
+    }
+    if (character === '/' && code[cursor + 1] === '*') {
+      const end = code.indexOf('*/', cursor + 2);
+      cursor = end === -1 ? code.length : end + 2;
+      continue;
+    }
+    break;
+  }
+  return cursor;
+};
+
+const readQuoted = (code, index) => {
+  const quote = code[index];
+  if (quote !== '"' && quote !== "'" && quote !== '`') return null;
+  let cursor = index + 1;
+  let value = '';
+  while (cursor < code.length) {
+    if (code[cursor] === '\\') { value += code.slice(cursor, cursor + 2); cursor += 2; continue; }
+    if (code[cursor] === quote) return { value, next: cursor + 1 };
+    value += code[cursor];
+    cursor += 1;
+  }
+  return null;
+};
+
+const collectSpecifiersFromCode = (code, specifiers, seen) => {
+  let cursor = 0;
+  while (cursor < code.length) {
+    const character = code[cursor];
+    if (character === '"' || character === "'" || character === '`') { cursor = skipString(code, cursor); continue; }
+    if (character === '/' && code[cursor + 1] === '/') {
+      const end = code.indexOf('\n', cursor);
+      cursor = end === -1 ? code.length : end + 1;
+      continue;
+    }
+    if (character === '/' && code[cursor + 1] === '*') {
+      const end = code.indexOf('*/', cursor + 2);
+      cursor = end === -1 ? code.length : end + 2;
+      continue;
+    }
+    const keyword = isWordAt(code, cursor, 'import') ? 'import' : isWordAt(code, cursor, 'export') ? 'export' : null;
+    if (keyword === null) { cursor += 1; continue; }
+    let next = skipTrivia(code, cursor + keyword.length);
+    if (keyword === 'import' && code[next] === '.') { cursor = next + 1; continue; }
+    if (keyword === 'import' && code[next] === '(') {
+      next = skipTrivia(code, next + 1);
+      const quoted = readQuoted(code, next);
+      if (quoted !== null && VIZ_SPECIFIER.test(quoted.value) && !seen.has(quoted.value)) {
+        seen.add(quoted.value);
+        specifiers.push(quoted.value);
+      }
+      cursor = quoted === null ? next + 1 : quoted.next;
+      continue;
+    }
+    const direct = readQuoted(code, next);
+    if (direct !== null) {
+      if (VIZ_SPECIFIER.test(direct.value) && !seen.has(direct.value)) {
+        seen.add(direct.value);
+        specifiers.push(direct.value);
+      }
+      cursor = direct.next;
+      continue;
+    }
+    let scan = next;
+    while (scan < code.length) {
+      const current = code[scan];
+      if (current === '"' || current === "'" || current === '`') { scan = skipString(code, scan); continue; }
+      if (current === '/' && code[scan + 1] === '/') {
+        const end = code.indexOf('\n', scan);
+        scan = end === -1 ? code.length : end + 1;
+        continue;
+      }
+      if (current === '/' && code[scan + 1] === '*') {
+        const end = code.indexOf('*/', scan + 2);
+        scan = end === -1 ? code.length : end + 2;
+        continue;
+      }
+      if (isWordAt(code, scan, 'from')) {
+        const quoted = readQuoted(code, skipTrivia(code, scan + 4));
+        if (quoted !== null && VIZ_SPECIFIER.test(quoted.value) && !seen.has(quoted.value)) {
+          seen.add(quoted.value);
+          specifiers.push(quoted.value);
+        }
+        scan = quoted === null ? scan + 4 : quoted.next;
+        break;
+      }
+      if (current === ';') { scan += 1; break; }
+      scan += 1;
+    }
+    cursor = scan;
+  }
+};
 
 const collectVizSpecifiers = (html) => {
+  const visible = withoutCommentsOutsideScripts(html);
   const specifiers = [];
   const seen = new Set();
-  for (const block of scriptBlocks(html)) {
-    if (!MODULE_ATTRIBUTE.test(block.attributes) || /\bsrc\s*=/i.test(block.attributes)) continue;
-    const code = stripJsComments(block.code);
-    for (const pattern of [VIZ_STATIC_IMPORT, VIZ_DYNAMIC_IMPORT]) {
-      for (const match of code.matchAll(pattern)) {
-        const specifier = match[1];
-        if (specifier === undefined || seen.has(specifier)) continue;
-        seen.add(specifier);
-        specifiers.push(specifier);
-      }
-    }
+  for (const match of visible.matchAll(SCRIPT_BLOCK)) {
+    const attributes = match[1] ?? '';
+    if (/\bsrc\s*=/i.test(attributes)) continue;
+    collectSpecifiersFromCode(match[2] ?? '', specifiers, seen);
   }
   return specifiers;
 };
@@ -156,23 +292,24 @@ const checkFragment = (file) => {
   const bytes = bytesOf(file);
   const html = textOf(file, bytes);
 
-  const documentTag = DOCUMENT_TAG.exec(withoutInertMarkup(html));
+  const visible = withoutCommentsOutsideScripts(html);
+  const documentTag = DOCUMENT_TAG.exec(withoutInertMarkup(visible));
   if (documentTag !== null) {
     fail(`${file} contains a document-level <${documentTag[1].toLowerCase()}> tag; write body markup only`);
   }
 
   for (const [pattern, label] of BLOCKED) {
-    if (pattern.test(html)) fail(`${file} contains ${label}; the sandbox frame blocks network access, so keep the data in the fragment`);
+    if (pattern.test(visible)) fail(`${file} contains ${label}; the sandbox frame blocks network access, so keep the data in the fragment`);
   }
 
-  for (const block of scriptBlocks(html)) {
+  for (const block of scriptBlocks(visible)) {
     if (/\bsrc\s*=/i.test(block.attributes)) continue;
     if (block.code.trim() === '') continue;
     const error = scriptBlockError(block.attributes, block.code);
     if (error !== null) fail(`${file} has a <script> block that does not parse: ${error}`);
   }
 
-  for (const match of html.matchAll(IMAGE_REFERENCE)) {
+  for (const match of visible.matchAll(IMAGE_REFERENCE)) {
     const source = match[2] ?? match[3] ?? '';
     if (!fs.existsSync(source)) fail(`${file} references the missing image ${source}`);
     const stats = fs.lstatSync(source);
@@ -180,7 +317,7 @@ const checkFragment = (file) => {
     if (stats.size > MAX_IMAGE_BYTES) fail(`${file} references ${source}, which is larger than ${MAX_IMAGE_BYTES} bytes`);
   }
 
-  return html;
+  return visible;
 };
 
 const loadValidator = async () => {
@@ -199,14 +336,25 @@ const loadValidator = async () => {
   fail('chart validation is unavailable; run "bun run build:contracts" or start the packaged app');
 };
 
+const insideVizChart = (html, index) => {
+  const before = html.slice(0, index);
+  return before.lastIndexOf('<viz-chart') > before.lastIndexOf('</viz-chart');
+};
+
 const checkChartPayloads = (html, file, validator, chartStates) => {
   let count = 0;
-  for (const block of scriptBlocks(html)) {
-    if (!/\bdata-viz-chart\b/.test(block.attributes)) continue;
-    if (!JSON_ATTRIBUTE.test(block.attributes)) fail(`${file}: data-viz-chart requires type="application/json"`);
+  for (const match of html.matchAll(SCRIPT_BLOCK)) {
+    const attributes = match[1] ?? '';
+    const marked = /\bdata-viz-chart\b/.test(attributes);
+    const nested = match.index !== undefined && insideVizChart(html, match.index);
+    if (!marked && !nested) continue;
+    if (!JSON_ATTRIBUTE.test(attributes)) {
+      if (marked) fail(`${file}: data-viz-chart requires type="application/json"`);
+      continue;
+    }
     let payload;
     try {
-      payload = JSON.parse(block.code);
+      payload = JSON.parse(match[2] ?? '');
     } catch (error) {
       fail(`${file}: chart payload ${count}: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -215,7 +363,7 @@ const checkChartPayloads = (html, file, validator, chartStates) => {
     count += 1;
   }
   for (const stateFile of chartStates) {
-    const bytes = bytesOf(stateFile);
+    const bytes = bytesOf(stateFile, 'chart state file');
     let payload;
     try {
       payload = JSON.parse(textOf(stateFile, bytes));
@@ -267,11 +415,18 @@ const escapeHtml = (value) => value.replace(/[&<>"]/g, (character) => (
 
 const escapeScriptText = (value) => value.replace(/</g, '\\u003c');
 
+const escapeInlineScript = (value) => value.replace(/<\/script/gi, '<\\/script');
+
+const escapeInlineStyle = (value) => value.replace(/<\/style/gi, '<\\/style');
+
 const dataUrlOf = (source) => `data:text/javascript;base64,${Buffer.from(source, 'utf8').toString('base64')}`;
 
 const exportDocument = async (file, output) => {
   const html = inlineImages(checkFragment(file));
   checkModuleImports(html, file);
+  if (/<viz-chart\b/i.test(html) || /\bdata-viz-chart\b/.test(html)) {
+    checkChartPayloads(html, file, await loadValidator(), []);
+  }
   const assets = assetsDirectoryOf();
   if (assets === null) {
     fail('cannot find the visualization assets; set PIALO_VIZ_ASSETS_DIR or build the web assets first');
@@ -285,10 +440,10 @@ const exportDocument = async (file, output) => {
   }
   const shellCss = readAsset(assets, 'shell.css');
   const shellRuntime = readAsset(assets, 'shell-runtime.js');
-  const bridge = readAsset(assets, 'standalone-host-bridge.js') ?? FALLBACK_BRIDGE;
+  const bridge = readAsset(assets, 'standalone-host-bridge.js');
   const tailwind = readAsset(assets, 'tailwind-browser.js');
-  if (shellCss === null || shellRuntime === null || tailwind === null) {
-    fail('the visualization assets are incomplete; rebuild the web assets');
+  if (shellCss === null || shellRuntime === null || bridge === null || tailwind === null) {
+    fail('the visualization assets are incomplete; set PIALO_VIZ_ASSETS_DIR or rebuild the web assets');
   }
   const importmap = specifiers.length === 0
     ? ''
@@ -302,14 +457,14 @@ const exportDocument = async (file, output) => {
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     '<meta name="referrer" content="no-referrer">',
     '<meta http-equiv="x-dns-prefetch-control" content="off">',
-    '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' data:; style-src \'unsafe-inline\'; img-src data: blob:; font-src data: blob:; media-src data: blob:; connect-src \'none\'; frame-src \'none\'; object-src \'none\'; base-uri \'none\'; form-action \'none\'">',
+    '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' blob: data:; style-src \'unsafe-inline\' blob: data:; img-src blob: data:; font-src blob: data:; media-src blob: data:; worker-src blob:; connect-src blob: data:; frame-src \'none\'; object-src \'none\'; base-uri \'none\'; form-action \'none\'">',
     `<title>${title}</title>`,
     importmap,
-    `<style id="pialo-viz-shell">${shellCss}</style>`,
+    `<style id="pialo-viz-shell">${escapeInlineStyle(shellCss)}</style>`,
     `<style type="text/tailwindcss">${TAILWIND_CSS}</style>`,
-    `<script data-pialo-tailwind>${tailwind}</script>`,
-    `<script data-pialo-bridge="${BRIDGE_MARKER}">${bridge}</script>`,
-    `<script type="module">${shellRuntime}</script>`,
+    `<script data-pialo-tailwind>${escapeInlineScript(tailwind)}</script>`,
+    `<script data-pialo-bridge="${BRIDGE_MARKER}">${escapeInlineScript(bridge)}</script>`,
+    `<script type="module">${escapeInlineScript(shellRuntime)}</script>`,
     '</head>',
     '<body>',
     html,
@@ -341,7 +496,7 @@ const main = async () => {
     const file = positional[0];
     const html = checkFragment(file);
     checkModuleImports(html, file);
-    if (/\bdata-viz-chart\b/.test(html) || chartStates.length > 0) {
+    if (/<viz-chart\b/i.test(html) || /\bdata-viz-chart\b/.test(html) || chartStates.length > 0) {
       checkChartPayloads(html, file, await loadValidator(), chartStates);
     }
     console.log(`check-viz: ${file} is a valid fragment`);

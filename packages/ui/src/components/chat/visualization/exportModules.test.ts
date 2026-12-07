@@ -78,9 +78,25 @@ describe("collectUsedVizSpecifiers", () => {
     ]);
   });
 
-  test("dynamic imports count and classic scripts do not", () => {
-    const html = '<script type="module">void import("@pialo/viz/widgets/calendar");</script><script>import "@pialo/viz/charts";</script>';
-    expect(collectUsedVizSpecifiers(html)).toEqual(["@pialo/viz/widgets/calendar"]);
+  test("dynamic imports count in module and classic scripts", () => {
+    const html = '<script type="module">void import("@pialo/viz/widgets/calendar");</script><script>void import("@pialo/viz/charts");</script>';
+    expect(collectUsedVizSpecifiers(html)).toEqual(["@pialo/viz/widgets/calendar", "@pialo/viz/charts"]);
+  });
+
+  test("string and template examples are ignored, and import without whitespace counts", () => {
+    const html = [
+      '<script type="module">',
+      '  const one = "import \'@pialo/viz/widgets/waterfall\'";',
+      '  const two = `import "@pialo/viz/widgets/calendar"`;',
+      '  import"@pialo/viz/charts";',
+      '</script>',
+    ].join("\n");
+    expect(collectUsedVizSpecifiers(html)).toEqual(["@pialo/viz/charts"]);
+  });
+
+  test("scripts inside HTML comments are ignored", () => {
+    const html = '<!-- <script type="module">import "@pialo/viz/widgets/calendar";</script> --><script type="module">import "@pialo/viz/charts";</script>';
+    expect(collectUsedVizSpecifiers(html)).toEqual(["@pialo/viz/charts"]);
   });
 });
 

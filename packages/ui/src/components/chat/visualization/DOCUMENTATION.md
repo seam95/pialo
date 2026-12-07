@@ -74,6 +74,14 @@ iframe 侧的 `isTrusted` + `source` + `nonce` 检查证明消息来自父窗口
 
 `/visualizations/resolve` 的正常答案是 `turn_end` 固化下来的不可变快照，标题与宽窄以快照记录为准；请求里的 `title`/`mode` 只在懒补写快照时作为元数据使用。客户端签名只传 `path` 与 `refIndex`，防止后续回合的工作文件覆写历史消息的展示元数据。
 
+### Why the download button is busy-locked while the export is assembled
+
+一次导出要经 `runtimeFetch` 拉取模块、编码 `data:` URL 并组装整份文档；双击会并行写两个文件，失败时也会弹两次提示。按钮在导出期间禁用，另用一个 ref 在同一 tick 内拦住第二次点击，保证一次点击只写一个文件。
+
+### Why module collection ignores strings and comments
+
+片段里的示例字符串经常包含 `import '@pialo/viz/...'` 的字面量。用正则直接扫全文会让 UI 去请求一个不存在的模块，整帧变成错误卡；导出也会多内联无用的 700 KB 资产。收集器按脚本边界跳过注释，再用小型扫描器跳过字符串/模板字符串，只认真实的静态与动态导入。
+
 ### Why the standalone export inlines only the modules the fragment imports
 
 下载文件要能直接双击打开，因此模块不能依赖 `/api/viz-assets/`；把全部模块都内联又会让每个文件多带上百 KB 的无用代码。`collectUsedVizSpecifiers` 只扫描 `<script type="module">` 中的真实静态与动态导入，忽略注释和普通字符串，导出时按这份清单从版本目录拉取并转成 `data:` URL。`srcdoc` 装配复用同一份清单，聊天内与下载后的模块集合因此一致。

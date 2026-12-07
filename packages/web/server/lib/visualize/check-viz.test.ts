@@ -37,7 +37,7 @@ const assetsDirectory = (): string => {
   const files = new Map([
     ['shell.css', '.export-shell{display:block}'],
     ['shell-runtime.js', 'globalThis.__exportShell = true;'],
-    ['tailwind-browser.js', 'globalThis.__exportTailwind = true;'],
+    ['tailwind-browser.js', 'globalThis.__exportTailwind = true; const closing = "</script>";'],
     ['standalone-host-bridge.js', 'globalThis.pialo = Object.freeze({ standalone: true });'],
     ['charts.js', 'export const chart = "charts";'],
     ['widgets-waterfall.js', 'export const waterfall = "waterfall";'],
@@ -50,6 +50,18 @@ const runWithAssets = (...args: string[]) => spawnSync(process.execPath, [script
   encoding: 'utf8',
   env: { ...process.env, PIALO_VIZ_ASSETS_DIR: assetsDirectory(), PIALO_DIST_DIR: '' },
 });
+
+const assetsWithoutBridge = (): string => {
+  const directory = path.join(root, 'assets-no-bridge', '1.0.0');
+  fs.mkdirSync(directory, { recursive: true });
+  const files: [string, string][] = [
+    ['shell.css', '.export-shell{display:block}'],
+    ['shell-runtime.js', 'globalThis.__exportShell = true;'],
+    ['tailwind-browser.js', 'globalThis.__exportTailwind = true;'],
+  ];
+  for (const [name, content] of files) fs.writeFileSync(path.join(directory, name), content);
+  return path.join(root, 'assets-no-bridge');
+};
 
 const write = (name: string, content: string): string => {
   const file = path.join(root, name);
@@ -170,6 +182,21 @@ describe('check-viz --check', () => {
     expect(result.stdout).toContain('chart payloads: 2');
   });
 
+  test('a JSON script inside viz-chart is validated even without data-viz-chart', () => {
+    const fragmentWithTypo = '<viz-chart><script type="application/json" data-viz-charts>{"type":"line","x":"x","y":"y","data":{"columns":["x","x"],"rows":[["a",1]]}}</script></viz-chart>';
+    const result = run('--check', write('typo.html', fragmentWithTypo));
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('duplicate');
+  });
+
+  test('--chart-state refuses an oversized state file', () => {
+    const state = path.join(root, 'oversized-state.json');
+    fs.writeFileSync(state, 'x'.repeat(1_000_001));
+    const result = run('--check', write('oversized-fragment.html', chartFragment(lineConfig)), '--chart-state', state);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('chart state file');
+  });
+
   test('--chart-state refuses an invalid format', () => {
     const state = write('bad-state.json', JSON.stringify({
       ...lineConfig,
@@ -205,6 +232,30 @@ describe('check-viz --export', () => {
     expect(html).toContain('data-pialo-tailwind');
     expect(html).toContain('.export-shell');
     expect(html).toContain('__exportTailwind');
+    expect(html).toContain('const closing = "<\\/script>"');
+    expect(html).toContain("worker-src blob:");
+    expect(html).toContain("connect-src blob: data:");
+  });
+
+  test('an invalid chart payload is not exported', () => {
+    const source = write('bad-chart.html', chartFragment({ ...lineConfig, y: 'missing' }));
+    const out = path.join(root, 'bad-chart-out.html');
+    const result = runWithAssets('--export', source, out);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('missing');
+    expect(fs.existsSync(out)).toBe(false);
+  });
+
+  test('a missing host bridge fails instead of falling back', () => {
+    const source = write('plain.html', '<div>plain</div>');
+    const out = path.join(root, 'plain-out.html');
+    const result = spawnSync(process.execPath, [script, '--export', source, out], {
+      encoding: 'utf8',
+      env: { ...process.env, PIALO_VIZ_ASSETS_DIR: assetsWithoutBridge(), PIALO_DIST_DIR: '' },
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('PIALO_VIZ_ASSETS_DIR');
+    expect(fs.existsSync(out)).toBe(false);
   });
 
   test('the export inlines exactly the modules the fragment imports', () => {

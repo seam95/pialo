@@ -52,6 +52,7 @@ interface VisualizationChromeProps {
   onOpenSource: () => void;
   onOpenFullscreen: () => void;
   onDownload: () => void;
+  downloading: boolean;
 }
 
 function VisualizationChrome({
@@ -61,6 +62,7 @@ function VisualizationChrome({
   onOpenSource,
   onOpenFullscreen,
   onDownload,
+  downloading,
 }: VisualizationChromeProps) {
   const { t } = useI18n();
   return (
@@ -86,6 +88,7 @@ function VisualizationChrome({
         label={t('chat.visualize.download')}
         icon="download"
         onClick={onDownload}
+        disabled={downloading}
       />
     </div>
   );
@@ -187,6 +190,8 @@ export function VisualizationFrame({
   const containerRef = React.useRef<HTMLDivElement>(null);
   const [fullscreen, setFullscreen] = React.useState(false);
   const [sourceOpen, setSourceOpen] = React.useState(false);
+  const [downloading, setDownloading] = React.useState(false);
+  const downloadingRef = React.useRef(false);
   const [widthChoice, setWidthChoice] = React.useState<{ key: string; wide: boolean } | null>(null);
   const enabled = Boolean(entryId) && !isIncomplete && !isStreaming;
 
@@ -225,7 +230,9 @@ export function VisualizationFrame({
   ), [ready, visualization.response, visualization.shell, visualization.srcDoc, visualization.nonce]);
 
   const handleDownload = React.useCallback(async () => {
-    if (!provided) return;
+    if (!provided || downloadingRef.current) return;
+    downloadingRef.current = true;
+    setDownloading(true);
     try {
       const html = await buildSelfContainedExportDocument({
         html: provided.response.html,
@@ -237,6 +244,9 @@ export function VisualizationFrame({
       await saveFile(new File([html], visualizationFileName(provided.response.title), { type: 'text/html' }));
     } catch {
       toast.error(t('chat.visualize.downloadFailed'));
+    } finally {
+      downloadingRef.current = false;
+      setDownloading(false);
     }
   }, [provided, t, visualization.theme]);
 
@@ -268,6 +278,7 @@ export function VisualizationFrame({
           onOpenSource={() => setSourceOpen(true)}
           onOpenFullscreen={() => setFullscreen(true)}
           onDownload={() => { void handleDownload(); }}
+          downloading={downloading}
         />
       ) : (
         <div className="flex h-7 items-center">

@@ -36,8 +36,14 @@
 - **图片内联遵守单页预算。** 复用 `fitRenderPageImages` 的 25 MiB 页面预算与 `inspectLocalImage` 的 10 MiB 单图上限；只有 `ready` 的图片读成 `data:` URI，其余记进 `hiddenImages` 并保留原始标记。
 - **资产目录按部署位置解析，并跳过没有资产的候选。** 先看 `PIALO_DIST_DIR/viz-assets/<version>`，不存在再看 `webPackagePaths.dist/viz-assets/<version>`：Electron 在 dev 与打包态都注入 `PIALO_DIST_DIR`，而 dev 的 `resources/web-dist` 里通常没有 viz 资产，逐目录探测让同一条路由在两种布局下都能取到文件。
 - **资产路由只认当前版本与已知扩展名。** 版本号必须等于 `VIZ_ASSETS_VERSION`，文件名只允许 `*.js`/`*.css`，任何含 `/`、`..` 或以点开头的路径在拼接前就被拒绝。响应显式声明 `Content-Encoding: identity`，因为 Private Relay 以 `Accept-Encoding: identity` 转发，不能返回预压缩字节。
+- **注释里的脚本和图表不参与校验。** `check-viz.mjs` 与 UI 的 `exportModules.ts` 先按脚本边界切分，只剥脚本之外的 HTML 注释；脚本里的 `<!--` 是数据。注释中的 `import`、`data-viz-chart` 或备用 fragment 不会被收集、计数或触发资产加载。
+- **模块说明符由一个小型扫描器提取。** 它跳过字符串、模板字符串与注释，识别 `import`/`export ... from`、`import "x"`、无空白的 `import"x"` 以及任意脚本里的动态 `import()`；普通字符串示例不会让 UI 去拉一个不存在的模块。
+- **图表校验覆盖 `<viz-chart>` 内所有 JSON 脚本。** 不再依赖 `data-viz-chart` 拼写正确；元素会读取任意 `script[type="application/json"]`，校验器按同一规则校验，`--export` 也会先跑一遍图表校验，非法 payload 不会写出文件。
 - **图表校验只有一份来源。** `check-viz.mjs --check` 用 `@pialo/contracts` 的 `validateChartConfig` 校验 `data-viz-chart` 负载和 `--chart-state` 外部配置；打包态读取脚本旁边的 `chart-validator.generated.mjs`，dev 态回落 `packages/contracts/dist/vizCharts.js`，两者都不在源码树留下生成文件。
 - **校验脚本只接受已知可视化模块。** `@pialo/viz/*` 导入必须在白名单内（charts 与四个 widgets），未知模块、`data-viz-chart` 缺少 `type="application/json"`、非法 JSON 都在写文件前失败。
+- **生成校验器写入前断言没有残留模块语法。** `build-viz-validator.mjs` 在合并后检查 `import`/`export ... from`、动态 `import()` 和 `require()`；命中直接让构建失败，`build-server.test.mjs` 再导入产物调一次 `validateChartConfig({})`。
+- **导出时内联的脚本与样式会被转义。** 壳运行时、Tailwind、桥脚本中的 `</script>`，以及壳 CSS 中的 `</style>`，在拼接前转义，避免资产内容提前闭合宿主标签。
+- **导出 CSP 与 UI 的离线策略保持一致。** `script-src`/`style-src`/`img-src`/`font-src`/`media-src` 允许 `blob: data:`，`worker-src blob:`，`connect-src blob: data:`，没有外部域名。
 - **`--export` 只内联真正导入的模块。** 导出文档的 `importmap` 把每个实际出现的 `@pialo/viz/*` 映射为 `data:` URL；未导入的模块不进入文件。资产目录依次读取 `PIALO_VIZ_ASSETS_DIR`、`PIALO_DIST_DIR/viz-assets`、`dist/viz-assets` 与 `Resources/web-dist/viz-assets`；目录或壳资产缺失时直接失败，不产出半离线文件。
 - **导出 CSP 允许 `data:` 脚本。** 内联模块通过 `data:` URL 加载，`script-src` 必须同时允许 `'unsafe-inline'` 与 `data:`；其余指令保持离线锁（`connect-src 'none'`、无外部域名）。
 - **校验脚本只能依赖 `node:*` 与自身。** `check-viz.mjs` 在打包态从 `Resources/built-in-skills/visualize/scripts/` 运行，旁边没有 `node_modules`；任何裸导入都会在用户的机器上变成 `ERR_MODULE_NOT_FOUND`，而 dev、测试与类型检查都不会发现。新增依赖前先把它内联，或改用 `node:` 内置模块。

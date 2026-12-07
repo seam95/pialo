@@ -28,6 +28,10 @@ test('emits server and CLI with declarations, inline source maps and runtime sib
       expect((await fs.stat(path.join(output, file))).isFile(), file).toBe(true);
     }
     expect(files.some((file) => file.includes('built-in-skills/') && /\.(?:test|spec)\./.test(file))).toBe(false);
+    const validatorPath = path.join(output, 'server/built-in-skills/visualize/scripts/chart-validator.generated.mjs');
+    expect((await fs.stat(validatorPath)).isFile()).toBe(true);
+    const validator = await import(pathToFileURL(validatorPath).href);
+    expect(validator.validateChartConfig({}).ok).toBe(false);
     const map = JSON.parse(await fs.readFile(path.join(output, 'server/index.js.map'), 'utf8'));
     expect(map.sourcesContent).toHaveLength(map.sources.length);
     expect(map.sourcesContent[0].length).toBeGreaterThan(0);

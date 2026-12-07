@@ -56,6 +56,12 @@ export async function buildVizValidator(output = defaultOutput) {
       const emitted = await fs.readFile(path.join(temporary, `${name}.js`), 'utf8');
       parts.push(stripModuleSyntax(emitted));
     }
+    const combined = parts.join('\n');
+    if (/^\s*(?:import|export)\b[^'\n]*\bfrom\b/m.test(combined)
+      || /\bimport\s*\(/.test(combined)
+      || /\brequire\s*\(/.test(combined)) {
+      throw new Error('Chart validator still contains module syntax after stripping imports');
+    }
     parts.push('export { validateChartConfig, expandChartRows };');
     await fs.mkdir(path.dirname(output), { recursive: true });
     await fs.writeFile(output, parts.join('\n'), 'utf8');
