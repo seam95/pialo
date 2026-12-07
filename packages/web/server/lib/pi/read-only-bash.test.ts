@@ -30,13 +30,20 @@ describe('read-only bash allow list', () => {
 
   test('allows bounded read-only helpers', () => {
     allows("sed -n '1,80p' file.ts");
+    allows("sed -E -n 's/a/b/p' file.ts");
     allows("sed -n '/write/p' file.ts");
     allows("find packages/web -name '*.ts' -maxdepth 3");
     allows('sort -u');
     allows('uniq -c input.txt');
     allows("printf '%s\\n' ok");
     allows("date '+%Y-%m-%d'");
+    allows("date -d '2024-01-01'");
     allows('diff -u a.ts b.ts 2>/dev/null');
+  });
+
+  test('allows || between read-only segments', () => {
+    allows('git status || git log -1');
+    allows('test -f x || echo missing');
   });
 });
 
@@ -101,6 +108,25 @@ describe('read-only bash lexical gates', () => {
     rejects('git diff | tee /tmp/x');
     rejects('git status || node -e "1"');
     rejects('git status; bun test');
+  });
+
+  test('rejects quoted options that would bypass the option gates', () => {
+    rejects("git log '--output=/tmp/evil.patch' HEAD");
+    rejects("git diff '--output' /tmp/evil.patch HEAD");
+    rejects("git grep '-O' pattern");
+    rejects("git grep '--open-files-in-pager=sh' pattern");
+    rejects("git show '--ext-diff' HEAD");
+    rejects("git diff '--textconv' HEAD~");
+    rejects("git stash show '--output=/tmp/x.patch'");
+    rejects("find . '-delete'");
+    rejects("find . '-exec' rm '{}' ';'");
+    rejects("sort '-o' /tmp/evil.txt in.txt");
+    rejects("tree '-o' /tmp/evil.txt");
+    rejects("file '-C' magic");
+    rejects("rg '--pre' sh report.txt");
+    rejects("tail '-f' app.log");
+    rejects("date '-s' '2020-01-01'");
+    rejects("printf '-v' PATH /tmp/evil");
   });
 });
 

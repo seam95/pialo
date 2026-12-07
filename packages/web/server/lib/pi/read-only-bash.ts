@@ -103,6 +103,11 @@ function lexSegments(command: string): LexResult {
       continue;
     }
     if (char === '\n' || char === ';' || char === '|') {
+      if (char === '|' && command[index + 1] === '|') {
+        endSegment();
+        index += 2;
+        continue;
+      }
       endSegment();
       index += 1;
       continue;
@@ -182,8 +187,8 @@ const TAG_LONG_FLAGS = new Set([
 
 const tokenText = (token: LexToken): string => token.text;
 
-const isLongOption = (token: LexToken): boolean => !token.quoted && token.text.startsWith('--') && token.text.length > 2;
-const isShortGroup = (token: LexToken): boolean => !token.quoted && token.text.startsWith('-') && token.text.length > 1 && token.text[1] !== '-';
+const isLongOption = (token: LexToken): boolean => token.text.startsWith('--') && token.text.length > 2;
+const isShortGroup = (token: LexToken): boolean => token.text.startsWith('-') && token.text.length > 1 && token.text[1] !== '-';
 
 const deniedOutputOption = (text: string): boolean => text === '--output' || text.startsWith('--output=') || text === '--ext-diff' || text === '--textconv';
 
@@ -193,11 +198,11 @@ function checkGitOptionTail(tokens: LexToken[], index: number, pagerGuard: boole
     const token = tokens[index];
     if (token === undefined) return deny('git has a truncated argument list');
     const text = tokenText(token);
-    if (!token.quoted && text === '--') {
+    if (text === '--') {
       pastDoubleDash = true;
       continue;
     }
-    if (pastDoubleDash || token.quoted || !text.startsWith('-') || text === '-') continue;
+    if (pastDoubleDash || !text.startsWith('-') || text === '-') continue;
     if (deniedOutputOption(text)) return deny(`git option ${text} writes files or runs an external diff`);
     if (pagerGuard && (text === '--open-files-in-pager' || text.startsWith('--open-files-in-pager='))) {
       return deny('git grep --open-files-in-pager executes a pager');
@@ -310,6 +315,7 @@ const BOUNDED_RULES = new Map<string, BoundedRule>([
     name: 'date',
     denyShort: new Set(['s']),
     denyLong: longOptionIs('--set'),
+    valueChars: new Set(['d', 'f', 'r']),
     positionalCheck: (token) => token.text.startsWith('+'),
   }],
   ['tail', { name: 'tail', denyShort: new Set(['f', 'F']), denyLong: longOptionIs('--follow') }],
@@ -343,10 +349,10 @@ function checkBounded(tokens: LexToken[]): ReadOnlyBashDecision {
     const token = tokens[index];
     if (token === undefined) return deny(`${rule.name} has a truncated argument list`);
     const text = tokenText(token);
-    if (!token.quoted && rule.name === 'find' && FIND_DENIED_ACTIONS.has(text)) {
+    if (rule.name === 'find' && FIND_DENIED_ACTIONS.has(text)) {
       return deny(`find action ${text} writes files or executes commands`);
     }
-    if (!noMoreOptions && !token.quoted && text === '--') {
+    if (!noMoreOptions && text === '--') {
       noMoreOptions = true;
       index += 1;
       continue;
@@ -427,8 +433,6 @@ function checkSedScript(script: string): ReadOnlyBashDecision {
       }
       if (index >= script.length) return deny('an unterminated sed address');
       index += 1;
-    } else {
-      return deny('this sed address form is not allowed');
     }
     while (index < script.length && script[index] === '!') index += 1;
     const command = script[index];
@@ -445,20 +449,24 @@ function checkSedScript(script: string): ReadOnlyBashDecision {
       index += 1;
       const delim = script[index];
       if (delim === undefined || /[A-Za-z0-9\\]/.test(delim)) return deny('a bad sed substitute delimiter');
-      let parts = 0;
       index += 1;
+      let parts = 1;
       while (parts < 3) {
-        if (index >= script.length) return deny('an unterminated sed substitute');
-        if (script[index] === '\\') {
-          index += 2;
-          continue;
-        }
-        if (script[index] === delim) {
-          parts += 1;
+        let closed = false;
+        while (index < script.length) {
+          if (script[index] === '\\') {
+            index += 2;
+            continue;
+          }
+          if (script[index] === delim) {
+            closed = true;
+            break;
+          }
           index += 1;
-          continue;
         }
+        if (!closed) break;
         index += 1;
+        parts += 1;
       }
       while (index < script.length) {
         const flag = script[index];
@@ -515,6 +523,9 @@ function checkSed(tokens: LexToken[]): ReadOnlyBashDecision {
         const char = chars[cursor];
         if (char === 'n') {
           quiet = true;
+          continue;
+        }
+        if (char === 'E' || char === 'r') {
           continue;
         }
         if (char === 'e') {
