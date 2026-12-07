@@ -315,8 +315,8 @@ export class Tweak {
     if (draft.unit !== undefined) payload.unit = draft.unit;
     const record: ControlRecord = { payload, target, prop, initial: draft.value };
     this.controls.push(record);
-    if (this.lastPreview !== null) this.applyPreview(this.lastPreview);
     try {
+      if (this.lastPreview !== null) this.applyPreview(this.lastPreview);
       this.publish('register');
     } catch (error) {
       this.controls.pop();
@@ -374,9 +374,11 @@ export class Tweak {
 
   private applyPreview(preview: Record<string, TweakValue>): void {
     if (this.disposed) return;
+    const empty = Object.keys(preview).length === 0;
     let changed = false;
     for (const record of this.controls) {
       const next = preview[record.payload.id];
+      if (next === undefined && !empty) continue;
       const value = next === undefined ? record.initial : this.previewValue(record.payload, next);
       if (value === undefined || record.target[record.prop] === value) continue;
       record.target[record.prop] = value;

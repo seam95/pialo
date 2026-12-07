@@ -195,13 +195,42 @@ describe('Tweak', () => {
     expect(registrations.at(-1)?.targets[0]?.controls[0]?.value).toBe(8);
   });
 
+  test('a partial preview leaves controls it does not name alone', () => {
+    const container = containerOf('Partial');
+    const state = { a: 8, b: 4 };
+    const tweak = tweakOf(container, () => {});
+    tweak.addSlider(state, 'a', { min: 0, max: 100 });
+    tweak.addSlider(state, 'b', { min: 0, max: 100 });
+    const groupId = registrations.at(-1)?.targets[0]?.groupId ?? '';
+
+    previewListener?.({ [`${groupId}:0`]: 42 });
+    expect(state.a).toBe(42);
+    previewListener?.({ [`${groupId}:1`]: 3 });
+    expect(state.a).toBe(42);
+    expect(state.b).toBe(3);
+  });
+
+  test('a throwing onChange rolls back a control touched by a preview', () => {
+    const container = containerOf('Throw');
+    const state = { first: 8, second: 4 };
+    const tweak = tweakOf(container, () => { throw new Error('boom'); });
+    tweak.addSlider(state, 'first', { min: 0, max: 24 });
+    const groupId = registrations.at(-1)?.targets[0]?.groupId ?? '';
+    previewListener?.({ [`${groupId}:1`]: 16 });
+
+    expect(() => tweak.addSlider(state, 'second', { min: 0, max: 24 })).toThrow('boom');
+    expect(registrations.at(-1)?.targets[0]?.controls.map((control) => control.id)).toEqual([`${groupId}:0`]);
+  });
+
   test('an empty preview clears the cached draft for controls added later', () => {
     const container = containerOf('Reset');
+    const state = { radius: 8 };
     const tweak = tweakOf(container, () => {});
+    tweak.addSlider(state, 'radius', { min: 0, max: 24 });
     previewListener?.({ 'group-1:0': 16 });
     previewListener?.({});
 
-    expect(Object.getOwnPropertyDescriptor(tweak, 'lastPreview')?.value).toEqual({});
+    expect(state.radius).toBe(8);
   });
 
   test('a preview that arrived before its controls are added is replayed onto them', () => {

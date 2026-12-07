@@ -368,7 +368,9 @@ export function useVisualizationDocument({
         widgetSyncReadyRef.current = true;
         cached.port.postMessage(visualizationThemeMessage(themeRef.current));
         cached.port.postMessage(visualizationWidgetStateMessage(widgetRef.current?.state ?? null));
-        cached.port.postMessage(visualizationTweakPreviewMessage(tweakPreviewRef.current));
+        if (Object.keys(tweakPreviewRef.current).length > 0) {
+          cached.port.postMessage(visualizationTweakPreviewMessage(tweakPreviewRef.current));
+        }
         cached.port.postMessage(visualizationTweakResendMessage());
         postMarks(cached.port);
         postPending(cached.port);
@@ -416,7 +418,9 @@ export function useVisualizationDocument({
         if (disposed || portRef.current?.port !== port) return;
         widgetSyncReadyRef.current = true;
         port.postMessage(visualizationWidgetStateMessage(widgetRef.current?.state ?? null));
-        port.postMessage(visualizationTweakPreviewMessage(tweakPreviewRef.current));
+        if (Object.keys(tweakPreviewRef.current).length > 0) {
+          port.postMessage(visualizationTweakPreviewMessage(tweakPreviewRef.current));
+        }
         port.postMessage(visualizationTweakResendMessage());
       });
     };
