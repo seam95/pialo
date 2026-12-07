@@ -692,7 +692,11 @@ export class PiClient {
   }
   backgroundCommandOutput(sessionId: string, commandId: string) { return backgroundCommandOutput(this.connect(), sessionId, commandId) }
   stopBackgroundCommand(sessionId: string, commandId: string) { return stopBackgroundCommand(this.connect(), sessionId, commandId) }
-  moveSession(...args: unknown[]): Promise<Session> { return this.compat.moveSession(...args) }
+  async moveSession(sessionId: string, directory: string, sourceDirectory?: string | null): Promise<{ sessionId: string; from: string; to: string }> {
+    const params: WsParams<typeof WS_METHODS.sessionMove> = { sessionId, directory }
+    if (sourceDirectory) params.sourceDirectory = sourceDirectory
+    return this.connect().request(WS_METHODS.sessionMove, params)
+  }
   applySendSelection(...args: unknown[]): Promise<void> { return this.compat.applySendSelection(...args) }
   releaseLocation(...args: unknown[]): Promise<void> { return this.compat.releaseLocation(...args) }
   captureSessionCleanup(..._args: unknown[]): Promise<(sessionId: string) => Promise<void>> { return this.compat.captureSessionCleanup() }

@@ -290,6 +290,8 @@ export type {
 } from "./sessionContextBreakdown.js";
 
 export type {
+  SessionDirectoryChangedPush,
+  SessionDirectoryWorktreeDescriptor,
   WsAck,
   WsChannel,
   WsClientMessage,

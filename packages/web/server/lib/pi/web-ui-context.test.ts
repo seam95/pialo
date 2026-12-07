@@ -100,3 +100,68 @@ describe('web UI context', () => {
     expect(stripAnsi('\u001b]0;title\u0007hello \u001b[1mworld\u001b[0m')).toBe('hello world');
   });
 });
+
+describe('headless and background dialogs', () => {
+  const attach = (runtime: ReturnType<typeof createWebUiRuntime>) => runtime.attachSession({
+    sessionId: 'session-1',
+    session: fakeSession(),
+    projectToolInput: (value) => value,
+  });
+
+  test('confirm resolves false without a UI instead of waiting for a client', async () => {
+    const published: ExtUiRequest[] = [];
+    const runtime = createWebUiRuntime({
+      publish: (request) => published.push(request),
+      notifyState: () => {},
+      hasUI: false,
+    });
+    await expect(attach(runtime).uiContext.confirm('Continue?', 'Proceed')).resolves.toBe(false);
+    expect(published).toHaveLength(0);
+    expect(runtime.pendingCount()).toBe(0);
+  });
+
+  test('confirm resolves false when no interactive client is connected', async () => {
+    const published: ExtUiRequest[] = [];
+    const runtime = createWebUiRuntime({
+      publish: (request) => published.push(request),
+      notifyState: () => {},
+      hasConnectedClient: () => false,
+    });
+    await expect(attach(runtime).uiContext.confirm('Continue?', 'Proceed')).resolves.toBe(false);
+    expect(published).toHaveLength(0);
+    expect(runtime.pendingCount()).toBe(0);
+  });
+
+  test('select with a message carries the message to the dialog', async () => {
+    const published: ExtUiRequest[] = [];
+    const runtime = createWebUiRuntime({
+      publish: (request) => published.push(request),
+      notifyState: () => {},
+    });
+    const answer = attach(runtime).selectWithMessage(
+      'Uncommitted changes in current workspace',
+      '3 files changed\nsrc/a.ts\u001b[31m\nsrc/b.ts\u001b[0m',
+      ['Move session only', 'Move session and carry all changes', 'Cancel'],
+    );
+    const request = runtime.pendingFor('session-1');
+    expect(request?.kind).toBe('select');
+    if (request?.kind === 'select') {
+      expect(request.title).toBe('Uncommitted changes in current workspace');
+      expect(request.message).toBe('3 files changed\nsrc/a.ts\nsrc/b.ts');
+      expect(request.options).toEqual([
+        'Move session only',
+        'Move session and carry all changes',
+        'Cancel',
+      ]);
+    }
+    runtime.reply({ id: request?.id ?? '', value: 'Move session only' });
+    await expect(answer).resolves.toBe('Move session only');
+    expect(published.some((entry) => entry.kind === 'select')).toBe(true);
+  });
+
+  test('select with a message stays headless without a UI', async () => {
+    const runtime = createWebUiRuntime({ publish: () => {}, notifyState: () => {}, hasUI: false });
+    await expect(attach(runtime).selectWithMessage('Pick', 'details', ['one'])).resolves.toBeUndefined();
+    expect(runtime.pendingCount()).toBe(0);
+  });
+});

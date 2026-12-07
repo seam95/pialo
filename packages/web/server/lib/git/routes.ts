@@ -14,7 +14,7 @@ import type { Application, NextFunction, Request, Response } from '../shared/htt
 import type { JsonValue } from '../shared/json-values.js';
 import type { createManagedSshInventory } from './credentials.js';
 import type { createNetworkOperations } from './network-operations.js';
-import { completeWorktreeCheckoutHydration, type subscribeWorktreeTopologyChanges } from './service.js';
+import { completeWorktreeCheckoutHydration } from './service.js';
 import type { createWorktreeBootstrapStore } from './worktree-bootstrap-storage.js'; import { registerCommitMessageRoute } from './commit-message-routes.js';
 
 export interface GitRouteDependencies {
@@ -23,7 +23,6 @@ export interface GitRouteDependencies {
   errorRedactionSecrets?: NonNullable<Parameters<typeof createGitRedactor>[0]>['secrets'];
   worktreeBootstrapStore?: ReturnType<typeof createWorktreeBootstrapStore>;
   localGit?: ReturnType<typeof createLocalGitRuntime>;
-  emitWorktreeChanged?: Parameters<typeof subscribeWorktreeTopologyChanges>[0];
   disposeDirectoryTree?: (directory: string) => Promise<void>;
   integrateSessions?: import('./integrate-sessions.js').IntegrateSessionManager | null; generateCommitMessage?: ((request: { directory: string; model?: { provider: string; id: string } | undefined }) => Promise<string>) | null;
 }
@@ -127,7 +126,6 @@ const userAction = (handler: RouteHandler) => (req: Request, res: Response, next
 export function registerGitRoutes(app: Application, {
   networkOperations: injectedNetworkOperations, managedSshInventory: injectedSshInventory,
   errorRedactionSecrets = [], worktreeBootstrapStore, localGit, disposeDirectoryTree,
-  emitWorktreeChanged,
   integrateSessions = null, generateCommitMessage = null,
 }: GitRouteDependencies = {}) {
   const instanceDisposer = () => (disposeDirectoryTree
@@ -142,12 +140,7 @@ export function registerGitRoutes(app: Application, {
   const managedSshInventory = injectedSshInventory ?? gitRuntime.managedSshInventory;
   let gitLibraries: GitLibraries | null = null;
   const getGitLibraries = async () => {
-    if (!gitLibraries) {
-      gitLibraries = await import('./index.js');
-      if (emitWorktreeChanged) {
-        gitLibraries.subscribeWorktreeTopologyChanges(emitWorktreeChanged);
-      }
-    }
+    if (!gitLibraries) gitLibraries = await import('./index.js');
     return gitLibraries;
   };
 

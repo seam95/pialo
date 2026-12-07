@@ -751,26 +751,6 @@ describe('git worktree topology routes', () => {
     reachabilitySpy.mockRestore();
     errorSpy.mockRestore();
   });
-
-  it('forwards topology changes to the control event emitter once', async () => {
-    let listener = null;
-    gitLibraries.subscribeWorktreeTopologyChanges.mockImplementation((next) => {
-      listener = next;
-      return () => undefined;
-    });
-    gitLibraries.getWorktrees.mockResolvedValue([]);
-    const emitWorktreeChanged = vi.fn();
-    const { app, getRoute } = createRouteRegistry();
-    registerGitRoutes(app, { emitWorktreeChanged });
-    const route = getRoute('GET', '/api/git/worktrees');
-
-    await route({ query: { directory: '/repo' } }, createMockResponse());
-    await route({ query: { directory: '/repo' } }, createMockResponse());
-    expect(gitLibraries.subscribeWorktreeTopologyChanges).toHaveBeenCalledTimes(1);
-
-    listener({ directories: ['/repo'], at: 123 });
-    expect(emitWorktreeChanged).toHaveBeenCalledWith({ directories: ['/repo'], at: 123 });
-  });
 });
 
 describe('git worktree archive routes', () => {

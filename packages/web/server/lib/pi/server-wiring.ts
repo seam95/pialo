@@ -94,6 +94,7 @@ import { buildSessionSettings } from './settings-view.js';
 import { createToolResponseRegistry, type ToolResponseRegistry } from './tool-responses.js';
 import { createTrashRuntime } from './trash.js';
 import { createWebUiRuntime, type WebUiRuntime } from './web-ui-context.js';
+import { createWorktreeWiring } from './worktree-wiring.js';
 import {
   createPiWsServer,
   type PiWsAuthController,
@@ -186,6 +187,7 @@ const SESSION_METHODS: ReadonlySet<WsMethodName> = new Set<WsMethodName>([
   'session.removeQueued',
   'session.abort',
   'session.rename',
+  'session.move',
   'session.updateMetadata',
   'session.dispose',
   'session.setModel',
@@ -289,6 +291,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
       sessionManager?.refreshState(sessionId);
       subsessions.onSessionNeedsInputChanged(sessionId);
     },
+    hasConnectedClient: () => (ws?.interactiveClientCount() ?? 0) > 0,
   });
 
   const trust = createProjectTrustRuntime({
@@ -483,6 +486,11 @@ export function createPiHost(options: PiHostOptions): PiHost {
     recordExtensions: (directory, result) => packages.record(directory, result),
   });
 
+  const hasBackgroundWork = (sessionId: string) => (
+    subagents.list(sessionId).some((subagent) => subagent.status === 'running' || subagent.status === 'queued')
+    || background.snapshot(sessionId).some((command) => command.status === 'running')
+  );
+
   const sessionManager: PiSessionManager = createPiSessionManager({
     lifecycle,
     disk,
@@ -498,10 +506,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
     buildSettings: buildSessionSettings,
     isPiResourceTrusted: (directory) => trust.isPiResourceTrusted(directory),
     isPackageEnabled,
-    hasBackgroundWork: (sessionId) => (
-      subagents.list(sessionId).some((subagent) => subagent.status === 'running' || subagent.status === 'queued')
-      || background.snapshot(sessionId).some((command) => command.status === 'running')
-    ),
+    hasBackgroundWork,
     onSessionDisposed: async (sessionId, entry) => {
       await subsessions.onSessionDisposed(sessionId, entry).catch((error: Error) => {
         console.warn(`[pi] subsession disposal note failed for ${sessionId}`, error);
@@ -555,6 +560,13 @@ export function createPiHost(options: PiHostOptions): PiHost {
     trash: (target) => trash.trash(target),
   });
   images.setSource(sessionManager.imageSource());
+  const worktreeWiring = createWorktreeWiring({
+    dataDir: options.dataDir,
+    lifecycle,
+    sessionManager,
+    hasBackgroundWork,
+    validateDirectoryPath: options.validateDirectoryPath,
+  });
 
   const ensureProviderAuth = (runtime: ModelRuntime): ProviderAuth => {
     if (providerAuth) return providerAuth;
@@ -820,6 +832,10 @@ export function createPiHost(options: PiHostOptions): PiHost {
       case 'session.rename': {
         const input = parseParams(schemas.sessionRename, request.params);
         return wireResult(await sessionManager.rename(input));
+      }
+      case 'session.move': {
+        const input = parseParams(schemas.sessionMove, request.params);
+        return wireResult(await worktreeWiring.moveSession(input));
       }
       case 'session.updateMetadata': {
         const input = parseParams(schemas.sessionUpdateMetadata, request.params);

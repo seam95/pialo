@@ -301,23 +301,23 @@ function reconcileSessionMove(
   return movedSession
 }
 
+const findSessionRecord = (sessionId: string, directories: readonly string[]): Session | undefined => directories
+  .map((directory) => _childStores?.getChild(directory)?.getState().session.find((candidate) => candidate.id === sessionId))
+  .find((session) => session !== undefined) ?? useGlobalSessionsStore.getState().entityById.get(sessionId)
+
 export async function moveSessionToDirectory(
   session: Session,
   sourceDirectory: string,
   destinationDirectory: string,
   isCurrent?: () => boolean,
 ): Promise<void> {
-  await piClient.moveSession(session.id, destinationDirectory)
-
+  await piClient.moveSession(session.id, destinationDirectory, sourceDirectory)
   if (isCurrent && !isCurrent()) return
-
-  relocateSession(session, sourceDirectory, destinationDirectory)
+  relocateSession(findSessionRecord(session.id, [sourceDirectory, destinationDirectory]) ?? session, sourceDirectory, destinationDirectory)
 }
 
 export function adoptSessionMove(sessionId: string, sourceDirectory: string, destinationDirectory: string): void {
-  const session = _childStores?.getChild(sourceDirectory)?.getState().session.find((candidate) => candidate.id === sessionId)
-    ?? _childStores?.getChild(destinationDirectory)?.getState().session.find((candidate) => candidate.id === sessionId)
-    ?? useGlobalSessionsStore.getState().entityById.get(sessionId)
+  const session = findSessionRecord(sessionId, [sourceDirectory, destinationDirectory])
   if (!session) return
   relocateSession(session, sourceDirectory, destinationDirectory)
 }

@@ -113,6 +113,7 @@ function harness(
     inputExtension?: (pi: ExtensionAPI) => void;
     resourceLoaders?: DefaultResourceLoader[];
     readBriefOwed?: (sessionId: string) => boolean;
+    onAfterSessionSettled?: (sessionId: string, info: { aborted: boolean }) => void;
   } = {},
 ) {
   const lifecycle = createSessionLifecycle(createSessionDeletionJournal(dataDir));
@@ -240,6 +241,9 @@ function harness(
   }
   if (options.onUserInputQueued) {
     managerDependencies.onUserInputQueued = options.onUserInputQueued;
+  }
+  if (options.onAfterSessionSettled) {
+    managerDependencies.onAfterSessionSettled = options.onAfterSessionSettled;
   }
   const todoPushes: SessionTodosChangedPush[] = [];
   let todoService: SessionTodoService | undefined;
@@ -2076,6 +2080,151 @@ describe('relocating a session directory', () => {
     expect(closeSpy).toHaveBeenCalledWith(fs.realpathSync(realSource));
     expect(reopenSpy).toHaveBeenCalledWith(path.resolve(symlinkSource));
     expect(reopenSpy).toHaveBeenCalledWith(fs.realpathSync(realSource));
+  });
+});
+
+describe('turn-boundary relocation', () => {
+  test('a same-directory move keeps the live session and writes no relocation entry', async () => {
+    const fixture = harness(authenticatedGeneration());
+    const model = firstCatalogModel();
+    const summary = await fixture.manager.create({
+      directory: projectDir,
+      model: { provider: model.provider, id: model.id },
+    });
+    const entry = fixture.lifecycle.mustGet(summary.sessionId);
+
+    const moved = await fixture.manager.relocateSessionDirectory({
+      sessionId: summary.sessionId,
+      sourceDirectory: projectDir,
+      destinationDirectory: projectDir,
+    });
+
+    expect(moved.to).toBe(fs.realpathSync(projectDir));
+    expect(fixture.lifecycle.get(summary.sessionId)).toBe(entry);
+    const relocations = entry.session.sessionManager.getBranch().filter((branchEntry) => (
+      branchEntry.type === 'custom' && branchEntry.customType === 'pialo.session.directory-relocation'
+    ));
+    expect(relocations).toHaveLength(0);
+  });
+
+  test('a cold session whose source directory was deleted still moves to the primary project', async () => {
+    const writer = harness(authenticatedGeneration());
+    const model = firstCatalogModel();
+    const summary = await writer.manager.create({
+      directory: projectDir,
+      model: { provider: model.provider, id: model.id },
+    });
+    const recorded = writer.stateStore.get(summary.sessionId)?.directory;
+    expect(recorded).toBeDefined();
+
+    const restarted = harness(authenticatedGeneration());
+    expect(restarted.lifecycle.get(summary.sessionId)).toBeUndefined();
+    expect(restarted.stateStore.get(summary.sessionId)?.directory).toBe(recorded);
+    const destination = path.join(root, 'deleted-source-primary');
+    fs.mkdirSync(destination, { recursive: true });
+    fs.rmSync(projectDir, { recursive: true, force: true });
+
+    const moved = await restarted.manager.relocateSessionDirectory({
+      sessionId: summary.sessionId,
+      sourceDirectory: projectDir,
+      destinationDirectory: destination,
+      lockDirectory: false,
+    });
+
+    expect(moved.to).toBe(fs.realpathSync(destination));
+    expect(moved.from).toBe(recorded);
+    expect(restarted.stateStore.get(summary.sessionId)?.directory).toBe(fs.realpathSync(destination));
+  });
+
+  test('lockDirectory: false keeps the source directory accepting other sessions during the move', async () => {
+    const fixture = harness(authenticatedGeneration());
+    const model = firstCatalogModel();
+    const moving = await fixture.manager.create({
+      directory: projectDir,
+      model: { provider: model.provider, id: model.id },
+    });
+    const destination = path.join(root, 'relocated-concurrent');
+    fs.mkdirSync(destination, { recursive: true });
+    const closeSpy = vi.spyOn(fixture.lifecycle, 'closeDirectory');
+
+    const [moved, created] = await Promise.all([
+      fixture.manager.relocateSessionDirectory({
+        sessionId: moving.sessionId,
+        sourceDirectory: projectDir,
+        destinationDirectory: destination,
+        lockDirectory: false,
+      }),
+      fixture.manager.create({ directory: projectDir, model: { provider: model.provider, id: model.id } }),
+    ]);
+
+    expect(moved.to).toBe(fs.realpathSync(destination));
+    expect(created.sessionId).not.toBe(moving.sessionId);
+    expect(closeSpy).not.toHaveBeenCalled();
+    expect(fixture.lifecycle.get(created.sessionId)?.directory).toBe(fs.realpathSync(projectDir));
+  });
+});
+
+describe('after-settlement hook and wake turn origin', () => {
+  test('onAfterSessionSettled runs after the settled event and the published state', async () => {
+    const observed = deferred<{ settledEvents: number; lastExecution: string | undefined; aborted: boolean }>();
+    let events: SessionEventPayload[] = [];
+    let records: SessionStateRecord[] = [];
+    const fixture = harness(authenticatedGeneration(), {
+      onAfterSessionSettled: (_sessionId, info) => {
+        observed.resolve({
+          settledEvents: events.filter((payload) => payload.event.type === 'agent_settled').length,
+          lastExecution: records.at(-1)?.state.execution,
+          aborted: info.aborted,
+        });
+      },
+    });
+    events = fixture.events;
+    records = fixture.records;
+    const model = firstCatalogModel();
+    const summary = await fixture.manager.create({
+      directory: projectDir,
+      model: { provider: model.provider, id: model.id },
+    });
+    const entry = fixture.lifecycle.mustGet(summary.sessionId);
+    entry.session.agent.streamFunction = () => streamTurn(
+      assistantMessage(model, [{ type: 'text', text: 'ok' }], 'stop'),
+      'stop',
+    );
+
+    const settled = waitForSettled(entry.session);
+    await fixture.manager.prompt(summary.sessionId, 'run turn');
+    await settled;
+
+    const result = await observed.promise;
+    expect(result).toEqual({ settledEvents: 1, lastExecution: 'idle', aborted: false });
+  });
+
+  test('a host wake turn reports the agent as the active turn origin', async () => {
+    const fixture = harness(authenticatedGeneration());
+    const model = firstCatalogModel();
+    const summary = await fixture.manager.create({
+      directory: projectDir,
+      model: { provider: model.provider, id: model.id },
+    });
+    const entry = fixture.lifecycle.mustGet(summary.sessionId);
+    const started = deferred<void>();
+    const release = deferred<void>();
+    entry.session.agent.streamFunction = () => {
+      started.resolve();
+      return streamTurn(assistantMessage(model, [{ type: 'text', text: 'ok' }], 'stop'), 'stop', release.promise);
+    };
+
+    const settled = waitForSettled(entry.session);
+    const wake = fixture.manager.sendHostMessage(summary.sessionId, {
+      customType: 'subsession-completion',
+      content: '<side-sessions-event>done</side-sessions-event>',
+      display: false,
+      wakeIfIdle: true,
+    });
+    await started.promise;
+    expect(entry.activeTurnOrigin).toBe('agent');
+    release.resolve();
+    await Promise.all([wake, settled]);
   });
 });
 

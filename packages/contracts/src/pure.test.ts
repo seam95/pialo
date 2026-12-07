@@ -165,6 +165,8 @@ describe("wire protocol constants", () => {
     expect(isWsMethodName("host.piSettingsSet")).toBe(true);
     expect(isWsMethodName("session.todosGet")).toBe(true);
     expect(isWsMethodName("session.contextBreakdown")).toBe(true);
+    expect(WS_METHODS.sessionMove).toBe("session.move");
+    expect(isWsMethodName("session.move")).toBe(true);
     expect(isWsMethodName("render.laterList")).toBe(false);
     expect(isWsMethodName("render.laterAnswer")).toBe(false);
     expect(isWsMethodName("mcp.approveServer")).toBe(false);

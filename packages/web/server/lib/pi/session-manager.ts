@@ -17,6 +17,7 @@ import {
   type ResolvedDelegationConfig,
   type SessionContextBreakdown,
   type SessionContextBreakdownScope,
+  type SessionDirectoryWorktreeDescriptor,
   type SessionEventPayload,
   type SessionLineage,
   type SessionQueueContent,
@@ -43,6 +44,8 @@ import { createSessionImageSource } from './session-image-source.js';
 import { trashDeletionTranscript } from './session-deletion-journal.js';
 import type { SavedModelRef, SessionDisk } from './session-disk.js';
 import { paginateTranscript, sessionSummaryOf, type ReadTranscriptPageInput } from './session-disk.js';
+import { listSessionsUnderRoots as listRoots } from './session-root-listing.js';
+import { deliverHostMessage, type HostMessageDelivery } from './session-host-message.js';
 import type { DisposeDirectoryOptions, PiSessionEntry, SessionLifecycle } from './session-lifecycle.js';
 import { publishSessionModel, resolveSessionModel } from './session-model.js';
 import { scheduleDeferredReload } from './session-lifecycle.js';
@@ -60,6 +63,15 @@ import { toolResponseMessageText } from './tool-responses.js';
 import type { WebUiRuntime } from './web-ui-context.js';
 
 const warnVisualizationFailure = (sessionId: string) => (error: Error): void => console.warn(`[pi] a visualization change did not settle for ${sessionId}`, error);
+
+const canonicalDirectoryOf = (directory: string): string => {
+  const resolved = path.resolve(directory);
+  try {
+    return fs.realpathSync(resolved);
+  } catch {
+    return resolved;
+  }
+};
 
 export interface PiSessionManagerDependencies {
   lifecycle: SessionLifecycle;
@@ -88,7 +100,8 @@ export interface PiSessionManagerDependencies {
   trash: (target: string) => Promise<void>;
   onSessionDisposed?: (sessionId: string, entry?: PiSessionEntry) => void | Promise<void>;
   onSessionDeleted?: (sessionId: string, directory: string) => void | Promise<void>;
-  sessionDirectoryChanged?: (payload: { sessionId: string; from: string; to: string }) => void;
+  sessionDirectoryChanged?: (payload: { sessionId: string; from: string; to: string; worktree?: SessionDirectoryWorktreeDescriptor }) => void;
+  onAfterSessionSettled?: (sessionId: string, info: { aborted: boolean }) => void;
   onSessionSettled?: (sessionId: string) => void;
   onTurnToolResults?: (sessionId: string, session: AgentSession, results: readonly ToolResultMessage[]) => void;
   onUserMessageStarted?: (sessionId: string) => void;
@@ -150,6 +163,8 @@ export interface PiSessionManager {
     sessionId: string;
     sourceDirectory: string;
     destinationDirectory: string;
+    lockDirectory?: boolean;
+    worktree?: SessionDirectoryWorktreeDescriptor;
   }) => Promise<{ sessionId: string; from: string; to: string; sessionFile: string }>;
   readMessageByEntryId: (
     directory: string,
@@ -177,7 +192,7 @@ export interface PiSessionManager {
   activeDirectories: () => string[];
   sendHostMessage: (
     sessionId: string,
-    message: HostCustomMessage & { wakeIfIdle?: boolean; persistWhenIdle?: boolean },
+    message: HostMessageDelivery,
   ) => Promise<void>;
   respondToTool: (
     sessionId: string,
@@ -188,13 +203,6 @@ export interface PiSessionManager {
   refreshState: (sessionId: string) => void;
   shutdown: (timeoutMs?: number) => Promise<void>;
   imageSource: () => ImageSource;
-}
-
-interface HostCustomMessage {
-  customType: string;
-  content: string;
-  display: boolean;
-  details?: WireJson;
 }
 
 interface SettlementMessage {
@@ -378,6 +386,10 @@ export function createPiSessionManager(
         terminal = null;
         publishEntryState(entry);
         reloadDeferred(entry);
+        const aborted = event.aborted === true;
+        queueMicrotask(() => {
+          if (lifecycle.get(sessionId) === entry) dependencies.onAfterSessionSettled?.(sessionId, { aborted });
+        });
       }
     });
     await session.bindExtensions({
@@ -756,56 +768,10 @@ export function createPiSessionManager(
 
   const sendHostMessage = async (
     sessionId: string,
-    message: HostCustomMessage & { wakeIfIdle?: boolean; persistWhenIdle?: boolean },
+    message: HostMessageDelivery,
   ): Promise<void> => {
     const entry = lifecycle.mustGet(sessionId);
-    while (entry.delegationTransition) await entry.delegationTransition.ready;
-    if (entry.disposed) throw new PiHostError('SESSION_NOT_FOUND', `Unknown session: ${sessionId}`);
-    const custom: HostCustomMessage = {
-      customType: message.customType,
-      content: message.content,
-      display: message.display,
-    };
-    if (message.details !== undefined) custom.details = message.details;
-    const streaming = entry.session.isStreaming;
-    const wake = !streaming && message.wakeIfIdle === true;
-    if (!streaming && !wake && message.persistWhenIdle === true) {
-      await entry.session.sendCustomMessage(custom, { triggerTurn: false });
-      return;
-    }
-    if (!wake) {
-      await entry.session.sendCustomMessage(custom, {
-        deliverAs: streaming ? 'followUp' : 'nextTurn',
-        triggerTurn: false,
-      });
-      return;
-    }
-    const run = entry.session.sendCustomMessage(custom, {
-      deliverAs: 'followUp',
-      triggerTurn: true,
-    });
-    await new Promise<void>((resolve, reject) => {
-      let settled = false;
-      const unsubscribe = entry.session.subscribe((event) => {
-        if (event.type === 'agent_start') finish(resolve);
-      });
-      function finish(callback: () => void) {
-        if (settled) return;
-        settled = true;
-        unsubscribe();
-        callback();
-      }
-      void run.then(
-        () => finish(resolve),
-        (error: Error) => {
-          if (settled) {
-            console.warn(`[pi] host wake turn failed for ${sessionId}`, error);
-            return;
-          }
-          finish(() => reject(error));
-        },
-      );
-    });
+    await deliverHostMessage(entry, sessionId, message);
   };
 
   const respondToTool = async (
@@ -861,47 +827,24 @@ export function createPiSessionManager(
 
   const imageSource = (): ImageSource => createSessionImageSource(lifecycle, subagentImageFallback);
 
-  const listSessionsUnderRoots = async (roots: string[]) => {
-    const fromDisk = await disk.listSessionsUnderRoots(roots);
-    const seen = new Set(fromDisk.map((entry) => entry.sessionId));
-    const canonicalRoots = roots.map((root) => {
-      const resolved = path.resolve(root);
-      try {
-        return fs.realpathSync(resolved);
-      } catch {
-        return resolved;
-      }
-    });
-    const underRoot = (candidate: string) => canonicalRoots.some((root) => {
-      const relative = path.relative(root, candidate);
-      return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
-    });
-    const combined = [...fromDisk];
-    for (const entry of lifecycle.sessions.values()) {
-      const id = entry.session.sessionId;
-      if (seen.has(id)) continue;
-      let canonical = entry.directory;
-      try {
-        canonical = fs.realpathSync(entry.directory);
-      } catch {
-        void 0;
-      }
-      if (underRoot(entry.directory) || underRoot(canonical)) {
-        seen.add(id);
-        combined.push({ sessionId: id, directory: entry.directory, path: entry.session.sessionFile ?? '' });
-      }
-    }
-    return combined;
-  };
+  const listSessionsUnderRoots = (roots: string[]) => listRoots(disk, lifecycle.sessions.values(), roots);
 
   const relocateSessionDirectory = async (input: {
     sessionId: string;
     sourceDirectory: string;
     destinationDirectory: string;
+    lockDirectory?: boolean;
+    worktree?: SessionDirectoryWorktreeDescriptor;
   }) => serializeSessionOp(input.sessionId, async () => {
     const source = path.resolve(input.sourceDirectory);
     const canonicalSource = fs.existsSync(source) ? fs.realpathSync(source) : source;
-    const gatedDirectories = canonicalSource === source ? [source] : [source, canonicalSource];
+    const canonicalDestination = canonicalDirectoryOf(input.destinationDirectory);
+    if (canonicalSource === canonicalDestination) {
+      return { sessionId: input.sessionId, from: canonicalSource, to: canonicalDestination, sessionFile: '' };
+    }
+    const gatedDirectories = input.lockDirectory === false
+      ? []
+      : canonicalSource === source ? [source] : [source, canonicalSource];
     for (const directory of gatedDirectories) {
       lifecycle.closeDirectory(directory);
     }
@@ -928,15 +871,27 @@ export function createPiSessionManager(
             destinationDirectory: input.destinationDirectory,
           });
         } catch (error) {
-          if (error instanceof PiHostError && error.code === 'SESSION_NOT_FOUND' && hadLive) {
+          if (error instanceof PiHostError && error.code === 'SESSION_NOT_FOUND') {
+            const recorded = stateStore.get(input.sessionId)?.directory;
             const destination = await disk.normalizeDirectory(input.destinationDirectory);
-            return { sessionId: input.sessionId, from: liveDirectory, to: destination, sessionFile: '' };
+            if (hadLive) {
+              return { sessionId: input.sessionId, from: liveDirectory, to: destination, sessionFile: '' };
+            }
+            if (recorded !== undefined) {
+              return { sessionId: input.sessionId, from: recorded, to: destination, sessionFile: '' };
+            }
           }
           throw error;
         }
       })();
       stateStore.relocateDirectory?.(moved.sessionId, moved.to);
-      dependencies.sessionDirectoryChanged?.({ sessionId: moved.sessionId, from: moved.from, to: moved.to });
+      const changed: Parameters<NonNullable<PiSessionManagerDependencies['sessionDirectoryChanged']>>[0] = {
+        sessionId: moved.sessionId,
+        from: moved.from,
+        to: moved.to,
+      };
+      if (input.worktree !== undefined) changed.worktree = input.worktree;
+      dependencies.sessionDirectoryChanged?.(changed);
       return moved;
     } finally {
       for (const directory of gatedDirectories) {

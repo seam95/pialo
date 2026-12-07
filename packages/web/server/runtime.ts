@@ -64,7 +64,7 @@ import { createSettingsRuntime } from './lib/settings/settings-runtime.js';
 import { createBootstrapRuntime } from './lib/server-frame/bootstrap-runtime.js';
 import { readPiModelCatalog as readHostModelCatalog } from './lib/pi/model-catalog.js';
 import { createProjectConfigRuntime } from './lib/projects/project-config.js';
-import { configureGitEnvironment, resolveGitBinary, resolvePrimaryWorktreeRoot } from './lib/git/service.js'; import { createHostCommitMessageGenerator } from './lib/git/commit-message-runtime.js';
+import { configureGitEnvironment, resolveGitBinary, resolvePrimaryWorktreeRoot, subscribeWorktreeTopologyChanges } from './lib/git/service.js'; import { createHostCommitMessageGenerator } from './lib/git/commit-message-runtime.js';
 import { createEnvironmentStore } from './lib/environment/store.js';
 import { createEnvironmentRuntime } from './lib/environment/runtime.js';
 import { providedLoginShellEnvSnapshot } from './lib/environment/login-shell-env.js';
@@ -770,6 +770,8 @@ const broadcastPialoUiEvent = (payload: { type: string; properties: { [key: stri
   emitPialoEvent(payload.type, payload.properties);
 };
 
+subscribeWorktreeTopologyChanges(({ directories, at }) => emitPialoEvent('pialo:worktree-changed', { directories, at }));
+
 const gracefulShutdownRuntime = createGracefulShutdownRuntime({
   process,
   shutdownTimeoutMs: SHUTDOWN_TIMEOUT,
@@ -1121,9 +1123,7 @@ async function main(options: WebUiServerOptions = {}) {
       const { sessions } = await piHost.sessionManager.list({});
       return sessions.find((session) => session.sessionId === sessionID)?.directory ?? null;
     },
-    emitWorktreeChanged: ({ directories, at }) => {
-      emitPialoEvent('pialo:worktree-changed', { directories, at });
-    },
+    emitWorktreeChanged: ({ directories, at }) => emitPialoEvent('pialo:worktree-changed', { directories, at }),
   });
   await featureRoutesRuntime.registerRoutes(app, {
     clientReloadDelayMs: CLIENT_RELOAD_DELAY_MS,

@@ -24,7 +24,7 @@ const TOOL_INPUT_LIMIT = 64 * 1024;
 type PendingResolution = (value: string | boolean | null) => void;
 
 type DialogBody =
-  | { kind: 'select'; title: string; options: string[]; anchor?: ExtUiDialogAnchor; purpose?: 'approval' | 'prompt' }
+  | { kind: 'select'; title: string; message?: string; options: string[]; anchor?: ExtUiDialogAnchor; purpose?: 'approval' | 'prompt' }
   | { kind: 'confirm'; title: string; message: string; anchor?: ExtUiDialogAnchor; purpose?: 'approval' | 'prompt' }
   | { kind: 'input'; title: string; placeholder?: string; anchor?: ExtUiDialogAnchor; purpose?: 'approval' | 'prompt' }
   | { kind: 'editor'; title: string; prefill?: string; anchor?: ExtUiDialogAnchor; purpose?: 'approval' | 'prompt' };
@@ -56,6 +56,7 @@ export interface WebUiRuntimeOptions {
   notifyState: (sessionId: string) => void;
   notify?: ExtUiNotifyInterceptor;
   hasUI?: boolean;
+  hasConnectedClient?: () => boolean;
 }
 
 export interface WebUiSessionInput {
@@ -73,9 +74,14 @@ export interface ToolCallDialog {
   ) => Promise<string | undefined>;
 }
 
+export interface SelectWithMessage {
+  (title: string, message: string, options: string[], opts?: ExtensionUIDialogOptions): Promise<string | undefined>;
+}
+
 export interface WebUiSessionContext {
   uiContext: ExtensionUIContext;
   toolCallDialog: ToolCallDialog;
+  selectWithMessage: SelectWithMessage;
   pending: () => ExtUiDialogRequest | null;
   cancelAll: () => void;
 }
@@ -144,6 +150,7 @@ function projectAnchor(
 
 export function createWebUiRuntime(options: WebUiRuntimeOptions): WebUiRuntime {
   const hasUI = options.hasUI !== false;
+  const hasConnectedClient = options.hasConnectedClient ?? (() => true);
   const pending = new Map<string, PendingDialog>();
   const sessionPending = new Map<string, Set<string>>();
 
@@ -200,6 +207,10 @@ export function createWebUiRuntime(options: WebUiRuntimeOptions): WebUiRuntime {
         title: stripAnsi(request.title),
         options: dialog.displayedOptions,
       } as ExtUiDialogRequest;
+      if (request.message !== undefined) {
+        // SAFETY: the select variant gains its optional display message from the same draft.
+        dialog.request = { ...dialog.request, message: stripAnsi(request.message) } as ExtUiDialogRequest;
+      }
     } else if (request.kind === 'confirm') {
       // SAFETY: the request stays the same confirm variant; only display text is stripped.
       dialog.request = {
@@ -303,6 +314,21 @@ export function createWebUiRuntime(options: WebUiRuntimeOptions): WebUiRuntime {
     const anchored = (anchor: ExtUiDialogAnchor): ExtUiDialogAnchor =>
       projectAnchor(anchor, projectToolInput);
 
+    const selectWithMessage: SelectWithMessage = async (title, message, choices, opts) => {
+      if (!hasUI) return undefined;
+      const valid = choices.filter((option): option is string => isString(option));
+      if (valid.length === 0) return undefined;
+      const anchor = soleRunningToolCall(input.session);
+      const body: DialogBody = { kind: 'select', title, message, options: valid };
+      if (anchor !== null) body.anchor = anchored(anchor);
+      const answer = await dialog(
+        body,
+        (value, current) => rawOptionOf(current, value) ?? (isString(value) ? value : undefined),
+        opts,
+      );
+      return isString(answer) ? answer : undefined;
+    };
+
     const uiContext: ExtensionUIContext = {
       select: (title, choices, opts) => {
         if (!hasUI) return Promise.resolve(undefined);
@@ -317,9 +343,10 @@ export function createWebUiRuntime(options: WebUiRuntimeOptions): WebUiRuntime {
           opts,
         ).then((answer) => (isString(answer) ? answer : undefined));
       },
-      confirm: async (title, message, opts) => (
-        await dialog({ kind: 'confirm', title, message }, (value) => value === true, opts)
-      ) === true,
+      confirm: async (title, message, opts) => {
+        if (!hasUI || !hasConnectedClient()) return false;
+        return (await dialog({ kind: 'confirm', title, message }, (value) => value === true, opts)) === true;
+      },
       input: async (title, placeholder, opts) => {
         const body: DialogBody = { kind: 'input', title };
         if (placeholder !== undefined) body.placeholder = placeholder;
@@ -374,6 +401,7 @@ export function createWebUiRuntime(options: WebUiRuntimeOptions): WebUiRuntime {
     return {
       uiContext,
       toolCallDialog: { selectForToolCall },
+      selectWithMessage,
       pending: () => pendingFor(sessionId),
       cancelAll: () => cancelSession(sessionId),
     };

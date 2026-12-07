@@ -157,8 +157,8 @@ mock.module("@/lib/pi/client", () => ({
       const record = sessionRecords.get(sessionId)
       if (record) sessionRecords.set(sessionId, { ...record, title })
     }),
-    moveSession: mock(async (sessionId: string, directory: string) => {
-      replyCalls.push({ method: "session.move", params: { sessionID: sessionId, directory } })
+    moveSession: mock(async (sessionId: string, directory: string, sourceDirectory?: string) => {
+      replyCalls.push({ method: "session.move", params: { sessionID: sessionId, directory, sourceDirectory } })
       const error = sessionMoveErrorsById.get(sessionId)
       if (error) throw error
     }),
@@ -764,7 +764,7 @@ describe("moveSessionToDirectory", () => {
 
     expect(replyCalls.filter((call) => call.method === "session.move")).toEqual([{
       method: "session.move",
-      params: { sessionID: "session-a", directory: "/destination" },
+      params: { sessionID: "session-a", directory: "/destination", sourceDirectory: "/source" },
     }])
     expect(source.getState().session).toHaveLength(0)
     expect(source.getState().sessionTotal).toBe(0)

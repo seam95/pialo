@@ -41,7 +41,7 @@ import { runtimeFs } from "@/lib/runtime-fs"
 import { systemPiClock } from "@/lib/timing/pi-timers"
 import { getRuntimeApiBaseUrl } from "@/lib/runtime-switch"
 import { isPiImageRef } from "./image-url"
-import type { Model, PermissionRequest, FormRequest, Provider, Session } from "./model"
+import type { Model, PermissionRequest, FormRequest, Provider } from "./model"
 import { projectPiTranscript, projectWireModel } from "./projection"
 import type { PiWsClient } from "./ws-client"
 
@@ -59,7 +59,6 @@ export interface PiClientCompat {
   stageRevert: (...args: unknown[]) => Promise<void>
   commitRevert: (...args: unknown[]) => Promise<void>
   clearRevert: (...args: unknown[]) => Promise<void>
-  moveSession: (...args: unknown[]) => Promise<Session>
   applySendSelection: (...args: unknown[]) => Promise<void>
   releaseLocation: (...args: unknown[]) => Promise<void>
   listProjects: () => Promise<[]>
@@ -107,9 +106,6 @@ export function createPiClientCompat(host: PiClientCompatHost): PiClientCompat {
     },
     commitRevert: async () => {},
     clearRevert: async () => {},
-    moveSession: async () => {
-      throw new Error("Moving a chat between worktrees is not available with the Pi host.")
-    },
     applySendSelection: async () => {},
     releaseLocation: async () => {},
     listProjects: async () => [],

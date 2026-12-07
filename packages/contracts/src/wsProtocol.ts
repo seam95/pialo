@@ -108,6 +108,7 @@ export const WS_METHODS = {
   sessionRemoveQueued: "session.removeQueued",
   sessionAbort: "session.abort",
   sessionRename: "session.rename",
+  sessionMove: "session.move",
   sessionUpdateMetadata: "session.updateMetadata",
   sessionDelete: "session.delete",
   sessionPreviewDelete: "session.previewDelete",
@@ -302,6 +303,10 @@ export interface WsMethodMap {
   "session.rename": {
     params: { directory: string; sessionId: string; title: string };
     result: { title: string };
+  };
+  "session.move": {
+    params: { sessionId: string; directory: string; sourceDirectory?: string };
+    result: { sessionId: string; from: string; to: string };
   };
   "session.updateMetadata": {
     params: { sessionId: string; directory?: string; patch: Record<string, WireJson>; expectedMetadata?: Record<string, WireJson> };
@@ -685,10 +690,19 @@ export interface WsResponse {
   errorCode?: WsErrorCode;
 }
 
+export interface SessionDirectoryWorktreeDescriptor {
+  path: string;
+  branch: string;
+  name: string;
+  head: string;
+  projectDirectory: string;
+}
+
 export interface SessionDirectoryChangedPush {
   sessionId: string;
   from: string;
   to: string;
+  worktree?: SessionDirectoryWorktreeDescriptor;
 }
 
 export type WsPushData =

@@ -383,3 +383,26 @@ test("keeps an MCP server's display label apart from its grant fingerprint", () 
     projectTrusted: false,
   })
 })
+
+test("decodes a session move and a directory change carrying worktree metadata", () => {
+  expect(parseMethodResult(WS_METHODS.sessionMove, { sessionId: "ses_1", from: "/repo", to: "/repo-wt" }))
+    .toEqual({ sessionId: "ses_1", from: "/repo", to: "/repo-wt" })
+  const push = {
+    channel: "session.directoryChanged",
+    data: {
+      sessionId: "ses_1",
+      from: "/repo",
+      to: "/repo-wt",
+      worktree: {
+        path: "/repo-wt",
+        branch: "feature",
+        name: "feature",
+        head: "abc123",
+        projectDirectory: "/repo",
+      },
+    },
+  }
+  expect(parseServerFrame(JSON.stringify(push))).toEqual({ kind: "push", push })
+  const legacy = { channel: "session.directoryChanged", data: { sessionId: "ses_1", from: "/repo", to: "/repo" } }
+  expect(parseServerFrame(JSON.stringify(legacy))).toEqual({ kind: "push", push: legacy })
+})

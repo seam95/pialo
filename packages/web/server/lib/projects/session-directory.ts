@@ -11,10 +11,27 @@ const contains = (root: string, directory: string) => {
   return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
 };
 
+const readText = (target: string) => fs.promises.readFile(target, 'utf8').catch(() => null);
+
+const primaryWorktreeRootOf = (worktreeRoot: string, gitEntry: string) => {
+  return readText(gitEntry).then((content) => {
+    const match = content?.match(/^gitdir:\s*(.+)$/m);
+    if (!match?.[1]) return null;
+    const adminDirectory = path.resolve(worktreeRoot, match[1].trim());
+    return readText(path.join(adminDirectory, 'commondir')).then((common) => {
+      if (common !== null) return path.dirname(path.resolve(adminDirectory, common.trim()));
+      const marker = `${path.sep}worktrees${path.sep}`;
+      const index = adminDirectory.lastIndexOf(marker);
+      return index < 0 ? null : path.dirname(adminDirectory.slice(0, index));
+    });
+  });
+};
+
 const findLinkedWorktreeRoot = async (directory: string) => {
   for (let current = directory; ; current = path.dirname(current)) {
-    const info = await fs.promises.lstat(path.join(current, '.git')).catch(() => null);
-    if (info) return info.isFile() ? current : null;
+    const gitEntry = path.join(current, '.git');
+    const info = await fs.promises.lstat(gitEntry).catch(() => null);
+    if (info) return info.isFile() ? primaryWorktreeRootOf(current, gitEntry) : null;
     if (path.dirname(current) === current) return null;
   }
 };

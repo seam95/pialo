@@ -280,7 +280,7 @@ export interface ExtUiDialogAnchor {
 }
 
 export type ExtUiDialogRequest =
-  | { id: string; sessionId: string; kind: "select"; title: string; options: string[]; anchor?: ExtUiDialogAnchor; purpose?: "approval" | "prompt" }
+  | { id: string; sessionId: string; kind: "select"; title: string; message?: string; options: string[]; anchor?: ExtUiDialogAnchor; purpose?: "approval" | "prompt" }
   | { id: string; sessionId: string; kind: "confirm"; title: string; message: string; anchor?: ExtUiDialogAnchor; purpose?: "approval" | "prompt" }
   | { id: string; sessionId: string; kind: "input"; title: string; placeholder?: string; anchor?: ExtUiDialogAnchor; purpose?: "approval" | "prompt" }
   | { id: string; sessionId: string; kind: "editor"; title: string; prefill?: string; anchor?: ExtUiDialogAnchor; purpose?: "approval" | "prompt" };

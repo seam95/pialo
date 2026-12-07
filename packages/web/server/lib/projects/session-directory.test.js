@@ -1,11 +1,14 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 import { registerCommonRequestMiddleware } from '../server-frame/core-routes.js';
 import { registerSessionProjectRoutes } from './session-directory.js';
 
-const fixture = (overrides = {}) => {
-  const projects = [{ id: 'kept', path: '/kept', label: 'Keep me' }];
+const fixture = (overrides = {}, initialProjects = [{ id: 'kept', path: '/kept', label: 'Keep me' }]) => {
+  const projects = initialProjects.map((entry) => ({ ...entry }));
   const deps = {
     validateDirectoryPath: async (directory) => ({ ok: true, directory }),
     resolveSessionDirectory: async () => '/outside',
@@ -62,6 +65,28 @@ describe('session destination project registration', () => {
     expect(emitWorktreeChanged).toHaveBeenCalledWith(expect.objectContaining({
       directories: ['/kept', '/worktrees/feature'],
     }));
+  });
+
+  it('resolves a managed linked worktree to its primary repository project', async () => {
+    const base = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'pialo-session-project-'));
+    try {
+      const primary = path.join(base, 'primary');
+      const linked = path.join(base, 'linked');
+      const adminDir = path.join(primary, '.git', 'worktrees', 'linked');
+      fs.mkdirSync(linked, { recursive: true });
+      fs.mkdirSync(adminDir, { recursive: true });
+      fs.writeFileSync(path.join(linked, '.git'), `gitdir: ${adminDir}\n`);
+      fs.writeFileSync(path.join(adminDir, 'commondir'), '../..\n');
+      const f = fixture(
+        { resolveSessionDirectory: async () => linked },
+        [{ id: 'primary', path: primary, label: 'Primary' }],
+      );
+      const response = await f.adopt(linked).expect(200);
+      expect(response.body.project.id).toBe('primary');
+      expect(f.projects.map((entry) => entry.path)).toEqual([primary]);
+    } finally {
+      fs.rmSync(base, { recursive: true, force: true });
+    }
   });
 
   it('refuses a session Pi does not know', async () => {

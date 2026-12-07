@@ -196,19 +196,6 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       integrateSessions: integrateSessions ?? null,
       generateCommitMessage: generateCommitMessage ?? null,
       disposeDirectoryTree,
-      emitWorktreeChanged: ({ directories, at }) => {
-        const clients = getPialoEventClients();
-        for (const client of clients) {
-          try {
-            writeSseEvent(client, {
-              type: 'pialo:worktree-changed',
-              properties: { directories, at },
-            });
-          } catch {
-            clients.delete(client);
-          }
-        }
-      },
     });
 
     fillScheduledWorktreeBridge(routeDependencies.scheduledWorktreeBridge, {

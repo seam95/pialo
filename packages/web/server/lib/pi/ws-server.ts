@@ -98,6 +98,7 @@ export interface PiWsServer {
   pushProviderStatus: (report: ProviderStatusReport) => void;
   pushChannel: (channel: WsChannel, data: WsPushData) => void;
   clientCount: () => number;
+  interactiveClientCount: () => number;
   close: () => Promise<void>;
 }
 
@@ -570,6 +571,7 @@ export function createPiWsServer(options: PiWsServerOptions): PiWsServer {
     pushProviderStatus: (report) => push(WS_CHANNELS.providerChanged, report),
     pushChannel: (channel, data) => push(channel, data),
     clientCount: () => connections.size,
+    interactiveClientCount: () => [...connections.values()].filter((connection) => connection.interactive).length,
     close,
   };
 }

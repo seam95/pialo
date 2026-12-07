@@ -45,6 +45,11 @@ export const schemas = {
     sessionId: z.string().min(1),
     title: z.string(),
   }),
+  sessionMove: z.object({
+    sessionId: z.string().min(1),
+    directory: z.string().min(1),
+    sourceDirectory: z.string().min(1).optional(),
+  }),
   sessionUpdateMetadata: z.object({
     sessionId: z.string().min(1),
     directory: z.string().min(1).optional(),
