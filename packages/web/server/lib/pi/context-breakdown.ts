@@ -7,6 +7,7 @@ import {
   getLatestCompactionEntry,
   type AgentSession,
   type ResourceLoader,
+  type SessionEntry,
   type Skill,
   type ToolInfo,
 } from '@earendil-works/pi-coding-agent';
@@ -20,14 +21,22 @@ import type {
   ContextBreakdownMcpToolExposure,
   ContextBreakdownMemoryFile,
   ContextBreakdownMessageSplit,
+  ContextBreakdownPromptSection,
   ContextBreakdownSkill,
+  ContextBreakdownSystemTool,
   ContextBreakdownToolFootprint,
+  ContextBreakdownTrendStep,
   SessionContextBreakdown,
 } from '@pialo/contracts';
+import { scanBranchCacheMisses, type CacheMissDetail, type ModelPriceSource } from './context-cache-stats.js';
 
 const DEFAULT_CONTEXT_WINDOW = 200_000;
 const EVENT_SUMMARY_LIMIT = 160;
 const EVENT_HISTORY_LIMIT = 30;
+const CACHE_MISS_EVENT_LIMIT = 10;
+const TREND_STEP_LIMIT = 60;
+const SPIKE_WINDOW_RATIO = 0.15;
+const SPIKE_MIN_TOKENS = 20_000;
 
 const MCP_RESOURCE_TOOLS: ReadonlySet<string> = new Set([
   'list_mcp_resources',
@@ -53,6 +62,7 @@ export interface ContextBreakdownSessionInput {
   getAllTools: () => Pick<ToolInfo, 'name' | 'description' | 'parameters' | 'exposure' | 'namespace'>[];
   getActiveToolNames: () => string[];
   getContextUsage: AgentSession['getContextUsage'];
+  modelRuntime?: ModelPriceSource;
 }
 
 function estimateTextTokens(text: string): number {
@@ -291,17 +301,46 @@ function truncateEventSummary(summary: string | undefined): string | undefined {
 
 function extractBranchEvents(
   branch: ReturnType<AgentSession['sessionManager']['getBranch']>,
+  misses: ReadonlyMap<string, CacheMissDetail>,
 ): ContextBreakdownEvent[] {
-  const events: ContextBreakdownEvent[] = [];
+  const structural: Array<{ order: number; event: ContextBreakdownEvent }> = [];
+  const cacheMisses: Array<{ order: number; event: ContextBreakdownEvent }> = [];
   const pendingCompactions: ContextBreakdownEvent[] = [];
+  let order = 0;
   let previousModel: string | undefined;
   for (const entry of branch) {
+    const miss = misses.get(entry.id);
+    if (miss !== undefined) {
+      cacheMisses.push({
+        order: order++,
+        event: {
+          id: `cache_miss:${entry.id}`,
+          kind: 'cache_miss',
+          timestamp: miss.timestamp,
+          entryId: entry.id,
+          missedTokens: miss.missedTokens,
+          missedCost: miss.missedCost,
+          idleMs: miss.idleMs,
+          modelChanged: miss.modelChanged,
+        },
+      });
+    }
     const parsed = Date.parse(entry.timestamp);
     const timestamp = Number.isNaN(parsed) ? 0 : parsed;
     if (entry.type === 'model_change') {
       const model = `${entry.provider}/${entry.modelId}`;
       if (previousModel !== undefined && previousModel !== model) {
-        events.push({ id: entry.id, kind: 'model_switch', timestamp, fromModel: previousModel, toModel: model });
+        structural.push({
+          order: order++,
+          event: {
+            id: entry.id,
+            kind: 'model_switch',
+            timestamp,
+            entryId: entry.id,
+            fromModel: previousModel,
+            toModel: model,
+          },
+        });
       }
       previousModel = model;
       continue;
@@ -311,19 +350,25 @@ function extractBranchEvents(
         id: entry.id,
         kind: 'compaction',
         timestamp,
+        entryId: entry.id,
         tokensBefore: entry.tokensBefore,
       };
       const summary = truncateEventSummary(entry.summary);
       if (summary !== undefined) event.summary = summary;
-      events.push(event);
+      structural.push({ order: order++, event });
       pendingCompactions.push(event);
       continue;
     }
     if (entry.type === 'branch_summary') {
-      const event: ContextBreakdownEvent = { id: entry.id, kind: 'branch_summary', timestamp };
+      const event: ContextBreakdownEvent = {
+        id: entry.id,
+        kind: 'branch_summary',
+        timestamp,
+        entryId: entry.id,
+      };
       const summary = truncateEventSummary(entry.summary);
       if (summary !== undefined) event.summary = summary;
-      events.push(event);
+      structural.push({ order: order++, event });
       continue;
     }
     if (entry.type === 'message' && entry.message.role === 'assistant' && pendingCompactions.length > 0) {
@@ -337,7 +382,127 @@ function extractBranchEvents(
       }
     }
   }
-  return events.slice(-EVENT_HISTORY_LIMIT);
+  const kept = [
+    ...structural.slice(-EVENT_HISTORY_LIMIT),
+    ...cacheMisses.slice(-CACHE_MISS_EVENT_LIMIT),
+  ];
+  kept.sort((left, right) => left.order - right.order);
+  return kept.map((item) => item.event);
+}
+
+function conversationSplit(
+  assistantTokens: number,
+  toolResultTokens: number,
+  available: number,
+): { assistant: number; toolResult: number } {
+  const total = assistantTokens + toolResultTokens;
+  if (total <= 0 || available <= 0) return { assistant: 0, toolResult: 0 };
+  const assistant = Math.round((assistantTokens / total) * available);
+  return { assistant, toolResult: Math.max(0, available - assistant) };
+}
+
+function buildTrendSteps(
+  branch: readonly SessionEntry[],
+  contextWindow: number,
+  staticPrefixTokens: number,
+  misses: ReadonlyMap<string, CacheMissDetail>,
+): ContextBreakdownTrendStep[] {
+  const steps: ContextBreakdownTrendStep[] = [];
+  let turn = 0;
+  let index = 0;
+  let previousWindow: number | null = null;
+  let assistantEstimate = 0;
+  let toolResultEstimate = 0;
+  for (const entry of branch) {
+    if (entry.type === 'compaction') {
+      const parsedTimestamp = Date.parse(entry.timestamp);
+      const tokensBefore = Number.isFinite(entry.tokensBefore) ? Math.max(0, entry.tokensBefore) : null;
+      const usageCost = entry.usage?.cost?.total;
+      steps.push({
+        entryId: entry.id,
+        index,
+        turn,
+        role: 'compaction',
+        label: `Step ${index + 1}`,
+        timestamp: Number.isFinite(parsedTimestamp) ? parsedTimestamp : 0,
+        windowTokens: tokensBefore,
+        delta: null,
+        prefixTokens: null,
+        assistantTokens: null,
+        toolResultTokens: null,
+        cacheReadTokens: null,
+        cacheWriteTokens: null,
+        uncachedInputTokens: null,
+        cacheHitPercent: null,
+        durationMs: null,
+        cost: usageCost !== undefined && Number.isFinite(usageCost) ? usageCost : null,
+        flag: 'compaction',
+      });
+      previousWindow = null;
+      index += 1;
+      continue;
+    }
+    if (entry.type !== 'message') continue;
+    const message = entry.message;
+    if (message.role === 'user') {
+      turn += 1;
+      continue;
+    }
+    if (message.role === 'toolResult') {
+      toolResultEstimate += estimateTokens(message);
+      continue;
+    }
+    if (message.role !== 'assistant') continue;
+    if (message.stopReason === 'aborted' || message.stopReason === 'error') continue;
+    assistantEstimate += estimateTokens(message);
+    const usage = message.usage;
+    const uncachedInputTokens = finiteToken(usage.input);
+    const cacheReadTokens = finiteToken(usage.cacheRead);
+    const cacheWriteTokens = finiteToken(usage.cacheWrite);
+    const windowTokens = uncachedInputTokens + cacheReadTokens + cacheWriteTokens;
+    const delta = previousWindow === null ? null : Math.max(0, windowTokens - previousWindow);
+    const prefixTokens = Math.min(windowTokens, staticPrefixTokens);
+    const split = conversationSplit(assistantEstimate, toolResultEstimate, windowTokens - prefixTokens);
+    const miss = misses.get(entry.id);
+    const spike = delta !== null
+      && delta > Math.max(SPIKE_MIN_TOKENS, contextWindow * SPIKE_WINDOW_RATIO);
+    const cost = Number.isFinite(usage.cost?.total) ? usage.cost.total : null;
+    const durationMs = typeof message.durationMs === 'number' && Number.isFinite(message.durationMs)
+      ? Math.max(0, message.durationMs)
+      : null;
+    const step: ContextBreakdownTrendStep = {
+      entryId: entry.id,
+      index,
+      turn,
+      role: 'assistant',
+      label: `Step ${index + 1}`,
+      timestamp: Number.isFinite(Date.parse(entry.timestamp)) ? Date.parse(entry.timestamp) : 0,
+      windowTokens,
+      delta,
+      prefixTokens,
+      assistantTokens: split.assistant,
+      toolResultTokens: split.toolResult,
+      cacheReadTokens,
+      cacheWriteTokens,
+      uncachedInputTokens,
+      cacheHitPercent: windowTokens > 0 ? (cacheReadTokens / windowTokens) * 100 : null,
+      durationMs,
+      cost,
+      flag: miss !== undefined ? 'cache_miss' : spike ? 'spike' : null,
+    };
+    if (miss !== undefined) {
+      step.missedTokens = miss.missedTokens;
+      step.missedCost = miss.missedCost;
+    }
+    steps.push(step);
+    previousWindow = windowTokens;
+    index += 1;
+  }
+  return steps.slice(-TREND_STEP_LIMIT);
+}
+
+function finiteToken(value: number | undefined): number {
+  return value !== undefined && Number.isFinite(value) ? Math.max(0, value) : 0;
 }
 
 export function computeSessionContextBreakdown(
@@ -351,19 +516,26 @@ export function computeSessionContextBreakdown(
   let skillsSectionText = '';
   let mcpServersSectionText = '';
   let systemPromptTokens = 0;
+  let basePromptTokens = 0;
+  const namedSectionTokens = new Map<string, number>();
 
   if (systemMessage?.sections) {
-    systemPromptTokens += estimateTextTokens(getSystemMessageText({
+    basePromptTokens = estimateTextTokens(getSystemMessageText({
       role: 'system',
       content: systemMessage.content,
       timestamp: systemMessage.timestamp,
     }));
+    systemPromptTokens += basePromptTokens;
     for (const [name, text] of Object.entries(systemMessage.sections)) {
       if (!text) continue;
       if (name === 'project_context') projectContextText = text;
       else if (name === 'skills') skillsSectionText = text;
       else if (name === 'mcp_servers') mcpServersSectionText = text;
-      else systemPromptTokens += estimateTextTokens(text);
+      else {
+        const tokens = estimateTextTokens(text);
+        systemPromptTokens += tokens;
+        namedSectionTokens.set(name, (namedSectionTokens.get(name) ?? 0) + tokens);
+      }
     }
   } else {
     const fullPrompt = session.systemPrompt || '';
@@ -377,6 +549,20 @@ export function computeSessionContextBreakdown(
         - estimateTextTokens(skillsSectionText)
         - estimateTextTokens(mcpServersSectionText),
     );
+  }
+
+  const systemPromptSections: ContextBreakdownPromptSection[] = [];
+  if (systemMessage?.sections) {
+    if (basePromptTokens > 0) systemPromptSections.push({ name: 'base', tokens: basePromptTokens });
+    for (const [name, tokens] of namedSectionTokens) {
+      if (tokens <= 0) continue;
+      const existing = systemPromptSections.find((section) => section.name === name);
+      if (existing !== undefined) existing.tokens += tokens;
+      else systemPromptSections.push({ name, tokens });
+    }
+    systemPromptSections.sort((a, b) => b.tokens - a.tokens || a.name.localeCompare(b.name));
+  } else if (systemPromptTokens > 0) {
+    systemPromptSections.push({ name: 'base', tokens: systemPromptTokens });
   }
 
   const rawAgentsFiles = session.resourceLoader.getAgentsFiles().agentsFiles;
@@ -398,6 +584,7 @@ export function computeSessionContextBreakdown(
   const activeNames = new Set(session.getActiveToolNames());
   const allTools = session.getAllTools();
   const mcpTools: ContextBreakdownMcpTool[] = [];
+  const systemTools: ContextBreakdownSystemTool[] = [];
   const namespaceToServerName = new Map<string, string>();
   let systemToolsTokens = 0;
   let systemToolsDeferredTokens = 0;
@@ -425,10 +612,16 @@ export function computeSessionContextBreakdown(
       else mcpToolsDeferredTokens += tokens;
     } else if (loaded) {
       systemToolsTokens += tokens;
+      systemTools.push({ name: tool.name, exposure: normalizeMcpExposure(tool.exposure), loaded, tokens });
     } else {
       systemToolsDeferredTokens += tokens;
+      systemTools.push({ name: tool.name, exposure: normalizeMcpExposure(tool.exposure), loaded, tokens });
     }
   }
+
+  systemTools.sort(
+    (a, b) => Number(b.loaded) - Number(a.loaded) || b.tokens - a.tokens || a.name.localeCompare(b.name),
+  );
 
   mcpTools.sort(
     (a, b) => Number(b.loaded) - Number(a.loaded) || b.tokens - a.tokens || a.name.localeCompare(b.name),
@@ -533,7 +726,14 @@ export function computeSessionContextBreakdown(
     skills,
   };
   if (messageBreakdown !== undefined) breakdown.messageBreakdown = messageBreakdown;
-  const events = extractBranchEvents(session.sessionManager.getBranch());
+  if (systemPromptSections.length > 0) breakdown.systemPromptSections = systemPromptSections;
+  if (systemTools.length > 0) breakdown.systemTools = systemTools;
+  const branch = session.sessionManager.getBranch();
+  const cacheScan = scanBranchCacheMisses(branch, session.modelRuntime);
+  if (cacheScan.reportedCache) breakdown.cacheWaste = cacheScan.totals;
+  const trendSteps = buildTrendSteps(branch, contextWindow, staticUsed, cacheScan.missesByEntryId);
+  if (trendSteps.length > 0) breakdown.trendSteps = trendSteps;
+  const events = extractBranchEvents(branch, cacheScan.missesByEntryId);
   if (events.length > 0) breakdown.events = events;
   return breakdown;
 }

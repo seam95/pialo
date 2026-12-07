@@ -496,4 +496,245 @@ describe('computeSessionContextBreakdown', () => {
     expect(modelLessCompacted.categories.some((c) => c.id === 'free_space')).toBe(false);
     expect(modelLessCompacted.categories.some((c) => c.id === 'messages')).toBe(false);
   });
+
+  test('lists named prompt sections by size and ignores the empty base prompt', () => {
+    const manager = SessionManager.inMemory(cwd);
+    const systemMsg = {
+      role: 'system' as const,
+      content: '',
+      sections: {
+        preamble: 'You are a coding assistant and you help with long structural work.',
+        delegation: 'Delegate research to a subagent when it helps.',
+        'pialo-todos': 'Track work.',
+        project_context: '<project_context>\nProject rules\n</project_context>',
+        skills: '<skills><skill><name>alpha</name></skill></skills>',
+        mcp_servers: '<mcp_servers>\n- tavily (codemode): Search\n</mcp_servers>',
+      },
+      timestamp: 1,
+    };
+    const session: ContextBreakdownSessionInput = {
+      model: { id: 'gpt-5', provider: 'openai', contextWindow: 200_000 },
+      routedModel: undefined,
+      systemPrompt: '',
+      messages: [systemMsg],
+      resourceLoader: {
+        getAgentsFiles: () => ({ agentsFiles: [] }),
+        getSkills: () => ({ skills: [], diagnostics: [] }),
+      },
+      sessionManager: manager,
+      getAllTools: () => [],
+      getActiveToolNames: () => [],
+      getContextUsage: () => undefined,
+    };
+    const structured = computeSessionContextBreakdown(session, cwd);
+    expect(structured.systemPromptSections?.map((section) => section.name)).toEqual([
+      'preamble',
+      'delegation',
+      'pialo-todos',
+    ]);
+    const ordered = [...(structured.systemPromptSections ?? [])].sort((a, b) => b.tokens - a.tokens || a.name.localeCompare(b.name));
+    expect(structured.systemPromptSections).toEqual(ordered);
+    expect(structured.systemPromptSections?.some((section) => section.name === 'base')).toBe(false);
+
+    const plain = computeSessionContextBreakdown({ ...session, messages: [], systemPrompt: 'A plain prompt' }, cwd);
+    expect(plain.systemPromptSections).toEqual([{ name: 'base', tokens: 4 }]);
+  });
+
+  test('lists non-MCP system tools with active ones first and larger ones ahead', () => {
+    const manager = SessionManager.inMemory(cwd);
+    const session: ContextBreakdownSessionInput = {
+      model: { id: 'gpt-5', provider: 'openai', contextWindow: 200_000 },
+      routedModel: undefined,
+      systemPrompt: '',
+      messages: [],
+      resourceLoader: {
+        getAgentsFiles: () => ({ agentsFiles: [] }),
+        getSkills: () => ({ skills: [], diagnostics: [] }),
+      },
+      sessionManager: manager,
+      getAllTools: () => [
+        makeTool('read', 'direct', 'Read a file'),
+        makeTool('bash', 'direct', 'Run a command with a long description that costs more tokens'),
+        makeTool('todo_write', 'deferred', 'Write todos'),
+        makeTool('mcp__linear__issue', 'direct', 'Linear issue'),
+        makeTool('hidden_tool', 'hidden', 'Never declared'),
+      ],
+      getActiveToolNames: () => ['read'],
+      getContextUsage: () => undefined,
+    };
+    const result = computeSessionContextBreakdown(session, cwd);
+    expect(result.systemTools?.map((tool) => tool.name)).toEqual(['read', 'bash', 'todo_write']);
+    expect(result.systemTools?.find((tool) => tool.name === 'bash')).toMatchObject({ loaded: false, exposure: 'direct' });
+    expect(result.systemTools?.find((tool) => tool.name === 'read')).toMatchObject({ loaded: true });
+  });
+
+  test('keeps structural events when cache misses flood the branch and caps misses separately', () => {
+    const branch: unknown[] = [];
+    const base = Date.parse('2026-12-01T10:00:00.000Z');
+    const at = (offset: number) => new Date(base + offset).toISOString();
+    branch.push({
+      type: 'message',
+      id: 'a0',
+      parentId: null,
+      timestamp: at(0),
+      message: {
+        role: 'assistant',
+        content: [{ type: 'text', text: 'start' }],
+        api: 'openai-responses',
+        provider: 'openai',
+        model: 'gpt-5',
+        usage: {
+          input: 1_000,
+          output: 10,
+          cacheRead: 9_000,
+          cacheWrite: 0,
+          totalTokens: 10_010,
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+        },
+        stopReason: 'stop',
+        timestamp: base,
+      },
+    });
+    for (let index = 1; index <= 20; index += 1) {
+      branch.push({
+        type: 'message',
+        id: `a${index}`,
+        parentId: null,
+        timestamp: at(index * 60_000),
+        message: {
+          role: 'assistant',
+          content: [{ type: 'text', text: 'turn' }],
+          api: 'openai-responses',
+          provider: 'openai',
+          model: 'gpt-5',
+          usage: {
+            input: 10_000,
+            output: 10,
+            cacheRead: 0,
+            cacheWrite: 0,
+            totalTokens: 10_010,
+            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+          },
+          stopReason: 'stop',
+          timestamp: base + index * 60_000,
+        },
+      });
+    }
+    for (let index = 1; index <= 3; index += 1) {
+      branch.push({
+        type: 'compaction',
+        id: `c${index}`,
+        parentId: null,
+        timestamp: at(2_000_000 + index * 1_000),
+        summary: `compact ${index}`,
+        firstKeptEntryId: 'kept',
+        tokensBefore: 50_000 * index,
+      });
+    }
+    const session: ContextBreakdownSessionInput = {
+      model: { id: 'gpt-5', provider: 'openai', contextWindow: 200_000 },
+      routedModel: undefined,
+      systemPrompt: '',
+      messages: [],
+      resourceLoader: {
+        getAgentsFiles: () => ({ agentsFiles: [] }),
+        getSkills: () => ({ skills: [], diagnostics: [] }),
+      },
+      sessionManager: {
+        getBranch: () => branch as never,
+        buildSessionProjection: () => ({
+          entries: [],
+          messages: [],
+          thinkingLevel: 'off',
+          model: null,
+        }),
+      },
+      getAllTools: () => [],
+      getActiveToolNames: () => [],
+      getContextUsage: () => undefined,
+    };
+    const result = computeSessionContextBreakdown(session, cwd);
+    const events = result.events ?? [];
+    expect(events.filter((event) => event.kind === 'compaction')).toHaveLength(3);
+    expect(events.filter((event) => event.kind === 'cache_miss')).toHaveLength(10);
+    expect(events.filter((event) => event.kind === 'cache_miss').map((event) => event.entryId)).toEqual([
+      'a11', 'a12', 'a13', 'a14', 'a15', 'a16', 'a17', 'a18', 'a19', 'a20',
+    ]);
+    expect(events.every((event) => event.entryId !== undefined)).toBe(true);
+    expect(result.cacheWaste).toEqual({
+      missedTokens: 200_000,
+      missedCost: 0,
+      missCount: 20,
+    });
+  });
+
+  test('projects trend steps with real entry ids, per-step cost, and a sixty-step tail', () => {
+    const branch: unknown[] = [];
+    const base = Date.parse('2026-12-01T10:00:00.000Z');
+    for (let index = 0; index < 70; index += 1) {
+      branch.push({
+        type: 'message',
+        id: `a${index}`,
+        parentId: null,
+        timestamp: new Date(base + index * 60_000).toISOString(),
+        message: {
+          role: 'assistant',
+          content: [{ type: 'text', text: 'ok' }],
+          api: 'openai-responses',
+          provider: 'openai',
+          model: 'gpt-5',
+          usage: {
+            input: 1_000 + index,
+            output: 10,
+            cacheRead: 5_000,
+            cacheWrite: 100,
+            totalTokens: 6_110 + index,
+            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: index / 1000 },
+          },
+          stopReason: 'stop',
+          durationMs: 1_000 + index,
+          timestamp: base + index * 60_000,
+        },
+      });
+    }
+    const session: ContextBreakdownSessionInput = {
+      model: { id: 'gpt-5', provider: 'openai', contextWindow: 200_000 },
+      routedModel: undefined,
+      systemPrompt: '',
+      messages: [],
+      resourceLoader: {
+        getAgentsFiles: () => ({ agentsFiles: [] }),
+        getSkills: () => ({ skills: [], diagnostics: [] }),
+      },
+      sessionManager: {
+        getBranch: () => branch as never,
+        buildSessionProjection: () => ({
+          entries: [],
+          messages: [],
+          thinkingLevel: 'off',
+          model: null,
+        }),
+      },
+      getAllTools: () => [],
+      getActiveToolNames: () => [],
+      getContextUsage: () => undefined,
+    };
+    const result = computeSessionContextBreakdown(session, cwd);
+    const steps = result.trendSteps ?? [];
+    expect(steps).toHaveLength(60);
+    expect(steps[0]?.entryId).toBe('a10');
+    expect(steps[59]?.entryId).toBe('a69');
+    expect(steps[59]).toMatchObject({
+      index: 69,
+      role: 'assistant',
+      windowTokens: 1_069 + 5_000 + 100,
+      cacheReadTokens: 5_000,
+      cacheWriteTokens: 100,
+      uncachedInputTokens: 1_069,
+      durationMs: 1_069,
+      cost: 0.069,
+    });
+    expect(steps[59]?.cacheHitPercent).toBeCloseTo((5_000 / 6_169) * 100, 5);
+    expect(steps[59]?.delta).toBe(1);
+  });
 });
