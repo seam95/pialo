@@ -34,6 +34,7 @@ const SUPPORTED_VIZ_MODULES = new Set([
   '@pialo/viz/widgets/waterfall',
   '@pialo/viz/widgets/stack-trace',
   '@pialo/viz/widgets/calendar',
+  '@pialo/viz/tweak',
 ]);
 const TAILWIND_THEME = [
   'background', 'foreground', 'muted', 'muted-foreground', 'card', 'card-foreground', 'border',

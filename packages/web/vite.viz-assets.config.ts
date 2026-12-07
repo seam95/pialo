@@ -68,10 +68,12 @@ export default defineConfig({
     minify: 'esbuild',
     reportCompressedSize: false,
     rollupOptions: {
+      preserveEntrySignatures: 'strict',
       input: {
         charts: path.join(uiRoot, 'viz-runtime', 'charts', 'index.ts'),
         'shell-runtime': path.join(uiRoot, 'viz-runtime', 'shell-runtime.ts'),
         'standalone-host-bridge': path.join(uiRoot, 'viz-runtime', 'standalone-host-bridge.ts'),
+        tweak: path.join(uiRoot, 'viz-runtime', 'tweak.ts'),
         'widgets-calendar': path.join(uiRoot, 'viz-runtime', 'widgets', 'calendar.ts'),
         'widgets-flame-chart': path.join(uiRoot, 'viz-runtime', 'widgets', 'flame-chart.ts'),
         'widgets-stack-trace': path.join(uiRoot, 'viz-runtime', 'widgets', 'stack-trace.ts'),

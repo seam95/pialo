@@ -1,0 +1,208 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { Window } from 'happy-dom';
+
+const windowInstance = new Window({ url: 'https://app.test' });
+Object.assign(globalThis, {
+  window: windowInstance,
+  document: windowInstance.document,
+  MutationObserver: windowInstance.MutationObserver,
+  Element: windowInstance.Element,
+});
+
+const { Tweak } = await import('./tweak');
+
+type TweakValue = string | number | boolean;
+
+interface ControlPayload {
+  id: string;
+  kind: string;
+  label: string;
+  value: TweakValue;
+  reference?: string;
+  options?: string[];
+  min?: number;
+  max?: number;
+  step?: number;
+  unit?: string;
+}
+
+interface RegistrationPayload {
+  targets: Array<{ groupId: string; title: string; visible: boolean; controls: ControlPayload[] }>;
+  activeVariant: string | null;
+}
+
+const registrations: RegistrationPayload[] = [];
+const updates: RegistrationPayload[] = [];
+const disposed: number[] = [];
+const tweaks: Array<InstanceType<typeof Tweak>> = [];
+let previewListener: ((preview: Record<string, TweakValue>) => void) | null = null;
+
+const installBridge = (): void => {
+  Object.assign(globalThis, {
+    pialo: {
+      tweak: {
+        register: (payload: RegistrationPayload) => { registrations.push(payload); },
+        update: (payload: RegistrationPayload) => { updates.push(payload); },
+        dispose: () => { disposed.push(1); },
+        subscribe: (listener: (preview: Record<string, TweakValue>) => void) => {
+          previewListener = listener;
+          return () => { previewListener = null; };
+        },
+      },
+    },
+  });
+};
+
+const containerOf = (label: string, parent: Element = document.body): HTMLDivElement => {
+  const container = document.createElement('div');
+  container.setAttribute('aria-label', label);
+  parent.append(container);
+  return container;
+};
+
+const tweakOf = (container: Element, onChange: () => void): InstanceType<typeof Tweak> => {
+  const tweak = new Tweak({ container, onChange });
+  tweaks.push(tweak);
+  return tweak;
+};
+
+const settleMutations = async (): Promise<void> => {
+  for (let index = 0; index < 6; index += 1) await Promise.resolve();
+};
+
+beforeEach(() => {
+  registrations.length = 0;
+  updates.length = 0;
+  disposed.length = 0;
+  previewListener = null;
+  installBridge();
+});
+
+afterEach(() => {
+  for (const tweak of tweaks.splice(0)) tweak.dispose();
+  Reflect.deleteProperty(globalThis, 'pialo');
+  document.body.innerHTML = '';
+});
+
+describe('Tweak', () => {
+  test('chains its controls, reads the aria-label as the group title and registers them', () => {
+    const container = containerOf('Pricing card');
+    const state = { radius: 8, accent: '#3b82f6', shadow: true, density: 'cozy' };
+    const tweak = tweakOf(container, () => {});
+
+    expect(tweak.supported).toBe(true);
+    expect(tweak
+      .addSlider(state, 'radius', { min: 0, max: 24, step: 1, unit: 'px', label: 'Radius', reference: '--card-radius' })
+      .addColorPicker(state, 'accent', { label: 'Accent', reference: '--card-accent' })
+      .addToggle(state, 'shadow', { label: 'Shadow', reference: '--card-shadow' })
+      .addSelect(state, 'density', { label: 'Density', options: ['compact', 'cozy'], reference: '--card-density' }))
+      .toBe(tweak);
+
+    const last = registrations.at(-1);
+    expect(last?.activeVariant).toBeNull();
+    expect(last?.targets[0]).toMatchObject({ title: 'Pricing card', visible: true });
+    expect(last?.targets[0]?.controls.map((control) => [control.kind, control.label, control.value, control.reference])).toEqual([
+      ['range', 'Radius', 8, '--card-radius'],
+      ['color', 'Accent', '#3b82f6', '--card-accent'],
+      ['toggle', 'Shadow', true, '--card-shadow'],
+      ['select', 'Density', 'cozy', '--card-density'],
+    ]);
+    expect(last?.targets[0]?.controls[0]?.unit).toBe('px');
+  });
+
+  test('rejects too many controls, too many options and an invalid starting value', () => {
+    const container = containerOf('Limits');
+    const state = { value: 4, color: '#ffffff', flag: true, choice: 'a' };
+    const tweak = tweakOf(container, () => {});
+
+    for (let index = 0; index < 12; index += 1) tweak.addToggle(state, 'flag', { label: `Toggle ${index}` });
+    expect(() => tweak.addToggle(state, 'flag', { label: 'One too many' })).toThrow(RangeError);
+
+    const other = containerOf('Options');
+    const optionsTweak = tweakOf(other, () => {});
+    expect(() => optionsTweak.addSelect(state, 'choice', { options: Array.from({ length: 13 }, (_, index) => `option-${index}`) }))
+      .toThrow(RangeError);
+    expect(() => optionsTweak.addSlider(state, 'value', { min: 0, max: 2 })).toThrow(TypeError);
+    expect(() => optionsTweak.addColorPicker({ color: 'red' }, 'color', {})).toThrow(TypeError);
+    expect(() => optionsTweak.addSlider(state, 'value', { min: 0, max: 10, label: 'R'.repeat(121) })).toThrow(TypeError);
+    expect(() => optionsTweak.addSlider(state, 'value', { min: 0, max: 10, reference: 'has space' })).toThrow(TypeError);
+    const badColor = { color: 'red' };
+    expect(() => optionsTweak.addColorPicker(badColor, 'color', {})).toThrow(TypeError);
+  });
+
+  test('a preview updates the targets before calling onChange and an empty preview restores the start values', () => {
+    const container = containerOf('Preview');
+    const state = { radius: 8, shadow: true };
+    let changes = 0;
+    const tweak = tweakOf(container, () => { changes += 1; });
+    tweak.addSlider(state, 'radius', { min: 0, max: 24 });
+    tweak.addToggle(state, 'shadow', {});
+    const ids = registrations.at(-1)?.targets[0]?.controls.map((control) => control.id) ?? [];
+    const radiusId = ids[0];
+    const shadowId = ids[1];
+    if (radiusId === undefined || shadowId === undefined) throw new Error('the fixture lost its controls');
+
+    previewListener?.({ [radiusId]: 14, [shadowId]: false });
+    expect(state).toEqual({ radius: 14, shadow: false });
+    expect(changes).toBe(1);
+
+    previewListener?.({});
+    expect(state).toEqual({ radius: 8, shadow: true });
+    expect(changes).toBe(2);
+
+    previewListener?.({ [radiusId]: 99, [shadowId]: 'yes' });
+    expect(state).toEqual({ radius: 8, shadow: true });
+    expect(changes).toBe(2);
+  });
+
+  test('a carousel variant switch reports the visible flag and the active variant', async () => {
+    const carousel = document.createElement('div');
+    carousel.className = 'viz-carousel';
+    const first = document.createElement('div');
+    first.setAttribute('data-variant', 'Default');
+    const second = document.createElement('div');
+    second.setAttribute('data-variant', 'Empty');
+    second.setAttribute('hidden', '');
+    carousel.append(first, second);
+    document.body.append(carousel);
+    const container = containerOf('Card', first);
+    const state = { shadow: true };
+    const tweak = tweakOf(container, () => {});
+    tweak.addToggle(state, 'shadow', { label: 'Shadow' });
+    expect(updates.at(-1)?.activeVariant ?? registrations.at(-1)?.activeVariant).toBe('Default');
+
+    first.setAttribute('hidden', '');
+    second.removeAttribute('hidden');
+    await settleMutations();
+
+    expect(updates.at(-1)?.targets[0]?.visible).toBe(false);
+    expect(updates.at(-1)?.activeVariant).toBe('Empty');
+    expect(updates.at(-1)?.targets[0]?.controls).toHaveLength(1);
+  });
+
+  test('dispose disconnects the observer and clears the host registration', () => {
+    const container = containerOf('Dispose');
+    const state = { shadow: true };
+    const tweak = tweakOf(container, () => {});
+    tweak.addToggle(state, 'shadow', {});
+    expect(previewListener).not.toBeNull();
+
+    tweak.dispose();
+    tweaks.splice(tweaks.indexOf(tweak), 1);
+    expect(disposed).toHaveLength(1);
+    expect(previewListener).toBeNull();
+  });
+
+  test('without a host bridge it stays unsupported and every call is a safe no-op', () => {
+    Reflect.deleteProperty(globalThis, 'pialo');
+    const container = containerOf('Standalone');
+    const state = { radius: 8, color: 'not-a-color' };
+    const tweak = new Tweak({ container, onChange: () => {} });
+
+    expect(tweak.supported).toBe(false);
+    expect(tweak.addSlider(state, 'radius', { min: 0, max: 4 })).toBe(tweak);
+    expect(tweak.addColorPicker(state, 'color', {})).toBe(tweak);
+    expect(registrations).toEqual([]);
+    tweak.dispose();
+  });
+});

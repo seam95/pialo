@@ -42,7 +42,7 @@
 - **模块说明符由一个小型扫描器提取。** 它跳过字符串、模板字符串与注释，识别 `import`/`export ... from`、`import "x"`、无空白的 `import"x"` 以及任意脚本里的动态 `import()`；普通字符串示例不会让 UI 去拉一个不存在的模块。
 - **图表校验覆盖 `<viz-chart>` 内所有 JSON 脚本。** 不再依赖 `data-viz-chart` 拼写正确；元素会读取任意 `script[type="application/json"]`，校验器按同一规则校验，`--export` 也会先跑一遍图表校验，非法 payload 不会写出文件。
 - **图表校验只有一份来源。** `check-viz.mjs --check` 用 `@pialo/contracts` 的 `validateChartConfig` 校验 `data-viz-chart` 负载和 `--chart-state` 外部配置；打包态读取脚本旁边的 `chart-validator.generated.mjs`，dev 态回落 `packages/contracts/dist/vizCharts.js`，两者都不在源码树留下生成文件。
-- **校验脚本只接受已知可视化模块。** `@pialo/viz/*` 导入必须在白名单内（charts 与四个 widgets），未知模块、`data-viz-chart` 缺少 `type="application/json"`、非法 JSON 都在写文件前失败。
+- **校验脚本只接受已知可视化模块。** `@pialo/viz/*` 导入必须在白名单内（charts、四个 widgets 与 `tweak`），未知模块、`data-viz-chart` 缺少 `type="application/json"`、非法 JSON 都在写文件前失败。
 - **生成校验器写入前断言没有残留模块语法。** `build-viz-validator.mjs` 在合并后检查 `import`/`export ... from`、动态 `import()` 和 `require()`；命中直接让构建失败，`build-server.test.mjs` 再导入产物调一次 `validateChartConfig({})`。
 - **导出时内联的脚本与样式会被转义。** 壳运行时、Tailwind、桥脚本中的 `</script>`，以及壳 CSS 中的 `</style>`，在拼接前转义，避免资产内容提前闭合宿主标签。
 - **导出 CSP 与 UI 的离线策略保持一致。** `script-src`/`style-src`/`img-src`/`font-src`/`media-src` 允许 `blob: data:`，`worker-src blob:`，`connect-src blob: data:`，没有外部域名。

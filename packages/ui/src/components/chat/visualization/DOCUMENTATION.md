@@ -38,6 +38,7 @@
 - **端口跨 `<React.Activity>` 保活。** 隐藏只移除消息监听，不关闭已握手端口；iframe 仍在文档中时重新显示只重新挂载监听并补发主题、引用标记、微件状态和待处理定位。
 - **微件状态在沙箱内先校验再乐观更新。** `setWidgetState` 只接受 `{ modelContent, privateContent }` 对象，值必须是有限数字、字符串、布尔、`null`、数组或普通对象，拒绝 `undefined`、`NaN`、`Infinity`、函数、Symbol、图片附件与循环引用，序列化后不超过 16 KiB；合法调用先更新 `window.pialo.widgetState` 并派发 `pialo:set_globals`（`detail` 仍只带主题变量），再经端口发 `widget-state-write`。宿主确认后 resolve `true`；拒绝或 30 秒未确认时回滚到上一份状态、再次派发 `pialo:set_globals` 并 reject。
 - **宿主下发状态是幂等重放。** `widget-state` 消息用宿主记录替换沙箱状态并派发 `pialo:set_globals`；冷启动握手后宿主最多等 300 ms 让会话状态列表就绪，再发第一份快照，之后每次记录变化都会重放。全屏镜像用自己的端口收到同一份快照，关闭它不会触发 `tweak-dispose` 或引用注销。
+- **Tweak 消息由桥转发，宿主再校验一次。** 沙箱 `tweak-register` / `tweak-update` / `tweak-dispose` 经端口到达；宿主用 `validateTweakRegistration` 校验注册载荷，非法载荷整条丢弃，`tweak-preview` 由宿主发回沙箱。
 - **追问必须经过用户手势和宿主确认。** 沙箱 `sendFollowUpMessage` 先检查 `navigator.userActivation.isActive`，再经端口发 `follow-up`；宿主同一帧只保留一个待确认请求，成功发送后 3 秒内拒绝新的请求（`canStartFollowUp`）。取消、超时、会话切走、只读帧与未激活帧都返回 `false`，沙箱据此 resolve `false`。
 - **追问的用户气泡只显示 prompt。** 确认后经 `piClient.sendMessage` 以 `delivery: 'followUp'` 提交，`displayText` 与 `text` 都是用户编辑后的 prompt；可选的 `context` 只进入模型正文，带非指令声明头且 `<` 转义成 `\u003c`。流式期由服务端 `session.followUp` 排队，空闲期直接起回合。
 - **只读视图只读。** `readOnly` 的内联帧与镜像不注册 `onWidgetStateWrite`；沙箱发出写入时宿主回 `ok: false`，`setWidgetState` 回滚并 reject，页面看到的是失败而不是静默丢弃。

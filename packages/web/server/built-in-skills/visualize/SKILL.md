@@ -19,9 +19,11 @@ A visualization is one HTML fragment file plus one reference block in the reply.
 
 5. **Use the shell runtime** instead of writing your own: `[data-tooltip="text"]` for tooltips, `.nav[role="tablist"]` with `[role="tab"]` buttons for tabs, `.viz-carousel` with `[data-variant]` children for variants, `[data-lucide="name"]` for icons.
 
-6. **Stay offline.** The frame blocks `fetch`, sockets and form posts. Keep data inline. Reference local images by absolute path; the host inlines them.
+6. **Keep widget state in the frame.** Read `window.pialo.widgetState` for the state the host restored, then listen for `pialo:set_globals` to pick up later replays and theme changes. When a filter, tab or selection changes, call `window.pialo.setWidgetState({ modelContent, privateContent })`: `modelContent` is the part the assistant should see on the next turn, `privateContent` stays in the frame. The promise resolves only after the host saved it; a rejection means the frame is read-only or the write failed. A frame holds at most 16 KiB.
 
-7. **Check the file:**
+7. **Stay offline.** The frame blocks `fetch`, sockets and form posts. Keep data inline. Reference local images by absolute path; the host inlines them.
+
+8. **Check the file:**
    ```bash
    node <skill-dir>/scripts/check-viz.mjs --check <session-dir>/latency.html
    ```
@@ -29,11 +31,11 @@ A visualization is one HTML fragment file plus one reference block in the reply.
    ```bash
    node <skill-dir>/scripts/check-viz.mjs --check <session-dir>/latency.html --chart-state <session-dir>/chart-state.json
    ```
-   The check rejects a document wrapper, the size limit, unparsable scripts, `fetch`, symlinks, malformed chart payloads and unknown `@pialo/viz/*` imports. In a fresh checkout, run `bun run build:contracts` once before the first chart check; the packaged app already carries the validator. It does not judge the design; check that yourself against step 8.
+   The check rejects a document wrapper, the size limit, unparsable scripts, `fetch`, symlinks, malformed chart payloads and unknown `@pialo/viz/*` imports. In a fresh checkout, run `bun run build:contracts` once before the first chart check; the packaged app already carries the validator. It does not judge the design; check that yourself against step 9.
 
-8. **Check the view before replying:** the fragment renders with no console errors, nothing overflows horizontally at 360 px wide, every interaction works with the keyboard, and the numbers match the data you were given.
+9. **Check the view before replying:** the fragment renders with no console errors, nothing overflows horizontally at 360 px wide, every interaction works with the keyboard, and the numbers match the data you were given.
 
-9. **Reference it** as the last block of the reply, at the top level, never inside a list, a quote or another code block:
+10. **Reference it** as the last block of the reply, at the top level, never inside a list, a quote or another code block:
 
    ````markdown
    ```pialo-visualize
@@ -141,7 +143,7 @@ Read `widgets/stacktrace.md`. Consecutive `vendor: true` frames collapse by defa
 
 Read `widgets/calendar.md`. `view` is `day`, `week` or `month`; arrow keys move the focused date and dispatch `viz-state-change`.
 
-Only the modules `@pialo/viz/charts`, `@pialo/viz/widgets/flame-chart`, `@pialo/viz/widgets/waterfall`, `@pialo/viz/widgets/stack-trace` and `@pialo/viz/widgets/calendar` exist. An unknown module fails the check.
+Only the modules `@pialo/viz/charts`, `@pialo/viz/widgets/flame-chart`, `@pialo/viz/widgets/waterfall`, `@pialo/viz/widgets/stack-trace`, `@pialo/viz/widgets/calendar` and `@pialo/viz/tweak` exist. An unknown module fails the check.
 
 ## Rules
 

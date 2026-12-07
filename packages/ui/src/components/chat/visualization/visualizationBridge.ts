@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import type { ChatQuoteAnchor } from '@/lib/chatQuoteAnchor';
 import type { JsonValue } from '@/lib/pi/model';
-import type { VisualizationWidgetStatePayload } from '@pialo/contracts';
+import { validateTweakRegistration, type TweakRegistrationMessage, type TweakValue, type VisualizationWidgetStatePayload } from '@pialo/contracts';
 import type { FrameScrollDirection } from '@/components/chat/lib/scroll/timelineScrollIntent';
 import type { VisualizationThemePayload } from './visualizationTheme';
 
@@ -28,6 +28,10 @@ const WIDGET_STATE_WRITE_MESSAGE = 'pialo:viz:widget-state-write';
 const WIDGET_STATE_RESULT_MESSAGE = 'pialo:viz:widget-state-result';
 const FOLLOW_UP_MESSAGE = 'pialo:viz:follow-up';
 const FOLLOW_UP_RESULT_MESSAGE = 'pialo:viz:follow-up-result';
+const TWEAK_REGISTER_MESSAGE = 'pialo:viz:tweak-register';
+const TWEAK_UPDATE_MESSAGE = 'pialo:viz:tweak-update';
+const TWEAK_DISPOSE_MESSAGE = 'pialo:viz:tweak-dispose';
+const TWEAK_PREVIEW_MESSAGE = 'pialo:viz:tweak-preview';
 export const VISUALIZATION_WIDGET_STATE_MAX_BYTES = 16 * 1024;
 
 export interface VisualizationFollowUpInput {
@@ -59,7 +63,10 @@ export type VisualizationInboundMessage =
   | { kind: 'mark-click'; id: string; rect: VisualizationMessageRect }
   | { kind: 'scroll'; direction: FrameScrollDirection }
   | { kind: 'widget-state-write'; requestId: string; state: VisualizationWidgetStatePayload }
-  | ({ kind: 'follow-up' } & VisualizationFollowUpInput);
+  | ({ kind: 'follow-up' } & VisualizationFollowUpInput)
+  | { kind: 'tweak-register'; registration: TweakRegistrationMessage }
+  | { kind: 'tweak-update'; registration: TweakRegistrationMessage }
+  | { kind: 'tweak-dispose' };
 
 export interface VisualizationMark {
   id: string;
@@ -106,6 +113,9 @@ const inboundSchema = z.discriminatedUnion('type', [
     title: z.string().max(250).optional(),
     context: z.json().optional(),
   }),
+  z.object({ type: z.literal(TWEAK_REGISTER_MESSAGE), payload: z.json() }),
+  z.object({ type: z.literal(TWEAK_UPDATE_MESSAGE), payload: z.json() }),
+  z.object({ type: z.literal(TWEAK_DISPOSE_MESSAGE) }),
 ]);
 
 const readySchema = z.object({
@@ -131,6 +141,15 @@ export function readVisualizationPortMessage(data: JsonValue): VisualizationInbo
       state: { modelContent: message.state.modelContent, privateContent: message.state.privateContent },
     };
   }
+  if (message.type === TWEAK_REGISTER_MESSAGE || message.type === TWEAK_UPDATE_MESSAGE) {
+    const registration = validateTweakRegistration(message.payload);
+    if (!registration.ok) return null;
+    return {
+      kind: message.type === TWEAK_REGISTER_MESSAGE ? 'tweak-register' : 'tweak-update',
+      registration: registration.data,
+    };
+  }
+  if (message.type === TWEAK_DISPOSE_MESSAGE) return { kind: 'tweak-dispose' };
   if (message.type === FOLLOW_UP_MESSAGE) {
     const request: VisualizationFollowUpInput = { requestId: message.requestId, prompt: message.prompt };
     if (message.title !== undefined) request.title = message.title;
@@ -155,6 +174,11 @@ export const visualizationThemeMessage = (theme: VisualizationThemePayload) => (
 export const visualizationPointerMessage = (over: boolean) => ({ type: POINTER_MESSAGE, over });
 
 export const visualizationClearSelectionMessage = () => ({ type: CLEAR_SELECTION_MESSAGE });
+
+export const visualizationTweakPreviewMessage = (preview: Record<string, TweakValue>) => ({
+  type: TWEAK_PREVIEW_MESSAGE,
+  preview,
+});
 
 export const visualizationFollowUpResultMessage = (requestId: string, sent: boolean) => ({
   type: FOLLOW_UP_RESULT_MESSAGE,
@@ -234,6 +258,9 @@ export interface VisualizationBridgeHandlers {
     state: VisualizationWidgetStatePayload,
   ) => Promise<{ ok: true } | { ok: false; error: string }>;
   onFollowUp?: (request: VisualizationFollowUpInput) => Promise<boolean>;
+  onTweakRegister?: (registration: TweakRegistrationMessage) => void;
+  onTweakUpdate?: (registration: TweakRegistrationMessage) => void;
+  onTweakDispose?: () => void;
   onOpenLink: (url: string) => void;
   onSelection: (selection: VisualizationSelection) => void;
   onSelectionEscape: () => void;
@@ -263,6 +290,18 @@ export function attachVisualizationPort(port: MessagePort, handlers: Visualizati
     }
     if (message.kind === 'scroll') {
       handlers.onScroll(message.direction);
+      return;
+    }
+    if (message.kind === 'tweak-register') {
+      handlers.onTweakRegister?.(message.registration);
+      return;
+    }
+    if (message.kind === 'tweak-update') {
+      handlers.onTweakUpdate?.(message.registration);
+      return;
+    }
+    if (message.kind === 'tweak-dispose') {
+      handlers.onTweakDispose?.();
       return;
     }
     if (message.kind === 'follow-up') {
@@ -368,6 +407,7 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   var writeSequence = 0;
   var pendingFollowUps = {};
   var followUpSequence = 0;
+  var tweakListeners = [];
   var port = null;
   var queue = [];
   var marks = [];
@@ -719,6 +759,13 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
       announceGlobals();
       return;
     }
+    if (message.type === '${TWEAK_PREVIEW_MESSAGE}') {
+      var preview = message.preview && typeof message.preview === 'object' ? message.preview : {};
+      for (var tweakIndex = 0; tweakIndex < tweakListeners.length; tweakIndex++) {
+        try { tweakListeners[tweakIndex](preview); } catch (error) {}
+      }
+      return;
+    }
     if (message.type === '${FOLLOW_UP_RESULT_MESSAGE}') {
       var pendingFollowUp = pendingFollowUps[message.requestId];
       if (!pendingFollowUp) return;
@@ -878,6 +925,18 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   } catch (error) {}
   pialoApi.setWidgetState = setWidgetState;
   pialoApi.sendFollowUpMessage = sendFollowUpMessage;
+  pialoApi.tweak = {
+    register: function (payload) { send({ type: '${TWEAK_REGISTER_MESSAGE}', payload: payload }); },
+    update: function (payload) { send({ type: '${TWEAK_UPDATE_MESSAGE}', payload: payload }); },
+    dispose: function () { send({ type: '${TWEAK_DISPOSE_MESSAGE}' }); },
+    subscribe: function (listener) {
+      tweakListeners.push(listener);
+      return function () {
+        var index = tweakListeners.indexOf(listener);
+        if (index !== -1) tweakListeners.splice(index, 1);
+      };
+    }
+  };
   try {
     Object.defineProperty(window, 'pialo', { configurable: true, value: pialoApi });
   } catch (error) {}

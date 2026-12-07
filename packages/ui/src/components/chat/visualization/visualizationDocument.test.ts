@@ -14,6 +14,7 @@ import {
   visualizationPointerMessage,
   visualizationRevealMessage,
   visualizationThemeMessage,
+  visualizationTweakPreviewMessage,
   visualizationWidgetStateMessage,
   visualizationWidgetStateResultMessage,
 } from './visualizationBridge';
@@ -459,6 +460,10 @@ describe('visualization port messages', () => {
     expect(visualizationRevealMessage(anchor)).toEqual({ type: 'pialo:viz:reveal', anchor });
     expect(visualizationPointerMessage(true)).toEqual({ type: 'pialo:viz:pointer', over: true });
     expect(visualizationClearSelectionMessage()).toEqual({ type: 'pialo:viz:clear-selection' });
+    expect(visualizationTweakPreviewMessage({ 'group-1:0': 4 })).toEqual({
+      type: 'pialo:viz:tweak-preview',
+      preview: { 'group-1:0': 4 },
+    });
   });
 
   test('a connected port forwards parsed messages to its handlers', async () => {
