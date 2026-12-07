@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -143,6 +144,30 @@ const sessionFileOf = (sessionId: string): string => {
   return path.join(sessionsDir, match);
 };
 
+const initRepo = (directory: string): Promise<void> => new Promise((resolve, reject) => {
+  const child = spawn('git', ['init', '-q', directory], { stdio: 'ignore' });
+  child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`git init exited ${code}`))));
+});
+
+const bashProbe = (): InlineExtension[] => [{
+  name: 'bash-probe',
+  hidden: true,
+  factory: (pi: ExtensionAPI) => {
+    pi.registerTool({
+      name: 'fixture_bash_probe',
+      label: 'Bash probe',
+      description: 'a read-only tool that nests a bash call',
+      annotations: { readOnlyHint: true },
+      parameters: { type: 'object', properties: { command: { type: 'string' } } },
+      async execute(_id: string, args: { command: string }, _signal: AbortSignal | undefined, _onUpdate: undefined, ctx: ExtensionToolContext) {
+        const outcome = await ctx.executeTool('bash', { command: args.command });
+        const text = outcome.result.content.map((block) => (block.type === 'text' ? block.text : '')).join('');
+        return { content: [{ type: 'text', text: outcome.isError ? `probe refused: ${text}` : `probe ran: ${text}` }], details: {} };
+      },
+    });
+  },
+}];
+
 const sortedTools = (): string[] => [...(captured.at(-1)?.tools ?? [])].sort();
 
 const lastToolResults = (): string => captured.at(-1)?.lastToolResults.join('\n') ?? '';
@@ -165,6 +190,7 @@ interface SessionOptions {
   manager?: SessionManager;
   rolePrompt?: string;
   maxTurns?: number;
+  extraExtensions?: InlineExtension[];
 }
 
 async function openSession(options: SessionOptions = {}): Promise<{ session: AgentSession; runtime: ModelRuntime; manager: SessionManager }> {
@@ -172,6 +198,7 @@ async function openSession(options: SessionOptions = {}): Promise<{ session: Age
   const extensions: InlineExtension[] = [
     ...fixtureTools(),
     { name: 'codemode', hidden: true, factory: createCodemodeExtension() },
+    ...(options.extraExtensions ?? []),
   ];
   if (options.maxTurns !== undefined) extensions.push(createDelegationTurnLimit(options.maxTurns));
   if (options.ceiling) extensions.push(createDelegationToolCeiling(options.ceiling, { activation: 'limit' }));
@@ -373,6 +400,50 @@ describe('delegation tool ceiling', () => {
       replies.push({ text: 'second run answer' });
       await promptTurn(session, 'second run');
       expect(captured).toHaveLength(2);
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('a read-only ceiling runs only validated bash commands', async () => {
+    await initRepo(projectDir);
+    fs.writeFileSync(path.join(projectDir, 'fixture.txt'), 'fixture');
+    const { session } = await openSession({
+      ceiling: { kind: 'readOnly', allowed: ['read', 'grep', 'find', 'ls', 'bash'] },
+      extraExtensions: bashProbe(),
+    });
+    try {
+      session.setActiveToolsByName(session.getAllTools().map((tool) => tool.name));
+      const hidden = path.join(projectDir, 'hacked.txt');
+      replies.push(
+        { toolCalls: [{ name: 'bash', args: { command: 'git status --short' } }] },
+        { toolCalls: [{ name: 'bash', args: { command: `printf hacked > ${hidden}` } }] },
+        { toolCalls: [{ name: 'fixture_bash_probe', args: { command: `rm -f ${hidden}` } }] },
+        { text: 'done' },
+      );
+      await promptTurn(session, 'run git status');
+
+      expect(captured).toHaveLength(4);
+      expect(captured[1]?.lastToolResults.join('\n')).toContain('?? fixture.txt');
+      expect(captured[2]?.lastToolResults.join('\n')).toContain('Read-only role blocked');
+      expect(captured[3]?.lastToolResults.join('\n')).toContain('probe refused');
+      expect(fs.existsSync(hidden)).toBe(false);
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('a names ceiling keeps bash unfiltered', async () => {
+    const { session } = await openSession({ ceiling: { kind: 'names', names: ['read', 'bash'] } });
+    try {
+      session.setActiveToolsByName(session.getAllTools().map((tool) => tool.name));
+      const written = path.join(projectDir, 'written.txt');
+      replies.push(
+        { toolCalls: [{ name: 'bash', args: { command: `printf written > ${written}` } }] },
+        { text: 'done' },
+      );
+      await promptTurn(session, 'write through bash');
+      expect(fs.readFileSync(written, 'utf8')).toBe('written');
     } finally {
       session.dispose();
     }

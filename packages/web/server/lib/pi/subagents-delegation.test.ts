@@ -383,7 +383,7 @@ describe('delegating to a subagent', () => {
 
     const childRequests = captured.filter((request) => request.system.includes('EXPLORE OVERRIDE PROMPT'));
     expect(childRequests).toHaveLength(2);
-    expect(sortedTools(childRequests[0])).toEqual(['grep', 'read']);
+    expect(sortedTools(childRequests[0])).toEqual(['bash', 'grep', 'read']);
     expect(childRequests[1]?.lastToolResults.join('\n')).toMatch(/Tool write not found/);
     expect(fs.existsSync(target)).toBe(false);
     expect(subagents.list(session.sessionId)).toMatchObject([{ role: 'Explore', status: 'completed' }]);
@@ -401,10 +401,10 @@ describe('delegating to a subagent', () => {
     );
     await promptTurn(session, 'review the fixture');
 
-    // 只读角色拿到四个只读工具，ls 在调用边界也被放行并真的列出了文件
+    // 只读角色拿到五个只读工具，ls 在调用边界也被放行并真的列出了文件
     const childRequests = captured.filter((request) => request.system.includes('You are a code reviewer'));
     expect(childRequests).toHaveLength(2);
-    expect(sortedTools(childRequests[0])).toEqual(['find', 'grep', 'ls', 'read']);
+    expect(sortedTools(childRequests[0])).toEqual(['bash', 'find', 'grep', 'ls', 'read']);
     expect(childRequests[1]?.lastToolResults.join('\n')).toContain('fixture.txt');
   });
 

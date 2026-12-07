@@ -1,7 +1,10 @@
-import type { ExtensionAPI, ExtensionContext, InlineExtension } from '@earendil-works/pi-coding-agent';
+import type { ExtensionAPI, ExtensionContext, InlineExtension, ToolCallEventResult } from '@earendil-works/pi-coding-agent';
+import { isToolCallEventType } from '@earendil-works/pi-coding-agent';
 import type { DelegationToolCeiling } from '@pialo/contracts';
 import { z } from 'zod';
 
+import { isString } from '../../shared/object-guards.js';
+import { checkReadOnlyBashCommand } from '../read-only-bash.js';
 import { roleChangeBlock } from '../subagent-control.js';
 
 export const DELEGATION_EXTENSION_NAME = 'pialo-delegation';
@@ -120,9 +123,18 @@ export function createDelegationToolCeiling(ceiling: DelegationToolCeiling, opti
         pi.setActiveTools(kept);
         event.systemPromptOptions.selectedTools = pi.getActiveTools();
       });
-      pi.on('tool_call', (event) => (permits(ceiling, event.toolName, hintOf(event.toolName))
-        ? undefined
-        : { block: true, reason: `The "${event.toolName}" tool is outside this role's tool range.` }));
+      pi.on('tool_call', (event): ToolCallEventResult | undefined => {
+        if (!permits(ceiling, event.toolName, hintOf(event.toolName))) {
+          return { block: true, reason: `The "${event.toolName}" tool is outside this role's tool range.` };
+        }
+        if (ceiling.kind === 'readOnly' && isToolCallEventType('bash', event)) {
+          const command = event.input.command;
+          if (!isString(command)) return { block: true, reason: 'Read-only role blocked bash command: the command must be a string.' };
+          const decision = checkReadOnlyBashCommand(command);
+          if (!decision.allowed) return { block: true, reason: `Read-only role blocked bash command: ${decision.reason}` };
+        }
+        return undefined;
+      });
     },
   };
 }
