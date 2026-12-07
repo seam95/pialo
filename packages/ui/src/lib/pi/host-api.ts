@@ -193,6 +193,19 @@ export function parseSessionWaitsPush(data: unknown): SessionWaitsSnapshot | nul
   return parsed.success ? parsed.data : null
 }
 
+export interface SubsessionTakeOverResult {
+  detached: true
+  parentSessionId: string | null
+}
+
+export async function takeOverSubsession(
+  client: PiClient,
+  sessionId: string,
+  directory: string,
+): Promise<SubsessionTakeOverResult> {
+  return client.connection().request(WS_METHODS.subsessionTakeOver, { sessionId, directory })
+}
+
 export async function promoteSubagent(
   client: PiClient,
   input: { sessionId: string; directory: string; childSessionId: string },

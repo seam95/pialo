@@ -1,8 +1,10 @@
 import type { Session } from '@/lib/pi/model';
 import { piClient } from '@/lib/pi/client';
-import { isOperatorChildSession, metadataAfterTakeOver, permissionsAfterTakeOver } from '@/lib/sessionOperatorChild';
+import { isOperatorChildSession, permissionsAfterTakeOver } from '@/lib/sessionOperatorChild';
 import { getRuntimeKey } from '@/lib/runtime-switch';
 import { patchSessionMetadata } from './session-actions';
+import { takeOverSubsession } from '@/lib/pi/host-api';
+import { withSessionWorkState } from '@/lib/sessionWorkMetadata';
 
 export const takeOverSession = async (sessionId: string, directory: string | null): Promise<Session | null> => {
   const runtimeKeyAtClick = getRuntimeKey();
@@ -11,7 +13,8 @@ export const takeOverSession = async (sessionId: string, directory: string | nul
     if (getRuntimeKey() !== runtimeKeyAtClick) return null;
     if (!isOperatorChildSession(current)) return current;
     await piClient.setSessionPermissions(sessionId, permissionsAfterTakeOver(current.permissions), directory);
-    return await patchSessionMetadata(sessionId, directory, (metadata) => metadataAfterTakeOver(metadata, Date.now()), runtimeKeyAtClick);
+    await takeOverSubsession(piClient, sessionId, directory ?? '');
+    return await patchSessionMetadata(sessionId, directory, (metadata) => withSessionWorkState(metadata, 'open', Date.now()), runtimeKeyAtClick);
   } catch (error) {
     if (getRuntimeKey() !== runtimeKeyAtClick) return null;
     throw error;

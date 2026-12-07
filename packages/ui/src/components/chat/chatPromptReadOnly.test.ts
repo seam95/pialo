@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import type { Session } from '@/lib/pi/model';
 
 import { resolveChatPromptReadOnly } from './chatPromptReadOnly';
-import { metadataAfterTakeOver } from '@/lib/sessionOperatorChild';
 
 const session = (parentID?: string): Session => ({
     id: 'session',
@@ -21,18 +20,14 @@ describe('resolveChatPromptReadOnly', () => {
         expect(resolveChatPromptReadOnly(session('parent'), true)).toBe(true);
     });
 
-    test('keeps operator workers read-only until Take over', () => {
+    test('opens an operator child for direct input and keeps it open after a takeover', () => {
         const worker: Session = {
             ...session(),
             metadata: { pialo: { kind: 'operator-child', parentID: 'parent' } },
         };
 
-        expect(resolveChatPromptReadOnly(worker, false)).toBe(true);
-        expect(resolveChatPromptReadOnly({ ...worker, parentID: 'parent' }, false)).toBe(true);
-        expect(resolveChatPromptReadOnly({
-            ...worker,
-            metadata: metadataAfterTakeOver(worker.metadata ?? {}, 2),
-        }, false)).toBe(false);
+        expect(resolveChatPromptReadOnly(worker, false)).toBe(false);
+        expect(resolveChatPromptReadOnly(worker, true)).toBe(true);
     });
 
     test('lets a subsession take prompts while keeping the surface read-only state', () => {
