@@ -27,6 +27,7 @@ import {
   visualizationThemeMessage,
   visualizationWidgetStateMessage,
   type VisualizationBridgeHandlers,
+  type VisualizationFollowUpInput,
   type VisualizationSelection,
 } from '@/components/chat/visualization/visualizationBridge';
 import {
@@ -68,6 +69,7 @@ export interface VisualizationDocumentOptions {
   onWidgetStateWrite?: (
     state: VisualizationWidgetStatePayload,
   ) => Promise<{ ok: true } | { ok: false; error: string }>;
+  onFollowUp?: (request: VisualizationFollowUpInput) => Promise<boolean>;
   frameRef: React.RefObject<HTMLIFrameElement | null>;
   containerRef: React.RefObject<HTMLDivElement | null>;
 }
@@ -134,6 +136,7 @@ export function useVisualizationDocument({
   widgetRecord = null,
   widgetLoaded = true,
   onWidgetStateWrite,
+  onFollowUp,
   frameRef,
   containerRef,
 }: VisualizationDocumentOptions): VisualizationDocumentHandle {
@@ -316,6 +319,7 @@ export function useVisualizationDocument({
       onScroll: (direction) => dispatchFrameScroll(frame, direction),
     };
     if (onWidgetStateWrite !== undefined) handlers.onWidgetStateWrite = (_requestId, state) => onWidgetStateWrite(state);
+    if (onFollowUp !== undefined) handlers.onFollowUp = onFollowUp;
 
     const connect = async (): Promise<void> => {
       const cached = portRef.current;
@@ -385,7 +389,7 @@ export function useVisualizationDocument({
         portRef.current = null;
       }
     };
-  }, [contained, documentState, enabled, frameKey, frameRef, nonce, onHeight, onWidgetStateWrite, partId, quoteApi, quoteBridge]);
+  }, [contained, documentState, enabled, frameKey, frameRef, nonce, onFollowUp, onHeight, onWidgetStateWrite, partId, quoteApi, quoteBridge]);
 
   React.useEffect(() => {
     const cached = portRef.current;

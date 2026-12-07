@@ -8,7 +8,8 @@
 - `visualizationTheme.ts`：把 Pialo `Theme` 转成 iframe 的 CSS 变量（含 OKLCH 派生的 `--viz-series-1..6`）。
 - `visualizationBridge.ts`：两端协议——iframe 内的引导脚本（`buildVisualizationBootstrapScript`，含 `window.pialo.widgetState` / `setWidgetState`）、宿主侧的 `awaitVisualizationPort` / `connectVisualizationPort`、端口消息解析与出站消息构造（主题、引用、微件状态）。
 - `visualizationDocument.ts`：按固定顺序拼出 `srcdoc` 与独立导出文档。
-- `VisualizationFrame.tsx`：内联帧与全屏镜像的界面外壳；工具栏、骨架、提示卡、源码抽屉、宽窄切换与独立下载。
+- `VisualizationFrame.tsx`：内联帧与全屏镜像的界面外壳；工具栏、骨架、提示卡、源码抽屉、宽窄切换、追问确认与独立下载。
+- `FollowUpConfirmDialog.tsx`：沙箱追问的宿主确认框；标题截断到 250 字符，prompt 可编辑，取消与发送都由调用方决定。
 - `visualizationFrameModel.ts`：帧的稳定标识 `${messageId}:viz:${refIndex}`、跨虚拟列表记忆高度（上限 500）与下载文件名清洗。
 
 不在这里的：含 effect 的 `useVisualizationDocument` / `useVisualizationTheme` / `useVisualizationWideMode`（`packages/ui/src/hooks/`）、Markdown 围栏的 AST 标记（`packages/ui/src/components/chat/markdown/`）、快照解析（`packages/ui/src/lib/pi/visualize-client.ts`）、资产拉取（`packages/ui/src/lib/pi/visualize-assets.ts`）与壳运行时（`packages/ui/viz-runtime/`）。
@@ -37,6 +38,8 @@
 - **端口跨 `<React.Activity>` 保活。** 隐藏只移除消息监听，不关闭已握手端口；iframe 仍在文档中时重新显示只重新挂载监听并补发主题、引用标记、微件状态和待处理定位。
 - **微件状态在沙箱内先校验再乐观更新。** `setWidgetState` 只接受 `{ modelContent, privateContent }` 对象，值必须是有限数字、字符串、布尔、`null`、数组或普通对象，拒绝 `undefined`、`NaN`、`Infinity`、函数、Symbol、图片附件与循环引用，序列化后不超过 16 KiB；合法调用先更新 `window.pialo.widgetState` 并派发 `pialo:set_globals`（`detail` 仍只带主题变量），再经端口发 `widget-state-write`。宿主确认后 resolve `true`；拒绝或 30 秒未确认时回滚到上一份状态、再次派发 `pialo:set_globals` 并 reject。
 - **宿主下发状态是幂等重放。** `widget-state` 消息用宿主记录替换沙箱状态并派发 `pialo:set_globals`；冷启动握手后宿主最多等 300 ms 让会话状态列表就绪，再发第一份快照，之后每次记录变化都会重放。全屏镜像用自己的端口收到同一份快照，关闭它不会触发 `tweak-dispose` 或引用注销。
+- **追问必须经过用户手势和宿主确认。** 沙箱 `sendFollowUpMessage` 先检查 `navigator.userActivation.isActive`，再经端口发 `follow-up`；宿主同一帧只保留一个待确认请求，成功发送后 3 秒内拒绝新的请求（`canStartFollowUp`）。取消、超时、会话切走、只读帧与未激活帧都返回 `false`，沙箱据此 resolve `false`。
+- **追问的用户气泡只显示 prompt。** 确认后经 `piClient.sendMessage` 以 `delivery: 'followUp'` 提交，`displayText` 与 `text` 都是用户编辑后的 prompt；可选的 `context` 只进入模型正文，带非指令声明头且 `<` 转义成 `\u003c`。流式期由服务端 `session.followUp` 排队，空闲期直接起回合。
 - **只读视图只读。** `readOnly` 的内联帧与镜像不注册 `onWidgetStateWrite`；沙箱发出写入时宿主回 `ok: false`，`setWidgetState` 回滚并 reject，页面看到的是失败而不是静默丢弃。
 
 ## Decisions
@@ -60,6 +63,10 @@ iframe 侧的 `isTrusted` + `source` + `nonce` 检查证明消息来自父窗口
 ### Why the importmap always exists, even with no modules
 
 固定 `<head>` 顺序让 CSP 与脚本的相对次序可测试、可审查；空的 `{"imports":{}}` 与“没有 importmap”对浏览器等价，但省掉了装配时的条件分支。第一阶段没有 `@pialo/viz/*` 模块，片段只使用内联脚本与壳运行时。
+
+### Why the follow-up confirmation lives in the host and not in the page
+
+页面脚本可以先检查手势，但无法证明自己属于用户正在看的会话，也无法阻止自动脚本在点击后刷屏提问。宿主知道当前激活会话、是否只读、是否已有待确认请求，并在用户确认后用自己的发送通道提交；页面只拿到一个布尔结果。确认框放在宿主也让 prompt 以普通文本编辑，不需要页面自己实现一套可访问的对话框。
 
 ### Why the widget state lives in the sandbox and only the host persists it
 

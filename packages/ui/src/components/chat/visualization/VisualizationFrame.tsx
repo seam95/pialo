@@ -12,8 +12,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { piClient } from '@/lib/pi/client';
 import { useConfigStore } from '@/stores/useConfigStore';
+import { useSessionUIStore } from '@/sync/session-ui-store';
 import { useVisualizationStateEntry, useVisualizationStateRecord } from '@/stores/useVisualizationStateStore';
+import { useVisualizationFollowUp } from '@/hooks/useVisualizationFollowUp';
 import { useVisualizationStateSession } from '@/hooks/useVisualizationStateSession';
+import { FollowUpConfirmDialog } from './FollowUpConfirmDialog';
 import { useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { saveFile } from '../message/parts/saveFile';
@@ -203,6 +206,13 @@ export function VisualizationFrame({
   const downloadingRef = React.useRef(false);
   const [widthChoice, setWidthChoice] = React.useState<{ key: string; wide: boolean } | null>(null);
   const enabled = Boolean(entryId) && !isIncomplete && !isStreaming;
+  const currentSessionId = useSessionUIStore((state) => state.currentSessionId);
+  const followUp = useVisualizationFollowUp({
+    sessionId,
+    directory,
+    readOnly,
+    active: currentSessionId === sessionId,
+  });
   const stateEntry = useVisualizationStateEntry(sessionId);
   const widgetRecord = useVisualizationStateRecord(sessionId, entryId, refIndex);
   useVisualizationStateSession(sessionId);
@@ -234,6 +244,7 @@ export function VisualizationFrame({
     widgetRecord: entryId ? widgetRecord : null,
     widgetLoaded: entryId ? stateEntry.loaded : true,
     onWidgetStateWrite: readOnly ? undefined : writeWidgetState,
+    onFollowUp: readOnly ? undefined : followUp.request,
     frameRef,
     containerRef,
   });
@@ -366,6 +377,15 @@ export function VisualizationFrame({
           frameSelections
         />
       )}
+      <FollowUpConfirmDialog
+        open={followUp.draft !== null}
+        title={followUp.draft?.title ?? ''}
+        prompt={followUp.draft?.prompt ?? ''}
+        sending={followUp.sending}
+        onPromptChange={followUp.editPrompt}
+        onConfirm={() => { void followUp.confirm().then((sent) => { if (!sent) toast.error(t('chat.visualize.followUp.failed')); }); }}
+        onCancel={followUp.cancel}
+      />
       <Dialog open={fullscreen} onOpenChange={setFullscreen}>
         <DialogContent className="max-w-[min(72rem,100%)] gap-0 overflow-hidden bg-background p-0">
           <DialogTitle className="truncate px-5 py-4 pe-12">{title}</DialogTitle>

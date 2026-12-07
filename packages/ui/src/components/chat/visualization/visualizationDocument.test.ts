@@ -531,17 +531,39 @@ describe('visualization port messages', () => {
 interface SandboxPialo {
   widgetState: { modelContent: unknown; privateContent: unknown };
   setWidgetState: (next: unknown) => Promise<boolean>;
+  sendFollowUpMessage: (request: unknown) => Promise<boolean>;
 }
 
 // SAFETY: the bootstrap installs `pialo` on the sandbox window before its body runs; the harness reads it back.
 const pialoOf = (win: Window): SandboxPialo => (win as Window & { pialo: SandboxPialo }).pialo;
 
-const openStateHarness = () => {
-  const harness = createHarness({ trusted: true, userActivation: false });
+const openStateHarness = (userActivation = false) => {
+  const harness = createHarness({ trusted: true, userActivation });
   harness.run();
   const { channel, messages } = channelWithMessages();
   acceptPort(harness, channel);
   return { harness, channel, messages };
+};
+
+const followUpMessageOf = (messages: unknown[]): { requestId: string; prompt: unknown; title?: unknown; context?: unknown } | null => {
+  for (const message of messages) {
+    const parsed = z.object({
+      type: z.string(),
+      requestId: z.string().optional(),
+      prompt: z.unknown().optional(),
+      title: z.unknown().optional(),
+      context: z.unknown().optional(),
+    }).safeParse(message);
+    if (parsed.success && parsed.data.type === 'pialo:viz:follow-up' && parsed.data.requestId) {
+      return {
+        requestId: parsed.data.requestId,
+        prompt: parsed.data.prompt,
+        title: parsed.data.title,
+        context: parsed.data.context,
+      };
+    }
+  }
+  return null;
 };
 
 const writeMessageOf = (messages: unknown[]): { requestId: string; state: unknown } | null => {
@@ -634,4 +656,29 @@ describe('visualization widget state', () => {
     expect(api.widgetState).toEqual(initial);
   });
 
+  test('the bootstrap refuses a follow-up without a user gesture', async () => {
+    const { harness, messages } = openStateHarness(false);
+    await flushPorts();
+    await expect(pialoOf(harness.win).sendFollowUpMessage({ prompt: 'Show only errors' }))
+      .rejects.toThrow('user gesture');
+    expect(followUpMessageOf(messages)).toBeNull();
+  });
+
+  test('a user gesture sends the follow-up with its title and reference data', async () => {
+    const { harness, messages } = openStateHarness(true);
+    await flushPorts();
+    const pending = pialoOf(harness.win).sendFollowUpMessage({
+      prompt: 'Show only errors',
+      title: 'Filters',
+      context: { filter: '<errors>' },
+    });
+    await flushPorts();
+
+    expect(followUpMessageOf(messages)).toMatchObject({
+      prompt: 'Show only errors',
+      title: 'Filters',
+      context: { filter: '<errors>' },
+    });
+    expect(pending).toBeInstanceOf(Promise);
+  });
 });

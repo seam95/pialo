@@ -83,6 +83,7 @@ if (Object.hasOwn(globalThis, 'window') && globalThis.parent === globalThis.wind
         return widgetState;
       },
       setWidgetState,
+      sendFollowUpMessage: () => Promise.resolve(false),
     },
   });
   document.addEventListener('click', (event) => {

@@ -26,7 +26,16 @@ const POINTER_MESSAGE = 'pialo:viz:pointer';
 const WIDGET_STATE_MESSAGE = 'pialo:viz:widget-state';
 const WIDGET_STATE_WRITE_MESSAGE = 'pialo:viz:widget-state-write';
 const WIDGET_STATE_RESULT_MESSAGE = 'pialo:viz:widget-state-result';
+const FOLLOW_UP_MESSAGE = 'pialo:viz:follow-up';
+const FOLLOW_UP_RESULT_MESSAGE = 'pialo:viz:follow-up-result';
 export const VISUALIZATION_WIDGET_STATE_MAX_BYTES = 16 * 1024;
+
+export interface VisualizationFollowUpInput {
+  requestId: string;
+  prompt: string;
+  title?: string;
+  context?: JsonValue;
+}
 
 export interface VisualizationMessageRect {
   top: number;
@@ -49,7 +58,8 @@ export type VisualizationInboundMessage =
   | { kind: 'selection-escape' }
   | { kind: 'mark-click'; id: string; rect: VisualizationMessageRect }
   | { kind: 'scroll'; direction: FrameScrollDirection }
-  | { kind: 'widget-state-write'; requestId: string; state: VisualizationWidgetStatePayload };
+  | { kind: 'widget-state-write'; requestId: string; state: VisualizationWidgetStatePayload }
+  | ({ kind: 'follow-up' } & VisualizationFollowUpInput);
 
 export interface VisualizationMark {
   id: string;
@@ -89,6 +99,13 @@ const inboundSchema = z.discriminatedUnion('type', [
     requestId: z.string().min(1).max(64),
     state: z.object({ modelContent: z.json(), privateContent: z.json() }),
   }),
+  z.object({
+    type: z.literal(FOLLOW_UP_MESSAGE),
+    requestId: z.string().min(1).max(64),
+    prompt: z.string().min(1).max(4000),
+    title: z.string().max(250).optional(),
+    context: z.json().optional(),
+  }),
 ]);
 
 const readySchema = z.object({
@@ -114,6 +131,12 @@ export function readVisualizationPortMessage(data: JsonValue): VisualizationInbo
       state: { modelContent: message.state.modelContent, privateContent: message.state.privateContent },
     };
   }
+  if (message.type === FOLLOW_UP_MESSAGE) {
+    const request: VisualizationFollowUpInput = { requestId: message.requestId, prompt: message.prompt };
+    if (message.title !== undefined) request.title = message.title;
+    if (message.context !== undefined) request.context = message.context;
+    return { kind: 'follow-up', ...request };
+  }
   const selection: VisualizationSelection & { kind: 'selection' } = {
     kind: 'selection',
     text: message.text.trim(),
@@ -132,6 +155,12 @@ export const visualizationThemeMessage = (theme: VisualizationThemePayload) => (
 export const visualizationPointerMessage = (over: boolean) => ({ type: POINTER_MESSAGE, over });
 
 export const visualizationClearSelectionMessage = () => ({ type: CLEAR_SELECTION_MESSAGE });
+
+export const visualizationFollowUpResultMessage = (requestId: string, sent: boolean) => ({
+  type: FOLLOW_UP_RESULT_MESSAGE,
+  requestId,
+  sent,
+});
 
 export const visualizationWidgetStateMessage = (state: VisualizationWidgetStatePayload | null) => ({
   type: WIDGET_STATE_MESSAGE,
@@ -204,6 +233,7 @@ export interface VisualizationBridgeHandlers {
     requestId: string,
     state: VisualizationWidgetStatePayload,
   ) => Promise<{ ok: true } | { ok: false; error: string }>;
+  onFollowUp?: (request: VisualizationFollowUpInput) => Promise<boolean>;
   onOpenLink: (url: string) => void;
   onSelection: (selection: VisualizationSelection) => void;
   onSelectionEscape: () => void;
@@ -233,6 +263,21 @@ export function attachVisualizationPort(port: MessagePort, handlers: Visualizati
     }
     if (message.kind === 'scroll') {
       handlers.onScroll(message.direction);
+      return;
+    }
+    if (message.kind === 'follow-up') {
+      const followUp = handlers.onFollowUp;
+      if (followUp === undefined) {
+        port.postMessage(visualizationFollowUpResultMessage(message.requestId, false));
+        return;
+      }
+      const request: VisualizationFollowUpInput = { requestId: message.requestId, prompt: message.prompt };
+      if (message.title !== undefined) request.title = message.title;
+      if (message.context !== undefined) request.context = message.context;
+      void followUp(request).then(
+        (sent) => port.postMessage(visualizationFollowUpResultMessage(message.requestId, sent)),
+        () => port.postMessage(visualizationFollowUpResultMessage(message.requestId, false)),
+      );
       return;
     }
     if (message.kind === 'widget-state-write') {
@@ -321,6 +366,8 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   var widgetState = { modelContent: null, privateContent: null };
   var pendingWrites = {};
   var writeSequence = 0;
+  var pendingFollowUps = {};
+  var followUpSequence = 0;
   var port = null;
   var queue = [];
   var marks = [];
@@ -468,11 +515,7 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
     if (globalsEvent) callNative(dispatchEvent, window, [globalsEvent]);
   }
 
-  function stateProblemOf(value) {
-    if (!value || Object.prototype.toString.call(value) !== '[object Object]') return 'The widget state must be an object';
-    if (!Object.prototype.hasOwnProperty.call(value, 'modelContent') || !Object.prototype.hasOwnProperty.call(value, 'privateContent')) {
-      return 'modelContent and privateContent are required';
-    }
+  function jsonProblemOf(value) {
     var stack = [];
     function check(item) {
       if (item === null) return null;
@@ -498,9 +541,17 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
       stack.pop();
       return null;
     }
-    var modelProblem = check(value.modelContent);
+    return check(value);
+  }
+
+  function stateProblemOf(value) {
+    if (!value || Object.prototype.toString.call(value) !== '[object Object]') return 'The widget state must be an object';
+    if (!Object.prototype.hasOwnProperty.call(value, 'modelContent') || !Object.prototype.hasOwnProperty.call(value, 'privateContent')) {
+      return 'modelContent and privateContent are required';
+    }
+    var modelProblem = jsonProblemOf(value.modelContent);
     if (modelProblem) return modelProblem;
-    var privateProblem = check(value.privateContent);
+    var privateProblem = jsonProblemOf(value.privateContent);
     if (privateProblem) return privateProblem;
     var text;
     try {
@@ -517,6 +568,41 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
     }
     if (size > widgetStateLimit) return 'The widget state is limited to ' + widgetStateLimit + ' bytes';
     return null;
+  }
+
+  function sendFollowUpMessage(request) {
+    var activation = navigator.userActivation;
+    if (!activation || activation.isActive !== true) {
+      return Promise.reject(new Error('Sending a follow-up message requires a user gesture'));
+    }
+    var input = request || {};
+    var prompt = input.prompt;
+    if (typeof prompt !== 'string' || prompt.trim() === '') {
+      return Promise.reject(new TypeError('A follow-up prompt is required'));
+    }
+    var title = input.title;
+    if (title !== undefined && (typeof title !== 'string' || title.length > 250)) {
+      return Promise.reject(new TypeError('The follow-up title is too long'));
+    }
+    var context = input.context;
+    if (context !== undefined) {
+      var contextProblem = jsonProblemOf(context);
+      if (contextProblem) return Promise.reject(new TypeError(contextProblem));
+    }
+    var requestId = 'f' + (++followUpSequence);
+    var message = { type: '${FOLLOW_UP_MESSAGE}', requestId: requestId, prompt: prompt.slice(0, 4000) };
+    if (title !== undefined) message.title = title.slice(0, 250);
+    if (context !== undefined) message.context = context;
+    return new Promise(function (resolve) {
+      pendingFollowUps[requestId] = { resolve: resolve };
+      send(message);
+      setTimeout(function () {
+        var pending = pendingFollowUps[requestId];
+        if (!pending) return;
+        delete pendingFollowUps[requestId];
+        pending.resolve(false);
+      }, 60000);
+    });
   }
 
   function setWidgetState(next) {
@@ -631,6 +717,13 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
         }
         : { modelContent: null, privateContent: null };
       announceGlobals();
+      return;
+    }
+    if (message.type === '${FOLLOW_UP_RESULT_MESSAGE}') {
+      var pendingFollowUp = pendingFollowUps[message.requestId];
+      if (!pendingFollowUp) return;
+      delete pendingFollowUps[message.requestId];
+      pendingFollowUp.resolve(message.sent === true);
       return;
     }
     if (message.type === '${WIDGET_STATE_RESULT_MESSAGE}') {
@@ -784,6 +877,7 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
     Object.defineProperty(pialoApi, 'widgetState', { enumerable: true, get: function () { return widgetState; } });
   } catch (error) {}
   pialoApi.setWidgetState = setWidgetState;
+  pialoApi.sendFollowUpMessage = sendFollowUpMessage;
   try {
     Object.defineProperty(window, 'pialo', { configurable: true, value: pialoApi });
   } catch (error) {}
