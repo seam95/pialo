@@ -201,7 +201,7 @@ describe('Tweak', () => {
     previewListener?.({ 'group-1:0': 16 });
     previewListener?.({});
 
-    expect((tweak as unknown as { lastPreview: unknown }).lastPreview).toEqual({});
+    expect(Object.getOwnPropertyDescriptor(tweak, 'lastPreview')?.value).toEqual({});
   });
 
   test('a preview that arrived before its controls are added is replayed onto them', () => {

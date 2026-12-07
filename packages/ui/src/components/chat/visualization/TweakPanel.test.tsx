@@ -143,6 +143,7 @@ describe('TweakPanel', () => {
       ])],
     });
     await panel.openPanel();
+    // SAFETY: the query selects native color inputs; the test reads their value string.
     const values = [...document.body.querySelectorAll('input[type="color"]')].map((input) => (input as HTMLInputElement).value);
     expect(values).toEqual(['#aabbcc', '#3b82f6', '#aabbcc']);
   });
