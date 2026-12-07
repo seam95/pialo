@@ -330,6 +330,15 @@ describe("validateTweakRegistration", () => {
     expect(validateTweakRegistration(registration(target([select]))).ok).toBe(false);
   });
 
+  test("accepts exactly 64 containers", () => {
+    const at = Array.from({ length: 64 }, (_, index) => target(
+      [control({ id: `group-${index}:0`, kind: "toggle", label: "On", value: true })],
+      { groupId: `group-${index}`, title: `Group ${index}` },
+    ));
+    expect(VISUALIZATION_TWEAK_MAX_TARGETS).toBe(64);
+    expect(validateTweakRegistration(registration(...at)).ok).toBe(true);
+  });
+
   test("rejects more than 64 containers and a payload above 16 KiB", () => {
     const repeated = Array.from({ length: 65 }, (_, index) => target(
       [control({ id: `group-${index}:0`, kind: "toggle", label: "On", value: true })],
