@@ -1,6 +1,7 @@
 import { sandboxStorageMarkup } from '@/lib/sandboxStorage';
 
 import { buildVisualizationBootstrapScript } from './visualizationBridge';
+import { LAYER_ORDER } from './visualizationMessages';
 import { buildVisualizationCsp } from './visualizationCsp';
 import type { VisualizationThemePayload } from './visualizationTheme';
 import type { VisualizationShellAssets } from '@/lib/pi/visualize-assets';
@@ -23,7 +24,6 @@ export interface StandaloneVisualizationDocumentInput {
   modules?: Record<string, string> | undefined;
 }
 
-const LAYER_ORDER = '@layer theme,base,pialo,components,utilities;';
 const CSS_VARIABLE_NAME = /^--[a-z0-9-]+$/;
 const SANITIZED_VALUE = /[;{}<>]/g;
 

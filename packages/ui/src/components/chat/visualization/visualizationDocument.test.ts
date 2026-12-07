@@ -224,9 +224,10 @@ const createHarness = (options: HarnessOptions) => {
     }
     Object.defineProperty(win, 'Event', { configurable: true, value: InstanceTrustedEvent });
   }
-  if (options.userActivation) {
-    Object.defineProperty(win.navigator, 'userActivation', { configurable: true, value: { isActive: true } });
-  }
+  Object.defineProperty(win.Navigator.prototype, 'userActivation', {
+    configurable: true,
+    get: () => ({ isActive: options.userActivation }),
+  });
   const script = win.document.createElement('script');
   script.setAttribute('data-pialo-bootstrap', '');
   win.document.head.append(script);
@@ -443,11 +444,14 @@ describe('visualization handshake', () => {
     const port = await pending;
     await frameWindow.happyDOM.waitUntilComplete();
 
-    expect(port).toBeInstanceOf(MessagePort);
-    const transferredPort = transferred.find((message) => typeOf(message) === 'pialo-visualization-port') ?? null;
-    expect(messageSchema.safeParse(transferredPort).data?.nonce).toBe(NONCE);
-    port.close();
-    Reflect.deleteProperty(globalThis, 'window');
+    try {
+      expect(port).toBeInstanceOf(MessagePort);
+      const transferredPort = transferred.find((message) => typeOf(message) === 'pialo-visualization-port') ?? null;
+      expect(messageSchema.safeParse(transferredPort).data?.nonce).toBe(NONCE);
+      port.close();
+    } finally {
+      Reflect.deleteProperty(globalThis, 'window');
+    }
   });
 });
 
@@ -674,6 +678,24 @@ describe('visualization widget state', () => {
     expect(write).not.toBeNull();
   });
 
+  test('the page cannot bypass the gesture check by redefining userActivation', async () => {
+    const harness = createHarness({ trusted: true, userActivation: false });
+    harness.run();
+    Object.defineProperty(harness.win.Navigator.prototype, 'userActivation', {
+      configurable: true,
+      get: () => ({ isActive: true }),
+    });
+    await expect(pialoOf(harness.win).sendFollowUpMessage({ prompt: 'Why?' })).rejects.toThrow('user gesture');
+  });
+
+  test('a widget state write over the byte cap is refused before the host sees it', () => {
+    expect(readVisualizationPortMessage({
+      type: 'pialo:viz:widget-state-write',
+      requestId: 'w1',
+      state: { modelContent: 'x'.repeat(20 * 1024), privateContent: null },
+    })).toBeNull();
+  });
+
   test('the widget state byte cap counts UTF-8 bytes instead of percent-encoded characters', async () => {
     const { harness } = openStateHarness();
     await flushPorts();
@@ -684,6 +706,12 @@ describe('visualization widget state', () => {
     expect(rejected).toBe(false);
     expect(api.widgetState.modelContent).toBe('中'.repeat(3800));
     void pending;
+  });
+
+  test('the widget state byte cap rejects text that only exceeds it in UTF-8', async () => {
+    const { harness } = openStateHarness();
+    await flushPorts();
+    await expect(pialoOf(harness.win).setWidgetState({ modelContent: '中'.repeat(5462), privateContent: null })).rejects.toThrow();
   });
 
   test('the bootstrap keeps its JSON check when the page replaces JSON.stringify', async () => {

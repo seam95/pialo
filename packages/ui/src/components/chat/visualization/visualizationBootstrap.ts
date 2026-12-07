@@ -1,3 +1,5 @@
+import { VISUALIZATION_FOLLOW_UP_MAX_CONTEXT_BYTES } from '@pialo/contracts';
+
 import {
   SIZE_MESSAGE,
   OPEN_LINK_MESSAGE,
@@ -20,6 +22,7 @@ import {
   TWEAK_DISPOSE_MESSAGE,
   TWEAK_PREVIEW_MESSAGE,
   TWEAK_RESEND_MESSAGE,
+  LAYER_ORDER,
 } from './visualizationMessages';
 
 export const VISUALIZATION_READY_MESSAGE = 'pialo-visualization-ready';
@@ -33,7 +36,6 @@ export interface VisualizationBootstrapOptions {
   nonce: string;
 }
 
-const LAYER_ORDER = '@layer theme,base,pialo,components,utilities;';
 const FLASH_DURATION_MS = 1600;
 
 const scriptJson = (value: string): string => JSON.stringify(value).replace(/</g, '\\u003c');
@@ -79,14 +81,19 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   var NumberCtor = window.Number;
   var numberIsFiniteFn = NumberCtor.isFinite;
   var PromiseCtor = Promise;
+  var promiseRejectFn = PromiseCtor.reject;
   var ErrorCtor = Error;
   var TypeErrorCtor = TypeError;
   var RangeErrorCtor = RangeError;
+  var encodeFn = TextEncoderCtor && TextEncoderCtor.prototype.encode;
   var timerFn = window.setTimeout;
   var navigatorRef = window.navigator;
   var navigatorProtoCtor = window.Navigator;
   var userActivationDescriptor = navigatorProtoCtor ? descriptorOf(navigatorProtoCtor.prototype, 'userActivation') : null;
   var userActivationGet = userActivationDescriptor && userActivationDescriptor.get ? userActivationDescriptor.get : null;
+  var UserActivationCtor = window.UserActivation;
+  var isActiveDescriptor = UserActivationCtor ? descriptorOf(UserActivationCtor.prototype, 'isActive') : null;
+  var isActiveGet = isActiveDescriptor && isActiveDescriptor.get ? isActiveDescriptor.get : null;
   var dispatchEvent = window.dispatchEvent;
   var nonce = ${scriptJson(nonce)};
   var selectionLimit = ${VISUALIZATION_SELECTION_MAX_LENGTH};
@@ -293,9 +300,9 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
     }
     if (!text) return 'The widget state must be JSON serializable';
     var size = text.length;
-    if (TextEncoderCtor) {
+    if (TextEncoderCtor && encodeFn) {
       try {
-        size = new TextEncoderCtor().encode(text).length;
+        size = callNative(encodeFn, new TextEncoderCtor(), [text]).length;
       } catch (error) {
         size = text.length;
       }
@@ -305,27 +312,28 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   }
 
   function sendFollowUpMessage(request) {
-    var activation = navigator.userActivation;
-    if (!activation || activation.isActive !== true) {
-      return Promise.reject(new Error('Sending a follow-up message requires a user gesture'));
+    var activation = userActivationGet ? callNative(userActivationGet, navigatorRef, []) : navigatorRef.userActivation;
+    var active = activation && (isActiveGet ? callNative(isActiveGet, activation, []) : activation.isActive);
+    if (active !== true) {
+      return callNative(promiseRejectFn, PromiseCtor, [new ErrorCtor('Sending a follow-up message requires a user gesture')]);
     }
     var input = request || {};
     var prompt = input.prompt;
     if (typeof prompt !== 'string' || prompt.trim() === '') {
-      return callNative(PromiseCtor.reject, PromiseCtor, [new TypeErrorCtor('A follow-up prompt is required')]);
+      return callNative(promiseRejectFn, PromiseCtor, [new TypeErrorCtor('A follow-up prompt is required')]);
     }
     var title = input.title;
     if (title !== undefined && (typeof title !== 'string' || title.length > 250)) {
-      return callNative(PromiseCtor.reject, PromiseCtor, [new TypeErrorCtor('The follow-up title is too long')]);
+      return callNative(promiseRejectFn, PromiseCtor, [new TypeErrorCtor('The follow-up title is too long')]);
     }
     var context = input.context;
     if (context !== undefined) {
       var contextProblem = jsonProblemOf(context);
-      if (contextProblem) return callNative(PromiseCtor.reject, PromiseCtor, [new TypeErrorCtor(contextProblem)]);
+      if (contextProblem) return callNative(promiseRejectFn, PromiseCtor, [new TypeErrorCtor(contextProblem)]);
       var contextText = callNative(stringifyFn, JsonCtor, [context]);
-      var contextSize = TextEncoderCtor ? new TextEncoderCtor().encode(contextText).length : contextText.length;
-      if (contextSize > 16384) {
-        return callNative(PromiseCtor.reject, PromiseCtor, [new RangeErrorCtor('The follow-up reference data is limited to 16384 bytes')]);
+      var contextSize = TextEncoderCtor && encodeFn ? callNative(encodeFn, new TextEncoderCtor(), [contextText]).length : contextText.length;
+      if (contextSize > ${VISUALIZATION_FOLLOW_UP_MAX_CONTEXT_BYTES}) {
+        return callNative(promiseRejectFn, PromiseCtor, [new RangeErrorCtor('The follow-up reference data is limited to ${VISUALIZATION_FOLLOW_UP_MAX_CONTEXT_BYTES} bytes')]);
       }
     }
     var requestId = 'f' + (++followUpSequence);
@@ -346,7 +354,7 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
 
   function setWidgetState(next) {
     var problem = stateProblemOf(next);
-    if (problem) return Promise.reject(new TypeError(problem));
+    if (problem) return callNative(promiseRejectFn, PromiseCtor, [new TypeErrorCtor(problem)]);
     var normalized = { modelContent: next.modelContent, privateContent: next.privateContent };
     var previous = widgetState;
     widgetState = normalized;
@@ -446,7 +454,7 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
       if (selection && !editable(activeElement())) selection.removeAllRanges();
       return;
     }
-    if (message.type === '${REVEAL_MESSAGE}') reveal(message.anchor);
+    if (message.type === '${REVEAL_MESSAGE}') { reveal(message.anchor); return; }
     if (message.type === '${WIDGET_STATE_MESSAGE}') {
       var incoming = message.state;
       widgetState = incoming && typeof incoming === 'object'
@@ -530,8 +538,9 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
     try { url = new URLCtor(link.getAttribute('href'), doc.baseURI); } catch (error) { return; }
     if (!/^(?:https?:|mailto:)$/.test(url.protocol)) return;
     if (callNative(isTrusted, event, []) !== true) return;
-    var activation = navigator.userActivation;
-    if (!activation || activation.isActive !== true) return;
+    var activation = userActivationGet ? callNative(userActivationGet, navigatorRef, []) : navigatorRef.userActivation;
+    var active = activation && (isActiveGet ? callNative(isActiveGet, activation, []) : activation.isActive);
+    if (active !== true) return;
     event.preventDefault();
     send({ type: '${OPEN_LINK_MESSAGE}', url: url.href });
   }, true);

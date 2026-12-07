@@ -19,3 +19,5 @@ export const TWEAK_UPDATE_MESSAGE = 'pialo:viz:tweak-update';
 export const TWEAK_DISPOSE_MESSAGE = 'pialo:viz:tweak-dispose';
 export const TWEAK_PREVIEW_MESSAGE = 'pialo:viz:tweak-preview';
 export const TWEAK_RESEND_MESSAGE = 'pialo:viz:tweak-resend';
+
+export const LAYER_ORDER = '@layer theme,base,pialo,components,utilities;';
