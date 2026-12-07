@@ -203,6 +203,18 @@ describe('visualization state store', () => {
     expect(await store.pendingModelContext(sessionId, new Set(['entry-1']))).toEqual([]);
   });
 
+  test('pending context keeps only the newest revisions within its byte budget', async () => {
+    const store = createStore();
+    const blob = 'x'.repeat(12 * 1024);
+    await setState(store, 'entry-1', 0, { blob });
+    await setState(store, 'entry-2', 0, { blob });
+    await setState(store, 'entry-3', 0, { blob });
+
+    const pending = await store.pendingModelContext(sessionId, new Set(['entry-1', 'entry-2', 'entry-3']));
+
+    expect(pending.map((item) => item.entryId)).toEqual(['entry-2', 'entry-3']);
+  });
+
   test('a fork remaps entry ids and starts consumed at the copied revision', async () => {
     const store = createStore();
     await setState(store, 'entry-parent', 0, { filter: 'errors' });

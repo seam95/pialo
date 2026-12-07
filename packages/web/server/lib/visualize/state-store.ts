@@ -66,6 +66,8 @@ export interface VisualizationStateStore {
   removeSession: (sessionId: string) => Promise<void>;
 }
 
+const PENDING_CONTEXT_MAX_BYTES = 32 * 1024;
+
 const stateRecordSchema = z.object({
   entryId: z.string().min(1).max(256),
   refIndex: z.number().int().nonnegative(),
@@ -237,10 +239,21 @@ export const createVisualizationStateStore = (options: VisualizationStateStoreOp
   ): Promise<VisualizationPendingModelContext[]> => {
     if (!VISUALIZATION_SAFE_ID.test(sessionId)) return [];
     const file = await readStateFile(sessionId);
-    return Object.values(file.entries)
+    const pending = Object.values(file.entries)
       .filter((entry) => activeEntryIds.has(entry.entryId)
         && entry.state.modelContent !== null
         && entry.modelRevision > entry.consumedRevision)
+      .sort((left, right) => right.modelRevision - left.modelRevision);
+    const encoder = new TextEncoder();
+    const kept: typeof pending = [];
+    let bytes = 0;
+    for (const entry of pending) {
+      const size = encoder.encode(JSON.stringify(entry.state.modelContent)).length;
+      if (kept.length > 0 && bytes + size > PENDING_CONTEXT_MAX_BYTES) break;
+      kept.push(entry);
+      bytes += size;
+    }
+    return kept
       .sort((left, right) => left.modelRevision - right.modelRevision)
       .map((entry) => ({
         entryId: entry.entryId,
