@@ -31,7 +31,8 @@
 - **`refIndex` 只由契约决定。** 帧收到的 `refIndex` 来自 `@pialo/contracts` 对未过滤完整 `message.parts` 的逐块计数；帧不解析 Markdown，也不相信围栏 `meta` 里的任何索引。
 - **宽画布跟随聊天视口。** `.viz-wide-container` 只在 `@container chat-viewport (min-width: 52rem)` 且根节点没有 `data-chat-width="wider"|"full"` 时外扩，上限 `min(64rem, calc(100cqi - 3rem))`；`/btw`、子代理侧栏和窄屏自然回落列宽。
 - **握手失败会降级。** 端口 8 秒内未建立时中止该次握手（注销 window 上的捕获监听，避免迟到的 ready 把端口交给无人持有的 `port1`）、进入错误卡并允许重试；骨架不会永久挂起。
-- **自导航按每帧的 `load` 次数识别。** 一个装配好的 iframe 只应有一个自身装载，第二个及以后的 `load` 说明片段脚本把帧导航去了别处（`location.href` 不受任何 CSP 指令约束，`sandbox` 也不阻止 iframe 导航自己），宿主用新的 `key` 以同一份快照重建帧。判定抽成纯函数 `loadMeansNavigation(loads)`：不绑定 ready 的先后，因为实测同一个 Chromium 轻量文档是 `load → ready → load`、带壳文档（18 KB 样式加 287 KB Tailwind）在 Electron dev 窗口里是 `ready → load → load`。状态更新走 `queueMicrotask`（`load` 可能在提交阶段同步触发），重建次数按每份快照上限 2 次封顶，因此引擎重复上报装载也不会进入重挂循环。happy-dom 不模拟 `srcdoc` 导航，而且手动派发 `load` 会让它的 iframe 自激（实测 OOM），所以测试只覆盖纯函数；装载顺序与导航后的 `load` 靠 Electron dev 窗口实测。
+- **自导航按每帧的 `load` 次数识别，且只对真的产生装载的导航生效。** 一个装配好的 iframe 只应有一个自身装载，第二个及以后的 `load` 说明帧换了文档，宿主用新的 `key` 以同一份快照重建帧。判定抽成纯函数 `loadMeansNavigation(loads)`，不绑定 ready 的先后：实测同一个 Chromium 轻量文档是 `load → ready`，带壳文档（18 KB 样式加 287 KB Tailwind）在 Electron dev 窗口里是 `ready → load`。状态更新走 `queueMicrotask`（`load` 可能在提交阶段同步触发），重建次数按每份快照上限 2 次封顶。
+  实测边界：在不透明源的 `sandbox="allow-scripts allow-forms"` 帧里把 `location.href` 指向 `https://example.com`，Chromium 既没有完成导航也没有上报第二个 `load`（同一帧内 `data:text/html` 的导航会上报）。也就是说这条护栏只覆盖「导航确实产生了装载」的情形；外部地址的自我导航在当前 Chromium 上不产生信号，因此未被这条规则捕获，也没有在运行时触发过一次重建。
 - **端口跨 `<React.Activity>` 保活。** 隐藏只移除消息监听，不关闭已握手端口；iframe 仍在文档中时重新显示只重新挂载监听并补发主题、引用标记和待处理定位。
 
 ## Decisions
