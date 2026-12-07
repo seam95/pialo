@@ -15,8 +15,9 @@ export const subsessionPublishDependencies = (
 });
 
 export const subsessionRouteDependencies = (
-  subsessions: Pick<SubsessionsRuntime, 'listProposals' | 'listQueuedNotes'>,
+  subsessions: Pick<SubsessionsRuntime, 'listProposals' | 'listQueuedNotes' | 'resumeWake'>,
 ) => ({
   listProposals: (parentSessionId: string) => subsessions.listProposals(parentSessionId),
   listQueuedNotes: (parentSessionId: string) => subsessions.listQueuedNotes(parentSessionId),
+  resumeWake: (parentSessionId: string) => subsessions.resumeWake(parentSessionId),
 });

@@ -21,11 +21,13 @@ export const SUBSESSIONS_METHODS: ReadonlySet<WsMethodName> = new Set<WsMethodNa
   'subsession.startProposal',
   'subsession.dismissProposal',
   'subsession.listQueuedNotes',
+  'subsession.resumeWake',
 ]);
 
 export interface SubsessionsRoutesDependencies {
   listProposals: (parentSessionId: string) => Promise<SubsessionProposal[]>;
   listQueuedNotes?: ((parentSessionId: string) => Promise<SubsessionQueuedNotesSnapshot>) | undefined;
+  resumeWake?: ((sessionId: string) => Promise<SubsessionQueuedNotesSnapshot>) | undefined;
   startProposal: (input: { parentSessionId: string; proposalId: string }) => Promise<SessionSummary>;
   dismissProposal: (input: { parentSessionId: string; proposalId: string }) => Promise<void>;
   publish?: ((parentSessionId: string, proposals: SubsessionProposal[]) => void) | undefined;
@@ -81,6 +83,13 @@ export function createSubsessionsRoutes(dependencies: SubsessionsRoutesDependenc
             ? await dependencies.listQueuedNotes(input.parentSessionId)
             : { parentSessionId: input.parentSessionId, notes: [], wakePausedReason: null };
           return wireResult(snapshot);
+        }
+        case 'subsession.resumeWake': {
+          const input = parse(listParams, params);
+          const snapshot = dependencies.resumeWake
+            ? await dependencies.resumeWake(input.parentSessionId)
+            : { parentSessionId: input.parentSessionId, notes: [], wakePausedReason: null };
+          return wireResult({ resumed: true, snapshot });
         }
         default:
           throw new PiHostError('UNKNOWN_METHOD', `Unknown subsession method: ${String(method)}`);

@@ -41,6 +41,7 @@ import {
 import type { SessionSearchOptions, SessionSearchResult } from './subsession-handback.js';
 import { createSessionManagementOps } from './session-management-ops.js';
 import { createSessionWakeBudget } from './session-wake-budget.js';
+import { createSubsessionWatchdog, type WatchdogChildSnapshot } from './subsession-watchdog.js';
 import { createSubsessionDispatchRuntime } from './subsession-dispatch.js';
 
 export interface SubsessionsSessionEntry {
@@ -83,6 +84,13 @@ export interface SubsessionsDependencies {
   parentBranchHasDelivery: (parentSessionId: string, deliveryId: string) => Promise<boolean>;
   ownWorkProbe?: ((childSessionId: string) => Promise<{ running: string[]; waitsOnAnswer: boolean } | null>) | undefined;
   isLeadSession?: ((sessionId: string) => boolean) | undefined;
+  watchdogActivity?: ((sessionId: string) => {
+    streaming: boolean;
+    waitingOnUser: boolean;
+    turnStartedAt: number | null;
+    lastActivityAt: number;
+    activeTools: Array<{ name: string; preview: string; startedAt: number }>;
+  } | undefined) | undefined;
   ensureAttached: (sessionId: string, directory: string) => Promise<void>;
   readMessages: (input: {
     directory: string;
@@ -138,6 +146,7 @@ export interface SubsessionsRuntime {
   newTaskPrompt: () => Promise<SubsessionNewTaskPrompt>;
   listProposals: (parentSessionId: string) => Promise<SubsessionProposal[]>;
   listQueuedNotes: (parentSessionId: string) => Promise<SubsessionQueuedNotesSnapshot>;
+  resumeWake: (parentSessionId: string) => Promise<SubsessionQueuedNotesSnapshot>;
   startProposal: (input: { parentSessionId: string; proposalId: string; wakeWhenDone?: boolean | undefined; notifyParent?: boolean | undefined }) => Promise<SessionSummary>;
   dismissProposal: (input: { parentSessionId: string; proposalId: string }) => Promise<SubsessionProposal>;
   createOfferShell: (input: { parentSessionId: string; toolCallId: string; proposalId: string; directory: string; title: string; wakeWhenDone?: boolean | undefined }) => Promise<OfferShellResult>;
@@ -337,6 +346,30 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
     getSessionEntry: dependencies.getSessionEntry,
     isSessionRemoved: dependencies.isSessionRemoved,
     readSessionMetadata: dependencies.readSessionMetadata,
+  });
+
+  const watchdog = createSubsessionWatchdog({
+    listChildren: async () => {
+      const collect = dependencies.watchdogActivity;
+      if (!collect) return [];
+      const snapshots: WatchdogChildSnapshot[] = [];
+      for (const childId of dispatch.trackedChildren()) {
+        const activity = collect(childId);
+        if (!activity) continue;
+        const probe = await (dependencies.ownWorkProbe ?? (async () => null))(childId).catch(() => null);
+        snapshots.push({
+          childId,
+          streaming: activity.streaming,
+          waitingOnUser: activity.waitingOnUser,
+          turnStartedAt: activity.turnStartedAt,
+          lastActivityAt: activity.lastActivityAt,
+          activeTools: activity.activeTools,
+          runningWork: probe?.running ?? [],
+        });
+      }
+      return snapshots;
+    },
+    enqueueNotice: (childId, kind, body) => dispatch.enqueueWatchdogNotice(childId, { kind, body }),
   });
 
   const isBtw = async (sessionId: string): Promise<boolean> => {
@@ -793,8 +826,14 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
 
   return {
     registerTools,
-    start: () => dispatch.start(),
-    stop: () => dispatch.stop(),
+    start: () => {
+      dispatch.start();
+      watchdog.start();
+    },
+    stop: () => {
+      watchdog.stop();
+      dispatch.stop();
+    },
     onSessionSettled,
     onSessionDisposed,
     onShutdown: async () => {
@@ -824,6 +863,10 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
     newTaskPrompt: () => dependencies.getSubsessionNewTaskPrompt?.() ?? Promise.resolve('ask'),
     listProposals: (parentSessionId) => proposals.list(parentSessionId),
     listQueuedNotes,
+    resumeWake: async (parentSessionId) => {
+      await dispatch.resumeWake(parentSessionId);
+      return listQueuedNotes(parentSessionId);
+    },
     startProposal,
     dismissProposal,
     createOfferShell: (input) => createOfferShell(input),

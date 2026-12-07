@@ -167,6 +167,7 @@ export interface SubsessionDispatchRuntime {
   releaseAndRemoveChild: (childSessionId: string) => Promise<void>;
   listQueuedNotes: (parentSessionId: string) => Promise<SubsessionQueuedNotesSnapshot>;
   pendingQueuedSummaries: (parentSessionId: string) => SubsessionQueuedNote[];
+  trackedChildren: () => string[];
   consumeQueuedSummaries: (parentSessionId: string, noteIds: readonly string[]) => Promise<void>;
   resumeWake: (sessionId: string) => Promise<void>;
   onSessionDeleted: (sessionId: string) => Promise<void>;
@@ -905,6 +906,8 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
     pendingQueuedSummaries: (parentSessionId) => (
       (document.queuedSummaries[parentSessionId] ?? []).map((record) => toQueuedNote(record, parentSessionId))
     ),
+
+    trackedChildren: () => document.entries.map((entry) => entry.childSessionId),
 
     consumeQueuedSummaries: async (parentSessionId, noteIds) => {
       const ids = new Set(noteIds);

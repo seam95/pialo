@@ -161,6 +161,14 @@ export async function listSubsessionQueuedNotes(
   return client.connection().request(WS_METHODS.subsessionListQueuedNotes, { parentSessionId })
 }
 
+export async function resumeSubsessionWake(
+  client: PiClient,
+  sessionId: string,
+): Promise<SubsessionQueuedNotesSnapshot> {
+  const result = await client.connection().request(WS_METHODS.subsessionResumeWake, { parentSessionId: sessionId })
+  return result.snapshot
+}
+
 export function parseSubsessionQueuedNotesPush(data: unknown): SubsessionQueuedNotesSnapshot | null {
   const parsed = subsessionQueuedNotesSnapshotSchema.safeParse(data)
   return parsed.success ? parsed.data : null

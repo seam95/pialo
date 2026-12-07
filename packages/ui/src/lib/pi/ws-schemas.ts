@@ -299,7 +299,7 @@ const subsessionQueuedNoteSchema = z.object({
 export const subsessionQueuedNotesSnapshotSchema = z.object({
   parentSessionId: z.string(),
   notes: z.array(subsessionQueuedNoteSchema),
-  wakePausedReason: z.enum(["wake_cap", "stopped"]).nullable(),
+  wakePausedReason: z.enum(["wake_cap", "stopped", "error"]).nullable(),
 })
 
 export const sessionStatsSchema: z.ZodType<SessionStats> = z.object({
@@ -887,6 +887,10 @@ export const METHOD_RESULT_SCHEMAS = {
   [WS_METHODS.subsessionStartProposal]: z.object({ session: sessionSummarySchema }),
   [WS_METHODS.subsessionDismissProposal]: z.object({ dismissed: z.literal(true) }),
   [WS_METHODS.subsessionListQueuedNotes]: subsessionQueuedNotesSnapshotSchema,
+  [WS_METHODS.subsessionResumeWake]: z.object({
+    resumed: z.literal(true),
+    snapshot: subsessionQueuedNotesSnapshotSchema,
+  }),
 } satisfies Record<WsMethodName, z.ZodType>
 
 export function parseMethodResult<Method extends WsMethodName>(

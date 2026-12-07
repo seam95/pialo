@@ -179,6 +179,7 @@ export const WS_METHODS = {
   subsessionStartProposal: "subsession.startProposal",
   subsessionDismissProposal: "subsession.dismissProposal",
   subsessionListQueuedNotes: "subsession.listQueuedNotes",
+  subsessionResumeWake: "subsession.resumeWake",
   subagentList: "subagent.list",
   subagentTranscript: "subagent.transcript",
   subagentReadTarget: "subagent.readTarget",
@@ -533,6 +534,10 @@ export interface WsMethodMap {
   "subsession.dismissProposal": {
     params: { parentSessionId: string; proposalId: string };
     result: { dismissed: true };
+  };
+  "subsession.resumeWake": {
+    params: { parentSessionId: string };
+    result: { resumed: true; snapshot: import("./piEcosystem.js").SubsessionQueuedNotesSnapshot };
   };
   "subsession.listQueuedNotes": {
     params: { parentSessionId: string };
