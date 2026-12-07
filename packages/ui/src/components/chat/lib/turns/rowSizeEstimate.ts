@@ -1,4 +1,4 @@
-import { VISUALIZATION_FENCE_LANGUAGE, parseVisualizationRefBlock } from '@pialo/contracts';
+import { extractVisualizationRefs } from '@pialo/contracts';
 import type { Part } from '@/lib/pi/model';
 import { filterVisibleParts, isEmptyTextPart } from '../../message/partUtils';
 import { isShownInPlace } from '@/lib/pi/tools';
@@ -61,8 +61,6 @@ const textLines = (text: string, charsPerLine: number): number => {
 interface MarkdownFence {
     marker: '`' | '~';
     length: number;
-    language: string;
-    meta: string;
 }
 
 const readFenceOpen = (line: string): MarkdownFence | null => {
@@ -74,10 +72,8 @@ const readFenceOpen = (line: string): MarkdownFence | null => {
     let length = 0;
     while (body[length] === marker) length += 1;
     if (length < 3) return null;
-    const info = body.slice(length).trim();
-    if (marker === '`' && info.includes('`')) return null;
-    const [language = '', ...meta] = info.split(/\s+/);
-    return { marker, length, language: language.toLowerCase(), meta: meta.join(' ') };
+    if (marker === '`' && body.slice(length).includes('`')) return null;
+    return { marker, length };
 };
 
 const isFenceClose = (line: string, fence: MarkdownFence): boolean => {
@@ -89,16 +85,12 @@ const isFenceClose = (line: string, fence: MarkdownFence): boolean => {
     return length >= fence.length && body.slice(length).trim() === '';
 };
 
-const isVisualizationFence = (fence: MarkdownFence, body: string): boolean => (
-    fence.language === VISUALIZATION_FENCE_LANGUAGE
-    && !fence.meta.split(/\s+/).includes('literal')
-    && parseVisualizationRefBlock(body) !== null
-);
-
 const markdownHeight = (text: string, columnWidth: number): number => {
     const charsPerLine = Math.max(20, Math.floor(columnWidth / CHAR_WIDTH_PX));
     const lines = text.split('\n');
+    const visualizationStarts = new Set(extractVisualizationRefs(text).map((ref) => ref.startOffset));
     let height = 0;
+    let lineOffset = 0;
     let plain: string[] = [];
     const flushPlain = () => {
         const segment = plain.join('\n');
@@ -110,19 +102,24 @@ const markdownHeight = (text: string, columnWidth: number): number => {
         }
     };
     for (let index = 0; index < lines.length; index += 1) {
-        const fence = readFenceOpen(lines[index] ?? '');
+        const line = lines[index] ?? '';
+        const lineStart = lineOffset;
+        lineOffset += line.length + 1;
+        const fence = readFenceOpen(line);
         if (!fence) {
-            plain.push(lines[index] ?? '');
+            plain.push(line);
             continue;
         }
         flushPlain();
         let close = index + 1;
         while (close < lines.length && !isFenceClose(lines[close] ?? '', fence)) close += 1;
-        const body = lines.slice(index + 1, close).join('\n');
-        if (isVisualizationFence(fence, body)) {
+        if (visualizationStarts.has(lineStart)) {
             height += SHOWN_PAGE_PX;
         } else {
             height += CODE_BLOCK_CHROME_PX + Math.max(1, close - index - 1) * CODE_LINE_PX;
+        }
+        for (let skipped = index + 1; skipped <= close && skipped < lines.length; skipped += 1) {
+            lineOffset += (lines[skipped] ?? '').length + 1;
         }
         index = close;
     }

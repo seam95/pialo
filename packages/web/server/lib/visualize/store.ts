@@ -510,15 +510,11 @@ export const createVisualizationStore = (options: VisualizationStoreOptions): Vi
 
   const removeSession = async (sessionId: string): Promise<void> => {
     if (!VISUALIZATION_SAFE_ID.test(sessionId)) return;
-    try {
-      await serialized(sessionId, () => Promise.all([
-        fs.promises.rm(sessionDir(sessionId), { recursive: true, force: true }),
-        fs.promises.rm(snapshotDir(sessionId), { recursive: true, force: true }),
-        fs.promises.rm(path.join(workRoot, 'states', `${sessionId}.json`), { force: true }),
-      ]));
-    } finally {
-      queues.delete(sessionId);
-    }
+    await serialized(sessionId, () => Promise.all([
+      fs.promises.rm(sessionDir(sessionId), { recursive: true, force: true }),
+      fs.promises.rm(snapshotDir(sessionId), { recursive: true, force: true }),
+      fs.promises.rm(path.join(workRoot, 'states', `${sessionId}.json`), { force: true }),
+    ]));
   };
 
   return {

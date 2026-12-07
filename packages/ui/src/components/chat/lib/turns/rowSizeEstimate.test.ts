@@ -241,6 +241,17 @@ test('a fence with an unreadable ref stays a code block', () => {
     expect(broken - plain).toBeLessThan(120);
 });
 
+test('fences the renderer keeps as code are not estimated as frames', () => {
+    const plain = heightOfAnswer('Intro.\n\nOutro.');
+    const capitalLiteral = heightOfAnswer(`Intro.\n\n${vizFence('pialo-visualize Literal')}\n\nOutro.`);
+    const quoted = heightOfAnswer('Intro.\n\n> ```pialo-visualize\n> {"path":"/viz/chart.html"}\n> ```\n\nOutro.');
+    const listed = heightOfAnswer('Intro.\n\n- item\n\n  ```pialo-visualize\n  {"path":"/viz/chart.html"}\n  ```\n\nOutro.');
+
+    for (const height of [capitalLiteral, quoted, listed]) {
+        expect(height - plain).toBeLessThan(200);
+    }
+});
+
 test('a code block after a visualization fence still counts its lines', () => {
     const frame = heightOfAnswer(`Intro.\n\n${vizFence()}\n\nOutro.`);
     const frameThenBash = heightOfAnswer(`Intro.\n\n${vizFence()}\n\n\`\`\`bash\nnpm test\nrun\n\`\`\`\n\nOutro.`);
