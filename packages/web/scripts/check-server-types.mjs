@@ -23,6 +23,14 @@ export const JAVASCRIPT_ENTRIES = [
 
 const NOT_IMPLEMENTATION = /(?:\.(?:test|spec|fixture|test-support|bench)\.|(?:^|\/)(?:tests?|__tests__|test-support)(?:\/|$)|-live-support\.)/;
 
+export function findBuiltInSkillScripts(root = webRoot) {
+  const directory = path.join(root, 'server/built-in-skills');
+  if (!fs.existsSync(directory)) return [];
+  return fs.readdirSync(directory, { recursive: true })
+    .map((file) => `server/built-in-skills/${file}`)
+    .filter((file) => file.endsWith('.mjs') || file.endsWith('.js'));
+}
+
 export function findServerJavaScript(root = webRoot) {
   return ['server', 'bin'].flatMap((folder) => fs.readdirSync(path.join(root, folder), { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
@@ -65,8 +73,9 @@ export function checkServerTypes(root = webRoot, lint = process.argv.includes('-
   }
   if (lint) {
     const entries = JAVASCRIPT_ENTRIES.map((file) => path.join(root, file));
+    const skillScripts = findBuiltInSkillScripts(root).map((file) => path.join(root, file));
     const passes = [
-      { config: 'oxlint.config.ts', targets: [...files, ...entries] },
+      { config: 'oxlint.config.ts', targets: [...files, ...entries, ...skillScripts] },
       { config: 'oxlint.anti-slop.config.ts', targets: files },
     ];
     for (const { config, targets } of passes) {
