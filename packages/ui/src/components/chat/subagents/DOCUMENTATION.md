@@ -128,3 +128,7 @@ child runs. The `subagents` panel stays as the one place that lists every
 subagent with its report and task, because a tab strip cannot show the
 parent-level rollup and would leave the work-status section without a summary
 entry point.
+
+## 子代理 transcript 中的可视化
+
+子代理 transcript 以 `readOnly` 渲染助手文本：`entryId` 取自持久化消息条目，可视化帧仍按快照展示并支持外链与源码，但不注册 `pageQuoteBridge`、不写跨帧高度缓存，也不参与聊天视口的宽画布计数。子代理视图不能把引用写进主会话的引用列表，否则关闭子代理后主会话会留下无主标记。

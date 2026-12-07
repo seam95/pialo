@@ -1,4 +1,5 @@
 import React from 'react';
+import type { ExtractedVisualizationRef } from '@pialo/contracts';
 import type { HighlightResult } from 'streamdown';
 import type { Theme } from '@/types/theme';
 import type { ToolPopupContent } from '../message/types';
@@ -13,6 +14,15 @@ export interface MermaidControls {
   toolbarSlot?: HTMLElement | null;
 }
 
+export interface MarkdownVisualizationBinding {
+  nonce: string;
+  sessionId?: string;
+  entryId?: string;
+  messageId?: string;
+  readOnly: boolean;
+  isStreaming: boolean;
+}
+
 export interface MarkdownPresentation {
   directory: string;
   fileReferences: boolean;
@@ -22,6 +32,8 @@ export interface MarkdownPresentation {
   purpose?: 'copy' | 'image';
   svgFences: boolean;
   settledReply: { sessionId: string; messageId: string } | null;
+  visualization: MarkdownVisualizationBinding | null;
+  exportVisualizationRefs: readonly ExtractedVisualizationRef[];
   disableLinkSafety?: boolean;
   tableWidthScope?: string;
   theme: Theme;
@@ -32,6 +44,12 @@ export interface MarkdownPresentation {
   confirmFile: (source: string, inputKind?: FileReferenceSource) => Promise<string | null>;
   code: MarkdownCodePlugin;
 }
+
+export interface MarkdownVisualizationRef {
+  refIndex: number;
+}
+
+export const MarkdownVisualizationRefContext = React.createContext<MarkdownVisualizationRef | null>(null);
 
 export const MarkdownSvgFailureContext = React.createContext<(() => void) | null>(null);
 

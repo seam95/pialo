@@ -12,8 +12,6 @@ export const chartSeriesColors = (theme: Theme): string[] => [theme.colors.prima
 
 export const seriesColor = (index: number) => `var(--tr-series-${(index % SERIES_COUNT) + 1})`
 
-const TONES = ['success', 'warning', 'error', 'info'] as const
-
 export const TILE_TONES = {
   dark: { '--tr-tile-tone': '3%', '--tr-tile-inset-tone': '4.5%', '--tr-tile-hover-tone': '5.5%' },
   light: { '--tr-tile-tone': '4%', '--tr-tile-inset-tone': '6%', '--tr-tile-hover-tone': '7%' },
@@ -35,15 +33,3 @@ export function kitVariables(theme: Theme) {
     ...TILE_TONES[theme.metadata.variant],
   }
 }
-
-const rem = (amount: number) => `calc(var(--tr-rem,1rem) * ${amount})`
-
-export const KIT_SHARED_CSS = `.tr-box{box-sizing:border-box;padding:${rem(0.625)} ${rem(0.75)};border-radius:${rem(0.75)};background-color:color-mix(in srgb,var(--foreground) var(--tr-tile-tone),transparent)}`
-  + `.tr-box .tr-box{background-color:color-mix(in srgb,var(--foreground) var(--tr-tile-inset-tone),transparent)}`
-  + '.tr-badge{display:inline-flex;align-items:center;padding:.0625em .5em;border-radius:999px;background-color:color-mix(in srgb,var(--foreground) 6%,transparent);color:var(--muted-foreground);font-size:.8125em;font-weight:500;line-height:1.45;white-space:nowrap}'
-  + '.tr-badge[data-tone]{background-color:color-mix(in srgb,var(--tr-tone) 15%,transparent);color:var(--tr-tone-text)}'
-  + TONES.map((tone) => `.tr-badge[data-tone=${tone}]{--tr-tone:var(--tr-tone-${tone});--tr-tone-text:var(--tr-${tone}-text)}`).join('')
-  + '.tr-dot{display:inline-block;width:.5em;height:.5em;border-radius:50%;background-color:var(--color,var(--tr-series-1));vertical-align:.1em}'
-  + '.tr-track,.tr-bar{background-color:color-mix(in srgb,var(--foreground) 6%,transparent)}'
-  + `.tr-bar{display:block;height:${rem(0.375)};border-radius:999px;overflow:hidden}`
-  + '.tr-bar::before{content:"";display:block;width:var(--value,0%);max-width:100%;height:100%;border-radius:inherit;background-color:var(--color,var(--tr-series-1))}'

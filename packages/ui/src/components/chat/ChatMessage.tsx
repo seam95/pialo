@@ -591,8 +591,10 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
                         <div className="relative">
                             <MessageBody
                                 sessionId={message.info.sessionID}
+                                entryId={message.info.entryID}
                                 messageId={message.info.id}
                                 parts={visibleParts}
+                                messageParts={message.parts}
                                 isUser={isUser}
                                 isMessageCompleted={isMessageCompleted}
                                 messageFinish={messageFinish}

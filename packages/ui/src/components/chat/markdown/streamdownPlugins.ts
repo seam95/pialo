@@ -47,7 +47,7 @@ const schema: NonNullable<Parameters<typeof rehypeSanitize>[0]> = {
     '*': ['align', 'alt', 'checked', 'colSpan', 'height', 'media', 'open', 'rowSpan', 'start', 'title', 'width'],
     a: ['href', 'id', 'ariaDescribedBy', 'ariaLabel', 'dataFootnoteRef', 'dataFootnoteBackref', 'dataTrLinkSource', 'dataTrReference'],
     // external: https://docs.gitlab.com/user/project/merge_requests/reviews/suggestions/ Suggestion fence languages can include colon-delimited line ranges.
-    code: [['className', /^language-[\w#+.:-]+$/, 'math-inline', 'math-display'], 'metastring'],
+    code: [['className', /^language-[\w#+.:-]+$/, 'math-inline', 'math-display'], 'metastring', 'data-pialo-viz'],
     img: ['src', 'srcSet', 'alt', 'dataTrMediaSource'],
     source: ['src', 'srcSet', 'type', 'media', 'dataTrMediaSource'],
     video: ['src', 'controls', 'playsInline', 'preload', 'dataTrMediaSource'],

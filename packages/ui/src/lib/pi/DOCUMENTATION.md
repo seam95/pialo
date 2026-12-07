@@ -30,6 +30,7 @@ Enforced by `tools/oxlint/pialo/rules/pi-client-boundaries.ts`:
 | `image-url.ts` | Strict `/api/pi/images/<session>/<sha256>` validation, runtime-scoped LRU `PiImageCache` (32 entries / 64 MiB, ref-counted `retain`/`release` object URLs), authenticated `fetchPiImageBlob` (20 MiB cap, MIME whitelist, aborts on runtime switch), and `useResolvedPiImageSrc`. |
 | `image-attachment.ts` | Outgoing image resize (1568 px), stepped JPEG compression (`[0.86, 0.72, 0.6, 0.48, 0.36]`), 4.5 MiB single-image cap, and 12 MiB per-request budget check. |
 | `visualize-assets.ts` | 通过 `runtimeFetch` 拉取 `/api/viz-assets/<version>/` 的四个壳资产（`shell.css`、`shell-runtime.js`、`tailwind-browser.js`、`standalone-host-bridge.js`）与按裸模块名索取的 `@pialo/viz/*` 模块，按 `runtimeKey + version` 缓存 promise，并把模块源码编码成 `data:text/javascript;base64,` URL 供 `importmap` 使用。 |
+| `visualize-client.ts` | `resolveVisualization`：用 `runtimeFetch` 向 `/api/pialo/sessions/<sessionId>/visualizations/resolve` 发送 `{ directory, entryId, refIndex, path }`，在边界用 Zod 区分 `ready` 与 `missing`/`invalid`/`disabled`；非 2xx 抛出带服务端 `error` 的异常，绝不把失败伪装成空快照。 |
 
 ## Key Invariants
 
@@ -75,3 +76,4 @@ Enforced by `tools/oxlint/pialo/rules/pi-client-boundaries.ts`:
    - `signal` 只取消当前等待：共享请求继续完成并填充缓存，后续调用不必重新下载；已经 aborted 的调用立即以 `AbortError` 拒绝。
    - 空的 `specifiers` 不发起任何请求（第一阶段没有 `@pialo/viz/*` 模块），只有合法裸模块名才会拼成 `<name>.js`；其他形式直接抛错，不把任意字符串变成资产路径。
    - 模块内容按字节 base64 编码，`importmap` 只接受 `data:` URL，因此壳运行时必须本身零相对导入（构建期强制）。
+- 可视化解析请求只接受持久化 `entryId` 与契约计算出的 `refIndex`；缺少任一输入就不发请求，响应形状在客户端再校验一次，服务端的 `missing`/`invalid`/`disabled` 与传输失败保持不同状态。

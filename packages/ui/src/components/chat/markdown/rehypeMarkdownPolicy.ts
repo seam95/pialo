@@ -45,6 +45,7 @@ export function rehypeMarkdownPolicy() {
           const generated = authoredLanguage || !authored && (
             (key === 'className' && ['code', 'li', 'ul', 'ol', 'section', 'h2', 'a'].includes(node.tagName))
             || (key === 'metastring' && node.tagName === 'code')
+            || (key === 'data-pialo-viz' && node.tagName === 'code')
             || ['id', 'ariaDescribedBy', 'ariaLabel', 'dataFootnoteRef', 'dataFootnoteBackref', 'dataFootnotes'].includes(key)
             || (key === 'dataTrAlert' && node.tagName === 'blockquote')
             || (key === 'dataTrReference' && node.tagName === 'a')

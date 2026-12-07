@@ -42,6 +42,12 @@ block when intermediate frames were coalesced away, and `message_end`/`turn_end`
 clamped to Pi's `durationMs` window using elapsed time from `message_start`
 relative to `message.timestamp`).
 
+`turn_end.entryId` 是助手消息持久化条目的唯一来源；`message_end` 早于
+`appendMessage` 派发，`getLeafId()` 仍指向上一条消息，工具调用后还可能指向
+`toolResult`，所以不能在 `message_end` 推断。reducer 在 `turn_end` 时把它回填到
+`message.info.entryID`（`message.updated`），可视化帧据此发起 `/resolve`；事件没有
+`entryId` 时保持缺省，界面显示骨架而不是猜测一个相邻条目。
+
 `pi-state-hydration.ts` calls `session.stateList` after `server.welcome`. It
 returns execution state, completion record and unread flag per session. The
 pipeline emits the same `session.patched`, `session.status` and `session.idle`

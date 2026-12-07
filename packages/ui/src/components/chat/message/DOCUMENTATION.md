@@ -179,3 +179,7 @@ therefore resolves to unified, matching the walkthrough.
 ### Why the rules are collected instead of letting the library fetch every font
 
 The library's default pass reads every stylesheet and fetches every font it finds, so an unrelated CDN face could delay or fail the export. The exported message uses a few families, and naming them keeps the screenshot faithful without the extra requests.
+
+## 可视化页面的引用注册
+
+内联可视化帧以稳定键 `${messageId}:viz:${refIndex}` 注册到 `pageQuoteBridge`，并由 `ChatQuoteHighlightLayer` 统一把引用标记同步给所有已注册页面。全屏镜像帧不注册；关闭弹窗只销毁镜像自己的 `MessagePort`，内联注册、引用高亮和内联高度都保持不变。

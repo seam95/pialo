@@ -139,6 +139,29 @@
     inset-inline-end: 0.75rem;
   }
 
+  [data-chat-viewport] {
+    container-type: inline-size;
+    container-name: chat-viewport;
+  }
+
+  /* Wide visualizations follow the chat viewport instead of the message
+     column. The column stays at its cap; only the frame grows, centered on
+     the viewport, and only where the message column has no wider or full
+     chat width to grow into already. */
+  @container chat-viewport (min-width: 52rem) {
+    :root:not([data-chat-width="wider"]):not([data-chat-width="full"]) .viz-wide-container {
+      width: min(64rem, calc(100cqi - 3rem));
+      margin-inline: calc((100% - min(64rem, calc(100cqi - 3rem))) / 2);
+    }
+  }
+
+  /* A wide frame reaches past the 48rem column, so the navigator stops
+     sitting on top of it and moves to the viewport edge. */
+  :root:not([data-chat-width="wider"]):not([data-chat-width="full"])
+    [data-chat-viewport][data-has-wide-viz="true"] .tr-prompt-navigator {
+    inset-inline-end: 0.75rem;
+  }
+
   /* On a wide window the side padding follows the chat's own width (a
      percentage padding resolves against the parent's width), so a chat
      squeezed beside an expanded context panel takes 1rem instead of the
@@ -265,6 +288,15 @@
 
 [data-chat-width="full"] .chat-message-column {
   width: 100%;
+}
+
+/* The message text clips horizontally; a wide frame overflows it, so the
+   clipping moves to the chat scroller on desktop. Unlayered so the utility
+   `.overflow-hidden` cannot win the cascade. */
+@media (min-width: 768px) {
+  .message-content-text:has(.viz-wide-container) {
+    overflow-x: visible;
+  }
 }
 
 [data-folded-activity-group-body="true"] [data-activity-row-icon="true"],

@@ -47,8 +47,11 @@ const formatTurnDuration = (durationMs: number): string => {
 
 export const AssistantMessageBody = React.memo(({
     sessionId,
+    entryId,
     messageId,
     parts,
+    messageParts,
+    readOnly = false,
     isMessageCompleted,
     messageFinish,
     messageCompletedAt,
@@ -147,6 +150,9 @@ export const AssistantMessageBody = React.memo(({
     const renderedParts = useAssistantRenderedParts({
         messageId,
         sessionId,
+        entryId,
+        messageParts: messageParts ?? parts,
+        readOnly,
         visibleParts,
         messageTextContentRef,
         answerSelectionKey,

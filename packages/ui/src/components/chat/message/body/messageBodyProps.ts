@@ -6,8 +6,11 @@ import type { TurnGroupingContext } from '../../lib/turns/types';
 
 export interface MessageBodyProps {
     sessionId?: string;
+    entryId?: string;
     messageId: string;
     parts: Part[];
+    messageParts?: Part[];
+    readOnly?: boolean;
     isUser: boolean;
     isMessageCompleted: boolean;
     messageFinish?: string;

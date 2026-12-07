@@ -787,8 +787,9 @@ export function projectAssistantEvent(
   sessionId: string,
   message: PiAssistantMessage,
   toolResults: readonly WireToolResultMessage[] = [],
+  entryId?: string,
 ): ProjectedRecord {
-  const record = assistantRecord(message, sessionId)
+  const record = assistantRecord(message, sessionId, entryId)
   attachToolResults([record], toolResults)
   return record
 }

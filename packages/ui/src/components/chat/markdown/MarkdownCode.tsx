@@ -1,4 +1,5 @@
 import React from 'react';
+import { VISUALIZATION_FENCE_LANGUAGE, parseVisualizationRefBlock } from '@pialo/contracts';
 import {
   CodeBlockContainer,
   CodeBlockHeader,
@@ -13,7 +14,12 @@ import { Button } from '@/components/ui/button';
 import { copyTextToClipboard } from '@/lib/clipboard';
 import { HoverTooltip } from '@/components/ui/row-tooltip';
 import { useI18n } from '@/lib/i18n';
-import { MarkdownSvgFailureContext, useMarkdownPresentation, type MarkdownPresentation } from './MarkdownPresentationContext';
+import {
+  MarkdownSvgFailureContext,
+  MarkdownVisualizationRefContext,
+  useMarkdownPresentation,
+  type MarkdownPresentation,
+} from './MarkdownPresentationContext';
 import { activateMarkdownFile, useOpenMarkdownFile } from './markdownFileReferences';
 import { drawsInRenderer } from './rendererLanguages';
 import { stripAnsi } from './highlightsEngine';
@@ -25,6 +31,7 @@ import { useSettledCodeLines } from '@/hooks/useSettledCodeLines';
 import { useChatSurfaceMode } from '../useChatSurfaceMode';
 import { isRunnableLanguage } from '@/lib/chat/reply-command';
 import { ReplyCommandCode, type RenderedCommand } from './ReplyCommand';
+import { visualizationRefAttribute } from './remarkVisualizationRefs';
 
 const CodeLine = React.memo(function CodeLine({ tokens }: { tokens: HighlightToken[] }) {
   const empty = tokens.length === 0 || (tokens.length === 1 && tokens[0].content === '');
@@ -133,6 +140,15 @@ const sourceOf = (node: CodeProps['node']): string => (
   node?.children.map((child) => child.type === 'text' ? child.value : '').join('') ?? ''
 ).replace(/\n$/, '');
 
+const verifiedVisualizationRef = (node: CodeProps['node'], nonce: string): number | null => {
+  const raw = node?.properties?.[visualizationRefAttribute];
+  if (typeof raw !== 'string') return null;
+  const prefix = `${nonce}:`;
+  if (!raw.startsWith(prefix)) return null;
+  const refIndex = Number.parseInt(raw.slice(prefix.length), 10);
+  return Number.isSafeInteger(refIndex) ? refIndex : null;
+};
+
 function RunnableCode({ reply, ...props }: CodeProps & { reply: NonNullable<MarkdownPresentation['settledReply']> }) {
   const { directory } = useMarkdownPresentation();
   return (
@@ -171,7 +187,19 @@ function MarkdownCodeBlock({ children, className, node, command, ...props }: Cod
   const code = node?.children.map((child) => child.type === 'text' ? child.value : '').join('') ?? '';
   const copySource = sourceOf(node);
   const { purpose, onExportCode } = presentation;
-  const customRenderer = drawsInRenderer(language, purpose);
+  const exportRefIndex = presentation.exportVisualizationRefs.find(
+    (ref) => ref.startOffset === node?.position?.start.offset,
+  )?.refIndex ?? null;
+  const visualizationRefIndex = language.toLowerCase() === VISUALIZATION_FENCE_LANGUAGE
+    ? presentation.visualization
+      ? verifiedVisualizationRef(node, presentation.visualization.nonce)
+      : exportRefIndex
+    : null;
+  const visualizationRef = language.toLowerCase() === VISUALIZATION_FENCE_LANGUAGE
+    ? parseVisualizationRefBlock(copySource)
+    : null;
+  const verifiedVisualization = visualizationRefIndex !== null && visualizationRef !== null;
+  const customRenderer = drawsInRenderer(language, purpose, verifiedVisualization);
   React.useLayoutEffect(() => {
     if (purpose && !customRenderer) {
       const shown = shownCode(code, language);
@@ -189,12 +217,30 @@ function MarkdownCodeBlock({ children, className, node, command, ...props }: Cod
     );
   }
 
-  if (customRenderer) {
+  if (purpose && visualizationRef && visualizationRefIndex !== null) {
+    const title = visualizationRef.title ?? visualizationRef.path.split(/[\\/]/).at(-1) ?? '';
     return (
+      <div
+        data-tr-code-source={copySource}
+        className="my-4 flex items-center gap-2 rounded-xl border border-border bg-sidebar p-4 text-muted-foreground"
+      >
+        <Icon name="window" className="size-4 shrink-0" />
+        <span className="min-w-0 truncate">{title || t('chat.htmlRender.untitled')}</span>
+      </div>
+    );
+  }
+
+  if (customRenderer) {
+    const rendered = (
       <defaultComponents.code {...props} node={node} className={className}>
         {children}
       </defaultComponents.code>
     );
+    return verifiedVisualization && visualizationRefIndex !== null ? (
+      <MarkdownVisualizationRefContext.Provider value={{ refIndex: visualizationRefIndex }}>
+        {rendered}
+      </MarkdownVisualizationRefContext.Provider>
+    ) : rendered;
   }
 
   const handleFileClick = (event: React.MouseEvent | React.KeyboardEvent) => {

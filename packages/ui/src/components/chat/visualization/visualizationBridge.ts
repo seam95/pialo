@@ -137,20 +137,34 @@ export interface VisualizationFrameWindow {
 export interface VisualizationPortOptions {
   frameWindow: VisualizationFrameWindow;
   nonce: string;
+  signal?: AbortSignal;
 }
 
-export function awaitVisualizationPort({ frameWindow, nonce }: VisualizationPortOptions): Promise<MessagePort> {
-  return new Promise<MessagePort>((resolve) => {
+export function awaitVisualizationPort({ frameWindow, nonce, signal }: VisualizationPortOptions): Promise<MessagePort> {
+  return new Promise<MessagePort>((resolve, reject) => {
+    const stop = (): void => {
+      window.removeEventListener('message', handler, true);
+      signal?.removeEventListener('abort', abort);
+    };
+    const abort = (): void => {
+      stop();
+      reject(new DOMException('The visualization handshake was aborted', 'AbortError'));
+    };
     const handler = (event: MessageEvent): void => {
       if (!Object.is(event.source, frameWindow)) return;
       const ready = readySchema.safeParse(event.data);
       if (!ready.success || ready.data.nonce !== nonce) return;
-      window.removeEventListener('message', handler, true);
+      stop();
       const channel = new MessageChannel();
       frameWindow.postMessage({ type: VISUALIZATION_PORT_MESSAGE, nonce }, '*', [channel.port2]);
       channel.port1.start();
       resolve(channel.port1);
     };
+    if (signal?.aborted) {
+      abort();
+      return;
+    }
+    signal?.addEventListener('abort', abort, { once: true });
     window.addEventListener('message', handler, true);
     frameWindow.postMessage({ type: VISUALIZATION_HELLO_MESSAGE, nonce }, '*', []);
   });
@@ -165,7 +179,7 @@ export interface VisualizationBridgeHandlers {
   onScroll: (direction: FrameScrollDirection) => void;
 }
 
-export function connectVisualizationPort(port: MessagePort, handlers: VisualizationBridgeHandlers): () => void {
+export function attachVisualizationPort(port: MessagePort, handlers: VisualizationBridgeHandlers): () => void {
   const listener = (event: MessageEvent): void => {
     const message = readVisualizationPortMessage(event.data);
     if (!message) return;
@@ -196,8 +210,13 @@ export function connectVisualizationPort(port: MessagePort, handlers: Visualizat
   };
   port.addEventListener('message', listener);
   port.start();
+  return () => port.removeEventListener('message', listener);
+}
+
+export function connectVisualizationPort(port: MessagePort, handlers: VisualizationBridgeHandlers): () => void {
+  const detach = attachVisualizationPort(port, handlers);
   return () => {
-    port.removeEventListener('message', listener);
+    detach();
     port.close();
   };
 }

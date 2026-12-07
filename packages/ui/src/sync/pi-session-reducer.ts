@@ -259,7 +259,8 @@ const reduceAssistantMessageEvent = (
   now: number,
 ) => {
   const toolResults = event.type === "turn_end" ? event.toolResults : []
-  const record = projectAssistantEvent(sessionId, message, toolResults)
+  const entryId = event.type === "turn_end" ? event.entryId : undefined
+  const record = projectAssistantEvent(sessionId, message, toolResults, entryId)
   const isNewMessage = record.info.id !== state.assistantMessageId
   const streamStartedAt = isNewMessage ? now : (state.assistantStreamStartedAt ?? now)
   const timings: Record<number, AssistantPartTiming> = isNewMessage ? {} : { ...state.assistantPartTimings }

@@ -1,0 +1,61 @@
+import { VISUALIZATION_FENCE_LANGUAGE, type ExtractedVisualizationRef } from '@pialo/contracts';
+import type { Code, Root } from 'mdast';
+
+export interface RemarkVisualizationRefsOptions {
+  refs: readonly ExtractedVisualizationRef[];
+  nonce: string;
+}
+
+let nonceSequence = 0;
+
+export function createVisualizationNonce(): string {
+  const bytes = new Uint8Array(6);
+  crypto.getRandomValues(bytes);
+  const random = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  nonceSequence = (nonceSequence + 1) >>> 0;
+  return `${random}${nonceSequence.toString(16).padStart(4, '0')}`;
+}
+
+export const visualizationRefAttribute = 'data-pialo-viz';
+
+const fenceBody = (ref: ExtractedVisualizationRef): string => {
+  const open = ref.raw.indexOf('\n');
+  const close = ref.raw.lastIndexOf('\n');
+  return open === -1 ? '' : ref.raw.slice(open + 1, close);
+};
+
+const hasLiteralModifier = (meta: string | null | undefined): boolean => (
+  (meta ?? '').toLowerCase().split(/\s+/).includes('literal')
+);
+
+const isVisualizationCode = (node: Root['children'][number]): node is Code => (
+  node.type === 'code'
+  && (node.lang ?? '').toLowerCase() === VISUALIZATION_FENCE_LANGUAGE
+  && !hasLiteralModifier(node.meta)
+);
+
+const matchesBody = (node: Code, ref: ExtractedVisualizationRef): boolean => (
+  node.value.trim() === fenceBody(ref).trim()
+);
+
+const markNode = (node: Code, nonce: string, refIndex: number): void => {
+  const data = node.data ?? (node.data = {});
+  const properties: Record<string, unknown> = data.hProperties ?? (data.hProperties = {});
+  properties[visualizationRefAttribute] = `${nonce}:${refIndex}`;
+};
+
+export function remarkVisualizationRefs({ refs, nonce }: RemarkVisualizationRefsOptions) {
+  return (tree: Root): void => {
+    if (refs.length === 0) return;
+    for (const node of tree.children) {
+      if (!isVisualizationCode(node)) continue;
+      const start = node.position?.start.offset;
+      const byOffset = start === undefined
+        ? undefined
+        : refs.find((ref) => ref.startOffset === start && matchesBody(node, ref));
+      const ref = byOffset ?? refs.find((candidate) => matchesBody(node, candidate));
+      if (!ref) continue;
+      markNode(node, nonce, ref.refIndex);
+    }
+  };
+}

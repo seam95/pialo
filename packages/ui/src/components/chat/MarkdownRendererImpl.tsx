@@ -1,4 +1,5 @@
 import React from 'react';
+import { VISUALIZATION_FENCE_LANGUAGE, extractVisualizationRefs } from '@pialo/contracts';
 import { isInvisibleText } from '@/lib/invisibleText';
 import {
   Streamdown,
@@ -27,6 +28,7 @@ import { FadeInOnReveal } from './message/FadeInOnReveal';
 import type { ToolPopupContent } from './message/types';
 import { getMarkdownCjk, getMarkdownProcessingOptions, markdownMath, remarkLiteralText } from './markdown/streamdownPlugins';
 import { remarkEmojiShortcodes } from './markdown/remarkEmojiShortcodes';
+import { createVisualizationNonce, remarkVisualizationRefs } from './markdown/remarkVisualizationRefs';
 import type { EmojiShortcodes } from '@/lib/emoji/shortcodes';
 import { MarkdownMediaProvider, type MarkdownDocumentAssets } from './markdown/MarkdownMediaContext';
 import {
@@ -47,6 +49,7 @@ import { MarkdownCode } from './markdown/MarkdownCode';
 import { MarkdownTable, MarkdownTableCell } from './markdown/MarkdownTable';
 import { MarkdownMermaid } from './markdown/MarkdownMermaid';
 import { MarkdownSvg } from './markdown/MarkdownSvg';
+import { MarkdownVisualization } from './markdown/MarkdownVisualization';
 import { MarkdownBlockquote } from './markdown/MarkdownBlockquote';
 import { createMarkdownCodePlugin } from './markdown/streamdownCode';
 import { confirmCodePaths, confirmMarkdownFile, resolveMarkdownFile } from './markdown/markdownFileReferences';
@@ -72,6 +75,10 @@ export interface MarkdownRendererProps {
   variant?: MarkdownVariant;
   onShowPopup?: (content: ToolPopupContent) => void;
   enableFileReferences?: boolean;
+  sessionId?: string;
+  entryId?: string;
+  visualizationRefOffset?: number;
+  readOnly?: boolean;
 }
 
 const defaultMermaidControls: MermaidControls = {
@@ -160,6 +167,7 @@ const components: Components = {
 const renderers = [
   { language: 'mermaid', component: MarkdownMermaid },
   { language: 'svg', component: MarkdownSvg },
+  { language: 'pialo-visualize', component: MarkdownVisualization },
 ];
 const linkSafety = { enabled: false };
 const remend: StreamdownProps['remend'] = { linkMode: 'text-only', singleTilde: false };
@@ -256,8 +264,11 @@ export interface MarkdownContentProps {
   directory?: string;
   settled?: boolean;
   sessionId?: string;
+  entryId?: string;
   messageId?: string;
   enableFileReferences?: boolean;
+  visualizationRefOffset?: number;
+  readOnly?: boolean;
   disableLinkSafety?: boolean;
   tableWidthScope?: string;
   loopbackPreview?: boolean;
@@ -286,8 +297,11 @@ export function MarkdownContent({
   directory = '',
   settled = !isStreaming,
   sessionId,
+  entryId,
   messageId,
   enableFileReferences = true,
+  visualizationRefOffset = 0,
+  readOnly = false,
   disableLinkSafety,
   tableWidthScope,
   loopbackPreview = false,
@@ -314,6 +328,22 @@ export function MarkdownContent({
   const firstNewIndex = committedBlockCount.current ?? 0;
   const syntaxVars = React.useMemo(() => getMarkdownSyntaxVars(theme), [theme]);
   const renderedContent = React.useMemo(() => prepareMathMarkdown(content), [content]);
+  const marksVisualizationFences = variant === 'assistant' && !purpose && !literalText
+    && Boolean(sessionId) && Boolean(messageId);
+  const visualizationRefs = React.useMemo(
+    () => marksVisualizationFences && content.includes(VISUALIZATION_FENCE_LANGUAGE)
+      ? extractVisualizationRefs(content, visualizationRefOffset)
+      : [],
+    [content, marksVisualizationFences, visualizationRefOffset],
+  );
+  const exportVisualizationRefs = React.useMemo(
+    () => variant === 'assistant' && Boolean(purpose) && !literalText
+      && content.includes(VISUALIZATION_FENCE_LANGUAGE)
+      ? extractVisualizationRefs(content)
+      : [],
+    [content, literalText, purpose, variant],
+  );
+  const [visualizationNonce] = React.useState(createVisualizationNonce);
   const ownedPopup = useMarkdownRendererToolPopup();
   const showPopup = purpose ? onShowPopup : onShowPopup ?? ownedPopup.onShowPopup;
   const arrival = React.useRef<BlockArrival>({ active: false, firstNewIndex: 0 });
@@ -403,9 +433,10 @@ export function MarkdownContent({
     const extra: Pluggable[] = [];
     if (emojiShortcodes) extra.push([remarkEmojiShortcodes, emojiShortcodes]);
     if (literalText) extra.push(remarkLiteralText);
+    if (visualizationRefs.length > 0) extra.push([remarkVisualizationRefs, { refs: visualizationRefs, nonce: visualizationNonce }]);
     if (extra.length === 0) return base;
     return { ...base, remarkPlugins: [...(base.remarkPlugins ?? []), ...extra] };
-  }, [allowRawHtml, emojiShortcodes, literalText, singleTilde]);
+  }, [allowRawHtml, emojiShortcodes, literalText, singleTilde, visualizationRefs, visualizationNonce]);
   const presentation = React.useMemo(() => ({
     directory,
     fileReferences,
@@ -415,6 +446,10 @@ export function MarkdownContent({
     purpose,
     svgFences: svgFences && !purpose,
     settledReply: !purpose && settled && sessionId && messageId ? { sessionId, messageId } : null,
+    visualization: marksVisualizationFences && sessionId && messageId
+      ? { nonce: visualizationNonce, sessionId, entryId, messageId, readOnly, isStreaming }
+      : null,
+    exportVisualizationRefs,
     disableLinkSafety,
     tableWidthScope,
     theme,
@@ -426,7 +461,8 @@ export function MarkdownContent({
     code,
   }), [
     directory, fileReferences, fileNavigation, loopbackPreview, settled, purpose, svgFences, disableLinkSafety, tableWidthScope, theme,
-    mermaidControls, showPopup, onExportCode, preparedHighlights, confirmFile, code,
+    mermaidControls, showPopup, onExportCode, preparedHighlights, confirmFile, code, marksVisualizationFences, sessionId, entryId, messageId,
+    readOnly, visualizationNonce, isStreaming, exportVisualizationRefs,
   ]);
 
   let body = (
@@ -515,6 +551,10 @@ export const MarkdownRenderer = React.memo(function MarkdownRenderer({
   variant = 'assistant',
   onShowPopup,
   enableFileReferences = true,
+  sessionId,
+  entryId,
+  visualizationRefOffset,
+  readOnly = false,
 }: MarkdownRendererProps) {
   const directory = useEffectiveDirectory() ?? '';
   const settledPart = part && (part.type === 'text' || part.type === 'reasoning') && part.time?.end !== undefined
@@ -539,7 +579,10 @@ export const MarkdownRenderer = React.memo(function MarkdownRenderer({
       className={className}
       directory={directory}
       settled={!isStreaming}
-      sessionId={settledPart?.sessionID}
+      sessionId={sessionId ?? settledPart?.sessionID}
+      entryId={entryId}
+      visualizationRefOffset={visualizationRefOffset}
+      readOnly={readOnly}
       messageId={messageId}
       onShowPopup={onShowPopup}
       enableFileReferences={enableFileReferences}

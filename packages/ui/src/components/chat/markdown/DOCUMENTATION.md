@@ -209,3 +209,35 @@ Inline markup needs a sanitizer, and the app has none for SVG: `rehype-sanitize`
 ### Why the source is rewritten before parsing
 
 Micromark ends a paragraph at a blank line, and Streamdown splits an answer into blocks at paragraph boundaries before the math plugin runs. A parser extension cannot join blocks that were already split. Collapsing the interior blank line keeps the formula's meaning, since a blank line inside TeX math is a paragraph break the renderer cannot draw.
+
+# 可视化围栏的 AST 标记与渲染路由
+
+## Ownership
+
+`remarkVisualizationRefs.ts` 只在渲染助手回复时给 Markdown AST 顶层的可视化围栏写入内部标记；`MarkdownCode.tsx` 只在标记通过校验时把围栏交给 `MarkdownVisualization`，其余同名围栏仍由带复制按钮的 `MarkdownCodeBlock` 绘制。`MarkdownPresentationContext.tsx` 携带本次渲染的 `nonce`、`sessionId`、`entryId`、`messageId` 与只读标志。
+
+## Invariants
+
+- 只有 `variant === 'assistant' && !purpose && !literalText` 且同时拿到 `sessionId`、`messageId` 的 Markdown 内容才挂载标记插件；用户消息、工具输出、文件预览和复制/导出从不进入 `VisualizationFrame`。
+- 复制与导出单独用 `extractVisualizationRefs(content)` 的 `startOffset` 对齐顶层 `code` 节点，把已验证的围栏渲染成标题占位卡；引用块/列表里的同名示例、`literal` 围栏和手写伪造标记仍保持代码块。
+- `VisualizationFrame` 只要拥有 `sessionId` 与 `messageId` 就挂载：`entryId` 尚未到达或仍在流式时显示骨架，等 `turn_end` 回填后再发起请求。
+- 插件只遍历 `root.children` 中 `type === 'code'`、语言大小写不敏感等于 `pialo-visualize`、`meta` 不含 `literal` 的节点。引用块、列表、缩进代码和四反引号嵌套示例在 AST 里不是顶层 `code` 节点，因此不会被标记。
+- 标记属性是固定的 `data-pialo-viz`，值是 `${nonce}:${refIndex}`。`nonce` 每次 `MarkdownContent` 实例生成一次；`rehypeMarkdownPolicy` 只允许非原文手写的 `code` 携带该属性，`rehype-sanitize` 也只放行这一个固定名字。原文手写同名属性会在策略阶段被删掉，无法伪造。
+- `refIndex` 来自 `extractVisualizationRefs(content, visualizationRefOffset)`，即调用方从完整消息逐块累计的起始值；插件优先用节点 `position.start.offset` 与提取结果对齐，再校验围栏正文一致。
+- Streamdown 在流式模式按块解析，块内 offset 不是整段内容的 offset。此时插件改用“围栏正文与提取结果相同”的回退匹配；两条完全相同的围栏会落到同一个 `refIndex`，但它们的路径、标题和宽窄也相同，服务端快照因此一致。
+- `MarkdownCode` 只读本次渲染的固定属性；属性缺失、`nonce` 不匹配、语言不是 `pialo-visualize`、正文不是合法引用 JSON 或处于 `purpose` 渲染时，一律回落常规代码块并保留复制按钮。
+- 复制与截图导出把合法可视化围栏渲染成标题占位卡，不再输出裸露 JSON；卡片仍带原始围栏文本，供选择复制读取。
+
+## Decisions
+
+### Why the marker is a fixed attribute with a nonce value and not a source-injected `pialo-ref`
+
+在 Markdown 字符串上追加 `pialo-ref=<N>` 会让原文自己写一个同名标记就被当成已授权围栏。标记必须由解析后的 AST 产生，并且只能证明“本次渲染”。固定属性名让 `rehype-sanitize` 的白名单保持静态，随机 `nonce` 值让原文无法预测；两者缺一都会把伪造能力交回给消息正文。
+
+### Why streaming blocks fall back to the fence body instead of trusting offsets
+
+Streamdown 把流式回复拆成多个块分别解析，每块的节点 offset 从自己的 0 开始；直接比较全局 offset 会把后一块的围栏对到前一块的引用。用围栏正文匹配不依赖块边界，也不会读取可被原文改写的 `meta`；重复正文只会共享同一份快照，不会指错文件。
+
+### Why the export compares source offsets while the live reply uses the remark marker
+
+复制和截图导出是整篇静态渲染，节点 offset 与 `content` 同源；直接比较 `extractVisualizationRefs` 的 `startOffset` 就能只替换顶层合法围栏，不必为导出再生成一次 `nonce` 或挂一套交互标记。流式回复会被拆块，offset 不再全局一致，才需要 remark 阶段写标记并回退到围栏正文匹配。

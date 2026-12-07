@@ -17,18 +17,25 @@ const REPLY_REVEAL_INTERVAL_MS = 400;
 interface AssistantTextPartProps {
     part: Part;
     sessionId?: string;
+    entryId?: string;
     messageId: string;
     streamPhase: StreamPhase;
     onShowPopup?: (content: ToolPopupContent) => void;
     range?: { start: number; end?: number };
+    vizRefOffset?: number;
+    readOnly?: boolean;
 }
 
 const AssistantTextPart: React.FC<AssistantTextPartProps> = ({
     part,
+    sessionId,
+    entryId,
     messageId,
     streamPhase,
     onShowPopup,
     range,
+    vizRefOffset,
+    readOnly,
 }) => {
     const partWithText = part as PartWithText;
     const rawText = typeof partWithText.text === 'string' ? partWithText.text : '';
@@ -101,6 +108,10 @@ const AssistantTextPart: React.FC<AssistantTextPartProps> = ({
             <MarkdownRenderer
                 content={displayTextContent}
                 part={part}
+                sessionId={sessionId}
+                entryId={entryId}
+                visualizationRefOffset={vizRefOffset}
+                readOnly={readOnly}
                 messageId={messageId}
                 isAnimated={false}
                 isStreaming={isStreaming}

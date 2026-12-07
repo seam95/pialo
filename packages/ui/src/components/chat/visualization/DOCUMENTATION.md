@@ -8,8 +8,10 @@
 - `visualizationTheme.ts`：把 Pialo `Theme` 转成 iframe 的 CSS 变量（含 OKLCH 派生的 `--viz-series-1..6`）。
 - `visualizationBridge.ts`：两端协议——iframe 内的引导脚本（`buildVisualizationBootstrapScript`）、宿主侧的 `awaitVisualizationPort` / `connectVisualizationPort`、端口消息解析与出站消息构造。
 - `visualizationDocument.ts`：按固定顺序拼出 `srcdoc` 与独立导出文档。
+- `VisualizationFrame.tsx`：内联帧与全屏镜像的界面外壳；工具栏、骨架、提示卡、源码抽屉、宽窄切换与独立下载。
+- `visualizationFrameModel.ts`：帧的稳定标识 `${messageId}:viz:${refIndex}`、跨虚拟列表记忆高度（上限 500）与下载文件名清洗。
 
-不在这里的：`VisualizationFrame` 组件、`useVisualizationDocument` / `useVisualizationTheme` 这两个含 effect 的 hook、快照解析与划词桥的接线（`packages/ui/src/components/chat/message/` 与 `packages/ui/src/hooks/`）、壳运行时与壳样式（`packages/ui/viz-runtime/`）、资产拉取（`packages/ui/src/lib/pi/visualize-assets.ts`）。
+不在这里的：含 effect 的 `useVisualizationDocument` / `useVisualizationTheme` / `useVisualizationWideMode`（`packages/ui/src/hooks/`）、Markdown 围栏的 AST 标记（`packages/ui/src/components/chat/markdown/`）、快照解析（`packages/ui/src/lib/pi/visualize-client.ts`）、资产拉取（`packages/ui/src/lib/pi/visualize-assets.ts`）与壳运行时（`packages/ui/viz-runtime/`）。
 
 ## Invariants
 
@@ -24,6 +26,12 @@
 - **外链需要真实手势。** 只有 `isTrusted` 的点击且 `navigator.userActivation.isActive === true` 时才向宿主发 `open-link`；协议限 `http:`/`https:`/`mailto:`。宿主侧 `readVisualizationPortMessage` 再校验一次协议，`javascript:`、`file:`、`pialo-ui:` 一律丢弃。
 - **高度与选区都有上限。** 端口消息拒绝非有限、非正、超过 `VISUALIZATION_MAX_HEIGHT`（20 000）的高度，拒绝超长选区与非法矩形；锚点校验失败时降级为“无锚点的选区”，不丢整条消息。
 - **独立导出与 `srcdoc` 走不同装配。** 导出文档不带引导脚本、`importmap` 与握手（没有宿主可握手），用离线 CSP 内联壳样式、壳运行时和 `standalone-host-bridge`。
+- **内联帧才登记划词引用。** 只有非 `readOnly` 的内联帧持有 `[data-html-render]`、`pageQuoteBridge` 注册、`rememberedHeights` 与 `[data-chat-viewport]` 的 `data-has-wide-viz` 计数；全屏 `<Dialog>` 里的 iframe 是镜像，使用独立 `MessagePort`，关闭时不会注销内联注册。
+- **`entryId` 决定请求是否发出。** `entryId` 取 `message.info.entryID`（由 `turn_end.entryId` 回填）；流式未结束或围栏未闭合时只显示骨架，绝不向服务端发送前端合成的 `pi:...` ID。
+- **`refIndex` 只由契约决定。** 帧收到的 `refIndex` 来自 `@pialo/contracts` 对未过滤完整 `message.parts` 的逐块计数；帧不解析 Markdown，也不相信围栏 `meta` 里的任何索引。
+- **宽画布跟随聊天视口。** `.viz-wide-container` 只在 `@container chat-viewport (min-width: 52rem)` 且根节点没有 `data-chat-width="wider"|"full"` 时外扩，上限 `min(64rem, calc(100cqi - 3rem))`；`/btw`、子代理侧栏和窄屏自然回落列宽。
+- **握手失败会降级。** 端口 8 秒内未建立时进入错误卡并允许重试；骨架不会永久挂起。
+- **端口跨 `<React.Activity>` 保活。** 隐藏只移除消息监听，不关闭已握手端口；iframe 仍在文档中时重新显示只重新挂载监听并补发主题、引用标记和待处理定位。
 
 ## Decisions
 
@@ -46,6 +54,22 @@ iframe 侧的 `isTrusted` + `source` + `nonce` 检查证明消息来自父窗口
 ### Why the importmap always exists, even with no modules
 
 固定 `<head>` 顺序让 CSP 与脚本的相对次序可测试、可审查；空的 `{"imports":{}}` 与“没有 importmap”对浏览器等价，但省掉了装配时的条件分支。第一阶段没有 `@pialo/viz/*` 模块，片段只使用内联脚本与壳运行时。
+
+### Why the inline frame keeps its port across Activity instead of re-handshaking
+
+`<React.Activity>` 隐藏会话时运行 effect cleanup，但 iframe 不重新加载，因而不会再发 `pialo-visualization-ready`。如果 cleanup 关闭端口，切回会话后桥接就永久失联。组件把 `MessagePort` 与 iframe 元素绑定缓存，cleanup 只解绑监听；只有 iframe 真正离开文档（元素 `isConnected === false`）或 `srcDoc`/iframe 被替换时才关闭旧端口。重新显示时重挂监听并补发主题与引用标记，通信不需要第二次握手。
+
+### Why the fullscreen mirror gets its own port and no quote registration
+
+镜像 iframe 有自己的 `contentWindow`，所以必须用自己的握手换端口；但它不是消息行的一部分，没有可归属的 `partId` 锚点。若它注册 `pageQuoteBridge`，关闭弹窗时会注销内联帧的注册，或让同一条引用指向一个已消失的页面。因此镜像只负责渲染与打开外链，内联帧独占引用注册。
+
+### Why the wide canvas is a container query and not a message-column class
+
+聊天列始终停在 48rem；只有可视化向外扩，不能让正文、代码块和导航条一起变宽。容器查询读取聊天视口宽度，因此 `/btw`、子代理侧栏和手机自然不满足 `52rem`，无需按会话类型分支。根节点已有 `wider`/`full` 聊天宽度时也不外扩，避免和用户选择的列宽叠加。
+
+### Why the resolve request carries no title or mode
+
+`/visualizations/resolve` 的正常答案是 `turn_end` 固化下来的不可变快照，标题与宽窄以快照记录为准；请求里的 `title`/`mode` 只在懒补写快照时作为元数据使用。客户端签名只传 `path` 与 `refIndex`，防止后续回合的工作文件覆写历史消息的展示元数据。
 
 ### Why the standalone export reuses the offline CSP instead of the online one
 

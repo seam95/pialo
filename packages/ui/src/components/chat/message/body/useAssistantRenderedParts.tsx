@@ -17,11 +17,15 @@ import { foldedDividerKey } from '../../lib/turns/foldedReplyDividers';
 import { MessageFoldedDividersContext } from '../messageFoldedDividersContext';
 import { MessageSliceContext } from '../messageSliceContext';
 import { MessageSelectionMark } from '../../messageSelection/MessageSelectionMark';
+import { visualizationRefOffsets, visualizationRefsBefore } from '../visualizationRefOffsets';
 
 export const useAssistantRenderedParts = ({
     messageId,
     sessionId,
+    entryId,
+    messageParts,
     visibleParts,
+    readOnly,
     messageTextContentRef,
     answerSelectionKey,
     effectiveStreamPhase,
@@ -38,7 +42,10 @@ export const useAssistantRenderedParts = ({
 }: {
     messageId: string;
     sessionId: string | undefined;
+    entryId: string | undefined;
+    messageParts?: Part[];
     visibleParts: Part[];
+    readOnly?: boolean;
     messageTextContentRef: React.RefObject<HTMLDivElement | null>;
     answerSelectionKey: string | null;
     effectiveStreamPhase: StreamPhase;
@@ -58,6 +65,7 @@ export const useAssistantRenderedParts = ({
 
     return React.useMemo(() => {
         const rendered: React.ReactNode[] = [];
+        const refOffsets = visualizationRefOffsets(messageParts ?? visibleParts);
 
         const pushFoldedDivider = (partId: string): boolean => {
             const group = foldedDividersContext?.dividers.get(foldedDividerKey(messageId, partId));
@@ -109,10 +117,13 @@ export const useAssistantRenderedParts = ({
                         <AssistantTextPart
                             part={part}
                             sessionId={sessionId}
+                            entryId={entryId}
                             messageId={messageId}
                             streamPhase={effectiveStreamPhase}
                             onShowPopup={onShowPopup}
                             range={textStart > 0 || textEnd !== undefined ? { start: textStart, end: textEnd } : undefined}
+                            vizRefOffset={(refOffsets.get(part.id) ?? 0) + visualizationRefsBefore(part, textStart)}
+                            readOnly={readOnly}
                         />
                     </div>
                 );
@@ -209,6 +220,9 @@ export const useAssistantRenderedParts = ({
         messageId,
         messageTextContentRef,
         sessionId,
+        entryId,
+        readOnly,
+        messageParts,
         onShowPopup,
         onToggleTool,
         effectiveStreamPhase,

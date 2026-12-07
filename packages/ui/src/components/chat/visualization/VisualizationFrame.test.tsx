@@ -1,0 +1,617 @@
+import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { Window } from 'happy-dom';
+import React, { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import type { VisualizationResolveResponse } from '@pialo/contracts';
+import type { Part, TextPart } from '@/lib/pi/model';
+import type { VisualizationHandshakeMessage } from './visualizationBridge';
+
+const windowInstance = new Window({ url: 'https://app.test' });
+Object.assign(globalThis, {
+  window: windowInstance,
+  document: windowInstance.document,
+  navigator: windowInstance.navigator,
+  HTMLElement: windowInstance.HTMLElement,
+  Element: windowInstance.Element,
+  Node: windowInstance.Node,
+  NodeList: windowInstance.NodeList,
+  Event: windowInstance.Event,
+  CustomEvent: windowInstance.CustomEvent,
+  MouseEvent: windowInstance.MouseEvent,
+  KeyboardEvent: windowInstance.KeyboardEvent,
+  FocusEvent: windowInstance.FocusEvent,
+  DOMRect: windowInstance.DOMRect,
+  customElements: windowInstance.customElements,
+  MutationObserver: windowInstance.MutationObserver,
+  CSS: windowInstance.CSS,
+  getComputedStyle: windowInstance.getComputedStyle.bind(windowInstance),
+  IS_REACT_ACT_ENVIRONMENT: true,
+});
+
+const { configureRuntimeUrlResolver } = await import('@/lib/runtime-url');
+configureRuntimeUrlResolver({ apiBaseUrl: 'http://localhost' });
+// SAFETY: the baseline stub answers every runtime read the imported stores make
+// during module evaluation; tests replace it with the resolve spy.
+globalThis.fetch = (async (input: RequestInfo | URL) => {
+  const url = input instanceof Request ? input.url : String(input);
+  const body = url.includes('/api/fs/home') ? { home: '/home/test' } : {};
+  return new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  });
+}) as typeof fetch;
+
+interface FakeFrame {
+  window: Window;
+  posts: Array<{ message: VisualizationHandshakeMessage; transfer: MessagePort[] }>;
+  port: MessagePort | null;
+}
+
+const fakeFrames = new WeakMap<HTMLIFrameElement, FakeFrame>();
+
+const fakeWindowOf = (frame: HTMLIFrameElement): FakeFrame | null => fakeFrames.get(frame) ?? null;
+
+Object.defineProperty(windowInstance.HTMLIFrameElement.prototype, 'contentWindow', {
+  configurable: true,
+  get(this: HTMLIFrameElement): Window | null {
+    let fake = fakeFrames.get(this);
+    if (!fake) {
+      const frameWindow = new Window({ url: 'https://frame.test' });
+      fake = { window: frameWindow, posts: [], port: null };
+      frameWindow.postMessage = (message: VisualizationHandshakeMessage, _target: string, transfer?: Transferable[]) => {
+        if (!fake) return;
+        const transferPorts = (transfer ?? []).filter((item): item is MessagePort => item instanceof MessagePort);
+        fake.posts.push({ message, transfer: transferPorts });
+        if (message.type === 'pialo-visualization-port') {
+          const received = transferPorts[0];
+          if (received) {
+            fake.port = received;
+            received.start();
+          }
+        }
+      };
+      fakeFrames.set(this, fake);
+    }
+    return fake.window;
+  },
+});
+
+const { I18nProvider } = await import('@/lib/i18n');
+const { VisualizationFrame } = await import('./VisualizationFrame');
+const { visualizationFileName, visualizationPartId } = await import('./visualizationFrameModel');
+const { MarkdownContent } = await import('@/components/chat/MarkdownRendererImpl');
+const { visualizationRefOffsets, visualizationRefsBefore } = await import('@/components/chat/message/visualizationRefOffsets');
+const { revealPageAnchor } = await import('@/components/chat/message/pageQuoteBridge');
+const { useAssistantRenderedParts } = await import('@/components/chat/message/body/useAssistantRenderedParts');
+const { MessageSliceContext } = await import('@/components/chat/message/messageSliceContext');
+const { MessageFoldedDividersContext } = await import('@/components/chat/message/messageFoldedDividersContext');
+
+const READY_RESPONSE = {
+  status: 'ready' as const,
+  html: '<div class="tr-box" style="height:180px">latency</div>',
+  title: 'Latency distribution',
+  mode: 'regular' as const,
+  sourcePath: '/tmp/chart.html',
+  snapshotId: 'snapshot-1',
+  offlineOnly: false,
+  vizAssetsVersion: '1.0.0',
+};
+
+type ResolveBody = { directory: string; entryId: string; refIndex: number; path: string };
+type ResolvePlan = VisualizationResolveResponse | Response;
+
+const json = (body: VisualizationResolveResponse): Response => new Response(JSON.stringify(body), {
+  status: 200,
+  headers: { 'content-type': 'application/json' },
+});
+
+const textPart = (id: string, text: string): TextPart => ({
+  type: 'text',
+  id,
+  text,
+  sessionID: 'session',
+  messageID: 'message',
+  time: { start: 1, end: 2 },
+});
+
+const fence = (path: string): string => ['```pialo-visualize', JSON.stringify({ path }), '```'].join('\n');
+
+const flush = async (): Promise<void> => {
+  for (let index = 0; index < 6; index += 1) {
+    await act(async () => {
+      await new Promise<void>((resolve) => { setImmediate(resolve); });
+    });
+  }
+};
+
+const iframeOf = (host: HTMLElement): HTMLIFrameElement | null => host.querySelector('iframe');
+
+const heightOf = (host: HTMLElement): string | undefined => (
+  host.querySelector<HTMLElement>('[data-visualization-viewport]')?.style.height
+);
+
+const nonceOf = (srcDoc: string): string => {
+  const match = /var nonce = "([^"]+)"/.exec(srcDoc);
+  if (!match) throw new Error('Missing visualization nonce');
+  return match[1] ?? '';
+};
+
+const acceptReady = async (iframe: HTMLIFrameElement): Promise<FakeFrame> => {
+  const frame = fakeWindowOf(iframe);
+  if (!frame) throw new Error('Missing iframe window');
+  const nonce = nonceOf(iframe.getAttribute('srcdoc') ?? '');
+  await act(async () => {
+    windowInstance.dispatchEvent(new windowInstance.MessageEvent('message', {
+      source: frame.window,
+      data: { type: 'pialo-visualization-ready', nonce },
+    }));
+    await new Promise<void>((resolve) => { setImmediate(resolve); });
+  });
+  await flush();
+  return frame;
+};
+
+let host: HTMLDivElement;
+let root: Root;
+let fetchSpy: ReturnType<typeof spyOn>;
+let resolveBodies: ResolveBody[];
+let resolvePlan: (body: ResolveBody) => ResolvePlan;
+
+beforeEach(async () => {
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  resolveBodies = [];
+  resolvePlan = () => READY_RESPONSE;
+  fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (url.includes('/visualizations/resolve')) {
+      const body: ResolveBody = JSON.parse(String(init?.body ?? '{}'));
+      resolveBodies.push(body);
+      const planned = resolvePlan(body);
+      return planned instanceof Response ? planned : json(planned);
+    }
+    if (url.includes('/api/viz-assets/')) return new Response('.viz{display:block}', { status: 200 });
+    return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } });
+  });
+});
+
+afterEach(async () => {
+  await act(async () => { root.unmount(); });
+  host.remove();
+  fetchSpy.mockRestore();
+});
+
+afterAll(() => {
+  windowInstance.close();
+});
+
+const render = async (node: React.ReactNode): Promise<void> => {
+  await act(async () => root.render(<I18nProvider>{node}</I18nProvider>));
+  await flush();
+};
+
+let frameKey = 0;
+
+const renderFrame = async (props: Partial<React.ComponentProps<typeof VisualizationFrame>> = {}, viewport = true): Promise<void> => {
+  frameKey += 1;
+  const frame = (
+    <VisualizationFrame
+      key={frameKey}
+      sessionId="session"
+      directory="/project"
+      messageId="message"
+      entryId="entry-1"
+      refIndex={0}
+      path="/tmp/chart.html"
+      isIncomplete={false}
+      {...props}
+    />
+  );
+  await render(viewport ? <div data-chat-viewport="">{frame}</div> : frame);
+};
+
+describe('visualization frame loading', () => {
+  test('waits without resolving while the fence is incomplete or the entry id is missing', async () => {
+    await renderFrame({ isIncomplete: true });
+    expect(resolveBodies).toHaveLength(0);
+    expect(host.querySelector('[data-visualization-skeleton]')).not.toBeNull();
+
+    await renderFrame({ entryId: undefined });
+    expect(resolveBodies).toHaveLength(0);
+    expect(host.querySelector('[data-visualization-skeleton]')).not.toBeNull();
+
+    await renderFrame({ isStreaming: true });
+    expect(resolveBodies).toHaveLength(0);
+    expect(host.querySelector('[data-visualization-skeleton]')).not.toBeNull();
+  });
+
+  test('renders notice cards for missing, invalid and disabled snapshots', async () => {
+    resolvePlan = () => ({ status: 'missing', reason: 'gone' });
+    await renderFrame();
+    expect(host.textContent).toContain('This visualization is no longer available.');
+    expect(host.querySelector('iframe')).toBeNull();
+
+    resolvePlan = () => ({ status: 'invalid', reason: 'broken' });
+    await renderFrame();
+    expect(host.textContent).toContain('This visualization could not be displayed.');
+
+    resolvePlan = () => ({ status: 'disabled', reason: 'off' });
+    await renderFrame();
+    expect(host.textContent).toContain('Visualizations are turned off.');
+  });
+
+  test('shows a retry that recovers after a failed resolve', async () => {
+    resolvePlan = () => new Response(JSON.stringify({ error: 'exploded' }), { status: 503 });
+    await renderFrame();
+    const retry = Array.from(host.querySelectorAll('button')).find((button) => button.textContent === 'Try again');
+    if (!retry) throw new Error('Missing retry button');
+    resolvePlan = () => READY_RESPONSE;
+    await act(async () => { retry.click(); });
+    await flush();
+    const iframe = iframeOf(host);
+    if (!iframe) throw new Error('Missing iframe');
+    const frameWindow = await acceptReady(iframe);
+    expect(frameWindow.port).not.toBeNull();
+    expect(host.querySelector('[data-visualization-frame]')?.getAttribute('data-visualization-phase')).toBe('ready');
+  });
+});
+
+describe('markdown visualization routing', () => {
+  test('only a verified top-level fence becomes a frame', async () => {
+    const content = [
+      '> ```pialo-visualize',
+      '> {"path":"/tmp/quoted.html"}',
+      '> ```',
+      '',
+      '- ```pialo-visualize',
+      '  {"path":"/tmp/listed.html"}',
+      '  ```',
+      '',
+      '```pialo-visualize literal',
+      '{"path":"/tmp/literal.html"}',
+      '```',
+      '',
+      fence('/tmp/chart.html'),
+    ].join('\n');
+    await render(
+      <MarkdownContent
+        content={content}
+        sessionId="session"
+        entryId="entry-1"
+        messageId="message"
+        directory="/project"
+        settled
+        enableFileReferences={false}
+      />,
+    );
+    expect(host.querySelectorAll('[data-visualization-frame]')).toHaveLength(1);
+    expect(host.querySelectorAll('[data-tr-code-source]')).toHaveLength(3);
+  });
+
+  test('copy and image exports show a title placeholder only for verified fences', async () => {
+    const content = [
+      '> ```pialo-visualize',
+      '> {"path":"/tmp/quoted.html"}',
+      '> ```',
+      '',
+      '```pialo-visualize',
+      '{"path":"/tmp/chart.html","title":"Latency distribution"}',
+      '```',
+    ].join('\n');
+    await render(
+      <MarkdownContent
+        content={content}
+        messageId="message"
+        directory="/project"
+        purpose="copy"
+        enableFileReferences={false}
+      />,
+    );
+    expect(host.textContent).toContain('Latency distribution');
+    expect(host.textContent).toContain('/tmp/quoted.html');
+    expect(host.textContent).not.toContain('"path":"/tmp/chart.html"');
+  });
+
+  test('a live assistant fence mounts a skeleton until the entry id arrives', async () => {
+    await render(
+      <MarkdownContent
+        content={fence('/tmp/chart.html')}
+        sessionId="session"
+        messageId="message"
+        directory="/project"
+        mode="streaming"
+        isStreaming
+        settled={false}
+        enableFileReferences={false}
+      />,
+    );
+    expect(host.querySelector('[data-visualization-frame]')).not.toBeNull();
+    expect(host.querySelector('[data-visualization-skeleton]')).not.toBeNull();
+    expect(resolveBodies).toHaveLength(0);
+  });
+
+  test('a user message never turns a fence into a frame', async () => {
+    await render(
+      <MarkdownContent
+        content={fence('/tmp/chart.html')}
+        messageId="user-message"
+        directory="/project"
+        literalText
+        settled
+        enableFileReferences={false}
+      />,
+    );
+    expect(host.querySelector('[data-visualization-frame]')).toBeNull();
+    expect(host.querySelectorAll('[data-tr-code-source]')).toHaveLength(1);
+  });
+});
+
+describe('deterministic refIndex', () => {
+  test('counts every text block in the unfiltered message and the skipped slice prefix', () => {
+    const first = textPart('first', fence('/tmp/one.html'));
+    const skippedTool: Part = {
+      type: 'tool',
+      id: 'tool',
+      sessionID: 'session',
+      messageID: 'message',
+      callID: 'tool',
+      tool: 'read',
+      state: { status: 'completed', input: {}, output: 'ok', time: { start: 1, end: 2 } },
+    };
+    const prefixFence = fence('/tmp/two.html');
+    const second = textPart('second', `${prefixFence}\n${'x'.repeat(4000)}\n${fence('/tmp/three.html')}`);
+    const third = textPart('third', fence('/tmp/four.html'));
+    const parts = [first, skippedTool, second, third];
+    const offsets = visualizationRefOffsets(parts);
+
+    expect([...offsets.entries()]).toEqual([['first', 0], ['second', 1], ['third', 3]]);
+    expect(visualizationRefsBefore(second, prefixFence.length + 10)).toBe(1);
+  });
+
+  test('passes the accumulated offset to a reply-only slice and to the resolve request', async () => {
+    const first = textPart('first', fence('/tmp/one.html'));
+    const tool: Part = {
+      type: 'tool',
+      id: 'tool',
+      sessionID: 'session',
+      messageID: 'message',
+      callID: 'tool',
+      tool: 'read',
+      state: { status: 'completed', input: {}, output: 'ok', time: { start: 1, end: 2 } },
+    };
+    const prefix = `${'x'.repeat(3200)}\n${fence('/tmp/two.html')}\n`;
+    const second = textPart('second', `${prefix}${fence('/tmp/three.html')}`);
+    let capturedOffset: number | undefined;
+
+    const Harness = () => {
+      const nodes = useAssistantRenderedParts({
+        messageId: 'message',
+        sessionId: 'session',
+        entryId: 'entry-1',
+        messageParts: [first, tool, second],
+        visibleParts: [second],
+        messageTextContentRef: React.createRef<HTMLDivElement>(),
+        answerSelectionKey: null,
+        effectiveStreamPhase: 'completed',
+        hasStopFinish: true,
+        isLastAssistantInTurn: true,
+        turnGroupingContext: undefined,
+        showReasoningTraces: false,
+        expandedTools: new Set(),
+        onToggleTool: () => {},
+        onShowPopup: () => {},
+        isMobile: false,
+        alwaysShowMessageActions: false,
+        replyOnly: true,
+      });
+      React.useEffect(() => {
+        const visit = (node: React.ReactNode): void => {
+          if (Array.isArray(node)) { node.forEach(visit); return; }
+          if (!React.isValidElement<{ part?: Part; vizRefOffset?: number; children?: React.ReactNode }>(node)) return;
+          if (node.props.part?.id === 'second') capturedOffset = node.props.vizRefOffset;
+          visit(node.props.children);
+        };
+        visit(nodes);
+      });
+      return null;
+    };
+
+    await render(
+      <MessageFoldedDividersContext.Provider value={null}>
+        <MessageSliceContext.Provider value={{ from: { partId: 'second', offset: prefix.length }, index: 1, count: 2 }}>
+          <Harness />
+        </MessageSliceContext.Provider>
+      </MessageFoldedDividersContext.Provider>,
+    );
+    expect(capturedOffset).toBe(2);
+
+    await render(
+      <MarkdownContent
+        content={second.text.slice(prefix.length)}
+        sessionId="session"
+        entryId="entry-1"
+        messageId="message"
+        directory="/project"
+        visualizationRefOffset={capturedOffset}
+        settled
+        enableFileReferences={false}
+      />,
+    );
+    await flush();
+    expect(resolveBodies.at(-1)?.refIndex).toBe(2);
+    expect(resolveBodies.at(-1)?.path).toBe('/tmp/three.html');
+    expect(resolveBodies.at(-1)?.entryId).toBe('entry-1');
+  });
+});
+
+describe('message port bridge', () => {
+  test('transfers the port on ready, survives an Activity hide and keeps link protocols allowlisted', async () => {
+    const Activity = React.Activity;
+    const frame = (
+      <VisualizationFrame
+        key="activity-frame"
+        sessionId="session"
+        directory="/project"
+        messageId="message"
+        entryId="entry-1"
+        refIndex={0}
+        path="/tmp/chart.html"
+        isIncomplete={false}
+      />
+    );
+    const tree = (mode: 'hidden' | 'visible') => (
+      <div data-chat-viewport=""><Activity mode={mode}>{frame}</Activity></div>
+    );
+    await render(tree('visible'));
+    const iframe = iframeOf(host);
+    if (!iframe) throw new Error('Missing iframe');
+    const frameWindow = await acceptReady(iframe);
+    expect(frameWindow.posts.filter((post) => post.message.type === 'pialo-visualization-port')).toHaveLength(1);
+
+    const open = spyOn(windowInstance, 'open').mockImplementation(() => null);
+    const port = frameWindow.port;
+    if (!port) throw new Error('Missing iframe port');
+    await act(async () => {
+      port.postMessage({ type: 'pialo:viz:size', height: 456 });
+      await new Promise<void>((resolve) => { setImmediate(resolve); });
+    });
+    expect(heightOf(host)).toBe('456px');
+
+    await act(async () => {
+      port.postMessage({ type: 'pialo:viz:open-link', url: 'javascript:alert(1)' });
+      await new Promise<void>((resolve) => { setImmediate(resolve); });
+    });
+    expect(open).not.toHaveBeenCalled();
+    await act(async () => {
+      port.postMessage({ type: 'pialo:viz:open-link', url: 'https://example.com/docs' });
+      await new Promise<void>((resolve) => { setImmediate(resolve); });
+    });
+    const openCall = open.mock.calls.at(-1);
+    expect(openCall?.[0]).toBe('https://example.com/docs');
+    expect(openCall?.[1]).toBe('_blank');
+    expect(openCall?.[2]).toBe('noopener,noreferrer');
+    open.mockRestore();
+
+    await render(tree('hidden'));
+    await flush();
+    await render(tree('visible'));
+    await flush();
+    const shownIframe = iframeOf(host);
+    if (!shownIframe) throw new Error('Missing iframe after show');
+    expect(fakeWindowOf(shownIframe)).toBe(frameWindow);
+    expect(frameWindow.posts.filter((post) => post.message.type === 'pialo-visualization-port')).toHaveLength(1);
+    await act(async () => {
+      port.postMessage({ type: 'pialo:viz:size', height: 500 });
+      await new Promise<void>((resolve) => { setImmediate(resolve); });
+    });
+    expect(heightOf(host)).toBe('500px');
+  });
+});
+
+
+describe('fullscreen, wide mode, source and export', () => {
+  const anchor = { text: 'latency', prefix: '', suffix: '', start: 0 };
+
+  test('closing the fullscreen mirror keeps the inline quote registration', async () => {
+    await renderFrame();
+    const iframe = iframeOf(host);
+    if (!iframe) throw new Error('Missing iframe');
+    await acceptReady(iframe);
+    const partId = visualizationPartId('message', 0);
+    expect(revealPageAnchor(partId, anchor)).toBe(true);
+    const inlineHeight = heightOf(host);
+
+    const fullscreen = host.querySelector<HTMLButtonElement>('button[aria-label="Open full screen"]');
+    if (!fullscreen) throw new Error('Missing fullscreen button');
+    await act(async () => { fullscreen.click(); });
+    await flush();
+    expect(document.querySelector('[data-slot="dialog-content"]')).not.toBeNull();
+
+    const close = document.querySelector<HTMLButtonElement>('[data-slot="dialog-close"]');
+    if (!close) throw new Error('Missing close button');
+    await act(async () => { close.click(); });
+    await flush();
+    expect(revealPageAnchor(partId, anchor)).toBe(true);
+    expect(heightOf(host)).toBe(inlineHeight);
+  });
+
+  test('toggles the wide canvas and keeps the viewport flag counted', async () => {
+    resolvePlan = () => ({ ...READY_RESPONSE, mode: 'wide' });
+    await renderFrame();
+    const iframe = iframeOf(host);
+    if (!iframe) throw new Error('Missing iframe');
+    await acceptReady(iframe);
+    const frame = host.querySelector<HTMLElement>('[data-visualization-frame]');
+    const viewport = host.querySelector<HTMLElement>('[data-chat-viewport]');
+    if (!frame || !viewport) throw new Error('Missing visualization frame or viewport');
+    expect(frame.classList.contains('viz-wide-container')).toBe(true);
+    expect(viewport.getAttribute('data-has-wide-viz')).toBe('true');
+
+    const regular = host.querySelector<HTMLButtonElement>('button[aria-label="Standard width"]');
+    if (!regular) throw new Error('Missing standard-width button');
+    await act(async () => { regular.click(); });
+    expect(frame.classList.contains('viz-wide-container')).toBe(false);
+    expect(viewport.getAttribute('data-has-wide-viz')).toBeNull();
+
+    const wide = host.querySelector<HTMLButtonElement>('button[aria-label="Wide layout"]');
+    if (!wide) throw new Error('Missing wide button');
+    await act(async () => { wide.click(); });
+    expect(frame.classList.contains('viz-wide-container')).toBe(true);
+    expect(viewport.getAttribute('data-has-wide-viz')).toBe('true');
+
+    await act(async () => { root.render(<I18nProvider>{null}</I18nProvider>); });
+    expect(viewport.getAttribute('data-has-wide-viz')).toBeNull();
+  });
+
+  test('shows the snapshot source and exports an offline standalone document', async () => {
+    await renderFrame({ requestedTitle: 'Latency distribution' });
+    const iframe = iframeOf(host);
+    if (!iframe) throw new Error('Missing iframe');
+    await acceptReady(iframe);
+
+    const source = host.querySelector<HTMLButtonElement>('button[aria-label="View source"]');
+    if (!source) throw new Error('Missing source button');
+    await act(async () => { source.click(); });
+    await flush();
+    const sourceText = document.querySelector('[data-slot="dialog-content"] pre')?.textContent ?? '';
+    expect(sourceText).toContain('class="tr-box"');
+    const closeSource = document.querySelector<HTMLButtonElement>('[data-slot="dialog-close"]');
+    if (closeSource) await act(async () => { closeSource.click(); });
+    await flush();
+
+    const originalCreate = URL.createObjectURL;
+    const originalRevoke = URL.revokeObjectURL;
+    const originalClick = windowInstance.HTMLAnchorElement.prototype.click;
+    const saved: File[] = [];
+    URL.createObjectURL = (blob: Blob) => {
+      if (blob instanceof File) saved.push(blob);
+      return 'blob:visualization';
+    };
+    URL.revokeObjectURL = () => {};
+    windowInstance.HTMLAnchorElement.prototype.click = () => {};
+    try {
+      const download = host.querySelector<HTMLButtonElement>('button[aria-label="Download as HTML"]');
+      if (!download) throw new Error('Missing download button');
+      await act(async () => { download.click(); });
+      await flush();
+      const file = saved[0];
+      if (!file) throw new Error('Missing saved file');
+      expect(file.name).toBe('Latency distribution.html');
+      const html = await file.text();
+      expect(html).toContain('default-src \'none\'');
+      expect(html).not.toContain('https://esm.sh');
+      expect(html).toContain('latency');
+    } finally {
+      URL.createObjectURL = originalCreate;
+      URL.revokeObjectURL = originalRevoke;
+      windowInstance.HTMLAnchorElement.prototype.click = originalClick;
+    }
+  });
+
+  test('names an untitled export safely', () => {
+    expect(visualizationFileName('a/b: c')).toBe('a-b- c.html');
+    expect(visualizationFileName('')).toBe('visualization.html');
+    expect(visualizationFileName('Chart.HTML')).toBe('Chart.HTML');
+  });
+});

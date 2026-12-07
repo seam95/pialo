@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { getDefaultTheme } from '@/lib/theme/themes';
-import { chartSeriesColors, KIT_SHARED_CSS, kitVariables, seriesColor } from './visualKit';
+import { chartSeriesColors, kitVariables, seriesColor } from './visualKit';
 
 const theme = getDefaultTheme(false);
 
@@ -26,10 +26,5 @@ describe('visual kit variables', () => {
         }
         expect(variable('--tr-series-1')).toBe(theme.colors.primary.base);
         expect(variable('--tr-tone-error')).toBe(theme.colors.status.error);
-    });
-
-    test('every kit rule stays inside the pialo layer', () => {
-        expect(KIT_SHARED_CSS).toContain('.tr-box');
-        expect(KIT_SHARED_CSS).not.toContain('@layer');
     });
 });

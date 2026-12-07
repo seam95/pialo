@@ -109,6 +109,7 @@ const Harness = ({ parts, replyOnly, turnGroupingContext }: HarnessProps) => {
     latest = useAssistantRenderedParts({
         messageId: 'message',
         sessionId: 'session',
+        entryId: undefined,
         visibleParts: parts,
         messageTextContentRef: React.createRef<HTMLDivElement>(),
         answerSelectionKey: null,

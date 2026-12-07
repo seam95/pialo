@@ -311,3 +311,20 @@ depends on a live session belongs in a dev instance: open a shell, a
 background command, a subagent and a long diff, then inspect the row collapsed
 and expanded.
 
+
+## 可视化帧的消息上下文
+
+### Ownership
+
+`AssistantTextPart.tsx` 把消息级上下文（`sessionId`、`entryId`、`range`、`vizRefOffset`、`readOnly`）交给 Markdown 渲染器；`message/visualizationRefOffsets.ts` 从一条消息的完整 `parts` 计算每个文本块的起始可视化引用序号。
+
+### Invariants
+
+- `entryId` 只来自持久化消息的 `info.entryID`；缺失时可视化帧显示骨架，不发起 `/resolve`，也不构造 `pi:` 前缀的替代 ID。
+- 引用序号按未过滤的完整 `message.parts` 逐文本块累加，`replyOnly` 跳过前序块不会让后续序号提前；长答案切片再加上切片起点之前的引用数。
+- 只有 `text` 块参与计数；工具、reasoning 和文件块不改变序号。
+- 子代理 transcript 以 `readOnly` 渲染：帧仍展示快照，但不注册划词引用、不写高度缓存，也不参与聊天视口的宽画布计数。
+
+### Why the offset uses the unfiltered message and not the visible parts
+
+服务端在 `turn_end` 按持久化消息的每个 `text` 块独立提取并连续编号。界面若只数当前可见或被 `replyOnly` 裁剪后的块，序号会与服务端错开，`/resolve` 会取到另一条引用的快照或直接 403。完整 `parts` 是两端都能看到的同一份权威输入。

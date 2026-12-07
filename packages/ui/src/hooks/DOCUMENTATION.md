@@ -174,3 +174,26 @@ An image or diagram preview can open over a dialog or another preview. Each open
 ### Why auto-cleanup listens for interaction
 
 The retention interval is measured in days of use. A page that nobody touches, or one in a hidden window, must not spend a day of that budget, so the hook starts a run only at startup or on a pointer, key or wheel event after the cooldown.
+
+## 可视化帧的宿主
+
+### Ownership
+
+`useVisualizationTheme.ts` 把当前主题和字体度量转成 iframe 的主题变量；`useVisualizationDocument.ts` 负责解析请求、壳资产装配、按视口懒加载、`MessagePort` 握手与跨 `<React.Activity>` 保活；`useVisualizationWideMode.ts` 维护聊天视口上的 `data-has-wide-viz` 计数。
+
+### Invariants
+
+- `entryId` 缺失或围栏未闭合时只返回骨架状态，不发 `/resolve`；`resolve` 失败与空结果（`missing`/`invalid`/`disabled`）是不同状态，分别显示错误卡和局部提示卡。
+- 解析成功但壳资产失败时保留错误与重试；同一 `snapshotId + vizAssetsVersion` 已经装配好的 `srcDoc` 在 `<React.Activity>` 重新显示时直接复用，不重置 iframe。
+- 握手在 8 秒内未完成时进入错误态，不无限等待；abort 会同时移除宿主窗口监听。
+- 已握手端口与 iframe 元素绑定缓存；effect cleanup 只解绑消息监听，iframe 仍连接时保留端口，离开文档时关闭。
+- 视口接近判断失败或容器不可测量时按“接近”处理，宁可比预期早加载，也不永久停在骨架。
+- 宽画布计数只在帧处于宽模式期间持有；隐藏或卸载会减一，计数归零时移除属性。
+
+### Why the port timeout lives in the hook and not in the bridge
+
+`visualizationBridge.ts` 处于组件目录，不能使用 `setTimeout`；同时桥接只负责一次性握手，没有生命周期来决定“多等一秒是否还有意义”。超时属于宿主策略，放在 hooks 里通过 `withAbortDeadline` 实现，bridge 只接受 `AbortSignal` 以便清理监听。
+
+### Why the assembled document is keyed by snapshot and asset version
+
+`<React.Activity>` 重新显示会重新执行所有 effect，包括装配 effect。如果每次都先写 `loading`，iframe 会被卸载再重建，已握手端口随之失效。用 `snapshotId + vizAssetsVersion` 记住已完成的装配，重新显示时直接保持 `ready`，端口缓存才有意义。

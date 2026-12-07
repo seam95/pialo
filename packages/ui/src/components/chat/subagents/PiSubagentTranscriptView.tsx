@@ -21,6 +21,7 @@ import {
   projectSubagentTranscript,
   shellMessageToToolPart,
 } from './piSubagentTranscriptModel';
+import { visualizationRefOffsets } from '../message/visualizationRefOffsets';
 
 const ToolOutputDialog = lazyWithChunkRecovery(() => import('@/components/chat/message/ToolOutputDialog'));
 
@@ -98,6 +99,7 @@ const SubagentAssistantEntry: React.FC<{
   );
   const errorMessage = record.info.role === 'assistant' ? record.info.error?.message : undefined;
   const streamPhase = isLive ? 'streaming' : 'completed';
+  const refOffsets = React.useMemo(() => visualizationRefOffsets(record.parts), [record.parts]);
 
   if (visibleParts.length === 0 && !errorMessage) return null;
 
@@ -134,9 +136,12 @@ const SubagentAssistantEntry: React.FC<{
               key={part.id || `${record.info.id}-text-${index}`}
               part={part}
               sessionId={sessionId}
+              entryId={record.info.entryID}
               messageId={record.info.id}
               streamPhase={streamPhase}
               onShowPopup={onShowPopup}
+              vizRefOffset={refOffsets.get(part.id) ?? 0}
+              readOnly
             />
           );
         }

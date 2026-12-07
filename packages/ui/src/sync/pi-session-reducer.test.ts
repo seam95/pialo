@@ -632,3 +632,34 @@ test("preserves wire firstTokenMs and records live firstToken fallback for tool-
   const liveInfo = live.events.find((event) => event.type === "message.updated")?.properties.info
   expect(liveInfo?.time).toEqual({ created: 2000, responseCompleted: 2600, firstToken: 2320 })
 })
+
+test("turn_end backfills the assistant message entry id", () => {
+  const assistant = {
+    role: "assistant",
+    timestamp: 40,
+    provider: "provider",
+    model: "model",
+    stopReason: "stop",
+    usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
+    content: [{ type: "text", text: "done" }],
+  }
+  // SAFETY: the reducer's turn_end branch reads only type, message, toolResults
+  // and entryId, all supplied by this fixture.
+  const withEntry = reducePiSessionEvent("session-1", {
+    type: "turn_end",
+    message: assistant,
+    toolResults: [],
+    entryId: "entry-answer",
+  } as PiEvent, initialPiReducerState())
+  const updated = withEntry.events.find((event) => event.type === "message.updated")
+  expect(updated?.properties.info.entryID).toBe("entry-answer")
+
+  // SAFETY: the same fixture without an entryId exercises the absent field.
+  const withoutEntry = reducePiSessionEvent("session-1", {
+    type: "turn_end",
+    message: assistant,
+    toolResults: [],
+  } as PiEvent, initialPiReducerState())
+  const plain = withoutEntry.events.find((event) => event.type === "message.updated")
+  expect(plain?.properties.info.entryID).toBeUndefined()
+})

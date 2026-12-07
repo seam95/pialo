@@ -140,3 +140,9 @@ Dictation reads that marker when it confirms a recording: a send from a
 composer the user cannot see would deliver a message with no visible cause. The
 marker also lets the composer tell "hidden by this slot" apart from "off
 screen", which a layout check cannot do in tests or inside a collapsed panel.
+
+## 聊天视口容器
+
+聊天视口的非滚动外层带 `data-chat-viewport=""`，并在 `typography.css` 中声明 `container-type: inline-size; container-name: chat-viewport`。它不挂在 `.chat-scroll` 滚动元素上，避免影响 `LegendList` 的吸顶与滚动测量。
+
+宽可视化用 `@container chat-viewport (min-width: 52rem)` 判断能否外扩；根节点已有 `data-chat-width="wider"`/`"full"` 时不重复外扩。`/btw`、子代理侧栏和手机因为容器窄于阈值而保持列宽。当前活跃会话出现宽画布时，内联帧在 `[data-chat-viewport]` 上累计 `data-has-wide-viz`，CSS 将 `tr-prompt-navigator` 退到视口外缘；`<React.Activity>` 隐藏旧会话时计数随 effect cleanup 清零。
