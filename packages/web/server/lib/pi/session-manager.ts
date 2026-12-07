@@ -77,7 +77,8 @@ export interface PiSessionManagerDependencies {
   extensions: ExtensionsHost;
   visualizations: VisualizationLifecyclePort;
   toolResponses: ToolResponseRegistry;
-  webUiRuntime: WebUiRuntime; titles: SessionTitleController;
+  webUiRuntime: WebUiRuntime;
+  titles: SessionTitleController;
   subagentImageFallback?: { find: (parentSessionId: string, hash: string) => import('./image-store.js').ImageBlock | null };
   publishEvent: (payload: SessionEventPayload) => void;
   publishState: (record: SessionStateRecord) => void;
