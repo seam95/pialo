@@ -17,7 +17,7 @@ import { hasErrorCode } from '../shared/guards.js';
 const STATE_FILE_VERSION = 1;
 const STATE_KEY = /^[^:]+:\d+$/;
 
-export type VisualizationStateErrorCode = 'invalid' | 'forbidden';
+export type VisualizationStateErrorCode = 'invalid' | 'forbidden' | 'io';
 
 export class VisualizationStateError extends Error {
   readonly code: VisualizationStateErrorCode;
@@ -150,8 +150,7 @@ export const createVisualizationStateStore = (options: VisualizationStateStoreOp
       raw = await fs.promises.readFile(stateFile(sessionId), 'utf8');
     } catch (error) {
       if (hasErrorCode(error) && error.code === 'ENOENT') return emptyFile();
-      log.warn(`could not read the widget state of ${sessionId}`, error instanceof Error ? error : undefined);
-      return emptyFile();
+      throw new VisualizationStateError('io', `could not read the widget state of ${sessionId}`);
     }
     let parsed: unknown;
     try {

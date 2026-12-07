@@ -230,6 +230,13 @@ describe('visualization state store', () => {
     expect(await store.listStates('ses-empty')).toEqual([]);
   });
 
+  test('a failed read fails the request instead of reading as empty', async () => {
+    const store = createStore();
+    await fs.mkdir(stateFileOf(sessionId), { recursive: true });
+
+    await expect(store.listStates(sessionId)).rejects.toMatchObject({ code: 'io' });
+  });
+
   test('removing a session deletes its state file and a corrupt file reads as empty', async () => {
     const store = createStore();
     await setState(store, 'entry-1', 0, { filter: 'errors' });

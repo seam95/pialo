@@ -288,7 +288,10 @@ export function createPiHost(options: PiHostOptions): PiHost {
     captureTurnSnapshots: visualizations.captureTurnSnapshots,
     cloneSnapshotsForFork: visualizations.cloneSnapshotsForFork,
     cloneStatesForFork: visualizationStates.cloneStatesForFork,
-    removeSession: visualizations.removeSession,
+    removeSession: (sessionId) => Promise.all([
+      visualizations.removeSession(sessionId),
+      visualizationStates.removeSession(sessionId),
+    ]).then(() => undefined),
   };
 
   const stateStore = createSessionStateStore({
