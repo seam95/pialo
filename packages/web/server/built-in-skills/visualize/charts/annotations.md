@@ -25,7 +25,7 @@ Reference lines, bands and annotations add context to a cartesian chart. They ma
 
 ## Annotations
 
-`annotations` places a labelled point at an `x`/`y` coordinate. Both values are optional, but a point without a `y` sits on the category axis:
+`annotations` places a labelled point at an `x`/`y` coordinate. At least one of `x` or `y` is required, and a point without a `y` sits on the category axis. A point that gives only `y` is accepted but not drawn:
 
 `"annotations":[{"x":"Mar","y":230,"label":"deploy"}]`
 

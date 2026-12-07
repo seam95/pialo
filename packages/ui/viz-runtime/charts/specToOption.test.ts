@@ -3,7 +3,7 @@ import type { EChartsCoreOption } from "echarts/core";
 import { expandChartRows } from "@pialo/contracts";
 import type { ChartRow, SingleChartConfig, StandardChartType, ValueFormat, WireJson } from "@pialo/contracts";
 
-import { buildEChartsOption, formatValue, tooltipRowFor, tooltipRowText, tooltipTextFor } from "./specToOption";
+import { buildEChartsOption, formatValue, tooltipRowFor, tooltipRowText, tooltipTextFor, tooltipTextForParams } from "./specToOption";
 import type { ResolvedChartPalette } from "./themeAdapter";
 
 const palette: ResolvedChartPalette = {
@@ -176,6 +176,32 @@ describe("buildEChartsOption", () => {
     expect(tooltipTextFor(config, rows, { data: { rawIndex: 2 }, value: 3 })).toContain("3");
   });
 
+  test("a sparse grouped chart shows the hovered category's own row", () => {
+    const config: SingleChartConfig = {
+      type: "bar",
+      x: "x",
+      y: "n",
+      series: "series",
+      data: {
+        rows: [
+          { x: "A", series: "W1", n: 3 },
+          { x: "A", series: "W2", n: 5 },
+          { x: "B", series: "W2", n: 7 },
+        ],
+      },
+    };
+    const rows = expandChartRows(config.data);
+    const text = tooltipTextForParams(config, rows, [
+      { dataIndex: 1, name: "B", value: null, data: null },
+      { dataIndex: 1, name: "B", value: 7, data: { value: 7, rawIndex: 2 } },
+    ]);
+    expect(text).toContain("B");
+    expect(text).toContain("7");
+    expect(text).not.toContain("A");
+    expect(text).not.toContain("5");
+    expect(tooltipTextFor(config, rows, { dataIndex: 1, name: "B", value: null })).not.toContain("A");
+  });
+
   test("sorted pie and ranking tooltips use the raw row", () => {
     const pie: SingleChartConfig = {
       type: "pie",
@@ -225,6 +251,31 @@ describe("buildEChartsOption", () => {
     const sankeyText = tooltipTextFor(sankey, sankeyRows, { data: { source: "a", target: "b", value: 2 } });
     expect(sankeyText).toContain("to");
     expect(sankeyText).toContain("b");
+
+    const nodeText = tooltipTextFor(sankey, sankeyRows, { dataType: "node", name: "b", data: { name: "b" } });
+    expect(nodeText).toContain("b");
+    expect(nodeText).toContain("total");
+    expect(nodeText).toContain("2");
+  });
+
+  test("the heatmap tooltip follows the hovered cell", () => {
+    const tooltip = jsonOf(buildEChartsOption(chartFor("heatmap"), palette)).tooltip;
+    if (!isJsonObject(tooltip)) throw new Error("expected a tooltip object");
+    expect(tooltip.trigger).toBe("item");
+  });
+
+  test("scatter draws reference lines, bands and annotations", () => {
+    const option = buildEChartsOption({
+      ...chartFor("scatter"),
+      referenceLines: [{ axis: "y", value: 4 }],
+      referenceBands: [{ axis: "x", from: 1, to: 2 }],
+      annotations: [{ x: 2, y: 6, label: "spike" }],
+    }, palette);
+    const first = seriesOf(option)[0];
+    if (!first) throw new Error("expected a series");
+    expect(first.markLine).toBeDefined();
+    expect(first.markArea).toBeDefined();
+    expect(first.markPoint).toBeDefined();
   });
 
   test("a var() color is resolved before ECharts sees it", () => {
@@ -262,10 +313,10 @@ describe("buildEChartsOption", () => {
     expect(formatted).toContain("1");
   });
 
-  test("a grouped scatter tooltip resolves the hovered series row", () => {
+  test("a scatter tooltip uses the raw row index", () => {
     const config = chartFor("scatter");
     const rows = expandChartRows(config.data);
-    expect(tooltipRowFor(config, rows, { dataIndex: 0, seriesName: "sql", value: [2, 6] })).toMatchObject({ kind: "sql", size: 2, ms: 6 });
+    expect(tooltipRowFor(config, rows, { dataIndex: 0, data: { rawIndex: 2 } })).toMatchObject({ kind: "sql", size: 2, ms: 6 });
   });
 
   test("reference lines, bands and annotations map to markLine, markArea and markPoint", () => {

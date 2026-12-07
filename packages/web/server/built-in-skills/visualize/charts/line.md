@@ -24,7 +24,6 @@ Line charts show a value over ordered categories or time. Bind `x` to the catego
 
 ## Edges
 
-- Keep one row per `x` value; with a `series` column, each group may have at most one row per `x`.
-- With `series`, keep one row per `x` per group; the renderer aligns groups on a shared category list.
+- With `series`, keep one row per `x` per group; the renderer aligns groups on a shared category list. Without `series`, keep one row per `x` value.
 - A category value may not be `null`; use an empty string only when the category is genuinely unnamed.
 - Keep the number of series small enough for the legend; above about eight lines, split the view.

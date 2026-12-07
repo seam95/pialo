@@ -112,6 +112,20 @@ describe("mountChart", () => {
     expect(views.length).toBe(0);
   });
 
+  test("an error is reported again after the config is cleared", async () => {
+    const element = mountChart(document.body, { type: "line" }, factory);
+    await nextTask();
+    const events: string[] = [];
+    element.addEventListener("viz-error", (event) => { events.push(event.type); });
+
+    element.config = null;
+    await nextTask();
+    element.config = { type: "line" };
+    await nextTask();
+
+    expect(events).toEqual(["viz-error"]);
+  });
+
   test("a var() color resolves against the host element", async () => {
     const colored: SingleChartConfig = { ...line(), colors: ["var(--viz-series-1)"] };
     const element = mountChart(document.body, colored, factory);

@@ -16,8 +16,8 @@ import type { ResolvedChartPalette } from "./themeAdapter.js";
 
 export interface ChartTooltipParam {
   dataIndex?: number;
+  dataType?: string;
   name?: string;
-  seriesName?: string;
   value?: WireJson;
   data?: WireJson;
 }
@@ -36,20 +36,7 @@ export const tooltipRowFor = (
 ): ChartRow | undefined => {
   const rawIndex = rawIndexOf(param);
   if (rawIndex !== undefined) return rows[rawIndex];
-  if (config.type === "scatter") {
-    if (!Array.isArray(param.value)) return undefined;
-    const xValue = param.value[0];
-    const yValue = param.value[1];
-    if (!isNumberValue(xValue) || !isNumberValue(yValue)) return undefined;
-    const xName = config.x ?? "";
-    const yName = config.y === undefined || Array.isArray(config.y) ? "" : config.y;
-    const seriesName = config.series;
-    return rows.find((row) => (
-      numberOrNull(row[xName]) === xValue
-      && numberOrNull(row[yName]) === yValue
-      && (seriesName === undefined || labelOf(row[seriesName]) === param.seriesName)
-    ));
-  }
+  if (config.series !== undefined) return undefined;
   if (param.dataIndex !== undefined) return rows[param.dataIndex];
   const labelName = config.label ?? config.x ?? "";
   return rows.find((row) => labelOf(row[labelName]) === param.name);
@@ -104,6 +91,20 @@ const numericValueOf = (param: ChartTooltipParam): number | null => {
 };
 
 const escapeHtml = (value: string): string => value.replace(/[&<>"']/g, (character) => HTML_ENTITIES.get(character) ?? character);
+
+const sankeyNodeTotal = (config: SingleChartConfig, rows: readonly ChartRow[], name: string): number => {
+  const sourceName = config.source ?? "";
+  const targetName = config.target ?? "";
+  const valueName = config.value ?? "";
+  let inbound = 0;
+  let outbound = 0;
+  for (const row of rows) {
+    const value = numberOrNull(row[valueName]) ?? 0;
+    if (labelOf(row[targetName]) === name) inbound += value;
+    if (labelOf(row[sourceName]) === name) outbound += value;
+  }
+  return Math.max(inbound, outbound);
+};
 
 const uniqueLabels = (values: readonly string[]): string[] => [...new Set(values)];
 
@@ -229,6 +230,13 @@ export function tooltipTextFor(
     }
     case "sankey": {
       const data = isJsonObject(param.data) ? param.data : undefined;
+      const nodeName = wireLabel(data?.name) || (param.name ?? "");
+      if (param.dataType === "node") {
+        return [
+          `<b>${escapeHtml(nodeName)}</b>`,
+          `total: ${formatValue(sankeyNodeTotal(config, rows, nodeName), config.valueFormat)}`,
+        ].join("<br/>");
+      }
       if (data === undefined) return escapeHtml(param.name ?? "");
       return [
         `<b>${escapeHtml(wireLabel(data.source))} → ${escapeHtml(wireLabel(data.target))}</b>`,
@@ -242,6 +250,15 @@ export function tooltipTextFor(
       return row === undefined ? escapeHtml(param.name ?? "") : tooltipRowText(row, config, config.valueFormat);
     }
   }
+}
+
+export function tooltipTextForParams(
+  config: SingleChartConfig,
+  rows: readonly ChartRow[],
+  params: readonly ChartTooltipParam[],
+): string {
+  const target = params.find((param) => rawIndexOf(param) !== undefined) ?? params[0];
+  return target === undefined ? "" : tooltipTextFor(config, rows, target);
 }
 
 const paletteOf = (config: SingleChartConfig, palette: ResolvedChartPalette): string[] => {
@@ -514,7 +531,7 @@ const histogramOption = (config: SingleChartConfig, rows: readonly ChartRow[], p
   return {
     xAxis: categoryAxis(labels, palette),
     yAxis: valueAxis(palette),
-    series: [barSeries("count", counts.map((value, rawIndex) => ({ value, rawIndex })), colorAt(colors, 0), undefined)],
+    series: [barSeries("count", counts, colorAt(colors, 0), undefined)],
   };
 };
 
@@ -602,6 +619,7 @@ const heatmapOption = (config: SingleChartConfig, rows: readonly ChartRow[], pal
 
 const scatterOption = (config: SingleChartConfig, rows: readonly ChartRow[], palette: ResolvedChartPalette) => {
   const colors = paletteOf(config, palette);
+  const marks = buildMarks(config, palette);
   const xName = config.x ?? "";
   const yName = config.y === undefined || Array.isArray(config.y) ? "" : config.y;
   const groupName = config.series;
@@ -628,7 +646,7 @@ const scatterOption = (config: SingleChartConfig, rows: readonly ChartRow[], pal
   return {
     xAxis: valueAxis(palette, config.valueFormat),
     yAxis: valueAxis(palette, config.valueFormat),
-    series,
+    series: marks === null ? series : series.map((entry, index) => index === 0 ? { ...entry, ...marks } : entry),
   };
 };
 
@@ -647,7 +665,7 @@ const boxPlotOption = (config: SingleChartConfig, rows: readonly ChartRow[], pal
     const end = sorted[upper] ?? start;
     return start + (end - start) * weight;
   };
-  const data = groups.map((group, rawIndex) => {
+  const data = groups.map((group) => {
     const values = rows
       .filter((row) => labelOf(row[xName]) === group)
       .map((row) => numberOrNull(row[valueName]))
@@ -661,7 +679,6 @@ const boxPlotOption = (config: SingleChartConfig, rows: readonly ChartRow[], pal
         quantile(values, 0.75),
         values[values.length - 1] ?? 0,
       ],
-      rawIndex,
       name: group,
     };
   });
@@ -720,17 +737,15 @@ export function buildEChartsOption(config: SingleChartConfig, palette: ResolvedC
     },
   };
   const tooltip = {
-    trigger: config.type === "pie" || config.type === "funnel" || config.type === "sankey" ? "item" : "axis",
+    trigger: config.type === "pie" || config.type === "funnel" || config.type === "sankey" || config.type === "heatmap" ? "item" : "axis",
     confine: true,
     backgroundColor: palette.card,
     borderColor: palette.border,
     textStyle: { color: palette.foreground, fontSize: 11 },
     axisPointer: { type: "line", lineStyle: { color: palette.border } },
-    formatter: (params: TooltipParams | TooltipParams[]): string => {
-      const first = Array.isArray(params) ? params[0] : params;
-      if (first === undefined) return "";
-      return tooltipTextFor(config, rows, first);
-    },
+    formatter: (params: TooltipParams | TooltipParams[]): string => (
+      tooltipTextForParams(config, rows, Array.isArray(params) ? params : [params])
+    ),
   };
   const option: EChartsCoreOption = {
     animation: !palette.reducedMotion,

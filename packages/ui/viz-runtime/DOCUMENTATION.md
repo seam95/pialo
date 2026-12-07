@@ -26,7 +26,7 @@
 - **非法图表配置在元素内降级。** `<viz-chart>` 用 `validateChartConfig` 校验输入，失败时渲染 `[role="alert"]` 并派发 `viz-error` 事件，绝不向页面抛出未捕获异常；同一份错误只派发一次，主题重绘不会重复派发。
 - **会重排的 series 用 rawIndex 回查原始行。** 饼图排序、ranking 排序、heatmap 跳过 `null`、分组图按类目合并后，`dataIndex` 不再等于原始行下标；这些数据项带 `rawIndex`，tooltip 用它取行。直方图、箱线图、热力图与桑基图直接读参数自身的计数/五数/坐标/链路值。
 - **`var()` 颜色在交给 ECharts 前解析。** zrender 的 SVG `fill` 与 Canvas `fillStyle` 都不解析 CSS 变量；`ResolvedChartPalette.resolveColor` 用宿主元素的计算样式把 `var(--token)` 变成具体颜色，主题变化时重新解析。
-- **分组散点的 tooltip 按 x/y/series 定位行。** ECharts 的 `dataIndex` 在按 `series` 分组后是组内索引，直接用它取原始行会显示另一组的值；`tooltipRowFor` 优先用参数里的 x/y 坐标与 `seriesName` 匹配原始行，匹配不到才退回索引。
+- **散点数据项也带 `rawIndex`。** ECharts 的 `dataIndex` 在按 `series` 分组后是组内索引，两个散点又可能落在相同坐标上；每个散点数据项携带 `rawIndex`，tooltip 与其它分组图一样用它回查原始行，而不是按坐标猜行。
 - **`viz-error` 的 detail 固定为 `{ message, errors }`。** 图表与四个微件都用同一形状；`errors` 是逐条消息，`message` 是给宿主日志用的合并文本。成功渲染后错误签名重置，同一错误在修复后再次出现会重新派发。
 - **`null` 是缺口。** 折线、面积与散点的 `null` 保持为空点，`connectNulls` 固定为 `false`；零值仍然是 `0`。
 - **单图与对比图的高度来源不同。** 单图使用配置的 `height`（校验层已限制在 120 到 800），对比图的子图填满外层网格；窄屏下网格回落为单列。

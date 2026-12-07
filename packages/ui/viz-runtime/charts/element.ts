@@ -85,6 +85,7 @@ export class VisualizeChartElement extends HTMLElement {
     this.#config = value;
     this.#cleared = value === null;
     if (value === null) {
+      this.#errorSignature = "";
       this.#clearContent();
       this.removeAttribute("role");
       this.removeAttribute("aria-label");
