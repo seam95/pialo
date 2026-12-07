@@ -9,7 +9,7 @@ A visualization is one HTML fragment file plus one reference block in the reply.
 
 ## Steps
 
-1. **Pick the output.** A chart or dashboard for numbers, a technical illustration for structure and flow, a prototype for UI, a simulation when the user should change inputs. Read the matching guide before drawing: `technical-illustrations.md`, `mockups.md`, `maps.md`.
+1. **Pick the output.** A standard chart for numbers, a developer widget for profiles, requests, stacks or schedules, a technical illustration for structure and flow, a prototype for UI, a simulation when the user should change inputs. Read the matching guide before drawing: `charts/instructions.md`, `widgets/flamechart.md`, `technical-illustrations.md`, `mockups.md`, `maps.md`.
 
 2. **Write one fragment** into this session's directory, for example `latency.html`. Use the normal file tools; on a later turn edit that file instead of writing it again. The directory is flat and never changes for the session.
 
@@ -25,7 +25,11 @@ A visualization is one HTML fragment file plus one reference block in the reply.
    ```bash
    node <skill-dir>/scripts/check-viz.mjs --check <session-dir>/latency.html
    ```
-   Fix every error and run it again. It catches a document wrapper, the size limit, unparsable scripts, `fetch` and symlinks. It does not judge the design; check that yourself against step 8.
+   Fix every error and run it again. For a chart whose config comes from an external state file, pass it too:
+   ```bash
+   node <skill-dir>/scripts/check-viz.mjs --check <session-dir>/latency.html --chart-state <session-dir>/chart-state.json
+   ```
+   The check rejects a document wrapper, the size limit, unparsable scripts, `fetch`, symlinks, malformed chart payloads and unknown `@pialo/viz/*` imports. It does not judge the design; check that yourself against step 8.
 
 8. **Check the view before replying:** the fragment renders with no console errors, nothing overflows horizontally at 360 px wide, every interaction works with the keyboard, and the numbers match the data you were given.
 
@@ -38,6 +42,106 @@ A visualization is one HTML fragment file plus one reference block in the reply.
    ````
 
    `path` is absolute. `title` is optional and becomes the frame header. `mode` is `"regular"` (default) or `"wide"`, which widens the frame on desktop for timelines, dashboards and side-by-side comparisons; mobile and the `/btw` panel keep the column width.
+
+## Standard charts
+
+Import `@pialo/viz/charts` once and put one JSON config inside each `<viz-chart>`:
+
+```html
+<viz-chart>
+  <script type="application/json" data-viz-chart>{"type":"bar","x":"route","y":"p99","data":{"columns":["route","p99"],"rows":[["/a",120],["/b",80]]}}</script>
+</viz-chart>
+<script type="module">
+  import '@pialo/viz/charts';
+</script>
+```
+
+Read `charts/instructions.md` first: it covers the config shape, the 13 families and the limits. Then read only the family you use:
+
+| Family | Guide | Family | Guide |
+| --- | --- | --- | --- |
+| Line | `charts/line.md` | Waterfall | `charts/waterfall.md` |
+| Area | `charts/area.md` | Heatmap | `charts/heatmap.md` |
+| Bar | `charts/bar.md` | Scatter | `charts/scatter.md` |
+| Pie | `charts/pie.md` | Funnel | `charts/funnel.md` |
+| Histogram | `charts/histogram.md` | Box plot | `charts/box-plot.md` |
+| Sparkline | `charts/sparkline.md` | Ranking | `charts/ranking.md` |
+| Sankey | `charts/sankey.md` | | |
+
+Shared references, read only when the view needs them:
+
+- `charts/cartesian-inputs.md`: object rows versus `columns + rows`, `null` gaps, grouping, limits.
+- `charts/controls.md`: height, colors, `valueFormat`, `tooltipFields`, stacking, sorting.
+- `charts/annotations.md`: reference lines and bands, annotations, uncertainty.
+- `charts/composition.md`: two or three charts side by side.
+
+Chart rules:
+
+- One chart per JSON script; two charts mean two `<viz-chart>` elements.
+- At most 2,000 rows per chart and one `null` gap convention: `null` is missing, `0` is measured zero.
+- Validate the config: run the check command; it reports the exact field such as `config.data.rows[1]` or `config.y[0]`.
+
+## Developer widgets
+
+Import the widget module, then set its properties from a module script. The element registers itself and upgrades in place.
+
+### Flame chart
+
+```html
+<viz-flame-chart id="flame" style="height:420px"></viz-flame-chart>
+<script type="module">
+  import '@pialo/viz/widgets/flame-chart';
+  const chart = document.querySelector('#flame');
+  chart.frames = [{ id: 'main', name: 'main' }, { id: 'parse', name: 'parse' }];
+  chart.samples = [{ stack: ['main', 'parse'], durationMs: 12 }, { stack: [], durationMs: 4 }];
+</script>
+```
+
+Read `widgets/flamechart.md`. Limits: 20,000 frames, 20,000 samples, 128 frames per stack, 100,000 stack entries. `viewState` restores zoom, search and selection; `viz-state-change` and `viz-error` are the events.
+
+### Request waterfall
+
+```html
+<viz-waterfall id="waterfall" style="height:360px"></viz-waterfall>
+<script type="module">
+  import '@pialo/viz/widgets/waterfall';
+  const waterfall = document.querySelector('#waterfall');
+  waterfall.spans = [{ id: 'doc', name: 'document', type: 'document', startMs: 0, durationMs: 120 }];
+</script>
+```
+
+Read `widgets/waterfall.md`. Set `phases` for DNS/TLS/TTFB/Download segments and `parentId` for the critical path.
+
+### Stack trace
+
+```html
+<viz-stack-trace id="trace"></viz-stack-trace>
+<script type="module">
+  import '@pialo/viz/widgets/stack-trace';
+  const trace = document.querySelector('#trace');
+  trace.error = { name: 'TypeError', message: 'Cannot read properties of undefined' };
+  trace.frames = [{ name: 'render', file: '/app/src/render.ts', line: 42 }];
+</script>
+```
+
+Read `widgets/stacktrace.md`. Consecutive `vendor: true` frames collapse by default; provide `context.lines` to make a frame expandable.
+
+### Calendar
+
+```html
+<viz-calendar id="calendar" style="height:420px"></viz-calendar>
+<script type="module">
+  import '@pialo/viz/widgets/calendar';
+  const calendar = document.querySelector('#calendar');
+  calendar.date = '2026-03-10';
+  calendar.view = 'week';
+  calendar.events = [{ id: 'standup', title: 'Standup', start: '2026-03-10T09:00:00', end: '2026-03-10T09:30:00' }];
+</script>
+```
+
+Read `widgets/calendar.md`. `view` is `day`, `week` or `month`; arrow keys move the focused date and dispatch `viz-state-change`.
+
+Only the modules `@pialo/viz/charts`, `@pialo/viz/widgets/flame-chart`, `@pialo/viz/widgets/waterfall`, `@pialo/viz/widgets/stack-trace` and `@pialo/viz/widgets/calendar` exist. An unknown module fails the check.
 
 ## Rules
 
@@ -54,4 +158,4 @@ A visualization is one HTML fragment file plus one reference block in the reply.
 node <skill-dir>/scripts/check-viz.mjs --export <session-dir>/latency.html <session-dir>/latency.standalone.html
 ```
 
-The exported file is a standalone document with the shell stylesheet, the Tailwind runtime, the shell runtime and the host bridge inlined, for a user who wants to keep the view outside Pialo. Offer it only when asked.
+The exported file is a standalone document with the shell stylesheet, the Tailwind runtime, the shell runtime, the host bridge and the `@pialo/viz/*` modules the fragment imports inlined as `data:` URLs. It works without the service and without a network. Offer it only when asked.

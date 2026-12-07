@@ -1,0 +1,26 @@
+# Waterfall
+
+A waterfall shows how sequential steps add up to a running total. Use it for cost breakdowns, cache gains or a request budget.
+
+## Bindings
+
+- `x`: step name column.
+- `value`: numeric delta column.
+- `kind`: optional column with `"delta"` or `"total"`. A `total` row resets the running value; `delta` rows add to it. A missing `kind` column treats every row as a delta.
+
+```html
+<div class="tr-box p-4">
+  <viz-chart>
+    <script type="application/json" data-viz-chart>{"type":"waterfall","title":"Latency budget","x":"step","value":"delta","kind":"kind","valueFormat":{"style":"duration","unit":"ms"},"data":{"columns":["step","delta","kind"],"rows":[["start",120,"total"],["cache",-25,"delta"],["database",80,"delta"],["render",15,"delta"]]}}</script>
+  </viz-chart>
+</div>
+<script type="module">
+  import '@pialo/viz/charts';
+</script>
+```
+
+## Edges
+
+- A delta may be negative; the bar is drawn below the running value and colored as a decrease.
+- The final row may be a `total` to show the resulting number, or a delta that leaves the running value implicit.
+- `null` deltas are refused: a step with no contribution is omitted, not treated as zero.

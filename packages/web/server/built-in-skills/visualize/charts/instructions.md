@@ -1,0 +1,55 @@
+# Standard charts
+
+Use `@pialo/viz/charts` when the answer is a standard chart. The module renders through a `<viz-chart>` element and accepts a JSON config; it never loads a chart library at runtime beyond the versioned asset the host already provides.
+
+## Shape
+
+One chart is one JSON object inside a JSON script. The element reads the script and validates it before drawing:
+
+```html
+<div class="tr-box p-4">
+  <viz-chart>
+    <script type="application/json" data-viz-chart>{"type":"line","x":"month","y":"p50","data":{"columns":["month","p50"],"rows":[["Jan",120],["Feb",140],["Mar",null],["Apr",160]]}}</script>
+  </viz-chart>
+</div>
+<script type="module">
+  import '@pialo/viz/charts';
+</script>
+```
+
+The `type` field selects the family; `data` holds the rows; the family's binding names (`x`, `y`, `label`, `value`, `source`, `target`) point at columns in `data`. Every binding must exist in the columns or the element shows an inline error and dispatches `viz-error`.
+
+## Families
+
+| `type` | Use for | Required bindings |
+| --- | --- | --- |
+| `line` | Change over ordered categories or time | `x`, `y` |
+| `area` | Volume over time, stacked composition | `x`, `y` |
+| `bar` | Comparison across categories | `x`, `y` |
+| `pie` | Parts of one whole | `label`, `value` |
+| `histogram` | Distribution of one numeric column | `value` |
+| `waterfall` | Contribution of steps to a total | `x`, `value` |
+| `heatmap` | Two categories plus intensity | `x`, `y`, `value` |
+| `scatter` | Correlation between two numbers | `x`, `y` |
+| `funnel` | Stage-to-stage drop-off | `label`, `value` |
+| `box-plot` | Distribution per group | `x`, `value` |
+| `sparkline` | A tiny trend beside prose | `x`, `y` |
+| `ranking` | Sorted top-N with labels | `label`, `value` |
+| `sankey` | Flow between nodes | `source`, `target`, `value` |
+
+Read the family guide before writing its config: `line.md`, `area.md`, `bar.md`, `pie.md`, `histogram.md`, `waterfall.md`, `heatmap.md`, `scatter.md`, `funnel.md`, `box-plot.md`, `sparkline.md`, `ranking.md`, `sankey.md`.
+
+## Shared references
+
+- `cartesian-inputs.md`: object rows versus `columns + rows`, `null` gaps, grouping, limits.
+- `controls.md`: height, colors, `valueFormat`, `tooltipFields`, stacking, sorting.
+- `annotations.md`: reference lines and bands, annotations, uncertainty.
+- `composition.md`: two or three charts side by side.
+
+## Rules
+
+- **One chart per JSON script.** Two charts mean two `<viz-chart>` elements.
+- **At most 2,000 rows per chart.** The fragment limit is 1 MB; aggregate before writing.
+- **`null` is a gap, `0` is a measurement.** Never replace a missing observation with `0`.
+- **Colors come from the theme.** Defaults use `--viz-series-1..6`; only pass `colors` when the data carries its own stable mapping.
+- **Validate after writing.** Run the check command from `SKILL.md`; it parses every `data-viz-chart` payload and reports the exact field.
