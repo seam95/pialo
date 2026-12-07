@@ -1,6 +1,6 @@
 import type { InlineExtension } from '@earendil-works/pi-coding-agent';
 
-import type { SessionSummary, WireJson } from '@pialo/contracts';
+import type { SessionSummary, SessionWaitsSnapshot, WireJson } from '@pialo/contracts';
 
 import { createSessionManagementOps, type SessionManagementOpsDependencies } from './session-management-ops.js';
 import { createSessionWaitsRoutes } from './session-waits-routes.js';
@@ -24,6 +24,7 @@ export interface SessionWaitsHostDependencies {
   isArchived: (sessionId: string) => Promise<boolean>;
   isBusy: (sessionId: string) => boolean;
   isEnabled: () => Promise<boolean>;
+  publish?: ((snapshot: SessionWaitsSnapshot) => void) | undefined;
   now?: (() => number) | undefined;
 }
 
@@ -98,6 +99,7 @@ export function createSessionWaitsHost(dependencies: SessionWaitsHostDependencie
     isArchived: dependencies.isArchived,
     isBusy: dependencies.isBusy,
     isEnabled: dependencies.isEnabled,
+    publish: dependencies.publish,
     now: dependencies.now,
   });
 
@@ -113,6 +115,7 @@ export function createSessionWaitsHost(dependencies: SessionWaitsHostDependencie
     routes: createSessionWaitsRoutes({
       listWaits: async (sessionId) => runtime.listWaits(sessionId),
       stopWait: async (sessionId, waitId) => runtime.stopWait(sessionId, waitId),
+      publish: dependencies.publish,
     }),
     extension: (sessionId, directory) => (
       // SAFETY: the inline extension shape is the host's registration contract for Pi.
@@ -148,11 +151,12 @@ export interface PiSessionWaitsAttachDependencies {
   sessionManager: () => import('./session-manager.js').PiSessionManager;
   isSessionRemoved: (sessionId: string) => boolean;
   isEnabled: () => Promise<boolean>;
+  publish?: ((snapshot: SessionWaitsSnapshot) => void) | undefined;
 }
 
 export function attachSessionWaitsHost(dependencies: PiSessionWaitsAttachDependencies): SessionWaitsHost {
   const sessionManager = dependencies.sessionManager();
-  return createSessionWaitsHost({
+  const host = createSessionWaitsHost({
     dataDir: dependencies.dataDir,
     budget: dependencies.budget,
     ensureAttached: (sessionId, directory) => sessionManager.ensureAttached(sessionId, directory),
@@ -175,7 +179,10 @@ export function attachSessionWaitsHost(dependencies: PiSessionWaitsAttachDepende
     isArchived: async (sessionId) => (await sessionManager.list({})).sessions.some((session) => session.sessionId === sessionId && session.archivedAt !== undefined),
     isBusy: (sessionId) => sessionManager.sessionEntry(sessionId)?.session.isStreaming === true,
     isEnabled: dependencies.isEnabled,
+    publish: dependencies.publish,
   });
+  void host.start();
+  return host;
 }
 
 export interface TranscriptPageInput {

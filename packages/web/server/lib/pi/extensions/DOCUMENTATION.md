@@ -6,6 +6,7 @@
 |---|---|
 | `schedule.ts` | `pialo_schedule` 工具：列出、创建、更新、删除和运行项目定时任务，按 `agentScheduleToolEnabled` 门控。 |
 | `tool-setting-gate.ts` | 按设置开关撤下和恢复一个扩展的工具。定时任务、后台命令和会话 Todo 扩展共用。 |
+| `waits.ts` | `session_wait` 单工具扩展：`action: start / list / stop` 的判别联合参数校验（timer `{ minutes }`、script `{ code, minutes, hours? }`），入口与 `before_agent_start` 双重读设置开关（关闭即撤下工具）；`list` 返回等待清单与暂停原因，唤醒到期时宿主投递 `<pialo-wait>` 信封。 |
 | `todos.ts` | 会话 Todo 扩展：注册 `TodoWrite`，按 `agentTodosToolEnabled` 门控，在 10 轮未调用时提醒，在压缩后保留活跃待办，并在分支切换时同步列表。工具与存储见 `../todos/DOCUMENTATION.md`。 |
 | `reply-command.ts` | 常驻隐藏扩展：每个回合把可运行 ```` ```bash ```` 代码块的约定写进 `pialo-reply-command` 提示词 section，不受任何开关门控。 |
 | `delegation.ts` | 角色限制工厂：角色工具上限（回合开始时收窄激活集，在 `tool_call` 拒绝超限调用）与隐藏任务的 `max_turns`。 |

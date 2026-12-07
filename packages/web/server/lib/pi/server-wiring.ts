@@ -445,8 +445,8 @@ export function createPiHost(options: PiHostOptions): PiHost {
   const sessionWaits = attachSessionWaitsHost({
     dataDir: options.dataDir, budget: sessionWakeBudget, sessionManager: () => sessionManager, isSessionRemoved,
     isEnabled: async () => trust.isSubsessionsEnabled() && await (options.isSubsessionWaitsEnabled?.() ?? true),
+    publish: (snapshot) => ws?.pushChannel(WS_CHANNELS.sessionWaitsChanged, snapshot),
   });
-  void sessionWaits.start();
   const todos = createTodosHost({ lifecycle, sessionDisk: disk, publish: (channel: WsChannel, data: WsPushData) => ws?.pushChannel(channel, data), isToolEnabled: options.isTodosToolEnabled });
   const extensions = createExtensionsHost({
     toolResponses,
@@ -736,7 +736,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
     resourcesRoutes: createResourcesRoutes({ subagents, subsessions, background }),
     sessionWaitsRoutes: sessionWaits.routes,
     subsessionsRoutes: createSubsessionsRoutes({
-      ...subsessionRouteDependencies(subsessions),
+      ...subsessionRouteDependencies(subsessions, (id) => sessionWaits.runtime.onWakeResumed(id)),
       startProposal: async (input) => subsessions.startProposal(input),
       dismissProposal: async (input) => { await subsessions.dismissProposal(input); },
     }),

@@ -1,5 +1,6 @@
 import type { I18nKey } from './en';
 import { settingsDict } from './pt-BR.settings';
+import { sessionWaitsI18n } from './session-waits.i18n';
 import { capabilitySettingsI18n } from './capability-settings.i18n';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
 import { referencePickerI18n } from './reference-picker.i18n';
@@ -130,6 +131,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.projectAction.active': 'Ação do projeto em execução',
   ...settingsDict,
   ...capabilitySettingsI18n['pt-BR'],
+  ...sessionWaitsI18n['pt-BR'],
   ...selectionApprovalI18n['pt-BR'],
   'gitView.context.configure': 'Configurar repositório',
   'gitView.context.description': 'Remotos que a identidade do repositório não alcança e acesso para submódulos e Git LFS. As identidades ficam nas configurações do Git.',

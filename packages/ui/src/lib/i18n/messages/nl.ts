@@ -1,4 +1,5 @@
 import { settingsDict } from './nl.settings';
+import { sessionWaitsI18n } from './session-waits.i18n';
 import { capabilitySettingsI18n } from './capability-settings.i18n';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
 import { referencePickerI18n } from './reference-picker.i18n';
@@ -191,6 +192,7 @@ export const dict = {
   ...settingsDict,
   ...capabilitySettingsI18n['nl'],
   ...selectionApprovalI18n.nl,
+  ...sessionWaitsI18n.nl,
   ...linearIssuePickerI18n.nl,
   ...referencePickerI18n.nl,
   ...repositoryDiscussionsI18n.nl,

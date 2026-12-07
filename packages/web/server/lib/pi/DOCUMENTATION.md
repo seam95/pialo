@@ -82,6 +82,12 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 | `subsession-handback.ts` | 跨会话通信的纯格式化：默认最近 40 条（上限 500、支持 `before_entry_id` 严格游标翻页）、32 KiB UTF-8 页预算的 transcript 摘要（工具调用渲染为 120 字符脱敏参数预览、`toolResult` 渲染为单行状态+行数+末尾 240 字符脱敏摘要、按消息粒度裁切以保持翻页游标连续），以及会话列表、元数据快照（含运行态字段）、搜索摘录、`session_read` 与跨会话 `session_send` 的两空格非指令边框。 |
 | `subsessions-routes.ts` | `subsession.listProposals` / `startProposal` / `dismissProposal` / `listQueuedNotes` / `resumeWake` RPC：校验参数、调用子会话运行时并推送 `subsession.proposalsChanged`。 |
 | `subsession-proposals.ts` | `own_initiative` 提案存储：每个父会话一个 `<PIALO_DATA_DIR>/subsession-proposals/<id>.json`，0700/0600、拒符号链接、文件锁与原子写；单回合 3 张、队列 20 张 FIFO、7 天 TTL，`claimForStart` / `markStarted` / `dismiss` 提供 CAS 与幂等。 |
+| `session-waits-store.ts` | 会话等待持久化：`<PIALO_DATA_DIR>/session-waits/state.json`（0600、临时文件原子替换、写链串行、损坏先备份 `.corrupt-<ts>` 再重建）；全局 200 条、单会话 20 条、单条 16 KiB；API 全异步，写盘成功才提交内存，失败回滚并拒写。 |
+| `session-waits-worker.ts` | 等待脚本 worker：`worker_threads` + 桥接 RPC 20 次上限，主线程注入 `tools.now` 同步时钟；脚本体经 `(async (state, tools) => {...})` 包装运行，state 变更随结构化克隆回传。 |
+| `session-waits-sandbox.ts` | 无模型脚本沙箱：静态黑名单（`process` / `require` / `import` / `fetch` / `globalThis` / `Function` / `eval` / `__proto__` / `constructor` 链，词边界）先行拒绝，再入 null 原型 vm 上下文（禁字符串生成与 WASM）；解释返回值——非空字符串或 `{ wake }` 结束等待（文本去 `<>` 压空白截 4000），空 state 折叠为 null。 |
+| `session-waits-runtime.ts` | 会话等待运行时：单主定时器按最早 `nextCheckAt` 调度，tick 先自检设置开关（关闭即清空全部）；timer 等待到期直接投递，script 等待跑沙箱检查，唤醒经共享唤醒预算（超限转 `paused`），投递失败按 2s 指数退避至多 8 次；`subsession.resumeWake` 把 `paused` 等待拉回 `waiting` 并立即 tick；宿主重启时恢复已过期投递。 |
+| `session-waits-host.ts` | 等待宿主装配：store + 只读会话桥（list/info/read 直通 + `gitStatus` 经全局 git 端口按 wait.directory 执行）+ 运行时 + `session_wait` 扩展工厂 + WS 路由；`attachSessionWaitsHost` 从 `sessionManager` 惰性拉起，publish 把 `session.waitsChanged` 推给 UI。 |
+| `session-waits-routes.ts` | `session.listWaits` / `session.stopWait` RPC：zod 校验参数、调用运行时快照，`stopWait` 后向订阅者推送变更快照。 |
 | `subsession-messages.ts` | 子会话首条消息模板、移交正文与提案启动备注的纯格式化函数。 |
 | `session-fork-snapshot.ts` | 共享 fork 快照：按工具调用锚点截取父分支、过滤内部条目、补齐合成工具结果；可见子会话写 `pialo:subsession-fork` 边界，二次拷贝跳过该边界。 |
 | `subagent-results.ts` | 读取在线或已落盘子智能体的终态报告，返回执行是否已结算；在 `turn_end` 按父会话实例、插件代次、工具调用号和报告正文确认读取后，按执行号取消待发完成通知。 |

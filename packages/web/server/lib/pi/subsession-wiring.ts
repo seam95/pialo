@@ -16,8 +16,13 @@ export const subsessionPublishDependencies = (
 
 export const subsessionRouteDependencies = (
   subsessions: Pick<SubsessionsRuntime, 'listProposals' | 'listQueuedNotes' | 'resumeWake'>,
+  resumeSessionWaits?: ((parentSessionId: string) => Promise<void>) | undefined,
 ) => ({
   listProposals: (parentSessionId: string) => subsessions.listProposals(parentSessionId),
   listQueuedNotes: (parentSessionId: string) => subsessions.listQueuedNotes(parentSessionId),
-  resumeWake: (parentSessionId: string) => subsessions.resumeWake(parentSessionId),
+  resumeWake: async (parentSessionId: string) => {
+    const snapshot = await subsessions.resumeWake(parentSessionId);
+    await resumeSessionWaits?.(parentSessionId);
+    return snapshot;
+  },
 });

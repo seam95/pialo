@@ -44,6 +44,8 @@ export const BUILTIN_PLUGINS: readonly BuiltinPluginDefinition[] = [
       'settings.plugins.subsessions.newTaskPrompt.ask',
       'settings.plugins.subsessions.newTaskPrompt.here',
       'settings.plugins.subsessions.newTaskPrompt.newSession',
+      'settings.plugins.subsessions.waitsEnabled.title',
+      'settings.plugins.subsessions.waitsEnabled.description',
     ],
   },
   { kind: 'codemode', id: 'codemode', origin: 'pi', icon: 'code-box', tools: ['codemode'] },

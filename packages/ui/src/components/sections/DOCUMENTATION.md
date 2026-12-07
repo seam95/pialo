@@ -215,7 +215,7 @@ The workbench does not own the trust controls.
 - 目录的 `installFailures` 和扩展加载错误出现在列表上方的 attention 区。单个插件的错误同时出现在它的详情页。
 - 子智能体与子会话使用全局插件开关。无项目时仍可查看和切换。目录分别提供已保存的目标和宿主应用状态。插件页在 `catalog.changed` 或重连后重新读取目录。重载失败时，重试会重新提交已保存的目标。
 - 页面打开时自动运行 `packages.checkUpdates`，走服务端缓存。有更新的包在行上显示“可更新”，更新按钮在详情页；更新之后强制复查一次。检查失败、传输异常或离线模式时，已安装列表上方显示一行提示，不把失败当成“全部最新”。`plugins.updates` 不再是搜索锚点。
-- 详情选择存在 `useUIStore.pluginsDetailSelection`，并带上所属 `directory`，目录一变就回到列表。`SettingsView` 的搜索点击也会清空它，因此停在某个详情页时搜索其他插件仍能回到列表看到锚点。会话管理的新任务关键词并入 `plugins.subsessions` 搜索项；详情页里的设置不单独索引。
+- 详情选择存在 `useUIStore.pluginsDetailSelection`，并带上所属 `directory`，目录一变就回到列表。`SettingsView` 的搜索点击也会清空它，因此停在某个详情页时搜索其他插件仍能回到列表看到锚点。会话管理的新任务关键词与会话等待子开关（`subsessionWaitsEnabled`）并入 `plugins.subsessions` 搜索项；详情页里的设置不单独索引。
 - 工具区默认只显示工具名。目录条目带 `toolDetails` 时，节标题右侧出现“显示描述”，展开后每个工具一行、描述两行截断，再点收起。内置插件里只有子智能体和会话管理带描述：其余内置插件与 Pi SDK 的单工具没有描述来源，保持 chips。
 - `setPackageEnabled` 之后会跟一次 `listPackages(directory)`。服务端自己的响应在没有当前目录的情况下解析，可能丢掉项目包和扩展，所以工作台在 `directory` 存在时用权威的目录响应替换它。
 

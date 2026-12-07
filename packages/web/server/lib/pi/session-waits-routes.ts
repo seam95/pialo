@@ -16,6 +16,7 @@ export const SESSION_WAITS_METHODS: ReadonlySet<WsMethodName> = new Set<WsMethod
 export interface SessionWaitsRoutesDependencies {
   listWaits: (sessionId: string) => Promise<SessionWaitsSnapshot>;
   stopWait: (sessionId: string, waitId: string | undefined) => Promise<SessionWaitsSnapshot>;
+  publish?: ((snapshot: SessionWaitsSnapshot) => void) | undefined;
 }
 
 export interface SessionWaitsRoutes {
@@ -46,7 +47,9 @@ export function createSessionWaitsRoutes(dependencies: SessionWaitsRoutesDepende
       }
       if (method === 'session.stopWait') {
         const input = parse(stopParams, params);
-        return wireResult(await dependencies.stopWait(input.sessionId, input.waitId));
+        const snapshot = await dependencies.stopWait(input.sessionId, input.waitId);
+        dependencies.publish?.(snapshot);
+        return wireResult(snapshot);
       }
       throw new PiHostError('UNKNOWN_METHOD', `Unknown session waits method: ${String(method)}`);
     },
