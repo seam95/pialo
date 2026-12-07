@@ -92,6 +92,53 @@ describe('explicit session row behavior', () => {
     }
   });
 
+  test('saving an unchanged row title does not write a manual rename', async () => {
+    const dom = installHookTestDom();
+    const root = createRoot(dom.container);
+    const original = useSessionUIStore.getState();
+    const calls: Array<{ sessionId: string; title: string }> = [];
+    useSessionUIStore.setState({
+      updateSessionTitle: async (sessionId, title) => {
+        calls.push({ sessionId, title });
+      },
+    });
+    const capture: { actions?: ReturnType<typeof useSessionActions> } = {};
+    const Harness = () => {
+      const [editingId, setEditingId] = React.useState<string | null>(null);
+      const [, setEditingRowKey] = React.useState<string | null>(null);
+      const [editTitle, setEditTitle] = React.useState('');
+      const [confirmation, setConfirmation] = React.useState<DeleteSessionConfirmState>(null);
+      capture.actions = useSessionActions({
+        mobileVariant: false,
+        allowReselect: false,
+        descendantIds: [],
+        setDeleteSessionConfirm: setConfirmation,
+        deleteSessionConfirm: confirmation,
+        editingId,
+        setEditingId,
+        setEditingRowKey,
+        editingSessionId: 'same-session',
+        editingOccurrenceKey: 'project:session:same-session',
+        editTitle,
+        setEditTitle,
+      });
+      return null;
+    };
+    try {
+      await act(async () => root.render(React.createElement(I18nProvider, null, React.createElement(Harness))));
+      await act(async () => capture.actions!.handleSessionDoubleClick('same-session', 'Shared title'));
+      await act(async () => { await capture.actions!.handleSaveEdit('Shared title'); });
+      expect(calls).toEqual([]);
+      await act(async () => capture.actions!.handleSessionDoubleClick('same-session', 'Shared title'));
+      await act(async () => { await capture.actions!.handleSaveEdit('Renamed'); });
+      expect(calls).toEqual([{ sessionId: 'same-session', title: 'Renamed' }]);
+    } finally {
+      await act(async () => root.unmount());
+      useSessionUIStore.setState({ updateSessionTitle: original.updateSessionTitle });
+      dom.restore();
+    }
+  });
+
   test('asks before archiving a session with subsessions and archives them together by default', async () => {
     const dom = installHookTestDom();
     const root = createRoot(dom.container);

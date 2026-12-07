@@ -18,10 +18,10 @@ session itself; nothing here opens, attaches, or mutates one.
   merges patches key by key, deletes a key on `null`, and serializes concurrent
   patches so two writers cannot lose each other. `remove` drops a deleted
   session's record, so the file cannot only grow.
-- `session-title-store.ts` owns the title source and generation-attempt flag
-  under `pialo.sessionTitle`. It claims a source with compare-and-set, so the
-  first-input title, one generated title, and a manual rename cannot overwrite
-  each other out of order.
+- `session-title-store.ts` owns the title source and the flag recording that a
+  generated title was written, under `pialo.sessionTitle`. It claims a source
+  with compare-and-set, so the first-input title, one generated title, and a
+  manual rename cannot overwrite each other out of order.
 - Legacy coordination lives here too. `sessions-metadata.json` is read once,
   copied into the new file, and renamed to `.migrated`; a corrupt legacy file is
   moved aside instead of blocking startup.

@@ -46,7 +46,7 @@ type SessionTitleGenerator<ModelHandle> = (
 ) => Promise<string | null>;
 
 export interface SessionTitleController<ModelHandle = Model<string>> {
-  claimFirstInput: (session: TitleSession<ModelHandle>, text: string) => Promise<void>;
+  claimFirstInput: (session: TitleSession<ModelHandle>, text: string, display?: TitleDisplayText) => Promise<void>;
   startFirstTurn: (session: TitleSession<ModelHandle>, text: string, isLive: () => boolean) => Promise<void>;
   afterSettled: (session: TitleSession<ModelHandle>, isLive: () => boolean) => Promise<void>;
   runManualRename: (sessionId: string, run: () => Promise<void>) => Promise<void>;
@@ -62,15 +62,35 @@ const truncateChars = (value: string, max: number, suffix = ''): string => {
   return `${chars.slice(0, Math.max(0, max - charCount(suffix))).join('')}${suffix}`;
 };
 
+export interface TitleDisplayText {
+  text?: string;
+  imageNames?: readonly (string | null)[];
+  textAttachmentNames?: readonly string[];
+}
+
+const SESSION_LINK_PATTERN = /pialo:\/\/session\/[^\s)]+/g;
+
+const compactText = (value: string): string => value.replace(/\s+/g, ' ').trim();
+
+export function titleTextOf(text: string, display?: TitleDisplayText): string {
+  let title = (display?.text ?? text).replace(SESSION_LINK_PATTERN, ' ');
+  for (const name of display?.imageNames ?? []) {
+    if (name) title = title.split(`[${name}]`).join(' ');
+  }
+  for (const name of display?.textAttachmentNames ?? []) {
+    title = title.split(`[${name}]`).join(name);
+  }
+  return compactText(title);
+}
+
 export function titleFromInput(input: string): string | null {
-  const compact = input.trim().replace(/\s+/g, ' ');
+  const compact = compactText(input);
   if (compact.length === 0) return null;
   return truncateChars(compact, SESSION_TITLE_MAX_LENGTH, '...');
 }
 
 export function normalizeTitleInput(input: string): string {
-  const compact = input.trim().replace(/\s+/g, ' ');
-  return truncateChars(compact, TITLE_INPUT_MAX_LENGTH);
+  return truncateChars(compactText(input), TITLE_INPUT_MAX_LENGTH);
 }
 
 function fencedJson(text: string): string | null {
@@ -154,12 +174,12 @@ export function createSessionTitleController<ModelHandle>(
     return next;
   };
 
-  const claimFirstInput = async (session: TitleSession<ModelHandle>, text: string): Promise<void> => {
+  const claimFirstInput = async (session: TitleSession<ModelHandle>, text: string, display?: TitleDisplayText): Promise<void> => {
     const store = dependencies.store;
     if (!store) return;
     if (session.sessionName?.trim()) return;
     if (hasUserMessage(session.messages)) return;
-    const title = titleFromInput(text);
+    const title = titleFromInput(titleTextOf(text, display));
     if (!title) return;
     try {
       await withLock(session.sessionId, async () => {
@@ -180,7 +200,6 @@ export function createSessionTitleController<ModelHandle>(
     if (attempted.has(sessionId)) return;
     const state = await store.read(sessionId).catch(() => null);
     if (!state) return;
-    if (state.attempted) return;
     if (state.source === 'manual' || state.source === 'generated') return;
     if (charCount(normalizeTitleInput(input)) < MIN_GENERATED_TITLE_INPUT_CHARS) return;
     const model = session.model;
@@ -189,8 +208,6 @@ export function createSessionTitleController<ModelHandle>(
     if (state.source === undefined && currentName !== null && currentName !== titleFromInput(input)) return;
 
     attempted.add(sessionId);
-    const claimed = await store.claim(sessionId, [undefined, 'first_input'], { attempted: true }).catch(() => false);
-    if (!claimed) return;
 
     let generated: string | null = null;
     try {
@@ -203,17 +220,24 @@ export function createSessionTitleController<ModelHandle>(
 
     try {
       await withLock(sessionId, async () => {
-        if (!isLive()) return;
+        if (!isLive()) {
+          attempted.delete(sessionId);
+          return;
+        }
         const latest = await store.read(sessionId);
         if (latest.source === 'manual' || latest.source === 'generated') return;
         const expectedName = session.sessionName?.trim() || null;
         if (expectedName !== currentName) return;
         const latestInput = firstUserText(session.messages);
-        if (latestInput !== null && latestInput !== input) return;
+        if (latestInput !== null && latestInput !== input) {
+          attempted.delete(sessionId);
+          return;
+        }
         session.setSessionName(generated);
         await store.claim(sessionId, [undefined, 'first_input'], { source: 'generated', attempted: true });
       });
     } catch (error) {
+      attempted.delete(sessionId);
       console.warn(`[pi] session title write failed for ${sessionId}`, error);
     }
   };
@@ -227,11 +251,11 @@ export function createSessionTitleController<ModelHandle>(
     },
     runManualRename: async (sessionId, run) => {
       await withLock(sessionId, async () => {
+        await run();
         const store = dependencies.store;
         if (store) await store.set(sessionId, { source: 'manual' }).catch((error) => {
           console.warn(`[pi] manual title source write failed for ${sessionId}`, error);
         });
-        await run();
       });
     },
   };

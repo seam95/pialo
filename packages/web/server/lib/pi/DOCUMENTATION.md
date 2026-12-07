@@ -32,7 +32,7 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 | `session-summary-state.ts` | Stamps a `SessionSummary` with the Pialo state the transcript lacks: the lifecycle `state` and, from the archive index, `archivedAt`. `stampListedSessions` fails when the index is unreadable; `stampOpenedSession` omits the stamp instead. `readSessionArchive` adapts the archive store to the reader the disk takes: `load()` for readability, `getAll()` for the current index. |
 | `session-disk.ts` | `SessionManager.create/open/list`, readline header validation, directory scoping, saved-model resolution (virtual-model-aware branch selection, provider rename mapping, and an `unavailableSavedModel` gate), repair on open, rename, and trash-based deletion. |
 | `session-queue.ts` | Prompt/steer/follow-up with immediate acceptance, queue reconciliation, removal replay, and abort with queue restore. Each queued message carries its own internal `turnOrigin` (`user` or `agent`) so a programmatic prompt never overwrites the origin of a user message queued beside it. Steer reports `queued` unless Pi returned no disposition at all: an input handler that answers `handled` consumed the message, which is a delivery, so reporting it dropped would make clients resend it. A steer that arrives after the turn settled starts its own run, because nothing drains the steering lane while the agent is idle, and it still reports `queued` so the client does not resend it. The queue state reports each row's shown text (the display text, else the model text) so a client row carrying the same text keeps its attachments and send configuration; a removal finds the row by its expected text before falling back to the index, because a client may reorder its rows. The first prompt also claims a readable title and starts its generation in parallel. |
-| `session-title.ts` | Title policy: the first input becomes the immediate title, one model title starts with the first turn and replaces it when it arrives, and a manual rename always wins. Parses the model's JSON title and ignores thinking. |
+| `session-title.ts` | Title policy: the composer text becomes the immediate title with reference links and image chips removed, one model title starts with the first turn and reads the prompt text, and a manual rename always wins. Parses the model's JSON title and ignores thinking. |
 | `session-manager.ts` | Public session facade: create/list/messages/state, queue operations, model and thinking changes, compact, stats, completion receipts, image source. After a session is created, attached or reloaded it activates a loaded `codemode` tool unless `defaultTools` disables it. It also clones visualization snapshots for a forked copy, backfills them before a directory relocation, and removes them when the session is deleted. |
 | `request-replay-cache.ts` | `(client, requestId)` idempotency with payload fingerprints and per-client plus global memory bounds. |
 | `held-snapshots.ts` | Coalesces stream snapshots while a socket is buffered and flushes them behind a per-session barrier. |
@@ -267,13 +267,19 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
     answer `SESSION_NOT_FOUND` and their cached list is dropped.
     `TodoWrite` exists only while `agentTodosToolEnabled` is on; turning
     it off removes the tool and stops the reminders.
-21. **A title has one source of truth per step.** The first prompt writes its
-    text as `first_input` before the turn starts and starts one model title in
-    parallel, and a manual rename writes `manual` through the same per-session
-    lock. Generated writes use compare-and-set against the stored source and the
-    displayed name, so a rename or an edited first message wins. A failed
-    generation keeps `first_input`; the attempt is persisted so a restart does
-    not spend the model again.
+21. **A title has one source of truth per step.** The first prompt writes a
+    readable title as `first_input` before the turn starts and starts one model
+    title in parallel. The readable title comes from the composer text with
+    session links and image chips removed, so an attachment or a referenced
+    session does not become the name. The model title and its compare-and-set
+    guard use the message text, so the attachment contents and the referenced
+    topic are what the model reads and what the guard compares. A manual rename
+    writes `manual` through the same per-session lock only after the transcript
+    change succeeds. Generated writes compare the stored source, the displayed
+    name and the first message. A generation that fails keeps `first_input` for
+    the rest of the process and is retried after a restart. A write dropped
+    because the session left or the first message differed is retried on a later
+    turn, while a name changed during generation wins.
 22. **A listed summary carries the Pialo state the transcript lacks.** The
     transcript has no archive stamp and no completion receipt, so the disk
     stamps both on every listed summary from the archive index and the
@@ -433,14 +439,21 @@ Pi 在用户提交时创建 steer 和 follow-up 的消息对象，两者要等�
 
 另一种做法是在 UI 侧按到达顺序排序。历史回放同样按 `time.created` 排序，只改实时路径会让重新打开会话后回到错位状态。改在宿主也覆盖了 `time.created` 之外的用途，比如回合耗时统计的起点。代价是这个值与 Pi 自身的时间戳语义不同，所以只在记录里的那一个对象上改一次，投递完成后立刻移除。
 
-- **Titles use the first prompt, then one parallel model call.** The first
-  prompt is an immediately readable title, so a new session never waits on a
-  model. As that turn starts, one request with the session's own model runs in
-  parallel and replaces the title with three to seven words when it arrives; the
-  prompt tells the model to summarize the request and never answer it. The
-  alternative, naming through the agent's tool loop, needs the agent to remember
-  a second job and leaves the session untitled when it does not. A per-session
-  lock and the persisted source make a manual rename final.
+- **Titles start from the first prompt, then one parallel model call.** The
+  first prompt gives the session an immediately readable name, so a new session
+  never waits on a model. That name comes from what the person typed, with
+  session links and image chips removed; the message text would name the
+  session after the attachment or the reference instead. As that turn starts,
+  one request with the session's own model runs in parallel and replaces the
+  name with three to seven words. The request and its write guard both read the
+  message text, because the display text holds only placeholders. Comparing the
+  two, as an earlier version did, dropped the generated title for every
+  attachment and referenced session and left the placeholder in the list. The
+  attempt is recorded only when the title is written, so a provider failure or a
+  session that left does not lock the name; the cost is one more request after a
+  restart for a session that still has no generated title. A title dropped
+  because the first message differed is retried on the next settle, when the
+  prompt text and the stored message are the same text.
 - **Default model order.** The host does not copy Pi's private
   `defaultModelPerProvider` table. It offers each provider's first available
   model from Pi's catalog, which is the same first pass Pi's own initial model

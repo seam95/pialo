@@ -78,6 +78,7 @@ export const useSessionActions = (args: Args) => {
   const { t } = useI18n();
   const editingIdRef = React.useRef(args.editingId);
   const editTitleRef = React.useRef(args.editTitle);
+  const editingTitleRef = React.useRef('');
   const deleteSessionConfirmRef = React.useRef(args.deleteSessionConfirm);
   editingIdRef.current = args.editingId;
   editTitleRef.current = args.editTitle;
@@ -127,6 +128,7 @@ export const useSessionActions = (args: Args) => {
   );
 
   const handleSessionDoubleClick = React.useCallback((sessionId: string, sessionTitle: string) => {
+    editingTitleRef.current = sessionTitle;
     setEditingId(sessionId);
     setEditingRowKey(editingOccurrenceKey);
     setEditTitle(sessionTitle);
@@ -136,7 +138,7 @@ export const useSessionActions = (args: Args) => {
     const editingId = editingIdRef.current;
     if (!editingId) return;
     const trimmed = (titleOverride ?? editTitleRef.current).trim();
-    if (trimmed) {
+    if (trimmed && trimmed !== editingTitleRef.current.trim()) {
       try {
         await updateSessionTitle(editingSessionId, trimmed);
       } catch (error) {
@@ -146,12 +148,14 @@ export const useSessionActions = (args: Args) => {
         }));
       }
     }
+    editingTitleRef.current = '';
     setEditingId(null);
     setEditingRowKey(null);
     setEditTitle('');
   }, [editingSessionId, setEditTitle, setEditingId, setEditingRowKey, t, updateSessionTitle]);
 
   const handleCancelEdit = React.useCallback(() => {
+    editingTitleRef.current = '';
     setEditingId(null);
     setEditingRowKey(null);
     setEditTitle('');

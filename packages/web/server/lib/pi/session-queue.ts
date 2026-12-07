@@ -190,7 +190,7 @@ export interface SessionQueueDependencies {
   lifecycle: SessionLifecycle;
   publishState: (entry: PiSessionEntry) => void;
   publishEvent?: (payload: SessionEventPayload) => void;
-  claimFirstInputTitle: (session: AgentSession, text: string) => Promise<void>;
+  claimFirstInputTitle: (session: AgentSession, text: string, display?: PromptDisplay) => Promise<void>;
   startFirstTurnTitle: (session: AgentSession, text: string, isLive: () => boolean) => Promise<void>;
   onUserInputQueued?: ((sessionId: string) => void) | undefined;
 }
@@ -332,7 +332,6 @@ export function createSessionQueue(dependencies: SessionQueueDependencies): Sess
   ): Promise<{ accepted: true }> => {
     if (text.trim().length === 0) throw new PiHostError('INVALID_PARAMS', 'A prompt needs text');
     const entry = lifecycle.mustGet(sessionId);
-    const titleInput = inputDisplay?.text ?? text;
     const turnOrigin = options?.turnOrigin;
     requirePromptAdmission(entry);
     assertQueueBudget(entry, text, images, inputDisplay);
@@ -356,7 +355,7 @@ export function createSessionQueue(dependencies: SessionQueueDependencies): Sess
       notifyUserInputQueued(entry, turnOrigin);
       return { accepted: true };
     }
-    await claimFirstInputTitle(entry.session, titleInput);
+    await claimFirstInputTitle(entry.session, text, inputDisplay);
     if (options?.expectedLeafId === undefined && parkInput(entry, 'followUp', text, images, inputDisplay, undefined, turnOrigin) !== null) {
       notifyUserInputQueued(entry, turnOrigin);
       return { accepted: true };
@@ -366,7 +365,7 @@ export function createSessionQueue(dependencies: SessionQueueDependencies): Sess
       entry.cancelledRunId = null;
       entry.webUi.cancelAll();
     }
-    void startFirstTurnTitle(entry.session, titleInput, () => lifecycle.get(sessionId) === entry);
+    void startFirstTurnTitle(entry.session, text, () => lifecycle.get(sessionId) === entry);
     const disposition = await acceptedPrompt(entry, text, images, inputDisplay,
       options?.expandPromptTemplates === undefined ? undefined : { expandPromptTemplates: options.expandPromptTemplates }, turnOrigin);
     if (options?.expectedLeafId === undefined && disposition === 'queued') notifyUserInputQueued(entry, turnOrigin);
@@ -663,7 +662,7 @@ export function createSessionQueue(dependencies: SessionQueueDependencies): Sess
         return;
       }
       if (!entry.session.isStreaming) {
-        await claimFirstInputTitle(entry.session, message.inputDisplay?.text ?? message.text);
+        await claimFirstInputTitle(entry.session, message.text, message.inputDisplay);
         if (!isCurrent() || entry.disposed) return;
         if (held[lane][0] !== message) continue;
       }
@@ -680,7 +679,7 @@ export function createSessionQueue(dependencies: SessionQueueDependencies): Sess
           if (!isCurrent()) holdInputs(entry);
         } else {
           entry.cancelledRunId = null;
-          void startFirstTurnTitle(entry.session, message.inputDisplay?.text ?? message.text, () => lifecycle.get(entry.session.sessionId) === entry);
+          void startFirstTurnTitle(entry.session, message.text, () => lifecycle.get(entry.session.sessionId) === entry);
           await acceptedPrompt(entry, message.text, images, message.inputDisplay, { expandPromptTemplates }, message.turnOrigin);
         }
       } catch (error) {

@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'vitest';
 
+import type { PromptDisplay } from '@pialo/contracts';
+
 import type { PiSessionEntry, SessionLifecycle } from './session-lifecycle.js';
 import { applyQueueUpdate, createSessionQueue, queueStateOf } from './session-queue.js';
 
@@ -13,7 +15,7 @@ const asLifecycle = <Value extends object>(value: Value): SessionLifecycle => va
 
 const createQueue = (
   isStreaming: boolean,
-  claimFirstInputTitle: (text: string) => Promise<void> = async () => {},
+  claimFirstInputTitle: (text: string, display?: PromptDisplay) => Promise<void> = async () => {},
   options: { onUserInputQueued?: () => void; steerDisposition?: 'queued' | 'handled'; followUpDisposition?: 'queued' | 'handled'; promptDisposition?: 'started' | 'handled' } = {},
 ) => {
   const calls: SessionCall[] = [];
@@ -57,29 +59,28 @@ const createQueue = (
     toolResponses: { supersede() {} },
   });
   const lifecycle = asLifecycle({ mustGet: () => entry });
+  const startedTurns: string[] = [];
   const queue = createSessionQueue({
     lifecycle,
     publishState: () => {},
-    claimFirstInputTitle: async (...args: [unknown, string]) => claimFirstInputTitle(args[1]),
-    startFirstTurnTitle: async () => {},
+    claimFirstInputTitle: async (_session, text, display) => claimFirstInputTitle(text, display),
+    startFirstTurnTitle: async (_session, text) => { startedTurns.push(text); },
     onUserInputQueued: () => options.onUserInputQueued?.(),
   });
-  return { queue, calls, entry, setBranch: (value: typeof branch) => { branch = value; } };
+  return { queue, calls, entry, startedTurns, setBranch: (value: typeof branch) => { branch = value; } };
 };
 
 describe('first input title', () => {
-  test('uses the user-visible text instead of the model text carrying attachment contents', async () => {
-    const titles: string[] = [];
-    const { queue } = createQueue(false, async (text) => { titles.push(text); });
+  test('carries the message text and the display it was sent with', async () => {
+    const prompts: Array<{ text: string; display: PromptDisplay | undefined }> = [];
+    const { queue, startedTurns } = createQueue(false, async (text, display) => { prompts.push({ text, display }); });
+    const text = 'File: pasted-context-1.txt\n\nhello\n\n[pasted-context-1.txt]';
+    const display = { text: '[pasted-context-1.txt]', textAttachmentNames: ['pasted-context-1.txt'] };
 
-    await queue.prompt(
-      'ses_1',
-      'File: pasted-context-1.txt\n\nhello\n\n[pasted-context-1.txt]',
-      undefined,
-      { text: '[pasted-context-1.txt]' },
-    );
+    await queue.prompt('ses_1', text, undefined, display);
 
-    expect(titles).toEqual(['[pasted-context-1.txt]']);
+    expect(prompts).toEqual([{ text, display }]);
+    expect(startedTurns).toEqual([text]);
   });
 });
 

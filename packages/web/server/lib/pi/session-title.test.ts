@@ -12,6 +12,7 @@ import {
   normalizeTitleInput,
   parseGeneratedTitle,
   titleFromInput,
+  titleTextOf,
   type TitleSession,
 } from './session-title.js';
 
@@ -59,6 +60,12 @@ const fakeSession = (input: {
 
 const userMessage = (text: string): AgentMessage => ({ role: 'user', content: text, timestamp: 0 });
 
+const partMessage = (text: string): AgentMessage => ({
+  role: 'user',
+  content: [{ type: 'text', text }],
+  timestamp: 0,
+});
+
 describe('title from the first input', () => {
   it('collapses whitespace and keeps a short input as it is', () => {
     expect(titleFromInput('  Fix   the   login\nredirect  ')).toBe('Fix the login redirect');
@@ -72,6 +79,23 @@ describe('title from the first input', () => {
 
   it('rejects blank input', () => {
     expect(titleFromInput(' \n\t ')).toBeNull();
+  });
+
+  it('names what the person wrote, not the references behind it', () => {
+    expect(titleTextOf('pialo://session/ses_a 你分析一下这个会话', { text: 'pialo://session/ses_a 你分析一下这个会话' }))
+      .toBe('你分析一下这个会话');
+    expect(titleTextOf('[pasted-context-1.txt] 这是为什么', {
+      text: '[pasted-context-1.txt] 这是为什么',
+      textAttachmentNames: ['pasted-context-1.txt'],
+    })).toBe('pasted-context-1.txt 这是为什么');
+    expect(titleTextOf('[image-1.png] 为什么存在两个滚动条', {
+      text: '[image-1.png] 为什么存在两个滚动条',
+      imageNames: ['image-1.png'],
+    })).toBe('为什么存在两个滚动条');
+  });
+
+  it('falls back to the message text when the composer had no display text', () => {
+    expect(titleTextOf('  Fix   the login  ')).toBe('Fix the login');
   });
 });
 
@@ -222,7 +246,73 @@ describe('session title controller', () => {
     await titles.afterSettled(session, () => true);
 
     expect(name()).toBe('Fix the login redirect');
-    expect(state('ses_1')).toEqual({ source: 'first_input', attempted: true });
+    expect(state('ses_1')).toEqual({ source: 'first_input', attempted: false });
+  });
+
+  it('writes a title for the message text when the display text was a placeholder', async () => {
+    const { store, state } = fakeStore();
+    const text = 'File: pasted-context-1.txt\n\n启动脚本';
+    const messages: AgentMessage[] = [];
+    const { session, name } = fakeSession({ messages });
+    const titles = createSessionTitleController<TestModel>({
+      store,
+      generate: async (input) => {
+        expect(input).toBe(text);
+        return 'macOS 与 Linux 启动脚本';
+      },
+    });
+
+    await titles.claimFirstInput(session, text, {
+      text: '[pasted-context-1.txt]',
+      textAttachmentNames: ['pasted-context-1.txt'],
+    });
+    expect(name()).toBe('pasted-context-1.txt');
+
+    messages.push(partMessage(text));
+    await titles.afterSettled(session, () => true);
+
+    expect(name()).toBe('macOS 与 Linux 启动脚本');
+    expect(state('ses_1')).toEqual({ source: 'generated', attempted: true });
+  });
+
+  it('retries on the next settle when the first attempt answered a different message', async () => {
+    const { store } = fakeStore({ source: 'first_input', attempted: false });
+    const messages: AgentMessage[] = [];
+    const { session, name } = fakeSession({ name: 'Fix the login redirect', messages });
+    const inputs: string[] = [];
+    const titles = createSessionTitleController<TestModel>({
+      store,
+      generate: async (input) => {
+        inputs.push(input);
+        if (inputs.length === 1) messages[0] = userMessage('Change the signup copy');
+        return `Title ${inputs.length}`;
+      },
+    });
+
+    await titles.startFirstTurn(session, 'Fix the login redirect', () => true);
+    expect(name()).toBe('Fix the login redirect');
+
+    await titles.afterSettled(session, () => true);
+
+    expect(inputs).toEqual(['Fix the login redirect', 'Change the signup copy']);
+    expect(name()).toBe('Title 2');
+  });
+
+  it('retries a title that an earlier attempt marked as tried', async () => {
+    const { store, state } = fakeStore({ source: 'first_input', attempted: true });
+    const { session, name } = fakeSession({
+      name: 'Fix the login redirect',
+      messages: [userMessage('Fix the login redirect')],
+    });
+    const titles = createSessionTitleController<TestModel>({
+      store,
+      generate: async () => 'Fix login redirect',
+    });
+
+    await titles.afterSettled(session, () => true);
+
+    expect(name()).toBe('Fix login redirect');
+    expect(state('ses_1')).toEqual({ source: 'generated', attempted: true });
   });
 
   it('starts the generated title while the first turn is still running', async () => {
