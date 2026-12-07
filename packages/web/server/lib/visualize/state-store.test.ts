@@ -138,6 +138,54 @@ describe('visualization state store', () => {
     ]);
   });
 
+  test('a private-only write does not make the same model content pending again', async () => {
+    const store = createStore();
+    await setState(store, 'entry-1', 0, { filter: 'errors' });
+    await store.markContextConsumed(sessionId, new Map([['entry-1:0', 1]]));
+
+    await store.setState({
+      sessionId,
+      entryId: 'entry-1',
+      refIndex: 0,
+      state: { modelContent: { filter: 'errors' }, privateContent: { scroll: 9 } },
+    });
+    expect(await store.pendingModelContext(sessionId, new Set(['entry-1']))).toEqual([]);
+
+    await store.setState({
+      sessionId,
+      entryId: 'entry-1',
+      refIndex: 0,
+      state: { modelContent: { filter: 'warnings' }, privateContent: { scroll: 9 } },
+    });
+    expect(await store.pendingModelContext(sessionId, new Set(['entry-1']))).toEqual([
+      { entryId: 'entry-1', refIndex: 0, revision: 3, modelContent: { filter: 'warnings' } },
+    ]);
+  });
+
+  test('a fork starts consumed at the model revision of the copied state', async () => {
+    const store = createStore();
+    await setState(store, 'entry-parent', 0, { filter: 'errors' });
+    await store.setState({
+      sessionId,
+      entryId: 'entry-parent',
+      refIndex: 0,
+      state: { modelContent: { filter: 'errors' }, privateContent: { scroll: 2 } },
+    });
+
+    await store.cloneStatesForFork(sessionId, 'ses-child', new Map([['entry-parent', 'entry-child']]));
+    expect(await store.pendingModelContext('ses-child', new Set(['entry-child']))).toEqual([]);
+
+    await store.setState({
+      sessionId: 'ses-child',
+      entryId: 'entry-child',
+      refIndex: 0,
+      state: { modelContent: { filter: 'warnings' }, privateContent: null },
+    });
+    expect(await store.pendingModelContext('ses-child', new Set(['entry-child']))).toEqual([
+      { entryId: 'entry-child', refIndex: 0, revision: 3, modelContent: { filter: 'warnings' } },
+    ]);
+  });
+
   test('consuming the injected revision leaves a newer revision pending', async () => {
     const store = createStore();
     await setState(store, 'entry-1', 0, { filter: 'errors' });

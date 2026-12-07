@@ -71,6 +71,7 @@ const stateRecordSchema = z.object({
   refIndex: z.number().int().nonnegative(),
   state: z.custom<WireJson>(),
   revision: z.number().int().positive(),
+  modelRevision: z.number().int().positive(),
   consumedRevision: z.number().int().nonnegative(),
   updatedAt: z.number().finite(),
 });
@@ -87,6 +88,7 @@ interface StoredStateEntry {
   refIndex: number;
   state: VisualizationWidgetStatePayload;
   revision: number;
+  modelRevision: number;
   consumedRevision: number;
   updatedAt: number;
 }
@@ -114,6 +116,7 @@ const toStored = (entry: StateFileEntry, state: VisualizationWidgetStatePayload)
   refIndex: entry.refIndex,
   state,
   revision: entry.revision,
+  modelRevision: entry.modelRevision,
   consumedRevision: entry.consumedRevision,
   updatedAt: entry.updatedAt,
 });
@@ -209,11 +212,14 @@ export const createVisualizationStateStore = (options: VisualizationStateStoreOp
       const key = keyOf(input.entryId, input.refIndex);
       const previous = file.entries[key];
       const lastRevision = Object.values(file.entries).reduce((highest, item) => Math.max(highest, item.revision), 0);
+      const revision = lastRevision + 1;
+      const modelContentChanged = JSON.stringify(state.modelContent) !== JSON.stringify(previous?.state.modelContent ?? null);
       const entry: StoredStateEntry = {
         entryId: input.entryId,
         refIndex: input.refIndex,
         state,
-        revision: lastRevision + 1,
+        revision,
+        modelRevision: modelContentChanged ? revision : (previous?.modelRevision ?? revision),
         consumedRevision: previous?.consumedRevision ?? 0,
         updatedAt: Date.now(),
       };
@@ -234,12 +240,12 @@ export const createVisualizationStateStore = (options: VisualizationStateStoreOp
     return Object.values(file.entries)
       .filter((entry) => activeEntryIds.has(entry.entryId)
         && entry.state.modelContent !== null
-        && entry.revision > entry.consumedRevision)
-      .sort((left, right) => left.revision - right.revision)
+        && entry.modelRevision > entry.consumedRevision)
+      .sort((left, right) => left.modelRevision - right.modelRevision)
       .map((entry) => ({
         entryId: entry.entryId,
         refIndex: entry.refIndex,
-        revision: entry.revision,
+        revision: entry.modelRevision,
         modelContent: entry.state.modelContent,
       }));
   };
@@ -254,7 +260,7 @@ export const createVisualizationStateStore = (options: VisualizationStateStoreOp
       let changed = false;
       for (const [key, revision] of consumedRevisions) {
         const entry = file.entries[key];
-        if (entry === undefined || revision <= entry.consumedRevision || revision > entry.revision) continue;
+        if (entry === undefined || revision <= entry.consumedRevision || revision > entry.modelRevision) continue;
         entry.consumedRevision = revision;
         changed = true;
       }
@@ -281,7 +287,7 @@ export const createVisualizationStateStore = (options: VisualizationStateStoreOp
         target.entries[keyOf(entryId, entry.refIndex)] = {
           ...entry,
           entryId,
-          consumedRevision: entry.revision,
+          consumedRevision: entry.modelRevision,
         };
         changed = true;
       }
