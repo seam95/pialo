@@ -341,7 +341,7 @@ describe('packages catalog', () => {
       expect.objectContaining({ name: 'subagent_stop' }),
     ]);
     expect(catalog.extensions.find((entry) => entry.id === SUBSESSIONS_PLUGIN_ID)?.toolDetails).toHaveLength(
-      SUBSESSIONS_TOOL_NAMES.length + SUBSESSIONS_FAMILY_TOOL_NAMES.length,
+      SUBSESSIONS_TOOL_NAMES.length + SUBSESSIONS_FAMILY_TOOL_NAMES.length + 1,
     );
 
     await expect(runtime.setResourceEnabled(SUBAGENTS_PLUGIN_ID, 'project', project, false))
