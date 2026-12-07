@@ -101,6 +101,7 @@ export type InspectorEvent = {
   id: string;
   kind: InspectorEventKind;
   timestamp: number;
+  entryId?: string;
   summary?: string;
   tokensBefore?: number;
   tokensAfter?: number;
@@ -979,6 +980,7 @@ export type RequestInspectTarget = {
   entryId?: string;
   toolCallId?: string;
   toolName?: string;
+  category?: ContextRequestItemCategory;
   latestCacheMiss?: boolean;
 };
 

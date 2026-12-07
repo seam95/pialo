@@ -1,7 +1,6 @@
 import React from 'react';
 
 import type {
-  ContextBreakdownMessageSplit,
   SessionContextBreakdown,
   SessionStats,
 } from '@pialo/contracts';
@@ -10,36 +9,30 @@ import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
 import { WorkStatusSegmentedMeter } from '@/components/chat/work-status/WorkStatusSegmentedMeter';
 import { formatContextTokens } from '@/components/chat/work-status/contextUsage';
 import {
-  CONTEXT_BREAKDOWN_LABEL_KEYS,
-  type ContextBreakdownRow,
-  type ContextBreakdownView,
-} from '@/components/chat/work-status/contextBreakdownView';
-import {
   formatTelemetryDuration,
   formatTelemetryTokens,
 } from '@/components/chat/work-status/telemetry';
+import type { ContextBreakdownSegment, ContextBreakdownView } from '@/components/chat/work-status/contextBreakdownView';
 import { useI18n, type I18nKey } from '@/lib/i18n';
 import { formatMoney } from '@/lib/money';
 import { cn } from '@/lib/utils';
 import {
-  buildEvolutionSteps,
-  computeSessionTelemetrySummary,
-  readAssistantUsage,
-  type EvolutionStep,
+  aggregateCommandActivity,
+  aggregateFileActivity,
+  buildOverviewBreakdownGroups,
+  buildTrendSeries,
+  mergeContextEvents,
+  type InspectorEvent,
+  type OverviewBreakdownGroup,
+  type OverviewBreakdownGroupId,
+  type OverviewBreakdownItem,
+  type RequestInspectTarget,
   type SessionMessageRecord,
+  type TrendStepPoint,
 } from './contextInspectorModel';
-import { ContextEvolutionChart } from './ContextEvolutionChart';
+import { ContextTrendChart, type TrendMode } from './ContextTrendChart';
 
-type TokenTotals = {
-  input: number;
-  output: number;
-  reasoning: number | null;
-  cacheRead: number;
-  cacheWrite: number;
-  cacheHitPercent: number | null;
-};
-
-type OverviewProps = {
+type Props = {
   records: readonly SessionMessageRecord[];
   view: ContextBreakdownView | null;
   serverBreakdown: SessionContextBreakdown | null;
@@ -47,41 +40,24 @@ type OverviewProps = {
   statsError: string | null;
   reserveTokens: number | null;
   contextWindow: number;
-  onViewDetails: (messageId: string) => void;
-  onOpenFile: (path: string) => void;
-  onOpenSettings: (path: string) => void;
   loadedSkillCount: number;
+  partialTailCount: number | null;
+  events: readonly InspectorEvent[];
+  familySlot?: React.ReactNode;
+  onInspectTarget: (target: RequestInspectTarget) => void;
+  onOpenFile: (path: string) => void;
+  onOpenSettings: (page: string) => void;
 };
 
-const CATEGORY_KEYS = new Map<string, I18nKey>([
-  ['messages', 'contextInspector.category.messages'],
-  ['system_prompt', 'contextInspector.category.systemPrompt'],
-  ['system_tools', 'contextInspector.category.systemTools'],
-  ['mcp_tools', 'contextInspector.category.mcpTools'],
-  ['mcp_instructions', 'contextInspector.category.mcpInstructions'],
-  ['memory_files', 'contextInspector.category.memoryFiles'],
-  ['skills', 'contextInspector.category.skills'],
-  ['mcp_tools_deferred', 'contextInspector.category.mcpToolsDeferred'],
-  ['system_tools_deferred', 'contextInspector.category.systemToolsDeferred'],
-]);
+const GROUP_LABEL_KEYS = {
+  tool_results: 'contextInspector.overview.group.toolResults',
+  assistant: 'contextInspector.overview.group.assistant',
+  system: 'contextInspector.overview.group.system',
+  tool_defs: 'contextInspector.overview.group.toolDefs',
+  user: 'contextInspector.overview.group.user',
+} satisfies Record<OverviewBreakdownGroupId, I18nKey>;
 
-const categoryLabel = (id: string): I18nKey => {
-  if (id === 'since_last_update') return CONTEXT_BREAKDOWN_LABEL_KEYS.since_last_update;
-  if (id === 'other') return CONTEXT_BREAKDOWN_LABEL_KEYS.other;
-  return CATEGORY_KEYS.get(id) ?? 'contextInspector.category.messages';
-};
-
-const SCOPE_KEYS = new Map<string, I18nKey>([
-  ['global', 'contextInspector.drill.global'],
-  ['project', 'contextInspector.drill.project'],
-]);
-
-const EXPOSURE_KEYS = new Map<string, I18nKey>([
-  ['direct', 'contextInspector.drill.exposure.direct'],
-  ['codemode', 'contextInspector.drill.exposure.codemode'],
-  ['deferred', 'contextInspector.drill.exposure.deferred'],
-  ['model-only', 'contextInspector.drill.exposure.modelOnly'],
-]);
+const groupLabel = (id: OverviewBreakdownGroupId): I18nKey => GROUP_LABEL_KEYS[id];
 
 const percentText = (value: number | null): string => (
   value === null || !Number.isFinite(value) ? '--' : `${value.toFixed(1)}%`
@@ -90,43 +66,6 @@ const percentText = (value: number | null): string => (
 const tokenText = (value: number | null | undefined): string => (
   value === null || value === undefined || !Number.isFinite(value) ? '--' : formatTelemetryTokens(value)
 );
-
-const sessionTokenTotals = (stats: SessionStats | null): TokenTotals | null => {
-  if (!stats) return null;
-  const input = stats.tokens.input;
-  const output = stats.tokens.output;
-  const cacheRead = stats.tokens.cacheRead;
-  const cacheWrite = stats.tokens.cacheWrite;
-  const cacheHit = input + cacheRead + cacheWrite > 0
-    ? (cacheRead / (input + cacheRead + cacheWrite)) * 100
-    : null;
-  return {
-    input: input + cacheRead + cacheWrite,
-    output,
-    reasoning: stats.tokens.reasoning ?? null,
-    cacheRead,
-    cacheWrite,
-    cacheHitPercent: cacheHit,
-  };
-};
-
-const lastReplyTotals = (records: readonly SessionMessageRecord[]): TokenTotals | null => {
-  for (let index = records.length - 1; index >= 0; index -= 1) {
-    const info = records[index]?.info;
-    if (info?.role !== 'assistant') continue;
-    const usage = readAssistantUsage(info);
-    if (!usage) continue;
-    return {
-      input: usage.requestInput,
-      output: usage.output,
-      reasoning: usage.reasoning,
-      cacheRead: usage.cacheRead,
-      cacheWrite: usage.cacheWrite,
-      cacheHitPercent: usage.cacheHitPercent,
-    };
-  }
-  return null;
-};
 
 const ToggleButton: React.FC<{
   active: boolean;
@@ -138,7 +77,7 @@ const ToggleButton: React.FC<{
     aria-pressed={active}
     onClick={onClick}
     className={cn(
-      'rounded-md px-2 py-0.5 typography-micro transition-colors',
+      'rounded-sm px-2 py-0.5 typography-micro transition-colors',
       active
         ? 'bg-[var(--surface-elevated)] text-foreground'
         : 'text-muted-foreground hover:text-foreground',
@@ -148,491 +87,503 @@ const ToggleButton: React.FC<{
   </button>
 );
 
-const CategoryRow: React.FC<{
-  row: ContextBreakdownRow;
-  label: string;
-  expanded?: boolean;
-  onToggle?: () => void;
-  onHover?: (id: string | null) => void;
-}> = ({ row, label, expanded, onToggle, onHover }) => {
+const Card: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <section className="tr-tile rounded-[10px] p-3.5">{children}</section>
+);
+
+const GroupItemRow: React.FC<{
+  item: OverviewBreakdownItem;
+  onInspectTarget: (target: RequestInspectTarget) => void;
+  onOpenFile: (path: string) => void;
+  onOpenSettings: (page: string) => void;
+}> = ({ item, onInspectTarget, onOpenFile, onOpenSettings }) => {
+  const { t } = useI18n();
+  const activeLabel = item.loaded === undefined
+    ? null
+    : item.loaded
+      ? t('contextInspector.overview.active')
+      : t('contextInspector.overview.onDemand');
+  const detail = item.kind === 'top_tool' && item.calls !== undefined
+    ? t('contextInspector.overview.calls', { count: item.calls })
+    : activeLabel;
+
   const content = (
     <>
-      {onToggle ? (
-        <Icon name={expanded ? 'arrow-down-s' : 'arrow-right-s'} className="size-3 shrink-0 rtl:-scale-x-100" />
-      ) : (
-        <span className="size-3 shrink-0" />
-      )}
-      <span
-        className="size-2.5 shrink-0 rounded-[2.5px]"
-        style={{ backgroundColor: row.color }}
-      />
-      <span className="min-w-0 flex-1 truncate text-muted-foreground">{label}</span>
-      <span className="shrink-0 tabular-nums text-muted-foreground">{formatContextTokens(row.tokens)}</span>
-      <span className="w-11 shrink-0 text-end tabular-nums text-muted-foreground">{percentText(row.percent)}</span>
+      <span dir={item.kind === 'instruction_file' || item.kind === 'skill' ? 'ltr' : undefined} className="min-w-0 flex-1 truncate tr-ui-start-align">
+        {item.name}
+      </span>
+      {detail ? <span className="shrink-0 typography-micro text-muted-foreground">{detail}</span> : null}
+      <span className="shrink-0 tabular-nums text-muted-foreground">{formatContextTokens(item.tokens)}</span>
     </>
   );
-  const className = 'flex w-full items-center gap-2 py-0.5 text-start typography-micro';
-  if (!onToggle) {
-    return <div className={className}>{content}</div>;
+  const className = 'flex w-full items-center gap-2 py-0.5 text-start typography-micro text-muted-foreground hover:text-foreground';
+
+  if (item.kind === 'instruction_file' || item.kind === 'skill') {
+    return (
+      <button type="button" className={className} onClick={() => onOpenFile(item.name)}>
+        {content}
+      </button>
+    );
   }
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      aria-expanded={expanded}
-      className={cn(className, 'cursor-pointer hover:text-foreground')}
-      onClick={onToggle}
-      onMouseEnter={onHover ? () => onHover(row.id) : undefined}
-      onMouseLeave={onHover ? () => onHover(null) : undefined}
-    >
-      {content}
-    </button>
-  );
+  if (item.kind === 'mcp_instruction' || item.kind === 'mcp_server') {
+    return (
+      <button type="button" className={className} onClick={() => onOpenSettings('mcp')}>
+        {content}
+      </button>
+    );
+  }
+  if (item.kind === 'system_tool' || item.kind === 'top_tool') {
+    return (
+      <button type="button" className={className} onClick={() => onInspectTarget({ toolName: item.name })}>
+        {content}
+      </button>
+    );
+  }
+  return <div className={className}>{content}</div>;
 };
 
-const MessageSplit: React.FC<{
-  split: ContextBreakdownMessageSplit;
-  labels: {
-    toolResults: string;
-    assistantText: string;
-    reasoning: string;
-    user: string;
-    topTools: string;
-    calls: string;
-  };
-}> = ({ split, labels }) => {
-  const rows = [
-    { id: 'toolResults', label: labels.toolResults, tokens: split.toolResults, color: 'var(--chart-3)' },
-    { id: 'assistantText', label: labels.assistantText, tokens: split.assistantTextAndCalls, color: 'var(--chart-2)' },
-    { id: 'reasoning', label: labels.reasoning, tokens: split.reasoning, color: 'var(--chart-4)' },
-    { id: 'user', label: labels.user, tokens: split.userAndAttachments, color: 'var(--chart-1)' },
-  ];
-  const total = rows.reduce((sum, row) => sum + row.tokens, 0);
+const GroupRow: React.FC<{
+  group: OverviewBreakdownGroup;
+  expanded: boolean;
+  onToggle: () => void;
+  onInspectTarget: (target: RequestInspectTarget) => void;
+  onOpenFile: (path: string) => void;
+  onOpenSettings: (page: string) => void;
+}> = ({ group, expanded, onToggle, onInspectTarget, onOpenFile, onOpenSettings }) => {
+  const { t } = useI18n();
+  const label = t(groupLabel(group.id));
+  const hasItems = group.items.length > 0;
+  const isUserGroup = group.id === 'user';
   return (
-    <div className="mt-1 space-y-1 ps-5">
-      {rows.map((row) => (
-        <div key={row.id} className="space-y-0.5">
-          <div className="flex items-center gap-2 typography-micro text-muted-foreground">
-            <span className="min-w-0 flex-1 truncate">{row.label}</span>
-            <span className="tabular-nums">{formatContextTokens(row.tokens)}</span>
-            <span className="w-11 text-end tabular-nums">{percentText(total > 0 ? (row.tokens / total) * 100 : null)}</span>
-          </div>
-          <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--surface-subtle)]">
-            <div
-              className="h-full rounded-full"
-              style={{ width: `${total > 0 ? (row.tokens / total) * 100 : 0}%`, backgroundColor: row.color }}
+    <div>
+      <button
+        type="button"
+        aria-label={label}
+        aria-expanded={hasItems ? expanded : undefined}
+        className="flex w-full items-center gap-2 py-0.5 text-start typography-micro text-muted-foreground hover:text-foreground"
+        onClick={() => {
+          if (isUserGroup) {
+            onInspectTarget({ category: 'user' });
+            return;
+          }
+          if (hasItems) onToggle();
+        }}
+      >
+        {hasItems && !isUserGroup ? (
+          <Icon name={expanded ? 'arrow-down-s' : 'arrow-right-s'} className="size-3 shrink-0" />
+        ) : (
+          <span className="size-3 shrink-0" />
+        )}
+        <span className="size-2.5 shrink-0 rounded-[2.5px]" style={{ backgroundColor: group.color }} />
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        <span className="shrink-0 tabular-nums">{formatContextTokens(group.tokens)}</span>
+        <span className="w-11 shrink-0 text-end tabular-nums">{percentText(group.percent)}</span>
+      </button>
+      {expanded && hasItems ? (
+        <div className="mt-1 space-y-0.5 ps-7">
+          {group.items.map((item) => (
+            <GroupItemRow
+              key={item.id}
+              item={item}
+              onInspectTarget={onInspectTarget}
+              onOpenFile={onOpenFile}
+              onOpenSettings={onOpenSettings}
             />
-          </div>
-        </div>
-      ))}
-      {split.topTools.length > 0 ? (
-        <div className="pt-0.5 typography-micro text-muted-foreground">
-          {labels.topTools.replace('{tools}', split.topTools
-            .map((tool) => `${tool.name} ${formatContextTokens(tool.tokens)} (${labels.calls.replace('{count}', String(tool.calls))})`)
-            .join(', '))}
+          ))}
         </div>
       ) : null}
     </div>
   );
 };
 
-export const ContextOverviewTab: React.FC<OverviewProps> = ({
-  records,
+const CurrentContextCard: React.FC<Omit<Props, 'stats' | 'statsError' | 'partialTailCount' | 'events' | 'familySlot'>> = ({
   view,
   serverBreakdown,
-  stats,
-  statsError,
   reserveTokens,
   contextWindow,
-  onViewDetails,
+  loadedSkillCount,
+  onInspectTarget,
   onOpenFile,
   onOpenSettings,
-  loadedSkillCount,
 }) => {
   const { t } = useI18n();
-  const [usageMode, setUsageMode] = React.useState<'session' | 'last'>('session');
-  const [evolutionMode, setEvolutionMode] = React.useState<'total' | 'delta'>('total');
-  const [expanded, setExpanded] = React.useState<Record<string, boolean>>({});
+  const [expanded, setExpanded] = React.useState<Partial<Record<OverviewBreakdownGroupId, boolean>>>({});
   const [focusedSegment, setFocusedSegment] = React.useState<string | null>(null);
-  const [selectedStepId, setSelectedStepId] = React.useState<string | null>(null);
-
-  const steps = React.useMemo(() => buildEvolutionSteps(records), [records]);
-  const telemetry = React.useMemo(
-    () => computeSessionTelemetrySummary(records, stats?.totalMessages),
-    [records, stats?.totalMessages],
+  const model = React.useMemo(
+    () => buildOverviewBreakdownGroups(view, serverBreakdown, loadedSkillCount),
+    [loadedSkillCount, serverBreakdown, view],
   );
-  const sessionTotals = React.useMemo(() => sessionTokenTotals(stats), [stats]);
-  const lastTotals = React.useMemo(() => lastReplyTotals(records), [records]);
-
-  const selectedStep = React.useMemo<EvolutionStep | null>(
-    () => steps.find((step) => step.id === selectedStepId) ?? steps[steps.length - 1] ?? null,
-    [selectedStepId, steps],
-  );
-
   const compacted = view?.compacted ?? false;
   const usedTokens = view?.totalTokens ?? 0;
   const windowTokens = view?.contextWindow ?? contextWindow;
   const percentUsed = view?.percentUsed ?? null;
   const reserve = reserveTokens !== null && windowTokens > 0 ? (reserveTokens / windowTokens) * 100 : 0;
-  const autoCompactRemaining = reserveTokens === null ? null : Math.max(0, windowTokens - usedTokens - reserveTokens);
-  const freeTokens = view?.freeRow?.tokens ?? Math.max(0, windowTokens - usedTokens);
-
-  const toggle = (key: string): void => {
-    setExpanded((current) => ({ ...current, [key]: !(current[key] === true) }));
-  };
-
-  const split = serverBreakdown?.messageBreakdown ?? null;
-  const timing = telemetry.timing;
-  const totals = usageMode === 'session' ? sessionTotals : lastTotals;
-  const activeCost = stats ? stats.cost : null;
+  const segments = React.useMemo(() => model.groups.map((group) => ({
+    id: group.id as ContextBreakdownSegment['id'],
+    tokens: group.tokens,
+    percent: windowTokens > 0 ? (group.tokens / windowTokens) * 100 : 0,
+    color: group.color,
+  })), [model.groups, windowTokens]);
+  const remaining = Math.max(0, windowTokens - usedTokens);
 
   return (
-    <div className="space-y-5 @container">
-      <section className="tr-tile rounded-[10px] p-3.5">
-        <div className="flex items-baseline justify-between gap-3">
-          <span className="typography-micro text-muted-foreground">{t('contextInspector.window.title')}</span>
-          <span className="typography-micro tabular-nums text-muted-foreground">
-            {compacted
-              ? t('contextInspector.window.compacted')
-              : `${formatContextTokens(usedTokens)} / ${formatContextTokens(windowTokens)}`}
-          </span>
-        </div>
-        {compacted ? null : (
-          <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+    <Card>
+      {compacted ? (
+        <div className="typography-ui-label text-foreground">{t('contextInspector.window.compacted')}</div>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <span className="typography-ui-label tabular-nums text-foreground">
+              {formatContextTokens(usedTokens)} / {formatContextTokens(windowTokens)}
+            </span>
             <span
               className={cn(
                 'typography-ui-label tabular-nums',
                 percentUsed !== null && percentUsed >= 92
                   ? 'text-[var(--status-error)]'
-                  : percentUsed !== null && percentUsed >= 80
+                  : percentUsed !== null && percentUsed >= 85
                     ? 'text-[var(--status-warning)]'
-                    : 'text-foreground',
+                    : 'text-muted-foreground',
               )}
             >
-              {t('contextInspector.window.percent', { percent: percentUsed === null ? '--' : percentUsed.toFixed(1) })}
-            </span>
-            <span className="typography-micro tabular-nums text-muted-foreground">
-              {autoCompactRemaining !== null
-                ? t('contextInspector.window.toAutoCompact', { tokens: formatContextTokens(autoCompactRemaining) })
-                : t('contextInspector.window.free', { tokens: formatContextTokens(freeTokens) })}
+              {t('contextInspector.window.percent', { percent: percentText(percentUsed).replace('%', '') })}
             </span>
           </div>
-        )}
-        <div className="mt-3">
-          <WorkStatusSegmentedMeter
-            segments={view?.segments ?? []}
-            className="mx-0 my-0"
-            reservePercent={reserve}
-            reserveTooltip={t('contextInspector.window.reserve')}
-            focusedSegmentId={focusedSegment}
-            onSegmentHover={setFocusedSegment}
-            formatTooltip={(segment) => `${t(categoryLabel(segment.id))} · ${formatContextTokens(segment.tokens)} (${percentText(segment.percent)})`}
-          />
-        </div>
-        <div className="mt-3 space-y-0.5">
-          {view?.usedRows.map((row) => (
-            <React.Fragment key={row.id}>
-              <CategoryRow
-                row={row}
-                label={t(categoryLabel(row.id))}
-                expanded={expanded[row.id] === true}
-                onToggle={row.id === 'messages' && split ? () => toggle(row.id) : undefined}
-                onHover={setFocusedSegment}
-              />
-              {row.id === 'messages' && split && expanded[row.id] === true ? (
-                <MessageSplit
-                  split={split}
-                  labels={{
-                    toolResults: t('contextInspector.split.toolResults'),
-                    assistantText: t('contextInspector.split.assistantText'),
-                    reasoning: t('contextInspector.split.reasoning'),
-                    user: t('contextInspector.split.user'),
-                    topTools: t('contextInspector.split.topTools'),
-                    calls: t('contextInspector.split.toolCalls'),
-                  }}
-                />
-              ) : null}
-            </React.Fragment>
-          ))}
-        </div>
-        {view?.freeRow || (view?.deferredRows.length ?? 0) > 0 ? (
-          <div className="mt-2 space-y-0.5 border-t border-[var(--surface-subtle)] pt-2">
-            {view?.freeRow ? (
-              <CategoryRow row={view.freeRow} label={t('contextInspector.window.freeSpace')} />
-            ) : null}
-            {view?.deferredRows.map((row) => (
-              <CategoryRow
-                key={row.id}
-                row={row}
-                label={t(categoryLabel(row.id))}
-                onHover={setFocusedSegment}
+          <div className="mt-3">
+            <WorkStatusSegmentedMeter
+              segments={segments}
+              className="mx-0 my-0"
+              barHeightClass="h-2"
+              reservePercent={reserve}
+              reserveTooltip={t('contextInspector.window.reserve')}
+              focusedSegmentId={focusedSegment}
+              onSegmentHover={setFocusedSegment}
+              formatTooltip={(segment) => `${t(groupLabel(segment.id as OverviewBreakdownGroupId))} · ${formatContextTokens(segment.tokens)} (${percentText(segment.percent)})`}
+            />
+          </div>
+          <div className="mt-1 flex items-center justify-between gap-2 typography-micro text-muted-foreground">
+            <span>{model.fallback ? t('contextInspector.overview.fallback') : ''}</span>
+            <span className="tabular-nums">
+              {t('contextInspector.window.free', { tokens: formatContextTokens(remaining) })}
+            </span>
+          </div>
+          <div className="mt-2 space-y-0.5">
+            {model.groups.map((group) => (
+              <GroupRow
+                key={group.id}
+                group={group}
+                expanded={expanded[group.id] === true}
+                onToggle={() => setExpanded((current) => ({ ...current, [group.id]: !(current[group.id] === true) }))}
+                onInspectTarget={onInspectTarget}
+                onOpenFile={onOpenFile}
+                onOpenSettings={onOpenSettings}
               />
             ))}
+            {model.sinceLastUpdateTokens > 0 ? (
+              <div className="flex items-center gap-2 py-0.5 typography-micro text-muted-foreground">
+                <span className="size-3 shrink-0" />
+                <span className="size-2.5 shrink-0 rounded-[2.5px] bg-[color-mix(in_srgb,var(--foreground)_32%,transparent)]" />
+                <span className="min-w-0 flex-1 truncate">{t('contextInspector.overview.sinceLastUpdate')}</span>
+                <span className="shrink-0 tabular-nums">{formatContextTokens(model.sinceLastUpdateTokens)}</span>
+                <span className="w-11 shrink-0 text-end tabular-nums">
+                  {percentText(windowTokens > 0 ? (model.sinceLastUpdateTokens / windowTokens) * 100 : null)}
+                </span>
+              </div>
+            ) : null}
           </div>
+        </>
+      )}
+    </Card>
+  );
+};
+
+const lastTrendStep = (steps: readonly TrendStepPoint[]): TrendStepPoint | null => (
+  steps.length > 0 ? steps[steps.length - 1] ?? null : null
+);
+
+const UsageTrendCard: React.FC<Pick<Props, 'records' | 'serverBreakdown' | 'stats' | 'statsError' | 'reserveTokens' | 'contextWindow' | 'partialTailCount' | 'onInspectTarget'>> = ({
+  records,
+  serverBreakdown,
+  stats,
+  statsError,
+  reserveTokens,
+  contextWindow,
+  partialTailCount,
+  onInspectTarget,
+}) => {
+  const { t } = useI18n();
+  const [mode, setMode] = React.useState<'session' | 'recent'>('session');
+  const [trendMode, setTrendMode] = React.useState<TrendMode>('stack');
+  const [selectedStepId, setSelectedStepId] = React.useState<string | null>(null);
+  const steps = React.useMemo(() => buildTrendSeries(records, serverBreakdown), [records, serverBreakdown]);
+  const recent = lastTrendStep(steps);
+  const cacheMissCount = serverBreakdown?.cacheWaste?.missCount ?? 0;
+  const rangeLabel = partialTailCount !== null
+    ? t('contextInspector.overview.recentRange', { count: partialTailCount })
+    : null;
+
+  const sessionCacheHit = stats !== null
+    ? (() => {
+        const totalInput = stats.tokens.input + stats.tokens.cacheRead + stats.tokens.cacheWrite;
+        return totalInput > 0 ? (stats.tokens.cacheRead / totalInput) * 100 : null;
+      })()
+    : null;
+
+  const cacheHit = mode === 'session' ? sessionCacheHit : recent?.cacheHitPercent ?? null;
+  const cost = mode === 'session' ? stats?.cost ?? null : recent?.cost ?? null;
+  const inputTokens = mode === 'session'
+    ? stats !== null ? stats.tokens.input + stats.tokens.cacheRead + stats.tokens.cacheWrite : null
+    : recent !== null
+      ? (recent.cacheReadTokens ?? 0) + (recent.cacheWriteTokens ?? 0) + (recent.uncachedInputTokens ?? 0)
+      : null;
+  const outputTokens = mode === 'session' ? stats?.tokens.output ?? null : null;
+  const duration = mode === 'session' ? null : recent?.durationMs ?? null;
+
+  return (
+    <Card>
+      <div className="flex items-center justify-between gap-3">
+        <span className="typography-micro text-muted-foreground">{t('contextInspector.usage.title')}</span>
+        <div className="flex items-center gap-1">
+          <ToggleButton active={mode === 'session'} onClick={() => setMode('session')}>
+            {t('contextInspector.overview.total')}
+          </ToggleButton>
+          <ToggleButton active={mode === 'recent'} onClick={() => setMode('recent')}>
+            {t('contextInspector.overview.recent')}
+          </ToggleButton>
+        </div>
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 @[28rem]:grid-cols-4">
+        <button
+          type="button"
+          className="text-start"
+          onClick={() => {
+            if (cacheMissCount > 0) onInspectTarget({ latestCacheMiss: true });
+          }}
+        >
+          <div className="typography-micro text-muted-foreground">{t('contextInspector.usage.cacheHit')}</div>
+          <div className="mt-0.5 typography-ui-label tabular-nums text-foreground">{percentText(cacheHit)}</div>
+          {cacheMissCount > 0 ? (
+            <div className="typography-micro tabular-nums text-[var(--status-warning)]">
+              {t('contextInspector.overview.cacheMisses', { count: cacheMissCount })}
+            </div>
+          ) : null}
+        </button>
+        <div>
+          <div className="typography-micro text-muted-foreground">{t('contextInspector.usage.cost')}</div>
+          <div className="mt-0.5 typography-ui-label tabular-nums text-foreground">
+            {cost === null ? '--' : formatMoney(cost)}
+          </div>
+        </div>
+        <div>
+          <div className="typography-micro text-muted-foreground">{t('contextInspector.overview.inOut')}</div>
+          <div className="mt-0.5 typography-ui-label tabular-nums text-foreground">
+            {tokenText(inputTokens)} / {tokenText(outputTokens)}
+          </div>
+        </div>
+        <div>
+          <div className="typography-micro text-muted-foreground">{t('contextInspector.overview.timingRate')}</div>
+          <div className="mt-0.5 typography-ui-label tabular-nums text-foreground">
+            {mode === 'session'
+              ? rangeLabel ?? '--'
+              : `${duration === null ? '--' : formatTelemetryDuration(duration)}${
+                duration !== null && duration > 0 && recent?.windowTokens !== null && recent?.windowTokens !== undefined
+                  ? ` · ${Math.round((recent.windowTokens / duration) * 1_000)} tok/s`
+                  : ''
+              }`}
+          </div>
+        </div>
+      </div>
+      {statsError ? (
+        <div className="mt-2 typography-micro text-[var(--status-warning)]">{statsError}</div>
+      ) : null}
+      <div className="mt-3 flex items-center justify-between gap-3 border-t border-[var(--surface-subtle)] pt-2.5">
+        <div className="flex items-center gap-1">
+          <ToggleButton active={trendMode === 'stack'} onClick={() => setTrendMode('stack')}>
+            {t('contextInspector.overview.trend.composition')}
+          </ToggleButton>
+          <ToggleButton active={trendMode === 'cache'} onClick={() => setTrendMode('cache')}>
+            {t('contextInspector.overview.trend.cache')}
+          </ToggleButton>
+          <ToggleButton active={trendMode === 'latency'} onClick={() => setTrendMode('latency')}>
+            {t('contextInspector.overview.trend.latency')}
+          </ToggleButton>
+        </div>
+        {rangeLabel && mode === 'session' ? (
+          <span className="typography-micro text-muted-foreground">{rangeLabel}</span>
         ) : null}
-        <div className="mt-3 space-y-1.5 border-t border-[var(--surface-subtle)] pt-2.5">
-          {serverBreakdown && serverBreakdown.memoryFiles.length > 0 ? (
-            <DrillRow
-              label={t('contextInspector.category.memoryFiles')}
-              count={serverBreakdown.memoryFiles.length}
-              expanded={expanded.memoryFiles === true}
-              onToggle={() => toggle('memoryFiles')}
-            >
-              {serverBreakdown.memoryFiles.map((file) => (
+      </div>
+      <div className="mt-2">
+        <ContextTrendChart
+          steps={steps}
+          mode={trendMode}
+          contextWindow={contextWindow}
+          reserveTokens={reserveTokens}
+          selectedStepId={selectedStepId}
+          onSelectStep={(stepId) => {
+            setSelectedStepId(stepId);
+            onInspectTarget({ entryId: stepId });
+          }}
+        />
+      </div>
+    </Card>
+  );
+};
+
+type ActivityTab = 'files' | 'commands' | 'events' | 'family';
+
+const ActivityCard: React.FC<Pick<Props, 'records' | 'events' | 'partialTailCount' | 'familySlot' | 'onInspectTarget' | 'onOpenFile'>> = ({
+  records,
+  events,
+  partialTailCount,
+  familySlot,
+  onInspectTarget,
+  onOpenFile,
+}) => {
+  const { t } = useI18n();
+  const [tab, setTab] = React.useState<ActivityTab>('files');
+  const files = React.useMemo(() => aggregateFileActivity(records), [records]);
+  const commands = React.useMemo(() => aggregateCommandActivity(records), [records]);
+  const hasFamily = familySlot !== undefined;
+  const effectiveTab = tab === 'family' && !hasFamily ? 'files' : tab;
+  const rangeLabel = partialTailCount !== null
+    ? t('contextInspector.overview.recentRange', { count: partialTailCount })
+    : null;
+
+  const tabs: Array<{ id: ActivityTab; label: string; count: number | null }> = [
+    { id: 'files', label: t('contextInspector.overview.activity.files'), count: files.length },
+    { id: 'commands', label: t('contextInspector.overview.activity.commands'), count: commands.entries.length },
+    { id: 'events', label: t('contextInspector.overview.activity.events'), count: events.length },
+  ];
+  if (hasFamily) tabs.push({ id: 'family', label: t('contextInspector.tab.family'), count: null });
+
+  return (
+    <Card>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <div className="flex items-center gap-1">
+          {tabs.map((entry) => (
+            <ToggleButton key={entry.id} active={effectiveTab === entry.id} onClick={() => setTab(entry.id)}>
+              {entry.label}
+            </ToggleButton>
+          ))}
+        </div>
+        <span className="typography-micro tabular-nums text-muted-foreground">
+          {effectiveTab === 'files' ? files.length : null}
+          {effectiveTab === 'commands' ? commands.entries.length : null}
+          {effectiveTab === 'events' ? events.length : null}
+          {rangeLabel ? ` · ${rangeLabel}` : ''}
+        </span>
+      </div>
+      <div className="mt-2 max-h-56">
+        {effectiveTab === 'files' ? (
+          files.length > 0 ? (
+            <ScrollableOverlay outerClassName="max-h-56" disableHorizontal>
+              {files.map((file) => (
                 <button
-                  key={`${file.scope}:${file.path}`}
+                  key={file.path}
                   type="button"
+                  aria-label={file.path}
                   onClick={() => onOpenFile(file.path)}
                   className="flex w-full items-center gap-2 py-0.5 text-start typography-micro text-muted-foreground hover:text-foreground"
                 >
-                  <span className="w-14 shrink-0">{t(SCOPE_KEYS.get(file.scope) ?? 'contextInspector.drill.project')}</span>
                   <span dir="ltr" className="min-w-0 flex-1 truncate tr-ui-start-align">{file.path}</span>
                   <span className="shrink-0 tabular-nums">{formatContextTokens(file.tokens)}</span>
                 </button>
               ))}
-            </DrillRow>
-          ) : null}
-          {serverBreakdown && serverBreakdown.skills.length > 0 ? (
-            <DrillRow
-              label={t('contextInspector.category.skills')}
-              count={serverBreakdown.skills.length}
-              expanded={expanded.skills === true}
-              onToggle={() => toggle('skills')}
-            >
-              <div className="pb-1 typography-micro text-muted-foreground">
-                {t('contextInspector.drill.skillsLoaded', {
-                  loaded: loadedSkillCount,
-                  total: serverBreakdown.skills.length,
-                })}
-              </div>
-              {serverBreakdown.skills.map((skill) => (
+            </ScrollableOverlay>
+          ) : <div className="typography-micro text-muted-foreground">{t('contextInspector.overview.activity.empty')}</div>
+        ) : null}
+        {effectiveTab === 'commands' ? (
+          commands.entries.length > 0 ? (
+            <ScrollableOverlay outerClassName="max-h-56" disableHorizontal>
+              {commands.entries.map((entry) => (
                 <button
-                  key={skill.path}
+                  key={entry.id}
                   type="button"
-                  onClick={() => onOpenFile(skill.path)}
+                  aria-label={entry.command}
+                  onClick={() => {
+                    if (entry.toolCallId !== undefined) onInspectTarget({ toolCallId: entry.toolCallId });
+                    else if (entry.entryId !== undefined) onInspectTarget({ entryId: entry.entryId });
+                  }}
                   className="flex w-full items-center gap-2 py-0.5 text-start typography-micro text-muted-foreground hover:text-foreground"
                 >
-                  <span className="min-w-0 flex-1 truncate">{skill.name}</span>
-                  <span className="shrink-0 tabular-nums">{formatContextTokens(skill.tokens)}</span>
-                </button>
-              ))}
-            </DrillRow>
-          ) : null}
-          {serverBreakdown && serverBreakdown.mcpTools.length > 0 ? (
-            <DrillRow
-              label={t('contextInspector.category.mcpTools')}
-              count={serverBreakdown.mcpTools.length}
-              expanded={expanded.mcpTools === true}
-              onToggle={() => toggle('mcpTools')}
-            >
-              <div className="pb-1 typography-micro text-muted-foreground">
-                {t('contextInspector.drill.mcpActive', {
-                  active: serverBreakdown.mcpTools.filter((tool) => tool.loaded).length,
-                  deferred: serverBreakdown.mcpTools.filter((tool) => !tool.loaded).length,
-                })}
-              </div>
-              <ScrollableOverlay outerClassName="max-h-40" disableHorizontal>
-                {serverBreakdown.mcpTools.map((tool) => (
-                  <button
-                    key={tool.name}
-                    type="button"
-                    onClick={() => onOpenSettings('mcp')}
-                    className="flex w-full items-center gap-2 py-0.5 text-start typography-micro text-muted-foreground hover:text-foreground"
+                  <span dir="ltr" className="min-w-0 flex-1 truncate tr-ui-start-align">{entry.command}</span>
+                  <span className={cn(
+                    'shrink-0',
+                    entry.status === 'error' ? 'text-[var(--status-error)]' : 'text-muted-foreground',
+                  )}
                   >
-                    <span className="min-w-0 flex-1 truncate">
-                      <span className="text-muted-foreground">{tool.serverName} / </span>
-                      <span className="text-foreground">{tool.toolName}</span>
-                    </span>
-                    <span className="shrink-0 typography-micro">{t(EXPOSURE_KEYS.get(tool.exposure) ?? 'contextInspector.drill.exposure.direct')}</span>
-                    <span className="w-12 shrink-0 text-end tabular-nums">{formatContextTokens(tool.tokens)}</span>
-                  </button>
-                ))}
-              </ScrollableOverlay>
-            </DrillRow>
-          ) : null}
-          {serverBreakdown && serverBreakdown.mcpInstructions.length > 0 ? (
-            <DrillRow
-              label={t('contextInspector.category.mcpInstructions')}
-              count={serverBreakdown.mcpInstructions.length}
-              expanded={expanded.mcpInstructions === true}
-              onToggle={() => toggle('mcpInstructions')}
-            >
-              {serverBreakdown.mcpInstructions.map((instruction) => (
-                <div key={instruction.serverName} className="flex items-center gap-2 py-0.5 typography-micro text-muted-foreground">
-                  <span className="min-w-0 flex-1 truncate">{instruction.serverName}</span>
-                  <span className="shrink-0 tabular-nums">{formatContextTokens(instruction.tokens)}</span>
-                </div>
-              ))}
-            </DrillRow>
-          ) : null}
-        </div>
-      </section>
-
-      <section className="tr-tile rounded-[10px] p-3.5">
-        <div className="flex items-center justify-between gap-3">
-          <span className="typography-micro text-muted-foreground">{t('contextInspector.usage.title')}</span>
-          <div className="flex items-center gap-1">
-            <ToggleButton active={usageMode === 'session'} onClick={() => setUsageMode('session')}>
-              {t('contextInspector.usage.session')}
-            </ToggleButton>
-            <ToggleButton active={usageMode === 'last'} onClick={() => setUsageMode('last')}>
-              {t('contextInspector.usage.last')}
-            </ToggleButton>
-          </div>
-        </div>
-        <div className="mt-3 grid grid-cols-3 gap-x-3 gap-y-2">
-          {([
-            ['contextInspector.usage.input', totals?.input],
-            ['contextInspector.usage.output', totals?.output],
-            ['contextInspector.usage.reasoning', totals?.reasoning],
-            ['contextInspector.usage.cacheRead', totals?.cacheRead],
-            ['contextInspector.usage.cacheWrite', totals?.cacheWrite],
-            ['contextInspector.usage.cacheHit', totals?.cacheHitPercent],
-          ] as const).map(([key, value]) => (
-            <div key={key}>
-              <div className="typography-micro text-muted-foreground">{t(key)}</div>
-              <div className="mt-0.5 typography-ui-label tabular-nums text-foreground">
-                {key === 'contextInspector.usage.cacheHit' ? percentText(value ?? null) : tokenText(value)}
-              </div>
-            </div>
-          ))}
-        </div>
-        {statsError ? (
-          <div className="mt-2 typography-micro text-[var(--status-warning)]">{statsError}</div>
-        ) : null}
-        <div className="mt-3 border-t border-[var(--surface-subtle)] pt-2.5">
-          <div className="typography-micro text-muted-foreground">{t('contextInspector.usage.timing')}</div>
-          <div className="mt-1.5 flex h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-subtle)]">
-            <TimingBar value={timing.llmDurationMs} total={timing.elapsedDurationMs} color="var(--chart-1)" />
-            <TimingBar value={timing.toolDurationMs} total={timing.elapsedDurationMs} color="var(--chart-3)" />
-            <TimingBar value={overhead(timing.elapsedDurationMs, timing.llmDurationMs, timing.toolDurationMs)} total={timing.elapsedDurationMs} color="var(--chart-5)" />
-          </div>
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 typography-micro text-muted-foreground">
-            <span>{t('contextInspector.usage.modelTime')} {formatTelemetryDuration(timing.llmDurationMs ?? 0)}</span>
-            <span>{t('contextInspector.usage.toolTime')} {formatTelemetryDuration(timing.toolDurationMs ?? 0)}</span>
-            <span>{t('contextInspector.usage.overheadTime')} {formatTelemetryDuration(overhead(timing.elapsedDurationMs, timing.llmDurationMs, timing.toolDurationMs) ?? 0)}</span>
-          </div>
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 typography-micro text-muted-foreground">
-            <span>{t('contextInspector.usage.turns', { count: timing.turns })}</span>
-            <span>{t('contextInspector.usage.steps', { count: timing.steps })}</span>
-            <span>{t('contextInspector.usage.toolCalls', { count: timing.toolCalls })}</span>
-            {timing.avgTtftMs !== null ? (
-              <span>{t('contextInspector.usage.avgTtft', { time: formatTelemetryDuration(timing.avgTtftMs) })}</span>
-            ) : null}
-            {timing.generationTokensPerSecond !== null ? (
-              <span>{t('contextInspector.usage.rate', { rate: Math.round(timing.generationTokensPerSecond) })}</span>
-            ) : null}
-          </div>
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--surface-subtle)] pt-2 typography-micro text-muted-foreground">
-            <span>{t('contextInspector.usage.cost')} {activeCost === null ? '--' : formatMoney(activeCost)}</span>
-          </div>
-        </div>
-      </section>
-
-      <section className="tr-tile rounded-[10px] p-3.5">
-        <div className="flex items-center justify-between gap-3">
-          <span className="typography-micro text-muted-foreground">{t('contextInspector.evolution.title')}</span>
-          <div className="flex items-center gap-1">
-            <ToggleButton active={evolutionMode === 'total'} onClick={() => setEvolutionMode('total')}>
-              {t('contextInspector.evolution.total')}
-            </ToggleButton>
-            <ToggleButton active={evolutionMode === 'delta'} onClick={() => setEvolutionMode('delta')}>
-              {t('contextInspector.evolution.delta')}
-            </ToggleButton>
-          </div>
-        </div>
-        <div className="mt-2">
-          <ContextEvolutionChart
-            steps={steps}
-            mode={evolutionMode}
-            selectedId={selectedStep?.id ?? null}
-            onSelect={setSelectedStepId}
-            contextWindow={windowTokens}
-            emptyLabel={t('contextInspector.evolution.empty')}
-          />
-        </div>
-        <div data-evolution-summary="" className="mt-2 min-h-10">
-          {selectedStep ? (
-            <div className="space-y-0.5 typography-micro text-muted-foreground">
-              <div className="flex flex-nowrap items-center gap-x-2 overflow-hidden whitespace-nowrap">
-                <span className="shrink-0 tabular-nums">{t('contextInspector.evolution.step', { index: selectedStep.index })}</span>
-                <span className="shrink-0 tabular-nums">{t('contextInspector.evolution.turn', { turn: selectedStep.turn })}</span>
-                <span className="shrink-0 tabular-nums">{t('contextInspector.evolution.window', { tokens: selectedStep.windowTokens === null ? '--' : formatContextTokens(selectedStep.windowTokens) })}</span>
-                <span className="shrink-0 tabular-nums">{t('contextInspector.evolution.change', { delta: signedTokens(selectedStep.delta) })}</span>
-                {selectedStep.cacheHitPercent !== null ? (
-                  <span className="shrink-0 tabular-nums">{t('contextInspector.evolution.cache', { percent: selectedStep.cacheHitPercent.toFixed(0) })}</span>
-                ) : null}
-                {selectedStep.flag === 'compaction' && selectedStep.delta !== null ? (
-                  <span className="shrink-0 tabular-nums text-[var(--status-success)]">
-                    {t('contextInspector.evolution.compaction', { tokens: formatContextTokens(Math.abs(selectedStep.delta)) })}
+                    {entry.status}
                   </span>
-                ) : null}
-                {selectedStep.flag === 'spike' ? (
-                  <span className="shrink-0 text-[var(--status-warning)]">{t('contextInspector.evolution.spike')}</span>
-                ) : null}
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="min-w-0 truncate">
-                  {t('contextInspector.evolution.focus', { label: selectedStep.focusLabel || '--' })}
-                </span>
-                <button
-                  type="button"
-                  className="shrink-0 text-muted-foreground hover:text-foreground"
-                  onClick={() => onViewDetails(selectedStep.messageId)}
-                >
-                  {t('contextInspector.action.viewDetails')}
                 </button>
-              </div>
-            </div>
-          ) : (
-            <div className="typography-micro text-muted-foreground">{t('contextInspector.evolution.empty')}</div>
-          )}
-        </div>
-        {telemetry.isPartialTail ? (
-          <div className="mt-1 typography-micro text-muted-foreground">
-            {t('contextInspector.evolution.partialTail', { count: telemetry.loadedCount })}
-          </div>
+              ))}
+            </ScrollableOverlay>
+          ) : <div className="typography-micro text-muted-foreground">{t('contextInspector.overview.activity.empty')}</div>
         ) : null}
-      </section>
-    </div>
+        {effectiveTab === 'events' ? (
+          events.length > 0 ? (
+            <ScrollableOverlay outerClassName="max-h-56" disableHorizontal>
+              {events.map((event) => (
+                <button
+                  key={event.id}
+                  type="button"
+                  aria-label={event.kind}
+                  onClick={() => {
+                    if (event.kind === 'cache_miss') onInspectTarget({ latestCacheMiss: true });
+                    else if (event.entryId !== undefined) onInspectTarget({ entryId: event.entryId });
+                  }}
+                  className="flex w-full items-center gap-2 py-0.5 text-start typography-micro text-muted-foreground hover:text-foreground"
+                >
+                  <span className="min-w-0 flex-1 truncate">{event.kind}</span>
+                  <span className="shrink-0 tabular-nums">{event.summary ?? ''}</span>
+                </button>
+              ))}
+            </ScrollableOverlay>
+          ) : <div className="typography-micro text-muted-foreground">{t('contextInspector.overview.activity.empty')}</div>
+        ) : null}
+        {effectiveTab === 'family' ? familySlot : null}
+      </div>
+    </Card>
   );
 };
 
-const DrillRow: React.FC<{
-  label: string;
-  count: number;
-  expanded: boolean;
-  onToggle: () => void;
-  children: React.ReactNode;
-}> = ({ label, count, expanded, onToggle, children }) => (
-  <div>
-    <button
-      type="button"
-      aria-label={label}
-      aria-expanded={expanded}
-      onClick={onToggle}
-      className="flex w-full items-center gap-1.5 py-0.5 text-start typography-micro text-muted-foreground hover:text-foreground"
-    >
-      <Icon name={expanded ? 'arrow-down-s' : 'arrow-right-s'} className="size-3 shrink-0 rtl:-scale-x-100" />
-      <span className="flex-1 truncate">{label}</span>
-      <span className="tabular-nums">{count}</span>
-    </button>
-    {expanded ? <div className="mt-1 space-y-0.5 ps-4">{children}</div> : null}
-  </div>
-);
-
-const TimingBar: React.FC<{ value: number | null; total: number | null; color: string }> = ({ value, total, color }) => {
-  if (value === null || total === null || total <= 0 || value <= 0) return null;
-  return <div className="h-full" style={{ width: `${Math.min(100, (value / total) * 100)}%`, backgroundColor: color }} />;
-};
-
-const overhead = (elapsed: number | null, llm: number | null, tool: number | null): number | null => {
-  if (elapsed === null) return null;
-  return Math.max(0, elapsed - (llm ?? 0) - (tool ?? 0));
-};
-
-const signedTokens = (value: number | null): string => {
-  if (value === null) return '--';
-  const sign = value > 0 ? '+' : value < 0 ? '-' : '';
-  return `${sign}${formatTelemetryTokens(Math.abs(value))}`;
+export const ContextOverviewTab: React.FC<Props> = (props) => {
+  const { t } = useI18n();
+  const events = React.useMemo(
+    () => mergeContextEvents(props.serverBreakdown?.events, [], props.records),
+    [props.records, props.serverBreakdown?.events],
+  );
+  return (
+    <div className="mx-auto w-full max-w-[56rem] space-y-4">
+      <CurrentContextCard
+        records={props.records}
+        view={props.view}
+        serverBreakdown={props.serverBreakdown}
+        reserveTokens={props.reserveTokens}
+        contextWindow={props.contextWindow}
+        loadedSkillCount={props.loadedSkillCount}
+        onInspectTarget={props.onInspectTarget}
+        onOpenFile={props.onOpenFile}
+        onOpenSettings={props.onOpenSettings}
+      />
+      <UsageTrendCard
+        records={props.records}
+        serverBreakdown={props.serverBreakdown}
+        stats={props.stats}
+        statsError={props.statsError}
+        reserveTokens={props.reserveTokens}
+        contextWindow={props.contextWindow}
+        partialTailCount={props.partialTailCount}
+        onInspectTarget={props.onInspectTarget}
+      />
+      <ActivityCard
+        records={props.records}
+        events={events}
+        partialTailCount={props.partialTailCount}
+        familySlot={props.familySlot}
+        onInspectTarget={props.onInspectTarget}
+        onOpenFile={props.onOpenFile}
+      />
+      <div className="sr-only">{t('contextInspector.overview.current')}</div>
+    </div>
+  );
 };

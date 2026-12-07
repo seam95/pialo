@@ -8,6 +8,7 @@ import type { HostPiSettings, SessionContextBreakdown, SessionStats, SubsessionQ
 import type { Message, Model, Part, Session, ToolPart } from '@/lib/pi/model';
 import { piClient } from '@/lib/pi/client';
 import { I18nProvider } from '@/lib/i18n';
+import { shortcutRegistry } from '@/lib/shortcuts';
 import { ThemeSystemProvider } from '@/contexts/ThemeSystemContext';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { usePiSettingsStore } from '@/stores/usePiSettingsStore';
@@ -19,6 +20,7 @@ import { getSyncChildStores } from '@/sync/sync-refs';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { ContextPanelHeaderSlotProvider } from './contextPanelHeaderSlot';
 import { ContextPanelContent } from './ContextSidebarTab';
+import { CompactPopoverForm } from './context-inspector/ContextCompactPopover';
 
 const DIRECTORY = '/repo/app';
 const SESSION_ID = 'session-1';
@@ -54,6 +56,28 @@ const settings: HostPiSettings = {
   codemodeEnabled: false,
 };
 
+const trendStep = {
+  entryId: 'a1',
+  index: 0,
+  turn: 1,
+  role: 'assistant' as const,
+  label: 'Step 1',
+  timestamp: 2_000,
+  windowTokens: 50_000,
+  delta: null,
+  prefixTokens: 10_000,
+  assistantTokens: 10_000,
+  toolResultTokens: 30_000,
+  cacheReadTokens: 40_000,
+  cacheWriteTokens: 500,
+  uncachedInputTokens: 9_500,
+  cacheHitPercent: 80,
+  durationMs: 400,
+  cost: 0.031,
+  flag: 'cache_miss' as const,
+  missedCost: 0.02,
+};
+
 const breakdownOf = (overrides: Partial<SessionContextBreakdown> = {}): SessionContextBreakdown => ({
   model: 'anthropic/claude-sonnet-4-6',
   contextWindow: 200_000,
@@ -63,6 +87,11 @@ const breakdownOf = (overrides: Partial<SessionContextBreakdown> = {}): SessionC
   categories: [
     { id: 'messages', kind: 'used', tokens: 50_000 },
     { id: 'system_prompt', kind: 'used', tokens: 10_000 },
+    { id: 'system_tools', kind: 'used', tokens: 500 },
+    { id: 'mcp_tools', kind: 'used', tokens: 300 },
+    { id: 'memory_files', kind: 'used', tokens: 400 },
+    { id: 'skills', kind: 'used', tokens: 120 },
+    { id: 'mcp_instructions', kind: 'used', tokens: 40 },
     { id: 'free_space', kind: 'free', tokens: 140_000 },
   ],
   memoryFiles: [{ path: `${DIRECTORY}/AGENTS.md`, scope: 'project', tokens: 400 }],
@@ -83,6 +112,11 @@ const breakdownOf = (overrides: Partial<SessionContextBreakdown> = {}): SessionC
     userAndAttachments: 3_000,
     topTools: [{ name: 'bash', calls: 3, tokens: 18_000 }],
   },
+  systemPromptSections: [{ name: 'base', tokens: 8_000 }, { name: 'pialo-todos', tokens: 2_000 }],
+  systemTools: [{ name: 'bash', exposure: 'direct', loaded: true, tokens: 500 }],
+  cacheWaste: { missedTokens: 2_048, missedCost: 0.02, missCount: 1 },
+  trendSteps: [trendStep],
+  events: [{ id: 'c1', kind: 'compaction', timestamp: 3_000, entryId: 'c1', tokensBefore: 50_000, tokensAfter: 10_000 }],
   ...overrides,
 });
 
@@ -186,6 +220,7 @@ let pushHandlers: Array<(push: WsPush) => void>;
 let messages: Message[];
 let parts: Map<string, Part[]>;
 let session: Session;
+let observedWidth: number;
 
 const createHarness = (): Harness => {
   const dom = new Window({ url: 'http://context-panel.test' });
@@ -210,7 +245,13 @@ const createHarness = (): Harness => {
     cancelAnimationFrame: () => undefined,
     getComputedStyle: dom.getComputedStyle.bind(dom),
     ResizeObserver: class ResizeObserverStub {
-      observe(): void {}
+      private readonly callback: ResizeObserverCallback;
+      constructor(callback: ResizeObserverCallback) {
+        this.callback = callback;
+      }
+      observe(): void {
+        this.callback([{ contentRect: { width: observedWidth } } as ResizeObserverEntry], this as never);
+      }
       unobserve(): void {}
       disconnect(): void {}
     },
@@ -270,14 +311,21 @@ const clickButton = (element: Element | null | undefined): void => {
   if (element instanceof HTMLButtonElement) element.click();
 };
 
+const allButtons = (): HTMLButtonElement[] => Array.from(document.querySelectorAll('button'));
+
 const findButton = (label: string): HTMLButtonElement | undefined => (
-  Array.from(harness.host.querySelectorAll('button')).find((button) => (
+  allButtons().find((button) => (
     button.getAttribute('aria-label') === label
     || (button.textContent?.trim().startsWith(label) === true && !button.hasAttribute('aria-label'))
   ))
 );
 
+const findTextButton = (label: string): HTMLButtonElement | undefined => (
+  allButtons().find((button) => button.textContent?.trim() === label && !button.hasAttribute('aria-label'))
+);
+
 beforeEach(async () => {
+  observedWidth = 900;
   harness = createHarness();
   const previousExpanded = useUIStore.getState().workStatusExpandedSections;
   currentBreakdown = breakdownOf();
@@ -320,6 +368,17 @@ beforeEach(async () => {
   usePiSubagentsStore.setState({ bySession: {}, order: [] });
   spies = [
     spyOn(piClient, 'getSessionContextBreakdown').mockImplementation(async () => currentBreakdown),
+    spyOn(piClient, 'getSessionContextRequest').mockImplementation(async () => ({
+      model: 'anthropic/claude-sonnet-4-6',
+      contextWindow: 200_000,
+      selectedStepId: 'current',
+      totalTokens: 60_000,
+      compacted: false,
+      truncated: false,
+      steps: [],
+      toolSchemas: {},
+      items: [],
+    })),
     spyOn(piClient, 'getStats').mockImplementation(async () => {
       if (statsFailure) throw statsFailure;
       return currentStats ?? statsOf();
@@ -332,6 +391,8 @@ beforeEach(async () => {
     }),
     spyOn(piClient, 'subscribeStatus').mockImplementation(() => () => undefined),
     spyOn(piClient, 'clearSessionQueue').mockImplementation(async () => ({ steering: [], followUp: [] })),
+    spyOn(piClient, 'compactSession').mockImplementation(async () => undefined),
+    spyOn(shortcutRegistry, 'suspend').mockImplementation(() => () => undefined),
     spyOn(toast, 'error').mockImplementation(() => ''),
     spyOn(globalThis, 'fetch').mockImplementation(async (input: RequestInfo | URL) => {
       const url = input instanceof Request ? input.url : String(input);
@@ -352,37 +413,72 @@ afterEach(async () => {
   harness.headerSlot.remove();
 });
 
-describe('context panel shell', () => {
-  test('renders the compact action in the panel header or beside the title', async () => {
-    const compactSpy = spyOn(piClient, 'compactSession').mockImplementation(async () => undefined);
-    spies.push(compactSpy);
-    await render({ inPanelHeader: false });
-    expect(harness.host.querySelector('h2')?.textContent).toBe('Context session');
-    const inline = findButton('Compact');
-    expect(inline).toBeDefined();
-    expect(inline?.disabled).toBe(false);
+describe('context panel views', () => {
+  test('switches between overview and the raw request without loading the raw snapshot early', async () => {
+    await render();
+    expect(findButton('Overview')).toBeDefined();
+    expect(findButton('Raw request')).toBeDefined();
+    expect(findButton('Browser')).toBeUndefined();
+    expect(piClient.getSessionContextRequest).not.toHaveBeenCalled();
 
-    await act(async () => inline?.click());
+    await act(async () => clickButton(findButton('Raw request')));
+    expect(findButton('Overview')).toBeDefined();
+  });
+
+  test('opens the compact popover and suspends global shortcuts', async () => {
+    await render();
+    const trigger = findButton('Compact');
+    expect(trigger).toBeDefined();
+    await act(async () => trigger?.click());
     await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 20));
     });
-    expect(compactSpy.mock.calls.length).toBe(1);
-    expect(compactSpy.mock.calls[0]?.[0]).toBe(SESSION_ID);
+    expect(shortcutRegistry.suspend).toHaveBeenCalled();
 
     await act(async () => harness.root?.unmount());
     harness.root = null;
-    await render({ inPanelHeader: true });
-    const toolbar = harness.headerSlot.querySelector('[data-context-panel-toolbar]');
-    expect(toolbar).not.toBeNull();
-    expect(harness.headerSlot.textContent).toContain('Compact');
-    expect(harness.host.querySelector('h2')).toBeNull();
+    const nextSession = sessionOf({ id: 'session-2', title: 'Next session' });
+    useSessionUIStore.setState({ currentSessionId: 'session-2' });
+    session = nextSession;
+    await render();
+    expect(findButton('Compact')).toBeDefined();
+    expect(document.querySelector('input')).toBeNull();
+  });
+
+  test('submits the focus instructions from the popover form', async () => {
+    const onConfirm = spyOn({ confirm: (_instructions: string) => undefined }, 'confirm');
+    spies.push(onConfirm);
+    const { createRoot } = await import('react-dom/client');
+    harness.root = createRoot(harness.host);
+    await act(async () => {
+      harness.root?.render(
+        <ThemeSystemProvider>
+          <I18nProvider>
+            <CompactPopoverForm keepRecentTokens={20_000} onConfirm={onConfirm} onCancel={() => undefined} />
+          </I18nProvider>
+        </ThemeSystemProvider>,
+      );
+    });
+    const input = document.querySelector('input');
+    expect(input).not.toBeNull();
+    await act(async () => {
+      if (input) {
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+        setter?.call(input, 'Keep the API contract');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    });
+    const confirm = findTextButton('Compact');
+    expect(confirm).toBeDefined();
+    await act(async () => confirm?.click());
+    expect(onConfirm).toHaveBeenCalled();
+    expect(onConfirm.mock.calls[0]).toEqual(['Keep the API contract']);
   });
 
   test('disables compact on an empty session, after compaction, and while running', async () => {
     messages = [];
     parts = new Map();
-    await render({ inPanelHeader: false });
+    await render();
     expect(findButton('Compact')?.disabled).toBe(true);
 
     await act(async () => harness.root?.unmount());
@@ -390,13 +486,13 @@ describe('context panel shell', () => {
     messages = [userRecord('u1').info, assistantRecord('a1', { input: 100, output: 10 }).info];
     parts = new Map([['u1', [userRecord('u1').parts[0]!]]]);
     currentBreakdown = breakdownOf({ compacted: true, usedTokens: 10_000 });
-    await render({ inPanelHeader: false });
+    await render();
     expect(findButton('Compact')?.disabled).toBe(true);
 
     await act(async () => harness.root?.unmount());
     harness.root = null;
     currentBreakdown = breakdownOf();
-    await render({ inPanelHeader: false });
+    await render();
     const store = getSyncChildStores().ensureChild(DIRECTORY, { bootstrap: false });
     await act(async () => {
       store.setState((state) => ({
@@ -411,203 +507,87 @@ describe('context panel shell', () => {
     expect(findButton('Compact')?.disabled).toBe(true);
   });
 
-  test('reports a compact failure through a toast', async () => {
-    const compactSpy = spyOn(piClient, 'compactSession').mockImplementation(async () => {
-      throw new Error('queue has images');
-    });
-    spies.push(compactSpy);
-    await render({ inPanelHeader: false });
-    const button = findButton('Compact');
-    await act(async () => button?.click());
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(toast.error).toHaveBeenCalled();
-  });
-});
-
-describe('context overview tab', () => {
-  test('shows the window reading, reserve line, and expands the message split', async () => {
+  test('renders five breakdown groups and expands tool results and system details in place', async () => {
     await render();
     expect(harness.host.textContent).toContain('30.0% used');
-    expect(harness.host.querySelector('[data-reserve-meter]')).not.toBeNull();
+    expect(findButton('Tool output')).toBeDefined();
+    expect(findButton('Assistant replies')).toBeDefined();
+    expect(findButton('System and injected')).toBeDefined();
+    expect(findButton('Tool definitions')).toBeDefined();
+    expect(findButton('Your messages')).toBeDefined();
 
-    const messagesRow = findButton('Conversation messages');
-    expect(messagesRow).toBeDefined();
-    await act(async () => messagesRow?.click());
-    expect(harness.host.textContent).toContain('Tool output');
-    expect(harness.host.textContent).toContain('Assistant text and calls');
+    await act(async () => clickButton(findButton('Tool output')));
     expect(harness.host.textContent).toContain('bash');
+    expect(harness.host.textContent).toContain('3 calls');
+
+    await act(async () => clickButton(findButton('System and injected')));
+    expect(harness.host.textContent).toContain('pialo-todos');
+    expect(harness.host.textContent).toContain('AGENTS.md');
+
+    await act(async () => clickButton(findButton('Tool definitions')));
+    const bashRow = allButtons().find((button) => button.textContent?.trim().startsWith('bash'));
+    expect(bashRow).toBeDefined();
+    await act(async () => bashRow?.click());
+    expect(harness.host.textContent).not.toContain('Current context');
   });
 
-  test('shows the compacted message instead of a stale percentage', async () => {
+  test('hides the percentage and the group list for a compacted session', async () => {
     currentBreakdown = breakdownOf({ compacted: true, usedTokens: 10_000 });
     await render();
     expect(harness.host.textContent).toContain('Compacted');
     expect(harness.host.textContent).not.toContain('30.0% used');
+    expect(findButton('Tool output')).toBeUndefined();
   });
 
-  test('falls back to the local estimate when the server breakdown is missing', async () => {
-    spies[0].mockRestore();
-    spies[0] = spyOn(piClient, 'getSessionContextBreakdown').mockRejectedValue(new Error('host is down'));
+  test('switches to the recent usage and the three trend modes and jumps through real ids', async () => {
     await render();
-    expect(harness.host.textContent).toContain('Context window');
-    expect(harness.host.textContent).toContain('Conversation messages');
-    expect(harness.host.textContent).toContain('System prompt');
-  });
+    expect(harness.host.textContent).toContain('89.6%');
 
-  test('keeps drill-down expansion local to the panel', async () => {
-    const before = useUIStore.getState().workStatusExpandedSections;
-    await render();
-    const files = findButton('Instruction files');
-    expect(files).toBeDefined();
-    await act(async () => files?.click());
-    expect(harness.host.textContent).toContain('AGENTS.md');
-    expect(useUIStore.getState().workStatusExpandedSections).toEqual(before);
-  });
+    await act(async () => clickButton(findTextButton('Recent')));
+    expect(harness.host.textContent).toContain('80.0%');
+    expect(harness.host.textContent).toContain('$0.03');
 
-  test('shows the session total and falls back to -- when the stats read fails', async () => {
-    await render();
-    expect(harness.host.textContent).toContain('10.1K');
-    expect(findButton('Last reply')).toBeDefined();
+    await act(async () => clickButton(findTextButton('Cache')));
+    const chart = harness.host.querySelector('svg');
+    expect(chart?.getAttribute('preserveAspectRatio')).toBeNull();
 
-    await act(async () => harness.root?.unmount());
-    harness.root = null;
-    statsFailure = new Error('host is down');
-    await render();
-    expect(harness.host.textContent).toContain('--');
-  });
-
-  test('switches the evolution chart and jumps to the browser tab', async () => {
-    await render();
-    const delta = findButton('Step');
-    await act(async () => delta?.click());
-    const bars = harness.host.querySelectorAll('[data-evolution-step]');
+    const bars = harness.host.querySelectorAll('[data-trend-step]');
     expect(bars.length).toBeGreaterThan(0);
     await act(async () => (bars[0] as SVGElement).dispatchEvent(new MouseEvent('click', { bubbles: true })));
-    expect(harness.host.querySelector('[data-evolution-summary]')?.textContent).toContain('Step 1');
+    expect(harness.host.textContent).not.toContain('Current context');
 
-    const details = findButton('View details');
-    expect(details).toBeDefined();
-    await act(async () => details?.click());
-    expect(findButton('Raw JSON')).toBeDefined();
+    await act(async () => clickButton(findButton('Overview')));
+    await act(async () => clickButton(findButton('Cache hit')));
+    expect(harness.host.textContent).not.toContain('Current context');
   });
 
-  test('hides the family tab without parent, children, or queued notes', async () => {
+  test('switches the activity tabs, shows the loaded tail, and opens a file', async () => {
+    const openContextFile = spyOn(useUIStore.getState(), 'openContextFile');
+    spies.push(openContextFile);
     await render();
-    expect(findButton('Family')).toBeUndefined();
-  });
-});
+    expect(harness.host.textContent).toContain('Last 2 messages');
 
-describe('context browser tab', () => {
-  const openBrowser = async (): Promise<void> => {
+    const file = harness.host.querySelector('button[aria-label="/repo/app/a.ts"]');
+    expect(file).not.toBeNull();
+    await act(async () => clickButton(file));
+    expect(openContextFile).toHaveBeenCalled();
+
+    await act(async () => clickButton(findTextButton('Commands')));
+    const command = harness.host.querySelector('button[aria-label="bun test"]');
+    expect(command).not.toBeNull();
+    await act(async () => clickButton(command));
+    expect(harness.host.textContent).not.toContain('Current context');
+
+    await act(async () => clickButton(findButton('Overview')));
+    await act(async () => clickButton(findTextButton('Events')));
+    const event = harness.host.querySelector('button[aria-label="compaction"]');
+    expect(event).not.toBeNull();
+  });
+
+  test('hides the family tab without family members and shows it with a subagent', async () => {
     await render();
-    const browser = findButton('Browser');
-    await act(async () => browser?.click());
-  };
+    expect(findTextButton('Family')).toBeUndefined();
 
-  test('filters, searches, folds repeated tools, and shows an estimate for a message without usage', async () => {
-    messages = [
-      ...messages,
-      assistantRecord('a2', { input: 0, output: 0 }).info,
-    ];
-    await openBrowser();
-    expect(harness.host.textContent).toContain('#1');
-    expect(harness.host.textContent).toContain('edit (2)');
-    expect(harness.host.textContent).toContain('estimated');
-
-    const users = Array.from(harness.host.querySelectorAll('[role="group"] button'))
-      .find((button) => button.textContent?.trim().startsWith('User'));
-    await act(async () => clickButton(users));
-    expect(harness.host.textContent).toContain('Inspect the repository');
-    expect(harness.host.textContent).not.toContain('bun test');
-
-    const all = Array.from(harness.host.querySelectorAll('[role="group"] button'))
-      .find((button) => button.textContent?.trim().startsWith('All'));
-    await act(async () => clickButton(all));
-    const search = harness.host.querySelector('input[aria-label="Search messages"]');
-    expect(search).not.toBeNull();
-    await act(async () => {
-      if (search) {
-        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-        setter?.call(search, 'bun test');
-        search.dispatchEvent(new Event('input', { bubbles: true }));
-      }
-    });
-    expect(harness.host.textContent).toContain('bun test');
-    expect(harness.host.textContent).not.toContain('Inspect the repository');
-  });
-
-  test('expands a row into its structured detail and raw JSON', async () => {
-    await openBrowser();
-    const row = harness.host.querySelector('[data-browser-entry="a1"] button');
-    expect(row).not.toBeNull();
-    await act(async () => clickButton(row));
-    expect(harness.host.textContent).toContain('Request input');
-
-    const json = findButton('Raw JSON');
-    await act(async () => json?.click());
-    expect(harness.host.textContent).toContain('"role": "assistant"');
-  });
-});
-
-describe('context activity tab', () => {
-  test('shows merged events, file ranking, and command execution', async () => {
-    currentBreakdown = breakdownOf({
-      events: [{ id: 'e1', kind: 'compaction', timestamp: 3_000, tokensBefore: 50_000, tokensAfter: 10_000 }],
-    });
-    await render();
-    const activity = findButton('Activity');
-    await act(async () => activity?.click());
-
-    expect(harness.host.textContent).toContain('Compaction');
-    expect(harness.host.textContent).toContain('a.ts');
-    expect(harness.host.textContent).toContain('bun test');
-
-    const fileButton = harness.host.querySelector('button[aria-label="/repo/app/a.ts"]');
-    expect(fileButton).not.toBeNull();
-  });
-});
-
-describe('context family tab', () => {
-  const queuedNotes: SubsessionQueuedNotesSnapshot = {
-    parentSessionId: SESSION_ID,
-    wakePausedReason: 'wake_cap',
-    notes: [{
-      noteId: 'note-1',
-      parentSessionId: SESSION_ID,
-      childSessionId: 'child-1',
-      title: 'Child phase',
-      ending: 'finished',
-      turnOrigin: 'agent',
-      excerpt: 'Task done',
-      totalChars: 400,
-      createdAt: 3_000,
-      contextUsage: { tokens: 92_500, contextWindow: 100_000, percent: 92.5 },
-    }],
-  };
-
-  test('shows the family tab for a queued note and renders its context usage', async () => {
-    await render();
-    await act(async () => pushHandlers.forEach((handler) => handler({
-      channel: 'subsession.queuedNotesChanged',
-      data: queuedNotes,
-    })));
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(findButton('Family')).toBeDefined();
-
-    const family = findButton('Family');
-    await act(async () => family?.click());
-    expect(harness.host.textContent).toContain('Child phase');
-    expect(harness.host.textContent).toContain('93%');
-    expect(harness.host.textContent).toContain('Automatic wake is paused');
-  });
-
-  test('shows a Pi subagent row and opens it', async () => {
     usePiSubagentsStore.setState({
       bySession: {
         [SESSION_ID]: {
@@ -626,16 +606,45 @@ describe('context family tab', () => {
       },
       order: [SESSION_ID],
     });
-    await render();
-    const family = findButton('Family');
-    expect(family).toBeDefined();
-    await act(async () => family?.click());
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(findTextButton('Family')).toBeDefined();
+    await act(async () => clickButton(findTextButton('Family')));
     expect(harness.host.textContent).toContain('Review the diff');
+  });
 
-    const openTab = spyOn(useUIStore.getState(), 'openContextPanelTab');
-    spies.push(openTab);
-    const row = harness.host.querySelector('button[aria-label="Review the diff"]');
-    await act(async () => clickButton(row));
-    expect(openTab.mock.calls.length).toBe(1);
+  test('shows a queued note range and the panel header layout', async () => {
+    await render({ inPanelHeader: true });
+    const toolbar = harness.headerSlot.querySelector('[data-context-panel-toolbar]');
+    expect(toolbar).not.toBeNull();
+    expect(harness.headerSlot.textContent).toContain('Overview');
+    expect(harness.headerSlot.textContent).toContain('Raw request');
+
+    const queuedNotes: SubsessionQueuedNotesSnapshot = {
+      parentSessionId: SESSION_ID,
+      wakePausedReason: 'wake_cap',
+      notes: [{
+        noteId: 'note-1',
+        parentSessionId: SESSION_ID,
+        childSessionId: 'child-1',
+        title: 'Child phase',
+        ending: 'finished',
+        turnOrigin: 'agent',
+        excerpt: 'Task done',
+        totalChars: 400,
+        createdAt: 3_000,
+      }],
+    };
+    await act(async () => pushHandlers.forEach((handler) => handler({
+      channel: 'subsession.queuedNotesChanged',
+      data: queuedNotes,
+    })));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(findTextButton('Family')).toBeDefined();
   });
 });
