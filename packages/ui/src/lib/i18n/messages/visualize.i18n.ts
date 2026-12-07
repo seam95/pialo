@@ -42,6 +42,7 @@ export const visualizeI18n = {
     'chat.visualize.followUp.contextBytes': '{bytes} bytes of reference data attached.',
     'chat.visualize.followUp.contextTooLarge': 'The reference data is too large to attach.',
     'chat.visualize.tweak.appliedSummary': 'Adjusted {count} style choices in "{title}".',
+    'chat.visualize.tweak.applyRejected': 'The style changes could not be sent.',
   },
   nl: {
     'chat.visualize.fullscreen': 'Volledig scherm openen',
@@ -85,6 +86,7 @@ export const visualizeI18n = {
     'chat.visualize.followUp.contextBytes': '{bytes} bytes aan referentiegegevens bijgevoegd.',
     'chat.visualize.followUp.contextTooLarge': 'De referentiegegevens zijn te groot om bij te voegen.',
     'chat.visualize.tweak.appliedSummary': '{count} stijlkeuzes in "{title}" aangepast.',
+    'chat.visualize.tweak.applyRejected': 'De stijlwijzigingen konden niet worden verzonden.',
   },
   de: {
     'chat.visualize.fullscreen': 'Im Vollbild öffnen',
@@ -128,6 +130,7 @@ export const visualizeI18n = {
     'chat.visualize.followUp.contextBytes': '{bytes} Bytes Referenzdaten angehängt.',
     'chat.visualize.followUp.contextTooLarge': 'Die Referenzdaten sind zu groß zum Anhängen.',
     'chat.visualize.tweak.appliedSummary': '{count} Stiloptionen in "{title}" angepasst.',
+    'chat.visualize.tweak.applyRejected': 'Die Stiländerungen konnten nicht gesendet werden.',
   },
   es: {
     'chat.visualize.fullscreen': 'Abrir a pantalla completa',
@@ -171,6 +174,7 @@ export const visualizeI18n = {
     'chat.visualize.followUp.contextBytes': 'Se adjuntan {bytes} bytes de datos de referencia.',
     'chat.visualize.followUp.contextTooLarge': 'Los datos de referencia son demasiado grandes para adjuntarlos.',
     'chat.visualize.tweak.appliedSummary': 'Se ajustaron {count} opciones de estilo en "{title}".',
+    'chat.visualize.tweak.applyRejected': 'No se pudieron enviar los cambios de estilo.',
   },
   fr: {
     'chat.visualize.fullscreen': 'Ouvrir en plein écran',
@@ -214,6 +218,7 @@ export const visualizeI18n = {
     'chat.visualize.followUp.contextBytes': '{bytes} octets de données de référence joints.',
     'chat.visualize.followUp.contextTooLarge': 'Les données de référence sont trop volumineuses pour être jointes.',
     'chat.visualize.tweak.appliedSummary': '{count} choix de style modifiés dans « {title} ».',
+    'chat.visualize.tweak.applyRejected': 'Les modifications de style n’ont pas pu être envoyées.',
   },
   ja: {
     'chat.visualize.fullscreen': '全画面で開く',
@@ -257,6 +262,7 @@ export const visualizeI18n = {
     'chat.visualize.followUp.contextBytes': '参考データを {bytes} バイト添付しました。',
     'chat.visualize.followUp.contextTooLarge': '参考データが大きすぎて添付できません。',
     'chat.visualize.tweak.appliedSummary': '「{title}」のスタイルを {count} 件調整しました。',
+    'chat.visualize.tweak.applyRejected': 'スタイルの変更を送信できませんでした。',
   },
   ko: {
     'chat.visualize.fullscreen': '전체 화면으로 열기',
@@ -300,6 +306,7 @@ export const visualizeI18n = {
     'chat.visualize.followUp.contextBytes': '참조 데이터 {bytes}바이트를 첨부했습니다.',
     'chat.visualize.followUp.contextTooLarge': '참조 데이터가 너무 커서 첨부할 수 없습니다.',
     'chat.visualize.tweak.appliedSummary': '"{title}"의 스타일 {count}개를 조정했습니다.',
+    'chat.visualize.tweak.applyRejected': '스타일 변경 사항을 보낼 수 없습니다.',
   },
   pl: {
     'chat.visualize.fullscreen': 'Otwórz na pełnym ekranie',
@@ -343,6 +350,7 @@ export const visualizeI18n = {
     'chat.visualize.followUp.contextBytes': 'Dołączono {bytes} bajtów danych referencyjnych.',
     'chat.visualize.followUp.contextTooLarge': 'Dane referencyjne są zbyt duże, aby je dołączyć.',
     'chat.visualize.tweak.appliedSummary': 'Dostosowano {count} opcji stylu w „{title}”.',
+    'chat.visualize.tweak.applyRejected': 'Nie udało się wysłać zmian stylu.',
   },
   'pt-BR': {
     'chat.visualize.fullscreen': 'Abrir em tela cheia',
@@ -385,6 +393,7 @@ export const visualizeI18n = {
     'chat.visualize.followUp.contextBytes': '{bytes} bytes de dados de referência anexados.',
     'chat.visualize.followUp.contextTooLarge': 'Os dados de referência são grandes demais para anexar.',
     'chat.visualize.tweak.appliedSummary': '{count} escolhas de estilo ajustadas em "{title}".',
+    'chat.visualize.tweak.applyRejected': 'Não foi possível enviar as alterações de estilo.',
   },
   tr: {
     'chat.visualize.fullscreen': 'Tam ekran aç',
@@ -428,6 +437,7 @@ export const visualizeI18n = {
     'chat.visualize.followUp.contextBytes': '{bytes} bayt referans verisi eklendi.',
     'chat.visualize.followUp.contextTooLarge': 'Referans verisi eklemek için çok büyük.',
     'chat.visualize.tweak.appliedSummary': '"{title}" içinde {count} stil seçimi ayarlandı.',
+    'chat.visualize.tweak.applyRejected': 'Stil değişiklikleri gönderilemedi.',
   },
   uk: {
     'chat.visualize.fullscreen': 'Відкрити на весь екран',
@@ -471,6 +481,7 @@ export const visualizeI18n = {
     'chat.visualize.followUp.contextBytes': 'Додано {bytes} байтів довідкових даних.',
     'chat.visualize.followUp.contextTooLarge': 'Довідкові дані завеликі для додавання.',
     'chat.visualize.tweak.appliedSummary': 'Змінено {count} параметрів стилю в «{title}».',
+    'chat.visualize.tweak.applyRejected': 'Не вдалося надіслати зміни стилю.',
   },
   'zh-CN': {
     'chat.visualize.fullscreen': '全屏打开',
@@ -513,6 +524,7 @@ export const visualizeI18n = {
     'chat.visualize.followUp.contextBytes': '附带 {bytes} 字节参考数据。',
     'chat.visualize.followUp.contextTooLarge': '参考数据过大，无法附带。',
     'chat.visualize.tweak.appliedSummary': '调整了“{title}”的 {count} 处样式。',
+    'chat.visualize.tweak.applyRejected': '样式改动发送失败。',
   },
   'zh-TW': {
     'chat.visualize.fullscreen': '全螢幕開啟',
@@ -555,6 +567,7 @@ export const visualizeI18n = {
     'chat.visualize.followUp.contextBytes': '附帶 {bytes} 位元組參考資料。',
     'chat.visualize.followUp.contextTooLarge': '參考資料過大，無法附帶。',
     'chat.visualize.tweak.appliedSummary': '調整了「{title}」的 {count} 處樣式。',
+    'chat.visualize.tweak.applyRejected': '樣式改動傳送失敗。',
   },
   ar: {
     'chat.visualize.fullscreen': 'فتح بملء الشاشة',
@@ -598,6 +611,7 @@ export const visualizeI18n = {
     'chat.visualize.followUp.contextBytes': 'تم إرفاق {bytes} بايت من البيانات المرجعية.',
     'chat.visualize.followUp.contextTooLarge': 'البيانات المرجعية كبيرة جدًا للإرفاق.',
     'chat.visualize.tweak.appliedSummary': 'تم ضبط {count} من خيارات النمط في "{title}".',
+    'chat.visualize.tweak.applyRejected': 'تعذر إرسال تغييرات النمط.',
   },
   he: {
     'chat.visualize.fullscreen': 'פתיחה במסך מלא',
@@ -641,5 +655,6 @@ export const visualizeI18n = {
     'chat.visualize.followUp.contextBytes': 'צורפו {bytes} בייטים של נתוני עזר.',
     'chat.visualize.followUp.contextTooLarge': 'נתוני העזר גדולים מדי לצירוף.',
     'chat.visualize.tweak.appliedSummary': 'הותאמו {count} אפשרויות עיצוב ב"{title}".',
+    'chat.visualize.tweak.applyRejected': 'לא ניתן לשלוח את שינויי העיצוב.',
   },
 } as const;

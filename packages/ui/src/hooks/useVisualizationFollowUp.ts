@@ -113,7 +113,10 @@ export const useVisualizationFollowUp = ({
     resolve?.(sent);
   }, []);
 
-  const cancel = React.useCallback(() => finish(false), [finish]);
+  const cancel = React.useCallback(() => {
+    if (pendingRef.current !== null) lastSentAtRef.current = Date.now();
+    finish(false);
+  }, [finish]);
 
   React.useEffect(() => {
     if (active) return;

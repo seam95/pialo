@@ -183,6 +183,32 @@ describe('the follow-up guard and send payload', () => {
     expect(canStartFollowUp({ ...base, lastSentAt: 7_000 })).toBe(true);
   });
 
+  test('a cancelled follow-up also starts the cooldown', async () => {
+    const capture: FollowUpCapture = { current: null };
+    const Probe = () => {
+      capture.current = useVisualizationFollowUp({ sessionId: 'ses-c', directory: '/project', readOnly: false, active: true });
+      return null;
+    };
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () => {
+      root.render(<I18nProvider><Probe /></I18nProvider>);
+    });
+    await act(async () => {
+      void capture.current?.request({ prompt: 'Why?' });
+    });
+    await act(async () => {
+      capture.current?.cancel();
+    });
+    let accepted = true;
+    await act(async () => {
+      accepted = await (capture.current?.request({ prompt: 'Again?' }) ?? Promise.resolve(true));
+    });
+    expect(accepted).toBe(false);
+  });
+
   test('a localized display text keeps the model-facing prompt unchanged', () => {
     const params = buildFollowUpSendParams({ prompt: 'Apply the tweak diff', displayText: '已调整 2 处样式' }, 'ses', '/p');
     expect(params.displayText).toBe('已调整 2 处样式');
