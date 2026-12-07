@@ -1142,6 +1142,46 @@ describe('session lifecycle through the manager', () => {
     });
   });
 
+  test('getContextRequest attaches a historical session and returns its projected request', async () => {
+    const first = harness();
+    const summary = await first.manager.create({ directory: projectDir });
+    const entry = first.lifecycle.sessions.get(summary.sessionId);
+    expect(entry).toBeDefined();
+    entry?.session.sessionManager.appendMessage({
+      role: 'system',
+      content: 'Base prompt',
+      timestamp: 1,
+    });
+    entry?.session.sessionManager.appendMessage({
+      role: 'user',
+      content: 'Hello from the saved transcript',
+      timestamp: 2,
+    });
+    entry?.session.sessionManager.appendMessage({
+      role: 'assistant',
+      api: 'anthropic-messages',
+      content: [{ type: 'text', text: 'A saved reply' }],
+      provider: 'anthropic',
+      model: 'claude-opus-4-1',
+      stopReason: 'stop',
+      usage: {
+        input: 10,
+        output: 5,
+        cacheRead: 2,
+        cacheWrite: 1,
+        totalTokens: 18,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+      },
+      timestamp: 3,
+    });
+    await first.manager.dispose(summary.sessionId);
+
+    const snapshot = await first.manager.getContextRequest({ directory: projectDir, sessionId: summary.sessionId });
+    expect(snapshot.selectedStepId).toBe('current');
+    expect(snapshot.items.some((item) => item.kind === 'user')).toBe(true);
+    expect(snapshot.items.filter((item) => item.kind === 'assistant')).toHaveLength(1);
+  });
+
   test('an unavailable saved model gates runs until an explicit model is chosen', async () => {
     const first = harness();
     const summary = await first.manager.create({ directory: projectDir });
