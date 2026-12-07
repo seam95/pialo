@@ -181,6 +181,8 @@ describe('TweakPanel', () => {
     const panel = await renderPanel({ edits: { 'card:0': 14 }, readOnly: true });
     await panel.openPanel();
     expect(document.body.querySelector('input[type="range"]')).not.toBeNull();
+    // SAFETY: the panel renders a native range input; the test reads its disabled state.
+    expect((document.body.querySelector('input[type="range"]') as HTMLInputElement).disabled).toBe(true);
     const applyButton = panel.buttons().find((button) => button.textContent?.includes('Send changes'));
     expect(applyButton?.disabled).toBe(true);
   });

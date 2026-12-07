@@ -779,12 +779,18 @@ describe('visualization widget state', () => {
     pialoOf(harness.win).tweak.dispose('group-1');
     await flushPorts();
 
-    const types = messages.flatMap((message) => {
-      const parsed = z.object({ type: z.string() }).safeParse(message);
-      return parsed.success ? [parsed.data.type] : [];
-    });
-    expect(types).toContain('pialo:viz:tweak-register');
-    expect(types).toContain('pialo:viz:tweak-update');
-    expect(types).toContain('pialo:viz:tweak-dispose');
+    const tweakMessages = messages.flatMap((message) => {
+      const parsed = z.object({
+        type: z.string(),
+        payload: z.unknown().optional(),
+        groupId: z.string().optional(),
+      }).safeParse(message);
+      return parsed.success ? [parsed.data] : [];
+    }).filter((message) => message.type.startsWith('pialo:viz:tweak-'));
+    expect(tweakMessages).toEqual([
+      { type: 'pialo:viz:tweak-register', payload: registration },
+      { type: 'pialo:viz:tweak-update', payload: registration },
+      { type: 'pialo:viz:tweak-dispose', groupId: 'group-1' },
+    ]);
   });
 });

@@ -207,6 +207,7 @@ describe('the follow-up guard and send payload', () => {
     await act(async () => {
       capture.current?.cancel();
     });
+    expect(capture.current?.draft).toBeNull();
     let accepted = true;
     await act(async () => {
       accepted = await (capture.current?.request({ prompt: 'Again?' }) ?? Promise.resolve(true));
