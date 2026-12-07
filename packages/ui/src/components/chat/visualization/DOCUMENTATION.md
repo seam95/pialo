@@ -121,3 +121,23 @@ iframe 侧的 `isTrusted` + `source` + `nonce` 检查证明消息来自父窗口
 ### Why the standalone export reuses the offline CSP instead of the online one
 
 导出文件脱离 Pialo 服务和运行时鉴权，唯一可信的内容是文件自身。允许 CDN 会把“下载一个离线文件”变成“再次信任网络”；离线 CSP 让导出文件在没有网络时行为一致，也不会因为某个 CDN 挂了而变慢或失败。
+
+### Why the follow-up cooldown also counts a cancel
+
+用户取消后再点一次发送，与连续点发送一样会让助手收到一串重复追问。冷却从“用户决定结束这次确认”开始计，而不是只从真正发出开始；但 `active` 变化或组件卸载造成的静默关闭不算，否则切走再切回会无谓地挡住下一次追问。
+
+### Why the bubble text and the model prompt are separate fields
+
+模型需要英文、稳定的指令与参考数据；聊天气泡属于界面，必须跟随用户语言。`displayText` 只进入 `piClient.sendMessage` 的气泡字段，`prompt`/`context` 进入模型上下文，两者不会因为翻译而改变注入内容。用户编辑确认框里的文字时，`displayText` 被清空，气泡重新以编辑后的文本为准。
+
+### Why reference data is capped in UTF-8 bytes
+
+`JSON.stringify` 的长度按 UTF-16 代码单元计，中文、emoji 与转义序列的字节数都不同；服务端与沙箱按 UTF-8 字节校验同一份上限，才不会出现宿主接受、服务端拒绝或反之。超限在打开确认框前拒绝，避免用户确认一份注定失败的数据。
+
+### Why a repeated tweak group id falls back to a generated one
+
+`groupId` 是宿主面板移除分组、回放预览的键。两个容器共用同一个 `id` 时，后注册的会覆盖前一个的预览与 dispose 目标。页面作者给容器起了重复 id，生成 `group-N` 只改变宿主侧标识，不触碰页面 DOM，既保留作者意图又避免互相干扰；契约层同时拒绝一份注册里的重复 id，让问题在注册时暴露。
+
+### Why the host API is frozen before the fragment runs
+
+片段与宿主共享同一个 window；页面脚本可以无意或恶意地改写 `window.pialo` 或 `pialo.tweak` 的方法，让后续每次点击都走错路径。启动脚本在片段执行前冻结 API 并以不可配置属性发布，页面的写入静默失败（严格模式下抛错），宿主因此始终调用自己安装的那一份实现。
