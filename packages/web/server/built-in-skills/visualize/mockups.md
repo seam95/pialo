@@ -26,7 +26,7 @@ Use for UI prototypes: settings screens, empty states, onboarding, a component i
 
 ## Tweak controls
 
-When the user should adjust the mockup itself, bind host controls instead of building a settings panel. Import `@pialo/viz/tweak` and create one `Tweak` per mockup container:
+When the user should adjust the mockup itself, bind host controls instead of building a settings panel. Import `@pialo/viz/tweak` and create one `Tweak` per mockup container. The container's `aria-label` names the group in the host panel; when a visible label is not suitable, set `data-viz-tweak-title="Pricing card"` instead.
 
 ```html
 <div class="viz-mockup w-[720px]" aria-label="Pricing card">
@@ -65,6 +65,6 @@ Rules:
 
 - Every variant fills the same frame size, so switching does not jump.
 - Icon-only controls have `aria-label` and a `[data-tooltip]`.
-- Tweak targets start at realistic values and every control has a `reference`.
+- Tweak targets start at realistic values and every control has a `reference`; containers carry `aria-label` or `data-viz-tweak-title`.
 - Text meets 4.5:1 contrast against its own background in both themes.
 - On a 360 px viewport the mockup scrolls inside its frame and the page does not scroll sideways.
