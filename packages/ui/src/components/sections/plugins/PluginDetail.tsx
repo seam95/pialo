@@ -101,10 +101,9 @@ const CapabilityChips: React.FC<{ values: readonly string[] }> = ({ values }) =>
 interface PluginToolsSectionProps {
   tools: readonly string[];
   details: readonly WireToolDetail[];
-  settingsItem?: string;
 }
 
-const PluginToolsSection: React.FC<PluginToolsSectionProps> = ({ tools, details, settingsItem }) => {
+const PluginToolsSection: React.FC<PluginToolsSectionProps> = ({ tools, details }) => {
   const { t } = useI18n();
   const [expanded, setExpanded] = React.useState(false);
   const descriptions = new Map(details.map((detail) => [detail.name, detail.description]));
@@ -113,7 +112,6 @@ const PluginToolsSection: React.FC<PluginToolsSectionProps> = ({ tools, details,
   return (
     <SettingsSection
       title={t('settings.plugins.workbench.extensionTools', { count: tools.length })}
-      settingsItem={settingsItem}
       headerAction={hasDescriptions ? (
         <Button
           variant="ghost"
@@ -137,7 +135,6 @@ const PluginToolsSection: React.FC<PluginToolsSectionProps> = ({ tools, details,
                 <code
                   dir="ltr"
                   className="shrink-0 font-mono typography-micro text-foreground @xl:w-[8.5rem] @xl:truncate"
-                  title={tool}
                 >
                   {tool}
                 </code>
