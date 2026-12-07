@@ -260,6 +260,8 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   if (!portPostMessage || !portStart || !portAddEventListener || !windowRemoveEventListener || !applyNative || !hasInstance) return;
   var URLCtor = window.URL;
   var MutationObserverCtor = window.MutationObserver;
+  var CustomEventCtor = window.CustomEvent;
+  var dispatchEvent = window.dispatchEvent;
   var nonce = ${scriptJson(nonce)};
   var selectionLimit = ${VISUALIZATION_SELECTION_MAX_LENGTH};
   var port = null;
@@ -394,6 +396,14 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
       }
     }
     style.textContent = ${scriptJson(LAYER_ORDER)} + '@layer pialo{' + declarations + '}';
+    if (!CustomEventCtor || !dispatchEvent) return;
+    var globalsEvent = null;
+    try {
+      globalsEvent = new CustomEventCtor('pialo:set_globals', { detail: { appearance: message.appearance, variables: message.variables } });
+    } catch (error) {
+      globalsEvent = null;
+    }
+    if (globalsEvent) callNative(dispatchEvent, window, [globalsEvent]);
   }
 
   function editable(node) {

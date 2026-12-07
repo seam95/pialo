@@ -7,6 +7,8 @@
 - `shell-runtime.ts`：`[data-tooltip]` 工具提示、`.nav[role="tablist"]` 标签页、`.viz-carousel` 变体轮播、`[data-lucide]` 图标替换、浮层越界修正。
 - `shell.css`：iframe 的基础排版、滚动条、工具提示、标签、轮播、mockup 与 `.tr-*` 组件样式。
 - `standalone-host-bridge.ts`：独立导出（单文件 HTML）里代替宿主存在的最小桥；在 iframe 中什么都不做。
+- `theme.ts`：从宿主 CSS 变量读取图表调色板与动画偏好，并在 `pialo:set_globals` 或 `#pialo-viz-theme` 变化时通知订阅者。
+- `charts/`：`@pialo/viz/charts` 的源码。`element.ts` 拥有 `<viz-chart>` 与 `mountChart`，`specToOption.ts` 把已校验的 `SingleChartConfig` 转成 ECharts option，`themeAdapter.ts` 把 CSS 变量解析成具体颜色，`echartsRegistry.ts` 按需注册图表与组件，`echartsView.ts` 管理实例生命周期，`index.ts` 是构建入口并注册元素。
 - 构建入口、CSP、`data:` `importmap`、`MessagePort` 握手与文档装配属于 `packages/ui/src/components/chat/visualization/` 和 `packages/ui/src/lib/pi/visualize-assets.ts`；本目录只提供被装配进 `srcdoc` 的字节。
 
 ## Invariants
@@ -18,6 +20,11 @@
 - **轮播升级幂等。** 已带 `data-viz-carousel-ready` 的节点不再插入工具栏；切换变体只切 `hidden`，从不摘除节点，表单状态在变体之间存活。
 - **图标只替换精选子集。** 未知的 `data-lucide` 名字保持原占位节点不动；已是 SVG 的节点不重复替换。
 - **构建产物单文件。** 每个入口不产生 `chunk-*.js`，也不保留相对 `import`：`data:` `importmap` 无法解析相对路径。`vite.viz-assets.config.ts` 在 `generateBundle` 阶段直接报错。
+- **图表颜色只从宿主变量派生。** `charts/themeAdapter.ts` 在每次绘制前用 `getComputedStyle` 读取 `--viz-series-1..6`、`--foreground`、`--muted-foreground`、`--border`、`--card` 与 `--font-sans`，ECharts 拿到的是具体颜色值；配置里的 `colors` 是显式覆盖，不是默认色。
+- **主题热更只触发重绘，不重建文档。** 图表订阅 `pialo:set_globals`，同时观察 `#pialo-viz-theme` 的文本变化；`pialo:set_globals` 尚未送达时，样式观察仍然保证主题生效。两种信号合并为一次微任务重绘。`prefers-reduced-motion: reduce` 时所有动画关闭。
+- **非法图表配置在元素内降级。** `<viz-chart>` 用 `validateChartConfig` 校验输入，失败时渲染 `[role="alert"]` 并派发 `viz-error` 事件，绝不向页面抛出未捕获异常；同一份错误只派发一次，主题重绘不会重复派发。
+- **`null` 是缺口。** 折线、面积与散点的 `null` 保持为空点，`connectNulls` 固定为 `false`；零值仍然是 `0`。
+- **单图与对比图的高度来源不同。** 单图使用配置的 `height`（校验层已限制在 120 到 800），对比图的子图填满外层网格；窄屏下网格回落为单列。
 
 ## Decisions
 
@@ -36,6 +43,22 @@
 ### Why the carousel hides variants instead of unmounting them
 
 变体是“同一屏幕的不同状态”，模型可能在变体里保留输入框、选中项和滚动位置。摘除节点会重置这些状态，因此轮播只切 `hidden`，并用下拉框和前后按钮驱动同一个索引。
+
+### Why ECharts ships inside `charts.js` and not in the app bundle
+
+ECharts 只在含有 `@pialo/viz/charts` 的片段里需要。把它编进主应用会让每个前端路由都携带数百 KB，而独立资产可以按需拉取、按版本缓存，并在服务端单独升级。`echarts/core` 加按需注册把包压到单个入口，`vite.viz-assets.config.ts` 保证没有相对导入，`data:` `importmap` 才能加载它。
+
+### Why the palette is resolved to concrete colors before ECharts
+
+ECharts 的 Canvas 渲染器不解析 CSS 变量，SVG 渲染器也不把 `var(--x)` 当成颜色值。图表必须在每次绘制前把变量解析成实际颜色，主题切换后重新解析；否则明暗主题切换会保留旧色或画出透明系列。
+
+### Why theme changes listen to both an event and a style mutation
+
+沙箱里负责换主题的是引导脚本：它重写 `#pialo-viz-theme` 的文本，并派发 `pialo:set_globals`。只监听事件会把主题更新绑定在某个宿主实现上；只观察样式则拿不到 `prefers-reduced-motion` 的变化。两条信号都汇入同一个重绘调度，先到的那条生效，重复的那条被合并。
+
+### Why the element normalizes typed configs through JSON
+
+`validateChartConfig` 的输入是 `WireJson`（JSON 边界），而调用方手里的 `ChartConfig` 是带可选字段的接口，TypeScript 不把接口自动视为带索引签名的 JSON 值。元素在入口处做一次 JSON 往返，把两种输入统一成校验层能接受的形状；这也顺带拒绝了循环引用等不可序列化输入。
 
 ### Why the dev server builds the assets on demand
 

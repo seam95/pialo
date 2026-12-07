@@ -22,7 +22,7 @@
 - **`nonce` 不留在 DOM 里。** 引导脚本初始化结束时删除自己的 `<script>` 节点，源码里的 `nonce` 随之消失；随后立即向父窗口发 `pialo-visualization-ready`，不等待 `window.load`，慢字体或图片不阻塞握手。
 - **端口建立前的出站消息排队。** 尺寸、选区和滚动消息先进闭包队列，端口就绪后按序冲刷；不会因为宿主尚未接手而丢失首屏高度。
 - **CSP 全模式锁死**：`connect-src blob: data:`、`frame-src 'none'`、`object-src 'none'`、`base-uri 'none'`、`form-action 'none'`；离线模式没有 `'unsafe-eval'` 和任何外部域名；在线模式只列 7 个白名单 CDN，绝不出现通配 `https:`。`img-src` 永远不含通配符，本地图片已由服务端内联成 `data:`。
-- **主题变量只允许 `--` 开头的名字**，值里的 `;{}<>` 在写入前被剥掉；热更新只替换 `#pialo-viz-theme` 的内容，不重载文档。
+- **主题变量只允许 `--` 开头的名字**，值里的 `;{}<>` 在写入前被剥掉；热更新只替换 `#pialo-viz-theme` 的内容，不重载文档。替换完成后派发 `pialo:set_globals`，图表与微件据此重新读取宿主变量。
 - **外链需要真实手势。** 只有 `isTrusted` 的点击且 `navigator.userActivation.isActive === true` 时才向宿主发 `open-link`；协议限 `http:`/`https:`/`mailto:`。宿主侧 `readVisualizationPortMessage` 再校验一次协议，`javascript:`、`file:`、`pialo-ui:` 一律丢弃。
 - **高度与选区都有上限。** 端口消息拒绝非有限、非正、超过 `VISUALIZATION_MAX_HEIGHT`（20 000）的高度，拒绝超长选区与非法矩形；锚点校验失败时降级为“无锚点的选区”，不丢整条消息。
 - **独立导出与 `srcdoc` 走不同装配。** 导出文档不带引导脚本、`importmap` 与握手（没有宿主可握手），用离线 CSP 内联壳样式、`text/tailwindcss` 样式表与 `tailwind-browser.js`、壳运行时和 `standalone-host-bridge`：模型按技能用 Tailwind 类名写的片段在下载后必须与聊天里长得一样。

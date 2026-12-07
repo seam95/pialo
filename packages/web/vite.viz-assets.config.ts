@@ -52,6 +52,11 @@ const standaloneAssets = (): Plugin => ({
 
 export default defineConfig({
   root: viteRoot,
+  resolve: {
+    alias: [
+      { find: '@pialo/contracts', replacement: path.resolve(here, '../contracts/src') },
+    ],
+  },
   logLevel: 'warn',
   publicDir: false,
   build: {
@@ -64,6 +69,7 @@ export default defineConfig({
     reportCompressedSize: false,
     rollupOptions: {
       input: {
+        charts: path.join(uiRoot, 'viz-runtime', 'charts', 'index.ts'),
         'shell-runtime': path.join(uiRoot, 'viz-runtime', 'shell-runtime.ts'),
         'standalone-host-bridge': path.join(uiRoot, 'viz-runtime', 'standalone-host-bridge.ts'),
       },

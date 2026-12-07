@@ -1,0 +1,175 @@
+import { describe, expect, test } from "bun:test";
+import type { EChartsCoreOption } from "echarts/core";
+import type { ChartRow, SingleChartConfig, StandardChartType, ValueFormat, WireJson } from "@pialo/contracts";
+
+import { buildEChartsOption, formatValue, tooltipRowText } from "./specToOption";
+import type { ResolvedChartPalette } from "./themeAdapter";
+
+const palette: ResolvedChartPalette = {
+  series: ["#1d4ed8", "#0f766e", "#b45309", "#9333ea", "#be123c", "#4d7c0f"],
+  foreground: "#111827",
+  mutedForeground: "#6b7280",
+  border: "#d1d5db",
+  card: "#ffffff",
+  fontFamily: "system-ui",
+  reducedMotion: false,
+};
+
+type JsonObject = { [key: string]: WireJson };
+
+const isJsonObject = (value: WireJson): value is JsonObject => Object.prototype.toString.call(value) === "[object Object]";
+
+const jsonOf = (option: EChartsCoreOption): JsonObject => {
+  const parsed: WireJson = JSON.parse(JSON.stringify(option));
+  if (!isJsonObject(parsed)) throw new Error("expected an option object");
+  return parsed;
+};
+
+const seriesOf = (option: EChartsCoreOption): JsonObject[] => {
+  const series = jsonOf(option).series;
+  if (!Array.isArray(series)) throw new Error("expected a series array");
+  return series.map((entry) => {
+    if (!isJsonObject(entry)) throw new Error("expected a series object");
+    return entry;
+  });
+};
+
+const dataOf = (series: JsonObject): WireJson[] => {
+  const data = series.data;
+  if (!Array.isArray(data)) throw new Error("expected series data");
+  return data;
+};
+
+const line = (overrides: Partial<SingleChartConfig> = {}): SingleChartConfig => ({
+  type: "line",
+  x: "month",
+  y: ["p50", "p99"],
+  data: {
+    columns: ["month", "p50", "p99", "requests"],
+    rows: [["Jan", 100, 190, 12], ["Feb", null, 210, 18], ["Mar", 130, 220, 21]],
+  },
+  ...overrides,
+});
+
+const chartFor = (type: StandardChartType): SingleChartConfig => {
+  const base: SingleChartConfig = { type, data: { columns: [], rows: [] } };
+  switch (type) {
+    case "line":
+    case "area":
+    case "bar":
+    case "sparkline":
+      return { ...base, x: "x", y: "y", data: { columns: ["x", "y"], rows: [["a", 1], ["b", null], ["c", 3]] } };
+    case "pie":
+    case "funnel":
+    case "ranking":
+      return { ...base, label: "name", value: "value", data: { rows: [{ name: "a", value: 3 }, { name: "b", value: 1 }] } };
+    case "histogram":
+      return { ...base, value: "value", bins: 4, data: { columns: ["value"], rows: [[1], [2], [2], [5], [9]] } };
+    case "waterfall":
+      return {
+        ...base,
+        x: "step",
+        value: "delta",
+        kind: "kind",
+        data: { columns: ["step", "delta", "kind"], rows: [["start", 10, "total"], ["gain", 5, "delta"], ["loss", -2, "delta"]] },
+      };
+    case "heatmap":
+      return {
+        ...base,
+        x: "hour",
+        y: "day",
+        value: "count",
+        data: { columns: ["hour", "day", "count"], rows: [[0, "Mon", 1], [1, "Mon", 4], [0, "Tue", 2]] },
+      };
+    case "scatter":
+      return { ...base, x: "size", y: "ms", series: "kind", data: { columns: ["size", "ms", "kind"], rows: [[1, 2, "api"], [3, 4, "api"], [2, 6, "sql"]] } };
+    case "box-plot":
+      return { ...base, x: "region", value: "ms", data: { columns: ["region", "ms"], rows: [["eu", 1], ["eu", 2], ["eu", 3], ["us", 4]] } };
+    case "sankey":
+      return { ...base, source: "from", target: "to", value: "n", data: { rows: [{ from: "a", to: "b", n: 2 }, { from: "b", to: "c", n: 1 }] } };
+  }
+};
+
+describe("buildEChartsOption", () => {
+  test("every standard chart type becomes an option with a typed series", () => {
+    const expected: [StandardChartType, string][] = [
+      ["line", "line"],
+      ["area", "line"],
+      ["bar", "bar"],
+      ["pie", "pie"],
+      ["histogram", "bar"],
+      ["waterfall", "bar"],
+      ["heatmap", "heatmap"],
+      ["scatter", "scatter"],
+      ["funnel", "funnel"],
+      ["box-plot", "boxplot"],
+      ["sparkline", "line"],
+      ["ranking", "bar"],
+      ["sankey", "sankey"],
+    ];
+    for (const [type, optionType] of expected) {
+      const option = buildEChartsOption(chartFor(type), palette);
+      const series = seriesOf(option);
+      expect(series.length).toBeGreaterThan(0);
+      expect(series[0]?.type).toBe(optionType);
+    }
+  });
+
+  test("line and area keep null gaps without connecting them", () => {
+    for (const type of ["line", "area"] as const) {
+      const option = buildEChartsOption(line({ type, y: "p50" }), palette);
+      for (const series of seriesOf(option)) {
+        expect(series.connectNulls).toBe(false);
+        expect(dataOf(series)).toContain(null);
+      }
+    }
+  });
+
+  test("percent, currency and decimals format their values", () => {
+    expect(formatValue(0.256, { style: "percent", decimals: 1 })).toBe("25.6%");
+    expect(formatValue(12.345, { style: "currency", currency: "USD", decimals: 2 })).toContain("12.35");
+    expect(formatValue(12.345, { style: "number", decimals: 1 })).toBe("12.3");
+    expect(formatValue(null, { style: "number" })).toBe("—");
+    expect(formatValue(1500, { style: "bytes" })).toBe("1.5 KB");
+    expect(formatValue(1234, { style: "duration", unit: "ms" })).toBe("1.2 s");
+  });
+
+  test("valueFormat min and max clamp the displayed value", () => {
+    const format: ValueFormat = { style: "number", min: 0, max: 100 };
+    expect(formatValue(-5, format)).toBe("0");
+    expect(formatValue(150, format)).toBe("100");
+  });
+
+  test("tooltipFields expose raw values beside the formatted series value", () => {
+    const config = line({ y: "p50", tooltipFields: ["requests"] });
+    const row: ChartRow = { month: "Jan", p50: 100, p99: 190, requests: 12 };
+    const text = tooltipRowText(row, config, { style: "number", decimals: 0 });
+    expect(text).toContain("p50");
+    expect(text).toContain("100");
+    expect(text).toContain("requests");
+    expect(text).toContain("12");
+
+    const tooltip = jsonOf(buildEChartsOption(config, palette)).tooltip;
+    if (!isJsonObject(tooltip)) throw new Error("expected a tooltip object");
+    expect(tooltip.trigger).toBe("axis");
+    expect(tooltip.formatter).toBeUndefined();
+  });
+
+  test("reference lines, bands and annotations map to markLine, markArea and markPoint", () => {
+    const option = buildEChartsOption(line({
+      referenceLines: [{ axis: "y", value: 200, label: "SLO" }],
+      referenceBands: [{ axis: "y", from: 100, to: 180, label: "target" }],
+      annotations: [{ x: "Feb", y: 210, label: "deploy" }],
+    }), palette);
+    const first = seriesOf(option)[0];
+    if (!first) throw new Error("expected a series");
+    expect(first.markLine).toBeDefined();
+    expect(first.markArea).toBeDefined();
+    expect(first.markPoint).toBeDefined();
+  });
+
+  test("reduced motion turns every animation off", () => {
+    const option = buildEChartsOption(line(), { ...palette, reducedMotion: true });
+    expect(option.animation).toBe(false);
+  });
+});
