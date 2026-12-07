@@ -32,6 +32,7 @@ const TWEAK_REGISTER_MESSAGE = 'pialo:viz:tweak-register';
 const TWEAK_UPDATE_MESSAGE = 'pialo:viz:tweak-update';
 const TWEAK_DISPOSE_MESSAGE = 'pialo:viz:tweak-dispose';
 const TWEAK_PREVIEW_MESSAGE = 'pialo:viz:tweak-preview';
+const TWEAK_RESEND_MESSAGE = 'pialo:viz:tweak-resend';
 export const VISUALIZATION_WIDGET_STATE_MAX_BYTES = 16 * 1024;
 
 export interface VisualizationFollowUpInput {
@@ -174,6 +175,8 @@ export const visualizationThemeMessage = (theme: VisualizationThemePayload) => (
 export const visualizationPointerMessage = (over: boolean) => ({ type: POINTER_MESSAGE, over });
 
 export const visualizationClearSelectionMessage = () => ({ type: CLEAR_SELECTION_MESSAGE });
+
+export const visualizationTweakResendMessage = () => ({ type: TWEAK_RESEND_MESSAGE });
 
 export const visualizationTweakPreviewMessage = (preview: Record<string, TweakValue>) => ({
   type: TWEAK_PREVIEW_MESSAGE,
@@ -407,6 +410,7 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   var pendingFollowUps = {};
   var followUpSequence = 0;
   var tweakListeners = [];
+  var tweakResendListeners = [];
   var port = null;
   var queue = [];
   var marks = [];
@@ -758,6 +762,12 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
       announceGlobals();
       return;
     }
+    if (message.type === '${TWEAK_RESEND_MESSAGE}') {
+      for (var resendIndex = 0; resendIndex < tweakResendListeners.length; resendIndex++) {
+        try { tweakResendListeners[resendIndex](); } catch (error) {}
+      }
+      return;
+    }
     if (message.type === '${TWEAK_PREVIEW_MESSAGE}') {
       var preview = message.preview && typeof message.preview === 'object' ? message.preview : {};
       for (var tweakIndex = 0; tweakIndex < tweakListeners.length; tweakIndex++) {
@@ -933,6 +943,13 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
       return function () {
         var index = tweakListeners.indexOf(listener);
         if (index !== -1) tweakListeners.splice(index, 1);
+      };
+    },
+    resend: function (listener) {
+      tweakResendListeners.push(listener);
+      return function () {
+        var index = tweakResendListeners.indexOf(listener);
+        if (index !== -1) tweakResendListeners.splice(index, 1);
       };
     }
   };

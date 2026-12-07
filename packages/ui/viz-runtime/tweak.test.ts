@@ -36,6 +36,7 @@ const updates: RegistrationPayload[] = [];
 const disposed: number[] = [];
 const tweaks: Array<InstanceType<typeof Tweak>> = [];
 let previewListener: ((preview: Record<string, TweakValue>) => void) | null = null;
+let resendListener: (() => void) | null = null;
 
 const installBridge = (): void => {
   Object.assign(globalThis, {
@@ -47,6 +48,10 @@ const installBridge = (): void => {
         subscribe: (listener: (preview: Record<string, TweakValue>) => void) => {
           previewListener = listener;
           return () => { previewListener = null; };
+        },
+        resend: (listener: () => void) => {
+          resendListener = listener;
+          return () => { resendListener = null; };
         },
       },
     },
@@ -75,6 +80,7 @@ beforeEach(() => {
   updates.length = 0;
   disposed.length = 0;
   previewListener = null;
+  resendListener = null;
   installBridge();
 });
 
@@ -153,6 +159,17 @@ describe('Tweak', () => {
     previewListener?.({ [radiusId]: 99, [shadowId]: 'yes' });
     expect(state).toEqual({ radius: 8, shadow: true });
     expect(changes).toBe(2);
+  });
+
+  test('the host can ask for the current registration again', () => {
+    const container = containerOf('Resend');
+    const state = { radius: 8 };
+    const tweak = tweakOf(container, () => {});
+    tweak.addSlider(state, 'radius', { min: 0, max: 24 });
+    const before = registrations.length;
+    resendListener?.();
+    expect(registrations.length).toBe(before + 1);
+    expect(registrations.at(-1)?.targets[0]?.controls[0]?.value).toBe(8);
   });
 
   test('a carousel variant switch reports the visible flag and the active variant', async () => {

@@ -32,6 +32,7 @@ import {
   visualizationRevealMessage,
   visualizationThemeMessage,
   visualizationTweakPreviewMessage,
+  visualizationTweakResendMessage,
   visualizationWidgetStateMessage,
   type VisualizationBridgeHandlers,
   type VisualizationFollowUpInput,
@@ -352,6 +353,7 @@ export function useVisualizationDocument({
         cached.port.postMessage(visualizationThemeMessage(themeRef.current));
         cached.port.postMessage(visualizationWidgetStateMessage(widgetRef.current?.state ?? null));
         cached.port.postMessage(visualizationTweakPreviewMessage(tweakPreviewRef.current));
+        cached.port.postMessage(visualizationTweakResendMessage());
         postMarks(cached.port);
         postPending(cached.port);
         postPointerState(cached.port);
@@ -398,6 +400,7 @@ export function useVisualizationDocument({
         widgetSyncReadyRef.current = true;
         port.postMessage(visualizationWidgetStateMessage(widgetRef.current?.state ?? null));
         port.postMessage(visualizationTweakPreviewMessage(tweakPreviewRef.current));
+      port.postMessage(visualizationTweakResendMessage());
       });
     };
     void connect();

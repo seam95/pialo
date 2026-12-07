@@ -42,6 +42,7 @@ interface TweakBridge {
   update: (payload: TweakRegistrationPayload) => void;
   dispose: (groupId: string) => void;
   subscribe: (listener: (preview: Record<string, TweakValue>) => void) => () => void;
+  resend: (listener: () => void) => () => void;
 }
 
 interface PialoGlobal {
@@ -106,6 +107,7 @@ const isBridge = (value: Partial<TweakBridge> | undefined): value is TweakBridge
   && Object.prototype.toString.call(value.update) === '[object Function]'
   && Object.prototype.toString.call(value.dispose) === '[object Function]'
   && Object.prototype.toString.call(value.subscribe) === '[object Function]'
+  && Object.prototype.toString.call(value.resend) === '[object Function]'
 );
 
 // SAFETY: the sandbox bootstrap installs `pialo` on the window before any fragment module runs.
@@ -169,6 +171,7 @@ export class Tweak {
   private controls: ControlRecord[] = [];
   private observer: MutationObserver | null = null;
   private unsubscribe: (() => void) | null = null;
+  private resendUnsubscribe: (() => void) | null = null;
   private disposed = false;
 
   constructor({ container, onChange }: TweakOptions) {
@@ -185,6 +188,7 @@ export class Tweak {
     }
     activeContainers.add(this.groupId);
     this.unsubscribe = this.bridge.subscribe((preview) => this.applyPreview(preview));
+    this.resendUnsubscribe = this.bridge.resend(() => this.publishQuiet('register'));
     this.observer = new MutationObserver(() => this.publish('update'));
     this.observer.observe(document.documentElement, {
       subtree: true,
@@ -277,6 +281,8 @@ export class Tweak {
     this.observer = null;
     this.unsubscribe?.();
     this.unsubscribe = null;
+    this.resendUnsubscribe?.();
+    this.resendUnsubscribe = null;
     if (this.bridge !== null) {
       activeContainers.delete(this.groupId);
       this.bridge.dispose(this.groupId);

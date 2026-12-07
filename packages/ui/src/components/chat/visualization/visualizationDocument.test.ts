@@ -15,6 +15,7 @@ import {
   visualizationRevealMessage,
   visualizationThemeMessage,
   visualizationTweakPreviewMessage,
+  visualizationTweakResendMessage,
   visualizationWidgetStateMessage,
   visualizationWidgetStateResultMessage,
 } from './visualizationBridge';
@@ -464,6 +465,7 @@ describe('visualization port messages', () => {
       type: 'pialo:viz:tweak-preview',
       preview: { 'group-1:0': 4 },
     });
+    expect(visualizationTweakResendMessage()).toEqual({ type: 'pialo:viz:tweak-resend' });
   });
 
   test('a connected port forwards parsed messages to its handlers', async () => {
