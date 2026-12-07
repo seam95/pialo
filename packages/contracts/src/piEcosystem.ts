@@ -657,7 +657,7 @@ export interface SubsessionProposalsChangedPush {
 
 export type SubsessionQueuedNoteEnding = "finished" | "failed" | "stopped" | "lost";
 
-export type SubsessionWakePauseReason = "wake_cap" | "stopped";
+export type SubsessionWakePauseReason = "wake_cap" | "stopped" | "error";
 
 export interface SubsessionContextUsage {
   tokens: number;

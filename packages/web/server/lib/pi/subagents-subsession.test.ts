@@ -255,9 +255,8 @@ const modelRuntime = async (): Promise<ModelRuntime> => {
       loadDefinitions: (directory) => definitions?.load(directory) ?? Promise.reject(new Error('no definitions')),
       createSubsession: (input) => operations.createSubsession(input),
       promoteSubagent: (input) => subagents.promoteSubagent(input),
-      sendSideSessionsEvent: async (sessionId, content) => {
-        sideEvents.push({ sessionId, content });
-      },
+      sendHostReport: async () => undefined,
+      parentBranchHasDelivery: async () => false,
       ensureAttached: async (sessionId, targetDirectory) => {
         if (!sessions.has(sessionId)) throw new PiHostError('SESSION_NOT_FOUND', `Unknown session: ${sessionId}`);
         attached.push(targetDirectory);
@@ -721,15 +720,14 @@ describe('subsessions extension', () => {
     expect(operations.acceptedOperationOf(childSessionId)).not.toBeNull();
 
     await subsessions.onSessionSettled(childSessionId);
-    expect(deliveries).toHaveLength(0);
-    expect(sideEvents).toHaveLength(0);
-    // SAFETY: the note store writes this document shape and the test reads only these fields.
-    const stored = JSON.parse(fs.readFileSync(path.join(root, 'subsession-notes', `${parent.sessionId}.json`), 'utf8')) as {
-      notes: Array<{ childSessionId: string; ending: string }>;
+    // SAFETY: the dispatch store writes this document shape and the test reads only these fields.
+    const stored = JSON.parse(fs.readFileSync(path.join(root, 'subsession-dispatch.json'), 'utf8')) as {
+      entries: Array<{ childSessionId: string; ownership: string; pendingDelivery?: { deliveryId: string } }>;
     };
-    expect(stored.notes).toHaveLength(1);
-    expect(stored.notes[0]?.childSessionId).toBe(childSessionId);
-    expect(stored.notes[0]?.ending).toBe('finished');
+    const tracked = stored.entries.find((entry) => entry.childSessionId === childSessionId);
+    expect(tracked).toBeDefined();
+    expect(tracked?.ownership).toBe('collaborative');
+    expect(tracked?.pendingDelivery).toBeUndefined();
   });
 
   test('context=fork skips session_info, omits the hidden fork boundary, and cuts a fresh worktree when the parent is a linked worktree', async () => {

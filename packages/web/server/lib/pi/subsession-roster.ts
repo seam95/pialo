@@ -4,7 +4,8 @@ import type { SessionSummary, SubsessionContextUsage, WireJson } from '@pialo/co
 import { isNumber, isRecord, isString } from '../shared/object-guards.js';
 import type { SubsessionsSessionEntry } from './subsessions-host.js';
 import { safeLinkedText } from './subsession-handback.js';
-import { sanitizeNoteExcerpt, type SubsessionNote } from './subsession-notes.js';
+import { sanitizeNoteExcerpt } from './subsession-notes-format.js';
+import type { SubsessionQueuedNote } from '@pialo/contracts';
 
 export type LinkedSessionStatus = 'working' | 'needs the user' | 'idle' | 'failed' | 'done';
 
@@ -274,7 +275,7 @@ export function formatFamilyRoster(snapshot: LinkedRosterSnapshot): string {
   return lines.join('\n');
 }
 
-export function formatNoteText(note: SubsessionNote): string {
+export function formatNoteText(note: SubsessionQueuedNote): string {
   const ending = note.ending === 'finished'
     ? 'finished a turn'
     : note.ending === 'failed'
@@ -300,7 +301,7 @@ export function formatNoteText(note: SubsessionNote): string {
   return `The session "${safeLinkedText(note.title)}" you started (${note.childSessionId}${namePart}) ${ending}${branchSuffix}${contextSuffix}${waitingSuffix}.${reportClause} Read it with \`session_read\` if you need details${sendClause} and ${closing}.`;
 }
 
-export function formatSubsessionContext(notes: readonly SubsessionNote[], roster: string): string {
+export function formatSubsessionContext(notes: readonly SubsessionQueuedNote[], roster: string): string {
   const parts = notes.map(formatNoteText);
   if (roster.length > 0) parts.push(roster);
   return parts.join('\n\n');
@@ -347,7 +348,7 @@ const findTriggerIndex = (messages: readonly AgentMessage[], replay: StagedConte
 export function injectRosterAndNotesInContext(
   messages: readonly AgentMessage[],
   roster: string,
-  pendingNotes: readonly SubsessionNote[],
+  pendingNotes: readonly SubsessionQueuedNote[],
   options?: { replayBeforeTrigger?: StagedContextReplay | undefined },
 ): ContextInjectionResult {
   const replay = options?.replayBeforeTrigger;

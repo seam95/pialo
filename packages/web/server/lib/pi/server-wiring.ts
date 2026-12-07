@@ -51,6 +51,7 @@ import { createMcpConfigRuntime, type McpConfigRuntime } from './mcp-config.js';
 import { createMcpHost } from './mcp-host.js';
 import { createMcpRoutes, publishMcpStatus } from './mcp-routes.js';
 import { isString } from '../shared/object-guards.js';
+import { createOwnWorkProbe, parentBranchHasDeliveryId } from './own-work-probe.js';
 import { createBackgroundCommandsRuntime, type BackgroundCommandsDependencies } from './background-commands.js';
 import { extensionResourceScope, isInternalExtensionPath } from './packages-catalog.js';
 import { createPackagesCatalogRuntime } from './packages-catalog.js';
@@ -371,8 +372,25 @@ export function createPiHost(options: PiHostOptions): PiHost {
     promptSession: (sessionId, text, promptOptions) => sessionManager.prompt(sessionId, text, undefined, undefined, promptOptions),
     listSessions: async () => (await sessionManager.list({})).sessions,
     listLiveEntries: () => lifecycle.sessions.values(),
-    sendSideSessionsEvent: (sessionId, content) => sessionManager.sendHostMessage(sessionId, {
-      customType: 'side-sessions-event', content, display: false, details: { eventId: randomUUID() }, wakeIfIdle: true,
+    sendHostReport: async (sessionId, content, reportOptions) => {
+      const message: Parameters<PiSessionManager['sendHostMessage']>[1] = {
+        customType: 'subsession-report',
+        content,
+        display: false,
+        details: reportOptions.details,
+      };
+      if (reportOptions.deliverAs !== undefined) message.deliverAs = reportOptions.deliverAs;
+      if (reportOptions.wakeIfIdle === true) message.wakeIfIdle = true;
+      await sessionManager.sendHostMessage(sessionId, message);
+    },
+    parentBranchHasDelivery: (parentSessionId, deliveryId) => {
+      const entry = sessionManager?.sessionEntry(parentSessionId);
+      if (!entry) return Promise.resolve(false);
+      return Promise.resolve(parentBranchHasDeliveryId(entry.session.sessionManager.getBranch(), deliveryId));
+    },
+    ownWorkProbe: createOwnWorkProbe({
+      backgroundSnapshot: (sessionId) => background.snapshot(sessionId),
+      subagentList: (sessionId) => subagents.list(sessionId),
     }),
     readMessages: (input) => {
       const next: Parameters<typeof sessionManager.readTranscriptPage>[0] = {
@@ -426,6 +444,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
       customType: 'subagent-completion', content, display: false, details, wakeIfIdle: true,
     }),
   });
+  subsessions.start();
   const todos = createTodosHost({ lifecycle, sessionDisk: disk, publish: (channel: WsChannel, data: WsPushData) => ws?.pushChannel(channel, data), isToolEnabled: options.isTodosToolEnabled });
   const extensions = createExtensionsHost({
     toolResponses,
@@ -929,6 +948,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
 
   const stopHost = async (timeoutMs: number): Promise<void> => {
     importRoutes.dispose();
+    subsessions.stop();
     await subsessions.onShutdown().catch((error: Error) => {
       log.warn(`subsession lost notes failed: ${error.message}`);
     });

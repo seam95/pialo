@@ -173,7 +173,8 @@ const harness = (options: { parentArchived?: boolean; toolSearchEnabled?: boolea
     loadDefinitions: async () => { throw new Error('unused'); },
     createSubsession: async () => { throw new Error('unused'); },
     promoteSubagent: async () => { throw new Error('unused'); },
-    sendSideSessionsEvent: async () => undefined,
+    sendHostReport: async () => undefined,
+    parentBranchHasDelivery: async () => false,
     ensureAttached: async (sessionId, targetDirectory) => { attached.push({ sessionId, directory: targetDirectory }); },
     readMessages: async (input) => {
       readCalls.push(input);

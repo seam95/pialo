@@ -99,6 +99,7 @@ const publicProposal = (record: ProposalRecord): SubsessionProposal => {
 export const WAKE_CUSTOM_MESSAGE_TYPES: ReadonlySet<string> = new Set([
   'subagent-completion',
   'side-sessions-event',
+  'subsession-report',
 ]);
 
 export function turnIdOf(manager: Pick<SessionManager, 'getBranch'>): string {

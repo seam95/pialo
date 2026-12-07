@@ -11,13 +11,16 @@ import type { SubsessionTurnContext } from './extensions/subsessions.js';
 import { WAKE_CUSTOM_MESSAGE_TYPES, proposalTurnIdOf, turnIdOf } from './subsession-proposals.js';
 import type { LinkedSessionStatus } from './subsession-roster.js';
 import { formatSessionReadFrame, safeLinkedText, type SessionSearchOptions } from './subsession-handback.js';
-import { MAX_WAKE_TURN_STARTS, type WakeTurnStartCheck } from './subsession-wake.js';
 import type { ToolResponseRegistry } from './tool-responses.js';
 
 const THINKING_LEVELS: readonly ThinkingLevel[] = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 const PROPOSAL_ID = /^task_[a-f0-9]{8,}$/;
 const BACKGROUND_MIN = 80;
 const BRIEF_MAX = 32_000;
+
+export const MAX_WAKE_TURN_STARTS = 5;
+
+export type WakeTurnStartCheck = { ok: true } | { ok: false; reason: 'not_auto_wake' | 'start_cap' | 'stopped' };
 
 export const START_SESSION_TOOL = 'start_session';
 export const HAND_OFF_TO_SESSION_TOOL = 'hand_off_to_session';

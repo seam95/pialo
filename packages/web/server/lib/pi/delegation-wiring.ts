@@ -52,7 +52,14 @@ export interface DelegationWiringDependencies {
   promptSession: (sessionId: string, text: string, options?: { expandPromptTemplates?: boolean; turnOrigin?: 'user' | 'agent' }) => Promise<{ accepted: true }>;
   listSessions: () => Promise<SessionSummary[]>;
   listLiveEntries: () => Iterable<PiSessionEntry>;
-  sendSideSessionsEvent: (sessionId: string, content: string) => Promise<void>;
+  sendHostReport: (
+    sessionId: string,
+    content: string,
+    options: { details: WireJson; deliverAs?: 'followUp' | 'steer' | undefined; wakeIfIdle?: boolean | undefined },
+  ) => Promise<void>;
+  parentBranchHasDelivery: (parentSessionId: string, deliveryId: string) => Promise<boolean>;
+  ownWorkProbe?: ((childSessionId: string) => Promise<{ running: string[]; waitsOnAnswer: boolean } | null>) | undefined;
+  isLeadSession?: ((sessionId: string) => boolean) | undefined;
   readMessages: (input: {
     directory: string;
     sessionId: string;
@@ -235,7 +242,10 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
     getSubsessionNewTaskPrompt: dependencies.getSubsessionNewTaskPrompt,
     toolResponses: dependencies.toolResponses,
     promoteSubagent: (input) => subagents.promoteSubagent(input),
-    sendSideSessionsEvent: dependencies.sendSideSessionsEvent,
+    sendHostReport: dependencies.sendHostReport,
+    parentBranchHasDelivery: dependencies.parentBranchHasDelivery,
+    ownWorkProbe: dependencies.ownWorkProbe,
+    isLeadSession: dependencies.isLeadSession,
     ensureAttached: dependencies.attachSession,
     readMessages: dependencies.readMessages,
     searchSessions: dependencies.searchSessions,

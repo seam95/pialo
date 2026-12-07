@@ -178,7 +178,7 @@ export interface PiSessionManager {
   activeDirectories: () => string[];
   sendHostMessage: (
     sessionId: string,
-    message: HostCustomMessage & { wakeIfIdle?: boolean; persistWhenIdle?: boolean },
+    message: HostCustomMessage & { wakeIfIdle?: boolean; persistWhenIdle?: boolean; deliverAs?: 'followUp' | 'steer' | undefined },
   ) => Promise<void>;
   respondToTool: (
     sessionId: string,
@@ -758,7 +758,7 @@ export function createPiSessionManager(
 
   const sendHostMessage = async (
     sessionId: string,
-    message: HostCustomMessage & { wakeIfIdle?: boolean; persistWhenIdle?: boolean },
+    message: HostCustomMessage & { wakeIfIdle?: boolean | undefined; persistWhenIdle?: boolean | undefined; deliverAs?: 'followUp' | 'steer' | undefined },
   ): Promise<void> => {
     const entry = lifecycle.mustGet(sessionId);
     while (entry.delegationTransition) await entry.delegationTransition.ready;
@@ -777,7 +777,7 @@ export function createPiSessionManager(
     }
     if (!wake) {
       await entry.session.sendCustomMessage(custom, {
-        deliverAs: streaming ? 'followUp' : 'nextTurn',
+        deliverAs: streaming ? message.deliverAs === 'steer' ? 'steer' : 'followUp' : 'nextTurn',
         triggerTurn: false,
       });
       return;
