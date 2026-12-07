@@ -28,7 +28,7 @@ test('desktop packaging still builds and bundles the Pialo UI and server', () =>
   assert.match(manifest.scripts.package, /bundle:main/);
   assert.deepEqual(
     (manifest.build?.extraResources || []).map((entry) => entry.from),
-    ['resources/web-dist', 'resources/icons/icon.ico', 'resources/icons/icon.png', 'resources/icons/tray', 'resources/ripgrep'],
+    ['resources/web-dist', 'resources/built-in-skills', 'resources/icons/icon.ico', 'resources/icons/icon.png', 'resources/icons/tray', 'resources/ripgrep'],
   );
 });
 

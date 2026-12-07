@@ -28,6 +28,7 @@ export default defineConfig({
       PIALO_JEV_URL: '',
       PIALO_JEV_MODEL: '',
       PIALO_JEV_API_KEY: '',
+      PIALO_VISUALIZE_OFFLINE_ONLY: '',
     },
   },
 });

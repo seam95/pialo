@@ -1,3 +1,5 @@
+import { agentVisualizeEnabledOf } from '../settings/settings-agent-tools.js';
+
 export type VisualizeOfflineLockReason = 'env' | null;
 
 export interface VisualizeNetworkPolicy {
@@ -8,6 +10,7 @@ export interface VisualizeNetworkPolicy {
 
 export interface VisualizePolicySettings {
   agentVisualizeEnabled?: boolean | undefined;
+  agentRenderToolEnabled?: boolean | undefined;
   visualizeOfflineOnly?: boolean | undefined;
 }
 
@@ -41,9 +44,6 @@ export const isAgentVisualizeEnabled = (): boolean => agentVisualizeEnabled;
 export const setAgentVisualizeEnabled = (enabled: boolean): void => {
   agentVisualizeEnabled = enabled;
 };
-
-export const agentVisualizeEnabledOf = (settings: { agentVisualizeEnabled?: boolean | undefined } | null | undefined): boolean =>
-  settings?.agentVisualizeEnabled !== false;
 
 export const applyVisualizeSettings = (settings: VisualizePolicySettings | null | undefined): void => {
   cachedSettings = settings ?? null;

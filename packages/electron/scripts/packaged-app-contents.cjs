@@ -73,6 +73,11 @@ const REQUIRED_ARCHIVE_PACKAGES = [
 
 const RIPGREP_PLATFORM_PACKAGE = /(?:^|\/)node_modules\/@vscode\/ripgrep-[^/]+\//;
 
+const BUILT_IN_SKILL_FILES = [
+  'visualize/SKILL.md',
+  'visualize/scripts/check-viz.mjs',
+];
+
 const REQUIRED_UNPACKED_FILES = [
   `${WEB_PACKAGE}/build/server/lib/git/credential-helper.js`,
   `${WEB_PACKAGE}/build/server/lib/git/credential-helper-runtime.js`,
@@ -248,6 +253,12 @@ const verifyPackagedAppContents = (resourcesPath, target = { platform: process.p
   if (!fs.statSync(ripgrep, { throwIfNoEntry: false })?.isFile()) {
     problems.push(`${ripgrep} is missing; run prepare:ripgrep before packaging`);
   } else checkArchitecture(ripgrep);
+  for (const relative of BUILT_IN_SKILL_FILES) {
+    const file = path.join(resourcesPath, 'built-in-skills', relative);
+    if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) {
+      problems.push(`${file} is missing; run build:web-assets before packaging`);
+    }
+  }
   if (problems.length > 0) {
     throw new Error(`Packaged app contents check failed for ${asarPath}:\n- ${problems.join('\n- ')}`);
   }

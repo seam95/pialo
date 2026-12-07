@@ -28,6 +28,7 @@
 - **Device fields never cross the wire.** `updateDesktopSettings` drops `device` keys before the debounce, the server drops them again, and the mirror never held them. Their home is the local store (`useUIStore` persisted slice, `mobileKeyboardMode` browser storage, `desktopSplashColors` in the desktop shell's own store via the window-theme IPC). A server document that still carries device keys from before the split is applied exactly once per runtime as a seed (`pialo.deviceSeeded.v1:<runtimeKey>` in browser storage) and ignored afterwards.
 - **Two files on the instance.** `settings.json` keeps instance facts and legacy keys; `preferences.json` beside it holds every `profile` key as `{ value, updatedAt }` (`version: 1`). The server (`packages/web/server/lib/settings/settings-files.js`) seeds `preferences.json` once from an existing `settings.json`, keeps a copy of the profile's base values in `settings.json` on every write (a build from before the split reads only that file, so a rollback keeps the user's preferences; current builds ignore the copy because `preferences.json` wins), and never touches a `preferences.json` it cannot parse; clients see one merged document and never address the files. Server modules that read a profile key off the disk (small model, session goal/assist, walkthrough) use `readMergedSettingsSync`.
 - **Markers, not code, carry the special cases.** `adopt: 'bootstrap-only'` (workspace pointers), `derived` (computed by the writer from other fields), `secret` (accepted on write, never returned), `computed` (server-emitted, never persisted), `surfaces` (which surface kinds have the field).
+- `visualizeOfflineOnlyLocked` 是 `computed` 字段：服务端在每次 `GET /api/config/settings` 里根据环境变量重新算，客户端只写进 store 供插件页禁用子开关，它不进写入、不进本地镜像、也不自动保存。`agentVisualizeEnabled` 与 `visualizeOfflineOnly` 是普通实例开关，跟其他插件开关一样写 `useUIStore` 并自动保存。
 - **Parsers are plain functions over `unknown`.** Each receives the untrusted document and returns a value or `undefined`; `undefined` rejects, never defaults. Malformed entries inside a collection (a project, provider logo, shortcut, model reference, tunnel preset, skill catalog) are dropped individually, so one bad entry does not reject the rest. Hidden-section ids no longer known are dropped because they would hide nothing and accumulate forever.
 - **Empty and whitespace stay meaningful.** `parseTrimmedString` keeps `''` because some keys use it as unset; `parseTextUpTo` keeps whitespace because it is content; `parseStringList` keeps duplicates and order because they are the user's, while `parseStringSet` deduplicates.
 - 会话权限模式仍接受旧版本的布尔值，服务端在首次读取时转换。
@@ -85,6 +86,10 @@ The registry can hold hand-written and schema-derived parsers alike, and its sha
 
 The removed Sorted chat mode showed only the answers with the work folded away, and Detailed is its closest current match; `chatRenderMode: 'sorted'` wins over a missing or `summary` mode until the user picks one (which retires the key). Fully expanded also maps to Detailed. The old wide layout is today's Full. `queueModeEnabled` is the old follow-up switch, and `'immediate'` is steer. The legacy `server` speech-to-text provider is the OpenAI-compatible endpoint, and `browser`/`wasm` are the local one. The legacy window-controls `auto` never read OS chrome configuration and behaves as `right`.
 
+
+### Why the offline-only lock arrives as a computed settings field
+
+插件页要把 `visualizeOfflineOnly` 子开关置灰并说明原因，而原因是服务端进程的环境变量。把 `visualizeOfflineOnlyLocked` 作为一个 computed 字段随设置快照下发，卡片和其他开关读的是同一份权威状态，不需要页面额外发一次请求；它不进入写入、镜像或自动保存，所以旧客户端改不了它，切换运行时也不会把上一个实例的锁带过来。另一种做法是页面自己发一次读请求，那会让锁状态与同一页上其他开关可能来自不同时刻的快照。
 
 ### Why `appearanceLocale.ts` owns applying a language
 

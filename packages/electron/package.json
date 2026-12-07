@@ -94,6 +94,10 @@
         "to": "web-dist"
       },
       {
+        "from": "resources/built-in-skills",
+        "to": "built-in-skills"
+      },
+      {
         "from": "resources/icons/icon.ico",
         "to": "icons/icon.ico"
       },

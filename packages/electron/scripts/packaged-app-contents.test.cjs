@@ -274,6 +274,7 @@ test('the physical check requires every unpacked native asset beside the archive
       (error) => {
         assert.match(error.message, /is missing from app\.asar\.unpacked/);
         assert.match(error.message, /is x64, expected arm64/);
+        assert.match(error.message, /built-in-skills\/visualize\/SKILL\.md is missing/);
         for (const helper of helpers) assert.equal(error.message.includes(helper), true, helper);
         return true;
       },

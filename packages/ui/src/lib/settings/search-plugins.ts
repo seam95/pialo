@@ -37,11 +37,11 @@ export const PLUGIN_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     keywords: ['todos', 'todo', 'TodoWrite', 'built-in', 'builtin', 'checklist'],
   },
   {
-    id: 'plugins.render',
+    id: 'plugins.visualize',
     page: 'plugins',
-    titleKey: 'settings.plugins.render.title',
-    descriptionKey: 'settings.plugins.render.description',
-    keywords: ['render', 'pialo_render', 'html', 'page', 'built-in', 'builtin'],
+    titleKey: 'settings.plugins.visualize.title',
+    descriptionKey: 'settings.plugins.visualize.description',
+    keywords: ['visualize', 'visualization', 'charts', 'diagrams', 'interactive', 'html', 'page', 'offline', 'offline only', 'PIALO_VISUALIZE_OFFLINE_ONLY', 'built-in', 'builtin'],
   },
   {
     id: 'plugins.schedule',

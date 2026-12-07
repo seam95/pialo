@@ -225,7 +225,7 @@ function MarkdownCodeBlock({ children, className, node, command, ...props }: Cod
         className="my-4 flex items-center gap-2 rounded-xl border border-border bg-sidebar p-4 text-muted-foreground"
       >
         <Icon name="window" className="size-4 shrink-0" />
-        <span className="min-w-0 truncate">{title || t('chat.htmlRender.untitled')}</span>
+        <span className="min-w-0 truncate">{title || t('chat.visualize.untitled')}</span>
       </div>
     );
   }

@@ -233,7 +233,7 @@ export const BuiltinPluginDetail: React.FC<BuiltinPluginDetailProps> = ({
         </SettingsSection>
       ) : null}
 
-      <PluginToolsSection tools={plugin.tools} details={toolDetails} />
+      {plugin.tools.length > 0 ? <PluginToolsSection tools={plugin.tools} details={toolDetails} /> : null}
     </div>
   );
 };

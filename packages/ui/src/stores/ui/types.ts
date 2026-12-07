@@ -234,7 +234,9 @@ export interface UIStore {
   sessionTabsEnabled: boolean;
   agentScheduleToolEnabled: boolean;
   agentTodosToolEnabled: boolean;
-  agentRenderToolEnabled: boolean;
+  agentVisualizeEnabled: boolean;
+  visualizeOfflineOnly: boolean;
+  visualizeOfflineOnlyLocked: boolean;
   agentBackgroundCommandsToolEnabled: boolean;
   subsessionNewTaskPrompt: SubsessionNewTaskPrompt;
   permissionDefaultMode: PermissionMode;
@@ -413,7 +415,8 @@ export interface UIStore {
   setMaxLastMessageLength: (value: number) => void;
   setAgentScheduleToolEnabled: (value: boolean) => void;
   setAgentTodosToolEnabled: (value: boolean) => void;
-  setAgentRenderToolEnabled: (value: boolean) => void;
+  setAgentVisualizeEnabled: (value: boolean) => void;
+  setVisualizeOfflineOnly: (value: boolean) => void;
   setAgentBackgroundCommandsToolEnabled: (value: boolean) => void;
   setSubsessionNewTaskPrompt: (value: SubsessionNewTaskPrompt) => void;
   setPermissionDefaultMode: (value: PermissionMode) => void;

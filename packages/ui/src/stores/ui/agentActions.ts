@@ -5,7 +5,8 @@ export const createAgentActions: UIStoreSlice<
   | 'setAgentScheduleToolEnabled'
   | 'setAgentTodosToolEnabled'
   | 'setPermissionDefaultMode'
-  | 'setAgentRenderToolEnabled'
+  | 'setAgentVisualizeEnabled'
+  | 'setVisualizeOfflineOnly'
   | 'setAgentBackgroundCommandsToolEnabled'
   | 'setSubsessionNewTaskPrompt'
 > = (set) => ({
@@ -21,8 +22,12 @@ export const createAgentActions: UIStoreSlice<
     set({ permissionDefaultMode: value });
   },
 
-  setAgentRenderToolEnabled: (value) => {
-    set({ agentRenderToolEnabled: value });
+  setAgentVisualizeEnabled: (value) => {
+    set({ agentVisualizeEnabled: value });
+  },
+
+  setVisualizeOfflineOnly: (value) => {
+    set({ visualizeOfflineOnly: value });
   },
 
   setAgentBackgroundCommandsToolEnabled: (value) => {

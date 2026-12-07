@@ -5,6 +5,7 @@ import { settingsSurfaceOf } from './settings-files.js';
 export interface SettingsRouteDependencies<Settings, SettingsResponse extends object> {
   formatSettingsResponse: (settings: Settings) => SettingsResponse;
   takeSetAsideSettingsFiles?: () => string[];
+  onSettingsPersisted?: (settings: SettingsResponse) => void;
   readSettingsFromDiskMigrated: (
     options?: { surface?: ReturnType<typeof settingsSurfaceOf> },
   ) => Promise<Settings>;
@@ -37,6 +38,7 @@ export function registerSettingsRoutes<Settings, SettingsResponse extends object
       const updated = await dependencies.persistSettings(req.body ?? {}, {
         surface: settingsSurfaceOf(req),
       });
+      dependencies.onSettingsPersisted?.(updated);
       res.json(updated);
     } catch (error) {
       console.error('[API:PUT /api/config/settings] Failed to save settings:', error);

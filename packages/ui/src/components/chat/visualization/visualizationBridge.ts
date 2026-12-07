@@ -237,7 +237,7 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   var doc = document;
   var script = doc.currentScript;
   var descriptorOf = Object.getOwnPropertyDescriptor;
-  var trustedDescriptor = descriptorOf(Event.prototype, 'isTrusted');
+  var trustedDescriptor = descriptorOf(Event.prototype, 'isTrusted') || descriptorOf(new Event('pialo-bootstrap'), 'isTrusted');
   var sourceDescriptor = descriptorOf(MessageEvent.prototype, 'source');
   var dataDescriptor = descriptorOf(MessageEvent.prototype, 'data');
   var portsDescriptor = descriptorOf(MessageEvent.prototype, 'ports');

@@ -85,10 +85,11 @@ describe('settings helpers', () => {
       agentKnowledgeToolEnabled: true, agentControlToolEnabled: true,
       agentNotifyToolEnabled: true, agentTerminalToolEnabled: true,
       responseStyleEnabled: true, responseStylePreset: 'concise', responseStyleCustomInstructions: 'Be brief.',
+      agentRenderToolEnabled: true,
     };
     const active = {
       agentScheduleToolEnabled: true, agentTodosToolEnabled: false,
-      agentRenderToolEnabled: true, agentBackgroundCommandsToolEnabled: false,
+      agentVisualizeEnabled: true, agentBackgroundCommandsToolEnabled: false,
     };
     expect(helpers.sanitizeSettingsUpdate({ ...removed, ...active })).toEqual(active);
     const response = helpers.formatSettingsResponse({ ...removed, ...active });
@@ -98,6 +99,39 @@ describe('settings helpers', () => {
     }
   });
 
+
+  it('keeps the visualize switch and the offline-only switch as booleans, inheriting the retired page-rendering switch', () => {
+    const helpers = createTestHelpers();
+    expect(helpers.sanitizeSettingsUpdate({ agentVisualizeEnabled: false, visualizeOfflineOnly: true }))
+      .toEqual({ agentVisualizeEnabled: false, visualizeOfflineOnly: true });
+    for (const value of ['false', 0, null, undefined]) {
+      expect(helpers.sanitizeSettingsUpdate({ agentVisualizeEnabled: value, visualizeOfflineOnly: value })).toEqual({});
+    }
+    expect(helpers.formatSettingsResponse({}).agentVisualizeEnabled).toBe(true);
+    expect(helpers.formatSettingsResponse({ agentRenderToolEnabled: false }).agentVisualizeEnabled).toBe(false);
+    expect(helpers.formatSettingsResponse({ agentRenderToolEnabled: false, agentVisualizeEnabled: true }).agentVisualizeEnabled)
+      .toBe(true);
+  });
+
+  it('reports the offline-only lock from the environment in the settings response', () => {
+    const helpers = createTestHelpers();
+    const previous = process.env.PIALO_VISUALIZE_OFFLINE_ONLY;
+    delete process.env.PIALO_VISUALIZE_OFFLINE_ONLY;
+    try {
+      expect(helpers.formatSettingsResponse({})).toMatchObject({
+        visualizeOfflineOnlyLocked: false,
+        visualizeOfflineOnlyLockReason: null,
+      });
+      process.env.PIALO_VISUALIZE_OFFLINE_ONLY = '1';
+      expect(helpers.formatSettingsResponse({})).toMatchObject({
+        visualizeOfflineOnlyLocked: true,
+        visualizeOfflineOnlyLockReason: 'env',
+      });
+    } finally {
+      if (previous === undefined) delete process.env.PIALO_VISUALIZE_OFFLINE_ONLY;
+      else process.env.PIALO_VISUALIZE_OFFLINE_ONLY = previous;
+    }
+  });
 
   it('keeps the session todo tool switch as a boolean and drops other values', () => {
     const helpers = createTestHelpers();
@@ -827,7 +861,7 @@ describe('settings registry gate', () => {
     desktopLanAccessEnabled: true, desktopKeepAwakeEnabled: true, desktopMinimizeToTrayEnabled: true, desktopUpdateChannel: 'canary', serverUpdateChannel: 'canary', desktopLinuxNativeFrame: true, sidebarShowChatsSection: false, sidebarShowWorkSection: false, sidebarShowPinnedSection: true, sidebarDetailedZoneRows: true, sidebarWorktreeNameByBranch: true,
     desktopUiPassword: 'secret', skillCatalogs: [{ id: 'c', label: 'C', source: 'https://x' }],
     defaultGitIdentityId: 'global', permissionAutoAccept: { sessions: { s: true }, revision: 1 }, permissionDefaultMode: 'safety',
-    agentScheduleToolEnabled: true, agentTodosToolEnabled: true, agentRenderToolEnabled: true, agentBackgroundCommandsToolEnabled: true,
+    agentScheduleToolEnabled: true, agentTodosToolEnabled: true, agentVisualizeEnabled: true, visualizeOfflineOnly: false, agentBackgroundCommandsToolEnabled: true,
     subsessionNewTaskPrompt: 'new_session',
     autoDeleteEnabled: true, autoDeleteAfterDays: 30, sessionRetentionOnlyArchived: false, sessionRetentionIncludeInWork: true, sessionRetentionAction: 'archive', terminalShell: 'zsh', terminalLoginShells: ['zsh'], terminalCloseOnExit: false, terminalOpenOnProjectAction: false,
     openInAppId: 'vscode', dictationEnabled: true, dictationAutoSend: true, sttProvider: 'local', sttServerUrl: 'http://localhost:8001/v1', sttEndpointPath: '/speech_to_text', sttModel: 'm', sttLocalModel: 'm', sttLanguage: 'en', sttCorrectTranscript: true,

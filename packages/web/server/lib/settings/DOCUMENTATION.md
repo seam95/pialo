@@ -22,9 +22,14 @@ This module owns Pialo's settings persistence: the instance and profile files, t
 - A missing model-variant entry means the client never sent a selection; explicit null means Default. A variant without its model is discarded, and an empty dreaming-model selection remains a choice of the default model. Model IDs can contain slashes after the provider separator.
 - 旧的工作步骤展示值（`collapsed`、`summary`、`verbose`）仍被请求校验接受并原样存回；客户端读取时归一化为 `detailed`。
   已移除的 `activityCollapseTiming` 仍被 `sanitizeActivitySettings` 接受，但注册表闸门不再持久化它，因此旧客户端保存不会失败。
+- `agentVisualizeEnabled` 每次响应都带解析后的值：显式值优先，未显式配置时继承已退役的 `agentRenderToolEnabled`，两者都缺省为 `true`。旧键已不在注册表里，所以 `sanitizeSettingsUpdate` 不再接受它，它只是读取回退。`visualizeOfflineOnly` 与 `visualizeOfflineOnlyLocked`/`visualizeOfflineOnlyLockReason` 的关系是单向的：锁只由 `PIALO_VISUALIZE_OFFLINE_ONLY` 决定，经 `getVisualizeNetworkPolicy` 计算，与沙箱 CSP 读的是同一个函数；锁定时开关值仍可存，只是不生效。
 - Sidebar-order saves from older clients preserve omitted built-in sections beside their stored neighbours. The generated settings registry remains authoritative for writable keys; its JSON snapshot is loaded with `createRequire` because the server runs plain ESM across Node versions with differing import-attribute support.
 
 ## Decisions
+
+### Why the retired render switch is resolved on read and not migrated onto disk
+
+把 `agentRenderToolEnabled` 改写成 `agentVisualizeEnabled` 需要写用户的 `settings.json`，而两个键含义相同，只差一个名字。读取时回退不写盘，在只读文件、损坏文件和首次启动上都一样工作，新值一旦被写入就自然接管。代价是旧键会一直留在文件里，没有新值的用户每次读取都按它解析。
 
 ### Why an unchanged settings text skips the parse
 

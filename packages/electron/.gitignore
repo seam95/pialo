@@ -8,6 +8,7 @@ dist-bundle/
 # Generated packaging resources
 resources/web-dist/
 resources/web-dist-staging-*/
+resources/built-in-skills/
 resources/ripgrep/*
 !resources/ripgrep/.gitkeep
 .cache/

@@ -8,7 +8,8 @@ import type { createSettingsNormalizationRuntime } from './settings-normalizatio
 import type { normalizeTunnelProvider, normalizeTunnelMode, normalizeOptionalPath } from '../tunnels/types.js';
 import { PROVIDER_LOGO_MIMES } from '../appearance/provider-logo-routes.js'; import { subsessionSettingsOf } from './subsession-settings.js';
 import { type ActivitySettings, sanitizeActivitySettings } from './sanitize-activity-settings.js';
-import { AGENT_TOOL_BOOLEAN_KEYS } from './settings-agent-tools.js';
+import { AGENT_TOOL_BOOLEAN_KEYS, VISUALIZE_BOOLEAN_KEYS, agentVisualizeEnabledOf } from './settings-agent-tools.js';
+import { getVisualizeNetworkPolicy } from '../security/visualize-policy.js';
 
 const PERMISSION_MODES = ['ask', 'safety', 'auto'] as const;
 type PermissionMode = (typeof PERMISSION_MODES)[number];
@@ -225,7 +226,8 @@ type BooleanSettingsKey =
   | 'showToolFileIcons' | 'collapsibleUserMessages' | 'stickyUserHeader'
   | 'promptNavigatorEnabled' | 'wideChatLayoutEnabled' | 'showSplitAssistantMessageActions' | 'directoryShowHidden'
   | 'filesViewShowGitignored' | 'dictationEnabled' | 'dictationAutoSend'
-  | (typeof AGENT_TOOL_BOOLEAN_KEYS)[number];
+  | (typeof AGENT_TOOL_BOOLEAN_KEYS)[number]
+  | (typeof VISUALIZE_BOOLEAN_KEYS)[number];
 
 type StringSettingsKey =
   | 'themeId' | 'locale' | 'lightThemeId' | 'darkThemeId' | 'splashBgLight' | 'splashFgLight' | 'splashBgDark'
@@ -927,7 +929,7 @@ export const createSettingsHelpers = (dependencies: SettingsHelpersDependencies)
     if (candidate.mobileReturnKeySends === true || candidate.mobileReturnKeySends === false) {
       result.mobileReturnKeySends = candidate.mobileReturnKeySends;
     }
-    for (const key of AGENT_TOOL_BOOLEAN_KEYS) {
+    for (const key of [...AGENT_TOOL_BOOLEAN_KEYS, ...VISUALIZE_BOOLEAN_KEYS]) {
       if (isBoolean(candidate[key])) result[key] = candidate[key];
     }
     if (isBoolean(candidate.showToolFileIcons)) {
@@ -1279,6 +1281,7 @@ export const createSettingsHelpers = (dependencies: SettingsHelpersDependencies)
     const mobileKeyboardMode = normalizeMobileKeyboardMode(settings?.mobileKeyboardMode, 'native');
     const inputHistoryScope = sanitized.inputHistoryScope ?? DEFAULT_INPUT_HISTORY_SCOPE;
     const inputHistoryLimit = sanitized.inputHistoryLimit ?? DEFAULT_INPUT_HISTORY_LIMIT;
+    const visualizeNetworkPolicy = getVisualizeNetworkPolicy({ settings });
 
     const appNameFields: AppNameFields = {};
     if (pwaAppName) appNameFields.pwaAppName = pwaAppName;
@@ -1294,6 +1297,9 @@ export const createSettingsHelpers = (dependencies: SettingsHelpersDependencies)
 
     return {
       ...sanitized,
+      agentVisualizeEnabled: agentVisualizeEnabledOf(settings),
+      visualizeOfflineOnlyLocked: visualizeNetworkPolicy.locked,
+      visualizeOfflineOnlyLockReason: visualizeNetworkPolicy.lockReason,
       hasManagedRemoteTunnelToken,
       hasDesktopUiPassword,
       ...appNameFields,

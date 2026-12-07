@@ -171,10 +171,10 @@ const accessorStates = new WeakMap<Window, WeakMap<object, AccessorState>>();
 const messageSchema = z.object({ type: z.string() }).catchall(z.unknown());
 type MessageEnvelope = z.output<typeof messageSchema>;
 
-const installNativeAccessors = (win: Window, trusted: boolean): void => {
+const installNativeAccessors = (win: Window, trusted: boolean, instanceIsTrusted = false): void => {
   const states = new WeakMap<object, AccessorState>();
   accessorStates.set(win, states);
-  Object.defineProperty(win.Event.prototype, 'isTrusted', { configurable: true, get: () => trusted });
+  if (!instanceIsTrusted) Object.defineProperty(win.Event.prototype, 'isTrusted', { configurable: true, get: () => trusted });
   Object.defineProperty(win.MessageEvent.prototype, 'data', {
     configurable: true,
     get(this: { type: string }) { return states.get(this)?.data; },
@@ -198,6 +198,7 @@ const createMessage = (win: Window, state: AccessorState) => {
 interface HarnessOptions {
   trusted: boolean;
   userActivation: boolean;
+  instanceIsTrusted?: boolean;
 }
 
 const createHarness = (options: HarnessOptions) => {
@@ -205,7 +206,17 @@ const createHarness = (options: HarnessOptions) => {
   const parent = new Window({ url: 'http://parent/' });
   Object.defineProperty(win, 'parent', { configurable: true, get: () => parent });
   Object.defineProperty(win, 'MessagePort', { configurable: true, value: globalThis.MessagePort });
-  installNativeAccessors(win, options.trusted);
+  installNativeAccessors(win, options.trusted, options.instanceIsTrusted === true);
+  if (options.instanceIsTrusted === true) {
+    const trusted = options.trusted;
+    class InstanceTrustedEvent extends win.Event {
+      constructor(type: string, init?: EventInit) {
+        super(type, init);
+        Object.defineProperty(this, 'isTrusted', { configurable: false, get: () => trusted });
+      }
+    }
+    Object.defineProperty(win, 'Event', { configurable: true, value: InstanceTrustedEvent });
+  }
   if (options.userActivation) {
     Object.defineProperty(win.navigator, 'userActivation', { configurable: true, value: { isActive: true } });
   }
@@ -261,6 +272,24 @@ describe('visualization handshake', () => {
 
     expect(ready.map(typeOf)).toContain('pialo-visualization-ready');
     expect(messages.map((message) => typeOf(messageSchema.safeParse(message).data ?? null)).length).toBeGreaterThan(0);
+    expect(messages.map((message) => typeOf(messageSchema.safeParse(message).data ?? null))).toContain('pialo:viz:size');
+    channel.port1.close();
+    channel.port2.close();
+  });
+
+  test('the bootstrap announces readiness when isTrusted is a per-event accessor', async () => {
+    const harness = createHarness({ trusted: true, userActivation: false, instanceIsTrusted: true });
+    const ready: Array<MessageEnvelope | null> = [];
+    harness.parent.addEventListener('message', (event) => { ready.push(envelopeOf(event)); });
+    const { channel, messages } = channelWithMessages();
+
+    harness.run();
+    expect(harness.script.parentNode).toBeNull();
+    acceptPort(harness, channel);
+    await flushPorts();
+    await harness.parent.happyDOM.waitUntilComplete();
+
+    expect(ready.map(typeOf)).toContain('pialo-visualization-ready');
     expect(messages.map((message) => typeOf(messageSchema.safeParse(message).data ?? null))).toContain('pialo:viz:size');
     channel.port1.close();
     channel.port2.close();

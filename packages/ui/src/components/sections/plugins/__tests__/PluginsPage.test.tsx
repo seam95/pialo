@@ -312,7 +312,7 @@ describe('PluginsPage', () => {
     await settle();
 
     expect(container.querySelector('[aria-label="Switch project"]')).toBeNull();
-    for (const title of ['Subagents', 'Session management', 'Code Mode', 'Tool search', 'Session todos', 'Page rendering', 'Scheduled tasks', 'Background commands']) {
+    for (const title of ['Subagents', 'Session management', 'Code Mode', 'Tool search', 'Session todos', 'Visualize', 'Scheduled tasks', 'Background commands']) {
       expect(container.textContent).toContain(title);
     }
     expect(container.textContent).toContain('Built-in plugins');
@@ -339,7 +339,7 @@ describe('PluginsPage', () => {
       expect(originOf(id)).toContain('Built into Pi');
       expect(originOf(id)).not.toContain('Pialo');
     }
-    for (const id of ['subagents', 'subsessions', 'todos', 'render', 'schedule', 'backgroundCommands']) {
+    for (const id of ['subagents', 'subsessions', 'todos', 'visualize', 'schedule', 'backgroundCommands']) {
       expect(originOf(id)).toContain('Built into Pialo');
     }
   });
@@ -360,7 +360,7 @@ describe('PluginsPage', () => {
     const container = await render();
     await settle();
 
-    for (const label of ['Enable tool search', 'Enable Code Mode', 'Enable session todos', 'Enable page rendering', 'Enable scheduled tasks', 'Enable background commands']) {
+    for (const label of ['Enable tool search', 'Enable Code Mode', 'Enable session todos', 'Enable visualizations', 'Enable scheduled tasks', 'Enable background commands']) {
       await act(async () => { switchFor(container, label).click(); });
       await settle();
     }
@@ -370,9 +370,40 @@ describe('PluginsPage', () => {
     expect(update.mock.calls[0]).toEqual([{ codemodeEnabled: false }]);
     const state = useUIStore.getState();
     expect(state.agentTodosToolEnabled).toBe(false);
-    expect(state.agentRenderToolEnabled).toBe(false);
+    expect(state.agentVisualizeEnabled).toBe(false);
     expect(state.agentScheduleToolEnabled).toBe(false);
     expect(state.agentBackgroundCommandsToolEnabled).toBe(false);
+  });
+
+  test('embeds the offline-only switch in the Visualize card and explains why it is disabled', async () => {
+    await setup({ directory: null, catalog: builtinCatalog() });
+    const { useUIStore } = await import('@/stores/useUIStore');
+    const container = await render();
+    await settle();
+
+    const card = container.querySelector('[data-settings-item="plugins.visualize"]');
+    expect(card?.textContent).toContain('Visualize');
+    expect(card?.textContent).not.toContain('tools');
+    expect(card?.querySelector('[data-settings-item="plugins.visualize.offlineOnly"]')).not.toBeNull();
+
+    const offline = switchFor(container, 'Load only local assets in visualizations');
+    expect(isDisabled(offline)).toBe(false);
+    expect(offline.getAttribute('aria-checked')).toBe('false');
+    await act(async () => { offline.click(); });
+    await settle();
+    expect(useUIStore.getState().visualizeOfflineOnly).toBe(true);
+
+    await act(async () => { switchFor(container, 'Enable visualizations').click(); });
+    await settle();
+    expect(useUIStore.getState().agentVisualizeEnabled).toBe(false);
+    expect(isDisabled(switchFor(container, 'Load only local assets in visualizations'))).toBe(true);
+    expect(container.textContent).toContain('Turn on Visualize to change this.');
+
+    await act(async () => { useUIStore.setState({ visualizeOfflineOnlyLocked: true }); });
+    const locked = switchFor(container, 'Load only local assets in visualizations');
+    expect(isDisabled(locked)).toBe(true);
+    expect(locked.getAttribute('aria-checked')).toBe('true');
+    expect(container.textContent).toContain('Set by PIALO_VISUALIZE_OFFLINE_ONLY');
   });
 
   test('disables catalog-driven switches and hides the on-state while the catalog is missing', async () => {

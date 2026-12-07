@@ -217,7 +217,7 @@ and the open chat stay; a crash they cause still stops at the fourth crash.
 | `dev-window-tape.mjs` | Unpackaged runs only, every platform: a 5px strip of the same construction tape along the top edge of the main and mini chat windows, so a dev window can be told apart on screen. It ignores the pointer, so clicks and window dragging pass through |
 | `scripts/electron-dev.mjs` | Desktop dev launcher with Vite HMR support |
 | `scripts/ensure-electron.mjs` | Verifies the installed Electron binary is complete and repairs it via the postinstall under Bun |
-| `scripts/build-web-assets.mjs` | Builds `packages/web` and stages UI assets into `resources/web-dist` |
+| `scripts/build-web-assets.mjs` | Builds `packages/web` and stages UI assets into `resources/web-dist` and the built-in skills into `resources/built-in-skills` |
 | `scripts/windows-executable.mjs` | Reads the CPU architecture of a Windows executable from its PE header |
 | `scripts/bundle-main.mjs` | Bundles Electron main code into `dist-bundle/{entry,main,early-startup}.mjs` for packaging |
 | `scripts/rebuild-native.mjs` | Rebuilds native modules against the Electron runtime |
@@ -317,13 +317,18 @@ bun run electron:build
 
 That runs, in order:
 
-1. `build:web-assets` to build the web UI and copy it into `packages/electron/resources/web-dist`.
+1. `build:web-assets` to build the web UI and copy it into `packages/electron/resources/web-dist`, and to copy the server's built-in skills into `packages/electron/resources/built-in-skills`.
 2. `prepare:ripgrep` to download/cache the target architecture's ripgrep and copy it into `packages/electron/resources/ripgrep`.
 3. `bundle:main` to create `packages/electron/dist-bundle/{entry,main,early-startup}.mjs`.
 4. `rebuild:native` to rebuild native modules for Electron.
 5. `package.mjs` to run `electron-builder`; its `afterPack` hook stages the compiled macOS icon asset catalog and gives the macOS main executable its own UUID.
 
 Build output goes to `packages/electron/dist`.
+
+Packaged builds read the built-in skills from `Resources/built-in-skills`, which
+`extraResources` ships and `main.mjs` selects through
+`PIALO_BUILTIN_SKILLS_DIR`. Development leaves that variable unset, so the
+server resolves the skills from its own source tree.
 
 Electron Builder copies workspace packages regardless of their `files` field.
 The top-level `build.files` rules exclude the web package's original `server`,

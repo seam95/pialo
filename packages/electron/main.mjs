@@ -120,7 +120,7 @@ import { openWindowsShellTarget } from '@pialo/web/server/lib/fs/windows-shell-o
 import { fetchUpdateNotes } from '@pialo/web/server/lib/changelog/update-notes.js';
 import { compareVersions } from '@pialo/web/server/lib/version-order.js';
 import { applyConnectAttemptTimeout } from '@pialo/web/server/lib/network-defaults.js';
-import { assignInjectedEnv } from '@pialo/web/server/lib/injected-env.js';
+import { assignDesktopServerEnv, builtInSkillsDirFor } from './desktop-server-env.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -1164,17 +1164,13 @@ const spawnLocalServer = async () => {
   if (!desktopUiPassword) {
     delete process.env.PIALO_UI_PASSWORD;
   }
-  assignInjectedEnv(process.env, {
-    PIALO_HOST: bindHost,
-    PIALO_DESKTOP_LAN_ACCESS_ACTIVE: effectiveLanAccessEnabled ? 'true' : 'false',
-    PIALO_DESKTOP_LAN_ACCESS_BLOCKED_REASON: lanAccessBlockedByMissingPassword ? 'missing-password' : undefined,
-    PIALO_DIST_DIR: resolveWebDistDir(),
-    PIALO_RUNTIME: 'desktop',
-    PIALO_DESKTOP_NOTIFY: 'true',
-    PIALO_UI_PASSWORD: desktopUiPassword || undefined,
-    PIALO_SKIP_API_COMPRESSION: process.env.PIALO_SKIP_API_COMPRESSION || 'true',
-    NO_PROXY: process.env.NO_PROXY || 'localhost,127.0.0.1',
-    no_proxy: process.env.no_proxy || 'localhost,127.0.0.1',
+  assignDesktopServerEnv({
+    bindHost,
+    lanAccessActive: effectiveLanAccessEnabled,
+    lanAccessBlocked: lanAccessBlockedByMissingPassword,
+    webDistDir: resolveWebDistDir(),
+    builtInSkillsDir: builtInSkillsDirFor({ packaged: app.isPackaged, resourcesPath: process.resourcesPath }),
+    uiPassword: desktopUiPassword,
   });
 
   const { startWebUiServer } = await import('@pialo/web/server/index.js');

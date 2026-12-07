@@ -128,7 +128,9 @@ export const createInitialUIState = (): Pick<UIStore,
   | 'sessionTabsEnabled'
   | 'agentScheduleToolEnabled'
   | 'agentTodosToolEnabled'
-  | 'agentRenderToolEnabled'
+  | 'agentVisualizeEnabled'
+  | 'visualizeOfflineOnly'
+  | 'visualizeOfflineOnlyLocked'
   | 'agentBackgroundCommandsToolEnabled'
   | 'subsessionNewTaskPrompt'
   | 'permissionDefaultMode'
@@ -267,7 +269,9 @@ export const createInitialUIState = (): Pick<UIStore,
   sessionTabsEnabled: false,
   agentScheduleToolEnabled: true,
   agentTodosToolEnabled: true,
-  agentRenderToolEnabled: true,
+  agentVisualizeEnabled: true,
+  visualizeOfflineOnly: false,
+  visualizeOfflineOnlyLocked: false,
   agentBackgroundCommandsToolEnabled: true,
   subsessionNewTaskPrompt: 'ask',
   permissionDefaultMode: 'ask',

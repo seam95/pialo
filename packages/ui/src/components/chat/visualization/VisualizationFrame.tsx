@@ -78,12 +78,12 @@ function VisualizationChrome({
         onClick={onOpenSource}
       />
       <ToolbarTooltipButton
-        label={t('chat.htmlRender.fullscreen')}
+        label={t('chat.visualize.fullscreen')}
         icon="fullscreen"
         onClick={onOpenFullscreen}
       />
       <ToolbarTooltipButton
-        label={t('chat.htmlRender.download')}
+        label={t('chat.visualize.download')}
         icon="download"
         onClick={onDownload}
       />
@@ -210,7 +210,7 @@ export function VisualizationFrame({
   const wideCanvas = wide && visualization.phase === 'ready';
   useVisualizationWideMode(containerRef, wideCanvas);
 
-  const title = fileTitle(visualization.response?.title ?? requestedTitle, path) || t('chat.htmlRender.untitled');
+  const title = fileTitle(visualization.response?.title ?? requestedTitle, path) || t('chat.visualize.untitled');
   const ready = visualization.phase === 'ready';
   const provided = React.useMemo(() => (
     ready && visualization.response && visualization.shell && visualization.srcDoc
@@ -229,7 +229,7 @@ export function VisualizationFrame({
       });
       await saveFile(new File([html], visualizationFileName(provided.response.title), { type: 'text/html' }));
     } catch {
-      toast.error(t('chat.htmlRender.downloadFailed'));
+      toast.error(t('chat.visualize.downloadFailed'));
     }
   }, [provided, t, visualization.theme]);
 
@@ -284,7 +284,7 @@ export function VisualizationFrame({
           />
         ) : null}
         {visualization.phase === 'loading' || visualization.phase === 'waiting' ? (
-          <VisualizationSkeleton label={t('chat.htmlRender.loading')} />
+          <VisualizationSkeleton label={t('chat.visualize.loading')} />
         ) : null}
         {visualization.phase === 'notice' || visualization.phase === 'error' ? (
           <div className="flex flex-col gap-2 p-4" role="status">

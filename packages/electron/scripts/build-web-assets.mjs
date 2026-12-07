@@ -12,7 +12,9 @@ const electronDir = path.join(repoRoot, 'packages', 'electron');
 
 const resourcesDir = path.join(electronDir, 'resources');
 const resourcesWebDistDir = path.join(resourcesDir, 'web-dist');
+const resourcesBuiltInSkillsDir = path.join(resourcesDir, 'built-in-skills');
 const webDistDir = path.join(webDir, 'dist');
+const webBuiltInSkillsDir = path.join(webDir, 'build', 'server', 'built-in-skills');
 
 const quoteWindowsCommandArg = (value) => `"${String(value).replace(/"/g, '""')}"`;
 
@@ -96,3 +98,8 @@ try {
 }
 
 console.log(`[electron] web assets ready: ${resourcesWebDistDir}`);
+
+await removeDir(resourcesBuiltInSkillsDir);
+await copyDir(webBuiltInSkillsDir, resourcesBuiltInSkillsDir);
+
+console.log(`[electron] built-in skills ready: ${resourcesBuiltInSkillsDir}`);

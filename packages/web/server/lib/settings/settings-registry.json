@@ -131,8 +131,15 @@
     "agentScheduleToolEnabled": {
       "scope": "instance"
     },
-    "agentRenderToolEnabled": {
+    "agentVisualizeEnabled": {
       "scope": "instance"
+    },
+    "visualizeOfflineOnly": {
+      "scope": "instance"
+    },
+    "visualizeOfflineOnlyLocked": {
+      "scope": "instance",
+      "computed": true
     },
     "agentBackgroundCommandsToolEnabled": {
       "scope": "instance"

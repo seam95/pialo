@@ -74,7 +74,10 @@ administrator policy.
   and `withVisualizeSettings` refreshes it (and the cached settings the network
   policy reads) on every migrated settings read, so the startup warm-up and the
   read after a save use the same path. A route that checked settings itself
-  could show a card whose skill the model cannot load.
+  could show a card whose skill the model cannot load. `agentVisualizeEnabledOf`
+  in `settings-agent-tools.ts` owns the resolution, including the retired
+  `agentRenderToolEnabled` an upgrade still has on disk; the settings response
+  uses the same function, so the card and the admission filter cannot disagree.
 
 ## Decisions
 
