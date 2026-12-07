@@ -92,7 +92,7 @@ export const visualizeStateGuidance = (pending: readonly VisualizationPendingMod
       refIndex: item.refIndex,
       state: item.modelContent,
     })),
-  }).replaceAll('<', '\\u003c'),
+  }).replaceAll('<', '\\u003c').replaceAll('`', '\\u0060'),
   '```',
 ].join('\n');
 
@@ -151,6 +151,10 @@ export const createVisualizeExtension = (dependencies: VisualizeExtensionDepende
       log.warn(`could not capture the visualizations of ${dependencies.sessionId}`, error instanceof Error ? error : undefined);
     }
     if (injectedRevisions.size === 0) return;
+    if (event.message.role === 'assistant' && event.message.stopReason === 'error') {
+      injectedRevisions.clear();
+      return;
+    }
     try {
       await dependencies.stateStore.markContextConsumed(dependencies.sessionId, new Map(injectedRevisions));
     } catch (error) {

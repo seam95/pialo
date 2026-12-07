@@ -100,12 +100,12 @@ const createHarness = (options: { enabled?: boolean; offlineOnly?: boolean } = {
     await started(event, branchContext(branch));
     return event;
   };
-  const turnEnd = async (entryId: string, texts: string[] = []) => {
+  const turnEnd = async (entryId: string, texts: string[] = [], stopReason = 'stop') => {
     if (!turned) throw new Error('turn_end was not registered');
     // SAFETY: the handler reads only the persisted entry id and the text parts this fixture supplies.
     await turned({
       messageEntryId: entryId,
-      message: { role: 'assistant', content: texts.map((text) => ({ type: 'text', text })) },
+      message: { role: 'assistant', content: texts.map((text) => ({ type: 'text', text })), stopReason },
     } as TurnEndEvent, branchContext());
   };
   const writeState = async (entryId: string, modelContent: WireJson) => {
@@ -217,6 +217,29 @@ describe('the visualize state hand-back', () => {
     expect(pending).toEqual([{ entryId: 'entry-1', refIndex: 0, revision: 2, modelContent: { filter: 'b' } }]);
     const next = await harness.start(['entry-1']);
     expect(next.systemPromptOptions.sections[VISUALIZE_STATE_SECTION]).toContain('"filter":"b"');
+  });
+
+  test('a fence inside the state cannot close the reference block', async () => {
+    const harness = createHarness();
+    await harness.writeState('entry-1', { note: '```', nested: ['\u0060\u0060\u0060'] });
+    const event = await harness.start(['entry-1']);
+    const section = event.systemPromptOptions.sections[VISUALIZE_STATE_SECTION] ?? '';
+    const lines = section.split('\n');
+    const firstFence = lines.findIndex((line) => line === '```json');
+    const lastFence = lines.lastIndexOf('```');
+    const body = lines.slice(firstFence + 1, lastFence).join('\n');
+    expect(body).not.toContain('```');
+    expect(section).toContain('\\u0060');
+  });
+
+  test('an errored turn leaves the injected state pending for a retry', async () => {
+    const harness = createHarness();
+    await harness.writeState('entry-1', { filter: 'errors' });
+    await harness.start(['entry-1']);
+    await harness.turnEnd('assistant-1', [], 'error');
+    expect(await harness.pending()).toEqual([
+      { entryId: 'entry-1', refIndex: 0, revision: 1, modelContent: { filter: 'errors' } },
+    ]);
   });
 
   test('a branch that does not hold the entry never sees its state', async () => {
