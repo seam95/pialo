@@ -119,6 +119,15 @@ describe('FollowUpConfirmDialog', () => {
     expect(capture.current?.draft).toBeNull();
   });
 
+  test('ignores a close request while a send is in flight', async () => {
+    let cancels = 0;
+    await renderDialog({ sending: true, onCancel: () => { cancels += 1; } });
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(cancels).toBe(0);
+  });
+
   test('disables sending while the prompt is empty or a send is in flight', async () => {
     const empty = await renderDialog({ prompt: '   ' });
     expect(empty.buttons().filter((button) => button.disabled).length).toBeGreaterThan(0);
@@ -172,6 +181,12 @@ describe('the follow-up guard and send payload', () => {
     expect(canStartFollowUp({ ...base, pending: true })).toBe(false);
     expect(canStartFollowUp({ ...base, lastSentAt: 9_000 })).toBe(false);
     expect(canStartFollowUp({ ...base, lastSentAt: 7_000 })).toBe(true);
+  });
+
+  test('a localized display text keeps the model-facing prompt unchanged', () => {
+    const params = buildFollowUpSendParams({ prompt: 'Apply the tweak diff', displayText: '已调整 2 处样式' }, 'ses', '/p');
+    expect(params.displayText).toBe('已调整 2 处样式');
+    expect(params.text).toBe('Apply the tweak diff');
   });
 
   test('a fence inside the reference data cannot close the block', () => {

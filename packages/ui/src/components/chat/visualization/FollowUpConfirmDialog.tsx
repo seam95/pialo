@@ -41,7 +41,7 @@ export const FollowUpConfirmDialog = ({
     <Dialog
       open={open}
       onOpenChange={(next: boolean) => {
-        if (!next) onCancel();
+        if (!next && !sending) onCancel();
       }}
     >
       <DialogContent>

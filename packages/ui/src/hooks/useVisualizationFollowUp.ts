@@ -15,6 +15,7 @@ export interface VisualizationFollowUpRequest {
   prompt: string;
   title?: string;
   context?: JsonValue;
+  displayText?: string;
 }
 
 export interface VisualizationFollowUpDraft {
@@ -37,11 +38,13 @@ interface PendingDraft {
   title: string;
   contextBytes: number;
   context?: JsonValue;
+  displayText?: string;
 }
 
 interface FollowUpSendable {
   prompt: string;
   context?: JsonValue;
+  displayText?: string;
 }
 
 export interface FollowUpStartState {
@@ -72,7 +75,7 @@ export const buildFollowUpSendParams = (
     id: sessionId,
     providerID: '',
     text: draft.prompt,
-    displayText: draft.prompt,
+    displayText: draft.displayText ?? draft.prompt,
     delivery: 'followUp',
     directory,
   };
@@ -148,6 +151,7 @@ export const useVisualizationFollowUp = ({
       contextBytes,
     };
     if (input.context !== undefined) next.context = input.context;
+    if (input.displayText !== undefined) next.displayText = input.displayText.slice(0, FOLLOW_UP_MAX_PROMPT_LENGTH);
     return new Promise<boolean>((resolve) => {
       pendingRef.current = resolve;
       setDraft(next);
@@ -155,7 +159,9 @@ export const useVisualizationFollowUp = ({
   }, [active, readOnly, t]);
 
   const editPrompt = React.useCallback((prompt: string) => {
-    setDraft((current) => (current === null ? null : { ...current, prompt: prompt.slice(0, FOLLOW_UP_MAX_PROMPT_LENGTH) }));
+    setDraft((current) => (current === null
+      ? null
+      : { ...current, prompt: prompt.slice(0, FOLLOW_UP_MAX_PROMPT_LENGTH), displayText: undefined }));
   }, []);
 
   const confirm = React.useCallback(async (): Promise<boolean> => {
@@ -166,6 +172,7 @@ export const useVisualizationFollowUp = ({
     setSending(true);
     const sendable: FollowUpSendable = { prompt };
     if (current.context !== undefined) sendable.context = current.context;
+    if (current.displayText !== undefined) sendable.displayText = current.displayText;
     const params = buildFollowUpSendParams(sendable, sessionId, directory);
     try {
       await piClient.sendMessage(params);

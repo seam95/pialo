@@ -591,6 +591,25 @@ const writeMessageOf = (messages: unknown[]): { requestId: string; state: unknow
 };
 
 describe('visualization widget state', () => {
+  test('a follow-up with oversized reference data is refused before the host sees it', () => {
+    expect(readVisualizationPortMessage({
+      type: 'pialo:viz:follow-up',
+      requestId: 'f1',
+      prompt: 'Why?',
+      context: { blob: 'x'.repeat(20 * 1024) },
+    })).toBeNull();
+  });
+
+  test('the page cannot replace or mutate the host API it was given', () => {
+    const { harness } = openStateHarness();
+    const api = pialoOf(harness.win);
+    expect(Object.isFrozen(api)).toBe(true);
+    expect(Object.isFrozen(api.tweak)).toBe(true);
+    expect(Reflect.defineProperty(harness.win, 'pialo', { value: {} })).toBe(false);
+    expect(Reflect.set(api, 'setWidgetState', () => {})).toBe(false);
+    expect(Reflect.set(api.tweak, 'register', () => {})).toBe(false);
+  });
+
   test('the host names the widget state and answers a write with its persistence result', async () => {
     expect(visualizationWidgetStateMessage(null)).toEqual({
       type: 'pialo:viz:widget-state',

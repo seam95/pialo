@@ -654,7 +654,9 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
     }
   };
   try {
-    Object.defineProperty(window, 'pialo', { configurable: true, value: pialoApi });
+    Object.freeze(pialoApi.tweak);
+    Object.freeze(pialoApi);
+    Object.defineProperty(window, 'pialo', { configurable: false, writable: false, value: pialoApi });
   } catch (error) {}
 
   window.addEventListener('message', onWindowMessage, true);

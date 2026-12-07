@@ -311,8 +311,9 @@ export function VisualizationFrame({
     if (diffs.length === 0) return;
     const formatted = formatTweakDiffPrompt(title, tweakEntry?.activeVariant ?? null, diffs);
     const context: JsonValue = JSON.parse(JSON.stringify(formatted.context));
-    void followUp.request({ prompt: formatted.prompt, title: formatted.title, context });
-  }, [followUp.request, title, tweakEntry?.activeVariant, tweakEdits, tweakGroups]);
+    const displayText = t('chat.visualize.tweak.appliedSummary', { count: diffs.length, title });
+    void followUp.request({ prompt: formatted.prompt, title: formatted.title, context, displayText });
+  }, [followUp.request, t, title, tweakEntry?.activeVariant, tweakEdits, tweakGroups]);
   const ready = visualization.phase === 'ready';
   const provided = React.useMemo(() => (
     ready && visualization.response && visualization.shell && visualization.srcDoc
