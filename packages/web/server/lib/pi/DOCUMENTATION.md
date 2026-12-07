@@ -896,3 +896,39 @@ Pi 的 `turn_end` 只能提议继续，不能阻止工具结果自然触发的�
 ### Why linked worktrees share the primary worktree trust key
 
 Storing `pi-trust.json` and `mcp-grants.json` entries by exact checkout path forced users to re-grant `.pi` trust and re-apply project MCP switches on every new worktree, while the settings navigation already mapped worktrees back to the primary repository path. `resolveProjectStorageDirectory` resolves linked worktrees back to the primary worktree root instead of spawning `git rev-parse` on every status read or trusting an unverified `.git` file. It accepts a regular `.git` file only when `<gitDir>/commondir` points to a `.git` directory whose `worktrees/` prefix contains `<gitDir>`, and `<gitDir>/gitdir` points back to that checkout's `.git` file. Submodules (no `commondir`), bare repos, symlinks, and forged `.git` files pointing into another trusted repo therefore stay isolated under their own path.
+
+## 主会话工作树迁移与合并回收
+
+本模块新增三个协作单元：`session-worktree-transition.ts` 负责回合边界的目录迁移与收尾清理，`worktree-wiring.ts` 提供顶层会话的 `enter_worktree` / `integrate_worktree` 服务、`session.move` 与扩展装配，`worktree-carry.ts` 负责把未提交改动安全搬到新检出。`session-busy.ts` 是迁移与清理共用的占用判定。
+
+### 不变式
+
+- **目录只有一个真相。** 迁移始终调用 `relocateSessionDirectory` 真实搬动 JSONL、重写 `header.cwd` 并推送带 `worktree` 元数据的 `session.directoryChanged`；不在目标目录创建影子会话。
+- **登记迁移即冻结输入。** `scheduleEnter` / `scheduleIntegrateCleanup` 先 `inputQueue.holdInputs(entry)`，再登记待执行项，保证旧目录的下一轮不会消费用户输入。
+- **迁移发生在结算之后。** `onAfterSessionSettled` 由 `session-manager.ts` 在 `publishEvent(agent_settled)` 与 `publishEntryState` 之后通过微任务触发；存在待迁移项时 `onSessionSettled` 跳过子会话唤醒，迁移完成后才重放冻结输入或发出 agent 续跑。
+- **`enter_worktree` 零多余回合。** 工具返回 `terminate: true`；`finishTurn` 在会话附着时链入（run 开始前捕获），存在 `kind: 'enter'` 待迁移项时返回 `{ action: 'end' }`。扩展的 `tool_call` 钩子在待迁移期间阻断同批次后续工具，返回 `{ block: true, terminate: true }`。
+- **中止即取消。** `aborted === true` 时清空待迁移项并把冻结输入交回队列，不迁目录、不续跑。
+- **自动唤醒回合不是用户回合。** `sendHostMessage` 的唤醒分支把 `entry.activeTurnOrigin` 置为 `'agent'`，脏工作区选择与合并确认因此在自动化回合直接拒绝。
+- **工作树创建严格离线。** `enter_worktree` 传入 `skipFetch: true`，不触发远端 fetch；起点仍通过 `recordBranchParent` 记录到 `branch.<name>.gh-merge-base`。
+- **搬运要么完整落地，要么完整回到原处。** 每次搬运使用带 `pialo-carry:<uuid>` 标记的 stash；按 SHA 定位，不读 `stash@{0}`。目标应用失败时先 `reset --hard` 与 `clean -fd` 清掉残余，再试一次不带 index 的应用；两次都失败时把改动恢复回源目录并删除 stash，恢复也失败时保留 stash 并在错误里给出 SHA。
+- **清理先迁会话再删目录。** `integrate-cleanup.ts` 迁回该工作树下全部会话（存在同名子目录时保留相对路径），确认工作树为空后才执行受信任的 teardown 与删除，最后单独删除本地分支。
+
+### 为什么 `lockDirectory` 默认关闭目录、迁移时传 `false`
+
+`relocateSessionDirectory` 原本在临时检出销毁前关闭整个源目录，阻止新会话进入。单会话从主工作区迁出时关闭整个主仓库会让并发会话收到 `SESSION_NOT_FOUND`。`lockDirectory` 默认 `true` 保留临时检出的既有行为，`session.move` 与回合边界迁移传 `false`，只串行化该会话自身的操作。`source === destination` 时直接短路，不卸载活会话，也不写重复的 relocation 记录。
+
+### 为什么 `finishTurn` 在会话附着时链入，而不是登记迁移时替换
+
+Pi 在 run 开始时把 `session.agent.finishTurn` 捕获进本次循环的配置，工具执行期间改实例属性对当前 run 无效。`session-manager.ts` 在 `attach` 时链入一次包装函数，读取宿主的 `shouldEndTurn`（`worktree-wiring` 的 `hasPendingEnter`）；登记迁移发生在 run 内，包装早已进入配置。扩展的 `tool_call` 钩子负责同批次后续工具，二者缺一不可。
+
+### 为什么迁移回调后置到状态推送之后
+
+前端依赖 `agent_settled` 事件和 `session.state` 推送建立会话的最终状态。若在事件之前搬迁，前端可能把旧目录的活动状态写回，或在新目录重放不完整的状态。回调严格放在两者之后，并带 `aborted` 信息，让中止与正常结算走不同分支。
+
+### 为什么 `session.move` 不校验源目录是否存在
+
+迁移的兼容场景是恢复一个源目录已被外部删除的会话：目标目录是权威，源目录只用于定位 JSONL。对源目录调用 `validateDirectoryPath` 会把这种恢复误判为失败；只对目标做严格校验。磁盘层找不到文件但 `stateStore` 仍有记录时，返回以记录目录为起点的迁移结果。
+
+### 为什么新工作树的起点用本地分支名
+
+`createWorktree` 会把远端引用解析与 fetch 混在一起。`skipFetch` 让创建完全不联网，同时仍以本地分支名作为起点，保持分支父记录可读；只有 detached HEAD 才退回到提交 SHA。

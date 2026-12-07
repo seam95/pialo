@@ -8,6 +8,7 @@ import type { IntegrateRunOptions } from './integrate.js';
 import type * as GitService from './service.js';
 
 type IntegrateBody = {
+  kind?: unknown;
   plan?: unknown;
   state?: unknown;
   repoRoot?: unknown;
@@ -90,14 +91,27 @@ export const registerGitIntegrateRoutes = (app: Application, {
   cleanupDependencies = null,
 }: IntegrateRoutesDependencies) => {
   const withCleanup = async <Result>(body: IntegrateBody, result: Result) => {
-    if (!integrateSessions || !cleanupDependencies) return result;
+    if (!integrateSessions || !cleanupDependencies || !isIntegrateBody(result) || result.kind !== 'success') {
+      return result;
+    }
     const input = cleanupInputOf(body, resultFieldsSchema.safeParse(result).data);
     if (!input) return result;
-    const cleanup = await cleanupIntegratedWorktree(input, {
-      ...cleanupDependencies,
-      sessionManager: integrateSessions,
-    });
-    return isIntegrateBody(result) ? { ...result, cleanup } : result;
+    try {
+      const cleanup = await cleanupIntegratedWorktree(input, {
+        ...cleanupDependencies,
+        sessionManager: integrateSessions,
+      });
+      return { ...result, cleanup };
+    } catch (error) {
+      return {
+        ...result,
+        cleanup: {
+          status: 'failed',
+          directory: input.sourceWorktreePath,
+          message: error instanceof Error ? error.message : String(error),
+        },
+      };
+    }
   };
 
   const post = <Result>(action: string, run: (libraries: IntegrateLibraries, body: IntegrateBody) => Promise<Result>, userAction = false) => {

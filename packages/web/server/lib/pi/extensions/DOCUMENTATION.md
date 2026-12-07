@@ -13,6 +13,7 @@
 | `subsessions.ts` | 可见子会话扩展：按开关注册 `start_session`、`hand_off_to_session`、`dismiss_task` 与同家族 `session_list` / `session_read` / `session_send`；顶层会话注入静态的 “Starting other sessions” 提示词，未解绑子会话注入静态的 “You are a session started from another session” 提示词，并在 `context` 钩子注入家族花名册与待读备注。子会话自身不注册创建与移交类工具。 |
 | `write-diff.ts` | `write` 工具差异扩展：在 `tool_call` 读取写入前的文本快照，在 `tool_result` 生成标准 unified patch 或 0/0 结构化计数挂到 `details`，供聊天工具行与回合变更文件卡片使用。 |
 | `visualize.ts` | 隐藏扩展：按 `agentVisualizeEnabled` 在 `before_agent_start` 注入 `pialo-visualize` 段（会话工作目录、fragment 规则、离线提示、校验命令与引用围栏），关闭时删除该段并兜底过滤 `visualize` 技能；在 `turn_end` 用 `messageEntryId` 调 `store.captureTurnSnapshots` 固化快照。 |
+| `worktree.ts` | 顶层会话的工作树扩展：注册 `enter_worktree` 与 `integrate_worktree`，按 `agentWorktreeToolEnabled` 门控，脏工作区三选一、合并前强制确认；只在顶层会话挂载，子会话与隐藏子智能体拿不到工具。 |
 
 ## 工具门控的不变式
 
@@ -104,3 +105,13 @@ Pi 的 `--tools` 和 `defaultTools` 排除在注册阶段生效，被排除的�
 ### 为什么 `show` 先检查桥接再检查计划
 
 没有窗口连接时，无论计划是否存在，用户都看不到任何东西，错误信息直接说明这一点。有桥接但计划不存在时，才报计划不存在。`showPlan` 返回 `0` 表示没有送达任何窗口，也按失败处理，让模型知道用户没有看到计划。
+
+
+## 工作树扩展的不变式
+
+- **只挂载在顶层会话。** `extensions-host.ts` 看到 `lineage.kind === 'subsession'` 时返回 `null`；隐藏子智能体不经过这条工厂。两个工具默认都不标 `readOnlyHint`，只读角色由角色上限自动屏蔽。
+- **提示词跟着工具集走。** 用法说明写在 `promptSnippet` 与 `promptGuidelines` 上，Pi 在全部 `before_agent_start` 钩子跑完后按最终激活工具拼装。开关关闭时门控撤下工具，提示词随之消失；扩展不手写 `systemPromptOptions.sections`，只读角色因此拿不到任何工作树提示词。
+- **`enter_worktree` 在干净工作区直接创建，不弹确认。** 有未提交改动时，只有拿到活跃交互客户端、非自动化回合且 `select` 可用时才弹三选一卡片；自动化回合、无客户端或子模块内部有改动都直接拒绝，绝不静默丢弃改动。
+- **`integrate_worktree` 永远先确认。** 没有活跃客户端、自动化回合或用户拒绝时不执行任何 Git 写操作。合并冲突按错误返回并说明工作树会保留。
+- **成功后由宿主收尾。** `enter_worktree` 返回 `terminate: true`，宿主在会话附着时链入的 `finishTurn` 包装在待迁移期间结束回合；`integrate_worktree` 不终止回合，让模型先写出合并总结，再由过渡器在结算后清理。
+- **待迁移期间的 `tool_call` 一律阻断。** 扩展在 `tool_call` 钩子里读取 `hasPendingTransition`，返回 `{ block: true, terminate: true }`；被阻断的调用计入批次的提前终止规则，旧目录不会再有写入或读取。

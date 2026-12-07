@@ -143,6 +143,13 @@ instead of staying out until the session list next changes.
   changes and roll back session-only if a later descendant fails. The root moves
   last and carries source changes once, which prevents rollback from replaying the
   transferred patch into the source.
+- A move pushed by the host arrives as `session.directoryChanged`. When it
+  carries worktree metadata the sync layer seeds that worktree before the
+  session patch, so the new directory is already admitted; the sidebar row's
+  worktree mark and its `Move to` targets refresh from the topology store, not
+  from a second list request. `computeNodeStructureKey` includes a child's
+  worktree path and branch, so a moved child re-renders even when its session
+  object is unchanged.
 - Failure cleanup: a worktree created for the move is removed only after a
   definite failure. When the change-carrying request fails without confirming
   its outcome, that worktree is KEPT (it may hold the only copy of the user's

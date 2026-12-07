@@ -213,6 +213,7 @@ const worktreeExtension = (): InlineExtension => ({
   hidden: true,
   factory: createWorktreeExtension({
     isEnabled: async () => true,
+    hasPendingTransition: () => false,
     isAutomatedTurn: () => false,
     hasActiveClient: () => true,
     ui: {},

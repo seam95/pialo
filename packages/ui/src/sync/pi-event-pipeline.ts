@@ -6,7 +6,8 @@ import { createPiSessionEventBatcher, type PiSessionEventBatcher } from "@/lib/p
 import { projectSessionCompletion, projectSessionSummary } from "@/lib/pi/projection"
 import { initialPiReducerState, reducePiSessionEvent, type PiReducerState } from "./pi-session-reducer"
 import { useBuiltinPluginsStore } from "@/stores/useBuiltinPluginsStore"
-import { seedKnownWorktree } from "./worktree-move-reconcile"
+import { useSessionUIStore } from "./session-ui-store"
+import { reconcileSessionWorktreeMetadata, seedKnownWorktree } from "./worktree-move-reconcile"
 
 import { hydratePiSessionStates } from "./pi-state-hydration"
 import { applySessionResourcesChanged, forgetSessionBackgroundCommands, hydrateBackgroundCommands, resetBackgroundShells } from "./background-shells"
@@ -258,6 +259,11 @@ export function createPiEventPipeline(input: PiEventPipelineInput): PiEventPipel
     }
   }
 
+  const unsubscribeWorktreeReconcile = useSessionUIStore.subscribe((state, prev) => {
+    if (state.availableWorktreesByProject !== prev.availableWorktreesByProject) {
+      reconcileSessionWorktreeMetadata(state.availableWorktreesByProject)
+    }
+  })
   const unsubscribePush = input.client.subscribePushes(handlePush)
   const unsubscribeStatus = input.client.subscribeStatus((status) => {
     if (status === "closed" || status === "connecting") {
@@ -281,6 +287,7 @@ export function createPiEventPipeline(input: PiEventPipelineInput): PiEventPipel
       batcher = null
       unsubscribePush()
       unsubscribeStatus()
+      unsubscribeWorktreeReconcile()
       hydrationGeneration += 1
       resetPiEcosystem()
       resetPiPendingQuestionsState()

@@ -102,6 +102,7 @@ export interface PiSessionManagerDependencies {
   onSessionDeleted?: (sessionId: string, directory: string) => void | Promise<void>;
   sessionDirectoryChanged?: (payload: { sessionId: string; from: string; to: string; worktree?: SessionDirectoryWorktreeDescriptor }) => void;
   onAfterSessionSettled?: (sessionId: string, info: { aborted: boolean }) => void;
+  shouldEndTurn?: (sessionId: string) => boolean;
   onSessionSettled?: (sessionId: string) => void;
   onTurnToolResults?: (sessionId: string, session: AgentSession, results: readonly ToolResultMessage[]) => void;
   onUserMessageStarted?: (sessionId: string) => void;
@@ -327,6 +328,12 @@ export function createPiSessionManager(
       unsubscribe: () => {},
     };
     if (projectId !== undefined) entry.projectId = projectId;
+    const delegatedFinishTurn = session.agent.finishTurn;
+    session.agent.finishTurn = async (turn, signal): Promise<{ action: 'end' } | { action: 'continue' } | undefined> => {
+      if (dependencies.shouldEndTurn?.(sessionId) === true) return { action: 'end' };
+      if (!delegatedFinishTurn) return undefined;
+      return await delegatedFinishTurn(turn, signal) ?? undefined;
+    };
     observeAssistantTiming(session.sessionManager);
     observeAppendedMessageEntryIds(session.sessionManager);
     const assistantTiming = createAssistantTimingTracker();

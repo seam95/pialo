@@ -132,6 +132,9 @@ export interface PiHostOptions {
     isToolEnabled?: () => Promise<boolean>;
     bootstrapStore?: BootstrapStore;
     readProjectSetup?: (projectID: string | undefined) => Promise<import('../projects/contracts.js').WorktreeSetupInput>;
+    isCheckoutBusy?: (directory: string, excludeSessionIds: readonly string[]) => boolean | Promise<boolean>;
+    readTeardownCommand?: (projectID: string) => Promise<string | undefined>;
+    projectRoots?: () => readonly string[] | Promise<readonly string[]>;
   };
   getSubsessionNewTaskPrompt?: () => Promise<SubsessionNewTaskPrompt>;
   fetchImpl?: typeof fetch;
@@ -480,6 +483,12 @@ export function createPiHost(options: PiHostOptions): PiHost {
     recordExtensions: (directory, result) => packages.record(directory, result),
   });
 
+  const settleSubsessions = (sessionId: string) => {
+    void subsessions.onSessionSettled(sessionId).catch((error: Error) => {
+      console.warn(`[pi] subsession settlement failed for ${sessionId}`, error);
+    });
+  };
+
   const hasBackgroundWork = (sessionId: string) => (
     subagents.list(sessionId).some((subagent) => subagent.status === 'running' || subagent.status === 'queued')
     || background.snapshot(sessionId).some((command) => command.status === 'running')
@@ -517,12 +526,11 @@ export function createPiHost(options: PiHostOptions): PiHost {
     onSessionSettled: (sessionId) => {
       delegationSetting.onSessionSettled(lifecycle.get(sessionId));
       if (worktreeHost?.hasPending(sessionId)) return;
-      void subsessions.onSessionSettled(sessionId).catch((error: Error) => {
-        console.warn(`[pi] subsession settlement failed for ${sessionId}`, error);
-      });
+      settleSubsessions(sessionId);
     },
     onTurnToolResults: (sessionId, session, results) => subagents.confirmResultReads(sessionId, session, results),
     onAfterSessionSettled: (sessionId, info) => { void worktreeHost?.onAfterSessionSettled(sessionId, info); },
+    shouldEndTurn: (sessionId) => worktreeHost?.hasPendingEnter(sessionId) ?? false,
     onUserMessageStarted: (sessionId) => {
       const origin = lifecycle.get(sessionId)?.activeTurnOrigin ?? 'user';
       subsessions.onUserMessageStarted(sessionId, origin);
@@ -560,6 +568,8 @@ export function createPiHost(options: PiHostOptions): PiHost {
     dataDir: options.dataDir, lifecycle, sessionManager, hasBackgroundWork, validateDirectoryPath: options.validateDirectoryPath,
     hasActiveClient: () => (ws?.interactiveClientCount() ?? 0) > 0, isWorktreeToolEnabled: options.worktree?.isToolEnabled,
     bootstrapStore: options.worktree?.bootstrapStore, readProjectSetup: options.worktree?.readProjectSetup, log,
+    isCheckoutBusy: options.worktree?.isCheckoutBusy, readTeardownCommand: options.worktree?.readTeardownCommand,
+    projectRoots: options.worktree?.projectRoots, onSessionSettled: settleSubsessions,
   });
 
   const ensureProviderAuth = (runtime: ModelRuntime): ProviderAuth => {

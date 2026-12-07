@@ -28,7 +28,7 @@ export type PendingWorktreeTransition =
 
 export interface SessionWorktreeTransitionDependencies {
   entryOf: (sessionId: string) => PiSessionEntry | undefined;
-  sessionManager: Pick<PiSessionManager, 'relocateSessionDirectory' | 'ensureAttached' | 'prompt'>;
+  sessionManager: Pick<PiSessionManager, 'relocateSessionDirectory' | 'ensureAttached' | 'prompt' | 'directoryOf'>;
   inputQueue: Pick<SessionQueue, 'holdInputs' | 'resumeInputs'>;
   notify: (sessionId: string, message: string, level: 'info' | 'warning' | 'error') => void;
   cleanupIntegratedWorktree: (input: {
@@ -43,6 +43,7 @@ export interface SessionWorktreeTransitionDependencies {
 
 export interface SessionWorktreeTransition {
   hasPending: (sessionId: string) => boolean;
+  hasPendingEnter: (sessionId: string) => boolean;
   pendingOf: (sessionId: string) => PendingWorktreeTransition | undefined;
   scheduleEnter: (sessionId: string, plan: PendingEnterTransition) => void;
   scheduleIntegrateCleanup: (sessionId: string, plan: PendingIntegrateCleanupTransition) => void;
@@ -54,21 +55,9 @@ export const createSessionWorktreeTransition = (
   dependencies: SessionWorktreeTransitionDependencies,
 ): SessionWorktreeTransition => {
   const pending = new Map<string, PendingWorktreeTransition>();
-  const finishTurnWrapped = new WeakSet<PiSessionEntry>();
 
   const holdInputs = (entry: PiSessionEntry) => {
     dependencies.inputQueue.holdInputs(entry);
-  };
-
-  const wrapFinishTurn = (entry: PiSessionEntry) => {
-    if (finishTurnWrapped.has(entry)) return;
-    finishTurnWrapped.add(entry);
-    const original = entry.session.agent.finishTurn;
-    entry.session.agent.finishTurn = async (turn, signal): Promise<{ action: 'end' } | { action: 'continue' } | undefined> => {
-      if (pending.get(entry.session.sessionId)?.kind === 'enter') return { action: 'end' };
-      if (!original) return undefined;
-      return await original(turn, signal) ?? undefined;
-    };
   };
 
   const releaseInputs = async (entry: PiSessionEntry) => {
@@ -91,7 +80,6 @@ export const createSessionWorktreeTransition = (
     if (!entry) return;
     pending.set(sessionId, { kind: 'enter', ...plan });
     holdInputs(entry);
-    wrapFinishTurn(entry);
   };
 
   const scheduleIntegrateCleanup = (sessionId: string, plan: PendingIntegrateCleanupTransition) => {
@@ -126,7 +114,12 @@ export const createSessionWorktreeTransition = (
     });
   };
 
-  const afterIntegrateCleanup = async (sessionId: string, transition: PendingIntegrateCleanupTransition) => {
+  const afterIntegrateCleanup = async (
+    sessionId: string,
+    transition: PendingIntegrateCleanupTransition,
+    entry: PiSessionEntry,
+  ) => {
+    const held = entry.heldInputs;
     const result = await dependencies.cleanupIntegratedWorktree({
       sourceWorktreePath: transition.sourceWorktreePath,
       sourceBranch: transition.sourceBranch,
@@ -139,6 +132,18 @@ export const createSessionWorktreeTransition = (
       dependencies.notify(sessionId, `The worktree was kept: ${result.message}`, 'warning');
     } else {
       dependencies.notify(sessionId, `The worktree could not be removed: ${result.message}`, 'warning');
+    }
+    const directory = await dependencies.sessionManager.directoryOf(sessionId);
+    if (directory !== null) await dependencies.sessionManager.ensureAttached(sessionId, directory);
+    const attached = dependencies.entryOf(sessionId);
+    if (attached !== undefined) {
+      const hasHeld = held !== undefined && (held.steering.length > 0 || held.followUp.length > 0);
+      if (hasHeld) {
+        attached.heldInputs = held;
+        await dependencies.inputQueue.resumeInputs(attached, () => dependencies.entryOf(sessionId) === attached);
+      } else {
+        delete attached.heldInputs;
+      }
     }
     dependencies.onCleanupSettled?.(sessionId);
   };
@@ -156,7 +161,7 @@ export const createSessionWorktreeTransition = (
       if (transition.kind === 'enter') {
         await afterEnter(sessionId, transition, entry);
       } else {
-        await afterIntegrateCleanup(sessionId, transition);
+        await afterIntegrateCleanup(sessionId, transition, entry);
       }
     } catch (error) {
       dependencies.log?.warn(`[pi] worktree transition failed for ${sessionId}`, error instanceof Error ? error : new Error(String(error)));
@@ -171,6 +176,7 @@ export const createSessionWorktreeTransition = (
 
   return {
     hasPending: (sessionId) => pending.has(sessionId),
+    hasPendingEnter: (sessionId) => pending.get(sessionId)?.kind === 'enter',
     pendingOf: (sessionId) => pending.get(sessionId),
     scheduleEnter,
     scheduleIntegrateCleanup,

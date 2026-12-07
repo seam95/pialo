@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 
+import type { ToolCallEvent } from '@earendil-works/pi-coding-agent';
+
 import type { ToolGateContext, ToolGateEvent } from './tool-setting-gate.js';
 import {
   createWorktreeExtension,
@@ -28,10 +30,18 @@ type ToolHandler = (toolCallId: string, args: ToolArguments) => Promise<{
 }>;
 
 type GateHandler = (event: ToolGateEvent, ctx: ToolGateContext) => Promise<void>;
+type ToolCallHandler = (event: ToolCallEvent, ctx: ToolGateContext) => Promise<ToolCallBlockResult | undefined>;
+interface ToolCallBlockResult {
+  block?: boolean;
+  terminate?: boolean;
+  reason?: string;
+}
+type HandledEvent = 'before_agent_start' | 'tool_call';
+type AnyHandler = GateHandler | ToolCallHandler;
 
 const createPi = () => {
   const tools = new Map<string, ToolDefinition>();
-  const handlers = new Map<string, GateHandler>();
+  const handlers = new Map<HandledEvent, AnyHandler>();
   let active: string[] = [];
   const pi: WorktreeExtensionApi & { tools: typeof tools; handlers: typeof handlers } = {
     tools,
@@ -40,7 +50,7 @@ const createPi = () => {
       tools.set(tool.name, tool);
       active.push(tool.name);
     },
-    on: (event, handler) => {
+    on: (event: HandledEvent, handler: AnyHandler) => {
       handlers.set(event, handler);
     },
     getActiveTools: () => [...active],
@@ -79,6 +89,7 @@ const harness = (overrides: Partial<WorktreeExtensionDependencies> = {}) => {
   const confirm = vi.fn(async () => true);
   const dependencies: WorktreeExtensionDependencies = {
     isEnabled: async () => true,
+    hasPendingTransition: () => false,
     isAutomatedTurn: () => false,
     hasActiveClient: () => true,
     ui: { select, confirm },
@@ -240,9 +251,25 @@ describe('worktree tools', () => {
     expect(integrate).not.toHaveBeenCalled();
   });
 
+  it('blocks later tools once a worktree transition is pending', async () => {
+    let pending = false;
+    const { pi } = harness({ hasPendingTransition: () => pending });
+    // SAFETY: the extension registers this event with this exact handler type.
+    const block = pi.handlers.get('tool_call') as ToolCallHandler | undefined;
+    expect(block).toBeDefined();
+    const event = { type: 'tool_call' as const, toolCallId: 'call-2', toolName: 'read', input: {} };
+    await expect(block?.(event, { sessionManager: { getBranch: () => [] } })).resolves.toBeUndefined();
+
+    pending = true;
+    await expect(block?.({ ...event, toolCallId: 'call-3' }, {
+      sessionManager: { getBranch: () => [] },
+    })).resolves.toMatchObject({ block: true, terminate: true });
+  });
+
   it('removes both tools and their prompt listing when the switch is off', async () => {
     const { pi } = harness({ isEnabled: async () => false });
-    const gate = pi.handlers.get('before_agent_start');
+    // SAFETY: the extension registers this event with this exact handler type.
+    const gate = pi.handlers.get('before_agent_start') as GateHandler | undefined;
     if (!gate) throw new Error('missing before_agent_start handler');
     pi.setActiveTools(['enter_worktree', 'integrate_worktree', 'read']);
     const event = {

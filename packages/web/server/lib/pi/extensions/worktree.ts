@@ -1,4 +1,4 @@
-import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
+import type { ToolCallEvent, ToolCallEventResult, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { z } from 'zod';
 
 import { applyToolSettingGate, type ToolGateContext, type ToolGateEvent, type ToolLoadoutApi } from './tool-setting-gate.js';
@@ -85,6 +85,7 @@ export interface WorktreeToolUi {
 
 export interface WorktreeExtensionDependencies {
   isEnabled: () => Promise<boolean>;
+  hasPendingTransition: () => boolean;
   isAutomatedTurn: () => boolean;
   hasActiveClient: () => boolean;
   ui: WorktreeToolUi;
@@ -100,7 +101,8 @@ export interface WorktreeExtensionDependencies {
 
 export interface WorktreeExtensionApi extends ToolLoadoutApi {
   registerTool: (tool: ToolDefinition) => void;
-  on: (event: 'before_agent_start', handler: (event: ToolGateEvent, ctx: ToolGateContext) => Promise<void>) => void;
+  on(event: 'before_agent_start', handler: (event: ToolGateEvent, ctx: ToolGateContext) => Promise<void>): void;
+  on(event: 'tool_call', handler: (event: ToolCallEvent, ctx: ToolGateContext) => Promise<ToolCallEventResult | undefined>): void;
 }
 
 interface WorktreeToolResult {
@@ -277,6 +279,15 @@ export const createWorktreeExtension = (dependencies: WorktreeExtensionDependenc
       parameters: integrateToolParameters,
       executionMode: 'sequential',
       execute: integrateWorktree,
+    });
+
+    pi.on('tool_call', async (): Promise<ToolCallEventResult | undefined> => {
+      if (!dependencies.hasPendingTransition()) return undefined;
+      return {
+        block: true,
+        terminate: true,
+        reason: 'The session is moving to its worktree; no further tools run in this turn.',
+      };
     });
 
     pi.on('before_agent_start', async (event, ctx): Promise<void> => {

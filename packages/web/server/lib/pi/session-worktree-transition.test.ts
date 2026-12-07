@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import type { SessionDirectoryWorktreeDescriptor } from '@pialo/contracts';
 
@@ -10,17 +10,12 @@ import {
   type PendingIntegrateCleanupTransition,
 } from './session-worktree-transition.js';
 
-type FinishTurnFixture = NonNullable<PiSessionEntry['session']['agent']['finishTurn']>;
-type TurnFixture = Parameters<FinishTurnFixture>[0];
 type EntryFixture = Omit<Partial<PiSessionEntry>, 'session'> & {
-  session?: {
-    sessionId: string;
-    agent: { finishTurn?: ((turn: TurnFixture) => Promise<{ action: 'continue' }>) | undefined };
-  };
+  session?: { sessionId: string; agent: { finishTurn?: undefined } };
 };
 
-// SAFETY: the transition reads the session id, the held inputs and the finishTurn hook, which this fixture provides.
-const asEntry = (value: EntryFixture): PiSessionEntry => value as PiSessionEntry;
+// SAFETY: the fixture fills only the fields the transition reads, which the entry type requires to exist.
+const asEntry = (value: EntryFixture): PiSessionEntry => Object.assign({} as PiSessionEntry, value);
 
 const asEntryById = (sessionId: string): PiSessionEntry => asEntry({
   session: { sessionId, agent: { finishTurn: undefined } },
@@ -83,6 +78,7 @@ const harness = (cleanupResult?: IntegrateCleanupResult) => {
       ensureAttached: async () => {
         order.push('attach');
       },
+      directoryOf: async () => '/repo',
       prompt: async (sessionId, text, _images, _display, options) => {
         order.push('prompt');
         prompts.push({ sessionId, text, options });
@@ -114,22 +110,17 @@ const harness = (cleanupResult?: IntegrateCleanupResult) => {
 };
 
 describe('session worktree transition', () => {
-  it('holds queued inputs on entry and ends the current turn with no extra provider request', async () => {
+  it('holds queued inputs on entry and reports the pending enter', () => {
     const { transition, entries, order } = harness();
     const entry = asEntryById('ses_1');
     entries.set('ses_1', entry);
-    const original = vi.fn(async () => ({ action: 'continue' as const }));
-    entry.session.agent.finishTurn = original;
 
     transition.scheduleEnter('ses_1', enterPlan);
 
     expect(order).toContain('hold');
     expect(entry.heldInputs).toBeDefined();
     expect(transition.hasPending('ses_1')).toBe(true);
-    // SAFETY: the wrapped hook only checks the pending transition and never reads the turn context.
-    const turn = {} as TurnFixture;
-    await expect(entry.session.agent.finishTurn?.(turn)).resolves.toEqual({ action: 'end' });
-    expect(original).not.toHaveBeenCalled();
+    expect(transition.hasPendingEnter('ses_1')).toBe(true);
   });
 
   it('relocates, attaches and continues the agent after the settlement', async () => {
@@ -190,7 +181,7 @@ describe('session worktree transition', () => {
 
     await transition.onAfterSessionSettled('ses_1', { aborted: false });
 
-    expect(order).toEqual(['hold', 'cleanup', 'cleanup-settled']);
+    expect(order).toEqual(['hold', 'cleanup', 'attach', 'cleanup-settled']);
     expect(cleanupInputs[0]).toMatchObject({
       sourceWorktreePath: '/repo-feature',
       sourceBranch: 'feature',

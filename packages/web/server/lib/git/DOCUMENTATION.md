@@ -914,3 +914,29 @@ The store persists path fingerprints, so it cannot scan old records for missing 
 `headCommit(directory)` and `hasChangesOrCommits(directory, baseCommit)` are the read side the subagent host uses to decide whether a temporary worktree is safe to remove. The second treats any porcelain output, including ignored files, and any commit after the base as work worth keeping. `branchCommit(directory, branch)` gives the host the current branch tip, and `waitForActiveWorktreeBootstrap(directory)` waits for the background checkout population that starts after `createWorktree` returns.
 
 The subagent host reads the bootstrap status after that wait, refuses a `failed` or not-ready checkout before starting a child, and removes an owned checkout through `removeWorktree` with `force: false`. A write that lands after the probe therefore makes Git refuse the removal instead of deleting it. The host checks the branch still points at the recorded base commit before deleting the temporary branch; a moved branch keeps both the checkout and the branch.
+
+## 合并后工作树清理（`integrate-cleanup.ts`）
+
+### 归属
+
+`integrate-cleanup.ts` 位于 `service.ts` 与 `integrate.ts` 之上，统一服务两条路径：手动 Git Integrate 的成功响应，以及模型 `integrate_worktree` 在回合结算后的收尾。`integrate.ts` 只负责执行合并和把用户选择写进冲突标记，不导入清理模块；`service.ts` 也不导入它，依赖方向保持单向。
+
+### 不变式
+
+- **清理绝不回滚已成功的合并。** 任一前置检查不满足时返回 `skipped` 与原因；合并结果和分支都保留。
+- **五道检查按顺序执行。** 源路径不是主工作区、不是已配置项目根或其祖先；在 `git worktree list` 中登记且未锁定、检出分支仍是整合的分支；工作区干净（`.gitignore` 忽略的产物不算脏）；已初始化子模块内部也干净；`computeIntegratePlan` 复核为零未合入提交；工作树内没有忙碌会话。
+- **先迁会话，再删目录。** 会话迁移失败直接返回 `failed` 并保留工作树。迁移保留 monorepo 子目录相对路径：目标项目下存在同名子目录时迁到对应子目录，否则回退到项目根。
+- **删除分两步。** 先 `removeWorktree(..., { deleteLocalBranch: false, teardownCommand })`，成功后单独尝试删除本地分支。远端默认分支、被其他 worktree 检出的分支或删除失败都只把 `branchDeleted` 置为 `false`，不把已删工作树误报成异常。
+- **teardown 走项目信任边界。** 清理读取项目 setup 的 `teardownWorktree`；未受信任的仓库只执行个人 teardown，不执行共享脚本。
+
+### 为什么清理不放进 `integrate.ts`
+
+`integrate.ts` 已经依赖 `service.ts` 提供的端口与读写，而清理需要 `removeWorktree`、`deleteBranch` 与项目 setup。放进 `integrate.ts` 会形成 `service -> integrate -> cleanup -> service` 的环。清理独立成模块后，路由和模型过渡器都从上层调用，环消失。
+
+### 为什么冲突时把清理选择写进标记
+
+用户勾选「合并后删除工作树」后发生冲突，可能刷新页面或重启，再点继续。把 `cleanupSourceWorktree` 与 `sourceWorktreePath` 同时写进 `pialo-integrate.json` 顶层和 `state`，继续时先读标记、再让请求体覆盖，用户不需要重新勾选。
+
+### 为什么分支删除用强制删除但仍保留保护
+
+整合使用 cherry-pick，源分支的提交与目标分支的新提交 SHA 不同，`git branch -d` 会把它当成未合并而拒绝。清理先检查远端默认分支，再以 `-D` 删除；Git 仍会拒绝删除当前分支或被其他 worktree 检出的分支，结果如实返回 `branchDeleted: false`。

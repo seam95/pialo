@@ -114,6 +114,7 @@ function harness(
     resourceLoaders?: DefaultResourceLoader[];
     readBriefOwed?: (sessionId: string) => boolean;
     onAfterSessionSettled?: (sessionId: string, info: { aborted: boolean }) => void;
+    shouldEndTurn?: (sessionId: string) => boolean;
   } = {},
 ) {
   const lifecycle = createSessionLifecycle(createSessionDeletionJournal(dataDir));
@@ -244,6 +245,9 @@ function harness(
   }
   if (options.onAfterSessionSettled) {
     managerDependencies.onAfterSessionSettled = options.onAfterSessionSettled;
+  }
+  if (options.shouldEndTurn) {
+    managerDependencies.shouldEndTurn = options.shouldEndTurn;
   }
   const todoPushes: SessionTodosChangedPush[] = [];
   let todoService: SessionTodoService | undefined;
@@ -2161,6 +2165,25 @@ describe('turn-boundary relocation', () => {
     expect(created.sessionId).not.toBe(moving.sessionId);
     expect(closeSpy).not.toHaveBeenCalled();
     expect(fixture.lifecycle.get(created.sessionId)?.directory).toBe(fs.realpathSync(projectDir));
+  });
+});
+
+describe('worktree turn ending', () => {
+  test('the armed finishTurn hook ends the turn while a worktree transition is pending', async () => {
+    const pending = true;
+    const fixture = harness(authenticatedGeneration(), { shouldEndTurn: () => pending });
+    const model = firstCatalogModel();
+    const summary = await fixture.manager.create({
+      directory: projectDir,
+      model: { provider: model.provider, id: model.id },
+    });
+    const entry = fixture.lifecycle.mustGet(summary.sessionId);
+    const finishTurn = entry.session.agent.finishTurn;
+    expect(finishTurn).toBeDefined();
+    // SAFETY: the hook reads only the pending transition flag and never inspects the turn context.
+    const turn = {} as Parameters<NonNullable<typeof finishTurn>>[0];
+
+    await expect(finishTurn?.(turn)).resolves.toEqual({ action: 'end' });
   });
 });
 

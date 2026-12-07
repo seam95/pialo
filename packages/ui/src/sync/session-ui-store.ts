@@ -10,7 +10,6 @@ import { piClient, type SkillMentions } from "@/lib/pi/client"
 import { buildSkillMentionInstruction } from "@/lib/skillMentionInstruction"
 import { runtimeFetch } from "@/lib/runtime-fetch"
 import { useConfigStore } from "@/stores/useConfigStore"
-import { reconcileSessionWorktreeMetadata } from "./worktree-move-reconcile"
 import { useProjectsStore } from "@/stores/useProjectsStore"
 import { useSessionDisplayStore } from "@/stores/useSessionDisplayStore"
 import { filesForModel } from "./text-model-images"
@@ -2162,7 +2161,6 @@ export const useSessionUIStore = create<SessionUIState>()((set, get) => ({
 const lastPersistedWorktreeSerializedByRuntime = new Map<string, string>()
 useSessionUIStore.subscribe((state, prev) => {
   if (state.availableWorktreesByProject !== prev.availableWorktreesByProject) {
-    reconcileSessionWorktreeMetadata(state.availableWorktreesByProject)
     const runtimeKey = runtimeMemoryKey()
     const serialized = JSON.stringify([...state.availableWorktreesByProject.entries()])
     if (serialized !== lastPersistedWorktreeSerializedByRuntime.get(runtimeKey)) {

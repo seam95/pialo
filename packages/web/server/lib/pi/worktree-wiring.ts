@@ -23,7 +23,7 @@ import { worktreeSetupOf } from '../projects/worktree-setup.js';
 import { PiHostError } from './errors.js';
 import { sessionBusyReasonOf } from './session-busy.js';
 import { withSessionTreeLock } from './session-deletion-batches.js';
-import type { SessionLifecycle } from './session-lifecycle.js';
+import type { PiSessionEntry, SessionLifecycle } from './session-lifecycle.js';
 import type { PiSessionManager } from './session-manager.js';
 import { createSessionWorktreeTransition } from './session-worktree-transition.js';
 import {
@@ -58,6 +58,10 @@ export interface WorktreeHostDependencies {
   isWorktreeToolEnabled?: (() => Promise<boolean>) | undefined;
   bootstrapStore?: BootstrapStore | undefined;
   readProjectSetup?: ((projectID: string | undefined) => Promise<WorktreeSetupInput>) | undefined;
+  isCheckoutBusy?: ((directory: string, excludeSessionIds: readonly string[]) => boolean | Promise<boolean>) | undefined;
+  readTeardownCommand?: ((projectID: string) => Promise<string | undefined>) | undefined;
+  projectRoots?: (() => readonly string[] | Promise<readonly string[]>) | undefined;
+  onSessionSettled?: ((sessionId: string) => void) | undefined;
   log?: { warn: (message: string, error?: Error) => void } | undefined;
 }
 
@@ -69,8 +73,31 @@ export interface WorktreeHost {
     lineage: SessionLineage | null,
   ) => InlineExtension | null;
   hasPending: (sessionId: string) => boolean;
+  hasPendingEnter: (sessionId: string) => boolean;
   onAfterSessionSettled: (sessionId: string, info: { aborted: boolean }) => Promise<void>;
 }
+
+const inspectBusyReasonOf = (
+  entry: PiSessionEntry,
+  hasBackgroundWork: (sessionId: string) => boolean,
+): string | null => {
+  if (entry.heldInputs !== undefined) return 'The session has queued messages';
+  if (entry.manualCompactionInProgress || entry.piCompactionInProgress) return 'The session is compacting';
+  if (entry.treeNavigationInProgress) return 'The session is navigating its tree';
+  if (entry.delegationTransition) return 'The session is switching delegation mode';
+  if (hasBackgroundWork(entry.session.sessionId)) {
+    return 'The session has running subagents or background commands';
+  }
+  return null;
+};
+
+const checkoutRootOf = async (directory: string): Promise<string> => {
+  const port = integrateGit();
+  const top = await port.run(directory, ['rev-parse', '--show-toplevel']);
+  return port.ok(top) && port.stdout(top).trim() !== ''
+    ? path.resolve(port.stdout(top).trim())
+    : path.resolve(directory);
+};
 
 const blocked = (reason: string, files: string[] = []): EnterWorktreeInspection => ({
   dirty: files.length > 0,
@@ -148,6 +175,9 @@ export const createWorktreeHost = (dependencies: WorktreeHostDependencies): Work
 
   const cleanupOptions: Parameters<typeof cleanupIntegratedWorktree>[1] = { sessionManager };
   if (dependencies.bootstrapStore !== undefined) cleanupOptions.bootstrapStore = dependencies.bootstrapStore;
+  if (dependencies.isCheckoutBusy !== undefined) cleanupOptions.isCheckoutBusy = dependencies.isCheckoutBusy;
+  if (dependencies.readTeardownCommand !== undefined) cleanupOptions.readTeardownCommand = dependencies.readTeardownCommand;
+  if (dependencies.projectRoots !== undefined) cleanupOptions.projectRoots = dependencies.projectRoots;
 
   const transition = createSessionWorktreeTransition({
     entryOf,
@@ -159,6 +189,7 @@ export const createWorktreeHost = (dependencies: WorktreeHostDependencies): Work
     cleanupIntegratedWorktree: (input) => cleanupIntegratedWorktree(input, cleanupOptions),
     onCleanupSettled: (sessionId) => {
       entryOf(sessionId)?.webUi.uiContext.setStatus('worktree-cleanup', undefined);
+      dependencies.onSessionSettled?.(sessionId);
     },
     log: dependencies.log,
   });
@@ -168,7 +199,7 @@ export const createWorktreeHost = (dependencies: WorktreeHostDependencies): Work
     if (!entry) return blocked('Unknown session');
     if (transition.hasPending(sessionId)) return blocked('A worktree change is already pending for this session');
     if (dependencies.lifecycle.isFrozen(sessionId)) return blocked('Session deletion is in progress');
-    const busy = sessionBusyReasonOf(entry, dependencies.hasBackgroundWork);
+    const busy = inspectBusyReasonOf(entry, dependencies.hasBackgroundWork);
     if (busy !== null) return blocked(busy);
     const paths = await resolveRepositoryGitPaths(directory).catch(() => null);
     if (paths === null) return blocked('This directory does not belong to a git repository');
@@ -177,10 +208,15 @@ export const createWorktreeHost = (dependencies: WorktreeHostDependencies): Work
     const port = integrateGit();
     const head = await port.run(directory, ['rev-parse', '--verify', 'HEAD']);
     if (!port.ok(head)) return blocked('The checkout has no commit yet');
+    const checkoutRoot = await checkoutRootOf(directory);
+    const projectContext = await resolveWorktreeProjectContext(directory).catch(() => null);
+    if (projectContext !== null && path.resolve(projectContext.primaryWorktree) !== checkoutRoot) {
+      return blocked('This session already runs inside a linked worktree');
+    }
     if (await hasPendingGitOperation(directory)) {
       return blocked('Finish the merge, rebase or cherry-pick before moving the session');
     }
-    const status = await port.run(directory, ['status', '--porcelain', '--untracked-files=all']);
+    const status = await port.run(checkoutRoot, ['status', '--porcelain', '--untracked-files=all']);
     const files = statusFilesOf(port.stdout(status));
     const submodules = await submoduleStateOf(directory);
     if (files.length === 0 && submodules.dirty) {
@@ -218,6 +254,7 @@ export const createWorktreeHost = (dependencies: WorktreeHostDependencies): Work
     }
     const context = await resolveWorktreeProjectContext(directory);
     const baseCommit = await headOf(directory);
+    const sourceCheckoutRoot = await checkoutRootOf(directory);
     const branch = await currentBranchOf(directory);
     const startRef = input.from ?? (branch === 'HEAD' ? baseCommit : branch);
     const setup = dependencies.readProjectSetup === undefined
@@ -258,7 +295,7 @@ export const createWorktreeHost = (dependencies: WorktreeHostDependencies): Work
     if (input.carryChanges) {
       try {
         await carryWorkingTreeChanges({
-          sourceDirectory: context.primaryWorktree,
+          sourceDirectory: sourceCheckoutRoot,
           targetDirectory: created.path,
           expectedBaseCommit: baseCommit,
         });
@@ -297,10 +334,11 @@ export const createWorktreeHost = (dependencies: WorktreeHostDependencies): Work
     if (path.resolve(context.primaryWorktree) === path.resolve(directory)) {
       return { message: 'This session is not inside a linked worktree' };
     }
-    const sourceBranch = await currentBranchOf(directory);
+    const worktreeRoot = await checkoutRootOf(directory);
+    const sourceBranch = await currentBranchOf(worktreeRoot);
     if (sourceBranch === 'HEAD') return { message: 'The worktree is on a detached HEAD' };
     const port = integrateGit();
-    const status = await port.run(directory, ['status', '--porcelain', '--untracked-files=all']);
+    const status = await port.run(worktreeRoot, ['status', '--porcelain', '--untracked-files=all']);
     if (port.stdout(status).trim() !== '') {
       return { message: 'Commit or discard the changes in the worktree before integrating' };
     }
@@ -319,7 +357,7 @@ export const createWorktreeHost = (dependencies: WorktreeHostDependencies): Work
       plan: {
         sourceBranch,
         targetBranch,
-        worktreePath: directory,
+        worktreePath: worktreeRoot,
         commits: plan.commits,
         summaries: summaries.commits.map((commit) => `${commit.short} ${commit.subject}`),
       },
@@ -403,6 +441,7 @@ export const createWorktreeHost = (dependencies: WorktreeHostDependencies): Work
           confirm: (title, message) => entryOf(sessionId)?.webUi.uiContext.confirm(title, message)
             ?? Promise.resolve(false),
         },
+        hasPendingTransition: () => transition.hasPending(sessionId),
         inspect: () => inspect(sessionId, directory),
         enter: (input) => enter(sessionId, directory, input),
         planIntegrate: (input) => planIntegrate(sessionId, directory, input),
@@ -416,6 +455,7 @@ export const createWorktreeHost = (dependencies: WorktreeHostDependencies): Work
     moveSession,
     extensionFor,
     hasPending: transition.hasPending,
+    hasPendingEnter: transition.hasPendingEnter,
     onAfterSessionSettled: transition.onAfterSessionSettled,
   };
 };
