@@ -54,7 +54,7 @@ if (Object.hasOwn(globalThis, 'window') && globalThis.parent === globalThis.wind
       return 'The widget state cannot be circular';
     }
     if (text.length === 0) return 'The widget state must be JSON serializable';
-    if (text.length > WIDGET_STATE_MAX_BYTES) return `The widget state is limited to ${WIDGET_STATE_MAX_BYTES} bytes`;
+    if (new TextEncoder().encode(text).length > WIDGET_STATE_MAX_BYTES) return `The widget state is limited to ${WIDGET_STATE_MAX_BYTES} bytes`;
     return null;
   };
 

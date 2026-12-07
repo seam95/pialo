@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import type { ChatQuoteAnchor } from '@/lib/chatQuoteAnchor';
 import type { JsonValue } from '@/lib/pi/model';
-import { validateTweakRegistration, type TweakRegistrationMessage, type TweakValue, type VisualizationWidgetStatePayload } from '@pialo/contracts';
+import { validateTweakRegistration, validateVisualizationStatePayload, type TweakRegistrationMessage, type TweakValue, type VisualizationWidgetStatePayload } from '@pialo/contracts';
 import type { FrameScrollDirection } from '@/components/chat/lib/scroll/timelineScrollIntent';
 import type { VisualizationThemePayload } from './visualizationTheme';
 
@@ -136,11 +136,9 @@ export function readVisualizationPortMessage(data: JsonValue): VisualizationInbo
   if (message.type === MARK_CLICK_MESSAGE) return { kind: 'mark-click', id: message.id, rect: message.rect };
   if (message.type === SCROLL_MESSAGE) return { kind: 'scroll', direction: message.direction };
   if (message.type === WIDGET_STATE_WRITE_MESSAGE) {
-    return {
-      kind: 'widget-state-write',
-      requestId: message.requestId,
-      state: { modelContent: message.state.modelContent, privateContent: message.state.privateContent },
-    };
+    const validated = validateVisualizationStatePayload(message.state);
+    if (!validated.ok) return null;
+    return { kind: 'widget-state-write', requestId: message.requestId, state: validated.data };
   }
   if (message.type === TWEAK_REGISTER_MESSAGE || message.type === TWEAK_UPDATE_MESSAGE) {
     const registration = validateTweakRegistration(message.payload);
@@ -399,6 +397,23 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   var URLCtor = window.URL;
   var MutationObserverCtor = window.MutationObserver;
   var CustomEventCtor = window.CustomEvent;
+  var TextEncoderCtor = window.TextEncoder;
+  var JsonCtor = window.JSON;
+  var stringifyFn = JsonCtor.stringify;
+  var ObjectCtor = Object;
+  var objectToString = ObjectCtor.prototype.toString;
+  var objectHasOwn = ObjectCtor.prototype.hasOwnProperty;
+  var objectKeys = ObjectCtor.keys;
+  var NumberCtor = window.Number;
+  var numberIsFiniteFn = NumberCtor.isFinite;
+  var PromiseCtor = Promise;
+  var ErrorCtor = Error;
+  var TypeErrorCtor = TypeError;
+  var timerFn = window.setTimeout;
+  var navigatorRef = window.navigator;
+  var navigatorProtoCtor = window.Navigator;
+  var userActivationDescriptor = navigatorProtoCtor ? descriptorOf(navigatorProtoCtor.prototype, 'userActivation') : null;
+  var userActivationGet = userActivationDescriptor && userActivationDescriptor.get ? userActivationDescriptor.get : null;
   var dispatchEvent = window.dispatchEvent;
   var nonce = ${scriptJson(nonce)};
   var selectionLimit = ${VISUALIZATION_SELECTION_MAX_LENGTH};
@@ -563,9 +578,9 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
     var stack = [];
     function check(item) {
       if (item === null) return null;
-      var tag = Object.prototype.toString.call(item);
+      var tag = callNative(objectToString, item, []);
       if (tag === '[object String]' || tag === '[object Boolean]') return null;
-      if (tag === '[object Number]') return isFinite(item) ? null : 'The widget state cannot hold NaN or Infinity';
+      if (tag === '[object Number]') return callNative(numberIsFiniteFn, NumberCtor, [item]) ? null : 'The widget state cannot hold NaN or Infinity';
       if (tag !== '[object Array]' && tag !== '[object Object]') return 'The widget state can only hold JSON values';
       if (tag === '[object Object]' && item.type === 'image') return 'The widget state cannot hold an image attachment';
       if (stack.indexOf(item) !== -1) return 'The widget state cannot be circular';
@@ -577,7 +592,7 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
         }
       } else {
         for (var key in item) {
-          if (!Object.prototype.hasOwnProperty.call(item, key)) continue;
+          if (!callNative(objectHasOwn, item, [key])) continue;
           var nestedProblem = check(item[key]);
           if (nestedProblem) return nestedProblem;
         }
@@ -589,8 +604,8 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   }
 
   function stateProblemOf(value) {
-    if (!value || Object.prototype.toString.call(value) !== '[object Object]') return 'The widget state must be an object';
-    if (!Object.prototype.hasOwnProperty.call(value, 'modelContent') || !Object.prototype.hasOwnProperty.call(value, 'privateContent')) {
+    if (!value || callNative(objectToString, value, []) !== '[object Object]') return 'The widget state must be an object';
+    if (!callNative(objectHasOwn, value, ['modelContent']) || !callNative(objectHasOwn, value, ['privateContent'])) {
       return 'modelContent and privateContent are required';
     }
     var modelProblem = jsonProblemOf(value.modelContent);
@@ -599,16 +614,18 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
     if (privateProblem) return privateProblem;
     var text;
     try {
-      text = JSON.stringify({ modelContent: value.modelContent, privateContent: value.privateContent });
+      text = callNative(stringifyFn, JsonCtor, [{ modelContent: value.modelContent, privateContent: value.privateContent }]);
     } catch (error) {
       return 'The widget state must be JSON serializable';
     }
     if (!text) return 'The widget state must be JSON serializable';
     var size = text.length;
-    try {
-      size = encodeURIComponent(text).length;
-    } catch (error) {
-      size = text.length;
+    if (TextEncoderCtor) {
+      try {
+        size = new TextEncoderCtor().encode(text).length;
+      } catch (error) {
+        size = text.length;
+      }
     }
     if (size > widgetStateLimit) return 'The widget state is limited to ' + widgetStateLimit + ' bytes';
     return null;
@@ -637,15 +654,15 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
     var message = { type: '${FOLLOW_UP_MESSAGE}', requestId: requestId, prompt: prompt.slice(0, 4000) };
     if (title !== undefined) message.title = title.slice(0, 250);
     if (context !== undefined) message.context = context;
-    return new Promise(function (resolve) {
+    return new PromiseCtor(function (resolve) {
       pendingFollowUps[requestId] = { resolve: resolve };
       send(message);
-      setTimeout(function () {
+      callNative(timerFn, window, [function () {
         var pending = pendingFollowUps[requestId];
         if (!pending) return;
         delete pendingFollowUps[requestId];
         pending.resolve(false);
-      }, 60000);
+      }, 60000]);
     });
   }
 
@@ -657,17 +674,17 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
     widgetState = normalized;
     announceGlobals();
     var requestId = 'w' + (++writeSequence);
-    return new Promise(function (resolve, reject) {
+    return new PromiseCtor(function (resolve, reject) {
       pendingWrites[requestId] = { resolve: resolve, reject: reject, previous: previous };
       send({ type: '${WIDGET_STATE_WRITE_MESSAGE}', requestId: requestId, state: normalized });
-      setTimeout(function () {
+      callNative(timerFn, window, [function () {
         var pending = pendingWrites[requestId];
         if (!pending) return;
         delete pendingWrites[requestId];
         widgetState = previous;
         announceGlobals();
-        reject(new Error('The host did not confirm the widget state in time'));
-      }, 30000);
+        reject(new ErrorCtor('The host did not confirm the widget state in time'));
+      }, 30000]);
     });
   }
 
@@ -771,7 +788,7 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
     }
     if (message.type === '${TWEAK_PREVIEW_MESSAGE}') {
       var preview = message.preview && typeof message.preview === 'object' ? message.preview : {};
-      if (Object.keys(preview).length > 0) lastTweakPreview = preview;
+      if (callNative(objectKeys, ObjectCtor, [preview]).length > 0) lastTweakPreview = preview;
       for (var tweakIndex = 0; tweakIndex < tweakListeners.length; tweakIndex++) {
         try { tweakListeners[tweakIndex](preview); } catch (error) {}
       }
@@ -791,7 +808,7 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
       if (message.ok === true) { pending.resolve(true); return; }
       widgetState = pending.previous;
       announceGlobals();
-      pending.reject(new Error(typeof message.error === 'string' ? message.error : 'The widget state was not saved'));
+      pending.reject(new ErrorCtor(typeof message.error === 'string' ? message.error : 'The widget state was not saved'));
       return;
     }
   }

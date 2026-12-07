@@ -212,6 +212,7 @@ const createHarness = (options: HarnessOptions) => {
   const parent = new Window({ url: 'http://parent/' });
   Object.defineProperty(win, 'parent', { configurable: true, get: () => parent });
   Object.defineProperty(win, 'MessagePort', { configurable: true, value: globalThis.MessagePort });
+  Object.defineProperty(win, 'TextEncoder', { configurable: true, value: globalThis.TextEncoder });
   installNativeAccessors(win, options.trusted, options.instanceIsTrusted === true);
   if (options.instanceIsTrusted === true) {
     const trusted = options.trusted;
@@ -652,6 +653,25 @@ describe('visualization widget state', () => {
     expect(pending).toBeInstanceOf(Promise);
     const write = writeMessageOf(messages);
     expect(write).not.toBeNull();
+  });
+
+  test('the widget state byte cap counts UTF-8 bytes instead of percent-encoded characters', async () => {
+    const { harness } = openStateHarness();
+    await flushPorts();
+    const api = pialoOf(harness.win);
+    let rejected = false;
+    const pending = api.setWidgetState({ modelContent: '中'.repeat(3800), privateContent: null }).catch(() => { rejected = true; });
+    await flushPorts();
+    expect(rejected).toBe(false);
+    expect(api.widgetState.modelContent).toBe('中'.repeat(3800));
+    void pending;
+  });
+
+  test('the bootstrap keeps its JSON check when the page replaces JSON.stringify', async () => {
+    const { harness } = openStateHarness();
+    await flushPorts();
+    harness.win.JSON.stringify = () => '{}';
+    await expect(pialoOf(harness.win).setWidgetState({ modelContent: 'x'.repeat(20 * 1024), privateContent: null })).rejects.toThrow();
   });
 
   test('the bootstrap rejects values JSON cannot carry and keeps the current state', async () => {
