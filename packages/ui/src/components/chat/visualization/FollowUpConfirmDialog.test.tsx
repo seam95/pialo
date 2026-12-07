@@ -148,6 +148,15 @@ describe('the follow-up guard and send payload', () => {
     expect(canStartFollowUp({ ...base, lastSentAt: 7_000 })).toBe(true);
   });
 
+  test('a fence inside the reference data cannot close the block', () => {
+    const params = buildFollowUpSendParams({ prompt: 'x', context: { note: '```' } }, 'ses', '/p');
+    const text = params.context?.[0]?.modelText ?? '';
+    const lines = text.split('\n');
+    const body = lines.slice(lines.indexOf('```json') + 1, lines.lastIndexOf('```')).join('\n');
+    expect(body).not.toContain('```');
+    expect(text).toContain('\\u0060');
+  });
+
   test('the follow-up goes out as a queued follow-up with a clean bubble and escaped reference data', () => {
     const params = buildFollowUpSendParams(
       { prompt: 'Show only errors', context: { filter: '<errors>', range: 7 } },
