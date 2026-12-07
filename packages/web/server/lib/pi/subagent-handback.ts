@@ -194,8 +194,9 @@ export function toolPreviewOf<Input extends object>(input: Input | undefined, re
   return '';
 }
 
-export function formatSubagentProgress(progress: SubagentProgress): string {
+export function formatSubagentProgress(progress: SubagentProgress, now: number = Date.now()): string {
   const { summary } = progress;
+  const { activity } = progress;
   const header = [
     '[Subagent progress]',
     `status: ${summary.status}`,
@@ -207,10 +208,35 @@ export function formatSubagentProgress(progress: SubagentProgress): string {
     `elapsed_ms: ${progress.elapsedMs}`,
     `tool_uses: ${progress.toolUses}`,
   );
+  if (activity !== undefined) {
+    header.push(
+      `phase: ${activity.phase}`,
+      `turn: ${activity.turnCount}`,
+      `last_activity_ago: ${activity.idleMs} ms`,
+      `turn_output: thinking ${activity.thinkingChars} chars, text ${activity.textChars} chars`,
+    );
+    if (activity.lastSteerDeliveredAt !== undefined) {
+      header.push(`last_steer_delivered: ${Math.max(0, now - activity.lastSteerDeliveredAt)} ms ago`);
+    }
+  }
   const toolLines = progress.activeTools.map((tool) => `- ${singleLine(tool.name)} (${tool.elapsedMs} ms): ${singleLine(tool.preview)}`);
-  const stepLines = progress.recentSteps.map((step) => `- ${singleLine(step)}`);
-  const full = [...header, '<active-tools>', ...toolLines, '</active-tools>', '<recent-steps>', ...stepLines, '</recent-steps>'].join('\n');
+  const stepEntries: { at: number | undefined; text: string }[] = progress.steps
+    ?? progress.recentSteps.map((step) => ({ at: undefined, text: step }));
+  const stepLines = stepEntries.map((entry) => (entry.at === undefined
+    ? `- ${singleLine(entry.text)}`
+    : `- [${Math.max(0, now - entry.at)} ms ago] ${singleLine(entry.text)}`));
+  const draft = activity?.textPreview;
+  const draftLines = draft !== undefined && draft.length > 0
+    ? ['<live-draft>', xmlText(draft), '</live-draft>']
+    : [];
+  const body = [...header, '<active-tools>', ...toolLines, '</active-tools>', ...draftLines, '<recent-steps>', ...stepLines, '</recent-steps>'];
+  const full = body.join('\n');
   if (Buffer.byteLength(full, 'utf8') <= SUBAGENT_PROGRESS_MAX_BYTES) return full;
+
+  if (draftLines.length > 0) {
+    const withoutDraft = [...header, '[live draft omitted]', '<active-tools>', ...toolLines, '</active-tools>', '<recent-steps>', ...stepLines, '</recent-steps>'].join('\n');
+    if (Buffer.byteLength(withoutDraft, 'utf8') <= SUBAGENT_PROGRESS_MAX_BYTES) return withoutDraft;
+  }
 
   const keptTools: string[] = [];
   const keptSteps: string[] = [];

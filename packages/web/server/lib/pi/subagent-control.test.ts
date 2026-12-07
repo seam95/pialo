@@ -4,6 +4,7 @@ import type { ResolvedDelegationConfig } from '@pialo/contracts';
 import type { AgentSession, SessionManager } from '@earendil-works/pi-coding-agent';
 
 import { createSubagentControl, type SubagentRecord } from './subagent-control.js';
+import { createSubagentActivity } from './subagent-activity.js';
 
 // SAFETY: deliver reads only execution identity, status and the child steer/follow-up methods.
 const recordOf = (steer: AgentSession['steer'], followUp: AgentSession['followUp']): SubagentRecord => ({
@@ -35,6 +36,7 @@ const recordOf = (steer: AgentSession['steer'], followUp: AgentSession['followUp
   stoppedBy: undefined,
   activeTools: new Map(),
   recentSteps: [],
+  activity: createSubagentActivity(1),
   pendingMessages: [],
   parentDirectory: '/tmp',
 });

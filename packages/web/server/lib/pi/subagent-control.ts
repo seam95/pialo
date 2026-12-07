@@ -11,9 +11,9 @@ import type {
   WireSubagentSummary,
 } from '@pialo/contracts';
 
-import { isString } from '../shared/object-guards.js';
 import { BUILTIN_AGENT_ROLES as BUILTIN_ROLES } from './agent-definitions.js';
 import { PiHostError } from './errors.js';
+import { pushActivityStep, snapshotSubagentActivity, type SubagentActivityState } from './subagent-activity.js';
 import { listSafeSubagentFiles, readPersistedSubagentSummary } from './subagents-persisted.js';
 import type {
   ForegroundTicket,
@@ -24,8 +24,6 @@ import type {
 
 const SAFE_ID = /^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,198}[A-Za-z0-9])?$/;
 const PENDING_MESSAGE_LIMIT = 16;
-export const RECENT_STEP_LIMIT = 30;
-export const ASSISTANT_PREVIEW_CHARS = 240;
 const PROGRESS_STEP_LIMIT = 10;
 const PROGRESS_STEP_MAX = 30;
 
@@ -71,6 +69,7 @@ export interface SubagentRecord {
   stoppedBy: SubagentStoppedBy | undefined;
   activeTools: Map<string, { name: string; preview: string; startedAt: number }>;
   recentSteps: string[];
+  activity: SubagentActivityState;
   pendingMessages: { delivery: 'steer' | 'follow_up'; message: string }[];
   parentDirectory: string;
   worktree?: import('@pialo/contracts').SubagentWorktreeInfo | undefined;
@@ -204,18 +203,7 @@ export function createSubagentControl(dependencies: SubagentControlDependencies)
   };
 
   const pushRecentStep = (record: SubagentRecord, step: string): void => {
-    record.recentSteps.push(step);
-    if (record.recentSteps.length > RECENT_STEP_LIMIT) {
-      record.recentSteps.splice(0, record.recentSteps.length - RECENT_STEP_LIMIT);
-    }
-  };
-
-  const contentPreview = (content: readonly object[]): string => {
-    const text = content
-      .flatMap((block) => ('text' in block && isString(block.text) ? [block.text] : []))
-      .join(' ')
-      .trim();
-    return text.slice(0, ASSISTANT_PREVIEW_CHARS);
+    pushActivityStep(record, step);
   };
 
   const progressOf = (
@@ -240,6 +228,8 @@ export function createSubagentControl(dependencies: SubagentControlDependencies)
         elapsedMs: Math.max(0, now - tool.startedAt),
       })),
       recentSteps: record.recentSteps.slice(-limit),
+      activity: snapshotSubagentActivity(record.activity, now),
+      steps: record.activity.steps.slice(-limit),
     };
   };
 
@@ -356,7 +346,6 @@ export function createSubagentControl(dependencies: SubagentControlDependencies)
     settleForeground,
     backgroundForeground,
     pushRecentStep,
-    contentPreview,
     progressOf,
     resolveTarget,
     historyReadable,

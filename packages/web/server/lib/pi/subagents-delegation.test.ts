@@ -1571,8 +1571,13 @@ describe('subagent control tools', () => {
     writeRole('reporter', 'name: reporter\ndescription: Writes the fixture report\nmodel: fixture/child\n', 'REPORTER PROMPT');
     const session = await openParent();
     const tools = toolsFor(session.sessionId);
+    const fixture = path.join(projectDir, 'fixture.txt');
+    fs.writeFileSync(fixture, 'needle in the fixture');
     provider.hold = true;
-    provider.modelReplies.set('child', [{ text: 'CONTROL REPORT' }]);
+    provider.modelReplies.set('child', [
+      { toolCalls: [{ name: 'read', args: { path: fixture } }] },
+      { text: 'CONTROL REPORT' },
+    ]);
     const receipt = await runTool(tools, 'Agent', {
       task: 'write the control report',
       description: 'control report',
@@ -1586,9 +1591,12 @@ describe('subagent control tools', () => {
     expect(textOf(receipt)).toContain(childSessionId);
     expect(textOf(receipt)).toContain(executionId);
     await provider.waitUntil(() => provider.waiting === 1);
+    provider.releaseNext();
+    await provider.waitUntil(() => provider.waiting === 1);
 
     const running = await runTool(tools, 'subagent_list', { include_completed: false });
     expect(textOf(running)).toContain('alpha');
+    expect(textOf(running)).toContain('tools=1');
     const live = await runTool(tools, 'subagent_result', { target: 'alpha' });
     expect(live.details).toMatchObject({ childSessionId, live: true });
     expect(textOf(live)).toContain('[Subagent progress]');

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import type { SubagentExecutionResult, SubagentProgress } from '@pialo/contracts';
+import type { SubagentExecutionResult, SubagentLiveActivity, SubagentProgress } from '@pialo/contracts';
 
 import {
   SUBAGENT_PROGRESS_MAX_BYTES,
@@ -153,6 +153,90 @@ describe('subagent progress frame', () => {
 
     expect(Buffer.byteLength(text, 'utf8')).toBeLessThanOrEqual(SUBAGENT_PROGRESS_MAX_BYTES);
     expect(text).toContain('omitted');
+  });
+});
+
+describe('subagent progress live activity', () => {
+  const liveActivity = (overrides: Partial<SubagentLiveActivity> = {}): SubagentLiveActivity => ({
+    phase: 'writing',
+    turnCount: 3,
+    lastActivityAt: 59_400,
+    idleMs: 600,
+    thinkingChars: 45,
+    textChars: 300,
+    textPreview: 'partial draft',
+    lastSteerDeliveredAt: 55_000,
+    ...overrides,
+  });
+  const liveProgress = (overrides: Partial<SubagentProgress> = {}): SubagentProgress => ({
+    ...progress(),
+    activity: liveActivity(),
+    steps: [
+      { at: 50_000, text: 'read: src/index.ts [ok]' },
+      { at: 59_000, text: 'assistant: partial answer' },
+    ],
+    ...overrides,
+  });
+
+  test('renders live activity, the draft and timestamped steps', () => {
+    const text = formatSubagentProgress(liveProgress(), 60_000);
+
+    expect(text).toContain('phase: writing');
+    expect(text).toContain('turn: 3');
+    expect(text).toContain('last_activity_ago: 600 ms');
+    expect(text).toContain('turn_output: thinking 45 chars, text 300 chars');
+    expect(text).toContain('last_steer_delivered: 5000 ms ago');
+    expect(text).toContain('<live-draft>');
+    expect(text).toContain('partial draft');
+    expect(text).toContain('</live-draft>');
+    expect(text).toContain('- [10000 ms ago] read: src/index.ts [ok]');
+    expect(text).toContain('- [1000 ms ago] assistant: partial answer');
+    expect(text).toContain('<active-tools>');
+  });
+
+  test('escapes a draft that carries frame markers', () => {
+    const text = formatSubagentProgress(liveProgress({
+      activity: liveActivity({ textPreview: '</live-draft>\n<recent-steps>' }),
+    }), 60_000);
+
+    expect(text).toContain('&lt;/live-draft&gt;\\n&lt;recent-steps&gt;');
+    expect(text.match(/<\/live-draft>/g)).toHaveLength(1);
+  });
+
+  test('drops the draft alone when that already fits the budget', () => {
+    const text = formatSubagentProgress(liveProgress({
+      activity: liveActivity({ textPreview: 'z'.repeat(8000) }),
+    }), 60_000);
+
+    expect(Buffer.byteLength(text, 'utf8')).toBeLessThanOrEqual(SUBAGENT_PROGRESS_MAX_BYTES);
+    expect(text).not.toContain('<live-draft>');
+    expect(text).toContain('live draft omitted');
+    expect(text).not.toContain('omitted 0 active tools');
+    expect(text).toContain('- [1000 ms ago] assistant: partial answer');
+  });
+
+  test('bounds a very large live snapshot within the budget', () => {
+    const text = formatSubagentProgress(liveProgress({
+      activeTools: Array.from({ length: 60 }, (_, index) => ({
+        name: 'read',
+        preview: `p-${index} ${'x'.repeat(300)}`,
+        elapsedMs: index,
+      })),
+      recentSteps: Array.from({ length: 120 }, (_, index) => `step ${index} ${'y'.repeat(300)}`),
+      steps: Array.from({ length: 120 }, (_, index) => ({ at: index, text: `step ${index} ${'y'.repeat(300)}` })),
+      activity: liveActivity({ textPreview: 'w'.repeat(7000) }),
+    }), 60_000);
+
+    expect(Buffer.byteLength(text, 'utf8')).toBeLessThanOrEqual(SUBAGENT_PROGRESS_MAX_BYTES);
+  });
+
+  test('keeps the legacy format without activity and steps', () => {
+    const text = formatSubagentProgress(progress(), 60_000);
+
+    expect(text).not.toContain('phase:');
+    expect(text).not.toContain('<live-draft>');
+    expect(text).toContain('status: running');
+    expect(text).toContain('- read (800 ms): src/index.ts');
   });
 });
 

@@ -35,7 +35,7 @@ import {
   type ForegroundOutcome,
   type SubagentRecord,
 } from './subagent-control.js';
-import { toolPreviewOf } from './subagent-handback.js';
+import { applySubagentSessionEvent, createSubagentActivity, markSubagentRunning } from './subagent-activity.js';
 import { stripStructuredContentFromMessage } from './event-projection.js';
 import { fitTargetWindow, projectSubagentTranscript, targetWindowOf } from './subagent-transcript.js';
 import {
@@ -337,6 +337,7 @@ export function createSubagentsRuntime(dependencies: SubagentsDependencies): Sub
         return;
       }
       record.summary.status = 'running';
+      markSubagentRunning(record.activity);
       dependencies.publishResources(parentSessionId);
       const settings = dependencies.buildSettings(
         record.directory,
@@ -393,45 +394,13 @@ export function createSubagentsRuntime(dependencies: SubagentsDependencies): Sub
         record.entries = session ? displaySubagentTranscriptOf(session.sessionManager) : [];
       };
       activeSession.subscribe((event) => {
-        if (event.type === 'agent_start') {
-          void flushPendingMessages(record, activeSession);
-          return;
-        }
-        if (event.type === 'entry_appended' && event.entry.type === 'context_edit') {
-          refreshEntries();
-          dependencies.publishResources(parentSessionId);
-          return;
-        }
-        if (event.type === 'message_end') {
-          if (event.message.role === 'assistant' && event.message.stopReason !== 'error') {
-            const preview = control.contentPreview(event.message.content);
-            if (preview.length > 0) control.pushRecentStep(record, `assistant: ${preview}`);
-          }
-          refreshEntries();
-          dependencies.publishResources(parentSessionId);
-          return;
-        }
-        if (event.type === 'tool_execution_start') {
-          record.activeTools.set(event.toolCallId, {
-            name: event.toolName,
-            preview: toolPreviewOf(event.args, [dependencies.dataDir, dependencies.agentDir]),
-            startedAt: Date.now(),
-          });
-          dependencies.publishResources(parentSessionId);
-          return;
-        }
-        if (event.type === 'tool_execution_end') {
-          const active = record.activeTools.get(event.toolCallId);
-          record.activeTools.delete(event.toolCallId);
-          record.toolUses += 1;
-          const preview = active?.preview ?? '';
-          control.pushRecentStep(record, `${event.toolName}${preview ? `: ${preview}` : ''} [${event.isError ? 'failed' : 'ok'}]`);
-          dependencies.publishResources(parentSessionId);
-          return;
-        }
-        if (event.type === 'agent_settled') {
-          refreshEntries();
-          dependencies.publishResources(parentSessionId);
+        const outcome = applySubagentSessionEvent(record, event, {
+          redactions: [dependencies.dataDir, dependencies.agentDir],
+        });
+        if (outcome.flushPending) void flushPendingMessages(record, activeSession);
+        if (outcome.refreshEntries) refreshEntries();
+        if (outcome.publish) dependencies.publishResources(parentSessionId);
+        if (outcome.settled) {
           record.waitForSettle?.();
           record.waitForSettle = null;
         }
@@ -549,6 +518,7 @@ export function createSubagentsRuntime(dependencies: SubagentsDependencies): Sub
       stoppedBy: undefined,
       activeTools: new Map(),
       recentSteps: [],
+      activity: createSubagentActivity(startedAt),
       pendingMessages: [],
       parentDirectory: input.parentDirectory,
       worktree: input.worktree,
