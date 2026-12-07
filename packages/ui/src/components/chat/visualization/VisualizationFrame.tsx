@@ -23,6 +23,7 @@ import { useSessionUIStore } from '@/sync/session-ui-store';
 import {
   useVisualizationStateEntry,
   useVisualizationStateRecord,
+  useVisualizationStateStore,
 } from '@/stores/useVisualizationStateStore';
 import { useVisualizationTweakEntry, useVisualizationTweakStore } from '@/stores/useVisualizationTweakStore';
 import { useVisualizationFollowUp } from '@/hooks/useVisualizationFollowUp';
@@ -267,7 +268,8 @@ export function VisualizationFrame({
   ): Promise<{ ok: true } | { ok: false; error: string }> => {
     if (!entryId) return { ok: false, error: 'The frame has no entry id' };
     try {
-      await piClient.setVisualizationState({ sessionId, entryId, refIndex, state });
+      const record = await piClient.setVisualizationState({ sessionId, entryId, refIndex, state });
+      useVisualizationStateStore.getState().applyPush(record);
       return { ok: true };
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
