@@ -53,6 +53,9 @@ import { createMcpRoutes, publishMcpStatus } from './mcp-routes.js';
 import { isString } from '../shared/object-guards.js';
 import { parentBranchHasDeliveryId } from './own-work-probe.js';
 import { createSessionInterventions } from './session-interventions.js';
+import { attachSessionWaitsHost, transcriptPageInput } from './session-waits-host.js';
+import { createSessionWaitsExtension } from './extensions/waits.js';
+import { createSessionWakeBudget } from './session-wake-budget.js';
 import { createBackgroundCommandsRuntime, type BackgroundCommandsDependencies } from './background-commands.js';
 import { extensionResourceScope, isInternalExtensionPath } from './packages-catalog.js';
 import { createPackagesCatalogRuntime } from './packages-catalog.js';
@@ -351,6 +354,8 @@ export function createPiHost(options: PiHostOptions): PiHost {
   };
   if (options.isBackgroundCommandsToolEnabled) backgroundDependencies.isEnabled = options.isBackgroundCommandsToolEnabled;
   const background = createBackgroundCommandsRuntime(backgroundDependencies);
+  const sessionWakeBudget = createSessionWakeBudget();
+  const isSessionRemoved = (sessionId: string) => lifecycle.isDeleted(sessionId) || lifecycle.pendingDeletion(sessionId) !== null;
   const {
     subagents,
     subsessions,
@@ -369,7 +374,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
     directoryOf: (sessionId, directory) => sessionManager.directoryOf(sessionId, directory),
     createSession: (input) => sessionManager.create(input),
     attachSession: (sessionId, directory) => sessionManager.ensureAttached(sessionId, directory),
-    isSessionRemoved: (sessionId) => lifecycle.isDeleted(sessionId) || lifecycle.pendingDeletion(sessionId) !== null,
+    isSessionRemoved,
     isDeletionFrozen: lifecycle.isFrozen,
     publishCreated: (summary) => ws?.pushCreated(summary),
     promptSession: (sessionId, text, promptOptions) => sessionManager.prompt(sessionId, text, undefined, undefined, promptOptions),
@@ -377,10 +382,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
     listLiveEntries: () => lifecycle.sessions.values(),
     sendHostReport: async (sessionId, content, reportOptions) => {
       const message: Parameters<PiSessionManager['sendHostMessage']>[1] = {
-        customType: 'subsession-report',
-        content,
-        display: false,
-        details: reportOptions.details,
+        customType: 'subsession-report', content, display: false, details: reportOptions.details,
       };
       if (reportOptions.deliverAs !== undefined) message.deliverAs = reportOptions.deliverAs;
       if (reportOptions.wakeIfIdle === true) message.wakeIfIdle = true;
@@ -393,18 +395,12 @@ export function createPiHost(options: PiHostOptions): PiHost {
     },
     ...createSessionInterventions({
       sessionManager: () => sessionManager, subagents: () => subagents, background: () => background, archiveSessions: options.archiveSessions,
+      activeWaits: (sessionId) => sessionWaits.activeWaitCount(sessionId),
     }),
-    readMessages: (input) => {
-      const next: Parameters<typeof sessionManager.readTranscriptPage>[0] = {
-        directory: input.directory,
-        sessionId: input.sessionId,
-      };
-      if (input.beforeEntryId !== undefined) next.beforeEntryId = input.beforeEntryId;
-      if (input.limit !== undefined) next.limit = input.limit;
-      if (input.maxBytes !== undefined) next.maxBytes = input.maxBytes;
-      if (input.strictCursor === true) next.strictCursor = true;
-      return sessionManager.readTranscriptPage(next);
-    },
+    sessionWakeBudget,
+    cancelSessionWaits: (sessionId) => sessionWaits.cancelForSession(sessionId),
+    onArchivedSessions: (ids) => sessionWaits.onArchivedSessions(ids),
+    readMessages: (input) => sessionManager.readTranscriptPage(transcriptPageInput(input)),
     searchSessions: createSessionSearchAdapter(options.sessionSearchIndex),
     isToolSearchEnabled: () => trust.isResourceEnabled(TOOL_SEARCH_PLUGIN_ID),
     sendToSession: async (sessionId, text, turnOrigin) => {
@@ -424,9 +420,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
     toolResponses,
     sendHostNote: (sessionId, content, noteOptions) => {
       const hostMessage: Parameters<PiSessionManager['sendHostMessage']>[1] = {
-        customType: noteOptions?.customType ?? 'subsession-proposal-started',
-        content,
-        display: false,
+        customType: noteOptions?.customType ?? 'subsession-proposal-started', content, display: false,
       };
       if (noteOptions?.persistWhenIdle === true) hostMessage.persistWhenIdle = true;
       return sessionManager.sendHostMessage(sessionId, hostMessage);
@@ -448,6 +442,11 @@ export function createPiHost(options: PiHostOptions): PiHost {
     }),
   });
   subsessions.start();
+  const sessionWaits = attachSessionWaitsHost({
+    dataDir: options.dataDir, budget: sessionWakeBudget, sessionManager: () => sessionManager, isSessionRemoved,
+    isEnabled: async () => trust.isSubsessionsEnabled() && await (options.isSubsessionWaitsEnabled?.() ?? true),
+  });
+  void sessionWaits.start();
   const todos = createTodosHost({ lifecycle, sessionDisk: disk, publish: (channel: WsChannel, data: WsPushData) => ws?.pushChannel(channel, data), isToolEnabled: options.isTodosToolEnabled });
   const extensions = createExtensionsHost({
     toolResponses,
@@ -487,6 +486,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
         }),
       },
       ...background.factories(sessionId, directory),
+      createSessionWaitsExtension({ sessionId, directory, isEnabled: sessionWaits.isEnabled, runtime: sessionWaits.toolPort }),
       ...(options.extraExtensionFactories?.(sessionId, directory) ?? []),
     ],
     admitSkills: (directory, skills) => filterAdmittedSkills(directory, skills, trust, getAgentDir()),
@@ -549,14 +549,13 @@ export function createPiHost(options: PiHostOptions): PiHost {
       subsessions.clearPendingTask(sessionId);
       const entry = lifecycle.get(sessionId);
       const held = entry?.heldInputs;
-      const hasPendingInput = (entry?.session.pendingMessageCount ?? 0) > 0
-        || (held?.steering.length ?? 0) > 0 || (held?.followUp.length ?? 0) > 0;
-      subagents.userMessageStarted(sessionId, hasPendingInput);
+      const pending = (entry?.session.pendingMessageCount ?? 0) + (held?.steering.length ?? 0) + (held?.followUp.length ?? 0);
+      subagents.userMessageStarted(sessionId, pending > 0);
     },
     onUserInputQueued: (sessionId) => subagents.backgroundForeground(sessionId),
     onSessionDeleted: async (sessionId, directory) => {
       subsessions.clearPendingTask(sessionId);
-      await subsessions.onSessionDeleted(sessionId);
+      await Promise.all([subsessions.onSessionDeleted(sessionId), sessionWaits.onSessionDeleted(sessionId)]);
       const [backgroundOutcome] = await Promise.all([
         background.dispose(sessionId),
         subagents.remove(sessionId),
@@ -735,6 +734,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
       publishStatus: publishMcpStatusFor,
     }),
     resourcesRoutes: createResourcesRoutes({ subagents, subsessions, background }),
+    sessionWaitsRoutes: sessionWaits.routes,
     subsessionsRoutes: createSubsessionsRoutes({
       ...subsessionRouteDependencies(subsessions),
       startProposal: async (input) => subsessions.startProposal(input),
@@ -950,6 +950,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
   const stopHost = async (timeoutMs: number): Promise<void> => {
     importRoutes.dispose();
     subsessions.stop();
+    sessionWaits.stop();
     await subsessions.onShutdown().catch((error: Error) => {
       log.warn(`subsession lost notes failed: ${error.message}`);
     });

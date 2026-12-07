@@ -53,6 +53,7 @@ export interface SessionWaitsUpdate {
   state?: StoredWaitState | undefined;
   nextCheckAt?: number | undefined;
   wake?: StoredWaitWake | undefined;
+  args?: Record<string, import('@pialo/contracts').WireJson> | undefined;
 }
 
 export interface SessionWaitsStore {
@@ -225,6 +226,10 @@ export function createSessionWaitsStore(dependencies: { dataDir: string; now?: (
           }
           if (patch.wake !== undefined) {
             next.wake = patch.wake;
+            changed = true;
+          }
+          if (patch.args !== undefined) {
+            next.args = patch.args;
             changed = true;
           }
           if (!changed) return wait;

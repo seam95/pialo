@@ -43,7 +43,7 @@ import {
 } from './subsession-roster.js';
 import type { SessionSearchOptions, SessionSearchResult } from './subsession-handback.js';
 import { createSessionManagementOps } from './session-management-ops.js';
-import { createSessionWakeBudget } from './session-wake-budget.js';
+import { createSessionWakeBudget, type SessionWakeBudget } from './session-wake-budget.js';
 import { createSubsessionWatchdog, type WatchdogChildSnapshot } from './subsession-watchdog.js';
 import { createSubsessionDispatchRuntime } from './subsession-dispatch.js';
 import type { ActiveToolSnapshot } from './session-activity.js';
@@ -114,6 +114,8 @@ export interface SubsessionsDependencies {
   searchSessions?: ((input: SessionSearchOptions) => Promise<SessionSearchResult>) | undefined;
   isToolSearchEnabled?: (() => boolean) | undefined;
   isSubsessionWaitsEnabled?: (() => Promise<boolean>) | undefined;
+  budget?: SessionWakeBudget | undefined;
+  onArchivedSessions?: ((ids: readonly string[]) => Promise<void>) | undefined;
   sendToSession: (sessionId: string, text: string, turnOrigin: 'user' | 'agent') => Promise<void>;
   steerSession?: ((sessionId: string, text: string, turnOrigin: 'user' | 'agent') => Promise<void>) | undefined;
   abortSession?: ((sessionId: string) => Promise<void>) | undefined;
@@ -324,7 +326,7 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
     dependencies.publishQueuedNotes(await listQueuedNotes(parentSessionId));
   };
 
-  const budget = createSessionWakeBudget({
+  const budget = dependencies.budget ?? createSessionWakeBudget({
     onStateChanged: (parentSessionId) => {
       void notifyQueuedNotes(parentSessionId).catch((error: Error) => {
         console.warn(`[pi] queued subsession notes publish failed for ${parentSessionId}`, error);
@@ -739,6 +741,7 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
     subagentList: dependencies.subagentList,
     archiveSessions: dependencies.archiveSessions,
     releaseTrackedSessions: async (ids) => {
+      await dependencies.onArchivedSessions?.(ids);
       for (const sessionId of ids) await dispatch.releaseAndRemoveChild(sessionId);
     },
     writeSessionNote: dependencies.sendHostNote,

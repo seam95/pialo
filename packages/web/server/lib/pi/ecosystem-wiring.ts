@@ -14,6 +14,7 @@ import { RESOURCES_METHODS } from './resources-routes.js';
 import type { SessionTodosRoutes } from './todos-routes.js';
 import { SESSION_TODOS_METHODS } from './todos-routes.js';
 import { SUBSESSIONS_METHODS, type SubsessionsRoutes } from './subsessions-routes.js';
+import type { SessionWaitsRoutes } from './session-waits-routes.js';
 import { SESSION_DELETION_METHODS, type SessionDeletionRequestContext, type SessionDeletionRoutes } from './session-deletion-routes.js';
 import type { PiSessionManager } from './session-manager.js';
 import type { WebUiRuntime } from './web-ui-context.js';
@@ -50,6 +51,7 @@ export interface EcosystemWiringDependencies {
   resourcesRoutes?: ResourcesRoutes;
   todosRoutes?: SessionTodosRoutes;
   subsessionsRoutes?: SubsessionsRoutes;
+  sessionWaitsRoutes?: SessionWaitsRoutes;
   deletionRoutes?: SessionDeletionRoutes;
 }
 
@@ -95,6 +97,9 @@ export function createEcosystemWiring(dependencies: EcosystemWiringDependencies)
       }
       if (dependencies.subsessionsRoutes?.handles(method) === true) {
         return dependencies.subsessionsRoutes.handleRequest(method, params);
+      }
+      if (dependencies.sessionWaitsRoutes?.handles(method) === true) {
+        return dependencies.sessionWaitsRoutes.handleRequest(method, params);
       }
       switch (method) {
         case 'session.extUiReply': {

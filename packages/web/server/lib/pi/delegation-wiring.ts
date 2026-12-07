@@ -91,6 +91,8 @@ export interface DelegationWiringDependencies {
   publishCreated: (summary: SessionSummary) => void;
   getSubsessionNewTaskPrompt: () => Promise<SubsessionNewTaskPrompt>;
   isSubsessionWaitsEnabled?: (() => Promise<boolean>) | undefined;
+  sessionWakeBudget?: import('./session-wake-budget.js').SessionWakeBudget | undefined;
+  onArchivedSessions?: ((ids: readonly string[]) => Promise<void>) | undefined;
   toolResponses: Pick<ToolResponseRegistry, 'forSession'>;
   visualizations: VisualizationForkPort;
   sendHostNote?: ((sessionId: string, content: string, options?: { customType?: string; persistWhenIdle?: boolean }) => Promise<void>) | undefined;
@@ -275,6 +277,8 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
     publishLineageChanged: dependencies.publishLineageChanged,
     readSessionMetadata: dependencies.readSessionMetadata,
     isSubsessionWaitsEnabled: dependencies.isSubsessionWaitsEnabled,
+    budget: dependencies.sessionWakeBudget,
+    onArchivedSessions: dependencies.onArchivedSessions,
   });
 
   return {

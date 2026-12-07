@@ -23,6 +23,7 @@ import { PiHostError } from './errors.js';
 import { isPathUnder, normalizeDirectory } from './project-directory.js';
 import { SUBSESSIONS_TOOL_DETAILS, SUBSESSIONS_TOOL_NAMES } from './subsessions-tools.js';
 import { SUBSESSIONS_FAMILY_TOOL_NAMES } from './subsessions-family-tools.js';
+import { SESSION_WAIT_TOOL } from './extensions/waits.js';
 import type { ProjectTrustRuntime } from './project-trust.js';
 import { samePackage, type PackageIdentityContext, type RepoIdentity } from './packages-identity.js';
 import { createPiSettings } from './settings-view.js';
@@ -198,7 +199,7 @@ export function createPackagesCatalogRuntime(options: PackagesCatalogRuntimeOpti
     const subsessions: WireExtensionEntry = {
       path: SUBSESSIONS_PLUGIN_ID,
       id: SUBSESSIONS_PLUGIN_ID,
-      tools: [...SUBSESSIONS_TOOL_NAMES, ...SUBSESSIONS_FAMILY_TOOL_NAMES],
+      tools: [...SUBSESSIONS_TOOL_NAMES, ...SUBSESSIONS_FAMILY_TOOL_NAMES, SESSION_WAIT_TOOL],
       toolDetails: [...SUBSESSIONS_TOOL_DETAILS],
       commands: [],
       enabled: subsessionsEnabled,

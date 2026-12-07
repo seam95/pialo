@@ -38,7 +38,7 @@ export const BUILTIN_PLUGINS: readonly BuiltinPluginDefinition[] = [
     origin: 'pialo',
     catalogId: 'subsessions',
     icon: 'chat-3',
-    tools: ['start_session', 'hand_off_to_session', 'dismiss_task', 'session_list', 'session_info', 'session_read', 'session_search', 'session_send', 'session_stop', 'session_archive'],
+    tools: ['start_session', 'hand_off_to_session', 'dismiss_task', 'session_list', 'session_info', 'session_read', 'session_search', 'session_send', 'session_stop', 'session_archive', 'session_wait'],
     searchKeys: [
       'settings.plugins.subsessions.newTaskPrompt.title',
       'settings.plugins.subsessions.newTaskPrompt.ask',

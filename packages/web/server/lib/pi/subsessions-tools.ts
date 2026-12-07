@@ -39,6 +39,10 @@ export const SUBSESSIONS_TOOL_DETAILS: readonly WireToolDetail[] = [
     name: DISMISS_TASK_TOOL,
     description: 'Dismiss a session proposal card that is no longer needed.',
   },
+  {
+    name: 'session_wait',
+    description: 'Schedule a wait that wakes this session without a model in the loop: a timer or a read-only check script on an interval.',
+  },
   ...FAMILY_SESSION_TOOL_DETAILS,
 ];
 

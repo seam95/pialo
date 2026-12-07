@@ -15,6 +15,7 @@ export interface SessionInterventionSources {
     dispose: (sessionId: string) => Promise<BoundedSettleResult>;
   };
   archiveSessions?: ((ids: readonly string[]) => Promise<{ failedIds: string[] }>) | undefined;
+  activeWaits?: ((sessionId: string) => number) | undefined;
 }
 
 export interface SessionInterventions {
@@ -47,6 +48,11 @@ export function createSessionInterventions(sources: SessionInterventionSources):
     },
     subagentList,
     archiveSessions: sources.archiveSessions ?? (async (ids) => ({ failedIds: [...ids] })),
-    ownWorkProbe: createOwnWorkProbe({ backgroundSnapshot, subagentList }),
+    ownWorkProbe: async (childSessionId) => {
+      const base = await createOwnWorkProbe({ backgroundSnapshot, subagentList })(childSessionId);
+      const waitCount = sources.activeWaits?.(childSessionId) ?? 0;
+      if (!base) return waitCount > 0 ? { running: [`${waitCount} active session wait(s)`], waitsOnAnswer: false } : null;
+      return waitCount > 0 ? { ...base, running: [...base.running, `${waitCount} active session wait(s)`] } : base;
+    },
   };
 }
