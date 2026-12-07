@@ -8,6 +8,7 @@
 - `shell.css`：iframe 的基础排版、滚动条、工具提示、标签、轮播、mockup 与 `.tr-*` 组件样式。
 - `standalone-host-bridge.ts`：独立导出（单文件 HTML）里代替宿主存在的最小桥；在 iframe 中什么都不做。
 - `theme.ts`：从宿主 CSS 变量读取图表调色板与动画偏好，并在 `pialo:set_globals` 或 `#pialo-viz-theme` 变化时通知订阅者。
+- `widgets/`：`@pialo/viz/widgets/*` 的源码。`flame-chart-model.ts` 负责火焰图的样本合并与耗时统计，`flame-chart.ts` 注册 `<viz-flame-chart>`；`waterfall-model.ts` 负责请求瀑布的时间标尺、阶段分段与关键路径，`waterfall.ts` 注册 `<viz-waterfall>`；`widgets/theme.ts` 是这两个微件共用的主题读取器。
 - `charts/`：`@pialo/viz/charts` 的源码。`element.ts` 拥有 `<viz-chart>` 与 `mountChart`，`specToOption.ts` 把已校验的 `SingleChartConfig` 转成 ECharts option，`themeAdapter.ts` 把 CSS 变量解析成具体颜色，`echartsRegistry.ts` 按需注册图表与组件，`echartsView.ts` 管理实例生命周期，`index.ts` 是构建入口并注册元素。
 - 构建入口、CSP、`data:` `importmap`、`MessagePort` 握手与文档装配属于 `packages/ui/src/components/chat/visualization/` 和 `packages/ui/src/lib/pi/visualize-assets.ts`；本目录只提供被装配进 `srcdoc` 的字节。
 
@@ -25,6 +26,11 @@
 - **非法图表配置在元素内降级。** `<viz-chart>` 用 `validateChartConfig` 校验输入，失败时渲染 `[role="alert"]` 并派发 `viz-error` 事件，绝不向页面抛出未捕获异常；同一份错误只派发一次，主题重绘不会重复派发。
 - **`null` 是缺口。** 折线、面积与散点的 `null` 保持为空点，`connectNulls` 固定为 `false`；零值仍然是 `0`。
 - **单图与对比图的高度来源不同。** 单图使用配置的 `height`（校验层已限制在 120 到 800），对比图的子图填满外层网格；窄屏下网格回落为单列。
+- **火焰图只在相邻样本的整个调用栈相同时合并。** 仅相同栈帧相邻并不足以合并：栈里任何一层不同都意味着调用路径变了，块必须在那一层断开。`startMs` 是累计样本时长，空栈只计入 `idleMs`，不生成块。
+- **火焰图上限固定。** 20,000 frames、20,000 samples、单栈 128 帧、总栈条目 100,000；任一超限或栈引用未知 frame 时，`<viz-flame-chart>` 在元素内显示错误并派发 `viz-error`，`ready` 为 `false`。
+- **火焰图的视图状态只通过属性触发重绘。** `.viewState` 恢复 `startMs` / `endMs` / `query` / `selectedFrameId`，用户缩放、平移、搜索或选择帧后派发 `viz-state-change`；程序化赋值不回发事件，避免宿主与元素互相触发。
+- **请求瀑布按 `startMs` 排序并共用一条时间标尺。** DNS/TLS/TTFB/Download 从 span 起点依次偏移，阶段总和不得超过 span 时长；负时长、未知父级或同 id 重复都会让整个模型被拒绝。关键路径从结束最晚的根 span 开始，每层选结束最晚且起点不早于当前 span 的子节点。
+- **微件不新增共享打包模块。** 每个 `@pialo/viz/*` 资产必须单独成文件，两个入口共享一个模块会生成 `chunk-*.js`，而 `data:` `importmap` 无法解析它；主题读取器因此按 bundle 族各存一份。
 
 ## Decisions
 
@@ -59,6 +65,18 @@ ECharts 的 Canvas 渲染器不解析 CSS 变量，SVG 渲染器也不把 `var(-
 ### Why the element normalizes typed configs through JSON
 
 `validateChartConfig` 的输入是 `WireJson`（JSON 边界），而调用方手里的 `ChartConfig` 是带可选字段的接口，TypeScript 不把接口自动视为带索引签名的 JSON 值。元素在入口处做一次 JSON 往返，把两种输入统一成校验层能接受的形状；这也顺带拒绝了循环引用等不可序列化输入。
+
+### Why widget assets are named `widgets-<name>.js` instead of living in a `widgets/` folder
+
+`GET /api/viz-assets/:version/:asset` 只接受单个文件名，文件名里不允许 `/`，否则路由无法在拼接前证明路径没有越出资产根目录。`@pialo/viz/widgets/flame-chart` 仍然以裸模块名暴露给片段，`visualize-assets.ts` 把 `/` 换成 `-` 得到 `widgets-flame-chart.js`；Vite 入口使用同名，路由白名单与构建产物保持一致。
+
+### Why the theme reader exists once per asset family
+
+Vite/Rollup 会把两个入口共同导入的模块抽成共享 chunk，而每个 `@pialo/viz/*` 资产都必须是零相对导入的单文件。把主题读取器分别放进 `theme.ts`（图表）和 `widgets/theme.ts`（微件）让两个入口都不产生 chunk；两处代码只读取同一组 CSS 变量，行为差异由各自的测试固定。
+
+### Why the flame chart merges only identical adjacent stacks
+
+火焰图的块表示“这段采样时间里调用路径没有变化”。只比较当前帧会让父帧跨过子帧切换继续延伸，画出不存在的连续区间；按整个栈比较，块边界与样本边界一致，任何一层的切换都会断开。
 
 ### Why the dev server builds the assets on demand
 

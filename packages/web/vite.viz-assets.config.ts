@@ -72,6 +72,8 @@ export default defineConfig({
         charts: path.join(uiRoot, 'viz-runtime', 'charts', 'index.ts'),
         'shell-runtime': path.join(uiRoot, 'viz-runtime', 'shell-runtime.ts'),
         'standalone-host-bridge': path.join(uiRoot, 'viz-runtime', 'standalone-host-bridge.ts'),
+        'widgets-flame-chart': path.join(uiRoot, 'viz-runtime', 'widgets', 'flame-chart.ts'),
+        'widgets-waterfall': path.join(uiRoot, 'viz-runtime', 'widgets', 'waterfall.ts'),
       },
       output: {
         format: 'es',

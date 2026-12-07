@@ -1,0 +1,150 @@
+import { afterAll, describe, expect, test } from "bun:test";
+import { Window } from "happy-dom";
+
+import { buildFlameChartModel, type FlameFrame, type FlameSample } from "./flame-chart-model";
+
+const frames: FlameFrame[] = [
+  { id: "root", name: "main" },
+  { id: "a", name: "parse" },
+  { id: "b", name: "render" },
+];
+
+const samples: FlameSample[] = [
+  { stack: ["root", "a"], durationMs: 10 },
+  { stack: ["root", "a"], durationMs: 10 },
+  { stack: ["root", "b"], durationMs: 5 },
+  { stack: [], durationMs: 30 },
+  { stack: ["root", "b"], durationMs: 5 },
+];
+
+const modelOf = (sourceFrames: FlameFrame[], sourceSamples: FlameSample[]) => {
+  const result = buildFlameChartModel(sourceFrames, sourceSamples);
+  if (!result.ok) throw new Error(result.error);
+  return result.model;
+};
+
+const win = new Window({ url: "http://localhost/" });
+Object.assign(globalThis, {
+  window: win,
+  document: win.document,
+  HTMLElement: win.HTMLElement,
+  Element: win.Element,
+  Node: win.Node,
+  Event: win.Event,
+  CustomEvent: win.CustomEvent,
+  MouseEvent: win.MouseEvent,
+  customElements: win.customElements,
+  getComputedStyle: win.getComputedStyle.bind(win),
+});
+
+const { FlameChartElement, registerFlameChart } = await import("./flame-chart");
+registerFlameChart(customElements);
+
+const create = (): InstanceType<typeof FlameChartElement> => {
+  const element = document.createElement("viz-flame-chart");
+  if (!(element instanceof FlameChartElement)) throw new Error("viz-flame-chart is not registered");
+  return element;
+};
+
+afterAll(() => {
+  win.happyDOM.close();
+});
+
+const nextTask = async (): Promise<void> => {
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+};
+
+describe("buildFlameChartModel", () => {
+  test("adjacent samples with the same stack merge into continuous blocks", () => {
+    const model = modelOf(frames, samples);
+    const rootBlocks = model.blocks.filter((block) => block.frameId === "root");
+    expect(rootBlocks.length).toBe(3);
+    expect(rootBlocks[0]).toMatchObject({ startMs: 0, endMs: 20, depth: 0, sampleStart: 0, sampleEnd: 1 });
+    expect(rootBlocks[1]).toMatchObject({ startMs: 20, endMs: 25, depth: 0 });
+  });
+
+  test("inclusive and self time are exact per frame", () => {
+    const model = modelOf(frames, samples);
+    expect(model.totals.get("root")).toMatchObject({ inclusiveMs: 30, selfMs: 0, samples: 4 });
+    expect(model.totals.get("a")).toMatchObject({ inclusiveMs: 20, selfMs: 20, samples: 2 });
+    expect(model.totals.get("b")).toMatchObject({ inclusiveMs: 10, selfMs: 10, samples: 2 });
+    expect(model.totalMs).toBe(60);
+    expect(model.idleMs).toBe(30);
+    expect(model.maxDepth).toBe(2);
+  });
+
+  test("sample order is preserved and blocks stay sorted by start", () => {
+    const model = modelOf(frames, samples);
+    const starts = model.blocks.map((block) => block.startMs);
+    expect(starts).toEqual([...starts].sort((left, right) => left - right));
+    expect(model.blocks.map((block) => block.sampleStart)).toEqual([...model.blocks.map((block) => block.sampleStart)].sort((left, right) => left - right));
+  });
+
+  test("an unknown frame id is refused with the frame id", () => {
+    const result = buildFlameChartModel(frames, [{ stack: ["root", "missing"], durationMs: 1 }]);
+    expect(result.ok).toBe(false);
+    if (result.ok) throw new Error("expected a refusal");
+    expect(result.error).toContain("missing");
+  });
+
+  test("the frame, sample, depth and stack-entry limits are enforced", () => {
+    const deep = Array.from({ length: 129 }, (_, index) => `f${index}`);
+    const deepFrames = deep.map((id) => ({ id, name: id }));
+    expect(buildFlameChartModel(deepFrames, [{ stack: deep, durationMs: 1 }]).ok).toBe(false);
+
+    const tooManySamples = Array.from({ length: 20_001 }, (_, index) => ({ stack: [], durationMs: index }));
+    expect(buildFlameChartModel(frames, tooManySamples).ok).toBe(false);
+
+    const tooManyFrames = Array.from({ length: 20_001 }, (_, index) => ({ id: `f${index}`, name: `f${index}` }));
+    expect(buildFlameChartModel(tooManyFrames, []).ok).toBe(false);
+
+    const entries = Array.from({ length: 100_001 }, (_, index) => (index % 2 === 0 ? "root" : "a"));
+    expect(buildFlameChartModel(frames, [{ stack: entries, durationMs: 1 }]).ok).toBe(false);
+  });
+});
+
+describe("<viz-flame-chart>", () => {
+  test("renders, restores view state and dispatches selection", async () => {
+    const element = create();
+    document.body.append(element);
+    element.frames = frames;
+    element.samples = samples;
+    await nextTask();
+
+    expect(element.ready).toBe(true);
+    expect(element.shadowRoot?.querySelectorAll("canvas").length).toBeGreaterThan(0);
+
+    element.viewState = { startMs: 5, endMs: 25, query: "render", selectedFrameId: "b" };
+    await nextTask();
+
+    expect(element.getAttribute("data-viz-start")).toBe("5");
+    expect(element.getAttribute("data-viz-end")).toBe("25");
+    expect(element.getAttribute("data-viz-query")).toBe("render");
+    const input = element.shadowRoot?.querySelector<HTMLInputElement>("[data-viz-query]");
+    expect(input?.value).toBe("render");
+
+    const events: string[] = [];
+    element.addEventListener("viz-state-change", (event) => { events.push(event.type); });
+    element.shadowRoot?.querySelector<HTMLButtonElement>('[data-frame-id="a"]')?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await nextTask();
+
+    expect(events).toEqual(["viz-state-change"]);
+    expect(element.getAttribute("data-viz-selected")).toBe("a");
+  });
+
+  test("an illegal stack renders an error and dispatches viz-error", async () => {
+    const element = create();
+    document.body.append(element);
+    const events: string[] = [];
+    element.addEventListener("viz-error", (event) => { events.push(event.type); });
+    element.frames = frames;
+    element.samples = [{ stack: ["missing"], durationMs: 1 }];
+    await nextTask();
+
+    expect(element.ready).toBe(false);
+    expect(events).toEqual(["viz-error"]);
+    expect(element.shadowRoot?.querySelector("[role='alert']")?.textContent ?? "").toContain("missing");
+  });
+});
