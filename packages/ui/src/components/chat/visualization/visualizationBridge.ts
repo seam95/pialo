@@ -238,7 +238,6 @@ export function awaitVisualizationPort({ frameWindow, nonce, signal }: Visualiza
       stop();
       const channel = new MessageChannel();
       frameWindow.postMessage({ type: VISUALIZATION_PORT_MESSAGE, nonce }, '*', [channel.port2]);
-      channel.port1.start();
       resolve(channel.port1);
     };
     if (signal?.aborted) {
