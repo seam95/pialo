@@ -1,0 +1,420 @@
+import { describe, expect, test } from 'bun:test';
+import { Window } from 'happy-dom';
+import { z } from 'zod';
+
+import { getDefaultTheme, themes } from '@/lib/theme/themes';
+
+import {
+  awaitVisualizationPort,
+  buildVisualizationBootstrapScript,
+  connectVisualizationPort,
+  readVisualizationPortMessage,
+  visualizationClearSelectionMessage,
+  visualizationMarksMessage,
+  visualizationPointerMessage,
+  visualizationRevealMessage,
+  visualizationThemeMessage,
+} from './visualizationBridge';
+import { buildVisualizationCsp } from './visualizationCsp';
+import { buildStandaloneExportDocument, buildVisualizationDocument } from './visualizationDocument';
+import { visualizationTheme } from './visualizationTheme';
+
+const CDN_SOURCES = [
+  'https://esm.sh',
+  'https://cdn.jsdelivr.net',
+  'https://cdnjs.cloudflare.com',
+  'https://unpkg.com',
+  'https://fonts.googleapis.com',
+  'https://fonts.gstatic.com',
+  'https://fonts.bunny.net',
+];
+
+const NONCE = 'nonce-for-the-visualization';
+
+const shell = {
+  css: '.viz-shell{display:block}',
+  runtime: 'globalThis.__pialoShellStarted = true;',
+  tailwind: 'globalThis.__pialoTailwindStarted = true;',
+  bridge: 'globalThis.pialo = Object.freeze({ standalone: true });',
+};
+
+const theme = visualizationTheme(getDefaultTheme(false), { rem: 16, text: 14, sans: 'system-ui', mono: 'monospace' });
+
+const documentInput = {
+  html: '<div class="tr-box">latency</div>',
+  title: 'Latency distribution',
+  nonce: NONCE,
+  offlineOnly: false,
+  theme,
+  shell,
+};
+
+const directiveOf = (csp: string, name: string): string => csp.split('; ').find((part) => part.startsWith(`${name} `)) ?? '';
+
+const orderOf = (document: string): number[] => [
+  'http-equiv="Content-Security-Policy"',
+  '<script type="importmap">',
+  '<style id="pialo-viz-theme">',
+  '<style id="pialo-viz-shell">',
+  '<style type="text/tailwindcss">',
+  'data-pialo-sandbox-storage',
+  'data-pialo-bootstrap',
+  'data-pialo-tailwind',
+  'data-pialo-runtime',
+].map((marker) => document.indexOf(marker));
+
+describe('visualization CSP', () => {
+  test('offline mode allows no network, no eval and only local image sources', () => {
+    const csp = buildVisualizationCsp({ offlineOnly: true });
+
+    expect(csp).not.toContain("'unsafe-eval'");
+    expect(csp).not.toContain('https://');
+    expect(directiveOf(csp, 'connect-src')).toBe('connect-src blob: data:');
+    expect(directiveOf(csp, 'img-src')).toBe('img-src blob: data:');
+    expect(directiveOf(csp, 'script-src')).toContain("'unsafe-inline'");
+    expect(directiveOf(csp, 'frame-src')).toBe("frame-src 'none'");
+    expect(directiveOf(csp, 'object-src')).toBe("object-src 'none'");
+    expect(directiveOf(csp, 'base-uri')).toBe("base-uri 'none'");
+    expect(directiveOf(csp, 'form-action')).toBe("form-action 'none'");
+  });
+
+  test('online mode allows only the seven whitelisted CDNs and never a wildcard scheme', () => {
+    const csp = buildVisualizationCsp({ offlineOnly: false });
+
+    for (const name of ['script-src', 'style-src', 'img-src', 'font-src']) {
+      const directive = directiveOf(csp, name);
+      const remote = directive.match(/https:\/\/[^\s]+/g) ?? [];
+      expect(remote).toEqual(CDN_SOURCES);
+      expect(directive.split(' ')).not.toContain('https:');
+    }
+    expect(directiveOf(csp, 'connect-src')).toBe('connect-src blob: data:');
+    expect(csp).toContain("'unsafe-eval'");
+    expect(csp).toContain('default-src \'none\'');
+  });
+});
+
+describe('visualization theme', () => {
+  test('every theme yields six opaque series colors', () => {
+    for (const candidate of themes) {
+      const payload = visualizationTheme(candidate, { rem: 16, text: 14, sans: 'system-ui', mono: 'ui-monospace' });
+      expect(payload.appearance).toBe(candidate.metadata.variant);
+      for (let index = 1; index <= 6; index += 1) {
+        expect(/^#[0-9a-f]{6}$/.test(payload.variables[`--viz-series-${index}`] ?? '')).toBe(true);
+      }
+      expect(payload.variables['--tr-series-1']).toBeTruthy();
+      expect(payload.variables['--font-sans']).toBe('system-ui');
+    }
+  });
+});
+
+describe('visualization document', () => {
+  test('the head keeps the fixed order and turns off dns prefetch', () => {
+    const document = buildVisualizationDocument(documentInput);
+    const order = orderOf(document);
+
+    expect(order.every((index) => index > 0)).toBe(true);
+    expect(order).toEqual([...order].sort((left, right) => left - right));
+    expect(document).toContain('<meta http-equiv="x-dns-prefetch-control" content="off">');
+    expect(document).toContain('<meta name="referrer" content="no-referrer">');
+    expect(document).toContain('<div class="tr-box">latency</div>');
+    expect(document).toContain(shell.runtime);
+    expect(document).toContain(shell.tailwind);
+    expect(document).toContain(shell.css);
+  });
+
+  test('the importmap maps bare specifiers to data modules', () => {
+    const modules = { '@pialo/viz/charts': 'data:text/javascript;base64,ZXhwb3J0IGNvbnN0IHggPSAxOw==' };
+    const document = buildVisualizationDocument({ ...documentInput, modules });
+    const importmap = /<script type="importmap">([\s\S]*?)<\/script>/.exec(document);
+
+    expect(importmap).not.toBeNull();
+    const parsed = JSON.parse(importmap?.[1] ?? '{}');
+    expect(parsed).toEqual({ imports: modules });
+  });
+
+  test('offline mode builds a document without remote or eval sources', () => {
+    const document = buildVisualizationDocument({ ...documentInput, offlineOnly: true });
+
+    expect(document).not.toContain('https://esm.sh');
+    expect(document).not.toContain("'unsafe-eval'");
+    expect(document).toContain('connect-src blob: data:');
+  });
+
+  test('inline script text cannot close its own tag', () => {
+    const document = buildVisualizationDocument({
+      ...documentInput,
+      shell: { ...shell, runtime: 'const closing = "</script>";' },
+    });
+    expect(document).toContain('const closing = "<\\/script>";');
+  });
+
+  test('the standalone export carries the shell, the bridge and no host handshake', () => {
+    const document = buildStandaloneExportDocument({ html: documentInput.html, title: documentInput.title, theme, shell });
+
+    expect(document.startsWith('<!doctype html>')).toBe(true);
+    expect(document).toContain('data-pialo-bridge="standalone-host-bridge"');
+    expect(document).toContain(shell.css);
+    expect(document).toContain(shell.runtime);
+    expect(document).toContain('<div class="tr-box">latency</div>');
+    expect(document).toContain(shell.bridge);
+    expect(document).not.toContain('pialo-visualization-ready');
+  });
+});
+
+interface AccessorState {
+  data: unknown;
+  source: unknown;
+  ports: readonly MessagePort[];
+}
+
+const accessorStates = new WeakMap<Window, WeakMap<object, AccessorState>>();
+const messageSchema = z.object({ type: z.string() }).catchall(z.unknown());
+type MessageEnvelope = z.output<typeof messageSchema>;
+
+const installNativeAccessors = (win: Window, trusted: boolean): void => {
+  const states = new WeakMap<object, AccessorState>();
+  accessorStates.set(win, states);
+  Object.defineProperty(win.Event.prototype, 'isTrusted', { configurable: true, get: () => trusted });
+  Object.defineProperty(win.MessageEvent.prototype, 'data', {
+    configurable: true,
+    get(this: { type: string }) { return states.get(this)?.data; },
+  });
+  Object.defineProperty(win.MessageEvent.prototype, 'source', {
+    configurable: true,
+    get(this: { type: string }) { return states.get(this)?.source; },
+  });
+  Object.defineProperty(win.MessageEvent.prototype, 'ports', {
+    configurable: true,
+    get(this: { type: string }) { return states.get(this)?.ports ?? []; },
+  });
+};
+
+const createMessage = (win: Window, state: AccessorState) => {
+  const event = new win.MessageEvent('message', { data: state.data });
+  accessorStates.get(win)?.set(event, state);
+  return event;
+};
+
+interface HarnessOptions {
+  trusted: boolean;
+  userActivation: boolean;
+}
+
+const createHarness = (options: HarnessOptions) => {
+  const win = new Window({ url: 'http://localhost/' });
+  const parent = new Window({ url: 'http://parent/' });
+  Object.defineProperty(win, 'parent', { configurable: true, get: () => parent });
+  Object.defineProperty(win, 'MessagePort', { configurable: true, value: globalThis.MessagePort });
+  installNativeAccessors(win, options.trusted);
+  if (options.userActivation) {
+    Object.defineProperty(win.navigator, 'userActivation', { configurable: true, value: { isActive: true } });
+  }
+  const script = win.document.createElement('script');
+  script.setAttribute('data-pialo-bootstrap', '');
+  win.document.head.append(script);
+  Object.defineProperty(win.document, 'currentScript', { configurable: true, value: script });
+  const source = buildVisualizationBootstrapScript({ nonce: NONCE });
+  const run = (): void => {
+    new Function('window', 'document', 'Event', 'MessageEvent', 'MessagePort', 'navigator', source)(
+      win, win.document, win.Event, win.MessageEvent, win.MessagePort, win.navigator,
+    );
+  };
+  return { win, parent, script, run };
+};
+
+type Harness = ReturnType<typeof createHarness>;
+
+const flushPorts = (): Promise<void> => new Promise<void>((resolve) => { setImmediate(resolve); });
+
+const channelWithMessages = () => {
+  const channel = new MessageChannel();
+  const messages: unknown[] = [];
+  channel.port1.addEventListener('message', (event) => { messages.push(event.data); });
+  channel.port1.start();
+  return { channel, messages };
+};
+
+const acceptPort = (harness: Harness, channel: MessageChannel): void => {
+  harness.win.dispatchEvent(createMessage(harness.win, {
+    data: { type: 'pialo-visualization-port', nonce: NONCE },
+    source: harness.parent,
+    ports: [channel.port2],
+  }));
+};
+
+const envelopeOf = (event: { data?: unknown; type: string }): MessageEnvelope | null => messageSchema.safeParse(event.data).data ?? null;
+
+const typeOf = (message: MessageEnvelope | null): string | null => message?.type ?? null;
+
+describe('visualization handshake', () => {
+  test('the bootstrap announces readiness, removes its own script and accepts a port', async () => {
+    const harness = createHarness({ trusted: true, userActivation: false });
+    const ready: Array<MessageEnvelope | null> = [];
+    harness.parent.addEventListener('message', (event) => { ready.push(envelopeOf(event)); });
+    const { channel, messages } = channelWithMessages();
+
+    harness.run();
+    expect(harness.script.parentNode).toBeNull();
+    acceptPort(harness, channel);
+    await flushPorts();
+    await harness.parent.happyDOM.waitUntilComplete();
+
+    expect(ready.map(typeOf)).toContain('pialo-visualization-ready');
+    expect(messages.map((message) => typeOf(messageSchema.safeParse(message).data ?? null)).length).toBeGreaterThan(0);
+    expect(messages.map((message) => typeOf(messageSchema.safeParse(message).data ?? null))).toContain('pialo:viz:size');
+    channel.port1.close();
+    channel.port2.close();
+  });
+
+  test('a synthetic message forged after init is refused even when the global getter lies', async () => {
+    const harness = createHarness({ trusted: false, userActivation: false });
+    const { channel, messages } = channelWithMessages();
+
+    harness.run();
+    Object.defineProperty(harness.win.Event.prototype, 'isTrusted', { configurable: true, get: () => true });
+    acceptPort(harness, channel);
+    await flushPorts();
+    await harness.win.happyDOM.waitUntilComplete();
+
+    expect(messages).toEqual([]);
+    channel.port1.close();
+    channel.port2.close();
+  });
+
+  test('a trusted click with user activation asks the host to open an allowed link', async () => {
+    const harness = createHarness({ trusted: true, userActivation: true });
+    const { channel, messages } = channelWithMessages();
+    harness.run();
+    acceptPort(harness, channel);
+    await flushPorts();
+
+    const link = harness.win.document.createElement('a');
+    link.setAttribute('href', 'https://example.com/report');
+    link.textContent = 'report';
+    harness.win.document.body.append(link);
+    link.dispatchEvent(new harness.win.MouseEvent('click', { bubbles: true, cancelable: true }));
+    await flushPorts();
+
+    const opened = messages.find((message) => typeOf(messageSchema.safeParse(message).data ?? null) === 'pialo:viz:open-link');
+    expect(messageSchema.safeParse(opened).data?.url).toBe('https://example.com/report');
+    channel.port1.close();
+    channel.port2.close();
+  });
+
+  test('a click without user activation never asks the host to open a link', async () => {
+    const harness = createHarness({ trusted: true, userActivation: false });
+    const { channel, messages } = channelWithMessages();
+    harness.run();
+    acceptPort(harness, channel);
+    await flushPorts();
+
+    const link = harness.win.document.createElement('a');
+    link.setAttribute('href', 'https://example.com/report');
+    harness.win.document.body.append(link);
+    link.dispatchEvent(new harness.win.MouseEvent('click', { bubbles: true, cancelable: true }));
+    await flushPorts();
+
+    expect(messages.map((message) => typeOf(messageSchema.safeParse(message).data ?? null))).not.toContain('pialo:viz:open-link');
+    channel.port1.close();
+    channel.port2.close();
+  });
+
+  test('the host resolves the ready handshake with a port and transfers the other end', async () => {
+    const host = new Window({ url: 'http://localhost/' });
+    const frameWindow = new Window({ url: 'http://frame/' });
+    const transferred: Array<MessageEnvelope | null> = [];
+    const globalWindow: Window = host;
+    Object.assign(globalThis, { window: globalWindow });
+    frameWindow.addEventListener('message', (event) => { transferred.push(envelopeOf(event)); });
+
+    const pending = awaitVisualizationPort({ frameWindow, nonce: NONCE });
+    host.dispatchEvent(new host.MessageEvent('message', { data: { type: 'pialo-visualization-ready', nonce: NONCE }, source: frameWindow }));
+    const port = await pending;
+    await frameWindow.happyDOM.waitUntilComplete();
+
+    expect(port).toBeInstanceOf(MessagePort);
+    const transferredPort = transferred.find((message) => typeOf(message) === 'pialo-visualization-port') ?? null;
+    expect(messageSchema.safeParse(transferredPort).data?.nonce).toBe(NONCE);
+    port.close();
+  });
+});
+
+describe('visualization port messages', () => {
+  test('outbound theme, marks, reveal, pointer and clear messages keep their wire shape', () => {
+    const anchor = { text: 'latency', prefix: '', suffix: '', start: 0 };
+    expect(visualizationThemeMessage(theme)).toEqual({ type: 'pialo:viz:theme', ...theme });
+    expect(visualizationMarksMessage([{ id: 'mark-1', anchor, focused: true }])).toEqual({
+      type: 'pialo:viz:marks',
+      marks: [{ id: 'mark-1', anchor, focused: true }],
+    });
+    expect(visualizationRevealMessage(anchor)).toEqual({ type: 'pialo:viz:reveal', anchor });
+    expect(visualizationPointerMessage(true)).toEqual({ type: 'pialo:viz:pointer', over: true });
+    expect(visualizationClearSelectionMessage()).toEqual({ type: 'pialo:viz:clear-selection' });
+  });
+
+  test('a connected port forwards parsed messages to its handlers', async () => {
+    Object.assign(globalThis, { MessageEvent });
+    const channel = new MessageChannel();
+    const seen: string[] = [];
+    const disconnect = connectVisualizationPort(channel.port1, {
+      onSize: (height) => seen.push(`size:${height}`),
+      onOpenLink: (url) => seen.push(`link:${url}`),
+      onSelection: (selection) => seen.push(`selection:${selection.text}`),
+      onSelectionEscape: () => seen.push('escape'),
+      onMarkClick: (id) => seen.push(`mark:${id}`),
+      onScroll: (direction) => seen.push(`scroll:${direction}`),
+    });
+    channel.port2.postMessage({ type: 'pialo:viz:size', height: 320 });
+    channel.port2.postMessage({ type: 'pialo:viz:scroll', direction: 'down' });
+    channel.port2.postMessage({ type: 'pialo:viz:selection', text: 'quoted', rect: { top: 0, left: 0, width: 10, height: 10 } });
+    channel.port2.postMessage({ type: 'not-a-message' });
+    await flushPorts();
+    disconnect();
+    channel.port2.close();
+    expect(seen).toEqual(['size:320', 'scroll:down', 'selection:quoted']);
+  });
+
+  const rect = { top: 12, left: 24, width: 120, height: 18 };
+  const anchor = { text: 'latency', prefix: 'p99 ', suffix: ' grew', start: 4 };
+
+  test('size, scroll and link messages parse into domain values', () => {
+    expect(readVisualizationPortMessage({ type: 'pialo:viz:size', height: 240 })).toEqual({ kind: 'size', height: 240 });
+    expect(readVisualizationPortMessage({ type: 'pialo:viz:scroll', direction: 'up' })).toEqual({ kind: 'scroll', direction: 'up' });
+    expect(readVisualizationPortMessage({ type: 'pialo:viz:scroll', direction: 'sideways' })).toBeNull();
+    expect(readVisualizationPortMessage({ type: 'pialo:viz:open-link', url: 'https://example.com/a' })).toEqual({ kind: 'open-link', url: 'https://example.com/a' });
+    expect(readVisualizationPortMessage({ type: 'pialo:viz:open-link', url: 'mailto:team@example.com' })).toEqual({ kind: 'open-link', url: 'mailto:team@example.com' });
+  });
+
+  test('invalid heights and unsafe link protocols are refused', () => {
+    for (const height of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, 20_001]) {
+      expect(readVisualizationPortMessage({ type: 'pialo:viz:size', height })).toBeNull();
+    }
+    for (const url of ['javascript:alert(1)', 'file:///etc/passwd', 'pialo-ui://app/index.html', 'data:text/html,x']) {
+      expect(readVisualizationPortMessage({ type: 'pialo:viz:open-link', url })).toBeNull();
+    }
+  });
+
+  test('selection, escape and mark clicks parse with their rects and anchors', () => {
+    expect(readVisualizationPortMessage({ type: 'pialo:viz:selection', text: 'latency', rect, anchor })).toEqual({
+      kind: 'selection', text: 'latency', rect, anchor,
+    });
+    expect(readVisualizationPortMessage({ type: 'pialo:viz:selection', text: '', rect, dismiss: true })).toEqual({
+      kind: 'selection', text: '', rect, dismiss: true,
+    });
+    expect(readVisualizationPortMessage({ type: 'pialo:viz:selection', text: 'x', rect, anchor: { text: '' } })).toEqual({
+      kind: 'selection', text: 'x', rect,
+    });
+    expect(readVisualizationPortMessage({ type: 'pialo:viz:selection-escape' })).toEqual({ kind: 'selection-escape' });
+    expect(readVisualizationPortMessage({ type: 'pialo:viz:mark-click', id: 'mark-1', rect })).toEqual({
+      kind: 'mark-click', id: 'mark-1', rect,
+    });
+  });
+
+  test('a malformed selection rect or over-long selection is refused', () => {
+    expect(readVisualizationPortMessage({ type: 'pialo:viz:selection', text: 'x', rect: { ...rect, width: -4 } })).toBeNull();
+    expect(readVisualizationPortMessage({ type: 'pialo:viz:selection', text: 'x', rect: { ...rect, top: Number.NaN } })).toBeNull();
+    expect(readVisualizationPortMessage({ type: 'pialo:viz:selection', text: 'x'.repeat(20_001), rect })).toBeNull();
+    expect(readVisualizationPortMessage({ type: 'unknown' })).toBeNull();
+    expect(readVisualizationPortMessage(null)).toBeNull();
+  });
+});

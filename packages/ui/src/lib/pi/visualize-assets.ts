@@ -1,0 +1,100 @@
+import { runtimeFetch } from '@/lib/runtime-fetch';
+import { getRuntimeKey } from '@/lib/runtime-switch';
+
+export interface VisualizationShellAssets {
+  css: string;
+  runtime: string;
+  tailwind: string;
+  bridge: string;
+}
+
+const SHELL_FILES: ReadonlyMap<keyof VisualizationShellAssets, string> = new Map([
+  ['css', 'shell.css'],
+  ['runtime', 'shell-runtime.js'],
+  ['tailwind', 'tailwind-browser.js'],
+  ['bridge', 'standalone-host-bridge.js'],
+]);
+
+const MODULE_SPECIFIER = /^@pialo\/viz\/[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/;
+const MODULE_PREFIX = '@pialo/viz/';
+
+const shellCache = new Map<string, Promise<VisualizationShellAssets>>();
+const moduleCache = new Map<string, Promise<string>>();
+
+const abortError = (): Error => new DOMException('The visualization request was aborted', 'AbortError');
+
+const untilAborted = <Value>(pending: Promise<Value>, signal: AbortSignal): Promise<Value> => {
+  if (signal.aborted) return Promise.reject(abortError());
+  return new Promise<Value>((resolve, reject) => {
+    const onAbort = (): void => reject(abortError());
+    signal.addEventListener('abort', onAbort, { once: true });
+    pending.finally(() => signal.removeEventListener('abort', onAbort)).then(resolve, reject);
+  });
+};
+
+const assetPath = (version: string, file: string): string => `/api/viz-assets/${encodeURIComponent(version)}/${file}`;
+
+const fetchText = async (path: string): Promise<string> => {
+  const response = await runtimeFetch(path);
+  if (!response.ok) throw new Error(`Failed to load ${path}: ${response.status}`);
+  return response.text();
+};
+
+const bytesToBase64 = (bytes: Uint8Array): string => {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return btoa(binary);
+};
+
+const dataUrlOf = (specifier: string, source: string): string => (
+  `data:text/javascript;base64,${bytesToBase64(new TextEncoder().encode(source))}`
+);
+
+const moduleFileName = (specifier: string): string => `${specifier.slice(MODULE_PREFIX.length).replace(/\//g, '-')}.js`;
+
+export async function loadVisualizationShellAssets(version: string, signal?: AbortSignal): Promise<VisualizationShellAssets> {
+  const cacheKey = `${getRuntimeKey()}::${version}`;
+  let pending = shellCache.get(cacheKey);
+  if (!pending) {
+    const files = [...SHELL_FILES.values()];
+    pending = Promise.all(files.map((file) => fetchText(assetPath(version, file))))
+      .then((contents) => {
+        const [css = '', runtime = '', tailwind = '', bridge = ''] = contents;
+        return { css, runtime, tailwind, bridge };
+      });
+    shellCache.set(cacheKey, pending);
+    pending.catch(() => {
+      if (shellCache.get(cacheKey) === pending) shellCache.delete(cacheKey);
+    });
+  }
+  return signal ? untilAborted(pending, signal) : pending;
+}
+
+export async function loadVisualizationModuleDataUrls(
+  version: string,
+  specifiers: readonly string[],
+  signal?: AbortSignal,
+): Promise<Record<string, string>> {
+  const urls: Record<string, string> = {};
+  if (specifiers.length === 0) return urls;
+  for (const specifier of specifiers) {
+    if (!MODULE_SPECIFIER.test(specifier)) throw new Error(`Unsupported visualization module: ${specifier}`);
+  }
+  const runtimeKey = getRuntimeKey();
+  await Promise.all(specifiers.map(async (specifier) => {
+    const cacheKey = `${runtimeKey}::${version}::${specifier}`;
+    let pending = moduleCache.get(cacheKey);
+    if (!pending) {
+      pending = fetchText(assetPath(version, moduleFileName(specifier))).then((source) => dataUrlOf(specifier, source));
+      moduleCache.set(cacheKey, pending);
+      pending.catch(() => {
+        if (moduleCache.get(cacheKey) === pending) moduleCache.delete(cacheKey);
+      });
+    }
+    urls[specifier] = signal ? await untilAborted(pending, signal) : await pending;
+  }));
+  return urls;
+}
