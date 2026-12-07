@@ -17,24 +17,28 @@ if (Object.hasOwn(globalThis, 'window') && globalThis.parent === globalThis.wind
     tagOf(value) === '[object Object]'
   );
 
-  const checkOf = (value: StandaloneJson): string | null => {
+  const checkOf = (value: StandaloneJson, seen: Set<StandaloneJson>): string | null => {
     if (value === null) return null;
     const tag = tagOf(value);
     if (tag === '[object String]' || tag === '[object Boolean]') return null;
     if (tag === '[object Number]') return Number.isFinite(value) ? null : 'The widget state cannot hold NaN or Infinity';
+    if (seen.has(value)) return 'The widget state cannot be circular';
+    seen.add(value);
     if (Array.isArray(value)) {
       for (const item of value) {
-        const problem = checkOf(item);
+        const problem = checkOf(item, seen);
         if (problem !== null) return problem;
       }
+      seen.delete(value);
       return null;
     }
     if (!isRecord(value)) return 'The widget state can only hold JSON values';
     if (value.type === 'image') return 'The widget state cannot hold an image attachment';
     for (const item of Object.values(value)) {
-      const problem = checkOf(item);
+      const problem = checkOf(item, seen);
       if (problem !== null) return problem;
     }
+    seen.delete(value);
     return null;
   };
 
@@ -43,9 +47,9 @@ if (Object.hasOwn(globalThis, 'window') && globalThis.parent === globalThis.wind
     if (!Object.hasOwn(value, 'modelContent') || !Object.hasOwn(value, 'privateContent')) {
       return 'modelContent and privateContent are required';
     }
-    const modelProblem = checkOf(value.modelContent);
+    const modelProblem = checkOf(value.modelContent, new Set());
     if (modelProblem !== null) return modelProblem;
-    const privateProblem = checkOf(value.privateContent);
+    const privateProblem = checkOf(value.privateContent, new Set());
     if (privateProblem !== null) return privateProblem;
     let text: string;
     try {
