@@ -122,6 +122,19 @@ describe('TweakPanel', () => {
     expect(panel.text()).not.toContain('Adjust styles');
   });
 
+  test('normalizes short, upper-case and alpha color values for the native picker', async () => {
+    const panel = await renderPanel({
+      groups: [group('c', true, [
+        control('c:0', 'color', '#ABC'),
+        control('c:1', 'color', '#3B82F6'),
+        control('c:2', 'color', '#AABBCCDD'),
+      ])],
+    });
+    await panel.openPanel();
+    const values = [...document.body.querySelectorAll('input[type="color"]')].map((input) => (input as HTMLInputElement).value);
+    expect(values).toEqual(['#aabbcc', '#3b82f6', '#aabbcc']);
+  });
+
   test('opens the native controls of visible groups only', async () => {
     const panel = await renderPanel();
     expect(panel.buttons().some((button) => button.getAttribute('aria-label') === 'Adjust styles')).toBe(true);
