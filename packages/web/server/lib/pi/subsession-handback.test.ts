@@ -52,6 +52,24 @@ describe('session handback transcript rendering', () => {
     expect(Buffer.byteLength(text, 'utf8')).toBeLessThanOrEqual(SESSION_READ_MAX_BYTES);
   });
 
+  test('redacts a sensitive value that straddles the 240-character tail boundary', () => {
+    const output = 'x'.repeat(225) + 'password=hunter2';
+    const messages = asTranscript([
+      {
+        role: 'toolResult',
+        toolCallId: 'call-3',
+        toolName: 'bash',
+        content: [{ type: 'text', text: output }],
+        isError: false,
+        timestamp: 7,
+        entryId: 'e7',
+      },
+    ]);
+    const text = formatSubsessionTranscriptExcerpt(messages);
+    expect(text).not.toContain('hunter2');
+    expect(text).toContain('password=[REDACTED]');
+  });
+
   test('marks errored tool results and keeps the tail within 240 characters', () => {
     const messages = asTranscript([
       {

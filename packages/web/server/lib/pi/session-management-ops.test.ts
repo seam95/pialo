@@ -45,9 +45,12 @@ interface Harness {
   stoppedSubagents: string[];
   disposedBackground: string[];
   archivedIds: string[];
-  notes: Array<{ sessionId: string; content: string }>;
+  released: string[][];
+  archiveFailedIds: string[];
+  notes: Array<{ sessionId: string; content: string; customType?: string; persistWhenIdle?: boolean }>;
   runningBackground: Map<string, number>;
   streaming: Set<string>;
+  linkOverrides?: Map<string, string> | undefined;
 }
 
 const harness = (): Harness => {
@@ -81,6 +84,8 @@ const harness = (): Harness => {
     stoppedSubagents: [],
     disposedBackground: [],
     archivedIds: [],
+    released: [],
+    archiveFailedIds: [],
     notes: [],
     runningBackground: new Map(),
     streaming: new Set<string>(),
@@ -109,7 +114,7 @@ const harness = (): Harness => {
     steerSession: async (sessionId, text) => {
       state.steered.push({ sessionId, text });
     },
-    parentOf: async (sessionId) => parents.get(sessionId),
+    parentOf: async (sessionId) => state.linkOverrides?.get(sessionId) ?? parents.get(sessionId),
     ownershipOf: (sessionId) => ownership.get(sessionId),
     abortSession: async (sessionId) => {
       state.aborted.push(sessionId);
@@ -131,10 +136,16 @@ const harness = (): Harness => {
     },
     archiveSessions: async (ids) => {
       state.archivedIds.push(...ids);
-      return { failedIds: [] };
+      return { failedIds: state.archiveFailedIds.filter((id) => ids.includes(id)) };
     },
-    writeSessionNote: async (sessionId, content) => {
-      state.notes.push({ sessionId, content });
+    releaseTrackedSessions: async (ids) => {
+      state.released.push([...ids]);
+    },
+    writeSessionNote: async (sessionId, content, options) => {
+      const note: Harness['notes'][number] = { sessionId, content };
+      if (options?.customType !== undefined) note.customType = options.customType;
+      if (options?.persistWhenIdle === true) note.persistWhenIdle = true;
+      state.notes.push(note);
     },
     buildFamilySnapshot: async () => null,
     isAutomatedTurn: () => false,
@@ -188,6 +199,30 @@ describe('session management interventions', () => {
     await expect(harness().ops.stopSession('root-1', targetOf('collab-child'))).rejects.toBeInstanceOf(PiHostError);
     await expect(harness().ops.stopSession('sibling-root', targetOf('managed-child'))).rejects.toBeInstanceOf(PiHostError);
     await expect(harness().ops.stopSession('managed-child', targetOf('root-1', 'idle'))).rejects.toBeInstanceOf(PiHostError);
+  });
+
+  test('stop notes persist while idle, carry a dedicated type, and the cascade survives lineage cycles', async () => {
+    const h = harness();
+    const report = await h.ops.stopSession('root-1', targetOf('managed-child'), { reason: 'stuck' });
+    expect(h.notes.every((note) => note.customType === 'session-stopped' && note.persistWhenIdle === true)).toBe(true);
+    expect(report).toContain('1 descendant');
+
+    const cyclic = harness();
+    cyclic.linkOverrides = new Map([['managed-grand', 'managed-child']]);
+    const cycleReport = await cyclic.ops.stopSession('root-1', targetOf('managed-child'));
+    expect(cyclic.aborted).toEqual(['managed-grand', 'managed-child']);
+    expect(cycleReport).toContain('1 descendant');
+  });
+
+  test('archive releases only successfully archived sessions and reports failures', async () => {
+    const h = harness();
+    h.archiveFailedIds = ['managed-grand'];
+    await expect(h.ops.archiveSession('root-1', targetOf('managed-child', 'idle'))).rejects.toBeInstanceOf(PiHostError);
+    expect(h.released).toEqual([]);
+
+    const ok = harness();
+    await ok.ops.archiveSession('root-1', targetOf('managed-child', 'idle'));
+    expect(ok.released).toEqual([['managed-grand', 'managed-child']]);
   });
 
   test('session_archive archives idle managed descendants and rejects busy or non-managed targets', async () => {

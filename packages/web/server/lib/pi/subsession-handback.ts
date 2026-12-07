@@ -72,7 +72,7 @@ const TOOL_RESULT_TAIL_CHARS = 240;
 function toolResultLine(message: Extract<TranscriptMessage, { role: 'toolResult' }>): string {
   const output = contentText(message.content);
   const lineCount = output.length === 0 ? 0 : output.split('\n').length;
-  const tail = sanitizeSensitiveText(output.slice(-TOOL_RESULT_TAIL_CHARS));
+  const tail = sanitizeSensitiveText(output).slice(-TOOL_RESULT_TAIL_CHARS);
   const status = message.isError === true ? 'error' : 'ok';
   return `toolResult (${message.toolName}): ${status} (${lineCount} lines) tail: ${tail}`;
 }

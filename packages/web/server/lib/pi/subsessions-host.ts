@@ -113,6 +113,7 @@ export interface SubsessionsDependencies {
   }>;
   searchSessions?: ((input: SessionSearchOptions) => Promise<SessionSearchResult>) | undefined;
   isToolSearchEnabled?: (() => boolean) | undefined;
+  isSubsessionWaitsEnabled?: (() => Promise<boolean>) | undefined;
   sendToSession: (sessionId: string, text: string, turnOrigin: 'user' | 'agent') => Promise<void>;
   steerSession?: ((sessionId: string, text: string, turnOrigin: 'user' | 'agent') => Promise<void>) | undefined;
   abortSession?: ((sessionId: string) => Promise<void>) | undefined;
@@ -736,13 +737,10 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
     disposeBackground: dependencies.disposeBackground,
     cancelSessionWaits: dependencies.cancelSessionWaits,
     subagentList: dependencies.subagentList,
-    archiveSessions: dependencies.archiveSessions === undefined
-      ? undefined
-      : async (ids) => {
-        const result = await dependencies.archiveSessions?.(ids);
-        for (const sessionId of ids) await dispatch.releaseAndRemoveChild(sessionId);
-        return result ?? { failedIds: [] };
-      },
+    archiveSessions: dependencies.archiveSessions,
+    releaseTrackedSessions: async (ids) => {
+      for (const sessionId of ids) await dispatch.releaseAndRemoveChild(sessionId);
+    },
     writeSessionNote: dependencies.sendHostNote,
     searchSessions: dependencies.searchSessions,
     readSessionMetadata: dependencies.readSessionMetadata,

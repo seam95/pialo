@@ -384,7 +384,7 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
     if (existing) {
       existing.parentDirectory = input.parentDirectory;
       existing.childDirectory = input.childDirectory;
-      existing.ownership = input.ownership;
+      if (input.ownership === 'managed') existing.ownership = 'managed';
       existing.wakeWhenDone = input.wakeWhenDone;
       existing.updatedAt = now();
       return existing;
