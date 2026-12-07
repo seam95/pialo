@@ -536,7 +536,6 @@ describe('updateDesktopSettings', () => {
         favoriteModels: [{ providerID: 'anthropic', modelID: 'claude-sonnet-4' }],
         toolJsonViewMode: 'raw',
         followUpBehavior: 'steer',
-        draftStarters: [{ type: 'command', name: 'runtime-a' }],
       },
       source: 'web',
     }));
@@ -546,7 +545,6 @@ describe('updateDesktopSettings', () => {
     expect(useUIStore.getState().terminalShell).toBe('fish');
     expect(useUIStore.getState().favoriteModels).toHaveLength(1);
     expect(useUIStore.getState().toolJsonViewMode).toBe('raw');
-    expect(useUIStore.getState().globalDraftStarters).toEqual([{ type: 'command', name: 'runtime-a' }]);
     expect(useMessageQueueStore.getState().followUpBehavior).toBe('steer');
 
     switchRuntimeEndpoint({ apiBaseUrl: 'https://preferences-b.example', runtimeKey: 'preferences-b' });
@@ -562,7 +560,6 @@ describe('updateDesktopSettings', () => {
     expect(useUIStore.getState().terminalShell).toBe('fish');
     expect(useUIStore.getState().favoriteModels).toHaveLength(1);
     expect(useUIStore.getState().toolJsonViewMode).toBe('raw');
-    expect(useUIStore.getState().globalDraftStarters).toEqual([{ type: 'command', name: 'runtime-a' }]);
     expect(useMessageQueueStore.getState().followUpBehavior).toBe('steer');
   });
 

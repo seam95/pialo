@@ -18,17 +18,11 @@ export interface ProjectAction {
   runIn?: 'parent';
 }
 
-export interface DraftStarter {
-  type: 'command' | 'skill';
-  name: string;
-}
-
 export interface SharedProjectConfig {
   setupWorktree: string[];
   setupWorktreeWait: boolean | null;
   teardownWorktree: string[];
   projectActions: ProjectAction[];
-  draftStarters: DraftStarter[];
 }
 
 export interface PersonalProjectSetup extends SharedProjectConfig {
@@ -51,7 +45,6 @@ export interface StoredProjectSetupPatch {
   createWorktreeCommand?: string | undefined;
   projectActions?: ProjectAction[];
   projectActionsPrimaryId?: string | undefined;
-  draftStarters?: DraftStarter[];
   hiddenSharedActionIds?: string[];
   setupWorktreeMode?: 'append' | 'replace';
   sharedTrust?: { hash: string; trustedAt: number } | undefined;

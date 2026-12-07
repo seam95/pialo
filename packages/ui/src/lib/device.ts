@@ -321,27 +321,6 @@ export function useTabletStandalonePwaRuntime(): boolean {
   return value;
 }
 
-export type Orientation = 'portrait' | 'landscape';
-
-const getOrientation = (): Orientation => {
-  if (typeof window === 'undefined') return 'portrait';
-  return window.matchMedia?.('(orientation: landscape)')?.matches ? 'landscape' : 'portrait';
-};
-
-export function useOrientation(): Orientation {
-  const [orientation, setOrientation] = React.useState<Orientation>(getOrientation);
-
-  React.useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-    const query = window.matchMedia('(orientation: landscape)');
-    const update = () => setOrientation(query.matches ? 'landscape' : 'portrait');
-    update();
-    return attachMediaQueryListener(query, update);
-  }, []);
-
-  return orientation;
-}
-
 const WORKSPACE_PANEL_MIN_WIDTH_PX = 1000;
 
 const ONE_PANEL_MIN_WIDTH_PX = 900;

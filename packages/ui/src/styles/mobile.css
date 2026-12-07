@@ -856,24 +856,6 @@
   opacity: 0;
 }
 
-/* Draft starter chips leave when the full composer takes over — with the
-   composer expanded (and hence the keyboard up) there is only room for the
-   draft title. tr-composer-expanded is set in the SAME frame as the pill swap
-   (see useMobileComposerShell), so the chips leave together with the morph;
-   the keyboard classes remain as fallbacks for keyboard-up states that do not
-   go through the pill (and for mobile browsers). Instant show/hide (no squish
-   animation); the title's own keyboard compensation (.tr-draft-center below)
-   carries the smooth motion.
-
-   A tablet has room to keep them: `tr-keep-draft-starters` is set by the shell
-   (portrait, or any orientation with a hardware keyboard — see MobileApp) and
-   opts the whole draft screen out of the hiding below. */
-:root:not(.tr-keep-draft-starters).tr-composer-expanded .tr-draft-starters,
-:root:not(.tr-keep-draft-starters).tr-capacitor-app.tr-keyboard-open .tr-draft-starters,
-:root:not(.tr-keep-draft-starters).tr-browser-keyboard-open .tr-draft-starters {
-  display: none;
-}
-
 /* The draft title (.tr-draft-center) is vertically centered, so it has no
    scroll-pinning to compensate the keyboard like the chat does. It rides the
    keyboard choreography with an INLINE transform of half the keyboard shift

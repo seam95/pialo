@@ -15,7 +15,6 @@ export const createPreferenceActions: UIStoreSlice<
   | 'setAutoDeleteAfterDays'
   | 'setAutoDeleteLastRunAt'
   | 'setMessageLimit'
-  | 'setGlobalDraftStarters'
   | 'setDiffLayoutPreference'
   | 'setDiffLayoutForAllFiles'
   | 'setDiffFileLayout'
@@ -95,10 +94,6 @@ export const createPreferenceActions: UIStoreSlice<
   setMessageLimit: (value) => {
     const clamped = Math.max(10, Math.min(500, Math.round(value)));
     set({ messageLimit: clamped });
-  },
-
-  setGlobalDraftStarters: (refs) => {
-    set({ globalDraftStarters: refs });
   },
 
   setDiffLayoutPreference: (mode) => {

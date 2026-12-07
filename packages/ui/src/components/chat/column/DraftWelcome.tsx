@@ -1,7 +1,5 @@
 import React from 'react';
 import { DraftProjectName } from '@/components/chat/DraftProjectName';
-import { DraftPresetChips } from '../DraftPresetChips';
-import { useInputStore } from '@/sync/input-store';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { useProjectsStore } from '@/stores/useProjectsStore';
 import { cn, formatDirectoryName } from '@/lib/utils';
@@ -47,10 +45,6 @@ export const DraftWelcome: React.FC<{ exiting?: boolean }> = ({ exiting = false 
             <h1 className="typography-greeting text-balance text-[1.875rem] text-foreground">
                 {renderDraftTitle(draftHeading, projectLabel)}
             </h1>
-            <DraftPresetChips
-                onSubmit={(starter) => useInputStore.getState().requestPresetSubmit(starter.submitText, starter.ref.type)}
-                className="tr-draft-starters mt-8 max-w-md"
-            />
         </div>
     );
 };

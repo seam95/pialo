@@ -2,7 +2,7 @@ import { isRecord } from '../shared/guards.js';
 import crypto from 'node:crypto';
 import { z } from 'zod';
 import type { JsonObject, JsonValue } from '../shared/json-values.js';
-import type { ActionPlatform, DraftStarter, PersonalProjectSetup, ProjectAction, SharedProjectConfig, SharedProjectDocument, SharedProjectRead, StoredProjectSetupPatch } from './contracts.js';
+import type { ActionPlatform, PersonalProjectSetup, ProjectAction, SharedProjectConfig, SharedProjectDocument, SharedProjectRead, StoredProjectSetupPatch } from './contracts.js';
 
 const isObjectRecord = (value: unknown): value is SharedProjectDocument => isRecord(value);
 const isInputArray = (value: unknown): value is unknown[] => Array.isArray(value);
@@ -78,23 +78,6 @@ export const sanitizeProjectActions = z.unknown().transform((value): ProjectActi
   return actions;
 }).parse;
 
-export const sanitizeDraftStarters = z.unknown().transform((value): DraftStarter[] => {
-  if (!isInputArray(value)) return [];
-  const starters: DraftStarter[] = [];
-  const seen = new Set();
-  for (const entry of value) {
-    if (!isObjectRecord(entry)) continue;
-    const type = entry.type === 'command' || entry.type === 'skill' ? entry.type : null;
-    const name = trimmedString(entry.name);
-    if (!type || !name) continue;
-    const key = `${type}:${name}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    starters.push({ type, name });
-  }
-  return starters;
-}).parse;
-
 const sanitizeIdList = z.unknown().transform((value): string[] => {
   if (!isInputArray(value)) return [];
   const ids: string[] = [];
@@ -117,7 +100,6 @@ export const projectSetupViewOf = z.unknown().transform((raw): PersonalProjectSe
     createWorktreeCommand: sanitizeCreateWorktreeCommand(document.createWorktreeCommand),
     projectActions,
     projectActionsPrimaryId: primaryRaw && projectActions.some((action) => action.id === primaryRaw) ? primaryRaw : null,
-    draftStarters: sanitizeDraftStarters(document.draftStarters),
     hiddenSharedActionIds: sanitizeIdList(document.hiddenSharedActionIds),
     sharedTrust: sharedTrustOf(document.sharedTrust),
   };
@@ -160,10 +142,6 @@ export const projectSetupPatchToStored = z.unknown().transform((patch): StoredPr
     if (primary !== null && !isText(primary)) throw new Error('projectActionsPrimaryId must be a string or null');
     stored.projectActionsPrimaryId = trimmedString(primary) || undefined;
   }
-  if ('draftStarters' in patch) {
-    if (!Array.isArray(patch.draftStarters)) throw new Error('draftStarters must be an array');
-    stored.draftStarters = sanitizeDraftStarters(patch.draftStarters);
-  }
   if ('hiddenSharedActionIds' in patch) {
     if (!Array.isArray(patch.hiddenSharedActionIds)) throw new Error('hiddenSharedActionIds must be an array');
     stored.hiddenSharedActionIds = sanitizeIdList(patch.hiddenSharedActionIds);
@@ -187,7 +165,7 @@ export const projectSetupPatchToStored = z.unknown().transform((patch): StoredPr
 
 export const SHARED_CONFIG_RELATIVE_PATH = '.pialo/project.json';
 const SHARED_CONFIG_VERSION = 1;
-export const SHARED_SETUP_KEYS = Object.freeze(['version', 'setupWorktree', 'setupWorktreeWait', 'teardownWorktree', 'projectActions', 'draftStarters']);
+export const SHARED_SETUP_KEYS = Object.freeze(['version', 'setupWorktree', 'setupWorktreeWait', 'teardownWorktree', 'projectActions']);
 const SHARED_SETUP_KEY_SET = new Set(SHARED_SETUP_KEYS);
 
 const foreignSharedEntriesOf = (document: SharedProjectDocument) => (
@@ -203,7 +181,6 @@ const EMPTY_SHARED: Readonly<SharedProjectConfig> = Object.freeze({
   setupWorktreeWait: null,
   teardownWorktree: [],
   projectActions: [],
-  draftStarters: [],
 });
 
 const isJsonObject = (value: JsonValue): value is JsonObject => isObjectRecord(value);
@@ -223,7 +200,6 @@ export const parseSharedProjectConfig = (raw: string): Exclude<SharedProjectRead
   if ('setupWorktreeWait' in parsed && !isBoolean(parsed.setupWorktreeWait)) return invalid('setupWorktreeWait must be a boolean');
   if ('teardownWorktree' in parsed && !Array.isArray(parsed.teardownWorktree)) return invalid('teardownWorktree must be an array');
   if ('projectActions' in parsed && !Array.isArray(parsed.projectActions)) return invalid('projectActions must be an array');
-  if ('draftStarters' in parsed && !Array.isArray(parsed.draftStarters)) return invalid('draftStarters must be an array');
   return {
     status: 'ok',
     document: parsed,
@@ -232,12 +208,11 @@ export const parseSharedProjectConfig = (raw: string): Exclude<SharedProjectRead
       setupWorktreeWait: isBoolean(parsed.setupWorktreeWait) ? parsed.setupWorktreeWait : null,
       teardownWorktree: sanitizeSetupCommands(parsed.teardownWorktree),
       projectActions: sanitizeProjectActions(parsed.projectActions),
-      draftStarters: sanitizeDraftStarters(parsed.draftStarters),
     },
   };
 };
 
-const withSource = <Entry extends ProjectAction | DraftStarter>(entries: Entry[], source: 'shared' | 'personal') => entries.map((entry) => ({ ...entry, source }));
+const withSource = (entries: ProjectAction[], source: 'shared' | 'personal') => entries.map((entry) => ({ ...entry, source }));
 
 export const sharedTrustHashOf = (shared: SharedProjectConfig) => {
   const commands = shared.setupWorktree;
@@ -262,8 +237,6 @@ export const mergeProjectSetup = (personal: PersonalProjectSetup, sharedRead: Sh
   const hidden = new Set(personal.hiddenSharedActionIds);
   const personalIds = new Set(personal.projectActions.map((action) => action.id));
   const sharedActions = shared.projectActions.filter((action) => !hidden.has(action.id) && !personalIds.has(action.id));
-  const starterKeys = new Set(shared.draftStarters.map((starter) => `${starter.type}:${starter.name}`));
-  const personalStarters = personal.draftStarters.filter((starter) => !starterKeys.has(`${starter.type}:${starter.name}`));
   const trustHash = sharedTrustHashOf(shared);
   return {
     trust: { hash: trustHash, trusted: trustHash === null || personal.sharedTrust?.hash === trustHash },
@@ -276,7 +249,6 @@ export const mergeProjectSetup = (personal: PersonalProjectSetup, sharedRead: Sh
     teardownWorktree: [...shared.teardownWorktree, ...personal.teardownWorktree],
     projectActions: [...withSource(sharedActions, 'shared'), ...withSource(personal.projectActions, 'personal')],
     projectActionsPrimaryId: personal.projectActionsPrimaryId,
-    draftStarters: [...withSource(shared.draftStarters, 'shared'), ...withSource(personalStarters, 'personal')],
     shared: sharedBlockOf(sharedRead, shared),
     personal,
   };
@@ -299,7 +271,6 @@ export const isSharedProjectConfigEmpty = (config: SharedProjectConfig, document
   && config.setupWorktreeWait === null
   && config.teardownWorktree.length === 0
   && config.projectActions.length === 0
-  && config.draftStarters.length === 0
   && foreignSharedEntriesOf(document).length === 0
 );
 
@@ -309,7 +280,6 @@ export const serializeSharedProjectConfig = (config: SharedProjectConfig, docume
   if (config.setupWorktreeWait !== null) output.setupWorktreeWait = config.setupWorktreeWait;
   if (config.teardownWorktree.length > 0) output.teardownWorktree = config.teardownWorktree;
   if (config.projectActions.length > 0) output.projectActions = sanitizeProjectActions(config.projectActions).map(withoutEmptyIcon);
-  if (config.draftStarters.length > 0) output.draftStarters = config.draftStarters;
   for (const [key, value] of foreignSharedEntriesOf(document)) defineOwnEntry(output, key, value);
   return `${JSON.stringify(output, null, 2)}\n`;
 };
@@ -337,10 +307,6 @@ export const applySharedProjectSetupPatch = (current: SharedProjectConfig, patch
   if ('projectActions' in patch) {
     if (!Array.isArray(patch.projectActions)) throw new Error('projectActions must be an array');
     next.projectActions = sanitizeProjectActions(patch.projectActions);
-  }
-  if ('draftStarters' in patch) {
-    if (!Array.isArray(patch.draftStarters)) throw new Error('draftStarters must be an array');
-    next.draftStarters = sanitizeDraftStarters(patch.draftStarters);
   }
   return next;
 };

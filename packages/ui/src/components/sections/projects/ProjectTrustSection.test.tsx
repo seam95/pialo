@@ -28,7 +28,6 @@ const setupOf = (overrides: { hash?: string | null; trusted?: boolean } = {}): P
   teardownWorktree: [],
   projectActions: [],
   projectActionsPrimaryId: null,
-  draftStarters: [],
   shared: {
     status: overrides.hash ? 'ok' : 'missing',
     path: '.pialo/project.json',
@@ -36,7 +35,6 @@ const setupOf = (overrides: { hash?: string | null; trusted?: boolean } = {}): P
     setupWorktreeWait: null,
     teardownWorktree: [],
     projectActions: [],
-    draftStarters: [],
   },
   personal: {
     setupWorktree: [],
@@ -46,7 +44,6 @@ const setupOf = (overrides: { hash?: string | null; trusted?: boolean } = {}): P
     createWorktreeCommand: '',
     projectActions: [],
     projectActionsPrimaryId: null,
-    draftStarters: [],
     hiddenSharedActionIds: [],
     sharedTrust: null,
   },

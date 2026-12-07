@@ -19,7 +19,6 @@ const setup: ProjectSetup = {
   teardownWorktree: [],
   projectActions: [],
   projectActionsPrimaryId: null,
-  draftStarters: [],
   shared: {
     status: 'ok',
     path: '.pialo/project.json',
@@ -27,7 +26,6 @@ const setup: ProjectSetup = {
     setupWorktreeWait: null,
     teardownWorktree: [],
     projectActions: [],
-    draftStarters: [],
   },
   personal: {
     setupWorktree: [],
@@ -37,7 +35,6 @@ const setup: ProjectSetup = {
     createWorktreeCommand: '',
     projectActions: [],
     projectActionsPrimaryId: null,
-    draftStarters: [],
     hiddenSharedActionIds: [],
     sharedTrust: null,
   },

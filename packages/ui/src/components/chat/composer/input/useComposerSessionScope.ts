@@ -179,8 +179,6 @@ export function useComposerSessionScope({
 
     const pendingBtwComposerRequest = useInputStore((s) => s.pendingBtwComposerRequest);
 
-    const pendingPresetSubmit = useInputStore((s) => s.pendingPresetSubmit);
-
     const pendingDraftSubmit = useInputStore((s) => s.pendingDraftSubmit);
 
     const setPendingInputText = useInputStore((s) => s.setPendingInputText);
@@ -223,7 +221,7 @@ export function useComposerSessionScope({
         btwSessionId, isBtwPanelVisible, draftCaretModeRef, immediateBtwSubmitRef, pendingBtwComposerRequest,
         consumePendingBtwComposerRequest, btwDirectory, btwPanel, sendHeldByMissingFolderRef,
         consumePendingSyntheticParts, projectActionsRef, clearAttachedFiles, sendHeldByMissingFolder,
-        setReviewDialogOpen, isPromotedBtwSession, sessionFolder, pendingPresetSubmit, pendingDraftSubmit,
+        setReviewDialogOpen, isPromotedBtwSession, sessionFolder, pendingDraftSubmit,
         clearAbortPrompt, abortCurrentOperation, addAttachedFile, setPendingInputText,
         setNewSessionDraftTarget,
         hasPendingForm, currentManagementSessionId, draftPermissionMode,

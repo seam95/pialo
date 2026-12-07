@@ -15,7 +15,6 @@ const setupOf = (): ProjectSetup => ({
   teardownWorktree: [],
   projectActions: [],
   projectActionsPrimaryId: null,
-  draftStarters: [],
   shared: {
     status: 'missing',
     path: '.pialo/project.json',
@@ -23,7 +22,6 @@ const setupOf = (): ProjectSetup => ({
     setupWorktreeWait: null,
     teardownWorktree: [],
     projectActions: [],
-    draftStarters: [],
   },
   personal: {
     setupWorktree: [],
@@ -33,7 +31,6 @@ const setupOf = (): ProjectSetup => ({
     createWorktreeCommand: '',
     projectActions: [],
     projectActionsPrimaryId: null,
-    draftStarters: [],
     hiddenSharedActionIds: [],
     sharedTrust: null,
   },

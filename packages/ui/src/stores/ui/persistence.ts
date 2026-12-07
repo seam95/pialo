@@ -257,7 +257,6 @@ export const uiStorePersistOptions = {
     messageLimit: state.messageLimit,
     fontSize: state.fontSize,
     uiFontSize: state.uiFontSize,
-    globalDraftStarters: state.globalDraftStarters,
     codeFontSize: state.codeFontSize,
     terminalShell: state.terminalShell,
     terminalLoginShells: state.terminalLoginShells,

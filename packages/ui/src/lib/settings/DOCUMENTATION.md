@@ -73,10 +73,6 @@ Method syntax keeps `SettingsFieldSpec<T>` assignable to `SettingsFieldSpec<unkn
 
 `useConfigStore` imports the shared write path, so a direct import here would be a load-order cycle. The store registers itself on `window.__zustand_config_store__`, which is absent outside a browser.
 
-### Why the draft starter row ships empty
-
-The row holds the user's own pinned commands and skills. Built-in starters were removed because keeping a removal durable needed a migration marker per starter, and the settings write now stores the list exactly as the user edited it.
-
 ### Why `getSettingsNavIcon` lives in `metadata.ts`
 
 Light consumers such as the command palette can render settings entries without statically importing the whole settings surface into the eager startup graph.

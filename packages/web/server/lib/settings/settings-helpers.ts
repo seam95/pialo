@@ -209,7 +209,6 @@ type BooleanSettingsKey =
   | 'desktopLinuxNativeFrame'
   | 'sidebarKeepWorkInPlace' | 'sidebarShowChatsSection' | 'sidebarShowWorkSection'
   | 'sidebarShowPinnedSection' | 'sidebarDetailedZoneRows' | 'sidebarWorktreeNameByBranch'
-  | 'draftStartersVisible'
   | 'showReasoningTraces' | 'streamingAutoFollowEnabled' | 'expandReasoningWhileStreaming'
   | 'copyMessagesAsPlainText' | 'autoSaveEnabled' | 'fileEditorWrapLines'
   | 'openLinksInBrowserPanel' | 'agentBrowserSharesLogins'
@@ -286,7 +285,6 @@ export type SanitizedSettings = Partial<Record<BooleanSettingsKey, boolean>>
     projects?: NonNullable<ReturnType<Normalization['sanitizeProjects']>>;
     sidebarSections?: SidebarSection[];
     sidebarPinLists?: { id: string; name: string }[];
-    draftStarters?: { type: 'command' | 'skill'; name: string }[];
     largeTextPasteBehavior?: 'ask' | 'attach' | 'inline' | 'inline-double-paste';
     fileEditorKeymap?: 'default' | 'vim';
     sessionGoalChecker?: 'classifier' | 'small-model';
@@ -650,25 +648,6 @@ export const createSettingsHelpers = (dependencies: SettingsHelpersDependencies)
           .filter((entry) => isString(entry) && entry.length > 0)
       );
     }
-    if (Array.isArray(candidate.draftStarters)) {
-      const seenStarters = new Set();
-      const starters: { type: 'command' | 'skill'; name: string }[] = [];
-      for (const entry of candidate.draftStarters) {
-        if (!hasSettingsFields(entry)) continue;
-        const type = entry.type === 'command' || entry.type === 'skill' ? entry.type : null;
-        const name = isString(entry.name) ? entry.name.trim() : '';
-        if (!type || !name) continue;
-        const key = `${type}:${name}`;
-        if (seenStarters.has(key)) continue;
-        seenStarters.add(key);
-        starters.push({ type, name });
-      }
-      result.draftStarters = starters;
-    }
-    if (isBoolean(candidate.draftStartersVisible)) {
-      result.draftStartersVisible = candidate.draftStartersVisible;
-    }
-
     if (isString(candidate.uiFont) && candidate.uiFont.length > 0) {
       result.uiFont = candidate.uiFont;
     }

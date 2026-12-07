@@ -164,19 +164,6 @@ Pi host access.
   minimum visible height during transient keyboard geometry.
 - Snippet creation always opens its dialog before writing. An unmatched token
   such as `#42` cannot save a snippet through an accidental Enter.
-- Starter fit sums fractional rendered widths without rounding individual chips.
-  Its available width comes from the container independently of visible chips,
-  and changes in fonts or column width trigger remeasurement.
-- Hidden starter chips stay mounted for measurement but cannot be drag sources
-  or targets because their boxes overlap the visible row. Drag translation
-  preserves item size, groups share a context for the mobile trash target, and
-  droppable measurement includes the target mounted at drag start.
-- Shared project starters stay first and leave only through the repository file;
-  personal edits write only personal starters. Sharing writes the repository
-  copy before removing the personal copy, and removal markers keep built-ins
-  from reappearing during bootstrap.
-- Starter-management buttons stop Enter and Space propagation while preserving
-  native activation, so managing a starter cannot run its enclosing row.
 - Draft headings remain shared for one visit to the new-session screen, including
   changes of draft ID. Their index is reactive state, and project-name
   substitution treats replacement metacharacters literally.

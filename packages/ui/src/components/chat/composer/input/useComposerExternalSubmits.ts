@@ -1,7 +1,6 @@
 import type { useComposerSubmission } from './useComposerSubmission';
 import type { useComposerSessionScope } from './useComposerSessionScope';
 import type { useComposerSendAvailability } from './useComposerSendAvailability';
-import type { useComposerSendActions } from './useComposerSendActions';
 import type { useComposerSelection } from './useComposerSelection';
 import type { useComposerDraftText } from './useComposerDraftText';
 import type { useComposerColumn } from './useComposerColumn';
@@ -16,25 +15,23 @@ type Dependencies = {
     column: Pick<ReturnType<typeof useComposerColumn>, 'columnPinned'>;
     sendHandlers: Pick<ComposerSendHandlers, 'handleSubmitRef'>;
     sendAvailability: Pick<ReturnType<typeof useComposerSendAvailability>, 'getCurrentInputSnapshot'>;
-    sessionScope: Pick<ReturnType<typeof useComposerSessionScope>, 'immediateBtwSubmitRef' | 'isBtwActive' | 'chatDraftIdentity' | 'pendingPresetSubmit' | 'newSessionDraftOpen' | 'newSessionDraft' | 'pendingDraftSubmit'>;
+    sessionScope: Pick<ReturnType<typeof useComposerSessionScope>, 'immediateBtwSubmitRef' | 'isBtwActive' | 'chatDraftIdentity' | 'newSessionDraftOpen' | 'newSessionDraft' | 'pendingDraftSubmit'>;
     submission: Pick<ReturnType<typeof useComposerSubmission>, 'handleSubmit'>;
-    sendActions: Pick<ReturnType<typeof useComposerSendActions>, 'submitPresetPrompt'>;
     selection: Pick<ReturnType<typeof useComposerSelection>, 'configCatalogLoaded' | 'currentProviderId' | 'currentModelId' | 'mailboxTarget'>;
 };
 
 export function useComposerExternalSubmits({
-    draftText, column, sendHandlers, sendAvailability, sessionScope, submission, sendActions, selection,
+    draftText, column, sendHandlers, sendAvailability, sessionScope, submission, selection,
 }: Dependencies) {
     const { setMessage, composerText } = draftText;
     const { columnPinned } = column;
     const { handleSubmitRef } = sendHandlers;
     const { getCurrentInputSnapshot } = sendAvailability;
     const {
-        immediateBtwSubmitRef, isBtwActive, chatDraftIdentity, pendingPresetSubmit, newSessionDraftOpen,
+        immediateBtwSubmitRef, isBtwActive, chatDraftIdentity, newSessionDraftOpen,
         newSessionDraft, pendingDraftSubmit,
     } = sessionScope;
     const { handleSubmit } = submission;
-    const { submitPresetPrompt } = sendActions;
     const { configCatalogLoaded, currentProviderId, currentModelId, mailboxTarget } = selection;
 
     React.useEffect(() => {
@@ -47,12 +44,6 @@ export function useComposerExternalSubmits({
         immediateBtwSubmitRef.current = null;
         void handleSubmit({ presetText: pending.text });
     });
-
-    React.useEffect(() => {
-        if (pendingPresetSubmit == null || columnPinned) return;
-        const text = useInputStore.getState().consumePendingPresetSubmit();
-        if (text) submitPresetPrompt(text.text, text.type);
-    }, [columnPinned, pendingPresetSubmit, submitPresetPrompt]);
 
     const draftSubmitDraftId = newSessionDraftOpen ? newSessionDraft.draftId : null;
 

@@ -123,10 +123,8 @@ describe('settings registry', () => {
     expect(partialize).toBeTruthy();
     // zustand types the persisted slice loosely; only its key names matter here.
     const persistedKeys = Object.keys(z.object({}).passthrough().parse(partialize!(useUIStore.getInitialState())));
-    // The store's name for the shared `draftStarters` field.
-    const aliases = new Map([['globalDraftStarters', 'draftStarters']]);
     const known = new Set<string>([...SETTINGS_KEYS, ...LOCAL_DEVICE_KEYS]);
-    const missing = persistedKeys.map((key) => aliases.get(key) ?? key).filter((key) => !known.has(key));
+    const missing = persistedKeys.filter((key) => !known.has(key));
     expect(missing).toEqual([]);
   });
 

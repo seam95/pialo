@@ -24,8 +24,7 @@ import { useUpdatePolling } from '@/hooks/useUpdatePolling';
 import { useWindowTitle } from '@/hooks/useWindowTitle';
 import { piClient } from '@/lib/pi/client';
 import type { RuntimeAPIs } from '@/lib/api/types';
-import { readTabletLayout, useOrientation, useTabletLayout } from '@/lib/device';
-import { useHardwareKeyboard } from '@/lib/hardwareKeyboard';
+import { readTabletLayout, useTabletLayout } from '@/lib/device';
 import { useI18n } from '@/lib/i18n';
 import { subscribePialoEvents } from '@/lib/pialoEvents';
 import { subscribeRuntimeEndpointChanged } from '@/lib/runtime-switch';
@@ -143,9 +142,6 @@ const MobileShell: React.FC = () => {
 
   const { enabled: isTabletLayout, roomyForPanels, roomyForOnePanel } = useTabletLayout();
   const persistentSidebar = roomyForPanels || roomyForOnePanel;
-  const orientation = useOrientation();
-  const isPortrait = orientation === 'portrait';
-  const hasHardwareKeyboard = useHardwareKeyboard();
   const [sidebarOpen, setSidebarOpen] = React.useState(() => {
     const layout = readTabletLayout();
     return layout.roomyForPanels || layout.roomyForOnePanel;
@@ -273,14 +269,6 @@ const MobileShell: React.FC = () => {
   }, [sidebarWidth, workspacePanelWidth]);
 
   useChatWidthAttribute();
-
-  React.useEffect(() => {
-    if (typeof document === 'undefined') return;
-    const keep = isTabletLayout && (isPortrait || hasHardwareKeyboard);
-    const root = document.documentElement;
-    root.classList.toggle('tr-keep-draft-starters', keep);
-    return () => root.classList.remove('tr-keep-draft-starters');
-  }, [hasHardwareKeyboard, isTabletLayout, isPortrait]);
 
   const mobileActions = React.useMemo<MobileAppActions>(
     () => ({

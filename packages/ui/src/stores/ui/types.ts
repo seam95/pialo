@@ -1,6 +1,5 @@
 import type { SidebarSection } from '@/constants/sidebar';
 import type { ShortcutCombo } from '@/lib/shortcuts';
-import type { DraftStarterRef } from '@/lib/draftStarters';
 import type { CustomProviderIcon } from '@/lib/customProviderIcons';
 import type { CustomProviderLogo } from '@/lib/customProviderLogos';
 import type { MonoFontOption, UiFontOption, UiFontWeight } from '@/lib/fontOptions';
@@ -182,7 +181,6 @@ export interface UIStore {
   messageLimit: number;
   fontSize: number;
   uiFontSize: number;
-  globalDraftStarters: DraftStarterRef[] | null;
   codeFontSize: number;
   terminalShell: TerminalShell;
   terminalLoginShells: TerminalShell[];
@@ -351,7 +349,6 @@ export interface UIStore {
   setMessageLimit: (value: number) => void;
   setFontSize: (size: number) => void;
   setUiFontSize: (size: number) => void;
-  setGlobalDraftStarters: (refs: DraftStarterRef[]) => void;
   setCodeFontSize: (size: number) => void;
   setTerminalShell: (shell: TerminalShell) => void;
   setTerminalLoginShells: (shells: TerminalShell[]) => void;

@@ -406,9 +406,6 @@
     "inputHistoryLimit": {
       "scope": "profile"
     },
-    "draftStarters": {
-      "scope": "profile"
-    },
     "fontSize": {
       "scope": "profile",
       "perSurface": true

@@ -11,7 +11,6 @@ const emptyPersonal = {
   setupWorktreeMode: 'append',
   projectActions: [],
   projectActionsPrimaryId: null,
-  draftStarters: [],
   hiddenSharedActionIds: [],
   sharedTrust: null,
 };
@@ -22,7 +21,6 @@ const emptyShared = {
   setupWorktree: [],
   setupWorktreeWait: null,
   projectActions: [],
-  draftStarters: [],
 };
 
 // A minimal stand-in for the server: one personal document per project, the
@@ -36,9 +34,6 @@ const viewOf = (): Record<string, unknown> => {
   const personal = { ...emptyPersonal, ...stored };
   const shared = { ...emptyShared, ...(sharedOverride ?? {}) };
   const actions = personal.projectActions as Array<Record<string, unknown>>;
-  // The real server sanitizes starters before merging; the stand-in does the same.
-  const starters = (personal.draftStarters as Array<Record<string, unknown>>)
-    .filter((starter) => starter.type === 'command' || starter.type === 'skill');
   return {
     trust: { hash: null, trusted: true },
     setupWorktree: [...(shared.setupWorktree as string[]), ...(personal.setupWorktree as string[])],
@@ -48,10 +43,6 @@ const viewOf = (): Record<string, unknown> => {
       ...actions.map((action) => ({ ...action, source: 'personal' })),
     ],
     projectActionsPrimaryId: personal.projectActionsPrimaryId,
-    draftStarters: [
-      ...(shared.draftStarters as Array<Record<string, unknown>>).map((starter) => ({ ...starter, source: 'shared' })),
-      ...starters.map((starter) => ({ ...starter, source: 'personal' })),
-    ],
     shared,
     personal,
   };
@@ -80,7 +71,6 @@ mock.module('@/lib/runtime-fetch', () => ({
 
 const {
   getProjectActionsState,
-  getProjectDraftStarters,
   getProjectSetup,
   getWorktreeSetupCommands,
   getWorktreeSetupWaitEnabled,
@@ -123,17 +113,13 @@ describe('project config client', () => {
   });
 
   test('exposes the merged view with the shared and personal blocks', async () => {
-    stored = { ...emptyPersonal, setupWorktree: ['cp .env.example .env'], draftStarters: [{ type: 'command', name: 'mine' }] };
-    sharedOverride = { status: 'ok', setupWorktree: ['bun install'], setupWorktreeWait: true, draftStarters: [{ type: 'skill', name: 'triage-prs' }] };
+    stored = { ...emptyPersonal, setupWorktree: ['cp .env.example .env'] };
+    sharedOverride = { status: 'ok', setupWorktree: ['bun install'], setupWorktreeWait: true };
     const setup = await getProjectSetup(project);
     expect(setup.setupWorktree).toEqual(['bun install', 'cp .env.example .env']);
     expect(setup.setupWorktreeWait).toBe(true);
     expect(setup.shared.status).toBe('ok');
     expect(setup.personal.setupWorktree).toEqual(['cp .env.example .env']);
-    expect(await getProjectDraftStarters(project)).toEqual([
-      { type: 'skill', name: 'triage-prs', source: 'shared' },
-      { type: 'command', name: 'mine', source: 'personal' },
-    ]);
   });
 
   test('never sends the source mark back when saving actions', async () => {
@@ -154,11 +140,6 @@ describe('project config client', () => {
     expect(await getWorktreeSetupCommands(project)).toEqual(['bun install']);
   });
 
-  test('parses the personal starters defensively from the response', async () => {
-    stored = { ...emptyPersonal, draftStarters: [{ type: 'skill', name: 'triage-prs' }, { type: 'bogus', name: 'x' }] };
-    expect((await getProjectSetup(project)).personal.draftStarters).toEqual([{ type: 'skill', name: 'triage-prs' }]);
-  });
-
   test('writes the shared file through its own route without source marks and returns the view', async () => {
     const view = await updateSharedProjectSetup(project, {
       projectActions: [{ id: 'dev', name: 'Dev', command: 'bun run dev', source: 'personal' }],
@@ -170,7 +151,7 @@ describe('project config client', () => {
     });
     expect(view?.projectActions).toEqual([{ id: 'dev', name: 'Dev', command: 'bun run dev', source: 'shared' }]);
     failWith = 500;
-    expect(await updateSharedProjectSetup(project, { draftStarters: [{ type: 'command', name: 'mine' }] })).toBeNull();
+    expect(await updateSharedProjectSetup(project, { setupWorktree: ['bun install'] })).toBeNull();
   });
 
   test('a failed read resolves to the empty value and a failed write to false', async () => {

@@ -32,7 +32,6 @@ const setupWith = (options: {
   teardownWorktree: [],
   projectActions: [],
   projectActionsPrimaryId: null,
-  draftStarters: [],
   shared: {
     status: 'ok',
     path: '.pialo/project.json',
@@ -40,7 +39,6 @@ const setupWith = (options: {
     setupWorktreeWait: null,
     teardownWorktree: options.sharedTeardown ?? [],
     projectActions: options.shared ?? [],
-    draftStarters: [],
   },
   personal: {
     setupWorktree: options.personalCommands ?? [],
@@ -50,7 +48,6 @@ const setupWith = (options: {
     createWorktreeCommand: '',
     projectActions: options.personal ?? [],
     projectActionsPrimaryId: null,
-    draftStarters: [],
     hiddenSharedActionIds: options.hidden ?? [],
     sharedTrust: null,
   },

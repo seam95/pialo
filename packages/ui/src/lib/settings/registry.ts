@@ -1,6 +1,5 @@
 import type { ProjectEntry, TerminalShell } from '@/lib/api/types';
 import { getDirectoryShowHidden, setDirectoryShowHidden } from '@/lib/directoryShowHidden';
-import { sanitizeStarterRefs, type DraftStarterRef } from '@/lib/draftStarters';
 import { getFilesViewShowGitignored, setFilesViewShowGitignored } from '@/lib/filesViewShowGitignored';
 import { UI_FONT_WEIGHT_OPTIONS, isMonoFontOption, isUiFontOption, type MonoFontOption, type UiFontOption } from '@/lib/fontOptions';
 import { LOCALES } from '@/lib/i18n/runtime';
@@ -135,7 +134,6 @@ const parseMonoFont: SettingsParser<MonoFontOption> = parseGuarded(isMonoFontOpt
 const parseInputHistoryScope: SettingsParser<InputHistoryScope> = fromSchema(z.string().refine(isInputHistoryScope));
 const parseInputHistoryLimit: SettingsParser<number> = fromSchema(z.number().refine(isInputHistoryLimit));
 const parseMobileKeyboardModeValue = mapParser(parseTrimmedString, (value) => normalizeMobileKeyboardMode(value, undefined));
-const parseDraftStarters: SettingsParser<DraftStarterRef[]> = mapParser(fromSchema(z.array(z.unknown())), sanitizeStarterRefs);
 const parseWorkStatusHiddenSections: SettingsParser<string[]> = mapParser(fromSchema(z.array(z.unknown())), (value) => sanitizeWorkStatusHiddenSections(value));
 const parseLargeTextPasteBehavior: SettingsParser<LargeTextPasteBehavior> = parseOneOf(['ask', 'attach', 'inline', 'inline-double-paste']);
 const parseFileEditorKeymap: SettingsParser<FileEditorKeymap> = parseOneOf(['default', 'vim']);
@@ -327,15 +325,6 @@ export const SETTINGS_REGISTRY = {
   queueModeEnabled: field({ scope: 'profile', parse: parseBoolean }),
   inputHistoryScope: field({ scope: 'profile', parse: parseInputHistoryScope, ui: { read: () => useInputHistoryStore.getState().scope, write: (v) => useInputHistoryStore.getState().applyScope(v), autoSave: false } }),
   inputHistoryLimit: field({ scope: 'profile', parse: parseInputHistoryLimit, ui: { read: () => useInputHistoryStore.getState().entryLimit, write: (v) => useInputHistoryStore.getState().applyEntryLimit(v), autoSave: false } }),
-  draftStarters: field<DraftStarterRef[]>({
-    scope: 'profile',
-    parse: parseDraftStarters,
-    ui: {
-      read: () => useUIStore.getState().globalDraftStarters ?? undefined,
-      write: (value) => useUIStore.getState().setGlobalDraftStarters(value),
-      autoSave: false,
-    },
-  }),
 
   fontSize: field({ scope: 'profile', perSurface: true, parse: parseFiniteNumber, ui: uiStore('fontSize', (v) => useUIStore.getState().setFontSize(v)) }),
   uiFontSize: field({ scope: 'profile', perSurface: true, parse: parseIntegerAtLeast(MIN_UI_FONT_SIZE), ui: uiStore('uiFontSize', (v) => useUIStore.getState().setUiFontSize(v)) }),

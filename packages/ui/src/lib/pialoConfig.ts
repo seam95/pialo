@@ -1,7 +1,6 @@
 
 import { z } from 'zod';
 
-import { sanitizeStarterRefs, type DraftStarterRef } from './draftStarters';
 import { createProjectIdFromPath } from './projectId';
 import { runtimeFetch } from './runtime-fetch';
 
@@ -10,7 +9,6 @@ type ProjectRef = { id: string; path: string };
 type PialoProjectActionPlatform = 'macos' | 'linux' | 'windows';
 
 export type ProjectSetupSource = 'shared' | 'personal';
-
 export interface PialoProjectAction {
   id: string;
   name: string;
@@ -29,8 +27,6 @@ export interface PialoProjectActionsState {
   primaryActionId: string | null;
 }
 
-export type ProjectDraftStarter = DraftStarterRef & { source: ProjectSetupSource };
-
 const sourceSchema = z.enum(['shared', 'personal']);
 
 const projectActionSchema = z.object({
@@ -45,14 +41,6 @@ const projectActionSchema = z.object({
   desktopOpenSshForward: z.string().optional(),
 });
 
-const starterRefsSchema = z.unknown().transform((value) => sanitizeStarterRefs(value));
-
-const sourcedStartersSchema = z.array(z.object({
-  type: z.enum(['command', 'skill']),
-  name: z.string().min(1),
-  source: sourceSchema,
-}));
-
 const sharedSchema = z.object({
   status: z.enum(['missing', 'ok', 'invalid']),
   reason: z.string().optional(),
@@ -61,7 +49,6 @@ const sharedSchema = z.object({
   setupWorktreeWait: z.boolean().nullable(),
   teardownWorktree: z.array(z.string()).default([]),
   projectActions: z.array(projectActionSchema),
-  draftStarters: starterRefsSchema,
 });
 
 const personalSchema = z.object({
@@ -72,7 +59,6 @@ const personalSchema = z.object({
   createWorktreeCommand: z.string().default(''),
   projectActions: z.array(projectActionSchema),
   projectActionsPrimaryId: z.string().nullable(),
-  draftStarters: starterRefsSchema,
   hiddenSharedActionIds: z.array(z.string()),
   sharedTrust: z.object({ hash: z.string(), trustedAt: z.number() }).nullable(),
 });
@@ -84,7 +70,6 @@ const projectSetupSchema = z.object({
   teardownWorktree: z.array(z.string()).default([]),
   projectActions: z.array(projectActionSchema.extend({ source: sourceSchema })),
   projectActionsPrimaryId: z.string().nullable(),
-  draftStarters: sourcedStartersSchema,
   shared: sharedSchema,
   personal: personalSchema,
 });
@@ -99,7 +84,6 @@ export type ProjectSetupPatch = Partial<{
   createWorktreeCommand: string;
   projectActions: PialoProjectAction[];
   projectActionsPrimaryId: string | null;
-  draftStarters: DraftStarterRef[];
   hiddenSharedActionIds: string[];
   sharedTrustHash: string | null;
 }>;
@@ -111,7 +95,6 @@ const EMPTY_PROJECT_SETUP: ProjectSetup = {
   teardownWorktree: [],
   projectActions: [],
   projectActionsPrimaryId: null,
-  draftStarters: [],
   shared: {
     status: 'missing',
     path: '.pialo/project.json',
@@ -119,7 +102,6 @@ const EMPTY_PROJECT_SETUP: ProjectSetup = {
     setupWorktreeWait: null,
     teardownWorktree: [],
     projectActions: [],
-    draftStarters: [],
   },
   personal: {
     setupWorktree: [],
@@ -129,7 +111,6 @@ const EMPTY_PROJECT_SETUP: ProjectSetup = {
     createWorktreeCommand: '',
     projectActions: [],
     projectActionsPrimaryId: null,
-    draftStarters: [],
     hiddenSharedActionIds: [],
     sharedTrust: null,
   },
@@ -198,7 +179,6 @@ export type SharedProjectSetupPatch = Partial<{
   setupWorktreeWait: boolean | null;
   teardownWorktree: string[];
   projectActions: PialoProjectAction[];
-  draftStarters: DraftStarterRef[];
 }>;
 
 export async function updateSharedProjectSetup(project: ProjectRef, patch: SharedProjectSetupPatch): Promise<ProjectSetup | null> {
@@ -240,14 +220,6 @@ export async function getWorktreeSetupWaitEnabled(project: ProjectRef): Promise<
 
 export async function saveWorktreeSetupWaitEnabled(project: ProjectRef, enabled: boolean): Promise<boolean> {
   return updateProjectSetup(project, { setupWorktreeWait: enabled });
-}
-
-export async function getProjectDraftStarters(project: ProjectRef): Promise<ProjectDraftStarter[]> {
-  return (await getProjectSetup(project)).draftStarters;
-}
-
-export async function saveProjectDraftStarters(project: ProjectRef, starters: DraftStarterRef[]): Promise<boolean> {
-  return updateProjectSetup(project, { draftStarters: sanitizeStarterRefs(starters) });
 }
 
 export async function getProjectActionsState(project: ProjectRef): Promise<PialoProjectActionsState> {

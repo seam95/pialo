@@ -39,7 +39,6 @@ const baseSetup = (): ProjectSetup => ({
   teardownWorktree: ['docker compose down', 'rm -f .dev.pid'],
   projectActions: [{ id: 'dev', name: 'Dev', command: 'bun run dev', source: 'shared' }],
   projectActionsPrimaryId: null,
-  draftStarters: [],
   shared: {
     status: 'ok',
     path: '.pialo/project.json',
@@ -47,7 +46,6 @@ const baseSetup = (): ProjectSetup => ({
     setupWorktreeWait: null,
     teardownWorktree: ['docker compose down'],
     projectActions: [{ id: 'dev', name: 'Dev', command: 'bun run dev' }],
-    draftStarters: [],
   },
   personal: {
     setupWorktree: ['cp .env.example .env'],
@@ -57,7 +55,6 @@ const baseSetup = (): ProjectSetup => ({
     createWorktreeCommand: '',
     projectActions: [],
     projectActionsPrimaryId: null,
-    draftStarters: [],
     hiddenSharedActionIds: [],
     sharedTrust: null,
   },

@@ -80,7 +80,6 @@ export const createInitialUIState = (): Pick<UIStore,
   | 'messageLimit'
   | 'fontSize'
   | 'uiFontSize'
-  | 'globalDraftStarters'
   | 'codeFontSize'
   | 'terminalShell'
   | 'terminalLoginShells'
@@ -220,7 +219,6 @@ export const createInitialUIState = (): Pick<UIStore,
   messageLimit: 200,
   fontSize: 100,
   uiFontSize: DEFAULT_UI_FONT_SIZE,
-  globalDraftStarters: null,
   codeFontSize: DEFAULT_CODE_FONT_SIZE,
   terminalShell: 'auto',
   terminalLoginShells: [],

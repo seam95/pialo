@@ -18,12 +18,12 @@ that writes it:
 | Keys | Owner | Reached through |
 |---|---|---|
 | `version`, `scheduledTasks`, `scheduledWorktreeCleanups` | `project-config.js` (scheduled-task runtime) | `/api/projects/:projectId/scheduled-tasks/*` and internal cleanup recovery |
-| `setup-worktree`, `setup-worktree-wait`, `teardownWorktree`, `createWorktreeCommand`, `projectActions`, `projectActionsPrimaryId`, `draftStarters`, `projectPath` | `project-setup.js` via `readProjectSetup` / `updateProjectSetup` on the same runtime | `GET/PUT /api/projects/:projectId/config` (`routes.js`) |
+| `setup-worktree`, `setup-worktree-wait`, `teardownWorktree`, `createWorktreeCommand`, `projectActions`, `projectActionsPrimaryId`, `projectPath` | `project-setup.js` via `readProjectSetup` / `updateProjectSetup` on the same runtime | `GET/PUT /api/projects/:projectId/config` (`routes.js`) |
 
 A project's environment variables and environment command are not in this file either: values can be secrets, so they live in `environment.json` (mode 0600, `packages/web/server/lib/environment`).
 
 A second, optional source is the team's shared file, `<repo>/.pialo/project.json`
-(`version: 1`; `setupWorktree`, `setupWorktreeWait`, `teardownWorktree`, `projectActions`, `draftStarters`,
+(`version: 1`; `setupWorktree`, `setupWorktreeWait`, `teardownWorktree`, `projectActions`,
 and `magicPrompts`, which `../magic-prompts` owns). The server reads it from the checkout the project id names
 (`projectPathFromId`). `GET /api/projects/:projectId/config`
 returns one merged view: what runs at the top level, plus `shared` and `personal`
@@ -37,7 +37,6 @@ blocks so a page can edit the personal file without copying a teammate's entry i
 | `projectActions` | union by `id`; a personal action replaces the shared one with the same id; ids in personal `hiddenSharedActionIds` are dropped; every entry carries `source` |
 | `projectActionsPrimaryId` | personal only |
 | `createWorktreeCommand` | personal only (`personal.createWorktreeCommand`, `''` when unset); see below |
-| `draftStarters` | union by `type:name`, shared first, every entry carries `source` |
 
 `createWorktreeCommand` replaces `git worktree add` for this project's new
 worktrees (`../git/DOCUMENTATION.md`, *Worktree create command*). Clients send
@@ -193,6 +192,16 @@ Parsing the file establishes JSON values, and the object check establishes the
 top-level document. Setup normalization validates only the keys it owns.
 Magic Prompts receives the original JSON entries and checks its own key before
 using it. The shared setup writer keeps the other keys through a repair.
+
+### Why removed `draftStarters` survives in old files
+
+Starter pins were removed with the row that managed them, so the key is no
+longer part of this module's setup. An existing `.pialo/project.json` keeps it
+as any other foreign key: parsing ignores it, the merge never sees it, and a
+later setup save writes it back unchanged. Deleting it would edit a file a team
+committed on behalf of a feature this version no longer has. A file whose only
+remaining content is that key therefore counts as non-empty and stays put when
+the setup keys are cleared.
 
 ### Why task text over a limit is rejected instead of truncated
 

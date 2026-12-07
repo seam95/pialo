@@ -175,7 +175,6 @@ export type InputState = {
   consumePendingSessionRestore: (sessionId: string) => string | null
   pendingSyntheticParts: SyntheticContextPart[] | null
   pinnedSyntheticParts: Map<string, SyntheticContextPart[]>
-  pendingPresetSubmit: { text: string; type: "command" | "skill" } | null
   pendingDraftSubmit: { draftId: number; text: string } | null
   pendingBtwComposerRequest: PendingBtwComposerRequest | null
   attachedFiles: AttachedFile[]
@@ -189,8 +188,6 @@ export type InputState = {
 
   setPendingInputText: (text: string | null, mode?: PendingInputMode, target?: string | null) => void
   consumePendingInputText: (target?: string | null) => { text: string; mode: PendingInputMode } | null
-  requestPresetSubmit: (text: string, type: "command" | "skill") => void
-  consumePendingPresetSubmit: () => { text: string; type: "command" | "skill" } | null
   requestDraftSubmit: (draftId: number, text: string) => void
   consumePendingDraftSubmit: (draftId: number | null) => string | null
   requestBtwComposer: (request: PendingBtwComposerRequest) => void
@@ -231,7 +228,6 @@ export const useInputStore = create<InputState>()((set, get) => ({
   },
   pendingSyntheticParts: null,
   pinnedSyntheticParts: new Map(),
-  pendingPresetSubmit: null,
   pendingDraftSubmit: null,
   pendingBtwComposerRequest: null,
   attachedFiles: [],
@@ -285,15 +281,6 @@ export const useInputStore = create<InputState>()((set, get) => ({
     if (pendingInputText === null || pendingInputTarget !== target) return null
     set({ pendingInputText: null, pendingInputMode: "replace", pendingInputTarget: null })
     return { text: pendingInputText, mode: pendingInputMode }
-  },
-
-  requestPresetSubmit: (text, type) => set({ pendingPresetSubmit: { text, type } }),
-
-  consumePendingPresetSubmit: () => {
-    const { pendingPresetSubmit } = get()
-    if (pendingPresetSubmit === null) return null
-    set({ pendingPresetSubmit: null })
-    return pendingPresetSubmit
   },
 
   requestDraftSubmit: (draftId, text) => set({ pendingDraftSubmit: { draftId, text } }),
