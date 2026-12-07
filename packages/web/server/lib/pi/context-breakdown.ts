@@ -431,10 +431,13 @@ function buildTrendSteps(
         uncachedInputTokens: null,
         cacheHitPercent: null,
         durationMs: null,
+        outputTokens: null,
         cost: usageCost !== undefined && Number.isFinite(usageCost) ? usageCost : null,
         flag: 'compaction',
       });
       previousWindow = null;
+      assistantEstimate = 0;
+      toolResultEstimate = 0;
       index += 1;
       continue;
     }
@@ -483,6 +486,7 @@ function buildTrendSteps(
       uncachedInputTokens,
       cacheHitPercent: windowTokens > 0 ? (cacheReadTokens / windowTokens) * 100 : null,
       durationMs,
+      outputTokens: finiteToken(usage.output),
       cost,
       flag: miss !== undefined ? 'cache_miss' : spike ? 'spike' : null,
     };

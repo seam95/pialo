@@ -116,6 +116,7 @@ export interface ContextBreakdownTrendStep {
   uncachedInputTokens: number | null;
   cacheHitPercent: number | null;
   durationMs: number | null;
+  outputTokens?: number | null;
   cost: number | null;
   flag: ContextBreakdownTrendFlag | null;
   missedTokens?: number;

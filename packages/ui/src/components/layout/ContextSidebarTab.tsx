@@ -276,7 +276,7 @@ const FamilyList: React.FC<{
   );
 };
 
-export const ContextPanelContent: React.FC = () => {
+const ContextPanelContentInner: React.FC = () => {
   const { t } = useI18n();
   const inPanelHeader = useInContextPanelHeader();
   const sessionId = useSessionUIStore((state) => state.currentSessionId);
@@ -291,26 +291,10 @@ export const ContextPanelContent: React.FC = () => {
   const { breakdown: serverBreakdown } = useSessionContextBreakdown(sessionId, directory);
   const { stats, error: statsError } = useSessionStats(sessionId, directory);
 
-  const scopeKey = `${directory ?? ''}\0${sessionId ?? ''}`;
-  const [viewState, setViewState] = React.useState<{ scope: string; view: ContextPanelView }>({ scope: '', view: 'overview' });
-  const [stepState, setStepState] = React.useState<{ scope: string; stepId: string }>({ scope: '', stepId: 'current' });
-  const [focusState, setFocusState] = React.useState<{ scope: string; target: RequestInspectTarget | null }>({ scope: '', target: null });
-  const [compactingScope, setCompactingScope] = React.useState<string | null>(null);
-
-  const view = viewState.scope === scopeKey ? viewState.view : 'overview';
-  const stepId = stepState.scope === scopeKey ? stepState.stepId : 'current';
-  const pendingFocus = focusState.scope === scopeKey ? focusState.target : null;
-  const compacting = compactingScope === scopeKey;
-
-  const setView = React.useCallback((next: ContextPanelView) => {
-    setViewState({ scope: scopeKey, view: next });
-  }, [scopeKey]);
-  const setStepId = React.useCallback((next: string) => {
-    setStepState({ scope: scopeKey, stepId: next });
-  }, [scopeKey]);
-  const setPendingFocus = React.useCallback((target: RequestInspectTarget | null) => {
-    setFocusState({ scope: scopeKey, target });
-  }, [scopeKey]);
+  const [view, setView] = React.useState<ContextPanelView>('overview');
+  const [stepId, setStepId] = React.useState('current');
+  const [pendingFocus, setPendingFocus] = React.useState<RequestInspectTarget | null>(null);
+  const [compacting, setCompacting] = React.useState(false);
 
   const sectionRef = React.useRef<HTMLDivElement>(null);
   const contentWidth = useElementWidth(sectionRef);
@@ -335,14 +319,14 @@ export const ContextPanelContent: React.FC = () => {
 
   const handleCompact = React.useCallback((instructions?: string) => {
     if (!sessionId || compactDisabled) return;
-    setCompactingScope(scopeKey);
+    setCompacting(true);
     void compactSession(sessionId, null, directory, instructions).catch((error) => {
       const reason = error instanceof Error ? error.message : String(error);
       toast.error(t('contextInspector.compact.error.failed', { reason }));
     }).finally(() => {
-      setCompactingScope((current) => (current === scopeKey ? null : current));
+      setCompacting(false);
     });
-  }, [compactDisabled, directory, scopeKey, sessionId, t]);
+  }, [compactDisabled, directory, sessionId, t]);
 
   const title = session?.title || t('contextSidebar.session.untitled');
   const providerModel = resolveProviderAndModel(
@@ -373,10 +357,11 @@ export const ContextPanelContent: React.FC = () => {
     openContextFile(owner, path);
   }, [directory, openContextFile]);
 
-  const inspectTarget = React.useCallback((target: RequestInspectTarget) => {
+  const inspectTarget = (target: RequestInspectTarget) => {
+    if (target.stepId !== undefined) setStepId(target.stepId);
     setPendingFocus(target);
     setView('request');
-  }, [setPendingFocus, setView]);
+  };
 
   const familyMemberCount = subagentRows.length + piSubagents.subagents.length + (queuedNotes?.notes.length ?? 0) + (session?.parentID ? 1 : 0);
   const familySlot = familyMemberCount > 0 ? (
@@ -409,7 +394,6 @@ export const ContextPanelContent: React.FC = () => {
 
   const compactPopover = (
     <ContextCompactPopover
-      key={scopeKey}
       disabled={compactDisabled}
       compacting={compacting || isCompacting}
       keepRecentTokens={piSettings?.compaction.keepRecentTokens ?? null}
@@ -473,7 +457,6 @@ export const ContextPanelContent: React.FC = () => {
         <ScrollableOverlay outerClassName="min-h-0 flex-1" disableHorizontal>
           <div className="px-4 py-4">
             <ContextOverviewTab
-              key={scopeKey}
               records={records}
               view={breakdownView}
               serverBreakdown={serverBreakdown}
@@ -483,7 +466,6 @@ export const ContextPanelContent: React.FC = () => {
               contextWindow={contextWindow}
               loadedSkillCount={loadedSkills.length}
               partialTailCount={partialTailCount}
-              events={serverBreakdown?.events ?? []}
               familySlot={familySlot}
               onInspectTarget={inspectTarget}
               onOpenFile={openFile}
@@ -506,4 +488,10 @@ export const ContextPanelContent: React.FC = () => {
       )}
     </div>
   );
+};
+
+export const ContextPanelContent: React.FC = () => {
+  const sessionId = useSessionUIStore((state) => state.currentSessionId);
+  const directory = useSessionUIStore((state) => state.currentSessionDirectory);
+  return <ContextPanelContentInner key={`${directory ?? ''}\0${sessionId ?? ''}`} />;
 };

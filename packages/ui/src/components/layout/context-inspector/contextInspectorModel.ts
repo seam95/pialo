@@ -570,6 +570,7 @@ export type TrendStepPoint = {
   uncachedInputTokens: number | null;
   cacheHitPercent: number | null;
   durationMs: number | null;
+  outputTokens: number | null;
   cost: number | null;
   flag: TrendStepFlag | null;
   missedCost?: number;
@@ -608,6 +609,7 @@ export function buildTrendSeries(
         uncachedInputTokens: step.uncachedInputTokens,
         cacheHitPercent: step.cacheHitPercent,
         durationMs: step.durationMs,
+        outputTokens: step.outputTokens ?? null,
         cost: step.cost,
         flag: step.flag,
       };
@@ -645,6 +647,7 @@ export function buildTrendSeries(
         uncachedInputTokens: null,
         cacheHitPercent: null,
         durationMs: trendDuration(info),
+        outputTokens: null,
         cost: null,
         flag: 'compaction',
       });
@@ -673,6 +676,7 @@ export function buildTrendSeries(
       uncachedInputTokens: usage?.input ?? null,
       cacheHitPercent: usage?.cacheHitPercent ?? null,
       durationMs: trendDuration(info),
+      outputTokens: usage?.output ?? null,
       cost: usage?.cost ?? null,
       flag: null,
     });
@@ -694,6 +698,7 @@ export type RequestItemFilterOptions = {
 
 export type RequestInspectTarget = {
   entryId?: string;
+  stepId?: string;
   toolCallId?: string;
   toolName?: string;
   category?: ContextRequestItemCategory;

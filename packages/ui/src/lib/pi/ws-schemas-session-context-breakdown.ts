@@ -127,6 +127,7 @@ const trendStepSchema: z.ZodType<ContextBreakdownTrendStep> = z.object({
   uncachedInputTokens: nonNegativeInt.nullable(),
   cacheHitPercent: z.number().finite().min(0).max(100).nullable(),
   durationMs: nonNegativeInt.nullable(),
+  outputTokens: nonNegativeInt.nullable().optional(),
   cost: z.number().finite().nonnegative().nullable(),
   flag: z.enum(["compaction", "spike", "cache_miss"]).nullable(),
   missedTokens: nonNegativeInt.optional(),

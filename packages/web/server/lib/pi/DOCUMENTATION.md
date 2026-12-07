@@ -371,8 +371,8 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 - `session.contextBreakdown` 的 `messageBreakdown` 只在未压缩且对话分类大于零时返回，四项之和严格等于 `messages` 分类；`topTools` 最多 5 项。配平复用分类拆解已有的 `allocateByWeight`，不做第二轮四舍五入。
 - `events` 最多保留最近 30 条结构性事件，摘要截断到 160 字符。缓存失效事件单独保留最新 10 条，两者的顺序按分支出现顺序合并，结构性事件不会被失效事件挤出。分支条目的 `timestamp` 是 ISO 字符串，统一用 `Date.parse` 转毫秒并在无效时落到 `0`；首条 `model_change` 没有前序模型，不产生切换事件。所有事件都带 `entryId`。
 - `trendSteps` 保留最近 60 步，`entryId` 来自分支条目而非前端合成的消息 ID；`cost` 取该条助手消息的 `usage.cost.total`，缺失时为 `null`，绝不以 `0` 冒充。
-- `session.contextRequest` 的 `stepId` 为历史助手步 `S` 时投影 `S.parentId`，因此不含 `S` 自身的回复，`totalTokens` 与趋势图的 `windowTokens` 对得上。历史快照的系统提示词与工具声明取自投影内的 `SystemMessage`，只有 `"current"` 才与运行态工具合并。不存在的 `stepId` 返回 `ENTRY_NOT_FOUND`。
-- 原始请求快照先按原文计算每个条目的 Token，再把图片换成引用并剥离 `structuredContent`、`details`、`nestedCalls` 与思考签名；最终帧经分级退化严格不超过 `WIRE_FRAME_BUDGET_BYTES - WIRE_RPC_ENVELOPE_SLACK_BYTES`。
+- `session.contextRequest` 的 `stepId` 为历史助手步 `S` 时投影 `S.parentId`，因此不含 `S` 自身的回复，`totalTokens` 与趋势图的 `windowTokens` 对得上。历史快照的系统提示词、指令文件与工具声明取自投影内的 `SystemMessage`，只有 `"current"` 才合并运行态提示词与运行态工具；老会话没有 `system` 条目时回退到运行态工具集，保证 Schema 仍可查。不存在的 `stepId` 返回 `ENTRY_NOT_FOUND`，父条目缺失时按空基线处理而不是退化成当前叶节点。
+- 原始请求快照先按原文计算每个条目的 Token，再把消息正文与工具参数里的图片都换成引用并剥离 `structuredContent`、`details`、`nestedCalls` 与思考签名；前缀条目与对话条目的字符串都限 64 KiB，最终帧经分级退化严格不超过 `WIRE_FRAME_BUDGET_BYTES - WIRE_RPC_ENVELOPE_SLACK_BYTES`。
 - `session.getStats` 传入 `directory` 时先按目录附着历史会话；`reasoning` 只在模型或工具上报过时出现，绝不以 `0` 冒充缺失数据。
 - 压缩后尚未产生新回复时，`compacted: true`，不返回 `messageBreakdown`，也不输出过期的窗口百分比。
 

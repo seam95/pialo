@@ -48,6 +48,7 @@ let root: Root | null;
 let dom: Window;
 let globals: Map<string, PropertyDescriptor | undefined>;
 let spies: Array<{ mockRestore: () => void }>;
+let statusHandlers: Array<(status: string) => void>;
 
 type ProbeProps = {
   sessionId: string | null;
@@ -103,8 +104,14 @@ beforeEach(async () => {
   host = document.createElement('div');
   document.body.append(host);
   root = null;
+  statusHandlers = [];
   spies = [
-    spyOn(piClient, 'subscribeStatus').mockImplementation(() => () => undefined),
+    spyOn(piClient, 'subscribeStatus').mockImplementation((handler) => {
+      statusHandlers.push(handler as (status: string) => void);
+      return () => {
+        statusHandlers = statusHandlers.filter((candidate) => candidate !== handler);
+      };
+    }),
     spyOn(piClient, 'subscribePushes').mockImplementation(() => () => undefined),
   ];
 });
@@ -156,6 +163,21 @@ describe('useSessionContextRequest', () => {
       await Promise.resolve();
     });
     expect(host.textContent).toBe('ok:current');
+  });
+
+  test('refetches the snapshot after the host reconnects', async () => {
+    const getRequest = spyOn(piClient, 'getSessionContextRequest').mockResolvedValue(snapshotOf('current'));
+    spies.push(getRequest);
+
+    await render({ sessionId: 'session-1', directory: DIRECTORY, enabled: true, stepId: 'current', onStepReset: () => undefined });
+    expect(getRequest).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      statusHandlers.forEach((handler) => handler('open'));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(getRequest).toHaveBeenCalledTimes(2);
   });
 
   test('sends a historical step id and recovers once when the entry is gone', async () => {

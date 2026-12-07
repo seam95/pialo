@@ -206,6 +206,17 @@ describe('buildSessionContextRequest', () => {
     expect(snapshot.items.some((item) => item.kind === 'system_prompt')).toBe(false);
   });
 
+  test('treats a missing parent entry as an empty baseline', () => {
+    const branch = [
+      systemEntry('s1', null, 'Base prompt', {}, 1),
+      assistantEntry('a1', 'missing-parent', [{ type: 'text', text: 'Answer' }], { offset: 2 }),
+    ];
+    const snapshot = buildSessionContextRequest(makeSession(branch), cwd, images, 'a1');
+
+    expect(snapshot.items.filter((item) => item.category !== 'system' && item.category !== 'tool_def')).toEqual([]);
+    expect(snapshot.totalTokens).toBe(5_100);
+  });
+
   test('uses the compaction projection, skips the duplicated system message, and filters excluded bash output', () => {
     const compactionSystem = {
       role: 'system',

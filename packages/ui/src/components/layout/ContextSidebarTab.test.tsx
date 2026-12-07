@@ -661,7 +661,16 @@ describe('context panel views', () => {
     const bars = harness.host.querySelectorAll('[data-trend-step]');
     expect(bars.length).toBeGreaterThan(0);
     await act(async () => bars[0]?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
     expect(harness.host.textContent).not.toContain('Current context');
+    expect(getRequestSpy.mock.calls[getRequestSpy.mock.calls.length - 1]?.[0]).toEqual({
+      directory: DIRECTORY,
+      sessionId: SESSION_ID,
+      stepId: 'a1',
+    });
 
     await act(async () => clickButton(findButton('Overview')));
     await act(async () => clickButton(findButton('Cache hit')));

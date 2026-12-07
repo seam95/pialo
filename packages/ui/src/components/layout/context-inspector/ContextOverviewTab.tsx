@@ -22,7 +22,6 @@ import {
   buildOverviewBreakdownGroups,
   buildTrendSeries,
   mergeContextEvents,
-  type InspectorEvent,
   type OverviewBreakdownGroup,
   type OverviewBreakdownGroupId,
   type OverviewBreakdownItem,
@@ -42,7 +41,6 @@ type Props = {
   contextWindow: number;
   loadedSkillCount: number;
   partialTailCount: number | null;
-  events: readonly InspectorEvent[];
   familySlot?: React.ReactNode;
   onInspectTarget: (target: RequestInspectTarget) => void;
   onOpenFile: (path: string) => void;
@@ -218,13 +216,24 @@ const CurrentContextCard: React.FC<Omit<Props, 'stats' | 'statsError' | 'partial
   const windowTokens = view?.contextWindow ?? contextWindow;
   const percentUsed = view?.percentUsed ?? null;
   const reserve = reserveTokens !== null && windowTokens > 0 ? (reserveTokens / windowTokens) * 100 : 0;
-  const segments = React.useMemo(() => model.groups.map((group) => ({
-    // SAFETY: the segment meter only reads the id as a key and a hover target, and these ids are unique group names.
-    id: group.id as ContextBreakdownSegment['id'],
-    tokens: group.tokens,
-    percent: windowTokens > 0 ? (group.tokens / windowTokens) * 100 : 0,
-    color: group.color,
-  })), [model.groups, windowTokens]);
+  const segments = React.useMemo<ContextBreakdownSegment[]>(() => {
+    const groups = model.groups.map((group) => ({
+      // SAFETY: the segment meter only reads the id as a key and a hover target, and these ids are unique group names.
+      id: group.id as ContextBreakdownSegment['id'],
+      tokens: group.tokens,
+      percent: windowTokens > 0 ? (group.tokens / windowTokens) * 100 : 0,
+      color: group.color,
+    }));
+    if (model.sinceLastUpdateTokens > 0 && windowTokens > 0) {
+      groups.push({
+        id: 'since_last_update',
+        tokens: model.sinceLastUpdateTokens,
+        percent: (model.sinceLastUpdateTokens / windowTokens) * 100,
+        color: 'color-mix(in srgb, var(--foreground) 32%, transparent)',
+      });
+    }
+    return groups;
+  }, [model.groups, model.sinceLastUpdateTokens, windowTokens]);
   const remaining = Math.max(0, windowTokens - usedTokens);
 
   return (
@@ -391,8 +400,8 @@ const UsageTrendCard: React.FC<Pick<Props, 'records' | 'serverBreakdown' | 'stat
             {mode === 'session'
               ? rangeLabel ?? '--'
               : `${duration === null ? '--' : formatTelemetryDuration(duration)}${
-                duration !== null && duration > 0 && recent?.windowTokens !== null && recent?.windowTokens !== undefined
-                  ? ` · ${Math.round((recent.windowTokens / duration) * 1_000)} tok/s`
+                duration !== null && duration > 0 && recent?.outputTokens !== null && recent?.outputTokens !== undefined
+                  ? ` · ${Math.round((recent.outputTokens / duration) * 1_000)} tok/s`
                   : ''
               }`}
           </div>
@@ -426,7 +435,7 @@ const UsageTrendCard: React.FC<Pick<Props, 'records' | 'serverBreakdown' | 'stat
           selectedStepId={selectedStepId}
           onSelectStep={(stepId) => {
             setSelectedStepId(stepId);
-            onInspectTarget({ entryId: stepId });
+            onInspectTarget({ stepId, entryId: stepId });
           }}
         />
       </div>
@@ -436,9 +445,9 @@ const UsageTrendCard: React.FC<Pick<Props, 'records' | 'serverBreakdown' | 'stat
 
 type ActivityTab = 'files' | 'commands' | 'events' | 'family';
 
-const ActivityCard: React.FC<Pick<Props, 'records' | 'events' | 'partialTailCount' | 'familySlot' | 'onInspectTarget' | 'onOpenFile'>> = ({
+const ActivityCard: React.FC<Pick<Props, 'records' | 'serverBreakdown' | 'partialTailCount' | 'familySlot' | 'onInspectTarget' | 'onOpenFile'>> = ({
   records,
-  events,
+  serverBreakdown,
   partialTailCount,
   familySlot,
   onInspectTarget,
@@ -446,6 +455,10 @@ const ActivityCard: React.FC<Pick<Props, 'records' | 'events' | 'partialTailCoun
 }) => {
   const { t } = useI18n();
   const [tab, setTab] = React.useState<ActivityTab>('files');
+  const events = React.useMemo(
+    () => mergeContextEvents(serverBreakdown?.events, records),
+    [records, serverBreakdown?.events],
+  );
   const files = React.useMemo(() => aggregateFileActivity(records), [records]);
   const commands = React.useMemo(() => aggregateCommandActivity(records), [records]);
   const hasFamily = familySlot !== undefined;
@@ -553,10 +566,6 @@ const ActivityCard: React.FC<Pick<Props, 'records' | 'events' | 'partialTailCoun
 
 export const ContextOverviewTab: React.FC<Props> = (props) => {
   const { t } = useI18n();
-  const events = React.useMemo(
-    () => mergeContextEvents(props.serverBreakdown?.events, props.records),
-    [props.records, props.serverBreakdown?.events],
-  );
   return (
     <div className="mx-auto w-full max-w-[56rem] space-y-4">
       <CurrentContextCard
@@ -582,7 +591,7 @@ export const ContextOverviewTab: React.FC<Props> = (props) => {
       />
       <ActivityCard
         records={props.records}
-        events={events}
+        serverBreakdown={props.serverBreakdown}
         partialTailCount={props.partialTailCount}
         familySlot={props.familySlot}
         onInspectTarget={props.onInspectTarget}

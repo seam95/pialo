@@ -111,15 +111,18 @@ function resolveTarget(
   leafId: string | null,
   requestedStepId: string,
 ): TargetRequest {
+  const branchIds = new Set(branch.map((entry) => entry.id));
+  const leafInBranch = (id: string | null): string | null => (id !== null && branchIds.has(id) ? id : null);
+
   if (requestedStepId === 'current') {
     const assistants = reportingAssistants(branch);
     const lastAssistant = assistants[assistants.length - 1];
     const previousLeafId = lastAssistant !== undefined && leafId === lastAssistant.id
-      ? lastAssistant.parentId
+      ? leafInBranch(lastAssistant.parentId)
       : (lastAssistant?.id ?? null);
     return {
       selectedStepId: 'current',
-      targetLeafId: leafId,
+      targetLeafId: leafInBranch(leafId),
       previousLeafId,
       totalTokens: null,
       compaction: branch.some((entry) => entry.type === 'compaction'),
@@ -135,8 +138,8 @@ function resolveTarget(
     return {
       selectedStepId: requestedStepId,
       targetLeafId: target.id,
-      previousLeafId: target.parentId,
-      totalTokens: Number.isFinite(target.tokensBefore) ? target.tokensBefore : null,
+      previousLeafId: leafInBranch(target.parentId),
+      totalTokens: Number.isFinite(target.tokensBefore) ? Math.max(0, target.tokensBefore) : null,
       compaction: true,
     };
   }
@@ -147,8 +150,8 @@ function resolveTarget(
     const previous = priorAssistants[priorAssistants.length - 1];
     return {
       selectedStepId: requestedStepId,
-      targetLeafId: target.parentId,
-      previousLeafId: previous !== undefined ? previous.parentId : null,
+      targetLeafId: leafInBranch(target.parentId),
+      previousLeafId: previous !== undefined ? leafInBranch(previous.parentId) : null,
       totalTokens: promptTokensOf(target.message.usage),
       compaction: branch.some((entry) => entry.type === 'compaction'),
     };
@@ -380,16 +383,53 @@ function toItem(draft: ItemDraft, sessionId: string, images: ImageStore, raw?: A
   return item;
 }
 
-function collectToolCalls(branch: readonly SessionEntry[]): Map<string, { name: string; args: WireJson }> {
+function collectToolCalls(
+  branch: readonly SessionEntry[],
+  sessionId: string,
+  images: ImageStore,
+): Map<string, { name: string; args: WireJson }> {
   const calls = new Map<string, { name: string; args: WireJson }>();
   for (const entry of branch) {
     if (entry.type !== 'message' || entry.message.role !== 'assistant') continue;
     for (const block of entry.message.content) {
       if (block.type !== 'toolCall') continue;
-      calls.set(block.id, { name: block.name, args: jsonSafe(block.arguments) });
+      const args = dropOpaqueSignatures(images.project(jsonSafe(block.arguments), sessionId));
+      calls.set(block.id, { name: block.name, args });
     }
   }
   return calls;
+}
+
+interface PrefixItemInput {
+  id: string;
+  category: ContextRequestItemCategory;
+  kind: ContextRequestItemKind;
+  title: string;
+  content: string;
+  tokens: number;
+  timestamp: number;
+  meta?: Record<string, string>;
+  toolName?: string;
+}
+
+function prefixItem(input: PrefixItemInput): ContextRequestItem {
+  const content = boundedString(input.content);
+  const item: ContextRequestItem = {
+    id: input.id,
+    category: input.category,
+    kind: input.kind,
+    title: input.title,
+    tokens: input.tokens,
+    isNew: false,
+    step: 0,
+    turn: 0,
+    timestamp: input.timestamp,
+    meta: input.meta ?? {},
+    content: content.text,
+  };
+  if (content.truncated) item.truncated = true;
+  if (input.toolName !== undefined) item.toolName = input.toolName;
+  return item;
 }
 
 function prefixItems(
@@ -408,68 +448,54 @@ function prefixItems(
       timestamp: systemMessage.timestamp,
     });
     if (promptText.length > 0) {
-      items.push({
+      items.push(prefixItem({
         id: 'prefix:system',
         category: 'system',
         kind: 'system_prompt',
         title: 'System prompt',
-        tokens: estimateTextTokens(promptText),
-        isNew: false,
-        step: 0,
-        turn: 0,
-        timestamp,
-        meta: {},
         content: promptText,
-      });
+        tokens: estimateTextTokens(promptText),
+        timestamp,
+      }));
     }
     for (const [name, text] of Object.entries(systemMessage.sections ?? {})) {
       if (text === null || text.length === 0) continue;
-      items.push({
+      items.push(prefixItem({
         id: `prefix:section:${name}`,
         category: 'system',
         kind: 'prompt_sections',
         title: name,
+        content: text,
         tokens: estimateTextTokens(text),
-        isNew: false,
-        step: 0,
-        turn: 0,
         timestamp,
         meta: { section: name },
-        content: text,
-      });
+      }));
     }
   } else if (allowRuntimeFallback && session.systemPrompt.length > 0) {
-    items.push({
+    items.push(prefixItem({
       id: 'prefix:system',
       category: 'system',
       kind: 'system_prompt',
       title: 'System prompt',
-      tokens: estimateTextTokens(session.systemPrompt),
-      isNew: false,
-      step: 0,
-      turn: 0,
-      timestamp,
-      meta: {},
       content: session.systemPrompt,
-    });
+      tokens: estimateTextTokens(session.systemPrompt),
+      timestamp,
+    }));
   }
 
   const agentFiles = session.resourceLoader.getAgentsFiles().agentsFiles;
-  if (agentFiles.length > 0) {
+  if (allowRuntimeFallback && agentFiles.length > 0) {
     const content = agentFiles.map((file) => `${file.path}\n\n${file.content}`).join('\n\n');
-    items.push({
+    items.push(prefixItem({
       id: 'prefix:instructions',
       category: 'system',
       kind: 'instruction_files',
       title: 'Instruction files',
+      content,
       tokens: agentFiles.reduce((sum, file) => sum + estimateTextTokens(file.content), 0),
-      isNew: false,
-      step: 0,
-      turn: 0,
       timestamp,
       meta: { files: String(agentFiles.length) },
-      content,
-    });
+    }));
   }
 
   for (const tool of tools) {
@@ -478,20 +504,16 @@ function prefixItems(
       description: tool.description,
       parameters: tool.parameters ?? {},
     }));
-    items.push({
+    items.push(prefixItem({
       id: `prefix:tool:${tool.name}`,
       category: 'tool_def',
       kind: 'tool_definitions',
       title: tool.name,
-      tokens,
-      isNew: false,
-      step: 0,
-      turn: 0,
-      timestamp,
-      meta: {},
       content: tool.description,
+      tokens,
+      timestamp,
       toolName: tool.name,
-    });
+    }));
   }
 
   return items;
@@ -507,12 +529,14 @@ function conversationItems(
   misses: ReadonlyMap<string, CacheMissDetail>,
 ): ContextRequestItem[] {
   const items: ContextRequestItem[] = [];
+  let turn = 0;
   for (const projected of projection.entries) {
     const source = projected.sourceEntry;
     const parsed = Date.parse(source.timestamp);
     const timestamp = Number.isFinite(parsed) ? parsed : 0;
     const step = stepByEntry.get(source.id) ?? 0;
     const isNew = !previousIds.has(source.id);
+    if (source.type === 'message' && source.message.role === 'user') turn += 1;
 
     if (source.type === 'compaction') {
       items.push(toItem({
@@ -555,7 +579,7 @@ function conversationItems(
         entryId: source.id,
         timestamp,
         step,
-        turn: step,
+        turn,
       };
 
       if (message.role === 'user') {
@@ -742,7 +766,7 @@ export function buildSessionContextRequest(
   const systemMessage = getCurrentSystemMessage(transcriptMessages);
   const declaredTools = getDeclaredTools(transcriptMessages);
   const currentTools = getCurrentTools(transcriptMessages);
-  const declaredBase = declaredTools.length > 0 ? declaredTools : currentTools;
+  const declaredBase = currentTools.length > 0 ? currentTools : declaredTools;
   const tools = requestedStepId === 'current'
     ? mergeRuntimeTools(declaredBase, session.getAllTools())
     : (declaredBase.length > 0
@@ -750,7 +774,7 @@ export function buildSessionContextRequest(
       : session.getAllTools().filter((tool) => tool.exposure !== 'hidden'));
 
   const toolSchemas = staticToolSchemas(tools);
-  const toolCalls = collectToolCalls(branch);
+  const toolCalls = collectToolCalls(branch, session.sessionId, images);
   const items = [
     ...prefixItems(session, systemMessage, tools, requestedStepId === 'current'),
     ...conversationItems(projection, previousIds, stepByEntry, session, images, toolCalls, cacheScan.missesByEntryId),

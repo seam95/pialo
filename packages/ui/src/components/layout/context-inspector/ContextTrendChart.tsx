@@ -103,9 +103,7 @@ export const ContextTrendChart: React.FC<Props> = ({
     ? chartBottom - (reserveTokens / ceiling) * chartHeight
     : null;
 
-  const gridValues = mode === 'latency'
-    ? [0, ceiling / 2, ceiling]
-    : [0, ceiling / 2, ceiling];
+  const gridValues = [0, ceiling / 2, ceiling];
 
   const hoveredStep = hovered !== null ? steps[hovered] ?? null : null;
   const hoveredSegments = hoveredStep !== null ? segmentsFor(hoveredStep, mode) : [];
@@ -213,7 +211,7 @@ export const ContextTrendChart: React.FC<Props> = ({
           <div className="typography-micro tabular-nums text-foreground">
             {t('contextInspector.evolution.step', { index: hoveredStep.index + 1 })}
           </div>
-          {hoveredSegments.map((segment) => (
+          {hoveredSegments.filter((segment) => segment.value > 0).map((segment) => (
             <div key={segment.key} className="flex items-center justify-between gap-3 typography-micro text-muted-foreground">
               <span className="inline-flex items-center gap-1">
                 <span className="size-1.5 rounded-full" style={{ backgroundColor: segment.color }} />

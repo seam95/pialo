@@ -33,12 +33,17 @@ export function useSessionContextRequest(
   const scopeKey = enabled && sessionId && directory ? `${directory}\0${sessionId}\0${stepId ?? 'current'}` : null;
 
   const [reading, setReading] = React.useState<RequestState | null>(null);
+  const [reconnectTick, setReconnectTick] = React.useState(0);
   const requestSeqRef = React.useRef(0);
   const onStepResetRef = React.useRef(options.onStepReset);
 
   React.useEffect(() => {
     onStepResetRef.current = options.onStepReset;
   }, [options.onStepReset]);
+
+  React.useEffect(() => piClient.subscribeStatus((status) => {
+    if (status === 'open') setReconnectTick((tick) => tick + 1);
+  }), []);
 
   React.useEffect(() => {
     if (!scopeKey || !sessionId || !directory) return undefined;
@@ -67,7 +72,7 @@ export function useSessionContextRequest(
     });
 
     return undefined;
-  }, [directory, scopeKey, sessionId, stepId]);
+  }, [directory, reconnectTick, scopeKey, sessionId, stepId]);
 
   if (!scopeKey || reading?.key !== scopeKey) {
     return { snapshot: null, loading: false, error: null };

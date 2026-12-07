@@ -332,6 +332,7 @@ test("decodes the extended context breakdown details and cache-miss events", () 
       uncachedInputTokens: 2_000,
       cacheHitPercent: 75,
       durationMs: 4_200,
+      outputTokens: 480,
       cost: 0.03,
       flag: "cache_miss",
       missedTokens: 4_096,
