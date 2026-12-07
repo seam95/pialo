@@ -40,12 +40,22 @@ export function stableReplyInputId(key: string, storage: InputIdStorage | undefi
   return id;
 }
 
-export const uiBlockAnswerData = z.object({
-  button: z.string(),
-  value: z.string().optional(),
-  values: z.record(z.string(), fieldValue),
-  note: z.string().optional(),
-});
+const answerValues = z.record(z.string(), fieldValue);
+
+export const uiBlockAnswerData = z.union([
+  z.object({
+    picks: z.array(z.object({ button: z.string(), value: z.string().optional() })),
+    values: answerValues,
+    skipped: z.array(z.string()),
+    note: z.string().optional(),
+  }),
+  z.object({
+    button: z.string(),
+    value: z.string().optional(),
+    values: answerValues,
+    note: z.string().optional(),
+  }),
+]);
 export type UiBlockAnswerData = z.infer<typeof uiBlockAnswerData>;
 export type UiBlockAnswer = { summary: string; data: UiBlockAnswerData };
 
@@ -91,7 +101,9 @@ export function describeUiBlockReplyAnswer(fields: BlockField[], data: UiBlockRe
 }
 
 export function describeUiBlockAnswer(fields: BlockField[], data: UiBlockAnswerData, noteLabel: string, withButton = true): string {
-  const lines = withButton ? [data.value ? `${data.button} · ${data.value}` : data.button] : [];
+  const lines = 'picks' in data
+    ? data.picks.map((choice) => (choice.value ? `${choice.value}: ${choice.button}` : choice.button))
+    : withButton ? [data.value ? `${data.button} · ${data.value}` : data.button] : [];
   for (const field of fields) {
     const value = data.values[field.name];
     const text = Array.isArray(value) ? value.join(', ') : value?.trim();
@@ -102,7 +114,7 @@ export function describeUiBlockAnswer(fields: BlockField[], data: UiBlockAnswerD
 }
 
 export const pageAnswerNamesButton = (decisionCount: number, fieldCount: number): boolean => (
-  decisionCount > 1 || (decisionCount === 1 && fieldCount === 0)
+  decisionCount === 1 && fieldCount === 0
 );
 
 const MAX_PAGE_SUMMARY_LENGTH = 500;

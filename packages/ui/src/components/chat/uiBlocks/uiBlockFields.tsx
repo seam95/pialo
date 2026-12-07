@@ -248,7 +248,7 @@ function Button({ props }: NodeProps) {
   const form = React.useContext(FormContext);
   const cardTitle = React.useContext(CardTitleContext);
   if (!value) return null;
-  const decision = form.folds ? decisionOf(form.titles, cardTitle, value.value) : value.value ?? '';
+  const decision = form.titled ? decisionOf(form.titles, cardTitle, value.value) : value.value ?? '';
   const chosen = form.chosen.get(decision) === value.label;
   const recommended = value.variant === 'primary' && !form.chosen.has(decision);
   return (
@@ -258,7 +258,7 @@ function Button({ props }: NodeProps) {
       className="w-fit"
       aria-pressed={chosen}
       disabled={form.disabled}
-      onClick={() => form.press(value.label, form.folds ? decision : value.value)}
+      onClick={() => form.press(value.label, form.titled ? decision : value.value)}
     >
       {chosen && <Icon name="check" className="size-3.5" />}
       {value.label}

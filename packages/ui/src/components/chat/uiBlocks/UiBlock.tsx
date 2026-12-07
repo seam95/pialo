@@ -54,7 +54,11 @@ const noHost: UiBlockHost = { kind: 'reply', submit: null, answered: null };
 
 const chosenFrom = (host: UiBlockHost): Chosen => {
   if (!host.answered) return new Map();
-  if (host.kind === 'page') return new Map([[host.answered.value ?? '', host.answered.button]]);
+  if (host.kind === 'page') {
+    return 'picks' in host.answered
+      ? new Map(host.answered.picks.map((pick) => [pick.value ?? '', pick.button]))
+      : new Map([[host.answered.value ?? '', host.answered.button]]);
+  }
   return new Map(host.answered.picks.map((pick) => [pick.value ?? '', pick.button ?? null]));
 };
 
@@ -171,6 +175,7 @@ export function UiBlock({ source, complete, host = noHost, onNotDrawn, actions, 
   const root = parsed.kind === 'ready' ? parsed.root : null;
   const fields = React.useMemo(() => (root && complete ? blockFields(root) : []), [root, complete]);
   const decisions = React.useMemo(() => (root ? blockDecisions(root) : []), [root]);
+  const collects = host.kind === 'reply' || decisions.length > 1;
   const titles = React.useMemo(() => (root ? decisionTitles(root) : new Set<string>()), [root]);
   const answerValues = React.useMemo<Record<string, UiBlockFieldValue>>(() => ({
     ...Object.fromEntries(fields.flatMap((field) => (field.initial === undefined ? [] : [[field.name, field.initial]]))),
@@ -202,11 +207,27 @@ export function UiBlock({ source, complete, host = noHost, onNotDrawn, actions, 
     const answer = replyAnswer(choices);
     void deliver(() => submit(answer, describeUiBlockReplyAnswer(fields, answer)));
   }, [host, replyAnswer, fields, deliver]);
+  const sendPage = React.useCallback((choices: Chosen) => {
+    if (host.kind !== 'page' || !host.submit) return;
+    const { submit } = host;
+    const picks: Array<{ button: string; value?: string }> = [];
+    const skipped: string[] = [];
+    for (const decision of decisions) {
+      const button = choices.get(decision);
+      if (button) picks.push(decision ? { button, value: decision } : { button });
+      else skipped.push(decision);
+    }
+    const data: UiBlockAnswerData = { picks, values: answerValues, skipped };
+    if (note.trim()) data.note = note.trim();
+    void deliver(() => submit({ summary: describeUiBlockAnswer(fields, data, t('chat.uiBlock.note.label')), data }));
+  }, [host, decisions, answerValues, note, fields, deliver, t]);
+  const send = host.kind === 'page' ? sendPage : sendReply;
 
   const form = React.useMemo<FormState>(() => ({
     values: answerValues,
     disabled,
     chosen,
+    titled: collects,
     folds: host.kind === 'reply',
     titles,
     notes,
@@ -227,10 +248,10 @@ export function UiBlock({ source, complete, host = noHost, onNotDrawn, actions, 
     press: (button, value) => {
       if (disabled) return;
       const decision = value ?? '';
-      if (host.kind === 'page') {
+      if (host.kind === 'page' && !collects) {
         if (!host.submit) return;
         const { submit } = host;
-              const data: UiBlockAnswerData = { button, values: answerValues };
+        const data: UiBlockAnswerData = { button, values: answerValues };
         if (value) data.value = value;
         if (note.trim()) data.note = note.trim();
         setChosen(new Map([[decision, button]]));
@@ -241,12 +262,12 @@ export function UiBlock({ source, complete, host = noHost, onNotDrawn, actions, 
       if (next.get(decision) === button) next.delete(decision);
       else next.set(decision, button);
       setChosen(next);
-      if (decisions.every((item) => next.has(item))) sendReply(next);
+      if (decisions.every((item) => next.has(item))) send(next);
     },
-  }), [answerValues, disabled, chosen, titles, notes, host, fields, decisions, deliver, sendReply, note, t]);
+  }), [answerValues, disabled, chosen, titles, notes, host, fields, decisions, collects, deliver, send, note, t]);
   const shownNote = note;
   const showNote = host.kind === 'page' && Boolean(host.submit || shownNote);
-  const slotPlace = React.useMemo(() => (root && showNote ? noteSlot(root) : null), [root, showNote]);
+  const slotPlace = React.useMemo(() => (root && showNote && !collects ? noteSlot(root) : null), [root, showNote, collects]);
   const noteElement = !showNote ? null : noteOpen ? (
     <ShortTextarea
       value={shownNote}
@@ -263,9 +284,9 @@ export function UiBlock({ source, complete, host = noHost, onNotDrawn, actions, 
     setNoteOpened(true);
   }} /> : null;
   const slot = slotPlace && noteElement ? { ...slotPlace, element: noteElement } : null;
-  const canSendChosen = host.kind === 'reply' && !sent && chosen.size > 0;
+  const canSendChosen = collects && !sent && chosen.size > 0;
   const sendButton = host.kind === 'page' && complete && decisions.length === 0 && Boolean(host.submit || sent)
-    ? { label: host.answered?.button ?? t('chat.uiBlock.send'), variant: 'primary' }
+    ? { label: (host.answered && 'button' in host.answered ? host.answered.button : undefined) ?? t('chat.uiBlock.send'), variant: 'primary' }
     : null;
   const replyForm = host.kind === 'reply' && complete && decisions.length === 0 && fields.length > 0 && Boolean(host.submit || sent);
   const hasValue = Object.values(answerValues).some((value) => (Array.isArray(value) ? value.length > 0 : value.trim() !== ''));
@@ -313,7 +334,7 @@ export function UiBlock({ source, complete, host = noHost, onNotDrawn, actions, 
           </UiButton>
         </div>
       ) : null}
-      {replyForm || (decisions.length > 0 && host.kind === 'reply' && (host.submit || sent)) ? (
+      {replyForm || (collects && decisions.length > 0 && (host.submit || (host.kind === 'reply' && sent))) ? (
         <div className="mt-1 flex min-h-6 items-center gap-2 typography-meta text-muted-foreground" aria-live="polite" data-export-ignore>
           {failed && (!replyForm || hasValue) ? <span className="text-[var(--status-error)]">{t('chat.uiBlock.sendFailed')}</span>
             : sent ? <span>{t('chat.uiBlock.sent')}</span>
@@ -321,7 +342,7 @@ export function UiBlock({ source, complete, host = noHost, onNotDrawn, actions, 
                 ? <span>{t('chat.uiBlock.chosenCount', { count: chosen.size, total: decisions.length })}</span>
                 : null}
           {canSendChosen ? (
-            <UiButton type="button" variant="ghost" size="xs" className="text-foreground/80 hover:bg-transparent hover:text-foreground" disabled={disabled} onClick={() => sendReply(chosen)}>
+            <UiButton type="button" variant="ghost" size="xs" className="text-foreground/80 hover:bg-transparent hover:text-foreground" disabled={disabled} onClick={() => send(chosen)}>
               {t('chat.uiBlock.sendChosen')}
             </UiButton>
           ) : null}

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { describeUiBlockAnswer, describeUiBlockReplyAnswer, pageAnswerNamesButton, pageAnswerSummary, readUiBlockAnswerMarker, stableReplyInputId, uiBlockKey } from './answer';
+import { describeUiBlockAnswer, describeUiBlockReplyAnswer, pageAnswerNamesButton, pageAnswerSummary, readUiBlockAnswerMarker, stableReplyInputId, uiBlockAnswerData, uiBlockKey } from './answer';
 
 describe('describeUiBlockAnswer', () => {
   const fields = [
@@ -27,17 +27,43 @@ describe('describeUiBlockAnswer', () => {
       .toBe('Minimal fix\nNote: add a regression test');
   });
 
+  test('a page with several decisions names each choice by its card, then the fields and the note', () => {
+    expect(describeUiBlockAnswer([], {
+      picks: [{ button: 'Both', value: 'Where to fix' }, { button: 'No', value: 'Show cache time' }],
+      values: {},
+      skipped: [],
+      note: 'soon',
+    }, 'Note')).toBe('Where to fix: Both\nShow cache time: No\nNote: soon');
+  });
+
   test('a page summary fits the server limit', () => {
     expect(pageAnswerSummary('x'.repeat(800))).toHaveLength(500);
   });
 });
 
 describe('pageAnswerNamesButton', () => {
-  test('a lone button under fields only sends them; a choice among buttons, or the page\'s only question, is the answer', () => {
+  test('a page with one decision names its button only when it has no fields; the Send button under fields stays out', () => {
     expect(pageAnswerNamesButton(1, 2)).toBe(false);
     expect(pageAnswerNamesButton(0, 2)).toBe(false);
+    expect(pageAnswerNamesButton(0, 0)).toBe(false);
     expect(pageAnswerNamesButton(1, 0)).toBe(true);
-    expect(pageAnswerNamesButton(2, 2)).toBe(true);
+  });
+});
+
+describe('uiBlockAnswerData', () => {
+  test('a page with several decisions answers in picks and names the cards left without a choice', () => {
+    const parsed = uiBlockAnswerData.safeParse({
+      picks: [{ button: 'Both', value: 'Where to fix' }],
+      values: {},
+      skipped: ['Show cache time'],
+    });
+    expect(parsed.success).toBe(true);
+  });
+
+  test('a page with one decision keeps answering with its button and value', () => {
+    expect(uiBlockAnswerData.safeParse({ button: 'Take it', value: '#5931', values: {} }).success).toBe(true);
+    expect(uiBlockAnswerData.safeParse({ value: '#5931', values: {} }).success).toBe(false);
+    expect(uiBlockAnswerData.safeParse({ button: 'Take it', values: {} }).success).toBe(true);
   });
 });
 

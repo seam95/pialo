@@ -12,6 +12,7 @@ type FormState = {
   press: (button: string, value?: string) => void;
   disabled: boolean;
   chosen: Chosen;
+  titled: boolean;
   folds: boolean;
   titles: ReadonlySet<string>;
   notes: Notes;
@@ -26,6 +27,7 @@ const FormContext = React.createContext<FormState>({
   press: () => {},
   disabled: true,
   chosen: new Map(),
+  titled: false,
   folds: false,
   titles: new Set(),
   notes: new Map(),
