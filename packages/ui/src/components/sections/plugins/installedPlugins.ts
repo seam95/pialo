@@ -83,8 +83,13 @@ export const resourceIdOf = (entry: WireExtensionEntry): string => entry.id ?? `
 
 export const capabilitiesOf = (item: InstalledItem) => {
   const extensions = item.kind === 'package' ? item.extensions : [item.entry];
+  const toolDetails = new Map<string, string>();
+  for (const extension of extensions) {
+    for (const detail of extension.toolDetails ?? []) toolDetails.set(detail.name, detail.description);
+  }
   return {
     tools: extensions.flatMap((extension) => extension.tools),
+    toolDetails: [...toolDetails].map(([name, description]) => ({ name, description })),
     commands: extensions.flatMap((extension) => extension.commands),
   };
 };

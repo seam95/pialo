@@ -1,5 +1,5 @@
 import React from 'react';
-import type { PackageUpdateEntry } from '@pialo/contracts';
+import type { PackageUpdateEntry, WireToolDetail } from '@pialo/contracts';
 
 import { Icon } from '@/components/icon/Icon';
 import { Button } from '@/components/ui/button';
@@ -98,12 +98,72 @@ const CapabilityChips: React.FC<{ values: readonly string[] }> = ({ values }) =>
   </div>
 );
 
+interface PluginToolsSectionProps {
+  tools: readonly string[];
+  details: readonly WireToolDetail[];
+  settingsItem?: string;
+}
+
+const PluginToolsSection: React.FC<PluginToolsSectionProps> = ({ tools, details, settingsItem }) => {
+  const { t } = useI18n();
+  const [expanded, setExpanded] = React.useState(false);
+  const descriptions = new Map(details.map((detail) => [detail.name, detail.description]));
+  const hasDescriptions = tools.some((tool) => descriptions.has(tool));
+
+  return (
+    <SettingsSection
+      title={t('settings.plugins.workbench.extensionTools', { count: tools.length })}
+      settingsItem={settingsItem}
+      headerAction={hasDescriptions ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((current) => !current)}
+        >
+          {expanded
+            ? t('settings.plugins.workbench.hideToolDetails')
+            : t('settings.plugins.workbench.showToolDetails')}
+          <Icon name={expanded ? 'arrow-up-s' : 'arrow-down-s'} className="size-3.5" />
+        </Button>
+      ) : null}
+    >
+      {expanded ? (
+        <ul className="grid gap-3">
+          {tools.map((tool) => {
+            const description = descriptions.get(tool);
+            return (
+              <li key={tool} className="flex flex-col gap-1 @xl:flex-row @xl:items-baseline @xl:gap-5">
+                <code
+                  dir="ltr"
+                  className="shrink-0 font-mono typography-micro text-foreground @xl:w-[8.5rem] @xl:truncate"
+                  title={tool}
+                >
+                  {tool}
+                </code>
+                {description !== undefined ? (
+                  <p className="min-w-0 typography-meta text-muted-foreground line-clamp-2" title={description}>
+                    {description}
+                  </p>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <CapabilityChips values={tools} />
+      )}
+    </SettingsSection>
+  );
+};
+
 interface BuiltinPluginDetailProps {
   plugin: BuiltinPluginDefinition;
   control: BuiltinPluginControl;
   error: string | null;
   codeModeError: string | null;
   subsessionsOff: boolean;
+  toolDetails: readonly WireToolDetail[];
   onBack: () => void;
 }
 
@@ -113,6 +173,7 @@ export const BuiltinPluginDetail: React.FC<BuiltinPluginDetailProps> = ({
   error,
   codeModeError,
   subsessionsOff,
+  toolDetails,
   onBack,
 }) => {
   const { t } = useI18n();
@@ -175,9 +236,7 @@ export const BuiltinPluginDetail: React.FC<BuiltinPluginDetailProps> = ({
         </SettingsSection>
       ) : null}
 
-      <SettingsSection title={t('settings.plugins.workbench.extensionTools', { count: plugin.tools.length })}>
-        <CapabilityChips values={plugin.tools} />
-      </SettingsSection>
+      <PluginToolsSection tools={plugin.tools} details={toolDetails} />
     </div>
   );
 };
@@ -282,9 +341,7 @@ export const InstalledPluginDetail: React.FC<InstalledPluginDetailProps> = ({
       ) : null}
 
       {capabilities.tools.length > 0 ? (
-        <SettingsSection title={t('settings.plugins.workbench.extensionTools', { count: capabilities.tools.length })}>
-          <CapabilityChips values={capabilities.tools} />
-        </SettingsSection>
+        <PluginToolsSection tools={capabilities.tools} details={capabilities.toolDetails} />
       ) : null}
 
       {capabilities.commands.length > 0 ? (

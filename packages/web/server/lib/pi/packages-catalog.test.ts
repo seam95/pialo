@@ -155,6 +155,7 @@ describe('packages catalog', () => {
     );
     expect(catalog.extensions.find((entry) => entry.id === `extension:${local}`)).toEqual({
       path: local, id: `extension:${local}`, scope: 'user', enabled: true, tools: ['local_tool'], commands: ['/local'], mtimeMs: expect.any(Number),
+      toolDetails: [{ name: 'local_tool', description: 'fixture' }],
     });
 
     trust.setPiResourceTrust(project, 'granted');
@@ -248,6 +249,7 @@ describe('packages catalog', () => {
     const catalog = await runtime.list(project);
     expect(catalog.extensions.find((entry) => entry.path === packageExtension)).toEqual({
       path: packageExtension, tools: ['pkg_tool'], commands: ['/pkg'], scope: 'user', packageSource: 'npm:fixture-pkg', mtimeMs: expect.any(Number),
+      toolDetails: [{ name: 'pkg_tool', description: 'fixture' }],
     });
     const userViewEntry = (await runtime.list(undefined)).extensions.find((entry) => entry.path === packageExtension);
     expect(userViewEntry).toMatchObject({ tools: ['pkg_tool'], commands: ['/pkg'], packageSource: 'npm:fixture-pkg' });
@@ -330,6 +332,16 @@ describe('packages catalog', () => {
       expect.objectContaining({ id: SUBAGENTS_PLUGIN_ID }),
       expect.objectContaining({ id: SUBSESSIONS_PLUGIN_ID }),
     ]));
+    expect(catalog.extensions.find((entry) => entry.id === SUBAGENTS_PLUGIN_ID)?.toolDetails).toEqual([
+      expect.objectContaining({ name: 'Agent', description: expect.stringContaining('Delegate a task') }),
+      expect.objectContaining({ name: 'subagent_result' }),
+      expect.objectContaining({ name: 'subagent_send' }),
+      expect.objectContaining({ name: 'subagent_list' }),
+      expect.objectContaining({ name: 'subagent_stop' }),
+    ]);
+    expect(catalog.extensions.find((entry) => entry.id === SUBSESSIONS_PLUGIN_ID)?.toolDetails).toHaveLength(
+      SUBSESSIONS_TOOL_NAMES.length + SUBSESSIONS_FAMILY_TOOL_NAMES.length,
+    );
 
     await expect(runtime.setResourceEnabled(SUBAGENTS_PLUGIN_ID, 'project', project, false))
       .rejects.toMatchObject({ code: 'INVALID_PARAMS' });

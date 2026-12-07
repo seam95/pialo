@@ -43,6 +43,10 @@ export const wirePackagesSchema = z.object({
     path: z.string(),
     tools: z.array(z.string()),
     commands: z.array(z.string()),
+    toolDetails: z.array(z.object({
+      name: z.string(),
+      description: z.string(),
+    })).optional(),
     error: z.string().optional(),
     mtimeMs: z.number().optional(),
     id: z.string().optional(),

@@ -18,10 +18,10 @@ import type {
 } from '@pialo/contracts';
 import { SUBAGENTS_PLUGIN_ID, SUBSESSIONS_PLUGIN_ID, TOOL_SEARCH_PLUGIN_ID } from '@pialo/contracts';
 
-import { DELEGATION_TOOL_NAMES } from './delegation-config.js';
+import { DELEGATION_TOOL_DETAILS, DELEGATION_TOOL_NAMES } from './delegation-config.js';
 import { PiHostError } from './errors.js';
 import { isPathUnder, normalizeDirectory } from './project-directory.js';
-import { SUBSESSIONS_FAMILY_TOOL_NAMES, SUBSESSIONS_TOOL_NAMES } from './subsessions-tools.js';
+import { SUBSESSIONS_FAMILY_TOOL_NAMES, SUBSESSIONS_TOOL_DETAILS, SUBSESSIONS_TOOL_NAMES } from './subsessions-tools.js';
 import type { ProjectTrustRuntime } from './project-trust.js';
 import { samePackage, type PackageIdentityContext, type RepoIdentity } from './packages-identity.js';
 import { createPiSettings } from './settings-view.js';
@@ -89,6 +89,10 @@ function extensionEntry(extension: LoadExtensionsResult['extensions'][number]): 
     path: extension.resolvedPath || extension.path,
     tools: [...extension.tools.keys()],
     commands: [...extension.commands.keys()],
+    toolDetails: [...extension.tools.entries()].flatMap(([name, tool]) => {
+      const description = tool.definition.description.trim();
+      return description === '' ? [] : [{ name, description }];
+    }),
   };
   const mtimeMs = mtimeOf(entry.path);
   if (mtimeMs !== undefined) entry.mtimeMs = mtimeMs;
@@ -184,6 +188,7 @@ export function createPackagesCatalogRuntime(options: PackagesCatalogRuntimeOpti
       path: SUBAGENTS_PLUGIN_ID,
       id: SUBAGENTS_PLUGIN_ID,
       tools: [...DELEGATION_TOOL_NAMES],
+      toolDetails: [...DELEGATION_TOOL_DETAILS],
       commands: [],
       enabled: subagentsEnabled,
       activationState: options.delegationActivationState?.() ?? (subagentsEnabled ? 'enabled' : 'disabled'),
@@ -193,6 +198,7 @@ export function createPackagesCatalogRuntime(options: PackagesCatalogRuntimeOpti
       path: SUBSESSIONS_PLUGIN_ID,
       id: SUBSESSIONS_PLUGIN_ID,
       tools: [...SUBSESSIONS_TOOL_NAMES, ...SUBSESSIONS_FAMILY_TOOL_NAMES],
+      toolDetails: [...SUBSESSIONS_TOOL_DETAILS],
       commands: [],
       enabled: subsessionsEnabled,
       activationState: options.subsessionsActivationState?.() ?? (subsessionsEnabled ? 'enabled' : 'disabled'),
@@ -229,6 +235,7 @@ export function createPackagesCatalogRuntime(options: PackagesCatalogRuntimeOpti
           : extensionResourceScope(entry.path, directory, options.agentDir),
       };
       if (local?.error !== undefined) projected.error = local.error;
+      if (recorded?.toolDetails !== undefined) projected.toolDetails = [...recorded.toolDetails];
       const mtimeMs = mtimeOf(entry.path);
       if (mtimeMs !== undefined) projected.mtimeMs = mtimeMs;
       if (entry.metadata.origin === 'package') {

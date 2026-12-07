@@ -471,6 +471,52 @@ describe('PluginsPage', () => {
     expect(button(container, 'Ask me')).toBeDefined();
   });
 
+  test('shows tool descriptions on request in the built-in plugin detail', async () => {
+    await setup({
+      directory: null,
+      catalog: builtinCatalog({
+        subagents: {
+          toolDetails: [
+            { name: 'Agent', description: 'Delegate a task to an isolated subagent.' },
+            { name: 'subagent_result', description: 'Read the progress of a running subagent.' },
+          ],
+        },
+      }),
+    });
+    const container = await render();
+    await settle();
+
+    await openRow(container, 'Subagents');
+    expect(button(container, 'Show descriptions')).toBeDefined();
+    expect(container.textContent).not.toContain('Delegate a task to an isolated subagent.');
+
+    await act(async () => { button(container, 'Show descriptions').click(); });
+    expect(container.textContent).toContain('Delegate a task to an isolated subagent.');
+    expect(container.textContent).toContain('Read the progress of a running subagent.');
+
+    await act(async () => { button(container, 'Hide descriptions').click(); });
+    expect(container.textContent).not.toContain('Delegate a task to an isolated subagent.');
+  });
+
+  test('shows tool descriptions on request in an installed plugin detail', async () => {
+    await setup({
+      directory: null,
+      catalog: catalogOf([userPackage], [
+        extension({
+          path: '/packages/alpha/dist/index.js',
+          tools: ['read', 'write'],
+          toolDetails: [{ name: 'write', description: 'Write a file to disk.' }],
+        }),
+      ]),
+    });
+    const container = await render();
+    await settle();
+
+    await openRow(container, 'npm:alpha');
+    await act(async () => { button(container, 'Show descriptions').click(); });
+    expect(container.textContent).toContain('Write a file to disk.');
+  });
+
   test('opens agent roles from the subagents detail', async () => {
     await setup({ directory: '/repo/alpha', catalog: builtinCatalog() });
     const { useUIStore } = await import('@/stores/useUIStore');

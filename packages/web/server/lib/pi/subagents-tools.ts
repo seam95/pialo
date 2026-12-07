@@ -18,7 +18,7 @@ import type {
 } from '@pialo/contracts';
 
 import { isNumber, isRecord, isString } from '../shared/object-guards.js';
-import { DELEGATION_TOOL_NAMES, resolveDelegationConfig } from './delegation-config.js';
+import { DELEGATION_TOOL_NAMES, delegationToolDescription, resolveDelegationConfig } from './delegation-config.js';
 import { PiHostError } from './errors.js';
 import { formatSubagentHandback, formatSubagentProgress } from './subagent-handback.js';
 
@@ -352,8 +352,7 @@ export function registerSubagentTools(
   pi.registerTool<typeof agentParameters, unknown>({
     name: AGENT_TOOL,
     label: 'Subagent',
-    description:
-      'Delegate a task to an isolated subagent that runs with one role. The prompt lists the roles of this turn. model and thinking default to the role, then to this session. Subagents run in the background by default; you are notified when one completes.',
+    description: delegationToolDescription(AGENT_TOOL),
     parameters: agentToolParameters,
     async execute(_toolCallId, rawArguments, signal, onUpdate) {
       if (dependencies.disabled()) return unavailable;
@@ -433,7 +432,7 @@ export function registerSubagentTools(
   pi.registerTool<typeof resultToolParameters, unknown>({
     name: RESULT_TOOL,
     label: 'Subagent result',
-    description: 'Read the live progress of a running subagent or the final report of a finished one. The final report is complete on its own; pass execution_id to read an earlier run.',
+    description: delegationToolDescription(RESULT_TOOL),
     parameters: resultToolParameters,
     async execute(_toolCallId, rawArguments, signal) {
       if (dependencies.disabled()) return unavailable;
@@ -492,7 +491,7 @@ export function registerSubagentTools(
   pi.registerTool<typeof listToolParameters, unknown>({
     name: LIST_TOOL,
     label: 'Subagent list',
-    description: 'List the subagents of this session with their address, status, run time and worktree. Pass include_completed false to see only queued and running tasks.',
+    description: delegationToolDescription(LIST_TOOL),
     parameters: listToolParameters,
     async execute(_toolCallId, rawArguments) {
       if (dependencies.disabled()) return unavailable;
@@ -544,7 +543,7 @@ export function registerSubagentTools(
   pi.registerTool<typeof stopToolParameters, unknown>({
     name: STOP_TOOL,
     label: 'Subagent stop',
-    description: 'Stop a queued or running subagent. Pass execution_id when the card you saw may be older than the current run. A finished subagent reports its status instead.',
+    description: delegationToolDescription(STOP_TOOL),
     parameters: stopToolParameters,
     async execute(_toolCallId, rawArguments) {
       if (dependencies.disabled()) return unavailable;
@@ -586,7 +585,7 @@ export function registerSubagentTools(
   pi.registerTool<typeof sendToolParameters, unknown>({
     name: SEND_TOOL,
     label: 'Subagent send',
-    description: 'Send a correction to a running subagent, or a new task to a finished one. active and queued mean the message was accepted, not that it ran. A finished subagent resumes in the background unless run_in_background is false.',
+    description: delegationToolDescription(SEND_TOOL),
     parameters: sendToolParameters,
     async execute(_toolCallId, rawArguments, signal, onUpdate) {
       if (dependencies.disabled()) return unavailable;

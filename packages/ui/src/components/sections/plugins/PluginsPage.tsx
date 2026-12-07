@@ -182,6 +182,9 @@ export const PluginsWorkbench: React.FC<PluginsWorkbenchProps> = ({ directory, s
           error={controller.error}
           codeModeError={controls.codeModeError}
           subsessionsOff={catalogDriven.subsessions?.enabled === false}
+          toolDetails={selectedBuiltin.kind === 'catalog'
+            ? catalogDriven[selectedBuiltin.catalogId]?.toolDetails ?? []
+            : []}
           onBack={backToList}
         />
         {confirmDialog}

@@ -128,6 +128,7 @@ export type {
   SkillUpdateItemStatus,
   SkillUpdatesCheckResult,
   WireExtensionEntry,
+  WireToolDetail,
   WirePackageEntry,
   WirePromptEntry,
   WireSkillEntry,

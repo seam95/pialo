@@ -5,6 +5,7 @@ import type {
   ModelRef,
   ResolvedDelegationConfig,
   ThinkingLevel,
+  WireToolDetail,
 } from '@pialo/contracts';
 import type { SessionEntry, SessionManager } from '@earendil-works/pi-coding-agent';
 import type { Model } from '@earendil-works/pi-ai';
@@ -21,6 +22,32 @@ export const DELEGATION_TOOL_NAMES = [
   'subagent_list',
   'subagent_stop',
 ] as const;
+
+export const DELEGATION_TOOL_DETAILS: readonly WireToolDetail[] = [
+  {
+    name: 'Agent',
+    description: 'Delegate a task to an isolated subagent that runs with one role. The prompt lists the roles of this turn. model and thinking default to the role, then to this session. Subagents run in the background by default; you are notified when one completes.',
+  },
+  {
+    name: 'subagent_result',
+    description: 'Read the live progress of a running subagent or the final report of a finished one. The final report is complete on its own; pass execution_id to read an earlier run.',
+  },
+  {
+    name: 'subagent_send',
+    description: 'Send a correction to a running subagent, or a new task to a finished one. active and queued mean the message was accepted, not that it ran. A finished subagent resumes in the background unless run_in_background is false.',
+  },
+  {
+    name: 'subagent_list',
+    description: 'List the subagents of this session with their address, status, run time and worktree. Pass include_completed false to see only queued and running tasks.',
+  },
+  {
+    name: 'subagent_stop',
+    description: 'Stop a queued or running subagent. Pass execution_id when the card you saw may be older than the current run. A finished subagent reports its status instead.',
+  },
+];
+
+export const delegationToolDescription = (name: string): string =>
+  DELEGATION_TOOL_DETAILS.find((detail) => detail.name === name)?.description ?? '';
 
 export const LEGACY_DELEGATION_TOOL_NAMES = ['get_subagent_result'] as const;
 

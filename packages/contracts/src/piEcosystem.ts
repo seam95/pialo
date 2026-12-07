@@ -503,10 +503,16 @@ export interface WirePackageEntry {
   installedPath?: string;
 }
 
+export interface WireToolDetail {
+  name: string;
+  description: string;
+}
+
 export interface WireExtensionEntry {
   path: string;
   tools: string[];
   commands: string[];
+  toolDetails?: WireToolDetail[];
   error?: string;
   mtimeMs?: number;
   id?: string;
