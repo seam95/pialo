@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import type { ChatQuoteAnchor } from '@/lib/chatQuoteAnchor';
 import type { JsonValue } from '@/lib/pi/model';
+import type { VisualizationWidgetStatePayload } from '@pialo/contracts';
 import type { FrameScrollDirection } from '@/components/chat/lib/scroll/timelineScrollIntent';
 import type { VisualizationThemePayload } from './visualizationTheme';
 
@@ -22,6 +23,10 @@ const MARKS_MESSAGE = 'pialo:viz:marks';
 const REVEAL_MESSAGE = 'pialo:viz:reveal';
 const CLEAR_SELECTION_MESSAGE = 'pialo:viz:clear-selection';
 const POINTER_MESSAGE = 'pialo:viz:pointer';
+const WIDGET_STATE_MESSAGE = 'pialo:viz:widget-state';
+const WIDGET_STATE_WRITE_MESSAGE = 'pialo:viz:widget-state-write';
+const WIDGET_STATE_RESULT_MESSAGE = 'pialo:viz:widget-state-result';
+export const VISUALIZATION_WIDGET_STATE_MAX_BYTES = 16 * 1024;
 
 export interface VisualizationMessageRect {
   top: number;
@@ -43,7 +48,8 @@ export type VisualizationInboundMessage =
   | ({ kind: 'selection' } & VisualizationSelection)
   | { kind: 'selection-escape' }
   | { kind: 'mark-click'; id: string; rect: VisualizationMessageRect }
-  | { kind: 'scroll'; direction: FrameScrollDirection };
+  | { kind: 'scroll'; direction: FrameScrollDirection }
+  | { kind: 'widget-state-write'; requestId: string; state: VisualizationWidgetStatePayload };
 
 export interface VisualizationMark {
   id: string;
@@ -78,6 +84,11 @@ const inboundSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal(SELECTION_ESCAPE_MESSAGE) }),
   z.object({ type: z.literal(MARK_CLICK_MESSAGE), id: z.string().max(200), rect: rectSchema }),
   z.object({ type: z.literal(SCROLL_MESSAGE), direction: z.enum(['up', 'down']) }),
+  z.object({
+    type: z.literal(WIDGET_STATE_WRITE_MESSAGE),
+    requestId: z.string().min(1).max(64),
+    state: z.object({ modelContent: z.json(), privateContent: z.json() }),
+  }),
 ]);
 
 const readySchema = z.object({
@@ -96,6 +107,13 @@ export function readVisualizationPortMessage(data: JsonValue): VisualizationInbo
   if (message.type === SELECTION_ESCAPE_MESSAGE) return { kind: 'selection-escape' };
   if (message.type === MARK_CLICK_MESSAGE) return { kind: 'mark-click', id: message.id, rect: message.rect };
   if (message.type === SCROLL_MESSAGE) return { kind: 'scroll', direction: message.direction };
+  if (message.type === WIDGET_STATE_WRITE_MESSAGE) {
+    return {
+      kind: 'widget-state-write',
+      requestId: message.requestId,
+      state: { modelContent: message.state.modelContent, privateContent: message.state.privateContent },
+    };
+  }
   const selection: VisualizationSelection & { kind: 'selection' } = {
     kind: 'selection',
     text: message.text.trim(),
@@ -114,6 +132,16 @@ export const visualizationThemeMessage = (theme: VisualizationThemePayload) => (
 export const visualizationPointerMessage = (over: boolean) => ({ type: POINTER_MESSAGE, over });
 
 export const visualizationClearSelectionMessage = () => ({ type: CLEAR_SELECTION_MESSAGE });
+
+export const visualizationWidgetStateMessage = (state: VisualizationWidgetStatePayload | null) => ({
+  type: WIDGET_STATE_MESSAGE,
+  state: state ?? { modelContent: null, privateContent: null },
+});
+
+export const visualizationWidgetStateResultMessage = (requestId: string, ok: boolean, error?: string) => {
+  if (error === undefined) return { type: WIDGET_STATE_RESULT_MESSAGE, requestId, ok };
+  return { type: WIDGET_STATE_RESULT_MESSAGE, requestId, ok, error };
+};
 
 export const visualizationMarksMessage = (marks: readonly VisualizationMark[]) => ({
   type: MARKS_MESSAGE,
@@ -172,6 +200,10 @@ export function awaitVisualizationPort({ frameWindow, nonce, signal }: Visualiza
 
 export interface VisualizationBridgeHandlers {
   onSize: (height: number) => void;
+  onWidgetStateWrite?: (
+    requestId: string,
+    state: VisualizationWidgetStatePayload,
+  ) => Promise<{ ok: true } | { ok: false; error: string }>;
   onOpenLink: (url: string) => void;
   onSelection: (selection: VisualizationSelection) => void;
   onSelectionEscape: () => void;
@@ -201,6 +233,26 @@ export function attachVisualizationPort(port: MessagePort, handlers: Visualizati
     }
     if (message.kind === 'scroll') {
       handlers.onScroll(message.direction);
+      return;
+    }
+    if (message.kind === 'widget-state-write') {
+      const write = handlers.onWidgetStateWrite;
+      if (write === undefined) {
+        port.postMessage(visualizationWidgetStateResultMessage(message.requestId, false, 'The host cannot store widget state'));
+        return;
+      }
+      void write(message.requestId, message.state).then(
+        (result) => port.postMessage(visualizationWidgetStateResultMessage(
+          message.requestId,
+          result.ok,
+          result.ok ? undefined : result.error,
+        )),
+        (error) => port.postMessage(visualizationWidgetStateResultMessage(
+          message.requestId,
+          false,
+          error instanceof Error ? error.message : String(error),
+        )),
+      );
       return;
     }
     const selection: VisualizationSelection = { text: message.text, rect: message.rect };
@@ -264,6 +316,11 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   var dispatchEvent = window.dispatchEvent;
   var nonce = ${scriptJson(nonce)};
   var selectionLimit = ${VISUALIZATION_SELECTION_MAX_LENGTH};
+  var widgetStateLimit = ${VISUALIZATION_WIDGET_STATE_MAX_BYTES};
+  var lastTheme = { appearance: 'dark', variables: {} };
+  var widgetState = { modelContent: null, privateContent: null };
+  var pendingWrites = {};
+  var writeSequence = 0;
   var port = null;
   var queue = [];
   var marks = [];
@@ -396,14 +453,92 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
       }
     }
     style.textContent = ${scriptJson(LAYER_ORDER)} + '@layer pialo{' + declarations + '}';
+    lastTheme = { appearance: message.appearance === 'light' ? 'light' : 'dark', variables: message.variables };
+    announceGlobals();
+  }
+
+  function announceGlobals() {
     if (!CustomEventCtor || !dispatchEvent) return;
     var globalsEvent = null;
     try {
-      globalsEvent = new CustomEventCtor('pialo:set_globals', { detail: { appearance: message.appearance, variables: message.variables } });
+      globalsEvent = new CustomEventCtor('pialo:set_globals', { detail: { appearance: lastTheme.appearance, variables: lastTheme.variables } });
     } catch (error) {
       globalsEvent = null;
     }
     if (globalsEvent) callNative(dispatchEvent, window, [globalsEvent]);
+  }
+
+  function stateProblemOf(value) {
+    if (!value || Object.prototype.toString.call(value) !== '[object Object]') return 'The widget state must be an object';
+    if (!Object.prototype.hasOwnProperty.call(value, 'modelContent') || !Object.prototype.hasOwnProperty.call(value, 'privateContent')) {
+      return 'modelContent and privateContent are required';
+    }
+    var stack = [];
+    function check(item) {
+      if (item === null) return null;
+      var tag = Object.prototype.toString.call(item);
+      if (tag === '[object String]' || tag === '[object Boolean]') return null;
+      if (tag === '[object Number]') return isFinite(item) ? null : 'The widget state cannot hold NaN or Infinity';
+      if (tag !== '[object Array]' && tag !== '[object Object]') return 'The widget state can only hold JSON values';
+      if (tag === '[object Object]' && item.type === 'image') return 'The widget state cannot hold an image attachment';
+      if (stack.indexOf(item) !== -1) return 'The widget state cannot be circular';
+      stack.push(item);
+      if (tag === '[object Array]') {
+        for (var index = 0; index < item.length; index++) {
+          var itemProblem = check(item[index]);
+          if (itemProblem) return itemProblem;
+        }
+      } else {
+        for (var key in item) {
+          if (!Object.prototype.hasOwnProperty.call(item, key)) continue;
+          var nestedProblem = check(item[key]);
+          if (nestedProblem) return nestedProblem;
+        }
+      }
+      stack.pop();
+      return null;
+    }
+    var modelProblem = check(value.modelContent);
+    if (modelProblem) return modelProblem;
+    var privateProblem = check(value.privateContent);
+    if (privateProblem) return privateProblem;
+    var text;
+    try {
+      text = JSON.stringify({ modelContent: value.modelContent, privateContent: value.privateContent });
+    } catch (error) {
+      return 'The widget state must be JSON serializable';
+    }
+    if (!text) return 'The widget state must be JSON serializable';
+    var size = text.length;
+    try {
+      size = encodeURIComponent(text).length;
+    } catch (error) {
+      size = text.length;
+    }
+    if (size > widgetStateLimit) return 'The widget state is limited to ' + widgetStateLimit + ' bytes';
+    return null;
+  }
+
+  function setWidgetState(next) {
+    var problem = stateProblemOf(next);
+    if (problem) return Promise.reject(new TypeError(problem));
+    var normalized = { modelContent: next.modelContent, privateContent: next.privateContent };
+    var previous = widgetState;
+    widgetState = normalized;
+    announceGlobals();
+    var requestId = 'w' + (++writeSequence);
+    return new Promise(function (resolve, reject) {
+      pendingWrites[requestId] = { resolve: resolve, reject: reject, previous: previous };
+      send({ type: '${WIDGET_STATE_WRITE_MESSAGE}', requestId: requestId, state: normalized });
+      setTimeout(function () {
+        var pending = pendingWrites[requestId];
+        if (!pending) return;
+        delete pendingWrites[requestId];
+        widgetState = previous;
+        announceGlobals();
+        reject(new Error('The host did not confirm the widget state in time'));
+      }, 30000);
+    });
   }
 
   function editable(node) {
@@ -487,6 +622,27 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
       return;
     }
     if (message.type === '${REVEAL_MESSAGE}') reveal(message.anchor);
+    if (message.type === '${WIDGET_STATE_MESSAGE}') {
+      var incoming = message.state;
+      widgetState = incoming && typeof incoming === 'object'
+        ? {
+          modelContent: incoming.modelContent === undefined ? null : incoming.modelContent,
+          privateContent: incoming.privateContent === undefined ? null : incoming.privateContent
+        }
+        : { modelContent: null, privateContent: null };
+      announceGlobals();
+      return;
+    }
+    if (message.type === '${WIDGET_STATE_RESULT_MESSAGE}') {
+      var pending = pendingWrites[message.requestId];
+      if (!pending) return;
+      delete pendingWrites[message.requestId];
+      if (message.ok === true) { pending.resolve(true); return; }
+      widgetState = pending.previous;
+      announceGlobals();
+      pending.reject(new Error(typeof message.error === 'string' ? message.error : 'The widget state was not saved'));
+      return;
+    }
   }
 
   function onWindowMessage(event) {
@@ -622,6 +778,15 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   }
   doc.addEventListener('DOMContentLoaded', measure);
   window.addEventListener('load', measure);
+
+  var pialoApi = {};
+  try {
+    Object.defineProperty(pialoApi, 'widgetState', { enumerable: true, get: function () { return widgetState; } });
+  } catch (error) {}
+  pialoApi.setWidgetState = setWidgetState;
+  try {
+    Object.defineProperty(window, 'pialo', { configurable: true, value: pialoApi });
+  } catch (error) {}
 
   window.addEventListener('message', onWindowMessage, true);
   if (script && script.parentNode) script.parentNode.removeChild(script);

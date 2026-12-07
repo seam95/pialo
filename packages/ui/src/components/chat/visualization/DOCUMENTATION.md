@@ -6,7 +6,7 @@
 
 - `visualizationCsp.ts`：分层 CSP 字符串；离线/在线两种模式的唯一来源。
 - `visualizationTheme.ts`：把 Pialo `Theme` 转成 iframe 的 CSS 变量（含 OKLCH 派生的 `--viz-series-1..6`）。
-- `visualizationBridge.ts`：两端协议——iframe 内的引导脚本（`buildVisualizationBootstrapScript`）、宿主侧的 `awaitVisualizationPort` / `connectVisualizationPort`、端口消息解析与出站消息构造。
+- `visualizationBridge.ts`：两端协议——iframe 内的引导脚本（`buildVisualizationBootstrapScript`，含 `window.pialo.widgetState` / `setWidgetState`）、宿主侧的 `awaitVisualizationPort` / `connectVisualizationPort`、端口消息解析与出站消息构造（主题、引用、微件状态）。
 - `visualizationDocument.ts`：按固定顺序拼出 `srcdoc` 与独立导出文档。
 - `VisualizationFrame.tsx`：内联帧与全屏镜像的界面外壳；工具栏、骨架、提示卡、源码抽屉、宽窄切换与独立下载。
 - `visualizationFrameModel.ts`：帧的稳定标识 `${messageId}:viz:${refIndex}`、跨虚拟列表记忆高度（上限 500）与下载文件名清洗。
@@ -34,7 +34,10 @@
 - **自导航按每帧的 `load` 次数识别。** 一个装配好的 iframe 只应有一个自身装载，第二个及以后的 `load` 说明帧换了文档，宿主用新的 `key` 以同一份快照重建帧。判定抽成纯函数 `loadMeansNavigation(loads)`，不绑定 ready 的先后：实测同一个 Chromium 轻量文档是 `load → ready`，带壳文档（18 KB 样式加 287 KB Tailwind）在 Electron dev 窗口里是 `ready → load`。状态更新走 `queueMicrotask`（`load` 可能在提交阶段同步触发），重建次数按每份快照上限 2 次封顶。
 - **跨源自导航在桌面端由 Electron 先拦，浏览器端只能事后恢复。** 桌面主进程的 `will-frame-navigate`（`preview-frame-navigation.mjs`）对不透明源子帧只放行 `about:` / `data:` / `blob:`，任何 http(s) 目标一律 `preventDefault`，请求不出进程也不会产生 `load`（实测：`http://localhost:5499/leak?d=1` 在 14 秒内没有到达本地服务器）。Web 与移动端没有这层网：`navigate-to` 已被浏览器弃用，`sandbox="allow-scripts allow-forms"` 也不阻止帧导航自己，所以不透明源帧自导航到 http(s) 无法被 CSP 或宿主阻止，宿主侧只能在导航之后恢复。
   重建路径实测（Electron dev，目标 `data:text/html,<h1>navigated</h1>`，每次装载 1.2 秒后再导航）：第二个 `load` 后 `frameKey` 从 0 升到 1、再升到 2，每次重建后 `phase` 回到 `ready`、`connected` 恢复、`revealPageAnchor` 仍返回 `true`。第三次导航时已达 `MAX_SNAPSHOT_REBUILDS`（2），不再重建：帧停在被导航到的文档上，组件仍报 `ready`（`connected` 保持 `true`），此后需要重新打开会话才能回到快照。整个过程没有循环：事件在最后一次 `load` 之后停止，`renders` 与 `frameKey` 不再变化。
-- **端口跨 `<React.Activity>` 保活。** 隐藏只移除消息监听，不关闭已握手端口；iframe 仍在文档中时重新显示只重新挂载监听并补发主题、引用标记和待处理定位。
+- **端口跨 `<React.Activity>` 保活。** 隐藏只移除消息监听，不关闭已握手端口；iframe 仍在文档中时重新显示只重新挂载监听并补发主题、引用标记、微件状态和待处理定位。
+- **微件状态在沙箱内先校验再乐观更新。** `setWidgetState` 只接受 `{ modelContent, privateContent }` 对象，值必须是有限数字、字符串、布尔、`null`、数组或普通对象，拒绝 `undefined`、`NaN`、`Infinity`、函数、Symbol、图片附件与循环引用，序列化后不超过 16 KiB；合法调用先更新 `window.pialo.widgetState` 并派发 `pialo:set_globals`（`detail` 仍只带主题变量），再经端口发 `widget-state-write`。宿主确认后 resolve `true`；拒绝或 30 秒未确认时回滚到上一份状态、再次派发 `pialo:set_globals` 并 reject。
+- **宿主下发状态是幂等重放。** `widget-state` 消息用宿主记录替换沙箱状态并派发 `pialo:set_globals`；冷启动握手后宿主最多等 300 ms 让会话状态列表就绪，再发第一份快照，之后每次记录变化都会重放。全屏镜像用自己的端口收到同一份快照，关闭它不会触发 `tweak-dispose` 或引用注销。
+- **只读视图只读。** `readOnly` 的内联帧与镜像不注册 `onWidgetStateWrite`；沙箱发出写入时宿主回 `ok: false`，`setWidgetState` 回滚并 reject，页面看到的是失败而不是静默丢弃。
 
 ## Decisions
 
@@ -57,6 +60,14 @@ iframe 侧的 `isTrusted` + `source` + `nonce` 检查证明消息来自父窗口
 ### Why the importmap always exists, even with no modules
 
 固定 `<head>` 顺序让 CSP 与脚本的相对次序可测试、可审查；空的 `{"imports":{}}` 与“没有 importmap”对浏览器等价，但省掉了装配时的条件分支。第一阶段没有 `@pialo/viz/*` 模块，片段只使用内联脚本与壳运行时。
+
+### Why the widget state lives in the sandbox and only the host persists it
+
+页面脚本在点击、筛选和选择变化时立即需要新的状态值，等一次 WebSocket 往返会让控件回跳。沙箱先改 `window.pialo.widgetState` 并派发 `pialo:set_globals`，宿主只负责确认持久化；失败时回滚到上一份值并再派发一次，所以页面看到的最终状态与服务端一致，而不是两个来源各说各话。
+
+### Why the first state snapshot waits at most 300 ms
+
+状态列表与会话帧同时加载，握手通常先完成。如果立即发一份空状态，页面会在几毫秒后收到真实状态并重绘，用户会看到一次闪烁；无限等待又会让一个慢请求拖住首屏。300 ms 覆盖正常本地读取，超时后先发当时的值，状态到达后由记录变化的 effect 再重放一次。
 
 ### Why the inline frame keeps its port across Activity instead of re-handshaking
 

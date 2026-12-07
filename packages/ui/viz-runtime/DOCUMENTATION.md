@@ -6,7 +6,7 @@
 
 - `shell-runtime.ts`：`[data-tooltip]` 工具提示、`.nav[role="tablist"]` 标签页、`.viz-carousel` 变体轮播、`[data-lucide]` 图标替换、浮层越界修正。
 - `shell.css`：iframe 的基础排版、滚动条、工具提示、标签、轮播、mockup 与 `.tr-*` 组件样式。
-- `standalone-host-bridge.ts`：独立导出（单文件 HTML）里代替宿主存在的最小桥；在 iframe 中什么都不做。
+- `standalone-host-bridge.ts`：独立导出（单文件 HTML）里代替宿主存在的最小桥：标记 `data-pialo-standalone`、外链新窗口打开，并提供 `window.pialo.widgetState` / `setWidgetState`（只更新内存并派发 `pialo:set_globals`）；在 iframe 中什么都不做。
 - `theme.ts`：从宿主 CSS 变量读取图表调色板与动画偏好，并在 `pialo:set_globals` 或 `#pialo-viz-theme` 变化时通知订阅者。
 - `widgets/`：`@pialo/viz/widgets/*` 的源码。`flame-chart-model.ts` 负责火焰图的样本合并与耗时统计，`flame-chart.ts` 注册 `<viz-flame-chart>`；`waterfall-model.ts` 负责请求瀑布的时间标尺、阶段分段与关键路径，`waterfall.ts` 注册 `<viz-waterfall>`；`stack-trace.ts` 注册 `<viz-stack-trace>` 并拥有堆栈折叠、源码上下文与精简复制；`calendar.ts` 注册 `<viz-calendar>` 并拥有日/周/月布局、重叠分列、全天事件与键盘导航；`widgets/theme.ts` 是微件共用的主题读取器。
 - `charts/`：`@pialo/viz/charts` 的源码。`element.ts` 拥有 `<viz-chart>` 与 `mountChart`，`specToOption.ts` 把已校验的 `SingleChartConfig` 转成 ECharts option，`themeAdapter.ts` 把 CSS 变量解析成具体颜色，`echartsRegistry.ts` 按需注册图表与组件，`echartsView.ts` 管理实例生命周期，`index.ts` 是构建入口并注册元素。
@@ -16,6 +16,7 @@
 
 - **不引入 React、不访问网络、不依赖宿主存储。** 代码在 `sandbox="allow-scripts allow-forms"` 且不带 `allow-same-origin` 的文档里执行，网络被 CSP 锁成 `connect-src blob: data:`。
 - **不用定时器和动画帧。** 仓库的 `pialo/no-timers` 覆盖 `packages/**`；选中、延迟与节流都不在这里做，事件处理和 `MutationObserver` 足够。
+- **独立导出的状态只活在内存里。** 没有宿主可持久化，`setWidgetState` 校验输入后更新内存并 resolve `true`，刷新页面即丢失；它不抛异步错误，也不会尝试访问不存在的端口。
 - **`standalone-host-bridge.ts` 必须保持为无 `import`/`export` 的经典脚本。** 构建产物会被直接放进独立导出文档的 `<script>`（不是 `type="module"`），出现任何模块语法都会让导出的文件语法错误。
 - **`shell.css` 的组件规则全部在 `@layer pialo`；`@layer base` 只放 `:root` 回退变量。** 装配时主题样式先于壳样式进入同一个 `pialo` 层，回退必须留在更低的层，否则会覆盖注入的主题；独立导出没有注入主题，只靠这里的回退。
 - **轮播升级幂等。** 已带 `data-viz-carousel-ready` 的节点不再插入工具栏；切换变体只切 `hidden`，从不摘除节点，表单状态在变体之间存活。

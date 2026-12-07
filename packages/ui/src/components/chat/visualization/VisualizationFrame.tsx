@@ -1,7 +1,7 @@
 import React from 'react';
 import { toast } from 'sonner';
 
-import type { VisualizationMode } from '@pialo/contracts';
+import type { VisualizationMode, VisualizationWidgetStatePayload } from '@pialo/contracts';
 
 import { Icon } from '@/components/icon/Icon';
 import { Button } from '@/components/ui/button';
@@ -10,7 +10,10 @@ import { BusyDots } from '@/components/ui/busy-dots';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
+import { piClient } from '@/lib/pi/client';
 import { useConfigStore } from '@/stores/useConfigStore';
+import { useVisualizationStateEntry, useVisualizationStateRecord } from '@/stores/useVisualizationStateStore';
+import { useVisualizationStateSession } from '@/hooks/useVisualizationStateSession';
 import { useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { saveFile } from '../message/parts/saveFile';
@@ -119,6 +122,8 @@ function VisualizationMirror({
   refIndex,
   path,
   title,
+  widgetRecord,
+  widgetLoaded,
 }: {
   provided: ProvidedVisualizationDocument;
   sessionId: string;
@@ -128,6 +133,8 @@ function VisualizationMirror({
   refIndex: number;
   path: string;
   title: string;
+  widgetRecord: ReturnType<typeof useVisualizationStateRecord>;
+  widgetLoaded: boolean;
 }) {
   const { t } = useI18n();
   const frameRef = React.useRef<HTMLIFrameElement>(null);
@@ -145,6 +152,8 @@ function VisualizationMirror({
     contained: true,
     lazy: false,
     provided,
+    widgetRecord,
+    widgetLoaded,
     frameRef,
     containerRef,
   });
@@ -194,6 +203,20 @@ export function VisualizationFrame({
   const downloadingRef = React.useRef(false);
   const [widthChoice, setWidthChoice] = React.useState<{ key: string; wide: boolean } | null>(null);
   const enabled = Boolean(entryId) && !isIncomplete && !isStreaming;
+  const stateEntry = useVisualizationStateEntry(sessionId);
+  const widgetRecord = useVisualizationStateRecord(sessionId, entryId, refIndex);
+  useVisualizationStateSession(sessionId);
+  const writeWidgetState = React.useCallback(async (
+    state: VisualizationWidgetStatePayload,
+  ): Promise<{ ok: true } | { ok: false; error: string }> => {
+    if (!entryId) return { ok: false, error: 'The frame has no entry id' };
+    try {
+      await piClient.setVisualizationState({ sessionId, entryId, refIndex, state });
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  }, [entryId, refIndex, sessionId]);
 
   const visualization = useVisualizationDocument({
     sessionId,
@@ -208,6 +231,9 @@ export function VisualizationFrame({
     lazy: true,
     initialHeight: rememberedVisualizationHeight(partId) ?? DEFAULT_HEIGHT,
     onHeight: handleHeight,
+    widgetRecord: entryId ? widgetRecord : null,
+    widgetLoaded: entryId ? stateEntry.loaded : true,
+    onWidgetStateWrite: readOnly ? undefined : writeWidgetState,
     frameRef,
     containerRef,
   });
@@ -353,6 +379,8 @@ export function VisualizationFrame({
               refIndex={refIndex}
               path={path}
               title={title}
+              widgetRecord={widgetRecord}
+              widgetLoaded={stateEntry.loaded}
             />
           ) : null}
         </DialogContent>

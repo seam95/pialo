@@ -1,5 +1,5 @@
 import * as React from 'react';
-import type { VisualizationResolveResponse } from '@pialo/contracts';
+import type { VisualizationResolveResponse, VisualizationStateRecord, VisualizationWidgetStatePayload } from '@pialo/contracts';
 
 import type { ChatQuoteAnchor } from '@/lib/chatQuoteAnchor';
 import { openExternalUrl } from '@/lib/url';
@@ -25,6 +25,7 @@ import {
   visualizationPointerMessage,
   visualizationRevealMessage,
   visualizationThemeMessage,
+  visualizationWidgetStateMessage,
   type VisualizationBridgeHandlers,
   type VisualizationSelection,
 } from '@/components/chat/visualization/visualizationBridge';
@@ -62,6 +63,11 @@ export interface VisualizationDocumentOptions {
   initialHeight?: number;
   onHeight?: (height: number) => void;
   provided?: ProvidedVisualizationDocument | null;
+  widgetRecord?: VisualizationStateRecord | null;
+  widgetLoaded?: boolean;
+  onWidgetStateWrite?: (
+    state: VisualizationWidgetStatePayload,
+  ) => Promise<{ ok: true } | { ok: false; error: string }>;
   frameRef: React.RefObject<HTMLIFrameElement | null>;
   containerRef: React.RefObject<HTMLDivElement | null>;
 }
@@ -100,6 +106,7 @@ export interface VisualizationDocumentHandle {
 const VISUALIZATION_MIN_HEIGHT = 120;
 const VISUALIZATION_DEFAULT_HEIGHT = 320;
 const HANDSHAKE_TIMEOUT_MS = 8_000;
+const WIDGET_STATE_READY_TIMEOUT_MS = 300;
 const LAZY_MARGIN_PX = 600;
 const NO_RECT = { top: 0, left: 0, width: 0, height: 0 };
 
@@ -124,6 +131,9 @@ export function useVisualizationDocument({
   initialHeight = VISUALIZATION_DEFAULT_HEIGHT,
   onHeight,
   provided = null,
+  widgetRecord = null,
+  widgetLoaded = true,
+  onWidgetStateWrite,
   frameRef,
   containerRef,
 }: VisualizationDocumentOptions): VisualizationDocumentHandle {
@@ -151,6 +161,12 @@ export function useVisualizationDocument({
   const marksRef = React.useRef<readonly PageQuoteMark[]>([]);
   const pendingRevealRef = React.useRef<ChatQuoteAnchor | null>(null);
   const pointerRef = React.useRef(false);
+  const widgetRef = React.useRef<VisualizationStateRecord | null>(widgetRecord);
+  widgetRef.current = widgetRecord;
+  const widgetLoadedRef = React.useRef(widgetLoaded);
+  widgetLoadedRef.current = widgetLoaded;
+  const widgetWaitersRef = React.useRef(new Set<() => void>());
+  const widgetSyncReadyRef = React.useRef(false);
   const quoteApi = useChatQuoteHighlightApi();
   const resolveKey = `${sessionId}:${messageId}:${entryId ?? ''}:${refIndex}:${path}:${attempt}`;
 
@@ -299,6 +315,7 @@ export function useVisualizationDocument({
       },
       onScroll: (direction) => dispatchFrameScroll(frame, direction),
     };
+    if (onWidgetStateWrite !== undefined) handlers.onWidgetStateWrite = (_requestId, state) => onWidgetStateWrite(state);
 
     const connect = async (): Promise<void> => {
       const cached = portRef.current;
@@ -306,7 +323,9 @@ export function useVisualizationDocument({
         detach = attachVisualizationPort(cached.port, handlers);
         setHandshakeFailed(false);
         setConnected(true);
+        widgetSyncReadyRef.current = true;
         cached.port.postMessage(visualizationThemeMessage(themeRef.current));
+        cached.port.postMessage(visualizationWidgetStateMessage(widgetRef.current?.state ?? null));
         postMarks(cached.port);
         postPending(cached.port);
         postPointerState(cached.port);
@@ -339,6 +358,20 @@ export function useVisualizationDocument({
       postMarks(port);
       postPending(port);
       postPointerState(port);
+      widgetSyncReadyRef.current = false;
+      const waitForState = widgetLoadedRef.current
+        ? Promise.resolve()
+        : new Promise<void>((resolve) => {
+          widgetWaitersRef.current.add(resolve);
+        });
+      void withAbortDeadline(waitForState, undefined, {
+        timeoutMs: WIDGET_STATE_READY_TIMEOUT_MS,
+        signal: controller.signal,
+      }).then(() => {
+        if (disposed || portRef.current?.port !== port) return;
+        widgetSyncReadyRef.current = true;
+        port.postMessage(visualizationWidgetStateMessage(widgetRef.current?.state ?? null));
+      });
     };
     void connect();
 
@@ -352,13 +385,24 @@ export function useVisualizationDocument({
         portRef.current = null;
       }
     };
-  }, [contained, documentState, enabled, frameKey, frameRef, nonce, onHeight, partId, quoteApi, quoteBridge]);
+  }, [contained, documentState, enabled, frameKey, frameRef, nonce, onHeight, onWidgetStateWrite, partId, quoteApi, quoteBridge]);
 
   React.useEffect(() => {
     const cached = portRef.current;
     if (!cached) return;
     cached.port.postMessage(visualizationThemeMessage(theme));
   }, [theme]);
+
+  React.useEffect(() => {
+    if (!widgetLoaded) return;
+    for (const resolve of widgetWaitersRef.current) resolve();
+    widgetWaitersRef.current.clear();
+  }, [widgetLoaded]);
+
+  React.useEffect(() => {
+    if (!widgetSyncReadyRef.current) return;
+    portRef.current?.port.postMessage(visualizationWidgetStateMessage(widgetRecord?.state ?? null));
+  }, [widgetRecord, sessionId, entryId, refIndex]);
 
   React.useEffect(() => {
     if (!quoteBridge) return;

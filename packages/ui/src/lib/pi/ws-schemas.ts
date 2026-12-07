@@ -40,6 +40,7 @@ import type {
 import { WS_CHANNELS, WS_METHODS } from "@pialo/contracts"
 import { catalogRefreshSchema, githubSkillScanSchema, mcpImportRunSchema, mcpScanSchema, mcpTestServerSchema, packagesUpdateCheckResultSchema, promptDocumentSchema, promptSettingsSnapshotSchema, skillDocumentSchema, skillImportRunSchema, skillScanSchema, skillSettingsSnapshotSchema, skillSettingsWithRefreshSchema, skillUpdateFromSourceSchema, skillUpdatesCheckSchema, wirePackagesSchema, wireSkillSchema } from "./ws-schemas-import"
 import { sessionTodosChangedPushSchema, sessionTodosSnapshotSchema } from "./ws-schemas-session-todos"
+import { visualizationStateRecordSchema } from "./ws-schemas-visualize"
 import { sessionContextBreakdownSchema } from "./ws-schemas-session-context-breakdown"
 import { subagentExecutionRefSchema, subagentExecutionResultSchema, subagentSummarySchema } from "./ws-schemas-subagents"
 
@@ -544,6 +545,7 @@ export const wsPushSchema = z.discriminatedUnion("channel", [
   z.object({ ...basePush, channel: z.literal(WS_CHANNELS.sessionTodosChanged), data: sessionTodosChangedPushSchema }),
   z.object({ ...basePush, channel: z.literal(WS_CHANNELS.subsessionProposalsChanged), data: subsessionProposalsSchema }),
   z.object({ ...basePush, channel: z.literal(WS_CHANNELS.subsessionQueuedNotesChanged), data: subsessionQueuedNotesSnapshotSchema }),
+  z.object({ ...basePush, channel: z.literal(WS_CHANNELS.visualizeStateChanged), data: visualizationStateRecordSchema }),
 ])
 
 export type ParsedServerFrame =
@@ -716,15 +718,6 @@ const messagesResult = z.object({
 })
 
 const providerStatusResult = z.object({ providers: providerStatusReportSchema.shape.providers })
-
-const visualizationStateRecordSchema = z.object({
-  sessionId: z.string(),
-  entryId: z.string(),
-  refIndex: z.number().int().nonnegative(),
-  state: z.object({ modelContent: z.json(), privateContent: z.json() }),
-  revision: z.number().int().nonnegative(),
-  updatedAt: z.number(),
-})
 
 export const METHOD_RESULT_SCHEMAS = {
   [WS_METHODS.sessionList]: sessionsResult,
