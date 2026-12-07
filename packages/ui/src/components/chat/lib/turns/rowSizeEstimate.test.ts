@@ -209,3 +209,42 @@ test('a non-leading folded divider inside a message adds its top spacing to the 
     // leading text already precedes the divider, so divider adds 34px + 8px top padding
     expect(expandedHeight - collapsedHeight).toBe(42);
 });
+
+const heightOfAnswer = (body: string): number => {
+    const rows = rowsOf([assistant('step', [tool('t', 'shell')]), assistant('answer', [text('x', body)])]);
+    return estimateTimelineRowSize(messageRow(rows, 'answer'), metrics)!;
+};
+
+const vizFence = (info = 'pialo-visualize'): string => `\`\`\`${info}\n{"path":"/viz/chart.html"}\n\`\`\``;
+
+test('a visualization fence reserves the height of a shown frame', () => {
+    const plain = heightOfAnswer('Intro.\n\nOutro.');
+    const withFrame = heightOfAnswer(`Intro.\n\n${vizFence()}\n\nOutro.`);
+
+    expect(withFrame - plain).toBeGreaterThan(340);
+    expect(withFrame - plain).toBeLessThan(380);
+});
+
+test('a literal fence stays a code block even with the visualization language', () => {
+    const plain = heightOfAnswer('Intro.\n\nOutro.');
+    const literal = heightOfAnswer(`Intro.\n\n${vizFence('pialo-visualize literal')}\n\nOutro.`);
+    const frame = heightOfAnswer(`Intro.\n\n${vizFence()}\n\nOutro.`);
+
+    expect(literal - plain).toBeLessThan(120);
+    expect(frame - literal).toBeGreaterThan(250);
+});
+
+test('a fence with an unreadable ref stays a code block', () => {
+    const plain = heightOfAnswer('Intro.\n\nOutro.');
+    const broken = heightOfAnswer('Intro.\n\n```pialo-visualize\nnot json\n```\n\nOutro.');
+
+    expect(broken - plain).toBeLessThan(120);
+});
+
+test('a code block after a visualization fence still counts its lines', () => {
+    const frame = heightOfAnswer(`Intro.\n\n${vizFence()}\n\nOutro.`);
+    const frameThenBash = heightOfAnswer(`Intro.\n\n${vizFence()}\n\n\`\`\`bash\nnpm test\nrun\n\`\`\`\n\nOutro.`);
+
+    expect(frameThenBash - frame).toBeGreaterThan(60);
+    expect(frameThenBash - frame).toBeLessThan(130);
+});

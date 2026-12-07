@@ -44,7 +44,7 @@ height estimates.
   工作流提案和含可视化引用的正文。运行中和展开态按原顺序显示。已结算收起态下，带子智能体、会话通知
   或原位工具展示的消息保留为仅回复行，连同其中的正文；其余中间正文和附件收进整轮总摘要。
   整轮总摘要只显示工作时长，不再统计可视化、通知或中间回复。
-- `pialo-visualize` 围栏按 `extractVisualizationRefs` 计数：只有读者可见的顶层围栏才算一个可视化，引用块、列表、缩进代码块和 `literal` 围栏仍是代码样例。
+- `pialo-visualize` 围栏按 `extractVisualizationRefs` 计数：只有读者可见的顶层围栏才算一个可视化，引用块、列表、缩进代码块和 `literal` 围栏仍是代码样例。行高估算与渲染一致：能解析出引用的顶层围栏预留一帧的高度（`SHOWN_PAGE_PX`），`literal`、解析失败或嵌套的围栏按代码块行数估算，紧随其后的代码块照常计入。
 - 通用工具调用数按调用去重，包含进行中的调用。独立子智能体和会话通知有自己的展示，因此不计入通用工具调用数。
   子智能体缺少会话 ID 时按调用键兜底计数。
 - Tool metadata parsing accepts only fields with meanings established by the

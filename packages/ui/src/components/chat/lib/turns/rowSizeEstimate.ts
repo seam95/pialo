@@ -1,4 +1,4 @@
-import { VISUALIZATION_FENCE_LANGUAGE } from '@pialo/contracts';
+import { VISUALIZATION_FENCE_LANGUAGE, parseVisualizationRefBlock } from '@pialo/contracts';
 import type { Part } from '@/lib/pi/model';
 import { filterVisibleParts, isEmptyTextPart } from '../../message/partUtils';
 import { isShownInPlace } from '@/lib/pi/tools';
@@ -58,32 +58,75 @@ const textLines = (text: string, charsPerLine: number): number => {
     return lines;
 };
 
+interface MarkdownFence {
+    marker: '`' | '~';
+    length: number;
+    language: string;
+    meta: string;
+}
+
+const readFenceOpen = (line: string): MarkdownFence | null => {
+    const indent = /^ */.exec(line)?.[0].length ?? 0;
+    if (indent > 3) return null;
+    const body = line.slice(indent);
+    const marker = body[0];
+    if (marker !== '`' && marker !== '~') return null;
+    let length = 0;
+    while (body[length] === marker) length += 1;
+    if (length < 3) return null;
+    const info = body.slice(length).trim();
+    if (marker === '`' && info.includes('`')) return null;
+    const [language = '', ...meta] = info.split(/\s+/);
+    return { marker, length, language: language.toLowerCase(), meta: meta.join(' ') };
+};
+
+const isFenceClose = (line: string, fence: MarkdownFence): boolean => {
+    const indent = /^ */.exec(line)?.[0].length ?? 0;
+    if (indent > 3) return false;
+    const body = line.slice(indent);
+    let length = 0;
+    while (body[length] === fence.marker) length += 1;
+    return length >= fence.length && body.slice(length).trim() === '';
+};
+
+const isVisualizationFence = (fence: MarkdownFence, body: string): boolean => (
+    fence.language === VISUALIZATION_FENCE_LANGUAGE
+    && !fence.meta.split(/\s+/).includes('literal')
+    && parseVisualizationRefBlock(body) !== null
+);
+
 const markdownHeight = (text: string, columnWidth: number): number => {
     const charsPerLine = Math.max(20, Math.floor(columnWidth / CHAR_WIDTH_PX));
+    const lines = text.split('\n');
     let height = 0;
-    let inVisualization = false;
-    const segments = text.split(/^(?:```|~~~)[^\n]*$/m);
-    segments.forEach((segment, index) => {
-        if (index % 2 === 1) {
-            if (inVisualization) {
-                inVisualization = false;
-                return;
-            }
-            if (segment.includes(VISUALIZATION_FENCE_LANGUAGE)) {
-                inVisualization = true;
-                height += SHOWN_PAGE_PX;
-                return;
-            }
-            height += CODE_BLOCK_CHROME_PX + segment.trim().split('\n').length * CODE_LINE_PX;
-            return;
-        }
-        if (inVisualization) return;
+    let plain: string[] = [];
+    const flushPlain = () => {
+        const segment = plain.join('\n');
+        plain = [];
         for (const paragraph of segment.split(/\n\s*\n/)) {
             const trimmed = paragraph.trim();
             if (!trimmed) continue;
             height += textLines(trimmed, charsPerLine) * TEXT_LINE_PX + PARAGRAPH_GAP_PX;
         }
-    });
+    };
+    for (let index = 0; index < lines.length; index += 1) {
+        const fence = readFenceOpen(lines[index] ?? '');
+        if (!fence) {
+            plain.push(lines[index] ?? '');
+            continue;
+        }
+        flushPlain();
+        let close = index + 1;
+        while (close < lines.length && !isFenceClose(lines[close] ?? '', fence)) close += 1;
+        const body = lines.slice(index + 1, close).join('\n');
+        if (isVisualizationFence(fence, body)) {
+            height += SHOWN_PAGE_PX;
+        } else {
+            height += CODE_BLOCK_CHROME_PX + Math.max(1, close - index - 1) * CODE_LINE_PX;
+        }
+        index = close;
+    }
+    flushPlain();
     return height;
 };
 
