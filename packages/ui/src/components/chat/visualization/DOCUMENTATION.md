@@ -31,7 +31,7 @@
 - **`refIndex` 只由契约决定。** 帧收到的 `refIndex` 来自 `@pialo/contracts` 对未过滤完整 `message.parts` 的逐块计数；帧不解析 Markdown，也不相信围栏 `meta` 里的任何索引。
 - **宽画布跟随聊天视口。** `.viz-wide-container` 只在 `@container chat-viewport (min-width: 52rem)` 且根节点没有 `data-chat-width="wider"|"full"` 时外扩，上限 `min(64rem, calc(100cqi - 3rem))`；`/btw`、子代理侧栏和窄屏自然回落列宽。
 - **握手失败会降级。** 端口 8 秒内未建立时中止该次握手（注销 window 上的捕获监听，避免迟到的 ready 把端口交给无人持有的 `port1`）、进入错误卡并允许重试；骨架不会永久挂起。
-- **自导航会被重建。** iframe 的 `load` 在握手成功前一律忽略（`about:blank` 与 `srcdoc` 自身的装载次数随引擎而异）；握手后再出现的第一个 `load` 是文档自身的装载，第二个及以后说明片段脚本把 iframe 导航去了别处（`location.href` 不受任何 CSP 指令约束），宿主用新的 `key` 以同一份快照重建帧，行为回到快照，不新增错误卡。
+- **自导航会被重建。** 握手成功之前到达的 `load` 一律忽略；握手之后再来的 `load` 说明片段脚本把 iframe 导航去了别处（`location.href` 不受任何 CSP 指令约束），宿主用新的 `key` 以同一份快照重建帧，不新增错误卡。实测 Chromium：`srcdoc` 文档自身的 `load` 先于引导脚本的 ready，导航产生的 `load` 在 ready 之后，因此这条规则同时覆盖首屏装载与自导航；重建次数按每份快照上限 2 次封顶，即使某引擎把自身装载放到 ready 之后也不会无限重挂。
 - **端口跨 `<React.Activity>` 保活。** 隐藏只移除消息监听，不关闭已握手端口；iframe 仍在文档中时重新显示只重新挂载监听并补发主题、引用标记和待处理定位。
 
 ## Decisions

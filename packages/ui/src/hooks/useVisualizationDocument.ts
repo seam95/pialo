@@ -97,6 +97,7 @@ export interface VisualizationDocumentHandle {
 
 const VISUALIZATION_MIN_HEIGHT = 120;
 const VISUALIZATION_DEFAULT_HEIGHT = 320;
+const MAX_SNAPSHOT_REBUILDS = 2;
 const HANDSHAKE_TIMEOUT_MS = 8_000;
 const LAZY_MARGIN_PX = 600;
 const NO_RECT = { top: 0, left: 0, width: 0, height: 0 };
@@ -128,7 +129,8 @@ export function useVisualizationDocument({
   const theme = useVisualizationTheme();
   const [nonce] = React.useState(() => provided?.nonce ?? createVisualizationNonce());
   const [frameKey, setFrameKey] = React.useState(0);
-  const readyLoadsRef = React.useRef<{ key: number; loads: number }>({ key: -1, loads: 0 });
+  const readyKeyRef = React.useRef(-1);
+  const rebuildsRef = React.useRef(0);
   const [height, setHeight] = React.useState(() => clampHeight(initialHeight));
   const [near, setNear] = React.useState(() => !lazy);
   const [attempt, setAttempt] = React.useState(0);
@@ -303,7 +305,7 @@ export function useVisualizationDocument({
         detach = attachVisualizationPort(cached.port, handlers);
         setHandshakeFailed(false);
         setConnected(true);
-        readyLoadsRef.current = { key: frameKey, loads: 0 };
+        readyKeyRef.current = frameKey;
         cached.port.postMessage(visualizationThemeMessage(themeRef.current));
         postMarks(cached.port);
         postPending(cached.port);
@@ -333,7 +335,7 @@ export function useVisualizationDocument({
       portRef.current = { frame, srcDoc, port };
       detach = attachVisualizationPort(port, handlers);
       setConnected(true);
-      readyLoadsRef.current = { key: frameKey, loads: 0 };
+      readyKeyRef.current = frameKey;
       port.postMessage(visualizationThemeMessage(themeRef.current));
       postMarks(port);
       postPending(port);
@@ -409,14 +411,18 @@ export function useVisualizationDocument({
     const frame = frameRef.current;
     if (!enabled || !snapshotDocument || !frame) return;
     const onLoad = () => {
-      const readyLoads = readyLoadsRef.current;
-      if (readyLoads.key !== frameKey) return;
-      readyLoads.loads += 1;
-      if (readyLoads.loads > 1) setFrameKey((value) => value + 1);
+      if (readyKeyRef.current !== frameKey) return;
+      if (rebuildsRef.current >= MAX_SNAPSHOT_REBUILDS) return;
+      rebuildsRef.current += 1;
+      setFrameKey((value) => value + 1);
     };
     frame.addEventListener('load', onLoad);
     return () => frame.removeEventListener('load', onLoad);
   }, [enabled, frameKey, frameRef, snapshotDocument]);
+
+  React.useEffect(() => {
+    rebuildsRef.current = 0;
+  }, [snapshotDocument]);
 
   const notice = resolveState.kind === 'notice' ? resolveState.notice ?? null : null;
   const errorMessage = resolveState.kind === 'error'

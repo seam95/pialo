@@ -258,17 +258,20 @@ describe('visualization frame loading', () => {
 });
 
 describe('iframe navigation', () => {
-  test('a second load replaces the frame with the snapshot again', async () => {
+  test('the snapshot document load is expected, and a later load rebuilds the frame', async () => {
     await renderFrame();
     const iframe = iframeOf(host);
     if (!iframe) throw new Error('Missing iframe');
-    await acceptReady(iframe);
     const snapshot = iframe.getAttribute('srcdoc');
 
+    // Chromium loads the srcdoc document before its script announces readiness.
     await act(async () => { iframe.dispatchEvent(new Event('load')); });
+    await flush();
+    await acceptReady(iframe);
     await flush();
     expect(iframeOf(host)).toBe(iframe);
 
+    // A load after readiness means the fragment navigated the frame away.
     await act(async () => { iframe.dispatchEvent(new Event('load')); });
     await flush();
     const replacement = iframeOf(host);
