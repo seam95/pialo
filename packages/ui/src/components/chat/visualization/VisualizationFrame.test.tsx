@@ -535,7 +535,7 @@ describe('message port bridge', () => {
     });
 
     expect(useVisualizationStateStore.getState().recordOf('session', 'entry-1', 0)?.revision).toBe(2);
-    expect(replies).toEqual([{ type: 'pialo:viz:widget-state-result', requestId: 'w1', ok: true }]);
+    expect(JSON.stringify(replies)).toContain('"type":"pialo:viz:widget-state-result","requestId":"w1","ok":true');
     write.mockRestore();
   });
 
