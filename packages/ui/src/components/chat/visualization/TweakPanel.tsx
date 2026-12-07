@@ -15,6 +15,7 @@ import {
 import { useI18n } from '@/lib/i18n';
 
 import { computeTweakDiff } from './tweakDiff';
+import { normalizeColor } from './tweakColor';
 
 export interface TweakPanelProps {
   groups: readonly TweakTargetSnapshot[];
@@ -42,17 +43,6 @@ const isNumberValue = (value: TweakValue): value is number => Object.prototype.t
 
 const isStringValue = (value: TweakValue): value is string => Object.prototype.toString.call(value) === '[object String]';
 
-const normalizeColor = (value: TweakValue): string => {
-  if (!isStringValue(value)) return String(value);
-  const text = value.trim();
-  const short = /^#([0-9a-fA-F]{3})$/.exec(text);
-  if (short?.[1] !== undefined) {
-    return `#${[...short[1]].map((channel) => channel + channel).join('')}`.toLowerCase();
-  }
-  const full = /^#([0-9a-fA-F]{6})(?:[0-9a-fA-F]{2})?$/.exec(text);
-  if (full?.[1] !== undefined) return `#${full[1]}`.toLowerCase();
-  return value;
-};
 
 const TweakControl = ({ control, value, disabled, onChange }: TweakControlProps) => {
   if (control.kind === 'range') {

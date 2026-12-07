@@ -122,6 +122,18 @@ describe('TweakPanel', () => {
     expect(panel.text()).not.toContain('Adjust styles');
   });
 
+  test('a color returned to its normalized start value is not a diff', () => {
+    const groups = [group('c', true, [control('c:0', 'color', '#ABC')])];
+    expect(computeTweakDiff(groups, { 'c:0': '#aabbcc' })).toEqual([]);
+  });
+
+  test('the diff prompt keeps group and label on one line', () => {
+    const prompt = formatTweakDiffPrompt('Title', null, [
+      { reference: '--x', group: 'Group\nName', kind: 'range', label: 'Line\nLabel', from: 1, to: 2 },
+    ]);
+    expect(prompt.prompt).toContain('- Group Name / Line Label: 1 -> 2 (--x)');
+  });
+
   test('normalizes short, upper-case and alpha color values for the native picker', async () => {
     const panel = await renderPanel({
       groups: [group('c', true, [
