@@ -25,11 +25,32 @@ export type IntegrateInProgress = {
   currentCommit: string;
   targetBaseSha?: string;
   conflictBaseSha?: string;
+  cleanupSourceWorktree?: boolean;
+  sourceWorktreePath?: string;
+};
+
+export type IntegrateCleanupSkipReason =
+  | 'primary_worktree'
+  | 'protected_project_root'
+  | 'not_registered_or_locked'
+  | 'branch_mismatch'
+  | 'dirty_working_tree'
+  | 'unmerged_commits'
+  | 'active_sessions';
+
+export type IntegrateCleanupResult =
+  | { status: 'removed'; directory: string; branch: string; branchDeleted: boolean; relocatedSessionIds: string[] }
+  | { status: 'skipped'; directory: string; reason: IntegrateCleanupSkipReason; message: string }
+  | { status: 'failed'; directory: string; message: string };
+
+export type IntegrateCleanupRequest = {
+  cleanupSourceWorktree?: boolean;
+  sourceWorktreePath?: string;
 };
 
 export type IntegrateResult =
   | { kind: 'noop'; reason: string }
-  | { kind: 'success'; moved: number }
+  | { kind: 'success'; moved: number; cleanup?: IntegrateCleanupResult }
   | { kind: 'conflict'; state: IntegrateInProgress; details: IntegrateConflictDetails };
 
 const postIntegrate = async <T>(action: string, body: unknown): Promise<T> => {
@@ -70,14 +91,20 @@ export async function isCherryPickInProgress(tmpDir: string): Promise<boolean> {
   return result.inProgress;
 }
 
-export async function integrateWorktreeCommits(plan: IntegratePlan): Promise<IntegrateResult> {
-  return postIntegrate<IntegrateResult>('run', { plan });
+export async function integrateWorktreeCommits(
+  plan: IntegratePlan,
+  cleanup?: IntegrateCleanupRequest,
+): Promise<IntegrateResult> {
+  return postIntegrate<IntegrateResult>('run', { plan, ...cleanup });
 }
 
 export async function abortIntegrate(state: IntegrateInProgress): Promise<void> {
   await postIntegrate<{ success: boolean }>('abort', { state });
 }
 
-export async function continueIntegrate(state: IntegrateInProgress): Promise<IntegrateResult> {
-  return postIntegrate<IntegrateResult>('continue', { state });
+export async function continueIntegrate(
+  state: IntegrateInProgress,
+  cleanup?: IntegrateCleanupRequest,
+): Promise<IntegrateResult> {
+  return postIntegrate<IntegrateResult>('continue', { state, ...cleanup });
 }

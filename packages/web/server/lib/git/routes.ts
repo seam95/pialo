@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { registerGitStatusBatchRoute } from './status-batch.js';
-import { registerGitIntegrateRoutes } from './integrate-routes.js';
+import { registerGitIntegrateRoutes, type IntegrateRoutesDependencies } from './integrate-routes.js';
 import { registerGitLogRoute } from './log-filter.js';
 import { isPlainObject, isString } from '../shared/guards.js';
 import { createGitRedactor } from './redaction.js';
@@ -23,6 +23,7 @@ export interface GitRouteDependencies {
   errorRedactionSecrets?: NonNullable<Parameters<typeof createGitRedactor>[0]>['secrets'];
   worktreeBootstrapStore?: ReturnType<typeof createWorktreeBootstrapStore>;
   localGit?: ReturnType<typeof createLocalGitRuntime>;
+  worktreeCleanup?: Omit<IntegrateRoutesDependencies, 'loadLibraries' | 'integrateSessions'> | null;
   disposeDirectoryTree?: (directory: string) => Promise<void>;
   integrateSessions?: import('./integrate-sessions.js').IntegrateSessionManager | null; generateCommitMessage?: ((request: { directory: string; model?: { provider: string; id: string } | undefined }) => Promise<string>) | null;
 }
@@ -126,7 +127,7 @@ const userAction = (handler: RouteHandler) => (req: Request, res: Response, next
 export function registerGitRoutes(app: Application, {
   networkOperations: injectedNetworkOperations, managedSshInventory: injectedSshInventory,
   errorRedactionSecrets = [], worktreeBootstrapStore, localGit, disposeDirectoryTree,
-  integrateSessions = null, generateCommitMessage = null,
+  integrateSessions = null, worktreeCleanup = null, generateCommitMessage = null,
 }: GitRouteDependencies = {}) {
   const instanceDisposer = () => (disposeDirectoryTree
     ? createWorktreeInstanceDisposer({ disposeDirectoryTree })
@@ -732,7 +733,7 @@ export function registerGitRoutes(app: Application, {
     }
   });
 
-  registerGitIntegrateRoutes(app, { loadLibraries: getGitLibraries, integrateSessions });
+  registerGitIntegrateRoutes(app, { loadLibraries: getGitLibraries, integrateSessions, ...worktreeCleanup });
 
   app.get('/api/git/diff', async (req, res) => {
     const { getPathDiff } = await getGitLibraries();

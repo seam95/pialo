@@ -29,10 +29,13 @@ import {
   getIntegrateConflictDetails,
   isCherryPickInProgress,
   listIntegrateStates,
+  type IntegrateCleanupRequest,
+  type IntegrateCleanupResult,
   type IntegrateConflictDetails,
   type IntegrateInProgress,
   type IntegratePlan,
 } from '@/lib/git/integrateWorktreeCommits';
+import { cleanupOutcomeOf, cleanupRequestOf } from '@/lib/git/integrateCleanup';
 import type { WorktreeMetadata } from '@/types/worktree';
 import { useI18n } from '@/lib/i18n';
 import { ButtonTooltip } from '@/components/ui/action-toolbar';
@@ -52,6 +55,7 @@ export const IntegrateCommitsSection: React.FC<{
   defaultTargetBranch: string;
   refreshKey?: number;
   onRefresh?: () => void;
+  onCleanupComplete?: () => void;
   showHeader?: boolean;
 }> = ({
   repoRoot,
@@ -61,6 +65,7 @@ export const IntegrateCommitsSection: React.FC<{
   defaultTargetBranch,
   refreshKey,
   onRefresh,
+  onCleanupComplete,
   showHeader = true,
 }) => {
   const { t } = useI18n();
@@ -94,7 +99,13 @@ export const IntegrateCommitsSection: React.FC<{
 
   const [ui, setUi] = React.useState<IntegrateUiState>({ kind: 'idle' });
   const [showAllCommits, setShowAllCommits] = React.useState(false);
+  const [cleanupWorktree, setCleanupWorktree] = React.useState(true);
   const [commitSummaries, setCommitSummaries] = React.useState<Array<{ sha: string; short: string; subject: string }>>([]);
+
+  const cleanupRequest = React.useMemo<IntegrateCleanupRequest | undefined>(
+    () => cleanupRequestOf(cleanupWorktree, worktreeMetadata.path),
+    [cleanupWorktree, worktreeMetadata.path],
+  );
 
   const conflictStorageKey = React.useMemo(() => {
     if (!currentSessionId) return null;
@@ -282,6 +293,24 @@ export const IntegrateCommitsSection: React.FC<{
     ]);
   }, [currentSessionId, buildConflictContext, openNewSessionDraft, setPendingInputText, setPendingSyntheticParts, t]);
 
+  const finishCleanup = React.useCallback(async (cleanup: IntegrateCleanupResult | undefined): Promise<boolean> => {
+    if (cleanupOutcomeOf(cleanup) !== 'removed') {
+      if (cleanup?.status === 'skipped') {
+        toast.warning(t('gitView.integrate.cleanupSkipped'), { description: cleanup.message });
+      } else if (cleanup?.status === 'failed') {
+        toast.error(t('gitView.integrate.cleanupFailed'), { description: cleanup.message });
+      }
+      return false;
+    }
+    toast.message(t('gitView.integrate.cleanupRemoved'));
+    if (conflictStorageKey && typeof window !== 'undefined') {
+      window.localStorage.removeItem(conflictStorageKey);
+    }
+    setUi({ kind: 'idle' });
+    onCleanupComplete?.();
+    return true;
+  }, [conflictStorageKey, onCleanupComplete, t]);
+
   const handleMove = React.useCallback(async () => {
     if (ui.kind !== 'ready') return;
     if (ui.plan.commits.length === 0) {
@@ -290,13 +319,14 @@ export const IntegrateCommitsSection: React.FC<{
     }
     setUi({ kind: 'running', plan: ui.plan });
     try {
-      const result = await integrateWorktreeCommits(ui.plan);
+      const result = await integrateWorktreeCommits(ui.plan, cleanupRequest);
       if (result.kind === 'success') {
         toast.success(t('gitView.integrate.commitsMovedToast'), {
           description: result.moved === 1
             ? t('gitView.integrate.commitsMovedDescriptionSingle', { count: result.moved, branch: ui.plan.targetBranch })
             : t('gitView.integrate.commitsMovedDescriptionPlural', { count: result.moved, branch: ui.plan.targetBranch }),
         });
+        if (await finishCleanup(result.cleanup)) return;
         const next = await computeIntegratePlan(ui.plan);
         setUi({ kind: 'ready', plan: next });
         onRefresh?.();
@@ -316,7 +346,7 @@ export const IntegrateCommitsSection: React.FC<{
       if (next) setUi({ kind: 'ready', plan: next });
       else setUi({ kind: 'idle' });
     }
-  }, [ui, onRefresh, repoRoot, sourceBranch, targetBranch, conflictStorageKey, t]);
+  }, [ui, onRefresh, repoRoot, sourceBranch, targetBranch, conflictStorageKey, cleanupRequest, finishCleanup, t]);
 
   const handleAbort = React.useCallback(async () => {
     if (ui.kind !== 'conflict') return;
@@ -336,15 +366,16 @@ export const IntegrateCommitsSection: React.FC<{
   const handleContinue = React.useCallback(async () => {
     if (ui.kind !== 'conflict') return;
     try {
-      const result = await continueIntegrate(ui.state);
+      const result = await continueIntegrate(ui.state, cleanupRequest);
       if (result.kind === 'success') {
         toast.success(t('gitView.integrate.cherryPickFinishedToast'));
-        const next = await computeIntegratePlan({ repoRoot, sourceBranch, targetBranch }).catch(() => null);
-        if (next) setUi({ kind: 'ready', plan: next });
-        else setUi({ kind: 'idle' });
         if (conflictStorageKey && typeof window !== 'undefined') {
           window.localStorage.removeItem(conflictStorageKey);
         }
+        if (await finishCleanup(result.cleanup)) return;
+        const next = await computeIntegratePlan({ repoRoot, sourceBranch, targetBranch }).catch(() => null);
+        if (next) setUi({ kind: 'ready', plan: next });
+        else setUi({ kind: 'idle' });
         onRefresh?.();
         return;
       }
@@ -358,7 +389,7 @@ export const IntegrateCommitsSection: React.FC<{
       const message = e instanceof Error ? e.message : String(e);
       toast.error(t('gitView.integrate.cherryPickContinueFailedToast'), { description: message });
     }
-  }, [ui, repoRoot, sourceBranch, targetBranch, onRefresh, conflictStorageKey, t]);
+  }, [ui, repoRoot, sourceBranch, targetBranch, onRefresh, conflictStorageKey, cleanupRequest, finishCleanup, t]);
 
   if (!repoRoot || !sourceBranch) {
     return null;
@@ -452,6 +483,18 @@ export const IntegrateCommitsSection: React.FC<{
                 </Command>
               </DropdownMenuContent>
             </DropdownMenu>
+
+            {ui.kind === 'ready' ? (
+              <label className="flex items-center gap-2 typography-meta text-muted-foreground">
+                <input
+                  type="checkbox"
+                  className="size-3.5 accent-[var(--primary)]"
+                  checked={cleanupWorktree}
+                  onChange={(event) => setCleanupWorktree(event.target.checked)}
+                />
+                {t('gitView.integrate.cleanupKeepWorktree')}
+              </label>
+            ) : null}
 
             {ui.kind === 'ready' ? (
               <ButtonTooltip sideOffset={8} label={t('contextTooltips.git.integrateMove')}>

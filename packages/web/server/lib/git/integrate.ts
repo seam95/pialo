@@ -12,6 +12,8 @@ const fsp = fs.promises;
 export interface IntegrateRunOptions {
   sessionManager?: IntegrateSessionManager | null;
   projectRoot?: string | null;
+  cleanupSourceWorktree?: boolean | undefined;
+  sourceWorktreePath?: string | undefined;
 }
 
 const port = () => integrateGit();
@@ -272,7 +274,17 @@ const normalizeIntegrateState = (state: IntegrateStateInput = {}) => ({
   conflictBaseSha: state.conflictBaseSha === undefined || state.conflictBaseSha === null || state.conflictBaseSha === ''
     ? undefined
     : normalizeIntegrateSha(state.conflictBaseSha),
+  cleanupSourceWorktree: state.cleanupSourceWorktree === true ? true : undefined,
+  sourceWorktreePath: state.sourceWorktreePath === undefined || state.sourceWorktreePath === null || state.sourceWorktreePath === ''
+    ? undefined
+    : normalizeIntegratePath(state.sourceWorktreePath, 'sourceWorktreePath'),
 });
+
+const cleanupMarkerOf = (options: IntegrateRunOptions) => (
+  options.cleanupSourceWorktree === undefined && options.sourceWorktreePath === undefined
+    ? {}
+    : { cleanupSourceWorktree: options.cleanupSourceWorktree, sourceWorktreePath: options.sourceWorktreePath }
+);
 
 const assertNoSessionsInCheckout = async (checkoutDir: string, sessionManager?: IntegrateRunOptions['sessionManager'] | null) => {
   if (!sessionManager) return;
@@ -290,6 +302,7 @@ export async function integrateWorktreeCommits(inputPlan: IntegratePlanInput = {
   await assertNoDirtyTargetWorktrees({ repoRoot: plan.repoRoot, targetBranch: plan.targetBranch });
   const { tmpDir, targetBaseSha } = await createIntegrateTempWorktree(plan.repoRoot, plan.targetBranch);
   const createdAt = Date.now();
+  const cleanupMarker = cleanupMarkerOf(options);
   await writeIntegrateCheckoutMarker(tmpDir, {
     status: 'running',
     repoRoot: plan.repoRoot,
@@ -297,6 +310,7 @@ export async function integrateWorktreeCommits(inputPlan: IntegratePlanInput = {
     sourceBranch: plan.sourceBranch,
     createdAt,
     updatedAt: createdAt,
+    ...cleanupMarker,
   }).catch(() => undefined);
   let cleanTargetWorktrees: string[] = [];
   let remaining: string[] = [];
@@ -338,6 +352,7 @@ export async function integrateWorktreeCommits(inputPlan: IntegratePlanInput = {
           currentCommit: sha,
           targetBaseSha,
           conflictBaseSha,
+          ...cleanupMarker,
         };
         await writeIntegrateCheckoutMarker(tmpDir, {
           status: 'conflict',
@@ -348,6 +363,7 @@ export async function integrateWorktreeCommits(inputPlan: IntegratePlanInput = {
           updatedAt: Date.now(),
           state,
           details,
+          ...cleanupMarker,
         });
         return { kind: 'conflict', state, details };
       }
@@ -375,7 +391,7 @@ export async function integrateWorktreeCommits(inputPlan: IntegratePlanInput = {
       excludePaths: [],
     }).catch(() => []);
     await syncCleanIntegrateTargetWorktrees(stillClean).catch(() => undefined);
-    return { kind: 'success', moved: plan.commits.length };
+    return { kind: 'success', moved: plan.commits.length, ...cleanupMarker };
   } catch (error) {
     try {
       if (options.sessionManager) {
@@ -422,6 +438,11 @@ export async function abortIntegrate(stateInput: IntegrateStateInput = {}, optio
 export async function continueIntegrate(stateInput: IntegrateStateInput = {}, options: IntegrateRunOptions = {}) {
   const state = normalizeIntegrateState(stateInput);
   await assertManagedIntegrateCheckout(state);
+  const marker = await readIntegrateCheckoutMarker(state.tempWorktreePath);
+  const cleanupMarker = cleanupMarkerOf({
+    cleanupSourceWorktree: options.cleanupSourceWorktree ?? marker?.cleanupSourceWorktree,
+    sourceWorktreePath: options.sourceWorktreePath ?? marker?.sourceWorktreePath,
+  });
   const { inProgress } = await isCherryPickInProgress(state.tempWorktreePath);
   if (inProgress) {
     const runContinue = port().runNonInteractive ?? port().run;
@@ -439,6 +460,7 @@ export async function continueIntegrate(stateInput: IntegrateStateInput = {}, op
           updatedAt: Date.now(),
           state,
           details,
+          ...cleanupMarker,
         });
         return { kind: 'conflict', state, details };
       }
@@ -485,6 +507,7 @@ export async function continueIntegrate(stateInput: IntegrateStateInput = {}, op
         updatedAt: Date.now(),
         state: nextState,
         details,
+        ...cleanupMarker,
       });
       return { kind: 'conflict', state: nextState, details };
     }
@@ -511,6 +534,6 @@ export async function continueIntegrate(stateInput: IntegrateStateInput = {}, op
     excludePaths: [],
   }).catch(() => []);
   await syncCleanIntegrateTargetWorktrees(stillClean).catch(() => undefined);
-  return { kind: 'success', moved: state.remainingCommits.length };
+  return { kind: 'success', moved: state.remainingCommits.length, ...cleanupMarker };
 }
 

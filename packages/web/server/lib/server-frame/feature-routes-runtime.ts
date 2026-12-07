@@ -73,6 +73,7 @@ interface RouteDependencies
   registerPiImageRoutes?: (app: Application) => void;
   integrateSessions?: import('../git/integrate-sessions.js').IntegrateSessionManager | null;
   generateCommitMessage?: ((request: CommitMessageRequest) => Promise<string>) | null;
+  isCheckoutBusy?: (directory: string, excludeSessionIds: readonly string[]) => boolean | Promise<boolean>;
 }
 
 export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependencies) => {
@@ -196,6 +197,17 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       integrateSessions: integrateSessions ?? null,
       generateCommitMessage: generateCommitMessage ?? null,
       disposeDirectoryTree,
+      worktreeCleanup: {
+        cleanupDependencies: {
+          readTeardownCommand: async (projectID: string) => {
+            const setup = await routeDependencies.projectConfigRuntime.readProjectSetup(projectID);
+            const commands = setup.trust.trusted ? setup.teardownWorktree : setup.personal.teardownWorktree;
+            return commands.map((command) => command.trim()).filter(Boolean).join(' && ') || undefined;
+          },
+          projectRoots: async () => (await routeDependencies.listConfiguredProjects()).map((project) => project.path),
+          isCheckoutBusy: routeDependencies.isCheckoutBusy,
+        },
+      },
     });
 
     fillScheduledWorktreeBridge(routeDependencies.scheduledWorktreeBridge, {

@@ -1156,7 +1156,7 @@ async function main(options: WebUiServerOptions = {}) {
     readSettingsFromDiskMigrated,
     persistSettings,
     persistResolvedSettings: (...args) => settingsRuntime.persistResolvedSettings(...args),
-    integrateSessions: piHost ? piHost.sessionManager : null, generateCommitMessage: createHostCommitMessageGenerator(() => piHost),
+    integrateSessions: piHost ? piHost.sessionManager : null, generateCommitMessage: createHostCommitMessageGenerator(() => piHost), isCheckoutBusy: (directory, excludeSessionIds) => piHost?.isCheckoutBusy(directory, excludeSessionIds) ?? false,
     takeSetAsideSettingsFiles: () => settingsRuntime.takeSetAsideSettingsFiles(),
     sanitizeProjects: sanitizeProjectList,
     buildAugmentedPath,

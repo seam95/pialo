@@ -2082,12 +2082,8 @@ export const GitView: React.FC<GitViewProps> = ({ isActive }) => {
               defaultTargetBranch={defaultTargetBranch}
               refreshKey={integrateRefreshKey}
               showHeader={false}
-              onRefresh={() => {
-                if (!gitDirectory) return;
-                fetchStatus(gitDirectory, git);
-                fetchBranches(gitDirectory, git);
-                fetchLog(gitDirectory, git, logMaxCountLocal);
-              }}
+              onRefresh={() => { if (!gitDirectory) return; fetchStatus(gitDirectory, git); fetchBranches(gitDirectory, git); fetchLog(gitDirectory, git, logMaxCountLocal); }}
+              onCleanupComplete={() => setIsIntegrateCommitsDialogOpen(false)}
             />
           ) : null}
         </DialogContent>

@@ -10,6 +10,8 @@ export interface IntegrateCheckoutMarker {
   sourceBranch: string;
   createdAt: number;
   updatedAt: number;
+  cleanupSourceWorktree?: boolean | undefined;
+  sourceWorktreePath?: string | undefined;
   state?: {
     repoRoot?: string;
     sourceBranch?: string;
@@ -20,6 +22,8 @@ export interface IntegrateCheckoutMarker {
     currentCommit: string;
     targetBaseSha?: string | undefined;
     conflictBaseSha?: string | undefined;
+    cleanupSourceWorktree?: boolean | undefined;
+    sourceWorktreePath?: string | undefined;
   };
   details?: {
     statusPorcelain: string;

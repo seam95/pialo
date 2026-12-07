@@ -80,6 +80,7 @@ export interface WorktreeCreateInput {
   returnAfterDirectoryCreated?: boolean;
   createCommand?: string;
   startCommand?: string;
+  skipFetch?: boolean;
 }
 export interface WorktreeServerOptions extends BootstrapOptions {
   hydrateCheckout?: ((input: { directory: string; parentRemoteName: string }) => Promise<CheckoutHydration | null | undefined>) | undefined;
@@ -157,6 +158,8 @@ export interface IntegrateStateInput extends IntegratePlanInput {
   currentCommit?: unknown;
   targetBaseSha?: unknown;
   conflictBaseSha?: unknown;
+  cleanupSourceWorktree?: unknown;
+  sourceWorktreePath?: unknown;
 }
 export interface DiffOptions {
   path?: string | undefined;

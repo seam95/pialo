@@ -5184,7 +5184,7 @@ const preparePublishedLocalBranchSource = async (context: WorktreeProjectContext
 };
 
 const prepareWorktreeCreateSource = async (context: WorktreeProjectContext, input: WorktreeCreateInput = {}) => {
-  if (input?.mode === 'existing') {
+  if (input?.mode === 'existing' || input?.skipFetch === true) {
     return { input, sourceFetchFailed: false };
   }
 

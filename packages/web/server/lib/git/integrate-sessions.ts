@@ -17,16 +17,17 @@ export interface IntegrateSessionManager {
 export interface IntegrateSessionDependencies {
   sessionManager: IntegrateSessionManager;
   projectRoot: string;
+  mapDestination?: (session: IntegrateSessionSummary) => string;
 }
 
 export const relocateSessionsOutOfCheckout = async (
   checkoutPath: string,
-  { sessionManager, projectRoot }: IntegrateSessionDependencies,
+  { sessionManager, projectRoot, mapDestination }: IntegrateSessionDependencies,
 ): Promise<{ moved: Array<{ sessionId: string; from: string; to: string }> }> => {
-  const destination = path.resolve(projectRoot);
   const sessions = await sessionManager.listSessionsUnderRoots([checkoutPath]);
   const moved: Array<{ sessionId: string; from: string; to: string }> = [];
   for (const session of sessions) {
+    const destination = mapDestination ? mapDestination(session) : path.resolve(projectRoot);
     const result = await sessionManager.relocateSessionDirectory({
       sessionId: session.sessionId,
       sourceDirectory: session.directory,

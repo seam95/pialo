@@ -95,6 +95,7 @@ import { createToolResponseRegistry, type ToolResponseRegistry } from './tool-re
 import { createTrashRuntime } from './trash.js';
 import { createWebUiRuntime, type WebUiRuntime } from './web-ui-context.js';
 import { createWorktreeWiring } from './worktree-wiring.js';
+import { checkoutHasBusySession } from './session-busy.js';
 import {
   createPiWsServer,
   type PiWsAuthController,
@@ -138,6 +139,7 @@ export interface PiHost {
   sessionManager: PiSessionManager;
   readSessionTranscript: (directory: string, sessionId: string) => Promise<{ messages: import('@pialo/contracts').TranscriptMessage[]; version: string } | null>;
   stateStore: SessionStateStore;
+  isCheckoutBusy: (directory: string, excludeSessionIds: readonly string[]) => boolean;
   modelsFile: ModelsFileRuntime;
   generation: PiRuntimeGenerationRuntime;
   getProviderApiKey: (provider: string) => Promise<string | null>;
@@ -980,6 +982,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
   return {
     images,
     visualizations,
+    isCheckoutBusy: (directory, excludeSessionIds) => checkoutHasBusySession(lifecycle.sessions.values(), directory, excludeSessionIds, hasBackgroundWork),
     attachWebSocket,
     shutdown: (timeoutMs = SHUTDOWN_CASCADE_TIMEOUT_MS) => shutdownTask ??= stopHost(timeoutMs),
     sessionManager,

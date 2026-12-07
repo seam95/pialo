@@ -1,6 +1,7 @@
 import { PiHostError } from './errors.js';
 import { withSessionTreeLock } from './session-deletion-batches.js';
-import type { PiSessionEntry, SessionLifecycle } from './session-lifecycle.js';
+import { sessionBusyReasonOf } from './session-busy.js';
+import type { SessionLifecycle } from './session-lifecycle.js';
 import type { PiSessionManager } from './session-manager.js';
 
 export interface SessionMoveInput {
@@ -23,23 +24,6 @@ export interface WorktreeWiring {
   moveSession: (input: SessionMoveInput) => Promise<{ sessionId: string; from: string; to: string }>;
 }
 
-const busyReasonOf = (
-  entry: PiSessionEntry,
-  hasBackgroundWork: (sessionId: string) => boolean,
-): string | null => {
-  if (entry.awaitingSettlement || entry.session.isStreaming) return 'The session is still running';
-  if (entry.session.pendingMessageCount > 0 || entry.heldInputs !== undefined) {
-    return 'The session has queued messages';
-  }
-  if (entry.manualCompactionInProgress || entry.piCompactionInProgress) return 'The session is compacting';
-  if (entry.treeNavigationInProgress) return 'The session is navigating its tree';
-  if (entry.delegationTransition) return 'The session is switching delegation mode';
-  if (hasBackgroundWork(entry.session.sessionId)) {
-    return 'The session has running subagents or background commands';
-  }
-  return null;
-};
-
 export const createWorktreeWiring = (dependencies: WorktreeWiringDependencies): WorktreeWiring => ({
   moveSession: (input) => withSessionTreeLock(dependencies.dataDir, input.sessionId, async () => {
     if (dependencies.lifecycle.isFrozen(input.sessionId)) {
@@ -47,7 +31,7 @@ export const createWorktreeWiring = (dependencies: WorktreeWiringDependencies): 
     }
     const entry = dependencies.sessionManager.sessionEntry(input.sessionId);
     if (entry !== undefined) {
-      const busy = busyReasonOf(entry, dependencies.hasBackgroundWork);
+      const busy = sessionBusyReasonOf(entry, dependencies.hasBackgroundWork);
       if (busy !== null) throw new PiHostError('SESSION_BUSY', busy);
     }
     const validated = await dependencies.validateDirectoryPath(input.directory);

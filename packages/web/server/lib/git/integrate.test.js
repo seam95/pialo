@@ -7,10 +7,12 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   abortIntegrate,
   continueIntegrate,
+  createWorktree,
   getWorktrees,
   integrateWorktreeCommits,
   listIntegrateStates,
 } from './service.js';
+import { readIntegrateCheckoutMarker } from './integrate-checkouts.js';
 
 const roots = [];
 const previousTmpDir = process.env.PIALO_INTEGRATE_TMP_DIR;
@@ -202,6 +204,59 @@ describe('worktree integration', () => {
       'Cherry-pick is not in progress and the conflict commit was not committed',
     );
     await abortIntegrate(result.state);
+  });
+
+  it('persists the cleanup choice on the conflict marker and inherits it on continue', async () => {
+    const { root, repo, commits } = await createRepo();
+    git(repo, 'checkout', '-q', 'target');
+    await fs.writeFile(path.join(repo, 'file.txt'), 'target change\n');
+    git(repo, 'commit', '-q', '-am', 'target change');
+    git(repo, 'checkout', '-q', 'feature');
+    const sourceWorktreePath = path.join(root, 'feature');
+
+    const result = await integrateWorktreeCommits({
+      repoRoot: repo,
+      sourceBranch: 'feature',
+      targetBranch: 'target',
+      commits,
+    }, { cleanupSourceWorktree: true, sourceWorktreePath });
+    expect(result.kind).toBe('conflict');
+    if (result.kind !== 'conflict') throw new Error('expected a conflict');
+
+    const marker = await readIntegrateCheckoutMarker(result.state.tempWorktreePath);
+    expect(marker?.cleanupSourceWorktree).toBe(true);
+    expect(marker?.sourceWorktreePath).toBe(sourceWorktreePath);
+    expect(marker?.state?.cleanupSourceWorktree).toBe(true);
+    expect(marker?.state?.sourceWorktreePath).toBe(sourceWorktreePath);
+
+    await fs.writeFile(path.join(result.state.tempWorktreePath, 'file.txt'), 'resolved\n');
+    git(result.state.tempWorktreePath, 'add', 'file.txt');
+    const continued = await continueIntegrate(result.state);
+    expect(continued.kind).toBe('success');
+    expect(continued.cleanupSourceWorktree).toBe(true);
+    expect(continued.sourceWorktreePath).toBe(sourceWorktreePath);
+  });
+
+  it('createWorktree with skipFetch creates the branch offline and records its parent', async () => {
+    const { root, repo } = await createRepo();
+    const previousDataDir = process.env.PIALO_DATA_DIR;
+    process.env.PIALO_DATA_DIR = path.join(root, 'data');
+    try {
+      git(repo, 'remote', 'add', 'origin', 'https://unreachable.invalid/repo.git');
+      git(repo, 'update-ref', 'refs/remotes/origin/feature', 'refs/heads/feature');
+      const created = await createWorktree(repo, {
+        mode: 'new',
+        branchName: 'offline-feature',
+        startRef: 'origin/feature',
+        skipFetch: true,
+      });
+      expect(created.sourceFetchFailed).toBeUndefined();
+      expect(created.branch).toBe('offline-feature');
+      expect(git(repo, 'config', '--get', 'branch.offline-feature.gh-merge-base')).toBe('feature');
+    } finally {
+      if (previousDataDir === undefined) delete process.env.PIALO_DATA_DIR;
+      else process.env.PIALO_DATA_DIR = previousDataDir;
+    }
   });
 
   it('runNonInteractive merges buildGitEnv with GIT_EDITOR=true', async () => {
