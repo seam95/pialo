@@ -193,7 +193,7 @@ export class Tweak {
     }
     activeContainers.add(this.groupId);
     this.unsubscribe = this.bridge.subscribe((preview) => {
-      if (Object.keys(preview).length > 0) this.lastPreview = preview;
+      this.lastPreview = preview;
       this.applyPreview(preview);
     });
     this.resendUnsubscribe = this.bridge.resend(() => this.publishQuiet('register'));

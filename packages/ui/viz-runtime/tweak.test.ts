@@ -195,6 +195,15 @@ describe('Tweak', () => {
     expect(registrations.at(-1)?.targets[0]?.controls[0]?.value).toBe(8);
   });
 
+  test('an empty preview clears the cached draft for controls added later', () => {
+    const container = containerOf('Reset');
+    const tweak = tweakOf(container, () => {});
+    previewListener?.({ 'group-1:0': 16 });
+    previewListener?.({});
+
+    expect((tweak as unknown as { lastPreview: unknown }).lastPreview).toEqual({});
+  });
+
   test('a preview that arrived before its controls are added is replayed onto them', () => {
     const container = containerOf('Replay');
     container.id = 'replay-group';

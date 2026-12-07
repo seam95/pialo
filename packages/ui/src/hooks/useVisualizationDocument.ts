@@ -343,13 +343,17 @@ export function useVisualizationDocument({
     if (onTweakRegister !== undefined) {
       handlers.onTweakRegister = (registration) => {
         onTweakRegister(registration);
-        activePort?.postMessage(visualizationTweakPreviewMessage(tweakPreviewRef.current));
+        if (Object.keys(tweakPreviewRef.current).length > 0) {
+          activePort?.postMessage(visualizationTweakPreviewMessage(tweakPreviewRef.current));
+        }
       };
     }
     if (onTweakUpdate !== undefined) {
       handlers.onTweakUpdate = (registration) => {
         onTweakUpdate(registration);
-        activePort?.postMessage(visualizationTweakPreviewMessage(tweakPreviewRef.current));
+        if (Object.keys(tweakPreviewRef.current).length > 0) {
+          activePort?.postMessage(visualizationTweakPreviewMessage(tweakPreviewRef.current));
+        }
       };
     }
     if (onTweakDispose !== undefined) handlers.onTweakDispose = onTweakDispose;
@@ -413,7 +417,7 @@ export function useVisualizationDocument({
         widgetSyncReadyRef.current = true;
         port.postMessage(visualizationWidgetStateMessage(widgetRef.current?.state ?? null));
         port.postMessage(visualizationTweakPreviewMessage(tweakPreviewRef.current));
-      port.postMessage(visualizationTweakResendMessage());
+        port.postMessage(visualizationTweakResendMessage());
       });
     };
     void connect();
