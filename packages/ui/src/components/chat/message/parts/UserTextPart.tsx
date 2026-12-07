@@ -24,9 +24,8 @@ import {
 } from '@/lib/messages/inlineMessageLinks';
 import { getFileTypeIconHref } from '@/lib/fileTypeIcons';
 import { useOptionalThemeSystem } from '@/contexts/useThemeSystem';
-import { localLinkTargetForAttachment, prepareUserMarkdownContent } from './userTextPartContent';
+import { localLinkTargetForAttachment, prepareUserMarkdownContent, stripLegacyAnswerMarker } from './userTextPartContent';
 import { composerCommandNames } from '../../composer/submit/slashCommands';
-import { stripUiBlockAnswerMarker } from '../../uiBlocks/answer';
 import { extractTerminalContexts } from '@/lib/messages/terminalContext';
 import { readContextPart } from '@/lib/messages/contextParts';
 import UserContextPart from './UserContextPart';
@@ -72,7 +71,7 @@ const UserTextPart: React.FC<UserTextPartProps> = ({
 
     const partWithText = part as PartWithText;
     const rawText = partWithText.text;
-    const serializedText = stripUiBlockAnswerMarker(typeof rawText === 'string' ? rawText : partWithText.content || partWithText.value || '');
+    const serializedText = stripLegacyAnswerMarker(typeof rawText === 'string' ? rawText : partWithText.content || partWithText.value || '');
     const terminalContextState = React.useMemo(() => extractTerminalContexts(serializedText), [serializedText]);
     const textContent = terminalContextState.visibleText;
     const fileMentions = part.type === 'text' ? part.fileMentions ?? NO_FILE_MENTIONS : NO_FILE_MENTIONS;

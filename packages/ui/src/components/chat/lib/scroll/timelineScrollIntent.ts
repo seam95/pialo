@@ -95,19 +95,5 @@ export function onPageWaiting(container: HTMLElement, listener: (block: HTMLElem
     return () => container.removeEventListener(PAGE_WAITING_EVENT, handle);
 }
 
-const TAB_STEP_EVENT = 'pialo:tab-step';
-
-export function dispatchTabStep(tabs: HTMLElement | null): void {
-    tabs?.dispatchEvent(new CustomEvent(TAB_STEP_EVENT, { bubbles: true }));
-}
-
-export function onTabStep(container: HTMLElement, listener: (tabs: HTMLElement) => void): () => void {
-    const handle = (event: Event) => {
-        if (event.target instanceof HTMLElement) listener(event.target);
-    };
-    container.addEventListener(TAB_STEP_EVENT, handle);
-    return () => container.removeEventListener(TAB_STEP_EVENT, handle);
-}
-
 export const isMiddleButtonPan = (root: HTMLElement, event: Pick<MouseEvent, 'button' | 'target'>): boolean =>
     event.button === 1 && nestedScrollable(root, event.target) === null;

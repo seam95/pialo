@@ -1,3 +1,4 @@
+import { VISUALIZATION_FENCE_LANGUAGE } from '@pialo/contracts';
 import type { Part } from '@/lib/pi/model';
 import { filterVisibleParts, isEmptyTextPart } from '../../message/partUtils';
 import { isShownInPlace } from '@/lib/pi/tools';
@@ -60,12 +61,23 @@ const textLines = (text: string, charsPerLine: number): number => {
 const markdownHeight = (text: string, columnWidth: number): number => {
     const charsPerLine = Math.max(20, Math.floor(columnWidth / CHAR_WIDTH_PX));
     let height = 0;
+    let inVisualization = false;
     const segments = text.split(/^(?:```|~~~)[^\n]*$/m);
     segments.forEach((segment, index) => {
         if (index % 2 === 1) {
+            if (inVisualization) {
+                inVisualization = false;
+                return;
+            }
+            if (segment.includes(VISUALIZATION_FENCE_LANGUAGE)) {
+                inVisualization = true;
+                height += SHOWN_PAGE_PX;
+                return;
+            }
             height += CODE_BLOCK_CHROME_PX + segment.trim().split('\n').length * CODE_LINE_PX;
             return;
         }
+        if (inVisualization) return;
         for (const paragraph of segment.split(/\n\s*\n/)) {
             const trimmed = paragraph.trim();
             if (!trimmed) continue;

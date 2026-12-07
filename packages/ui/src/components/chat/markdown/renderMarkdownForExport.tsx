@@ -8,16 +8,11 @@ import { loadMermaidRenderers } from './mermaidRenderers';
 import { I18nProvider } from '@/lib/i18n';
 import { normalizeMarkdownCopyContent } from './selectionMarkdown';
 import { loadMarkdownRendererModule } from '../markdownRendererLoader';
-import { fenceUiBlocks, loadProgramCheck, needsProgramCheck } from '../uiBlocks/taggedBlocks';
-import { useUiBlockComponent } from '../uiBlocks/useUiBlockComponent';
 
 export async function renderMarkdownForExport(text: string, options: { purpose: 'copy' | 'image'; prompt?: boolean; syntaxStyle?: string | null; width?: number; theme?: Theme }): Promise<HTMLElement> {
   const { MarkdownContent } = await loadMarkdownRendererModule();
   if (/mermaid/i.test(text)) await loadMermaidRenderers().catch(() => null);
-  const blocks = options.purpose === 'image' && !options.prompt;
-  if (blocks && needsProgramCheck(text)) await loadProgramCheck().catch(() => null);
-  const contentText = blocks ? fenceUiBlocks(text) : text;
-  if (blocks && contentText.includes('openui-lang')) await useUiBlockComponent.load().catch(() => null);
+  const contentText = text;
   const host = document.createElement('div');
   host.style.cssText = `position:fixed;inset-inline-start:-100000px;top:0;width:${options.width || 720}px;visibility:hidden;pointer-events:none`;
   if (options.syntaxStyle) host.style.cssText += `;${options.syntaxStyle}`;
@@ -30,7 +25,7 @@ export async function renderMarkdownForExport(text: string, options: { purpose: 
     texts.add(source.replace(/\n$/, ''));
   };
   const draw = (preparedHighlights?: ReadonlyMap<string, ReadonlyMap<string, HighlightResult>>) => flushSync(() => root.render(
-    <I18nProvider><MarkdownContent content={contentText} singleTilde={false} purpose={options.purpose} theme={options.theme} enableFileReferences={false} uiBlocks={blocks} onExportCode={collect} preparedHighlights={preparedHighlights} /></I18nProvider>,
+    <I18nProvider><MarkdownContent content={contentText} singleTilde={false} purpose={options.purpose} theme={options.theme} enableFileReferences={false} onExportCode={collect} preparedHighlights={preparedHighlights} /></I18nProvider>,
   ));
   try {
     draw();

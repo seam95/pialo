@@ -565,10 +565,6 @@ export function createSessionDisk(dependencies: SessionDiskDependencies) {
     return paginateTranscript(messages, input);
   };
 
-  const findMessageByToolCall = async (directory: string, sessionId: string, toolCallId: string): Promise<TranscriptMessage | null> =>
-    (await openTranscriptFor(sessionId, directory))?.find((message) => 'content' in message && Array.isArray(message.content)
-      && message.content.some((part) => isRecord(part) && part.type === 'toolCall' && part.id === toolCallId)) ?? null;
-
   const readLastAssistantText = async (    directory: string,
     sessionId: string,
     maxLength: number,
@@ -784,7 +780,6 @@ export function createSessionDisk(dependencies: SessionDiskDependencies) {
     presentSummary,
     readMessageByEntryId,
     readTranscriptPage,
-    findMessageByToolCall,
     readLastAssistantText,
     transcriptOf: displayTranscriptOf,
     firstPromptOf,

@@ -35,8 +35,6 @@ import { runtimeFs } from "@/lib/runtime-fs"
 import type { DirectoryAvailability, PiHealthProbe, PiSessionStatusSnapshot } from "./client-types"
 import { getRuntimeKey } from "@/lib/runtime-switch"
 import type {
-  LaterRenderPage,
-  RenderLaterChangedPush,
   SessionContextBreakdown,
   SessionContextBreakdownScope,
   SessionStats,
@@ -64,7 +62,6 @@ import type {
 import { projectSessionSummary } from "./projection"
 import { SessionSummaryCache } from "./session-summary-cache"
 import { createSessionTodosClient } from "./client-session-todos"
-import { createRenderLaterClient, type RenderLaterAnswerRequest } from "./client-render-later"
 import { PiWsClient, type PiConnectionStatus } from "./ws-client"
 
 export type { PiConnectionStatus } from "./ws-client"
@@ -174,7 +171,6 @@ export class PiClient {
   private statusListeners = new Set<(status: PiConnectionStatus) => void>()
   private readonly compat = createPiClientCompat(this)
   private readonly sessionTodos = createSessionTodosClient(this)
-  private readonly renderLater = createRenderLaterClient(this)
 
   connect(): PiWsClient {
     if (this.client) return this.client
@@ -201,12 +197,6 @@ export class PiClient {
   subscribeSessionTodosChanged(listener: (payload: SessionTodosChangedPush) => void): () => void { return this.sessionTodos.subscribeSessionTodosChanged(listener) }
 
   subscribeSessionDeleted(listener: (sessionId: string) => void): () => void { return this.sessionTodos.subscribeSessionDeleted(listener) }
-
-  listLaterRenderPages(sessionId?: string): Promise<LaterRenderPage[]> { return this.renderLater.listLaterRenderPages(sessionId) }
-
-  answerLaterRenderPage(input: RenderLaterAnswerRequest): Promise<{ page: LaterRenderPage; delivered: boolean }> { return this.renderLater.answerLaterRenderPage(input) }
-
-  subscribeRenderLaterChanged(listener: (payload: RenderLaterChangedPush) => void): () => void { return this.renderLater.subscribeRenderLaterChanged(listener) }
 
   subscribePushes(listener: (push: WsPush) => void): () => void {
     this.pushListeners.add(listener)

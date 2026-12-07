@@ -38,13 +38,13 @@ height estimates.
   uses assistant completion, because intermediate summary text is not proof
   that the turn finishes.
 - 一轮在回答结束后能否收起，由 `hasFoldableTurnContent` 判定：除最终回复的正文和附件外，
-  只要存在可见推理、任意工具调用（含子智能体、会话通知、页面、表单、生成图片、密钥请求、
+  只要存在可见推理、任意工具调用（含子智能体、会话通知、生成图片、密钥请求、
   工作流提案）、中间正文或中间附件，就可以收起。只有一条纯文本最终回复的轮次没有总摘要。
-- 可见内容包括正文、文件附件、子智能体、会话通知、原位页面、表单、生成图片、密钥请求、
-  工作流提案和含 UI 块的正文。运行中和展开态按原顺序显示。已结算收起态下，带子智能体、会话通知
+- 可见内容包括正文、文件附件、子智能体、会话通知、原位提案、生成图片、密钥请求、
+  工作流提案和含可视化引用的正文。运行中和展开态按原顺序显示。已结算收起态下，带子智能体、会话通知
   或原位工具展示的消息保留为仅回复行，连同其中的正文；其余中间正文和附件收进整轮总摘要。
-  整轮总摘要只显示工作时长，不再统计表单、页面、通知或中间回复。
-- `openui-lang` 代码围栏仍是代码样例；只有 Markdown 解析确认的 UI 块才算页面内容。
+  整轮总摘要只显示工作时长，不再统计可视化、通知或中间回复。
+- `pialo-visualize` 围栏按 `extractVisualizationRefs` 计数：只有读者可见的顶层围栏才算一个可视化，引用块、列表、缩进代码块和 `literal` 围栏仍是代码样例。
 - 通用工具调用数按调用去重，包含进行中的调用。独立子智能体和会话通知有自己的展示，因此不计入通用工具调用数。
   子智能体缺少会话 ID 时按调用键兜底计数。
 - Tool metadata parsing accepts only fields with meanings established by the
@@ -55,7 +55,7 @@ height estimates.
   already touched file's identity and first-touch order.
 - Answer chunk offsets are valid only when parsed Markdown blocks reconstruct
   the source exactly. Row cutting and size estimation agree with the parts
-  MessageBody actually renders, including shown pages and settled forms, so
+  MessageBody actually renders, so
   estimates describe the content the list measures. Only visible user prompts
   supply sticky headers; notice-opened turns have no prompt to pin.
 - 工作步骤只有三档：简洁（`compact`）、标准（`standard`，默认）和详细（`detailed`），
@@ -77,7 +77,7 @@ height estimates.
   `turn-live-activity` 行（`leading` 或 `trailing`，由 `liveActivityRowHeight` 按桌面 540 px / 移动端 420 px 封顶），
   结算后按边界收进分段或整轮摘要，不再使用消息内 `foldBeforePartId` 局部切段。
   `hasReplyOnlyToolRow` 决定收起态保留哪些中间消息：消息里要有 `isReplyOnlyVisibleToolPart` 认可的工具行，
-  即子智能体、会话通知或原位展示（页面、表单、生成图片、密钥请求、工作流提案）；正文本身不构成保留理由。
+  即子智能体、会话通知或原位展示（子会话提案、生成图片、密钥请求、工作流提案）；正文本身不构成保留理由。
   保留下来的行不带分段摘要。
 - `getFoldedReplyGroups` 按可见回复和文件附件划分连续的推理和普通工具调用，并返回
   `lastVisibleContent` 锚点。每组保存自己的摘要和原始步骤，可以单独展开。历史分段摘要的高度计入它所在的列表行；
@@ -107,10 +107,10 @@ A top-level patch describes the whole call, so adding its counts to per-file
 numbers double-counts edits. Its counts belong to a single file only when the
 call touches one file; multi-file calls retain unknown per-file numbers.
 
-### 为什么收起态保留带页面、子智能体或通知的消息，而不保留所有中间正文
+### 为什么收起态保留带子智能体、通知或原位提案的消息，而不保留所有中间正文
 
-页面和子智能体行是这一轮的产出，读者收起工作步骤后仍要用它，所以它们所在的消息在收起态保留仅回复行，
-连同该消息的正文，页面才不会脱离说明。只有正文的消息不保留行，因为中间正文说的是模型在做什么，
+子智能体和子会话提案是这一轮的产出，读者收起工作步骤后仍要用它，所以它们所在的消息在收起态保留仅回复行，
+连同该消息的正文，提案卡片才不会脱离说明。只有正文的消息不保留行，因为中间正文说的是模型在做什么，
 收起后由总摘要代表。保留所有带可见内容的中间消息被否决：那样每个编程轮次收起后都会留下
 「我先看看」这类句子，和展开态几乎一样。
 

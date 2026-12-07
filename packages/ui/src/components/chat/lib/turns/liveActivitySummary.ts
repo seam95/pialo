@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { extractVisualizationRefs } from '@pialo/contracts';
 import { isSessionNoticePart } from '@/lib/chat/session-notices';
 import { getRelativeFilePath, normalizeFilePath, toAbsoluteFilePath } from '@/lib/path-utils';
 import {
@@ -11,11 +12,9 @@ import {
     isSubagentTool,
     isWebTool,
     normalizeToolName,
-    renderedPage,
     subagentSessionId,
 } from '@/lib/pi/tools';
 import { isInvisibleText } from '@/lib/invisibleText';
-import { hasUiBlocks } from '../../uiBlocks/taggedBlocks';
 import { isStandaloneTool } from '../../message/parts/toolRenderUtils';
 import type { ChatMessageEntry } from './types';
 
@@ -67,7 +66,6 @@ export interface LiveActivitySummary {
     commands: number;
     researched: boolean;
     subagents: number;
-    forms: number;
     pages: number;
     notices: number;
     intermediateReplies: number;
@@ -124,7 +122,7 @@ export function summarizeLiveActivity(
     const summary: LiveActivitySummary = {
         files: 0, changedFiles: [], additions: 0, deletions: 0, hasCompleteDiff: true,
         explored: false, toolCalls: 0, commands: 0, researched: false, subagents: 0,
-        forms: 0, pages: 0, notices: 0, intermediateReplies: 0,
+        pages: 0, notices: 0, intermediateReplies: 0,
     };
     const changedFiles = new Map<string, FileChangeRecord>();
     const subagents = new Set<string>();
@@ -150,7 +148,7 @@ export function summarizeLiveActivity(
             if (part.type === 'text') {
                 if (isFinalMessage || isInvisibleText(part.text)) continue;
                 summary.intermediateReplies++;
-                if (hasUiBlocks(part.text)) summary.pages++;
+                if (extractVisualizationRefs(part.text).length > 0) summary.pages++;
                 continue;
             }
             if (part.type !== 'tool') continue;
@@ -170,11 +168,6 @@ export function summarizeLiveActivity(
                 } else {
                     subagents.add(childSession ? `session:${childSession}` : `call:${callKey}`);
                 }
-            }
-            const page = renderedPage(tool, state);
-            if (page) {
-                if (page.ask.kind === 'show') summary.pages++;
-                else summary.forms++;
             }
             if (state.status !== 'completed' && state.status !== 'error') continue;
             if (isShellTool(tool) && (state.status === 'completed' || metadata?.exit !== undefined)) {

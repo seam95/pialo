@@ -54,7 +54,6 @@ import {
     findWaitingPage,
     onPageWaiting,
     onRowExpand,
-    onTabStep,
 } from '@/components/chat/lib/scroll/timelineScrollIntent';
 
 export interface TimelineListHandle {
@@ -1028,11 +1027,6 @@ export const useChatTimelineScroll = ({
             }
             revealWaitingPageRef.current();
         });
-        const stopTabStep = onTabStep(scrollNode, (block) => {
-            void listRef.current?.scrollToOffset({ offset: scrollNode.scrollTop, animated: false });
-            pageRevealRef.current = { pageId: null, block, generation: userGenerationRef.current, until: performance.now() + PAGE_REVEAL_SETTLE_MS };
-            revealWaitingPageRef.current();
-        });
         const handleScroll = () => {
             const scrollTop = scrollNode.scrollTop;
             const viewportLength = listRef.current?.getState().scrollLength ?? 0;
@@ -1060,7 +1054,6 @@ export const useChatTimelineScroll = ({
             stopFrameScroll();
             stopRowExpand();
             stopPageWaiting();
-            stopTabStep();
             pageRevealRef.current = null;
         };
     }, [isLiveFollowActive, realContentOverflowsViewport, scrollNode]);

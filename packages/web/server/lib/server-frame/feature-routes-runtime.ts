@@ -64,11 +64,6 @@ interface RouteDependencies
   worktreeBootstrapStore: ReturnType<typeof createWorktreeBootstrapStore>;
   disposeDirectoryTree: (directory: string) => Promise<void>;
   readMessageByEntryId: (directory: string, sessionId: string, entryId: string) => Promise<TranscriptMessage | null>;
-  findMessageByToolCall: (
-    directory: string,
-    sessionId: string,
-    toolCallId: string,
-  ) => Promise<TranscriptMessage | null>;
   sessionSearchIndex: Parameters<typeof registerSessionSearchRoutes>[1]['sessionSearchIndex'];
   usageStatsService: Parameters<typeof registerUsageStatsRoutes>[1]['usageStatsService'];
   registerPiImageRoutes?: (app: Application) => void;
@@ -121,7 +116,6 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       worktreeBootstrapStore,
       disposeDirectoryTree,
       readMessageByEntryId,
-      findMessageByToolCall,
       sessionSearchIndex,
       usageStatsService,
       integrateSessions,
@@ -184,7 +178,6 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       crypto,
       validateDirectoryPath,
       readMessageByEntryId,
-      findMessageByToolCall,
     });
 
     app.use('/api/git', createDirectoryReachabilityGate());

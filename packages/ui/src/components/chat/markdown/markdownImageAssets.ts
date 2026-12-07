@@ -90,14 +90,12 @@ export const prepareLocalMarkdownImages = async ({
   directory,
   sessionId,
   messageId,
-  callId,
   signal,
 }: {
   sources: readonly string[];
   directory: string;
   sessionId: string;
   messageId: string;
-  callId?: string;
   signal: AbortSignal;
 }): Promise<Map<string, PreparedMarkdownImage>> => {
   const resolver = getRuntimeUrlResolver();
@@ -106,7 +104,7 @@ export const prepareLocalMarkdownImages = async ({
     cache = new Map();
     prepareCaches.set(resolver, cache);
   }
-  const key = `${sessionId}\0${messageId}\0${callId ?? ''}\0${directory}\0${sources.join('\0')}`;
+  const key = `${sessionId}\0${messageId}\0${directory}\0${sources.join('\0')}`;
   const cached = cache.get(key);
   if (cached && cached.expiresAt > Date.now()) {
     cache.delete(key);
@@ -120,7 +118,7 @@ export const prepareLocalMarkdownImages = async ({
     {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(callId ? { directory, messageId, sources, callId } : { directory, messageId, sources }),
+      body: JSON.stringify({ directory, messageId, sources }),
       directory,
       signal,
     },

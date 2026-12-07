@@ -85,9 +85,6 @@ export const getToolIcon = (toolName: string) => {
     if (tool === 'pialo_schedule') {
         return <Icon name="calendar-schedule" className={iconClass} />;
     }
-    if (tool === 'pialo_render') {
-        return <Icon name="bar-chart-box" className={iconClass} />;
-    }
     if (tool === 'question') {
         return <Icon name="survey" className={iconClass} />;
     }

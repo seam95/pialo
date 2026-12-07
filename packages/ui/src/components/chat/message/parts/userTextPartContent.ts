@@ -22,8 +22,13 @@ import {
 import { findSessionLinks, sessionLinkKey } from '@/lib/sessionLinks';
 import { findAttachmentCitationRanges, findLocalFileLinks, findPromptFileMentionRanges } from '../../attachmentCitations';
 import { filterKnownTokens, scanSkillMentions } from '../../composer/language/prefixTokens';
-import { stripUiBlockAnswerMarker } from '../../uiBlocks/answer';
 import type { SessionMentionChips } from './sessionMentionChips';
+
+const LEGACY_ANSWER_MARKER = /<!--pialo-ui-block-answer:([\s\S]*?)-->/g;
+
+export function stripLegacyAnswerMarker(text: string): string {
+    return text.replace(LEGACY_ANSWER_MARKER, '').replace(/\n{3,}/g, '\n\n').trimEnd();
+}
 
 const FENCED_CODE_SEGMENT_PATTERN = /(```[\s\S]*?```|~~~[\s\S]*?~~~)/g;
 
@@ -292,7 +297,7 @@ export const filterUncitedUserFiles = (
         }
         const rawText = part.text;
         if (typeof rawText !== 'string' || !rawText) continue;
-        const visibleText = extractTerminalContexts(stripUiBlockAnswerMarker(rawText)).visibleText;
+        const visibleText = extractTerminalContexts(stripLegacyAnswerMarker(rawText)).visibleText;
         if (isInvisibleText(visibleText)) continue;
         for (const match of findAttachmentMatchesInText(visibleText, attachmentsByKey)) {
             markCitedKey(match.key);

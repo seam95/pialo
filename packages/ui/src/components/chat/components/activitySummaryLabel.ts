@@ -26,9 +26,6 @@ export const formatLiveActivityLabels = (
         summary.subagents > 0
             ? t(summary.subagents === 1 ? 'chat.liveActivity.usedSubagent' : 'chat.liveActivity.usedSubagents', { count: summary.subagents })
             : null,
-        summary.forms > 0
-            ? t(summary.forms === 1 ? 'chat.liveActivity.form' : 'chat.liveActivity.forms', { count: summary.forms })
-            : null,
         summary.pages > 0
             ? t(summary.pages === 1 ? 'chat.liveActivity.page' : 'chat.liveActivity.pages', { count: summary.pages })
             : null,

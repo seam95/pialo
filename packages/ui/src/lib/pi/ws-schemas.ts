@@ -42,7 +42,6 @@ import { catalogRefreshSchema, githubSkillScanSchema, mcpImportRunSchema, mcpSca
 import { sessionTodosChangedPushSchema, sessionTodosSnapshotSchema } from "./ws-schemas-session-todos"
 import { sessionContextBreakdownSchema } from "./ws-schemas-session-context-breakdown"
 import { subagentExecutionRefSchema, subagentExecutionResultSchema, subagentSummarySchema } from "./ws-schemas-subagents"
-import { renderLaterAnswerResultSchema, renderLaterChangedPushSchema, renderLaterListResultSchema } from "./ws-schemas-render-later"
 
 export const thinkingLevel = z.enum(["off", "minimal", "low", "medium", "high", "xhigh", "max"])
 export const modelRefSchema = z.object({
@@ -543,7 +542,6 @@ export const wsPushSchema = z.discriminatedUnion("channel", [
   z.object({ ...basePush, channel: z.literal(WS_CHANNELS.hostPiSettingsChanged), data: hostPiSettingsSchema.nullable() }),
   z.object({ ...basePush, channel: z.literal(WS_CHANNELS.catalogChanged), data: catalogChangedSchema }),
   z.object({ ...basePush, channel: z.literal(WS_CHANNELS.sessionTodosChanged), data: sessionTodosChangedPushSchema }),
-  z.object({ ...basePush, channel: z.literal(WS_CHANNELS.renderLaterChanged), data: renderLaterChangedPushSchema }),
   z.object({ ...basePush, channel: z.literal(WS_CHANNELS.subsessionProposalsChanged), data: subsessionProposalsSchema }),
   z.object({ ...basePush, channel: z.literal(WS_CHANNELS.subsessionQueuedNotesChanged), data: subsessionQueuedNotesSnapshotSchema }),
 ])
@@ -885,8 +883,6 @@ export const METHOD_RESULT_SCHEMAS = {
   }),
   [WS_METHODS.backgroundCommandStop]: z.object({ stopped: z.boolean() }),
   [WS_METHODS.sessionTodosGet]: sessionTodosSnapshotSchema,
-  [WS_METHODS.renderLaterList]: renderLaterListResultSchema,
-  [WS_METHODS.renderLaterAnswer]: renderLaterAnswerResultSchema,
   [WS_METHODS.subsessionListProposals]: z.object({ proposals: z.array(subsessionProposalSchema) }),
   [WS_METHODS.subsessionStartProposal]: z.object({ session: sessionSummarySchema }),
   [WS_METHODS.subsessionDismissProposal]: z.object({ dismissed: z.literal(true) }),

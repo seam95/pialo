@@ -308,26 +308,19 @@ describe('live activity report', () => {
         ] } })])])).toMatchObject({ files: 1, additions: 0, deletions: 0, hasCompleteDiff: true });
     });
 
-    test('counts forms, pages, and notices once per tool call', () => {
-        const failedPage = tool('page', 'pialo_render', {
-            input: { html: '<h1>Page</h1>' },
-            metadata: { pialo: { ok: true } },
-        });
+    test('counts notices once per tool call', () => {
         const result = summarizeLiveActivity([assistant('a', [
-            tool('form', 'pialo_render', { status: 'running', input: { html: '<h1>Form</h1>', awaitAnswer: true } }),
-            failedPage,
-            failedPage,
             tool('notice', 'pialo-session-notice'),
             tool('notice', 'pialo-session-notice'),
         ])]);
-        expect(result).toMatchObject({ forms: 1, pages: 1, notices: 1 });
+        expect(result).toMatchObject({ pages: 0, notices: 1 });
     });
 
-    test('counts intermediate replies and UI-block pages outside the final answer', () => {
-        const ui = '```openui-lang\nroot = Stack([])\n```';
+    test('counts intermediate replies and visualization refs outside the final answer', () => {
+        const viz = '```pialo-visualize\n{"path":"/viz/chart.html"}\n```';
         const final = assistant('final', [text('Done')], { finish: 'stop' });
         const messages = [
-            assistant('step', [text('Working'), text(ui)]),
+            assistant('step', [text('Working'), text(viz)]),
             final,
         ];
         expect(summarizeLiveActivity(messages)).toMatchObject({ intermediateReplies: 3, pages: 1 });
@@ -410,13 +403,12 @@ describe('foldable turn content', () => {
         )).toBe(true);
     });
 
-    test('subagents, notices, pages, forms, and intermediate prose each make the turn foldable', () => {
+    test('subagents, notices, visualization refs, and intermediate prose each make the turn foldable', () => {
         const final = assistant('final', [text('Done')], { finish: 'stop' });
         const cases: Part[][] = [
             [tool('sub', 'subagent')],
             [tool('notice', 'pialo-session-notice')],
-            [tool('page', 'pialo_render', { status: 'running', input: { html: '<h1>Page</h1>' } })],
-            [tool('form', 'pialo_render', { status: 'running', input: { html: '<h1>Form</h1>', awaitAnswer: true } })],
+            [text('```pialo-visualize\n{"path":"/viz/chart.html"}\n```')],
             [text('Checking')],
             [attachment('notes.txt')],
         ];

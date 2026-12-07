@@ -102,15 +102,6 @@ Mermaid brings ELK and about 1.6 MB of script, so the first diagram loads it whi
 
 Chat settings used to carry a switch for code line wrap and one for table cell wrap, and each code block and table repeated it as a toggle. The switches defaulted to on, the settings page copies left with the chat cleanup, and a reply that scrolls sideways to be read was the only thing the toggles could produce. Both now wrap unconditionally: the `data-code-wrap` and `data-table-wrap` attributes, their CSS branches and the per-block toggles are gone.
 
-### Why an openui-lang fence is handed back to Streamdown's code component
-
-Streamdown looks up a `renderers` entry only inside its own code component, and
-`MarkdownCode` replaces that component for highlighting and copying.
-`mermaid` was already handed back; `openui-lang` was registered as a renderer
-without that hand-over, so a reply and an image export showed the program as
-code while its renderer never ran. The hand-over covers a mounted assistant
-reply and an image export; a copy keeps the fence as source.
-
 ### Why synchronous highlighting and not a later paint
 
 Highlights runs on the main thread so synchronous consumers can paint highlighted code in the first frame. The recorded cost is about 1 ms per 100 KB, and content-addressed caches prevent repeated tokenization of unchanged sources.

@@ -1,10 +1,10 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, expect, test } from 'bun:test';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { Window } from 'happy-dom';
 import { useChatTimelineScroll, type TimelineListHandle } from './useChatTimelineScroll';
 import { requestMessageFocus, releaseMessageFocusOutside } from '@/lib/router/messageFocus';
-import { dispatchPageWaiting, dispatchTabStep } from '@/components/chat/lib/scroll/timelineScrollIntent';
+import { dispatchPageWaiting } from '@/components/chat/lib/scroll/timelineScrollIntent';
 import { isWaitingPageRevealPending, releaseWaitingPageRevealOutside, revealWaitingPage } from '@/sync/request-reveal';
 import { KeepAlive } from '@/components/ui/KeepAlive';
 import { readSessionScrollPosition, rememberSessionScrollPosition } from '@/components/chat/lib/scroll/sessionScrollMemory';
@@ -360,60 +360,6 @@ test('leaves a reader who scrolled up away from a page waiting for an answer', a
     act(() => dispatchPageWaiting(block));
     await frame();
     expect(targets).toEqual([]);
-});
-
-describe('Next on a waiting form\'s Tabs', () => {
-    // The reader sits at the end, the bottom of a 700 px tab in a 500 px viewport.
-    const atEndOfTallTab = async () => {
-        await render('visible'); await frame();
-        node.scrollTop = 1500;
-        return waitingPage(1100);
-    };
-
-    test('brings the start of the next tab into view from the end of a tab taller than the screen', async () => {
-        const { block, targets } = await atEndOfTallTab();
-        act(() => dispatchTabStep(block));
-        await frame();
-        expect(targets).toEqual([1088]);
-        expect(listOffsets).toEqual([1500]);
-    });
-
-    test('moves a reader who scrolled up', async () => {
-        {
-            const { block, targets } = await atEndOfTallTab();
-            act(() => { node.dispatchEvent(new WheelEvent('wheel', { deltaY: -100 })); });
-            act(() => dispatchTabStep(block));
-            await frame();
-            expect(targets).toEqual([1088]);
-        }
-    });
-
-    test('aims again as the list grows, until the reader scrolls', async () => {
-        const { block, targets } = await atEndOfTallTab();
-        act(() => dispatchTabStep(block));
-        await frame();
-        node.scrollTop = 1400;
-        act(() => scroll.onTimelineDataChange());
-        await frame();
-        expect(targets).toEqual([1088, 1088]);
-        act(() => { node.dispatchEvent(new WheelEvent('wheel', { deltaY: -100 })); });
-        act(() => scroll.onTimelineDataChange());
-        await frame();
-        expect(targets.length).toBe(2);
-    });
-
-    test('a height report from the page keeps the aim on the tab', async () => {
-        const { block, targets } = await atEndOfTallTab();
-        act(() => dispatchPageWaiting(block));
-        await frame();
-        const tabs = document.createElement('div');
-        block.append(tabs);
-        Object.defineProperty(tabs, 'getBoundingClientRect', { value: () => ({ top: 1250 - node.scrollTop, bottom: 1800 - node.scrollTop }) });
-        act(() => dispatchTabStep(tabs));
-        act(() => dispatchPageWaiting(block));
-        await frame();
-        expect(targets.at(-1)).toBe(1238);
-    });
 });
 
 // The list reports a new total before it moves the viewport for rows above

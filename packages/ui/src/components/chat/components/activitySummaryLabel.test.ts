@@ -18,7 +18,6 @@ const summary = (overrides: Partial<LiveActivitySummary> = {}): LiveActivitySumm
     commands: 0,
     researched: false,
     subagents: 0,
-    forms: 0,
     pages: 0,
     notices: 0,
     intermediateReplies: 0,
@@ -35,13 +34,12 @@ describe('formatLiveActivityLabels', () => {
             explored: true,
             researched: true,
             subagents: 1,
-            forms: 2,
             pages: 1,
             notices: 3,
         }), t);
         expect(labels.fileLabel).toBe('Changed 2 files');
         expect(labels.details).toBe(
-            'Ran 2 commands · Explored codebase · Researched the web · Used 1 subagent · 2 forms · 1 page · 3 notices',
+            'Ran 2 commands · Explored codebase · Researched the web · Used 1 subagent · 1 page · 3 notices',
         );
         expect(labels.accessibleLabel).toBe(`Activity ${labels.fileLabel} ${labels.details}`);
     });
@@ -57,8 +55,8 @@ describe('formatLiveActivityLabels', () => {
         expect(formatLiveActivityLabels(summary(), t).details).toBe('Thought');
     });
 
-    test('keeps forms, pages, and notices visible without a file label', () => {
-        expect(formatLiveActivityLabels(summary({ forms: 1, pages: 2, notices: 1 }), t).details)
-            .toBe('1 form · 2 pages · 1 notice');
+    test('keeps pages and notices visible without a file label', () => {
+        expect(formatLiveActivityLabels(summary({ pages: 2, notices: 1 }), t).details)
+            .toBe('2 pages · 1 notice');
     });
 });

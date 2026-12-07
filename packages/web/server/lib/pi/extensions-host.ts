@@ -9,7 +9,6 @@ import {
 
 import { ASK_USER_QUESTION_TOOL, createAskUserQuestionExtension } from './ask-user-question.js';
 import { createDelegationRoleInstructions, createDelegationToolCeiling } from './extensions/delegation.js';
-import { PIALO_RENDER_TOOL } from './extensions/render.js';
 import { BUILT_IN_SKILL_DIRS } from './skills-governance.js';
 import { oversizedImageGuard } from './image-guard.js';
 import type { ToolResponseRegistry } from './tool-responses.js';
@@ -108,7 +107,7 @@ export function createExtensionsHost(dependencies: ExtensionsHostDependencies): 
   };
 
   return {
-    interactiveToolNames: () => new Set([ASK_USER_QUESTION_TOOL, PIALO_RENDER_TOOL]),
+    interactiveToolNames: () => new Set([ASK_USER_QUESTION_TOOL]),
     buildResourceLoader,
   };
 }

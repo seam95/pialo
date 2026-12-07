@@ -290,10 +290,6 @@ export type {
 } from "./sessionContextBreakdown.js";
 
 export type {
-  LaterRenderPage,
-  LaterRenderPageAnswer,
-  LaterRenderPageStatus,
-  RenderLaterChangedPush,
   WsAck,
   WsChannel,
   WsClientMessage,

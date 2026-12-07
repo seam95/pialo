@@ -13,7 +13,6 @@ import { fileContentSearchI18n } from './file-content-search.i18n';
 import { fileEditorAidsI18n } from './file-editor-aids.i18n';
 import { htmlRenderI18n } from './html-render.i18n';
 import { documentToolbarI18n } from './document-toolbar.i18n';
-import { uiBlocksI18n } from './ui-blocks.i18n';
 import { updateDialogCanaryI18n } from './update-dialog-canary.i18n';
 import { aboutReleaseNotesI18n } from './about-release-notes.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
@@ -121,8 +120,6 @@ export const dict = {
   'chat.liveActivity.researched': 'Researched the web',
   'chat.liveActivity.usedSubagent': 'Used {count} subagent',
   'chat.liveActivity.usedSubagents': 'Used {count} subagents',
-  'chat.liveActivity.form': '{count} form',
-  'chat.liveActivity.forms': '{count} forms',
   'chat.liveActivity.page': '{count} page',
   'chat.liveActivity.pages': '{count} pages',
   'chat.liveActivity.notice': '{count} notice',
@@ -207,7 +204,6 @@ export const dict = {
   ...fileEditorAidsI18n.en,
   ...htmlRenderI18n.en,
   ...documentToolbarI18n.en,
-  ...uiBlocksI18n.en,
   ...updateDialogCanaryI18n.en,
   ...aboutReleaseNotesI18n.en,
   ...updateCheckErrorsI18n.en,

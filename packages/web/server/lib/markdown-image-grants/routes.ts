@@ -2,8 +2,6 @@ import express from 'express';
 import { mintOutsideFileGrant } from '../fs/routes.js';
 import { asNonEmptyString, isRecord, isString } from '../shared/guards.js';
 import { inspectLocalImage } from './inspect-image.js';
-import { fitRenderPageImages, renderPageHtmlFromMessage } from './render-page-images.js';
-import type { PageImageInspection } from './render-page-images.js';
 import type { DirectoryValidation } from '../projects/contracts.js';
 import type { Application } from '../shared/http-contracts.js';
 import type { JsonObject, JsonValue } from '../shared/json-values.js';
@@ -21,11 +19,6 @@ export interface MarkdownImageGrantDependencies {
     directory: string,
     sessionId: string,
     entryId: string,
-  ) => Promise<TranscriptMessage | null>;
-  findMessageByToolCall: (
-    directory: string,
-    sessionId: string,
-    toolCallId: string,
   ) => Promise<TranscriptMessage | null>;
 }
 
@@ -204,7 +197,6 @@ export const registerMarkdownImageGrantRoutes = (app: Application, dependencies:
     crypto,
     validateDirectoryPath,
     readMessageByEntryId,
-    findMessageByToolCall,
   } = dependencies;
 
   app.post(
@@ -217,7 +209,6 @@ export const registerMarkdownImageGrantRoutes = (app: Application, dependencies:
       const sources = Array.isArray(body?.sources)
         ? [...new Set(body.sources.map(asNonEmptyString).filter((source) => source !== null))]
         : [];
-      const callId = asNonEmptyString(body?.callId);
       if (!sessionId || !messageId || sources.length === 0) {
         return res.status(400).json({ error: 'sessionId, messageId, and sources are required' });
       }
@@ -233,18 +224,11 @@ export const registerMarkdownImageGrantRoutes = (app: Application, dependencies:
         path,
       }).catch((): LocalImageInspection => ({ status: 'error' }));
 
-      const prepareResults = async (
-        requested: string[],
-        pageImages?: PageImageInspection[],
-        referenced?: Set<string>,
-      ) => {
-        const checked = pageImages === undefined ? null : new Map(pageImages.map((image) => [image.source, image]));
+      const prepareResults = async (requested: string[], referenced: Set<string>) => {
         const results = [];
         for (const source of requested) {
           try {
-            const inspected = checked
-              ? checked.get(source) ?? { status: 'error' as const }
-              : referenced?.has(source) ? await inspect(source) : { status: 'error' as const };
+            const inspected = referenced.has(source) ? await inspect(source) : { status: 'error' as const };
             if (inspected.status !== 'ready') {
               results.push({ source, status: inspected.status });
               continue;
@@ -273,21 +257,12 @@ export const registerMarkdownImageGrantRoutes = (app: Application, dependencies:
 
       try {
         const message = await readMessageByEntryId(validatedDirectory.directory, sessionId, messageId);
-        if (callId) {
-          const found = message && message.entryId === messageId && message.role === 'assistant'
-            ? message
-            : await findMessageByToolCall(validatedDirectory.directory, sessionId, callId);
-          const html = found ? renderPageHtmlFromMessage(found, callId) : null;
-          if (found === null || html === null) return res.status(404).json({ error: 'Page not found' });
-          const { images } = await fitRenderPageImages(html, inspect);
-          return res.json({ results: await prepareResults(sources, images) });
-        }
         if (!message || message.entryId !== messageId || !('role' in message) || message.role !== 'assistant') {
           return res.status(404).json({ error: 'Assistant message not found' });
         }
         const messageBody = piMessageBody(message);
         const referenced = new Set(markdownImageSources(messageBody));
-        return res.json({ results: await prepareResults(sources, undefined, referenced) });
+        return res.json({ results: await prepareResults(sources, referenced) });
       } catch (error) {
         console.warn('[MarkdownImageGrants] failed to prepare images:', (hasErrorMessage(error) && error.message) || error);
         return res.status(503).json({ error: 'Failed to prepare session images' });

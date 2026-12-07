@@ -13,7 +13,6 @@ import type { ResourcesRoutes } from './resources-routes.js';
 import { RESOURCES_METHODS } from './resources-routes.js';
 import type { SessionTodosRoutes } from './todos-routes.js';
 import { SESSION_TODOS_METHODS } from './todos-routes.js';
-import type { RenderHost } from './render-host.js';
 import { SUBSESSIONS_METHODS, type SubsessionsRoutes } from './subsessions-routes.js';
 import { SESSION_DELETION_METHODS, type SessionDeletionRequestContext, type SessionDeletionRoutes } from './session-deletion-routes.js';
 import type { PiSessionManager } from './session-manager.js';
@@ -30,22 +29,9 @@ const respondToTool = z.object({
   response: z.custom<Record<string, WireJson>>((value) => isRecord(value)),
 });
 
-const renderLaterList = z.object({ sessionId: z.string().min(1).optional() });
-
-const renderLaterAnswer = z.object({
-  sessionId: z.string().min(1),
-  callId: z.string().min(1),
-  summary: z.string().optional(),
-  data: z.unknown().optional(),
-  declined: z.boolean().optional(),
-  notDrawn: z.object({ errors: z.array(z.string()) }).optional(),
-});
-
 export const ECOSYSTEM_METHODS: ReadonlySet<WsMethodName> = new Set<WsMethodName>([
   'session.extUiReply',
   'session.respondToTool',
-  'render.laterList',
-  'render.laterAnswer',
   ...MCP_METHODS,
   ...GOVERNANCE_METHODS,
   ...IMPORT_METHODS,
@@ -58,7 +44,6 @@ export const ECOSYSTEM_METHODS: ReadonlySet<WsMethodName> = new Set<WsMethodName
 export interface EcosystemWiringDependencies {
   sessionManager: PiSessionManager;
   webUiRuntime: WebUiRuntime;
-  renderHost?: RenderHost;
   mcpRoutes?: McpRoutes;
   governanceRoutes?: GovernanceRoutes;
   importRoutes?: ImportRoutes;
@@ -84,11 +69,6 @@ function parse<Schema extends z.ZodType>(schema: Schema, params: WireJson): z.in
   }
   return parsed.data;
 }
-
-const wireResult = <Value>(value: Value): WireJson => {
-  // SAFETY: the callers pass contract objects the wire carries as JSON.
-  return JSON.parse(JSON.stringify(value)) as WireJson;
-};
 
 export function createEcosystemWiring(dependencies: EcosystemWiringDependencies): EcosystemWiring {
   return {
@@ -128,26 +108,6 @@ export function createEcosystemWiring(dependencies: EcosystemWiringDependencies)
             input.toolCallId,
             input.response,
           );
-        }
-        case 'render.laterList': {
-          const input = parse(renderLaterList, params);
-          const host = dependencies.renderHost;
-          if (!host) throw new PiHostError('INVALID_PARAMS', 'Later pages are not available on this host');
-          return wireResult({ pages: await host.listLaterPages(input.sessionId) });
-        }
-        case 'render.laterAnswer': {
-          const input = parse(renderLaterAnswer, params);
-          const host = dependencies.renderHost;
-          if (!host) throw new PiHostError('INVALID_PARAMS', 'Later pages are not available on this host');
-          const result = await host.answerLaterPage({
-            sessionId: input.sessionId,
-            callId: input.callId,
-            ...(input.summary !== undefined && { summary: input.summary }),
-            ...(input.data !== undefined && { data: input.data }),
-            ...(input.declined !== undefined && { declined: input.declined }),
-            ...(input.notDrawn !== undefined && { notDrawn: input.notDrawn }),
-          });
-          return wireResult({ page: result.page, delivered: result.delivered });
         }
         default:
           throw new PiHostError('UNKNOWN_METHOD', `Unknown ecosystem method: ${String(method)}`);

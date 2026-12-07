@@ -20,7 +20,6 @@ import {
   soleDirectCall,
   directToolName,
   executeNamespace,
-  renderedPage,
   piSubagentMetadata,
   subagentDescription,
   subagentAgent,
@@ -126,8 +125,6 @@ describe("tool row description", () => {
     }, undefined)).toEqual({ kind: "text", value: "schedule.create · Nightly sweep" })
     expect(toolDescription("pialo_schedule", { action: "list", parameters: {} }, undefined))
       .toEqual({ kind: "text", value: "schedule.list" })
-    expect(toolDescription("pialo_render", { title: "Login options", html: "<p>x</p>" }, undefined))
-      .toEqual({ kind: "text", value: "Login options" })
   })
 
   test("shell and bash show the first line of the command, strip leading cd, and prefer description", () => {
@@ -368,167 +365,22 @@ describe("execute call details", () => {
   })
 })
 
-describe("renderedPage", () => {
-  const accepted = { pialo: { ok: true } }
-  const completed = (input: ToolInput, metadata?: Metadata): ToolState => ({ status: "completed", input, output: "", metadata, time: { start: 1, end: 2 } })
-  const running = (input: ToolInput): ToolState => ({ status: "running", input, time: { start: 1 } })
-
-  test("reads the page from parameters, or beside the action, once Pialo accepted it", () => {
-    expect(renderedPage("pialo_render", completed({ action: "render.page", parameters: { html: "<p>a</p>", title: "Chart" } }, accepted)))
-      .toEqual({ html: "<p>a</p>", title: "Chart", ask: { kind: "show" } })
-    expect(renderedPage("pialo_render", completed({ action: "render.page", html: "<p>b</p>", title: "Flat" }, accepted)))
-      .toEqual({ html: "<p>b</p>", title: "Flat", ask: { kind: "show" } })
-    // An explicit parameters object wins, as it does in the plugin.
-    expect(renderedPage("pialo_render", completed({ html: "<p>flat</p>", parameters: { html: "<p>nested</p>", title: "T" } }, accepted)))
-      .toEqual({ html: "<p>nested</p>", title: "T", ask: { kind: "show" } })
-  })
-
-  test("reads a shared page's recipients and summary, and draws it only once the server accepted the share", () => {
-    const input = { action: "render.page", parameters: { html: "<p>a</p>", title: "Pick", share: { recipients: ["Yulia", "Denis"], summary: "Pick a layout" } } }
-    expect(renderedPage("pialo_render", completed(input, accepted)))
-      .toEqual({ html: "<p>a</p>", title: "Pick", ask: { kind: "show" }, share: { recipients: ["Yulia", "Denis"], summary: "Pick a layout" } })
-    // A refused share (enterprise mode without a relay) keeps its ordinary row, and so does a running one.
-    expect(renderedPage("pialo_render", completed(input, { pialo: { ok: false } }))).toBeNull()
-    expect(renderedPage("pialo_render", running(input))).toBeNull()
-    // The server reads a share sent as JSON text, so the chat draws its card too.
-    const asText = { action: "render.page", parameters: { html: "<p>a</p>", title: "Pick", share: JSON.stringify({ recipients: ["Yulia"] }) } }
-    expect(renderedPage("pialo_render", completed(asText, accepted))?.share).toEqual({ recipients: ["Yulia"] })
-  })
-
-  test("shows a page that waits while its call runs, and its answer once it completes", () => {
-    const input = { action: "render.page", parameters: { html: "<p>a</p>", title: "Pick", awaitAnswer: true } }
-    expect(renderedPage("pialo_render", running(input))?.ask).toEqual({ kind: "waiting" })
-    expect(renderedPage("pialo_render", completed(input, { pialo: { ok: true, answer: { answered: true, summary: "Layout B", data: { layout: "b" } } } }))?.ask)
-      .toEqual({ kind: "answered", summary: "Layout B", data: { layout: "b" } })
-    expect(renderedPage("pialo_render", completed(input, { pialo: { ok: true, answer: { answered: false, reason: "chat" } } }))?.ask)
-      .toEqual({ kind: "answered-in-chat" })
-    expect(renderedPage("pialo_render", completed(input, { pialo: { ok: true, answer: { answered: false, reason: "chat-sent-earlier" } } }))?.ask)
-      .toEqual({ kind: "chat-sent-earlier" })
-    expect(renderedPage("pialo_render", completed(input, { pialo: { ok: true, answer: { answered: false, reason: "declined" } } }))?.ask)
-      .toEqual({ kind: "declined" })
-    const stopped: ToolState = { status: "error", input, error: "aborted", time: { start: 1, end: 2 } }
-    expect(renderedPage("pialo_render", stopped)?.ask).toEqual({ kind: "unanswered" })
-  })
-
-  test("marks a page shown with answerLater once its call completed, whatever the call stored", () => {
-    const input = { action: "render.page", parameters: { ui: "root = Stack([])", title: "Pick", answerLater: "true" } }
-    // Its call ends when the page appears, so the page is not drawn before.
-    expect(renderedPage("pialo_render", running(input))).toBe(null)
-    expect(renderedPage("pialo_render", completed(input, accepted))?.ask).toEqual({ kind: "later" })
-    expect(renderedPage("pialo_render", completed(input, { pialo: { ok: false } }))).toBe(null)
-  })
-
-  test("reads a ui page, which waits and is answered like an html page", () => {
-    const input = { action: "render.page", parameters: { ui: "root = Stack([])", title: "Pick", awaitAnswer: true } }
-    expect(renderedPage("pialo_render", running(input))).toEqual({ html: "", ui: "root = Stack([])", title: "Pick", ask: { kind: "waiting" } })
-    expect(renderedPage("pialo_render", completed(input, { pialo: { ok: true, answer: { answered: false, reason: "ui-not-drawn" } } }))?.ask)
-      .toEqual({ kind: "not-drawn" })
-  })
-
-  test("waits on an awaitAnswer a harness stringified, as the plugin normalizes it", () => {
-    // The plugin sends the server "true"/"false" normalized to a real boolean
-    // and waits there; the host stores the input as it arrived. A string read
-    // as false sent the chat's page away while the call waited on an answer
-    // only that page could give (2026-10-25).
-    const nested = { action: "render.page", parameters: { html: "<p>a</p>", title: "Pick", awaitAnswer: "true" } }
-    expect(renderedPage("pialo_render", running(nested))?.ask).toEqual({ kind: "waiting" })
-    const flat = { action: "render.page", html: "<p>a</p>", title: "Pick", awaitAnswer: "true" }
-    expect(renderedPage("pialo_render", running(flat))?.ask).toEqual({ kind: "waiting" })
-    expect(renderedPage("pialo_render", { status: "error", input: nested, error: "aborted", time: { start: 1, end: 2 } })?.ask)
-      .toEqual({ kind: "unanswered" })
-    // "false" is false: the page shows and asks nothing.
-    const shown = { action: "render.page", parameters: { html: "<p>a</p>", title: "Pick", awaitAnswer: "false" } }
-    expect(renderedPage("pialo_render", running(shown))).toBeNull()
-    expect(renderedPage("pialo_render", completed(shown, accepted))?.ask).toEqual({ kind: "show" })
-    // Any other value reads as absent, as the server's strict check judges it.
-    const odd = { action: "render.page", parameters: { html: "<p>a</p>", title: "Pick", awaitAnswer: "yes" } }
-    expect(renderedPage("pialo_render", running(odd))).toBeNull()
-    // An explicit parameters object wins on a conflict, as it does in the plugin.
-    const conflict = { action: "render.page", awaitAnswer: "true", parameters: { html: "<p>a</p>", title: "Pick", awaitAnswer: "false" } }
-    expect(renderedPage("pialo_render", running(conflict))).toBeNull()
-  })
-
-  test("reads a call a harness spilled into a JSON-string action, as the plugin revives it", () => {
-    // A harness serialized the whole call into `action`. The plugin revives those
-    // fields and the server waits for an answer on that page, so the chat has to
-    // read the same shape: reading only the top level left a waiting page
-    // undrawn, and its wait ended as "the user wrote in the chat" (#6709).
-    const spilled = { action: '{"awaitAnswer": true, "ui": "root = Stack([q1])"}' }
-    expect(renderedPage("pialo_render", running(spilled)))
-      .toEqual({ html: "", ui: "root = Stack([q1])", title: "", ask: { kind: "waiting" } })
-    // The call's own `parameters` object inside the spilled action is read too.
-    const nested = { action: '{"parameters": {"html": "<p>a</p>", "title": "Chart"}}' }
-    expect(renderedPage("pialo_render", completed(nested, accepted)))
-      .toEqual({ html: "<p>a</p>", title: "Chart", ask: { kind: "show" } })
-    // A field the call carried itself wins over the revived one, as in the plugin.
-    const carried = { action: '{"ui": "root = Stack([])", "awaitAnswer": true}', ui: "root = Stack([q1])" }
-    expect(renderedPage("pialo_render", running(carried))?.ui).toBe("root = Stack([q1])")
-    // The call counts as waiting for the user, so the turn says so while it waits.
-    expect(pialoToolCall("pialo_render", spilled)?.awaitsAnswer).toBe(true)
-    // Anything that is not a spilled call adds nothing.
-    expect(renderedPage("pialo_render", completed({ action: "render.page" }, accepted))).toBeNull()
-    expect(renderedPage("pialo_render", completed({ action: "{not json" }, accepted))).toBeNull()
-    expect(renderedPage("pialo_render", completed({ action: "[1, 2]" }, accepted))).toBeNull()
-  })
-
-  test("keeps the sibling fields of a spilled action whose parameters is not an object, as the plugin does", () => {
-    for (const parameters of [null, [1, 2], "x", 5]) {
-      const input = { action: JSON.stringify({ awaitAnswer: true, ui: "root = Stack([q1])", parameters }) }
-      expect(renderedPage("pialo_render", running(input)))
-        .toEqual({ html: "", ui: "root = Stack([q1])", title: "", ask: { kind: "waiting" } })
-      expect(pialoToolCall("pialo_render", input)?.awaitsAnswer).toBe(true)
-    }
-  })
-
-  test("reads a spilled action with the plugin's precedence", () => {
-    // The spilled object's own parameters win over its siblings.
-    const nested = { action: JSON.stringify({ html: "<p>sibling</p>", title: "Sibling", parameters: { html: "<p>nested</p>" } }) }
-    expect(renderedPage("pialo_render", completed(nested, accepted)))
-      .toEqual({ html: "<p>nested</p>", title: "Sibling", ask: { kind: "show" } })
-    // A field the call carried itself, at the top level or in its parameters, wins over the spilled one.
-    const spilled = JSON.stringify({ html: "<p>spilled</p>", title: "Spilled", awaitAnswer: true })
-    expect(renderedPage("pialo_render", running({ action: spilled, html: "<p>own</p>" })))
-      .toEqual({ html: "<p>own</p>", title: "Spilled", ask: { kind: "waiting" } })
-    expect(renderedPage("pialo_render", completed({ action: spilled, parameters: { title: "Own", awaitAnswer: false } }, accepted)))
-      .toEqual({ html: "<p>spilled</p>", title: "Own", ask: { kind: "show" } })
-  })
-
-  test("counts a spilled waiting call as waiting only on the render tool, which revives it", () => {
-    const spilled = { action: JSON.stringify({ awaitAnswer: true, ui: "root = Stack([q1])" }) }
-    expect(pialoToolCall("pialo_render", spilled)?.awaitsAnswer).toBe(true)
-    expect(pialoToolCall("pialo_schedule", spilled)?.awaitsAnswer).toBe(false)
-  })
-
-  test("leaves a refused, unfinished, empty or foreign call to its tool row", () => {
-    const input = { action: "render.page", parameters: { html: "<p>a</p>", title: "Chart" } }
-    expect(renderedPage("pialo_render", completed(input, { pialo: { ok: false } }))).toBeNull()
-    expect(renderedPage("pialo_render", completed(input))).toBeNull()
-    expect(renderedPage("pialo_render", running(input))).toBeNull()
-    expect(renderedPage("pialo_render", { status: "error", input, error: "refused", time: { start: 1, end: 2 } })).toBeNull()
-    expect(renderedPage("pialo_render", completed({ parameters: { html: "  ", title: "Chart" } }, accepted))).toBeNull()
-    expect(renderedPage("pialo", completed(input, accepted))).toBeNull()
-  })
-
-  test("names a page sent without a title after its own title or first heading, as the server does", () => {
-    const titled = (html: string) => renderedPage("pialo_render", completed({ parameters: { html } }, accepted))?.title
-    expect(titled("<title> Q3 &amp; Q4 </title><h1>Other</h1>")).toBe("Q3 & Q4")
-    expect(titled("<title></title><h2>Release <b>2.4</b></h2>")).toBe("Release 2.4")
-    expect(titled(`<h1>${"x".repeat(200)}</h1>`)).toBe("x".repeat(120))
-    // Nothing names it: the chat shows its own word.
-    expect(titled("<p>a</p>")).toBe("")
-  })
-})
-
 describe("isShownInPlace", () => {
   const running = (input: ToolInput): ToolState => ({ status: "running", input, time: { start: 1 } })
+  const completed = (input: ToolInput, metadata?: Metadata): ToolState => ({ status: "completed", input, output: "", metadata, time: { start: 1, end: 2 } })
 
-  test("hoists a waiting page even when a harness stringified its awaitAnswer", () => {
-    const waiting = { action: "render.page", parameters: { html: "<p>a</p>", title: "Pick", awaitAnswer: "true" } }
-    expect(isShownInPlace("pialo_render", running(waiting))).toBe(true)
-    expect(isShownInPlace("pialo_render", { status: "error", input: waiting, error: "aborted", time: { start: 1, end: 2 } })).toBe(true)
-    const notWaiting = { action: "render.page", parameters: { html: "<p>a</p>", title: "Pick", awaitAnswer: "false" } }
-    expect(isShownInPlace("pialo_render", running(notWaiting))).toBe(false)
-    expect(isShownInPlace("pialo_render", running({ ...notWaiting, parameters: { ...notWaiting.parameters, awaitAnswer: "yes" } }))).toBe(false)
+  test("a stored page call stays an ordinary folded row", () => {
+    const page = { action: "render.page", parameters: { html: "<p>a</p>", title: "Pick", awaitAnswer: "true" } }
+    expect(isShownInPlace("pialo_render", running(page))).toBe(false)
+    expect(isShownInPlace("pialo_render", completed({ ui: "root = Stack([])" }))).toBe(false)
+  })
+
+  test("a waiting subsession offer and its finished card are still drawn in place", () => {
+    const offer = { initiation: "offer" as const }
+    expect(isShownInPlace("start_session", running(offer))).toBe(true)
+    const proposal = completed({ initiation: "offer" }, { details: { proposalId: "task_abcd1234" } })
+    expect(isShownInPlace("start_session", proposal)).toBe(true)
+    expect(isShownInPlace("start_session", running({ initiation: "offer" as const, prompt: "Go" }))).toBe(false)
   })
 })
 
@@ -545,14 +397,8 @@ describe("pialoToolCall", () => {
       .toMatchObject({ kind: "text", value: "schedule.create · First line" })
   })
 
-  test("reads a stringified awaitAnswer the way the plugin normalizes it", () => {
-    expect(pialoToolCall("pialo_render", { action: "render.page", awaitAnswer: "true" })?.awaitsAnswer).toBe(true)
-    expect(pialoToolCall("pialo_render", { action: "render.page", parameters: { awaitAnswer: "true" } })?.awaitsAnswer).toBe(true)
-    expect(pialoToolCall("pialo_render", { action: "render.page", awaitAnswer: "false" })?.awaitsAnswer).toBe(false)
-    expect(pialoToolCall("pialo_render", { action: "render.page", awaitAnswer: "yes" })?.awaitsAnswer).toBe(false)
-    expect(pialoToolCall("pialo_render", { action: "render.page", awaitAnswer: "true" })?.action).toBe("render.page")
-    // An explicit parameters object wins on a conflict, as it does in the plugin.
-    expect(pialoToolCall("pialo_render", { action: "render.page", awaitAnswer: "true", parameters: { awaitAnswer: "false" } })?.awaitsAnswer).toBe(false)
+  test("leaves a retired page call unnamed so it reads as a plain tool row", () => {
+    expect(pialoToolCall("pialo_render", { action: "render.page", awaitAnswer: "true" })).toBeNull()
   })
 })
 
@@ -576,7 +422,7 @@ describe("soleNamedCall", () => {
   test("is the one Pialo call of a script, and nothing for any other script", () => {
     const call = (tool: string) => ({ tool, status: "completed", input: { action: "list" } })
     expect(soleNamedCall({ toolCalls: [call("pialo_schedule")] })).toEqual({ tool: "pialo_schedule", input: { action: "list" }, status: "completed" })
-    expect(soleNamedCall({ toolCalls: [{ tool: "pialo_render", status: "completed" }] })).toEqual({ tool: "pialo_render", input: {}, status: "completed" })
+    expect(soleNamedCall({ toolCalls: [{ tool: "pialo_render", status: "completed" }] })).toBeUndefined()
     expect(soleNamedCall({ toolCalls: [call("pialo_schedule"), call("pialo_render")] })).toBeUndefined()
     expect(soleNamedCall({ toolCalls: [call("cloud_dns_record_list")] })).toBeUndefined()
     expect(soleNamedCall({ toolCalls: [] })).toBeUndefined()

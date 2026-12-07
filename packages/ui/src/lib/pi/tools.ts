@@ -2,11 +2,9 @@ import { z } from "zod"
 
 import type { JsonValue, Metadata, ToolInput, ToolState } from "./model"
 import { normalizeToolName, type ToolName } from "./tool-name"
-import { renderedPage } from "./rendered-page"
 export { piSubagentMetadata, subagentSessionId, type PiSubagentMetadata } from "./subagent-metadata"
 
 export { normalizeToolName, type ToolName }
-export { renderedPage } from "./rendered-page"
 
 export const PIALO_TOOLS = {
   codemode: "codemode",
@@ -181,76 +179,6 @@ const metadataSchema = z
 type ParsedInput = z.infer<typeof inputSchema>
 
 const readInput = (input: ToolInput | undefined): ParsedInput => inputSchema.parse(input ?? {})
-
-const renderPageShareObjectSchema = z.object({
-  recipients: z.array(z.string()).catch([]),
-  summary: optionalText,
-  expectAnswer: booleanish,
-})
-
-const renderPageShareSchema = z.union([
-  renderPageShareObjectSchema,
-  z.string().transform((text, context) => {
-    try {
-      return JSON.parse(text)
-    } catch {
-      context.addIssue({ code: "custom", message: "share is not JSON" })
-      return z.NEVER
-    }
-  }).pipe(renderPageShareObjectSchema),
-])
-
-const renderPageFields = z.object({
-  html: z.string().optional().catch(undefined),
-  ui: z.string().optional().catch(undefined),
-  title: optionalText,
-  awaitAnswer: booleanish,
-  answerLater: booleanish,
-  share: renderPageShareSchema.optional().catch(undefined),
-})
-
-export type RenderedPageShare = { recipients: string[]; summary?: string; expectAnswer?: boolean }
-
-export const renderPageInputSchema = renderPageFields
-  .extend({ parameters: renderPageFields.optional().catch(undefined) })
-  .catch({})
-
-const jsonObject = z.record(z.string(), z.json())
-
-const spilledCallSchema = z
-  .object({ action: z.string() })
-  .transform(({ action }): z.infer<typeof renderPageFields> => {
-    let revived: unknown
-    try {
-      revived = JSON.parse(action)
-    } catch {
-      return {}
-    }
-    const spilled = jsonObject.safeParse(revived)
-    if (!spilled.success) return {}
-    const { parameters, ...siblings } = spilled.data
-    const nested = jsonObject.safeParse(parameters)
-    return renderPageFields.parse({ ...siblings, ...nested.data })
-  })
-  .catch({})
-
-export const spilledCallFields = (input: JsonValue | undefined): z.infer<typeof renderPageFields> => (
-  spilledCallSchema.parse(input ?? {})
-)
-
-const pageAnswerSchema = z.union([
-  z.object({ answered: z.literal(true), summary: z.string(), data: z.json().catch(null) }),
-  z.object({ answered: z.literal(false), reason: z.string().optional().catch(undefined) }),
-])
-
-export const pialoResultSchema = z
-  .object({
-    pialo: z.object({
-      ok: z.boolean().optional().catch(undefined),
-      answer: pageAnswerSchema.optional().catch(undefined),
-    }).optional().catch(undefined),
-  })
-  .catch({})
 
 export type ToolFileDiff = z.infer<typeof fileDiffSchema> & { file: string }
 
@@ -437,9 +365,7 @@ const MAX_COMMAND_LENGTH = 100
 const MAX_DESCRIBED_TOOL_CALLS = 4
 const MAX_TEXT_LENGTH = 120
 
-const PIALO_RENDER_TOOL = "pialo_render"
-
-const PIALO_TOOL_NAMES = new Set(["pialo_schedule", PIALO_RENDER_TOOL])
+const PIALO_TOOL_NAMES = new Set(["pialo_schedule"])
 
 export const isPialoTool = (toolName: ToolName): boolean => PIALO_TOOL_NAMES.has(normalizeToolName(toolName))
 
@@ -469,8 +395,7 @@ export const subsessionProposalId = (toolName: ToolName, state: ToolState): stri
 }
 
 export const isShownInPlace = (toolName: ToolName, state: ToolState): boolean => (
-  renderedPage(toolName, state) !== null
-  || isSubsessionOfferWaiting(toolName, state)
+  isSubsessionOfferWaiting(toolName, state)
   || subsessionProposalId(toolName, state) !== undefined
 )
 
@@ -499,8 +424,7 @@ export function pialoToolCall(toolName: ToolName, input: JsonValue | undefined):
   const tool = normalizeToolName(toolName)
   if (!PIALO_TOOL_NAMES.has(tool)) return null
   const parsed = pialoCallSchema.parse(input ?? {})
-  const spilledWait = tool === PIALO_RENDER_TOOL ? spilledCallFields(input).awaitAnswer : undefined
-  const waits = parsed.parameters?.awaitAnswer ?? parsed.awaitAnswer ?? spilledWait
+  const waits = parsed.parameters?.awaitAnswer ?? parsed.awaitAnswer
   const awaitsAnswer = waits === true
   return { tool, action: qualifiedPialoAction(tool, parsed.action), awaitsAnswer }
 }
@@ -541,7 +465,6 @@ function describePialoTool(parsed: ParsedInput, input: ToolInput | undefined, to
 
 const ACTION_PREFIX_BY_TOOL = new Map<string, string>(Object.entries({
   pialo_schedule: "schedule",
-  pialo_render: "render",
 }))
 
 const text = (value: string | undefined): ToolDescription | null =>

@@ -1,8 +1,6 @@
 import React from 'react';
 import { useMobileAppActions } from '@/apps/mobileAppContext';
 import { SimpleMarkdownRenderer } from '../../../MarkdownRenderer';
-import { fenceUiBlocks } from '../../../uiBlocks/taggedBlocks';
-import { useProgramCheck } from '../../../uiBlocks/useUiBlockComponent';
 import { FormMarkdown } from '../../../FormMarkdown';
 import { MessageFilesDisplay } from '../../../FileAttachment';
 import type { ToolPart as ToolPartType, ToolState as ToolStateUnion } from '@/lib/pi/model';
@@ -84,11 +82,10 @@ export const ToolExpandedContent: React.FC<ToolExpandedContentProps> = React.mem
     });
     const outputString = isStreamingBash ? throttledOutputString : rawOutputString;
     const isSubagentOutput = isSubagentTool(part.tool);
-    const programCheckVersion = useProgramCheck(isSubagentOutput ? rawOutputString : '');
-    const subagentOutput = React.useMemo(() => {
-        void programCheckVersion;
-        return isSubagentOutput ? fenceUiBlocks(prepareTaskToolOutput(outputString)) : outputString;
-    }, [isSubagentOutput, outputString, programCheckVersion]);
+    const subagentOutput = React.useMemo(
+        () => (isSubagentOutput ? prepareTaskToolOutput(outputString) : outputString),
+        [isSubagentOutput, outputString],
+    );
     const _isMobile = useUIStore((store) => store.isMobile);
     const attachments = stateWithData.attachments;
     const diffContent = getToolFallbackDiff(metadata) ?? null;
@@ -300,7 +297,7 @@ export const ToolExpandedContent: React.FC<ToolExpandedContentProps> = React.mem
         if (isSubagentTool(part.tool) && hasStringOutput) {
             return renderScrollableBlock(
                 <div className="w-full min-w-0">
-                    <SimpleMarkdownRenderer content={subagentOutput} singleTilde={false} variant="tool" uiBlocks onShowPopup={onShowPopup} />
+                    <SimpleMarkdownRenderer content={subagentOutput} singleTilde={false} variant="tool" onShowPopup={onShowPopup} />
                 </div>
             );
         }

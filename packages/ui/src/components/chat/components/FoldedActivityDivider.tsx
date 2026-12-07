@@ -35,7 +35,6 @@ const resolveGroupIcon = (summary: LiveActivitySummary): IconName => {
     if (
         summary.toolCalls === 0
         && summary.subagents === 0
-        && summary.forms === 0
         && summary.pages === 0
         && summary.notices === 0
         && summary.intermediateReplies === 0

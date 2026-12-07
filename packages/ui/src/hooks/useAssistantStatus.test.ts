@@ -270,14 +270,13 @@ describe('createParsedStatus', () => {
         });
 
         test('fall back to the tool phrase for an action without its own', () => {
-            expect(english(statusOf([call('pialo_render', { action: 'render.page' })]).status)).toBe('drawing a page');
+            expect(english(statusOf([call('pialo_schedule', { action: 'schedule.sync' })]).status)).toBe('updating scheduled tasks');
         });
 
         test('read the same from inside a Code Mode script', () => {
             expect(english(statusOf([script([
-                { tool: 'pialo_schedule', status: 'completed', input: { action: 'schedule.update' } },
-                { tool: 'pialo_render', status: 'running', input: { action: 'render.page' } },
-            ])]).status)).toBe('drawing a page');
+                { tool: 'pialo_schedule', status: 'running', input: { action: 'schedule.list' } },
+            ])]).status)).toBe('checking scheduled tasks');
         });
     });
 

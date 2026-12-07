@@ -47,15 +47,12 @@ import { MarkdownCode } from './markdown/MarkdownCode';
 import { MarkdownTable, MarkdownTableCell } from './markdown/MarkdownTable';
 import { MarkdownMermaid } from './markdown/MarkdownMermaid';
 import { MarkdownSvg } from './markdown/MarkdownSvg';
-import { MarkdownUiBlock } from './markdown/MarkdownUiBlock';
 import { MarkdownBlockquote } from './markdown/MarkdownBlockquote';
 import { createMarkdownCodePlugin } from './markdown/streamdownCode';
 import { confirmCodePaths, confirmMarkdownFile, resolveMarkdownFile } from './markdown/markdownFileReferences';
 import { getMarkdownSyntaxVars } from './markdown/markdownSyntaxVars';
 import { prepareMathMarkdown } from './markdown/remarkMathCompatibility';
 import { useMarkdownRendererToolPopup } from '@/hooks/useMarkdownRendererToolPopup';
-import { fenceUiBlocks } from './uiBlocks/taggedBlocks';
-import { useProgramCheck } from './uiBlocks/useUiBlockComponent';
 import { splitFrontmatter } from './markdown/frontmatter';
 import { MarkdownWindow, MarkdownWindowContext } from './markdown/markdownWindow';
 import { WindowedMarkdownBlock } from './markdown/WindowedMarkdownBlock';
@@ -163,7 +160,6 @@ const components: Components = {
 const renderers = [
   { language: 'mermaid', component: MarkdownMermaid },
   { language: 'svg', component: MarkdownSvg },
-  { language: 'openui-lang', component: MarkdownUiBlock },
 ];
 const linkSafety = { enabled: false };
 const remend: StreamdownProps['remend'] = { linkMode: 'text-only', singleTilde: false };
@@ -268,7 +264,6 @@ export interface MarkdownContentProps {
   documentAssets?: MarkdownDocumentAssets;
   onShowPopup?: (content: ToolPopupContent) => void;
   mermaidControls?: MermaidControls;
-  uiBlocks?: boolean;
   purpose?: 'copy' | 'image';
   theme?: Theme;
   preparedHighlights?: ReadonlyMap<string, ReadonlyMap<string, HighlightResult>>;
@@ -299,7 +294,6 @@ export function MarkdownContent({
   documentAssets,
   onShowPopup,
   mermaidControls = defaultMermaidControls,
-  uiBlocks,
   purpose,
   theme: exportTheme,
   preparedHighlights,
@@ -320,11 +314,6 @@ export function MarkdownContent({
   const firstNewIndex = committedBlockCount.current ?? 0;
   const syntaxVars = React.useMemo(() => getMarkdownSyntaxVars(theme), [theme]);
   const renderedContent = React.useMemo(() => prepareMathMarkdown(content), [content]);
-  const programCheckVersion = useProgramCheck(variant === 'assistant' ? content : '');
-  const fencedContent = React.useMemo(() => {
-    void programCheckVersion;
-    return variant === 'assistant' && !purpose ? fenceUiBlocks(renderedContent) : renderedContent;
-  }, [programCheckVersion, purpose, renderedContent, variant]);
   const ownedPopup = useMarkdownRendererToolPopup();
   const showPopup = purpose ? onShowPopup : onShowPopup ?? ownedPopup.onShowPopup;
   const arrival = React.useRef<BlockArrival>({ active: false, firstNewIndex: 0 });
@@ -426,7 +415,6 @@ export function MarkdownContent({
     purpose,
     svgFences: svgFences && !purpose,
     settledReply: !purpose && settled && sessionId && messageId ? { sessionId, messageId } : null,
-    uiBlocks: uiBlocks ?? (variant === 'assistant' && !purpose),
     disableLinkSafety,
     tableWidthScope,
     theme,
@@ -437,7 +425,7 @@ export function MarkdownContent({
     confirmFile,
     code,
   }), [
-    directory, fileReferences, fileNavigation, loopbackPreview, settled, purpose, svgFences, uiBlocks, disableLinkSafety, tableWidthScope, theme,
+    directory, fileReferences, fileNavigation, loopbackPreview, settled, purpose, svgFences, disableLinkSafety, tableWidthScope, theme,
     mermaidControls, showPopup, onExportCode, preparedHighlights, confirmFile, code,
   ]);
 
@@ -467,14 +455,14 @@ export function MarkdownContent({
       data-tr-file-references={fileReferences ? 'enabled' : 'disabled'}
       className="min-w-0 space-y-0"
     >
-      {fencedContent}
+      {renderedContent}
     </Streamdown>
   );
 
   if (!purpose) {
     body = (
       <MarkdownMediaProvider
-        content={fencedContent}
+        content={renderedContent}
         mode={documentAssets || allowRawHtml ? 'document' : mediaMode}
         directory={directory}
         settled={settled}

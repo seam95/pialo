@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
 import type { RefImage, SessionState, SessionSummary, TranscriptMessage, WireModel, WireUserMessage } from "@pialo/contracts"
-import { renderedPage } from "./rendered-page"
 import {
   projectInboxMessage,
   projectPiMessage,
@@ -564,85 +563,7 @@ describe("Pi transcript projection", () => {
   })
 })
 
-describe("render tool metadata", () => {
-  const renderDetails = { pialo: { ok: true, answer: { answered: true, summary: "A", data: { pick: "A" } } } }
-  const toolResult: TranscriptMessage = {
-    entryId: "entry-result",
-    role: "toolResult",
-    toolCallId: "call-render",
-    toolName: "pialo_render",
-    timestamp: 30,
-    content: [{ type: "text", text: "Shown to the user." }],
-    details: renderDetails,
-    isError: false,
-  }
-
-  const assistantWithRender: TranscriptMessage = {
-    entryId: "entry-render-assistant",
-    role: "assistant",
-    timestamp: 20,
-    provider: "provider",
-    model: "model",
-    api: "openai-responses",
-    stopReason: "toolUse",
-    usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
-    content: [{
-      type: "toolCall",
-      id: "call-render",
-      name: "pialo_render",
-      arguments: { html: "<p>Pick one</p>", awaitAnswer: true, title: "Pick" },
-    }],
-  }
-
-  test("the live end event carries the answer so the page reads as answered", () => {
-    const part = projectToolExecutionEnd("session-1", "message-1", {
-      toolCallId: "call-render",
-      toolName: "pialo_render",
-      result: { content: [{ type: "text", text: "The user answered." }], details: renderDetails },
-      isError: false,
-    })
-
-    if (part.state.status !== "completed") throw new Error("expected a completed tool part")
-    expect(part.state.metadata?.pialo).toEqual(renderDetails.pialo)
-    const withInput = {
-      ...part.state,
-      input: { html: "<p>Pick one</p>", awaitAnswer: true, title: "Pick" },
-    }
-    expect(renderedPage(part.tool, withInput)?.ask).toEqual({ kind: "answered", summary: "A", data: { pick: "A" } })
-  })
-
-  test("restores a waiting page from history while the host is still waiting for its call", () => {
-    const [waiting] = projectPiTranscript([assistantWithRender], "session-1", "call-render")
-    const [unconfirmed] = projectPiTranscript([assistantWithRender], "session-1", "another-call")
-    const [answered] = projectPiTranscript([assistantWithRender, toolResult], "session-1", "call-render")
-    const readPage = (record: typeof waiting) => {
-      const part = record.parts.find((candidate) => candidate.type === "tool")
-      return part ? renderedPage(part.tool, part.state) : null
-    }
-
-    expect(readPage(waiting)?.ask).toEqual({ kind: "waiting" })
-    expect(readPage(unconfirmed)).toBeNull()
-    expect(readPage(answered)?.ask).toEqual({ kind: "answered", summary: "A", data: { pick: "A" } })
-  })
-
-  test("the stored transcript gives the same part as the live event", () => {
-    const live = projectToolExecutionEnd("session-1", "message-1", {
-      toolCallId: "call-render",
-      toolName: "pialo_render",
-      result: { content: [{ type: "text", text: "The user answered." }], details: renderDetails },
-      isError: false,
-    })
-    const transcript = projectPiTranscript([assistantWithRender, toolResult], "session-1")
-    const replayed = transcript.flatMap((record) => record.parts).find((part) => part.type === "tool" && part.callID === "call-render")
-    if (replayed?.type !== "tool" || replayed.state.status !== "completed") throw new Error("expected a completed tool part")
-
-    expect(replayed.state.metadata?.pialo).toEqual(live.state.status === "completed" ? live.state.metadata?.pialo : undefined)
-    const input = { html: "<p>Pick one</p>", awaitAnswer: true, title: "Pick" }
-    expect(renderedPage(replayed.tool, { ...replayed.state, input })).toEqual(
-      renderedPage(live.tool, { ...live.state, input }),
-    )
-  })
-
+describe("custom message projection", () => {
   test("omits internal display: false custom messages while projecting display: true and host wake custom messages", () => {
     const reminder = {
       entryId: "entry-todo",

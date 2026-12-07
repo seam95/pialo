@@ -34,7 +34,6 @@ export interface PiHostIntegrationDependencies {
   isScheduleToolEnabled?: () => Promise<boolean>;
   isBackgroundCommandsToolEnabled?: () => Promise<boolean>;
   isTodosToolEnabled?: () => Promise<boolean>;
-  isRenderToolEnabled?: () => Promise<boolean>;
   getSubsessionNewTaskPrompt?: () => Promise<SubsessionNewTaskPrompt>;
   scheduledTaskService: Pick<
     ReturnType<typeof createScheduledTaskService>,
@@ -70,7 +69,6 @@ export const createPiHostIntegrations = (dependencies: PiHostIntegrationDependen
     if (dependencies.onSessionState) options.onSessionState = dependencies.onSessionState;
     if (dependencies.onSessionDeleted) options.onSessionDeleted = dependencies.onSessionDeleted;
     if (dependencies.isTodosToolEnabled) options.isTodosToolEnabled = dependencies.isTodosToolEnabled;
-    if (dependencies.isRenderToolEnabled) options.isRenderToolEnabled = dependencies.isRenderToolEnabled;
     if (dependencies.isBackgroundCommandsToolEnabled) options.isBackgroundCommandsToolEnabled = dependencies.isBackgroundCommandsToolEnabled;
     if (dependencies.getSubsessionNewTaskPrompt) options.getSubsessionNewTaskPrompt = dependencies.getSubsessionNewTaskPrompt;
     options.sessionTitleStore = createSessionTitleStore(dependencies.sessionMetadataStore);

@@ -232,13 +232,6 @@ const TOOL_METADATA: Record<string, ToolMetadata> = {
       inputFields: []
     },
 
-    pialo_render: {
-      displayName: 'Pialo Render',
-      category: 'system',
-      outputLanguage: 'json',
-      inputFields: []
-    },
-
     plan_enter: {
       displayName: 'Plan Mode',
       category: 'ai',

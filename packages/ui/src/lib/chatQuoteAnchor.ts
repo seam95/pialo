@@ -10,7 +10,7 @@ export type ChatQuoteAnchor = {
     prefix: string;
     suffix: string;
     start: number;
-    page?: { partId: string; kind?: 'ui' };
+    page?: { partId: string };
 };
 
 export const chatQuoteAnchorSchema = z.object({
@@ -18,7 +18,7 @@ export const chatQuoteAnchorSchema = z.object({
     prefix: z.string(),
     suffix: z.string(),
     start: z.number(),
-    page: z.object({ partId: z.string(), kind: z.literal('ui').optional() }).optional(),
+    page: z.object({ partId: z.string() }).optional(),
 });
 
 const CONTEXT_LENGTH = 32;
@@ -30,10 +30,6 @@ export function findChatQuoteRoots(scope: ParentNode, messageId: string): Elemen
     return [...scope.querySelectorAll(`[data-message-id="${CSS.escape(messageId)}"]`)]
         .flatMap((message) => message.querySelector(CHAT_QUOTE_ROOT_SELECTOR) ?? [])
         .sort((left, right) => left.getBoundingClientRect().top - right.getBoundingClientRect().top);
-}
-
-export function findUiRenderQuoteRoot(scope: ParentNode, messageId: string, partId: string): Element | null {
-    return scope.querySelector(`[data-ui-render-message="${CSS.escape(messageId)}"][data-ui-render-part="${CSS.escape(partId)}"]`);
 }
 
 function hasContextAt(stream: string, anchor: ChatQuoteAnchor, index: number): boolean {

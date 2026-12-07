@@ -88,11 +88,10 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 | `todos/`, `todos-routes.ts`, `todos-host.ts` | 会话级 Todo 列表：分支派生、`TodoWrite` 工具、面板的只读 RPC，以及把它们装配进宿主的对象。契约与不变式见 `todos/DOCUMENTATION.md`。 |
 | `context-breakdown.ts` | 从在线或重附着的 `AgentSession` 计算上下文窗口各分类（系统提示词、指令文件、技能索引、活跃与延迟系统工具、活跃与延迟 MCP 工具、MCP 服务说明、对话消息及剩余空间）的 token 用量与下钻明细，支撑 `session.contextBreakdown`。对话分类另按内容估算四类权重并用同一配平函数对齐权威 `messages` 总量，输出前 5 大工具；分支扫描产出压缩、分支总结与模型切换事件。 |
 | `session-usage.ts` | 按 `getSessionStats()` 相同的条目范围累加已上报的 `usage.reasoning`，供 `session.getStats` 补齐可选推理总量；没有任何上报时返回 `undefined`。 |
-| `render-later-store.ts`, `render-host.ts` | `answerLater` 页面的持久化与投递：`render-later-pages.json` 的串行原子写入、`render.laterList`/`render.laterAnswer` 的数据来源，以及会话空闲时的失败重投。页面状态是 `@pialo/contracts` 的 `LaterRenderPage`。 |
 
 ## Invariants
 
-- `relocateSessionDirectory` closes both the requested source directory and its canonical realpath before tearing down a live session (abort, settle, dispose without clearing `stateStore`), then rewrites the JSONL header `cwd` through a temporary file with `datasync` and `rename`, verifies the destination header and message history, and only then removes the source file. If a live session has not written a JSONL transcript yet (`SESSION_NOT_FOUND`), relocation updates its destination directory directly instead of rejecting, and preserves/relocates `stateStore` and deferred renders. It appends one `custom` entry of type `pialo.session.directory-relocation` whose parent is the previous leaf, so the message branch stays connected. `listSessionsUnderRoots` reports sessions inside a checkout, including its subdirectories, without changing archive, metadata or title stores keyed by session id.
+- `relocateSessionDirectory` closes both the requested source directory and its canonical realpath before tearing down a live session (abort, settle, dispose without clearing `stateStore`), then rewrites the JSONL header `cwd` through a temporary file with `datasync` and `rename`, verifies the destination header and message history, and only then removes the source file. If a live session has not written a JSONL transcript yet (`SESSION_NOT_FOUND`), relocation updates its destination directory directly instead of rejecting, and preserves and relocates `stateStore`. It appends one `custom` entry of type `pialo.session.directory-relocation` whose parent is the previous leaf, so the message branch stays connected. `listSessionsUnderRoots` reports sessions inside a checkout, including its subdirectories, without changing archive, metadata or title stores keyed by session id.
 
 - 编辑历史消息时，导航和随后提示词各自校验预期叶节点。提示词允许叶节点之后的模型、思考级别与会话标题记录；其他记录或活跃回合阻止提交。树导航期间宿主拒绝并发输入和模型变更。
 
@@ -390,7 +389,7 @@ a restored session omits it, exactly like one that was never archived.
 
 ### 插件工具描述与工具定义同源
 
-设置页要说明每个工具做什么，但工具名与描述只存在于扩展加载结果和工具注册处。`packages-catalog` 把 `extension.tools` 里每个 `definition.description` 写进 `WireExtensionEntry.toolDetails`，内置的 `builtin:subagents` 和 `builtin:subsessions` 条目直接引用注册时使用的 `DELEGATION_TOOL_DETAILS` 与 `SUBSESSIONS_TOOL_DETAILS`。另一种做法是在 UI 静态表里再抄一份描述，但 `pialo_render`、`codemode` 这类描述有几百字，两份文案迟早对不上，改一个工具还得记得改两处。代价是覆盖范围跟着来源走：Pi SDK 注册的 code mode 与 tool search 不在那两个内置条目里，它们的详情页只有工具名。
+设置页要说明每个工具做什么，但工具名与描述只存在于扩展加载结果和工具注册处。`packages-catalog` 把 `extension.tools` 里每个 `definition.description` 写进 `WireExtensionEntry.toolDetails`，内置的 `builtin:subagents` 和 `builtin:subsessions` 条目直接引用注册时使用的 `DELEGATION_TOOL_DETAILS` 与 `SUBSESSIONS_TOOL_DETAILS`。另一种做法是在 UI 静态表里再抄一份描述，但 `codemode` 这类描述有几百字，两份文案迟早对不上，改一个工具还得记得改两处。代价是覆盖范围跟着来源走：Pi SDK 注册的 code mode 与 tool search 不在那两个内置条目里，它们的详情页只有工具名。
 
 ### 用户视图的插件工具清单回退到任意目录的加载记录
 

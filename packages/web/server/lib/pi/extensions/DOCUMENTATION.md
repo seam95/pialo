@@ -5,9 +5,9 @@
 | 文件 | 职责 |
 |---|---|
 | `schedule.ts` | `pialo_schedule` 工具：列出、创建、更新、删除和运行项目定时任务，按 `agentScheduleToolEnabled` 门控。 |
-| `tool-setting-gate.ts` | 按设置开关撤下和恢复一个扩展的工具。定时任务、后台命令、渲染和会话 Todo 扩展共用。 |
+| `tool-setting-gate.ts` | 按设置开关撤下和恢复一个扩展的工具。定时任务、后台命令和会话 Todo 扩展共用。 |
 | `todos.ts` | 会话 Todo 扩展：注册 `TodoWrite`，按 `agentTodosToolEnabled` 门控，在 10 轮未调用时提醒，在压缩后保留活跃待办，并在分支切换时同步列表。工具与存储见 `../todos/DOCUMENTATION.md`。 |
-| `render.ts` | `pialo_render` 工具：在聊天里原地绘制 HTML 沙盒页或 `openui-lang` 交互页，支持纯展示、阻塞等待（`awaitAnswer`）和稍后回答（`answerLater`），按 `agentRenderToolEnabled` 门控。 |
+| `reply-command.ts` | 常驻隐藏扩展：每个回合把可运行 ```` ```bash ```` 代码块的约定写进 `pialo-reply-command` 提示词 section，不受任何开关门控。 |
 | `delegation.ts` | 角色限制工厂：角色工具上限（回合开始时收窄激活集，在 `tool_call` 拒绝超限调用）与隐藏任务的 `max_turns`。 |
 | `subagents.ts` | 隐藏子智能体扩展：按开关注册 `Agent` 与 `subagent_*`，把本回合的委派说明拼进系统提示。 |
 | `subsessions.ts` | 可见子会话扩展：按开关注册 `start_session`、`hand_off_to_session`、`dismiss_task` 与同家族 `session_list` / `session_read` / `session_send`；顶层会话注入静态的 “Starting other sessions” 提示词，未解绑子会话注入静态的 “You are a session started from another session” 提示词，并在 `context` 钩子注入家族花名册与待读备注。子会话自身不注册创建与移交类工具。 |
@@ -51,19 +51,12 @@
 - **行尾与 BOM 归一化后再比较。** CRLF 或 BOM 单独变化不算变更。
 - **子会话也带这份差异。** `subagents-host.ts` 的 `createAgentSession` 同样注册该扩展，子智能体写文件在其自身会话的工具行和回合卡片里也带真实计数。
 
-## 渲染工具的不变式
+## 可运行命令提示词
 
-- **参数平铺，不含 `share`。** 工具参数是 `html`、`ui`、`title`、`awaitAnswer`、`answerLater`；`html` 与 `ui` 互斥且必须有一个非空。
-- **页面内容先校验再执行。** 长度上限、`title` 上限和两种回答模式互斥都在触碰宿主之前返回 `isError`，`details` 写 `{ pialo: { ok: false } }`。
-- **成功的 `details` 带 `pialo`。** 纯展示与稍后回答写 `{ pialo: { ok: true } }`；阻塞回答写 `{ pialo: { ok: true, answer } }`，`answer` 是 `{ answered: true, summary, data }` 或 `answered: false` 的三种原因之一。刷新回放和实时流靠这个字段还原页面状态。
-- **阻塞回答复用 `ToolResponseRegistry`。** `expect` 在等待前登记，`wait` 接收前端 `session.respondToTool` 的回答；用户改在聊天里发言时 `supersede` 收口为 `answered-in-chat`，回合中止时以 `isError` 结束。回答的 `summary` 与 `data` 写进模型可见的返回文本，`details` 只服务界面回放。
-- **写盘确认用工具返回的 `details`。** 回答校验并规范化后，工具用 `mailbox.commit` 声明实际返回的 `details`，`turn_end` 的持久化确认据此比对，避免界面等待固定的超时兜底。
-- **工具只对模型暴露。** `pialo_render` 注册为 `model-only`，不进入 Code Mode 脚本；脚本里调用会绕过聊天流的原地渲染。
-- **重启后的待答页面仍可回答。** 冷会话打开时补写的占位 `toolResult` 带 `details.kind = 'ack'`，不算已回答，`session.respondToTool` 仍可续接原调用。
-- **两种回答模式在子智能体会话里被拒绝。** 子会话没有人和页面交互，工具直接返回错误文本，让模型改用纯文本提问。
-- **本地图片只报告不阻断。** 缺失、不可读或超出 25 MiB 页面预算的图片列进返回文本的 `images.notShown`，页面其余部分照常展示。
-- **稍后回答写入持久存储。** `answerLater` 调用 `renderHost.openLaterPage` 后立即返回；答案由 `render.laterAnswer` 写入并投递，投递失败时保留 `delivered: false`，会话空闲时由 `retryPendingDeliveries` 重投。
-- **UI block 语法、页面规则和可执行命令只在该工具启用时进提示词。** `before_agent_start` 把 `RENDER_GUIDANCE` 写进 `pialo-render` section：UI block 语言与组件清单（`ui-blocks-guidance.ts` 由 `packages/ui` 的 `ui-blocks:generate` 从 catalog 生成）、何时画页面、`bash` 代码块带 Run 按钮的约定，以及“不要在 Code Mode 脚本里调它”。工具被门控撤下时删除该 section，模型不会读到一个自己调不到的工具的说明。
+`reply-command.ts` 是唯一没有开关的隐藏扩展。
+
+- **每个回合都写 section，且覆盖旧值。** `before_agent_start` 直接赋值 `pialo-reply-command`，不读设置、不看工具集：`bash` 代码块的 Run 按钮来自聊天端的渲染约定，和模型能看到哪些工具无关。
+- **文本只描述约定，不描述实现。** 提示词说明命令放在 `bash` 块里、放在回复末尾、在会话目录里无输入运行、跑完把输出交回模型继续。改动渲染端的 Run 行为时同步改这段文本。
 
 ## 会话 Todo 扩展的事件
 
@@ -79,7 +72,7 @@
 
 ## 定时任务与后台命令的门控不变式
 
-`schedule.ts`、`../background-commands.ts` 和 `todos.ts`、`render.ts` 用同一套门控：`before_agent_start` 调用 `applyToolSettingGate` 撤下或恢复工具，`execute` 开头再读一次设置。扩展的 `isEnabled` 都是可选依赖，未提供时视为开启。
+`schedule.ts`、`../background-commands.ts` 和 `todos.ts` 用同一套门控：`before_agent_start` 调用 `applyToolSettingGate` 撤下或恢复工具，`execute` 开头再读一次设置。扩展的 `isEnabled` 都是可选依赖，未提供时视为开启。
 
 - **门控失败不阻断对话。** `before_agent_start` 里读设置抛错只记一条 warn 日志，事件照常继续；`execute` 里读设置抛错则返回错误结果，不留下未捕获的 rejection。两条日志各用自己的前缀（`[pi-schedule]`、宿主通用前缀），便于从日志里分出是哪一个扩展。
 - **后台命令的门控只管模型侧。** 关闭后模型看不到也调不了 `background_command`，但已经启动的进程照常被跟踪：`snapshot`、`output`、`stop`、`dispose` 和 `shutdownAll` 不读设置，界面仍能查看输出、手动停止，会话销毁和服务退出时按原有超时回收进程。

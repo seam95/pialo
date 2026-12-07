@@ -28,7 +28,7 @@ import { createEcosystemWiring, type EcosystemWiring } from './ecosystem-wiring.
 import { createSubsessionsRoutes } from './subsessions-routes.js';
 import { subsessionPublishDependencies, subsessionRouteDependencies } from './subsession-wiring.js';
 import { createTodosHost, TODOS_EXTENSION_NAME } from './todos-host.js';
-import { createRenderWiring } from './render-wiring.js';
+import { REPLY_COMMAND_EXTENSION_NAME, createReplyCommandExtension } from './extensions/reply-command.js';
 import { createWriteDiffExtension, WRITE_DIFF_EXTENSION_NAME } from './extensions/write-diff.js';
 import { createDelegationWiring } from './delegation-wiring.js';
 import { PiHostError, errorMessageOf } from './errors.js';
@@ -120,7 +120,7 @@ export interface PiHostOptions {
   sessionSearchIndex?: SessionSearchIndexLike | null;
   readArchivedSessions: SessionArchiveReader;
   extraExtensionFactories?: (sessionId: string, directory: string) => InlineExtension[];
-  isTodosToolEnabled?: () => Promise<boolean>; isRenderToolEnabled?: () => Promise<boolean>;
+  isTodosToolEnabled?: () => Promise<boolean>;
   isBackgroundCommandsToolEnabled?: () => Promise<boolean>;
   getSubsessionNewTaskPrompt?: () => Promise<SubsessionNewTaskPrompt>;
   fetchImpl?: typeof fetch;
@@ -264,7 +264,6 @@ export function createPiHost(options: PiHostOptions): PiHost {
   let ws: PiWsServer | null = null;
   let providerAuth: ProviderAuth | null = null;
   let shutdownTask: Promise<void> | undefined;
-  const render = createRenderWiring({ dataDir: options.dataDir, isRenderToolEnabled: options.isRenderToolEnabled, toolResponses, publish: (channel, data) => ws?.pushChannel(channel, data), prompt: async (sessionId, text, directory) => { await sessionManager.ensureAttached(sessionId, directory); await sessionManager.prompt(sessionId, text); }, log });
 
   const stateStore = createSessionStateStore({
     dataDir: options.dataDir,
@@ -437,7 +436,8 @@ export function createPiHost(options: PiHostOptions): PiHost {
           skills: () => admittedSkills({ cwd: directory, agentDir: getAgentDir(), trust }),
         }),
       },
-      { name: TODOS_EXTENSION_NAME, hidden: true, factory: todos.extension(sessionId, directory) }, render.extension,
+      { name: TODOS_EXTENSION_NAME, hidden: true, factory: todos.extension(sessionId, directory) },
+      { name: REPLY_COMMAND_EXTENSION_NAME, hidden: true, factory: createReplyCommandExtension() },
       { name: WRITE_DIFF_EXTENSION_NAME, hidden: true, factory: createWriteDiffExtension() },
       ...background.factories(sessionId, directory),
       ...(options.extraExtensionFactories?.(sessionId, directory) ?? []),
@@ -477,7 +477,6 @@ export function createPiHost(options: PiHostOptions): PiHost {
       subagents.list(sessionId).some((subagent) => subagent.status === 'running' || subagent.status === 'queued')
       || background.snapshot(sessionId).some((command) => command.status === 'running')
     ),
-    relocateRenderLater: (sessionId, directory) => render.relocateSessionDirectory(sessionId, directory),
     onSessionDisposed: async (sessionId, entry) => {
       await subsessions.onSessionDisposed(sessionId, entry).catch((error: Error) => {
         console.warn(`[pi] subsession disposal note failed for ${sessionId}`, error);
@@ -492,7 +491,6 @@ export function createPiHost(options: PiHostOptions): PiHost {
       }
     },
     onSessionSettled: (sessionId) => {
-      render.onSessionSettled(sessionId);
       delegationSetting.onSessionSettled(lifecycle.get(sessionId));
       void subsessions.onSessionSettled(sessionId).catch((error: Error) => {
         console.warn(`[pi] subsession settlement failed for ${sessionId}`, error);
@@ -517,7 +515,6 @@ export function createPiHost(options: PiHostOptions): PiHost {
         background.dispose(sessionId),
         subagents.remove(sessionId),
         todos.forgetSession(sessionId),
-        render.onSessionDeleted(sessionId),
       ]);
       if (!backgroundOutcome.settled) {
         throw new PiHostError('SESSION_BUSY', `Background commands did not stop for session ${sessionId}. Retry the deletion.`);
@@ -681,7 +678,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
 
   const ecosystem: EcosystemWiring = createEcosystemWiring({
     sessionManager,
-    webUiRuntime, renderHost: render.host,
+    webUiRuntime,
     mcpRoutes: createMcpRoutes({
       config: mcpConfig,
       host: mcpHost,

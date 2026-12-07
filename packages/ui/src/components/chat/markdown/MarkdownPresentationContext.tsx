@@ -22,7 +22,6 @@ export interface MarkdownPresentation {
   purpose?: 'copy' | 'image';
   svgFences: boolean;
   settledReply: { sessionId: string; messageId: string } | null;
-  uiBlocks: boolean;
   disableLinkSafety?: boolean;
   tableWidthScope?: string;
   theme: Theme;

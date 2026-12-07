@@ -81,7 +81,6 @@ export interface PiSessionManagerDependencies {
   trash: (target: string) => Promise<void>;
   onSessionDisposed?: (sessionId: string, entry?: PiSessionEntry) => void | Promise<void>;
   onSessionDeleted?: (sessionId: string, directory: string) => void | Promise<void>;
-  relocateRenderLater?: (sessionId: string, directory: string) => Promise<void>;
   sessionDirectoryChanged?: (payload: { sessionId: string; from: string; to: string }) => void;
   onSessionSettled?: (sessionId: string) => void;
   onTurnToolResults?: (sessionId: string, session: AgentSession, results: readonly ToolResultMessage[]) => void;
@@ -155,11 +154,6 @@ export interface PiSessionManager {
     hasMore: boolean;
     oldestEntryId: string | null;
   }>;
-  findMessageByToolCall: (
-    directory: string,
-    sessionId: string,
-    toolCallId: string,
-  ) => Promise<TranscriptMessage | null>;
   readLastAssistantText: (
     directory: string,
     sessionId: string,
@@ -928,7 +922,6 @@ export function createPiSessionManager(
         }
       })();
       stateStore.relocateDirectory?.(moved.sessionId, moved.to);
-      await dependencies.relocateRenderLater?.(moved.sessionId, moved.to);
       dependencies.sessionDirectoryChanged?.({ sessionId: moved.sessionId, from: moved.from, to: moved.to });
       return moved;
     } finally {
@@ -968,7 +961,6 @@ export function createPiSessionManager(
     disposeDirectoryTree,
     readMessageByEntryId: dependencies.disk.readMessageByEntryId,
     readTranscriptPage: dependencies.disk.readTranscriptPage,
-    findMessageByToolCall: dependencies.disk.findMessageByToolCall,
     readLastAssistantText: dependencies.disk.readLastAssistantText,
     setModel,
     setThinkingLevel,

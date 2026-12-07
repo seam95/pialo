@@ -189,7 +189,6 @@ const PIALO_STATUS = new Map(Object.entries<ToolActionStatus>({
             'schedule.run': 'chat.agentStatus.schedule.run',
         },
     },
-    pialo_render: { fallback: 'chat.agentStatus.render' },
 }));
 
 const getPialoStatus = (call: PialoToolCall): AgentStatus => {

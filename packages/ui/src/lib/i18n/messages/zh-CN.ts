@@ -14,7 +14,6 @@ import { fileContentSearchI18n } from './file-content-search.i18n';
 import { fileEditorAidsI18n } from './file-editor-aids.i18n';
 import { htmlRenderI18n } from './html-render.i18n';
 import { documentToolbarI18n } from './document-toolbar.i18n';
-import { uiBlocksI18n } from './ui-blocks.i18n';
 import { updateDialogCanaryI18n } from './update-dialog-canary.i18n';
 import { aboutReleaseNotesI18n } from './about-release-notes.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
@@ -122,8 +121,6 @@ export const dict: Record<I18nKey, string> = {
   'chat.liveActivity.researched': '进行了网络研究',
   'chat.liveActivity.usedSubagent': '使用了 {count} 个子智能体',
   'chat.liveActivity.usedSubagents': '使用了 {count} 个子智能体',
-  'chat.liveActivity.form': '{count} 个表单',
-  'chat.liveActivity.forms': '{count} 个表单',
   'chat.liveActivity.page': '{count} 个页面',
   'chat.liveActivity.pages': '{count} 个页面',
   'chat.liveActivity.notice': '{count} 条通知',
@@ -208,8 +205,7 @@ export const dict: Record<I18nKey, string> = {
   ...fileEditorAidsI18n['zh-CN'],
   ...htmlRenderI18n['zh-CN'],
   ...documentToolbarI18n['zh-CN'],
-  ...uiBlocksI18n['zh-CN'],
-  ...updateDialogCanaryI18n['zh-CN'],
+   ...updateDialogCanaryI18n['zh-CN'],
   ...aboutReleaseNotesI18n['zh-CN'],
   ...updateCheckErrorsI18n['zh-CN'],
   ...questionsInChatI18n['zh-CN'],

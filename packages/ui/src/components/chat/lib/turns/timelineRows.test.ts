@@ -253,7 +253,7 @@ describe('buildTimelineRows after the answer settles', () => {
         expect(keys(rows)).toEqual(['turn:user', 'fold:user']);
     });
 
-    test('a collapsed turn keeps the message that drew a page, with its text, as a reply-only row', () => {
+    test('a collapsed turn folds a stored page call into the activity like any other tool', () => {
         const reasoning = (id: string): Part => ({
             type: 'reasoning', id, text: 'Compare the designs', sessionID: 'session', messageID: 'page', time: { start: 1, end: 2 },
         });
@@ -270,10 +270,8 @@ describe('buildTimelineRows after the answer settles', () => {
             assistant('answer', [textPart('c', 'Done')], 'stop'),
         ]);
         const rows = build(entry);
-        expect(keys(rows)).toEqual(['turn:user', 'fold:user', 'step:page', 'step:answer']);
-        expect(messageRow(rows, 'page')).toMatchObject({
-            final: false, replyOnly: true, foldedDividers: null,
-        });
+        expect(keys(rows)).toEqual(['turn:user', 'fold:user', 'step:answer']);
+        expect(rows[1]).toMatchObject({ kind: 'turn-fold', activityExpanded: false });
         expect(messageRow(rows, 'answer')).toMatchObject({ final: true, replyOnly: true });
     });
 

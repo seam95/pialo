@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { Window } from 'happy-dom';
 
-import { findWaitingPage, isFollowReleaseKey, isMiddleButtonPan, nestedScrollableConsumesWheelUp, onNestedRowExpand, dispatchRowExpand } from './timelineScrollIntent';
+import { dispatchFrameScroll, findWaitingPage, isFollowReleaseKey, isMiddleButtonPan, nestedScrollableConsumesWheelUp, onFrameScroll, onNestedRowExpand, dispatchRowExpand } from './timelineScrollIntent';
 
 const key = (
     k: string,
@@ -147,5 +148,23 @@ describe('onNestedRowExpand', () => {
             else Reflect.deleteProperty(globalThis, 'CustomEvent');
             browser.close();
         }
+    });
+});
+
+const scrollBrowser = new Window({ url: 'http://localhost/' });
+Object.assign(globalThis, { window: scrollBrowser, document: scrollBrowser.document, Event: scrollBrowser.Event, CustomEvent: scrollBrowser.CustomEvent, HTMLElement: scrollBrowser.HTMLElement, Element: scrollBrowser.Element });
+
+describe('frame scroll', () => {
+    test('a frame gesture reaches the timeline with its direction, and stops after unsubscribe', () => {
+        const container = document.createElement('div');
+        const frame = document.createElement('iframe');
+        container.append(frame);
+        const seen: string[] = [];
+        const stop = onFrameScroll(container, (direction) => seen.push(direction));
+        dispatchFrameScroll(frame, 'up');
+        dispatchFrameScroll(frame, 'down');
+        stop();
+        dispatchFrameScroll(frame, 'down');
+        expect(seen).toEqual(['up', 'down']);
     });
 });

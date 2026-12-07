@@ -30,7 +30,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { formatShortcutForDisplay, getEffectiveShortcutCombo } from '@/lib/shortcuts';
 import { collectSelectionOverlayRects } from '@/lib/selectionOverlayRects';
 import { frameRectInApp, onFrameSelection } from './frameSelection';
-import { captureChatQuoteAnchor, findChatQuoteRoots, findUiRenderQuoteRoot, resolveChatQuoteAnchor, type ChatQuoteAnchor } from '@/lib/chatQuoteAnchor';
+import { captureChatQuoteAnchor, findChatQuoteRoots, type ChatQuoteAnchor } from '@/lib/chatQuoteAnchor';
 import {
   DESKTOP_MENU_FALLBACK_HEIGHT_PX,
   DESKTOP_MENU_FALLBACK_WIDTH_PX,
@@ -43,7 +43,6 @@ interface TextSelectionMenuProps {
   containerRef: React.RefObject<HTMLElement | null>;
   readingKey: string;
   canReadAloud: boolean;
-  uiRenderSelection?: boolean;
   frameSelections?: boolean;
 }
 
@@ -76,14 +75,14 @@ const ownsSelection = (container: HTMLElement, range: Range): boolean => {
   return messageId !== null && messageId === messageIdOf(range.endContainer);
 };
 
-const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef, readingKey, canReadAloud, frameSelections = false, uiRenderSelection = false }) => {
+const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef, readingKey, canReadAloud, frameSelections = false }) => {
   const { t } = useI18n();
   const [position, setPosition] = React.useState<MenuPosition>({ x: 0, y: 0, placement: 'above', show: false });
   const [anchorVisible, setAnchorVisible] = React.useState(true);
   const [selectedText, setSelectedText] = React.useState('');
   const [selectedTextMarkdown, setSelectedTextMarkdown] = React.useState('');
   const [selectedMessageId, setSelectedMessageId] = React.useState<string | null>(null);
-  const { isPlaying: isReading, play: playReading, stop: stopReading } = useMessageTTS(uiRenderSelection ? selectedMessageId ?? readingKey : readingKey);
+  const { isPlaying: isReading, play: playReading, stop: stopReading } = useMessageTTS(readingKey);
   const [selectedAnchor, setSelectedAnchor] = React.useState<ChatQuoteAnchor | null>(null);
   const [commentMode, setCommentMode] = React.useState(false);
   const commentModeRef = React.useRef(false);
@@ -222,43 +221,6 @@ const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef,
       placement,
     };
   }, [containerRef]);
-
-  React.useEffect(() => {
-    const scope = containerRef.current;
-    const partId = selectedAnchor?.page?.kind === 'ui' ? selectedAnchor.page.partId : null;
-    if (!uiRenderSelection || !commentMode || !scope || !selectedMessageId || !partId || !selectedAnchor) return;
-    const selector = `[data-ui-render-message="${CSS.escape(selectedMessageId)}"][data-ui-render-part="${CSS.escape(partId)}"]`;
-    let frame: number | null = null;
-    const restore = () => {
-      frame = null;
-      const page = findUiRenderQuoteRoot(scope, selectedMessageId, partId);
-      const pending = pendingSelectionRef.current;
-      if (!page || !pending || (pending.range && page.contains(pending.range.startContainer))) return;
-      const range = resolveChatQuoteAnchor(page, selectedAnchor);
-      if (!range) return;
-      pending.range = range;
-      const rect = range.getBoundingClientRect();
-      anchorRectRef.current = rect;
-      updateCommentRects();
-      if (!isMobile) {
-        const boundary = scope.closest('[data-scrollbar="chat"], [data-selection-menu-boundary]')?.getBoundingClientRect();
-        setAnchorVisible(!boundary || (rect.bottom > boundary.top && rect.top < boundary.bottom));
-        setPosition((previous) => ({ ...previous, ...getDesktopPosition(rect) }));
-      }
-    };
-    const observer = new MutationObserver((records) => {
-      const relevant = records.some((record) => {
-        const target = record.target instanceof Element ? record.target : record.target.parentElement;
-        return target?.closest(selector) || [...record.addedNodes].some((node) => node instanceof Element && (node.matches(selector) || node.querySelector(selector)));
-      });
-      if (relevant && frame === null) frame = window.requestAnimationFrame(restore);
-    });
-    observer.observe(scope, { childList: true, subtree: true });
-    return () => {
-      observer.disconnect();
-      if (frame !== null) window.cancelAnimationFrame(frame);
-    };
-  }, [commentMode, containerRef, getDesktopPosition, isMobile, selectedAnchor, selectedMessageId, uiRenderSelection, updateCommentRects]);
 
   const addMarkdownToChat = React.useCallback((markdownText: string) => {
     const markdownBlock = wrapMarkdownSelectionForChat(markdownText);
@@ -408,15 +370,7 @@ const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef,
     }
 
     const range = selection.getRangeAt(0);
-    if (uiRenderSelection) {
-      const element = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement;
-      const page = element?.closest('[data-ui-render-hoisted]');
-      if (!page || !page.contains(range.endContainer)) {
-        if (!isDraggingRef.current) hideMenu();
-        return;
-      }
-    }
-    
+
     if (!ownsSelection(container, range)) {
       if (!isDraggingRef.current) {
         hideMenu();
@@ -435,9 +389,7 @@ const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef,
       plainText: text,
       markdownText: rangeToMarkdown(range, text),
       rect,
-      messageId: uiRenderSelection
-        ? anchorElement?.closest('[data-ui-render-message]')?.getAttribute('data-ui-render-message') ?? null
-        : anchorElement?.closest('[data-message-id]')?.getAttribute('data-message-id') ?? null,
+      messageId: anchorElement?.closest('[data-message-id]')?.getAttribute('data-message-id') ?? null,
       range: measuredRange.cloneRange(),
     };
     replaced?.clear?.();
@@ -445,7 +397,7 @@ const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef,
     if (!isDraggingRef.current) {
       showMenu();
     }
-  }, [containerRef, hideMenu, showMenu, uiRenderSelection]);
+  }, [containerRef, hideMenu, showMenu]);
 
   React.useEffect(() => {
     const container = containerRef.current;
@@ -582,18 +534,10 @@ const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef,
     const pending = pendingSelectionRef.current;
     if (pending && !pending.range) return pending.anchor ?? null;
     if (!container || !pending?.range) return null;
-    if (uiRenderSelection) {
-      const element = pending.range.startContainer instanceof Element ? pending.range.startContainer : pending.range.startContainer.parentElement;
-      const page = element?.closest('[data-ui-render-part]');
-      const partId = page?.getAttribute('data-ui-render-part');
-      if (!page || !partId) return null;
-      const anchor = captureChatQuoteAnchor(page, pending.range);
-      return anchor ? { ...anchor, page: { partId, kind: 'ui' } } : null;
-    }
     const scope = container.closest('[data-scrollbar="chat"]');
     const roots = scope && pending.messageId ? findChatQuoteRoots(scope, pending.messageId) : [];
     return captureChatQuoteAnchor(roots.includes(container) ? roots : [container], pending.range);
-  }, [containerRef, uiRenderSelection]);
+  }, [containerRef]);
 
   const openComment = React.useCallback((initialText: string) => {
     if (!selectedTextMarkdown) return;

@@ -165,6 +165,8 @@ describe("wire protocol constants", () => {
     expect(isWsMethodName("host.piSettingsSet")).toBe(true);
     expect(isWsMethodName("session.todosGet")).toBe(true);
     expect(isWsMethodName("session.contextBreakdown")).toBe(true);
+    expect(isWsMethodName("render.laterList")).toBe(false);
+    expect(isWsMethodName("render.laterAnswer")).toBe(false);
     expect(isWsMethodName("mcp.approveServer")).toBe(false);
     expect(isWsMethodName("session.todosAdd")).toBe(false);
     expect(isWsMethodName("session.todosRemove")).toBe(false);
@@ -189,13 +191,13 @@ describe("wire protocol constants", () => {
       "mcp.status",
       "session.resourcesChanged",
       "session.todosChanged",
-      "render.laterChanged",
       "host.defaultsChanged",
       "host.piSettingsChanged",
       "catalog.changed",
       "subsession.proposalsChanged",
       "subsession.queuedNotesChanged",
       "session.lineageChanged",
+      "session.directoryChanged",
     ]);
   });
 

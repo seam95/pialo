@@ -195,26 +195,8 @@ The folder has 42 non-test modules at its root and 29 under `toolRow/`.
 - Direction handling uses `dir="auto"` and the line-level helpers. An English
   name in an Arabic interface keeps its own order and still aligns with the
   surrounding rows.
-- A rendered page and an assistant reply carrying `openui-lang` blocks stay visible outside a closed activity fold, including while the page still waits for an answer.
-- A `pialo_render` page runs in `sandbox="allow-scripts allow-forms"` with no
-  `allow-same-origin`, so it has an opaque origin and cannot read the app's
-  cookies, storage, DOM or `/api` routes.
-- Every message from the page passes `readHtmlRenderFrameMessage`, is checked
-  against `event.source === iframe.contentWindow`, and only a click on a
-  waiting page submits. Two clicks in one render pass send one answer; a failed
-  send releases the lock.
-- `window.pialo` is the page's only bridge: `submit(data, summary)`,
-  `decline()`, `onAnswer(listener)` and `answer`. Links leave the sandbox only
-  through the app's `openExternalUrl`.
-- Every page carries the Tailwind runtime and a `text/tailwindcss` sheet. The
-  kit's base rules and the theme variables sit in `@layer pialo`, and the layer
-  order `theme, base, pialo, components, utilities` is the first thing in the
-  document's first sheet: the kit beats Tailwind's preflight, a utility beats
-  the kit, and the page's own unlayered styles beat both. A theme switch
-  rebuilds that sheet with the same wrapping.
-- A quote selected in a page carries `anchor.page`, so the main document skips
-  it and the same page receives it as a mark. A quote chip reveals it inside
-  the page through `pageQuoteBridge`.
+- 沙箱帧里选中的引用带 `anchor.page`（`partId`），主文档因此跳过它，同一个帧再把它作为标记收到；
+  引用芯片通过 `pageQuoteBridge` 在帧内高亮。`chatQuoteAnchor` 只保存 `partId`，不保存渲染方式。
 - A collapsed user message takes at most two lines whatever its markdown
   holds, and the rest waits behind its show more link.
 
@@ -230,48 +212,6 @@ collapses any markdown shape. A height cap alone was rejected: prose would end
 mid-line with no ellipsis. The collapsed state also hides the table's copy and
 download row, the way it already hides the code block's header, so the two
 lines carry the user's content instead of controls.
-
-### Why a page is its own sandbox document
-
-The chat must show arbitrary HTML the model wrote without trusting it. An
-opaque-origin iframe removes every route to the app: no same-origin storage,
-no credentials and no `/api` calls. The theme, the answer state and the quote
-marks reach the page as `postMessage` data, which keeps the page self-contained
-while still following a live theme switch.
-
-### Why the page's body size is the resolved `--text-markdown`
-
-`useHtmlRenderTheme` reads the body size from a probe element styled with
-`var(--text-markdown)`, not from a formula over the base size. The touch
-stylesheet pins `--text-markdown` to its own rem value, and the interface font
-size setting multiplies it through `--font-scale`; a formula over one of them
-would give the page a body size the chat around it does not use. The probe runs
-in the effect, so the first render uses the desktop formula and the effect
-corrects it before the frame paints.
-
-### Why Tailwind runs inside the page and under the `pialo` layer
-
-Models write Tailwind classes reliably and know its preflight, so the page
-gets the real thing. `@tailwindcss/browser` compiles inside the page from a
-`text/tailwindcss` sheet, with no network request, and recompiles when a script
-adds a class. The `?raw` import inlines the script into every page. Fetching it
-at runtime was rejected: a remote script does not load in every client, and the
-sandbox has no network session. Compiling in the host and injecting the CSS
-was rejected too: it misses classes a script adds later and needs a second path
-next to the page document.
-
-The kit's base rules used to be unlayered, and an unlayered declaration beats
-any `@layer` whatever its specificity: `a{color:var(--primary)}` would have
-beaten `text-red-500`, and `img{max-width:100%}` would have beaten
-`max-w-xs`. Moving the base rules and the `:root` variables into
-`@layer pialo`, declared between `base` and `components`, fixes both
-directions. The kit still beats the preflight, including Tailwind's own
-`--font-sans` and `--font-mono`, and a utility beats the kit. Running Tailwind
-without the preflight was rejected: models expect `button`, `th` and `p` to
-start unstyled. Preflight turns headings into plain text, and the host reads a
-page's title from `h1` to `h3`, so the kit gives `h1` to `h3` a weight and a size
-back. The `::highlight` rules stay outside the layer: they style a
-pseudo-element no Tailwind rule touches.
 
 ### Why every tool goes through `ToolPart`
 
@@ -371,20 +311,3 @@ depends on a live session belongs in a dev instance: open a shell, a
 background command, a subagent and a long diff, then inspect the row collapsed
 and expanded.
 
-
-## Render-page images, loading and the sandbox storage shim
-
-### Ownership
-
-`renderPageImages.ts` finds local image paths in a rendered page and owns the shared read budget. `useRenderPageHtml.ts` turns the paths into data URLs and decides what is cached. `HtmlRenderFrame.tsx` draws the waiting state. `lib/sandboxStorage.ts` owns the memory-storage shim injected into sandboxed pages.
-
-### Invariants
-
-- One 30 second budget covers the image grant and every local image read. When it expires, the page draws with the images that arrived; a page whose reads return nothing draws its original HTML. A timed-out or empty result is not remembered, so scrolling back retries.
-- The reserved page height shows the loading label while the frame waits, and the full-screen action is absent until the page is ready.
-- The storage shim script is injected before the page's own scripts and never when the page already has working storage. The iframe sandbox attributes are unchanged and never gain `allow-same-origin`.
-- `packages/web/server/lib/fs/preview-bridge.ts` carries a byte-identical copy of the script; its test compares it against the UI source.
-
-### Why the shim ships twice
-
-The chat renderer builds a `srcDoc` in the UI process, while the preview bridge answers a server route. Sharing a module across the process boundary would put UI code into the server bundle, so the copy is checked by a test instead.

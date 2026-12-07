@@ -4,12 +4,10 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ThemeSystemProvider } from '@/contexts/ThemeSystemContext';
 import { I18nProvider } from '@/lib/i18n';
-import { piClient } from '@/lib/pi/client';
 import type { AssistantMessage, Part } from '@/lib/pi/model';
 import { useDirectoryStore } from '@/stores/useDirectoryStore';
 import { useUIStore } from '@/stores/useUIStore';
-import { ChildStoreManager, markDirectorySessionPartChanged } from '@/sync/child-store';
-import { useSessionMessageRecords } from '@/sync/session-message-records';
+import { ChildStoreManager } from '@/sync/child-store';
 import { SessionMessageLoader } from '@/sync/session-message-loader';
 import { SyncContext, SyncRuntimeContext, type SyncSystem } from '@/sync/sync-runtime-context';
 import { loadMarkdownRendererModule } from '../markdownRendererLoader';
@@ -33,30 +31,6 @@ Object.assign(globalThis, {
 const user: ChatMessageEntry = {
     info: { id: 'prompt', sessionID: 'session', role: 'user', time: { created: 1 } },
     parts: [],
-};
-const assistantSource = { sessionID: 'session', messageID: 'question' };
-const explanation = 'Choose one of the proposed designs.';
-const reasoning = 'Compare the proposed designs';
-const parts: Part[] = [
-    { ...assistantSource, type: 'text', id: 'explanation', text: explanation, time: { start: 2, end: 3 } },
-    { ...assistantSource, type: 'reasoning', id: 'thinking', text: reasoning, time: { start: 3, end: 4 } },
-    {
-        ...assistantSource, type: 'tool', tool: 'pialo_render', id: 'page', callID: 'page',
-        state: {
-            status: 'completed',
-            input: { ui: 'root = Stack([Text("Pick a design")])', awaitAnswer: true },
-            metadata: { pialo: { ok: true, answer: { answered: true, summary: 'Design A', data: { values: {} } } } },
-            output: 'Design A', time: { start: 4, end: 5 },
-        },
-    },
-];
-const assistant: ChatMessageEntry = {
-    info: {
-        id: 'question', sessionID: 'session', role: 'assistant', time: { created: 2, completed: 5 },
-        finish: 'tool-calls', modelID: 'model', providerID: 'provider', agent: 'build', cost: 0,
-        tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
-    },
-    parts,
 };
 
 const assistantWith = (id: string, messageParts: Part[], finish: AssistantMessage['finish']): ChatMessageEntry => ({
@@ -106,112 +80,6 @@ const renderInto = async (container: HTMLElement, children: React.ReactNode) => 
     await act(async () => root.render(<I18nProvider><ThemeSystemProvider>{children}</ThemeSystemProvider></I18nProvider>));
     return root;
 };
-
-test('renders a page and its explanation once, and keeps reasoning off a running standard fold', async () => {
-    await loadMarkdownRendererModule();
-    await import('../message/parts/HtmlRenderFrame');
-    const listLaterPages = spyOn(piClient, 'listLaterRenderPages').mockResolvedValue([]);
-    const subscribePushes = spyOn(piClient, 'subscribePushes');
-    subscribePushes.mockReturnValue(() => undefined);
-    const childStores = new ChildStoreManager();
-    const sdk = { getSessionMessages: async () => ({ items: [], cursor: {} }) };
-    const runtime: SyncSystem = {
-        directory: '/fixture', childStores, sdk, runtimeKey: 'test',
-        messageLoader: new SessionMessageLoader(childStores, { sdk, runtimeKey: 'test' }),
-        currentDirectory: { get: () => '/fixture', subscribe: () => () => undefined },
-    };
-    useUIStore.setState({ showReasoningTraces: true });
-    const container = document.createElement('div');
-    const root = createRoot(container);
-    const render = (activityRenderMode: 'standard' | 'detailed') => {
-        const { entry, rows } = buildTurn([assistant], {
-            activityRenderMode,
-            runningTurnId: 'prompt',
-        });
-        return act(async () => {
-            root.render(
-                <SyncContext.Provider value={runtime}>
-                    <SyncRuntimeContext.Provider value={runtime}>
-                        <I18nProvider><ThemeSystemProvider>{renderRows(entry, rows)}</ThemeSystemProvider></I18nProvider>
-                    </SyncRuntimeContext.Provider>
-                </SyncContext.Provider>,
-            );
-        });
-    };
-    try {
-        await render('standard');
-        expect(container.querySelector('[data-reasoning-block-id="thinking"]')).toBeNull();
-        expect(container.querySelectorAll('[data-ui-render-part="page"]')).toHaveLength(1);
-        expect(container.textContent.split(explanation)).toHaveLength(2);
-
-        await render('detailed');
-        expect(container.querySelector('[data-reasoning-block-id="thinking"]')).not.toBeNull();
-        expect(container.querySelectorAll('[data-ui-render-part="page"]')).toHaveLength(1);
-        expect(container.textContent.split(explanation)).toHaveLength(2);
-        expect(container.querySelectorAll('#message-question')).toHaveLength(1);
-    } finally {
-        await act(async () => root.unmount());
-        listLaterPages.mockRestore();
-        subscribePushes.mockRestore();
-    }
-});
-
-test('shows a waiting page when a live tool call moves out of the activity group', async () => {
-    await loadMarkdownRendererModule();
-    await import('../message/parts/HtmlRenderFrame');
-    const listLaterPages = spyOn(piClient, 'listLaterRenderPages').mockResolvedValue([]);
-    const subscribePushes = spyOn(piClient, 'subscribePushes');
-    subscribePushes.mockReturnValue(() => undefined);
-    const directory = '/fixture';
-    const childStores = new ChildStoreManager();
-    const sdk = { getSessionMessages: async () => ({ items: [], cursor: {} }) };
-    const runtime: SyncSystem = {
-        directory, childStores, sdk, runtimeKey: 'test',
-        messageLoader: new SessionMessageLoader(childStores, { sdk, runtimeKey: 'test' }),
-        currentDirectory: { get: () => directory, subscribe: () => () => undefined },
-    };
-    const store = childStores.ensureChild(directory, { bootstrap: false });
-    const input = { awaitAnswer: true, ui: 'root = Stack([Text("Pick a design")])' };
-    const page = { ...assistantSource, type: 'tool', tool: 'pialo_render', id: 'page', callID: 'page' } as const;
-    const command = shellPart('command', 'completed');
-    store.setState({
-        message: { session: [user.info, assistant.info] },
-        part: { question: [command, { ...page, state: { status: 'pending', input, raw: '' } }] },
-        session_status: { session: { type: 'busy' } },
-    });
-
-    const Transcript = () => {
-        const records = useSessionMessageRecords('session', directory, {
-            suspendPartUpdates: true,
-            suspendPartUpdatesForMessageId: 'question',
-        });
-        const { entry, rows } = buildTurn(records.slice(1), { runningTurnId: 'prompt' });
-        return renderRows(entry, rows);
-    };
-    const container = document.createElement('div');
-    const root = createRoot(container);
-    try {
-        await act(async () => root.render(
-            <SyncContext.Provider value={runtime}>
-                <SyncRuntimeContext.Provider value={runtime}>
-                    <I18nProvider><ThemeSystemProvider><Transcript /></ThemeSystemProvider></I18nProvider>
-                </SyncRuntimeContext.Provider>
-            </SyncContext.Provider>,
-        ));
-        expect(container.querySelector('[data-activity-scroll-box="true"]')).not.toBeNull();
-        expect(container.querySelector('[data-waiting-page]')).toBeNull();
-
-        await act(async () => {
-            markDirectorySessionPartChanged(store, 'session', 'question');
-            store.setState({ part: { question: [command, { ...page, state: { status: 'running', input, time: { start: 4 } } }] } });
-        });
-        expect(container.querySelectorAll('[data-waiting-page="page"]')).toHaveLength(1);
-    } finally {
-        await act(async () => root.unmount());
-        listLaterPages.mockRestore();
-        subscribePushes.mockRestore();
-    }
-});
 
 afterAll(() => {
     browser.close();

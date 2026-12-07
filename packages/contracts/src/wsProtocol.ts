@@ -126,8 +126,6 @@ export const WS_METHODS = {
   sessionRespondToTool: "session.respondToTool",
   sessionTodosGet: "session.todosGet",
   sessionContextBreakdown: "session.contextBreakdown",
-  renderLaterList: "render.laterList",
-  renderLaterAnswer: "render.laterAnswer",
   mcpStatus: "mcp.status",
   mcpGetConfig: "mcp.getConfig",
   mcpAddServer: "mcp.addServer",
@@ -228,7 +226,6 @@ export const WS_CHANNELS = {
   mcpStatus: "mcp.status",
   sessionResourcesChanged: "session.resourcesChanged",
   sessionTodosChanged: "session.todosChanged",
-  renderLaterChanged: "render.laterChanged",
   hostDefaultsChanged: "host.defaultsChanged",
   hostPiSettingsChanged: "host.piSettingsChanged",
   catalogChanged: "catalog.changed",
@@ -240,31 +237,6 @@ export const WS_CHANNELS = {
 
 type SameUnion<A extends B, B extends C, C = A> = A;
 export type WsChannel = (typeof WS_CHANNELS)[keyof typeof WS_CHANNELS];
-
-export type LaterRenderPageAnswer =
-  | { answered: true; summary: string; data: WireJson }
-  | { answered: false; reason: "declined" }
-  | { answered: false; reason: "ui-not-drawn"; errors: string[] };
-
-export type LaterRenderPageStatus = "waiting" | "answered" | "declined" | "not-drawn";
-
-export interface LaterRenderPage {
-  sessionId: string;
-  callId: string;
-  directory: string;
-  title: string;
-  status: LaterRenderPageStatus;
-  delivered: boolean;
-  answer?: LaterRenderPageAnswer;
-  createdAt: number;
-  updatedAt: number;
-}
-
-export interface RenderLaterChangedPush {
-  sessionId: string;
-  callId: string;
-  page: LaterRenderPage | null;
-}
 
 export interface WsMethodMap {
   "session.list": {
@@ -385,21 +357,6 @@ export interface WsMethodMap {
   };
   "session.todosGet": { params: SessionTodoScope; result: SessionTodosSnapshot };
   "session.contextBreakdown": { params: SessionContextBreakdownScope; result: SessionContextBreakdown };
-  "render.laterList": {
-    params: { sessionId?: string };
-    result: { pages: LaterRenderPage[] };
-  };
-  "render.laterAnswer": {
-    params: {
-      sessionId: string;
-      callId: string;
-      summary?: string;
-      data?: WireJson;
-      declined?: boolean;
-      notDrawn?: { errors: string[] };
-    };
-    result: { page: LaterRenderPage; delivered: boolean };
-  };
   "mcp.status": { params: { directory?: string }; result: McpStatusSnapshot };
   "mcp.getConfig": {
     params: { scope: McpScope; directory?: string };
@@ -748,7 +705,6 @@ export type WsPushData =
   | { directory: string | null; status: McpStatusSnapshot }
   | { sessionId: string; resources: SessionResourcesSnapshot }
   | SessionTodosChangedPush
-  | RenderLaterChangedPush
   | import("./piEcosystem.js").SubsessionProposalsChangedPush
   | import("./piEcosystem.js").SubsessionQueuedNotesChangedPush
   | import("./piProtocol.js").SessionLineageChangedPush

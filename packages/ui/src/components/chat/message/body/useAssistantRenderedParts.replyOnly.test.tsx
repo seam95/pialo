@@ -79,22 +79,6 @@ const sessionNoticePart = (id: string): ToolPart => ({
     },
 });
 
-const pagePart = (id: string): ToolPart => ({
-    type: 'tool',
-    id,
-    callID: id,
-    tool: 'pialo_render',
-    sessionID: 'session',
-    messageID: 'message',
-    state: {
-        status: 'completed',
-        input: { html: '<p>Pick one</p>' },
-        output: 'Shown to the user.',
-        metadata: { pialo: { ok: true } },
-        time: { start: 1, end: 2 },
-    },
-});
-
 const filePart = (id: string): Part => ({
     type: 'file',
     id,
@@ -175,10 +159,6 @@ describe('isReplyOnlyVisiblePart', () => {
         expect(isReplyOnlyVisiblePart(toolPart('agent', 'subagent'))).toBe(true);
     });
 
-    test('keeps a rendered page, which is part of the answer', () => {
-        expect(isReplyOnlyVisiblePart(pagePart('page'))).toBe(true);
-    });
-
     test('drops reasoning, ordinary tools and files', () => {
         expect(isReplyOnlyVisiblePart(reasoningPart('thought', 'Thinking'))).toBe(false);
         expect(isReplyOnlyVisiblePart(toolPart('read', 'read'))).toBe(false);
@@ -246,12 +226,6 @@ describe('useAssistantRenderedParts reply-only rendering', () => {
         expect(ids.has('file')).toBe(false);
     });
 
-    test('draws a rendered page in place while reply-only', async () => {
-        await render({ parts: [textPart('answer-text', 'Stage reply'), pagePart('page')], replyOnly: true });
-
-        expect(renderedIds().has('page')).toBe(true);
-    });
-
     test('renders reasoning and ordinary tools when the row is not reply-only', async () => {
         await render({
             parts: [
@@ -280,7 +254,6 @@ describe('useAssistantRenderedParts reply-only rendering', () => {
             commands: 1,
             researched: false,
             subagents: 0,
-            forms: 0,
             pages: 0,
             notices: 0,
             intermediateReplies: 0,

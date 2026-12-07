@@ -829,7 +829,7 @@ const createHost = createPiHostFactory({
     await sessionMetadataStore.remove(sessionId);
   },
   sessionMetadataStore, sessionArchive, scheduledTaskService, sessionSearchIndex: sessionSearchRuntime.index,
-  isTodosToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentTodosToolEnabled !== false, isRenderToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentRenderToolEnabled !== false, isScheduleToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentScheduleToolEnabled !== false, isBackgroundCommandsToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentBackgroundCommandsToolEnabled !== false, getSubsessionNewTaskPrompt: () => readSubsessionNewTaskPrompt(readSettingsFromDiskMigrated),
+  isTodosToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentTodosToolEnabled !== false, isScheduleToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentScheduleToolEnabled !== false, isBackgroundCommandsToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentBackgroundCommandsToolEnabled !== false, getSubsessionNewTaskPrompt: () => readSubsessionNewTaskPrompt(readSettingsFromDiskMigrated),
 });
 
 const restartPiHost = async () => {
@@ -1169,7 +1169,7 @@ async function main(options: WebUiServerOptions = {}) {
     disposeDirectoryTree: async (directory) => {
       if (piHost) await piHost.sessionManager.disposeDirectoryTree(directory, { timeoutMs: 4000 });
     },
-    readMessageByEntryId: (directory, sessionId, entryId) => (piHost ? piHost.sessionManager.readMessageByEntryId(directory, sessionId, entryId) : Promise.resolve(null)), findMessageByToolCall: (directory, sessionId, toolCallId) => (piHost ? piHost.sessionManager.findMessageByToolCall(directory, sessionId, toolCallId) : Promise.resolve(null)), sessionSearchIndex: sessionSearchRuntime.index,
+    readMessageByEntryId: (directory, sessionId, entryId) => (piHost ? piHost.sessionManager.readMessageByEntryId(directory, sessionId, entryId) : Promise.resolve(null)), sessionSearchIndex: sessionSearchRuntime.index,
     usageStatsService: createUsageStatsRuntime({ dataDir: PIALO_DATA_DIR, listProjects: async () => (await listConfiguredProjects()).map((project) => ({ id: project.id, path: project.path })), resolvePrimaryWorktreeRoot: async (directory) => (await resolvePrimaryWorktreeRoot(directory)).root }),
     registerPiImageRoutes: (app) => {
       const serveImage = (req: Request, res: Response) => {
