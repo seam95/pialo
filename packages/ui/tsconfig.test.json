@@ -15,11 +15,15 @@
     "src/**/*.fixture.tsx",
     "src/**/*.vitest.ts",
     "src/**/*.vitest.tsx",
-    "src/**/*.d.ts"
+    "src/**/*.d.ts",
+    "viz-runtime/**/*.test.ts"
   ],
   "references": [
     {
       "path": "./tsconfig.build.json"
+    },
+    {
+      "path": "./tsconfig.viz-runtime.json"
     }
   ]
 }

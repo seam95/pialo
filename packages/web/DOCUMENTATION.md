@@ -24,6 +24,8 @@ This package owns the browser build, Vite plugins, development launchers and web
   file it cannot rewrite is left unchanged and named in the build log. The UI
   build owns `dist` and cannot erase server output. `build` and `prepack` run
   the server build; development and tests read sources.
+- `build` 的顺序固定为 `build:server` → 主 `vite build` → `vite build -c vite.viz-assets.config.ts`：主构建会清空 `dist`，可视化资产必须最后写入 `dist/viz-assets/<VIZ_ASSETS_VERSION>/`。`vite.viz-assets.config.ts` 的每个入口都必须是零相对 `import` 的单文件（`shell-runtime.js`、`shell.css`、`tailwind-browser.js`、`standalone-host-bridge.js`），构建在 `generateBundle` 阶段对 `chunk-*.js`、跨入口导入、相对导入和超出预算的 `shell-runtime.js` 直接报错。
+- 开发服务器在首次请求 `/api/viz-assets/` 时按同一份配置构建并缓存到该 dev 进程。中间件排在 `/api` 代理之前，所以开发实例不需要先跑生产构建就能看到真实的壳产物。
 - The server compiler program is checked before type-checking or deleting the
   previous build. Only implementation sources physically inside this package
   may participate; dependency declarations can remain external.
@@ -93,6 +95,22 @@ Bun's isolated install nests the real package below `.bun/.../node_modules/`. Re
 ### Why language and diff modules split by usage and not package
 
 Shiki languages and themes, CodeMirror legacy modes and highlight themes load individually, so package-wide chunks download unused registries. The eager diff parser also stays separate from the lazy highlighting renderer to preserve its small import graph.
+
+### Why visualization assets build in a second Vite pass and not in the main build
+
+主构建按路由切分应用 bundle，而 iframe 需要四个可独立拉取、内部不引用其他文件的资产；`data:` `importmap` 无法解析相对路径，入口一旦共享模块就会生成 `chunk-*.js`。独立配置让每个入口单独打包、固定文件名、由同一个构建脚本校验，主应用 bundle 也不会因此带上 `@floating-ui/dom` 或图标子集。
+
+### Why the dev middleware builds on demand and does not require `dist`
+
+开发服务器把 `/api` 代理给服务端，服务端只读 `dist`。如果没有中间件，开发者必须先跑一次完整构建才能看到任何可视化；中间件在首次请求时调用同一份配置，失败时清空缓存的 promise 以便下一次请求重试，并把构建错误写进 Vite 日志而不是让页面拿到半成品。
+
+### Why visualization assets build in a second Vite pass and not in the main build
+
+主构建按路由切分应用 bundle，而 iframe 需要四个可独立拉取、内部不引用其他文件的资产；`data:` `importmap` 无法解析相对路径，入口一旦共享模块就会生成 `chunk-*.js`。独立配置让每个入口单独打包、固定文件名、由同一个构建脚本校验，主应用 bundle 也不会因此带上 `@floating-ui/dom` 或图标子集。
+
+### Why the dev middleware builds on demand and does not require `dist`
+
+开发服务器把 `/api` 代理给服务端，服务端只读 `dist`。如果没有中间件，开发者必须先跑一次完整构建才能看到任何可视化；中间件在首次请求时调用同一份配置，失败时清空缓存的 promise 以便下一次请求重试，并把构建错误写进 Vite 日志而不是让页面拿到半成品。
 
 ### Why diagnostic output lives outside the package and not beside production assets
 

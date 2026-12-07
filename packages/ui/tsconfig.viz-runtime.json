@@ -1,0 +1,18 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "composite": true,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "rootDir": "viz-runtime",
+    "outDir": "./.tsbuild/viz-runtime",
+    "tsBuildInfoFile": "./.tsbuild/viz-runtime.tsbuildinfo"
+  },
+  "include": [
+    "viz-runtime/**/*.ts"
+  ],
+  "exclude": [
+    "viz-runtime/**/*.test.ts"
+  ]
+}

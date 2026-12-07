@@ -19,6 +19,7 @@ import { registerSettingsRoutes } from '../settings/routes.js';
 import { fillScheduledWorktreeBridge } from '../scheduled-tasks/worktree-bridge.js';
 import { registerMarkdownImageGrantRoutes } from '../markdown-image-grants/routes.js';
 import { registerVisualizationRoutes } from '../visualize/routes.js';
+import { registerVizAssetsRoutes } from '../visualize/assets-routes.js';
 import { registerAgentsMdRoutes } from '../pi/agents-md.js';
 import { registerUsageStatsRoutes } from '../usage-stats/routes.js';
 import type { Application } from '../shared/http-contracts.js';
@@ -185,6 +186,7 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       store: () => routeDependencies.visualizations(),
       validateDirectoryPath,
     });
+    registerVizAssetsRoutes(app, { fs, path, env: process.env });
 
     app.use('/api/git', createDirectoryReachabilityGate());
     const gitWorktreeCreation = registerGitRoutes(app, {

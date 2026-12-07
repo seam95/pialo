@@ -12,6 +12,7 @@ This module owns the frame around the feature runtimes: CLI options and the dire
 - Learned server addresses carry the stable signing-key identity so clients can verify an address before sending it a bearer token. Reachable non-loopback browser origins supplement interface discovery because a reverse-proxy domain may be the only usable direct address.
 - UI sessions and the desktop shell's local client can manage all devices; other client tokens are limited to their own record. Push registrations are removed before revoked device rows, while their ownership can still be identified; cleanup failure preserves rows for retry. A revocation already persisted remains successful if its later push cleanup fails.
 - Sandboxed preview reads rely on path grants, and MCP OAuth callbacks rely on issued state.
+- 可视化资产路由（`/api/viz-assets/:version/:asset`）按 `PIALO_DIST_DIR` → `webPackagePaths.dist` 读取 `viz-assets/<version>/`，因此 `--api-only` 与打包态 Electron 使用同一条注册路径；静态路由不参与，因为它只服务 `dist` 根下的页面。
 - 可视化解析路由取当前 Pi 宿主的存储（`visualizations()`）。宿主重启或目录迁移会整体替换存储，因此注册期不能缓存实例；宿主尚未就绪时返回 503，而不是用旧宿主的读取器继续回答。
 - Shutdown stops event subscribers in the same tick, so a still-active subscriber cannot deliver work into a closing server.
 
@@ -53,7 +54,7 @@ integer, so omitting the null port preserves its source selection.
 - `core-routes.ts`: status, auth, access and settings utility routes.
 - `server-utils-runtime.ts`: augmented PATH for spawned Git, terminal, file search and exec commands.
 - `static-routes-runtime.ts`: static assets, SPA fallback and manifest route wiring.
-- `feature-routes-runtime.ts`: composes the retained Pialo feature routes: settings, themes, project context, session folders/drafts, session archive, Git/FS/environment/terminal-adjacent routes, scheduled-task config, markdown image grants, visualization resolve, Pi images and the global AGENTS.md editor. Git and worktree bootstrap share one durable store.
+- `feature-routes-runtime.ts`: composes the retained Pialo feature routes: settings, themes, project context, session folders/drafts, session archive, Git/FS/environment/terminal-adjacent routes, scheduled-task config, markdown image grants, visualization resolve, visualization shell assets served from the deployed `dist`, Pi images and the global AGENTS.md editor. Git and worktree bootstrap share one durable store.
 - `startup-pipeline-runtime.ts`: startup orchestration for terminal, dictation, static routes, the Pi WebSocket and the listener.
 - `server-startup-runtime.ts`: listener startup, tunnel startup and process handlers.
 - `shutdown-runtime.ts`: graceful teardown. It stops workspace commands still running, releases the Pi host first, then relays, tunnels, dictation, scheduled-task config and the HTTP listener.

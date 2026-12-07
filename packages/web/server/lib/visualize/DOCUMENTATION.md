@@ -7,6 +7,7 @@
 - `store.ts` 拥有磁盘布局、快照索引、按会话串行写队列、源文件安全校验和本地图片内联。
 - `fragment-validator.ts` 判定一段 HTML 是否是可嵌入的片段。
 - `routes.ts` 拥有 `POST /api/pialo/sessions/:sessionId/visualizations/resolve` 的入参校验、状态码与路由级 body parser。
+- `assets-routes.ts` 拥有 `GET /api/viz-assets/:version/:asset`：解析资产根目录、校验版本与文件名、返回明文 JS/CSS 和不可变缓存头。
 - `check-viz.test.ts` 归这里（Task 4 起），脚本测试不放进 `server/built-in-skills/`。
 - 网络策略（离线锁）在 `../security/visualize-policy.ts`；模型可见的技能文档与触发提示词在 `server/built-in-skills/visualize/` 与 `../pi/extensions/visualize.ts`；快照在什么时候触发、把哪条消息算作一轮，由 `../pi/` 的宿主层决定。
 
@@ -31,6 +32,7 @@
 - **源文件校验先于读取。** `lstat` 拒绝符号链接，`realpath` 必须落在 `sessions/<sessionId>/` 或授权项目目录内，读文件用 `O_NOFOLLOW`，读取后再按实际字节数复核 1 MB 上限。越界与符号链接是 `forbidden`（路由回 403），超限、非 UTF-8、整页 HTML 是 `invalid`（回 200 的降级状态）。
 - **快照内容寻址。** 文件名是快照 HTML 的 `sha256` 前 16 位，同一份内容只写一次；克隆时按快照 id 复制文件，索引条目换成目标会话的 entry id。
 - **图片内联遵守单页预算。** 复用 `fitRenderPageImages` 的 25 MiB 页面预算与 `inspectLocalImage` 的 10 MiB 单图上限；只有 `ready` 的图片读成 `data:` URI，其余记进 `hiddenImages` 并保留原始标记。
+- **资产目录按部署位置解析。** `PIALO_DIST_DIR` 优先，未设置时回落 `webPackagePaths.dist`；因此 Electron 打包态的 `Resources/web-dist/viz-assets/` 与开发态同一条路由都能读到。资产路由只认当前 `VIZ_ASSETS_VERSION` 的目录和 `*.js`/`*.css` 文件名，任何含 `/`、`..` 或以点开头的路径在拼接前就被拒绝。响应显式声明 `Content-Encoding: identity`，因为 Private Relay 以 `Accept-Encoding: identity` 转发，不能返回预压缩字节。
 - **删除会话清理三个目录。** `removeSession` 删除 `sessions/<id>`、`snapshots/<id>` 与 `states/<id>.json`；迁移目录时不删除快照，因为快照记录的是当时的源路径，与工作副本位置无关。
 
 ## Decisions
@@ -54,6 +56,14 @@
 ### Why the store takes the Pi host's message reader
 
 `resolveForMessage` 需要在未命中快照时核对持久化消息。把读取器作为依赖传入，而不是让存储模块自己打开 transcript，使存储只处理自己的目录与索引，也让测试用一个内存映射替换真实 transcript。
+
+### Why the asset route whitelists the version and the file name
+
+版本目录名和文件名都来自 URL。用正则要求版本是 `x.y.z`、文件名是字母数字开头且以 `.js`/`.css` 结尾，路径拼接就无法逃出资产根目录，也不需要 `realpath` 或额外的符号链接检查；版本与当前 `VIZ_ASSETS_VERSION` 不一致时返回 404，旧客户端不会拿到另一个版本的代码。
+
+### Why the assets are served from `dist` and not from the UI package sources
+
+源文件是 TypeScript 与未压缩 CSS，而 iframe 需要零相对导入的打包产物（`data:` `importmap` 无法解析相对模块路径）。产物体积和内容由 `vite.viz-assets.config.ts` 固定，路由只负责按部署目录读取，不在请求期做转换。
 
 ### Why the resolve route reaches the store through a getter
 

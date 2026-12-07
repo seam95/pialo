@@ -1,0 +1,175 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import { Window } from 'happy-dom';
+
+import { mountVisualizationShell } from './shell-runtime';
+
+let dom: Window | null = null;
+let dispose: (() => void) | null = null;
+
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  dom?.happyDOM.close();
+  dom = null;
+});
+
+const mount = (win: Window, markup: string): Document => {
+  Object.assign(globalThis, {
+    window: win,
+    document: win.document,
+    Event: win.Event,
+    MouseEvent: win.MouseEvent,
+    KeyboardEvent: win.KeyboardEvent,
+    HTMLElement: win.HTMLElement,
+    Element: win.Element,
+    Node: win.Node,
+  });
+  document.body.innerHTML = markup;
+  dispose = mountVisualizationShell(document);
+  return document;
+};
+
+const click = (target: Element | null | undefined): void => {
+  target?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+};
+
+const mouse = (target: Element, type: string): void => {
+  target.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+};
+
+const keydown = (target: Element | null, key: string): void => {
+  target?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+};
+
+const tabMarkup = (direction?: string): string => `
+  <div class="nav" role="tablist"${direction === undefined ? '' : ` dir="${direction}"`}>
+    <button type="button" role="tab" aria-controls="panel-a" aria-selected="true">A</button>
+    <button type="button" role="tab" aria-controls="panel-b">B</button>
+    <button type="button" role="tab" aria-controls="panel-c">C</button>
+  </div>
+  <section id="panel-a"></section>
+  <section id="panel-b" hidden></section>
+  <section id="panel-c" hidden></section>
+`;
+
+describe('shell tooltips', () => {
+  test('a tooltip opens on hover and focus and closes on Escape', () => {
+    const win = new Window({ url: 'http://localhost/' });
+    const doc = mount(win, '<button type="button" data-tooltip="Save changes">S</button>');
+    const trigger = doc.querySelector('button');
+    if (!trigger) throw new Error('missing trigger');
+
+    mouse(trigger, 'mouseover');
+    expect(doc.querySelector('.viz-tooltip')?.textContent).toBe('Save changes');
+
+    mouse(trigger, 'mouseout');
+    expect(doc.querySelector('.viz-tooltip')).toBeNull();
+
+    trigger.dispatchEvent(new Event('focusin', { bubbles: true }));
+    expect(doc.querySelector('.viz-tooltip')?.textContent).toBe('Save changes');
+
+    keydown(doc.body, 'Escape');
+    expect(doc.querySelector('.viz-tooltip')).toBeNull();
+  });
+});
+
+describe('shell tabs', () => {
+  test('clicking a tab activates it and reveals its panel', () => {
+    const win = new Window({ url: 'http://localhost/' });
+    const doc = mount(win, tabMarkup());
+    const tabs = doc.querySelectorAll('[role="tab"]');
+
+    click(tabs.item(1));
+
+    expect(tabs.item(1).getAttribute('aria-selected')).toBe('true');
+    expect(tabs.item(0).getAttribute('aria-selected')).toBe('false');
+    expect(doc.getElementById('panel-b')?.hasAttribute('hidden')).toBe(false);
+    expect(doc.getElementById('panel-a')?.hasAttribute('hidden')).toBe(true);
+  });
+
+  test('arrow keys move between tabs and follow the reading direction', () => {
+    const win = new Window({ url: 'http://localhost/' });
+    const doc = mount(win, tabMarkup());
+    const tabs = doc.querySelectorAll('[role="tab"]');
+
+    keydown(tabs.item(0), 'ArrowRight');
+    expect(tabs.item(1).getAttribute('aria-selected')).toBe('true');
+    expect(doc.activeElement).toBe(tabs.item(1));
+
+    keydown(tabs.item(2), 'End');
+    expect(tabs.item(2).getAttribute('aria-selected')).toBe('true');
+
+    keydown(tabs.item(0), 'ArrowLeft');
+    expect(tabs.item(0).getAttribute('aria-selected')).toBe('true');
+
+    dom?.happyDOM.close();
+    const rtl = new Window({ url: 'http://localhost/' });
+    dom = rtl;
+    const rtlDoc = mount(rtl, tabMarkup('rtl'));
+    const rtlTabs = rtlDoc.querySelectorAll('[role="tab"]');
+    keydown(rtlTabs.item(0), 'ArrowLeft');
+    expect(rtlTabs.item(1).getAttribute('aria-selected')).toBe('true');
+  });
+});
+
+describe('shell carousel', () => {
+  const markup = `
+    <div class="viz-carousel">
+      <div data-variant="Default">Default screen</div>
+      <div data-variant="Empty">Empty screen</div>
+      <div data-variant="Loading">Loading screen</div>
+    </div>
+  `;
+
+  test('the variant navigation keeps every variant in the DOM', () => {
+    const win = new Window({ url: 'http://localhost/' });
+    const doc = mount(win, markup);
+    const carousel = doc.querySelector('.viz-carousel');
+    const variants = doc.querySelectorAll('[data-variant]');
+    if (!carousel) throw new Error('missing carousel');
+
+    expect(variants.length).toBe(3);
+    expect(variants.item(0).hasAttribute('hidden')).toBe(false);
+    expect(variants.item(1).hasAttribute('hidden')).toBe(true);
+
+    click(carousel.querySelector('[data-viz-carousel-next]'));
+    expect(variants.item(1).hasAttribute('hidden')).toBe(false);
+    expect(variants.item(0).hasAttribute('hidden')).toBe(true);
+
+    click(carousel.querySelector('[data-viz-carousel-previous]'));
+    expect(variants.item(0).hasAttribute('hidden')).toBe(false);
+
+    expect(carousel.querySelectorAll('[data-variant]').length).toBe(3);
+  });
+
+  test('the variant dropdown selects a variant without detaching the others', () => {
+    const win = new Window({ url: 'http://localhost/' });
+    const doc = mount(win, markup);
+    const carousel = doc.querySelector('.viz-carousel');
+    const select = carousel?.querySelector('select');
+    if (!carousel || !select) throw new Error('missing carousel select');
+
+    expect(select.options.length).toBe(3);
+    expect(select.options.item(2)?.textContent).toBe('Loading');
+
+    select.value = '2';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+
+    const variants = carousel.querySelectorAll('[data-variant]');
+    expect(variants.item(2).hasAttribute('hidden')).toBe(false);
+    expect(variants.item(0).hasAttribute('hidden')).toBe(true);
+    expect(variants.length).toBe(3);
+  });
+});
+
+describe('shell icons', () => {
+  test('a data-lucide placeholder becomes an inline svg', () => {
+    const win = new Window({ url: 'http://localhost/' });
+    const doc = mount(win, '<button type="button" aria-label="Copy"><span data-lucide="copy"></span></button>');
+
+    const icon = doc.querySelector('svg[data-lucide="copy"]');
+    expect(icon).not.toBeNull();
+    expect(icon?.parentElement?.tagName).toBe('BUTTON');
+    expect(doc.querySelector('span[data-lucide]')).toBeNull();
+  });
+});

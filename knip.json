@@ -22,10 +22,12 @@
         "src/test/preload.ts",
         "src/**/*.bench.{ts,tsx}",
         "src/**/*.{test,spec}.{js,cjs,mjs,jsx,ts,tsx}",
-        "src/**/__tests__/**/*.{js,cjs,mjs,jsx,ts,tsx}"
+        "src/**/__tests__/**/*.{js,cjs,mjs,jsx,ts,tsx}",
+        "viz-runtime/**/*.ts"
       ],
       "project": [
-        "src/**/*.{ts,tsx}"
+        "src/**/*.{ts,tsx}",
+        "viz-runtime/**/*.ts"
       ]
     },
     "packages/contracts": {
@@ -44,7 +46,8 @@
         "bin/**/*.d.ts",
         "server/**/*.{test,spec}.{js,cjs,mjs,ts,tsx}",
         "server/built-in-skills/**/scripts/*.mjs",
-        "src/**/*.{test,spec}.{ts,tsx}"
+        "src/**/*.{test,spec}.{ts,tsx}",
+        "vite.viz-assets.config.ts"
       ],
       "project": [
         "bin/**/*.{js,ts}",
