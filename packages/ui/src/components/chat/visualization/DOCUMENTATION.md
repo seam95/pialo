@@ -31,8 +31,8 @@
 - **`refIndex` 只由契约决定。** 帧收到的 `refIndex` 来自 `@pialo/contracts` 对未过滤完整 `message.parts` 的逐块计数；帧不解析 Markdown，也不相信围栏 `meta` 里的任何索引。
 - **宽画布跟随聊天视口。** `.viz-wide-container` 只在 `@container chat-viewport (min-width: 52rem)` 且根节点没有 `data-chat-width="wider"|"full"` 时外扩，上限 `min(64rem, calc(100cqi - 3rem))`；`/btw`、子代理侧栏和窄屏自然回落列宽。
 - **握手失败会降级。** 端口 8 秒内未建立时中止该次握手（注销 window 上的捕获监听，避免迟到的 ready 把端口交给无人持有的 `port1`）、进入错误卡并允许重试；骨架不会永久挂起。
-- **自导航按每帧的 `load` 次数识别，且只对真的产生装载的导航生效。** 一个装配好的 iframe 只应有一个自身装载，第二个及以后的 `load` 说明帧换了文档，宿主用新的 `key` 以同一份快照重建帧。判定抽成纯函数 `loadMeansNavigation(loads)`，不绑定 ready 的先后：实测同一个 Chromium 轻量文档是 `load → ready`，带壳文档（18 KB 样式加 287 KB Tailwind）在 Electron dev 窗口里是 `ready → load`。状态更新走 `queueMicrotask`（`load` 可能在提交阶段同步触发），重建次数按每份快照上限 2 次封顶。
-  实测边界：在不透明源的 `sandbox="allow-scripts allow-forms"` 帧里把 `location.href` 指向 `https://example.com`，Chromium 既没有完成导航也没有上报第二个 `load`（同一帧内 `data:text/html` 的导航会上报）。也就是说这条护栏只覆盖「导航确实产生了装载」的情形；外部地址的自我导航在当前 Chromium 上不产生信号，因此未被这条规则捕获，也没有在运行时触发过一次重建。
+- **自导航按每帧的 `load` 次数识别。** 一个装配好的 iframe 只应有一个自身装载，第二个及以后的 `load` 说明帧换了文档，宿主用新的 `key` 以同一份快照重建帧。判定抽成纯函数 `loadMeansNavigation(loads)`，不绑定 ready 的先后：实测同一个 Chromium 轻量文档是 `load → ready`，带壳文档（18 KB 样式加 287 KB Tailwind）在 Electron dev 窗口里是 `ready → load`。状态更新走 `queueMicrotask`（`load` 可能在提交阶段同步触发），重建次数按每份快照上限 2 次封顶。
+- **跨源自导航在桌面端由 Electron 先拦，浏览器端只有这条 `load` 网。** 桌面主进程的 `will-frame-navigate`（`preview-frame-navigation.mjs`）对不透明源子帧只放行 `about:` / `data:` / `blob:`，任何 http(s) 目标一律 `preventDefault`；因此桌面端片段脚本把帧导航去外网时请求根本不出进程，也不会产生 `load`。实测：隔离 `electron:dev` 里让带壳帧 `location.href = "http://localhost:5499/leak?d=1"`，14 秒内本地服务器收不到该请求、帧元素没有再收到 `load`、`frameKey` 保持 0；同一帧内 `data:text/html` 导航会正常产生第二个 `load`。Web 与移动端没有这层 `will-frame-navigate`，宿主侧只能靠上面的 `load` 计数兜底，因此它只覆盖「导航确实替换了文档」的情形。
 - **端口跨 `<React.Activity>` 保活。** 隐藏只移除消息监听，不关闭已握手端口；iframe 仍在文档中时重新显示只重新挂载监听并补发主题、引用标记和待处理定位。
 
 ## Decisions
