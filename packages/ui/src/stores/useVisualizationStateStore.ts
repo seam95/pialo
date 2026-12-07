@@ -88,15 +88,18 @@ export const useVisualizationStateStore = create<VisualizationStateStoreState>()
       try {
         const records = await api.listVisualizationStates(sessionId);
         if (requests.get(key) !== request) return;
-        const next: Record<string, VisualizationStateRecord> = {};
-        for (const record of records) {
-          const itemKey = recordKey(record.entryId, record.refIndex);
-          const existing = next[itemKey];
-          if (existing === undefined || existing.revision < record.revision) next[itemKey] = record;
-        }
-        set((state) => ({
-          entries: { ...state.entries, [key]: { status: 'ready', loaded: true, records: next } },
-        }));
+        set((state) => {
+          const current = state.entries[key];
+          const next = { ...(current?.records ?? {}) };
+          for (const record of records) {
+            const itemKey = recordKey(record.entryId, record.refIndex);
+            const existing = next[itemKey];
+            if (existing === undefined || existing.revision < record.revision) next[itemKey] = record;
+          }
+          return {
+            entries: { ...state.entries, [key]: { status: 'ready', loaded: true, records: next } },
+          };
+        });
       } catch (error) {
         if (requests.get(key) !== request) return;
         set((state) => {
@@ -126,30 +129,24 @@ export const useVisualizationStateStore = create<VisualizationStateStoreState>()
     load,
 
     applyPush: (record, runtimeKey = getRuntimeKey()) => {
-      const currentRuntime = getRuntimeKey();
       const key = sessionKey(runtimeKey, record.sessionId);
-      const suffix = `${SEPARATOR}${record.sessionId}`;
-      const keys = get().entries[key] !== undefined || runtimeKey !== currentRuntime
-        ? [key]
-        : Object.keys(get().entries).filter((candidate) => candidate.endsWith(suffix));
       const itemKey = recordKey(record.entryId, record.refIndex);
       set((state) => {
-        const entries = { ...state.entries };
-        let changed = false;
-        for (const entryKey of keys) {
-          const entry = entries[entryKey];
-          if (entry === undefined) continue;
-          const existing = entry.records[itemKey];
-          if (existing !== undefined && existing.revision >= record.revision) continue;
-          entries[entryKey] = {
-            ...entry,
-            status: 'ready',
-            loaded: true,
-            records: { ...entry.records, [itemKey]: record },
-          };
-          changed = true;
-        }
-        return changed ? { entries } : { entries: state.entries };
+        const entry = state.entries[key];
+        if (entry === undefined) return { entries: state.entries };
+        const existing = entry.records[itemKey];
+        if (existing !== undefined && existing.revision >= record.revision) return { entries: state.entries };
+        return {
+          entries: {
+            ...state.entries,
+            [key]: {
+              ...entry,
+              status: 'ready',
+              loaded: true,
+              records: { ...entry.records, [itemKey]: record },
+            },
+          },
+        };
       });
     },
 

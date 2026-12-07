@@ -121,14 +121,27 @@ test('a push for an unobserved session or another runtime is ignored', async () 
   expect(entryOf()?.records['entry-1:0']?.revision).toBe(1);
 });
 
-test('a push reaches a session observed before the runtime key settled', async () => {
+test('a push for a transient key is ignored until the runtime key settles', async () => {
   const store = useVisualizationStateStore.getState();
   store.observe(sessionId, '');
   reads[0]?.deferred.resolve([record(1)]);
   await settle();
 
   for (const listener of pushListeners) listener(record(2));
-  expect(useVisualizationStateStore.getState().recordOf(sessionId, 'entry-1', 0, '')?.revision).toBe(2);
+  expect(store.recordOf(sessionId, 'entry-1', 0, '')?.revision).toBe(1);
+
+  store.applyPush(record(2), '');
+  expect(store.recordOf(sessionId, 'entry-1', 0, '')?.revision).toBe(2);
+});
+
+test('a push never fans out to a key that belongs to another runtime', async () => {
+  const store = useVisualizationStateStore.getState();
+  store.observe(sessionId, 'local');
+  reads[0]?.deferred.resolve([record(1)]);
+  await settle();
+
+  store.applyPush(record(2));
+  expect(store.recordOf(sessionId, 'entry-1', 0, 'local')?.revision).toBe(1);
 });
 
 test('both runtimes keep their own records for the same session', async () => {
@@ -153,6 +166,21 @@ test('a load keeps the newest revision when the response repeats a record', asyn
   await settle();
 
   expect(useVisualizationStateStore.getState().recordOf(sessionId, 'entry-1', 0)).toMatchObject({ revision: 3 });
+});
+
+test('a load does not overwrite a newer push with an older response', async () => {
+  useVisualizationStateStore.getState().observe(sessionId);
+  reads[0]?.deferred.resolve([record(1)]);
+  await settle();
+
+  for (const listener of pushListeners) listener(record(5));
+  expect(useVisualizationStateStore.getState().recordOf(sessionId, 'entry-1', 0)?.revision).toBe(5);
+
+  void useVisualizationStateStore.getState().load(sessionId);
+  reads[1]?.deferred.resolve([record(3)]);
+  await settle();
+
+  expect(useVisualizationStateStore.getState().recordOf(sessionId, 'entry-1', 0)?.revision).toBe(5);
 });
 
 test('a reconnect retries a session that failed to load', async () => {
