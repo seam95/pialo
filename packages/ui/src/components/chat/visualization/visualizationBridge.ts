@@ -66,7 +66,7 @@ export type VisualizationInboundMessage =
   | ({ kind: 'follow-up' } & VisualizationFollowUpInput)
   | { kind: 'tweak-register'; registration: TweakRegistrationMessage }
   | { kind: 'tweak-update'; registration: TweakRegistrationMessage }
-  | { kind: 'tweak-dispose' };
+  | { kind: 'tweak-dispose'; groupId: string };
 
 export interface VisualizationMark {
   id: string;
@@ -115,7 +115,7 @@ const inboundSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal(TWEAK_REGISTER_MESSAGE), payload: z.json() }),
   z.object({ type: z.literal(TWEAK_UPDATE_MESSAGE), payload: z.json() }),
-  z.object({ type: z.literal(TWEAK_DISPOSE_MESSAGE) }),
+  z.object({ type: z.literal(TWEAK_DISPOSE_MESSAGE), groupId: z.string().min(1).max(64) }),
 ]);
 
 const readySchema = z.object({
@@ -149,7 +149,7 @@ export function readVisualizationPortMessage(data: JsonValue): VisualizationInbo
       registration: registration.data,
     };
   }
-  if (message.type === TWEAK_DISPOSE_MESSAGE) return { kind: 'tweak-dispose' };
+  if (message.type === TWEAK_DISPOSE_MESSAGE) return { kind: 'tweak-dispose', groupId: message.groupId };
   if (message.type === FOLLOW_UP_MESSAGE) {
     const request: VisualizationFollowUpInput = { requestId: message.requestId, prompt: message.prompt };
     if (message.title !== undefined) request.title = message.title;
@@ -260,7 +260,7 @@ export interface VisualizationBridgeHandlers {
   onFollowUp?: (request: VisualizationFollowUpInput) => Promise<boolean>;
   onTweakRegister?: (registration: TweakRegistrationMessage) => void;
   onTweakUpdate?: (registration: TweakRegistrationMessage) => void;
-  onTweakDispose?: () => void;
+  onTweakDispose?: (groupId: string) => void;
   onOpenLink: (url: string) => void;
   onSelection: (selection: VisualizationSelection) => void;
   onSelectionEscape: () => void;
@@ -301,7 +301,7 @@ export function attachVisualizationPort(port: MessagePort, handlers: Visualizati
       return;
     }
     if (message.kind === 'tweak-dispose') {
-      handlers.onTweakDispose?.();
+      handlers.onTweakDispose?.(message.groupId);
       return;
     }
     if (message.kind === 'follow-up') {
@@ -928,7 +928,7 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   pialoApi.tweak = {
     register: function (payload) { send({ type: '${TWEAK_REGISTER_MESSAGE}', payload: payload }); },
     update: function (payload) { send({ type: '${TWEAK_UPDATE_MESSAGE}', payload: payload }); },
-    dispose: function () { send({ type: '${TWEAK_DISPOSE_MESSAGE}' }); },
+    dispose: function (groupId) { send({ type: '${TWEAK_DISPOSE_MESSAGE}', groupId: groupId }); },
     subscribe: function (listener) {
       tweakListeners.push(listener);
       return function () {

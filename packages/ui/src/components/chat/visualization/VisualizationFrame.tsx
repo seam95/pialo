@@ -1,7 +1,13 @@
 import React from 'react';
 import { toast } from 'sonner';
 
-import type { VisualizationMode, VisualizationWidgetStatePayload } from '@pialo/contracts';
+import type {
+  TweakRegistrationMessage,
+  TweakTargetSnapshot,
+  TweakValue,
+  VisualizationMode,
+  VisualizationWidgetStatePayload,
+} from '@pialo/contracts';
 
 import { Icon } from '@/components/icon/Icon';
 import { Button } from '@/components/ui/button';
@@ -10,13 +16,21 @@ import { BusyDots } from '@/components/ui/busy-dots';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
+import type { JsonValue } from '@/lib/pi/model';
 import { piClient } from '@/lib/pi/client';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { useSessionUIStore } from '@/sync/session-ui-store';
-import { useVisualizationStateEntry, useVisualizationStateRecord } from '@/stores/useVisualizationStateStore';
+import {
+  useVisualizationStateEntry,
+  useVisualizationStateRecord,
+} from '@/stores/useVisualizationStateStore';
+import { useVisualizationTweakEntry, useVisualizationTweakStore } from '@/stores/useVisualizationTweakStore';
 import { useVisualizationFollowUp } from '@/hooks/useVisualizationFollowUp';
 import { useVisualizationStateSession } from '@/hooks/useVisualizationStateSession';
+import { useVisualizationTweakSession } from '@/hooks/useVisualizationTweakSession';
 import { FollowUpConfirmDialog } from './FollowUpConfirmDialog';
+import { TweakPanel } from './TweakPanel';
+import { computeTweakDiff, formatTweakDiffPrompt } from './tweakDiff';
 import { useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { saveFile } from '../message/parts/saveFile';
@@ -32,6 +46,9 @@ import { useVisualizationDocument, type ProvidedVisualizationDocument } from '@/
 import { useVisualizationWideMode } from '@/hooks/useVisualizationWideMode';
 
 const DEFAULT_HEIGHT = 320;
+const EMPTY_GROUPS: readonly TweakTargetSnapshot[] = [];
+const EMPTY_EDITS: Readonly<Record<string, TweakValue>> = {};
+const EMPTY_TWEAK_PREVIEW: Readonly<Record<string, TweakValue>> = {};
 
 const fileTitle = (title: string | undefined, path: string): string => (
   title?.trim() || path.split(/[\\/]/).at(-1) || ''
@@ -59,6 +76,7 @@ interface VisualizationChromeProps {
   onOpenFullscreen: () => void;
   onDownload: () => void;
   downloading: boolean;
+  tweak?: React.ReactNode;
 }
 
 function VisualizationChrome({
@@ -69,11 +87,13 @@ function VisualizationChrome({
   onOpenFullscreen,
   onDownload,
   downloading,
+  tweak,
 }: VisualizationChromeProps) {
   const { t } = useI18n();
   return (
     <div className="flex h-7 items-center gap-1">
       <span className="min-w-0 flex-1 truncate typography-meta text-muted-foreground">{title}</span>
+      {tweak}
       <ToolbarTooltipButton
         label={t(wide ? 'chat.visualize.regular' : 'chat.visualize.wide')}
         icon="expand-horizontal"
@@ -127,6 +147,7 @@ function VisualizationMirror({
   title,
   widgetRecord,
   widgetLoaded,
+  tweakPreview,
 }: {
   provided: ProvidedVisualizationDocument;
   sessionId: string;
@@ -138,6 +159,7 @@ function VisualizationMirror({
   title: string;
   widgetRecord: ReturnType<typeof useVisualizationStateRecord>;
   widgetLoaded: boolean;
+  tweakPreview: Readonly<Record<string, TweakValue>>;
 }) {
   const { t } = useI18n();
   const frameRef = React.useRef<HTMLIFrameElement>(null);
@@ -157,6 +179,7 @@ function VisualizationMirror({
     provided,
     widgetRecord,
     widgetLoaded,
+    tweakPreview,
     frameRef,
     containerRef,
   });
@@ -216,6 +239,27 @@ export function VisualizationFrame({
   const stateEntry = useVisualizationStateEntry(sessionId);
   const widgetRecord = useVisualizationStateRecord(sessionId, entryId, refIndex);
   useVisualizationStateSession(sessionId);
+  const [comparingOriginal, setComparingOriginal] = React.useState(false);
+  const tweakEntry = useVisualizationTweakEntry(partId);
+  useVisualizationTweakSession(partId);
+  const tweakGroups = tweakEntry?.groups ?? EMPTY_GROUPS;
+  const tweakEdits = tweakEntry?.edits ?? EMPTY_EDITS;
+  const tweakPreview = comparingOriginal ? EMPTY_TWEAK_PREVIEW : tweakEdits;
+  const handleTweakRegister = React.useCallback((registration: TweakRegistrationMessage) => {
+    useVisualizationTweakStore.getState().register(partId, registration);
+  }, [partId]);
+  const handleTweakUpdate = React.useCallback((registration: TweakRegistrationMessage) => {
+    useVisualizationTweakStore.getState().update(partId, registration);
+  }, [partId]);
+  const handleTweakDispose = React.useCallback((groupId: string) => {
+    useVisualizationTweakStore.getState().removeGroup(partId, groupId);
+  }, [partId]);
+  const handleTweakChange = React.useCallback((controlId: string, value: TweakValue) => {
+    useVisualizationTweakStore.getState().setEdit(partId, controlId, value);
+  }, [partId]);
+  const handleTweakReset = React.useCallback(() => {
+    useVisualizationTweakStore.getState().clearEdits(partId);
+  }, [partId]);
   const writeWidgetState = React.useCallback(async (
     state: VisualizationWidgetStatePayload,
   ): Promise<{ ok: true } | { ok: false; error: string }> => {
@@ -245,6 +289,10 @@ export function VisualizationFrame({
     widgetLoaded: entryId ? stateEntry.loaded : true,
     onWidgetStateWrite: readOnly ? undefined : writeWidgetState,
     onFollowUp: readOnly ? undefined : followUp.request,
+    tweakPreview,
+    onTweakRegister: handleTweakRegister,
+    onTweakUpdate: handleTweakUpdate,
+    onTweakDispose: handleTweakDispose,
     frameRef,
     containerRef,
   });
@@ -254,6 +302,13 @@ export function VisualizationFrame({
   useVisualizationWideMode(containerRef, wideCanvas);
 
   const title = fileTitle(visualization.response?.title ?? requestedTitle, path) || t('chat.visualize.untitled');
+  const applyTweak = React.useCallback(() => {
+    const diffs = computeTweakDiff(tweakGroups, tweakEdits);
+    if (diffs.length === 0) return;
+    const formatted = formatTweakDiffPrompt(title, tweakEntry?.activeVariant ?? null, diffs);
+    const context: JsonValue = JSON.parse(JSON.stringify(formatted.context));
+    void followUp.request({ prompt: formatted.prompt, title: formatted.title, context });
+  }, [followUp.request, title, tweakEntry?.activeVariant, tweakEdits, tweakGroups]);
   const ready = visualization.phase === 'ready';
   const provided = React.useMemo(() => (
     ready && visualization.response && visualization.shell && visualization.srcDoc
@@ -316,6 +371,18 @@ export function VisualizationFrame({
           onOpenFullscreen={() => setFullscreen(true)}
           onDownload={() => { void handleDownload(); }}
           downloading={downloading}
+          tweak={(
+            <TweakPanel
+              groups={tweakGroups}
+              edits={tweakEdits}
+              comparingOriginal={comparingOriginal}
+              readOnly={readOnly}
+              onChange={handleTweakChange}
+              onToggleCompare={setComparingOriginal}
+              onReset={handleTweakReset}
+              onApply={applyTweak}
+            />
+          )}
         />
       ) : (
         <div className="flex h-7 items-center">
@@ -401,6 +468,7 @@ export function VisualizationFrame({
               title={title}
               widgetRecord={widgetRecord}
               widgetLoaded={stateEntry.loaded}
+              tweakPreview={tweakPreview}
             />
           ) : null}
         </DialogContent>

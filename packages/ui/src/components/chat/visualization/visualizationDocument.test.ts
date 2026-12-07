@@ -537,6 +537,12 @@ interface SandboxPialo {
   widgetState: { modelContent: unknown; privateContent: unknown };
   setWidgetState: (next: unknown) => Promise<boolean>;
   sendFollowUpMessage: (request: unknown) => Promise<boolean>;
+  tweak: {
+    register: (payload: unknown) => void;
+    update: (payload: unknown) => void;
+    dispose: (groupId: string) => void;
+    subscribe: (listener: (preview: Record<string, unknown>) => void) => () => void;
+  };
 }
 
 // SAFETY: the bootstrap installs `pialo` on the sandbox window before its body runs; the harness reads it back.
@@ -685,5 +691,31 @@ describe('visualization widget state', () => {
       context: { filter: '<errors>' },
     });
     expect(pending).toBeInstanceOf(Promise);
+  });
+
+  test('the bootstrap forwards tweak registrations, updates and dispose', async () => {
+    const { harness, messages } = openStateHarness(true);
+    await flushPorts();
+    const registration = {
+      targets: [{
+        groupId: 'group-1',
+        title: 'Pricing card',
+        visible: true,
+        controls: [{ id: 'group-1:0', kind: 'range', label: 'Radius', value: 8, min: 0, max: 24 }],
+      }],
+      activeVariant: null,
+    };
+    pialoOf(harness.win).tweak.register(registration);
+    pialoOf(harness.win).tweak.update(registration);
+    pialoOf(harness.win).tweak.dispose('group-1');
+    await flushPorts();
+
+    const types = messages.flatMap((message) => {
+      const parsed = z.object({ type: z.string() }).safeParse(message);
+      return parsed.success ? [parsed.data.type] : [];
+    });
+    expect(types).toContain('pialo:viz:tweak-register');
+    expect(types).toContain('pialo:viz:tweak-update');
+    expect(types).toContain('pialo:viz:tweak-dispose');
   });
 });

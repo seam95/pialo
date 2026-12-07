@@ -1,5 +1,11 @@
 import * as React from 'react';
-import type { VisualizationResolveResponse, VisualizationStateRecord, VisualizationWidgetStatePayload } from '@pialo/contracts';
+import type {
+  TweakRegistrationMessage,
+  TweakValue,
+  VisualizationResolveResponse,
+  VisualizationStateRecord,
+  VisualizationWidgetStatePayload,
+} from '@pialo/contracts';
 
 import type { ChatQuoteAnchor } from '@/lib/chatQuoteAnchor';
 import { openExternalUrl } from '@/lib/url';
@@ -25,6 +31,7 @@ import {
   visualizationPointerMessage,
   visualizationRevealMessage,
   visualizationThemeMessage,
+  visualizationTweakPreviewMessage,
   visualizationWidgetStateMessage,
   type VisualizationBridgeHandlers,
   type VisualizationFollowUpInput,
@@ -70,6 +77,10 @@ export interface VisualizationDocumentOptions {
     state: VisualizationWidgetStatePayload,
   ) => Promise<{ ok: true } | { ok: false; error: string }>;
   onFollowUp?: (request: VisualizationFollowUpInput) => Promise<boolean>;
+  tweakPreview?: Readonly<Record<string, TweakValue>>;
+  onTweakRegister?: (registration: TweakRegistrationMessage) => void;
+  onTweakUpdate?: (registration: TweakRegistrationMessage) => void;
+  onTweakDispose?: (groupId: string) => void;
   frameRef: React.RefObject<HTMLIFrameElement | null>;
   containerRef: React.RefObject<HTMLDivElement | null>;
 }
@@ -111,6 +122,7 @@ const HANDSHAKE_TIMEOUT_MS = 8_000;
 const WIDGET_STATE_READY_TIMEOUT_MS = 300;
 const LAZY_MARGIN_PX = 600;
 const NO_RECT = { top: 0, left: 0, width: 0, height: 0 };
+const EMPTY_TWEAK_PREVIEW: Record<string, TweakValue> = {};
 
 const clampHeight = (height: number): number => (
   Math.min(VISUALIZATION_MAX_HEIGHT, Math.max(VISUALIZATION_MIN_HEIGHT, Math.round(height)))
@@ -137,6 +149,10 @@ export function useVisualizationDocument({
   widgetLoaded = true,
   onWidgetStateWrite,
   onFollowUp,
+  tweakPreview = EMPTY_TWEAK_PREVIEW,
+  onTweakRegister,
+  onTweakUpdate,
+  onTweakDispose,
   frameRef,
   containerRef,
 }: VisualizationDocumentOptions): VisualizationDocumentHandle {
@@ -170,6 +186,8 @@ export function useVisualizationDocument({
   widgetLoadedRef.current = widgetLoaded;
   const widgetWaitersRef = React.useRef(new Set<() => void>());
   const widgetSyncReadyRef = React.useRef(false);
+  const tweakPreviewRef = React.useRef(tweakPreview);
+  tweakPreviewRef.current = tweakPreview;
   const quoteApi = useChatQuoteHighlightApi();
   const resolveKey = `${sessionId}:${messageId}:${entryId ?? ''}:${refIndex}:${path}:${attempt}`;
 
@@ -320,6 +338,9 @@ export function useVisualizationDocument({
     };
     if (onWidgetStateWrite !== undefined) handlers.onWidgetStateWrite = (_requestId, state) => onWidgetStateWrite(state);
     if (onFollowUp !== undefined) handlers.onFollowUp = onFollowUp;
+    if (onTweakRegister !== undefined) handlers.onTweakRegister = onTweakRegister;
+    if (onTweakUpdate !== undefined) handlers.onTweakUpdate = onTweakUpdate;
+    if (onTweakDispose !== undefined) handlers.onTweakDispose = onTweakDispose;
 
     const connect = async (): Promise<void> => {
       const cached = portRef.current;
@@ -330,6 +351,7 @@ export function useVisualizationDocument({
         widgetSyncReadyRef.current = true;
         cached.port.postMessage(visualizationThemeMessage(themeRef.current));
         cached.port.postMessage(visualizationWidgetStateMessage(widgetRef.current?.state ?? null));
+        cached.port.postMessage(visualizationTweakPreviewMessage(tweakPreviewRef.current));
         postMarks(cached.port);
         postPending(cached.port);
         postPointerState(cached.port);
@@ -375,6 +397,7 @@ export function useVisualizationDocument({
         if (disposed || portRef.current?.port !== port) return;
         widgetSyncReadyRef.current = true;
         port.postMessage(visualizationWidgetStateMessage(widgetRef.current?.state ?? null));
+        port.postMessage(visualizationTweakPreviewMessage(tweakPreviewRef.current));
       });
     };
     void connect();
@@ -389,7 +412,7 @@ export function useVisualizationDocument({
         portRef.current = null;
       }
     };
-  }, [contained, documentState, enabled, frameKey, frameRef, nonce, onFollowUp, onHeight, onWidgetStateWrite, partId, quoteApi, quoteBridge]);
+  }, [contained, documentState, enabled, frameKey, frameRef, nonce, onFollowUp, onHeight, onTweakDispose, onTweakRegister, onTweakUpdate, onWidgetStateWrite, partId, quoteApi, quoteBridge]);
 
   React.useEffect(() => {
     const cached = portRef.current;
@@ -407,6 +430,10 @@ export function useVisualizationDocument({
     if (!widgetSyncReadyRef.current) return;
     portRef.current?.port.postMessage(visualizationWidgetStateMessage(widgetRecord?.state ?? null));
   }, [widgetRecord, sessionId, entryId, refIndex]);
+
+  React.useEffect(() => {
+    portRef.current?.port.postMessage(visualizationTweakPreviewMessage(tweakPreview));
+  }, [tweakPreview]);
 
   React.useEffect(() => {
     if (!quoteBridge) return;

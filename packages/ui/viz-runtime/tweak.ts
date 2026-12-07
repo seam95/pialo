@@ -40,7 +40,7 @@ interface TweakRegistrationPayload {
 interface TweakBridge {
   register: (payload: TweakRegistrationPayload) => void;
   update: (payload: TweakRegistrationPayload) => void;
-  dispose: () => void;
+  dispose: (groupId: string) => void;
   subscribe: (listener: (preview: Record<string, TweakValue>) => void) => () => void;
 }
 
@@ -279,7 +279,7 @@ export class Tweak {
     this.unsubscribe = null;
     if (this.bridge !== null) {
       activeContainers.delete(this.groupId);
-      this.bridge.dispose();
+      this.bridge.dispose(this.groupId);
     }
     this.controls = [];
   }

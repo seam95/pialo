@@ -33,6 +33,12 @@ export const visualizeI18n = {
     'chat.visualize.followUp.send': 'Send',
     'chat.visualize.followUp.failed': 'The follow-up question could not be sent.',
 
+    'chat.visualize.tweak.open': 'Adjust styles',
+    'chat.visualize.tweak.title': 'Style controls',
+    'chat.visualize.tweak.description': 'Changes preview here until you send them to the assistant.',
+    'chat.visualize.tweak.compare': 'Hold to compare',
+    'chat.visualize.tweak.reset': 'Reset',
+    'chat.visualize.tweak.apply': 'Send changes',
   },
   nl: {
     'chat.visualize.fullscreen': 'Volledig scherm openen',
@@ -67,6 +73,12 @@ export const visualizeI18n = {
     'chat.visualize.followUp.send': 'Versturen',
     'chat.visualize.followUp.failed': 'De vervolgvraag kon niet worden verstuurd.',
 
+    'chat.visualize.tweak.open': 'Stijlen aanpassen',
+    'chat.visualize.tweak.title': 'Stijlbediening',
+    'chat.visualize.tweak.description': 'Wijzigingen worden hier bekeken tot je ze naar de assistent stuurt.',
+    'chat.visualize.tweak.compare': 'Ingedrukt houden om te vergelijken',
+    'chat.visualize.tweak.reset': 'Herstellen',
+    'chat.visualize.tweak.apply': 'Wijzigingen sturen',
   },
   de: {
     'chat.visualize.fullscreen': 'Im Vollbild öffnen',
@@ -101,6 +113,12 @@ export const visualizeI18n = {
     'chat.visualize.followUp.send': 'Senden',
     'chat.visualize.followUp.failed': 'Die Nachfrage konnte nicht gesendet werden.',
 
+    'chat.visualize.tweak.open': 'Stile anpassen',
+    'chat.visualize.tweak.title': 'Stilsteuerung',
+    'chat.visualize.tweak.description': 'Änderungen werden hier angezeigt, bis du sie an den Assistenten sendest.',
+    'chat.visualize.tweak.compare': 'Zum Vergleichen gedrückt halten',
+    'chat.visualize.tweak.reset': 'Zurücksetzen',
+    'chat.visualize.tweak.apply': 'Änderungen senden',
   },
   es: {
     'chat.visualize.fullscreen': 'Abrir a pantalla completa',
@@ -135,6 +153,12 @@ export const visualizeI18n = {
     'chat.visualize.followUp.send': 'Enviar',
     'chat.visualize.followUp.failed': 'No se pudo enviar la pregunta de seguimiento.',
 
+    'chat.visualize.tweak.open': 'Ajustar estilos',
+    'chat.visualize.tweak.title': 'Controles de estilo',
+    'chat.visualize.tweak.description': 'Los cambios se previsualizan aquí hasta que los envíes al asistente.',
+    'chat.visualize.tweak.compare': 'Mantén para comparar',
+    'chat.visualize.tweak.reset': 'Restablecer',
+    'chat.visualize.tweak.apply': 'Enviar cambios',
   },
   fr: {
     'chat.visualize.fullscreen': 'Ouvrir en plein écran',
@@ -169,6 +193,12 @@ export const visualizeI18n = {
     'chat.visualize.followUp.send': 'Envoyer',
     'chat.visualize.followUp.failed': 'La question de suivi n\'a pas pu être envoyée.',
 
+    'chat.visualize.tweak.open': 'Ajuster les styles',
+    'chat.visualize.tweak.title': 'Contrôles de style',
+    'chat.visualize.tweak.description': 'Les modifications sont prévisualisées ici jusqu\'à leur envoi à l\'assistant.',
+    'chat.visualize.tweak.compare': 'Maintenir pour comparer',
+    'chat.visualize.tweak.reset': 'Réinitialiser',
+    'chat.visualize.tweak.apply': 'Envoyer les modifications',
   },
   ja: {
     'chat.visualize.fullscreen': '全画面で開く',
@@ -203,6 +233,12 @@ export const visualizeI18n = {
     'chat.visualize.followUp.send': '送信',
     'chat.visualize.followUp.failed': '追加の質問を送信できませんでした。',
 
+    'chat.visualize.tweak.open': 'スタイルを調整',
+    'chat.visualize.tweak.title': 'スタイル設定',
+    'chat.visualize.tweak.description': '変更はここでプレビューされ、アシスタントに送信されます。',
+    'chat.visualize.tweak.compare': '長押しで比較',
+    'chat.visualize.tweak.reset': 'リセット',
+    'chat.visualize.tweak.apply': '変更を送信',
   },
   ko: {
     'chat.visualize.fullscreen': '전체 화면으로 열기',
@@ -237,6 +273,12 @@ export const visualizeI18n = {
     'chat.visualize.followUp.send': '보내기',
     'chat.visualize.followUp.failed': '추가 질문을 보내지 못했습니다.',
 
+    'chat.visualize.tweak.open': '스타일 조정',
+    'chat.visualize.tweak.title': '스타일 컨트롤',
+    'chat.visualize.tweak.description': '변경 내용은 어시스턴트에게 보낼 때까지 여기에서 미리 보입니다.',
+    'chat.visualize.tweak.compare': '길게 눌러 비교',
+    'chat.visualize.tweak.reset': '초기화',
+    'chat.visualize.tweak.apply': '변경 내용 보내기',
   },
   pl: {
     'chat.visualize.fullscreen': 'Otwórz na pełnym ekranie',
@@ -271,6 +313,12 @@ export const visualizeI18n = {
     'chat.visualize.followUp.send': 'Wyślij',
     'chat.visualize.followUp.failed': 'Nie udało się wysłać pytania uzupełniającego.',
 
+    'chat.visualize.tweak.open': 'Dostosuj style',
+    'chat.visualize.tweak.title': 'Kontrolki stylu',
+    'chat.visualize.tweak.description': 'Zmiany są tu podglądane, dopóki nie wyślesz ich asystentowi.',
+    'chat.visualize.tweak.compare': 'Przytrzymaj, aby porównać',
+    'chat.visualize.tweak.reset': 'Resetuj',
+    'chat.visualize.tweak.apply': 'Wyślij zmiany',
   },
   'pt-BR': {
     'chat.visualize.fullscreen': 'Abrir em tela cheia',
@@ -304,6 +352,12 @@ export const visualizeI18n = {
     'chat.visualize.followUp.sending': 'Enviando…',
     'chat.visualize.followUp.send': 'Enviar',
     'chat.visualize.followUp.failed': 'Não foi possível enviar a pergunta de acompanhamento.',
+    'chat.visualize.tweak.open': 'Ajustar estilos',
+    'chat.visualize.tweak.title': 'Controles de estilo',
+    'chat.visualize.tweak.description': 'As alterações são pré-visualizadas aqui até você enviá-las ao assistente.',
+    'chat.visualize.tweak.compare': 'Segure para comparar',
+    'chat.visualize.tweak.reset': 'Redefinir',
+    'chat.visualize.tweak.apply': 'Enviar alterações',
   },
   tr: {
     'chat.visualize.fullscreen': 'Tam ekran aç',
@@ -338,6 +392,12 @@ export const visualizeI18n = {
     'chat.visualize.followUp.send': 'Gönder',
     'chat.visualize.followUp.failed': 'Takip sorusu gönderilemedi.',
 
+    'chat.visualize.tweak.open': 'Stilleri ayarla',
+    'chat.visualize.tweak.title': 'Stil denetimleri',
+    'chat.visualize.tweak.description': 'Değişiklikler asistana gönderilene kadar burada önizlenir.',
+    'chat.visualize.tweak.compare': 'Karşılaştırmak için basılı tut',
+    'chat.visualize.tweak.reset': 'Sıfırla',
+    'chat.visualize.tweak.apply': 'Değişiklikleri gönder',
   },
   uk: {
     'chat.visualize.fullscreen': 'Відкрити на весь екран',
@@ -372,6 +432,12 @@ export const visualizeI18n = {
     'chat.visualize.followUp.send': 'Надіслати',
     'chat.visualize.followUp.failed': 'Не вдалося надіслати уточнювальне запитання.',
 
+    'chat.visualize.tweak.open': 'Налаштувати стилі',
+    'chat.visualize.tweak.title': 'Керування стилями',
+    'chat.visualize.tweak.description': 'Зміни попередньо показуються тут, доки ви не надішлете їх помічнику.',
+    'chat.visualize.tweak.compare': 'Утримуйте, щоб порівняти',
+    'chat.visualize.tweak.reset': 'Скинути',
+    'chat.visualize.tweak.apply': 'Надіслати зміни',
   },
   'zh-CN': {
     'chat.visualize.fullscreen': '全屏打开',
@@ -405,6 +471,12 @@ export const visualizeI18n = {
     'chat.visualize.followUp.sending': '发送中…',
     'chat.visualize.followUp.send': '发送',
     'chat.visualize.followUp.failed': '追问未能发送。',
+    'chat.visualize.tweak.open': '调整样式',
+    'chat.visualize.tweak.title': '样式控件',
+    'chat.visualize.tweak.description': '改动会先在这里预览，发送给助手后才会生效。',
+    'chat.visualize.tweak.compare': '按住对比原版',
+    'chat.visualize.tweak.reset': '重置',
+    'chat.visualize.tweak.apply': '发送改动',
   },
   'zh-TW': {
     'chat.visualize.fullscreen': '全螢幕開啟',
@@ -438,6 +510,12 @@ export const visualizeI18n = {
     'chat.visualize.followUp.sending': '傳送中…',
     'chat.visualize.followUp.send': '傳送',
     'chat.visualize.followUp.failed': '追問未能傳送。',
+    'chat.visualize.tweak.open': '調整樣式',
+    'chat.visualize.tweak.title': '樣式控制項',
+    'chat.visualize.tweak.description': '變更會先在這裡預覽，傳送給助手後才會生效。',
+    'chat.visualize.tweak.compare': '按住比較原版',
+    'chat.visualize.tweak.reset': '重設',
+    'chat.visualize.tweak.apply': '傳送變更',
   },
   ar: {
     'chat.visualize.fullscreen': 'فتح بملء الشاشة',
@@ -472,6 +550,12 @@ export const visualizeI18n = {
     'chat.visualize.followUp.send': 'إرسال',
     'chat.visualize.followUp.failed': 'تعذر إرسال سؤال المتابعة.',
 
+    'chat.visualize.tweak.open': 'ضبط الأنماط',
+    'chat.visualize.tweak.title': 'عناصر التحكم بالنمط',
+    'chat.visualize.tweak.description': 'تُعاين التغييرات هنا حتى ترسلها إلى المساعد.',
+    'chat.visualize.tweak.compare': 'اضغط مطولاً للمقارنة',
+    'chat.visualize.tweak.reset': 'إعادة الضبط',
+    'chat.visualize.tweak.apply': 'إرسال التغييرات',
   },
   he: {
     'chat.visualize.fullscreen': 'פתיחה במסך מלא',
@@ -506,5 +590,11 @@ export const visualizeI18n = {
     'chat.visualize.followUp.send': 'שליחה',
     'chat.visualize.followUp.failed': 'לא ניתן היה לשלוח את שאלת ההמשך.',
 
+    'chat.visualize.tweak.open': 'התאמת סגנונות',
+    'chat.visualize.tweak.title': 'בקרות סגנון',
+    'chat.visualize.tweak.description': 'השינויים מוצגים כאן בתצוגה מקדימה עד לשליחתם לעוזר.',
+    'chat.visualize.tweak.compare': 'החזיקו כדי להשוות',
+    'chat.visualize.tweak.reset': 'איפוס',
+    'chat.visualize.tweak.apply': 'שליחת שינויים',
   },
 } as const;

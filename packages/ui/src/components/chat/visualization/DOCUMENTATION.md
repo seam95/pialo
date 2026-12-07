@@ -10,6 +10,7 @@
 - `visualizationDocument.ts`：按固定顺序拼出 `srcdoc` 与独立导出文档。
 - `VisualizationFrame.tsx`：内联帧与全屏镜像的界面外壳；工具栏、骨架、提示卡、源码抽屉、宽窄切换、追问确认与独立下载。
 - `FollowUpConfirmDialog.tsx`：沙箱追问的宿主确认框；标题截断到 250 字符，prompt 可编辑，取消与发送都由调用方决定。
+- `TweakPanel.tsx` / `tweakDiff.ts`：宿主调参面板与结构化 diff。面板把 `tweak-register` 的控件渲染成原生滑块、取色器、开关与下拉框，未提交草稿由 `useVisualizationTweakStore` 按帧保存；`tweakDiff.ts` 产出带 `reference` 的 diff 和给模型的提示词。
 - `visualizationFrameModel.ts`：帧的稳定标识 `${messageId}:viz:${refIndex}`、跨虚拟列表记忆高度（上限 500）与下载文件名清洗。
 
 不在这里的：含 effect 的 `useVisualizationDocument` / `useVisualizationTheme` / `useVisualizationWideMode`（`packages/ui/src/hooks/`）、Markdown 围栏的 AST 标记（`packages/ui/src/components/chat/markdown/`）、快照解析（`packages/ui/src/lib/pi/visualize-client.ts`）、资产拉取（`packages/ui/src/lib/pi/visualize-assets.ts`）与壳运行时（`packages/ui/viz-runtime/`）。
@@ -38,6 +39,10 @@
 - **端口跨 `<React.Activity>` 保活。** 隐藏只移除消息监听，不关闭已握手端口；iframe 仍在文档中时重新显示只重新挂载监听并补发主题、引用标记、微件状态和待处理定位。
 - **微件状态在沙箱内先校验再乐观更新。** `setWidgetState` 只接受 `{ modelContent, privateContent }` 对象，值必须是有限数字、字符串、布尔、`null`、数组或普通对象，拒绝 `undefined`、`NaN`、`Infinity`、函数、Symbol、图片附件与循环引用，序列化后不超过 16 KiB；合法调用先更新 `window.pialo.widgetState` 并派发 `pialo:set_globals`（`detail` 仍只带主题变量），再经端口发 `widget-state-write`。宿主确认后 resolve `true`；拒绝或 30 秒未确认时回滚到上一份状态、再次派发 `pialo:set_globals` 并 reject。
 - **宿主下发状态是幂等重放。** `widget-state` 消息用宿主记录替换沙箱状态并派发 `pialo:set_globals`；冷启动握手后宿主最多等 300 ms 让会话状态列表就绪，再发第一份快照，之后每次记录变化都会重放。全屏镜像用自己的端口收到同一份快照，关闭它不会触发 `tweak-dispose` 或引用注销。
+- **调参草稿不随帧卸载消失。** `useVisualizationTweakStore` 按 `runtimeKey + vizKey` 保存分组、已调值与活动变体；`VisualizationFrame` 与全屏镜像在挂载时 `observe`，卸载只减挂载计数。软容量 32，超出时按最久未使用驱逐 `mounted === 0` 的条目，挂载中的帧永不驱逐。
+- **预览是受控重放。** 每次 `edits` 变化都经端口发完整的 `tweak-preview`；沙箱把值写回目标并调用 `onChange`。打开全屏镜像时同一份 preview 重放给镜像端口；镜像不注册 `tweak-*`，所以关闭它不会移除内联帧的分组。
+- **对比原版不改草稿。** “按住对比原版”只把发送中的 preview 换成空对象，松开恢复；`edits` 在整段时间里保持不变，待提交 diff 不受影响。
+- **应用改动复用追问确认流。** `formatTweakDiffPrompt` 生成标题、带 `reference` 的逐项变更和 diff 数组；面板的“发送改动”走 `useVisualizationFollowUp`，用户确认后才以 `followUp` 提交。只读帧隐藏发送并在控件上禁用编辑。
 - **Tweak 消息由桥转发，宿主再校验一次。** 沙箱 `tweak-register` / `tweak-update` / `tweak-dispose` 经端口到达；宿主用 `validateTweakRegistration` 校验注册载荷，非法载荷整条丢弃，`tweak-preview` 由宿主发回沙箱。
 - **追问必须经过用户手势和宿主确认。** 沙箱 `sendFollowUpMessage` 先检查 `navigator.userActivation.isActive`，再经端口发 `follow-up`；宿主同一帧只保留一个待确认请求，成功发送后 3 秒内拒绝新的请求（`canStartFollowUp`）。取消、超时、会话切走、只读帧与未激活帧都返回 `false`，沙箱据此 resolve `false`。
 - **追问的用户气泡只显示 prompt。** 确认后经 `piClient.sendMessage` 以 `delivery: 'followUp'` 提交，`displayText` 与 `text` 都是用户编辑后的 prompt；可选的 `context` 只进入模型正文，带非指令声明头且 `<` 转义成 `\u003c`。流式期由服务端 `session.followUp` 排队，空闲期直接起回合。
@@ -64,6 +69,14 @@ iframe 侧的 `isTrusted` + `source` + `nonce` 检查证明消息来自父窗口
 ### Why the importmap always exists, even with no modules
 
 固定 `<head>` 顺序让 CSP 与脚本的相对次序可测试、可审查；空的 `{"imports":{}}` 与“没有 importmap”对浏览器等价，但省掉了装配时的条件分支。第一阶段没有 `@pialo/viz/*` 模块，片段只使用内联脚本与壳运行时。
+
+### Why tweak drafts live in a module store and not in the frame component
+
+`LegendList` 会卸载滚出视口的消息行，虚拟列表重挂载后组件状态归零。调参值放在 `runtimeKey + vizKey` 索引的 store 里，卸载只减引用计数；全屏镜像与内联帧读同一份草稿，开关弹窗不会产生第二套值。软容量驱逐跳过挂载中的条目，避免“挂载 → 被驱逐 → 下一帧重建”的循环。
+
+### Why the compare button sends an empty preview instead of a second value set
+
+沙箱只认识一份“当前预览”。按住对比时发空预览，`Tweak` 按初始值还原并调用 `onChange`；松开后重新发送草稿。若对比走另一套标记，模型侧脚本和页面脚本都要多一个状态位，而用户真正要的只是“暂时看原样”。
 
 ### Why the follow-up confirmation lives in the host and not in the page
 
