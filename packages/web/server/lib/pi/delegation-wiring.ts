@@ -1,5 +1,5 @@
 import type { InlineExtension, PackageSource } from '@earendil-works/pi-coding-agent';
-import type { SessionSummary, SubsessionNewTaskPrompt, TranscriptMessage, WireJson } from '@pialo/contracts';
+import type { SessionSummary, SubsessionNewTaskPrompt, TranscriptMessage, WireBackgroundCommand, WireJson, WireSubagentSummary } from '@pialo/contracts';
 
 import type { CatalogResources } from './catalog-resources.js';
 import {
@@ -60,6 +60,14 @@ export interface DelegationWiringDependencies {
   parentBranchHasDelivery: (parentSessionId: string, deliveryId: string) => Promise<boolean>;
   ownWorkProbe?: ((childSessionId: string) => Promise<{ running: string[]; waitsOnAnswer: boolean } | null>) | undefined;
   isLeadSession?: ((sessionId: string) => boolean) | undefined;
+  steerSession?: ((sessionId: string, text: string, turnOrigin: 'user' | 'agent') => Promise<void>) | undefined;
+  abortSession?: ((sessionId: string) => Promise<void>) | undefined;
+  stopSubagents?: ((sessionId: string) => Promise<void>) | undefined;
+  backgroundSnapshot?: ((sessionId: string) => readonly WireBackgroundCommand[]) | undefined;
+  disposeBackground?: ((sessionId: string) => Promise<void>) | undefined;
+  subagentList?: ((sessionId: string) => Promise<readonly WireSubagentSummary[]>) | undefined;
+  archiveSessions?: ((ids: readonly string[]) => Promise<{ failedIds: string[] }>) | undefined;
+  cancelSessionWaits?: ((sessionId: string) => Promise<void>) | undefined;
   readMessages: (input: {
     directory: string;
     sessionId: string;
@@ -246,6 +254,14 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
     parentBranchHasDelivery: dependencies.parentBranchHasDelivery,
     ownWorkProbe: dependencies.ownWorkProbe,
     isLeadSession: dependencies.isLeadSession,
+    steerSession: dependencies.steerSession,
+    abortSession: dependencies.abortSession,
+    stopSubagents: dependencies.stopSubagents,
+    backgroundSnapshot: dependencies.backgroundSnapshot,
+    disposeBackground: dependencies.disposeBackground,
+    subagentList: dependencies.subagentList,
+    archiveSessions: dependencies.archiveSessions,
+    cancelSessionWaits: dependencies.cancelSessionWaits,
     ensureAttached: dependencies.attachSession,
     readMessages: dependencies.readMessages,
     searchSessions: dependencies.searchSessions,

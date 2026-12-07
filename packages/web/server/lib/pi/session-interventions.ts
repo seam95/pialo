@@ -1,0 +1,52 @@
+import type { WireBackgroundCommand, WireSubagentSummary } from '@pialo/contracts';
+
+import type { BoundedSettleResult } from './bounded-settle.js';
+import type { SessionQueue } from './session-queue.js';
+import { createOwnWorkProbe } from './own-work-probe.js';
+
+export interface SessionInterventionSources {
+  sessionManager: () => Pick<SessionQueue, 'steer' | 'abort'>;
+  subagents: () => {
+    stopAll: (sessionId: string) => Promise<void>;
+    list: (sessionId: string) => readonly WireSubagentSummary[] | Promise<readonly WireSubagentSummary[]>;
+  };
+  background: () => {
+    snapshot: (sessionId: string) => WireBackgroundCommand[];
+    dispose: (sessionId: string) => Promise<BoundedSettleResult>;
+  };
+  archiveSessions?: ((ids: readonly string[]) => Promise<{ failedIds: string[] }>) | undefined;
+}
+
+export interface SessionInterventions {
+  steerSession: (sessionId: string, text: string, turnOrigin: 'user' | 'agent') => Promise<void>;
+  abortSession: (sessionId: string) => Promise<void>;
+  stopSubagents: (sessionId: string) => Promise<void>;
+  backgroundSnapshot: (sessionId: string) => WireBackgroundCommand[];
+  disposeBackground: (sessionId: string) => Promise<void>;
+  subagentList: (sessionId: string) => Promise<readonly WireSubagentSummary[]>;
+  archiveSessions: (ids: readonly string[]) => Promise<{ failedIds: string[] }>;
+  ownWorkProbe: (childSessionId: string) => Promise<{ running: string[]; waitsOnAnswer: boolean } | null>;
+}
+
+export function createSessionInterventions(sources: SessionInterventionSources): SessionInterventions {
+  const backgroundSnapshot = (sessionId: string): WireBackgroundCommand[] => sources.background().snapshot(sessionId);
+  const subagentList = async (sessionId: string): Promise<readonly WireSubagentSummary[]> => sources.subagents().list(sessionId);
+  return {
+    steerSession: async (sessionId, text, turnOrigin) => {
+      await sources.sessionManager().steer(sessionId, text, undefined, undefined, true, turnOrigin);
+    },
+    abortSession: async (sessionId) => {
+      await sources.sessionManager().abort(sessionId, false);
+    },
+    stopSubagents: async (sessionId) => {
+      await sources.subagents().stopAll(sessionId);
+    },
+    backgroundSnapshot,
+    disposeBackground: async (sessionId) => {
+      await sources.background().dispose(sessionId);
+    },
+    subagentList,
+    archiveSessions: sources.archiveSessions ?? (async (ids) => ({ failedIds: [...ids] })),
+    ownWorkProbe: createOwnWorkProbe({ backgroundSnapshot, subagentList }),
+  };
+}

@@ -21,7 +21,8 @@ import { SUBAGENTS_PLUGIN_ID, SUBSESSIONS_PLUGIN_ID, TOOL_SEARCH_PLUGIN_ID } fro
 import { DELEGATION_TOOL_DETAILS, DELEGATION_TOOL_NAMES } from './delegation-config.js';
 import { PiHostError } from './errors.js';
 import { isPathUnder, normalizeDirectory } from './project-directory.js';
-import { SUBSESSIONS_FAMILY_TOOL_NAMES, SUBSESSIONS_TOOL_DETAILS, SUBSESSIONS_TOOL_NAMES } from './subsessions-tools.js';
+import { SUBSESSIONS_TOOL_DETAILS, SUBSESSIONS_TOOL_NAMES } from './subsessions-tools.js';
+import { SUBSESSIONS_FAMILY_TOOL_NAMES } from './subsessions-family-tools.js';
 import type { ProjectTrustRuntime } from './project-trust.js';
 import { samePackage, type PackageIdentityContext, type RepoIdentity } from './packages-identity.js';
 import { createPiSettings } from './settings-view.js';

@@ -541,4 +541,47 @@ describe('context injection', () => {
       contextUsage: offlineUsage,
     })).toContain('[context 82% (820k/1000k, compact at 800k)]');
   });
+
+  test('reports backgroundWork as working and appends elapsed/silent/active tool summary in roster lines', async () => {
+    const NOW = 3_600_000;
+    const runningChild = entry('child-running', { streaming: true });
+    runningChild.turnStartedAt = NOW - 34 * 60_000;
+    runningChild.lastActivityAt = NOW - 16 * 60_000;
+    // SAFETY: the roster reads only name/preview/startedAt from these activity snapshots.
+    runningChild.activeTools = new Map([
+      ['call-1', { toolCallId: 'call-1', name: 'bash', preview: 'bun run migrate', startedAt: NOW - 12 * 60_000, lastUpdateAt: NOW - 60_000 }],
+    ]);
+    const backgroundChild = entry('child-bg');
+    backgroundChild.lastActivityAt = NOW - 5 * 60_000;
+    const entries = new Map<string, SubsessionsSessionEntry>([
+      ['child-running', runningChild],
+      ['child-bg', backgroundChild],
+    ]);
+    const roster = createSubsessionRoster({
+      listSessions: async () => [
+        summary('parent-1', { title: 'Parent' }),
+        summary('child-running', { title: 'Runner', lineage: { kind: 'subsession', parentSessionId: 'parent-1', name: 'runner' } }),
+        summary('child-bg', { title: 'Bg child', lineage: { kind: 'subsession', parentSessionId: 'parent-1', name: 'bg' } }),
+      ],
+      getSessionEntry: (sessionId) => entries.get(sessionId),
+      isSessionRemoved: () => false,
+      backgroundSnapshot: (sessionId) => {
+        if (sessionId !== 'child-bg') return [];
+        // SAFETY: the roster reads only status/command/startedAt/id from this wire stub.
+        return [{ status: 'running', command: 'bun run dev', startedAt: NOW - 600_000, id: 'bg-1' } as never];
+      },
+    });
+    const snapshot = await roster.buildLinkedFamilyRoster('parent-1');
+    if (!snapshot) throw new Error('expected snapshot');
+    const running = snapshot.sessions.find((session) => session.sessionId === 'child-running');
+    expect(running?.status).toBe('working');
+    expect(running?.backgroundWork).toBeUndefined();
+    const background = snapshot.sessions.find((session) => session.sessionId === 'child-bg');
+    expect(background?.status).toBe('working');
+    expect(background?.backgroundWork).toBe(1);
+    const formatted = formatFamilyRoster(snapshot, NOW);
+    expect(formatted).toContain('working 34m (silent 16m, bash "bun run migrate" 12m so far)');
+    expect(formatted).toContain('working (silent 5m, 1 background command)');
+    expect(formatted.match(/silent/g)?.length).toBe(2);
+  });
 });

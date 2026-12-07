@@ -8,8 +8,8 @@ export interface OwnWorkProbeResult {
 }
 
 export interface OwnWorkProbeSources {
-  backgroundSnapshot: (sessionId: string) => WireBackgroundCommand[];
-  subagentList: (sessionId: string) => WireSubagentSummary[];
+  backgroundSnapshot: (sessionId: string) => readonly WireBackgroundCommand[];
+  subagentList: (sessionId: string) => Promise<readonly WireSubagentSummary[]>;
 }
 
 const COMMAND_PREVIEW_CHARS = 120;
@@ -17,12 +17,12 @@ const COMMAND_PREVIEW_CHARS = 120;
 export function createOwnWorkProbe(sources: OwnWorkProbeSources): (childSessionId: string) => Promise<OwnWorkProbeResult | null> {
   return async (childSessionId) => {
     const running: string[] = [];
-    for (const command of sources.backgroundSnapshot(childSessionId)) {
+    for (const command of await sources.backgroundSnapshot(childSessionId)) {
       if (command.status !== 'running') continue;
       const seconds = Math.max(1, Math.round((Date.now() - command.startedAt) / 1000));
       running.push(`${command.command.slice(0, COMMAND_PREVIEW_CHARS)} (${seconds}s)`);
     }
-    for (const subagent of sources.subagentList(childSessionId)) {
+    for (const subagent of await sources.subagentList(childSessionId)) {
       if (subagent.status === 'running' || subagent.status === 'queued') {
         running.push(`hidden subagent ${subagent.name ?? subagent.childSessionId}`);
       }

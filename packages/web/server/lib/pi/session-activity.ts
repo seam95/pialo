@@ -12,12 +12,15 @@ export const TOOL_PREVIEW_MAX_CHARS = 120;
 const QUOTED_SENSITIVE_VALUE = /((?:token|secret|password|api[-_]?key|credential|authorization)"?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|\S+)/gi;
 const OPEN_ENDED_SENSITIVE_VALUE = /((?:authorization)\s*[:=]\s*)(?:bearer\s+)?[^"';]+/gi;
 
+export function sanitizeSensitiveText(text: string, maxChars = Number.POSITIVE_INFINITY): string {
+  let redacted = text.replace(QUOTED_SENSITIVE_VALUE, '$1[REDACTED]');
+  redacted = redacted.replace(OPEN_ENDED_SENSITIVE_VALUE, '$1[REDACTED]');
+  redacted = redacted.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
+  return maxChars === Number.POSITIVE_INFINITY ? redacted : redacted.slice(0, maxChars);
+}
+
 export function sanitizeToolPreview<Input extends object>(input: Input | null | undefined, maxChars = TOOL_PREVIEW_MAX_CHARS): string {
-  let text = JSON.stringify(input) ?? '';
-  text = text.replace(QUOTED_SENSITIVE_VALUE, '$1[REDACTED]');
-  text = text.replace(OPEN_ENDED_SENSITIVE_VALUE, '$1[REDACTED]');
-  text = text.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
-  return text.slice(0, maxChars);
+  return sanitizeSensitiveText(JSON.stringify(input) ?? '', maxChars);
 }
 
 export interface SessionActivityState {

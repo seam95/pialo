@@ -130,9 +130,9 @@ describe('SubsessionQueuedNotesBanner', () => {
     const resumeRequests: Array<{ parentSessionId: string }> = [];
     // SAFETY: resumeSubsessionWake calls only connection().request on piClient.
     piClient.connection = () => ({
-      request: async (method: string, params: unknown) => {
-        if (method === 'subsession.resumeWake') {
-          resumeRequests.push(params as { parentSessionId: string });
+      request: async (method: string, params: { parentSessionId?: string }) => {
+        if (method === 'subsession.resumeWake' && params.parentSessionId !== undefined) {
+          resumeRequests.push({ parentSessionId: params.parentSessionId });
           return {
             resumed: true,
             snapshot: { parentSessionId: 'parent-1', notes: [], wakePausedReason: null },

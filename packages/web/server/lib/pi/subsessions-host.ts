@@ -9,7 +9,9 @@ import type {
   SubsessionProposal,
   SubsessionQueuedNotesSnapshot,
   TranscriptMessage,
+  WireBackgroundCommand,
   WireJson,
+  WireSubagentSummary,
 } from '@pialo/contracts';
 
 import { createSubsessionsExtension, startingSessionsPrompt, subsessionSystemPrompt, type SubsessionTurnContext } from './extensions/subsessions.js';
@@ -24,7 +26,8 @@ import { discoverSessions, invalidateSessionDiscoveryCache } from './session-sca
 import { isNumber } from '../shared/object-guards.js';
 import { PiHostError } from './errors.js';
 import type { SubagentParent } from './subagents-tools.js';
-import { registerSubsessionTools, registerFamilySessionTools, MAX_WAKE_TURN_STARTS, type WakeTurnStartCheck } from './subsessions-tools.js';
+import { registerSubsessionTools, MAX_WAKE_TURN_STARTS, type WakeTurnStartCheck } from './subsessions-tools.js';
+import { registerFamilySessionTools } from './subsessions-family-tools.js';
 import { createSubsessionProposalStore } from './subsession-proposals.js';
 import { formatProposalStartedNote, formatHandOffTask } from './subsession-messages.js';
 import type { OfferShellResult } from './delegation-operations.js';
@@ -43,6 +46,7 @@ import { createSessionManagementOps } from './session-management-ops.js';
 import { createSessionWakeBudget } from './session-wake-budget.js';
 import { createSubsessionWatchdog, type WatchdogChildSnapshot } from './subsession-watchdog.js';
 import { createSubsessionDispatchRuntime } from './subsession-dispatch.js';
+import type { ActiveToolSnapshot } from './session-activity.js';
 
 export interface SubsessionsSessionEntry {
   session: import('@earendil-works/pi-coding-agent').AgentSession;
@@ -52,6 +56,9 @@ export interface SubsessionsSessionEntry {
   activeTurnOrigin?: 'user' | 'agent' | undefined;
   awaitingSettlement?: boolean | undefined;
   runId?: string | null | undefined;
+  turnStartedAt?: number | null | undefined;
+  lastActivityAt?: number | undefined;
+  activeTools?: ReadonlyMap<string, ActiveToolSnapshot> | undefined;
   heldInputs?: unknown;
   manualCompactionInProgress?: boolean | undefined;
   piCompactionInProgress?: boolean | undefined;
@@ -107,6 +114,14 @@ export interface SubsessionsDependencies {
   searchSessions?: ((input: SessionSearchOptions) => Promise<SessionSearchResult>) | undefined;
   isToolSearchEnabled?: (() => boolean) | undefined;
   sendToSession: (sessionId: string, text: string, turnOrigin: 'user' | 'agent') => Promise<void>;
+  steerSession?: ((sessionId: string, text: string, turnOrigin: 'user' | 'agent') => Promise<void>) | undefined;
+  abortSession?: ((sessionId: string) => Promise<void>) | undefined;
+  stopSubagents?: ((sessionId: string) => Promise<void>) | undefined;
+  backgroundSnapshot?: ((sessionId: string) => readonly WireBackgroundCommand[]) | undefined;
+  disposeBackground?: ((sessionId: string) => Promise<void>) | undefined;
+  archiveSessions?: ((ids: readonly string[]) => Promise<{ failedIds: string[] }>) | undefined;
+  cancelSessionWaits?: ((sessionId: string) => Promise<void>) | undefined;
+  subagentList?: ((sessionId: string) => Promise<readonly WireSubagentSummary[]>) | undefined;
   sendHostNote?: ((sessionId: string, content: string, options?: { customType?: string; persistWhenIdle?: boolean }) => Promise<void>) | undefined;
   reloadSession?: ((sessionId: string) => Promise<void>) | undefined;
   publishProposals?: ((parentSessionId: string, proposals: SubsessionProposal[]) => void) | undefined;
@@ -346,6 +361,7 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
     getSessionEntry: dependencies.getSessionEntry,
     isSessionRemoved: dependencies.isSessionRemoved,
     readSessionMetadata: dependencies.readSessionMetadata,
+    backgroundSnapshot: dependencies.backgroundSnapshot,
   });
 
   const watchdog = createSubsessionWatchdog({
@@ -705,6 +721,29 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
     ensureAttached: dependencies.ensureAttached,
     readMessages: dependencies.readMessages,
     sendToSession: dependencies.sendToSession,
+    steerSession: dependencies.steerSession,
+    parentOf: async (sessionId) => {
+      const entry = dependencies.getSessionEntry(sessionId);
+      const lineage = entry ? lineageOfManager(entry.session.sessionManager) : null;
+      if (lineage) return lineage.parentSessionId;
+      const summary = (await dependencies.listSessions()).find((candidate) => candidate.sessionId === sessionId);
+      return summary?.lineage?.parentSessionId;
+    },
+    ownershipOf: (sessionId) => dispatch.ownershipOf(sessionId),
+    abortSession: dependencies.abortSession,
+    stopSubagents: dependencies.stopSubagents,
+    backgroundSnapshot: dependencies.backgroundSnapshot,
+    disposeBackground: dependencies.disposeBackground,
+    cancelSessionWaits: dependencies.cancelSessionWaits,
+    subagentList: dependencies.subagentList,
+    archiveSessions: dependencies.archiveSessions === undefined
+      ? undefined
+      : async (ids) => {
+        const result = await dependencies.archiveSessions?.(ids);
+        for (const sessionId of ids) await dispatch.releaseAndRemoveChild(sessionId);
+        return result ?? { failedIds: [] };
+      },
+    writeSessionNote: dependencies.sendHostNote,
     searchSessions: dependencies.searchSessions,
     readSessionMetadata: dependencies.readSessionMetadata,
     buildFamilySnapshot: (callerSessionId) => roster.buildLinkedFamilyRoster(callerSessionId),
@@ -754,7 +793,7 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
       resolveTarget: (target) => sessionOps.resolveTarget(sessionId, target),
       readTranscript: sessionOps.readTranscript,
       searchSessions: (options) => sessionOps.searchSessionsText(sessionId, options),
-      sendMessage: (target, message, confirmCrossSession) => (
+      sendMessage: (target, message, confirmCrossSession, options) => (
         sessionOps.sendMessage(
           sessionId,
           target,
@@ -762,8 +801,11 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
           turnContext?.proposalTurnId(),
           confirmCrossSession,
           turnContext?.isUserTurn(),
+          options,
         )
       ),
+      stopSession: (target, options) => sessionOps.stopSession(sessionId, target, options),
+      archiveSession: (target) => sessionOps.archiveSession(sessionId, target),
     });
     if (dependencies.isSubsession(sessionId)) return;
     registerSubsessionTools(pi, sessionId, directory, {

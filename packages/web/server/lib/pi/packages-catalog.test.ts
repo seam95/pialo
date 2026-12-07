@@ -9,7 +9,8 @@ import { DELEGATION_PLUGIN_ID, SUBAGENTS_PLUGIN_ID, SUBSESSIONS_PLUGIN_ID, TOOL_
 
 import { createPackagesCatalogRuntime } from './packages-catalog.js';
 import { createProjectTrustRuntime } from './project-trust.js';
-import { SUBSESSIONS_FAMILY_TOOL_NAMES, SUBSESSIONS_TOOL_NAMES } from './subsessions-tools.js';
+import { SUBSESSIONS_TOOL_NAMES } from './subsessions-tools.js';
+import { SUBSESSIONS_FAMILY_TOOL_NAMES } from './subsessions-family-tools.js';
 
 let root = '';
 let project = '';

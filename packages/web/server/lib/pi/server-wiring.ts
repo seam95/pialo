@@ -51,7 +51,8 @@ import { createMcpConfigRuntime, type McpConfigRuntime } from './mcp-config.js';
 import { createMcpHost } from './mcp-host.js';
 import { createMcpRoutes, publishMcpStatus } from './mcp-routes.js';
 import { isString } from '../shared/object-guards.js';
-import { createOwnWorkProbe, parentBranchHasDeliveryId } from './own-work-probe.js';
+import { parentBranchHasDeliveryId } from './own-work-probe.js';
+import { createSessionInterventions } from './session-interventions.js';
 import { createBackgroundCommandsRuntime, type BackgroundCommandsDependencies } from './background-commands.js';
 import { extensionResourceScope, isInternalExtensionPath } from './packages-catalog.js';
 import { createPackagesCatalogRuntime } from './packages-catalog.js';
@@ -122,6 +123,7 @@ export interface PiHostOptions {
   sessionTitleStore?: SessionTitleStore | null;
   sessionMetadataStore?: SessionMetadataStore | null;
   sessionSearchIndex?: SessionSearchIndexLike | null;
+  archiveSessions?: (ids: readonly string[]) => Promise<{ failedIds: string[] }>;
   readArchivedSessions: SessionArchiveReader;
   extraExtensionFactories?: (sessionId: string, directory: string) => InlineExtension[];
   isTodosToolEnabled?: () => Promise<boolean>;
@@ -388,9 +390,8 @@ export function createPiHost(options: PiHostOptions): PiHost {
       if (!entry) return Promise.resolve(false);
       return Promise.resolve(parentBranchHasDeliveryId(entry.session.sessionManager.getBranch(), deliveryId));
     },
-    ownWorkProbe: createOwnWorkProbe({
-      backgroundSnapshot: (sessionId) => background.snapshot(sessionId),
-      subagentList: (sessionId) => subagents.list(sessionId),
+    ...createSessionInterventions({
+      sessionManager: () => sessionManager, subagents: () => subagents, background: () => background, archiveSessions: options.archiveSessions,
     }),
     readMessages: (input) => {
       const next: Parameters<typeof sessionManager.readTranscriptPage>[0] = {
