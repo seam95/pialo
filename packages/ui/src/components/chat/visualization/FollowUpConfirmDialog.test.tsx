@@ -28,7 +28,13 @@ const { act } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { I18nProvider } = await import('@/lib/i18n');
 const { FollowUpConfirmDialog } = await import('./FollowUpConfirmDialog');
-const { buildFollowUpSendParams, canStartFollowUp } = await import('@/hooks/useVisualizationFollowUp');
+const { buildFollowUpSendParams, canStartFollowUp, useVisualizationFollowUp } = await import('@/hooks/useVisualizationFollowUp');
+
+type FollowUpHandle = ReturnType<typeof useVisualizationFollowUp>;
+
+interface FollowUpCapture {
+  current: FollowUpHandle | null;
+}
 
 type DialogProps = React.ComponentProps<typeof FollowUpConfirmDialog>;
 
@@ -94,6 +100,40 @@ describe('FollowUpConfirmDialog', () => {
     const sending = await renderDialog({ sending: true });
     expect(sending.text()).toContain('Sending');
     expect(sending.buttons().find((button) => button.textContent?.includes('Sending'))?.disabled).toBe(true);
+  });
+});
+
+describe('the follow-up lifecycle', () => {
+  test('going hidden clears the pending draft and sending state', async () => {
+    const capture: FollowUpCapture = { current: null };
+    const Probe = ({ active }: { active: boolean }) => {
+      capture.current = useVisualizationFollowUp({ sessionId: 'ses-life', directory: '/project', readOnly: false, active });
+      return null;
+    };
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    roots.push(root);
+    const render = async (active: boolean) => {
+      await act(async () => {
+        root.render(
+          <I18nProvider>
+            <React.Activity mode={active ? 'visible' : 'hidden'}>
+              <Probe active={active} />
+            </React.Activity>
+          </I18nProvider>,
+        );
+      });
+    };
+    await render(true);
+    await act(async () => {
+      void capture.current?.request({ prompt: 'Why is this card blue?' });
+    });
+    expect(capture.current?.draft).not.toBeNull();
+
+    await render(false);
+    expect(capture.current?.draft).toBeNull();
+    expect(capture.current?.sending).toBe(false);
   });
 });
 

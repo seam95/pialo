@@ -114,6 +114,8 @@ export const useVisualizationFollowUp = ({
     const resolve = pendingRef.current;
     pendingRef.current = null;
     resolve?.(false);
+    setDraft(null);
+    setSending(false);
   }, []);
 
   const request = React.useCallback((input: VisualizationFollowUpRequest): Promise<boolean> => {
