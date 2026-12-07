@@ -133,6 +133,34 @@ describe("<viz-calendar>", () => {
     expect(element.shadowRoot?.activeElement?.getAttribute("data-event-id")).toBe("a");
   });
 
+  test("arrow keys keep focus inside the calendar for consecutive presses", async () => {
+    const element = create();
+    document.body.append(element);
+    element.date = "2026-03-10";
+    element.view = "day";
+    element.events = events;
+    await nextTask();
+
+    const block = element.shadowRoot?.querySelector<HTMLButtonElement>('[data-event-id="a"]');
+    block?.focus();
+    block?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await nextTask();
+    expect(element.shadowRoot?.activeElement?.getAttribute("data-event-id")).toBe("a");
+
+    const press = (key: string): void => {
+      element.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    };
+    press("ArrowRight");
+    await nextTask();
+    expect(element.getAttribute("data-viz-date")).toBe("2026-03-11");
+    expect(element.matches(":focus")).toBe(true);
+
+    press("ArrowRight");
+    await nextTask();
+    expect(element.getAttribute("data-viz-date")).toBe("2026-03-12");
+    expect(element.matches(":focus")).toBe(true);
+  });
+
   test("malformed events report viz-error instead of throwing", async () => {
     const element = create();
     document.body.append(element);

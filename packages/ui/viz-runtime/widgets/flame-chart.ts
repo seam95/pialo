@@ -48,23 +48,73 @@ const formatMs = (value: number): string => (
   Math.abs(value) >= 1000 ? `${(value / 1000).toFixed(2)} s` : `${value.toFixed(1)} ms`
 );
 
-const hexLuminance = (color: string): number => {
-  const match = /^#([0-9a-f]{6})$/i.exec(color.trim());
-  if (match === null) return 0.5;
-  const value = Number.parseInt(match[1] ?? "0", 16);
-  const channels = [(value >> 16) & 0xff, (value >> 8) & 0xff, value & 0xff].map((channel) => {
+const RGB_PATTERN = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i;
+const SHORT_HEX_PATTERN = /^#([0-9a-f]{3})$/i;
+const LONG_HEX_PATTERN = /^#([0-9a-f]{6}|[0-9a-f]{8})$/i;
+const DARK_TEXT = "#111827";
+
+let colorCanvas: HTMLCanvasElement | null = null;
+
+const parseColor = (color: string): [number, number, number] | null => {
+  const trimmed = color.trim();
+  const shortHex = SHORT_HEX_PATTERN.exec(trimmed);
+  if (shortHex !== null) {
+    const hex = shortHex[1] ?? "000";
+    return [
+      Number.parseInt(`${hex[0]}${hex[0]}`, 16),
+      Number.parseInt(`${hex[1]}${hex[1]}`, 16),
+      Number.parseInt(`${hex[2]}${hex[2]}`, 16),
+    ];
+  }
+  const longHex = LONG_HEX_PATTERN.exec(trimmed);
+  if (longHex !== null) {
+    const hex = longHex[1] ?? "000000";
+    return [
+      Number.parseInt(hex.slice(0, 2), 16),
+      Number.parseInt(hex.slice(2, 4), 16),
+      Number.parseInt(hex.slice(4, 6), 16),
+    ];
+  }
+  const rgb = RGB_PATTERN.exec(trimmed);
+  if (rgb !== null) return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
+  return null;
+};
+
+const normalizeColor = (color: string): string => {
+  if (parseColor(color) !== null) return color;
+  colorCanvas ??= document.createElement("canvas");
+  const context = colorCanvas.getContext("2d");
+  if (context === null) return color;
+  context.fillStyle = DARK_TEXT;
+  context.fillStyle = color;
+  return typeof context.fillStyle === "string" ? context.fillStyle : color;
+};
+
+const relativeLuminance = (color: string): number => {
+  const channels = parseColor(color);
+  if (channels === null) return 0.5;
+  const linear = channels.map((channel) => {
     const normalized = channel / 255;
     return normalized <= 0.03928 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
   });
-  return 0.2126 * (channels[0] ?? 0) + 0.7152 * (channels[1] ?? 0) + 0.0722 * (channels[2] ?? 0);
+  return 0.2126 * (linear[0] ?? 0) + 0.7152 * (linear[1] ?? 0) + 0.0722 * (linear[2] ?? 0);
 };
 
-const textColorFor = (color: string): string => hexLuminance(color) > 0.62 ? "#111827" : "#ffffff";
+const contrastRatio = (left: number, right: number): number => (
+  (Math.max(left, right) + 0.05) / (Math.min(left, right) + 0.05)
+);
+
+const darkTextLuminance = relativeLuminance(DARK_TEXT);
+
+export const textColorFor = (color: string): string => {
+  const background = relativeLuminance(normalizeColor(color));
+  return contrastRatio(darkTextLuminance, background) >= contrastRatio(1, background) ? DARK_TEXT : "#ffffff";
+};
 
 const readSeriesColors = (element: Element): string[] => {
   const style = getComputedStyle(element);
   const fallback = ["#2563eb", "#0d9488", "#d97706", "#9333ea", "#dc2626", "#65a30d"];
-  return fallback.map((color, index) => style.getPropertyValue(`--viz-series-${index + 1}`).trim() || color);
+  return fallback.map((color, index) => normalizeColor(style.getPropertyValue(`--viz-series-${index + 1}`).trim() || color));
 };
 
 export class FlameChartElement extends HTMLElement {
@@ -76,7 +126,7 @@ export class FlameChartElement extends HTMLElement {
   #needsStructure = true;
   #scheduled = false;
   #error = "";
-  #inputError: string | null = null;
+  #inputErrors = new Map<string, string>();
   #colors: string[] = [];
   #connected = false;
   #resizeObserver: ResizeObserver | null = null;
@@ -95,7 +145,8 @@ export class FlameChartElement extends HTMLElement {
 
   set frames(value: FlameFrame[] | null) {
     this.#frames = Array.isArray(value) ? [...value] : [];
-    this.#inputError = Array.isArray(value) ? null : "frames: expected an array";
+    if (Array.isArray(value)) this.#inputErrors.delete("frames");
+    else this.#inputErrors.set("frames", "frames: expected an array");
     this.#model = null;
     this.#needsStructure = true;
     this.#schedule();
@@ -107,7 +158,8 @@ export class FlameChartElement extends HTMLElement {
 
   set samples(value: FlameSample[] | null) {
     this.#samples = Array.isArray(value) ? [...value] : [];
-    this.#inputError = Array.isArray(value) ? null : "samples: expected an array";
+    if (Array.isArray(value)) this.#inputErrors.delete("samples");
+    else this.#inputErrors.set("samples", "samples: expected an array");
     this.#model = null;
     this.#needsStructure = true;
     this.#schedule();
@@ -202,11 +254,12 @@ export class FlameChartElement extends HTMLElement {
   }
 
   #render(): void {
-    if (this.#inputError !== null) {
+    if (this.#inputErrors.size > 0) {
       this.#ready = false;
-      this.#showError(this.#inputError);
+      this.#showError([...this.#inputErrors.values()].join("; "));
       return;
     }
+    const needsDom = this.#needsStructure || this.#queryInput === null;
     if (this.#model === null || this.#needsStructure) {
       const result = buildFlameChartModel(this.#frames, this.#samples);
       if (!result.ok) {
@@ -222,7 +275,11 @@ export class FlameChartElement extends HTMLElement {
     if (model === null) return;
     this.#ready = true;
     this.#error = "";
-    if (this.#queryInput === null) this.#renderDom(model);
+    if (needsDom) {
+      const queryFocused = this.#queryInput !== null && this.shadowRoot?.activeElement === this.#queryInput;
+      this.#renderDom(model);
+      if (queryFocused) this.#queryInput?.focus();
+    }
     this.#syncView();
   }
 

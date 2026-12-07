@@ -201,7 +201,7 @@ export class StackTraceElement extends HTMLElement {
   #selected: number | null = null;
   #ready = false;
   #scheduled = false;
-  #inputError: string | null = null;
+  #inputErrors = new Map<string, string>();
   #connected = false;
   #errorSignature = "";
   #focusTarget: { kind: "frame" | "vendor"; value: string } | null = null;
@@ -221,7 +221,8 @@ export class StackTraceElement extends HTMLElement {
 
   set frames(value: StackFrame[] | null) {
     this.#frames = Array.isArray(value) ? [...value] : [];
-    this.#inputError = Array.isArray(value) ? null : "frames: expected an array";
+    if (Array.isArray(value)) this.#inputErrors.delete("frames");
+    else this.#inputErrors.set("frames", "frames: expected an array");
     this.#schedule();
   }
 
@@ -231,7 +232,8 @@ export class StackTraceElement extends HTMLElement {
 
   set causes(value: StackCause[] | null) {
     this.#causes = Array.isArray(value) ? [...value] : [];
-    this.#inputError = Array.isArray(value) ? null : "causes: expected an array";
+    if (Array.isArray(value)) this.#inputErrors.delete("causes");
+    else this.#inputErrors.set("causes", "causes: expected an array");
     this.#schedule();
   }
 
@@ -271,9 +273,9 @@ export class StackTraceElement extends HTMLElement {
   };
 
   #render(): void {
-    if (this.#inputError !== null) {
+    if (this.#inputErrors.size > 0) {
       this.#ready = false;
-      this.#showError(this.#inputError);
+      this.#showError([...this.#inputErrors.values()].join("; "));
       return;
     }
     const error = this.#error;

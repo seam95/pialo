@@ -37,7 +37,7 @@ Object.assign(globalThis, {
   getComputedStyle: win.getComputedStyle.bind(win),
 });
 
-const { FlameChartElement, registerFlameChart } = await import("./flame-chart");
+const { FlameChartElement, registerFlameChart, textColorFor } = await import("./flame-chart");
 registerFlameChart(customElements);
 
 const create = (): InstanceType<typeof FlameChartElement> => {
@@ -169,6 +169,51 @@ describe("<viz-flame-chart>", () => {
     await nextTask();
     expect(events).toEqual(["viz-error", "viz-error"]);
     expect(element.ready).toBe(false);
+  });
+
+  test("dark series colors pick the higher-contrast text color", () => {
+    for (const color of ["#2dd4bf", "#60a5fa", "#a78bfa", "#f472b6", "#a3e635", "#38bdf8"]) {
+      expect(textColorFor(color)).toBe("#111827");
+    }
+    expect(textColorFor("#1e293b")).toBe("#ffffff");
+    expect(textColorFor("#fc6")).toBe("#111827");
+    expect(textColorFor("rgb(45, 212, 191)")).toBe("#111827");
+  });
+
+  test("a later legal samples assignment keeps the frames error", async () => {
+    const element = create();
+    document.body.append(element);
+    element.frames = null;
+    element.samples = samples;
+    await nextTask();
+
+    expect(element.ready).toBe(false);
+    expect(element.shadowRoot?.querySelector("[role='alert']")?.textContent ?? "").toContain("frames");
+  });
+
+  test("a deeper second dataset rebuilds the canvas and the totals", async () => {
+    const element = create();
+    document.body.append(element);
+    element.frames = frames;
+    element.samples = samples;
+    await nextTask();
+    const firstHeight = element.shadowRoot?.querySelector<HTMLCanvasElement>("[data-viz-canvas]")?.style.height;
+
+    const deepFrames: FlameFrame[] = Array.from({ length: 10 }, (_, index) => ({ id: `f${index}`, name: `frame-${index}` }));
+    element.viewState = { query: "frame" };
+    await nextTask();
+    element.shadowRoot?.querySelector<HTMLInputElement>("[data-viz-query]")?.focus();
+    element.frames = deepFrames;
+    element.samples = [{ stack: deepFrames.map((frame) => frame.id), durationMs: 5 }];
+    await nextTask();
+
+    const canvas = element.shadowRoot?.querySelector<HTMLCanvasElement>("[data-viz-canvas]");
+    expect(canvas?.style.height).not.toBe(firstHeight);
+    expect(Number.parseInt(canvas?.style.height ?? "0", 10)).toBeGreaterThan(80);
+    expect(element.shadowRoot?.querySelector('[data-frame-id="f9"]')).not.toBeNull();
+    const query = element.shadowRoot?.querySelector<HTMLInputElement>("[data-viz-query]");
+    expect(query?.value).toBe("frame");
+    expect(element.shadowRoot?.activeElement).toBe(query);
   });
 
   test("an illegal stack renders an error and dispatches viz-error", async () => {

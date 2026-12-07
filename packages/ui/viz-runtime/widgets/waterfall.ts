@@ -22,7 +22,7 @@ const HOST_STYLE = `
 [data-viz-filters]{display:flex;flex-wrap:wrap;gap:4px;flex:none}
 [data-viz-filters] button{height:22px;padding:0 8px;border:1px solid var(--border);border-radius:999px;background:var(--card);color:var(--muted-foreground);font:inherit;cursor:pointer}
 [data-viz-filters] button[aria-pressed="true"]{border-color:var(--primary);background:var(--interactive-selection,var(--muted));color:var(--foreground)}
-[data-viz-ruler]{display:grid;grid-template-columns:var(--viz-wf-name) 1fr var(--viz-wf-dur);gap:8px;flex:none;padding:0 4px;color:var(--muted-foreground);font-variant-numeric:tabular-nums}
+[data-viz-ruler]{position:sticky;top:0;z-index:1;display:grid;grid-template-columns:var(--viz-wf-name) 1fr var(--viz-wf-dur);gap:8px;flex:none;padding:0 4px;background:var(--card);color:var(--muted-foreground);font-variant-numeric:tabular-nums}
 [data-viz-ruler] .ticks{grid-column:2;display:flex;justify-content:space-between}
 [data-viz-rows]{flex:1;min-height:0;overflow:auto;border-top:1px solid var(--border)}
 [data-viz-row]{display:grid;grid-template-columns:var(--viz-wf-name) 1fr var(--viz-wf-dur);align-items:center;gap:8px;width:100%;padding:3px 4px;border:0;border-bottom:1px solid var(--border);background:transparent;color:inherit;font:inherit;text-align:start;cursor:pointer}
@@ -220,6 +220,7 @@ export class WaterfallElement extends HTMLElement {
 
     const rowsHost = document.createElement("div");
     rowsHost.setAttribute("data-viz-rows", "");
+    rowsHost.append(ruler);
     const span = Math.max(Number.EPSILON, model.endMs - model.startMs);
     for (const layout of model.spans) {
       rowsHost.append(this.#row(layout, model.startMs, span));
@@ -229,7 +230,7 @@ export class WaterfallElement extends HTMLElement {
     detail.setAttribute("data-viz-detail", "");
     detail.hidden = true;
 
-    root.append(filters, ruler, rowsHost, detail);
+    root.append(filters, rowsHost, detail);
     shadow.append(root);
     this.#filters = filters;
     this.#rowsHost = rowsHost;

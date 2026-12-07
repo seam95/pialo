@@ -143,6 +143,15 @@ describe("<viz-waterfall>", () => {
     expect(element.shadowRoot?.querySelectorAll("[data-span-id]:not([hidden])").length).toBe(1);
   });
 
+  test("the ruler shares the scrolling rows container", async () => {
+    const element = create();
+    document.body.append(element);
+    element.spans = spans;
+    await nextTask();
+
+    expect(element.shadowRoot?.querySelector("[data-viz-rows] [data-viz-ruler]")).not.toBeNull();
+  });
+
   test("malformed spans report viz-error instead of throwing", async () => {
     const element = create();
     document.body.append(element);

@@ -141,6 +141,18 @@ describe("<viz-stack-trace>", () => {
     expect(element.ready).toBe(false);
   });
 
+  test("a later legal causes assignment keeps the frames error", async () => {
+    const element = create();
+    document.body.append(element);
+    element.error = error;
+    element.frames = null;
+    element.causes = [{ error: { name: "Error", message: "connection reset" } }];
+    await nextTask();
+
+    expect(element.ready).toBe(false);
+    expect(element.shadowRoot?.querySelector("[role='alert']")?.textContent ?? "").toContain("frames");
+  });
+
   test("an invalid frame renders an alert and dispatches viz-error", async () => {
     const element = create();
     document.body.append(element);

@@ -264,6 +264,7 @@ export class CalendarElement extends HTMLElement {
   #selected: string | null = null;
   #layout: CalendarLayout | null = null;
   #focusTarget: { kind: "event" | "view"; value: string } | null = null;
+  #refocusHost = false;
 
   static observedAttributes = ["view"];
 
@@ -337,6 +338,7 @@ export class CalendarElement extends HTMLElement {
     const anchor = parseCalendarDate(this.#date);
     if (anchor === null) return;
     this.#date = calendarDateKey(addDays(anchor, days));
+    this.#refocusHost = true;
     this.#schedule();
     this.#dispatchState();
   }
@@ -380,7 +382,9 @@ export class CalendarElement extends HTMLElement {
     this.#ready = true;
     this.#errorSignature = "";
     this.#renderDom(layout);
-    this.#restoreFocus();
+    if (this.#focusTarget !== null) this.#restoreFocus();
+    else if (this.#refocusHost) this.focus();
+    this.#refocusHost = false;
   }
 
   #showError(message: string): void {
