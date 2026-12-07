@@ -219,6 +219,7 @@ const CurrentContextCard: React.FC<Omit<Props, 'stats' | 'statsError' | 'partial
   const percentUsed = view?.percentUsed ?? null;
   const reserve = reserveTokens !== null && windowTokens > 0 ? (reserveTokens / windowTokens) * 100 : 0;
   const segments = React.useMemo(() => model.groups.map((group) => ({
+    // SAFETY: the segment meter only reads the id as a key and a hover target, and these ids are unique group names.
     id: group.id as ContextBreakdownSegment['id'],
     tokens: group.tokens,
     percent: windowTokens > 0 ? (group.tokens / windowTokens) * 100 : 0,
@@ -258,7 +259,11 @@ const CurrentContextCard: React.FC<Omit<Props, 'stats' | 'statsError' | 'partial
               reserveTooltip={t('contextInspector.window.reserve')}
               focusedSegmentId={focusedSegment}
               onSegmentHover={setFocusedSegment}
-              formatTooltip={(segment) => `${t(groupLabel(segment.id as OverviewBreakdownGroupId))} · ${formatContextTokens(segment.tokens)} (${percentText(segment.percent)})`}
+              formatTooltip={(segment) => {
+                // SAFETY: this meter receives only the group segments created above, so its ids are group names.
+                const groupId = segment.id as OverviewBreakdownGroupId;
+                return `${t(groupLabel(groupId))} · ${formatContextTokens(segment.tokens)} (${percentText(segment.percent)})`;
+              }}
             />
           </div>
           <div className="mt-1 flex items-center justify-between gap-2 typography-micro text-muted-foreground">
@@ -549,7 +554,7 @@ const ActivityCard: React.FC<Pick<Props, 'records' | 'events' | 'partialTailCoun
 export const ContextOverviewTab: React.FC<Props> = (props) => {
   const { t } = useI18n();
   const events = React.useMemo(
-    () => mergeContextEvents(props.serverBreakdown?.events, [], props.records),
+    () => mergeContextEvents(props.serverBreakdown?.events, props.records),
     [props.records, props.serverBreakdown?.events],
   );
   return (

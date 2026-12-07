@@ -15,6 +15,7 @@ import {
   type HostDefaultModelSetting,
   type HostPiSettings,
   type ServerWelcome,
+  type SessionContextRequestScope,
   type WireJson,
   type WsChannel,
   type WsMethodName,
@@ -871,7 +872,8 @@ export function createPiHost(options: PiHostOptions): PiHost {
       }
       case 'session.contextRequest': {
         const input = parseParams(schemas.sessionContextRequest, request.params);
-        const scope = { directory: input.directory, sessionId: input.sessionId, ...(input.stepId === undefined ? {} : { stepId: input.stepId }) };
+        const scope: SessionContextRequestScope = { directory: input.directory, sessionId: input.sessionId };
+        if (input.stepId !== undefined) scope.stepId = input.stepId;
         return wireResult(await sessionManager.getContextRequest(scope));
       }
       case 'session.acknowledgeCompletion': {

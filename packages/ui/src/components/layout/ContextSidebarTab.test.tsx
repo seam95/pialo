@@ -3,7 +3,7 @@ import { Window } from 'happy-dom';
 import React, { act } from 'react';
 import type { Root } from 'react-dom/client';
 import { toast } from 'sonner';
-import type { HostPiSettings, SessionContextBreakdown, SessionStats, SubsessionQueuedNotesSnapshot, WsPush } from '@pialo/contracts';
+import type { HostPiSettings, SessionContextBreakdown, SessionContextRequestSnapshot, SessionStats, SubsessionQueuedNotesSnapshot, WsPush } from '@pialo/contracts';
 
 import type { Message, Model, Part, Session, ToolPart } from '@/lib/pi/model';
 import { piClient } from '@/lib/pi/client';
@@ -21,6 +21,8 @@ import { useSessionUIStore } from '@/sync/session-ui-store';
 import { ContextPanelHeaderSlotProvider } from './contextPanelHeaderSlot';
 import { ContextPanelContent } from './ContextSidebarTab';
 import { CompactPopoverForm } from './context-inspector/ContextCompactPopover';
+import { ContextRequestTab } from './context-inspector/ContextRequestTab';
+import { PiWsError } from '@/lib/pi/ws-client';
 
 const DIRECTORY = '/repo/app';
 const SESSION_ID = 'session-1';
@@ -117,6 +119,117 @@ const breakdownOf = (overrides: Partial<SessionContextBreakdown> = {}): SessionC
   cacheWaste: { missedTokens: 2_048, missedCost: 0.02, missCount: 1 },
   trendSteps: [trendStep],
   events: [{ id: 'c1', kind: 'compaction', timestamp: 3_000, entryId: 'c1', tokensBefore: 50_000, tokensAfter: 10_000 }],
+  ...overrides,
+});
+
+const requestOf = (overrides: Partial<SessionContextRequestSnapshot> = {}): SessionContextRequestSnapshot => ({
+  model: 'anthropic/claude-sonnet-4-6',
+  contextWindow: 200_000,
+  selectedStepId: 'current',
+  totalTokens: 60_000,
+  compacted: false,
+  truncated: false,
+  steps: [{
+    id: 'a1',
+    index: 0,
+    turn: 1,
+    role: 'assistant',
+    label: 'Step 1',
+    timestamp: 2_000,
+    windowTokens: 50_000,
+    delta: null,
+    cacheReadTokens: 40_000,
+    cacheWriteTokens: 500,
+    uncachedInputTokens: 9_500,
+    cacheHitPercent: 80,
+    durationMs: 400,
+    flag: 'cache_miss',
+  }],
+  toolSchemas: {
+    bash: {
+      name: 'bash',
+      description: 'Run a command',
+      parameters: { type: 'object', properties: { command: { type: 'string' } } },
+    },
+  },
+  items: [
+    {
+      id: 'prefix:system',
+      category: 'system',
+      kind: 'system_prompt',
+      title: 'System prompt',
+      tokens: 1_000,
+      isNew: false,
+      step: 0,
+      turn: 0,
+      timestamp: 1,
+      meta: {},
+      content: 'Base prompt',
+    },
+    {
+      id: 'user:u1',
+      entryId: 'u1',
+      category: 'user',
+      kind: 'user',
+      title: 'Inspect the repository',
+      tokens: 100,
+      isNew: false,
+      step: 0,
+      turn: 1,
+      timestamp: 1_000,
+      meta: {},
+      content: 'Inspect the repository',
+    },
+    {
+      id: 'assistant:a1',
+      entryId: 'a1',
+      category: 'assistant',
+      kind: 'assistant',
+      title: 'Step 1',
+      tokens: 200,
+      isNew: true,
+      step: 0,
+      turn: 1,
+      timestamp: 2_000,
+      meta: {},
+      content: 'I will run the test',
+      thinking: 'Let me check',
+    },
+    {
+      id: 'tool:t1',
+      entryId: 't1',
+      toolCallId: 't1',
+      category: 'tool_result',
+      kind: 'tool_result',
+      title: 'bash',
+      tokens: 300,
+      isNew: true,
+      step: 0,
+      turn: 1,
+      timestamp: 3_000,
+      meta: {},
+      toolName: 'bash',
+      toolArgs: { command: 'bun test' },
+      toolResult: 'passed',
+    },
+    {
+      id: 'tool:t2',
+      entryId: 't2',
+      toolCallId: 't2',
+      category: 'tool_result',
+      kind: 'tool_result',
+      title: 'edit',
+      tokens: 50,
+      isNew: true,
+      step: 0,
+      turn: 1,
+      timestamp: 3_000,
+      meta: {},
+      toolName: 'edit',
+      toolArgs: { path: 'a.ts' },
+      toolResult: 'edited',
+    },
+  ],
   ...overrides,
 });
 
@@ -221,6 +334,8 @@ let messages: Message[];
 let parts: Map<string, Part[]>;
 let session: Session;
 let observedWidth: number;
+let currentRequest: SessionContextRequestSnapshot;
+let getRequestSpy: { mock: { calls: unknown[][] } };
 
 const createHarness = (): Harness => {
   const dom = new Window({ url: 'http://context-panel.test' });
@@ -245,12 +360,12 @@ const createHarness = (): Harness => {
     cancelAnimationFrame: () => undefined,
     getComputedStyle: dom.getComputedStyle.bind(dom),
     ResizeObserver: class ResizeObserverStub {
-      private readonly callback: ResizeObserverCallback;
-      constructor(callback: ResizeObserverCallback) {
+      private readonly callback: (entries: Array<{ contentRect: { width: number } }>) => void;
+      constructor(callback: (entries: Array<{ contentRect: { width: number } }>) => void) {
         this.callback = callback;
       }
       observe(): void {
-        this.callback([{ contentRect: { width: observedWidth } } as ResizeObserverEntry], this as never);
+        this.callback([{ contentRect: { width: observedWidth } }]);
       }
       unobserve(): void {}
       disconnect(): void {}
@@ -330,6 +445,7 @@ beforeEach(async () => {
   const previousExpanded = useUIStore.getState().workStatusExpandedSections;
   currentBreakdown = breakdownOf();
   currentStats = statsOf();
+  currentRequest = requestOf();
   statsFailure = null;
   messages = [userRecord('u1').info, assistantRecord('a1', { input: 1_000, output: 120, cacheRead: 9_000 }, [
     toolPart('t1', 'bash', { command: 'bun test' }, 'passed'),
@@ -368,17 +484,11 @@ beforeEach(async () => {
   usePiSubagentsStore.setState({ bySession: {}, order: [] });
   spies = [
     spyOn(piClient, 'getSessionContextBreakdown').mockImplementation(async () => currentBreakdown),
-    spyOn(piClient, 'getSessionContextRequest').mockImplementation(async () => ({
-      model: 'anthropic/claude-sonnet-4-6',
-      contextWindow: 200_000,
-      selectedStepId: 'current',
-      totalTokens: 60_000,
-      compacted: false,
-      truncated: false,
-      steps: [],
-      toolSchemas: {},
-      items: [],
-    })),
+    (() => {
+      const spy = spyOn(piClient, 'getSessionContextRequest').mockImplementation(async () => currentRequest);
+      getRequestSpy = spy;
+      return spy;
+    })(),
     spyOn(piClient, 'getStats').mockImplementation(async () => {
       if (statsFailure) throw statsFailure;
       return currentStats ?? statsOf();
@@ -430,9 +540,6 @@ describe('context panel views', () => {
     const trigger = findButton('Compact');
     expect(trigger).toBeDefined();
     await act(async () => trigger?.click());
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
     expect(shortcutRegistry.suspend).toHaveBeenCalled();
 
     await act(async () => harness.root?.unmount());
@@ -553,7 +660,7 @@ describe('context panel views', () => {
 
     const bars = harness.host.querySelectorAll('[data-trend-step]');
     expect(bars.length).toBeGreaterThan(0);
-    await act(async () => (bars[0] as SVGElement).dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    await act(async () => bars[0]?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
     expect(harness.host.textContent).not.toContain('Current context');
 
     await act(async () => clickButton(findButton('Overview')));
@@ -646,5 +753,157 @@ describe('context panel views', () => {
       await Promise.resolve();
     });
     expect(findTextButton('Family')).toBeDefined();
+  });
+});
+
+describe('raw request inspector', () => {
+  const openRequest = async (width = 900): Promise<void> => {
+    observedWidth = width;
+    await render();
+    await act(async () => clickButton(findButton('Raw request')));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+  };
+
+  const settle = async (): Promise<void> => {
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+  };
+
+  test('requests the snapshot only after the view opens and renders the list and detail panes', async () => {
+    await openRequest();
+    expect(getRequestSpy.mock.calls[0]?.[0]).toEqual({ directory: DIRECTORY, sessionId: SESSION_ID });
+    expect(harness.host.querySelectorAll('[data-request-item]')).toHaveLength(5);
+
+    await act(async () => clickButton(harness.host.querySelector('[data-request-item="tool:t1"] button')));
+    expect(findTextButton('Schema')).toBeDefined();
+    await act(async () => clickButton(findTextButton('Schema')));
+    expect(harness.host.textContent).toContain('Run a command');
+
+    await act(async () => clickButton(harness.host.querySelector('[data-request-item="assistant:a1"] button')));
+    expect(findTextButton('Text')).toBeDefined();
+    expect(findTextButton('Thinking')).toBeDefined();
+    await act(async () => clickButton(findTextButton('Thinking')));
+    expect(harness.host.textContent).toContain('Let me check');
+  });
+
+  test('filters by category and new items and sorts by size', async () => {
+    await openRequest();
+    await act(async () => clickButton(findTextButton('Only new')));
+    expect(harness.host.querySelectorAll('[data-request-item]')).toHaveLength(3);
+
+    await act(async () => clickButton(findTextButton('In order')));
+    expect(findTextButton('By size')).toBeDefined();
+    const ids = Array.from(harness.host.querySelectorAll('[data-request-item]')).map((element) => element.getAttribute('data-request-item'));
+    expect(ids).toEqual(['tool:t1', 'assistant:a1', 'tool:t2']);
+
+    await act(async () => clickButton(findTextButton('Only new')));
+    await act(async () => clickButton(findTextButton('User')));
+    const users = Array.from(harness.host.querySelectorAll('[data-request-item]'));
+    expect(users).toHaveLength(1);
+    expect(users[0]?.getAttribute('data-request-item')).toBe('user:u1');
+  });
+
+  test('requests the selected historical step id', async () => {
+    observedWidth = 900;
+    const getRequest = spyOn(piClient, 'getSessionContextRequest').mockImplementation(async () => currentRequest);
+    spies.push(getRequest);
+    const { createRoot } = await import('react-dom/client');
+    harness.root = createRoot(harness.host);
+    await act(async () => {
+      harness.root?.render(
+        <ThemeSystemProvider>
+          <I18nProvider>
+            <ContextRequestTab
+              sessionId={SESSION_ID}
+              directory={DIRECTORY}
+              isWideLayout
+              stepId="a1"
+              pendingFocus={null}
+              onStepChange={() => undefined}
+              onFocusConsumed={() => undefined}
+            />
+          </I18nProvider>
+        </ThemeSystemProvider>,
+      );
+    });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(getRequest.mock.calls[0]?.[0]).toEqual({ directory: DIRECTORY, sessionId: SESSION_ID, stepId: 'a1' });
+  });
+
+  test('jumps from an overview command to the exact tool result', async () => {
+    await render();
+    await act(async () => clickButton(findTextButton('Commands')));
+    const command = harness.host.querySelector('button[aria-label="bun test"]');
+    expect(command).not.toBeNull();
+    await act(async () => clickButton(command));
+    await settle();
+    expect(findTextButton('Overview')).toBeDefined();
+    expect(harness.host.textContent).toContain('tool: bash');
+  });
+
+  test('shows the truncation notice for a truncated snapshot or item', async () => {
+    currentRequest = requestOf({
+      truncated: true,
+      items: requestOf().items.map((item) => (item.id === 'tool:t1' ? { ...item, truncated: true } : item)),
+    });
+    await openRequest();
+    expect(harness.host.textContent).toContain('Truncated to fit the transport limit');
+  });
+
+  test('expands a row inline in a narrow panel and collapses it again', async () => {
+    await openRequest(460);
+    expect(harness.host.querySelectorAll('[data-request-item]')).toHaveLength(5);
+
+    const row = harness.host.querySelector('[data-request-item="tool:t1"] button');
+    await act(async () => clickButton(row));
+    expect(harness.host.querySelector('[data-request-item="tool:t1"]')?.textContent).toContain('tool: bash');
+    await act(async () => clickButton(row));
+    expect(harness.host.querySelector('[data-request-item="tool:t1"]')?.textContent).not.toContain('tool: bash');
+  });
+});
+
+describe('raw request step recovery', () => {
+  test('resets an expired historical step once and keeps the current error', async () => {
+    const onStepChange = spyOn({ change: (_stepId: string) => undefined }, 'change');
+    spies.push(onStepChange);
+    const getRequest = spyOn(piClient, 'getSessionContextRequest').mockRejectedValue(
+      new PiWsError('session.contextRequest', 'Unknown context request step', 'ENTRY_NOT_FOUND'),
+    );
+    spies.push(getRequest);
+    observedWidth = 900;
+    const { createRoot } = await import('react-dom/client');
+    harness.root = createRoot(harness.host);
+    await act(async () => {
+      harness.root?.render(
+        <ThemeSystemProvider>
+          <I18nProvider>
+            <ContextRequestTab
+              sessionId={SESSION_ID}
+              directory={DIRECTORY}
+              isWideLayout
+              stepId="missing-entry"
+              pendingFocus={null}
+              onStepChange={onStepChange}
+              onFocusConsumed={() => undefined}
+            />
+          </I18nProvider>
+        </ThemeSystemProvider>,
+      );
+    });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(onStepChange).toHaveBeenCalled();
+    expect(onStepChange.mock.calls[0]).toEqual(['current']);
+    expect(harness.host.textContent).toContain('Could not read the request');
   });
 });

@@ -13,6 +13,7 @@ function assistantEntry(
   usage: { input: number; cacheRead: number; cacheWrite?: number },
   model = 'gpt-5',
 ): SessionEntry {
+  // SAFETY: the fixture builds the assistant message with the usage fields the scanner reads.
   return {
     type: 'message',
     id,
@@ -39,6 +40,7 @@ function assistantEntry(
 }
 
 function compactionEntry(id: string, timestamp: string): SessionEntry {
+  // SAFETY: the fixture builds the compaction entry fields the scanner resets on.
   return {
     type: 'compaction',
     id,
@@ -51,6 +53,7 @@ function compactionEntry(id: string, timestamp: string): SessionEntry {
 }
 
 function cacheWarmEntry(id: string, timestamp: string, input: number): SessionEntry {
+  // SAFETY: the fixture builds the usage entry fields the scanner refreshes on.
   return {
     type: 'usage',
     id,
@@ -71,6 +74,7 @@ function cacheWarmEntry(id: string, timestamp: string, input: number): SessionEn
 }
 
 function forkEntry(id: string, timestamp: string, customType: string): SessionEntry {
+  // SAFETY: the fixture builds the custom fork boundary the scanner resets on.
   return {
     type: 'custom',
     id,

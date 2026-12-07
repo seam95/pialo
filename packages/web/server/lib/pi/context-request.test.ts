@@ -9,14 +9,14 @@ const cwd = '/repo';
 const start = Date.parse('2026-12-01T10:00:00.000Z');
 const at = (offsetSeconds: number) => new Date(start + offsetSeconds * 1_000).toISOString();
 
-function toolInfo(name: string, description: string, parameters: object = { type: 'object' }): ToolInfo {
+function toolInfo(name: string, description: string, parameters: ToolInfo['parameters'] = { type: 'object' }): ToolInfo {
   return {
     name,
     description,
     parameters,
     exposure: 'direct',
     sourceInfo: { path: `/tools/${name}.ts`, source: 'builtin', scope: 'temporary', origin: 'top-level' },
-  } as ToolInfo;
+  } satisfies ToolInfo;
 }
 
 const bashTool = toolInfo('bash', 'Run a command', { type: 'object', properties: { command: { type: 'string' } } });
@@ -25,26 +25,29 @@ function systemEntry(
   id: string,
   parentId: string | null,
   content: string,
-  extra: Record<string, unknown> = {},
+  extra: { sections?: Record<string, string>; toolsAdded?: ToolInfo[] } = {},
   offset = 0,
 ): SessionEntry {
+  // SAFETY: the fixture builds a system message with the sections and tool declarations the projector reads.
   return {
     type: 'message',
     id,
     parentId,
     timestamp: at(offset),
     message: { role: 'system', content, timestamp: start + offset * 1_000, ...extra },
+  // SAFETY: the fixture supplies the entry fields the projector reads.
   } as SessionEntry;
 }
 
 function userEntry(id: string, parentId: string | null, text: string, offset = 0): SessionEntry {
+  // SAFETY: the fixture builds a user message with the role, content and timestamp the projector reads.
   return {
     type: 'message',
     id,
     parentId,
     timestamp: at(offset),
     message: { role: 'user', content: text, timestamp: start + offset * 1_000 },
-  } as SessionEntry;
+  } satisfies SessionEntry;
 }
 
 function assistantEntry(
@@ -54,6 +57,7 @@ function assistantEntry(
   options: { input?: number; cacheRead?: number; output?: number; stopReason?: string; offset?: number } = {},
 ): SessionEntry {
   const offset = options.offset ?? 0;
+  // SAFETY: the fixture builds an assistant message with the fields the projector reads.
   return {
     type: 'message',
     id,
@@ -87,6 +91,7 @@ function toolResultEntry(
   text: string,
   offset = 0,
 ): SessionEntry {
+  // SAFETY: the fixture builds a tool result with the fields the projector pairs with its call.
   return {
     type: 'message',
     id,
@@ -100,7 +105,7 @@ function toolResultEntry(
       isError: false,
       timestamp: start + offset * 1_000,
     },
-  } as SessionEntry;
+  } satisfies SessionEntry;
 }
 
 function makeSession(
@@ -159,7 +164,7 @@ describe('buildSessionContextRequest', () => {
     });
     const assistantItems = snapshot.items.filter((item) => item.kind === 'assistant');
     expect(assistantItems.map((item) => item.isNew)).toEqual([false, true]);
-    expect(assistantItems[1]?.title).toBe(`Step ${snapshot.steps[snapshot.steps.length - 1]!.index + 1}`);
+    expect(assistantItems[1]?.title).toBe(`Step ${(snapshot.steps[snapshot.steps.length - 1]?.index ?? 0) + 1}`);
     expect(snapshot.items.find((item) => item.kind === 'instruction_files')?.content).toContain('/repo/AGENTS.md');
   });
 
@@ -192,51 +197,57 @@ describe('buildSessionContextRequest', () => {
       content: 'Compacted prefix',
       timestamp: start,
     };
+    // SAFETY: the fixture supplies the compaction fields the projector reads.
+    const compactionEntry = {
+      type: 'compaction',
+      id: 'c1',
+      parentId: 'a1',
+      timestamp: at(4),
+      summary: 'Compacted summary text',
+      firstKeptEntryId: 'u1',
+      tokensBefore: 50_000,
+      systemMessage: compactionSystem,
+    } as SessionEntry;
+    // SAFETY: the fixture supplies the bash execution fields the projector filters on.
+    const excludedBashEntry = {
+      type: 'message',
+      id: 'b1',
+      parentId: 'c1',
+      timestamp: at(5),
+      message: {
+        role: 'bashExecution',
+        command: 'echo hidden',
+        output: 'hidden',
+        exitCode: 0,
+        cancelled: false,
+        truncated: false,
+        excludeFromContext: true,
+        timestamp: start + 5_000,
+      },
+    } as SessionEntry;
+    // SAFETY: the fixture supplies the bash execution fields the projector reads.
+    const includedBashEntry = {
+      type: 'message',
+      id: 'b2',
+      parentId: 'b1',
+      timestamp: at(6),
+      message: {
+        role: 'bashExecution',
+        command: 'echo shown',
+        output: 'shown',
+        exitCode: 0,
+        cancelled: false,
+        truncated: false,
+        timestamp: start + 6_000,
+      },
+    } as SessionEntry;
     const branch: SessionEntry[] = [
       systemEntry('s1', null, 'Original prefix', {}, 1),
       userEntry('u1', 's1', 'Old question', 2),
       assistantEntry('a1', 'u1', [{ type: 'text', text: 'Old answer' }], { offset: 3 }),
-      {
-        type: 'compaction',
-        id: 'c1',
-        parentId: 'a1',
-        timestamp: at(4),
-        summary: 'Compacted summary text',
-        firstKeptEntryId: 'u1',
-        tokensBefore: 50_000,
-        systemMessage: compactionSystem,
-      } as SessionEntry,
-      {
-        type: 'message',
-        id: 'b1',
-        parentId: 'c1',
-        timestamp: at(5),
-        message: {
-          role: 'bashExecution',
-          command: 'echo hidden',
-          output: 'hidden',
-          exitCode: 0,
-          cancelled: false,
-          truncated: false,
-          excludeFromContext: true,
-          timestamp: start + 5_000,
-        },
-      } as SessionEntry,
-      {
-        type: 'message',
-        id: 'b2',
-        parentId: 'b1',
-        timestamp: at(6),
-        message: {
-          role: 'bashExecution',
-          command: 'echo shown',
-          output: 'shown',
-          exitCode: 0,
-          cancelled: false,
-          truncated: false,
-          timestamp: start + 6_000,
-        },
-      } as SessionEntry,
+      compactionEntry,
+      excludedBashEntry,
+      includedBashEntry,
     ];
     const snapshot = buildSessionContextRequest(makeSession(branch), cwd, images);
 
@@ -255,52 +266,56 @@ describe('buildSessionContextRequest', () => {
   });
 
   test('projects image references and strips non-model fields from raw entries', () => {
+    // SAFETY: the fixture supplies the user message with the image block the projector rewrites.
+    const imageEntry = {
+      type: 'message',
+      id: 'u1',
+      parentId: 's1',
+      timestamp: at(2),
+      message: {
+        role: 'user',
+        content: [
+          { type: 'image', data: 'aGVsbG8=', mimeType: 'image/png' },
+          { type: 'text', text: 'Look at this' },
+        ],
+        timestamp: start + 2_000,
+      },
+    } as SessionEntry;
+    // SAFETY: the fixture supplies the assistant message with the non-model fields the projector strips.
+    const assistantWithExtras = {
+      type: 'message',
+      id: 'a1',
+      parentId: 'u1',
+      timestamp: at(3),
+      message: {
+        role: 'assistant',
+        content: [
+          { type: 'thinking', thinking: 'Let me look', thinkingSignature: 'opaque-signature' },
+          { type: 'text', text: 'I see it' },
+          { type: 'toolCall', id: 'call-1', name: 'bash', arguments: {}, thoughtSignature: 'opaque-call' },
+        ],
+        api: 'anthropic-messages',
+        provider: 'anthropic',
+        model: 'claude-sonnet-4-6',
+        usage: {
+          input: 1_000,
+          output: 20,
+          cacheRead: 0,
+          cacheWrite: 0,
+          totalTokens: 1_020,
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+        },
+        stopReason: 'toolUse',
+        nestedCalls: { call: { structuredContent: { hidden: true } } },
+        structuredContent: { hidden: true },
+        details: { hidden: true },
+        timestamp: start + 3_000,
+      },
+    } as SessionEntry;
     const branch = [
       systemEntry('s1', null, 'Base prompt', {}, 1),
-      {
-        type: 'message',
-        id: 'u1',
-        parentId: 's1',
-        timestamp: at(2),
-        message: {
-          role: 'user',
-          content: [
-            { type: 'image', data: 'aGVsbG8=', mimeType: 'image/png' },
-            { type: 'text', text: 'Look at this' },
-          ],
-          timestamp: start + 2_000,
-        },
-      } as SessionEntry,
-      {
-        type: 'message',
-        id: 'a1',
-        parentId: 'u1',
-        timestamp: at(3),
-        message: {
-          role: 'assistant',
-          content: [
-            { type: 'thinking', thinking: 'Let me look', thinkingSignature: 'opaque-signature' },
-            { type: 'text', text: 'I see it' },
-            { type: 'toolCall', id: 'call-1', name: 'bash', arguments: {}, thoughtSignature: 'opaque-call' },
-          ],
-          api: 'anthropic-messages',
-          provider: 'anthropic',
-          model: 'claude-sonnet-4-6',
-          usage: {
-            input: 1_000,
-            output: 20,
-            cacheRead: 0,
-            cacheWrite: 0,
-            totalTokens: 1_020,
-            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-          },
-          stopReason: 'toolUse',
-          nestedCalls: { call: { structuredContent: { hidden: true } } },
-          structuredContent: { hidden: true },
-          details: { hidden: true },
-          timestamp: start + 3_000,
-        },
-      } as SessionEntry,
+      imageEntry,
+      assistantWithExtras,
     ];
     const snapshot = buildSessionContextRequest(makeSession(branch), cwd, images);
     const raw = JSON.stringify(snapshot.items.map((item) => item.raw));

@@ -5,8 +5,6 @@ import type { AssistantMessage, Part, ToolInput } from '@/lib/pi/model';
 import {
   aggregateCommandActivity,
   aggregateFileActivity,
-  buildBrowserEntries,
-  buildEvolutionSteps,
   computeSessionTelemetrySummary,
   mergeContextEvents,
   readAssistantUsage,
@@ -82,20 +80,6 @@ const failedToolPart = (id: string, tool: string, input: ToolInput, error: strin
   state: { status: 'error', input, error, time: { start: 10, end } },
 });
 
-const compactionRecord = (id: string): SessionMessageRecord => ({
-  info: {
-    ...baseMessage,
-    id,
-    role: 'compaction',
-    time: { created: 2_000 },
-    status: 'completed',
-    reason: 'auto',
-    summary: 'Trimmed the early turns',
-    tokens: { input: 100, output: 20, total: 120 },
-  },
-  parts: [],
-});
-
 describe('context inspector model', () => {
   test('reads the request input as input plus both cache sides and deltas adjacent steps', () => {
     const records = [
@@ -109,56 +93,6 @@ describe('context inspector model', () => {
     const failed = assistantRecord('a3', { input: 500, output: 20 });
     failed.info.finish = 'error';
     expect(readAssistantUsage(failed.info)).toBeNull();
-
-    const steps = buildEvolutionSteps(records);
-    expect(steps.map((step) => step.windowTokens)).toEqual([1_050, 1_200]);
-    expect(steps[0].delta).toBeNull();
-    expect(steps[1].delta).toBe(150);
-  });
-
-  test('folds repeated tools inside one assistant message and estimates messages without usage', () => {
-    const records = [
-      assistantRecord('a1', { input: 10, output: 10 }, [
-        completedToolPart('t1', 'edit', { path: '/repo/a.ts' }),
-        completedToolPart('t2', 'edit', { path: '/repo/b.ts' }),
-        completedToolPart('t3', 'read', { path: '/repo/a.ts' }),
-      ]),
-      {
-        info: {
-          ...baseMessage,
-          id: 'a2',
-          role: 'assistant',
-          time: { created: 3_000 },
-          agent: 'build',
-          providerID: 'anthropic',
-          modelID: 'claude-sonnet-4-6',
-        },
-        parts: [{
-          id: 'a2:text',
-          sessionID: 'session',
-          messageID: 'a2',
-          type: 'text',
-          text: 'x'.repeat(400),
-        }],
-      } satisfies SessionMessageRecord,
-    ];
-    const entries = buildBrowserEntries(records);
-    expect(entries[0].label).toBe('edit (2) + read');
-    expect(entries[1].hasUsage).toBe(false);
-    expect(entries[1].estimatedTokens).toBe(100);
-  });
-
-  test('draws a negative recovery bar for a compaction step', () => {
-    const records = [
-      assistantRecord('a1', { input: 5_000, output: 100 }),
-      compactionRecord('c1'),
-      assistantRecord('a2', { input: 2_000, output: 80 }),
-    ];
-    const steps = buildEvolutionSteps(records);
-    const compaction = steps.find((step) => step.role === 'compaction');
-    expect(compaction?.flag).toBe('compaction');
-    expect(compaction?.delta).toBe(-3_000);
-    expect(steps[2].delta).toBeNull();
   });
 
   test('ranks files by estimated context weight and sums edit lines', () => {
@@ -227,19 +161,16 @@ describe('context inspector model', () => {
     expect(activity.programCounts[0]).toEqual({ program: 'npm', count: 2 });
   });
 
-  test('merges server events with skill loads and spikes, newest first', () => {
+  test('merges server events with skill loads, newest first', () => {
     const records = [
       userRecord('u1', 'Start', [{ id: 'skill-1', name: 'review' }]),
       assistantRecord('a1', { input: 1_000, output: 10 }),
-      assistantRecord('a2', { input: 4_000, output: 10 }, [], 4_000),
     ];
-    const steps = buildEvolutionSteps(records);
     const events = mergeContextEvents(
       [{ id: 'server-1', kind: 'compaction', timestamp: 5_000, tokensBefore: 9_000 }],
-      steps,
       records,
     );
-    expect(events.map((event) => event.kind)).toEqual(['compaction', 'spike', 'skill_load']);
+    expect(events.map((event) => event.kind)).toEqual(['compaction', 'skill_load']);
     expect(events.find((event) => event.kind === 'skill_load')?.label).toBe('review');
   });
 

@@ -24,7 +24,17 @@ const CHART_PADDING_TOP = 8;
 const CHART_PADDING_BOTTOM = 16;
 const AXIS_FONT_SIZE = 12;
 
-type Segment = { key: string; value: number; color: string };
+const segmentLabelKey = {
+  prefix: 'contextInspector.overview.trend.prefix',
+  assistant: 'contextInspector.overview.trend.assistant',
+  tool: 'contextInspector.overview.trend.tool',
+  cacheRead: 'contextInspector.overview.trend.cacheRead',
+  cacheWrite: 'contextInspector.overview.trend.cacheWrite',
+  uncached: 'contextInspector.overview.trend.uncached',
+  duration: 'contextInspector.overview.trend.duration',
+} satisfies Record<string, I18nKey>;
+
+type Segment = { key: keyof typeof segmentLabelKey; value: number; color: string };
 
 const stackSegments = (step: TrendStepPoint): Segment[] => [
   { key: 'prefix', value: step.prefixTokens ?? 0, color: 'var(--muted-foreground)' },
@@ -48,15 +58,7 @@ const segmentsFor = (step: TrendStepPoint, mode: TrendMode): Segment[] => {
   return stackSegments(step);
 };
 
-const segmentLabelKey: Record<string, I18nKey> = {
-  prefix: 'contextInspector.overview.trend.prefix',
-  assistant: 'contextInspector.overview.trend.assistant',
-  tool: 'contextInspector.overview.trend.tool',
-  cacheRead: 'contextInspector.overview.trend.cacheRead',
-  cacheWrite: 'contextInspector.overview.trend.cacheWrite',
-  uncached: 'contextInspector.overview.trend.uncached',
-  duration: 'contextInspector.overview.trend.duration',
-};
+
 
 export const ContextTrendChart: React.FC<Props> = ({
   steps,
@@ -215,7 +217,7 @@ export const ContextTrendChart: React.FC<Props> = ({
             <div key={segment.key} className="flex items-center justify-between gap-3 typography-micro text-muted-foreground">
               <span className="inline-flex items-center gap-1">
                 <span className="size-1.5 rounded-full" style={{ backgroundColor: segment.color }} />
-                {t(segmentLabelKey[segment.key] ?? 'contextInspector.overview.trend.composition')}
+                {t(segmentLabelKey[segment.key])}
               </span>
               <span className="tabular-nums">
                 {mode === 'latency' ? formatTelemetryDuration(segment.value) : formatContextTokens(segment.value)}

@@ -641,6 +641,7 @@ describe('computeSessionContextBreakdown', () => {
         getSkills: () => ({ skills: [], diagnostics: [] }),
       },
       sessionManager: {
+        // SAFETY: the fixture branch contains only entries the breakdown scanner reads.
         getBranch: () => branch as never,
         buildSessionProjection: () => ({
           entries: [],
@@ -707,6 +708,7 @@ describe('computeSessionContextBreakdown', () => {
         getSkills: () => ({ skills: [], diagnostics: [] }),
       },
       sessionManager: {
+        // SAFETY: the fixture branch contains only entries the breakdown scanner reads.
         getBranch: () => branch as never,
         buildSessionProjection: () => ({
           entries: [],

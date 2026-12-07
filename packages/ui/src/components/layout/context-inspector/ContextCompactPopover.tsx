@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useI18n } from '@/lib/i18n';
-import { shortcutRegistry } from '@/lib/shortcuts';
+import { useShortcutSuspension } from '@/hooks/useShortcutSuspension';
 import { cn } from '@/lib/utils';
 
 export type CompactPopoverFormProps = {
@@ -74,11 +74,7 @@ export const ContextCompactPopover: React.FC<Props> = ({
 }) => {
   const { t } = useI18n();
   const [open, setOpen] = React.useState(false);
-
-  React.useEffect(() => {
-    if (!open) return undefined;
-    return shortcutRegistry.suspend();
-  }, [open]);
+  useShortcutSuspension(open);
 
   const label = compacting ? t('contextInspector.action.compacting') : t('contextInspector.action.compact');
 

@@ -390,11 +390,7 @@ function extractBranchEvents(
   return kept.map((item) => item.event);
 }
 
-function conversationSplit(
-  assistantTokens: number,
-  toolResultTokens: number,
-  available: number,
-): { assistant: number; toolResult: number } {
+function conversationSplit(assistantTokens: number, toolResultTokens: number, available: number) {
   const total = assistantTokens + toolResultTokens;
   if (total <= 0 || available <= 0) return { assistant: 0, toolResult: 0 };
   const assistant = Math.round((assistantTokens / total) * available);
@@ -467,7 +463,7 @@ function buildTrendSteps(
     const spike = delta !== null
       && delta > Math.max(SPIKE_MIN_TOKENS, contextWindow * SPIKE_WINDOW_RATIO);
     const cost = Number.isFinite(usage.cost?.total) ? usage.cost.total : null;
-    const durationMs = typeof message.durationMs === 'number' && Number.isFinite(message.durationMs)
+    const durationMs = message.durationMs !== undefined && Number.isFinite(message.durationMs)
       ? Math.max(0, message.durationMs)
       : null;
     const step: ContextBreakdownTrendStep = {

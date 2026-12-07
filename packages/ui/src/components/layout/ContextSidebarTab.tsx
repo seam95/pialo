@@ -17,7 +17,7 @@ import { useSessionUIStore } from '@/sync/session-ui-store';
 import { compactSession } from '@/sync/session-actions';
 import { useSessions, useSessionMessageRecords } from '@/sync/sync-context';
 import type { State } from '@/sync/types';
-import type { Part } from '@/lib/pi/model';
+import type { AssistantMessage, Part } from '@/lib/pi/model';
 import { getDirectoryForFilePath } from '@/lib/path-utils';
 import { ContextPanelHeaderToolbar } from './contextPanelHeaderSlot';
 import { useInContextPanelHeader } from './contextPanelHeaderSlotContext';
@@ -33,6 +33,7 @@ import { normalizePath } from '@/lib/pathNormalization';
 import { useOpenChildSession } from '@/components/chat/work-status/useOpenChildSession';
 import { usePiSubagents } from '@/hooks/usePiSubagents';
 import { useSubsessionQueuedNotes } from '@/hooks/useSubsessionQueuedNotes';
+import { useElementWidth } from '@/hooks/useElementWidth';
 import { openPiSubagentTab } from '@/components/chat/subagents/panel';
 
 type ContextPanelView = 'overview' | 'request';
@@ -113,18 +114,16 @@ const resolveProviderAndModel = (
   return {
     providerName: provider?.name || providerID || '-',
     modelName: model?.name || modelID || '-',
-    contextLimit: typeof model?.limit?.context === 'number' ? model.limit.context : null,
+    contextLimit: model?.limit?.context ?? null,
   };
 };
 
 const latestAssistantUsageTokens = (records: readonly SessionMessage[]): number | null => {
   for (let index = records.length - 1; index >= 0; index -= 1) {
-    const info = records[index]?.info as {
-      role?: string;
-      tokens?: { input?: number; cacheRead?: number; cacheWrite?: number; cache?: { read?: number; write?: number } };
-    };
+    const info = records[index]?.info;
     if (info?.role !== 'assistant') continue;
-    const tokens = info.tokens;
+    // SAFETY: role 'assistant' selects the assistant message shape, whose tokens field is optional.
+    const tokens = (info as AssistantMessage).tokens;
     if (!tokens) continue;
     const input = tokens.input ?? 0;
     const cacheRead = tokens.cacheRead ?? tokens.cache?.read ?? 0;
@@ -142,13 +141,15 @@ const isBusySelector = (sessionId: string | null) => (state: State): boolean => 
 };
 
 const hasRunningCompaction = (records: readonly SessionMessage[]): boolean => (
-  records.some((record) => record.info.role === 'compaction' && (record.info as { status?: string }).status === 'running')
+  records.some((record) => (
+    record.info.role === 'compaction' && 'status' in record.info && record.info.status === 'running'
+  ))
 );
 
 const hasCompletedCompaction = (records: readonly SessionMessage[]): boolean => {
   for (let index = records.length - 1; index >= 0; index -= 1) {
-    const info = records[index]?.info as { role?: string; status?: string };
-    if (info?.role === 'compaction' && info.status === 'completed') return true;
+    const info = records[index]?.info;
+    if (info?.role === 'compaction' && 'status' in info && info.status === 'completed') return true;
     if (info?.role === 'assistant') return false;
   }
   return false;
@@ -295,14 +296,11 @@ export const ContextPanelContent: React.FC = () => {
   const [stepState, setStepState] = React.useState<{ scope: string; stepId: string }>({ scope: '', stepId: 'current' });
   const [focusState, setFocusState] = React.useState<{ scope: string; target: RequestInspectTarget | null }>({ scope: '', target: null });
   const [compactingScope, setCompactingScope] = React.useState<string | null>(null);
-  const [contentWidth, setContentWidth] = React.useState(0);
 
   const view = viewState.scope === scopeKey ? viewState.view : 'overview';
   const stepId = stepState.scope === scopeKey ? stepState.stepId : 'current';
   const pendingFocus = focusState.scope === scopeKey ? focusState.target : null;
   const compacting = compactingScope === scopeKey;
-  const isWideLayout = contentWidth >= 720;
-  const iconOnlyCompact = contentWidth > 0 && contentWidth < 320;
 
   const setView = React.useCallback((next: ContextPanelView) => {
     setViewState({ scope: scopeKey, view: next });
@@ -315,21 +313,9 @@ export const ContextPanelContent: React.FC = () => {
   }, [scopeKey]);
 
   const sectionRef = React.useRef<HTMLDivElement>(null);
-  React.useEffect(() => {
-    const element = sectionRef.current;
-    if (!element || typeof ResizeObserver === 'undefined') return undefined;
-    const observer = new ResizeObserver((entries) => {
-      const width = entries[0]?.contentRect.width ?? 0;
-      setContentWidth(width);
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [sessionId]);
-
-  React.useEffect(() => {
-    setStepId('current');
-    setPendingFocus(null);
-  }, [setPendingFocus, setStepId, scopeKey]);
+  const contentWidth = useElementWidth(sectionRef);
+  const isWideLayout = contentWidth >= 720;
+  const iconOnlyCompact = contentWidth > 0 && contentWidth < 320;
 
   const subagentRows = useSubagentRows(sessionId, directory);
   const piSubagents = usePiSubagents(sessionId);
@@ -350,7 +336,7 @@ export const ContextPanelContent: React.FC = () => {
   const handleCompact = React.useCallback((instructions?: string) => {
     if (!sessionId || compactDisabled) return;
     setCompactingScope(scopeKey);
-    void compactSession(sessionId, null, directory, instructions).catch((error: unknown) => {
+    void compactSession(sessionId, null, directory, instructions).catch((error) => {
       const reason = error instanceof Error ? error.message : String(error);
       toast.error(t('contextInspector.compact.error.failed', { reason }));
     }).finally(() => {
@@ -360,7 +346,7 @@ export const ContextPanelContent: React.FC = () => {
 
   const title = session?.title || t('contextSidebar.session.untitled');
   const providerModel = resolveProviderAndModel(
-    providers as ProviderLike[],
+    providers,
     session?.model?.providerID ?? '',
     session?.model?.id ?? '',
   );

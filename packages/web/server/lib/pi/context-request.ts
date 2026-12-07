@@ -6,6 +6,7 @@ import {
   type ToolInfo,
 } from '@earendil-works/pi-coding-agent';
 import {
+  contentText,
   getCurrentSystemMessage,
   getCurrentTools,
   getDeclaredTools,
@@ -18,7 +19,6 @@ import type {
   ContextRequestItemCategory,
   ContextRequestItemKind,
   ContextRequestStepRef,
-  ContextRequestToolSchema,
   SessionContextRequestSnapshot,
   WireJson,
 } from '@pialo/contracts';
@@ -31,6 +31,7 @@ import {
   WIRE_FRAME_BUDGET_BYTES,
   WIRE_RPC_ENVELOPE_SLACK_BYTES,
   fitJsonToBudget,
+  isWireRecord,
   limitJsonStrings,
   truncateUtf8Text,
   utf8Bytes,
@@ -215,7 +216,7 @@ function buildRequestSteps(
         cacheWriteTokens,
         uncachedInputTokens,
         cacheHitPercent: windowTokens > 0 ? (cacheReadTokens / windowTokens) * 100 : null,
-        durationMs: typeof entry.message.durationMs === 'number' && Number.isFinite(entry.message.durationMs)
+        durationMs: entry.message.durationMs !== undefined && Number.isFinite(entry.message.durationMs)
           ? Math.max(0, entry.message.durationMs)
           : null,
         flag: miss !== undefined ? 'cache_miss' : spike ? 'spike' : null,
@@ -263,32 +264,32 @@ function mergeRuntimeTools(
   return [...merged.values()];
 }
 
-function staticToolSchemas(
-  tools: readonly Pick<Tool, 'name' | 'description' | 'parameters'>[],
-): Record<string, ContextRequestToolSchema> {
-  const schemas: Record<string, ContextRequestToolSchema> = {};
-  for (const tool of tools) {
-    schemas[tool.name] = {
+function staticToolSchemas(tools: readonly Pick<Tool, 'name' | 'description' | 'parameters'>[]) {
+  return Object.fromEntries(tools.map((tool) => [
+    tool.name,
+    {
       name: tool.name,
       description: tool.description,
-      parameters: jsonSafe(tool.parameters) as WireJson,
-    };
-  }
-  return schemas;
+      parameters: jsonSafe(tool.parameters),
+    },
+  ]));
 }
 
-function jsonSafe(value: unknown): WireJson {
+type ToolParameters = Tool['parameters'];
+
+function jsonSafe(value: ToolParameters | undefined): WireJson {
   if (value === undefined) return {};
   try {
     const serialized = JSON.stringify(value);
     if (serialized === undefined) return {};
+    // SAFETY: JSON round-trip produces only plain JSON values, which is exactly what WireJson models.
     return JSON.parse(serialized) as WireJson;
   } catch {
     return {};
   }
 }
 
-function boundedString(value: string): { text: string; truncated: boolean } {
+function boundedString(value: string) {
   if (utf8Bytes(value) <= ITEM_STRING_LIMIT) return { text: value, truncated: false };
   return { text: truncateUtf8Text(value, ITEM_STRING_LIMIT), truncated: true };
 }
@@ -299,43 +300,27 @@ function titleOf(text: string, fallback: string): string {
   return single.length > TITLE_LIMIT ? `${single.slice(0, TITLE_LIMIT - 1)}…` : single;
 }
 
-function dropOpaqueSignatures<Value>(value: Value): Value {
-  if (Array.isArray(value)) {
-    return value.map((item) => dropOpaqueSignatures(item)) as Value;
-  }
-  if (value !== null && typeof value === 'object') {
-    const copy: Record<string, unknown> = {};
-    for (const [key, item] of Object.entries(value)) {
-      if (
-        key === 'thinkingSignature'
-        || key === 'thoughtSignature'
-        || key === 'structuredContent'
-        || key === 'nestedCalls'
-        || key === 'details'
-      ) continue;
-      copy[key] = dropOpaqueSignatures(item);
-    }
-    return copy as Value;
-  }
-  return value;
+const OPAQUE_MESSAGE_KEYS: ReadonlySet<string> = new Set([
+  'thinkingSignature',
+  'thoughtSignature',
+  'structuredContent',
+  'nestedCalls',
+  'details',
+]);
+
+function dropOpaqueSignatures(value: WireJson): WireJson {
+  if (Array.isArray(value)) return value.map((item) => dropOpaqueSignatures(item));
+  if (!isWireRecord(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => !OPAQUE_MESSAGE_KEYS.has(key))
+      .map(([key, item]) => [key, dropOpaqueSignatures(item)]),
+  );
 }
 
 function projectRawMessage(message: AgentMessage, sessionId: string, images: ImageStore): WireJson {
   const projected = images.project(message, sessionId);
-  return jsonSafe(dropOpaqueSignatures(stripStructuredContentFromMessage(projected)));
-}
-
-function textContentOf(content: unknown): string {
-  if (typeof content === 'string') return content;
-  if (!Array.isArray(content)) return '';
-  const parts: string[] = [];
-  for (const block of content) {
-    if (block !== null && typeof block === 'object' && 'type' in block && block.type === 'text' && 'text' in block) {
-      const text = (block as { text: unknown }).text;
-      if (typeof text === 'string') parts.push(text);
-    }
-  }
-  return parts.join('\n');
+  return dropOpaqueSignatures(jsonSafe(stripStructuredContentFromMessage(projected)));
 }
 
 interface ItemDraft {
@@ -529,39 +514,31 @@ function conversationItems(
     const isNew = !previousIds.has(source.id);
 
     if (source.type === 'compaction') {
-      const summary = projected.messages.find((message) => message.role === 'user' && 'kind' in message && message.kind === 'compactionSummary')
-        ?? projected.messages.find((message) => message.role === 'user');
-      const text = summary !== undefined
-        ? textContentOf((summary as { content?: unknown }).content)
-        : source.summary;
       items.push(toItem({
         id: `compaction:${source.id}`,
         category: 'system',
         kind: 'compaction_summary',
         title: 'Compaction summary',
-        content: text,
-        tokens: estimateTextTokens(text),
+        content: source.summary,
+        tokens: estimateTextTokens(source.summary),
         isNew,
         timestamp,
         step,
         turn: 0,
         entryId: source.id,
         flag: 'compaction',
-      }, session.sessionId, images, summary));
+      }, session.sessionId, images));
       continue;
     }
 
     if (source.type === 'branch_summary') {
-      const text = projected.messages
-        .map((message) => textContentOf((message as { content?: unknown }).content))
-        .join('\n');
       items.push(toItem({
         id: `branch:${source.id}`,
         category: 'system',
         kind: 'branch_summary',
         title: 'Branch summary',
-        content: text.length > 0 ? text : source.summary,
-        tokens: estimateTextTokens(text.length > 0 ? text : source.summary),
+        content: source.summary,
+        tokens: estimateTextTokens(source.summary),
         isNew,
         timestamp,
         step,
@@ -581,7 +558,7 @@ function conversationItems(
       };
 
       if (message.role === 'user') {
-        const text = textContentOf(message.content);
+        const text = contentText(message.content);
         items.push(toItem({
           ...base,
           id: `user:${source.id}`,
@@ -616,7 +593,7 @@ function conversationItems(
           isNew,
         };
         if (thinking.length > 0) draft.thinking = thinking;
-        if (typeof message.durationMs === 'number' && Number.isFinite(message.durationMs)) {
+        if (message.durationMs !== undefined && Number.isFinite(message.durationMs)) {
           draft.durationMs = Math.max(0, message.durationMs);
         }
         if (miss !== undefined) draft.flag = 'cache_miss';
@@ -625,7 +602,7 @@ function conversationItems(
       }
 
       if (message.role === 'toolResult') {
-        const text = textContentOf(message.content);
+        const text = contentText(message.content);
         const call = toolCalls.get(message.toolCallId);
         items.push(toItem({
           ...base,
@@ -661,7 +638,7 @@ function conversationItems(
       }
 
       if (message.role === 'custom') {
-        const text = textContentOf(message.content);
+        const text = contentText(message.content);
         items.push(toItem({
           ...base,
           id: `custom:${source.id}`,
@@ -759,9 +736,11 @@ export function buildSessionContextRequest(
   const previousProjection = buildSessionProjection(branch, target.previousLeafId);
   const previousIds = new Set(previousProjection.entries.map((entry) => entry.sourceEntry.id));
 
-  const systemMessage = getCurrentSystemMessage(projection.messages as never);
-  const declaredTools = getDeclaredTools(projection.messages as never);
-  const currentTools = getCurrentTools(projection.messages as never);
+  // SAFETY: AgentMessage includes transcript-only roles; Pi's transcript helpers accept the same array and ignore them.
+  const transcriptMessages = projection.messages as never;
+  const systemMessage = getCurrentSystemMessage(transcriptMessages);
+  const declaredTools = getDeclaredTools(transcriptMessages);
+  const currentTools = getCurrentTools(transcriptMessages);
   const tools = requestedStepId === 'current'
     ? mergeRuntimeTools(declaredTools.length > 0 ? declaredTools : currentTools, session.getAllTools())
     : (declaredTools.length > 0 ? declaredTools : currentTools);

@@ -27,7 +27,9 @@ Entry point: `src/index.ts`, re-exporting seven runtime-agnostic modules:
 
 `session.todosGet` 是工作状态面板使用的只读方法，按 `SessionTodoScope`（宿主为会话解析的目录加会话 ID）返回一个会话的 Todo 列表。列表由模型调用的 `TodoWrite` 工具整份替换，全部条目完成时清空为 `[]`。服务端每次改变列表后在 `session.todosChanged` 上推送 `SessionTodosChangedPush`，客户端按修订号丢弃较旧的快照；重连后的权威读取可以覆盖更高的本地修订号。
 
-`session.contextBreakdown` 是工作状态面板和 Context 侧边栏共用的只读方法，按 `SessionContextBreakdownScope` 返回当前分支的上下文窗口拆解与各明细列表。已产生过有效模型回复的分支，以实测上下文总量为准并用静态区块差值推算 `messages`；刚压缩后尚未有新回复的分支标记 `compacted: true`、`measured: false` 并保留静态区块占比。
+`session.contextBreakdown` 是工作状态面板和 Context 侧边栏共用的只读方法，按 `SessionContextBreakdownScope` 返回当前分支的上下文窗口拆解与各明细列表。已产生过有效模型回复的分支，以实测上下文总量为准并用静态区块差值推算 `messages`；刚压缩后尚未有新回复的分支标记 `compacted: true`、`measured: false` 并保留静态区块占比。`systemPromptSections`、`systemTools`、`cacheWaste` 与 `trendSteps` 是后加的可选字段，旧宿主不返回时客户端按未采集处理。
+
+`session.contextRequest` 按 `SessionContextRequestScope` 返回某个步骤实际发给模型的请求快照：`stepId` 省略或为 `"current"` 表示下一次请求，历史助手步骤投影其父条目，历史压缩步骤投影压缩条目本身。分支上不存在的 `stepId` 返回 `ENTRY_NOT_FOUND`，客户端据此回到 `"current"`。快照里的工具 Schema 统一放在 `toolSchemas` 字典，条目只带 `toolName`，同一工具在多个步骤出现时不重复传输。契约字段全部向后兼容：新增错误码只扩展 `WS_ERROR_CODES`，已有方法的结果结构只增加可选字段。
 
 `messageBreakdown` 只在未压缩且 `messages` 大于零时出现，四项之和严格等于 `messages` 分类的 token 数；`topTools` 最多 5 项，按估算消耗降序。`events` 取当前分支最近 30 条压缩、分支总结和模型切换记录，摘要截断到 160 字符，时间戳是 `Date.parse` 后的毫秒数（无法解析时为 `0`），会话初始化时的首条 `model_change` 不产生事件。
 
