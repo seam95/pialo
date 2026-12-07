@@ -58,8 +58,8 @@
 - **段里只描述契约，不描述实现。** 提示词写会话目录、body-only fragment、主题变量、离线约束、校验命令和 `pialo-visualize` 围栏格式；壳运行时类名（`[data-tooltip]`、`.nav[role="tablist"]`、`.viz-carousel`、`[data-lucide]`）是前端壳的公开契约，改壳时同步改这段文本。
 - **关闭时清理，而不是只在开启时覆盖。** 关闭回合会 `delete sections[VISUALIZE_SECTION]` 并从 `systemPromptOptions.skills` 过滤 `visualize`，避免上一回合的段或技能索引残留。
 - **`turn_end` 用 `messageEntryId`，不用叶节点。** 快照的键必须是助手消息的持久化 entry id；该 id 由 Pi 的边界事件给出，宿主推送的 `turn_end.entryId` 用同一来源。
-- **状态回灌只读活跃分支。** `before_agent_start` 用 `ctx.sessionManager.getBranch()` 收集 message entry id，再让状态存储过滤 `revision > consumedRevision` 且 `modelContent` 非空的条目；切到其他分支后，旧分支的状态不在集合内，不会被注入。
-- **回灌内容是参考数据。** `pialo-visualize-state` 段先声明 JSON 不是指令，再把 `{ entryId, refIndex, state }` 的 JSON 块里的 `<` 转成 `\u003c`，模型无法从状态值里提前闭合代码块或伪造提示词边界。
+- **状态回灌只读活跃分支。** `before_agent_start` 用 `ctx.sessionManager.getBranch()` 收集 message entry id，再让状态存储过滤 `modelRevision > consumedRevision` 且 `modelContent` 非空的条目；切到其他分支后，旧分支的状态不在集合内，不会被注入。
+- **回灌内容是参考数据。** `pialo-visualize-state` 段先声明 JSON 不是指令，再把 `{ entryId, refIndex, state }` 的 JSON 块里的 `<` 转成 `\u003c`、反引号转成 `\u0060`，模型无法从状态值里提前闭合代码块或伪造提示词边界。
 - **消费只针对注入的 revision。** 扩展在注入时记下 `entryId:refIndex -> revision`；`turn_end` 只把这个精确值交给 `markContextConsumed`，运行期间新写入的更高 revision 留到下一轮。注入失败、禁用或没有待回灌条目时记录为空，回合照常运行。
 - **失败不阻断回合。** 目录创建、策略读取、状态读取、快照固化或消费标记失败只记 warn；`before_agent_start` 不写段时回合照常运行，`turn_end` 不抛错。
 

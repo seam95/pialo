@@ -44,7 +44,7 @@
 - **日历键盘导航只移动焦点日期。** 左右方向键移动 1 天，上下方向键移动 7 天，每次移动派发 `viz-state-change`，携带 `date`、`view` 与当前选中事件；视图切换与事件选择同样派发该事件。日期移动重建 DOM 后焦点回到日历元素本身，连续按键仍然生效。
 - **`Tweak` 的通信只走宿主桥。** 构造时读取 `window.pialo.tweak`；没有桥（独立导出、测试或未装宿主）时 `supported` 为 `false`，所有链式调用直接返回 `this`，不校验也不抛错。
 - **`Tweak` 的上限在沙箱侧先拦一次。** 单容器 12 个控件、单 select 12 个选项、单页 64 个容器、单次注册 16 KiB；超限抛 `RangeError`，初始值类型或范围不符抛 `TypeError`。宿主随后用 `validateTweakRegistration` 再校验一遍。
-- **预览先写目标再回调。** 收到 `tweak-preview` 时逐个设置 `target[prop]`，只有确实变化时才调用一次 `onChange`；空预览恢复每个控件的初始值并再调一次。`onChange` 抛出的异常由引导脚本包裹的 try/catch 吞掉，预览与后续注册不会因页面回调失败而中断。非法预览值被忽略，不会把目标写成宿主没确认的类型。
+- **预览先写目标再回调。** 收到 `tweak-preview` 时只更新预览里出现的控件，缺失的控件保持页面当前值；只有整份预览为空（对比原版、重置）才把所有控件恢复为初始值。确实变化时才调用一次 `onChange`；`onChange` 抛出的异常由引导脚本的 try/catch 吞掉，预览与后续注册不会因页面回调失败而中断。`addControl` 在“先收到预览、后添加控件”的路径中把 `applyPreview` 放进同一个 try，回调抛错时连同刚加入的控件一起回滚。非法预览值被忽略，不会把目标写成宿主没确认的类型。
 - **变体可见性由 DOM 观察得出。** 容器最近的 `[data-variant]` 带 `hidden` 即不可见，`.viz-carousel` 里当前没有 `hidden` 的变体就是 `activeVariant`；`MutationObserver` 只观察 `hidden` 属性，切换变体时发 `tweak-update`。
 - **壳内文案是英文硬编码。** iframe 不加载宿主 i18n，chart 错误标题、微件按钮、搜索占位与 tooltip 文案都随资产发布；这与一期 `shell-runtime.ts` 的 “Previous variant” 等标签一致。宿主界面文案仍走 `visualize.i18n.ts`。
 - **主题变量缺失时有兜底色。** 独立导出单文件、测试或不完整主题下，图表与火焰图使用一小组固定兜底色，避免透明系列或黑块；宿主变量存在时始终以变量为准。
