@@ -8,7 +8,7 @@
 - `shell.css`：iframe 的基础排版、滚动条、工具提示、标签、轮播、mockup 与 `.tr-*` 组件样式。
 - `standalone-host-bridge.ts`：独立导出（单文件 HTML）里代替宿主存在的最小桥；在 iframe 中什么都不做。
 - `theme.ts`：从宿主 CSS 变量读取图表调色板与动画偏好，并在 `pialo:set_globals` 或 `#pialo-viz-theme` 变化时通知订阅者。
-- `widgets/`：`@pialo/viz/widgets/*` 的源码。`flame-chart-model.ts` 负责火焰图的样本合并与耗时统计，`flame-chart.ts` 注册 `<viz-flame-chart>`；`waterfall-model.ts` 负责请求瀑布的时间标尺、阶段分段与关键路径，`waterfall.ts` 注册 `<viz-waterfall>`；`widgets/theme.ts` 是这两个微件共用的主题读取器。
+- `widgets/`：`@pialo/viz/widgets/*` 的源码。`flame-chart-model.ts` 负责火焰图的样本合并与耗时统计，`flame-chart.ts` 注册 `<viz-flame-chart>`；`waterfall-model.ts` 负责请求瀑布的时间标尺、阶段分段与关键路径，`waterfall.ts` 注册 `<viz-waterfall>`；`stack-trace.ts` 注册 `<viz-stack-trace>` 并拥有堆栈折叠、源码上下文与精简复制；`calendar.ts` 注册 `<viz-calendar>` 并拥有日/周/月布局、重叠分列、全天事件与键盘导航；`widgets/theme.ts` 是微件共用的主题读取器。
 - `charts/`：`@pialo/viz/charts` 的源码。`element.ts` 拥有 `<viz-chart>` 与 `mountChart`，`specToOption.ts` 把已校验的 `SingleChartConfig` 转成 ECharts option，`themeAdapter.ts` 把 CSS 变量解析成具体颜色，`echartsRegistry.ts` 按需注册图表与组件，`echartsView.ts` 管理实例生命周期，`index.ts` 是构建入口并注册元素。
 - 构建入口、CSP、`data:` `importmap`、`MessagePort` 握手与文档装配属于 `packages/ui/src/components/chat/visualization/` 和 `packages/ui/src/lib/pi/visualize-assets.ts`；本目录只提供被装配进 `srcdoc` 的字节。
 
@@ -30,6 +30,9 @@
 - **火焰图上限固定。** 20,000 frames、20,000 samples、单栈 128 帧、总栈条目 100,000；任一超限或栈引用未知 frame 时，`<viz-flame-chart>` 在元素内显示错误并派发 `viz-error`，`ready` 为 `false`。
 - **火焰图的视图状态只通过属性触发重绘。** `.viewState` 恢复 `startMs` / `endMs` / `query` / `selectedFrameId`，用户缩放、平移、搜索或选择帧后派发 `viz-state-change`；程序化赋值不回发事件，避免宿主与元素互相触发。
 - **请求瀑布按 `startMs` 排序并共用一条时间标尺。** DNS/TLS/TTFB/Download 从 span 起点依次偏移，阶段总和不得超过 span 时长；负时长、未知父级或同 id 重复都会让整个模型被拒绝。关键路径从结束最晚的根 span 开始，每层选结束最晚且起点不早于当前 span 的子节点。
+- **调用栈默认折叠连续的框架帧。** 连续 `vendor: true` 帧合成一个可展开分组并显示数量；单个框架帧保持可见。应用帧点击后展开该帧的 `context.lines` 并高亮 `context.errorLine`；`causes` 以“Caused by”链展示，精简堆栈排除框架帧。
+- **日历按周一起始的本地日期布局。** 日视图 1 天、周视图 7 天、月视图覆盖完整自然周（最多 42 天）；重叠的定时事件按贪心分列，同一列内不重叠；全天事件只进入顶部全天栏，不再出现在定时区。
+- **日历键盘导航只移动焦点日期。** 左右方向键移动 1 天，上下方向键移动 7 天，每次移动派发 `viz-state-change`，携带 `date`、`view` 与当前选中事件；视图切换与事件选择同样派发该事件。
 - **微件不新增共享打包模块。** 每个 `@pialo/viz/*` 资产必须单独成文件，两个入口共享一个模块会生成 `chunk-*.js`，而 `data:` `importmap` 无法解析它；主题读取器因此按 bundle 族各存一份。
 
 ## Decisions
@@ -77,6 +80,14 @@ Vite/Rollup 会把两个入口共同导入的模块抽成共享 chunk，而每�
 ### Why the flame chart merges only identical adjacent stacks
 
 火焰图的块表示“这段采样时间里调用路径没有变化”。只比较当前帧会让父帧跨过子帧切换继续延伸，画出不存在的连续区间；按整个栈比较，块边界与样本边界一致，任何一层的切换都会断开。
+
+### Why overlapping calendar events share a fixed set of columns per day
+
+把重叠事件按开始时间贪心放进最早结束的列，保证同一列内的区间不重叠、同一重叠簇使用同一列宽；如果每个事件各自计算列宽，两个重叠事件的宽度会相加超过 100%，在窄屏上互相覆盖。全天事件单独放在顶部栏，因为它们的持续时间以天为单位，无法与小时刻度共用纵轴。
+
+### Why stack frames collapse runs instead of every vendor frame
+
+一次错误里通常有几十个框架帧，逐个显示会把应用代码挤出首屏；按连续段折叠既保留了“这里有一层框架”的位置信息，也让用户能按需展开。单个框架帧不折叠，是因为“1 vendor frames”比直接显示那一行更占注意力。
 
 ### Why the dev server builds the assets on demand
 
