@@ -30,7 +30,7 @@ Set `error`, `frames` and optionally `causes` after importing the module:
 
 - Consecutive `vendor: true` frames collapse into one row with a count. A single framework frame stays visible; click the group to expand or collapse it.
 - Select an application frame to show its `context.lines`; the line matching `context.errorLine` is highlighted. `id` and `column` are optional; `column` is shown after the line number in the condensed stack.
-- "Copy stack" writes the error line plus application frames to the clipboard; framework frames are omitted. When the clipboard API is unavailable or rejects the write in the sandbox, it falls back to a temporary textarea and reports "Copied" or "Copy failed".
+- "Copy stack" writes the error line plus application frames to the clipboard; framework frames are omitted. When the clipboard API is unavailable or rejects the write in the sandbox, it falls back to a temporary textarea and reports "Copied" or "Copy failed". In an isolated Electron dev window the button reported "Copied" once the window had focus; an unfocused window rejects clipboard writes and reports "Copy failed" rather than throwing.
 - `causes` renders below the primary error as a "Caused by" chain.
 
 ## Errors
