@@ -717,6 +717,15 @@ const messagesResult = z.object({
 
 const providerStatusResult = z.object({ providers: providerStatusReportSchema.shape.providers })
 
+const visualizationStateRecordSchema = z.object({
+  sessionId: z.string(),
+  entryId: z.string(),
+  refIndex: z.number().int().nonnegative(),
+  state: z.object({ modelContent: z.json(), privateContent: z.json() }),
+  revision: z.number().int().nonnegative(),
+  updatedAt: z.number(),
+})
+
 export const METHOD_RESULT_SCHEMAS = {
   [WS_METHODS.sessionList]: sessionsResult,
   [WS_METHODS.sessionCreate]: z.object({ session: sessionSummarySchema }),
@@ -887,6 +896,8 @@ export const METHOD_RESULT_SCHEMAS = {
   [WS_METHODS.subsessionStartProposal]: z.object({ session: sessionSummarySchema }),
   [WS_METHODS.subsessionDismissProposal]: z.object({ dismissed: z.literal(true) }),
   [WS_METHODS.subsessionListQueuedNotes]: subsessionQueuedNotesSnapshotSchema,
+  [WS_METHODS.visualizeListStates]: z.object({ states: z.array(visualizationStateRecordSchema) }),
+  [WS_METHODS.visualizeSetState]: z.object({ state: visualizationStateRecordSchema }),
 } satisfies Record<WsMethodName, z.ZodType>
 
 export function parseMethodResult<Method extends WsMethodName>(
