@@ -319,6 +319,10 @@ describe("validateTweakRegistration", () => {
     expect(validateTweakRegistration(registration(target(controls))).ok).toBe(false);
   });
 
+  test("rejects repeated container ids", () => {
+    expect(validateTweakRegistration(registration(target([]), target([]))).ok).toBe(false);
+  });
+
   test("rejects more than 12 select options", () => {
     const options = Array.from({ length: 13 }, (_, index) => `option-${index}`);
     const select = control({ kind: "select", label: "Density", value: "cozy", options });

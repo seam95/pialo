@@ -134,7 +134,7 @@ const referenceOf = (value: string | undefined): string | undefined => {
 
 const unitOf = (value: string | undefined): string | undefined => {
   if (value === undefined) return undefined;
-  if (value === '' || value.length > MAX_UNIT_LENGTH) throw new TypeError(`A tweak unit is limited to ${MAX_UNIT_LENGTH} characters`);
+  if (value.trim() === '' || value.length > MAX_UNIT_LENGTH) throw new TypeError(`A tweak unit is limited to ${MAX_UNIT_LENGTH} characters`);
   return value;
 };
 
@@ -144,7 +144,7 @@ const optionListOf = (options: string[]): string[] => {
   }
   const unique: string[] = [];
   for (const option of options) {
-    if (!isString(option) || option === '' || option.length > MAX_OPTION_LENGTH) {
+    if (!isString(option) || option.trim() === '' || option.length > MAX_OPTION_LENGTH) {
       throw new TypeError(`A tweak option is limited to ${MAX_OPTION_LENGTH} characters`);
     }
     if (unique.includes(option)) throw new TypeError('A tweak select cannot repeat an option');
@@ -180,8 +180,12 @@ export class Tweak {
     this.container = container;
     this.onChange = onChange;
     groupSequence += 1;
-    const candidate = container.id === '' ? `group-${groupSequence}` : container.id;
-    this.groupId = IDENTIFIER.test(candidate) ? candidate : `group-${groupSequence}`;
+    let candidate = container.id === '' ? `group-${groupSequence}` : container.id;
+    while (!IDENTIFIER.test(candidate) || activeContainers.has(candidate)) {
+      groupSequence += 1;
+      candidate = `group-${groupSequence}`;
+    }
+    this.groupId = candidate;
     this.title = groupTitleOf(container, this.groupId);
     if (this.bridge === null) return;
     if (activeContainers.size >= MAX_CONTAINERS) {

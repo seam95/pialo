@@ -562,9 +562,13 @@ export const validateTweakRegistration = (input: WireJson): TweakRegistrationVal
   if (!isJsonArray(rawTargets) || rawTargets.length > VISUALIZATION_TWEAK_MAX_TARGETS) {
     errors.push(`targets must hold at most ${VISUALIZATION_TWEAK_MAX_TARGETS} containers`);
   } else {
+    const seenGroupIds = new Set<string>();
     for (const [index, target] of rawTargets.entries()) {
       const parsed = readTweakTarget(target, `targets[${index}]`, errors);
-      if (parsed !== null) targets.push(parsed);
+      if (parsed === null) continue;
+      if (seenGroupIds.has(parsed.groupId)) errors.push(`targets[${index}].groupId repeats ${parsed.groupId}`);
+      seenGroupIds.add(parsed.groupId);
+      targets.push(parsed);
     }
   }
   if (errors.length > 0) return { ok: false, errors };

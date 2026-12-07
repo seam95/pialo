@@ -136,6 +136,29 @@ describe('Tweak', () => {
     expect(() => optionsTweak.addColorPicker(badColor, 'color', {})).toThrow(TypeError);
   });
 
+  test('falls back to a unique group id when two containers share an id', () => {
+    const first = containerOf('Shared');
+    first.id = 'shared';
+    const second = containerOf('Shared');
+    second.id = 'shared';
+    const firstTweak = tweakOf(first, () => {});
+    const secondTweak = tweakOf(second, () => {});
+    firstTweak.addToggle({ on: true }, 'on', { label: 'On' });
+    secondTweak.addToggle({ on: true }, 'on', { label: 'On' });
+
+    const ids = registrations.slice(-2).map((entry) => entry.targets[0]?.groupId);
+    expect(new Set(ids).size).toBe(2);
+  });
+
+  test('rejects a blank unit and blank select options', () => {
+    const container = containerOf('Blank');
+    const state = { value: 4, choice: 'a' };
+    const tweak = tweakOf(container, () => {});
+
+    expect(() => tweak.addSlider(state, 'value', { min: 0, max: 10, unit: '   ' })).toThrow(TypeError);
+    expect(() => tweak.addSelect(state, 'choice', { options: ['   ', 'a'] })).toThrow(TypeError);
+  });
+
   test('a preview updates the targets before calling onChange and an empty preview restores the start values', () => {
     const container = containerOf('Preview');
     const state = { radius: 8, shadow: true };
