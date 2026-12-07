@@ -21,7 +21,8 @@ export const visualizeI18n = {
     'settings.plugins.visualize.enableAria': 'Enable visualizations',
     'settings.plugins.visualize.offlineOnly.title': 'Offline only',
     'settings.plugins.visualize.offlineOnly.enableAria': 'Load only local assets in visualizations',
-    'settings.plugins.visualize.offlineOnly.locked': 'Set by PIALO_VISUALIZE_OFFLINE_ONLY, so it cannot be changed here.',
+    'settings.plugins.visualize.offlineOnly.locked': 'Locked by the host, so it cannot be changed here.',
+    'settings.plugins.visualize.offlineOnly.lockedEnv': 'Set by PIALO_VISUALIZE_OFFLINE_ONLY, so it cannot be changed here.',
     'settings.plugins.visualize.offlineOnly.needsPlugin': 'Turn on Visualize to change this.',
   },
   nl: {
@@ -45,7 +46,8 @@ export const visualizeI18n = {
     'settings.plugins.visualize.enableAria': 'Visualisaties inschakelen',
     'settings.plugins.visualize.offlineOnly.title': 'Alleen offline',
     'settings.plugins.visualize.offlineOnly.enableAria': 'Alleen lokale bestanden laden in visualisaties',
-    'settings.plugins.visualize.offlineOnly.locked': 'Ingesteld door PIALO_VISUALIZE_OFFLINE_ONLY en hier niet te wijzigen.',
+    'settings.plugins.visualize.offlineOnly.locked': 'Door de host vergrendeld en hier niet te wijzigen.',
+    'settings.plugins.visualize.offlineOnly.lockedEnv': 'Ingesteld door PIALO_VISUALIZE_OFFLINE_ONLY en hier niet te wijzigen.',
     'settings.plugins.visualize.offlineOnly.needsPlugin': 'Schakel Visualiseren in om dit te wijzigen.',
   },
   de: {
@@ -69,7 +71,8 @@ export const visualizeI18n = {
     'settings.plugins.visualize.enableAria': 'Visualisierungen aktivieren',
     'settings.plugins.visualize.offlineOnly.title': 'Nur offline',
     'settings.plugins.visualize.offlineOnly.enableAria': 'In Visualisierungen nur lokale Dateien laden',
-    'settings.plugins.visualize.offlineOnly.locked': 'Durch PIALO_VISUALIZE_OFFLINE_ONLY festgelegt und hier nicht änderbar.',
+    'settings.plugins.visualize.offlineOnly.locked': 'Durch den Host festgelegt und hier nicht änderbar.',
+    'settings.plugins.visualize.offlineOnly.lockedEnv': 'Durch PIALO_VISUALIZE_OFFLINE_ONLY festgelegt und hier nicht änderbar.',
     'settings.plugins.visualize.offlineOnly.needsPlugin': 'Aktiviere Visualisieren, um das zu ändern.',
   },
   es: {
@@ -93,7 +96,8 @@ export const visualizeI18n = {
     'settings.plugins.visualize.enableAria': 'Activar las visualizaciones',
     'settings.plugins.visualize.offlineOnly.title': 'Solo sin conexión',
     'settings.plugins.visualize.offlineOnly.enableAria': 'Cargar solo archivos locales en las visualizaciones',
-    'settings.plugins.visualize.offlineOnly.locked': 'Definido por PIALO_VISUALIZE_OFFLINE_ONLY, así que no se puede cambiar aquí.',
+    'settings.plugins.visualize.offlineOnly.locked': 'Bloqueado por el host, así que no se puede cambiar aquí.',
+    'settings.plugins.visualize.offlineOnly.lockedEnv': 'Definido por PIALO_VISUALIZE_OFFLINE_ONLY, así que no se puede cambiar aquí.',
     'settings.plugins.visualize.offlineOnly.needsPlugin': 'Activa Visualizar para cambiar esto.',
   },
   fr: {
@@ -117,7 +121,8 @@ export const visualizeI18n = {
     'settings.plugins.visualize.enableAria': 'Activer les visualisations',
     'settings.plugins.visualize.offlineOnly.title': 'Hors ligne uniquement',
     'settings.plugins.visualize.offlineOnly.enableAria': 'Charger uniquement des fichiers locaux dans les visualisations',
-    'settings.plugins.visualize.offlineOnly.locked': 'Défini par PIALO_VISUALIZE_OFFLINE_ONLY, donc non modifiable ici.',
+    'settings.plugins.visualize.offlineOnly.locked': 'Verrouillé par l’hôte, donc non modifiable ici.',
+    'settings.plugins.visualize.offlineOnly.lockedEnv': 'Défini par PIALO_VISUALIZE_OFFLINE_ONLY, donc non modifiable ici.',
     'settings.plugins.visualize.offlineOnly.needsPlugin': 'Activez Visualiser pour modifier ce réglage.',
   },
   ja: {
@@ -141,7 +146,8 @@ export const visualizeI18n = {
     'settings.plugins.visualize.enableAria': 'ビジュアライゼーションを有効にする',
     'settings.plugins.visualize.offlineOnly.title': 'オフラインのみ',
     'settings.plugins.visualize.offlineOnly.enableAria': 'ビジュアライゼーションでローカルのファイルだけを読み込む',
-    'settings.plugins.visualize.offlineOnly.locked': 'PIALO_VISUALIZE_OFFLINE_ONLY で設定されているため、ここでは変更できません。',
+    'settings.plugins.visualize.offlineOnly.locked': 'ホストによって固定されているため、ここでは変更できません。',
+    'settings.plugins.visualize.offlineOnly.lockedEnv': 'PIALO_VISUALIZE_OFFLINE_ONLY で設定されているため、ここでは変更できません。',
     'settings.plugins.visualize.offlineOnly.needsPlugin': '変更するにはビジュアライズをオンにしてください。',
   },
   ko: {
@@ -165,7 +171,8 @@ export const visualizeI18n = {
     'settings.plugins.visualize.enableAria': '시각화 사용',
     'settings.plugins.visualize.offlineOnly.title': '오프라인 전용',
     'settings.plugins.visualize.offlineOnly.enableAria': '시각화에서 로컬 파일만 불러오기',
-    'settings.plugins.visualize.offlineOnly.locked': 'PIALO_VISUALIZE_OFFLINE_ONLY로 설정되어 있어 여기서는 변경할 수 없습니다.',
+    'settings.plugins.visualize.offlineOnly.locked': '호스트에서 고정되어 있어 여기서는 변경할 수 없습니다.',
+    'settings.plugins.visualize.offlineOnly.lockedEnv': 'PIALO_VISUALIZE_OFFLINE_ONLY로 설정되어 있어 여기서는 변경할 수 없습니다.',
     'settings.plugins.visualize.offlineOnly.needsPlugin': '변경하려면 시각화를 켜세요.',
   },
   pl: {
@@ -189,7 +196,8 @@ export const visualizeI18n = {
     'settings.plugins.visualize.enableAria': 'Włącz wizualizacje',
     'settings.plugins.visualize.offlineOnly.title': 'Tylko offline',
     'settings.plugins.visualize.offlineOnly.enableAria': 'Ładuj w wizualizacjach wyłącznie pliki lokalne',
-    'settings.plugins.visualize.offlineOnly.locked': 'Ustawione przez PIALO_VISUALIZE_OFFLINE_ONLY, więc nie można tego tu zmienić.',
+    'settings.plugins.visualize.offlineOnly.locked': 'Zablokowane przez hosta, więc nie można tego tu zmienić.',
+    'settings.plugins.visualize.offlineOnly.lockedEnv': 'Ustawione przez PIALO_VISUALIZE_OFFLINE_ONLY, więc nie można tego tu zmienić.',
     'settings.plugins.visualize.offlineOnly.needsPlugin': 'Włącz wizualizacje, aby to zmienić.',
   },
   'pt-BR': {
@@ -213,7 +221,8 @@ export const visualizeI18n = {
     'settings.plugins.visualize.enableAria': 'Ativar as visualizações',
     'settings.plugins.visualize.offlineOnly.title': 'Somente offline',
     'settings.plugins.visualize.offlineOnly.enableAria': 'Carregar apenas arquivos locais nas visualizações',
-    'settings.plugins.visualize.offlineOnly.locked': 'Definido por PIALO_VISUALIZE_OFFLINE_ONLY, então não pode ser alterado aqui.',
+    'settings.plugins.visualize.offlineOnly.locked': 'Bloqueado pelo host, então não pode ser alterado aqui.',
+    'settings.plugins.visualize.offlineOnly.lockedEnv': 'Definido por PIALO_VISUALIZE_OFFLINE_ONLY, então não pode ser alterado aqui.',
     'settings.plugins.visualize.offlineOnly.needsPlugin': 'Ative Visualizar para mudar isto.',
   },
   tr: {
@@ -237,7 +246,8 @@ export const visualizeI18n = {
     'settings.plugins.visualize.enableAria': 'Görselleştirmeleri etkinleştir',
     'settings.plugins.visualize.offlineOnly.title': 'Yalnızca çevrimdışı',
     'settings.plugins.visualize.offlineOnly.enableAria': 'Görselleştirmelerde yalnızca yerel dosyaları yükle',
-    'settings.plugins.visualize.offlineOnly.locked': 'PIALO_VISUALIZE_OFFLINE_ONLY ile ayarlandığı için burada değiştirilemez.',
+    'settings.plugins.visualize.offlineOnly.locked': 'Ana makine tarafından kilitlendiği için burada değiştirilemez.',
+    'settings.plugins.visualize.offlineOnly.lockedEnv': 'PIALO_VISUALIZE_OFFLINE_ONLY ile ayarlandığı için burada değiştirilemez.',
     'settings.plugins.visualize.offlineOnly.needsPlugin': "Bunu değiştirmek için Görselleştir'i aç.",
   },
   uk: {
@@ -261,7 +271,8 @@ export const visualizeI18n = {
     'settings.plugins.visualize.enableAria': 'Увімкнути візуалізації',
     'settings.plugins.visualize.offlineOnly.title': 'Лише офлайн',
     'settings.plugins.visualize.offlineOnly.enableAria': 'Завантажувати у візуалізаціях лише локальні файли',
-    'settings.plugins.visualize.offlineOnly.locked': 'Задано через PIALO_VISUALIZE_OFFLINE_ONLY, тому тут це не змінити.',
+    'settings.plugins.visualize.offlineOnly.locked': 'Заблоковано хостом, тому тут це не змінити.',
+    'settings.plugins.visualize.offlineOnly.lockedEnv': 'Задано через PIALO_VISUALIZE_OFFLINE_ONLY, тому тут це не змінити.',
     'settings.plugins.visualize.offlineOnly.needsPlugin': 'Увімкніть візуалізації, щоб це змінити.',
   },
   'zh-CN': {
@@ -285,7 +296,8 @@ export const visualizeI18n = {
     'settings.plugins.visualize.enableAria': '启用可视化',
     'settings.plugins.visualize.offlineOnly.title': '仅离线资源',
     'settings.plugins.visualize.offlineOnly.enableAria': '可视化只加载本地资源',
-    'settings.plugins.visualize.offlineOnly.locked': '由 PIALO_VISUALIZE_OFFLINE_ONLY 设定，无法在此修改。',
+    'settings.plugins.visualize.offlineOnly.locked': '由主机锁定，无法在此修改。',
+    'settings.plugins.visualize.offlineOnly.lockedEnv': '由 PIALO_VISUALIZE_OFFLINE_ONLY 设定，无法在此修改。',
     'settings.plugins.visualize.offlineOnly.needsPlugin': '开启可视化后才能修改。',
   },
   'zh-TW': {
@@ -309,7 +321,8 @@ export const visualizeI18n = {
     'settings.plugins.visualize.enableAria': '啟用視覺化',
     'settings.plugins.visualize.offlineOnly.title': '僅離線資源',
     'settings.plugins.visualize.offlineOnly.enableAria': '視覺化只載入本機資源',
-    'settings.plugins.visualize.offlineOnly.locked': '由 PIALO_VISUALIZE_OFFLINE_ONLY 設定，無法在此變更。',
+    'settings.plugins.visualize.offlineOnly.locked': '由主機鎖定，無法在此變更。',
+    'settings.plugins.visualize.offlineOnly.lockedEnv': '由 PIALO_VISUALIZE_OFFLINE_ONLY 設定，無法在此變更。',
     'settings.plugins.visualize.offlineOnly.needsPlugin': '開啟視覺化後才能變更。',
   },
   ar: {
@@ -333,7 +346,8 @@ export const visualizeI18n = {
     'settings.plugins.visualize.enableAria': 'تفعيل العروض المرئية',
     'settings.plugins.visualize.offlineOnly.title': 'دون اتصال فقط',
     'settings.plugins.visualize.offlineOnly.enableAria': 'تحميل الملفات المحلية فقط في العروض المرئية',
-    'settings.plugins.visualize.offlineOnly.locked': 'محدد عبر PIALO_VISUALIZE_OFFLINE_ONLY، لذا لا يمكن تغييره هنا.',
+    'settings.plugins.visualize.offlineOnly.locked': 'مقفل من المضيف، لذا لا يمكن تغييره هنا.',
+    'settings.plugins.visualize.offlineOnly.lockedEnv': 'محدد عبر PIALO_VISUALIZE_OFFLINE_ONLY، لذا لا يمكن تغييره هنا.',
     'settings.plugins.visualize.offlineOnly.needsPlugin': 'فعّل العرض المرئي لتغيير هذا.',
   },
   he: {
@@ -357,7 +371,8 @@ export const visualizeI18n = {
     'settings.plugins.visualize.enableAria': 'הפעלת המחשות',
     'settings.plugins.visualize.offlineOnly.title': 'ללא חיבור בלבד',
     'settings.plugins.visualize.offlineOnly.enableAria': 'טעינת קבצים מקומיים בלבד בהמחשות',
-    'settings.plugins.visualize.offlineOnly.locked': 'נקבע באמצעות PIALO_VISUALIZE_OFFLINE_ONLY, ולכן אי אפשר לשנות כאן.',
+    'settings.plugins.visualize.offlineOnly.locked': 'נעול על ידי המארח, ולכן אי אפשר לשנות כאן.',
+    'settings.plugins.visualize.offlineOnly.lockedEnv': 'נקבע באמצעות PIALO_VISUALIZE_OFFLINE_ONLY, ולכן אי אפשר לשנות כאן.',
     'settings.plugins.visualize.offlineOnly.needsPlugin': 'הפעל את ההמחשות כדי לשנות זאת.',
   },
 } as const;

@@ -62,6 +62,7 @@ export function useBuiltinPluginControls({
   })));
   const visualizeOfflineOnly = useUIStore((state) => state.visualizeOfflineOnly);
   const visualizeOfflineOnlyLocked = useUIStore((state) => state.visualizeOfflineOnlyLocked);
+  const visualizeOfflineOnlyLockReason = useUIStore((state) => state.visualizeOfflineOnlyLockReason);
   const setVisualizeOfflineOnly = useUIStore((state) => state.setVisualizeOfflineOnly);
 
   const catalogSwitch = (catalogId: CatalogPluginId): BuiltinPluginControl => {
@@ -118,7 +119,9 @@ export function useBuiltinPluginControls({
 
   const offlineOnlySwitch = (pluginEnabled: boolean): React.ReactNode => {
     const reason = visualizeOfflineOnlyLocked
-      ? t('settings.plugins.visualize.offlineOnly.locked')
+      ? t(visualizeOfflineOnlyLockReason === 'env'
+        ? 'settings.plugins.visualize.offlineOnly.lockedEnv'
+        : 'settings.plugins.visualize.offlineOnly.locked')
       : pluginEnabled
         ? null
         : t('settings.plugins.visualize.offlineOnly.needsPlugin');

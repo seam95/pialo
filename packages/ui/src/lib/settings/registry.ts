@@ -135,6 +135,8 @@ const parseInputHistoryScope: SettingsParser<InputHistoryScope> = fromSchema(z.s
 const parseInputHistoryLimit: SettingsParser<number> = fromSchema(z.number().refine(isInputHistoryLimit));
 const parseMobileKeyboardModeValue = mapParser(parseTrimmedString, (value) => normalizeMobileKeyboardMode(value, undefined));
 const parseWorkStatusHiddenSections: SettingsParser<string[]> = mapParser(fromSchema(z.array(z.unknown())), (value) => sanitizeWorkStatusHiddenSections(value));
+const parseVisualizeLockReason: SettingsParser<'env' | null> = (value) => (value === 'env' ? 'env' : null);
+
 const parseLargeTextPasteBehavior: SettingsParser<LargeTextPasteBehavior> = parseOneOf(['ask', 'attach', 'inline', 'inline-double-paste']);
 const parseFileEditorKeymap: SettingsParser<FileEditorKeymap> = parseOneOf(['default', 'vim']);
 const parseCodeFontSize: SettingsParser<number> = (value, raw) => (
@@ -193,6 +195,7 @@ export const SETTINGS_REGISTRY = {
   agentVisualizeEnabled: field({ scope: 'instance', parse: parseBoolean, ui: uiStore('agentVisualizeEnabled', (v) => useUIStore.getState().setAgentVisualizeEnabled(v)) }),
   visualizeOfflineOnly: field({ scope: 'instance', parse: parseBoolean, ui: uiStore('visualizeOfflineOnly', (v) => useUIStore.getState().setVisualizeOfflineOnly(v)) }),
   visualizeOfflineOnlyLocked: field({ scope: 'instance', computed: true, parse: parseBoolean, ui: uiStore('visualizeOfflineOnlyLocked', setUi('visualizeOfflineOnlyLocked'), { autoSave: false }) }),
+  visualizeOfflineOnlyLockReason: field({ scope: 'instance', computed: true, parse: parseVisualizeLockReason, ui: uiStore('visualizeOfflineOnlyLockReason', setUi('visualizeOfflineOnlyLockReason'), { autoSave: false }) }),
   agentBackgroundCommandsToolEnabled: field({ scope: 'instance', parse: parseBoolean, ui: uiStore('agentBackgroundCommandsToolEnabled', (v) => useUIStore.getState().setAgentBackgroundCommandsToolEnabled(v)) }),
   subsessionNewTaskPrompt: field({ scope: 'instance', parse: parseOneOf(['ask', 'here', 'new_session']), ui: uiStore('subsessionNewTaskPrompt', (v) => useUIStore.getState().setSubsessionNewTaskPrompt(v)) }),
   agentTodosToolEnabled: field({ scope: 'instance', parse: parseBoolean, ui: uiStore('agentTodosToolEnabled', (v) => useUIStore.getState().setAgentTodosToolEnabled(v)) }),

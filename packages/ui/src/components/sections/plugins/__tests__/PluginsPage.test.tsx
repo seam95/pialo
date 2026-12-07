@@ -399,11 +399,14 @@ describe('PluginsPage', () => {
     expect(isDisabled(switchFor(container, 'Load only local assets in visualizations'))).toBe(true);
     expect(container.textContent).toContain('Turn on Visualize to change this.');
 
-    await act(async () => { useUIStore.setState({ visualizeOfflineOnlyLocked: true }); });
+    await act(async () => { useUIStore.setState({ visualizeOfflineOnlyLocked: true, visualizeOfflineOnlyLockReason: 'env' }); });
     const locked = switchFor(container, 'Load only local assets in visualizations');
     expect(isDisabled(locked)).toBe(true);
     expect(locked.getAttribute('aria-checked')).toBe('true');
     expect(container.textContent).toContain('Set by PIALO_VISUALIZE_OFFLINE_ONLY');
+
+    await act(async () => { useUIStore.setState({ visualizeOfflineOnlyLockReason: null }); });
+    expect(container.textContent).toContain('Locked by the host, so it cannot be changed here.');
   });
 
   test('disables catalog-driven switches and hides the on-state while the catalog is missing', async () => {

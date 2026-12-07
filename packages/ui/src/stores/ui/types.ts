@@ -237,6 +237,7 @@ export interface UIStore {
   agentVisualizeEnabled: boolean;
   visualizeOfflineOnly: boolean;
   visualizeOfflineOnlyLocked: boolean;
+  visualizeOfflineOnlyLockReason: 'env' | null;
   agentBackgroundCommandsToolEnabled: boolean;
   subsessionNewTaskPrompt: SubsessionNewTaskPrompt;
   permissionDefaultMode: PermissionMode;
