@@ -80,18 +80,18 @@ const parseColor = (color: string): [number, number, number] | null => {
   return null;
 };
 
-const normalizeColor = (color: string): string => {
+const normalizeColor = (color: string): string | null => {
   if (parseColor(color) !== null) return color;
   colorCanvas ??= document.createElement("canvas");
   const context = colorCanvas.getContext("2d");
-  if (context === null) return color;
+  if (context === null) return null;
   context.fillStyle = DARK_TEXT;
   context.fillStyle = color;
-  return typeof context.fillStyle === "string" ? context.fillStyle : color;
+  return context.fillStyle === DARK_TEXT && color.trim().toLowerCase() !== DARK_TEXT ? null : context.fillStyle;
 };
 
-const relativeLuminance = (color: string): number => {
-  const channels = parseColor(color);
+const relativeLuminance = (color: string | null): number => {
+  const channels = color === null ? null : parseColor(color);
   if (channels === null) return 0.5;
   const linear = channels.map((channel) => {
     const normalized = channel / 255;
@@ -114,7 +114,7 @@ export const textColorFor = (color: string): string => {
 const readSeriesColors = (element: Element): string[] => {
   const style = getComputedStyle(element);
   const fallback = ["#2563eb", "#0d9488", "#d97706", "#9333ea", "#dc2626", "#65a30d"];
-  return fallback.map((color, index) => normalizeColor(style.getPropertyValue(`--viz-series-${index + 1}`).trim() || color));
+  return fallback.map((color, index) => normalizeColor(style.getPropertyValue(`--viz-series-${index + 1}`).trim() || color) ?? color);
 };
 
 export class FlameChartElement extends HTMLElement {
@@ -308,6 +308,8 @@ export class FlameChartElement extends HTMLElement {
   #renderDom(model: FlameChartModel): void {
     const shadow = this.shadowRoot;
     if (shadow === null) return;
+    this.#dragging = null;
+    this.#pointerDownX = null;
     for (const node of [...shadow.querySelectorAll("[data-viz-flame],[role='alert']")]) node.remove();
     this.#rows.clear();
 

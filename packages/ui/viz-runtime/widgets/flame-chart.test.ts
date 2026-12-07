@@ -134,6 +134,29 @@ describe("<viz-flame-chart>", () => {
     expect(element.getAttribute("data-viz-selected")).toBe("a");
   });
 
+  test("a dataset swap mid-drag stops the pan", async () => {
+    const element = create();
+    document.body.append(element);
+    element.frames = frames;
+    element.samples = samples;
+    await nextTask();
+    const rect = { top: 0, left: 0, width: 600, height: 80, right: 600, bottom: 80, x: 0, y: 0, toJSON: () => ({}) };
+    const first = element.shadowRoot?.querySelector<HTMLCanvasElement>("[data-viz-canvas]");
+    if (!first) throw new Error("missing first canvas");
+    Object.defineProperty(first, "getBoundingClientRect", { value: () => rect });
+    first.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientX: 300 }));
+    const deepFrames: FlameFrame[] = Array.from({ length: 10 }, (_, index) => ({ id: `f${index}`, name: `frame-${index}` }));
+    element.frames = deepFrames;
+    element.samples = [{ stack: deepFrames.map((frame) => frame.id), durationMs: 600 }];
+    await nextTask();
+    const second = element.shadowRoot?.querySelector<HTMLCanvasElement>("[data-viz-canvas]");
+    if (!second) throw new Error("missing second canvas");
+    Object.defineProperty(second, "getBoundingClientRect", { value: () => rect });
+    const before = element.viewState;
+    second.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, clientX: 100 }));
+    expect(element.viewState).toEqual(before);
+  });
+
   test("a drag does not select a frame but a click does", async () => {
     const element = create();
     document.body.append(element);
@@ -178,6 +201,7 @@ describe("<viz-flame-chart>", () => {
     expect(textColorFor("#1e293b")).toBe("#ffffff");
     expect(textColorFor("#fc6")).toBe("#111827");
     expect(textColorFor("rgb(45, 212, 191)")).toBe("#111827");
+    expect(["#111827", "#ffffff"]).toContain(textColorFor("color(display-p3 1 0 0)"));
   });
 
   test("a later legal samples assignment keeps the frames error", async () => {

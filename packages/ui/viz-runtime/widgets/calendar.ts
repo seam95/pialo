@@ -383,7 +383,7 @@ export class CalendarElement extends HTMLElement {
     this.#errorSignature = "";
     this.#renderDom(layout);
     if (this.#focusTarget !== null) this.#restoreFocus();
-    else if (this.#refocusHost) this.focus();
+    else if (this.#refocusHost) this.focus({ preventScroll: true });
     this.#refocusHost = false;
   }
 
