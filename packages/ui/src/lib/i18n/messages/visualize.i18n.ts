@@ -255,7 +255,7 @@ export const visualizeI18n = {
 
     'chat.visualize.tweak.open': 'スタイルを調整',
     'chat.visualize.tweak.title': 'スタイル設定',
-    'chat.visualize.tweak.description': '変更はここでプレビューされ、アシスタントに送信されます。',
+    'chat.visualize.tweak.description': '変更はここでプレビューされ、アシスタントに送信するまで確定しません。',
     'chat.visualize.tweak.compare': '長押しで比較',
     'chat.visualize.tweak.reset': 'リセット',
     'chat.visualize.tweak.apply': '変更を送信',

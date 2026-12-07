@@ -24,6 +24,7 @@ A hook here owns the lifetime of what it subscribes to. Mechanics that another m
 - `useVisualizationFollowUp` 只在帧可见、可写、没有待确认草稿且冷却结束时接受新请求；返回 `false` 的请求不打开确认框。
 - 冷却从发送或用户取消开始计时；`active` 变化或卸载导致的静默关闭不计时，否则切走再切回会无谓地挡住一次追问。
 - 确认框显示本地化后的 `displayText`，模型收到英文 `prompt` 与转义后的参考数据；`context` 按 UTF-8 字节限制在 16 KiB，超限在打开确认框前拒绝并提示。
+- 用户切走会话时 `active` 变 false，hook 返回 `false` 只表示“这次确认不再继续”；请求可能已经走完 `piClient.sendMessage`，气泡和模型上下文仍会到达，界面不能把它当作未发送。
 
 ### Terminal keepalive
 
@@ -185,7 +186,7 @@ The retention interval is measured in days of use. A page that nobody touches, o
 
 ### Ownership
 
-`useVisualizationTheme.ts` 把当前主题和字体度量转成 iframe 的主题变量；`useVisualizationDocument.ts` 负责解析请求、壳资产装配、按视口懒加载、`MessagePort` 握手与跨 `<React.Activity>` 保活；`useVisualizationWideMode.ts` 维护聊天视口上的 `data-has-wide-viz` 计数。
+`useVisualizationTheme.ts` 把当前主题和字体度量转成 iframe 的主题变量；`useVisualizationDocument.ts` 负责解析请求、壳资产装配、按视口懒加载、`MessagePort` 握手与跨 `<React.Activity>` 保活；`useVisualizationStateSession.ts` 与 `useVisualizationTweakSession.ts` 让帧在 `runtimeKey` 就绪后 `observe` 状态与调参草稿，transient key 下不建立条目；`useVisualizationWideMode.ts` 维护聊天视口上的 `data-has-wide-viz` 计数。
 
 ### Invariants
 

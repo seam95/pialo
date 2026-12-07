@@ -141,34 +141,39 @@ describe('FollowUpConfirmDialog', () => {
 describe('the follow-up lifecycle', () => {
   test('going hidden clears the pending draft and sending state', async () => {
     const capture: FollowUpCapture = { current: null };
-    const Probe = ({ active }: { active: boolean }) => {
-      capture.current = useVisualizationFollowUp({ sessionId: 'ses-life', directory: '/project', readOnly: false, active });
+    const Probe = () => {
+      capture.current = useVisualizationFollowUp({ sessionId: 'ses-life', directory: '/project', readOnly: false, active: true });
       return null;
     };
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
     roots.push(root);
-    const render = async (active: boolean) => {
+    const render = async (visible: boolean) => {
       await act(async () => {
         root.render(
           <I18nProvider>
-            <React.Activity mode={active ? 'visible' : 'hidden'}>
-              <Probe active={active} />
+            <React.Activity mode={visible ? 'visible' : 'hidden'}>
+              <Probe />
             </React.Activity>
           </I18nProvider>,
         );
       });
     };
+    const resolutions: boolean[] = [];
     await render(true);
     await act(async () => {
-      void capture.current?.request({ prompt: 'Why is this card blue?' });
+      void capture.current?.request({ prompt: 'Why is this card blue?' }).then((value) => { resolutions.push(value); });
     });
     expect(capture.current?.draft).not.toBeNull();
 
     await render(false);
     expect(capture.current?.draft).toBeNull();
     expect(capture.current?.sending).toBe(false);
+    expect(resolutions).toEqual([false]);
+
+    await render(true);
+    expect(resolutions).toEqual([false]);
   });
 });
 

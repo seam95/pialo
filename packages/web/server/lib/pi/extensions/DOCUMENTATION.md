@@ -12,7 +12,7 @@
 | `subagents.ts` | 隐藏子智能体扩展：按开关注册 `Agent` 与 `subagent_*`，把本回合的委派说明拼进系统提示。 |
 | `subsessions.ts` | 可见子会话扩展：按开关注册 `start_session`、`hand_off_to_session`、`dismiss_task` 与同家族 `session_list` / `session_read` / `session_send`；顶层会话注入静态的 “Starting other sessions” 提示词，未解绑子会话注入静态的 “You are a session started from another session” 提示词，并在 `context` 钩子注入家族花名册与待读备注。子会话自身不注册创建与移交类工具。 |
 | `write-diff.ts` | `write` 工具差异扩展：在 `tool_call` 读取写入前的文本快照，在 `tool_result` 生成标准 unified patch 或 0/0 结构化计数挂到 `details`，供聊天工具行与回合变更文件卡片使用。 |
-| `visualize.ts` | 隐藏扩展：按 `agentVisualizeEnabled` 在 `before_agent_start` 注入 `pialo-visualize` 段（会话工作目录、fragment 规则、离线提示、校验命令与引用围栏），并把当前活跃分支上未消费的微件 `modelContent` 作为非指令参考数据写进 `pialo-visualize-state` 段；关闭时删除两个段并兜底过滤 `visualize` 技能；在 `turn_end` 用 `messageEntryId` 调 `store.captureTurnSnapshots` 固化快照，并按注入时的精确 revision 标记状态已消费。 |
+| `visualize.ts` | 隐藏扩展：按 `agentVisualizeEnabled` 在 `before_agent_start` 注入 `pialo-visualize` 段（会话工作目录、fragment 规则、离线提示、校验命令与引用围栏），并把当前活跃分支上未消费的微件 `modelContent` 作为非指令参考数据写进 `pialo-visualize-state` 段；关闭时删除两个段并兜底过滤 `visualize` 技能；在 `turn_end` 用 `messageEntryId` 调 `store.captureTurnSnapshots` 固化快照，并按注入时的精确 `modelRevision` 标记状态已消费；注入的参考 JSON 把反引号转义为 `\u0060`，状态里的围栏不能提前关闭代码块；`stopReason === 'error'` 的回合清空已注入记录、不标记消费，重试时状态仍在。 |
 
 ## 工具门控的不变式
 

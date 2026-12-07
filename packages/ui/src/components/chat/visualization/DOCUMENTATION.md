@@ -39,12 +39,12 @@
 - **端口跨 `<React.Activity>` 保活。** 隐藏只移除消息监听，不关闭已握手端口；iframe 仍在文档中时重新显示只重新挂载监听并补发主题、引用标记、微件状态和待处理定位。
 - **微件状态在沙箱内先校验再乐观更新。** `setWidgetState` 只接受 `{ modelContent, privateContent }` 对象，值必须是有限数字、字符串、布尔、`null`、数组或普通对象，拒绝 `undefined`、`NaN`、`Infinity`、函数、Symbol、图片附件与循环引用，序列化后不超过 16 KiB；合法调用先更新 `window.pialo.widgetState` 并派发 `pialo:set_globals`（`detail` 仍只带主题变量），再经端口发 `widget-state-write`。宿主确认后 resolve `true`；拒绝或 30 秒未确认时回滚到上一份状态、再次派发 `pialo:set_globals` 并 reject。
 - **宿主下发状态是幂等重放。** `widget-state` 消息用宿主记录替换沙箱状态并派发 `pialo:set_globals`；冷启动握手后宿主最多等 300 ms 让会话状态列表就绪，再发第一份快照，之后每次记录变化都会重放。全屏镜像用自己的端口收到同一份快照，关闭它不会触发 `tweak-dispose` 或引用注销。
-- **调参草稿不随帧卸载消失。** `useVisualizationTweakStore` 按 `runtimeKey + vizKey` 保存分组、已调值与活动变体；`VisualizationFrame` 与全屏镜像在挂载时 `observe`，卸载只减挂载计数。软容量 32，超出时按最久未使用驱逐 `mounted === 0` 的条目，挂载中的帧永不驱逐。
+- **调参草稿不随帧卸载消失。** `useVisualizationTweakStore` 按 `runtimeKey + vizKey` 保存分组、已调值与活动变体；内联帧在挂载时经 `useVisualizationTweakSession` `observe`，全屏镜像只读快照、不调该 hook，卸载只减挂载计数。软容量 32，超出时按最久未使用驱逐 `mounted === 0` 的条目，挂载中的帧永不驱逐。
 - **预览是受控重放。** 每次 `edits` 变化都经端口发完整的 `tweak-preview`；沙箱把值写回目标并调用 `onChange`。打开全屏镜像时同一份 preview 重放给镜像端口；镜像不注册 `tweak-*`，所以关闭它不会移除内联帧的分组。
 - **对比原版不改草稿。** “按住对比原版”只把发送中的 preview 换成空对象，松开恢复；`edits` 在整段时间里保持不变，待提交 diff 不受影响。
-- **应用改动复用追问确认流。** `formatTweakDiffPrompt` 生成标题、带 `reference` 的逐项变更和 diff 数组；面板的“发送改动”走 `useVisualizationFollowUp`，用户确认后才以 `followUp` 提交。只读帧隐藏发送并在控件上禁用编辑。
+- **应用改动复用追问确认流。** `formatTweakDiffPrompt` 生成标题、带 `reference` 的逐项变更和 diff 数组；面板的“发送改动”走 `useVisualizationFollowUp`，用户确认后才以 `followUp` 提交。只读帧把发送按钮设为 `disabled`，并在控件上禁用编辑。
 - **Tweak 消息由桥转发，宿主再校验一次。** 沙箱 `tweak-register` / `tweak-update` / `tweak-dispose` 经端口到达；宿主用 `validateTweakRegistration` 校验注册载荷，非法载荷整条丢弃，`tweak-preview` 由宿主发回沙箱。
-- **追问必须经过用户手势和宿主确认。** 沙箱 `sendFollowUpMessage` 先检查 `navigator.userActivation.isActive`，再经端口发 `follow-up`；宿主同一帧只保留一个待确认请求，成功发送后 3 秒内拒绝新的请求（`canStartFollowUp`）。取消、超时、会话切走、只读帧与未激活帧都返回 `false`，沙箱据此 resolve `false`。
+- **追问必须经过用户手势和宿主确认。** 沙箱 `sendFollowUpMessage` 先检查 `navigator.userActivation.isActive`，再经端口发 `follow-up`；宿主同一帧只保留一个待确认请求，成功发送或用户取消后 3 秒内拒绝新的请求（`canStartFollowUp`）。取消、超时、会话切走、只读帧与未激活帧都返回 `false`，沙箱据此 resolve `false`；但会话切走只停止确认流，已经发出的请求仍会到达助手，界面不能显示成“未发送”。
 - **追问的用户气泡只显示 prompt。** 确认后经 `piClient.sendMessage` 以 `delivery: 'followUp'` 提交，`displayText` 与 `text` 都是用户编辑后的 prompt；可选的 `context` 只进入模型正文，带非指令声明头且 `<` 转义成 `\u003c`。流式期由服务端 `session.followUp` 排队，空闲期直接起回合。
 - **只读视图只读。** `readOnly` 的内联帧与镜像不注册 `onWidgetStateWrite`；沙箱发出写入时宿主回 `ok: false`，`setWidgetState` 回滚并 reject，页面看到的是失败而不是静默丢弃。
 
@@ -141,3 +141,23 @@ iframe 侧的 `isTrusted` + `source` + `nonce` 检查证明消息来自父窗口
 ### Why the host API is frozen before the fragment runs
 
 片段与宿主共享同一个 window；页面脚本可以无意或恶意地改写 `window.pialo` 或 `pialo.tweak` 的方法，让后续每次点击都走错路径。启动脚本在片段执行前冻结 API 并以不可配置属性发布，页面的写入静默失败（严格模式下抛错），宿主因此始终调用自己安装的那一份实现。
+
+### Why `setWidgetState` requires a top-level object
+
+页面可能把任意 JSON 值传给全局 API；顶层是数组、字符串或数字时，宿主没有稳定的 `modelContent` / `privateContent` 语义，写入后既不能合并也不能回灌。整个载荷必须是 `{ modelContent, privateContent }` 对象，非法调用在沙箱内 reject，页面看到的是明确失败而不是被宿主悄悄丢掉一半状态。
+
+### Why `tweak-dispose` carries a `groupId`
+
+同一页面可以有多个 `Tweak` 容器，每个容器有自己的分组与预览。只发“销毁”无法知道该移除哪一个分组；带上 `groupId` 后宿主只删除对应容器的控件与草稿，其他容器保持挂载状态。
+
+### Why the tweak entry opens a Dialog from the frame toolbar
+
+调参入口属于某一帧，不属于整个会话；把它放进帧工具栏，用户看到的就是“调整这个页面”。控件数量可能超过四五个，内联展开会挤压消息内容，Dialog 让面板在窄屏也有足够的可操作区域，并复用现有的焦点陷阱与 Escape 关闭行为。
+
+### Why the follow-up cooldown is three seconds
+
+确认框是模态的，用户连续点击只会产生重复的确认流程；三秒覆盖一次“打开、取消、再次点击”的操作时间，又不会让真正的第二次追问等太久。冷却从发送或取消开始计，静默关闭不计，原因见上一节。
+
+### Why `resend` exists on the tweak bridge
+
+`<React.Activity>` 隐藏再显示、iframe 重挂或宿主补发状态时，页面里的 `Tweak` 实例不会重新构造，但宿主的控件列表可能已经丢失。`tweak-resend` 让宿主请求每个容器重新注册一次（`publishQuiet('register')`），不改变页面草稿，也不触发新的 `onChange`；它只在桥接恢复时使用。

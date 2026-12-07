@@ -44,7 +44,7 @@
 - **日历键盘导航只移动焦点日期。** 左右方向键移动 1 天，上下方向键移动 7 天，每次移动派发 `viz-state-change`，携带 `date`、`view` 与当前选中事件；视图切换与事件选择同样派发该事件。日期移动重建 DOM 后焦点回到日历元素本身，连续按键仍然生效。
 - **`Tweak` 的通信只走宿主桥。** 构造时读取 `window.pialo.tweak`；没有桥（独立导出、测试或未装宿主）时 `supported` 为 `false`，所有链式调用直接返回 `this`，不校验也不抛错。
 - **`Tweak` 的上限在沙箱侧先拦一次。** 单容器 12 个控件、单 select 12 个选项、单页 64 个容器、单次注册 16 KiB；超限抛 `RangeError`，初始值类型或范围不符抛 `TypeError`。宿主随后用 `validateTweakRegistration` 再校验一遍。
-- **预览先写目标再回调。** 收到 `tweak-preview` 时逐个设置 `target[prop]`，只有确实变化时才调用一次 `onChange`；空预览恢复每个控件的初始值并再调一次。非法预览值被忽略，不会把目标写成宿主没确认的类型。
+- **预览先写目标再回调。** 收到 `tweak-preview` 时逐个设置 `target[prop]`，只有确实变化时才调用一次 `onChange`；空预览恢复每个控件的初始值并再调一次。`onChange` 抛出的异常由引导脚本包裹的 try/catch 吞掉，预览与后续注册不会因页面回调失败而中断。非法预览值被忽略，不会把目标写成宿主没确认的类型。
 - **变体可见性由 DOM 观察得出。** 容器最近的 `[data-variant]` 带 `hidden` 即不可见，`.viz-carousel` 里当前没有 `hidden` 的变体就是 `activeVariant`；`MutationObserver` 只观察 `hidden` 属性，切换变体时发 `tweak-update`。
 - **壳内文案是英文硬编码。** iframe 不加载宿主 i18n，chart 错误标题、微件按钮、搜索占位与 tooltip 文案都随资产发布；这与一期 `shell-runtime.ts` 的 “Previous variant” 等标签一致。宿主界面文案仍走 `visualize.i18n.ts`。
 - **主题变量缺失时有兜底色。** 独立导出单文件、测试或不完整主题下，图表与火焰图使用一小组固定兜底色，避免透明系列或黑块；宿主变量存在时始终以变量为准。
@@ -115,3 +115,11 @@ Vite/Rollup 会把两个入口共同导入的模块抽成共享 chunk，而每�
 ### Why the dev server builds the assets on demand
 
 开发时没有主 `vite build` 产出 `dist/viz-assets`，而模型片段的展示依赖真实产物（尤其是 `tailwind-browser.js` 与打包后的 `shell-runtime.js`）。`vite.config.ts` 的中间件在第一次请求 `/api/viz-assets/` 时按同一份 `vite.viz-assets.config.ts` 构建并缓存结果，改动壳源码后重启 dev server 即可，不需要记得单独跑一次构建。
+
+### Why the bundle keeps `preserveEntrySignatures: 'strict'`
+
+`@pialo/viz/tweak` 是独立入口，页面按名字导入 `Tweak`。Vite 的库模式默认允许把没有被其他入口引用的导出裁剪掉，`tweak.js` 会变成一个空 chunk，页面导入后拿到 `undefined`。`strict` 保留入口的导出签名，代价是稍大的 chunk，换取页面拿到的模块与源码一致。
+
+### Why `addColorPicker` accepts eight-digit colors but the panel drops alpha
+
+页面可以写 `#RRGGBBAA`（CSS 支持），沙箱只校验它是合法色值并原样保存；宿主 `<input type="color">` 只支持六位十六进制，面板显示时归一化到 `#RRGGBB`。丢弃 alpha 发生在展示层，页面状态与模型看到的 diff 仍保留原值，避免一次预览就改写页面颜色。

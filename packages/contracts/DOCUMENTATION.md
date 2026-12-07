@@ -22,7 +22,7 @@ Entry point: `src/index.ts`, re-exporting the runtime-agnostic modules:
 
 `skillImportSlug` is the folder name an imported skill is written under: case and punctuation fold into one name, so `PDF Tools` and `pdf-tools` collide. The host refuses a target that already exists, and the settings import panel marks candidates that share a slug before the run, so both sides read one rule.
 
-`src/visualization.ts` 是 ```` ```pialo-visualize ```` 围栏含义的唯一来源，宿主快照写入、解析路由与渲染端共用它。`parseVisualizationRefBlock` 读取一段围栏正文，只接受绝对 `path`（POSIX、盘符或 UNC）、上限 120 字符的可选 `title`，以及取值为 `regular` 或 `wide` 的可选 `mode`，其余一律返回 `null`。`extractVisualizationRefs` 按块级读取的方式扫描 Markdown，只给读者可见的顶层代码围栏编号：位于引用块、列表项、缩进代码块、更长围栏内或被 `literal` 标记的围栏不算引用，也不占用编号，因此宿主与渲染端数出的是同一批块。`extractVisualizationRefsFromBlocks` 按持久化的每个 `text` 块分别提取并延续编号，使助手消息有多个文本块、或最后一段围栏尚未闭合时 `refIndex` 仍然稳定。
+`src/visualization.ts` 是 ```` ```pialo-visualize ```` 围栏含义的唯一来源，宿主快照写入、解析路由与渲染端共用它；微件状态与 Tweak 的数值上限则有三份实现：这里的常量与校验器、沙箱引导脚本里不能 import contracts 的 `stateProblemOf` / 控件上限、以及服务端复用的本轮校验器。三份的数值和规则必须人工保持一致，修改上限时同时改这里、`visualizationBootstrap.ts` 与 `tweak.ts`。`parseVisualizationRefBlock` 读取一段围栏正文，只接受绝对 `path`（POSIX、盘符或 UNC）、上限 120 字符的可选 `title`，以及取值为 `regular` 或 `wide` 的可选 `mode`，其余一律返回 `null`。`extractVisualizationRefs` 按块级读取的方式扫描 Markdown，只给读者可见的顶层代码围栏编号：位于引用块、列表项、缩进代码块、更长围栏内或被 `literal` 标记的围栏不算引用，也不占用编号，因此宿主与渲染端数出的是同一批块。`extractVisualizationRefsFromBlocks` 按持久化的每个 `text` 块分别提取并延续编号，使助手消息有多个文本块、或最后一段围栏尚未闭合时 `refIndex` 仍然稳定。
 
 手写校验器而不是引入 `zod`：这个包没有运行时依赖，浏览器主包、CLI 安装和宿主都通过它加载，一旦引入校验库，所有消费方都要为几个字段付出一份运行时。
 
