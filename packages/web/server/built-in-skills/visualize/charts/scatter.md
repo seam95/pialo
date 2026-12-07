@@ -6,7 +6,7 @@ A scatter shows the relationship between two numeric columns. Use it for correla
 
 - `x`, `y`: numeric columns; `null` drops the point.
 - `series`: optional grouping column; each value becomes its own color.
-- `size`: optional non-negative numeric column; it scales the point area.
+- `size`: optional non-negative numeric column; it scales the point diameter.
 
 ```html
 <div class="tr-box p-4">
@@ -22,5 +22,5 @@ A scatter shows the relationship between two numeric columns. Use it for correla
 ## Edges
 
 - A point needs both coordinates; a row missing either one is not plotted.
-- `size` is square-rooted into the symbol area and clamped between 4 and 28 pixels.
+- `size` is square-rooted into the point diameter and clamped between 4 and 28 pixels.
 - Use a `valueFormat` when the axes share a unit; otherwise leave it off so the raw numbers stay readable.

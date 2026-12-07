@@ -7,7 +7,7 @@ Line charts show a value over ordered categories or time. Bind `x` to the catego
 - `x`: category column; values may be strings or numbers.
 - `y`: one column name or up to several column names.
 - `series`: optional grouping column; each value becomes its own line.
-- `stacked`: not used by a plain line; use `area` for stacked areas.
+- `stacked`: refused on `line`; use `area` for stacked areas.
 
 `null` keeps a gap: the line breaks and does not connect across missing observations. `0` is a real point at zero.
 
@@ -24,7 +24,7 @@ Line charts show a value over ordered categories or time. Bind `x` to the catego
 
 ## Edges
 
-- Duplicate `x` labels are allowed when there is one `y` column; each row keeps its value and the axis repeats the label.
+- Keep one row per `x` value; with a `series` column, each group may have at most one row per `x`.
 - With `series`, keep one row per `x` per group; the renderer aligns groups on a shared category list.
 - A category value may not be `null`; use an empty string only when the category is genuinely unnamed.
 - Keep the number of series small enough for the legend; above about eight lines, split the view.

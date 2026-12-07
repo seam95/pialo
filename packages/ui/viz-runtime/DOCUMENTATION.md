@@ -37,6 +37,8 @@
 - **调用栈默认折叠连续的框架帧。** 连续 `vendor: true` 帧合成一个可展开分组并显示数量；单个框架帧保持可见。应用帧点击后展开该帧的 `context.lines` 并高亮 `context.errorLine`；`causes` 以“Caused by”链展示，精简堆栈排除框架帧。
 - **日历按周一起始的本地日期布局。** 日视图 1 天、周视图 7 天、月视图覆盖完整自然周（最多 42 天）；重叠的定时事件按贪心分列，同一列内不重叠；全天事件只进入顶部全天栏，不再出现在定时区。
 - **日历键盘导航只移动焦点日期。** 左右方向键移动 1 天，上下方向键移动 7 天，每次移动派发 `viz-state-change`，携带 `date`、`view` 与当前选中事件；视图切换与事件选择同样派发该事件。
+- **壳内文案是英文硬编码。** iframe 不加载宿主 i18n，chart 错误标题、微件按钮、搜索占位与 tooltip 文案都随资产发布；这与一期 `shell-runtime.ts` 的 “Previous variant” 等标签一致。宿主界面文案仍走 `visualize.i18n.ts`。
+- **主题变量缺失时有兜底色。** 独立导出单文件、测试或不完整主题下，图表与火焰图使用一小组固定兜底色，避免透明系列或黑块；宿主变量存在时始终以变量为准。
 - **微件不新增共享打包模块。** 每个 `@pialo/viz/*` 资产必须单独成文件，两个入口共享一个模块会生成 `chunk-*.js`，而 `data:` `importmap` 无法解析它；主题读取器因此按 bundle 族各存一份。
 
 ## Decisions
@@ -79,7 +81,7 @@ ECharts 的 Canvas 渲染器不解析 CSS 变量，SVG 渲染器也不把 `var(-
 
 ### Why the theme reader exists once per asset family
 
-Vite/Rollup 会把两个入口共同导入的模块抽成共享 chunk，而每个 `@pialo/viz/*` 资产都必须是零相对导入的单文件。把主题监听器分别放进 `theme.ts`（图表）和 `widgets/theme.ts`（微件）让两个入口都不产生 chunk。**这两份文件只包含 `watchVizTheme`，必须逐份同步修改**；`viz-runtime/theme.test.ts` 断言两者的导出符号集合相同，任何一侧新增或删除导出都会失败。
+Vite/Rollup 会把两个入口共同导入的模块抽成共享 chunk，而每个 `@pialo/viz/*` 资产都必须是零相对导入的单文件。把主题监听器分别放进 `theme.ts`（图表）和 `widgets/theme.ts`（微件）让两个入口都不产生 chunk。**这两份文件只包含 `watchVizTheme`，必须逐份同步修改**；`viz-runtime/theme.test.ts` 断言两者的导出符号集合相同，任何一侧新增或删除导出都会失败。三期新增 `@pialo/viz/tweak` 时，必须同时更新 `check-viz.mjs` 的 `SUPPORTED_VIZ_MODULES`、`vite.viz-assets.config.ts` 的入口和 `SKILL.md` 的模块清单。
 
 ### Why the flame chart merges only identical adjacent stacks
 

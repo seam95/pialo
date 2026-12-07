@@ -267,6 +267,17 @@ export const applyBindings = (
     const target = readCategory("target", false);
     if (target !== undefined) config.target = target;
     const value = readNumeric("value", false);
-    if (value !== undefined) config.value = value;
+    if (value !== undefined) {
+      let valid = true;
+      for (const [index, row] of parsed.records.entries()) {
+        const entry = row[value];
+        if (isNumberValue(entry) && entry < 0) {
+          addError(errors, `${path}.${index}`, `sankey value "${value}" must not be negative`);
+          valid = false;
+          break;
+        }
+      }
+      if (valid) config.value = value;
+    }
   }
 };

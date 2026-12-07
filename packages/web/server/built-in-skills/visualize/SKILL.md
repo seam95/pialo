@@ -29,7 +29,7 @@ A visualization is one HTML fragment file plus one reference block in the reply.
    ```bash
    node <skill-dir>/scripts/check-viz.mjs --check <session-dir>/latency.html --chart-state <session-dir>/chart-state.json
    ```
-   The check rejects a document wrapper, the size limit, unparsable scripts, `fetch`, symlinks, malformed chart payloads and unknown `@pialo/viz/*` imports. It does not judge the design; check that yourself against step 8.
+   The check rejects a document wrapper, the size limit, unparsable scripts, `fetch`, symlinks, malformed chart payloads and unknown `@pialo/viz/*` imports. In a fresh checkout, run `bun run build:contracts` once before the first chart check; the packaged app already carries the validator. It does not judge the design; check that yourself against step 8.
 
 8. **Check the view before replying:** the fragment renders with no console errors, nothing overflows horizontally at 360 px wide, every interaction works with the keyboard, and the numbers match the data you were given.
 

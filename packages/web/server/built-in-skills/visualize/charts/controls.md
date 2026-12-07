@@ -33,7 +33,7 @@ Use explicit colors only for a stable category-to-color mapping. A fixed hex bre
 {"style":"duration","unit":"ms","decimals":1,"min":0,"max":60000}
 ```
 
-Styles: `number`, `percent`, `currency`, `bytes`, `duration`. `percent` treats `1` as 100%, `bytes` scales through B/KB/MB/GB/TB, and `duration` reads `unit: "ms"` as milliseconds and prints seconds above 1,000. `decimals` is 0 to 6. `min` and `max` clamp the displayed value; both must be finite and `min` must not exceed `max`. `currency` requires a three-letter uppercase code such as `"USD"`.
+Styles: `number`, `percent`, `currency`, `bytes`, `duration`. `percent` treats `1` as 100%, `bytes` scales through B/KB/MB/GB/TB, and `duration` reads `unit: "ms"` as milliseconds and prints seconds above 1,000; `unit: "s"` keeps seconds. `compact` uses compact notation for `number` style. `decimals` is 0 to 6. `min` and `max` clamp the displayed value; both must be finite and `min` must not exceed `max`. `currency` requires a three-letter uppercase code such as `"USD"`.
 
 ## Raw tooltip fields
 
@@ -45,7 +45,7 @@ At most 8 fields; each must be a column.
 
 ## Layout switches
 
-- `stacked`: `line`, `area` and `bar`; sums series within a category.
+- `stacked`: `area` and `bar`; sums series within a category. `line` refuses it; use `area`.
 - `horizontal`: `bar`; swaps the category and value axes.
 - `donut`: `pie`; renders a ring instead of a filled circle.
 - `sort`: `pie`, `funnel`, `ranking`; `none`, `asc` or `desc`.
@@ -61,6 +61,8 @@ At most 8 fields; each must be a column.
   import '@pialo/viz/charts';
 </script>
 ```
+
+`title` and `subtitle` render above the plot; the frame header uses the reference title, not this one.
 
 ## Accessibility
 

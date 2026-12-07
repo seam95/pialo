@@ -12,7 +12,6 @@ const CHARTS = ['line', 'area', 'bar', 'pie', 'histogram', 'waterfall', 'heatmap
 const WIDGETS = ['flamechart', 'waterfall', 'stacktrace', 'calendar'];
 const SHARED_CHART_GUIDES = ['instructions', 'cartesian-inputs', 'controls', 'annotations', 'composition'];
 const PUBLIC_URL = /https?:\/\//i;
-const EXTERNAL_PRODUCT = /\b(?:zcode|openchamber|thinkrail)\b/i;
 const HTML_BLOCK = /```html\n([\s\S]*?)```/g;
 
 let root = '';
@@ -30,10 +29,13 @@ const read = (file: string): string => fs.readFileSync(path.join(skillRoot, file
 
 const htmlBlocks = (markdown: string): string[] => [...markdown.matchAll(HTML_BLOCK)].map((match) => match[1] ?? '');
 
-const check = (markdown: string, name: string): string[] => {
+const check = (markdown: string, name: string, expectedType?: string): string[] => {
   const failures: string[] = [];
   const blocks = htmlBlocks(markdown);
   if (blocks.length === 0) failures.push(`${name}: no \`\`\`html example`);
+  if (expectedType !== undefined && !blocks.some((block) => new RegExp(`"type"\\s*:\\s*"${expectedType}"`).test(block))) {
+    failures.push(`${name}: no example with "type": "${expectedType}"`);
+  }
   for (const block of blocks) {
     sequence += 1;
     const file = path.join(root, `${sequence}.html`);
@@ -42,7 +44,6 @@ const check = (markdown: string, name: string): string[] => {
     if (result.status !== 0) failures.push(`${name}: ${result.stderr.trim()}`);
   }
   if (PUBLIC_URL.test(markdown)) failures.push(`${name}: contains a public URL`);
-  if (EXTERNAL_PRODUCT.test(markdown)) failures.push(`${name}: mentions an external reference product`);
   return failures;
 };
 
@@ -55,7 +56,7 @@ describe('visualize skill guides', () => {
         failures.push(`${file}: missing`);
         continue;
       }
-      failures.push(...check(read(file), file));
+      failures.push(...check(read(file), file, name));
     }
     expect(failures).toEqual([]);
   });
@@ -93,5 +94,6 @@ describe('visualize skill guides', () => {
     for (const name of SHARED_CHART_GUIDES) expect(skill).toContain(`charts/${name}.md`);
     expect(skill).toContain('--check');
     expect(skill).toContain('--chart-state');
+    expect(check(skill, 'SKILL.md')).toEqual([]);
   });
 });

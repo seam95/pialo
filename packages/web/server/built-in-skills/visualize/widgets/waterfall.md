@@ -26,7 +26,7 @@ Set `spans` after importing the module. Each span has an `id`, `name`, `type`, `
 - Spans are sorted by `startMs`; the ruler runs from 0 to the latest end.
 - Phase segments start at the span start in DNS, TLS, TTFB, Download order. Their sum must not exceed `durationMs`.
 - The filter row narrows the list by `type`. The critical path follows the latest-ending root and, at each level, the latest-ending child that starts no earlier than its parent; `critical: true` marks a span explicitly.
-- Select a row to show its status, duration and phases in the detail strip.
+- Select a row to show its `status` (when given), duration and phases in the detail strip.
 
 ## Limits
 

@@ -40,7 +40,7 @@ Use this when the data arrives as records. Every row must contain exactly the sa
 
 ## Categories and order
 
-Categories are emitted in row order. For a category axis, duplicate category labels are allowed when there is one `y` column; each row keeps its own value. When a `series` column groups rows, keep one row per `x` value inside each group.
+Categories are emitted in row order. Keep one row per `x` value; when a `series` column groups rows, keep one row per `x` inside each group.
 
 ## Grouping
 

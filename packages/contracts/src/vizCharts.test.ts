@@ -341,6 +341,13 @@ describe("validateChartConfig bindings", () => {
     expectError({ type: "comparison", charts: [child(), child("b")] }, "id");
     expectError({ type: "comparison", charts: [{ type: "comparison", charts: [] }, child("b")] }, "nested");
     expectError({
+      type: "sankey",
+      source: "from",
+      target: "to",
+      value: "n",
+      data: { rows: [{ from: "a", to: "b", n: -1 }] },
+    }, "negative");
+    expectError({
       type: "comparison",
       charts: [{ ...line(), id: "a", height: 200 }, child("b")],
     }, "comparison");

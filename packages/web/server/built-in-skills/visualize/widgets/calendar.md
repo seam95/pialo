@@ -29,7 +29,7 @@ Set `events`, `date` and `view` after importing the module. Dates are local `YYY
 - `week`: seven columns starting Monday.
 - `month`: complete natural weeks covering the month, up to 42 days.
 
-Overlapping timed events inside one day share a fixed set of columns so no two bars overlap. `allDay: true` events go to the top all-day bar and never into the timed area. Root view buttons switch the view; the label shows the focused date.
+Overlapping timed events inside one day share a fixed set of columns so no two bars overlap. `allDay: true` events go to the top all-day bar and never into the timed area. Root view buttons switch the view; the label shows the focused date. `view` can also be set as the `view` attribute (`day`, `week` or `month`).
 
 ## Keyboard
 

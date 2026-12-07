@@ -216,9 +216,10 @@ const validateSingle = (
   if (references.referenceLines !== undefined) config.referenceLines = references.referenceLines;
   if (references.referenceBands !== undefined) config.referenceBands = references.referenceBands;
   if (references.annotations !== undefined) config.annotations = references.annotations;
-  if (!CARTESIAN_TYPES.has(type)
-    && (config.referenceLines !== undefined || config.referenceBands !== undefined || config.annotations !== undefined)) {
-    addError(errors, `${path}.references`, "reference lines, bands and annotations are only supported on cartesian charts");
+  if (!CARTESIAN_TYPES.has(type)) {
+    if (config.referenceLines !== undefined) addError(errors, `${path}.referenceLines`, "reference lines are only supported on cartesian charts");
+    if (config.referenceBands !== undefined) addError(errors, `${path}.referenceBands`, "reference bands are only supported on cartesian charts");
+    if (config.annotations !== undefined) addError(errors, `${path}.annotations`, "annotations are only supported on cartesian charts");
   }
 
   const stacked = readOptionalBoolean(record, "stacked", path, errors);
