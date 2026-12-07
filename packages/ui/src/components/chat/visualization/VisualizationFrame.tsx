@@ -148,7 +148,6 @@ function VisualizationMirror({
   return (
     <div ref={containerRef} className="relative mx-5 mb-5 h-[min(78vh,900px)] overflow-hidden rounded-xl border border-edge bg-card">
       <iframe
-        key={document.frameKey}
         ref={frameRef}
         title={title}
         srcDoc={provided.srcDoc}
@@ -280,7 +279,6 @@ export function VisualizationFrame({
       >
         {visualization.srcDoc ? (
           <iframe
-            key={visualization.frameKey}
             ref={frameRef}
             title={title}
             srcDoc={visualization.srcDoc}
