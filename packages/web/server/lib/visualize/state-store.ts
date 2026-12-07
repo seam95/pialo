@@ -50,13 +50,18 @@ export interface VisualizationStateStoreOptions {
   log?: { warn: (message: string, error?: Error) => void } | undefined;
 }
 
+export interface VisualizationPendingModelContextBatch {
+  items: VisualizationPendingModelContext[];
+  omitted: number;
+}
+
 export interface VisualizationStateStore {
   listStates: (sessionId: string) => Promise<VisualizationStateRecord[]>;
   setState: (input: VisualizationStateWrite) => Promise<VisualizationStateRecord>;
   pendingModelContext: (
     sessionId: string,
     activeEntryIds: ReadonlySet<string>,
-  ) => Promise<VisualizationPendingModelContext[]>;
+  ) => Promise<VisualizationPendingModelContextBatch>;
   markContextConsumed: (sessionId: string, consumedRevisions: ReadonlyMap<string, number>) => Promise<void>;
   cloneStatesForFork: (
     fromSessionId: string,
@@ -235,8 +240,8 @@ export const createVisualizationStateStore = (options: VisualizationStateStoreOp
   const pendingModelContext = async (
     sessionId: string,
     activeEntryIds: ReadonlySet<string>,
-  ): Promise<VisualizationPendingModelContext[]> => {
-    if (!VISUALIZATION_SAFE_ID.test(sessionId)) return [];
+  ): Promise<VisualizationPendingModelContextBatch> => {
+    if (!VISUALIZATION_SAFE_ID.test(sessionId)) return { items: [], omitted: 0 };
     const file = await readStateFile(sessionId);
     const pending = Object.values(file.entries)
       .filter((entry) => activeEntryIds.has(entry.entryId)
@@ -252,14 +257,17 @@ export const createVisualizationStateStore = (options: VisualizationStateStoreOp
       kept.push(entry);
       bytes += size;
     }
-    return kept
-      .sort((left, right) => left.modelRevision - right.modelRevision)
-      .map((entry) => ({
-        entryId: entry.entryId,
-        refIndex: entry.refIndex,
-        revision: entry.modelRevision,
-        modelContent: entry.state.modelContent,
-      }));
+    return {
+      items: kept
+        .sort((left, right) => left.modelRevision - right.modelRevision)
+        .map((entry) => ({
+          entryId: entry.entryId,
+          refIndex: entry.refIndex,
+          revision: entry.modelRevision,
+          modelContent: entry.state.modelContent,
+        })),
+      omitted: pending.length - kept.length,
+    };
   };
 
   const markContextConsumed = async (

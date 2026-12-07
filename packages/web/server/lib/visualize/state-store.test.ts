@@ -133,7 +133,7 @@ describe('visualization state store', () => {
     });
 
     const pending = await store.pendingModelContext(sessionId, new Set(['entry-active']));
-    expect(pending).toEqual([
+    expect(pending.items).toEqual([
       { entryId: 'entry-active', refIndex: 0, revision: 1, modelContent: { filter: 'errors' } },
     ]);
   });
@@ -149,7 +149,7 @@ describe('visualization state store', () => {
       refIndex: 0,
       state: { modelContent: { filter: 'errors' }, privateContent: { scroll: 9 } },
     });
-    expect(await store.pendingModelContext(sessionId, new Set(['entry-1']))).toEqual([]);
+    expect(await store.pendingModelContext(sessionId, new Set(['entry-1']))).toEqual({ items: [], omitted: 0 });
 
     await store.setState({
       sessionId,
@@ -157,7 +157,7 @@ describe('visualization state store', () => {
       refIndex: 0,
       state: { modelContent: { filter: 'warnings' }, privateContent: { scroll: 9 } },
     });
-    expect(await store.pendingModelContext(sessionId, new Set(['entry-1']))).toEqual([
+    expect((await store.pendingModelContext(sessionId, new Set(['entry-1']))).items).toEqual([
       { entryId: 'entry-1', refIndex: 0, revision: 3, modelContent: { filter: 'warnings' } },
     ]);
   });
@@ -173,7 +173,7 @@ describe('visualization state store', () => {
     });
 
     await store.cloneStatesForFork(sessionId, 'ses-child', new Map([['entry-parent', 'entry-child']]));
-    expect(await store.pendingModelContext('ses-child', new Set(['entry-child']))).toEqual([]);
+    expect(await store.pendingModelContext('ses-child', new Set(['entry-child']))).toEqual({ items: [], omitted: 0 });
 
     await store.setState({
       sessionId: 'ses-child',
@@ -181,7 +181,7 @@ describe('visualization state store', () => {
       refIndex: 0,
       state: { modelContent: { filter: 'warnings' }, privateContent: null },
     });
-    expect(await store.pendingModelContext('ses-child', new Set(['entry-child']))).toEqual([
+    expect((await store.pendingModelContext('ses-child', new Set(['entry-child']))).items).toEqual([
       { entryId: 'entry-child', refIndex: 0, revision: 3, modelContent: { filter: 'warnings' } },
     ]);
   });
@@ -190,17 +190,17 @@ describe('visualization state store', () => {
     const store = createStore();
     await setState(store, 'entry-1', 0, { filter: 'errors' });
     const injected = await store.pendingModelContext(sessionId, new Set(['entry-1']));
-    expect(injected[0]?.revision).toBe(1);
+    expect(injected.items[0]?.revision).toBe(1);
 
     await setState(store, 'entry-1', 0, { filter: 'warnings' });
     await store.markContextConsumed(sessionId, new Map([['entry-1:0', 1]]));
     const pending = await store.pendingModelContext(sessionId, new Set(['entry-1']));
-    expect(pending).toEqual([{ entryId: 'entry-1', refIndex: 0, revision: 2, modelContent: { filter: 'warnings' } }]);
+    expect(pending.items).toEqual([{ entryId: 'entry-1', refIndex: 0, revision: 2, modelContent: { filter: 'warnings' } }]);
 
     await store.markContextConsumed(sessionId, new Map([['entry-1:0', 1]]));
-    expect(await store.pendingModelContext(sessionId, new Set(['entry-1']))).toHaveLength(1);
+    expect((await store.pendingModelContext(sessionId, new Set(['entry-1']))).items).toHaveLength(1);
     await store.markContextConsumed(sessionId, new Map([['entry-1:0', 2]]));
-    expect(await store.pendingModelContext(sessionId, new Set(['entry-1']))).toEqual([]);
+    expect(await store.pendingModelContext(sessionId, new Set(['entry-1']))).toEqual({ items: [], omitted: 0 });
   });
 
   test('pending context keeps only the newest revisions within its byte budget', async () => {
@@ -212,7 +212,8 @@ describe('visualization state store', () => {
 
     const pending = await store.pendingModelContext(sessionId, new Set(['entry-1', 'entry-2', 'entry-3']));
 
-    expect(pending.map((item) => item.entryId)).toEqual(['entry-2', 'entry-3']);
+    expect(pending.items.map((item) => item.entryId)).toEqual(['entry-2', 'entry-3']);
+    expect(pending.omitted).toBe(1);
   });
 
   test('a fork remaps entry ids and starts consumed at the copied revision', async () => {
@@ -224,7 +225,7 @@ describe('visualization state store', () => {
     expect(childStates).toEqual([
       expect.objectContaining({ sessionId: 'ses-child', entryId: 'entry-child', refIndex: 0, revision: 1 }),
     ]);
-    expect(await store.pendingModelContext('ses-child', new Set(['entry-child']))).toEqual([]);
+    expect(await store.pendingModelContext('ses-child', new Set(['entry-child']))).toEqual({ items: [], omitted: 0 });
 
     await store.cloneStatesForFork(sessionId, 'ses-empty', new Map());
     expect(await store.listStates('ses-empty')).toEqual([]);

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import { WS_METHODS, type VisualizationStateRecord } from '@pialo/contracts';
 
-import { createVisualizationStateStore } from './state-store.js';
+import { createVisualizationStateStore, VisualizationStateError } from './state-store.js';
 import { createVisualizationWsRoutes, type VisualizationWsRoutes } from './ws-routes.js';
 import { PiHostError } from '../pi/errors.js';
 
@@ -74,6 +74,22 @@ describe('the visualize ws routes', () => {
     await expect(routes?.handleRequest(WS_METHODS.visualizeSetState, { ...setParams(), sessionId: 'ses-readonly' }))
       .rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' });
     expect(published).toEqual([]);
+  });
+
+  test('an io failure maps to an internal error instead of invalid params', async () => {
+    const ioStore = {
+      listStates: async () => { throw new VisualizationStateError('io', 'disk failed'); },
+      setState: async () => { throw new VisualizationStateError('io', 'disk failed'); },
+      pendingModelContext: async () => ({ items: [], omitted: 0 }),
+      markContextConsumed: async () => {},
+      cloneStatesForFork: async () => {},
+      removeSession: async () => {},
+    };
+    const ioRoutes = createVisualizationWsRoutes({ stateStore: () => ioStore });
+    await expect(ioRoutes.handleRequest(WS_METHODS.visualizeListStates, { sessionId: 'ses-1' }))
+      .rejects.toMatchObject({ code: 'INTERNAL_ERROR' });
+    await expect(ioRoutes.handleRequest(WS_METHODS.visualizeSetState, setParams()))
+      .rejects.toMatchObject({ code: 'INTERNAL_ERROR' });
   });
 
   test('a host that is not ready reports it instead of an empty success', async () => {

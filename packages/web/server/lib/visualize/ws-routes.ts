@@ -43,6 +43,12 @@ const toWireRecord = (record: VisualizationStateRecord): WireJson => ({
   state: { modelContent: record.state.modelContent, privateContent: record.state.privateContent },
 });
 
+const hostErrorOf = (error: VisualizationStateError): PiHostError => {
+  if (error.code === 'forbidden') return new PiHostError('SESSION_NOT_FOUND', error.message);
+  if (error.code === 'io') return new PiHostError('INTERNAL_ERROR', error.message);
+  return new PiHostError('INVALID_PARAMS', error.message);
+};
+
 const safeStore = (dependencies: VisualizationWsRouteDependencies): VisualizationStateStore => {
   const store = dependencies.stateStore();
   if (store === null) throw new PiHostError('SERVER_NOT_READY', 'The Pi host is not ready');
@@ -60,8 +66,13 @@ export const createVisualizationWsRoutes = (dependencies: VisualizationWsRouteDe
       if (!VISUALIZATION_SAFE_ID.test(input.sessionId)) {
         throw new PiHostError('INVALID_PARAMS', 'The session id is not a safe visualization id');
       }
-      const states = await safeStore(dependencies).listStates(input.sessionId);
-      return { states: states.map((record) => toWireRecord(record)) };
+      try {
+        const states = await safeStore(dependencies).listStates(input.sessionId);
+        return { states: states.map((record) => toWireRecord(record)) };
+      } catch (error) {
+        if (error instanceof VisualizationStateError) throw hostErrorOf(error);
+        throw error;
+      }
     }
     if (method === WS_METHODS.visualizeSetState) {
       const input = parseParams(setParams, params);
@@ -71,9 +82,7 @@ export const createVisualizationWsRoutes = (dependencies: VisualizationWsRouteDe
       try {
         return { state: toWireRecord(await safeStore(dependencies).setState(input)) };
       } catch (error) {
-        if (error instanceof VisualizationStateError) {
-          throw new PiHostError(error.code === 'forbidden' ? 'SESSION_NOT_FOUND' : 'INVALID_PARAMS', error.message);
-        }
+        if (error instanceof VisualizationStateError) throw hostErrorOf(error);
         throw error;
       }
     }

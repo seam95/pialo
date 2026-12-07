@@ -15,6 +15,7 @@ import {
   type VisualizeBranchContext,
   type VisualizeExtensionApi,
   type VisualizeStartEvent,
+  visualizeStateGuidance,
 } from './visualize.js';
 
 const SESSION_ID = 'ses_visualize';
@@ -200,7 +201,7 @@ describe('the visualize state hand-back', () => {
     const first = await harness.start(['entry-1']);
     expect(first.systemPromptOptions.sections[VISUALIZE_STATE_SECTION]).toBeDefined();
     await harness.turnEnd('assistant-1');
-    expect(await harness.pending()).toEqual([]);
+    expect(await harness.pending()).toEqual({ items: [], omitted: 0 });
 
     const second = await harness.start(['entry-1']);
     expect(second.systemPromptOptions.sections[VISUALIZE_STATE_SECTION]).toBeUndefined();
@@ -214,7 +215,7 @@ describe('the visualize state hand-back', () => {
     await harness.turnEnd('assistant-1');
 
     const pending = await harness.pending();
-    expect(pending).toEqual([{ entryId: 'entry-1', refIndex: 0, revision: 2, modelContent: { filter: 'b' } }]);
+    expect(pending.items).toEqual([{ entryId: 'entry-1', refIndex: 0, revision: 2, modelContent: { filter: 'b' } }]);
     const next = await harness.start(['entry-1']);
     expect(next.systemPromptOptions.sections[VISUALIZE_STATE_SECTION]).toContain('"filter":"b"');
   });
@@ -237,9 +238,25 @@ describe('the visualize state hand-back', () => {
     await harness.writeState('entry-1', { filter: 'errors' });
     await harness.start(['entry-1']);
     await harness.turnEnd('assistant-1', [], 'error');
-    expect(await harness.pending()).toEqual([
+    expect((await harness.pending()).items).toEqual([
       { entryId: 'entry-1', refIndex: 0, revision: 1, modelContent: { filter: 'errors' } },
     ]);
+  });
+
+  test('an aborted turn still consumes the injected state', async () => {
+    const harness = createHarness();
+    await harness.writeState('entry-1', { filter: 'errors' });
+    await harness.start(['entry-1']);
+    await harness.turnEnd('assistant-1', [], 'aborted');
+    expect(await harness.pending()).toEqual({ items: [], omitted: 0 });
+  });
+
+  test('the guidance names entries left out by the byte budget', () => {
+    const section = visualizeStateGuidance({
+      items: [{ entryId: 'entry-1', refIndex: 0, revision: 1, modelContent: { filter: 'errors' } }],
+      omitted: 3,
+    });
+    expect(section).toContain('3 more widget state entries');
   });
 
   test('a branch that does not hold the entry never sees its state', async () => {
