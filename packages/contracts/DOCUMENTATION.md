@@ -4,7 +4,7 @@ Pure TypeScript protocol and domain contract package shared by `@pialo/ui`, `@pi
 
 ## Scope and Exports
 
-Entry point: `src/index.ts`, re-exporting seven runtime-agnostic modules:
+Entry point: `src/index.ts`, re-exporting the runtime-agnostic modules:
 
 | Module | Contents |
 |---|---|
@@ -15,7 +15,10 @@ Entry point: `src/index.ts`, re-exporting seven runtime-agnostic modules:
 | `src/sessionContextBreakdown.ts` | 会话上下文拆解的领域类型：`SessionContextBreakdownScope` 与 `SessionContextBreakdown`，按 `used` / `free` / `deferred` 三类输出各上下文分类（系统提示词、系统工具、活跃及延迟 MCP 工具、MCP 说明、指令文件、技能索引、对话消息与剩余空间）的 token 用量及下钻列表（指令文件、MCP 工具、MCP 说明、技能）。`ContextBreakdownMessageSplit` 把 `messages` 分类拆成工具输出、助手正文与调用、推理思考、用户输入与附件四项，并用 `ContextBreakdownToolFootprint` 列出消耗最大的工具；`ContextBreakdownEvent`（`compaction` / `branch_summary` / `model_switch`）记录分支生命周期事件。两项均为可选字段，旧宿主省略时客户端按缺失处理。 |
 | `src/wsProtocol.ts` | 协议常量、108 个 RPC 方法、16 个服务端推送频道、双向帧类型及 `isWsMethodName`。Pi WebSocket 路径为 `/api/pi/ws`。 |
 | `src/visualization.ts` | 可视化引用协议：围栏语言 `VISUALIZATION_FENCE_LANGUAGE`、`VISUALIZATION_MAX_BYTES`、`VISUALIZATION_MAX_TITLE_LENGTH`、`VIZ_ASSETS_VERSION`、`VisualizationRef` / `ExtractedVisualizationRef` / `VisualizationResolveResponse` 与三个提取、解析函数。 |
+| `src/vizCharts.ts` | 标准图表配置契约：13 类 `StandardChartType`、`ChartData`（对象数组或 `columns + rows` 元组）、`ValueFormat`、`ChartColors`、`References`、`Uncertainty`、`ComparisonChartConfig`、`validateChartConfig(value: WireJson)` 与 `expandChartRows(data)`。`src/vizChart{Shared,Data,Fields,Bindings}.ts` 是内部实现，公共入口只有 `vizCharts.ts`。 |
 | `src/pure.ts` | Side-effect-free predicates and normalizers (`SESSION_TITLE_MAX_LENGTH`, `sameModel`, `isRefImage`, `isSessionWorking`, `canMarkCompletionUnread`, `assistantToolCallsAreExecutable`, `normalizeSessionTitle`, `resolveForkTitle`, `isRetriedAttempt`, `base64EncodedLength`, `skillImportSlug` with `SKILL_IMPORT_SLUG_MAX_LENGTH`). |
+
+`validateChartConfig` 是 13 类图表、对比图与 `check-viz.mjs` 的唯一校验来源。它接受共享的 `WireJson`（JSON 解析结果）并返回 `{ ok: true, data }` 或 `{ ok: false, errors }`，错误路径精确到 `config.data.rows[3]`、`config.data.columns[1]`、`config.charts[2].id`。通过校验的配置才会进入 `@pialo/viz/charts`，因此运行时不需要重复处理非法边界。`expandChartRows` 把两种数据写法统一成行记录，`null` 原样保留为缺口，`0` 仍是实测零值。
 
 `skillImportSlug` is the folder name an imported skill is written under: case and punctuation fold into one name, so `PDF Tools` and `pdf-tools` collide. The host refuses a target that already exists, and the settings import panel marks candidates that share a slug before the run, so both sides read one rule.
 
@@ -43,6 +46,8 @@ Entry point: `src/index.ts`, re-exporting seven runtime-agnostic modules:
 
 `subsession.listQueuedNotes` 返回某个父会话尚未注入上下文的子会话备注列表及自动唤醒暂停原因（`wake_cap` 或 `stopped`）；备注写入、投递确认、解绑或暂停状态变化时，宿主通过 `subsession.queuedNotesChanged` 推送完整 `SubsessionQueuedNotesSnapshot`。备注可选携带 `SubsessionContextUsage`（包含已用 tokens、窗口上限、百分比、可选自动压缩阈值和离线兜底标记 `stale`）。
 
+单图最多 2,000 行，高度 120 到 800 px；列名不能为空、重复或使用 `__proto__` / `constructor` / `prototype`；对象行必须与首行使用同一组键，缺失值用 `null` 表示而不是省略键。`ComparisonChartConfig` 接受 2 到 3 张普通图表，每张必须有稳定且唯一的 `id`。
+
 ## Hard Boundaries
 
 - `session_model_changed` 是会话的 Pi 推送事件，携带宿主确认的模型和思考级别。
@@ -54,7 +59,25 @@ Enforced statically by `tools/oxlint/pialo/rules/contracts-boundaries.ts` and `t
 - Imports from `@earendil-works/pi-*` must be type-only (`import type` / `export type`), never value imports.
 - No imports from any other `@pialo/*` workspace package.
 - No relative imports escaping `packages/contracts/src/`; internal relative imports require `.js` specifiers (`pialo/server-js-specifiers`).
-- Runtime `dependencies` stay empty so browser bundles and published CLI installs never pull server or Node dependencies through contracts.
+- `src/vizCharts.ts` 及其实现模块只依赖 `domain.ts` 的类型，不引入任何运行时库。
+
+Runtime `dependencies` stay empty so browser bundles and published CLI installs never pull server or Node dependencies through contracts.
+
+## Decisions
+
+### Why chart configs use a hand-written parser and the shared `WireJson`
+
+图表配置从模型生成的 JSON 进入，字段组合多、错误必须指到具体行列。`zod` 会把一份运行时依赖带进零依赖契约包，也会让 `check-viz.mjs` 无法在打包态独立运行。手写解析器同时产出通过校验的 `ChartConfig`，调用方拿到的是已解析数据而不是待断言的 JSON。
+
+参数类型用共享的 `WireJson` 而不是 `unknown`：所有调用方都已经过 `JSON.parse`，命名联合保留了输入边界的真实形状，也让这个函数在仓库的输入解析规则下保持可审查。
+
+### Why object rows must repeat the first row's keys
+
+列集合是图表绑定的依据。允许行之间缺键会让“字段不存在”和“观测值为空”混在一起，而图表必须区分两者：`null` 是缺口，缺失键是数据错误。要求同一组键让 `expandChartRows` 的结果稳定，也让错误能定位到具体行。
+
+### Why comparison children need explicit ids
+
+对比图是 2 到 3 个独立坐标系的组合。子图 `id` 是它们在一份配置里的稳定身份，重复或缺失会让主题重绘、后续状态挂载无法区分是哪一张图；要求显式 `id` 比在运行时按数组下标生成更可靠。
 
 ## Packaging and Version Parity
 

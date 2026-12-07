@@ -335,6 +335,28 @@ export {
   parseVisualizationRefBlock,
 } from "./visualization.js";
 
+export type {
+  ChartAnnotation,
+  ChartColors,
+  ChartConfig,
+  ChartConfigValidation,
+  ChartData,
+  ChartRow,
+  ChartSort,
+  ComparisonChartConfig,
+  ReferenceBand,
+  ReferenceLine,
+  References,
+  Scalar,
+  SingleChartConfig,
+  StandardChartType,
+  TupleChartData,
+  RecordChartData,
+  Uncertainty,
+  ValueFormat,
+} from "./vizCharts.js";
+export { expandChartRows, validateChartConfig } from "./vizCharts.js";
+
 export {
   assistantToolCallsAreExecutable,
   base64EncodedLength,
