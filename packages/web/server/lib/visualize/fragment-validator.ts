@@ -57,7 +57,7 @@ const findRawTextEnd = (lower: string, from: number, name: string): number => {
     const found = lower.indexOf(needle, cursor);
     if (found < 0) return lower.length;
     const after = lower.charAt(found + needle.length);
-    if (after === '' || after === '>' || after === ' ' || after === '\t' || after === '\n' || after === '\r') {
+    if (after === '' || after === '>' || after === '/' || after === ' ' || after === '\t' || after === '\n' || after === '\r') {
       const end = lower.indexOf('>', found);
       return end < 0 ? lower.length : end + 1;
     }

@@ -10,6 +10,7 @@ const rejected = [
   '<body><div>page</div></body>',
   '<div>before</div><HTML lang="en"></HTML>',
   '<div>before</div></body>',
+  '<script>window.x = 1</script/><body onload="alert(1)"></body>',
 ];
 
 const accepted = [

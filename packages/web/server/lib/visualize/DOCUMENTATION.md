@@ -26,14 +26,15 @@
 ## Invariants
 
 - **会话 id 与 entry id 先过白名单。** `VISUALIZATION_SAFE_ID` 不允许 `..`、前导或结尾的点，拼接路径因此不会逃出 `visualizations/`。不合法的会话 id 直接抛 `VisualizationStoreError`，不落盘。
-- **快照是历史消息的唯一来源。** 索引命中后只读 `snapshots/<sessionId>/<id>.html`，绝不再读工作副本；工作副本在第 2 轮被覆盖不影响第 1 轮。
+- **快照是历史消息的唯一来源。** 索引命中后只读 `snapshots/<sessionId>/<id>.html`，绝不再读工作副本；工作副本在第 2 轮被覆盖不影响第 1 轮。已固化过的 `${entryId}:${refIndex}` 在再次固化时直接跳过，所以迁移工作树时把整条分支传进来也不会用新内容覆盖旧快照。
 - **同一会话的索引写入串行。** 每个会话一条 promise 队列，`index.json` 的读改写整体在队列内完成，并发 `turn_end` 不丢条目。队列空闲后从表里移除，长会话集合不会无限增长。
 - **单条失败只影响这一条。** 一个引用失败（符号链接、越界、超限、非法 fragment）只让它的快照缺失，同一条消息里的其他引用照常固化。
-- **源文件校验先于读取。** `lstat` 拒绝符号链接，`realpath` 必须落在 `sessions/<sessionId>/` 或授权项目目录内，读文件用 `O_NOFOLLOW`，读取后再按实际字节数复核 1 MB 上限。越界与符号链接是 `forbidden`（路由回 403），超限、非 UTF-8、整页 HTML 是 `invalid`（回 200 的降级状态）。
+- **源文件校验先于读取。** `lstat` 拒绝符号链接，`realpath` 必须落在 `sessions/<sessionId>/` 或授权项目目录内，读文件用 `O_NOFOLLOW`，读取后再按实际字节数复核 1 MB 上限。会话工作目录本身也要求两级都不是链接：`lstat` 不是符号链接，且 `realpath` 等于 `realpath(visualizations/) + sessions/<sessionId>`，否则受控根会跟着链接漂移到别处。越界与符号链接是 `forbidden`（路由回 403），超限、非 UTF-8、整页 HTML 是 `invalid`（回 200 的降级状态）。
+- **只有助手消息能固化和解析快照。** `turn_end` 只取分支里的助手消息，`/resolve` 懒补写时也要求 `role === 'assistant'`；用户粘贴的围栏既不会落盘，也不会被当成引用。
 - **快照内容寻址。** 文件名是快照 HTML 的 `sha256` 前 16 位，同一份内容只写一次；克隆时按快照 id 复制文件，索引条目换成目标会话的 entry id。
 - **图片内联遵守单页预算。** 复用 `fitRenderPageImages` 的 25 MiB 页面预算与 `inspectLocalImage` 的 10 MiB 单图上限；只有 `ready` 的图片读成 `data:` URI，其余记进 `hiddenImages` 并保留原始标记。
 - **资产目录按部署位置解析。** `PIALO_DIST_DIR` 优先，未设置时回落 `webPackagePaths.dist`；因此 Electron 打包态的 `Resources/web-dist/viz-assets/` 与开发态同一条路由都能读到。资产路由只认当前 `VIZ_ASSETS_VERSION` 的目录和 `*.js`/`*.css` 文件名，任何含 `/`、`..` 或以点开头的路径在拼接前就被拒绝。响应显式声明 `Content-Encoding: identity`，因为 Private Relay 以 `Accept-Encoding: identity` 转发，不能返回预压缩字节。
-- **删除会话清理三个目录。** `removeSession` 删除 `sessions/<id>`、`snapshots/<id>` 与 `states/<id>.json`；迁移目录时不删除快照，因为快照记录的是当时的源路径，与工作副本位置无关。
+- **删除会话清理三个目录。** `removeSession` 删除 `sessions/<id>`、`snapshots/<id>` 与 `states/<id>.json`；迁移目录时不删除快照，因为快照记录的是当时的源路径，与工作副本位置无关。删除本身排在该会话的写入队列里执行，等在途的固化和懒补写结束后才 `rm`，否则 `writeIndex` 会在删除之后把 `snapshots/<id>/index.json` 重新建出来。子代理 fork 克隆到 `snapshots/<childSessionId>/` 的快照由 `subagents remove` 一并清理。
 
 ## Decisions
 

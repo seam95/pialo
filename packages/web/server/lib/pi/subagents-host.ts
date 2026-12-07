@@ -968,9 +968,14 @@ export function createSubagentsRuntime(dependencies: SubagentsDependencies): Sub
       return shutdown;
     },
     remove: async (sessionId) => {
+      const childSessionIds = [...(sessions.get(sessionId)?.keys() ?? [])];
       await stopAll(sessionId);
       if (!/^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,198}[A-Za-z0-9])?$/.test(sessionId)) return;
       fs.rmSync(subagentRoot(dependencies.dataDir, sessionId), { recursive: true, force: true });
+      for (const childSessionId of childSessionIds) {
+        await dependencies.visualizations?.removeSession(childSessionId)
+          .catch((error: Error) => console.warn(`[pi] could not remove the visualizations of ${childSessionId}`, error));
+      }
     },
   };
 }

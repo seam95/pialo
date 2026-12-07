@@ -130,6 +130,60 @@ describe('visualization store', () => {
     expect(resolvedSecond.status === 'ready' && resolvedSecond.html).toContain('second');
   });
 
+  test('re-capturing a branch keeps the snapshot an earlier turn already settled', async () => {
+    const file = path.join(workDirOf(sessionId), 'latency.html');
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await writeFragment(file, '<div>first</div>');
+    const store = createStore();
+    const text = fenceOf(file);
+    messages.set('entry-1', assistantEntry('entry-1', text));
+    await store.captureTurnSnapshots({ sessionId, directory: projectDir, messages: [captureMessage('entry-1', text)] });
+    const before = await store.resolveForMessage({ sessionId, directory: projectDir, entryId: 'entry-1', refIndex: 0, path: file });
+    if (before.status !== 'ready') throw new Error('expected a snapshot');
+
+    await writeFragment(file, '<div>second</div>');
+    await store.captureTurnSnapshots({ sessionId, directory: projectDir, messages: [captureMessage('entry-1', text)] });
+    const after = await store.resolveForMessage({ sessionId, directory: projectDir, entryId: 'entry-1', refIndex: 0, path: file });
+
+    expect(after.status).toBe('ready');
+    if (after.status !== 'ready') return;
+    expect(after.html).toContain('first');
+    expect(after.snapshotId).toBe(before.snapshotId);
+  });
+
+  test('a session work directory replaced by a symlink stops resolving its files', async () => {
+    const outside = path.join(root, 'outside');
+    await fs.mkdir(outside, { recursive: true });
+    await fs.writeFile(path.join(outside, 'passwd'), 'root:x:0:0', 'utf8');
+    const workDir = workDirOf(sessionId);
+    await fs.mkdir(path.dirname(workDir), { recursive: true });
+    await fs.symlink(outside, workDir);
+
+    const store = createStore();
+    const file = path.join(workDir, 'passwd');
+    const text = fenceOf(file);
+    messages.set('entry-1', assistantEntry('entry-1', text));
+    await store.captureTurnSnapshots({ sessionId, directory: projectDir, messages: [captureMessage('entry-1', text)] });
+
+    await expect(store.resolveForMessage({
+      sessionId, directory: projectDir, entryId: 'entry-1', refIndex: 0, path: file,
+    })).rejects.toThrow();
+  });
+
+  test('a fence pasted into a user message never becomes a snapshot', async () => {
+    const file = path.join(workDirOf(sessionId), 'latency.html');
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await writeFragment(file, '<div>user</div>');
+    const text = fenceOf(file);
+    // SAFETY: the store reads the entry id, the role and the text parts of this fixture.
+    messages.set('entry-user', { entryId: 'entry-user', role: 'user', content: [{ type: 'text', text }] } as TranscriptMessage);
+    const store = createStore();
+
+    await expect(store.resolveForMessage({
+      sessionId, directory: projectDir, entryId: 'entry-user', refIndex: 0, path: file,
+    })).rejects.toThrow(/does not exist/);
+  });
+
   test('concurrent captures keep every index entry', async () => {
     const store = createStore();
     const directory = workDirOf(sessionId);

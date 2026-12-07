@@ -90,7 +90,7 @@ export interface VisualizationStore {
   removeSession: (sessionId: string) => Promise<void>;
 }
 
-export type VisualizationForkPort = Pick<VisualizationStore, 'cloneSnapshotsForFork'>;
+export type VisualizationForkPort = Pick<VisualizationStore, 'cloneSnapshotsForFork' | 'removeSession'>;
 
 export type VisualizationLifecyclePort = Pick<
   VisualizationStore,
@@ -142,6 +142,14 @@ const textBlocksOfMessage = (message: TranscriptMessage): string[] => {
   return message.content.flatMap((part) => (
     part.type === 'text' && 'text' in part && isString(part.text) ? [part.text] : []
   ));
+};
+
+const realpathOrNull = async (candidate: string): Promise<string | null> => {
+  try {
+    return await fs.promises.realpath(candidate);
+  } catch {
+    return null;
+  }
 };
 
 const isWithin = (root: string, candidate: string): boolean => {
@@ -248,14 +256,22 @@ export const createVisualizationStore = (options: VisualizationStoreOptions): Vi
     writeFileAtomicSync(indexFile(sessionId), JSON.stringify(index));
   };
 
+  const sessionWorkRoot = async (sessionId: string): Promise<string | null> => {
+    try {
+      const root = path.join(await fs.promises.realpath(workRoot), 'sessions', sessionId);
+      const stats = await fs.promises.lstat(sessionDir(sessionId));
+      if (stats.isSymbolicLink()) return null;
+      const resolved = await fs.promises.realpath(sessionDir(sessionId));
+      return resolved === root ? root : null;
+    } catch {
+      return null;
+    }
+  };
+
   const allowedRootsOf = async (sessionId: string, directory: string): Promise<string[]> => {
     const roots: string[] = [];
-    for (const candidate of [sessionDir(sessionId), directory]) {
-      try {
-        roots.push(await fs.promises.realpath(candidate));
-      } catch {
-        continue;
-      }
+    for (const candidate of [await sessionWorkRoot(sessionId), await realpathOrNull(directory)]) {
+      if (candidate !== null) roots.push(candidate);
     }
     return roots;
   };
@@ -398,26 +414,33 @@ export const createVisualizationStore = (options: VisualizationStoreOptions): Vi
   const captureTurnSnapshots = async (input: VisualizationCaptureInput): Promise<void> => {
     assertSafeId(input.sessionId);
     const { sessionId, directory } = input;
-    for (const message of input.messages) {
-      if (!VISUALIZATION_SAFE_ID.test(message.entryId)) continue;
-      const refs = extractVisualizationRefsFromBlocks(textBlocksOf(message.content));
-      for (const ref of refs) {
-        const outcome = await serialized(sessionId, () => captureSource({
-          sessionId,
-          directory,
-          entryId: message.entryId,
-          refIndex: ref.refIndex,
-          sourcePath: ref.path,
-          title: ref.title,
-          mode: ref.mode,
-        }));
-        if (outcome.status !== 'captured') {
-          log.warn(`skipped a visualization of ${sessionId} at ${ref.path}: ${outcome.reason}`);
-          continue;
+    await serialized(sessionId, async () => {
+      const index = await readIndex(sessionId);
+      let added = false;
+      for (const message of input.messages) {
+        if (!VISUALIZATION_SAFE_ID.test(message.entryId)) continue;
+        for (const ref of extractVisualizationRefsFromBlocks(textBlocksOf(message.content))) {
+          const key = keyOf(message.entryId, ref.refIndex);
+          if (index.entries[key] !== undefined) continue;
+          const outcome = await captureSource({
+            sessionId,
+            directory,
+            entryId: message.entryId,
+            refIndex: ref.refIndex,
+            sourcePath: ref.path,
+            title: ref.title,
+            mode: ref.mode,
+          });
+          if (outcome.status !== 'captured') {
+            log.warn(`skipped a visualization of ${sessionId} at ${ref.path}: ${outcome.reason}`);
+            continue;
+          }
+          index.entries[key] = outcome.record;
+          added = true;
         }
-        await serialized(sessionId, () => storeRecord(sessionId, outcome.record));
       }
-    }
+      if (added) await writeIndex(sessionId, index);
+    });
   };
 
   const cloneSnapshotsForFork = async (
@@ -462,7 +485,9 @@ export const createVisualizationStore = (options: VisualizationStoreOptions): Vi
       throw new VisualizationStoreError(`Unsafe visualization entry id: ${input.entryId}`);
     }
     const message = await options.readMessageByEntryId(input.directory, input.sessionId, input.entryId);
-    if (message === null) throw new VisualizationStoreError('The message that named this visualization does not exist');
+    if (message === null || !('role' in message) || message.role !== 'assistant') {
+      throw new VisualizationStoreError('The message that named this visualization does not exist');
+    }
     const refs = extractVisualizationRefsFromBlocks(textBlocksOfMessage(message));
     const ref = refs[input.refIndex];
     if (ref === undefined || ref.path !== input.path) {
@@ -485,12 +510,15 @@ export const createVisualizationStore = (options: VisualizationStoreOptions): Vi
 
   const removeSession = async (sessionId: string): Promise<void> => {
     if (!VISUALIZATION_SAFE_ID.test(sessionId)) return;
-    await Promise.all([
-      fs.promises.rm(sessionDir(sessionId), { recursive: true, force: true }),
-      fs.promises.rm(snapshotDir(sessionId), { recursive: true, force: true }),
-      fs.promises.rm(path.join(workRoot, 'states', `${sessionId}.json`), { force: true }),
-    ]);
-    queues.delete(sessionId);
+    try {
+      await serialized(sessionId, () => Promise.all([
+        fs.promises.rm(sessionDir(sessionId), { recursive: true, force: true }),
+        fs.promises.rm(snapshotDir(sessionId), { recursive: true, force: true }),
+        fs.promises.rm(path.join(workRoot, 'states', `${sessionId}.json`), { force: true }),
+      ]));
+    } finally {
+      queues.delete(sessionId);
+    }
   };
 
   return {
