@@ -50,6 +50,7 @@ import { appendSessionLineage, hasAnySessionLineageHistory, lineageOfManager } f
 import { writeSubsessionForkSnapshot, type SessionForkSnapshot } from './session-fork-snapshot.js';
 import type { VisualizationLifecyclePort } from '../visualize/store.js';
 import { isDanglingInteractiveToolCall } from './session-repair.js';
+import { applyActivityEvent } from './session-activity.js';
 import { applyQueueUpdate, createSessionQueue, queueStateOf, type SessionQueue } from './session-queue.js';
 import { sumReportedReasoningTokens } from './session-usage.js';
 import type { SessionTitleController } from './session-title.js';
@@ -306,6 +307,7 @@ export function createPiSessionManager(
       nextQueuedMessageId: 1,
       queueRevision: 0,
       lastActivityAt: Date.now(),
+      turnStartedAt: null, activeTools: new Map(), lastStreamingPulseAt: 0, userInterjections: [],
       lastSettlement: null,
       awaitingSettlement: false,
       cancelledRunId: null,
@@ -323,7 +325,7 @@ export function createPiSessionManager(
     observeAppendedMessageEntryIds(session.sessionManager);
     const assistantTiming = createAssistantTimingTracker();
     entry.unsubscribe = session.subscribe((event) => {
-      assistantTiming.onEvent(event);
+      assistantTiming.onEvent(event); applyActivityEvent(entry, event, Date.now());
       if (
         event.type === 'agent_start'
         || event.type === 'agent_end'

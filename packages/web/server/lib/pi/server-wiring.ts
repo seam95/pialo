@@ -334,12 +334,13 @@ export function createPiHost(options: PiHostOptions): PiHost {
   );
   const backgroundDependencies: BackgroundCommandsDependencies = {
     publishResources: (sessionId) => publishSessionResources(sessionId),
-    sendCompletion: (sessionId, text, details) => {
+    sendCompletion: (sessionId, text, details, options) => {
       void sessionManager?.sendHostMessage(sessionId, {
         customType: 'background-command-completion',
         content: text,
         display: false,
         details,
+        wakeIfIdle: options?.wakeIfIdle === true,
       }).catch(() => undefined);
     },
     log,

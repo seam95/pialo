@@ -72,7 +72,12 @@ interface CommandRecord {
 
 export interface BackgroundCommandsDependencies {
   publishResources: (sessionId: string) => void;
-  sendCompletion: (sessionId: string, text: string, details: WireJson) => void;
+  sendCompletion: (
+    sessionId: string,
+    text: string,
+    details: WireJson,
+    options?: { wakeIfIdle?: boolean },
+  ) => void;
   spawn?: (command: string, options: BackgroundCommandSpawnOptions) => ChildProcess;
   kill?: (pid: number, signal: NodeJS.Signals) => boolean;
   spawnProcessTree?: ProcessTreeSpawn;
@@ -249,7 +254,7 @@ export function createBackgroundCommandsRuntime(
         : record.status === 'exited'
           ? `Background command ${record.id} finished${detail}. Review its output with background_command output ${record.id}.`
           : `Background command ${record.id} failed${detail}. Review its output with background_command output ${record.id}.`;
-      dependencies.sendCompletion(record.sessionId, text, { commandId: record.id, status: record.status });
+      dependencies.sendCompletion(record.sessionId, text, { commandId: record.id, status: record.status }, { wakeIfIdle: !record.requestedStop });
     }
     dependencies.publishResources(record.sessionId);
   };

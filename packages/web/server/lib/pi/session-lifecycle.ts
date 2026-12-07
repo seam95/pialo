@@ -5,6 +5,7 @@ import type { AgentSettlement, QueuedMessageContent } from '@pialo/contracts';
 
 import { PiHostError } from './errors.js';
 import type { PiRuntimeGeneration } from './runtime-generation.js';
+import type { ActiveToolSnapshot } from './session-activity.js';
 import type { SavedModelRef } from './session-disk.js';
 import type { ToolResponseMailbox } from './tool-responses.js';
 import type { WebUiSessionContext } from './web-ui-context.js';
@@ -35,6 +36,10 @@ export interface PiSessionEntry {
   nextQueuedMessageId: number;
   queueRevision: number;
   lastActivityAt: number;
+  turnStartedAt: number | null;
+  activeTools: Map<string, ActiveToolSnapshot>;
+  lastStreamingPulseAt: number;
+  userInterjections: string[];
   lastSettlement: AgentSettlement | null;
   activeTurnOrigin?: 'user' | 'agent';
   awaitingSettlement: boolean;
