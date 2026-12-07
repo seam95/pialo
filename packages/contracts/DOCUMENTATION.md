@@ -14,9 +14,14 @@ Entry point: `src/index.ts`, re-exporting seven runtime-agnostic modules:
 | `src/sessionTodos.ts` | 会话级 Todo 列表的领域类型：条目状态 `SESSION_TODO_STATUSES`、条目 `SessionTodoItem`、作用域 `SessionTodoScope`、快照 `SessionTodosSnapshot` 与变更推送 `SessionTodosChangedPush`。条目只有 `content`、`status`、`activeForm` 三个字段，`revision` 是服务端内存快照的修订号，冷会话从分支懒派生后从 `0` 开始。 |
 | `src/sessionContextBreakdown.ts` | 会话上下文拆解的领域类型：`SessionContextBreakdownScope` 与 `SessionContextBreakdown`，按 `used` / `free` / `deferred` 三类输出各上下文分类（系统提示词、系统工具、活跃及延迟 MCP 工具、MCP 说明、指令文件、技能索引、对话消息与剩余空间）的 token 用量及下钻列表（指令文件、MCP 工具、MCP 说明、技能）。`ContextBreakdownMessageSplit` 把 `messages` 分类拆成工具输出、助手正文与调用、推理思考、用户输入与附件四项，并用 `ContextBreakdownToolFootprint` 列出消耗最大的工具；`ContextBreakdownEvent`（`compaction` / `branch_summary` / `model_switch`）记录分支生命周期事件。两项均为可选字段，旧宿主省略时客户端按缺失处理。 |
 | `src/wsProtocol.ts` | 协议常量、108 个 RPC 方法、16 个服务端推送频道、双向帧类型及 `isWsMethodName`。Pi WebSocket 路径为 `/api/pi/ws`。 |
+| `src/visualization.ts` | 可视化引用协议：围栏语言 `VISUALIZATION_FENCE_LANGUAGE`、`VISUALIZATION_MAX_BYTES`、`VISUALIZATION_MAX_TITLE_LENGTH`、`VIZ_ASSETS_VERSION`、`VisualizationRef` / `ExtractedVisualizationRef` / `VisualizationResolveResponse` 与三个提取、解析函数。 |
 | `src/pure.ts` | Side-effect-free predicates and normalizers (`SESSION_TITLE_MAX_LENGTH`, `sameModel`, `isRefImage`, `isSessionWorking`, `canMarkCompletionUnread`, `assistantToolCallsAreExecutable`, `normalizeSessionTitle`, `resolveForkTitle`, `isRetriedAttempt`, `base64EncodedLength`, `skillImportSlug` with `SKILL_IMPORT_SLUG_MAX_LENGTH`). |
 
 `skillImportSlug` is the folder name an imported skill is written under: case and punctuation fold into one name, so `PDF Tools` and `pdf-tools` collide. The host refuses a target that already exists, and the settings import panel marks candidates that share a slug before the run, so both sides read one rule.
+
+`src/visualization.ts` 是 ```` ```pialo-visualize ```` 围栏含义的唯一来源，宿主快照写入、解析路由与渲染端共用它。`parseVisualizationRefBlock` 读取一段围栏正文，只接受绝对 `path`（POSIX、盘符或 UNC）、上限 120 字符的可选 `title`，以及取值为 `regular` 或 `wide` 的可选 `mode`，其余一律返回 `null`。`extractVisualizationRefs` 按块级读取的方式扫描 Markdown，只给读者可见的顶层代码围栏编号：位于引用块、列表项、缩进代码块、更长围栏内或被 `literal` 标记的围栏不算引用，也不占用编号，因此宿主与渲染端数出的是同一批块。`extractVisualizationRefsFromBlocks` 按持久化的每个 `text` 块分别提取并延续编号，使助手消息有多个文本块、或最后一段围栏尚未闭合时 `refIndex` 仍然稳定。
+
+手写校验器而不是引入 `zod`：这个包没有运行时依赖，浏览器主包、CLI 安装和宿主都通过它加载，一旦引入校验库，所有消费方都要为几个字段付出一份运行时。
 
 `session.state` 和 `session.stateList` 可通过 `turnStartedAt` 返回当前回合起点。后台工作延续当前回合时，记录可处于 `idle` 并保留这个字段。开始时间与 `lastActivityAt` 使用同一宿主时钟。`session.stateList` 可同时返回快照生成时间 `serverTime`，供客户端换算已运行时长。两个字段均为可选，兼容旧客户端和宿主。
 

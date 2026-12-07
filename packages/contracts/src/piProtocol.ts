@@ -97,8 +97,10 @@ type WithNestedToolCallParent<Event> = Event extends {
   ? Event & { parentToolCallId?: string }
   : Event;
 
+type WithTurnEntryId<Event> = Event extends { type: "turn_end" } ? Event & { entryId?: string } : Event;
+
 export type PiEvent =
-  | WithNestedToolCallParent<WithWireMessage<Exclude<AgentEvent, { type: "agent_end" }>>>
+  | WithTurnEntryId<WithNestedToolCallParent<WithWireMessage<Exclude<AgentEvent, { type: "agent_end" }>>>>
   | { type: "agent_end"; messages: WireAgentMessage[]; willRetry: boolean }
   | { type: "agent_settled"; terminal: AgentSettlement | null }
   | {

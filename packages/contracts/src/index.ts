@@ -323,6 +323,22 @@ export {
   WS_METHODS,
 } from "./wsProtocol.js";
 
+export type {
+  ExtractedVisualizationRef,
+  VisualizationMode,
+  VisualizationRef,
+  VisualizationResolveResponse,
+} from "./visualization.js";
+export {
+  VISUALIZATION_FENCE_LANGUAGE,
+  VISUALIZATION_MAX_BYTES,
+  VISUALIZATION_MAX_TITLE_LENGTH,
+  VIZ_ASSETS_VERSION,
+  extractVisualizationRefs,
+  extractVisualizationRefsFromBlocks,
+  parseVisualizationRefBlock,
+} from "./visualization.js";
+
 export {
   assistantToolCallsAreExecutable,
   base64EncodedLength,
