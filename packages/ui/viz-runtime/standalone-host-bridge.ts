@@ -61,7 +61,7 @@ if (Object.hasOwn(globalThis, 'window') && globalThis.parent === globalThis.wind
   const announceGlobals = (): void => {
     const appearance = window.matchMedia?.('(prefers-color-scheme: dark)').matches === true ? 'dark' : 'light';
     try {
-      document.dispatchEvent(new CustomEvent('pialo:set_globals', { detail: { appearance, variables: {} } }));
+      window.dispatchEvent(new CustomEvent('pialo:set_globals', { detail: { appearance, variables: {} } }));
     } catch {
       return;
     }
