@@ -66,7 +66,7 @@ const attach = (): void => {
     if (status !== 'open') return;
     const runtimeKey = getRuntimeKey();
     for (const [key, entry] of Object.entries(useVisualizationStateStore.getState().entries)) {
-      if (!entry.loaded || !key.startsWith(`${runtimeKey}${SEPARATOR}`)) continue;
+      if ((!entry.loaded && entry.status !== 'error') || !key.startsWith(`${runtimeKey}${SEPARATOR}`)) continue;
       const sessionId = key.slice(key.indexOf(SEPARATOR) + 1);
       void useVisualizationStateStore.getState().load(sessionId, runtimeKey);
     }
@@ -89,7 +89,11 @@ export const useVisualizationStateStore = create<VisualizationStateStoreState>()
         const records = await api.listVisualizationStates(sessionId);
         if (requests.get(key) !== request) return;
         const next: Record<string, VisualizationStateRecord> = {};
-        for (const record of records) next[recordKey(record.entryId, record.refIndex)] = record;
+        for (const record of records) {
+          const itemKey = recordKey(record.entryId, record.refIndex);
+          const existing = next[itemKey];
+          if (existing === undefined || existing.revision < record.revision) next[itemKey] = record;
+        }
         set((state) => ({
           entries: { ...state.entries, [key]: { status: 'ready', loaded: true, records: next } },
         }));
