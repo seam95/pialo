@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import type { EChartsCoreOption } from "echarts/core";
+import { expandChartRows } from "@pialo/contracts";
 import type { ChartRow, SingleChartConfig, StandardChartType, ValueFormat, WireJson } from "@pialo/contracts";
 
-import { buildEChartsOption, formatValue, tooltipRowText } from "./specToOption";
+import { buildEChartsOption, formatValue, tooltipRowFor, tooltipRowText } from "./specToOption";
 import type { ResolvedChartPalette } from "./themeAdapter";
 
 const palette: ResolvedChartPalette = {
@@ -153,6 +154,12 @@ describe("buildEChartsOption", () => {
     if (!isJsonObject(tooltip)) throw new Error("expected a tooltip object");
     expect(tooltip.trigger).toBe("axis");
     expect(tooltip.formatter).toBeUndefined();
+  });
+
+  test("a grouped scatter tooltip resolves the hovered series row", () => {
+    const config = chartFor("scatter");
+    const rows = expandChartRows(config.data);
+    expect(tooltipRowFor(config, rows, { dataIndex: 0, seriesName: "sql", value: [2, 6] })).toMatchObject({ kind: "sql", size: 2, ms: 6 });
   });
 
   test("reference lines, bands and annotations map to markLine, markArea and markPoint", () => {

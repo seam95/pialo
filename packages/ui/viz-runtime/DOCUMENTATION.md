@@ -24,6 +24,7 @@
 - **图表颜色只从宿主变量派生。** `charts/themeAdapter.ts` 在每次绘制前用 `getComputedStyle` 读取 `--viz-series-1..6`、`--foreground`、`--muted-foreground`、`--border`、`--card` 与 `--font-sans`，ECharts 拿到的是具体颜色值；配置里的 `colors` 是显式覆盖，不是默认色。
 - **主题热更只触发重绘，不重建文档。** 图表订阅 `pialo:set_globals`，同时观察 `#pialo-viz-theme` 的文本变化；`pialo:set_globals` 尚未送达时，样式观察仍然保证主题生效。两种信号合并为一次微任务重绘。`prefers-reduced-motion: reduce` 时所有动画关闭。
 - **非法图表配置在元素内降级。** `<viz-chart>` 用 `validateChartConfig` 校验输入，失败时渲染 `[role="alert"]` 并派发 `viz-error` 事件，绝不向页面抛出未捕获异常；同一份错误只派发一次，主题重绘不会重复派发。
+- **分组散点的 tooltip 按 x/y/series 定位行。** ECharts 的 `dataIndex` 在按 `series` 分组后是组内索引，直接用它取原始行会显示另一组的值；`tooltipRowFor` 优先用参数里的 x/y 坐标与 `seriesName` 匹配原始行，匹配不到才退回索引。
 - **`null` 是缺口。** 折线、面积与散点的 `null` 保持为空点，`connectNulls` 固定为 `false`；零值仍然是 `0`。
 - **单图与对比图的高度来源不同。** 单图使用配置的 `height`（校验层已限制在 120 到 800），对比图的子图填满外层网格；窄屏下网格回落为单列。
 - **火焰图只在相邻样本的整个调用栈相同时合并。** 仅相同栈帧相邻并不足以合并：栈里任何一层不同都意味着调用路径变了，块必须在那一层断开。`startMs` 是累计样本时长，空栈只计入 `idleMs`，不生成块。

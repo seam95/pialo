@@ -7,16 +7,40 @@ import type {
   Scalar,
   SingleChartConfig,
   ValueFormat,
+  WireJson,
 } from "@pialo/contracts";
 import { expandChartRows } from "@pialo/contracts";
 import type { EChartsCoreOption } from "echarts/core";
 
 import type { ResolvedChartPalette } from "./themeAdapter.js";
 
-interface TooltipParams {
+export interface ChartTooltipParam {
   dataIndex?: number;
   name?: string;
+  seriesName?: string;
+  value?: WireJson;
 }
+
+interface TooltipParams extends ChartTooltipParam {}
+
+export const tooltipRowFor = (
+  config: SingleChartConfig,
+  rows: readonly ChartRow[],
+  param: ChartTooltipParam,
+): ChartRow | undefined => {
+  if (config.type !== "scatter" || !Array.isArray(param.value)) return undefined;
+  const xValue = param.value[0];
+  const yValue = param.value[1];
+  if (!isNumberValue(xValue) || !isNumberValue(yValue)) return undefined;
+  const xName = config.x ?? "";
+  const yName = config.y === undefined || Array.isArray(config.y) ? "" : config.y;
+  const seriesName = config.series;
+  return rows.find((row) => (
+    numberOrNull(row[xName]) === xValue
+    && numberOrNull(row[yName]) === yValue
+    && (seriesName === undefined || labelOf(row[seriesName]) === param.seriesName)
+  ));
+};
 
 const HTML_ENTITIES = new Map<string, string>([
   ["&", "&amp;"],
@@ -26,7 +50,7 @@ const HTML_ENTITIES = new Map<string, string>([
   ["'", "&#39;"],
 ]);
 
-const isNumberValue = (value: Scalar | undefined): value is number => (
+const isNumberValue = (value: WireJson | undefined): value is number => (
   Object.prototype.toString.call(value) === "[object Number]" && Number.isFinite(value)
 );
 
@@ -590,9 +614,10 @@ export function buildEChartsOption(config: SingleChartConfig, palette: ResolvedC
     formatter: (params: TooltipParams | TooltipParams[]): string => {
       const first = Array.isArray(params) ? params[0] : params;
       if (first === undefined) return "";
-      const row = first.dataIndex === undefined
-        ? rows.find((candidate) => labelOf(candidate[config.label ?? ""]) === first.name)
-        : rows[first.dataIndex];
+      const row = tooltipRowFor(config, rows, first)
+        ?? (first.dataIndex === undefined
+          ? rows.find((candidate) => labelOf(candidate[config.label ?? ""]) === first.name)
+          : rows[first.dataIndex]);
       return row === undefined ? (first.name ?? "") : tooltipRowText(row, config, config.valueFormat);
     },
   };
