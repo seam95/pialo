@@ -41,8 +41,9 @@ height estimates.
   只要存在可见推理、任意工具调用（含子智能体、会话通知、生成图片、密钥请求、
   工作流提案）、中间正文或中间附件，就可以收起。只有一条纯文本最终回复的轮次没有总摘要。
 - 可见内容包括正文、文件附件、子智能体、会话通知、原位提案、生成图片、密钥请求、
-  工作流提案和含可视化引用的正文。运行中和展开态按原顺序显示。已结算收起态下，带子智能体、会话通知
+  工作流提案和含可视化引用的正文。运行中和展开态按原顺序显示。已结算收起态下，带会话通知
   或原位工具展示的消息保留为仅回复行，连同其中的正文；其余中间正文和附件收进整轮总摘要。
+  子智能体行只在展开态显示，收起态由总摘要的「使用了 N 个子智能体」代表。
   整轮总摘要只显示工作时长，不再统计可视化、通知或中间回复。
 - `pialo-visualize` 围栏按 `extractVisualizationRefs` 计数：只有读者可见的顶层围栏才算一个可视化，引用块、列表、缩进代码块和 `literal` 围栏仍是代码样例。行高估算与渲染一致：能解析出引用的顶层围栏预留一帧的高度（`SHOWN_PAGE_PX`），`literal`、解析失败或嵌套的围栏按代码块行数估算，紧随其后的代码块照常计入。
 - 通用工具调用数按调用去重，包含进行中的调用。独立子智能体和会话通知有自己的展示，因此不计入通用工具调用数。
@@ -72,13 +73,16 @@ height estimates.
   用户可手动收起；历史中断轮次默认收起，带非停止错误的消息始终保留为可见行（包括标准和简洁档的展开态）。
   已结算且没有正式 `stop` 回答的中断轮次，若在此前已完成文件修改工具，在轮次末尾通过 `turn-changed-files` 行展示 `TurnChangedFilesCard`。
   收起整轮后显示总摘要、保留为仅回复行的消息、最终或保留回答以及（若有）改动文件卡片；没有正式或保留回答时省略回答行。
-- 回复行和高度估算共享 `isReplyOnlyVisiblePart` 与 `isReplyOnlyVisibleToolPart`。
-  `replyOnly` 行只显示文本、会话通知、子智能体和原位工具输出；推理和普通工具调用在运行中标准档归入
+- 回复行和高度估算共享 `isReplyOnlyVisiblePart` 与 `isReplyOnlyVisibleToolPart`，两者都接受
+  `turnCollapsed`：收起态不保留子智能体行，展开态保留。`TurnRow` 通过 `MessageTurnCollapsedContext`
+  把 `row.activityExpanded` 传给消息体，`timelineRows` 在收起态生成行时传入同一个值。
+  `replyOnly` 行在展开态显示文本、会话通知、子智能体和原位工具输出，在收起态只显示文本、会话通知和原位工具输出；
+  推理和普通工具调用在运行中标准档归入
   `turn-live-activity` 行（`leading` 或 `trailing`，由 `liveActivityRowHeight` 按桌面 540 px / 移动端 420 px 封顶），
   结算后按边界收进分段或整轮摘要，不再使用消息内 `foldBeforePartId` 局部切段。
-  `hasReplyOnlyToolRow` 决定收起态保留哪些中间消息：消息里要有 `isReplyOnlyVisibleToolPart` 认可的工具行，
-  即子智能体、会话通知或原位展示（子会话提案、生成图片、密钥请求、工作流提案）；正文本身不构成保留理由。
-  保留下来的行不带分段摘要。
+  `hasReplyOnlyToolRow` 决定收起态保留哪些中间消息：消息里要有收起态仍显示的 `isReplyOnlyVisibleToolPart`
+  认可的工具行，即会话通知或原位展示（子会话提案、生成图片、密钥请求、工作流提案）；子智能体行和正文本身
+  都不构成保留理由。保留下来的行不带分段摘要。
 - `getFoldedReplyGroups` 按可见回复和文件附件划分连续的推理和普通工具调用，并返回
   `lastVisibleContent` 锚点。每组保存自己的摘要和原始步骤，可以单独展开。历史分段摘要的高度计入它所在的列表行；
   首段由 `leading` 承载，最新段由 `trailing` 承载；运行中的标准档由 `turn-live-activity` 行承接展开与限高滚动，简洁档把它渲染为摘要。
@@ -107,10 +111,11 @@ A top-level patch describes the whole call, so adding its counts to per-file
 numbers double-counts edits. Its counts belong to a single file only when the
 call touches one file; multi-file calls retain unknown per-file numbers.
 
-### 为什么收起态保留带子智能体、通知或原位提案的消息，而不保留所有中间正文
+### 为什么收起态保留带通知或原位提案的消息，而不保留子智能体行
 
-子智能体和子会话提案是这一轮的产出，读者收起工作步骤后仍要用它，所以它们所在的消息在收起态保留仅回复行，
-连同该消息的正文，提案卡片才不会脱离说明。只有正文的消息不保留行，因为中间正文说的是模型在做什么，
+子会话提案和通知是这一轮的产出，读者收起工作步骤后仍要用它，所以它们所在的消息在收起态保留仅回复行，
+连同该消息的正文，提案卡片才不会脱离说明。子智能体行收起后由总摘要的「使用了 N 个子智能体」代表，
+展开整轮再从原位置点开子会话，收起态不再占一行。只有正文的消息不保留行，因为中间正文说的是模型在做什么，
 收起后由总摘要代表。保留所有带可见内容的中间消息被否决：那样每个编程轮次收起后都会留下
 「我先看看」这类句子，和展开态几乎一样。
 

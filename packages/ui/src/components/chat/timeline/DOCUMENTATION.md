@@ -18,8 +18,9 @@ This module owns the shared virtualized transcript, row rendering, live-tail sub
 - Activity expansion outlives the list so a restored reading position inside an open fold remains meaningful. Turn IDs are globally unique message IDs; changing the activity mode clears the bounded expansion cache. Settled turns default to collapsed except the latest interrupted turn without a genuine final or partial reply, which defaults to expanded; a manual toggle always writes the cache with the opposite of the row's current expansion.
 - 折叠消息导航只跟踪没有自己渲染行的消息。已结算收起态下，中间正文和普通工具调用没有行，
   因此自动进入 `collapsibleTurnByMessageId`；导航时展开整轮即可显示。运行中 `standard` 档被收进
-  `turn-live-activity` 的分组消息也会在 `useTimelineRowIndexes` 中直接映射到该行索引；带页面、子智能体、
-  会话通知等工具行的消息在收起态保留仅回复行，可直接定位。展开后其余消息也生成仅回复行，随即移出索引。
+  `turn-live-activity` 的分组消息也会在 `useTimelineRowIndexes` 中直接映射到该行索引；带会话通知或
+  原位工具行的消息在收起态保留仅回复行，可直接定位。子智能体行只在展开态有行，收起态像普通工具
+  一样进入可折叠索引。展开后其余消息也生成仅回复行，随即移出索引。
   判定依据是消息是否有渲染行，而不是它在助手消息中的位置。
 - Navigation and anchor capture resolve only the list's own scroll container, including for retained hidden lists. Handle installation runs during layout so a parent's session-entry restore reaches the current list.
 - A loaded reply can lack a row while its opening prompt remains in unloaded history. Navigation includes the live tail, maps folded messages to their fold or prompt, and opens folded Activity before alignment. Reasoning targets reveal the reasoning block, including reasoning in the final assistant message. A page renders in the row of the message that drew it, and that row stays in the collapsed state.

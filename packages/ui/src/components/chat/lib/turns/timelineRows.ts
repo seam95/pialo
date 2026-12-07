@@ -47,6 +47,7 @@ export type TimelineRow =
         slice: MessageSlice | null;
         final: boolean;
         replyOnly: boolean;
+        turnCollapsed: boolean;
         foldedDividers: ReadonlyMap<string, FoldedActivityGroup> | null;
     } & TurnRowFields);
 
@@ -76,6 +77,7 @@ const messageCuts = (
     message: ChatMessageEntry,
     showReasoningTraces: boolean,
     replyOnly = false,
+    turnCollapsed = false,
 ): TextCut[] => {
     const completed = isMessageCompleted(message);
     const parts = filterVisibleParts(message.parts, { includeReasoning: showReasoningTraces })
@@ -84,7 +86,7 @@ const messageCuts = (
     let partsInRow = 0;
     for (let index = 0; index < parts.length; index += 1) {
         const part = parts[index];
-        if (replyOnly && !isReplyOnlyVisiblePart(part)) continue;
+        if (replyOnly && !isReplyOnlyVisiblePart(part, turnCollapsed)) continue;
         if (partsInRow === PARTS_PER_ROW) {
             cuts.push({ partId: part.id, offset: 0 });
             partsInRow = 0;
@@ -186,13 +188,14 @@ const turnRows = (entry: TurnEntry, options: TimelineRowsOptions): TimelineRow[]
         final = false,
         replyOnly = false,
         dividers: ReadonlyMap<string, FoldedActivityGroup> | null = foldedDividers,
+        turnCollapsed = false,
     ) => {
         const messageId = message.info.id;
-        const cuts = messageCuts(message, options.showReasoningTraces, replyOnly);
+        const cuts = messageCuts(message, options.showReasoningTraces, replyOnly, turnCollapsed);
         if (cuts.length === 0) {
             rows.push({
                 kind: 'turn-message', key: `step:${messageId}`, ...fields,
-                messageId, slice: null, final, replyOnly, foldedDividers: dividers,
+                messageId, slice: null, final, replyOnly, turnCollapsed, foldedDividers: dividers,
             });
             return;
         }
@@ -206,6 +209,7 @@ const turnRows = (entry: TurnEntry, options: TimelineRowsOptions): TimelineRow[]
                 slice: from ? { from, to: cut, index, count: cuts.length + 1 } : { to: cut, index, count: cuts.length + 1 },
                 final,
                 replyOnly,
+                turnCollapsed,
                 foldedDividers: dividers,
             });
         });
@@ -213,7 +217,7 @@ const turnRows = (entry: TurnEntry, options: TimelineRowsOptions): TimelineRow[]
         rows.push({
             kind: 'turn-message', key: `step:${messageId}:${sliceKey(last)}`, ...fields,
             messageId, slice: { from: last, index: cuts.length, count: cuts.length + 1 },
-            final, replyOnly, foldedDividers: dividers,
+            final, replyOnly, turnCollapsed, foldedDividers: dividers,
         });
     };
     const addAllMessages = () => turn.assistantMessages.forEach((message) => addMessage(message, message === finalMessage, false, null));
@@ -268,7 +272,7 @@ const turnRows = (entry: TurnEntry, options: TimelineRowsOptions): TimelineRow[]
         rows.push({ kind: 'turn-fold', key: `fold:${turn.turnId}`, ...fields, settled });
         for (const message of turn.assistantMessages) {
             if (message === preservedReply || hasReplyOnlyToolRow(message) || isVisibleErrorMessage(message)) {
-                addMessage(message, message === finalMessage, true, null);
+                addMessage(message, message === finalMessage, true, null, true);
             }
         }
     } else {
@@ -341,6 +345,7 @@ const isSameRow = (previous: TimelineRow, next: TimelineRow): boolean => {
         return previous.messageId === next.messageId
             && previous.final === next.final
             && previous.replyOnly === next.replyOnly
+            && previous.turnCollapsed === next.turnCollapsed
             && previous.foldedDividers === next.foldedDividers
             && isSameSlice(previous.slice, next.slice);
     }

@@ -26,6 +26,7 @@ Object.assign(globalThis, {
 const { I18nProvider } = await import('@/lib/i18n');
 const { FoldedActivityDivider } = await import('../../components/FoldedActivityDivider');
 const { MessageFoldedDividersContext } = await import('../messageFoldedDividersContext');
+const { MessageTurnCollapsedContext } = await import('../messageTurnCollapsedContext');
 const { MessageSliceContext } = await import('../messageSliceContext');
 const { isReplyOnlyVisiblePart } = await import('../../lib/turns/replyOnlyParts');
 const { useAssistantRenderedParts } = await import('./useAssistantRenderedParts');
@@ -165,6 +166,13 @@ describe('isReplyOnlyVisiblePart', () => {
         expect(isReplyOnlyVisiblePart(toolPart('read', 'read'))).toBe(false);
         expect(isReplyOnlyVisiblePart(filePart('file'))).toBe(false);
     });
+
+    test('drops subagent calls once the turn is collapsed', () => {
+        expect(isReplyOnlyVisiblePart(toolPart('agent', 'subagent'), true)).toBe(false);
+        expect(isReplyOnlyVisiblePart(toolPart('send', 'subagent_send'), true)).toBe(false);
+        expect(isReplyOnlyVisiblePart(textPart('text', 'Reply'), true)).toBe(true);
+        expect(isReplyOnlyVisiblePart(sessionNoticePart('notice'), true)).toBe(true);
+    });
 });
 
 describe('useAssistantRenderedParts reply-only rendering', () => {
@@ -175,6 +183,7 @@ describe('useAssistantRenderedParts reply-only rendering', () => {
         props: HarnessProps,
         foldedDividers: React.ComponentProps<typeof MessageFoldedDividersContext.Provider>['value'] = null,
         slice: React.ComponentProps<typeof MessageSliceContext.Provider>['value'] = null,
+        turnCollapsed = false,
     ) => {
         latest = null;
         await act(async () => root.render(
@@ -187,7 +196,11 @@ describe('useAssistantRenderedParts reply-only rendering', () => {
                     React.createElement(
                         MessageSliceContext.Provider,
                         { value: slice },
-                        React.createElement(Harness, props),
+                        React.createElement(
+                            MessageTurnCollapsedContext.Provider,
+                            { value: turnCollapsed },
+                            React.createElement(Harness, props),
+                        ),
                     ),
                 ),
             ),
@@ -227,8 +240,25 @@ describe('useAssistantRenderedParts reply-only rendering', () => {
         expect(ids.has('file')).toBe(false);
     });
 
-    test('renders reasoning and ordinary tools when the row is not reply-only', async () => {
+    test('hides subagent rows in a collapsed turn and keeps the reply and notices', async () => {
         await render({
+            parts: [
+                textPart('answer-text', 'Stage reply'),
+                sessionNoticePart('notice'),
+                toolPart('agent', 'subagent'),
+                toolPart('send', 'subagent_send'),
+            ],
+            replyOnly: true,
+        }, null, null, true);
+
+        const ids = renderedIds();
+        expect(ids.has('answer-text')).toBe(true);
+        expect(ids.has('notice')).toBe(true);
+        expect(ids.has('agent')).toBe(false);
+        expect(ids.has('send')).toBe(false);
+    });
+
+    test('renders reasoning and ordinary tools when the row is not reply-only', async () => {        await render({
             parts: [
                 reasoningPart('thought', 'Thinking it through.'),
                 toolPart('read', 'read'),

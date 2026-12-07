@@ -8,19 +8,21 @@ import type { ChatMessageEntry } from './types';
 
 export const FOLDED_FILES_DIVIDER_PART_ID = '__files__';
 
-export const isReplyOnlyVisibleToolPart = (part: Part): boolean => (
+export const isReplyOnlyVisibleToolPart = (part: Part, turnCollapsed = false): boolean => (
     part.type === 'tool' && (
         isSessionNoticePart(part)
-        || ((isStandaloneTool(part.tool) || isShownInPlace(part.tool, part.state)) && isToolRowShown(part))
+        || ((isShownInPlace(part.tool, part.state) || (!turnCollapsed && isStandaloneTool(part.tool))) && isToolRowShown(part))
     )
 );
 
-export const isReplyOnlyVisiblePart = (part: Part): boolean => (
-    part.type === 'text' ? !isEmptyTextPart(part) : isReplyOnlyVisibleToolPart(part)
+export const isReplyOnlyVisiblePart = (part: Part, turnCollapsed = false): boolean => (
+    part.type === 'text' ? !isEmptyTextPart(part) : isReplyOnlyVisibleToolPart(part, turnCollapsed)
 );
 
 export const hasReplyOnlyContent = (message: ChatMessageEntry): boolean => (
     message.parts.some((part) => part.type === 'file' || isReplyOnlyVisiblePart(part))
 );
 
-export const hasReplyOnlyToolRow = (message: ChatMessageEntry): boolean => message.parts.some(isReplyOnlyVisibleToolPart);
+export const hasReplyOnlyToolRow = (message: ChatMessageEntry): boolean => (
+    message.parts.some((part) => isReplyOnlyVisibleToolPart(part, true))
+);

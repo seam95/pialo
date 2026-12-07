@@ -253,6 +253,28 @@ describe('buildTimelineRows after the answer settles', () => {
         expect(keys(rows)).toEqual(['turn:user', 'fold:user']);
     });
 
+    test('a collapsed turn drops a message that only carries subagent rows', () => {
+        const subagentPart = (id: string, tool: string): ToolPart => ({
+            type: 'tool', tool, id, callID: id, sessionID: 'session', messageID: 'sub',
+            state: {
+                status: 'completed', input: { description: '审查会话命名修复' }, output: 'ok', metadata: {},
+                time: { start: 1, end: 2 },
+            },
+        });
+        const entry = turnEntry([
+            assistant('sub', [subagentPart('agent', 'subagent'), subagentPart('send', 'subagent_send')], 'tool-calls'),
+            assistant('answer', [textPart('b', 'Done')], 'stop'),
+        ]);
+
+        expect(keys(build(entry))).toEqual(['turn:user', 'fold:user', 'step:answer']);
+
+        const running = build(entry, { runningTurnId: 'user' });
+        expect(messageRow(running, 'sub').turnCollapsed).toBe(false);
+
+        const expanded = build(entry, { expandedTurns: new Map([['user', true]]) });
+        expect(keys(expanded)).toContain('step:sub');
+    });
+
     test('a collapsed turn folds a stored page call into the activity like any other tool', () => {
         const reasoning = (id: string): Part => ({
             type: 'reasoning', id, text: 'Compare the designs', sessionID: 'session', messageID: 'page', time: { start: 1, end: 2 },

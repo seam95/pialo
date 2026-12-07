@@ -15,6 +15,7 @@ import { isToolRowShown } from '../../lib/turns/activityRows';
 import { isReplyOnlyVisiblePart } from '../../lib/turns/replyOnlyParts';
 import { foldedDividerKey } from '../../lib/turns/foldedReplyDividers';
 import { MessageFoldedDividersContext } from '../messageFoldedDividersContext';
+import { MessageTurnCollapsedContext } from '../messageTurnCollapsedContext';
 import { MessageSliceContext } from '../messageSliceContext';
 import { MessageSelectionMark } from '../../messageSelection/MessageSelectionMark';
 import { visualizationRefOffsets, visualizationRefsBefore } from '../visualizationRefOffsets';
@@ -62,6 +63,7 @@ export const useAssistantRenderedParts = ({
 }) => {
     const slice = React.useContext(MessageSliceContext);
     const foldedDividersContext = React.useContext(MessageFoldedDividersContext);
+    const turnCollapsed = React.useContext(MessageTurnCollapsedContext);
 
     return React.useMemo(() => {
         const rendered: React.ReactNode[] = [];
@@ -92,7 +94,7 @@ export const useAssistantRenderedParts = ({
                 }
             }
             if (slice?.to && (slice.to.offset === 0 ? part.id === slice.to.partId : visibleParts[i - 1]?.id === slice.to.partId)) break;
-            if (replyOnly && !isReplyOnlyVisiblePart(part)) {
+            if (replyOnly && !isReplyOnlyVisiblePart(part, turnCollapsed)) {
                 i += 1;
                 continue;
             }
@@ -228,6 +230,7 @@ export const useAssistantRenderedParts = ({
         effectiveStreamPhase,
         showReasoningTraces,
         replyOnly,
+        turnCollapsed,
         slice,
         turnGroupingContext,
         visibleParts,

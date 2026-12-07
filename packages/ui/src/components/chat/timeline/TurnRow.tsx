@@ -10,6 +10,7 @@ import { FoldedActivityDivider } from '../components/FoldedActivityDivider';
 import { FoldedActivityGroupBody } from '../components/FoldedActivityGroupBody';
 import { DiffCount } from '@/components/ui/diff-count';
 import { MessageFoldedDividersContext } from '../message/messageFoldedDividersContext';
+import { MessageTurnCollapsedContext } from '../message/messageTurnCollapsedContext';
 import { MessageReplyOnlyContext } from '../message/messageReplyOnlyContext';
 import { MessageSliceContext } from '../message/messageSliceContext';
 import { TurnChangedFilesCard } from '../message/body/TurnChangedFilesCard';
@@ -160,11 +161,13 @@ const TurnRowView = ({
         if (message) {
             content = (
                 <MessageFoldedDividersContext.Provider value={foldedDividersContext}>
-                    <MessageReplyOnlyContext.Provider value={row.replyOnly}>
-                        <MessageSliceContext.Provider value={row.slice}>
-                            {renderMessage(message)}
-                        </MessageSliceContext.Provider>
-                    </MessageReplyOnlyContext.Provider>
+                    <MessageTurnCollapsedContext.Provider value={row.turnCollapsed}>
+                        <MessageReplyOnlyContext.Provider value={row.replyOnly}>
+                            <MessageSliceContext.Provider value={row.slice}>
+                                {renderMessage(message)}
+                            </MessageSliceContext.Provider>
+                        </MessageReplyOnlyContext.Provider>
+                    </MessageTurnCollapsedContext.Provider>
                 </MessageFoldedDividersContext.Provider>
             );
         }

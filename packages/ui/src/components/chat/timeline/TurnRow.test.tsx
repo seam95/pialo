@@ -42,6 +42,14 @@ const assistantWith = (id: string, messageParts: Part[], finish: AssistantMessag
     parts: messageParts,
 });
 
+const subagentPart = (id: string, tool: string): Part => ({
+    type: 'tool', tool, id, callID: id, sessionID: 'session', messageID: 'message',
+    state: {
+        status: 'completed', input: { description: 'Review naming' }, output: 'ok', metadata: {},
+        time: { start: 1, end: 2 },
+    },
+});
+
 const textPart = (id: string, text: string): Part => ({
     type: 'text', id, text, sessionID: 'session', messageID: 'message', time: { start: 1, end: 2 },
 });
@@ -439,6 +447,47 @@ test('single-step segments render inline while multi-step segments fold with cli
         expect(dividers[0]?.className).toContain('pt-2 pb-2');
     } finally {
         openFileSpy.mockRestore();
+        await act(async () => root.unmount());
+        useDirectoryStore.setState({ currentDirectory: previousDirectory });
+        container.remove();
+    }
+});
+
+test('a collapsed turn hides subagent rows and shows them once the turn is expanded', async () => {
+    const childStores = new ChildStoreManager();
+    const sdk = { getSessionMessages: async () => ({ items: [], cursor: {} }) };
+    const runtime: SyncSystem = {
+        directory: '/fixture', childStores, sdk, runtimeKey: 'test',
+        messageLoader: new SessionMessageLoader(childStores, { sdk, runtimeKey: 'test' }),
+        currentDirectory: { get: () => '/fixture', subscribe: () => () => undefined },
+    };
+    const messages = [
+        assistantWith('sub', [subagentPart('agent', 'subagent'), subagentPart('send', 'subagent_send')], 'tool-calls'),
+        assistantWith('answer', [textPart('final-text', 'Done')], 'stop'),
+    ];
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    const show = (entry: TurnEntry, rows: TimelineRow[]) => act(async () => root.render(
+        <SyncContext.Provider value={runtime}>
+            <SyncRuntimeContext.Provider value={runtime}>
+                <I18nProvider><ThemeSystemProvider>{renderRows(entry, rows)}</ThemeSystemProvider></I18nProvider>
+            </SyncRuntimeContext.Provider>
+        </SyncContext.Provider>,
+    ));
+
+    const previousDirectory = useDirectoryStore.getState().currentDirectory;
+    useDirectoryStore.setState({ currentDirectory: '/fixture' });
+
+    try {
+        const collapsed = buildTurn(messages);
+        await show(collapsed.entry, collapsed.rows);
+        expect(container.textContent).not.toContain('Review naming');
+
+        const expanded = buildTurn(messages, { expandedTurns: new Map([['prompt', true]]) });
+        await show(expanded.entry, expanded.rows);
+        expect(container.textContent).toContain('Review naming');
+    } finally {
         await act(async () => root.unmount());
         useDirectoryStore.setState({ currentDirectory: previousDirectory });
         container.remove();

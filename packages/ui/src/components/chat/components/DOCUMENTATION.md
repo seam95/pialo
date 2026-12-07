@@ -8,7 +8,7 @@ This module owns turn headers, activity-fold presentation and motion, prompt nav
 
 - The prompt header alone names the turn in the DOM and supplies its sticky row. 折叠摘要和最终回答各占独立的列表行。最终回复内部的工作步骤由分段摘要处理，不再挂到整轮折叠按钮上。
 - Final-answer identity comes from the projected rows. Live parts can finish an answer before the turn record supplies its row, so independently detecting completion here can fold content before an answer row exists.
-- Shown pages remain visible through folding, including turns that end without an answer. A message that carries a page, subagent row, session notice or other in-place tool keeps a reply-only row in the collapsed turn, so the page stays in the message that drew it.
+- Shown pages remain visible through folding, including turns that end without an answer. A message that carries a page, session notice or other in-place tool keeps a reply-only row in the collapsed turn, so the page stays in the message that drew it. Subagent rows are shown only while the turn is open; the collapsed total summary names how many ran.
 - 折叠行用图标和箭头标识活动，按钮的无障碍名称包含本地化标题和摘要。缺少具体统计时显示工具调用数。只有推理时显示思考状态。容器窄于 560 px 时，如果还有其他摘要，优先显示其他摘要。如果只有文件统计，保留文件标签。
 - 总摘要在展开态与收起态都显示「已工作 X 分 X 秒」（不再重复展示模型名，模型信息由最终回复底部的 footer 承载），只改变箭头方向；已结算收起态在后方追加整轮统计（修改文件数、`DiffCount`、步骤明细），展开态隐藏这组统计，与展开后分段内的 `FoldedActivityDivider` 互斥，避免重复展示。
   运行中不显示整轮总摘要，用户只能单独开合某一段分段摘要。

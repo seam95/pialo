@@ -139,7 +139,7 @@ const sliceText = (part: Part & { type: 'text' }, row: Extract<TimelineRow, { ki
 const rowParts = (message: ChatMessageEntry, row: Extract<TimelineRow, { kind: 'turn-message' }>, metrics: RowSizeMetrics): Part[] => {
     const visible = filterVisibleParts(message.parts, { includeReasoning: metrics.showReasoningTraces })
         .filter((part) => !isEmptyTextPart(part));
-    const parts = row.replyOnly ? visible.filter(isReplyOnlyVisiblePart) : visible;
+    const parts = row.replyOnly ? visible.filter((part) => isReplyOnlyVisiblePart(part, row.turnCollapsed)) : visible;
     const start = row.slice?.from ? parts.findIndex((part) => part.id === row.slice?.from?.partId) : 0;
     const endCut = row.slice?.to;
     let end = parts.length;

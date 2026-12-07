@@ -33,6 +33,7 @@ const row = (overrides: Partial<TurnMessageRow> = {}): TurnMessageRow => ({
   slice: null,
   final: false,
   replyOnly: false,
+  turnCollapsed: false,
   foldedDividers: null,
   entry: { kind: 'turn', key: 'turn:turn-1', turn: makeTurn('answer'), isLastTurn: true },
   underFold: true,

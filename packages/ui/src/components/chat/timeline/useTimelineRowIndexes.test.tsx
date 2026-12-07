@@ -146,7 +146,7 @@ describe('useTimelineRowIndexes', () => {
         expect(indexes.messageIndexMap.get('stage')).toBe(rows.findIndex((row) => row.key === 'step:stage'));
     });
 
-    test('a hidden text reply joins the collapsible index while collapsed, and a subagent row, page or notice keeps its row', async () => {
+    test('a hidden text reply joins the collapsible index while collapsed, and a notice keeps its row', async () => {
         const { entry, rows } = buildRows([
             assistant('intermediate', [textPart('reply', 'Stage reply')], 'tool-calls'),
             assistant('subagent', [toolPart('subagent', 'subagent')], 'tool-calls'),
@@ -157,17 +157,16 @@ describe('useTimelineRowIndexes', () => {
         const indexes = await render(rows, [entry]);
 
         expect(indexes.collapsibleTurnByMessageId.get('intermediate')).toBe('user');
-        for (const messageId of ['subagent', 'page', 'notice']) {
-            expect(indexes.collapsibleTurnByMessageId.has(messageId)).toBe(false);
-            expect(indexes.messageIndexMap.get(messageId)).toBe(rows.findIndex((row) => row.key === `step:${messageId}`));
-        }
+        expect(indexes.collapsibleTurnByMessageId.get('subagent')).toBe('user');
+        expect(indexes.collapsibleTurnByMessageId.get('page')).toBe('user');
+        expect(indexes.collapsibleTurnByMessageId.has('notice')).toBe(false);
+        expect(indexes.messageIndexMap.get('notice')).toBe(rows.findIndex((row) => row.key === 'step:notice'));
         expect(indexes.collapsibleTurnByMessageId.has('answer')).toBe(false);
     });
 
     test('expanding the turn removes its messages from the collapsible index', async () => {
         const messages = [
             assistant('intermediate', [textPart('reply', 'Stage reply')], 'tool-calls'),
-            assistant('page', [pagePart('page')], 'tool-calls'),
             assistant('answer', [textPart('final-text', 'Done')]),
         ];
         const collapsed = buildRows(messages);
@@ -177,7 +176,6 @@ describe('useTimelineRowIndexes', () => {
         expect(collapsed.rows.some((row) => row.kind === 'turn-activity-group')).toBe(false);
         expect(indexes.collapsibleTurnByMessageId.size).toBe(0);
         expect(indexes.messageIndexMap.get('intermediate')).toBeDefined();
-        expect(indexes.messageIndexMap.get('page')).toBeDefined();
     });
 
     test('a live-activity row maps its grouped assistant messages and keeps them non-collapsible', async () => {
