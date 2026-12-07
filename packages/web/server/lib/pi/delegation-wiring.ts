@@ -154,6 +154,9 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
       await dependencies.visualizations
         .cloneSnapshotsForFork(input.snapshot.parentSessionId, input.sessionId, entryIdRemap)
         .catch((error: Error) => console.warn(`[pi] could not clone the visualizations of ${input.sessionId}`, error));
+      await dependencies.visualizations
+        .cloneStatesForFork(input.snapshot.parentSessionId, input.sessionId, entryIdRemap)
+        .catch((error: Error) => console.warn(`[pi] could not clone the widget state of ${input.sessionId}`, error));
       entry.session.refreshContext();
     },
   });

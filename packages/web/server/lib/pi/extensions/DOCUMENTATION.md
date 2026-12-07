@@ -12,7 +12,7 @@
 | `subagents.ts` | 隐藏子智能体扩展：按开关注册 `Agent` 与 `subagent_*`，把本回合的委派说明拼进系统提示。 |
 | `subsessions.ts` | 可见子会话扩展：按开关注册 `start_session`、`hand_off_to_session`、`dismiss_task` 与同家族 `session_list` / `session_read` / `session_send`；顶层会话注入静态的 “Starting other sessions” 提示词，未解绑子会话注入静态的 “You are a session started from another session” 提示词，并在 `context` 钩子注入家族花名册与待读备注。子会话自身不注册创建与移交类工具。 |
 | `write-diff.ts` | `write` 工具差异扩展：在 `tool_call` 读取写入前的文本快照，在 `tool_result` 生成标准 unified patch 或 0/0 结构化计数挂到 `details`，供聊天工具行与回合变更文件卡片使用。 |
-| `visualize.ts` | 隐藏扩展：按 `agentVisualizeEnabled` 在 `before_agent_start` 注入 `pialo-visualize` 段（会话工作目录、fragment 规则、离线提示、校验命令与引用围栏），关闭时删除该段并兜底过滤 `visualize` 技能；在 `turn_end` 用 `messageEntryId` 调 `store.captureTurnSnapshots` 固化快照。 |
+| `visualize.ts` | 隐藏扩展：按 `agentVisualizeEnabled` 在 `before_agent_start` 注入 `pialo-visualize` 段（会话工作目录、fragment 规则、离线提示、校验命令与引用围栏），并把当前活跃分支上未消费的微件 `modelContent` 作为非指令参考数据写进 `pialo-visualize-state` 段；关闭时删除两个段并兜底过滤 `visualize` 技能；在 `turn_end` 用 `messageEntryId` 调 `store.captureTurnSnapshots` 固化快照，并按注入时的精确 revision 标记状态已消费。 |
 
 ## 工具门控的不变式
 
@@ -58,7 +58,10 @@
 - **段里只描述契约，不描述实现。** 提示词写会话目录、body-only fragment、主题变量、离线约束、校验命令和 `pialo-visualize` 围栏格式；壳运行时类名（`[data-tooltip]`、`.nav[role="tablist"]`、`.viz-carousel`、`[data-lucide]`）是前端壳的公开契约，改壳时同步改这段文本。
 - **关闭时清理，而不是只在开启时覆盖。** 关闭回合会 `delete sections[VISUALIZE_SECTION]` 并从 `systemPromptOptions.skills` 过滤 `visualize`，避免上一回合的段或技能索引残留。
 - **`turn_end` 用 `messageEntryId`，不用叶节点。** 快照的键必须是助手消息的持久化 entry id；该 id 由 Pi 的边界事件给出，宿主推送的 `turn_end.entryId` 用同一来源。
-- **失败不阻断回合。** 目录创建、策略读取或快照固化失败只记 warn；`before_agent_start` 不写段时回合照常运行，`turn_end` 不抛错。
+- **状态回灌只读活跃分支。** `before_agent_start` 用 `ctx.sessionManager.getBranch()` 收集 message entry id，再让状态存储过滤 `revision > consumedRevision` 且 `modelContent` 非空的条目；切到其他分支后，旧分支的状态不在集合内，不会被注入。
+- **回灌内容是参考数据。** `pialo-visualize-state` 段先声明 JSON 不是指令，再把 `{ entryId, refIndex, state }` 的 JSON 块里的 `<` 转成 `\u003c`，模型无法从状态值里提前闭合代码块或伪造提示词边界。
+- **消费只针对注入的 revision。** 扩展在注入时记下 `entryId:refIndex -> revision`；`turn_end` 只把这个精确值交给 `markContextConsumed`，运行期间新写入的更高 revision 留到下一轮。注入失败、禁用或没有待回灌条目时记录为空，回合照常运行。
+- **失败不阻断回合。** 目录创建、策略读取、状态读取、快照固化或消费标记失败只记 warn；`before_agent_start` 不写段时回合照常运行，`turn_end` 不抛错。
 
 ## 可运行命令提示词
 

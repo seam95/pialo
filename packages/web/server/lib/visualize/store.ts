@@ -21,6 +21,7 @@ import { inspectLocalImage } from '../markdown-image-grants/inspect-image.js';
 import { fitRenderPageImages } from '../markdown-image-grants/render-page-images.js';
 import { getVisualizeNetworkPolicy, type VisualizeNetworkPolicy } from '../security/visualize-policy.js';
 import { validateVisualizationFragment } from './fragment-validator.js';
+import type { VisualizationStateStore } from './state-store.js';
 
 export const VISUALIZATION_ROOT_DIR = 'visualizations';
 
@@ -90,12 +91,13 @@ export interface VisualizationStore {
   removeSession: (sessionId: string) => Promise<void>;
 }
 
-export type VisualizationForkPort = Pick<VisualizationStore, 'cloneSnapshotsForFork' | 'removeSession'>;
+export type VisualizationForkPort = Pick<VisualizationStore, 'cloneSnapshotsForFork' | 'removeSession'>
+  & Pick<VisualizationStateStore, 'cloneStatesForFork'>;
 
 export type VisualizationLifecyclePort = Pick<
   VisualizationStore,
   'captureTurnSnapshots' | 'cloneSnapshotsForFork' | 'removeSession'
->;
+> & Pick<VisualizationStateStore, 'cloneStatesForFork'>;
 
 export type VisualizationForbidden = { status: 'forbidden'; reason: string };
 

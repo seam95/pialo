@@ -1,6 +1,7 @@
 import type { SessionEntry, SessionManager } from '@earendil-works/pi-coding-agent';
 import type { WireJson } from '@pialo/contracts';
 
+import type { VisualizationLifecyclePort } from '../visualize/store.js';
 import { danglingToolCallsInTail } from './session-repair.js';
 
 export const SUBAGENT_FORK_ENTRY_TYPE = 'pialo:subagent-fork';
@@ -201,3 +202,15 @@ export function writeSessionForkSnapshot(
   }
   return remap;
 }
+
+export const cloneForkVisualizations = async (
+  visualizations: VisualizationLifecyclePort,
+  parentSessionId: string,
+  sessionId: string,
+  entryIdRemap: ReadonlyMap<string, string>,
+): Promise<void> => {
+  await visualizations.cloneSnapshotsForFork(parentSessionId, sessionId, entryIdRemap)
+    .catch((error: Error) => console.warn(`[pi] could not clone the visualizations of ${sessionId}`, error));
+  await visualizations.cloneStatesForFork(parentSessionId, sessionId, entryIdRemap)
+    .catch((error: Error) => console.warn(`[pi] could not clone the widget state of ${sessionId}`, error));
+};

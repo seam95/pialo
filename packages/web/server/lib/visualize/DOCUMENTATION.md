@@ -5,8 +5,10 @@
 本模块负责会话托管的可视化片段：会话工作目录、不可变历史快照、分叉克隆和授权解析接口。
 
 - `store.ts` 拥有磁盘布局、快照索引、按会话串行写队列、源文件安全校验和本地图片内联。
+- `state-store.ts` 拥有微件持久化状态：`states/<sessionId>.json`、每条状态的 revision 与已消费 revision、活跃分支的待回灌上下文、分叉克隆与删除清理。
 - `fragment-validator.ts` 判定一段 HTML 是否是可嵌入的片段。
 - `routes.ts` 拥有 `POST /api/pialo/sessions/:sessionId/visualizations/resolve` 的入参校验、状态码与路由级 body parser。
+- `ws-routes.ts` 拥有 `visualize.listStates` 与 `visualize.setState` 两个 WS RPC：参数校验、安全 id、错误码映射与 wire 形状。
 - `assets-routes.ts` 拥有 `GET /api/viz-assets/:version/:asset`：解析资产根目录、校验版本与文件名、返回明文 JS/CSS 和不可变缓存头。
 - `check-viz.test.ts` 归这里（Task 4 起），脚本测试不放进 `server/built-in-skills/`。
 - `packages/web/scripts/build-viz-validator.mjs` 把 `@pialo/contracts` 的图表校验器编译成单个零依赖 `.mjs`，由 `build-server.mjs` 写入 `build/server/built-in-skills/visualize/scripts/chart-validator.generated.mjs`。
@@ -47,9 +49,25 @@
 - **`--export` 只内联真正导入的模块。** 导出文档的 `importmap` 把每个实际出现的 `@pialo/viz/*` 映射为 `data:` URL；未导入的模块不进入文件。资产目录依次读取 `PIALO_VIZ_ASSETS_DIR`、`PIALO_DIST_DIR/viz-assets`、`dist/viz-assets` 与 `Resources/web-dist/viz-assets`；目录或壳资产缺失时直接失败，不产出半离线文件。
 - **导出 CSP 允许 `data:` 脚本。** 内联模块通过 `data:` URL 加载，`script-src` 必须同时允许 `'unsafe-inline'` 与 `data:`；其余指令保持离线锁（`connect-src 'none'`、无外部域名）。
 - **校验脚本只能依赖 `node:*` 与自身。** `check-viz.mjs` 在打包态从 `Resources/built-in-skills/visualize/scripts/` 运行，旁边没有 `node_modules`；任何裸导入都会在用户的机器上变成 `ERR_MODULE_NOT_FOUND`，而 dev、测试与类型检查都不会发现。新增依赖前先把它内联，或改用 `node:` 内置模块。
+- **状态文件与会话同生命周期。** `states/<sessionId>.json` 与快照目录一起由删除会话清掉；写入走每会话串行队列，`revision` 在文件内单调递增（所有条目共用一个计数器），原子替换整份文件。读取时 `ENOENT` 是空状态，损坏或不符合 schema 的文件记 warn 并按空状态处理，下一次写入重建；单个条目的 `state` 仍要再经 `validateVisualizationStatePayload` 复核，非法条目被跳过而不影响同一文件里的其他条目。
+- **`consumedRevision` 只前进，且只按注入时的精确 revision。** `markContextConsumed` 只在 `consumedRevision < 注入 revision <= 当前 revision` 时更新；回合运行期间新写入的更高 revision 保持未消费，下一轮继续注入。分叉克隆把副本的 `consumedRevision` 设成 `revision`，克隆出来的历史状态不会被当成新改动再喂给模型。
+- **待回灌上下文只取活跃分支。** `pendingModelContext` 要求 `entryId` 在当前分支的 entry 集合内、`modelContent` 非 `null`、`revision > consumedRevision`；已被 `/tree` 切走的分支、只改了 `privateContent` 的条目和从未写入 `modelContent` 的条目都不进入提示词。
+- **状态写入要求会话可写。** `setState` 校验会话 id、entry id、`refIndex` 与 16 KiB 载荷后，再问 `canWriteSession`；宿主用磁盘目录索引解析会话，已删除、只读子代理与子智能体 transcript 都解析不到目录，写入被拒。`visualize.setState` 把拒绝映射为 `SESSION_NOT_FOUND`，从不落盘。
 - **删除会话清理三个目录。** `removeSession` 删除 `sessions/<id>`、`snapshots/<id>` 与 `states/<id>.json`；迁移目录时不删除快照，因为快照记录的是当时的源路径，与工作副本位置无关。删除本身排在该会话的写入队列里执行，等在途的固化和懒补写结束后才 `rm`，否则 `writeIndex` 会在删除之后把 `snapshots/<id>/index.json` 重新建出来。子代理 fork 克隆到 `snapshots/<childSessionId>/` 的快照由 `subagents remove` 一并清理。 队列的清理只由 `serialized` 自己在「队尾」时做；`removeSession` 外层不再无条件 `queues.delete`，否则删除期间迟到的固化会把在途 tail 丢掉、后续写入不再排在它后面。
 
 ## Decisions
+
+### Why the state file keeps one revision counter for every entry
+
+`revision` 是“这条会话的微件状态改到第几版”，不是单条控件的版本号。前端按 `revision` 丢弃旧推送、服务端用同一条数值比较已消费版本，共用一个计数器让所有条目落在同一时间线上；每条各自从 1 开始会让克隆、回灌和跨窗口同步需要额外的比较键。
+
+### Why the state write is checked against the disk directory index
+
+状态写入必须拒绝已删除会话与只读子代理，但宿主在启动时还没有 session manager。用 `disk.directoryOf(sessionId)` 判定：它先查 live 生命周期表，再查磁盘目录里的 transcript header，子智能体与已删会话都不在其中。这样校验不依赖会话附着顺序，也不会因为一个延迟创建的 manager 把写入放到错误的会话上。
+
+### Why the prompt hand-back consumes the injected revision instead of the current one
+
+用户可能在模型运行期间继续调筛选或选变体，`revision` 会在 `before_agent_start` 之后继续增长。如果 `turn_end` 直接消费当前最高版本，这段运行期间的新状态就永远不会出现在下一轮提示词里。消费注入时记录的快照，把新版本留给下一轮，二者都不会丢。
 
 ### Why the resolve route mounts its own JSON body parser
 

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { WireJson, WsMethodName } from '@pialo/contracts';
+import { WS_METHODS, type WireJson, type WsMethodName } from '@pialo/contracts';
 
 import { isRecord } from '../shared/object-guards.js';
 import { PiHostError } from './errors.js';
@@ -17,6 +17,7 @@ import { SUBSESSIONS_METHODS, type SubsessionsRoutes } from './subsessions-route
 import { SESSION_DELETION_METHODS, type SessionDeletionRequestContext, type SessionDeletionRoutes } from './session-deletion-routes.js';
 import type { PiSessionManager } from './session-manager.js';
 import type { WebUiRuntime } from './web-ui-context.js';
+import type { VisualizationWsRoutes } from '../visualize/ws-routes.js';
 
 const extUiReply = z.object({
   id: z.string().min(1),
@@ -39,6 +40,8 @@ export const ECOSYSTEM_METHODS: ReadonlySet<WsMethodName> = new Set<WsMethodName
   ...SESSION_TODOS_METHODS,
   ...SESSION_DELETION_METHODS,
   ...SUBSESSIONS_METHODS,
+  WS_METHODS.visualizeListStates,
+  WS_METHODS.visualizeSetState,
 ]);
 
 export interface EcosystemWiringDependencies {
@@ -51,6 +54,7 @@ export interface EcosystemWiringDependencies {
   todosRoutes?: SessionTodosRoutes;
   subsessionsRoutes?: SubsessionsRoutes;
   deletionRoutes?: SessionDeletionRoutes;
+  visualizeRoutes: VisualizationWsRoutes;
 }
 
 export interface EcosystemWiring {
@@ -75,6 +79,9 @@ export function createEcosystemWiring(dependencies: EcosystemWiringDependencies)
     handles: (method) => ECOSYSTEM_METHODS.has(method),
     handleRequest: async (method, params, context) => {
       const { clientKey } = context;
+      if (dependencies.visualizeRoutes.handles(method)) {
+        return dependencies.visualizeRoutes.handleRequest(method, params);
+      }
       if (dependencies.deletionRoutes?.handles(method) === true) {
         return dependencies.deletionRoutes.handleRequest(method, params, context);
       }

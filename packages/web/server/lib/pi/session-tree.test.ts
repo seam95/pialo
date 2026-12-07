@@ -15,6 +15,7 @@ import { createProjectTrustRuntime } from './project-trust.js';
 import { createSessionDisk } from './session-disk.js';
 import { createSessionLifecycle } from './session-lifecycle.js';
 import { createPiSessionManager } from './session-manager.js';
+import { createVisualizationStateStore } from '../visualize/state-store.js';
 import { createVisualizationStore } from '../visualize/store.js';
 import { createSessionStateStore } from './session-state.js';
 import { buildSessionSettings } from './settings-view.js';
@@ -77,11 +78,13 @@ async function harness(extension?: HarnessExtension) {
   });
   const toolResponses = createToolResponseRegistry();
   const visualizations = createVisualizationStore({ dataDir: data, readMessageByEntryId: disk.readMessageByEntryId });
+  const visualizationStates = createVisualizationStateStore({ dataDir: data, publish: () => {}, canWriteSession: () => true });
+  const visualizationForks = { ...visualizations, cloneStatesForFork: visualizationStates.cloneStatesForFork };
   const manager = createPiSessionManager({
     lifecycle,
     disk,
     images: createImageStore(),
-    visualizations,
+    visualizations: visualizationForks,
     stateStore,
     generation: {
       getGeneration: async () => generation,
@@ -117,9 +120,9 @@ async function harness(extension?: HarnessExtension) {
     agentDir: process.env.PI_CODING_AGENT_DIR ?? '',
     validateDirectory: async (candidate) => fs.promises.realpath(candidate),
     publishCreated: (summary) => created.push(summary),
-    visualizations,
+    visualizations: visualizationForks,
   });
-  return { manager, tree, created, visualizations };
+  return { manager, tree, created, visualizations, visualizationStates };
 }
 
 type Manager = ReturnType<typeof createPiSessionManager>;

@@ -58,7 +58,9 @@ import { normalizeDirectory, sameProjectStorageDirectory } from './project-direc
 import { createProjectTrustRuntime } from './project-trust.js';
 import { createResourcesRoutes, createSessionResourcesPublisher } from './resources-routes.js';
 import { createSessionTreeRuntime } from './session-tree.js';
-import { createVisualizationStore, type VisualizationStore } from '../visualize/store.js';
+import { createVisualizationStateStore, type VisualizationStateStore } from '../visualize/state-store.js';
+import { createVisualizationWsRoutes } from '../visualize/ws-routes.js';
+import { createVisualizationStore, type VisualizationLifecyclePort, type VisualizationStore } from '../visualize/store.js';
 import { createSubagentImageFallback } from './subagent-image-fallback.js';
 import { ALIAS_DIRS, admittedSkills, BUILT_IN_SKILLS_DIRECTORY, createSkillCarryoverExtension, createSkillCatalogExtension, filterAdmittedSkills, resolveBuiltInSkillDirs } from './skills-governance.js';
 import { plainTextTheme } from './plain-text-theme.js';
@@ -132,6 +134,7 @@ export interface PiHostOptions {
 export interface PiHost {
   images: ImageStore;
   visualizations: VisualizationStore;
+  visualizationStates: VisualizationStateStore;
   attachWebSocket: (server: HttpServer) => void;
   shutdown: () => Promise<void>;
   sessionManager: PiSessionManager;
@@ -274,6 +277,20 @@ export function createPiHost(options: PiHostOptions): PiHost {
   let providerAuth: ProviderAuth | null = null;
   let shutdownTask: Promise<void> | undefined;
 
+  const visualizationStates = createVisualizationStateStore({
+    dataDir: options.dataDir,
+    publish: (record) => ws?.pushChannel(WS_CHANNELS.visualizeStateChanged, record),
+    canWriteSession: async (sessionId) => (await disk.directoryOf(sessionId)) !== null,
+  });
+
+  const visualizeRoutes = createVisualizationWsRoutes({ stateStore: () => visualizationStates });
+  const visualizationForks: VisualizationLifecyclePort = {
+    captureTurnSnapshots: visualizations.captureTurnSnapshots,
+    cloneSnapshotsForFork: visualizations.cloneSnapshotsForFork,
+    cloneStatesForFork: visualizationStates.cloneStatesForFork,
+    removeSession: visualizations.removeSession,
+  };
+
   const stateStore = createSessionStateStore({
     dataDir: options.dataDir,
     publish: (record) => {
@@ -359,7 +376,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
     images,
     catalog,
     isPackageEnabled,
-    visualizations,
+    visualizations: visualizationForks,
     sessionEntry: (sessionId) => sessionManager?.sessionEntry(sessionId),
     directoryOf: (sessionId, directory) => sessionManager.directoryOf(sessionId, directory),
     createSession: (input) => sessionManager.create(input),
@@ -459,6 +476,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
           directory,
           skillDir: path.join(resolveBuiltInSkillDirs()[0] ?? BUILT_IN_SKILLS_DIRECTORY, 'visualize'),
           store: visualizations,
+          stateStore: visualizationStates,
           isEnabled: isAgentVisualizeEnabled,
           networkPolicy: () => getVisualizeNetworkPolicy(),
         }),
@@ -490,7 +508,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
     stateStore,
     generation,
     extensions,
-    visualizations,
+    visualizations: visualizationForks,
     toolResponses,
     webUiRuntime,
     titles,
@@ -639,7 +657,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
       return result.directory;
     },
     publishCreated: (summary) => ws?.pushCreated(summary),
-    visualizations,
+    visualizations: visualizationForks,
   });
   const relatedDirectories = (directory: string): string[] => {
     const normalized = normalizeDirectory(directory);
@@ -705,6 +723,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
   const ecosystem: EcosystemWiring = createEcosystemWiring({
     sessionManager,
     webUiRuntime,
+    visualizeRoutes,
     mcpRoutes: createMcpRoutes({
       config: mcpConfig,
       host: mcpHost,
@@ -964,6 +983,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
   return {
     images,
     visualizations,
+    visualizationStates,
     attachWebSocket,
     shutdown: (timeoutMs = SHUTDOWN_CASCADE_TIMEOUT_MS) => shutdownTask ??= stopHost(timeoutMs),
     sessionManager,

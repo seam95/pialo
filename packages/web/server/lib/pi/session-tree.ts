@@ -214,6 +214,9 @@ export function createSessionTreeRuntime(dependencies: SessionTreeDependencies):
       await dependencies.visualizations
         .cloneSnapshotsForFork(sessionId, newSessionId)
         .catch((error: Error) => console.warn(`[pi] could not clone the visualizations of ${newSessionId}`, error));
+      await dependencies.visualizations
+        .cloneStatesForFork(sessionId, newSessionId)
+        .catch((error: Error) => console.warn(`[pi] could not clone the widget state of ${newSessionId}`, error));
       const forkedManager = SessionManager.open(filePath);
       appendSubsessionForkBoundary(forkedManager);
       const inherited = lineageOfManager(forkedManager);
