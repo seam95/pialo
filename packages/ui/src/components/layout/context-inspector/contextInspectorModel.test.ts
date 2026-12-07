@@ -252,3 +252,213 @@ describe('context inspector model', () => {
     expect(computeSessionTelemetrySummary(records, 2).isPartialTail).toBe(false);
   });
 });
+
+import type { ContextRequestItem, SessionContextBreakdown, SessionContextRequestSnapshot } from '@pialo/contracts';
+
+import { buildContextBreakdownView } from '@/components/chat/work-status/contextBreakdownView';
+import {
+  buildOverviewBreakdownGroups,
+  buildTrendSeries,
+  filterAndSortRequestItems,
+  resolveRequestTargetFocus,
+} from './contextInspectorModel';
+
+const richBreakdown = (): SessionContextBreakdown => ({
+  model: 'anthropic/claude-sonnet-4-6',
+  contextWindow: 200_000,
+  usedTokens: 10_000,
+  compacted: false,
+  measured: true,
+  categories: [
+    { id: 'messages', kind: 'used', tokens: 4_000 },
+    { id: 'system_prompt', kind: 'used', tokens: 1_500 },
+    { id: 'system_tools', kind: 'used', tokens: 500 },
+    { id: 'mcp_tools', kind: 'used', tokens: 300 },
+    { id: 'memory_files', kind: 'used', tokens: 200 },
+    { id: 'skills', kind: 'used', tokens: 100 },
+    { id: 'mcp_instructions', kind: 'used', tokens: 50 },
+    { id: 'free_space', kind: 'free', tokens: 190_000 },
+  ],
+  memoryFiles: [{ path: '/repo/AGENTS.md', scope: 'project', tokens: 200 }],
+  mcpTools: [{ name: 'mcp__github__pr', serverName: 'github', toolName: 'pr', exposure: 'direct', loaded: true, tokens: 300 }],
+  mcpInstructions: [{ serverName: 'github', tokens: 50 }],
+  skills: [{ name: 'review', path: '/repo/.agents/skills/review/SKILL.md', scope: 'project', tokens: 100 }],
+  messageBreakdown: {
+    toolResults: 2_500,
+    assistantTextAndCalls: 1_200,
+    reasoning: 200,
+    userAndAttachments: 100,
+    topTools: [{ name: 'bash', calls: 3, tokens: 1_800 }],
+  },
+  systemPromptSections: [{ name: 'base', tokens: 1_200 }, { name: 'pialo-todos', tokens: 300 }],
+  systemTools: [{ name: 'bash', exposure: 'direct', loaded: true, tokens: 500 }],
+});
+
+describe('overview breakdown model', () => {
+  test('groups five colored categories with expandable details and the live delta', () => {
+    const breakdown = richBreakdown();
+    const view = buildContextBreakdownView(breakdown, 12_000);
+    const model = buildOverviewBreakdownGroups(view, breakdown, 2);
+
+    expect(model.groups.map((group) => group.id)).toEqual([
+      'tool_results',
+      'assistant',
+      'system',
+      'tool_defs',
+      'user',
+    ]);
+    expect(model.groups.map((group) => group.color)).toEqual([
+      'var(--foreground)',
+      'var(--chart-1)',
+      'var(--muted-foreground)',
+      'var(--chart-3)',
+      'var(--chart-2)',
+    ]);
+    expect(model.sinceLastUpdateTokens).toBe(2_000);
+    expect(model.fallback).toBe(false);
+    expect(model.loadedSkillCount).toBe(2);
+    const system = model.groups.find((group) => group.id === 'system');
+    expect(system?.items.map((item) => item.name)).toEqual([
+      'base',
+      'pialo-todos',
+      '/repo/AGENTS.md',
+      'review',
+      'github',
+    ]);
+    const toolDefs = model.groups.find((group) => group.id === 'tool_defs');
+    expect(toolDefs?.items.map((item) => item.kind)).toEqual(['system_tool', 'mcp_server']);
+    expect(model.groups.find((group) => group.id === 'tool_results')?.items[0]).toMatchObject({
+      name: 'bash',
+      calls: 3,
+    });
+  });
+
+  test('hides the split and the percentages for a compacted session', () => {
+    const breakdown = { ...richBreakdown(), compacted: true };
+    const view = buildContextBreakdownView(breakdown, null);
+    const model = buildOverviewBreakdownGroups(view, breakdown, 0);
+    expect(model.compacted).toBe(true);
+    expect(model.groups).toEqual([]);
+  });
+
+  test('keeps only distinguishable coarse groups when the server breakdown is missing', () => {
+    const breakdown = richBreakdown();
+    const view = buildContextBreakdownView(breakdown, null);
+    const model = buildOverviewBreakdownGroups(view, null, 1);
+    expect(model.fallback).toBe(true);
+    expect(model.groups.map((group) => group.id)).toEqual(['assistant', 'system', 'tool_defs']);
+    expect(model.groups.every((group) => group.items.length === 0)).toBe(true);
+  });
+});
+
+describe('trend series model', () => {
+  test('prefers server trend steps with their real entry ids and per-step cost', () => {
+    const breakdown = {
+      ...richBreakdown(),
+      trendSteps: [{
+        entryId: 'entry-9',
+        index: 4,
+        turn: 2,
+        role: 'assistant' as const,
+        label: 'Step 5',
+        timestamp: 5_000,
+        windowTokens: 9_000,
+        delta: 800,
+        prefixTokens: 3_000,
+        assistantTokens: 1_000,
+        toolResultTokens: 5_000,
+        cacheReadTokens: 7_000,
+        cacheWriteTokens: 500,
+        uncachedInputTokens: 1_500,
+        cacheHitPercent: 77.8,
+        durationMs: 4_200,
+        cost: 0.031,
+        flag: 'cache_miss' as const,
+        missedCost: 0.012,
+      }],
+    };
+    const series = buildTrendSeries([], breakdown);
+    expect(series).toHaveLength(1);
+    expect(series[0]).toMatchObject({
+      id: 'step:entry-9',
+      stepId: 'entry-9',
+      cost: 0.031,
+      flag: 'cache_miss',
+      missedCost: 0.012,
+    });
+  });
+
+  test('falls back to loaded records with the transcript entry id and the completed response time', () => {
+    const record = assistantRecord('message-1', { input: 1_000, output: 50, cacheRead: 2_000 });
+    record.info.entryID = 'transcript-1';
+    record.info.time = { created: 1_000, responseCompleted: 2_500, completed: 3_000 };
+    const series = buildTrendSeries([{ info: record.info, parts: [] }], null);
+    expect(series[0]).toMatchObject({ stepId: 'transcript-1', durationMs: 1_500, delta: null });
+    expect(series[0]?.id).toBe('step:transcript-1');
+  });
+});
+
+const requestItem = (partial: Partial<ContextRequestItem> & Pick<ContextRequestItem, 'id' | 'category'>): ContextRequestItem => ({
+  kind: 'user',
+  title: partial.id,
+  tokens: 100,
+  isNew: false,
+  step: 0,
+  turn: 0,
+  timestamp: 1,
+  meta: {},
+  ...partial,
+});
+
+describe('request inspector model', () => {
+  const items: ContextRequestItem[] = [
+    requestItem({ id: 'system', category: 'system', kind: 'system_prompt', tokens: 900 }),
+    requestItem({ id: 'user-1', category: 'user', tokens: 40, isNew: true }),
+    requestItem({ id: 'tool-1', category: 'tool_result', kind: 'tool_result', toolName: 'bash', toolCallId: 'call-1', tokens: 400, isNew: true }),
+    requestItem({ id: 'tool-2', category: 'tool_result', kind: 'tool_result', toolName: 'read', toolCallId: 'call-2', tokens: 120, isNew: true }),
+    requestItem({ id: 'assistant-1', category: 'assistant', kind: 'assistant', tokens: 60 }),
+  ];
+
+  test('filters by category and new-only, then sorts by size', () => {
+    expect(filterAndSortRequestItems(items, { filter: 'user', diffOnly: false, sort: 'order' }).map((item) => item.id))
+      .toEqual(['user-1']);
+    expect(filterAndSortRequestItems(items, { filter: 'all', diffOnly: true, sort: 'order' }).map((item) => item.id))
+      .toEqual(['user-1', 'tool-1', 'tool-2']);
+    expect(filterAndSortRequestItems(items, { filter: 'all', diffOnly: false, sort: 'size' }).map((item) => item.id))
+      .toEqual(['system', 'tool-1', 'tool-2', 'assistant-1', 'user-1']);
+  });
+
+  test('resolves a tool call id precisely among several tools in one step', () => {
+    const snapshot: SessionContextRequestSnapshot = {
+      model: null,
+      contextWindow: 200_000,
+      selectedStepId: 'current',
+      totalTokens: 1_000,
+      compacted: false,
+      truncated: false,
+      steps: [{
+        id: 'step-2',
+        index: 1,
+        turn: 1,
+        role: 'assistant',
+        label: 'Step 2',
+        timestamp: 2,
+        windowTokens: 900,
+        delta: 100,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+        uncachedInputTokens: 900,
+        cacheHitPercent: 0,
+        durationMs: 1_000,
+        flag: 'cache_miss',
+      }],
+      toolSchemas: {},
+      items: items.map((item) => (item.id === 'tool-1' ? { ...item, entryId: 'step-2' } : item)),
+    };
+    expect(resolveRequestTargetFocus(snapshot, { toolCallId: 'call-2' })).toBe('tool-2');
+    expect(resolveRequestTargetFocus(snapshot, { entryId: 'step-2' })).toBe('tool-1');
+    expect(resolveRequestTargetFocus(snapshot, { toolName: 'read' })).toBe('tool-2');
+    expect(resolveRequestTargetFocus(snapshot, { latestCacheMiss: true })).toBe('tool-1');
+    expect(resolveRequestTargetFocus(snapshot, { toolCallId: 'missing' })).toBeNull();
+  });
+});

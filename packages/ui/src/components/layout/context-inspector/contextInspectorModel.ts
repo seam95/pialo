@@ -3,7 +3,12 @@ import { z } from 'zod';
 import type {
   ContextBreakdownEvent,
   ContextBreakdownEventKind,
+  ContextRequestItem,
+  ContextRequestItemCategory,
+  SessionContextBreakdown,
+  SessionContextRequestSnapshot,
 } from '@pialo/contracts';
+import type { ContextBreakdownView } from '@/components/chat/work-status/contextBreakdownView';
 import type { AssistantMessage, JsonValue, Message, Part } from '@/lib/pi/model';
 import { isShellTool, normalizeToolName, toolFileDiffs, toolInputPath } from '@/lib/pi/tools';
 import { computeCacheHitRate } from '@/stores/utils/tokenUtils';
@@ -79,6 +84,8 @@ export type CommandActivityEntry = {
   exitCode: number | null;
   durationMs: number | null;
   outputTokens: number;
+  toolCallId?: string;
+  entryId?: string;
 };
 
 export type ProgramCount = { program: string; count: number };
@@ -467,7 +474,7 @@ export function aggregateCommandActivity(records: readonly SessionMessageRecord[
       const shell = record.info;
       const command = shell.command.trim();
       if (!command) continue;
-      entries.push({
+      const shellEntry: CommandActivityEntry = {
         id: shell.id,
         command,
         program: command.split(/\s+/)[0] ?? command,
@@ -475,7 +482,9 @@ export function aggregateCommandActivity(records: readonly SessionMessageRecord[
         exitCode: shell.exit ?? null,
         durationMs: shell.time.completed !== undefined ? shell.time.completed - shell.time.created : null,
         outputTokens: Math.ceil((shell.output?.output.length ?? 0) / 4),
-      });
+        entryId: shell.entryID ?? shell.id,
+      };
+      entries.push(shellEntry);
       continue;
     }
     for (const part of record.parts) {
@@ -485,7 +494,7 @@ export function aggregateCommandActivity(records: readonly SessionMessageRecord[
       const duration = part.state.status === 'completed' || part.state.status === 'error'
         ? part.state.time.end - part.state.time.start
         : null;
-      entries.push({
+      const toolEntry: CommandActivityEntry = {
         id: part.id,
         command,
         program: command.split(/\s+/)[0] ?? command,
@@ -493,7 +502,10 @@ export function aggregateCommandActivity(records: readonly SessionMessageRecord[
         exitCode: null,
         durationMs: duration,
         outputTokens: Math.ceil(partOutputText(part).length / 4),
-      });
+        toolCallId: part.callID,
+      };
+      if (record.info.entryID !== undefined) toolEntry.entryId = record.info.entryID;
+      entries.push(toolEntry);
     }
   }
   const counts = new Map<string, number>();
@@ -566,4 +578,451 @@ export function computeSessionTelemetrySummary(
     loadedCount,
     isPartialTail: totalSessionMessages !== null && totalSessionMessages !== undefined && totalSessionMessages > loadedCount,
   };
+}
+
+export type OverviewBreakdownGroupId = 'tool_results' | 'assistant' | 'system' | 'tool_defs' | 'user';
+
+export type OverviewBreakdownItemKind =
+  | 'top_tool'
+  | 'message_split'
+  | 'prompt_section'
+  | 'instruction_file'
+  | 'skill'
+  | 'mcp_instruction'
+  | 'system_tool'
+  | 'mcp_server';
+
+export type OverviewBreakdownItem = {
+  id: string;
+  kind: OverviewBreakdownItemKind;
+  name: string;
+  tokens: number;
+  detail?: string;
+  calls?: number;
+  loaded?: boolean;
+  scope?: 'global' | 'project' | 'builtin' | 'user' | 'alias';
+};
+
+export type OverviewBreakdownGroup = {
+  id: OverviewBreakdownGroupId;
+  color: string;
+  tokens: number;
+  percent: number | null;
+  items: OverviewBreakdownItem[];
+};
+
+export type OverviewBreakdownModel = {
+  groups: OverviewBreakdownGroup[];
+  sinceLastUpdateTokens: number;
+  loadedSkillCount: number;
+  fallback: boolean;
+  compacted: boolean;
+};
+
+export const OVERVIEW_BREAKDOWN_COLORS: Record<OverviewBreakdownGroupId, string> = {
+  tool_results: 'var(--foreground)',
+  assistant: 'var(--chart-1)',
+  system: 'var(--muted-foreground)',
+  tool_defs: 'var(--chart-3)',
+  user: 'var(--chart-2)',
+};
+
+const categoryTokens = (view: ContextBreakdownView, ids: readonly string[]): number => {
+  let total = 0;
+  for (const row of view.usedRows) {
+    if (!ids.includes(row.id)) continue;
+    total += row.tokens;
+  }
+  return total;
+};
+
+const groupPercent = (tokens: number, contextWindow: number): number | null => (
+  contextWindow > 0 ? (tokens / contextWindow) * 100 : null
+);
+
+export function buildOverviewBreakdownGroups(
+  view: ContextBreakdownView | null,
+  serverBreakdown: SessionContextBreakdown | null,
+  loadedSkillCount: number,
+): OverviewBreakdownModel {
+  if (view === null) {
+    return { groups: [], sinceLastUpdateTokens: 0, loadedSkillCount, fallback: true, compacted: false };
+  }
+  const sinceLastUpdateTokens = Math.max(0, view.usedRows.find((row) => row.id === 'since_last_update')?.tokens ?? 0);
+  if (view.compacted) {
+    return { groups: [], sinceLastUpdateTokens, loadedSkillCount, fallback: serverBreakdown === null, compacted: true };
+  }
+  if (serverBreakdown === null) {
+    const systemTokens = categoryTokens(view, ['system_prompt', 'memory_files', 'skills', 'mcp_instructions']);
+    const conversationTokens = categoryTokens(view, ['messages']);
+    const toolTokens = categoryTokens(view, ['system_tools', 'mcp_tools']);
+    const groups: OverviewBreakdownGroup[] = [
+      {
+        id: 'assistant',
+        color: OVERVIEW_BREAKDOWN_COLORS.assistant,
+        tokens: conversationTokens,
+        percent: groupPercent(conversationTokens, view.contextWindow),
+        items: [],
+      },
+      {
+        id: 'system',
+        color: OVERVIEW_BREAKDOWN_COLORS.system,
+        tokens: systemTokens,
+        percent: groupPercent(systemTokens, view.contextWindow),
+        items: [],
+      },
+      {
+        id: 'tool_defs',
+        color: OVERVIEW_BREAKDOWN_COLORS.tool_defs,
+        tokens: toolTokens,
+        percent: groupPercent(toolTokens, view.contextWindow),
+        items: [],
+      },
+    ];
+    return {
+      groups: groups.filter((group) => group.tokens > 0),
+      sinceLastUpdateTokens,
+      loadedSkillCount,
+      fallback: true,
+      compacted: false,
+    };
+  }
+
+  const split = serverBreakdown.messageBreakdown;
+  const toolResultTokens = split?.toolResults ?? 0;
+  const assistantTextTokens = split?.assistantTextAndCalls ?? 0;
+  const reasoningTokens = split?.reasoning ?? 0;
+  const userTokens = split?.userAndAttachments ?? 0;
+  const systemTokens = categoryTokens(view, ['system_prompt', 'memory_files', 'skills', 'mcp_instructions']);
+  const toolDefinitionTokens = categoryTokens(view, ['system_tools', 'mcp_tools']);
+
+  const toolResultItems: OverviewBreakdownItem[] = (split?.topTools ?? []).map((tool) => ({
+    id: `top-tool:${tool.name}`,
+    kind: 'top_tool',
+    name: tool.name,
+    tokens: tool.tokens,
+    calls: tool.calls,
+  }));
+
+  const assistantItems: OverviewBreakdownItem[] = [];
+  if (assistantTextTokens > 0) {
+    assistantItems.push({
+      id: 'assistant:text-and-calls',
+      kind: 'message_split',
+      name: 'assistantTextAndCalls',
+      tokens: assistantTextTokens,
+    });
+  }
+  if (reasoningTokens > 0) {
+    assistantItems.push({
+      id: 'assistant:reasoning',
+      kind: 'message_split',
+      name: 'reasoning',
+      tokens: reasoningTokens,
+    });
+  }
+
+  const systemItems: OverviewBreakdownItem[] = [];
+  for (const section of serverBreakdown.systemPromptSections ?? []) {
+    systemItems.push({
+      id: `prompt-section:${section.name}`,
+      kind: 'prompt_section',
+      name: section.name,
+      tokens: section.tokens,
+    });
+  }
+  for (const file of serverBreakdown.memoryFiles) {
+    systemItems.push({
+      id: `instruction-file:${file.path}`,
+      kind: 'instruction_file',
+      name: file.path,
+      tokens: file.tokens,
+      scope: file.scope,
+    });
+  }
+  for (const skill of serverBreakdown.skills) {
+    systemItems.push({
+      id: `skill:${skill.path}`,
+      kind: 'skill',
+      name: skill.name,
+      detail: skill.path,
+      tokens: skill.tokens,
+      scope: skill.scope,
+    });
+  }
+  for (const instruction of serverBreakdown.mcpInstructions) {
+    systemItems.push({
+      id: `mcp-instruction:${instruction.serverName}`,
+      kind: 'mcp_instruction',
+      name: instruction.serverName,
+      tokens: instruction.tokens,
+    });
+  }
+
+  const toolDefinitionItems: OverviewBreakdownItem[] = [];
+  for (const tool of serverBreakdown.systemTools ?? []) {
+    toolDefinitionItems.push({
+      id: `system-tool:${tool.name}`,
+      kind: 'system_tool',
+      name: tool.name,
+      tokens: tool.tokens,
+      loaded: tool.loaded,
+    });
+  }
+  const mcpServers = new Map<string, { tokens: number; loaded: boolean }>();
+  for (const tool of serverBreakdown.mcpTools) {
+    const server = mcpServers.get(tool.serverName) ?? { tokens: 0, loaded: false };
+    server.tokens += tool.tokens;
+    server.loaded = server.loaded || tool.loaded;
+    mcpServers.set(tool.serverName, server);
+  }
+  for (const [serverName, server] of mcpServers) {
+    toolDefinitionItems.push({
+      id: `mcp-server:${serverName}`,
+      kind: 'mcp_server',
+      name: serverName,
+      tokens: server.tokens,
+      loaded: server.loaded,
+    });
+  }
+
+  const groups: OverviewBreakdownGroup[] = [
+    {
+      id: 'tool_results',
+      color: OVERVIEW_BREAKDOWN_COLORS.tool_results,
+      tokens: toolResultTokens,
+      percent: groupPercent(toolResultTokens, view.contextWindow),
+      items: toolResultItems,
+    },
+    {
+      id: 'assistant',
+      color: OVERVIEW_BREAKDOWN_COLORS.assistant,
+      tokens: assistantTextTokens + reasoningTokens,
+      percent: groupPercent(assistantTextTokens + reasoningTokens, view.contextWindow),
+      items: assistantItems,
+    },
+    {
+      id: 'system',
+      color: OVERVIEW_BREAKDOWN_COLORS.system,
+      tokens: systemTokens,
+      percent: groupPercent(systemTokens, view.contextWindow),
+      items: systemItems,
+    },
+    {
+      id: 'tool_defs',
+      color: OVERVIEW_BREAKDOWN_COLORS.tool_defs,
+      tokens: toolDefinitionTokens,
+      percent: groupPercent(toolDefinitionTokens, view.contextWindow),
+      items: toolDefinitionItems,
+    },
+    {
+      id: 'user',
+      color: OVERVIEW_BREAKDOWN_COLORS.user,
+      tokens: userTokens,
+      percent: groupPercent(userTokens, view.contextWindow),
+      items: [],
+    },
+  ];
+
+  return {
+    groups: groups.filter((group) => group.tokens > 0 || group.items.length > 0),
+    sinceLastUpdateTokens,
+    loadedSkillCount,
+    fallback: false,
+    compacted: false,
+  };
+}
+
+export type TrendStepFlag = 'compaction' | 'spike' | 'cache_miss';
+
+export type TrendStepPoint = {
+  id: string;
+  stepId: string | null;
+  index: number;
+  turn: number;
+  role: 'assistant' | 'compaction';
+  timestamp: number;
+  windowTokens: number | null;
+  delta: number | null;
+  prefixTokens: number | null;
+  assistantTokens: number | null;
+  toolResultTokens: number | null;
+  cacheReadTokens: number | null;
+  cacheWriteTokens: number | null;
+  uncachedInputTokens: number | null;
+  cacheHitPercent: number | null;
+  durationMs: number | null;
+  cost: number | null;
+  flag: TrendStepFlag | null;
+  missedCost?: number;
+};
+
+const trendDuration = (info: Message): number | null => {
+  const time = info.time as { created?: number; responseCompleted?: number; completed?: number };
+  const created = time.created;
+  const completed = time.responseCompleted ?? time.completed;
+  if (completed === undefined || !Number.isFinite(completed) || created === undefined || !Number.isFinite(created)) {
+    return null;
+  }
+  return Math.max(0, completed - created);
+};
+
+export function buildTrendSeries(
+  records: readonly SessionMessageRecord[],
+  serverBreakdown: SessionContextBreakdown | null,
+): TrendStepPoint[] {
+  const serverSteps = serverBreakdown?.trendSteps;
+  if (serverSteps !== undefined && serverSteps.length > 0) {
+    return serverSteps.map((step) => {
+      const point: TrendStepPoint = {
+        id: `step:${step.entryId}`,
+        stepId: step.entryId,
+        index: step.index,
+        turn: step.turn,
+        role: step.role,
+        timestamp: step.timestamp,
+        windowTokens: step.windowTokens,
+        delta: step.delta,
+        prefixTokens: step.prefixTokens,
+        assistantTokens: step.assistantTokens,
+        toolResultTokens: step.toolResultTokens,
+        cacheReadTokens: step.cacheReadTokens,
+        cacheWriteTokens: step.cacheWriteTokens,
+        uncachedInputTokens: step.uncachedInputTokens,
+        cacheHitPercent: step.cacheHitPercent,
+        durationMs: step.durationMs,
+        cost: step.cost,
+        flag: step.flag,
+      };
+      if (step.missedCost !== undefined) point.missedCost = step.missedCost;
+      return point;
+    });
+  }
+
+  const points: TrendStepPoint[] = [];
+  let turn = 0;
+  let index = 0;
+  let previousWindow: number | null = null;
+  for (const record of records) {
+    const info = record.info;
+    if (info.role === 'user') {
+      turn += 1;
+      continue;
+    }
+    if (info.role === 'compaction') {
+      if (info.status !== 'completed') continue;
+      points.push({
+        id: `step:${info.entryID ?? info.id}`,
+        stepId: info.entryID ?? null,
+        index,
+        turn,
+        role: 'compaction',
+        timestamp: info.time.created,
+        windowTokens: null,
+        delta: null,
+        prefixTokens: null,
+        assistantTokens: null,
+        toolResultTokens: null,
+        cacheReadTokens: null,
+        cacheWriteTokens: null,
+        uncachedInputTokens: null,
+        cacheHitPercent: null,
+        durationMs: trendDuration(info),
+        cost: null,
+        flag: 'compaction',
+      });
+      previousWindow = null;
+      index += 1;
+      continue;
+    }
+    if (info.role !== 'assistant') continue;
+    const usage = readAssistantUsage(info);
+    const windowTokens = usage?.requestInput ?? null;
+    const delta = usage !== null && previousWindow !== null ? Math.max(0, usage.requestInput - previousWindow) : null;
+    points.push({
+      id: `step:${info.entryID ?? info.id}`,
+      stepId: info.entryID ?? null,
+      index,
+      turn,
+      role: 'assistant',
+      timestamp: info.time.created,
+      windowTokens,
+      delta,
+      prefixTokens: null,
+      assistantTokens: null,
+      toolResultTokens: null,
+      cacheReadTokens: usage?.cacheRead ?? null,
+      cacheWriteTokens: usage?.cacheWrite ?? null,
+      uncachedInputTokens: usage?.input ?? null,
+      cacheHitPercent: usage?.cacheHitPercent ?? null,
+      durationMs: trendDuration(info),
+      cost: usage?.cost ?? null,
+      flag: null,
+    });
+    if (windowTokens !== null) previousWindow = windowTokens;
+    index += 1;
+  }
+  return points;
+}
+
+export type RequestItemFilter = 'all' | ContextRequestItemCategory;
+
+export type RequestItemSort = 'order' | 'size';
+
+export type RequestItemFilterOptions = {
+  filter: RequestItemFilter;
+  diffOnly: boolean;
+  sort: RequestItemSort;
+};
+
+export type RequestInspectTarget = {
+  entryId?: string;
+  toolCallId?: string;
+  toolName?: string;
+  latestCacheMiss?: boolean;
+};
+
+export function filterAndSortRequestItems(
+  items: readonly ContextRequestItem[],
+  options: RequestItemFilterOptions,
+): ContextRequestItem[] {
+  const filtered = items.filter((item) => {
+    if (options.filter !== 'all' && item.category !== options.filter) return false;
+    if (options.diffOnly && !item.isNew) return false;
+    return true;
+  });
+  if (options.sort === 'size') {
+    return [...filtered].sort((left, right) => right.tokens - left.tokens || left.id.localeCompare(right.id));
+  }
+  return filtered;
+}
+
+export function resolveRequestTargetFocus(
+  snapshot: SessionContextRequestSnapshot,
+  target: RequestInspectTarget | null,
+): string | null {
+  if (target === null) return null;
+  if (target.toolCallId !== undefined) {
+    const match = snapshot.items.find((item) => item.toolCallId === target.toolCallId);
+    if (match !== undefined) return match.id;
+  }
+  if (target.entryId !== undefined) {
+    const match = snapshot.items.find((item) => item.entryId === target.entryId);
+    if (match !== undefined) return match.id;
+  }
+  if (target.toolName !== undefined) {
+    for (let index = snapshot.items.length - 1; index >= 0; index -= 1) {
+      const item = snapshot.items[index];
+      if (item?.category === 'tool_result' && item.toolName === target.toolName) return item.id;
+    }
+  }
+  if (target.latestCacheMiss === true) {
+    for (let index = snapshot.steps.length - 1; index >= 0; index -= 1) {
+      const step = snapshot.steps[index];
+      if (step?.flag !== 'cache_miss') continue;
+      const match = snapshot.items.find((item) => item.entryId === step.id);
+      if (match !== undefined) return match.id;
+    }
+  }
+  return null;
 }
