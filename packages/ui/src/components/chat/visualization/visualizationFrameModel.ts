@@ -28,3 +28,7 @@ export const visualizationFileName = (title: string): string => {
   const name = base || 'visualization';
   return name.toLowerCase().endsWith('.html') ? name : `${name}.html`;
 };
+
+export const MAX_SNAPSHOT_REBUILDS = 2;
+
+export const loadMeansNavigation = (loads: number): boolean => loads > 1;

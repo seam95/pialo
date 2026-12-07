@@ -32,6 +32,7 @@ import {
   type VisualizationDocumentInput,
 } from '@/components/chat/visualization/visualizationDocument';
 import { createVisualizationNonce } from '@/components/chat/markdown/remarkVisualizationRefs';
+import { MAX_SNAPSHOT_REBUILDS, loadMeansNavigation } from '@/components/chat/visualization/visualizationFrameModel';
 import { useVisualizationTheme } from './useVisualizationTheme';
 
 export type ReadyVisualization = Extract<VisualizationResolveResponse, { status: 'ready' }>;
@@ -80,6 +81,7 @@ interface DocumentState {
 
 export interface VisualizationDocumentHandle {
   nonce: string;
+  frameKey: number;
   phase: VisualizationPhase;
   notice: NoticeVisualization | null;
   errorMessage: string | null;
@@ -126,6 +128,9 @@ export function useVisualizationDocument({
 }: VisualizationDocumentOptions): VisualizationDocumentHandle {
   const theme = useVisualizationTheme();
   const [nonce] = React.useState(() => provided?.nonce ?? createVisualizationNonce());
+  const [frameKey, setFrameKey] = React.useState(0);
+  const loadsRef = React.useRef(0);
+  const rebuildsRef = React.useRef(0);
   const [height, setHeight] = React.useState(() => clampHeight(initialHeight));
   const [near, setNear] = React.useState(() => !lazy);
   const [attempt, setAttempt] = React.useState(0);
@@ -346,7 +351,7 @@ export function useVisualizationDocument({
         portRef.current = null;
       }
     };
-  }, [contained, documentState, enabled, frameRef, nonce, onHeight, partId, quoteApi, quoteBridge]);
+  }, [contained, documentState, enabled, frameKey, frameRef, nonce, onHeight, partId, quoteApi, quoteBridge]);
 
   React.useEffect(() => {
     const cached = portRef.current;
@@ -398,6 +403,28 @@ export function useVisualizationDocument({
     setAttempt((value) => value + 1);
   }, []);
 
+  const snapshotDocument = documentState.kind === 'ready' ? documentState.srcDoc ?? provided?.srcDoc ?? null : null;
+
+  React.useEffect(() => {
+    rebuildsRef.current = 0;
+    loadsRef.current = 0;
+  }, [snapshotDocument]);
+
+  React.useEffect(() => {
+    const frame = frameRef.current;
+    if (!enabled || !snapshotDocument || !frame) return;
+    loadsRef.current = 0;
+    const onLoad = () => {
+      loadsRef.current += 1;
+      if (!loadMeansNavigation(loadsRef.current)) return;
+      if (rebuildsRef.current >= MAX_SNAPSHOT_REBUILDS) return;
+      rebuildsRef.current += 1;
+      queueMicrotask(() => setFrameKey((value) => value + 1));
+    };
+    frame.addEventListener('load', onLoad);
+    return () => frame.removeEventListener('load', onLoad);
+  }, [enabled, frameKey, frameRef, snapshotDocument]);
+
   const notice = resolveState.kind === 'notice' ? resolveState.notice ?? null : null;
   const errorMessage = resolveState.kind === 'error'
     ? resolveState.message ?? null
@@ -419,6 +446,7 @@ export function useVisualizationDocument({
 
   return {
     nonce,
+    frameKey,
     phase,
     notice,
     errorMessage,
