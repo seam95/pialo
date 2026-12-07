@@ -37,10 +37,13 @@ import { getRuntimeKey } from "@/lib/runtime-switch"
 import type {
   SessionContextBreakdown,
   SessionContextBreakdownScope,
+  SessionContextRequestScope,
+  SessionContextRequestSnapshot,
   SessionStats,
   SessionTodoScope,
   SessionTodosChangedPush,
   SessionTodosSnapshot,
+  WsErrorCode,
 } from "@pialo/contracts"
 import type {
   Command,
@@ -62,7 +65,7 @@ import type {
 import { projectSessionSummary } from "./projection"
 import { SessionSummaryCache } from "./session-summary-cache"
 import { createSessionTodosClient } from "./client-session-todos"
-import { PiWsClient, type PiConnectionStatus } from "./ws-client"
+import { PiWsClient, PiWsError, type PiConnectionStatus } from "./ws-client"
 
 export type { PiConnectionStatus } from "./ws-client"
 
@@ -503,6 +506,10 @@ export class PiClient {
     return this.connect().request(WS_METHODS.sessionContextBreakdown, scope)
   }
 
+  async getSessionContextRequest(scope: SessionContextRequestScope): Promise<SessionContextRequestSnapshot> {
+    return this.connect().request(WS_METHODS.sessionContextRequest, scope)
+  }
+
   listProjects(): Promise<Project[]> { return this.compat.listProjects() }
 
   async listCommands(..._args: unknown[]): Promise<Command[]> { return [] }
@@ -838,6 +845,10 @@ export class PiClient {
 
 
 export const piClient = new PiClient()
+
+export function isPiWsErrorCode(error: unknown, code: WsErrorCode): boolean {
+  return error instanceof PiWsError && error.code === code
+}
 export {
   isPiNotFound,
   normalizePiError,

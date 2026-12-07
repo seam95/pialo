@@ -57,6 +57,11 @@ export const schemas = {
   sessionCompact: z.object({ sessionId: z.string().min(1), instructions: z.string().optional() }),
   sessionGetStats: z.object({ sessionId: z.string().min(1), directory: z.string().min(1).optional() }),
   sessionContextBreakdown: z.object({ directory: z.string().min(1), sessionId: z.string().min(1) }).strict(),
+  sessionContextRequest: z.object({
+    directory: z.string().min(1),
+    sessionId: z.string().min(1),
+    stepId: z.string().min(1).optional(),
+  }).strict(),
   sessionAcknowledgeCompletion: z.object({
     sessionId: z.string().min(1),
     completionId: z.string().min(1),

@@ -81,6 +81,7 @@ import type {
 } from "./piProtocol.js";
 import type { SessionTodosChangedPush, SessionTodoScope, SessionTodosSnapshot } from "./sessionTodos.js";
 import type { SessionContextBreakdown, SessionContextBreakdownScope } from "./sessionContextBreakdown.js";
+import type { SessionContextRequestScope, SessionContextRequestSnapshot } from "./sessionContextRequest.js";
 
 export const PROTOCOL_VERSION = 1;
 export const WS_MAX_FRAME_BYTES = 16 * 1024 * 1024;
@@ -126,6 +127,7 @@ export const WS_METHODS = {
   sessionRespondToTool: "session.respondToTool",
   sessionTodosGet: "session.todosGet",
   sessionContextBreakdown: "session.contextBreakdown",
+  sessionContextRequest: "session.contextRequest",
   mcpStatus: "mcp.status",
   mcpGetConfig: "mcp.getConfig",
   mcpAddServer: "mcp.addServer",
@@ -357,6 +359,7 @@ export interface WsMethodMap {
   };
   "session.todosGet": { params: SessionTodoScope; result: SessionTodosSnapshot };
   "session.contextBreakdown": { params: SessionContextBreakdownScope; result: SessionContextBreakdown };
+  "session.contextRequest": { params: SessionContextRequestScope; result: SessionContextRequestSnapshot };
   "mcp.status": { params: { directory?: string }; result: McpStatusSnapshot };
   "mcp.getConfig": {
     params: { scope: McpScope; directory?: string };

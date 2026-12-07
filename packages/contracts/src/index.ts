@@ -284,10 +284,26 @@ export type {
   ContextBreakdownMemoryFile,
   ContextBreakdownMessageSplit,
   ContextBreakdownSkill,
+  ContextBreakdownCacheWaste,
+  ContextBreakdownPromptSection,
+  ContextBreakdownSystemTool,
   ContextBreakdownToolFootprint,
+  ContextBreakdownTrendFlag,
+  ContextBreakdownTrendStep,
   SessionContextBreakdown,
   SessionContextBreakdownScope,
 } from "./sessionContextBreakdown.js";
+
+export type {
+  ContextRequestItem,
+  ContextRequestItemCategory,
+  ContextRequestItemKind,
+  ContextRequestStepFlag,
+  ContextRequestStepRef,
+  ContextRequestToolSchema,
+  SessionContextRequestScope,
+  SessionContextRequestSnapshot,
+} from "./sessionContextRequest.js";
 
 export type {
   WsAck,

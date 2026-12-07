@@ -297,6 +297,125 @@ test("decodes session stats and the extended context breakdown", () => {
   })).toThrow()
 })
 
+test("decodes the extended context breakdown details and cache-miss events", () => {
+  const breakdown = {
+    model: "anthropic/claude-opus-4-1",
+    contextWindow: 200_000,
+    usedTokens: 1_000,
+    compacted: false,
+    measured: true,
+    categories: [{ id: "messages", kind: "used", tokens: 1_000 }],
+    memoryFiles: [],
+    mcpTools: [],
+    mcpInstructions: [],
+    skills: [],
+    systemPromptSections: [
+      { name: "base", tokens: 900 },
+      { name: "pialo-todos", tokens: 120 },
+    ],
+    systemTools: [{ name: "bash", exposure: "direct", loaded: true, tokens: 320 }],
+    cacheWaste: { missedTokens: 4_096, missedCost: 0.012, missCount: 2 },
+    trendSteps: [{
+      entryId: "entry-1",
+      index: 0,
+      turn: 0,
+      role: "assistant",
+      label: "Step 1",
+      timestamp: 1,
+      windowTokens: 12_000,
+      delta: 800,
+      prefixTokens: 3_000,
+      assistantTokens: 500,
+      toolResultTokens: 8_500,
+      cacheReadTokens: 9_000,
+      cacheWriteTokens: 1_000,
+      uncachedInputTokens: 2_000,
+      cacheHitPercent: 75,
+      durationMs: 4_200,
+      cost: 0.03,
+      flag: "cache_miss",
+      missedTokens: 4_096,
+      missedCost: 0.012,
+    }],
+    events: [
+      { id: "e1", kind: "compaction", timestamp: 1, tokensBefore: 5_000, tokensAfter: 1_000, entryId: "c1" },
+      {
+        id: "e2",
+        kind: "cache_miss",
+        timestamp: 2,
+        entryId: "a2",
+        missedTokens: 4_096,
+        missedCost: 0.012,
+        idleMs: 360_000,
+        modelChanged: false,
+      },
+    ],
+  }
+  expect(parseMethodResult(WS_METHODS.sessionContextBreakdown, breakdown)).toEqual(breakdown)
+  expect(() => parseMethodResult(WS_METHODS.sessionContextBreakdown, {
+    ...breakdown,
+    events: [{ id: "e3", kind: "cache_miss", timestamp: 1, missedTokens: -1 }],
+  })).toThrow()
+})
+
+test("decodes a context request snapshot and rejects invalid items", () => {
+  const snapshot = {
+    model: "anthropic/claude-opus-4-1",
+    contextWindow: 200_000,
+    selectedStepId: "current",
+    totalTokens: 12_000,
+    compacted: false,
+    truncated: false,
+    steps: [{
+      id: "entry-1",
+      index: 0,
+      turn: 0,
+      role: "assistant" as const,
+      label: "Step 1",
+      timestamp: 1,
+      windowTokens: 12_000,
+      delta: 800,
+      cacheReadTokens: 9_000,
+      cacheWriteTokens: 1_000,
+      uncachedInputTokens: 2_000,
+      cacheHitPercent: 75,
+      durationMs: 4_200,
+      flag: null,
+    }],
+    toolSchemas: {
+      bash: { name: "bash", description: "Run a command", parameters: { type: "object" } },
+    },
+    items: [{
+      id: "item-1",
+      entryId: "entry-1",
+      toolCallId: "call-1",
+      category: "tool_result" as const,
+      kind: "tool_result" as const,
+      title: "bash",
+      tokens: 320,
+      isNew: true,
+      step: 0,
+      turn: 0,
+      timestamp: 1,
+      meta: { tool: "bash" },
+      toolName: "bash",
+      toolArgs: { command: "ls" },
+      toolResult: "file.txt",
+      raw: { role: "toolResult" },
+      truncated: false,
+    }],
+  }
+  expect(parseMethodResult(WS_METHODS.sessionContextRequest, snapshot)).toEqual(snapshot)
+  expect(() => parseMethodResult(WS_METHODS.sessionContextRequest, {
+    ...snapshot,
+    items: [{ ...snapshot.items[0], category: "browser" }],
+  })).toThrow()
+  expect(() => parseMethodResult(WS_METHODS.sessionContextRequest, {
+    ...snapshot,
+    items: [{ ...snapshot.items[0], tokens: -1 }],
+  })).toThrow()
+})
+
 test("decodes subsession proposal pushes and RPC results", () => {
   const proposal = {
     proposalId: "task_0123456789ab",
