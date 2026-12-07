@@ -29,6 +29,7 @@ import type {
   SessionStateRecord,
   SessionStats,
   SessionSummary,
+  SessionWaitsSnapshot,
   WireJson,
   WireSessionTreeNode,
   WireSlashCommand,
@@ -302,6 +303,24 @@ export const subsessionQueuedNotesSnapshotSchema = z.object({
   wakePausedReason: z.enum(["wake_cap", "stopped", "error"]).nullable(),
 })
 
+export const sessionWaitItemSchema = z.object({
+  waitId: z.string(),
+  sessionId: z.string(),
+  source: z.enum(["timer", "script"]),
+  label: z.string(),
+  status: z.enum(["waiting", "waking", "paused"]),
+  startedAt: z.number(),
+  nextCheckAt: z.number(),
+  expiresAt: z.number().optional(),
+})
+
+export const sessionWaitsSnapshotSchema: z.ZodType<SessionWaitsSnapshot> = z.object({
+  revision: z.number(),
+  sessionId: z.string(),
+  waits: z.array(sessionWaitItemSchema),
+  wakePausedReason: z.enum(["wake_cap", "stopped", "error"]).nullable(),
+})
+
 export const sessionStatsSchema: z.ZodType<SessionStats> = z.object({
   sessionId: z.string(),
   totalMessages: z.number().int().nonnegative(),
@@ -544,6 +563,7 @@ export const wsPushSchema = z.discriminatedUnion("channel", [
   z.object({ ...basePush, channel: z.literal(WS_CHANNELS.sessionTodosChanged), data: sessionTodosChangedPushSchema }),
   z.object({ ...basePush, channel: z.literal(WS_CHANNELS.subsessionProposalsChanged), data: subsessionProposalsSchema }),
   z.object({ ...basePush, channel: z.literal(WS_CHANNELS.subsessionQueuedNotesChanged), data: subsessionQueuedNotesSnapshotSchema }),
+  z.object({ ...basePush, channel: z.literal(WS_CHANNELS.sessionWaitsChanged), data: sessionWaitsSnapshotSchema }),
 ])
 
 export type ParsedServerFrame =
@@ -891,6 +911,8 @@ export const METHOD_RESULT_SCHEMAS = {
     resumed: z.literal(true),
     snapshot: subsessionQueuedNotesSnapshotSchema,
   }),
+  [WS_METHODS.sessionListWaits]: sessionWaitsSnapshotSchema,
+  [WS_METHODS.sessionStopWait]: sessionWaitsSnapshotSchema,
 } satisfies Record<WsMethodName, z.ZodType>
 
 export function parseMethodResult<Method extends WsMethodName>(

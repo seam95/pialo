@@ -90,6 +90,7 @@ export interface DelegationWiringDependencies {
   isDeletionFrozen: (sessionId: string) => boolean;
   publishCreated: (summary: SessionSummary) => void;
   getSubsessionNewTaskPrompt: () => Promise<SubsessionNewTaskPrompt>;
+  isSubsessionWaitsEnabled?: (() => Promise<boolean>) | undefined;
   toolResponses: Pick<ToolResponseRegistry, 'forSession'>;
   visualizations: VisualizationForkPort;
   sendHostNote?: ((sessionId: string, content: string, options?: { customType?: string; persistWhenIdle?: boolean }) => Promise<void>) | undefined;
@@ -273,6 +274,7 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
     publishQueuedNotes: dependencies.publishQueuedNotes,
     publishLineageChanged: dependencies.publishLineageChanged,
     readSessionMetadata: dependencies.readSessionMetadata,
+    isSubsessionWaitsEnabled: dependencies.isSubsessionWaitsEnabled,
   });
 
   return {

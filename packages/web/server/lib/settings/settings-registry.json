@@ -151,6 +151,9 @@
     "subsessionNewTaskPrompt": {
       "scope": "instance"
     },
+    "subsessionWaitsEnabled": {
+      "scope": "instance"
+    },
     "agentTodosToolEnabled": {
       "scope": "instance"
     },

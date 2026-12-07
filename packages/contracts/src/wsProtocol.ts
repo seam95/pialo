@@ -180,6 +180,8 @@ export const WS_METHODS = {
   subsessionDismissProposal: "subsession.dismissProposal",
   subsessionListQueuedNotes: "subsession.listQueuedNotes",
   subsessionResumeWake: "subsession.resumeWake",
+  sessionListWaits: "session.listWaits",
+  sessionStopWait: "session.stopWait",
   subagentList: "subagent.list",
   subagentTranscript: "subagent.transcript",
   subagentReadTarget: "subagent.readTarget",
@@ -232,6 +234,7 @@ export const WS_CHANNELS = {
   catalogChanged: "catalog.changed",
   subsessionProposalsChanged: "subsession.proposalsChanged",
   subsessionQueuedNotesChanged: "subsession.queuedNotesChanged",
+  sessionWaitsChanged: "session.waitsChanged",
   sessionLineageChanged: "session.lineageChanged",
   sessionDirectoryChanged: "session.directoryChanged",
 } as const;
@@ -543,6 +546,14 @@ export interface WsMethodMap {
     params: { parentSessionId: string };
     result: import("./piEcosystem.js").SubsessionQueuedNotesSnapshot;
   };
+  "session.listWaits": {
+    params: { sessionId: string };
+    result: import("./piEcosystem.js").SessionWaitsSnapshot;
+  };
+  "session.stopWait": {
+    params: { sessionId: string; waitId?: string };
+    result: import("./piEcosystem.js").SessionWaitsSnapshot;
+  };
   "subagent.list": { params: { sessionId: string }; result: { subagents: WireSubagentSummary[] } };
   "subagent.transcript": {
     params: { sessionId: string; childSessionId: string };
@@ -712,6 +723,7 @@ export type WsPushData =
   | SessionTodosChangedPush
   | import("./piEcosystem.js").SubsessionProposalsChangedPush
   | import("./piEcosystem.js").SubsessionQueuedNotesChangedPush
+  | import("./piEcosystem.js").SessionWaitsSnapshot
   | import("./piProtocol.js").SessionLineageChangedPush
   | HostDefaultModelSetting
   | HostPiSettings

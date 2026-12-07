@@ -361,6 +361,36 @@ test("decodes subsession queued notes pushes and RPC results", () => {
   }))).toBeNull()
 })
 
+test("decodes session waits RPC results and pushes", () => {
+  const snapshot = {
+    revision: 3,
+    sessionId: "session-1",
+    waits: [{
+      waitId: "wait-1",
+      sessionId: "session-1",
+      source: "timer" as const,
+      label: "poll build",
+      status: "waiting" as const,
+      startedAt: 100,
+      nextCheckAt: 300,
+      expiresAt: 9_000,
+    }],
+    wakePausedReason: null,
+  }
+  const push = { channel: "session.waitsChanged", data: snapshot }
+  expect(parseServerFrame(JSON.stringify(push))).toEqual({ kind: "push", push })
+  expect(parseMethodResult(WS_METHODS.sessionListWaits, snapshot)).toEqual(snapshot)
+  expect(parseMethodResult(WS_METHODS.sessionStopWait, snapshot)).toEqual(snapshot)
+  expect(parseServerFrame(JSON.stringify({
+    channel: "session.waitsChanged",
+    data: { revision: 1, sessionId: "s", waits: [{ bad: true }], wakePausedReason: null },
+  }))).toBeNull()
+  expect(parseServerFrame(JSON.stringify({
+    channel: "session.waitsChanged",
+    data: { revision: 1, sessionId: "s", waits: [], wakePausedReason: "not_a_reason" },
+  }))).toBeNull()
+})
+
 test("keeps an MCP server's display label apart from its grant fingerprint", () => {
   const server = {
     name: "tavily",

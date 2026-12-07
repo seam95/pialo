@@ -134,6 +134,7 @@ export const createInitialUIState = (): Pick<UIStore,
   | 'visualizeOfflineOnlyLockReason'
   | 'agentBackgroundCommandsToolEnabled'
   | 'subsessionNewTaskPrompt'
+  | 'subsessionWaitsEnabled'
   | 'permissionDefaultMode'
   | 'inputSpellcheckEnabled'
   | 'largeTextPasteBehavior'
@@ -276,6 +277,7 @@ export const createInitialUIState = (): Pick<UIStore,
   visualizeOfflineOnlyLockReason: null,
   agentBackgroundCommandsToolEnabled: true,
   subsessionNewTaskPrompt: 'ask',
+  subsessionWaitsEnabled: true,
   permissionDefaultMode: 'ask',
   inputSpellcheckEnabled: false,
   largeTextPasteBehavior: DEFAULT_LARGE_TEXT_PASTE_BEHAVIOR,

@@ -199,6 +199,7 @@ export const SETTINGS_REGISTRY = {
   agentBackgroundCommandsToolEnabled: field({ scope: 'instance', parse: parseBoolean, ui: uiStore('agentBackgroundCommandsToolEnabled', (v) => useUIStore.getState().setAgentBackgroundCommandsToolEnabled(v)) }),
   subsessionNewTaskPrompt: field({ scope: 'instance', parse: parseOneOf(['ask', 'here', 'new_session']), ui: uiStore('subsessionNewTaskPrompt', (v) => useUIStore.getState().setSubsessionNewTaskPrompt(v)) }),
   agentTodosToolEnabled: field({ scope: 'instance', parse: parseBoolean, ui: uiStore('agentTodosToolEnabled', (v) => useUIStore.getState().setAgentTodosToolEnabled(v)) }),
+  subsessionWaitsEnabled: field({ scope: 'instance', parse: parseBoolean, ui: uiStore('subsessionWaitsEnabled', (v) => useUIStore.getState().setSubsessionWaitsEnabled(v)) }),
   autoDeleteEnabled: field({ scope: 'instance', parse: parseBoolean, ui: uiStore('autoDeleteEnabled', (v) => useUIStore.getState().setAutoDeleteEnabled(v)) }),
   autoDeleteAfterDays: field({ scope: 'instance', parse: parseIntegerInRange(1, 365), ui: uiStore('autoDeleteAfterDays', (v) => useUIStore.getState().setAutoDeleteAfterDays(v)) }),
   terminalShell: field({ scope: 'instance', parse: parseTerminalShell, ui: uiStore('terminalShell', (v) => useUIStore.getState().setTerminalShell(v)) }),

@@ -4,12 +4,20 @@ import type { SubsessionNewTaskPrompt } from '@pialo/contracts';
 import type { SettingsDocument } from './settings-helpers.js';
 
 const subsessionNewTaskPromptSchema = z.enum(['ask', 'here', 'new_session']);
+const subsessionWaitsEnabledSchema = z.boolean();
 
-export const subsessionSettingsOf = (
-  candidate: SettingsDocument,
-): Partial<{ subsessionNewTaskPrompt: SubsessionNewTaskPrompt }> => {
+export interface SubsessionSettings {
+  subsessionNewTaskPrompt?: SubsessionNewTaskPrompt | undefined;
+  subsessionWaitsEnabled?: boolean | undefined;
+}
+
+export const subsessionSettingsOf = (candidate: SettingsDocument): SubsessionSettings => {
+  const settings: SubsessionSettings = {};
   const parsed = subsessionNewTaskPromptSchema.safeParse(candidate.subsessionNewTaskPrompt);
-  return parsed.success ? { subsessionNewTaskPrompt: parsed.data } : {};
+  if (parsed.success) settings.subsessionNewTaskPrompt = parsed.data;
+  const waitsEnabled = subsessionWaitsEnabledSchema.safeParse(candidate.subsessionWaitsEnabled);
+  if (waitsEnabled.success) settings.subsessionWaitsEnabled = waitsEnabled.data;
+  return settings;
 };
 
 export const readSubsessionNewTaskPrompt = async (
@@ -17,4 +25,11 @@ export const readSubsessionNewTaskPrompt = async (
 ): Promise<SubsessionNewTaskPrompt> => {
   const settings = await readSettings();
   return subsessionSettingsOf(settings ?? {}).subsessionNewTaskPrompt ?? 'ask';
+};
+
+export const readSubsessionWaitsEnabled = async (
+  readSettings: () => Promise<SettingsDocument | null>,
+): Promise<boolean> => {
+  const settings = await readSettings();
+  return settings?.subsessionWaitsEnabled !== false;
 };

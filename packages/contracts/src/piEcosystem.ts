@@ -691,6 +691,29 @@ export interface SubsessionQueuedNotesSnapshot {
 
 export type SubsessionQueuedNotesChangedPush = SubsessionQueuedNotesSnapshot;
 
+export type SessionWaitSource = "timer" | "script";
+
+export type SessionWaitStatus = "waiting" | "waking" | "paused";
+
+export interface SessionWaitItem {
+  waitId: string;
+  sessionId: string;
+  source: SessionWaitSource;
+  label: string;
+  status: SessionWaitStatus;
+  startedAt: number;
+  nextCheckAt: number;
+  expiresAt?: number;
+}
+
+export interface SessionWaitsSnapshot {
+  revision: number;
+  sessionId: string;
+  waits: SessionWaitItem[];
+  wakePausedReason: SubsessionWakePauseReason | null;
+}
+
+
 export type DelegationRef = SubagentExecutionRef | SubsessionRef;
 
 export interface SubagentExecutionRef {

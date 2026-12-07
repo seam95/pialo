@@ -129,6 +129,7 @@ export interface PiHostOptions {
   isTodosToolEnabled?: () => Promise<boolean>;
   isBackgroundCommandsToolEnabled?: () => Promise<boolean>;
   getSubsessionNewTaskPrompt?: () => Promise<SubsessionNewTaskPrompt>;
+  isSubsessionWaitsEnabled?: () => Promise<boolean>;
   fetchImpl?: typeof fetch;
   log?: { warn: (message: string, error?: Error) => void };
 }
@@ -419,6 +420,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
     publishResources: (sessionId) => publishSessionResources(sessionId),
     publishSettingChanged: () => publishCatalogChanged('global', null),
     getSubsessionNewTaskPrompt: options.getSubsessionNewTaskPrompt ?? (async () => 'ask'),
+    isSubsessionWaitsEnabled: options.isSubsessionWaitsEnabled ?? (async () => true),
     toolResponses,
     sendHostNote: (sessionId, content, noteOptions) => {
       const hostMessage: Parameters<PiSessionManager['sendHostMessage']>[1] = {
@@ -519,10 +521,8 @@ export function createPiHost(options: PiHostOptions): PiHost {
     buildSettings: buildSessionSettings,
     isPiResourceTrusted: (directory) => trust.isPiResourceTrusted(directory),
     isPackageEnabled,
-    hasBackgroundWork: (sessionId) => (
-      subagents.list(sessionId).some((subagent) => subagent.status === 'running' || subagent.status === 'queued')
-      || background.snapshot(sessionId).some((command) => command.status === 'running')
-    ),
+    hasBackgroundWork: (sessionId) => subagents.list(sessionId).some((s) => s.status === 'running' || s.status === 'queued')
+      || background.snapshot(sessionId).some((command) => command.status === 'running'),
     onSessionDisposed: async (sessionId, entry) => {
       await subsessions.onSessionDisposed(sessionId, entry).catch((error: Error) => {
         console.warn(`[pi] subsession disposal note failed for ${sessionId}`, error);
