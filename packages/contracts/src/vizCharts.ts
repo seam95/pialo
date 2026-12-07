@@ -274,6 +274,10 @@ const validateComparison = (
       valid = false;
       continue;
     }
+    if (entry.height !== undefined) {
+      addError(errors, `${chartPath}.height`, "not supported inside a comparison");
+      valid = false;
+    }
     const id = readId(entry, chartPath, errors);
     if (id === undefined) {
       addError(errors, `${chartPath}.id`, "a comparison chart needs an id");

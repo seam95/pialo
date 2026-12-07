@@ -74,6 +74,10 @@ const readTupleRows = (
     addError(errors, path, `expected at most ${MAX_ROWS} rows`);
     return null;
   }
+  if (value.length === 0) {
+    addError(errors, path, "expected at least one row");
+    return null;
+  }
   const rows: Scalar[][] = [];
   let valid = true;
   for (const [index, entry] of value.entries()) {

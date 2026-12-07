@@ -8,6 +8,7 @@ export interface ResolvedChartPalette {
   card: string;
   fontFamily: string;
   reducedMotion: boolean;
+  resolveColor?: (color: string) => string;
 }
 
 export const resolveChartPalette = (element: Element): ResolvedChartPalette => {
@@ -20,5 +21,11 @@ export const resolveChartPalette = (element: Element): ResolvedChartPalette => {
     card: theme.card,
     fontFamily: theme.fontFamily,
     reducedMotion: theme.reducedMotion,
+    resolveColor: (color: string): string => {
+      const match = /^var\((--[a-z0-9-]+)\)$/.exec(color);
+      if (match === null) return color;
+      const value = getComputedStyle(element).getPropertyValue(match[1] ?? "").trim();
+      return value === "" ? theme.series[0] ?? "#2563eb" : value;
+    },
   };
 };

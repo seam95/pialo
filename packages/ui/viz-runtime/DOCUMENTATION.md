@@ -24,6 +24,8 @@
 - **图表颜色只从宿主变量派生。** `charts/themeAdapter.ts` 在每次绘制前用 `getComputedStyle` 读取 `--viz-series-1..6`、`--foreground`、`--muted-foreground`、`--border`、`--card` 与 `--font-sans`，ECharts 拿到的是具体颜色值；配置里的 `colors` 是显式覆盖，不是默认色。
 - **主题热更只触发重绘，不重建文档。** 图表订阅 `pialo:set_globals`，同时观察 `#pialo-viz-theme` 的文本变化；`pialo:set_globals` 尚未送达时，样式观察仍然保证主题生效。两种信号合并为一次微任务重绘。`prefers-reduced-motion: reduce` 时所有动画关闭。
 - **非法图表配置在元素内降级。** `<viz-chart>` 用 `validateChartConfig` 校验输入，失败时渲染 `[role="alert"]` 并派发 `viz-error` 事件，绝不向页面抛出未捕获异常；同一份错误只派发一次，主题重绘不会重复派发。
+- **会重排的 series 用 rawIndex 回查原始行。** 饼图排序、ranking 排序、heatmap 跳过 `null`、分组图按类目合并后，`dataIndex` 不再等于原始行下标；这些数据项带 `rawIndex`，tooltip 用它取行。直方图、箱线图、热力图与桑基图直接读参数自身的计数/五数/坐标/链路值。
+- **`var()` 颜色在交给 ECharts 前解析。** zrender 的 SVG `fill` 与 Canvas `fillStyle` 都不解析 CSS 变量；`ResolvedChartPalette.resolveColor` 用宿主元素的计算样式把 `var(--token)` 变成具体颜色，主题变化时重新解析。
 - **分组散点的 tooltip 按 x/y/series 定位行。** ECharts 的 `dataIndex` 在按 `series` 分组后是组内索引，直接用它取原始行会显示另一组的值；`tooltipRowFor` 优先用参数里的 x/y 坐标与 `seriesName` 匹配原始行，匹配不到才退回索引。
 - **`null` 是缺口。** 折线、面积与散点的 `null` 保持为空点，`connectNulls` 固定为 `false`；零值仍然是 `0`。
 - **单图与对比图的高度来源不同。** 单图使用配置的 `height`（校验层已限制在 120 到 800），对比图的子图填满外层网格；窄屏下网格回落为单列。
@@ -76,7 +78,7 @@ ECharts 的 Canvas 渲染器不解析 CSS 变量，SVG 渲染器也不把 `var(-
 
 ### Why the theme reader exists once per asset family
 
-Vite/Rollup 会把两个入口共同导入的模块抽成共享 chunk，而每个 `@pialo/viz/*` 资产都必须是零相对导入的单文件。把主题读取器分别放进 `theme.ts`（图表）和 `widgets/theme.ts`（微件）让两个入口都不产生 chunk；两处代码只读取同一组 CSS 变量，行为差异由各自的测试固定。
+Vite/Rollup 会把两个入口共同导入的模块抽成共享 chunk，而每个 `@pialo/viz/*` 资产都必须是零相对导入的单文件。把主题读取器分别放进 `theme.ts`（图表）和 `widgets/theme.ts`（微件）让两个入口都不产生 chunk。**这两份文件必须逐份同步修改**；`viz-runtime/theme.test.ts` 断言两者的导出符号集合相同，任何一侧新增或删除导出都会失败。
 
 ### Why the flame chart merges only identical adjacent stacks
 

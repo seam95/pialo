@@ -255,6 +255,15 @@ describe("validateChartConfig data limits", () => {
     }, "data");
   });
 
+  test("a tuple chart with zero rows is refused like an empty object list", () => {
+    expectError({
+      type: "line",
+      x: "x",
+      y: "y",
+      data: { columns: ["x", "y"], rows: [] },
+    }, "at least one row");
+  });
+
   test("a non scalar cell is refused", () => {
     expectError({
       type: "line",
@@ -307,7 +316,7 @@ describe("validateChartConfig bindings", () => {
       source: "from",
       target: "to",
       value: "n",
-      annotations: [{ label: "x" }],
+      annotations: [{ x: "a", label: "x" }],
       data: { rows: [{ from: "a", to: "b", n: 1 }] },
     }, "cartesian");
   });
@@ -331,6 +340,10 @@ describe("validateChartConfig bindings", () => {
     expectError({ type: "comparison", charts: [child("a"), child("b"), child("a")] }, "duplicate");
     expectError({ type: "comparison", charts: [child(), child("b")] }, "id");
     expectError({ type: "comparison", charts: [{ type: "comparison", charts: [] }, child("b")] }, "nested");
+    expectError({
+      type: "comparison",
+      charts: [{ ...line(), id: "a", height: 200 }, child("b")],
+    }, "comparison");
   });
 });
 
@@ -339,6 +352,8 @@ describe("validateChartConfig formatting and colors", () => {
     const currency = line({ valueFormat: { style: "currency" } });
     expectError(currency, "currency");
     expectError(line({ valueFormat: { style: "currency", currency: "usd" } }), "currency");
+    expectError(line({ valueFormat: { style: "currency", currency: "USD", unit: "ms" } }), "unit");
+    expectError(line({ valueFormat: { style: "duration", currency: "USD" } }), "currency");
     expectError(line({ valueFormat: { style: "number", min: 10, max: 1 } }), "min");
     expectError(line({ valueFormat: { style: "number", decimals: 7 } }), "decimals");
     expectError(line({ valueFormat: { style: "temperature" } }), "style");

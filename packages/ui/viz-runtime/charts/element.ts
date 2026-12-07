@@ -67,6 +67,7 @@ export class VisualizeChartElement extends HTMLElement {
   #connected = false;
   #scheduled = false;
   #fluid = false;
+  #cleared = false;
   #disposeTheme: (() => void) | null = null;
   #observer: ResizeObserver | null = null;
   #errorSignature = "";
@@ -82,6 +83,13 @@ export class VisualizeChartElement extends HTMLElement {
 
   set config(value: ChartInput | null) {
     this.#config = value;
+    this.#cleared = value === null;
+    if (value === null) {
+      this.#clearContent();
+      this.removeAttribute("role");
+      this.removeAttribute("aria-label");
+      return;
+    }
     this.#schedule();
   }
 
@@ -161,6 +169,7 @@ export class VisualizeChartElement extends HTMLElement {
   }
 
   #render(): void {
+    if (this.#cleared) return;
     const input = this.#config ?? this.#readScript();
     if (input === null) {
       if (this.querySelector('script[type="application/json"]') !== null) {

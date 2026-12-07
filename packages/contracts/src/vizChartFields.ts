@@ -128,6 +128,12 @@ export const readValueFormat = (record: JsonObject, path: string, errors: string
     addError(errors, `${path}.valueFormat.style`, "expected number, percent, currency, bytes or duration");
     return undefined;
   }
+  if (style !== "currency" && value.currency !== undefined) {
+    addError(errors, `${path}.valueFormat.currency`, "only a currency format takes a currency code");
+  }
+  if (style !== "duration" && value.unit !== undefined) {
+    addError(errors, `${path}.valueFormat.unit`, "only a duration format takes a unit");
+  }
 
   const fields: NumberFormatFields = {};
   const decimals = value.decimals;
@@ -165,7 +171,6 @@ export const readValueFormat = (record: JsonObject, path: string, errors: string
     }
     return { style: "currency", currency, ...fields };
   }
-  if (value.currency !== undefined) addError(errors, `${path}.valueFormat.currency`, "only a currency format takes a currency code");
   if (style === "duration") {
     const unit = value.unit;
     if (unit !== undefined && unit !== "ms" && unit !== "s") {
@@ -174,7 +179,6 @@ export const readValueFormat = (record: JsonObject, path: string, errors: string
     }
     return unit === undefined ? { style: "duration", ...fields } : { style: "duration", unit, ...fields };
   }
-  if (value.unit !== undefined) addError(errors, `${path}.valueFormat.unit`, "only a duration format takes a unit");
   if (style === "percent") return { style: "percent", ...fields };
   if (style === "bytes") return { style: "bytes", ...fields };
   return { style: "number", ...fields };
@@ -301,6 +305,11 @@ export const readReferences = (
         const y = entry.y;
         if (y !== undefined && !isNumberValue(y)) {
           addError(errors, `${annotationPath}.y`, "expected a finite number");
+          valid = false;
+          continue;
+        }
+        if (x === undefined && y === undefined) {
+          addError(errors, annotationPath, "expected x or y");
           valid = false;
           continue;
         }

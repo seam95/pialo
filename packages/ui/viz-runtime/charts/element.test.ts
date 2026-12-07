@@ -58,6 +58,8 @@ const nextTask = async (): Promise<void> => {
 
 const jsonOf = (option: EChartsCoreOption): WireJson => JSON.parse(JSON.stringify(option));
 
+const isJsonObject = (value: WireJson): value is { [key: string]: WireJson } => Object.prototype.toString.call(value) === "[object Object]";
+
 beforeEach(() => {
   document.body.innerHTML = "";
   views = [];
@@ -108,6 +110,29 @@ describe("mountChart", () => {
     const alert = element.shadowRoot?.querySelector("[role='alert']");
     expect(alert?.textContent ?? "").toContain("data");
     expect(views.length).toBe(0);
+  });
+
+  test("a var() color resolves against the host element", async () => {
+    const colored: SingleChartConfig = { ...line(), colors: ["var(--viz-series-1)"] };
+    const element = mountChart(document.body, colored, factory);
+    element.style.setProperty("--viz-series-1", "#123456");
+    element.config = colored;
+    await nextTask();
+    const option = jsonOf(views[0]?.options.at(-1) ?? {});
+    if (!isJsonObject(option)) throw new Error("expected an option object");
+    expect(option.color).toEqual(["#123456"]);
+  });
+
+  test("clearing the config removes the rendered chart", async () => {
+    const element = mountChart(document.body, line(), factory);
+    await nextTask();
+    element.config = null;
+    await nextTask();
+    expect(element.shadowRoot?.querySelector("[data-viz-plot]")).toBeNull();
+    expect(views[0]?.disposed).toBe(true);
+    window.dispatchEvent(new Event("pialo:set_globals"));
+    await nextTask();
+    expect(views.length).toBe(1);
   });
 
   test("pialo:set_globals re-resolves the palette and repaints", async () => {

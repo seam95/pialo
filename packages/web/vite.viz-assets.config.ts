@@ -54,7 +54,7 @@ export default defineConfig({
   root: viteRoot,
   resolve: {
     alias: [
-      { find: '@pialo/contracts', replacement: path.resolve(here, '../contracts/src') },
+      { find: '@pialo/contracts', replacement: path.resolve(here, '../contracts/src/vizCharts.ts') },
     ],
   },
   logLevel: 'warn',

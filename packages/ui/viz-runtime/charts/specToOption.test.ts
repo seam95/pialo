@@ -3,7 +3,7 @@ import type { EChartsCoreOption } from "echarts/core";
 import { expandChartRows } from "@pialo/contracts";
 import type { ChartRow, SingleChartConfig, StandardChartType, ValueFormat, WireJson } from "@pialo/contracts";
 
-import { buildEChartsOption, formatValue, tooltipRowFor, tooltipRowText } from "./specToOption";
+import { buildEChartsOption, formatValue, tooltipRowFor, tooltipRowText, tooltipTextFor } from "./specToOption";
 import type { ResolvedChartPalette } from "./themeAdapter";
 
 const palette: ResolvedChartPalette = {
@@ -154,6 +154,112 @@ describe("buildEChartsOption", () => {
     if (!isJsonObject(tooltip)) throw new Error("expected a tooltip object");
     expect(tooltip.trigger).toBe("axis");
     expect(tooltip.formatter).toBeUndefined();
+  });
+
+  test("a grouped cartesian chart keeps one category per x value", () => {
+    const config: SingleChartConfig = {
+      type: "bar",
+      x: "week",
+      y: "count",
+      series: "region",
+      data: { columns: ["week", "region", "count"], rows: [["W1", "eu", 1], ["W1", "us", 2], ["W2", "eu", 3], ["W2", "us", 4]] },
+    };
+    const option = buildEChartsOption(config, palette);
+    const xAxis = jsonOf(option).xAxis;
+    if (!isJsonObject(xAxis)) throw new Error("expected an x axis");
+    expect(xAxis.data).toEqual(["W1", "W2"]);
+    const series = seriesOf(option);
+    expect(series.length).toBe(2);
+    for (const entry of series) expect(dataOf(entry).length).toBe(2);
+    const rows = expandChartRows(config.data);
+    expect(tooltipTextFor(config, rows, { data: { rawIndex: 2 }, value: 3 })).toContain("W2");
+    expect(tooltipTextFor(config, rows, { data: { rawIndex: 2 }, value: 3 })).toContain("3");
+  });
+
+  test("sorted pie and ranking tooltips use the raw row", () => {
+    const pie: SingleChartConfig = {
+      type: "pie",
+      label: "name",
+      value: "value",
+      sort: "desc",
+      data: { rows: [{ name: "a", value: 1 }, { name: "b", value: 9 }, { name: "c", value: 5 }] },
+    };
+    const pieRows = expandChartRows(pie.data);
+    expect(tooltipTextFor(pie, pieRows, { dataIndex: 0, data: { rawIndex: 0 } })).toContain("a");
+    expect(tooltipTextFor(pie, pieRows, { dataIndex: 0, name: "a", data: { rawIndex: 0 } })).toContain("a");
+
+    const ranking: SingleChartConfig = {
+      type: "ranking",
+      label: "route",
+      value: "p99",
+      sort: "none",
+      data: { rows: [{ route: "/b", p99: 1 }, { route: "/a", p99: 3 }] },
+    };
+    const option = buildEChartsOption(ranking, palette);
+    const series = seriesOf(option)[0];
+    if (!series) throw new Error("expected a series");
+    const data = dataOf(series);
+    expect(data.map((entry) => (isJsonObject(entry) ? entry.rawIndex : null))).toEqual([0, 1]);
+  });
+
+  test("histogram, box-plot, heatmap and sankey tooltips describe their own values", () => {
+    const histogram: SingleChartConfig = chartFor("histogram");
+    const histogramRows = expandChartRows(histogram.data);
+    expect(tooltipTextFor(histogram, histogramRows, { name: "0–10", value: 3 })).toBe("0–10: 3");
+
+    const boxPlot: SingleChartConfig = chartFor("box-plot");
+    const boxRows = expandChartRows(boxPlot.data);
+    const boxText = tooltipTextFor(boxPlot, boxRows, { name: "eu", value: [1, 2, 3, 4, 5] });
+    expect(boxText).toContain("median");
+    expect(boxText).toContain("5");
+
+    const heatmap: SingleChartConfig = chartFor("heatmap");
+    const heatRows = expandChartRows(heatmap.data);
+    const heatText = tooltipTextFor(heatmap, heatRows, { value: [0, 0, 1] });
+    expect(heatText).toContain("hour");
+    expect(heatText).toContain("day");
+    expect(heatText).toContain("Mon");
+
+    const sankey: SingleChartConfig = chartFor("sankey");
+    const sankeyRows = expandChartRows(sankey.data);
+    const sankeyText = tooltipTextFor(sankey, sankeyRows, { data: { source: "a", target: "b", value: 2 } });
+    expect(sankeyText).toContain("to");
+    expect(sankeyText).toContain("b");
+  });
+
+  test("a var() color is resolved before ECharts sees it", () => {
+    const resolved = { ...palette, resolveColor: (color: string) => color === "var(--viz-series-1)" ? "#123456" : color };
+    const option = buildEChartsOption(line({ colors: ["var(--viz-series-1)"] }), resolved);
+    expect(jsonOf(option).color).toEqual(["#123456"]);
+    expect(seriesOf(option)[0]?.color).toBe("#123456");
+  });
+
+  test("funnel sort maps to the names ECharts expects", () => {
+    const option = buildEChartsOption({ ...chartFor("funnel"), sort: "asc" }, palette);
+    expect(seriesOf(option)[0]?.sort).toBe("ascending");
+  });
+
+  test("a horizontal bar swaps reference-line axes", () => {
+    const option = buildEChartsOption({
+      ...chartFor("bar"),
+      horizontal: true,
+      referenceLines: [{ axis: "y", value: 2 }],
+    }, palette);
+    const first = seriesOf(option)[0];
+    if (!first) throw new Error("expected a series");
+    const markLine = first.markLine;
+    if (!isJsonObject(markLine)) throw new Error("expected a mark line");
+    const data = markLine.data;
+    if (!Array.isArray(data)) throw new Error("expected mark line data");
+    const firstPoint = data[0];
+    if (!isJsonObject(firstPoint)) throw new Error("expected a mark line point");
+    expect(firstPoint.xAxis).toBe(2);
+    expect(firstPoint.yAxis).toBeUndefined();
+  });
+
+  test("an unknown currency code falls back to a plain number instead of throwing", () => {
+    const formatted = formatValue(1, { style: "currency", currency: "RMB" });
+    expect(formatted).toContain("1");
   });
 
   test("a grouped scatter tooltip resolves the hovered series row", () => {

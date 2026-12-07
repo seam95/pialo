@@ -250,6 +250,14 @@ export const applyBindings = (
     if (x !== undefined) config.x = x;
     const value = readNumeric("value", true);
     if (value !== undefined) config.value = value;
+    if (x !== undefined && value !== undefined) {
+      const groups = new Set(parsed.records.map((row) => String(row[x])));
+      for (const group of groups) {
+        if (!parsed.records.some((row) => String(row[x]) === group && isNumberValue(row[value]))) {
+          addError(errors, `${path}.value`, `group "${group}" needs at least one numeric value`);
+        }
+      }
+    }
     return;
   }
 

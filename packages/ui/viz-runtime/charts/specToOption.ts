@@ -19,6 +19,12 @@ export interface ChartTooltipParam {
   name?: string;
   seriesName?: string;
   value?: WireJson;
+  data?: WireJson;
+}
+
+export interface ChartSeriesPoint {
+  value: number | null;
+  rawIndex: number;
 }
 
 interface TooltipParams extends ChartTooltipParam {}
@@ -28,18 +34,25 @@ export const tooltipRowFor = (
   rows: readonly ChartRow[],
   param: ChartTooltipParam,
 ): ChartRow | undefined => {
-  if (config.type !== "scatter" || !Array.isArray(param.value)) return undefined;
-  const xValue = param.value[0];
-  const yValue = param.value[1];
-  if (!isNumberValue(xValue) || !isNumberValue(yValue)) return undefined;
-  const xName = config.x ?? "";
-  const yName = config.y === undefined || Array.isArray(config.y) ? "" : config.y;
-  const seriesName = config.series;
-  return rows.find((row) => (
-    numberOrNull(row[xName]) === xValue
-    && numberOrNull(row[yName]) === yValue
-    && (seriesName === undefined || labelOf(row[seriesName]) === param.seriesName)
-  ));
+  const rawIndex = rawIndexOf(param);
+  if (rawIndex !== undefined) return rows[rawIndex];
+  if (config.type === "scatter") {
+    if (!Array.isArray(param.value)) return undefined;
+    const xValue = param.value[0];
+    const yValue = param.value[1];
+    if (!isNumberValue(xValue) || !isNumberValue(yValue)) return undefined;
+    const xName = config.x ?? "";
+    const yName = config.y === undefined || Array.isArray(config.y) ? "" : config.y;
+    const seriesName = config.series;
+    return rows.find((row) => (
+      numberOrNull(row[xName]) === xValue
+      && numberOrNull(row[yName]) === yValue
+      && (seriesName === undefined || labelOf(row[seriesName]) === param.seriesName)
+    ));
+  }
+  if (param.dataIndex !== undefined) return rows[param.dataIndex];
+  const labelName = config.label ?? config.x ?? "";
+  return rows.find((row) => labelOf(row[labelName]) === param.name);
 };
 
 const HTML_ENTITIES = new Map<string, string>([
@@ -59,6 +72,36 @@ const numberOrNull = (value: Scalar | undefined): number | null => isNumberValue
 const labelOf = (value: Scalar | undefined): string => (
   value === undefined || value === null ? "" : String(value)
 );
+
+const isJsonObject = (value: WireJson | undefined): value is { [key: string]: WireJson } => (
+  Object.prototype.toString.call(value) === "[object Object]"
+);
+
+const wireLabel = (value: WireJson | undefined): string => (
+  value === undefined || value === null || Array.isArray(value) || isJsonObject(value) ? "" : String(value)
+);
+
+const rawIndexOf = (param: ChartTooltipParam): number | undefined => {
+  if (!isJsonObject(param.data)) return undefined;
+  const raw = param.data.rawIndex;
+  return isNumberValue(raw) ? raw : undefined;
+};
+
+const numericArrayOf = (param: ChartTooltipParam): (number | null)[] => {
+  const value = param.value;
+  if (Array.isArray(value)) return value.map((entry) => isNumberValue(entry) ? entry : null);
+  if (isJsonObject(value) && Array.isArray(value.value)) {
+    return value.value.map((entry) => isNumberValue(entry) ? entry : null);
+  }
+  return [];
+};
+
+const numericValueOf = (param: ChartTooltipParam): number | null => {
+  const value = param.value;
+  if (isNumberValue(value)) return value;
+  if (isJsonObject(value) && isNumberValue(value.value)) return value.value;
+  return null;
+};
 
 const escapeHtml = (value: string): string => value.replace(/[&<>"']/g, (character) => HTML_ENTITIES.get(character) ?? character);
 
@@ -101,11 +144,15 @@ export function formatValue(value: number | null, format?: ValueFormat): string 
         maximumFractionDigits: decimals,
       }).format(clamped);
     case "currency":
-      return new Intl.NumberFormat(undefined, {
-        style: "currency",
-        currency: format.currency,
-        maximumFractionDigits: decimals,
-      }).format(clamped);
+      try {
+        return new Intl.NumberFormat(undefined, {
+          style: "currency",
+          currency: format.currency,
+          maximumFractionDigits: decimals,
+        }).format(clamped);
+      } catch {
+        return new Intl.NumberFormat(undefined, { maximumFractionDigits: decimals }).format(clamped);
+      }
     case "bytes":
       return byteText(clamped, format.decimals ?? 1);
     case "duration":
@@ -127,9 +174,17 @@ const seriesValueNames = (config: SingleChartConfig): string[] => {
 export function tooltipRowText(row: ChartRow, config: SingleChartConfig, format?: ValueFormat): string {
   const labelName = config.label ?? config.x ?? config.source;
   const lines: string[] = [];
-  if (labelName !== undefined) lines.push(`<b>${escapeHtml(labelOf(row[labelName]))}</b>`);
+  if (labelName !== undefined && labelName !== config.target) {
+    lines.push(`<b>${escapeHtml(labelOf(row[labelName]))}</b>`);
+  }
   for (const name of seriesValueNames(config)) {
     lines.push(`${escapeHtml(name)}: ${formatValue(numberOrNull(row[name]), format)}`);
+  }
+  if (config.type === "sankey" && config.target !== undefined) {
+    lines.push(`${escapeHtml(config.target)}: ${escapeHtml(labelOf(row[config.target]))}`);
+  }
+  if (config.type === "heatmap" && config.y !== undefined && !Array.isArray(config.y)) {
+    lines.push(`${escapeHtml(config.y)}: ${escapeHtml(labelOf(row[config.y]))}`);
   }
   for (const field of config.tooltipFields ?? []) {
     lines.push(`${escapeHtml(field)}: ${escapeHtml(labelOf(row[field]))}`);
@@ -137,8 +192,61 @@ export function tooltipRowText(row: ChartRow, config: SingleChartConfig, format?
   return lines.join("<br/>");
 }
 
+export function tooltipTextFor(
+  config: SingleChartConfig,
+  rows: readonly ChartRow[],
+  param: ChartTooltipParam,
+): string {
+  switch (config.type) {
+    case "histogram":
+      return `${escapeHtml(param.name ?? "")}: ${formatValue(numericValueOf(param), config.valueFormat)}`;
+    case "box-plot": {
+      const values = numericArrayOf(param);
+      if (values.length < 5) return escapeHtml(param.name ?? "");
+      const [minimum, first, median, third, maximum] = values;
+      return [
+        `<b>${escapeHtml(param.name ?? "")}</b>`,
+        `min ${formatValue(minimum ?? null, config.valueFormat)}`,
+        `q1 ${formatValue(first ?? null, config.valueFormat)}`,
+        `median ${formatValue(median ?? null, config.valueFormat)}`,
+        `q3 ${formatValue(third ?? null, config.valueFormat)}`,
+        `max ${formatValue(maximum ?? null, config.valueFormat)}`,
+      ].join("<br/>");
+    }
+    case "heatmap": {
+      const values = numericArrayOf(param);
+      const xIndex = values[0] ?? -1;
+      const yIndex = values[1] ?? -1;
+      const xName = config.x ?? "";
+      const yName = config.y === undefined || Array.isArray(config.y) ? "" : config.y;
+      const xs = uniqueLabels(rows.map((row) => labelOf(row[xName])));
+      const ys = uniqueLabels(rows.map((row) => labelOf(row[yName])));
+      return [
+        `${escapeHtml(xName)}: ${escapeHtml(xs[xIndex] ?? "")}`,
+        `${escapeHtml(yName)}: ${escapeHtml(ys[yIndex] ?? "")}`,
+        `${escapeHtml(config.value ?? "")}: ${formatValue(values[2] ?? null, config.valueFormat)}`,
+      ].join("<br/>");
+    }
+    case "sankey": {
+      const data = isJsonObject(param.data) ? param.data : undefined;
+      if (data === undefined) return escapeHtml(param.name ?? "");
+      return [
+        `<b>${escapeHtml(wireLabel(data.source))} → ${escapeHtml(wireLabel(data.target))}</b>`,
+        `${escapeHtml(config.source ?? "source")}: ${escapeHtml(wireLabel(data.source))}`,
+        `${escapeHtml(config.target ?? "target")}: ${escapeHtml(wireLabel(data.target))}`,
+        `${escapeHtml(config.value ?? "value")}: ${formatValue(isNumberValue(data.value) ? data.value : null, config.valueFormat)}`,
+      ].join("<br/>");
+    }
+    default: {
+      const row = tooltipRowFor(config, rows, param);
+      return row === undefined ? escapeHtml(param.name ?? "") : tooltipRowText(row, config, config.valueFormat);
+    }
+  }
+}
+
 const paletteOf = (config: SingleChartConfig, palette: ResolvedChartPalette): string[] => {
-  const colors = config.colors ?? palette.series;
+  const resolve = palette.resolveColor ?? ((color: string) => color);
+  const colors = (config.colors ?? palette.series).map(resolve);
   return colors.length === 0 ? palette.series : colors;
 };
 
@@ -172,7 +280,7 @@ const hiddenAxis = { type: "value", show: false };
 
 const lineSeries = (
   name: string,
-  data: readonly (number | null)[],
+  data: readonly (number | null | ChartSeriesPoint)[],
   color: string,
   area: boolean,
   stack: string | undefined,
@@ -191,7 +299,7 @@ const lineSeries = (
   stack,
 });
 
-const barSeries = (name: string, data: readonly (number | null)[], color: string, stack: string | undefined) => ({
+const barSeries = (name: string, data: readonly (number | null | ChartSeriesPoint)[], color: string, stack: string | undefined) => ({
   type: "bar",
   name,
   data,
@@ -202,19 +310,20 @@ const barSeries = (name: string, data: readonly (number | null)[], color: string
 });
 
 const buildMarks = (config: SingleChartConfig, palette: ResolvedChartPalette) => {
+  const horizontal = config.type === "bar" && config.horizontal === true;
+  const axisKey = (axis: "x" | "y"): "xAxis" | "yAxis" => {
+    if (!horizontal) return axis === "y" ? "yAxis" : "xAxis";
+    return axis === "y" ? "xAxis" : "yAxis";
+  };
   const lineData = (config.referenceLines ?? []).map((line: ReferenceLine) => (
-    line.axis === "y"
-      ? { yAxis: line.value, name: line.label ?? "" }
-      : { xAxis: line.value, name: line.label ?? "" }
+    { [axisKey(line.axis)]: line.value, name: line.label ?? "" }
   ));
   const bandData = (config.referenceBands ?? []).map((band: ReferenceBand) => [
-    band.axis === "y"
-      ? { yAxis: band.from, name: band.label ?? "" }
-      : { xAxis: band.from, name: band.label ?? "" },
-    band.axis === "y" ? { yAxis: band.to } : { xAxis: band.to },
+    { [axisKey(band.axis)]: band.from, name: band.label ?? "" },
+    { [axisKey(band.axis)]: band.to },
   ]);
   const pointData = (config.annotations ?? []).map((annotation: ChartAnnotation) => ({
-    coord: [annotation.x ?? "", annotation.y ?? 0],
+    coord: horizontal ? [annotation.y ?? 0, annotation.x ?? ""] : [annotation.x ?? "", annotation.y ?? 0],
     name: annotation.label,
     value: annotation.label,
   }));
@@ -249,12 +358,14 @@ const cartesianOption = (
 ) => {
   const colors = paletteOf(config, palette);
   const xName = config.x ?? "";
-  const categories = rows.map((row) => labelOf(row[xName]));
-  const yColumns = config.y === undefined ? [] : Array.isArray(config.y) ? config.y : [config.y];
   const groupName = config.series;
+  const baseCategories = rows.map((row) => labelOf(row[xName]));
+  const categories = groupName === undefined ? baseCategories : uniqueLabels(baseCategories);
+  const yColumns = config.y === undefined ? [] : Array.isArray(config.y) ? config.y : [config.y];
   const groupValues = groupName === undefined ? [] : uniqueLabels(rows.map((row) => labelOf(row[groupName])));
+  const rowIndex = new Map(rows.map((row, index) => [row, index]));
 
-  const seriesAt = (name: string, data: (number | null)[], color: string) => (
+  const seriesAt = (name: string, data: readonly (number | null | ChartSeriesPoint)[], color: string) => (
     config.type === "bar"
       ? barSeries(name, data, color, undefined)
       : lineSeries(name, data, color, config.type === "area", undefined)
@@ -267,13 +378,12 @@ const cartesianOption = (
       colorAt(colors, index),
     ))
     : groupValues.flatMap((group, groupIndex) => yColumns.map((column, columnIndex) => {
-      const groupRows = rows.filter((row) => labelOf(row[groupName]) === group);
-      const groupCategories = uniqueLabels(groupRows.map((row) => labelOf(row[xName])));
-      const valueByCategory = new Map(groupCategories.map((category) => [
-        category,
-        numberOrNull(groupRows.find((row) => labelOf(row[xName]) === category)?.[column]),
-      ]));
-      const data = categories.map((category) => valueByCategory.get(category) ?? null);
+      const byCategory = new Map<string, ChartSeriesPoint>();
+      for (const row of rows) {
+        if (labelOf(row[groupName]) !== group) continue;
+        byCategory.set(labelOf(row[xName]), { value: numberOrNull(row[column]), rawIndex: rowIndex.get(row) ?? -1 });
+      }
+      const data = categories.map((category) => byCategory.get(category) ?? null);
       return seriesAt(`${group} · ${column}`, data, colorAt(colors, groupIndex * yColumns.length + columnIndex));
     }));
 
@@ -321,7 +431,7 @@ const cartesianOption = (
 const pieSeries = (config: SingleChartConfig, rows: readonly ChartRow[], palette: ResolvedChartPalette) => {
   const labelName = config.label ?? "";
   const valueName = config.value ?? "";
-  const items = rows.map((row) => ({ name: labelOf(row[labelName]), value: numberOrNull(row[valueName]) ?? 0 }));
+  const items = rows.map((row, rawIndex) => ({ name: labelOf(row[labelName]), value: numberOrNull(row[valueName]) ?? 0, rawIndex }));
   const sort = config.sort ?? "none";
   const sorted = sort === "none" ? items : [...items].sort((left, right) => sort === "asc" ? left.value - right.value : right.value - left.value);
   return {
@@ -342,7 +452,8 @@ const pieSeries = (config: SingleChartConfig, rows: readonly ChartRow[], palette
 const funnelSeries = (config: SingleChartConfig, rows: readonly ChartRow[], palette: ResolvedChartPalette) => {
   const labelName = config.label ?? "";
   const valueName = config.value ?? "";
-  const items = rows.map((row) => ({ name: labelOf(row[labelName]), value: numberOrNull(row[valueName]) ?? 0 }));
+  const items = rows.map((row, rawIndex) => ({ name: labelOf(row[labelName]), value: numberOrNull(row[valueName]) ?? 0, rawIndex }));
+  const funnelSort = { asc: "ascending", desc: "descending", none: "none" } as const;
   return {
     series: [{
       type: "funnel",
@@ -350,7 +461,7 @@ const funnelSeries = (config: SingleChartConfig, rows: readonly ChartRow[], pale
       right: "8%",
       top: 16,
       bottom: 8,
-      sort: config.sort ?? "desc",
+      sort: funnelSort[config.sort ?? "desc"],
       gap: 2,
       data: items,
       itemStyle: { borderColor: palette.card, borderWidth: 1 },
@@ -363,17 +474,18 @@ const rankingOption = (config: SingleChartConfig, rows: readonly ChartRow[], pal
   const colors = paletteOf(config, palette);
   const labelName = config.label ?? "";
   const valueName = config.value ?? "";
-  const items = rows
-    .map((row) => ({ name: labelOf(row[labelName]), value: numberOrNull(row[valueName]) ?? 0 }))
-    .sort((left, right) => config.sort === "asc" ? left.value - right.value : right.value - left.value);
+  const items = rows.map((row, rawIndex) => ({ name: labelOf(row[labelName]), value: numberOrNull(row[valueName]) ?? 0, rawIndex }));
+  const sorted = config.sort === "none"
+    ? items
+    : [...items].sort((left, right) => config.sort === "asc" ? left.value - right.value : right.value - left.value);
   return {
     grid: { left: 8, right: 24, top: 12, bottom: 8, containLabel: true },
     xAxis: valueAxis(palette, config.valueFormat),
-    yAxis: { ...categoryAxis(items.map((item) => item.name), palette), inverse: true, boundaryGap: true },
+    yAxis: { ...categoryAxis(sorted.map((item) => item.name), palette), inverse: true, boundaryGap: true },
     series: [{
       type: "bar",
       name: valueName,
-      data: items.map((item) => item.value),
+      data: sorted.map((item) => ({ value: item.value, rawIndex: item.rawIndex })),
       color: colorAt(colors, 0),
       barMaxWidth: 22,
       itemStyle: { color: colorAt(colors, 0), borderRadius: [0, 3, 3, 0] },
@@ -402,7 +514,7 @@ const histogramOption = (config: SingleChartConfig, rows: readonly ChartRow[], p
   return {
     xAxis: categoryAxis(labels, palette),
     yAxis: valueAxis(palette),
-    series: [barSeries("count", counts, colorAt(colors, 0), undefined)],
+    series: [barSeries("count", counts.map((value, rawIndex) => ({ value, rawIndex })), colorAt(colors, 0), undefined)],
   };
 };
 
@@ -413,7 +525,7 @@ const waterfallOption = (config: SingleChartConfig, rows: readonly ChartRow[], p
   const kindName = config.kind;
   const bases: number[] = [];
   const deltas: number[] = [];
-  const items: { value: number; itemStyle: { color: string } }[] = [];
+  const items: { value: number; rawIndex: number; itemStyle: { color: string } }[] = [];
   let running = 0;
   for (const row of rows) {
     const value = numberOrNull(row[valueName]) ?? 0;
@@ -422,7 +534,7 @@ const waterfallOption = (config: SingleChartConfig, rows: readonly ChartRow[], p
     const start = total ? 0 : running + Math.min(0, value);
     bases.push(start);
     deltas.push(Math.abs(value));
-    items.push({ value: Math.abs(value), itemStyle: { color: colorAt(colors, total ? 0 : value >= 0 ? 1 : 4) } });
+    items.push({ value: Math.abs(value), rawIndex: bases.length - 1, itemStyle: { color: colorAt(colors, total ? 0 : value >= 0 ? 1 : 4) } });
     running = total ? value : running + value;
   }
   return {
@@ -477,10 +589,10 @@ const heatmapOption = (config: SingleChartConfig, rows: readonly ChartRow[], pal
     series: [{
       type: "heatmap",
       name: valueName,
-      data: rows.flatMap((row) => {
+      data: rows.flatMap((row, rawIndex) => {
         const value = numberOrNull(row[valueName]);
         if (value === null) return [];
-        return [[xs.indexOf(labelOf(row[xName])), ys.indexOf(labelOf(row[yName])), value]];
+        return [{ value: [xs.indexOf(labelOf(row[xName])), ys.indexOf(labelOf(row[yName])), value], rawIndex }];
       }),
       label: { show: false },
       itemStyle: { borderColor: palette.card, borderWidth: 1 },
@@ -495,26 +607,24 @@ const scatterOption = (config: SingleChartConfig, rows: readonly ChartRow[], pal
   const groupName = config.series;
   const groups = groupName === undefined ? [undefined] : uniqueLabels(rows.map((row) => labelOf(row[groupName])));
   const sizeName = config.size;
-  const series = groups.map((group, index) => {
-    const groupRows = group === undefined || groupName === undefined
-      ? rows
-      : rows.filter((row) => labelOf(row[groupName]) === group);
-    return {
-      type: "scatter",
-      name: group ?? yName,
-      color: colorAt(colors, index),
-      itemStyle: { color: colorAt(colors, index), opacity: 0.85 },
-      symbolSize: (value: readonly number[]) => {
-        const size = sizeName === undefined ? undefined : groupRows.find((row) => numberOrNull(row[xName]) === value[0] && numberOrNull(row[yName]) === value[1])?.[sizeName];
-        return isNumberValue(size) ? Math.max(4, Math.min(28, 4 + Math.sqrt(size) * 2)) : 7;
-      },
-      data: groupRows.flatMap((row) => {
-        const x = numberOrNull(row[xName]);
-        const y = numberOrNull(row[yName]);
-        return x === null || y === null ? [] : [[x, y]];
-      }),
-    };
-  });
+  const series = groups.map((group, index) => ({
+    type: "scatter",
+    name: group ?? yName,
+    color: colorAt(colors, index),
+    itemStyle: { color: colorAt(colors, index), opacity: 0.85 },
+    data: rows.flatMap((row, rawIndex) => {
+      if (group !== undefined && groupName !== undefined && labelOf(row[groupName]) !== group) return [];
+      const x = numberOrNull(row[xName]);
+      const y = numberOrNull(row[yName]);
+      if (x === null || y === null) return [];
+      const size = sizeName === undefined ? undefined : row[sizeName];
+      return [{
+        value: [x, y],
+        rawIndex,
+        symbolSize: isNumberValue(size) ? Math.max(4, Math.min(28, 4 + Math.sqrt(size) * 2)) : 7,
+      }];
+    }),
+  }));
   return {
     xAxis: valueAxis(palette, config.valueFormat),
     yAxis: valueAxis(palette, config.valueFormat),
@@ -537,19 +647,23 @@ const boxPlotOption = (config: SingleChartConfig, rows: readonly ChartRow[], pal
     const end = sorted[upper] ?? start;
     return start + (end - start) * weight;
   };
-  const data = groups.map((group) => {
+  const data = groups.map((group, rawIndex) => {
     const values = rows
       .filter((row) => labelOf(row[xName]) === group)
       .map((row) => numberOrNull(row[valueName]))
       .filter((value): value is number => value !== null)
       .sort((left, right) => left - right);
-    return [
-      values[0] ?? 0,
-      quantile(values, 0.25),
-      quantile(values, 0.5),
-      quantile(values, 0.75),
-      values[values.length - 1] ?? 0,
-    ];
+    return {
+      value: [
+        values[0] ?? 0,
+        quantile(values, 0.25),
+        quantile(values, 0.5),
+        quantile(values, 0.75),
+        values[values.length - 1] ?? 0,
+      ],
+      rawIndex,
+      name: group,
+    };
   });
   return {
     xAxis: categoryAxis(groups, palette),
@@ -568,10 +682,11 @@ const sankeyOption = (config: SingleChartConfig, rows: readonly ChartRow[], pale
   const targetName = config.target ?? "";
   const valueName = config.value ?? "";
   const nodes = uniqueLabels(rows.flatMap((row) => [labelOf(row[sourceName]), labelOf(row[targetName])]));
-  const links = rows.map((row) => ({
+  const links = rows.map((row, rawIndex) => ({
     source: labelOf(row[sourceName]),
     target: labelOf(row[targetName]),
     value: numberOrNull(row[valueName]) ?? 0,
+    rawIndex,
   }));
   return {
     series: [{
@@ -614,11 +729,7 @@ export function buildEChartsOption(config: SingleChartConfig, palette: ResolvedC
     formatter: (params: TooltipParams | TooltipParams[]): string => {
       const first = Array.isArray(params) ? params[0] : params;
       if (first === undefined) return "";
-      const row = tooltipRowFor(config, rows, first)
-        ?? (first.dataIndex === undefined
-          ? rows.find((candidate) => labelOf(candidate[config.label ?? ""]) === first.name)
-          : rows[first.dataIndex]);
-      return row === undefined ? (first.name ?? "") : tooltipRowText(row, config, config.valueFormat);
+      return tooltipTextFor(config, rows, first);
     },
   };
   const option: EChartsCoreOption = {
