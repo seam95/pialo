@@ -8,7 +8,7 @@ export const SELECTABLE_TOOLS: readonly SelectableTool[] = [
   { name: 'grep', readOnly: true },
   { name: 'find', readOnly: true },
   { name: 'ls', readOnly: true },
-  { name: 'bash', readOnly: false },
+  { name: 'bash', readOnly: true },
   { name: 'edit', readOnly: false },
   { name: 'write', readOnly: false },
 ];

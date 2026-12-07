@@ -332,9 +332,12 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
     tool call outside the ceiling is refused, including a call that
     another tool makes through `executeTool`. The roles named `Explore`,
     `Plan` and `reviewer` stay read-only under any definition: their
-    allowed set is the built-in read-only tools, narrowed only by the
-    role's own `tools` list. Any other definition cannot grant a tool the
-    parent session does not have active.
+    allowed set is the built-in read-only tools (read, grep, find, ls and
+    bash), narrowed only by the role's own `tools` list. For these roles
+    every `bash` command is additionally checked against the read-only
+    command allow list (`read-only-bash.ts`) at the call boundary; a
+    command outside it is refused with a reason. Any other definition
+    cannot grant a tool the parent session does not have active.
 28. **A role dropped from the built-in list still names its old records.** A
     transcript written before the role summary entry carries the role prompt
     as its first user message. `inferRole` matches the current built-in
@@ -834,6 +837,18 @@ Pi 的 `turn_end` 只能提议继续，不能阻止工具结果自然触发的�
 ## 子智能体控制闭环
 
 `Agent` 默认后台执行，`run_in_background: false` 才等待结果。父会话的工具表是 `Agent`、`subagent_result`、`subagent_send`、`subagent_list` 和 `subagent_stop`；子智能体的工具上限移除全部五个以及历史别名 `get_subagent_result`，所以委派只有一层。
+
+### 为什么子智能体在服务端跟踪流式活动而不广播 token 增量
+
+子会话的流事件（思考、正文、工具调用）由 `subagent-activity.ts` 在宿主内聚合成有界的活动状态：阶段、回合数、字符计数和末尾 240 字草稿。父会话通过 `subagent_result` 或 `subagent_list` 拉取快照，高频事件（`message_update`、`tool_execution_update` 等）不产生任何推送，只有回合边界和工具边界才刷新一次。把 token 增量直接广播到 UI 会让每个运行中的子智能体都制造一条持续输出的 WebSocket 通道，多个子智能体并行时帧率随模型速度线性增长；聚合快照把成本压到每回合几帧，父会话模型看到的进度文本也有 8 KiB 上界。活动状态随执行记录留在内存里，不在持久层新增格式。
+
+### 为什么 subagent_result 提供原生阻塞等待
+
+`wait: true` 让父会话的工具调用挂起在子代理的执行上，结算后直接返回最终报告，省掉"轮询进度 → 等通知 → 再读报告"的三步。等待器与前台等待共用同一张表：等待锁定发起时的 `executionId`，结算后按这个 ID 读持久化报告，续跑换轮后不会读串；用户插队（转后台）和中止父回合都会把等待安全释放，两种情况都不停止子代理，通知链路照常走确认去重。另一种做法是让模型反复调用 `subagent_result` 轮询，但那会把等待拆成多个模型回合，每个回合都要完整往返一次 provider，等待多久就烧多少轮。
+
+### 为什么只读角色得到受检的 bash 而不是专用 git 工具
+
+只读角色的日常工作（看 diff、查日志、数行数、过滤输出）都是 shell 形态，专用 git 工具覆盖不了 `sort`、`uniq`、管道组合这些用法，工具表也会膨胀。把 `bash` 放进只读白名单、并在调用边界用 `read-only-bash.ts` 校验每条命令，宿主就能让只读角色用完整的 shell 语法而不给写面。校验是 fail-closed 的两层：手写 POSIX 词法扫描拒绝引号失步、命令替换、参数展开、括号组和全部重定向（只留 `2>&1` 与 `2>/dev/null`），然后按命令白名单和 git 子命令白名单放行。`git config` 与 `git remote` 明确不放行：前者读取远端 URL 里的凭据，后者会发起网络请求。词法层宁可拒绝合法写法也不放过绕过面，遇到误拒时模型可以换等价的只读命令重试。
 
 ### 为什么停止请求带执行号
 
