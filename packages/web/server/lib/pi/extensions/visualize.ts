@@ -49,7 +49,7 @@ export const visualizeGuidance = (input: {
   '2. Send body markup only: no `<!doctype>`, `<html>`, `<head>` or `<body>`. Inline the styles and scripts the view needs. Plain HTML, inline SVG, `<canvas>` and Tailwind utility classes all work.',
   `3. Use the theme instead of fixed colors: \`var(--viz-series-1)\` through \`var(--viz-series-6)\` for series, and \`currentColor\` for text, so light and dark mode both read well. The shell runtime adds tooltips (\`[data-tooltip]\`), tabs (\`.nav[role="tablist"]\` with \`[role="tab"]\` buttons), variant carousels (\`.viz-carousel\` with \`[data-variant]\` children) and Lucide icons (\`[data-lucide]\`).`,
   `4. The frame is offline by contract: ${input.offlineOnly ? 'offline mode is on, so it loads nothing from the internet — keep every asset inside the fragment or a bundled module.' : 'network requests, sockets and form posts are blocked, so keep the data inside the fragment.'} Reference local images by absolute path; the host inlines them.`,
-  `5. Validate the file before replying: \`bun ${input.skillDir}/scripts/check-viz.mjs --check ${input.sessionVizDir}/<file>.html\`. Fix every error it reports and run it again until it passes.`,
+  `5. Validate the file before replying: \`node ${input.skillDir}/scripts/check-viz.mjs --check ${input.sessionVizDir}/<file>.html\`. Fix every error it reports and run it again until it passes.`,
   '6. Reference the file as the last block of the reply, at the top level (never inside a list, a quote or another code block):',
   '```pialo-visualize',
   '{"path":"/absolute/path/to/latency.html","title":"Short title","mode":"wide"}',

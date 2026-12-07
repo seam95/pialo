@@ -436,6 +436,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
         factory: createSkillCatalogExtension({
           cwd: directory,
           skills: () => admittedSkills({ cwd: directory, agentDir: getAgentDir(), trust }),
+          admit: (skills) => filterAdmittedSkills(directory, skills, trust, getAgentDir()),
         }),
       },
       {
@@ -444,6 +445,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
         factory: createSkillCarryoverExtension({
           cwd: directory,
           skills: () => admittedSkills({ cwd: directory, agentDir: getAgentDir(), trust }),
+          admit: (skills) => filterAdmittedSkills(directory, skills, trust, getAgentDir()),
         }),
       },
       { name: TODOS_EXTENSION_NAME, hidden: true, factory: todos.extension(sessionId, directory) },

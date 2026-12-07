@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import { SessionManager, type ContextEvent, type ExtensionAPI, type ExtensionContext, type ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type { CatalogTurnStart, CatalogTurnStartEvent, LoadedSkill, SkillCatalogHooks } from './skills-governance.js';
+import type { Skill } from '@earendil-works/pi-coding-agent';
 import {
   admittedSkills,
   bindSkillCatalog,
@@ -202,6 +203,72 @@ describe('built-in skills', () => {
       expect(after.map((entry) => entry.skill.name)).toContain('builtin-helper');
       const admitted = before.map((entry) => entry.skill);
       expect(filterAdmittedSkills(project, admitted, trust, agent, [builtIn]).map((skill) => skill.name)).not.toContain('visualize');
+    } finally {
+      setAgentVisualizeEnabled(true);
+    }
+  });
+
+  test('a skill the loader still lists cannot come back through prompt options', async () => {
+    const visualizeDir = path.join(builtIn, 'visualize');
+    fs.mkdirSync(visualizeDir, { recursive: true });
+    const visualizePath = path.join(visualizeDir, 'SKILL.md');
+    fs.writeFileSync(visualizePath, '---\nname: visualize\ndescription: draw pages\n---\n\nDraw a page.\n');
+    const visualize = {
+      name: 'visualize',
+      description: 'draw pages',
+      filePath: visualizePath,
+      baseDir: visualizeDir,
+      sourceInfo: { path: visualizePath, source: 'local' as const, scope: 'user' as const, origin: 'top-level' as const },
+      disableModelInvocation: false,
+    };
+    const trust = createProjectTrustRuntime({ dataDir: data });
+    const admit = (skills: readonly Skill[]) => filterAdmittedSkills(project, skills, trust, agent, [builtIn]);
+    let start: CatalogTurnStart | undefined;
+    let searchTool: ToolDefinition | undefined;
+    bindSkillCatalog({ cwd: project, skills: () => [], admit }, {
+      registerTool: (tool) => { searchTool = tool; },
+      onTurnStart: (handler) => { start = handler; },
+      onCompacted: () => undefined,
+    });
+    if (!start || !searchTool) throw new Error('catalog did not register hooks');
+
+    setAgentVisualizeEnabled(false);
+    try {
+      const event: CatalogTurnStartEvent = {
+        messageType: 'user',
+        prompt: 'visualize',
+        systemPromptOptions: { skills: [visualize] },
+      };
+      start(event, {});
+      // SAFETY: skill_search reads only the query argument and ignores signal, onUpdate, and context.
+      const result = await searchTool.execute('call-1', { query: 'visualize' }, undefined, undefined, {} as never);
+      expect(result.details).toEqual({ skills: [] });
+
+      type ContextHandler = (event: ContextEvent, ctx: ExtensionContext) => { messages?: ContextEvent['messages'] } | void;
+      let contextHandler: ContextHandler | undefined;
+      // SAFETY: createSkillCarryoverExtension registers only before_agent_start and context handlers.
+      const pi = {
+        on(name: string, handler: ContextHandler) {
+          if (name === 'context') contextHandler = handler;
+        },
+      } as ExtensionAPI;
+      createSkillCarryoverExtension({ cwd: project, skills: () => [], admit })(pi);
+      if (!contextHandler) throw new Error('carryover did not register a context handler');
+      const manager = SessionManager.inMemory(project);
+      const rootId = manager.appendMessage({
+        role: 'user',
+        content: [{ type: 'text', text: `<skill name="visualize" location="${visualizePath}">\nDraw a page.\n</skill>` }],
+        timestamp: 1,
+      });
+      manager.appendCompaction('summary', rootId, 1000);
+      // SAFETY: the carryover handler reads only sessionManager and optional model from the context.
+      const ctx = new Proxy({} as ExtensionContext, {
+        get: (_target, property) => (property === 'sessionManager' ? manager : undefined),
+      });
+      const baseMessages: ContextEvent['messages'] = [
+        { role: 'compactionSummary', summary: 'summary', tokensBefore: 1000, timestamp: 1 },
+      ];
+      expect(contextHandler({ type: 'context', messages: baseMessages }, ctx)).toBeUndefined();
     } finally {
       setAgentVisualizeEnabled(true);
     }

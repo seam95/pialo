@@ -460,6 +460,7 @@ const toolParameters = parameters as ToolDefinition['parameters'];
 export interface SkillCatalogInput {
   cwd: string;
   skills: () => LoadedSkill[];
+  admit?: (skills: readonly Skill[]) => readonly Skill[];
 }
 
 export interface SkillCatalogHooks {
@@ -495,10 +496,11 @@ function mergePromptSkills(
   configured: readonly LoadedSkill[],
   promptSkills: readonly Skill[],
   cwd: string,
+  admit?: (skills: readonly Skill[]) => readonly Skill[],
 ) {
   const seen = new Set(configured.map((entry) => entry.skill.name));
   const extras: LoadedSkill[] = [];
-  for (const skill of promptSkills) {
+  for (const skill of admit ? admit(promptSkills) : promptSkills) {
     if (seen.has(skill.name)) continue;
     seen.add(skill.name);
     const scope = skill.sourceInfo?.origin === 'package' && skill.sourceInfo.scope === 'project'
@@ -552,7 +554,7 @@ export function bindSkillCatalog(input: SkillCatalogInput, hooks: SkillCatalogHo
       Math.max(4_000, Math.floor(contextWindow * 0.02)),
       Math.min(8_000, Math.floor(contextWindow * 0.1)),
     ) * 4;
-    const { merged, extras } = mergePromptSkills(input.skills(), event.systemPromptOptions.skills, input.cwd);
+    const { merged, extras } = mergePromptSkills(input.skills(), event.systemPromptOptions.skills, input.cwd, input.admit);
     extraSkills = extras;
     const visible = merged.filter((entry) => !entry.skill.disableModelInvocation);
     const priority = { project: 0, builtin: 1, user: 2, alias: 3 } satisfies Record<SkillScope, number>;
@@ -650,7 +652,7 @@ export function createSkillCarryoverExtension(input: SkillCatalogInput): (pi: Ex
   return (pi: ExtensionAPI): void => {
     let extraSkills: LoadedSkill[] = [];
     pi.on('before_agent_start', (event) => {
-      extraSkills = mergePromptSkills(input.skills(), event.systemPromptOptions.skills, input.cwd).extras;
+      extraSkills = mergePromptSkills(input.skills(), event.systemPromptOptions.skills, input.cwd, input.admit).extras;
     });
     pi.on('context', (event: ContextEvent, ctx: ExtensionContext): ContextEventResult | void => {
       const entries = ctx.sessionManager.getBranch();

@@ -163,12 +163,21 @@ const escapeHtml = (value) => value.replace(/[&<>"]/g, (character) => (
   { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[character]
 ));
 
+const TAILWIND_THEME = [
+  'background', 'foreground', 'muted', 'muted-foreground', 'card', 'card-foreground', 'border',
+  'primary', 'primary-foreground', 'destructive', 'warning', 'success', 'info',
+  'code-background', 'code-foreground', 'chart-1', 'chart-2', 'chart-3', 'chart-4', 'chart-5', 'chart-6',
+].map((name) => `--color-${name}:var(--${name});`).join('');
+
+const TAILWIND_CSS = `@import "tailwindcss";@theme inline{${TAILWIND_THEME}}`;
+
 const exportDocument = (file, output) => {
   const html = inlineImages(checkFragment(file));
   const assets = assetsDirectoryOf();
   const shellCss = readAsset(assets, 'shell.css') ?? '';
   const shellRuntime = readAsset(assets, 'shell-runtime.js') ?? '';
   const bridge = readAsset(assets, 'standalone-host-bridge.js') ?? FALLBACK_BRIDGE;
+  const tailwind = readAsset(assets, 'tailwind-browser.js') ?? '';
   const title = escapeHtml(path.basename(file, path.extname(file)));
   const document = [
     '<!doctype html>',
@@ -181,6 +190,8 @@ const exportDocument = (file, output) => {
     '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data: blob:; font-src data: blob:; media-src data: blob:; connect-src \'none\'; frame-src \'none\'; object-src \'none\'; base-uri \'none\'; form-action \'none\'">',
     `<title>${title}</title>`,
     `<style id="pialo-viz-shell">${shellCss}</style>`,
+    `<style type="text/tailwindcss">${TAILWIND_CSS}</style>`,
+    tailwind === '' ? '' : `<script data-pialo-tailwind>${tailwind}</script>`,
     `<script data-pialo-bridge="${BRIDGE_MARKER}">${bridge}</script>`,
     shellRuntime === '' ? '' : `<script type="module">${shellRuntime}</script>`,
     '</head>',

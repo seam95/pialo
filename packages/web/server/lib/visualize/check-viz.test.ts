@@ -36,6 +36,13 @@ afterEach(() => {
 });
 
 describe('check-viz --check', () => {
+  test('the same check passes when the model runs it with node', () => {
+    const result = spawnSync('node', [script, '--check', write('node-ok.html', fragment)], { encoding: 'utf8' });
+
+    expect(result.error).toBeUndefined();
+    expect(result.status).toBe(0);
+  });
+
   test('a body-only fragment passes', () => {
     const result = run('--check', write('ok.html', fragment));
     expect(result.stderr).toBe('');
@@ -102,6 +109,9 @@ describe('check-viz --export', () => {
     expect(html).toContain('Latency');
     expect(html).toContain('const samples = [1, 2, 3];');
     expect(html).toContain('src="data:image/png;base64,');
+    expect(html).toContain('type="text/tailwindcss"');
+    expect(html).toContain('--color-foreground:var(--foreground)');
+    expect(html).toContain('data-pialo-tailwind');
   });
 
   test('an invalid fragment is not exported', () => {

@@ -535,6 +535,7 @@ Pi 在用户提交时创建 steer 和 follow-up 的消息对象，两者要等�
   settings file, would let the two disagree during a partial write. Global
   switches store disabled ids; project switches store a boolean override or
   remove the key to inherit.
+- **Prompt options are filtered again, not trusted.** `before_agent_start` carries the skills the resource loader resolved, and that loader keeps its list until the session reloads; saving a plugin switch does not reload it, so a skill the admission gate has just refused can still sit in `event.systemPromptOptions.skills`. `skill_search`, the distinctive-term hints and the carryover plugin merge those prompt skills into their catalog, so both extensions take an `admit` predicate (`filterAdmittedSkills` with the same trust runtime) and run it over the prompt list before merging. Without it the leak appears only after a settings change, never at session start, which is the shape that made it easy to miss.
 - **Why the managed list uses the package resolver.** `loadSkills` keeps only
   the winning entry for a name, but Settings must show same-name entries that
   were shadowed and package or `.agents` skills that the loader omits. The

@@ -23,7 +23,7 @@ A visualization is one HTML fragment file plus one reference block in the reply.
 
 7. **Check the file:**
    ```bash
-   bun <skill-dir>/scripts/check-viz.mjs --check <session-dir>/latency.html
+   node <skill-dir>/scripts/check-viz.mjs --check <session-dir>/latency.html
    ```
    Fix every error and run it again. It catches a document wrapper, the size limit, unparsable scripts, `fetch` and symlinks. It does not judge the design; check that yourself against step 8.
 
@@ -51,7 +51,7 @@ A visualization is one HTML fragment file plus one reference block in the reply.
 ## Export
 
 ```bash
-bun <skill-dir>/scripts/check-viz.mjs --export <session-dir>/latency.html <session-dir>/latency.standalone.html
+node <skill-dir>/scripts/check-viz.mjs --export <session-dir>/latency.html <session-dir>/latency.standalone.html
 ```
 
-The exported file is a standalone document with the shell inlined, for a user who wants to keep the view outside Pialo. Offer it only when asked.
+The exported file is a standalone document with the shell stylesheet, the Tailwind runtime, the shell runtime and the host bridge inlined, for a user who wants to keep the view outside Pialo. Offer it only when asked.
