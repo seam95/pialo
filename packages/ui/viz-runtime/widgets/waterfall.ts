@@ -27,6 +27,7 @@ const HOST_STYLE = `
 [data-viz-row]{display:grid;grid-template-columns:minmax(8rem,28%) 1fr 5.5rem;align-items:center;gap:8px;width:100%;padding:3px 4px;border:0;border-bottom:1px solid var(--border);background:transparent;color:inherit;font:inherit;text-align:start;cursor:pointer}
 [data-viz-row]:hover{background:var(--interactive-hover,var(--muted))}
 [data-viz-row][aria-pressed="true"]{background:var(--interactive-selection,var(--muted))}
+[data-viz-row][hidden]{display:none}
 [data-viz-row][data-critical="true"] .name{color:var(--status-warning-text,var(--foreground));font-weight:600}
 [data-viz-row] .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 [data-viz-row] .track{position:relative;height:12px;border-radius:3px;background:var(--muted)}
