@@ -20,8 +20,10 @@ let distPath = '';
 let deployedDistPath = '';
 let apiOnlyServer: http.Server;
 let deployedServer: http.Server;
+let staleServer: http.Server;
 let apiOnlyBase = '';
 let deployedBase = '';
+let staleBase = '';
 
 const writeAssets = async (assetsRoot: string, marker: string): Promise<void> => {
   const directory = path.join(assetsRoot, 'viz-assets', VIZ_ASSETS_VERSION);
@@ -58,11 +60,21 @@ beforeAll(async () => {
   const deployed = await listen(deployedApp);
   deployedServer = deployed.server;
   deployedBase = deployed.base;
+
+  // A packaged desktop layout that predates the viz assets, as `electron:dev` leaves it.
+  const staleDistPath = path.join(root, 'resources-web-dist-stale');
+  await fs.promises.mkdir(staleDistPath, { recursive: true });
+  const staleApp = express();
+  registerVizAssetsRoutes(staleApp, { fs, path, env: { PIALO_DIST_DIR: staleDistPath }, distPath });
+  const stale = await listen(staleApp);
+  staleServer = stale.server;
+  staleBase = stale.base;
 });
 
 afterAll(async () => {
   await new Promise<void>((resolveClose) => apiOnlyServer.close(() => resolveClose()));
   await new Promise<void>((resolveClose) => deployedServer.close(() => resolveClose()));
+  await new Promise<void>((resolveClose) => staleServer.close(() => resolveClose()));
   await fs.promises.rm(root, { recursive: true, force: true });
 });
 
@@ -97,6 +109,13 @@ describe('viz asset routes', () => {
 
     expect(response.status).toBe(200);
     expect(await response.text()).toContain('deployed-dist');
+  });
+
+  it('falls back to the package dist when the deployed directory has no viz assets', async () => {
+    const response = await fetch(assetUrl(staleBase, 'shell-runtime.js'));
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(`${shellRuntime}// package-dist\n`);
   });
 
   it('rejects path traversal and unknown assets', async () => {

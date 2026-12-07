@@ -7,6 +7,8 @@
 #   1. build:web-assets    -> done by pialoCore (packages/web build)
 #   3. bundle:main         -> bun ./scripts/bundle-main.mjs
 #   4. rebuild:native      -> node-pty rebuilt against the Electron headers
+#   4b. extraResources     -> web-dist, built-in-skills and icons under
+#                             $out/share/pialo/resources
 #   5. electron-builder    -> replaced by a plain Electron tree at
 #                             $out/share/pialo (resources/app instead
 #                             of app.asar); the renamed executable is what
@@ -208,6 +210,7 @@ stdenv.mkDerivation {
 
     # extraResources (same set as the electron-builder config).
     cp -a ./app/packages/web/dist "$resources/web-dist"
+    cp -a ./app/packages/web/build/server/built-in-skills "$resources/built-in-skills"
     mkdir -p "$resources/icons"
     cp -a "${self}/packages/electron/resources/icons/icon.png" \
       "${self}/packages/electron/resources/icons/app-icon.png" \

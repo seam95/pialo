@@ -215,6 +215,7 @@ async function main() {
   if (useBundledUi) {
     await runProcess('bun', ['run', '--cwd', 'packages/electron', 'build:web-assets']);
   } else {
+    await runProcess('bun', ['run', '--cwd', 'packages/web', 'build:viz-assets']);
     hmrApiPort = String(await findAvailablePort(preferredHmrApiPort));
     hmrUiPort = String(await findAvailablePort(preferredHmrUiPort));
   }

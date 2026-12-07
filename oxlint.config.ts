@@ -128,6 +128,12 @@ export default defineConfig({
       }
     },
     {
+      files: ["packages/web/server/built-in-skills/**/*.mjs", "packages/web/server/built-in-skills/**/*.js"],
+      rules: {
+        "pialo/built-in-skill-scripts": "error"
+      }
+    },
+    {
       files: ["packages/web/server/**/*.ts", "packages/web/server/**/*.js", "packages/web/server/**/*.mjs", "packages/electron/**/*.mjs"],
       excludeFiles: ["packages/web/server/**/*.test.*", "packages/electron/**/*.test.*"],
       rules: {

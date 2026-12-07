@@ -17,6 +17,7 @@ import { originCheckAwaitedRule } from "./rules/origin-check-awaited.ts";
 import { noVirtualizerReturnFromHooksRule } from "./rules/no-virtualizer-return-from-hooks.ts";
 import { piClientBoundariesRule } from "./rules/pi-client-boundaries.ts";
 import { contractsBoundariesRule } from "./rules/contracts-boundaries.ts";
+import { builtInSkillScriptsRule } from "./rules/built-in-skill-scripts.ts";
 import { serverJsSpecifiersRule } from "./rules/server-js-specifiers.ts";
 import { singlePiSettingsFactoryRule } from "./rules/single-pi-settings-factory.ts";
 
@@ -45,6 +46,7 @@ const pialoPlugin = eslintCompatPlugin({
     "no-virtualizer-return-from-hooks": noVirtualizerReturnFromHooksRule,
     "pi-client-boundaries": piClientBoundariesRule,
     "contracts-boundaries": contractsBoundariesRule,
+    "built-in-skill-scripts": builtInSkillScriptsRule,
     "server-js-specifiers": serverJsSpecifiersRule,
     "single-pi-settings-factory": singlePiSettingsFactoryRule,
   },

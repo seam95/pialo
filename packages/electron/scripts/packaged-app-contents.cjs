@@ -75,6 +75,9 @@ const RIPGREP_PLATFORM_PACKAGE = /(?:^|\/)node_modules\/@vscode\/ripgrep-[^/]+\/
 
 const BUILT_IN_SKILL_FILES = [
   'visualize/SKILL.md',
+  'visualize/mockups.md',
+  'visualize/maps.md',
+  'visualize/technical-illustrations.md',
   'visualize/scripts/check-viz.mjs',
 ];
 

@@ -1,3 +1,5 @@
+import { existsSync as defaultExistsSync } from 'node:fs';
+
 import { VIZ_ASSETS_VERSION } from '@pialo/contracts';
 
 import { webPackagePaths } from '../web-package-paths.js';
@@ -18,11 +20,22 @@ export interface VizAssetsDirectoryInput {
   env: NodeJS.ProcessEnv;
   path: Pick<typeof import('node:path'), 'join' | 'resolve'>;
   distPath: string;
+  exists?: (candidate: string) => boolean;
 }
 
-export const resolveVizAssetsDirectory = ({ env, path, distPath }: VizAssetsDirectoryInput): string => {
+export const resolveVizAssetsDirectory = ({
+  env,
+  path,
+  distPath,
+  exists = (candidate) => defaultExistsSync(candidate),
+}: VizAssetsDirectoryInput): string => {
   const configured = env.PIALO_DIST_DIR?.trim() ?? '';
-  return path.join(configured ? path.resolve(configured) : distPath, 'viz-assets');
+  const candidates = [
+    ...(configured ? [path.join(path.resolve(configured), 'viz-assets')] : []),
+    path.join(distPath, 'viz-assets'),
+  ];
+  const found = candidates.find((candidate) => exists(path.join(candidate, VIZ_ASSETS_VERSION)));
+  return found ?? candidates.at(0) ?? path.join(distPath, 'viz-assets');
 };
 
 const isVersionNumber = (value: string | undefined): boolean => (
@@ -42,6 +55,7 @@ export const registerVizAssetsRoutes = (app: Application, dependencies: VizAsset
     env: dependencies.env,
     path: dependencies.path,
     distPath: dependencies.distPath ?? webPackagePaths.dist,
+    exists: (candidate) => dependencies.fs.existsSync(candidate),
   });
 
   const serveAsset: RequestHandler<unknown, { 0: string; 1: string }> = (req, res) => {

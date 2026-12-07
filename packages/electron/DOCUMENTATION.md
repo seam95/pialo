@@ -103,6 +103,12 @@ Electron owns native windows, privileged IPC, desktop host credentials, SSH and 
 - The idle trim never exposes a global `gc`. It absorbs undelivered GC records before deciding, and remembers the slack a trim could not return so it does not repeat against memory V8 keeps.
 - Unpackaged Dock branch badges take precedence over unread counts so worktree copies remain distinguishable. The window's development tape ignores pointer input and is reapplied on document readiness because inserted CSS lasts only until reload.
 
+### Why the desktop server environment lives in its own module
+
+`main.mjs` is the Electron entry and already past the repository's file-size ratchet, while the environment the in-process server receives is a pure mapping from launch options to variables. Keeping it in `desktop-server-env.mjs` makes that mapping testable without booting Electron: the packaged-only `PIALO_BUILTIN_SKILLS_DIR` and the dev-mode default are asserted by unit tests instead of by reading `main.mjs`. The alternative, leaving the mapping inline and testing through a packaged run, needs a full build for every change to one variable.
+
+In development the variable stays unset on purpose. The server then resolves the built-in skills from the checkout (`packages/web/server/built-in-skills`), so edits show up without rebuilding, while a packaged app points at `Resources/built-in-skills` copied there by `extraResources`.
+
 ## Decisions
 
 ### Why asynchronous discovery and not synchronous subprocess scans
