@@ -121,6 +121,16 @@ test('a push for an unobserved session or another runtime is ignored', async () 
   expect(entryOf()?.records['entry-1:0']?.revision).toBe(1);
 });
 
+test('a push reaches a session observed before the runtime key settled', async () => {
+  const store = useVisualizationStateStore.getState();
+  store.observe(sessionId, '');
+  reads[0]?.deferred.resolve([record(1)]);
+  await settle();
+
+  for (const listener of pushListeners) listener(record(2));
+  expect(useVisualizationStateStore.getState().recordOf(sessionId, 'entry-1', 0, '')?.revision).toBe(2);
+});
+
 test('both runtimes keep their own records for the same session', async () => {
   const store = useVisualizationStateStore.getState();
   store.observe(sessionId, runtime);

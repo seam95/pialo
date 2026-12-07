@@ -122,23 +122,31 @@ export const useVisualizationStateStore = create<VisualizationStateStoreState>()
     load,
 
     applyPush: (record, runtimeKey = getRuntimeKey()) => {
+      const currentRuntime = getRuntimeKey();
       const key = sessionKey(runtimeKey, record.sessionId);
-      const entry = get().entries[key];
-      if (entry === undefined) return;
+      const suffix = `${SEPARATOR}${record.sessionId}`;
+      const keys = get().entries[key] !== undefined || runtimeKey !== currentRuntime
+        ? [key]
+        : Object.keys(get().entries).filter((candidate) => candidate.endsWith(suffix));
       const itemKey = recordKey(record.entryId, record.refIndex);
-      const current = entry.records[itemKey];
-      if (current !== undefined && current.revision >= record.revision) return;
-      set((state) => ({
-        entries: {
-          ...state.entries,
-          [key]: {
+      set((state) => {
+        const entries = { ...state.entries };
+        let changed = false;
+        for (const entryKey of keys) {
+          const entry = entries[entryKey];
+          if (entry === undefined) continue;
+          const existing = entry.records[itemKey];
+          if (existing !== undefined && existing.revision >= record.revision) continue;
+          entries[entryKey] = {
             ...entry,
             status: 'ready',
             loaded: true,
             records: { ...entry.records, [itemKey]: record },
-          },
-        },
-      }));
+          };
+          changed = true;
+        }
+        return changed ? { entries } : { entries: state.entries };
+      });
     },
 
     recordOf: (sessionId, entryId, refIndex, runtimeKey = getRuntimeKey()) => (
