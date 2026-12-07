@@ -42,6 +42,7 @@ export interface DispatchDelivery {
 export interface DispatchHeld {
   since: number;
   bodies: string[];
+  interjections: string[];
   lastLeafId: string;
 }
 
@@ -98,6 +99,7 @@ export interface ChildSettledInput {
   name?: string | undefined;
   worktreeBranch?: string | undefined;
   waitsOnUser: boolean;
+  userInterjections?: string[] | undefined;
   contextUsage?: SubsessionContextUsage | undefined;
   body: string;
   leafId: string;
@@ -203,6 +205,7 @@ const entrySchema = z.object({
   held: z.object({
     since: z.number(),
     bodies: z.array(z.string()).max(64),
+    interjections: z.array(z.string().max(512)).max(64).default([]),
     lastLeafId: z.string().max(256),
   }).optional(),
   watchingBackground: z.boolean().optional(),
@@ -531,6 +534,7 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
       ending: 'finished',
       turnOrigin: 'agent',
       bodies: held.bodies,
+      interjections: held.interjections,
       runningWork: options.runningWork,
       backgroundEnded: options.backgroundEnded,
     });
@@ -721,9 +725,10 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
         }
         const hasWork = probeFailed || (probe !== null && probe.running.length > 0);
         if (hasWork) {
-          const held = entry.held ?? { since: now(), bodies: [], lastLeafId: input.leafId };
+          const held = entry.held ?? { since: now(), bodies: [], interjections: [], lastLeafId: input.leafId };
           if (held.bodies.length === 0) held.since = now();
           held.bodies.push(input.body);
+          held.interjections.push(...(input.userInterjections ?? []));
           held.lastLeafId = input.leafId;
           entry.held = held;
           entry.watchingBackground = false;
@@ -732,6 +737,7 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
           return;
         }
         if (entry.held) {
+          entry.held.bodies.push(input.body);
           await flushHeld(entry, { runningWork: probe?.running });
           return;
         }
@@ -748,6 +754,7 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
         ending: input.ending,
         turnOrigin: input.turnOrigin,
         bodies: [input.body],
+        interjections: input.userInterjections,
       });
       await enqueueDelivery(entry, {
         deliveryId: randomUUID(),

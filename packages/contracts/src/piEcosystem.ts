@@ -680,6 +680,7 @@ export interface SubsessionQueuedNote {
   name?: string;
   worktreeBranch?: string;
   waitsOnUser?: boolean;
+  userInterjected?: boolean;
   contextUsage?: SubsessionContextUsage;
 }
 

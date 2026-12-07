@@ -54,6 +54,7 @@ import { isString } from '../shared/object-guards.js';
 import { parentBranchHasDeliveryId } from './own-work-probe.js';
 import { createSessionInterventions } from './session-interventions.js';
 import { attachSessionWaitsHost, transcriptPageInput } from './session-waits-host.js';
+import type { OperatorChildMetadataPort } from './subsession-takeover.js';
 import { createSessionWaitsExtension } from './extensions/waits.js';
 import { createSessionWakeBudget } from './session-wake-budget.js';
 import { createBackgroundCommandsRuntime, type BackgroundCommandsDependencies } from './background-commands.js';
@@ -227,6 +228,16 @@ export function createPiHost(options: PiHostOptions): PiHost {
   const hostInstanceId = randomUUID();
   const log = hostLogger(options.log);
   const metadataStore = options.sessionMetadataStore ?? null;
+  const operatorChildMetadata: OperatorChildMetadataPort | null = metadataStore === null ? null : {
+    mirrorOperatorChild: async (childSessionId, parentSessionId, directory) => {
+      await metadataStore.setSessionMetadata(childSessionId, { pialo: { kind: 'operator-child', parentID: parentSessionId } }, { directory });
+    },
+    clearOperatorChild: async (sessionId, directory) => {
+      const stored = await metadataStore.setSessionMetadata(sessionId, { pialo: { kind: null, parentID: null } }, { directory });
+      // SAFETY: the metadata store returns the JSON-backed metadata record it persisted.
+      return stored.metadata as Record<string, WireJson>;
+    },
+  };
   const readSessionMetadata = metadataStore === null
     ? undefined
     : async (sessionId: string): Promise<Record<string, WireJson>> => {
@@ -437,6 +448,8 @@ export function createPiHost(options: PiHostOptions): PiHost {
     },
     ...subsessionPublishDependencies((channel, data) => ws?.pushChannel(channel, data)),
     publishLineageChanged: (payload) => ws?.pushChannel(WS_CHANNELS.sessionLineageChanged, payload),
+    publishMetadataChanged: (sessionId, directory, metadata) => ws?.pushChannel(WS_CHANNELS.sessionMetadataChanged, { sessionId, directory, metadata }),
+    metadata: operatorChildMetadata,
     sendCompletion: (sessionId, content, details) => sessionManager.sendHostMessage(sessionId, {
       customType: 'subagent-completion', content, display: false, details, wakeIfIdle: true,
     }),
@@ -715,45 +728,32 @@ export function createPiHost(options: PiHostOptions): PiHost {
   const importRoutes = createImportRoutes({
     agentDir: getAgentDir(),
     trust,
-    skills: catalog.skills,
-    sources: catalog.sources,
-    mcp: mcpConfig,
-    refreshCatalog,
-    publishCatalogChanged,
+    skills: catalog.skills, sources: catalog.sources, mcp: mcpConfig,
+    refreshCatalog, publishCatalogChanged,
   });
 
   const ecosystem: EcosystemWiring = createEcosystemWiring({
     sessionManager,
     webUiRuntime,
     mcpRoutes: createMcpRoutes({
-      config: mcpConfig,
-      host: mcpHost,
-      reloadDirectory: reloadRelatedDirectories,
-      refreshCatalog,
-      publishCatalogChanged,
-      publishStatus: publishMcpStatusFor,
+      config: mcpConfig, host: mcpHost, refreshCatalog, publishCatalogChanged,
+      reloadDirectory: reloadRelatedDirectories, publishStatus: publishMcpStatusFor,
     }),
     resourcesRoutes: createResourcesRoutes({ subagents, subsessions, background }),
     sessionWaitsRoutes: sessionWaits.routes,
     subsessionsRoutes: createSubsessionsRoutes({
       ...subsessionRouteDependencies(subsessions, (id) => sessionWaits.runtime.onWakeResumed(id)),
-      startProposal: async (input) => subsessions.startProposal(input),
+      startProposal: (input) => subsessions.startProposal(input),
       dismissProposal: async (input) => { await subsessions.dismissProposal(input); },
     }),
     deletionRoutes: createSessionDeletionRoutesFor({
-      dataDir: options.dataDir,
-      lifecycle,
-      sessionManager,
+      dataDir: options.dataDir, lifecycle, sessionManager,
       detachSubsession: (input) => subsessions.detachSubsession(input),
       notifyParentDeleted: (input) => subsessions.notifyParentDeleted(input),
     }),
     todosRoutes: todos.routes,
     governanceRoutes: createGovernanceRoutes({
-      trust,
-      packages,
-      catalog,
-      tree: sessionTree,
-      agentDir: getAgentDir(),
+      trust, packages, catalog, tree: sessionTree, agentDir: getAgentDir(),
       reloadDirectory: reloadRelatedDirectories,
       refreshCatalog,
       publishCatalogChanged,

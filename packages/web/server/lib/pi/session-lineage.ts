@@ -26,12 +26,14 @@ const lineageSchema = z.object({
   name: z.string().optional(),
   sharedCheckout: z.boolean().optional(),
   startedBy: startedBySchema.optional(),
+  ownership: z.enum(['managed', 'collaborative']).optional(),
+  depth: z.number().int().min(1).max(8).optional(),
 });
 
 const detachedSchema = z.object({
   version: z.literal(1),
   kind: z.literal('detached'),
-  reason: z.enum(['user_fork', 'parent_deleted', 'parent_archived']),
+  reason: z.enum(['user_fork', 'parent_deleted', 'parent_archived', 'user_takeover']),
   parentSessionId: z.string().regex(SAFE_ID).optional(),
 });
 
@@ -61,6 +63,8 @@ function lineageRecordOf(entry: LineageEntry): SessionLineageRecord | null {
   if (parsed.data.name !== undefined) lineage.name = parsed.data.name;
   if (parsed.data.sharedCheckout !== undefined) lineage.sharedCheckout = parsed.data.sharedCheckout;
   if (parsed.data.startedBy !== undefined) lineage.startedBy = parsed.data.startedBy;
+  if (parsed.data.ownership !== undefined) lineage.ownership = parsed.data.ownership;
+  if (parsed.data.depth !== undefined) lineage.depth = parsed.data.depth;
   return { kind: 'subsession', lineage };
 }
 
@@ -93,6 +97,8 @@ interface LineagePayload {
   name?: string;
   sharedCheckout?: boolean;
   startedBy?: 'user_asked' | 'offer' | 'own_initiative' | 'hand_off' | 'promoted';
+  ownership?: 'managed' | 'collaborative';
+  depth?: number;
 }
 
 export function appendSessionLineage(manager: Pick<SessionManager, 'appendCustomEntry' | 'getEntries'>, lineage: SessionLineage): void {
@@ -108,11 +114,13 @@ export function appendSessionLineage(manager: Pick<SessionManager, 'appendCustom
   if (lineage.name !== undefined) payload.name = lineage.name;
   if (lineage.sharedCheckout !== undefined) payload.sharedCheckout = lineage.sharedCheckout;
   if (lineage.startedBy !== undefined) payload.startedBy = lineage.startedBy;
+  if (lineage.ownership !== undefined) payload.ownership = lineage.ownership;
+  if (lineage.depth !== undefined) payload.depth = lineage.depth;
   manager.appendCustomEntry(SESSION_LINEAGE_ENTRY_TYPE, payload);
 }
 
 export interface DetachedLineageInput {
-  reason: 'user_fork' | 'parent_deleted' | 'parent_archived';
+  reason: 'user_fork' | 'parent_deleted' | 'parent_archived' | 'user_takeover';
   parentSessionId?: string | undefined;
 }
 

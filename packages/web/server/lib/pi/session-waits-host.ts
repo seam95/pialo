@@ -155,12 +155,12 @@ export interface PiSessionWaitsAttachDependencies {
 }
 
 export function attachSessionWaitsHost(dependencies: PiSessionWaitsAttachDependencies): SessionWaitsHost {
-  const sessionManager = dependencies.sessionManager();
   const host = createSessionWaitsHost({
     dataDir: dependencies.dataDir,
     budget: dependencies.budget,
-    ensureAttached: (sessionId, directory) => sessionManager.ensureAttached(sessionId, directory),
+    ensureAttached: (sessionId, directory) => dependencies.sessionManager().ensureAttached(sessionId, directory),
     sendHostMessage: async (sessionId, content, options) => {
+      const manager = dependencies.sessionManager();
       const message: Parameters<import('./session-manager.js').PiSessionManager['sendHostMessage']>[1] = {
         customType: options.customType,
         content,
@@ -169,15 +169,15 @@ export function attachSessionWaitsHost(dependencies: PiSessionWaitsAttachDepende
       if (options.details !== undefined) message.details = options.details;
       if (options.deliverAs !== undefined) message.deliverAs = options.deliverAs;
       if (options.wakeIfIdle === true) message.wakeIfIdle = true;
-      await sessionManager.sendHostMessage(sessionId, message);
+      await manager.sendHostMessage(sessionId, message);
     },
-    getSessionEntry: (sessionId) => sessionManager.sessionEntry(sessionId),
-    listSessions: async () => (await sessionManager.list({})).sessions,
+    getSessionEntry: (sessionId) => dependencies.sessionManager().sessionEntry(sessionId),
+    listSessions: async () => (await dependencies.sessionManager().list({})).sessions,
     // SAFETY: Pi's transcript page reader returns the wire message list the bridge renders verbatim.
-    readMessages: (input) => sessionManager.readTranscriptPage(transcriptPageInput(input)) as never,
+    readMessages: (input) => dependencies.sessionManager().readTranscriptPage(transcriptPageInput(input)) as never,
     isSessionRemoved: dependencies.isSessionRemoved,
-    isArchived: async (sessionId) => (await sessionManager.list({})).sessions.some((session) => session.sessionId === sessionId && session.archivedAt !== undefined),
-    isBusy: (sessionId) => sessionManager.sessionEntry(sessionId)?.session.isStreaming === true,
+    isArchived: async (sessionId) => (await dependencies.sessionManager().list({})).sessions.some((session) => session.sessionId === sessionId && session.archivedAt !== undefined),
+    isBusy: (sessionId) => dependencies.sessionManager().sessionEntry(sessionId)?.session.isStreaming === true,
     isEnabled: dependencies.isEnabled,
     publish: dependencies.publish,
   });

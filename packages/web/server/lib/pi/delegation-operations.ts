@@ -45,6 +45,7 @@ const operationSchema = z.object({
   name: z.string().optional(),
   proposalId: z.string().optional(),
   startedBy: startedBySchema.optional(),
+  ownership: z.enum(['managed', 'collaborative']).optional(),
   wakeWhenDone: z.boolean().optional(),
   firstSettledAt: z.number().optional(),
   firstStatus: z.enum(['completed', 'failed', 'aborted']).optional(),
@@ -75,6 +76,7 @@ export interface CreateSubsessionInput {
   useWorktree?: boolean | undefined;
   forkAt?: 'tool-call' | 'branch-tip' | undefined;
   startedBy?: SubsessionStartedBy | undefined;
+  ownership?: 'managed' | 'collaborative' | undefined;
 }
 
 export interface CreateOfferShellInput {
@@ -115,6 +117,7 @@ export interface DelegationOperationsDependencies {
   findSession: (sessionId: string, directory: string) => Promise<SessionSummary | null>;
   appendLineage?: (sessionId: string, lineage: SessionLineage) => void;
   isSubsession: (parentSessionId: string) => boolean;
+  parentLineageOf?: ((parentSessionId: string) => SessionLineage | null) | undefined;
   prompt: (sessionId: string, text: string) => Promise<{ accepted: true }>;
   worktree?: SubagentWorktreePort | undefined;
   isLinkedWorktree?: ((directory: string) => Promise<boolean>) | undefined;
@@ -278,6 +281,10 @@ export function createDelegationOperations(dependencies: DelegationOperationsDep
     if (operation.name !== undefined) lineage.name = operation.name;
     if (operation.sharedCheckout === true) lineage.sharedCheckout = true;
     if (operation.startedBy !== undefined) lineage.startedBy = operation.startedBy;
+    const parentLineage = dependencies.parentLineageOf?.(operation.parentSessionId) ?? null;
+    const ownership = operation.ownership ?? parentLineage?.ownership;
+    if (ownership !== undefined) lineage.ownership = ownership;
+    lineage.depth = (parentLineage?.depth ?? 0) + 1;
     let summary = await dependencies.findSession(operation.childSessionId, operation.directory);
     if (!summary) {
       const createInput: Parameters<DelegationOperationsDependencies['createSession']>[0] = {
@@ -298,7 +305,7 @@ export function createDelegationOperations(dependencies: DelegationOperationsDep
   };
 
   const createSubsession = async (input: CreateSubsessionInput): Promise<SessionSummary> => {
-    if (dependencies.isSubsession(input.parentSessionId)) {
+    if (input.ownership !== 'managed' && dependencies.isSubsession(input.parentSessionId)) {
       throw new PiHostError('INVALID_PARAMS', 'A subsession cannot create another visible subsession');
     }
     const key = keyOf(input.parentSessionId, input.toolCallId);
@@ -374,6 +381,7 @@ export function createDelegationOperations(dependencies: DelegationOperationsDep
           };
           if (input.background !== undefined) operation.background = input.background;
           if (name !== undefined) operation.name = name;
+          if (input.ownership !== undefined) operation.ownership = input.ownership;
           if (input.useWorktree === false) operation.sharedCheckout = true;
           if (worktreeBranch !== undefined) {
             operation.worktreeBranch = worktreeBranch;

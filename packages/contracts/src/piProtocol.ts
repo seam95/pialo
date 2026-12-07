@@ -221,6 +221,8 @@ export interface SessionLineage {
   name?: string;
   sharedCheckout?: boolean;
   startedBy?: "user_asked" | "offer" | "own_initiative" | "hand_off" | "promoted";
+  ownership?: "managed" | "collaborative";
+  depth?: number;
 }
 
 export interface SessionLineageChangedPush {

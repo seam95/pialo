@@ -67,6 +67,7 @@ const startSessionParameters = {
     context: { type: 'string', enum: ['fresh', 'fork'], description: 'Inherits this conversation when set to fork.' },
     name: { type: 'string', description: 'Optional short lowercase name ([a-z0-9-], <=24 chars), e.g. "cli-cleanup".' },
     use_worktree: { type: 'boolean', description: 'Runs the session in its own git worktree.' },
+    own_work: { type: 'boolean', description: 'Runs it as a managed subsession you supervise directly (never asks the user questions); nested work only, not from a top-level session.' },
     wake_when_done: { type: 'boolean', description: 'Wakes this session once after the first task settles. Defaults to true.' },
     model: { type: 'string', description: 'Written as provider/modelId. Defaults to this session model.' },
     thinking: { type: 'string', enum: ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'], description: 'Defaults to this session level.' },
@@ -111,6 +112,7 @@ export interface StartSessionInput {
   name?: string | undefined;
   config: SubsessionModelConfig;
   useWorktree?: boolean | undefined;
+  ownWork?: boolean | undefined;
   wakeWhenDone?: boolean | undefined;
   startedBy?: 'user_asked' | 'offer' | 'own_initiative' | 'hand_off' | 'promoted' | undefined;
 }
@@ -193,13 +195,14 @@ export interface RawStartSessionArgs {
   context?: string | undefined;
   name?: string | undefined;
   use_worktree?: boolean | undefined;
+  own_work?: boolean | undefined;
   wake_when_done?: boolean | undefined;
   model?: string | undefined;
   thinking?: string | undefined;
 }
 
 type ValidatedStartSession =
-  | { kind: 'session'; title: string; prompt: string; background?: string; context?: 'fresh' | 'fork'; name?: string; useWorktree?: boolean; wakeWhenDone?: boolean }
+  | { kind: 'session'; title: string; prompt: string; background?: string; context?: 'fresh' | 'fork'; name?: string; useWorktree?: boolean; ownWork?: boolean; wakeWhenDone?: boolean }
   | { kind: 'offer'; title: string }
   | { kind: 'offer-brief'; proposalId: string; prompt: string; background?: string; context?: 'fresh' | 'fork' }
   | { kind: 'proposal'; title: string; prompt: string; background?: string; context?: 'fresh' | 'fork'; useWorktree?: boolean }
@@ -309,6 +312,12 @@ export function validateStartSessionArgs(raw: RawStartSessionArgs): StartSession
   if (context === 'fork' && raw.use_worktree !== undefined) {
     return { ok: false, error: 'use_worktree cannot be combined with context fork' };
   }
+  if (raw.own_work !== undefined && !isBoolean(raw.own_work)) {
+    return { ok: false, error: 'own_work must be a boolean' };
+  }
+  if (context === 'fork' && raw.own_work === true) {
+    return { ok: false, error: 'A managed subsession always starts fresh; context fork is not available for own_work' };
+  }
   if (context === 'fork' && raw.background !== undefined) {
     return { ok: false, error: 'A fork inherits the conversation and does not take background' };
   }
@@ -319,6 +328,7 @@ export function validateStartSessionArgs(raw: RawStartSessionArgs): StartSession
   if (context !== undefined) value.context = context;
   if (isString(raw.name) && raw.name.trim().length > 0) value.name = raw.name.trim();
   if (raw.use_worktree !== undefined) value.useWorktree = raw.use_worktree;
+  if (raw.own_work === true) value.ownWork = true;
   if (raw.wake_when_done !== undefined) value.wakeWhenDone = raw.wake_when_done;
   if (context !== 'fork') {
     const background = textOf(raw.background);
@@ -500,12 +510,13 @@ export function registerSubsessionTools(
       if (value.kind === 'session') {
         const autoWakeTurn = dependencies.isAutoWakeTurn?.() === true;
         const agentOriginTurn = dependencies.isAgentOriginTurn?.() === true;
+        const nestedManagedWork = value.ownWork === true;
         let startedFromAutoWake = false;
         if (!userDriven || autoWakeTurn) {
-          if (agentOriginTurn) {
+          if (agentOriginTurn && !nestedManagedWork) {
             return fail('On an automated wake turn, propose the work with initiation "own_initiative" instead.');
           }
-          const wakeCheck = dependencies.canStartInWakeTurn?.();
+          const wakeCheck = nestedManagedWork ? { ok: true as const } : dependencies.canStartInWakeTurn?.();
           if (wakeCheck?.ok !== true) {
             if (wakeCheck?.reason === 'start_cap') {
               return fail(`This wake chain already reached the automatic session start cap (${MAX_WAKE_TURN_STARTS}); propose further work with initiation "own_initiative" instead.`);
@@ -529,6 +540,7 @@ export function registerSubsessionTools(
             name: value.name,
             config,
             useWorktree: value.useWorktree,
+            ownWork: value.ownWork,
             wakeWhenDone: value.wakeWhenDone !== false,
             startedBy: 'user_asked',
           });

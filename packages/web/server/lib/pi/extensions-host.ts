@@ -46,12 +46,14 @@ export function createExtensionsHost(dependencies: ExtensionsHostDependencies): 
   ): InlineExtension[] => {
     const factories: InlineExtension[] = [
       { name: 'pialo-image-guard', factory: oversizedImageGuard, hidden: true },
-      {
+    ];
+    if (lineage?.ownership !== 'managed') {
+      factories.push({
         name: 'pialo-ask-user-question',
         factory: createAskUserQuestionExtension(dependencies.toolResponses),
         hidden: true,
-      },
-    ];
+      });
+    }
     factories.push(...(dependencies.additionalFactories?.(sessionId, directory) ?? []));
     if (delegation) {
       factories.push(createDelegationToolCeiling(delegation.toolCeiling, { activation: 'limit' }));

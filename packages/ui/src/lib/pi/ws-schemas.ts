@@ -294,6 +294,7 @@ const subsessionQueuedNoteSchema = z.object({
   name: z.string().optional(),
   worktreeBranch: z.string().optional(),
   waitsOnUser: z.boolean().optional(),
+  userInterjected: z.boolean().optional(),
   contextUsage: subsessionContextUsageSchema.optional(),
 })
 
@@ -907,6 +908,10 @@ export const METHOD_RESULT_SCHEMAS = {
   [WS_METHODS.subsessionStartProposal]: z.object({ session: sessionSummarySchema }),
   [WS_METHODS.subsessionDismissProposal]: z.object({ dismissed: z.literal(true) }),
   [WS_METHODS.subsessionListQueuedNotes]: subsessionQueuedNotesSnapshotSchema,
+  [WS_METHODS.subsessionTakeOver]: z.object({
+    sessionId: z.string(),
+    directory: z.string(),
+  }),
   [WS_METHODS.subsessionResumeWake]: z.object({
     resumed: z.literal(true),
     snapshot: subsessionQueuedNotesSnapshotSchema,

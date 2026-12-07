@@ -25,6 +25,7 @@ import { captureSessionForkSnapshot, writeSubsessionForkSnapshot } from './sessi
 import { createSubagentsRuntime, type SubagentsRuntime } from './subagents-host.js';
 import type { SessionSearchOptions, SessionSearchResult } from './subsession-handback.js';
 import { createSubsessionsRuntime, type SubsessionsRuntime } from './subsessions-host.js';
+import type { OperatorChildMetadataPortOption } from './subsession-takeover.js';
 import type { CreateSessionInput } from './session-manager.js';
 import {
   appendSessionLineage,
@@ -59,6 +60,8 @@ export interface DelegationWiringDependencies {
   ) => Promise<void>;
   parentBranchHasDelivery: (parentSessionId: string, deliveryId: string) => Promise<boolean>;
   ownWorkProbe?: ((childSessionId: string) => Promise<{ running: string[]; waitsOnAnswer: boolean } | null>) | undefined;
+  publishMetadataChanged?: ((sessionId: string, directory: string, metadata: Record<string, WireJson>) => void) | undefined;
+  metadata?: OperatorChildMetadataPortOption;
   isLeadSession?: ((sessionId: string) => boolean) | undefined;
   steerSession?: ((sessionId: string, text: string, turnOrigin: 'user' | 'agent') => Promise<void>) | undefined;
   abortSession?: ((sessionId: string) => Promise<void>) | undefined;
@@ -244,12 +247,24 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
       return entry ? { session: entry.session, runtime: entry.generation.runtime } : undefined;
     },
     isSubsession: isSubsessionOf,
+    parentLineageOf: (parentSessionId) => {
+      const entry = dependencies.sessionEntry(parentSessionId);
+      return entry ? lineageOfManager(entry.session.sessionManager) : null;
+    },
     isDeletionFrozen: dependencies.isDeletionFrozen,
     isSessionRemoved: dependencies.isSessionRemoved,
     listSessions: dependencies.listSessions,
     listLiveEntries: dependencies.listLiveEntries,
     loadDefinitions: (directory) => catalog.agents.load(directory),
-    createSubsession: (input) => withSessionTreeLock(dependencies.dataDir, input.parentSessionId, () => operations.createSubsession(input)),
+    createSubsession: async (input) => {
+      const summary = await withSessionTreeLock(dependencies.dataDir, input.parentSessionId, () => operations.createSubsession(input));
+      if (input.ownership === 'managed') {
+        await dependencies.metadata?.mirrorOperatorChild(summary.sessionId, input.parentSessionId, summary.directory).catch((error: Error) => {
+          console.warn(`[pi] operator-child metadata mirror failed for ${summary.sessionId}`, error);
+        });
+      }
+      return summary;
+    },
     getSubsessionNewTaskPrompt: dependencies.getSubsessionNewTaskPrompt,
     toolResponses: dependencies.toolResponses,
     promoteSubagent: (input) => subagents.promoteSubagent(input),
@@ -275,6 +290,8 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
     publishProposals: dependencies.publishProposals,
     publishQueuedNotes: dependencies.publishQueuedNotes,
     publishLineageChanged: dependencies.publishLineageChanged,
+    publishMetadataChanged: dependencies.publishMetadataChanged,
+    metadata: dependencies.metadata,
     readSessionMetadata: dependencies.readSessionMetadata,
     isSubsessionWaitsEnabled: dependencies.isSubsessionWaitsEnabled,
     budget: dependencies.sessionWakeBudget,

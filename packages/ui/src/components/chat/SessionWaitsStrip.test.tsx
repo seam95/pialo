@@ -142,7 +142,7 @@ describe('SessionWaitsStrip', () => {
     });
   };
 
-  const push = async (data: unknown): Promise<void> => {
+  const push = async (data: SessionWaitsSnapshot): Promise<void> => {
     await act(async () => {
       for (const listener of pushListeners) {
         // SAFETY: the strip reads only channel and data from the push envelope.
@@ -162,6 +162,7 @@ describe('SessionWaitsStrip', () => {
     expect(container.textContent).toContain(formatMessage(dictionary, 'chat.sessionWaits.count', { count: 2 }));
     const expand = container.querySelector<HTMLButtonElement>('button[aria-expanded="false"]');
     expect(expand).not.toBeNull();
+    // SAFETY: the expand button was found by its aria-expanded attribute above.
     await click(expand as HTMLButtonElement);
     expect(container.textContent).toContain('cooldown');
     expect(container.textContent).toContain('poll tests');
