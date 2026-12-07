@@ -93,6 +93,32 @@ describe('FollowUpConfirmDialog', () => {
     expect(empty.text()).not.toContain('surface-muted');
   });
 
+  test('shows how many bytes of reference data the follow-up carries', async () => {
+    const dialog = await renderDialog({ contextBytes: 128 });
+    expect(dialog.text()).toContain('128');
+  });
+
+  test('refuses reference data above 16 KiB before opening', async () => {
+    const capture: FollowUpCapture = { current: null };
+    const Probe = () => {
+      capture.current = useVisualizationFollowUp({ sessionId: 'ses-big', directory: '/project', readOnly: false, active: true });
+      return null;
+    };
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () => {
+      root.render(<I18nProvider><Probe /></I18nProvider>);
+    });
+    let accepted = true;
+    await act(async () => {
+      accepted = await (capture.current?.request({ prompt: 'Why?', context: { blob: 'x'.repeat(20 * 1024) } }) ?? Promise.resolve(true));
+    });
+    expect(accepted).toBe(false);
+    expect(capture.current?.draft).toBeNull();
+  });
+
   test('disables sending while the prompt is empty or a send is in flight', async () => {
     const empty = await renderDialog({ prompt: '   ' });
     expect(empty.buttons().filter((button) => button.disabled).length).toBeGreaterThan(0);

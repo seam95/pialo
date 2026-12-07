@@ -1,7 +1,11 @@
 import * as React from 'react';
 
+import { VISUALIZATION_FOLLOW_UP_MAX_CONTEXT_BYTES } from '@pialo/contracts';
+import { toast } from 'sonner';
+
 import type { JsonValue } from '@/lib/pi/model';
 import { piClient } from '@/lib/pi/client';
+import { useI18n } from '@/lib/i18n';
 
 export const FOLLOW_UP_COOLDOWN_MS = 3_000;
 export const FOLLOW_UP_MAX_PROMPT_LENGTH = 4_000;
@@ -16,6 +20,7 @@ export interface VisualizationFollowUpRequest {
 export interface VisualizationFollowUpDraft {
   prompt: string;
   title: string;
+  contextBytes: number;
 }
 
 export interface VisualizationFollowUpHandle {
@@ -30,6 +35,7 @@ export interface VisualizationFollowUpHandle {
 interface PendingDraft {
   prompt: string;
   title: string;
+  contextBytes: number;
   context?: JsonValue;
 }
 
@@ -87,6 +93,7 @@ export const useVisualizationFollowUp = ({
   readOnly,
   active,
 }: VisualizationFollowUpOptions): VisualizationFollowUpHandle => {
+  const { t } = useI18n();
   const [draft, setDraft] = React.useState<PendingDraft | null>(null);
   const [sending, setSending] = React.useState(false);
   const pendingRef = React.useRef<((sent: boolean) => void) | null>(null);
@@ -128,13 +135,24 @@ export const useVisualizationFollowUp = ({
     })) return Promise.resolve(false);
     const prompt = input.prompt.trim().slice(0, FOLLOW_UP_MAX_PROMPT_LENGTH);
     if (prompt === '') return Promise.resolve(false);
-    const next: PendingDraft = { prompt, title: (input.title ?? '').trim().slice(0, FOLLOW_UP_MAX_TITLE_LENGTH) };
+    const contextBytes = input.context === undefined
+      ? 0
+      : new TextEncoder().encode(JSON.stringify(input.context)).length;
+    if (contextBytes > VISUALIZATION_FOLLOW_UP_MAX_CONTEXT_BYTES) {
+      toast.error(t('chat.visualize.followUp.contextTooLarge'));
+      return Promise.resolve(false);
+    }
+    const next: PendingDraft = {
+      prompt,
+      title: (input.title ?? '').trim().slice(0, FOLLOW_UP_MAX_TITLE_LENGTH),
+      contextBytes,
+    };
     if (input.context !== undefined) next.context = input.context;
     return new Promise<boolean>((resolve) => {
       pendingRef.current = resolve;
       setDraft(next);
     });
-  }, [active, readOnly]);
+  }, [active, readOnly, t]);
 
   const editPrompt = React.useCallback((prompt: string) => {
     setDraft((current) => (current === null ? null : { ...current, prompt: prompt.slice(0, FOLLOW_UP_MAX_PROMPT_LENGTH) }));

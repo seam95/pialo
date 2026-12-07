@@ -17,6 +17,7 @@ export interface FollowUpConfirmDialogProps {
   open: boolean;
   title: string;
   prompt: string;
+  contextBytes?: number;
   sending: boolean;
   onPromptChange: (prompt: string) => void;
   onConfirm: () => void;
@@ -27,6 +28,7 @@ export const FollowUpConfirmDialog = ({
   open,
   title,
   prompt,
+  contextBytes = 0,
   sending,
   onPromptChange,
   onConfirm,
@@ -50,6 +52,11 @@ export const FollowUpConfirmDialog = ({
         {heading ? (
           <p className="rounded-lg bg-[var(--surface-muted)] px-3 py-2 typography-meta leading-relaxed break-words text-[var(--surface-foreground)]">
             {heading}
+          </p>
+        ) : null}
+        {contextBytes > 0 ? (
+          <p className="typography-micro text-muted-foreground">
+            {t('chat.visualize.followUp.contextBytes', { bytes: contextBytes })}
           </p>
         ) : null}
         <textarea

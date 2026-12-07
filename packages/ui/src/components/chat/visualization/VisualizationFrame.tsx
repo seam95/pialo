@@ -452,6 +452,7 @@ export function VisualizationFrame({
         open={followUp.draft !== null}
         title={followUp.draft?.title ?? ''}
         prompt={followUp.draft?.prompt ?? ''}
+        contextBytes={followUp.draft?.contextBytes ?? 0}
         sending={followUp.sending}
         onPromptChange={followUp.editPrompt}
         onConfirm={() => { void followUp.confirm().then((sent) => { if (!sent) toast.error(t('chat.visualize.followUp.failed')); }); }}

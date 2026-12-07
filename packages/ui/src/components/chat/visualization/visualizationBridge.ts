@@ -2,7 +2,14 @@ import { z } from 'zod';
 
 import type { ChatQuoteAnchor } from '@/lib/chatQuoteAnchor';
 import type { JsonValue } from '@/lib/pi/model';
-import { validateTweakRegistration, validateVisualizationStatePayload, type TweakRegistrationMessage, type TweakValue, type VisualizationWidgetStatePayload } from '@pialo/contracts';
+import {
+  VISUALIZATION_FOLLOW_UP_MAX_CONTEXT_BYTES,
+  validateTweakRegistration,
+  validateVisualizationStatePayload,
+  type TweakRegistrationMessage,
+  type TweakValue,
+  type VisualizationWidgetStatePayload,
+} from '@pialo/contracts';
 import type { FrameScrollDirection } from '@/components/chat/lib/scroll/timelineScrollIntent';
 import type { VisualizationThemePayload } from './visualizationTheme';
 
@@ -150,6 +157,10 @@ export function readVisualizationPortMessage(data: JsonValue): VisualizationInbo
   }
   if (message.type === TWEAK_DISPOSE_MESSAGE) return { kind: 'tweak-dispose', groupId: message.groupId };
   if (message.type === FOLLOW_UP_MESSAGE) {
+    if (message.context !== undefined
+      && new TextEncoder().encode(JSON.stringify(message.context)).length > VISUALIZATION_FOLLOW_UP_MAX_CONTEXT_BYTES) {
+      return null;
+    }
     const request: VisualizationFollowUpInput = { requestId: message.requestId, prompt: message.prompt };
     if (message.title !== undefined) request.title = message.title;
     if (message.context !== undefined) request.context = message.context;
@@ -409,6 +420,7 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   var PromiseCtor = Promise;
   var ErrorCtor = Error;
   var TypeErrorCtor = TypeError;
+  var RangeErrorCtor = RangeError;
   var timerFn = window.setTimeout;
   var navigatorRef = window.navigator;
   var navigatorProtoCtor = window.Navigator;
@@ -639,16 +651,21 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
     var input = request || {};
     var prompt = input.prompt;
     if (typeof prompt !== 'string' || prompt.trim() === '') {
-      return Promise.reject(new TypeError('A follow-up prompt is required'));
+      return callNative(PromiseCtor.reject, PromiseCtor, [new TypeErrorCtor('A follow-up prompt is required')]);
     }
     var title = input.title;
     if (title !== undefined && (typeof title !== 'string' || title.length > 250)) {
-      return Promise.reject(new TypeError('The follow-up title is too long'));
+      return callNative(PromiseCtor.reject, PromiseCtor, [new TypeErrorCtor('The follow-up title is too long')]);
     }
     var context = input.context;
     if (context !== undefined) {
       var contextProblem = jsonProblemOf(context);
-      if (contextProblem) return Promise.reject(new TypeError(contextProblem));
+      if (contextProblem) return callNative(PromiseCtor.reject, PromiseCtor, [new TypeErrorCtor(contextProblem)]);
+      var contextText = callNative(stringifyFn, JsonCtor, [context]);
+      var contextSize = TextEncoderCtor ? new TextEncoderCtor().encode(contextText).length : contextText.length;
+      if (contextSize > 16384) {
+        return callNative(PromiseCtor.reject, PromiseCtor, [new RangeErrorCtor('The follow-up reference data is limited to 16384 bytes')]);
+      }
     }
     var requestId = 'f' + (++followUpSequence);
     var message = { type: '${FOLLOW_UP_MESSAGE}', requestId: requestId, prompt: prompt.slice(0, 4000) };

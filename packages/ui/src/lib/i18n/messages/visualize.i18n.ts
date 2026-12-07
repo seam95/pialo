@@ -39,6 +39,8 @@ export const visualizeI18n = {
     'chat.visualize.tweak.compare': 'Hold to compare',
     'chat.visualize.tweak.reset': 'Reset',
     'chat.visualize.tweak.apply': 'Send changes',
+    'chat.visualize.followUp.contextBytes': '{bytes} bytes of reference data attached.',
+    'chat.visualize.followUp.contextTooLarge': 'The reference data is too large to attach.',
   },
   nl: {
     'chat.visualize.fullscreen': 'Volledig scherm openen',
@@ -79,6 +81,8 @@ export const visualizeI18n = {
     'chat.visualize.tweak.compare': 'Ingedrukt houden om te vergelijken',
     'chat.visualize.tweak.reset': 'Herstellen',
     'chat.visualize.tweak.apply': 'Wijzigingen sturen',
+    'chat.visualize.followUp.contextBytes': '{bytes} bytes aan referentiegegevens bijgevoegd.',
+    'chat.visualize.followUp.contextTooLarge': 'De referentiegegevens zijn te groot om bij te voegen.',
   },
   de: {
     'chat.visualize.fullscreen': 'Im Vollbild öffnen',
@@ -119,6 +123,8 @@ export const visualizeI18n = {
     'chat.visualize.tweak.compare': 'Zum Vergleichen gedrückt halten',
     'chat.visualize.tweak.reset': 'Zurücksetzen',
     'chat.visualize.tweak.apply': 'Änderungen senden',
+    'chat.visualize.followUp.contextBytes': '{bytes} Bytes Referenzdaten angehängt.',
+    'chat.visualize.followUp.contextTooLarge': 'Die Referenzdaten sind zu groß zum Anhängen.',
   },
   es: {
     'chat.visualize.fullscreen': 'Abrir a pantalla completa',
@@ -159,6 +165,8 @@ export const visualizeI18n = {
     'chat.visualize.tweak.compare': 'Mantén para comparar',
     'chat.visualize.tweak.reset': 'Restablecer',
     'chat.visualize.tweak.apply': 'Enviar cambios',
+    'chat.visualize.followUp.contextBytes': 'Se adjuntan {bytes} bytes de datos de referencia.',
+    'chat.visualize.followUp.contextTooLarge': 'Los datos de referencia son demasiado grandes para adjuntarlos.',
   },
   fr: {
     'chat.visualize.fullscreen': 'Ouvrir en plein écran',
@@ -199,6 +207,8 @@ export const visualizeI18n = {
     'chat.visualize.tweak.compare': 'Maintenir pour comparer',
     'chat.visualize.tweak.reset': 'Réinitialiser',
     'chat.visualize.tweak.apply': 'Envoyer les modifications',
+    'chat.visualize.followUp.contextBytes': '{bytes} octets de données de référence joints.',
+    'chat.visualize.followUp.contextTooLarge': 'Les données de référence sont trop volumineuses pour être jointes.',
   },
   ja: {
     'chat.visualize.fullscreen': '全画面で開く',
@@ -239,6 +249,8 @@ export const visualizeI18n = {
     'chat.visualize.tweak.compare': '長押しで比較',
     'chat.visualize.tweak.reset': 'リセット',
     'chat.visualize.tweak.apply': '変更を送信',
+    'chat.visualize.followUp.contextBytes': '参考データを {bytes} バイト添付しました。',
+    'chat.visualize.followUp.contextTooLarge': '参考データが大きすぎて添付できません。',
   },
   ko: {
     'chat.visualize.fullscreen': '전체 화면으로 열기',
@@ -279,6 +291,8 @@ export const visualizeI18n = {
     'chat.visualize.tweak.compare': '길게 눌러 비교',
     'chat.visualize.tweak.reset': '초기화',
     'chat.visualize.tweak.apply': '변경 내용 보내기',
+    'chat.visualize.followUp.contextBytes': '참조 데이터 {bytes}바이트를 첨부했습니다.',
+    'chat.visualize.followUp.contextTooLarge': '참조 데이터가 너무 커서 첨부할 수 없습니다.',
   },
   pl: {
     'chat.visualize.fullscreen': 'Otwórz na pełnym ekranie',
@@ -319,6 +333,8 @@ export const visualizeI18n = {
     'chat.visualize.tweak.compare': 'Przytrzymaj, aby porównać',
     'chat.visualize.tweak.reset': 'Resetuj',
     'chat.visualize.tweak.apply': 'Wyślij zmiany',
+    'chat.visualize.followUp.contextBytes': 'Dołączono {bytes} bajtów danych referencyjnych.',
+    'chat.visualize.followUp.contextTooLarge': 'Dane referencyjne są zbyt duże, aby je dołączyć.',
   },
   'pt-BR': {
     'chat.visualize.fullscreen': 'Abrir em tela cheia',
@@ -358,6 +374,8 @@ export const visualizeI18n = {
     'chat.visualize.tweak.compare': 'Segure para comparar',
     'chat.visualize.tweak.reset': 'Redefinir',
     'chat.visualize.tweak.apply': 'Enviar alterações',
+    'chat.visualize.followUp.contextBytes': '{bytes} bytes de dados de referência anexados.',
+    'chat.visualize.followUp.contextTooLarge': 'Os dados de referência são grandes demais para anexar.',
   },
   tr: {
     'chat.visualize.fullscreen': 'Tam ekran aç',
@@ -398,6 +416,8 @@ export const visualizeI18n = {
     'chat.visualize.tweak.compare': 'Karşılaştırmak için basılı tut',
     'chat.visualize.tweak.reset': 'Sıfırla',
     'chat.visualize.tweak.apply': 'Değişiklikleri gönder',
+    'chat.visualize.followUp.contextBytes': '{bytes} bayt referans verisi eklendi.',
+    'chat.visualize.followUp.contextTooLarge': 'Referans verisi eklemek için çok büyük.',
   },
   uk: {
     'chat.visualize.fullscreen': 'Відкрити на весь екран',
@@ -438,6 +458,8 @@ export const visualizeI18n = {
     'chat.visualize.tweak.compare': 'Утримуйте, щоб порівняти',
     'chat.visualize.tweak.reset': 'Скинути',
     'chat.visualize.tweak.apply': 'Надіслати зміни',
+    'chat.visualize.followUp.contextBytes': 'Додано {bytes} байтів довідкових даних.',
+    'chat.visualize.followUp.contextTooLarge': 'Довідкові дані завеликі для додавання.',
   },
   'zh-CN': {
     'chat.visualize.fullscreen': '全屏打开',
@@ -477,6 +499,8 @@ export const visualizeI18n = {
     'chat.visualize.tweak.compare': '按住对比原版',
     'chat.visualize.tweak.reset': '重置',
     'chat.visualize.tweak.apply': '发送改动',
+    'chat.visualize.followUp.contextBytes': '附带 {bytes} 字节参考数据。',
+    'chat.visualize.followUp.contextTooLarge': '参考数据过大，无法附带。',
   },
   'zh-TW': {
     'chat.visualize.fullscreen': '全螢幕開啟',
@@ -516,6 +540,8 @@ export const visualizeI18n = {
     'chat.visualize.tweak.compare': '按住比較原版',
     'chat.visualize.tweak.reset': '重設',
     'chat.visualize.tweak.apply': '傳送變更',
+    'chat.visualize.followUp.contextBytes': '附帶 {bytes} 位元組參考資料。',
+    'chat.visualize.followUp.contextTooLarge': '參考資料過大，無法附帶。',
   },
   ar: {
     'chat.visualize.fullscreen': 'فتح بملء الشاشة',
@@ -556,6 +582,8 @@ export const visualizeI18n = {
     'chat.visualize.tweak.compare': 'اضغط مطولاً للمقارنة',
     'chat.visualize.tweak.reset': 'إعادة الضبط',
     'chat.visualize.tweak.apply': 'إرسال التغييرات',
+    'chat.visualize.followUp.contextBytes': 'تم إرفاق {bytes} بايت من البيانات المرجعية.',
+    'chat.visualize.followUp.contextTooLarge': 'البيانات المرجعية كبيرة جدًا للإرفاق.',
   },
   he: {
     'chat.visualize.fullscreen': 'פתיחה במסך מלא',
@@ -596,5 +624,7 @@ export const visualizeI18n = {
     'chat.visualize.tweak.compare': 'החזיקו כדי להשוות',
     'chat.visualize.tweak.reset': 'איפוס',
     'chat.visualize.tweak.apply': 'שליחת שינויים',
+    'chat.visualize.followUp.contextBytes': 'צורפו {bytes} בייטים של נתוני עזר.',
+    'chat.visualize.followUp.contextTooLarge': 'נתוני העזר גדולים מדי לצירוף.',
   },
 } as const;
