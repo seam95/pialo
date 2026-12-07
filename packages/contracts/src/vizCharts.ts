@@ -168,6 +168,8 @@ const TYPE_KEYS = {
 } satisfies Record<StandardChartType, readonly string[]>;
 
 const COMPARISON_KEYS = ["type", "id", "title", "subtitle", "height", "charts"] as const;
+
+const CARTESIAN_TYPES: ReadonlySet<StandardChartType> = new Set(["line", "area", "bar", "sparkline", "scatter"]);
 const isStandardType = (value: string): value is StandardChartType => STANDARD_TYPES.has(value);
 
 
@@ -214,6 +216,10 @@ const validateSingle = (
   if (references.referenceLines !== undefined) config.referenceLines = references.referenceLines;
   if (references.referenceBands !== undefined) config.referenceBands = references.referenceBands;
   if (references.annotations !== undefined) config.annotations = references.annotations;
+  if (!CARTESIAN_TYPES.has(type)
+    && (config.referenceLines !== undefined || config.referenceBands !== undefined || config.annotations !== undefined)) {
+    addError(errors, `${path}.references`, "reference lines, bands and annotations are only supported on cartesian charts");
+  }
 
   const stacked = readOptionalBoolean(record, "stacked", path, errors);
   if (stacked !== undefined) config.stacked = stacked;

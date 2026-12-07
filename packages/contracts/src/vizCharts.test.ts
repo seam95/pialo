@@ -294,6 +294,24 @@ describe("validateChartConfig bindings", () => {
     }, "null");
   });
 
+  test("references are refused outside the cartesian families", () => {
+    expectError({
+      type: "pie",
+      label: "name",
+      value: "value",
+      referenceLines: [{ axis: "y", value: 1 }],
+      data: { rows: [{ name: "a", value: 1 }] },
+    }, "cartesian");
+    expectError({
+      type: "sankey",
+      source: "from",
+      target: "to",
+      value: "n",
+      annotations: [{ label: "x" }],
+      data: { rows: [{ from: "a", to: "b", n: 1 }] },
+    }, "cartesian");
+  });
+
   test("height outside the range and unknown fields are refused", () => {
     expectError(line({ height: 100 }), "height");
     expectError(line({ height: 900 }), "height");

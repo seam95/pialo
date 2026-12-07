@@ -46,6 +46,8 @@ Entry point: `src/index.ts`, re-exporting the runtime-agnostic modules:
 
 `subsession.listQueuedNotes` 返回某个父会话尚未注入上下文的子会话备注列表及自动唤醒暂停原因（`wake_cap` 或 `stopped`）；备注写入、投递确认、解绑或暂停状态变化时，宿主通过 `subsession.queuedNotesChanged` 推送完整 `SubsessionQueuedNotesSnapshot`。备注可选携带 `SubsessionContextUsage`（包含已用 tokens、窗口上限、百分比、可选自动压缩阈值和离线兜底标记 `stale`）。
 
+`referenceLines`、`referenceBands` 与 `annotations` 只允许出现在 `line`、`area`、`bar`、`sparkline`、`scatter` 这些笛卡尔家族；其他家族返回错误，避免配置了却静默不绘制。
+
 单图最多 2,000 行，高度 120 到 800 px；列名不能为空、重复或使用 `__proto__` / `constructor` / `prototype`；对象行必须与首行使用同一组键，缺失值用 `null` 表示而不是省略键。`ComparisonChartConfig` 接受 2 到 3 张普通图表，每张必须有稳定且唯一的 `id`。
 
 ## Hard Boundaries
