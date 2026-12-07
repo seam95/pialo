@@ -29,7 +29,10 @@ export async function buildServer(outputDirectory = path.join(webRoot, 'build'))
       const child = path.join(relative, entry.name);
       if (entry.isDirectory()) {
         if (copiedDirectories.includes(toPosix(child))) {
-          await fs.cp(path.join(webRoot, child), path.join(outputDirectory, child), { recursive: true });
+          await fs.cp(path.join(webRoot, child), path.join(outputDirectory, child), {
+            recursive: true,
+            filter: (source) => !isTestFile(path.basename(source)) && path.basename(source) !== 'test-support',
+          });
         } else {
           await copyAssets(child);
         }

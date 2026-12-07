@@ -12,6 +12,7 @@
 | `subagents.ts` | 隐藏子智能体扩展：按开关注册 `Agent` 与 `subagent_*`，把本回合的委派说明拼进系统提示。 |
 | `subsessions.ts` | 可见子会话扩展：按开关注册 `start_session`、`hand_off_to_session`、`dismiss_task` 与同家族 `session_list` / `session_read` / `session_send`；顶层会话注入静态的 “Starting other sessions” 提示词，未解绑子会话注入静态的 “You are a session started from another session” 提示词，并在 `context` 钩子注入家族花名册与待读备注。子会话自身不注册创建与移交类工具。 |
 | `write-diff.ts` | `write` 工具差异扩展：在 `tool_call` 读取写入前的文本快照，在 `tool_result` 生成标准 unified patch 或 0/0 结构化计数挂到 `details`，供聊天工具行与回合变更文件卡片使用。 |
+| `visualize.ts` | 隐藏扩展：按 `agentVisualizeEnabled` 在 `before_agent_start` 注入 `pialo-visualize` 段（会话工作目录、fragment 规则、离线提示、校验命令与引用围栏），关闭时删除该段并兜底过滤 `visualize` 技能；在 `turn_end` 用 `messageEntryId` 调 `store.captureTurnSnapshots` 固化快照。 |
 
 ## 工具门控的不变式
 
@@ -50,6 +51,14 @@
 - **内容相同也报告一次。** 新旧文本相等时写 `files: [{ additions: 0, deletions: 0, status }]`，让界面知道这次调用成功但没有改动，而不是把缺失当成未知。
 - **行尾与 BOM 归一化后再比较。** CRLF 或 BOM 单独变化不算变更。
 - **子会话也带这份差异。** `subagents-host.ts` 的 `createAgentSession` 同样注册该扩展，子智能体写文件在其自身会话的工具行和回合卡片里也带真实计数。
+
+## 可视化扩展的不变式
+
+- **开关是唯一门控。** `isEnabled()` 读的是 `security/visualize-policy.ts` 的进程标志，由设置读取刷新。开启与否不影响 `reply-command.ts`，两者互不依赖。
+- **段里只描述契约，不描述实现。** 提示词写会话目录、body-only fragment、主题变量、离线约束、校验命令和 `pialo-visualize` 围栏格式；壳运行时类名（`[data-tooltip]`、`.nav[role="tablist"]`、`.viz-carousel`、`[data-lucide]`）是前端壳的公开契约，改壳时同步改这段文本。
+- **关闭时清理，而不是只在开启时覆盖。** 关闭回合会 `delete sections[VISUALIZE_SECTION]` 并从 `systemPromptOptions.skills` 过滤 `visualize`，避免上一回合的段或技能索引残留。
+- **`turn_end` 用 `messageEntryId`，不用叶节点。** 快照的键必须是助手消息的持久化 entry id；该 id 由 Pi 的边界事件给出，宿主推送的 `turn_end.entryId` 用同一来源。
+- **失败不阻断回合。** 目录创建、策略读取或快照固化失败只记 warn；`before_agent_start` 不写段时回合照常运行，`turn_end` 不抛错。
 
 ## 可运行命令提示词
 

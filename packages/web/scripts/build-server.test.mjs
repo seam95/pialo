@@ -24,6 +24,10 @@ test('emits server and CLI with declarations, inline source maps and runtime sib
     }
     expect(files.filter((file) => /\.(?:test|spec|test-support|fixture)\./.test(file))).toEqual([]);
     expect(files.some((file) => file.includes('test-support'))).toBe(false);
+    for (const file of ['server/built-in-skills/visualize/SKILL.md', 'server/built-in-skills/visualize/scripts/check-viz.mjs']) {
+      expect((await fs.stat(path.join(output, file))).isFile(), file).toBe(true);
+    }
+    expect(files.some((file) => file.includes('built-in-skills/') && /\.(?:test|spec)\./.test(file))).toBe(false);
     const map = JSON.parse(await fs.readFile(path.join(output, 'server/index.js.map'), 'utf8'));
     expect(map.sourcesContent).toHaveLength(map.sources.length);
     expect(map.sourcesContent[0].length).toBeGreaterThan(0);
@@ -39,8 +43,8 @@ test('emits server and CLI with declarations, inline source maps and runtime sib
       import path0 from 'node:path';
       await import(${JSON.stringify(pathToFileURL(path.join(output, 'server/index.js')).href)});
       const {getWebPackagePaths} = await import(${JSON.stringify(pathToFileURL(path.join(output, 'server/lib/web-package-paths.js')).href)});
-      const {BUILT_IN_SKILL_DIRS} = await import(${JSON.stringify(pathToFileURL(path.join(output, 'server/lib/pi/skills-governance.js')).href)});
-      console.log('BUILT_IN=' + JSON.stringify({ list: Array.isArray(BUILT_IN_SKILL_DIRS), dirs: BUILT_IN_SKILL_DIRS }));
+      const {resolveBuiltInSkillDirs} = await import(${JSON.stringify(pathToFileURL(path.join(output, 'server/lib/pi/skills-governance.js')).href)});
+      console.log('BUILT_IN=' + JSON.stringify({ list: Array.isArray(resolveBuiltInSkillDirs()), dirs: resolveBuiltInSkillDirs() }));
       try { getWebPackagePaths(new URL(${JSON.stringify(pathToFileURL(path.join(directory, 'missing', 'file.js')).href)})); }
       catch (error) { console.log(error.stack); process.exit(0); }
       process.exit(1);

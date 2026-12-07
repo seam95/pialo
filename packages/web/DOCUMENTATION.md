@@ -30,7 +30,9 @@ This package owns the browser build, Vite plugins, development launchers and web
 - Local and remote `tr-dev` deployment resolves the installed executable from
   the package's `bin.pialo`, including when stopping the previous layout.
 - Runtime JSON, text and CJS siblings are copied beside their emitted importers,
-  including built-in extensions. Tests and test-support files are excluded.
+  including built-in extensions and built-in skills. Tests and test-support
+  files are excluded from the copied directories too, so a script test never
+  ships inside a skill.
   Paired handwritten declarations remain source-side; the 2 declaration-only
   tracker and source-control contracts are copied for emitted type references.
 

@@ -7,16 +7,18 @@ import { SessionManager, type ContextEvent, type ExtensionAPI, type ExtensionCon
 import type { CatalogTurnStart, CatalogTurnStartEvent, LoadedSkill, SkillCatalogHooks } from './skills-governance.js';
 import {
   admittedSkills,
-  BUILT_IN_SKILL_DIRS,
   bindSkillCatalog,
   createSkillCarryoverExtension,
   discoverSkillCandidates,
   filterAdmittedSkills,
   managedSkills,
+  resolveBuiltInSkillDirs,
+  VISUALIZE_SKILL_ID,
   wireSkillsOf,
   type SkillResourceInput,
 } from './skills-governance.js';
 import { createProjectTrustRuntime } from './project-trust.js';
+import { setAgentVisualizeEnabled } from '../security/visualize-policy.js';
 
 let root = '';
 let project = '';
@@ -163,8 +165,46 @@ const catalogSkillsShown = (skills: LoadedSkill[]): string[] => {
 
 describe('built-in skills', () => {
   test('the built-in folder list holds directories that exist', () => {
-    expect(Array.isArray(BUILT_IN_SKILL_DIRS)).toBe(true);
-    expect(BUILT_IN_SKILL_DIRS.every((directory) => fs.existsSync(directory))).toBe(true);
+    const directories = resolveBuiltInSkillDirs();
+    expect(Array.isArray(directories)).toBe(true);
+    expect(directories.every((directory) => fs.existsSync(directory))).toBe(true);
+  });
+
+  test('the built-in folder is resolved per call, so PIALO_BUILTIN_SKILLS_DIR wins', () => {
+    const previous = process.env.PIALO_BUILTIN_SKILLS_DIR;
+    process.env.PIALO_BUILTIN_SKILLS_DIR = builtIn;
+    try {
+      expect(resolveBuiltInSkillDirs()).toEqual([builtIn]);
+      expect(resolveBuiltInSkillDirs({ PIALO_BUILTIN_SKILLS_DIR: path.join(root, 'absent') })).toEqual([]);
+    } finally {
+      if (previous === undefined) delete process.env.PIALO_BUILTIN_SKILLS_DIR;
+      else process.env.PIALO_BUILTIN_SKILLS_DIR = previous;
+    }
+  });
+
+  test('the visualize plugin switch removes the built-in visualize skill from every admission path', () => {
+    const visualizeDir = path.join(builtIn, 'visualize');
+    fs.mkdirSync(visualizeDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(visualizeDir, 'SKILL.md'),
+      '---\nname: visualize\ndescription: visualize description\n---\n\nBody of visualize.\n',
+    );
+    const trust = createProjectTrustRuntime({ dataDir: data });
+    const before = admittedSkills({ cwd: project, agentDir: agent, trust, builtInSkillDirs: [builtIn] });
+    expect(before.map((entry) => entry.skill.name)).toContain('visualize');
+    const catalog = discoverSkillCandidates({ cwd: project, agentDir: agent, builtInSkillDirs: [builtIn] });
+    expect(catalog.map((candidate) => candidate.id)).not.toContain(VISUALIZE_SKILL_ID);
+
+    setAgentVisualizeEnabled(false);
+    try {
+      const after = admittedSkills({ cwd: project, agentDir: agent, trust, builtInSkillDirs: [builtIn] });
+      expect(after.map((entry) => entry.skill.name)).not.toContain('visualize');
+      expect(after.map((entry) => entry.skill.name)).toContain('builtin-helper');
+      const admitted = before.map((entry) => entry.skill);
+      expect(filterAdmittedSkills(project, admitted, trust, agent, [builtIn]).map((skill) => skill.name)).not.toContain('visualize');
+    } finally {
+      setAgentVisualizeEnabled(true);
+    }
   });
 
   test('admission loads a built-in skill as builtin, read-only, and the catalog keeps it', () => {

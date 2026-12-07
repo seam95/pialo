@@ -373,7 +373,7 @@ describe('packages catalog', () => {
     const trust = createProjectTrustRuntime({ dataDir: data });
     const runtime = createPackagesCatalogRuntime({ agentDir: agent, trust });
     const catalog = await runtime.list(project);
-    expect(catalog.skills).toHaveLength(0);
+    expect(catalog.skills.some((skill) => skill.name === 'demo')).toBe(false);
     expect(fs.existsSync(marker)).toBe(false);
     expect(catalog.prompts.some((prompt) => prompt.name === 'hello')).toBe(true);
 

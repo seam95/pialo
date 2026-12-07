@@ -30,6 +30,8 @@ import { subsessionPublishDependencies, subsessionRouteDependencies } from './su
 import { createTodosHost, TODOS_EXTENSION_NAME } from './todos-host.js';
 import { REPLY_COMMAND_EXTENSION_NAME, createReplyCommandExtension } from './extensions/reply-command.js';
 import { createWriteDiffExtension, WRITE_DIFF_EXTENSION_NAME } from './extensions/write-diff.js';
+import { createVisualizeExtension, VISUALIZE_EXTENSION_NAME } from './extensions/visualize.js';
+import { isAgentVisualizeEnabled, getVisualizeNetworkPolicy } from '../security/visualize-policy.js';
 import { createDelegationWiring } from './delegation-wiring.js';
 import { PiHostError, errorMessageOf } from './errors.js';
 import { createExtensionsHost } from './extensions-host.js';
@@ -58,7 +60,7 @@ import { createResourcesRoutes, createSessionResourcesPublisher } from './resour
 import { createSessionTreeRuntime } from './session-tree.js';
 import { createVisualizationStore, type VisualizationStore } from '../visualize/store.js';
 import { createSubagentImageFallback } from './subagent-image-fallback.js';
-import { ALIAS_DIRS, admittedSkills, createSkillCarryoverExtension, createSkillCatalogExtension, filterAdmittedSkills } from './skills-governance.js';
+import { ALIAS_DIRS, admittedSkills, BUILT_IN_SKILLS_DIRECTORY, createSkillCarryoverExtension, createSkillCatalogExtension, filterAdmittedSkills, resolveBuiltInSkillDirs } from './skills-governance.js';
 import { plainTextTheme } from './plain-text-theme.js';
 import { createModelsFileRuntime, type ModelsFileRuntime } from './models-file.js';
 import {
@@ -241,6 +243,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
   const visualizations = createVisualizationStore({
     dataDir: options.dataDir,
     readMessageByEntryId: disk.readMessageByEntryId,
+    isEnabled: isAgentVisualizeEnabled,
   });
   const images = createImageStore();
   const generation = createPiRuntimeGenerationRuntime();
@@ -446,6 +449,18 @@ export function createPiHost(options: PiHostOptions): PiHost {
       { name: TODOS_EXTENSION_NAME, hidden: true, factory: todos.extension(sessionId, directory) },
       { name: REPLY_COMMAND_EXTENSION_NAME, hidden: true, factory: createReplyCommandExtension() },
       { name: WRITE_DIFF_EXTENSION_NAME, hidden: true, factory: createWriteDiffExtension() },
+      {
+        name: VISUALIZE_EXTENSION_NAME,
+        hidden: true,
+        factory: createVisualizeExtension({
+          sessionId,
+          directory,
+          skillDir: path.join(resolveBuiltInSkillDirs()[0] ?? BUILT_IN_SKILLS_DIRECTORY, 'visualize'),
+          store: visualizations,
+          isEnabled: isAgentVisualizeEnabled,
+          networkPolicy: () => getVisualizeNetworkPolicy(),
+        }),
+      },
       ...background.factories(sessionId, directory),
       ...(options.extraExtensionFactories?.(sessionId, directory) ?? []),
     ],

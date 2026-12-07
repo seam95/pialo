@@ -119,8 +119,7 @@ describe('governance routes catalog methods', () => {
     const id = 'user:skills/user-skill/SKILL.md';
     const skills = skillsOf(listed);
     expect(skills).toEqual(expect.arrayContaining([expect.objectContaining({ id, scope: 'user' })]));
-    // 内置技能始终出现在列表里，切换只影响用户技能
-    expect(skills).toEqual(expect.arrayContaining([expect.objectContaining({ scope: 'builtin' })]));
+    expect(skills.some((skill) => skill.id === 'builtin:visualize')).toBe(false);
 
     const switched = await routes.handleRequest('skills.setEnabled', { id, scope: 'global', enabled: false });
     expect(skillsOf(switched)).toEqual(expect.arrayContaining([expect.objectContaining({ id, enabled: false })]));

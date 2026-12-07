@@ -43,6 +43,7 @@
         "bin/**/*.{test,spec}.{js,cjs,mjs,ts}",
         "bin/**/*.d.ts",
         "server/**/*.{test,spec}.{js,cjs,mjs,ts,tsx}",
+        "server/built-in-skills/**/scripts/*.mjs",
         "src/**/*.{test,spec}.{ts,tsx}"
       ],
       "project": [

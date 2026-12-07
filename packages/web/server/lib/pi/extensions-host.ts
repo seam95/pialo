@@ -9,7 +9,7 @@ import {
 
 import { ASK_USER_QUESTION_TOOL, createAskUserQuestionExtension } from './ask-user-question.js';
 import { createDelegationRoleInstructions, createDelegationToolCeiling } from './extensions/delegation.js';
-import { BUILT_IN_SKILL_DIRS } from './skills-governance.js';
+import { resolveBuiltInSkillDirs } from './skills-governance.js';
 import { oversizedImageGuard } from './image-guard.js';
 import type { ToolResponseRegistry } from './tool-responses.js';
 import type { ResolvedDelegationConfig, SessionLineage } from '@pialo/contracts';
@@ -80,7 +80,7 @@ export function createExtensionsHost(dependencies: ExtensionsHostDependencies): 
       extensionFactories: factoriesFor(sessionId, cwd, delegation, lineage),
     };
     const aliasSkillPaths = dependencies.aliasSkillPaths?.(cwd);
-    const skillPaths = [...BUILT_IN_SKILL_DIRS, ...(aliasSkillPaths ?? [])];
+    const skillPaths = [...resolveBuiltInSkillDirs(), ...(aliasSkillPaths ?? [])];
     if (skillPaths.length > 0) {
       options.additionalSkillPaths = skillPaths;
     }

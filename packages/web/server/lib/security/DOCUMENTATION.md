@@ -71,9 +71,10 @@ administrator policy.
   so a sandbox CSP and a plugin page cannot disagree about offline mode.
 - `isAgentVisualizeEnabled` is the one flag `admittedSkills`,
   `filterAdmittedSkills` and the visualization resolve route read. It starts on
-  and is refreshed from settings at startup and after a settings save; a route
-  that checked settings itself could show a card whose skill the model cannot
-  load.
+  and `withVisualizeSettings` refreshes it (and the cached settings the network
+  policy reads) on every migrated settings read, so the startup warm-up and the
+  read after a save use the same path. A route that checked settings itself
+  could show a card whose skill the model cannot load.
 
 ## Decisions
 

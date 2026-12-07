@@ -24,6 +24,7 @@ import {
 import type { ManagedSkillView, SkillScope, WireSkillEntry } from '@pialo/contracts';
 
 import { isRecord, isString } from '../shared/object-guards.js';
+import { isAgentVisualizeEnabled } from '../security/visualize-policy.js';
 import type { ProjectTrustRuntime } from './project-trust.js';
 
 const SKILL_SEARCH_TOOL = 'skill_search';
@@ -31,8 +32,14 @@ const MAX_HINTED_SKILLS = 3;
 const MAX_CARRYOVER_SKILL_TOKENS = 5_000;
 const MAX_CARRYOVER_TOKENS = 25_000;
 export const ALIAS_DIRS = ['.claude/skills', '.github/skills', '.gemini/skills'];
-const BUILT_IN_SKILLS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'built-in-skills');
-export const BUILT_IN_SKILL_DIRS: readonly string[] = fs.existsSync(BUILT_IN_SKILLS_DIR) ? [BUILT_IN_SKILLS_DIR] : [];
+export const BUILT_IN_SKILLS_DIRECTORY = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'built-in-skills');
+export const VISUALIZE_SKILL_ID = 'builtin:visualize';
+
+export function resolveBuiltInSkillDirs(env: NodeJS.ProcessEnv = process.env): readonly string[] {
+  const configured = env.PIALO_BUILTIN_SKILLS_DIR?.trim();
+  const directory = configured !== undefined && configured.length > 0 ? path.resolve(configured) : BUILT_IN_SKILLS_DIRECTORY;
+  return fs.existsSync(directory) ? [directory] : [];
+}
 const STOP_WORDS: ReadonlySet<string> = new Set([
   'the', 'and', 'for', 'with', 'this', 'that', 'from', 'into', 'your', 'please', 'about', 'when', 'what', 'have', 'will',
 ]);
@@ -50,7 +57,7 @@ function normalizeDirectory(directory: string): string {
   }
 }
 
-function isBuiltIn(skill: Skill, builtInDirs: readonly string[] = BUILT_IN_SKILL_DIRS): boolean {
+function isBuiltIn(skill: Skill, builtInDirs: readonly string[] = resolveBuiltInSkillDirs()): boolean {
   const filePath = path.resolve(skill.filePath);
   return builtInDirs.some((directory) => isUnder(directory, filePath));
 }
@@ -85,7 +92,7 @@ function collectAncestorAgentsSkillDirs(startDir: string, userAgentsSkillsDir: s
 function scopeOf(
   skill: Skill,
   cwd: string,
-  builtInDirs: readonly string[] = BUILT_IN_SKILL_DIRS,
+  builtInDirs: readonly string[] = resolveBuiltInSkillDirs(),
   projectAgentsDirs: readonly string[] = [],
 ): SkillScope {
   const filePath = path.resolve(skill.filePath);
@@ -115,7 +122,7 @@ const ADMISSION_ORDER = { project: 0, user: 2, builtin: 5, alias: 6 } satisfies 
 
 export function admittedSkills(input: SkillAdmissionInput): LoadedSkill[] {
   const cwd = normalizeDirectory(input.cwd);
-  const builtInDirs = input.builtInSkillDirs ?? BUILT_IN_SKILL_DIRS;
+  const builtInDirs = input.builtInSkillDirs ?? resolveBuiltInSkillDirs();
   const homeDir = normalizeDirectory(input.homeDir ?? os.homedir());
   const userAgentsSkillsDir = path.join(homeDir, '.agents', 'skills');
   const projectAgentsDirs = collectAncestorAgentsSkillDirs(cwd, userAgentsSkillsDir);
@@ -206,7 +213,7 @@ function candidateIdentity(
   cwd: string,
   agentDir: string,
   metadata?: SkillResourceMetadata,
-  builtInDirs: readonly string[] = BUILT_IN_SKILL_DIRS,
+  builtInDirs: readonly string[] = resolveBuiltInSkillDirs(),
   homeDir: string = os.homedir(),
 ): SkillIdentity {
   const filePath = path.resolve(skill.filePath);
@@ -266,10 +273,11 @@ export interface DiscoverSkillCandidatesInput {
 }
 
 export function discoverSkillCandidates(input: DiscoverSkillCandidatesInput): SkillCandidate[] {
-  const builtInDirs = input.builtInSkillDirs ?? BUILT_IN_SKILL_DIRS;
+  const builtInDirs = input.builtInSkillDirs ?? resolveBuiltInSkillDirs();
   const candidates: SkillCandidate[] = [];
   const seen = new Set<string>();
   const push = (candidate: SkillCandidate): void => {
+    if (candidate.id === VISUALIZE_SKILL_ID) return;
     if (seen.has(candidate.id)) return;
     seen.add(candidate.id);
     candidates.push(candidate);
@@ -701,7 +709,7 @@ export function filterAdmittedSkills(
   skills: readonly Skill[],
   trust: ProjectTrustRuntime,
   agentDir: string,
-  builtInSkillDirs: readonly string[] = BUILT_IN_SKILL_DIRS,
+  builtInSkillDirs: readonly string[] = resolveBuiltInSkillDirs(),
   homeDir: string = os.homedir(),
 ): Skill[] {
   const cwd = normalizeDirectory(cwdInput);
@@ -720,6 +728,7 @@ export function filterAdmittedSkills(
     if (scope === 'alias' && (!aliasTrusted || !acknowledged.has(skill.name))) return false;
     if (skill.sourceInfo?.origin === 'package') return true;
     const id = candidateIdentity(skill, cwd, agentDir, undefined, builtInSkillDirs, normalizedHome).id;
+    if (id === VISUALIZE_SKILL_ID && !isAgentVisualizeEnabled()) return false;
     return skillSwitchState({
       id,
       scope,

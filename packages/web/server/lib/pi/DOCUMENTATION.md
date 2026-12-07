@@ -244,13 +244,18 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
     of writing `true`. Trust decisions are separate: they still gate project
     and alias skills, and a package switch still controls package skills.
 21. **A built-in skill is known by its folder.** The skills under
-    `server/built-in-skills/` (`BUILT_IN_SKILL_DIRS` in `skills-governance.ts`,
-    copied into the build by `build-server.mjs`) load as `scope: 'builtin'`,
+    `server/built-in-skills/` (resolved per call by `resolveBuiltInSkillDirs()`
+    in `skills-governance.ts`, which prefers `PIALO_BUILTIN_SKILLS_DIR` and
+    copies into the build by `build-server.mjs`) load as `scope: 'builtin'`,
     read-only, with the id `builtin:<name>`, so the global and project skill
     switches can turn them off. They are recognized by path: Pi never marks a
     skill it loads from disk as `source: 'builtin'`, because the resource
     loader recomputes every skill's `sourceInfo` from its path, and that
     mapping only knows the agent and project folders.
+    `builtin:visualize` is the exception: `agentVisualizeEnabled` gates it in
+    the same admission filter that applies the skill switches, and the catalog
+    builder hides it so the Skills page never offers a second switch; the
+    Plugins page owns it.
 22. **A session's todo list follows the session.** One in-memory service
     backs the agent tool and the panel route, so both see the same
     revision and the same serialized write queue. The list is derived
