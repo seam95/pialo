@@ -15,10 +15,16 @@ import {
   readSubagentPromotion,
 } from './subagents-persisted.js';
 import { BUILTIN_AGENT_ROLES as BUILTIN_ROLES } from './agent-definitions.js';
+import type { VisualizationForkPort } from '../visualize/store.js';
 
 const SAFE_ID = /^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,198}[A-Za-z0-9])?$/;
 
 export const PROMOTION_STAGING_DIR = '.pialo-promote';
+
+interface PromotedCopy {
+  file: string;
+  entryIdRemap: Map<string, string>;
+}
 
 export interface PromotionRecord {
   manager: SessionManager;
@@ -37,6 +43,7 @@ export interface PromoteSubagentDependencies {
   findSession: (sessionId: string, directory: string) => Promise<SessionSummary | null>;
   attachSession: (sessionId: string, directory: string) => Promise<void>;
   publishCreated: (summary: SessionSummary) => void;
+  visualizations?: VisualizationForkPort | undefined;
 }
 
 export interface PromoteSubagentInput {
@@ -70,13 +77,13 @@ function copyIntoSessionsDirectory(
   ownerDirectory: string,
   targetId: string,
   lineage: SessionLineage,
-): string {
+): PromotedCopy {
   const staging = path.join(sessionsDir, PROMOTION_STAGING_DIR, targetId);
   removeStaging(staging);
   try {
     const source = SessionManager.open(sourceFile);
     const copy = SessionManager.create(ownerDirectory, staging, { id: targetId });
-    copySessionBranchEntries(copy, source.getBranch(), {
+    const entryIdRemap = copySessionBranchEntries(copy, source.getBranch(), {
       skipUsage: false,
       skipBranchSummary: true,
       skipSessionInfo: false,
@@ -88,7 +95,7 @@ function copyIntoSessionsDirectory(
     if (!stagedFile) throw new PiHostError('SESSION_NOT_FOUND', 'The converted session was not written.');
     const targetFile = path.join(sessionsDir, path.basename(stagedFile));
     fs.renameSync(stagedFile, targetFile);
-    return targetFile;
+    return { file: targetFile, entryIdRemap };
   } finally {
     removeStaging(staging);
   }
@@ -166,14 +173,21 @@ export async function promoteSubagentExecution(
     }
     if (!promotion) appendSubagentPromotion(manager, targetId, 'reserved');
     let createdCopyFile: string | null = null;
+    let createdCopyRemap: Map<string, string> | null = null;
     if (!present(targetId)) {
-      createdCopyFile = copyIntoSessionsDirectory(sessionsDir, sourceFile, targetDirectory, targetId, lineage);
+      const created = copyIntoSessionsDirectory(sessionsDir, sourceFile, targetDirectory, targetId, lineage);
+      createdCopyFile = created.file;
+      createdCopyRemap = created.entryIdRemap;
     }
     let summary: SessionSummary | null;
     try {
       await dependencies.attachSession(targetId, targetDirectory);
       summary = await dependencies.findSession(targetId, targetDirectory);
       if (!summary) throw new PiHostError('SESSION_NOT_FOUND', `Unknown converted session: ${targetId}`);
+      if (createdCopyRemap !== null) {
+        await dependencies.visualizations?.cloneSnapshotsForFork(childSessionId, targetId, createdCopyRemap)
+          .catch((error: Error) => console.warn(`[pi] could not clone the visualizations of ${targetId}`, error));
+      }
     } catch (error) {
       if (createdCopyFile) fs.rmSync(createdCopyFile, { force: true });
       throw error;

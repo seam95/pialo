@@ -200,6 +200,42 @@ describe('projectSessionEvent', () => {
     expect(projected.toolResults[0]?.details).toEqual({ kind: 'payload' });
   });
 
+  test('turn_end carries the assistant entry id the host resolved, and nothing when it has none', () => {
+    const withEntry = projectSessionEvent(
+      {
+        type: 'turn_end',
+        message: assistant(),
+        toolResults: [{
+          role: 'toolResult',
+          toolCallId: 'call-4',
+          toolName: 'read',
+          content: [{ type: 'text', text: 'body' }],
+          isError: false,
+          timestamp: 1,
+        }],
+      },
+      null,
+      'session-1',
+      createImageStore(),
+      'entry-assistant',
+    );
+    expect(withEntry.type === 'turn_end' && withEntry.entryId).toBe('entry-assistant');
+
+    const withoutEntry = project({ type: 'turn_end', message: assistant(), toolResults: [] });
+    expect(withoutEntry.type === 'turn_end' && withoutEntry.entryId).toBeUndefined();
+  });
+
+  test('an entry id on a turn never attaches to any other event', () => {
+    const projected = projectSessionEvent(
+      { type: 'message_end', message: assistant() },
+      null,
+      'session-1',
+      createImageStore(),
+      'entry-assistant',
+    );
+    expect('entryId' in projected).toBe(false);
+  });
+
   test('session names lose ANSI sequences', () => {
     expect(stripAnsi('\u001b[31mred\u001b[0m text')).toBe('red text');
     const projected = project({ type: 'session_info_changed', name: '\u001b[1mTitle\u001b[0m' });

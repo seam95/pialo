@@ -34,6 +34,7 @@ import { computeSessionContextBreakdown } from './context-breakdown.js';
 import { appendDelegationConfig, readDelegationConfig } from './delegation-config.js';
 import { PiHostError } from './errors.js';
 import { projectSessionEvent } from './event-projection.js';
+import { assistantCaptureMessagesOf, observeAppendedMessageEntryIds, turnEntryIdOf } from './message-entry-ids.js';
 import { createAssistantTimingTracker, observeAssistantTiming } from './assistant-timing.js';
 import { applyPromptDisplay, stampDeferredDelivery, turnOriginOf } from './prompt-display.js';
 import type { ExtensionsHost } from './extensions-host.js';
@@ -47,6 +48,7 @@ import { publishSessionModel, resolveSessionModel } from './session-model.js';
 import { scheduleDeferredReload } from './session-lifecycle.js';
 import { appendSessionLineage, hasAnySessionLineageHistory, lineageOfManager } from './session-lineage.js';
 import { writeSubsessionForkSnapshot, type SessionForkSnapshot } from './session-fork-snapshot.js';
+import type { VisualizationLifecyclePort } from '../visualize/store.js';
 import { isDanglingInteractiveToolCall } from './session-repair.js';
 import { applyQueueUpdate, createSessionQueue, queueStateOf, type SessionQueue } from './session-queue.js';
 import { sumReportedReasoningTokens } from './session-usage.js';
@@ -56,6 +58,9 @@ import { deriveSessionState, type SessionStateStore } from './session-state.js';
 import type { ToolResponseRegistry } from './tool-responses.js';
 import { toolResponseMessageText } from './tool-responses.js';
 import type { WebUiRuntime } from './web-ui-context.js';
+
+const warnVisualizationFailure = (sessionId: string) => (error: Error): void => console.warn(`[pi] a visualization change did not settle for ${sessionId}`, error);
+
 export interface PiSessionManagerDependencies {
   lifecycle: SessionLifecycle;
   disk: SessionDisk;
@@ -70,6 +75,7 @@ export interface PiSessionManagerDependencies {
   isPiResourceTrusted: (directory: string) => boolean;
   isPackageEnabled?: (declaration: import('@earendil-works/pi-coding-agent').PackageSource, scope: 'user' | 'project') => boolean;
   extensions: ExtensionsHost;
+  visualizations: VisualizationLifecyclePort;
   toolResponses: ToolResponseRegistry;
   webUiRuntime: WebUiRuntime; titles: SessionTitleController;
   subagentImageFallback?: { find: (parentSessionId: string, hash: string) => import('./image-store.js').ImageBlock | null };
@@ -313,6 +319,7 @@ export function createPiSessionManager(
     };
     if (projectId !== undefined) entry.projectId = projectId;
     observeAssistantTiming(session.sessionManager);
+    observeAppendedMessageEntryIds(session.sessionManager);
     const assistantTiming = createAssistantTimingTracker();
     entry.unsubscribe = session.subscribe((event) => {
       assistantTiming.onEvent(event);
@@ -361,7 +368,7 @@ export function createPiSessionManager(
         dependencies.onSessionSettled?.(sessionId);
         void dependencies.titles.afterSettled(entry.session, () => lifecycle.get(sessionId) === entry).catch((error: Error) => console.warn(`[pi] session title failed for ${sessionId}`, error));
       }
-      const projected = projectSessionEvent(event, terminal, session.sessionId, images);
+      const projected = projectSessionEvent(event, terminal, session.sessionId, images, turnEntryIdOf(session.sessionManager, event));
       if (projected.type === 'queue_update') {
         Object.assign(projected, queueStateOf(entry));
       }
@@ -409,7 +416,8 @@ export function createPiSessionManager(
     if (title) sessionManager.appendSessionInfo(title);
     if (input.delegation) appendDelegationConfig(sessionManager, input.delegation);
     if (input.forkSnapshot) {
-      writeSubsessionForkSnapshot(sessionManager, input.forkSnapshot);
+      const { parentSessionId } = input.forkSnapshot;
+      await dependencies.visualizations.cloneSnapshotsForFork(parentSessionId, sessionId, writeSubsessionForkSnapshot(sessionManager, input.forkSnapshot)).catch(warnVisualizationFailure(sessionId));
     }
     if (input.lineage) appendSessionLineage(sessionManager, input.lineage);
     lifecycle.markPreparing(sessionId);
@@ -605,6 +613,7 @@ export function createPiSessionManager(
       await lifecycle.dispose(sessionId);
       dependencies.toolResponses.remove(sessionId);
       images.forgetSession(sessionId);
+      await dependencies.visualizations.removeSession(sessionId).catch(warnVisualizationFailure(sessionId));
       await dependencies.onSessionDeleted?.(sessionId, directory);
       stateStore.remove(sessionId);
       lifecycle.finishDeletion(sessionId);
@@ -898,6 +907,10 @@ export function createPiSessionManager(
     try {
       const live = lifecycle.sessions.get(input.sessionId);
       const hadLive = Boolean(live);
+      if (live) {
+        const messages = assistantCaptureMessagesOf(live.session.sessionManager.getBranch());
+        await dependencies.visualizations.captureTurnSnapshots({ sessionId: input.sessionId, directory: live.directory, messages }).catch(warnVisualizationFailure(input.sessionId));
+      }
       const liveDirectory = live?.directory ?? source;
       if (live) {
         await queue.abort(input.sessionId, false, live).catch(() => undefined);

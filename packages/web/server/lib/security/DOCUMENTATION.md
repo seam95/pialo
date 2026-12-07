@@ -3,7 +3,8 @@
 ## Ownership
 
 This module owns bind-address helpers and browser-origin decisions shared by
-HTTP and WebSocket consumers. `ws-upgrade-auth.ts` owns the upgrade-time scope
+HTTP and WebSocket consumers. `visualize-policy.ts` owns the visualization
+network policy and the process-local plugin switch every admission path reads. `ws-upgrade-auth.ts` owns the upgrade-time scope
 matrix reused by Pi, dictation, and the realtime proxy, and
 `tunnel-socket-lifetime.ts` binds accepted tunnel-scoped WebSocket connections
 across `/api/terminal/ws`, `/api/pi/ws`, and `/api/dictation/ws` to their
@@ -63,7 +64,29 @@ administrator policy.
   flag on every request envelope, and deleting a session with its
   subsessions requires it.
 
+- `getVisualizeNetworkPolicy` reports `offlineOnly` from
+  `PIALO_VISUALIZE_OFFLINE_ONLY` or the `visualizeOfflineOnly` setting, and
+  reports `locked: true` with `lockReason: 'env'` only when the environment
+  variable set it. Both runtimes and the resolve route read the same function,
+  so a sandbox CSP and a plugin page cannot disagree about offline mode.
+- `isAgentVisualizeEnabled` is the one flag `admittedSkills`,
+  `filterAdmittedSkills` and the visualization resolve route read. It starts on
+  and is refreshed from settings at startup and after a settings save; a route
+  that checked settings itself could show a card whose skill the model cannot
+  load.
+
 ## Decisions
+
+### Why the visualize switch is a cached flag and not a settings read
+
+Every admission path that must hide the built-in `visualize` skill runs
+synchronously inside Pi's loader, the slash command list and the package
+catalog. Reading `settings.json` there would mean an async read per lookup or a
+second, divergent filter in each entry point. One process-local flag, refreshed
+where settings are already read, keeps the single admission source honest. The
+cost is that another process writing `settings.json` behind the server's back
+does not flip the flag until the next save or restart, which matches how the
+other plugin switches already behave.
 
 ### Why origin checks compare the external host and not the upstream protocol
 

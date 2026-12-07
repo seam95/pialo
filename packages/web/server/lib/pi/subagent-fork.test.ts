@@ -81,8 +81,12 @@ describe('capturing a parent fork', () => {
     expect(snapshot.toolCalls.map((call) => call.id)).toEqual(['call-a', 'call-b', 'call-c']);
     expect(snapshot.entries.some((entry) => entry.type === 'usage')).toBe(true);
 
-    const first = writeSubagentFork(SessionManager.create(dir, dir), snapshot);
-    const second = writeSubagentFork(SessionManager.create(dir, dir), snapshot);
+    const firstTarget = SessionManager.create(dir, dir);
+    const secondTarget = SessionManager.create(dir, dir);
+    writeSubagentFork(firstTarget, snapshot);
+    writeSubagentFork(secondTarget, snapshot);
+    const first = firstTarget;
+    const second = secondTarget;
     const prefix = (manager: SessionManager) => manager.buildSessionProjection().messages
       .filter((message) => message.role !== 'toolResult')
       .map((message) => JSON.stringify(message));
@@ -117,7 +121,8 @@ describe('capturing a parent fork', () => {
     expect(snapshot?.anchorId).toBe(dispatch);
     expect(snapshot?.anchorId).not.toBe(earlier);
     if (!snapshot) throw new Error('The fork was not captured');
-    const child = writeSubagentFork(SessionManager.create(dir, dir), snapshot);
+    const child = SessionManager.create(dir, dir);
+    writeSubagentFork(child, snapshot);
     const history = JSON.stringify(child.buildSessionProjection().messages);
     expect(history).toContain('new branch request');
     expect(history).not.toContain('OLD BRANCH ANSWER');
@@ -132,7 +137,8 @@ describe('capturing a parent fork', () => {
     parent.appendMessage(assistant(2, [{ type: 'toolCall', id: 'call-a', name: 'Agent', arguments: {} }]));
     const snapshot = captureSubagentFork(parent, 'call-a');
     if (!snapshot) throw new Error('The fork was not captured');
-    const child = writeSubagentFork(SessionManager.create(dir, dir), snapshot);
+    const child = SessionManager.create(dir, dir);
+    writeSubagentFork(child, snapshot);
     const types = child.getEntries().flatMap((entry) => entry.type === 'custom' ? [entry.customType] : []);
     expect(types).not.toContain('pialo:session-lineage');
     expect(types).not.toContain('pialo:subagent-promoted');
@@ -150,7 +156,8 @@ describe('capturing a parent fork', () => {
 
     const snapshot = captureSubagentFork(parent, 'call_0');
     if (!snapshot) throw new Error('The fork was not captured');
-    const child = writeSubagentFork(SessionManager.create(dir, dir), snapshot);
+    const child = SessionManager.create(dir, dir);
+    writeSubagentFork(child, snapshot);
     expect(JSON.stringify(child.buildSessionProjection().messages)).toContain('Summary of the old branch');
   });
 
@@ -162,7 +169,8 @@ describe('capturing a parent fork', () => {
     const before = parent.getEntries().length;
     const snapshot = captureSubagentFork(parent, 'call-a');
     if (!snapshot) throw new Error('The fork was not captured');
-    const child = writeSubagentFork(SessionManager.create(dir, dir), snapshot);
+    const child = SessionManager.create(dir, dir);
+    writeSubagentFork(child, snapshot);
     expect(child.getEntries().filter((entry) => entry.type === 'message')).toHaveLength(3);
     expect(parent.getEntries()).toHaveLength(before);
   });
@@ -184,7 +192,8 @@ describe('branch-tip fork snapshots', () => {
     const snapshot = captureSessionForkSnapshot(parent, null);
     expect(snapshot?.toolCalls).toEqual([{ id: 'call-tip', name: 'start_session' }]);
     if (!snapshot) throw new Error('The snapshot was not captured');
-    const child = writeSessionForkSnapshot(SessionManager.create(dir, dir), snapshot, {
+    const child = SessionManager.create(dir, dir);
+    writeSessionForkSnapshot(child, snapshot, {
       skipSessionInfo: true,
       toolResultText: '[synthetic]',
     });
@@ -218,7 +227,8 @@ describe('branch-tip fork snapshots', () => {
     const snapshot = captureSessionForkSnapshot(parent, null);
     expect(snapshot?.toolCalls).toEqual([{ id: 'call-start', name: 'start_session' }]);
     if (!snapshot) throw new Error('The snapshot was not captured');
-    const child = writeSessionForkSnapshot(SessionManager.create(dir, dir), snapshot, {
+    const child = SessionManager.create(dir, dir);
+    writeSessionForkSnapshot(child, snapshot, {
       skipSessionInfo: true,
       toolResultText: '[synthetic]',
     });

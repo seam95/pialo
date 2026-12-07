@@ -1169,7 +1169,7 @@ async function main(options: WebUiServerOptions = {}) {
     disposeDirectoryTree: async (directory) => {
       if (piHost) await piHost.sessionManager.disposeDirectoryTree(directory, { timeoutMs: 4000 });
     },
-    readMessageByEntryId: (directory, sessionId, entryId) => (piHost ? piHost.sessionManager.readMessageByEntryId(directory, sessionId, entryId) : Promise.resolve(null)), sessionSearchIndex: sessionSearchRuntime.index,
+    readMessageByEntryId: (directory, sessionId, entryId) => (piHost ? piHost.sessionManager.readMessageByEntryId(directory, sessionId, entryId) : Promise.resolve(null)), sessionSearchIndex: sessionSearchRuntime.index, visualizations: () => piHost?.visualizations ?? null,
     usageStatsService: createUsageStatsRuntime({ dataDir: PIALO_DATA_DIR, listProjects: async () => (await listConfiguredProjects()).map((project) => ({ id: project.id, path: project.path })), resolvePrimaryWorktreeRoot: async (directory) => (await resolvePrimaryWorktreeRoot(directory)).root }),
     registerPiImageRoutes: (app) => {
       const serveImage = (req: Request, res: Response) => {

@@ -15,6 +15,7 @@ import { isRecord, isString } from '../shared/object-guards.js';
 import { PiHostError } from './errors.js';
 import { appendDetachedSessionLineage, lineageOfManager } from './session-lineage.js';
 import { appendSubsessionForkBoundary } from './session-fork-snapshot.js';
+import type { VisualizationForkPort } from '../visualize/store.js';
 import { invalidateSessionDiscoveryCache } from './session-scan.js';
 import type { PiSessionManager } from './session-manager.js';
 import type { ProjectTrustRuntime } from './project-trust.js';
@@ -68,6 +69,7 @@ export interface SessionTreeDependencies {
   agentDir: string;
   validateDirectory: (candidate: string) => Promise<string>;
   publishCreated: (summary: SessionSummary) => void;
+  visualizations: VisualizationForkPort;
 }
 
 export interface SessionForkOptions {
@@ -209,6 +211,9 @@ export function createSessionTreeRuntime(dependencies: SessionTreeDependencies):
       if (filePath === undefined) throw new PiHostError('INVALID_PARAMS', 'The session entry cannot be forked');
       const baseName = path.basename(filePath, '.jsonl');
       const newSessionId = baseName.includes('_') ? baseName.slice(baseName.lastIndexOf('_') + 1) : baseName;
+      await dependencies.visualizations
+        .cloneSnapshotsForFork(sessionId, newSessionId)
+        .catch((error: Error) => console.warn(`[pi] could not clone the visualizations of ${newSessionId}`, error));
       const forkedManager = SessionManager.open(filePath);
       appendSubsessionForkBoundary(forkedManager);
       const inherited = lineageOfManager(forkedManager);

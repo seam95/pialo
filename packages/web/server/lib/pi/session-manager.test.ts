@@ -47,6 +47,7 @@ import { createSessionTodoService, type SessionTodoService } from './todos/store
 import { createSubagentImageFallback } from './subagent-image-fallback.js';
 import { createToolResponseRegistry } from './tool-responses.js';
 import { createWebUiRuntime } from './web-ui-context.js';
+import { createVisualizationStore } from '../visualize/store.js';
 import type { PiRuntimeGeneration } from './runtime-generation.js';
 import { deferred } from '../shared/deferred.js';
 import { captureDeletionTranscript, createSessionDeletionJournal } from './session-deletion-journal.js';
@@ -194,10 +195,12 @@ function harness(
       return loader;
     },
   } : host;
+  const visualizations = createVisualizationStore({ dataDir, readMessageByEntryId: disk.readMessageByEntryId });
   const managerDependencies: Parameters<typeof createPiSessionManager>[0] = {
     lifecycle,
     disk,
     images,
+    visualizations,
     stateStore,
     generation: {
       getGeneration: async () => effectiveGeneration,
@@ -273,7 +276,7 @@ function harness(
   }
   const manager = createPiSessionManager(managerDependencies);
   images.setSource(manager.imageSource());
-  return { manager, lifecycle, images, events, records, created, deleted, trashed, stateStore, archive, todoService, todoPushes };
+  return { manager, lifecycle, images, visualizations, events, records, created, deleted, trashed, stateStore, archive, todoService, todoPushes };
 }
 
 const authenticatedGeneration = (): PiRuntimeGeneration => {
@@ -794,17 +797,45 @@ describe('session lifecycle through the manager', () => {
   });
 
   test('marks the copied history of a forked session before its new messages', async () => {
-    const { manager } = harness();
+    const testHarness = harness();
+    const { manager } = testHarness;
+    const model = firstCatalogModel();
     const parent = await manager.create({ directory: projectDir });
     const parentEntry = manager.sessionEntry(parent.sessionId);
     if (!parentEntry) throw new Error('missing parent entry');
     parentEntry.session.sessionManager.appendMessage({ role: 'user', content: 'inherited question', timestamp: 1 });
+    const workDir = path.join(dataDir, 'visualizations', 'sessions', parent.sessionId);
+    fs.mkdirSync(workDir, { recursive: true });
+    const page = path.join(workDir, 'chart.html');
+    fs.writeFileSync(page, '<div>forked chart</div>');
+    const fence = `\`\`\`pialo-visualize\n${JSON.stringify({ path: page })}\n\`\`\``;
+    const chartEntryId = parentEntry.session.sessionManager.appendMessage(
+      assistantMessage(model, [{ type: 'text', text: fence }], 'stop'),
+    );
+    await testHarness.visualizations.captureTurnSnapshots({
+      sessionId: parent.sessionId,
+      directory: projectDir,
+      messages: [{ entryId: chartEntryId, content: [{ type: 'text', text: fence }] }],
+    });
     const snapshot = captureSessionForkSnapshot(parentEntry.session.sessionManager, null);
     if (!snapshot) throw new Error('missing fork snapshot');
+    fs.writeFileSync(page, '<div>rewritten after the fork</div>');
 
     const child = await manager.create({ directory: projectDir, forkSnapshot: snapshot });
     const childEntry = manager.sessionEntry(child.sessionId);
     if (!childEntry) throw new Error('missing child entry');
+    const childChartEntry = childEntry.session.sessionManager.getBranch().find((entry) => (
+      entry.type === 'message' && entry.message.role === 'assistant' && JSON.stringify(entry.message).includes('pialo-visualize')
+    ));
+    if (!childChartEntry) throw new Error('missing copied chart message');
+    const resolved = await testHarness.visualizations.resolveForMessage({
+      sessionId: child.sessionId,
+      directory: projectDir,
+      entryId: childChartEntry.id,
+      refIndex: 0,
+      path: page,
+    });
+    expect(resolved.status === 'ready' && resolved.html).toContain('forked chart');
     childEntry.session.sessionManager.appendMessage({ role: 'user', content: 'new question', timestamp: 2 });
     const branch = childEntry.session.sessionManager.getBranch();
     const boundary = branch.findIndex((entry) => entry.type === 'custom' && entry.customType === SUBSESSION_FORK_ENTRY_TYPE);
@@ -2045,5 +2076,49 @@ describe('relocating a session directory', () => {
     expect(closeSpy).toHaveBeenCalledWith(fs.realpathSync(realSource));
     expect(reopenSpy).toHaveBeenCalledWith(path.resolve(symlinkSource));
     expect(reopenSpy).toHaveBeenCalledWith(fs.realpathSync(realSource));
+  });
+});
+
+describe('turn_end entry ids', () => {
+  test('a turn that ends on a tool result reports the assistant entry id of every turn', async () => {
+    const testHarness = harness(authenticatedGeneration());
+    const model = firstCatalogModel();
+    const summary = await testHarness.manager.create({
+      directory: projectDir,
+      model: { provider: model.provider, id: model.id },
+    });
+    const entry = testHarness.lifecycle.mustGet(summary.sessionId);
+    let callCount = 0;
+    entry.session.agent.streamFunction = () => {
+      callCount += 1;
+      return callCount === 1
+        ? streamTurn(
+          assistantMessage(model, [{ type: 'toolCall', id: 'call-1', name: 'read', arguments: { path: 'missing.txt' } }], 'toolUse'),
+          'toolUse',
+        )
+        : streamTurn(assistantMessage(model, [{ type: 'text', text: 'final report' }], 'stop'), 'stop');
+    };
+
+    const settled = waitForSettled(entry.session);
+    await testHarness.manager.prompt(summary.sessionId, 'inspect the file');
+    await settled;
+
+    const branch = entry.session.sessionManager.getBranch();
+    const entryIdsOf = (role: 'assistant' | 'toolResult' | 'user'): string[] => branch
+      .flatMap((branchEntry) => (
+        branchEntry.type === 'message' && branchEntry.message.role === role ? [branchEntry.id] : []
+      ));
+    const assistantIds = entryIdsOf('assistant');
+    const toolResultIds = entryIdsOf('toolResult');
+    const userIds = entryIdsOf('user');
+    const turnEntryIds = testHarness.events.flatMap((payload) => (
+      payload.event.type === 'turn_end' ? [payload.event.entryId] : []
+    ));
+
+    expect(assistantIds).toHaveLength(2);
+    expect(toolResultIds).toHaveLength(1);
+    expect(turnEntryIds).toEqual(assistantIds);
+    expect(turnEntryIds.some((entryId) => toolResultIds.includes(entryId ?? ''))).toBe(false);
+    expect(turnEntryIds.some((entryId) => userIds.includes(entryId ?? ''))).toBe(false);
   });
 });

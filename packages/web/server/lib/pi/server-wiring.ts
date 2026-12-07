@@ -56,6 +56,7 @@ import { normalizeDirectory, sameProjectStorageDirectory } from './project-direc
 import { createProjectTrustRuntime } from './project-trust.js';
 import { createResourcesRoutes, createSessionResourcesPublisher } from './resources-routes.js';
 import { createSessionTreeRuntime } from './session-tree.js';
+import { createVisualizationStore, type VisualizationStore } from '../visualize/store.js';
 import { createSubagentImageFallback } from './subagent-image-fallback.js';
 import { ALIAS_DIRS, admittedSkills, createSkillCarryoverExtension, createSkillCatalogExtension, filterAdmittedSkills } from './skills-governance.js';
 import { plainTextTheme } from './plain-text-theme.js';
@@ -128,6 +129,7 @@ export interface PiHostOptions {
 }
 export interface PiHost {
   images: ImageStore;
+  visualizations: VisualizationStore;
   attachWebSocket: (server: HttpServer) => void;
   shutdown: () => Promise<void>;
   sessionManager: PiSessionManager;
@@ -236,6 +238,10 @@ export function createPiHost(options: PiHostOptions): PiHost {
   };
   if (readSessionMetadata !== undefined) diskDependencies.readMetadata = readSessionMetadata;
   const disk = createSessionDisk(diskDependencies);
+  const visualizations = createVisualizationStore({
+    dataDir: options.dataDir,
+    readMessageByEntryId: disk.readMessageByEntryId,
+  });
   const images = createImageStore();
   const generation = createPiRuntimeGenerationRuntime();
   const titles = createSessionTitleController<Model<string>>({
@@ -350,6 +356,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
     images,
     catalog,
     isPackageEnabled,
+    visualizations,
     sessionEntry: (sessionId) => sessionManager?.sessionEntry(sessionId),
     directoryOf: (sessionId, directory) => sessionManager.directoryOf(sessionId, directory),
     createSession: (input) => sessionManager.create(input),
@@ -466,6 +473,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
     stateStore,
     generation,
     extensions,
+    visualizations,
     toolResponses,
     webUiRuntime,
     titles,
@@ -614,6 +622,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
       return result.directory;
     },
     publishCreated: (summary) => ws?.pushCreated(summary),
+    visualizations,
   });
   const relatedDirectories = (directory: string): string[] => {
     const normalized = normalizeDirectory(directory);
@@ -937,6 +946,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
 
   return {
     images,
+    visualizations,
     attachWebSocket,
     shutdown: (timeoutMs = SHUTDOWN_CASCADE_TIMEOUT_MS) => shutdownTask ??= stopHost(timeoutMs),
     sessionManager,

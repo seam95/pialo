@@ -18,6 +18,7 @@ import { registerPialoEventsRoutes, type PialoEventClient } from './pialo-events
 import { registerSettingsRoutes } from '../settings/routes.js';
 import { fillScheduledWorktreeBridge } from '../scheduled-tasks/worktree-bridge.js';
 import { registerMarkdownImageGrantRoutes } from '../markdown-image-grants/routes.js';
+import { registerVisualizationRoutes } from '../visualize/routes.js';
 import { registerAgentsMdRoutes } from '../pi/agents-md.js';
 import { registerUsageStatsRoutes } from '../usage-stats/routes.js';
 import type { Application } from '../shared/http-contracts.js';
@@ -64,6 +65,7 @@ interface RouteDependencies
   worktreeBootstrapStore: ReturnType<typeof createWorktreeBootstrapStore>;
   disposeDirectoryTree: (directory: string) => Promise<void>;
   readMessageByEntryId: (directory: string, sessionId: string, entryId: string) => Promise<TranscriptMessage | null>;
+  visualizations: () => import('../visualize/store.js').VisualizationStore | null;
   sessionSearchIndex: Parameters<typeof registerSessionSearchRoutes>[1]['sessionSearchIndex'];
   usageStatsService: Parameters<typeof registerUsageStatsRoutes>[1]['usageStatsService'];
   registerPiImageRoutes?: (app: Application) => void;
@@ -178,6 +180,10 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       crypto,
       validateDirectoryPath,
       readMessageByEntryId,
+    });
+    registerVisualizationRoutes(app, {
+      store: () => routeDependencies.visualizations(),
+      validateDirectoryPath,
     });
 
     app.use('/api/git', createDirectoryReachabilityGate());

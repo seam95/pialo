@@ -15,6 +15,7 @@ export interface SessionForkToolCall {
 }
 
 export interface SessionForkSnapshot {
+  parentSessionId: string;
   anchorId: string;
   entries: SessionEntry[];
   toolCalls: SessionForkToolCall[];
@@ -35,7 +36,7 @@ export interface SessionForkSnapshotWriteOptions {
   };
 }
 
-type ReadableParent = Pick<SessionManager, 'getEntries' | 'getBranch'>;
+type ReadableParent = Pick<SessionManager, 'getEntries' | 'getBranch' | 'getSessionId'>;
 
 function anchorOf(parent: ReadableParent, toolCallId: string): SessionEntry | undefined {
   return parent.getBranch().find((entry) => entry.type === 'message'
@@ -56,7 +57,7 @@ export function captureSessionForkSnapshot(
       id: call.toolCallId,
       name: call.toolName,
     }));
-    return { anchorId: last.id, entries, toolCalls };
+    return { parentSessionId: parent.getSessionId(), anchorId: last.id, entries, toolCalls };
   }
   const anchor = anchorOf(parent, toolCallId);
   if (!anchor || anchor.type !== 'message' || anchor.message.role !== 'assistant') return null;
@@ -65,7 +66,7 @@ export function captureSessionForkSnapshot(
   const toolCalls = anchor.message.content.flatMap((block) => (
     block.type === 'toolCall' ? [{ id: block.id, name: block.name }] : []
   ));
-  return { anchorId: anchor.id, entries, toolCalls };
+  return { parentSessionId: parent.getSessionId(), anchorId: anchor.id, entries, toolCalls };
 }
 
 function copyEntry(
@@ -162,7 +163,7 @@ export function appendSubsessionForkBoundary(
 export function writeSubsessionForkSnapshot(
   target: SessionManager,
   snapshot: SessionForkSnapshot,
-): SessionManager {
+): Map<string, string> {
   return writeSessionForkSnapshot(target, snapshot, {
     skipSessionInfo: true,
     toolResultText: SUBSESSION_FORK_TOOL_RESULT,
@@ -177,7 +178,7 @@ export function writeSessionForkSnapshot(
   target: SessionManager,
   snapshot: SessionForkSnapshot,
   options: SessionForkSnapshotWriteOptions,
-): SessionManager {
+): Map<string, string> {
   const remap = copySessionBranchEntries(target, snapshot.entries, {
     skipSessionInfo: options.skipSessionInfo === true,
   });
@@ -198,5 +199,5 @@ export function writeSessionForkSnapshot(
       options.boundary.data(remap.get(snapshot.anchorId) ?? null),
     );
   }
-  return target;
+  return remap;
 }

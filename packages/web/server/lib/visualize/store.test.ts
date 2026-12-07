@@ -1,0 +1,359 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+
+import type { TranscriptMessage, VisualizationMode } from '@pialo/contracts';
+
+import {
+  createVisualizationStore,
+  VisualizationStoreError,
+  type VisualizationCaptureMessage,
+  type VisualizationStoreOptions,
+} from './store.js';
+
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+  'base64',
+);
+
+let root = '';
+let dataDir = '';
+let projectDir = '';
+let sessionId = '';
+const messages = new Map<string, TranscriptMessage>();
+
+const captureMessage = (entryId: string, ...texts: string[]): VisualizationCaptureMessage => ({
+  entryId,
+  content: texts.map((text) => ({ type: 'text', text })),
+});
+
+const fenceOf = (file: string, extra: Record<string, string> = {}): string => {
+  const block = `\`\`\`pialo-visualize\n${JSON.stringify({ path: file, ...extra })}\n\`\`\``;
+  return `Here is the chart.\n\n${block}\n`;
+};
+
+const assistantEntry = (entryId: string, text: string): TranscriptMessage => {
+  // SAFETY: the store reads the entry id, the assistant role and the text parts of this fixture.
+  return { entryId, role: 'assistant', content: [{ type: 'text', text }] } as TranscriptMessage;
+};
+
+const createStore = (options: Partial<VisualizationStoreOptions> = {}) => createVisualizationStore({
+  dataDir,
+  readMessageByEntryId: async (_directory, _sessionId, entryId) => messages.get(entryId) ?? null,
+  networkPolicy: () => ({ offlineOnly: false, locked: false, lockReason: null }),
+  ...options,
+});
+
+const workDirOf = (id: string): string => path.join(dataDir, 'visualizations', 'sessions', id);
+
+const writeFragment = async (file: string, html: string): Promise<void> => {
+  await fs.writeFile(file, html, 'utf8');
+};
+
+beforeEach(async () => {
+  root = await fs.mkdtemp(path.join(os.tmpdir(), 'pialo-visualize-store-'));
+  dataDir = path.join(root, 'data');
+  projectDir = path.join(root, 'project');
+  sessionId = 'ses-store';
+  messages.clear();
+  await fs.mkdir(dataDir, { recursive: true });
+  await fs.mkdir(projectDir, { recursive: true });
+});
+
+afterEach(async () => {
+  await fs.rm(root, { recursive: true, force: true });
+});
+
+describe('visualization store', () => {
+  test('a session work directory is flat, so a fragment written on an earlier day keeps its path', async () => {
+    const store = createStore();
+    const first = await store.ensureSessionWorkDir(sessionId);
+    const second = await store.ensureSessionWorkDir(sessionId);
+
+    expect(first).toBe(workDirOf(sessionId));
+    expect(second).toBe(first);
+    expect(path.relative(dataDir, first).split(path.sep)).toEqual(['visualizations', 'sessions', sessionId]);
+    expect((await fs.stat(first)).isDirectory()).toBe(true);
+  });
+
+  test('a session id outside the safe alphabet is refused', async () => {
+    const store = createStore();
+    await expect(store.ensureSessionWorkDir('../escape')).rejects.toBeInstanceOf(VisualizationStoreError);
+    await expect(store.resolveForMessage({
+      sessionId: '../escape',
+      directory: projectDir,
+      entryId: 'entry-1',
+      refIndex: 0,
+      path: path.join(projectDir, 'page.html'),
+    })).rejects.toBeInstanceOf(VisualizationStoreError);
+  });
+
+  test('an earlier turn keeps its snapshot after a later turn overwrites the work file', async () => {
+    const file = path.join(workDirOf(sessionId), 'latency.html');
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await writeFragment(file, '<div class="v1">first</div>');
+    const store = createStore();
+    const firstText = fenceOf(file, { title: 'First', mode: 'wide' });
+    messages.set('entry-1', assistantEntry('entry-1', firstText));
+    await store.captureTurnSnapshots({
+      sessionId,
+      directory: projectDir,
+      messages: [captureMessage('entry-1', firstText)],
+    });
+
+    const first = await store.resolveForMessage({
+      sessionId, directory: projectDir, entryId: 'entry-1', refIndex: 0, path: file,
+    });
+    expect(first.status).toBe('ready');
+    if (first.status !== 'ready') return;
+    expect(first.html).toContain('first');
+    expect(first.title).toBe('First');
+    expect(first.mode).toBe('wide');
+    expect(first.snapshotId).toMatch(/^[a-f0-9]{16}$/);
+
+    await writeFragment(file, '<div class="v2">second</div>');
+    const secondText = fenceOf(file);
+    messages.set('entry-2', assistantEntry('entry-2', secondText));
+    await store.captureTurnSnapshots({
+      sessionId,
+      directory: projectDir,
+      messages: [captureMessage('entry-2', secondText)],
+    });
+    const resolvedFirst = await store.resolveForMessage({
+      sessionId, directory: projectDir, entryId: 'entry-1', refIndex: 0, path: file,
+    });
+    const resolvedSecond = await store.resolveForMessage({
+      sessionId, directory: projectDir, entryId: 'entry-2', refIndex: 0, path: file,
+    });
+    expect(resolvedFirst.status === 'ready' && resolvedFirst.html).toContain('first');
+    expect(resolvedSecond.status === 'ready' && resolvedSecond.html).toContain('second');
+  });
+
+  test('concurrent captures keep every index entry', async () => {
+    const store = createStore();
+    const directory = workDirOf(sessionId);
+    await fs.mkdir(directory, { recursive: true });
+    const entries = Array.from({ length: 8 }, (_, index) => `entry-${index}`);
+    await Promise.all(entries.map(async (entryId, index) => {
+      const file = path.join(directory, `page-${index}.html`);
+      await writeFragment(file, `<div>page ${index}</div>`);
+      const text = fenceOf(file);
+      messages.set(entryId, assistantEntry(entryId, text));
+      await store.captureTurnSnapshots({
+        sessionId,
+        directory: projectDir,
+        messages: [captureMessage(entryId, text)],
+      });
+    }));
+
+    const index = JSON.parse(await fs.readFile(path.join(dataDir, 'visualizations', 'snapshots', sessionId, 'index.json'), 'utf8'));
+    expect(Object.keys(index.entries).sort()).toEqual(entries.map((entryId) => `${entryId}:0`).sort());
+  });
+
+  test('one broken ref does not block the other refs of the same message', async () => {
+    const store = createStore();
+    const directory = workDirOf(sessionId);
+    await fs.mkdir(directory, { recursive: true });
+    const good = path.join(directory, 'good.html');
+    const broken = path.join(directory, 'broken.html');
+    await writeFragment(good, '<div>good</div>');
+    await writeFragment(broken, '<!doctype html><html><body>page</body></html>');
+    const text = `${fenceOf(broken)}\n${fenceOf(good)}`;
+    messages.set('entry-1', assistantEntry('entry-1', text));
+
+    await store.captureTurnSnapshots({
+      sessionId,
+      directory: projectDir,
+      messages: [captureMessage('entry-1', text)],
+    });
+
+    const resolved = await store.resolveForMessage({
+      sessionId, directory: projectDir, entryId: 'entry-1', refIndex: 1, path: good,
+    });
+    expect(resolved.status).toBe('ready');
+    const invalid = await store.resolveForMessage({
+      sessionId, directory: projectDir, entryId: 'entry-1', refIndex: 0, path: broken,
+    });
+    expect(invalid).toEqual({ status: 'invalid', reason: expect.stringContaining('document') });
+  });
+
+  test('a snapshot written before a fork is cloned under the remapped entry id and survives the parent', async () => {
+    const store = createStore();
+    const directory = workDirOf(sessionId);
+    await fs.mkdir(directory, { recursive: true });
+    const file = path.join(directory, 'chart.html');
+    await writeFragment(file, '<div>forked</div>');
+    const text = fenceOf(file, { title: 'Forked' });
+    messages.set('entry-parent', assistantEntry('entry-parent', text));
+    await store.captureTurnSnapshots({
+      sessionId,
+      directory: projectDir,
+      messages: [captureMessage('entry-parent', text)],
+    });
+
+    await writeFragment(file, '<div>rewritten after the fork</div>');
+    await store.cloneSnapshotsForFork(sessionId, 'ses-child', new Map([['entry-parent', 'entry-child']]));
+    await store.removeSession(sessionId);
+
+    await expect(fs.stat(path.join(dataDir, 'visualizations', 'sessions', sessionId))).rejects.toMatchObject({ code: 'ENOENT' });
+    const cloned = await store.resolveForMessage({
+      sessionId: 'ses-child', directory: projectDir, entryId: 'entry-child', refIndex: 0, path: file,
+    });
+    expect(cloned.status).toBe('ready');
+    if (cloned.status !== 'ready') return;
+    expect(cloned.html).toContain('forked');
+    expect(cloned.title).toBe('Forked');
+  });
+
+  test('a clone without a remap skips the entries the fork did not copy', async () => {
+    const store = createStore();
+    const directory = workDirOf(sessionId);
+    await fs.mkdir(directory, { recursive: true });
+    const file = path.join(directory, 'chart.html');
+    await writeFragment(file, '<div>kept</div>');
+    const text = fenceOf(file);
+    messages.set('entry-a', assistantEntry('entry-a', text));
+    await store.captureTurnSnapshots({
+      sessionId,
+      directory: projectDir,
+      messages: [captureMessage('entry-a', text)],
+    });
+
+    await store.cloneSnapshotsForFork(sessionId, 'ses-child', new Map());
+    await expect(fs.stat(path.join(dataDir, 'visualizations', 'snapshots', 'ses-child', 'index.json')))
+      .rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  test('a symbolic link, an out-of-bounds path and a missing path are reported separately', async () => {
+    const store = createStore();
+    const directory = workDirOf(sessionId);
+    await fs.mkdir(directory, { recursive: true });
+    const target = path.join(directory, 'target.html');
+    await writeFragment(target, '<div>target</div>');
+    const link = path.join(directory, 'link.html');
+    await fs.symlink(target, link);
+    const outside = path.join(root, 'outside.html');
+    await writeFragment(outside, '<div>outside</div>');
+    const gone = path.join(directory, 'gone.html');
+    const text = fenceOf(link) + fenceOf(outside) + fenceOf(gone);
+    messages.set('entry-1', assistantEntry('entry-1', text));
+    const resolveAt = (refIndex: number, file: string) => store.resolveForMessage({
+      sessionId, directory: projectDir, entryId: 'entry-1', refIndex, path: file,
+    });
+
+    await expect(resolveAt(0, link)).rejects.toBeInstanceOf(VisualizationStoreError);
+    await expect(resolveAt(1, outside)).rejects.toBeInstanceOf(VisualizationStoreError);
+    expect(await resolveAt(2, gone)).toEqual({ status: 'missing', reason: expect.any(String) });
+  });
+
+  test('a fragment over the byte budget or a full HTML page is invalid', async () => {
+    const store = createStore();
+    const directory = workDirOf(sessionId);
+    await fs.mkdir(directory, { recursive: true });
+    const huge = path.join(directory, 'huge.html');
+    await writeFragment(huge, `<div>${'x'.repeat(1_000_000)}</div>`);
+    const page = path.join(directory, 'page.html');
+    await writeFragment(page, '<html><body><div>page</div></body></html>');
+    const resolveAt = async (file: string) => {
+      const text = fenceOf(file);
+      messages.set('entry-1', assistantEntry('entry-1', text));
+      return store.resolveForMessage({ sessionId, directory: projectDir, entryId: 'entry-1', refIndex: 0, path: file });
+    };
+
+    const oversized = await resolveAt(huge);
+    expect(oversized.status).toBe('invalid');
+    const fullPage = await resolveAt(page);
+    expect(fullPage.status).toBe('invalid');
+  });
+
+  test('turning the plugin off answers disabled without touching the disk', async () => {
+    const store = createStore({ isEnabled: () => false });
+    const result = await store.resolveForMessage({
+      sessionId, directory: projectDir, entryId: 'entry-1', refIndex: 0, path: path.join(projectDir, 'page.html'),
+    });
+    expect(result).toEqual({ status: 'disabled', reason: expect.any(String) });
+  });
+
+  test('local images are inlined as data URIs within the page budget', async () => {
+    const store = createStore();
+    const directory = workDirOf(sessionId);
+    await fs.mkdir(directory, { recursive: true });
+    await fs.writeFile(path.join(directory, 'shot.png'), PNG);
+    await fs.writeFile(path.join(directory, 'shot-2.png'), PNG);
+    const file = path.join(directory, 'page.html');
+    await writeFragment(
+      file,
+      `<div><img src="${path.join(directory, 'shot.png')}"><span style="background-image:url('${path.join(directory, 'shot-2.png')}')"></span></div>`,
+    );
+    const text = fenceOf(file);
+    messages.set('entry-1', assistantEntry('entry-1', text));
+
+    const resolved = await store.resolveForMessage({
+      sessionId, directory: projectDir, entryId: 'entry-1', refIndex: 0, path: file,
+    });
+    expect(resolved.status).toBe('ready');
+    if (resolved.status !== 'ready') return;
+    expect(resolved.html.match(/data:image\/png;base64,/g)).toHaveLength(2);
+    expect(resolved.hiddenImages).toBeUndefined();
+  });
+
+  test('an image beyond the single-file limit is hidden instead of inlined', async () => {
+    const store = createStore();
+    const directory = workDirOf(sessionId);
+    await fs.mkdir(directory, { recursive: true });
+    const big = path.join(directory, 'big.png');
+    await fs.writeFile(big, Buffer.concat([PNG, Buffer.alloc(10 * 1024 * 1024)]));
+    const file = path.join(directory, 'page.html');
+    await writeFragment(file, `<div><img src="${big}"></div>`);
+    const text = fenceOf(file);
+    messages.set('entry-1', assistantEntry('entry-1', text));
+
+    const resolved = await store.resolveForMessage({
+      sessionId, directory: projectDir, entryId: 'entry-1', refIndex: 0, path: file,
+    });
+    expect(resolved.status).toBe('ready');
+    if (resolved.status !== 'ready') return;
+    expect(resolved.html).not.toContain('data:image');
+    expect(resolved.hiddenImages?.map((image) => image.reason)).toEqual(['unreadable']);
+  });
+
+  test('the network policy travels with every ready answer', async () => {
+    const store = createStore({
+      networkPolicy: () => ({ offlineOnly: true, locked: true, lockReason: 'env' }),
+    });
+    const directory = workDirOf(sessionId);
+    await fs.mkdir(directory, { recursive: true });
+    const file = path.join(directory, 'page.html');
+    await writeFragment(file, '<div>offline</div>');
+    const text = fenceOf(file);
+    messages.set('entry-1', assistantEntry('entry-1', text));
+
+    const resolved = await store.resolveForMessage({
+      sessionId, directory: projectDir, entryId: 'entry-1', refIndex: 0, path: file,
+    });
+    expect(resolved.status).toBe('ready');
+    if (resolved.status !== 'ready') return;
+    expect(resolved.offlineOnly).toBe(true);
+    expect(resolved.vizAssetsVersion).toBe('1.0.0');
+  });
+
+  test('a mode and a title fall back to the source file when the reference omits them', async () => {
+    const store = createStore();
+    const directory = workDirOf(sessionId);
+    await fs.mkdir(directory, { recursive: true });
+    const file = path.join(directory, 'latency-dist.html');
+    await writeFragment(file, '<div>chart</div>');
+    const text = fenceOf(file);
+    messages.set('entry-1', assistantEntry('entry-1', text));
+
+    const resolved = await store.resolveForMessage({
+      sessionId, directory: projectDir, entryId: 'entry-1', refIndex: 0, path: file,
+    });
+    expect(resolved.status).toBe('ready');
+    if (resolved.status !== 'ready') return;
+    expect(resolved.title).toBe('latency-dist');
+    expect(resolved.mode).toBe<VisualizationMode>('regular');
+    expect(resolved.sourcePath).toBe(file);
+  });
+});

@@ -65,6 +65,7 @@ import {
 } from './subagent-fork.js';
 import type { ImageStore } from './image-store.js';
 import type { ProjectTrustRuntime } from './project-trust.js';
+import type { VisualizationForkPort } from '../visualize/store.js';
 import type { SettingsManager } from '@earendil-works/pi-coding-agent';
 import {
   PERSISTED_SUBAGENT_CUSTOM_TYPE,
@@ -122,6 +123,7 @@ export interface SubagentsDependencies {
   loadDefinitions: (directory: string) => Promise<AgentDefinitionsSnapshot>;
   rootSessionId: (sessionId: string) => string;
   worktree?: SubagentWorktreePort | undefined;
+  visualizations?: VisualizationForkPort | undefined;
 }
 export interface SubagentReadTargetInput {
   ownerSessionId: string;
@@ -605,7 +607,11 @@ export function createSubagentsRuntime(dependencies: SubagentsDependencies): Sub
       subagentRoot(dependencies.dataDir, input.parentSessionId),
       { id: childSessionId },
     );
-    if (fork) writeSubagentFork(manager, fork);
+    if (fork) {
+      const entryIdRemap = writeSubagentFork(manager, fork);
+      await dependencies.visualizations?.cloneSnapshotsForFork(fork.parentSessionId, childSessionId, entryIdRemap)
+        .catch((error: Error) => console.warn(`[pi] could not clone the visualizations of ${childSessionId}`, error));
+    }
     const description = input.description || input.task.slice(0, 80);
     manager.appendSessionInfo(description);
     appendDelegationConfig(manager, input.config);
@@ -723,7 +729,7 @@ export function createSubagentsRuntime(dependencies: SubagentsDependencies): Sub
   };
 
   const promoteSubagent = async (input: PromoteSubagentInput): Promise<SessionSummary> => {
-    const summary = await promoteSubagentExecution(input, {
+    const promoteDependencies: Parameters<typeof promoteSubagentExecution>[1] = {
       unavailable: () => dependencies.isDelegationEnabled?.() === false,
       isFrozen: () => shutdown !== undefined || dependencies.isDeletionFrozen(input.ownerSessionId),
       claims,
@@ -745,7 +751,9 @@ export function createSubagentsRuntime(dependencies: SubagentsDependencies): Sub
       findSession: dependencies.findSession,
       attachSession: dependencies.attachSession,
       publishCreated: dependencies.publishCreated,
-    });
+    };
+    if (dependencies.visualizations !== undefined) promoteDependencies.visualizations = dependencies.visualizations;
+    const summary = await promoteSubagentExecution(input, promoteDependencies);
     dependencies.publishResources(input.ownerSessionId);
     return summary;
   };

@@ -21,7 +21,8 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 | `session-repair.ts` | Appends the missing `toolResult` for tail tool calls left open by a crash or a truncated response. |
 | `session-deletion-batches.ts` | 会话删除的预览与批次：按谱系递归计算范围，签发绑定连接的预览版本，落盘批次，按孩子在先的顺序执行，恢复冻结范围，提供会话树锁。 |
 | `session-deletion-routes.ts` | `session.delete` 与预览、确认、续删、取消批次四个 RPC，外加 `session.detachSubsessions` 归档前解绑。`session.delete` 遇到有子会话的会话要求确认；确认可带 `subsessionPolicy: 'delete' \| 'detach'`。 |
-| `event-projection.ts` | Whitelists session events for the wire: strips both `structuredContent` copies (top level and `details`), keeps the compaction summary while shrinking its counters, sanitizes ANSI, and projects images. |
+| `event-projection.ts` | Whitelists session events for the wire: strips both `structuredContent` copies (top level and `details`), keeps the compaction summary while shrinking its counters, sanitizes ANSI, and projects images. `turn_end` also carries the `entryId` the host resolved for that assistant message, so a client can address the persisted entry instead of a synthesized id. |
+| `message-entry-ids.ts` | 记录 Pi `sessionManager.appendMessage` 的返回值，维护 `WeakMap<AgentMessage, entryId>`；`turn_end` 用它在推送前取到助手消息的持久化 `entryId`（未命中时按引用倒序扫 `getBranch()`），并给迁移目录前的补快照提供分支到捕获消息的映射。 |
 | `wire-frame-budget.ts` | Measures the final serialized frame in UTF-8 bytes, truncates long strings to a budget, and reports when a structure cannot be reduced; session transcripts and subagent transcripts share its per-message and envelope budgets. |
 | `bounded-settle.ts` | Waits on a group of shutdown tasks with one budget and reports `{ settled, timedOut, failed }` instead of swallowing overruns. |
 | `image-store.ts` | Structural-sharing image projection with a SHA-256 reference, a 256 MiB base64 LRU, a live-session lookup, and bounded image serving. |
@@ -32,7 +33,7 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 | `session-disk.ts` | `SessionManager.create/open/list`, readline header validation, directory scoping, saved-model resolution (virtual-model-aware branch selection, provider rename mapping, and an `unavailableSavedModel` gate), repair on open, rename, and trash-based deletion. |
 | `session-queue.ts` | Prompt/steer/follow-up with immediate acceptance, queue reconciliation, removal replay, and abort with queue restore. Each queued message carries its own internal `turnOrigin` (`user` or `agent`) so a programmatic prompt never overwrites the origin of a user message queued beside it. Steer reports `queued` unless Pi returned no disposition at all: an input handler that answers `handled` consumed the message, which is a delivery, so reporting it dropped would make clients resend it. A steer that arrives after the turn settled starts its own run, because nothing drains the steering lane while the agent is idle, and it still reports `queued` so the client does not resend it. The queue state reports each row's shown text (the display text, else the model text) so a client row carrying the same text keeps its attachments and send configuration; a removal finds the row by its expected text before falling back to the index, because a client may reorder its rows. The first prompt also claims a readable title and starts its generation in parallel. |
 | `session-title.ts` | Title policy: the first input becomes the immediate title, one model title starts with the first turn and replaces it when it arrives, and a manual rename always wins. Parses the model's JSON title and ignores thinking. |
-| `session-manager.ts` | Public session facade: create/list/messages/state, queue operations, model and thinking changes, compact, stats, completion receipts, image source. After a session is created, attached or reloaded it activates a loaded `codemode` tool unless `defaultTools` disables it. |
+| `session-manager.ts` | Public session facade: create/list/messages/state, queue operations, model and thinking changes, compact, stats, completion receipts, image source. After a session is created, attached or reloaded it activates a loaded `codemode` tool unless `defaultTools` disables it. It also clones visualization snapshots for a forked copy, backfills them before a directory relocation, and removes them when the session is deleted. |
 | `request-replay-cache.ts` | `(client, requestId)` idempotency with payload fingerprints and per-client plus global memory bounds. |
 | `held-snapshots.ts` | Coalesces stream snapshots while a socket is buffered and flushes them behind a per-session barrier. |
 | `socket-send.ts` | Outbound backpressure isolation over the `ws` socket captured from `handleUpgrade`; no private `_socket` access. |
@@ -338,6 +339,24 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
     invalidate the cached prefix. The last announcement is read back from
     the session branch, so reopening a session does not repeat it and an
     unchanged turn adds nothing.
+
+22. **A turn's assistant entry id is the persisted one.** Pi dispatches
+    `message_end` before it appends the message, and a `turn_end` is pushed
+    while the branch leaf may already be a tool result or a custom entry. The
+    host records the id `appendMessage` returns (falling back to a reverse scan
+    of the branch by message reference) and attaches exactly that id to
+    `turn_end`; it never reads `getLeafId()` for this. A `turn_end` with no
+    match omits the field rather than guessing.
+23. **A visualization snapshot belongs to one entry and one reference.** The
+    key is `${entryId}:${refIndex}`, the source path is part of the record, and
+    a request whose path disagrees with the stored record is refused. A
+    snapshot miss captures from the work file after the message reference is
+    verified; a hit never reads the work file again.
+24. **A fork owns its snapshots.** Every copy that rewrites entry ids (visible
+    subsession forks, `fulfillOfferBrief`, subagent forks, `subagent.promote`)
+    clones the source session's snapshot files and remaps the index keys; the
+    user fork and `/btw` keep Pi's entry ids, so they clone without a remap.
+    Deleting the parent afterwards leaves the child readable.
 
 ## Context 面板的统计口径
 

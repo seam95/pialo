@@ -20,7 +20,7 @@ export function captureSubagentFork(parent: Parameters<typeof captureSessionFork
   return captureSessionForkSnapshot(parent, toolCallId);
 }
 
-export function writeSubagentFork(target: SessionManager, snapshot: SubagentForkSnapshot): SessionManager {
+export function writeSubagentFork(target: SessionManager, snapshot: SubagentForkSnapshot): Map<string, string> {
   return writeSessionForkSnapshot(target, snapshot, {
     toolResultText: SUBAGENT_FORK_TOOL_RESULT,
     boundary: {

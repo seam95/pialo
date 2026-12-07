@@ -18,6 +18,7 @@ import { createDelegationSettingController } from './delegation-settings.js';
 import { createDelegationExtension } from './extensions/delegation.js';
 import type { ImageStore } from './image-store.js';
 import type { PiSessionEntry } from './session-lifecycle.js';
+import type { VisualizationForkPort } from '../visualize/store.js';
 import type { SessionQueue } from './session-queue.js';
 import { buildSessionSettings } from './settings-view.js';
 import { captureSessionForkSnapshot, writeSubsessionForkSnapshot } from './session-fork-snapshot.js';
@@ -75,6 +76,7 @@ export interface DelegationWiringDependencies {
   publishCreated: (summary: SessionSummary) => void;
   getSubsessionNewTaskPrompt: () => Promise<SubsessionNewTaskPrompt>;
   toolResponses: Pick<ToolResponseRegistry, 'forSession'>;
+  visualizations: VisualizationForkPort;
   sendHostNote?: ((sessionId: string, content: string, options?: { customType?: string; persistWhenIdle?: boolean }) => Promise<void>) | undefined;
   reloadSession?: ((sessionId: string) => Promise<void>) | undefined;
   publishProposals?: ((parentSessionId: string, proposals: import('@pialo/contracts').SubsessionProposal[]) => void) | undefined;
@@ -148,7 +150,10 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
         entry = dependencies.sessionEntry(input.sessionId);
       }
       if (!entry) throw new Error(`Unknown subsession: ${input.sessionId}`);
-      writeSubsessionForkSnapshot(entry.session.sessionManager, input.snapshot);
+      const entryIdRemap = writeSubsessionForkSnapshot(entry.session.sessionManager, input.snapshot);
+      await dependencies.visualizations
+        .cloneSnapshotsForFork(input.snapshot.parentSessionId, input.sessionId, entryIdRemap)
+        .catch((error: Error) => console.warn(`[pi] could not clone the visualizations of ${input.sessionId}`, error));
       entry.session.refreshContext();
     },
   });
@@ -189,6 +194,7 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
     isDelegationEnabled: () => trust.isSubagentsEnabled(),
     loadDefinitions: (directory) => catalog.agents.load(directory),
     worktree: subagentWorktreePort,
+    visualizations: dependencies.visualizations,
   });
   const subagents = withOwnerTreeLock(dependencies.dataDir, runtime);
   const setting = createDelegationSettingController({

@@ -121,7 +121,7 @@ function compactionEndEvent(
   return projected;
 }
 
-function allowlistedEvent(event: AgentSessionEvent, terminal: AgentSettlement | null): PiEvent {
+function allowlistedEvent(event: AgentSessionEvent, terminal: AgentSettlement | null, turnEntryId: string | undefined): PiEvent {
   if (event.type === 'agent_settled') return { type: 'agent_settled', terminal };
   if (event.type === 'entry_appended') return { type: 'entry_appended', entryType: event.entry.type };
   if (event.type === 'compaction_end') return compactionEndEvent(event);
@@ -152,11 +152,13 @@ function allowlistedEvent(event: AgentSessionEvent, terminal: AgentSettlement | 
     return { ...event, message: wireMessage(event.message) };
   }
   if (event.type === 'turn_end') {
-    return {
+    const projected: Extract<PiEvent, { type: 'turn_end' }> = {
       ...event,
       message: wireMessage(event.message),
       toolResults: event.toolResults.map(wireToolResult),
     };
+    if (turnEntryId !== undefined) projected.entryId = turnEntryId;
+    return projected;
   }
   return event;
 }
@@ -166,6 +168,7 @@ export function projectSessionEvent(
   terminal: AgentSettlement | null,
   sessionId: string,
   images: ImageStore,
+  turnEntryId?: string,
 ): PiEvent {
-  return images.project(allowlistedEvent(event, terminal), sessionId);
+  return images.project(allowlistedEvent(event, terminal, turnEntryId), sessionId);
 }
