@@ -32,6 +32,7 @@ import { FollowUpConfirmDialog } from './FollowUpConfirmDialog';
 import { TweakPanel } from './TweakPanel';
 import { computeTweakDiff, formatTweakDiffPrompt } from './tweakDiff';
 import { useI18n } from '@/lib/i18n';
+import { getRuntimeKey } from '@/lib/runtime-switch';
 import { cn } from '@/lib/utils';
 import { saveFile } from '../message/parts/saveFile';
 import { TextSelectionMenu } from '../message/TextSelectionMenu';
@@ -240,26 +241,27 @@ export function VisualizationFrame({
   const widgetRecord = useVisualizationStateRecord(sessionId, entryId, refIndex);
   useVisualizationStateSession(sessionId);
   const [comparingOriginal, setComparingOriginal] = React.useState(false);
+  const runtimeKey = getRuntimeKey();
   const tweakEntry = useVisualizationTweakEntry(partId);
   useVisualizationTweakSession(partId);
   const tweakGroups = tweakEntry?.groups ?? EMPTY_GROUPS;
   const tweakEdits = tweakEntry?.edits ?? EMPTY_EDITS;
   const tweakPreview = comparingOriginal ? EMPTY_TWEAK_PREVIEW : tweakEdits;
   const handleTweakRegister = React.useCallback((registration: TweakRegistrationMessage) => {
-    useVisualizationTweakStore.getState().register(partId, registration);
-  }, [partId]);
+    useVisualizationTweakStore.getState().register(partId, registration, runtimeKey);
+  }, [partId, runtimeKey]);
   const handleTweakUpdate = React.useCallback((registration: TweakRegistrationMessage) => {
-    useVisualizationTweakStore.getState().update(partId, registration);
-  }, [partId]);
+    useVisualizationTweakStore.getState().update(partId, registration, runtimeKey);
+  }, [partId, runtimeKey]);
   const handleTweakDispose = React.useCallback((groupId: string) => {
-    useVisualizationTweakStore.getState().removeGroup(partId, groupId);
-  }, [partId]);
+    useVisualizationTweakStore.getState().removeGroup(partId, groupId, runtimeKey);
+  }, [partId, runtimeKey]);
   const handleTweakChange = React.useCallback((controlId: string, value: TweakValue) => {
-    useVisualizationTweakStore.getState().setEdit(partId, controlId, value);
-  }, [partId]);
+    useVisualizationTweakStore.getState().setEdit(partId, controlId, value, runtimeKey);
+  }, [partId, runtimeKey]);
   const handleTweakReset = React.useCallback(() => {
-    useVisualizationTweakStore.getState().clearEdits(partId);
-  }, [partId]);
+    useVisualizationTweakStore.getState().clearEdits(partId, runtimeKey);
+  }, [partId, runtimeKey]);
   const writeWidgetState = React.useCallback(async (
     state: VisualizationWidgetStatePayload,
   ): Promise<{ ok: true } | { ok: false; error: string }> => {
