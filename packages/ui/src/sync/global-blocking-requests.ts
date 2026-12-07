@@ -13,11 +13,17 @@ export type BlockingPiQuestion = {
   title: string;
 };
 
+export type BlockingDialogRequest = {
+  id: string;
+  sessionID: string;
+};
+
 type PendingBlockingRequests = {
   directory: string;
   permissions: readonly BlockingPermissionRequest[];
   forms: readonly BlockingFormRequest[];
   questions: readonly BlockingPiQuestion[];
+  dialogs: readonly BlockingDialogRequest[];
 };
 
 type GlobalBlockingRequestsState = {
@@ -80,12 +86,12 @@ class Reducer {
 
   write(sessionId: string, entry: PendingBlockingRequests): void {
     this.draft ??= new Map(this.state.bySession);
-    if (entry.permissions.length === 0 && entry.forms.length === 0 && entry.questions.length === 0) this.draft.delete(sessionId);
+    if (entry.permissions.length === 0 && entry.forms.length === 0 && entry.questions.length === 0 && entry.dialogs.length === 0) this.draft.delete(sessionId);
     else this.draft.set(sessionId, entry);
   }
 
   ask(directory: string, sessionId: string, request: BlockingRequest): void {
-    const existing = this.current(sessionId) ?? { directory, permissions: EMPTY, forms: EMPTY, questions: EMPTY };
+    const existing = this.current(sessionId) ?? { directory, permissions: EMPTY, forms: EMPTY, questions: EMPTY, dialogs: EMPTY };
     const permissions = request.kind === 'permission' ? upsertRequest(existing.permissions, request.request) : null;
     const forms = request.kind === 'form' ? upsertRequest(existing.forms, request.request) : null;
     if (!permissions && !forms && existing.directory === directory) return;
@@ -94,6 +100,7 @@ class Reducer {
       permissions: permissions ?? existing.permissions,
       forms: forms ?? existing.forms,
       questions: existing.questions,
+      dialogs: existing.dialogs,
     });
   }
 
@@ -107,7 +114,22 @@ class Reducer {
   remove(sessionId: string): void {
     const existing = this.current(sessionId);
     if (!existing) return;
-    this.write(sessionId, { ...existing, permissions: EMPTY, forms: EMPTY, questions: EMPTY });
+    this.write(sessionId, { ...existing, permissions: EMPTY, forms: EMPTY, questions: EMPTY, dialogs: EMPTY });
+  }
+
+  setDialogs(sessionId: string, dialogs: readonly BlockingDialogRequest[]): void {
+    const existing = this.current(sessionId);
+    const previous = existing?.dialogs ?? EMPTY;
+    const unchanged = dialogs.length === previous.length
+      && dialogs.every((dialog, index) => previous[index]?.id === dialog.id);
+    if (unchanged) return;
+    this.write(sessionId, {
+      directory: existing?.directory ?? '',
+      permissions: existing?.permissions ?? EMPTY,
+      forms: existing?.forms ?? EMPTY,
+      questions: existing?.questions ?? EMPTY,
+      dialogs,
+    });
   }
 
   setQuestions(
@@ -116,7 +138,7 @@ class Reducer {
     questions: readonly BlockingPiQuestion[],
   ): readonly BlockingPiQuestion[] {
     const existing = this.current(sessionId) ?? {
-      directory, permissions: EMPTY, forms: EMPTY, questions: EMPTY,
+      directory, permissions: EMPTY, forms: EMPTY, questions: EMPTY, dialogs: EMPTY,
     };
     const merged = questions.map((question) => {
       if (question.title.length > 0) return question;
@@ -188,6 +210,15 @@ export const applyGlobalBlockingRequestEvents = (rawDirectory: string, payloads:
     }
   }
 
+  reducer.publish();
+};
+
+export const setPiPendingDialogs = (
+  sessionId: string,
+  dialogs: readonly BlockingDialogRequest[],
+): void => {
+  const reducer = new Reducer(useGlobalBlockingRequestsStore.getState());
+  reducer.setDialogs(sessionId, dialogs);
   reducer.publish();
 };
 
@@ -278,7 +309,7 @@ export const readHostBlockingRequestsSnapshot = async (
       if (permissions.length === 0 && forms.length === 0) continue;
       const directory = resolveDirectory(sessionId);
       if (!directory) continue;
-      reducer.write(sessionId, { directory: normalizeDirectory(directory), permissions, forms, questions: EMPTY });
+      reducer.write(sessionId, { directory: normalizeDirectory(directory), permissions, forms, questions: EMPTY, dialogs: EMPTY });
     }
     reducer.publish();
     return snapshot;

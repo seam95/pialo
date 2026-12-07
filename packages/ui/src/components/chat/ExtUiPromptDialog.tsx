@@ -34,7 +34,7 @@ const DialogBody: React.FC<{ dialog: ExtUiDialogRequest }> = ({ dialog }) => {
   const { t } = useI18n()
   const [text, setText] = React.useState(dialog.kind === 'input' ? '' : dialog.kind === 'editor' ? dialog.prefill ?? '' : '')
   const [responding, setResponding] = React.useState(false)
-  const input = toolInputText(dialog)
+  const input = dialog.purpose === 'approval' ? toolInputText(dialog) : null
 
   const settle = React.useCallback(async (value: string | boolean | null) => {
     if (responding) return
@@ -55,12 +55,17 @@ const DialogBody: React.FC<{ dialog: ExtUiDialogRequest }> = ({ dialog }) => {
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{dialog.title}</DialogTitle>
-          {dialog.kind === 'confirm' ? <DialogDescription>{dialog.message}</DialogDescription> : null}
-          {dialog.kind === 'select' && dialog.anchor?.toolCallId ? (
+          {dialog.kind === 'confirm' ? (
+            <DialogDescription className="whitespace-pre-line">{dialog.message}</DialogDescription>
+          ) : null}
+          {dialog.kind === 'select' && dialog.purpose === 'approval' && dialog.anchor?.toolCallId ? (
             <DialogDescription>{t('chat.permissionCard.title')}</DialogDescription>
           ) : null}
+          {dialog.kind === 'select' && dialog.purpose !== 'approval' && dialog.message ? (
+            <DialogDescription className="whitespace-pre-line">{dialog.message}</DialogDescription>
+          ) : null}
         </DialogHeader>
-        {input ? (
+        {input && dialog.purpose === 'approval' ? (
           <pre dir="ltr" className="max-h-60 overflow-auto rounded-pialo-sm bg-muted/30 p-2 typography-code text-muted-foreground">
             {input}
           </pre>

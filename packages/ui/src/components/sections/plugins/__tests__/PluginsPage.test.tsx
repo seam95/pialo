@@ -312,7 +312,7 @@ describe('PluginsPage', () => {
     await settle();
 
     expect(container.querySelector('[aria-label="Switch project"]')).toBeNull();
-    for (const title of ['Subagents', 'Session management', 'Code Mode', 'Tool search', 'Session todos', 'Visualize', 'Scheduled tasks', 'Background commands']) {
+    for (const title of ['Subagents', 'Session management', 'Code Mode', 'Tool search', 'Session todos', 'Visualize', 'Scheduled tasks', 'Background commands', 'Git worktrees']) {
       expect(container.textContent).toContain(title);
     }
     expect(container.textContent).toContain('Built-in plugins');
@@ -339,7 +339,7 @@ describe('PluginsPage', () => {
       expect(originOf(id)).toContain('Built into Pi');
       expect(originOf(id)).not.toContain('Pialo');
     }
-    for (const id of ['subagents', 'subsessions', 'todos', 'visualize', 'schedule', 'backgroundCommands']) {
+    for (const id of ['subagents', 'subsessions', 'todos', 'visualize', 'schedule', 'backgroundCommands', 'worktree']) {
       expect(originOf(id)).toContain('Built into Pialo');
     }
   });
@@ -360,7 +360,7 @@ describe('PluginsPage', () => {
     const container = await render();
     await settle();
 
-    for (const label of ['Enable tool search', 'Enable Code Mode', 'Enable session todos', 'Enable visualizations', 'Enable scheduled tasks', 'Enable background commands']) {
+    for (const label of ['Enable tool search', 'Enable Code Mode', 'Enable session todos', 'Enable visualizations', 'Enable scheduled tasks', 'Enable background commands', 'Enable git worktrees']) {
       await act(async () => { switchFor(container, label).click(); });
       await settle();
     }
@@ -373,6 +373,21 @@ describe('PluginsPage', () => {
     expect(state.agentVisualizeEnabled).toBe(false);
     expect(state.agentScheduleToolEnabled).toBe(false);
     expect(state.agentBackgroundCommandsToolEnabled).toBe(false);
+    expect(state.agentWorktreeToolEnabled).toBe(false);
+  });
+
+  test('opens the git worktrees plugin enabled with both worktree tools listed', async () => {
+    await setup({ directory: null, catalog: builtinCatalog() });
+    const container = await render();
+    await settle();
+
+    const card = container.querySelector('[data-settings-item="plugins.worktree"]');
+    expect(card?.textContent).toContain('2 tools');
+    expect(switchFor(container, 'Enable git worktrees').getAttribute('aria-checked')).toBe('true');
+
+    await openRow(container, 'Git worktrees');
+    expect(container.textContent).toContain('enter_worktree');
+    expect(container.textContent).toContain('integrate_worktree');
   });
 
   test('embeds the offline-only switch in the Visualize card and explains why it is disabled', async () => {
@@ -569,8 +584,8 @@ describe('PluginsPage', () => {
 
     expect(container.querySelector('[aria-label="Switch project"]')).toBeNull();
     expect(container.textContent).not.toContain('npm:beta');
-    expect(button(container, 'All 9')).toBeDefined();
-    expect(button(container, 'Built-in 8')).toBeDefined();
+    expect(button(container, 'All 10')).toBeDefined();
+    expect(button(container, 'Built-in 9')).toBeDefined();
     expect(button(container, 'User 1')).toBeDefined();
     expect(Array.from(container.querySelectorAll('button')).some((entry) => entry.textContent?.startsWith('Project '))).toBe(false);
 
@@ -578,11 +593,11 @@ describe('PluginsPage', () => {
     expect(container.textContent).toContain('npm:alpha');
     expect(container.textContent).not.toContain('Built-in plugins');
 
-    await act(async () => { button(container, 'Built-in 8').click(); });
+    await act(async () => { button(container, 'Built-in 9').click(); });
     expect(container.textContent).toContain('Subagents');
     expect(container.textContent).not.toContain('npm:alpha');
 
-    await act(async () => { button(container, 'All 9').click(); });
+    await act(async () => { button(container, 'All 10').click(); });
     await search(container, 'alpha');
     expect(container.textContent).toContain('npm:alpha');
     expect(container.textContent).not.toContain('Subagents');
@@ -616,7 +631,7 @@ describe('PluginsPage', () => {
     expect(container.querySelector('[aria-label="Enable Code Mode"]')).toBeNull();
     expect(container.querySelector('[data-settings-item="plugins.builtin"]')).toBeNull();
 
-    await act(async () => { button(container, 'Built-in 8').click(); });
+    await act(async () => { button(container, 'Built-in 9').click(); });
     await search(container, 'npm:alpha');
     expect(container.textContent).toContain('No plugins match "npm:alpha".');
     expect(container.querySelector('[aria-label="Enable npm:alpha"]')).toBeNull();

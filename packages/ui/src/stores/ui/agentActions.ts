@@ -4,6 +4,7 @@ import type { SubsessionNewTaskPrompt } from '@pialo/contracts';
 export const createAgentActions: UIStoreSlice<
   | 'setAgentScheduleToolEnabled'
   | 'setAgentTodosToolEnabled'
+  | 'setAgentWorktreeToolEnabled'
   | 'setPermissionDefaultMode'
   | 'setAgentVisualizeEnabled'
   | 'setVisualizeOfflineOnly'
@@ -16,6 +17,10 @@ export const createAgentActions: UIStoreSlice<
 
   setAgentTodosToolEnabled: (value) => {
     set({ agentTodosToolEnabled: value });
+  },
+
+  setAgentWorktreeToolEnabled: (value) => {
+    set({ agentWorktreeToolEnabled: value });
   },
 
   setPermissionDefaultMode: (value) => {

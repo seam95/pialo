@@ -12,7 +12,7 @@ export const usePendingRequests = (sessionIds: readonly string[]): PendingReques
   const hasForm = useGlobalBlockingRequestsStore(React.useCallback(
     (state) => sessionIds.some((id) => {
       const pending = state.bySession.get(id);
-      return Boolean(pending?.forms.length || pending?.questions.length);
+      return Boolean(pending?.forms.length || pending?.questions.length || pending?.dialogs.length);
     }),
     [sessionIds],
   ));

@@ -128,6 +128,7 @@ export const createInitialUIState = (): Pick<UIStore,
   | 'sessionTabsEnabled'
   | 'agentScheduleToolEnabled'
   | 'agentTodosToolEnabled'
+  | 'agentWorktreeToolEnabled'
   | 'agentVisualizeEnabled'
   | 'visualizeOfflineOnly'
   | 'visualizeOfflineOnlyLocked'
@@ -270,6 +271,7 @@ export const createInitialUIState = (): Pick<UIStore,
   sessionTabsEnabled: false,
   agentScheduleToolEnabled: true,
   agentTodosToolEnabled: true,
+  agentWorktreeToolEnabled: true,
   agentVisualizeEnabled: true,
   visualizeOfflineOnly: false,
   visualizeOfflineOnlyLocked: false,

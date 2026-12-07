@@ -6,6 +6,7 @@ import { createPiSessionEventBatcher, type PiSessionEventBatcher } from "@/lib/p
 import { projectSessionCompletion, projectSessionSummary } from "@/lib/pi/projection"
 import { initialPiReducerState, reducePiSessionEvent, type PiReducerState } from "./pi-session-reducer"
 import { useBuiltinPluginsStore } from "@/stores/useBuiltinPluginsStore"
+import { seedKnownWorktree } from "./worktree-move-reconcile"
 
 import { hydratePiSessionStates } from "./pi-state-hydration"
 import { applySessionResourcesChanged, forgetSessionBackgroundCommands, hydrateBackgroundCommands, resetBackgroundShells } from "./background-shells"
@@ -206,7 +207,13 @@ export function createPiEventPipeline(input: PiEventPipelineInput): PiEventPipel
       }
       case "session.directoryChanged": {
         // SAFETY: the WebSocket boundary validates this channel's payload.
-        const payload = push.data as { sessionId: string; from: string; to: string }
+        const payload = push.data as {
+          sessionId: string
+          from: string
+          to: string
+          worktree?: import("@pialo/contracts").SessionDirectoryWorktreeDescriptor
+        }
+        if (payload.worktree) seedKnownWorktree(payload.worktree)
         batcher?.flush()
         sessionDirectories.set(payload.sessionId, payload.to)
         flushEvents(payload.to, [{

@@ -237,10 +237,11 @@ export const computeNodeStructureKey = (node: SessionNode): string => {
 
   const childKeys = node.children.map((child) => {
     const childVersion = getSessionObjectVersion(child.session);
+    const worktreeKey = child.worktree ? `${child.worktree.path}\u0000${child.worktree.branch}` : '';
     if (child.children.length === 0) {
-      return `${child.session.id}@${childVersion}`;
+      return `${child.session.id}@${childVersion}#${worktreeKey}`;
     }
-    return `${child.session.id}@${childVersion}:${computeNodeStructureKey(child)}`;
+    return `${child.session.id}@${childVersion}#${worktreeKey}:${computeNodeStructureKey(child)}`;
   });
 
   return childKeys.join('|');

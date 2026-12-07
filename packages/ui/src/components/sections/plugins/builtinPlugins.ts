@@ -5,7 +5,7 @@ import { matchesCapabilityQuery } from '@/components/sections/shared/capabilityQ
 import type { I18nKey, I18nParams } from '@/lib/i18n';
 
 export type CatalogPluginId = 'subagents' | 'subsessions' | 'toolSearch';
-export type InstancePluginId = 'todos' | 'visualize' | 'schedule' | 'backgroundCommands';
+export type InstancePluginId = 'todos' | 'visualize' | 'schedule' | 'backgroundCommands' | 'worktree';
 export type BuiltinPluginId = CatalogPluginId | 'codemode' | InstancePluginId;
 /** Which runtime ships the plugin: the Pi SDK's built-in extensions, or an extension this host registers. */
 export type BuiltinPluginOrigin = 'pi' | 'pialo';
@@ -52,6 +52,7 @@ export const BUILTIN_PLUGINS: readonly BuiltinPluginDefinition[] = [
   { kind: 'instance', id: 'visualize', origin: 'pialo', instanceId: 'visualize', icon: 'panel-card', tools: [] },
   { kind: 'instance', id: 'schedule', origin: 'pialo', instanceId: 'schedule', icon: 'calendar-schedule', tools: ['pialo_schedule'] },
   { kind: 'instance', id: 'backgroundCommands', origin: 'pialo', instanceId: 'backgroundCommands', icon: 'terminal-box', tools: ['background_command'] },
+  { kind: 'instance', id: 'worktree', origin: 'pialo', instanceId: 'worktree', icon: 'worktree', tools: ['enter_worktree', 'integrate_worktree'] },
 ];
 
 export const CATALOG_PLUGIN_IDS = {

@@ -15,6 +15,7 @@ import type { FormField, FormRequest, Metadata } from '@/lib/pi/model'
 import { piClient } from '@/lib/pi/client'
 import { isRecord } from '@/lib/utils'
 import { forgetPiQuestionToast, rememberPiQuestionTitle } from './pi-pending-questions'
+import { setPiPendingDialogs } from './global-blocking-requests'
 
 export type PiFormAnswer = Record<string, string | number | boolean | string[]>
 
@@ -176,6 +177,9 @@ export function notePiExtensionUi(request: ExtUiRequest): void {
     }
     return { dialogs: new Map(state.dialogs).set(request.id, request) }
   })
+  setPiPendingDialogs(request.sessionId, [...usePiEcosystemStore.getState().dialogs.values()]
+    .filter((dialog) => dialog.sessionId === request.sessionId)
+    .map((dialog) => ({ id: dialog.id, sessionID: dialog.sessionId })))
 }
 
 export function notePiPush(push: WsPush): void {

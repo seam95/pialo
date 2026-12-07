@@ -58,6 +58,13 @@ export const PLUGIN_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     keywords: ['schedule', 'scheduled', 'cron', 'pialo_schedule', 'built-in', 'builtin', 'tasks'],
   },
   {
+    id: 'plugins.worktree',
+    page: 'plugins',
+    titleKey: 'settings.plugins.worktree.title',
+    descriptionKey: 'settings.plugins.worktree.description',
+    keywords: ['worktree', 'git worktree', 'enter_worktree', 'integrate_worktree', 'branch', 'built-in', 'builtin'],
+  },
+  {
     id: 'plugins.backgroundCommands',
     page: 'plugins',
     titleKey: 'settings.plugins.backgroundCommands.title',

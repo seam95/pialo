@@ -63,6 +63,8 @@ const TOOL_DISPLAY_NAME_KEYS = new Map<string, I18nKey>([
     ['skill', 'chat.toolPart.name.skill'],
     ['question', 'chat.toolPart.name.question'],
     ['ask_user_question', 'chat.toolPart.name.question'],
+    ['enter_worktree', 'chat.toolPart.name.enterWorktree'],
+    ['integrate_worktree', 'chat.toolPart.name.integrateWorktree'],
 ]);
 
 const describeTool = (described: ToolDescription | null, currentDirectory: string, t: DescriptionTranslate, namespace?: string): string => {

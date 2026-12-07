@@ -182,6 +182,8 @@ const PIALO_STATUS = new Map(Object.entries<ToolActionStatus>({
             'file.open': 'chat.agentStatus.sessions.openFile',
         },
     },
+    enter_worktree: { fallback: 'chat.agentStatus.worktree.enter' },
+    integrate_worktree: { fallback: 'chat.agentStatus.worktree.integrate' },
     pialo_schedule: {
         fallback: 'chat.agentStatus.schedule.update',
         actions: {

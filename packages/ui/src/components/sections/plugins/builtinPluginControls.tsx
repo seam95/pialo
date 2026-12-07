@@ -53,12 +53,14 @@ export function useBuiltinPluginControls({
     visualize: state.agentVisualizeEnabled,
     schedule: state.agentScheduleToolEnabled,
     backgroundCommands: state.agentBackgroundCommandsToolEnabled,
+    worktree: state.agentWorktreeToolEnabled,
   })));
   const setters = useUIStore(useShallow((state) => ({
     todos: state.setAgentTodosToolEnabled,
     visualize: state.setAgentVisualizeEnabled,
     schedule: state.setAgentScheduleToolEnabled,
     backgroundCommands: state.setAgentBackgroundCommandsToolEnabled,
+    worktree: state.setAgentWorktreeToolEnabled,
   })));
   const visualizeOfflineOnly = useUIStore((state) => state.visualizeOfflineOnly);
   const visualizeOfflineOnlyLocked = useUIStore((state) => state.visualizeOfflineOnlyLocked);

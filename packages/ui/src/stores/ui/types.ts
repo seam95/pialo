@@ -234,6 +234,7 @@ export interface UIStore {
   sessionTabsEnabled: boolean;
   agentScheduleToolEnabled: boolean;
   agentTodosToolEnabled: boolean;
+  agentWorktreeToolEnabled: boolean;
   agentVisualizeEnabled: boolean;
   visualizeOfflineOnly: boolean;
   visualizeOfflineOnlyLocked: boolean;
@@ -416,6 +417,7 @@ export interface UIStore {
   setMaxLastMessageLength: (value: number) => void;
   setAgentScheduleToolEnabled: (value: boolean) => void;
   setAgentTodosToolEnabled: (value: boolean) => void;
+  setAgentWorktreeToolEnabled: (value: boolean) => void;
   setAgentVisualizeEnabled: (value: boolean) => void;
   setVisualizeOfflineOnly: (value: boolean) => void;
   setAgentBackgroundCommandsToolEnabled: (value: boolean) => void;

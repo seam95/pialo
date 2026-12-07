@@ -299,6 +299,7 @@ export const uiStorePersistOptions = {
     maxLastMessageLength: state.maxLastMessageLength,
     agentScheduleToolEnabled: state.agentScheduleToolEnabled,
     agentTodosToolEnabled: state.agentTodosToolEnabled,
+    agentWorktreeToolEnabled: state.agentWorktreeToolEnabled,
     agentVisualizeEnabled: state.agentVisualizeEnabled,
     visualizeOfflineOnly: state.visualizeOfflineOnly,
     agentBackgroundCommandsToolEnabled: state.agentBackgroundCommandsToolEnabled,

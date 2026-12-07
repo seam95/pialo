@@ -34,6 +34,28 @@ describe('computeNodeStructureKey', () => {
     expect(computeNodeStructureKey(rootWithChild(child))).toBe(computeNodeStructureKey(rootWithChild(child)));
   });
 
+  test('changes when a child worktree attachment changes', () => {
+    const child = session('child', 'Child');
+    const base = rootWithChild(child);
+    const attached: SessionNode = {
+      ...base,
+      children: [{
+        ...base.children[0],
+        worktree: { path: '/repo/feature', projectDirectory: '/repo', branch: 'feature', label: 'feature' },
+      }],
+    };
+    const otherBranch: SessionNode = {
+      ...attached,
+      children: [{
+        ...attached.children[0],
+        worktree: { path: '/repo/feature', projectDirectory: '/repo', branch: 'feature-2', label: 'feature-2' },
+      }],
+    };
+
+    expect(computeNodeStructureKey(attached)).not.toBe(computeNodeStructureKey(base));
+    expect(computeNodeStructureKey(otherBranch)).not.toBe(computeNodeStructureKey(attached));
+  });
+
   test('changes when a descendant session object changes', () => {
     const previous = session('child', 'Before');
     const next = { ...previous, title: 'After' };
