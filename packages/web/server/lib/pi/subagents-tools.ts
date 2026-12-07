@@ -111,6 +111,13 @@ export interface SubagentToolsDependencies {
     executionId: string,
     ticket: ForegroundTicket,
   ) => Promise<'settled' | 'backgrounded'>;
+  waitForExecution: (
+    sessionId: string,
+    childSessionId: string,
+    executionId: string,
+    ticket: ForegroundTicket,
+    signal?: AbortSignal,
+  ) => Promise<'settled' | 'backgrounded' | 'aborted'>;
   releaseForeground: (executionId: string, ticket: ForegroundTicket) => void;
   stop: (sessionId: string, childSessionId: string, executionId?: string, stoppedBy?: 'agent' | 'user' | 'system') => boolean;
   publishResources: (sessionId: string) => void;
@@ -141,6 +148,7 @@ const resultParameters = {
   properties: {
     target: { type: 'string', description: 'A subagent name or childSessionId.' },
     execution_id: { type: 'string', description: 'Reads one earlier run. Defaults to the latest run.' },
+    wait: { type: 'boolean', description: 'Block until the current run settles and return its final report instead of live progress. Defaults to false.' },
     tail_steps: { type: 'number', description: 'Steps shown for a running subagent. Defaults to 10 and accepts 1 to 30.' },
   },
   required: ['target'],
@@ -438,6 +446,7 @@ export function registerSubagentTools(
       if (dependencies.disabled()) return unavailable;
       const target = isRecord(rawArguments) && isString(rawArguments.target) ? rawArguments.target : '';
       const executionId = isRecord(rawArguments) && isString(rawArguments.execution_id) ? rawArguments.execution_id : undefined;
+      const wait = isRecord(rawArguments) && rawArguments.wait === true;
       const tailSteps = isRecord(rawArguments) && isNumber(rawArguments.tail_steps)
         ? rawArguments.tail_steps
         : undefined;
@@ -450,7 +459,7 @@ export function registerSubagentTools(
       };
       if (summary.name !== undefined) details.name = summary.name;
       const live = dependencies.progress(parentSessionId, summary.childSessionId, executionId, tailSteps);
-      if (live && activeStatus(live.summary)) {
+      if (live && activeStatus(live.summary) && !wait) {
         details.status = live.summary.status;
         details.live = true;
         details.toolUses = live.toolUses;
@@ -459,32 +468,61 @@ export function registerSubagentTools(
           details,
         };
       }
-      const snapshot = await dependencies.readResult(parentSessionId, summary.childSessionId, executionId);
-      if (dependencies.disabled()) return unavailable;
-      if (!snapshot) return fail('Unknown subagent or execution.');
-      const result = snapshot.result;
-      details.status = result.execution.status;
-      details.childSessionId = result.childSessionId;
-      const actualExecutionId = result.execution.executionId;
-      if (actualExecutionId !== undefined) details.executionId = actualExecutionId;
-      if (result.execution.stoppedBy !== undefined) details.stoppedBy = result.execution.stoppedBy;
-      if (result.worktree !== undefined) {
-        details.worktreePath = result.worktree.path;
-        if (result.worktree.branch !== null) details.worktreeBranch = result.worktree.branch;
-      }
-      const text = formatSubagentHandback(result);
-      if (actualExecutionId !== undefined && snapshot.settled) {
-        dependencies.trackResultRead({
-          toolCallId: _toolCallId,
-          executionId: actualExecutionId,
-          report: text,
-          signal,
-        });
-      }
-      return {
-        content: [{ type: 'text' as const, text }],
-        details,
+      const readFinal = async (requestedExecutionId: string | undefined): Promise<SubagentToolResult> => {
+        const snapshot = await dependencies.readResult(parentSessionId, summary.childSessionId, requestedExecutionId);
+        if (dependencies.disabled()) return unavailable;
+        if (!snapshot) return fail('Unknown subagent or execution.');
+        const result = snapshot.result;
+        details.status = result.execution.status;
+        details.childSessionId = result.childSessionId;
+        const actualExecutionId = result.execution.executionId;
+        if (actualExecutionId !== undefined) details.executionId = actualExecutionId;
+        if (result.execution.stoppedBy !== undefined) details.stoppedBy = result.execution.stoppedBy;
+        if (result.worktree !== undefined) {
+          details.worktreePath = result.worktree.path;
+          if (result.worktree.branch !== null) details.worktreeBranch = result.worktree.branch;
+        }
+        const text = formatSubagentHandback(result);
+        if (actualExecutionId !== undefined && snapshot.settled) {
+          dependencies.trackResultRead({
+            toolCallId: _toolCallId,
+            executionId: actualExecutionId,
+            report: text,
+            signal,
+          });
+        }
+        return {
+          content: [{ type: 'text' as const, text }],
+          details,
+        };
       };
+      if (wait && live !== null) {
+        const targetExecutionId = live.summary.executionId ?? executionId ?? '';
+        const ticket = dependencies.expectForeground(parentSessionId);
+        let outcome: 'settled' | 'backgrounded' | 'aborted';
+        try {
+          outcome = await dependencies.waitForExecution(parentSessionId, summary.childSessionId, targetExecutionId, ticket, signal);
+        } finally {
+          dependencies.releaseForeground(targetExecutionId, ticket);
+        }
+        if (dependencies.disabled()) return unavailable;
+        if (outcome === 'settled') return await readFinal(targetExecutionId);
+        const refreshed = dependencies.progress(parentSessionId, summary.childSessionId, executionId, tailSteps);
+        details.live = true;
+        if (outcome === 'backgrounded') details.backgrounded = true;
+        if (refreshed) {
+          details.status = refreshed.summary.status;
+          details.toolUses = refreshed.toolUses;
+        }
+        const note = outcome === 'backgrounded'
+          ? 'The subagent moved back to the background while you were waiting. The <task-notification> arrives when it finishes.'
+          : 'The wait was cancelled. The subagent keeps running in the background; the <task-notification> still arrives when it finishes.';
+        return {
+          content: [{ type: 'text' as const, text: `${formatSubagentProgress(refreshed ?? live)}\n\n${note}` }],
+          details,
+        };
+      }
+      return await readFinal(executionId);
     },
   });
 

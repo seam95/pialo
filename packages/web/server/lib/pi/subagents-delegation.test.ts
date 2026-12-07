@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 
-import type { AssistantMessage } from '@earendil-works/pi-ai';
+import type { AssistantMessage, ToolResultMessage } from '@earendil-works/pi-ai';
 import {
   createAgentSession,
   DefaultResourceLoader,
@@ -18,6 +18,7 @@ import type { SessionSummary, SubagentExecutionRef, SubagentExecutionResult } fr
 
 import { createAgentDefinitions } from './agent-definitions.js';
 import { appendDelegationConfig, DELEGATION_CONFIG_ENTRY_TYPE, resolveDelegationConfig } from './delegation-config.js';
+import { createDelegationSettingController } from './delegation-settings.js';
 import { createFixtureProvider } from './delegation-provider.test-support.js';
 import { createDelegationExtension, ROLE_CATALOG_MESSAGE_TYPE } from './extensions/delegation.js';
 import { PiHostError } from './errors.js';
@@ -36,6 +37,7 @@ import {
 import { appendSubagentPromotion, readSubagentPromotion } from './subagents-persisted.js';
 import { PROMOTION_STAGING_DIR } from './subagent-promotion.js';
 import { withOwnerTreeLock } from './delegation-wiring.js';
+import type { PiSessionEntry } from './session-lifecycle.js';
 import type { SubagentWorktreePort } from './subagent-worktree.js';
 import { createResourcesRoutes } from './resources-routes.js';
 import { withSessionTreeLock } from './session-deletion-batches.js';
@@ -1745,13 +1747,13 @@ describe('role catalog in the first turn', () => {
 });
 
 describe('foreground release', () => {
-  const toolsFor = (parentSessionId: string): Map<string, ToolDefinition> => {
+  const toolsFor = (parentSessionId: string, runtime: SubagentsRuntime = subagents): Map<string, ToolDefinition> => {
     const tools = new Map<string, ToolDefinition>();
     // SAFETY: registerSubagentTools only calls registerTool on the extension API.
     const recorder = Object.assign({} as ExtensionAPI, {
       registerTool: (tool: ToolDefinition) => { tools.set(tool.name, tool); },
     });
-    subagents.registerTools(recorder, parentSessionId, projectDir);
+    runtime.registerTools(recorder, parentSessionId, projectDir);
     return tools;
   };
   const runTool = async (
@@ -1950,6 +1952,189 @@ describe('foreground release', () => {
     await drain();
     await waitFor(() => completions.length === 1);
     expect(completions[0]?.execution.status).toBe('completed');
+  });
+
+  const flush = async (): Promise<void> => {
+    for (let index = 0; index < 6; index += 1) await Promise.resolve();
+  };
+  // SAFETY: the completion queue reads only session.sessionId, session.isIdle and disposed.
+  const sessionEntry = (session: AgentSession): PiSessionEntry => ({
+    session: { sessionId: session.sessionId, get isIdle() { return session.isIdle; } },
+    disposed: false,
+  } as PiSessionEntry);
+
+  test('a blocking wait settles with the final report and dedupes the notification', async () => {
+    writeRole('reporter', 'name: reporter\ndescription: Writes the fixture report\nmodel: fixture/child\n', 'REPORTER PROMPT');
+    const session = await openParent();
+    const notifications: string[] = [];
+    const entry = sessionEntry(session);
+    const setting = createDelegationSettingController({
+      isEnabled: { subagents: () => true, subsessions: () => true },
+      stopActive: async () => {},
+      sessions: () => [],
+      inputQueue: () => ({ holdInputs: () => {}, resumeInputs: async () => {} }),
+      onChanged: () => {},
+      sendCompletion: async (_target, text) => { notifications.push(text); },
+    });
+    const local = await withOwnerTreeLock(root, createSubagentsRuntime({
+      ...hostDependencies(),
+      sendCompletion: (_sessionId, execution) => { setting.enqueueSubagentCompletion(entry, execution); },
+      acknowledgeCompletion: (_sessionId, executionId) => { setting.acknowledgeSubagentResult(entry, executionId); },
+    }));
+    const tools = toolsFor(session.sessionId, local);
+    const config = await configOf(session);
+    provider.hold = true;
+    provider.modelReplies.set('child', [{ text: 'WAITED REPORT' }]);
+    const run = await local.startSubagent({
+      parentSessionId: session.sessionId,
+      directory: projectDir,
+      task: 'write the waited report',
+      description: 'write the waited report',
+      background: true,
+      config,
+      name: 'waiter',
+    });
+    await provider.waitUntil(() => provider.waiting === 1);
+
+    const waited = runTool(tools, 'subagent_result', { target: 'waiter', wait: true });
+    await flush();
+    provider.hold = false;
+    provider.releaseNext();
+    await provider.waitUntil(() => provider.waiting === 0);
+    const receipt = await waited;
+    const report = textOf(receipt);
+    expect(report).toContain('[Subagent hand-back]');
+    expect(report).toContain('WAITED REPORT');
+
+    const toolResult: ToolResultMessage = {
+      role: 'toolResult',
+      toolCallId: 'call-1',
+      toolName: 'subagent_result',
+      content: [{ type: 'text', text: report }],
+      isError: false,
+      timestamp: Date.now(),
+    };
+    session.sessionManager.appendMessage(toolResult);
+    local.confirmResultReads(session.sessionId, session, [toolResult]);
+
+    await waitFor(() => {
+      const live = local.progress(session.sessionId, run.childSessionId, run.executionId);
+      return live !== null && live.summary.endedAt !== undefined;
+    }, 10_000);
+    setting.onSessionSettled(entry);
+    vi.useFakeTimers();
+    try {
+      await vi.advanceTimersByTimeAsync(150);
+      expect(notifications).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('a blocking wait returns backgrounded when the user releases the foreground', async () => {
+    writeRole('reporter', 'name: reporter\ndescription: Writes the fixture report\nmodel: fixture/child\n', 'REPORTER PROMPT');
+    const session = await openParent();
+    const tools = toolsFor(session.sessionId);
+    const completions: SubagentExecutionResult[] = [];
+    resolveCompletion = (execution) => completions.push(execution);
+    const config = await configOf(session);
+    provider.hold = true;
+    provider.modelReplies.set('child', [{ text: 'RELEASED REPORT' }]);
+    const run = await subagents.startSubagent({
+      parentSessionId: session.sessionId,
+      directory: projectDir,
+      task: 'write the released report',
+      description: 'write the released report',
+      background: true,
+      config,
+      name: 'releasable',
+    });
+    await provider.waitUntil(() => provider.waiting === 1);
+
+    const waited = runTool(tools, 'subagent_result', { target: 'releasable', wait: true });
+    await flush();
+    subagents.backgroundForeground(session.sessionId);
+    const receipt = await waited;
+    expect(receipt.details).toMatchObject({ live: true, backgrounded: true });
+    await drain();
+    await waitFor(() => completions.length === 1);
+    expect(completions[0]?.execution.status).toBe('completed');
+    expect(run.childSessionId).toBe(String(receipt.details.childSessionId));
+  });
+
+  test('aborting a blocking wait leaves the background subagent running', async () => {
+    writeRole('reporter', 'name: reporter\ndescription: Writes the fixture report\nmodel: fixture/child\n', 'REPORTER PROMPT');
+    const session = await openParent();
+    const tools = toolsFor(session.sessionId);
+    const completions: SubagentExecutionResult[] = [];
+    resolveCompletion = (execution) => completions.push(execution);
+    const config = await configOf(session);
+    provider.hold = true;
+    provider.modelReplies.set('child', [{ text: 'UNWAIVED REPORT' }]);
+    await subagents.startSubagent({
+      parentSessionId: session.sessionId,
+      directory: projectDir,
+      task: 'write the unwavering report',
+      description: 'write the unwavering report',
+      background: true,
+      config,
+      name: 'abortable',
+    });
+    await provider.waitUntil(() => provider.waiting === 1);
+
+    const controller = new AbortController();
+    const waited = runTool(tools, 'subagent_result', { target: 'abortable', wait: true }, controller.signal);
+    await flush();
+    controller.abort();
+    const receipt = await waited;
+    expect(receipt.details).toMatchObject({ live: true });
+    expect(textOf(receipt)).toMatch(/cancel/i);
+    await drain();
+    await waitFor(() => completions.length === 1);
+    expect(completions[0]?.execution.status).toBe('completed');
+  });
+
+  test('a settled blocking wait reads the awaited execution even after a resume', async () => {
+    writeRole('reporter', 'name: reporter\ndescription: Writes the fixture report\nmodel: fixture/child\n', 'REPORTER PROMPT');
+    const session = await openParent();
+    const tools = toolsFor(session.sessionId);
+    const config = await configOf(session);
+    provider.hold = true;
+    provider.modelReplies.set('child', [{ text: 'FIRST WAITED REPORT' }]);
+    const run = await subagents.startSubagent({
+      parentSessionId: session.sessionId,
+      directory: projectDir,
+      task: 'write the first waited report',
+      description: 'write the first waited report',
+      background: true,
+      config,
+      name: 'resumable',
+    });
+    await provider.waitUntil(() => provider.waiting === 1);
+
+    const waited = runTool(tools, 'subagent_result', { target: 'resumable', wait: true });
+    provider.hold = false;
+    provider.releaseNext();
+    await provider.waitUntil(() => provider.waiting === 0);
+    const receipt = await waited;
+    expect(textOf(receipt)).toContain('FIRST WAITED REPORT');
+    await waitFor(() => {
+      const live = subagents.progress(session.sessionId, run.childSessionId, run.executionId);
+      return live !== null && live.summary.endedAt !== undefined;
+    }, 10_000);
+
+    provider.modelReplies.set('child', [{ text: 'SECOND REPORT' }]);
+    await subagents.resumeSubagent({
+      parentSessionId: session.sessionId,
+      childSessionId: run.childSessionId,
+      task: 'write the second report',
+      background: true,
+    });
+    await drain();
+    const resumed = await runTool(tools, 'subagent_result', { target: 'resumable' });
+    expect(textOf(resumed)).toContain('SECOND REPORT');
+    const first = await runTool(tools, 'subagent_result', { target: 'resumable', execution_id: run.executionId });
+    expect(textOf(first)).toContain('FIRST WAITED REPORT');
   });
 });
 

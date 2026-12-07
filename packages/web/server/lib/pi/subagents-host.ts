@@ -32,6 +32,7 @@ import {
   createSubagentControl,
   roleCatalogOf,
   roleSignature,
+  type ExecutionWaitOutcome,
   type ForegroundOutcome,
   type SubagentRecord,
 } from './subagent-control.js';
@@ -157,6 +158,13 @@ export interface SubagentsRuntime {
     executionId: string,
     ticket: ForegroundTicket,
   ) => Promise<ForegroundOutcome>;
+  waitForExecution: (
+    sessionId: string,
+    childSessionId: string,
+    executionId: string,
+    ticket: ForegroundTicket,
+    signal?: AbortSignal,
+  ) => Promise<ExecutionWaitOutcome>;
   releaseForeground: (executionId: string, ticket: ForegroundTicket) => void;
   backgroundForeground: (sessionId: string) => void;
   userMessageStarted: (sessionId: string, hasPendingInput: boolean) => void;
@@ -759,6 +767,7 @@ export function createSubagentsRuntime(dependencies: SubagentsDependencies): Sub
       send: control.send,
       expectForeground: control.expectForeground,
       holdForeground: control.holdForeground,
+      waitForExecution: control.waitForExecution,
       releaseForeground: control.releaseForeground,
       stop: (sessionId, childSessionId, executionId, stoppedBy = 'agent') => {
         const record = recordsOf(sessionId).get(childSessionId);
@@ -908,6 +917,7 @@ export function createSubagentsRuntime(dependencies: SubagentsDependencies): Sub
     historyReadable: control.historyReadable,
     expectForeground: control.expectForeground,
     holdForeground: control.holdForeground,
+    waitForExecution: control.waitForExecution,
     releaseForeground: control.releaseForeground,
     backgroundForeground: control.backgroundForeground,
     userMessageStarted: control.userMessageStarted,
