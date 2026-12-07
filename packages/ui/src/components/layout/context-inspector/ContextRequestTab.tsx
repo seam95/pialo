@@ -248,10 +248,9 @@ export const ContextRequestTab: React.FC<Props> = ({
   ), [diffOnly, filter, snapshot, sort]);
 
   const selectedItem = React.useMemo(() => {
-    if (snapshot === null) return null;
     const id = selectedId ?? visible[0]?.id ?? null;
-    return snapshot.items.find((item) => item.id === id) ?? null;
-  }, [selectedId, snapshot, visible]);
+    return visible.find((item) => item.id === id) ?? visible[0] ?? null;
+  }, [selectedId, visible]);
 
   const stepLabel = React.useCallback((id: string, label?: string): string => (
     id === 'current' ? t('contextInspector.request.current') : (label ?? id)

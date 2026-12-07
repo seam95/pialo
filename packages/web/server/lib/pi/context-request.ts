@@ -396,6 +396,7 @@ function prefixItems(
   session: ContextRequestSessionInput,
   systemMessage: SystemMessage | undefined,
   tools: readonly Pick<Tool, 'name' | 'description' | 'parameters'>[],
+  allowRuntimeFallback: boolean,
 ): ContextRequestItem[] {
   const items: ContextRequestItem[] = [];
   const timestamp = Date.now();
@@ -437,7 +438,7 @@ function prefixItems(
         content: text,
       });
     }
-  } else if (session.systemPrompt.length > 0) {
+  } else if (allowRuntimeFallback && session.systemPrompt.length > 0) {
     items.push({
       id: 'prefix:system',
       category: 'system',
@@ -741,14 +742,17 @@ export function buildSessionContextRequest(
   const systemMessage = getCurrentSystemMessage(transcriptMessages);
   const declaredTools = getDeclaredTools(transcriptMessages);
   const currentTools = getCurrentTools(transcriptMessages);
+  const declaredBase = declaredTools.length > 0 ? declaredTools : currentTools;
   const tools = requestedStepId === 'current'
-    ? mergeRuntimeTools(declaredTools.length > 0 ? declaredTools : currentTools, session.getAllTools())
-    : (declaredTools.length > 0 ? declaredTools : currentTools);
+    ? mergeRuntimeTools(declaredBase, session.getAllTools())
+    : (declaredBase.length > 0
+      ? declaredBase
+      : session.getAllTools().filter((tool) => tool.exposure !== 'hidden'));
 
   const toolSchemas = staticToolSchemas(tools);
   const toolCalls = collectToolCalls(branch);
   const items = [
-    ...prefixItems(session, systemMessage, tools),
+    ...prefixItems(session, systemMessage, tools, requestedStepId === 'current'),
     ...conversationItems(projection, previousIds, stepByEntry, session, images, toolCalls, cacheScan.missesByEntryId),
   ];
 

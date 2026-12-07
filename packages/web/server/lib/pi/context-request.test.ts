@@ -191,6 +191,21 @@ describe('buildSessionContextRequest', () => {
       .toEqual([false, true, true]);
   });
 
+  test('falls back to the runtime tool set for a historical step without declarations', () => {
+    const branch = [
+      userEntry('u1', null, 'Question without a system prompt', 1),
+      assistantEntry('a1', 'u1', [{ type: 'text', text: 'Answer' }], { offset: 2 }),
+    ];
+    const session = makeSession(branch, {
+      systemPrompt: 'Current runtime prompt',
+      getAllTools: () => [toolInfo('read', 'Read a file')],
+    });
+    const snapshot = buildSessionContextRequest(session, cwd, images, 'a1');
+
+    expect(snapshot.toolSchemas.read?.description).toBe('Read a file');
+    expect(snapshot.items.some((item) => item.kind === 'system_prompt')).toBe(false);
+  });
+
   test('uses the compaction projection, skips the duplicated system message, and filters excluded bash output', () => {
     const compactionSystem = {
       role: 'system',
