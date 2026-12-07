@@ -172,6 +172,7 @@ export class Tweak {
   private observer: MutationObserver | null = null;
   private unsubscribe: (() => void) | null = null;
   private resendUnsubscribe: (() => void) | null = null;
+  private lastPreview: Record<string, TweakValue> | null = null;
   private disposed = false;
 
   constructor({ container, onChange }: TweakOptions) {
@@ -187,7 +188,10 @@ export class Tweak {
       throw new RangeError(`A page holds at most ${MAX_CONTAINERS} tweak containers`);
     }
     activeContainers.add(this.groupId);
-    this.unsubscribe = this.bridge.subscribe((preview) => this.applyPreview(preview));
+    this.unsubscribe = this.bridge.subscribe((preview) => {
+      if (Object.keys(preview).length > 0) this.lastPreview = preview;
+      this.applyPreview(preview);
+    });
     this.resendUnsubscribe = this.bridge.resend(() => this.publishQuiet('register'));
     this.observer = new MutationObserver(() => this.publish('update'));
     this.observer.observe(document.documentElement, {
@@ -307,6 +311,7 @@ export class Tweak {
     if (draft.unit !== undefined) payload.unit = draft.unit;
     const record: ControlRecord = { payload, target, prop, initial: draft.value };
     this.controls.push(record);
+    if (this.lastPreview !== null) this.applyPreview(this.lastPreview);
     try {
       this.publish('register');
     } catch (error) {

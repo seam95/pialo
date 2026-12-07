@@ -43,7 +43,8 @@ const mergeGroups = (current: readonly TweakTargetSnapshot[], incoming: readonly
 
 const pruneEdits = (edits: Readonly<Record<string, TweakValue>>, groups: readonly TweakTargetSnapshot[]) => {
   const known = new Set(groups.flatMap((group) => group.controls.map((control) => control.id)));
-  return Object.fromEntries(Object.entries(edits).filter(([id]) => known.has(id)));
+  const next = Object.fromEntries(Object.entries(edits).filter(([id]) => known.has(id)));
+  return Object.keys(next).length === Object.keys(edits).length ? edits : next;
 };
 
 export const useVisualizationTweakStore = create<TweakStoreState>()((set, get) => {
@@ -98,7 +99,7 @@ export const useVisualizationTweakStore = create<TweakStoreState>()((set, get) =
       write(key, {
         ...current,
         groups,
-        edits: pruneEdits(current.edits, groups),
+        edits: current.edits,
         activeVariant: registration.activeVariant,
       }, key);
     },

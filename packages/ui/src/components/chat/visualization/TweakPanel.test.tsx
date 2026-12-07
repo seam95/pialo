@@ -218,6 +218,37 @@ describe('tweak drafts', () => {
     release();
   });
 
+  test('a remount registration does not drop drafts for controls it has not reported yet', () => {
+    const store = useVisualizationTweakStore.getState();
+    const runtime = getRuntimeKey();
+    const first = groups[0];
+    if (!first) throw new Error('the fixture lost its group');
+    store.register('viz-c', { targets: [first], activeVariant: null }, runtime);
+    store.setEdit('viz-c', 'card:0', 20, runtime);
+    store.setEdit('viz-c', 'card:2', false, runtime);
+
+    const firstControl = first.controls[0];
+    if (!firstControl) throw new Error('the fixture lost its control');
+    store.register('viz-c', {
+      targets: [{ groupId: 'card', title: 'Group card', visible: true, controls: [firstControl] }],
+      activeVariant: null,
+    }, runtime);
+
+    expect(store.entryOf('viz-c', runtime)?.edits).toEqual({ 'card:0': 20, 'card:2': false });
+  });
+
+  test('an unchanged registration keeps the same draft object', () => {
+    const store = useVisualizationTweakStore.getState();
+    const runtime = getRuntimeKey();
+    const first = groups[0];
+    if (!first) throw new Error('the fixture lost its group');
+    store.register('viz-d', { targets: [first], activeVariant: null }, runtime);
+    store.setEdit('viz-d', 'card:0', 20, runtime);
+    const before = store.entryOf('viz-d', runtime)?.edits;
+    store.register('viz-d', { targets: [first], activeVariant: null }, runtime);
+    expect(store.entryOf('viz-d', runtime)?.edits).toBe(before);
+  });
+
   test('a group removal drops its draft but keeps the other groups', () => {
     const store = useVisualizationTweakStore.getState();
     const runtime = getRuntimeKey();

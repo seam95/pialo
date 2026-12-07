@@ -411,6 +411,7 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   var followUpSequence = 0;
   var tweakListeners = [];
   var tweakResendListeners = [];
+  var lastTweakPreview = null;
   var port = null;
   var queue = [];
   var marks = [];
@@ -770,6 +771,7 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
     }
     if (message.type === '${TWEAK_PREVIEW_MESSAGE}') {
       var preview = message.preview && typeof message.preview === 'object' ? message.preview : {};
+      if (Object.keys(preview).length > 0) lastTweakPreview = preview;
       for (var tweakIndex = 0; tweakIndex < tweakListeners.length; tweakIndex++) {
         try { tweakListeners[tweakIndex](preview); } catch (error) {}
       }
@@ -940,6 +942,9 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
     dispose: function (groupId) { send({ type: '${TWEAK_DISPOSE_MESSAGE}', groupId: groupId }); },
     subscribe: function (listener) {
       tweakListeners.push(listener);
+      if (lastTweakPreview) {
+        try { listener(lastTweakPreview); } catch (error) {}
+      }
       return function () {
         var index = tweakListeners.indexOf(listener);
         if (index !== -1) tweakListeners.splice(index, 1);

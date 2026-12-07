@@ -287,6 +287,7 @@ export function useVisualizationDocument({
     const controller = new AbortController();
     let disposed = false;
     let detach: (() => void) | null = null;
+    let activePort: MessagePort | null = null;
 
     const postMarks = (port: MessagePort): void => {
       if (marksRef.current.length > 0) port.postMessage(visualizationMarksMessage(marksRef.current));
@@ -339,8 +340,18 @@ export function useVisualizationDocument({
     };
     if (onWidgetStateWrite !== undefined) handlers.onWidgetStateWrite = (_requestId, state) => onWidgetStateWrite(state);
     if (onFollowUp !== undefined) handlers.onFollowUp = onFollowUp;
-    if (onTweakRegister !== undefined) handlers.onTweakRegister = onTweakRegister;
-    if (onTweakUpdate !== undefined) handlers.onTweakUpdate = onTweakUpdate;
+    if (onTweakRegister !== undefined) {
+      handlers.onTweakRegister = (registration) => {
+        onTweakRegister(registration);
+        activePort?.postMessage(visualizationTweakPreviewMessage(tweakPreviewRef.current));
+      };
+    }
+    if (onTweakUpdate !== undefined) {
+      handlers.onTweakUpdate = (registration) => {
+        onTweakUpdate(registration);
+        activePort?.postMessage(visualizationTweakPreviewMessage(tweakPreviewRef.current));
+      };
+    }
     if (onTweakDispose !== undefined) handlers.onTweakDispose = onTweakDispose;
 
     const connect = async (): Promise<void> => {
@@ -348,6 +359,7 @@ export function useVisualizationDocument({
       if (cached && cached.frame === frame && cached.srcDoc === srcDoc) {
         detach = attachVisualizationPort(cached.port, handlers);
         setHandshakeFailed(false);
+        activePort = cached.port;
         setConnected(true);
         widgetSyncReadyRef.current = true;
         cached.port.postMessage(visualizationThemeMessage(themeRef.current));
@@ -379,6 +391,7 @@ export function useVisualizationDocument({
         return;
       }
       const port = outcome.value;
+      activePort = port;
       portRef.current = { frame, srcDoc, port };
       detach = attachVisualizationPort(port, handlers);
       setConnected(true);

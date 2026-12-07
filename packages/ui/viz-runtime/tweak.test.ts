@@ -172,6 +172,16 @@ describe('Tweak', () => {
     expect(registrations.at(-1)?.targets[0]?.controls[0]?.value).toBe(8);
   });
 
+  test('a preview that arrived before its controls are added is replayed onto them', () => {
+    const container = containerOf('Replay');
+    container.id = 'replay-group';
+    const state = { radius: 8 };
+    const tweak = tweakOf(container, () => {});
+    previewListener?.({ 'replay-group:0': 20 });
+    tweak.addSlider(state, 'radius', { min: 0, max: 24 });
+    expect(state.radius).toBe(20);
+  });
+
   test('a carousel variant switch reports the visible flag and the active variant', async () => {
     const carousel = document.createElement('div');
     carousel.className = 'viz-carousel';
