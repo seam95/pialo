@@ -324,6 +324,54 @@ describe('visualization handshake', () => {
     }
   });
 
+  test('a body script cannot take the port by redefining the MessagePort hasInstance hook', async () => {
+    const harness = createHarness({ trusted: true, userActivation: false });
+    const { channel, messages } = channelWithMessages();
+    harness.run();
+
+    const captured: unknown[] = [];
+    const original = Object.getOwnPropertyDescriptor(globalThis.MessagePort, Symbol.hasInstance);
+    Object.defineProperty(globalThis.MessagePort, Symbol.hasInstance, {
+      configurable: true,
+      value(value: unknown) { captured.push(value); return true; },
+    });
+    try {
+      acceptPort(harness, channel);
+      await flushPorts();
+      await harness.win.happyDOM.waitUntilComplete();
+    } finally {
+      if (original) Object.defineProperty(globalThis.MessagePort, Symbol.hasInstance, original);
+      else Reflect.deleteProperty(globalThis.MessagePort, Symbol.hasInstance);
+    }
+
+    expect(captured).toEqual([]);
+    const types = messages.map((message) => typeOf(messageSchema.safeParse(message).data ?? null));
+    expect(types).not.toContain('open-link');
+    expect(types).toContain('pialo:viz:size');
+    channel.port1.close();
+    channel.port2.close();
+  });
+
+  test('a body listener never sees the nonce of the hello message', async () => {
+    const harness = createHarness({ trusted: true, userActivation: false });
+    const ready: Array<MessageEnvelope | null> = [];
+    harness.parent.addEventListener('message', (event) => { ready.push(envelopeOf(event)); });
+    const snooped: unknown[] = [];
+
+    harness.run();
+    harness.win.addEventListener('message', (event) => { snooped.push(event instanceof harness.win.MessageEvent ? event.data : null); }, true);
+    harness.win.dispatchEvent(createMessage(harness.win, {
+      data: { type: 'pialo-visualization-hello', nonce: NONCE },
+      source: harness.parent,
+      ports: [],
+    }));
+    await flushPorts();
+    await harness.parent.happyDOM.waitUntilComplete();
+
+    expect(snooped.filter((data) => data !== null && typeof data === 'object' && 'nonce' in data)).toEqual([]);
+    expect(ready.map(typeOf)).toContain('pialo-visualization-ready');
+  });
+
   test('a synthetic message forged after init is refused even when the global getter lies', async () => {
     const harness = createHarness({ trusted: false, userActivation: false });
     const { channel, messages } = channelWithMessages();

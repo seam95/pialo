@@ -256,7 +256,8 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   var portAddEventListener = portPrototype && portPrototype.addEventListener;
   var windowRemoveEventListener = window.removeEventListener;
   var applyNative = Reflect.apply;
-  if (!portPostMessage || !portStart || !portAddEventListener || !windowRemoveEventListener || !applyNative) return;
+  var hasInstance = MessagePortCtor && MessagePortCtor[Symbol.hasInstance];
+  if (!portPostMessage || !portStart || !portAddEventListener || !windowRemoveEventListener || !applyNative || !hasInstance) return;
   var URLCtor = window.URL;
   var MutationObserverCtor = window.MutationObserver;
   var nonce = ${scriptJson(nonce)};
@@ -483,11 +484,11 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
     if (callNative(sourceOf, event, []) !== parentWindow) return;
     var message = callNative(dataOf, event, []);
     if (!message || message.nonce !== nonce) return;
-    if (message.type === '${VISUALIZATION_HELLO_MESSAGE}') { announce(); return; }
+    if (message.type === '${VISUALIZATION_HELLO_MESSAGE}') { callNative(stopImmediate, event, []); announce(); return; }
     if (message.type !== '${VISUALIZATION_PORT_MESSAGE}') return;
     var ports = callNative(portsOf, event, []);
     var received = ports && ports[0];
-    if (!(received instanceof MessagePortCtor)) return;
+    if (callNative(hasInstance, MessagePortCtor, [received]) !== true) return;
     callNative(stopImmediate, event, []);
     callNative(windowRemoveEventListener, window, ['message', onWindowMessage, true]);
     port = received;
