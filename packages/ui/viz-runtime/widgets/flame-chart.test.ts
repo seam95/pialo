@@ -134,6 +134,43 @@ describe("<viz-flame-chart>", () => {
     expect(element.getAttribute("data-viz-selected")).toBe("a");
   });
 
+  test("a drag does not select a frame but a click does", async () => {
+    const element = create();
+    document.body.append(element);
+    element.frames = frames;
+    element.samples = samples;
+    await nextTask();
+    const canvas = element.shadowRoot?.querySelector<HTMLCanvasElement>("[data-viz-canvas]");
+    if (!canvas) throw new Error("missing canvas");
+    expect(canvas.style.height).toBe(`${canvas.height}px`);
+    Object.defineProperty(canvas, "getBoundingClientRect", {
+      value: () => ({ top: 0, left: 0, width: 600, height: canvas.height, right: 600, bottom: canvas.height, x: 0, y: 0, toJSON: () => ({}) }),
+    });
+    canvas.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientX: 10 }));
+    canvas.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 200, clientY: 17 }));
+    await nextTask();
+    expect(element.getAttribute("data-viz-selected")).toBe("");
+    canvas.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientX: 10 }));
+    canvas.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 10, clientY: 17 }));
+    await nextTask();
+    expect(element.getAttribute("data-viz-selected")).toBe("a");
+  });
+
+  test("malformed frames report viz-error instead of throwing", async () => {
+    const element = create();
+    document.body.append(element);
+    const events: string[] = [];
+    element.addEventListener("viz-error", (event) => { events.push(event.type); });
+    element.frames = null;
+    await nextTask();
+    expect(events).toEqual(["viz-error"]);
+    // SAFETY: the widget must reject a frame object that lacks id and name at runtime.
+    element.frames = [{} as FlameFrame];
+    await nextTask();
+    expect(events).toEqual(["viz-error", "viz-error"]);
+    expect(element.ready).toBe(false);
+  });
+
   test("an illegal stack renders an error and dispatches viz-error", async () => {
     const element = create();
     document.body.append(element);

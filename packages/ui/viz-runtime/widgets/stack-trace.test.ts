@@ -100,6 +100,47 @@ describe("<viz-stack-trace>", () => {
     expect(element.shadowRoot?.querySelector("[data-viz-causes]")?.textContent ?? "").toContain("connection reset");
   });
 
+  test("selecting a frame keeps focus on the rebuilt row", async () => {
+    const element = create();
+    document.body.append(element);
+    element.error = error;
+    element.frames = frames;
+    await nextTask();
+    const frameButton = element.shadowRoot?.querySelector<HTMLButtonElement>('[data-frame-index="0"]');
+    frameButton?.focus();
+    frameButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await nextTask();
+    expect(element.shadowRoot?.activeElement?.getAttribute("data-frame-index")).toBe("0");
+  });
+
+  test("copy falls back without throwing", async () => {
+    const element = create();
+    document.body.append(element);
+    element.error = error;
+    element.frames = frames;
+    await nextTask();
+    const copy = element.shadowRoot?.querySelector<HTMLButtonElement>("[data-viz-copy]");
+    copy?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await nextTask();
+    expect(["Copied", "Copy failed"]).toContain(copy?.textContent ?? "");
+  });
+
+  test("malformed frames report viz-error instead of throwing", async () => {
+    const element = create();
+    document.body.append(element);
+    const seen: string[] = [];
+    element.addEventListener("viz-error", (event) => { seen.push(event.type); });
+    element.error = error;
+    element.frames = null;
+    await nextTask();
+    expect(seen).toEqual(["viz-error"]);
+    // SAFETY: the widget must reject a frame object that lacks a name at runtime.
+    element.frames = [{} as (typeof frames)[number]];
+    await nextTask();
+    expect(seen).toEqual(["viz-error", "viz-error"]);
+    expect(element.ready).toBe(false);
+  });
+
   test("an invalid frame renders an alert and dispatches viz-error", async () => {
     const element = create();
     document.body.append(element);

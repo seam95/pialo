@@ -27,6 +27,7 @@
 - **会重排的 series 用 rawIndex 回查原始行。** 饼图排序、ranking 排序、heatmap 跳过 `null`、分组图按类目合并后，`dataIndex` 不再等于原始行下标；这些数据项带 `rawIndex`，tooltip 用它取行。直方图、箱线图、热力图与桑基图直接读参数自身的计数/五数/坐标/链路值。
 - **`var()` 颜色在交给 ECharts 前解析。** zrender 的 SVG `fill` 与 Canvas `fillStyle` 都不解析 CSS 变量；`ResolvedChartPalette.resolveColor` 用宿主元素的计算样式把 `var(--token)` 变成具体颜色，主题变化时重新解析。
 - **分组散点的 tooltip 按 x/y/series 定位行。** ECharts 的 `dataIndex` 在按 `series` 分组后是组内索引，直接用它取原始行会显示另一组的值；`tooltipRowFor` 优先用参数里的 x/y 坐标与 `seriesName` 匹配原始行，匹配不到才退回索引。
+- **`viz-error` 的 detail 固定为 `{ message, errors }`。** 图表与四个微件都用同一形状；`errors` 是逐条消息，`message` 是给宿主日志用的合并文本。成功渲染后错误签名重置，同一错误在修复后再次出现会重新派发。
 - **`null` 是缺口。** 折线、面积与散点的 `null` 保持为空点，`connectNulls` 固定为 `false`；零值仍然是 `0`。
 - **单图与对比图的高度来源不同。** 单图使用配置的 `height`（校验层已限制在 120 到 800），对比图的子图填满外层网格；窄屏下网格回落为单列。
 - **火焰图只在相邻样本的整个调用栈相同时合并。** 仅相同栈帧相邻并不足以合并：栈里任何一层不同都意味着调用路径变了，块必须在那一层断开。`startMs` 是累计样本时长，空栈只计入 `idleMs`，不生成块。
@@ -78,7 +79,7 @@ ECharts 的 Canvas 渲染器不解析 CSS 变量，SVG 渲染器也不把 `var(-
 
 ### Why the theme reader exists once per asset family
 
-Vite/Rollup 会把两个入口共同导入的模块抽成共享 chunk，而每个 `@pialo/viz/*` 资产都必须是零相对导入的单文件。把主题读取器分别放进 `theme.ts`（图表）和 `widgets/theme.ts`（微件）让两个入口都不产生 chunk。**这两份文件必须逐份同步修改**；`viz-runtime/theme.test.ts` 断言两者的导出符号集合相同，任何一侧新增或删除导出都会失败。
+Vite/Rollup 会把两个入口共同导入的模块抽成共享 chunk，而每个 `@pialo/viz/*` 资产都必须是零相对导入的单文件。把主题监听器分别放进 `theme.ts`（图表）和 `widgets/theme.ts`（微件）让两个入口都不产生 chunk。**这两份文件只包含 `watchVizTheme`，必须逐份同步修改**；`viz-runtime/theme.test.ts` 断言两者的导出符号集合相同，任何一侧新增或删除导出都会失败。
 
 ### Why the flame chart merges only identical adjacent stacks
 

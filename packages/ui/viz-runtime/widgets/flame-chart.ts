@@ -29,8 +29,8 @@ const HOST_STYLE = `
 [data-viz-query]:focus-visible{outline:2px solid var(--primary);outline-offset:1px}
 [data-viz-range]{flex:none;color:var(--muted-foreground);font-variant-numeric:tabular-nums}
 [data-viz-overview]{display:block;width:100%;height:26px;flex:none;border-radius:4px;background:var(--muted)}
-[data-viz-main]{position:relative;flex:1;min-height:80px;overflow:hidden;border:1px solid var(--border);border-radius:6px;background:var(--card)}
-[data-viz-canvas]{display:block;width:100%;height:100%}
+[data-viz-main]{position:relative;flex:1;min-height:80px;overflow:auto;border:1px solid var(--border);border-radius:6px;background:var(--card)}
+[data-viz-canvas]{display:block;width:100%}
 [data-viz-totals]{flex:none;max-height:120px;overflow:auto;border-top:1px solid var(--border)}
 [data-viz-totals] button{display:flex;width:100%;gap:8px;padding:2px 4px;border:0;background:transparent;color:inherit;font:inherit;text-align:start;cursor:pointer}
 [data-viz-totals] button:hover{background:var(--interactive-hover,var(--muted))}
@@ -48,6 +48,19 @@ const formatMs = (value: number): string => (
   Math.abs(value) >= 1000 ? `${(value / 1000).toFixed(2)} s` : `${value.toFixed(1)} ms`
 );
 
+const hexLuminance = (color: string): number => {
+  const match = /^#([0-9a-f]{6})$/i.exec(color.trim());
+  if (match === null) return 0.5;
+  const value = Number.parseInt(match[1] ?? "0", 16);
+  const channels = [(value >> 16) & 0xff, (value >> 8) & 0xff, value & 0xff].map((channel) => {
+    const normalized = channel / 255;
+    return normalized <= 0.03928 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * (channels[0] ?? 0) + 0.7152 * (channels[1] ?? 0) + 0.0722 * (channels[2] ?? 0);
+};
+
+const textColorFor = (color: string): string => hexLuminance(color) > 0.62 ? "#111827" : "#ffffff";
+
 const readSeriesColors = (element: Element): string[] => {
   const style = getComputedStyle(element);
   const fallback = ["#2563eb", "#0d9488", "#d97706", "#9333ea", "#dc2626", "#65a30d"];
@@ -63,10 +76,13 @@ export class FlameChartElement extends HTMLElement {
   #needsStructure = true;
   #scheduled = false;
   #error = "";
+  #inputError: string | null = null;
+  #colors: string[] = [];
   #connected = false;
   #resizeObserver: ResizeObserver | null = null;
   #disposeTheme: (() => void) | null = null;
   #dragging: { x: number; startMs: number; endMs: number } | null = null;
+  #pointerDownX: number | null = null;
   #queryInput: HTMLInputElement | null = null;
   #rangeLabel: HTMLSpanElement | null = null;
   #overviewCanvas: HTMLCanvasElement | null = null;
@@ -77,8 +93,10 @@ export class FlameChartElement extends HTMLElement {
     return this.#frames;
   }
 
-  set frames(value: FlameFrame[]) {
-    this.#frames = [...value];
+  set frames(value: FlameFrame[] | null) {
+    this.#frames = Array.isArray(value) ? [...value] : [];
+    this.#inputError = Array.isArray(value) ? null : "frames: expected an array";
+    this.#model = null;
     this.#needsStructure = true;
     this.#schedule();
   }
@@ -87,8 +105,10 @@ export class FlameChartElement extends HTMLElement {
     return this.#samples;
   }
 
-  set samples(value: FlameSample[]) {
-    this.#samples = [...value];
+  set samples(value: FlameSample[] | null) {
+    this.#samples = Array.isArray(value) ? [...value] : [];
+    this.#inputError = Array.isArray(value) ? null : "samples: expected an array";
+    this.#model = null;
     this.#needsStructure = true;
     this.#schedule();
   }
@@ -109,7 +129,11 @@ export class FlameChartElement extends HTMLElement {
   connectedCallback(): void {
     this.#connected = true;
     this.#ensureShadow();
-    this.#disposeTheme = watchVizTheme(this.#schedule);
+    this.#colors = readSeriesColors(this);
+    this.#disposeTheme = watchVizTheme(() => {
+      this.#colors = readSeriesColors(this);
+      this.#schedule();
+    });
     const Observer = window.ResizeObserver;
     if (Observer) {
       this.#resizeObserver = new Observer(() => this.#schedule());
@@ -145,7 +169,13 @@ export class FlameChartElement extends HTMLElement {
     this.#scheduled = true;
     queueMicrotask(() => {
       this.#scheduled = false;
-      if (this.#connected) this.#render();
+      if (!this.#connected) return;
+      try {
+        this.#render();
+      } catch (error) {
+        this.#ready = false;
+        this.#showError(error instanceof Error ? error.message : String(error));
+      }
     });
   };
 
@@ -172,19 +202,27 @@ export class FlameChartElement extends HTMLElement {
   }
 
   #render(): void {
-    const result = buildFlameChartModel(this.#frames, this.#samples);
-    if (!result.ok) {
+    if (this.#inputError !== null) {
       this.#ready = false;
-      this.#showError(result.error);
+      this.#showError(this.#inputError);
       return;
     }
-    this.#model = result.model;
-    this.#ready = true;
-    this.#error = "";
-    if (this.#needsStructure || this.#queryInput === null) {
-      this.#renderDom(result.model);
+    if (this.#model === null || this.#needsStructure) {
+      const result = buildFlameChartModel(this.#frames, this.#samples);
+      if (!result.ok) {
+        this.#model = null;
+        this.#ready = false;
+        this.#showError(result.error);
+        return;
+      }
+      this.#model = result.model;
       this.#needsStructure = false;
     }
+    const model = this.#model;
+    if (model === null) return;
+    this.#ready = true;
+    this.#error = "";
+    if (this.#queryInput === null) this.#renderDom(model);
     this.#syncView();
   }
 
@@ -206,7 +244,7 @@ export class FlameChartElement extends HTMLElement {
     shadow.append(alert);
     if (message !== this.#error) {
       this.#error = message;
-      this.dispatchEvent(new CustomEvent("viz-error", { detail: { message }, bubbles: true, composed: true }));
+      this.dispatchEvent(new CustomEvent("viz-error", { detail: { message, errors: [message] }, bubbles: true, composed: true }));
     }
   }
 
@@ -244,6 +282,7 @@ export class FlameChartElement extends HTMLElement {
     const canvas = document.createElement("canvas");
     canvas.setAttribute("data-viz-canvas", "");
     canvas.height = Math.max(80, (model.maxDepth + 1) * ROW_HEIGHT);
+    canvas.style.height = `${canvas.height}px`;
     main.append(canvas);
 
     const totals = document.createElement("div");
@@ -273,14 +312,19 @@ export class FlameChartElement extends HTMLElement {
     this.#mainCanvas = canvas;
 
     canvas.addEventListener("click", (event) => {
+      const startX = this.#pointerDownX;
+      this.#pointerDownX = null;
+      if (startX !== null && Math.abs(event.clientX - startX) > 4) return;
       const block = this.#blockAt(model, canvas, event.clientX, event.clientY);
       if (block !== null) this.selectFrame(block.frameId);
     });
     canvas.addEventListener("wheel", (event) => {
+      if (!event.ctrlKey && !event.metaKey && !event.shiftKey) return;
       event.preventDefault();
       this.#zoom(model, canvas, event.clientX, event.deltaY > 0 ? 1.25 : 0.8);
     }, { passive: false });
     canvas.addEventListener("pointerdown", (event) => {
+      this.#pointerDownX = event.clientX;
       this.#dragging = { x: event.clientX, startMs: this.#visibleRange(model).startMs, endMs: this.#visibleRange(model).endMs };
     });
     canvas.addEventListener("pointermove", (event) => {
@@ -332,13 +376,25 @@ export class FlameChartElement extends HTMLElement {
     const context = canvas.getContext("2d");
     if (context === null) return;
     const width = Math.max(1, Math.floor(canvas.getBoundingClientRect().width || canvas.width || 600));
-    canvas.width = width;
-    const colors = readSeriesColors(this);
+    if (canvas.width !== width) canvas.width = width;
+    const colors = this.#colors.length > 0 ? this.#colors : readSeriesColors(this);
     const span = Math.max(MIN_VIEW_MS, range.endMs - range.startMs);
     context.clearRect(0, 0, width, canvas.height);
     const needle = (query ?? "").trim().toLowerCase();
-    for (const block of model.blocks) {
-      if (block.endMs <= range.startMs || block.startMs >= range.endMs) continue;
+    let startIndex = 0;
+    let low = 0;
+    let high = model.blocks.length;
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2);
+      if ((model.blocks[middle]?.startMs ?? 0) < range.startMs) low = middle + 1;
+      else high = middle;
+    }
+    startIndex = low;
+    while (startIndex > 0 && (model.blocks[startIndex - 1]?.endMs ?? 0) > range.startMs) startIndex -= 1;
+    for (let index = startIndex; index < model.blocks.length; index += 1) {
+      const block = model.blocks[index];
+      if (block === undefined || block.startMs >= range.endMs) break;
+      if (block.endMs <= range.startMs) continue;
       const x = ((block.startMs - range.startMs) / span) * width;
       const blockWidth = Math.max(1, ((block.endMs - block.startMs) / span) * width);
       const frame = model.frames.get(block.frameId);
@@ -355,7 +411,7 @@ export class FlameChartElement extends HTMLElement {
         context.strokeRect(x + 1, y + 1, Math.max(1, blockWidth - 2), ROW_HEIGHT - 3);
       }
       if (blockWidth > 48) {
-        context.fillStyle = "#ffffff";
+        context.fillStyle = textColorFor(color);
         context.font = "10px system-ui";
         context.fillText(flameFrameLabel(frame, block.frameId), x + 4, y + 11);
       }

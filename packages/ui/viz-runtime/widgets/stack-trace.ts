@@ -73,15 +73,38 @@ export const condensedStackTrace = (error: StackError, frames: readonly StackFra
   return lines.join("\n");
 };
 
+type Primitive = string | number | boolean | null | undefined;
+
+const isStringValue = (value: Primitive): value is string => (
+  Object.prototype.toString.call(value) === "[object String]"
+);
+
+const isNumberValue = (value: Primitive): value is number => (
+  Object.prototype.toString.call(value) === "[object Number]" && Number.isFinite(value)
+);
+
+const isRecord = (value: Primitive | StackError | StackFrame | StackCause | StackFrame["context"] | StackContextLine): boolean => (
+  Object.prototype.toString.call(value) === "[object Object]"
+);
+
 const isFiniteInteger = (value: number): boolean => Number.isFinite(value) && Number.isInteger(value);
 
 const validateError = (error: StackError, path: string, errors: string[]): void => {
-  if (error.name.trim() === "") errors.push(`${path}.name: expected a non-empty error name`);
-  if (error.message.trim() === "") errors.push(`${path}.message: expected a non-empty error message`);
+  if (!isRecord(error)) {
+    errors.push(`${path}: expected an object`);
+    return;
+  }
+  if (!isStringValue(error.name) || error.name.trim() === "") errors.push(`${path}.name: expected a non-empty error name`);
+  if (!isStringValue(error.message) || error.message.trim() === "") errors.push(`${path}.message: expected a non-empty error message`);
 };
 
 const validateFrame = (frame: StackFrame, path: string, errors: string[]): void => {
-  if (frame.name.trim() === "") errors.push(`${path}.name: expected a non-empty frame name`);
+  if (!isRecord(frame)) {
+    errors.push(`${path}: expected an object`);
+    return;
+  }
+  if (!isStringValue(frame.name) || frame.name.trim() === "") errors.push(`${path}.name: expected a non-empty frame name`);
+  if (frame.file !== undefined && !isStringValue(frame.file)) errors.push(`${path}.file: expected a string`);
   if (frame.line !== undefined && (!isFiniteInteger(frame.line) || frame.line < 0)) {
     errors.push(`${path}.line: expected a non-negative integer`);
   }
@@ -89,12 +112,27 @@ const validateFrame = (frame: StackFrame, path: string, errors: string[]): void 
     errors.push(`${path}.column: expected a non-negative integer`);
   }
   if (frame.context !== undefined) {
+    if (!isRecord(frame.context)) {
+      errors.push(`${path}.context: expected an object`);
+      return;
+    }
     if (frame.context.errorLine !== undefined && (!isFiniteInteger(frame.context.errorLine) || frame.context.errorLine < 0)) {
       errors.push(`${path}.context.errorLine: expected a non-negative integer`);
     }
+    if (!Array.isArray(frame.context.lines)) {
+      errors.push(`${path}.context.lines: expected an array`);
+      return;
+    }
     for (const [index, line] of frame.context.lines.entries()) {
+      if (!isRecord(line)) {
+        errors.push(`${path}.context.lines[${index}]: expected an object`);
+        continue;
+      }
       if (!isFiniteInteger(line.number) || line.number < 0) {
         errors.push(`${path}.context.lines[${index}].number: expected a non-negative integer`);
+      }
+      if (!isStringValue(line.code)) {
+        errors.push(`${path}.context.lines[${index}].code: expected a string`);
       }
     }
   }
@@ -106,11 +144,26 @@ export const validateStackTrace = (
   causes: readonly StackCause[],
 ): string[] => {
   const errors: string[] = [];
-  validateError(error, "error", errors);
-  for (const [index, frame] of frames.entries()) validateFrame(frame, `frames[${index}]`, errors);
+  if (!isRecord(error)) errors.push("error: expected an object");
+  else validateError(error, "error", errors);
+  if (!Array.isArray(frames)) errors.push("frames: expected an array");
+  else for (const [index, frame] of frames.entries()) validateFrame(frame, `frames[${index}]`, errors);
+  if (!Array.isArray(causes)) {
+    errors.push("causes: expected an array");
+    return errors;
+  }
   for (const [index, cause] of causes.entries()) {
+    if (!isRecord(cause)) {
+      errors.push(`causes[${index}]: expected an object`);
+      continue;
+    }
     validateError(cause.error, `causes[${index}].error`, errors);
-    for (const [frameIndex, frame] of (cause.frames ?? []).entries()) {
+    if (cause.frames === undefined) continue;
+    if (!Array.isArray(cause.frames)) {
+      errors.push(`causes[${index}].frames: expected an array`);
+      continue;
+    }
+    for (const [frameIndex, frame] of cause.frames.entries()) {
       validateFrame(frame, `causes[${index}].frames[${frameIndex}]`, errors);
     }
   }
@@ -148,8 +201,10 @@ export class StackTraceElement extends HTMLElement {
   #selected: number | null = null;
   #ready = false;
   #scheduled = false;
+  #inputError: string | null = null;
   #connected = false;
   #errorSignature = "";
+  #focusTarget: { kind: "frame" | "vendor"; value: string } | null = null;
 
   get error(): StackError | null {
     return this.#error;
@@ -164,8 +219,9 @@ export class StackTraceElement extends HTMLElement {
     return this.#frames;
   }
 
-  set frames(value: StackFrame[]) {
-    this.#frames = [...value];
+  set frames(value: StackFrame[] | null) {
+    this.#frames = Array.isArray(value) ? [...value] : [];
+    this.#inputError = Array.isArray(value) ? null : "frames: expected an array";
     this.#schedule();
   }
 
@@ -173,8 +229,9 @@ export class StackTraceElement extends HTMLElement {
     return this.#causes;
   }
 
-  set causes(value: StackCause[]) {
-    this.#causes = [...value];
+  set causes(value: StackCause[] | null) {
+    this.#causes = Array.isArray(value) ? [...value] : [];
+    this.#inputError = Array.isArray(value) ? null : "causes: expected an array";
     this.#schedule();
   }
 
@@ -203,11 +260,22 @@ export class StackTraceElement extends HTMLElement {
     this.#scheduled = true;
     queueMicrotask(() => {
       this.#scheduled = false;
-      if (this.#connected) this.#render();
+      if (!this.#connected) return;
+      try {
+        this.#render();
+      } catch (error) {
+        this.#ready = false;
+        this.#showError(error instanceof Error ? error.message : String(error));
+      }
     });
   };
 
   #render(): void {
+    if (this.#inputError !== null) {
+      this.#ready = false;
+      this.#showError(this.#inputError);
+      return;
+    }
     const error = this.#error;
     const errors = error === null
       ? ["error: expected an error object"]
@@ -218,6 +286,7 @@ export class StackTraceElement extends HTMLElement {
       return;
     }
     this.#ready = true;
+    this.#errorSignature = "";
     this.#renderDom(error);
   }
 
@@ -231,7 +300,7 @@ export class StackTraceElement extends HTMLElement {
     shadow.append(alert);
     if (message !== this.#errorSignature) {
       this.#errorSignature = message;
-      this.dispatchEvent(new CustomEvent("viz-error", { detail: { message }, bubbles: true, composed: true }));
+      this.dispatchEvent(new CustomEvent("viz-error", { detail: { message, errors: [message] }, bubbles: true, composed: true }));
     }
   }
 
@@ -253,9 +322,22 @@ export class StackTraceElement extends HTMLElement {
     copy.textContent = "Copy stack";
     copy.addEventListener("click", () => {
       const text = condensedStackTrace(error, this.#frames);
+      const finish = (ok: boolean): void => { copy.textContent = ok ? "Copied" : "Copy failed"; };
+      const fallback = (): void => {
+        const area = document.createElement("textarea");
+        area.value = text;
+        area.setAttribute("readonly", "");
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.append(area);
+        area.select();
+        const ok = document.execCommand?.("copy") === true;
+        area.remove();
+        finish(ok);
+      };
       const clipboard = navigator.clipboard;
-      if (clipboard === undefined) return;
-      void clipboard.writeText(text).then(() => { copy.textContent = "Copied"; }, () => { copy.textContent = "Copy failed"; });
+      if (clipboard === undefined) { fallback(); return; }
+      void clipboard.writeText(text).then(() => finish(true), () => fallback());
     });
     head.append(title, copy);
 
@@ -274,7 +356,8 @@ export class StackTraceElement extends HTMLElement {
         button.addEventListener("click", () => {
           if (this.#expanded.has(group.startIndex)) this.#expanded.delete(group.startIndex);
           else this.#expanded.add(group.startIndex);
-                this.#schedule();
+          this.#focusTarget = { kind: "vendor", value: String(group.startIndex) };
+          this.#schedule();
         });
         item.append(button);
         if (this.#expanded.has(group.startIndex)) {
@@ -294,7 +377,8 @@ export class StackTraceElement extends HTMLElement {
         button.addEventListener("click", () => {
           this.#selected = group.index;
           this.setAttribute("data-viz-selected", String(group.index));
-                this.#schedule();
+          this.#focusTarget = { kind: "frame", value: String(group.index) };
+          this.#schedule();
         });
         item.append(button);
       }
@@ -336,6 +420,15 @@ export class StackTraceElement extends HTMLElement {
     }
 
     shadow.append(root);
+    const focusTarget = this.#focusTarget;
+    if (focusTarget !== null) {
+      this.#focusTarget = null;
+      const selector = focusTarget.kind === "frame" ? "[data-frame-index]" : "[data-viz-vendor-group]";
+      const attribute = focusTarget.kind === "frame" ? "data-frame-index" : "data-viz-vendor-group";
+      const target = [...shadow.querySelectorAll<HTMLButtonElement>(selector)]
+        .find((node) => node.getAttribute(attribute) === focusTarget.value);
+      target?.focus();
+    }
   }
 
   #frameContent(frame: StackFrame): DocumentFragment {

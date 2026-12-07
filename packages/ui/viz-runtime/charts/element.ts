@@ -194,7 +194,7 @@ export class VisualizeChartElement extends HTMLElement {
     if (signature !== this.#errorSignature) {
       this.#errorSignature = signature;
       this.dispatchEvent(new CustomEvent("viz-error", {
-        detail: { errors },
+        detail: { errors, message: errors.join("; ") },
         bubbles: true,
         composed: true,
       }));

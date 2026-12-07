@@ -143,6 +143,21 @@ describe("<viz-waterfall>", () => {
     expect(element.shadowRoot?.querySelectorAll("[data-span-id]:not([hidden])").length).toBe(1);
   });
 
+  test("malformed spans report viz-error instead of throwing", async () => {
+    const element = create();
+    document.body.append(element);
+    const events: string[] = [];
+    element.addEventListener("viz-error", (event) => { events.push(event.type); });
+    element.spans = null;
+    await nextTask();
+    expect(events).toEqual(["viz-error"]);
+    // SAFETY: the widget must reject a span object that lacks id and name at runtime.
+    element.spans = [{} as WaterfallSpan];
+    await nextTask();
+    expect(events).toEqual(["viz-error", "viz-error"]);
+    expect(element.ready).toBe(false);
+  });
+
   test("a negative duration renders an error and dispatches viz-error", async () => {
     const element = create();
     document.body.append(element);

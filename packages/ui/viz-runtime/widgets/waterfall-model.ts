@@ -58,7 +58,19 @@ export interface WaterfallViewState {
 
 export const MAX_WATERFALL_SPANS = 5_000;
 
-const isFiniteNumber = (value: number): boolean => Number.isFinite(value);
+type Primitive = string | number | boolean | null | undefined;
+
+const isStringValue = (value: Primitive): value is string => (
+  Object.prototype.toString.call(value) === "[object String]"
+);
+
+const isNumberValue = (value: Primitive): value is number => (
+  Object.prototype.toString.call(value) === "[object Number]" && Number.isFinite(value)
+);
+
+const isRecord = (value: Primitive | WaterfallSpan): boolean => (
+  Object.prototype.toString.call(value) === "[object Object]"
+);
 
 export const formatWaterfallMs = (value: number): string => {
   const absolute = Math.abs(value);
@@ -82,7 +94,7 @@ const segmentsOf = (span: WaterfallSpan, errors: string[]): WaterfallPhaseSegmen
   let total = 0;
   for (const [phase, duration] of entries) {
     if (duration === undefined) continue;
-    if (!isFiniteNumber(duration) || duration < 0) {
+    if (!isNumberValue(duration) || duration < 0) {
       errors.push(`span "${span.id}": phase ${phase} must be a non-negative number`);
       return [];
     }
@@ -99,13 +111,26 @@ const segmentsOf = (span: WaterfallSpan, errors: string[]): WaterfallPhaseSegmen
 
 export const buildWaterfallModel = (spans: readonly WaterfallSpan[]): WaterfallModelResult => {
   const errors: string[] = [];
+  if (!Array.isArray(spans)) return { ok: false, error: "spans: expected an array" };
   if (spans.length > MAX_WATERFALL_SPANS) {
     return { ok: false, error: `spans: expected at most ${MAX_WATERFALL_SPANS} spans` };
   }
   const ids = new Set<string>();
   for (const [index, span] of spans.entries()) {
-    if (span.id.trim() === "") {
-      errors.push(`spans[${index}].id: expected a non-empty id`);
+    if (!isRecord(span)) {
+      errors.push(`spans[${index}]: expected an object`);
+      continue;
+    }
+    if (!isStringValue(span.id) || span.id.trim() === "") {
+      errors.push(`spans[${index}].id: expected a non-empty string`);
+      continue;
+    }
+    if (!isStringValue(span.name) || span.name.trim() === "") {
+      errors.push(`spans[${index}].name: expected a non-empty string`);
+      continue;
+    }
+    if (!isStringValue(span.type) || span.type.trim() === "") {
+      errors.push(`spans[${index}].type: expected a non-empty string`);
       continue;
     }
     if (ids.has(span.id)) {
@@ -113,16 +138,28 @@ export const buildWaterfallModel = (spans: readonly WaterfallSpan[]): WaterfallM
       continue;
     }
     ids.add(span.id);
-    if (!isFiniteNumber(span.startMs) || span.startMs < 0) {
+    if (!isNumberValue(span.startMs) || span.startMs < 0) {
       errors.push(`span "${span.id}": startMs must be a non-negative number`);
     }
-    if (!isFiniteNumber(span.durationMs) || span.durationMs < 0) {
+    if (!isNumberValue(span.durationMs) || span.durationMs < 0) {
       errors.push(`span "${span.id}": durationMs must not be negative`);
+    }
+    if (span.parentId !== undefined && !isStringValue(span.parentId)) {
+      errors.push(`span "${span.id}": parentId must be a string`);
+    }
+    if (span.status !== undefined && !isNumberValue(span.status)) {
+      errors.push(`span "${span.id}": status must be a number`);
+    }
+    if (span.critical !== undefined && Object.prototype.toString.call(span.critical) !== "[object Boolean]") {
+      errors.push(`span "${span.id}": critical must be a boolean`);
+    }
+    if (span.phases !== undefined && !isRecord(span.phases)) {
+      errors.push(`span "${span.id}": phases must be an object`);
     }
   }
   for (const span of spans) {
-    if (span.parentId !== undefined && !ids.has(span.parentId)) {
-      errors.push(`span "${span.id}": unknown parent "${span.parentId}"`);
+    if (isRecord(span) && span.parentId !== undefined && isStringValue(span.parentId) && !ids.has(span.parentId)) {
+      errors.push(`span "${String(span.id)}": unknown parent "${span.parentId}"`);
     }
   }
   if (errors.length > 0) return { ok: false, error: errors.join("; ") };

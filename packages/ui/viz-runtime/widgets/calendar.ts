@@ -6,7 +6,6 @@ export interface CalendarEvent {
   start: string;
   end?: string;
   allDay?: boolean;
-  color?: string;
 }
 
 export interface CalendarTimedEvent {
@@ -90,6 +89,16 @@ const dayCountFor = (date: Date, view: CalendarView): number => {
 
 const isView = (value: string): value is CalendarView => value === "day" || value === "week" || value === "month";
 
+type Primitive = string | number | boolean | null | undefined;
+
+const isStringValue = (value: Primitive): value is string => (
+  Object.prototype.toString.call(value) === "[object String]"
+);
+
+const isRecord = (value: Primitive | CalendarEvent): boolean => (
+  Object.prototype.toString.call(value) === "[object Object]"
+);
+
 interface ParsedCalendarEvent {
   event: CalendarEvent;
   start: Date;
@@ -111,19 +120,36 @@ const validateEvents = (events: readonly CalendarEvent[]): ValidatedCalendarEven
   const errors: string[] = [];
   const parsed: ParsedCalendarEvent[] = [];
   const ids = new Set<string>();
+  if (!Array.isArray(events)) return { errors: ["events: expected an array"], parsed };
   for (const [index, event] of events.entries()) {
-    if (event.id.trim() === "") errors.push(`events[${index}].id: expected a non-empty id`);
+    if (!isRecord(event)) {
+      errors.push(`events[${index}]: expected an object`);
+      continue;
+    }
+    if (!isStringValue(event.id) || event.id.trim() === "") errors.push(`events[${index}].id: expected a non-empty string`);
     else if (ids.has(event.id)) errors.push(`event "${event.id}": duplicate id`);
     else ids.add(event.id);
-    if (event.title.trim() === "") errors.push(`event "${event.id}": expected a non-empty title`);
+    if (!isStringValue(event.title) || event.title.trim() === "") errors.push(`event "${String(event.id)}": expected a non-empty title`);
+    if (!isStringValue(event.start)) {
+      errors.push(`event "${String(event.id)}": invalid start`);
+      continue;
+    }
+    if (event.end !== undefined && !isStringValue(event.end)) {
+      errors.push(`event "${String(event.id)}": invalid end`);
+      continue;
+    }
+    if (event.allDay !== undefined && Object.prototype.toString.call(event.allDay) !== "[object Boolean]") {
+      errors.push(`event "${String(event.id)}": allDay must be a boolean`);
+      continue;
+    }
     const start = parseMoment(event.start);
     if (start === null) {
-      errors.push(`event "${event.id}": invalid start`);
+      errors.push(`event "${String(event.id)}": invalid start`);
       continue;
     }
     const end = event.end === undefined ? (event.allDay === true ? addDays(start, 1) : new Date(start.getTime() + 60 * 60 * 1000)) : parseMoment(event.end);
     if (end === null) {
-      errors.push(`event "${event.id}": invalid end`);
+      errors.push(`event "${String(event.id)}": invalid end`);
       continue;
     }
     if (end.getTime() < start.getTime()) {
@@ -138,6 +164,7 @@ const validateEvents = (events: readonly CalendarEvent[]): ValidatedCalendarEven
 const layoutTimed = (
   entries: TimedCalendarEntry[],
   dayStart: number,
+  daySpan: number,
 ): CalendarTimedEvent[] => {
   const sorted = [...entries].sort((left, right) => left.start - right.start || left.end - right.end);
   const columnEnds: number[] = [];
@@ -158,12 +185,13 @@ const layoutTimed = (
     columns,
     startMs: entry.start,
     endMs: entry.end,
-    topPercent: ((entry.start - dayStart) / DAY_MS) * 100,
-    heightPercent: Math.max(1, ((entry.end - entry.start) / DAY_MS) * 100),
+    topPercent: ((entry.start - dayStart) / daySpan) * 100,
+    heightPercent: Math.max(1, ((entry.end - entry.start) / daySpan) * 100),
   }));
 };
 
 export const layoutCalendar = (events: readonly CalendarEvent[], date: string, view: CalendarView): CalendarLayout => {
+  if (!Array.isArray(events)) return { ok: false, days: [], allDay: [], error: "events: expected an array" };
   if (!isView(view)) return { ok: false, days: [], allDay: [], error: `view: expected day, week or month` };
   const anchor = parseCalendarDate(date);
   if (anchor === null) return { ok: false, days: [], allDay: [], error: `date: expected YYYY-MM-DD` };
@@ -178,7 +206,7 @@ export const layoutCalendar = (events: readonly CalendarEvent[], date: string, v
     const day = addDays(start, index);
     const dayStart = startOfDay(day);
     const dayStartMs = dayStart.getTime();
-    const dayEndMs = dayStartMs + DAY_MS;
+    const dayEndMs = startOfDay(addDays(day, 1)).getTime();
     const timed: TimedCalendarEntry[] = [];
     const dayAllDay: CalendarEvent[] = [];
     for (const entry of parsed) {
@@ -196,7 +224,7 @@ export const layoutCalendar = (events: readonly CalendarEvent[], date: string, v
       if (endMs <= dayStartMs || startMs >= dayEndMs) continue;
       timed.push({ event: entry.event, start: Math.max(startMs, dayStartMs), end: Math.min(endMs, dayEndMs) });
     }
-    days.push({ date: calendarDateKey(day), timed: layoutTimed(timed, dayStartMs), allDay: dayAllDay });
+    days.push({ date: calendarDateKey(day), timed: layoutTimed(timed, dayStartMs, dayEndMs - dayStartMs), allDay: dayAllDay });
   }
   return { ok: true, days, allDay };
 };
@@ -218,7 +246,7 @@ const HOST_STYLE = `
 [data-viz-day] button[data-event-id][aria-pressed="true"]{outline:2px solid var(--primary);outline-offset:1px}
 [data-viz-month]{display:grid;flex:1;min-height:0;grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-rows:minmax(2.4rem,1fr);gap:2px;overflow:auto}
 [data-viz-month] [data-viz-day]{padding:2px}
-[data-viz-month] .chip{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 3px;border-radius:3px;background:var(--viz-series-1);color:var(--card);font-size:10px}
+[data-viz-month] .chip{display:block;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 3px;border:0;border-radius:3px;appearance:none;background:var(--viz-series-1);color:var(--card);font:10px/1.2 var(--font-sans,system-ui);text-align:start;cursor:pointer}
 [role="alert"]{box-sizing:border-box;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--status-error-text,var(--foreground))}
 `;
 
@@ -232,8 +260,10 @@ export class CalendarElement extends HTMLElement {
   #scheduled = false;
   #connected = false;
   #errorSignature = "";
+  #inputError: string | null = null;
   #selected: string | null = null;
   #layout: CalendarLayout | null = null;
+  #focusTarget: { kind: "event" | "view"; value: string } | null = null;
 
   static observedAttributes = ["view"];
 
@@ -241,8 +271,9 @@ export class CalendarElement extends HTMLElement {
     return this.#events;
   }
 
-  set events(value: CalendarEvent[]) {
-    this.#events = [...value];
+  set events(value: CalendarEvent[] | null) {
+    this.#events = Array.isArray(value) ? [...value] : [];
+    this.#inputError = Array.isArray(value) ? null : "events: expected an array";
     this.#schedule();
   }
 
@@ -323,11 +354,22 @@ export class CalendarElement extends HTMLElement {
     this.#scheduled = true;
     queueMicrotask(() => {
       this.#scheduled = false;
-      if (this.#connected) this.#render();
+      if (!this.#connected) return;
+      try {
+        this.#render();
+      } catch (error) {
+        this.#ready = false;
+        this.#showError(error instanceof Error ? error.message : String(error));
+      }
     });
   };
 
   #render(): void {
+    if (this.#inputError !== null) {
+      this.#ready = false;
+      this.#showError(this.#inputError);
+      return;
+    }
     const layout = layoutCalendar(this.#events, this.#date, this.#viewValue);
     if (!layout.ok) {
       this.#ready = false;
@@ -336,7 +378,9 @@ export class CalendarElement extends HTMLElement {
     }
     this.#layout = layout;
     this.#ready = true;
+    this.#errorSignature = "";
     this.#renderDom(layout);
+    this.#restoreFocus();
   }
 
   #showError(message: string): void {
@@ -350,15 +394,30 @@ export class CalendarElement extends HTMLElement {
     shadow.append(alert);
     if (message !== this.#errorSignature) {
       this.#errorSignature = message;
-      this.dispatchEvent(new CustomEvent("viz-error", { detail: { message }, bubbles: true, composed: true }));
+      this.dispatchEvent(new CustomEvent("viz-error", { detail: { message, errors: [message] }, bubbles: true, composed: true }));
     }
   }
 
   #select(id: string): void {
     this.#selected = id;
     this.setAttribute("data-viz-selected", id);
+    this.#focusTarget = { kind: "event", value: id };
     this.#render();
     this.#dispatchState();
+  }
+
+  #restoreFocus(): void {
+    const target = this.#focusTarget;
+    if (target === null) return;
+    this.#focusTarget = null;
+    const selector = target.kind === "event" ? "[data-event-id]" : "[data-viz-view-button]";
+    const attribute = target.kind === "event" ? "data-event-id" : "data-viz-view-button";
+    const nodes = this.shadowRoot?.querySelectorAll<HTMLButtonElement>(selector) ?? [];
+    for (const node of nodes) {
+      if (node.getAttribute(attribute) !== target.value) continue;
+      node.focus();
+      return;
+    }
   }
 
   #renderDom(layout: CalendarLayout): void {
@@ -385,6 +444,7 @@ export class CalendarElement extends HTMLElement {
       button.setAttribute("aria-pressed", String(view === this.#viewValue));
       button.addEventListener("click", () => {
         this.#viewValue = view;
+        this.#focusTarget = { kind: "view", value: view };
         this.#render();
         this.#dispatchState();
       });

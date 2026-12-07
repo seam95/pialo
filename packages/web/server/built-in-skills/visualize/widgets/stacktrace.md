@@ -30,7 +30,7 @@ Set `error`, `frames` and optionally `causes` after importing the module:
 
 - Consecutive `vendor: true` frames collapse into one row with a count. A single framework frame stays visible; click the group to expand or collapse it.
 - Select an application frame to show its `context.lines`; the line matching `context.errorLine` is highlighted.
-- "Copy stack" writes the error line plus application frames to the clipboard; framework frames are omitted.
+- "Copy stack" writes the error line plus application frames to the clipboard; framework frames are omitted. When the clipboard API is unavailable or rejects the write in the sandbox, it falls back to a temporary textarea and reports "Copied" or "Copy failed".
 - `causes` renders below the primary error as a "Caused by" chain.
 
 ## Errors

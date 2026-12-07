@@ -34,6 +34,7 @@
 - `inclusiveMs` is the time the frame appears anywhere in a stack; `selfMs` is the time it is the leaf. Empty stacks count as idle time and produce no block.
 - The table under the canvas lists the frames by inclusive time; select a row to outline its blocks.
 - Search highlights matching frame names and file paths. `null` is not accepted in `stack`; use an empty stack for idle.
+- The main canvas scrolls vertically for deep stacks; the bitmap height matches its CSS height, so clicking a row selects the frame under the pointer. Wheel zoom requires Ctrl, Command or Shift; a plain wheel keeps scrolling the stack.
 
 ## Limits
 

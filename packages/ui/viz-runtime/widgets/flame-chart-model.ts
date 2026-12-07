@@ -8,7 +8,6 @@ export interface FlameFrame {
 export interface FlameSample {
   stack: string[];
   durationMs: number;
-  timestampMs?: number;
 }
 
 export interface FlameBlock {
@@ -53,21 +52,49 @@ export const MAX_FLAME_SAMPLES = 20_000;
 export const MAX_FLAME_DEPTH = 128;
 export const MAX_FLAME_STACK_ENTRIES = 100_000;
 
-const isFiniteNumber = (value: number): boolean => Number.isFinite(value);
+type Primitive = string | number | boolean | null | undefined;
+
+const isStringValue = (value: Primitive): value is string => (
+  Object.prototype.toString.call(value) === "[object String]"
+);
+
+const isNumberValue = (value: Primitive): value is number => (
+  Object.prototype.toString.call(value) === "[object Number]" && Number.isFinite(value)
+);
+
+const isRecord = (value: Primitive | FlameFrame | FlameSample): boolean => (
+  Object.prototype.toString.call(value) === "[object Object]"
+);
 
 const validateFrames = (frames: readonly FlameFrame[], errors: string[]): Map<string, FlameFrame> | null => {
+  if (!Array.isArray(frames)) {
+    errors.push("frames: expected an array");
+    return null;
+  }
   if (frames.length > MAX_FLAME_FRAMES) {
     errors.push(`frames: expected at most ${MAX_FLAME_FRAMES} frames`);
     return null;
   }
   const byId = new Map<string, FlameFrame>();
   for (const [index, frame] of frames.entries()) {
-    if (frame.id.trim() === "") {
-      errors.push(`frames[${index}].id: expected a non-empty id`);
+    if (!isRecord(frame)) {
+      errors.push(`frames[${index}]: expected an object`);
       return null;
     }
-    if (frame.name.trim() === "") {
-      errors.push(`frames[${index}].name: expected a non-empty name`);
+    if (!isStringValue(frame.id) || frame.id.trim() === "") {
+      errors.push(`frames[${index}].id: expected a non-empty string`);
+      return null;
+    }
+    if (!isStringValue(frame.name) || frame.name.trim() === "") {
+      errors.push(`frames[${index}].name: expected a non-empty string`);
+      return null;
+    }
+    if (frame.file !== undefined && !isStringValue(frame.file)) {
+      errors.push(`frames[${index}].file: expected a string`);
+      return null;
+    }
+    if (frame.line !== undefined && (!isNumberValue(frame.line) || !Number.isInteger(frame.line) || frame.line < 0)) {
+      errors.push(`frames[${index}].line: expected a non-negative integer`);
       return null;
     }
     if (byId.has(frame.id)) {
@@ -89,9 +116,21 @@ const validateSamples = (
     return false;
   }
   let entries = 0;
+  if (!Array.isArray(samples)) {
+    errors.push("samples: expected an array");
+    return false;
+  }
   for (const [index, sample] of samples.entries()) {
-    if (!isFiniteNumber(sample.durationMs) || sample.durationMs < 0) {
+    if (!isRecord(sample)) {
+      errors.push(`samples[${index}]: expected an object`);
+      return false;
+    }
+    if (!isNumberValue(sample.durationMs) || sample.durationMs < 0) {
       errors.push(`samples[${index}].durationMs: expected a non-negative number`);
+      return false;
+    }
+    if (!Array.isArray(sample.stack)) {
+      errors.push(`samples[${index}].stack: expected an array`);
       return false;
     }
     if (sample.stack.length > MAX_FLAME_DEPTH) {
@@ -104,8 +143,8 @@ const validateSamples = (
       return false;
     }
     for (const frameId of sample.stack) {
-      if (!frames.has(frameId)) {
-        errors.push(`samples[${index}].stack: unknown frame "${frameId}"`);
+      if (!isStringValue(frameId) || !frames.has(frameId)) {
+        errors.push(`samples[${index}].stack: unknown frame "${String(frameId)}"`);
         return false;
       }
     }

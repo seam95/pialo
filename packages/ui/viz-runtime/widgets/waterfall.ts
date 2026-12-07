@@ -18,13 +18,14 @@ const PHASE_COLORS = new Map<string, string>([
 
 const HOST_STYLE = `
 :host{display:block;height:${DEFAULT_HEIGHT}px;min-height:220px;color:var(--foreground);font:12px/1.4 var(--font-sans,system-ui)}
-[data-viz-waterfall]{display:flex;flex-direction:column;height:100%;gap:6px}
+[data-viz-waterfall]{display:flex;flex-direction:column;height:100%;gap:6px;--viz-wf-name:minmax(8rem,28%);--viz-wf-dur:5.5rem}
 [data-viz-filters]{display:flex;flex-wrap:wrap;gap:4px;flex:none}
 [data-viz-filters] button{height:22px;padding:0 8px;border:1px solid var(--border);border-radius:999px;background:var(--card);color:var(--muted-foreground);font:inherit;cursor:pointer}
 [data-viz-filters] button[aria-pressed="true"]{border-color:var(--primary);background:var(--interactive-selection,var(--muted));color:var(--foreground)}
-[data-viz-ruler]{display:flex;justify-content:space-between;flex:none;color:var(--muted-foreground);font-variant-numeric:tabular-nums}
+[data-viz-ruler]{display:grid;grid-template-columns:var(--viz-wf-name) 1fr var(--viz-wf-dur);gap:8px;flex:none;padding:0 4px;color:var(--muted-foreground);font-variant-numeric:tabular-nums}
+[data-viz-ruler] .ticks{grid-column:2;display:flex;justify-content:space-between}
 [data-viz-rows]{flex:1;min-height:0;overflow:auto;border-top:1px solid var(--border)}
-[data-viz-row]{display:grid;grid-template-columns:minmax(8rem,28%) 1fr 5.5rem;align-items:center;gap:8px;width:100%;padding:3px 4px;border:0;border-bottom:1px solid var(--border);background:transparent;color:inherit;font:inherit;text-align:start;cursor:pointer}
+[data-viz-row]{display:grid;grid-template-columns:var(--viz-wf-name) 1fr var(--viz-wf-dur);align-items:center;gap:8px;width:100%;padding:3px 4px;border:0;border-bottom:1px solid var(--border);background:transparent;color:inherit;font:inherit;text-align:start;cursor:pointer}
 [data-viz-row]:hover{background:var(--interactive-hover,var(--muted))}
 [data-viz-row][aria-pressed="true"]{background:var(--interactive-selection,var(--muted))}
 [data-viz-row][hidden]{display:none}
@@ -51,6 +52,7 @@ export class WaterfallElement extends HTMLElement {
   #needsStructure = true;
   #scheduled = false;
   #error = "";
+  #inputError: string | null = null;
   #connected = false;
   #rowsHost: HTMLDivElement | null = null;
   #detail: HTMLDivElement | null = null;
@@ -61,8 +63,9 @@ export class WaterfallElement extends HTMLElement {
     return this.#spans;
   }
 
-  set spans(value: WaterfallSpan[]) {
-    this.#spans = [...value];
+  set spans(value: WaterfallSpan[] | null) {
+    this.#spans = Array.isArray(value) ? [...value] : [];
+    this.#inputError = Array.isArray(value) ? null : "spans: expected an array";
     this.#needsStructure = true;
     this.#schedule();
   }
@@ -109,7 +112,13 @@ export class WaterfallElement extends HTMLElement {
     this.#scheduled = true;
     queueMicrotask(() => {
       this.#scheduled = false;
-      if (this.#connected) this.#render();
+      if (!this.#connected) return;
+      try {
+        this.#render();
+      } catch (error) {
+        this.#ready = false;
+        this.#showError(error instanceof Error ? error.message : String(error));
+      }
     });
   };
 
@@ -124,6 +133,11 @@ export class WaterfallElement extends HTMLElement {
   }
 
   #render(): void {
+    if (this.#inputError !== null) {
+      this.#ready = false;
+      this.#showError(this.#inputError);
+      return;
+    }
     const result = buildWaterfallModel(this.#spans);
     if (!result.ok) {
       this.#ready = false;
@@ -157,7 +171,7 @@ export class WaterfallElement extends HTMLElement {
     shadow.append(alert);
     if (message !== this.#error) {
       this.#error = message;
-      this.dispatchEvent(new CustomEvent("viz-error", { detail: { message }, bubbles: true, composed: true }));
+      this.dispatchEvent(new CustomEvent("viz-error", { detail: { message, errors: [message] }, bubbles: true, composed: true }));
     }
   }
 
@@ -195,15 +209,18 @@ export class WaterfallElement extends HTMLElement {
 
     const ruler = document.createElement("div");
     ruler.setAttribute("data-viz-ruler", "");
+    const ticks = document.createElement("div");
+    ticks.className = "ticks";
     for (const tick of model.ticks) {
       const tickNode = document.createElement("span");
       tickNode.textContent = tick.label;
-      ruler.append(tickNode);
+      ticks.append(tickNode);
     }
+    ruler.append(ticks);
 
     const rowsHost = document.createElement("div");
     rowsHost.setAttribute("data-viz-rows", "");
-    const span = Math.max(1, model.endMs - model.startMs);
+    const span = Math.max(Number.EPSILON, model.endMs - model.startMs);
     for (const layout of model.spans) {
       rowsHost.append(this.#row(layout, model.startMs, span));
     }
@@ -241,8 +258,9 @@ export class WaterfallElement extends HTMLElement {
     if (layout.segments.length === 0) {
       bar.style.background = "var(--viz-series-3)";
     }
-    const layoutSpan = Math.max(1, layout.endMs - layout.startMs);
+    const layoutSpan = Math.max(Number.EPSILON, layout.endMs - layout.startMs);
     for (const segment of layout.segments) {
+      if (segment.durationMs <= 0) continue;
       const piece = document.createElement("span");
       piece.className = "segment";
       piece.style.insetInlineStart = `${((segment.startMs - layout.startMs) / layoutSpan) * 100}%`;

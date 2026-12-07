@@ -119,6 +119,35 @@ describe("<viz-calendar>", () => {
     expect(element.getAttribute("data-viz-date")).toBe("2026-03-18");
   });
 
+  test("selecting an event keeps focus on the rebuilt block", async () => {
+    const element = create();
+    document.body.append(element);
+    element.date = "2026-03-10";
+    element.view = "week";
+    element.events = events;
+    await nextTask();
+    const block = element.shadowRoot?.querySelector<HTMLButtonElement>('[data-event-id="a"]');
+    block?.focus();
+    block?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await nextTask();
+    expect(element.shadowRoot?.activeElement?.getAttribute("data-event-id")).toBe("a");
+  });
+
+  test("malformed events report viz-error instead of throwing", async () => {
+    const element = create();
+    document.body.append(element);
+    const seen: string[] = [];
+    element.addEventListener("viz-error", (event) => { seen.push(event.type); });
+    element.events = null;
+    await nextTask();
+    expect(seen).toEqual(["viz-error"]);
+    // SAFETY: the widget must reject an event object that lacks id, title and start at runtime.
+    element.events = [{} as (typeof events)[number]];
+    await nextTask();
+    expect(seen).toEqual(["viz-error", "viz-error"]);
+    expect(element.ready).toBe(false);
+  });
+
   test("an end before the start renders an alert and dispatches viz-error", async () => {
     const element = create();
     document.body.append(element);
