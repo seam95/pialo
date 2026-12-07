@@ -25,7 +25,7 @@
 - **主题变量只允许 `--` 开头的名字**，值里的 `;{}<>` 在写入前被剥掉；热更新只替换 `#pialo-viz-theme` 的内容，不重载文档。替换完成后派发 `pialo:set_globals`，图表与微件据此重新读取宿主变量。
 - **外链需要真实手势。** 只有 `isTrusted` 的点击且 `navigator.userActivation.isActive === true` 时才向宿主发 `open-link`；协议限 `http:`/`https:`/`mailto:`。宿主侧 `readVisualizationPortMessage` 再校验一次协议，`javascript:`、`file:`、`pialo-ui:` 一律丢弃。
 - **高度与选区都有上限。** 端口消息拒绝非有限、非正、超过 `VISUALIZATION_MAX_HEIGHT`（20 000）的高度，拒绝超长选区与非法矩形；锚点校验失败时降级为“无锚点的选区”，不丢整条消息。
-- **独立导出与 `srcdoc` 走不同装配。** 导出文档不带引导脚本、`importmap` 与握手（没有宿主可握手），用离线 CSP 内联壳样式、`text/tailwindcss` 样式表与 `tailwind-browser.js`、壳运行时和 `standalone-host-bridge`：模型按技能用 Tailwind 类名写的片段在下载后必须与聊天里长得一样。
+- **独立导出与 `srcdoc` 走不同装配。** 导出文档不带引导脚本与握手（没有宿主可握手），用离线 CSP 内联壳样式、`text/tailwindcss` 样式表与 `tailwind-browser.js`、壳运行时、`standalone-host-bridge`，以及片段实际导入的 `@pialo/viz/*` 模块。模块经 `runtimeFetch` 拉取后写成 `data:` URL，放进导出文档自己的 `importmap`；CSP 的 `script-src` 因此同时允许 `'unsafe-inline'` 与 `data:`。模型按技能用 Tailwind 类名写的片段在下载后必须与聊天里长得一样，且断网可交互。
 - **内联帧才登记划词引用。** 只有非 `readOnly` 的内联帧持有 `[data-html-render]`、`pageQuoteBridge` 注册、`rememberedHeights` 与 `[data-chat-viewport]` 的 `data-has-wide-viz` 计数；全屏 `<Dialog>` 里的 iframe 是镜像，使用独立 `MessagePort`，关闭时不会注销内联注册。
 - **`entryId` 决定请求是否发出。** `entryId` 取 `message.info.entryID`（由 `turn_end.entryId` 回填）；流式未结束或围栏未闭合时只显示骨架，绝不向服务端发送前端合成的 `pi:...` ID。
 - **`refIndex` 只由契约决定。** 帧收到的 `refIndex` 来自 `@pialo/contracts` 对未过滤完整 `message.parts` 的逐块计数；帧不解析 Markdown，也不相信围栏 `meta` 里的任何索引。
@@ -73,6 +73,10 @@ iframe 侧的 `isTrusted` + `source` + `nonce` 检查证明消息来自父窗口
 ### Why the resolve request carries no title or mode
 
 `/visualizations/resolve` 的正常答案是 `turn_end` 固化下来的不可变快照，标题与宽窄以快照记录为准；请求里的 `title`/`mode` 只在懒补写快照时作为元数据使用。客户端签名只传 `path` 与 `refIndex`，防止后续回合的工作文件覆写历史消息的展示元数据。
+
+### Why the standalone export inlines only the modules the fragment imports
+
+下载文件要能直接双击打开，因此模块不能依赖 `/api/viz-assets/`；把全部模块都内联又会让每个文件多带上百 KB 的无用代码。`collectUsedVizSpecifiers` 只扫描 `<script type="module">` 中的真实静态与动态导入，忽略注释和普通字符串，导出时按这份清单从版本目录拉取并转成 `data:` URL。`srcdoc` 装配复用同一份清单，聊天内与下载后的模块集合因此一致。
 
 ### Why the standalone export reuses the offline CSP instead of the online one
 

@@ -11,6 +11,46 @@ let root = '';
 
 const run = (...args: string[]) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
 
+interface ChartFixture {
+  type: string;
+  x: string;
+  y: string;
+  height?: number;
+  valueFormat?: { style: string };
+  data: { columns: string[]; rows: (string | number | null)[][] };
+}
+
+const chartFragment = (config: ChartFixture): string => (
+  `<div><viz-chart><script type="application/json" data-viz-chart>${JSON.stringify(config)}</script></viz-chart></div>`
+);
+
+const lineConfig: ChartFixture = {
+  type: 'line',
+  x: 'month',
+  y: 'p50',
+  data: { columns: ['month', 'p50'], rows: [['Jan', 1], ['Feb', null]] },
+};
+
+const assetsDirectory = (): string => {
+  const directory = path.join(root, 'assets', '1.0.0');
+  fs.mkdirSync(directory, { recursive: true });
+  const files = new Map([
+    ['shell.css', '.export-shell{display:block}'],
+    ['shell-runtime.js', 'globalThis.__exportShell = true;'],
+    ['tailwind-browser.js', 'globalThis.__exportTailwind = true;'],
+    ['standalone-host-bridge.js', 'globalThis.pialo = Object.freeze({ standalone: true });'],
+    ['charts.js', 'export const chart = "charts";'],
+    ['widgets-waterfall.js', 'export const waterfall = "waterfall";'],
+  ]);
+  for (const [name, content] of files) fs.writeFileSync(path.join(directory, name), content);
+  return path.join(root, 'assets');
+};
+
+const runWithAssets = (...args: string[]) => spawnSync(process.execPath, [script, ...args], {
+  encoding: 'utf8',
+  env: { ...process.env, PIALO_VIZ_ASSETS_DIR: assetsDirectory(), PIALO_DIST_DIR: '' },
+});
+
 const write = (name: string, content: string): string => {
   const file = path.join(root, name);
   fs.writeFileSync(file, content, 'utf8');
@@ -88,6 +128,57 @@ describe('check-viz --check', () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(file);
   });
+
+  test('a valid chart payload passes and is counted', () => {
+    const result = run('--check', write('chart.html', chartFragment(lineConfig)));
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('chart payloads: 1');
+  });
+
+  test('a duplicate column, a tuple mismatch and an unknown binding are refused', () => {
+    const duplicate = run('--check', write('duplicate.html', chartFragment({
+      ...lineConfig,
+      data: { columns: ['month', 'month'], rows: [['Jan', 1]] },
+    })));
+    expect(duplicate.status).toBe(1);
+    expect(duplicate.stderr).toContain('duplicate');
+
+    const width = run('--check', write('width.html', chartFragment({
+      ...lineConfig,
+      data: { columns: ['month', 'p50'], rows: [['Jan', 1], ['Feb']] },
+    })));
+    expect(width.status).toBe(1);
+    expect(width.stderr).toContain('data.rows[1]');
+
+    const binding = run('--check', write('binding.html', chartFragment({ ...lineConfig, y: 'missing' })));
+    expect(binding.status).toBe(1);
+    expect(binding.stderr).toContain('missing');
+  });
+
+  test('an unknown visualization module is refused', () => {
+    const result = run('--check', write('unknown.html', '<div><script type="module">import "@pialo/viz/unknown";</script></div>'));
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('@pialo/viz/unknown');
+  });
+
+  test('--chart-state validates an external state config', () => {
+    const state = write('state.json', JSON.stringify({ ...lineConfig, height: 320 }));
+    const result = run('--check', write('state-fragment.html', chartFragment(lineConfig)), '--chart-state', state);
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('chart payloads: 2');
+  });
+
+  test('--chart-state refuses an invalid format', () => {
+    const state = write('bad-state.json', JSON.stringify({
+      ...lineConfig,
+      valueFormat: { style: 'currency' },
+    }));
+    const result = run('--check', write('bad-state-fragment.html', chartFragment(lineConfig)), '--chart-state', state);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('currency');
+  });
 });
 
 describe('check-viz --export', () => {
@@ -99,7 +190,7 @@ describe('check-viz --export', () => {
     ));
     const source = write('export.html', `${fragment.replace('<h1>', `<img src="${image}" alt="shot"><h1>`)}`);
     const out = path.join(root, 'out.html');
-    const result = run('--export', source, out);
+    const result = runWithAssets('--export', source, out);
 
     expect(result.stderr).toBe('');
     expect(result.status).toBe(0);
@@ -112,6 +203,32 @@ describe('check-viz --export', () => {
     expect(html).toContain('type="text/tailwindcss"');
     expect(html).toContain('--color-foreground:var(--foreground)');
     expect(html).toContain('data-pialo-tailwind');
+    expect(html).toContain('.export-shell');
+    expect(html).toContain('__exportTailwind');
+  });
+
+  test('the export inlines exactly the modules the fragment imports', () => {
+    const source = write('modules.html', [
+      '<div>',
+      '  <script type="module">',
+      "    import '@pialo/viz/charts';",
+      "    import '@pialo/viz/widgets/waterfall';",
+      "    const unused = '@pialo/viz/widgets/calendar';",
+      '  </script>',
+      '</div>',
+    ].join('\n'));
+    const out = path.join(root, 'modules-out.html');
+    const result = runWithAssets('--export', source, out);
+
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    const html = fs.readFileSync(out, 'utf8');
+    expect(html).toContain('data:text/javascript;base64,');
+    const importmap = /<script type="importmap">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '';
+    const imports = JSON.parse(importmap).imports;
+    expect(Object.keys(imports)).toEqual(['@pialo/viz/charts', '@pialo/viz/widgets/waterfall']);
+    expect(atob(imports['@pialo/viz/charts'].split(',')[1])).toContain('"charts"');
+    expect(html).not.toContain('widgets-calendar');
   });
 
   test('an invalid fragment is not exported', () => {

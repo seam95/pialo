@@ -4,6 +4,7 @@ import type { VisualizationResolveResponse } from '@pialo/contracts';
 import type { ChatQuoteAnchor } from '@/lib/chatQuoteAnchor';
 import { openExternalUrl } from '@/lib/url';
 import { loadVisualizationModuleDataUrls, loadVisualizationShellAssets, type VisualizationShellAssets } from '@/lib/pi/visualize-assets';
+import { collectUsedVizSpecifiers } from '@/components/chat/visualization/exportModules';
 import { resolveVisualization } from '@/lib/pi/visualize-client';
 import { withAbortDeadline } from '@/lib/timing/withAbortDeadline';
 import { dispatchFrameScroll } from '@/components/chat/lib/scroll/timelineScrollIntent';
@@ -218,7 +219,7 @@ export function useVisualizationDocument({
     setDocumentState({ kind: 'loading' });
     Promise.all([
       loadVisualizationShellAssets(response.vizAssetsVersion, controller.signal),
-      loadVisualizationModuleDataUrls(response.vizAssetsVersion, [], controller.signal),
+      loadVisualizationModuleDataUrls(response.vizAssetsVersion, collectUsedVizSpecifiers(response.html), controller.signal),
     ]).then(([shell, modules]) => {
       const input: VisualizationDocumentInput = {
         html: response.html,

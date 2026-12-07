@@ -20,6 +20,7 @@ export interface StandaloneVisualizationDocumentInput {
   title: string;
   theme: VisualizationThemePayload;
   shell: VisualizationShellAssets;
+  modules?: Record<string, string> | undefined;
 }
 
 const LAYER_ORDER = '@layer theme,base,pialo,components,utilities;';
@@ -114,6 +115,7 @@ export function buildStandaloneExportDocument(input: StandaloneVisualizationDocu
     headMeta(),
     `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(buildVisualizationCsp({ offlineOnly: true }))}">`,
     `<title>${escapeAttribute(input.title)}</title>`,
+    importmap(input.modules),
     `<style id="pialo-viz-theme">${themeCss(input.theme)}</style>`,
     `<style id="pialo-viz-shell">${input.shell.css}</style>`,
     `<style type="text/tailwindcss">${TAILWIND_CSS}</style>`,

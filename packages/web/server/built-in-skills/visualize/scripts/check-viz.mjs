@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const MAX_BYTES = 1_000_000;
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -12,7 +12,7 @@ const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const BRIDGE_MARKER = 'standalone-host-bridge';
 const FALLBACK_BRIDGE = 'globalThis.pialo = Object.freeze({ standalone: true });';
 const USAGE = [
-  'check-viz --check <fragment.html>',
+  'check-viz --check <fragment.html> [--chart-state <config.json>]',
   'check-viz --export <fragment.html> <out.html>',
 ].join('\n');
 const DOCUMENT_TAG = /<(!doctype\b|html\b|head\b|body\b)/i;
@@ -25,6 +25,24 @@ const BLOCKED = [
 ];
 const IMAGE_REFERENCE = /(["'`])((?:file:\/\/|\/(?!\/)|[A-Za-z]:[\\/])(?:(?!\1)[^<>\n])*?\.(?:png|jpe?g|gif|webp))\1|url\(\s*((?:file:\/\/|\/(?!\/)|[A-Za-z]:[\\/])[^"'`<>()\s]*?\.(?:png|jpe?g|gif|webp))\s*\)/gi;
 const IMAGE_MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' };
+const SCRIPT_BLOCK = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
+const MODULE_ATTRIBUTE = /\btype\s*=\s*["']?module\b/i;
+const JSON_ATTRIBUTE = /\btype\s*=\s*["']?application\/json\b/i;
+const VIZ_STATIC_IMPORT = /\b(?:import|export)\s+(?:[^"'`]*?\bfrom\s*)?["'](@pialo\/viz\/[a-z0-9-]+(?:\/[a-z0-9-]+)*)["']/g;
+const VIZ_DYNAMIC_IMPORT = /\bimport\s*\(\s*["'](@pialo\/viz\/[a-z0-9-]+(?:\/[a-z0-9-]+)*)["']\s*\)/g;
+const SUPPORTED_VIZ_MODULES = new Set([
+  '@pialo/viz/charts',
+  '@pialo/viz/widgets/flame-chart',
+  '@pialo/viz/widgets/waterfall',
+  '@pialo/viz/widgets/stack-trace',
+  '@pialo/viz/widgets/calendar',
+]);
+const TAILWIND_THEME = [
+  'background', 'foreground', 'muted', 'muted-foreground', 'card', 'card-foreground', 'border',
+  'primary', 'primary-foreground', 'destructive', 'warning', 'success', 'info',
+  'code-background', 'code-foreground', 'chart-1', 'chart-2', 'chart-3', 'chart-4', 'chart-5', 'chart-6',
+].map((name) => `--color-${name}:var(--${name});`).join('');
+const TAILWIND_CSS = `@import "tailwindcss";@theme inline{${TAILWIND_THEME}}`;
 
 let temporarySequence = 0;
 
@@ -85,13 +103,52 @@ const moduleOrScriptError = (code) => {
 };
 
 const scriptBlockError = (attributes, code) => {
-  if (/\btype\s*=\s*["']?module/i.test(attributes)) return moduleOrScriptError(code);
+  if (MODULE_ATTRIBUTE.test(attributes)) return moduleOrScriptError(code);
+  const type = /\btype\s*=\s*["']?([^"'\s>]+)/i.exec(attributes);
+  if (type !== null && !/^(?:module|text\/javascript|application\/javascript)$/i.test(type[1])) return null;
   try {
     new vm.Script(code);
     return null;
   } catch (error) {
     if (/\b(import|export)\b/.test(code)) return moduleOrScriptError(code);
     return error instanceof Error ? error.message : String(error);
+  }
+};
+
+const scriptBlocks = (html) => [...html.matchAll(SCRIPT_BLOCK)].map((match) => ({
+  attributes: match[1] ?? '',
+  code: match[2] ?? '',
+}));
+
+const stripJsComments = (code) => code
+  .replace(/\/\*[\s\S]*?\*\//g, '')
+  .replace(/(^|[^:"'`\\])\/\/[^\n]*/g, '$1');
+
+const collectVizSpecifiers = (html) => {
+  const specifiers = [];
+  const seen = new Set();
+  for (const block of scriptBlocks(html)) {
+    if (!MODULE_ATTRIBUTE.test(block.attributes) || /\bsrc\s*=/i.test(block.attributes)) continue;
+    const code = stripJsComments(block.code);
+    for (const pattern of [VIZ_STATIC_IMPORT, VIZ_DYNAMIC_IMPORT]) {
+      for (const match of code.matchAll(pattern)) {
+        const specifier = match[1];
+        if (specifier === undefined || seen.has(specifier)) continue;
+        seen.add(specifier);
+        specifiers.push(specifier);
+      }
+    }
+  }
+  return specifiers;
+};
+
+const vizAssetName = (specifier) => `${specifier.slice('@pialo/viz/'.length).replace(/\//g, '-')}.js`;
+
+const checkModuleImports = (html, file) => {
+  for (const specifier of collectVizSpecifiers(html)) {
+    if (!SUPPORTED_VIZ_MODULES.has(specifier)) {
+      fail(`${file} imports the unsupported visualization module "${specifier}"; supported: ${[...SUPPORTED_VIZ_MODULES].join(', ')}`);
+    }
   }
 };
 
@@ -108,12 +165,10 @@ const checkFragment = (file) => {
     if (pattern.test(html)) fail(`${file} contains ${label}; the sandbox frame blocks network access, so keep the data in the fragment`);
   }
 
-  for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
-    const attributes = match[1] ?? '';
-    const code = match[2] ?? '';
-    if (/\bsrc\s*=/i.test(attributes)) continue;
-    if (code.trim() === '') continue;
-    const error = scriptBlockError(attributes, code);
+  for (const block of scriptBlocks(html)) {
+    if (/\bsrc\s*=/i.test(block.attributes)) continue;
+    if (block.code.trim() === '') continue;
+    const error = scriptBlockError(block.attributes, block.code);
     if (error !== null) fail(`${file} has a <script> block that does not parse: ${error}`);
   }
 
@@ -126,6 +181,52 @@ const checkFragment = (file) => {
   }
 
   return html;
+};
+
+const loadValidator = async () => {
+  const candidates = [
+    path.join(SCRIPT_DIR, 'chart-validator.generated.mjs'),
+    path.resolve(SCRIPT_DIR, '../../../../../../packages/contracts/dist/vizCharts.js'),
+  ];
+  for (const candidate of candidates) {
+    if (!fs.existsSync(candidate)) continue;
+    try {
+      return await import(pathToFileURL(candidate).href);
+    } catch (error) {
+      fail(`cannot load the chart validator from ${candidate}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  fail('chart validation is unavailable; run "bun run build:contracts" or start the packaged app');
+};
+
+const checkChartPayloads = (html, file, validator, chartStates) => {
+  let count = 0;
+  for (const block of scriptBlocks(html)) {
+    if (!/\bdata-viz-chart\b/.test(block.attributes)) continue;
+    if (!JSON_ATTRIBUTE.test(block.attributes)) fail(`${file}: data-viz-chart requires type="application/json"`);
+    let payload;
+    try {
+      payload = JSON.parse(block.code);
+    } catch (error) {
+      fail(`${file}: chart payload ${count}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    const result = validator.validateChartConfig(payload);
+    if (!result.ok) fail(`${file}: chart payload ${count}: ${result.errors.join('; ')}`);
+    count += 1;
+  }
+  for (const stateFile of chartStates) {
+    const bytes = bytesOf(stateFile);
+    let payload;
+    try {
+      payload = JSON.parse(textOf(stateFile, bytes));
+    } catch (error) {
+      fail(`${stateFile}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    const result = validator.validateChartConfig(payload);
+    if (!result.ok) fail(`${stateFile}: ${result.errors.join('; ')}`);
+    count += 1;
+  }
+  if (count > 0) console.log(`check-viz: ${file} chart payloads: ${count}`);
 };
 
 const readAsset = (directory, name) => {
@@ -145,6 +246,7 @@ const assetsDirectoryOf = () => {
   if (process.env.PIALO_VIZ_ASSETS_DIR) candidates.push(process.env.PIALO_VIZ_ASSETS_DIR);
   if (process.env.PIALO_DIST_DIR) candidates.push(path.join(process.env.PIALO_DIST_DIR, 'viz-assets'));
   candidates.push(path.resolve(SCRIPT_DIR, '..', '..', '..', '..', 'dist', 'viz-assets'));
+  candidates.push(path.resolve(SCRIPT_DIR, '..', '..', '..', 'web-dist', 'viz-assets'));
   for (const candidate of candidates) {
     if (fs.existsSync(candidate)) return candidate;
   }
@@ -163,21 +265,34 @@ const escapeHtml = (value) => value.replace(/[&<>"]/g, (character) => (
   { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[character]
 ));
 
-const TAILWIND_THEME = [
-  'background', 'foreground', 'muted', 'muted-foreground', 'card', 'card-foreground', 'border',
-  'primary', 'primary-foreground', 'destructive', 'warning', 'success', 'info',
-  'code-background', 'code-foreground', 'chart-1', 'chart-2', 'chart-3', 'chart-4', 'chart-5', 'chart-6',
-].map((name) => `--color-${name}:var(--${name});`).join('');
+const escapeScriptText = (value) => value.replace(/</g, '\\u003c');
 
-const TAILWIND_CSS = `@import "tailwindcss";@theme inline{${TAILWIND_THEME}}`;
+const dataUrlOf = (source) => `data:text/javascript;base64,${Buffer.from(source, 'utf8').toString('base64')}`;
 
-const exportDocument = (file, output) => {
+const exportDocument = async (file, output) => {
   const html = inlineImages(checkFragment(file));
+  checkModuleImports(html, file);
   const assets = assetsDirectoryOf();
-  const shellCss = readAsset(assets, 'shell.css') ?? '';
-  const shellRuntime = readAsset(assets, 'shell-runtime.js') ?? '';
+  if (assets === null) {
+    fail('cannot find the visualization assets; set PIALO_VIZ_ASSETS_DIR or build the web assets first');
+  }
+  const specifiers = collectVizSpecifiers(html);
+  const imports = {};
+  for (const specifier of specifiers) {
+    const source = readAsset(assets, vizAssetName(specifier));
+    if (source === null) fail(`${file}: missing ${specifier}; expected ${vizAssetName(specifier)} under ${assets}`);
+    imports[specifier] = dataUrlOf(source);
+  }
+  const shellCss = readAsset(assets, 'shell.css');
+  const shellRuntime = readAsset(assets, 'shell-runtime.js');
   const bridge = readAsset(assets, 'standalone-host-bridge.js') ?? FALLBACK_BRIDGE;
-  const tailwind = readAsset(assets, 'tailwind-browser.js') ?? '';
+  const tailwind = readAsset(assets, 'tailwind-browser.js');
+  if (shellCss === null || shellRuntime === null || tailwind === null) {
+    fail('the visualization assets are incomplete; rebuild the web assets');
+  }
+  const importmap = specifiers.length === 0
+    ? ''
+    : `<script type="importmap">${escapeScriptText(JSON.stringify({ imports }))}</script>`;
   const title = escapeHtml(path.basename(file, path.extname(file)));
   const document = [
     '<!doctype html>',
@@ -187,13 +302,14 @@ const exportDocument = (file, output) => {
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     '<meta name="referrer" content="no-referrer">',
     '<meta http-equiv="x-dns-prefetch-control" content="off">',
-    '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data: blob:; font-src data: blob:; media-src data: blob:; connect-src \'none\'; frame-src \'none\'; object-src \'none\'; base-uri \'none\'; form-action \'none\'">',
+    '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' data:; style-src \'unsafe-inline\'; img-src data: blob:; font-src data: blob:; media-src data: blob:; connect-src \'none\'; frame-src \'none\'; object-src \'none\'; base-uri \'none\'; form-action \'none\'">',
     `<title>${title}</title>`,
+    importmap,
     `<style id="pialo-viz-shell">${shellCss}</style>`,
     `<style type="text/tailwindcss">${TAILWIND_CSS}</style>`,
-    tailwind === '' ? '' : `<script data-pialo-tailwind>${tailwind}</script>`,
+    `<script data-pialo-tailwind>${tailwind}</script>`,
     `<script data-pialo-bridge="${BRIDGE_MARKER}">${bridge}</script>`,
-    shellRuntime === '' ? '' : `<script type="module">${shellRuntime}</script>`,
+    `<script type="module">${shellRuntime}</script>`,
     '</head>',
     '<body>',
     html,
@@ -205,13 +321,35 @@ const exportDocument = (file, output) => {
   console.log(`check-viz: wrote ${output}`);
 };
 
-const [command, ...rest] = process.argv.slice(2);
+const main = async () => {
+  const [command, ...rest] = process.argv.slice(2);
+  const positional = [];
+  const chartStates = [];
+  for (let index = 0; index < rest.length; index += 1) {
+    const argument = rest[index];
+    if (argument === '--chart-state') {
+      const value = rest[index + 1];
+      if (value === undefined) fail(`${USAGE}\n--chart-state requires a file`);
+      chartStates.push(value);
+      index += 1;
+    } else {
+      positional.push(argument);
+    }
+  }
 
-if (command === '--check' && rest[0] !== undefined) {
-  checkFragment(rest[0]);
-  console.log(`check-viz: ${rest[0]} is a valid fragment`);
-} else if (command === '--export' && rest[0] !== undefined && rest[1] !== undefined) {
-  exportDocument(rest[0], rest[1]);
-} else {
-  fail(USAGE);
-}
+  if (command === '--check' && positional[0] !== undefined) {
+    const file = positional[0];
+    const html = checkFragment(file);
+    checkModuleImports(html, file);
+    if (/\bdata-viz-chart\b/.test(html) || chartStates.length > 0) {
+      checkChartPayloads(html, file, await loadValidator(), chartStates);
+    }
+    console.log(`check-viz: ${file} is a valid fragment`);
+  } else if (command === '--export' && positional[0] !== undefined && positional[1] !== undefined) {
+    await exportDocument(positional[0], positional[1]);
+  } else {
+    fail(USAGE);
+  }
+};
+
+await main();

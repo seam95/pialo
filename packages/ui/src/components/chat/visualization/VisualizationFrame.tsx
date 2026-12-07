@@ -15,7 +15,7 @@ import { useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { saveFile } from '../message/parts/saveFile';
 import { TextSelectionMenu } from '../message/TextSelectionMenu';
-import { buildStandaloneExportDocument } from './visualizationDocument';
+import { buildSelfContainedExportDocument } from './exportModules';
 import {
   rememberVisualizationHeight,
   rememberedVisualizationHeight,
@@ -227,11 +227,12 @@ export function VisualizationFrame({
   const handleDownload = React.useCallback(async () => {
     if (!provided) return;
     try {
-      const html = buildStandaloneExportDocument({
+      const html = await buildSelfContainedExportDocument({
         html: provided.response.html,
         title: provided.response.title,
         theme: visualization.theme,
         shell: provided.shell,
+        version: provided.response.vizAssetsVersion,
       });
       await saveFile(new File([html], visualizationFileName(provided.response.title), { type: 'text/html' }));
     } catch {

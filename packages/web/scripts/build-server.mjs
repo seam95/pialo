@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { assertServerProgramBoundary } from './server-program-boundary.mjs';
+import { buildVizValidator } from './build-viz-validator.mjs';
 
 const webRoot = fileURLToPath(new URL('../', import.meta.url));
 const require = createRequire(import.meta.url);
@@ -52,6 +53,7 @@ export async function buildServer(outputDirectory = path.join(webRoot, 'build'))
   await copyAssets('server');
   await copyAssets('bin');
   await fs.chmod(path.join(outputDirectory, 'bin', 'cli.js'), 0o755);
+  await buildVizValidator(path.join(outputDirectory, 'server', 'built-in-skills', 'visualize', 'scripts', 'chart-validator.generated.mjs'));
   console.log(`Server build ready: ${outputDirectory}`);
 }
 

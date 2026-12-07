@@ -9,6 +9,7 @@
 - `routes.ts` 拥有 `POST /api/pialo/sessions/:sessionId/visualizations/resolve` 的入参校验、状态码与路由级 body parser。
 - `assets-routes.ts` 拥有 `GET /api/viz-assets/:version/:asset`：解析资产根目录、校验版本与文件名、返回明文 JS/CSS 和不可变缓存头。
 - `check-viz.test.ts` 归这里（Task 4 起），脚本测试不放进 `server/built-in-skills/`。
+- `packages/web/scripts/build-viz-validator.mjs` 把 `@pialo/contracts` 的图表校验器编译成单个零依赖 `.mjs`，由 `build-server.mjs` 写入 `build/server/built-in-skills/visualize/scripts/chart-validator.generated.mjs`。
 - 网络策略（离线锁）在 `../security/visualize-policy.ts`；模型可见的技能文档与触发提示词在 `server/built-in-skills/visualize/` 与 `../pi/extensions/visualize.ts`；快照在什么时候触发、把哪条消息算作一轮，由 `../pi/` 的宿主层决定。
 
 ## 磁盘布局
@@ -35,6 +36,10 @@
 - **图片内联遵守单页预算。** 复用 `fitRenderPageImages` 的 25 MiB 页面预算与 `inspectLocalImage` 的 10 MiB 单图上限；只有 `ready` 的图片读成 `data:` URI，其余记进 `hiddenImages` 并保留原始标记。
 - **资产目录按部署位置解析，并跳过没有资产的候选。** 先看 `PIALO_DIST_DIR/viz-assets/<version>`，不存在再看 `webPackagePaths.dist/viz-assets/<version>`：Electron 在 dev 与打包态都注入 `PIALO_DIST_DIR`，而 dev 的 `resources/web-dist` 里通常没有 viz 资产，逐目录探测让同一条路由在两种布局下都能取到文件。
 - **资产路由只认当前版本与已知扩展名。** 版本号必须等于 `VIZ_ASSETS_VERSION`，文件名只允许 `*.js`/`*.css`，任何含 `/`、`..` 或以点开头的路径在拼接前就被拒绝。响应显式声明 `Content-Encoding: identity`，因为 Private Relay 以 `Accept-Encoding: identity` 转发，不能返回预压缩字节。
+- **图表校验只有一份来源。** `check-viz.mjs --check` 用 `@pialo/contracts` 的 `validateChartConfig` 校验 `data-viz-chart` 负载和 `--chart-state` 外部配置；打包态读取脚本旁边的 `chart-validator.generated.mjs`，dev 态回落 `packages/contracts/dist/vizCharts.js`，两者都不在源码树留下生成文件。
+- **校验脚本只接受已知可视化模块。** `@pialo/viz/*` 导入必须在白名单内（charts 与四个 widgets），未知模块、`data-viz-chart` 缺少 `type="application/json"`、非法 JSON 都在写文件前失败。
+- **`--export` 只内联真正导入的模块。** 导出文档的 `importmap` 把每个实际出现的 `@pialo/viz/*` 映射为 `data:` URL；未导入的模块不进入文件。资产目录依次读取 `PIALO_VIZ_ASSETS_DIR`、`PIALO_DIST_DIR/viz-assets`、`dist/viz-assets` 与 `Resources/web-dist/viz-assets`；目录或壳资产缺失时直接失败，不产出半离线文件。
+- **导出 CSP 允许 `data:` 脚本。** 内联模块通过 `data:` URL 加载，`script-src` 必须同时允许 `'unsafe-inline'` 与 `data:`；其余指令保持离线锁（`connect-src 'none'`、无外部域名）。
 - **校验脚本只能依赖 `node:*` 与自身。** `check-viz.mjs` 在打包态从 `Resources/built-in-skills/visualize/scripts/` 运行，旁边没有 `node_modules`；任何裸导入都会在用户的机器上变成 `ERR_MODULE_NOT_FOUND`，而 dev、测试与类型检查都不会发现。新增依赖前先把它内联，或改用 `node:` 内置模块。
 - **删除会话清理三个目录。** `removeSession` 删除 `sessions/<id>`、`snapshots/<id>` 与 `states/<id>.json`；迁移目录时不删除快照，因为快照记录的是当时的源路径，与工作副本位置无关。删除本身排在该会话的写入队列里执行，等在途的固化和懒补写结束后才 `rm`，否则 `writeIndex` 会在删除之后把 `snapshots/<id>/index.json` 重新建出来。子代理 fork 克隆到 `snapshots/<childSessionId>/` 的快照由 `subagents remove` 一并清理。 队列的清理只由 `serialized` 自己在「队尾」时做；`removeSession` 外层不再无条件 `queues.delete`，否则删除期间迟到的固化会把在途 tail 丢掉、后续写入不再排在它后面。
 
@@ -67,6 +72,18 @@
 ### Why the assets are served from `dist` and not from the UI package sources
 
 源文件是 TypeScript 与未压缩 CSS，而 iframe 需要零相对导入的打包产物（`data:` `importmap` 无法解析相对模块路径）。产物体积和内容由 `vite.viz-assets.config.ts` 固定，路由只负责按部署目录读取，不在请求期做转换。
+
+### Why the chart validator is generated at build time and read from contracts in dev
+
+`check-viz.mjs` 在用户机器上从 `Resources/built-in-skills/visualize/scripts/` 运行，旁边没有 `node_modules`，不能 `import "@pialo/contracts"`。构建阶段把零依赖校验器编译成一个 `.mjs` 放到它旁边；dev 态没有这份产物，脚本从 `packages/contracts/dist` 读取同一份实现。两份来源都是同一段代码，避免校验规则在脚本与运行时之间漂移。
+
+### Why the export fails when the assets are missing
+
+导出的单文件承诺“脱离服务离线可交互”。缺少 `shell.css`、壳运行时或 Tailwind 时仍写文件，会把一个看起来成功、实际样式或交互缺失的页面交给用户；失败并说明去哪里找资产，比静默降级更安全。
+
+### Why the export importmap carries only imported modules
+
+把全部 `@pialo/viz/*` 都内联会让每个导出文件固定多出数百 KB（charts 一项就接近 700 KB），而绝大多数片段只用一个模块。按 `<script type="module">` 中真实出现的静态/动态导入生成 `importmap`，既保持零公网请求，也让文件大小与内容一致。
 
 ### Why the resolve route reaches the store through a getter
 
