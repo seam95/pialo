@@ -598,12 +598,40 @@ export interface SubagentActiveTool {
   elapsedMs: number;
 }
 
+export type SubagentActivityPhase =
+  | "queued"
+  | "waiting_for_model"
+  | "thinking"
+  | "writing"
+  | "calling_tool"
+  | "executing_tool"
+  | "retrying"
+  | "compacting";
+
+export interface SubagentProgressStep {
+  at: number;
+  text: string;
+}
+
+export interface SubagentLiveActivity {
+  phase: SubagentActivityPhase;
+  turnCount: number;
+  lastActivityAt: number;
+  idleMs: number;
+  thinkingChars: number;
+  textChars: number;
+  textPreview?: string;
+  lastSteerDeliveredAt?: number;
+}
+
 export interface SubagentProgress {
   summary: WireSubagentSummary;
   elapsedMs: number;
   toolUses: number;
   activeTools: SubagentActiveTool[];
   recentSteps: string[];
+  activity?: SubagentLiveActivity;
+  steps?: SubagentProgressStep[];
 }
 
 export interface WireSubagentSummary {
