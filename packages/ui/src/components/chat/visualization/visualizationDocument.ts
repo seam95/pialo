@@ -116,6 +116,8 @@ export function buildStandaloneExportDocument(input: StandaloneVisualizationDocu
     `<title>${escapeAttribute(input.title)}</title>`,
     `<style id="pialo-viz-theme">${themeCss(input.theme)}</style>`,
     `<style id="pialo-viz-shell">${input.shell.css}</style>`,
+    `<style type="text/tailwindcss">${TAILWIND_CSS}</style>`,
+    `<script data-pialo-tailwind>${escapeInlineScript(input.shell.tailwind)}</script>`,
     `<script data-pialo-bridge="standalone-host-bridge">${escapeInlineScript(input.shell.bridge)}</script>`,
     `<script type="module" data-pialo-runtime>${escapeInlineScript(input.shell.runtime)}</script>`,
   ].join('');

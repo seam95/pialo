@@ -148,6 +148,7 @@ function VisualizationMirror({
   return (
     <div ref={containerRef} className="relative mx-5 mb-5 h-[min(78vh,900px)] overflow-hidden rounded-xl border border-edge bg-card">
       <iframe
+        key={document.frameKey}
         ref={frameRef}
         title={title}
         srcDoc={provided.srcDoc}
@@ -214,9 +215,14 @@ export function VisualizationFrame({
   const ready = visualization.phase === 'ready';
   const provided = React.useMemo(() => (
     ready && visualization.response && visualization.shell && visualization.srcDoc
-      ? { response: visualization.response, shell: visualization.shell, srcDoc: visualization.srcDoc }
+      ? {
+        response: visualization.response,
+        shell: visualization.shell,
+        srcDoc: visualization.srcDoc,
+        nonce: visualization.nonce,
+      }
       : null
-  ), [ready, visualization.response, visualization.shell, visualization.srcDoc]);
+  ), [ready, visualization.response, visualization.shell, visualization.srcDoc, visualization.nonce]);
 
   const handleDownload = React.useCallback(async () => {
     if (!provided) return;
@@ -274,6 +280,7 @@ export function VisualizationFrame({
       >
         {visualization.srcDoc ? (
           <iframe
+            key={visualization.frameKey}
             ref={frameRef}
             title={title}
             srcDoc={visualization.srcDoc}

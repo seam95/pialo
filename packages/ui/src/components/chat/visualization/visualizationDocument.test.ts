@@ -157,6 +157,8 @@ describe('visualization document', () => {
     expect(document).toContain(shell.runtime);
     expect(document).toContain('<div class="tr-box">latency</div>');
     expect(document).toContain(shell.bridge);
+    expect(document).toContain(shell.tailwind);
+    expect(document).toContain('type="text/tailwindcss"');
     expect(document).not.toContain('pialo-visualization-ready');
   });
 });
@@ -293,6 +295,33 @@ describe('visualization handshake', () => {
     expect(messages.map((message) => typeOf(messageSchema.safeParse(message).data ?? null))).toContain('pialo:viz:size');
     channel.port1.close();
     channel.port2.close();
+  });
+
+  test('a body script cannot take the port by replacing the MessagePort prototype', async () => {
+    const harness = createHarness({ trusted: true, userActivation: false });
+    const { channel, messages } = channelWithMessages();
+    harness.run();
+
+    const hijacked: unknown[] = [];
+    const prototype = globalThis.MessagePort.prototype;
+    const originalAdd = prototype.addEventListener;
+    prototype.addEventListener = function (this: MessagePort, ...args: Parameters<typeof originalAdd>) {
+      hijacked.push(this);
+      return originalAdd.apply(this, args);
+    };
+    try {
+      acceptPort(harness, channel);
+      await flushPorts();
+      await harness.win.happyDOM.waitUntilComplete();
+      expect(hijacked).toEqual([]);
+      const types = messages.map((message) => typeOf(messageSchema.safeParse(message).data ?? null));
+      expect(types).not.toContain('open-link');
+      expect(types).toContain('pialo:viz:size');
+    } finally {
+      prototype.addEventListener = originalAdd;
+      channel.port1.close();
+      channel.port2.close();
+    }
   });
 
   test('a synthetic message forged after init is refused even when the global getter lies', async () => {

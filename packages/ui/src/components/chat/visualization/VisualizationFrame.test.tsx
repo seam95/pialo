@@ -257,6 +257,26 @@ describe('visualization frame loading', () => {
   });
 });
 
+describe('iframe navigation', () => {
+  test('a second load replaces the frame with the snapshot again', async () => {
+    await renderFrame();
+    const iframe = iframeOf(host);
+    if (!iframe) throw new Error('Missing iframe');
+    await acceptReady(iframe);
+    const snapshot = iframe.getAttribute('srcdoc');
+
+    await act(async () => { iframe.dispatchEvent(new Event('load')); });
+    await flush();
+    expect(iframeOf(host)).toBe(iframe);
+
+    await act(async () => { iframe.dispatchEvent(new Event('load')); });
+    await flush();
+    const replacement = iframeOf(host);
+    expect(replacement).not.toBe(iframe);
+    expect(replacement?.getAttribute('srcdoc')).toBe(snapshot);
+  });
+});
+
 describe('markdown visualization routing', () => {
   test('only a verified top-level fence becomes a frame', async () => {
     const content = [
@@ -534,6 +554,27 @@ describe('fullscreen, wide mode, source and export', () => {
     await flush();
     expect(revealPageAnchor(partId, anchor)).toBe(true);
     expect(heightOf(host)).toBe(inlineHeight);
+  });
+
+  test('the fullscreen mirror hands its port to the document it renders', async () => {
+    await renderFrame();
+    const inline = iframeOf(host);
+    if (!inline) throw new Error('Missing iframe');
+    await acceptReady(inline);
+
+    const fullscreen = host.querySelector<HTMLButtonElement>('button[aria-label="Open full screen"]');
+    if (!fullscreen) throw new Error('Missing fullscreen button');
+    await act(async () => { fullscreen.click(); });
+    await flush();
+
+    const dialog = document.querySelector('[data-slot="dialog-content"]');
+    const mirror = dialog?.querySelector<HTMLIFrameElement>('iframe') ?? null;
+    if (!mirror) throw new Error('Missing mirror iframe');
+    expect(nonceOf(mirror.getAttribute('srcdoc') ?? '')).toBe(nonceOf(inline.getAttribute('srcdoc') ?? ''));
+
+    const mirrorWindow = await acceptReady(mirror);
+    expect(mirrorWindow.port).not.toBeNull();
+    expect(dialog?.textContent).not.toContain('chat.visualize.failed');
   });
 
   test('toggles the wide canvas and keeps the viewport flag counted', async () => {

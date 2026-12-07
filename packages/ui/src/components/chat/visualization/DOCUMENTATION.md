@@ -17,7 +17,7 @@
 
 - **iframe 永远没有 `allow-same-origin`。** 组件固定 `sandbox="allow-scripts allow-forms"`；本模块假设文档处于不透明源，不读 cookie、不访问父窗口 DOM。
 - **`<head>` 顺序固定**：charset → viewport → referrer → `x-dns-prefetch-control` → CSP → `importmap` → 主题层 → 壳样式 → `text/tailwindcss` → `sandboxStorageMarkup` → 引导脚本 → `tailwind-browser.js` → 壳运行时。CSP 必须先于任何可执行内容；引导脚本必须先于壳运行时和片段里的脚本，才能先注册捕获监听并删除自己。
-- **引导脚本先取原生引用，再使用。** 它在初始化时捕获 `Event.prototype.isTrusted`、`MessageEvent.prototype.{source,data,ports}` 的 getter、`stopImmediatePropagation`、父窗口 `postMessage`、`MessagePort`、`URL`、`MutationObserver`。之后即使 `body` 里的不可信脚本改写这些全局，握手与消息读取仍走初始化时的引用。
+- **引导脚本先取原生引用，再使用。** 它在初始化时捕获 `Event.prototype.isTrusted`、`MessageEvent.prototype.{source,data,ports}` 的 getter、`stopImmediatePropagation`、父窗口 `postMessage`、`MessagePort` 及其 `prototype` 上的 `postMessage` / `start` / `addEventListener`、窗口的 `removeEventListener`、`Reflect.apply`、`URL`、`MutationObserver`。之后的每次调用都经 `Reflect.apply` 打到这些引用上，不用 `fn.call`（它自身要查可被改写的 `Function.prototype.call`），也不在端口实例上做属性查找：`body` 里的脚本一定早于宿主转交端口执行，重写 `MessagePort.prototype` 就能截获端口。
 - **握手在捕获阶段完成且只接受一次。** `message` 监听用 `capture: true`，要求 `isTrusted === true`、`source === parent`、`data.nonce === nonce`、`ports[0] instanceof MessagePort`，随后 `stopImmediatePropagation` 并注销监听。伪造的 `MessageEvent`（`isTrusted === false`）一律忽略。
 - **`nonce` 不留在 DOM 里。** 引导脚本初始化结束时删除自己的 `<script>` 节点，源码里的 `nonce` 随之消失；随后立即向父窗口发 `pialo-visualization-ready`，不等待 `window.load`，慢字体或图片不阻塞握手。
 - **端口建立前的出站消息排队。** 尺寸、选区和滚动消息先进闭包队列，端口就绪后按序冲刷；不会因为宿主尚未接手而丢失首屏高度。
@@ -25,12 +25,13 @@
 - **主题变量只允许 `--` 开头的名字**，值里的 `;{}<>` 在写入前被剥掉；热更新只替换 `#pialo-viz-theme` 的内容，不重载文档。
 - **外链需要真实手势。** 只有 `isTrusted` 的点击且 `navigator.userActivation.isActive === true` 时才向宿主发 `open-link`；协议限 `http:`/`https:`/`mailto:`。宿主侧 `readVisualizationPortMessage` 再校验一次协议，`javascript:`、`file:`、`pialo-ui:` 一律丢弃。
 - **高度与选区都有上限。** 端口消息拒绝非有限、非正、超过 `VISUALIZATION_MAX_HEIGHT`（20 000）的高度，拒绝超长选区与非法矩形；锚点校验失败时降级为“无锚点的选区”，不丢整条消息。
-- **独立导出与 `srcdoc` 走不同装配。** 导出文档不带引导脚本、`importmap` 与握手（没有宿主可握手），用离线 CSP 内联壳样式、壳运行时和 `standalone-host-bridge`。
+- **独立导出与 `srcdoc` 走不同装配。** 导出文档不带引导脚本、`importmap` 与握手（没有宿主可握手），用离线 CSP 内联壳样式、`text/tailwindcss` 样式表与 `tailwind-browser.js`、壳运行时和 `standalone-host-bridge`：模型按技能用 Tailwind 类名写的片段在下载后必须与聊天里长得一样。
 - **内联帧才登记划词引用。** 只有非 `readOnly` 的内联帧持有 `[data-html-render]`、`pageQuoteBridge` 注册、`rememberedHeights` 与 `[data-chat-viewport]` 的 `data-has-wide-viz` 计数；全屏 `<Dialog>` 里的 iframe 是镜像，使用独立 `MessagePort`，关闭时不会注销内联注册。
 - **`entryId` 决定请求是否发出。** `entryId` 取 `message.info.entryID`（由 `turn_end.entryId` 回填）；流式未结束或围栏未闭合时只显示骨架，绝不向服务端发送前端合成的 `pi:...` ID。
 - **`refIndex` 只由契约决定。** 帧收到的 `refIndex` 来自 `@pialo/contracts` 对未过滤完整 `message.parts` 的逐块计数；帧不解析 Markdown，也不相信围栏 `meta` 里的任何索引。
 - **宽画布跟随聊天视口。** `.viz-wide-container` 只在 `@container chat-viewport (min-width: 52rem)` 且根节点没有 `data-chat-width="wider"|"full"` 时外扩，上限 `min(64rem, calc(100cqi - 3rem))`；`/btw`、子代理侧栏和窄屏自然回落列宽。
-- **握手失败会降级。** 端口 8 秒内未建立时进入错误卡并允许重试；骨架不会永久挂起。
+- **握手失败会降级。** 端口 8 秒内未建立时中止该次握手（注销 window 上的捕获监听，避免迟到的 ready 把端口交给无人持有的 `port1`）、进入错误卡并允许重试；骨架不会永久挂起。
+- **自导航会被重建。** iframe 的 `load` 在握手成功前一律忽略（`about:blank` 与 `srcdoc` 自身的装载次数随引擎而异）；握手后再出现的第一个 `load` 是文档自身的装载，第二个及以后说明片段脚本把 iframe 导航去了别处（`location.href` 不受任何 CSP 指令约束），宿主用新的 `key` 以同一份快照重建帧，行为回到快照，不新增错误卡。
 - **端口跨 `<React.Activity>` 保活。** 隐藏只移除消息监听，不关闭已握手端口；iframe 仍在文档中时重新显示只重新挂载监听并补发主题、引用标记和待处理定位。
 
 ## Decisions
@@ -61,7 +62,7 @@ iframe 侧的 `isTrusted` + `source` + `nonce` 检查证明消息来自父窗口
 
 ### Why the fullscreen mirror gets its own port and no quote registration
 
-镜像 iframe 有自己的 `contentWindow`，所以必须用自己的握手换端口；但它不是消息行的一部分，没有可归属的 `partId` 锚点。若它注册 `pageQuoteBridge`，关闭弹窗时会注销内联帧的注册，或让同一条引用指向一个已消失的页面。因此镜像只负责渲染与打开外链，内联帧独占引用注册。
+镜像 iframe 有自己的 `contentWindow`，所以必须用自己的握手换端口，并复用内联帧文档里的 `nonce`（同一份 `srcdoc` 广播的是同一个 `nonce`，镜像另生成一个就永远握不上手）。但它不是消息行的一部分，没有可归属的 `partId` 锚点。若它注册 `pageQuoteBridge`，关闭弹窗时会注销内联帧的注册，或让同一条引用指向一个已消失的页面。因此镜像只负责渲染与打开外链，内联帧独占引用注册。
 
 ### Why the wide canvas is a container query and not a message-column class
 

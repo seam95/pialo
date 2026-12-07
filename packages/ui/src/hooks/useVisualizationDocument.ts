@@ -42,6 +42,7 @@ export interface ProvidedVisualizationDocument {
   response: ReadyVisualization;
   shell: VisualizationShellAssets;
   srcDoc: string;
+  nonce: string;
 }
 
 export interface VisualizationDocumentOptions {
@@ -78,6 +79,8 @@ interface DocumentState {
 }
 
 export interface VisualizationDocumentHandle {
+  nonce: string;
+  frameKey: number;
   phase: VisualizationPhase;
   notice: NoticeVisualization | null;
   errorMessage: string | null;
@@ -123,7 +126,9 @@ export function useVisualizationDocument({
   containerRef,
 }: VisualizationDocumentOptions): VisualizationDocumentHandle {
   const theme = useVisualizationTheme();
-  const [nonce] = React.useState(createVisualizationNonce);
+  const [nonce] = React.useState(() => provided?.nonce ?? createVisualizationNonce());
+  const [frameKey, setFrameKey] = React.useState(0);
+  const readyLoadsRef = React.useRef<{ key: number; loads: number }>({ key: -1, loads: 0 });
   const [height, setHeight] = React.useState(() => clampHeight(initialHeight));
   const [near, setNear] = React.useState(() => !lazy);
   const [attempt, setAttempt] = React.useState(0);
@@ -298,6 +303,7 @@ export function useVisualizationDocument({
         detach = attachVisualizationPort(cached.port, handlers);
         setHandshakeFailed(false);
         setConnected(true);
+        readyLoadsRef.current = { key: frameKey, loads: 0 };
         cached.port.postMessage(visualizationThemeMessage(themeRef.current));
         postMarks(cached.port);
         postPending(cached.port);
@@ -317,13 +323,17 @@ export function useVisualizationDocument({
       );
       if (disposed) return;
       if (outcome.status !== 'completed' || !outcome.value) {
-        if (outcome.status === 'timed-out' || outcome.status === 'failed') setHandshakeFailed(true);
+        if (outcome.status === 'timed-out' || outcome.status === 'failed') {
+          controller.abort();
+          setHandshakeFailed(true);
+        }
         return;
       }
       const port = outcome.value;
       portRef.current = { frame, srcDoc, port };
       detach = attachVisualizationPort(port, handlers);
       setConnected(true);
+      readyLoadsRef.current = { key: frameKey, loads: 0 };
       port.postMessage(visualizationThemeMessage(themeRef.current));
       postMarks(port);
       postPending(port);
@@ -341,7 +351,7 @@ export function useVisualizationDocument({
         portRef.current = null;
       }
     };
-  }, [contained, documentState, enabled, frameRef, nonce, onHeight, partId, quoteApi, quoteBridge]);
+  }, [contained, documentState, enabled, frameKey, frameRef, nonce, onHeight, partId, quoteApi, quoteBridge]);
 
   React.useEffect(() => {
     const cached = portRef.current;
@@ -393,6 +403,21 @@ export function useVisualizationDocument({
     setAttempt((value) => value + 1);
   }, []);
 
+  const snapshotDocument = documentState.kind === 'ready' ? documentState.srcDoc ?? provided?.srcDoc ?? null : null;
+
+  React.useEffect(() => {
+    const frame = frameRef.current;
+    if (!enabled || !snapshotDocument || !frame) return;
+    const onLoad = () => {
+      const readyLoads = readyLoadsRef.current;
+      if (readyLoads.key !== frameKey) return;
+      readyLoads.loads += 1;
+      if (readyLoads.loads > 1) setFrameKey((value) => value + 1);
+    };
+    frame.addEventListener('load', onLoad);
+    return () => frame.removeEventListener('load', onLoad);
+  }, [enabled, frameKey, frameRef, snapshotDocument]);
+
   const notice = resolveState.kind === 'notice' ? resolveState.notice ?? null : null;
   const errorMessage = resolveState.kind === 'error'
     ? resolveState.message ?? null
@@ -413,6 +438,8 @@ export function useVisualizationDocument({
   const srcDoc = documentState.kind === 'ready' ? documentState.srcDoc ?? null : provided?.srcDoc ?? null;
 
   return {
+    nonce,
+    frameKey,
     phase,
     notice,
     errorMessage,

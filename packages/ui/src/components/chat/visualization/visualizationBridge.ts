@@ -250,6 +250,13 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   var stopImmediate = Event.prototype.stopImmediatePropagation;
   var postToParent = parentWindow.postMessage;
   var MessagePortCtor = window.MessagePort;
+  var portPrototype = MessagePortCtor && MessagePortCtor.prototype;
+  var portPostMessage = portPrototype && portPrototype.postMessage;
+  var portStart = portPrototype && portPrototype.start;
+  var portAddEventListener = portPrototype && portPrototype.addEventListener;
+  var windowRemoveEventListener = window.removeEventListener;
+  var applyNative = Reflect.apply;
+  if (!portPostMessage || !portStart || !portAddEventListener || !windowRemoveEventListener || !applyNative) return;
   var URLCtor = window.URL;
   var MutationObserverCtor = window.MutationObserver;
   var nonce = ${scriptJson(nonce)};
@@ -266,13 +273,17 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   var rebuildTimer = 0;
   var flashTimer = 0;
 
+  function callNative(target, self, args) {
+    return applyNative(target, self, args);
+  }
+
   function send(message) {
-    if (port) { port.postMessage(message); return; }
+    if (port) { callNative(portPostMessage, port, [message]); return; }
     queue.push(message);
   }
 
   function announce() {
-    postToParent.call(parentWindow, { type: '${VISUALIZATION_READY_MESSAGE}', nonce: nonce }, '*');
+    callNative(postToParent, parentWindow, [{ type: '${VISUALIZATION_READY_MESSAGE}', nonce: nonce }, '*']);
   }
 
   function bodyText() {
@@ -443,7 +454,7 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   }
 
   function onPortMessage(event) {
-    var message = dataOf.call(event);
+    var message = callNative(dataOf, event, []);
     if (!message) return;
     if (message.type === '${THEME_MESSAGE}') { applyTheme(message); return; }
     if (message.type === '${POINTER_MESSAGE}') {
@@ -468,21 +479,21 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   }
 
   function onWindowMessage(event) {
-    if (isTrusted.call(event) !== true) return;
-    if (sourceOf.call(event) !== parentWindow) return;
-    var message = dataOf.call(event);
+    if (callNative(isTrusted, event, []) !== true) return;
+    if (callNative(sourceOf, event, []) !== parentWindow) return;
+    var message = callNative(dataOf, event, []);
     if (!message || message.nonce !== nonce) return;
     if (message.type === '${VISUALIZATION_HELLO_MESSAGE}') { announce(); return; }
     if (message.type !== '${VISUALIZATION_PORT_MESSAGE}') return;
-    var ports = portsOf.call(event);
+    var ports = callNative(portsOf, event, []);
     var received = ports && ports[0];
     if (!(received instanceof MessagePortCtor)) return;
-    stopImmediate.call(event);
-    window.removeEventListener('message', onWindowMessage, true);
+    callNative(stopImmediate, event, []);
+    callNative(windowRemoveEventListener, window, ['message', onWindowMessage, true]);
     port = received;
-    port.addEventListener('message', onPortMessage);
-    port.start();
-    for (var index = 0; index < queue.length; index++) port.postMessage(queue[index]);
+    callNative(portAddEventListener, port, ['message', onPortMessage]);
+    callNative(portStart, port, []);
+    for (var index = 0; index < queue.length; index++) callNative(portPostMessage, port, [queue[index]]);
     queue.length = 0;
   }
 
@@ -505,7 +516,7 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
     var url;
     try { url = new URLCtor(link.getAttribute('href'), doc.baseURI); } catch (error) { return; }
     if (!/^(?:https?:|mailto:)$/.test(url.protocol)) return;
-    if (isTrusted.call(event) !== true) return;
+    if (callNative(isTrusted, event, []) !== true) return;
     var activation = navigator.userActivation;
     if (!activation || activation.isActive !== true) return;
     event.preventDefault();
@@ -526,7 +537,7 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   }, true);
   window.addEventListener('keydown', function (event) {
     if (event.key !== 'Escape' || !lastSelection || event.isComposing) return;
-    if (isTrusted.call(event) !== true) return;
+    if (callNative(isTrusted, event, []) !== true) return;
     send({ type: '${SELECTION_ESCAPE_MESSAGE}' });
   }, true);
 
@@ -563,7 +574,7 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   }
 
   window.addEventListener('wheel', function (event) {
-    if (isTrusted.call(event) !== true || event.defaultPrevented || event.ctrlKey || event.deltaY >= 0) return;
+    if (callNative(isTrusted, event, []) !== true || event.defaultPrevented || event.ctrlKey || event.deltaY >= 0) return;
     if (!nestedScroll(event.target)) send({ type: '${SCROLL_MESSAGE}', direction: 'up' });
   }, { passive: true });
   var touchX = null;
@@ -580,7 +591,7 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
     var dy = touch.clientY - touchY;
     touchX = touch.clientX;
     touchY = touch.clientY;
-    if (isTrusted.call(event) !== true || event.defaultPrevented || Math.abs(dy) <= Math.abs(dx)) return;
+    if (callNative(isTrusted, event, []) !== true || event.defaultPrevented || Math.abs(dy) <= Math.abs(dx)) return;
     if (dy < 0) send({ type: '${SCROLL_MESSAGE}', direction: 'down' });
     else if (!nestedScroll(event.target)) send({ type: '${SCROLL_MESSAGE}', direction: 'up' });
   }, { passive: true });
