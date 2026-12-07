@@ -2,7 +2,7 @@ import { isBoolean } from '../shared/object-guards.js';
 
 export const AGENT_TOOL_BOOLEAN_KEYS = [
   'agentScheduleToolEnabled', 'agentTodosToolEnabled', 'agentVisualizeEnabled',
-  'agentBackgroundCommandsToolEnabled',
+  'agentBackgroundCommandsToolEnabled', 'agentWorktreeToolEnabled',
 ] as const;
 
 export const VISUALIZE_BOOLEAN_KEYS = ['visualizeOfflineOnly'] as const;

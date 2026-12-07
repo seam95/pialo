@@ -23,6 +23,7 @@ import {
   createDelegationTurnLimit,
 } from './extensions/delegation.js';
 import { createFixtureProvider, type ToolArguments } from './delegation-provider.test-support.js';
+import { createWorktreeExtension } from './extensions/worktree.js';
 import { buildSessionSettings } from './settings-view.js';
 
 const provider = createFixtureProvider();
@@ -161,6 +162,7 @@ async function promptTurn(session: AgentSession, text: string): Promise<void> {
 
 interface SessionOptions {
   ceiling?: DelegationToolCeiling;
+  extraExtensions?: InlineExtension[];
   persist?: ResolvedDelegationConfig;
   manager?: SessionManager;
   rolePrompt?: string;
@@ -173,6 +175,7 @@ async function openSession(options: SessionOptions = {}): Promise<{ session: Age
     ...fixtureTools(),
     { name: 'codemode', hidden: true, factory: createCodemodeExtension() },
   ];
+  if (options.extraExtensions) extensions.push(...options.extraExtensions);
   if (options.maxTurns !== undefined) extensions.push(createDelegationTurnLimit(options.maxTurns));
   if (options.ceiling) extensions.push(createDelegationToolCeiling(options.ceiling, { activation: 'limit' }));
   if (options.rolePrompt !== undefined) extensions.push(createDelegationRoleInstructions(options.rolePrompt, () => true));
@@ -205,7 +208,40 @@ async function openSession(options: SessionOptions = {}): Promise<{ session: Age
   return { session, runtime, manager };
 }
 
+const worktreeExtension = (): InlineExtension => ({
+  name: 'pialo-worktree',
+  hidden: true,
+  factory: createWorktreeExtension({
+    isEnabled: async () => true,
+    isAutomatedTurn: () => false,
+    hasActiveClient: () => true,
+    ui: {},
+    inspect: async () => ({ dirty: false, files: [], submoduleOnly: false }),
+    enter: async () => ({ ok: true, path: '/tmp/worktree', branch: 'feature', carriedChanges: false }),
+    planIntegrate: async () => ({ message: 'nothing to integrate' }),
+    integrate: async () => ({ kind: 'noop', message: 'nothing to integrate' }),
+  }),
+});
+
 describe('delegation tool ceiling', () => {
+  test('a readonly role never receives the worktree tools or their prompts', async () => {
+    const { session } = await openSession({
+      ceiling: { kind: 'readOnly', allowed: ['read', 'grep', 'find', 'ls'] },
+      extraExtensions: [worktreeExtension()],
+    });
+    try {
+      replies.push({ text: 'hello' });
+      await promptTurn(session, 'hello');
+      expect(sortedTools()).not.toContain('enter_worktree');
+      expect(sortedTools()).not.toContain('integrate_worktree');
+      expect(captured.at(-1)?.system).not.toContain('enter_worktree');
+      expect(captured.at(-1)?.system).not.toContain('integrate_worktree');
+      expect(captured.at(-1)?.system).not.toContain('git worktree');
+    } finally {
+      session.dispose();
+    }
+  });
+
   test('readonly subsession keeps its permission ceiling after reload and delegation', async () => {
     const { session, runtime } = await openSession({ ceiling: { kind: 'readOnly', allowed: ['read', 'grep', 'find', 'ls'] } });
     const activateEverything = (): void => session.setActiveToolsByName(session.getAllTools().map((tool) => tool.name));

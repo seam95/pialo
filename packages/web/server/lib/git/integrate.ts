@@ -9,6 +9,38 @@ import type { IntegrateSessionManager } from './integrate-sessions.js';
 
 const fsp = fs.promises;
 
+export interface IntegrateConflictState {
+  repoRoot?: string;
+  sourceBranch?: string;
+  targetBranch?: string;
+  tempWorktreePath: string;
+  cleanTargetWorktrees: string[];
+  remainingCommits: string[];
+  currentCommit: string;
+  targetBaseSha?: string | undefined;
+  conflictBaseSha?: string | undefined;
+  cleanupSourceWorktree?: boolean | undefined;
+  sourceWorktreePath?: string | undefined;
+}
+
+export type IntegrateRunResult =
+  | { kind: 'noop'; reason: string }
+  | {
+      kind: 'success';
+      moved: number;
+      cleanupSourceWorktree?: boolean | undefined;
+      sourceWorktreePath?: string | undefined;
+    }
+  | { kind: 'conflict'; state: IntegrateConflictState; details: IntegrateConflictDetails };
+
+export interface IntegrateConflictDetails {
+  statusPorcelain: string;
+  unmergedFiles: string[];
+  diff: string;
+  currentPatchMeta: string;
+  currentPatch: string;
+}
+
 export interface IntegrateRunOptions {
   sessionManager?: IntegrateSessionManager | null;
   projectRoot?: string | null;
@@ -293,7 +325,10 @@ const assertNoSessionsInCheckout = async (checkoutDir: string, sessionManager?: 
   }
 };
 
-export async function integrateWorktreeCommits(inputPlan: IntegratePlanInput = {}, options: IntegrateRunOptions = {}) {
+export async function integrateWorktreeCommits(
+  inputPlan: IntegratePlanInput = {},
+  options: IntegrateRunOptions = {},
+): Promise<IntegrateRunResult> {
   const plan = await normalizeIntegratePlan(inputPlan);
   if (plan.commits.length === 0) {
     return { kind: 'noop', reason: 'No commits to move' };
@@ -435,7 +470,10 @@ export async function abortIntegrate(stateInput: IntegrateStateInput = {}, optio
   return { success: true };
 }
 
-export async function continueIntegrate(stateInput: IntegrateStateInput = {}, options: IntegrateRunOptions = {}) {
+export async function continueIntegrate(
+  stateInput: IntegrateStateInput = {},
+  options: IntegrateRunOptions = {},
+): Promise<IntegrateRunResult> {
   const state = normalizeIntegrateState(stateInput);
   await assertManagedIntegrateCheckout(state);
   const marker = await readIntegrateCheckoutMarker(state.tempWorktreePath);

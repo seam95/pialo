@@ -4,8 +4,10 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
+import type { SessionLineage } from '@pialo/contracts';
+
 import type { PiSessionEntry } from './session-lifecycle.js';
-import { createWorktreeWiring, type WorktreeWiringDependencies } from './worktree-wiring.js';
+import { createWorktreeHost, type WorktreeHostDependencies } from './worktree-wiring.js';
 
 let dataDir = '';
 
@@ -41,7 +43,7 @@ const fixture = (options: {
   hasBackgroundWork?: (sessionId: string) => boolean;
   frozen?: boolean;
   directoryOf?: (sessionId: string) => Promise<string | null>;
-  validateDirectoryPath?: WorktreeWiringDependencies['validateDirectoryPath'];
+  validateDirectoryPath?: WorktreeHostDependencies['validateDirectoryPath'];
 } = {}) => {
   const relocateSessionDirectory = vi.fn(async (input: {
     sessionId: string;
@@ -54,19 +56,36 @@ const fixture = (options: {
     sessionFile: '',
   }));
   const validateDirectoryPath = options.validateDirectoryPath ?? (async (candidate: string) => ({ ok: true as const, directory: candidate }));
-  const wiring = createWorktreeWiring({
+  const wiring = createWorktreeHost({
     dataDir,
     lifecycle: { isFrozen: () => options.frozen === true },
     sessionManager: {
       sessionEntry: () => options.entry,
       directoryOf: options.directoryOf ?? (async () => '/repo'),
       relocateSessionDirectory,
+      ensureAttached: async () => undefined,
+      prompt: async () => ({ accepted: true as const }),
+      listSessionsUnderRoots: async () => [],
+      inputQueue: {
+        holdInputs: () => undefined,
+        resumeInputs: async () => undefined,
+      },
     },
     hasBackgroundWork: options.hasBackgroundWork ?? (() => false),
+    hasActiveClient: () => true,
     validateDirectoryPath,
   });
   return { wiring, relocateSessionDirectory, validateDirectoryPath };
 };
+
+describe('worktree tool mounting', () => {
+  test('mounts the worktree tools only for top-level sessions', () => {
+    const { wiring } = fixture({ entry: entryOf() });
+    const subsession: SessionLineage = { kind: 'subsession', parentSessionId: 'ses_parent' };
+    expect(wiring.extensionFor('ses_1', '/repo', subsession)).toBeNull();
+    expect(wiring.extensionFor('ses_1', '/repo', null)).toMatchObject({ name: 'pialo-worktree', hidden: true });
+  });
+});
 
 describe('session.move', () => {
   test('moves an idle session without locking the source directory', async () => {

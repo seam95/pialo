@@ -94,7 +94,8 @@ import { buildSessionSettings } from './settings-view.js';
 import { createToolResponseRegistry, type ToolResponseRegistry } from './tool-responses.js';
 import { createTrashRuntime } from './trash.js';
 import { createWebUiRuntime, type WebUiRuntime } from './web-ui-context.js';
-import { createWorktreeWiring } from './worktree-wiring.js';
+import { createWorktreeHost, type WorktreeHost } from './worktree-wiring.js';
+import type { BootstrapStore } from '../git/service-contracts.js';
 import { checkoutHasBusySession } from './session-busy.js';
 import {
   createPiWsServer,
@@ -127,6 +128,11 @@ export interface PiHostOptions {
   extraExtensionFactories?: (sessionId: string, directory: string) => InlineExtension[];
   isTodosToolEnabled?: () => Promise<boolean>;
   isBackgroundCommandsToolEnabled?: () => Promise<boolean>;
+  worktree?: {
+    isToolEnabled?: () => Promise<boolean>;
+    bootstrapStore?: BootstrapStore;
+    readProjectSetup?: (projectID: string | undefined) => Promise<import('../projects/contracts.js').WorktreeSetupInput>;
+  };
   getSubsessionNewTaskPrompt?: () => Promise<SubsessionNewTaskPrompt>;
   fetchImpl?: typeof fetch;
   log?: { warn: (message: string, error?: Error) => void };
@@ -431,28 +437,13 @@ export function createPiHost(options: PiHostOptions): PiHost {
     }),
   });
   const todos = createTodosHost({ lifecycle, sessionDisk: disk, publish: (channel: WsChannel, data: WsPushData) => ws?.pushChannel(channel, data), isToolEnabled: options.isTodosToolEnabled });
+  let worktreeHost: WorktreeHost | null = null;
   const extensions = createExtensionsHost({
     toolResponses,
     additionalFactories: (sessionId, directory) => [
       ...mcpHost.factories(sessionId, directory),
-      {
-        name: 'pialo-skill-catalog',
-        hidden: true,
-        factory: createSkillCatalogExtension({
-          cwd: directory,
-          skills: () => admittedSkills({ cwd: directory, agentDir: getAgentDir(), trust }),
-          admit: (skills) => filterAdmittedSkills(directory, skills, trust, getAgentDir()),
-        }),
-      },
-      {
-        name: 'pialo-skill-carryover',
-        hidden: true,
-        factory: createSkillCarryoverExtension({
-          cwd: directory,
-          skills: () => admittedSkills({ cwd: directory, agentDir: getAgentDir(), trust }),
-          admit: (skills) => filterAdmittedSkills(directory, skills, trust, getAgentDir()),
-        }),
-      },
+      { name: 'pialo-skill-catalog', hidden: true, factory: createSkillCatalogExtension({ cwd: directory, skills: () => admittedSkills({ cwd: directory, agentDir: getAgentDir(), trust }), admit: (skills) => filterAdmittedSkills(directory, skills, trust, getAgentDir()) }) },
+      { name: 'pialo-skill-carryover', hidden: true, factory: createSkillCarryoverExtension({ cwd: directory, skills: () => admittedSkills({ cwd: directory, agentDir: getAgentDir(), trust }), admit: (skills) => filterAdmittedSkills(directory, skills, trust, getAgentDir()) }) },
       { name: TODOS_EXTENSION_NAME, hidden: true, factory: todos.extension(sessionId, directory) },
       { name: REPLY_COMMAND_EXTENSION_NAME, hidden: true, factory: createReplyCommandExtension() },
       { name: WRITE_DIFF_EXTENSION_NAME, hidden: true, factory: createWriteDiffExtension() },
@@ -481,6 +472,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
     ),
     delegation: subagentsExtension,
     subsessions: subsessionsExtension,
+    worktree: (sessionId, directory, lineage) => worktreeHost?.extensionFor(sessionId, directory, lineage) ?? null,
     isDelegationEnabled: () => trust.isSubagentsEnabled(),
     aliasSkillPaths: (directory) => ALIAS_DIRS
       .map((relative) => path.join(directory, relative))
@@ -524,11 +516,13 @@ export function createPiHost(options: PiHostOptions): PiHost {
     },
     onSessionSettled: (sessionId) => {
       delegationSetting.onSessionSettled(lifecycle.get(sessionId));
+      if (worktreeHost?.hasPending(sessionId)) return;
       void subsessions.onSessionSettled(sessionId).catch((error: Error) => {
         console.warn(`[pi] subsession settlement failed for ${sessionId}`, error);
       });
     },
     onTurnToolResults: (sessionId, session, results) => subagents.confirmResultReads(sessionId, session, results),
+    onAfterSessionSettled: (sessionId, info) => { void worktreeHost?.onAfterSessionSettled(sessionId, info); },
     onUserMessageStarted: (sessionId) => {
       const origin = lifecycle.get(sessionId)?.activeTurnOrigin ?? 'user';
       subsessions.onUserMessageStarted(sessionId, origin);
@@ -562,12 +556,10 @@ export function createPiHost(options: PiHostOptions): PiHost {
     trash: (target) => trash.trash(target),
   });
   images.setSource(sessionManager.imageSource());
-  const worktreeWiring = createWorktreeWiring({
-    dataDir: options.dataDir,
-    lifecycle,
-    sessionManager,
-    hasBackgroundWork,
-    validateDirectoryPath: options.validateDirectoryPath,
+  worktreeHost = createWorktreeHost({
+    dataDir: options.dataDir, lifecycle, sessionManager, hasBackgroundWork, validateDirectoryPath: options.validateDirectoryPath,
+    hasActiveClient: () => (ws?.interactiveClientCount() ?? 0) > 0, isWorktreeToolEnabled: options.worktree?.isToolEnabled,
+    bootstrapStore: options.worktree?.bootstrapStore, readProjectSetup: options.worktree?.readProjectSetup, log,
   });
 
   const ensureProviderAuth = (runtime: ModelRuntime): ProviderAuth => {
@@ -837,7 +829,8 @@ export function createPiHost(options: PiHostOptions): PiHost {
       }
       case 'session.move': {
         const input = parseParams(schemas.sessionMove, request.params);
-        return wireResult(await worktreeWiring.moveSession(input));
+        if (worktreeHost === null) throw new PiHostError('INTERNAL_ERROR', 'The worktree host is not ready');
+        return wireResult(await worktreeHost.moveSession(input));
       }
       case 'session.updateMetadata': {
         const input = parseParams(schemas.sessionUpdateMetadata, request.params);

@@ -23,6 +23,7 @@ export interface ExtensionsHostDependencies {
   resourceEnabled?: (directory: string, path: string) => boolean;
   delegation?: (sessionId: string, directory: string) => InlineExtension;
   subsessions?: (sessionId: string, directory: string, lineage: SessionLineage | null) => InlineExtension;
+  worktree?: (sessionId: string, directory: string, lineage: SessionLineage | null) => InlineExtension | null;
   isDelegationEnabled?: (directory: string) => boolean;
 }
 
@@ -53,6 +54,8 @@ export function createExtensionsHost(dependencies: ExtensionsHostDependencies): 
       },
     ];
     factories.push(...(dependencies.additionalFactories?.(sessionId, directory) ?? []));
+    const worktree = dependencies.worktree?.(sessionId, directory, lineage ?? null);
+    if (worktree) factories.push(worktree);
     if (delegation) {
       factories.push(createDelegationToolCeiling(delegation.toolCeiling, { activation: 'limit' }));
     }

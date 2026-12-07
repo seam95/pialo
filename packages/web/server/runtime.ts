@@ -831,7 +831,7 @@ const createHost = createPiHostFactory({
     await sessionMetadataStore.remove(sessionId);
   },
   sessionMetadataStore, sessionArchive, scheduledTaskService, sessionSearchIndex: sessionSearchRuntime.index,
-  isTodosToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentTodosToolEnabled !== false, isScheduleToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentScheduleToolEnabled !== false, isBackgroundCommandsToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentBackgroundCommandsToolEnabled !== false, getSubsessionNewTaskPrompt: () => readSubsessionNewTaskPrompt(readSettingsFromDiskMigrated),
+  isTodosToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentTodosToolEnabled !== false, isScheduleToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentScheduleToolEnabled !== false, isBackgroundCommandsToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentBackgroundCommandsToolEnabled !== false, getSubsessionNewTaskPrompt: () => readSubsessionNewTaskPrompt(readSettingsFromDiskMigrated), worktree: { isToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentWorktreeToolEnabled !== false, bootstrapStore: worktreeBootstrapStore, readProjectSetup: projectConfigRuntime.readProjectSetup },
 });
 
 const restartPiHost = async () => {

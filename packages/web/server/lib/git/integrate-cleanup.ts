@@ -5,6 +5,7 @@ import { computeIntegratePlan } from './integrate.js';
 import { integrateGit } from './integrate-git-port.js';
 import { checkoutIsEmptyOfSessions, relocateSessionsOutOfCheckout, type IntegrateSessionManager } from './integrate-sessions.js';
 import { deleteBranch, removeWorktree, resolveWorktreeProjectContext } from './service.js';
+import type { BootstrapStore } from './service-contracts.js';
 
 export type IntegrateCleanupSkipReason =
   | 'primary_worktree'
@@ -29,6 +30,7 @@ export interface IntegrateCleanupInput {
 
 export interface IntegrateCleanupDependencies {
   sessionManager: IntegrateSessionManager;
+  bootstrapStore?: BootstrapStore | undefined;
   readTeardownCommand?: ((projectID: string) => Promise<string | undefined>) | undefined;
   isCheckoutBusy?: ((directory: string, excludeSessionIds: readonly string[]) => boolean | Promise<boolean>) | undefined;
   projectRoots?: (() => readonly string[] | Promise<readonly string[]>) | undefined;
@@ -187,7 +189,7 @@ export const cleanupIntegratedWorktree = async (
       deleteLocalBranch: false,
       force: submodules,
       teardownCommand,
-    });
+    }, dependencies.bootstrapStore === undefined ? {} : { bootstrapStore: dependencies.bootstrapStore });
   } catch (error) {
     return failed(directory, error instanceof Error ? error.message : String(error));
   }

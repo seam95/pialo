@@ -90,6 +90,7 @@ describe('settings helpers', () => {
     const active = {
       agentScheduleToolEnabled: true, agentTodosToolEnabled: false,
       agentVisualizeEnabled: true, agentBackgroundCommandsToolEnabled: false,
+      agentWorktreeToolEnabled: true,
     };
     expect(helpers.sanitizeSettingsUpdate({ ...removed, ...active })).toEqual(active);
     const response = helpers.formatSettingsResponse({ ...removed, ...active });
@@ -141,6 +142,16 @@ describe('settings helpers', () => {
       expect(helpers.sanitizeSettingsUpdate({ agentTodosToolEnabled: value })).toEqual({});
     }
     expect(helpers.formatSettingsResponse({})).not.toHaveProperty('agentTodosToolEnabled');
+  });
+
+  it('keeps the worktree tool switch as a boolean and drops other values', () => {
+    const helpers = createTestHelpers();
+    expect(helpers.sanitizeSettingsUpdate({ agentWorktreeToolEnabled: false })).toEqual({ agentWorktreeToolEnabled: false });
+    expect(helpers.sanitizeSettingsUpdate({ agentWorktreeToolEnabled: true })).toEqual({ agentWorktreeToolEnabled: true });
+    for (const value of ['false', 0, null, undefined]) {
+      expect(helpers.sanitizeSettingsUpdate({ agentWorktreeToolEnabled: value })).toEqual({});
+    }
+    expect(helpers.formatSettingsResponse({})).not.toHaveProperty('agentWorktreeToolEnabled');
   });
 
   it('keeps the background command tool switch as a boolean and drops other values', () => {
@@ -861,7 +872,7 @@ describe('settings registry gate', () => {
     desktopLanAccessEnabled: true, desktopKeepAwakeEnabled: true, desktopMinimizeToTrayEnabled: true, desktopUpdateChannel: 'canary', serverUpdateChannel: 'canary', desktopLinuxNativeFrame: true, sidebarShowChatsSection: false, sidebarShowWorkSection: false, sidebarShowPinnedSection: true, sidebarDetailedZoneRows: true, sidebarWorktreeNameByBranch: true,
     desktopUiPassword: 'secret', skillCatalogs: [{ id: 'c', label: 'C', source: 'https://x' }],
     defaultGitIdentityId: 'global', permissionAutoAccept: { sessions: { s: true }, revision: 1 }, permissionDefaultMode: 'safety',
-    agentScheduleToolEnabled: true, agentTodosToolEnabled: true, agentVisualizeEnabled: true, visualizeOfflineOnly: false, agentBackgroundCommandsToolEnabled: true,
+    agentScheduleToolEnabled: true, agentTodosToolEnabled: true, agentVisualizeEnabled: true, visualizeOfflineOnly: false, agentBackgroundCommandsToolEnabled: true, agentWorktreeToolEnabled: true,
     subsessionNewTaskPrompt: 'new_session',
     autoDeleteEnabled: true, autoDeleteAfterDays: 30, sessionRetentionOnlyArchived: false, sessionRetentionIncludeInWork: true, sessionRetentionAction: 'archive', terminalShell: 'zsh', terminalLoginShells: ['zsh'], terminalCloseOnExit: false, terminalOpenOnProjectAction: false,
     openInAppId: 'vscode', dictationEnabled: true, dictationAutoSend: true, sttProvider: 'local', sttServerUrl: 'http://localhost:8001/v1', sttEndpointPath: '/speech_to_text', sttModel: 'm', sttLocalModel: 'm', sttLanguage: 'en', sttCorrectTranscript: true,
