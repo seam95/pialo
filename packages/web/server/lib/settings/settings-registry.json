@@ -141,6 +141,10 @@
       "scope": "instance",
       "computed": true
     },
+    "visualizeOfflineOnlyLockReason": {
+      "scope": "instance",
+      "computed": true
+    },
     "agentBackgroundCommandsToolEnabled": {
       "scope": "instance"
     },
