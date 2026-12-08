@@ -55,6 +55,7 @@ import { parentBranchHasDeliveryId } from './own-work-probe.js';
 import { createSessionInterventions } from './session-interventions.js';
 import { attachSessionWaitsHost, transcriptPageInput } from './session-waits-host.js';
 import type { OperatorChildMetadataPort } from './subsession-takeover.js';
+import type { LeadCarrierRecord, MetadataStore } from './session-lead/metadata-store.js';
 import { createSessionWaitsExtension } from './extensions/waits.js';
 import { createSessionWakeBudget } from './session-wake-budget.js';
 import { createBackgroundCommandsRuntime, type BackgroundCommandsDependencies } from './background-commands.js';
@@ -134,6 +135,7 @@ export interface PiHostOptions {
   isBackgroundCommandsToolEnabled?: () => Promise<boolean>;
   getSubsessionNewTaskPrompt?: () => Promise<SubsessionNewTaskPrompt>;
   isSubsessionWaitsEnabled?: () => Promise<boolean>;
+  isSubsessionLeadEnabled?: () => Promise<boolean>;
   fetchImpl?: typeof fetch;
   log?: { warn: (message: string, error?: Error) => void };
 }
@@ -234,14 +236,24 @@ export function createPiHost(options: PiHostOptions): PiHost {
     const port: OperatorChildMetadataPort = {
       mirrorOperatorChild: (childSessionId, parentSessionId, directory) => setMetadata(childSessionId, { pialo: { kind: 'operator-child', parentID: parentSessionId } }, directory).then(() => undefined),
       clearOperatorChild: async (sessionId, directory) => {
-        const stored = await setMetadata(sessionId, { pialo: { kind: null, parentID: null } }, directory);
         // SAFETY: the metadata store returns the JSON-backed metadata record it persisted.
-        return stored.metadata as Record<string, WireJson>;
+        return (await setMetadata(sessionId, { pialo: { kind: null, parentID: null } }, directory)).metadata as Record<string, WireJson>;
       },
       clearLeadMetadata: (sessionId, directory) => setMetadata(sessionId, { pialo: { lead: null } }, directory).then(() => undefined),
     };
     return port;
   })();
+  const leadMetadataAdapter: MetadataStore | null = metadataStore === null ? null : {
+    get: async (sessionId) => {
+      // SAFETY: the store returns the JSON record the Lead zod schema parses.
+      return await metadataStore.get(sessionId) as LeadCarrierRecord;
+    },
+    setSessionMetadata: async (sessionId, patch, options) => {
+      const stored = await metadataStore.setSessionMetadata(sessionId, patch, options?.directory === undefined ? {} : { directory: options.directory });
+      // SAFETY: the store returns the JSON metadata record it just persisted.
+      return { metadata: stored as LeadCarrierRecord };
+    },
+  };
   const readSessionMetadata = metadataStore === null
     ? undefined
     : async (sessionId: string): Promise<Record<string, WireJson>> => {
@@ -307,10 +319,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
 
   const webUiRuntime: WebUiRuntime = createWebUiRuntime({
     publish: (request: ExtUiRequest) => ws?.pushChannel(WS_CHANNELS.extensionUi, request),
-    notifyState: (sessionId) => {
-      sessionManager?.refreshState(sessionId);
-      subsessions.onSessionNeedsInputChanged(sessionId);
-    },
+    notifyState: (sessionId) => subsessions.onSessionNeedsInputChanged(sessionId),
   });
 
   const trust = createProjectTrustRuntime({
@@ -374,6 +383,8 @@ export function createPiHost(options: PiHostOptions): PiHost {
   const {
     subagents,
     subsessions,
+    leadRoutes,
+    leadExtension,
     setting: delegationSetting,
     subagentsExtension,
     subsessionsExtension,
@@ -396,9 +407,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
     listSessions: async () => (await sessionManager.list({})).sessions,
     listLiveEntries: () => lifecycle.sessions.values(),
     sendHostReport: async (sessionId, content, reportOptions) => {
-      const message: Parameters<PiSessionManager['sendHostMessage']>[1] = {
-        customType: 'subsession-report', content, display: false, details: reportOptions.details,
-      };
+      const message: Parameters<PiSessionManager['sendHostMessage']>[1] = { customType: 'subsession-report', content, display: false, details: reportOptions.details };
       if (reportOptions.deliverAs !== undefined) message.deliverAs = reportOptions.deliverAs;
       if (reportOptions.wakeIfIdle === true) message.wakeIfIdle = true;
       await sessionManager.sendHostMessage(sessionId, message);
@@ -432,31 +441,27 @@ export function createPiHost(options: PiHostOptions): PiHost {
     publishSettingChanged: () => publishCatalogChanged('global', null),
     getSubsessionNewTaskPrompt: options.getSubsessionNewTaskPrompt ?? (async () => 'ask'),
     isSubsessionWaitsEnabled: options.isSubsessionWaitsEnabled ?? (async () => true),
+    isSubsessionLeadEnabled: options.isSubsessionLeadEnabled ?? (async () => true),
     toolResponses,
     sendHostNote: (sessionId, content, noteOptions) => {
-      const hostMessage: Parameters<PiSessionManager['sendHostMessage']>[1] = {
-        customType: noteOptions?.customType ?? 'subsession-proposal-started', content, display: false,
-      };
+      const hostMessage: Parameters<PiSessionManager['sendHostMessage']>[1] = { customType: noteOptions?.customType ?? 'subsession-proposal-started', content, display: false };
       if (noteOptions?.persistWhenIdle === true) hostMessage.persistWhenIdle = true;
       return sessionManager.sendHostMessage(sessionId, hostMessage);
     },
     reloadSession: async (sessionId) => {
       const entry = lifecycle.get(sessionId);
       if (!entry || entry.disposed) return;
-      if (!entry.session.isIdle || entry.manualCompactionInProgress || entry.piCompactionInProgress || entry.treeNavigationInProgress || entry.delegationTransition) {
-        entry.pendingReload = 'subsession-detached';
-        return;
-      }
-      await sessionManager.reload(sessionId);
-      sessionManager.refreshState(sessionId);
+      const busy = entry.session.isIdle === false || entry.manualCompactionInProgress || entry.piCompactionInProgress || entry.treeNavigationInProgress || entry.delegationTransition;
+      if (busy) { entry.pendingReload = 'subsession-detached'; return; }
+      await sessionManager.reload(sessionId); sessionManager.refreshState(sessionId);
     },
     ...subsessionPublishDependencies((channel, data) => ws?.pushChannel(channel, data)),
     publishLineageChanged: (payload) => ws?.pushChannel(WS_CHANNELS.sessionLineageChanged, payload),
     publishMetadataChanged: (sessionId, directory, metadata) => ws?.pushChannel(WS_CHANNELS.sessionMetadataChanged, { sessionId, directory, metadata }),
+    leadDataDir: options.dataDir,
+    leadMetadataStore: leadMetadataAdapter,
     metadata: operatorChildMetadata,
-    sendCompletion: (sessionId, content, details) => sessionManager.sendHostMessage(sessionId, {
-      customType: 'subagent-completion', content, display: false, details, wakeIfIdle: true,
-    }),
+    sendCompletion: (sessionId, content, details) => sessionManager.sendHostMessage(sessionId, { customType: 'subagent-completion', content, display: false, details, wakeIfIdle: true }),
   });
   subsessions.start();
   const sessionWaits = attachSessionWaitsHost({
@@ -504,6 +509,8 @@ export function createPiHost(options: PiHostOptions): PiHost {
       },
       ...background.factories(sessionId, directory),
       createSessionWaitsExtension({ sessionId, directory, isEnabled: sessionWaits.isEnabled, runtime: sessionWaits.toolPort }),
+      // SAFETY: Pi accepts this object as an inline extension factory.
+      leadExtension(sessionId, directory) as never,
       ...(options.extraExtensionFactories?.(sessionId, directory) ?? []),
     ],
     admitSkills: (directory, skills) => filterAdmittedSkills(directory, skills, trust, getAgentDir()),
@@ -668,9 +675,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
 
   const sessionTree = createSessionTreeRuntime({
     clearInheritedLeadMetadata: async (sessionId, directory) => {
-      await operatorChildMetadata?.clearLeadMetadata?.(sessionId, directory).catch((error: Error) => {
-        console.warn(`[pi] could not clear inherited Lead metadata for ${sessionId}`, error);
-      });
+      await operatorChildMetadata?.clearLeadMetadata?.(sessionId, directory).catch((error: Error) => { console.warn(`[pi] could not clear inherited Lead metadata for ${sessionId}`, error); });
     },
     sessionManager,
     trust,
@@ -688,16 +693,12 @@ export function createPiHost(options: PiHostOptions): PiHost {
     const seen = new Set<string>([normalized]);
     for (const active of sessionManager.activeDirectories()) {
       const candidate = normalizeDirectory(active);
-      if (seen.has(candidate)) continue;
-      if (sameProjectStorageDirectory(candidate, normalized)) seen.add(candidate);
+      if (seen.has(candidate) === false && sameProjectStorageDirectory(candidate, normalized)) seen.add(candidate);
     }
     return [...seen];
   };
 
-  const refreshCatalog = async (
-    scope: 'global' | 'project',
-    directory: string | null,
-  ): Promise<{ completed: string[]; deferred: string[]; failed: Array<{ directory: string; error: string }> }> => {
+  const refreshCatalog = async (scope: 'global' | 'project', directory: string | null): Promise<{ completed: string[]; deferred: string[]; failed: Array<{ directory: string; error: string }> }> => {
     const directories = scope === 'global'
       ? sessionManager.activeDirectories()
       : directory === null
@@ -719,13 +720,11 @@ export function createPiHost(options: PiHostOptions): PiHost {
   };
 
   const publishCatalogChanged = (scope: 'global' | 'project', directory: string | null): void => {
-    if (scope === 'project' && directory !== null) {
-      for (const target of relatedDirectories(directory)) {
-        ws?.pushChannel(WS_CHANNELS.catalogChanged, { scope, directory: target });
-      }
-      return;
+    const targets = scope === 'project' && directory !== null ? relatedDirectories(directory) : [directory];
+    for (const target of targets) {
+      if (target === null) continue;
+      ws?.pushChannel(WS_CHANNELS.catalogChanged, { scope, directory: target });
     }
-    ws?.pushChannel(WS_CHANNELS.catalogChanged, { scope, directory });
   };
 
   const reloadRelatedDirectories = async (directory: string): Promise<void> => {
@@ -750,10 +749,10 @@ export function createPiHost(options: PiHostOptions): PiHost {
     }),
     resourcesRoutes: createResourcesRoutes({ subagents, subsessions, background }),
     sessionWaitsRoutes: sessionWaits.routes,
+    leadRoutes,
     subsessionsRoutes: createSubsessionsRoutes({
       ...subsessionRouteDependencies(subsessions, (id) => sessionWaits.runtime.onWakeResumed(id)),
-      startProposal: (input) => subsessions.startProposal(input),
-      dismissProposal: async (input) => { await subsessions.dismissProposal(input); },
+      startProposal: (input) => subsessions.startProposal(input), dismissProposal: (input) => subsessions.dismissProposal(input).then(() => undefined),
     }),
     deletionRoutes: createSessionDeletionRoutesFor({
       dataDir: options.dataDir, lifecycle, sessionManager,
@@ -763,7 +762,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
     governanceRoutes: createGovernanceRoutes({
       trust, packages, catalog, tree: sessionTree, agentDir: getAgentDir(),
       reloadDirectory: reloadRelatedDirectories, refreshCatalog, publishCatalogChanged,
-      publishMcpStatus: (directory) => publishMcpStatusFor(directory, mcpConfig.status(directory)),
+      publishMcpStatus: (d) => publishMcpStatusFor(d, mcpConfig.status(d)),
     }),
     importRoutes,
   });

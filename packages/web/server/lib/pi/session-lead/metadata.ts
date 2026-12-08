@@ -37,7 +37,9 @@ const wireQuestion = (question: z.infer<typeof leadQuestionSchema>): WireLeadQue
   return item;
 };
 
-export const leadMetadataOf = (metadata: WireJson): SessionLeadMetadata | null => {
+import type { LeadCarrierRecord } from './metadata-store.js';
+
+export const leadMetadataOf = (metadata: LeadCarrierRecord | null): SessionLeadMetadata | null => {
   const parsed = leadCarrierSchema.safeParse(metadata);
   const raw = parsed.success ? parsed.data.pialo?.lead : undefined;
   if (raw === undefined) return null;
@@ -55,16 +57,18 @@ export const leadMetadataOf = (metadata: WireJson): SessionLeadMetadata | null =
   return lead;
 };
 
-export const enableLeadPatch = (at: number): WireJson => ({ pialo: { lead: { active: true, at } } });
+export type LeadPatch = { pialo: WireJson };
 
-export const disableLeadPatch = (): WireJson => ({ pialo: { lead: { active: false } } });
+export const enableLeadPatch = (at: number): LeadPatch => ({ pialo: { lead: { active: true, at } } });
 
-export const digestPatch = (digest: SessionLeadMetadata['digest']): WireJson => {
-  // SAFETY: tools.ts schema-checks the digest and the metadata store serializes it as JSON.
+export const disableLeadPatch = (): LeadPatch => ({ pialo: { lead: { active: false } } });
+
+export const digestPatch = (digest: SessionLeadMetadata['digest']): LeadPatch => {
+  // SAFETY: tools.ts schema-checks the digest; the store serializes it as JSON.
   const wireDigest = (digest ?? null) as WireJson;
   return { pialo: { lead: { digest: wireDigest } } };
 };
 
-export const dismissedSuggestionsPatch = (dismissedSuggestions: string[]): WireJson => ({
+export const dismissedSuggestionsPatch = (dismissedSuggestions: string[]): LeadPatch => ({
   pialo: { lead: { dismissedSuggestions } },
 });

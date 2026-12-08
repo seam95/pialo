@@ -163,6 +163,8 @@ export interface SubsessionsRuntime {
   }) => Promise<SessionSummary>;
   detachSubsession: (input: DetachSubsessionInput) => Promise<void>;
   takeOverSubsession: (input: { sessionId: string; directory: string }) => Promise<{ detached: true; parentSessionId: string | null }>;
+  registerManagedChild: (input: { parentSessionId: string; childSessionId: string }) => void;
+  releaseManagedChild: (childSessionId: string) => Promise<void>;
   notifyParentDeleted: (input: {
     sessionId: string;
     directory: string;
@@ -935,6 +937,11 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
     handOffSession,
     detachSubsession,
     takeOverSubsession,
+    registerManagedChild: ({ parentSessionId, childSessionId }) => {
+      const directory = dependencies.getSessionEntry(childSessionId)?.directory ?? '';
+      dispatch.registerChild({ parentSessionId, parentDirectory: directory, childSessionId, childDirectory: directory, ownership: 'managed', wakeWhenDone: true });
+    },
+    releaseManagedChild: (childSessionId) => dispatch.releaseAndRemoveChild(childSessionId),
     notifyParentDeleted,
     newTaskPrompt: () => dependencies.getSubsessionNewTaskPrompt?.() ?? Promise.resolve('ask'),
     listProposals: (parentSessionId) => proposals.list(parentSessionId),

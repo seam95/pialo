@@ -1,0 +1,182 @@
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+
+import type { LeadBriefStore } from './brief-store.js';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+import {
+  AFTER_CACHE_BUFFER_MS,
+  CLAUDE_CACHE_TTL_MS,
+  DEFAULT_CACHE_TTL_MS,
+  SLEEP_COMPACTION_MIN_TOKENS,
+  SLEEP_COMPACTION_WINDOW_SHARE,
+  createSleepCompaction,
+  cacheTtlMsOf,
+} from './sleep-compaction.js';
+
+const flushEventLoop = async (): Promise<void> => {
+  for (let round = 0; round < 30; round += 1) await Promise.resolve();
+};
+
+const harness = (_options: { now?: () => number } = {}) => {
+  let clock = 1_000_000;
+  const timers: Array<{ at: number; fn: () => void }> = [];
+  const schedule = (delayMs: number, fn: () => void): void => {
+    timers.push({ at: clock + delayMs, fn });
+  };
+  const advance = async (ms: number): Promise<void> => {
+    clock += ms;
+    for (const timer of [...timers].sort((left, right) => left.at - right.at)) {
+      if (timer.at <= clock) {
+        timer.fn();
+        for (let round = 0; round < 5; round += 1) await flushEventLoop();
+      }
+    }
+  };
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pialo-lead-sleep-'));
+  const briefs = new Map<string, string>();
+  // SAFETY: the stub satisfies the LeadBriefStore surface the scheduler reads.
+  const briefStore = {
+    read: async (sessionId: string) => {
+      const text = briefs.get(sessionId);
+      return text === undefined || text.trim().length === 0 ? null : { text, chars: text.length };
+    },
+    readEntry: async (sessionId: string) => briefs.get(`entry:${sessionId}`) ?? null,
+    applyUpdate: async (sessionId: string, input: { brief?: string }) => {
+      const text = input.brief ?? '';
+      briefs.set(sessionId, text);
+      return { ok: true as const, document: text, warn: false, strands: [], chars: text.length };
+    },
+    syncEntrySnapshot: async (sessionId: string) => {
+      briefs.set(`entry:${sessionId}`, briefs.get(sessionId) ?? '');
+    },
+    briefPathOf: (sessionId: string) => `${dataDir}/leads/${sessionId}.md`,
+    entryPathOf: (sessionId: string) => `${dataDir}/leads/${sessionId}.entry.md`,
+    remove: async () => {},
+  } as LeadBriefStore;
+  const compactions: string[] = [];
+  const cancelled: string[] = [];
+  const entrySyncs: string[] = [];
+  const hookOutcomes: Array<{ cancel?: true; compaction?: unknown }> = [];
+  const runtime = createSleepCompaction({
+    dataDir,
+    briefStore,
+    now: () => clock,
+    schedule,
+    isQuietCompaction: () => false,
+    markQuiet: () => {},
+    clearQuiet: () => {},
+    compact: async (sessionId) => {
+      compactions.push(sessionId);
+      hookOutcomes.push(await runtime.handleBeforeCompact(sessionId));
+    },
+    onCompactCancelled: (sessionId) => { cancelled.push(sessionId); },
+    syncEntrySnapshot: async (sessionId) => { entrySyncs.push(sessionId); },
+    isActiveLead: async () => true,
+    isBusy: () => false,
+    lastTurnEndedAtOf: () => clock - 10 * 60_000,
+    contextTokensOf: async () => 210_000,
+    contextWindowOf: async () => 1_000_000,
+    modelFamilyOf: () => 'claude',
+    cacheWarmingKeepsWarm: async () => false,
+    hasPendingDialog: () => false,
+  });
+  return {
+    runtime,
+    briefStore,
+    dropBrief: (sessionId: string) => briefs.delete(sessionId),
+    advance,
+    compactions,
+    cancelled,
+    entrySyncs,
+    hookOutcomes,
+    clockNow: () => clock,
+    dataDir,
+    tokensThreshold: SLEEP_COMPACTION_MIN_TOKENS,
+  };
+};
+
+describe('lead sleep compaction', () => {
+  let root: string;
+
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'pialo-lead-sleep-root-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  test('runs zero-LLM sleep compaction via session_before_compact after cache TTL + 30s when tokens >= min(200k, 75% window) and brief exists, updating entry.md quietly', async () => {
+    expect(SLEEP_COMPACTION_MIN_TOKENS).toBe(200_000);
+    expect(SLEEP_COMPACTION_WINDOW_SHARE).toBe(0.75);
+    expect(CLAUDE_CACHE_TTL_MS).toBe(5 * 60_000);
+    expect(DEFAULT_CACHE_TTL_MS).toBe(60 * 60_000);
+    expect(AFTER_CACHE_BUFFER_MS).toBe(30_000);
+    expect(cacheTtlMsOf('claude-sonnet-4')).toBe(CLAUDE_CACHE_TTL_MS);
+    expect(cacheTtlMsOf('gpt-5')).toBe(DEFAULT_CACHE_TTL_MS);
+
+    const h = harness();
+    await h.briefStore.applyUpdate('lead-1', { brief: '# Goal\nShip the parser.' });
+    h.runtime.armSleepTimer('lead-1');
+
+    // Before TTL + 30s the timer must not fire.
+    await h.advance(CLAUDE_CACHE_TTL_MS);
+    expect(h.compactions).toEqual([]);
+
+    await h.advance(AFTER_CACHE_BUFFER_MS + 1);
+    expect(h.compactions).toEqual(['lead-1']);
+
+    // The compact call ran with a live token and the before_compact hook issued the zero-LLM result.
+    expect(h.hookOutcomes).toHaveLength(1);
+    // SAFETY: hookOutcomes holds exactly one BeforeCompactOutcome from the harness compact stub.
+    const outcome = h.hookOutcomes[0] as { cancel?: true; compaction?: { summaryText: string } };
+    expect(outcome.cancel).toBeUndefined();
+    expect(outcome.compaction?.summaryText).toContain('Ship the parser.');
+    expect(h.entrySyncs).toEqual(['lead-1']);
+  });
+
+  test('skips sleep compaction when brief is missing and returns { cancel: true } if brief read fails during an active sleep token, never falling back to paid LLM compaction', async () => {
+    const h = harness();
+    h.runtime.armSleepTimer('lead-2');
+    await h.advance(CLAUDE_CACHE_TTL_MS + AFTER_CACHE_BUFFER_MS + 1);
+    expect(h.compactions).toEqual([]);
+
+    const missing = await h.runtime.handleBeforeCompact('lead-2');
+    expect(missing).toEqual({});
+
+    // A brief that disappears while a token is live reads as a failure: cancel, never paid fallback.
+    await h.briefStore.applyUpdate('lead-3', { brief: '# Temp' });
+    const token = h.runtime.issueSleepToken('lead-3');
+    expect(token).not.toBeNull();
+    h.dropBrief('lead-3');
+    const corrupt = await h.runtime.handleBeforeCompact('lead-3');
+    expect(corrupt).toEqual({ cancel: true });
+    expect(h.cancelled).toEqual(['lead-3']);
+    expect(h.compactions).toEqual([]);
+  });
+
+  test('falls through to Pi default compaction when no sleep token is active (manual /compact), and skips when cacheWarming keeps session warm or turn starts', async () => {
+    const h = harness();
+    await h.briefStore.applyUpdate('lead-1', { brief: '# Goal\nWarm keeper.' });
+
+    // Manual /compact without a token: fall through.
+    const manual = await h.runtime.handleBeforeCompact('lead-1');
+    expect(manual).toEqual({});
+
+    // cacheWarming keeps the session warm: no timer is armed.
+    const warm = harness();
+    await warm.briefStore.applyUpdate('lead-1', { brief: '# Goal\nWarm.' });
+    warm.runtime.setCacheWarmingProbe(async () => true);
+    warm.runtime.armSleepTimer('lead-1');
+    await warm.advance(DEFAULT_CACHE_TTL_MS + AFTER_CACHE_BUFFER_MS + 1);
+    expect(warm.compactions).toEqual([]);
+
+    // A turn start cancels the pending timer.
+    h.runtime.armSleepTimer('lead-1');
+    h.runtime.onTurnStarted('lead-1');
+    await h.advance(DEFAULT_CACHE_TTL_MS + AFTER_CACHE_BUFFER_MS + 1);
+    expect(h.compactions).toEqual([]);
+  });
+});

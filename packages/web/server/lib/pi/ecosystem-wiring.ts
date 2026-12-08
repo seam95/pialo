@@ -52,6 +52,7 @@ export interface EcosystemWiringDependencies {
   todosRoutes?: SessionTodosRoutes;
   subsessionsRoutes?: SubsessionsRoutes;
   sessionWaitsRoutes?: SessionWaitsRoutes;
+  leadRoutes?: { handles: (method: WsMethodName) => boolean; handleRequest: (method: WsMethodName, params: WireJson) => Promise<WireJson> };
   deletionRoutes?: SessionDeletionRoutes;
 }
 
@@ -97,6 +98,9 @@ export function createEcosystemWiring(dependencies: EcosystemWiringDependencies)
       }
       if (dependencies.subsessionsRoutes?.handles(method) === true) {
         return dependencies.subsessionsRoutes.handleRequest(method, params);
+      }
+      if (dependencies.leadRoutes?.handles(method) === true) {
+        return dependencies.leadRoutes.handleRequest(method, params);
       }
       if (dependencies.sessionWaitsRoutes?.handles(method) === true) {
         return dependencies.sessionWaitsRoutes.handleRequest(method, params);
