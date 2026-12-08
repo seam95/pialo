@@ -474,6 +474,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
   const todos = createTodosHost({ lifecycle, sessionDisk: disk, publish: (channel: WsChannel, data: WsPushData) => ws?.pushChannel(channel, data), isToolEnabled: options.isTodosToolEnabled });
   const extensions = createExtensionsHost({
     toolResponses,
+    sessionEntry: (sessionId) => sessionManager?.sessionEntry(sessionId),
     additionalFactories: (sessionId, directory) => [
       ...mcpHost.factories(sessionId, directory),
       {

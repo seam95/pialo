@@ -8,6 +8,7 @@ import {
 } from '@earendil-works/pi-coding-agent';
 
 import { ASK_USER_QUESTION_TOOL, createAskUserQuestionExtension } from './ask-user-question.js';
+import { readSessionLineage } from './session-lineage.js';
 import { createDelegationRoleInstructions, createDelegationToolCeiling } from './extensions/delegation.js';
 import { resolveBuiltInSkillDirs } from './skills-governance.js';
 import { oversizedImageGuard } from './image-guard.js';
@@ -16,6 +17,7 @@ import type { ResolvedDelegationConfig, SessionLineage } from '@pialo/contracts'
 
 export interface ExtensionsHostDependencies {
   toolResponses: ToolResponseRegistry;
+  sessionEntry?: ((sessionId: string) => { session: { sessionManager: { getEntries: () => readonly import('@earendil-works/pi-coding-agent').SessionEntry[] } }; disposed: boolean } | undefined) | undefined;
   recordExtensions?: (directory: string, result: LoadExtensionsResult) => void;
   additionalFactories?: (sessionId: string, directory: string) => InlineExtension[];
   admitSkills?: (directory: string, skills: Skill[]) => Skill[];
@@ -47,13 +49,17 @@ export function createExtensionsHost(dependencies: ExtensionsHostDependencies): 
     const factories: InlineExtension[] = [
       { name: 'pialo-image-guard', factory: oversizedImageGuard, hidden: true },
     ];
-    if (lineage?.ownership !== 'managed') {
-      factories.push({
-        name: 'pialo-ask-user-question',
-        factory: createAskUserQuestionExtension(dependencies.toolResponses),
-        hidden: true,
-      });
-    }
+    factories.push({
+      name: 'pialo-ask-user-question',
+      factory: createAskUserQuestionExtension(dependencies.toolResponses, {
+        blocked: () => {
+          const entry = dependencies.sessionEntry?.(sessionId);
+          const liveLineage = entry ? readSessionLineage(entry.session.sessionManager.getEntries()) : lineage;
+          return liveLineage?.ownership === 'managed';
+        },
+      }),
+      hidden: true,
+    });
     factories.push(...(dependencies.additionalFactories?.(sessionId, directory) ?? []));
     if (delegation) {
       factories.push(createDelegationToolCeiling(delegation.toolCeiling, { activation: 'limit' }));
