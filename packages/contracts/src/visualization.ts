@@ -114,13 +114,14 @@ export function extractVisualizationRefs(markdown: string, startRefIndex = 0): E
     const indent = indentWidth(text);
     const content = text.slice(indent);
     if (content.startsWith(">")) {
+      if (listContentIndent !== null && indent < listContentIndent) listContentIndent = null;
       index += 1;
       continue;
     }
 
     const fence = indent <= 3 ? readFenceOpen(content) : null;
     if (fence) {
-      if (indent === 0) listContentIndent = null;
+      if (listContentIndent !== null && indent < listContentIndent) listContentIndent = null;
       const closeIndex = findFenceClose(lines, markdown, index + 1, fence);
       const closeLine = lines[closeIndex];
       const endOffset = closeLine ? closeLine.end : markdown.length;

@@ -42,6 +42,7 @@
 - **调参草稿不随帧卸载消失。** `useVisualizationTweakStore` 按 `runtimeKey + vizKey` 保存分组、已调值与活动变体；内联帧在挂载时经 `useVisualizationTweakSession` `observe`，全屏镜像只读快照、不调该 hook，卸载只减挂载计数。软容量 32，超出时按最久未使用驱逐 `mounted === 0` 的条目，挂载中的帧永不驱逐。
 - **预览是受控重放。** 每次 `edits` 变化都经端口发完整的 `tweak-preview`；沙箱把值写回目标并调用 `onChange`。打开全屏镜像时同一份 preview 重放给镜像端口；镜像不注册 `tweak-*`，所以关闭它不会移除内联帧的分组。
 - **对比原版不改草稿。** “按住对比原版”只把发送中的 preview 换成空对象，松开恢复；`edits` 在整段时间里保持不变，待提交 diff 不受影响。
+- **草稿只认自己的键。** `edits` 是普通对象，`tweakDiff.ts` 用 `Object.hasOwn` 读取，`constructor`、`toString` 这类继承属性名不会被当成用户改过的值；控件 id 仍由契约层的安全标识符校验。
 - **应用改动复用追问确认流。** `formatTweakDiffPrompt` 生成标题、带 `reference` 的逐项变更和 diff 数组；面板的“发送改动”走 `useVisualizationFollowUp`，用户确认后才以 `followUp` 提交。只读帧把发送按钮设为 `disabled`，并在控件上禁用编辑。
 - **Tweak 消息由桥转发，宿主再校验一次。** 沙箱 `tweak-register` / `tweak-update` / `tweak-dispose` 经端口到达；宿主用 `validateTweakRegistration` 校验注册载荷，非法载荷整条丢弃，`tweak-preview` 由宿主发回沙箱。
 - **追问必须经过用户手势和宿主确认。** 沙箱 `sendFollowUpMessage` 先检查 `navigator.userActivation.isActive`，再经端口发 `follow-up`；宿主同一帧只保留一个待确认请求，成功发送或用户取消后 3 秒内拒绝新的请求（`canStartFollowUp`）。取消、超时、会话切走、只读帧与未激活帧都返回 `false`，沙箱据此 resolve `false`；但会话切走只停止确认流，已经发出的请求仍会到达助手，界面不能显示成“未发送”。

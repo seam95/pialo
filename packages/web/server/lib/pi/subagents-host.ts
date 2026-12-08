@@ -955,10 +955,13 @@ export function createSubagentsRuntime(dependencies: SubagentsDependencies): Sub
       for (const file of await listSafeSubagentFiles(root)) childSessionIds.add(file.manager.getSessionId());
       await stopAll(sessionId);
       if (!/^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,198}[A-Za-z0-9])?$/.test(sessionId)) return;
-      fs.rmSync(root, { recursive: true, force: true });
-      for (const childSessionId of childSessionIds) {
-        await dependencies.visualizations?.removeSession(childSessionId)
-          .catch((error: Error) => console.warn(`[pi] could not remove the visualizations of ${childSessionId}`, error));
+      try {
+        fs.rmSync(root, { recursive: true, force: true });
+      } finally {
+        for (const childSessionId of childSessionIds) {
+          await dependencies.visualizations?.removeSession(childSessionId)
+            .catch((error: Error) => console.warn(`[pi] could not remove the visualizations of ${childSessionId}`, error));
+        }
       }
     },
   };

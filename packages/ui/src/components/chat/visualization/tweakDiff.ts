@@ -15,7 +15,7 @@ export const computeTweakDiff = (
   const diffs: TweakDiffEntry[] = [];
   for (const group of groups) {
     for (const control of group.controls) {
-      const next = edits[control.id];
+      const next = Object.hasOwn(edits, control.id) ? edits[control.id] : undefined;
       if (next === undefined) continue;
       const unchanged = control.kind === 'color'
         ? normalizeColor(next) === normalizeColor(control.value)

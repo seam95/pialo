@@ -17,6 +17,8 @@ const rejected = [
   '<!-- x --!><body><div>page</div></body>',
   '<meta http-equiv="refresh" content="0;url=https://example.com">',
   '<div>page</div><base href="https://example.com/">',
+  '<script>0</script\u000c><meta http-equiv="refresh" content="0;url=https://example.com">',
+  '<style>.a{}</style\u000c><body><div>page</div></body>',
 ];
 
 const accepted = [

@@ -122,6 +122,11 @@ describe('TweakPanel', () => {
     expect(panel.text()).not.toContain('Adjust styles');
   });
 
+  test('an inherited property name is not read as an edit', () => {
+    const inherited = [group('c', true, [control('constructor', 'toggle', true)])];
+    expect(computeTweakDiff(inherited, {})).toEqual([]);
+  });
+
   test('a color returned to its normalized start value is not a diff', () => {
     const groups = [group('c', true, [control('c:0', 'color', '#ABC')])];
     expect(computeTweakDiff(groups, { 'c:0': '#aabbcc' })).toEqual([]);

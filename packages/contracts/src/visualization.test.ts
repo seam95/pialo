@@ -193,6 +193,25 @@ describe("extractVisualizationRefs", () => {
     ]);
   });
 
+  test("a quote or a fence outside the list content ends the list", () => {
+    const quoted = [
+      "- a list item",
+      "> quoted text",
+      `  \`\`\`${VISUALIZATION_FENCE_LANGUAGE}`,
+      `  ${JSON.stringify({ path: "/quoted.html" })}`,
+      "  ```",
+    ].join("\n");
+    expect(extractVisualizationRefs(quoted).map((ref) => ref.path)).toEqual(["/quoted.html"]);
+
+    const shallow = [
+      "- a list item",
+      ` \`\`\`${VISUALIZATION_FENCE_LANGUAGE}`,
+      ` ${JSON.stringify({ path: "/shallow.html" })}`,
+      " ```",
+    ].join("\n");
+    expect(extractVisualizationRefs(shallow).map((ref) => ref.path)).toEqual(["/shallow.html"]);
+  });
+
   test("a fence that is not a visualization ref does not consume a number", () => {
     const source = [
       fence("not json at all"),
