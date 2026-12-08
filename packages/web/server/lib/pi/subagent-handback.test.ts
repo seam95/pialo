@@ -215,6 +215,31 @@ describe('subagent progress live activity', () => {
     expect(text).toContain('- [1000 ms ago] assistant: partial answer');
   });
 
+  test('keeps every tool and step when dropping the omission note alone fits the budget', () => {
+    let pad = 1;
+    let base = '';
+    while (pad < 8000) {
+      base = formatSubagentProgress(liveProgress({
+        activity: liveActivity({ textPreview: '' }),
+        steps: [{ at: 59_000, text: 'y'.repeat(pad) }],
+      }), 60_000);
+      if (Buffer.byteLength(base, 'utf8') > SUBAGENT_PROGRESS_MAX_BYTES - 21) break;
+      pad += 1;
+    }
+    expect(Buffer.byteLength(base, 'utf8')).toBeLessThanOrEqual(SUBAGENT_PROGRESS_MAX_BYTES);
+
+    const text = formatSubagentProgress(liveProgress({
+      activity: liveActivity({ textPreview: 'z'.repeat(300) }),
+      steps: [{ at: 59_000, text: 'y'.repeat(pad) }],
+    }), 60_000);
+
+    expect(Buffer.byteLength(text, 'utf8')).toBeLessThanOrEqual(SUBAGENT_PROGRESS_MAX_BYTES);
+    expect(text).toContain('yyyy');
+    expect(text).not.toContain('<live-draft>');
+    expect(text).not.toContain('live draft omitted');
+    expect(text).not.toContain('[omitted');
+  });
+
   test('bounds a very large live snapshot within the budget', () => {
     const text = formatSubagentProgress(liveProgress({
       activeTools: Array.from({ length: 60 }, (_, index) => ({

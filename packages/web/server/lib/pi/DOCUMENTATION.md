@@ -79,7 +79,9 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 | `subsession-messages.ts` | 子会话首条消息模板、移交正文与提案启动备注的纯格式化函数。 |
 | `session-fork-snapshot.ts` | 共享 fork 快照：按工具调用锚点截取父分支、过滤内部条目、补齐合成工具结果；可见子会话写 `pialo:subsession-fork` 边界，二次拷贝跳过该边界。 |
 | `subagent-results.ts` | 读取在线或已落盘子智能体的终态报告，返回执行是否已结算；在 `turn_end` 按父会话实例、插件代次、工具调用号和报告正文确认读取后，按执行号取消待发完成通知。 |
+| `subagent-activity.ts` | 子会话流事件的纯聚合器：把 `AgentSessionEvent` 归约成有界活动状态（阶段、回合数、思考与正文字符数、240 字草稿、最近 30 步），并返回每个事件该刷新条目、发布资源还是落盘等待的旗标；高频流事件全部安静。 |
 | `subagent-handback.ts` | Pure formatters: the two-space report frame, failure and max-turn partial progress, the 8 KiB live snapshot, `<task-notification>`, and `<subsession-event>`. |
+| `read-only-bash.ts` | 只读角色的 bash 命令校验器：fail-closed 的 POSIX 词法扫描（拒绝命令替换、参数展开、括号组与除 `2>&1`、`2>/dev/null` 外的全部重定向）叠加命令白名单、git 子命令白名单与限参辅助命令，git 与 GNU 工具的黑名单选项按前缀缩写匹配。 |
 | `subagent-fork.ts` | 隐藏子智能体的 fork 包装：复用 `session-fork-snapshot.ts` 在派发 assistant 条目截取父分支，闭合同批悬空工具调用并写入 `pialo:subagent-fork` 边界。`displaySubagentTranscriptOf` 在详情、目标窗口和搜索里隐藏继承前缀。 |
 | `subagent-worktree.ts` | Worktree lifecycle behind a small port: resolve the base commit, create or reuse a checkout, and settle it. A clean checkout is removed; changes, commits, ignored artifacts, probe failures and late writes keep it. A cold `active` record reads as `kept`. |
 | `subagent-promotion.ts` | `subagent.promote`：把已结算的子智能体转成普通子会话。预留固定目标 ID，副本在暂存目录逐条写入并跳过 `pialo:delegation-config`、`pialo:subagent-*` 与 `pialo:session-lineage`；补齐悬空工具调用后写入 `pialo:subsession-fork` 边界，再保存谱系，写完一次 rename 落位。保留的工作树是副本的目标目录。 |
@@ -784,7 +786,7 @@ three-runtime smoke test is `packages/web/scripts/smoke-pi-node.mjs`.
 
 ### 为什么只读名单在角色定义里，而不是在派发配置里
 
-只读角色（`Explore`、`Plan`、`reviewer`）既约束派发时的工具上限，也决定设置页的编辑器列出哪些工具。名单放在 `delegation-config.ts` 时，快照里没有这个事实，设置页只能再抄一份。现在名单和四个只读工具在 `agent-definitions.ts` 导出，`snapshotOf` 给每条定义填 `readOnly`，`delegation-config.ts` 从同一处导入；改名单只改一个地方。
+只读角色（`Explore`、`Plan`、`reviewer`）既约束派发时的工具上限，也决定设置页的编辑器列出哪些工具。名单放在 `delegation-config.ts` 时，快照里没有这个事实，设置页只能再抄一份。现在名单和五个只读工具在 `agent-definitions.ts` 导出，`snapshotOf` 给每条定义填 `readOnly`，`delegation-config.ts` 从同一处导入；改名单只改一个地方。
 
 ### 为什么无效的高优先级定义阻止执行，而不是回退
 
@@ -812,7 +814,7 @@ Pi 区分向模型声明的工具和可被嵌套调用的工具。`codemode` 和
 
 ### 为什么隐藏任务把激活集设为上限内的全部工具
 
-Pi 默认只激活 `read`、`bash`、`edit`、`write`。上限若只做移除，一个只读角色去掉三个写工具后只剩 `read`，无法搜索。隐藏任务没有用户选择工具集这一步，它的工具集完全由角色决定，所以它使用精确激活：激活集等于上限内已注册的工具。普通会话保留用户对工具的选择，上限只移除超限工具。
+Pi 默认只激活 `read`、`bash`、`edit`、`write`。上限若只做移除，一个只读角色去掉 `edit`、`write` 后剩 `read` 与 `bash`，搜索工具依然不在默认激活集里，无法搜索。隐藏任务没有用户选择工具集这一步，它的工具集完全由角色决定，所以它使用精确激活：激活集等于上限内已注册的工具。普通会话保留用户对工具的选择，上限只移除超限工具。
 
 ### 为什么继承型角色的上限是父会话激活集的快照
 
@@ -820,7 +822,7 @@ Pi 默认只激活 `read`、`bash`、`edit`、`write`。上限若只做移除，
 
 ### 为什么只读角色的白名单不取父会话激活集
 
-`Explore`、`Plan`、`reviewer` 的 `allowed` 固定为内置只读工具 `read`、`grep`、`find`、`ls`，只有角色自己的 `tools` 能收窄它，`tools` 省略或为空列表时白名单完整。这 4 个工具都只能读，父会话激不激活它们不改变风险。Pi 默认只激活 `read`、`bash`、`edit`、`write`，`grep`、`find`、`ls` 已注册但未激活。白名单若再与父会话激活集取交集，默认配置下只剩 `read`，精确激活也就没有工具可激活。续跑时保存的 `allowed` 只保留这份名单里的名字。`parentAllowed` 在角色声明了 `tools` 时取它与父会话激活集的交集，否则取父会话激活集，它只放行带只读标注的其他工具，例如 MCP 的只读工具。
+`Explore`、`Plan`、`reviewer` 的 `allowed` 固定为内置只读工具 `read`、`grep`、`find`、`ls`、`bash`，只有角色自己的 `tools` 能收窄它，`tools` 省略或为空列表时白名单完整。这 5 个工具中 `bash` 由 `read-only-bash.ts` 在调用边界逐条校验，其余 4 个只能读，父会话激不激活它们不改变风险。Pi 默认只激活 `read`、`bash`、`edit`、`write`，`grep`、`find`、`ls` 已注册但未激活。白名单若再与父会话激活集取交集，默认配置下只剩 `read` 与 `bash`，精确激活也就没有搜索工具可激活。续跑时保存的 `allowed` 只保留这份名单里的名字。`parentAllowed` 在角色声明了 `tools` 时取它与父会话激活集的交集，否则取父会话激活集，它只放行带只读标注的其他工具，例如 MCP 的只读工具。
 
 ### 为什么配置存成会话条目
 
@@ -840,7 +842,7 @@ Pi 的 `turn_end` 只能提议继续，不能阻止工具结果自然触发的�
 
 ### 为什么子智能体在服务端跟踪流式活动而不广播 token 增量
 
-子会话的流事件（思考、正文、工具调用）由 `subagent-activity.ts` 在宿主内聚合成有界的活动状态：阶段、回合数、字符计数和末尾 240 字草稿。父会话通过 `subagent_result` 或 `subagent_list` 拉取快照，高频事件（`message_update`、`tool_execution_update` 等）不产生任何推送，只有回合边界和工具边界才刷新一次。把 token 增量直接广播到 UI 会让每个运行中的子智能体都制造一条持续输出的 WebSocket 通道，多个子智能体并行时帧率随模型速度线性增长；聚合快照把成本压到每回合几帧，父会话模型看到的进度文本也有 8 KiB 上界。活动状态随执行记录留在内存里，不在持久层新增格式。
+子会话的流事件（思考、正文、工具调用）由 `subagent-activity.ts` 在宿主内聚合成有界的活动状态：阶段、回合数、字符计数和末尾 240 字草稿。父会话通过 `subagent_result` 拉取活动快照，`subagent_list` 只返回汇总列表。高频事件（`message_update`、`tool_execution_update` 等）不产生任何推送，只有回合边界和工具边界才刷新一次。把 token 增量直接广播到 UI 会让每个运行中的子智能体都制造一条持续输出的 WebSocket 通道，多个子智能体并行时帧率随模型速度线性增长；聚合快照把成本压到每回合几帧，父会话模型看到的进度文本也有 8 KiB 上界。活动状态随执行记录留在内存里，不在持久层新增格式。
 
 ### 为什么 subagent_result 提供原生阻塞等待
 
@@ -848,7 +850,7 @@ Pi 的 `turn_end` 只能提议继续，不能阻止工具结果自然触发的�
 
 ### 为什么只读角色得到受检的 bash 而不是专用 git 工具
 
-只读角色的日常工作（看 diff、查日志、数行数、过滤输出）都是 shell 形态，专用 git 工具覆盖不了 `sort`、`uniq`、管道组合这些用法，工具表也会膨胀。把 `bash` 放进只读白名单、并在调用边界用 `read-only-bash.ts` 校验每条命令，宿主就能让只读角色用完整的 shell 语法而不给写面。校验是 fail-closed 的两层：手写 POSIX 词法扫描拒绝引号失步、命令替换、参数展开、括号组和全部重定向（只留 `2>&1` 与 `2>/dev/null`），然后按命令白名单和 git 子命令白名单放行。`git config` 与 `git remote` 明确不放行：前者读取远端 URL 里的凭据，后者会发起网络请求。词法层宁可拒绝合法写法也不放过绕过面，遇到误拒时模型可以换等价的只读命令重试。
+只读角色的日常工作（看 diff、查日志、数行数、过滤输出）都是 shell 形态，专用 git 工具覆盖不了 `sort`、`uniq`、管道组合这些用法，工具表也会膨胀。把 `bash` 放进只读白名单、并在调用边界用 `read-only-bash.ts` 校验每条命令，宿主就能让只读角色用完整的 shell 语法而不给写面。校验是 fail-closed 的两层：手写 POSIX 词法扫描拒绝引号失步、命令替换、参数展开、括号组和全部重定向（只留 `2>&1` 与 `2>/dev/null`），然后按命令白名单和 git 子命令白名单放行。git 与 GNU 工具黑名单里的选项按前缀缩写匹配，覆盖 `git` 的 parse-options 与 BSD、GNU `getopt_long` 接受的唯一前缀缩写；`sed` 与 `uniq` 在首个位置参数之后一律拒绝选项形态的参数。`git config` 与 `git remote` 明确不放行：前者读取远端 URL 里的凭据，后者会发起网络请求。词法层宁可拒绝合法写法也不放过绕过面，遇到误拒时模型可以换等价的只读命令重试。
 
 ### 为什么停止请求带执行号
 

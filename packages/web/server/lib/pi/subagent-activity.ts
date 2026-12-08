@@ -46,9 +46,9 @@ const QUIET: SubagentEventOutcome = { refreshEntries: false, publish: false, flu
 const REFRESH_PUBLISH: SubagentEventOutcome = { refreshEntries: true, publish: true, flushPending: false, settled: false };
 
 function textOf(content: StreamContent): string {
-  if (isString(content)) return content;
+  if (isString(content)) return content.trim();
   return content
-    .flatMap((block) => ('text' in block && isString(block.text) ? [block.text] : []))
+    .flatMap((block) => (block.type === 'text' && isString(block.text) ? [block.text] : []))
     .join(' ')
     .trim();
 }
@@ -58,7 +58,7 @@ function redact(text: string, redactions: readonly string[]): string {
   for (const redaction of redactions) {
     if (redaction.length > 1) result = result.split(redaction).join('<path>');
   }
-  return result;
+  return result.trim();
 }
 
 function trimTail(tail: string): string {

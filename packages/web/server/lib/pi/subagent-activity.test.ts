@@ -67,9 +67,9 @@ describe('subagent live activity', () => {
   test('markSubagentRunning moves a queued phase to waiting_for_model', () => {
     const active = target();
     expect(active.activity.phase).toBe('queued');
-    markSubagentRunning(active.activity);
+    markSubagentRunning(active.activity, 5_000);
     expect(active.activity.phase).toBe('waiting_for_model');
-    expect(active.activity.lastActivityAt).toBeGreaterThan(0);
+    expect(active.activity.lastActivityAt).toBe(5_000);
   });
 
   test('turn_start counts the turn and resets the running draft', () => {
@@ -96,12 +96,29 @@ describe('subagent live activity', () => {
     const outcome = applySubagentSessionEvent(
       active,
       { type: 'message_start', message: user('focus on /secret/root/handler') },
-      { redactions: ['/secret/root'] },
+      { redactions: ['/secret/root'], now: () => 2_000 },
     );
-    expect(active.activity.lastSteerDeliveredAt).toBeGreaterThan(0);
+    expect(active.activity.lastSteerDeliveredAt).toBe(2_000);
     expect(active.activity.steps.at(-1)?.text).toBe('steer: focus on <path>/handler');
     expect(outcome.publish).toBe(false);
     expect(outcome.refreshEntries).toBe(false);
+  });
+
+  test('a whitespace-only steer records the timestamp but adds no empty step', () => {
+    const active = target();
+    applySubagentSessionEvent(active, { type: 'message_start', message: user('map the fixture') }, { redactions: [] });
+    applySubagentSessionEvent(
+      active,
+      { type: 'message_start', message: user('   \n\t  ') },
+      { redactions: [], now: () => 2_500 },
+    );
+    applySubagentSessionEvent(
+      active,
+      { type: 'message_start', message: user([{ type: 'text', text: ' ' }]) },
+      { redactions: [], now: () => 2_600 },
+    );
+    expect(active.activity.lastSteerDeliveredAt).toBe(2_600);
+    expect(active.activity.steps).toHaveLength(0);
   });
 
   test('a steer delivered through text blocks is redacted and ordered after earlier steps', () => {

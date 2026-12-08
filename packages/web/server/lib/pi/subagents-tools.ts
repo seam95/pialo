@@ -506,19 +506,19 @@ export function registerSubagentTools(
           dependencies.releaseForeground(targetExecutionId, ticket);
         }
         if (dependencies.disabled()) return unavailable;
-        if (outcome === 'settled') return await readFinal(targetExecutionId);
-        const refreshed = dependencies.progress(parentSessionId, summary.childSessionId, executionId, tailSteps);
+        if (outcome === 'settled') return await readFinal(targetExecutionId || undefined);
+        const refreshed = dependencies.progress(parentSessionId, summary.childSessionId, targetExecutionId || executionId, tailSteps);
+        const latest = refreshed ?? live;
         details.live = true;
+        details.executionId = targetExecutionId || latest.summary.executionId;
         if (outcome === 'backgrounded') details.backgrounded = true;
-        if (refreshed) {
-          details.status = refreshed.summary.status;
-          details.toolUses = refreshed.toolUses;
-        }
+        details.status = latest.summary.status;
+        details.toolUses = latest.toolUses;
         const note = outcome === 'backgrounded'
           ? 'The subagent moved back to the background while you were waiting. The <task-notification> arrives when it finishes.'
           : 'The wait was cancelled. The subagent keeps running in the background; the <task-notification> still arrives when it finishes.';
         return {
-          content: [{ type: 'text' as const, text: `${formatSubagentProgress(refreshed ?? live)}\n\n${note}` }],
+          content: [{ type: 'text' as const, text: `${formatSubagentProgress(latest)}\n\n${note}` }],
           details,
         };
       }

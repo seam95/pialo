@@ -27,7 +27,7 @@
 - **角色提示词只进系统提示。** 它通过 `before_agent_start` 的 `systemPrompt` 覆盖值拼入，不写进可回放的 `sections` 或用户正文。
 - **工具上限只在工具集必须变化时调用 `setActiveTools`。** 与工具门控相同，重复应用会让 Pi 丢弃从记录恢复的工具。
 - **上限的每次判断都在调用入口再做一次。** `tool_call` 对超限工具返回拒绝原因，不论它是模型直接调用、被重新激活后出现，还是另一个工具经 `executeTool` 发起的调用。
-- **只读上限在调用边界强制校验 bash 命令。** `ceiling.kind === 'readOnly'` 时，`tool_call` 对每条 `bash` 命令运行 `checkReadOnlyBashCommand`，不通过即拒绝并给出原因；同样的拦截覆盖模型直接调用与 `executeTool` 嵌套调用，命令名带路径、环境变量赋值、重定向与白名单外的命令一律拒绝。普通 `names` 上限不做这项校验，bash 保持原样。
+- **只读上限在调用边界强制校验 bash 命令。** `ceiling.kind === 'readOnly'` 时，`tool_call` 对每条 `bash` 命令运行 `checkReadOnlyBashCommand`，不通过即拒绝并给出原因；同样的拦截覆盖模型直接调用与 `executeTool` 嵌套调用，命令名带路径、环境变量赋值、重定向（`2>&1` 与 `2>/dev/null` 除外）与白名单外的命令一律拒绝。普通 `names` 上限不做这项校验，bash 保持原样。
 - **`max_turns` 在工具批次处终止。** `turn_start` 记下本次执行已发起的模型请求数；到达上限后每个 `tool_call` 返回 `{ block: true, terminate: true }`，当前批次结束后运行停止。提供方最多收到上限次请求，最后一个助手回答保留为报告。
 
 ## 子会话工具与 offer 的不变式

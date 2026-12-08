@@ -236,6 +236,8 @@ export function formatSubagentProgress(progress: SubagentProgress, now: number =
   if (draftLines.length > 0) {
     const withoutDraft = [...header, '[live draft omitted]', '<active-tools>', ...toolLines, '</active-tools>', '<recent-steps>', ...stepLines, '</recent-steps>'].join('\n');
     if (Buffer.byteLength(withoutDraft, 'utf8') <= SUBAGENT_PROGRESS_MAX_BYTES) return withoutDraft;
+    const noDraftNoNote = [...header, '<active-tools>', ...toolLines, '</active-tools>', '<recent-steps>', ...stepLines, '</recent-steps>'].join('\n');
+    if (Buffer.byteLength(noDraftNoNote, 'utf8') <= SUBAGENT_PROGRESS_MAX_BYTES) return noDraftNoNote;
   }
 
   const keptTools: string[] = [];

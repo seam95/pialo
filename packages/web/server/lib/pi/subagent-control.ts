@@ -13,7 +13,7 @@ import type {
 
 import { BUILTIN_AGENT_ROLES as BUILTIN_ROLES } from './agent-definitions.js';
 import { PiHostError } from './errors.js';
-import { pushActivityStep, snapshotSubagentActivity, type SubagentActivityState } from './subagent-activity.js';
+import { snapshotSubagentActivity, type SubagentActivityState } from './subagent-activity.js';
 import { listSafeSubagentFiles, readPersistedSubagentSummary } from './subagents-persisted.js';
 import type {
   ForegroundTicket,
@@ -260,10 +260,6 @@ export function createSubagentControl(dependencies: SubagentControlDependencies)
     if (affected) dependencies.publish(sessionId);
   };
 
-  const pushRecentStep = (record: SubagentRecord, step: string): void => {
-    pushActivityStep(record, step);
-  };
-
   const progressOf = (
     sessionId: string,
     childSessionId: string,
@@ -404,7 +400,6 @@ export function createSubagentControl(dependencies: SubagentControlDependencies)
     releaseForeground,
     settleForeground,
     backgroundForeground,
-    pushRecentStep,
     progressOf,
     resolveTarget,
     historyReadable,

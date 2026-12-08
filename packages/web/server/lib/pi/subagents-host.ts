@@ -36,7 +36,7 @@ import {
   type ForegroundOutcome,
   type SubagentRecord,
 } from './subagent-control.js';
-import { applySubagentSessionEvent, createSubagentActivity, markSubagentRunning } from './subagent-activity.js';
+import { applySubagentSessionEvent, createSubagentActivity, markSubagentRunning, pushActivityStep } from './subagent-activity.js';
 import { stripStructuredContentFromMessage } from './event-projection.js';
 import { fitTargetWindow, projectSubagentTranscript, targetWindowOf } from './subagent-transcript.js';
 import {
@@ -301,7 +301,7 @@ export function createSubagentsRuntime(dependencies: SubagentsDependencies): Sub
         if (item.delivery === 'follow_up') await session.followUp(item.message);
         else await session.steer(item.message);
       } catch (cause) {
-        control.pushRecentStep(record, `queued message not accepted: ${cause instanceof Error ? cause.message : String(cause)}`);
+        pushActivityStep(record, `queued message not accepted: ${cause instanceof Error ? cause.message : String(cause)}`);
       }
     }
   };

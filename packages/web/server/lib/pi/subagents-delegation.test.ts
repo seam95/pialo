@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 
-import type { AssistantMessage, ToolResultMessage } from '@earendil-works/pi-ai';
+import type { AssistantMessage } from '@earendil-works/pi-ai';
 import {
   createAgentSession,
   DefaultResourceLoader,
@@ -136,6 +136,7 @@ beforeEach(() => {
   provider.modelReplies.clear();
   captured.length = 0;
   provider.hold = false;
+  provider.holdModels = undefined;
   provider.resetMetrics();
   parents.clear();
   roots.clear();
@@ -171,14 +172,18 @@ const writeRole = (name: string, frontmatter: string, prompt: string): void => {
   fs.writeFileSync(path.join(agentDir, 'agents', `${name}.md`), `---\n${frontmatter}---\n\n${prompt}\n`);
 };
 
-async function openParent(): Promise<AgentSession> {
-  if (!runtime) {
-    runtime = await ModelRuntime.create({ allowModelNetwork: false, modelsPath: modelsJson, refreshOnCreate: false });
-    trust = createProjectTrustRuntime({ dataDir: root });
-    definitions = createAgentDefinitions({ agentDir, dataDir: root, trust });
-    subagents = startRuntime();
-  }
+async function ensureFixtureRuntime(): Promise<void> {
+  if (runtime) return;
+  runtime = await ModelRuntime.create({ allowModelNetwork: false, modelsPath: modelsJson, refreshOnCreate: false });
+  trust = createProjectTrustRuntime({ dataDir: root });
+  definitions = createAgentDefinitions({ agentDir, dataDir: root, trust });
+  subagents = startRuntime();
+}
+
+async function openParent(toolsRuntime?: SubagentsRuntime): Promise<AgentSession> {
+  await ensureFixtureRuntime();
   const modelRuntime = runtime;
+  if (!modelRuntime) throw new Error('The fixture runtime is not open');
   await modelRuntime.refresh({ allowNetwork: false });
   const model = modelRuntime.getModel('fixture', 'parent');
   if (!model) throw new Error('fixture model missing');
@@ -191,7 +196,7 @@ async function openParent(): Promise<AgentSession> {
     settingsManager: settings,
     extensionFactories: [createDelegationExtension({
       isEnabled: () => true,
-      registerTools: (pi) => subagents.registerTools(pi, parentId, projectDir),
+      registerTools: (pi) => (toolsRuntime ?? subagents).registerTools(pi, parentId, projectDir),
       announceRoles: () => subagents.beginTurn(parentId, projectDir),
     })],
     noExtensions: true,
@@ -1957,17 +1962,10 @@ describe('foreground release', () => {
   const flush = async (): Promise<void> => {
     for (let index = 0; index < 6; index += 1) await Promise.resolve();
   };
-  // SAFETY: the completion queue reads only session.sessionId, session.isIdle and disposed.
-  const sessionEntry = (session: AgentSession): PiSessionEntry => ({
-    session: { sessionId: session.sessionId, get isIdle() { return session.isIdle; } },
-    disposed: false,
-  } as PiSessionEntry);
 
   test('a blocking wait settles with the final report and dedupes the notification', async () => {
     writeRole('reporter', 'name: reporter\ndescription: Writes the fixture report\nmodel: fixture/child\n', 'REPORTER PROMPT');
-    const session = await openParent();
     const notifications: string[] = [];
-    const entry = sessionEntry(session);
     const setting = createDelegationSettingController({
       isEnabled: { subagents: () => true, subsessions: () => true },
       stopActive: async () => {},
@@ -1976,52 +1974,54 @@ describe('foreground release', () => {
       onChanged: () => {},
       sendCompletion: async (_target, text) => { notifications.push(text); },
     });
+    await ensureFixtureRuntime();
     const local = await withOwnerTreeLock(root, createSubagentsRuntime({
       ...hostDependencies(),
-      sendCompletion: (_sessionId, execution) => { setting.enqueueSubagentCompletion(entry, execution); },
-      acknowledgeCompletion: (_sessionId, executionId) => { setting.acknowledgeSubagentResult(entry, executionId); },
+      sendCompletion: (_sessionId, execution) => {
+        const entry = sessionEntryOf();
+        if (entry) setting.enqueueSubagentCompletion(entry, execution);
+      },
+      acknowledgeCompletion: (_sessionId, executionId) => {
+        const entry = sessionEntryOf();
+        if (entry) setting.acknowledgeSubagentResult(entry, executionId);
+      },
     }));
-    const tools = toolsFor(session.sessionId, local);
-    const config = await configOf(session);
-    provider.hold = true;
-    provider.modelReplies.set('child', [{ text: 'WAITED REPORT' }]);
-    const run = await local.startSubagent({
-      parentSessionId: session.sessionId,
-      directory: projectDir,
-      task: 'write the waited report',
-      description: 'write the waited report',
-      background: true,
-      config,
-      name: 'waiter',
-    });
-    await provider.waitUntil(() => provider.waiting === 1);
-
-    const waited = runTool(tools, 'subagent_result', { target: 'waiter', wait: true });
-    await flush();
-    provider.hold = false;
-    provider.releaseNext();
-    await provider.waitUntil(() => provider.waiting === 0);
-    const receipt = await waited;
-    const report = textOf(receipt);
-    expect(report).toContain('[Subagent hand-back]');
-    expect(report).toContain('WAITED REPORT');
-
-    const toolResult: ToolResultMessage = {
-      role: 'toolResult',
-      toolCallId: 'call-1',
-      toolName: 'subagent_result',
-      content: [{ type: 'text', text: report }],
-      isError: false,
-      timestamp: Date.now(),
+    let parentSession: AgentSession | null = null;
+    const sessionEntryOf = (): PiSessionEntry | undefined => {
+      const session = parentSession;
+      if (!session) return undefined;
+      // SAFETY: the completion queue reads only session.sessionId, session.isIdle and disposed.
+      return {
+        session: { sessionId: session.sessionId, get isIdle() { return session.isIdle; } },
+        disposed: false,
+      } as PiSessionEntry;
     };
-    session.sessionManager.appendMessage(toolResult);
-    local.confirmResultReads(session.sessionId, session, [toolResult]);
+    const session = await openParent(local);
+    parentSession = session;
+    session.setActiveToolsByName(session.getAllTools().map((tool) => tool.name));
+    session.subscribe((event) => {
+      if (event.type === 'tool_execution_start' && event.toolName === 'subagent_result') {
+        provider.hold = false;
+        while (provider.waiting > 0) provider.releaseNext();
+      }
+      if (event.type === 'turn_end') local.confirmResultReads(session.sessionId, session, event.toolResults);
+    });
+    provider.hold = true;
+    provider.holdModels = new Set(['child']);
+    provider.modelReplies.set('child', [{ text: 'WAITED REPORT' }]);
+    replies.push(
+      { toolCalls: [{ name: 'Agent', args: { task: 'write the waited report', role: 'reporter', run_in_background: true, name: 'waiter' } }] },
+      { toolCalls: [{ name: 'subagent_result', args: { target: 'waiter', wait: true } }] },
+      { text: 'the parent saw the waited report' },
+    );
+    await promptTurn(session, 'wait for the waited report');
 
-    await waitFor(() => {
-      const live = local.progress(session.sessionId, run.childSessionId, run.executionId);
-      return live !== null && live.summary.endedAt !== undefined;
-    }, 10_000);
-    setting.onSessionSettled(entry);
+    const transcript = JSON.stringify(session.sessionManager.getBranch());
+    expect(transcript).toContain('WAITED REPORT');
+    const [summary] = local.list(session.sessionId);
+    expect(summary).toMatchObject({ status: 'completed' });
+
+    setting.onSessionSettled(sessionEntryOf());
     vi.useFakeTimers();
     try {
       await vi.advanceTimersByTimeAsync(150);
@@ -2094,14 +2094,15 @@ describe('foreground release', () => {
     expect(completions[0]?.execution.status).toBe('completed');
   });
 
-  test('a settled blocking wait reads the awaited execution even after a resume', async () => {
+  test('a settled blocking wait reads the awaited execution even after a concurrent resume', async () => {
     writeRole('reporter', 'name: reporter\ndescription: Writes the fixture report\nmodel: fixture/child\n', 'REPORTER PROMPT');
     const session = await openParent();
-    const tools = toolsFor(session.sessionId);
+    const local = startRuntime();
+    const tools = toolsFor(session.sessionId, local);
     const config = await configOf(session);
     provider.hold = true;
     provider.modelReplies.set('child', [{ text: 'FIRST WAITED REPORT' }]);
-    const run = await subagents.startSubagent({
+    const run = await local.startSubagent({
       parentSessionId: session.sessionId,
       directory: projectDir,
       task: 'write the first waited report',
@@ -2116,25 +2117,33 @@ describe('foreground release', () => {
     provider.hold = false;
     provider.releaseNext();
     await provider.waitUntil(() => provider.waiting === 0);
-    const receipt = await waited;
-    expect(textOf(receipt)).toContain('FIRST WAITED REPORT');
     await waitFor(() => {
-      const live = subagents.progress(session.sessionId, run.childSessionId, run.executionId);
+      const live = local.progress(session.sessionId, run.childSessionId, run.executionId);
       return live !== null && live.summary.endedAt !== undefined;
     }, 10_000);
 
     provider.modelReplies.set('child', [{ text: 'SECOND REPORT' }]);
-    await subagents.resumeSubagent({
+    await local.resumeSubagent({
       parentSessionId: session.sessionId,
       childSessionId: run.childSessionId,
       task: 'write the second report',
       background: true,
     });
     await drain();
+    await waitFor(() => {
+      const live = local.progress(session.sessionId, run.childSessionId);
+      return live !== null && live.summary.executionId !== undefined
+        && live.summary.executionId !== run.executionId && live.summary.endedAt !== undefined;
+    }, 10_000);
+
+    const receipt = await waited;
+    expect(textOf(receipt)).toContain('FIRST WAITED REPORT');
+    expect(receipt.details.executionId).toBe(run.executionId);
     const resumed = await runTool(tools, 'subagent_result', { target: 'resumable' });
     expect(textOf(resumed)).toContain('SECOND REPORT');
     const first = await runTool(tools, 'subagent_result', { target: 'resumable', execution_id: run.executionId });
     expect(textOf(first)).toContain('FIRST WAITED REPORT');
+    await local.shutdownAll();
   });
 });
 
@@ -2161,6 +2170,43 @@ describe('worktree isolation', () => {
     };
     return { port, directory: () => directory };
   };
+  const gatedPort = () => {
+    let directory = '';
+    let branch = '';
+    let openGate: (() => void) | null = null;
+    const gate = new Promise<void>((resolve) => { openGate = resolve; });
+    const port: SubagentWorktreePort = {
+      headCommit: async () => 'base-commit',
+      hasChangesOrCommits: () => gate.then(() => false),
+      branchCommit: async () => 'base-commit',
+      waitForReady: async () => {},
+      create: async ({ projectDirectory, branch: requested }) => {
+        directory = fs.mkdtempSync(path.join(projectDirectory, '..', 'wt-'));
+        branch = requested;
+        return { directory, branch: requested };
+      },
+      list: async () => (directory.length > 0 && fs.existsSync(directory)
+        ? [{ path: directory, branch }]
+        : []),
+      remove: async () => {
+        fs.rmSync(directory, { recursive: true, force: true });
+      },
+    };
+    return { port, directory: () => directory, open: () => openGate?.() };
+  };
+  const runResultTool = async (
+    tools: Map<string, ToolDefinition>,
+    args: Record<string, string | number | boolean>,
+  ): Promise<{ content: ReadonlyArray<{ type: string; text?: string }> }> => {
+    const tool = tools.get('subagent_result');
+    if (!tool) throw new Error('Missing tool subagent_result');
+    // SAFETY: the tool returns text content and JSON details; the context is unused by these paths.
+    return tool.execute('call-result-wait', args, undefined, undefined, {} as never) as never;
+  };
+  const textOf = (result: { content: ReadonlyArray<{ type: string; text?: string }> }): string =>
+    result.content
+      .flatMap((part) => (part.type === 'text' && part.text !== undefined ? [part.text] : []))
+      .join('\n');
   const configOf = async (session: AgentSession) => {
     const store = definitions;
     const modelRuntime = runtime;
@@ -2214,6 +2260,52 @@ describe('worktree isolation', () => {
       while (provider.waiting > 0) provider.releaseNext();
       await settled(session.sessionId, run.childSessionId, run.executionId);
     }
+  });
+
+  test('a blocking wait spans the worktree settle window and returns the final worktree state', async () => {
+    writeRole('reporter', 'name: reporter\ndescription: Writes the fixture report\nmodel: fixture/child\n', 'REPORTER PROMPT');
+    const fake = gatedPort();
+    worktreePort = fake.port;
+    const session = await openParent();
+    const tools = new Map<string, ToolDefinition>();
+    // SAFETY: registerSubagentTools only calls registerTool on the extension API.
+    const recorder = Object.assign({} as ExtensionAPI, {
+      registerTool: (tool: ToolDefinition) => { tools.set(tool.name, tool); },
+    });
+    subagents.registerTools(recorder, session.sessionId, projectDir);
+    const config = await configOf(session);
+    provider.modelReplies.set('child', [{ text: 'GATED REPORT' }]);
+    const run = await subagents.startSubagent({
+      parentSessionId: session.sessionId,
+      directory: projectDir,
+      task: 'gated work',
+      description: 'gated work',
+      background: true,
+      config,
+      isolation: 'worktree',
+      toolCallId: 'call-gated',
+    });
+    await vi.waitFor(() => {
+      const live = subagents.progress(session.sessionId, run.childSessionId, run.executionId);
+      if (!live || live.summary.status !== 'completed' || live.summary.endedAt === undefined) {
+        throw new Error('The child turn has not reached the worktree settle window yet');
+      }
+    }, { timeout: 10_000, interval: 10 });
+    expect(subagents.progress(session.sessionId, run.childSessionId, run.executionId)?.summary.worktree)
+      .toMatchObject({ status: 'active' });
+
+    let finished = false;
+    const waited = runResultTool(tools, { target: run.childSessionId, wait: true })
+      .then((receipt) => { finished = true; return receipt; });
+    for (let index = 0; index < 20; index += 1) await Promise.resolve();
+    expect(finished).toBe(false);
+
+    fake.open();
+    const receipt = await waited;
+    expect(textOf(receipt)).toContain('GATED REPORT');
+    const final = await subagents.result(session.sessionId, run.childSessionId, run.executionId);
+    expect(final?.execution.status).toBe('completed');
+    expect(final?.worktree).toMatchObject({ status: 'cleaned' });
   });
 
   test('a clean isolated run removes its worktree and reports cleaned', async () => {

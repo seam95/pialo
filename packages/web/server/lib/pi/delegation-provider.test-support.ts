@@ -106,6 +106,8 @@ export interface FixtureProvider {
   captured: CapturedRequest[];
   /** 保持响应不返回，让测试观察运行中的并发。 */
   hold: boolean;
+  /** hold 生效的模型 id；为空时保持全部模型。 */
+  holdModels?: Set<string> | undefined;
   /** 当前被保持的响应数。 */
   readonly waiting: number;
   /** 曾经同时保持的最大响应数。 */
@@ -136,6 +138,7 @@ export function createFixtureProvider(): FixtureProvider {
     modelReplies,
     captured,
     hold: false,
+    holdModels: undefined,
     get waiting(): number {
       return held.length;
     },
@@ -213,7 +216,8 @@ export function createFixtureProvider(): FixtureProvider {
             response.write('data: [DONE]\n\n');
             response.end();
           };
-          if (!api.hold) {
+          const shouldHold = api.hold && (api.holdModels === undefined || api.holdModels.size === 0 || api.holdModels.has(body.model));
+          if (!shouldHold) {
             write();
             notify();
             return;
