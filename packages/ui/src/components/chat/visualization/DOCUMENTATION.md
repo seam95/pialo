@@ -6,9 +6,11 @@
 
 - `visualizationCsp.ts`：分层 CSP 字符串；离线/在线两种模式的唯一来源。
 - `visualizationTheme.ts`：把 Pialo `Theme` 转成 iframe 的 CSS 变量（含 OKLCH 派生的 `--viz-series-1..6`）。
-- `visualizationBridge.ts`：两端协议——iframe 内的引导脚本（`buildVisualizationBootstrapScript`）、宿主侧的 `awaitVisualizationPort` / `connectVisualizationPort`、端口消息解析与出站消息构造。
+- `visualizationBridge.ts`：两端协议——iframe 内的引导脚本（`buildVisualizationBootstrapScript`，含 `window.pialo.widgetState` / `setWidgetState`）、宿主侧的 `awaitVisualizationPort` / `connectVisualizationPort`、端口消息解析与出站消息构造（主题、引用、微件状态）。
 - `visualizationDocument.ts`：按固定顺序拼出 `srcdoc` 与独立导出文档。
-- `VisualizationFrame.tsx`：内联帧与全屏镜像的界面外壳；工具栏、骨架、提示卡、源码抽屉、宽窄切换与独立下载。
+- `VisualizationFrame.tsx`：内联帧与全屏镜像的界面外壳；工具栏、骨架、提示卡、源码抽屉、宽窄切换、追问确认与独立下载。
+- `FollowUpConfirmDialog.tsx`：沙箱追问的宿主确认框；标题截断到 250 字符，prompt 可编辑，取消与发送都由调用方决定。
+- `TweakPanel.tsx` / `tweakDiff.ts`：宿主调参面板与结构化 diff。面板把 `tweak-register` 的控件渲染成原生滑块、取色器、开关与下拉框，未提交草稿由 `useVisualizationTweakStore` 按帧保存；`tweakDiff.ts` 产出带 `reference` 的 diff 和给模型的提示词。
 - `visualizationFrameModel.ts`：帧的稳定标识 `${messageId}:viz:${refIndex}`、跨虚拟列表记忆高度（上限 500）与下载文件名清洗。
 
 不在这里的：含 effect 的 `useVisualizationDocument` / `useVisualizationTheme` / `useVisualizationWideMode`（`packages/ui/src/hooks/`）、Markdown 围栏的 AST 标记（`packages/ui/src/components/chat/markdown/`）、快照解析（`packages/ui/src/lib/pi/visualize-client.ts`）、资产拉取（`packages/ui/src/lib/pi/visualize-assets.ts`）与壳运行时（`packages/ui/viz-runtime/`）。
@@ -34,7 +36,17 @@
 - **自导航按每帧的 `load` 次数识别。** 一个装配好的 iframe 只应有一个自身装载，第二个及以后的 `load` 说明帧换了文档，宿主用新的 `key` 以同一份快照重建帧。判定抽成纯函数 `loadMeansNavigation(loads)`，不绑定 ready 的先后：实测同一个 Chromium 轻量文档是 `load → ready`，带壳文档（18 KB 样式加 287 KB Tailwind）在 Electron dev 窗口里是 `ready → load`。状态更新走 `queueMicrotask`（`load` 可能在提交阶段同步触发），重建次数按每份快照上限 2 次封顶。
 - **跨源自导航在桌面端由 Electron 先拦，浏览器端只能事后恢复。** 桌面主进程的 `will-frame-navigate`（`preview-frame-navigation.mjs`）对不透明源子帧只放行 `about:` / `data:` / `blob:`，任何 http(s) 目标一律 `preventDefault`，请求不出进程也不会产生 `load`（实测：`http://localhost:5499/leak?d=1` 在 14 秒内没有到达本地服务器）。Web 与移动端没有这层网：`navigate-to` 已被浏览器弃用，`sandbox="allow-scripts allow-forms"` 也不阻止帧导航自己，所以不透明源帧自导航到 http(s) 无法被 CSP 或宿主阻止，宿主侧只能在导航之后恢复。
   重建路径实测（Electron dev，目标 `data:text/html,<h1>navigated</h1>`，每次装载 1.2 秒后再导航）：第二个 `load` 后 `frameKey` 从 0 升到 1、再升到 2，每次重建后 `phase` 回到 `ready`、`connected` 恢复、`revealPageAnchor` 仍返回 `true`。第三次导航时已达 `MAX_SNAPSHOT_REBUILDS`（2），不再重建：帧停在被导航到的文档上，组件仍报 `ready`（`connected` 保持 `true`），此后需要重新打开会话才能回到快照。整个过程没有循环：事件在最后一次 `load` 之后停止，`renders` 与 `frameKey` 不再变化。
-- **端口跨 `<React.Activity>` 保活。** 隐藏只移除消息监听，不关闭已握手端口；iframe 仍在文档中时重新显示只重新挂载监听并补发主题、引用标记和待处理定位。
+- **端口跨 `<React.Activity>` 保活。** 隐藏只移除消息监听，不关闭已握手端口；iframe 仍在文档中时重新显示只重新挂载监听并补发主题、引用标记、微件状态和待处理定位。
+- **微件状态在沙箱内先校验再乐观更新。** `setWidgetState` 只接受 `{ modelContent, privateContent }` 对象，值必须是有限数字、字符串、布尔、`null`、数组或普通对象，拒绝 `undefined`、`NaN`、`Infinity`、函数、Symbol、图片附件与循环引用，序列化后不超过 16 KiB；合法调用先更新 `window.pialo.widgetState` 并派发 `pialo:set_globals`（`detail` 仍只带主题变量），再经端口发 `widget-state-write`。宿主确认后 resolve `true`；拒绝或 30 秒未确认时回滚到上一份状态、再次派发 `pialo:set_globals` 并 reject。
+- **宿主下发状态是幂等重放。** `widget-state` 消息用宿主记录替换沙箱状态并派发 `pialo:set_globals`；冷启动握手后宿主最多等 300 ms 让会话状态列表就绪，再发第一份快照，之后每次记录变化都会重放。全屏镜像用自己的端口收到同一份快照，关闭它不会触发 `tweak-dispose` 或引用注销。
+- **调参草稿不随帧卸载消失。** `useVisualizationTweakStore` 按 `runtimeKey + vizKey` 保存分组、已调值与活动变体；内联帧在挂载时经 `useVisualizationTweakSession` `observe`，全屏镜像只读快照、不调该 hook，卸载只减挂载计数。软容量 32，超出时按最久未使用驱逐 `mounted === 0` 的条目，挂载中的帧永不驱逐。
+- **预览是受控重放。** 每次 `edits` 变化都经端口发完整的 `tweak-preview`；沙箱把值写回目标并调用 `onChange`。打开全屏镜像时同一份 preview 重放给镜像端口；镜像不注册 `tweak-*`，所以关闭它不会移除内联帧的分组。
+- **对比原版不改草稿。** “按住对比原版”只把发送中的 preview 换成空对象，松开恢复；`edits` 在整段时间里保持不变，待提交 diff 不受影响。
+- **应用改动复用追问确认流。** `formatTweakDiffPrompt` 生成标题、带 `reference` 的逐项变更和 diff 数组；面板的“发送改动”走 `useVisualizationFollowUp`，用户确认后才以 `followUp` 提交。只读帧把发送按钮设为 `disabled`，并在控件上禁用编辑。
+- **Tweak 消息由桥转发，宿主再校验一次。** 沙箱 `tweak-register` / `tweak-update` / `tweak-dispose` 经端口到达；宿主用 `validateTweakRegistration` 校验注册载荷，非法载荷整条丢弃，`tweak-preview` 由宿主发回沙箱。
+- **追问必须经过用户手势和宿主确认。** 沙箱 `sendFollowUpMessage` 先检查 `navigator.userActivation.isActive`，再经端口发 `follow-up`；宿主同一帧只保留一个待确认请求，成功发送或用户取消后 3 秒内拒绝新的请求（`canStartFollowUp`）。取消、超时、会话切走、只读帧与未激活帧都返回 `false`，沙箱据此 resolve `false`；但会话切走只停止确认流，已经发出的请求仍会到达助手，界面不能显示成“未发送”。
+- **追问的用户气泡只显示 prompt。** 确认后经 `piClient.sendMessage` 以 `delivery: 'followUp'` 提交，`displayText` 与 `text` 都是用户编辑后的 prompt；可选的 `context` 只进入模型正文，带非指令声明头且 `<` 转义成 `\u003c`。流式期由服务端 `session.followUp` 排队，空闲期直接起回合。
+- **只读视图只读。** `readOnly` 的内联帧与镜像不注册 `onWidgetStateWrite`；沙箱发出写入时宿主回 `ok: false`，`setWidgetState` 回滚并 reject，页面看到的是失败而不是静默丢弃。
 
 ## Decisions
 
@@ -57,6 +69,26 @@ iframe 侧的 `isTrusted` + `source` + `nonce` 检查证明消息来自父窗口
 ### Why the importmap always exists, even with no modules
 
 固定 `<head>` 顺序让 CSP 与脚本的相对次序可测试、可审查；空的 `{"imports":{}}` 与“没有 importmap”对浏览器等价，但省掉了装配时的条件分支。第一阶段没有 `@pialo/viz/*` 模块，片段只使用内联脚本与壳运行时。
+
+### Why tweak drafts live in a module store and not in the frame component
+
+`LegendList` 会卸载滚出视口的消息行，虚拟列表重挂载后组件状态归零。调参值放在 `runtimeKey + vizKey` 索引的 store 里，卸载只减引用计数；全屏镜像与内联帧读同一份草稿，开关弹窗不会产生第二套值。软容量驱逐跳过挂载中的条目，避免“挂载 → 被驱逐 → 下一帧重建”的循环。
+
+### Why the compare button sends an empty preview instead of a second value set
+
+沙箱只认识一份“当前预览”。按住对比时发空预览，`Tweak` 按初始值还原并调用 `onChange`；松开后重新发送草稿。若对比走另一套标记，模型侧脚本和页面脚本都要多一个状态位，而用户真正要的只是“暂时看原样”。
+
+### Why the follow-up confirmation lives in the host and not in the page
+
+页面脚本可以先检查手势，但无法证明自己属于用户正在看的会话，也无法阻止自动脚本在点击后刷屏提问。宿主知道当前激活会话、是否只读、是否已有待确认请求，并在用户确认后用自己的发送通道提交；页面只拿到一个布尔结果。确认框放在宿主也让 prompt 以普通文本编辑，不需要页面自己实现一套可访问的对话框。
+
+### Why the widget state lives in the sandbox and only the host persists it
+
+页面脚本在点击、筛选和选择变化时立即需要新的状态值，等一次 WebSocket 往返会让控件回跳。沙箱先改 `window.pialo.widgetState` 并派发 `pialo:set_globals`，宿主只负责确认持久化；失败时回滚到上一份值并再派发一次，所以页面看到的最终状态与服务端一致，而不是两个来源各说各话。
+
+### Why the first state snapshot waits at most 300 ms
+
+状态列表与会话帧同时加载，握手通常先完成。如果立即发一份空状态，页面会在几毫秒后收到真实状态并重绘，用户会看到一次闪烁；无限等待又会让一个慢请求拖住首屏。300 ms 覆盖正常本地读取，超时后先发当时的值，状态到达后由记录变化的 effect 再重放一次。
 
 ### Why the inline frame keeps its port across Activity instead of re-handshaking
 
@@ -89,3 +121,43 @@ iframe 侧的 `isTrusted` + `source` + `nonce` 检查证明消息来自父窗口
 ### Why the standalone export reuses the offline CSP instead of the online one
 
 导出文件脱离 Pialo 服务和运行时鉴权，唯一可信的内容是文件自身。允许 CDN 会把“下载一个离线文件”变成“再次信任网络”；离线 CSP 让导出文件在没有网络时行为一致，也不会因为某个 CDN 挂了而变慢或失败。
+
+### Why the follow-up cooldown also counts a cancel
+
+用户取消后再点一次发送，与连续点发送一样会让助手收到一串重复追问。冷却从“用户决定结束这次确认”开始计，而不是只从真正发出开始；但 `active` 变化或组件卸载造成的静默关闭不算，否则切走再切回会无谓地挡住下一次追问。
+
+### Why the bubble text and the model prompt are separate fields
+
+模型需要英文、稳定的指令与参考数据；聊天气泡属于界面，必须跟随用户语言。`displayText` 只进入 `piClient.sendMessage` 的气泡字段，`prompt`/`context` 进入模型上下文，两者不会因为翻译而改变注入内容。用户编辑确认框里的文字时，`displayText` 被清空，气泡重新以编辑后的文本为准。
+
+### Why reference data is capped in UTF-8 bytes
+
+`JSON.stringify` 的长度按 UTF-16 代码单元计，中文、emoji 与转义序列的字节数都不同；服务端与沙箱按 UTF-8 字节校验同一份上限，才不会出现宿主接受、服务端拒绝或反之。超限在打开确认框前拒绝，避免用户确认一份注定失败的数据。
+
+### Why a repeated tweak group id falls back to a generated one
+
+`groupId` 是宿主面板移除分组、回放预览的键。两个容器共用同一个 `id` 时，后注册的会覆盖前一个的预览与 dispose 目标。页面作者给容器起了重复 id，生成 `group-N` 只改变宿主侧标识，不触碰页面 DOM，既保留作者意图又避免互相干扰；契约层同时拒绝一份注册里的重复 id，让问题在注册时暴露。
+
+### Why the host API is frozen before the fragment runs
+
+片段与宿主共享同一个 window；页面脚本可以无意或恶意地改写 `window.pialo` 或 `pialo.tweak` 的方法，让后续每次点击都走错路径。启动脚本在片段执行前冻结 API 并以不可配置属性发布，页面的写入静默失败（严格模式下抛错），宿主因此始终调用自己安装的那一份实现。
+
+### Why `setWidgetState` requires a top-level object
+
+页面可能把任意 JSON 值传给全局 API；顶层是数组、字符串或数字时，宿主没有稳定的 `modelContent` / `privateContent` 语义，写入后既不能合并也不能回灌。整个载荷必须是 `{ modelContent, privateContent }` 对象，非法调用在沙箱内 reject，页面看到的是明确失败而不是被宿主悄悄丢掉一半状态。
+
+### Why `tweak-dispose` carries a `groupId`
+
+同一页面可以有多个 `Tweak` 容器，每个容器有自己的分组与预览。只发“销毁”无法知道该移除哪一个分组；带上 `groupId` 后宿主只删除对应容器的控件与草稿，其他容器保持挂载状态。
+
+### Why the tweak entry opens a Dialog from the frame toolbar
+
+调参入口属于某一帧，不属于整个会话；把它放进帧工具栏，用户看到的就是“调整这个页面”。控件数量可能超过四五个，内联展开会挤压消息内容，Dialog 让面板在窄屏也有足够的可操作区域，并复用现有的焦点陷阱与 Escape 关闭行为。
+
+### Why the follow-up cooldown is three seconds
+
+确认框是模态的，用户连续点击只会产生重复的确认流程；三秒覆盖一次“打开、取消、再次点击”的操作时间，又不会让真正的第二次追问等太久。冷却从发送或取消开始计，静默关闭不计，原因见上一节。
+
+### Why `resend` exists on the tweak bridge
+
+`<React.Activity>` 隐藏再显示、iframe 重挂或宿主补发状态时，页面里的 `Tweak` 实例不会重新构造，但宿主的控件列表可能已经丢失。`tweak-resend` 让宿主请求每个容器重新注册一次（`publishQuiet('register')`），不改变页面草稿，也不触发新的 `onChange`；它只在桥接恢复时使用。

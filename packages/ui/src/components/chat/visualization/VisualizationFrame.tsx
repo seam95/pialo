@@ -1,7 +1,13 @@
 import React from 'react';
 import { toast } from 'sonner';
 
-import type { VisualizationMode } from '@pialo/contracts';
+import type {
+  TweakRegistrationMessage,
+  TweakTargetSnapshot,
+  TweakValue,
+  VisualizationMode,
+  VisualizationWidgetStatePayload,
+} from '@pialo/contracts';
 
 import { Icon } from '@/components/icon/Icon';
 import { Button } from '@/components/ui/button';
@@ -10,8 +16,24 @@ import { BusyDots } from '@/components/ui/busy-dots';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
+import type { JsonValue } from '@/lib/pi/model';
+import { piClient } from '@/lib/pi/client';
 import { useConfigStore } from '@/stores/useConfigStore';
+import { useSessionUIStore } from '@/sync/session-ui-store';
+import {
+  useVisualizationStateEntry,
+  useVisualizationStateRecord,
+  useVisualizationStateStore,
+} from '@/stores/useVisualizationStateStore';
+import { useVisualizationTweakEntry, useVisualizationTweakStore } from '@/stores/useVisualizationTweakStore';
+import { useVisualizationFollowUp } from '@/hooks/useVisualizationFollowUp';
+import { useVisualizationStateSession } from '@/hooks/useVisualizationStateSession';
+import { useVisualizationTweakSession } from '@/hooks/useVisualizationTweakSession';
+import { FollowUpConfirmDialog } from './FollowUpConfirmDialog';
+import { TweakPanel } from './TweakPanel';
+import { computeTweakDiff, formatTweakDiffPrompt } from './tweakDiff';
 import { useI18n } from '@/lib/i18n';
+import { getRuntimeKey } from '@/lib/runtime-switch';
 import { cn } from '@/lib/utils';
 import { saveFile } from '../message/parts/saveFile';
 import { TextSelectionMenu } from '../message/TextSelectionMenu';
@@ -26,6 +48,9 @@ import { useVisualizationDocument, type ProvidedVisualizationDocument } from '@/
 import { useVisualizationWideMode } from '@/hooks/useVisualizationWideMode';
 
 const DEFAULT_HEIGHT = 320;
+const EMPTY_GROUPS: readonly TweakTargetSnapshot[] = [];
+const EMPTY_EDITS: Readonly<Record<string, TweakValue>> = {};
+const EMPTY_TWEAK_PREVIEW: Readonly<Record<string, TweakValue>> = {};
 
 const fileTitle = (title: string | undefined, path: string): string => (
   title?.trim() || path.split(/[\\/]/).at(-1) || ''
@@ -53,6 +78,7 @@ interface VisualizationChromeProps {
   onOpenFullscreen: () => void;
   onDownload: () => void;
   downloading: boolean;
+  tweak?: React.ReactNode;
 }
 
 function VisualizationChrome({
@@ -63,11 +89,13 @@ function VisualizationChrome({
   onOpenFullscreen,
   onDownload,
   downloading,
+  tweak,
 }: VisualizationChromeProps) {
   const { t } = useI18n();
   return (
     <div className="flex h-7 items-center gap-1">
       <span className="min-w-0 flex-1 truncate typography-meta text-muted-foreground">{title}</span>
+      {tweak}
       <ToolbarTooltipButton
         label={t(wide ? 'chat.visualize.regular' : 'chat.visualize.wide')}
         icon="expand-horizontal"
@@ -119,6 +147,9 @@ function VisualizationMirror({
   refIndex,
   path,
   title,
+  widgetRecord,
+  widgetLoaded,
+  tweakPreview,
 }: {
   provided: ProvidedVisualizationDocument;
   sessionId: string;
@@ -128,6 +159,9 @@ function VisualizationMirror({
   refIndex: number;
   path: string;
   title: string;
+  widgetRecord: ReturnType<typeof useVisualizationStateRecord>;
+  widgetLoaded: boolean;
+  tweakPreview: Readonly<Record<string, TweakValue>>;
 }) {
   const { t } = useI18n();
   const frameRef = React.useRef<HTMLIFrameElement>(null);
@@ -145,6 +179,9 @@ function VisualizationMirror({
     contained: true,
     lazy: false,
     provided,
+    widgetRecord,
+    widgetLoaded,
+    tweakPreview,
     frameRef,
     containerRef,
   });
@@ -194,6 +231,50 @@ export function VisualizationFrame({
   const downloadingRef = React.useRef(false);
   const [widthChoice, setWidthChoice] = React.useState<{ key: string; wide: boolean } | null>(null);
   const enabled = Boolean(entryId) && !isIncomplete && !isStreaming;
+  const currentSessionId = useSessionUIStore((state) => state.currentSessionId);
+  const followUp = useVisualizationFollowUp({
+    sessionId,
+    directory,
+    readOnly,
+    active: currentSessionId === sessionId,
+  });
+  const stateEntry = useVisualizationStateEntry(sessionId);
+  const widgetRecord = useVisualizationStateRecord(sessionId, entryId, refIndex);
+  useVisualizationStateSession(sessionId);
+  const [comparingOriginal, setComparingOriginal] = React.useState(false);
+  const runtimeKey = getRuntimeKey();
+  const tweakEntry = useVisualizationTweakEntry(partId);
+  useVisualizationTweakSession(partId);
+  const tweakGroups = tweakEntry?.groups ?? EMPTY_GROUPS;
+  const tweakEdits = tweakEntry?.edits ?? EMPTY_EDITS;
+  const tweakPreview = comparingOriginal ? EMPTY_TWEAK_PREVIEW : tweakEdits;
+  const handleTweakRegister = React.useCallback((registration: TweakRegistrationMessage) => {
+    useVisualizationTweakStore.getState().register(partId, registration, runtimeKey);
+  }, [partId, runtimeKey]);
+  const handleTweakUpdate = React.useCallback((registration: TweakRegistrationMessage) => {
+    useVisualizationTweakStore.getState().update(partId, registration, runtimeKey);
+  }, [partId, runtimeKey]);
+  const handleTweakDispose = React.useCallback((groupId: string) => {
+    useVisualizationTweakStore.getState().removeGroup(partId, groupId, runtimeKey);
+  }, [partId, runtimeKey]);
+  const handleTweakChange = React.useCallback((controlId: string, value: TweakValue) => {
+    useVisualizationTweakStore.getState().setEdit(partId, controlId, value, runtimeKey);
+  }, [partId, runtimeKey]);
+  const handleTweakReset = React.useCallback(() => {
+    useVisualizationTweakStore.getState().clearEdits(partId, runtimeKey);
+  }, [partId, runtimeKey]);
+  const writeWidgetState = React.useCallback(async (
+    state: VisualizationWidgetStatePayload,
+  ): Promise<{ ok: true } | { ok: false; error: string }> => {
+    if (!entryId) return { ok: false, error: 'The frame has no entry id' };
+    try {
+      const record = await piClient.setVisualizationState({ sessionId, entryId, refIndex, state });
+      useVisualizationStateStore.getState().applyPush(record);
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  }, [entryId, refIndex, sessionId]);
 
   const visualization = useVisualizationDocument({
     sessionId,
@@ -208,6 +289,14 @@ export function VisualizationFrame({
     lazy: true,
     initialHeight: rememberedVisualizationHeight(partId) ?? DEFAULT_HEIGHT,
     onHeight: handleHeight,
+    widgetRecord: entryId ? widgetRecord : null,
+    widgetLoaded: entryId ? stateEntry.loaded : true,
+    onWidgetStateWrite: readOnly ? undefined : writeWidgetState,
+    onFollowUp: readOnly ? undefined : followUp.request,
+    tweakPreview,
+    onTweakRegister: handleTweakRegister,
+    onTweakUpdate: handleTweakUpdate,
+    onTweakDispose: handleTweakDispose,
     frameRef,
     containerRef,
   });
@@ -217,6 +306,15 @@ export function VisualizationFrame({
   useVisualizationWideMode(containerRef, wideCanvas);
 
   const title = fileTitle(visualization.response?.title ?? requestedTitle, path) || t('chat.visualize.untitled');
+  const applyTweak = React.useCallback(() => {
+    const diffs = computeTweakDiff(tweakGroups, tweakEdits);
+    if (diffs.length === 0) return;
+    const formatted = formatTweakDiffPrompt(title, tweakEntry?.activeVariant ?? null, diffs);
+    const context: JsonValue = JSON.parse(JSON.stringify(formatted.context));
+    const displayText = t('chat.visualize.tweak.appliedSummary', { count: diffs.length, title });
+    void followUp.request({ prompt: formatted.prompt, title: formatted.title, context, displayText })
+      .then((sent) => { if (!sent) toast.error(t('chat.visualize.tweak.applyRejected')); });
+  }, [followUp.request, t, title, tweakEntry?.activeVariant, tweakEdits, tweakGroups]);
   const ready = visualization.phase === 'ready';
   const provided = React.useMemo(() => (
     ready && visualization.response && visualization.shell && visualization.srcDoc
@@ -279,6 +377,18 @@ export function VisualizationFrame({
           onOpenFullscreen={() => setFullscreen(true)}
           onDownload={() => { void handleDownload(); }}
           downloading={downloading}
+          tweak={(
+            <TweakPanel
+              groups={tweakGroups}
+              edits={tweakEdits}
+              comparingOriginal={comparingOriginal}
+              readOnly={readOnly}
+              onChange={handleTweakChange}
+              onToggleCompare={setComparingOriginal}
+              onReset={handleTweakReset}
+              onApply={applyTweak}
+            />
+          )}
         />
       ) : (
         <div className="flex h-7 items-center">
@@ -340,6 +450,16 @@ export function VisualizationFrame({
           frameSelections
         />
       )}
+      <FollowUpConfirmDialog
+        open={followUp.draft !== null}
+        title={followUp.draft?.title ?? ''}
+        prompt={followUp.draft?.prompt ?? ''}
+        contextBytes={followUp.draft?.contextBytes ?? 0}
+        sending={followUp.sending}
+        onPromptChange={followUp.editPrompt}
+        onConfirm={() => { void followUp.confirm().then((sent) => { if (!sent) toast.error(t('chat.visualize.followUp.failed')); }); }}
+        onCancel={followUp.cancel}
+      />
       <Dialog open={fullscreen} onOpenChange={setFullscreen}>
         <DialogContent className="max-w-[min(72rem,100%)] gap-0 overflow-hidden bg-background p-0">
           <DialogTitle className="truncate px-5 py-4 pe-12">{title}</DialogTitle>
@@ -353,6 +473,9 @@ export function VisualizationFrame({
               refIndex={refIndex}
               path={path}
               title={title}
+              widgetRecord={widgetRecord}
+              widgetLoaded={stateEntry.loaded}
+              tweakPreview={tweakPreview}
             />
           ) : null}
         </DialogContent>

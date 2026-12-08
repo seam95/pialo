@@ -14,6 +14,10 @@ import {
   visualizationPointerMessage,
   visualizationRevealMessage,
   visualizationThemeMessage,
+  visualizationTweakPreviewMessage,
+  visualizationTweakResendMessage,
+  visualizationWidgetStateMessage,
+  visualizationWidgetStateResultMessage,
 } from './visualizationBridge';
 import { buildVisualizationCsp } from './visualizationCsp';
 import { buildStandaloneExportDocument, buildVisualizationDocument } from './visualizationDocument';
@@ -208,6 +212,7 @@ const createHarness = (options: HarnessOptions) => {
   const parent = new Window({ url: 'http://parent/' });
   Object.defineProperty(win, 'parent', { configurable: true, get: () => parent });
   Object.defineProperty(win, 'MessagePort', { configurable: true, value: globalThis.MessagePort });
+  Object.defineProperty(win, 'TextEncoder', { configurable: true, value: globalThis.TextEncoder });
   installNativeAccessors(win, options.trusted, options.instanceIsTrusted === true);
   if (options.instanceIsTrusted === true) {
     const trusted = options.trusted;
@@ -219,9 +224,10 @@ const createHarness = (options: HarnessOptions) => {
     }
     Object.defineProperty(win, 'Event', { configurable: true, value: InstanceTrustedEvent });
   }
-  if (options.userActivation) {
-    Object.defineProperty(win.navigator, 'userActivation', { configurable: true, value: { isActive: true } });
-  }
+  Object.defineProperty(win.Navigator.prototype, 'userActivation', {
+    configurable: true,
+    get: () => ({ isActive: options.userActivation }),
+  });
   const script = win.document.createElement('script');
   script.setAttribute('data-pialo-bootstrap', '');
   win.document.head.append(script);
@@ -438,10 +444,14 @@ describe('visualization handshake', () => {
     const port = await pending;
     await frameWindow.happyDOM.waitUntilComplete();
 
-    expect(port).toBeInstanceOf(MessagePort);
-    const transferredPort = transferred.find((message) => typeOf(message) === 'pialo-visualization-port') ?? null;
-    expect(messageSchema.safeParse(transferredPort).data?.nonce).toBe(NONCE);
-    port.close();
+    try {
+      expect(port).toBeInstanceOf(MessagePort);
+      const transferredPort = transferred.find((message) => typeOf(message) === 'pialo-visualization-port') ?? null;
+      expect(messageSchema.safeParse(transferredPort).data?.nonce).toBe(NONCE);
+      port.close();
+    } finally {
+      Reflect.deleteProperty(globalThis, 'window');
+    }
   });
 });
 
@@ -456,6 +466,11 @@ describe('visualization port messages', () => {
     expect(visualizationRevealMessage(anchor)).toEqual({ type: 'pialo:viz:reveal', anchor });
     expect(visualizationPointerMessage(true)).toEqual({ type: 'pialo:viz:pointer', over: true });
     expect(visualizationClearSelectionMessage()).toEqual({ type: 'pialo:viz:clear-selection' });
+    expect(visualizationTweakPreviewMessage({ 'group-1:0': 4 })).toEqual({
+      type: 'pialo:viz:tweak-preview',
+      preview: { 'group-1:0': 4 },
+    });
+    expect(visualizationTweakResendMessage()).toEqual({ type: 'pialo:viz:tweak-resend' });
   });
 
   test('a connected port forwards parsed messages to its handlers', async () => {
@@ -522,5 +537,260 @@ describe('visualization port messages', () => {
     expect(readVisualizationPortMessage({ type: 'pialo:viz:selection', text: 'x'.repeat(20_001), rect })).toBeNull();
     expect(readVisualizationPortMessage({ type: 'unknown' })).toBeNull();
     expect(readVisualizationPortMessage(null)).toBeNull();
+  });
+});
+
+interface SandboxPialo {
+  widgetState: { modelContent: unknown; privateContent: unknown };
+  setWidgetState: (next: unknown) => Promise<boolean>;
+  sendFollowUpMessage: (request: unknown) => Promise<boolean>;
+  tweak: {
+    register: (payload: unknown) => void;
+    update: (payload: unknown) => void;
+    dispose: (groupId: string) => void;
+    subscribe: (listener: (preview: Record<string, unknown>) => void) => () => void;
+  };
+}
+
+// SAFETY: the bootstrap installs `pialo` on the sandbox window before its body runs; the harness reads it back.
+const pialoOf = (win: Window): SandboxPialo => (win as Window & { pialo: SandboxPialo }).pialo;
+
+const openStateHarness = (userActivation = false) => {
+  const harness = createHarness({ trusted: true, userActivation });
+  harness.run();
+  const { channel, messages } = channelWithMessages();
+  acceptPort(harness, channel);
+  return { harness, channel, messages };
+};
+
+const followUpMessageOf = (messages: unknown[]): { requestId: string; prompt: unknown; title?: unknown; context?: unknown } | null => {
+  for (const message of messages) {
+    const parsed = z.object({
+      type: z.string(),
+      requestId: z.string().optional(),
+      prompt: z.unknown().optional(),
+      title: z.unknown().optional(),
+      context: z.unknown().optional(),
+    }).safeParse(message);
+    if (parsed.success && parsed.data.type === 'pialo:viz:follow-up' && parsed.data.requestId) {
+      return {
+        requestId: parsed.data.requestId,
+        prompt: parsed.data.prompt,
+        title: parsed.data.title,
+        context: parsed.data.context,
+      };
+    }
+  }
+  return null;
+};
+
+const writeMessageOf = (messages: unknown[]): { requestId: string; state: unknown } | null => {
+  for (const message of messages) {
+    const parsed = z.object({ type: z.string(), requestId: z.string().optional(), state: z.unknown().optional() }).safeParse(message);
+    if (parsed.success && parsed.data.type === 'pialo:viz:widget-state-write' && parsed.data.requestId) {
+      return { requestId: parsed.data.requestId, state: parsed.data.state };
+    }
+  }
+  return null;
+};
+
+describe('visualization widget state', () => {
+  test('a follow-up with oversized reference data is refused before the host sees it', () => {
+    expect(readVisualizationPortMessage({
+      type: 'pialo:viz:follow-up',
+      requestId: 'f1',
+      prompt: 'Why?',
+      context: { blob: 'x'.repeat(20 * 1024) },
+    })).toBeNull();
+  });
+
+  test('the page cannot replace or mutate the host API it was given', () => {
+    const { harness } = openStateHarness();
+    const api = pialoOf(harness.win);
+    expect(Object.isFrozen(api)).toBe(true);
+    expect(Object.isFrozen(api.tweak)).toBe(true);
+    expect(Reflect.defineProperty(harness.win, 'pialo', { value: {} })).toBe(false);
+    expect(Reflect.set(api, 'setWidgetState', () => {})).toBe(false);
+    expect(Reflect.set(api.tweak, 'register', () => {})).toBe(false);
+  });
+
+  test('the host names the widget state and answers a write with its persistence result', async () => {
+    expect(visualizationWidgetStateMessage(null)).toEqual({
+      type: 'pialo:viz:widget-state',
+      state: { modelContent: null, privateContent: null },
+    });
+    expect(visualizationWidgetStateResultMessage('w1', true)).toEqual({
+      type: 'pialo:viz:widget-state-result',
+      requestId: 'w1',
+      ok: true,
+    });
+
+    Object.assign(globalThis, { MessageEvent });
+    const channel = new MessageChannel();
+    const replies: unknown[] = [];
+    channel.port2.addEventListener('message', (event) => { replies.push(event.data); });
+    channel.port2.start();
+    const writes: string[] = [];
+    const disconnect = connectVisualizationPort(channel.port1, {
+      onSize: () => {},
+      onOpenLink: () => {},
+      onSelection: () => {},
+      onSelectionEscape: () => {},
+      onMarkClick: () => {},
+      onScroll: () => {},
+      onWidgetStateWrite: async (_requestId, state) => {
+        writes.push(JSON.stringify(state));
+        return { ok: false, error: 'read-only' };
+      },
+    });
+    channel.port2.postMessage({
+      type: 'pialo:viz:widget-state-write',
+      requestId: 'w1',
+      state: { modelContent: { filter: 'errors' }, privateContent: null },
+    });
+    await flushPorts();
+
+    expect(writes).toEqual([JSON.stringify({ modelContent: { filter: 'errors' }, privateContent: null })]);
+    expect(replies).toEqual([{
+      type: 'pialo:viz:widget-state-result',
+      requestId: 'w1',
+      ok: false,
+      error: 'read-only',
+    }]);
+    disconnect();
+    channel.port2.close();
+  });
+
+  test('the bootstrap accepts a legal write, announces globals and asks the host to persist', async () => {
+    const { harness, messages } = openStateHarness();
+    await flushPorts();
+    let globals = 0;
+    harness.win.addEventListener('pialo:set_globals', () => { globals += 1; });
+    const pending = pialoOf(harness.win).setWidgetState({ modelContent: { filter: 'errors' }, privateContent: null });
+    await flushPorts();
+
+    expect(pialoOf(harness.win).widgetState).toEqual({ modelContent: { filter: 'errors' }, privateContent: null });
+    expect(globals).toBe(1);
+    expect(writeMessageOf(messages)).toMatchObject({ state: { modelContent: { filter: 'errors' }, privateContent: null } });
+
+    expect(pending).toBeInstanceOf(Promise);
+    const write = writeMessageOf(messages);
+    expect(write).not.toBeNull();
+  });
+
+  test('the page cannot bypass the gesture check by redefining userActivation', async () => {
+    const harness = createHarness({ trusted: true, userActivation: false });
+    harness.run();
+    Object.defineProperty(harness.win.Navigator.prototype, 'userActivation', {
+      configurable: true,
+      get: () => ({ isActive: true }),
+    });
+    await expect(pialoOf(harness.win).sendFollowUpMessage({ prompt: 'Why?' })).rejects.toThrow('user gesture');
+  });
+
+  test('a widget state write over the byte cap is refused before the host sees it', () => {
+    expect(readVisualizationPortMessage({
+      type: 'pialo:viz:widget-state-write',
+      requestId: 'w1',
+      state: { modelContent: 'x'.repeat(20 * 1024), privateContent: null },
+    })).toBeNull();
+  });
+
+  test('the widget state byte cap counts UTF-8 bytes instead of percent-encoded characters', async () => {
+    const { harness } = openStateHarness();
+    await flushPorts();
+    const api = pialoOf(harness.win);
+    let rejected = false;
+    const pending = api.setWidgetState({ modelContent: '中'.repeat(3800), privateContent: null }).catch(() => { rejected = true; });
+    await flushPorts();
+    expect(rejected).toBe(false);
+    expect(api.widgetState.modelContent).toBe('中'.repeat(3800));
+    void pending;
+  });
+
+  test('the widget state byte cap rejects text that only exceeds it in UTF-8', async () => {
+    const { harness } = openStateHarness();
+    await flushPorts();
+    await expect(pialoOf(harness.win).setWidgetState({ modelContent: '中'.repeat(5462), privateContent: null })).rejects.toThrow();
+  });
+
+  test('the bootstrap keeps its JSON check when the page replaces JSON.stringify', async () => {
+    const { harness } = openStateHarness();
+    await flushPorts();
+    harness.win.JSON.stringify = () => '{}';
+    await expect(pialoOf(harness.win).setWidgetState({ modelContent: 'x'.repeat(20 * 1024), privateContent: null })).rejects.toThrow();
+  });
+
+  test('the bootstrap rejects values JSON cannot carry and keeps the current state', async () => {
+    const { harness } = openStateHarness();
+    await flushPorts();
+    const api = pialoOf(harness.win);
+    const initial = api.widgetState;
+
+    await expect(api.setWidgetState([1, 2])).rejects.toBeInstanceOf(TypeError);
+    await expect(api.setWidgetState({ modelContent: { value: Number.NaN }, privateContent: null })).rejects.toThrow();
+    await expect(api.setWidgetState({ modelContent: { value: Number.POSITIVE_INFINITY }, privateContent: null })).rejects.toThrow();
+    await expect(api.setWidgetState({ modelContent: undefined, privateContent: null })).rejects.toThrow();
+    await expect(api.setWidgetState({ modelContent: { image: { type: 'image', data: 'AAAA' } }, privateContent: null })).rejects.toThrow();
+    await expect(api.setWidgetState({ modelContent: 'x'.repeat(20 * 1024), privateContent: null })).rejects.toThrow();
+    expect(api.widgetState).toEqual(initial);
+  });
+
+  test('the bootstrap refuses a follow-up without a user gesture', async () => {
+    const { harness, messages } = openStateHarness(false);
+    await flushPorts();
+    await expect(pialoOf(harness.win).sendFollowUpMessage({ prompt: 'Show only errors' }))
+      .rejects.toThrow('user gesture');
+    expect(followUpMessageOf(messages)).toBeNull();
+  });
+
+  test('a user gesture sends the follow-up with its title and reference data', async () => {
+    const { harness, messages } = openStateHarness(true);
+    await flushPorts();
+    const pending = pialoOf(harness.win).sendFollowUpMessage({
+      prompt: 'Show only errors',
+      title: 'Filters',
+      context: { filter: '<errors>' },
+    });
+    await flushPorts();
+
+    expect(followUpMessageOf(messages)).toMatchObject({
+      prompt: 'Show only errors',
+      title: 'Filters',
+      context: { filter: '<errors>' },
+    });
+    expect(pending).toBeInstanceOf(Promise);
+  });
+
+  test('the bootstrap forwards tweak registrations, updates and dispose', async () => {
+    const { harness, messages } = openStateHarness(true);
+    await flushPorts();
+    const registration = {
+      targets: [{
+        groupId: 'group-1',
+        title: 'Pricing card',
+        visible: true,
+        controls: [{ id: 'group-1:0', kind: 'range', label: 'Radius', value: 8, min: 0, max: 24 }],
+      }],
+      activeVariant: null,
+    };
+    pialoOf(harness.win).tweak.register(registration);
+    pialoOf(harness.win).tweak.update(registration);
+    pialoOf(harness.win).tweak.dispose('group-1');
+    await flushPorts();
+
+    const tweakMessages = messages.flatMap((message) => {
+      const parsed = z.object({
+        type: z.string(),
+        payload: z.unknown().optional(),
+        groupId: z.string().optional(),
+      }).safeParse(message);
+      return parsed.success ? [parsed.data] : [];
+    }).filter((message) => message.type.startsWith('pialo:viz:tweak-'));
+    expect(tweakMessages).toEqual([
+      { type: 'pialo:viz:tweak-register', payload: registration },
+      { type: 'pialo:viz:tweak-update', payload: registration },
+      { type: 'pialo:viz:tweak-dispose', groupId: 'group-1' },
+    ]);
   });
 });

@@ -218,6 +218,58 @@ describe("Pi WebSocket client", () => {
     }
   })
 
+  test("forwards a visualization state push to its subscribers", async () => {
+    const socket = createSocket()
+    const pushes: Array<{ channel: string; data: unknown }> = []
+    const client = new PiWsClient({
+      clientKey: "test-client",
+      webSocket: () => asRelaySocket(socket),
+      onPush: (push) => {
+        pushes.push(push)
+      },
+    })
+    try {
+      await open(client, socket)
+      socket.onmessage?.({
+        data: JSON.stringify({
+          channel: "visualize.stateChanged",
+          data: {
+            sessionId: "ses-1",
+            entryId: "entry-1",
+            refIndex: 0,
+            state: { modelContent: { filter: "errors" }, privateContent: null },
+            revision: 3,
+            updatedAt: 1000,
+          },
+        }),
+      })
+      expect(pushes.map((entry) => entry.channel)).toEqual(["server.welcome", "visualize.stateChanged"])
+    } finally {
+      client.close()
+    }
+  })
+
+  test("drops a malformed visualization state push", async () => {
+    const socket = createSocket()
+    const pushes: Array<{ channel: string; data: unknown }> = []
+    const client = new PiWsClient({
+      clientKey: "test-client",
+      webSocket: () => asRelaySocket(socket),
+      onPush: (push) => {
+        pushes.push(push)
+      },
+    })
+    try {
+      await open(client, socket)
+      socket.onmessage?.({
+        data: JSON.stringify({ channel: "visualize.stateChanged", data: { sessionId: "ses-1" } }),
+      })
+      expect(pushes.map((entry) => entry.channel)).toEqual(["server.welcome"])
+    } finally {
+      client.close()
+    }
+  })
+
   test("forwards validated host catalog and resource pushes", async () => {
     const socket = createSocket()
     const pushes: Array<{ channel: string; data: unknown }> = []

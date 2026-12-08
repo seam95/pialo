@@ -1,5 +1,11 @@
 import * as React from 'react';
-import type { VisualizationResolveResponse } from '@pialo/contracts';
+import type {
+  TweakRegistrationMessage,
+  TweakValue,
+  VisualizationResolveResponse,
+  VisualizationStateRecord,
+  VisualizationWidgetStatePayload,
+} from '@pialo/contracts';
 
 import type { ChatQuoteAnchor } from '@/lib/chatQuoteAnchor';
 import { openExternalUrl } from '@/lib/url';
@@ -25,7 +31,11 @@ import {
   visualizationPointerMessage,
   visualizationRevealMessage,
   visualizationThemeMessage,
+  visualizationTweakPreviewMessage,
+  visualizationTweakResendMessage,
+  visualizationWidgetStateMessage,
   type VisualizationBridgeHandlers,
+  type VisualizationFollowUpInput,
   type VisualizationSelection,
 } from '@/components/chat/visualization/visualizationBridge';
 import {
@@ -62,6 +72,16 @@ export interface VisualizationDocumentOptions {
   initialHeight?: number;
   onHeight?: (height: number) => void;
   provided?: ProvidedVisualizationDocument | null;
+  widgetRecord?: VisualizationStateRecord | null;
+  widgetLoaded?: boolean;
+  onWidgetStateWrite?: (
+    state: VisualizationWidgetStatePayload,
+  ) => Promise<{ ok: true } | { ok: false; error: string }>;
+  onFollowUp?: (request: VisualizationFollowUpInput) => Promise<boolean>;
+  tweakPreview?: Readonly<Record<string, TweakValue>>;
+  onTweakRegister?: (registration: TweakRegistrationMessage) => void;
+  onTweakUpdate?: (registration: TweakRegistrationMessage) => void;
+  onTweakDispose?: (groupId: string) => void;
   frameRef: React.RefObject<HTMLIFrameElement | null>;
   containerRef: React.RefObject<HTMLDivElement | null>;
 }
@@ -100,8 +120,10 @@ export interface VisualizationDocumentHandle {
 const VISUALIZATION_MIN_HEIGHT = 120;
 const VISUALIZATION_DEFAULT_HEIGHT = 320;
 const HANDSHAKE_TIMEOUT_MS = 8_000;
+const WIDGET_STATE_READY_TIMEOUT_MS = 300;
 const LAZY_MARGIN_PX = 600;
 const NO_RECT = { top: 0, left: 0, width: 0, height: 0 };
+const EMPTY_TWEAK_PREVIEW: Record<string, TweakValue> = {};
 
 const clampHeight = (height: number): number => (
   Math.min(VISUALIZATION_MAX_HEIGHT, Math.max(VISUALIZATION_MIN_HEIGHT, Math.round(height)))
@@ -124,6 +146,14 @@ export function useVisualizationDocument({
   initialHeight = VISUALIZATION_DEFAULT_HEIGHT,
   onHeight,
   provided = null,
+  widgetRecord = null,
+  widgetLoaded = true,
+  onWidgetStateWrite,
+  onFollowUp,
+  tweakPreview = EMPTY_TWEAK_PREVIEW,
+  onTweakRegister,
+  onTweakUpdate,
+  onTweakDispose,
   frameRef,
   containerRef,
 }: VisualizationDocumentOptions): VisualizationDocumentHandle {
@@ -151,6 +181,14 @@ export function useVisualizationDocument({
   const marksRef = React.useRef<readonly PageQuoteMark[]>([]);
   const pendingRevealRef = React.useRef<ChatQuoteAnchor | null>(null);
   const pointerRef = React.useRef(false);
+  const widgetRef = React.useRef<VisualizationStateRecord | null>(widgetRecord);
+  widgetRef.current = widgetRecord;
+  const widgetLoadedRef = React.useRef(widgetLoaded);
+  widgetLoadedRef.current = widgetLoaded;
+  const widgetWaitersRef = React.useRef(new Set<() => void>());
+  const widgetSyncReadyRef = React.useRef(false);
+  const tweakPreviewRef = React.useRef(tweakPreview);
+  tweakPreviewRef.current = tweakPreview;
   const quoteApi = useChatQuoteHighlightApi();
   const resolveKey = `${sessionId}:${messageId}:${entryId ?? ''}:${refIndex}:${path}:${attempt}`;
 
@@ -249,6 +287,7 @@ export function useVisualizationDocument({
     const controller = new AbortController();
     let disposed = false;
     let detach: (() => void) | null = null;
+    let activePort: MessagePort | null = null;
 
     const postMarks = (port: MessagePort): void => {
       if (marksRef.current.length > 0) port.postMessage(visualizationMarksMessage(marksRef.current));
@@ -299,14 +338,40 @@ export function useVisualizationDocument({
       },
       onScroll: (direction) => dispatchFrameScroll(frame, direction),
     };
+    if (onWidgetStateWrite !== undefined) handlers.onWidgetStateWrite = (_requestId, state) => onWidgetStateWrite(state);
+    if (onFollowUp !== undefined) handlers.onFollowUp = onFollowUp;
+    if (onTweakRegister !== undefined) {
+      handlers.onTweakRegister = (registration) => {
+        onTweakRegister(registration);
+        if (Object.keys(tweakPreviewRef.current).length > 0) {
+          activePort?.postMessage(visualizationTweakPreviewMessage(tweakPreviewRef.current));
+        }
+      };
+    }
+    if (onTweakUpdate !== undefined) {
+      handlers.onTweakUpdate = (registration) => {
+        onTweakUpdate(registration);
+        if (Object.keys(tweakPreviewRef.current).length > 0) {
+          activePort?.postMessage(visualizationTweakPreviewMessage(tweakPreviewRef.current));
+        }
+      };
+    }
+    if (onTweakDispose !== undefined) handlers.onTweakDispose = onTweakDispose;
 
     const connect = async (): Promise<void> => {
       const cached = portRef.current;
       if (cached && cached.frame === frame && cached.srcDoc === srcDoc) {
         detach = attachVisualizationPort(cached.port, handlers);
         setHandshakeFailed(false);
+        activePort = cached.port;
         setConnected(true);
+        widgetSyncReadyRef.current = true;
         cached.port.postMessage(visualizationThemeMessage(themeRef.current));
+        cached.port.postMessage(visualizationWidgetStateMessage(widgetRef.current?.state ?? null));
+        if (Object.keys(tweakPreviewRef.current).length > 0) {
+          cached.port.postMessage(visualizationTweakPreviewMessage(tweakPreviewRef.current));
+        }
+        cached.port.postMessage(visualizationTweakResendMessage());
         postMarks(cached.port);
         postPending(cached.port);
         postPointerState(cached.port);
@@ -332,6 +397,7 @@ export function useVisualizationDocument({
         return;
       }
       const port = outcome.value;
+      activePort = port;
       portRef.current = { frame, srcDoc, port };
       detach = attachVisualizationPort(port, handlers);
       setConnected(true);
@@ -339,6 +405,24 @@ export function useVisualizationDocument({
       postMarks(port);
       postPending(port);
       postPointerState(port);
+      widgetSyncReadyRef.current = false;
+      const waitForState = widgetLoadedRef.current
+        ? Promise.resolve()
+        : new Promise<void>((resolve) => {
+          widgetWaitersRef.current.add(resolve);
+        });
+      void withAbortDeadline(waitForState, undefined, {
+        timeoutMs: WIDGET_STATE_READY_TIMEOUT_MS,
+        signal: controller.signal,
+      }).then(() => {
+        if (disposed || portRef.current?.port !== port) return;
+        widgetSyncReadyRef.current = true;
+        port.postMessage(visualizationWidgetStateMessage(widgetRef.current?.state ?? null));
+        if (Object.keys(tweakPreviewRef.current).length > 0) {
+          port.postMessage(visualizationTweakPreviewMessage(tweakPreviewRef.current));
+        }
+        port.postMessage(visualizationTweakResendMessage());
+      });
     };
     void connect();
 
@@ -352,13 +436,28 @@ export function useVisualizationDocument({
         portRef.current = null;
       }
     };
-  }, [contained, documentState, enabled, frameKey, frameRef, nonce, onHeight, partId, quoteApi, quoteBridge]);
+  }, [contained, documentState, enabled, frameKey, frameRef, nonce, onFollowUp, onHeight, onTweakDispose, onTweakRegister, onTweakUpdate, onWidgetStateWrite, partId, quoteApi, quoteBridge]);
 
   React.useEffect(() => {
     const cached = portRef.current;
     if (!cached) return;
     cached.port.postMessage(visualizationThemeMessage(theme));
   }, [theme]);
+
+  React.useEffect(() => {
+    if (!widgetLoaded) return;
+    for (const resolve of widgetWaitersRef.current) resolve();
+    widgetWaitersRef.current.clear();
+  }, [widgetLoaded]);
+
+  React.useEffect(() => {
+    if (!widgetSyncReadyRef.current) return;
+    portRef.current?.port.postMessage(visualizationWidgetStateMessage(widgetRecord?.state ?? null));
+  }, [widgetRecord, sessionId, entryId, refIndex]);
+
+  React.useEffect(() => {
+    portRef.current?.port.postMessage(visualizationTweakPreviewMessage(tweakPreview));
+  }, [tweakPreview]);
 
   React.useEffect(() => {
     if (!quoteBridge) return;

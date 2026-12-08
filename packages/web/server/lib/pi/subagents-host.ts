@@ -611,6 +611,8 @@ export function createSubagentsRuntime(dependencies: SubagentsDependencies): Sub
       const entryIdRemap = writeSubagentFork(manager, fork);
       await dependencies.visualizations?.cloneSnapshotsForFork(fork.parentSessionId, childSessionId, entryIdRemap)
         .catch((error: Error) => console.warn(`[pi] could not clone the visualizations of ${childSessionId}`, error));
+      await dependencies.visualizations?.cloneStatesForFork(fork.parentSessionId, childSessionId, entryIdRemap)
+        .catch((error: Error) => console.warn(`[pi] could not clone the widget state of ${childSessionId}`, error));
     }
     const description = input.description || input.task.slice(0, 80);
     manager.appendSessionInfo(description);

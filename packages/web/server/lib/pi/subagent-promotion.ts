@@ -187,6 +187,8 @@ export async function promoteSubagentExecution(
       if (createdCopyRemap !== null) {
         await dependencies.visualizations?.cloneSnapshotsForFork(childSessionId, targetId, createdCopyRemap)
           .catch((error: Error) => console.warn(`[pi] could not clone the visualizations of ${targetId}`, error));
+        await dependencies.visualizations?.cloneStatesForFork(childSessionId, targetId, createdCopyRemap)
+          .catch((error: Error) => console.warn(`[pi] could not clone the widget state of ${targetId}`, error));
       }
     } catch (error) {
       if (createdCopyFile) fs.rmSync(createdCopyFile, { force: true });

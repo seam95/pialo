@@ -58,7 +58,9 @@ import { normalizeDirectory, sameProjectStorageDirectory } from './project-direc
 import { createProjectTrustRuntime } from './project-trust.js';
 import { createResourcesRoutes, createSessionResourcesPublisher } from './resources-routes.js';
 import { createSessionTreeRuntime } from './session-tree.js';
-import { createVisualizationStore, type VisualizationStore } from '../visualize/store.js';
+import { createVisualizationStateStore, type VisualizationStateStore } from '../visualize/state-store.js';
+import { createVisualizationWsRoutes } from '../visualize/ws-routes.js';
+import { createVisualizationStore, type VisualizationLifecyclePort, type VisualizationStore } from '../visualize/store.js';
 import { createSubagentImageFallback } from './subagent-image-fallback.js';
 import { ALIAS_DIRS, admittedSkills, BUILT_IN_SKILLS_DIRECTORY, createSkillCarryoverExtension, createSkillCatalogExtension, filterAdmittedSkills, resolveBuiltInSkillDirs } from './skills-governance.js';
 import { plainTextTheme } from './plain-text-theme.js';
@@ -128,15 +130,7 @@ export interface PiHostOptions {
   extraExtensionFactories?: (sessionId: string, directory: string) => InlineExtension[];
   isTodosToolEnabled?: () => Promise<boolean>;
   isBackgroundCommandsToolEnabled?: () => Promise<boolean>;
-  worktree?: {
-    isToolEnabled?: () => Promise<boolean>;
-    bootstrapStore?: BootstrapStore;
-    readProjectSetup?: (projectID: string | undefined) => Promise<import('../projects/contracts.js').WorktreeSetupInput>;
-    isCheckoutBusy?: (directory: string, excludeSessionIds: readonly string[]) => boolean | Promise<boolean>;
-    readTeardownCommand?: (projectID: string, projectPath: string) => Promise<string | undefined>;
-    projectRoots?: () => readonly string[] | Promise<readonly string[]>;
-    createWorktree?: (directory: string, input: import('../git/service-contracts.js').WorktreeCreateInput) => Promise<import('../git/service-contracts.js').WorktreeCreateResult>;
-  };
+  worktree?: { isToolEnabled?: () => Promise<boolean>; bootstrapStore?: BootstrapStore; readProjectSetup?: (projectID: string | undefined) => Promise<import('../projects/contracts.js').WorktreeSetupInput>; isCheckoutBusy?: (directory: string, excludeSessionIds: readonly string[]) => boolean | Promise<boolean>; readTeardownCommand?: (projectID: string, projectPath: string) => Promise<string | undefined>; projectRoots?: () => readonly string[] | Promise<readonly string[]>; createWorktree?: (directory: string, input: import('../git/service-contracts.js').WorktreeCreateInput) => Promise<import('../git/service-contracts.js').WorktreeCreateResult> };
   getSubsessionNewTaskPrompt?: () => Promise<SubsessionNewTaskPrompt>;
   fetchImpl?: typeof fetch;
   log?: { warn: (message: string, error?: Error) => void };
@@ -144,6 +138,7 @@ export interface PiHostOptions {
 export interface PiHost {
   images: ImageStore;
   visualizations: VisualizationStore;
+  visualizationStates: VisualizationStateStore;
   attachWebSocket: (server: HttpServer) => void;
   shutdown: () => Promise<void>;
   sessionManager: PiSessionManager;
@@ -288,6 +283,13 @@ export function createPiHost(options: PiHostOptions): PiHost {
   let providerAuth: ProviderAuth | null = null;
   let shutdownTask: Promise<void> | undefined;
 
+  const visualizationStates = createVisualizationStateStore({ dataDir: options.dataDir, publish: (record) => ws?.pushChannel(WS_CHANNELS.visualizeStateChanged, record), canWriteSession: async (sessionId) => (await disk.directoryOf(sessionId)) !== null });
+  const visualizeRoutes = createVisualizationWsRoutes({ stateStore: () => visualizationStates });
+  const visualizationForks: VisualizationLifecyclePort = {
+    captureTurnSnapshots: visualizations.captureTurnSnapshots, cloneSnapshotsForFork: visualizations.cloneSnapshotsForFork, cloneStatesForFork: visualizationStates.cloneStatesForFork,
+    removeSession: (sessionId) => Promise.all([visualizations.removeSession(sessionId), visualizationStates.removeSession(sessionId)]).then(() => undefined),
+  };
+
   const stateStore = createSessionStateStore({
     dataDir: options.dataDir,
     publish: (record) => {
@@ -374,7 +376,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
     images,
     catalog,
     isPackageEnabled,
-    visualizations,
+    visualizations: visualizationForks,
     sessionEntry: (sessionId) => sessionManager?.sessionEntry(sessionId),
     directoryOf: (sessionId, directory) => sessionManager.directoryOf(sessionId, directory),
     createSession: (input) => sessionManager.create(input),
@@ -442,6 +444,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
   });
   const todos = createTodosHost({ lifecycle, sessionDisk: disk, publish: (channel: WsChannel, data: WsPushData) => ws?.pushChannel(channel, data), isToolEnabled: options.isTodosToolEnabled });
   let worktreeHost: WorktreeHost | null = null;
+  const throwWorktreeHostNotReady = (): never => { throw new PiHostError('INTERNAL_ERROR', 'The worktree host is not ready'); };
   const extensions = createExtensionsHost({
     toolResponses,
     additionalFactories: (sessionId, directory) => [
@@ -459,6 +462,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
           directory,
           skillDir: path.join(resolveBuiltInSkillDirs()[0] ?? BUILT_IN_SKILLS_DIRECTORY, 'visualize'),
           store: visualizations,
+          stateStore: visualizationStates,
           isEnabled: isAgentVisualizeEnabled,
           networkPolicy: () => getVisualizeNetworkPolicy(),
         }),
@@ -485,15 +489,10 @@ export function createPiHost(options: PiHostOptions): PiHost {
   });
 
   const settleSubsessions = (sessionId: string) => {
-    void subsessions.onSessionSettled(sessionId).catch((error: Error) => {
-      console.warn(`[pi] subsession settlement failed for ${sessionId}`, error);
-    });
+    void subsessions.onSessionSettled(sessionId).catch((error: Error) => console.warn(`[pi] subsession settlement failed for ${sessionId}`, error));
   };
-
-  const hasBackgroundWork = (sessionId: string) => (
-    subagents.list(sessionId).some((subagent) => subagent.status === 'running' || subagent.status === 'queued')
-    || background.snapshot(sessionId).some((command) => command.status === 'running')
-  );
+  const hasBackgroundWork = (sessionId: string) => subagents.list(sessionId).some((subagent) => subagent.status === 'running' || subagent.status === 'queued')
+    || background.snapshot(sessionId).some((command) => command.status === 'running');
 
   const sessionManager: PiSessionManager = createPiSessionManager({
     lifecycle,
@@ -502,7 +501,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
     stateStore,
     generation,
     extensions,
-    visualizations,
+    visualizations: visualizationForks,
     toolResponses,
     webUiRuntime,
     titles,
@@ -656,7 +655,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
       return result.directory;
     },
     publishCreated: (summary) => ws?.pushCreated(summary),
-    visualizations,
+    visualizations: visualizationForks,
   });
   const relatedDirectories = (directory: string): string[] => {
     const normalized = normalizeDirectory(directory);
@@ -722,6 +721,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
   const ecosystem: EcosystemWiring = createEcosystemWiring({
     sessionManager,
     webUiRuntime,
+    visualizeRoutes,
     mcpRoutes: createMcpRoutes({
       config: mcpConfig,
       host: mcpHost,
@@ -840,8 +840,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
       }
       case 'session.move': {
         const input = parseParams(schemas.sessionMove, request.params);
-        if (worktreeHost === null) throw new PiHostError('INTERNAL_ERROR', 'The worktree host is not ready');
-        return wireResult(await worktreeHost.moveSession(input));
+        return wireResult(await (worktreeHost ?? throwWorktreeHostNotReady()).moveSession(input));
       }
       case 'session.updateMetadata': {
         const input = parseParams(schemas.sessionUpdateMetadata, request.params);
@@ -987,6 +986,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
     images,
     visualizations,
     isCheckoutBusy: (directory, excludeSessionIds) => checkoutHasBusySession(lifecycle.sessions.values(), directory, excludeSessionIds, hasBackgroundWork),
+    visualizationStates,
     attachWebSocket,
     shutdown: (timeoutMs = SHUTDOWN_CASCADE_TIMEOUT_MS) => shutdownTask ??= stopHost(timeoutMs),
     sessionManager,

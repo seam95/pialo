@@ -47,6 +47,7 @@ import { createSessionTodoService, type SessionTodoService } from './todos/store
 import { createSubagentImageFallback } from './subagent-image-fallback.js';
 import { createToolResponseRegistry } from './tool-responses.js';
 import { createWebUiRuntime } from './web-ui-context.js';
+import { createVisualizationStateStore } from '../visualize/state-store.js';
 import { createVisualizationStore } from '../visualize/store.js';
 import type { PiRuntimeGeneration } from './runtime-generation.js';
 import { deferred } from '../shared/deferred.js';
@@ -198,11 +199,13 @@ function harness(
     },
   } : host;
   const visualizations = createVisualizationStore({ dataDir, readMessageByEntryId: disk.readMessageByEntryId });
+  const visualizationStates = createVisualizationStateStore({ dataDir, publish: () => {}, canWriteSession: () => true });
+  const visualizationForks = { ...visualizations, cloneStatesForFork: visualizationStates.cloneStatesForFork };
   const managerDependencies: Parameters<typeof createPiSessionManager>[0] = {
     lifecycle,
     disk,
     images,
-    visualizations,
+    visualizations: visualizationForks,
     stateStore,
     generation: {
       getGeneration: async () => effectiveGeneration,

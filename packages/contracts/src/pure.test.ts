@@ -167,6 +167,8 @@ describe("wire protocol constants", () => {
     expect(isWsMethodName("session.contextBreakdown")).toBe(true);
     expect(WS_METHODS.sessionMove).toBe("session.move");
     expect(isWsMethodName("session.move")).toBe(true);
+    expect(isWsMethodName("visualize.listStates")).toBe(true);
+    expect(isWsMethodName("visualize.setState")).toBe(true);
     expect(isWsMethodName("render.laterList")).toBe(false);
     expect(isWsMethodName("render.laterAnswer")).toBe(false);
     expect(isWsMethodName("mcp.approveServer")).toBe(false);
@@ -180,6 +182,7 @@ describe("wire protocol constants", () => {
     expect(WS_CHANNELS.hostPiSettingsChanged).toBe("host.piSettingsChanged");
     expect(WS_CHANNELS.sessionTodosChanged).toBe("session.todosChanged");
     expect(WS_CHANNELS.subsessionQueuedNotesChanged).toBe("subsession.queuedNotesChanged");
+    expect(WS_CHANNELS.visualizeStateChanged).toBe("visualize.stateChanged");
     expect(Object.values(WS_CHANNELS)).toEqual([
       "server.welcome",
       "pi.event",
@@ -200,6 +203,7 @@ describe("wire protocol constants", () => {
       "subsession.queuedNotesChanged",
       "session.lineageChanged",
       "session.directoryChanged",
+      "visualize.stateChanged",
     ]);
   });
 

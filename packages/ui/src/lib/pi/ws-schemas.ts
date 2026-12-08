@@ -40,6 +40,7 @@ import type {
 import { WS_CHANNELS, WS_METHODS } from "@pialo/contracts"
 import { catalogRefreshSchema, githubSkillScanSchema, mcpImportRunSchema, mcpScanSchema, mcpTestServerSchema, packagesUpdateCheckResultSchema, promptDocumentSchema, promptSettingsSnapshotSchema, skillDocumentSchema, skillImportRunSchema, skillScanSchema, skillSettingsSnapshotSchema, skillSettingsWithRefreshSchema, skillUpdateFromSourceSchema, skillUpdatesCheckSchema, wirePackagesSchema, wireSkillSchema } from "./ws-schemas-import"
 import { sessionTodosChangedPushSchema, sessionTodosSnapshotSchema } from "./ws-schemas-session-todos"
+import { visualizationStateRecordSchema } from "./ws-schemas-visualize"
 import { sessionContextBreakdownSchema } from "./ws-schemas-session-context-breakdown"
 import { subagentExecutionRefSchema, subagentExecutionResultSchema, subagentSummarySchema } from "./ws-schemas-subagents"
 
@@ -556,6 +557,7 @@ export const wsPushSchema = z.discriminatedUnion("channel", [
   z.object({ ...basePush, channel: z.literal(WS_CHANNELS.sessionTodosChanged), data: sessionTodosChangedPushSchema }),
   z.object({ ...basePush, channel: z.literal(WS_CHANNELS.subsessionProposalsChanged), data: subsessionProposalsSchema }),
   z.object({ ...basePush, channel: z.literal(WS_CHANNELS.subsessionQueuedNotesChanged), data: subsessionQueuedNotesSnapshotSchema }),
+  z.object({ ...basePush, channel: z.literal(WS_CHANNELS.visualizeStateChanged), data: visualizationStateRecordSchema }),
 ])
 
 export type ParsedServerFrame =
@@ -900,6 +902,8 @@ export const METHOD_RESULT_SCHEMAS = {
   [WS_METHODS.subsessionStartProposal]: z.object({ session: sessionSummarySchema }),
   [WS_METHODS.subsessionDismissProposal]: z.object({ dismissed: z.literal(true) }),
   [WS_METHODS.subsessionListQueuedNotes]: subsessionQueuedNotesSnapshotSchema,
+  [WS_METHODS.visualizeListStates]: z.object({ states: z.array(visualizationStateRecordSchema) }),
+  [WS_METHODS.visualizeSetState]: z.object({ state: visualizationStateRecordSchema }),
 } satisfies Record<WsMethodName, z.ZodType>
 
 export function parseMethodResult<Method extends WsMethodName>(

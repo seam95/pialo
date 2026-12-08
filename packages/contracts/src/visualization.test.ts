@@ -4,11 +4,19 @@ import {
   extractVisualizationRefs,
   extractVisualizationRefsFromBlocks,
   parseVisualizationRefBlock,
+  validateTweakRegistration,
+  validateVisualizationStatePayload,
   VISUALIZATION_FENCE_LANGUAGE,
   VISUALIZATION_MAX_TITLE_LENGTH,
+  VISUALIZATION_STATE_MAX_BYTES,
+  VISUALIZATION_TWEAK_MAX_BYTES,
+  VISUALIZATION_TWEAK_MAX_CONTROLS,
+  VISUALIZATION_TWEAK_MAX_OPTIONS,
+  VISUALIZATION_TWEAK_MAX_TARGETS,
   VIZ_ASSETS_VERSION,
   VISUALIZATION_MAX_BYTES,
 } from "./index.js";
+import type { WireJson } from "./index.js";
 
 const ABSOLUTE = "/Users/alice/.config/pialo/visualizations/sessions/sess_1/latency.html";
 
@@ -199,5 +207,181 @@ describe("extractVisualizationRefsFromBlocks", () => {
   test("an empty message has no refs", () => {
     expect(extractVisualizationRefsFromBlocks([])).toEqual([]);
     expect(extractVisualizationRefsFromBlocks(["", "   "])).toEqual([]);
+  });
+});
+
+
+const control = (fields: WireJson): WireJson => ({
+  id: "pricing-card:0",
+  kind: "range",
+  label: "Control",
+  value: 8,
+  ...fields,
+});
+
+const target = (controls: WireJson[], overrides: WireJson = {}): WireJson => ({
+  groupId: "pricing-card",
+  title: "Pricing card",
+  visible: true,
+  ...overrides,
+  controls,
+});
+
+const registration = (...targets: WireJson[]): WireJson => ({ activeVariant: "Compact", targets });
+
+const validRegistration = (): WireJson => registration(target([
+  control({ id: "pricing-card:0", kind: "range", label: "Radius", value: 8, min: 0, max: 24, step: 1, unit: "px", reference: "--card-radius" }),
+  control({ id: "pricing-card:1", kind: "color", label: "Accent", value: "#3b82f6", reference: "--card-accent" }),
+  control({ id: "pricing-card:2", kind: "toggle", label: "Shadow", value: true, reference: "--card-shadow" }),
+  control({ id: "pricing-card:3", kind: "select", label: "Density", value: "cozy", options: ["compact", "cozy"], reference: "--card-density" }),
+]));
+
+describe("validateVisualizationStatePayload", () => {
+  test("accepts a JSON payload within the byte cap", () => {
+    const result = validateVisualizationStatePayload({
+      modelContent: { filter: "errors", range: 7 },
+      privateContent: { scroll: 3, hidden: true },
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data).toEqual({
+      modelContent: { filter: "errors", range: 7 },
+      privateContent: { scroll: 3, hidden: true },
+    });
+  });
+
+  test("accepts explicit null halves", () => {
+    const result = validateVisualizationStatePayload({ modelContent: null, privateContent: null });
+    expect(result.ok).toBe(true);
+  });
+
+  test("rejects a payload above 16 KiB of UTF-8", () => {
+    expect(VISUALIZATION_STATE_MAX_BYTES).toBe(16 * 1024);
+    const oversized = validateVisualizationStatePayload({
+      modelContent: "x".repeat(VISUALIZATION_STATE_MAX_BYTES),
+      privateContent: null,
+    });
+    expect(oversized.ok).toBe(false);
+  });
+
+  test("rejects values JSON cannot carry", () => {
+    // SAFETY: the fixtures carry values a JSON boundary cannot produce; the validator must still reject them.
+    const rejected: WireJson[] = [
+      { modelContent: { value: Number.NaN }, privateContent: null },
+      { modelContent: { value: Number.POSITIVE_INFINITY }, privateContent: null },
+      { modelContent: { value: undefined }, privateContent: null },
+      { modelContent: { value: () => 1 }, privateContent: null },
+      { modelContent: { value: Symbol("x") }, privateContent: null },
+      { modelContent: { nested: [{ value: Number.NEGATIVE_INFINITY }] }, privateContent: null },
+    ] as WireJson[];
+    for (const input of rejected) {
+      expect(validateVisualizationStatePayload(input).ok).toBe(false);
+    }
+  });
+
+  test("rejects image attachments", () => {
+    const result = validateVisualizationStatePayload({
+      modelContent: { preview: { type: "image", data: "AAAA", mimeType: "image/png" } },
+      privateContent: null,
+    });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors.join(" ")).toContain("image");
+  });
+
+  test("requires both halves of the payload", () => {
+    expect(validateVisualizationStatePayload({ modelContent: null }).ok).toBe(false);
+    expect(validateVisualizationStatePayload({ privateContent: null }).ok).toBe(false);
+    // SAFETY: one fixture keeps an explicit undefined half, which a JSON payload can still carry at runtime.
+    const undefinedHalf = [{ modelContent: { value: undefined }, privateContent: null }] as WireJson[];
+    if (undefinedHalf[0]) expect(validateVisualizationStatePayload(undefinedHalf[0]).ok).toBe(false);
+    expect(validateVisualizationStatePayload(null).ok).toBe(false);
+  });
+});
+
+describe("validateTweakRegistration", () => {
+  test("accepts a registration and keeps its values", () => {
+    const result = validateTweakRegistration(validRegistration());
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data.activeVariant).toBe("Compact");
+    expect(result.data.targets[0]?.controls.map((item) => [item.kind, item.value, item.reference])).toEqual([
+      ["range", 8, "--card-radius"],
+      ["color", "#3b82f6", "--card-accent"],
+      ["toggle", true, "--card-shadow"],
+      ["select", "cozy", "--card-density"],
+    ]);
+  });
+
+  test("rejects more than 12 controls in one container", () => {
+    const controls = Array.from({ length: 13 }, (_, index) => control({ id: `pricing-card:${index}`, kind: "toggle", label: `Toggle ${index}`, value: true }));
+    expect(VISUALIZATION_TWEAK_MAX_CONTROLS).toBe(12);
+    expect(validateTweakRegistration(registration(target(controls))).ok).toBe(false);
+  });
+
+  test("rejects repeated container ids", () => {
+    expect(validateTweakRegistration(registration(target([]), target([]))).ok).toBe(false);
+  });
+
+  test("rejects more than 12 select options", () => {
+    const options = Array.from({ length: 13 }, (_, index) => `option-${index}`);
+    const select = control({ kind: "select", label: "Density", value: "cozy", options });
+    expect(VISUALIZATION_TWEAK_MAX_OPTIONS).toBe(12);
+    expect(validateTweakRegistration(registration(target([select]))).ok).toBe(false);
+  });
+
+  test("accepts exactly 64 containers", () => {
+    const at = Array.from({ length: 64 }, (_, index) => target(
+      [control({ id: `group-${index}:0`, kind: "toggle", label: "On", value: true })],
+      { groupId: `group-${index}`, title: `Group ${index}` },
+    ));
+    expect(VISUALIZATION_TWEAK_MAX_TARGETS).toBe(64);
+    expect(validateTweakRegistration(registration(...at)).ok).toBe(true);
+  });
+
+  test("rejects more than 64 containers and a payload above 16 KiB", () => {
+    const repeated = Array.from({ length: 65 }, (_, index) => target(
+      [control({ id: `group-${index}:0`, kind: "toggle", label: "On", value: true })],
+      { groupId: `group-${index}`, title: `Group ${index}` },
+    ));
+    expect(VISUALIZATION_TWEAK_MAX_TARGETS).toBe(64);
+    expect(validateTweakRegistration(registration(...repeated)).ok).toBe(false);
+
+    const heavy = registration(target([control({ label: "L".repeat(VISUALIZATION_TWEAK_MAX_BYTES) })]));
+    expect(validateTweakRegistration(heavy).ok).toBe(false);
+  });
+
+  test("rejects an unsafe reference token", () => {
+    for (const reference of ["has space", "<script>", "a/b", "a\"b", "x".repeat(65)]) {
+      const color = control({ kind: "color", label: "Accent", value: "#3b82f6", reference });
+      expect(validateTweakRegistration(registration(target([color]))).ok).toBe(false);
+    }
+  });
+
+  test("rejects an invalid color", () => {
+    for (const value of ["red", "#12", "#12345", "rgb(0,0,0)", "#GGGGGG"]) {
+      const color = control({ kind: "color", label: "Accent", value });
+      expect(validateTweakRegistration(registration(target([color]))).ok).toBe(false);
+    }
+    for (const value of ["#abc", "#A1B2C3", "#a1b2c3d4"]) {
+      const color = control({ kind: "color", label: "Accent", value });
+      expect(validateTweakRegistration(registration(target([color]))).ok).toBe(true);
+    }
+  });
+
+  test("rejects a value that does not match its control kind", () => {
+    const mismatched = [
+      control({ kind: "range", label: "Radius", value: "8" }),
+      control({ kind: "toggle", label: "Shadow", value: 1 }),
+      control({ kind: "select", label: "Density", value: "wide", options: ["compact", "cozy"] }),
+    ];
+    for (const item of mismatched) {
+      expect(validateTweakRegistration(registration(target([item]))).ok).toBe(false);
+    }
+  });
+
+  test("rejects a missing or oversized title", () => {
+    expect(validateTweakRegistration(registration(target([], { title: "" }))).ok).toBe(false);
+    expect(validateTweakRegistration(registration(target([], { title: "T".repeat(121) }))).ok).toBe(false);
   });
 });

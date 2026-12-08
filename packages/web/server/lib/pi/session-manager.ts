@@ -50,7 +50,7 @@ import type { DisposeDirectoryOptions, PiSessionEntry, SessionLifecycle } from '
 import { publishSessionModel, resolveSessionModel } from './session-model.js';
 import { scheduleDeferredReload } from './session-lifecycle.js';
 import { appendSessionLineage, hasAnySessionLineageHistory, lineageOfManager } from './session-lineage.js';
-import { writeSubsessionForkSnapshot, type SessionForkSnapshot } from './session-fork-snapshot.js';
+import { cloneForkVisualizations, writeSubsessionForkSnapshot, type SessionForkSnapshot } from './session-fork-snapshot.js';
 import type { VisualizationLifecyclePort } from '../visualize/store.js';
 import { isDanglingInteractiveToolCall } from './session-repair.js';
 import { applyQueueUpdate, createSessionQueue, queueStateOf, type SessionQueue } from './session-queue.js';
@@ -437,7 +437,8 @@ export function createPiSessionManager(
     if (input.delegation) appendDelegationConfig(sessionManager, input.delegation);
     if (input.forkSnapshot) {
       const { parentSessionId } = input.forkSnapshot;
-      await dependencies.visualizations.cloneSnapshotsForFork(parentSessionId, sessionId, writeSubsessionForkSnapshot(sessionManager, input.forkSnapshot)).catch(warnVisualizationFailure(sessionId));
+      const entryIdRemap = writeSubsessionForkSnapshot(sessionManager, input.forkSnapshot);
+      await cloneForkVisualizations(dependencies.visualizations, parentSessionId, sessionId, entryIdRemap);
     }
     if (input.lineage) appendSessionLineage(sessionManager, input.lineage);
     lifecycle.markPreparing(sessionId);

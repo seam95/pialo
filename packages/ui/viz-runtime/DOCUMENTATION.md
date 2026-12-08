@@ -6,8 +6,9 @@
 
 - `shell-runtime.ts`：`[data-tooltip]` 工具提示、`.nav[role="tablist"]` 标签页、`.viz-carousel` 变体轮播、`[data-lucide]` 图标替换、浮层越界修正。
 - `shell.css`：iframe 的基础排版、滚动条、工具提示、标签、轮播、mockup 与 `.tr-*` 组件样式。
-- `standalone-host-bridge.ts`：独立导出（单文件 HTML）里代替宿主存在的最小桥；在 iframe 中什么都不做。
+- `standalone-host-bridge.ts`：独立导出（单文件 HTML）里代替宿主存在的最小桥：标记 `data-pialo-standalone`、外链新窗口打开，并提供 `window.pialo.widgetState` / `setWidgetState`（只更新内存并派发 `pialo:set_globals`）；在 iframe 中什么都不做。
 - `theme.ts`：从宿主 CSS 变量读取图表调色板与动画偏好，并在 `pialo:set_globals` 或 `#pialo-viz-theme` 变化时通知订阅者。
+- `tweak.ts`：`@pialo/viz/tweak` 源码。`Tweak` 把一个 mockup 容器的滑块、取色器、开关与下拉框注册给宿主面板，接收 `tweak-preview` 并把值写回普通对象；通过 `MutationObserver` 上报 `.viz-carousel` 变体的可见性。
 - `widgets/`：`@pialo/viz/widgets/*` 的源码。`flame-chart-model.ts` 负责火焰图的样本合并与耗时统计，`flame-chart.ts` 注册 `<viz-flame-chart>`；`waterfall-model.ts` 负责请求瀑布的时间标尺、阶段分段与关键路径，`waterfall.ts` 注册 `<viz-waterfall>`；`stack-trace.ts` 注册 `<viz-stack-trace>` 并拥有堆栈折叠、源码上下文与精简复制；`calendar.ts` 注册 `<viz-calendar>` 并拥有日/周/月布局、重叠分列、全天事件与键盘导航；`widgets/theme.ts` 是微件共用的主题读取器。
 - `charts/`：`@pialo/viz/charts` 的源码。`element.ts` 拥有 `<viz-chart>` 与 `mountChart`，`specToOption.ts` 把已校验的 `SingleChartConfig` 转成 ECharts option，`themeAdapter.ts` 把 CSS 变量解析成具体颜色，`echartsRegistry.ts` 按需注册图表与组件，`echartsView.ts` 管理实例生命周期，`index.ts` 是构建入口并注册元素。
 - 构建入口、CSP、`data:` `importmap`、`MessagePort` 握手与文档装配属于 `packages/ui/src/components/chat/visualization/` 和 `packages/ui/src/lib/pi/visualize-assets.ts`；本目录只提供被装配进 `srcdoc` 的字节。
@@ -16,6 +17,7 @@
 
 - **不引入 React、不访问网络、不依赖宿主存储。** 代码在 `sandbox="allow-scripts allow-forms"` 且不带 `allow-same-origin` 的文档里执行，网络被 CSP 锁成 `connect-src blob: data:`。
 - **不用定时器和动画帧。** 仓库的 `pialo/no-timers` 覆盖 `packages/**`；选中、延迟与节流都不在这里做，事件处理和 `MutationObserver` 足够。
+- **独立导出的状态只活在内存里。** 没有宿主可持久化，`setWidgetState` 校验输入后更新内存并 resolve `true`，刷新页面即丢失；它不抛异步错误，也不会尝试访问不存在的端口。
 - **`standalone-host-bridge.ts` 必须保持为无 `import`/`export` 的经典脚本。** 构建产物会被直接放进独立导出文档的 `<script>`（不是 `type="module"`），出现任何模块语法都会让导出的文件语法错误。
 - **`shell.css` 的组件规则全部在 `@layer pialo`；`@layer base` 只放 `:root` 回退变量。** 装配时主题样式先于壳样式进入同一个 `pialo` 层，回退必须留在更低的层，否则会覆盖注入的主题；独立导出没有注入主题，只靠这里的回退。
 - **轮播升级幂等。** 已带 `data-viz-carousel-ready` 的节点不再插入工具栏；切换变体只切 `hidden`，从不摘除节点，表单状态在变体之间存活。
@@ -40,6 +42,10 @@
 - **调用栈默认折叠连续的框架帧。** 连续 `vendor: true` 帧合成一个可展开分组并显示数量；单个框架帧保持可见。应用帧点击后展开该帧的 `context.lines` 并高亮 `context.errorLine`；`causes` 以“Caused by”链展示，精简堆栈排除框架帧。
 - **日历按周一起始的本地日期布局。** 日视图 1 天、周视图 7 天、月视图覆盖完整自然周（最多 42 天）；重叠的定时事件按贪心分列，同一列内不重叠；全天事件只进入顶部全天栏，不再出现在定时区。
 - **日历键盘导航只移动焦点日期。** 左右方向键移动 1 天，上下方向键移动 7 天，每次移动派发 `viz-state-change`，携带 `date`、`view` 与当前选中事件；视图切换与事件选择同样派发该事件。日期移动重建 DOM 后焦点回到日历元素本身，连续按键仍然生效。
+- **`Tweak` 的通信只走宿主桥。** 构造时读取 `window.pialo.tweak`；没有桥（独立导出、测试或未装宿主）时 `supported` 为 `false`，所有链式调用直接返回 `this`，不校验也不抛错。
+- **`Tweak` 的上限在沙箱侧先拦一次。** 单容器 12 个控件、单 select 12 个选项、单页 64 个容器、单次注册 16 KiB；超限抛 `RangeError`，初始值类型或范围不符抛 `TypeError`。宿主随后用 `validateTweakRegistration` 再校验一遍。
+- **预览先写目标再回调。** 收到 `tweak-preview` 时只更新预览里出现的控件，缺失的控件保持页面当前值；只有整份预览为空（对比原版、重置）才把所有控件恢复为初始值。确实变化时才调用一次 `onChange`；`onChange` 抛出的异常由引导脚本的 try/catch 吞掉，预览与后续注册不会因页面回调失败而中断。`addControl` 在“先收到预览、后添加控件”的路径中把 `applyPreview` 放进同一个 try，回调抛错时连同刚加入的控件一起回滚。非法预览值被忽略，不会把目标写成宿主没确认的类型。
+- **变体可见性由 DOM 观察得出。** 容器最近的 `[data-variant]` 带 `hidden` 即不可见，`.viz-carousel` 里当前没有 `hidden` 的变体就是 `activeVariant`；`MutationObserver` 只观察 `hidden` 属性，切换变体时发 `tweak-update`。
 - **壳内文案是英文硬编码。** iframe 不加载宿主 i18n，chart 错误标题、微件按钮、搜索占位与 tooltip 文案都随资产发布；这与一期 `shell-runtime.ts` 的 “Previous variant” 等标签一致。宿主界面文案仍走 `visualize.i18n.ts`。
 - **主题变量缺失时有兜底色。** 独立导出单文件、测试或不完整主题下，图表与火焰图使用一小组固定兜底色，避免透明系列或黑块；宿主变量存在时始终以变量为准。
 - **微件不新增共享打包模块。** 每个 `@pialo/viz/*` 资产必须单独成文件，两个入口共享一个模块会生成 `chunk-*.js`，而 `data:` `importmap` 无法解析它；主题读取器因此按 bundle 族各存一份。
@@ -82,6 +88,14 @@ ECharts 的 Canvas 渲染器不解析 CSS 变量，SVG 渲染器也不把 `var(-
 
 `GET /api/viz-assets/:version/:asset` 只接受单个文件名，文件名里不允许 `/`，否则路由无法在拼接前证明路径没有越出资产根目录。`@pialo/viz/widgets/flame-chart` 仍然以裸模块名暴露给片段，`visualize-assets.ts` 把 `/` 换成 `-` 得到 `widgets-flame-chart.js`；Vite 入口使用同名，路由白名单与构建产物保持一致。
 
+### Why `tweak.ts` keeps its own contract constants
+
+`vite.viz-assets.config.ts` 把 `@pialo/contracts` 指向 `contracts/src/vizCharts.ts`，只为图表入口准备；从 `tweak.ts` 导入 contracts 会把图表校验器整份打进 tweak 资产。控件上限与色值规则因此在这份单文件里再写一次，宿主用 `validateTweakRegistration` 做权威校验，两边的数值保持一致。
+
+### Why the carousel visibility is observed instead of notified by the carousel
+
+轮播只切换 `[data-variant]` 的 `hidden` 属性，不派发事件。`Tweak` 直接观察 `hidden`，既不要求模型改轮播实现，也不会在变体被脚本手动隐藏时漏报；观察范围是整个文档根，因为容器可能在任意层级。
+
 ### Why the theme reader exists once per asset family
 
 Vite/Rollup 会把两个入口共同导入的模块抽成共享 chunk，而每个 `@pialo/viz/*` 资产都必须是零相对导入的单文件。把主题监听器分别放进 `theme.ts`（图表）和 `widgets/theme.ts`（微件）让两个入口都不产生 chunk。**这两份文件只包含 `watchVizTheme`，必须逐份同步修改**；`viz-runtime/theme.test.ts` 断言两者的导出符号集合相同，任何一侧新增或删除导出都会失败。三期新增 `@pialo/viz/tweak` 时，必须同时更新 `check-viz.mjs` 的 `SUPPORTED_VIZ_MODULES`、`vite.viz-assets.config.ts` 的入口和 `SKILL.md` 的模块清单。
@@ -101,3 +115,11 @@ Vite/Rollup 会把两个入口共同导入的模块抽成共享 chunk，而每�
 ### Why the dev server builds the assets on demand
 
 开发时没有主 `vite build` 产出 `dist/viz-assets`，而模型片段的展示依赖真实产物（尤其是 `tailwind-browser.js` 与打包后的 `shell-runtime.js`）。`vite.config.ts` 的中间件在第一次请求 `/api/viz-assets/` 时按同一份 `vite.viz-assets.config.ts` 构建并缓存结果，改动壳源码后重启 dev server 即可，不需要记得单独跑一次构建。
+
+### Why the bundle keeps `preserveEntrySignatures: 'strict'`
+
+`@pialo/viz/tweak` 是独立入口，页面按名字导入 `Tweak`。Vite 的库模式默认允许把没有被其他入口引用的导出裁剪掉，`tweak.js` 会变成一个空 chunk，页面导入后拿到 `undefined`。`strict` 保留入口的导出签名，代价是稍大的 chunk，换取页面拿到的模块与源码一致。
+
+### Why `addColorPicker` accepts eight-digit colors but the panel drops alpha
+
+页面可以写 `#RRGGBBAA`（CSS 支持），沙箱只校验它是合法色值并原样保存；宿主 `<input type="color">` 只支持六位十六进制，面板显示时归一化到 `#RRGGBB`。丢弃 alpha 发生在展示层，页面状态与模型看到的 diff 仍保留原值，避免一次预览就改写页面颜色。

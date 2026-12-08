@@ -29,7 +29,7 @@ import type {
   WireModel,
   WsPush,
 } from "@pialo/contracts"
-import { WS_METHODS, type WsParams } from "@pialo/contracts"
+import { WS_METHODS, type VisualizationStateRecord, type WsParams } from "@pialo/contracts"
 
 import { runtimeFs } from "@/lib/runtime-fs"
 import type { DirectoryAvailability, PiHealthProbe, PiSessionStatusSnapshot } from "./client-types"
@@ -62,6 +62,7 @@ import type {
 import { projectSessionSummary } from "./projection"
 import { SessionSummaryCache } from "./session-summary-cache"
 import { createSessionTodosClient } from "./client-session-todos"
+import { createVisualizationClient, type VisualizationStateWriteInput } from "./client-visualize"
 import { PiWsClient, type PiConnectionStatus } from "./ws-client"
 
 export type { PiConnectionStatus } from "./ws-client"
@@ -171,6 +172,7 @@ export class PiClient {
   private statusListeners = new Set<(status: PiConnectionStatus) => void>()
   private readonly compat = createPiClientCompat(this)
   private readonly sessionTodos = createSessionTodosClient(this)
+  private readonly visualizations = createVisualizationClient(this)
 
   connect(): PiWsClient {
     if (this.client) return this.client
@@ -197,6 +199,12 @@ export class PiClient {
   subscribeSessionTodosChanged(listener: (payload: SessionTodosChangedPush) => void): () => void { return this.sessionTodos.subscribeSessionTodosChanged(listener) }
 
   subscribeSessionDeleted(listener: (sessionId: string) => void): () => void { return this.sessionTodos.subscribeSessionDeleted(listener) }
+
+  listVisualizationStates(sessionId: string): Promise<VisualizationStateRecord[]> { return this.visualizations.listVisualizationStates(sessionId) }
+
+  setVisualizationState(input: VisualizationStateWriteInput): Promise<VisualizationStateRecord> { return this.visualizations.setVisualizationState(input) }
+
+  subscribeVisualizeStateChanged(listener: (record: VisualizationStateRecord) => void): () => void { return this.visualizations.subscribeVisualizeStateChanged(listener) }
 
   subscribePushes(listener: (push: WsPush) => void): () => void {
     this.pushListeners.add(listener)

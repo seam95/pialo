@@ -1,0 +1,23 @@
+export const SIZE_MESSAGE = 'pialo:viz:size';
+export const OPEN_LINK_MESSAGE = 'pialo:viz:open-link';
+export const SELECTION_MESSAGE = 'pialo:viz:selection';
+export const SELECTION_ESCAPE_MESSAGE = 'pialo:viz:selection-escape';
+export const MARK_CLICK_MESSAGE = 'pialo:viz:mark-click';
+export const SCROLL_MESSAGE = 'pialo:viz:scroll';
+export const THEME_MESSAGE = 'pialo:viz:theme';
+export const MARKS_MESSAGE = 'pialo:viz:marks';
+export const REVEAL_MESSAGE = 'pialo:viz:reveal';
+export const CLEAR_SELECTION_MESSAGE = 'pialo:viz:clear-selection';
+export const POINTER_MESSAGE = 'pialo:viz:pointer';
+export const WIDGET_STATE_MESSAGE = 'pialo:viz:widget-state';
+export const WIDGET_STATE_WRITE_MESSAGE = 'pialo:viz:widget-state-write';
+export const WIDGET_STATE_RESULT_MESSAGE = 'pialo:viz:widget-state-result';
+export const FOLLOW_UP_MESSAGE = 'pialo:viz:follow-up';
+export const FOLLOW_UP_RESULT_MESSAGE = 'pialo:viz:follow-up-result';
+export const TWEAK_REGISTER_MESSAGE = 'pialo:viz:tweak-register';
+export const TWEAK_UPDATE_MESSAGE = 'pialo:viz:tweak-update';
+export const TWEAK_DISPOSE_MESSAGE = 'pialo:viz:tweak-dispose';
+export const TWEAK_PREVIEW_MESSAGE = 'pialo:viz:tweak-preview';
+export const TWEAK_RESEND_MESSAGE = 'pialo:viz:tweak-resend';
+
+export const LAYER_ORDER = '@layer theme,base,pialo,components,utilities;';

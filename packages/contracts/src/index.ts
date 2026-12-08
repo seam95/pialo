@@ -323,18 +323,36 @@ export {
 
 export type {
   ExtractedVisualizationRef,
+  TweakControlDefinition,
+  TweakControlKind,
+  TweakDiffEntry,
+  TweakRegistrationMessage,
+  TweakRegistrationValidation,
+  TweakTargetSnapshot,
+  TweakValue,
   VisualizationMode,
   VisualizationRef,
   VisualizationResolveResponse,
+  VisualizationStateRecord,
+  VisualizationStateValidation,
+  VisualizationWidgetStatePayload,
 } from "./visualization.js";
 export {
   VISUALIZATION_FENCE_LANGUAGE,
+  VISUALIZATION_FOLLOW_UP_MAX_CONTEXT_BYTES,
   VISUALIZATION_MAX_BYTES,
   VISUALIZATION_MAX_TITLE_LENGTH,
+  VISUALIZATION_STATE_MAX_BYTES,
+  VISUALIZATION_TWEAK_MAX_BYTES,
+  VISUALIZATION_TWEAK_MAX_CONTROLS,
+  VISUALIZATION_TWEAK_MAX_OPTIONS,
+  VISUALIZATION_TWEAK_MAX_TARGETS,
   VIZ_ASSETS_VERSION,
   extractVisualizationRefs,
   extractVisualizationRefsFromBlocks,
   parseVisualizationRefBlock,
+  validateTweakRegistration,
+  validateVisualizationStatePayload,
 } from "./visualization.js";
 
 export type {

@@ -80,6 +80,7 @@ import type {
   WireModel,
 } from "./piProtocol.js";
 import type { SessionTodosChangedPush, SessionTodoScope, SessionTodosSnapshot } from "./sessionTodos.js";
+import type { VisualizationStateRecord, VisualizationWidgetStatePayload } from "./visualization.js";
 import type { SessionContextBreakdown, SessionContextBreakdownScope } from "./sessionContextBreakdown.js";
 
 export const PROTOCOL_VERSION = 1;
@@ -212,6 +213,8 @@ export const WS_METHODS = {
   hostDefaultModelSet: "host.defaultModelSet",
   hostPiSettingsGet: "host.piSettingsGet",
   hostPiSettingsSet: "host.piSettingsSet",
+  visualizeListStates: "visualize.listStates",
+  visualizeSetState: "visualize.setState",
 } as const;
 
 export const WS_CHANNELS = {
@@ -234,6 +237,7 @@ export const WS_CHANNELS = {
   subsessionQueuedNotesChanged: "subsession.queuedNotesChanged",
   sessionLineageChanged: "session.lineageChanged",
   sessionDirectoryChanged: "session.directoryChanged",
+  visualizeStateChanged: "visualize.stateChanged",
 } as const;
 
 type SameUnion<A extends B, B extends C, C = A> = A;
@@ -656,6 +660,19 @@ export interface WsMethodMap {
     params: HostPiSettingsUpdate;
     result: HostPiSettings;
   };
+  "visualize.listStates": {
+    params: { sessionId: string };
+    result: { states: VisualizationStateRecord[] };
+  };
+  "visualize.setState": {
+    params: {
+      sessionId: string;
+      entryId: string;
+      refIndex: number;
+      state: VisualizationWidgetStatePayload;
+    };
+    result: { state: VisualizationStateRecord };
+  };
 }
 
 export type WsMethodName = SameUnion<
@@ -725,6 +742,7 @@ export type WsPushData =
   | HostDefaultModelSetting
   | HostPiSettings
   | CatalogChangedPush
+  | VisualizationStateRecord
   | null;
 
 export interface WsPush {

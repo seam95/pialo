@@ -507,6 +507,38 @@ describe('message port bridge', () => {
     });
     expect(heightOf(host)).toBe('500px');
   });
+
+  test('a widget state write reaches the store with the returned revision', async () => {
+    await renderFrame();
+    const iframe = iframeOf(host);
+    if (!iframe) throw new Error('Missing iframe');
+    const frameWindow = await acceptReady(iframe);
+    const port = frameWindow.port;
+    if (!port) throw new Error('Missing iframe port');
+    const record = {
+      sessionId: 'session',
+      entryId: 'entry-1',
+      refIndex: 0,
+      state: { modelContent: { filter: 'errors' }, privateContent: null },
+      revision: 2,
+      updatedAt: 1,
+    };
+    const { piClient } = await import('@/lib/pi/client');
+    const { useVisualizationStateStore } = await import('@/stores/useVisualizationStateStore');
+    useVisualizationStateStore.getState().observe('session');
+    const write = spyOn(piClient, 'setVisualizationState').mockResolvedValue(record);
+    const replies: unknown[] = [];
+    port.addEventListener('message', (event) => { replies.push(event.data); });
+    await act(async () => {
+      port.postMessage({ type: 'pialo:viz:widget-state-write', requestId: 'w1', state: record.state });
+      await new Promise<void>((resolve) => { setImmediate(resolve); });
+    });
+
+    expect(useVisualizationStateStore.getState().recordOf('session', 'entry-1', 0)?.revision).toBe(2);
+    expect(JSON.stringify(replies)).toContain('"type":"pialo:viz:widget-state-result","requestId":"w1","ok":true');
+    write.mockRestore();
+  });
+
 });
 
 
