@@ -84,6 +84,8 @@ import { readSessionTranscript } from './session-projection.js';
 import { createSessionLifecycle } from './session-lifecycle.js';
 import type { SessionArchiveReader } from './session-summary-state.js';
 import { createPiSessionManager, type PiSessionManager } from './session-manager.js';
+import { SessionManager } from '@earendil-works/pi-coding-agent';
+import { discoverSessions } from './session-scan.js';
 import {
   createSessionTitleController,
   normalizeTitleInput,
@@ -342,11 +344,11 @@ export function createPiHost(options: PiHostOptions): PiHost {
     status,
   );
   const mcpHost = createMcpHost({
+    toolCallDialog: (sessionId) => sessionManager?.sessionEntry(sessionId)?.webUi.toolCallDialog,
     config: mcpConfig,
     agentDir: getAgentDir(),
     isProjectTrusted: (directory) => trust.isPiResourceTrusted(directory),
     isResourceEnabled: (id, directory) => trust.isResourceEnabled(id, directory),
-    toolCallDialog: (sessionId) => sessionManager?.sessionEntry(sessionId)?.webUi.toolCallDialog,
     publishStatus: publishMcpStatusFor,
     publishLogin: (state, ownerClientKey) => ws?.pushProviderLogin(state, ownerClientKey),
     getGeneration: () => generation.getGeneration(),
@@ -402,12 +404,9 @@ export function createPiHost(options: PiHostOptions): PiHost {
     directoryOf: (sessionId, directory) => sessionManager.directoryOf(sessionId, directory),
     createSession: (input) => sessionManager.create(input),
     attachSession: (sessionId, directory) => sessionManager.ensureAttached(sessionId, directory),
-    isSessionRemoved,
-    isDeletionFrozen: lifecycle.isFrozen,
-    publishCreated: (summary) => ws?.pushCreated(summary),
+    isSessionRemoved, isDeletionFrozen: lifecycle.isFrozen, publishCreated: (summary) => ws?.pushCreated(summary),
     promptSession: (sessionId, text, promptOptions) => sessionManager.prompt(sessionId, text, undefined, undefined, promptOptions),
-    listSessions: async () => (await sessionManager.list({})).sessions,
-    listLiveEntries: () => lifecycle.sessions.values(),
+    listSessions: async () => (await sessionManager.list({})).sessions, listLiveEntries: () => lifecycle.sessions.values(),
     sendHostReport: async (sessionId, content, reportOptions) => {
       const message: Parameters<PiSessionManager['sendHostMessage']>[1] = { customType: 'subsession-report', content, display: false, details: reportOptions.details };
       if (reportOptions.deliverAs !== undefined) message.deliverAs = reportOptions.deliverAs;
@@ -429,8 +428,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
     activeWaitsOf: (sessionId) => sessionWaits.activeWaitCount(sessionId),
     onArchivedSessions: (ids) => sessionWaits.onArchivedSessions(ids),
     readMessages: (input) => sessionManager.readTranscriptPage(transcriptPageInput(input)),
-    searchSessions: createSessionSearchAdapter(options.sessionSearchIndex),
-    isToolSearchEnabled: () => trust.isResourceEnabled(TOOL_SEARCH_PLUGIN_ID),
+    searchSessions: createSessionSearchAdapter(options.sessionSearchIndex), isToolSearchEnabled: () => trust.isResourceEnabled(TOOL_SEARCH_PLUGIN_ID),
     sendToSession: async (sessionId, text, turnOrigin) => { await sessionManager.followUp(sessionId, text, undefined, undefined, turnOrigin); },
     readSessionMetadata,
     findSession: async (sessionId, directory) => ((await sessionManager.list({ directory })).sessions.find((session) => session.sessionId === sessionId) ?? null),
@@ -457,6 +455,10 @@ export function createPiHost(options: PiHostOptions): PiHost {
     leadDataDir: options.dataDir,
     leadMetadataStore: leadMetadataAdapter,
     metadata: operatorChildMetadata,
+    coldManagerOf: async (sessionId) => {
+      const scanned = (await discoverSessions()).find((session) => session.id === sessionId);
+      return scanned === undefined ? null : SessionManager.open(scanned.path);
+    },
     sendCompletion: (sessionId, content, details) => sessionManager.sendHostMessage(sessionId, { customType: 'subagent-completion', content, display: false, details, wakeIfIdle: true }),
   });
   subsessions.start();
@@ -586,8 +588,8 @@ export function createPiHost(options: PiHostOptions): PiHost {
       if (!backgroundOutcome.settled) { throw new PiHostError('SESSION_BUSY', `Background commands did not stop for session ${sessionId}. Retry the deletion.`); }
       await options.onSessionDeleted?.(sessionId, directory);
     },
-    publishEvent: (payload) => ws?.pushEvent(payload), publishState: (record) => ws?.pushState(record),
-    publishCreated: (summary) => ws?.pushCreated(summary), publishDeleted: (payload) => ws?.pushDeleted(payload),
+    publishEvent: (payload) => ws?.pushEvent(payload), publishState: (record) => ws?.pushState(record), publishCreated: (summary) => ws?.pushCreated(summary),
+    publishDeleted: (payload) => ws?.pushDeleted(payload),
     notifyResourcesChanged: (directory) => ws?.pushChannel(WS_CHANNELS.catalogChanged, { scope: 'project', directory }),
     sessionDirectoryChanged: (payload) => ws?.pushChannel(WS_CHANNELS.sessionDirectoryChanged, payload),
     trash: (target) => trash.trash(target),
@@ -965,12 +967,8 @@ export function createPiHost(options: PiHostOptions): PiHost {
     if (!mcpLogins.settled || mcpLogins.failed > 0) {
       log.warn(`MCP sign-in ${mcpLogins.timedOut ? 'timed out' : `failed (${mcpLogins.failed})`} after ${timeoutMs}ms`);
     }
-    if (!subagentsOutcome.settled || subagentsOutcome.failed > 0) {
-      log.warn(`subagent shutdown ${subagentsOutcome.timedOut ? 'timed out' : 'failed'} after ${timeoutMs}ms`);
-    }
-    if (!backgroundOutcome.settled || backgroundOutcome.failed > 0) {
-      log.warn(`background command shutdown left ${backgroundOutcome.failed} process(es) running`);
-    }
+    if (!subagentsOutcome.settled || subagentsOutcome.failed > 0) { log.warn(`subagent shutdown ${subagentsOutcome.timedOut ? 'timed out' : 'failed'} after ${timeoutMs}ms`); }
+    if (!backgroundOutcome.settled || backgroundOutcome.failed > 0) { log.warn(`background command shutdown left ${backgroundOutcome.failed} process(es) running`); }
     await sessionManager.shutdown();
     toolResponses.reset();
     const credentials = await generation.settleCredentialWrites(undefined, timeoutMs);

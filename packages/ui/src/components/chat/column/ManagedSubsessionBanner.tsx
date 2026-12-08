@@ -32,10 +32,10 @@ export const ManagedSubsessionBanner: React.FC<ManagedSubsessionBannerProps> = (
   return (
     <div role="status" className="flex tr-composer-row items-center gap-2 ps-3 pe-1.5 border-b border-edge">
       <Icon name="chat-ai-3" className="size-3.5 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 flex-1 truncate typography-meta text-muted-foreground">
+      <span dir="auto" className="min-w-0 flex-1 truncate typography-meta text-muted-foreground">
         {parentTitle ? t('chat.managedSubsession.parent', { title: parentTitle }) : ''}
       </span>
-      <span className="shrink-0 typography-meta text-muted-foreground">
+      <span dir="auto" className="shrink-0 typography-meta text-muted-foreground">
         {t('chat.managedSubsession.notice')}
       </span>
       <Button

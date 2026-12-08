@@ -1,4 +1,4 @@
-import type { InlineExtension, PackageSource } from '@earendil-works/pi-coding-agent';
+import { SessionManager, type InlineExtension, type PackageSource } from '@earendil-works/pi-coding-agent';
 import type { SessionSummary, SubsessionNewTaskPrompt, TranscriptMessage, WireBackgroundCommand, WireJson, WireSubagentSummary } from '@pialo/contracts';
 
 import type { CatalogResources } from './catalog-resources.js';
@@ -76,6 +76,7 @@ export interface DelegationWiringDependencies {
   } | undefined) | undefined;
   publishMetadataChanged?: ((sessionId: string, directory: string, metadata: Record<string, WireJson>) => void) | undefined;
   metadata?: OperatorChildMetadataPortOption;
+  coldManagerOf?: ((sessionId: string) => Promise<SessionManager | null>) | undefined;
   isLeadSession?: ((sessionId: string) => boolean) | undefined;
   steerSession?: ((sessionId: string, text: string, turnOrigin: 'user' | 'agent') => Promise<void>) | undefined;
   abortSession?: ((sessionId: string) => Promise<void>) | undefined;
@@ -325,6 +326,7 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
     publishLineageChanged: dependencies.publishLineageChanged,
     publishMetadataChanged: dependencies.publishMetadataChanged,
     metadata: dependencies.metadata,
+    coldManagerOf: dependencies.coldManagerOf,
     readSessionMetadata: dependencies.readSessionMetadata,
     isSubsessionWaitsEnabled: dependencies.isSubsessionWaitsEnabled,
     budget: dependencies.sessionWakeBudget,

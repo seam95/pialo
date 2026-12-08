@@ -43,11 +43,12 @@ import {
 import type { SessionSearchOptions, SessionSearchResult } from './subsession-handback.js';
 import { createSessionManagementOps } from './session-management-ops.js';
 import { createSubsessionCaps } from './subsession-caps.js';
-import { createSubsessionTakeOver, type OperatorChildMetadataPortOption } from './subsession-takeover.js';
+import { assembleSubsessionTakeOver, type OperatorChildMetadataPortOption } from './subsession-takeover.js';
 import { createSubsessionDetacher, formatParentDeletedNote, sendParentDeletedNotice, type DetachSubsessionInput, type DetachSubsessionReason } from './subsession-detach.js';
 export { createSubsessionDetacher, formatParentDeletedNote, type DetachSubsessionInput, type DetachSubsessionReason };
 import type { BoundedSettleResult } from './bounded-settle.js';
 import { createManagedStartGate } from './subsession-start-gate.js';
+import { withSessionTreeLock } from './session-deletion-batches.js';
 import { createSessionWakeBudget, type SessionWakeBudget } from './session-wake-budget.js';
 import { createSubsessionWatchdog, type WatchdogChildSnapshot } from './subsession-watchdog.js';
 import { createSubsessionDispatchRuntime, type DispatchOwnership } from './subsession-dispatch.js';
@@ -101,6 +102,7 @@ export interface SubsessionsDependencies {
   parentLineageOf?: ((parentSessionId: string) => SessionLineage | null) | undefined;
   publishMetadataChanged?: ((sessionId: string, directory: string, metadata: Record<string, WireJson>) => void) | undefined;
   metadata?: OperatorChildMetadataPortOption;
+  coldManagerOf?: ((sessionId: string) => Promise<import('@earendil-works/pi-coding-agent').SessionManager | null>) | undefined;
   watchdogActivity?: ((sessionId: string) => {
     streaming: boolean;
     waitingOnUser: boolean;
@@ -410,22 +412,11 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
     },
   });
 
-  const notifyParentDeleted = async (input: {
-    sessionId: string;
-    directory: string;
-    parentTitle: string;
-    parentSessionId: string;
-  }): Promise<void> => {
-    await sendParentDeletedNotice({
-      getSessionEntry: dependencies.getSessionEntry,
-      isArchived: isArchivedSession,
-      sendHostNote: dependencies.sendHostNote,
-    }, {
-      sessionId: input.sessionId,
-      parentSessionId: input.parentSessionId,
-      parentTitle: input.parentTitle,
-    });
-  };
+  const notifyParentDeleted = (input: { sessionId: string; directory: string; parentTitle: string; parentSessionId: string }): Promise<void> => (
+    sendParentDeletedNotice({
+      getSessionEntry: dependencies.getSessionEntry, isArchived: isArchivedSession, sendHostNote: dependencies.sendHostNote,
+    }, { sessionId: input.sessionId, parentSessionId: input.parentSessionId, parentTitle: input.parentTitle })
+  );
 
   const confirmInjectedNotes = async (sessionId: string, settlement: AgentSettlement | null): Promise<void> => {
     const staged = stagedTurnContext.get(sessionId);
@@ -499,15 +490,23 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
     });
   };
 
-  const takeOverSubsession = createSubsessionTakeOver({
-    dispatch,
+  const takeOverSubsession = assembleSubsessionTakeOver({
+    dataDir: dependencies.dataDir, dispatch, coldManagerOf: dependencies.coldManagerOf, metadata: dependencies.metadata, reloadSession: dependencies.reloadSession,
     managerOf: (sessionId) => dependencies.getSessionEntry(sessionId)?.session.sessionManager ?? null,
-    metadata: dependencies.metadata,
     publishMetadataChanged: (sessionId, directory, metadata) => dependencies.publishMetadataChanged?.(sessionId, directory, metadata),
     publishLineageChanged: (payload) => dependencies.publishLineageChanged?.(payload),
+    noteToParent: (parentSessionId, content) => dependencies.sendHostNote?.(parentSessionId, content, { customType: 'subsession-user-takeover', persistWhenIdle: true }),
+    titleOf: (sessionId) => dependencies.getSessionEntry(sessionId)?.session.sessionName?.trim() || sessionId,
+    isLiveAndIdle: (sessionId) => { const entry = dependencies.getSessionEntry(sessionId); return entry !== undefined && !entry.disposed && entry.session.isStreaming === false; },
+    onTakenOver: async (sessionId) => {
+      rosterCache.delete(sessionId); stagedTurnContext.delete(sessionId);
+      const entry = dependencies.getSessionEntry(sessionId);
+      if (entry ? lineageOfManager(entry.session.sessionManager) === null : true) caps.noteManagedEnd(familyRootOf(sessionId), sessionId);
+    },
+    withTreeLock: <T>(sessionId: string, operation: () => Promise<T>) => withSessionTreeLock(dependencies.dataDir, sessionId, operation),
   });
 
-  const contextInjection = async (
+    const contextInjection = async (
     sessionId: string,
     messages: readonly AgentMessage[],
   ): Promise<{ messages: AgentMessage[]; noteIds: string[] }> => {
