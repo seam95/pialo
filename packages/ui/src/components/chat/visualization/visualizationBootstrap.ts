@@ -95,8 +95,12 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   var linkProtocolPattern = /^(?:https?:|mailto:)$/;
   var ElementCtor = window.Element;
   var getAttributeFn = ElementCtor && ElementCtor.prototype.getAttribute;
+  var NodeCtor = window.Node;
   var DocumentCtor = window.Document;
-  var documentBaseUriDescriptor = DocumentCtor ? descriptorOf(DocumentCtor.prototype, 'baseURI') : null;
+  var documentBaseUriDescriptor = NodeCtor ? descriptorOf(NodeCtor.prototype, 'baseURI') : null;
+  if (!documentBaseUriDescriptor || !documentBaseUriDescriptor.get) {
+    documentBaseUriDescriptor = DocumentCtor ? descriptorOf(DocumentCtor.prototype, 'baseURI') : null;
+  }
   var documentBaseUriGet = documentBaseUriDescriptor && documentBaseUriDescriptor.get ? documentBaseUriDescriptor.get : null;
   var urlProtocolDescriptor = URLCtor ? descriptorOf(URLCtor.prototype, 'protocol') : null;
   var urlProtocolGet = urlProtocolDescriptor && urlProtocolDescriptor.get ? urlProtocolDescriptor.get : null;
@@ -110,7 +114,11 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   var TypeErrorCtor = TypeError;
   var RangeErrorCtor = RangeError;
   var encodeFn = TextEncoderCtor && TextEncoderCtor.prototype.encode;
-  var typedArrayByteLengthDescriptor = window.Uint8Array ? descriptorOf(window.Uint8Array.prototype, 'byteLength') : null;
+  var typedArrayPrototype = window.Uint8Array ? objectGetPrototypeOf(window.Uint8Array.prototype) : null;
+  var typedArrayByteLengthDescriptor = typedArrayPrototype ? descriptorOf(typedArrayPrototype, 'byteLength') : null;
+  if (!typedArrayByteLengthDescriptor || !typedArrayByteLengthDescriptor.get) {
+    typedArrayByteLengthDescriptor = window.Uint8Array ? descriptorOf(window.Uint8Array.prototype, 'byteLength') : null;
+  }
   var typedArrayByteLengthGet = typedArrayByteLengthDescriptor && typedArrayByteLengthDescriptor.get ? typedArrayByteLengthDescriptor.get : null;
   var HighlightCtor = window.Highlight;
   var highlightRegistry = window.CSS ? window.CSS.highlights : null;
@@ -632,7 +640,12 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
     if (!link) return;
     var href = getAttributeFn ? callNative(getAttributeFn, link, ['href']) : link.getAttribute('href');
     if (typeof href !== 'string') return;
-    var base = documentBaseUriGet ? callNative(documentBaseUriGet, doc, []) : doc.baseURI;
+    var base;
+    try {
+      base = documentBaseUriGet ? callNative(documentBaseUriGet, doc, []) : doc.baseURI;
+    } catch (error) {
+      try { base = doc.baseURI; } catch (innerError) { base = window.location.href; }
+    }
     var url;
     try { url = new URLCtor(href, base); } catch (error) { return; }
     var protocol = urlProtocolGet ? callNative(urlProtocolGet, url, []) : url.protocol;
