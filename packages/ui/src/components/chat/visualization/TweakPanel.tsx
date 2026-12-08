@@ -136,7 +136,10 @@ export const TweakPanel = ({
   const close = (): void => setOpen(false);
 
   const body = (
-    <div className="flex max-h-[min(60vh,420px)] flex-col gap-4 overflow-y-auto pe-1">
+    <div className={isMobile
+      ? 'flex flex-col gap-4 pe-1'
+      : 'flex max-h-[min(60vh,420px)] flex-col gap-4 overflow-y-auto pe-1'}
+    >
       {visibleGroups.map((group) => (
         <section key={group.groupId} aria-label={group.title} className="flex flex-col gap-2">
           <h3 dir="auto" className="typography-meta font-medium text-foreground">{group.title}</h3>
