@@ -3,6 +3,7 @@ import { Icon } from '@/components/icon/Icon';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
+import { formatDateTime } from '@/lib/timeFormat';
 import { dismissLeadSuggestion } from '@/lib/pi/host-api';
 import { getLeadDigest } from '@/lib/sessionLead';
 import { sendLeadReply } from '@/sync/session-lead';
@@ -70,6 +71,9 @@ export const LeadDigestRow: React.FC<LeadDigestRowProps> = ({ sessionId, directo
           <span className="min-w-0 flex-1 truncate text-start">
             {t('chat.leadDigest.active', { count: digest.now.length })}
           </span>
+          <span className="shrink-0 typography-micro text-muted-foreground">
+            {formatDateTime(digest.updatedAt, { hour: 'numeric', minute: '2-digit' })}
+          </span>
           <Icon name={expanded ? 'arrow-up-s' : 'arrow-down-s'} className="size-4 shrink-0" aria-hidden="true" />
         </Button>
       </div>
@@ -110,12 +114,14 @@ export const LeadDigestRow: React.FC<LeadDigestRowProps> = ({ sessionId, directo
           ))}
           <p className="typography-ui-label font-medium text-foreground">{t('chat.leadDigest.suggestions')}</p>
           {digest.suggestions.map((suggestion, index) => (
-            <div key={suggestion} className="flex items-center gap-2">
-              <span className="min-w-0 flex-1 truncate typography-meta text-muted-foreground">{suggestion}</span>
-              <Button type="button" variant="ghost" size="xs" disabled={dismissed.has(index)} onClick={() => handleDismiss(index, suggestion)}>
-                {t('chat.leadDigest.ignore')}
-              </Button>
-            </div>
+            dismissed.has(index) ? null : (
+              <div key={suggestion} className="flex items-center gap-2">
+                <span dir="auto" className="min-w-0 flex-1 truncate typography-meta text-muted-foreground">{suggestion}</span>
+                <Button type="button" variant="ghost" size="xs" onClick={() => handleDismiss(index, suggestion)}>
+                  {t('chat.leadDigest.ignore')}
+                </Button>
+              </div>
+            )
           ))}
         </div>
       ) : null}
