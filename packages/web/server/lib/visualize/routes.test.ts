@@ -56,7 +56,10 @@ beforeAll(async () => {
 
   store = createVisualizationStore({
     dataDir,
-    readMessageByEntryId: async (_directory, _sessionId, requestedEntryId) => messages.get(requestedEntryId) ?? null,
+    sessions: {
+      readMessageByEntryId: async (_directory, _sessionId, requestedEntryId) => messages.get(requestedEntryId) ?? null,
+      directoryOf: async () => projectDir,
+    },
     isEnabled: () => !disabled.value,
     networkPolicy: () => ({ offlineOnly: false, locked: false, lockReason: null }),
   });

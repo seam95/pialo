@@ -11,6 +11,12 @@ const rejected = [
   '<div>before</div><HTML lang="en"></HTML>',
   '<div>before</div></body>',
   '<script>window.x = 1</script/><body onload="alert(1)"></body>',
+  '<template></template><!doctype html><p>page</p>',
+  '<!--><body><div>page</div></body>',
+  '<!---><body><div>page</div></body>',
+  '<!-- x --!><body><div>page</div></body>',
+  '<meta http-equiv="refresh" content="0;url=https://example.com">',
+  '<div>page</div><base href="https://example.com/">',
 ];
 
 const accepted = [
@@ -34,6 +40,16 @@ describe('validateVisualizationFragment', () => {
 
   test.each(accepted)('accepts a fragment: %s', (html: string) => {
     expect(validateVisualizationFragment(html)).toEqual({ ok: true });
+  });
+
+  test('a raw-text element inside a template does not end the template early', () => {
+    expect(validateVisualizationFragment('<template><script>"</template>"</script><body></body></template><div>page</div>'))
+      .toEqual({ ok: true });
+  });
+
+  test('a template that closes before a document tag does not hide it', () => {
+    const result = validateVisualizationFragment('<template><div>variant</div></template><div>page</div><body></body>');
+    expect(result.ok).toBe(false);
   });
 
   test('an unclosed document tag at the end of the fragment is still rejected', () => {

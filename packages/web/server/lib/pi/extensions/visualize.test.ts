@@ -101,12 +101,12 @@ const createHarness = (options: { enabled?: boolean; offlineOnly?: boolean } = {
     await started(event, branchContext(branch));
     return event;
   };
-  const turnEnd = async (entryId: string, texts: string[] = [], stopReason = 'stop') => {
+  const turnEnd = async (entryId: string, texts: string[] = [], stopReason = 'stop', role = 'assistant') => {
     if (!turned) throw new Error('turn_end was not registered');
-    // SAFETY: the handler reads only the persisted entry id and the text parts this fixture supplies.
+    // SAFETY: the handler reads only the persisted entry id, the message role and the text parts this fixture supplies.
     await turned({
       messageEntryId: entryId,
-      message: { role: 'assistant', content: texts.map((text) => ({ type: 'text', text })), stopReason },
+      message: { role, content: texts.map((text) => ({ type: 'text', text })), stopReason },
     } as TurnEndEvent, branchContext());
   };
   const writeState = async (entryId: string, modelContent: WireJson) => {
@@ -173,6 +173,13 @@ describe('the visualize extension', () => {
   test('a disabled turn end captures nothing', async () => {
     const harness = createHarness({ enabled: false });
     await harness.turnEnd('entry-1', ['```pialo-visualize\n{"path":"/data/chart.html"}\n```']);
+
+    expect(harness.captured).toEqual([]);
+  });
+
+  test('a turn that does not end in an assistant message captures nothing', async () => {
+    const harness = createHarness();
+    await harness.turnEnd('entry-user', ['```pialo-visualize\n{"path":"/data/chart.html"}\n```'], 'stop', 'user');
 
     expect(harness.captured).toEqual([]);
   });
@@ -243,12 +250,14 @@ describe('the visualize state hand-back', () => {
     ]);
   });
 
-  test('an aborted turn still consumes the injected state', async () => {
+  test('an aborted turn leaves the injected state pending for the next turn', async () => {
     const harness = createHarness();
     await harness.writeState('entry-1', { filter: 'errors' });
     await harness.start(['entry-1']);
     await harness.turnEnd('assistant-1', [], 'aborted');
-    expect(await harness.pending()).toEqual({ items: [], omitted: 0 });
+    expect((await harness.pending()).items).toEqual([
+      { entryId: 'entry-1', refIndex: 0, revision: 1, modelContent: { filter: 'errors' } },
+    ]);
   });
 
   test('the guidance names entries left out by the byte budget', () => {

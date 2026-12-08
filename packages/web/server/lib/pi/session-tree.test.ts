@@ -77,7 +77,7 @@ async function harness(extension?: HarnessExtension) {
     readArchivedSessions: async () => ({ ok: true, archivedAtById: new Map() }),
   });
   const toolResponses = createToolResponseRegistry();
-  const visualizations = createVisualizationStore({ dataDir: data, readMessageByEntryId: disk.readMessageByEntryId });
+  const visualizations = createVisualizationStore({ dataDir: data, sessions: disk });
   const visualizationStates = createVisualizationStateStore({ dataDir: data, publish: () => {}, canWriteSession: () => true });
   const visualizationForks = { ...visualizations, cloneStatesForFork: visualizationStates.cloneStatesForFork };
   const manager = createPiSessionManager({

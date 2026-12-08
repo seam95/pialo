@@ -9,11 +9,25 @@ export type PageImageInspection = { source: string } & (
 
 const LOCAL_IMAGE_RE = /(["'`])((?:file:\/\/|\/(?!\/)|[A-Za-z]:[\\/])(?:(?!\1)[^<>\n])*?\.(?:png|jpe?g|gif|webp))\1|url\(\s*((?:file:\/\/|\/(?!\/)|[A-Za-z]:[\\/])[^"'`<>()\s]*?\.(?:png|jpe?g|gif|webp))\s*\)/gi;
 
-export const renderPageImageSources = (html: string): string[] => {
-  const sources = new Set<string>();
-  for (const match of html.matchAll(LOCAL_IMAGE_RE)) sources.add(match[2] ?? match[3] ?? '');
-  return [...sources];
+export interface RenderPageImageMatch {
+  source: string;
+  start: number;
+  end: number;
+}
+
+export const renderPageImageMatches = (html: string): RenderPageImageMatch[] => {
+  const matches: RenderPageImageMatch[] = [];
+  for (const match of html.matchAll(LOCAL_IMAGE_RE)) {
+    const source = match[2] ?? match[3] ?? '';
+    const start = (match.index ?? 0) + match[0].indexOf(source);
+    matches.push({ source, start, end: start + source.length });
+  }
+  return matches;
 };
+
+export const renderPageImageSources = (html: string): string[] => [
+  ...new Set(renderPageImageMatches(html).map((match) => match.source)),
+];
 
 export const fitRenderPageImages = async (
   html: string,

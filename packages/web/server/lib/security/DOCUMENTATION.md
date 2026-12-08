@@ -73,13 +73,25 @@ administrator policy.
   `filterAdmittedSkills` and the visualization resolve route read. It starts on
   and `withVisualizeSettings` refreshes it (and the cached settings the network
   policy reads) on every migrated settings read, so the startup warm-up and the
-  read after a save use the same path. A route that checked settings itself
+  read after a save use the same path. The warm-up is the first `await` of
+  `server-frame/startup-pipeline-runtime.ts`'s `run`, which happens before the
+  listener accepts a request. A route that checked settings itself
   could show a card whose skill the model cannot load. `agentVisualizeEnabledOf`
   in `settings-agent-tools.ts` owns the resolution, including the retired
   `agentRenderToolEnabled` an upgrade still has on disk; the settings response
   uses the same function, so the card and the admission filter cannot disagree.
 
 ## Decisions
+
+### Why the settings warm-up lives in the startup pipeline
+
+`packages/web/server/runtime.ts` is over the 1,000-line size ratchet and may not
+grow, and its only pre-listen `await` is a directory creation that has no
+business carrying settings. The startup pipeline is already awaited by `main()`
+before it starts listening, receives `readSettingsFromDiskMigrated`, and is the
+module whose name says startup, so the preload sits at its top. A failure is
+only logged: an unreadable settings file must not stop the server, and the next
+settings read refreshes the same cache.
 
 ### Why the visualize switch is a cached flag and not a settings read
 

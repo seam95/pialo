@@ -142,17 +142,19 @@ export const createVisualizeExtension = (dependencies: VisualizeExtensionDepende
       injectedRevisions.clear();
       return;
     }
-    try {
-      await dependencies.store.captureTurnSnapshots({
-        sessionId: dependencies.sessionId,
-        directory: dependencies.directory,
-        messages: [{ entryId: event.messageEntryId, content: contentBlocksOf(event.message) }],
-      });
-    } catch (error) {
-      log.warn(`could not capture the visualizations of ${dependencies.sessionId}`, error instanceof Error ? error : undefined);
+    if (event.message.role === 'assistant') {
+      try {
+        await dependencies.store.captureTurnSnapshots({
+          sessionId: dependencies.sessionId,
+          directory: dependencies.directory,
+          messages: [{ entryId: event.messageEntryId, content: contentBlocksOf(event.message) }],
+        });
+      } catch (error) {
+        log.warn(`could not capture the visualizations of ${dependencies.sessionId}`, error instanceof Error ? error : undefined);
+      }
     }
     if (injectedRevisions.size === 0) return;
-    if (event.message.role === 'assistant' && event.message.stopReason === 'error') {
+    if (event.message.role === 'assistant' && (event.message.stopReason === 'error' || event.message.stopReason === 'aborted')) {
       injectedRevisions.clear();
       return;
     }

@@ -12,7 +12,7 @@
 | `subagents.ts` | 隐藏子智能体扩展：按开关注册 `Agent` 与 `subagent_*`，把本回合的委派说明拼进系统提示。 |
 | `subsessions.ts` | 可见子会话扩展：按开关注册 `start_session`、`hand_off_to_session`、`dismiss_task` 与同家族 `session_list` / `session_read` / `session_send`；顶层会话注入静态的 “Starting other sessions” 提示词，未解绑子会话注入静态的 “You are a session started from another session” 提示词，并在 `context` 钩子注入家族花名册与待读备注。子会话自身不注册创建与移交类工具。 |
 | `write-diff.ts` | `write` 工具差异扩展：在 `tool_call` 读取写入前的文本快照，在 `tool_result` 生成标准 unified patch 或 0/0 结构化计数挂到 `details`，供聊天工具行与回合变更文件卡片使用。 |
-| `visualize.ts` | 隐藏扩展：按 `agentVisualizeEnabled` 在 `before_agent_start` 注入 `pialo-visualize` 段（会话工作目录、fragment 规则、离线提示、校验命令与引用围栏），并把当前活跃分支上未消费的微件 `modelContent` 作为非指令参考数据写进 `pialo-visualize-state` 段；关闭时删除两个段并兜底过滤 `visualize` 技能；在 `turn_end` 用 `messageEntryId` 调 `store.captureTurnSnapshots` 固化快照，并按注入时的精确 `modelRevision` 标记状态已消费；注入的参考 JSON 把反引号转义为 `\u0060`，状态里的围栏不能提前关闭代码块；`stopReason === 'error'` 的回合清空已注入记录、不标记消费，重试时状态仍在。 |
+| `visualize.ts` | 隐藏扩展：按 `agentVisualizeEnabled` 在 `before_agent_start` 注入 `pialo-visualize` 段（会话工作目录、fragment 规则、离线提示、校验命令与引用围栏），并把当前活跃分支上未消费的微件 `modelContent` 作为非指令参考数据写进 `pialo-visualize-state` 段；关闭时删除两个段并兜底过滤 `visualize` 技能；在 `turn_end` 只对助手消息用 `messageEntryId` 调 `store.captureTurnSnapshots` 固化快照，并按注入时的精确 `modelRevision` 标记状态已消费；注入的参考 JSON 把反引号转义为 `\u0060`，状态里的围栏不能提前关闭代码块；`stopReason` 是 `error` 或 `aborted` 的回合清空已注入记录、不标记消费，下轮重新注入。 |
 | `worktree.ts` | 顶层会话的工作树扩展：注册 `enter_worktree` 与 `integrate_worktree`，按 `agentWorktreeToolEnabled` 门控，脏工作区三选一、合并前强制确认；只在顶层会话挂载，子会话与隐藏子智能体拿不到工具。 |
 
 ## 工具门控的不变式
@@ -62,7 +62,8 @@
 - **`turn_end` 用 `messageEntryId`，不用叶节点。** 快照的键必须是助手消息的持久化 entry id；该 id 由 Pi 的边界事件给出，宿主推送的 `turn_end.entryId` 用同一来源。
 - **状态回灌只读活跃分支。** `before_agent_start` 用 `ctx.sessionManager.getBranch()` 收集 message entry id，再让状态存储过滤 `modelRevision > consumedRevision` 且 `modelContent` 非空的条目；切到其他分支后，旧分支的状态不在集合内，不会被注入。
 - **回灌内容是参考数据。** `pialo-visualize-state` 段先声明 JSON 不是指令，再把 `{ entryId, refIndex, state }` 的 JSON 块里的 `<` 转成 `\u003c`、反引号转成 `\u0060`，模型无法从状态值里提前闭合代码块或伪造提示词边界。
-- **消费只针对注入的 revision。** 扩展在注入时记下 `entryId:refIndex -> revision`；`turn_end` 只把这个精确值交给 `markContextConsumed`，运行期间新写入的更高 revision 留到下一轮。注入失败、禁用或没有待回灌条目时记录为空，回合照常运行。
+- **只有助手消息固化快照。** `turn_end` 只在该回合的 `message.role === 'assistant'` 时调 `captureTurnSnapshots`；其他角色没有可以引用的围栏，按 entry id 固化只会把无关消息写进快照索引。
+- **消费只针对注入的 revision，出错和中止的回合不消费。** 扩展在注入时记下 `entryId:refIndex -> revision`；`turn_end` 只把这个精确值交给 `markContextConsumed`，运行期间新写入的更高 revision 留到下一轮。`stopReason` 为 `error` 或 `aborted` 时不消费：模型没拿到或没处理完这段参考数据，下轮重新注入比丢掉用户刚改的状态更符合预期。注入失败、禁用或没有待回灌条目时记录为空，回合照常运行。
 - **失败不阻断回合。** 目录创建、策略读取、状态读取、快照固化或消费标记失败只记 warn；`before_agent_start` 不写段时回合照常运行，`turn_end` 不抛错。
 
 ## 可运行命令提示词
@@ -105,6 +106,10 @@ Pi 内置 `write` 只返回文本结果，`details` 为空；`edit` 和 `patch` 
 ### 为什么不做第二道 Pi 排除检查
 
 Pi 的 `--tools` 和 `defaultTools` 排除在注册阶段生效，被排除的工具不在注册表里，`setActiveTools` 对它无效。恢复时按 `getAllTools()` 过滤已注册工具，就同时满足了"恢复仍为注册状态的工具"和"不恢复 Pi 已排除的工具"。再加一道排除判断会重复 Pi 的规则，并随 Pi 的配置语法变化而失效。
+
+### 为什么用户取消回合后保留待回灌的微件状态
+
+`aborted` 表示这一轮被用户中断，模型没有机会使用注入的参考数据。把这次注入标记为已消费，下轮提示词里就再也看不到用户刚调过的筛选或变体，用户会以为自己的改动丢了；多注入一次的代价只是提示词里多一段参考 JSON，而且它仍然带着“不是指令”的声明。因此 `error` 与 `aborted` 走同一条路径：清空本轮注入记录，不标记消费。
 
 ### 为什么 `show` 先检查桥接再检查计划
 

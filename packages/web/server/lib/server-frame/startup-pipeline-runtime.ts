@@ -104,6 +104,10 @@ export const createStartupPipelineRuntime = (dependencies: StartupPipelineDepend
       attachPiWebSocket = null,
     } = options;
 
+    await readSettingsFromDiskMigrated().catch((error: Error) => {
+      console.warn('[settings] Could not preload the settings before startup:', error.message);
+    });
+
     const terminalRuntime = createTerminalRuntime({
       app,
       server,

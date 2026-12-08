@@ -32,12 +32,15 @@
 - **快照是历史消息的唯一来源。** 索引命中后只读 `snapshots/<sessionId>/<id>.html`，绝不再读工作副本；工作副本在第 2 轮被覆盖不影响第 1 轮。已固化过的 `${entryId}:${refIndex}` 在再次固化时直接跳过，所以迁移工作树时把整条分支传进来也不会用新内容覆盖旧快照。
 - **同一会话的索引写入串行。** 每个会话一条 promise 队列，`index.json` 的读改写整体在队列内完成，并发 `turn_end` 不丢条目。队列空闲后从表里移除，长会话集合不会无限增长。
 - **单条失败只影响这一条。** 一个引用失败（符号链接、越界、超限、非法 fragment）只让它的快照缺失，同一条消息里的其他引用照常固化。
-- **源文件校验先于读取。** `lstat` 拒绝符号链接，`realpath` 必须落在 `sessions/<sessionId>/` 或授权项目目录内，读文件用 `O_NOFOLLOW`，读取后再按实际字节数复核 1 MB 上限。会话工作目录本身也要求两级都不是链接：`lstat` 不是符号链接，且 `realpath` 等于 `realpath(visualizations/) + sessions/<sessionId>`，否则受控根会跟着链接漂移到别处。越界与符号链接是 `forbidden`（路由回 403），超限、非 UTF-8、整页 HTML 是 `invalid`（回 200 的降级状态）。
+- **源文件校验先于读取。** `lstat` 拒绝符号链接，`realpath` 必须落在 `sessions/<sessionId>/` 或授权项目目录内，读文件用 `O_NOFOLLOW`；打开后再在同一个句柄上 `stat`，复核是普通文件且不超过 1 MB，读取和校验因此看的是同一份文件。会话工作目录本身也要求两级都不是链接：`lstat` 不是符号链接，且 `realpath` 等于 `realpath(visualizations/) + sessions/<sessionId>`，否则受控根会跟着链接漂移到别处。越界与符号链接是 `forbidden`（路由回 403），超限、非 UTF-8、整页 HTML 是 `invalid`（回 200 的降级状态）。
 - **只有助手消息能固化和解析快照。** `turn_end` 只取分支里的助手消息，`/resolve` 懒补写时也要求 `role === 'assistant'`；用户粘贴的围栏既不会落盘，也不会被当成引用。
 - **快照内容寻址。** 文件名是快照 HTML 的 `sha256` 前 16 位，同一份内容只写一次；克隆时按快照 id 复制文件，索引条目换成目标会话的 entry id。
-- **图片内联遵守单页预算。** 复用 `fitRenderPageImages` 的 25 MiB 页面预算与 `inspectLocalImage` 的 10 MiB 单图上限；只有 `ready` 的图片读成 `data:` URI，其余记进 `hiddenImages` 并保留原始标记。
+- **图片内联遵守单页预算。** 复用 `fitRenderPageImages` 的 25 MiB 页面预算与 `inspectLocalImage` 的 10 MiB 单图上限；只有 `ready` 的图片读成 `data:` URI，其余记进 `hiddenImages` 并保留原始标记。`inspectLocalImage` 抛出的非预期 IO 错误（`ENOTDIR`、`ENAMETOOLONG` 等）只让这一张图变成 `unreadable`，不影响同一页的其他图片，也不把整次 `/resolve` 变成 503。读字节同样在 `O_NOFOLLOW` 句柄上 `stat` 后进行。
+- **只改写图片属性的值。** 内联按 `renderPageImageMatches` 给出的匹配区间替换 `src`/`url()` 里的路径，正文、注释和代码块里出现的同一段路径保持原样。
 - **资产目录按部署位置解析，并跳过没有资产的候选。** 先看 `PIALO_DIST_DIR/viz-assets/<version>`，不存在再看 `webPackagePaths.dist/viz-assets/<version>`：Electron 在 dev 与打包态都注入 `PIALO_DIST_DIR`，而 dev 的 `resources/web-dist` 里通常没有 viz 资产，逐目录探测让同一条路由在两种布局下都能取到文件。
 - **资产路由只认当前版本与已知扩展名。** 版本号必须等于 `VIZ_ASSETS_VERSION`，文件名只允许 `*.js`/`*.css`，任何含 `/`、`..` 或以点开头的路径在拼接前就被拒绝。响应显式声明 `Content-Encoding: identity`，因为 Private Relay 以 `Accept-Encoding: identity` 转发，不能返回预压缩字节。
+- **解析目录的权威来源是会话，不是请求体。** 存储用宿主给出的 `directoryOf(sessionId)` 解析会话目录，要求它与请求体的 `directory` 规范化后相同；会话已删除或没有项目目录时返回 `forbidden`，请求体无法把信任根换到别的目录，也就无法把项目内指向工作区外的符号链接图片当成“显式工作区外路径”内联。
+- **片段里的模板内容是惰性的，且不会被误判结束。** `<template>` 按嵌套深度跳过，内部的 `script`/`style`/`textarea`/`title` 按原始文本处理，模板里的 `</template>` 字符串不会提前结束模板；注释按 HTML5 规则在 `-->`、`--!>`、`<!-->`、`<!--->` 处闭合；`meta` 与 `base` 和文档级标签一样被拒绝。
 - **注释里的脚本和图表不参与校验。** `check-viz.mjs` 与 UI 的 `exportModules.ts` 先按脚本边界切分，只剥脚本之外的 HTML 注释；脚本里的 `<!--` 是数据。注释中的 `import`、`data-viz-chart` 或备用 fragment 不会被收集、计数或触发资产加载。
 - **模块说明符由一个小型扫描器提取。** 它跳过字符串、模板字符串与注释，识别 `import`/`export ... from`、`import "x"`、无空白的 `import"x"` 以及任意脚本里的动态 `import()`；普通字符串示例不会让 UI 去拉一个不存在的模块。
 - **图表校验覆盖 `<viz-chart>` 内所有 JSON 脚本。** 不再依赖 `data-viz-chart` 拼写正确；元素会读取任意 `script[type="application/json"]`，校验器按同一规则校验，`--export` 也会先跑一遍图表校验，非法 payload 不会写出文件。

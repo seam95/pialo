@@ -17,8 +17,8 @@ import {
 import { writeFileAtomicSync } from '../shared/atomic-write.js';
 import { hasErrorCode } from '../shared/guards.js';
 import { isString } from '../shared/object-guards.js';
-import { inspectLocalImage } from '../markdown-image-grants/inspect-image.js';
-import { fitRenderPageImages } from '../markdown-image-grants/render-page-images.js';
+import { inspectLocalImage, MAX_IMAGE_BYTES } from '../markdown-image-grants/inspect-image.js';
+import { fitRenderPageImages, renderPageImageMatches } from '../markdown-image-grants/render-page-images.js';
 import { getVisualizeNetworkPolicy, type VisualizeNetworkPolicy } from '../security/visualize-policy.js';
 import { validateVisualizationFragment } from './fragment-validator.js';
 import type { VisualizationStateStore } from './state-store.js';
@@ -67,13 +67,18 @@ export interface VisualizationStoreLog {
   warn: (message: string, error?: Error) => void;
 }
 
-export interface VisualizationStoreOptions {
-  dataDir: string;
+export interface VisualizationSessionPort {
   readMessageByEntryId: (
     directory: string,
     sessionId: string,
     entryId: string,
   ) => Promise<TranscriptMessage | null>;
+  directoryOf: (sessionId: string) => Promise<string | null>;
+}
+
+export interface VisualizationStoreOptions {
+  dataDir: string;
+  sessions: VisualizationSessionPort;
   isEnabled?: (() => boolean) | undefined;
   networkPolicy?: (() => VisualizeNetworkPolicy) | undefined;
   log?: VisualizationStoreLog | undefined;
@@ -178,7 +183,10 @@ const readImageDataUrl = async (file: string): Promise<string | null> => {
     if (mime === undefined) return null;
     const handle = await fs.promises.open(canonical, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
     try {
+      const stats = await handle.stat();
+      if (!stats.isFile() || stats.size > MAX_IMAGE_BYTES) return null;
       const bytes = await handle.readFile();
+      if (bytes.length > MAX_IMAGE_BYTES) return null;
       return `data:${mime};base64,${bytes.toString('base64')}`;
     } finally {
       await handle.close();
@@ -314,6 +322,11 @@ export const createVisualizationStore = (options: VisualizationStoreOptions): Vi
     try {
       const handle = await fs.promises.open(canonical, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
       try {
+        const opened = await handle.stat();
+        if (!opened.isFile()) return { status: 'invalid', reason: 'A visualization must be a regular file' };
+        if (opened.size > VISUALIZATION_MAX_BYTES) {
+          return { status: 'invalid', reason: `A visualization is limited to ${VISUALIZATION_MAX_BYTES} bytes` };
+        }
         bytes = await handle.readFile();
       } finally {
         await handle.close();
@@ -361,7 +374,7 @@ export const createVisualizationStore = (options: VisualizationStoreOptions): Vi
       directory,
       fsPromises: fs.promises,
       path,
-    }));
+    }).catch(() => ({ status: 'error' as const })));
     const dataUrls = new Map<string, string>();
     const hiddenImages: Array<{ src: string; reason: string }> = [];
     for (const image of images) {
@@ -376,11 +389,15 @@ export const createVisualizationStore = (options: VisualizationStoreOptions): Vi
       }
       dataUrls.set(image.source, dataUrl);
     }
-    let inlined = html;
-    for (const [source, dataUrl] of [...dataUrls.entries()].sort(([left], [right]) => right.length - left.length)) {
-      inlined = inlined.split(source).join(dataUrl);
+    let inlined = '';
+    let cursor = 0;
+    for (const match of renderPageImageMatches(html)) {
+      const dataUrl = dataUrls.get(match.source);
+      if (dataUrl === undefined) continue;
+      inlined += html.slice(cursor, match.start) + dataUrl;
+      cursor = match.end;
     }
-    return { html: inlined, hiddenImages };
+    return { html: inlined + html.slice(cursor), hiddenImages };
   };
 
   const readyResponse = async (sessionId: string, record: SnapshotRecord, directory: string): Promise<VisualizationResolveResult> => {
@@ -475,18 +492,22 @@ export const createVisualizationStore = (options: VisualizationStoreOptions): Vi
   const resolveForMessage = async (input: VisualizationResolveInput): Promise<VisualizationResolveResult> => {
     assertSafeId(input.sessionId);
     if (!isEnabled()) return { status: 'disabled', reason: 'The visualize plugin is turned off' };
+    const directory = await realpathOrNull(await options.sessions.directoryOf(input.sessionId) ?? '');
+    if (directory === null || directory !== await realpathOrNull(input.directory)) {
+      return { status: 'forbidden', reason: 'The directory does not belong to this session' };
+    }
     const index = await readIndex(input.sessionId);
     const existing = index.entries[keyOf(input.entryId, input.refIndex)];
     if (existing !== undefined) {
       if (existing.sourcePath !== input.path) {
         throw new VisualizationStoreError('The reference does not match the saved snapshot');
       }
-      return readyResponse(input.sessionId, existing, input.directory);
+      return readyResponse(input.sessionId, existing, directory);
     }
     if (!VISUALIZATION_SAFE_ID.test(input.entryId)) {
       throw new VisualizationStoreError(`Unsafe visualization entry id: ${input.entryId}`);
     }
-    const message = await options.readMessageByEntryId(input.directory, input.sessionId, input.entryId);
+    const message = await options.sessions.readMessageByEntryId(directory, input.sessionId, input.entryId);
     if (message === null || !('role' in message) || message.role !== 'assistant') {
       throw new VisualizationStoreError('The message that named this visualization does not exist');
     }
@@ -497,7 +518,7 @@ export const createVisualizationStore = (options: VisualizationStoreOptions): Vi
     }
     const outcome = await serialized(input.sessionId, () => captureSource({
       sessionId: input.sessionId,
-      directory: input.directory,
+      directory,
       entryId: input.entryId,
       refIndex: input.refIndex,
       sourcePath: ref.path,
@@ -507,7 +528,7 @@ export const createVisualizationStore = (options: VisualizationStoreOptions): Vi
     if (outcome.status === 'forbidden') throw new VisualizationStoreError(outcome.reason);
     if (outcome.status !== 'captured') return { status: outcome.status, reason: outcome.reason };
     await serialized(input.sessionId, () => storeRecord(input.sessionId, outcome.record));
-    return readyResponse(input.sessionId, outcome.record, input.directory);
+    return readyResponse(input.sessionId, outcome.record, directory);
   };
 
   const removeSession = async (sessionId: string): Promise<void> => {

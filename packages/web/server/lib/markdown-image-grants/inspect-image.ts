@@ -15,7 +15,7 @@ export type LocalImageInspection =
   | { status: 'error' | 'missing' }
   | { status: 'ready'; path: string; outsideWorkspace: boolean; size: number };
 
-const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 1024 * 1024 * 1024;
 const VIDEO_EXTENSION_RE = /\.(?:mp4|m4v|mov|webm)$/i;
 

@@ -251,7 +251,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
   const disk = createSessionDisk(diskDependencies);
   const visualizations = createVisualizationStore({
     dataDir: options.dataDir,
-    readMessageByEntryId: disk.readMessageByEntryId,
+    sessions: disk,
     isEnabled: isAgentVisualizeEnabled,
   });
   const images = createImageStore();

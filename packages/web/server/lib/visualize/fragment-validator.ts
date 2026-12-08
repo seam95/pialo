@@ -1,6 +1,6 @@
 export type VisualizationFragmentValidation = { ok: true } | { ok: false; reason: string };
 
-const DOCUMENT_TAGS: ReadonlySet<string> = new Set(['doctype', 'html', 'head', 'body']);
+const DOCUMENT_TAGS: ReadonlySet<string> = new Set(['doctype', 'html', 'head', 'body', 'meta', 'base']);
 const RAW_TEXT_TAGS: ReadonlySet<string> = new Set(['script', 'style', 'textarea', 'title']);
 const TAG_NAME = /^[A-Za-z][A-Za-z0-9:-]*/;
 
@@ -46,8 +46,15 @@ const readTag = (html: string, lower: string, open: number): TagOpen | null => {
 };
 
 const skipComment = (html: string, open: number): number => {
-  const end = html.indexOf('-->', open + 4);
-  return end < 0 ? html.length : end + 3;
+  const after = open + 4;
+  if (html.charAt(after) === '>') return after + 1;
+  if (html.charAt(after) === '-' && html.charAt(after + 1) === '>') return after + 2;
+  const ends: number[] = [];
+  const normal = html.indexOf('-->', after);
+  if (normal >= 0) ends.push(normal + 3);
+  const bang = html.indexOf('--!>', after);
+  if (bang >= 0) ends.push(bang + 4);
+  return ends.length === 0 ? html.length : Math.min(...ends);
 };
 
 const findRawTextEnd = (lower: string, from: number, name: string): number => {
@@ -81,7 +88,13 @@ const skipTemplate = (html: string, lower: string, from: number): number => {
       cursor = open + 1;
       continue;
     }
-    if (tag.name === 'template') depth += tag.closing ? -1 : 1;
+    if (tag.name === 'template') {
+      depth += tag.closing ? -1 : 1;
+      if (depth === 0) return tag.end;
+    } else if (!tag.closing && RAW_TEXT_TAGS.has(tag.name)) {
+      cursor = findRawTextEnd(lower, tag.end, tag.name);
+      continue;
+    }
     cursor = tag.end;
   }
   return lower.length;

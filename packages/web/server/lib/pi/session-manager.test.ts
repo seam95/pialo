@@ -198,7 +198,7 @@ function harness(
       return loader;
     },
   } : host;
-  const visualizations = createVisualizationStore({ dataDir, readMessageByEntryId: disk.readMessageByEntryId });
+  const visualizations = createVisualizationStore({ dataDir, sessions: disk });
   const visualizationStates = createVisualizationStateStore({ dataDir, publish: () => {}, canWriteSession: () => true });
   const visualizationForks = { ...visualizations, cloneStatesForFork: visualizationStates.cloneStatesForFork };
   const managerDependencies: Parameters<typeof createPiSessionManager>[0] = {
