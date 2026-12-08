@@ -209,3 +209,7 @@ The retention interval is measured in days of use. A page that nobody touches, o
 ### Why the assembled document is keyed by snapshot and asset version
 
 `<React.Activity>` 重新显示会重新执行所有 effect，包括装配 effect。如果每次都先写 `loading`，iframe 会被卸载再重建，已握手端口随之失效。用 `snapshotId + vizAssetsVersion` 记住已完成的装配，重新显示时直接保持 `ready`，端口缓存才有意义。
+
+### Why the follow-up cleanup still calls setState
+
+`<React.Activity>` 隐藏时间线时运行 effect cleanup，但组件仍然 mounted；切回时 effect 重新执行，草稿 state 不会自动清空。cleanup 里 `setDraft(null)` / `setSending(false)` 清掉隐藏前打开的确认框和“发送中”状态，避免切回后 `open` 为 true 而 `pendingRef` 已空，导致取消、Esc 和发送都失效。真正卸载组件时，React 19 对已卸载组件的 `setState` 是 no-op，不会产生警告。

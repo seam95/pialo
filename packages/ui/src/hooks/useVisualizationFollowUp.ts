@@ -146,6 +146,8 @@ export const useVisualizationFollowUp = ({
     pendingRef.current = null;
     sendingIdsRef.current.clear();
     pending?.resolve('cancelled');
+    setDraft(null);
+    setSending(false);
   }, []);
 
   const request = React.useCallback((input: VisualizationFollowUpRequest): Promise<VisualizationFollowUpResult> => {
