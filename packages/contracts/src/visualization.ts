@@ -7,16 +7,25 @@ export const VIZ_ASSETS_VERSION = "1.0.0";
 
 export const SUPPORTED_VIZ_MODULES = [
   "charts",
-  "widgets-calendar",
-  "widgets-flame-chart",
-  "widgets-stack-trace",
-  "widgets-waterfall",
+  "widgets/calendar",
+  "widgets/flame-chart",
+  "widgets/stack-trace",
+  "widgets/waterfall",
   "tweak",
 ] as const;
 
 export type SupportedVizModule = (typeof SUPPORTED_VIZ_MODULES)[number];
 
 export const VIZ_MODULE_SPECIFIER = new RegExp(`^@pialo/viz/(?:${SUPPORTED_VIZ_MODULES.join("|")})$`);
+
+export const VIZ_MODULE_ASSET = {
+  charts: "charts",
+  "widgets/calendar": "widgets-calendar",
+  "widgets/flame-chart": "widgets-flame-chart",
+  "widgets/stack-trace": "widgets-stack-trace",
+  "widgets/waterfall": "widgets-waterfall",
+  tweak: "tweak",
+} satisfies Record<SupportedVizModule, string>;
 
 export type VisualizationMode = "regular" | "wide";
 

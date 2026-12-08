@@ -6,6 +6,7 @@ import {
   parseVisualizationRefBlock,
   SUPPORTED_VIZ_MODULES,
   validateTweakRegistration,
+  VIZ_MODULE_ASSET,
   validateVisualizationStatePayload,
   VIZ_MODULE_SPECIFIER,
   VISUALIZATION_FENCE_LANGUAGE,
@@ -22,12 +23,23 @@ import type { WireJson } from "./index.js";
 
 const ABSOLUTE = "/Users/alice/.config/pialo/visualizations/sessions/sess_1/latency.html";
 
+// SAFETY: the fixture is JSON text parsed at runtime; the payload can carry prototype keys the type does not express.
+const wireOf = (text: string): WireJson => JSON.parse(text) as WireJson;
+
 const fence = (body: string, info = VISUALIZATION_FENCE_LANGUAGE): string =>
   `\`\`\`${info}\n${body}\n\`\`\``;
 
 describe("visualization constants", () => {
-  test("the shared module list is the six built assets and the specifier accepts only those", () => {
+  test("the shared module list is the six fragment specifiers and the specifier accepts only those", () => {
     expect(SUPPORTED_VIZ_MODULES).toEqual([
+      "charts",
+      "widgets/calendar",
+      "widgets/flame-chart",
+      "widgets/stack-trace",
+      "widgets/waterfall",
+      "tweak",
+    ]);
+    expect(SUPPORTED_VIZ_MODULES.map((name) => VIZ_MODULE_ASSET[name])).toEqual([
       "charts",
       "widgets-calendar",
       "widgets-flame-chart",
@@ -38,6 +50,7 @@ describe("visualization constants", () => {
     for (const name of SUPPORTED_VIZ_MODULES) {
       expect(VIZ_MODULE_SPECIFIER.test(`@pialo/viz/${name}`)).toBe(true);
     }
+    expect(VIZ_MODULE_SPECIFIER.test("@pialo/viz/widgets/flame-chart")).toBe(true);
     for (const specifier of [
       "@pialo/viz",
       "@pialo/viz/",
@@ -45,6 +58,7 @@ describe("visualization constants", () => {
       "@pialo/viz/charts/extra",
       "@pialo/viz/Charts",
       "@pialo/viz/widgets",
+      "@pialo/viz/widgets-flame-chart",
       "pialo/viz/charts",
       "@pialo/viz/charts ",
     ]) {
@@ -343,13 +357,19 @@ describe("validateVisualizationStatePayload", () => {
     }
   });
 
-  test("rejects prototype keys that would rewrite the parsed payload", () => {
+  test("rejects prototype keys at any depth and inside arrays", () => {
     for (const key of ["__proto__", "constructor", "prototype"]) {
-      const parsed = JSON.parse(`{"modelContent":{"${key}":{"filter":"errors"}},"privateContent":null}`) as WireJson;
+      const parsed = wireOf(`{"modelContent":{"${key}":{"filter":"errors"}},"privateContent":null}`);
       const result = validateVisualizationStatePayload(parsed);
       expect(result.ok).toBe(false);
       if (result.ok) continue;
       expect(result.errors.join(" ")).toContain(key);
+
+      const nested = wireOf(`{"modelContent":{"a":{"${key}":{"filter":"errors"}}},"privateContent":null}`);
+      expect(validateVisualizationStatePayload(nested).ok).toBe(false);
+
+      const listed = wireOf(`{"modelContent":[{"${key}":{"filter":"errors"}}],"privateContent":null}`);
+      expect(validateVisualizationStatePayload(listed).ok).toBe(false);
     }
   });
 
