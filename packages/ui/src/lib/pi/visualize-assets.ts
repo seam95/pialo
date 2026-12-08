@@ -17,8 +17,9 @@ const SHELL_FILES: ReadonlyMap<keyof VisualizationShellAssets, string> = new Map
 ]);
 
 const MODULE_PREFIX = '@pialo/viz/';
+const SUPPORTED_MODULE_NAMES: readonly string[] = SUPPORTED_VIZ_MODULES;
 
-const isSupportedVizModule = (name: string): name is SupportedVizModule => (SUPPORTED_VIZ_MODULES as readonly string[]).includes(name);
+const isSupportedVizModule = (name: string): name is SupportedVizModule => SUPPORTED_MODULE_NAMES.includes(name);
 
 export const vizModuleOf = (specifier: string): SupportedVizModule | null => {
   if (!VIZ_MODULE_SPECIFIER.test(specifier)) return null;
