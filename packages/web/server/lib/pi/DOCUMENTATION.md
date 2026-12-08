@@ -690,6 +690,8 @@ three-runtime smoke test is `packages/web/scripts/smoke-pi-node.mjs`.
 
 `readSessionTranscript(directory, sessionId)` 返回完整展示投影和版本。在线会话直接读内存分支，离线会话通过 `sessionDisk.openManager` 打开同一个投影入口。`subagent.readTarget` 接受直接父会话、子代理和目标条目，在线优先内存，重启后从 `<dataDir>/subagents/<owner>/*.jsonl` 回读，按帧预算返回目标附近的有界窗口。两条路径都校验真实路径和会话归属。
 
+删除父会话时，`subagents.remove` 在删除 `<dataDir>/subagents/<parentId>/` 之前先用 `listSafeSubagentFiles` 枚举已落盘的子代理 ID，与内存里还在运行的记录取并集，再逐个删除这些子会话的可视化快照与微件状态。只看内存表会漏掉重启后不在表里的子代理，而且 `stopAll` 会先清空内存表。
+
 `subagents-host.ts` 在派发时立即生成稳定的 `childSessionId` 和本次执行的 `executionId`，把 `session_info`、`pialo:subagent` 摘要与 `pialo:subagent-execution` 起始边界一起写进子会话文件；摘要带本次执行解析后的 `model` 与 `thinking`（直接取自 `ResolvedDelegationConfig`），冷读时从最近一条摘要取回，所以续跑换了模型后显示的是新模型；结算时追加同一执行号的结束边界和最终摘要。每次执行都能按 `executionId` 定位，费用与 token 只统计本次执行边界内的助手消息，续跑不会重复累计。`subagents-persisted.ts` 负责在进程重启或父会话 dispose 之后从 `<dataDir>/subagents/<owner>/*.jsonl` 安全回读（没有执行记录的旧版 `.jsonl` 仍按原有方式推断），供 `session.resources`、`subagent.list` 与 `subagent.transcript` 返回完整历史，而 `hasBackgroundWork` 仍只检查内存中的活跃任务。已落盘但已无活跃执行的 `queued`/`running` 记录显示为 `interrupted`。
 
 四个执行槽按根会话计数，`rootSessionId` 把普通子会话映射到它的父会话，因此父会话和它的子会话合计四个。槽位释放时直接交给队首等待者，活跃数不变，新请求不会插到等待者前面；排队期间取消的执行退出队列，不占槽，也不发起模型请求。

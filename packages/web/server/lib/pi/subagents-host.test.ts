@@ -10,6 +10,8 @@ import { WS_MAX_FRAME_BYTES } from '@pialo/contracts';
 import { createImageStore } from './image-store.js';
 import { createProjectTrustRuntime } from './project-trust.js';
 import { createSubagentsRuntime, type SubagentsDependencies } from './subagents-host.js';
+import { createVisualizationStateStore } from '../visualize/state-store.js';
+import { createVisualizationStore } from '../visualize/store.js';
 import { SUBAGENT_EXECUTION_ENTRY_TYPE } from './subagents-persisted.js';
 import { buildSessionSettings } from './settings-view.js';
 
@@ -27,6 +29,7 @@ function runtimeFor(
     ownerId === 'owner-1' ? directory : null
   ),
   isDelegationEnabled = () => true,
+  visualizations?: SubagentsDependencies['visualizations'],
 ) {
   return createSubagentsRuntime({
     dataDir,
@@ -45,6 +48,7 @@ function runtimeFor(
     sendCompletion: () => {},
     resolveOwnerDirectory,
     isDelegationEnabled,
+    visualizations,
     loadDefinitions: async () => ({ directory: null, projectTrusted: false, definitions: [], diagnostics: [] }),
   });
 }
@@ -65,6 +69,51 @@ afterEach(() => {
 });
 
 describe('subagents runtime', () => {
+  test('deleting a parent session removes the visualizations of its subagents', async () => {
+    const dataDir = tempDir();
+    const visualizations = createVisualizationStore({
+      dataDir,
+      sessions: { readMessageByEntryId: async () => null, directoryOf: async () => null },
+      networkPolicy: () => ({ offlineOnly: false, locked: false, lockReason: null }),
+    });
+    const states = createVisualizationStateStore({ dataDir, publish: () => {}, canWriteSession: () => true });
+    const runtime = runtimeFor(dataDir, undefined, undefined, {
+      cloneSnapshotsForFork: visualizations.cloneSnapshotsForFork,
+      cloneStatesForFork: states.cloneStatesForFork,
+      removeSession: (sessionId) => Promise.all([
+        visualizations.removeSession(sessionId),
+        states.removeSession(sessionId),
+      ]).then(() => undefined),
+    });
+    const { transcript, childSessionId } = childTranscript(dataDir, 'owner-1');
+    transcript.appendMessage({ role: 'user', content: [{ type: 'text', text: 'task' }], timestamp: Date.now() });
+    const workDir = path.join(dataDir, 'visualizations', 'sessions', childSessionId);
+    fs.mkdirSync(workDir, { recursive: true });
+    const chart = path.join(workDir, 'chart.html');
+    fs.writeFileSync(chart, '<div>chart</div>');
+    await visualizations.captureTurnSnapshots({
+      sessionId: childSessionId,
+      directory: dataDir,
+      messages: [{
+        entryId: 'entry-child',
+        content: [{ type: 'text', text: `\`\`\`pialo-visualize\n${JSON.stringify({ path: chart })}\n\`\`\`` }],
+      }],
+    });
+    await states.setState({
+      sessionId: childSessionId,
+      entryId: 'entry-child',
+      refIndex: 0,
+      state: { modelContent: { filter: 'errors' }, privateContent: null },
+    });
+
+    await runtime.remove('owner-1');
+
+    expect(fs.existsSync(path.join(dataDir, 'subagents', 'owner-1'))).toBe(false);
+    expect(fs.existsSync(path.join(dataDir, 'visualizations', 'snapshots', childSessionId))).toBe(false);
+    expect(fs.existsSync(workDir)).toBe(false);
+    expect(fs.existsSync(path.join(dataDir, 'visualizations', 'states', `${childSessionId}.json`))).toBe(false);
+  });
+
   test('registers the five delegation tools without exposing nested recursion', async () => {
     const runtime = runtimeFor('/tmp');
     const tools = new Map<string, ToolDefinition>();

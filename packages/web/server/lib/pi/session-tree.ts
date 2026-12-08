@@ -14,7 +14,7 @@ import {
 import { isRecord, isString } from '../shared/object-guards.js';
 import { PiHostError } from './errors.js';
 import { appendDetachedSessionLineage, lineageOfManager } from './session-lineage.js';
-import { appendSubsessionForkBoundary } from './session-fork-snapshot.js';
+import { appendSubsessionForkBoundary, cloneForkVisualizations } from './session-fork-snapshot.js';
 import type { VisualizationForkPort } from '../visualize/store.js';
 import { invalidateSessionDiscoveryCache } from './session-scan.js';
 import type { PiSessionManager } from './session-manager.js';
@@ -198,8 +198,8 @@ export function createSessionTreeRuntime(dependencies: SessionTreeDependencies):
       if (sourceFile === undefined) throw new PiHostError('INVALID_PARAMS', 'The session is not persisted');
       const source = SessionManager.open(sourceFile);
       if (!source.getEntry(entryId)) throw new PiHostError('INVALID_PARAMS', 'The session entry cannot be forked');
-      const branchMessages = source
-        .getBranch(entryId)
+      const branch = source.getBranch(entryId);
+      const branchMessages = branch
         .flatMap((branchEntry) => (branchEntry.type === 'message' ? [branchEntry.message] : []));
       if (danglingToolCallsInTail(branchMessages).length > 0) {
         throw new PiHostError('INVALID_PARAMS', 'The fork point ends in an unanswered tool call');
@@ -211,12 +211,12 @@ export function createSessionTreeRuntime(dependencies: SessionTreeDependencies):
       if (filePath === undefined) throw new PiHostError('INVALID_PARAMS', 'The session entry cannot be forked');
       const baseName = path.basename(filePath, '.jsonl');
       const newSessionId = baseName.includes('_') ? baseName.slice(baseName.lastIndexOf('_') + 1) : baseName;
-      await dependencies.visualizations
-        .cloneSnapshotsForFork(sessionId, newSessionId)
-        .catch((error: Error) => console.warn(`[pi] could not clone the visualizations of ${newSessionId}`, error));
-      await dependencies.visualizations
-        .cloneStatesForFork(sessionId, newSessionId)
-        .catch((error: Error) => console.warn(`[pi] could not clone the widget state of ${newSessionId}`, error));
+      await cloneForkVisualizations(
+        dependencies.visualizations,
+        sessionId,
+        newSessionId,
+        new Map(branch.map((branchEntry) => [branchEntry.id, branchEntry.id])),
+      );
       const forkedManager = SessionManager.open(filePath);
       appendSubsessionForkBoundary(forkedManager);
       const inherited = lineageOfManager(forkedManager);

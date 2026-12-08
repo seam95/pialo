@@ -209,11 +209,11 @@ export const createVisualizationStateStore = (options: VisualizationStateStoreOp
     if (!validated.ok) {
       throw new VisualizationStateError('invalid', validated.errors.join('; '));
     }
-    if (!(await options.canWriteSession(input.sessionId))) {
-      throw new VisualizationStateError('forbidden', 'The session is read-only or no longer exists');
-    }
     const state: VisualizationWidgetStatePayload = validated.data;
     return serialized(input.sessionId, async () => {
+      if (!(await options.canWriteSession(input.sessionId))) {
+        throw new VisualizationStateError('forbidden', 'The session is read-only or no longer exists');
+      }
       const file = await readStateFile(input.sessionId);
       const key = keyOf(input.entryId, input.refIndex);
       const previous = file.entries[key];

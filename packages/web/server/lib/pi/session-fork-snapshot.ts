@@ -1,7 +1,7 @@
 import type { SessionEntry, SessionManager } from '@earendil-works/pi-coding-agent';
 import type { WireJson } from '@pialo/contracts';
 
-import type { VisualizationLifecyclePort } from '../visualize/store.js';
+import type { VisualizationForkPort } from '../visualize/store.js';
 import { danglingToolCallsInTail } from './session-repair.js';
 
 export const SUBAGENT_FORK_ENTRY_TYPE = 'pialo:subagent-fork';
@@ -204,7 +204,7 @@ export function writeSessionForkSnapshot(
 }
 
 export const cloneForkVisualizations = async (
-  visualizations: VisualizationLifecyclePort,
+  visualizations: VisualizationForkPort,
   parentSessionId: string,
   sessionId: string,
   entryIdRemap: ReadonlyMap<string, string>,

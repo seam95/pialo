@@ -29,12 +29,13 @@
 ## Invariants
 
 - **会话 id 与 entry id 先过白名单。** `VISUALIZATION_SAFE_ID` 不允许 `..`、前导或结尾的点，拼接路径因此不会逃出 `visualizations/`。不合法的会话 id 直接抛 `VisualizationStoreError`，不落盘。
-- **快照是历史消息的唯一来源。** 索引命中后只读 `snapshots/<sessionId>/<id>.html`，绝不再读工作副本；工作副本在第 2 轮被覆盖不影响第 1 轮。已固化过的 `${entryId}:${refIndex}` 在再次固化时直接跳过，所以迁移工作树时把整条分支传进来也不会用新内容覆盖旧快照。
+- **分叉只克隆被复制的那条分支。** 用户分叉用 `source.getBranch(entryId)` 构造只含当前分支 entry id 的恒等映射，分叉点之后和其他分支的快照与状态不进入新会话；五处分叉入口共用 `cloneForkVisualizations`，克隆失败只记 warn，不阻断分叉。
+- **懒补写与固化共用一条队列。** `/resolve` 未命中索引时，索引复查、`captureSource` 和索引写入在同一次 `serialized` 块内完成；请求等待期间 `turn_end` 已经固化的快照优先，懒补写只返回它而不覆盖。 索引命中后只读 `snapshots/<sessionId>/<id>.html`，绝不再读工作副本；工作副本在第 2 轮被覆盖不影响第 1 轮。已固化过的 `${entryId}:${refIndex}` 在再次固化时直接跳过，所以迁移工作树时把整条分支传进来也不会用新内容覆盖旧快照。
 - **同一会话的索引写入串行。** 每个会话一条 promise 队列，`index.json` 的读改写整体在队列内完成，并发 `turn_end` 不丢条目。队列空闲后从表里移除，长会话集合不会无限增长。
 - **单条失败只影响这一条。** 一个引用失败（符号链接、越界、超限、非法 fragment）只让它的快照缺失，同一条消息里的其他引用照常固化。
 - **源文件校验先于读取。** `lstat` 拒绝符号链接，`realpath` 必须落在 `sessions/<sessionId>/` 或授权项目目录内，读文件用 `O_NOFOLLOW`；打开后再在同一个句柄上 `stat`，复核是普通文件且不超过 1 MB，读取和校验因此看的是同一份文件。会话工作目录本身也要求两级都不是链接：`lstat` 不是符号链接，且 `realpath` 等于 `realpath(visualizations/) + sessions/<sessionId>`，否则受控根会跟着链接漂移到别处。越界与符号链接是 `forbidden`（路由回 403），超限、非 UTF-8、整页 HTML 是 `invalid`（回 200 的降级状态）。
 - **只有助手消息能固化和解析快照。** `turn_end` 只取分支里的助手消息，`/resolve` 懒补写时也要求 `role === 'assistant'`；用户粘贴的围栏既不会落盘，也不会被当成引用。
-- **快照内容寻址。** 文件名是快照 HTML 的 `sha256` 前 16 位，同一份内容只写一次；克隆时按快照 id 复制文件，索引条目换成目标会话的 entry id。
+- **快照内容寻址。** 文件名是快照 HTML 的 `sha256` 前 16 位，同一份内容只写一次；克隆时按快照 id 复制文件，索引条目换成目标会话的 entry id。克隆到同一会话是空操作；某张快照文件缺失时只跳过这一条并记 warn，其余条目照常克隆。
 - **图片内联遵守单页预算。** 复用 `fitRenderPageImages` 的 25 MiB 页面预算与 `inspectLocalImage` 的 10 MiB 单图上限；只有 `ready` 的图片读成 `data:` URI，其余记进 `hiddenImages` 并保留原始标记。`inspectLocalImage` 抛出的非预期 IO 错误（`ENOTDIR`、`ENAMETOOLONG` 等）只让这一张图变成 `unreadable`，不影响同一页的其他图片，也不把整次 `/resolve` 变成 503。读字节同样在 `O_NOFOLLOW` 句柄上 `stat` 后进行。
 - **只改写图片属性的值。** 内联按 `renderPageImageMatches` 给出的匹配区间替换 `src`/`url()` 里的路径，正文、注释和代码块里出现的同一段路径保持原样。
 - **资产目录按部署位置解析，并跳过没有资产的候选。** 先看 `PIALO_DIST_DIR/viz-assets/<version>`，不存在再看 `webPackagePaths.dist/viz-assets/<version>`：Electron 在 dev 与打包态都注入 `PIALO_DIST_DIR`，而 dev 的 `resources/web-dist` 里通常没有 viz 资产，逐目录探测让同一条路由在两种布局下都能取到文件。
@@ -50,13 +51,13 @@
 - **导出时内联的脚本与样式会被转义。** 壳运行时、Tailwind、桥脚本中的 `</script>`，以及壳 CSS 中的 `</style>`，在拼接前转义，避免资产内容提前闭合宿主标签。
 - **导出 CSP 与 UI 的离线策略保持一致。** `script-src`/`style-src`/`img-src`/`font-src`/`media-src` 允许 `blob: data:`，`worker-src blob:`，`connect-src blob: data:`，没有外部域名。
 - **`--export` 只内联真正导入的模块。** 导出文档的 `importmap` 把每个实际出现的 `@pialo/viz/*` 映射为 `data:` URL；未导入的模块不进入文件。资产目录依次读取 `PIALO_VIZ_ASSETS_DIR`、`PIALO_DIST_DIR/viz-assets`、`dist/viz-assets` 与 `Resources/web-dist/viz-assets`；目录或壳资产缺失时直接失败，不产出半离线文件。
-- **导出 CSP 允许 `data:` 脚本。** 内联模块通过 `data:` URL 加载，`script-src` 必须同时允许 `'unsafe-inline'` 与 `data:`；其余指令保持离线锁（`connect-src 'none'`、无外部域名）。
+- **导出 CSP 允许 `data:` 脚本。** 内联模块通过 `data:` URL 加载，`script-src` 必须同时允许 `'unsafe-inline'` 与 `data:`；其余指令保持离线锁（`connect-src blob: data:`、无外部域名）。
 - **校验脚本只能依赖 `node:*` 与自身。** `check-viz.mjs` 在打包态从 `Resources/built-in-skills/visualize/scripts/` 运行，旁边没有 `node_modules`；任何裸导入都会在用户的机器上变成 `ERR_MODULE_NOT_FOUND`，而 dev、测试与类型检查都不会发现。新增依赖前先把它内联，或改用 `node:` 内置模块。
-- **状态文件与会话同生命周期。** `states/<sessionId>.json` 与快照目录一起由删除会话清掉；写入走每会话串行队列，`revision` 在文件内单调递增（所有条目共用一个计数器），原子替换整份文件。每个条目另有 `modelRevision`，只在 `modelContent` 的 JSON 真正变化时前进。读取时 `ENOENT` 是空状态，损坏或不符合 schema 的文件记 warn 并按空状态处理，下一次写入重建；非 `ENOENT` 的 IO 错误抛 `io`，请求失败而不是落成空成功。单个条目的 `state` 仍要再经 `validateVisualizationStatePayload` 复核，非法条目被跳过而不影响同一文件里的其他条目。
+- **状态文件只由状态存储删除。** `states/<sessionId>.json` 的删除只发生在 `stateStore.removeSession`，`store.removeSession` 只删 `sessions/<id>` 与 `snapshots/<id>`；宿主删除会话时两个都调用，`store` 不再绕过状态存储的队列直删文件。写入走每会话串行队列，`revision` 在文件内单调递增（所有条目共用一个计数器），原子替换整份文件。每个条目另有 `modelRevision`，只在 `modelContent` 的 JSON 真正变化时前进。读取时 `ENOENT` 是空状态，损坏或不符合 schema 的文件记 warn 并按空状态处理，下一次写入重建；非 `ENOENT` 的 IO 错误抛 `io`，请求失败而不是落成空成功。单个条目的 `state` 仍要再经 `validateVisualizationStatePayload` 复核，非法条目被跳过而不影响同一文件里的其他条目。
 - **`consumedRevision` 只前进，且只按注入时的精确 `modelRevision`。** `markContextConsumed` 只在 `consumedRevision < 注入 modelRevision <= 当前 modelRevision` 时更新；回合运行期间新写入的更高 `modelRevision` 保持未消费，下一轮继续注入。分叉克隆把副本的 `consumedRevision` 设成 `modelRevision`，克隆出来的历史状态不会被当成新改动再喂给模型。
 - **待回灌上下文只取活跃分支。** `pendingModelContext` 要求 `entryId` 在当前分支的 entry 集合内、`modelContent` 非 `null`、`modelRevision > consumedRevision`；已被 `/tree` 切走的分支、只改了 `privateContent` 的条目和从未写入 `modelContent` 的条目都不进入提示词。条目按 `modelRevision` 从新到旧累计，总预算 32 KiB；放不下的条目计入 `omitted`，提示词头部说明还有多少条被省略，不会静默吞掉。
-- **状态写入要求会话可写。** `setState` 校验会话 id、entry id、`refIndex` 与 16 KiB 载荷后，再问 `canWriteSession`；宿主用磁盘目录索引解析会话，已删除、只读子代理与子智能体 transcript 都解析不到目录，写入被拒。`visualize.setState` 把拒绝映射为 `SESSION_NOT_FOUND`，从不落盘。
-- **删除会话清理三个目录。** `removeSession` 删除 `sessions/<id>`、`snapshots/<id>` 与 `states/<id>.json`；迁移目录时不删除快照，因为快照记录的是当时的源路径，与工作副本位置无关。删除本身排在该会话的写入队列里执行，等在途的固化和懒补写结束后才 `rm`，否则 `writeIndex` 会在删除之后把 `snapshots/<id>/index.json` 重新建出来。子代理 fork 克隆到 `snapshots/<childSessionId>/` 的快照由 `subagents remove` 一并清理。 队列的清理只由 `serialized` 自己在「队尾」时做；`removeSession` 外层不再无条件 `queues.delete`，否则删除期间迟到的固化会把在途 tail 丢掉、后续写入不再排在它后面。
+- **状态写入要求会话可写，且复查在队列内。** `setState` 先在入口校验会话 id、entry id、`refIndex` 与 16 KiB 载荷，进入该会话的串行队列后再问 `canWriteSession`；删除会话也排在同一条队列里，所以排队等待的写入不会在删除之后重建状态文件。宿主用磁盘目录索引解析会话，已删除、只读子代理与子智能体 transcript 都解析不到目录，写入被拒。`visualize.setState` 把拒绝映射为 `SESSION_NOT_FOUND`，从不落盘。
+- **删除会话清理快照与工作副本。** `removeSession` 删除 `sessions/<id>` 与 `snapshots/<id>`；状态文件由 `stateStore.removeSession` 删除。迁移目录时不删除快照，因为快照记录的是当时的源路径，与工作副本位置无关。删除本身排在该会话的写入队列里执行，等在途的固化和懒补写结束后才 `rm`，否则 `writeIndex` 会在删除之后把 `snapshots/<id>/index.json` 重新建出来。子代理 fork 克隆到 `snapshots/<childSessionId>/` 的快照由 `subagents remove` 一并清理。 队列的清理只由 `serialized` 自己在「队尾」时做；`removeSession` 外层不再无条件 `queues.delete`，否则删除期间迟到的固化会把在途 tail 丢掉、后续写入不再排在它后面。
 
 ## Decisions
 

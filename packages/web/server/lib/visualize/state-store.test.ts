@@ -238,6 +238,19 @@ describe('visualization state store', () => {
     await expect(store.listStates(sessionId)).rejects.toMatchObject({ code: 'io' });
   });
 
+  test('a write that races with the session delete cannot recreate the state file', async () => {
+    let sessionAlive = true;
+    const store = createStore({ canWriteSession: async () => sessionAlive });
+    await setState(store, 'entry-1', 0, { filter: 'errors' });
+
+    const write = setState(store, 'entry-1', 0, { filter: 'warnings' });
+    sessionAlive = false;
+    const removed = store.removeSession(sessionId);
+
+    await Promise.allSettled([write, removed]);
+    await expect(fs.stat(stateFileOf(sessionId))).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
   test('removing a session deletes its state file and a corrupt file reads as empty', async () => {
     const store = createStore();
     await setState(store, 'entry-1', 0, { filter: 'errors' });

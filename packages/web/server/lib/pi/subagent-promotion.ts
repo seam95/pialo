@@ -5,7 +5,7 @@ import { SessionManager } from '@earendil-works/pi-coding-agent';
 import type { SessionLineage, SessionSummary, WireSubagentSummary } from '@pialo/contracts';
 
 import { PiHostError } from './errors.js';
-import { appendSubsessionForkBoundary, copySessionBranchEntries } from './session-fork-snapshot.js';
+import { appendSubsessionForkBoundary, cloneForkVisualizations, copySessionBranchEntries } from './session-fork-snapshot.js';
 import { appendSessionLineage } from './session-lineage.js';
 import { repairDanglingToolCalls } from './session-repair.js';
 import {
@@ -184,11 +184,8 @@ export async function promoteSubagentExecution(
       await dependencies.attachSession(targetId, targetDirectory);
       summary = await dependencies.findSession(targetId, targetDirectory);
       if (!summary) throw new PiHostError('SESSION_NOT_FOUND', `Unknown converted session: ${targetId}`);
-      if (createdCopyRemap !== null) {
-        await dependencies.visualizations?.cloneSnapshotsForFork(childSessionId, targetId, createdCopyRemap)
-          .catch((error: Error) => console.warn(`[pi] could not clone the visualizations of ${targetId}`, error));
-        await dependencies.visualizations?.cloneStatesForFork(childSessionId, targetId, createdCopyRemap)
-          .catch((error: Error) => console.warn(`[pi] could not clone the widget state of ${targetId}`, error));
+      if (createdCopyRemap !== null && dependencies.visualizations) {
+        await cloneForkVisualizations(dependencies.visualizations, childSessionId, targetId, createdCopyRemap);
       }
     } catch (error) {
       if (createdCopyFile) fs.rmSync(createdCopyFile, { force: true });

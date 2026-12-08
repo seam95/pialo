@@ -64,6 +64,7 @@ import {
   writeSubagentFork,
   type SubagentForkSnapshot,
 } from './subagent-fork.js';
+import { cloneForkVisualizations } from './session-fork-snapshot.js';
 import type { ImageStore } from './image-store.js';
 import type { ProjectTrustRuntime } from './project-trust.js';
 import type { VisualizationForkPort } from '../visualize/store.js';
@@ -587,10 +588,9 @@ export function createSubagentsRuntime(dependencies: SubagentsDependencies): Sub
     );
     if (fork) {
       const entryIdRemap = writeSubagentFork(manager, fork);
-      await dependencies.visualizations?.cloneSnapshotsForFork(fork.parentSessionId, childSessionId, entryIdRemap)
-        .catch((error: Error) => console.warn(`[pi] could not clone the visualizations of ${childSessionId}`, error));
-      await dependencies.visualizations?.cloneStatesForFork(fork.parentSessionId, childSessionId, entryIdRemap)
-        .catch((error: Error) => console.warn(`[pi] could not clone the widget state of ${childSessionId}`, error));
+      if (dependencies.visualizations) {
+        await cloneForkVisualizations(dependencies.visualizations, fork.parentSessionId, childSessionId, entryIdRemap);
+      }
     }
     const description = input.description || input.task.slice(0, 80);
     manager.appendSessionInfo(description);
@@ -950,10 +950,12 @@ export function createSubagentsRuntime(dependencies: SubagentsDependencies): Sub
       return shutdown;
     },
     remove: async (sessionId) => {
-      const childSessionIds = [...(sessions.get(sessionId)?.keys() ?? [])];
+      const root = subagentRoot(dependencies.dataDir, sessionId);
+      const childSessionIds = new Set(sessions.get(sessionId)?.keys() ?? []);
+      for (const file of await listSafeSubagentFiles(root)) childSessionIds.add(file.manager.getSessionId());
       await stopAll(sessionId);
       if (!/^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,198}[A-Za-z0-9])?$/.test(sessionId)) return;
-      fs.rmSync(subagentRoot(dependencies.dataDir, sessionId), { recursive: true, force: true });
+      fs.rmSync(root, { recursive: true, force: true });
       for (const childSessionId of childSessionIds) {
         await dependencies.visualizations?.removeSession(childSessionId)
           .catch((error: Error) => console.warn(`[pi] could not remove the visualizations of ${childSessionId}`, error));

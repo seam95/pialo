@@ -469,6 +469,7 @@ export const createVisualizationStore = (options: VisualizationStoreOptions): Vi
   ): Promise<void> => {
     assertSafeId(fromSessionId);
     assertSafeId(toSessionId);
+    if (fromSessionId === toSessionId) return;
     await serialized(toSessionId, async () => {
       const sourceIndex = await readIndex(fromSessionId);
       const remapped = Object.values(sourceIndex.entries).flatMap((record) => {
@@ -482,7 +483,12 @@ export const createVisualizationStore = (options: VisualizationStoreOptions): Vi
       for (const record of remapped) {
         const sourceFile = snapshotFile(fromSessionId, record.snapshotId);
         const targetFile = snapshotFile(toSessionId, record.snapshotId);
-        if (!fs.existsSync(targetFile)) await fs.promises.copyFile(sourceFile, targetFile);
+        try {
+          if (!fs.existsSync(targetFile)) await fs.promises.copyFile(sourceFile, targetFile);
+        } catch (error) {
+          log.warn(`skipped a snapshot of ${toSessionId} at ${record.sourcePath}`, error instanceof Error ? error : undefined);
+          continue;
+        }
         index.entries[keyOf(record.entryId, record.refIndex)] = record;
       }
       await writeIndex(toSessionId, index);
@@ -516,18 +522,27 @@ export const createVisualizationStore = (options: VisualizationStoreOptions): Vi
     if (ref === undefined || ref.path !== input.path) {
       throw new VisualizationStoreError('The reference does not match the message');
     }
-    const outcome = await serialized(input.sessionId, () => captureSource({
-      sessionId: input.sessionId,
-      directory,
-      entryId: input.entryId,
-      refIndex: input.refIndex,
-      sourcePath: ref.path,
-      title: input.title ?? ref.title,
-      mode: input.mode ?? ref.mode,
-    }));
+    const outcome = await serialized(input.sessionId, async (): Promise<{ status: 'settled'; record: SnapshotRecord } | CaptureOutcome> => {
+      const current = (await readIndex(input.sessionId)).entries[keyOf(input.entryId, input.refIndex)];
+      if (current !== undefined) return { status: 'settled', record: current };
+      const captured = await captureSource({
+        sessionId: input.sessionId,
+        directory,
+        entryId: input.entryId,
+        refIndex: input.refIndex,
+        sourcePath: ref.path,
+        title: input.title ?? ref.title,
+        mode: input.mode ?? ref.mode,
+      });
+      if (captured.status === 'captured') await storeRecord(input.sessionId, captured.record);
+      return captured;
+    });
+    if (outcome.status === 'settled') {
+      if (outcome.record.sourcePath !== input.path) throw new VisualizationStoreError('The reference does not match the saved snapshot');
+      return readyResponse(input.sessionId, outcome.record, directory);
+    }
     if (outcome.status === 'forbidden') throw new VisualizationStoreError(outcome.reason);
     if (outcome.status !== 'captured') return { status: outcome.status, reason: outcome.reason };
-    await serialized(input.sessionId, () => storeRecord(input.sessionId, outcome.record));
     return readyResponse(input.sessionId, outcome.record, directory);
   };
 
@@ -536,7 +551,6 @@ export const createVisualizationStore = (options: VisualizationStoreOptions): Vi
     await serialized(sessionId, () => Promise.all([
       fs.promises.rm(sessionDir(sessionId), { recursive: true, force: true }),
       fs.promises.rm(snapshotDir(sessionId), { recursive: true, force: true }),
-      fs.promises.rm(path.join(workRoot, 'states', `${sessionId}.json`), { force: true }),
     ]));
   };
 

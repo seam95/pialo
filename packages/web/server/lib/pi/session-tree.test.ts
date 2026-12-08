@@ -16,7 +16,7 @@ import { createSessionDisk } from './session-disk.js';
 import { createSessionLifecycle } from './session-lifecycle.js';
 import { createPiSessionManager } from './session-manager.js';
 import { createVisualizationStateStore } from '../visualize/state-store.js';
-import { createVisualizationStore } from '../visualize/store.js';
+import { createVisualizationStore, VisualizationStoreError } from '../visualize/store.js';
 import { createSessionStateStore } from './session-state.js';
 import { buildSessionSettings } from './settings-view.js';
 import { createSessionTreeRuntime } from './session-tree.js';
@@ -299,6 +299,36 @@ describe('session tree runtime', () => {
       'second question',
       'second answer',
     ]);
+  });
+
+  test('a fork clones only the snapshots of the branch it copies', async () => {
+    const { manager, tree, visualizations } = await harness();
+    const summary = await manager.create({ directory: project });
+    const { firstAnswer, secondAnswer } = seedTwoTurns(manager, summary.sessionId);
+    const workDir = path.join(data, 'visualizations', 'sessions', summary.sessionId);
+    fs.mkdirSync(workDir, { recursive: true });
+    const firstFile = path.join(workDir, 'first.html');
+    const secondFile = path.join(workDir, 'second.html');
+    fs.writeFileSync(firstFile, '<div>first</div>');
+    fs.writeFileSync(secondFile, '<div>second</div>');
+    const fenceOf = (file: string) => `\`\`\`pialo-visualize\n${JSON.stringify({ path: file })}\n\`\`\``;
+    await visualizations.captureTurnSnapshots({
+      sessionId: summary.sessionId,
+      directory: project,
+      messages: [
+        { entryId: firstAnswer, content: [{ type: 'text', text: fenceOf(firstFile) }] },
+        { entryId: secondAnswer, content: [{ type: 'text', text: fenceOf(secondFile) }] },
+      ],
+    });
+
+    const forked = await forkOk(tree, summary.sessionId, firstAnswer, {});
+    const kept = await visualizations.resolveForMessage({
+      sessionId: forked.sessionId, directory: project, entryId: firstAnswer, refIndex: 0, path: firstFile,
+    });
+    expect(kept.status).toBe('ready');
+    await expect(visualizations.resolveForMessage({
+      sessionId: forked.sessionId, directory: project, entryId: secondAnswer, refIndex: 0, path: secondFile,
+    })).rejects.toBeInstanceOf(VisualizationStoreError);
   });
 
   test('inherits the latest source title and adds one fork suffix', async () => {

@@ -11,6 +11,7 @@ import {
   type VisualizationCaptureMessage,
   type VisualizationStoreOptions,
 } from './store.js';
+import { createVisualizationStateStore } from './state-store.js';
 
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -496,6 +497,110 @@ describe('visualization store', () => {
     if (resolved.status !== 'ready') return;
     expect(resolved.html).toContain(`<p>Saved at ${shot}</p>`);
     expect(resolved.html.match(/data:image\/png;base64,/g)).toHaveLength(1);
+  });
+
+  test('a lazy capture does not replace a snapshot settled while the request was in flight', async () => {
+    const directory = workDirOf(sessionId);
+    await fs.mkdir(directory, { recursive: true });
+    const file = path.join(directory, 'chart.html');
+    await writeFragment(file, '<div>first</div>');
+    const text = fenceOf(file);
+    messages.set('entry-1', assistantEntry('entry-1', text));
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const store = createStore({
+      sessions: {
+        readMessageByEntryId: async (_directory, _sessionId, entryId) => {
+          await gate;
+          return messages.get(entryId) ?? null;
+        },
+        directoryOf: async () => projectDir,
+      },
+    });
+
+    const resolving = store.resolveForMessage({
+      sessionId, directory: projectDir, entryId: 'entry-1', refIndex: 0, path: file,
+    });
+    await writeFragment(file, '<div>settled</div>');
+    await store.captureTurnSnapshots({
+      sessionId,
+      directory: projectDir,
+      messages: [captureMessage('entry-1', text)],
+    });
+    await writeFragment(file, '<div>later</div>');
+    release();
+
+    const resolved = await resolving;
+    expect(resolved.status).toBe('ready');
+    if (resolved.status !== 'ready') return;
+    expect(resolved.html).toContain('settled');
+  });
+
+  test('removing a session leaves the state file to the state store', async () => {
+    const states = createVisualizationStateStore({ dataDir, publish: () => undefined, canWriteSession: () => true });
+    await states.setState({
+      sessionId,
+      entryId: 'entry-1',
+      refIndex: 0,
+      state: { modelContent: { filter: 'errors' }, privateContent: null },
+    });
+    const stateFile = path.join(dataDir, 'visualizations', 'states', `${sessionId}.json`);
+    const store = createStore();
+
+    await store.removeSession(sessionId);
+    await expect(fs.stat(stateFile)).resolves.toBeDefined();
+    await states.removeSession(sessionId);
+    await expect(fs.stat(stateFile)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  test('cloning a session onto itself leaves the snapshot index alone', async () => {
+    const store = createStore();
+    const directory = workDirOf(sessionId);
+    await fs.mkdir(directory, { recursive: true });
+    const file = path.join(directory, 'chart.html');
+    await writeFragment(file, '<div>once</div>');
+    messages.set('entry-1', assistantEntry('entry-1', fenceOf(file)));
+    await store.captureTurnSnapshots({
+      sessionId,
+      directory: projectDir,
+      messages: [captureMessage('entry-1', fenceOf(file))],
+    });
+
+    await store.cloneSnapshotsForFork(sessionId, sessionId, new Map([['entry-1', 'entry-2']]));
+    await expect(store.resolveForMessage({
+      sessionId, directory: projectDir, entryId: 'entry-2', refIndex: 0, path: file,
+    })).rejects.toBeInstanceOf(VisualizationStoreError);
+  });
+
+  test('a fork skips a snapshot whose file is gone and copies the rest', async () => {
+    const store = createStore();
+    const directory = workDirOf(sessionId);
+    await fs.mkdir(directory, { recursive: true });
+    const first = path.join(directory, 'first.html');
+    const second = path.join(directory, 'second.html');
+    await writeFragment(first, '<div>first</div>');
+    await writeFragment(second, '<div>second</div>');
+    const text = fenceOf(first) + fenceOf(second);
+    messages.set('entry-1', assistantEntry('entry-1', text));
+    await store.captureTurnSnapshots({
+      sessionId,
+      directory: projectDir,
+      messages: [captureMessage('entry-1', text)],
+    });
+    const resolved = await store.resolveForMessage({
+      sessionId, directory: projectDir, entryId: 'entry-1', refIndex: 0, path: first,
+    });
+    expect(resolved.status).toBe('ready');
+    if (resolved.status !== 'ready') return;
+    await fs.rm(path.join(dataDir, 'visualizations', 'snapshots', sessionId, `${resolved.snapshotId}.html`));
+
+    await store.cloneSnapshotsForFork(sessionId, 'ses-child', new Map([['entry-1', 'entry-1']]));
+    const cloned = await store.resolveForMessage({
+      sessionId: 'ses-child', directory: projectDir, entryId: 'entry-1', refIndex: 1, path: second,
+    });
+    expect(cloned.status).toBe('ready');
   });
 
   test('a mode and a title fall back to the source file when the reference omits them', async () => {

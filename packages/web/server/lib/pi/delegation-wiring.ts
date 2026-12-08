@@ -21,7 +21,7 @@ import type { PiSessionEntry } from './session-lifecycle.js';
 import type { VisualizationForkPort } from '../visualize/store.js';
 import type { SessionQueue } from './session-queue.js';
 import { buildSessionSettings } from './settings-view.js';
-import { captureSessionForkSnapshot, writeSubsessionForkSnapshot } from './session-fork-snapshot.js';
+import { captureSessionForkSnapshot, cloneForkVisualizations, writeSubsessionForkSnapshot } from './session-fork-snapshot.js';
 import { createSubagentsRuntime, type SubagentsRuntime } from './subagents-host.js';
 import type { SessionSearchOptions, SessionSearchResult } from './subsession-handback.js';
 import { createSubsessionsRuntime, type SubsessionsRuntime } from './subsessions-host.js';
@@ -151,12 +151,7 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
       }
       if (!entry) throw new Error(`Unknown subsession: ${input.sessionId}`);
       const entryIdRemap = writeSubsessionForkSnapshot(entry.session.sessionManager, input.snapshot);
-      await dependencies.visualizations
-        .cloneSnapshotsForFork(input.snapshot.parentSessionId, input.sessionId, entryIdRemap)
-        .catch((error: Error) => console.warn(`[pi] could not clone the visualizations of ${input.sessionId}`, error));
-      await dependencies.visualizations
-        .cloneStatesForFork(input.snapshot.parentSessionId, input.sessionId, entryIdRemap)
-        .catch((error: Error) => console.warn(`[pi] could not clone the widget state of ${input.sessionId}`, error));
+      await cloneForkVisualizations(dependencies.visualizations, input.snapshot.parentSessionId, input.sessionId, entryIdRemap);
       entry.session.refreshContext();
     },
   });
