@@ -113,13 +113,13 @@ export const useVisualizationFollowUp = ({
   const draftRef = React.useRef<PendingDraft | null>(null);
   draftRef.current = draft;
 
-  const finish = React.useCallback((id: number, result: VisualizationFollowUpResult): boolean => {
+  const finish = React.useCallback((id: number, result: VisualizationFollowUpResult, startsCooldown = false): boolean => {
     const pending = pendingRef.current;
     if (pending === null || pending.id !== id) return false;
     pendingRef.current = null;
     setDraft(null);
     setSending(false);
-    if (result === 'sent' || result === 'cancelled') lastSentAtRef.current = Date.now();
+    if (result === 'sent' || (result === 'cancelled' && startsCooldown)) lastSentAtRef.current = Date.now();
     pending.resolve(result);
     return true;
   }, []);
@@ -127,7 +127,7 @@ export const useVisualizationFollowUp = ({
   const cancel = React.useCallback(() => {
     const pending = pendingRef.current;
     if (pending === null) return;
-    finish(pending.id, 'cancelled');
+    finish(pending.id, 'cancelled', true);
   }, [finish]);
 
   React.useEffect(() => {

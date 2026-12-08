@@ -278,6 +278,16 @@ describe('the follow-up send lifecycle', () => {
     expect(capture.current?.draft).toBeNull();
     expect(await outcome).toBe('cancelled');
   });
+
+  test('going inactive does not start the cooldown', async () => {
+    const { capture, render } = await renderFollowUpProbe({ active: true });
+    await act(async () => { void capture.current?.request({ prompt: 'First' }); });
+    await render({ active: false });
+    await render({ active: true });
+
+    await act(async () => { void capture.current?.request({ prompt: 'Second' }); });
+    expect(capture.current?.draft?.prompt).toBe('Second');
+  });
 });
 
 describe('the follow-up guard and send payload', () => {
