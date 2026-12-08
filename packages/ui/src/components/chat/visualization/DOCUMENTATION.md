@@ -134,7 +134,17 @@ iframe 侧的 `isTrusted` + `source` + `nonce` 检查证明消息来自父窗口
 
 ### Why module collection ignores strings and comments
 
-片段里的示例字符串经常包含 `import '@pialo/viz/...'` 的字面量。用正则直接扫全文会让 UI 去请求一个不存在的模块，整帧变成错误卡；导出也会多内联无用的 700 KB 资产。收集器按脚本边界跳过注释，再用小型扫描器跳过字符串/模板字符串，只认真实的静态与动态导入。
+片段里的示例字符串经常包含 `import '@pialo/viz/...'` 的字面量。用正则直接扫全文会让 UI 去请求一个不存在的模块，整帧变成错误卡；导出也会多内联无用的 700 KB 资产。收集器先剥掉脚本之外的 HTML 注释，再用词法扫描器跳过字符串、模板字符串、注释和正则字面量，只认真实的静态与动态导入。
+
+注释剥离与服务端 `fragment-validator.ts` 用同一套 HTML5 规则：`<!-->`、`<!--->` 是完整注释，注释在 `-->`、`--!>` 中先出现的一处结束，开标签大小写不敏感且 `script` 后面必须是词边界，所以 `<scripting>` 不会被当成脚本的开头。`script`、`style`、`textarea` 整块保留，`<style>a<!--b</style>` 里的 `<!--` 吞不掉后面脚本的开头。
+
+### Why the module scanner is a hand-written lexer
+
+导出装配跑在渲染进程里，那里没有 JS 解析器；`check-viz.mjs` 在用户机器上只能 `import 'node:*'`。两边因此各有一份手写词法扫描器，靠 `check-viz.test.ts` 与 `exportModules.test.ts` 用相同的片段各自约束来防止漂移。
+
+扫描规则按模块脚本的常见写法定：`export` 声明在行尾或分号结束，无分号的 `export const x = 1` 的下一行就是新的语句；花括号里的 `from` 是一个名字，例如 `export { run as from }`，只有深度为 0 的 `from` 后面才是说明符；`/` 的前面是运算符、左括号或 `return`、`if` 这类关键字时开始一个正则字面量，否则是除号，误判的正则最多吞到行尾；`export const load = () => import("x")` 里的动态导入交给外层继续识别。
+
+`exportModules.ts` 用契约的 `VIZ_MODULE_SPECIFIER` 放行说明符，`visualize-assets.ts` 再用同一份契约校验并按 `VIZ_MODULE_ASSET` 取文件名。未发布的模块不进入 `importmap`，片段里那一段脚本在浏览器中解析说明符失败，聊天与导出本身不受影响。
 
 ### Why the standalone export inlines only the modules the fragment imports
 

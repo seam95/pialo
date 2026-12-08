@@ -107,6 +107,30 @@ describe('check-viz --check', () => {
     expect(result.stderr).toContain('doctype');
   });
 
+  test('a short comment cannot hide a document wrapper', () => {
+    const cases: [string, string][] = [
+      ['bang-empty.html', '<!--><body>x</body>'],
+      ['dash-empty.html', '<!---><html></html>'],
+      ['bang-close.html', '<!-- x --!><head></head>'],
+    ];
+    for (const [name, html] of cases) {
+      const result = run('--check', write(name, html));
+      expect(result.stderr).toContain('document-level');
+      expect(result.status).toBe(1);
+    }
+  });
+
+  test('a tag that starts with the script name does not turn a commented script live', () => {
+    const html = [
+      '<scripting></scripting>',
+      '<!-- <script>this is ( not javascript</script> -->',
+      '<script>void import("@pialo/viz/charts");</script>',
+    ].join('\n');
+    const result = run('--check', write('scripting.html', html));
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+  });
+
   test('a fragment over one megabyte is refused', () => {
     const result = run('--check', write('huge.html', `<div>${'x'.repeat(1_000_000)}</div>`));
     expect(result.status).toBe(1);
@@ -262,7 +286,9 @@ describe('check-viz --export', () => {
     const source = write('modules.html', [
       '<div>',
       '  <script type="module">',
+      "    export const layout = 'compact'",
       "    import '@pialo/viz/charts';",
+      "    const apostrophe = /\\'/g;",
       "    import '@pialo/viz/widgets/waterfall';",
       "    const unused = '@pialo/viz/widgets/calendar';",
       '  </script>',

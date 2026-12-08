@@ -1,47 +1,64 @@
+import { VIZ_MODULE_SPECIFIER } from '@pialo/contracts';
 import { loadVisualizationModuleDataUrls, type VisualizationShellAssets } from '@/lib/pi/visualize-assets';
 
 import { buildStandaloneExportDocument } from './visualizationDocument';
 import type { VisualizationThemePayload } from './visualizationTheme';
 
-export type VizSpecifier = string;
-
 const SCRIPT_BLOCK = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
-const VIZ_SPECIFIER = /^@pialo\/viz\/[a-z0-9-]+(?:\/[a-z0-9-]+)*$/;
+const RAW_TEXT_OPEN = /<(?:script|style|textarea)\b/i;
+const RAW_TEXT_BLOCK = /<(script|style|textarea)\b[^>]*>[\s\S]*?<\/\1\s*>/iy;
+const REGEX_KEYWORDS = new Set(['return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else', 'yield', 'await']);
+const CONTROL_KEYWORDS = new Set(['if', 'while', 'for', 'with']);
 
-const withoutCommentsOutsideScripts = (html: string): string => {
+const skipComment = (html: string, open: number): number => {
+  const after = open + 4;
+  if (html.charAt(after) === '>') return after + 1;
+  if (html.charAt(after) === '-' && html.charAt(after + 1) === '>') return after + 2;
+  const ends: number[] = [];
+  const normal = html.indexOf('-->', after);
+  if (normal !== -1) ends.push(normal + 3);
+  const bang = html.indexOf('--!>', after);
+  if (bang !== -1) ends.push(bang + 4);
+  return ends.length === 0 ? html.length : Math.min(...ends);
+};
+
+const withoutCommentsOutsideRawText = (html: string): string => {
   let output = '';
   let cursor = 0;
   while (cursor < html.length) {
     const comment = html.indexOf('<!--', cursor);
-    const script = html.indexOf('<script', cursor);
-    if (comment === -1 && script === -1) {
+    const offset = html.slice(cursor).search(RAW_TEXT_OPEN);
+    const element = offset === -1 ? -1 : cursor + offset;
+    if (comment === -1 && element === -1) {
       output += html.slice(cursor);
       break;
     }
-    if (comment !== -1 && (script === -1 || comment < script)) {
+    if (comment !== -1 && (element === -1 || comment < element)) {
       output += html.slice(cursor, comment);
-      const end = html.indexOf('-->', comment + 4);
-      cursor = end === -1 ? html.length : end + 3;
+      cursor = skipComment(html, comment);
       continue;
     }
-    const match = /<script\b([^>]*)>[\s\S]*?<\/script\s*>/i.exec(html.slice(script));
-    if (match === null) {
+    RAW_TEXT_BLOCK.lastIndex = element;
+    const block = RAW_TEXT_BLOCK.exec(html);
+    if (block === null) {
       output += html.slice(cursor);
       break;
     }
-    output += html.slice(cursor, script + match[0].length);
-    cursor = script + match[0].length;
+    const end = element + block[0].length;
+    output += html.slice(cursor, end);
+    cursor = end;
   }
   return output;
 };
 
+const isWordChar = (character: string | undefined): boolean => character !== undefined && /[A-Za-z0-9_$]/.test(character);
+
 const isWordAt = (code: string, index: number, word: string): boolean => {
   if (!code.startsWith(word, index)) return false;
-  const before = code[index - 1];
-  const after = code[index + word.length];
-  const wordChar = (character: string | undefined): boolean => character !== undefined && /[A-Za-z0-9_$]/.test(character);
-  return !wordChar(before) && !wordChar(after);
+  return !isWordChar(code[index - 1]) && !isWordChar(code[index + word.length]);
 };
+
+const isQuote = (character: string | undefined): boolean => character === '"' || character === "'" || character === '`';
 
 const skipString = (code: string, index: number): number => {
   const quote = code[index];
@@ -54,21 +71,85 @@ const skipString = (code: string, index: number): number => {
   return cursor;
 };
 
+const lineEnd = (code: string, index: number): number => {
+  const end = code.indexOf('\n', index);
+  return end === -1 ? code.length : end + 1;
+};
+
+const blockEnd = (code: string, index: number): number => {
+  const end = code.indexOf('*/', index + 2);
+  return end === -1 ? code.length : end + 2;
+};
+
+const skipRegex = (code: string, index: number): number => {
+  let cursor = index + 1;
+  let characterClass = false;
+  while (cursor < code.length) {
+    const character = code[cursor];
+    if (character === '\n') return cursor;
+    if (character === '\\') { cursor += 2; continue; }
+    if (characterClass) characterClass = character !== ']';
+    else if (character === '[') characterClass = true;
+    else if (character === '/') {
+      cursor += 1;
+      while (isWordChar(code[cursor])) cursor += 1;
+      return cursor;
+    }
+    cursor += 1;
+  }
+  return cursor;
+};
+
+const wordBefore = (code: string, index: number): string => {
+  let start = index;
+  while (start > 0 && isWordChar(code[start - 1])) start -= 1;
+  return code.slice(start, index + 1);
+};
+
+const spaceBefore = (code: string, index: number): number => {
+  let cursor = index;
+  while (cursor >= 0 && /\s/.test(code[cursor])) cursor -= 1;
+  return cursor;
+};
+
+const startsRegex = (code: string, index: number): boolean => {
+  const before = spaceBefore(code, index - 1);
+  const previous = code[before];
+  if (previous === undefined) return true;
+  if (previous === ']') return false;
+  if (isWordChar(previous)) return REGEX_KEYWORDS.has(wordBefore(code, before));
+  if (previous !== ')') return true;
+  let depth = 0;
+  for (let cursor = before; cursor >= 0; cursor -= 1) {
+    if (code[cursor] === ')') depth += 1;
+    else if (code[cursor] === '(') {
+      depth -= 1;
+      if (depth > 0) continue;
+      const keywordAt = spaceBefore(code, cursor - 1);
+      return keywordAt >= 0 && isWordChar(code[keywordAt]) && CONTROL_KEYWORDS.has(wordBefore(code, keywordAt));
+    }
+  }
+  return false;
+};
+
+const skipLiteral = (code: string, index: number): number | null => {
+  const character = code[index];
+  if (isQuote(character)) return skipString(code, index);
+  if (character === '/') {
+    if (code[index + 1] === '/') return lineEnd(code, index);
+    if (code[index + 1] === '*') return blockEnd(code, index);
+    if (startsRegex(code, index)) return skipRegex(code, index);
+  }
+  return null;
+};
+
 const skipTrivia = (code: string, index: number): number => {
   let cursor = index;
   while (cursor < code.length) {
     const character = code[cursor];
     if (/\s/.test(character)) { cursor += 1; continue; }
-    if (character === '/' && code[cursor + 1] === '/') {
-      const end = code.indexOf('\n', cursor);
-      cursor = end === -1 ? code.length : end + 1;
-      continue;
-    }
-    if (character === '/' && code[cursor + 1] === '*') {
-      const end = code.indexOf('*/', cursor + 2);
-      cursor = end === -1 ? code.length : end + 2;
-      continue;
-    }
+    if (character === '/' && code[cursor + 1] === '/') { cursor = lineEnd(code, cursor); continue; }
+    if (character === '/' && code[cursor + 1] === '*') { cursor = blockEnd(code, cursor); continue; }
     break;
   }
   return cursor;
@@ -76,7 +157,7 @@ const skipTrivia = (code: string, index: number): number => {
 
 const readQuoted = (code: string, index: number): { value: string; next: number } | null => {
   const quote = code[index];
-  if (quote !== '"' && quote !== "'" && quote !== '`') return null;
+  if (!isQuote(quote)) return null;
   let cursor = index + 1;
   let value = '';
   while (cursor < code.length) {
@@ -88,21 +169,41 @@ const readQuoted = (code: string, index: number): { value: string; next: number 
   return null;
 };
 
+const addSpecifier = (specifier: string, specifiers: string[], seen: Set<string>): void => {
+  if (seen.has(specifier) || !VIZ_MODULE_SPECIFIER.test(specifier)) return;
+  seen.add(specifier);
+  specifiers.push(specifier);
+};
+
+const clauseEnd = (code: string, from: number, endsAtLine: boolean, specifiers: string[], seen: Set<string>): number => {
+  let cursor = from;
+  let depth = 0;
+  while (cursor < code.length) {
+    const literal = skipLiteral(code, cursor);
+    if (literal !== null) { cursor = literal; continue; }
+    const character = code[cursor];
+    if (character === '{') depth += 1;
+    else if (character === '}') depth = Math.max(0, depth - 1);
+    else if (depth === 0) {
+      if (character === ';') return cursor + 1;
+      if (character === '\n' && endsAtLine && !isWordAt(code, skipTrivia(code, cursor + 1), 'from')) return cursor;
+      if (isWordAt(code, cursor, 'from')) {
+        const quoted = readQuoted(code, skipTrivia(code, cursor + 4));
+        if (quoted !== null) addSpecifier(quoted.value, specifiers, seen);
+        return quoted === null ? cursor + 4 : quoted.next;
+      }
+    }
+    if (isWordAt(code, cursor, 'import')) return cursor;
+    cursor += 1;
+  }
+  return cursor;
+};
+
 const collectSpecifiersFromCode = (code: string, specifiers: string[], seen: Set<string>): void => {
   let cursor = 0;
   while (cursor < code.length) {
-    const character = code[cursor];
-    if (character === '"' || character === "'" || character === '`') { cursor = skipString(code, cursor); continue; }
-    if (character === '/' && code[cursor + 1] === '/') {
-      const end = code.indexOf('\n', cursor);
-      cursor = end === -1 ? code.length : end + 1;
-      continue;
-    }
-    if (character === '/' && code[cursor + 1] === '*') {
-      const end = code.indexOf('*/', cursor + 2);
-      cursor = end === -1 ? code.length : end + 2;
-      continue;
-    }
+    const literal = skipLiteral(code, cursor);
+    if (literal !== null) { cursor = literal; continue; }
     const keyword = isWordAt(code, cursor, 'import') ? 'import' : isWordAt(code, cursor, 'export') ? 'export' : null;
     if (keyword === null) { cursor += 1; continue; }
     let next = skipTrivia(code, cursor + keyword.length);
@@ -110,55 +211,23 @@ const collectSpecifiersFromCode = (code: string, specifiers: string[], seen: Set
     if (keyword === 'import' && code[next] === '(') {
       next = skipTrivia(code, next + 1);
       const quoted = readQuoted(code, next);
-      if (quoted !== null && VIZ_SPECIFIER.test(quoted.value) && !seen.has(quoted.value)) {
-        seen.add(quoted.value);
-        specifiers.push(quoted.value);
-      }
+      if (quoted !== null) addSpecifier(quoted.value, specifiers, seen);
       cursor = quoted === null ? next + 1 : quoted.next;
       continue;
     }
     const direct = readQuoted(code, next);
     if (direct !== null) {
-      if (VIZ_SPECIFIER.test(direct.value) && !seen.has(direct.value)) {
-        seen.add(direct.value);
-        specifiers.push(direct.value);
-      }
+      addSpecifier(direct.value, specifiers, seen);
       cursor = direct.next;
       continue;
     }
-    let scan = next;
-    while (scan < code.length) {
-      const current = code[scan];
-      if (current === '"' || current === "'" || current === '`') { scan = skipString(code, scan); continue; }
-      if (current === '/' && code[scan + 1] === '/') {
-        const end = code.indexOf('\n', scan);
-        scan = end === -1 ? code.length : end + 1;
-        continue;
-      }
-      if (current === '/' && code[scan + 1] === '*') {
-        const end = code.indexOf('*/', scan + 2);
-        scan = end === -1 ? code.length : end + 2;
-        continue;
-      }
-      if (isWordAt(code, scan, 'from')) {
-        const quoted = readQuoted(code, skipTrivia(code, scan + 4));
-        if (quoted !== null && VIZ_SPECIFIER.test(quoted.value) && !seen.has(quoted.value)) {
-          seen.add(quoted.value);
-          specifiers.push(quoted.value);
-        }
-        scan = quoted === null ? scan + 4 : quoted.next;
-        break;
-      }
-      if (current === ';') { scan += 1; break; }
-      scan += 1;
-    }
-    cursor = scan;
+    cursor = clauseEnd(code, next, keyword === 'export', specifiers, seen);
   }
 };
 
-export function collectUsedVizSpecifiers(fragment: string): VizSpecifier[] {
-  const visible = withoutCommentsOutsideScripts(fragment);
-  const specifiers: VizSpecifier[] = [];
+export function collectUsedVizSpecifiers(fragment: string): string[] {
+  const visible = withoutCommentsOutsideRawText(fragment);
+  const specifiers: string[] = [];
   const seen = new Set<string>();
   for (const block of visible.matchAll(SCRIPT_BLOCK)) {
     const attributes = block[1] ?? '';

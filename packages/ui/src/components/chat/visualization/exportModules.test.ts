@@ -98,6 +98,70 @@ describe("collectUsedVizSpecifiers", () => {
     const html = '<!-- <script type="module">import "@pialo/viz/widgets/calendar";</script> --><script type="module">import "@pialo/viz/charts";</script>';
     expect(collectUsedVizSpecifiers(html)).toEqual(["@pialo/viz/charts"]);
   });
+
+  test("an export without a semicolon ends at its line and leaves the next import", () => {
+    const html = [
+      '<script type="module">',
+      "  export const answer = 42",
+      "  import '@pialo/viz/charts';",
+      "  export default { read() { return 1; } }",
+      "  import '@pialo/viz/widgets/waterfall';",
+      "</script>",
+    ].join("\n");
+    expect(collectUsedVizSpecifiers(html)).toEqual(["@pialo/viz/charts", "@pialo/viz/widgets/waterfall"]);
+  });
+
+  test("a regular expression is skipped, and a division does not start one", () => {
+    const html = [
+      '<script type="module">',
+      "  const apostrophe = /\\'/g;",
+      "  import '@pialo/viz/charts';",
+      "  const ratio = total / count;",
+      "  import '@pialo/viz/widgets/waterfall';",
+      "  if (missing) /'/.test(name);",
+      "  import '@pialo/viz/widgets/calendar';",
+      "</script>",
+    ].join("\n");
+    expect(collectUsedVizSpecifiers(html)).toEqual([
+      "@pialo/viz/charts",
+      "@pialo/viz/widgets/waterfall",
+      "@pialo/viz/widgets/calendar",
+    ]);
+  });
+
+  test("a from inside braces is a name, so the clause ends at the real from", () => {
+    const html = [
+      '<script type="module">',
+      "  import { from } from '@pialo/viz/charts';",
+      "  export { run as from } from '@pialo/viz/widgets/waterfall';",
+      "</script>",
+    ].join("\n");
+    expect(collectUsedVizSpecifiers(html)).toEqual(["@pialo/viz/charts", "@pialo/viz/widgets/waterfall"]);
+  });
+
+  test("only the published modules are collected", () => {
+    const html = [
+      '<script type="module">',
+      "  import '@pialo/viz/-bad';",
+      '  import "@pialo/viz/unknown";',
+      "  import * as charts from '@pialo/viz/charts';",
+      "</script>",
+    ].join("\n");
+    expect(collectUsedVizSpecifiers(html)).toEqual(["@pialo/viz/charts"]);
+  });
+
+  test("comments follow the HTML rules of the fragment validator", () => {
+    const scriptWith = (code: string): string => `<script type="module">${code}</script>`;
+    const charts = scriptWith("import '@pialo/viz/charts';");
+    const calendar = scriptWith("import '@pialo/viz/widgets/calendar';");
+
+    expect(collectUsedVizSpecifiers(`<scripting></scripting><!-- ${calendar} -->${charts}`)).toEqual(["@pialo/viz/charts"]);
+    expect(collectUsedVizSpecifiers(`<!-- ${calendar} --!>${charts}`)).toEqual(["@pialo/viz/charts"]);
+    expect(collectUsedVizSpecifiers(`<!--->${calendar}`)).toEqual(["@pialo/viz/widgets/calendar"]);
+    expect(collectUsedVizSpecifiers(`<!-->${calendar}`)).toEqual(["@pialo/viz/widgets/calendar"]);
+    expect(collectUsedVizSpecifiers(`<STYLE>a<!--b</STYLE><script>/* --> */ void import("@pialo/viz/charts");</script>`)).toEqual(["@pialo/viz/charts"]);
+    expect(collectUsedVizSpecifiers(`<SCRIPT>/* lead */\n<!--\nvoid import("@pialo/viz/charts");\n</SCRIPT>`)).toEqual(["@pialo/viz/charts"]);
+  });
 });
 
 describe("buildSelfContainedExportDocument", () => {
@@ -134,6 +198,22 @@ describe("buildSelfContainedExportDocument", () => {
       "tailwind-browser.js",
       "widgets-waterfall.js",
     ]);
+  });
+
+  test("a specifier outside the published modules is left out instead of failing the export", async () => {
+    const shell = await loadVisualizationShellAssets(VERSION);
+    const document = await buildSelfContainedExportDocument({
+      html: '<div><script type="module">import "@pialo/viz/-bad";\nimport "@pialo/viz/charts";</script></div>',
+      title: "Modules",
+      theme,
+      shell,
+      version: VERSION,
+    });
+
+    const importmap = /<script type="importmap">([\s\S]*?)<\/script>/.exec(document)?.[1] ?? "";
+    // SAFETY: the test builds the importmap itself, so its shape is known.
+    const imports = (JSON.parse(importmap) as { imports: Record<string, string> }).imports;
+    expect(Object.keys(imports)).toEqual(["@pialo/viz/charts"]);
   });
 
   test("the standalone document keeps modules out when nothing is imported", () => {
