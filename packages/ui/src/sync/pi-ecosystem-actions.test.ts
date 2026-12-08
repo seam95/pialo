@@ -3,6 +3,7 @@ import type { SessionStateRecord, TranscriptMessage, WsMethodName, WsParams, WsR
 
 import {
   hydratePiEcosystem,
+  notePiExtensionUi,
   notePiPush,
   notePiToolEnd,
   resetPiEcosystem,
@@ -286,4 +287,23 @@ describe('reconnect question hydration', () => {
     })
     expect(useGlobalBlockingRequestsStore.getState().bySession.has(sessionId)).toBe(false)
   })
+})
+
+test('reset clears a pending extension dialog from the ecosystem store and the blocking index', () => {
+  notePiExtensionUi({
+    id: 'dialog-reset',
+    sessionId,
+    kind: 'confirm',
+    title: 'Continue?',
+    message: 'A worktree move is waiting.',
+  })
+  expect(usePiEcosystemStore.getState().dialogs.has('dialog-reset')).toBe(true)
+  expect(useGlobalBlockingRequestsStore.getState().bySession.get(sessionId)?.dialogs).toEqual([
+    { id: 'dialog-reset', sessionID: sessionId },
+  ])
+
+  resetPiEcosystem()
+
+  expect(usePiEcosystemStore.getState().dialogs.size).toBe(0)
+  expect(useGlobalBlockingRequestsStore.getState().bySession.get(sessionId)).toBeUndefined()
 })

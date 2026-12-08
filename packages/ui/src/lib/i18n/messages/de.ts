@@ -1109,7 +1109,7 @@ export const dict = {
   'gitView.integrate.cherryPickContinueFailedToast': 'Fehler beim Fortsetzen des Cherry-picks',
   'gitView.integrate.cherryPickFinishedToast': 'Cherry-pick abgeschlossen',
   'gitView.integrate.cleanupFailed': 'Der Merge ist abgeschlossen, aber der Arbeitsbaum konnte nicht entfernt werden',
-  'gitView.integrate.cleanupKeepWorktree': 'Arbeitsbaum nach dem Integrieren löschen und Sitzungen zurückverschieben',
+  'gitView.integrate.cleanupRemoveWorktree': 'Arbeitsbaum nach dem Integrieren löschen und Sitzungen zurückverschieben',
   'gitView.integrate.cleanupRemoved': 'Der Arbeitsbaum und sein lokaler Branch wurden entfernt',
   'gitView.integrate.cleanupSkipped': 'Der Merge ist abgeschlossen, aber der Arbeitsbaum wurde behalten',
   'gitView.integrate.commitsMovedDescriptionPlural': '{count} Commits nach {branch} verschoben.',

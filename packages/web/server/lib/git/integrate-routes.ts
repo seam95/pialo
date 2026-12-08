@@ -66,6 +66,7 @@ const sourceWorktreePathOf = (body: IntegrateBody): string | undefined => (
 const runOptionsOf = (body: IntegrateBody, integrateSessions: IntegrateSessionManager | null): IntegrateRunOptions => {
   const options: IntegrateRunOptions = { sessionManager: integrateSessions };
   if (body.cleanupSourceWorktree === true) options.cleanupSourceWorktree = true;
+  else if (body.cleanupSourceWorktree === false) options.cleanupSourceWorktree = false;
   const sourceWorktreePath = sourceWorktreePathOf(body);
   if (sourceWorktreePath !== undefined) options.sourceWorktreePath = sourceWorktreePath;
   return options;

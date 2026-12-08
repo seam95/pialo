@@ -149,7 +149,9 @@ instead of staying out until the session list next changes.
   worktree mark and its `Move to` targets refresh from the topology store, not
   from a second list request. `computeNodeStructureKey` includes a child's
   worktree path and branch, so a moved child re-renders even when its session
-  object is unchanged.
+  object is unchanged. Seeding also refreshes the flat `availableWorktrees`
+  list that the Git view reads, and reconciliation matches a session inside a
+  worktree subdirectory to the worktree that holds it.
 - Failure cleanup: a worktree created for the move is removed only after a
   definite failure. When the change-carrying request fails without confirming
   its outcome, that worktree is KEPT (it may hold the only copy of the user's

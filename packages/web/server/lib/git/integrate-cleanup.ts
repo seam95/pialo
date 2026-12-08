@@ -4,6 +4,7 @@ import path from 'node:path';
 import { computeIntegratePlan } from './integrate.js';
 import { integrateGit } from './integrate-git-port.js';
 import { checkoutIsEmptyOfSessions, relocateSessionsOutOfCheckout, type IntegrateSessionManager } from './integrate-sessions.js';
+import { createProjectIdFromPath } from '../projects/project-id.js';
 import { deleteBranch, removeWorktree, resolveWorktreeProjectContext } from './service.js';
 import type { BootstrapStore } from './service-contracts.js';
 
@@ -31,7 +32,7 @@ export interface IntegrateCleanupInput {
 export interface IntegrateCleanupDependencies {
   sessionManager: IntegrateSessionManager;
   bootstrapStore?: BootstrapStore | undefined;
-  readTeardownCommand?: ((projectID: string) => Promise<string | undefined>) | undefined;
+  readTeardownCommand?: ((projectID: string, projectPath: string) => Promise<string | undefined>) | undefined;
   isCheckoutBusy?: ((directory: string, excludeSessionIds: readonly string[]) => boolean | Promise<boolean>) | undefined;
   projectRoots?: (() => readonly string[] | Promise<readonly string[]>) | undefined;
   log?: { warn: (message: string, error?: Error) => void };
@@ -75,7 +76,7 @@ const canonicalPath = (value: string): string => {
 };
 
 const isWithin = (root: string, candidate: string): boolean => {
-  const relative = path.relative(path.resolve(root), path.resolve(candidate));
+  const relative = path.relative(canonicalPath(root), canonicalPath(candidate));
   return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
 };
 
@@ -137,7 +138,7 @@ export const cleanupIntegratedWorktree = async (
   if (!registered || registered.locked) {
     return skipped(directory, 'not_registered_or_locked', 'The worktree is not a registered, unlocked checkout');
   }
-  if (registered.branch !== '' && registered.branch !== branch) {
+  if (registered.branch !== branch) {
     return skipped(directory, 'branch_mismatch', 'The worktree no longer has the branch that was integrated');
   }
   const status = await port.run(directory, ['status', '--porcelain', '--untracked-files=all']);
@@ -159,18 +160,20 @@ export const cleanupIntegratedWorktree = async (
     return skipped(directory, 'active_sessions', 'Sessions are still working in this worktree');
   }
 
-  const teardownCommand = context.projectID
-    ? await dependencies.readTeardownCommand?.(context.projectID).catch(() => undefined)
-    : undefined;
+  const projectPath = canonicalPath(primaryWorktree);
+  const teardownCommand = await dependencies.readTeardownCommand?.(
+    createProjectIdFromPath(projectPath),
+    projectPath,
+  ).catch(() => undefined);
   let relocatedSessionIds: string[] = [];
   try {
     const relocated = await relocateSessionsOutOfCheckout(directory, {
       sessionManager: dependencies.sessionManager,
       projectRoot: primaryWorktree,
       mapDestination: (session) => {
-        const relative = path.relative(directory, session.directory);
+        const relative = path.relative(canonicalPath(directory), canonicalPath(session.directory));
         if (relative === '' || relative.startsWith('..')) return primaryWorktree;
-        const candidate = path.join(primaryWorktree, relative);
+        const candidate = path.join(projectPath, relative);
         return fs.existsSync(candidate) ? candidate : primaryWorktree;
       },
     });

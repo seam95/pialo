@@ -45,7 +45,7 @@ const cleanupPlan: PendingIntegrateCleanupTransition = {
   movedCommits: 2,
 };
 
-const harness = (cleanupResult?: IntegrateCleanupResult) => {
+const harness = (cleanupResult?: IntegrateCleanupResult, failures: { relocate?: boolean } = {}) => {
   const entries = new Map<string, PiSessionEntry>();
   const order: string[] = [];
   interface RelocatedInput {
@@ -73,6 +73,7 @@ const harness = (cleanupResult?: IntegrateCleanupResult) => {
       relocateSessionDirectory: async (input) => {
         order.push('relocate');
         relocated.push(input);
+        if (failures.relocate === true) throw new Error('relocation refused');
         return { sessionId: input.sessionId, from: input.sourceDirectory, to: input.destinationDirectory, sessionFile: '' };
       },
       ensureAttached: async () => {
@@ -164,9 +165,23 @@ describe('session worktree transition', () => {
 
     await transition.onAfterSessionSettled('ses_1', { aborted: true });
 
-    expect(order).toEqual(['hold', 'resume']);
+    expect(order).toEqual(['hold', 'resume', 'cleanup-settled']);
     expect(relocated).toHaveLength(0);
     expect(transition.hasPending('ses_1')).toBe(false);
+  });
+
+  it('keeps the held input when the move fails after relocation', async () => {
+    const { transition, entries, order, notices } = harness(undefined, { relocate: true });
+    const entry = asEntryById('ses_1');
+    entries.set('ses_1', entry);
+    transition.scheduleEnter('ses_1', enterPlan);
+    entry.heldInputs = { steering: [{ id: 1, text: 'keep this' }], followUp: [] };
+
+    await transition.onAfterSessionSettled('ses_1', { aborted: false });
+
+    expect(order).toContain('relocate');
+    expect(order).toContain('resume');
+    expect(notices).toEqual([{ level: 'error', message: 'relocation refused' }]);
   });
 
   it('runs the integrated cleanup after the settlement and reports a kept worktree', async () => {

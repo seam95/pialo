@@ -2,12 +2,15 @@ import { expect, test } from 'bun:test';
 
 import { cleanupOutcomeOf, cleanupRequestOf } from './integrateCleanup';
 
-test('requests the worktree cleanup only when the checkbox is on and a path exists', () => {
+test('sends the checkbox choice explicitly and only when a worktree path exists', () => {
   expect(cleanupRequestOf(true, '/repo/feature')).toEqual({
     cleanupSourceWorktree: true,
     sourceWorktreePath: '/repo/feature',
   });
-  expect(cleanupRequestOf(false, '/repo/feature')).toBeUndefined();
+  expect(cleanupRequestOf(false, '/repo/feature')).toEqual({
+    cleanupSourceWorktree: false,
+    sourceWorktreePath: '/repo/feature',
+  });
   expect(cleanupRequestOf(true, '')).toBeUndefined();
 });
 

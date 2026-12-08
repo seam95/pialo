@@ -1202,7 +1202,7 @@ export const dict = {
   'gitView.integrate.cherryPickContinueFailedToast': 'Kan cherry-pick niet voortzetten',
   'gitView.integrate.cherryPickFinishedToast': 'Cherry-pick voltooid',
   'gitView.integrate.cleanupFailed': 'De samenvoeging is klaar, maar de werkboom kon niet worden verwijderd',
-  'gitView.integrate.cleanupKeepWorktree': 'Werkboom verwijderen en sessies terugzetten na het integreren',
+  'gitView.integrate.cleanupRemoveWorktree': 'Werkboom verwijderen en sessies terugzetten na het integreren',
   'gitView.integrate.cleanupRemoved': 'De werkboom en de lokale branch zijn verwijderd',
   'gitView.integrate.cleanupSkipped': 'De samenvoeging is klaar, maar de werkboom is behouden',
   'gitView.integrate.commitsMovedDescriptionPlural': '{count} commits verplaatst naar {branch}.',

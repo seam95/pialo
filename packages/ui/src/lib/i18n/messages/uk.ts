@@ -1202,7 +1202,7 @@ export const dict: Record<I18nKey, string> = {
   "gitView.integrate.cherryPickContinueFailedToast": "Не вдалося продовжити cherry-pick",
   "gitView.integrate.cherryPickFinishedToast": "Cherry-pick завершено",
   "gitView.integrate.cleanupFailed": "Злиття завершено, але робоче дерево не вдалося видалити",
-  "gitView.integrate.cleanupKeepWorktree": "Видалити робоче дерево й повернути сесії після інтеграції",
+  "gitView.integrate.cleanupRemoveWorktree": "Видалити робоче дерево й повернути сесії після інтеграції",
   "gitView.integrate.cleanupRemoved": "Робоче дерево та його локальну гілку видалено",
   "gitView.integrate.cleanupSkipped": "Злиття завершено, але робоче дерево збережено",
   "gitView.integrate.commitsMovedDescriptionPlural": "Коміти переміщено",

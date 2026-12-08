@@ -217,9 +217,9 @@ const worktreeExtension = (): InlineExtension => ({
     isAutomatedTurn: () => false,
     hasActiveClient: () => true,
     ui: {},
-    inspect: async () => ({ dirty: false, files: [], submoduleOnly: false }),
+    inspect: async () => ({ dirty: false, files: [], totalFiles: 0, dirtySubmodules: false }),
     enter: async () => ({ ok: true, path: '/tmp/worktree', branch: 'feature', carriedChanges: false }),
-    planIntegrate: async () => ({ message: 'nothing to integrate' }),
+    planIntegrate: async () => ({ kind: 'noop', message: 'nothing to integrate' }),
     integrate: async () => ({ kind: 'noop', message: 'nothing to integrate' }),
   }),
 });

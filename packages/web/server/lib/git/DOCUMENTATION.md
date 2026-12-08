@@ -924,7 +924,7 @@ The subagent host reads the bootstrap status after that wait, refuses a `failed`
 ### 不变式
 
 - **清理绝不回滚已成功的合并。** 任一前置检查不满足时返回 `skipped` 与原因；合并结果和分支都保留。
-- **五道检查按顺序执行。** 源路径不是主工作区、不是已配置项目根或其祖先；在 `git worktree list` 中登记且未锁定、检出分支仍是整合的分支；工作区干净（`.gitignore` 忽略的产物不算脏）；已初始化子模块内部也干净；`computeIntegratePlan` 复核为零未合入提交；工作树内没有忙碌会话。
+- **五道检查按顺序执行。** 源路径不是主工作区、不是已配置项目根或其祖先；在 `git worktree list` 中登记且未锁定、检出分支仍是整合的分支（detached HEAD 的空分支名视为不匹配并跳过）；工作区干净（`.gitignore` 忽略的产物不算脏）；已初始化子模块内部也干净；`computeIntegratePlan` 复核为零未合入提交；工作树内没有忙碌会话。
 - **先迁会话，再删目录。** 会话迁移失败直接返回 `failed` 并保留工作树。迁移保留 monorepo 子目录相对路径：目标项目下存在同名子目录时迁到对应子目录，否则回退到项目根。
 - **删除分两步。** 先 `removeWorktree(..., { deleteLocalBranch: false, teardownCommand })`，成功后单独尝试删除本地分支。远端默认分支、被其他 worktree 检出的分支或删除失败都只把 `branchDeleted` 置为 `false`，不把已删工作树误报成异常。
 - **teardown 走项目信任边界。** 清理读取项目 setup 的 `teardownWorktree`；未受信任的仓库只执行个人 teardown，不执行共享脚本。
@@ -933,9 +933,13 @@ The subagent host reads the bootstrap status after that wait, refuses a `failed`
 
 `integrate.ts` 已经依赖 `service.ts` 提供的端口与读写，而清理需要 `removeWorktree`、`deleteBranch` 与项目 setup。放进 `integrate.ts` 会形成 `service -> integrate -> cleanup -> service` 的环。清理独立成模块后，路由和模型过渡器都从上层调用，环消失。
 
+### 为什么 teardown 用路径派生项目 ID
+
+`resolveWorktreeProjectContext` 返回的 `projectID` 是 Git 根提交标识，用于工作树目录命名；个人项目配置存储在 `path_<base64url>` 派生的文件下，共享 `.pialo/project.json` 也需要由路径派生 ID 解析。清理因此用 `createProjectIdFromPath(realpath(primaryWorktree))` 读取 setup，并把项目路径传给 teardown 解析器替换 `$ROOT_PROJECT_PATH` 与 `$ROOT_WORKTREE_PATH`。
+
 ### 为什么冲突时把清理选择写进标记
 
-用户勾选「合并后删除工作树」后发生冲突，可能刷新页面或重启，再点继续。把 `cleanupSourceWorktree` 与 `sourceWorktreePath` 同时写进 `pialo-integrate.json` 顶层和 `state`，继续时先读标记、再让请求体覆盖，用户不需要重新勾选。
+用户勾选「合并后删除工作树」后发生冲突，可能刷新页面或重启，再点继续。把 `cleanupSourceWorktree` 与 `sourceWorktreePath` 同时写进 `pialo-integrate.json` 顶层和 `state`，继续时先读标记、再让请求体覆盖。请求体显式传 `false` 表示用户取消删除，不能被标记里的 `true` 盖回。
 
 ### 为什么分支删除用强制删除但仍保留保护
 

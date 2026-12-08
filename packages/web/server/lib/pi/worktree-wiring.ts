@@ -17,7 +17,8 @@ import {
   resolveWorktreeProjectContext,
   waitForActiveWorktreeBootstrap,
 } from '../git/service.js';
-import type { BootstrapStore } from '../git/service-contracts.js';
+import type { BootstrapStore, WorktreeCreateInput, WorktreeCreateResult } from '../git/service-contracts.js';
+import { createProjectIdFromPath } from '../projects/project-id.js';
 import type { WorktreeSetupInput } from '../projects/contracts.js';
 import { worktreeSetupOf } from '../projects/worktree-setup.js';
 import { PiHostError } from './errors.js';
@@ -58,8 +59,9 @@ export interface WorktreeHostDependencies {
   isWorktreeToolEnabled?: (() => Promise<boolean>) | undefined;
   bootstrapStore?: BootstrapStore | undefined;
   readProjectSetup?: ((projectID: string | undefined) => Promise<WorktreeSetupInput>) | undefined;
+  createWorktree?: ((directory: string, input: WorktreeCreateInput) => Promise<WorktreeCreateResult>) | undefined;
   isCheckoutBusy?: ((directory: string, excludeSessionIds: readonly string[]) => boolean | Promise<boolean>) | undefined;
-  readTeardownCommand?: ((projectID: string) => Promise<string | undefined>) | undefined;
+  readTeardownCommand?: ((projectID: string, projectPath: string) => Promise<string | undefined>) | undefined;
   projectRoots?: (() => readonly string[] | Promise<readonly string[]>) | undefined;
   onSessionSettled?: ((sessionId: string) => void) | undefined;
   log?: { warn: (message: string, error?: Error) => void } | undefined;
@@ -91,6 +93,15 @@ const inspectBusyReasonOf = (
   return null;
 };
 
+const canonicalPath = (value: string): string => {
+  const resolved = path.resolve(value);
+  try {
+    return fs.realpathSync(resolved);
+  } catch {
+    return resolved;
+  }
+};
+
 const checkoutRootOf = async (directory: string): Promise<string> => {
   const port = integrateGit();
   const top = await port.run(directory, ['rev-parse', '--show-toplevel']);
@@ -99,10 +110,11 @@ const checkoutRootOf = async (directory: string): Promise<string> => {
     : path.resolve(directory);
 };
 
-const blocked = (reason: string, files: string[] = []): EnterWorktreeInspection => ({
-  dirty: files.length > 0,
-  files,
-  submoduleOnly: false,
+const blocked = (reason: string): EnterWorktreeInspection => ({
+  dirty: false,
+  files: [],
+  totalFiles: 0,
+  dirtySubmodules: false,
   blockedReason: reason,
 });
 
@@ -110,7 +122,6 @@ const statusFilesOf = (porcelain: string): string[] => porcelain
   .split(/\r?\n/)
   .map((line) => line.trimEnd())
   .filter((line) => line.trim() !== '')
-  .slice(0, 20)
   .map((line) => {
     const target = line.slice(3);
     const renamed = target.split(' -> ');
@@ -219,10 +230,12 @@ export const createWorktreeHost = (dependencies: WorktreeHostDependencies): Work
     const status = await port.run(checkoutRoot, ['status', '--porcelain', '--untracked-files=all']);
     const files = statusFilesOf(port.stdout(status));
     const submodules = await submoduleStateOf(directory);
-    if (files.length === 0 && submodules.dirty) {
-      return { dirty: true, files: [], submoduleOnly: true };
-    }
-    return { dirty: files.length > 0, files, submoduleOnly: false };
+    return {
+      dirty: files.length > 0 || submodules.dirty,
+      files: files.slice(0, 5),
+      totalFiles: files.length,
+      dirtySubmodules: submodules.dirty,
+    };
   };
 
   const cleanupCreatedWorktree = async (primaryWorktree: string, directory: string) => {
@@ -253,16 +266,17 @@ export const createWorktreeHost = (dependencies: WorktreeHostDependencies): Work
       if (!port.ok(verified)) return { ok: false, message: `Unknown start ref: ${input.from}` };
     }
     const context = await resolveWorktreeProjectContext(directory);
+    const projectPath = canonicalPath(context.primaryWorktree);
     const baseCommit = await headOf(directory);
     const sourceCheckoutRoot = await checkoutRootOf(directory);
     const branch = await currentBranchOf(directory);
     const startRef = input.from ?? (branch === 'HEAD' ? baseCommit : branch);
     const setup = dependencies.readProjectSetup === undefined
       ? undefined
-      : await dependencies.readProjectSetup(context.projectID).catch(() => undefined);
+      : await dependencies.readProjectSetup(createProjectIdFromPath(projectPath)).catch(() => undefined);
     const commands = setup === undefined
       ? { startCommand: '', createCommand: '' }
-      : worktreeSetupOf(setup, context.primaryWorktree);
+      : worktreeSetupOf(setup, projectPath);
 
     const createInput: Parameters<typeof createWorktree>[1] = {
       mode: 'new',
@@ -274,24 +288,27 @@ export const createWorktreeHost = (dependencies: WorktreeHostDependencies): Work
     if (input.name !== undefined) createInput.branchName = input.name;
     const createOptions: Parameters<typeof createWorktree>[2] = {};
     if (dependencies.bootstrapStore !== undefined) createOptions.bootstrapStore = dependencies.bootstrapStore;
-    let created;
+    let created: WorktreeCreateResult;
     try {
-      created = await createWorktree(directory, createInput, createOptions);
+      created = dependencies.createWorktree === undefined
+        ? await createWorktree(directory, createInput, createOptions)
+        : await dependencies.createWorktree(directory, createInput);
     } catch (error) {
       return { ok: false, message: error instanceof Error ? error.message : String(error) };
     }
     await waitForActiveWorktreeBootstrap(created.path);
     const status = await getWorktreeBootstrapStatus(created.path, createOptions);
     if (status.status === 'failed' || status.phase !== 'setup-ready') {
-      await cleanupCreatedWorktree(context.primaryWorktree, created.path);
+      await cleanupCreatedWorktree(projectPath, created.path);
       return { ok: false, message: status.error ?? 'The worktree setup did not finish' };
     }
 
-    const relativeSubdir = path.relative(context.primaryWorktree, directory);
+    const relativeSubdir = path.relative(projectPath, canonicalPath(directory));
     const mappedSubdir = relativeSubdir === '' || relativeSubdir.startsWith('..')
       ? created.path
       : path.join(created.path, relativeSubdir);
-    const targetDirectory = fs.existsSync(mappedSubdir) ? mappedSubdir : created.path;
+    const mappedExists = fs.existsSync(mappedSubdir);
+    const targetDirectory = mappedExists ? mappedSubdir : created.path;
     if (input.carryChanges) {
       try {
         await carryWorkingTreeChanges({
@@ -300,7 +317,7 @@ export const createWorktreeHost = (dependencies: WorktreeHostDependencies): Work
           expectedBaseCommit: baseCommit,
         });
       } catch (error) {
-        await cleanupCreatedWorktree(context.primaryWorktree, created.path);
+        await cleanupCreatedWorktree(projectPath, created.path);
         return { ok: false, message: error instanceof Error ? error.message : String(error) };
       }
     }
@@ -310,14 +327,16 @@ export const createWorktreeHost = (dependencies: WorktreeHostDependencies): Work
       branch: created.branch,
       name: created.name,
       head: created.head,
-      projectDirectory: context.primaryWorktree,
+      projectDirectory: projectPath,
     };
     transition.scheduleEnter(sessionId, {
       sourceDirectory: entry.directory,
       targetDirectory,
       branch: created.branch,
       carriedChanges: input.carryChanges,
-      continueNote: `The session moved into worktree ${created.path} on branch ${created.branch}. Continue the task there.`,
+      continueNote: mappedExists || relativeSubdir === '' || relativeSubdir.startsWith('..')
+        ? `The session moved into worktree ${created.path} on branch ${created.branch}. Continue the task there.`
+        : `The session moved into worktree ${created.path} on branch ${created.branch}. The previous subdirectory ${relativeSubdir} does not exist there, so the session continues at the worktree root.`,
       worktreeDescriptor,
     });
     return { ok: true, path: created.path, branch: created.branch, carriedChanges: input.carryChanges };
@@ -328,32 +347,38 @@ export const createWorktreeHost = (dependencies: WorktreeHostDependencies): Work
     directory: string,
     input: { targetBranch?: string | undefined },
   ): Promise<IntegrateWorktreePlanResult> => {
-    if (transition.hasPending(sessionId)) return { message: 'A worktree change is already pending for this session' };
+    const entry = entryOf(sessionId);
+    if (!entry) return { kind: 'error', message: 'Unknown session' };
+    if (transition.hasPending(sessionId)) return { kind: 'error', message: 'A worktree change is already pending for this session' };
+    if (dependencies.lifecycle.isFrozen(sessionId)) return { kind: 'error', message: 'Session deletion is in progress' };
+    const busy = inspectBusyReasonOf(entry, dependencies.hasBackgroundWork);
+    if (busy !== null) return { kind: 'error', message: busy };
     const context = await resolveWorktreeProjectContext(directory).catch(() => null);
-    if (context === null) return { message: 'This session is not inside a git repository' };
-    if (path.resolve(context.primaryWorktree) === path.resolve(directory)) {
-      return { message: 'This session is not inside a linked worktree' };
-    }
+    if (context === null) return { kind: 'error', message: 'This session is not inside a git repository' };
     const worktreeRoot = await checkoutRootOf(directory);
+    if (canonicalPath(context.primaryWorktree) === worktreeRoot) {
+      return { kind: 'error', message: 'This session is not inside a linked worktree' };
+    }
     const sourceBranch = await currentBranchOf(worktreeRoot);
-    if (sourceBranch === 'HEAD') return { message: 'The worktree is on a detached HEAD' };
+    if (sourceBranch === 'HEAD') return { kind: 'error', message: 'The worktree is on a detached HEAD' };
     const port = integrateGit();
     const status = await port.run(worktreeRoot, ['status', '--porcelain', '--untracked-files=all']);
     if (port.stdout(status).trim() !== '') {
-      return { message: 'Commit or discard the changes in the worktree before integrating' };
+      return { kind: 'error', message: 'Commit or discard the changes in the worktree before integrating' };
     }
     const targetBranch = input.targetBranch ?? await defaultTargetBranchOf(context.primaryWorktree, sourceBranch);
-    if (targetBranch === sourceBranch) return { message: 'Pick a target branch other than the worktree branch' };
+    if (targetBranch === sourceBranch) return { kind: 'error', message: 'Pick a target branch other than the worktree branch' };
     const plan = await computeIntegratePlan({
       repoRoot: context.primaryWorktree,
       sourceBranch,
       targetBranch,
     });
     if (plan.commits.length === 0) {
-      return { message: `No commits to integrate from ${sourceBranch} into ${targetBranch}` };
+      return { kind: 'noop', message: `No commits to integrate from ${sourceBranch} into ${targetBranch}` };
     }
     const summaries = await getCommitSummaries(context.primaryWorktree, plan.commits.slice(0, 5)).catch(() => ({ commits: [] }));
     return {
+      kind: 'ready',
       plan: {
         sourceBranch,
         targetBranch,
@@ -369,6 +394,11 @@ export const createWorktreeHost = (dependencies: WorktreeHostDependencies): Work
     plan: IntegrateWorktreePlan,
     input: { deleteWorktree: boolean },
   ): Promise<IntegrateWorktreeOutcome> => {
+    const entry = entryOf(sessionId);
+    if (!entry) return { kind: 'failed', message: 'Unknown session' };
+    if (dependencies.lifecycle.isFrozen(sessionId)) return { kind: 'failed', message: 'Session deletion is in progress' };
+    const busy = inspectBusyReasonOf(entry, dependencies.hasBackgroundWork);
+    if (busy !== null) return { kind: 'failed', message: busy };
     const context = await resolveWorktreeProjectContext(plan.worktreePath).catch(() => null);
     if (context === null) return { kind: 'failed', message: 'The worktree is no longer available' };
     let result: Awaited<ReturnType<typeof integrateWorktreeCommits>>;

@@ -251,6 +251,13 @@ export const clearAllPiPendingQuestions = (): readonly { sessionId: string; ques
   return removed;
 };
 
+export const clearAllPiPendingDialogs = (): void => {
+  const state = useGlobalBlockingRequestsStore.getState();
+  const reducer = new Reducer(state);
+  for (const sessionId of state.bySession.keys()) reducer.setDialogs(sessionId, EMPTY);
+  reducer.publish();
+};
+
 export const replacePiPendingQuestions = (
   entries: readonly { sessionId: string; directory: string; questions: readonly BlockingPiQuestion[] }[],
   protectedSessionIds: ReadonlySet<string> = new Set(),

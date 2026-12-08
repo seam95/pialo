@@ -1,9 +1,19 @@
+import fs from 'node:fs';
 import path from 'node:path';
 
 import type { PiSessionEntry } from './session-lifecycle.js';
 
+const canonicalPath = (value: string): string => {
+  const resolved = path.resolve(value);
+  try {
+    return fs.realpathSync(resolved);
+  } catch {
+    return resolved;
+  }
+};
+
 const isWithin = (root: string, candidate: string): boolean => {
-  const relative = path.relative(path.resolve(root), path.resolve(candidate));
+  const relative = path.relative(canonicalPath(root), canonicalPath(candidate));
   return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
 };
 

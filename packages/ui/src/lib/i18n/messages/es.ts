@@ -1202,7 +1202,7 @@ export const dict: Record<I18nKey, string> = {
   "gitView.integrate.cherryPickContinueFailedToast": "No se pudo continuar el cherry-pick",
   "gitView.integrate.cherryPickFinishedToast": "Cherry-pick completado",
   "gitView.integrate.cleanupFailed": "La fusión terminó, pero no se pudo eliminar el árbol de trabajo",
-  "gitView.integrate.cleanupKeepWorktree": "Eliminar el árbol de trabajo y devolver las sesiones después de integrar",
+  "gitView.integrate.cleanupRemoveWorktree": "Eliminar el árbol de trabajo y devolver las sesiones después de integrar",
   "gitView.integrate.cleanupRemoved": "Se eliminaron el árbol de trabajo y su rama local",
   "gitView.integrate.cleanupSkipped": "La fusión terminó, pero se conservó el árbol de trabajo",
   "gitView.integrate.commitsMovedDescriptionPlural": "Commits movidos",

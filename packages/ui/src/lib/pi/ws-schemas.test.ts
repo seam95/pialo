@@ -406,3 +406,18 @@ test("decodes a session move and a directory change carrying worktree metadata",
   const legacy = { channel: "session.directoryChanged", data: { sessionId: "ses_1", from: "/repo", to: "/repo" } }
   expect(parseServerFrame(JSON.stringify(legacy))).toEqual({ kind: "push", push: legacy })
 })
+
+test('keeps the message of a plain extension select dialog', () => {
+  const push = {
+    channel: 'pi.extensionUi',
+    data: {
+      id: 'dialog-1',
+      sessionId: 'ses_1',
+      kind: 'select',
+      title: 'Uncommitted changes in current workspace',
+      message: '2 file(s) have uncommitted changes:\n  one.ts\n  two.ts',
+      options: ['Move session only', 'Cancel'],
+    },
+  }
+  expect(parseServerFrame(JSON.stringify(push))).toEqual({ kind: 'push', push })
+})

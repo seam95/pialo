@@ -91,6 +91,7 @@ export function useSessionBlockingRequests(
           || (!storeAuthoritative && Boolean(pending?.permissions.length))
         hasForm ||= Boolean(forms[sessionID]?.length)
           || Boolean(pending?.questions.length)
+          || Boolean(pending?.dialogs.length)
           || (!storeAuthoritative && Boolean(pending?.forms.length))
       }
     }

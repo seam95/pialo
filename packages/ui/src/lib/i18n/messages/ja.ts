@@ -1204,7 +1204,7 @@ export const dict: Record<I18nKey, string> = {
   'gitView.integrate.cherryPickContinueFailedToast': 'チェリーピックの続行に失敗しました',
   'gitView.integrate.cherryPickFinishedToast': 'チェリーピックが完了しました',
   'gitView.integrate.cleanupFailed': 'マージは完了しましたが、ワークツリーを削除できませんでした',
-  'gitView.integrate.cleanupKeepWorktree': '統合後にワークツリーを削除してセッションを戻す',
+  'gitView.integrate.cleanupRemoveWorktree': '統合後にワークツリーを削除してセッションを戻す',
   'gitView.integrate.cleanupRemoved': 'ワークツリーとローカルブランチを削除しました',
   'gitView.integrate.cleanupSkipped': 'マージは完了しましたが、ワークツリーは保持されました',
   'gitView.integrate.commitsMovedDescriptionPlural': '{count}コミットを{branch}に移動しました。',

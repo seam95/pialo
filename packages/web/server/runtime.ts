@@ -48,7 +48,7 @@ import { createProjectDirectoryRuntime } from './lib/projects/project-directory-
 import { createSettingsNormalizationRuntime } from './lib/settings/settings-normalization-runtime.js';
 import { createSettingsHelpers } from './lib/settings/settings-helpers.js'; import { readSubsessionNewTaskPrompt } from './lib/settings/subsession-settings.js';
 import { createThemeRuntime } from './lib/appearance/theme-runtime.js';
-import { createFeatureRoutesRuntime } from './lib/server-frame/feature-routes-runtime.js'; import { createUsageStatsRuntime } from './lib/usage-stats/host-runtime.js';
+import { createFeatureRoutesRuntime } from './lib/server-frame/feature-routes-runtime.js'; import { createUsageStatsRuntime } from './lib/usage-stats/host-runtime.js'; import { worktreeTeardownOf } from './lib/projects/worktree-setup.js';
 import { parseServeCliOptions } from './lib/server-frame/cli-options.js';
 import {
   isRequestAuthorized,
@@ -629,8 +629,8 @@ const clientPairingRuntime = createClientPairingRuntime({
   remoteClientAuthRuntime,
 });
 const sessionArchive = createArchiveStore({ dataDir: PIALO_DATA_DIR }); const sessionSearchRuntime = createSessionSearchRuntime({ dataDir: PIALO_DATA_DIR, chatsRoots: [PIALO_CHATS_DIR, path.join(PIALO_DEFAULT_CONFIG_ROOT, 'chats')], getHost: () => piHost, listProjects: async () => (await listConfiguredProjects()).map((project) => ({ id: project.id, path: project.path })), resolvePrimaryWorktreeRoot: async (directory) => (await resolvePrimaryWorktreeRoot(directory)).root, archiveStore: sessionArchive, sessionMetadataStore });
-const featureRoutesRuntime = createFeatureRoutesRuntime({
-  clientReloadDelayMs: CLIENT_RELOAD_DELAY_MS, sessionArchiveStore: sessionArchive,
+const worktreeCreateBridge: import('./lib/server-frame/feature-routes-runtime.js').FeatureRuntimeDependencies['worktreeCreateBridge'] = {}; const featureRoutesRuntime = createFeatureRoutesRuntime({
+  clientReloadDelayMs: CLIENT_RELOAD_DELAY_MS, sessionArchiveStore: sessionArchive, worktreeCreateBridge,
 });
 const scheduledChatsScope = createChatsScope(PIALO_CHATS_DIR);
 const scheduledWorktreeBridge = createUnregisteredScheduledWorktreeBridge();
@@ -831,7 +831,7 @@ const createHost = createPiHostFactory({
     await sessionMetadataStore.remove(sessionId);
   },
   sessionMetadataStore, sessionArchive, scheduledTaskService, sessionSearchIndex: sessionSearchRuntime.index,
-  isTodosToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentTodosToolEnabled !== false, isScheduleToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentScheduleToolEnabled !== false, isBackgroundCommandsToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentBackgroundCommandsToolEnabled !== false, getSubsessionNewTaskPrompt: () => readSubsessionNewTaskPrompt(readSettingsFromDiskMigrated), worktree: { isToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentWorktreeToolEnabled !== false, bootstrapStore: worktreeBootstrapStore, readProjectSetup: projectConfigRuntime.readProjectSetup, isCheckoutBusy: (directory, excludeSessionIds) => piHost?.isCheckoutBusy(directory, excludeSessionIds) ?? false, readTeardownCommand: async (projectID) => { const setup = await projectConfigRuntime.readProjectSetup(projectID); const commands = setup.trust.trusted ? setup.teardownWorktree : setup.personal.teardownWorktree; return commands.map((command) => command.trim()).filter(Boolean).join(' && ') || undefined; }, projectRoots: async () => (await listConfiguredProjects()).map((project) => project.path) },
+  isTodosToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentTodosToolEnabled !== false, isScheduleToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentScheduleToolEnabled !== false, isBackgroundCommandsToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentBackgroundCommandsToolEnabled !== false, getSubsessionNewTaskPrompt: () => readSubsessionNewTaskPrompt(readSettingsFromDiskMigrated), worktree: { isToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentWorktreeToolEnabled !== false, bootstrapStore: worktreeBootstrapStore, readProjectSetup: projectConfigRuntime.readProjectSetup, createWorktree: (directory, input) => worktreeCreateBridge.current ? worktreeCreateBridge.current(directory, input) : Promise.reject(new Error('Worktree creation is not available')), isCheckoutBusy: (directory, excludeSessionIds) => piHost?.isCheckoutBusy(directory, excludeSessionIds) ?? false, readTeardownCommand: async (projectID, projectPath) => worktreeTeardownOf(await projectConfigRuntime.readProjectSetup(projectID), projectPath) || undefined, projectRoots: async () => (await listConfiguredProjects()).map((project) => project.path) },
 });
 
 const restartPiHost = async () => {

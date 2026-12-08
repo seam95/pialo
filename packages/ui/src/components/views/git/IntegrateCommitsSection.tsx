@@ -100,6 +100,10 @@ export const IntegrateCommitsSection: React.FC<{
   const [ui, setUi] = React.useState<IntegrateUiState>({ kind: 'idle' });
   const [showAllCommits, setShowAllCommits] = React.useState(false);
   const [cleanupWorktree, setCleanupWorktree] = React.useState(true);
+  React.useEffect(() => {
+    if (ui.kind !== 'conflict') return;
+    setCleanupWorktree(ui.state.cleanupSourceWorktree !== false);
+  }, [ui]);
   const [commitSummaries, setCommitSummaries] = React.useState<Array<{ sha: string; short: string; subject: string }>>([]);
 
   const cleanupRequest = React.useMemo<IntegrateCleanupRequest | undefined>(
@@ -492,7 +496,7 @@ export const IntegrateCommitsSection: React.FC<{
                   checked={cleanupWorktree}
                   onChange={(event) => setCleanupWorktree(event.target.checked)}
                 />
-                {t('gitView.integrate.cleanupKeepWorktree')}
+                {t('gitView.integrate.cleanupRemoveWorktree')}
               </label>
             ) : null}
 
@@ -572,6 +576,15 @@ export const IntegrateCommitsSection: React.FC<{
                   <span className="text-xs text-muted-foreground">{t('gitView.integrate.moreFiles', { count: ui.details.unmergedFiles.length - 6 })}</span>
                 )}
               </div>
+              <label className="flex items-center gap-2 typography-meta text-muted-foreground">
+                <input
+                  type="checkbox"
+                  className="size-3.5 accent-[var(--primary)]"
+                  checked={cleanupWorktree}
+                  onChange={(event) => setCleanupWorktree(event.target.checked)}
+                />
+                {t('gitView.integrate.cleanupRemoveWorktree')}
+              </label>
               <div className="flex items-center gap-2 pt-1">
                 <ButtonTooltip sideOffset={8} label={t('contextTooltips.git.abortOperation')}>
                   <Button size="sm" variant="ghost" className="typography-meta" onClick={() => void handleAbort()}>

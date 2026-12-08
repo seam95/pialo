@@ -5,6 +5,9 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { createProjectConfigRuntime } from '../projects/project-config.js';
+import { createProjectIdFromPath } from '../projects/project-id.js';
+import { worktreeTeardownOf } from '../projects/worktree-setup.js';
 import { cleanupIntegratedWorktree } from './integrate-cleanup.js';
 import { computeIntegratePlan, integrateWorktreeCommits } from './service.js';
 
@@ -118,7 +121,7 @@ describe('integrated worktree cleanup', () => {
       relocatedSessionIds: ['ses_1'],
     });
     expect(fs.existsSync(worktree)).toBe(false);
-    expect(readTeardownCommand).toHaveBeenCalledWith(expect.any(String));
+    expect(readTeardownCommand).toHaveBeenCalledWith(expect.any(String), expect.any(String));
     expect(fs.readFileSync(teardownLog, 'utf8')).toBe('teardown');
     expect(sessionManager.moved).toEqual([{
       sessionId: 'ses_1',
@@ -268,6 +271,84 @@ describe('integrated worktree cleanup', () => {
     }, cleanupDependencies({ sessionManager }));
 
     expect(result).toEqual({ status: 'failed', directory: worktree, message: 'relocation refused' });
+    expect(fs.existsSync(worktree)).toBe(true);
+  });
+});
+
+
+describe('integrated worktree cleanup with the project setup', () => {
+  it('finds the personal setup by path-derived project id and runs the teardown command', async () => {
+    const { root, repo } = createRepo();
+    const worktree = addWorktree(root, repo, 'feature', 'feature');
+    commitInWorktree(worktree, 'feature\n', 'feature change');
+    await integrateAll(repo, 'feature', 'main');
+    const projectPath = fs.realpathSync(repo);
+    const projectID = createProjectIdFromPath(projectPath);
+    expect(projectID.startsWith('path_')).toBe(true);
+    const projectsDir = path.join(root, 'projects');
+    fs.mkdirSync(projectsDir, { recursive: true });
+    const teardownLog = path.join(root, 'teardown-project.log');
+    fs.writeFileSync(path.join(projectsDir, `${projectID}.json`), JSON.stringify({
+      projectPath,
+      teardownWorktree: [`printf teardown > "${teardownLog}"`],
+    }));
+    const projectConfig = createProjectConfigRuntime({
+      fsPromises: fs.promises,
+      path,
+      projectsDirPath: projectsDir,
+      createTaskID: () => 'task-1',
+    });
+    const seen: Array<{ projectID: string; projectPath: string }> = [];
+
+    const result = await cleanupIntegratedWorktree({
+      sourceWorktreePath: worktree,
+      sourceBranch: 'feature',
+      targetBranch: 'main',
+    }, cleanupDependencies({
+      readTeardownCommand: async (id, projectPathOfCall) => {
+        seen.push({ projectID: id, projectPath: projectPathOfCall });
+        return worktreeTeardownOf(await projectConfig.readProjectSetup(id), projectPathOfCall) || undefined;
+      },
+    }));
+
+    expect(result).toMatchObject({ status: 'removed', branchDeleted: true });
+    expect(seen).toEqual([{ projectID, projectPath }]);
+    expect(fs.readFileSync(teardownLog, 'utf8')).toBe('teardown');
+  });
+
+  it('treats a project root reached through a symlinked path as protected', async () => {
+    const { root, repo } = createRepo();
+    const worktree = addWorktree(root, repo, 'feature', 'feature');
+    commitInWorktree(worktree, 'feature\n', 'feature change');
+    await integrateAll(repo, 'feature', 'main');
+    fs.mkdirSync(path.join(worktree, 'app'));
+    const symlinkedRoot = path.join(root, 'project-link');
+    fs.symlinkSync(worktree, symlinkedRoot, 'dir');
+
+    const result = await cleanupIntegratedWorktree({
+      sourceWorktreePath: worktree,
+      sourceBranch: 'feature',
+      targetBranch: 'main',
+    }, cleanupDependencies({ projectRoots: () => [path.join(symlinkedRoot, 'app')] }));
+
+    expect(result).toMatchObject({ status: 'skipped', reason: 'protected_project_root' });
+    expect(fs.existsSync(worktree)).toBe(true);
+  });
+
+  it('skips a worktree that moved to a detached HEAD', async () => {
+    const { root, repo } = createRepo();
+    const worktree = addWorktree(root, repo, 'feature', 'feature');
+    commitInWorktree(worktree, 'feature\n', 'feature change');
+    await integrateAll(repo, 'feature', 'main');
+    git(worktree, 'checkout', '-q', '--detach');
+
+    const result = await cleanupIntegratedWorktree({
+      sourceWorktreePath: worktree,
+      sourceBranch: 'feature',
+      targetBranch: 'main',
+    }, cleanupDependencies());
+
+    expect(result).toMatchObject({ status: 'skipped', reason: 'branch_mismatch' });
     expect(fs.existsSync(worktree)).toBe(true);
   });
 });

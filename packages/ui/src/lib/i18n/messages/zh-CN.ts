@@ -1208,7 +1208,7 @@ export const dict: Record<I18nKey, string> = {
   'gitView.integrate.cherryPickContinueFailedToast': '继续 cherry-pick 失败',
   'gitView.integrate.cherryPickFinishedToast': 'cherry-pick 已完成',
   'gitView.integrate.cleanupFailed': '合并已完成，但工作树未能删除',
-  'gitView.integrate.cleanupKeepWorktree': '合并后删除工作树并迁回会话',
+  'gitView.integrate.cleanupRemoveWorktree': '合并后删除工作树并迁回会话',
   'gitView.integrate.cleanupRemoved': '工作树与其本地分支已删除',
   'gitView.integrate.cleanupSkipped': '合并已完成，但工作树被保留',
   'gitView.integrate.commitsMovedDescriptionPlural': '已将 {count} 个提交移动到 {branch}',

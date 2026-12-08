@@ -1207,7 +1207,7 @@ export const dict = {
   'gitView.integrate.cherryPickContinueFailedToast': 'Failed to continue cherry-pick',
   'gitView.integrate.cherryPickFinishedToast': 'Cherry-pick finished',
   'gitView.integrate.cleanupFailed': 'The merge finished, but the worktree could not be removed',
-  'gitView.integrate.cleanupKeepWorktree': 'Remove the worktree and move sessions back after integrating',
+  'gitView.integrate.cleanupRemoveWorktree': 'Remove the worktree and move sessions back after integrating',
   'gitView.integrate.cleanupRemoved': 'The worktree and its local branch were removed',
   'gitView.integrate.cleanupSkipped': 'The merge finished, but the worktree was kept',
   'gitView.integrate.commitsMovedDescriptionPlural': 'Moved {count} commits to {branch}.',

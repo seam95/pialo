@@ -42,7 +42,8 @@ const integrateArguments = z.object({
 export interface EnterWorktreeInspection {
   dirty: boolean;
   files: readonly string[];
-  submoduleOnly: boolean;
+  totalFiles: number;
+  dirtySubmodules: boolean;
   blockedReason?: string | undefined;
 }
 
@@ -59,8 +60,9 @@ export interface IntegrateWorktreePlan {
 }
 
 export type IntegrateWorktreePlanResult =
-  | { plan: IntegrateWorktreePlan }
-  | { message: string };
+  | { kind: 'ready'; plan: IntegrateWorktreePlan }
+  | { kind: 'noop'; message: string }
+  | { kind: 'error'; message: string };
 
 export type IntegrateWorktreeOutcome =
   | { kind: 'success'; moved: number; deleteWorktree: boolean }
@@ -128,9 +130,14 @@ const CHOICE_MOVE_AND_CARRY = 'Move session and carry all changes';
 const CHOICE_CANCEL = 'Cancel';
 
 const dirtyMessageOf = (inspection: EnterWorktreeInspection): string => {
-  const shown = inspection.files.slice(0, 5).map((file) => `  ${file}`).join('\n');
-  const more = inspection.files.length > 5 ? `\n  …and ${inspection.files.length - 5} more` : '';
-  return `${inspection.files.length} file(s) have uncommitted changes:\n${shown}${more}`;
+  const shown = inspection.files.map((file) => `  ${file}`).join('\n');
+  const more = inspection.totalFiles > inspection.files.length
+    ? `\n  …and ${inspection.totalFiles - inspection.files.length} more`
+    : '';
+  const submodules = inspection.dirtySubmodules
+    ? '\nA submodule has uncommitted changes; they cannot be carried automatically.'
+    : '';
+  return `${inspection.totalFiles} file(s) have uncommitted changes:\n${shown}${more}${submodules}`;
 };
 
 export const createWorktreeExtension = (dependencies: WorktreeExtensionDependencies) => (
@@ -153,22 +160,19 @@ export const createWorktreeExtension = (dependencies: WorktreeExtensionDependenc
         }
         let carryChanges = false;
         if (inspection.dirty) {
-          if (inspection.submoduleOnly) {
-            return failure(
-              'enter_worktree',
-              'Only submodule changes are present; commit them inside the submodule before moving the session',
-            );
-          }
           if (dependencies.isAutomatedTurn() || !dependencies.hasActiveClient() || dependencies.ui.select === undefined) {
             return failure(
               'enter_worktree',
               'Uncommitted changes need an interactive choice; commit or stash them first',
             );
           }
+          const choices = inspection.dirtySubmodules
+            ? [CHOICE_MOVE_ONLY, CHOICE_CANCEL]
+            : [CHOICE_MOVE_ONLY, CHOICE_MOVE_AND_CARRY, CHOICE_CANCEL];
           const choice = await dependencies.ui.select(
             'Uncommitted changes in current workspace',
             dirtyMessageOf(inspection),
-            [CHOICE_MOVE_ONLY, CHOICE_MOVE_AND_CARRY, CHOICE_CANCEL],
+            choices,
           );
           if (choice === undefined || choice === CHOICE_CANCEL) {
             return textResult('The move was cancelled; no worktree was created.', { cancelled: true });
@@ -209,7 +213,8 @@ export const createWorktreeExtension = (dependencies: WorktreeExtensionDependenc
         const planInput: IntegratePlanRequest = {};
         if (parsed.data.target_branch !== undefined) planInput.targetBranch = parsed.data.target_branch;
         const planned = await dependencies.planIntegrate(planInput);
-        if ('message' in planned) return textResult(planned.message, { kind: 'noop' });
+        if (planned.kind === 'error') return failure('integrate_worktree', planned.message);
+        if (planned.kind === 'noop') return textResult(planned.message, { kind: 'noop' });
         if (dependencies.ui.confirm === undefined) {
           return failure('integrate_worktree', 'Integrating a worktree needs an interactive confirmation');
         }

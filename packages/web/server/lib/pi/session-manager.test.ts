@@ -2111,6 +2111,44 @@ describe('turn-boundary relocation', () => {
     expect(relocations).toHaveLength(0);
   });
 
+  test('a stale source directory still moves the transcript from its recorded directory', async () => {
+    const writer = harness(authenticatedGeneration());
+    const model = firstCatalogModel();
+    const summary = await writer.manager.create({
+      directory: projectDir,
+      model: { provider: model.provider, id: model.id },
+    });
+    const entry = writer.lifecycle.mustGet(summary.sessionId);
+    entry.session.sessionManager.appendMessage({
+      role: 'user',
+      content: 'keep this transcript',
+      timestamp: 1,
+    });
+    const recorded = writer.stateStore.get(summary.sessionId)?.directory;
+    expect(recorded).toBeDefined();
+    const destination = path.join(root, 'moved-from-stale-source');
+    fs.mkdirSync(destination, { recursive: true });
+    const staleSource = path.join(root, 'removed-checkout-path');
+
+    const restarted = harness(authenticatedGeneration());
+    const moved = await restarted.manager.relocateSessionDirectory({
+      sessionId: summary.sessionId,
+      sourceDirectory: staleSource,
+      destinationDirectory: destination,
+      lockDirectory: false,
+    });
+
+    expect(moved.from).toBe(recorded);
+    const canonicalDestination = fs.realpathSync(destination);
+    const page = await restarted.manager.getMessages({ directory: canonicalDestination, sessionId: summary.sessionId });
+    expect(page.messages.some((message) => (
+      message.role === 'user'
+      && JSON.stringify(message.content ?? '').includes('keep this transcript')
+    ))).toBe(true);
+    const original = await restarted.manager.list({ directory: fs.realpathSync(projectDir) });
+    expect(original.sessions.map((session) => session.sessionId)).not.toContain(summary.sessionId);
+  });
+
   test('a cold session whose source directory was deleted still moves to the primary project', async () => {
     const writer = harness(authenticatedGeneration());
     const model = firstCatalogModel();

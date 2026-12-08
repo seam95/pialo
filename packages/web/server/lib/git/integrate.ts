@@ -306,7 +306,9 @@ const normalizeIntegrateState = (state: IntegrateStateInput = {}) => ({
   conflictBaseSha: state.conflictBaseSha === undefined || state.conflictBaseSha === null || state.conflictBaseSha === ''
     ? undefined
     : normalizeIntegrateSha(state.conflictBaseSha),
-  cleanupSourceWorktree: state.cleanupSourceWorktree === true ? true : undefined,
+  cleanupSourceWorktree: state.cleanupSourceWorktree === true
+    ? true
+    : state.cleanupSourceWorktree === false ? false : undefined,
   sourceWorktreePath: state.sourceWorktreePath === undefined || state.sourceWorktreePath === null || state.sourceWorktreePath === ''
     ? undefined
     : normalizeIntegratePath(state.sourceWorktreePath, 'sourceWorktreePath'),

@@ -1,7 +1,7 @@
 import type { SessionDirectoryWorktreeDescriptor } from '@pialo/contracts';
 
 import type { IntegrateCleanupResult } from '../git/integrate-cleanup.js';
-import type { PiSessionEntry } from './session-lifecycle.js';
+import type { PiSessionEntry, SessionInputLanes } from './session-lifecycle.js';
 import type { PiSessionManager } from './session-manager.js';
 import type { SessionQueue } from './session-queue.js';
 
@@ -89,6 +89,37 @@ export const createSessionWorktreeTransition = (
     holdInputs(entry);
   };
 
+  const recoverInputs = async (
+    sessionId: string,
+    transition: PendingWorktreeTransition,
+    held: SessionInputLanes | undefined,
+  ) => {
+    const directories = transition.kind === 'enter'
+      ? [transition.targetDirectory, transition.sourceDirectory]
+      : [];
+    for (const directory of directories) {
+      try {
+        await dependencies.sessionManager.ensureAttached(sessionId, directory);
+      } catch {
+        continue;
+      }
+      const attached = dependencies.entryOf(sessionId);
+      if (!attached) continue;
+      const hasHeld = held !== undefined && (held.steering.length > 0 || held.followUp.length > 0);
+      if (hasHeld) {
+        attached.heldInputs = held;
+        await dependencies.inputQueue
+          .resumeInputs(attached, () => dependencies.entryOf(sessionId) === attached)
+          .catch(() => undefined);
+      } else {
+        delete attached.heldInputs;
+      }
+      return;
+    }
+    const entry = dependencies.entryOf(sessionId);
+    if (entry) await releaseInputs(entry);
+  };
+
   const afterEnter = async (sessionId: string, transition: PendingEnterTransition, entry: PiSessionEntry) => {
     const held = entry.heldInputs;
     await dependencies.sessionManager.relocateSessionDirectory({
@@ -126,13 +157,6 @@ export const createSessionWorktreeTransition = (
       targetBranch: transition.targetBranch,
       excludeSessionIds: [sessionId],
     });
-    if (result.status === 'removed') {
-      dependencies.notify(sessionId, `Integrated ${transition.movedCommits} commit(s) and removed the worktree`, 'info');
-    } else if (result.status === 'skipped') {
-      dependencies.notify(sessionId, `The worktree was kept: ${result.message}`, 'warning');
-    } else {
-      dependencies.notify(sessionId, `The worktree could not be removed: ${result.message}`, 'warning');
-    }
     const directory = await dependencies.sessionManager.directoryOf(sessionId);
     if (directory !== null) await dependencies.sessionManager.ensureAttached(sessionId, directory);
     const attached = dependencies.entryOf(sessionId);
@@ -145,6 +169,13 @@ export const createSessionWorktreeTransition = (
         delete attached.heldInputs;
       }
     }
+    if (result.status === 'removed') {
+      dependencies.notify(sessionId, `Integrated ${transition.movedCommits} commit(s) and removed the worktree`, 'info');
+    } else if (result.status === 'skipped') {
+      dependencies.notify(sessionId, `The worktree was kept: ${result.message}`, 'warning');
+    } else {
+      dependencies.notify(sessionId, `The worktree could not be removed: ${result.message}`, 'warning');
+    }
     dependencies.onCleanupSettled?.(sessionId);
   };
 
@@ -154,8 +185,10 @@ export const createSessionWorktreeTransition = (
     const entry = dependencies.entryOf(sessionId);
     if (info.aborted || !entry) {
       await cancel(sessionId);
+      dependencies.onCleanupSettled?.(sessionId);
       return;
     }
+    const held = entry.heldInputs;
     pending.delete(sessionId);
     try {
       if (transition.kind === 'enter') {
@@ -170,7 +203,7 @@ export const createSessionWorktreeTransition = (
         error instanceof Error ? error.message : 'The session could not move to its worktree',
         'error',
       );
-      await releaseInputs(entry);
+      await recoverInputs(sessionId, transition, held);
     }
   };
 

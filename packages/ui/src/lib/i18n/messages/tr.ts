@@ -1113,7 +1113,7 @@ export const dict = {
   'gitView.integrate.cherryPickContinueFailedToast': 'Cherry-pick devam ettirilemedi',
   'gitView.integrate.cherryPickFinishedToast': 'Cherry-pick tamamlandı',
   'gitView.integrate.cleanupFailed': 'Birleştirme tamamlandı ancak çalışma ağacı kaldırılamadı',
-  'gitView.integrate.cleanupKeepWorktree': 'Entegrasyondan sonra çalışma ağacını sil ve oturumları geri taşı',
+  'gitView.integrate.cleanupRemoveWorktree': 'Entegrasyondan sonra çalışma ağacını sil ve oturumları geri taşı',
   'gitView.integrate.cleanupRemoved': 'Çalışma ağacı ve yerel dalı kaldırıldı',
   'gitView.integrate.cleanupSkipped': 'Birleştirme tamamlandı ancak çalışma ağacı korundu',
   'gitView.integrate.commitsMovedDescriptionPlural': '{count} commit {branch} branch\'ine taşındı.',

@@ -154,6 +154,61 @@ describe('carrying uncommitted changes into a worktree', () => {
     expect(error?.message).toContain(stashSha ?? '');
   });
 
+  it('returns not carried when the source is already clean', async () => {
+    const { repo, worktree, commit } = createRepo();
+
+    await expect(carryWorkingTreeChanges({
+      sourceDirectory: repo,
+      targetDirectory: worktree,
+      expectedBaseCommit: commit,
+    })).resolves.toEqual({ carried: false });
+  });
+
+  it('refuses a target worktree that starts at a different commit', async () => {
+    const { root, repo } = createRepo();
+    fs.writeFileSync(path.join(repo, 'file.txt'), 'carried\n');
+    const firstCommit = git(repo, 'rev-parse', 'HEAD');
+    const other = path.join(root, 'other');
+    git(repo, 'worktree', 'add', '-q', '-b', 'other', other, firstCommit);
+    fs.writeFileSync(path.join(other, 'file.txt'), 'other\n');
+    git(other, 'commit', '-q', '-am', 'move on');
+
+    await expect(carryWorkingTreeChanges({
+      sourceDirectory: repo,
+      targetDirectory: other,
+      expectedBaseCommit: firstCommit,
+    })).rejects.toThrow(/different commit/);
+    expect(fs.readFileSync(path.join(repo, 'file.txt'), 'utf8')).toBe('carried\n');
+    expect(git(repo, 'stash', 'list')).toBe('');
+  });
+
+  it('restores a failed carry with the staged index intact', async () => {
+    const { repo, worktree, commit } = createRepo();
+    fs.writeFileSync(path.join(repo, 'file.txt'), 'staged change\n');
+    git(repo, 'add', 'file.txt');
+    provideIntegrateGitPort({
+      ...realPort,
+      run: async (cwd, args, options) => {
+        if ((path.resolve(cwd) === path.resolve(worktree) || path.resolve(cwd) === path.resolve(repo))
+          && args[0] === 'stash' && args[1] === 'apply' && !args.includes('--index')) {
+          return { success: false, exitCode: 1, stdout: '', stderr: 'apply failed' };
+        }
+        if (path.resolve(cwd) === path.resolve(worktree) && args[0] === 'stash' && args[1] === 'apply') {
+          return { success: false, exitCode: 1, stdout: '', stderr: 'apply failed' };
+        }
+        return realPort.run(cwd, args, options);
+      },
+    });
+
+    await expect(carryWorkingTreeChanges({
+      sourceDirectory: repo,
+      targetDirectory: worktree,
+      expectedBaseCommit: commit,
+    })).rejects.toThrow(/restored in the original checkout/);
+    expect(git(repo, 'diff', '--cached', '--name-only')).toBe('file.txt');
+    expect(git(repo, 'stash', 'list')).toBe('');
+  });
+
   it('refuses a source that moved past the expected base commit', async () => {
     const { repo, worktree, commit } = createRepo();
     fs.writeFileSync(path.join(repo, 'next.txt'), 'next\n');
@@ -198,6 +253,9 @@ describe('carrying uncommitted changes into a worktree', () => {
     git(library, 'commit', '-q', '-m', 'library');
     git(repo, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', library, 'modules/library');
     git(repo, 'commit', '-q', '-m', 'add submodule');
+    const submoduleHead = git(repo, 'rev-parse', 'HEAD');
+    git(worktree, 'reset', '-q', '--hard', submoduleHead);
+    git(worktree, '-c', 'protocol.file.allow=always', 'submodule', 'update', '-q', '--init');
     fs.writeFileSync(path.join(repo, 'modules', 'library', 'index.txt'), 'dirty\n');
 
     await expect(carryWorkingTreeChanges({

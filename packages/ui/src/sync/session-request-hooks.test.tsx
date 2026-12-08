@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client'
 
 import { installHookTestDom } from '@/components/session/sidebar/test-utils/testDom'
 import { ChildStoreManager } from './child-store'
-import { resetGlobalBlockingRequests, setPiPendingQuestions } from './global-blocking-requests'
+import { resetGlobalBlockingRequests, setPiPendingDialogs, setPiPendingQuestions } from './global-blocking-requests'
 import { useSessionBlockingRequests } from './session-request-hooks'
 import { SyncRuntimeContext, type SyncRuntime } from './sync-runtime-context'
 
@@ -53,3 +53,34 @@ describe('useSessionBlockingRequests', () => {
     }
   })
 })
+
+  test('counts a pending extension dialog as a blocking request', async () => {
+    const dom = installHookTestDom()
+    const childStores = new ChildStoreManager()
+    childStores.ensureChild('/workspace', { bootstrap: false }).setState({ status: 'complete' })
+    const root = createRoot(dom.container)
+    type Capture = { pending: ReturnType<typeof useSessionBlockingRequests> | null }
+    const capture: Capture = { pending: null }
+    const Harness = () => {
+      capture.pending = useSessionBlockingRequests(SCOPES)
+      return null
+    }
+    try {
+      await act(async () => root.render(
+        <SyncRuntimeContext.Provider value={runtimeFor(childStores)}>
+          <Harness />
+        </SyncRuntimeContext.Provider>,
+      ))
+      expect(capture.pending).toEqual({ hasPermission: false, hasForm: false })
+
+      await act(async () => setPiPendingDialogs('parent', [{ id: 'dialog-1', sessionID: 'parent' }]))
+      expect(capture.pending).toEqual({ hasPermission: false, hasForm: true })
+
+      await act(async () => setPiPendingDialogs('parent', []))
+      expect(capture.pending).toEqual({ hasPermission: false, hasForm: false })
+    } finally {
+      await act(async () => root.unmount())
+      resetGlobalBlockingRequests()
+      dom.restore()
+    }
+  })

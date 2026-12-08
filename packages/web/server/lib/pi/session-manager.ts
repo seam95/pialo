@@ -884,9 +884,23 @@ export function createPiSessionManager(
             if (hadLive) {
               return { sessionId: input.sessionId, from: liveDirectory, to: destination, sessionFile: '' };
             }
-            if (recorded !== undefined) {
-              return { sessionId: input.sessionId, from: recorded, to: destination, sessionFile: '' };
+            const discovered = await disk.directoryOf(input.sessionId).catch(() => null);
+            const candidates = [...new Set([recorded, discovered].filter(
+              (entry): entry is string => typeof entry === 'string' && entry !== '',
+            ))];
+            for (const candidate of candidates) {
+              if (path.resolve(candidate) === path.resolve(liveDirectory)) continue;
+              try {
+                return await disk.relocateSessionDirectory({
+                  sessionId: input.sessionId,
+                  sourceDirectory: candidate,
+                  destinationDirectory: input.destinationDirectory,
+                });
+              } catch (retryError) {
+                if (!(retryError instanceof PiHostError && retryError.code === 'SESSION_NOT_FOUND')) throw retryError;
+              }
             }
+            return { sessionId: input.sessionId, from: recorded ?? discovered ?? liveDirectory, to: destination, sessionFile: '' };
           }
           throw error;
         }

@@ -6,8 +6,8 @@ export const cleanupRequestOf = (
   cleanupWorktree: boolean,
   worktreePath: string,
 ): IntegrateCleanupRequest | undefined => (
-  cleanupWorktree && worktreePath !== ''
-    ? { cleanupSourceWorktree: true, sourceWorktreePath: worktreePath }
+  worktreePath !== ''
+    ? { cleanupSourceWorktree: cleanupWorktree, sourceWorktreePath: worktreePath }
     : undefined
 );
 

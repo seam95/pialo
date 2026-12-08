@@ -47,7 +47,29 @@ describe('worktree move reconciliation', () => {
       branch: 'feature',
       label: 'feature',
     })
+    expect(useSessionUIStore.getState().availableWorktrees).toEqual(worktrees)
   })
+
+  test('normalizes the project key of the seeded worktree', () => {
+    seedKnownWorktree({ ...descriptor, projectDirectory: '/repo/' })
+
+    const state = useSessionUIStore.getState()
+    expect(state.availableWorktreesByProject.get('/repo')).toHaveLength(1)
+    expect(state.availableWorktrees).toHaveLength(1)
+  })
+
+  test('attaches a monorepo subdirectory session to the worktree that holds it', () => {
+    seedKnownWorktree(descriptor);
+    useGlobalSessionsStore.setState({
+      entityById: new Map([
+        ['ses_sub', sessionOf('ses_sub', '/repo/feature/packages/app')],
+      ]),
+    });
+
+    reconcileSessionWorktreeMetadata(useSessionUIStore.getState().availableWorktreesByProject);
+
+    expect(useSessionUIStore.getState().worktreeMetadata.get('ses_sub')?.path).toBe('/repo/feature');
+  });
 
   test('fills session worktree metadata from a refreshed topology without overriding known entries', () => {
     const existing: WorktreeMetadata = {

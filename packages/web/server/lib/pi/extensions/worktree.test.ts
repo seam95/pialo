@@ -63,12 +63,16 @@ const createPi = () => {
   return pi;
 };
 
-const inspect = (overrides: Partial<EnterWorktreeInspection> = {}): EnterWorktreeInspection => ({
-  dirty: false,
-  files: [],
-  submoduleOnly: false,
-  ...overrides,
-});
+const inspect = (overrides: Partial<EnterWorktreeInspection> = {}): EnterWorktreeInspection => {
+  const files = overrides.files ?? [];
+  return {
+    dirty: files.length > 0,
+    files: [...files],
+    totalFiles: files.length,
+    dirtySubmodules: false,
+    ...overrides,
+  };
+};
 
 const plan: IntegrateWorktreePlan = {
   sourceBranch: 'feature',
@@ -95,7 +99,7 @@ const harness = (overrides: Partial<WorktreeExtensionDependencies> = {}) => {
     ui: { select, confirm },
     inspect: async () => inspect(),
     enter,
-    planIntegrate: async () => ({ plan }),
+    planIntegrate: async () => ({ kind: 'ready', plan }),
     integrate,
     ...overrides,
   };
@@ -191,11 +195,12 @@ describe('worktree tools', () => {
     expect(headless.enter).not.toHaveBeenCalled();
 
     const submodule = harness({
-      inspect: async () => inspect({ dirty: true, files: [], submoduleOnly: true }),
+      inspect: async () => inspect({ dirty: true, files: [], dirtySubmodules: true }),
+      ui: { select: async () => 'Move session only', confirm: vi.fn(async () => true) },
     });
-    await expect(toolOf(submodule.pi, 'enter_worktree')('call-1', {}))
-      .resolves.toMatchObject({ isError: true });
-    expect(submodule.enter).not.toHaveBeenCalled();
+    const submoduleResult = await toolOf(submodule.pi, 'enter_worktree')('call-1', {});
+    expect(submoduleResult.isError).toBeUndefined();
+    expect(submodule.enter).toHaveBeenCalledWith({ carryChanges: false });
   });
 
   it('confirms the integration with the branch and commit summary before merging', async () => {
@@ -239,6 +244,16 @@ describe('worktree tools', () => {
     const result = await toolOf(pi, 'integrate_worktree')('call-1', {});
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toContain('worktree is kept');
+  });
+
+  it('surfaces a planning error as an error result instead of a quiet noop', async () => {
+    const { pi, integrate } = harness({
+      planIntegrate: async () => ({ kind: 'error', message: 'This session is not inside a linked worktree' }),
+    });
+    const result = await toolOf(pi, 'integrate_worktree')('call-1', {});
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('not inside a linked worktree');
+    expect(integrate).not.toHaveBeenCalled();
   });
 
   it('refuses both tools when the plugin is turned off', async () => {
@@ -285,7 +300,7 @@ describe('worktree tools', () => {
 
   it('returns a noop message when there is nothing to integrate', async () => {
     const { pi, integrate } = harness({
-      planIntegrate: async () => ({ message: 'No commits to integrate' }),
+      planIntegrate: async () => ({ kind: 'noop', message: 'No commits to integrate' }),
     });
     const result = await toolOf(pi, 'integrate_worktree')('call-1', {});
     expect(result.content[0]?.text).toBe('No commits to integrate');

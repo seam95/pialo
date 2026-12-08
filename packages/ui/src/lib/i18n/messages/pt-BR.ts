@@ -1202,7 +1202,7 @@ export const dict: Record<I18nKey, string> = {
   "gitView.integrate.cherryPickContinueFailedToast": "Não foi possível continuar o cherry-pick",
   "gitView.integrate.cherryPickFinishedToast": "Cherry-pick concluído",
   "gitView.integrate.cleanupFailed": "A mesclagem terminou, mas a árvore de trabalho não pôde ser removida",
-  "gitView.integrate.cleanupKeepWorktree": "Excluir a árvore de trabalho e trazer as sessões de volta após a integração",
+  "gitView.integrate.cleanupRemoveWorktree": "Excluir a árvore de trabalho e trazer as sessões de volta após a integração",
   "gitView.integrate.cleanupRemoved": "A árvore de trabalho e seu branch local foram removidos",
   "gitView.integrate.cleanupSkipped": "A mesclagem terminou, mas a árvore de trabalho foi mantida",
   "gitView.integrate.commitsMovedDescriptionPlural": "Commits movidos",

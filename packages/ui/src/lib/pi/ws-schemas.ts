@@ -76,6 +76,7 @@ const extUiSelectSchema = z.object({
   sessionId: z.string(),
   kind: z.literal("select"),
   title: z.string(),
+  message: z.string().optional(),
   options: z.array(z.string()),
   anchor: extUiDialogAnchorSchema.optional(),
   purpose: z.enum(["approval", "prompt"]).optional(),

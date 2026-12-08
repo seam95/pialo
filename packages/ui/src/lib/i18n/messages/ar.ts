@@ -1124,7 +1124,7 @@ export const dict: Record<I18nKey, string> = {
   'gitView.integrate.cherryPickContinueFailedToast': 'تعذّرت متابعة الانتقاء (cherry-pick)',
   'gitView.integrate.cherryPickFinishedToast': 'اكتمل الانتقاء (cherry-pick)',
   'gitView.integrate.cleanupFailed': 'اكتمل الدمج، لكن تعذّر حذف شجرة العمل',
-  'gitView.integrate.cleanupKeepWorktree': 'احذف شجرة العمل وأعد الجلسات بعد الدمج',
+  'gitView.integrate.cleanupRemoveWorktree': 'احذف شجرة العمل وأعد الجلسات بعد الدمج',
   'gitView.integrate.cleanupRemoved': 'تم حذف شجرة العمل وفرعها المحلي',
   'gitView.integrate.cleanupSkipped': 'اكتمل الدمج، لكن شجرة العمل أُبقيت',
   'gitView.integrate.commitsMovedDescriptionPlural': 'نُقلت {count} إيداعات إلى {branch}.',

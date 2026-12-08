@@ -15,7 +15,7 @@ import type { FormField, FormRequest, Metadata } from '@/lib/pi/model'
 import { piClient } from '@/lib/pi/client'
 import { isRecord } from '@/lib/utils'
 import { forgetPiQuestionToast, rememberPiQuestionTitle } from './pi-pending-questions'
-import { setPiPendingDialogs } from './global-blocking-requests'
+import { clearAllPiPendingDialogs, setPiPendingDialogs } from './global-blocking-requests'
 
 export type PiFormAnswer = Record<string, string | number | boolean | string[]>
 
@@ -302,6 +302,7 @@ export function resetPiEcosystem(): void {
   closedQuestions.clear()
   cancelPiEcosystemHydration()
   usePiEcosystemStore.setState(EMPTY_STATE)
+  clearAllPiPendingDialogs()
 }
 
 export function cancelPiEcosystemHydration(): void {

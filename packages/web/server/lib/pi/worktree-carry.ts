@@ -127,6 +127,12 @@ const applyStash = async (directory: string, sha: string, indexed: boolean): Pro
 };
 
 const restoreSource = async (sourceDirectory: string, sha: string, reason: string): Promise<never> => {
+  const withIndex = await applyStash(sourceDirectory, sha, true);
+  if (withIndex) {
+    await dropStash(sourceDirectory, sha);
+    throw new WorktreeCarryError(`${reason}. The changes were restored in the original checkout`);
+  }
+  await resetAndClean(sourceDirectory);
   const restored = await applyStash(sourceDirectory, sha, false);
   if (!restored) {
     throw new WorktreeCarryError(`${reason}. The changes are kept in stash ${sha}`, sha);
@@ -150,6 +156,13 @@ export const carryWorkingTreeChanges = async (
     if (head !== input.expectedBaseCommit) {
       throw new WorktreeCarryError('The checkout moved past the base commit; commit or discard the changes first');
     }
+    const targetHead = await headOf(targetDirectory);
+    if (targetHead !== input.expectedBaseCommit) {
+      throw new WorktreeCarryError('The new worktree starts at a different commit; commit or discard the changes first');
+    }
+    const port = integrateGit();
+    const sourceStatus = await port.run(sourceDirectory, ['status', '--porcelain', '--untracked-files=all']);
+    if (port.stdout(sourceStatus).trim() === '') return { carried: false };
     await assertNoPendingGitOperation(sourceDirectory);
     await assertNoDirtySubmodules(sourceDirectory);
 

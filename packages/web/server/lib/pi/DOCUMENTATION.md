@@ -910,8 +910,12 @@ Storing `pi-trust.json` and `mcp-grants.json` entries by exact checkout path for
 - **中止即取消。** `aborted === true` 时清空待迁移项并把冻结输入交回队列，不迁目录、不续跑。
 - **自动唤醒回合不是用户回合。** `sendHostMessage` 的唤醒分支把 `entry.activeTurnOrigin` 置为 `'agent'`，脏工作区选择与合并确认因此在自动化回合直接拒绝。
 - **工作树创建严格离线。** `enter_worktree` 传入 `skipFetch: true`，不触发远端 fetch；起点仍通过 `recordBranchParent` 记录到 `branch.<name>.gh-merge-base`。
+- **项目 setup 与 teardown 按路径派生 ID 读取。** `resolveWorktreeProjectContext` 的 `projectID` 是 Git 根提交标识，只用于工作树目录；个人配置与 `.pialo/project.json` 使用 `createProjectIdFromPath(realpath(primaryWorktree))`。`teardownWorktree` 命令在运行时替换 `$ROOT_PROJECT_PATH` 与 `$ROOT_WORKTREE_PATH`。
+- **已在链接工作树内的会话不再进入第二层。** `inspect` 用检出根与主仓库比较，主仓库的 monorepo 子目录仍然允许；`planIntegrate` 用同一个检出根判断"必须在链接工作树内"，并在入口检查删除冻结与后台任务。
+- **合并计划分三态。** `ready` 弹确认，`noop` 只表示零待合入提交，`error` 覆盖不在工作树、dirty、脱离分支与忙碌，扩展把 `error` 作为工具错误返回。
+- **脏子模块只提供"仅迁会话"与"取消"。** 子模块内部改动无法用 stash 搬运；混合脏态也先给用户选择，不再创建后再拆毁工作树。弹窗文案使用真实改动总数，只展示前 5 条路径。
 - **搬运要么完整落地，要么完整回到原处。** 每次搬运使用带 `pialo-carry:<uuid>` 标记的 stash；按 SHA 定位，不读 `stash@{0}`。目标应用失败时先 `reset --hard` 与 `clean -fd` 清掉残余，再试一次不带 index 的应用；两次都失败时把改动恢复回源目录并删除 stash，恢复也失败时保留 stash 并在错误里给出 SHA。
-- **清理先迁会话再删目录。** `integrate-cleanup.ts` 迁回该工作树下全部会话（存在同名子目录时保留相对路径），确认工作树为空后才执行受信任的 teardown 与删除，最后单独删除本地分支。
+- **清理先迁会话再删目录。** `integrate-cleanup.ts` 迁回该工作树下全部会话（存在同名子目录时保留相对路径），确认工作树为空后才执行受信任的 teardown 与删除，最后单独删除本地分支。成功提示在会话重新附着之后再发送，避免旧 entry 被销毁导致消息丢失；中止的迁移补调一次子会话结算，让被延后的唤醒恢复。
 
 ### 为什么 `lockDirectory` 默认关闭目录、迁移时传 `false`
 
@@ -927,7 +931,11 @@ Pi 在 run 开始时把 `session.agent.finishTurn` 捕获进本次循环的配�
 
 ### 为什么 `session.move` 不校验源目录是否存在
 
-迁移的兼容场景是恢复一个源目录已被外部删除的会话：目标目录是权威，源目录只用于定位 JSONL。对源目录调用 `validateDirectoryPath` 会把这种恢复误判为失败；只对目标做严格校验。磁盘层找不到文件但 `stateStore` 仍有记录时，返回以记录目录为起点的迁移结果。
+迁移的兼容场景是恢复一个源目录已被外部删除的会话：目标目录是权威，源目录只用于定位 JSONL。对源目录调用 `validateDirectoryPath` 会把这种恢复误判为失败；只对目标做严格校验。调用方传的源路径可能过期或只是符号链接别名：先按 `stateStore` 记录与磁盘扫描重新定位，再搬真实 `.jsonl`；只有磁盘上确实没有任何 transcript 时才允许纯元数据迁移，避免新目录打开成空会话。
+
+### 为什么搬运同时核对源与目标 HEAD
+
+搬运的 stash 基于源提交；若 `from` 指向旧提交或另一分支，新工作树的 HEAD 与 `expectedBaseCommit` 不同，应用补丁会制造隐式冲突。进入前核对两端 HEAD，源工作区已变干净时直接返回未搬运，回滚时先尝试带 `--index` 恢复以保留用户的暂存区。
 
 ### 为什么新工作树的起点用本地分支名
 

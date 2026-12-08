@@ -8,6 +8,7 @@ import { registerSessionFoldersRoutes } from '../session-folders/routes.js';
 import { registerSessionDraftRoutes } from '../session-drafts/routes.js';
 import { registerHostSessionRoutes, type HostSessionRoutesDependencies } from '../host-sessions/routes.js';
 import { registerProjectDirectoryRoutes, registerProjectSetupRoutes } from '../projects/routes.js';
+import { worktreeTeardownOf } from '../projects/worktree-setup.js';
 import { createThemeFolderWatch } from '../appearance/theme-watch.js';
 import { registerSettingsUtilityRoutes } from './core-routes.js';
 import { registerProjectIconRoutes } from '../appearance/project-icon-routes.js';
@@ -41,6 +42,10 @@ type EventClient = PialoEventClient;
 export interface FeatureRuntimeDependencies {
   clientReloadDelayMs: number;
   sessionArchiveStore: HostSessionRoutesDependencies['archiveStore'];
+  worktreeCreateBridge?: {
+    current?: (directory: string, input: import('../git/service-contracts.js').WorktreeCreateInput)
+      => Promise<import('../git/service-contracts.js').WorktreeCreateResult>;
+  };
 }
 
 interface RouteDependencies
@@ -199,16 +204,20 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       disposeDirectoryTree,
       worktreeCleanup: {
         cleanupDependencies: {
-          readTeardownCommand: async (projectID: string) => {
-            const setup = await routeDependencies.projectConfigRuntime.readProjectSetup(projectID);
-            const commands = setup.trust.trusted ? setup.teardownWorktree : setup.personal.teardownWorktree;
-            return commands.map((command) => command.trim()).filter(Boolean).join(' && ') || undefined;
-          },
+          readTeardownCommand: async (projectID: string, projectPath: string) => (
+            worktreeTeardownOf(await routeDependencies.projectConfigRuntime.readProjectSetup(projectID), projectPath)
+            || undefined
+          ),
           projectRoots: async () => (await routeDependencies.listConfiguredProjects()).map((project) => project.path),
           isCheckoutBusy: routeDependencies.isCheckoutBusy,
+          bootstrapStore: worktreeBootstrapStore,
         },
       },
     });
+
+    if (dependencies.worktreeCreateBridge) {
+      dependencies.worktreeCreateBridge.current = gitWorktreeCreation.createWorktree;
+    }
 
     fillScheduledWorktreeBridge(routeDependencies.scheduledWorktreeBridge, {
       createWorktree: gitWorktreeCreation.createWorktree,

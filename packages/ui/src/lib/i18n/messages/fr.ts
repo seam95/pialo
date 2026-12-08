@@ -1032,7 +1032,7 @@ export const dict = {
   'gitView.integrate.cherryPickContinueFailedToast': 'Impossible de continuer le Cherry-pick',
   'gitView.integrate.cherryPickFinishedToast': 'Cherry-pick terminé',
   'gitView.integrate.cleanupFailed': 'La fusion est terminée, mais l\'arbre de travail n\'a pas pu être supprimé',
-  'gitView.integrate.cleanupKeepWorktree': 'Supprimer l\'arbre de travail et ramener les sessions après l\'intégration',
+  'gitView.integrate.cleanupRemoveWorktree': 'Supprimer l\'arbre de travail et ramener les sessions après l\'intégration',
   'gitView.integrate.cleanupRemoved': 'L\'arbre de travail et sa branche locale ont été supprimés',
   'gitView.integrate.cleanupSkipped': 'La fusion est terminée, mais l\'arbre de travail a été conservé',
   'gitView.integrate.commitsMovedDescriptionPlural': '{count} commits déplacés',

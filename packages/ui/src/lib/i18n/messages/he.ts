@@ -1123,7 +1123,7 @@ export const dict = {
   'gitView.integrate.cherryPickContinueFailedToast': 'לא ניתן היה להמשיך את הבחירה הנקודתית',
   'gitView.integrate.cherryPickFinishedToast': 'הבחירה הנקודתית הושלמה',
   'gitView.integrate.cleanupFailed': 'המיזוג הושלם, אך לא ניתן היה למחוק את עץ העבודה',
-  'gitView.integrate.cleanupKeepWorktree': 'מחק את עץ העבודה והחזר את הסשנים לאחר המיזוג',
+  'gitView.integrate.cleanupRemoveWorktree': 'מחק את עץ העבודה והחזר את הסשנים לאחר המיזוג',
   'gitView.integrate.cleanupRemoved': 'עץ העבודה והענף המקומי שלו נמחקו',
   'gitView.integrate.cleanupSkipped': 'המיזוג הושלם, אך עץ העבודה נשמר',
   'gitView.integrate.commitsMovedDescriptionPlural': '{count} קומיטים הועברו אל {branch}.',
