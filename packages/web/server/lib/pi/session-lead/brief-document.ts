@@ -110,6 +110,12 @@ export function applyBriefUpdate(input: BriefUpdateInput): BriefUpdateResult {
     }
     const index = strands.findIndex((strand) => strand.id === operation.id);
     const text = operation.text ?? (index >= 0 ? (strands[index]?.text ?? '') : '');
+    if (text.split('\n').some((line) => /^#{1,6}\s/.test(line))) {
+      return { ok: false, error: `Strand "${operation.id}" must not contain markdown headings.` };
+    }
+    if (text.length > STRAND_MAX_CHARS) {
+      return { ok: false, error: `Strand "${operation.id}" exceeds the ${STRAND_MAX_CHARS}-character limit (${text.length}).` };
+    }
     if (index >= 0) strands[index] = { id: operation.id, text };
     else strands.push({ id: operation.id, text });
   }
@@ -126,7 +132,7 @@ export function applyBriefUpdate(input: BriefUpdateInput): BriefUpdateResult {
       const occurrences = document.split(edit.find).length - 1;
       if (occurrences === 0) return { ok: false, error: `The text to replace was not found: "${edit.find.slice(0, 120)}".` };
       if (occurrences > 1) return { ok: false, error: `The text to replace appears ${occurrences} times, refuse to pick one: "${edit.find.slice(0, 120)}".` };
-      document = document.replace(edit.find, edit.replace);
+      document = document.replace(edit.find, () => edit.replace);
       const reparsed = parseBriefDocument(document);
       freePart = reparsed.freePart;
       strands = reparsed.strands.map((strand) => ({ ...strand }));

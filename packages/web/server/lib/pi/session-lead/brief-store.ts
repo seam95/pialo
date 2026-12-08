@@ -23,21 +23,35 @@ export function createLeadBriefStore({ dataDir }: { dataDir: string }): LeadBrie
   const briefPathOf = (sessionId: string): string => path.join(leadsDir, `${sessionId}.md`);
   const entryPathOf = (sessionId: string): string => path.join(leadsDir, `${sessionId}.entry.md`);
 
-  const readText = async (target: string): Promise<string | null> => {
+  class BriefReadError extends Error {}
+
+  const assertSafeId = (sessionId: string): void => {
+    if (!SAFE_ID.test(sessionId)) throw new BriefReadError('Invalid session id.');
+  };
+
+  const readRealFile = async (target: string): Promise<string> => {
+    const stats = await fs.lstat(target);
+    if (stats.isSymbolicLink()) throw new BriefReadError('The brief file is a symbolic link.');
+    return await fs.readFile(target, 'utf8');
+  };
+
+  const readText = async (sessionId: string, suffix: string): Promise<string | null> => {
+    assertSafeId(sessionId);
     try {
-      const stats = await fs.lstat(target);
-      if (stats.isSymbolicLink()) return null;
-      return await fs.readFile(target, 'utf8');
-    } catch {
-      return null;
+      return await readRealFile(path.join(leadsDir, `${sessionId}${suffix}`));
+    } catch (error) {
+      // SAFETY: fs read errors carry a Node errno code that distinguishes a missing file from an unreadable one.
+      if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') return null;
+      if (error instanceof BriefReadError) throw error;
+      throw new BriefReadError(`The brief file could not be read: ${String(error)}`);
     }
   };
 
-  const writeLocked = async (sessionId: string, write: () => BriefUpdateResult & { document?: string }): Promise<BriefUpdateResult & { path?: string }> => {
-    if (!SAFE_ID.test(sessionId)) return { ok: false, error: 'Invalid session id.' };
-    await fs.mkdir(leadsDir, { recursive: true });
-    return withFileLock(`${briefPathOf(sessionId)}.lock`, () => {
-      const result = write();
+  const writeLocked = async (sessionId: string, write: () => Promise<BriefUpdateResult & { document?: string }> | BriefUpdateResult & { document?: string }): Promise<BriefUpdateResult & { path?: string }> => {
+    assertSafeId(sessionId);
+    await fs.mkdir(leadsDir, { recursive: true, mode: 0o700 });
+    return withFileLock(`${briefPathOf(sessionId)}.lock`, async () => {
+      const result = await write();
       if (result.ok && result.document !== undefined) {
         writeFileAtomicSync(briefPathOf(sessionId), result.document, { mode: 0o600 });
         return { ...result, path: briefPathOf(sessionId) };
@@ -50,27 +64,36 @@ export function createLeadBriefStore({ dataDir }: { dataDir: string }): LeadBrie
     briefPathOf,
     entryPathOf,
     read: async (sessionId) => {
-      const text = await readText(briefPathOf(sessionId));
+      const text = await readText(sessionId, '.md');
       if (text === null || text.trim().length === 0) return null;
       return { text, chars: text.length };
     },
-    readEntry: async (sessionId) => readText(entryPathOf(sessionId)),
+    readEntry: async (sessionId) => readText(sessionId, '.entry.md'),
     applyUpdate: async (sessionId, input) => {
-      const current = (await readText(briefPathOf(sessionId))) ?? '';
-      return writeLocked(sessionId, () => {
+      assertSafeId(sessionId);
+      return writeLocked(sessionId, async () => {
+        let current = '';
+        try {
+          current = await readRealFile(briefPathOf(sessionId));
+        } catch (error) {
+          // SAFETY: fs read errors carry a Node errno code that distinguishes a missing file from an unreadable one.
+          if ((error as NodeJS.ErrnoException)?.code !== 'ENOENT') throw error;
+        }
         const result = applyBriefUpdate({ ...input, current });
         return result.ok ? { ...result, document: result.document } : result;
       });
     },
     syncEntrySnapshot: async (sessionId) => {
-      const text = await readText(briefPathOf(sessionId));
+      assertSafeId(sessionId);
+      const text = await readText(sessionId, '.md');
       if (text === null) return;
-      await fs.mkdir(leadsDir, { recursive: true });
-      const temporary = `${entryPathOf(sessionId)}.${process.pid}.tmp`;
-      await fs.writeFile(temporary, text, { encoding: 'utf8', mode: 0o600 });
-      await fs.rename(temporary, entryPathOf(sessionId));
+      await withFileLock(`${briefPathOf(sessionId)}.lock`, () => {
+        fsSync.mkdirSync(leadsDir, { recursive: true, mode: 0o700 });
+        writeFileAtomicSync(entryPathOf(sessionId), text, { mode: 0o600 });
+      });
     },
     remove: async (sessionId) => {
+      assertSafeId(sessionId);
       for (const target of [briefPathOf(sessionId), entryPathOf(sessionId), `${briefPathOf(sessionId)}.lock`]) {
         await fs.rm(target, { force: true }).catch(() => undefined);
       }
