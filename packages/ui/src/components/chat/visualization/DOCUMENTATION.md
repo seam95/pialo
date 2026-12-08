@@ -43,7 +43,9 @@
 - **宿主下发状态是幂等重放。** `widget-state` 消息用宿主记录替换沙箱状态并派发 `pialo:set_globals`；冷启动握手后宿主最多等 300 ms 让会话状态列表就绪，再发第一份快照，之后每次记录变化都会重放。全屏镜像用自己的端口收到同一份快照，关闭它不会触发 `tweak-dispose` 或引用注销。
 - **调参草稿不随帧卸载消失。** `useVisualizationTweakStore` 按 `runtimeKey + vizKey` 保存分组、已调值与活动变体；内联帧在挂载时经 `useVisualizationTweakSession` `observe`，全屏镜像只读快照、不调该 hook，卸载只减挂载计数。软容量 32，超出时按最久未使用驱逐 `mounted === 0` 的条目，挂载中的帧永不驱逐。
 - **预览是受控重放。** 每次 `edits` 变化都经端口发完整的 `tweak-preview`；沙箱把值写回目标并调用 `onChange`。打开全屏镜像时同一份 preview 重放给镜像端口；镜像不注册 `tweak-*`，所以关闭它不会移除内联帧的分组。
-- **对比原版不改草稿。** “按住对比原版”只把发送中的 preview 换成空对象，松开恢复；`edits` 在整段时间里保持不变，待提交 diff 不受影响。
+- **调参面板只作用于可见分组。** 面板渲染、改动计数、Reset 与 Apply 都只看 `visible === true` 的分组；隐藏变体里的草稿不会在另一变体里被提交或清除。范围控件旁显示当前值与 `unit`（`tabular-nums`）。
+- **面板收起或可见分组变空时释放对比。** “按住对比原版”只在面板开着且至少有一个可见分组时生效；关闭面板、无可见分组或应用改动都会把 `comparingOriginal` 复位，避免草稿被一段看不见的对比状态挡住。
+- **应用改动先关面板。** “发送改动”先关闭浮层，再由帧打开 `FollowUpConfirmDialog`；确认框不会叠在调参面板上。
 - **草稿只认自己的键。** `edits` 是普通对象，`tweakDiff.ts` 用 `Object.hasOwn` 读取，`constructor`、`toString` 这类继承属性名不会被当成用户改过的值；控件 id 仍由契约层的安全标识符校验。
 - **应用改动复用追问确认流。** `formatTweakDiffPrompt` 生成标题、带 `reference` 的逐项变更和 diff 数组；面板的“发送改动”走 `useVisualizationFollowUp`，用户确认后才以 `followUp` 提交。只读帧把发送按钮设为 `disabled`，并在控件上禁用编辑。
 - **Tweak 消息由桥转发，宿主再校验一次。** 沙箱 `tweak-register` / `tweak-update` / `tweak-dispose` 经端口到达；宿主用 `validateTweakRegistration` 校验注册载荷，非法载荷整条丢弃，`tweak-preview` 由宿主发回沙箱。
@@ -169,9 +171,13 @@ iframe 侧的 `isTrusted` + `source` + `nonce` 检查证明消息来自父窗口
 
 同一页面可以有多个 `Tweak` 容器，每个容器有自己的分组与预览。只发“销毁”无法知道该移除哪一个分组；带上 `groupId` 后宿主只删除对应容器的控件与草稿，其他容器保持挂载状态。
 
-### Why the tweak entry opens a Dialog from the frame toolbar
+### Why the tweak entry is a non-modal popover or sheet instead of a dialog
 
-调参入口属于某一帧，不属于整个会话；把它放进帧工具栏，用户看到的就是“调整这个页面”。控件数量可能超过四五个，内联展开会挤压消息内容，Dialog 让面板在窄屏也有足够的可操作区域，并复用现有的焦点陷阱与 Escape 关闭行为。
+调参入口属于某一帧，不属于整个会话；把它放进帧工具栏，用户看到的就是“调整这个页面”。旧实现是全屏遮罩的 `<Dialog>`：拖滑块或按住对比时，遮罩盖住下面的画布，实时预览失去意义。桌面端改成锚定工具栏按钮的 `@base-ui/react/popover`（`modal={false}`，无遮罩，实心浮层加 1px hairline，宽 300px），开着面板也能直接点画布里的 `.viz-carousel` 切变体；窄屏改成限高 45vh 的底部 Sheet，复用移动端遮罩面板的关闭与回退行为。应用改动先收起面板再开确认框，避免两层弹窗叠加。
+
+### Why the tweak panel resets the compare state when it closes
+
+“按住对比原版”把预览换成空对象，松开才恢复。面板被外部关闭（点画布、Escape、切走）时指针松开事件可能不会到达按钮，草稿会停在“对比原版”的预览上。面板收起或可见分组变空时强制复位，预览立即回到已调值；用户下次打开看到的是自己的草稿，而不是一个无法解释的初始态。
 
 ### Why the follow-up cooldown is three seconds
 

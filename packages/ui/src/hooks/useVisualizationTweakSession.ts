@@ -10,3 +10,14 @@ export const useVisualizationTweakSession = (vizKey: string): void => {
     return useVisualizationTweakStore.getState().observe(vizKey, runtimeKey);
   }, [runtimeKey, vizKey]);
 };
+
+export const useVisualizationTweakPanelCompareReset = (
+  open: boolean,
+  hasVisibleGroups: boolean,
+  comparingOriginal: boolean,
+  resetCompare: (comparing: boolean) => void,
+): void => {
+  React.useEffect(() => {
+    if (comparingOriginal && (!open || !hasVisibleGroups)) resetCompare(false);
+  }, [comparingOriginal, hasVisibleGroups, open, resetCompare]);
+};

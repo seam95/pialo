@@ -22,6 +22,7 @@ interface TweakStoreState {
   removeGroup: (vizKey: string, groupId: string, runtimeKey?: string) => void;
   setEdit: (vizKey: string, controlId: string, value: TweakValue, runtimeKey?: string) => void;
   clearEdits: (vizKey: string, runtimeKey?: string) => void;
+  clearEditsFor: (vizKey: string, controlIds: readonly string[], runtimeKey?: string) => void;
   entryOf: (vizKey: string, runtimeKey?: string) => TweakEntry | null;
   resetForTests: () => void;
 }
@@ -56,16 +57,16 @@ export const useVisualizationTweakStore = create<TweakStoreState>()((set, get) =
 
   const touch = (key: string, entry: TweakEntry): TweakEntry => ({ ...entry, usedAt: Date.now() });
 
-  const evict = (entries: Record<string, TweakEntry>, keepKey: string): Record<string, TweakEntry> => {
+  const evict = (entries: Record<string, TweakEntry>, keepKey: string) => {
     const keys = Object.keys(entries);
     if (keys.length <= TWEAK_SOFT_CAPACITY) return entries;
     const removable = keys
       .filter((key) => key !== keepKey && (entries[key]?.mounted ?? 0) === 0)
       .sort((left, right) => (entries[left]?.usedAt ?? 0) - (entries[right]?.usedAt ?? 0));
-    let next = entries;
+    if (removable.length === 0) return entries;
+    const next = { ...entries };
     for (const key of removable) {
       if (Object.keys(next).length <= TWEAK_SOFT_CAPACITY) break;
-      next = { ...next };
       delete next[key];
     }
     return next;
@@ -101,7 +102,7 @@ export const useVisualizationTweakStore = create<TweakStoreState>()((set, get) =
         ...current,
         groups,
         edits: current.edits,
-        activeVariant: registration.activeVariant,
+        activeVariant: registration.activeVariant ?? current.activeVariant,
       }, key);
     },
 
@@ -110,7 +111,12 @@ export const useVisualizationTweakStore = create<TweakStoreState>()((set, get) =
       const current = get().entries[key];
       if (current === undefined) return;
       const groups = mergeGroups(current.groups, registration.targets);
-      write(key, { ...current, groups, activeVariant: registration.activeVariant }, key);
+      write(key, {
+        ...current,
+        groups,
+        edits: pruneEdits(current.edits, groups),
+        activeVariant: registration.activeVariant ?? current.activeVariant,
+      }, key);
     },
 
     removeGroup: (vizKey, groupId, runtimeKey = getRuntimeKey()) => {
@@ -132,6 +138,16 @@ export const useVisualizationTweakStore = create<TweakStoreState>()((set, get) =
       const current = get().entries[key];
       if (current === undefined) return;
       write(key, { ...current, edits: {} }, key);
+    },
+
+    clearEditsFor: (vizKey, controlIds, runtimeKey = getRuntimeKey()) => {
+      const key = storeKey(runtimeKey, vizKey);
+      const current = get().entries[key];
+      if (current === undefined) return;
+      const removed = new Set(controlIds);
+      const edits = Object.fromEntries(Object.entries(current.edits).filter(([id]) => !removed.has(id)));
+      if (Object.keys(edits).length === Object.keys(current.edits).length) return;
+      write(key, { ...current, edits }, key);
     },
 
     entryOf: (vizKey, runtimeKey = getRuntimeKey()) => get().entries[storeKey(runtimeKey, vizKey)] ?? null,

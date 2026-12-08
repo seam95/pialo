@@ -1,18 +1,14 @@
 import * as React from 'react';
+import { Popover } from '@base-ui/react/popover';
 
 import type { TweakControlDefinition, TweakTargetSnapshot, TweakValue } from '@pialo/contracts';
 
-import { ToolbarTooltipButton } from '@/components/ui/action-toolbar';
+import { ToolbarButton, ToolbarTooltipButton } from '@/components/ui/action-toolbar';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { MobileOverlayPanel } from '@/components/ui/MobileOverlayPanel';
 import { useI18n } from '@/lib/i18n';
+import { useDeviceInfo } from '@/lib/device';
+import { useVisualizationTweakPanelCompareReset } from '@/hooks/useVisualizationTweakSession';
 
 import { computeTweakDiff } from './tweakDiff';
 import { normalizeColor } from './tweakColor';
@@ -43,60 +39,78 @@ const isNumberValue = (value: TweakValue): value is number => Object.prototype.t
 
 const isStringValue = (value: TweakValue): value is string => Object.prototype.toString.call(value) === '[object String]';
 
-
 const TweakControl = ({ control, value, disabled, onChange }: TweakControlProps) => {
   if (control.kind === 'range') {
+    const current = isNumberValue(value) ? value : Number(control.value);
     return (
-      <input
-        type="range"
-        aria-label={control.label}
-        min={control.min ?? 0}
-        max={control.max ?? 100}
-        step={control.step ?? 1}
-        value={isNumberValue(value) ? value : Number(control.value)}
-        disabled={disabled}
-        onChange={(event) => onChange(Number(event.target.value))}
-        className="w-full accent-foreground"
-      />
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center justify-between gap-2">
+          <span dir="auto" className="min-w-0 flex-1 truncate typography-meta text-muted-foreground">{control.label}</span>
+          <span data-tweak-value="" className="shrink-0 tabular-nums typography-meta text-foreground">
+            {control.unit ? `${current} ${control.unit}` : current}
+          </span>
+        </div>
+        <input
+          type="range"
+          aria-label={control.label}
+          min={control.min ?? 0}
+          max={control.max ?? 100}
+          step={control.step ?? 1}
+          value={current}
+          disabled={disabled}
+          onChange={(event) => onChange(Number(event.target.value))}
+          className="w-full accent-foreground"
+        />
+      </div>
     );
   }
   if (control.kind === 'color') {
     return (
-      <input
-        type="color"
-        aria-label={control.label}
-        value={normalizeColor(isStringValue(value) ? value : control.value)}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.value)}
-        className="size-8 cursor-pointer rounded border border-edge bg-transparent"
-      />
+      <label className="flex items-center justify-between gap-3 typography-meta text-muted-foreground">
+        <span dir="auto" className="min-w-0 flex-1 truncate">{control.label}</span>
+        <input
+          type="color"
+          aria-label={control.label}
+          value={normalizeColor(isStringValue(value) ? value : control.value)}
+          disabled={disabled}
+          onChange={(event) => onChange(event.target.value)}
+          className="size-8 cursor-pointer rounded border border-edge bg-transparent"
+        />
+      </label>
     );
   }
   if (control.kind === 'toggle') {
     return (
-      <input
-        type="checkbox"
-        aria-label={control.label}
-        checked={value === true}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.checked)}
-        className="size-4 accent-foreground"
-      />
+      <label className="flex items-center justify-between gap-3 typography-meta text-muted-foreground">
+        <span dir="auto" className="min-w-0 flex-1 truncate">{control.label}</span>
+        <input
+          type="checkbox"
+          aria-label={control.label}
+          checked={value === true}
+          disabled={disabled}
+          onChange={(event) => onChange(event.target.checked)}
+          className="size-4 accent-foreground"
+        />
+      </label>
     );
   }
   const options = control.options ?? [];
   return (
-    <select
-      aria-label={control.label}
-      value={isStringValue(value) ? value : String(control.value)}
-      disabled={disabled}
-      onChange={(event) => onChange(event.target.value)}
-      className="rounded-md border border-edge bg-background px-2 py-1 typography-meta text-foreground"
-    >
-      {options.map((option) => (
-        <option key={option} value={option}>{option}</option>
-      ))}
-    </select>
+    <label className="flex items-center justify-between gap-3 typography-meta text-muted-foreground">
+      <span dir="auto" className="min-w-0 flex-1 truncate">{control.label}</span>
+      <select
+        aria-label={control.label}
+        dir="auto"
+        value={isStringValue(value) ? value : String(control.value)}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value)}
+        className="max-w-[9rem] rounded-md border border-edge bg-background px-2 py-1 typography-meta text-foreground"
+      >
+        {options.map((option) => (
+          <option key={option} value={option}>{option}</option>
+        ))}
+      </select>
+    </label>
   );
 };
 
@@ -111,66 +125,118 @@ export const TweakPanel = ({
   onApply,
 }: TweakPanelProps) => {
   const { t } = useI18n();
+  const { isMobile } = useDeviceInfo();
   const [open, setOpen] = React.useState(false);
   const visibleGroups = groups.filter((group) => group.visible);
-  if (visibleGroups.length === 0) return null;
-  const changes = computeTweakDiff(groups, edits).length;
+  const hasVisibleGroups = visibleGroups.length > 0;
+  useVisualizationTweakPanelCompareReset(open, hasVisibleGroups, comparingOriginal, onToggleCompare);
+  if (!hasVisibleGroups) return null;
+  const changes = computeTweakDiff(visibleGroups, edits).length;
   const releaseCompare = (): void => onToggleCompare(false);
+  const close = (): void => setOpen(false);
+
+  const body = (
+    <div className="flex max-h-[min(60vh,420px)] flex-col gap-4 overflow-y-auto pe-1">
+      {visibleGroups.map((group) => (
+        <section key={group.groupId} aria-label={group.title} className="flex flex-col gap-2">
+          <h3 dir="auto" className="typography-meta font-medium text-foreground">{group.title}</h3>
+          {group.controls.map((control) => (
+            <TweakControl
+              key={control.id}
+              control={control}
+              value={controlValue(control, edits)}
+              disabled={readOnly}
+              onChange={(value) => onChange(control.id, value)}
+            />
+          ))}
+        </section>
+      ))}
+    </div>
+  );
+
+  const footer = (
+    <div className="flex items-center justify-end gap-1 border-t border-edge-muted pt-3">
+      <Button
+        variant={comparingOriginal ? 'secondary' : 'ghost'}
+        size="sm"
+        onPointerDown={() => onToggleCompare(true)}
+        onPointerUp={releaseCompare}
+        onPointerLeave={releaseCompare}
+        onPointerCancel={releaseCompare}
+        onKeyDown={(event) => { if (event.key === ' ' || event.key === 'Enter') onToggleCompare(true); }}
+        onKeyUp={releaseCompare}
+        onBlur={releaseCompare}
+      >
+        {t('chat.visualize.tweak.compare')}
+      </Button>
+      <Button variant="ghost" size="sm" onClick={onReset} disabled={readOnly || changes === 0}>
+        {t('chat.visualize.tweak.reset')}
+      </Button>
+      <Button
+        size="sm"
+        onClick={() => { close(); onApply(); }}
+        disabled={readOnly || changes === 0}
+      >
+        {t('chat.visualize.tweak.apply')}
+      </Button>
+    </div>
+  );
+
+  const trigger = (
+    <ToolbarTooltipButton
+      label={t('chat.visualize.tweak.open')}
+      icon="settings-3"
+      pressed={open}
+      aria-expanded={open}
+      aria-haspopup="dialog"
+      onClick={() => setOpen((value) => !value)}
+    />
+  );
+
+  if (isMobile) {
+    return (
+      <>
+        {trigger}
+        <MobileOverlayPanel
+          open={open}
+          title={t('chat.visualize.tweak.title')}
+          onClose={close}
+          contentMaxHeightClassName="max-h-[45vh]"
+          footer={footer}
+        >
+          <p className="px-2 pb-2 typography-meta text-muted-foreground">{t('chat.visualize.tweak.description')}</p>
+          {body}
+        </MobileOverlayPanel>
+      </>
+    );
+  }
 
   return (
     <>
-      <ToolbarTooltipButton
-        label={t('chat.visualize.tweak.open')}
-        icon="settings-3"
-        pressed={open}
-        onClick={() => setOpen(true)}
-      />
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-[min(32rem,100%)]">
-          <DialogHeader>
-            <DialogTitle>{t('chat.visualize.tweak.title')}</DialogTitle>
-            <DialogDescription>{t('chat.visualize.tweak.description')}</DialogDescription>
-          </DialogHeader>
-          <div className="flex max-h-[60vh] flex-col gap-5 overflow-auto pe-1">
-            {visibleGroups.map((group) => (
-              <section key={group.groupId} aria-label={group.title} className="flex flex-col gap-2">
-                <h3 className="typography-meta font-medium text-foreground">{group.title}</h3>
-                {group.controls.map((control) => (
-                  <label key={control.id} className="flex items-center justify-between gap-3 typography-meta text-muted-foreground">
-                    <span className="min-w-0 flex-1 truncate">{control.label}</span>
-                    <TweakControl
-                      control={control}
-                      value={controlValue(control, edits)}
-                      disabled={readOnly}
-                      onChange={(value) => onChange(control.id, value)}
-                    />
-                  </label>
-                ))}
-              </section>
-            ))}
-          </div>
-          <DialogFooter>
-            <Button
-              variant={comparingOriginal ? 'secondary' : 'ghost'}
-              onPointerDown={() => onToggleCompare(true)}
-              onPointerUp={releaseCompare}
-              onPointerLeave={releaseCompare}
-              onPointerCancel={releaseCompare}
-              onKeyDown={(event) => { if (event.key === ' ' || event.key === 'Enter') onToggleCompare(true); }}
-              onKeyUp={releaseCompare}
-              onBlur={releaseCompare}
+      <Popover.Root open={open} onOpenChange={setOpen} modal={false}>
+        <Popover.Trigger
+          render={<ToolbarButton label={t('chat.visualize.tweak.open')} title={t('chat.visualize.tweak.open')} icon="settings-3" pressed={open} aria-haspopup="dialog" />}
+        />
+        <Popover.Portal>
+          <Popover.Positioner side="bottom" align="end" sideOffset={6} collisionPadding={8} className="z-50">
+            <Popover.Popup
+              className="tr-glass-popover tr-glass-floating tr-popup-motion flex w-[300px] max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-xl p-4 outline-none"
+              initialFocus={false}
             >
-              {t('chat.visualize.tweak.compare')}
-            </Button>
-            <Button variant="ghost" onClick={onReset} disabled={readOnly || changes === 0}>
-              {t('chat.visualize.tweak.reset')}
-            </Button>
-            <Button onClick={onApply} disabled={readOnly || changes === 0}>
-              {t('chat.visualize.tweak.apply')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+              <div className="flex flex-col gap-1">
+                <Popover.Title className="typography-ui-label font-semibold text-foreground">
+                  {t('chat.visualize.tweak.title')}
+                </Popover.Title>
+                <Popover.Description className="typography-meta text-muted-foreground">
+                  {t('chat.visualize.tweak.description')}
+                </Popover.Description>
+              </div>
+              {body}
+              {footer}
+            </Popover.Popup>
+          </Popover.Positioner>
+        </Popover.Portal>
+      </Popover.Root>
     </>
   );
 };

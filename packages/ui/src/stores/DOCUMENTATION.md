@@ -186,6 +186,10 @@ Settings sidebar order and search. Page implementations live in
 - Visualization session deletion and loads are runtime-scoped: `dropSession`
   removes only the current runtime's entry, and a read captures the runtime
   endpoint generation before publishing.
+- Tweak drafts are pruned only by a full `update` or `removeGroup`, never by a
+  single-control `register`: a remounted page reports its controls one at a
+  time, and pruning on register would drop drafts for controls not sent yet.
+  A registration without an active carousel variant keeps the known variant.
 - Directory keys are normalized. A lookup by a symlinked or trailing-slash
   spelling resolves to the same entry.
 - A catalog mark that arrives during a read retires that read's freshness

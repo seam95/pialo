@@ -38,11 +38,14 @@ const tweaks: Array<InstanceType<typeof Tweak>> = [];
 let previewListener: ((preview: Record<string, TweakValue>) => void) | null = null;
 let resendListener: (() => void) | null = null;
 
-const installBridge = (): void => {
+const installBridge = (options: { registerFails?: boolean } = {}): void => {
   Object.assign(globalThis, {
     pialo: {
       tweak: {
-        register: (payload: RegistrationPayload) => { registrations.push(payload); },
+        register: (payload: RegistrationPayload) => {
+          if (options.registerFails === true) throw new Error('bridge down');
+          registrations.push(payload);
+        },
         update: (payload: RegistrationPayload) => { updates.push(payload); },
         dispose: () => { disposed.push(1); },
         subscribe: (listener: (preview: Record<string, TweakValue>) => void) => {
@@ -266,6 +269,121 @@ describe('Tweak', () => {
     expect(updates.at(-1)?.targets[0]?.visible).toBe(false);
     expect(updates.at(-1)?.activeVariant).toBe('Empty');
     expect(updates.at(-1)?.targets[0]?.controls).toHaveLength(1);
+  });
+
+  test('a direct variant child decides the active variant and visibility', () => {
+    const carousel = document.createElement('div');
+    carousel.className = 'viz-carousel';
+    const first = document.createElement('div');
+    first.setAttribute('data-variant', 'Default');
+    first.setAttribute('hidden', '');
+    const button = document.createElement('button');
+    button.className = 'tr-button';
+    button.setAttribute('data-variant', 'outline');
+    first.append(button);
+    const second = document.createElement('div');
+    second.setAttribute('data-variant', 'Empty');
+    carousel.append(first, second);
+    document.body.append(carousel);
+    const container = containerOf('Nested', button);
+    const state = { shadow: true };
+    const tweak = tweakOf(container, () => {});
+    tweak.addToggle(state, 'shadow', { label: 'Shadow' });
+
+    const registration = registrations.at(-1);
+    expect(registration?.activeVariant).toBe('Empty');
+    expect(registration?.targets[0]?.visible).toBe(false);
+  });
+
+  test('truncates a long container id and active variant to the contract limits', () => {
+    const carousel = document.createElement('div');
+    carousel.className = 'viz-carousel';
+    const first = document.createElement('div');
+    first.setAttribute('data-variant', 'v'.repeat(130));
+    carousel.append(first);
+    document.body.append(carousel);
+    const container = containerOf('Long', first);
+    container.id = 'x'.repeat(64);
+    const state = { shadow: true };
+    const tweak = tweakOf(container, () => {});
+    tweak.addToggle(state, 'shadow', {});
+
+    const registration = registrations.at(-1);
+    expect(registration?.targets[0]?.groupId).toBe('x'.repeat(60));
+    expect(registration?.activeVariant).toHaveLength(120);
+  });
+
+  test('rejects inherited and reserved target properties', () => {
+    const container = containerOf('Own');
+    const tweak = tweakOf(container, () => {});
+    const inherited = Object.create({ inherited: true });
+    const reserved = Object.create(null);
+    reserved.constructor = true;
+
+    expect(() => tweak.addToggle(inherited, 'inherited', {})).toThrow(TypeError);
+    expect(() => tweak.addToggle(reserved, 'constructor', {})).toThrow(TypeError);
+  });
+
+  test('checks the registration size before touching the target', () => {
+    const container = containerOf('Big');
+    container.id = 'big-group';
+    const options = Array.from({ length: 11 }, (_, index) => `${'中'.repeat(63)}${String.fromCharCode(0x4e00 + index)}`);
+    const firstOption = options[0];
+    const secondOption = options[1];
+    if (!firstOption || !secondOption) throw new Error('the fixture lost its options');
+    const targets = Array.from({ length: 6 }, () => ({ choice: firstOption }));
+    const tweak = tweakOf(container, () => {});
+    for (let index = 0; index < 5; index += 1) {
+      const target = targets[index];
+      if (!target) throw new Error('the fixture lost a target');
+      tweak.addSelect(target, 'choice', { options, label: '中'.repeat(120) });
+    }
+
+    previewListener?.({ 'big-group:5': secondOption });
+    const last = targets[5];
+    if (!last) throw new Error('the fixture lost its last target');
+    expect(() => tweak.addSelect(last, 'choice', { options, label: '中'.repeat(120) })).toThrow(RangeError);
+    expect(last.choice).toBe(firstOption);
+  });
+
+  test('restores a target value when the host registration throws', () => {
+    installBridge({ registerFails: true });
+    const container = containerOf('Throw bridge');
+    container.id = 'throw-bridge';
+    const state = { value: 4 };
+    const tweak = tweakOf(container, () => {});
+    previewListener?.({ 'throw-bridge:0': 10 });
+
+    expect(() => tweak.addSlider(state, 'value', { min: 0, max: 20 })).toThrow('bridge down');
+    expect(state.value).toBe(4);
+  });
+
+  test('ignores hidden changes that do not alter the group visibility', async () => {
+    const carousel = document.createElement('div');
+    carousel.className = 'viz-carousel';
+    const first = document.createElement('div');
+    first.setAttribute('data-variant', 'Default');
+    const second = document.createElement('div');
+    second.setAttribute('data-variant', 'Empty');
+    second.setAttribute('hidden', '');
+    carousel.append(first, second);
+    document.body.append(carousel);
+    const unrelated = document.createElement('div');
+    document.body.append(unrelated);
+    const container = containerOf('Card', first);
+    const tweak = tweakOf(container, () => {});
+    tweak.addToggle({ shadow: true }, 'shadow', {});
+    const before = updates.length;
+
+    unrelated.setAttribute('hidden', '');
+    await settleMutations();
+    expect(updates.length).toBe(before);
+
+    first.setAttribute('hidden', '');
+    second.removeAttribute('hidden');
+    await settleMutations();
+    expect(updates.length).toBe(before + 1);
+    expect(updates.at(-1)?.activeVariant).toBe('Empty');
   });
 
   test('dispose disconnects the observer and clears the host registration', () => {

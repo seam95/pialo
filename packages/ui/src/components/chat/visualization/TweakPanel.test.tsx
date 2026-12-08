@@ -81,10 +81,23 @@ const renderPanel = async (overrides: Partial<PanelProps> = {}) => {
     onApply: () => { applied += 1; },
     ...overrides,
   };
+  const Host = () => {
+    const [comparing, setComparing] = React.useState(props.comparingOriginal);
+    return (
+      <TweakPanel
+        {...props}
+        comparingOriginal={comparing}
+        onToggleCompare={(value) => {
+          compares.push(value);
+          setComparing(value);
+        }}
+      />
+    );
+  };
   await act(async () => {
     root.render(
       <I18nProvider>
-        <TweakPanel {...props} />
+        <Host />
       </I18nProvider>,
     );
   });
@@ -117,6 +130,56 @@ beforeEach(() => {
 });
 
 describe('TweakPanel', () => {
+  test('shows the current range value with its unit', async () => {
+    const panel = await renderPanel({ edits: { 'card:0': 14 } });
+    await panel.openPanel();
+    const readout = document.body.querySelector('[data-tweak-value]');
+    expect(readout?.textContent).toBe('14 px');
+    expect(readout?.classList.contains('tabular-nums')).toBe(true);
+  });
+
+  test('ignores edits that belong only to a hidden group', async () => {
+    const panel = await renderPanel({ edits: { 'hidden:0': true } });
+    await panel.openPanel();
+    const applyButton = panel.buttons().find((button) => button.textContent?.includes('Send changes'));
+    expect(applyButton?.disabled).toBe(true);
+  });
+
+  test('closing the panel releases the compare preview', async () => {
+    const panel = await renderPanel();
+    await panel.openPanel();
+    const compareButton = panel.buttons().find((button) => button.textContent?.includes('Hold to compare'));
+    if (!compareButton) throw new Error('the compare button is missing');
+    await act(async () => {
+      const down = document.createEvent('Event');
+      down.initEvent('pointerdown', true, true);
+      compareButton.dispatchEvent(down);
+    });
+    expect(panel.compares).toEqual([true]);
+
+    await panel.openPanel();
+    expect(panel.compares.at(-1)).toBe(false);
+  });
+
+  test('applying closes the panel before the confirmation opens', async () => {
+    const panel = await renderPanel({ edits: { 'card:0': 14 } });
+    await panel.openPanel();
+    expect(panel.text()).toContain('Group card');
+    const applyButton = panel.buttons().find((button) => button.textContent?.includes('Send changes'));
+    await act(async () => { applyButton?.click(); });
+    expect(panel.applied()).toBe(1);
+    expect(panel.text()).not.toContain('Group card');
+  });
+
+  test('the diff prompt flattens every free-form value onto one line', () => {
+    const formatted = formatTweakDiffPrompt('A\nB', 'var\nname', [
+      { reference: '--r\nx', group: 'G\nH', kind: 'range', label: 'L\nM', from: 'a\nb', to: 'c\nd' },
+    ]);
+    expect(formatted.title).toBe('Update A B');
+    expect(formatted.prompt).toContain('variant "var name"');
+    expect(formatted.prompt).toContain('a b -> c d (--r x)');
+  });
+
   test('stays hidden without a visible group', async () => {
     const panel = await renderPanel({ groups: [group('hidden', false, [control('hidden:0', 'toggle', false)])] });
     expect(panel.text()).not.toContain('Adjust styles');
@@ -232,9 +295,11 @@ describe('tweak drafts', () => {
     const store = useVisualizationTweakStore.getState();
     const runtime = getRuntimeKey();
     const other = `${runtime}-other`;
+    const firstGroup = groups[0];
+    if (!firstGroup) throw new Error('the fixture lost its group');
 
-    store.register('viz-a', { targets: [groups[0] as TweakTargetSnapshot], activeVariant: 'Compact' }, runtime);
-    store.register('viz-a', { targets: [groups[0] as TweakTargetSnapshot], activeVariant: 'Empty' }, other);
+    store.register('viz-a', { targets: [firstGroup], activeVariant: 'Compact' }, runtime);
+    store.register('viz-a', { targets: [firstGroup], activeVariant: 'Empty' }, other);
     store.setEdit('viz-a', 'card:0', 14, runtime);
     store.setEdit('viz-a', 'card:0', 2, other);
 
@@ -280,6 +345,33 @@ describe('tweak drafts', () => {
     const before = store.entryOf('viz-d', runtime)?.edits;
     store.register('viz-d', { targets: [first], activeVariant: null }, runtime);
     expect(store.entryOf('viz-d', runtime)?.edits).toBe(before);
+  });
+
+  test('an update drops drafts for controls the container no longer reports', () => {
+    const store = useVisualizationTweakStore.getState();
+    const runtime = getRuntimeKey();
+    store.register('viz-u', { targets: groups.slice(0, 1), activeVariant: 'Compact' }, runtime);
+    store.setEdit('viz-u', 'card:0', 20, runtime);
+    store.setEdit('viz-u', 'card:1', '#ffffff', runtime);
+
+    const first = groups[0];
+    if (!first) throw new Error('the fixture lost its group');
+    const onlyControl = first.controls[0];
+    if (!onlyControl) throw new Error('the fixture lost its control');
+    store.update('viz-u', {
+      targets: [{ groupId: first.groupId, title: first.title, visible: true, controls: [onlyControl] }],
+      activeVariant: 'Compact',
+    }, runtime);
+
+    expect(store.entryOf('viz-u', runtime)?.edits).toEqual({ 'card:0': 20 });
+  });
+
+  test('a registration outside the carousel keeps the known active variant', () => {
+    const store = useVisualizationTweakStore.getState();
+    const runtime = getRuntimeKey();
+    store.register('viz-v', { targets: groups.slice(0, 1), activeVariant: 'Compact' }, runtime);
+    store.register('viz-v', { targets: [group('outside', true, [])], activeVariant: null }, runtime);
+    expect(store.entryOf('viz-v', runtime)?.activeVariant).toBe('Compact');
   });
 
   test('a group removal drops its draft but keeps the other groups', () => {

@@ -5,8 +5,11 @@ const MAX_BYTES = 16 * 1024;
 const MAX_LABEL_LENGTH = 120;
 const MAX_OPTION_LENGTH = 64;
 const MAX_UNIT_LENGTH = 16;
+const MAX_GROUP_ID_LENGTH = 60;
+const MAX_VARIANT_LENGTH = 120;
 const IDENTIFIER = /^[A-Za-z0-9_.-][A-Za-z0-9_.:-]{0,63}$/;
 const HEX_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+const RESERVED_PROPERTIES = new Set(['__proto__', 'constructor', 'prototype']);
 
 type TweakValue = string | number | boolean;
 type TweakKind = 'range' | 'color' | 'toggle' | 'select';
@@ -91,6 +94,11 @@ interface ControlDraft {
   unit?: string;
 }
 
+interface VisibilityState {
+  visible: boolean;
+  activeVariant: string | null;
+}
+
 const tagOf = (value: TweakValue | undefined): string => Object.prototype.toString.call(value);
 
 const isNumber = (value: TweakValue | undefined): value is number => (
@@ -123,7 +131,13 @@ const byteLength = (text: string): number => new TextEncoder().encode(text).leng
 const labelOf = (value: string | undefined, fallback: string): string => {
   const label = value?.trim() ?? '';
   if (label.length > MAX_LABEL_LENGTH) throw new TypeError(`A tweak label is limited to ${MAX_LABEL_LENGTH} characters`);
-  return label === '' ? fallback : label;
+  return label === '' ? fallback.slice(0, MAX_LABEL_LENGTH) : label;
+};
+
+const assertTarget = (target: TweakTarget, prop: string): void => {
+  if (RESERVED_PROPERTIES.has(prop) || !Object.hasOwn(target, prop)) {
+    throw new TypeError(`The tweak target ${prop} must be an own, non-reserved property`);
+  }
 };
 
 const referenceOf = (value: string | undefined): string | undefined => {
@@ -173,6 +187,7 @@ export class Tweak {
   private unsubscribe: (() => void) | null = null;
   private resendUnsubscribe: (() => void) | null = null;
   private lastPreview: Record<string, TweakValue> | null = null;
+  private lastReported: VisibilityState | null = null;
   private disposed = false;
 
   constructor({ container, onChange }: TweakOptions) {
@@ -180,7 +195,7 @@ export class Tweak {
     this.container = container;
     this.onChange = onChange;
     groupSequence += 1;
-    let candidate = container.id === '' ? `group-${groupSequence}` : container.id;
+    let candidate = container.id === '' ? `group-${groupSequence}` : container.id.slice(0, MAX_GROUP_ID_LENGTH);
     while (!IDENTIFIER.test(candidate) || activeContainers.has(candidate)) {
       groupSequence += 1;
       candidate = `group-${groupSequence}`;
@@ -197,7 +212,13 @@ export class Tweak {
       this.applyPreview(preview);
     });
     this.resendUnsubscribe = this.bridge.resend(() => this.publishQuiet('register'));
-    this.observer = new MutationObserver(() => this.publish('update'));
+    this.observer = new MutationObserver(() => {
+      if (this.controls.length === 0) return;
+      const next = this.readVisibility();
+      const previous = this.lastReported;
+      if (previous !== null && previous.visible === next.visible && previous.activeVariant === next.activeVariant) return;
+      this.publish('update');
+    });
     this.observer.observe(document.documentElement, {
       subtree: true,
       attributes: true,
@@ -211,6 +232,7 @@ export class Tweak {
 
   addSlider(target: TweakTarget, prop: string, options: TweakSliderOptions): this {
     if (this.bridge === null || this.disposed) return this;
+    assertTarget(target, prop);
     if (!isNumber(target[prop])) throw new TypeError(`The slider target ${prop} must be a finite number`);
     if (!isNumber(options.min) || !isNumber(options.max) || options.min > options.max) {
       throw new TypeError('A slider needs a finite min and max with min <= max');
@@ -243,6 +265,7 @@ export class Tweak {
 
   addColorPicker(target: TweakTarget, prop: string, options: TweakLabelOptions = {}): this {
     if (this.bridge === null || this.disposed) return this;
+    assertTarget(target, prop);
     const value = target[prop];
     if (!isString(value) || !HEX_COLOR.test(value)) {
       throw new TypeError(`The color target ${prop} must start as a #RGB, #RRGGBB or #RRGGBBAA color`);
@@ -257,6 +280,7 @@ export class Tweak {
 
   addToggle(target: TweakTarget, prop: string, options: TweakLabelOptions = {}): this {
     if (this.bridge === null || this.disposed) return this;
+    assertTarget(target, prop);
     const value = target[prop];
     if (!isBoolean(value)) throw new TypeError(`The toggle target ${prop} must start as a boolean`);
     const draft: ControlDraft = { kind: 'toggle', label: labelOf(options.label, prop), value };
@@ -269,6 +293,7 @@ export class Tweak {
 
   addSelect(target: TweakTarget, prop: string, options: TweakSelectOptions): this {
     if (this.bridge === null || this.disposed) return this;
+    assertTarget(target, prop);
     const list = optionListOf(options.options);
     const value = target[prop];
     if (!isString(value) || !list.includes(value)) {
@@ -314,12 +339,18 @@ export class Tweak {
     if (draft.step !== undefined) payload.step = draft.step;
     if (draft.unit !== undefined) payload.unit = draft.unit;
     const record: ControlRecord = { payload, target, prop, initial: draft.value };
+    const visibility = this.readVisibility();
+    const nextPayload = this.buildPayload([...this.controls, record], visibility);
+    if (byteLength(JSON.stringify(nextPayload)) > MAX_BYTES) {
+      throw new RangeError(`A tweak registration is limited to ${MAX_BYTES} bytes`);
+    }
     this.controls.push(record);
     try {
       if (this.lastPreview !== null) this.applyPreview(this.lastPreview);
       this.publish('register');
     } catch (error) {
       this.controls.pop();
+      target[prop] = record.initial;
       this.publishQuiet('register');
       throw error;
     }
@@ -327,16 +358,20 @@ export class Tweak {
   }
 
   private publish(kind: 'register' | 'update'): void {
-    const payload = this.payload();
+    const visibility = this.readVisibility();
+    const payload = this.buildPayload(this.controls, visibility);
     if (byteLength(JSON.stringify(payload)) > MAX_BYTES) {
       throw new RangeError(`A tweak registration is limited to ${MAX_BYTES} bytes`);
     }
     this.send(kind, payload);
+    this.lastReported = visibility;
   }
 
   private publishQuiet(kind: 'register' | 'update'): void {
     try {
-      this.send(kind, this.payload());
+      const visibility = this.readVisibility();
+      this.send(kind, this.buildPayload(this.controls, visibility));
+      this.lastReported = visibility;
     } catch {
       return;
     }
@@ -348,28 +383,59 @@ export class Tweak {
     else this.bridge.update(payload);
   }
 
-  private payload(): TweakRegistrationPayload {
+  private buildPayload(
+    controls: readonly ControlRecord[],
+    visibility: VisibilityState,
+  ): TweakRegistrationPayload {
     return {
       targets: [{
         groupId: this.groupId,
         title: this.title,
-        visible: this.visible(),
-        controls: this.controls.map((record) => ({ ...record.payload })),
+        visible: visibility.visible,
+        controls: controls.map((record) => ({ ...record.payload })),
       }],
-      activeVariant: this.activeVariant(),
+      activeVariant: visibility.activeVariant,
     };
   }
 
+  private readVisibility(): VisibilityState {
+    return { visible: this.visible(), activeVariant: this.activeVariant() };
+  }
+
+  private isHidden(element: Element | null): boolean {
+    let node = element;
+    while (node !== null) {
+      if (node.hasAttribute('hidden')) return true;
+      node = node.parentElement;
+    }
+    return false;
+  }
+
+  private variantOf(carousel: Element): Element | null {
+    let element: Element | null = this.container;
+    while (element !== null && element !== carousel) {
+      if (element.parentElement === carousel && element.hasAttribute('data-variant')) return element;
+      element = element.parentElement;
+    }
+    return null;
+  }
+
   private visible(): boolean {
-    const variant = this.container.closest('[data-variant]');
-    return variant === null || !variant.hasAttribute('hidden');
+    const carousel = this.container.closest('.viz-carousel');
+    if (carousel === null) return true;
+    const variant = this.variantOf(carousel);
+    return variant === null || !this.isHidden(variant);
   }
 
   private activeVariant(): string | null {
     const carousel = this.container.closest('.viz-carousel');
-    if (carousel === null) return null;
-    const shown = carousel.querySelector('[data-variant]:not([hidden])');
-    return shown?.getAttribute('data-variant') ?? null;
+    if (carousel === null || this.isHidden(carousel)) return null;
+    for (const child of carousel.children) {
+      if (!child.hasAttribute('data-variant') || this.isHidden(child)) continue;
+      const value = child.getAttribute('data-variant') ?? '';
+      if (value !== '') return value.slice(0, MAX_VARIANT_LENGTH);
+    }
+    return null;
   }
 
   private applyPreview(preview: Record<string, TweakValue>): void {
