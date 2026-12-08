@@ -37,12 +37,23 @@ const sourceKey = (wait: SessionWaitItem): 'chat.sessionWaits.source.timer' | 'c
   wait.source === 'script' ? 'chat.sessionWaits.source.script' : 'chat.sessionWaits.source.timer'
 );
 
+const useMinuteTicker = (enabled: boolean): number => {
+  const [now, setNow] = React.useState(() => Date.now());
+  React.useEffect(() => {
+    if (!enabled) return;
+    const timer = setInterval(() => setNow(Date.now()), MINUTE_MS);
+    return () => clearInterval(timer);
+  }, [enabled]);
+  return now;
+};
+
 const WaitRow: React.FC<{
   wait: SessionWaitItem;
   stopping: boolean;
   onStop: (wait: SessionWaitItem) => void;
 }> = ({ wait, stopping, onStop }) => {
   const { t } = useI18n();
+  const now = useMinuteTicker(wait.status === 'waiting');
   return (
     <div className="flex tr-composer-row items-center gap-2 ps-3 pe-1.5">
       <Icon name={wait.source === 'script' ? 'refresh' : 'timer'} className="size-3.5 shrink-0 text-muted-foreground" />
@@ -53,7 +64,7 @@ const WaitRow: React.FC<{
       <span className="shrink-0 typography-meta text-muted-foreground">{t(statusKey(wait))}</span>
       {wait.status === 'waiting' ? (
         <span className="shrink-0 typography-meta tabular-nums text-muted-foreground">
-          {t('chat.sessionWaits.nextCheck', { minutes: Math.max(0, Math.round((wait.nextCheckAt - Date.now()) / MINUTE_MS)) })}
+          {t('chat.sessionWaits.nextCheck', { minutes: Math.max(0, Math.round((wait.nextCheckAt - now) / MINUTE_MS)) })}
         </span>
       ) : null}
       <Button
