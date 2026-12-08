@@ -696,6 +696,13 @@ describe('visualization widget state', () => {
     })).toBeNull();
   });
 
+  test('a state carrying a prototype key is refused before the host sees it', async () => {
+    const { harness } = openStateHarness();
+    await flushPorts();
+    const modelContent = JSON.parse('{"__proto__":{"filter":"errors"}}');
+    await expect(pialoOf(harness.win).setWidgetState({ modelContent, privateContent: null })).rejects.toThrow();
+  });
+
   test('the widget state byte cap counts UTF-8 bytes instead of percent-encoded characters', async () => {
     const { harness } = openStateHarness();
     await flushPorts();

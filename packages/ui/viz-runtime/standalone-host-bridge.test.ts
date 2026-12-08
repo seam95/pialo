@@ -33,6 +33,11 @@ describe('the standalone host bridge', () => {
     await expect(pialo.setWidgetState({ modelContent: loop, privateContent: null })).rejects.toThrow('circular');
   });
 
+  test('a state carrying a prototype key is refused', async () => {
+    const modelContent = JSON.parse('{"__proto__":{"filter":"errors"}}');
+    await expect(pialo.setWidgetState({ modelContent, privateContent: null })).rejects.toThrow();
+  });
+
   test('the byte cap counts UTF-8 bytes including the JSON wrapper', async () => {
     await expect(pialo.setWidgetState({ modelContent: '中'.repeat(5462), privateContent: null })).rejects.toThrow('16384 bytes');
   });

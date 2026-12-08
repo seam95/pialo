@@ -34,7 +34,8 @@ if (Object.hasOwn(globalThis, 'window') && globalThis.parent === globalThis.wind
     }
     if (!isRecord(value)) return 'The widget state can only hold JSON values';
     if (value.type === 'image') return 'The widget state cannot hold an image attachment';
-    for (const item of Object.values(value)) {
+    for (const [key, item] of Object.entries(value)) {
+      if (key === '__proto__' || key === 'constructor' || key === 'prototype') return 'The widget state cannot hold a prototype key';
       const problem = checkOf(item, seen);
       if (problem !== null) return problem;
     }

@@ -273,6 +273,7 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
       } else {
         for (var key in item) {
           if (!callNative(objectHasOwn, item, [key])) continue;
+          if (key === '__proto__' || key === 'constructor' || key === 'prototype') return 'The widget state cannot hold a prototype key';
           var nestedProblem = check(item[key]);
           if (nestedProblem) return nestedProblem;
         }
