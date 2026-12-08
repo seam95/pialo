@@ -493,8 +493,7 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
   const takeOverSubsession = assembleSubsessionTakeOver({
     dataDir: dependencies.dataDir, dispatch, coldManagerOf: dependencies.coldManagerOf, metadata: dependencies.metadata, reloadSession: dependencies.reloadSession,
     managerOf: (sessionId) => dependencies.getSessionEntry(sessionId)?.session.sessionManager ?? null,
-    publishMetadataChanged: (sessionId, directory, metadata) => dependencies.publishMetadataChanged?.(sessionId, directory, metadata),
-    publishLineageChanged: (payload) => dependencies.publishLineageChanged?.(payload),
+    publishMetadataChanged: (sessionId, directory, metadata) => dependencies.publishMetadataChanged?.(sessionId, directory, metadata), publishLineageChanged: (payload) => dependencies.publishLineageChanged?.(payload),
     noteToParent: (parentSessionId, content) => dependencies.sendHostNote?.(parentSessionId, content, { customType: 'subsession-user-takeover', persistWhenIdle: true }),
     titleOf: (sessionId) => dependencies.getSessionEntry(sessionId)?.session.sessionName?.trim() || sessionId,
     isLiveAndIdle: (sessionId) => { const entry = dependencies.getSessionEntry(sessionId); return entry !== undefined && !entry.disposed && entry.session.isStreaming === false; },
@@ -835,6 +834,9 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
       stopSession: (target, options) => sessionOps.stopSession(sessionId, target, options),
       archiveSession: (target) => sessionOps.archiveSession(sessionId, target),
     });
+    const callerEntry = dependencies.getSessionEntry(sessionId);
+    const callerIsManagedChild = callerEntry ? lineageOfManager(callerEntry.session.sessionManager)?.ownership === 'managed' : false;
+    if (dependencies.isSubsession(sessionId) && !callerIsManagedChild) return;
     registerSubsessionTools(pi, sessionId, directory, {
       disabled: () => !trust.isSubsessionsEnabled(),
       resolveConfig: (input) => resolveConfig(sessionId, directory, input),

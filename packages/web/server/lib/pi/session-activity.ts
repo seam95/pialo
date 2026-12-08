@@ -9,7 +9,7 @@ export interface ActiveToolSnapshot {
 export const ACTIVITY_PULSE_INTERVAL_MS = 5_000;
 export const TOOL_PREVIEW_MAX_CHARS = 120;
 
-const QUOTED_SENSITIVE_VALUE = /((?:token|secret|password|api[-_]?key|credential|authorization)"?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|(?:bearer\s+)?\S+(?:\s+\S+)?)/gi;
+const QUOTED_SENSITIVE_VALUE = /((?:token|secret|password|api[-_]?key|credential|authorization)"?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|(?:bearer\s+)?\S+)/gi;
 const CLI_FLAG_SENSITIVE_VALUE = /((?:--(?:token|secret|password|api[-_]?key|credential))[=\s])(?:"[^"]*"|'[^']*'|\S+)/gi;
 const OPEN_ENDED_SENSITIVE_VALUE = /((?:authorization)\s*[:=]\s*)(?:bearer\s+)?[^"';]+/gi;
 

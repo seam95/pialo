@@ -24,7 +24,7 @@ const createQueue = (
   const entry = asEntry({
     session: {
       isStreaming,
-      sessionManager: { getBranch: () => branch, appendMessage() {}, appendCustomEntry() {} },
+      sessionManager: { getBranch: () => branch, getEntries: () => branch, appendMessage() {}, appendCustomEntry() {} },
       extensionRunner: { emitInput: async () => ({ action: 'continue' }) },
       agent: { prompt: async () => {}, steer: () => {}, followUp: () => {} },
       getSteeringMessages: () => lanes.steering,

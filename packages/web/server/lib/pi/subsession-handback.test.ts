@@ -122,8 +122,8 @@ describe('session info runtime fields', () => {
     expect(text).toContain('ownership: managed');
     expect(text).toContain('turnStartedAt: working 34m');
     expect(text).toContain('silentFor: 16m');
-    expect(text).toContain('activeTools: bash "bun run serve" (12m so far)');
-    expect(text).toContain('backgroundCommands: bun run dev (10m)');
+    expect(text).toContain('activeTools: bash "bun run serve" (12m 0s so far)');
+    expect(text).toContain('backgroundCommands (1): bun run dev (10m)');
     expect(text).toContain('runningSubagents: explorer');
   });
 

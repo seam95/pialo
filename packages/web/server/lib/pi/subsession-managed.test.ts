@@ -150,7 +150,9 @@ describe('managed subsessions', () => {
     expect(askUserLoaded(collaborative)).toBe(true);
 
     const managed = await extensions.buildResourceLoader(projectDir, settings, 'managed-1', undefined, managedLineage());
-    expect(askUserLoaded(managed)).toBe(false);
+    // The factory always mounts so a reload can flip availability in both
+    // directions; the tool itself refuses while the lineage is managed.
+    expect(askUserLoaded(managed)).toBe(true);
 
     const entries: Array<{ type: string; customType: string; data?: WireJson }> = [];
     const holder = {

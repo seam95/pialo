@@ -45,12 +45,8 @@ describe('lead brief document', () => {
     if (!strandReject.ok) expect(strandReject.error).toContain('600');
 
     const headingStrand = applyBriefUpdate({ current: raw, strands: [{ id: 'heading-strand', text: 'line\n#### not a strand' }] });
-    expect(headingStrand.ok).toBe(true);
-    if (headingStrand.ok) {
-      const reparsed = parseBriefDocument(headingStrand.document);
-      expect(reparsed.strands.find((strand) => strand.id === 'heading-strand')?.text).toBe('line');
-      expect(reparsed.freePart).toContain('#### not a strand');
-    }
+    expect(headingStrand.ok).toBe(false);
+    if (!headingStrand.ok) expect(headingStrand.error).toContain('heading-strand');
 
     const fatFree = `# Fat\n${'y'.repeat(BRIEF_MAX_CHARS)}`;
     const fatDoc = [fatFree, STRANDS_MARKER, '### fix-login', 'body'].join('\n');
