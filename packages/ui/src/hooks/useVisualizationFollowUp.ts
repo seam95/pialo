@@ -175,7 +175,6 @@ export const useVisualizationFollowUp = ({
     return new Promise<VisualizationFollowUpResult>((resolve) => {
       sequenceRef.current += 1;
       pendingRef.current = { id: sequenceRef.current, resolve };
-      setSending(false);
       setDraft(next);
     });
   }, [active, readOnly, t]);

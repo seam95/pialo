@@ -537,7 +537,7 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
       return;
     }
     if (message.type === '${MARKS_MESSAGE}') {
-      marks = Array.isArray(message.marks) ? message.marks : [];
+      marks = callNative(arrayIsArray, ArrayCtor, [message.marks]) ? message.marks : [];
       rebuild();
       return;
     }

@@ -366,6 +366,19 @@ describe('tweak drafts', () => {
     expect(store.entryOf('viz-u', runtime)?.edits).toEqual({ 'card:0': 20 });
   });
 
+  test('an update for one group keeps drafts of another registered group', () => {
+    const store = useVisualizationTweakStore.getState();
+    const runtime = getRuntimeKey();
+    store.register('viz-w', { targets: groups, activeVariant: null }, runtime);
+    store.setEdit('viz-w', 'card:0', 20, runtime);
+    store.setEdit('viz-w', 'hidden:0', true, runtime);
+
+    const first = groups[0];
+    if (!first) throw new Error('the fixture lost its group');
+    store.update('viz-w', { targets: [first], activeVariant: null }, runtime);
+    expect(store.entryOf('viz-w', runtime)?.edits).toEqual({ 'card:0': 20, 'hidden:0': true });
+  });
+
   test('a registration outside the carousel keeps the known active variant', () => {
     const store = useVisualizationTweakStore.getState();
     const runtime = getRuntimeKey();
