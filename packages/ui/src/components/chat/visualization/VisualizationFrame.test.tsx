@@ -567,6 +567,68 @@ describe('message port bridge', () => {
 });
 
 
+describe('tweak apply failures', () => {
+  test('a failed send shows one error toast', async () => {
+    const { useSessionUIStore } = await import('@/sync/session-ui-store');
+    const { useVisualizationTweakStore } = await import('@/stores/useVisualizationTweakStore');
+    const { getRuntimeKey } = await import('@/lib/runtime-switch');
+    const { piClient } = await import('@/lib/pi/client');
+    const { toast } = await import('sonner');
+    useSessionUIStore.setState({ currentSessionId: 'session' });
+    await renderFrame();
+    const iframe = iframeOf(host);
+    if (!iframe) throw new Error('Missing iframe');
+    const frameWindow = await acceptReady(iframe);
+    const port = frameWindow.port;
+    if (!port) throw new Error('Missing iframe port');
+    await act(async () => {
+      port.postMessage({
+        type: 'pialo:viz:tweak-register',
+        payload: {
+          targets: [{
+            groupId: 'card',
+            title: 'Pricing card',
+            visible: true,
+            controls: [{ id: 'card:0', kind: 'range', label: 'Radius', value: 8, min: 0, max: 24, step: 1, unit: 'px' }],
+          }],
+          activeVariant: null,
+        },
+      });
+      await new Promise<void>((resolve) => { setImmediate(resolve); });
+    });
+    await flush();
+    const partId = visualizationPartId('message', 0);
+    act(() => { useVisualizationTweakStore.getState().setEdit(partId, 'card:0', 14, getRuntimeKey()); });
+    const trigger = host.querySelector<HTMLButtonElement>('[data-tweak-trigger]');
+    if (!trigger) throw new Error('Missing tweak trigger');
+    await act(async () => { trigger.click(); });
+    await flush();
+    const apply = document.querySelector<HTMLButtonElement>('[data-tweak-action="apply"]');
+    if (!apply) throw new Error('Missing apply button');
+    expect(apply.disabled).toBe(false);
+
+    const send = spyOn(piClient, 'sendMessage').mockRejectedValue(new Error('offline'));
+    const error = spyOn(toast, 'error').mockImplementation(() => '');
+    try {
+      await act(async () => { apply.click(); });
+      await flush();
+      const sendButton = document.querySelector<HTMLButtonElement>('[data-slot="dialog-footer"] button:last-child');
+      if (!sendButton) throw new Error('Missing send button');
+      await act(async () => {
+        sendButton.click();
+        await new Promise<void>((resolve) => { setImmediate(resolve); });
+      });
+      await flush();
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(error).toHaveBeenCalledTimes(1);
+    } finally {
+      send.mockRestore();
+      error.mockRestore();
+      useSessionUIStore.setState({ currentSessionId: null });
+    }
+  });
+});
+
 describe('fullscreen, wide mode, source and export', () => {
   const anchor = { text: 'latency', prefix: '', suffix: '', start: 0 };
 
