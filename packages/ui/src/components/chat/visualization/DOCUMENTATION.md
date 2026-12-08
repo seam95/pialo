@@ -39,7 +39,7 @@
 - **跨源自导航在桌面端由 Electron 先拦，浏览器端只能事后恢复。** 桌面主进程的 `will-frame-navigate`（`preview-frame-navigation.mjs`）对不透明源子帧只放行 `about:` / `data:` / `blob:`，任何 http(s) 目标一律 `preventDefault`，请求不出进程也不会产生 `load`（实测：`http://localhost:5499/leak?d=1` 在 14 秒内没有到达本地服务器）。Web 与移动端没有这层网：`navigate-to` 已被浏览器弃用，`sandbox="allow-scripts allow-forms"` 也不阻止帧导航自己，所以不透明源帧自导航到 http(s) 无法被 CSP 或宿主阻止，宿主侧只能在导航之后恢复。
   重建路径实测（Electron dev，目标 `data:text/html,<h1>navigated</h1>`，每次装载 1.2 秒后再导航）：第二个 `load` 后 `frameKey` 从 0 升到 1、再升到 2，每次重建后 `phase` 回到 `ready`、`connected` 恢复、`revealPageAnchor` 仍返回 `true`。第三次导航时已达 `MAX_SNAPSHOT_REBUILDS`（2），不再重建：帧停在被导航到的文档上，组件仍报 `ready`（`connected` 保持 `true`），此后需要重新打开会话才能回到快照。整个过程没有循环：事件在最后一次 `load` 之后停止，`renders` 与 `frameKey` 不再变化。
 - **端口跨 `<React.Activity>` 保活。** 隐藏只移除消息监听，不关闭已握手端口；iframe 仍在文档中时重新显示只重新挂载监听并补发主题、引用标记、微件状态和待处理定位。
-- **微件状态在沙箱内先校验再乐观更新。** `setWidgetState` 只接受 `{ modelContent, privateContent }` 对象，值必须是有限数字、字符串、布尔、`null`、数组或普通对象，拒绝 `undefined`、`NaN`、`Infinity`、函数、Symbol、图片附件与循环引用，序列化后不超过 16 KiB；合法调用先更新 `window.pialo.widgetState` 并派发 `pialo:set_globals`（`detail` 仍只带主题变量），再经端口发 `widget-state-write`。宿主确认后 resolve `true`；拒绝或 30 秒未确认时，只有该写入仍是最新状态版本才回滚到上一份状态并再次派发 `pialo:set_globals`，随后 reject。较旧的失败不会覆盖较新的已确认状态或宿主推送。
+- **微件状态在沙箱内先校验再乐观更新。** `setWidgetState` 只接受 `{ modelContent, privateContent }` 对象，值必须是有限数字、字符串、布尔、`null`、数组或普通对象，拒绝 `undefined`、`NaN`、`Infinity`、函数、Symbol、图片附件与循环引用，序列化后不超过 16 KiB；合法调用先更新 `window.pialo.widgetState` 并派发 `pialo:set_globals`（`detail` 仍只带主题变量），再经端口发 `widget-state-write`。宿主确认后 resolve `true` 并把它记为最后确认状态；拒绝或 30 秒未确认时，只有页面当前状态仍是这次写入的值才回滚到最后确认状态并再次派发 `pialo:set_globals`，随后 reject。较旧的失败不会覆盖较新的乐观值、已确认状态或宿主推送。
 - **宿主下发状态是幂等重放。** `widget-state` 消息用宿主记录替换沙箱状态并派发 `pialo:set_globals`；冷启动握手后宿主最多等 300 ms 让会话状态列表就绪，再发第一份快照，之后每次记录变化都会重放。全屏镜像用自己的端口收到同一份快照，关闭它不会触发 `tweak-dispose` 或引用注销。
 - **调参草稿不随帧卸载消失。** `useVisualizationTweakStore` 按 `runtimeKey + vizKey` 保存分组、已调值与活动变体；内联帧在挂载时经 `useVisualizationTweakSession` `observe`，全屏镜像只读快照、不调该 hook，卸载只减挂载计数。软容量 32，超出时按最久未使用驱逐 `mounted === 0` 的条目，挂载中的帧永不驱逐。
 - **预览是受控重放。** 每次 `edits` 变化都经端口发完整的 `tweak-preview`；沙箱把值写回目标并调用 `onChange`。打开全屏镜像时同一份 preview 重放给镜像端口；镜像不注册 `tweak-*`，所以关闭它不会移除内联帧的分组。
@@ -67,9 +67,9 @@
 
 页面脚本在宿主回传端口前同步执行。旧实现用 `queue.push`，篡改 `Array.prototype.push` 就能拿到闭包里的数组引用并塞入伪造的 `open-link` / `follow-up`。链表节点由预捕获的 `Object.create(null)` 创建，入队只写自有属性，冲刷只顺着 `next` 走；页面既拿不到节点，也无法通过 `Array.prototype` 影响队列。`pendingWrites` / `pendingFollowUps` 使用同一种无原型对象，避免 `Object.prototype` 上同名键被误当成待处理请求。
 
-### Why widget state writes carry a version
+### Why widget state rollbacks target the last confirmed state
 
-两次 `setWidgetState` 并行时，较旧写入的失败或超时不能把页面回滚到它开始时的快照：那会覆盖较新的乐观值，也会覆盖之后到达的宿主推送。每次接受写入递增版本，宿主推送也递增；只有失败/超时的写入仍等于当前版本时才回滚，其余只 reject。页面看到的状态因此始终是“最新一次被接受的值”，而不是最后完成的那次请求。
+两次 `setWidgetState` 并行时，较旧写入的失败或超时不能把页面回滚到它开始时的快照：那会覆盖较新的乐观值，也会覆盖之后到达的宿主推送。沙箱因此保存一份“最后确认状态”：宿主回 `ok: true` 或推送 `widget-state` 时更新。失败或超时只在页面当前状态仍是这次写入的值时才回滚，且回滚到“最后确认状态”而不是“上一个本地乐观值”——否则两次都失败时页面会停在第一次的乐观值上，并向页面广播这个从未被保存的值。其余失败只 reject。
 
 ### Why the highlight entry is constructed with `Reflect.construct`
 

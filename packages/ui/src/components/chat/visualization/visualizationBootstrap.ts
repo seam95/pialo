@@ -143,6 +143,7 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   var widgetStateLimit = ${VISUALIZATION_WIDGET_STATE_MAX_BYTES};
   var lastTheme = { appearance: 'dark', variables: {} };
   var widgetState = { modelContent: null, privateContent: null };
+  var confirmedWidgetState = widgetState;
   var widgetStateVersion = 0;
   var pendingWrites = callNative(objectCreate, ObjectCtor, [null]);
   var writeSequence = 0;
@@ -446,21 +447,19 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
     var problem = stateProblemOf(next);
     if (problem) return callNative(promiseRejectFn, PromiseCtor, [new TypeErrorCtor(problem)]);
     var normalized = { modelContent: next.modelContent, privateContent: next.privateContent };
-    var previous = widgetState;
     widgetStateVersion += 1;
-    var version = widgetStateVersion;
     widgetState = normalized;
     announceGlobals();
     var requestId = 'w' + (++writeSequence);
     return new PromiseCtor(function (resolve, reject) {
-      pendingWrites[requestId] = { resolve: resolve, reject: reject, previous: previous, version: version };
+      pendingWrites[requestId] = { resolve: resolve, reject: reject, state: normalized };
       send({ type: '${WIDGET_STATE_WRITE_MESSAGE}', requestId: requestId, state: normalized });
       callNative(timerFn, window, [function () {
         var pending = pendingWrites[requestId];
         if (!pending) return;
         delete pendingWrites[requestId];
-        if (pending.version === widgetStateVersion) {
-          widgetState = pending.previous;
+        if (widgetState === pending.state) {
+          widgetState = confirmedWidgetState;
           announceGlobals();
         }
         reject(new ErrorCtor('The host did not confirm the widget state in time'));
@@ -559,6 +558,7 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
           privateContent: incoming.privateContent === undefined ? null : incoming.privateContent
         }
         : { modelContent: null, privateContent: null };
+      confirmedWidgetState = widgetState;
       announceGlobals();
       return;
     }
@@ -587,9 +587,9 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
       var pending = pendingWrites[message.requestId];
       if (!pending) return;
       delete pendingWrites[message.requestId];
-      if (message.ok === true) { pending.resolve(true); return; }
-      if (pending.version === widgetStateVersion) {
-        widgetState = pending.previous;
+      if (message.ok === true) { confirmedWidgetState = pending.state; pending.resolve(true); return; }
+      if (widgetState === pending.state) {
+        widgetState = confirmedWidgetState;
         announceGlobals();
       }
       pending.reject(new ErrorCtor(typeof message.error === 'string' ? message.error : 'The widget state was not saved'));

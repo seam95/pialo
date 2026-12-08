@@ -622,6 +622,38 @@ describe('visualization sandbox hardening', () => {
     expect(replayed).toEqual([]);
   });
 
+  test('two failed parallel writes roll back to the last confirmed state', async () => {
+    const { harness, port } = fakePortHarness();
+    const api = pialoOf(harness.win);
+    deliverToSandbox(harness, port, {
+      type: 'pialo:viz:widget-state',
+      state: { modelContent: 'initial', privateContent: null },
+    });
+    const first = api.setWidgetState({ modelContent: 'A', privateContent: null });
+    const second = api.setWidgetState({ modelContent: 'B', privateContent: null });
+
+    deliverToSandbox(harness, port, { type: 'pialo:viz:widget-state-result', requestId: 'w1', ok: false, error: 'no' });
+    expect(api.widgetState.modelContent).toBe('B');
+    deliverToSandbox(harness, port, { type: 'pialo:viz:widget-state-result', requestId: 'w2', ok: false, error: 'no' });
+
+    expect(api.widgetState.modelContent).toBe('initial');
+    await expect(first).rejects.toThrow('no');
+    await expect(second).rejects.toThrow('no');
+  });
+
+  test('a confirmed write becomes the rollback target for a later failed one', async () => {
+    const { harness, port } = fakePortHarness();
+    const api = pialoOf(harness.win);
+    void api.setWidgetState({ modelContent: 'saved', privateContent: null });
+    deliverToSandbox(harness, port, { type: 'pialo:viz:widget-state-result', requestId: 'w1', ok: true });
+    const failed = api.setWidgetState({ modelContent: 'later', privateContent: null });
+
+    deliverToSandbox(harness, port, { type: 'pialo:viz:widget-state-result', requestId: 'w2', ok: false, error: 'no' });
+
+    expect(api.widgetState.modelContent).toBe('saved');
+    await expect(failed).rejects.toThrow('no');
+  });
+
   test('an older failed write does not roll back a newer widget state', async () => {
     const { harness, port } = fakePortHarness();
     const api = pialoOf(harness.win);
