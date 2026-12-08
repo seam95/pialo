@@ -1,7 +1,9 @@
 import { VISUALIZATION_FENCE_LANGUAGE, extractVisualizationRefs } from '@pialo/contracts';
 import type { Part } from '@/lib/pi/model';
 
-const mentionsVisualization = (text: string): boolean => text.includes(VISUALIZATION_FENCE_LANGUAGE);
+const visualizationMention = new RegExp(VISUALIZATION_FENCE_LANGUAGE, 'i');
+
+export const mentionsVisualization = (text: string): boolean => visualizationMention.test(text);
 
 export function visualizationRefOffsets(parts: readonly Part[]): Map<string, number> {
   const offsets = new Map<string, number>();

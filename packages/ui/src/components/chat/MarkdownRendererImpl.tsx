@@ -1,5 +1,5 @@
 import React from 'react';
-import { VISUALIZATION_FENCE_LANGUAGE, extractVisualizationRefs } from '@pialo/contracts';
+import { extractVisualizationRefs } from '@pialo/contracts';
 import { isInvisibleText } from '@/lib/invisibleText';
 import {
   Streamdown,
@@ -29,6 +29,7 @@ import type { ToolPopupContent } from './message/types';
 import { getMarkdownCjk, getMarkdownProcessingOptions, markdownMath, remarkLiteralText } from './markdown/streamdownPlugins';
 import { remarkEmojiShortcodes } from './markdown/remarkEmojiShortcodes';
 import { createVisualizationNonce, remarkVisualizationRefs } from './markdown/remarkVisualizationRefs';
+import { mentionsVisualization } from './message/visualizationRefOffsets';
 import type { EmojiShortcodes } from '@/lib/emoji/shortcodes';
 import { MarkdownMediaProvider, type MarkdownDocumentAssets } from './markdown/MarkdownMediaContext';
 import {
@@ -331,17 +332,17 @@ export function MarkdownContent({
   const marksVisualizationFences = variant === 'assistant' && !purpose && !literalText
     && Boolean(sessionId) && Boolean(messageId);
   const visualizationRefs = React.useMemo(
-    () => marksVisualizationFences && content.includes(VISUALIZATION_FENCE_LANGUAGE)
-      ? extractVisualizationRefs(content, visualizationRefOffset)
+    () => marksVisualizationFences && mentionsVisualization(renderedContent)
+      ? extractVisualizationRefs(renderedContent, visualizationRefOffset)
       : [],
-    [content, marksVisualizationFences, visualizationRefOffset],
+    [renderedContent, marksVisualizationFences, visualizationRefOffset],
   );
   const exportVisualizationRefs = React.useMemo(
     () => variant === 'assistant' && Boolean(purpose) && !literalText
-      && content.includes(VISUALIZATION_FENCE_LANGUAGE)
-      ? extractVisualizationRefs(content)
+      && mentionsVisualization(renderedContent)
+      ? extractVisualizationRefs(renderedContent)
       : [],
-    [content, literalText, purpose, variant],
+    [renderedContent, literalText, purpose, variant],
   );
   const [visualizationNonce] = React.useState(createVisualizationNonce);
   const ownedPopup = useMarkdownRendererToolPopup();

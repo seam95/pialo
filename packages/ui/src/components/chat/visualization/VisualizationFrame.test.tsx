@@ -313,6 +313,31 @@ describe('markdown visualization routing', () => {
     expect(host.textContent).not.toContain('"path":"/tmp/chart.html"');
   });
 
+  test('an export keeps its offset after a multi-line bracket math block', async () => {
+    const content = [
+      '\\[',
+      'a',
+      '',
+      'b',
+      '\\]',
+      '',
+      '```pialo-visualize',
+      '{"path":"/tmp/chart.html","title":"Latency distribution"}',
+      '```',
+    ].join('\n');
+    await render(
+      <MarkdownContent
+        content={content}
+        messageId="message"
+        directory="/project"
+        purpose="copy"
+        enableFileReferences={false}
+      />,
+    );
+    expect(host.textContent).toContain('Latency distribution');
+    expect(host.textContent).not.toContain('"path":"/tmp/chart.html"');
+  });
+
   test('a live assistant fence mounts a skeleton until the entry id arrives', async () => {
     await render(
       <MarkdownContent
@@ -348,6 +373,20 @@ describe('markdown visualization routing', () => {
 });
 
 describe('deterministic refIndex', () => {
+  test('renders a fence whose language uses different casing', async () => {
+    await render(
+      <MarkdownContent
+        content={`\`\`\`Pialo-Visualize\n${JSON.stringify({ path: '/tmp/chart.html' })}\n\`\`\``}
+        sessionId="session"
+        entryId="entry-1"
+        messageId="message"
+        directory="/project"
+        settled
+        enableFileReferences={false}
+      />,
+    );
+    expect(host.querySelectorAll('[data-visualization-frame]')).toHaveLength(1);
+  });
   test('counts every text block in the unfiltered message and the skipped slice prefix', () => {
     const first = textPart('first', fence('/tmp/one.html'));
     const skippedTool: Part = {
