@@ -2,6 +2,9 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { useUIStore } from '@/stores/useUIStore';
 import { useSessionUIStore } from '@/sync/session-ui-store';
+import { useSession } from '@/sync/sync-context';
+import { isActiveLeadSession } from '@/lib/sessionLead';
+import { LeadDigestRow } from '@/components/chat/column/LeadDigestRow';
 import { useGlobalSyncStore } from '@/sync/global-sync-store';
 import ChatEmptyState from './ChatEmptyState';
 import { type MessageListHandle } from './MessageList';
@@ -284,6 +287,8 @@ const SessionChatContainer: React.FC<Omit<ChatContainerProps, 'externalTranscrip
         clearMaterializedDraftSession,
     });
     const scrollNodeRef = React.useMemo(() => ({ current: scrollNode }), [scrollNode]);
+    const currentSession = useSession(currentSessionId, undefined);
+    const showLeadDigest = isActiveLeadSession(currentSession);
     useScrollShadow(scrollNodeRef, {
         observeMutations: false,
         hideTopShadow: isMobile && stickyUserHeader,
@@ -321,7 +326,12 @@ const SessionChatContainer: React.FC<Omit<ChatContainerProps, 'externalTranscrip
         transcriptShown: sessionPlaceholder === undefined && !isDesktopExpandedInput,
     });
 
+
     const sessionSurface = (
+        <div className="relative">
+        {showLeadDigest ? (
+            <LeadDigestRow sessionId={currentSessionId ?? ''} metadata={currentSession?.metadata} />
+        ) : null}
         <ChatViewport
             placeholder={sessionPlaceholder}
             currentSessionId={currentSessionId ?? ''}
@@ -361,6 +371,7 @@ const SessionChatContainer: React.FC<Omit<ChatContainerProps, 'externalTranscrip
             isLoadingOlderPrompts={timelineController.isLoadingOlder}
             onLoadEarlierPrompts={handleLoadOlderClick}
         />
+        </div>
     );
 
     return (

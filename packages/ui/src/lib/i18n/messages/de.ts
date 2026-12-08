@@ -1,4 +1,5 @@
 import { settingsDict } from './de.settings';
+import { sessionLeadI18n } from './session-lead.i18n';
 import { sessionWaitsI18n } from './session-waits.i18n';
 import { capabilitySettingsI18n } from './capability-settings.i18n';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
@@ -132,6 +133,7 @@ export const dict = {
   ...capabilitySettingsI18n['de'],
   ...selectionApprovalI18n.de,
   ...sessionWaitsI18n.de,
+  ...sessionLeadI18n.de,
   'gitView.operation.title': 'Git-Vorgang',
   'gitView.operation.recovery.storage': 'Pialo kann den Stand von Git-Übertragungen hier nicht speichern. Erlaube den Websitespeicher und lade neu; bis dahin sind Push und Pull pausiert.',
   'gitView.operation.recovery.capacity': 'Zu viele unfertige Git-Übertragungen sind gespeichert. Prüfe die unten, bevor du eine neue startest.',

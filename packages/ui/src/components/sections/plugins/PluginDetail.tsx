@@ -179,6 +179,8 @@ export const BuiltinPluginDetail: React.FC<BuiltinPluginDetailProps> = ({
   const setSubsessionNewTaskPrompt = useUIStore((state) => state.setSubsessionNewTaskPrompt);
   const subsessionWaitsEnabled = useUIStore((state) => state.subsessionWaitsEnabled);
   const setSubsessionWaitsEnabled = useUIStore((state) => state.setSubsessionWaitsEnabled);
+  const subsessionLeadEnabled = useUIStore((state) => state.subsessionLeadEnabled);
+  const setSubsessionLeadEnabled = useUIStore((state) => state.setSubsessionLeadEnabled);
   const isSubsessions = plugin.kind === 'catalog' && plugin.catalogId === 'subsessions';
   const isSubagents = plugin.kind === 'catalog' && plugin.catalogId === 'subagents';
 
@@ -234,6 +236,18 @@ export const BuiltinPluginDetail: React.FC<BuiltinPluginDetailProps> = ({
               disabled={subsessionsOff}
               aria-label={t('settings.plugins.subsessions.waitsEnabled.enableAria')}
               onCheckedChange={setSubsessionWaitsEnabled}
+            />
+          </SettingsFieldRow>
+          <SettingsFieldRow
+            label={t('settings.plugins.subsessions.leadEnabled.title')}
+            description={t('settings.plugins.subsessions.leadEnabled.description')}
+          >
+            <Switch
+              size="sm"
+              checked={subsessionLeadEnabled}
+              disabled={subsessionsOff}
+              aria-label={t('settings.plugins.subsessions.leadEnabled.enableAria')}
+              onCheckedChange={setSubsessionLeadEnabled}
             />
           </SettingsFieldRow>
         </SettingsSection>

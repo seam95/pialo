@@ -1,4 +1,5 @@
 import { settingsDict } from './tr.settings';
+import { sessionLeadI18n } from './session-lead.i18n';
 import { sessionWaitsI18n } from './session-waits.i18n';
 import { capabilitySettingsI18n } from './capability-settings.i18n';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
@@ -132,6 +133,7 @@ export const dict = {
   ...capabilitySettingsI18n['tr'],
   ...selectionApprovalI18n.tr,
   ...sessionWaitsI18n.tr,
+  ...sessionLeadI18n.tr,
   ...linearIssuePickerI18n.tr,
   ...referencePickerI18n.tr,
   ...repositoryDiscussionsI18n.tr,

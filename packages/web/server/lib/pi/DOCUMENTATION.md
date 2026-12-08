@@ -88,6 +88,13 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 | `session-waits-runtime.ts` | 会话等待运行时：单主定时器按最早 `nextCheckAt` 调度，tick 先自检设置开关（关闭即清空全部）；timer 等待到期直接投递，script 等待跑沙箱检查，唤醒经共享唤醒预算（超限转 `paused`），投递失败按 2s 指数退避至多 8 次；`subsession.resumeWake` 把 `paused` 等待拉回 `waiting` 并立即 tick；宿主重启时恢复已过期投递。 |
 | `session-waits-host.ts` | 等待宿主装配：store + 只读会话桥（list/info/read 直通 + `gitStatus` 经全局 git 端口按 wait.directory 执行）+ 运行时 + `session_wait` 扩展工厂 + WS 路由；`attachSessionWaitsHost` 从 `sessionManager` 惰性拉起，publish 把 `session.waitsChanged` 推给 UI。 |
 | `session-waits-routes.ts` | `session.listWaits` / `session.stopWait` RPC：zod 校验参数、调用运行时快照，`stopWait` 后向订阅者推送变更快照。 |
+| `session-lead/brief-document.ts` | Lead 简报文档纯逻辑：自由区 + `<!-- pialo:strands -->` + `### <id>` 条线解析（手写标题归入自由区、条线内标题终止该条线），单条线 600 字符、整份 12,000 字符、9,000 警戒；find 唯一性原子编辑，任一 miss 或多次命中整体拒绝。 |
+| `session-lead/brief-store.ts` | 简报持久化：`<PIALO_DATA_DIR>/leads/<id>.md` 与 `.entry.md`，0600、临时文件原子替换、按会话文件锁、拒符号链接；会话删除时清理。 |
+| `session-lead/tools.ts` | `lead_brief` / `lead_digest` 工具：无参读取、brief/edits/strands 原子更新（返回文件路径与占用）、digest 3/8/5/3 行上限且需非空简报、自动剔除已忽略建议；`before_agent_start` 按设置与 Lead 身份门控并附加静态 LEAD_GUIDANCE，`context` 钩子每对话段注入一次 entry 快照。 |
+| `session-lead/runtime.ts` | Lead 运行时：`pialo.lead` 元数据读写、`setEnabled`（子会话拒绝）、`handOverSession`、`dismissSuggestion`（50 条 FIFO）、`readBrief`、睡眠压缩与恢复、quiet 标志。 |
+| `session-lead/handover.ts` | 移交事务：拒绝跨项目主仓库、已归档、Lead 自身、子会话与带活跃子会话目标；树锁内写谱系+镜像元数据+注册 dispatch+唤醒 Lead，任一步失败按序补偿回滚。 |
+| `session-lead/sleep-compaction.ts` | 零模型睡眠压缩：缓存 TTL（Claude 5m、其余 60m）+30 秒调度，需可读非空简报与 token 阈值（200k 与 75% 窗口取小）；2 分钟令牌 + quiet 标志，`before_compact` 返回简报摘要（零 LLM），简报丢失强制 `cancel: true` 绝不回落付费摘要；回合开始取消定时器。 |
+| `session-lead/routes.ts` | `lead.setEnabled` / `lead.readBrief` / `lead.dismissSuggestion` / `lead.handOverSession` 四个 RPC：zod 校验后转调运行时。 |
 | `subsession-messages.ts` | 子会话首条消息模板、移交正文与提案启动备注的纯格式化函数。 |
 | `session-fork-snapshot.ts` | 共享 fork 快照：按工具调用锚点截取父分支、过滤内部条目、补齐合成工具结果；可见子会话写 `pialo:subsession-fork` 边界，二次拷贝跳过该边界。 |
 | `subagent-results.ts` | 读取在线或已落盘子智能体的终态报告，返回执行是否已结算；在 `turn_end` 按父会话实例、插件代次、工具调用号和报告正文确认读取后，按执行号取消待发完成通知。 |

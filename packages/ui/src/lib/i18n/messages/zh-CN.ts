@@ -1,5 +1,6 @@
 import type { I18nKey } from './en';
 import { settingsDict } from './zh-CN.settings';
+import { sessionLeadI18n } from './session-lead.i18n';
 import { sessionWaitsI18n } from './session-waits.i18n';
 import { capabilitySettingsI18n } from './capability-settings.i18n';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
@@ -132,6 +133,7 @@ export const dict: Record<I18nKey, string> = {
   ...settingsDict,
   ...capabilitySettingsI18n['zh-CN'],
   ...sessionWaitsI18n['zh-CN'],
+  ...sessionLeadI18n['zh-CN'],
   ...selectionApprovalI18n['zh-CN'],
   'gitView.operation.title': 'Git 操作',
   'gitView.operation.recovery.storage': 'Pialo 无法在这里保存 Git 传输的状态。请允许站点存储并重新加载；在此之前 push 和 pull 已暂停。',

@@ -1,5 +1,6 @@
 import type { I18nKey } from './en';
 import { settingsDict } from './pl.settings';
+import { sessionLeadI18n } from './session-lead.i18n';
 import { sessionWaitsI18n } from './session-waits.i18n';
 import { capabilitySettingsI18n } from './capability-settings.i18n';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
@@ -133,6 +134,7 @@ export const dict: Record<I18nKey, string> = {
   ...capabilitySettingsI18n['pl'],
   ...selectionApprovalI18n.pl,
   ...sessionWaitsI18n.pl,
+  ...sessionLeadI18n.pl,
   'gitView.operation.title': 'Operacja Git',
   'gitView.operation.recovery.storage': 'Pialo nie może tu zapisać stanu przesyłów Git. Zezwól na pamięć witryny i odśwież; do tego czasu push i pull są wstrzymane.',
   'gitView.operation.recovery.capacity': 'Zapisano zbyt wiele niedokończonych przesyłów Git. Sprawdź te poniżej, zanim zaczniesz kolejny.',
