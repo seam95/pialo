@@ -5,6 +5,19 @@ export const VISUALIZATION_MAX_BYTES = 1_000_000;
 export const VISUALIZATION_MAX_TITLE_LENGTH = 120;
 export const VIZ_ASSETS_VERSION = "1.0.0";
 
+export const SUPPORTED_VIZ_MODULES = [
+  "charts",
+  "widgets-calendar",
+  "widgets-flame-chart",
+  "widgets-stack-trace",
+  "widgets-waterfall",
+  "tweak",
+] as const;
+
+export type SupportedVizModule = (typeof SUPPORTED_VIZ_MODULES)[number];
+
+export const VIZ_MODULE_SPECIFIER = new RegExp(`^@pialo/viz/(?:${SUPPORTED_VIZ_MODULES.join("|")})$`);
+
 export type VisualizationMode = "regular" | "wide";
 
 export interface VisualizationRef {
@@ -107,6 +120,7 @@ export function extractVisualizationRefs(markdown: string, startRefIndex = 0): E
 
     const fence = indent <= 3 ? readFenceOpen(content) : null;
     if (fence) {
+      if (indent === 0) listContentIndent = null;
       const closeIndex = findFenceClose(lines, markdown, index + 1, fence);
       const closeLine = lines[closeIndex];
       const endOffset = closeLine ? closeLine.end : markdown.length;
@@ -373,6 +387,8 @@ const readFiniteNumber = (value: WireJson, path: string, errors: string[]): numb
 
 type WireJsonRead = { ok: true; value: WireJson } | { ok: false; error: string };
 
+const RESERVED_WIRE_KEYS: ReadonlySet<string> = new Set(["__proto__", "constructor", "prototype"]);
+
 const readWireJson = (value: WireJson, path: string, seen: Set<object>): WireJsonRead => {
   if (tagOf(value) === "[object Undefined]") return { ok: false, error: `${path} is undefined` };
   if (value === null) return { ok: true, value: null };
@@ -395,9 +411,10 @@ const readWireJson = (value: WireJson, path: string, seen: Set<object>): WireJso
     if (value.type === "image") return { ok: false, error: `${path} carries an image attachment` };
     const result: Record<string, WireJson> = {};
     for (const [key, item] of Object.entries(value)) {
+      if (RESERVED_WIRE_KEYS.has(key)) return { ok: false, error: `${path}.${key} is a reserved key` };
       const read = readWireJson(item, `${path}.${key}`, seen);
       if (!read.ok) return read;
-      result[key] = read.value;
+      Object.defineProperty(result, key, { value: read.value, enumerable: true, writable: true, configurable: true });
     }
     return { ok: true, value: result };
   } finally {
@@ -569,6 +586,13 @@ export const validateTweakRegistration = (input: WireJson): TweakRegistrationVal
       if (seenGroupIds.has(parsed.groupId)) errors.push(`targets[${index}].groupId repeats ${parsed.groupId}`);
       seenGroupIds.add(parsed.groupId);
       targets.push(parsed);
+    }
+  }
+  const seenControlIds = new Set<string>();
+  for (const [targetIndex, target] of targets.entries()) {
+    for (const [controlIndex, control] of target.controls.entries()) {
+      if (seenControlIds.has(control.id)) errors.push(`targets[${targetIndex}].controls[${controlIndex}].id repeats ${control.id}`);
+      seenControlIds.add(control.id);
     }
   }
   if (errors.length > 0) return { ok: false, errors };

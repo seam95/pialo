@@ -326,6 +326,7 @@ export {
 
 export type {
   ExtractedVisualizationRef,
+  SupportedVizModule,
   TweakControlDefinition,
   TweakControlKind,
   TweakDiffEntry,
@@ -341,6 +342,8 @@ export type {
   VisualizationWidgetStatePayload,
 } from "./visualization.js";
 export {
+  SUPPORTED_VIZ_MODULES,
+  VIZ_MODULE_SPECIFIER,
   VISUALIZATION_FENCE_LANGUAGE,
   VISUALIZATION_FOLLOW_UP_MAX_CONTEXT_BYTES,
   VISUALIZATION_MAX_BYTES,

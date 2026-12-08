@@ -321,6 +321,24 @@ describe("validateChartConfig bindings", () => {
     }, "cartesian");
   });
 
+  test("a sankey whose rows form a cycle is refused before the chart runtime sees it", () => {
+    const sankey = (rows: WireJson[]): WireJson => ({
+      type: "sankey",
+      source: "from",
+      target: "to",
+      value: "requests",
+      data: { rows },
+    });
+
+    expectError(sankey([{ from: "edge", to: "api", requests: 80 }, { from: "api", to: "edge", requests: 20 }]), "cycle");
+    expectError(sankey([{ from: "api", to: "api", requests: 10 }]), "cycle");
+    expect(valid(sankey([
+      { from: "edge", to: "api", requests: 80 },
+      { from: "api", to: "db", requests: 40 },
+      { from: "api", to: "cache", requests: 20 },
+    ])).type).toBe("sankey");
+  });
+
   test("height outside the range and unknown fields are refused", () => {
     expectError(line({ height: 100 }), "height");
     expectError(line({ height: 900 }), "height");

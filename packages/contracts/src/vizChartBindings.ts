@@ -127,6 +127,33 @@ export const checkUncertainty = (
   return true;
 };
 
+const sankeyCycle = (records: readonly ChartRow[], source: string, target: string): string | null => {
+  const outgoing = new Map<string, string[]>();
+  const indegree = new Map<string, number>();
+  for (const row of records) {
+    const from = String(row[source]);
+    const to = String(row[target]);
+    indegree.set(from, indegree.get(from) ?? 0);
+    indegree.set(to, (indegree.get(to) ?? 0) + 1);
+    outgoing.set(from, [...(outgoing.get(from) ?? []), to]);
+  }
+  const queue = [...indegree].filter(([, degree]) => degree === 0).map(([node]) => node);
+  let settled = 0;
+  for (let node = queue.pop(); node !== undefined; node = queue.pop()) {
+    settled += 1;
+    for (const next of outgoing.get(node) ?? []) {
+      const degree = (indegree.get(next) ?? 1) - 1;
+      indegree.set(next, degree);
+      if (degree === 0) queue.push(next);
+    }
+  }
+  if (settled === indegree.size) return null;
+  for (const [node, degree] of indegree) {
+    if (degree > 0) return node;
+  }
+  return null;
+};
+
 export const applyBindings = (
   config: SingleChartConfig,
   record: JsonObject,
@@ -278,6 +305,10 @@ export const applyBindings = (
         }
       }
       if (valid) config.value = value;
+    }
+    if (source !== undefined && target !== undefined) {
+      const cycle = sankeyCycle(parsed.records, source, target);
+      if (cycle !== null) addError(errors, path, `sankey rows form a cycle through "${cycle}"`);
     }
   }
 };

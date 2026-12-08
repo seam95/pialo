@@ -4,8 +4,10 @@ import {
   extractVisualizationRefs,
   extractVisualizationRefsFromBlocks,
   parseVisualizationRefBlock,
+  SUPPORTED_VIZ_MODULES,
   validateTweakRegistration,
   validateVisualizationStatePayload,
+  VIZ_MODULE_SPECIFIER,
   VISUALIZATION_FENCE_LANGUAGE,
   VISUALIZATION_MAX_TITLE_LENGTH,
   VISUALIZATION_STATE_MAX_BYTES,
@@ -24,6 +26,32 @@ const fence = (body: string, info = VISUALIZATION_FENCE_LANGUAGE): string =>
   `\`\`\`${info}\n${body}\n\`\`\``;
 
 describe("visualization constants", () => {
+  test("the shared module list is the six built assets and the specifier accepts only those", () => {
+    expect(SUPPORTED_VIZ_MODULES).toEqual([
+      "charts",
+      "widgets-calendar",
+      "widgets-flame-chart",
+      "widgets-stack-trace",
+      "widgets-waterfall",
+      "tweak",
+    ]);
+    for (const name of SUPPORTED_VIZ_MODULES) {
+      expect(VIZ_MODULE_SPECIFIER.test(`@pialo/viz/${name}`)).toBe(true);
+    }
+    for (const specifier of [
+      "@pialo/viz",
+      "@pialo/viz/",
+      "@pialo/viz/-bad",
+      "@pialo/viz/charts/extra",
+      "@pialo/viz/Charts",
+      "@pialo/viz/widgets",
+      "pialo/viz/charts",
+      "@pialo/viz/charts ",
+    ]) {
+      expect(VIZ_MODULE_SPECIFIER.test(specifier)).toBe(false);
+    }
+  });
+
   test("the fence language, size caps and asset version are fixed", () => {
     expect(VISUALIZATION_FENCE_LANGUAGE).toBe("pialo-visualize");
     expect(VISUALIZATION_MAX_BYTES).toBe(1_000_000);
@@ -146,6 +174,23 @@ describe("extractVisualizationRefs", () => {
     ].join("\n");
 
     expect(extractVisualizationRefs(source).map((ref) => ref.path)).toEqual(["/real.html"]);
+  });
+
+  test("a top-level fence after a list item ends the list for the fences below it", () => {
+    const source = [
+      "- a list item",
+      "",
+      fence(JSON.stringify({ path: "/top.html" })),
+      "",
+      `  \`\`\`${VISUALIZATION_FENCE_LANGUAGE}`,
+      `  ${JSON.stringify({ path: "/after.html" })}`,
+      "  ```",
+    ].join("\n");
+
+    expect(extractVisualizationRefs(source).map((ref) => [ref.refIndex, ref.path])).toEqual([
+      [0, "/top.html"],
+      [1, "/after.html"],
+    ]);
   });
 
   test("a fence that is not a visualization ref does not consume a number", () => {
@@ -279,6 +324,16 @@ describe("validateVisualizationStatePayload", () => {
     }
   });
 
+  test("rejects prototype keys that would rewrite the parsed payload", () => {
+    for (const key of ["__proto__", "constructor", "prototype"]) {
+      const parsed = JSON.parse(`{"modelContent":{"${key}":{"filter":"errors"}},"privateContent":null}`) as WireJson;
+      const result = validateVisualizationStatePayload(parsed);
+      expect(result.ok).toBe(false);
+      if (result.ok) continue;
+      expect(result.errors.join(" ")).toContain(key);
+    }
+  });
+
   test("rejects image attachments", () => {
     const result = validateVisualizationStatePayload({
       modelContent: { preview: { type: "image", data: "AAAA", mimeType: "image/png" } },
@@ -378,6 +433,15 @@ describe("validateTweakRegistration", () => {
     for (const item of mismatched) {
       expect(validateTweakRegistration(registration(target([item]))).ok).toBe(false);
     }
+  });
+
+  test("rejects a control id repeated in another container", () => {
+    const first = target([control({ id: "shared:0", kind: "toggle", label: "On", value: true })]);
+    const second = target([control({ id: "shared:0", kind: "toggle", label: "Off", value: false })], { groupId: "second-card" });
+    const result = validateTweakRegistration(registration(first, second));
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors.join(" ")).toContain("shared:0");
   });
 
   test("rejects a missing or oversized title", () => {

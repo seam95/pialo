@@ -279,19 +279,23 @@ const validateComparison = (
       addError(errors, `${chartPath}.height`, "not supported inside a comparison");
       valid = false;
     }
-    const id = readId(entry, chartPath, errors);
-    if (id === undefined) {
+    const chart = validateSingle(entry, chartPath, errors);
+    if (chart === null) {
+      valid = false;
+      continue;
+    }
+    if (chart.id === undefined) {
       addError(errors, `${chartPath}.id`, "a comparison chart needs an id");
       valid = false;
-    } else if (ids.has(id)) {
-      addError(errors, `${chartPath}.id`, `duplicate id "${id}"`);
-      valid = false;
-    } else {
-      ids.add(id);
+      continue;
     }
-    const chart = validateSingle(entry, chartPath, errors);
-    if (chart === null) valid = false;
-    else parsed.push(chart);
+    if (ids.has(chart.id)) {
+      addError(errors, `${chartPath}.id`, `duplicate id "${chart.id}"`);
+      valid = false;
+      continue;
+    }
+    ids.add(chart.id);
+    parsed.push(chart);
   }
   if (!valid) return null;
 
