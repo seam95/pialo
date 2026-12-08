@@ -509,7 +509,7 @@ Pi 在用户提交时创建 steer 和 follow-up 的消息对象，两者要等�
   the abort and after the run settles — and merges both passes, so messages
   queued while the abort was in flight survive as restored content.
 - **已提交的 steering 消息移出输入框队列。** Pi 在下一个可交付时机前持有这些消息。宿主在 Pi 确认入队的事件中记录提交标记。输入钩子在独立上下文中运行，钩子触发的其他输入不会继承标记。按索引移除条目时使用公开的队列顺序，重放已提交的输入时保留标记和 Pi 已接纳的内容。压缩前清理队列时，若仍有已提交的消息等待交付，宿主拒绝清理。停止当前运行时，宿主仍可把尚未交付的消息恢复到队列。
-- **宿主通知由 Pi 管理。** 流式期间，`sendHostMessage` 传入 `triggerTurn: false`，Pi 在当前回合结束时写入通知。会话空闲时，唤醒类通知（子智能体完成、`<side-sessions-event>`）使用 `followUp` 和 `triggerTurn: true` 启动一轮请求，并在收到 `agent_start` 后立即返回，避免阻塞唤醒队列（在 Pi 的 `agent_settled` 回调窗口内由 Pi 排入回调后启动并立即返回）；启动前失败仍抛出以便调用方回滚状态。后台命令完成通知使用 `nextTurn` 等待下一条用户输入。删除排队消息时重放宿主通知会导致重复投递。
+- **宿主通知由 Pi 管理。** 流式期间，`sendHostMessage` 传入 `triggerTurn: false`，Pi 在当前回合结束时写入通知。会话空闲时，唤醒类通知（子智能体完成、`<side-sessions-event>`）使用 `followUp` 和 `triggerTurn: true` 启动一轮请求，并在收到 `agent_start` 后立即返回，避免阻塞唤醒队列（在 Pi 的 `agent_settled` 回调窗口内由 Pi 排入回调后启动并立即返回）；启动前失败仍抛出以便调用方回滚状态。后台命令完成通知按自然退出/失败（`wakeIfIdle: true`）与手动停止（`wakeIfIdle: false`）区分，支持流式 `followUp` 与空闲 `triggerTurn: true`。删除排队消息时重放宿主通知会导致重复投递。
 - **Frame budget on the serialized envelope.** A character count misses JSON
   escaping, and a per-field check misses the envelope and summary around a page.
   The gateway therefore measures `Buffer.byteLength` of the exact frame it sends

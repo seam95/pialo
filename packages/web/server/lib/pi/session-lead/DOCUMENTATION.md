@@ -1,0 +1,15 @@
+# session-lead
+
+Lead 长程统筹会话的后端：身份与摘要存 `session-metadata-store` 的 `pialo.lead` 下；持久简报存 `PIALO_DATA_DIR/leads/<sessionId>.md`（用户仓库之外）。
+
+## 不变式
+
+- 只有用户能开/关 Lead（`lead.setEnabled`）；子会话与分叉继承一律拒绝，分叉时宿主剥离 `pialo.lead`。
+- `lead_digest` 永远要求已存在非空简报——几行摘要不能替代完整上下文。
+- 睡眠压缩严格零模型调用：无简报跳过、令牌期内简报读取失败必须 `{ cancel: true }`，绝不回落付费模型摘要。
+- `lead_brief` 的编辑原子性：任一 find 不唯一命中则整体拒绝，不落盘。
+- 简报通过 `context` 钩子以合法 custom 消息注入；钩子先校验双开关与活跃 Lead，且按 customType 幂等——每次 LLM 调用固定边界位置一份，前缀缓存不被击穿。
+- 简报文件读写全部校验 `SAFE_ID`，`lstat` 拒绝符号链接；`ENOENT` 是空简报，其余读错误必须上抛，绝不当空文件覆写。
+- 睡眠压缩由 `session_before_compact` 触发，返回 Pi 1.8.0 `CompactionResult`（`firstKeptEntryId` 取自 preparation、`tokensBefore` 来自实时探针）；空闲判定按真实静默时长（now - lastTurnEndedAt >= TTL + 缓冲）。
+- `setEnabled(false)` 只取消该会话的睡眠定时器并刷新 leadCache；全局 `sleep.stop()` 仅在宿主关闭时调用。
+- 移交事务在树锁内执行：目标必须是同项目活跃未归档 Lead；回滚写入 `handover_rollback` 分离原因，与 `user_takeover` 区分以不污染 `hasLineageHistory`。
