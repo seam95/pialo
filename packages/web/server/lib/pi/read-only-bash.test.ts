@@ -18,7 +18,7 @@ describe('read-only bash allow list', () => {
     allows('git status --short');
     allows('git diff 64395e2..HEAD');
     allows('git diff --stat -- packages/web');
-    allows('cd /Users/seam/Projects/wt && git log --oneline -20');
+    allows('cd /repo/wt && git log --oneline -20');
     allows('git -C /repo show HEAD:package.json | head -n 40');
     allows('wc -l packages/web/server/lib/pi/subagents-host.ts');
     allows('git diff 2>&1 | rg "export"');
@@ -44,6 +44,24 @@ describe('read-only bash allow list', () => {
   test('allows || between read-only segments', () => {
     allows('git status || git log -1');
     allows('test -f x || echo missing');
+  });
+
+  test('allows legitimate options that share a prefix with denied flags', () => {
+    allows('git diff --text HEAD');
+    allows('git diff --exit-code HEAD~');
+    allows('rg --pretty foo');
+    allows('git branch --contains HEAD');
+    allows("git '--no-pager' status");
+    allows("sed -n '/[a-z]/p' f.ts");
+    allows("sed -n 's/[0-9]/x/p' f.ts");
+    allows("sed -n '/[]]/p' f.ts");
+    allows("sed -n 's/[]]/x/g' f.ts");
+    allows('uniq --skip-fields 1 input.txt');
+    allows("uniq 'u*.txt'");
+  });
+
+  test('rejects whitespace padding that hides an oversized command', () => {
+    rejects(`${' '.repeat(10_001)}git status`);
   });
 });
 
@@ -115,7 +133,7 @@ describe('read-only bash lexical gates', () => {
     rejects("git diff '--output' /tmp/evil.patch HEAD");
     rejects("git grep '-O' pattern");
     rejects("git grep '--open-files-in-pager=sh' pattern");
-    rejects("git show '--ext-diff' HEAD");
+    rejects("git show '--ext-diff' HEAD~");
     rejects("git diff '--textconv' HEAD~");
     rejects("git stash show '--output=/tmp/x.patch'");
     rejects("find . '-delete'");
@@ -127,6 +145,24 @@ describe('read-only bash lexical gates', () => {
     rejects("tail '-f' app.log");
     rejects("date '-s' '2020-01-01'");
     rejects("printf '-v' PATH /tmp/evil");
+  });
+
+  test('rejects long-option prefix abbreviations of denied flags', () => {
+    rejects("git grep --open='touch /tmp/pwn' a");
+    rejects('git grep --open-files-in-p=sh a');
+    rejects('git diff --o=/tmp/p');
+    rejects('git diff --e');
+    rejects('git diff --textc');
+    rejects('git log --out=/tmp/p HEAD');
+    rejects('sort --out=/tmp/pwn a.txt');
+    rejects('sort --compress-p=gzip a.txt');
+    rejects('file --comp -m mymagic');
+    rejects('tree --out=/tmp/evil.txt');
+    rejects('tail --fol app.log');
+    rejects('date --se=2020-01-01');
+    rejects("date -f '+%Y' '+2020'");
+    rejects('rg --pre=sh foo');
+    rejects('rg --pre-g="*.rs" foo');
   });
 });
 
@@ -172,9 +208,12 @@ describe('read-only bash git gates', () => {
     rejects('git branch -v new-branch');
     rejects('git branch -aD old');
     rejects('git branch --no-list x');
+    rejects("git branch --list '--no-list' '-D' main");
+    rejects("git branch --list '--no-list' created-branch");
     rejects('git tag v1');
     rejects('git tag -d v1');
     rejects('git tag -a v1 -m x');
+    rejects("git tag --list '--no-list' '-d' v1");
     allows('git tag --list');
     allows('git tag -l "v*"');
   });
@@ -185,6 +224,12 @@ describe('read-only bash git gates', () => {
     rejects('git stash');
     rejects('git stash push');
     rejects('git stash pop');
+    rejects('git stash list -p --output=/tmp/pwn');
+    rejects('git stash list --ext-diff');
+    rejects('git cat-file --filters HEAD:a.txt');
+    rejects('git cat-file --t HEAD:a.txt');
+    rejects('git cat-file --filter HEAD:a.txt');
+    allows('git stash list');
     allows('git stash show');
     allows('git worktree list --porcelain');
   });
@@ -228,6 +273,19 @@ describe('read-only bash helper gates', () => {
     rejects('sed -n -e1w/tmp/x f');
     rejects("sed 's/a/b/p' f");
     rejects("sed -n 'y/ab/cd/' f");
+    rejects("sed -n 's#[#]#p;/#w ./pwn' f");
+    rejects("sed -n '/[/s!a]!b!p; /w ./pwn' f");
+    rejects("sed -n 's#[^]X#]#g;s,x,#g;w /tmp/pwn,' f");
+    rejects("sed -n 'w /tmp/pwn' -e '1p' f");
+    rejects("sed -n '1p' f -i");
+    rejects("sed -n 's/a/b' f");
+  });
+
+  test('rejects uniq output and wildcard file arguments', () => {
+    rejects('uniq in.txt -c');
+    rejects('uniq in.txt -f1');
+    rejects('uniq u*.txt');
+    rejects('find . -delet?');
   });
 
   test('rejects commands outside the allow list', () => {

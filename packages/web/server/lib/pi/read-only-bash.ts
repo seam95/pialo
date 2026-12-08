@@ -11,17 +11,12 @@ const deny = (reason: string): ReadOnlyBashDecision => ({ allowed: false, reason
 interface LexToken {
   text: string;
   quoted: boolean;
+  hasUnquotedGlob: boolean;
 }
 
 type LexResult = { kind: 'ok'; segments: LexToken[][] } | { kind: 'deny'; reason: string };
 
 const isDelimiter = (char: string | undefined): boolean => char === '|' || char === '&' || char === ';' || char === '\n';
-
-const stderrRedirectBoundary = (command: string, index: number): boolean => {
-  if (index - 2 < 0) return true;
-  const before = command[index - 2];
-  return before === ' ' || before === '\t' || isDelimiter(before);
-};
 
 const tailBoundary = (command: string, index: number): boolean => {
   if (index >= command.length) return true;
@@ -48,7 +43,7 @@ function lexSegments(command: string): LexResult {
   while (index < command.length) {
     const char = command[index];
     if (char === "'") {
-      token ??= { text: '', quoted: true };
+      token ??= { text: '', quoted: true, hasUnquotedGlob: false };
       index += 1;
       const start = index;
       while (index < command.length && command[index] !== "'") index += 1;
@@ -58,7 +53,7 @@ function lexSegments(command: string): LexResult {
       continue;
     }
     if (char === '"') {
-      token ??= { text: '', quoted: true };
+      token ??= { text: '', quoted: true, hasUnquotedGlob: false };
       index += 1;
       let closed = false;
       while (index < command.length) {
@@ -90,7 +85,7 @@ function lexSegments(command: string): LexResult {
     if (char === '\\') {
       const next = command[index + 1];
       if (next === undefined || next === '\n') return { kind: 'deny', reason: 'a dangling escape at the end of the command' };
-      token ??= { text: '', quoted: true };
+      token ??= { text: '', quoted: true, hasUnquotedGlob: false };
       token.text += next;
       index += 2;
       continue;
@@ -122,16 +117,16 @@ function lexSegments(command: string): LexResult {
     }
     if (char === '<') return { kind: 'deny', reason: 'an input redirection, heredoc or process substitution' };
     if (char === '>') {
-      if (command[index - 1] === '2' && stderrRedirectBoundary(command, index)) {
+      if (token !== null && token.text === '2' && !token.quoted) {
         if (command.startsWith('>&1', index) && tailBoundary(command, index + 3)) {
-          if (token !== null && token.text === '2' && token.quoted === false) token = null;
+          token = null;
           index += 3;
           continue;
         }
         let cursor = index + 1;
         while (cursor < command.length && (command[cursor] === ' ' || command[cursor] === '\t')) cursor += 1;
         if (command.startsWith('/dev/null', cursor) && tailBoundary(command, cursor + 9)) {
-          if (token !== null && token.text === '2' && token.quoted === false) token = null;
+          token = null;
           index = cursor + 9;
           continue;
         }
@@ -144,7 +139,8 @@ function lexSegments(command: string): LexResult {
     if (char === '#' && token === null) {
       return { kind: 'deny', reason: 'an unquoted comment' };
     }
-    token ??= { text: '', quoted: false };
+    token ??= { text: '', quoted: false, hasUnquotedGlob: false };
+    if (char === '*' || char === '?' || char === '[') token.hasUnquotedGlob = true;
     token.text += char;
     index += 1;
   }
@@ -185,26 +181,33 @@ const TAG_LONG_FLAGS = new Set([
   '--format', '--color', '--no-color',
 ]);
 
-const tokenText = (token: LexToken): string => token.text;
-
 const isLongOption = (token: LexToken): boolean => token.text.startsWith('--') && token.text.length > 2;
 const isShortGroup = (token: LexToken): boolean => token.text.startsWith('-') && token.text.length > 1 && token.text[1] !== '-';
 
-const deniedOutputOption = (text: string): boolean => text === '--output' || text.startsWith('--output=') || text === '--ext-diff' || text === '--textconv';
+const matchesDeniedLong = (text: string, denied: string, minLen: number): boolean => {
+  const name = text.split('=', 1)[0] ?? text;
+  return name.length >= minLen && denied.startsWith(name);
+};
 
-function checkGitOptionTail(tokens: LexToken[], index: number, pagerGuard: boolean): ReadOnlyBashDecision {
+const deniedOutputOption = (text: string, textconvMinLen: number): boolean =>
+  matchesDeniedLong(text, '--output', 3)
+  || matchesDeniedLong(text, '--ext-diff', 3)
+  || matchesDeniedLong(text, '--textconv', textconvMinLen);
+
+function checkGitOptionTail(tokens: LexToken[], index: number, pagerGuard: boolean, textconvMinLen: number): ReadOnlyBashDecision {
   let pastDoubleDash = false;
   for (; index < tokens.length; index += 1) {
     const token = tokens[index];
     if (token === undefined) return deny('git has a truncated argument list');
-    const text = tokenText(token);
+    const text = token.text;
     if (text === '--') {
       pastDoubleDash = true;
       continue;
     }
     if (pastDoubleDash || !text.startsWith('-') || text === '-') continue;
-    if (deniedOutputOption(text)) return deny(`git option ${text} writes files or runs an external diff`);
-    if (pagerGuard && (text === '--open-files-in-pager' || text.startsWith('--open-files-in-pager='))) {
+    if (deniedOutputOption(text, textconvMinLen)) return deny(`git option ${text} writes files or runs an external diff`);
+    if (matchesDeniedLong(text, '--filters', 3)) return deny('git option --filters runs the configured clean/smudge filters');
+    if (pagerGuard && matchesDeniedLong(text, '--open-files-in-pager', 3)) {
       return deny('git grep --open-files-in-pager executes a pager');
     }
     if (isShortGroup(token) && pagerGuard && text.slice(1).includes('O')) {
@@ -214,22 +217,44 @@ function checkGitOptionTail(tokens: LexToken[], index: number, pagerGuard: boole
   return permit;
 }
 
-function checkStrictListing(tokens: LexToken[], index: number, longFlags: Set<string>, shortChars: Set<string>, label: string): ReadOnlyBashDecision {
+const LISTING_VALUE_FLAGS = new Set(['--sort', '--format', '--points-at']);
+const LISTING_OPTIONAL_VALUE_FLAGS = new Set(['--contains', '--no-contains', '--merged', '--no-merged']);
+
+function checkStrictListing(
+  tokens: LexToken[],
+  index: number,
+  longFlags: Set<string>,
+  shortChars: Set<string>,
+  label: string,
+): ReadOnlyBashDecision {
   let listing = false;
   let positionals = 0;
+  let pastDoubleDash = false;
   for (; index < tokens.length; index += 1) {
     const token = tokens[index];
     if (token === undefined) return deny(`git ${label} has a truncated argument list`);
-    const text = tokenText(token);
-    if (token.quoted || (!text.startsWith('-') && text !== '--')) {
+    const text = token.text;
+    if (pastDoubleDash || (!text.startsWith('-') && text !== '--')) {
       positionals += 1;
       continue;
     }
-    if (text === '--') continue;
+    if (text === '--') {
+      pastDoubleDash = true;
+      continue;
+    }
     if (isLongOption(token)) {
-      const name = text.startsWith('=') === false ? text.split('=', 1)[0] ?? text : text;
-      if (!longFlags.has(name) && !longFlags.has(text)) return deny(`git ${label} ${text} is not allowed`);
-      if (text === '--list' || name === '--list') listing = true;
+      const name = text.split('=', 1)[0] ?? text;
+      if (!longFlags.has(name)) return deny(`git ${label} ${text} is not allowed`);
+      if (name === '--list') listing = true;
+      if (!text.includes('=')) {
+        if (LISTING_VALUE_FLAGS.has(name)) {
+          if (tokens[index + 1] === undefined) return deny(`git ${label} ${name} needs a value`);
+          index += 1;
+        } else if (LISTING_OPTIONAL_VALUE_FLAGS.has(name)) {
+          const value = tokens[index + 1];
+          if (value !== undefined && !value.text.startsWith('-')) index += 1;
+        }
+      }
       continue;
     }
     if (isShortGroup(token)) {
@@ -252,8 +277,8 @@ function checkGit(tokens: LexToken[]): ReadOnlyBashDecision {
   while (index < tokens.length) {
     const token = tokens[index];
     if (token === undefined) return deny('git has a truncated argument list');
-    const text = tokenText(token);
-    if (token.quoted || !text.startsWith('-') || text === '-') break;
+    const text = token.text;
+    if (!text.startsWith('-') || text === '-') break;
     if (text === '--') break;
     if (text === '-C') {
       const value = tokens[index + 1];
@@ -269,24 +294,24 @@ function checkGit(tokens: LexToken[]): ReadOnlyBashDecision {
   }
   const sub = tokens[index];
   if (sub === undefined) return deny('git needs a read-only subcommand');
-  const subName = tokenText(sub);
+  const subName = sub.text;
   if (subName === 'worktree') {
     const action = tokens[index + 1];
-    if (action === undefined || tokenText(action) !== 'list') return deny('only git worktree list is allowed');
+    if (action === undefined || action.text !== 'list') return deny('only git worktree list is allowed');
     return permit;
   }
   if (subName === 'stash') {
     const action = tokens[index + 1];
     if (action === undefined) return deny('a bare git stash changes state');
-    const actionName = tokenText(action);
-    if (actionName === 'list') return permit;
-    if (actionName === 'show') return checkGitOptionTail(tokens, index + 2, false);
+    const actionName = action.text;
+    if (actionName === 'list') return checkGitOptionTail(tokens, index + 2, false, 3);
+    if (actionName === 'show') return checkGitOptionTail(tokens, index + 2, false, 3);
     return deny(`git stash ${actionName} changes state`);
   }
   if (subName === 'branch') return checkStrictListing(tokens, index + 1, BRANCH_LONG_FLAGS, BRANCH_SHORT_CHARS, 'branch');
   if (subName === 'tag') return checkStrictListing(tokens, index + 1, TAG_LONG_FLAGS, TAG_SHORT_CHARS, 'tag');
-  if (GIT_DIFF_FAMILY.has(subName)) return checkGitOptionTail(tokens, index + 1, false);
-  if (GIT_QUERY_FAMILY.has(subName)) return checkGitOptionTail(tokens, index + 1, true);
+  if (GIT_DIFF_FAMILY.has(subName)) return checkGitOptionTail(tokens, index + 1, false, 7);
+  if (GIT_QUERY_FAMILY.has(subName)) return checkGitOptionTail(tokens, index + 1, true, 3);
   return deny(`git ${subName} is not on the read-only allow list`);
 }
 
@@ -295,63 +320,119 @@ interface BoundedRule {
   denyShort?: Set<string>;
   denyLong?: (text: string) => boolean;
   valueChars?: Set<string>;
-  positionalLimit?: number;
   positionalCheck?: (token: LexToken) => boolean;
 }
 
-const longOptionIs = (...names: string[]) => (text: string): boolean => {
-  const name = text.split('=', 1)[0] ?? text;
-  return names.includes(name) || names.includes(text);
-};
+const prefixDenied = (denied: string, minLen: number): ((text: string) => boolean) => (text) => matchesDeniedLong(text, denied, minLen);
 
 const FIND_DENIED_ACTIONS = new Set(['-exec', '-execdir', '-ok', '-okdir', '-delete', '-fprint', '-fprint0', '-fprintf', '-fls']);
 
 const BOUNDED_RULES = new Map<string, BoundedRule>([
   ['printf', { name: 'printf', denyShort: new Set(['v']) }],
-  ['diff', { name: 'diff', denyShort: new Set(['o']), denyLong: longOptionIs('--output') }],
-  ['tree', { name: 'tree', denyShort: new Set(['o']), denyLong: longOptionIs('--output') }],
-  ['file', { name: 'file', denyShort: new Set(['C']), denyLong: longOptionIs('--compile') }],
+  ['diff', { name: 'diff', denyShort: new Set(['o']), denyLong: prefixDenied('--output', 3) }],
+  ['tree', { name: 'tree', denyShort: new Set(['o']), denyLong: prefixDenied('--output', 3) }],
+  ['file', { name: 'file', denyShort: new Set(['C']), denyLong: prefixDenied('--compile', 4) }],
   ['date', {
     name: 'date',
-    denyShort: new Set(['s']),
-    denyLong: longOptionIs('--set'),
-    valueChars: new Set(['d', 'f', 'r']),
+    denyShort: new Set(['s', 'f']),
+    denyLong: prefixDenied('--set', 3),
+    valueChars: new Set(['d', 'r']),
     positionalCheck: (token) => token.text.startsWith('+'),
   }],
-  ['tail', { name: 'tail', denyShort: new Set(['f', 'F']), denyLong: longOptionIs('--follow') }],
-  ['rg', { name: 'rg', denyLong: longOptionIs('--pre', '--pre-glob') }],
-  ['sort', { name: 'sort', denyShort: new Set(['o']), denyLong: longOptionIs('--output', '--compress-program') }],
-  ['uniq', {
-    name: 'uniq',
-    denyShort: new Set([]),
-    valueChars: new Set(['f', 's', 'w', 'W']),
-    positionalLimit: 1,
+  ['tail', { name: 'tail', denyShort: new Set(['f', 'F']), denyLong: prefixDenied('--follow', 3) }],
+  ['rg', {
+    name: 'rg',
     denyLong: (text) => {
       const name = text.split('=', 1)[0] ?? text;
-      const known = ['--all-repeated', '--group', '--ignore-case', '--unique', '--zero-terminated', '--count', '--repeated', '--skip-fields', '--skip-chars', '--check-chars'];
-      return !known.includes(name);
+      return name === '--pre' || name.startsWith('--pre-');
     },
   }],
-  ['find', { name: 'find', denyShort: new Set([]), denyLong: (text) => FIND_DENIED_ACTIONS.has(text) }],
+  ['sort', {
+    name: 'sort',
+    denyShort: new Set(['o']),
+    denyLong: (text) => matchesDeniedLong(text, '--output', 3) || matchesDeniedLong(text, '--compress-program', 4),
+  }],
 ]);
 
 const UNIQ_KNOWN_SHORT = new Set(['c', 'd', 'D', 'i', 'u', 'z']);
+const UNIQ_VALUE_SHORT = new Set(['f', 's', 'w', 'W']);
+const UNIQ_VALUE_LONG = new Set(['--skip-fields', '--skip-chars', '--check-chars']);
+const UNIQ_KNOWN_LONG = new Set([
+  '--all-repeated', '--group', '--ignore-case', '--unique', '--zero-terminated', '--count', '--repeated',
+  ...UNIQ_VALUE_LONG,
+]);
 
-function checkBounded(tokens: LexToken[]): ReadOnlyBashDecision {
-  const head = tokens[0];
-  if (head === undefined) return permit;
-  const rule = BOUNDED_RULES.get(tokenText(head));
-  if (rule === undefined) return permit;
+function checkUniq(tokens: LexToken[]): ReadOnlyBashDecision {
   let noMoreOptions = false;
   let positionals = 0;
   let index = 1;
   while (index < tokens.length) {
     const token = tokens[index];
-    if (token === undefined) return deny(`${rule.name} has a truncated argument list`);
-    const text = tokenText(token);
-    if (rule.name === 'find' && FIND_DENIED_ACTIONS.has(text)) {
-      return deny(`find action ${text} writes files or executes commands`);
+    if (token === undefined) return deny('uniq has a truncated argument list');
+    const text = token.text;
+    if (positionals > 0) return deny('uniq accepts no arguments after the first file argument');
+    if (!noMoreOptions && text === '--') {
+      noMoreOptions = true;
+      index += 1;
+      continue;
     }
+    if (!noMoreOptions && isLongOption(token)) {
+      const name = text.split('=', 1)[0] ?? text;
+      if (!UNIQ_KNOWN_LONG.has(name)) return deny(`uniq option ${text} is not allowed`);
+      if (!text.includes('=') && UNIQ_VALUE_LONG.has(name)) {
+        if (tokens[index + 1] === undefined) return deny(`uniq option ${name} needs a value`);
+        index += 1;
+      }
+      index += 1;
+      continue;
+    }
+    if (!noMoreOptions && isShortGroup(token)) {
+      const chars = text.slice(1);
+      for (let cursor = 0; cursor < chars.length; cursor += 1) {
+        const char = chars[cursor];
+        if (char === undefined) break;
+        if (!UNIQ_KNOWN_SHORT.has(char) && !UNIQ_VALUE_SHORT.has(char)) {
+          return deny(`uniq option -${char} is not allowed`);
+        }
+        if (UNIQ_VALUE_SHORT.has(char)) {
+          if (chars.slice(cursor + 1).length === 0) {
+            if (tokens[index + 1] === undefined) return deny(`uniq option -${char} needs a value`);
+            index += 1;
+          }
+          break;
+        }
+      }
+      index += 1;
+      continue;
+    }
+    if (token.hasUnquotedGlob) return deny('uniq file arguments must not contain unquoted wildcards');
+    positionals += 1;
+    index += 1;
+  }
+  return permit;
+}
+
+function checkFind(tokens: LexToken[]): ReadOnlyBashDecision {
+  for (let index = 1; index < tokens.length; index += 1) {
+    const token = tokens[index];
+    if (token === undefined) return deny('find has a truncated argument list');
+    if (FIND_DENIED_ACTIONS.has(token.text)) {
+      return deny(`find action ${token.text} writes files or executes commands`);
+    }
+    if (token.text.startsWith('-') && token.hasUnquotedGlob) {
+      return deny(`find action ${token.text} contains an unquoted wildcard`);
+    }
+  }
+  return permit;
+}
+
+function checkBounded(tokens: LexToken[], rule: BoundedRule): ReadOnlyBashDecision {
+  let noMoreOptions = false;
+  let index = 1;
+  while (index < tokens.length) {
+    const token = tokens[index];
+    if (token === undefined) return deny(`${rule.name} has a truncated argument list`);
+    const text = token.text;
     if (!noMoreOptions && text === '--') {
       noMoreOptions = true;
       index += 1;
@@ -367,9 +448,6 @@ function checkBounded(tokens: LexToken[]): ReadOnlyBashDecision {
       for (let cursor = 0; cursor < chars.length; cursor += 1) {
         const char = chars[cursor];
         if (char === undefined) break;
-        if (rule.name === 'uniq' && !UNIQ_KNOWN_SHORT.has(char) && !rule.valueChars?.has(char)) {
-          return deny(`uniq option -${char} is not allowed`);
-        }
         if (rule.denyShort?.has(char)) return deny(`${rule.name} option -${char} is not allowed`);
         if (rule.valueChars?.has(char)) {
           const rest = chars.slice(cursor + 1);
@@ -385,15 +463,6 @@ function checkBounded(tokens: LexToken[]): ReadOnlyBashDecision {
       }
       index += 1;
       continue;
-    }
-    if (rule.name === 'find') {
-      positionals += 1;
-      index += 1;
-      continue;
-    }
-    positionals += 1;
-    if (rule.positionalLimit !== undefined && positionals > rule.positionalLimit) {
-      return deny(`${rule.name} accepts at most ${rule.positionalLimit} file argument(s)`);
     }
     if (rule.positionalCheck !== undefined && !rule.positionalCheck(token)) {
       return deny(`${rule.name} only accepts output-format arguments starting with +`);
@@ -412,6 +481,18 @@ function checkSedScript(script: string): ReadOnlyBashDecision {
   const skipDigits = (): void => {
     while (index < script.length && digitAt(index)) index += 1;
   };
+  const skipBracketClass = (delim: string): boolean => {
+    index += 1;
+    if (script[index] === '^') index += 1;
+    if (script[index] === ']') index += 1;
+    while (index < script.length && script[index] !== ']') {
+      if (script[index] === '\\' || script[index] === delim) return false;
+      index += 1;
+    }
+    if (index >= script.length) return false;
+    index += 1;
+    return true;
+  };
   while (true) {
     while (index < script.length && (script[index] === ' ' || script[index] === '\t' || script[index] === ';' || script[index] === '\n')) index += 1;
     if (index >= script.length) return permit;
@@ -427,11 +508,24 @@ function checkSedScript(script: string): ReadOnlyBashDecision {
       }
     } else if (head === '/') {
       index += 1;
-      while (index < script.length && script[index] !== '/') {
-        if (script[index] === '\\') index += 1;
+      let closed = false;
+      while (index < script.length) {
+        const char = script[index];
+        if (char === '\\') {
+          index += 2;
+          continue;
+        }
+        if (char === '/') {
+          closed = true;
+          break;
+        }
+        if (char === '[') {
+          if (!skipBracketClass('/')) return deny('an unsupported character class in a sed address');
+          continue;
+        }
         index += 1;
       }
-      if (index >= script.length) return deny('an unterminated sed address');
+      if (!closed) return deny('an unterminated sed address');
       index += 1;
     }
     while (index < script.length && script[index] === '!') index += 1;
@@ -450,23 +544,26 @@ function checkSedScript(script: string): ReadOnlyBashDecision {
       const delim = script[index];
       if (delim === undefined || /[A-Za-z0-9\\]/.test(delim)) return deny('a bad sed substitute delimiter');
       index += 1;
-      let parts = 1;
-      while (parts < 3) {
+      for (let part = 0; part < 2; part += 1) {
         let closed = false;
         while (index < script.length) {
-          if (script[index] === '\\') {
+          const char = script[index];
+          if (char === '\\') {
             index += 2;
             continue;
           }
-          if (script[index] === delim) {
+          if (char === delim) {
             closed = true;
             break;
           }
+          if (part === 0 && char === '[') {
+            if (!skipBracketClass(delim)) return deny('an unsupported character class in a sed substitute pattern');
+            continue;
+          }
           index += 1;
         }
-        if (!closed) break;
+        if (!closed) return deny('an unterminated sed substitute expression');
         index += 1;
-        parts += 1;
       }
       while (index < script.length) {
         const flag = script[index];
@@ -486,25 +583,34 @@ function checkSed(tokens: LexToken[]): ReadOnlyBashDecision {
   let quiet = false;
   const scripts: LexToken[] = [];
   let noMoreOptions = false;
+  let sawPositional = false;
   const positionals: LexToken[] = [];
   let index = 1;
   while (index < tokens.length) {
     const token = tokens[index];
     if (token === undefined) return deny('sed has a truncated argument list');
-    const text = tokenText(token);
-    if (!noMoreOptions && !token.quoted && text === '--') {
+    const text = token.text;
+    if (noMoreOptions) {
+      positionals.push(token);
+      index += 1;
+      continue;
+    }
+    if (sawPositional && text.startsWith('-') && text.length > 1) {
+      return deny(`sed option ${text} after the script or a file argument is not allowed`);
+    }
+    if (text === '--') {
       noMoreOptions = true;
       index += 1;
       continue;
     }
-    if (!noMoreOptions && isLongOption(token)) {
+    if (isLongOption(token)) {
       if (text === '--quiet' || text === '--silent') {
         quiet = true;
         index += 1;
         continue;
       }
       if (text.startsWith('--expression=')) {
-        scripts.push({ text: text.slice('--expression='.length), quoted: true });
+        scripts.push({ text: text.slice('--expression='.length), quoted: true, hasUnquotedGlob: false });
         index += 1;
         continue;
       }
@@ -517,7 +623,7 @@ function checkSed(tokens: LexToken[]): ReadOnlyBashDecision {
       }
       return deny(`sed option ${text} writes files or is not allowed`);
     }
-    if (!noMoreOptions && isShortGroup(token)) {
+    if (isShortGroup(token)) {
       const chars = text.slice(1);
       for (let cursor = 0; cursor < chars.length; cursor += 1) {
         const char = chars[cursor];
@@ -531,7 +637,7 @@ function checkSed(tokens: LexToken[]): ReadOnlyBashDecision {
         if (char === 'e') {
           const rest = chars.slice(cursor + 1);
           if (rest.length > 0) {
-            scripts.push({ text: rest, quoted: true });
+            scripts.push({ text: rest, quoted: true, hasUnquotedGlob: false });
             cursor = chars.length;
             continue;
           }
@@ -547,6 +653,7 @@ function checkSed(tokens: LexToken[]): ReadOnlyBashDecision {
       continue;
     }
     positionals.push(token);
+    sawPositional = true;
     index += 1;
   }
   if (!quiet) return deny('sed without -n can stream arbitrary input into the command output');
@@ -556,7 +663,7 @@ function checkSed(tokens: LexToken[]): ReadOnlyBashDecision {
     scripts.push(script);
   }
   for (const script of scripts) {
-    const verdict = checkSedScript(tokenText(script));
+    const verdict = checkSedScript(script.text);
     if (!verdict.allowed) return verdict;
   }
   return permit;
@@ -565,21 +672,24 @@ function checkSed(tokens: LexToken[]): ReadOnlyBashDecision {
 function checkSegment(tokens: LexToken[]): ReadOnlyBashDecision {
   const head = tokens[0];
   if (head === undefined) return deny('an empty command segment');
-  const name = tokenText(head);
+  const name = head.text;
   if (!head.quoted && ASSIGNMENT_PATTERN.test(name)) return deny('an environment variable assignment');
   if (name.includes('/') || name.includes('\\')) return deny('a command name with a path');
   if (name === 'git') return checkGit(tokens);
   if (name === 'sed') return checkSed(tokens);
-  if (BOUNDED_RULES.has(name)) return checkBounded(tokens);
+  if (name === 'find') return checkFind(tokens);
+  if (name === 'uniq') return checkUniq(tokens);
+  const rule = BOUNDED_RULES.get(name);
+  if (rule !== undefined) return checkBounded(tokens, rule);
   if (PLAIN_COMMANDS.has(name)) return permit;
   return deny(`the command ${name} is not on the read-only allow list`);
 }
 
 export function checkReadOnlyBashCommand(command: string): ReadOnlyBashDecision {
   if (!isString(command)) return deny('the command must be a string');
+  if (command.length > COMMAND_MAX_LENGTH) return deny('the command exceeds 10,000 characters');
   const trimmed = command.trim();
   if (trimmed.length === 0) return deny('the command is empty');
-  if (trimmed.length > COMMAND_MAX_LENGTH) return deny('the command exceeds 10,000 characters');
   for (let index = 0; index < command.length; index += 1) {
     const code = command.charCodeAt(index);
     if (code === 0 || code === 0x0d || (code < 0x20 && code !== 0x09 && code !== 0x0a) || code === 0x7f) {
