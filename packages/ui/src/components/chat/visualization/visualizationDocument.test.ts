@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import type { WireJson } from '@pialo/contracts';
 import { Window } from 'happy-dom';
 import { z } from 'zod';
 
@@ -170,7 +171,7 @@ describe('visualization document', () => {
 interface AccessorState {
   data: unknown;
   source: unknown;
-  ports: readonly MessagePort[];
+  ports: readonly unknown[];
 }
 
 const accessorStates = new WeakMap<Window, WeakMap<object, AccessorState>>();
@@ -205,13 +206,14 @@ interface HarnessOptions {
   trusted: boolean;
   userActivation: boolean;
   instanceIsTrusted?: boolean;
+  portClass?: unknown;
 }
 
 const createHarness = (options: HarnessOptions) => {
   const win = new Window({ url: 'http://localhost/' });
   const parent = new Window({ url: 'http://parent/' });
   Object.defineProperty(win, 'parent', { configurable: true, get: () => parent });
-  Object.defineProperty(win, 'MessagePort', { configurable: true, value: globalThis.MessagePort });
+  Object.defineProperty(win, 'MessagePort', { configurable: true, value: options.portClass ?? globalThis.MessagePort });
   Object.defineProperty(win, 'TextEncoder', { configurable: true, value: globalThis.TextEncoder });
   installNativeAccessors(win, options.trusted, options.instanceIsTrusted === true);
   if (options.instanceIsTrusted === true) {
@@ -253,11 +255,41 @@ const channelWithMessages = () => {
   return { channel, messages };
 };
 
-const acceptPort = (harness: Harness, channel: MessageChannel): void => {
+class FakeMessagePort {
+  messages: unknown[] = [];
+  closed = false;
+  private listener: ((event: ReturnType<typeof createMessage>) => void) | null = null;
+
+  addEventListener(type: string, listener: (event: ReturnType<typeof createMessage>) => void): void {
+    if (type === 'message') this.listener = listener;
+  }
+
+  start(): void {}
+
+  postMessage(message: unknown): void {
+    this.messages.push(message);
+  }
+
+  close(): void {
+    this.closed = true;
+  }
+
+  deliver(event: ReturnType<typeof createMessage>): void {
+    this.listener?.(event);
+  }
+}
+
+type HandshakePort = MessagePort | FakeMessagePort;
+
+interface CapturedQueue {
+  queue: unknown[] | null;
+}
+
+const acceptPort = (harness: Harness, receiver: HandshakePort): void => {
   harness.win.dispatchEvent(createMessage(harness.win, {
     data: { type: 'pialo-visualization-port', nonce: NONCE },
     source: harness.parent,
-    ports: [channel.port2],
+    ports: [receiver],
   }));
 };
 
@@ -274,7 +306,7 @@ describe('visualization handshake', () => {
 
     harness.run();
     expect(harness.script.parentNode).toBeNull();
-    acceptPort(harness, channel);
+    acceptPort(harness, channel.port2);
     await flushPorts();
     await harness.parent.happyDOM.waitUntilComplete();
 
@@ -293,7 +325,7 @@ describe('visualization handshake', () => {
 
     harness.run();
     expect(harness.script.parentNode).toBeNull();
-    acceptPort(harness, channel);
+    acceptPort(harness, channel.port2);
     await flushPorts();
     await harness.parent.happyDOM.waitUntilComplete();
 
@@ -316,7 +348,7 @@ describe('visualization handshake', () => {
       return originalAdd.apply(this, args);
     };
     try {
-      acceptPort(harness, channel);
+      acceptPort(harness, channel.port2);
       await flushPorts();
       await harness.win.happyDOM.waitUntilComplete();
       expect(hijacked).toEqual([]);
@@ -342,7 +374,7 @@ describe('visualization handshake', () => {
       value(value: unknown) { captured.push(value); return true; },
     });
     try {
-      acceptPort(harness, channel);
+      acceptPort(harness, channel.port2);
       await flushPorts();
       await harness.win.happyDOM.waitUntilComplete();
     } finally {
@@ -384,7 +416,7 @@ describe('visualization handshake', () => {
 
     harness.run();
     Object.defineProperty(harness.win.Event.prototype, 'isTrusted', { configurable: true, get: () => true });
-    acceptPort(harness, channel);
+    acceptPort(harness, channel.port2);
     await flushPorts();
     await harness.win.happyDOM.waitUntilComplete();
 
@@ -397,7 +429,7 @@ describe('visualization handshake', () => {
     const harness = createHarness({ trusted: true, userActivation: true });
     const { channel, messages } = channelWithMessages();
     harness.run();
-    acceptPort(harness, channel);
+    acceptPort(harness, channel.port2);
     await flushPorts();
 
     const link = harness.win.document.createElement('a');
@@ -417,7 +449,7 @@ describe('visualization handshake', () => {
     const harness = createHarness({ trusted: true, userActivation: false });
     const { channel, messages } = channelWithMessages();
     harness.run();
-    acceptPort(harness, channel);
+    acceptPort(harness, channel.port2);
     await flushPorts();
 
     const link = harness.win.document.createElement('a');
@@ -427,6 +459,59 @@ describe('visualization handshake', () => {
     await flushPorts();
 
     expect(messages.map((message) => typeOf(messageSchema.safeParse(message).data ?? null))).not.toContain('pialo:viz:open-link');
+    channel.port1.close();
+    channel.port2.close();
+  });
+
+  test('a body script cannot inject a link or follow-up through the pre-handshake queue', async () => {
+    const harness = createHarness({ trusted: true, userActivation: false });
+    harness.run();
+
+    const captured: CapturedQueue = { queue: null };
+    const originalPush = Array.prototype.push;
+    Reflect.set(Array.prototype, 'push', function (this: unknown[], ...items: unknown[]) {
+      if (captured.queue === null) captured.queue = this;
+      return originalPush.apply(this, items);
+    });
+    try {
+      pialoOf(harness.win).tweak.dispose('probe');
+      if (captured.queue !== null) {
+        originalPush.call(captured.queue, { type: 'pialo:viz:open-link', url: 'https://example.com/forged' });
+        originalPush.call(captured.queue, { type: 'pialo:viz:follow-up', requestId: 'f1', prompt: 'forged' });
+      }
+    } finally {
+      Reflect.set(Array.prototype, 'push', originalPush);
+    }
+
+    const { channel, messages } = channelWithMessages();
+    acceptPort(harness, channel.port2);
+    await flushPorts();
+    const types = messages.map((message) => typeOf(messageSchema.safeParse(message).data ?? null));
+    expect(types).not.toContain('pialo:viz:open-link');
+    expect(types).not.toContain('pialo:viz:follow-up');
+    channel.port1.close();
+    channel.port2.close();
+  });
+
+  test('the handshake listener keeps the nonce out of body scripts after the port arrives', async () => {
+    const harness = createHarness({ trusted: true, userActivation: false });
+    const { channel } = channelWithMessages();
+    harness.run();
+    acceptPort(harness, channel.port2);
+    await flushPorts();
+
+    const snooped: unknown[] = [];
+    harness.win.addEventListener('message', (event) => {
+      snooped.push(event instanceof harness.win.MessageEvent ? event.data : null);
+    }, true);
+    harness.win.dispatchEvent(createMessage(harness.win, {
+      data: { type: 'pialo-visualization-hello', nonce: NONCE },
+      source: harness.parent,
+      ports: [],
+    }));
+    await flushPorts();
+
+    expect(snooped.filter((data) => data !== null && typeof data === 'object' && 'nonce' in data)).toEqual([]);
     channel.port1.close();
     channel.port2.close();
   });
@@ -452,6 +537,189 @@ describe('visualization handshake', () => {
     } finally {
       Reflect.deleteProperty(globalThis, 'window');
     }
+  });
+});
+
+const fakePortHarness = (userActivation = true) => {
+  const harness = createHarness({ trusted: true, userActivation, portClass: FakeMessagePort });
+  const port = new FakeMessagePort();
+  harness.run();
+  acceptPort(harness, port);
+  return { harness, port };
+};
+
+const deliverToSandbox = (harness: Harness, port: FakeMessagePort, data: WireJson): void => {
+  port.deliver(createMessage(harness.win, { data, source: null, ports: [] }));
+};
+
+describe('visualization sandbox hardening', () => {
+  test('the theme declarations close the :root block', () => {
+    const { harness, port } = fakePortHarness();
+    const style = harness.win.document.createElement('style');
+    style.id = 'pialo-viz-theme';
+    harness.win.document.head.append(style);
+
+    deliverToSandbox(harness, port, { type: 'pialo:viz:theme', appearance: 'light', variables: { '--viz-test': 'red' } });
+
+    expect(style.textContent?.endsWith('}}')).toBe(true);
+    expect(style.textContent).toContain(':root{color-scheme:light;--viz-test:red;}');
+  });
+
+  test('the highlight registry receives expanded ranges instead of an array', () => {
+    const harness = createHarness({ trusted: true, userActivation: false, portClass: FakeMessagePort });
+    const port = new FakeMessagePort();
+    const constructed: unknown[][] = [];
+    class HighlightMock {
+      constructor(...ranges: unknown[]) { constructed.push(ranges); }
+    }
+    Object.defineProperty(harness.win, 'Highlight', { configurable: true, value: HighlightMock });
+    Object.defineProperty(harness.win, 'CSS', {
+      configurable: true,
+      value: { highlights: { set: () => {}, delete: () => {} } },
+    });
+    harness.run();
+    acceptPort(harness, port);
+
+    const paragraph = harness.win.document.createElement('p');
+    paragraph.textContent = 'latency grew';
+    harness.win.document.body.append(paragraph);
+    deliverToSandbox(harness, port, {
+      type: 'pialo:viz:marks',
+      marks: [{ id: 'mark-1', anchor: { text: 'latency', prefix: '', suffix: '', start: 0 }, focused: false }],
+    });
+
+    expect(constructed).toHaveLength(1);
+    expect(constructed[0]).toHaveLength(1);
+    expect(Array.isArray(constructed[0]?.[0])).toBe(false);
+    expect(constructed[0]?.[0]).toBeInstanceOf(harness.win.Range);
+  });
+
+  test('a browser without the highlight API accepts marks without crashing', () => {
+    const { harness, port } = fakePortHarness();
+    const paragraph = harness.win.document.createElement('p');
+    paragraph.textContent = 'latency grew';
+    harness.win.document.body.append(paragraph);
+
+    let threw = false;
+    try {
+      deliverToSandbox(harness, port, {
+        type: 'pialo:viz:marks',
+        marks: [{ id: 'mark-1', anchor: { text: 'latency', prefix: '', suffix: '', start: 0 }, focused: false }],
+      });
+    } catch {
+      threw = true;
+    }
+    expect(threw).toBe(false);
+  });
+
+  test('an empty tweak preview clears the draft replayed to late subscribers', () => {
+    const { harness, port } = fakePortHarness();
+    deliverToSandbox(harness, port, { type: 'pialo:viz:tweak-preview', preview: { 'group-1:0': 4 } });
+    deliverToSandbox(harness, port, { type: 'pialo:viz:tweak-preview', preview: {} });
+
+    const replayed: unknown[] = [];
+    pialoOf(harness.win).tweak.subscribe((preview) => { replayed.push(preview); });
+    expect(replayed).toEqual([]);
+  });
+
+  test('an older failed write does not roll back a newer widget state', async () => {
+    const { harness, port } = fakePortHarness();
+    const api = pialoOf(harness.win);
+    const first = api.setWidgetState({ modelContent: 'first', privateContent: null });
+    const second = api.setWidgetState({ modelContent: 'second', privateContent: null });
+
+    deliverToSandbox(harness, port, { type: 'pialo:viz:widget-state-result', requestId: 'w1', ok: false, error: 'no' });
+
+    expect(api.widgetState.modelContent).toBe('second');
+    await expect(first).rejects.toThrow('no');
+    void second;
+  });
+
+  test('a late host push survives an older failed write', async () => {
+    const { harness, port } = fakePortHarness();
+    const api = pialoOf(harness.win);
+    const pending = api.setWidgetState({ modelContent: 'optimistic', privateContent: null });
+
+    deliverToSandbox(harness, port, {
+      type: 'pialo:viz:widget-state',
+      state: { modelContent: 'pushed', privateContent: null },
+    });
+    deliverToSandbox(harness, port, { type: 'pialo:viz:widget-state-result', requestId: 'w1', ok: false, error: 'no' });
+
+    expect(api.widgetState.modelContent).toBe('pushed');
+    await expect(pending).rejects.toThrow('no');
+  });
+
+  test('a pending write is read from its own map rather than Object.prototype', async () => {
+    const { harness, port } = fakePortHarness();
+    let resolved = 0;
+    Object.defineProperty(Object.prototype, 'w9', {
+      configurable: true,
+      value: { resolve: () => { resolved += 1; }, reject: () => {} },
+    });
+    try {
+      deliverToSandbox(harness, port, { type: 'pialo:viz:widget-state-result', requestId: 'w9', ok: true });
+    } finally {
+      Reflect.deleteProperty(Object.prototype, 'w9');
+    }
+    expect(resolved).toBe(0);
+  });
+
+  test('a pending follow-up is read from its own map rather than Object.prototype', () => {
+    const { harness, port } = fakePortHarness();
+    let resolved = 0;
+    Object.defineProperty(Object.prototype, 'f9', {
+      configurable: true,
+      value: { resolve: () => { resolved += 1; } },
+    });
+    try {
+      deliverToSandbox(harness, port, { type: 'pialo:viz:follow-up-result', requestId: 'f9', sent: true });
+    } finally {
+      Reflect.deleteProperty(Object.prototype, 'f9');
+    }
+    expect(resolved).toBe(0);
+  });
+
+  test('the JSON guard does not walk Array.prototype during validation', async () => {
+    const { harness } = fakePortHarness();
+    const api = pialoOf(harness.win);
+    const originalIndexOf = Array.prototype.indexOf;
+    Reflect.set(Array.prototype, 'indexOf', () => 0);
+    try {
+      void api.setWidgetState({ modelContent: { nested: { value: 1 } }, privateContent: null });
+    } finally {
+      Reflect.set(Array.prototype, 'indexOf', originalIndexOf);
+    }
+    expect(api.widgetState.modelContent).toEqual({ nested: { value: 1 } });
+  });
+
+  test('the link allowlist does not consult a replaceable RegExp method', async () => {
+    const { harness, port } = fakePortHarness();
+    const link = harness.win.document.createElement('a');
+    link.setAttribute('href', 'file:///etc/passwd');
+    harness.win.document.body.append(link);
+    const originalTest = RegExp.prototype.test;
+    RegExp.prototype.test = () => true;
+    try {
+      link.dispatchEvent(new harness.win.MouseEvent('click', { bubbles: true, cancelable: true }));
+    } finally {
+      RegExp.prototype.test = originalTest;
+    }
+
+    const types = port.messages.map((message) => typeOf(messageSchema.safeParse(message).data ?? null));
+    expect(types).not.toContain('pialo:viz:open-link');
+  });
+
+  test('unserializable follow-up reference data rejects instead of throwing', async () => {
+    const { harness } = fakePortHarness();
+    const context = {};
+    Object.defineProperty(context, 'toJSON', {
+      enumerable: false,
+      value: () => { throw new Error('boom'); },
+    });
+
+    const pending = pialoOf(harness.win).sendFollowUpMessage({ prompt: 'Why?', context });
+    await expect(pending).rejects.toThrow('serializable');
   });
 });
 
@@ -559,7 +827,7 @@ const openStateHarness = (userActivation = false) => {
   const harness = createHarness({ trusted: true, userActivation });
   harness.run();
   const { channel, messages } = channelWithMessages();
-  acceptPort(harness, channel);
+  acceptPort(harness, channel.port2);
   return { harness, channel, messages };
 };
 

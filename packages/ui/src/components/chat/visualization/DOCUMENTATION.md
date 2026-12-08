@@ -20,11 +20,12 @@
 - **iframe 永远没有 `allow-same-origin`。** 组件固定 `sandbox="allow-scripts allow-forms"`；本模块假设文档处于不透明源，不读 cookie、不访问父窗口 DOM。
 - **`<head>` 顺序固定**：charset → viewport → referrer → `x-dns-prefetch-control` → CSP → `importmap` → 主题层 → 壳样式 → `text/tailwindcss` → `sandboxStorageMarkup` → 引导脚本 → `tailwind-browser.js` → 壳运行时。CSP 必须先于任何可执行内容；引导脚本必须先于壳运行时和片段里的脚本，才能先注册捕获监听并删除自己。
 - **引导脚本先取原生引用，再使用。** 它在初始化时捕获 `Event.prototype.isTrusted`、`MessageEvent.prototype.{source,data,ports}` 的 getter、`stopImmediatePropagation`、父窗口 `postMessage`、`MessagePort` 及其 `prototype` 上的 `postMessage` / `start` / `addEventListener`、窗口的 `removeEventListener`、`Reflect.apply`、`URL`、`MutationObserver`。之后的每次调用都经 `Reflect.apply` 打到这些引用上，不用 `fn.call`（它自身要查可被改写的 `Function.prototype.call`），也不在端口实例上做属性查找：`body` 里的脚本一定早于宿主转交端口执行，重写 `MessagePort.prototype` 就能截获端口。
-- **握手在捕获阶段完成且只接受一次。** `message` 监听用 `capture: true`，要求 `isTrusted === true`、`source === parent`、`data.nonce === nonce`、`ports[0] instanceof MessagePort`，随后 `stopImmediatePropagation` 并注销监听。伪造的 `MessageEvent`（`isTrusted === false`）一律忽略。
+- **握手在捕获阶段完成，监听常驻。** `message` 监听用 `capture: true`，要求 `isTrusted === true`、`source === parent`、`data.nonce === nonce`、`ports[0] instanceof MessagePort`，随后 `stopImmediatePropagation`。端口建立后不注销监听：后续匹配 `nonce` 的 `hello` / `port` 仍被拦截，页面脚本永远拿不到 `nonce`。再次收到 `hello` 时重发 `ready`，随后到达的新端口替换旧端口，覆盖宿主 cleanup 竞态与重试。伪造的 `MessageEvent`（`isTrusted === false`）一律忽略。
 - **`nonce` 不留在 DOM 里。** 引导脚本初始化结束时删除自己的 `<script>` 节点，源码里的 `nonce` 随之消失；随后立即向父窗口发 `pialo-visualization-ready`，不等待 `window.load`，慢字体或图片不阻塞握手。
-- **端口建立前的出站消息排队。** 尺寸、选区和滚动消息先进闭包队列，端口就绪后按序冲刷；不会因为宿主尚未接手而丢失首屏高度。
+- **端口建立前的出站消息排队。** 尺寸、选区和滚动消息先进预捕获的 `Object.create(null)` 链表节点，端口就绪后按序冲刷；队列不经过 `Array.prototype`，页面脚本篡改 `push` / `Symbol.iterator` 也拿不到闭包队列。`pendingWrites` 与 `pendingFollowUps` 同样是无原型对象，请求 ID 只读自己的键。
 - **CSP 全模式锁死**：`connect-src blob: data:`、`frame-src 'none'`、`object-src 'none'`、`base-uri 'none'`、`form-action 'none'`；离线模式没有 `'unsafe-eval'` 和任何外部域名；在线模式只列 7 个白名单 CDN，绝不出现通配 `https:`。`img-src` 永远不含通配符，本地图片已由服务端内联成 `data:`。
-- **主题变量只允许 `--` 开头的名字**，值里的 `;{}<>` 在写入前被剥掉；热更新只替换 `#pialo-viz-theme` 的内容，不重载文档。替换完成后派发 `pialo:set_globals`，图表与微件据此重新读取宿主变量。
+- **主题变量只允许 `--` 开头的名字**，值里的 `;{}<>` 在写入前被剥掉；热更新只替换 `#pialo-viz-theme` 的内容，不重载文档。替换完成后派发 `pialo:set_globals`，图表与微件据此重新读取宿主变量。生成的声明块以 `@layer pialo{:root{…}}` 完整闭合。
+- **`Highlight` 接收展开的 `Range` 参数。** `paint` 用预捕获的 `Reflect.construct(Highlight, ranges)` 构造注册项，不经过数组展开（`Array.prototype[Symbol.iterator]` 在 body 脚本之后不可信）；`window.Highlight` 或 `CSS.highlights` 缺失时静默跳过，不中断选区与引用流程。
 - **外链需要真实手势。** 只有 `isTrusted` 的点击且 `navigator.userActivation.isActive === true` 时才向宿主发 `open-link`；协议限 `http:`/`https:`/`mailto:`。宿主侧 `readVisualizationPortMessage` 再校验一次协议，`javascript:`、`file:`、`pialo-ui:` 一律丢弃。
 - **高度与选区都有上限。** 端口消息拒绝非有限、非正、超过 `VISUALIZATION_MAX_HEIGHT`（20 000）的高度，拒绝超长选区与非法矩形；锚点校验失败时降级为“无锚点的选区”，不丢整条消息。
 - **独立导出与 `srcdoc` 走不同装配。** 导出文档不带引导脚本与握手（没有宿主可握手），用离线 CSP 内联壳样式、`text/tailwindcss` 样式表与 `tailwind-browser.js`、壳运行时、`standalone-host-bridge`，以及片段实际导入的 `@pialo/viz/*` 模块。模块经 `runtimeFetch` 拉取后写成 `data:` URL，放进导出文档自己的 `importmap`；CSP 的 `script-src` 因此同时允许 `'unsafe-inline'` 与 `data:`。模型按技能用 Tailwind 类名写的片段在下载后必须与聊天里长得一样，且断网可交互。
@@ -37,7 +38,7 @@
 - **跨源自导航在桌面端由 Electron 先拦，浏览器端只能事后恢复。** 桌面主进程的 `will-frame-navigate`（`preview-frame-navigation.mjs`）对不透明源子帧只放行 `about:` / `data:` / `blob:`，任何 http(s) 目标一律 `preventDefault`，请求不出进程也不会产生 `load`（实测：`http://localhost:5499/leak?d=1` 在 14 秒内没有到达本地服务器）。Web 与移动端没有这层网：`navigate-to` 已被浏览器弃用，`sandbox="allow-scripts allow-forms"` 也不阻止帧导航自己，所以不透明源帧自导航到 http(s) 无法被 CSP 或宿主阻止，宿主侧只能在导航之后恢复。
   重建路径实测（Electron dev，目标 `data:text/html,<h1>navigated</h1>`，每次装载 1.2 秒后再导航）：第二个 `load` 后 `frameKey` 从 0 升到 1、再升到 2，每次重建后 `phase` 回到 `ready`、`connected` 恢复、`revealPageAnchor` 仍返回 `true`。第三次导航时已达 `MAX_SNAPSHOT_REBUILDS`（2），不再重建：帧停在被导航到的文档上，组件仍报 `ready`（`connected` 保持 `true`），此后需要重新打开会话才能回到快照。整个过程没有循环：事件在最后一次 `load` 之后停止，`renders` 与 `frameKey` 不再变化。
 - **端口跨 `<React.Activity>` 保活。** 隐藏只移除消息监听，不关闭已握手端口；iframe 仍在文档中时重新显示只重新挂载监听并补发主题、引用标记、微件状态和待处理定位。
-- **微件状态在沙箱内先校验再乐观更新。** `setWidgetState` 只接受 `{ modelContent, privateContent }` 对象，值必须是有限数字、字符串、布尔、`null`、数组或普通对象，拒绝 `undefined`、`NaN`、`Infinity`、函数、Symbol、图片附件与循环引用，序列化后不超过 16 KiB；合法调用先更新 `window.pialo.widgetState` 并派发 `pialo:set_globals`（`detail` 仍只带主题变量），再经端口发 `widget-state-write`。宿主确认后 resolve `true`；拒绝或 30 秒未确认时回滚到上一份状态、再次派发 `pialo:set_globals` 并 reject。
+- **微件状态在沙箱内先校验再乐观更新。** `setWidgetState` 只接受 `{ modelContent, privateContent }` 对象，值必须是有限数字、字符串、布尔、`null`、数组或普通对象，拒绝 `undefined`、`NaN`、`Infinity`、函数、Symbol、图片附件与循环引用，序列化后不超过 16 KiB；合法调用先更新 `window.pialo.widgetState` 并派发 `pialo:set_globals`（`detail` 仍只带主题变量），再经端口发 `widget-state-write`。宿主确认后 resolve `true`；拒绝或 30 秒未确认时，只有该写入仍是最新状态版本才回滚到上一份状态并再次派发 `pialo:set_globals`，随后 reject。较旧的失败不会覆盖较新的已确认状态或宿主推送。
 - **宿主下发状态是幂等重放。** `widget-state` 消息用宿主记录替换沙箱状态并派发 `pialo:set_globals`；冷启动握手后宿主最多等 300 ms 让会话状态列表就绪，再发第一份快照，之后每次记录变化都会重放。全屏镜像用自己的端口收到同一份快照，关闭它不会触发 `tweak-dispose` 或引用注销。
 - **调参草稿不随帧卸载消失。** `useVisualizationTweakStore` 按 `runtimeKey + vizKey` 保存分组、已调值与活动变体；内联帧在挂载时经 `useVisualizationTweakSession` `observe`，全屏镜像只读快照、不调该 hook，卸载只减挂载计数。软容量 32，超出时按最久未使用驱逐 `mounted === 0` 的条目，挂载中的帧永不驱逐。
 - **预览是受控重放。** 每次 `edits` 变化都经端口发完整的 `tweak-preview`；沙箱把值写回目标并调用 `onChange`。打开全屏镜像时同一份 preview 重放给镜像端口；镜像不注册 `tweak-*`，所以关闭它不会移除内联帧的分组。
@@ -54,6 +55,22 @@
 ### Why the bootstrap is emitted as a script string rather than shipped in the shell runtime
 
 壳运行时（`packages/ui/viz-runtime/`）是异步加载的模块脚本，执行时片段里的脚本可能已经运行；握手监听必须**先于任何不可信脚本**注册，并且要在解析期就删掉带 `nonce` 的源码。因此引导脚本是 `<head>` 里的第一个可执行内联脚本，由文档装配在服务端字符串模板里生成；壳运行时只负责交互件。
+
+### Why the bootstrap keeps its handshake listener after the port arrives
+
+一期在拿到端口后注销了 `message` 监听，但宿主 cleanup 可能在发出 `port2` 之后才丢弃 `port1`。此时 iframe 已经注销监听，下一次 `connect()` 重发的 `hello` 无人应答，正常卡片会挂到 8 秒超时；页面脚本还能收到带 `nonce` 的 `hello` 并伪造 `ready` 骗取新端口。监听常驻并继续 `stopImmediatePropagation` 后，`nonce` 不再进入页面的监听器；`hello` 仍可重新走一次 `ready`→`port`，新端口替换旧端口，重试和竞态都能恢复。
+
+### Why the pre-handshake queue is a null-prototype linked list
+
+页面脚本在宿主回传端口前同步执行。旧实现用 `queue.push`，篡改 `Array.prototype.push` 就能拿到闭包里的数组引用并塞入伪造的 `open-link` / `follow-up`。链表节点由预捕获的 `Object.create(null)` 创建，入队只写自有属性，冲刷只顺着 `next` 走；页面既拿不到节点，也无法通过 `Array.prototype` 影响队列。`pendingWrites` / `pendingFollowUps` 使用同一种无原型对象，避免 `Object.prototype` 上同名键被误当成待处理请求。
+
+### Why widget state writes carry a version
+
+两次 `setWidgetState` 并行时，较旧写入的失败或超时不能把页面回滚到它开始时的快照：那会覆盖较新的乐观值，也会覆盖之后到达的宿主推送。每次接受写入递增版本，宿主推送也递增；只有失败/超时的写入仍等于当前版本时才回滚，其余只 reject。页面看到的状态因此始终是“最新一次被接受的值”，而不是最后完成的那次请求。
+
+### Why the highlight entry is constructed with `Reflect.construct`
+
+CSS Custom Highlight API 的构造函数只接受展开的 `Range` 参数，传数组会抛 `TypeError`。直接用 `...ranges` 又会走 `Array.prototype[Symbol.iterator]`，而 body 脚本可以改写它。预捕获的 `Reflect.construct(Highlight, ranges)` 既传变长参数，也不经过数组迭代器；`Highlight` / `CSS.highlights` 缺失时直接跳过。
 
 ### Why the host listens for `pialo-visualization-ready` on `window` instead of polling the iframe
 

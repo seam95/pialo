@@ -64,10 +64,12 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   var portPostMessage = portPrototype && portPrototype.postMessage;
   var portStart = portPrototype && portPrototype.start;
   var portAddEventListener = portPrototype && portPrototype.addEventListener;
-  var windowRemoveEventListener = window.removeEventListener;
-  var applyNative = Reflect.apply;
+  var portClose = portPrototype && portPrototype.close;
+  var reflectRef = Reflect;
+  var applyNative = reflectRef.apply;
+  var reflectConstruct = reflectRef.construct;
   var hasInstance = MessagePortCtor && MessagePortCtor[Symbol.hasInstance];
-  if (!portPostMessage || !portStart || !portAddEventListener || !windowRemoveEventListener || !applyNative || !hasInstance) return;
+  if (!portPostMessage || !portStart || !portAddEventListener || !applyNative || !reflectConstruct || !hasInstance) return;
   var URLCtor = window.URL;
   var MutationObserverCtor = window.MutationObserver;
   var CustomEventCtor = window.CustomEvent;
@@ -78,6 +80,28 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   var objectToString = ObjectCtor.prototype.toString;
   var objectHasOwn = ObjectCtor.prototype.hasOwnProperty;
   var objectKeys = ObjectCtor.keys;
+  var objectCreate = ObjectCtor.create;
+  var objectGetPrototypeOf = ObjectCtor.getPrototypeOf;
+  var ArrayCtor = window.Array;
+  var arrayIsArray = ArrayCtor.isArray;
+  var StringCtor = window.String;
+  var stringTrim = StringCtor.prototype.trim;
+  var stringSlice = StringCtor.prototype.slice;
+  var stringReplace = StringCtor.prototype.replace;
+  var RegExpCtor = window.RegExp;
+  var regexpTest = RegExpCtor.prototype.test;
+  var themeNamePattern = /^--[a-z0-9-]+$/;
+  var themeValuePattern = /[;{}<>]/g;
+  var linkProtocolPattern = /^(?:https?:|mailto:)$/;
+  var ElementCtor = window.Element;
+  var getAttributeFn = ElementCtor && ElementCtor.prototype.getAttribute;
+  var DocumentCtor = window.Document;
+  var documentBaseUriDescriptor = DocumentCtor ? descriptorOf(DocumentCtor.prototype, 'baseURI') : null;
+  var documentBaseUriGet = documentBaseUriDescriptor && documentBaseUriDescriptor.get ? documentBaseUriDescriptor.get : null;
+  var urlProtocolDescriptor = URLCtor ? descriptorOf(URLCtor.prototype, 'protocol') : null;
+  var urlProtocolGet = urlProtocolDescriptor && urlProtocolDescriptor.get ? urlProtocolDescriptor.get : null;
+  var urlHrefDescriptor = URLCtor ? descriptorOf(URLCtor.prototype, 'href') : null;
+  var urlHrefGet = urlHrefDescriptor && urlHrefDescriptor.get ? urlHrefDescriptor.get : null;
   var NumberCtor = window.Number;
   var numberIsFiniteFn = NumberCtor.isFinite;
   var PromiseCtor = Promise;
@@ -86,29 +110,43 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   var TypeErrorCtor = TypeError;
   var RangeErrorCtor = RangeError;
   var encodeFn = TextEncoderCtor && TextEncoderCtor.prototype.encode;
+  var typedArrayByteLengthDescriptor = window.Uint8Array ? descriptorOf(window.Uint8Array.prototype, 'byteLength') : null;
+  var typedArrayByteLengthGet = typedArrayByteLengthDescriptor && typedArrayByteLengthDescriptor.get ? typedArrayByteLengthDescriptor.get : null;
+  var HighlightCtor = window.Highlight;
+  var highlightRegistry = window.CSS ? window.CSS.highlights : null;
+  var highlightPrototype = highlightRegistry ? objectGetPrototypeOf(highlightRegistry) : null;
+  var highlightsSet = highlightRegistry ? (highlightPrototype && highlightPrototype.set) || highlightRegistry.set : null;
+  var highlightsDelete = highlightRegistry ? (highlightPrototype && highlightPrototype.delete) || highlightRegistry.delete : null;
+  var getSelectionFn = window.getSelection;
+  var SelectionCtor = window.Selection;
+  var selectionToString = SelectionCtor && SelectionCtor.prototype.toString;
   var timerFn = window.setTimeout;
   var navigatorRef = window.navigator;
-  var navigatorProtoCtor = window.Navigator;
-  var userActivationDescriptor = navigatorProtoCtor ? descriptorOf(navigatorProtoCtor.prototype, 'userActivation') : null;
-  var userActivationGet = userActivationDescriptor && userActivationDescriptor.get ? userActivationDescriptor.get : null;
-  var UserActivationCtor = window.UserActivation;
-  var isActiveDescriptor = UserActivationCtor ? descriptorOf(UserActivationCtor.prototype, 'isActive') : null;
+  var userActivationRef = navigatorRef ? navigatorRef.userActivation : null;
+  var userActivationPrototype = userActivationRef ? objectGetPrototypeOf(userActivationRef) : null;
+  var isActiveDescriptor = userActivationPrototype ? descriptorOf(userActivationPrototype, 'isActive') : null;
   var isActiveGet = isActiveDescriptor && isActiveDescriptor.get ? isActiveDescriptor.get : null;
+  var isActiveOwnDescriptor = userActivationRef ? descriptorOf(userActivationRef, 'isActive') : null;
+  var isActiveOwnGet = isActiveOwnDescriptor && isActiveOwnDescriptor.get ? isActiveOwnDescriptor.get : null;
+  var isActiveOwnValue = isActiveOwnDescriptor && isActiveOwnDescriptor.value === true;
   var dispatchEvent = window.dispatchEvent;
   var nonce = ${scriptJson(nonce)};
   var selectionLimit = ${VISUALIZATION_SELECTION_MAX_LENGTH};
   var widgetStateLimit = ${VISUALIZATION_WIDGET_STATE_MAX_BYTES};
   var lastTheme = { appearance: 'dark', variables: {} };
   var widgetState = { modelContent: null, privateContent: null };
-  var pendingWrites = {};
+  var widgetStateVersion = 0;
+  var pendingWrites = callNative(objectCreate, ObjectCtor, [null]);
   var writeSequence = 0;
-  var pendingFollowUps = {};
+  var pendingFollowUps = callNative(objectCreate, ObjectCtor, [null]);
   var followUpSequence = 0;
   var tweakListeners = [];
   var tweakResendListeners = [];
   var lastTweakPreview = null;
   var port = null;
-  var queue = [];
+  var awaitingPort = true;
+  var queueHead = null;
+  var queueTail = null;
   var marks = [];
   var ranges = [];
   var shadowRoots = new WeakSet();
@@ -123,13 +161,39 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
     return applyNative(target, self, args);
   }
 
+  function enqueue(message) {
+    var node = callNative(objectCreate, ObjectCtor, [null]);
+    node.message = message;
+    node.next = null;
+    if (queueTail === null) queueHead = node;
+    else queueTail.next = node;
+    queueTail = node;
+  }
+
+  function flushQueue() {
+    var node = queueHead;
+    queueHead = null;
+    queueTail = null;
+    while (node !== null) {
+      callNative(portPostMessage, port, [node.message]);
+      node = node.next;
+    }
+  }
+
   function send(message) {
     if (port) { callNative(portPostMessage, port, [message]); return; }
-    queue.push(message);
+    enqueue(message);
   }
 
   function announce() {
     callNative(postToParent, parentWindow, [{ type: '${VISUALIZATION_READY_MESSAGE}', nonce: nonce }, '*']);
+  }
+
+  function gestureActive() {
+    if (!userActivationRef) return false;
+    if (isActiveGet) return callNative(isActiveGet, userActivationRef, []) === true;
+    if (isActiveOwnGet) return callNative(isActiveOwnGet, userActivationRef, []) === true;
+    return isActiveOwnValue === true;
   }
 
   function bodyText() {
@@ -209,9 +273,9 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   }
 
   function paint(name, list) {
-    if (!window.Highlight || !window.CSS || !window.CSS.highlights) return;
-    if (list.length) window.CSS.highlights.set(name, new window.Highlight(list));
-    else window.CSS.highlights.delete(name);
+    if (!HighlightCtor || !highlightsSet || !highlightsDelete) return;
+    if (list.length) callNative(highlightsSet, highlightRegistry, [name, callNative(reflectConstruct, reflectRef, [HighlightCtor, list])]);
+    else callNative(highlightsDelete, highlightRegistry, [name]);
   }
 
   function rebuild() {
@@ -234,11 +298,12 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
     if (!style || !message.variables) return;
     var declarations = ':root{color-scheme:' + (message.appearance === 'light' ? 'light' : 'dark') + ';';
     for (var name in message.variables) {
-      if (/^--[a-z0-9-]+$/.test(name)) {
-        declarations += name + ':' + String(message.variables[name]).replace(/[;{}<>]/g, '') + ';';
+      if (callNative(regexpTest, themeNamePattern, [name]) === true) {
+        var themeValue = callNative(StringCtor, undefined, [message.variables[name]]);
+        declarations += name + ':' + callNative(stringReplace, themeValue, [themeValuePattern, '']) + ';';
       }
     }
-    style.textContent = ${scriptJson(LAYER_ORDER)} + '@layer pialo{' + declarations + '}';
+    style.textContent = ${scriptJson(LAYER_ORDER)} + '@layer pialo{' + declarations + '}}';
     lastTheme = { appearance: message.appearance === 'light' ? 'light' : 'dark', variables: message.variables };
     announceGlobals();
   }
@@ -255,7 +320,7 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   }
 
   function jsonProblemOf(value) {
-    var stack = [];
+    var stack = null;
     function check(item) {
       if (item === null) return null;
       var tag = callNative(objectToString, item, []);
@@ -263,8 +328,15 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
       if (tag === '[object Number]') return callNative(numberIsFiniteFn, NumberCtor, [item]) ? null : 'The widget state cannot hold NaN or Infinity';
       if (tag !== '[object Array]' && tag !== '[object Object]') return 'The widget state can only hold JSON values';
       if (tag === '[object Object]' && item.type === 'image') return 'The widget state cannot hold an image attachment';
-      if (stack.indexOf(item) !== -1) return 'The widget state cannot be circular';
-      stack.push(item);
+      var visited = stack;
+      while (visited !== null) {
+        if (visited.value === item) return 'The widget state cannot be circular';
+        visited = visited.next;
+      }
+      var pushed = callNative(objectCreate, ObjectCtor, [null]);
+      pushed.value = item;
+      pushed.next = stack;
+      stack = pushed;
       if (tag === '[object Array]') {
         for (var index = 0; index < item.length; index++) {
           var itemProblem = check(item[index]);
@@ -278,10 +350,20 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
           if (nestedProblem) return nestedProblem;
         }
       }
-      stack.pop();
+      stack = stack.next;
       return null;
     }
     return check(value);
+  }
+
+  function byteLengthOf(text) {
+    if (!TextEncoderCtor || !encodeFn) return text.length;
+    try {
+      var encoded = callNative(encodeFn, new TextEncoderCtor(), [text]);
+      return typedArrayByteLengthGet ? callNative(typedArrayByteLengthGet, encoded, []) : encoded.length;
+    } catch (error) {
+      return text.length;
+    }
   }
 
   function stateProblemOf(value) {
@@ -300,27 +382,18 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
       return 'The widget state must be JSON serializable';
     }
     if (!text) return 'The widget state must be JSON serializable';
-    var size = text.length;
-    if (TextEncoderCtor && encodeFn) {
-      try {
-        size = callNative(encodeFn, new TextEncoderCtor(), [text]).length;
-      } catch (error) {
-        size = text.length;
-      }
-    }
+    var size = byteLengthOf(text);
     if (size > widgetStateLimit) return 'The widget state is limited to ' + widgetStateLimit + ' bytes';
     return null;
   }
 
   function sendFollowUpMessage(request) {
-    var activation = userActivationGet ? callNative(userActivationGet, navigatorRef, []) : navigatorRef.userActivation;
-    var active = activation && (isActiveGet ? callNative(isActiveGet, activation, []) : activation.isActive);
-    if (active !== true) {
+    if (gestureActive() !== true) {
       return callNative(promiseRejectFn, PromiseCtor, [new ErrorCtor('Sending a follow-up message requires a user gesture')]);
     }
     var input = request || {};
     var prompt = input.prompt;
-    if (typeof prompt !== 'string' || prompt.trim() === '') {
+    if (typeof prompt !== 'string' || callNative(stringTrim, prompt, []) === '') {
       return callNative(promiseRejectFn, PromiseCtor, [new TypeErrorCtor('A follow-up prompt is required')]);
     }
     var title = input.title;
@@ -331,15 +404,23 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
     if (context !== undefined) {
       var contextProblem = jsonProblemOf(context);
       if (contextProblem) return callNative(promiseRejectFn, PromiseCtor, [new TypeErrorCtor(contextProblem)]);
-      var contextText = callNative(stringifyFn, JsonCtor, [context]);
-      var contextSize = TextEncoderCtor && encodeFn ? callNative(encodeFn, new TextEncoderCtor(), [contextText]).length : contextText.length;
+      var contextText;
+      try {
+        contextText = callNative(stringifyFn, JsonCtor, [context]);
+      } catch (error) {
+        return callNative(promiseRejectFn, PromiseCtor, [new TypeErrorCtor('The follow-up reference data must be JSON serializable')]);
+      }
+      if (!contextText) {
+        return callNative(promiseRejectFn, PromiseCtor, [new TypeErrorCtor('The follow-up reference data must be JSON serializable')]);
+      }
+      var contextSize = byteLengthOf(contextText);
       if (contextSize > ${VISUALIZATION_FOLLOW_UP_MAX_CONTEXT_BYTES}) {
         return callNative(promiseRejectFn, PromiseCtor, [new RangeErrorCtor('The follow-up reference data is limited to ${VISUALIZATION_FOLLOW_UP_MAX_CONTEXT_BYTES} bytes')]);
       }
     }
     var requestId = 'f' + (++followUpSequence);
-    var message = { type: '${FOLLOW_UP_MESSAGE}', requestId: requestId, prompt: prompt.slice(0, 4000) };
-    if (title !== undefined) message.title = title.slice(0, 250);
+    var message = { type: '${FOLLOW_UP_MESSAGE}', requestId: requestId, prompt: callNative(stringSlice, prompt, [0, 4000]) };
+    if (title !== undefined) message.title = callNative(stringSlice, title, [0, 250]);
     if (context !== undefined) message.context = context;
     return new PromiseCtor(function (resolve) {
       pendingFollowUps[requestId] = { resolve: resolve };
@@ -358,18 +439,22 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
     if (problem) return callNative(promiseRejectFn, PromiseCtor, [new TypeErrorCtor(problem)]);
     var normalized = { modelContent: next.modelContent, privateContent: next.privateContent };
     var previous = widgetState;
+    widgetStateVersion += 1;
+    var version = widgetStateVersion;
     widgetState = normalized;
     announceGlobals();
     var requestId = 'w' + (++writeSequence);
     return new PromiseCtor(function (resolve, reject) {
-      pendingWrites[requestId] = { resolve: resolve, reject: reject, previous: previous };
+      pendingWrites[requestId] = { resolve: resolve, reject: reject, previous: previous, version: version };
       send({ type: '${WIDGET_STATE_WRITE_MESSAGE}', requestId: requestId, state: normalized });
       callNative(timerFn, window, [function () {
         var pending = pendingWrites[requestId];
         if (!pending) return;
         delete pendingWrites[requestId];
-        widgetState = previous;
-        announceGlobals();
+        if (pending.version === widgetStateVersion) {
+          widgetState = pending.previous;
+          announceGlobals();
+        }
         reject(new ErrorCtor('The host did not confirm the widget state in time'));
       }, 30000]);
     });
@@ -404,9 +489,10 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
     clearTimeout(selectionTimer);
     selectionTimer = 0;
     var editing = editable(activeElement());
-    var selection = window.getSelection();
+    var selection = getSelectionFn ? callNative(getSelectionFn, window, []) : window.getSelection();
+    var selectedText = selection && selectionToString ? callNative(selectionToString, selection, []) : '';
     var text = selection && !editing && !editable(selection.anchorNode) && !editable(selection.focusNode)
-      ? selection.toString().trim().slice(0, selectionLimit)
+      ? callNative(stringSlice, callNative(stringTrim, selectedText, []), [0, selectionLimit])
       : '';
     var rect = { top: 0, left: 0, width: 0, height: 0 };
     var anchor = null;
@@ -451,13 +537,14 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
       lastSelection = '';
       clearTimeout(selectionTimer);
       selectionTimer = 0;
-      var selection = window.getSelection();
+      var selection = getSelectionFn ? callNative(getSelectionFn, window, []) : window.getSelection();
       if (selection && !editable(activeElement())) selection.removeAllRanges();
       return;
     }
     if (message.type === '${REVEAL_MESSAGE}') { reveal(message.anchor); return; }
     if (message.type === '${WIDGET_STATE_MESSAGE}') {
       var incoming = message.state;
+      widgetStateVersion += 1;
       widgetState = incoming && typeof incoming === 'object'
         ? {
           modelContent: incoming.modelContent === undefined ? null : incoming.modelContent,
@@ -475,7 +562,7 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
     }
     if (message.type === '${TWEAK_PREVIEW_MESSAGE}') {
       var preview = message.preview && typeof message.preview === 'object' ? message.preview : {};
-      if (callNative(objectKeys, ObjectCtor, [preview]).length > 0) lastTweakPreview = preview;
+      lastTweakPreview = callNative(objectKeys, ObjectCtor, [preview]).length > 0 ? preview : null;
       for (var tweakIndex = 0; tweakIndex < tweakListeners.length; tweakIndex++) {
         try { tweakListeners[tweakIndex](preview); } catch (error) {}
       }
@@ -493,8 +580,10 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
       if (!pending) return;
       delete pendingWrites[message.requestId];
       if (message.ok === true) { pending.resolve(true); return; }
-      widgetState = pending.previous;
-      announceGlobals();
+      if (pending.version === widgetStateVersion) {
+        widgetState = pending.previous;
+        announceGlobals();
+      }
       pending.reject(new ErrorCtor(typeof message.error === 'string' ? message.error : 'The widget state was not saved'));
       return;
     }
@@ -505,18 +594,24 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
     if (callNative(sourceOf, event, []) !== parentWindow) return;
     var message = callNative(dataOf, event, []);
     if (!message || message.nonce !== nonce) return;
-    if (message.type === '${VISUALIZATION_HELLO_MESSAGE}') { callNative(stopImmediate, event, []); announce(); return; }
+    if (message.type === '${VISUALIZATION_HELLO_MESSAGE}') {
+      callNative(stopImmediate, event, []);
+      awaitingPort = true;
+      announce();
+      return;
+    }
     if (message.type !== '${VISUALIZATION_PORT_MESSAGE}') return;
     var ports = callNative(portsOf, event, []);
     var received = ports && ports[0];
     if (callNative(hasInstance, MessagePortCtor, [received]) !== true) return;
     callNative(stopImmediate, event, []);
-    callNative(windowRemoveEventListener, window, ['message', onWindowMessage, true]);
+    if (!awaitingPort) return;
+    if (port && portClose) callNative(portClose, port, []);
     port = received;
+    awaitingPort = false;
     callNative(portAddEventListener, port, ['message', onPortMessage]);
     callNative(portStart, port, []);
-    for (var index = 0; index < queue.length; index++) callNative(portPostMessage, port, [queue[index]]);
-    queue.length = 0;
+    flushQueue();
   }
 
   function measure() {
@@ -535,15 +630,18 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
     var target = event.target;
     var link = target && target.closest ? target.closest('a[href]') : null;
     if (!link) return;
+    var href = getAttributeFn ? callNative(getAttributeFn, link, ['href']) : link.getAttribute('href');
+    if (typeof href !== 'string') return;
+    var base = documentBaseUriGet ? callNative(documentBaseUriGet, doc, []) : doc.baseURI;
     var url;
-    try { url = new URLCtor(link.getAttribute('href'), doc.baseURI); } catch (error) { return; }
-    if (!/^(?:https?:|mailto:)$/.test(url.protocol)) return;
+    try { url = new URLCtor(href, base); } catch (error) { return; }
+    var protocol = urlProtocolGet ? callNative(urlProtocolGet, url, []) : url.protocol;
+    if (callNative(regexpTest, linkProtocolPattern, [protocol]) !== true) return;
     if (callNative(isTrusted, event, []) !== true) return;
-    var activation = userActivationGet ? callNative(userActivationGet, navigatorRef, []) : navigatorRef.userActivation;
-    var active = activation && (isActiveGet ? callNative(isActiveGet, activation, []) : activation.isActive);
-    if (active !== true) return;
+    if (gestureActive() !== true) return;
     event.preventDefault();
-    send({ type: '${OPEN_LINK_MESSAGE}', url: url.href });
+    var normalized = urlHrefGet ? callNative(urlHrefGet, url, []) : url.href;
+    send({ type: '${OPEN_LINK_MESSAGE}', url: normalized });
   }, true);
 
   doc.addEventListener('focusin', function () { watchShadow(activeElement()); });
@@ -565,7 +663,7 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   }, true);
 
   doc.addEventListener('click', function (event) {
-    var selection = window.getSelection();
+    var selection = getSelectionFn ? callNative(getSelectionFn, window, []) : window.getSelection();
     if (!ranges.length || (selection && !selection.isCollapsed)) return;
     var x = event.clientX;
     var y = event.clientY;
