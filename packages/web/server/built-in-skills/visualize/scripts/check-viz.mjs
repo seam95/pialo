@@ -147,6 +147,8 @@ const scriptBlocks = (html) => [...html.matchAll(SCRIPT_BLOCK)].map((match) => (
   code: match[2] ?? '',
 }));
 
+const inlineScripts = (visible) => scriptBlocks(visible).filter((block) => !/\bsrc\s*=/i.test(block.attributes));
+
 const withoutCommentsOutsideRawText = (html) => {
   let output = '';
   let cursor = 0;
@@ -350,26 +352,33 @@ const collectSpecifiersFromCode = (code, specifiers, seen) => {
   }
 };
 
-const collectVizSpecifiers = (html) => {
-  const visible = withoutCommentsOutsideRawText(html);
-  const specifiers = [];
-  const seen = new Set();
-  for (const match of visible.matchAll(SCRIPT_BLOCK)) {
-    const attributes = match[1] ?? '';
-    if (/\bsrc\s*=/i.test(attributes)) continue;
-    collectSpecifiersFromCode(match[2] ?? '', specifiers, seen);
-  }
-  return specifiers;
-};
-
 const vizAssetName = (specifier) => `${specifier.slice('@pialo/viz/'.length).replace(/\//g, '-')}.js`;
 
+const constructsTweak = (code) => {
+  let cursor = 0;
+  while (cursor < code.length) {
+    const literal = skipLiteral(code, cursor);
+    if (literal !== null) { cursor = literal; continue; }
+    if (isWordAt(code, cursor, 'new') && isWordAt(code, skipTrivia(code, cursor + 3), 'Tweak')) return true;
+    cursor += 1;
+  }
+  return false;
+};
+
 const checkModuleImports = (html, file) => {
-  for (const specifier of collectVizSpecifiers(html)) {
+  const scripts = inlineScripts(withoutCommentsOutsideRawText(html));
+  const specifiers = [];
+  const seen = new Set();
+  for (const block of scripts) collectSpecifiersFromCode(block.code, specifiers, seen);
+  for (const specifier of specifiers) {
     if (!SUPPORTED_VIZ_MODULES.has(specifier)) {
       fail(`${file} imports the unsupported visualization module "${specifier}"; supported: ${[...SUPPORTED_VIZ_MODULES].join(', ')}`);
     }
   }
+  if (!specifiers.includes('@pialo/viz/tweak') && scripts.some((block) => constructsTweak(block.code))) {
+    fail(`${file} calls "new Tweak" without importing "@pialo/viz/tweak"; add import { Tweak } from '@pialo/viz/tweak' to that script`);
+  }
+  return specifiers;
 };
 
 const checkFragment = (file) => {
@@ -386,19 +395,21 @@ const checkFragment = (file) => {
     if (pattern.test(visible)) fail(`${file} contains ${label}; the sandbox frame blocks network access, so keep the data in the fragment`);
   }
 
-  for (const block of scriptBlocks(visible)) {
-    if (/\bsrc\s*=/i.test(block.attributes)) continue;
+  for (const block of inlineScripts(visible)) {
     if (block.code.trim() === '') continue;
     const error = scriptBlockError(block.attributes, block.code);
     if (error !== null) fail(`${file} has a <script> block that does not parse: ${error}`);
   }
 
   for (const match of visible.matchAll(IMAGE_REFERENCE)) {
-    const source = match[2] ?? match[3] ?? '';
-    if (!fs.existsSync(source)) fail(`${file} references the missing image ${source}`);
+    const reference = match[2] ?? match[3] ?? '';
+    const source = imageSourceOf(reference);
+    if (source === null) fail(`${file} references ${reference}, which is not a local file url`);
+    if (!fs.existsSync(source)) fail(`${file} references the missing image ${reference}`);
     const stats = fs.lstatSync(source);
-    if (stats.isSymbolicLink()) fail(`${file} references the symbolic link ${source}`);
-    if (stats.size > MAX_IMAGE_BYTES) fail(`${file} references ${source}, which is larger than ${MAX_IMAGE_BYTES} bytes`);
+    if (stats.isSymbolicLink()) fail(`${file} references the symbolic link ${reference}`);
+    if (!stats.isFile()) fail(`${file} references ${reference}, which is not a file`);
+    if (stats.size > MAX_IMAGE_BYTES) fail(`${file} references ${reference}, which is larger than ${MAX_IMAGE_BYTES} bytes`);
   }
 
   return visible;
@@ -420,10 +431,21 @@ const loadValidator = async () => {
   fail('chart validation is unavailable; run "bun run build:contracts" or start the packaged app');
 };
 
+const VIZ_CHART_TAG = /<viz-chart(?=[\s/>])/gi;
+const VIZ_CHART_CLOSE = /<\/viz-chart\s*>/gi;
+
+const lastMatchIndex = (text, pattern) => {
+  let last = -1;
+  for (const match of text.matchAll(pattern)) last = match.index;
+  return last;
+};
+
 const insideVizChart = (html, index) => {
   const before = html.slice(0, index);
-  return before.lastIndexOf('<viz-chart') > before.lastIndexOf('</viz-chart');
+  return lastMatchIndex(before, VIZ_CHART_TAG) > lastMatchIndex(before, VIZ_CHART_CLOSE);
 };
+
+const hasVizChart = (html) => lastMatchIndex(html, VIZ_CHART_TAG) !== -1 || /\bdata-viz-chart\b/.test(html);
 
 const checkChartPayloads = (html, file, validator, chartStates) => {
   let count = 0;
@@ -478,6 +500,7 @@ const assetsDirectoryOf = () => {
   if (process.env.PIALO_VIZ_ASSETS_DIR) candidates.push(process.env.PIALO_VIZ_ASSETS_DIR);
   if (process.env.PIALO_DIST_DIR) candidates.push(path.join(process.env.PIALO_DIST_DIR, 'viz-assets'));
   candidates.push(path.resolve(SCRIPT_DIR, '..', '..', '..', '..', 'dist', 'viz-assets'));
+  candidates.push(path.resolve(SCRIPT_DIR, '..', '..', '..', '..', '..', 'dist', 'viz-assets'));
   candidates.push(path.resolve(SCRIPT_DIR, '..', '..', '..', 'web-dist', 'viz-assets'));
   for (const candidate of candidates) {
     if (fs.existsSync(candidate)) return candidate;
@@ -485,9 +508,18 @@ const assetsDirectoryOf = () => {
   return null;
 };
 
+const imageSourceOf = (reference) => {
+  if (!reference.startsWith('file://')) return reference;
+  try {
+    return fileURLToPath(reference);
+  } catch {
+    return null;
+  }
+};
+
 const inlineImages = (html) => html.replace(IMAGE_REFERENCE, (match, quote, quoted, bare) => {
-  const source = quoted ?? bare;
-  const mime = IMAGE_MIME[path.extname(source).toLowerCase()];
+  const source = imageSourceOf(quoted ?? bare);
+  const mime = source === null ? undefined : IMAGE_MIME[path.extname(source).toLowerCase()];
   if (!mime) return match;
   const dataUrl = `data:${mime};base64,${fs.readFileSync(source).toString('base64')}`;
   return quote ? `${quote}${dataUrl}${quote}` : `url(${dataUrl})`;
@@ -507,15 +539,14 @@ const dataUrlOf = (source) => `data:text/javascript;base64,${Buffer.from(source,
 
 const exportDocument = async (file, output) => {
   const html = inlineImages(checkFragment(file));
-  checkModuleImports(html, file);
-  if (/<viz-chart\b/i.test(html) || /\bdata-viz-chart\b/.test(html)) {
+  const specifiers = checkModuleImports(html, file);
+  if (hasVizChart(html)) {
     checkChartPayloads(html, file, await loadValidator(), []);
   }
   const assets = assetsDirectoryOf();
   if (assets === null) {
     fail('cannot find the visualization assets; set PIALO_VIZ_ASSETS_DIR or build the web assets first');
   }
-  const specifiers = collectVizSpecifiers(html);
   const imports = {};
   for (const specifier of specifiers) {
     const source = readAsset(assets, vizAssetName(specifier));
@@ -580,7 +611,7 @@ const main = async () => {
     const file = positional[0];
     const html = checkFragment(file);
     checkModuleImports(html, file);
-    if (/<viz-chart\b/i.test(html) || /\bdata-viz-chart\b/.test(html) || chartStates.length > 0) {
+    if (hasVizChart(html) || chartStates.length > 0) {
       checkChartPayloads(html, file, await loadValidator(), chartStates);
     }
     console.log(`check-viz: ${file} is a valid fragment`);

@@ -116,7 +116,7 @@ Vite/Rollup 会把两个入口共同导入的模块抽成共享 chunk，而每�
 
 ### Why the dev server builds the assets on demand
 
-开发时没有主 `vite build` 产出 `dist/viz-assets`，而模型片段的展示依赖真实产物（尤其是 `tailwind-browser.js` 与打包后的 `shell-runtime.js`）。`vite.config.ts` 的中间件在第一次请求 `/api/viz-assets/` 时按同一份 `vite.viz-assets.config.ts` 构建并缓存结果，改动壳源码后重启 dev server 即可，不需要记得单独跑一次构建。
+开发时没有主 `vite build` 产出 `dist/viz-assets`，而模型片段的展示依赖真实产物（尤其是 `tailwind-browser.js` 与打包后的 `shell-runtime.js`）。`vite.config.ts` 的中间件在第一次请求 `/api/viz-assets/` 时按同一份 `vite.viz-assets.config.ts` 构建并缓存结果，改动壳源码后重启 dev server 即可，不需要记得单独跑一次构建。请求路径由 `vite-viz-assets-path.ts` 解析：先去掉 query string，再要求版本是 `x.y.z`、文件名是单个 `.js` 或 `.css`；生产路由由框架剥离 query，dev 中间件自己拿到的 `req.url` 带着它。
 
 ### Why the bundle keeps `preserveEntrySignatures: 'strict'`
 

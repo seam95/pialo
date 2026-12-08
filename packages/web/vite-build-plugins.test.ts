@@ -4,6 +4,7 @@ import { transformWithEsbuild } from 'vite';
 import { escapeRegexLiterals, escapeRemainingWide } from './vite-one-byte-chunks';
 import { dictionaryLocale, localeSliceId, sliceLocale } from './vite-locale-slices';
 import { chunkHasModule, preloadScript, staticImportClosure } from './vite-preload-app-graph';
+import { vizAssetRequestOf } from './vite-viz-assets-path';
 
 const evaluate = (expression: string) => new Function(`return ${expression}`)();
 const WIDE = /[Ā-\u{10FFFF}]/u;
@@ -87,6 +88,21 @@ describe('locale slices', () => {
     expect(dictionaryLocale('/x/components/Panel.tsx')).toBeNull();
     expect(localeSliceId(featureId, 'uk')).toBe(`${featureId}?i18n-locale=uk`);
     expect(localeSliceId('/x/i18n/messages/en.ts', 'uk')).toBeNull();
+  });
+});
+
+describe('vizAssetRequestOf', () => {
+  test('the query string is dropped before the path is matched', () => {
+    expect(vizAssetRequestOf('/1.0.0/charts.js?v=2&cache=1')).toEqual({ version: '1.0.0', asset: 'charts.js' });
+  });
+
+  test('a version that is not x.y.z, a file that is not a js or css asset, or a traversal is refused', () => {
+    expect(vizAssetRequestOf('/latest/charts.js')).toBeNull();
+    expect(vizAssetRequestOf('/1.0.0/charts.map')).toBeNull();
+    expect(vizAssetRequestOf('/1.0.0/../charts.js')).toBeNull();
+    expect(vizAssetRequestOf('/1.0.0/charts.js/extra')).toBeNull();
+    expect(vizAssetRequestOf('/1.0.0/%E0%A4%A')).toBeNull();
+    expect(vizAssetRequestOf('/1.0.0/%2e%2e/charts.js')).toBeNull();
   });
 });
 

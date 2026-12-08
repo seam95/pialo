@@ -2,8 +2,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 
 const script = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'built-in-skills', 'visualize', 'scripts', 'check-viz.mjs');
 
@@ -31,9 +33,8 @@ const lineConfig: ChartFixture = {
   data: { columns: ['month', 'p50'], rows: [['Jan', 1], ['Feb', null]] },
 };
 
-const assetsDirectory = (): string => {
-  const directory = path.join(root, 'assets', '1.0.0');
-  fs.mkdirSync(directory, { recursive: true });
+const writeAssets = (directory: string): string => {
+  fs.mkdirSync(path.join(directory, '1.0.0'), { recursive: true });
   const files = new Map([
     ['shell.css', '.export-shell{display:block}'],
     ['shell-runtime.js', 'globalThis.__exportShell = true;'],
@@ -42,9 +43,11 @@ const assetsDirectory = (): string => {
     ['charts.js', 'export const chart = "charts";'],
     ['widgets-waterfall.js', 'export const waterfall = "waterfall";'],
   ]);
-  for (const [name, content] of files) fs.writeFileSync(path.join(directory, name), content);
-  return path.join(root, 'assets');
+  for (const [name, content] of files) fs.writeFileSync(path.join(directory, '1.0.0', name), content);
+  return directory;
 };
+
+const assetsDirectory = (): string => writeAssets(path.join(root, 'assets'));
 
 const runWithAssets = (...args: string[]) => spawnSync(process.execPath, [script, ...args], {
   encoding: 'utf8',
@@ -129,6 +132,42 @@ describe('check-viz --check', () => {
     const result = run('--check', write('scripting.html', html));
     expect(result.stderr).toBe('');
     expect(result.status).toBe(0);
+  });
+
+  test('a chart element is found in any letter case, and only as that exact tag', () => {
+    const payload = '<script type="application/json">{"type":"line"}</script>';
+    const upper = run('--check', write('upper-chart.html', `<div><VIZ-CHART>${payload}</VIZ-CHART></div>`));
+    expect(upper.status).toBe(1);
+    expect(upper.stderr).toContain('chart payload');
+
+    const other = run('--check', write('other-tag.html', `<div><viz-chartography>${payload}</viz-chartography></div>`));
+    expect(other.stderr).toBe('');
+    expect(other.status).toBe(0);
+  });
+
+  test('a file url image is read from its path, and a folder named like an image is refused', () => {
+    const shots = path.join(root, 'shots');
+    fs.mkdirSync(path.join(shots, 'folder.png'), { recursive: true });
+    fs.writeFileSync(path.join(shots, 'ok image.png'), PNG);
+
+    const accepted = run('--check', write('image-url.html', `<div><img src="${pathToFileURL(path.join(shots, 'ok image.png')).href}"></div>`));
+    expect(accepted.stderr).toBe('');
+    expect(accepted.status).toBe(0);
+
+    const folder = run('--check', write('image-folder.html', `<div><img src="${path.join(shots, 'folder.png')}"></div>`));
+    expect(folder.status).toBe(1);
+    expect(folder.stderr).toContain('not a file');
+  });
+
+  test('constructing Tweak without importing its module is refused', () => {
+    const body = 'const panel = new Tweak({ container, onChange: apply });';
+    const missing = run('--check', write('tweak-missing.html', `<div><script type="module">${body}</script></div>`));
+    expect(missing.status).toBe(1);
+    expect(missing.stderr).toContain('@pialo/viz/tweak');
+
+    const imported = run('--check', write('tweak-imported.html', `<div><script type="module">import { Tweak } from '@pialo/viz/tweak';\n${body}</script></div>`));
+    expect(imported.stderr).toBe('');
+    expect(imported.status).toBe(0);
   });
 
   test('a fragment over one megabyte is refused', () => {
@@ -306,6 +345,35 @@ describe('check-viz --export', () => {
     expect(Object.keys(imports)).toEqual(['@pialo/viz/charts', '@pialo/viz/widgets/waterfall']);
     expect(atob(imports['@pialo/viz/charts'].split(',')[1])).toContain('"charts"');
     expect(html).not.toContain('widgets-calendar');
+  });
+
+  test('the packaged layout finds the assets five levels above the script', () => {
+    const packageRoot = path.join(root, 'node_modules', '@pialo', 'web');
+    const scripts = path.join(packageRoot, 'build', 'server', 'built-in-skills', 'visualize', 'scripts');
+    fs.mkdirSync(scripts, { recursive: true });
+    fs.copyFileSync(script, path.join(scripts, 'check-viz.mjs'));
+    writeAssets(path.join(packageRoot, 'dist', 'viz-assets'));
+    const out = path.join(root, 'packaged-out.html');
+    const source = write('packaged.html', '<div><script type="module">import "@pialo/viz/charts";</script></div>');
+    const result = spawnSync(process.execPath, [path.join(scripts, 'check-viz.mjs'), '--export', source, out], {
+      encoding: 'utf8',
+      env: { ...process.env, PIALO_VIZ_ASSETS_DIR: '', PIALO_DIST_DIR: '' },
+    });
+
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    expect(fs.readFileSync(out, 'utf8')).toContain('"@pialo/viz/charts"');
+  });
+
+  test('a file url image is inlined into the export', () => {
+    fs.writeFileSync(path.join(root, 'shot.png'), PNG);
+    const source = write('image-export.html', `<div><img src="${pathToFileURL(path.join(root, 'shot.png')).href}"></div>`);
+    const out = path.join(root, 'image-out.html');
+    const result = runWithAssets('--export', source, out);
+
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    expect(fs.readFileSync(out, 'utf8')).toContain(`src="data:image/png;base64,${PNG.toString('base64')}"`);
   });
 
   test('an invalid fragment is not exported', () => {

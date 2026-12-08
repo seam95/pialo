@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const webRoot = fileURLToPath(new URL('../', import.meta.url));
 const contractsRoot = path.join(webRoot, '..', 'contracts');
@@ -72,6 +72,10 @@ export async function buildVizValidator(output = defaultOutput) {
   return output;
 }
 
-if (process.argv[1] && import.meta.url === new URL(`file://${path.resolve(process.argv[1])}`).href) {
+export const isDirectRun = (entry, moduleUrl) => (
+  entry !== undefined && moduleUrl === pathToFileURL(path.resolve(entry)).href
+);
+
+if (isDirectRun(process.argv[1], import.meta.url)) {
   await buildVizValidator(process.argv[2]);
 }
