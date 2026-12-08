@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useSessionWaits } from '@/hooks/useSessionWaits';
+import { useDurationTickerNow } from '@/hooks/useDurationTicker';
 import { useI18n } from '@/lib/i18n';
 import { resumeSubsessionWake, stopSessionWait } from '@/lib/pi/host-api';
 import { piClient } from '@/lib/pi/client';
@@ -37,23 +38,13 @@ const sourceKey = (wait: SessionWaitItem): 'chat.sessionWaits.source.timer' | 'c
   wait.source === 'script' ? 'chat.sessionWaits.source.script' : 'chat.sessionWaits.source.timer'
 );
 
-const useMinuteTicker = (enabled: boolean): number => {
-  const [now, setNow] = React.useState(() => Date.now());
-  React.useEffect(() => {
-    if (!enabled) return;
-    const timer = setInterval(() => setNow(Date.now()), MINUTE_MS);
-    return () => clearInterval(timer);
-  }, [enabled]);
-  return now;
-};
-
 const WaitRow: React.FC<{
   wait: SessionWaitItem;
   stopping: boolean;
   onStop: (wait: SessionWaitItem) => void;
 }> = ({ wait, stopping, onStop }) => {
   const { t } = useI18n();
-  const now = useMinuteTicker(wait.status === 'waiting');
+  const now = useDurationTickerNow(wait.status === 'waiting');
   return (
     <div className="flex tr-composer-row items-center gap-2 ps-3 pe-1.5">
       <Icon name={wait.source === 'script' ? 'refresh' : 'timer'} className="size-3.5 shrink-0 text-muted-foreground" />
