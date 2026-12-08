@@ -192,7 +192,6 @@ interface SessionOptions {
   manager?: SessionManager;
   rolePrompt?: string;
   maxTurns?: number;
-  extraExtensions?: InlineExtension[];
 }
 
 async function openSession(options: SessionOptions = {}): Promise<{ session: AgentSession; runtime: ModelRuntime; manager: SessionManager }> {
@@ -202,7 +201,6 @@ async function openSession(options: SessionOptions = {}): Promise<{ session: Age
     { name: 'codemode', hidden: true, factory: createCodemodeExtension() },
     ...(options.extraExtensions ?? []),
   ];
-  if (options.extraExtensions) extensions.push(...options.extraExtensions);
   if (options.maxTurns !== undefined) extensions.push(createDelegationTurnLimit(options.maxTurns));
   if (options.ceiling) extensions.push(createDelegationToolCeiling(options.ceiling, { activation: 'limit' }));
   if (options.rolePrompt !== undefined) extensions.push(createDelegationRoleInstructions(options.rolePrompt, () => true));
