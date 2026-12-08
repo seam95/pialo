@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { AgentSettlement, SessionSummary } from '@pialo/contracts';
 
-import { createSubsessionNotesStore } from './subsession-notes.js';
 import { createSubsessionRoster, formatFamilyRoster, formatNoteText, injectRosterAndNotesInContext, type LinkedRosterSnapshot } from './subsession-roster.js';
 import { createProjectTrustRuntime } from './project-trust.js';
 import { appendSessionLineage } from './session-lineage.js';
@@ -104,7 +103,6 @@ describe('family roster', () => {
     expect(text).toContain('na‹me›');
     expect(text).not.toContain('\n- fake');
     const noteText = formatNoteText({
-      version: 1,
       noteId: 'note-1',
       parentSessionId: 'parent-1',
       childSessionId: 'child-1',
@@ -294,7 +292,8 @@ describe('context injection', () => {
       loadDefinitions: async () => { throw new Error('unused'); },
       createSubsession: async () => { throw new Error('unused'); },
       promoteSubagent: async () => { throw new Error('unused'); },
-      sendSideSessionsEvent: async () => undefined,
+      sendHostReport: async () => undefined,
+    parentBranchHasDelivery: async () => false,
       ensureAttached: async () => undefined,
       readMessages: async () => ({ messages: [] }),
       sendToSession: async () => undefined,
@@ -309,15 +308,6 @@ describe('context injection', () => {
 
   test('keeps systemPrompt byte-stable and retries the note after an aborted parent turn', async () => {
     const dataDir = path.join(root, 'data');
-    const notesStore = createSubsessionNotesStore({ dataDir });
-    await notesStore.append({
-      parentSessionId: 'parent-1',
-      childSessionId: 'child-1',
-      title: 'Child',
-      ending: 'finished',
-      turnOrigin: 'user',
-      text: 'all done',
-    });
     const summaries = [
       summary('parent-1', { title: 'Parent' }),
       summary('child-1', { title: 'Child', lineage: { kind: 'subsession', parentSessionId: 'parent-1', name: 'child' } }),
@@ -340,6 +330,23 @@ describe('context injection', () => {
     };
     const childManager = SessionManager.create(directory);
     appendSessionLineage(childManager, { kind: 'subsession', parentSessionId: 'parent-1', name: 'child' });
+    const childEntry: SubsessionsSessionEntry = {
+      // SAFETY: the settle path reads only the session name, manager, idle flags, and mailbox surface.
+      session: {
+        sessionId: 'child-1',
+        sessionName: 'Child',
+        isStreaming: false,
+        isIdle: true,
+        pendingMessageCount: 0,
+        sessionManager: childManager,
+      } as never,
+      directory,
+      disposed: false,
+      lastSettlement: { stopReason: 'stop' },
+      activeTurnOrigin: 'user',
+      webUi: { pending: () => null },
+      toolResponses: { hasPending: () => false, pendingToolCallId: () => null },
+    };
     const runtime = createSubsessionsRuntime({
       dataDir,
       trust: createProjectTrustRuntime({ dataDir }),
@@ -349,7 +356,7 @@ describe('context injection', () => {
         firstSettledAtOf: () => 0,
         markFirstSettled: async () => undefined,
       } as never,
-      getSessionEntry: (sessionId) => (sessionId === 'parent-1' ? parentEntry : undefined),
+      getSessionEntry: (sessionId) => (sessionId === 'parent-1' ? parentEntry : sessionId === 'child-1' ? childEntry : undefined),
       getParent: () => undefined,
       // SAFETY: the parent settle path never asks the mailbox for a waiter.
       toolResponses: { forSession: () => ({ hasPending: () => false, pendingToolCallId: () => null }) as never },
@@ -361,7 +368,8 @@ describe('context injection', () => {
       loadDefinitions: async () => { throw new Error('unused'); },
       createSubsession: async () => { throw new Error('unused'); },
       promoteSubagent: async () => { throw new Error('unused'); },
-      sendSideSessionsEvent: async () => undefined,
+      sendHostReport: async () => undefined,
+      parentBranchHasDelivery: async () => false,
       ensureAttached: async () => undefined,
       readMessages: async () => ({ messages: [] }),
       sendToSession: async () => undefined,
@@ -370,6 +378,7 @@ describe('context injection', () => {
 
     expect(startingSessionsPrompt(true)).toBe(startingSessionsPrompt(true));
 
+    await runtime.onSessionSettled('child-1');
     const user: AgentMessage = { role: 'user', content: 'carry on', timestamp: 1 };
     const first = await runtime.injectContext('parent-1', [user]);
     expect(contentOf(first.messages[0])).toContain('The session "Child" you started');
@@ -388,39 +397,28 @@ describe('context injection', () => {
 
   test('replays step-1 staged notes byte-identically before user on tool-loop steps without double-marking or dropping siblings on detach', async () => {
     const dataDir = path.join(root, 'data-loop');
-    const notesStore = createSubsessionNotesStore({ dataDir });
-    await notesStore.append({
-      parentSessionId: 'parent-1',
-      childSessionId: 'child-1',
-      title: 'Child 1',
-      ending: 'finished',
-      turnOrigin: 'user',
-      text: 'child 1 done',
-    });
-    await notesStore.append({
-      parentSessionId: 'parent-1',
-      childSessionId: 'child-2',
-      title: 'Child 2',
-      ending: 'finished',
-      turnOrigin: 'user',
-      text: 'child 2 done',
-    });
-    const child1Manager = SessionManager.create(directory);
-    appendSessionLineage(child1Manager, { kind: 'subsession', parentSessionId: 'parent-1', name: 'child1' });
-    const child1Entry: SubsessionsSessionEntry = {
-      // SAFETY: only sessionId/sessionManager/disposed are read during detach.
-      session: { sessionId: 'child-1', sessionManager: child1Manager } as never,
-      directory,
-      disposed: false,
-      lastSettlement: null,
-      webUi: { pending: () => null },
-      toolResponses: { hasPending: () => false, pendingToolCallId: () => null },
-    };
-    const summaries = [
+    const childSummaries = [
       summary('parent-1', { title: 'Parent' }),
       summary('child-1', { title: 'Child 1', lineage: { kind: 'subsession', parentSessionId: 'parent-1', name: 'child1' } }),
       summary('child-2', { title: 'Child 2', lineage: { kind: 'subsession', parentSessionId: 'parent-1', name: 'child2' } }),
     ];
+    const childManagers = new Map<string, SessionManager>();
+    const childEntries = new Map<string, SubsessionsSessionEntry>();
+    for (const child of ['child-1', 'child-2']) {
+      const manager = SessionManager.create(directory);
+      appendSessionLineage(manager, { kind: 'subsession', parentSessionId: 'parent-1', name: child });
+      childManagers.set(child, manager);
+      childEntries.set(child, {
+        // SAFETY: only sessionId/sessionManager/disposed are read during detach.
+        session: { sessionId: child, sessionName: child, sessionManager: manager } as never,
+        directory,
+        disposed: false,
+        lastSettlement: { stopReason: 'stop' },
+        activeTurnOrigin: 'user',
+        webUi: { pending: () => null },
+        toolResponses: { hasPending: () => false, pendingToolCallId: () => null },
+      });
+    }
     const parentEntry: SubsessionsSessionEntry = {
       // SAFETY: the host path reads only idle flags and the manager surface.
       session: {
@@ -442,24 +440,28 @@ describe('context injection', () => {
       trust: createProjectTrustRuntime({ dataDir }),
       // SAFETY: this test never creates or settles child operations.
       operations: { acceptedOperationOf: () => null } as never,
-      getSessionEntry: (sessionId) => (sessionId === 'parent-1' ? parentEntry : sessionId === 'child-1' ? child1Entry : undefined),
+      getSessionEntry: (sessionId) => (sessionId === 'parent-1' ? parentEntry : childEntries.get(sessionId)),
       getParent: () => undefined,
       // SAFETY: the context injection test never asks the mailbox for a waiter.
       toolResponses: { forSession: () => ({ hasPending: () => false, pendingToolCallId: () => null }) as never },
       isSubsession: () => false,
       isDeletionFrozen: () => false,
       isSessionRemoved: () => false,
-      listSessions: async () => summaries,
+      listSessions: async () => childSummaries,
       listLiveEntries: () => [],
       loadDefinitions: async () => { throw new Error('unused'); },
       createSubsession: async () => { throw new Error('unused'); },
       promoteSubagent: async () => { throw new Error('unused'); },
-      sendSideSessionsEvent: async () => undefined,
+      sendHostReport: async () => undefined,
+      parentBranchHasDelivery: async () => false,
       ensureAttached: async () => undefined,
       readMessages: async () => ({ messages: [] }),
       sendToSession: async () => undefined,
       readSessionMetadata: async () => ({}),
     });
+
+    await runtime.onSessionSettled('child-1');
+    await runtime.onSessionSettled('child-2');
 
     const user: AgentMessage = { role: 'user', content: 'carry on', timestamp: 1 };
     const step1 = await runtime.injectContext('parent-1', [user]);
@@ -475,28 +477,17 @@ describe('context injection', () => {
 
     // Detaching child-1 mid-turn preserves child-2's staged note for delivery confirmation on settlement.
     await runtime.detachSubsession({ sessionId: 'child-1', directory, reason: 'parent_archived' });
+    const afterDetach = await runtime.listQueuedNotes('parent-1');
+    expect(afterDetach.notes.map((note) => note.childSessionId)).toEqual(['child-2']);
     parentEntry.lastSettlement = { stopReason: 'stop' };
     await runtime.onSessionSettled('parent-1');
-    const remainingNotes = await notesStore.list('parent-1');
-    expect(remainingNotes).toHaveLength(1);
-    expect(remainingNotes[0]?.childSessionId).toBe('child-2');
-    expect(remainingNotes[0]?.deliveredToContextAt).toEqual(expect.any(Number));
+    const afterSettle = await runtime.listQueuedNotes('parent-1');
+    expect(afterSettle.notes).toHaveLength(0);
     runtime.dispose();
   });
 
   test('formats live context usage and offline last-known usage without fabricating missing numbers', async () => {
-    const dataDir = path.join(root, 'data-usage');
-    const notesStore = createSubsessionNotesStore({ dataDir });
-    await notesStore.append({
-      parentSessionId: 'parent-1',
-      childSessionId: 'child-offline',
-      title: 'Offline Child',
-      name: 'offline',
-      ending: 'finished',
-      turnOrigin: 'agent',
-      text: 'done',
-      contextUsage: { tokens: 820_000, contextWindow: 1_000_000, percent: 82, compactAtTokens: 800_000 },
-    });
+    const offlineUsage = { tokens: 820_000, contextWindow: 1_000_000, percent: 82, compactAtTokens: 800_000 };
     const liveChild: SubsessionsSessionEntry = {
       // SAFETY: roster reads only sessionId, streaming flags, model, getContextUsage, and settingsManager.
       session: {
@@ -526,13 +517,7 @@ describe('context injection', () => {
       ],
       getSessionEntry: (sessionId) => (sessionId === 'child-live' ? liveChild : undefined),
       isSessionRemoved: () => false,
-      latestContextUsageByChild: async (rootSessionId) => {
-        const map = new Map<string, NonNullable<Awaited<ReturnType<typeof notesStore.list>>[number]['contextUsage']>>();
-        for (const note of await notesStore.list(rootSessionId)) {
-          if (note.contextUsage !== undefined) map.set(note.childSessionId, note.contextUsage);
-        }
-        return map;
-      },
+      latestContextUsageByChild: async () => new Map([['child-offline', offlineUsage]]),
     });
     const snapshot = await roster.buildLinkedFamilyRoster('parent-1');
     if (!snapshot) throw new Error('expected snapshot');
@@ -542,9 +527,61 @@ describe('context injection', () => {
     expect(formatted).toContain('empty (child-empty) "Empty Child" — idle');
     expect(formatted).not.toContain('empty (child-empty) "Empty Child" — idle, context');
 
-    const stored = await notesStore.list('parent-1');
-    const firstNote = stored[0];
-    if (!firstNote) throw new Error('expected stored note');
-    expect(formatNoteText(firstNote)).toContain('[context 82% (820k/1000k, compact at 800k)]');
+    expect(formatNoteText({
+      noteId: 'note-offline',
+      parentSessionId: 'parent-1',
+      childSessionId: 'child-offline',
+      title: 'Offline Child',
+      name: 'offline',
+      ending: 'finished',
+      turnOrigin: 'agent',
+      excerpt: 'done',
+      totalChars: 4,
+      createdAt: 1,
+      contextUsage: offlineUsage,
+    })).toContain('[context 82% (820k/1000k, compact at 800k)]');
+  });
+
+  test('reports backgroundWork as working and appends elapsed/silent/active tool summary in roster lines', async () => {
+    const NOW = 3_600_000;
+    const runningChild = entry('child-running', { streaming: true });
+    runningChild.turnStartedAt = NOW - 34 * 60_000;
+    runningChild.lastActivityAt = NOW - 16 * 60_000;
+    // SAFETY: the roster reads only name/preview/startedAt from these activity snapshots.
+    runningChild.activeTools = new Map([
+      ['call-1', { toolCallId: 'call-1', name: 'bash', preview: 'bun run migrate', startedAt: NOW - 12 * 60_000, lastUpdateAt: NOW - 60_000 }],
+    ]);
+    const backgroundChild = entry('child-bg');
+    backgroundChild.lastActivityAt = NOW - 5 * 60_000;
+    const entries = new Map<string, SubsessionsSessionEntry>([
+      ['child-running', runningChild],
+      ['child-bg', backgroundChild],
+    ]);
+    const roster = createSubsessionRoster({
+      listSessions: async () => [
+        summary('parent-1', { title: 'Parent' }),
+        summary('child-running', { title: 'Runner', lineage: { kind: 'subsession', parentSessionId: 'parent-1', name: 'runner' } }),
+        summary('child-bg', { title: 'Bg child', lineage: { kind: 'subsession', parentSessionId: 'parent-1', name: 'bg' } }),
+      ],
+      getSessionEntry: (sessionId) => entries.get(sessionId),
+      isSessionRemoved: () => false,
+      backgroundSnapshot: (sessionId) => {
+        if (sessionId !== 'child-bg') return [];
+        // SAFETY: the roster reads only status/command/startedAt/id from this wire stub.
+        return [{ status: 'running', command: 'bun run dev', startedAt: NOW - 600_000, id: 'bg-1' } as never];
+      },
+    });
+    const snapshot = await roster.buildLinkedFamilyRoster('parent-1');
+    if (!snapshot) throw new Error('expected snapshot');
+    const running = snapshot.sessions.find((session) => session.sessionId === 'child-running');
+    expect(running?.status).toBe('working');
+    expect(running?.backgroundWork).toBeUndefined();
+    const background = snapshot.sessions.find((session) => session.sessionId === 'child-bg');
+    expect(background?.status).toBe('working');
+    expect(background?.backgroundWork).toBe(1);
+    const formatted = formatFamilyRoster(snapshot, NOW);
+    expect(formatted).toContain('working 34m (silent 16m, bash "bun run migrate" 12m so far)');
+    expect(formatted).toContain('working (silent 5m, 1 background command)');
+    expect(formatted.match(/silent/g)?.length).toBe(2);
   });
 });

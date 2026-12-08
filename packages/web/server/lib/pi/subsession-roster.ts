@@ -1,10 +1,12 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
-import type { SessionSummary, SubsessionContextUsage, WireJson } from '@pialo/contracts';
+import type { SessionSummary, SubsessionContextUsage, WireBackgroundCommand, WireJson } from '@pialo/contracts';
 
 import { isNumber, isRecord, isString } from '../shared/object-guards.js';
+import type { ActiveToolSnapshot } from './session-activity.js';
 import type { SubsessionsSessionEntry } from './subsessions-host.js';
 import { safeLinkedText } from './subsession-handback.js';
-import { sanitizeNoteExcerpt, type SubsessionNote } from './subsession-notes.js';
+import { sanitizeNoteExcerpt } from './subsession-notes-format.js';
+import type { SubsessionQueuedNote } from '@pialo/contracts';
 
 export type LinkedSessionStatus = 'working' | 'needs the user' | 'idle' | 'failed' | 'done';
 
@@ -20,6 +22,10 @@ export interface LinkedSessionInfo {
   wakeParentWhenDone?: boolean | undefined;
   worktreeBranch?: string | undefined;
   contextUsage?: SubsessionContextUsage | undefined;
+  turnStartedAt?: number | null | undefined;
+  lastActivityAt?: number | undefined;
+  activeTools?: readonly ActiveToolSnapshot[] | undefined;
+  backgroundWork?: number | undefined;
 }
 
 export interface LinkedRosterSnapshot {
@@ -36,6 +42,7 @@ export interface SubsessionRosterDependencies {
   isSessionRemoved: (sessionId: string) => boolean;
   readSessionMetadata?: ((sessionId: string) => Promise<Record<string, WireJson>>) | undefined;
   latestContextUsageByChild?: ((rootSessionId: string) => Promise<ReadonlyMap<string, SubsessionContextUsage>>) | undefined;
+  backgroundSnapshot?: ((sessionId: string) => readonly WireBackgroundCommand[]) | undefined;
 }
 
 const clampPercent = (tokens: number, contextWindow: number): number => (
@@ -146,13 +153,24 @@ const interactionIdOf = (
   return summary.state?.needsInput?.interactionId;
 };
 
+export interface SessionStatusSources {
+  runningBackgroundCommands?: number | undefined;
+  runningSubagents?: number | undefined;
+  activeWaits?: number | undefined;
+  runningManagedChildren?: number | undefined;
+}
+
 export function sessionStatusOf(
   summary: SessionSummary,
   entry: SubsessionsSessionEntry | undefined,
+  sources?: SessionStatusSources | undefined,
 ): LinkedSessionStatus {
   if (interactionIdOf(summary, entry) !== undefined) return 'needs the user';
   const streaming = entry ? entry.session.isStreaming : summary.isStreaming;
   if (streaming) return 'working';
+  if ((sources?.runningBackgroundCommands ?? 0) > 0) return 'working';
+  if ((sources?.runningSubagents ?? 0) > 0) return 'working';
+  if ((sources?.runningManagedChildren ?? 0) > 0) return 'working';
   const settlement = entry?.lastSettlement ?? summary.lastSettlement ?? null;
   if (settlement) {
     if (settlement.stopReason === 'error' || settlement.stopReason === 'length') return 'failed';
@@ -224,12 +242,14 @@ export function createSubsessionRoster(dependencies: SubsessionRosterDependencie
     const sessions: LinkedSessionInfo[] = family.members.map((summary) => {
       const isRoot = summary.sessionId === family.root;
       const entry = dependencies.getSessionEntry(summary.sessionId);
+      const runningBackground = (dependencies.backgroundSnapshot?.(summary.sessionId) ?? [])
+        .filter((command) => command.status === 'running').length;
       const info: LinkedSessionInfo = {
         sessionId: summary.sessionId,
         directory: summary.directory,
         title: summary.title,
         name: sessionNameOf(summary, isRoot),
-        status: sessionStatusOf(summary, entry),
+        status: sessionStatusOf(summary, entry, { runningBackgroundCommands: runningBackground }),
         isRoot,
         wakeParentWhenDone: summary.lineage?.wakeParentWhenDone !== false,
       };
@@ -237,6 +257,12 @@ export function createSubsessionRoster(dependencies: SubsessionRosterDependencie
       const interactionId = interactionIdOf(summary, entry);
       if (interactionId !== undefined) info.interactionId = interactionId;
       if (summary.lineage?.worktreeBranch !== undefined) info.worktreeBranch = summary.lineage.worktreeBranch;
+      if (entry && !entry.disposed) {
+        if (entry.turnStartedAt !== undefined) info.turnStartedAt = entry.turnStartedAt;
+        if (entry.lastActivityAt !== undefined) info.lastActivityAt = entry.lastActivityAt;
+        if (entry.activeTools !== undefined && entry.activeTools.size > 0) info.activeTools = [...entry.activeTools.values()];
+      }
+      if (runningBackground > 0) info.backgroundWork = runningBackground;
       const liveUsage = readLiveContextUsage(entry, summary.model?.contextWindow);
       if (liveUsage !== undefined) {
         info.contextUsage = liveUsage;
@@ -262,19 +288,49 @@ export function createSubsessionRoster(dependencies: SubsessionRosterDependencie
   return { buildLinkedFamilyRoster };
 }
 
-export function formatFamilyRoster(snapshot: LinkedRosterSnapshot): string {
+const ROSTER_ACTIVE_TOOLS_MAX = 2;
+
+const rosterDurationLabel = (ms: number): string => {
+  const totalMinutes = Math.max(0, Math.round(ms / 60_000));
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (hours === 0) return `${minutes}m`;
+  return `${hours}h ${minutes}m`;
+};
+
+const runtimeSummaryOf = (session: LinkedSessionInfo, now: number): string => {
+  const elapsed = session.status === 'working' && isNumber(session.turnStartedAt)
+    ? ` ${rosterDurationLabel(now - session.turnStartedAt)}`
+    : '';
+  const parts: string[] = [];
+  if (isNumber(session.lastActivityAt)) parts.push(`silent ${rosterDurationLabel(now - session.lastActivityAt)}`);
+  const tools = session.activeTools ?? [];
+  if (tools.length > 0) {
+    const shown = tools.slice(0, ROSTER_ACTIVE_TOOLS_MAX);
+    const more = tools.length - shown.length;
+    const rendered = shown.map((tool) => `${tool.name} "${safeLinkedText(tool.preview)}" ${rosterDurationLabel(now - tool.startedAt)} so far`);
+    parts.push(`${rendered.join(', ')}${more > 0 ? `, +${more} more` : ''}`);
+  }
+  if (isNumber(session.backgroundWork) && session.backgroundWork > 0) {
+    parts.push(`${session.backgroundWork} background command${session.backgroundWork === 1 ? '' : 's'}`);
+  }
+  const details = parts.length === 0 ? '' : ` (${parts.join(', ')})`;
+  return `${elapsed}${details}`;
+};
+
+export function formatFamilyRoster(snapshot: LinkedRosterSnapshot, now: number = Date.now()): string {
   const peers = snapshot.sessions.filter((session) => session.sessionId !== snapshot.callerSessionId);
   if (peers.length === 0) return '';
   const lines = [ROSTER_HEADING];
   for (const session of peers) {
     const branch = session.worktreeBranch === undefined ? '' : ` (branch "${safeLinkedText(session.worktreeBranch)}")`;
     const context = session.contextUsage === undefined ? '' : `, ${formatSubsessionContextUsage(session.contextUsage)}`;
-    lines.push(`- ${safeLinkedText(session.name)} (${session.sessionId}) "${safeLinkedText(session.title)}" — ${session.status}${branch}${context}`);
+    lines.push(`- ${safeLinkedText(session.name)} (${session.sessionId}) "${safeLinkedText(session.title)}" — ${session.status}${runtimeSummaryOf(session, now)}${branch}${context}`);
   }
   return lines.join('\n');
 }
 
-export function formatNoteText(note: SubsessionNote): string {
+export function formatNoteText(note: SubsessionQueuedNote): string {
   const ending = note.ending === 'finished'
     ? 'finished a turn'
     : note.ending === 'failed'
@@ -300,7 +356,7 @@ export function formatNoteText(note: SubsessionNote): string {
   return `The session "${safeLinkedText(note.title)}" you started (${note.childSessionId}${namePart}) ${ending}${branchSuffix}${contextSuffix}${waitingSuffix}.${reportClause} Read it with \`session_read\` if you need details${sendClause} and ${closing}.`;
 }
 
-export function formatSubsessionContext(notes: readonly SubsessionNote[], roster: string): string {
+export function formatSubsessionContext(notes: readonly SubsessionQueuedNote[], roster: string): string {
   const parts = notes.map(formatNoteText);
   if (roster.length > 0) parts.push(roster);
   return parts.join('\n\n');
@@ -347,7 +403,7 @@ const findTriggerIndex = (messages: readonly AgentMessage[], replay: StagedConte
 export function injectRosterAndNotesInContext(
   messages: readonly AgentMessage[],
   roster: string,
-  pendingNotes: readonly SubsessionNote[],
+  pendingNotes: readonly SubsessionQueuedNote[],
   options?: { replayBeforeTrigger?: StagedContextReplay | undefined },
 ): ContextInjectionResult {
   const replay = options?.replayBeforeTrigger;

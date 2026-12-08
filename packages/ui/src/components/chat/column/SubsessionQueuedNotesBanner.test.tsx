@@ -118,6 +118,66 @@ describe('SubsessionQueuedNotesBanner', () => {
     expect(container.textContent).toBe('');
   });
 
+  test('renders Resume auto-wake when paused and calls resumeSubsessionWake on click', async () => {
+    const { createRoot } = await import('react-dom/client');
+    const container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+
+    const originalConnection = piClient.connection.bind(piClient);
+    const originalSubscribe = piClient.subscribePushes.bind(piClient);
+    const pushListeners = new Set<(push: WsPush) => void>();
+    const resumeRequests: Array<{ parentSessionId: string }> = [];
+    // SAFETY: resumeSubsessionWake calls only connection().request on piClient.
+    piClient.connection = () => ({
+      request: async (method: string, params: { parentSessionId?: string }) => {
+        if (method === 'subsession.resumeWake' && params.parentSessionId !== undefined) {
+          resumeRequests.push({ parentSessionId: params.parentSessionId });
+          return {
+            resumed: true,
+            snapshot: { parentSessionId: 'parent-1', notes: [], wakePausedReason: null },
+          };
+        }
+        return { parentSessionId: 'parent-1', notes: [noteOf()], wakePausedReason: 'stopped' };
+      },
+    }) as never;
+    piClient.subscribePushes = (listener: (push: WsPush) => void) => {
+      pushListeners.add(listener);
+      return () => { pushListeners.delete(listener); };
+    };
+
+    try {
+      await act(async () => {
+        root?.render(
+          <I18nProvider>
+            <SubsessionQueuedNotesBanner
+              sessionId="parent-1"
+              sessionIsWorking={false}
+              isMobile={false}
+            />
+          </I18nProvider>,
+        );
+      });
+      expect(container.textContent).toContain('Auto-continue is paused after the last stop');
+
+      const resumeButton = [...container.querySelectorAll('button')].find((button) => button.textContent?.includes('Resume auto-wake'));
+      expect(resumeButton).toBeDefined();
+      await act(async () => { resumeButton?.click(); });
+      expect(resumeRequests).toEqual([{ parentSessionId: 'parent-1' }]);
+
+      await act(async () => {
+        for (const listener of pushListeners) {
+          listener({ channel: 'subsession.queuedNotesChanged', data: { parentSessionId: 'parent-1', notes: [], wakePausedReason: null } });
+        }
+      });
+      expect(container.textContent).not.toContain('Resume auto-wake');
+      expect(container.textContent).not.toContain('Update from Phase 2');
+    } finally {
+      piClient.connection = originalConnection;
+      piClient.subscribePushes = originalSubscribe;
+    }
+  });
+
   test('useSubsessionQueuedNotes preserves authoritative state on fetch failure and reconciles live pushes', async () => {
     const { createRoot } = await import('react-dom/client');
     const container = document.createElement('div');

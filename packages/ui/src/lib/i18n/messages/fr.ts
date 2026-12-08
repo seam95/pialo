@@ -1,4 +1,6 @@
 import { settingsDict } from './fr.settings';
+import { sessionLeadI18n } from './session-lead.i18n';
+import { sessionWaitsI18n } from './session-waits.i18n';
 import { capabilitySettingsI18n } from './capability-settings.i18n';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
 import { referencePickerI18n } from './reference-picker.i18n';
@@ -130,6 +132,8 @@ export const dict = {
   ...settingsDict,
   ...capabilitySettingsI18n['fr'],
   ...selectionApprovalI18n.fr,
+  ...sessionWaitsI18n.fr,
+  ...sessionLeadI18n.fr,
   'gitView.operation.title': 'Opération Git',
   'gitView.operation.recovery.storage': 'Pialo ne peut pas enregistrer ici l’état des transferts Git. Autorisez le stockage du site et rechargez ; d’ici là, push et pull sont en pause.',
   'gitView.operation.recovery.capacity': 'Trop de transferts Git inachevés sont enregistrés. Vérifiez ceux ci-dessous avant d’en lancer un autre.',

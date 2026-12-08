@@ -10,6 +10,8 @@ export const createAgentActions: UIStoreSlice<
   | 'setVisualizeOfflineOnly'
   | 'setAgentBackgroundCommandsToolEnabled'
   | 'setSubsessionNewTaskPrompt'
+  | 'setSubsessionWaitsEnabled'
+  | 'setSubsessionLeadEnabled'
 > = (set) => ({
   setAgentScheduleToolEnabled: (value) => {
     set({ agentScheduleToolEnabled: value });
@@ -41,5 +43,13 @@ export const createAgentActions: UIStoreSlice<
 
   setSubsessionNewTaskPrompt: (value: SubsessionNewTaskPrompt) => {
     set({ subsessionNewTaskPrompt: value });
+  },
+
+  setSubsessionWaitsEnabled: (value: boolean) => {
+    set({ subsessionWaitsEnabled: value });
+  },
+
+  setSubsessionLeadEnabled: (value: boolean) => {
+    set({ subsessionLeadEnabled: value });
   },
 });

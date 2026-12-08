@@ -1,3 +1,4 @@
+import React from 'react';
 import { toast } from '@/components/ui';
 import { Icon } from '@/components/icon/Icon';
 import { SessionReadMenuItem } from '@/components/session/SessionReadMenuItem';
@@ -9,6 +10,10 @@ import type { Session } from '@/lib/pi/model';
 import { getSessionPinList } from '@/lib/sessionPins';
 import { isOperatorChildSession } from '@/lib/sessionOperatorChild';
 import { takeOverSession } from '@/sync/session-take-over';
+import { isActiveLeadSession } from '@/lib/sessionLead';
+import { handOverSessionToLead, setLeadEnabled } from '@/lib/pi/host-api';
+import { piClient } from '@/lib/pi/client';
+import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
 import { formatShortcutForDisplay, getEffectiveShortcutCombo } from '@/lib/shortcuts';
 import { DEFAULT_PIN_LIST } from '@/lib/sidebarSections';
 import { formatDirectoryName } from '@/lib/utils';
@@ -77,6 +82,19 @@ export function SessionActionsMenuItems({
   const archiveShortcut = formatShortcutForDisplay(getEffectiveShortcutCombo('archive_current_session', shortcutOverrides), '');
   const takeOver = () => {
     void takeOverSession(session.id, directory).catch(() => toast.error(t('sessions.sidebar.session.takeOver.failed')));
+  };
+  const isLead = isActiveLeadSession(session);
+  const isTopLevel = session.parentID === undefined;
+  const setLead = (enabled: boolean) => {
+    if (!directory) return;
+    void setLeadEnabled(piClient, session.id, directory, enabled).catch(() => toast.error(t('sessions.sidebar.session.lead.failed')));
+  };
+  const entityById = useGlobalSessionsStore((state) => state.entityById);
+  const leadsInProject = React.useMemo(() => [...entityById.values()]
+    .filter((candidate) => candidate.directory === directory && isActiveLeadSession(candidate)), [entityById, directory]);
+  const handOver = (leadSessionId: string) => {
+    if (!directory) return;
+    void handOverSessionToLead(piClient, session.id, directory, leadSessionId).catch(() => toast.error(t('sessions.sidebar.session.lead.handOverFailed')));
   };
 
   const copySessionId = () => {
@@ -257,6 +275,27 @@ export function SessionActionsMenuItems({
             {t('sessions.sidebar.session.menu.takeOver')}
           </Item>
         </SessionMenuItemHint>
+      ) : null}
+      {!archived && isTopLevel ? (
+        <Item onClick={() => setLead(!isLead)} className="[&>svg]:me-1" data-session-set-lead={session.id}>
+          <Icon name="chat-ai-3" className="me-1 h-4 w-4" />
+          {isLead ? t('sessions.sidebar.session.lead.disable') : t('sessions.sidebar.session.lead.enable')}
+        </Item>
+      ) : null}
+      {!archived && isTopLevel && !isLead && leadsInProject.length > 0 ? (
+        <Sub>
+          <SubTrigger className="[&>svg]:me-1">
+            <Icon name="external-link" className="me-1 h-4 w-4" />
+            {t('sessions.sidebar.session.lead.handOver')}
+          </SubTrigger>
+          <SubContent>
+            {leadsInProject.map((leadSession) => (
+              <Item key={leadSession.id} onClick={() => handOver(leadSession.id)} data-session-hand-over={leadSession.id}>
+                {leadSession.title}
+              </Item>
+            ))}
+          </SubContent>
+        </Sub>
       ) : null}
       <PinToMenu
         slots={slots}

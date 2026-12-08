@@ -241,7 +241,7 @@ describe('PluginsPage', () => {
   const builtinPlugin = (id: 'builtin:subagents' | 'builtin:subsessions', overrides: Partial<WireExtensionEntry> = {}) => extension({
     path: id,
     id,
-    tools: id === 'builtin:subagents' ? ['Agent', 'subagent_result'] : ['start_session'],
+    tools: id === 'builtin:subagents' ? ['Agent', 'subagent_result'] : ['start_session', 'hand_off_to_session', 'dismiss_task', 'session_list', 'session_info', 'session_read', 'session_search', 'session_send', 'session_stop', 'session_archive', 'session_wait', 'lead_brief', 'lead_digest'],
     commands: [],
     enabled: true,
     activationState: 'enabled',
@@ -321,7 +321,7 @@ describe('PluginsPage', () => {
     expect(container.textContent).not.toContain('builtin:mcp');
     expect(container.querySelector('[data-settings-item="plugins.builtin"]')).not.toBeNull();
     expect(container.querySelector('[data-settings-item="plugins.codemode"]')).not.toBeNull();
-    expect(container.querySelector('[data-settings-item="plugins.subsessions"]')?.textContent).toContain('8 tools');
+    expect(container.querySelector('[data-settings-item="plugins.subsessions"]')?.textContent).toContain(`${builtinCatalog().extensions.find((entry) => entry.id === 'builtin:subsessions')?.tools.length ?? 0} tools`);
 
     await openRow(container, 'Session management');
     expect(button(container, 'Ask me')).toBeDefined();

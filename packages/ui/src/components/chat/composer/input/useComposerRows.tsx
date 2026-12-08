@@ -19,6 +19,8 @@ import { ComposerContextRows } from '../../composer/ui/ComposerContextRows';
 import { RevertedMessagesStrip } from '../../RevertedMessagesStrip';
 import { SessionFolderMissingRow } from '../../SessionFolderMissingRow';
 import { BackgroundShellsStrip } from '@/components/chat/BackgroundShellsStrip';
+import { SessionWaitsStrip } from '@/components/chat/SessionWaitsStrip';
+import { ManagedSubsessionBanner } from '@/components/chat/column/ManagedSubsessionBanner';
 import { ComposerStatusStrip } from '@/components/chat/ComposerStatusStrip';
 import { useWorktreeBootstrapPending } from '@/hooks/useWorktreeBootstrapPending';
 import { useShownAfter } from '@/hooks/useShownAfter';
@@ -79,6 +81,14 @@ export function useComposerRows({
         />
     ) : null;
 
+    const sessionWaitsRow = !isBtwActive && !newSessionDraftOpen ? (
+        <SessionWaitsStrip key={currentSessionId ?? ''} sessionId={currentSessionId} />
+    ) : null;
+
+    const managedSubsessionRow = !isBtwActive && !newSessionDraftOpen ? (
+        <ManagedSubsessionBanner key={currentSessionId ?? ''} sessionId={currentSessionId} directory={currentSessionDirectoryForSync ?? currentDirectory} />
+    ) : null;
+
     const worktreeSetupDirectory = currentSessionDirectoryForSync ?? currentDirectory ?? null;
 
     const worktreeSetupPending = useWorktreeBootstrapPending(isBtwActive ? null : worktreeSetupDirectory);
@@ -112,12 +122,14 @@ export function useComposerRows({
         ? <SessionFolderMissingRow sessionId={currentSessionId} directory={currentSessionDirectoryForSync} />
         : null;
 
-    const composerTopRows = folderMissingRow || worktreeSetupRow || creatingSessionRow || backgroundShellsRow || revertRow || queueRow ? (
+    const composerTopRows = folderMissingRow || worktreeSetupRow || creatingSessionRow || managedSubsessionRow || backgroundShellsRow || sessionWaitsRow || revertRow || queueRow ? (
         <>
             {folderMissingRow}
                 {worktreeSetupRow}
             {creatingSessionRow}
+            {managedSubsessionRow}
             {backgroundShellsRow}
+            {sessionWaitsRow}
             {revertRow}
             {queueRow}
         </>

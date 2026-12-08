@@ -45,6 +45,7 @@ const operationSchema = z.object({
   name: z.string().optional(),
   proposalId: z.string().optional(),
   startedBy: startedBySchema.optional(),
+  ownership: z.enum(['managed', 'collaborative']).optional(),
   wakeWhenDone: z.boolean().optional(),
   firstSettledAt: z.number().optional(),
   firstStatus: z.enum(['completed', 'failed', 'aborted']).optional(),
@@ -75,6 +76,7 @@ export interface CreateSubsessionInput {
   useWorktree?: boolean | undefined;
   forkAt?: 'tool-call' | 'branch-tip' | undefined;
   startedBy?: SubsessionStartedBy | undefined;
+  ownership?: 'managed' | 'collaborative' | undefined;
 }
 
 export interface CreateOfferShellInput {
@@ -115,6 +117,7 @@ export interface DelegationOperationsDependencies {
   findSession: (sessionId: string, directory: string) => Promise<SessionSummary | null>;
   appendLineage?: (sessionId: string, lineage: SessionLineage) => void;
   isSubsession: (parentSessionId: string) => boolean;
+  parentLineageOf?: ((parentSessionId: string) => SessionLineage | null) | undefined;
   prompt: (sessionId: string, text: string) => Promise<{ accepted: true }>;
   worktree?: SubagentWorktreePort | undefined;
   isLinkedWorktree?: ((directory: string) => Promise<boolean>) | undefined;
@@ -141,7 +144,7 @@ const pendingTaskTextOf = (operation: DelegationOperation): string => (
   operation.task === undefined ? '' : firstMessageOf(operation, operation.task, operation.background)
 );
 
-const summaryWithLineage = (summary: SessionSummary, operation: DelegationOperation): SessionSummary => {
+const summaryWithLineage = (summary: SessionSummary, operation: DelegationOperation, parentLineage: SessionLineage | null): SessionSummary => {
   const lineage: SessionLineage = {
     kind: 'subsession',
     parentSessionId: operation.parentSessionId,
@@ -152,6 +155,9 @@ const summaryWithLineage = (summary: SessionSummary, operation: DelegationOperat
   if (operation.name !== undefined) lineage.name = operation.name;
   if (operation.sharedCheckout === true) lineage.sharedCheckout = true;
   if (operation.startedBy !== undefined) lineage.startedBy = operation.startedBy;
+  const ownership = operation.ownership ?? parentLineage?.ownership;
+  if (ownership !== undefined) lineage.ownership = ownership;
+  lineage.depth = (parentLineage?.depth ?? 0) + 1;
   const next: SessionSummary = { ...summary, lineage };
   if (operation.phase === 'needsInput' && operation.task !== undefined) next.pendingTask = pendingTaskTextOf(operation);
   if (operation.phase === 'briefOwed') next.briefOwed = true;
@@ -219,6 +225,10 @@ export function createDelegationOperations(dependencies: DelegationOperationsDep
     index(operation);
     syncPending(operation);
   };
+  const summaryProjectionOf = (summary: SessionSummary, operation: DelegationOperation): SessionSummary => (
+    summaryWithLineage(summary, operation, dependencies.parentLineageOf?.(operation.parentSessionId) ?? null)
+  );
+
   const setPhase = (operation: DelegationOperation, phase: DelegationOperationPhase): DelegationOperation => {
     const next = { ...operation, phase, updatedAt: Date.now() };
     write(next);
@@ -278,6 +288,10 @@ export function createDelegationOperations(dependencies: DelegationOperationsDep
     if (operation.name !== undefined) lineage.name = operation.name;
     if (operation.sharedCheckout === true) lineage.sharedCheckout = true;
     if (operation.startedBy !== undefined) lineage.startedBy = operation.startedBy;
+    const parentLineage = dependencies.parentLineageOf?.(operation.parentSessionId) ?? null;
+    const ownership = operation.ownership ?? parentLineage?.ownership;
+    if (ownership !== undefined) lineage.ownership = ownership;
+    lineage.depth = (parentLineage?.depth ?? 0) + 1;
     let summary = await dependencies.findSession(operation.childSessionId, operation.directory);
     if (!summary) {
       const createInput: Parameters<DelegationOperationsDependencies['createSession']>[0] = {
@@ -298,7 +312,7 @@ export function createDelegationOperations(dependencies: DelegationOperationsDep
   };
 
   const createSubsession = async (input: CreateSubsessionInput): Promise<SessionSummary> => {
-    if (dependencies.isSubsession(input.parentSessionId)) {
+    if (input.ownership !== 'managed' && dependencies.isSubsession(input.parentSessionId)) {
       throw new PiHostError('INVALID_PARAMS', 'A subsession cannot create another visible subsession');
     }
     const key = keyOf(input.parentSessionId, input.toolCallId);
@@ -324,13 +338,13 @@ export function createDelegationOperations(dependencies: DelegationOperationsDep
           if (operation.phase === 'accepted' || operation.phase === 'needsInput' || operation.phase === 'briefOwed') {
             const summary = await dependencies.findSession(operation.childSessionId, operation.directory);
             if (!summary) throw new PiHostError('SESSION_NOT_FOUND', `Unknown subsession: ${operation.childSessionId}`);
-            return summaryWithLineage(summary, operation);
+            return summaryProjectionOf(summary, operation);
           }
           if (operation.phase === 'admitting') {
             operation = setPhase(operation, 'needsInput');
             const summary = await dependencies.findSession(operation.childSessionId, operation.directory);
             if (!summary) throw new PiHostError('SESSION_NOT_FOUND', `Unknown subsession: ${operation.childSessionId}`);
-            return summaryWithLineage(summary, operation);
+            return summaryProjectionOf(summary, operation);
           }
         } else {
           const parentDirectory = path.resolve(input.directory);
@@ -374,6 +388,7 @@ export function createDelegationOperations(dependencies: DelegationOperationsDep
           };
           if (input.background !== undefined) operation.background = input.background;
           if (name !== undefined) operation.name = name;
+          if (input.ownership !== undefined) operation.ownership = input.ownership;
           if (input.useWorktree === false) operation.sharedCheckout = true;
           if (worktreeBranch !== undefined) {
             operation.worktreeBranch = worktreeBranch;
@@ -392,7 +407,7 @@ export function createDelegationOperations(dependencies: DelegationOperationsDep
             operation = setPhase(operation, 'needsInput');
             console.warn(`[pi] subsession ${operation.childSessionId} did not accept its first task`, error);
           }
-          return summaryWithLineage(summary, operation);
+          return summaryProjectionOf(summary, operation);
         }
 
         const forkSnapshot = input.context === 'fork'
@@ -411,7 +426,7 @@ export function createDelegationOperations(dependencies: DelegationOperationsDep
           operation = setPhase(operation, 'needsInput');
           console.warn(`[pi] subsession ${operation.childSessionId} did not accept its first task`, error);
         }
-        return summaryWithLineage(summary, operation);
+        return summaryProjectionOf(summary, operation);
       }, { waitMs: 10_000 });
     } finally {
       inFlight.delete(key);
@@ -433,7 +448,7 @@ export function createDelegationOperations(dependencies: DelegationOperationsDep
             throw new PiHostError('SESSION_CONFLICT', 'This tool call already created a different subsession');
           }
           const summary = await createSessionForOperation(operation, null);
-          return { summary: summaryWithLineage(summary, operation), proposalId: operation.proposalId };
+          return { summary: summaryProjectionOf(summary, operation), proposalId: operation.proposalId };
         }
         const parentDirectory = path.resolve(input.directory);
         const linkedParent = await linkedParentOf(parentDirectory, undefined);
@@ -474,7 +489,7 @@ export function createDelegationOperations(dependencies: DelegationOperationsDep
         }
         write(operation);
         const summary = await createSessionForOperation(operation, null);
-        return { summary: summaryWithLineage(summary, operation), proposalId: operation.proposalId ?? '' };
+        return { summary: summaryProjectionOf(summary, operation), proposalId: operation.proposalId ?? '' };
       }, { waitMs: 10_000 });
     } finally {
       inFlight.delete(key);
@@ -502,7 +517,7 @@ export function createDelegationOperations(dependencies: DelegationOperationsDep
           }
           const summary = await dependencies.findSession(operation.childSessionId, operation.directory);
           if (!summary) throw new PiHostError('SESSION_NOT_FOUND', `Unknown subsession: ${operation.childSessionId}`);
-          return summaryWithLineage(summary, operation);
+          return summaryProjectionOf(summary, operation);
         }
         const forkSnapshot = input.context === 'fork'
           ? dependencies.captureFork?.(input.parentSessionId, input.toolCallId)
@@ -542,7 +557,7 @@ export function createDelegationOperations(dependencies: DelegationOperationsDep
           operation = setPhase(operation, 'needsInput');
           console.warn(`[pi] subsession ${operation.childSessionId} did not accept its brief`, error);
         }
-        return summaryWithLineage(summary, operation);
+        return summaryProjectionOf(summary, operation);
       }, { waitMs: 10_000 });
     } finally {
       inFlight.delete(key);

@@ -6,11 +6,12 @@
 |---|---|
 | `schedule.ts` | `pialo_schedule` 工具：列出、创建、更新、删除和运行项目定时任务，按 `agentScheduleToolEnabled` 门控。 |
 | `tool-setting-gate.ts` | 按设置开关撤下和恢复一个扩展的工具。定时任务、后台命令和会话 Todo 扩展共用。 |
+| `waits.ts` | `session_wait` 单工具扩展：`action: start / list / stop` 的判别联合参数校验（timer `{ minutes }`、script `{ code, minutes, hours? }`），入口与 `before_agent_start` 双重读设置开关（关闭即撤下工具）；`list` 返回等待清单与暂停原因，唤醒到期时宿主投递 `<pialo-wait>` 信封。 |
 | `todos.ts` | 会话 Todo 扩展：注册 `TodoWrite`，按 `agentTodosToolEnabled` 门控，在 10 轮未调用时提醒，在压缩后保留活跃待办，并在分支切换时同步列表。工具与存储见 `../todos/DOCUMENTATION.md`。 |
 | `reply-command.ts` | 常驻隐藏扩展：每个回合把可运行 ```` ```bash ```` 代码块的约定写进 `pialo-reply-command` 提示词 section，不受任何开关门控。 |
 | `delegation.ts` | 角色限制工厂：角色工具上限（回合开始时收窄激活集，在 `tool_call` 拒绝超限调用）与隐藏任务的 `max_turns`。 |
 | `subagents.ts` | 隐藏子智能体扩展：按开关注册 `Agent` 与 `subagent_*`，把本回合的委派说明拼进系统提示。 |
-| `subsessions.ts` | 可见子会话扩展：按开关注册 `start_session`、`hand_off_to_session`、`dismiss_task` 与同家族 `session_list` / `session_read` / `session_send`；顶层会话注入静态的 “Starting other sessions” 提示词，未解绑子会话注入静态的 “You are a session started from another session” 提示词，并在 `context` 钩子注入家族花名册与待读备注。子会话自身不注册创建与移交类工具。 |
+| `subsessions.ts` | 可见子会话扩展：按开关注册 `start_session`、`hand_off_to_session`、`dismiss_task` 与同家族 `session_list` / `session_info` / `session_read` / `session_search` / `session_send` / `session_stop` / `session_archive`（`tool_search` 开启时按需加载）；顶层会话注入静态的 “Starting other sessions” 提示词（含 watchdog 事件应对：先 `session_info` 看数据，`steer` 纠偏，必要时 `session_stop` 止损），未解绑子会话注入静态的 “You are a session started from another session” 提示词，并在 `context` 钩子注入家族花名册与待读备注。子会话自身不注册创建与移交类工具。 |
 | `write-diff.ts` | `write` 工具差异扩展：在 `tool_call` 读取写入前的文本快照，在 `tool_result` 生成标准 unified patch 或 0/0 结构化计数挂到 `details`，供聊天工具行与回合变更文件卡片使用。 |
 | `visualize.ts` | 隐藏扩展：按 `agentVisualizeEnabled` 在 `before_agent_start` 注入 `pialo-visualize` 段（会话工作目录、fragment 规则、离线提示、校验命令与引用围栏），并把当前活跃分支上未消费的微件 `modelContent` 作为非指令参考数据写进 `pialo-visualize-state` 段；关闭时删除两个段并兜底过滤 `visualize` 技能；在 `turn_end` 只对助手消息用 `messageEntryId` 调 `store.captureTurnSnapshots` 固化快照，并按注入时的精确 `modelRevision` 标记状态已消费；注入的参考 JSON 把反引号转义为 `\u0060`，状态里的围栏不能提前关闭代码块；`stopReason` 是 `error` 或 `aborted` 的回合清空已注入记录、不标记消费，下轮重新注入。 |
 | `worktree.ts` | 顶层会话的工作树扩展：注册 `enter_worktree` 与 `integrate_worktree`，按 `agentWorktreeToolEnabled` 门控，脏工作区三选一、合并前强制确认；只在顶层会话挂载，子会话与隐藏子智能体拿不到工具。 |
@@ -40,7 +41,7 @@
 - **简报有硬边界。** `fresh` 同时要求非空 `prompt` 与至少 80 字符的 `background`，`prompt + background` 不超过 32000 字符；`fork` 只接受 `prompt`。`proposal_id` 只接受 `task_<hex>`，启动提案时拒绝额外覆盖字段。
 - **`own_initiative` 与 `offer` 的 `proposal_id` 不会混淆。** 先按 `delegation-operations` 的 `briefOwed` 索引处理 `offer` 第二步，再按提案存储处理用户或模型启动的卡片；两者都靠 CAS 保证只启动一次。
 - **提示词是静态的。** “Starting other sessions” 只在顶层会话注入，子会话注入按 `sharedCheckout` 二选一的 “You are a session started from another session”；两种提示词都只含已启用的工具；“Starting other sessions” 含 `hand_off_to_session` 的移交条款。动态花名册与备注只走 `context` 钩子，绝不改写 `systemPrompt`。
-- **同家族工具随会话角色变化。** 顶层会话同时拿到 `start_session`、`hand_off_to_session` 与 `session_list` / `session_read` / `session_send`；子会话只拿后三个，创建、提案、移交类工具不注册，服务端也做防御性拒绝。每个工具执行前再读一次开关。
+- **同家族工具随会话角色变化。** 顶层会话同时拿到 `start_session`、`hand_off_to_session` 与 `session_management` 命名空间的七个家族工具；子会话只拿查询与通信类，`session_stop`、`session_archive`、创建、提案、移交类工具不注册，服务端也做防御性拒绝。每个工具执行前再读一次开关。
 - **移交从当前分支 tip 起算。** `hand_off_to_session` 用 `context: 'fork'` 复制父会话，首条消息按附录模板带上 `remaining_plan`，谱系写 `startedBy: 'hand_off'`；父会话在 linked worktree 内时，新 worktree 以父分支 HEAD 为起点，父检出里未提交的改动留在原处。
 - **花名册与备注只进 `context` 钩子。** 注入的 `custom` 消息在尾部是用户或唤醒消息时插在它之前，在尾部是 `toolResult` 时只追加最新花名册，绝不拆散 `assistant(toolCall)` 与 `toolResult` 的相邻关系。备注的 `deliveredToContextAt` 只在父回合正常结算后置位，被中止或出错的回合下一轮重新注入。
 - **`/btw` 与 fork 的新会话不进入家族。** 用户 fork 后追加 `kind: 'detached'` 清空继承谱系；宿主另外按会话元数据 `pialo.kind === 'btw'` 跳过备注、花名册与唤醒。

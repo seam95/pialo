@@ -27,6 +27,7 @@ import { createAgentDirWatcher } from './agent-dir-watcher.js';
 import { createEcosystemWiring, type EcosystemWiring } from './ecosystem-wiring.js';
 import { createSubsessionsRoutes } from './subsessions-routes.js';
 import { subsessionPublishDependencies, subsessionRouteDependencies } from './subsession-wiring.js';
+import { coldSessionManagerOpener, managedSubsessionsCollector, waitBranchHasDelivery, watchdogActivityCollector } from './session-activity-collectors.js';
 import { createTodosHost, TODOS_EXTENSION_NAME } from './todos-host.js';
 import { REPLY_COMMAND_EXTENSION_NAME, createReplyCommandExtension } from './extensions/reply-command.js';
 import { createWriteDiffExtension, WRITE_DIFF_EXTENSION_NAME } from './extensions/write-diff.js';
@@ -51,6 +52,13 @@ import { createMcpConfigRuntime, type McpConfigRuntime } from './mcp-config.js';
 import { createMcpHost } from './mcp-host.js';
 import { createMcpRoutes, publishMcpStatus } from './mcp-routes.js';
 import { isString } from '../shared/object-guards.js';
+import { parentBranchHasDeliveryId } from './own-work-probe.js';
+import { createSessionInterventions } from './session-interventions.js';
+import { attachSessionWaitsHost, transcriptPageInput } from './session-waits-host.js';
+import type { OperatorChildMetadataPort } from './subsession-takeover.js';
+import type { LeadCarrierRecord, MetadataStore } from './session-lead/metadata-store.js';
+import { createSessionWaitsExtension } from './extensions/waits.js';
+import { createSessionWakeBudget } from './session-wake-budget.js';
 import { createBackgroundCommandsRuntime, type BackgroundCommandsDependencies } from './background-commands.js';
 import { extensionResourceScope, isInternalExtensionPath } from './packages-catalog.js';
 import { createPackagesCatalogRuntime } from './packages-catalog.js';
@@ -126,12 +134,15 @@ export interface PiHostOptions {
   sessionTitleStore?: SessionTitleStore | null;
   sessionMetadataStore?: SessionMetadataStore | null;
   sessionSearchIndex?: SessionSearchIndexLike | null;
+  archiveSessions?: (ids: readonly string[]) => Promise<{ failedIds: string[] }>;
   readArchivedSessions: SessionArchiveReader;
   extraExtensionFactories?: (sessionId: string, directory: string) => InlineExtension[];
   isTodosToolEnabled?: () => Promise<boolean>;
   isBackgroundCommandsToolEnabled?: () => Promise<boolean>;
   worktree?: { isToolEnabled?: () => Promise<boolean>; bootstrapStore?: BootstrapStore; readProjectSetup?: (projectID: string | undefined) => Promise<import('../projects/contracts.js').WorktreeSetupInput>; isCheckoutBusy?: (directory: string, excludeSessionIds: readonly string[]) => boolean | Promise<boolean>; readTeardownCommand?: (projectID: string, projectPath: string) => Promise<string | undefined>; projectRoots?: () => readonly string[] | Promise<readonly string[]>; createWorktree?: (directory: string, input: import('../git/service-contracts.js').WorktreeCreateInput) => Promise<import('../git/service-contracts.js').WorktreeCreateResult> };
   getSubsessionNewTaskPrompt?: () => Promise<SubsessionNewTaskPrompt>;
+  isSubsessionWaitsEnabled?: () => Promise<boolean>;
+  isSubsessionLeadEnabled?: () => Promise<boolean>;
   fetchImpl?: typeof fetch;
   log?: { warn: (message: string, error?: Error) => void };
 }
@@ -229,6 +240,30 @@ export function createPiHost(options: PiHostOptions): PiHost {
   const hostInstanceId = randomUUID();
   const log = hostLogger(options.log);
   const metadataStore = options.sessionMetadataStore ?? null;
+  const operatorChildMetadata: OperatorChildMetadataPort | null = metadataStore === null ? null : (() => {
+    const store = metadataStore;
+    const setMetadata = (sessionId: string, patch: Parameters<typeof store.setSessionMetadata>[1], directory: string) => store.setSessionMetadata(sessionId, patch, { directory });
+    const port: OperatorChildMetadataPort = {
+      mirrorOperatorChild: (childSessionId, parentSessionId, directory) => setMetadata(childSessionId, { pialo: { kind: 'operator-child', parentID: parentSessionId } }, directory).then(() => undefined),
+      clearOperatorChild: async (sessionId, directory) => {
+        // SAFETY: the metadata store returns the JSON-backed metadata record it persisted.
+        return await setMetadata(sessionId, { pialo: { kind: null, parentID: null } }, directory) as Record<string, WireJson>;
+      },
+      clearLeadMetadata: (sessionId, directory) => setMetadata(sessionId, { pialo: { lead: null } }, directory).then(() => undefined),
+    };
+    return port;
+  })();
+  const leadMetadataAdapter: MetadataStore | null = metadataStore === null ? null : {
+    get: async (sessionId) => {
+      // SAFETY: the store returns the JSON record the Lead zod schema parses.
+      return await metadataStore.get(sessionId) as LeadCarrierRecord;
+    },
+    setSessionMetadata: async (sessionId, patch, options) => {
+      const stored = await metadataStore.setSessionMetadata(sessionId, patch, options?.directory === undefined ? {} : { directory: options.directory });
+      // SAFETY: the store returns the JSON metadata record it just persisted.
+      return { metadata: stored as LeadCarrierRecord };
+    },
+  };
   const readSessionMetadata = metadataStore === null
     ? undefined
     : async (sessionId: string): Promise<Record<string, WireJson>> => {
@@ -327,11 +362,11 @@ export function createPiHost(options: PiHostOptions): PiHost {
     status,
   );
   const mcpHost = createMcpHost({
+    toolCallDialog: (sessionId) => sessionManager?.sessionEntry(sessionId)?.webUi.toolCallDialog,
     config: mcpConfig,
     agentDir: getAgentDir(),
     isProjectTrusted: (directory) => trust.isPiResourceTrusted(directory),
     isResourceEnabled: (id, directory) => trust.isResourceEnabled(id, directory),
-    toolCallDialog: (sessionId) => sessionManager?.sessionEntry(sessionId)?.webUi.toolCallDialog,
     publishStatus: publishMcpStatusFor,
     publishLogin: (state, ownerClientKey) => ws?.pushProviderLogin(state, ownerClientKey),
     getGeneration: () => generation.getGeneration(),
@@ -351,21 +386,27 @@ export function createPiHost(options: PiHostOptions): PiHost {
   );
   const backgroundDependencies: BackgroundCommandsDependencies = {
     publishResources: (sessionId) => publishSessionResources(sessionId),
-    sendCompletion: (sessionId, text, details) => {
+    sendCompletion: (sessionId, text, details, options) => {
       void sessionManager?.sendHostMessage(sessionId, {
         customType: 'background-command-completion',
         content: text,
         display: false,
         details,
+        wakeIfIdle: options?.wakeIfIdle === true,
       }).catch(() => undefined);
     },
     log,
   };
   if (options.isBackgroundCommandsToolEnabled) backgroundDependencies.isEnabled = options.isBackgroundCommandsToolEnabled;
   const background = createBackgroundCommandsRuntime(backgroundDependencies);
+  const sessionWakeBudget = createSessionWakeBudget();
+  const isSessionRemoved = (sessionId: string) => lifecycle.isDeleted(sessionId) || lifecycle.pendingDeletion(sessionId) !== null;
   const {
     subagents,
     subsessions,
+    lead,
+    leadRoutes,
+    leadExtension,
     setting: delegationSetting,
     subagentsExtension,
     subsessionsExtension,
@@ -381,72 +422,74 @@ export function createPiHost(options: PiHostOptions): PiHost {
     directoryOf: (sessionId, directory) => sessionManager.directoryOf(sessionId, directory),
     createSession: (input) => sessionManager.create(input),
     attachSession: (sessionId, directory) => sessionManager.ensureAttached(sessionId, directory),
-    isSessionRemoved: (sessionId) => lifecycle.isDeleted(sessionId) || lifecycle.pendingDeletion(sessionId) !== null,
-    isDeletionFrozen: lifecycle.isFrozen,
-    publishCreated: (summary) => ws?.pushCreated(summary),
+    isSessionRemoved, isDeletionFrozen: lifecycle.isFrozen, publishCreated: (summary) => ws?.pushCreated(summary),
     promptSession: (sessionId, text, promptOptions) => sessionManager.prompt(sessionId, text, undefined, undefined, promptOptions),
-    listSessions: async () => (await sessionManager.list({})).sessions,
-    listLiveEntries: () => lifecycle.sessions.values(),
-    sendSideSessionsEvent: (sessionId, content) => sessionManager.sendHostMessage(sessionId, {
-      customType: 'side-sessions-event', content, display: false, details: { eventId: randomUUID() }, wakeIfIdle: true,
+    listSessions: async () => (await sessionManager.list({})).sessions, listLiveEntries: () => lifecycle.sessions.values(),
+    sendHostReport: async (sessionId, content, reportOptions) => {
+      const message: Parameters<PiSessionManager['sendHostMessage']>[1] = { customType: 'subsession-report', content, display: false, details: reportOptions.details };
+      if (reportOptions.deliverAs !== undefined) message.deliverAs = reportOptions.deliverAs;
+      if (reportOptions.wakeIfIdle === true) message.wakeIfIdle = true;
+      await sessionManager.sendHostMessage(sessionId, message);
+    },
+    parentBranchHasDelivery: (parentSessionId, deliveryId) => {
+      const entry = sessionManager?.sessionEntry(parentSessionId);
+      if (!entry) return Promise.resolve(false);
+      return Promise.resolve(parentBranchHasDeliveryId(entry.session.sessionManager.getBranch(), deliveryId));
+    },
+    watchdogActivity: watchdogActivityCollector((sessionId) => sessionManager?.sessionEntry(sessionId)),
+    ...createSessionInterventions({
+      sessionManager: () => sessionManager, subagents: () => subagents, background: () => background, archiveSessions: options.archiveSessions,
+      activeWaits: (sessionId) => sessionWaits.activeWaitCount(sessionId), managedSubsessions: managedSubsessionsCollector(lifecycle.sessions.values()),
     }),
-    readMessages: (input) => {
-      const next: Parameters<typeof sessionManager.readTranscriptPage>[0] = {
-        directory: input.directory,
-        sessionId: input.sessionId,
-      };
-      if (input.beforeEntryId !== undefined) next.beforeEntryId = input.beforeEntryId;
-      if (input.limit !== undefined) next.limit = input.limit;
-      if (input.maxBytes !== undefined) next.maxBytes = input.maxBytes;
-      if (input.strictCursor === true) next.strictCursor = true;
-      return sessionManager.readTranscriptPage(next);
-    },
-    searchSessions: createSessionSearchAdapter(options.sessionSearchIndex),
-    isToolSearchEnabled: () => trust.isResourceEnabled(TOOL_SEARCH_PLUGIN_ID),
-    sendToSession: async (sessionId, text, turnOrigin) => {
-      await sessionManager.followUp(sessionId, text, undefined, undefined, turnOrigin);
-    },
+    sessionWakeBudget,
+    cancelSessionWaits: (sessionId) => sessionWaits.cancelForSession(sessionId), activeWaitsOf: (sessionId) => sessionWaits.activeWaitCount(sessionId),
+    onArchivedSessions: (ids) => sessionWaits.onArchivedSessions(ids),
+    readMessages: (input) => sessionManager.readTranscriptPage(transcriptPageInput(input)),
+    searchSessions: createSessionSearchAdapter(options.sessionSearchIndex), isToolSearchEnabled: () => trust.isResourceEnabled(TOOL_SEARCH_PLUGIN_ID),
+    sendToSession: async (sessionId, text, turnOrigin) => { await sessionManager.followUp(sessionId, text, undefined, undefined, turnOrigin); },
     readSessionMetadata,
-    findSession: async (sessionId, directory) => {
-      const { sessions } = await sessionManager.list({ directory });
-      return sessions.find((session) => session.sessionId === sessionId) ?? null;
-    },
-    sessions: () => lifecycle.sessions.values(),
-    inputQueue: () => sessionManager.inputQueue,
-    publishResources: (sessionId) => publishSessionResources(sessionId),
-    publishSettingChanged: () => publishCatalogChanged('global', null),
-    getSubsessionNewTaskPrompt: options.getSubsessionNewTaskPrompt ?? (async () => 'ask'),
+    findSession: async (sessionId, directory) => ((await sessionManager.list({ directory })).sessions.find((session) => session.sessionId === sessionId) ?? null),
+    sessions: () => lifecycle.sessions.values(), inputQueue: () => sessionManager.inputQueue,
+    publishResources: (sessionId) => publishSessionResources(sessionId), publishSettingChanged: () => publishCatalogChanged('global', null),
+    isSubsessionWaitsEnabled: options.isSubsessionWaitsEnabled ?? (async () => true), isSubsessionLeadEnabled: options.isSubsessionLeadEnabled ?? (async () => true), getSubsessionNewTaskPrompt: options.getSubsessionNewTaskPrompt ?? (async () => 'ask'),
     toolResponses,
     sendHostNote: (sessionId, content, noteOptions) => {
-      const hostMessage: Parameters<PiSessionManager['sendHostMessage']>[1] = {
-        customType: noteOptions?.customType ?? 'subsession-proposal-started',
-        content,
-        display: false,
-      };
+      const hostMessage: Parameters<PiSessionManager['sendHostMessage']>[1] = { customType: noteOptions?.customType ?? 'subsession-proposal-started', content, display: false };
       if (noteOptions?.persistWhenIdle === true) hostMessage.persistWhenIdle = true;
       return sessionManager.sendHostMessage(sessionId, hostMessage);
     },
+
     reloadSession: async (sessionId) => {
       const entry = lifecycle.get(sessionId);
       if (!entry || entry.disposed) return;
-      if (!entry.session.isIdle || entry.manualCompactionInProgress || entry.piCompactionInProgress || entry.treeNavigationInProgress || entry.delegationTransition) {
-        entry.pendingReload = 'subsession-detached';
-        return;
-      }
-      await sessionManager.reload(sessionId);
-      sessionManager.refreshState(sessionId);
+      if (entry.session.isIdle === false || entry.manualCompactionInProgress || entry.piCompactionInProgress || entry.treeNavigationInProgress || entry.delegationTransition) { entry.pendingReload = 'subsession-detached'; return; }
+      await sessionManager.reload(sessionId); sessionManager.refreshState(sessionId);
     },
     ...subsessionPublishDependencies((channel, data) => ws?.pushChannel(channel, data)),
     publishLineageChanged: (payload) => ws?.pushChannel(WS_CHANNELS.sessionLineageChanged, payload),
-    sendCompletion: (sessionId, content, details) => sessionManager.sendHostMessage(sessionId, {
-      customType: 'subagent-completion', content, display: false, details, wakeIfIdle: true,
-    }),
+    publishMetadataChanged: (sessionId, directory, metadata) => ws?.pushChannel(WS_CHANNELS.sessionMetadataChanged, { sessionId, directory, metadata }),
+    leadDataDir: options.dataDir,
+    leadMetadataStore: leadMetadataAdapter,
+    metadata: operatorChildMetadata,
+    coldManagerOf: coldSessionManagerOpener,
+
+    sendCompletion: (sessionId, content, details) => sessionManager.sendHostMessage(sessionId, { customType: 'subagent-completion', content, display: false, details, wakeIfIdle: true }),
+  });
+  subsessions.start();
+  const sessionWaits = attachSessionWaitsHost({
+    dataDir: options.dataDir, budget: sessionWakeBudget, sessionManager: () => sessionManager, isSessionRemoved,
+    isEnabled: async () => trust.isSubsessionsEnabled() && await (options.isSubsessionWaitsEnabled?.() ?? true),
+    branchHasDelivery: (sessionId, waitMessageId) => Promise.resolve(waitBranchHasDelivery((id) => sessionManager?.sessionEntry(id))(sessionId, waitMessageId)),
+    buildFamilySnapshot: (callerSessionId) => subsessions.buildFamilySnapshot(callerSessionId), backgroundSnapshot: (sessionId) => background.snapshot(sessionId), subagentList: async (sessionId) => subagents.list(sessionId),
+    ownershipOf: (sessionId) => subsessions.ownershipOf(sessionId), readSessionMetadata: readSessionMetadata ?? (async () => ({})), publish: (snapshot) => ws?.pushChannel(WS_CHANNELS.sessionWaitsChanged, snapshot),
   });
   const todos = createTodosHost({ lifecycle, sessionDisk: disk, publish: (channel: WsChannel, data: WsPushData) => ws?.pushChannel(channel, data), isToolEnabled: options.isTodosToolEnabled });
   let worktreeHost: WorktreeHost | null = null;
+
   const throwWorktreeHostNotReady = (): never => { throw new PiHostError('INTERNAL_ERROR', 'The worktree host is not ready'); };
   const extensions = createExtensionsHost({
     toolResponses,
+    sessionEntry: (sessionId) => sessionManager?.sessionEntry(sessionId),
     additionalFactories: (sessionId, directory) => [
       ...mcpHost.factories(sessionId, directory),
       { name: 'pialo-skill-catalog', hidden: true, factory: createSkillCatalogExtension({ cwd: directory, skills: () => admittedSkills({ cwd: directory, agentDir: getAgentDir(), trust }), admit: (skills) => filterAdmittedSkills(directory, skills, trust, getAgentDir()) }) },
@@ -468,6 +511,9 @@ export function createPiHost(options: PiHostOptions): PiHost {
         }),
       },
       ...background.factories(sessionId, directory),
+      createSessionWaitsExtension({ sessionId, directory, isEnabled: sessionWaits.isEnabled, runtime: sessionWaits.toolPort }),
+      // SAFETY: Pi accepts this object as an inline extension factory.
+      leadExtension(sessionId, directory) as never,
       ...(options.extraExtensionFactories?.(sessionId, directory) ?? []),
     ],
     admitSkills: (directory, skills) => filterAdmittedSkills(directory, skills, trust, getAgentDir()),
@@ -494,6 +540,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
   const hasBackgroundWork = (sessionId: string) => subagents.list(sessionId).some((subagent) => subagent.status === 'running' || subagent.status === 'queued')
     || background.snapshot(sessionId).some((command) => command.status === 'running');
 
+
   const sessionManager: PiSessionManager = createPiSessionManager({
     lifecycle,
     disk,
@@ -511,21 +558,14 @@ export function createPiHost(options: PiHostOptions): PiHost {
     isPackageEnabled,
     hasBackgroundWork,
     onSessionDisposed: async (sessionId, entry) => {
-      await subsessions.onSessionDisposed(sessionId, entry).catch((error: Error) => {
-        console.warn(`[pi] subsession disposal note failed for ${sessionId}`, error);
-      });
-      const [backgroundOutcome] = await Promise.all([
-        background.dispose(sessionId),
-        subagents.stopAll(sessionId),
-        todos.forgetSession(sessionId),
-      ]);
-      if (!backgroundOutcome.settled) {
-        throw new PiHostError('SESSION_BUSY', `Background commands did not stop for session ${sessionId}. Retry the teardown.`);
-      }
+      await subsessions.onSessionDisposed(sessionId, entry).catch((error: Error) => console.warn(`[pi] subsession disposal note failed for ${sessionId}`, error));
+      const [backgroundOutcome] = await Promise.all([background.dispose(sessionId), subagents.stopAll(sessionId), todos.forgetSession(sessionId)]);
+      if (!backgroundOutcome.settled) { throw new PiHostError('SESSION_BUSY', `Background commands did not stop for session ${sessionId}. Retry the teardown.`); }
     },
     onSessionSettled: (sessionId) => {
       delegationSetting.onSessionSettled(lifecycle.get(sessionId));
       if (worktreeHost?.hasPending(sessionId)) return;
+      lead.armSleepTimer(sessionId);
       settleSubsessions(sessionId);
     },
     onTurnToolResults: (sessionId, session, results) => subagents.confirmResultReads(sessionId, session, results),
@@ -533,36 +573,27 @@ export function createPiHost(options: PiHostOptions): PiHost {
     shouldEndTurn: (sessionId) => worktreeHost?.hasPendingEnter(sessionId) ?? false,
     onUserMessageStarted: (sessionId) => {
       const origin = lifecycle.get(sessionId)?.activeTurnOrigin ?? 'user';
+      lead.onTurnStarted(sessionId); subsessions.clearPendingTask(sessionId);
       subsessions.onUserMessageStarted(sessionId, origin);
-      subsessions.clearPendingTask(sessionId);
       const entry = lifecycle.get(sessionId);
-      const held = entry?.heldInputs;
-      const hasPendingInput = (entry?.session.pendingMessageCount ?? 0) > 0
-        || (held?.steering.length ?? 0) > 0 || (held?.followUp.length ?? 0) > 0;
-      subagents.userMessageStarted(sessionId, hasPendingInput);
+      const pending = (entry?.session.pendingMessageCount ?? 0) + (entry?.heldInputs?.steering.length ?? 0) + (entry?.heldInputs?.followUp.length ?? 0);
+      subagents.userMessageStarted(sessionId, pending > 0);
     },
     onUserInputQueued: (sessionId) => subagents.backgroundForeground(sessionId),
     onSessionDeleted: async (sessionId, directory) => {
       subsessions.clearPendingTask(sessionId);
-      await subsessions.onSessionDeleted(sessionId);
-      const [backgroundOutcome] = await Promise.all([
-        background.dispose(sessionId),
-        subagents.remove(sessionId),
-        todos.forgetSession(sessionId),
-      ]);
-      if (!backgroundOutcome.settled) {
-        throw new PiHostError('SESSION_BUSY', `Background commands did not stop for session ${sessionId}. Retry the deletion.`);
-      }
+      await Promise.all([subsessions.onSessionDeleted(sessionId), sessionWaits.onSessionDeleted(sessionId)]);
+      const [backgroundOutcome] = await Promise.all([background.dispose(sessionId), subagents.remove(sessionId), todos.forgetSession(sessionId)]);
+      if (!backgroundOutcome.settled) { throw new PiHostError('SESSION_BUSY', `Background commands did not stop for session ${sessionId}. Retry the deletion.`); }
       await options.onSessionDeleted?.(sessionId, directory);
     },
-    publishEvent: (payload) => ws?.pushEvent(payload),
-    publishState: (record) => ws?.pushState(record),
-    publishCreated: (summary) => ws?.pushCreated(summary),
+    publishEvent: (payload) => ws?.pushEvent(payload), publishState: (record) => ws?.pushState(record), publishCreated: (summary) => ws?.pushCreated(summary),
     publishDeleted: (payload) => ws?.pushDeleted(payload),
-    notifyResourcesChanged: (directory) => ws?.pushChannel(WS_CHANNELS.catalogChanged, { scope: 'project', directory }),
-    sessionDirectoryChanged: (payload) => ws?.pushChannel(WS_CHANNELS.sessionDirectoryChanged, payload),
+    notifyResourcesChanged: (directory) => ws?.pushChannel(WS_CHANNELS.catalogChanged, { scope: 'project', directory }), sessionDirectoryChanged: (payload) => ws?.pushChannel(WS_CHANNELS.sessionDirectoryChanged, payload),
     trash: (target) => trash.trash(target),
   });
+  void sessionWaits.start();
+  void sessionManager.list({}).then(({ sessions }) => lead.resumeSleepTimers(sessions.map((session) => session.sessionId)), (error: Error) => log.warn(`lead sleep timer resume failed: ${error.message}`));
   images.setSource(sessionManager.imageSource());
   worktreeHost = createWorktreeHost({
     dataDir: options.dataDir, lifecycle, sessionManager, hasBackgroundWork, validateDirectoryPath: options.validateDirectoryPath,
@@ -581,8 +612,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
         getAvailableSnapshot: () => runtime.getAvailableSnapshot(),
         getProviderAuthStatus: (providerId) => runtime.getProviderAuthStatus(providerId),
         isUsingOAuth: (providerId) => runtime.isUsingOAuth(providerId),
-        login: (providerId, type, interaction, loginOptions) =>
-          runtime.login(providerId, type, interaction, loginOptions),
+        login: (providerId, type, interaction, loginOptions) => runtime.login(providerId, type, interaction, loginOptions),
         logout: (providerId, logoutOptions) => runtime.logout(providerId, logoutOptions),
         getAuth: (providerId) => runtime.getAuth(providerId),
         providerAuthCapabilities: (providerId) => providerAuthCapabilitiesOf(runtime, providerId),
@@ -590,9 +620,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
       {
         agentName: 'Pialo',
         publishLogin: (state, ownerClientKey) => ws?.pushProviderLogin(state, ownerClientKey),
-        publishChanged: () => {
-          if (providerAuth) ws?.pushProviderStatus({ providers: providerAuth.status() });
-        },
+        publishChanged: () => { if (providerAuth) ws?.pushProviderStatus({ providers: providerAuth.status() }); },
       },
     );
     return providerAuth;
@@ -626,10 +654,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
       publishHostDefaults(readDefaultModelSetting());
       publishHostPiSettings(readHostPiSettings());
     },
-    onSettingsUnreadable: () => {
-      publishHostDefaults(null);
-      publishHostPiSettings(null);
-    },
+    onSettingsUnreadable: () => { publishHostDefaults(null); publishHostPiSettings(null); },
   });
 
   const hostRouteOptions: Parameters<typeof createHostRoutes>[0] = {
@@ -646,6 +671,9 @@ export function createPiHost(options: PiHostOptions): PiHost {
   const hostRoutes: HostRoutes = createHostRoutes(hostRouteOptions);
 
   const sessionTree = createSessionTreeRuntime({
+    clearInheritedLeadMetadata: async (sessionId, directory) => {
+      await operatorChildMetadata?.clearLeadMetadata?.(sessionId, directory).catch((error: Error) => { console.warn(`[pi] could not clear inherited Lead metadata for ${sessionId}`, error); });
+    },
     sessionManager,
     trust,
     agentDir: getAgentDir(),
@@ -662,16 +690,12 @@ export function createPiHost(options: PiHostOptions): PiHost {
     const seen = new Set<string>([normalized]);
     for (const active of sessionManager.activeDirectories()) {
       const candidate = normalizeDirectory(active);
-      if (seen.has(candidate)) continue;
-      if (sameProjectStorageDirectory(candidate, normalized)) seen.add(candidate);
+      if (seen.has(candidate) === false && sameProjectStorageDirectory(candidate, normalized)) seen.add(candidate);
     }
     return [...seen];
   };
 
-  const refreshCatalog = async (
-    scope: 'global' | 'project',
-    directory: string | null,
-  ): Promise<{ completed: string[]; deferred: string[]; failed: Array<{ directory: string; error: string }> }> => {
+  const refreshCatalog = async (scope: 'global' | 'project', directory: string | null): Promise<{ completed: string[]; deferred: string[]; failed: Array<{ directory: string; error: string }> }> => {
     const directories = scope === 'global'
       ? sessionManager.activeDirectories()
       : directory === null
@@ -693,13 +717,11 @@ export function createPiHost(options: PiHostOptions): PiHost {
   };
 
   const publishCatalogChanged = (scope: 'global' | 'project', directory: string | null): void => {
-    if (scope === 'project' && directory !== null) {
-      for (const target of relatedDirectories(directory)) {
-        ws?.pushChannel(WS_CHANNELS.catalogChanged, { scope, directory: target });
-      }
-      return;
+    const targets = scope === 'project' && directory !== null ? relatedDirectories(directory) : [directory];
+    for (const target of targets) {
+      if (target === null) continue;
+      ws?.pushChannel(WS_CHANNELS.catalogChanged, { scope, directory: target });
     }
-    ws?.pushChannel(WS_CHANNELS.catalogChanged, { scope, directory });
   };
 
   const reloadRelatedDirectories = async (directory: string): Promise<void> => {
@@ -711,11 +733,8 @@ export function createPiHost(options: PiHostOptions): PiHost {
   const importRoutes = createImportRoutes({
     agentDir: getAgentDir(),
     trust,
-    skills: catalog.skills,
-    sources: catalog.sources,
-    mcp: mcpConfig,
-    refreshCatalog,
-    publishCatalogChanged,
+    skills: catalog.skills, sources: catalog.sources, mcp: mcpConfig,
+    refreshCatalog, publishCatalogChanged,
   });
 
   const ecosystem: EcosystemWiring = createEcosystemWiring({
@@ -723,37 +742,25 @@ export function createPiHost(options: PiHostOptions): PiHost {
     webUiRuntime,
     visualizeRoutes,
     mcpRoutes: createMcpRoutes({
-      config: mcpConfig,
-      host: mcpHost,
-      reloadDirectory: reloadRelatedDirectories,
-      refreshCatalog,
-      publishCatalogChanged,
-      publishStatus: publishMcpStatusFor,
+      config: mcpConfig, host: mcpHost, refreshCatalog, publishCatalogChanged,
+      reloadDirectory: reloadRelatedDirectories, publishStatus: publishMcpStatusFor,
     }),
     resourcesRoutes: createResourcesRoutes({ subagents, subsessions, background }),
+    sessionWaitsRoutes: sessionWaits.routes,
+    leadRoutes,
     subsessionsRoutes: createSubsessionsRoutes({
-      ...subsessionRouteDependencies(subsessions),
-      startProposal: async (input) => subsessions.startProposal(input),
-      dismissProposal: async (input) => { await subsessions.dismissProposal(input); },
+      ...subsessionRouteDependencies(subsessions, (id) => sessionWaits.runtime.onWakeResumed(id)),
+      startProposal: (input) => subsessions.startProposal(input), dismissProposal: (input) => subsessions.dismissProposal(input).then(() => undefined),
     }),
     deletionRoutes: createSessionDeletionRoutesFor({
-      dataDir: options.dataDir,
-      lifecycle,
-      sessionManager,
-      detachSubsession: (input) => subsessions.detachSubsession(input),
-      notifyParentDeleted: (input) => subsessions.notifyParentDeleted(input),
+      dataDir: options.dataDir, lifecycle, sessionManager,
+      detachSubsession: (input) => subsessions.detachSubsession(input), notifyParentDeleted: (input) => subsessions.notifyParentDeleted(input),
     }),
     todosRoutes: todos.routes,
     governanceRoutes: createGovernanceRoutes({
-      trust,
-      packages,
-      catalog,
-      tree: sessionTree,
-      agentDir: getAgentDir(),
-      reloadDirectory: reloadRelatedDirectories,
-      refreshCatalog,
-      publishCatalogChanged,
-      publishMcpStatus: (directory) => publishMcpStatusFor(directory, mcpConfig.status(directory)),
+      trust, packages, catalog, tree: sessionTree, agentDir: getAgentDir(),
+      reloadDirectory: reloadRelatedDirectories, refreshCatalog, publishCatalogChanged,
+      publishMcpStatus: (d) => publishMcpStatusFor(d, mcpConfig.status(d)),
     }),
     importRoutes,
   });
@@ -788,10 +795,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
       }
       case 'session.getMessages': {
         const input = parseParams(schemas.sessionGetMessages, request.params);
-        const pageInput: Parameters<typeof sessionManager.getMessages>[0] = {
-          directory: input.directory,
-          sessionId: input.sessionId,
-        };
+        const pageInput: Parameters<typeof sessionManager.getMessages>[0] = { directory: input.directory, sessionId: input.sessionId };
         if (input.beforeEntryId !== undefined) pageInput.beforeEntryId = input.beforeEntryId;
         if (input.limit !== undefined) pageInput.limit = input.limit;
         if (input.maxBytes !== undefined) pageInput.maxBytes = input.maxBytes;
@@ -799,8 +803,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
       }
       case 'session.stateList': {
         const input = parseParams(schemas.sessionStateList, request.params);
-        const listInput: Parameters<typeof sessionManager.stateList>[0] = {};
-        if (input.directory !== undefined) listInput.directory = input.directory;
+        const listInput: Parameters<typeof sessionManager.stateList>[0] = input.directory === undefined ? {} : { directory: input.directory };
         return wireResult({ records: sessionManager.stateList(listInput), serverTime: Date.now() });
       }
       case 'session.prompt': {
@@ -825,9 +828,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
         const expected: Parameters<typeof sessionManager.removeQueued>[3] = {};
         if (input.queueRevision !== undefined) expected.queueRevision = input.queueRevision;
         if (input.expectedText !== undefined) expected.expectedText = input.expectedText;
-        return wireResult({
-          removed: await sessionManager.removeQueued(input.sessionId, input.kind, input.index, expected),
-        });
+        return wireResult({ removed: await sessionManager.removeQueued(input.sessionId, input.kind, input.index, expected) });
       }
       case 'session.abort': {
         const input = parseParams(schemas.sessionAbort, request.params);
@@ -949,10 +950,13 @@ export function createPiHost(options: PiHostOptions): PiHost {
 
   const stopHost = async (timeoutMs: number): Promise<void> => {
     importRoutes.dispose();
+    subsessions.stop();
+    sessionWaits.stop();
     await subsessions.onShutdown().catch((error: Error) => {
       log.warn(`subsession lost notes failed: ${error.message}`);
     });
     subsessions.dispose();
+    lead.stop();
     agentDirWatcher.close();
     providerAuth?.cancelAll();
     const [mcpLogins, subagentsOutcome, backgroundOutcome] = await Promise.all([
@@ -964,12 +968,8 @@ export function createPiHost(options: PiHostOptions): PiHost {
     if (!mcpLogins.settled || mcpLogins.failed > 0) {
       log.warn(`MCP sign-in ${mcpLogins.timedOut ? 'timed out' : `failed (${mcpLogins.failed})`} after ${timeoutMs}ms`);
     }
-    if (!subagentsOutcome.settled || subagentsOutcome.failed > 0) {
-      log.warn(`subagent shutdown ${subagentsOutcome.timedOut ? 'timed out' : 'failed'} after ${timeoutMs}ms`);
-    }
-    if (!backgroundOutcome.settled || backgroundOutcome.failed > 0) {
-      log.warn(`background command shutdown left ${backgroundOutcome.failed} process(es) running`);
-    }
+    if (!subagentsOutcome.settled || subagentsOutcome.failed > 0) { log.warn(`subagent shutdown ${subagentsOutcome.timedOut ? 'timed out' : 'failed'} after ${timeoutMs}ms`); }
+    if (!backgroundOutcome.settled || backgroundOutcome.failed > 0) { log.warn(`background command shutdown left ${backgroundOutcome.failed} process(es) running`); }
     await sessionManager.shutdown();
     toolResponses.reset();
     const credentials = await generation.settleCredentialWrites(undefined, timeoutMs);

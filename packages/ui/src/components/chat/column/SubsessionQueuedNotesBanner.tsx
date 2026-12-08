@@ -9,7 +9,10 @@ import type {
 import { useOpenSessionInView } from '@/components/chat/useOpenSessionInView';
 import { Icon } from '@/components/icon/Icon';
 import { Button } from '@/components/ui/button';
+import { toast } from '@/components/ui';
 import { useSubsessionQueuedNotes } from '@/hooks/useSubsessionQueuedNotes';
+import { resumeSubsessionWake } from '@/lib/pi/host-api';
+import { piClient } from '@/lib/pi/client';
 import { useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
@@ -17,6 +20,8 @@ export interface SubsessionQueuedNotesBannerViewProps {
   notes: readonly SubsessionQueuedNote[];
   wakePausedReason: SubsessionWakePauseReason | null;
   onOpenSession: (childSessionId: string, title: string) => void;
+  onResumeWake?: (() => Promise<void>) | undefined;
+  resumePending?: boolean | undefined;
 }
 
 const endingStatusKey = (note: SubsessionQueuedNote) => {
@@ -44,6 +49,8 @@ export const SubsessionQueuedNotesBannerView: React.FC<SubsessionQueuedNotesBann
   notes,
   wakePausedReason,
   onOpenSession,
+  onResumeWake,
+  resumePending,
 }) => {
   const { t } = useI18n();
   const [expanded, setExpanded] = React.useState(false);
@@ -58,7 +65,9 @@ export const SubsessionQueuedNotesBannerView: React.FC<SubsessionQueuedNotesBann
     ? t('chat.subsession.queuedNotes.pausedWakeCap')
     : wakePausedReason === 'stopped'
       ? t('chat.subsession.queuedNotes.pausedStopped')
-      : null;
+      : wakePausedReason === 'error'
+        ? t('chat.subsession.queuedNotes.pausedError')
+        : null;
 
   return (
     <div className="chat-message-column">
@@ -102,9 +111,23 @@ export const SubsessionQueuedNotesBannerView: React.FC<SubsessionQueuedNotesBann
         </div>
 
         {pauseHint ? (
-          <p className="mt-1 ps-[1.375rem] typography-meta text-[var(--status-warning-text)]">
-            {pauseHint}
-          </p>
+          <div className="mt-1 flex items-center gap-2 ps-[1.375rem]">
+            <p className="min-w-0 flex-1 typography-meta text-[var(--status-warning-text)]">
+              {pauseHint}
+            </p>
+            {onResumeWake ? (
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                className="shrink-0"
+                disabled={resumePending}
+                onClick={() => void onResumeWake()}
+              >
+                {resumePending ? t('chat.subsession.queuedNotes.resuming') : t('chat.subsession.queuedNotes.resumeAutoWake')}
+              </Button>
+            ) : null}
+          </div>
         ) : null}
 
         {expanded ? (
@@ -181,6 +204,20 @@ export const SubsessionQueuedNotesBanner: React.FC<SubsessionQueuedNotesBannerPr
   const liveSnapshot = useSubsessionQueuedNotes(snapshotOverride === undefined ? sessionId : null);
   const openSessionInView = useOpenSessionInView();
   const snapshot = snapshotOverride === undefined ? liveSnapshot : snapshotOverride;
+  const { t } = useI18n();
+  const [resumePending, setResumePending] = React.useState(false);
+
+  const handleResumeWake = React.useCallback(async () => {
+    if (!sessionId || resumePending) return;
+    setResumePending(true);
+    try {
+      await resumeSubsessionWake(piClient, sessionId);
+    } catch {
+      toast.error(t('chat.subsession.queuedNotes.resumeFailed'));
+    } finally {
+      setResumePending(false);
+    }
+  }, [resumePending, sessionId, t]);
 
   const handleOpen = React.useCallback((childSessionId: string, title: string) => {
     openSessionInView({
@@ -194,9 +231,12 @@ export const SubsessionQueuedNotesBanner: React.FC<SubsessionQueuedNotesBannerPr
 
   if (sessionIsWorking || !snapshot || snapshot.notes.length === 0) return null;
 
+  const wakePaused = snapshot.wakePausedReason !== null;
   return (
     <SubsessionQueuedNotesBannerView
       key={snapshot.parentSessionId}
+      onResumeWake={wakePaused && sessionId ? handleResumeWake : undefined}
+      resumePending={resumePending}
       notes={snapshot.notes}
       wakePausedReason={snapshot.wakePausedReason}
       onOpenSession={handleOpen}

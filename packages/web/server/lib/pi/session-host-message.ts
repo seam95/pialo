@@ -13,6 +13,7 @@ export interface HostCustomMessage {
 export interface HostMessageDelivery extends HostCustomMessage {
   wakeIfIdle?: boolean;
   persistWhenIdle?: boolean;
+  deliverAs?: 'followUp' | 'steer' | undefined;
 }
 
 export async function deliverHostMessage(
@@ -36,7 +37,7 @@ export async function deliverHostMessage(
   }
   if (!wake) {
     await entry.session.sendCustomMessage(custom, {
-      deliverAs: streaming ? 'followUp' : 'nextTurn',
+      deliverAs: streaming ? (message.deliverAs === 'steer' ? 'steer' : 'followUp') : 'nextTurn',
       triggerTurn: false,
     });
     return;

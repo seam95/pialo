@@ -15,6 +15,18 @@ export function WorktreeMark({ label }: { label: string | null }): React.ReactNo
   );
 }
 
+export function LeadMark(): React.ReactNode {
+  const { t } = useI18n();
+  const leadLabel = t('sessions.sidebar.session.status.lead');
+  return (
+    <RowMarkTooltip label={leadLabel}>
+      <span className="inline-flex flex-shrink-0 items-center" aria-label={leadLabel}>
+        <Icon name="chat-ai-3" className="h-3 w-3 text-muted-foreground" />
+      </span>
+    </RowMarkTooltip>
+  );
+}
+
 export function PinnedMark(): React.ReactNode {
   const { t } = useI18n();
   const pinnedLabel = t('sessions.sidebar.session.status.pinned');

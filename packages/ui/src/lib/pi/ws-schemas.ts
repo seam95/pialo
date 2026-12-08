@@ -29,6 +29,7 @@ import type {
   SessionStateRecord,
   SessionStats,
   SessionSummary,
+  SessionWaitsSnapshot,
   WireJson,
   WireSessionTreeNode,
   WireSlashCommand,
@@ -229,6 +230,8 @@ export const sessionLineageSchema = z.object({
   name: z.string().optional(),
   sharedCheckout: z.boolean().optional(),
   startedBy: z.enum(["user_asked", "offer", "own_initiative", "hand_off", "promoted"]).optional(),
+  ownership: z.enum(["managed", "collaborative"]).optional(),
+  depth: z.number().optional(),
 })
 
 const sessionSummarySchema = z.object({
@@ -295,13 +298,32 @@ const subsessionQueuedNoteSchema = z.object({
   name: z.string().optional(),
   worktreeBranch: z.string().optional(),
   waitsOnUser: z.boolean().optional(),
+  userInterjected: z.boolean().optional(),
   contextUsage: subsessionContextUsageSchema.optional(),
 })
 
 export const subsessionQueuedNotesSnapshotSchema = z.object({
   parentSessionId: z.string(),
   notes: z.array(subsessionQueuedNoteSchema),
-  wakePausedReason: z.enum(["wake_cap", "stopped"]).nullable(),
+  wakePausedReason: z.enum(["wake_cap", "stopped", "error"]).nullable(),
+})
+
+export const sessionWaitItemSchema = z.object({
+  waitId: z.string(),
+  sessionId: z.string(),
+  source: z.enum(["timer", "script"]),
+  label: z.string(),
+  status: z.enum(["waiting", "waking", "paused"]),
+  startedAt: z.number(),
+  nextCheckAt: z.number(),
+  expiresAt: z.number().optional(),
+})
+
+export const sessionWaitsSnapshotSchema: z.ZodType<SessionWaitsSnapshot> = z.object({
+  revision: z.number().int().nonnegative(),
+  sessionId: z.string(),
+  waits: z.array(sessionWaitItemSchema),
+  wakePausedReason: z.enum(["wake_cap", "stopped", "error"]).nullable(),
 })
 
 export const sessionStatsSchema: z.ZodType<SessionStats> = z.object({
@@ -558,6 +580,7 @@ export const wsPushSchema = z.discriminatedUnion("channel", [
   z.object({ ...basePush, channel: z.literal(WS_CHANNELS.subsessionProposalsChanged), data: subsessionProposalsSchema }),
   z.object({ ...basePush, channel: z.literal(WS_CHANNELS.subsessionQueuedNotesChanged), data: subsessionQueuedNotesSnapshotSchema }),
   z.object({ ...basePush, channel: z.literal(WS_CHANNELS.visualizeStateChanged), data: visualizationStateRecordSchema }),
+  z.object({ ...basePush, channel: z.literal(WS_CHANNELS.sessionWaitsChanged), data: sessionWaitsSnapshotSchema }),
 ])
 
 export type ParsedServerFrame =
@@ -904,6 +927,24 @@ export const METHOD_RESULT_SCHEMAS = {
   [WS_METHODS.subsessionListQueuedNotes]: subsessionQueuedNotesSnapshotSchema,
   [WS_METHODS.visualizeListStates]: z.object({ states: z.array(visualizationStateRecordSchema) }),
   [WS_METHODS.visualizeSetState]: z.object({ state: visualizationStateRecordSchema }),
+  [WS_METHODS.subsessionTakeOver]: z.object({
+    detached: z.literal(true),
+    parentSessionId: z.string().nullable(),
+  }),
+  [WS_METHODS.leadSetEnabled]: z.object({ active: z.boolean() }),
+  [WS_METHODS.leadReadBrief]: z.object({
+    text: z.string(),
+    chars: z.number(),
+    strands: z.array(z.string()),
+  }),
+  [WS_METHODS.leadDismissSuggestion]: z.object({ dismissed: z.literal(true) }),
+  [WS_METHODS.leadHandOverSession]: z.object({ handedOver: z.literal(true) }),
+  [WS_METHODS.subsessionResumeWake]: z.object({
+    resumed: z.literal(true),
+    snapshot: subsessionQueuedNotesSnapshotSchema,
+  }),
+  [WS_METHODS.sessionListWaits]: sessionWaitsSnapshotSchema,
+  [WS_METHODS.sessionStopWait]: sessionWaitsSnapshotSchema,
 } satisfies Record<WsMethodName, z.ZodType>
 
 export function parseMethodResult<Method extends WsMethodName>(

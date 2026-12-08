@@ -14,6 +14,9 @@ import { RESOURCES_METHODS } from './resources-routes.js';
 import type { SessionTodosRoutes } from './todos-routes.js';
 import { SESSION_TODOS_METHODS } from './todos-routes.js';
 import { SUBSESSIONS_METHODS, type SubsessionsRoutes } from './subsessions-routes.js';
+import type { SessionWaitsRoutes } from './session-waits-routes.js';
+import { SESSION_WAITS_METHODS } from './session-waits-routes.js';
+import { LEAD_METHODS } from './session-lead/routes.js';
 import { SESSION_DELETION_METHODS, type SessionDeletionRequestContext, type SessionDeletionRoutes } from './session-deletion-routes.js';
 import type { PiSessionManager } from './session-manager.js';
 import type { WebUiRuntime } from './web-ui-context.js';
@@ -42,6 +45,8 @@ export const ECOSYSTEM_METHODS: ReadonlySet<WsMethodName> = new Set<WsMethodName
   ...SUBSESSIONS_METHODS,
   WS_METHODS.visualizeListStates,
   WS_METHODS.visualizeSetState,
+  ...SESSION_WAITS_METHODS,
+  ...LEAD_METHODS,
 ]);
 
 export interface EcosystemWiringDependencies {
@@ -53,6 +58,8 @@ export interface EcosystemWiringDependencies {
   resourcesRoutes?: ResourcesRoutes;
   todosRoutes?: SessionTodosRoutes;
   subsessionsRoutes?: SubsessionsRoutes;
+  sessionWaitsRoutes?: SessionWaitsRoutes;
+  leadRoutes?: { handles: (method: WsMethodName) => boolean; handleRequest: (method: WsMethodName, params: WireJson) => Promise<WireJson> };
   deletionRoutes?: SessionDeletionRoutes;
   visualizeRoutes: VisualizationWsRoutes;
 }
@@ -102,6 +109,12 @@ export function createEcosystemWiring(dependencies: EcosystemWiringDependencies)
       }
       if (dependencies.subsessionsRoutes?.handles(method) === true) {
         return dependencies.subsessionsRoutes.handleRequest(method, params);
+      }
+      if (dependencies.leadRoutes?.handles(method) === true) {
+        return dependencies.leadRoutes.handleRequest(method, params);
+      }
+      if (dependencies.sessionWaitsRoutes?.handles(method) === true) {
+        return dependencies.sessionWaitsRoutes.handleRequest(method, params);
       }
       switch (method) {
         case 'session.extUiReply': {

@@ -81,7 +81,7 @@ const harness = (options: {
   isEnabled?: BackgroundCommandsDependencies['isEnabled'];
   log?: BackgroundCommandsDependencies['log'];
 } = {}) => {
-  const completions: Array<{ sessionId: string; text: string; details: unknown }> = [];
+  const completions: Array<{ sessionId: string; text: string; details: unknown; wake?: { wakeIfIdle?: boolean } }> = [];
   const publishes: string[] = [];
   let notifyCompletions = (): void => {};
   const waitForCompletions = (count: number): Promise<void> => new Promise((resolve) => {
@@ -94,8 +94,10 @@ const harness = (options: {
   });
   const dependencies: BackgroundCommandsDependencies = {
     publishResources: (sessionId) => { publishes.push(sessionId); },
-    sendCompletion: (sessionId, text, details) => {
-      completions.push({ sessionId, text, details });
+    sendCompletion: (sessionId, text, details, options) => {
+      completions.push(options === undefined
+        ? { sessionId, text, details }
+        : { sessionId, text, details, wake: options });
       notifyCompletions();
     },
   };
@@ -201,6 +203,22 @@ describe('background commands', () => {
     expect(outcome).toMatchObject({ settled: true, failed: 0 });
     expect(runtime.snapshot('session-1')).toEqual([]);
   }, 15_000);
+
+  test('sets wakeIfIdle=true when a background command exits naturally', async () => {
+    const { execute, waitForCompletions, completions } = harness();
+    await execute(`${process.execPath} -e "console.log('done')"`);
+    await waitForCompletions(1);
+    expect(completions[0]?.wake).toEqual({ wakeIfIdle: true });
+  });
+
+  test('sets wakeIfIdle=false when a background command is explicitly stopped', async () => {
+    const { runtime, execute, completions } = harness();
+    const started = await execute(`${process.execPath} -e "setInterval(() => {}, 1000)"`);
+    const commandId = commandIdOf(started);
+    await expect(runtime.stop('session-1', commandId)).resolves.toBe(true);
+    expect(completions).toHaveLength(1);
+    expect(completions[0]?.wake).toEqual({ wakeIfIdle: false });
+  });
 });
 
 describe('background command tool setting', () => {

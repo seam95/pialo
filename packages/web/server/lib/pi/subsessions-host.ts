@@ -1,17 +1,17 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
-import { SessionManager, type ExtensionAPI, type InlineExtension } from '@earendil-works/pi-coding-agent';
+import { type ExtensionAPI, type InlineExtension } from '@earendil-works/pi-coding-agent';
 import type {
   AgentSettlement,
   SessionLineage,
   SessionLineageChangedPush,
   SessionSummary,
-  SubsessionContextUsage,
   SubsessionNewTaskPrompt,
   SubsessionProposal,
-  SubsessionQueuedNote,
   SubsessionQueuedNotesSnapshot,
   TranscriptMessage,
+  WireBackgroundCommand,
   WireJson,
+  WireSubagentSummary,
 } from '@pialo/contracts';
 
 import { createSubsessionsExtension, startingSessionsPrompt, subsessionSystemPrompt, type SubsessionTurnContext } from './extensions/subsessions.js';
@@ -20,17 +20,17 @@ import type { CreateSubsessionInput, DelegationOperations, SubsessionModelConfig
 import type { ToolResponseMailbox, ToolResponseRegistry } from './tool-responses.js';
 import type { WebUiSessionContext } from './web-ui-context.js';
 import type { ProjectTrustRuntime } from './project-trust.js';
-import { appendDetachedSessionLineage, lineageOfManager, readSessionLineage } from './session-lineage.js';
+import { lineageOfManager } from './session-lineage.js';
 import { displayTranscriptOf } from './session-disk.js';
-import { discoverSessions, invalidateSessionDiscoveryCache } from './session-scan.js';
 import { isNumber } from '../shared/object-guards.js';
 import { PiHostError } from './errors.js';
 import type { SubagentParent } from './subagents-tools.js';
-import { registerSubsessionTools, registerFamilySessionTools } from './subsessions-tools.js';
+import { registerSubsessionTools, MAX_WAKE_TURN_STARTS, type WakeTurnStartCheck } from './subsessions-tools.js';
+import { registerFamilySessionTools } from './subsessions-family-tools.js';
 import { createSubsessionProposalStore } from './subsession-proposals.js';
 import { formatProposalStartedNote, formatHandOffTask } from './subsession-messages.js';
 import type { OfferShellResult } from './delegation-operations.js';
-import { createSubsessionNotesStore, type SubsessionNote, type SubsessionTurnEnding } from './subsession-notes.js';
+import type { SubsessionTurnEnding } from './subsession-notes-format.js';
 import {
   createSubsessionRoster,
   formatFamilyRoster,
@@ -42,7 +42,17 @@ import {
 } from './subsession-roster.js';
 import type { SessionSearchOptions, SessionSearchResult } from './subsession-handback.js';
 import { createSessionManagementOps } from './session-management-ops.js';
-import { createSubsessionWakeController } from './subsession-wake.js';
+import { createSubsessionCaps } from './subsession-caps.js';
+import { assembleSubsessionTakeOver, type OperatorChildMetadataPortOption } from './subsession-takeover.js';
+import { createSubsessionDetacher, formatParentDeletedNote, sendParentDeletedNotice, type DetachSubsessionInput, type DetachSubsessionReason } from './subsession-detach.js';
+export { createSubsessionDetacher, formatParentDeletedNote, type DetachSubsessionInput, type DetachSubsessionReason };
+import type { BoundedSettleResult } from './bounded-settle.js';
+import { createManagedStartGate } from './subsession-start-gate.js';
+import { withSessionTreeLock } from './session-deletion-batches.js';
+import { createSessionWakeBudget, type SessionWakeBudget } from './session-wake-budget.js';
+import { createSubsessionWatchdog, type WatchdogChildSnapshot } from './subsession-watchdog.js';
+import { createSubsessionDispatchRuntime, type DispatchOwnership } from './subsession-dispatch.js';
+import type { ActiveToolSnapshot } from './session-activity.js';
 
 export interface SubsessionsSessionEntry {
   session: import('@earendil-works/pi-coding-agent').AgentSession;
@@ -50,8 +60,13 @@ export interface SubsessionsSessionEntry {
   disposed: boolean;
   lastSettlement: AgentSettlement | null;
   activeTurnOrigin?: 'user' | 'agent' | undefined;
+  userInterjections?: string[] | undefined;
   awaitingSettlement?: boolean | undefined;
   runId?: string | null | undefined;
+  turnStartedAt?: number | null | undefined;
+  lastActivityAt?: number | undefined;
+  activeTools?: ReadonlyMap<string, ActiveToolSnapshot> | undefined;
+  toolCallsThisTurn?: number | undefined;
   heldInputs?: unknown;
   manualCompactionInProgress?: boolean | undefined;
   piCompactionInProgress?: boolean | undefined;
@@ -76,7 +91,25 @@ export interface SubsessionsDependencies {
   loadDefinitions: (directory: string) => Promise<import('@pialo/contracts').AgentDefinitionsSnapshot>;
   createSubsession: (input: CreateSubsessionInput) => Promise<SessionSummary>;
   promoteSubagent: (input: { ownerSessionId: string; ownerDirectory: string; childSessionId: string; allowCreate?: boolean | undefined }) => Promise<SessionSummary>;
-  sendSideSessionsEvent: (sessionId: string, content: string) => Promise<void>;
+  sendHostReport: (
+    sessionId: string,
+    content: string,
+    options: { details: WireJson; deliverAs?: 'followUp' | 'steer' | undefined; wakeIfIdle?: boolean | undefined },
+  ) => Promise<void>;
+  parentBranchHasDelivery: (parentSessionId: string, deliveryId: string) => Promise<boolean>;
+  ownWorkProbe?: ((childSessionId: string) => Promise<{ running: string[]; waitsOnAnswer: boolean } | null>) | undefined;
+  isLeadSession?: ((sessionId: string) => boolean) | undefined;
+  parentLineageOf?: ((parentSessionId: string) => SessionLineage | null) | undefined;
+  publishMetadataChanged?: ((sessionId: string, directory: string, metadata: Record<string, WireJson>) => void) | undefined;
+  metadata?: OperatorChildMetadataPortOption;
+  coldManagerOf?: ((sessionId: string) => Promise<import('@earendil-works/pi-coding-agent').SessionManager | null>) | undefined;
+  watchdogActivity?: ((sessionId: string) => {
+    streaming: boolean;
+    waitingOnUser: boolean;
+    turnStartedAt: number | null;
+    lastActivityAt: number;
+    activeTools: Array<{ name: string; preview: string; startedAt: number }>;
+  } | undefined) | undefined;
   ensureAttached: (sessionId: string, directory: string) => Promise<void>;
   readMessages: (input: {
     directory: string;
@@ -92,7 +125,19 @@ export interface SubsessionsDependencies {
   }>;
   searchSessions?: ((input: SessionSearchOptions) => Promise<SessionSearchResult>) | undefined;
   isToolSearchEnabled?: (() => boolean) | undefined;
+  isSubsessionWaitsEnabled?: (() => Promise<boolean>) | undefined;
+  budget?: SessionWakeBudget | undefined;
+  onArchivedSessions?: ((ids: readonly string[]) => Promise<void>) | undefined;
   sendToSession: (sessionId: string, text: string, turnOrigin: 'user' | 'agent') => Promise<void>;
+  steerSession?: ((sessionId: string, text: string, turnOrigin: 'user' | 'agent') => Promise<void>) | undefined;
+  abortSession?: ((sessionId: string) => Promise<void>) | undefined;
+  stopSubagents?: ((sessionId: string) => Promise<void>) | undefined;
+  backgroundSnapshot?: ((sessionId: string) => readonly WireBackgroundCommand[]) | undefined;
+  disposeBackground?: ((sessionId: string) => Promise<BoundedSettleResult>) | undefined;
+  archiveSessions?: ((ids: readonly string[]) => Promise<{ failedIds: string[] }>) | undefined;
+  cancelSessionWaits?: ((sessionId: string) => Promise<void>) | undefined;
+  activeWaitsOf?: ((sessionId: string) => number) | undefined;
+  subagentList?: ((sessionId: string) => Promise<readonly WireSubagentSummary[]>) | undefined;
   sendHostNote?: ((sessionId: string, content: string, options?: { customType?: string; persistWhenIdle?: boolean }) => Promise<void>) | undefined;
   reloadSession?: ((sessionId: string) => Promise<void>) | undefined;
   publishProposals?: ((parentSessionId: string, proposals: SubsessionProposal[]) => void) | undefined;
@@ -104,6 +149,8 @@ export interface SubsessionsDependencies {
 
 export interface SubsessionsRuntime {
   registerTools: (pi: ExtensionAPI, sessionId: string, directory: string, turnContext?: SubsessionTurnContext) => void;
+  start: () => void;
+  stop: () => void;
   onSessionSettled: (sessionId: string) => Promise<void>;
   onSessionDisposed: (sessionId: string, entry?: SubsessionsSessionEntry) => Promise<void>;
   onShutdown: () => Promise<void>;
@@ -121,6 +168,9 @@ export interface SubsessionsRuntime {
     config: SubsessionModelConfig;
   }) => Promise<SessionSummary>;
   detachSubsession: (input: DetachSubsessionInput) => Promise<void>;
+  takeOverSubsession: (input: { sessionId: string; directory: string }) => Promise<{ detached: true; parentSessionId: string | null }>;
+  registerManagedChild: (input: { parentSessionId: string; childSessionId: string }) => void;
+  releaseManagedChild: (childSessionId: string) => Promise<void>;
   notifyParentDeleted: (input: {
     sessionId: string;
     directory: string;
@@ -130,6 +180,7 @@ export interface SubsessionsRuntime {
   newTaskPrompt: () => Promise<SubsessionNewTaskPrompt>;
   listProposals: (parentSessionId: string) => Promise<SubsessionProposal[]>;
   listQueuedNotes: (parentSessionId: string) => Promise<SubsessionQueuedNotesSnapshot>;
+  resumeWake: (parentSessionId: string) => Promise<SubsessionQueuedNotesSnapshot>;
   startProposal: (input: { parentSessionId: string; proposalId: string; wakeWhenDone?: boolean | undefined; notifyParent?: boolean | undefined }) => Promise<SessionSummary>;
   dismissProposal: (input: { parentSessionId: string; proposalId: string }) => Promise<SubsessionProposal>;
   createOfferShell: (input: { parentSessionId: string; toolCallId: string; proposalId: string; directory: string; title: string; wakeWhenDone?: boolean | undefined }) => Promise<OfferShellResult>;
@@ -142,6 +193,8 @@ export interface SubsessionsRuntime {
   clearPendingTask: (sessionId: string) => void;
   dispose: () => void;
   extension: (sessionId: string, directory: string, lineage: SessionLineage | null) => InlineExtension;
+  buildFamilySnapshot: (callerSessionId: string) => Promise<LinkedRosterSnapshot | null>;
+  ownershipOf: (sessionId: string) => 'managed' | 'collaborative' | undefined;
 }
 
 const noteExcerptOf = (manager: import('@earendil-works/pi-coding-agent').SessionManager): string => {
@@ -178,99 +231,6 @@ const handOffNameOf = (title: string): string | undefined => {
   return SESSION_NAME.test(base) && !RESERVED_SESSION_NAMES.has(base) ? base : undefined;
 };
 
-export type DetachSubsessionReason = 'user_fork' | 'parent_deleted' | 'parent_archived';
-
-export interface DetachSubsessionInput {
-  sessionId: string;
-  directory: string;
-  reason: DetachSubsessionReason;
-  parentTitle?: string | undefined;
-  skipNotice?: boolean | undefined;
-}
-
-export interface SubsessionDetachDependencies {
-  getSessionEntry: (sessionId: string) => Pick<SubsessionsSessionEntry, 'session' | 'disposed'> | undefined;
-  isArchived: (sessionId: string) => Promise<boolean>;
-  sendHostNote?: ((sessionId: string, content: string, options?: { customType?: string; persistWhenIdle?: boolean }) => Promise<void>) | undefined;
-  reloadSession?: ((sessionId: string) => Promise<void>) | undefined;
-  publishLineageChanged?: ((payload: SessionLineageChangedPush) => void) | undefined;
-  onDetached?: ((sessionId: string, parentSessionId: string) => void | Promise<void>) | undefined;
-}
-
-export function formatParentDeletedNote(parentTitle: string): string {
-  return `The session "${parentTitle}" that started this one was deleted. This session is now a standalone top-level session.`;
-}
-
-async function sendParentDeletedNotice(
-  dependencies: Pick<SubsessionDetachDependencies, 'getSessionEntry' | 'isArchived' | 'sendHostNote'>,
-  input: { sessionId: string; parentSessionId: string; parentTitle?: string | undefined; coldManager?: SessionManager | undefined },
-): Promise<void> {
-  const archived = await dependencies.isArchived(input.sessionId).catch(() => false);
-  if (archived) return;
-  const title = input.parentTitle?.trim() || input.parentSessionId || 'its parent';
-  const content = `<system-reminder>\n${formatParentDeletedNote(title)}\n</system-reminder>`;
-  if (input.coldManager !== undefined) {
-    input.coldManager.appendCustomMessageEntry('subsession-parent-deleted', content, false);
-    return;
-  }
-  const entry = dependencies.getSessionEntry(input.sessionId);
-  if (entry && !entry.disposed) {
-    await dependencies.sendHostNote?.(input.sessionId, content, {
-      customType: 'subsession-parent-deleted',
-      persistWhenIdle: true,
-    }).catch((error: Error) => {
-      console.warn(`[pi] parent-deleted note failed for ${input.sessionId}`, error);
-    });
-    return;
-  }
-  const scanned = (await discoverSessions()).find((session) => session.id === input.sessionId);
-  if (!scanned) return;
-  const coldManager = SessionManager.open(scanned.path);
-  coldManager.appendCustomMessageEntry('subsession-parent-deleted', content, false);
-}
-
-export function createSubsessionDetacher(
-  dependencies: SubsessionDetachDependencies,
-): (input: DetachSubsessionInput) => Promise<void> {
-  return async (input) => {
-    let directory = input.directory;
-    let parentSessionId: string | undefined;
-    let coldManager: SessionManager | undefined;
-    const entry = dependencies.getSessionEntry(input.sessionId);
-    if (entry && !entry.disposed) {
-      const lineage = readSessionLineage(entry.session.sessionManager.getEntries());
-      if (!lineage) return;
-      parentSessionId = lineage.parentSessionId;
-      appendDetachedSessionLineage(entry.session.sessionManager, { reason: input.reason, parentSessionId });
-    } else {
-      const scanned = (await discoverSessions()).find((session) => session.id === input.sessionId);
-      if (!scanned) throw new PiHostError('SESSION_NOT_FOUND', `Unknown session: ${input.sessionId}`);
-      directory = scanned.cwd.length > 0 ? scanned.cwd : input.directory;
-      coldManager = SessionManager.open(scanned.path);
-      const lineage = readSessionLineage(coldManager.getEntries());
-      if (!lineage) return;
-      parentSessionId = lineage.parentSessionId;
-      appendDetachedSessionLineage(coldManager, { reason: input.reason, parentSessionId });
-    }
-    invalidateSessionDiscoveryCache();
-    await dependencies.onDetached?.(input.sessionId, parentSessionId);
-    if (input.reason === 'parent_deleted' && input.skipNotice !== true) {
-      await sendParentDeletedNotice(dependencies, {
-        sessionId: input.sessionId,
-        parentSessionId,
-        parentTitle: input.parentTitle,
-        coldManager,
-      });
-    }
-    if (coldManager === undefined) {
-      await dependencies.reloadSession?.(input.sessionId).catch((error: Error) => {
-        console.warn(`[pi] detached session reload failed for ${input.sessionId}`, error);
-      });
-    }
-    dependencies.publishLineageChanged?.({ sessionId: input.sessionId, directory, lineage: null });
-  };
-}
-
 interface StagedTurnContext {
   notes: Array<{ noteId: string; childSessionId: string }>;
   firstBlock?: StagedContextReplay | undefined;
@@ -279,25 +239,123 @@ interface StagedTurnContext {
 export function createSubsessionsRuntime(dependencies: SubsessionsDependencies): SubsessionsRuntime {
   const { trust, operations } = dependencies;
   const proposals = createSubsessionProposalStore({ dataDir: dependencies.dataDir });
-  const notes = createSubsessionNotesStore({ dataDir: dependencies.dataDir });
   const mutedParents = new Set<string>();
   const autoAccepted = new Map<string, { turnId: string; count: number }>();
   const stagedTurnContext = new Map<string, StagedTurnContext>();
   const rosterCache = new Map<string, { at: number; snapshot: LinkedRosterSnapshot | null }>();
   const parentSentTurns = new Map<string, string>();
+  const wakeTurnStarts = new Map<string, { starts: number }>();
+  const caps = createSubsessionCaps({ isLeadSession: dependencies.isLeadSession ?? (() => false) });
+
+  const familyRootOf = (sessionId: string): string => {
+    const ancestors = new Set<string>([sessionId]);
+    let current = sessionId;
+    for (;;) {
+      const entry = dependencies.getSessionEntry(current);
+      const lineage = entry ? lineageOfManager(entry.session.sessionManager) : null;
+      const parentId = lineage?.parentSessionId;
+      if (parentId === undefined || ancestors.has(parentId)) return current;
+      ancestors.add(parentId);
+      current = parentId;
+    }
+  };
+
+  const notifyQueuedNotes = async (parentSessionId: string): Promise<void> => {
+    if (!dependencies.publishQueuedNotes) return;
+    dependencies.publishQueuedNotes(await listQueuedNotes(parentSessionId));
+  };
+
+  const budget = dependencies.budget ?? createSessionWakeBudget({
+    onStateChanged: (parentSessionId) => {
+      void notifyQueuedNotes(parentSessionId).catch((error: Error) => {
+        console.warn(`[pi] queued subsession notes publish failed for ${parentSessionId}`, error);
+      });
+    },
+  });
+
+  const isArchivedSession = async (sessionId: string): Promise<boolean> => (
+    (await dependencies.listSessions()).some((summary) => summary.sessionId === sessionId && summary.archivedAt !== undefined)
+  );
+
+  const dispatch = createSubsessionDispatchRuntime({
+    dataDir: dependencies.dataDir,
+    budget,
+    getSessionEntry: dependencies.getSessionEntry,
+    isDeletionFrozen: dependencies.isDeletionFrozen,
+    isSessionRemoved: dependencies.isSessionRemoved,
+    isSessionArchived: isArchivedSession,
+    findSession: async (sessionId) => {
+      const sessions = await dependencies.listSessions();
+      return sessions.find((session) => session.sessionId === sessionId) ?? null;
+    },
+    ensureAttached: dependencies.ensureAttached,
+    sendHostMessage: (sessionId, content, options) => dependencies.sendHostReport(sessionId, content, options),
+    parentBranchHasDelivery: dependencies.parentBranchHasDelivery,
+    ownWorkProbe: dependencies.ownWorkProbe ?? (async () => null),
+    onQueuedNotesChanged: (parentSessionId) => {
+      void notifyQueuedNotes(parentSessionId).catch((error: Error) => {
+        console.warn(`[pi] queued subsession notes publish failed for ${parentSessionId}`, error);
+      });
+    },
+    onWakeDelivered: (parentSessionId) => {
+      wakeTurnStarts.set(parentSessionId, { starts: 0 });
+    },
+    isLeadSession: dependencies.isLeadSession,
+  });
 
   const roster = createSubsessionRoster({
     listSessions: dependencies.listSessions,
     getSessionEntry: dependencies.getSessionEntry,
     isSessionRemoved: dependencies.isSessionRemoved,
     readSessionMetadata: dependencies.readSessionMetadata,
-    latestContextUsageByChild: async (rootSessionId) => {
-      const map = new Map<string, SubsessionContextUsage>();
-      for (const note of await notes.list(rootSessionId)) {
-        if (note.contextUsage !== undefined) map.set(note.childSessionId, note.contextUsage);
+    backgroundSnapshot: dependencies.backgroundSnapshot,
+  });
+
+  const trackCreatedChild = (input: {
+    parentSessionId: string;
+    childSessionId: string;
+    ownership: DispatchOwnership;
+    wakeWhenDone: boolean;
+  }): void => {
+    const parentDirectory = dependencies.getSessionEntry(input.parentSessionId)?.directory ?? '';
+    const childDirectory = dependencies.getSessionEntry(input.childSessionId)?.directory ?? '';
+    if (parentDirectory === '' || childDirectory === '') return;
+    dispatch.registerChild({
+      parentSessionId: input.parentSessionId,
+      parentDirectory,
+      childSessionId: input.childSessionId,
+      childDirectory,
+      ownership: input.ownership,
+      wakeWhenDone: input.wakeWhenDone,
+    });
+  };
+
+  const watchdog = createSubsessionWatchdog({
+    listChildren: async () => {
+      const collect = dependencies.watchdogActivity;
+      if (!collect) return [];
+      const snapshots: WatchdogChildSnapshot[] = [];
+      for (const childId of dispatch.trackedChildren()) {
+        if (dispatch.ownershipOf(childId) !== 'managed') continue;
+        const activity = collect(childId);
+        if (!activity) continue;
+        const probe = await (dependencies.ownWorkProbe ?? (async () => null))(childId).catch(() => null);
+        const childEntry = dependencies.getSessionEntry(childId);
+        snapshots.push({
+          childId,
+          childName: childEntry?.session.sessionName?.trim() || undefined,
+          streaming: activity.streaming,
+          waitingOnUser: activity.waitingOnUser,
+          turnStartedAt: activity.turnStartedAt,
+          lastActivityAt: activity.lastActivityAt,
+          activeTools: activity.activeTools,
+          toolCallCount: childEntry?.toolCallsThisTurn,
+          runningWork: probe?.running ?? [],
+        });
       }
-      return map;
+      return snapshots;
     },
+    enqueueNotice: (childId, kind, body) => dispatch.enqueueWatchdogNotice(childId, { kind, body }),
   });
 
   const isBtw = async (sessionId: string): Promise<boolean> => {
@@ -318,63 +376,18 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
     return snapshot;
   };
 
-  const toQueuedNote = (note: SubsessionNote): SubsessionQueuedNote => {
-    const queued: SubsessionQueuedNote = {
-      noteId: note.noteId,
-      parentSessionId: note.parentSessionId,
-      childSessionId: note.childSessionId,
-      title: note.title,
-      ending: note.ending,
-      turnOrigin: note.turnOrigin,
-      excerpt: note.excerpt,
-      totalChars: note.totalChars,
-      createdAt: note.createdAt,
-    };
-    if (note.name !== undefined) queued.name = note.name;
-    if (note.worktreeBranch !== undefined) queued.worktreeBranch = note.worktreeBranch;
-    if (note.waitsOnUser !== undefined) queued.waitsOnUser = note.waitsOnUser;
-    if (note.contextUsage !== undefined) queued.contextUsage = note.contextUsage;
-    return queued;
-  };
-
-  const wake = createSubsessionWakeController({
-    notes,
-    buildLinkedFamilyRoster: (sessionId) => roster.buildLinkedFamilyRoster(sessionId),
-    getSessionEntry: dependencies.getSessionEntry,
-    isEnabled: () => trust.isSubsessionsEnabled(),
-    isDeletionFrozen: dependencies.isDeletionFrozen,
-    isSessionRemoved: dependencies.isSessionRemoved,
-    sendSideSessionsEvent: dependencies.sendSideSessionsEvent,
-    onWakeStateChanged: (parentSessionId) => {
-      void notifyQueuedNotes(parentSessionId).catch((error: Error) => {
-        console.warn(`[pi] queued subsession notes publish failed for ${parentSessionId}`, error);
-      });
-    },
-  });
-
   const listQueuedNotes = async (parentSessionId: string): Promise<SubsessionQueuedNotesSnapshot> => {
     if (!trust.isSubsessionsEnabled() || dependencies.isDeletionFrozen(parentSessionId) || dependencies.isSessionRemoved(parentSessionId)) {
       return { parentSessionId, notes: [], wakePausedReason: null };
     }
-    const stored = await notes.list(parentSessionId);
-    const pending = stored
-      .filter((note) => note.deliveredToContextAt === undefined && !dependencies.isSessionRemoved(note.childSessionId))
-      .map(toQueuedNote);
+    const snapshot = await dispatch.listQueuedNotes(parentSessionId);
+    const pending = snapshot.notes.filter((note) => !dependencies.isSessionRemoved(note.childSessionId));
     return {
       parentSessionId,
       notes: pending,
-      wakePausedReason: wake.pauseReasonOf(parentSessionId),
+      wakePausedReason: snapshot.wakePausedReason,
     };
   };
-
-  const notifyQueuedNotes = async (parentSessionId: string): Promise<void> => {
-    if (!dependencies.publishQueuedNotes) return;
-    dependencies.publishQueuedNotes(await listQueuedNotes(parentSessionId));
-  };
-
-  const isArchivedSession = async (sessionId: string): Promise<boolean> => (
-    (await dependencies.listSessions()).some((summary) => summary.sessionId === sessionId && summary.archivedAt !== undefined)
-  );
 
   const detachSubsession = createSubsessionDetacher({
     getSessionEntry: dependencies.getSessionEntry,
@@ -390,9 +403,8 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
         else staged.notes = remaining;
       }
       rosterCache.clear();
-      wake.onSessionDetached(sessionId);
-      await notes.removeChild(parentSessionId, sessionId).catch((error: Error) => {
-        console.warn(`[pi] detached session notes cleanup failed for ${sessionId}`, error);
+      await dispatch.releaseAndRemoveChild(sessionId).catch((error: Error) => {
+        console.warn(`[pi] detached subsession release failed for ${sessionId}`, error);
       });
       await notifyQueuedNotes(parentSessionId).catch((error: Error) => {
         console.warn(`[pi] detached session queued notes publish failed for ${parentSessionId}`, error);
@@ -400,51 +412,11 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
     },
   });
 
-  const notifyParentDeleted = async (input: {
-    sessionId: string;
-    directory: string;
-    parentTitle: string;
-    parentSessionId: string;
-  }): Promise<void> => {
-    await sendParentDeletedNotice({
-      getSessionEntry: dependencies.getSessionEntry,
-      isArchived: isArchivedSession,
-      sendHostNote: dependencies.sendHostNote,
-    }, {
-      sessionId: input.sessionId,
-      parentSessionId: input.parentSessionId,
-      parentTitle: input.parentTitle,
-    });
-  };
-
-  const recordNote = async (
-    sessionId: string,
-    entry: SubsessionsSessionEntry,
-    lineage: SessionLineage,
-    ending: SubsessionTurnEnding,
-  ): Promise<void> => {
-    if (!trust.isSubsessionsEnabled()) return;
-    if (dependencies.isDeletionFrozen(lineage.parentSessionId) || dependencies.isSessionRemoved(lineage.parentSessionId)) return;
-    if (await isBtw(sessionId)) return;
-    const operation = operations.acceptedOperationOf(sessionId);
-    const title = entry.session.sessionName?.trim() || operation?.title || 'Session';
-    const note: Parameters<typeof notes.append>[0] = {
-      parentSessionId: lineage.parentSessionId,
-      childSessionId: sessionId,
-      title,
-      ending,
-      turnOrigin: entry.activeTurnOrigin ?? 'user',
-      text: noteExcerptOf(entry.session.sessionManager),
-      waitsOnUser: entry.webUi.pending() !== null || entry.toolResponses.hasPending(),
-      wakeWhenDone: lineage.wakeParentWhenDone !== false,
-    };
-    if (lineage.name !== undefined) note.name = lineage.name;
-    if (lineage.worktreeBranch !== undefined) note.worktreeBranch = lineage.worktreeBranch;
-    const contextUsage = readLiveContextUsage(entry);
-    if (contextUsage !== undefined) note.contextUsage = contextUsage;
-    await notes.append(note);
-    await notifyQueuedNotes(lineage.parentSessionId);
-  };
+  const notifyParentDeleted = (input: { sessionId: string; directory: string; parentTitle: string; parentSessionId: string }): Promise<void> => (
+    sendParentDeletedNotice({
+      getSessionEntry: dependencies.getSessionEntry, isArchived: isArchivedSession, sendHostNote: dependencies.sendHostNote,
+    }, { sessionId: input.sessionId, parentSessionId: input.parentSessionId, parentTitle: input.parentTitle })
+  );
 
   const confirmInjectedNotes = async (sessionId: string, settlement: AgentSettlement | null): Promise<void> => {
     const staged = stagedTurnContext.get(sessionId);
@@ -452,8 +424,7 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
     if (!staged || staged.notes.length === 0) return;
     if (settlement === null) return;
     if (settlement.stopReason === 'error' || settlement.stopReason === 'aborted') return;
-    await notes.markDelivered(sessionId, staged.notes.map((note) => note.noteId), Date.now());
-    await notifyQueuedNotes(sessionId);
+    await dispatch.consumeQueuedSummaries(sessionId, staged.notes.map((note) => note.noteId));
   };
 
   const onSessionSettled = async (sessionId: string): Promise<void> => {
@@ -463,30 +434,78 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
     const lineage = lineageOfManager(manager);
     const settlement = entry.lastSettlement;
     if (!lineage) {
-      wake.noteParentTurnEnded(sessionId, settlement);
+      dispatch.onParentSettled(sessionId, settlement);
+      wakeTurnStarts.delete(sessionId);
       await confirmInjectedNotes(sessionId, settlement);
-      void wake.maybeWakeParent(sessionId);
       return;
     }
+    if (!trust.isSubsessionsEnabled()) return;
+    if (dependencies.isDeletionFrozen(lineage.parentSessionId) || dependencies.isSessionRemoved(lineage.parentSessionId)) return;
+    if (await isBtw(sessionId)) return;
+    dispatch.onParentSettled(sessionId, settlement);
     const ending = endingOf(settlement);
     if (operations.acceptedOperationOf(sessionId) && operations.firstSettledAtOf(sessionId) === undefined) {
       await operations.markFirstSettled(sessionId, completedStatusOf(ending));
     }
-    await recordNote(sessionId, entry, lineage, ending);
-    void wake.maybeWakeParent(lineage.parentSessionId);
+    const userInterjections = [...(entry.userInterjections ?? [])];
+    entry.userInterjections = [];
+    const parentDirectory = dependencies.getSessionEntry(lineage.parentSessionId)?.directory
+      ?? (await dependencies.listSessions()).find((summary) => summary.sessionId === lineage.parentSessionId)?.directory
+      ?? entry.directory;
+    await dispatch.onChildSettled({
+      childSessionId: sessionId,
+      parentSessionId: lineage.parentSessionId,
+      parentDirectory,
+      childDirectory: entry.directory,
+      ownership: lineage.ownership ?? 'collaborative',
+      wakeWhenDone: lineage.wakeParentWhenDone !== false,
+      turnOrigin: entry.activeTurnOrigin ?? 'user',
+      ending,
+      title: entry.session.sessionName?.trim() || operations.acceptedOperationOf(sessionId)?.title || 'Session',
+      name: lineage.name,
+      worktreeBranch: lineage.worktreeBranch,
+      waitsOnUser: entry.webUi.pending() !== null || entry.toolResponses.hasPending(),
+      userInterjections,
+      contextUsage: readLiveContextUsage(entry),
+      body: noteExcerptOf(manager),
+      leafId: manager.getLeafId?.() ?? '',
+    }).catch((error: Error) => {
+      console.warn(`[pi] subsession dispatch settlement failed for ${sessionId}`, error);
+    });
+    if (lineage.ownership === 'managed' && entry.webUi.pending() === null && !entry.toolResponses.hasPending()) {
+      caps.noteManagedEnd(familyRootOf(sessionId), sessionId);
+    }
   };
 
   const onSessionDisposed = async (sessionId: string, disposedEntry?: SubsessionsSessionEntry): Promise<void> => {
     const entry = disposedEntry ?? dependencies.getSessionEntry(sessionId);
     if (!entry || entry.awaitingSettlement !== true) return;
     if (dependencies.isSessionRemoved(sessionId)) return;
+    if (!trust.isSubsessionsEnabled()) return;
     const lineage = lineageOfManager(entry.session.sessionManager);
     if (!lineage) return;
-    await recordNote(sessionId, entry, lineage, 'lost');
-    void wake.maybeWakeParent(lineage.parentSessionId);
+    if (lineage.ownership === 'managed') caps.noteManagedEnd(familyRootOf(sessionId), sessionId);
+    await dispatch.onChildDisposed(sessionId).catch((error: Error) => {
+      console.warn(`[pi] subsession dispatch disposal report failed for ${sessionId}`, error);
+    });
   };
 
-  const contextInjection = async (
+  const takeOverSubsession = assembleSubsessionTakeOver({
+    dataDir: dependencies.dataDir, dispatch, coldManagerOf: dependencies.coldManagerOf, metadata: dependencies.metadata, reloadSession: dependencies.reloadSession,
+    managerOf: (sessionId) => dependencies.getSessionEntry(sessionId)?.session.sessionManager ?? null,
+    publishMetadataChanged: (sessionId, directory, metadata) => dependencies.publishMetadataChanged?.(sessionId, directory, metadata), publishLineageChanged: (payload) => dependencies.publishLineageChanged?.(payload),
+    noteToParent: (parentSessionId, content) => dependencies.sendHostNote?.(parentSessionId, content, { customType: 'subsession-user-takeover', persistWhenIdle: true }),
+    titleOf: (sessionId) => dependencies.getSessionEntry(sessionId)?.session.sessionName?.trim() || sessionId,
+    isLiveAndIdle: (sessionId) => { const entry = dependencies.getSessionEntry(sessionId); return entry !== undefined && !entry.disposed && entry.session.isStreaming === false; },
+    onTakenOver: async (sessionId) => {
+      rosterCache.delete(sessionId); stagedTurnContext.delete(sessionId);
+      const entry = dependencies.getSessionEntry(sessionId);
+      if (entry ? lineageOfManager(entry.session.sessionManager) === null : true) caps.noteManagedEnd(familyRootOf(sessionId), sessionId);
+    },
+    withTreeLock: <T>(sessionId: string, operation: () => Promise<T>) => withSessionTreeLock(dependencies.dataDir, sessionId, operation),
+  });
+
+    const contextInjection = async (
     sessionId: string,
     messages: readonly AgentMessage[],
   ): Promise<{ messages: AgentMessage[]; noteIds: string[] }> => {
@@ -506,7 +525,7 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
     }
     const already = new Set(staged?.notes.map((note) => note.noteId) ?? []);
     const pendingNotes = lineage === null
-      ? (await notes.list(sessionId)).filter((note) => note.deliveredToContextAt === undefined && !already.has(note.noteId))
+      ? dispatch.pendingQueuedSummaries(sessionId).filter((note) => !already.has(note.noteId))
       : [];
     const rosterText = formatFamilyRoster(snapshot);
     if (rosterText.length === 0 && pendingNotes.length === 0) return { messages: [...messages], noteIds: [] };
@@ -610,6 +629,12 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
       await proposals.releaseStart(input).catch(() => undefined);
       throw error;
     }
+    trackCreatedChild({
+      parentSessionId: input.parentSessionId,
+      childSessionId: summary.sessionId,
+      ownership: 'collaborative',
+      wakeWhenDone: input.wakeWhenDone ?? claim.wakeWhenDone,
+    });
     if (claim.claimed || proposal.startedSessionId === undefined) {
       await proposals.markStarted({
         parentSessionId: input.parentSessionId,
@@ -665,6 +690,33 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
     return 'ask';
   };
 
+  const startSessionFrom = async (sessionId: string, input: Parameters<ReturnType<typeof createManagedStartGate>>[1]): Promise<SessionSummary> => {
+    const leadDispatch = input.startedBy === 'user_asked' && input.ownWork === undefined && (dependencies.isLeadSession?.(sessionId) ?? false);
+    const effective: Parameters<ReturnType<typeof createManagedStartGate>>[1] = leadDispatch ? { ...input, ownWork: true } : input;
+    const summary = await createManagedStartGate({
+      getSessionEntry: dependencies.getSessionEntry,
+      familyRootOf,
+      caps,
+      createSubsession: dependencies.createSubsession,
+    })(sessionId, effective);
+    trackCreatedChild({
+      parentSessionId: effective.parentSessionId,
+      childSessionId: summary.sessionId,
+      ownership: effective.ownWork === true ? 'managed' : 'collaborative',
+      wakeWhenDone: effective.wakeWhenDone !== false,
+    });
+    return summary;
+  };
+
+  const isAutoWakeTurn = (sessionId: string): boolean => wakeTurnStarts.has(sessionId);
+
+  const canStartInWakeTurn = (sessionId: string): WakeTurnStartCheck => {
+    const state = wakeTurnStarts.get(sessionId);
+    if (!state) return { ok: false, reason: 'not_auto_wake' };
+    if (state.starts >= MAX_WAKE_TURN_STARTS) return { ok: false, reason: 'start_cap' };
+    return { ok: true };
+  };
+
   const sessionOps = createSessionManagementOps({
     listSessions: dependencies.listSessions,
     getSessionEntry: dependencies.getSessionEntry,
@@ -674,11 +726,49 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
     ensureAttached: dependencies.ensureAttached,
     readMessages: dependencies.readMessages,
     sendToSession: dependencies.sendToSession,
+    steerSession: dependencies.steerSession,
+    parentOf: async (sessionId) => {
+      const entry = dependencies.getSessionEntry(sessionId);
+      const lineage = entry ? lineageOfManager(entry.session.sessionManager) : null;
+      if (lineage) return lineage.parentSessionId;
+      const summary = (await dependencies.listSessions()).find((candidate) => candidate.sessionId === sessionId);
+      return summary?.lineage?.parentSessionId;
+    },
+    ownershipOf: (sessionId) => {
+      const entry = dependencies.getSessionEntry(sessionId);
+      const lineage = entry ? lineageOfManager(entry.session.sessionManager) : null;
+      if (lineage) return lineage.ownership ?? 'collaborative';
+      return dispatch.ownershipOf(sessionId);
+    },
+    abortSession: dependencies.abortSession,
+    stopSubagents: dependencies.stopSubagents,
+    backgroundSnapshot: dependencies.backgroundSnapshot,
+    disposeBackground: dependencies.disposeBackground,
+    cancelSessionWaits: dependencies.cancelSessionWaits,
+    activeWaitsOf: dependencies.activeWaitsOf,
+    managedChildrenRunning: (sessionId) => {
+      let count = 0;
+      for (const childId of dispatch.trackedChildren()) {
+        if (dispatch.ownershipOf(childId) !== 'managed') continue;
+        const entry = dependencies.getSessionEntry(childId);
+        if (!entry || entry.disposed) continue;
+        const lineage = lineageOfManager(entry.session.sessionManager);
+        if (lineage?.parentSessionId === sessionId && entry.session.isStreaming === true) count += 1;
+      }
+      return count;
+    },
+    subagentList: dependencies.subagentList,
+    archiveSessions: dependencies.archiveSessions,
+    releaseTrackedSessions: async (ids) => {
+      await dependencies.onArchivedSessions?.(ids);
+      for (const sessionId of ids) await dispatch.releaseAndRemoveChild(sessionId);
+    },
+    writeSessionNote: dependencies.sendHostNote,
     searchSessions: dependencies.searchSessions,
     readSessionMetadata: dependencies.readSessionMetadata,
     buildFamilySnapshot: (callerSessionId) => roster.buildLinkedFamilyRoster(callerSessionId),
     isAutomatedTurn: (callerSessionId, isUserTurn) => (
-      wake.isAutoWakeTurn(callerSessionId)
+      isAutoWakeTurn(callerSessionId)
       || dependencies.getSessionEntry(callerSessionId)?.activeTurnOrigin === 'agent'
       || isUserTurn === false
     ),
@@ -710,7 +800,14 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
     };
     const name = handOffNameOf(input.title);
     if (name !== undefined) create.name = name;
-    return dependencies.createSubsession(create);
+    const summary = await dependencies.createSubsession(create);
+    trackCreatedChild({
+      parentSessionId: input.parentSessionId,
+      childSessionId: summary.sessionId,
+      ownership: 'collaborative',
+      wakeWhenDone: true,
+    });
+    return summary;
   };
 
   const registerTools = (pi: ExtensionAPI, sessionId: string, directory: string, turnContext?: SubsessionTurnContext): void => {
@@ -723,7 +820,7 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
       resolveTarget: (target) => sessionOps.resolveTarget(sessionId, target),
       readTranscript: sessionOps.readTranscript,
       searchSessions: (options) => sessionOps.searchSessionsText(sessionId, options),
-      sendMessage: (target, message, confirmCrossSession) => (
+      sendMessage: (target, message, confirmCrossSession, options) => (
         sessionOps.sendMessage(
           sessionId,
           target,
@@ -731,27 +828,19 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
           turnContext?.proposalTurnId(),
           confirmCrossSession,
           turnContext?.isUserTurn(),
+          options,
         )
       ),
+      stopSession: (target, options) => sessionOps.stopSession(sessionId, target, options),
+      archiveSession: (target) => sessionOps.archiveSession(sessionId, target),
     });
-    if (dependencies.isSubsession(sessionId)) return;
+    const callerEntry = dependencies.getSessionEntry(sessionId);
+    const callerIsManagedChild = callerEntry ? lineageOfManager(callerEntry.session.sessionManager)?.ownership === 'managed' : false;
+    if (dependencies.isSubsession(sessionId) && !callerIsManagedChild) return;
     registerSubsessionTools(pi, sessionId, directory, {
-      disabled: () => dependencies.isSubsession(sessionId) || !trust.isSubsessionsEnabled(),
+      disabled: () => !trust.isSubsessionsEnabled(),
       resolveConfig: (input) => resolveConfig(sessionId, directory, input),
-      startSession: (input) => dependencies.createSubsession({
-        parentSessionId: input.parentSessionId,
-        toolCallId: input.toolCallId,
-        directory: input.directory,
-        task: input.prompt,
-        title: input.title,
-        config: input.config,
-        background: input.background,
-        context: input.context,
-        name: input.name,
-        wakeWhenDone: input.wakeWhenDone,
-        useWorktree: input.useWorktree,
-        startedBy: input.startedBy,
-      }),
+      startSession: (input) => startSessionFrom(sessionId, input),
       handOffSession,
       createOfferShell: (input) => createOfferShell(input),
       fulfillOfferBrief: (input) => operations.fulfillOfferBrief(input),
@@ -776,22 +865,42 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
       muteOffers: (parentSessionId) => { mutedParents.add(parentSessionId); },
       toolResponses: dependencies.toolResponses,
       turnContext,
-      isAutoWakeTurn: () => wake.isAutoWakeTurn(sessionId),
-      canStartInWakeTurn: () => wake.canStartInWakeTurn(sessionId),
-      noteWakeTurnStart: () => wake.noteWakeTurnStart(sessionId),
+      isAutoWakeTurn: () => isAutoWakeTurn(sessionId),
+      canStartInWakeTurn: () => canStartInWakeTurn(sessionId),
+      noteWakeTurnStart: () => {
+        const state = wakeTurnStarts.get(sessionId);
+        if (state) state.starts += 1;
+      },
       isAgentOriginTurn: () => dependencies.getSessionEntry(sessionId)?.activeTurnOrigin === 'agent',
     });
   };
 
   const promoteSubagent = async (input: { ownerSessionId: string; ownerDirectory: string; childSessionId: string }) => {
-    return dependencies.promoteSubagent({
+    const summary = await dependencies.promoteSubagent({
       ...input,
       allowCreate: trust.isSubagentsEnabled() && trust.isSubsessionsEnabled(),
     });
+    const childEntry = dependencies.getSessionEntry(summary.sessionId);
+    const lineage = childEntry ? lineageOfManager(childEntry.session.sessionManager) : null;
+    trackCreatedChild({
+      parentSessionId: input.ownerSessionId,
+      childSessionId: summary.sessionId,
+      ownership: lineage?.ownership ?? 'collaborative',
+      wakeWhenDone: lineage?.wakeParentWhenDone !== false,
+    });
+    return summary;
   };
 
   return {
     registerTools,
+    start: () => {
+      dispatch.start();
+      watchdog.start();
+    },
+    stop: () => {
+      watchdog.stop();
+      dispatch.stop();
+    },
     onSessionSettled,
     onSessionDisposed,
     onShutdown: async () => {
@@ -801,25 +910,42 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
         if (dependencies.isSessionRemoved(sessionId)) continue;
         const lineage = lineageOfManager(entry.session.sessionManager);
         if (!lineage) continue;
-        await recordNote(sessionId, entry, lineage, 'lost').catch((error: Error) => {
-          console.warn(`[pi] subsession lost note failed for ${sessionId}`, error);
+        if (!trust.isSubsessionsEnabled()) continue;
+        await dispatch.onChildDisposed(sessionId).catch((error: Error) => {
+          console.warn(`[pi] subsession lost report failed for ${sessionId}`, error);
         });
       }
     },
-    onSessionNeedsInputChanged: (sessionId) => wake.onSessionNeedsInputChanged(sessionId),
+    onSessionNeedsInputChanged: (sessionId) => dispatch.onChildNeedsInputChanged(sessionId),
     injectContext: (sessionId, messages) => contextInjection(sessionId, messages),
     onUserMessageStarted: (sessionId, origin) => {
-      if (origin === 'user') wake.noteParentUserMessage(sessionId);
-      else wake.noteParentAgentMessage(sessionId);
+      wakeTurnStarts.delete(sessionId);
+      if (origin === 'user') {
+        dispatch.onParentUserMessage(sessionId);
+        const entry = dependencies.getSessionEntry(sessionId);
+        if (entry && lineageOfManager(entry.session.sessionManager) === null) caps.noteUserMessage(familyRootOf(sessionId));
+      }
     },
-    isAutoWakeTurn: (sessionId) => wake.isAutoWakeTurn(sessionId),
+    isAutoWakeTurn,
     promoteSubagent,
     handOffSession,
     detachSubsession,
+    takeOverSubsession,
+    registerManagedChild: ({ parentSessionId, childSessionId }) => {
+      const parentDirectory = dependencies.getSessionEntry(parentSessionId)?.directory ?? '';
+      const childDirectory = dependencies.getSessionEntry(childSessionId)?.directory ?? '';
+      dispatch.registerChild({ parentSessionId, parentDirectory, childSessionId, childDirectory, ownership: 'managed', wakeWhenDone: true });
+    },
+    releaseManagedChild: (childSessionId) => dispatch.releaseAndRemoveChild(childSessionId),
     notifyParentDeleted,
     newTaskPrompt: () => dependencies.getSubsessionNewTaskPrompt?.() ?? Promise.resolve('ask'),
     listProposals: (parentSessionId) => proposals.list(parentSessionId),
     listQueuedNotes,
+    resumeWake: async (parentSessionId) => {
+      caps.resumeWake(familyRootOf(parentSessionId));
+      await dispatch.resumeWake(parentSessionId);
+      return listQueuedNotes(parentSessionId);
+    },
     startProposal,
     dismissProposal,
     createOfferShell: (input) => createOfferShell(input),
@@ -832,31 +958,31 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
       mutedParents.delete(sessionId);
       autoAccepted.delete(sessionId);
       parentSentTurns.delete(sessionId);
-      wake.onSessionDeleted(sessionId);
+      wakeTurnStarts.delete(sessionId);
       await proposals.remove(sessionId);
-      await notes.remove(sessionId);
-      const affectedParents = await notes.removeChildAcrossParents(sessionId);
-      for (const parentId of affectedParents) {
-        const staged = stagedTurnContext.get(parentId);
-        if (staged) {
-          const remaining = staged.notes.filter((note) => note.childSessionId !== sessionId);
-          if (remaining.length === 0) stagedTurnContext.delete(parentId);
-          else staged.notes = remaining;
-        }
-        await notifyQueuedNotes(parentId).catch(() => undefined);
-      }
-      await notifyQueuedNotes(sessionId).catch(() => undefined);
+      await dispatch.onSessionDeleted(sessionId).catch((error: Error) => {
+        console.warn(`[pi] subsession dispatch cleanup failed for ${sessionId}`, error);
+      });
+    },
+    buildFamilySnapshot: (callerSessionId) => roster.buildLinkedFamilyRoster(callerSessionId),
+    ownershipOf: (sessionId) => {
+      const entry = dependencies.getSessionEntry(sessionId);
+      const lineage = entry ? lineageOfManager(entry.session.sessionManager) : null;
+      if (lineage) return lineage.ownership ?? 'collaborative';
+      return dispatch.ownershipOf(sessionId);
     },
     briefOwedOf: operations.briefOwedOf,
     pendingTaskOf: operations.pendingTaskOf,
     clearPendingTask: operations.clearPendingTask,
     dispose: () => {
-      wake.dispose();
+      watchdog.stop();
+      dispatch.stop();
       rosterCache.clear();
       stagedTurnContext.clear();
       mutedParents.clear();
       autoAccepted.clear();
       parentSentTurns.clear();
+      wakeTurnStarts.clear();
     },
     extension: (sessionId, directory, initialLineage) => createSubsessionsExtension({
       isEnabled: () => trust.isSubsessionsEnabled(),
@@ -865,7 +991,7 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
         const entry = dependencies.getSessionEntry(sessionId);
         const current = entry ? lineageOfManager(entry.session.sessionManager) : initialLineage;
         return current !== null
-          ? subsessionSystemPrompt(current.sharedCheckout === true)
+          ? subsessionSystemPrompt(current.sharedCheckout === true, current.ownership)
           : startingSessionsPrompt(trust.isSubagentsEnabled());
       },
       onContext: (messages) => contextInjection(sessionId, messages),

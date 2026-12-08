@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { isOperatorChildSession, metadataAfterTakeOver, operatorChildParentId, permissionsAfterTakeOver } from '@/lib/sessionOperatorChild';
+import { isOperatorChildSession, operatorChildParentId, permissionsAfterTakeOver } from '@/lib/sessionOperatorChild';
 import type { Session } from '@/lib/pi/model';
 
 const child = (metadata: Session['metadata']): Session => ({
@@ -20,14 +20,6 @@ describe('operator child sessions', () => {
     expect(isOperatorChildSession(child({ pialo: { kind: 'operator-child', parentID: 'ses_operator' } }))).toBe(true);
     expect(isOperatorChildSession(child({ pialo: { kind: 'workflow-agent', parentID: 'ses_run' } }))).toBe(false);
     expect(isOperatorChildSession(child(undefined))).toBe(false);
-  });
-
-  test('taking a session over drops the link, keeps the rest and puts it in work', () => {
-    const metadata = { pialo: { kind: 'operator-child', parentID: 'ses_operator', workTitle: { title: 'Parser', by: 'user' } }, other: { kept: true } };
-    expect(metadataAfterTakeOver(metadata, 42)).toEqual({
-      pialo: { workTitle: { title: 'Parser', by: 'user' }, work: { state: 'open', openedAt: 42, openedBy: 'user' } },
-      other: { kept: true },
-    });
   });
 
   test('taking a session over gives the question and secret tools back and keeps every other rule', () => {

@@ -241,6 +241,8 @@ export interface UIStore {
   visualizeOfflineOnlyLockReason: 'env' | null;
   agentBackgroundCommandsToolEnabled: boolean;
   subsessionNewTaskPrompt: SubsessionNewTaskPrompt;
+  subsessionWaitsEnabled: boolean;
+  subsessionLeadEnabled: boolean;
   permissionDefaultMode: PermissionMode;
   inputSpellcheckEnabled: boolean;
   largeTextPasteBehavior: LargeTextPasteBehavior;
@@ -422,6 +424,8 @@ export interface UIStore {
   setVisualizeOfflineOnly: (value: boolean) => void;
   setAgentBackgroundCommandsToolEnabled: (value: boolean) => void;
   setSubsessionNewTaskPrompt: (value: SubsessionNewTaskPrompt) => void;
+  setSubsessionWaitsEnabled: (value: boolean) => void;
+  setSubsessionLeadEnabled: (value: boolean) => void;
   setPermissionDefaultMode: (value: PermissionMode) => void;
   setInputSpellcheckEnabled: (value: boolean) => void;
   setLargeTextPasteBehavior: (value: LargeTextPasteBehavior) => void;

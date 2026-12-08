@@ -134,7 +134,7 @@ export function isolateAskUserQuestionBatch(message: MessageEndEvent['message'])
   return { ...message, content } as AssistantMessage;
 }
 
-export function createAskUserQuestionExtension(registry: ToolResponseRegistry): (pi: ExtensionAPI) => void {
+export function createAskUserQuestionExtension(registry: ToolResponseRegistry, options?: { blocked?: (() => boolean) | undefined }): (pi: ExtensionAPI) => void {
   return (pi: ExtensionAPI): void => {
     pi.registerTool({
       name: ASK_USER_QUESTION_TOOL,
@@ -144,6 +144,13 @@ export function createAskUserQuestionExtension(registry: ToolResponseRegistry): 
       parameters: toolParameters,
       executionMode: 'sequential',
       async execute(toolCallId, rawArguments, signal, onUpdate, ctx) {
+        if (options?.blocked?.() === true) {
+          return {
+            content: [{ type: 'text', text: 'This managed subsession cannot ask the user questions. Report what you need in your turn report and let the parent session decide.' }],
+            details: { error: 'blocked-in-managed' },
+            isError: true,
+          };
+        }
         // SAFETY: the tool schema validates the question arguments before execute runs.
         const questions = questionsOf(rawArguments as WireJson);
         if (questions.length === 0) {

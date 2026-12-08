@@ -11,16 +11,14 @@ import { createProjectTrustRuntime } from './project-trust.js';
 import { createSessionSearchAdapter } from './session-management-ops.js';
 import { formatSessionReadFrame, formatSubsessionTranscriptExcerpt, SESSION_READ_MAX_BYTES, type SessionSearchResult } from './subsession-handback.js';
 import { createSubsessionsRuntime, type SubsessionsSessionEntry } from './subsessions-host.js';
+import { HAND_OFF_TO_SESSION_TOOL, registerSubsessionTools, START_SESSION_TOOL } from './subsessions-tools.js';
 import {
-  HAND_OFF_TO_SESSION_TOOL,
-  registerSubsessionTools,
   SESSION_INFO_TOOL,
   SESSION_LIST_TOOL,
   SESSION_READ_TOOL,
   SESSION_SEARCH_TOOL,
   SESSION_SEND_TOOL,
-  START_SESSION_TOOL,
-} from './subsessions-tools.js';
+} from './subsessions-family-tools.js';
 
 let root = '';
 let directory = '';
@@ -173,7 +171,8 @@ const harness = (options: { parentArchived?: boolean; toolSearchEnabled?: boolea
     loadDefinitions: async () => { throw new Error('unused'); },
     createSubsession: async () => { throw new Error('unused'); },
     promoteSubagent: async () => { throw new Error('unused'); },
-    sendSideSessionsEvent: async () => undefined,
+    sendHostReport: async () => undefined,
+    parentBranchHasDelivery: async () => false,
     ensureAttached: async (sessionId, targetDirectory) => { attached.push({ sessionId, directory: targetDirectory }); },
     readMessages: async (input) => {
       readCalls.push(input);
@@ -395,7 +394,7 @@ describe('family session tools', () => {
     h.runtime.dispose();
   });
 
-  test('session_read skips toolResult, summarizes toolCall on one line, keeps long reports intact, and truncates at 32 KiB', () => {
+  test('session_read summarizes toolResult and toolCall on one line, keeps long reports intact, and truncates at 32 KiB', () => {
     const longReport = 'R'.repeat(5_000);
     const assistantCall = transcriptMessage(1);
     if (assistantCall.role !== 'assistant') throw new Error('expected an assistant message');
@@ -419,9 +418,8 @@ describe('family session tools', () => {
     ];
     const compact = formatSubsessionTranscriptExcerpt(mixed);
     expect(compact).toContain(longReport);
-    expect(compact).toContain('  assistant: (called bash)');
-    expect(compact).not.toContain('HUGE_TOOL_OUTPUT_SHOULD_NOT_APPEAR');
-    expect(compact).not.toContain('/secret/huge/args');
+    expect(compact).toContain('  assistant: (called bash: {"command":"ls -la /secret/huge/args"})');
+    expect(compact).toContain('toolResult (bash): ok (1 lines) tail: HUGE_TOOL_OUTPUT_SHOULD_NOT_APPEAR');
 
     const long = Array.from({ length: 60 }, (_, index): TranscriptMessage => {
       const message = transcriptMessage(index);

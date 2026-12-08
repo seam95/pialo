@@ -177,6 +177,10 @@ export const BuiltinPluginDetail: React.FC<BuiltinPluginDetailProps> = ({
   const text = builtinPluginText(plugin, t);
   const subsessionNewTaskPrompt = useUIStore((state) => state.subsessionNewTaskPrompt);
   const setSubsessionNewTaskPrompt = useUIStore((state) => state.setSubsessionNewTaskPrompt);
+  const subsessionWaitsEnabled = useUIStore((state) => state.subsessionWaitsEnabled);
+  const setSubsessionWaitsEnabled = useUIStore((state) => state.setSubsessionWaitsEnabled);
+  const subsessionLeadEnabled = useUIStore((state) => state.subsessionLeadEnabled);
+  const setSubsessionLeadEnabled = useUIStore((state) => state.setSubsessionLeadEnabled);
   const isSubsessions = plugin.kind === 'catalog' && plugin.catalogId === 'subsessions';
   const isSubagents = plugin.kind === 'catalog' && plugin.catalogId === 'subagents';
 
@@ -208,6 +212,7 @@ export const BuiltinPluginDetail: React.FC<BuiltinPluginDetailProps> = ({
         <SettingsSection title={t('settings.plugins.detail.settings')}>
           <SettingsFieldRow
             label={t('settings.plugins.subsessions.newTaskPrompt.title')}
+            description={t('settings.plugins.subsessions.newTaskPrompt.description')}
             controlClassName="max-w-none"
           >
             <SettingsChipGroup
@@ -219,6 +224,30 @@ export const BuiltinPluginDetail: React.FC<BuiltinPluginDetailProps> = ({
                 { value: 'here', label: t('settings.plugins.subsessions.newTaskPrompt.here'), disabled: subsessionsOff },
                 { value: 'new_session', label: t('settings.plugins.subsessions.newTaskPrompt.newSession'), disabled: subsessionsOff },
               ]}
+            />
+          </SettingsFieldRow>
+          <SettingsFieldRow
+            label={t('settings.plugins.subsessions.waitsEnabled.title')}
+            description={t('settings.plugins.subsessions.waitsEnabled.description')}
+          >
+            <Switch
+              size="sm"
+              checked={subsessionWaitsEnabled}
+              disabled={subsessionsOff}
+              aria-label={t('settings.plugins.subsessions.waitsEnabled.enableAria')}
+              onCheckedChange={setSubsessionWaitsEnabled}
+            />
+          </SettingsFieldRow>
+          <SettingsFieldRow
+            label={t('settings.plugins.subsessions.leadEnabled.title')}
+            description={t('settings.plugins.subsessions.leadEnabled.description')}
+          >
+            <Switch
+              size="sm"
+              checked={subsessionLeadEnabled}
+              disabled={subsessionsOff}
+              aria-label={t('settings.plugins.subsessions.leadEnabled.enableAria')}
+              onCheckedChange={setSubsessionLeadEnabled}
             />
           </SettingsFieldRow>
         </SettingsSection>

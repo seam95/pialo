@@ -685,7 +685,7 @@ export interface SubsessionProposalsChangedPush {
 
 export type SubsessionQueuedNoteEnding = "finished" | "failed" | "stopped" | "lost";
 
-export type SubsessionWakePauseReason = "wake_cap" | "stopped";
+export type SubsessionWakePauseReason = "wake_cap" | "stopped" | "error";
 
 export interface SubsessionContextUsage {
   tokens: number;
@@ -708,7 +708,35 @@ export interface SubsessionQueuedNote {
   name?: string;
   worktreeBranch?: string;
   waitsOnUser?: boolean;
+  userInterjected?: boolean;
   contextUsage?: SubsessionContextUsage;
+}
+
+export interface LeadBriefContent {
+  text: string;
+  chars: number;
+  strands: string[];
+}
+
+export interface LeadQuestion {
+  question: string;
+  options: string[];
+  recommended?: string;
+}
+
+export interface LeadDigest {
+  updatedAt: number;
+  needsYou: LeadQuestion[];
+  now: string[];
+  news: string[];
+  suggestions: string[];
+}
+
+export interface SessionLeadMetadata {
+  active: boolean;
+  at: number;
+  digest?: LeadDigest;
+  dismissedSuggestions?: string[];
 }
 
 export interface SubsessionQueuedNotesSnapshot {
@@ -718,6 +746,29 @@ export interface SubsessionQueuedNotesSnapshot {
 }
 
 export type SubsessionQueuedNotesChangedPush = SubsessionQueuedNotesSnapshot;
+
+export type SessionWaitSource = "timer" | "script";
+
+export type SessionWaitStatus = "waiting" | "waking" | "paused";
+
+export interface SessionWaitItem {
+  waitId: string;
+  sessionId: string;
+  source: SessionWaitSource;
+  label: string;
+  status: SessionWaitStatus;
+  startedAt: number;
+  nextCheckAt: number;
+  expiresAt?: number;
+}
+
+export interface SessionWaitsSnapshot {
+  revision: number;
+  sessionId: string;
+  waits: SessionWaitItem[];
+  wakePausedReason: SubsessionWakePauseReason | null;
+}
+
 
 export type DelegationRef = SubagentExecutionRef | SubsessionRef;
 

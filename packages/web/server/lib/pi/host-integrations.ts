@@ -29,13 +29,15 @@ export interface PiHostIntegrationDependencies {
     'get' | 'setSessionMetadata' | 'setSessionMetadataIfCurrent' | 'updateSessionMetadata'
   >;
   sessionSearchIndex?: PiHostOptions['sessionSearchIndex'];
-  sessionArchive: Pick<ReturnType<typeof createArchiveStore>, 'load' | 'getAll'>;
+  sessionArchive: Pick<ReturnType<typeof createArchiveStore>, 'load' | 'getAll' | 'archive'>;
   extraExtensionFactories?: PiHostOptions['extraExtensionFactories'];
   isScheduleToolEnabled?: () => Promise<boolean>;
   isBackgroundCommandsToolEnabled?: () => Promise<boolean>;
   isTodosToolEnabled?: () => Promise<boolean>;
   worktree?: PiHostOptions['worktree'];
   getSubsessionNewTaskPrompt?: () => Promise<SubsessionNewTaskPrompt>;
+  isSubsessionWaitsEnabled?: () => Promise<boolean>;
+  isSubsessionLeadEnabled?: () => Promise<boolean>;
   scheduledTaskService: Pick<
     ReturnType<typeof createScheduledTaskService>,
     'resolveProjectID' | 'list' | 'upsert' | 'remove' | 'run'
@@ -73,9 +75,12 @@ export const createPiHostIntegrations = (dependencies: PiHostIntegrationDependen
     if (dependencies.isBackgroundCommandsToolEnabled) options.isBackgroundCommandsToolEnabled = dependencies.isBackgroundCommandsToolEnabled;
     if (dependencies.getSubsessionNewTaskPrompt) options.getSubsessionNewTaskPrompt = dependencies.getSubsessionNewTaskPrompt;
     if (dependencies.worktree) options.worktree = dependencies.worktree;
+    if (dependencies.isSubsessionWaitsEnabled) options.isSubsessionWaitsEnabled = dependencies.isSubsessionWaitsEnabled;
+    if (dependencies.isSubsessionLeadEnabled) options.isSubsessionLeadEnabled = dependencies.isSubsessionLeadEnabled;
     options.sessionTitleStore = createSessionTitleStore(dependencies.sessionMetadataStore);
     options.sessionMetadataStore = dependencies.sessionMetadataStore;
     if (dependencies.sessionSearchIndex) options.sessionSearchIndex = dependencies.sessionSearchIndex;
+    options.archiveSessions = (ids) => dependencies.sessionArchive.archive(ids.map((id) => ({ id, archivedAt: Date.now() })));
     options.extraExtensionFactories = (sessionId, directory) => [
       { name: 'pialo-schedule', hidden: true, factory: createScheduleExtension(scheduleDependencies(directory, dependencies)) },
       ...(dependencies.extraExtensionFactories?.(sessionId, directory) ?? []),

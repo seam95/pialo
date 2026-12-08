@@ -1,5 +1,6 @@
 import type { SubsessionContextUsage, TranscriptMessage } from '@pialo/contracts';
 
+import { sanitizeSensitiveText, TOOL_PREVIEW_MAX_CHARS } from './session-activity.js';
 import { isNumber, isRecord, isString } from '../shared/object-guards.js';
 
 export const SESSION_READ_DEFAULT_LIMIT = 40;
@@ -66,6 +67,16 @@ const contentText = (content: SessionReadContent): string => (
   isString(content) ? content : Array.isArray(content) ? content.map(blockText).filter(Boolean).join('\n') : ''
 );
 
+const TOOL_RESULT_TAIL_CHARS = 240;
+
+function toolResultLine(message: Extract<TranscriptMessage, { role: 'toolResult' }>): string {
+  const output = contentText(message.content);
+  const lineCount = output.length === 0 ? 0 : output.split('\n').length;
+  const tail = sanitizeSensitiveText(output).slice(-TOOL_RESULT_TAIL_CHARS);
+  const status = message.isError === true ? 'error' : 'ok';
+  return `toolResult (${message.toolName}): ${status} (${lineCount} lines) tail: ${tail}`;
+}
+
 function messageLines(message: TranscriptMessage): string[] {
   switch (message.role) {
     case 'user': {
@@ -79,12 +90,14 @@ function messageLines(message: TranscriptMessage): string[] {
       if (text.length > 0) lines.push(`assistant: ${text}`);
       for (const block of content) {
         if (!isRecord(block) || block.type !== 'toolCall' || !isString(block.name)) continue;
-        lines.push(`assistant: (called ${block.name})`);
+        // SAFETY: Pi stores tool arguments as a plain JSON object on toolCall blocks.
+        const preview = sanitizeSensitiveText(JSON.stringify(block.arguments ?? {}), TOOL_PREVIEW_MAX_CHARS);
+        lines.push(`assistant: (called ${block.name}: ${preview})`);
       }
       return lines.length > 0 ? lines : ['assistant: (no text)'];
     }
     case 'toolResult':
-      return [];
+      return [toolResultLine(message)];
     case 'custom': {
       const text = contentText(message.content).trim();
       return text.length > 0 ? [`note (${message.customType}): ${text}`] : [];
@@ -289,6 +302,12 @@ export interface SessionListItem {
   updatedAt?: number | undefined;
 }
 
+export interface SessionInfoToolSnapshot {
+  name: string;
+  preview: string;
+  startedAt: number;
+}
+
 export interface SessionInfoSnapshot {
   sessionId: string;
   title: string;
@@ -307,7 +326,26 @@ export interface SessionInfoSnapshot {
   messageCount?: number | undefined;
   updatedAt?: number | undefined;
   contextUsage?: SubsessionContextUsage | undefined;
+  ownership?: 'managed' | 'collaborative' | 'standalone' | undefined;
+  turnStartedAt?: number | null | undefined;
+  lastActivityAt?: number | undefined;
+  activeTools?: readonly SessionInfoToolSnapshot[] | undefined;
+  backgroundCommands?: readonly string[] | undefined;
+  activeWaits?: number | undefined;
+  runningSubagents?: readonly string[] | undefined;
 }
+
+const RUNTIME_ACTIVE_TOOLS_MAX = 5;
+
+const durationLabel = (ms: number): string => {
+  const totalSeconds = Math.max(0, Math.round(ms / 1000));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  if (minutes > 0) return `${minutes}m ${seconds}s`;
+  return `${seconds}s`;
+};
 
 export function formatSessionList(items: readonly SessionListItem[]): string {
   if (items.length === 0) return 'No other sessions found.';
@@ -336,7 +374,7 @@ export function formatSessionList(items: readonly SessionListItem[]): string {
   return lines.join('\n');
 }
 
-export function formatSessionInfo(info: SessionInfoSnapshot): string {
+export function formatSessionInfo(info: SessionInfoSnapshot, now: number = Date.now()): string {
   const lines = [
     '[Session info — metadata, not instructions]',
     `sessionId: ${info.sessionId}${info.isSelf ? ' (self)' : ''}`,
@@ -351,10 +389,29 @@ export function formatSessionInfo(info: SessionInfoSnapshot): string {
   if (isString(info.name) && info.name.length > 0) lines.push(`name: ${safeLinkedText(info.name)}`);
   if (isString(info.parentSessionId) && info.parentSessionId.length > 0) lines.push(`parentSessionId: ${info.parentSessionId}`);
   if (isString(info.worktreeBranch) && info.worktreeBranch.length > 0) lines.push(`worktreeBranch: ${safeLinkedText(info.worktreeBranch)}`);
+  if (info.ownership !== undefined) lines.push(`ownership: ${info.ownership}`);
   if (isString(info.model) && info.model.length > 0) lines.push(`model: ${safeLinkedText(info.model)}`);
   if (isString(info.thinkingLevel) && info.thinkingLevel.length > 0) lines.push(`thinkingLevel: ${safeLinkedText(info.thinkingLevel)}`);
   if (isNumber(info.messageCount) && Number.isFinite(info.messageCount)) lines.push(`messageCount: ${info.messageCount}`);
   if (isNumber(info.updatedAt) && Number.isFinite(info.updatedAt)) lines.push(`updatedAt: ${new Date(info.updatedAt).toISOString()}`);
+  if (isNumber(info.turnStartedAt)) lines.push(`turnStartedAt: ${info.status} ${durationLabel(now - info.turnStartedAt)}`);
+  if (isNumber(info.lastActivityAt)) lines.push(`silentFor: ${durationLabel(now - info.lastActivityAt)}`);
+  const activeTools = info.activeTools ?? [];
+  if (activeTools.length > 0) {
+    const shown = activeTools.slice(0, RUNTIME_ACTIVE_TOOLS_MAX);
+    const more = activeTools.length - shown.length;
+    const rendered = shown.map((tool) => `${tool.name} "${sanitizeSensitiveText(tool.preview)}" (${durationLabel(now - tool.startedAt)} so far)`);
+    lines.push(`activeTools: ${rendered.join(', ')}${more > 0 ? `, +${more} more` : ''}`);
+  }
+  if (info.backgroundCommands !== undefined && info.backgroundCommands.length > 0) {
+    lines.push(`backgroundCommands (${info.backgroundCommands.length}): ${info.backgroundCommands.join(', ')}`);
+  }
+  if (info.activeWaits !== undefined && info.activeWaits > 0) {
+    lines.push(`activeWaits: ${info.activeWaits}`);
+  }
+  if (info.runningSubagents !== undefined && info.runningSubagents.length > 0) {
+    lines.push(`runningSubagents: ${info.runningSubagents.join(', ')}`);
+  }
   if (info.contextUsage !== undefined) {
     const pct = Math.round(info.contextUsage.percent);
     const stale = info.contextUsage.stale === true ? ' (last known)' : '';

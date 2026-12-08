@@ -10,6 +10,7 @@ import type {
   HostEnvironmentUpdate,
   HostEnvironmentUpdateResult,
   HostPiSettings,
+  LeadBriefContent,
   HostPiSettingsUpdate,
   ModelContextSettings,
   ProviderLoginMethod,
@@ -21,6 +22,7 @@ import type {
   SaveAgentDefinitionInput,
   SessionSummary,
   SessionTarget,
+  SessionWaitsSnapshot,
   SubsessionProposal,
   SubsessionQueuedNotesSnapshot,
   WireModel,
@@ -29,7 +31,7 @@ import { WS_METHODS } from "@pialo/contracts"
 
 import type { PiClient } from "./client"
 import { PiWsError } from "./ws-client"
-import { subsessionQueuedNotesSnapshotSchema } from "./ws-schemas"
+import { sessionWaitsSnapshotSchema, subsessionQueuedNotesSnapshotSchema } from "./ws-schemas"
 
 export async function providerStatus(client: PiClient): Promise<ProviderStatus[]> {
   return (await client.connection().request(WS_METHODS.providerStatus, {})).providers
@@ -161,9 +163,78 @@ export async function listSubsessionQueuedNotes(
   return client.connection().request(WS_METHODS.subsessionListQueuedNotes, { parentSessionId })
 }
 
+export async function resumeSubsessionWake(
+  client: PiClient,
+  sessionId: string,
+): Promise<SubsessionQueuedNotesSnapshot> {
+  const result = await client.connection().request(WS_METHODS.subsessionResumeWake, { parentSessionId: sessionId })
+  return result.snapshot
+}
+
 export function parseSubsessionQueuedNotesPush(data: unknown): SubsessionQueuedNotesSnapshot | null {
   const parsed = subsessionQueuedNotesSnapshotSchema.safeParse(data)
   return parsed.success ? parsed.data : null
+}
+
+export async function listSessionWaits(client: PiClient, sessionId: string): Promise<SessionWaitsSnapshot> {
+  return client.connection().request(WS_METHODS.sessionListWaits, { sessionId })
+}
+
+export async function stopSessionWait(
+  client: PiClient,
+  sessionId: string,
+  waitId?: string,
+): Promise<SessionWaitsSnapshot> {
+  const params = waitId === undefined ? { sessionId } : { sessionId, waitId }
+  return client.connection().request(WS_METHODS.sessionStopWait, params)
+}
+
+export function parseSessionWaitsPush(data: unknown): SessionWaitsSnapshot | null {
+  const parsed = sessionWaitsSnapshotSchema.safeParse(data)
+  return parsed.success ? parsed.data : null
+}
+
+export interface SubsessionTakeOverResult {
+  detached: true
+  parentSessionId: string | null
+}
+
+export async function takeOverSubsession(
+  client: PiClient,
+  sessionId: string,
+  directory: string,
+): Promise<SubsessionTakeOverResult> {
+  return client.connection().request(WS_METHODS.subsessionTakeOver, { sessionId, directory })
+}
+
+export async function setLeadEnabled(
+  client: PiClient,
+  sessionId: string,
+  directory: string,
+  enabled: boolean,
+): Promise<{ active: boolean }> {
+  return client.connection().request(WS_METHODS.leadSetEnabled, { sessionId, directory, enabled })
+}
+
+export async function readLeadBrief(client: PiClient, sessionId: string): Promise<LeadBriefContent> {
+  return client.connection().request(WS_METHODS.leadReadBrief, { sessionId })
+}
+
+export async function dismissLeadSuggestion(
+  client: PiClient,
+  sessionId: string,
+  suggestion: string,
+): Promise<void> {
+  await client.connection().request(WS_METHODS.leadDismissSuggestion, { sessionId, suggestion })
+}
+
+export async function handOverSessionToLead(
+  client: PiClient,
+  sessionId: string,
+  directory: string,
+  leadSessionId: string,
+): Promise<void> {
+  await client.connection().request(WS_METHODS.leadHandOverSession, { sessionId, directory, leadSessionId })
 }
 
 export async function promoteSubagent(

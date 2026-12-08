@@ -1,5 +1,5 @@
-import type { InlineExtension, PackageSource } from '@earendil-works/pi-coding-agent';
-import type { SessionSummary, SubsessionNewTaskPrompt, TranscriptMessage, WireJson } from '@pialo/contracts';
+import { SessionManager, type InlineExtension, type PackageSource } from '@earendil-works/pi-coding-agent';
+import type { SessionSummary, SubsessionNewTaskPrompt, TranscriptMessage, WireBackgroundCommand, WireJson, WireSubagentSummary } from '@pialo/contracts';
 
 import type { CatalogResources } from './catalog-resources.js';
 import {
@@ -25,6 +25,8 @@ import { captureSessionForkSnapshot, cloneForkVisualizations, writeSubsessionFor
 import { createSubagentsRuntime, type SubagentsRuntime } from './subagents-host.js';
 import type { SessionSearchOptions, SessionSearchResult } from './subsession-handback.js';
 import { createSubsessionsRuntime, type SubsessionsRuntime } from './subsessions-host.js';
+import type { OperatorChildMetadataPortOption } from './subsession-takeover.js';
+import type { BoundedSettleResult } from './bounded-settle.js';
 import type { CreateSessionInput } from './session-manager.js';
 import {
   appendSessionLineage,
@@ -33,6 +35,12 @@ import {
 import type { ProjectTrustRuntime } from './project-trust.js';
 import type { ToolResponseRegistry } from './tool-responses.js';
 import { withSessionTreeLock } from './session-deletion-batches.js';
+import { sameProjectStorageDirectory } from './project-directory.js';
+import { appendDetachedSessionLineage } from './session-lineage.js';
+import { attachSessionLead } from './session-lead/attach.js';
+import type { MetadataStore } from './session-lead/metadata-store.js';
+import { createSessionLeadRoutes } from './session-lead/routes.js';
+import { registerLeadTools } from './session-lead/tools.js';
 
 export interface DelegationWiringDependencies {
   dataDir: string;
@@ -52,7 +60,33 @@ export interface DelegationWiringDependencies {
   promptSession: (sessionId: string, text: string, options?: { expandPromptTemplates?: boolean; turnOrigin?: 'user' | 'agent' }) => Promise<{ accepted: true }>;
   listSessions: () => Promise<SessionSummary[]>;
   listLiveEntries: () => Iterable<PiSessionEntry>;
-  sendSideSessionsEvent: (sessionId: string, content: string) => Promise<void>;
+  sendHostReport: (
+    sessionId: string,
+    content: string,
+    options: { details: WireJson; deliverAs?: 'followUp' | 'steer' | undefined; wakeIfIdle?: boolean | undefined },
+  ) => Promise<void>;
+  parentBranchHasDelivery: (parentSessionId: string, deliveryId: string) => Promise<boolean>;
+  ownWorkProbe?: ((childSessionId: string) => Promise<{ running: string[]; waitsOnAnswer: boolean } | null>) | undefined;
+  watchdogActivity?: ((sessionId: string) => {
+    streaming: boolean;
+    waitingOnUser: boolean;
+    turnStartedAt: number | null;
+    lastActivityAt: number;
+    activeTools: Array<{ name: string; preview: string; startedAt: number }>;
+  } | undefined) | undefined;
+  publishMetadataChanged?: ((sessionId: string, directory: string, metadata: Record<string, WireJson>) => void) | undefined;
+  metadata?: OperatorChildMetadataPortOption;
+  coldManagerOf?: ((sessionId: string) => Promise<SessionManager | null>) | undefined;
+  isLeadSession?: ((sessionId: string) => boolean) | undefined;
+  steerSession?: ((sessionId: string, text: string, turnOrigin: 'user' | 'agent') => Promise<void>) | undefined;
+  abortSession?: ((sessionId: string) => Promise<void>) | undefined;
+  stopSubagents?: ((sessionId: string) => Promise<void>) | undefined;
+  backgroundSnapshot?: ((sessionId: string) => readonly WireBackgroundCommand[]) | undefined;
+  disposeBackground?: ((sessionId: string) => Promise<BoundedSettleResult>) | undefined;
+  subagentList?: ((sessionId: string) => Promise<readonly WireSubagentSummary[]>) | undefined;
+  archiveSessions?: ((ids: readonly string[]) => Promise<{ failedIds: string[] }>) | undefined;
+  cancelSessionWaits?: ((sessionId: string) => Promise<void>) | undefined;
+  activeWaitsOf?: ((sessionId: string) => number) | undefined;
   readMessages: (input: {
     directory: string;
     sessionId: string;
@@ -75,10 +109,22 @@ export interface DelegationWiringDependencies {
   isDeletionFrozen: (sessionId: string) => boolean;
   publishCreated: (summary: SessionSummary) => void;
   getSubsessionNewTaskPrompt: () => Promise<SubsessionNewTaskPrompt>;
+  isSubsessionWaitsEnabled?: (() => Promise<boolean>) | undefined;
+  isSubsessionLeadEnabled?: (() => Promise<boolean>) | undefined;
+  sessionWakeBudget?: import('./session-wake-budget.js').SessionWakeBudget | undefined;
+  onArchivedSessions?: ((ids: readonly string[]) => Promise<void>) | undefined;
   toolResponses: Pick<ToolResponseRegistry, 'forSession'>;
   visualizations: VisualizationForkPort;
   sendHostNote?: ((sessionId: string, content: string, options?: { customType?: string; persistWhenIdle?: boolean }) => Promise<void>) | undefined;
   reloadSession?: ((sessionId: string) => Promise<void>) | undefined;
+  leadDataDir?: (string | undefined) | undefined;
+  leadMetadataStore?: MetadataStore | null | undefined;
+  compactSession?: ((sessionId: string) => Promise<void>) | undefined;
+  contextTokensOf?: ((sessionId: string) => Promise<number | null>) | undefined;
+  contextWindowOf?: ((sessionId: string) => Promise<number | null>) | undefined;
+  modelFamilyOf?: ((sessionId: string) => string) | undefined;
+  lastTurnEndedAtOf?: ((sessionId: string) => number | null) | undefined;
+  cacheWarmingKeepsWarm?: ((sessionId: string) => Promise<boolean>) | undefined;
   publishProposals?: ((parentSessionId: string, proposals: import('@pialo/contracts').SubsessionProposal[]) => void) | undefined;
   publishQueuedNotes?: ((snapshot: import('@pialo/contracts').SubsessionQueuedNotesSnapshot) => void) | undefined;
   publishLineageChanged?: ((payload: import('@pialo/contracts').SessionLineageChangedPush) => void) | undefined;
@@ -91,6 +137,9 @@ interface CompletionAcknowledgement {
 export interface DelegationWiring {
   subagents: SubagentsRuntime;
   subsessions: SubsessionsRuntime;
+  lead: ReturnType<typeof attachSessionLead>;
+  leadRoutes: ReturnType<typeof createSessionLeadRoutes>;
+  leadExtension: (sessionId: string, directory: string) => (pi: Parameters<typeof registerLeadTools>[0]) => void;
   setting: ReturnType<typeof createDelegationSettingController>;
   subagentsExtension: (sessionId: string, directory: string) => InlineExtension;
   subsessionsExtension: (sessionId: string, directory: string, lineage: import('@pialo/contracts').SessionLineage | null) => InlineExtension;
@@ -132,6 +181,10 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
     createSession: dependencies.createSession,
     findSession: dependencies.findSession,
     appendLineage,
+    parentLineageOf: (parentSessionId) => {
+      const entry = dependencies.sessionEntry(parentSessionId);
+      return entry ? lineageOfManager(entry.session.sessionManager) : null;
+    },
     isSubsession: (parentSessionId) => {
       const entry = dependencies.sessionEntry(parentSessionId);
       return entry ? lineageOfManager(entry.session.sessionManager) !== null : false;
@@ -224,16 +277,41 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
       return entry ? { session: entry.session, runtime: entry.generation.runtime } : undefined;
     },
     isSubsession: isSubsessionOf,
+    parentLineageOf: (parentSessionId) => {
+      const entry = dependencies.sessionEntry(parentSessionId);
+      return entry ? lineageOfManager(entry.session.sessionManager) : null;
+    },
     isDeletionFrozen: dependencies.isDeletionFrozen,
     isSessionRemoved: dependencies.isSessionRemoved,
     listSessions: dependencies.listSessions,
     listLiveEntries: dependencies.listLiveEntries,
     loadDefinitions: (directory) => catalog.agents.load(directory),
-    createSubsession: (input) => withSessionTreeLock(dependencies.dataDir, input.parentSessionId, () => operations.createSubsession(input)),
+    createSubsession: async (input) => {
+      const summary = await withSessionTreeLock(dependencies.dataDir, input.parentSessionId, () => operations.createSubsession(input));
+      if (input.ownership === 'managed') {
+        await dependencies.metadata?.mirrorOperatorChild(summary.sessionId, input.parentSessionId, summary.directory).catch((error: Error) => {
+          console.warn(`[pi] operator-child metadata mirror failed for ${summary.sessionId}`, error);
+        });
+      }
+      return summary;
+    },
     getSubsessionNewTaskPrompt: dependencies.getSubsessionNewTaskPrompt,
     toolResponses: dependencies.toolResponses,
     promoteSubagent: (input) => subagents.promoteSubagent(input),
-    sendSideSessionsEvent: dependencies.sendSideSessionsEvent,
+    sendHostReport: dependencies.sendHostReport,
+    parentBranchHasDelivery: dependencies.parentBranchHasDelivery,
+    ownWorkProbe: dependencies.ownWorkProbe,
+    watchdogActivity: dependencies.watchdogActivity,
+    isLeadSession: dependencies.isLeadSession,
+    steerSession: dependencies.steerSession,
+    abortSession: dependencies.abortSession,
+    stopSubagents: dependencies.stopSubagents,
+    backgroundSnapshot: dependencies.backgroundSnapshot,
+    disposeBackground: dependencies.disposeBackground,
+    subagentList: dependencies.subagentList,
+    archiveSessions: dependencies.archiveSessions,
+    cancelSessionWaits: dependencies.cancelSessionWaits,
+    activeWaitsOf: dependencies.activeWaitsOf,
     ensureAttached: dependencies.attachSession,
     readMessages: dependencies.readMessages,
     searchSessions: dependencies.searchSessions,
@@ -244,12 +322,100 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
     publishProposals: dependencies.publishProposals,
     publishQueuedNotes: dependencies.publishQueuedNotes,
     publishLineageChanged: dependencies.publishLineageChanged,
+    publishMetadataChanged: dependencies.publishMetadataChanged,
+    metadata: dependencies.metadata,
+    coldManagerOf: dependencies.coldManagerOf,
     readSessionMetadata: dependencies.readSessionMetadata,
+    isSubsessionWaitsEnabled: dependencies.isSubsessionWaitsEnabled,
+    budget: dependencies.sessionWakeBudget,
+    onArchivedSessions: dependencies.onArchivedSessions,
   });
+
+  const quietLeads = new Set<string>();
+  const leadDataDir = dependencies.leadDataDir ?? dependencies.dataDir;
+  const lead = attachSessionLead({
+    dataDir: leadDataDir,
+    metadataStore: dependencies.leadMetadataStore ?? null,
+    lineageOf: (sessionId) => {
+      const entry = dependencies.sessionEntry(sessionId);
+      return entry ? lineageOfManager(entry.session.sessionManager) : null;
+    },
+    hasLineageHistory: (sessionId) => {
+      const entry = dependencies.sessionEntry(sessionId);
+      return entry ? entry.session.sessionManager.getEntries().some((branchEntry) => branchEntry.type === 'custom') : false;
+    },
+    summaryOf: (sessionId) => {
+      const entry = dependencies.sessionEntry(sessionId);
+      if (!entry) return null;
+      return {
+        sessionId,
+        directory: entry.directory,
+        title: entry.session.sessionName ?? sessionId,
+        model: null,
+        thinkingLevel: 'medium',
+        isStreaming: entry.session.isStreaming === true,
+        messageCount: 0,
+        updatedAt: 0,
+        live: true,
+      } satisfies SessionSummary;
+    },
+    activeChildrenOf: async (sessionId) => (await dependencies.listSessions()).filter((session) => session.lineage?.parentSessionId === sessionId && session.archivedAt === undefined).map((session) => session.sessionId),
+    sameProject: (left, right) => sameProjectStorageDirectory(left, right),
+    withTreeLock: async (sessionId, operation) => withSessionTreeLock(dependencies.dataDir, sessionId, async () => operation()),
+    appendManagedLineage: (childSessionId, leadSessionId) => {
+      const entry = dependencies.sessionEntry(childSessionId);
+      if (entry) appendSessionLineage(entry.session.sessionManager, { kind: 'subsession', parentSessionId: leadSessionId, ownership: 'managed', depth: 1 });
+    },
+    rollBackLineage: (childSessionId) => {
+      const entry = dependencies.sessionEntry(childSessionId);
+      if (entry) appendDetachedSessionLineage(entry.session.sessionManager, { reason: 'handover_rollback' });
+    },
+    registerDispatch: (childSessionId, leadSessionId) => {
+      subsessions.registerManagedChild({ parentSessionId: leadSessionId, childSessionId });
+    },
+    releaseDispatch: (childSessionId) => subsessions.releaseManagedChild(childSessionId),
+    reloadSession: dependencies.reloadSession ?? (async () => {}),
+    wakeLead: (leadSessionId, note) => dependencies.sendHostReport(leadSessionId, note, { details: { kind: 'lead-handover' }, wakeIfIdle: true }),
+    isBusy: (sessionId) => dependencies.sessionEntry(sessionId)?.session.isStreaming === true,
+    hasPendingDialog: (sessionId) => dependencies.sessionEntry(sessionId)?.toolResponses.hasPending() === true,
+    lastTurnEndedAtOf: dependencies.lastTurnEndedAtOf ?? (() => null),
+    contextTokensOf: dependencies.contextTokensOf ?? (async () => null),
+    contextWindowOf: dependencies.contextWindowOf ?? (async () => null),
+    modelFamilyOf: dependencies.modelFamilyOf ?? (() => ''),
+    cacheWarmingKeepsWarm: dependencies.cacheWarmingKeepsWarm ?? (async () => false),
+    quiet: {
+      isQuiet: (sessionId) => quietLeads.has(sessionId),
+      mark: (sessionId) => { quietLeads.add(sessionId); },
+      clear: (sessionId) => { quietLeads.delete(sessionId); },
+    },
+    compact: dependencies.compactSession ?? (async () => {}),
+    onCompactCancelled: (sessionId) => { quietLeads.delete(sessionId); },
+    publishMetadataChanged: (sessionId, directory, metadata) => {
+      // SAFETY: the Lead carrier record is the JSON object the metadata channel carries.
+      dependencies.publishMetadataChanged?.(sessionId, directory, metadata as Record<string, WireJson>);
+    },
+    directoryOf: (sessionId) => dependencies.sessionEntry(sessionId)?.directory ?? '',
+  });
+  const leadRoutes = createSessionLeadRoutes(lead);
 
   return {
     subagents,
     subsessions,
+    lead,
+    leadRoutes,
+    leadExtension: (sessionId: string, directory: string) => (pi: Parameters<typeof registerLeadTools>[0]): void => {
+      registerLeadTools(pi, {
+        sessionId,
+        directory,
+        briefStore: lead.briefStore,
+        isActiveLead: () => lead.isActiveLead(sessionId),
+        isEnabled: async () => trust.isSubsessionsEnabled() && await (dependencies.isSubsessionLeadEnabled?.() ?? true),
+        readDismissedSuggestions: () => lead.readDismissedSuggestions(sessionId),
+        writeDigest: (digest, filteredSuggestions) => lead.writeDigest({ sessionId, digest, filteredSuggestions }),
+        writeDismissedSuggestions: (dismissed) => lead.writeDismissedSuggestions({ sessionId, dismissed }),
+        handleBeforeCompact: (target, preparation) => lead.handleBeforeCompact(target, preparation),
+      });
+    },
     setting,
     subagentsExtension: (sessionId, directory) => createDelegationExtension({
       isEnabled: () => trust.isSubagentsEnabled(),

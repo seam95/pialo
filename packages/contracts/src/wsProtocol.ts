@@ -181,6 +181,14 @@ export const WS_METHODS = {
   subsessionStartProposal: "subsession.startProposal",
   subsessionDismissProposal: "subsession.dismissProposal",
   subsessionListQueuedNotes: "subsession.listQueuedNotes",
+  subsessionResumeWake: "subsession.resumeWake",
+  subsessionTakeOver: "subsession.takeOver",
+  leadSetEnabled: "lead.setEnabled",
+  leadReadBrief: "lead.readBrief",
+  leadDismissSuggestion: "lead.dismissSuggestion",
+  leadHandOverSession: "lead.handOverSession",
+  sessionListWaits: "session.listWaits",
+  sessionStopWait: "session.stopWait",
   subagentList: "subagent.list",
   subagentTranscript: "subagent.transcript",
   subagentReadTarget: "subagent.readTarget",
@@ -235,6 +243,7 @@ export const WS_CHANNELS = {
   catalogChanged: "catalog.changed",
   subsessionProposalsChanged: "subsession.proposalsChanged",
   subsessionQueuedNotesChanged: "subsession.queuedNotesChanged",
+  sessionWaitsChanged: "session.waitsChanged",
   sessionLineageChanged: "session.lineageChanged",
   sessionDirectoryChanged: "session.directoryChanged",
   visualizeStateChanged: "visualize.stateChanged",
@@ -543,9 +552,41 @@ export interface WsMethodMap {
     params: { parentSessionId: string; proposalId: string };
     result: { dismissed: true };
   };
+  "subsession.resumeWake": {
+    params: { parentSessionId: string };
+    result: { resumed: true; snapshot: import("./piEcosystem.js").SubsessionQueuedNotesSnapshot };
+  };
+  "subsession.takeOver": {
+    params: { sessionId: string; directory: string };
+    result: { detached: true; parentSessionId: string | null };
+  };
+  "lead.setEnabled": {
+    params: { sessionId: string; directory: string; enabled: boolean };
+    result: { active: boolean };
+  };
+  "lead.readBrief": {
+    params: { sessionId: string };
+    result: import("./piEcosystem.js").LeadBriefContent;
+  };
+  "lead.dismissSuggestion": {
+    params: { sessionId: string; suggestion: string };
+    result: { dismissed: true };
+  };
+  "lead.handOverSession": {
+    params: { sessionId: string; directory: string; leadSessionId: string };
+    result: { handedOver: true };
+  };
   "subsession.listQueuedNotes": {
     params: { parentSessionId: string };
     result: import("./piEcosystem.js").SubsessionQueuedNotesSnapshot;
+  };
+  "session.listWaits": {
+    params: { sessionId: string };
+    result: import("./piEcosystem.js").SessionWaitsSnapshot;
+  };
+  "session.stopWait": {
+    params: { sessionId: string; waitId?: string };
+    result: import("./piEcosystem.js").SessionWaitsSnapshot;
   };
   "subagent.list": { params: { sessionId: string }; result: { subagents: WireSubagentSummary[] } };
   "subagent.transcript": {
@@ -738,6 +779,7 @@ export type WsPushData =
   | SessionTodosChangedPush
   | import("./piEcosystem.js").SubsessionProposalsChangedPush
   | import("./piEcosystem.js").SubsessionQueuedNotesChangedPush
+  | import("./piEcosystem.js").SessionWaitsSnapshot
   | import("./piProtocol.js").SessionLineageChangedPush
   | HostDefaultModelSetting
   | HostPiSettings

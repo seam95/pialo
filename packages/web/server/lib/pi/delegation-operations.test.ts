@@ -153,6 +153,7 @@ describe('subsession operations', () => {
       sharedCheckout: true,
       startedBy: 'user_asked',
       wakeParentWhenDone: true,
+      depth: 1,
     });
     expect(harness.createInputs.at(-1)).toMatchObject({
       title: 'Parser review',

@@ -20,6 +20,7 @@ import { ACCEPTED_ANSWER_STOP_GRACE_MS } from './tool-responses.js';
 import { completionFor } from './session-state.js';
 import { deferred } from '../shared/deferred.js';
 import { startPromptCapture, withQueuedPrompt, type TurnOrigin } from './prompt-display.js';
+import { noteManagedUserInterjection } from './managed-interjections.js';
 
 const acceptedAnswerGrace = (tasks: readonly Promise<void>[]): Promise<void> => new Promise((resolve) => {
   const timer = setTimeout(resolve, ACCEPTED_ANSWER_STOP_GRACE_MS);
@@ -333,6 +334,7 @@ export function createSessionQueue(dependencies: SessionQueueDependencies): Sess
     if (text.trim().length === 0) throw new PiHostError('INVALID_PARAMS', 'A prompt needs text');
     const entry = lifecycle.mustGet(sessionId);
     const turnOrigin = options?.turnOrigin;
+    noteManagedUserInterjection(entry, text, turnOrigin);
     requirePromptAdmission(entry);
     assertQueueBudget(entry, text, images, inputDisplay);
     return admitInput(entry, async () => {
@@ -414,6 +416,7 @@ export function createSessionQueue(dependencies: SessionQueueDependencies): Sess
   ): Promise<{ accepted: true; disposition: 'queued' | 'dropped' }> => {
     if (text.trim().length === 0) throw new PiHostError('INVALID_PARAMS', 'A message needs text');
     const entry = lifecycle.mustGet(sessionId);
+    noteManagedUserInterjection(entry, text, turnOrigin);
     requirePromptAdmission(entry);
     entry.webUi.cancelAll();
     if (parkInput(entry, 'steering', text, images, inputDisplay, submitted, turnOrigin) !== null) {
@@ -462,6 +465,7 @@ export function createSessionQueue(dependencies: SessionQueueDependencies): Sess
   }> => {
     if (text.trim().length === 0) throw new PiHostError('INVALID_PARAMS', 'A message needs text');
     const entry = lifecycle.mustGet(sessionId);
+    noteManagedUserInterjection(entry, text, turnOrigin);
     requirePromptAdmission(entry);
     const parked = parkInput(entry, 'followUp', text, images, inputDisplay, undefined, turnOrigin);
     if (parked !== null) {

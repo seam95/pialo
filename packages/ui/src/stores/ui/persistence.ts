@@ -304,6 +304,8 @@ export const uiStorePersistOptions = {
     visualizeOfflineOnly: state.visualizeOfflineOnly,
     agentBackgroundCommandsToolEnabled: state.agentBackgroundCommandsToolEnabled,
     subsessionNewTaskPrompt: state.subsessionNewTaskPrompt,
+    subsessionWaitsEnabled: state.subsessionWaitsEnabled,
+    subsessionLeadEnabled: state.subsessionLeadEnabled,
     permissionDefaultMode: state.permissionDefaultMode,
     inputSpellcheckEnabled: state.inputSpellcheckEnabled,
     largeTextPasteBehavior: state.largeTextPasteBehavior,
