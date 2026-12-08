@@ -30,6 +30,9 @@
 - **`var()` 颜色在交给 ECharts 前解析。** zrender 的 SVG `fill` 与 Canvas `fillStyle` 都不解析 CSS 变量；`ResolvedChartPalette.resolveColor` 用宿主元素的计算样式把 `var(--token)` 变成具体颜色，主题变化时重新解析。
 - **散点数据项也带 `rawIndex`。** ECharts 的 `dataIndex` 在按 `series` 分组后是组内索引，两个散点又可能落在相同坐标上；每个散点数据项携带 `rawIndex`，tooltip 与其它分组图一样用它回查原始行，而不是按坐标猜行。
 - **`viz-error` 的 detail 固定为 `{ message, errors }`。** 图表与四个微件都用同一形状；`errors` 是逐条消息，`message` 是给宿主日志用的合并文本。成功渲染后错误签名重置，同一错误在修复后再次出现会重新派发。
+- **网格用 `outerBoundsMode: 'same'` 容纳轴标签。** `containLabel` 在 ECharts 6 已弃用，未安装 `LegacyGridContainLabel` 时每次绘制都报错并忽略标签防裁切；带网格的图表统一经 `gridOf` 生成网格。
+- **轴触发的 tooltip 列出该轴位置命中的全部分组。** 多个系列同时命中时输出类目标题和每个系列的名称与数值；只有一个命中时回退到整行文本，`tooltipFields` 仍随之显示。直方图的频数是样本个数，不套 `valueFormat`。
+- **跨零的区间由 custom 系列直接画。** 瀑布图的每一步是「变化前到变化后」的区间，不确定带是相邻两点之间的梯形，都由 `renderItem` 按坐标画矩形或多边形，不经堆叠：ECharts 把一个堆里的正负值分别累加，堆叠表达不了从负到正的区间。箱线图 tooltip 取 `param.value` 的后 5 位，因为 ECharts 6 在第 0 位放类目下标。
 - **`null` 是缺口。** 折线、面积与散点的 `null` 保持为空点，`connectNulls` 固定为 `false`；零值仍然是 `0`。
 - **单图与对比图的高度来源不同。** 单图使用配置的 `height`（校验层已限制在 120 到 800），对比图的子图填满外层网格；窄屏下网格回落为单列。
 - **火焰图只在相邻样本的整个调用栈相同时合并。** 仅相同栈帧相邻并不足以合并：栈里任何一层不同都意味着调用路径变了，块必须在那一层断开。`startMs` 是累计样本时长，空栈只计入 `idleMs`，不生成块。
@@ -77,6 +80,14 @@ ECharts 只在含有 `@pialo/viz/charts` 的片段里需要。把它编进主应
 ### Why the palette is resolved to concrete colors before ECharts
 
 ECharts 的 Canvas 渲染器不解析 CSS 变量，SVG 渲染器也不把 `var(--x)` 当成颜色值。图表必须在每次绘制前把变量解析成实际颜色，主题切换后重新解析；否则明暗主题切换会保留旧色或画出透明系列。
+
+### Why grids use `outerBoundsMode` instead of registering `LegacyGridContainLabel`
+
+ECharts 6 把 `grid.containLabel` 标为弃用，未安装 `LegacyGridContainLabel` 时每次绘制都在控制台报错并忽略标签防裁切，长的 Y 轴标签被截断。官方给 `containLabel` 的等价写法是 `outerBoundsMode: 'same'` 加 `outerBoundsContain: 'axisLabel'`，按真实标签布局，不再靠抽样估算；遗留安装项只是兼容桥，后续大版本可能移除，所以带网格的图表统一经 `gridOf` 走新写法。
+
+### Why ranges are drawn by a custom series instead of stacked bars
+
+瀑布图原来靠透明基座加正高度柱堆叠，不确定带靠两条线堆叠。ECharts 把一个堆里的正负值分别累加，累计值一旦为负，柱子就画到 0 以上，带也错位一个下界的高度。custom 系列的 `renderItem` 直接把「起点到终点」换算成矩形或梯形的像素坐标，跨零不需要拆分或平移，标签和 tooltip 还能拿到原始带符号值。代价是 `echartsRegistry.ts` 多注册一个 `CustomChart`，单测则用坐标桩执行 `renderItem` 来固定矩形与多边形的顶点。
 
 ### Why theme changes listen to both an event and a style mutation
 

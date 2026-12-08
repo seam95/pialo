@@ -1,7 +1,6 @@
 import type {
   ChartAnnotation,
   ChartRow,
-  ChartSort,
   ReferenceBand,
   ReferenceLine,
   Scalar,
@@ -11,6 +10,7 @@ import type {
 } from "@pialo/contracts";
 import { expandChartRows } from "@pialo/contracts";
 import type { EChartsCoreOption } from "echarts/core";
+import type { CustomSeriesRenderItemAPI, CustomSeriesRenderItemParams } from "echarts";
 
 import type { ResolvedChartPalette } from "./themeAdapter.js";
 
@@ -18,6 +18,7 @@ export interface ChartTooltipParam {
   dataIndex?: number;
   dataType?: string;
   name?: string;
+  seriesName?: string;
   value?: WireJson;
   data?: WireJson;
 }
@@ -26,8 +27,6 @@ export interface ChartSeriesPoint {
   value: number | null;
   rawIndex: number;
 }
-
-interface TooltipParams extends ChartTooltipParam {}
 
 export const tooltipRowFor = (
   config: SingleChartConfig,
@@ -92,6 +91,11 @@ const numericValueOf = (param: ChartTooltipParam): number | null => {
 
 const escapeHtml = (value: string): string => value.replace(/[&<>"']/g, (character) => HTML_ENTITIES.get(character) ?? character);
 
+const extraFieldLines = (config: SingleChartConfig, rows: readonly ChartRow[], param: ChartTooltipParam): string[] => {
+  const row = tooltipRowFor(config, rows, param);
+  return row === undefined ? [] : tooltipFieldLines(row, config);
+};
+
 const sankeyNodeTotal = (config: SingleChartConfig, rows: readonly ChartRow[], name: string): number => {
   const sourceName = config.source ?? "";
   const targetName = config.target ?? "";
@@ -123,7 +127,7 @@ const byteText = (value: number, decimals: number): string => {
     scaled /= 1024;
     unit += 1;
   }
-  return `${decimalText(scaled, unit === 0 ? 0 : decimals)} ${units[unit] ?? "B"}`;
+  return `${value < 0 ? "-" : ""}${decimalText(scaled, unit === 0 ? 0 : decimals)} ${units[unit] ?? "B"}`;
 };
 
 const durationText = (value: number, format: ValueFormat & { style: "duration" }): string => {
@@ -172,6 +176,10 @@ const seriesValueNames = (config: SingleChartConfig): string[] => {
   return [];
 };
 
+const tooltipFieldLines = (row: ChartRow, config: SingleChartConfig): string[] => (
+  (config.tooltipFields ?? []).map((field) => `${escapeHtml(field)}: ${escapeHtml(labelOf(row[field]))}`)
+);
+
 export function tooltipRowText(row: ChartRow, config: SingleChartConfig, format?: ValueFormat): string {
   const labelName = config.label ?? config.x ?? config.source;
   const lines: string[] = [];
@@ -187,11 +195,17 @@ export function tooltipRowText(row: ChartRow, config: SingleChartConfig, format?
   if (config.type === "heatmap" && config.y !== undefined && !Array.isArray(config.y)) {
     lines.push(`${escapeHtml(config.y)}: ${escapeHtml(labelOf(row[config.y]))}`);
   }
-  for (const field of config.tooltipFields ?? []) {
-    lines.push(`${escapeHtml(field)}: ${escapeHtml(labelOf(row[field]))}`);
-  }
+  lines.push(...tooltipFieldLines(row, config));
   return lines.join("<br/>");
 }
+
+const signedText = (value: number, format?: ValueFormat): string => (
+  value > 0 ? `+${formatValue(value, format)}` : formatValue(value, format)
+);
+
+const changeText = (value: number, total: boolean, format?: ValueFormat): string => (
+  total ? formatValue(value, format) : signedText(value, format)
+);
 
 export function tooltipTextFor(
   config: SingleChartConfig,
@@ -200,11 +214,22 @@ export function tooltipTextFor(
 ): string {
   switch (config.type) {
     case "histogram":
-      return `${escapeHtml(param.name ?? "")}: ${formatValue(numericValueOf(param), config.valueFormat)}`;
+      return `${escapeHtml(param.name ?? "")}: ${formatValue(numericValueOf(param))}`;
+    case "waterfall": {
+      const values = numericArrayOf(param);
+      const change = values[3];
+      const running = values[4];
+      return [
+        `<b>${escapeHtml(param.name ?? "")}</b>`,
+        `${escapeHtml(config.value ?? "value")}: ${change === null ? "—" : changeText(change, isJsonObject(param.data) && param.data.total === true, config.valueFormat)}`,
+        `running: ${formatValue(running ?? null, config.valueFormat)}`,
+      ].join("<br/>");
+    }
     case "box-plot": {
       const values = numericArrayOf(param);
-      if (values.length < 5) return escapeHtml(param.name ?? "");
-      const [minimum, first, median, third, maximum] = values;
+      const stats = values.length >= 6 ? values.slice(-5) : values;
+      if (stats.length < 5) return escapeHtml(param.name ?? "");
+      const [minimum, first, median, third, maximum] = stats;
       return [
         `<b>${escapeHtml(param.name ?? "")}</b>`,
         `min ${formatValue(minimum ?? null, config.valueFormat)}`,
@@ -226,15 +251,18 @@ export function tooltipTextFor(
         `${escapeHtml(xName)}: ${escapeHtml(xs[xIndex] ?? "")}`,
         `${escapeHtml(yName)}: ${escapeHtml(ys[yIndex] ?? "")}`,
         `${escapeHtml(config.value ?? "")}: ${formatValue(values[2] ?? null, config.valueFormat)}`,
+        ...extraFieldLines(config, rows, param),
       ].join("<br/>");
     }
     case "sankey": {
       const data = isJsonObject(param.data) ? param.data : undefined;
       const nodeName = wireLabel(data?.name) || (param.name ?? "");
+      const fields = extraFieldLines(config, rows, param);
       if (param.dataType === "node") {
         return [
           `<b>${escapeHtml(nodeName)}</b>`,
           `total: ${formatValue(sankeyNodeTotal(config, rows, nodeName), config.valueFormat)}`,
+          ...fields,
         ].join("<br/>");
       }
       if (data === undefined) return escapeHtml(param.name ?? "");
@@ -243,6 +271,7 @@ export function tooltipTextFor(
         `${escapeHtml(config.source ?? "source")}: ${escapeHtml(wireLabel(data.source))}`,
         `${escapeHtml(config.target ?? "target")}: ${escapeHtml(wireLabel(data.target))}`,
         `${escapeHtml(config.value ?? "value")}: ${formatValue(isNumberValue(data.value) ? data.value : null, config.valueFormat)}`,
+        ...fields,
       ].join("<br/>");
     }
     default: {
@@ -257,8 +286,16 @@ export function tooltipTextForParams(
   rows: readonly ChartRow[],
   params: readonly ChartTooltipParam[],
 ): string {
-  const target = params.find((param) => rawIndexOf(param) !== undefined) ?? params[0];
-  return target === undefined ? "" : tooltipTextFor(config, rows, target);
+  const hits = params.filter((param) => numericValueOf(param) !== null || rawIndexOf(param) !== undefined);
+  const first = hits[0] ?? params[0];
+  if (first === undefined) return "";
+  if (hits.length <= 1) return tooltipTextFor(config, rows, first);
+  return [
+    `<b>${escapeHtml(first.name ?? "")}</b>`,
+    ...hits.map((param) => (
+      `${escapeHtml(param.seriesName ?? param.name ?? "")}: ${formatValue(numericValueOf(param), config.valueFormat)}`
+    )),
+  ].join("<br/>");
 }
 
 const paletteOf = (config: SingleChartConfig, palette: ResolvedChartPalette): string[] => {
@@ -294,6 +331,90 @@ const valueAxis = (palette: ResolvedChartPalette, format?: ValueFormat) => ({
 });
 
 const hiddenAxis = { type: "value", show: false };
+
+const ITEM_TOOLTIP = new Set<SingleChartConfig["type"]>(["pie", "funnel", "sankey", "heatmap", "scatter"]);
+
+const numericDimension = (api: CustomSeriesRenderItemAPI, dimension: number): number => {
+  const value = api.value(dimension);
+  return isNumberValue(value) ? value : Number.NaN;
+};
+
+interface RectGeometry {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  r: number[];
+}
+
+interface ZrenderText {
+  style: { text: string; fill: string; font: string };
+}
+
+interface ZrenderElement {
+  type: "rect" | "polygon";
+  "shape": RectGeometry | { points: number[][] };
+  style: { fill: string; opacity?: number };
+  textContent?: ZrenderText;
+  textConfig?: { position: "top" };
+}
+
+const zrenderElement = (
+  type: "rect" | "polygon",
+  geometry: RectGeometry | { points: number[][] },
+  style: { fill: string; opacity?: number },
+  text?: ZrenderText,
+): ZrenderElement => (
+  text === undefined
+    ? { type, ["shape"]: geometry, style }
+    : { type, ["shape"]: geometry, style, textContent: text, textConfig: { position: "top" } }
+);
+
+const categoryWidth = (api: CustomSeriesRenderItemAPI): number => {
+  const size = api.size?.([1, 0]);
+  return (Array.isArray(size) ? size[0] : size) ?? 0;
+};
+
+const TITLE_HEIGHT = 24;
+
+const gridOf = (hasTitle: boolean, top: number, edges: { left?: number; right?: number; bottom?: number } = {}) => ({
+  left: 8,
+  right: 16,
+  top: hasTitle ? top + TITLE_HEIGHT : top,
+  bottom: 8,
+  ...edges,
+  outerBoundsMode: "same",
+  outerBoundsContain: "axisLabel",
+});
+
+const uncertaintyBand = (
+  uncertainty: NonNullable<SingleChartConfig["uncertainty"]>,
+  rows: readonly ChartRow[],
+  color: string,
+) => {
+  const lowerOf = (row: ChartRow | undefined): number | null => row === undefined ? null : numberOrNull(row[uncertainty.lower]);
+  const upperOf = (row: ChartRow | undefined): number | null => row === undefined ? null : numberOrNull(row[uncertainty.upper]);
+  return {
+    type: "custom",
+    name: `${uncertainty.lower}–${uncertainty.upper}`,
+    coordinateSystem: "cartesian2d",
+    silent: true,
+    tooltip: { show: false },
+    encode: { x: 0, y: [1, 2] },
+    data: rows.map((row, index) => ({
+      value: [index, lowerOf(row), upperOf(row), lowerOf(rows[index + 1]), upperOf(rows[index + 1])],
+    })),
+    renderItem: (params: CustomSeriesRenderItemParams, api: CustomSeriesRenderItemAPI) => {
+      const lower = numericDimension(api, 1);
+      const upper = numericDimension(api, 2);
+      const nextLower = numericDimension(api, 3);
+      const nextUpper = numericDimension(api, 4);
+      if ([lower, upper, nextLower, nextUpper].some((bound) => Number.isNaN(bound))) return null;
+      const at = (offset: number, value: number): number[] => api.coord([params.dataIndex + offset, value]);
+      return zrenderElement("polygon", { points: [at(0, upper), at(1, nextUpper), at(1, nextLower), at(0, lower)] }, { fill: color, opacity: 0.14 });
+    },
+  };
+};
 
 const lineSeries = (
   name: string,
@@ -405,43 +526,17 @@ const cartesianOption = (
     }));
 
   const uncertainty = config.uncertainty;
-  const bandSeries = uncertainty === undefined || yColumns.length === 0
+  const band = uncertainty === undefined || yColumns.length === 0
     ? []
-    : [
-      {
-        type: "line",
-        name: `${uncertainty.lower}–${uncertainty.upper}`,
-        data: rows.map((row) => numberOrNull(row[uncertainty.lower])),
-        stack: "viz-uncertainty",
-        symbol: "none",
-        lineStyle: { opacity: 0 },
-        areaStyle: { opacity: 0 },
-        silent: true,
-        connectNulls: false,
-      },
-      {
-        type: "line",
-        name: `${uncertainty.lower}–${uncertainty.upper} range`,
-        data: rows.map((row) => {
-          const lower = numberOrNull(row[uncertainty.lower]);
-          const upper = numberOrNull(row[uncertainty.upper]);
-          return lower === null || upper === null ? null : upper - lower;
-        }),
-        stack: "viz-uncertainty",
-        symbol: "none",
-        lineStyle: { opacity: 0 },
-        areaStyle: { color: colorAt(colors, 0), opacity: 0.14 },
-        silent: true,
-        connectNulls: false,
-      },
-    ];
+    : [uncertaintyBand(uncertainty, rows, colorAt(colors, 0))];
 
-  const allSeries = [...series.map((entry) => ({ ...entry, stack: config.stacked === true ? "viz-series" : undefined })), ...bandSeries];
+  const allSeries = [...band, ...series.map((entry) => ({ ...entry, stack: config.stacked === true ? "viz-series" : undefined }))];
   const marks = buildMarks(config, palette);
   return {
     xAxis: categories.length === 0 ? hiddenAxis : categoryAxis(categories, palette),
     yAxis: valueAxis(palette, config.valueFormat),
-    series: marks === null ? allSeries : allSeries.map((entry, index) => index === 0 ? { ...entry, ...marks } : entry),
+    series: marks === null ? allSeries : allSeries.map((entry, index) => index === band.length ? { ...entry, ...marks } : entry),
+    names: series.map((entry) => entry.name),
   };
 };
 
@@ -452,7 +547,7 @@ const pieSeries = (config: SingleChartConfig, rows: readonly ChartRow[], palette
   const sort = config.sort ?? "none";
   const sorted = sort === "none" ? items : [...items].sort((left, right) => sort === "asc" ? left.value - right.value : right.value - left.value);
   return {
-    legend: { top: 0, right: 0, type: "scroll", textStyle: { color: palette.mutedForeground, fontSize: 11 } },
+    legend: { top: config.title === undefined ? 0 : TITLE_HEIGHT, right: 0, type: "scroll", textStyle: { color: palette.mutedForeground, fontSize: 11 } },
     series: [{
       type: "pie",
       name: config.title ?? "share",
@@ -476,7 +571,7 @@ const funnelSeries = (config: SingleChartConfig, rows: readonly ChartRow[], pale
       type: "funnel",
       left: "8%",
       right: "8%",
-      top: 16,
+      top: config.title === undefined ? 16 : 16 + TITLE_HEIGHT,
       bottom: 8,
       sort: funnelSort[config.sort ?? "desc"],
       gap: 2,
@@ -496,7 +591,7 @@ const rankingOption = (config: SingleChartConfig, rows: readonly ChartRow[], pal
     ? items
     : [...items].sort((left, right) => config.sort === "asc" ? left.value - right.value : right.value - left.value);
   return {
-    grid: { left: 8, right: 24, top: 12, bottom: 8, containLabel: true },
+    grid: gridOf(config.title !== undefined, 12, { right: 24 }),
     xAxis: valueAxis(palette, config.valueFormat),
     yAxis: { ...categoryAxis(sorted.map((item) => item.name), palette), inverse: true, boundaryGap: true },
     series: [{
@@ -506,7 +601,7 @@ const rankingOption = (config: SingleChartConfig, rows: readonly ChartRow[], pal
       color: colorAt(colors, 0),
       barMaxWidth: 22,
       itemStyle: { color: colorAt(colors, 0), borderRadius: [0, 3, 3, 0] },
-      label: { show: true, position: "right", color: palette.mutedForeground, fontSize: 10, formatter: (params: TooltipParams & { value?: number }) => formatValue(params.value ?? null, config.valueFormat) },
+      label: { show: true, position: "right", color: palette.mutedForeground, fontSize: 10, formatter: (params: ChartTooltipParam & { value?: number }) => formatValue(params.value ?? null, config.valueFormat) },
     }],
   };
 };
@@ -530,7 +625,7 @@ const histogramOption = (config: SingleChartConfig, rows: readonly ChartRow[], p
   });
   return {
     xAxis: categoryAxis(labels, palette),
-    yAxis: valueAxis(palette),
+    yAxis: { ...valueAxis(palette), minInterval: 1 },
     series: [barSeries("count", counts, colorAt(colors, 0), undefined)],
   };
 };
@@ -540,42 +635,49 @@ const waterfallOption = (config: SingleChartConfig, rows: readonly ChartRow[], p
   const xName = config.x ?? "";
   const valueName = config.value ?? "";
   const kindName = config.kind;
-  const bases: number[] = [];
-  const deltas: number[] = [];
-  const items: { value: number; rawIndex: number; itemStyle: { color: string } }[] = [];
   let running = 0;
-  for (const row of rows) {
+  const items = rows.map((row, index) => {
     const value = numberOrNull(row[valueName]) ?? 0;
-    const kind = kindName === undefined ? "delta" : labelOf(row[kindName]);
-    const total = kind === "total";
-    const start = total ? 0 : running + Math.min(0, value);
-    bases.push(start);
-    deltas.push(Math.abs(value));
-    items.push({ value: Math.abs(value), rawIndex: bases.length - 1, itemStyle: { color: colorAt(colors, total ? 0 : value >= 0 ? 1 : 4) } });
-    running = total ? value : running + value;
-  }
+    const total = kindName !== undefined && labelOf(row[kindName]) === "total";
+    const before = total ? 0 : running;
+    running = total ? value : before + value;
+    return {
+      value: [index, Math.min(before, running), Math.max(before, running), value, running],
+      change: value,
+      total,
+      rawIndex: index,
+      color: colorAt(colors, total ? 0 : value >= 0 ? 1 : 4),
+    };
+  });
   return {
     xAxis: categoryAxis(rows.map((row) => labelOf(row[xName])), palette),
     yAxis: valueAxis(palette, config.valueFormat),
-    series: [
-      {
-        type: "bar",
-        name: "base",
-        data: bases,
-        stack: "viz-waterfall",
-        silent: true,
-        itemStyle: { color: "transparent" },
-        tooltip: { show: false },
+    series: [{
+      type: "custom",
+      name: valueName,
+      coordinateSystem: "cartesian2d",
+      encode: { x: 0, y: [1, 2] },
+      data: items,
+      renderItem: (params: CustomSeriesRenderItemParams, api: CustomSeriesRenderItemAPI) => {
+        const item = items[params.dataIndex];
+        if (item === undefined) return null;
+        const low = api.coord([params.dataIndex, numericDimension(api, 1)]);
+        const high = api.coord([params.dataIndex, numericDimension(api, 2)]);
+        const width = Math.min(categoryWidth(api) * 0.6, 42);
+        return zrenderElement(
+          "rect",
+          { x: low[0] - width / 2, y: Math.min(low[1], high[1]), width, height: Math.abs(high[1] - low[1]), r: [3, 3, 0, 0] },
+          { fill: item.color },
+          {
+            style: {
+              text: item.total ? formatValue(item.change, config.valueFormat) : signedText(item.change, config.valueFormat),
+              fill: palette.mutedForeground,
+              font: `10px ${palette.fontFamily}`,
+            },
+          },
+        );
       },
-      {
-        type: "bar",
-        name: valueName,
-        data: items,
-        stack: "viz-waterfall",
-        barMaxWidth: 42,
-        label: { show: true, position: "top", color: palette.mutedForeground, fontSize: 10 },
-      },
-    ],
+    }],
   };
 };
 
@@ -590,7 +692,7 @@ const heatmapOption = (config: SingleChartConfig, rows: readonly ChartRow[], pal
   const minimum = values.length === 0 ? 0 : Math.min(...values);
   const maximum = values.length === 0 ? 1 : Math.max(...values);
   return {
-    grid: { left: 8, right: 16, top: 16, bottom: 48, containLabel: true },
+    grid: gridOf(config.title !== undefined, 16, { bottom: 48 }),
     xAxis: { ...categoryAxis(xs, palette), splitArea: { show: true } },
     yAxis: { ...categoryAxis(ys, palette), splitArea: { show: true } },
     visualMap: {
@@ -625,6 +727,7 @@ const scatterOption = (config: SingleChartConfig, rows: readonly ChartRow[], pal
   const groupName = config.series;
   const groups = groupName === undefined ? [undefined] : uniqueLabels(rows.map((row) => labelOf(row[groupName])));
   const sizeName = config.size;
+  const names = groups.map((group) => group ?? yName);
   const series = groups.map((group, index) => ({
     type: "scatter",
     name: group ?? yName,
@@ -646,6 +749,7 @@ const scatterOption = (config: SingleChartConfig, rows: readonly ChartRow[], pal
   return {
     xAxis: valueAxis(palette, config.valueFormat),
     yAxis: valueAxis(palette, config.valueFormat),
+    names,
     series: marks === null ? series : series.map((entry, index) => index === 0 ? { ...entry, ...marks } : entry),
   };
 };
@@ -710,7 +814,7 @@ const sankeyOption = (config: SingleChartConfig, rows: readonly ChartRow[], pale
       type: "sankey",
       left: 12,
       right: 96,
-      top: 16,
+      top: config.title === undefined ? 16 : 16 + TITLE_HEIGHT,
       bottom: 16,
       data: nodes.map((name) => ({ name })),
       links,
@@ -725,6 +829,13 @@ const sankeyOption = (config: SingleChartConfig, rows: readonly ChartRow[], pale
 
 export function buildEChartsOption(config: SingleChartConfig, palette: ResolvedChartPalette): EChartsCoreOption {
   const rows = expandChartRows(config.data);
+  const legendOf = (names: readonly string[]) => ({
+    top: 0,
+    right: 0,
+    type: "scroll",
+    data: [...names],
+    textStyle: { color: palette.mutedForeground, fontSize: 11 },
+  });
   const colors = paletteOf(config, palette);
   const title = config.title === undefined ? {} : {
     title: {
@@ -737,13 +848,13 @@ export function buildEChartsOption(config: SingleChartConfig, palette: ResolvedC
     },
   };
   const tooltip = {
-    trigger: config.type === "pie" || config.type === "funnel" || config.type === "sankey" || config.type === "heatmap" ? "item" : "axis",
+    trigger: ITEM_TOOLTIP.has(config.type) ? "item" : "axis",
     confine: true,
     backgroundColor: palette.card,
     borderColor: palette.border,
     textStyle: { color: palette.foreground, fontSize: 11 },
     axisPointer: { type: "line", lineStyle: { color: palette.border } },
-    formatter: (params: TooltipParams | TooltipParams[]): string => (
+    formatter: (params: ChartTooltipParam | ChartTooltipParam[]): string => (
       tooltipTextForParams(config, rows, Array.isArray(params) ? params : [params])
     ),
   };
@@ -763,8 +874,8 @@ export function buildEChartsOption(config: SingleChartConfig, palette: ResolvedC
       const cartesian = cartesianOption(config, rows, palette);
       option.xAxis = cartesian.xAxis;
       option.yAxis = cartesian.yAxis;
-      option.grid = { left: 8, right: 16, top: config.title === undefined ? 24 : 48, bottom: 8, containLabel: true };
-      option.legend = { top: 0, right: 0, type: "scroll", textStyle: { color: palette.mutedForeground, fontSize: 11 } };
+      option.grid = gridOf(config.title !== undefined, 24);
+      option.legend = legendOf(cartesian.names);
       option.series = cartesian.series;
       return option;
     }
@@ -772,8 +883,8 @@ export function buildEChartsOption(config: SingleChartConfig, palette: ResolvedC
       const cartesian = cartesianOption(config, rows, palette);
       option.xAxis = config.horizontal === true ? valueAxis(palette, config.valueFormat) : cartesian.xAxis;
       option.yAxis = config.horizontal === true ? cartesian.xAxis : cartesian.yAxis;
-      option.grid = { left: 8, right: 16, top: config.title === undefined ? 24 : 48, bottom: 8, containLabel: true };
-      option.legend = { top: 0, right: 0, type: "scroll", textStyle: { color: palette.mutedForeground, fontSize: 11 } };
+      option.grid = gridOf(config.title !== undefined, 24);
+      option.legend = legendOf(cartesian.names);
       option.series = cartesian.series;
       return option;
     }
@@ -807,7 +918,7 @@ export function buildEChartsOption(config: SingleChartConfig, palette: ResolvedC
       const histogram = histogramOption(config, rows, palette);
       option.xAxis = histogram.xAxis;
       option.yAxis = histogram.yAxis;
-      option.grid = { left: 8, right: 16, top: config.title === undefined ? 16 : 44, bottom: 8, containLabel: true };
+      option.grid = gridOf(config.title !== undefined, 16);
       option.series = histogram.series;
       return option;
     }
@@ -815,7 +926,7 @@ export function buildEChartsOption(config: SingleChartConfig, palette: ResolvedC
       const waterfall = waterfallOption(config, rows, palette);
       option.xAxis = waterfall.xAxis;
       option.yAxis = waterfall.yAxis;
-      option.grid = { left: 8, right: 16, top: config.title === undefined ? 24 : 48, bottom: 8, containLabel: true };
+      option.grid = gridOf(config.title !== undefined, 24);
       option.series = waterfall.series;
       return option;
     }
@@ -832,8 +943,8 @@ export function buildEChartsOption(config: SingleChartConfig, palette: ResolvedC
       const scatter = scatterOption(config, rows, palette);
       option.xAxis = scatter.xAxis;
       option.yAxis = scatter.yAxis;
-      option.grid = { left: 8, right: 16, top: config.title === undefined ? 24 : 48, bottom: 8, containLabel: true };
-      option.legend = { top: 0, right: 0, type: "scroll", textStyle: { color: palette.mutedForeground, fontSize: 11 } };
+      option.grid = gridOf(config.title !== undefined, 24);
+      option.legend = legendOf(scatter.names);
       option.series = scatter.series;
       return option;
     }
@@ -841,7 +952,7 @@ export function buildEChartsOption(config: SingleChartConfig, palette: ResolvedC
       const boxPlot = boxPlotOption(config, rows, palette);
       option.xAxis = boxPlot.xAxis;
       option.yAxis = boxPlot.yAxis;
-      option.grid = { left: 8, right: 16, top: config.title === undefined ? 16 : 44, bottom: 8, containLabel: true };
+      option.grid = gridOf(config.title !== undefined, 16);
       option.series = boxPlot.series;
       return option;
     }

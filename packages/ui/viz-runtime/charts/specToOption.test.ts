@@ -41,6 +41,74 @@ const dataOf = (series: JsonObject): WireJson[] => {
   return data;
 };
 
+interface RenderApi {
+  value: (dimension: number) => number;
+  coord: (point: [number, number]) => [number, number];
+  size: () => [number, number];
+}
+
+interface RenderedGeometry {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  r: number[];
+}
+
+interface RenderedElement {
+  type: string;
+  "shape": RenderedGeometry | { points: number[][] };
+  textContent?: { style: { text: string } };
+}
+
+interface RangeItem {
+  value: (number | null)[];
+  rawIndex: number;
+}
+
+interface RawSeries {
+  type?: string;
+  data?: RangeItem[];
+  renderItem?: (params: { dataIndex: number }, api: RenderApi) => RenderedElement | null;
+}
+
+const rawSeriesOf = (option: EChartsCoreOption): RawSeries[] => {
+  const series = option.series;
+  if (!Array.isArray(series)) throw new Error("expected a series array");
+  return series.map((entry) => {
+    // SAFETY: buildEChartsOption emits one plain object per series, and each test reads only the fields it asserts on.
+    return entry as RawSeries;
+  });
+};
+
+const rangeItemsOf = (series: RawSeries | undefined): RangeItem[] => {
+  const data = series?.data;
+  if (!Array.isArray(data)) throw new Error("expected range data");
+  return data;
+};
+
+const renderApi = (value: (number | null)[]): RenderApi => ({
+  value: (dimension: number): number => value[dimension] ?? Number.NaN,
+  coord: (point: [number, number]): [number, number] => [point[0] * 40 + 20, 100 - point[1] * 10],
+  size: (): [number, number] => [40, 400],
+});
+
+const tryRenderItemOf = (series: RawSeries | undefined, dataIndex: number, value: (number | null)[]): RenderedElement | null => {
+  const renderItem = series?.renderItem;
+  if (renderItem === undefined || Object.prototype.toString.call(renderItem) !== "[object Function]") {
+    throw new Error("expected a render item");
+  }
+  return renderItem({ dataIndex }, renderApi(value));
+};
+
+const renderItemOf = (series: RawSeries | undefined, dataIndex: number, value: (number | null)[]): RenderedElement => {
+  const rendered = tryRenderItemOf(series, dataIndex, value);
+  if (rendered === null) throw new Error("expected a rendered element");
+  return rendered;
+};
+
+const textOf = (element: RenderedElement): string | undefined => element.textContent?.style.text;
+
 const line = (overrides: Partial<SingleChartConfig> = {}): SingleChartConfig => ({
   type: "line",
   x: "month",
@@ -99,7 +167,7 @@ describe("buildEChartsOption", () => {
       ["bar", "bar"],
       ["pie", "pie"],
       ["histogram", "bar"],
-      ["waterfall", "bar"],
+      ["waterfall", "custom"],
       ["heatmap", "heatmap"],
       ["scatter", "scatter"],
       ["funnel", "funnel"],
@@ -114,6 +182,47 @@ describe("buildEChartsOption", () => {
       expect(series.length).toBeGreaterThan(0);
       expect(series[0]?.type).toBe(optionType);
     }
+  });
+
+  test("grids keep their axis labels inside the layout the ECharts 6 way", () => {
+    for (const type of ["line", "bar", "histogram", "waterfall", "heatmap", "scatter", "box-plot", "ranking"] as const) {
+      const grid = jsonOf(buildEChartsOption(chartFor(type), palette)).grid;
+      if (!isJsonObject(grid)) throw new Error(`expected a grid for ${type}`);
+      expect(grid.containLabel).toBeUndefined();
+      expect(grid.outerBoundsMode).toBe("same");
+      expect(grid.outerBoundsContain).toBe("axisLabel");
+    }
+  });
+
+  test("charts without their own grid move their content below a title", () => {
+    const without = (type: StandardChartType): JsonObject => jsonOf(buildEChartsOption(chartFor(type), palette));
+    const titled = (type: StandardChartType): JsonObject => jsonOf(buildEChartsOption({ ...chartFor(type), title: "Latency" }, palette));
+    const gridTop = (option: JsonObject): WireJson | undefined => {
+      const grid = option.grid;
+      if (!isJsonObject(grid)) throw new Error("expected a grid");
+      return grid.top;
+    };
+    const firstTop = (option: JsonObject): WireJson | undefined => {
+      const series = option.series;
+      if (!Array.isArray(series) || !isJsonObject(series[0])) throw new Error("expected a series");
+      return series[0].top;
+    };
+    const legendTop = (option: JsonObject): WireJson | undefined => {
+      const legend = option.legend;
+      if (!isJsonObject(legend)) throw new Error("expected a legend");
+      return legend.top;
+    };
+
+    expect(gridTop(without("ranking"))).toBe(12);
+    expect(gridTop(titled("ranking"))).toBe(36);
+    expect(gridTop(without("heatmap"))).toBe(16);
+    expect(gridTop(titled("heatmap"))).toBe(40);
+    expect(firstTop(without("sankey"))).toBe(16);
+    expect(firstTop(titled("sankey"))).toBe(40);
+    expect(firstTop(without("funnel"))).toBe(16);
+    expect(firstTop(titled("funnel"))).toBe(40);
+    expect(legendTop(without("pie"))).toBe(0);
+    expect(legendTop(titled("pie"))).toBe(24);
   });
 
   test("line and area keep null gaps without connecting them", () => {
@@ -202,6 +311,106 @@ describe("buildEChartsOption", () => {
     expect(tooltipTextFor(config, rows, { dataIndex: 1, name: "B", value: null })).not.toContain("A");
   });
 
+  test("a grouped tooltip lists every group hit on the axis", () => {
+    const config: SingleChartConfig = {
+      type: "bar",
+      x: "week",
+      y: "count",
+      series: "region",
+      valueFormat: { style: "percent" },
+      data: { columns: ["week", "region", "count"], rows: [["W1", "eu", 0.1], ["W1", "us", 0.2], ["W1", "ap", 0.3]] },
+    };
+    const rows = expandChartRows(config.data);
+    const text = tooltipTextForParams(config, rows, [
+      { seriesName: "eu · count", dataIndex: 0, name: "W1", value: 0.1, data: { value: 0.1, rawIndex: 0 } },
+      { seriesName: "us · count", dataIndex: 0, name: "W1", value: 0.2, data: { value: 0.2, rawIndex: 1 } },
+      { seriesName: "ap · count", dataIndex: 0, name: "W1", value: 0.3, data: { value: 0.3, rawIndex: 2 } },
+    ]);
+    expect(text).toBe("<b>W1</b><br/>eu · count: 10%<br/>us · count: 20%<br/>ap · count: 30%");
+  });
+
+  test("a waterfall draws each step as a range that may cross zero", () => {
+    const config: SingleChartConfig = {
+      type: "waterfall",
+      x: "step",
+      value: "delta",
+      kind: "kind",
+      data: { columns: ["step", "delta", "kind"], rows: [["start", 5, "total"], ["drop", -12, "delta"], ["gain", 3, "delta"]] },
+    };
+    const option = buildEChartsOption(config, palette);
+    const series = rawSeriesOf(option);
+    expect(series.map((entry) => entry.type)).toEqual(["custom"]);
+
+    const items = rangeItemsOf(series[0]);
+    expect(items.map((item) => item.value)).toEqual([[0, 0, 5, 5, 5], [1, -7, 5, -12, -7], [2, -7, -4, 3, -4]]);
+    expect(items.map((item) => item.rawIndex)).toEqual([0, 1, 2]);
+
+    const crossing = renderItemOf(series[0], 1, [1, -7, 5, -12, -7]);
+    expect(crossing.type).toBe("rect");
+    expect(crossing["shape"]).toEqual({ x: 48, y: 50, width: 24, height: 120, r: [3, 3, 0, 0] });
+    const texts = [0, 1, 2].map((index) => {
+      const rendered = renderItemOf(series[0], index, items[index]?.value ?? []);
+      return textOf(rendered);
+    });
+    expect(texts).toEqual(["5", "-12", "+3"]);
+
+    const rows = expandChartRows(config.data);
+    expect(tooltipTextFor(config, rows, { name: "drop", data: { rawIndex: 1 }, value: [1, -7, 5, -12, -7] })).toBe("<b>drop</b><br/>delta: -12<br/>running: -7");
+    expect(tooltipTextFor(config, rows, { name: "start", data: { rawIndex: 0, total: true }, value: [0, 0, 5, 5, 5] })).toBe("<b>start</b><br/>delta: 5<br/>running: 5");
+  });
+
+  test("an uncertainty band is drawn behind the lines and stays out of the legend", () => {
+    const config = line({
+      y: "p50",
+      uncertainty: { lower: "lo", upper: "hi" },
+      data: { columns: ["month", "p50", "lo", "hi"], rows: [["Jan", 2, -2, 3], ["Feb", 3, 1, 4], ["Mar", 1, null, null]] },
+    });
+    const option = buildEChartsOption(config, palette);
+    const series = rawSeriesOf(option);
+    expect(series.map((entry) => entry.type)).toEqual(["custom", "line"]);
+    expect(jsonOf(option).legend).toMatchObject({ data: ["p50"] });
+
+    const band = rangeItemsOf(series[0]);
+    expect(band.map((item) => item.value)).toEqual([[0, -2, 3, 1, 4], [1, 1, 4, null, null], [2, null, null, null, null]]);
+    const polygon = renderItemOf(series[0], 0, [0, -2, 3, 1, 4]);
+    expect(polygon.type).toBe("polygon");
+    expect(polygon["shape"]).toEqual({ points: [[20, 70], [60, 60], [60, 90], [20, 120]] });
+    expect(tryRenderItemOf(series[0], 1, [1, 1, 4, null, null])).toBeNull();
+  });
+
+  test("a histogram tooltip counts samples without the value's unit", () => {
+    const config: SingleChartConfig = { ...chartFor("histogram"), valueFormat: { style: "duration", unit: "ms" } };
+    expect(tooltipTextFor(config, expandChartRows(config.data), { name: "1–3", value: 2 })).toBe("1–3: 2");
+    const yAxis = jsonOf(buildEChartsOption(config, palette)).yAxis;
+    expect(isJsonObject(yAxis) ? yAxis.minInterval : undefined).toBe(1);
+  });
+
+  test("a negative byte value keeps its sign", () => {
+    expect(formatValue(-2048, { style: "bytes" })).toBe("-2.0 KB");
+  });
+
+  test("a scatter tooltip follows the hovered point", () => {
+    const tooltip = jsonOf(buildEChartsOption(chartFor("scatter"), palette)).tooltip;
+    if (!isJsonObject(tooltip)) throw new Error("expected a tooltip object");
+    expect(tooltip.trigger).toBe("item");
+  });
+
+  test("a heatmap or sankey tooltip lists the extra fields of its row", () => {
+    const heatmap: SingleChartConfig = {
+      ...chartFor("heatmap"),
+      tooltipFields: ["service"],
+      data: { columns: ["hour", "day", "count", "service"], rows: [[0, "Mon", 1, "api"]] },
+    };
+    expect(tooltipTextFor(heatmap, expandChartRows(heatmap.data), { value: [0, 0, 1], data: { rawIndex: 0 } })).toBe("hour: 0<br/>day: Mon<br/>count: 1<br/>service: api");
+
+    const sankey: SingleChartConfig = {
+      ...chartFor("sankey"),
+      tooltipFields: ["region"],
+      data: { rows: [{ from: "a", to: "b", n: 2, region: "eu" }] },
+    };
+    expect(tooltipTextFor(sankey, expandChartRows(sankey.data), { data: { source: "a", target: "b", value: 2, rawIndex: 0 } })).toBe("<b>a → b</b><br/>from: a<br/>to: b<br/>n: 2<br/>region: eu");
+  });
+
   test("sorted pie and ranking tooltips use the raw row", () => {
     const pie: SingleChartConfig = {
       type: "pie",
@@ -235,9 +444,8 @@ describe("buildEChartsOption", () => {
 
     const boxPlot: SingleChartConfig = chartFor("box-plot");
     const boxRows = expandChartRows(boxPlot.data);
-    const boxText = tooltipTextFor(boxPlot, boxRows, { name: "eu", value: [1, 2, 3, 4, 5] });
-    expect(boxText).toContain("median");
-    expect(boxText).toContain("5");
+    const boxText = tooltipTextFor(boxPlot, boxRows, { name: "eu", value: [0, 1, 2, 3, 4, 5] });
+    expect(boxText).toBe("<b>eu</b><br/>min 1<br/>q1 2<br/>median 3<br/>q3 4<br/>max 5");
 
     const heatmap: SingleChartConfig = chartFor("heatmap");
     const heatRows = expandChartRows(heatmap.data);
