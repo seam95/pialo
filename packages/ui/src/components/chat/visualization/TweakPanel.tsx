@@ -157,6 +157,7 @@ export const TweakPanel = ({
   const footer = (
     <div className="flex items-center justify-end gap-1 border-t border-edge-muted pt-3">
       <Button
+        data-tweak-action="compare"
         variant={comparingOriginal ? 'secondary' : 'ghost'}
         size="sm"
         onPointerDown={() => onToggleCompare(true)}
@@ -169,10 +170,11 @@ export const TweakPanel = ({
       >
         {t('chat.visualize.tweak.compare')}
       </Button>
-      <Button variant="ghost" size="sm" onClick={onReset} disabled={readOnly || changes === 0}>
+      <Button data-tweak-action="reset" variant="ghost" size="sm" onClick={onReset} disabled={readOnly || changes === 0}>
         {t('chat.visualize.tweak.reset')}
       </Button>
       <Button
+        data-tweak-action="apply"
         size="sm"
         onClick={() => { close(); onApply(); }}
         disabled={readOnly || changes === 0}
@@ -184,6 +186,7 @@ export const TweakPanel = ({
 
   const trigger = (
     <ToolbarTooltipButton
+      data-tweak-trigger=""
       label={t('chat.visualize.tweak.open')}
       icon="settings-3"
       pressed={open}
@@ -215,7 +218,7 @@ export const TweakPanel = ({
     <>
       <Popover.Root open={open} onOpenChange={setOpen} modal={false}>
         <Popover.Trigger
-          render={<ToolbarButton label={t('chat.visualize.tweak.open')} title={t('chat.visualize.tweak.open')} icon="settings-3" pressed={open} aria-haspopup="dialog" />}
+          render={<ToolbarButton data-tweak-trigger="" label={t('chat.visualize.tweak.open')} title={t('chat.visualize.tweak.open')} icon="settings-3" pressed={open} aria-haspopup="dialog" />}
         />
         <Popover.Portal>
           <Popover.Positioner side="bottom" align="end" sideOffset={6} collisionPadding={8} className="z-50">
