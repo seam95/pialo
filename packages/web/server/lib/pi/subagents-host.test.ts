@@ -114,6 +114,42 @@ describe('subagents runtime', () => {
     expect(fs.existsSync(path.join(dataDir, 'visualizations', 'states', `${childSessionId}.json`))).toBe(false);
   });
 
+  test('a failed directory removal still clears the visualizations of the subagents', async () => {
+    const dataDir = tempDir();
+    const visualizations = createVisualizationStore({
+      dataDir,
+      sessions: { readMessageByEntryId: async () => null, directoryOf: async () => null },
+      networkPolicy: () => ({ offlineOnly: false, locked: false, lockReason: null }),
+    });
+    const states = createVisualizationStateStore({ dataDir, publish: () => {}, canWriteSession: () => true });
+    const runtime = runtimeFor(dataDir, undefined, undefined, {
+      cloneSnapshotsForFork: visualizations.cloneSnapshotsForFork,
+      cloneStatesForFork: states.cloneStatesForFork,
+      removeSession: (sessionId) => Promise.all([
+        visualizations.removeSession(sessionId),
+        states.removeSession(sessionId),
+      ]).then(() => undefined),
+    });
+    const { transcript, childSessionId } = childTranscript(dataDir, 'owner-1');
+    transcript.appendMessage({ role: 'user', content: [{ type: 'text', text: 'task' }], timestamp: Date.now() });
+    const childSnapshots = path.join(dataDir, 'visualizations', 'snapshots', childSessionId);
+    const childState = path.join(dataDir, 'visualizations', 'states', `${childSessionId}.json`);
+    fs.mkdirSync(childSnapshots, { recursive: true });
+    fs.mkdirSync(path.dirname(childState), { recursive: true });
+    fs.writeFileSync(childState, JSON.stringify({ version: 1, entries: {} }));
+    const root = path.join(dataDir, 'subagents', 'owner-1');
+    fs.chmodSync(root, 0o500);
+
+    try {
+      await expect(runtime.remove('owner-1')).rejects.toThrow();
+    } finally {
+      fs.chmodSync(root, 0o700);
+    }
+
+    expect(fs.existsSync(childSnapshots)).toBe(false);
+    expect(fs.existsSync(childState)).toBe(false);
+  });
+
   test('registers the five delegation tools without exposing nested recursion', async () => {
     const runtime = runtimeFor('/tmp');
     const tools = new Map<string, ToolDefinition>();

@@ -16,6 +16,10 @@ const rejected = [
   '<!---><body><div>page</div></body>',
   '<!-- x --!><body><div>page</div></body>',
   '<meta http-equiv="refresh" content="0;url=https://example.com">',
+  '<svg><title><meta http-equiv="refresh" content="0;url=https://example.com">',
+  '<svg><script><base href="https://example.com/">',
+  '<template><svg><title>',
+  '<template><div>chart</div>',
   '<div>page</div><base href="https://example.com/">',
   '<script>0</script\u000c><meta http-equiv="refresh" content="0;url=https://example.com">',
   '<style>.a{}</style\u000c><body><div>page</div></body>',
@@ -29,6 +33,7 @@ const accepted = [
   '<template><html><body><div>variant</div></body></html></template>',
   '<template><template><head></head></template><body></body></template><div>page</div>',
   '<div data-note="use <body> and <html> tags"></div>',
+  '<svg><title>P99 latency</title><circle r="4"></circle></svg>',
   '<script type="text/template"><!doctype html></script>',
 ];
 

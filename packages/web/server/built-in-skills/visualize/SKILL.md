@@ -23,7 +23,7 @@ A visualization is one HTML fragment file plus one reference block in the reply.
 
    Call `window.pialo.sendFollowUpMessage({ prompt, title, context })` from a click or key handler when the user should ask the assistant about this view. `prompt` is limited to 4000 characters, `title` to 250 and `context` (JSON reference data) to 16 KiB. The host asks the user to confirm before sending; the promise resolves `false` when the frame is read-only or the user declined. Without a user gesture the call rejects with an error instead of resolving. Never call it without a user gesture.
 
-7. **Stay offline.** The frame blocks `fetch`, sockets and form posts. Keep data inline. Reference local images by absolute path; the host inlines them.
+7. **Stay offline.** The frame blocks `fetch`, sockets and form posts. Keep data inline. Reference local images inside the session directory or the project directory by absolute path; the host inlines them and hides anything outside.
 
 8. **Check the file:**
    ```bash

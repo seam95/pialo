@@ -40,8 +40,9 @@
 - **只改写图片属性的值。** 内联按 `renderPageImageMatches` 给出的匹配区间替换 `src`/`url()` 里的路径，正文、注释和代码块里出现的同一段路径保持原样。
 - **资产目录按部署位置解析，并跳过没有资产的候选。** 先看 `PIALO_DIST_DIR/viz-assets/<version>`，不存在再看 `webPackagePaths.dist/viz-assets/<version>`：Electron 在 dev 与打包态都注入 `PIALO_DIST_DIR`，而 dev 的 `resources/web-dist` 里通常没有 viz 资产，逐目录探测让同一条路由在两种布局下都能取到文件。
 - **资产路由只认当前版本与已知扩展名。** 版本号必须等于 `VIZ_ASSETS_VERSION`，文件名只允许 `*.js`/`*.css`，任何含 `/`、`..` 或以点开头的路径在拼接前就被拒绝。响应显式声明 `Content-Encoding: identity`，因为 Private Relay 以 `Accept-Encoding: identity` 转发，不能返回预压缩字节。
-- **解析目录的权威来源是会话，不是请求体。** 存储用宿主给出的 `directoryOf(sessionId)` 解析会话目录，要求它与请求体的 `directory` 规范化后相同；会话已删除或没有项目目录时返回 `forbidden`，请求体无法把信任根换到别的目录，也就无法把项目内指向工作区外的符号链接图片当成“显式工作区外路径”内联。
-- **片段里的模板内容是惰性的，且不会被误判结束。** `<template>` 按嵌套深度跳过，内部的 `script`/`style`/`textarea`/`title` 按原始文本处理，模板里的 `</template>` 字符串不会提前结束模板；注释按 HTML5 规则在 `-->`、`--!>`、`<!-->`、`<!--->` 处闭合；`meta` 与 `base` 和文档级标签一样被拒绝。
+- **解析目录的权威来源是会话，不是请求体。** 存储用宿主给出的 `directoryOf(sessionId)` 解析会话目录，要求它与请求体的 `directory` 规范化后相同；会话已删除或没有项目目录时返回 `forbidden`，请求体无法把信任根换到别的目录。
+- **片段里的模板内容是惰性的，且不会被误判结束。** `<template>` 按嵌套深度跳过，未闭合的模板直接判为非法；内部的 `script`/`style`/`textarea` 按原始文本处理，`svg`/`math` 里的同名标签不按原始文本处理（它们是外来内容，浏览器不会把后面的标记当作文本），模板里的 `</template>` 字符串不会提前结束模板；`title` 不再当作原始文本，片段里单独的 `<title>` 没有合法用途；注释按 HTML5 规则在 `-->`、`--!>`、`<!-->`、`<!--->` 处闭合；`meta` 与 `base` 和文档级标签一样被拒绝。
+- **内联图片只取自会话工作目录或项目目录。** `inspectLocalImage` 对词法上位于项目外的绝对路径返回 `outsideWorkspace: true`，仍会通过签名与体积检查；`inlineImages` 只在该路径的 `realpath` 落在会话工作目录内时才继续读取，否则记进 `hiddenImages`（`outside-workspace`）并保留原始标记。
 - **注释里的脚本和图表不参与校验。** `check-viz.mjs` 与 UI 的 `exportModules.ts` 先按脚本边界切分，只剥脚本之外的 HTML 注释；脚本里的 `<!--` 是数据。注释中的 `import`、`data-viz-chart` 或备用 fragment 不会被收集、计数或触发资产加载。
 - **模块说明符由一个小型扫描器提取。** 它跳过字符串、模板字符串与注释，识别 `import`/`export ... from`、`import "x"`、无空白的 `import"x"` 以及任意脚本里的动态 `import()`；普通字符串示例不会让 UI 去拉一个不存在的模块。
 - **图表校验覆盖 `<viz-chart>` 内所有 JSON 脚本。** 不再依赖 `data-viz-chart` 拼写正确；元素会读取任意 `script[type="application/json"]`，校验器按同一规则校验，`--export` 也会先跑一遍图表校验，非法 payload 不会写出文件。
@@ -57,7 +58,8 @@
 - **`consumedRevision` 只前进，且只按注入时的精确 `modelRevision`。** `markContextConsumed` 只在 `consumedRevision < 注入 modelRevision <= 当前 modelRevision` 时更新；回合运行期间新写入的更高 `modelRevision` 保持未消费，下一轮继续注入。分叉克隆把副本的 `consumedRevision` 设成 `modelRevision`，克隆出来的历史状态不会被当成新改动再喂给模型。
 - **待回灌上下文只取活跃分支。** `pendingModelContext` 要求 `entryId` 在当前分支的 entry 集合内、`modelContent` 非 `null`、`modelRevision > consumedRevision`；已被 `/tree` 切走的分支、只改了 `privateContent` 的条目和从未写入 `modelContent` 的条目都不进入提示词。条目按 `modelRevision` 从新到旧累计，总预算 32 KiB；放不下的条目计入 `omitted`，提示词头部说明还有多少条被省略，不会静默吞掉。
 - **状态写入要求会话可写，且复查在队列内。** `setState` 先在入口校验会话 id、entry id、`refIndex` 与 16 KiB 载荷，进入该会话的串行队列后再问 `canWriteSession`；删除会话也排在同一条队列里，所以排队等待的写入不会在删除之后重建状态文件。宿主用磁盘目录索引解析会话，已删除、只读子代理与子智能体 transcript 都解析不到目录，写入被拒。`visualize.setState` 把拒绝映射为 `SESSION_NOT_FOUND`，从不落盘。
-- **删除会话清理快照与工作副本。** `removeSession` 删除 `sessions/<id>` 与 `snapshots/<id>`；状态文件由 `stateStore.removeSession` 删除。迁移目录时不删除快照，因为快照记录的是当时的源路径，与工作副本位置无关。删除本身排在该会话的写入队列里执行，等在途的固化和懒补写结束后才 `rm`，否则 `writeIndex` 会在删除之后把 `snapshots/<id>/index.json` 重新建出来。子代理 fork 克隆到 `snapshots/<childSessionId>/` 的快照由 `subagents remove` 一并清理。 队列的清理只由 `serialized` 自己在「队尾」时做；`removeSession` 外层不再无条件 `queues.delete`，否则删除期间迟到的固化会把在途 tail 丢掉、后续写入不再排在它后面。
+- **删除会话清理快照与工作副本。** `removeSession` 删除 `sessions/<id>` 与 `snapshots/<id>`；状态文件由 `stateStore.removeSession` 删除。迁移目录时不删除快照，因为快照记录的是当时的源路径，与工作副本位置无关。删除本身排在该会话的写入队列里执行，等在途的固化和懒补写结束后才 `rm`，否则 `writeIndex` 会在删除之后把 `snapshots/<id>/index.json` 重新建出来。子代理 fork 克隆到 `snapshots/<childSessionId>/` 的快照由 `subagents remove` 一并清理。
+- **队列的清理只由 `serialized` 自己在「队尾」时做。** `removeSession` 外层不再无条件 `queues.delete`，否则删除期间迟到的固化会把在途 tail 丢掉、后续写入不再排在它后面。
 
 ## Decisions
 
@@ -116,6 +118,10 @@
 ### Why the export importmap carries only imported modules
 
 把全部 `@pialo/viz/*` 都内联会让每个导出文件固定多出数百 KB（charts 一项就接近 700 KB），而绝大多数片段只用一个模块。按 `<script type="module">` 中真实出现的静态/动态导入生成 `importmap`，既保持零公网请求，也让文件大小与内容一致。
+
+### Why inlining stops at the session and project directories
+
+`inspectLocalImage` 允许显式的项目外绝对路径，是因为聊天的 markdown 图片要先由消息引用、再经用户授权换取按路径绑定的 raw grant。可视化片段没有这一步：它是模型写出的 HTML，`/resolve` 是带会话令牌的普通请求。若照搬“项目外路径也算合法”，模型只需写一个 `<img src="/Users/<user>/Pictures/x.png">`，服务端就会把宿主机任意图片读成 `data:` 返回，不需要篡改目录、也不需要用符号链接。代价是片段要引用工作目录之外的图片时必须先复制进会话目录或项目；这比把宿主机文件读能力交给一段模型输出更可接受。
 
 ### Why the resolve route reaches the store through a getter
 

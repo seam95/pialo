@@ -323,7 +323,9 @@ export const createVisualizationStore = (options: VisualizationStoreOptions): Vi
       const handle = await fs.promises.open(canonical, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
       try {
         const opened = await handle.stat();
-        if (!opened.isFile()) return { status: 'invalid', reason: 'A visualization must be a regular file' };
+        if (!opened.isFile() || opened.dev !== stats.dev || opened.ino !== stats.ino) {
+          return { status: 'invalid', reason: 'A visualization must be a regular file' };
+        }
         if (opened.size > VISUALIZATION_MAX_BYTES) {
           return { status: 'invalid', reason: `A visualization is limited to ${VISUALIZATION_MAX_BYTES} bytes` };
         }
@@ -368,18 +370,27 @@ export const createVisualizationStore = (options: VisualizationStoreOptions): Vi
   const inlineImages = async (
     html: string,
     directory: string,
+    sessionId: string,
   ): Promise<{ html: string; hiddenImages: Array<{ src: string; reason: string }> }> => {
+    const sessionRoot = await sessionWorkRoot(sessionId);
     const { images } = await fitRenderPageImages(html, (source) => inspectLocalImage({
       source,
       directory,
       fsPromises: fs.promises,
       path,
-    }).catch(() => ({ status: 'error' as const })));
+    }).catch((error: Error) => {
+      log.warn(`could not inspect a local image of ${directory}`, error);
+      return { status: 'error' as const };
+    }));
     const dataUrls = new Map<string, string>();
     const hiddenImages: Array<{ src: string; reason: string }> = [];
     for (const image of images) {
       if (image.status !== 'ready') {
         hiddenImages.push({ src: image.source, reason: hiddenReasonOf(image.status) });
+        continue;
+      }
+      if (image.outsideWorkspace && (sessionRoot === null || !isWithin(sessionRoot, image.path))) {
+        hiddenImages.push({ src: image.source, reason: 'outside-workspace' });
         continue;
       }
       const dataUrl = await readImageDataUrl(image.path);
@@ -407,7 +418,7 @@ export const createVisualizationStore = (options: VisualizationStoreOptions): Vi
     } catch {
       return { status: 'missing', reason: 'The saved snapshot is no longer on disk' };
     }
-    const inlined = await inlineImages(html, directory);
+    const inlined = await inlineImages(html, directory, sessionId);
     const policy = networkPolicy();
     const response: Extract<VisualizationResolveResponse, { status: 'ready' }> = {
       status: 'ready',
@@ -477,10 +488,11 @@ export const createVisualizationStore = (options: VisualizationStoreOptions): Vi
         if (entryId === undefined) return [];
         return [{ ...record, entryId }];
       });
-      if (remapped.length === 0) return;
+      const available = remapped.filter((record) => fs.existsSync(snapshotFile(fromSessionId, record.snapshotId)));
+      if (available.length === 0) return;
       const index = await readIndex(toSessionId);
       await fs.promises.mkdir(snapshotDir(toSessionId), { recursive: true, mode: 0o700 });
-      for (const record of remapped) {
+      for (const record of available) {
         const sourceFile = snapshotFile(fromSessionId, record.snapshotId);
         const targetFile = snapshotFile(toSessionId, record.snapshotId);
         try {

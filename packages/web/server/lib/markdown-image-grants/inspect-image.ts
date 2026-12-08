@@ -57,9 +57,12 @@ const hasImageSignature = (bytes: Buffer) => {
 const hasVideoSignature = (bytes: Buffer) => (bytes.length >= 8 && bytes.subarray(4, 8).toString('ascii') === 'ftyp')
   || (bytes.length >= 4 && bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3);
 
-const hasInspectionErrorCode = (value: unknown): value is { code: 'ENOENT' | 'EACCES' | 'EPERM' | 'ELOOP' } => (
+const hasInspectionErrorCode = (
+  value: unknown,
+): value is { code: 'ENOENT' | 'EACCES' | 'EPERM' | 'ELOOP' | 'ENOTDIR' | 'ENAMETOOLONG' } => (
   value !== null && typeof value === 'object' && 'code' in value
-  && (value.code === 'ENOENT' || value.code === 'EACCES' || value.code === 'EPERM' || value.code === 'ELOOP')
+  && (value.code === 'ENOENT' || value.code === 'EACCES' || value.code === 'EPERM' || value.code === 'ELOOP'
+    || value.code === 'ENOTDIR' || value.code === 'ENAMETOOLONG')
 );
 
 export const inspectLocalImage = async ({ source, directory, fsPromises, path }: LocalImageInspectionOptions): Promise<LocalImageInspection> => {

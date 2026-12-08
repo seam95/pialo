@@ -480,6 +480,51 @@ describe('visualization store', () => {
     expect(resolved.hiddenImages).toHaveLength(2);
   });
 
+  test('an image outside the session directory is hidden even when the file is readable', async () => {
+    const store = createStore();
+    const directory = workDirOf(sessionId);
+    const outside = path.join(root, 'outside');
+    await fs.mkdir(directory, { recursive: true });
+    await fs.mkdir(outside, { recursive: true });
+    const secret = path.join(outside, 'secret.png');
+    await fs.writeFile(secret, PNG);
+    const file = path.join(directory, 'page.html');
+    await writeFragment(file, `<div><img src="${secret}"></div>`);
+    messages.set('entry-1', assistantEntry('entry-1', fenceOf(file)));
+
+    const resolved = await store.resolveForMessage({
+      sessionId, directory: projectDir, entryId: 'entry-1', refIndex: 0, path: file,
+    });
+    expect(resolved.status).toBe('ready');
+    if (resolved.status !== 'ready') return;
+    expect(resolved.html).not.toContain('data:image');
+    expect(resolved.hiddenImages).toEqual([{ src: secret, reason: 'outside-workspace' }]);
+  });
+
+  test('a fork whose every snapshot file is gone does not create an empty index', async () => {
+    const store = createStore();
+    const directory = workDirOf(sessionId);
+    await fs.mkdir(directory, { recursive: true });
+    const file = path.join(directory, 'chart.html');
+    await writeFragment(file, '<div>gone</div>');
+    messages.set('entry-1', assistantEntry('entry-1', fenceOf(file)));
+    await store.captureTurnSnapshots({
+      sessionId,
+      directory: projectDir,
+      messages: [captureMessage('entry-1', fenceOf(file))],
+    });
+    const resolved = await store.resolveForMessage({
+      sessionId, directory: projectDir, entryId: 'entry-1', refIndex: 0, path: file,
+    });
+    expect(resolved.status).toBe('ready');
+    if (resolved.status !== 'ready') return;
+    await fs.rm(path.join(dataDir, 'visualizations', 'snapshots', sessionId, `${resolved.snapshotId}.html`));
+
+    await store.cloneSnapshotsForFork(sessionId, 'ses-child', new Map([['entry-1', 'entry-1']]));
+    await expect(fs.stat(path.join(dataDir, 'visualizations', 'snapshots', 'ses-child')))
+      .rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
   test('only the image attributes are rewritten, not the same path in the fragment text', async () => {
     const store = createStore();
     const directory = workDirOf(sessionId);

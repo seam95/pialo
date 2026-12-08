@@ -13,6 +13,7 @@ This module prepares local images and videos referenced by an assistant message 
 - Only sources referenced by the requested assistant message are eligible; a source that appears solely in another message is refused rather than granted.
 - `renderPageImageSources` and `fitRenderPageImages` also serve the visualization resolve route, which inlines a fragment's local images into the sandbox document. The budget counts in page order and stops at the first image that does not fit, so the same page always shows the same first images.
 - `renderPageImageMatches` returns the same sources with their offsets in the document. The resolve route rewrites only those spans, so a path that also appears in visible text or code keeps its text.
+- The visualization resolve route applies one extra rule of its own: an image whose lexical path is outside the project directory is inlined only when its canonical path stays inside the session work directory, otherwise it is reported as `outside-workspace` and left as text. Chat rendering keeps the grant flow described above.
 - Inspection and the byte read share one `O_NOFOLLOW` handle: the handle's `stat` decides regular file and size before any bytes are read, so replacing the file between the earlier `lstat` and the read cannot slip a larger or different file past the checks.
 - The server returns per-source results. An unavailable file leaves its text label visible without blocking other images in the same request.
 
