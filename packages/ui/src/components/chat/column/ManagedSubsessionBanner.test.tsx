@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+
+import type { Metadata, Session } from '@/lib/pi/model';
 import { Window } from 'happy-dom';
 import React, { act } from 'react';
 import type { Root } from 'react-dom/client';
@@ -66,13 +68,13 @@ describe('ManagedSubsessionBanner', () => {
         return { sessions: [] };
       },
     }) as never;
-    const sessionWithLink = {
+    const sessionWithLink: Session = {
       ...childSession,
-      metadataUnavailable: false,
+      metadata: { pialo: { kind: 'operator-child', parentID: 'ses_parent' } },
     };
-    const getSessionSpy = spyOn(piClient, 'getSession').mockImplementation(async () => sessionWithLink as never);
-    const permissionsSpy = spyOn(piClient, 'setSessionPermissions').mockImplementation(async () => undefined as never);
-    const metadataSpy = spyOn(piClient, 'updateSessionMetadata').mockImplementation(async (_id: string, patch: unknown) => patch as never);
+    const getSessionSpy = spyOn(piClient, 'getSession').mockImplementation(async () => sessionWithLink);
+    const permissionsSpy = spyOn(piClient, 'setSessionPermissions').mockImplementation(async () => {});
+    const metadataSpy = spyOn(piClient, 'updateSessionMetadata').mockImplementation(async (_id: string, patch: Metadata) => patch);
     restoreClients = () => {
       piClient.connection = originalConnection;
       getSessionSpy.mockRestore();

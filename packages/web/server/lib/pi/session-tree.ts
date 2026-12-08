@@ -64,6 +64,7 @@ function timestampOf(entry: SessionEntry): number | undefined {
 }
 
 export interface SessionTreeDependencies {
+  clearInheritedLeadMetadata?: ((sessionId: string, directory: string) => Promise<void>) | undefined;
   sessionManager: PiSessionManager;
   trust: ProjectTrustRuntime;
   agentDir: string;
@@ -224,6 +225,7 @@ export function createSessionTreeRuntime(dependencies: SessionTreeDependencies):
         });
       }
       invalidateSessionDiscoveryCache();
+      await dependencies.clearInheritedLeadMetadata?.(newSessionId, entry.directory);
       await dependencies.sessionManager.ensureAttached(newSessionId, entry.directory);
       const forkedEntry = dependencies.sessionManager.sessionEntry(newSessionId);
       if (resolvedTitle !== undefined) {

@@ -241,6 +241,7 @@ export interface UIStore {
   agentBackgroundCommandsToolEnabled: boolean;
   subsessionNewTaskPrompt: SubsessionNewTaskPrompt;
   subsessionWaitsEnabled: boolean;
+  subsessionLeadEnabled: boolean;
   permissionDefaultMode: PermissionMode;
   inputSpellcheckEnabled: boolean;
   largeTextPasteBehavior: LargeTextPasteBehavior;
@@ -422,6 +423,7 @@ export interface UIStore {
   setAgentBackgroundCommandsToolEnabled: (value: boolean) => void;
   setSubsessionNewTaskPrompt: (value: SubsessionNewTaskPrompt) => void;
   setSubsessionWaitsEnabled: (value: boolean) => void;
+  setSubsessionLeadEnabled: (value: boolean) => void;
   setPermissionDefaultMode: (value: PermissionMode) => void;
   setInputSpellcheckEnabled: (value: boolean) => void;
   setLargeTextPasteBehavior: (value: LargeTextPasteBehavior) => void;

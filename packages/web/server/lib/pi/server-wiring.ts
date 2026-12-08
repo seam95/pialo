@@ -228,16 +228,20 @@ export function createPiHost(options: PiHostOptions): PiHost {
   const hostInstanceId = randomUUID();
   const log = hostLogger(options.log);
   const metadataStore = options.sessionMetadataStore ?? null;
-  const operatorChildMetadata: OperatorChildMetadataPort | null = metadataStore === null ? null : {
-    mirrorOperatorChild: async (childSessionId, parentSessionId, directory) => {
-      await metadataStore.setSessionMetadata(childSessionId, { pialo: { kind: 'operator-child', parentID: parentSessionId } }, { directory });
-    },
-    clearOperatorChild: async (sessionId, directory) => {
-      const stored = await metadataStore.setSessionMetadata(sessionId, { pialo: { kind: null, parentID: null } }, { directory });
-      // SAFETY: the metadata store returns the JSON-backed metadata record it persisted.
-      return stored.metadata as Record<string, WireJson>;
-    },
-  };
+  const operatorChildMetadata: OperatorChildMetadataPort | null = metadataStore === null ? null : (() => {
+    const store = metadataStore;
+    const setMetadata = (sessionId: string, patch: Parameters<typeof store.setSessionMetadata>[1], directory: string) => store.setSessionMetadata(sessionId, patch, { directory });
+    const port: OperatorChildMetadataPort = {
+      mirrorOperatorChild: (childSessionId, parentSessionId, directory) => setMetadata(childSessionId, { pialo: { kind: 'operator-child', parentID: parentSessionId } }, directory).then(() => undefined),
+      clearOperatorChild: async (sessionId, directory) => {
+        const stored = await setMetadata(sessionId, { pialo: { kind: null, parentID: null } }, directory);
+        // SAFETY: the metadata store returns the JSON-backed metadata record it persisted.
+        return stored.metadata as Record<string, WireJson>;
+      },
+      clearLeadMetadata: (sessionId, directory) => setMetadata(sessionId, { pialo: { lead: null } }, directory).then(() => undefined),
+    };
+    return port;
+  })();
   const readSessionMetadata = metadataStore === null
     ? undefined
     : async (sessionId: string): Promise<Record<string, WireJson>> => {
@@ -663,6 +667,11 @@ export function createPiHost(options: PiHostOptions): PiHost {
   const hostRoutes: HostRoutes = createHostRoutes(hostRouteOptions);
 
   const sessionTree = createSessionTreeRuntime({
+    clearInheritedLeadMetadata: async (sessionId, directory) => {
+      await operatorChildMetadata?.clearLeadMetadata?.(sessionId, directory).catch((error: Error) => {
+        console.warn(`[pi] could not clear inherited Lead metadata for ${sessionId}`, error);
+      });
+    },
     sessionManager,
     trust,
     agentDir: getAgentDir(),
@@ -748,15 +757,12 @@ export function createPiHost(options: PiHostOptions): PiHost {
     }),
     deletionRoutes: createSessionDeletionRoutesFor({
       dataDir: options.dataDir, lifecycle, sessionManager,
-      detachSubsession: (input) => subsessions.detachSubsession(input),
-      notifyParentDeleted: (input) => subsessions.notifyParentDeleted(input),
+      detachSubsession: (input) => subsessions.detachSubsession(input), notifyParentDeleted: (input) => subsessions.notifyParentDeleted(input),
     }),
     todosRoutes: todos.routes,
     governanceRoutes: createGovernanceRoutes({
       trust, packages, catalog, tree: sessionTree, agentDir: getAgentDir(),
-      reloadDirectory: reloadRelatedDirectories,
-      refreshCatalog,
-      publishCatalogChanged,
+      reloadDirectory: reloadRelatedDirectories, refreshCatalog, publishCatalogChanged,
       publishMcpStatus: (directory) => publishMcpStatusFor(directory, mcpConfig.status(directory)),
     }),
     importRoutes,
@@ -792,10 +798,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
       }
       case 'session.getMessages': {
         const input = parseParams(schemas.sessionGetMessages, request.params);
-        const pageInput: Parameters<typeof sessionManager.getMessages>[0] = {
-          directory: input.directory,
-          sessionId: input.sessionId,
-        };
+        const pageInput: Parameters<typeof sessionManager.getMessages>[0] = { directory: input.directory, sessionId: input.sessionId };
         if (input.beforeEntryId !== undefined) pageInput.beforeEntryId = input.beforeEntryId;
         if (input.limit !== undefined) pageInput.limit = input.limit;
         if (input.maxBytes !== undefined) pageInput.maxBytes = input.maxBytes;
@@ -803,8 +806,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
       }
       case 'session.stateList': {
         const input = parseParams(schemas.sessionStateList, request.params);
-        const listInput: Parameters<typeof sessionManager.stateList>[0] = {};
-        if (input.directory !== undefined) listInput.directory = input.directory;
+        const listInput: Parameters<typeof sessionManager.stateList>[0] = input.directory === undefined ? {} : { directory: input.directory };
         return wireResult({ records: sessionManager.stateList(listInput), serverTime: Date.now() });
       }
       case 'session.prompt': {
@@ -829,9 +831,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
         const expected: Parameters<typeof sessionManager.removeQueued>[3] = {};
         if (input.queueRevision !== undefined) expected.queueRevision = input.queueRevision;
         if (input.expectedText !== undefined) expected.expectedText = input.expectedText;
-        return wireResult({
-          removed: await sessionManager.removeQueued(input.sessionId, input.kind, input.index, expected),
-        });
+        return wireResult({ removed: await sessionManager.removeQueued(input.sessionId, input.kind, input.index, expected) });
       }
       case 'session.abort': {
         const input = parseParams(schemas.sessionAbort, request.params);

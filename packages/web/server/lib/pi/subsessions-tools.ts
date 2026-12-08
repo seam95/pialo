@@ -43,6 +43,14 @@ export const SUBSESSIONS_TOOL_DETAILS: readonly WireToolDetail[] = [
     name: 'session_wait',
     description: 'Schedule a wait that wakes this session without a model in the loop: a timer or a read-only check script on an interval.',
   },
+  {
+    name: 'lead_brief',
+    description: "Read or atomically edit the Lead session's durable brief (free part, unique find/replace edits, work strands).",
+  },
+  {
+    name: 'lead_digest',
+    description: 'Publish the user-facing status digest (decisions needed, active work, news, suggestions). Requires a non-empty brief.',
+  },
   ...FAMILY_SESSION_TOOL_DETAILS,
 ];
 

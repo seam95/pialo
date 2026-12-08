@@ -154,6 +154,9 @@
     "subsessionWaitsEnabled": {
       "scope": "instance"
     },
+    "subsessionLeadEnabled": {
+      "scope": "instance"
+    },
     "agentTodosToolEnabled": {
       "scope": "instance"
     },

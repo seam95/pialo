@@ -14,6 +14,7 @@ type LineageManager = Pick<SessionManager, 'getEntries' | 'appendCustomEntry'>;
 export interface OperatorChildMetadataPort {
   mirrorOperatorChild: (childSessionId: string, parentSessionId: string, directory: string) => Promise<void>;
   clearOperatorChild: (sessionId: string, directory: string) => Promise<Record<string, WireJson>>;
+  clearLeadMetadata?: ((sessionId: string, directory: string) => Promise<void>) | undefined;
 }
 
 export type OperatorChildMetadataPortOption = OperatorChildMetadataPort | null | undefined;

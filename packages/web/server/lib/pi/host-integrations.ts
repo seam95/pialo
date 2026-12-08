@@ -36,6 +36,7 @@ export interface PiHostIntegrationDependencies {
   isTodosToolEnabled?: () => Promise<boolean>;
   getSubsessionNewTaskPrompt?: () => Promise<SubsessionNewTaskPrompt>;
   isSubsessionWaitsEnabled?: () => Promise<boolean>;
+  isSubsessionLeadEnabled?: () => Promise<boolean>;
   scheduledTaskService: Pick<
     ReturnType<typeof createScheduledTaskService>,
     'resolveProjectID' | 'list' | 'upsert' | 'remove' | 'run'

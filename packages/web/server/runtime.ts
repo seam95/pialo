@@ -46,7 +46,7 @@ import { createDictationRuntime } from './lib/dictation/runtime.js';
 import { createFsSearchRuntime as createFsSearchRuntimeFactory } from './lib/fs/search.js';
 import { createProjectDirectoryRuntime } from './lib/projects/project-directory-runtime.js';
 import { createSettingsNormalizationRuntime } from './lib/settings/settings-normalization-runtime.js';
-import { createSettingsHelpers } from './lib/settings/settings-helpers.js'; import { readSubsessionNewTaskPrompt, readSubsessionWaitsEnabled } from './lib/settings/subsession-settings.js';
+import { createSettingsHelpers } from './lib/settings/settings-helpers.js'; import { readSubsessionLeadEnabled, readSubsessionNewTaskPrompt, readSubsessionWaitsEnabled } from './lib/settings/subsession-settings.js';
 import { createThemeRuntime } from './lib/appearance/theme-runtime.js';
 import { createFeatureRoutesRuntime } from './lib/server-frame/feature-routes-runtime.js'; import { createUsageStatsRuntime } from './lib/usage-stats/host-runtime.js';
 import { parseServeCliOptions } from './lib/server-frame/cli-options.js';
@@ -829,7 +829,7 @@ const createHost = createPiHostFactory({
     await sessionMetadataStore.remove(sessionId);
   },
   sessionMetadataStore, sessionArchive, scheduledTaskService, sessionSearchIndex: sessionSearchRuntime.index,
-  isTodosToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentTodosToolEnabled !== false, isScheduleToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentScheduleToolEnabled !== false, isBackgroundCommandsToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentBackgroundCommandsToolEnabled !== false, getSubsessionNewTaskPrompt: () => readSubsessionNewTaskPrompt(readSettingsFromDiskMigrated), isSubsessionWaitsEnabled: async () => await readSubsessionWaitsEnabled(readSettingsFromDiskMigrated),
+  isTodosToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentTodosToolEnabled !== false, isScheduleToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentScheduleToolEnabled !== false, isBackgroundCommandsToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentBackgroundCommandsToolEnabled !== false, getSubsessionNewTaskPrompt: () => readSubsessionNewTaskPrompt(readSettingsFromDiskMigrated), isSubsessionWaitsEnabled: async () => await readSubsessionWaitsEnabled(readSettingsFromDiskMigrated), isSubsessionLeadEnabled: async () => await readSubsessionLeadEnabled(readSettingsFromDiskMigrated),
 });
 
 const restartPiHost = async () => {

@@ -181,6 +181,10 @@ export const WS_METHODS = {
   subsessionListQueuedNotes: "subsession.listQueuedNotes",
   subsessionResumeWake: "subsession.resumeWake",
   subsessionTakeOver: "subsession.takeOver",
+  leadSetEnabled: "lead.setEnabled",
+  leadReadBrief: "lead.readBrief",
+  leadDismissSuggestion: "lead.dismissSuggestion",
+  leadHandOverSession: "lead.handOverSession",
   sessionListWaits: "session.listWaits",
   sessionStopWait: "session.stopWait",
   subagentList: "subagent.list",
@@ -546,6 +550,22 @@ export interface WsMethodMap {
   "subsession.takeOver": {
     params: { sessionId: string; directory: string };
     result: { detached: true; parentSessionId: string | null };
+  };
+  "lead.setEnabled": {
+    params: { sessionId: string; directory: string; enabled: boolean };
+    result: { active: boolean };
+  };
+  "lead.readBrief": {
+    params: { sessionId: string };
+    result: import("./piEcosystem.js").LeadBriefContent;
+  };
+  "lead.dismissSuggestion": {
+    params: { sessionId: string; suggestion: string };
+    result: { dismissed: true };
+  };
+  "lead.handOverSession": {
+    params: { sessionId: string; directory: string; leadSessionId: string };
+    result: { handedOver: true };
   };
   "subsession.listQueuedNotes": {
     params: { parentSessionId: string };

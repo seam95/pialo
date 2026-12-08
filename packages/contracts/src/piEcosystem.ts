@@ -684,6 +684,33 @@ export interface SubsessionQueuedNote {
   contextUsage?: SubsessionContextUsage;
 }
 
+export interface LeadBriefContent {
+  text: string;
+  chars: number;
+  strands: string[];
+}
+
+export interface LeadQuestion {
+  question: string;
+  options: string[];
+  recommended?: string;
+}
+
+export interface LeadDigest {
+  updatedAt: number;
+  needsYou: LeadQuestion[];
+  now: string[];
+  news: string[];
+  suggestions: string[];
+}
+
+export interface SessionLeadMetadata {
+  active: boolean;
+  at: number;
+  digest?: LeadDigest;
+  dismissedSuggestions?: string[];
+}
+
 export interface SubsessionQueuedNotesSnapshot {
   parentSessionId: string;
   notes: SubsessionQueuedNote[];

@@ -9,6 +9,7 @@ const subsessionWaitsEnabledSchema = z.boolean();
 export interface SubsessionSettings {
   subsessionNewTaskPrompt?: SubsessionNewTaskPrompt | undefined;
   subsessionWaitsEnabled?: boolean | undefined;
+  subsessionLeadEnabled?: boolean | undefined;
 }
 
 export const subsessionSettingsOf = (candidate: SettingsDocument): SubsessionSettings => {
@@ -17,6 +18,8 @@ export const subsessionSettingsOf = (candidate: SettingsDocument): SubsessionSet
   if (parsed.success) settings.subsessionNewTaskPrompt = parsed.data;
   const waitsEnabled = subsessionWaitsEnabledSchema.safeParse(candidate.subsessionWaitsEnabled);
   if (waitsEnabled.success) settings.subsessionWaitsEnabled = waitsEnabled.data;
+  const leadEnabled = subsessionWaitsEnabledSchema.safeParse(candidate.subsessionLeadEnabled);
+  if (leadEnabled.success) settings.subsessionLeadEnabled = leadEnabled.data;
   return settings;
 };
 
@@ -32,4 +35,11 @@ export const readSubsessionWaitsEnabled = async (
 ): Promise<boolean> => {
   const settings = await readSettings();
   return settings?.subsessionWaitsEnabled !== false;
+};
+
+export const readSubsessionLeadEnabled = async (
+  readSettings: () => Promise<SettingsDocument | null>,
+): Promise<boolean> => {
+  const settings = await readSettings();
+  return settings?.subsessionLeadEnabled !== false;
 };

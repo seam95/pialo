@@ -38,7 +38,7 @@ export const BUILTIN_PLUGINS: readonly BuiltinPluginDefinition[] = [
     origin: 'pialo',
     catalogId: 'subsessions',
     icon: 'chat-3',
-    tools: ['start_session', 'hand_off_to_session', 'dismiss_task', 'session_list', 'session_info', 'session_read', 'session_search', 'session_send', 'session_stop', 'session_archive', 'session_wait'],
+    tools: ['start_session', 'hand_off_to_session', 'dismiss_task', 'session_list', 'session_info', 'session_read', 'session_search', 'session_send', 'session_stop', 'session_archive', 'session_wait', 'lead_brief', 'lead_digest'],
     searchKeys: [
       'settings.plugins.subsessions.newTaskPrompt.title',
       'settings.plugins.subsessions.newTaskPrompt.ask',
@@ -46,6 +46,8 @@ export const BUILTIN_PLUGINS: readonly BuiltinPluginDefinition[] = [
       'settings.plugins.subsessions.newTaskPrompt.newSession',
       'settings.plugins.subsessions.waitsEnabled.title',
       'settings.plugins.subsessions.waitsEnabled.description',
+      'settings.plugins.subsessions.leadEnabled.title',
+      'settings.plugins.subsessions.leadEnabled.description',
     ],
   },
   { kind: 'codemode', id: 'codemode', origin: 'pi', icon: 'code-box', tools: ['codemode'] },

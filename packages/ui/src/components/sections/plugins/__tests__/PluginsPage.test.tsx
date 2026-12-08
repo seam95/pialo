@@ -241,7 +241,7 @@ describe('PluginsPage', () => {
   const builtinPlugin = (id: 'builtin:subagents' | 'builtin:subsessions', overrides: Partial<WireExtensionEntry> = {}) => extension({
     path: id,
     id,
-    tools: id === 'builtin:subagents' ? ['Agent', 'subagent_result'] : ['start_session'],
+    tools: id === 'builtin:subagents' ? ['Agent', 'subagent_result'] : ['start_session', 'hand_off_to_session', 'dismiss_task', 'session_list', 'session_info', 'session_read', 'session_search', 'session_send', 'session_stop', 'session_archive', 'session_wait', 'lead_brief', 'lead_digest'],
     commands: [],
     enabled: true,
     activationState: 'enabled',

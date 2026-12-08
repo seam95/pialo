@@ -912,6 +912,23 @@ export const METHOD_RESULT_SCHEMAS = {
     sessionId: z.string(),
     directory: z.string(),
   }),
+  [WS_METHODS.leadSetEnabled]: z.object({
+    sessionId: z.string(),
+    directory: z.string(),
+    enabled: z.boolean(),
+  }),
+  [WS_METHODS.leadReadBrief]: z.object({
+    sessionId: z.string(),
+  }),
+  [WS_METHODS.leadDismissSuggestion]: z.object({
+    sessionId: z.string(),
+    suggestion: z.string(),
+  }),
+  [WS_METHODS.leadHandOverSession]: z.object({
+    sessionId: z.string(),
+    directory: z.string(),
+    leadSessionId: z.string(),
+  }),
   [WS_METHODS.subsessionResumeWake]: z.object({
     resumed: z.literal(true),
     snapshot: subsessionQueuedNotesSnapshotSchema,
