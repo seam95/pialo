@@ -115,7 +115,14 @@ export interface LeadToolsDependencies {
   readDismissedSuggestions?: (() => Promise<string[]>) | undefined;
   writeDigest: (digest: LeadDigest, filteredSuggestions: string[]) => Promise<void>;
   writeDismissedSuggestions?: ((dismissed: string[]) => Promise<void>) | undefined;
+  handleBeforeCompact?: ((sessionId: string, preparation: { firstKeptEntryId: string }) => Promise<{ cancel?: true; compaction?: SleepCompactionResult }>) | undefined;
   log?: { warn: (message: string, error?: Error) => void };
+}
+
+export interface SleepCompactionResult {
+  summary: string;
+  firstKeptEntryId: string;
+  tokensBefore: number;
 }
 
 export interface LeadToolEvent extends ToolGateEvent {
@@ -151,10 +158,9 @@ export const registerLeadTools = (pi: ToolLoadoutApi & {
   on: {
     (event: 'before_agent_start', handler: (event: LeadToolEvent, ctx: LeadToolContext) => Promise<LeadGateResult | void>): void;
     (event: 'context', handler: (event: LeadContextEvent) => Promise<LeadContextResult | void>): void;
+    (event: 'session_before_compact', handler: (event: { preparation: { firstKeptEntryId: string } }) => Promise<{ cancel?: true; compaction?: SleepCompactionResult } | void>): void;
   };
 }, dependencies: LeadToolsDependencies): void => {
-  let entryInjectedText: string | null = null;
-
   pi.registerTool({
     name: LEAD_BRIEF_TOOL,
     label: 'Lead brief',
@@ -247,17 +253,31 @@ export const registerLeadTools = (pi: ToolLoadoutApi & {
   });
 
   pi.on('context', async (event: LeadContextEvent): Promise<LeadContextResult | void> => {
+    if (!(await dependencies.isEnabled()) || !(await dependencies.isActiveLead())) return undefined;
     const tail = event.messages[event.messages.length - 1];
     if (tail?.role === 'toolResult') return undefined;
+    if (event.messages.some((message) => JSON.stringify(message).includes('pialo-lead-brief'))) {
+      return undefined;
+    }
     let entry = await dependencies.briefStore.readEntry(dependencies.sessionId);
     if (entry === null) {
       await dependencies.briefStore.syncEntrySnapshot(dependencies.sessionId);
       entry = await dependencies.briefStore.readEntry(dependencies.sessionId);
     }
-    if (entry === null || entry.trim().length === 0 || entry === entryInjectedText) return undefined;
-    entryInjectedText = entry;
-    return {
-      messages: [{ role: 'user', text: leadBriefEntry(entry) }, ...event.messages],
-    };
+    if (entry === null || entry.trim().length === 0) return undefined;
+    const injected = { role: 'custom', customType: 'pialo-lead-brief', content: leadBriefEntry(entry) };
+    return { messages: [injected, ...event.messages] };
+  });
+
+  pi.on('session_before_compact', async (event): Promise<{ cancel?: true; compaction?: SleepCompactionResult } | void> => {
+    if (!(await dependencies.isEnabled()) || !(await dependencies.isActiveLead())) return undefined;
+    const handler = dependencies.handleBeforeCompact;
+    if (handler === undefined) return undefined;
+    try {
+      return await handler(dependencies.sessionId, { firstKeptEntryId: event.preparation.firstKeptEntryId });
+    } catch (error) {
+      dependencies.log?.warn('Lead sleep compaction failed', error instanceof Error ? error : new Error(String(error)));
+      return { cancel: true };
+    }
   });
 };

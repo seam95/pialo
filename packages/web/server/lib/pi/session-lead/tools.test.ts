@@ -167,15 +167,15 @@ describe('lead tools', () => {
     expect(secondGate?.systemPrompt).toBe(firstGate?.systemPrompt);
 
     const firstContext = await h.runContext([{ role: 'user', text: 'go' }]);
-    const injected = firstContext?.messages?.filter((message) => message.text?.includes('Ship the parser.')) ?? [];
+    const injected = firstContext?.messages?.filter((message) => JSON.stringify(message).includes('Ship the parser.')) ?? [];
     expect(injected.length).toBe(1);
 
     const toolLoopContinuation = await h.runContext([{ role: 'toolResult', text: 'ok' }]);
-    const continuationInjection = toolLoopContinuation?.messages?.filter((message) => message.text?.includes('Ship the parser.')) ?? [];
-    expect(continuationInjection.length).toBe(0);
+    expect(toolLoopContinuation).toBeUndefined();
 
     const secondTurn = await h.runContext([{ role: 'user', text: 'continue' }]);
-    const reInjected = secondTurn?.messages?.filter((message) => message.text?.includes('Ship the parser.')) ?? [];
-    expect(reInjected.length).toBe(0);
-  });
+    const reInjected = secondTurn?.messages?.filter((message) => JSON.stringify(message).includes('Ship the parser.')) ?? [];
+    expect(reInjected.length).toBe(1);
+    expect(JSON.stringify(secondTurn?.messages?.[0])).toContain('pialo-lead-brief');
+    });
 });

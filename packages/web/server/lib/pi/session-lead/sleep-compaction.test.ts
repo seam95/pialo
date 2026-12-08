@@ -58,7 +58,7 @@ const harness = (_options: { now?: () => number } = {}) => {
   const compactions: string[] = [];
   const cancelled: string[] = [];
   const entrySyncs: string[] = [];
-  const hookOutcomes: Array<{ cancel?: true; compaction?: unknown }> = [];
+  const hookOutcomes: Array<{ cancel?: true; compaction?: { summary: string; firstKeptEntryId: string; tokensBefore: number } }> = [];
   const runtime = createSleepCompaction({
     dataDir,
     briefStore,
@@ -69,7 +69,7 @@ const harness = (_options: { now?: () => number } = {}) => {
     clearQuiet: () => {},
     compact: async (sessionId) => {
       compactions.push(sessionId);
-      hookOutcomes.push(await runtime.handleBeforeCompact(sessionId));
+      hookOutcomes.push(await runtime.handleBeforeCompact(sessionId, { firstKeptEntryId: 'entry-1' }));
     },
     onCompactCancelled: (sessionId) => { cancelled.push(sessionId); },
     syncEntrySnapshot: async (sessionId) => { entrySyncs.push(sessionId); },
@@ -131,9 +131,9 @@ describe('lead sleep compaction', () => {
     // The compact call ran with a live token and the before_compact hook issued the zero-LLM result.
     expect(h.hookOutcomes).toHaveLength(1);
     // SAFETY: hookOutcomes holds exactly one BeforeCompactOutcome from the harness compact stub.
-    const outcome = h.hookOutcomes[0] as { cancel?: true; compaction?: { summaryText: string } };
+    const outcome = h.hookOutcomes[0] as { cancel?: true; compaction?: { summary: string; firstKeptEntryId: string; tokensBefore: number } };
     expect(outcome.cancel).toBeUndefined();
-    expect(outcome.compaction?.summaryText).toContain('Ship the parser.');
+    expect(outcome.compaction?.summary).toContain('Ship the parser.');
     expect(h.entrySyncs).toEqual(['lead-1']);
   });
 
@@ -143,7 +143,7 @@ describe('lead sleep compaction', () => {
     await h.advance(CLAUDE_CACHE_TTL_MS + AFTER_CACHE_BUFFER_MS + 1);
     expect(h.compactions).toEqual([]);
 
-    const missing = await h.runtime.handleBeforeCompact('lead-2');
+    const missing = await h.runtime.handleBeforeCompact('lead-2', { firstKeptEntryId: 'entry-1' });
     expect(missing).toEqual({});
 
     // A brief that disappears while a token is live reads as a failure: cancel, never paid fallback.
@@ -151,7 +151,7 @@ describe('lead sleep compaction', () => {
     const token = h.runtime.issueSleepToken('lead-3');
     expect(token).not.toBeNull();
     h.dropBrief('lead-3');
-    const corrupt = await h.runtime.handleBeforeCompact('lead-3');
+    const corrupt = await h.runtime.handleBeforeCompact('lead-3', { firstKeptEntryId: 'entry-1' });
     expect(corrupt).toEqual({ cancel: true });
     expect(h.cancelled).toEqual(['lead-3']);
     expect(h.compactions).toEqual([]);
@@ -162,7 +162,7 @@ describe('lead sleep compaction', () => {
     await h.briefStore.applyUpdate('lead-1', { brief: '# Goal\nWarm keeper.' });
 
     // Manual /compact without a token: fall through.
-    const manual = await h.runtime.handleBeforeCompact('lead-1');
+    const manual = await h.runtime.handleBeforeCompact('lead-1', { firstKeptEntryId: 'entry-1' });
     expect(manual).toEqual({});
 
     // cacheWarming keeps the session warm: no timer is armed.

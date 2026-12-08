@@ -481,6 +481,9 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
     }).catch((error: Error) => {
       console.warn(`[pi] subsession dispatch settlement failed for ${sessionId}`, error);
     });
+    if (lineage.ownership === 'managed' && entry.webUi.pending() === null && !entry.toolResponses.hasPending()) {
+      caps.noteManagedEnd(familyRootOf(sessionId), sessionId);
+    }
   };
 
   const onSessionDisposed = async (sessionId: string, disposedEntry?: SubsessionsSessionEntry): Promise<void> => {
@@ -690,17 +693,19 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
   };
 
   const startSessionFrom = async (sessionId: string, input: Parameters<ReturnType<typeof createManagedStartGate>>[1]): Promise<SessionSummary> => {
+    const leadDispatch = input.startedBy === 'user_asked' && input.ownWork === undefined && (dependencies.isLeadSession?.(sessionId) ?? false);
+    const effective: Parameters<ReturnType<typeof createManagedStartGate>>[1] = leadDispatch ? { ...input, ownWork: true } : input;
     const summary = await createManagedStartGate({
       getSessionEntry: dependencies.getSessionEntry,
       familyRootOf,
       caps,
       createSubsession: dependencies.createSubsession,
-    })(sessionId, input);
+    })(sessionId, effective);
     trackCreatedChild({
-      parentSessionId: input.parentSessionId,
+      parentSessionId: effective.parentSessionId,
       childSessionId: summary.sessionId,
-      ownership: input.ownWork === true ? 'managed' : 'collaborative',
-      wakeWhenDone: input.wakeWhenDone !== false,
+      ownership: effective.ownWork === true ? 'managed' : 'collaborative',
+      wakeWhenDone: effective.wakeWhenDone !== false,
     });
     return summary;
   };
@@ -831,9 +836,8 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
       stopSession: (target, options) => sessionOps.stopSession(sessionId, target, options),
       archiveSession: (target) => sessionOps.archiveSession(sessionId, target),
     });
-    if (dependencies.isSubsession(sessionId)) return;
     registerSubsessionTools(pi, sessionId, directory, {
-      disabled: () => dependencies.isSubsession(sessionId) || !trust.isSubsessionsEnabled(),
+      disabled: () => !trust.isSubsessionsEnabled(),
       resolveConfig: (input) => resolveConfig(sessionId, directory, input),
       startSession: (input) => startSessionFrom(sessionId, input),
       handOffSession,
@@ -937,6 +941,7 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
     listProposals: (parentSessionId) => proposals.list(parentSessionId),
     listQueuedNotes,
     resumeWake: async (parentSessionId) => {
+      caps.resumeWake(familyRootOf(parentSessionId));
       await dispatch.resumeWake(parentSessionId);
       return listQueuedNotes(parentSessionId);
     },

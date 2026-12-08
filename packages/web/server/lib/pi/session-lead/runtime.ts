@@ -1,5 +1,6 @@
 import { PiHostError } from '../errors.js';
 import type { LeadBriefContent, LeadDigest, SessionLeadMetadata, SessionSummary } from '@pialo/contracts';
+import type { SleepCompactionResult } from './sleep-compaction.js';
 
 import { createLeadBriefStore, type LeadBriefStore } from './brief-store.js';
 import type { LeadCarrierRecord, MetadataStore } from './metadata-store.js';
@@ -62,8 +63,9 @@ export interface SessionLeadRuntime {
   writeDigest: (input: { sessionId: string; digest: LeadDigest; filteredSuggestions: string[] }) => Promise<void>;
   writeDismissedSuggestions: (input: { sessionId: string; dismissed: string[] }) => Promise<void>;
   isActiveLead: (sessionId: string) => Promise<boolean>;
-  handleBeforeCompact: (sessionId: string) => Promise<{ cancel?: true; compaction?: { summaryText: string; strands: string[] } }>;
+  handleBeforeCompact: (sessionId: string, preparation: { firstKeptEntryId: string }) => Promise<{ cancel?: true; compaction?: SleepCompactionResult }>;
   armSleepTimer: (sessionId: string) => void;
+  cancelSleepTimer: (sessionId: string) => void;
   onTurnStarted: (sessionId: string) => void;
   resumeSleepTimers: (sessionIds: string[]) => void;
   isQuietCompaction: (sessionId: string) => boolean;
@@ -167,7 +169,8 @@ export function createSessionLeadRuntime(dependencies: SessionLeadRuntimeDepende
       const metadata = await writeLeadPatch(sessionId, enabled ? enableLeadPatch(Date.now()) : disableLeadPatch());
       dependencies.publishMetadataChanged(sessionId, directory, metadata);
       if (enabled) sleep.armSleepTimer(sessionId);
-      else sleep.stop();
+      else sleep.cancelSleepTimer(sessionId);
+      leadCache.set(sessionId, { active: enabled });
       return { active: enabled };
     },
     handOverSession,
@@ -196,8 +199,9 @@ export function createSessionLeadRuntime(dependencies: SessionLeadRuntimeDepende
       dependencies.publishMetadataChanged(sessionId, dependencies.directoryOf(sessionId), metadata);
     },
     isActiveLead,
-    handleBeforeCompact: (sessionId) => sleep.handleBeforeCompact(sessionId),
+    handleBeforeCompact: (sessionId, preparation) => sleep.handleBeforeCompact(sessionId, preparation),
     armSleepTimer: (sessionId) => sleep.armSleepTimer(sessionId),
+    cancelSleepTimer: (sessionId) => sleep.cancelSleepTimer(sessionId),
     onTurnStarted: (sessionId) => sleep.onTurnStarted(sessionId),
     resumeSleepTimers: (sessionIds) => sleep.resumeSleepTimers(sessionIds),
     isQuietCompaction: (sessionId) => dependencies.quiet.isQuiet(sessionId),

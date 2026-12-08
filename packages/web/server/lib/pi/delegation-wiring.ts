@@ -180,6 +180,10 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
     createSession: dependencies.createSession,
     findSession: dependencies.findSession,
     appendLineage,
+    parentLineageOf: (parentSessionId) => {
+      const entry = dependencies.sessionEntry(parentSessionId);
+      return entry ? lineageOfManager(entry.session.sessionManager) : null;
+    },
     isSubsession: (parentSessionId) => {
       const entry = dependencies.sessionEntry(parentSessionId);
       return entry ? lineageOfManager(entry.session.sessionManager) !== null : false;
@@ -409,6 +413,7 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
         readDismissedSuggestions: () => lead.readDismissedSuggestions(sessionId),
         writeDigest: (digest, filteredSuggestions) => lead.writeDigest({ sessionId, digest, filteredSuggestions }),
         writeDismissedSuggestions: (dismissed) => lead.writeDismissedSuggestions({ sessionId, dismissed }),
+        handleBeforeCompact: (target, preparation) => lead.handleBeforeCompact(target, preparation),
       });
     },
     setting,

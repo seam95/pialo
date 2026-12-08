@@ -21,35 +21,20 @@ export interface SubsessionCaps {
   canStartManaged: (familyRootId: string) => SubsessionCapsCheck;
   noteManagedStart: (familyRootId: string, childSessionId: string) => void;
   noteManagedEnd: (familyRootId: string, childSessionId: string) => void;
+  resumeWake: (familyRootId: string) => void;
   forgetRoot: (familyRootId: string) => void;
-}
-
-const WINDOW_MS = 10 * 60_000;
-
-interface SpawnWindow {
-  count: number;
-  windowStartedAt: number;
 }
 
 export function createSubsessionCaps(dependencies: {
   isLeadSession: (sessionId: string) => boolean;
   now?: (() => number) | undefined;
 }): SubsessionCaps {
-  const now = dependencies.now ?? (() => Date.now());
-  const autoStarts = new Map<string, { count: number; windowStartedAt: number }>();
+  const autoStarts = new Map<string, number>();
   const runningManaged = new Map<string, Set<string>>();
 
   const capOf = (familyRootId: string): number => (
     dependencies.isLeadSession(familyRootId) ? LEAD_AUTO_START_CAP : NORMAL_AUTO_START_CAP
   );
-
-  const autoStartOf = (familyRootId: string): SpawnWindow => {
-    const existing = autoStarts.get(familyRootId);
-    if (existing && now() - existing.windowStartedAt < WINDOW_MS) return existing;
-    const fresh = { count: 0, windowStartedAt: now() };
-    autoStarts.set(familyRootId, fresh);
-    return fresh;
-  };
 
   const runningOf = (familyRootId: string): Set<string> => {
     const existing = runningManaged.get(familyRootId);
@@ -61,15 +46,14 @@ export function createSubsessionCaps(dependencies: {
 
   return {
     canAutoStart: (familyRootId) => {
-      const window = autoStartOf(familyRootId);
-      if (window.count >= capOf(familyRootId)) return { ok: false, reason: 'start_cap' };
+      if ((autoStarts.get(familyRootId) ?? 0) >= capOf(familyRootId)) return { ok: false, reason: 'start_cap' };
       return { ok: true };
     },
     noteAutoStart: (familyRootId) => {
-      autoStartOf(familyRootId).count += 1;
+      autoStarts.set(familyRootId, (autoStarts.get(familyRootId) ?? 0) + 1);
     },
     noteUserMessage: (familyRootId) => {
-      autoStarts.set(familyRootId, { count: 0, windowStartedAt: now() });
+      autoStarts.set(familyRootId, 0);
     },
     canStartManaged: (familyRootId) => {
       if (runningOf(familyRootId).size >= FAMILY_MAX_CONCURRENT_MANAGED) return { ok: false, reason: 'concurrency_cap' };
@@ -80,6 +64,9 @@ export function createSubsessionCaps(dependencies: {
     },
     noteManagedEnd: (familyRootId, childSessionId) => {
       runningOf(familyRootId).delete(childSessionId);
+    },
+    resumeWake: (familyRootId) => {
+      autoStarts.set(familyRootId, 0);
     },
     forgetRoot: (familyRootId) => {
       autoStarts.delete(familyRootId);

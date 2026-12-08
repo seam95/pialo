@@ -23,14 +23,23 @@ export function createManagedStartGate(dependencies: ManagedStartGateDependencie
     const root = dependencies.familyRootOf(sessionId);
     const refuse = (message: string): Promise<SessionSummary> => Promise.reject(new PiHostError('INVALID_PARAMS', message));
     if (input.ownWork === true) {
-      if (depthOfParentLineage(callerLineage) > MAX_SUBSESSION_DEPTH) {
+      const callerManaged = callerLineage?.ownership === 'managed';
+      if (callerManaged && depthOfParentLineage(callerLineage) >= MAX_SUBSESSION_DEPTH) {
         return refuse(`Managed subsessions nest at most ${MAX_SUBSESSION_DEPTH} levels deep.`);
       }
-      if (callerLineage?.ownership !== 'managed') {
-        return refuse('own_work is only available inside a managed subsession.');
+      if (callerLineage !== null && !callerManaged) {
+        return refuse('own_work is only available from a top-level session or inside a managed subsession.');
       }
       if (dependencies.caps.canStartManaged(root).ok !== true) {
         return refuse('This family already runs the maximum number of concurrent managed subsessions (6).');
+      }
+    }
+    if (callerLineage?.ownership === 'managed') {
+      if (input.ownWork !== true) {
+        return refuse('Inside a managed subsession, nested work is always managed: pass own_work: true.');
+      }
+      if (input.startedBy === 'offer' || input.startedBy === 'own_initiative') {
+        return refuse('A managed subsession cannot offer new sessions or start its own initiatives.');
       }
     }
     if (input.context === 'fork') {

@@ -74,7 +74,7 @@ const startSessionParameters = {
     context: { type: 'string', enum: ['fresh', 'fork'], description: 'Inherits this conversation when set to fork.' },
     name: { type: 'string', description: 'Optional short lowercase name ([a-z0-9-], <=24 chars), e.g. "cli-cleanup".' },
     use_worktree: { type: 'boolean', description: 'Runs the session in its own git worktree.' },
-    own_work: { type: 'boolean', description: 'Runs it as a managed subsession you supervise directly (never asks the user questions); nested work only, not from a top-level session.' },
+    own_work: { type: 'boolean', description: 'Runs it as a managed subsession you supervise directly (never asks the user questions). Top-level sessions and managed subsessions can use it; a collaborative subsession cannot.' },
     wake_when_done: { type: 'boolean', description: 'Wakes this session once after the first task settles. Defaults to true.' },
     model: { type: 'string', description: 'Written as provider/modelId. Defaults to this session model.' },
     thinking: { type: 'string', enum: ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'], description: 'Defaults to this session level.' },
@@ -335,7 +335,7 @@ export function validateStartSessionArgs(raw: RawStartSessionArgs): StartSession
   if (context !== undefined) value.context = context;
   if (isString(raw.name) && raw.name.trim().length > 0) value.name = raw.name.trim();
   if (raw.use_worktree !== undefined) value.useWorktree = raw.use_worktree;
-  if (raw.own_work === true) value.ownWork = true;
+  if (raw.own_work !== undefined) value.ownWork = raw.own_work;
   if (raw.wake_when_done !== undefined) value.wakeWhenDone = raw.wake_when_done;
   if (context !== 'fork') {
     const background = textOf(raw.background);

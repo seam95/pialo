@@ -16,9 +16,19 @@ export interface SleepToken {
   issuedAt: number;
 }
 
+export interface SleepCompactionResult {
+  summary: string;
+  firstKeptEntryId: string;
+  tokensBefore: number;
+}
+
+export interface SleepCompactionPreparation {
+  firstKeptEntryId: string;
+}
+
 export interface BeforeCompactOutcome {
   cancel?: true;
-  compaction?: { summaryText: string; strands: string[] };
+  compaction?: SleepCompactionResult;
 }
 
 export interface SleepCompactionDependencies {
@@ -44,9 +54,10 @@ export interface SleepCompactionDependencies {
 
 export interface SleepCompactionRuntime {
   armSleepTimer: (sessionId: string) => void;
+  cancelSleepTimer: (sessionId: string) => void;
   onTurnStarted: (sessionId: string) => void;
   issueSleepToken: (sessionId: string) => SleepToken | null;
-  handleBeforeCompact: (sessionId: string) => Promise<BeforeCompactOutcome>;
+  handleBeforeCompact: (sessionId: string, preparation: SleepCompactionPreparation) => Promise<BeforeCompactOutcome>;
   setCacheWarmingProbe: (probe: (sessionId: string) => Promise<boolean>) => void;
   resumeSleepTimers: (sessionIds: string[]) => void;
   stop: () => void;
@@ -90,6 +101,8 @@ export function createSleepCompaction(dependencies: SleepCompactionDependencies)
       void (async () => {
         if (cancelled) return;
         if (!(await dueForSleep(sessionId))) return;
+        const endedAt = dependencies.lastTurnEndedAtOf(sessionId);
+        if (endedAt === null || dependencies.now() - endedAt < delay - AFTER_CACHE_BUFFER_MS) return;
         const brief = await dependencies.briefStore.read(sessionId);
         if (brief === null) return;
         tokens.set(sessionId, { sessionId, issuedAt: dependencies.now() });
@@ -108,6 +121,7 @@ export function createSleepCompaction(dependencies: SleepCompactionDependencies)
 
   return {
     armSleepTimer: armSleepTimerFn,
+    cancelSleepTimer: cancelTimer,
     onTurnStarted: (sessionId) => {
       cancelTimer(sessionId);
       tokens.delete(sessionId);
@@ -119,7 +133,7 @@ export function createSleepCompaction(dependencies: SleepCompactionDependencies)
       dependencies.markQuiet(sessionId);
       return token;
     },
-    handleBeforeCompact: async (sessionId) => {
+    handleBeforeCompact: async (sessionId, preparation) => {
       const token = tokens.get(sessionId);
       if (!tokenAlive(token, dependencies.now())) return {};
       const brief = await dependencies.briefStore.read(sessionId);
@@ -129,13 +143,13 @@ export function createSleepCompaction(dependencies: SleepCompactionDependencies)
         dependencies.onCompactCancelled(sessionId);
         return { cancel: true };
       }
-      const parsed = briefStrandsOf(brief.text);
+      const tokensBefore = await dependencies.contextTokensOf(sessionId) ?? 0;
       tokens.delete(sessionId);
-      dependencies.clearQuiet(sessionId);
       return {
         compaction: {
-          summaryText: brief.text.slice(0, 8_000),
-          strands: parsed,
+          summary: brief.text.slice(0, 8_000),
+          firstKeptEntryId: preparation.firstKeptEntryId,
+          tokensBefore,
         },
       };
     },
@@ -151,14 +165,4 @@ export function createSleepCompaction(dependencies: SleepCompactionDependencies)
   };
 }
 
-const briefStrandsOf = (text: string): string[] => {
-  const marker = '<!-- pialo:strands -->';
-  const index = text.indexOf(marker);
-  if (index < 0) return [];
-  const strands: string[] = [];
-  for (const line of text.slice(index + marker.length).split('\n')) {
-    const match = /^### (\S+)\s*$/.exec(line);
-    if (match !== null && /^[a-z0-9][a-z0-9-]{0,63}$/.test(match[1] ?? '')) strands.push(match[1] ?? '');
-  }
-  return strands;
-};
+
