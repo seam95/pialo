@@ -113,6 +113,49 @@ describe("<viz-stack-trace>", () => {
     expect(element.shadowRoot?.activeElement?.getAttribute("data-frame-index")).toBe("0");
   });
 
+  test("the copy fallback focuses the scratch area and survives a throwing execCommand", async () => {
+    const element = create();
+    document.body.append(element);
+    element.error = error;
+    element.frames = frames;
+    await nextTask();
+    const own = Object.prototype.hasOwnProperty.call(document, "execCommand");
+    const original = document.execCommand;
+    let focused = false;
+    document.execCommand = () => {
+      focused = document.activeElement?.tagName === "TEXTAREA";
+      throw new Error("blocked");
+    };
+    try {
+      const copy = element.shadowRoot?.querySelector<HTMLButtonElement>("[data-viz-copy]");
+      copy?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await nextTask();
+      expect(focused).toBe(true);
+      expect(copy?.textContent).toBe("Copy failed");
+    } finally {
+      if (own) document.execCommand = original;
+      else Reflect.deleteProperty(document, "execCommand");
+    }
+  });
+
+  test("replacing the frames clears the selection and the expanded groups", async () => {
+    const element = create();
+    document.body.append(element);
+    element.error = error;
+    element.frames = frames;
+    await nextTask();
+    element.shadowRoot?.querySelector<HTMLButtonElement>("[data-viz-vendor-group]")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    element.shadowRoot?.querySelector<HTMLButtonElement>('[data-frame-index="0"]')?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await nextTask();
+    expect(element.getAttribute("data-viz-selected")).toBe("0");
+
+    element.frames = [frames[3] ?? frames[0]!];
+    await nextTask();
+    expect(element.getAttribute("data-viz-selected")).toBeNull();
+    expect(element.shadowRoot?.querySelector('[aria-pressed="true"]')).toBeNull();
+    expect(element.shadowRoot?.querySelector('[aria-expanded="true"]')).toBeNull();
+  });
+
   test("copy falls back without throwing", async () => {
     const element = create();
     document.body.append(element);

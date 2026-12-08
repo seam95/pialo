@@ -79,10 +79,6 @@ const isStringValue = (value: Primitive): value is string => (
   Object.prototype.toString.call(value) === "[object String]"
 );
 
-const isNumberValue = (value: Primitive): value is number => (
-  Object.prototype.toString.call(value) === "[object Number]" && Number.isFinite(value)
-);
-
 const isRecord = (value: Primitive | StackError | StackFrame | StackCause | StackFrame["context"] | StackContextLine): boolean => (
   Object.prototype.toString.call(value) === "[object Object]"
 );
@@ -221,6 +217,10 @@ export class StackTraceElement extends HTMLElement {
 
   set frames(value: StackFrame[] | null) {
     this.#frames = Array.isArray(value) ? [...value] : [];
+    this.#selected = null;
+    this.#expanded.clear();
+    this.#focusTarget = null;
+    this.removeAttribute("data-viz-selected");
     if (Array.isArray(value)) this.#inputErrors.delete("frames");
     else this.#inputErrors.set("frames", "frames: expected an array");
     this.#schedule();
@@ -332,9 +332,16 @@ export class StackTraceElement extends HTMLElement {
         area.style.position = "fixed";
         area.style.opacity = "0";
         document.body.append(area);
-        area.select();
-        const ok = document.execCommand?.("copy") === true;
-        area.remove();
+        let ok = false;
+        try {
+          area.focus();
+          area.select();
+          ok = document.execCommand?.("copy") === true;
+        } catch {
+          ok = false;
+        } finally {
+          area.remove();
+        }
         finish(ok);
       };
       const clipboard = navigator.clipboard;

@@ -68,6 +68,11 @@ describe("layoutCalendar", () => {
     expect(day.days[0]?.timed.some((event) => event.event.id === "c")).toBe(false);
   });
 
+  test("an all-day event that ends on its start day stays on that day", () => {
+    const layout = layoutCalendar([{ id: "d", title: "Launch", start: "2026-03-10", end: "2026-03-10", allDay: true }], "2026-03-10", "day");
+    expect(layout.allDay.map((event) => event.id)).toEqual(["d"]);
+  });
+
   test("an invalid date or an end before the start is refused", () => {
     expect(layoutCalendar(events, "not-a-date", "day").ok).toBe(false);
     const invalid = layoutCalendar([{ id: "x", title: "x", start: "2026-03-10T10:00:00", end: "2026-03-10T09:00:00" }], "2026-03-10", "day");
@@ -96,6 +101,18 @@ describe("<viz-calendar>", () => {
     element.view = "month";
     await nextTask();
     expect(element.shadowRoot?.querySelectorAll("[data-viz-day]").length).toBe(42);
+  });
+
+  test("a month chip marks the selected event as pressed", async () => {
+    const element = create();
+    document.body.append(element);
+    element.date = "2026-03-10";
+    element.events = events;
+    element.view = "month";
+    await nextTask();
+    element.shadowRoot?.querySelector<HTMLButtonElement>('[data-viz-month] [data-event-id="a"]')?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await nextTask();
+    expect(element.shadowRoot?.querySelector('[data-viz-month] [data-event-id="a"]')?.getAttribute("aria-pressed")).toBe("true");
   });
 
   test("arrow keys move the focused date and dispatch viz-state-change", async () => {

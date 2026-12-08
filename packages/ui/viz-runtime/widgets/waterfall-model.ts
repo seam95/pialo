@@ -80,6 +80,8 @@ export const formatWaterfallMs = (value: number): string => {
   return `${value.toFixed(1)} ms`;
 };
 
+const PHASE_SUM_TOLERANCE_MS = 1e-9;
+
 const segmentsOf = (span: WaterfallSpan, errors: string[]): WaterfallPhaseSegment[] => {
   const phases = span.phases;
   if (phases === undefined) return [];
@@ -102,7 +104,7 @@ const segmentsOf = (span: WaterfallSpan, errors: string[]): WaterfallPhaseSegmen
     offset += duration;
     total += duration;
   }
-  if (total > span.durationMs) {
+  if (total > span.durationMs + PHASE_SUM_TOLERANCE_MS) {
     errors.push(`span "${span.id}": phases exceed the span duration`);
     return [];
   }

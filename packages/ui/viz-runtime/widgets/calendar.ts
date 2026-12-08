@@ -214,7 +214,7 @@ export const layoutCalendar = (events: readonly CalendarEvent[], date: string, v
       const endMs = entry.end.getTime();
       if (entry.event.allDay === true) {
         const firstDay = startOfDay(entry.start).getTime();
-        const lastDay = addDays(startOfDay(entry.end), entry.end.getTime() === startOfDay(entry.end).getTime() ? -1 : 0).getTime();
+        const lastDay = Math.max(firstDay, addDays(startOfDay(entry.end), entry.end.getTime() === startOfDay(entry.end).getTime() ? -1 : 0).getTime());
         if (firstDay <= dayStartMs && dayStartMs <= lastDay) {
           dayAllDay.push(entry.event);
           if (!allDay.some((candidate) => candidate.id === entry.event.id)) allDay.push(entry.event);
@@ -262,7 +262,6 @@ export class CalendarElement extends HTMLElement {
   #errorSignature = "";
   #inputError: string | null = null;
   #selected: string | null = null;
-  #layout: CalendarLayout | null = null;
   #focusTarget: { kind: "event" | "view"; value: string } | null = null;
   #refocusHost = false;
 
@@ -378,7 +377,6 @@ export class CalendarElement extends HTMLElement {
       this.#showError(layout.error ?? "calendar: invalid input");
       return;
     }
-    this.#layout = layout;
     this.#ready = true;
     this.#errorSignature = "";
     this.#renderDom(layout);
@@ -388,7 +386,6 @@ export class CalendarElement extends HTMLElement {
   }
 
   #showError(message: string): void {
-    this.#layout = null;
     const shadow = this.shadowRoot;
     if (shadow === null) return;
     for (const node of [...shadow.querySelectorAll("[data-viz-calendar],[role='alert']")]) node.remove();
@@ -515,6 +512,7 @@ export class CalendarElement extends HTMLElement {
       chip.type = "button";
       chip.className = "chip";
       chip.setAttribute("data-event-id", timed.event.id);
+      chip.setAttribute("aria-pressed", String(this.#selected === timed.event.id));
       chip.textContent = timed.event.title;
       chip.addEventListener("click", () => this.#select(timed.event.id));
       cell.append(chip);

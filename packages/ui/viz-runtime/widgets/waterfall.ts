@@ -138,17 +138,21 @@ export class WaterfallElement extends HTMLElement {
       this.#showError(this.#inputError);
       return;
     }
-    const result = buildWaterfallModel(this.#spans);
-    if (!result.ok) {
-      this.#ready = false;
-      this.#showError(result.error);
-      return;
+    if (this.#model === null || this.#needsStructure) {
+      const result = buildWaterfallModel(this.#spans);
+      if (!result.ok) {
+        this.#ready = false;
+        this.#showError(result.error);
+        return;
+      }
+      this.#model = result.model;
     }
-    this.#model = result.model;
+    const model = this.#model;
+    if (model === null) return;
     this.#ready = true;
     this.#error = "";
     if (this.#needsStructure || this.#rowsHost === null) {
-      this.#renderDom(result.model);
+      this.#renderDom(model);
       this.#needsStructure = false;
     }
     this.#syncView();
