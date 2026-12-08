@@ -83,7 +83,7 @@ export const LeadDigestRow: React.FC<LeadDigestRowProps> = ({ sessionId, directo
           </div>
           {digest.needsYou.map((question, index) => (
             <div key={`${index}-${question.question.slice(0, 12)}`} className="rounded-md bg-[var(--surface-elevated)] px-2.5 py-2">
-              <p className="typography-meta text-foreground">{question.question}</p>
+              <p dir="auto" className="typography-meta text-foreground">{question.question}</p>
               <div className="mt-1.5 flex flex-wrap gap-1.5">
                 {(question.recommended !== undefined ? [question.recommended, ...question.options.filter((option) => option !== question.recommended)] : question.options).map((option) => (
                   <Button
@@ -102,11 +102,11 @@ export const LeadDigestRow: React.FC<LeadDigestRowProps> = ({ sessionId, directo
           ))}
           <p className="typography-ui-label font-medium text-foreground">{t('chat.leadDigest.now')}</p>
           {digest.now.map((line) => (
-            <p key={line} className="typography-meta text-muted-foreground">{line}</p>
+            <p dir="auto" key={line} className="typography-meta text-muted-foreground">{line}</p>
           ))}
           <p className="typography-ui-label font-medium text-foreground">{t('chat.leadDigest.news')}</p>
           {digest.news.map((line) => (
-            <p key={line} className="typography-meta text-muted-foreground">{line}</p>
+            <p dir="auto" key={line} className="typography-meta text-muted-foreground">{line}</p>
           ))}
           <p className="typography-ui-label font-medium text-foreground">{t('chat.leadDigest.suggestions')}</p>
           {digest.suggestions.map((suggestion, index) => (

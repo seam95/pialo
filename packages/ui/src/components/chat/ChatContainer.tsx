@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useUIStore } from '@/stores/useUIStore';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { useSession } from '@/sync/sync-context';
-import { isActiveLeadSession } from '@/lib/sessionLead';
+import { getLeadDigest, isActiveLeadSession } from '@/lib/sessionLead';
 import { LeadDigestRow } from '@/components/chat/column/LeadDigestRow';
 import { useGlobalSyncStore } from '@/sync/global-sync-store';
 import ChatEmptyState from './ChatEmptyState';
@@ -287,8 +287,9 @@ const SessionChatContainer: React.FC<Omit<ChatContainerProps, 'externalTranscrip
         clearMaterializedDraftSession,
     });
     const scrollNodeRef = React.useMemo(() => ({ current: scrollNode }), [scrollNode]);
-    const currentSession = useSession(currentSessionId, undefined);
-    const showLeadDigest = isActiveLeadSession(currentSession);
+    const currentSession = useSession(currentSessionId, effectiveSessionDirectory);
+    const subsessionLeadEnabled = useUIStore((state) => state.subsessionLeadEnabled);
+    const showLeadDigest = isActiveLeadSession(currentSession) && subsessionLeadEnabled;
     useScrollShadow(scrollNodeRef, {
         observeMutations: false,
         hideTopShadow: isMobile && stickyUserHeader,
@@ -328,9 +329,9 @@ const SessionChatContainer: React.FC<Omit<ChatContainerProps, 'externalTranscrip
 
 
     const sessionSurface = (
-        <div className="relative">
+        <div className="relative flex min-h-0 flex-1 flex-col">
         {showLeadDigest ? (
-            <LeadDigestRow sessionId={currentSessionId ?? ''} metadata={currentSession?.metadata} />
+            <LeadDigestRow key={`${currentSessionId}:${currentSession?.metadata ? getLeadDigest(currentSession.metadata)?.updatedAt ?? 0 : 0}`} sessionId={currentSessionId ?? ''} directory={currentSession?.directory} metadata={currentSession?.metadata} />
         ) : null}
         <ChatViewport
             placeholder={sessionPlaceholder}

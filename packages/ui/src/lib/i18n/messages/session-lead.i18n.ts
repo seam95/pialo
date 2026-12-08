@@ -1,7 +1,7 @@
 /** Lead digest row and brief dialog copy, merged into each locale dictionary. */
 export const sessionLeadI18n = {
   en: {
-    "chat.leadDigest.decisions": "needs-you decisions",
+    "chat.leadDigest.decisions": "{count} decisions for you",
     "chat.leadDigest.active": "{count} active work lines",
     "chat.leadDigest.needsYou": "You decide",
     "chat.leadDigest.now": "Active now",
@@ -18,7 +18,7 @@ export const sessionLeadI18n = {
   },
 
   de: {
-    "chat.leadDigest.decisions": "Entscheidungen für dich",
+    "chat.leadDigest.decisions": "{count} Entscheidungen für dich",
     "chat.leadDigest.active": "{count} aktive Arbeitslinien",
     "chat.leadDigest.needsYou": "Du entscheidest",
     "chat.leadDigest.now": "Gerade aktiv",
@@ -35,12 +35,12 @@ export const sessionLeadI18n = {
   },
 
   fr: {
-    "chat.leadDigest.decisions": "décisions pour vous",
+    "chat.leadDigest.decisions": "{count} décisions pour vous",
     "chat.leadDigest.active": "{count} lignes de travail actives",
     "chat.leadDigest.needsYou": "À vous de trancher",
     "chat.leadDigest.now": "Actif maintenant",
     "chat.leadDigest.news": "Nouveau",
-    "chat.leadDigest.suggestions": "Suggestions",
+    "chat.leadDigest.suggestions": "Propositions",
     "chat.leadDigest.ignore": "Ignorer",
     "chat.leadDigest.viewBrief": "Voir le brief",
     "chat.leadBrief.title": "Brief du Lead",
@@ -52,7 +52,7 @@ export const sessionLeadI18n = {
   },
 
   nl: {
-    "chat.leadDigest.decisions": "beslissingen voor jou",
+    "chat.leadDigest.decisions": "{count} beslissingen voor jou",
     "chat.leadDigest.active": "{count} actieve werklijnen",
     "chat.leadDigest.needsYou": "Jij beslist",
     "chat.leadDigest.now": "Nu actief",
@@ -69,7 +69,7 @@ export const sessionLeadI18n = {
   },
 
   es: {
-    "chat.leadDigest.decisions": "decisiones para ti",
+    "chat.leadDigest.decisions": "{count} decisiones para ti",
     "chat.leadDigest.active": "{count} líneas de trabajo activas",
     "chat.leadDigest.needsYou": "Tú decides",
     "chat.leadDigest.now": "Activo ahora",
@@ -86,7 +86,7 @@ export const sessionLeadI18n = {
   },
 
   ja: {
-    "chat.leadDigest.decisions": "あなたの決定待ち",
+    "chat.leadDigest.decisions": "あなたの決定待ち {count}件",
     "chat.leadDigest.active": "進行中の作業 {count} 件",
     "chat.leadDigest.needsYou": "あなたの判断が必要",
     "chat.leadDigest.now": "現在進行中",
@@ -103,7 +103,7 @@ export const sessionLeadI18n = {
   },
 
   'pt-BR': {
-    "chat.leadDigest.decisions": "decisões para você",
+    "chat.leadDigest.decisions": "{count} decisões para você",
     "chat.leadDigest.active": "{count} linhas de trabalho ativas",
     "chat.leadDigest.needsYou": "Você decide",
     "chat.leadDigest.now": "Ativo agora",
@@ -120,7 +120,7 @@ export const sessionLeadI18n = {
   },
 
   ko: {
-    "chat.leadDigest.decisions": "당신의 결정 대기",
+    "chat.leadDigest.decisions": "당신의 결정 대기 {count}건",
     "chat.leadDigest.active": "진행 중 작업 {count}건",
     "chat.leadDigest.needsYou": "당신이 결정합니다",
     "chat.leadDigest.now": "현재 진행",
@@ -137,7 +137,7 @@ export const sessionLeadI18n = {
   },
 
   uk: {
-    "chat.leadDigest.decisions": "рішення для вас",
+    "chat.leadDigest.decisions": "{count} рішень для вас",
     "chat.leadDigest.active": "{count} активних робочих ліній",
     "chat.leadDigest.needsYou": "Вирішуєте ви",
     "chat.leadDigest.now": "Активно зараз",
@@ -154,7 +154,7 @@ export const sessionLeadI18n = {
   },
 
   pl: {
-    "chat.leadDigest.decisions": "decyzje dla ciebie",
+    "chat.leadDigest.decisions": "{count} decyzje dla ciebie",
     "chat.leadDigest.active": "{count} aktywnych linii pracy",
     "chat.leadDigest.needsYou": "Ty rozstrzygasz",
     "chat.leadDigest.now": "Aktywne teraz",
@@ -171,7 +171,7 @@ export const sessionLeadI18n = {
   },
 
   'zh-CN': {
-    "chat.leadDigest.decisions": "待你拍板",
+    "chat.leadDigest.decisions": "待你拍板 {count} 项",
     "chat.leadDigest.active": "{count} 条进行中的工作线",
     "chat.leadDigest.needsYou": "需要你拍板",
     "chat.leadDigest.now": "当前进行中",
@@ -188,7 +188,7 @@ export const sessionLeadI18n = {
   },
 
   'zh-TW': {
-    "chat.leadDigest.decisions": "待你拍板",
+    "chat.leadDigest.decisions": "待你拍板 {count} 項",
     "chat.leadDigest.active": "{count} 條進行中的工作線",
     "chat.leadDigest.needsYou": "需要你拍板",
     "chat.leadDigest.now": "當前進行中",
@@ -205,7 +205,7 @@ export const sessionLeadI18n = {
   },
 
   tr: {
-    "chat.leadDigest.decisions": "sizin kararınızı bekleyen",
+    "chat.leadDigest.decisions": "sizin kararınızı bekleyen {count} konu",
     "chat.leadDigest.active": "{count} etkin iş hattı",
     "chat.leadDigest.needsYou": "Kararı siz verin",
     "chat.leadDigest.now": "Şu an aktif",
@@ -222,7 +222,7 @@ export const sessionLeadI18n = {
   },
 
   ar: {
-    "chat.leadDigest.decisions": "قرارات بانتظارك",
+    "chat.leadDigest.decisions": "{count} قرارات بانتظارك",
     "chat.leadDigest.active": "{count} خطوط عمل نشطة",
     "chat.leadDigest.needsYou": "أنت من يقرر",
     "chat.leadDigest.now": "نشط الآن",
@@ -239,7 +239,7 @@ export const sessionLeadI18n = {
   },
 
   he: {
-    "chat.leadDigest.decisions": "החלטות הממתינות לך",
+    "chat.leadDigest.decisions": "{count} החלטות הממתינות לך",
     "chat.leadDigest.active": "{count} קווי עבודה פעילים",
     "chat.leadDigest.needsYou": "אתה מחליט",
     "chat.leadDigest.now": "פעיל כעת",

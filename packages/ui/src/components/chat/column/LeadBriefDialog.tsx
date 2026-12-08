@@ -43,7 +43,7 @@ export const LeadBriefDialog: React.FC<LeadBriefDialogProps> = ({ sessionId, fet
         ) : brief.text.length === 0 ? (
           <p className="typography-meta text-muted-foreground">{t('chat.leadBrief.empty')}</p>
         ) : (
-          <pre className="whitespace-pre-wrap break-words font-mono typography-code text-foreground">{brief.text}</pre>
+          <pre dir="auto" className="whitespace-pre-wrap break-words font-mono typography-code text-foreground">{brief.text}</pre>
         )}
       </div>
     </div>

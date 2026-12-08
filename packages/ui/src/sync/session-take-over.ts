@@ -12,8 +12,9 @@ export const takeOverSession = async (sessionId: string, directory: string | nul
     const current = await piClient.getSession(sessionId, directory);
     if (getRuntimeKey() !== runtimeKeyAtClick) return null;
     if (!isOperatorChildSession(current)) return current;
+    const effectiveDirectory = directory ?? current.directory ?? '';
     await piClient.setSessionPermissions(sessionId, permissionsAfterTakeOver(current.permissions), directory);
-    await takeOverSubsession(piClient, sessionId, directory ?? '');
+    await takeOverSubsession(piClient, sessionId, effectiveDirectory);
     return await patchSessionMetadata(sessionId, directory, (metadata) => withSessionWorkState(metadata, 'open', Date.now()), runtimeKeyAtClick);
   } catch (error) {
     if (getRuntimeKey() !== runtimeKeyAtClick) return null;

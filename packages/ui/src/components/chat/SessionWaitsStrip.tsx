@@ -46,7 +46,7 @@ const WaitRow: React.FC<{
   return (
     <div className="flex tr-composer-row items-center gap-2 ps-3 pe-1.5">
       <Icon name={wait.source === 'script' ? 'refresh' : 'timer'} className="size-3.5 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 flex-1 truncate typography-ui-label text-foreground" title={wait.label}>
+      <span dir="auto" className="min-w-0 flex-1 truncate typography-ui-label text-foreground" title={wait.label}>
         {wait.label}
       </span>
       <span className="shrink-0 typography-meta text-muted-foreground">{t(sourceKey(wait))}</span>
