@@ -33,7 +33,7 @@ const lineageSchema = z.object({
 const detachedSchema = z.object({
   version: z.literal(1),
   kind: z.literal('detached'),
-  reason: z.enum(['user_fork', 'parent_deleted', 'parent_archived', 'user_takeover']),
+  reason: z.enum(['user_fork', 'parent_deleted', 'parent_archived', 'user_takeover', 'handover_rollback']),
   parentSessionId: z.string().regex(SAFE_ID).optional(),
 });
 
@@ -120,7 +120,7 @@ export function appendSessionLineage(manager: Pick<SessionManager, 'appendCustom
 }
 
 export interface DetachedLineageInput {
-  reason: 'user_fork' | 'parent_deleted' | 'parent_archived' | 'user_takeover';
+  reason: 'user_fork' | 'parent_deleted' | 'parent_archived' | 'user_takeover' | 'handover_rollback';
   parentSessionId?: string | undefined;
 }
 

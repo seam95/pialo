@@ -73,7 +73,7 @@ describe('lead handover', () => {
     return createLeadHandOver({
       summaryOf: (sessionId) => sessions.get(sessionId) ?? null,
       lineageOf: childLineage,
-      metadataLeadOf: (sessionId) => metadataPatches.filter((entry) => entry.sessionId === sessionId).at(-1)?.patch.pialo?.lead,
+      metadataLeadOf: (sessionId) => (sessionId === 'lead-1' ? { active: true } : metadataPatches.filter((entry) => entry.sessionId === sessionId).at(-1)?.patch.pialo?.lead),
       hasLineageHistory: (sessionId) => lineageBySession.has(sessionId) || detachedBySession.has(sessionId),
       activeChildrenOf: async (sessionId) => (sessionId === 'parent-of-children' ? ['child-1'] : []),
       sameProject: (left, right) => !left.includes('/other-project') && left === right,

@@ -370,7 +370,7 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
     },
     rollBackLineage: (childSessionId) => {
       const entry = dependencies.sessionEntry(childSessionId);
-      if (entry) appendDetachedSessionLineage(entry.session.sessionManager, { reason: 'user_takeover' });
+      if (entry) appendDetachedSessionLineage(entry.session.sessionManager, { reason: 'handover_rollback' });
     },
     registerDispatch: (childSessionId, leadSessionId) => {
       subsessions.registerManagedChild({ parentSessionId: leadSessionId, childSessionId });
