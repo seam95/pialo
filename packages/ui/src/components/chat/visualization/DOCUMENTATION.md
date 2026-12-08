@@ -43,9 +43,10 @@
 - **宿主下发状态是幂等重放。** `widget-state` 消息用宿主记录替换沙箱状态并派发 `pialo:set_globals`；冷启动握手后宿主最多等 300 ms 让会话状态列表就绪，再发第一份快照，之后每次记录变化都会重放。全屏镜像用自己的端口收到同一份快照，关闭它不会触发 `tweak-dispose` 或引用注销。
 - **调参草稿不随帧卸载消失。** `useVisualizationTweakStore` 按 `runtimeKey + vizKey` 保存分组、已调值与活动变体；内联帧在挂载时经 `useVisualizationTweakSession` `observe`，全屏镜像只读快照、不调该 hook，卸载只减挂载计数。软容量 32，超出时按最久未使用驱逐 `mounted === 0` 的条目，挂载中的帧永不驱逐。
 - **预览是受控重放。** 每次 `edits` 变化都经端口发完整的 `tweak-preview`；沙箱把值写回目标并调用 `onChange`。打开全屏镜像时同一份 preview 重放给镜像端口；镜像不注册 `tweak-*`，所以关闭它不会移除内联帧的分组。
+- **面板是非模态的。** 桌面端用 `Popover.Root modal={false}`，没有遮罩，画布可以继续交互；关闭只靠触发按钮、Esc 或面板外的 DOM 焦点（iframe 内的 `pointerdown` 不冒泡到父文档，`focusout` 的 `relatedTarget` 为 null，这两点由测试固定，库升级若改变其一就会变红）。移动端用 `MobileOverlayPanel` 底部 Sheet。桌面触发按钮与同行按钮一样包在 `ButtonTooltip` 里，不再只有原生 `title`。
 - **调参面板只作用于可见分组。** 面板渲染、改动计数、Reset 与 Apply 都只看 `visible === true` 的分组；隐藏变体里的草稿不会在另一变体里被提交或清除。Reset 把可见控件的草稿写回初始值而不是删键：只要隐藏分组还有草稿，预览就不为空，而沙箱对部分预览只更新出现的控件，删键会让画布停在旧值。等于初始值的草稿不算改动，Apply 仍禁用，提交的 diff 也不含它们。范围控件旁显示当前值与 `unit`（`tabular-nums`）。
 - **面板收起或可见分组变空时释放对比。** “按住对比原版”只在面板开着且至少有一个可见分组时生效；关闭面板、无可见分组或应用改动都会把 `comparingOriginal` 复位，避免草稿被一段看不见的对比状态挡住。
-- **应用改动先关面板。** “发送改动”先关闭浮层，再由帧打开 `FollowUpConfirmDialog`；确认框不会叠在调参面板上。
+- **应用改动先关面板。** “发送改动”由帧打开 `FollowUpConfirmDialog`，面板在宿主接受请求（`sent`）或静默取消（`cancelled`）时关闭，确认框不会叠在调参面板上；追问冷却期内宿主返回 `rejected`，面板保持打开让用户看到什么都没发生，而不是悄悄消失。
 - **草稿只认自己的键。** `edits` 是普通对象，`tweakDiff.ts` 用 `Object.hasOwn` 读取，`constructor`、`toString` 这类继承属性名不会被当成用户改过的值；控件 id 仍由契约层的安全标识符校验。
 - **应用改动复用追问确认流。** `formatTweakDiffPrompt` 生成标题、带 `reference` 的逐项变更和 diff 数组；面板的“发送改动”走 `useVisualizationFollowUp`，用户确认后才以 `followUp` 提交。只读帧把发送按钮设为 `disabled`，并在控件上禁用编辑。
 - **Tweak 消息由桥转发，宿主再校验一次。** 沙箱 `tweak-register` / `tweak-update` / `tweak-dispose` 经端口到达；宿主用 `validateTweakRegistration` 校验注册载荷，非法载荷整条丢弃，`tweak-preview` 由宿主发回沙箱。

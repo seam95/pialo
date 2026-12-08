@@ -171,6 +171,32 @@ describe('TweakPanel', () => {
     expect(panel.text()).not.toContain('Group card');
   });
 
+  test('a rejected apply keeps the panel open', async () => {
+    const panel = await renderPanel({ edits: { 'card:0': 14 }, onApply: () => Promise.resolve('rejected') });
+    await panel.openPanel();
+    const applyButton = panel.buttons().find((button) => button.textContent?.includes('Send changes'));
+    await act(async () => { applyButton?.click(); });
+    await act(async () => { await Promise.resolve(); });
+    expect(panel.applied()).toBe(0);
+    expect(panel.text()).toContain('Group card');
+  });
+
+  test('an accepted apply closes the panel once the host accepts it', async () => {
+    let release: (value: 'sent') => void = () => {};
+    let applied = 0;
+    const panel = await renderPanel({
+      edits: { 'card:0': 14 },
+      onApply: () => { applied += 1; return new Promise<'sent'>((resolve) => { release = resolve; }); },
+    });
+    await panel.openPanel();
+    const applyButton = panel.buttons().find((button) => button.textContent?.includes('Send changes'));
+    await act(async () => { applyButton?.click(); });
+    expect(applied).toBe(1);
+    expect(panel.text()).toContain('Group card');
+    await act(async () => { release('sent'); });
+    expect(panel.text()).not.toContain('Group card');
+  });
+
   test('the diff prompt flattens every free-form value onto one line', () => {
     const formatted = formatTweakDiffPrompt('A\nB', 'var\nname', [
       { reference: '--r\nx', group: 'G\nH', kind: 'range', label: 'L\nM', from: 'a\nb', to: 'c\nd' },
@@ -227,6 +253,26 @@ describe('TweakPanel', () => {
     expect(document.body.querySelector('input[type="color"]')).not.toBeNull();
     expect(document.body.querySelector('input[type="checkbox"]')).not.toBeNull();
     expect(document.body.querySelector('select')).not.toBeNull();
+  });
+
+  test('focus leaving the popup for the canvas keeps it open', async () => {
+    const panel = await renderPanel();
+    await panel.openPanel();
+    const input = document.body.querySelector<HTMLInputElement>('input[type="range"]');
+    if (!input) throw new Error('Missing range input');
+    await act(async () => {
+      input.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }));
+      document.body.dispatchEvent(new FocusEvent('focusin', { bubbles: true, relatedTarget: null }));
+    });
+    expect(panel.text()).toContain('Group card');
+  });
+
+  test('the desktop trigger carries the toolbar tooltip', async () => {
+    const panel = await renderPanel();
+    const trigger = panel.buttons().find((button) => button.getAttribute('aria-label') === 'Adjust styles');
+    if (!trigger) throw new Error('Missing trigger');
+    expect(trigger.closest('[data-slot="tooltip-trigger"]')).not.toBeNull();
+    expect(trigger.getAttribute('title')).toBeNull();
   });
 
   test('disables the apply button without changes', async () => {

@@ -321,7 +321,7 @@ export function VisualizationFrame({
     const formatted = formatTweakDiffPrompt(title, tweakEntry?.activeVariant ?? null, diffs);
     const context: JsonValue = JSON.parse(JSON.stringify(formatted.context));
     const displayText = t('chat.visualize.tweak.appliedSummary', { count: diffs.length, title });
-    void followUp.request({ prompt: formatted.prompt, title: formatted.title, context, displayText });
+    return followUp.request({ prompt: formatted.prompt, title: formatted.title, context, displayText });
   }, [followUp.request, title, tweakEntry?.activeVariant, tweakEdits, tweakGroups]);
   const ready = visualization.phase === 'ready';
   const provided = React.useMemo(() => (

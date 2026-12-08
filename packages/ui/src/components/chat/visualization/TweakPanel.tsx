@@ -3,7 +3,9 @@ import { Popover } from '@base-ui/react/popover';
 
 import type { TweakControlDefinition, TweakTargetSnapshot, TweakValue } from '@pialo/contracts';
 
-import { ToolbarButton, ToolbarTooltipButton } from '@/components/ui/action-toolbar';
+import type { VisualizationFollowUpResult } from '@/hooks/useVisualizationFollowUp';
+
+import { ButtonTooltip, ToolbarButton } from '@/components/ui/action-toolbar';
 import { Button } from '@/components/ui/button';
 import { MobileOverlayPanel } from '@/components/ui/MobileOverlayPanel';
 import { useI18n } from '@/lib/i18n';
@@ -21,7 +23,7 @@ export interface TweakPanelProps {
   onChange: (controlId: string, value: TweakValue) => void;
   onToggleCompare: (comparing: boolean) => void;
   onReset: () => void;
-  onApply: () => void;
+  onApply: () => void | VisualizationFollowUpResult | Promise<VisualizationFollowUpResult>;
 }
 
 interface TweakControlProps {
@@ -46,7 +48,7 @@ const TweakControl = ({ control, value, disabled, onChange }: TweakControlProps)
       <div className="flex flex-col gap-1">
         <div className="flex items-center justify-between gap-2">
           <span dir="auto" className="min-w-0 flex-1 truncate typography-meta text-muted-foreground">{control.label}</span>
-          <span data-tweak-value="" className="shrink-0 tabular-nums typography-meta text-foreground">
+          <span data-tweak-value="" dir="auto" className="shrink-0 tabular-nums typography-meta text-foreground">
             {control.unit ? `${current} ${control.unit}` : current}
           </span>
         </div>
@@ -179,7 +181,11 @@ export const TweakPanel = ({
       <Button
         data-tweak-action="apply"
         size="sm"
-        onClick={() => { close(); onApply(); }}
+        onClick={() => {
+          const result = onApply();
+          if (result === undefined) { close(); return; }
+          void Promise.resolve(result).then((outcome) => { if (outcome !== 'rejected') close(); });
+        }}
         disabled={readOnly || changes === 0}
       >
         {t('chat.visualize.tweak.apply')}
@@ -188,12 +194,11 @@ export const TweakPanel = ({
   );
 
   const trigger = (
-    <ToolbarTooltipButton
+    <ToolbarButton
       data-tweak-trigger=""
       label={t('chat.visualize.tweak.open')}
       icon="settings-3"
       pressed={open}
-      aria-expanded={open}
       aria-haspopup="dialog"
       onClick={() => setOpen((value) => !value)}
     />
@@ -220,9 +225,11 @@ export const TweakPanel = ({
   return (
     <>
       <Popover.Root open={open} onOpenChange={setOpen} modal={false}>
-        <Popover.Trigger
-          render={<ToolbarButton data-tweak-trigger="" label={t('chat.visualize.tweak.open')} title={t('chat.visualize.tweak.open')} icon="settings-3" pressed={open} aria-haspopup="dialog" />}
-        />
+        <ButtonTooltip label={t('chat.visualize.tweak.open')} side="bottom">
+          <Popover.Trigger
+            render={<ToolbarButton data-tweak-trigger="" label={t('chat.visualize.tweak.open')} icon="settings-3" pressed={open} aria-haspopup="dialog" />}
+          />
+        </ButtonTooltip>
         <Popover.Portal>
           <Popover.Positioner side="bottom" align="end" sideOffset={6} collisionPadding={8} className="z-50">
             <Popover.Popup
