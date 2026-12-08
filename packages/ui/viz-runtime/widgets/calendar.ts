@@ -242,8 +242,8 @@ const HOST_STYLE = `
 [data-viz-day]{display:flex;flex-direction:column;min-width:0;min-height:0;border:1px solid var(--border);border-radius:6px;overflow:hidden}
 [data-viz-day] .day-head{flex:none;padding:2px 4px;border-bottom:1px solid var(--border);color:var(--muted-foreground);font-size:10px}
 [data-viz-day] .day-body{position:relative;flex:1;min-height:0;background:repeating-linear-gradient(to bottom,transparent,transparent calc(100% / 24 - 1px),var(--border) calc(100% / 24 - 1px),var(--border) calc(100% / 24))}
-[data-viz-day] button[data-event-id]{position:absolute;inset-inline:0;margin:0 2px;padding:1px 3px;border:0;border-radius:3px;background:var(--viz-series-1);color:var(--card);font:10px/1.2 var(--font-sans,system-ui);text-align:start;overflow:hidden;cursor:pointer}
-[data-viz-day] button[data-event-id][aria-pressed="true"]{outline:2px solid var(--primary);outline-offset:1px}
+[data-viz-day] .day-body button[data-event-id]{position:absolute;inset-inline:0;margin:0 2px;padding:1px 3px;border:0;border-radius:3px;background:var(--viz-series-1);color:var(--card);font:10px/1.2 var(--font-sans,system-ui);text-align:start;overflow:hidden;cursor:pointer}
+[data-viz-day] .day-body button[data-event-id][aria-pressed="true"]{outline:2px solid var(--primary);outline-offset:1px}
 [data-viz-month]{display:grid;flex:1;min-height:0;grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-rows:minmax(2.4rem,1fr);gap:2px;overflow:auto}
 [data-viz-month] [data-viz-day]{padding:2px}
 [data-viz-month] .chip{display:block;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 3px;border:0;border-radius:3px;appearance:none;background:var(--viz-series-1);color:var(--card);font:10px/1.2 var(--font-sans,system-ui);text-align:start;cursor:pointer}

@@ -339,6 +339,18 @@ describe("<viz-flame-chart>", () => {
     expect(element.getAttribute("data-viz-end")).toBe("600");
   });
 
+  test("a viewport restored in the same batch as the data survives the first render", async () => {
+    const element = create();
+    document.body.append(element);
+    element.frames = frames;
+    element.samples = samples;
+    element.viewState = { startMs: 20, endMs: 25 };
+    await nextTask();
+
+    expect(element.getAttribute("data-viz-start")).toBe("20");
+    expect(element.getAttribute("data-viz-end")).toBe("25");
+  });
+
   test("the overview shows the whole trace and the viewport box in the same coordinates", async () => {
     const paint = recordPaint();
     try {

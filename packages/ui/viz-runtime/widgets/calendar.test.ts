@@ -103,6 +103,18 @@ describe("<viz-calendar>", () => {
     expect(element.shadowRoot?.querySelectorAll("[data-viz-day]").length).toBe(42);
   });
 
+  test("a month chip flows inside its cell instead of the timed layout", async () => {
+    const element = create();
+    document.body.append(element);
+    element.date = "2026-03-10";
+    element.events = events;
+    element.view = "month";
+    await nextTask();
+    const chip = element.shadowRoot?.querySelector<HTMLButtonElement>('[data-viz-month] [data-event-id="a"]');
+    if (chip === null || chip === undefined) throw new Error("missing month chip");
+    expect(getComputedStyle(chip).position).not.toBe("absolute");
+  });
+
   test("a month chip marks the selected event as pressed", async () => {
     const element = create();
     document.body.append(element);

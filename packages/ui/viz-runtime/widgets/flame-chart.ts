@@ -125,6 +125,7 @@ export class FlameChartElement extends HTMLElement {
   #model: FlameChartModel | null = null;
   #ready = false;
   #needsStructure = true;
+  #resetView = false;
   #scheduled = false;
   #error = "";
   #inputErrors = new Map<string, string>();
@@ -150,6 +151,7 @@ export class FlameChartElement extends HTMLElement {
     else this.#inputErrors.set("frames", "frames: expected an array");
     this.#model = null;
     this.#needsStructure = true;
+    this.#resetView = true;
     this.#schedule();
   }
 
@@ -163,6 +165,7 @@ export class FlameChartElement extends HTMLElement {
     else this.#inputErrors.set("samples", "samples: expected an array");
     this.#model = null;
     this.#needsStructure = true;
+    this.#resetView = true;
     this.#schedule();
   }
 
@@ -172,6 +175,7 @@ export class FlameChartElement extends HTMLElement {
 
   set viewState(value: FlameViewState) {
     this.#view = { ...value };
+    this.#resetView = false;
     this.#schedule();
   }
 
@@ -272,7 +276,10 @@ export class FlameChartElement extends HTMLElement {
       }
       this.#model = result.model;
       this.#needsStructure = false;
-      this.#view = { ...this.#view, startMs: undefined, endMs: undefined };
+      if (this.#resetView) {
+        this.#view = { ...this.#view, startMs: undefined, endMs: undefined };
+        this.#resetView = false;
+      }
     }
     const model = this.#model;
     if (model === null) return;
