@@ -134,9 +134,6 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   var userActivationPrototype = userActivationRef ? objectGetPrototypeOf(userActivationRef) : null;
   var isActiveDescriptor = userActivationPrototype ? descriptorOf(userActivationPrototype, 'isActive') : null;
   var isActiveGet = isActiveDescriptor && isActiveDescriptor.get ? isActiveDescriptor.get : null;
-  var isActiveOwnDescriptor = userActivationRef ? descriptorOf(userActivationRef, 'isActive') : null;
-  var isActiveOwnGet = isActiveOwnDescriptor && isActiveOwnDescriptor.get ? isActiveOwnDescriptor.get : null;
-  var isActiveOwnValue = isActiveOwnDescriptor && isActiveOwnDescriptor.value === true;
   var dispatchEvent = window.dispatchEvent;
   var nonce = ${scriptJson(nonce)};
   var selectionLimit = ${VISUALIZATION_SELECTION_MAX_LENGTH};
@@ -199,10 +196,8 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   }
 
   function gestureActive() {
-    if (!userActivationRef) return false;
-    if (isActiveGet) return callNative(isActiveGet, userActivationRef, []) === true;
-    if (isActiveOwnGet) return callNative(isActiveOwnGet, userActivationRef, []) === true;
-    return isActiveOwnValue === true;
+    if (!userActivationRef || !isActiveGet) return false;
+    return callNative(isActiveGet, userActivationRef, []) === true;
   }
 
   function bodyText() {

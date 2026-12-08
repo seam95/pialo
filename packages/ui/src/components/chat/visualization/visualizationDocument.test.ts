@@ -226,9 +226,11 @@ const createHarness = (options: HarnessOptions) => {
     }
     Object.defineProperty(win, 'Event', { configurable: true, value: InstanceTrustedEvent });
   }
+  class UserActivationMock {}
+  Object.defineProperty(UserActivationMock.prototype, 'isActive', { configurable: true, get: () => options.userActivation });
   Object.defineProperty(win.Navigator.prototype, 'userActivation', {
     configurable: true,
-    get: () => ({ isActive: options.userActivation }),
+    get: () => new UserActivationMock(),
   });
   const script = win.document.createElement('script');
   script.setAttribute('data-pialo-bootstrap', '');
@@ -592,6 +594,45 @@ describe('visualization sandbox hardening', () => {
     expect(constructed[0]).toHaveLength(1);
     expect(Array.isArray(constructed[0]?.[0])).toBe(false);
     expect(constructed[0]?.[0]).toBeInstanceOf(harness.win.Range);
+  });
+
+  test('the highlight registry is built without the array iterator', () => {
+    const harness = createHarness({ trusted: true, userActivation: false, portClass: FakeMessagePort });
+    const port = new FakeMessagePort();
+    const constructed: unknown[][] = [];
+    class HighlightMock {
+      constructor(...ranges: unknown[]) { constructed.push(ranges); }
+    }
+    Object.defineProperty(harness.win, 'Highlight', { configurable: true, value: HighlightMock });
+    Object.defineProperty(harness.win, 'CSS', {
+      configurable: true,
+      value: { highlights: { set: () => {}, delete: () => {} } },
+    });
+    harness.run();
+    acceptPort(harness, port);
+    const paragraph = harness.win.document.createElement('p');
+    paragraph.textContent = 'latency grew';
+    harness.win.document.body.append(paragraph);
+    Object.defineProperty(harness.win.document.body, 'textContent', { configurable: true, get: () => 'latency grew' });
+    const marks = { type: 'pialo:viz:marks', marks: [{ id: 'mark-1', anchor: { text: 'latency', prefix: '', suffix: '', start: 0 }, focused: false }] };
+    deliverToSandbox(harness, port, marks);
+    expect(constructed).toHaveLength(1);
+
+    const iterator = Array.prototype[Symbol.iterator];
+    let iterated = 0;
+    Array.prototype[Symbol.iterator] = function (): ArrayIterator<unknown> {
+      iterated += 1;
+      throw new TypeError('the array iterator is poisoned');
+    };
+    try {
+      deliverToSandbox(harness, port, marks);
+    } finally {
+      Array.prototype[Symbol.iterator] = iterator;
+    }
+
+    expect(iterated).toBe(0);
+    expect(constructed).toHaveLength(2);
+    expect(constructed[1]?.[0]).toBeInstanceOf(harness.win.Range);
   });
 
   test('a browser without the highlight API accepts marks without crashing', () => {

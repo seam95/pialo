@@ -324,7 +324,7 @@ describe('Tweak', () => {
     expect(() => tweak.addToggle(reserved, 'constructor', {})).toThrow(TypeError);
   });
 
-  test('checks the registration size before touching the target', () => {
+  test('checks the registration size before touching the target or calling onChange', () => {
     const container = containerOf('Big');
     container.id = 'big-group';
     const options = Array.from({ length: 11 }, (_, index) => `${'中'.repeat(63)}${String.fromCharCode(0x4e00 + index)}`);
@@ -332,17 +332,20 @@ describe('Tweak', () => {
     const secondOption = options[1];
     if (!firstOption || !secondOption) throw new Error('the fixture lost its options');
     const targets = Array.from({ length: 6 }, () => ({ choice: firstOption }));
-    const tweak = tweakOf(container, () => {});
+    let changes = 0;
+    const tweak = tweakOf(container, () => { changes += 1; });
     for (let index = 0; index < 5; index += 1) {
       const target = targets[index];
       if (!target) throw new Error('the fixture lost a target');
       tweak.addSelect(target, 'choice', { options, label: '中'.repeat(120) });
     }
+    expect(changes).toBe(0);
 
     previewListener?.({ 'big-group:5': secondOption });
     const last = targets[5];
     if (!last) throw new Error('the fixture lost its last target');
     expect(() => tweak.addSelect(last, 'choice', { options, label: '中'.repeat(120) })).toThrow(RangeError);
+    expect(changes).toBe(0);
     expect(last.choice).toBe(firstOption);
   });
 
