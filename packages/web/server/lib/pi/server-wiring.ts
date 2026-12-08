@@ -27,6 +27,7 @@ import { createAgentDirWatcher } from './agent-dir-watcher.js';
 import { createEcosystemWiring, type EcosystemWiring } from './ecosystem-wiring.js';
 import { createSubsessionsRoutes } from './subsessions-routes.js';
 import { subsessionPublishDependencies, subsessionRouteDependencies } from './subsession-wiring.js';
+import { managedSubsessionsCollector, watchdogActivityCollector } from './session-activity-collectors.js';
 import { createTodosHost, TODOS_EXTENSION_NAME } from './todos-host.js';
 import { REPLY_COMMAND_EXTENSION_NAME, createReplyCommandExtension } from './extensions/reply-command.js';
 import { createWriteDiffExtension, WRITE_DIFF_EXTENSION_NAME } from './extensions/write-diff.js';
@@ -417,12 +418,15 @@ export function createPiHost(options: PiHostOptions): PiHost {
       if (!entry) return Promise.resolve(false);
       return Promise.resolve(parentBranchHasDeliveryId(entry.session.sessionManager.getBranch(), deliveryId));
     },
+    watchdogActivity: watchdogActivityCollector((sessionId) => sessionManager?.sessionEntry(sessionId)),
     ...createSessionInterventions({
       sessionManager: () => sessionManager, subagents: () => subagents, background: () => background, archiveSessions: options.archiveSessions,
       activeWaits: (sessionId) => sessionWaits.activeWaitCount(sessionId),
+      managedSubsessions: managedSubsessionsCollector(lifecycle.sessions.values()),
     }),
     sessionWakeBudget,
     cancelSessionWaits: (sessionId) => sessionWaits.cancelForSession(sessionId),
+    activeWaitsOf: (sessionId) => sessionWaits.activeWaitCount(sessionId),
     onArchivedSessions: (ids) => sessionWaits.onArchivedSessions(ids),
     readMessages: (input) => sessionManager.readTranscriptPage(transcriptPageInput(input)),
     searchSessions: createSessionSearchAdapter(options.sessionSearchIndex),
@@ -440,8 +444,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
     publishResources: (sessionId) => publishSessionResources(sessionId),
     publishSettingChanged: () => publishCatalogChanged('global', null),
     getSubsessionNewTaskPrompt: options.getSubsessionNewTaskPrompt ?? (async () => 'ask'),
-    isSubsessionWaitsEnabled: options.isSubsessionWaitsEnabled ?? (async () => true),
-    isSubsessionLeadEnabled: options.isSubsessionLeadEnabled ?? (async () => true),
+    isSubsessionWaitsEnabled: options.isSubsessionWaitsEnabled ?? (async () => true), isSubsessionLeadEnabled: options.isSubsessionLeadEnabled ?? (async () => true),
     toolResponses,
     sendHostNote: (sessionId, content, noteOptions) => {
       const hostMessage: Parameters<PiSessionManager['sendHostMessage']>[1] = { customType: noteOptions?.customType ?? 'subsession-proposal-started', content, display: false };
@@ -451,8 +454,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
     reloadSession: async (sessionId) => {
       const entry = lifecycle.get(sessionId);
       if (!entry || entry.disposed) return;
-      const busy = entry.session.isIdle === false || entry.manualCompactionInProgress || entry.piCompactionInProgress || entry.treeNavigationInProgress || entry.delegationTransition;
-      if (busy) { entry.pendingReload = 'subsession-detached'; return; }
+      if (entry.session.isIdle === false || entry.manualCompactionInProgress || entry.piCompactionInProgress || entry.treeNavigationInProgress || entry.delegationTransition) { entry.pendingReload = 'subsession-detached'; return; }
       await sessionManager.reload(sessionId); sessionManager.refreshState(sessionId);
     },
     ...subsessionPublishDependencies((channel, data) => ws?.pushChannel(channel, data)),
@@ -580,14 +582,8 @@ export function createPiHost(options: PiHostOptions): PiHost {
     onSessionDeleted: async (sessionId, directory) => {
       subsessions.clearPendingTask(sessionId);
       await Promise.all([subsessions.onSessionDeleted(sessionId), sessionWaits.onSessionDeleted(sessionId)]);
-      const [backgroundOutcome] = await Promise.all([
-        background.dispose(sessionId),
-        subagents.remove(sessionId),
-        todos.forgetSession(sessionId),
-      ]);
-      if (!backgroundOutcome.settled) {
-        throw new PiHostError('SESSION_BUSY', `Background commands did not stop for session ${sessionId}. Retry the deletion.`);
-      }
+      const [backgroundOutcome] = await Promise.all([background.dispose(sessionId), subagents.remove(sessionId), todos.forgetSession(sessionId)]);
+      if (!backgroundOutcome.settled) { throw new PiHostError('SESSION_BUSY', `Background commands did not stop for session ${sessionId}. Retry the deletion.`); }
       await options.onSessionDeleted?.(sessionId, directory);
     },
     publishEvent: (payload) => ws?.pushEvent(payload),

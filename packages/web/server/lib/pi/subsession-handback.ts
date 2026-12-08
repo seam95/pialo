@@ -326,22 +326,25 @@ export interface SessionInfoSnapshot {
   messageCount?: number | undefined;
   updatedAt?: number | undefined;
   contextUsage?: SubsessionContextUsage | undefined;
-  ownership?: 'managed' | 'collaborative' | undefined;
+  ownership?: 'managed' | 'collaborative' | 'standalone' | undefined;
   turnStartedAt?: number | null | undefined;
   lastActivityAt?: number | undefined;
   activeTools?: readonly SessionInfoToolSnapshot[] | undefined;
   backgroundCommands?: readonly string[] | undefined;
+  activeWaits?: number | undefined;
   runningSubagents?: readonly string[] | undefined;
 }
 
 const RUNTIME_ACTIVE_TOOLS_MAX = 5;
 
 const durationLabel = (ms: number): string => {
-  const totalMinutes = Math.max(0, Math.round(ms / 60_000));
-  const hours = Math.floor(totalMinutes / 60);
-  const minutes = totalMinutes % 60;
-  if (hours === 0) return `${minutes}m`;
-  return `${hours}h ${minutes}m`;
+  const totalSeconds = Math.max(0, Math.round(ms / 1000));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  if (minutes > 0) return `${minutes}m ${seconds}s`;
+  return `${seconds}s`;
 };
 
 export function formatSessionList(items: readonly SessionListItem[]): string {
@@ -401,7 +404,10 @@ export function formatSessionInfo(info: SessionInfoSnapshot, now: number = Date.
     lines.push(`activeTools: ${rendered.join(', ')}${more > 0 ? `, +${more} more` : ''}`);
   }
   if (info.backgroundCommands !== undefined && info.backgroundCommands.length > 0) {
-    lines.push(`backgroundCommands: ${info.backgroundCommands.join(', ')}`);
+    lines.push(`backgroundCommands (${info.backgroundCommands.length}): ${info.backgroundCommands.join(', ')}`);
+  }
+  if (info.activeWaits !== undefined && info.activeWaits > 0) {
+    lines.push(`activeWaits: ${info.activeWaits}`);
   }
   if (info.runningSubagents !== undefined && info.runningSubagents.length > 0) {
     lines.push(`runningSubagents: ${info.runningSubagents.join(', ')}`);

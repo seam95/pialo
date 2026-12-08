@@ -54,7 +54,10 @@ describe('subsession watchdog', () => {
 
     clock += 7 * 60_000;
     await watchdog.scanOnce();
-    expect(notices).toHaveLength(3);
+    // The activity at 35m resets the stall clock; 16m of fresh silence is
+    // long enough to alert again instead of waiting out the old timestamp.
+    expect(notices).toHaveLength(4);
+    expect(notices[3]?.kind).toBe('stalled');
   });
 
   test('emits long_running checkins every 30m while the child keeps streaming actively', async () => {

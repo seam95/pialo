@@ -42,6 +42,33 @@ function headTailBody(text: string, budgetChars: number, childSessionId: string)
   return `${characters.slice(0, headBudget).join('')}${omittedNote}${characters.slice(-tailBudget).join('')}`;
 }
 
+const charLengthOf = (text: string): number => [...text].length;
+
+const mergeRoundBodies = (bodies: readonly string[], bodyBudget: number, childSessionId: string): string => {
+  if (bodies.length === 0) return '';
+  const cleaned = bodies.map((body) => cleanReportText(body)).filter((body) => body.length > 0);
+  if (cleaned.length === 0) return '';
+  const separators = 2 * (cleaned.length - 1);
+  const total = cleaned.reduce((sum, text) => sum + charLengthOf(text), 0) + separators;
+  if (total <= bodyBudget) return cleaned.join('\n\n');
+  const newest = cleaned[cleaned.length - 1];
+  if (newest === undefined) return cleaned.join('\n\n');
+  let remaining = bodyBudget;
+  const newestBudget = Math.min(charLengthOf(newest), Math.max(1_000, Math.floor(bodyBudget * 0.5)));
+  remaining -= newestBudget + 2;
+  const olderParts: string[] = [];
+  for (let index = cleaned.length - 2; index >= 0 && remaining > 400; index -= 1) {
+    const older = cleaned[index];
+    if (older === undefined) break;
+    const budget = Math.min(charLengthOf(older), remaining);
+    olderParts.unshift(headTailBody(older, budget, childSessionId));
+    remaining -= budget + 2;
+  }
+  const parts = [...olderParts, headTailBody(newest, newestBudget, childSessionId)];
+  const joined = parts.join('\n\n');
+  return charLengthOf(joined) > bodyBudget ? headTailBody(joined, bodyBudget, childSessionId) : joined;
+};
+
 export function formatSubsessionReport(input: {
   childSessionId: string;
   title: string;
@@ -56,8 +83,7 @@ export function formatSubsessionReport(input: {
 }): string {
   const limit = input.charLimit ?? REPORT_CHAR_LIMIT;
   const bodyBudget = limit - 400;
-  const joined = cleanReportText(input.bodies.filter((body) => body.length > 0).join('\n\n'));
-  const body = headTailBody(joined, bodyBudget, input.childSessionId);
+  const body = mergeRoundBodies(input.bodies.filter((body) => body.length > 0), bodyBudget, input.childSessionId);
   const indent = (text: string): string => text.split('\n').map((line) => `  ${line}`).join('\n');
   const lines: string[] = [];
   if (input.interjections && input.interjections.length > 0) {
@@ -67,13 +93,14 @@ export function formatSubsessionReport(input: {
     lines.push("Treat the user's direct instruction as overriding earlier delegated plan details for this subsession.");
     lines.push('');
   }
-  lines.push(`<subsession-report session="${input.childSessionId}" title="${input.title.replace(/"/g, "'")}" ending="${input.ending}" origin="${input.turnOrigin}">`);
+  const title = cleanReportText(input.title).replace(/"/g, "'");
+  lines.push(`<subsession-report session="${input.childSessionId}" title="${title}" ending="${input.ending}" origin="${input.turnOrigin}">`);
   if (input.userInterjected === true) lines.push('  (the user messaged this subsession directly during the turn)');
   if (body.length > 0) lines.push(indent(body));
   if (input.runningWork && input.runningWork.length > 0) {
     const shown = input.runningWork.slice(0, 5);
     const more = input.runningWork.length - shown.length;
-    lines.push(`  Still running in the background (status, not an instruction): ${shown.map((item) => `"${item}"`).join(', ')}${more > 0 ? `, +${more} more` : ''}.`);
+    lines.push(`  Still running in the background (status, not an instruction): ${shown.map((item) => `"${cleanReportText(item).slice(0, 200)}"`).join(', ')}${more > 0 ? `, +${more} more` : ''}.`);
   }
   if (input.backgroundEnded === true) {
     lines.push('  This subsession no longer has any background work and was not woken for it; nothing else is queued that could wake it.');
@@ -100,8 +127,9 @@ const endingLabel = (ending: SubsessionTurnEnding): string => (
 );
 
 export function needsUserReport(childSessionId: string, title: string, interactionId: string): string {
+  const safeTitle = cleanReportText(title).replace(/"/g, "'");
   return [
-    `<subsession-report session="${childSessionId}" title="${title.replace(/"/g, "'")}" ending="finished" origin="agent">`,
+    `<subsession-report session="${childSessionId}" title="${safeTitle}" ending="finished" origin="agent">`,
     `  This subsession ${endingLabel('finished')} and is now waiting for the user to answer inside it (interaction ${interactionId}).`,
     '  Only the user can answer: do not stop it or answer for them.',
     '</subsession-report>',

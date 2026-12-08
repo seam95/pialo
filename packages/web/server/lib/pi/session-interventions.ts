@@ -16,6 +16,7 @@ export interface SessionInterventionSources {
   };
   archiveSessions?: ((ids: readonly string[]) => Promise<{ failedIds: string[] }>) | undefined;
   activeWaits?: ((sessionId: string) => number) | undefined;
+  managedSubsessions?: ((sessionId: string) => readonly { title: string; running: boolean }[]) | undefined;
 }
 
 export interface SessionInterventions {
@@ -23,7 +24,7 @@ export interface SessionInterventions {
   abortSession: (sessionId: string) => Promise<void>;
   stopSubagents: (sessionId: string) => Promise<void>;
   backgroundSnapshot: (sessionId: string) => WireBackgroundCommand[];
-  disposeBackground: (sessionId: string) => Promise<void>;
+  disposeBackground: (sessionId: string) => Promise<BoundedSettleResult>;
   subagentList: (sessionId: string) => Promise<readonly WireSubagentSummary[]>;
   archiveSessions: (ids: readonly string[]) => Promise<{ failedIds: string[] }>;
   ownWorkProbe: (childSessionId: string) => Promise<{ running: string[]; waitsOnAnswer: boolean } | null>;
@@ -34,7 +35,7 @@ export function createSessionInterventions(sources: SessionInterventionSources):
   const subagentList = async (sessionId: string): Promise<readonly WireSubagentSummary[]> => sources.subagents().list(sessionId);
   return {
     steerSession: async (sessionId, text, turnOrigin) => {
-      await sources.sessionManager().steer(sessionId, text, undefined, undefined, true, turnOrigin);
+      await sources.sessionManager().steer(sessionId, text, undefined, undefined, undefined, turnOrigin);
     },
     abortSession: async (sessionId) => {
       await sources.sessionManager().abort(sessionId, false);
@@ -43,13 +44,11 @@ export function createSessionInterventions(sources: SessionInterventionSources):
       await sources.subagents().stopAll(sessionId);
     },
     backgroundSnapshot,
-    disposeBackground: async (sessionId) => {
-      await sources.background().dispose(sessionId);
-    },
+    disposeBackground: (sessionId) => sources.background().dispose(sessionId),
     subagentList,
     archiveSessions: sources.archiveSessions ?? (async (ids) => ({ failedIds: [...ids] })),
     ownWorkProbe: async (childSessionId) => {
-      const base = await createOwnWorkProbe({ backgroundSnapshot, subagentList })(childSessionId);
+      const base = await createOwnWorkProbe({ backgroundSnapshot, subagentList, managedSubsessions: sources.managedSubsessions })(childSessionId);
       const waitCount = sources.activeWaits?.(childSessionId) ?? 0;
       if (!base) return waitCount > 0 ? { running: [`${waitCount} active session wait(s)`], waitsOnAnswer: false } : null;
       return waitCount > 0 ? { ...base, running: [...base.running, `${waitCount} active session wait(s)`] } : base;

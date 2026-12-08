@@ -26,6 +26,7 @@ import { createSubagentsRuntime, type SubagentsRuntime } from './subagents-host.
 import type { SessionSearchOptions, SessionSearchResult } from './subsession-handback.js';
 import { createSubsessionsRuntime, type SubsessionsRuntime } from './subsessions-host.js';
 import type { OperatorChildMetadataPortOption } from './subsession-takeover.js';
+import type { BoundedSettleResult } from './bounded-settle.js';
 import type { CreateSessionInput } from './session-manager.js';
 import {
   appendSessionLineage,
@@ -66,6 +67,13 @@ export interface DelegationWiringDependencies {
   ) => Promise<void>;
   parentBranchHasDelivery: (parentSessionId: string, deliveryId: string) => Promise<boolean>;
   ownWorkProbe?: ((childSessionId: string) => Promise<{ running: string[]; waitsOnAnswer: boolean } | null>) | undefined;
+  watchdogActivity?: ((sessionId: string) => {
+    streaming: boolean;
+    waitingOnUser: boolean;
+    turnStartedAt: number | null;
+    lastActivityAt: number;
+    activeTools: Array<{ name: string; preview: string; startedAt: number }>;
+  } | undefined) | undefined;
   publishMetadataChanged?: ((sessionId: string, directory: string, metadata: Record<string, WireJson>) => void) | undefined;
   metadata?: OperatorChildMetadataPortOption;
   isLeadSession?: ((sessionId: string) => boolean) | undefined;
@@ -73,10 +81,11 @@ export interface DelegationWiringDependencies {
   abortSession?: ((sessionId: string) => Promise<void>) | undefined;
   stopSubagents?: ((sessionId: string) => Promise<void>) | undefined;
   backgroundSnapshot?: ((sessionId: string) => readonly WireBackgroundCommand[]) | undefined;
-  disposeBackground?: ((sessionId: string) => Promise<void>) | undefined;
+  disposeBackground?: ((sessionId: string) => Promise<BoundedSettleResult>) | undefined;
   subagentList?: ((sessionId: string) => Promise<readonly WireSubagentSummary[]>) | undefined;
   archiveSessions?: ((ids: readonly string[]) => Promise<{ failedIds: string[] }>) | undefined;
   cancelSessionWaits?: ((sessionId: string) => Promise<void>) | undefined;
+  activeWaitsOf?: ((sessionId: string) => number) | undefined;
   readMessages: (input: {
     directory: string;
     sessionId: string;
@@ -289,6 +298,7 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
     sendHostReport: dependencies.sendHostReport,
     parentBranchHasDelivery: dependencies.parentBranchHasDelivery,
     ownWorkProbe: dependencies.ownWorkProbe,
+    watchdogActivity: dependencies.watchdogActivity,
     isLeadSession: dependencies.isLeadSession,
     steerSession: dependencies.steerSession,
     abortSession: dependencies.abortSession,
@@ -298,6 +308,7 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
     subagentList: dependencies.subagentList,
     archiveSessions: dependencies.archiveSessions,
     cancelSessionWaits: dependencies.cancelSessionWaits,
+    activeWaitsOf: dependencies.activeWaitsOf,
     ensureAttached: dependencies.attachSession,
     readMessages: dependencies.readMessages,
     searchSessions: dependencies.searchSessions,

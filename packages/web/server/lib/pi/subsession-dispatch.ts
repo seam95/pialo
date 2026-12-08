@@ -1,18 +1,25 @@
 import { randomUUID } from 'node:crypto';
-import fs from 'node:fs';
 import path from 'node:path';
 
 import type { SessionSummary, SubsessionContextUsage, SubsessionQueuedNote, SubsessionQueuedNotesSnapshot, WireJson } from '@pialo/contracts';
-import { z } from 'zod';
 
-import { writeFileAtomicSync } from '../shared/atomic-write.js';
-import { withFileLock } from '../shared/file-lock.js';
 import { PiHostError } from './errors.js';
 import type { AgentSettlement } from '@pialo/contracts';
-import type { PersistedWakeState, SessionWakeBudget } from './session-wake-budget.js';
+import type { SessionWakeBudget } from './session-wake-budget.js';
 import { sanitizeNoteExcerpt, type SubsessionTurnEnding } from './subsession-notes-format.js';
 import { cleanReportText, deliveryStateOf, formatSubsessionReport, needsUserReport, REPORT_CHAR_LIMIT, type DispatchDeliveryState } from './subsession-report.js';
-export type { DispatchDeliveryState };
+import {
+  DISPATCH_SAFE_ID,
+  commitDispatchDocument,
+  emptyDispatchDocument,
+  loadDispatchDocument,
+  persistDispatchDocument,
+  type DispatchDocument,
+  type QueuedSummaryRecord,
+  type SubsessionDispatchEntry,
+} from './subsession-dispatch-store.js';
+
+export type { DispatchDeliveryState, SubsessionDispatchEntry, QueuedSummaryRecord };
 export { REPORT_CHAR_LIMIT };
 
 export const DISPATCH_MAX_ENTRIES = 200;
@@ -33,6 +40,7 @@ export interface DispatchDelivery {
   kind: DispatchDeliveryKind;
   payload: string;
   state: DispatchDeliveryState;
+  childTitle?: string | undefined;
   userInterjected?: boolean | undefined;
   createdAt: number;
   attempts: number;
@@ -44,46 +52,10 @@ export interface DispatchHeld {
   bodies: string[];
   interjections: string[];
   lastLeafId: string;
-}
-
-export interface SubsessionDispatchEntry {
-  id: string;
-  parentSessionId: string;
-  parentDirectory: string;
-  childSessionId: string;
-  childDirectory: string;
-  ownership: DispatchOwnership;
-  follow: boolean;
-  wakeWhenDone: boolean;
-  lastDeliveredLeafId?: string | undefined;
-  notifiedInteractionIds?: string[] | undefined;
-  pendingDelivery?: DispatchDelivery | undefined;
-  held?: DispatchHeld | undefined;
-  watchingBackground?: boolean | undefined;
-  createdAt: number;
-  updatedAt: number;
-}
-
-interface QueuedSummaryRecord {
-  noteId: string;
-  childSessionId: string;
-  title: string;
-  ending: SubsessionTurnEnding;
-  turnOrigin: 'user' | 'agent';
-  excerpt: string;
-  totalChars: number;
-  createdAt: number;
-  name?: string | undefined;
-  worktreeBranch?: string | undefined;
+  ending?: SubsessionTurnEnding | undefined;
   waitsOnUser?: boolean | undefined;
-  contextUsage?: SubsessionContextUsage | undefined;
-}
-
-interface DispatchDocument {
-  version: 1;
-  wakeStates: Record<string, PersistedWakeState>;
-  entries: SubsessionDispatchEntry[];
-  queuedSummaries: Record<string, QueuedSummaryRecord[]>;
+  childTitle?: string | undefined;
+  backgroundGoneSince?: number | undefined;
 }
 
 export interface ChildSettledInput {
@@ -134,6 +106,7 @@ export interface SubsessionDispatchDependencies {
   } | undefined;
   isDeletionFrozen: (sessionId: string) => boolean;
   isSessionRemoved: (sessionId: string) => boolean;
+  isSessionArchived?: ((sessionId: string) => Promise<boolean>) | undefined;
   findSession: (sessionId: string) => Promise<SessionSummary | null>;
   ensureAttached: (sessionId: string, directory: string) => Promise<void>;
   sendHostMessage: (sessionId: string, content: string, options: SubsessionDispatchSendOptions) => Promise<void>;
@@ -149,6 +122,7 @@ export interface SubsessionDispatchDependencies {
 export interface EntryBusy {
   streaming: boolean;
   occupied: boolean;
+  blocked: boolean;
 }
 
 export interface SubsessionDispatchRuntime {
@@ -179,78 +153,9 @@ export interface SubsessionDispatchRuntime {
   stop: () => void;
 }
 
-const SAFE_ID = /^[A-Za-z0-9._-]{1,128}$/;
-
-const entrySchema = z.object({
-  id: z.string().min(1).max(128),
-  parentSessionId: z.string().regex(SAFE_ID),
-  parentDirectory: z.string().min(1).max(4096),
-  childSessionId: z.string().regex(SAFE_ID),
-  childDirectory: z.string().min(1).max(4096),
-  ownership: z.enum(['managed', 'collaborative']),
-  follow: z.boolean(),
-  wakeWhenDone: z.boolean(),
-  lastDeliveredLeafId: z.string().max(256).optional(),
-  notifiedInteractionIds: z.array(z.string().min(1).max(256)).max(64).optional(),
-  pendingDelivery: z.object({
-    deliveryId: z.string().min(1).max(128),
-    kind: z.enum(['turn', 'needs_user', 'watchdog', 'background_still_running', 'background_ended', 'detached', 'deleted']),
-    payload: z.string(),
-    state: z.enum(['completed', 'failed', 'stopped', 'lost', 'working', 'needs_user']),
-    userInterjected: z.boolean().optional(),
-    createdAt: z.number(),
-    attempts: z.number().int().nonnegative(),
-    leafId: z.string().max(256).optional(),
-  }).optional(),
-  held: z.object({
-    since: z.number(),
-    bodies: z.array(z.string()).max(64),
-    interjections: z.array(z.string().max(512)).max(64).default([]),
-    lastLeafId: z.string().max(256),
-  }).optional(),
-  watchingBackground: z.boolean().optional(),
-  createdAt: z.number(),
-  updatedAt: z.number(),
-});
-
-const queuedSummarySchema = z.object({
-  noteId: z.string().min(1).max(128),
-  childSessionId: z.string().regex(SAFE_ID),
-  title: z.string().min(1).max(200),
-  ending: z.enum(['finished', 'failed', 'stopped', 'lost']),
-  turnOrigin: z.enum(['user', 'agent']),
-  excerpt: z.string().max(1_000),
-  totalChars: z.number().int().nonnegative(),
-  createdAt: z.number(),
-  name: z.string().max(64).optional(),
-  worktreeBranch: z.string().max(512).optional(),
-  waitsOnUser: z.boolean().optional(),
-  contextUsage: z.object({
-    tokens: z.number(),
-    contextWindow: z.number(),
-    percent: z.number(),
-    compactAtTokens: z.number().optional(),
-    stale: z.boolean().optional(),
-  }).transform((raw): SubsessionContextUsage => {
-    const usage: SubsessionContextUsage = { tokens: raw.tokens, contextWindow: raw.contextWindow, percent: raw.percent };
-    if (raw.compactAtTokens !== undefined) usage.compactAtTokens = raw.compactAtTokens;
-    if (raw.stale !== undefined) usage.stale = raw.stale;
-    return usage;
-  }).optional(),
-});
-
-const documentSchema = z.object({
-  version: z.literal(1),
-  wakeStates: z.record(z.string(), z.object({
-    consecutiveAutoWakes: z.number(),
-    pausedReason: z.enum(['wake_cap', 'stopped', 'error']).nullable(),
-    updatedAt: z.number(),
-  })),
-  entries: z.array(entrySchema),
-  queuedSummaries: z.record(z.string(), z.array(queuedSummarySchema)),
-});
-
-const emptyDocument = (): DispatchDocument => ({ version: 1, wakeStates: {}, entries: [], queuedSummaries: {} });
+const queuedEndingOf = (state: DispatchDeliveryState): SubsessionTurnEnding => (
+  state === 'failed' ? 'failed' : state === 'stopped' ? 'stopped' : state === 'lost' ? 'lost' : 'finished'
+);
 
 export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatchDependencies): SubsessionDispatchRuntime {
   const now = dependencies.now ?? (() => Date.now());
@@ -261,8 +166,7 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
   const file = path.join(dependencies.dataDir, 'subsession-dispatch.json');
   const isLead = dependencies.isLeadSession ?? (() => false);
 
-  let document: DispatchDocument = emptyDocument();
-  let loadFailed = false;
+  let document: DispatchDocument = emptyDispatchDocument();
   let writeChain: Promise<unknown> = Promise.resolve();
   let stopped = false;
   const timers = new Set<{ cancel: () => void }>();
@@ -284,42 +188,11 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
     timers.add(handle);
   };
 
+  let loadFailed = false;
   const load = (): void => {
-    let raw: string;
-    try {
-      raw = fs.readFileSync(file, 'utf8');
-    } catch (error) {
-      // SAFETY: fs read errors carry a Node errno code that distinguishes a missing file from an unreadable one.
-      if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') return;
-      loadFailed = true;
-      return;
-    }
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      const backup = `${file}.corrupt-${Date.now()}`;
-      try {
-        fs.renameSync(file, backup);
-      } catch {
-        loadFailed = true;
-        return;
-      }
-      document = emptyDocument();
-      return;
-    }
-    const validated = documentSchema.safeParse(parsed);
-    if (!validated.success) {
-      const backup = `${file}.corrupt-${Date.now()}`;
-      try {
-        fs.renameSync(file, backup);
-        document = emptyDocument();
-      } catch {
-        loadFailed = true;
-      }
-      return;
-    }
-    document = validated.data;
+    const result = loadDispatchDocument(file);
+    document = result.document;
+    loadFailed = result.loadFailed;
   };
 
   const persist = (): void => {
@@ -327,16 +200,15 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
       throw new PiHostError('INTERNAL_ERROR', 'The subsession dispatch store is unreadable; refusing to overwrite it.');
     }
     document.wakeStates = Object.fromEntries(dependencies.budget.snapshot().map((entry) => [entry.sessionId, entry.state]));
-    fs.mkdirSync(dependencies.dataDir, { recursive: true, mode: 0o700 });
-    writeFileAtomicSync(file, JSON.stringify(document), { mode: 0o600 });
+    persistDispatchDocument(dependencies.dataDir, file, document);
   };
 
   const mutate = (fn: () => boolean): Promise<void> => {
     const next = writeChain.then(async () => {
       if (!fn()) return;
-      await withFileLock(`${file}.lock`, () => {
+      await commitDispatchDocument(file, () => {
         persist();
-      }, { waitMs: 10_000 });
+      });
     });
     writeChain = next.catch(() => undefined);
     return next;
@@ -411,10 +283,9 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
 
   const busyOf = (sessionId: string): EntryBusy => {
     const entry = dependencies.getSessionEntry(sessionId);
-    if (!entry || entry.disposed) return { streaming: false, occupied: false };
+    if (!entry || entry.disposed) return { streaming: false, occupied: false, blocked: false };
     const streaming = entry.session.isStreaming === true;
-    const occupied = streaming
-      || entry.session.pendingMessageCount > 0
+    const blocked = entry.session.pendingMessageCount > 0
       || entry.heldInputs !== undefined
       || entry.manualCompactionInProgress === true
       || entry.piCompactionInProgress === true
@@ -422,7 +293,7 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
       || entry.delegationTransition !== undefined
       || entry.toolResponses.hasPending()
       || entry.webUi.pending() !== null;
-    return { streaming, occupied };
+    return { streaming, occupied: streaming || blocked, blocked };
   };
 
   const retryDelayMs = (attempts: number): number => (
@@ -436,29 +307,57 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
     });
   };
 
+  const bumpAndScheduleRetry = (entry: SubsessionDispatchEntry): void => {
+    if (entry.pendingDelivery) {
+      entry.pendingDelivery = { ...entry.pendingDelivery, attempts: entry.pendingDelivery.attempts + 1 };
+      entry.updatedAt = now();
+      void mutate(() => true);
+    }
+    scheduleRetry(entry);
+  };
+
   const markDelivered = (entry: SubsessionDispatchEntry, leafId?: string): void => {
     delete entry.pendingDelivery;
     if (leafId !== undefined) entry.lastDeliveredLeafId = leafId;
     entry.updatedAt = now();
   };
 
+  const deliveringEntryIds = new Set<string>();
+
   const deliverEntry = async (entryId: string): Promise<void> => {
+    if (deliveringEntryIds.has(entryId)) return;
     const entry = entryById(entryId);
     const delivery = entry?.pendingDelivery;
     if (!entry || !delivery) return;
+    deliveringEntryIds.add(entryId);
+    try {
+      await deliverEntryInner(entry, delivery);
+    } finally {
+      deliveringEntryIds.delete(entryId);
+    }
+  };
+
+  const deliverEntryInner = async (entry: SubsessionDispatchEntry, delivery: DispatchDelivery): Promise<void> => {
     const parentSessionId = entry.parentSessionId;
     if (dependencies.isSessionRemoved(parentSessionId)) {
       document.entries = document.entries.filter((candidate) => candidate.id !== entry.id);
       await mutate(() => true);
       return;
     }
+    if (await dependencies.isSessionArchived?.(parentSessionId) === true) return;
     if (dependencies.isDeletionFrozen(parentSessionId)) {
-      scheduleRetry(entry);
+      bumpAndScheduleRetry(entry);
       return;
     }
     let parentEntry = dependencies.getSessionEntry(parentSessionId);
     if (!parentEntry) {
-      const summary = await dependencies.findSession(parentSessionId).catch(() => null);
+      let summary: SessionSummary | null;
+      try {
+        summary = await dependencies.findSession(parentSessionId);
+      } catch {
+        bumpAndScheduleRetry(entry);
+        return;
+      }
       if (!summary) {
         document.entries = document.entries.filter((candidate) => candidate.id !== entry.id);
         await mutate(() => true);
@@ -468,13 +367,13 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
       await dependencies.ensureAttached(parentSessionId, entry.parentDirectory).catch(() => undefined);
       parentEntry = dependencies.getSessionEntry(parentSessionId);
       if (!parentEntry) {
-        scheduleRetry(entry);
+        bumpAndScheduleRetry(entry);
         return;
       }
     }
     const busy = busyOf(parentSessionId);
-    if (!parentEntry.session.isStreaming && busy.occupied) {
-      scheduleRetry(entry);
+    if (busy.blocked) {
+      bumpAndScheduleRetry(entry);
       return;
     }
     const duplicate = await dependencies.parentBranchHasDelivery(parentSessionId, delivery.deliveryId).catch(() => false);
@@ -515,34 +414,54 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
     markDelivered(entry, delivery.leafId);
     await mutate(() => true);
     notify(parentSessionId);
+    const queued = entry.queuedDelivery;
+    if (queued) {
+      delete entry.queuedDelivery;
+      entry.pendingDelivery = queued;
+      entry.updatedAt = now();
+      await mutate(() => true);
+      void deliverEntry(entry.id);
+    }
   };
 
   const enqueueDelivery = async (entry: SubsessionDispatchEntry, delivery: DispatchDelivery): Promise<void> => {
+    if (entry.pendingDelivery) {
+      entry.queuedDelivery = delivery;
+      entry.updatedAt = now();
+      await mutate(() => true);
+      return;
+    }
     entry.pendingDelivery = delivery;
     entry.updatedAt = now();
     await mutate(() => true);
     await deliverEntry(entry.id);
   };
 
-  const flushHeld = async (entry: SubsessionDispatchEntry, options: { runningWork?: string[] | undefined; backgroundEnded?: boolean | undefined } = {}): Promise<void> => {
+  const flushHeld = async (entry: SubsessionDispatchEntry, options: { runningWork?: string[] | undefined; backgroundEnded?: boolean | undefined; stillRunning?: boolean | undefined } = {}): Promise<void> => {
     const held = entry.held;
     if (!held) return;
     delete entry.held;
+    const ending = held.ending ?? 'finished';
     const payload = formatSubsessionReport({
       childSessionId: entry.childSessionId,
-      title: entry.childSessionId,
-      ending: 'finished',
+      title: held.childTitle ?? entry.childSessionId,
+      ending,
       turnOrigin: 'agent',
       bodies: held.bodies,
       interjections: held.interjections,
       runningWork: options.runningWork,
       backgroundEnded: options.backgroundEnded,
     });
+    const kind: DispatchDeliveryKind = options.backgroundEnded === true
+      ? 'background_ended'
+      : options.stillRunning === true ? 'background_still_running' : 'turn';
     await enqueueDelivery(entry, {
       deliveryId: randomUUID(),
-      kind: options.backgroundEnded === true ? 'background_ended' : 'turn',
+      kind,
       payload,
-      state: 'completed',
+      childTitle: held.childTitle,
+      userInterjected: held.interjections.length > 0,
+      state: deliveryStateOf(ending),
       createdAt: now(),
       attempts: 0,
       leafId: held.lastLeafId,
@@ -568,7 +487,7 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
     const entry = entryById(entryId);
     if (!entry?.held) return;
     if (dependencies.isSessionRemoved(entry.childSessionId)) {
-      await flushHeld(entry, { backgroundEnded: false });
+      await flushHeld(entry);
       return;
     }
     let probe: { running: string[]; waitsOnAnswer: boolean } | null = null;
@@ -589,18 +508,29 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
     }
     if (!probeFailed && probe !== null && probe.running.length === 0) {
       if (!childEntry.session.isStreaming) {
-        await flushHeld(entry);
+        const goneSince = held.backgroundGoneSince ?? now();
+        if (now() - goneSince < BACKGROUND_GONE_GRACE_MS) {
+          entry.held = { ...held, backgroundGoneSince: goneSince };
+          await mutate(() => true);
+          later(BACKGROUND_GONE_GRACE_MS, () => {
+            void recheckHeld(entryId);
+          });
+          return;
+        }
+        await flushHeld(entry, { backgroundEnded: true });
         return;
       }
+      entry.held = { ...held, backgroundGoneSince: undefined };
       scheduleHeldRecheck(entry);
       return;
     }
+    entry.held = { ...held, backgroundGoneSince: undefined };
     if (probeFailed) {
       scheduleHeldRecheck(entry);
       return;
     }
     if (probe !== null && now() - held.since >= BACKGROUND_HOLD_LIMIT_MS) {
-      await flushHeld(entry, { runningWork: probe.running });
+      await flushHeld(entry, { runningWork: probe.running, stillRunning: true });
       entry.watchingBackground = true;
       await mutate(() => true);
       scheduleWatch(entry.id);
@@ -636,7 +566,11 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
       return;
     }
     const childEntry = dependencies.getSessionEntry(entry.childSessionId);
-    if (childEntry && !childEntry.disposed && childEntry.session.isStreaming) return;
+    if (childEntry && !childEntry.disposed && childEntry.session.isStreaming) {
+      entry.watchingBackground = false;
+      await mutate(() => true);
+      return;
+    }
     entry.watchingBackground = false;
     await mutate(() => true);
     const payload = formatSubsessionReport({
@@ -704,7 +638,7 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
 
   return {
     registerChild: (input) => {
-      if (!SAFE_ID.test(input.parentSessionId) || !SAFE_ID.test(input.childSessionId)) {
+      if (!DISPATCH_SAFE_ID.test(input.parentSessionId) || !DISPATCH_SAFE_ID.test(input.childSessionId)) {
         throw new PiHostError('INVALID_PARAMS', 'Invalid subsession id');
       }
       upsertEntry(input);
@@ -715,6 +649,7 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
       if (stopped) return;
       if (dependencies.isSessionRemoved(input.parentSessionId)) return;
       const entry = upsertEntry(input);
+      const childTitle = input.title.slice(0, 200) || entry.childSessionId;
       if (input.ownership === 'managed') {
         let probe: { running: string[]; waitsOnAnswer: boolean } | null = null;
         let probeFailed = false;
@@ -724,12 +659,19 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
           probeFailed = true;
         }
         const hasWork = probeFailed || (probe !== null && probe.running.length > 0);
-        if (hasWork) {
+        const settledClean = input.ending === 'finished' && input.waitsOnUser !== true
+          && childNeedsUser(input.childSessionId) === undefined;
+        if (hasWork && settledClean) {
           const held = entry.held ?? { since: now(), bodies: [], interjections: [], lastLeafId: input.leafId };
           if (held.bodies.length === 0) held.since = now();
           held.bodies.push(input.body);
+          held.bodies = held.bodies.slice(-64);
           held.interjections.push(...(input.userInterjections ?? []));
+          held.interjections = held.interjections.slice(-64);
           held.lastLeafId = input.leafId;
+          held.ending = input.ending;
+          held.waitsOnUser = input.waitsOnUser;
+          held.childTitle = childTitle;
           entry.held = held;
           entry.watchingBackground = false;
           await mutate(() => true);
@@ -737,7 +679,15 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
           return;
         }
         if (entry.held) {
-          entry.held.bodies.push(input.body);
+          const held = entry.held;
+          held.bodies.push(input.body);
+          held.bodies = held.bodies.slice(-64);
+          held.interjections.push(...(input.userInterjections ?? []));
+          held.interjections = held.interjections.slice(-64);
+          held.lastLeafId = input.leafId;
+          held.ending = input.ending;
+          held.waitsOnUser = input.waitsOnUser;
+          held.childTitle = childTitle;
           await flushHeld(entry, { runningWork: probe?.running });
           return;
         }
@@ -760,6 +710,8 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
         deliveryId: randomUUID(),
         kind: 'turn',
         payload,
+        childTitle,
+        userInterjected: (input.userInterjections?.length ?? 0) > 0,
         state: deliveryStateOf(input.ending),
         createdAt: now(),
         attempts: 0,
@@ -797,7 +749,7 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
       const entry = entryOf(childSessionId);
       const existing = needsUserTimers.get(childSessionId);
       const interactionId = childNeedsUser(childSessionId);
-      if (!entry || interactionId === undefined) {
+      if (!entry || entry.ownership !== 'collaborative' || interactionId === undefined) {
         if (existing) {
           existing.cancel();
           needsUserTimers.delete(childSessionId);
@@ -823,7 +775,7 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
         const live = entryOf(childSessionId);
         if (!live || current !== interactionId) return;
         if (now() - since < NEEDS_USER_DEBOUNCE_MS) return;
-        live.notifiedInteractionIds = [...(live.notifiedInteractionIds ?? []), interactionId];
+        live.notifiedInteractionIds = [...(live.notifiedInteractionIds ?? []), interactionId].slice(-64);
         void mutate(() => true).then(() => enqueueDelivery(live, {
           deliveryId: randomUUID(),
           kind: 'needs_user',
@@ -839,11 +791,19 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
 
     onParentSettled: (parentSessionId, settlement) => {
       dependencies.budget.noteTurnEnded(parentSessionId, settlement);
+      void mutate(() => true);
       notify(parentSessionId);
     },
 
     onParentUserMessage: (parentSessionId) => {
       dependencies.budget.noteUserMessage(parentSessionId);
+      void mutate(() => true);
+      for (const entry of document.entries) {
+        if (entry.parentSessionId === parentSessionId && entry.pendingDelivery) {
+          void deliverEntry(entry.id);
+        }
+      }
+      notify(parentSessionId);
     },
 
     enqueueWatchdogNotice: async (childSessionId, notice) => {
@@ -883,22 +843,22 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
     listQueuedNotes: async (parentSessionId) => {
       const notes: SubsessionQueuedNote[] = [];
       for (const entry of document.entries) {
-        if (entry.parentSessionId !== parentSessionId || !entry.pendingDelivery) continue;
-        const delivery = entry.pendingDelivery;
-        if (delivery.kind === 'deleted') continue;
+        if (entry.parentSessionId !== parentSessionId) continue;
+        const delivery = entry.pendingDelivery ?? entry.queuedDelivery;
+        if (!delivery || delivery.kind === 'deleted') continue;
         const { excerpt, totalChars } = sanitizeNoteExcerpt(delivery.payload);
         const note: SubsessionQueuedNote = {
           noteId: delivery.deliveryId,
           parentSessionId,
           childSessionId: entry.childSessionId,
-          title: entry.childSessionId,
-          ending: delivery.state === 'lost' ? 'lost' : delivery.state === 'stopped' ? 'stopped' : 'finished',
+          title: delivery.childTitle ?? entry.childSessionId,
+          ending: queuedEndingOf(delivery.state),
           turnOrigin: 'agent',
           excerpt,
           totalChars,
           createdAt: delivery.createdAt,
         };
-        if (delivery.userInterjected === true) note.waitsOnUser = true;
+        if (delivery.userInterjected === true) note.userInterjected = true;
         notes.push(note);
       }
       for (const record of document.queuedSummaries[parentSessionId] ?? []) {
@@ -959,6 +919,7 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
         delete document.wakeStates[sessionId];
         changed = true;
       }
+      dependencies.budget.forget(sessionId);
       if (!changed) return;
       await mutate(() => true);
     },

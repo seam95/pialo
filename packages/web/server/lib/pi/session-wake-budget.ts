@@ -30,6 +30,7 @@ export interface SessionWakeBudget {
   noteTurnEnded: (sessionId: string, settlement: AgentSettlement | null) => void;
   resumeWake: (sessionId: string) => void;
   pauseReasonOf: (sessionId: string) => SubsessionWakePauseReason | null;
+  forget: (sessionId: string) => void;
   snapshot: () => PersistedWakeStateEntry[];
   hydrate: (states: readonly PersistedWakeStateEntry[]) => void;
 }
@@ -69,7 +70,10 @@ export function createSessionWakeBudget(options: SessionWakeBudgetOptions = {}):
     const state = stateOf(sessionId);
     state.consecutiveAutoWakes += 1;
     const cap = isLead ? leadCap : defaultCap;
-    if (state.consecutiveAutoWakes >= cap && state.pausedReason === null) state.pausedReason = 'wake_cap';
+    if (state.consecutiveAutoWakes >= cap && state.pausedReason === null) {
+      state.pausedReason = 'wake_cap';
+      notify(sessionId);
+    }
   };
 
   const noteUserMessage = (sessionId: string): void => {
@@ -82,10 +86,11 @@ export function createSessionWakeBudget(options: SessionWakeBudgetOptions = {}):
   };
 
   const noteTurnEnded = (sessionId: string, settlement: AgentSettlement | null): void => {
-    if (settlement?.stopReason !== 'aborted' && settlement?.stopReason !== 'error') return;
+    const stopReason = settlement?.stopReason;
+    if (stopReason !== 'aborted' && stopReason !== 'error' && stopReason !== 'length') return;
     const state = stateOf(sessionId);
     const wasPaused = state.pausedReason !== null;
-    state.pausedReason = 'stopped';
+    state.pausedReason = stopReason === 'aborted' ? 'stopped' : 'error';
     if (!wasPaused) notify(sessionId);
   };
 
@@ -100,6 +105,10 @@ export function createSessionWakeBudget(options: SessionWakeBudgetOptions = {}):
   const pauseReasonOf = (sessionId: string): SubsessionWakePauseReason | null => (
     states.get(sessionId)?.pausedReason ?? null
   );
+
+  const forget = (sessionId: string): void => {
+    states.delete(sessionId);
+  };
 
   const snapshot = (): PersistedWakeStateEntry[] => {
     const stamp = now();
@@ -119,5 +128,5 @@ export function createSessionWakeBudget(options: SessionWakeBudgetOptions = {}):
     }
   };
 
-  return { canAutoWake, consumeAutoWake, noteUserMessage, noteTurnEnded, resumeWake, pauseReasonOf, snapshot, hydrate };
+  return { canAutoWake, consumeAutoWake, noteUserMessage, noteTurnEnded, resumeWake, pauseReasonOf, forget, snapshot, hydrate };
 }

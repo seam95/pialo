@@ -39,6 +39,7 @@ export interface PiSessionEntry {
   turnStartedAt: number | null;
   activeTools: Map<string, ActiveToolSnapshot>;
   lastStreamingPulseAt: number;
+  toolCallsThisTurn: number;
   userInterjections: string[];
   lastSettlement: AgentSettlement | null;
   activeTurnOrigin?: 'user' | 'agent';

@@ -153,15 +153,24 @@ const interactionIdOf = (
   return summary.state?.needsInput?.interactionId;
 };
 
+export interface SessionStatusSources {
+  runningBackgroundCommands?: number | undefined;
+  runningSubagents?: number | undefined;
+  activeWaits?: number | undefined;
+  runningManagedChildren?: number | undefined;
+}
+
 export function sessionStatusOf(
   summary: SessionSummary,
   entry: SubsessionsSessionEntry | undefined,
-  runningBackgroundCommands?: number | undefined,
+  sources?: SessionStatusSources | undefined,
 ): LinkedSessionStatus {
   if (interactionIdOf(summary, entry) !== undefined) return 'needs the user';
   const streaming = entry ? entry.session.isStreaming : summary.isStreaming;
   if (streaming) return 'working';
-  if ((runningBackgroundCommands ?? 0) > 0) return 'working';
+  if ((sources?.runningBackgroundCommands ?? 0) > 0) return 'working';
+  if ((sources?.runningSubagents ?? 0) > 0) return 'working';
+  if ((sources?.runningManagedChildren ?? 0) > 0) return 'working';
   const settlement = entry?.lastSettlement ?? summary.lastSettlement ?? null;
   if (settlement) {
     if (settlement.stopReason === 'error' || settlement.stopReason === 'length') return 'failed';
@@ -240,7 +249,7 @@ export function createSubsessionRoster(dependencies: SubsessionRosterDependencie
         directory: summary.directory,
         title: summary.title,
         name: sessionNameOf(summary, isRoot),
-        status: sessionStatusOf(summary, entry, runningBackground),
+        status: sessionStatusOf(summary, entry, { runningBackgroundCommands: runningBackground }),
         isRoot,
         wakeParentWhenDone: summary.lineage?.wakeParentWhenDone !== false,
       };

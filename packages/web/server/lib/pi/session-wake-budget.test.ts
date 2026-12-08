@@ -35,8 +35,13 @@ describe('session wake budget', () => {
     expect(budget.pauseReasonOf('p1')).toBeNull();
 
     budget.noteTurnEnded('p1', { stopReason: 'error' });
-    expect(budget.pauseReasonOf('p1')).toBe('stopped');
+    expect(budget.pauseReasonOf('p1')).toBe('error');
     budget.noteUserMessage('p1');
+    expect(budget.pauseReasonOf('p1')).toBeNull();
+
+    budget.noteTurnEnded('p1', { stopReason: 'length' });
+    expect(budget.pauseReasonOf('p1')).toBe('error');
+    budget.resumeWake('p1');
     expect(budget.pauseReasonOf('p1')).toBeNull();
 
     budget.noteTurnEnded('p1', { stopReason: 'stop' });

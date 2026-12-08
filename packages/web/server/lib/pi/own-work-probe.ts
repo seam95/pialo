@@ -1,5 +1,6 @@
 import type { WireBackgroundCommand, WireSubagentSummary } from '@pialo/contracts';
 
+import { sanitizeSensitiveText } from './session-activity.js';
 import { isRecord } from '../shared/object-guards.js';
 
 export interface OwnWorkProbeResult {
@@ -10,6 +11,7 @@ export interface OwnWorkProbeResult {
 export interface OwnWorkProbeSources {
   backgroundSnapshot: (sessionId: string) => readonly WireBackgroundCommand[];
   subagentList: (sessionId: string) => Promise<readonly WireSubagentSummary[]>;
+  managedSubsessions?: ((sessionId: string) => readonly { title: string; running: boolean }[]) | undefined;
 }
 
 const COMMAND_PREVIEW_CHARS = 120;
@@ -20,12 +22,15 @@ export function createOwnWorkProbe(sources: OwnWorkProbeSources): (childSessionI
     for (const command of await sources.backgroundSnapshot(childSessionId)) {
       if (command.status !== 'running') continue;
       const seconds = Math.max(1, Math.round((Date.now() - command.startedAt) / 1000));
-      running.push(`${command.command.slice(0, COMMAND_PREVIEW_CHARS)} (${seconds}s)`);
+      running.push(`${sanitizeSensitiveText(command.command, COMMAND_PREVIEW_CHARS)} (${seconds}s)`);
     }
     for (const subagent of await sources.subagentList(childSessionId)) {
       if (subagent.status === 'running' || subagent.status === 'queued') {
         running.push(`hidden subagent ${subagent.name ?? subagent.childSessionId}`);
       }
+    }
+    for (const child of sources.managedSubsessions?.(childSessionId) ?? []) {
+      running.push(`${child.running ? 'running' : 'queued'} managed subsession ${child.title}`);
     }
     return { running, waitsOnAnswer: false };
   };

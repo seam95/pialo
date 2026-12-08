@@ -307,7 +307,7 @@ export function createPiSessionManager(
       nextQueuedMessageId: 1,
       queueRevision: 0,
       lastActivityAt: Date.now(),
-      turnStartedAt: null, activeTools: new Map(), lastStreamingPulseAt: 0, userInterjections: [],
+      turnStartedAt: null, activeTools: new Map(), lastStreamingPulseAt: 0, toolCallsThisTurn: 0, userInterjections: [],
       lastSettlement: null,
       awaitingSettlement: false,
       cancelledRunId: null,

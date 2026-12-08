@@ -93,10 +93,12 @@ const harness = (): Harness => {
   const dependencies: SessionManagementOpsDependencies = {
     listSessions: async () => summaries,
     getSessionEntry: (sessionId) => {
-      if (!state.streaming.has(sessionId)) return undefined;
+      // Sessions absent from the list are cold on disk; listed sessions are
+      // attached, whether they are streaming or sitting idle.
+      if (!summaries.some((summary) => summary.sessionId === sessionId)) return undefined;
       // SAFETY: the ops only read isStreaming, webUi and sessionManager lineage from this stub.
       return {
-        session: { isStreaming: true, sessionManager: { getEntries: () => [] } },
+        session: { isStreaming: state.streaming.has(sessionId), sessionManager: { getEntries: () => [] } },
         directory: DIRECTORY,
         disposed: false,
         lastSettlement: null,
@@ -130,6 +132,7 @@ const harness = (): Harness => {
     ),
     disposeBackground: async (sessionId) => {
       state.disposedBackground.push(sessionId);
+      return { settled: true, timedOut: false, failed: 0 };
     },
     cancelSessionWaits: async (sessionId) => {
       state.cancelledWaits.push(sessionId);
@@ -158,6 +161,7 @@ const harness = (): Harness => {
 describe('session management interventions', () => {
   test('allows ancestor to steer running managed descendant, rejecting siblings, collaborative, child-to-parent, and cross-family', async () => {
     const h = harness();
+    h.streaming.add('managed-child');
     await h.ops.sendMessage('root-1', targetOf('managed-child'), 'focus on the failing test', undefined, undefined, undefined, { delivery: 'steer' });
     expect(h.steered).toEqual([{ sessionId: 'managed-child', text: 'focus on the failing test' }]);
     expect(h.sent).toEqual([]);
