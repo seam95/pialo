@@ -375,12 +375,11 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
     },
     compact: dependencies.compactSession ?? (async () => {}),
     onCompactCancelled: (sessionId) => { quietLeads.delete(sessionId); },
-    // SAFETY: the Lead patch is schema-checked JSON flowing to the wire publisher.
     publishMetadataChanged: (sessionId, directory, metadata) => {
-      // SAFETY: the Lead patch is schema-checked JSON flowing to the wire publisher.
-      const wireMetadata = metadata.pialo as Record<string, WireJson>;
-      dependencies.publishMetadataChanged?.(sessionId, directory, wireMetadata);
+      // SAFETY: the Lead carrier record is the JSON object the metadata channel carries.
+      dependencies.publishMetadataChanged?.(sessionId, directory, metadata as Record<string, WireJson>);
     },
+    directoryOf: (sessionId) => dependencies.sessionEntry(sessionId)?.directory ?? '',
   });
   const leadRoutes = createSessionLeadRoutes(lead);
 

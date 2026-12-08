@@ -46,6 +46,7 @@ export interface SessionLeadRuntimeDependencies {
   compact: (sessionId: string) => Promise<void>;
   onCompactCancelled: (sessionId: string) => void;
   publishMetadataChanged: (sessionId: string, directory: string, metadata: LeadCarrierRecord) => void;
+  directoryOf: (sessionId: string) => string;
   now?: (() => number) | undefined;
   schedule?: ((delayMs: number, fn: () => void) => void) | undefined;
   log?: { warn: (message: string, error?: Error) => void };
@@ -176,7 +177,7 @@ export function createSessionLeadRuntime(dependencies: SessionLeadRuntimeDepende
       dismissed.add(suggestion);
       const list = [...dismissed].slice(-DISMISSED_MAX);
       const metadata = await writeLeadPatch(sessionId, dismissedSuggestionsPatch(list));
-      dependencies.publishMetadataChanged(sessionId, '', metadata);
+      dependencies.publishMetadataChanged(sessionId, dependencies.directoryOf(sessionId), metadata);
       return { dismissed: true };
     },
     readBrief: async ({ sessionId }) => {
@@ -187,12 +188,12 @@ export function createSessionLeadRuntime(dependencies: SessionLeadRuntimeDepende
     readDismissedSuggestions: async (sessionId) => (await refreshLeadCache(sessionId))?.dismissedSuggestions ?? [],
     writeDigest: async ({ sessionId, digest, filteredSuggestions }) => {
       const metadata = await writeLeadPatch(sessionId, digestPatch(digest));
-      dependencies.publishMetadataChanged(sessionId, '', metadata);
+      dependencies.publishMetadataChanged(sessionId, dependencies.directoryOf(sessionId), metadata);
       void filteredSuggestions;
     },
     writeDismissedSuggestions: async ({ sessionId, dismissed }) => {
       const metadata = await writeLeadPatch(sessionId, dismissedSuggestionsPatch(dismissed));
-      dependencies.publishMetadataChanged(sessionId, '', metadata);
+      dependencies.publishMetadataChanged(sessionId, dependencies.directoryOf(sessionId), metadata);
     },
     isActiveLead,
     handleBeforeCompact: (sessionId) => sleep.handleBeforeCompact(sessionId),

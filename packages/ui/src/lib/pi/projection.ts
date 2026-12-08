@@ -308,6 +308,8 @@ const HOST_EVENT_CUSTOM_TYPES = new Set([
   "subagent-completion",
   "side-sessions-event",
   "background-command-completion",
+  "subsession-report",
+  "pialo-wait",
 ])
 
 const hostEventKeySchema = z

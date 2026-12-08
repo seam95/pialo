@@ -1,3 +1,4 @@
+import React from 'react';
 import { toast } from '@/components/ui';
 import { Icon } from '@/components/icon/Icon';
 import { SessionReadMenuItem } from '@/components/session/SessionReadMenuItem';
@@ -10,7 +11,7 @@ import { getSessionPinList } from '@/lib/sessionPins';
 import { isOperatorChildSession } from '@/lib/sessionOperatorChild';
 import { takeOverSession } from '@/sync/session-take-over';
 import { isActiveLeadSession } from '@/lib/sessionLead';
-import { handOverToLead, setLeadEnabled } from '@/sync/session-lead';
+import { handOverSessionToLead, setLeadEnabled } from '@/lib/pi/host-api';
 import { piClient } from '@/lib/pi/client';
 import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
 import { formatShortcutForDisplay, getEffectiveShortcutCombo } from '@/lib/shortcuts';
@@ -88,11 +89,12 @@ export function SessionActionsMenuItems({
     if (!directory) return;
     void setLeadEnabled(piClient, session.id, directory, enabled).catch(() => toast.error(t('sessions.sidebar.session.lead.failed')));
   };
-  const leadsInProject = useGlobalSessionsStore((state) => [...state.entityById.values()]
-    .filter((candidate) => candidate.directory === directory && isActiveLeadSession(candidate)));
+  const entityById = useGlobalSessionsStore((state) => state.entityById);
+  const leadsInProject = React.useMemo(() => [...entityById.values()]
+    .filter((candidate) => candidate.directory === directory && isActiveLeadSession(candidate)), [entityById, directory]);
   const handOver = (leadSessionId: string) => {
     if (!directory) return;
-    void handOverToLead(piClient, session.id, directory, leadSessionId).catch(() => toast.error(t('sessions.sidebar.session.lead.handOverFailed')));
+    void handOverSessionToLead(piClient, session.id, directory, leadSessionId).catch(() => toast.error(t('sessions.sidebar.session.lead.handOverFailed')));
   };
 
   const copySessionId = () => {

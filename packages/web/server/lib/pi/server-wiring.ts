@@ -237,7 +237,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
       mirrorOperatorChild: (childSessionId, parentSessionId, directory) => setMetadata(childSessionId, { pialo: { kind: 'operator-child', parentID: parentSessionId } }, directory).then(() => undefined),
       clearOperatorChild: async (sessionId, directory) => {
         // SAFETY: the metadata store returns the JSON-backed metadata record it persisted.
-        return (await setMetadata(sessionId, { pialo: { kind: null, parentID: null } }, directory)).metadata as Record<string, WireJson>;
+        return await setMetadata(sessionId, { pialo: { kind: null, parentID: null } }, directory) as Record<string, WireJson>;
       },
       clearLeadMetadata: (sessionId, directory) => setMetadata(sessionId, { pialo: { lead: null } }, directory).then(() => undefined),
     };

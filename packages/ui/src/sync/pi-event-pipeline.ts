@@ -196,12 +196,16 @@ export function createPiEventPipeline(input: PiEventPipelineInput): PiEventPipel
       case "session.lineageChanged": {
         // SAFETY: the WebSocket boundary validates this channel's payload.
         const payload = push.data as { sessionId: string; directory: string; lineage: import("@pialo/contracts").SessionLineage | null }
-        if (payload.lineage === null) {
-          flushEvents(payload.directory, [{
-            type: "session.patched",
-            properties: { sessionID: payload.sessionId, patch: { parentID: null, kind: null, wakeParentWhenDone: null } },
-          }])
-        }
+        const lineage = payload.lineage
+        flushEvents(payload.directory, [{
+          type: "session.patched",
+          properties: {
+            sessionID: payload.sessionId,
+            patch: lineage === null
+              ? { parentID: null, kind: null, wakeParentWhenDone: null }
+              : { parentID: lineage.parentSessionId, kind: "subsession", wakeParentWhenDone: lineage.wakeParentWhenDone ?? null },
+          },
+        }])
         return
       }
       case "session.directoryChanged": {

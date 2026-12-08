@@ -24,7 +24,6 @@ export type WakeTurnStartCheck = { ok: true } | { ok: false; reason: 'not_auto_w
 export const START_SESSION_TOOL = 'start_session';
 export const HAND_OFF_TO_SESSION_TOOL = 'hand_off_to_session';
 export const DISMISS_TASK_TOOL = 'dismiss_task';
-export const SUBSESSIONS_TOOL_NAMES = [START_SESSION_TOOL, HAND_OFF_TO_SESSION_TOOL, DISMISS_TASK_TOOL] as const;
 
 export const SUBSESSIONS_TOOL_DETAILS: readonly WireToolDetail[] = [
   {

@@ -9,8 +9,7 @@ import { DELEGATION_PLUGIN_ID, SUBAGENTS_PLUGIN_ID, SUBSESSIONS_PLUGIN_ID, TOOL_
 
 import { createPackagesCatalogRuntime } from './packages-catalog.js';
 import { createProjectTrustRuntime } from './project-trust.js';
-import { SUBSESSIONS_TOOL_NAMES } from './subsessions-tools.js';
-import { SUBSESSIONS_FAMILY_TOOL_NAMES } from './subsessions-family-tools.js';
+import { SUBSESSIONS_TOOL_DETAILS } from './subsessions-tools.js';
 
 let root = '';
 let project = '';
@@ -152,7 +151,7 @@ describe('packages catalog', () => {
       SUBAGENTS_PLUGIN_ID, SUBSESSIONS_PLUGIN_ID, TOOL_SEARCH_PLUGIN_ID, `extension:${local}`,
     ]);
     expect(catalog.extensions.find((entry) => entry.id === SUBSESSIONS_PLUGIN_ID)?.tools).toEqual(
-      [...SUBSESSIONS_TOOL_NAMES, ...SUBSESSIONS_FAMILY_TOOL_NAMES],
+      SUBSESSIONS_TOOL_DETAILS.map((detail) => detail.name),
     );
     expect(catalog.extensions.find((entry) => entry.id === `extension:${local}`)).toEqual({
       path: local, id: `extension:${local}`, scope: 'user', enabled: true, tools: ['local_tool'], commands: ['/local'], mtimeMs: expect.any(Number),
@@ -340,8 +339,8 @@ describe('packages catalog', () => {
       expect.objectContaining({ name: 'subagent_list' }),
       expect.objectContaining({ name: 'subagent_stop' }),
     ]);
-    expect(catalog.extensions.find((entry) => entry.id === SUBSESSIONS_PLUGIN_ID)?.toolDetails).toHaveLength(
-      SUBSESSIONS_TOOL_NAMES.length + SUBSESSIONS_FAMILY_TOOL_NAMES.length + 3,
+    expect(catalog.extensions.find((entry) => entry.id === SUBSESSIONS_PLUGIN_ID)?.toolDetails).toEqual(
+      SUBSESSIONS_TOOL_DETAILS.map((detail) => expect.objectContaining({ name: detail.name })),
     );
 
     await expect(runtime.setResourceEnabled(SUBAGENTS_PLUGIN_ID, 'project', project, false))

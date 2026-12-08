@@ -33,6 +33,7 @@ export interface AttachSessionLeadDependencies {
   compact: (sessionId: string) => Promise<void>;
   onCompactCancelled: (sessionId: string) => void;
   publishMetadataChanged: (sessionId: string, directory: string, metadata: LeadCarrierRecord) => void;
+  directoryOf: (sessionId: string) => string;
   now?: (() => number) | undefined;
   schedule?: ((delayMs: number, fn: () => void) => void) | undefined;
 }
@@ -64,6 +65,7 @@ export function attachSessionLead(dependencies: AttachSessionLeadDependencies): 
     compact: dependencies.compact,
     onCompactCancelled: dependencies.onCompactCancelled,
     publishMetadataChanged: dependencies.publishMetadataChanged,
+    directoryOf: dependencies.directoryOf,
     now: dependencies.now,
     schedule: dependencies.schedule,
   });

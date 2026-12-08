@@ -228,6 +228,8 @@ export const sessionLineageSchema = z.object({
   name: z.string().optional(),
   sharedCheckout: z.boolean().optional(),
   startedBy: z.enum(["user_asked", "offer", "own_initiative", "hand_off", "promoted"]).optional(),
+  ownership: z.enum(["managed", "collaborative"]).optional(),
+  depth: z.number().optional(),
 })
 
 const sessionSummarySchema = z.object({
@@ -316,7 +318,7 @@ export const sessionWaitItemSchema = z.object({
 })
 
 export const sessionWaitsSnapshotSchema: z.ZodType<SessionWaitsSnapshot> = z.object({
-  revision: z.number(),
+  revision: z.number().int().nonnegative(),
   sessionId: z.string(),
   waits: z.array(sessionWaitItemSchema),
   wakePausedReason: z.enum(["wake_cap", "stopped", "error"]).nullable(),
@@ -909,26 +911,17 @@ export const METHOD_RESULT_SCHEMAS = {
   [WS_METHODS.subsessionDismissProposal]: z.object({ dismissed: z.literal(true) }),
   [WS_METHODS.subsessionListQueuedNotes]: subsessionQueuedNotesSnapshotSchema,
   [WS_METHODS.subsessionTakeOver]: z.object({
-    sessionId: z.string(),
-    directory: z.string(),
+    detached: z.literal(true),
+    parentSessionId: z.string().nullable(),
   }),
-  [WS_METHODS.leadSetEnabled]: z.object({
-    sessionId: z.string(),
-    directory: z.string(),
-    enabled: z.boolean(),
-  }),
+  [WS_METHODS.leadSetEnabled]: z.object({ active: z.boolean() }),
   [WS_METHODS.leadReadBrief]: z.object({
-    sessionId: z.string(),
+    text: z.string(),
+    chars: z.number(),
+    strands: z.array(z.string()),
   }),
-  [WS_METHODS.leadDismissSuggestion]: z.object({
-    sessionId: z.string(),
-    suggestion: z.string(),
-  }),
-  [WS_METHODS.leadHandOverSession]: z.object({
-    sessionId: z.string(),
-    directory: z.string(),
-    leadSessionId: z.string(),
-  }),
+  [WS_METHODS.leadDismissSuggestion]: z.object({ dismissed: z.literal(true) }),
+  [WS_METHODS.leadHandOverSession]: z.object({ handedOver: z.literal(true) }),
   [WS_METHODS.subsessionResumeWake]: z.object({
     resumed: z.literal(true),
     snapshot: subsessionQueuedNotesSnapshotSchema,

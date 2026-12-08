@@ -15,6 +15,8 @@ import type { SessionTodosRoutes } from './todos-routes.js';
 import { SESSION_TODOS_METHODS } from './todos-routes.js';
 import { SUBSESSIONS_METHODS, type SubsessionsRoutes } from './subsessions-routes.js';
 import type { SessionWaitsRoutes } from './session-waits-routes.js';
+import { SESSION_WAITS_METHODS } from './session-waits-routes.js';
+import { LEAD_METHODS } from './session-lead/routes.js';
 import { SESSION_DELETION_METHODS, type SessionDeletionRequestContext, type SessionDeletionRoutes } from './session-deletion-routes.js';
 import type { PiSessionManager } from './session-manager.js';
 import type { WebUiRuntime } from './web-ui-context.js';
@@ -40,6 +42,8 @@ export const ECOSYSTEM_METHODS: ReadonlySet<WsMethodName> = new Set<WsMethodName
   ...SESSION_TODOS_METHODS,
   ...SESSION_DELETION_METHODS,
   ...SUBSESSIONS_METHODS,
+  ...SESSION_WAITS_METHODS,
+  ...LEAD_METHODS,
 ]);
 
 export interface EcosystemWiringDependencies {

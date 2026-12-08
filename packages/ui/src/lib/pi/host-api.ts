@@ -10,6 +10,7 @@ import type {
   HostEnvironmentUpdate,
   HostEnvironmentUpdateResult,
   HostPiSettings,
+  LeadBriefContent,
   HostPiSettingsUpdate,
   ModelContextSettings,
   ProviderLoginMethod,
@@ -204,6 +205,36 @@ export async function takeOverSubsession(
   directory: string,
 ): Promise<SubsessionTakeOverResult> {
   return client.connection().request(WS_METHODS.subsessionTakeOver, { sessionId, directory })
+}
+
+export async function setLeadEnabled(
+  client: PiClient,
+  sessionId: string,
+  directory: string,
+  enabled: boolean,
+): Promise<{ active: boolean }> {
+  return client.connection().request(WS_METHODS.leadSetEnabled, { sessionId, directory, enabled })
+}
+
+export async function readLeadBrief(client: PiClient, sessionId: string): Promise<LeadBriefContent> {
+  return client.connection().request(WS_METHODS.leadReadBrief, { sessionId })
+}
+
+export async function dismissLeadSuggestion(
+  client: PiClient,
+  sessionId: string,
+  suggestion: string,
+): Promise<void> {
+  await client.connection().request(WS_METHODS.leadDismissSuggestion, { sessionId, suggestion })
+}
+
+export async function handOverSessionToLead(
+  client: PiClient,
+  sessionId: string,
+  directory: string,
+  leadSessionId: string,
+): Promise<void> {
+  await client.connection().request(WS_METHODS.leadHandOverSession, { sessionId, directory, leadSessionId })
 }
 
 export async function promoteSubagent(

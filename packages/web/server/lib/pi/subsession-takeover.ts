@@ -50,8 +50,10 @@ export function createSubsessionTakeOver(dependencies: SubsessionTakeOverDepende
     }
     appendDetachedSessionLineage(manager, { reason: 'user_takeover', parentSessionId: lineage.parentSessionId });
     dependencies.publishLineageChanged?.({ sessionId: input.sessionId, directory: input.directory, lineage: null });
-    const metadata = await dependencies.metadata?.clearOperatorChild(input.sessionId, input.directory) ?? {};
-    dependencies.publishMetadataChanged(input.sessionId, input.directory, metadata);
+    if (dependencies.metadata != null) {
+      const metadata = await dependencies.metadata.clearOperatorChild(input.sessionId, input.directory);
+      dependencies.publishMetadataChanged(input.sessionId, input.directory, metadata);
+    }
     await dependencies.dispatch.releaseAndRemoveChild(input.sessionId);
     return { detached: true, parentSessionId: lineage.parentSessionId };
   };
