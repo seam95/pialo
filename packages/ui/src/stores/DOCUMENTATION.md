@@ -190,6 +190,11 @@ Settings sidebar order and search. Page implementations live in
   single-control `register`: a remounted page reports its controls one at a
   time, and pruning on register would drop drafts for controls not sent yet.
   A registration without an active carousel variant keeps the known variant.
+- `resetEditsFor` writes each control's initial value into the drafts instead
+  of deleting the key: while a hidden group still holds a draft the preview is
+  non-empty, and the sandbox only restores controls that appear in it. A
+  draft that already equals the initial value is dropped, so a reset leaves
+  nothing behind once the sandbox shows the initial value again.
 - Directory keys are normalized. A lookup by a symlinked or trailing-slash
   spelling resolves to the same entry.
 - A catalog mark that arrives during a read retires that read's freshness

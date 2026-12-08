@@ -46,7 +46,7 @@
 - **`Tweak` 的上限在沙箱侧先拦一次。** 单容器 12 个控件、单 select 12 个选项、单页 64 个容器、单次注册 16 KiB；超限抛 `RangeError`，初始值类型或范围不符抛 `TypeError`。`addControl` 先按加入后的完整载荷校验 16 KiB 再改目标，任何注册异常都会把新控件与 `target[prop]` 一起恢复。宿主随后用 `validateTweakRegistration` 再校验一遍。
 - **目标属性必须是自有且非保留键。** `addSlider` / `addColorPicker` / `addToggle` / `addSelect` 拒绝 `__proto__`、`constructor`、`prototype` 以及原型链上的属性，避免把值写到页面共享对象上。
 - **容器标识与变体名受契约长度约束。** 容器 `id` 截断到 60 字符，给 `:11` 后缀留出空间；轮播变体名截断到 120。截断后仍不合法或重复时退回 `group-N`。
-- **预览先写目标再回调。** 收到 `tweak-preview` 时只更新预览里出现的控件，缺失的控件保持页面当前值；只有整份预览为空（对比原版、重置）才把所有控件恢复为初始值。确实变化时才调用一次 `onChange`；`onChange` 抛出的异常由引导脚本的 try/catch 吞掉，预览与后续注册不会因页面回调失败而中断。`addControl` 在“先收到预览、后添加控件”的路径中把 `applyPreview` 放进同一个 try，回调抛错时连同刚加入的控件一起回滚。非法预览值被忽略，不会把目标写成宿主没确认的类型。
+- **预览先写目标再回调。** 收到 `tweak-preview` 时只更新预览里出现的控件，缺失的控件保持页面当前值；只有整份预览为空（对比原版）才把所有控件恢复为初始值；重置时宿主把初始值写进预览，页面据此逐项恢复。确实变化时才调用一次 `onChange`；`onChange` 抛出的异常由引导脚本的 try/catch 吞掉，预览与后续注册不会因页面回调失败而中断。`addControl` 在“先收到预览、后添加控件”的路径中把 `applyPreview` 放进同一个 try，回调抛错时连同刚加入的控件一起回滚。非法预览值被忽略，不会把目标写成宿主没确认的类型。
 - **变体可见性由 DOM 观察得出。** 只把 `.viz-carousel` 的直接 `[data-variant]` 子元素当作变体，命中的子元素及其祖先带 `hidden` 即不可见；`.tr-button[data-variant]` 这类嵌套按钮不参与判断。`MutationObserver` 观察 `hidden`，只有 `(visible, activeVariant)` 确实变化且已有控件时才发 `tweak-update`。
 - **壳内文案是英文硬编码。** iframe 不加载宿主 i18n，chart 错误标题、微件按钮、搜索占位与 tooltip 文案都随资产发布；这与一期 `shell-runtime.ts` 的 “Previous variant” 等标签一致。宿主界面文案仍走 `visualize.i18n.ts`。
 - **主题变量缺失时有兜底色。** 独立导出单文件、测试或不完整主题下，图表与火焰图使用一小组固定兜底色，避免透明系列或黑块；宿主变量存在时始终以变量为准。

@@ -267,10 +267,10 @@ export function VisualizationFrame({
     useVisualizationTweakStore.getState().setEdit(partId, controlId, value, runtimeKey);
   }, [partId, runtimeKey]);
   const handleTweakReset = React.useCallback(() => {
-    const controlIds = tweakGroups
+    const controls = tweakGroups
       .filter((group) => group.visible)
-      .flatMap((group) => group.controls.map((control) => control.id));
-    useVisualizationTweakStore.getState().clearEditsFor(partId, controlIds, runtimeKey);
+      .flatMap((group) => group.controls);
+    useVisualizationTweakStore.getState().resetEditsFor(partId, controls, runtimeKey);
   }, [partId, runtimeKey, tweakGroups]);
   const writeWidgetState = React.useCallback(async (
     state: VisualizationWidgetStatePayload,

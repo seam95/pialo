@@ -379,6 +379,24 @@ describe('tweak drafts', () => {
     expect(store.entryOf('viz-w', runtime)?.edits).toEqual({ 'card:0': 20, 'hidden:0': true });
   });
 
+  test('resetting visible controls keeps their initial value in the preview and drops equal entries', () => {
+    const store = useVisualizationTweakStore.getState();
+    const runtime = getRuntimeKey();
+    store.register('viz-r', { targets: groups, activeVariant: null }, runtime);
+    store.setEdit('viz-r', 'card:0', 14, runtime);
+    store.setEdit('viz-r', 'card:1', '#ffffff', runtime);
+    store.setEdit('viz-r', 'hidden:0', true, runtime);
+
+    store.resetEditsFor('viz-r', groups[0]!.controls, runtime);
+
+    expect(store.entryOf('viz-r', runtime)?.edits).toEqual({ 'card:0': 8, 'card:1': '#3b82f6', 'hidden:0': true });
+    expect(computeTweakDiff(groups.filter((item) => item.visible), store.entryOf('viz-r', runtime)?.edits ?? {})).toEqual([]);
+
+    store.setEdit('viz-r', 'card:2', false, runtime);
+    store.resetEditsFor('viz-r', groups[0]!.controls, runtime);
+    expect(store.entryOf('viz-r', runtime)?.edits).toEqual({ 'card:2': true, 'hidden:0': true });
+  });
+
   test('a registration outside the carousel keeps the known active variant', () => {
     const store = useVisualizationTweakStore.getState();
     const runtime = getRuntimeKey();

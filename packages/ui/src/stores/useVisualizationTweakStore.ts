@@ -1,8 +1,9 @@
 import * as React from 'react';
-import type { TweakRegistrationMessage, TweakTargetSnapshot, TweakValue } from '@pialo/contracts';
+import type { TweakControlDefinition, TweakRegistrationMessage, TweakTargetSnapshot, TweakValue } from '@pialo/contracts';
 import { create } from 'zustand';
 
 import { getRuntimeKey, subscribeRuntimeEndpointChanged } from '@/lib/runtime-switch';
+import { normalizeColor } from '@/components/chat/visualization/tweakColor';
 
 export const TWEAK_SOFT_CAPACITY = 32;
 
@@ -22,7 +23,7 @@ interface TweakStoreState {
   removeGroup: (vizKey: string, groupId: string, runtimeKey?: string) => void;
   setEdit: (vizKey: string, controlId: string, value: TweakValue, runtimeKey?: string) => void;
   clearEdits: (vizKey: string, runtimeKey?: string) => void;
-  clearEditsFor: (vizKey: string, controlIds: readonly string[], runtimeKey?: string) => void;
+  resetEditsFor: (vizKey: string, controls: readonly TweakControlDefinition[], runtimeKey?: string) => void;
   entryOf: (vizKey: string, runtimeKey?: string) => TweakEntry | null;
   resetForTests: () => void;
 }
@@ -140,14 +141,23 @@ export const useVisualizationTweakStore = create<TweakStoreState>()((set, get) =
       write(key, { ...current, edits: {} }, key);
     },
 
-    clearEditsFor: (vizKey, controlIds, runtimeKey = getRuntimeKey()) => {
+    resetEditsFor: (vizKey, controls, runtimeKey = getRuntimeKey()) => {
       const key = storeKey(runtimeKey, vizKey);
       const current = get().entries[key];
       if (current === undefined) return;
-      const removed = new Set(controlIds);
-      const edits = Object.fromEntries(Object.entries(current.edits).filter(([id]) => !removed.has(id)));
-      if (Object.keys(edits).length === Object.keys(current.edits).length) return;
-      write(key, { ...current, edits }, key);
+      const next = { ...current.edits };
+      let changed = false;
+      for (const control of controls) {
+        if (!Object.hasOwn(next, control.id)) continue;
+        if (next[control.id] === control.value || (control.kind === 'color' && normalizeColor(next[control.id]) === normalizeColor(control.value))) {
+          delete next[control.id];
+        } else {
+          next[control.id] = control.value;
+        }
+        changed = true;
+      }
+      if (!changed) return;
+      write(key, { ...current, edits: next }, key);
     },
 
     entryOf: (vizKey, runtimeKey = getRuntimeKey()) => get().entries[storeKey(runtimeKey, vizKey)] ?? null,
