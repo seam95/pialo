@@ -3,7 +3,7 @@ import { Icon } from '@/components/icon/Icon';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
-import { dismissLeadSuggestion, readLeadBrief } from '@/lib/pi/host-api';
+import { dismissLeadSuggestion } from '@/lib/pi/host-api';
 import { getLeadDigest } from '@/lib/sessionLead';
 import { sendLeadReply } from '@/sync/session-lead';
 import { piClient } from '@/lib/pi/client';
@@ -120,7 +120,7 @@ export const LeadDigestRow: React.FC<LeadDigestRowProps> = ({ sessionId, directo
         </div>
       ) : null}
       {briefOpen ? (
-        <LeadBriefDialog sessionId={sessionId} directory={directory} fetchBrief={(target) => readLeadBrief(piClient, target)} onClose={() => setBriefOpen(false)} />
+        <LeadBriefDialog sessionId={sessionId} client={piClient} onClose={() => setBriefOpen(false)} />
       ) : null}
     </div>
   );

@@ -157,6 +157,6 @@ describe('LeadDigestRow', () => {
     await act(async () => { view?.click(); });
     for (let round = 0; round < 10; round += 1) await Promise.resolve();
     expect(briefCalls).toEqual(['lead-1']);
-    expect(container.textContent).toContain('Ship it.');
+    expect(document.body.textContent).toContain('Ship it.');
   });
 });
