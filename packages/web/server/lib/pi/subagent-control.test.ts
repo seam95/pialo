@@ -4,6 +4,7 @@ import type { ResolvedDelegationConfig } from '@pialo/contracts';
 import type { AgentSession, SessionManager } from '@earendil-works/pi-coding-agent';
 
 import { createSubagentControl, type SubagentRecord } from './subagent-control.js';
+import { createSubagentActivity } from './subagent-activity.js';
 
 // SAFETY: deliver reads only execution identity, status and the child steer/follow-up methods.
 const recordOf = (steer: AgentSession['steer'], followUp: AgentSession['followUp']): SubagentRecord => ({
@@ -35,6 +36,7 @@ const recordOf = (steer: AgentSession['steer'], followUp: AgentSession['followUp
   stoppedBy: undefined,
   activeTools: new Map(),
   recentSteps: [],
+  activity: createSubagentActivity(1),
   pendingMessages: [],
   parentDirectory: '/tmp',
 });
@@ -116,6 +118,98 @@ describe('foreground subagent waiting', () => {
     control.settleForeground('run-1');
     await expect(pending).resolves.toBe('settled');
     control.releaseForeground('run-1', ticket);
+  });
+});
+
+describe('blocking subagent waits', () => {
+  const flush = async (): Promise<void> => {
+    await Promise.resolve();
+    await Promise.resolve();
+  };
+
+  test('a backgrounded execution can be awaited until settlement', async () => {
+    const record = recordOf(async () => 'queued', async () => 'queued');
+    record.background = true;
+    const control = controlWith(record);
+    const ticket = control.expectForeground('parent-1');
+    const pending = control.waitForExecution('parent-1', 'child-1', 'run-1', ticket);
+    let resolved = false;
+    void pending.then(() => {
+      resolved = true;
+    });
+    await flush();
+    expect(resolved).toBe(false);
+    control.settleForeground('run-1');
+    await expect(pending).resolves.toBe('settled');
+  });
+
+  test('a finished status with pending worktree settlement keeps the wait pending', async () => {
+    const record = recordOf(async () => 'queued', async () => 'queued');
+    record.summary.status = 'completed';
+    record.executionSettled = false;
+    const control = controlWith(record);
+    const ticket = control.expectForeground('parent-1');
+    const pending = control.waitForExecution('parent-1', 'child-1', 'run-1', ticket);
+    let resolved = false;
+    void pending.then(() => {
+      resolved = true;
+    });
+    await flush();
+    expect(resolved).toBe(false);
+    control.settleForeground('run-1');
+    await expect(pending).resolves.toBe('settled');
+  });
+
+  test('a settled execution resolves immediately', async () => {
+    const record = recordOf(async () => 'queued', async () => 'queued');
+    record.executionSettled = true;
+    const control = controlWith(record);
+    const ticket = control.expectForeground('parent-1');
+    await expect(control.waitForExecution('parent-1', 'child-1', 'run-1', ticket)).resolves.toBe('settled');
+  });
+
+  test('releasing the foreground during a wait resolves backgrounded', async () => {
+    const record = recordOf(async () => 'queued', async () => 'queued');
+    record.background = true;
+    const control = controlWith(record);
+    const ticket = control.expectForeground('parent-1');
+    const pending = control.waitForExecution('parent-1', 'child-1', 'run-1', ticket);
+    control.backgroundForeground('parent-1');
+    await expect(pending).resolves.toBe('backgrounded');
+    expect(record.background).toBe(true);
+  });
+
+  test('an aborted wait resolves aborted and detaches its waiter', async () => {
+    const record = recordOf(async () => 'queued', async () => 'queued');
+    record.background = true;
+    const control = controlWith(record);
+    const ticket = control.expectForeground('parent-1');
+    const controller = new AbortController();
+    const pending = control.waitForExecution('parent-1', 'child-1', 'run-1', ticket, controller.signal);
+    controller.abort();
+    await expect(pending).resolves.toBe('aborted');
+    control.settleForeground('run-1');
+  });
+
+  test('releasing one foreground ticket leaves a concurrent waiter untouched', async () => {
+    const record = recordOf(async () => 'queued', async () => 'queued');
+    record.background = false;
+    const control = controlWith(record);
+    control.beginForegroundTurn('parent-1');
+    const ticketA = control.expectForeground('parent-1');
+    const ticketB = control.expectForeground('parent-1');
+    const holdA = control.holdForeground('parent-1', 'child-1', 'run-1', ticketA);
+    const waitB = control.waitForExecution('parent-1', 'child-1', 'run-1', ticketB);
+    control.releaseForeground('run-1', ticketA);
+    await expect(holdA).resolves.toBe('backgrounded');
+    let settledB = false;
+    void waitB.then(() => {
+      settledB = true;
+    });
+    await flush();
+    expect(settledB).toBe(false);
+    control.settleForeground('run-1');
+    await expect(waitB).resolves.toBe('settled');
   });
 });
 

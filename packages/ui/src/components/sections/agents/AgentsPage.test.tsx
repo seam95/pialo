@@ -655,20 +655,24 @@ describe('AgentsPage', () => {
   });
 
   test('keeps a role the host marks read-only to its read-only tools', async () => {
-    const client = await setup({ snapshot: snapshotOf({ definitions: [builtinScout, role({ name: 'Explore', source: 'user:agents/Explore.md', file: 'agents/Explore.md', tools: ['read', 'bash', 'mcp__github__search'], readOnly: true, version: 'e1' })] }) });
+    const client = await setup({ snapshot: snapshotOf({ definitions: [builtinScout, role({ name: 'Explore', source: 'user:agents/Explore.md', file: 'agents/Explore.md', tools: ['read', 'bash', 'edit', 'mcp__github__search'], readOnly: true, version: 'e1' })] }) });
     const container = await render();
     await settle();
     await act(async () => { editButton(container, 'Explore').click(); });
     await settle();
     const open = dialog();
-    expect(open.querySelector('[aria-label="bash"]')).toBeNull();
+    expect(open.querySelector('[aria-label="bash"]')).not.toBeNull();
+    expect(checkedCheckbox(open, 'bash')).toBe(true);
     expect(checkedCheckbox(open, 'read')).toBe(true);
+    expect(open.querySelector('[aria-label="edit"]')).toBeNull();
+    expect(open.querySelector('[aria-label="write"]')).toBeNull();
     expect(open.textContent).toContain('Explore is a read-only subagent');
+    expect(open.textContent).toContain('bash limited to read-only commands');
     expect(open.textContent).toContain('mcp__github__search');
     await act(async () => { button(open, 'Save').click(); });
     await settle();
-    // 清单外的工具名原样写回；bash 不在勾选框里，也不会被写回
-    expect(client.saveAgentDefinition.mock.calls[0]?.[1].definition.tools).toEqual(['read', 'mcp__github__search']);
+    // 清单外的工具名原样写回；edit 不在只读清单里，被剥掉
+    expect(client.saveAgentDefinition.mock.calls[0]?.[1].definition.tools).toEqual(['read', 'bash', 'mcp__github__search']);
   });
 
   test('offers every tool when the host does not mark the role read-only', async () => {
@@ -677,8 +681,11 @@ describe('AgentsPage', () => {
     await settle();
     await act(async () => { editButton(container, 'Explore').click(); });
     await settle();
-    expect(dialog().querySelector('[aria-label="bash"]')).not.toBeNull();
-    expect(dialog().textContent).not.toContain('is a read-only subagent');
+    const open = dialog();
+    expect(open.querySelector('[aria-label="bash"]')).not.toBeNull();
+    expect(open.querySelector('[aria-label="edit"]')).not.toBeNull();
+    expect(open.querySelector('[aria-label="write"]')).not.toBeNull();
+    expect(open.textContent).not.toContain('is a read-only subagent');
   });
 
   test('a new role whose name is already on disk explains the existing file', async () => {

@@ -30,7 +30,7 @@ export const DELEGATION_TOOL_DETAILS: readonly WireToolDetail[] = [
   },
   {
     name: 'subagent_result',
-    description: 'Read the live progress of a running subagent or the final report of a finished one. The final report is complete on its own; pass execution_id to read an earlier run.',
+    description: 'Read the live progress of a running subagent or the final report of a finished one. Pass wait true to block until the current run settles and return its final report directly. The final report is complete on its own; pass execution_id to read an earlier run.',
   },
   {
     name: 'subagent_send',

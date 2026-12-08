@@ -13,6 +13,7 @@ import {
   resumeDelegationConfig,
   type DelegationConfigInput,
 } from './delegation-config.js';
+import { READ_ONLY_ROLE_TOOLS } from './agent-definitions.js';
 
 const definition = (name: string, extra: Partial<AgentDefinition> = {}): AgentDefinition => ({
   source: `user:agents/${name}.md`,
@@ -140,16 +141,23 @@ describe('resolveDelegationConfig', () => {
   });
 
   test('the tool ceiling comes from the role and the parent session', () => {
+    expect(READ_ONLY_ROLE_TOOLS).toEqual(['read', 'grep', 'find', 'ls', 'bash']);
     expect(resolve({ role: 'Explore' }).toolCeiling).toEqual({
       kind: 'readOnly',
-      allowed: ['read', 'grep', 'find', 'ls'],
+      allowed: ['read', 'grep', 'find', 'ls', 'bash'],
       parentAllowed: allTools,
     });
     const override = snapshotWith(definition('Explore', { tools: ['write', 'bash', 'codemode'] }));
     expect(resolve({ definitions: override, role: 'Explore' }).toolCeiling).toEqual({
       kind: 'readOnly',
-      allowed: [],
+      allowed: ['bash'],
       parentAllowed: ['write', 'bash', 'codemode'],
+    });
+    const emptyOverride = snapshotWith(definition('Explore', { tools: ['write', 'edit', 'codemode'] }));
+    expect(resolve({ definitions: emptyOverride, role: 'Explore' }).toolCeiling).toEqual({
+      kind: 'readOnly',
+      allowed: [],
+      parentAllowed: ['write', 'edit', 'codemode'],
     });
     const narrowOverride = snapshotWith(definition('Explore', { tools: ['read', 'write'] }));
     expect(resolve({ definitions: narrowOverride, role: 'Explore' }).toolCeiling).toEqual({
@@ -169,14 +177,14 @@ describe('resolveDelegationConfig', () => {
     expect(resolve({ definitions: librarian, role: 'librarian', parent: narrowParent }).toolCeiling).toEqual({ kind: 'names', names: ['read', 'grep'] });
     expect(resolve({ role: 'Explore', parent: narrowParent }).toolCeiling).toEqual({
       kind: 'readOnly',
-      allowed: ['read', 'grep', 'find', 'ls'],
+      allowed: ['read', 'grep', 'find', 'ls', 'bash'],
       parentAllowed: ['read', 'grep', 'Agent'],
     });
     // Pi 默认只激活 read、bash、edit、write：只读白名单不随父会话收窄，角色自己的 tools 才能收窄它
     const defaultParent = { ...parent, activeTools: ['read', 'bash', 'edit', 'write'] };
     expect(resolve({ role: 'Explore', parent: defaultParent }).toolCeiling).toEqual({
       kind: 'readOnly',
-      allowed: ['read', 'grep', 'find', 'ls'],
+      allowed: ['read', 'grep', 'find', 'ls', 'bash'],
       parentAllowed: ['read', 'bash', 'edit', 'write'],
     });
     expect(resolve({ definitions: narrowOverride, role: 'Explore', parent: defaultParent }).toolCeiling).toMatchObject({
@@ -212,7 +220,7 @@ describe('resolveDelegationConfig', () => {
     const savedExplore = resolveDelegationConfig({ definitions: snapshotWith(), models, parent, role: 'Explore' });
     expect(resumeDelegationConfig({ saved: savedExplore, models, parentActiveTools: ['read', 'mcp__fixture__lookup'] }).toolCeiling).toEqual({
       kind: 'readOnly',
-      allowed: ['read', 'grep', 'find', 'ls'],
+      allowed: ['read', 'grep', 'find', 'ls', 'bash'],
       parentAllowed: ['read'],
     });
     // 保存的上限只信任内置只读名单里的名字，记录被改过也不会给只读角色写工具

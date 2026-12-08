@@ -11,9 +11,9 @@ import type {
   WireSubagentSummary,
 } from '@pialo/contracts';
 
-import { isString } from '../shared/object-guards.js';
 import { BUILTIN_AGENT_ROLES as BUILTIN_ROLES } from './agent-definitions.js';
 import { PiHostError } from './errors.js';
+import { snapshotSubagentActivity, type SubagentActivityState } from './subagent-activity.js';
 import { listSafeSubagentFiles, readPersistedSubagentSummary } from './subagents-persisted.js';
 import type {
   ForegroundTicket,
@@ -24,8 +24,6 @@ import type {
 
 const SAFE_ID = /^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,198}[A-Za-z0-9])?$/;
 const PENDING_MESSAGE_LIMIT = 16;
-export const RECENT_STEP_LIMIT = 30;
-export const ASSISTANT_PREVIEW_CHARS = 240;
 const PROGRESS_STEP_LIMIT = 10;
 const PROGRESS_STEP_MAX = 30;
 
@@ -43,10 +41,13 @@ export function applyLiveSubagentResult(result: SubagentExecutionResult, summary
 
 export type ForegroundOutcome = 'settled' | 'backgrounded';
 
-interface ForegroundWaiter {
+export type ExecutionWaitOutcome = ForegroundOutcome | 'aborted';
+
+interface ExecutionWaiter {
   sessionId: string;
   childSessionId: string;
-  resolve: (outcome: ForegroundOutcome) => void;
+  ticket: ForegroundTicket;
+  finish: (outcome: ExecutionWaitOutcome) => void;
 }
 
 export interface SubagentRecord {
@@ -71,6 +72,7 @@ export interface SubagentRecord {
   stoppedBy: SubagentStoppedBy | undefined;
   activeTools: Map<string, { name: string; preview: string; startedAt: number }>;
   recentSteps: string[];
+  activity: SubagentActivityState;
   pendingMessages: { delivery: 'steer' | 'follow_up'; message: string }[];
   parentDirectory: string;
   worktree?: import('@pialo/contracts').SubagentWorktreeInfo | undefined;
@@ -125,7 +127,7 @@ export function roleChangeBlock(previous: Readonly<Record<string, string>>, curr
 }
 
 export function createSubagentControl(dependencies: SubagentControlDependencies) {
-  const foregroundWaiters = new Map<string, ForegroundWaiter>();
+  const foregroundWaiters = new Map<string, Set<ExecutionWaiter>>();
   const foregroundTickets = new Map<string, Set<ForegroundTicket>>();
   const queuedDuringTurn = new Set<string>();
   const initialMessagePending = new Set<string>();
@@ -149,6 +151,35 @@ export function createSubagentControl(dependencies: SubagentControlDependencies)
     return ticket;
   };
 
+  const addWaiter = (
+    sessionId: string,
+    childSessionId: string,
+    executionId: string,
+    ticket: ForegroundTicket,
+    resolve: (outcome: ExecutionWaitOutcome) => void,
+    signal?: AbortSignal,
+  ): void => {
+    const waiter: ExecutionWaiter = {
+      sessionId,
+      childSessionId,
+      ticket,
+      finish: (outcome) => {
+        const waiters = foregroundWaiters.get(executionId);
+        if (waiters) {
+          waiters.delete(waiter);
+          if (waiters.size === 0) foregroundWaiters.delete(executionId);
+        }
+        if (signal !== undefined && onAbort !== undefined) signal.removeEventListener('abort', onAbort);
+        resolve(outcome);
+      },
+    };
+    const onAbort = signal === undefined ? undefined : (): void => waiter.finish('aborted');
+    if (signal !== undefined && onAbort !== undefined) signal.addEventListener('abort', onAbort, { once: true });
+    const waiters = foregroundWaiters.get(executionId) ?? new Set<ExecutionWaiter>();
+    waiters.add(waiter);
+    foregroundWaiters.set(executionId, waiters);
+  };
+
   const holdForeground = (
     sessionId: string,
     childSessionId: string,
@@ -164,19 +195,44 @@ export function createSubagentControl(dependencies: SubagentControlDependencies)
       return Promise.resolve('backgrounded');
     }
     return new Promise((resolve) => {
-      foregroundWaiters.set(executionId, { sessionId, childSessionId, resolve });
+      addWaiter(sessionId, childSessionId, executionId, ticket, (outcome) => {
+        resolve(outcome === 'aborted' ? 'backgrounded' : outcome);
+      });
+    });
+  };
+
+  const waitForExecution = (
+    sessionId: string,
+    childSessionId: string,
+    executionId: string,
+    ticket: ForegroundTicket,
+    signal?: AbortSignal,
+  ): Promise<ExecutionWaitOutcome> => {
+    const record = dependencies.recordsOf(sessionId).get(childSessionId);
+    if (!record || record.executionSettled || record.executionId !== executionId) {
+      return Promise.resolve('settled');
+    }
+    if (ticket.released) return Promise.resolve('backgrounded');
+    if (signal?.aborted) return Promise.resolve('aborted');
+    return new Promise((resolve) => {
+      addWaiter(sessionId, childSessionId, executionId, ticket, resolve, signal);
     });
   };
 
   const releaseForeground = (executionId: string, ticket: ForegroundTicket): void => {
-    if (executionId.length > 0) foregroundWaiters.delete(executionId);
+    if (executionId.length > 0) {
+      for (const waiter of [...(foregroundWaiters.get(executionId) ?? [])]) {
+        if (waiter.ticket !== ticket) continue;
+        waiter.finish('backgrounded');
+      }
+    }
     const tickets = foregroundTickets.get(ticket.sessionId);
     tickets?.delete(ticket);
     if (tickets && tickets.size === 0) foregroundTickets.delete(ticket.sessionId);
   };
 
   const settleForeground = (executionId: string): void => {
-    foregroundWaiters.get(executionId)?.resolve('settled');
+    for (const waiter of [...(foregroundWaiters.get(executionId) ?? [])]) waiter.finish('settled');
   };
 
   const backgroundForeground = (sessionId: string): void => {
@@ -189,33 +245,19 @@ export function createSubagentControl(dependencies: SubagentControlDependencies)
       record.background = true;
       affected = true;
     }
-    for (const [executionId, waiter] of foregroundWaiters) {
-      if (waiter.sessionId !== sessionId) continue;
-      foregroundWaiters.delete(executionId);
-      const record = dependencies.recordsOf(sessionId).get(waiter.childSessionId);
-      if (!record || record.executionSettled || record.executionId !== executionId) {
-        waiter.resolve('settled');
-        continue;
+    for (const [executionId, waiters] of foregroundWaiters) {
+      for (const waiter of [...waiters]) {
+        if (waiter.sessionId !== sessionId) continue;
+        const record = dependencies.recordsOf(sessionId).get(waiter.childSessionId);
+        if (!record || record.executionSettled || record.executionId !== executionId) {
+          waiter.finish('settled');
+          continue;
+        }
+        record.background = true;
+        waiter.finish('backgrounded');
       }
-      record.background = true;
-      waiter.resolve('backgrounded');
     }
     if (affected) dependencies.publish(sessionId);
-  };
-
-  const pushRecentStep = (record: SubagentRecord, step: string): void => {
-    record.recentSteps.push(step);
-    if (record.recentSteps.length > RECENT_STEP_LIMIT) {
-      record.recentSteps.splice(0, record.recentSteps.length - RECENT_STEP_LIMIT);
-    }
-  };
-
-  const contentPreview = (content: readonly object[]): string => {
-    const text = content
-      .flatMap((block) => ('text' in block && isString(block.text) ? [block.text] : []))
-      .join(' ')
-      .trim();
-    return text.slice(0, ASSISTANT_PREVIEW_CHARS);
   };
 
   const progressOf = (
@@ -240,6 +282,8 @@ export function createSubagentControl(dependencies: SubagentControlDependencies)
         elapsedMs: Math.max(0, now - tool.startedAt),
       })),
       recentSteps: record.recentSteps.slice(-limit),
+      activity: snapshotSubagentActivity(record.activity, now),
+      steps: record.activity.steps.slice(-limit),
     };
   };
 
@@ -352,11 +396,10 @@ export function createSubagentControl(dependencies: SubagentControlDependencies)
     userMessageStarted,
     expectForeground,
     holdForeground,
+    waitForExecution,
     releaseForeground,
     settleForeground,
     backgroundForeground,
-    pushRecentStep,
-    contentPreview,
     progressOf,
     resolveTarget,
     historyReadable,

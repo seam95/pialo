@@ -140,7 +140,7 @@ const LOCK_FILE = 'agent-definitions.lock';
 const THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
 
 export const READ_ONLY_ROLE_NAMES: readonly string[] = ['Explore', 'Plan', 'reviewer'];
-export const READ_ONLY_ROLE_TOOLS: readonly string[] = ['read', 'grep', 'find', 'ls'];
+export const READ_ONLY_ROLE_TOOLS: readonly string[] = ['read', 'grep', 'find', 'ls', 'bash'];
 
 export const isReadOnlyRoleName = (name: string): boolean => READ_ONLY_ROLE_NAMES.includes(name);
 

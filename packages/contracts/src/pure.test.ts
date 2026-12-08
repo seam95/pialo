@@ -20,7 +20,15 @@ import {
   WS_MAX_FRAME_BYTES,
   WS_METHODS,
 } from "./index.js";
-import type { SessionState, WireImage } from "./index.js";
+import type {
+  SessionState,
+  SubagentActivityPhase,
+  SubagentLiveActivity,
+  SubagentProgress,
+  SubagentProgressStep,
+  WireImage,
+  WireSubagentSummary,
+} from "./index.js";
 
 const idle = (overrides: Partial<SessionState> = {}): SessionState => ({
   execution: "idle",
@@ -216,5 +224,67 @@ describe("wire protocol constants", () => {
     expect(isWsErrorCode("TODO_NOT_FOUND")).toBe(false);
     expect(isWsErrorCode("TODO_DONE_IMMUTABLE")).toBe(false);
     expect(isWsErrorCode("TODO_INVALID")).toBe(false);
+  });
+});
+
+describe("subagent progress live activity", () => {
+  const summary: WireSubagentSummary = {
+    childSessionId: "child-1",
+    role: "explore",
+    description: "Search the codebase",
+    status: "running",
+    startedAt: 1,
+  };
+
+  test("progress without live activity stays a valid SubagentProgress", () => {
+    const progress: SubagentProgress = {
+      summary,
+      elapsedMs: 10,
+      toolUses: 0,
+      activeTools: [],
+      recentSteps: [],
+    };
+    expect(progress.activity).toBeUndefined();
+    expect(progress.steps).toBeUndefined();
+  });
+
+  test("progress carries live activity and timestamped steps", () => {
+    const activity: SubagentLiveActivity = {
+      phase: "writing",
+      turnCount: 2,
+      lastActivityAt: 100,
+      idleMs: 5,
+      thinkingChars: 12,
+      textChars: 340,
+      textPreview: "Reading the handler",
+      lastSteerDeliveredAt: 90,
+    };
+    const steps: SubagentProgressStep[] = [{ at: 100, text: "assistant: Reading the handler" }];
+    const progress: SubagentProgress = {
+      summary: { ...summary, status: "completed" },
+      elapsedMs: 20,
+      toolUses: 1,
+      activeTools: [],
+      recentSteps: ["done"],
+      activity,
+      steps,
+    };
+    expect(progress.activity?.phase).toBe("writing");
+    expect(progress.activity?.textPreview).toBe("Reading the handler");
+    expect(progress.steps?.[0]?.text).toBe("assistant: Reading the handler");
+  });
+
+  test("activity phases cover every stream stage", () => {
+    const phases: SubagentActivityPhase[] = [
+      "queued",
+      "waiting_for_model",
+      "thinking",
+      "writing",
+      "calling_tool",
+      "executing_tool",
+      "retrying",
+      "compacting",
+    ];
+    expect(phases).toHaveLength(8);
   });
 });
