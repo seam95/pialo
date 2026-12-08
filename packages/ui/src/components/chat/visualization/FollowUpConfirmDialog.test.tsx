@@ -1,5 +1,5 @@
 import React from 'react';
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { Window } from 'happy-dom';
 
 const windowInstance = new Window({ url: 'https://app.test' });
@@ -29,6 +29,7 @@ const { createRoot } = await import('react-dom/client');
 const { I18nProvider } = await import('@/lib/i18n');
 const { FollowUpConfirmDialog } = await import('./FollowUpConfirmDialog');
 const { buildFollowUpSendParams, canStartFollowUp, useVisualizationFollowUp } = await import('@/hooks/useVisualizationFollowUp');
+const { piClient } = await import('@/lib/pi/client');
 
 type FollowUpHandle = ReturnType<typeof useVisualizationFollowUp>;
 
@@ -39,6 +40,44 @@ interface FollowUpCapture {
 type DialogProps = React.ComponentProps<typeof FollowUpConfirmDialog>;
 
 const roots: Array<ReturnType<typeof createRoot>> = [];
+
+interface Deferred<Value> {
+  promise: Promise<Value>;
+  resolve: (value: Value) => void;
+  reject: (error: Error) => void;
+}
+
+function deferred<Value>(): Deferred<Value> {
+  let resolve = (_value: Value) => {};
+  let reject = (_error: Error) => {};
+  const promise = new Promise<Value>((accept, fail) => { resolve = accept; reject = fail; });
+  return { promise, resolve, reject };
+}
+
+interface FollowUpProbeOptions {
+  sessionId?: string;
+  directory?: string;
+  active?: boolean;
+}
+
+const renderFollowUpProbe = async (initial: FollowUpProbeOptions = {}) => {
+  const capture: FollowUpCapture = { current: null };
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  roots.push(root);
+  const Probe = ({ sessionId = 'ses-life', directory = '/project', active = true }: FollowUpProbeOptions) => {
+    capture.current = useVisualizationFollowUp({ sessionId, directory, readOnly: false, active });
+    return null;
+  };
+  const render = async (options: FollowUpProbeOptions = {}) => {
+    await act(async () => {
+      root.render(<I18nProvider><Probe {...options} /></I18nProvider>);
+    });
+  };
+  await render(initial);
+  return { capture, render };
+};
 
 const renderDialog = async (overrides: Partial<DialogProps> = {}) => {
   const container = document.createElement('div');
@@ -111,11 +150,11 @@ describe('FollowUpConfirmDialog', () => {
     await act(async () => {
       root.render(<I18nProvider><Probe /></I18nProvider>);
     });
-    let accepted = true;
+    let result = 'sent';
     await act(async () => {
-      accepted = await (capture.current?.request({ prompt: 'Why?', context: { blob: 'x'.repeat(20 * 1024) } }) ?? Promise.resolve(true));
+      result = await (capture.current?.request({ prompt: 'Why?', context: { blob: 'x'.repeat(20 * 1024) } }) ?? Promise.resolve('sent'));
     });
-    expect(accepted).toBe(false);
+    expect(result).toBe('rejected');
     expect(capture.current?.draft).toBeNull();
   });
 
@@ -139,41 +178,105 @@ describe('FollowUpConfirmDialog', () => {
 });
 
 describe('the follow-up lifecycle', () => {
-  test('going hidden clears the pending draft and sending state', async () => {
-    const capture: FollowUpCapture = { current: null };
-    const Probe = () => {
-      capture.current = useVisualizationFollowUp({ sessionId: 'ses-life', directory: '/project', readOnly: false, active: true });
-      return null;
-    };
-    const container = document.createElement('div');
-    document.body.append(container);
-    const root = createRoot(container);
-    roots.push(root);
-    const render = async (visible: boolean) => {
-      await act(async () => {
-        root.render(
-          <I18nProvider>
-            <React.Activity mode={visible ? 'visible' : 'hidden'}>
-              <Probe />
-            </React.Activity>
-          </I18nProvider>,
-        );
-      });
-    };
-    const resolutions: boolean[] = [];
-    await render(true);
+  test('an inactive session clears the pending draft and sending state', async () => {
+    const { capture, render } = await renderFollowUpProbe({ active: true });
+    const resolutions: string[] = [];
     await act(async () => {
       void capture.current?.request({ prompt: 'Why is this card blue?' }).then((value) => { resolutions.push(value); });
     });
     expect(capture.current?.draft).not.toBeNull();
 
-    await render(false);
+    await render({ active: false });
     expect(capture.current?.draft).toBeNull();
     expect(capture.current?.sending).toBe(false);
-    expect(resolutions).toEqual([false]);
+    expect(resolutions).toEqual(['cancelled']);
 
-    await render(true);
-    expect(resolutions).toEqual([false]);
+    await render({ active: true });
+    expect(resolutions).toEqual(['cancelled']);
+  });
+});
+
+describe('the follow-up send lifecycle', () => {
+  test('a cancelled request resolves as cancelled without sending', async () => {
+    const send = spyOn(piClient, 'sendMessage').mockResolvedValue('message-id');
+    try {
+      const { capture } = await renderFollowUpProbe();
+      let outcome: Promise<string> = Promise.resolve('sent');
+      await act(async () => {
+        outcome = capture.current?.request({ prompt: 'Why?' }) ?? Promise.resolve('rejected');
+      });
+      await act(async () => { capture.current?.cancel(); });
+      expect(await outcome).toBe('cancelled');
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      send.mockRestore();
+    }
+  });
+
+  test('a double click sends one message', async () => {
+    const delivery = deferred<string>();
+    const send = spyOn(piClient, 'sendMessage');
+    send.mockReturnValue(delivery.promise);
+    try {
+      const { capture } = await renderFollowUpProbe();
+      await act(async () => { void capture.current?.request({ prompt: 'Why?' }); });
+      let first: Promise<string> = Promise.resolve('rejected');
+      let second: Promise<string> = Promise.resolve('sent');
+      await act(async () => {
+        first = capture.current?.confirm() ?? Promise.resolve('rejected');
+        second = capture.current?.confirm() ?? Promise.resolve('rejected');
+      });
+      expect(await second).toBe('rejected');
+      expect(send).toHaveBeenCalledTimes(1);
+      await act(async () => { delivery.resolve('message-id'); });
+      expect(await first).toBe('sent');
+    } finally {
+      send.mockRestore();
+    }
+  });
+
+  test('a completion from an earlier send leaves the next draft open', async () => {
+    const sends: Array<Deferred<string>> = [];
+    const send = spyOn(piClient, 'sendMessage').mockImplementation(() => {
+      const delivery = deferred<string>();
+      sends.push(delivery);
+      return delivery.promise;
+    });
+    const clock = spyOn(Date, 'now');
+    const now = Date.now();
+    clock.mockReturnValue(now);
+    try {
+      const { capture, render } = await renderFollowUpProbe({ active: true });
+      await act(async () => { void capture.current?.request({ prompt: 'First' }); });
+      let first: Promise<string> = Promise.resolve('rejected');
+      await act(async () => { first = capture.current?.confirm() ?? Promise.resolve('rejected'); });
+
+      await render({ active: false });
+      await render({ active: true });
+      clock.mockReturnValue(now + 4_000);
+      await act(async () => { void capture.current?.request({ prompt: 'Second' }); });
+      expect(capture.current?.draft?.prompt).toBe('Second');
+
+      await act(async () => {
+        sends[0]?.resolve('message-id');
+        expect(await first).toBe('sent');
+      });
+      expect(capture.current?.draft?.prompt).toBe('Second');
+    } finally {
+      clock.mockRestore();
+      send.mockRestore();
+    }
+  });
+
+  test('changing the session clears a pending draft', async () => {
+    const { capture, render } = await renderFollowUpProbe({ sessionId: 'ses-one' });
+    let outcome: Promise<string> = Promise.resolve('sent');
+    await act(async () => {
+      outcome = capture.current?.request({ prompt: 'Why?' }) ?? Promise.resolve('rejected');
+    });
+    await render({ sessionId: 'ses-two' });
+    expect(capture.current?.draft).toBeNull();
+    expect(await outcome).toBe('cancelled');
   });
 });
 
@@ -208,11 +311,11 @@ describe('the follow-up guard and send payload', () => {
       capture.current?.cancel();
     });
     expect(capture.current?.draft).toBeNull();
-    let accepted = true;
+    let result = 'sent';
     await act(async () => {
-      accepted = await (capture.current?.request({ prompt: 'Again?' }) ?? Promise.resolve(true));
+      result = await (capture.current?.request({ prompt: 'Again?' }) ?? Promise.resolve('sent'));
     });
-    expect(accepted).toBe(false);
+    expect(result).toBe('rejected');
   });
 
   test('a localized display text keeps the model-facing prompt unchanged', () => {

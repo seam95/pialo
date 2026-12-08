@@ -24,12 +24,14 @@ export interface VisualizationFollowUpDraft {
   contextBytes: number;
 }
 
+export type VisualizationFollowUpResult = 'sent' | 'cancelled' | 'rejected' | 'failed';
+
 export interface VisualizationFollowUpHandle {
   draft: VisualizationFollowUpDraft | null;
   sending: boolean;
-  request: (request: VisualizationFollowUpRequest) => Promise<boolean>;
+  request: (request: VisualizationFollowUpRequest) => Promise<VisualizationFollowUpResult>;
   editPrompt: (prompt: string) => void;
-  confirm: () => Promise<boolean>;
+  confirm: () => Promise<VisualizationFollowUpResult>;
   cancel: () => void;
 }
 
@@ -39,6 +41,11 @@ interface PendingDraft {
   contextBytes: number;
   context?: JsonValue;
   displayText?: string;
+}
+
+interface PendingFollowUp {
+  id: number;
+  resolve: (result: VisualizationFollowUpResult) => void;
 }
 
 interface FollowUpSendable {
@@ -99,54 +106,64 @@ export const useVisualizationFollowUp = ({
   const { t } = useI18n();
   const [draft, setDraft] = React.useState<PendingDraft | null>(null);
   const [sending, setSending] = React.useState(false);
-  const pendingRef = React.useRef<((sent: boolean) => void) | null>(null);
+  const pendingRef = React.useRef<PendingFollowUp | null>(null);
+  const sendingIdsRef = React.useRef(new Set<number>());
+  const sequenceRef = React.useRef(0);
   const lastSentAtRef = React.useRef(0);
   const draftRef = React.useRef<PendingDraft | null>(null);
   draftRef.current = draft;
 
-  const finish = React.useCallback((sent: boolean) => {
-    const resolve = pendingRef.current;
+  const finish = React.useCallback((id: number, result: VisualizationFollowUpResult): boolean => {
+    const pending = pendingRef.current;
+    if (pending === null || pending.id !== id) return false;
     pendingRef.current = null;
     setDraft(null);
     setSending(false);
-    if (sent) lastSentAtRef.current = Date.now();
-    resolve?.(sent);
+    if (result === 'sent' || result === 'cancelled') lastSentAtRef.current = Date.now();
+    pending.resolve(result);
+    return true;
   }, []);
 
   const cancel = React.useCallback(() => {
-    if (pendingRef.current !== null) lastSentAtRef.current = Date.now();
-    finish(false);
+    const pending = pendingRef.current;
+    if (pending === null) return;
+    finish(pending.id, 'cancelled');
   }, [finish]);
 
   React.useEffect(() => {
     if (active) return;
-    finish(false);
+    const pending = pendingRef.current;
+    if (pending !== null) finish(pending.id, 'cancelled');
   }, [active, finish]);
 
+  React.useEffect(() => {
+    const pending = pendingRef.current;
+    if (pending !== null) finish(pending.id, 'cancelled');
+  }, [directory, finish, sessionId]);
+
   React.useEffect(() => () => {
-    const resolve = pendingRef.current;
+    const pending = pendingRef.current;
     pendingRef.current = null;
-    resolve?.(false);
-    setDraft(null);
-    setSending(false);
+    sendingIdsRef.current.clear();
+    pending?.resolve('cancelled');
   }, []);
 
-  const request = React.useCallback((input: VisualizationFollowUpRequest): Promise<boolean> => {
+  const request = React.useCallback((input: VisualizationFollowUpRequest): Promise<VisualizationFollowUpResult> => {
     if (!canStartFollowUp({
       readOnly,
       active,
       pending: pendingRef.current !== null,
       now: Date.now(),
       lastSentAt: lastSentAtRef.current,
-    })) return Promise.resolve(false);
+    })) return Promise.resolve('rejected');
     const prompt = input.prompt.trim().slice(0, FOLLOW_UP_MAX_PROMPT_LENGTH);
-    if (prompt === '') return Promise.resolve(false);
+    if (prompt === '') return Promise.resolve('rejected');
     const contextBytes = input.context === undefined
       ? 0
       : new TextEncoder().encode(JSON.stringify(input.context)).length;
     if (contextBytes > VISUALIZATION_FOLLOW_UP_MAX_CONTEXT_BYTES) {
       toast.error(t('chat.visualize.followUp.contextTooLarge'));
-      return Promise.resolve(false);
+      return Promise.resolve('rejected');
     }
     const next: PendingDraft = {
       prompt,
@@ -155,8 +172,10 @@ export const useVisualizationFollowUp = ({
     };
     if (input.context !== undefined) next.context = input.context;
     if (input.displayText !== undefined) next.displayText = input.displayText.slice(0, FOLLOW_UP_MAX_PROMPT_LENGTH);
-    return new Promise<boolean>((resolve) => {
-      pendingRef.current = resolve;
+    return new Promise<VisualizationFollowUpResult>((resolve) => {
+      sequenceRef.current += 1;
+      pendingRef.current = { id: sequenceRef.current, resolve };
+      setSending(false);
       setDraft(next);
     });
   }, [active, readOnly, t]);
@@ -167,11 +186,14 @@ export const useVisualizationFollowUp = ({
       : { ...current, prompt: prompt.slice(0, FOLLOW_UP_MAX_PROMPT_LENGTH), displayText: undefined }));
   }, []);
 
-  const confirm = React.useCallback(async (): Promise<boolean> => {
+  const confirm = React.useCallback(async (): Promise<VisualizationFollowUpResult> => {
     const current = draftRef.current;
-    if (current === null || pendingRef.current === null) return false;
+    const pending = pendingRef.current;
+    if (current === null || pending === null) return 'rejected';
+    if (sendingIdsRef.current.has(pending.id)) return 'rejected';
     const prompt = current.prompt.trim();
-    if (prompt === '') return false;
+    if (prompt === '') return 'rejected';
+    sendingIdsRef.current.add(pending.id);
     setSending(true);
     const sendable: FollowUpSendable = { prompt };
     if (current.context !== undefined) sendable.context = current.context;
@@ -179,11 +201,13 @@ export const useVisualizationFollowUp = ({
     const params = buildFollowUpSendParams(sendable, sessionId, directory);
     try {
       await piClient.sendMessage(params);
-      finish(true);
-      return true;
+      finish(pending.id, 'sent');
+      return 'sent';
     } catch {
-      finish(false);
-      return false;
+      finish(pending.id, 'failed');
+      return 'failed';
+    } finally {
+      sendingIdsRef.current.delete(pending.id);
     }
   }, [directory, finish, sessionId]);
 

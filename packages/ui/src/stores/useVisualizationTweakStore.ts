@@ -1,7 +1,8 @@
+import * as React from 'react';
 import type { TweakRegistrationMessage, TweakTargetSnapshot, TweakValue } from '@pialo/contracts';
 import { create } from 'zustand';
 
-import { getRuntimeKey } from '@/lib/runtime-switch';
+import { getRuntimeKey, subscribeRuntimeEndpointChanged } from '@/lib/runtime-switch';
 
 export const TWEAK_SOFT_CAPACITY = 32;
 
@@ -140,6 +141,6 @@ export const useVisualizationTweakStore = create<TweakStoreState>()((set, get) =
 });
 
 export const useVisualizationTweakEntry = (vizKey: string): TweakEntry | null => {
-  const runtimeKey = getRuntimeKey();
+  const runtimeKey = React.useSyncExternalStore(subscribeRuntimeEndpointChanged, getRuntimeKey);
   return useVisualizationTweakStore((state) => state.entries[storeKey(runtimeKey, vizKey)] ?? null);
 };

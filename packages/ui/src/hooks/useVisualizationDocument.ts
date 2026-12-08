@@ -22,6 +22,7 @@ import {
   type PageQuoteMark,
 } from '@/components/chat/message/pageQuoteBridge';
 import { useChatQuoteHighlightApi } from '@/components/chat/hooks/chatQuoteHighlightStore';
+import { getRuntimeKey, subscribeRuntimeEndpointChanged } from '@/lib/runtime-switch';
 import {
   VISUALIZATION_MAX_HEIGHT,
   attachVisualizationPort,
@@ -100,6 +101,16 @@ interface DocumentState {
   message?: string;
 }
 
+interface VisualizationHandlersRef {
+  onHeight?: VisualizationDocumentOptions['onHeight'];
+  onWidgetStateWrite?: VisualizationDocumentOptions['onWidgetStateWrite'];
+  onFollowUp?: VisualizationDocumentOptions['onFollowUp'];
+  onTweakRegister?: VisualizationDocumentOptions['onTweakRegister'];
+  onTweakUpdate?: VisualizationDocumentOptions['onTweakUpdate'];
+  onTweakDispose?: VisualizationDocumentOptions['onTweakDispose'];
+  quoteApi: ReturnType<typeof useChatQuoteHighlightApi>;
+}
+
 export interface VisualizationDocumentHandle {
   nonce: string;
   frameKey: number;
@@ -158,6 +169,7 @@ export function useVisualizationDocument({
   containerRef,
 }: VisualizationDocumentOptions): VisualizationDocumentHandle {
   const theme = useVisualizationTheme();
+  const runtimeKey = React.useSyncExternalStore(subscribeRuntimeEndpointChanged, getRuntimeKey);
   const [nonce] = React.useState(() => provided?.nonce ?? createVisualizationNonce());
   const [frameKey, setFrameKey] = React.useState(0);
   const loadsRef = React.useRef(0);
@@ -177,6 +189,17 @@ export function useVisualizationDocument({
   const assembledKeyRef = React.useRef<string | null>(provided ? `${provided.response.snapshotId}:${provided.response.vizAssetsVersion}` : null);
   const themeRef = React.useRef(theme);
   themeRef.current = theme;
+  const quoteApi = useChatQuoteHighlightApi();
+  const handlersRef = React.useRef<VisualizationHandlersRef>({ quoteApi });
+  handlersRef.current = {
+    onHeight,
+    onWidgetStateWrite,
+    onFollowUp,
+    onTweakRegister,
+    onTweakUpdate,
+    onTweakDispose,
+    quoteApi,
+  };
   const portRef = React.useRef<{ frame: HTMLIFrameElement; srcDoc: string; port: MessagePort } | null>(null);
   const marksRef = React.useRef<readonly PageQuoteMark[]>([]);
   const pendingRevealRef = React.useRef<ChatQuoteAnchor | null>(null);
@@ -189,8 +212,7 @@ export function useVisualizationDocument({
   const widgetSyncReadyRef = React.useRef(false);
   const tweakPreviewRef = React.useRef(tweakPreview);
   tweakPreviewRef.current = tweakPreview;
-  const quoteApi = useChatQuoteHighlightApi();
-  const resolveKey = `${sessionId}:${messageId}:${entryId ?? ''}:${refIndex}:${path}:${attempt}`;
+  const resolveKey = `${runtimeKey}:${sessionId}:${messageId}:${entryId ?? ''}:${refIndex}:${path}:${attempt}`;
 
   React.useEffect(() => {
     if (!lazy) {
@@ -288,6 +310,7 @@ export function useVisualizationDocument({
     let disposed = false;
     let detach: (() => void) | null = null;
     let activePort: MessagePort | null = null;
+    let widgetWaiter: (() => void) | null = null;
 
     const postMarks = (port: MessagePort): void => {
       if (marksRef.current.length > 0) port.postMessage(visualizationMarksMessage(marksRef.current));
@@ -323,7 +346,7 @@ export function useVisualizationDocument({
         if (contained) return;
         const next = clampHeight(contentHeight);
         setHeight(next);
-        onHeight?.(next);
+        handlersRef.current.onHeight?.(next);
       },
       onOpenLink: (url) => {
         if (/^(?:https?:|mailto:)/i.test(url)) void openExternalUrl(url);
@@ -334,29 +357,28 @@ export function useVisualizationDocument({
         dispatchFrameSelection(frame, { text: '', rect: NO_RECT, dismiss: true });
       },
       onMarkClick: (id) => {
-        if (id && quoteBridge) quoteApi?.focusMark(id);
+        if (id && quoteBridge) handlersRef.current.quoteApi?.focusMark(id);
       },
       onScroll: (direction) => dispatchFrameScroll(frame, direction),
     };
-    if (onWidgetStateWrite !== undefined) handlers.onWidgetStateWrite = (_requestId, state) => onWidgetStateWrite(state);
-    if (onFollowUp !== undefined) handlers.onFollowUp = onFollowUp;
-    if (onTweakRegister !== undefined) {
-      handlers.onTweakRegister = (registration) => {
-        onTweakRegister(registration);
-        if (Object.keys(tweakPreviewRef.current).length > 0) {
-          activePort?.postMessage(visualizationTweakPreviewMessage(tweakPreviewRef.current));
-        }
-      };
-    }
-    if (onTweakUpdate !== undefined) {
-      handlers.onTweakUpdate = (registration) => {
-        onTweakUpdate(registration);
-        if (Object.keys(tweakPreviewRef.current).length > 0) {
-          activePort?.postMessage(visualizationTweakPreviewMessage(tweakPreviewRef.current));
-        }
-      };
-    }
-    if (onTweakDispose !== undefined) handlers.onTweakDispose = onTweakDispose;
+    handlers.onWidgetStateWrite = (_requestId, state) => (
+      handlersRef.current.onWidgetStateWrite?.(state)
+      ?? Promise.resolve({ ok: false, error: 'The host cannot store widget state' })
+    );
+    handlers.onFollowUp = (request) => handlersRef.current.onFollowUp?.(request) ?? Promise.resolve(false);
+    handlers.onTweakRegister = (registration) => {
+      handlersRef.current.onTweakRegister?.(registration);
+      if (Object.keys(tweakPreviewRef.current).length > 0) {
+        activePort?.postMessage(visualizationTweakPreviewMessage(tweakPreviewRef.current));
+      }
+    };
+    handlers.onTweakUpdate = (registration) => {
+      handlersRef.current.onTweakUpdate?.(registration);
+      if (Object.keys(tweakPreviewRef.current).length > 0) {
+        activePort?.postMessage(visualizationTweakPreviewMessage(tweakPreviewRef.current));
+      }
+    };
+    handlers.onTweakDispose = (groupId) => { handlersRef.current.onTweakDispose?.(groupId); };
 
     const connect = async (): Promise<void> => {
       const cached = portRef.current;
@@ -388,7 +410,10 @@ export function useVisualizationDocument({
         null,
         { timeoutMs: HANDSHAKE_TIMEOUT_MS, signal: controller.signal },
       );
-      if (disposed) return;
+      if (disposed) {
+        if (outcome.status === 'completed' && outcome.value) outcome.value.close();
+        return;
+      }
       if (outcome.status !== 'completed' || !outcome.value) {
         if (outcome.status === 'timed-out' || outcome.status === 'failed') {
           controller.abort();
@@ -409,7 +434,8 @@ export function useVisualizationDocument({
       const waitForState = widgetLoadedRef.current
         ? Promise.resolve()
         : new Promise<void>((resolve) => {
-          widgetWaitersRef.current.add(resolve);
+          widgetWaiter = () => resolve();
+          widgetWaitersRef.current.add(widgetWaiter);
         });
       void withAbortDeadline(waitForState, undefined, {
         timeoutMs: WIDGET_STATE_READY_TIMEOUT_MS,
@@ -430,13 +456,14 @@ export function useVisualizationDocument({
       disposed = true;
       controller.abort();
       detach?.();
+      if (widgetWaiter !== null) widgetWaitersRef.current.delete(widgetWaiter);
       const cached = portRef.current;
       if (cached && !cached.frame.isConnected) {
         cached.port.close();
         portRef.current = null;
       }
     };
-  }, [contained, documentState, enabled, frameKey, frameRef, nonce, onFollowUp, onHeight, onTweakDispose, onTweakRegister, onTweakUpdate, onWidgetStateWrite, partId, quoteApi, quoteBridge]);
+  }, [contained, documentState, enabled, frameKey, frameRef, nonce, partId, quoteBridge]);
 
   React.useEffect(() => {
     const cached = portRef.current;

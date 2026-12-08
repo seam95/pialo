@@ -96,6 +96,26 @@ test('a load failure keeps the session unloaded instead of an empty success', as
   expect(useVisualizationStateStore.getState().isLoaded(sessionId)).toBe(false);
 });
 
+test('a push does not turn a failed list read into a loaded session', async () => {
+  const store = useVisualizationStateStore.getState();
+  store.observe(sessionId);
+  reads[0]?.deferred.reject(new Error('offline'));
+  await settle();
+  expect(entryOf()).toMatchObject({ status: 'error', loaded: false });
+
+  for (const listener of pushListeners) listener(record(2));
+  expect(entryOf()).toMatchObject({ status: 'error', loaded: false });
+  expect(store.isLoaded(sessionId)).toBe(false);
+
+  store.observe(sessionId);
+  expect(reads).toHaveLength(2);
+  reads[1]?.deferred.resolve([record(2)]);
+  await settle();
+
+  expect(entryOf()).toMatchObject({ status: 'ready', loaded: true });
+  expect(store.recordOf(sessionId, 'entry-1', 0)).toMatchObject({ revision: 2 });
+});
+
 test('a push updates its record and an older revision is ignored', async () => {
   useVisualizationStateStore.getState().observe(sessionId);
   reads[0]?.deferred.resolve([record(2), record(1, 'entry-2')]);
@@ -206,7 +226,7 @@ test('a reconnect reloads the sessions that were already loaded', async () => {
   expect(useVisualizationStateStore.getState().recordOf(sessionId, 'entry-1', 0)).toMatchObject({ revision: 4 });
 });
 
-test('deleting a session drops its records in every runtime', async () => {
+test('deleting a session drops only the records of the current runtime', async () => {
   const store = useVisualizationStateStore.getState();
   store.observe(sessionId, runtime);
   store.observe(sessionId, otherRuntime);
@@ -214,7 +234,7 @@ test('deleting a session drops its records in every runtime', async () => {
   reads[1]?.deferred.resolve([record(1)]);
   await settle();
 
-  for (const listener of deletedListeners) listener(sessionId);
+  store.dropSession(sessionId, runtime);
   expect(entryOf(sessionId, runtime)).toBeUndefined();
-  expect(entryOf(sessionId, otherRuntime)).toBeUndefined();
+  expect(entryOf(sessionId, otherRuntime)).toBeDefined();
 });

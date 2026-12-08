@@ -26,7 +26,7 @@ import {
   useVisualizationStateStore,
 } from '@/stores/useVisualizationStateStore';
 import { useVisualizationTweakEntry, useVisualizationTweakStore } from '@/stores/useVisualizationTweakStore';
-import { useVisualizationFollowUp } from '@/hooks/useVisualizationFollowUp';
+import { useVisualizationFollowUp, type VisualizationFollowUpRequest } from '@/hooks/useVisualizationFollowUp';
 import { useVisualizationStateSession } from '@/hooks/useVisualizationStateSession';
 import { useVisualizationTweakSession } from '@/hooks/useVisualizationTweakSession';
 import { FollowUpConfirmDialog } from './FollowUpConfirmDialog';
@@ -150,6 +150,8 @@ function VisualizationMirror({
   widgetRecord,
   widgetLoaded,
   tweakPreview,
+  onWidgetStateWrite,
+  onFollowUp,
 }: {
   provided: ProvidedVisualizationDocument;
   sessionId: string;
@@ -162,6 +164,8 @@ function VisualizationMirror({
   widgetRecord: ReturnType<typeof useVisualizationStateRecord>;
   widgetLoaded: boolean;
   tweakPreview: Readonly<Record<string, TweakValue>>;
+  onWidgetStateWrite?: (state: VisualizationWidgetStatePayload) => Promise<{ ok: true } | { ok: false; error: string }>;
+  onFollowUp?: (request: VisualizationFollowUpRequest) => Promise<boolean>;
 }) {
   const { t } = useI18n();
   const frameRef = React.useRef<HTMLIFrameElement>(null);
@@ -181,6 +185,8 @@ function VisualizationMirror({
     provided,
     widgetRecord,
     widgetLoaded,
+    onWidgetStateWrite,
+    onFollowUp,
     tweakPreview,
     frameRef,
     containerRef,
@@ -292,7 +298,7 @@ export function VisualizationFrame({
     widgetRecord: entryId ? widgetRecord : null,
     widgetLoaded: entryId ? stateEntry.loaded : true,
     onWidgetStateWrite: readOnly ? undefined : writeWidgetState,
-    onFollowUp: readOnly ? undefined : followUp.request,
+    onFollowUp: readOnly ? undefined : async (request) => (await followUp.request(request)) === 'sent',
     tweakPreview,
     onTweakRegister: handleTweakRegister,
     onTweakUpdate: handleTweakUpdate,
@@ -307,13 +313,13 @@ export function VisualizationFrame({
 
   const title = fileTitle(visualization.response?.title ?? requestedTitle, path) || t('chat.visualize.untitled');
   const applyTweak = React.useCallback(() => {
-    const diffs = computeTweakDiff(tweakGroups, tweakEdits);
+    const diffs = computeTweakDiff(tweakGroups.filter((group) => group.visible), tweakEdits);
     if (diffs.length === 0) return;
     const formatted = formatTweakDiffPrompt(title, tweakEntry?.activeVariant ?? null, diffs);
     const context: JsonValue = JSON.parse(JSON.stringify(formatted.context));
     const displayText = t('chat.visualize.tweak.appliedSummary', { count: diffs.length, title });
     void followUp.request({ prompt: formatted.prompt, title: formatted.title, context, displayText })
-      .then((sent) => { if (!sent) toast.error(t('chat.visualize.tweak.applyRejected')); });
+      .then((result) => { if (result === 'failed') toast.error(t('chat.visualize.tweak.applyRejected')); });
   }, [followUp.request, t, title, tweakEntry?.activeVariant, tweakEdits, tweakGroups]);
   const ready = visualization.phase === 'ready';
   const provided = React.useMemo(() => (
@@ -457,7 +463,7 @@ export function VisualizationFrame({
         contextBytes={followUp.draft?.contextBytes ?? 0}
         sending={followUp.sending}
         onPromptChange={followUp.editPrompt}
-        onConfirm={() => { void followUp.confirm().then((sent) => { if (!sent) toast.error(t('chat.visualize.followUp.failed')); }); }}
+        onConfirm={() => { void followUp.confirm().then((result) => { if (result === 'failed') toast.error(t('chat.visualize.followUp.failed')); }); }}
         onCancel={followUp.cancel}
       />
       <Dialog open={fullscreen} onOpenChange={setFullscreen}>
@@ -476,6 +482,8 @@ export function VisualizationFrame({
               widgetRecord={widgetRecord}
               widgetLoaded={stateEntry.loaded}
               tweakPreview={tweakPreview}
+              onWidgetStateWrite={readOnly ? undefined : writeWidgetState}
+              onFollowUp={readOnly ? undefined : async (request) => (await followUp.request(request)) === 'sent'}
             />
           ) : null}
         </DialogContent>

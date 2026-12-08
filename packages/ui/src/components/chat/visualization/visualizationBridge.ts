@@ -255,6 +255,10 @@ export function awaitVisualizationPort({ frameWindow, nonce, signal }: Visualiza
       stop();
       const channel = new MessageChannel();
       frameWindow.postMessage({ type: VISUALIZATION_PORT_MESSAGE, nonce }, '*', [channel.port2]);
+      if (signal?.aborted) {
+        channel.port1.close();
+        return;
+      }
       resolve(channel.port1);
     };
     if (signal?.aborted) {

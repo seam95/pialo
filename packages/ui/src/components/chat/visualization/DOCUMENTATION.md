@@ -29,7 +29,8 @@
 - **外链需要真实手势。** 只有 `isTrusted` 的点击且 `navigator.userActivation.isActive === true` 时才向宿主发 `open-link`；协议限 `http:`/`https:`/`mailto:`。宿主侧 `readVisualizationPortMessage` 再校验一次协议，`javascript:`、`file:`、`pialo-ui:` 一律丢弃。
 - **高度与选区都有上限。** 端口消息拒绝非有限、非正、超过 `VISUALIZATION_MAX_HEIGHT`（20 000）的高度，拒绝超长选区与非法矩形；锚点校验失败时降级为“无锚点的选区”，不丢整条消息。
 - **独立导出与 `srcdoc` 走不同装配。** 导出文档不带引导脚本与握手（没有宿主可握手），用离线 CSP 内联壳样式、`text/tailwindcss` 样式表与 `tailwind-browser.js`、壳运行时、`standalone-host-bridge`，以及片段实际导入的 `@pialo/viz/*` 模块。模块经 `runtimeFetch` 拉取后写成 `data:` URL，放进导出文档自己的 `importmap`；CSP 的 `script-src` 因此同时允许 `'unsafe-inline'` 与 `data:`。模型按技能用 Tailwind 类名写的片段在下载后必须与聊天里长得一样，且断网可交互。
-- **内联帧才登记划词引用。** 只有非 `readOnly` 的内联帧持有 `[data-html-render]`、`pageQuoteBridge` 注册、`rememberedHeights` 与 `[data-chat-viewport]` 的 `data-has-wide-viz` 计数；全屏 `<Dialog>` 里的 iframe 是镜像，使用独立 `MessagePort`，关闭时不会注销内联注册。
+- **内联帧才登记划词引用。** 只有非 `readOnly` 的内联帧持有 `[data-html-render]`、`pageQuoteBridge` 注册、`rememberedHeights` 与 `[data-chat-viewport]` 的 `data-has-wide-viz` 计数；全屏 `<Dialog>` 里的 iframe 是镜像，使用独立 `MessagePort`，关闭时不会注销内联注册。镜像不复用内联端口，也不注册 `pageQuoteBridge` / `Tweak` 分组；它的端口只接收主题、微件状态与调参预览。
+- **非只读镜像可写。** 镜像透传同一份 `onWidgetStateWrite` 与 `onFollowUp`，全屏下交互微件能持久化状态，追问仍走同一个确认框；只读帧两侧都不注册写入回调。
 - **`entryId` 决定请求是否发出。** `entryId` 取 `message.info.entryID`（由 `turn_end.entryId` 回填）；流式未结束或围栏未闭合时只显示骨架，绝不向服务端发送前端合成的 `pi:...` ID。
 - **`refIndex` 只由契约决定。** 帧收到的 `refIndex` 来自 `@pialo/contracts` 对未过滤完整 `message.parts` 的逐块计数；帧不解析 Markdown，也不相信围栏 `meta` 里的任何索引。
 - **宽画布跟随聊天视口。** `.viz-wide-container` 只在 `@container chat-viewport (min-width: 52rem)` 且根节点没有 `data-chat-width="wider"|"full"` 时外扩，上限 `min(64rem, calc(100cqi - 3rem))`；`/btw`、子代理侧栏和窄屏自然回落列宽。
@@ -46,9 +47,9 @@
 - **草稿只认自己的键。** `edits` 是普通对象，`tweakDiff.ts` 用 `Object.hasOwn` 读取，`constructor`、`toString` 这类继承属性名不会被当成用户改过的值；控件 id 仍由契约层的安全标识符校验。
 - **应用改动复用追问确认流。** `formatTweakDiffPrompt` 生成标题、带 `reference` 的逐项变更和 diff 数组；面板的“发送改动”走 `useVisualizationFollowUp`，用户确认后才以 `followUp` 提交。只读帧把发送按钮设为 `disabled`，并在控件上禁用编辑。
 - **Tweak 消息由桥转发，宿主再校验一次。** 沙箱 `tweak-register` / `tweak-update` / `tweak-dispose` 经端口到达；宿主用 `validateTweakRegistration` 校验注册载荷，非法载荷整条丢弃，`tweak-preview` 由宿主发回沙箱。
-- **追问必须经过用户手势和宿主确认。** 沙箱 `sendFollowUpMessage` 先检查 `navigator.userActivation.isActive`，再经端口发 `follow-up`；宿主同一帧只保留一个待确认请求，成功发送或用户取消后 3 秒内拒绝新的请求（`canStartFollowUp`）。取消、超时、会话切走、只读帧与未激活帧都返回 `false`，沙箱据此 resolve `false`；但会话切走只停止确认流，已经发出的请求仍会到达助手，界面不能显示成“未发送”。
+- **追问必须经过用户手势和宿主确认。** 沙箱 `sendFollowUpMessage` 先检查 `navigator.userActivation.isActive`，再经端口发 `follow-up`；宿主同一帧只保留一个待确认请求，成功发送或用户取消后 3 秒内拒绝新的请求（`canStartFollowUp`）。取消返回 `cancelled`，冷却/超限返回 `rejected`，真实发送失败返回 `failed`，只有 `failed` 弹一次错误；沙箱只拿到 `sent` 布尔值。会话切走只停止确认流，已经发出的请求仍会到达助手，界面不能显示成“未发送”。
 - **追问的用户气泡只显示 prompt。** 确认后经 `piClient.sendMessage` 以 `delivery: 'followUp'` 提交，`displayText` 与 `text` 都是用户编辑后的 prompt；可选的 `context` 只进入模型正文，带非指令声明头且 `<` 转义成 `\u003c`。流式期由服务端 `session.followUp` 排队，空闲期直接起回合。
-- **只读视图只读。** `readOnly` 的内联帧与镜像不注册 `onWidgetStateWrite`；沙箱发出写入时宿主回 `ok: false`，`setWidgetState` 回滚并 reject，页面看到的是失败而不是静默丢弃。
+- **只读视图只读。** `readOnly` 的内联帧与镜像不注册 `onWidgetStateWrite` 与 `onFollowUp`；沙箱发出写入时宿主回 `ok: false`，`setWidgetState` 回滚并 reject，页面看到的是失败而不是静默丢弃。
 
 ## Decisions
 
@@ -114,7 +115,7 @@ iframe 侧的 `isTrusted` + `source` + `nonce` 检查证明消息来自父窗口
 
 ### Why the fullscreen mirror gets its own port and no quote registration
 
-镜像 iframe 有自己的 `contentWindow`，所以必须用自己的握手换端口，并复用内联帧文档里的 `nonce`（同一份 `srcdoc` 广播的是同一个 `nonce`，镜像另生成一个就永远握不上手）。但它不是消息行的一部分，没有可归属的 `partId` 锚点。若它注册 `pageQuoteBridge`，关闭弹窗时会注销内联帧的注册，或让同一条引用指向一个已消失的页面。因此镜像只负责渲染与打开外链，内联帧独占引用注册。
+镜像 iframe 有自己的 `contentWindow`，所以必须用自己的握手换端口，并复用内联帧文档里的 `nonce`（同一份 `srcdoc` 广播的是同一个 `nonce`，镜像另生成一个就永远握不上手）。但它不是消息行的一部分，没有可归属的 `partId` 锚点。若它注册 `pageQuoteBridge`，关闭弹窗时会注销内联帧的注册，或让同一条引用指向一个已消失的页面。因此镜像复用内联帧的写状态与追问回调，但不注册引用与 `Tweak` 分组，内联帧独占引用注册。
 
 ### Why the wide canvas is a container query and not a message-column class
 

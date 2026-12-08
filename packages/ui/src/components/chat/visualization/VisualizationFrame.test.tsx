@@ -508,6 +508,31 @@ describe('message port bridge', () => {
     expect(heightOf(host)).toBe('500px');
   });
 
+  test('a re-render during the handshake does not restart it', async () => {
+    const props = {
+      sessionId: 'session',
+      directory: '/project',
+      messageId: 'message',
+      entryId: 'entry-1',
+      refIndex: 0,
+      path: '/tmp/chart.html',
+      isIncomplete: false,
+    };
+    await render(<div data-chat-viewport=""><VisualizationFrame {...props} /></div>);
+    const iframe = iframeOf(host);
+    if (!iframe) throw new Error('Missing iframe');
+    const frameWindow = fakeWindowOf(iframe);
+    if (!frameWindow) throw new Error('Missing frame window');
+    const hellos = () => frameWindow.posts.filter((post) => post.message.type === 'pialo-visualization-hello').length;
+    expect(hellos()).toBe(1);
+
+    await render(<div data-chat-viewport=""><VisualizationFrame {...props} requestedTitle="Latency distribution" /></div>);
+    expect(hellos()).toBe(1);
+
+    const accepted = await acceptReady(iframe);
+    expect(accepted.posts.filter((post) => post.message.type === 'pialo-visualization-port')).toHaveLength(1);
+  });
+
   test('a widget state write reaches the store with the returned revision', async () => {
     await renderFrame();
     const iframe = iframeOf(host);
@@ -587,6 +612,68 @@ describe('fullscreen, wide mode, source and export', () => {
     const mirrorWindow = await acceptReady(mirror);
     expect(mirrorWindow.port).not.toBeNull();
     expect(dialog?.textContent).not.toContain('chat.visualize.failed');
+  });
+
+  test('the fullscreen mirror can write widget state and ask for a follow-up', async () => {
+    const { piClient } = await import('@/lib/pi/client');
+    const { useSessionUIStore } = await import('@/sync/session-ui-store');
+    useSessionUIStore.setState({ currentSessionId: 'session' });
+    const write = spyOn(piClient, 'setVisualizationState').mockResolvedValue({
+      sessionId: 'session',
+      entryId: 'entry-1',
+      refIndex: 0,
+      state: { modelContent: { filter: 'errors' }, privateContent: null },
+      revision: 3,
+      updatedAt: 1,
+    });
+    const send = spyOn(piClient, 'sendMessage').mockResolvedValue('message-id');
+    try {
+      await renderFrame();
+      const inline = iframeOf(host);
+      if (!inline) throw new Error('Missing iframe');
+      await acceptReady(inline);
+
+      const fullscreen = host.querySelector<HTMLButtonElement>('button[aria-label="Open full screen"]');
+      if (!fullscreen) throw new Error('Missing fullscreen button');
+      await act(async () => { fullscreen.click(); });
+      await flush();
+      const dialog = document.querySelector('[data-slot="dialog-content"]');
+      const mirror = dialog?.querySelector<HTMLIFrameElement>('iframe') ?? null;
+      if (!mirror) throw new Error('Missing mirror iframe');
+      const mirrorWindow = await acceptReady(mirror);
+      const mirrorPort = mirrorWindow.port;
+      if (!mirrorPort) throw new Error('Missing mirror port');
+      const replies: unknown[] = [];
+      mirrorPort.addEventListener('message', (event) => { replies.push(event.data); });
+
+      await act(async () => {
+        mirrorPort.postMessage({
+          type: 'pialo:viz:widget-state-write',
+          requestId: 'w1',
+          state: { modelContent: { filter: 'errors' }, privateContent: null },
+        });
+        await new Promise<void>((resolve) => { setImmediate(resolve); });
+      });
+      expect(write).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(replies)).toContain('"ok":true');
+
+      await act(async () => {
+        mirrorPort.postMessage({ type: 'pialo:viz:follow-up', requestId: 'f1', prompt: 'Why is it slow?' });
+        await new Promise<void>((resolve) => { setImmediate(resolve); });
+      });
+      expect(document.querySelector('textarea')?.value).toContain('Why is it slow?');
+      const sendButton = [...document.querySelectorAll('button')].find((button) => button.textContent?.includes('Send'));
+      await act(async () => {
+        sendButton?.click();
+        await new Promise<void>((resolve) => { setImmediate(resolve); });
+      });
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(replies)).toContain('"type":"pialo:viz:follow-up-result","requestId":"f1","sent":true');
+    } finally {
+      write.mockRestore();
+      send.mockRestore();
+      useSessionUIStore.setState({ currentSessionId: null });
+    }
   });
 
   test('toggles the wide canvas and keeps the viewport flag counted', async () => {

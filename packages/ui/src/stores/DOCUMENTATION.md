@@ -179,6 +179,13 @@ Settings sidebar order and search. Page implementations live in
 - A runtime switch clears runtime-scoped maps and rejects responses captured
   from the previous runtime. An older response cannot restore a pre-switch
   list.
+- Visualization state keeps `status`/`loaded` owned by the authoritative list
+  read. `applyPush` merges one record and never marks the session loaded, so a
+  push for one frame cannot stop another frame from loading its persisted
+  state.
+- Visualization session deletion and loads are runtime-scoped: `dropSession`
+  removes only the current runtime's entry, and a read captures the runtime
+  endpoint generation before publishing.
 - Directory keys are normalized. A lookup by a symlinked or trailing-slash
   spelling resolves to the same entry.
 - A catalog mark that arrives during a read retires that read's freshness

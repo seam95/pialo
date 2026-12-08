@@ -21,10 +21,13 @@ A hook here owns the lifetime of what it subscribes to. Mechanics that another m
 
 ### Visualization follow-ups
 
-- `useVisualizationFollowUp` 只在帧可见、可写、没有待确认草稿且冷却结束时接受新请求；返回 `false` 的请求不打开确认框。
+- `useVisualizationFollowUp` 只在帧可见、可写、没有待确认草稿且冷却结束时接受新请求；被拒的请求返回 `rejected`，不打开确认框。
+- `request` 与 `confirm` 返回 `sent | cancelled | rejected | failed`。取消返回 `cancelled`，冷却/超限返回 `rejected`，真实发送失败返回 `failed`；调用方只在 `failed` 时弹一次错误。
 - 冷却从发送或用户取消开始计时；`active` 变化或卸载导致的静默关闭不计时，否则切走再切回会无谓地挡住一次追问。
 - 确认框显示本地化后的 `displayText`，模型收到英文 `prompt` 与转义后的参考数据；`context` 按 UTF-8 字节限制在 16 KiB，超限在打开确认框前拒绝并提示。
-- 用户切走会话时 `active` 变 false，hook 返回 `false` 只表示“这次确认不再继续”；请求可能已经走完 `piClient.sendMessage`，气泡和模型上下文仍会到达，界面不能把它当作未发送。
+- 连点发送由同步的发送中集合拦截；每次确认带单调 id，会话切走再切回后，旧发送完成时只结算自己的 id，不会关闭新草稿。
+- `sessionId` 或 `directory` 变化时取消草稿；卸载清理只结算等待者，不调用 `setState`。
+- 用户切走会话时 `active` 变 false，hook 返回 `cancelled` 只表示“这次确认不再继续”；请求可能已经走完 `piClient.sendMessage`，气泡和模型上下文仍会到达，界面不能把它当作未发送。
 
 ### Terminal keepalive
 
@@ -193,7 +196,9 @@ The retention interval is measured in days of use. A page that nobody touches, o
 - `entryId` 缺失或围栏未闭合时只返回骨架状态，不发 `/resolve`；`resolve` 失败与空结果（`missing`/`invalid`/`disabled`）是不同状态，分别显示错误卡和局部提示卡。
 - 解析成功但壳资产失败时保留错误与重试；同一 `snapshotId + vizAssetsVersion` 已经装配好的 `srcDoc` 在 `<React.Activity>` 重新显示时直接复用，不重置 iframe。
 - 握手在 8 秒内未完成时进入错误态，不无限等待；abort 会同时移除宿主窗口监听。
-- 已握手端口与 iframe 元素绑定缓存；effect cleanup 只解绑消息监听，iframe 仍连接时保留端口，离开文档时关闭。
+- 握手 effect 只依赖帧身份与文档；变动回调（`onHeight`、`onFollowUp`、`onWidgetStateWrite`、`onTweak*`）经 ref 读取，不能用它们的身份重建握手，否则 cleanup 会与已发出的端口竞争。
+- 已握手端口与 iframe 元素绑定缓存；effect cleanup 只解绑消息监听，iframe 仍连接时保留端口，离开文档时关闭。cleanup 后到达的端口立即 `close()`，等待状态就绪的 waiter 也从集合中移除。
+- 状态与调参入口用 `useSyncExternalStore(subscribeRuntimeEndpointChanged, getRuntimeKey)` 读取运行时，`resolve` 键包含 `runtimeKey`；运行时切换后不会复用上一个端点的结果。
 - 视口接近判断失败或容器不可测量时按“接近”处理，宁可比预期早加载，也不永久停在骨架。
 - 宽画布计数只在帧处于宽模式期间持有；隐藏或卸载会减一，计数归零时移除属性。
 

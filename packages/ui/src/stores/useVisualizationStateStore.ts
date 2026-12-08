@@ -1,9 +1,14 @@
+import * as React from 'react';
 import type { VisualizationStateRecord } from '@pialo/contracts';
 import { create } from 'zustand';
 
 import { piClient } from '@/lib/pi/client';
 import type { PiConnectionStatus } from '@/lib/pi/client';
-import { getRuntimeKey } from '@/lib/runtime-switch';
+import {
+  getRuntimeEndpointGeneration,
+  getRuntimeKey,
+  subscribeRuntimeEndpointChanged,
+} from '@/lib/runtime-switch';
 
 export interface VisualizationStateApi {
   listVisualizationStates: (sessionId: string) => Promise<VisualizationStateRecord[]>;
@@ -26,7 +31,7 @@ interface VisualizationStateStoreState {
   applyPush: (record: VisualizationStateRecord, runtimeKey?: string) => void;
   recordOf: (sessionId: string, entryId: string, refIndex: number, runtimeKey?: string) => VisualizationStateRecord | null;
   isLoaded: (sessionId: string, runtimeKey?: string) => boolean;
-  dropSession: (sessionId: string) => void;
+  dropSession: (sessionId: string, runtimeKey?: string) => void;
   resetForTests: (api: VisualizationStateApi | null) => void;
 }
 
@@ -80,6 +85,7 @@ export const useVisualizationStateStore = create<VisualizationStateStoreState>()
     const running = inflight.get(key);
     if (running !== undefined) return running;
     const request = (requests.get(key) ?? 0) + 1;
+    const generation = getRuntimeEndpointGeneration();
     requests = new Map(requests).set(key, request);
     set((state) => ({
       entries: { ...state.entries, [key]: { ...(state.entries[key] ?? idleEntry), status: 'loading' } },
@@ -87,7 +93,7 @@ export const useVisualizationStateStore = create<VisualizationStateStoreState>()
     const run = (async () => {
       try {
         const records = await api.listVisualizationStates(sessionId);
-        if (requests.get(key) !== request) return;
+        if (requests.get(key) !== request || generation !== getRuntimeEndpointGeneration()) return;
         set((state) => {
           const current = state.entries[key];
           const next = { ...(current?.records ?? {}) };
@@ -101,7 +107,7 @@ export const useVisualizationStateStore = create<VisualizationStateStoreState>()
           };
         });
       } catch (error) {
-        if (requests.get(key) !== request) return;
+        if (requests.get(key) !== request || generation !== getRuntimeEndpointGeneration()) return;
         set((state) => {
           const current = state.entries[key] ?? idleEntry;
           return { entries: { ...state.entries, [key]: { ...current, status: 'error', error: errorMessage(error) } } };
@@ -139,12 +145,7 @@ export const useVisualizationStateStore = create<VisualizationStateStoreState>()
         return {
           entries: {
             ...state.entries,
-            [key]: {
-              ...entry,
-              status: 'ready',
-              loaded: true,
-              records: { ...entry.records, [itemKey]: record },
-            },
+            [key]: { ...entry, records: { ...entry.records, [itemKey]: record } },
           },
         };
       });
@@ -158,18 +159,16 @@ export const useVisualizationStateStore = create<VisualizationStateStoreState>()
       get().entries[sessionKey(runtimeKey, sessionId)]?.loaded === true
     ),
 
-    dropSession: (sessionId) => {
-      const suffix = `${SEPARATOR}${sessionId}`;
+    dropSession: (sessionId, runtimeKey = getRuntimeKey()) => {
+      const key = sessionKey(runtimeKey, sessionId);
       set((state) => {
+        if (state.entries[key] === undefined) return { entries: state.entries };
         const entries = { ...state.entries };
-        for (const key of Object.keys(entries)) {
-          if (!key.endsWith(suffix)) continue;
-          delete entries[key];
-          inflight = new Map(inflight);
-          inflight.delete(key);
-          requests = new Map(requests);
-          requests.delete(key);
-        }
+        delete entries[key];
+        inflight = new Map(inflight);
+        inflight.delete(key);
+        requests = new Map(requests);
+        requests.delete(key);
         return { entries };
       });
     },
@@ -190,7 +189,7 @@ export const useVisualizationStateStore = create<VisualizationStateStoreState>()
 });
 
 export const useVisualizationStateEntry = (sessionId: string): VisualizationStateEntry => {
-  const runtimeKey = getRuntimeKey();
+  const runtimeKey = React.useSyncExternalStore(subscribeRuntimeEndpointChanged, getRuntimeKey);
   return useVisualizationStateStore((state) => state.entries[sessionKey(runtimeKey, sessionId)] ?? idleEntry);
 };
 
@@ -199,7 +198,7 @@ export const useVisualizationStateRecord = (
   entryId: string | undefined,
   refIndex: number,
 ): VisualizationStateRecord | null => {
-  const runtimeKey = getRuntimeKey();
+  const runtimeKey = React.useSyncExternalStore(subscribeRuntimeEndpointChanged, getRuntimeKey);
   const key = sessionKey(runtimeKey, sessionId);
   const itemKey = entryId === undefined ? '' : recordKey(entryId, refIndex);
   return useVisualizationStateStore((state) => state.entries[key]?.records[itemKey] ?? null);
