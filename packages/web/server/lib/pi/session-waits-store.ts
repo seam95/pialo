@@ -170,10 +170,10 @@ export function createSessionWaitsStore(dependencies: { dataDir: string; now?: (
   const commitDocument = (apply: (current: WaitsDocument) => WaitsDocument | null): Promise<void> => mutate(() => apply(document));
 
   const capacityError = (sessionId: string, perSessionCount: number): PiHostError => {
-    if (document.waits.length >= WAITS_GLOBAL_MAX) {
-      return new PiHostError('INVALID_PARAMS', `At most ${WAITS_GLOBAL_MAX} waits can exist across all sessions.`);
+    if (perSessionCount >= WAITS_PER_SESSION_MAX) {
+      return new PiHostError('INVALID_PARAMS', `Session ${sessionId} already holds ${perSessionCount} of at most ${WAITS_PER_SESSION_MAX} waits.`);
     }
-    return new PiHostError('INVALID_PARAMS', `Session ${sessionId} already holds ${perSessionCount} of at most ${WAITS_PER_SESSION_MAX} waits.`);
+    return new PiHostError('INVALID_PARAMS', `At most ${WAITS_GLOBAL_MAX} waits can exist across all sessions.`);
   };
 
   load();
@@ -184,10 +184,6 @@ export function createSessionWaitsStore(dependencies: { dataDir: string; now?: (
     listForSession: (sessionId) => document.waits.filter((wait) => wait.sessionId === sessionId),
     revision: () => document.revision,
     add: async (input) => {
-      const perSession = document.waits.filter((wait) => wait.sessionId === input.sessionId).length;
-      if (document.waits.length >= WAITS_GLOBAL_MAX || perSession >= WAITS_PER_SESSION_MAX) {
-        throw capacityError(input.sessionId, perSession);
-      }
       const wait: StoredSessionWait = {
         id: `wait-${randomUUID()}`,
         sessionId: input.sessionId,
@@ -200,11 +196,17 @@ export function createSessionWaitsStore(dependencies: { dataDir: string; now?: (
         nextCheckAt: input.nextCheckAt,
       };
       if (input.expiresAt !== undefined) wait.expiresAt = input.expiresAt;
-      await commitDocument((current) => ({
-        version: 1,
-        revision: current.revision + 1,
-        waits: [...current.waits, wait],
-      }));
+      await commitDocument((current) => {
+        const perSession = current.waits.filter((candidate) => candidate.sessionId === input.sessionId).length;
+        if (current.waits.length >= WAITS_GLOBAL_MAX || perSession >= WAITS_PER_SESSION_MAX) {
+          throw capacityError(input.sessionId, perSession);
+        }
+        return {
+          version: 1,
+          revision: current.revision + 1,
+          waits: [...current.waits, wait],
+        };
+      });
       return wait;
     },
     update: async (waitId, patch) => {

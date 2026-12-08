@@ -1,5 +1,7 @@
 import { lineageOfManager } from './session-lineage.js';
 
+import { isRecord } from '../shared/object-guards.js';
+
 export interface WatchdogActivitySnapshot {
   streaming: boolean;
   waitingOnUser: boolean;
@@ -49,4 +51,24 @@ export const managedSubsessionsCollector = <Entry extends {
       children.push({ title: entry.session.sessionName?.trim() || entry.session.sessionId, running: entry.session.isStreaming === true });
     }
     return children;
+  };
+
+interface WaitBranchEntry {
+  session: { sessionManager: { getBranch: () => Iterable<unknown> } };
+}
+
+export const waitBranchHasDelivery = (sessionEntry: (sessionId: string) => WaitBranchEntry | undefined) =>
+  (sessionId: string, waitMessageId: string): boolean => {
+    const entry = sessionEntry(sessionId);
+    if (!entry) return false;
+    for (const item of entry.session.sessionManager.getBranch()) {
+      if (!isRecord(item)) continue;
+      // SAFETY: Pi persists custom-message branch entries with these two optional fields.
+      const candidate = item as { type?: unknown; customType?: unknown; details?: unknown };
+      if (candidate.type !== 'custom_message' || candidate.customType !== 'pialo-wait') continue;
+      // SAFETY: the wait envelope details carry the waitMessageId this scan matches on.
+      const details = candidate.details as { waitMessageId?: unknown } | undefined;
+      if (details?.waitMessageId === waitMessageId) return true;
+    }
+    return false;
   };

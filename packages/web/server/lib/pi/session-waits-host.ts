@@ -7,7 +7,7 @@ import { createSessionWaitsRoutes } from './session-waits-routes.js';
 import { createSessionWaitsRuntime, type SessionWaitsRuntime } from './session-waits-runtime.js';
 import type { SessionWakeBudget } from './session-wake-budget.js';
 import { createSessionWaitsStore } from './session-waits-store.js';
-import { formatSessionReadFrame } from './subsession-handback.js';
+import { formatSessionReadFrame, SESSION_READ_DEFAULT_LIMIT } from './subsession-handback.js';
 import { createSessionWaitsExtension, type SessionWaitsRuntimePort } from './extensions/waits.js';
 import { integrateGit } from '../git/integrate-git-port.js';
 
@@ -22,7 +22,12 @@ export interface SessionWaitsHostDependencies {
   isLeadSession?: ((sessionId: string) => boolean) | undefined;
   isSessionRemoved: (sessionId: string) => boolean;
   isArchived: (sessionId: string) => Promise<boolean>;
-  isBusy: (sessionId: string) => boolean;
+  branchHasDelivery: (sessionId: string, waitMessageId: string) => Promise<boolean>;
+  buildFamilySnapshot: (callerSessionId: string) => Promise<import('./subsession-roster.js').LinkedRosterSnapshot | null>;
+  backgroundSnapshot?: ((sessionId: string) => readonly import('@pialo/contracts').WireBackgroundCommand[]) | undefined;
+  subagentList?: ((sessionId: string) => Promise<readonly import('@pialo/contracts').WireSubagentSummary[]>) | undefined;
+  ownershipOf?: ((sessionId: string) => 'managed' | 'collaborative' | undefined) | undefined;
+  readSessionMetadata?: ((sessionId: string) => Promise<Record<string, WireJson>>) | undefined;
   isEnabled: () => Promise<boolean>;
   publish?: ((snapshot: SessionWaitsSnapshot) => void) | undefined;
   now?: (() => number) | undefined;
@@ -59,9 +64,13 @@ export function createSessionWaitsHost(dependencies: SessionWaitsHostDependencie
     ensureAttached: dependencies.ensureAttached,
     readMessages: dependencies.readMessages,
     sendToSession: async () => undefined,
-    buildFamilySnapshot: async () => null,
+    buildFamilySnapshot: dependencies.buildFamilySnapshot,
     isAutomatedTurn: () => false,
     parentSentTurns: new Map(),
+    backgroundSnapshot: dependencies.backgroundSnapshot,
+    subagentList: dependencies.subagentList,
+    ownershipOf: dependencies.ownershipOf,
+    readSessionMetadata: dependencies.readSessionMetadata,
   });
 
   const runtime = createSessionWaitsRuntime({
@@ -70,23 +79,38 @@ export function createSessionWaitsHost(dependencies: SessionWaitsHostDependencie
     ensureAttached: dependencies.ensureAttached,
     sendHostMessage: dependencies.sendHostMessage,
     scriptBridge: {
-      sessionList: async (options) => waitOps.listSessionsText('', options),
-      sessionInfo: async (target) => waitOps.inspectSessionText('', target),
-      sessionRead: async (target, options) => {
-        const resolved = await waitOps.resolveTarget('', target);
+      sessionList: async (callerSessionId, options) => waitOps.listSessionsText(callerSessionId, options),
+      sessionInfo: async (callerSessionId, target) => waitOps.inspectSessionText(callerSessionId, target),
+      sessionRead: async (callerSessionId, target, options) => {
+        const resolved = await waitOps.resolveTarget(callerSessionId, target);
         const pageInput: Parameters<SessionManagementOpsDependencies['readMessages']>[0] = {
           directory: resolved.directory,
           sessionId: resolved.sessionId,
+          limit: Math.max(1, Math.min(200, options?.limit ?? SESSION_READ_DEFAULT_LIMIT)),
         };
-        if (options?.limit !== undefined) pageInput.limit = options.limit;
+        if (options?.beforeEntryId !== undefined) pageInput.beforeEntryId = options.beforeEntryId;
         const page = await dependencies.readMessages(pageInput);
         return formatSessionReadFrame(resolved, page.messages, page);
       },
       gitStatus: async (directory) => {
         const git = integrateGit();
-        const branchOut = await git.run(directory, ['rev-parse', '--abbrev-ref', 'HEAD']);
-        const headOut = await git.run(directory, ['rev-parse', 'HEAD']);
-        const statusOut = await git.run(directory, ['status', '--porcelain']);
+        const withTimeout = async (args: string[]): Promise<ReturnType<typeof git.run>> => {
+          let timer: NodeJS.Timeout | undefined;
+          try {
+            return await Promise.race([
+              git.run(directory, args),
+              new Promise<never>((_, reject) => {
+                timer = setTimeout(() => reject(new Error('git status timed out')), 5_000);
+                timer.unref?.();
+              }),
+            ]);
+          } finally {
+            if (timer !== undefined) clearTimeout(timer);
+          }
+        };
+        const branchOut = await withTimeout(['rev-parse', '--abbrev-ref', 'HEAD']);
+        const headOut = await withTimeout(['rev-parse', 'HEAD']);
+        const statusOut = await withTimeout(['--no-optional-locks', 'status', '--porcelain']);
         return {
           branch: git.ok(branchOut) ? git.stdout(branchOut).trim() || null : null,
           head: git.ok(headOut) ? git.stdout(headOut).trim() || null : null,
@@ -97,7 +121,17 @@ export function createSessionWaitsHost(dependencies: SessionWaitsHostDependencie
     isLeadSession: dependencies.isLeadSession,
     isSessionRemoved: dependencies.isSessionRemoved,
     isArchived: dependencies.isArchived,
-    isBusy: dependencies.isBusy,
+    branchHasDelivery: dependencies.branchHasDelivery,
+    isBusy: (sessionId) => {
+      const entry = dependencies.getSessionEntry(sessionId);
+      if (!entry || entry.disposed) return false;
+      return entry.webUi.pending() !== null
+        || entry.toolResponses.hasPending()
+        || entry.manualCompactionInProgress === true
+        || entry.piCompactionInProgress === true
+        || entry.treeNavigationInProgress === true
+        || entry.delegationTransition !== undefined;
+    },
     isEnabled: dependencies.isEnabled,
     publish: dependencies.publish,
     now: dependencies.now,
@@ -151,6 +185,12 @@ export interface PiSessionWaitsAttachDependencies {
   sessionManager: () => import('./session-manager.js').PiSessionManager;
   isSessionRemoved: (sessionId: string) => boolean;
   isEnabled: () => Promise<boolean>;
+  branchHasDelivery: (sessionId: string, waitMessageId: string) => Promise<boolean>;
+  buildFamilySnapshot: (callerSessionId: string) => Promise<import('./subsession-roster.js').LinkedRosterSnapshot | null>;
+  backgroundSnapshot: (sessionId: string) => readonly import('@pialo/contracts').WireBackgroundCommand[];
+  subagentList: (sessionId: string) => Promise<readonly import('@pialo/contracts').WireSubagentSummary[]>;
+  ownershipOf: (sessionId: string) => 'managed' | 'collaborative' | undefined;
+  readSessionMetadata: (sessionId: string) => Promise<Record<string, WireJson>>;
   publish?: ((snapshot: SessionWaitsSnapshot) => void) | undefined;
 }
 
@@ -177,11 +217,15 @@ export function attachSessionWaitsHost(dependencies: PiSessionWaitsAttachDepende
     readMessages: (input) => dependencies.sessionManager().readTranscriptPage(transcriptPageInput(input)) as never,
     isSessionRemoved: dependencies.isSessionRemoved,
     isArchived: async (sessionId) => (await dependencies.sessionManager().list({})).sessions.some((session) => session.sessionId === sessionId && session.archivedAt !== undefined),
-    isBusy: (sessionId) => dependencies.sessionManager().sessionEntry(sessionId)?.session.isStreaming === true,
+    branchHasDelivery: dependencies.branchHasDelivery,
+    buildFamilySnapshot: dependencies.buildFamilySnapshot,
+    backgroundSnapshot: dependencies.backgroundSnapshot,
+    subagentList: dependencies.subagentList,
+    ownershipOf: dependencies.ownershipOf,
+    readSessionMetadata: dependencies.readSessionMetadata,
     isEnabled: dependencies.isEnabled,
     publish: dependencies.publish,
   });
-  void host.start();
   return host;
 }
 

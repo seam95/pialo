@@ -100,19 +100,24 @@ describe('wait script sandbox', () => {
     if (result.kind === 'error') expect(result.message.length).toBeGreaterThan(0);
   });
 
-  test('blocks access to process, fs, require, fetch, and constructor escape inside the vm context', async () => {
+  test('keeps process, fs, require, fetch and constructor escapes out of the vm context', async () => {
     for (const snippet of [
       'return typeof process;',
       'return typeof require;',
       'return typeof fetch;',
-      'return typeof import;',
-      'const escaped = globalThis.constructor.constructor("return process")(); return typeof escaped.cwd;',
+    ]) {
+      const result = await runWaitScript({ code: snippet, state: null, bridge: bridge() });
+      expect(result.kind).toBe('wake');
+      if (result.kind === 'wake') expect(result.text).toBe('undefined');
+    }
+    for (const snippet of [
+      'return process.env.PATH;',
+      'const escaped = globalThis.constructor.constructor("return process")(); return escaped.cwd;',
       'return typeof (await import("node:fs"));',
       'return tools.constructor.constructor("return process")().env;',
     ]) {
       const result = await runWaitScript({ code: snippet, state: null, bridge: bridge() });
       expect(result.kind).toBe('error');
-      if (result.kind === 'error') expect(result.message).toContain('blocked');
     }
   });
 

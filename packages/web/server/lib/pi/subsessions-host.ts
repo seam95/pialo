@@ -191,6 +191,8 @@ export interface SubsessionsRuntime {
   clearPendingTask: (sessionId: string) => void;
   dispose: () => void;
   extension: (sessionId: string, directory: string, lineage: SessionLineage | null) => InlineExtension;
+  buildFamilySnapshot: (callerSessionId: string) => Promise<LinkedRosterSnapshot | null>;
+  ownershipOf: (sessionId: string) => 'managed' | 'collaborative' | undefined;
 }
 
 const noteExcerptOf = (manager: import('@earendil-works/pi-coding-agent').SessionManager): string => {
@@ -955,6 +957,13 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
       await dispatch.onSessionDeleted(sessionId).catch((error: Error) => {
         console.warn(`[pi] subsession dispatch cleanup failed for ${sessionId}`, error);
       });
+    },
+    buildFamilySnapshot: (callerSessionId) => roster.buildLinkedFamilyRoster(callerSessionId),
+    ownershipOf: (sessionId) => {
+      const entry = dependencies.getSessionEntry(sessionId);
+      const lineage = entry ? lineageOfManager(entry.session.sessionManager) : null;
+      if (lineage) return lineage.ownership ?? 'collaborative';
+      return dispatch.ownershipOf(sessionId);
     },
     briefOwedOf: operations.briefOwedOf,
     pendingTaskOf: operations.pendingTaskOf,

@@ -32,15 +32,13 @@ export interface RunWaitScriptInput {
   timeoutMs?: number | undefined;
 }
 
-const BLOCKED_PATTERN = /\b(?:process|require|require\.resolve|fetch|import|globalThis|Function|eval|__proto__)\b|constructor\s*\.\s*constructor/i;
-
 type BridgeArg = string | Record<string, WireJson> | undefined;
 
 interface BridgeCallMessage {
   type: 'bridge-call';
   id: number;
   name: string;
-  args: BridgeArg[];
+  argsJson: string;
 }
 
 interface ResultMessage {
@@ -54,6 +52,11 @@ interface ResultMessage {
 const workerEntryUrl = (): string => {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const built = path.join(here, 'session-waits-worker.js');
+  // SAFETY: asar paths need the unpacked copy; the worker file is listed in asarUnpack.
+  const unpacked = built.includes(`${path.sep}app.asar${path.sep}`)
+    ? built.replace(`${path.sep}app.asar${path.sep}`, `${path.sep}app.asar.unpacked${path.sep}`)
+    : built;
+  if (existsSync(unpacked)) return unpacked;
   if (existsSync(built)) return built;
   return path.join(here, 'session-waits-worker.ts');
 };
@@ -71,7 +74,7 @@ const interpret = (value: WireJson | null, previous: WireJson | null): WaitScrip
   }
   if (isRecord(value)) {
     // SAFETY: the value came through JSON serialization from the sandbox worker, so wake/state are wire values.
-    const nextState = value.state === undefined || value.state === null ? previous : (value.state as WireJson);
+    const nextState = value.state === undefined ? previous : (value.state as WireJson | null);
     if (isString(value.wake) && value.wake.trim().length > 0) {
       return { kind: 'wake', text: sanitizeWakeText(value.wake), state: nextState };
     }
@@ -80,18 +83,28 @@ const interpret = (value: WireJson | null, previous: WireJson | null): WaitScrip
   return { kind: 'continue', state: previous };
 };
 
+const bridgeArgsOf = (argsJson: string): BridgeArg[] => {
+  try {
+    const parsed: unknown = JSON.parse(argsJson);
+    if (!Array.isArray(parsed)) return [];
+    // SAFETY: the sandbox worker serialises each bridge argument as a wire value or undefined.
+    return parsed as BridgeArg[];
+  } catch {
+    return [];
+  }
+};
+
 export async function runWaitScript(input: RunWaitScriptInput): Promise<WaitScriptResult> {
   if ([...input.code].length > SCRIPT_CODE_MAX_CHARS) {
     return { kind: 'error', message: `Script exceeds the ${SCRIPT_CODE_MAX_CHARS} character limit.` };
-  }
-  if (BLOCKED_PATTERN.test(input.code)) {
-    return { kind: 'error', message: 'blocked: the wait script references process, module loading, fetch, globalThis, or dynamic code generation.' };
   }
   if (stateBytes(input.state) > SCRIPT_STATE_MAX_BYTES) {
     return { kind: 'error', message: `Wait state exceeds the ${SCRIPT_STATE_MAX_BYTES} byte limit.` };
   }
 
-  const worker = new Worker(workerEntryUrl());
+  const worker = new Worker(workerEntryUrl(), {
+    resourceLimits: { maxOldGenerationSizeMb: 256, maxYoungGenerationSizeMb: 32 },
+  });
   const bridge = input.bridge;
   let settled = false;
 
@@ -111,18 +124,19 @@ export async function runWaitScript(input: RunWaitScriptInput): Promise<WaitScri
       if (raw.type === 'bridge-call') {
         void (async () => {
           try {
+            const args = bridgeArgsOf(raw.argsJson);
             let value: unknown;
             switch (raw.name) {
               case 'sessionInfo':
-                value = await bridge.sessionInfo(String(raw.args[0] ?? ''));
+                value = await bridge.sessionInfo(String(args[0] ?? ''));
                 break;
               case 'sessionList':
                 // SAFETY: bridge args arrive from the sandbox worker's structured bridge call with wire payloads.
-                value = await bridge.sessionList(isString(raw.args[0]) ? undefined : (raw.args[0] as Record<string, WireJson> | undefined));
+                value = await bridge.sessionList(isRecord(args[0]) ? (args[0] as Record<string, WireJson>) : undefined);
                 break;
               case 'sessionRead':
                 // SAFETY: the read options are a wire object or undefined, never a bare string.
-                value = await bridge.sessionRead(String(raw.args[0] ?? ''), isString(raw.args[1]) ? undefined : (raw.args[1] as Record<string, WireJson> | undefined));
+                value = await bridge.sessionRead(String(args[0] ?? ''), isRecord(args[1]) ? (args[1] as Record<string, WireJson>) : undefined);
                 break;
               case 'gitStatus':
                 value = await bridge.gitStatus();
@@ -170,9 +184,11 @@ export async function runWaitScript(input: RunWaitScriptInput): Promise<WaitScri
       finish({ kind: 'error', message: error.message });
     });
     worker.on('exit', (code) => {
-      if (code !== 0 && !settled) {
+      if (!settled) {
         clearTimeout(timer);
-        finish({ kind: 'error', message: `The wait script worker exited unexpectedly (code ${code}).` });
+        finish(code === 0
+          ? { kind: 'error', message: 'The wait script ended without returning a result.' }
+          : { kind: 'error', message: `The wait script worker exited unexpectedly (code ${code}).` });
       }
     });
 

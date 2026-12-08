@@ -27,7 +27,7 @@ import { createAgentDirWatcher } from './agent-dir-watcher.js';
 import { createEcosystemWiring, type EcosystemWiring } from './ecosystem-wiring.js';
 import { createSubsessionsRoutes } from './subsessions-routes.js';
 import { subsessionPublishDependencies, subsessionRouteDependencies } from './subsession-wiring.js';
-import { managedSubsessionsCollector, watchdogActivityCollector } from './session-activity-collectors.js';
+import { managedSubsessionsCollector, waitBranchHasDelivery, watchdogActivityCollector } from './session-activity-collectors.js';
 import { createTodosHost, TODOS_EXTENSION_NAME } from './todos-host.js';
 import { REPLY_COMMAND_EXTENSION_NAME, createReplyCommandExtension } from './extensions/reply-command.js';
 import { createWriteDiffExtension, WRITE_DIFF_EXTENSION_NAME } from './extensions/write-diff.js';
@@ -469,6 +469,10 @@ export function createPiHost(options: PiHostOptions): PiHost {
   const sessionWaits = attachSessionWaitsHost({
     dataDir: options.dataDir, budget: sessionWakeBudget, sessionManager: () => sessionManager, isSessionRemoved,
     isEnabled: async () => trust.isSubsessionsEnabled() && await (options.isSubsessionWaitsEnabled?.() ?? true),
+    branchHasDelivery: (sessionId, waitMessageId) => Promise.resolve(waitBranchHasDelivery((id) => sessionManager?.sessionEntry(id))(sessionId, waitMessageId)),
+    buildFamilySnapshot: (callerSessionId) => subsessions.buildFamilySnapshot(callerSessionId),
+    backgroundSnapshot: (sessionId) => background.snapshot(sessionId), subagentList: async (sessionId) => subagents.list(sessionId),
+    ownershipOf: (sessionId) => subsessions.ownershipOf(sessionId), readSessionMetadata: readSessionMetadata ?? (async () => ({})),
     publish: (snapshot) => ws?.pushChannel(WS_CHANNELS.sessionWaitsChanged, snapshot),
   });
   const todos = createTodosHost({ lifecycle, sessionDisk: disk, publish: (channel: WsChannel, data: WsPushData) => ws?.pushChannel(channel, data), isToolEnabled: options.isTodosToolEnabled });
@@ -594,6 +598,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
     sessionDirectoryChanged: (payload) => ws?.pushChannel(WS_CHANNELS.sessionDirectoryChanged, payload),
     trash: (target) => trash.trash(target),
   });
+  void sessionWaits.start();
   images.setSource(sessionManager.imageSource());
 
   const ensureProviderAuth = (runtime: ModelRuntime): ProviderAuth => {
