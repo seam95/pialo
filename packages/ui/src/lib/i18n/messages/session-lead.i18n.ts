@@ -2,7 +2,7 @@
 export const sessionLeadI18n = {
   en: {
     "chat.leadDigest.decisions": "{count} decisions for you",
-    "chat.leadDigest.active": "{count} active work lines",
+    "chat.leadDigest.active": "active work lines: {count}",
     "chat.leadDigest.needsYou": "You decide",
     "chat.leadDigest.now": "Active now",
     "chat.leadDigest.news": "New",

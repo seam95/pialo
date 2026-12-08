@@ -8,6 +8,7 @@ import { SessionActivityIndicator } from '@/components/session/SessionActivityIn
 import { SessionActivityDuration } from '@/components/session/SessionActivityDuration';
 import { useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
+import { isActiveLeadSession } from '@/lib/sessionLead';
 import { isSessionPinned } from '@/lib/sessionPins';
 import { getSessionActivityTime } from '@/sync/session-ordering';
 import { streamPerfCount } from '@/stores/utils/streamDebug';
@@ -34,7 +35,7 @@ import { useSessionRowMenus } from './useSessionRowMenus';
 import { useSessionRowPlace } from './useSessionRowPlace';
 import { useSessionRowRename } from './useSessionRowRename';
 import { useSessionHasUnsentInput } from './useSessionHasUnsentInput';
-import { PendingRequestMark, PinnedMark, SessionWorktreeMoveSpinner, UnsentInputMark, WorktreeMark } from './sessionRowMarks';
+import { LeadMark, PendingRequestMark, PinnedMark, SessionWorktreeMoveSpinner, UnsentInputMark, WorktreeMark } from './sessionRowMarks';
 
 export type { SessionNodeItemProps } from './sessionNodeItemProps';
 
@@ -245,6 +246,7 @@ function SessionNodeItemComponent(props: SessionNodeItemProps): React.ReactNode 
   const worktreeMark = renderContext === 'project' && node.worktree
     ? <WorktreeMark label={tooltipBranchLabel ?? node.worktree.label ?? node.worktree.name ?? node.worktree.path} />
     : null;
+  const leadMark = isActiveLeadSession(session) ? <LeadMark /> : null;
 
   const rowBody = (
     <SessionTimelineRowBody
@@ -255,9 +257,9 @@ function SessionNodeItemComponent(props: SessionNodeItemProps): React.ReactNode 
       project={timelineProject}
       projectLabel={tooltipProjectLabel}
       title={sessionTitle}
-      titleLead={<>{worktreeMark}{titleLeadMark}</>}
+      titleLead={<>{leadMark}{worktreeMark}{titleLeadMark}</>}
       titleClassName={cn(
-        (worktreeMark || titleLeadMark) && '[--tr-actions-inset:1rem]',
+        (leadMark || worktreeMark || titleLeadMark) && '[--tr-actions-inset:1rem]',
         isRowSelected || (isActive && !repeat)
           ? 'text-interactive-selection-foreground'
           : isActive

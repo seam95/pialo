@@ -20,6 +20,11 @@ import { useI18n } from '@/lib/i18n';
 import { isSessionPinned } from '@/lib/sessionPins';
 import { isDoneSuggested } from '@/lib/sessionWorkMetadata';
 import { isOperatorChildSession } from '@/lib/sessionOperatorChild';
+import { isActiveLeadSession } from '@/lib/sessionLead';
+import { handOverSessionToLead, setLeadEnabled } from '@/lib/pi/host-api';
+import { piClient } from '@/lib/pi/client';
+import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
+import { useUIStore } from '@/stores/useUIStore';
 import { takeOverSession } from '@/sync/session-take-over';
 import { collectSessionWorkInWork } from '@/components/session/sidebar/works/sidebarWorks';
 import { cn } from '@/lib/utils';
@@ -168,6 +173,8 @@ export const MobileSessionRow: React.FC<{
     />
   );
 
+  const isLead = isActiveLeadSession(session);
+  const isTopLevel = session.parentID === undefined;
   let content: React.ReactNode;
   if (detailed) {
     const lead = project ? <>
@@ -185,6 +192,7 @@ export const MobileSessionRow: React.FC<{
           : <>
             {unsentInputMark}
             {worktreeMark}
+            {isLead ? <Icon name="chat-ai-3" className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" /> : null}
             <MobileSessionPendingBadges {...pendingRequests} />
             {titleText}
             {doneHint}
@@ -228,6 +236,36 @@ export const MobileSessionRow: React.FC<{
     </>;
   }
 
+  const subsessionLeadEnabled = useUIStore((state) => state.subsessionLeadEnabled);
+  const entityById = useGlobalSessionsStore((state) => state.entityById);
+  const leadCandidates = React.useMemo(() => [...entityById.values()]
+    .filter((candidate) => candidate.parentID === undefined && isActiveLeadSession(candidate) && candidate.id !== session.id), [entityById, session.id]);
+  const leadMenuItems = (!subsessionLeadEnabled || !isTopLevel || row.archived === true) ? null : (
+    <>
+      <ContextMenuItem
+        onClick={() => {
+          if (!directory) return;
+          void setLeadEnabled(piClient, session.id, directory, !isLead).catch(() => toast.error(t('sessions.sidebar.session.lead.failed')));
+        }}
+      >
+        <Icon name="chat-ai-3" className="me-1 size-4" />
+        {isLead ? t('sessions.sidebar.session.lead.disable') : t('sessions.sidebar.session.lead.enable')}
+      </ContextMenuItem>
+      {!isLead && directory !== undefined && leadCandidates.length > 0 ? leadCandidates.map((leadSession) => (
+        <ContextMenuItem
+          key={leadSession.id}
+          onClick={() => {
+            if (!directory) return;
+            void handOverSessionToLead(piClient, session.id, directory, leadSession.id).catch(() => toast.error(t('sessions.sidebar.session.lead.handOverFailed')));
+          }}
+        >
+          <Icon name="external-link" className="me-1 size-4" />
+          {t('sessions.sidebar.session.lead.handOver')}: {leadSession.title || t('sessions.sidebar.session.untitled')}
+        </ContextMenuItem>
+      )) : null}
+    </>
+  );
+
   const menu = (
     <>
       <SessionReadMenuItem sessionId={session.id} Item={ContextMenuItem} showShortcut={false} />
@@ -253,6 +291,7 @@ export const MobileSessionRow: React.FC<{
           {t('sessions.sidebar.session.menu.takeOver')}
         </ContextMenuItem>
       ) : null}
+      {leadMenuItems}
       <ContextMenuItem onClick={requestArchive}>
         <Icon name="archive" className="me-1 size-4" />
         {t('sessions.sidebar.bulkActions.archive')}
