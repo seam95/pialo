@@ -177,6 +177,7 @@ describe("wire protocol constants", () => {
     expect(isWsMethodName("session.move")).toBe(true);
     expect(isWsMethodName("visualize.listStates")).toBe(true);
     expect(isWsMethodName("visualize.setState")).toBe(true);
+    expect(isWsMethodName("session.contextRequest")).toBe(true);
     expect(isWsMethodName("render.laterList")).toBe(false);
     expect(isWsMethodName("render.laterAnswer")).toBe(false);
     expect(isWsMethodName("mcp.approveServer")).toBe(false);
@@ -218,6 +219,10 @@ describe("wire protocol constants", () => {
   test("pi settings write failures have a dedicated error code", () => {
     expect(isWsErrorCode("PI_SETTINGS_WRITE_FAILED")).toBe(true);
     expect(isWsErrorCode("PI_SETTINGS_READ_FAILED")).toBe(false);
+  });
+
+  test("an unknown context request entry has a dedicated error code", () => {
+    expect(isWsErrorCode("ENTRY_NOT_FOUND")).toBe(true);
   });
 
   test("session todos have no dedicated error codes", () => {

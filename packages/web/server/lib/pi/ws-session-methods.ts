@@ -1,0 +1,26 @@
+import type { WsMethodName } from '@pialo/contracts';
+
+export const SESSION_METHODS: ReadonlySet<WsMethodName> = new Set<WsMethodName>([
+  'session.list',
+  'session.create',
+  'session.getMessages',
+  'session.stateList',
+  'session.prompt',
+  'session.steer',
+  'session.followUp',
+  'session.clearQueue',
+  'session.removeQueued',
+  'session.abort',
+  'session.rename',
+  'session.move',
+  'session.updateMetadata',
+  'session.dispose',
+  'session.setModel',
+  'session.setThinkingLevel',
+  'session.compact',
+  'session.getStats',
+  'session.contextBreakdown',
+  'session.contextRequest',
+  'session.acknowledgeCompletion',
+  'session.reload',
+]);

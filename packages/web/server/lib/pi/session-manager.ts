@@ -17,6 +17,8 @@ import {
   type ResolvedDelegationConfig,
   type SessionContextBreakdown,
   type SessionContextBreakdownScope,
+  type SessionContextRequestScope,
+  type SessionContextRequestSnapshot,
   type SessionDirectoryWorktreeDescriptor,
   type SessionEventPayload,
   type SessionLineage,
@@ -31,9 +33,9 @@ import {
   type WireModel,
 } from '@pialo/contracts';
 import { activateLoadedCodemode } from './codemode-activation.js';
-import { computeSessionContextBreakdown } from './context-breakdown.js';
 import { appendDelegationConfig, readDelegationConfig } from './delegation-config.js';
 import { PiHostError } from './errors.js';
+import { createSessionContextReader } from './session-context.js';
 import { projectSessionEvent } from './event-projection.js';
 import { assistantCaptureMessagesOf, observeAppendedMessageEntryIds, turnEntryIdOf } from './message-entry-ids.js';
 import { createAssistantTimingTracker, observeAssistantTiming } from './assistant-timing.js';
@@ -188,6 +190,7 @@ export interface PiSessionManager {
   compact: (sessionId: string, instructions?: string) => Promise<{ compacted: true }>;
   getStats: (sessionId: string, directory?: string) => Promise<{ stats: SessionStats }>;
   getContextBreakdown: (input: SessionContextBreakdownScope) => Promise<SessionContextBreakdown>;
+  getContextRequest: (input: SessionContextRequestScope) => Promise<SessionContextRequestSnapshot>;
   acknowledgeCompletion: (sessionId: string, completionId: string) => { record: SessionStateRecord };
   reload: (sessionId: string) => Promise<{ reloaded: true }>;
   reloadDirectory: (directory: string) => Promise<{ reloaded: number; deferred: number }>;
@@ -734,15 +737,6 @@ export function createPiSessionManager(
     return { stats: projected };
   };
 
-  const getContextBreakdown = async (
-    input: SessionContextBreakdownScope,
-  ): Promise<SessionContextBreakdown> => {
-    const directory = await disk.normalizeDirectory(input.directory);
-    await ensureAttached(input.sessionId, directory);
-    const entry = lifecycle.mustGet(input.sessionId);
-    return computeSessionContextBreakdown(entry.session, entry.directory);
-  };
-
   const acknowledgeCompletion = (
     sessionId: string,
     completionId: string,
@@ -924,6 +918,13 @@ export function createPiSessionManager(
     }
   });
 
+  const contextReader = createSessionContextReader({
+    ensureAttached,
+    entryOf: (sessionId) => lifecycle.mustGet(sessionId),
+    normalizeDirectory: (directory) => disk.normalizeDirectory(directory),
+    images,
+  });
+
   return {
     listSessionsUnderRoots,
     relocateSessionDirectory,
@@ -959,7 +960,8 @@ export function createPiSessionManager(
     setThinkingLevel,
     compact,
     getStats,
-    getContextBreakdown,
+    getContextBreakdown: contextReader.getContextBreakdown,
+    getContextRequest: contextReader.getContextRequest,
     acknowledgeCompletion,
     reload,
     reloadDirectory,

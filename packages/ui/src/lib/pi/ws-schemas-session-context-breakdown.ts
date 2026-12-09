@@ -1,9 +1,13 @@
 import { z } from "zod"
 
 import type {
+  ContextBreakdownCacheWaste,
   ContextBreakdownEvent,
   ContextBreakdownMessageSplit,
+  ContextBreakdownPromptSection,
+  ContextBreakdownSystemTool,
   ContextBreakdownToolFootprint,
+  ContextBreakdownTrendStep,
   ContextBreakdownCategory,
   ContextBreakdownMcpInstruction,
   ContextBreakdownMcpTool,
@@ -74,13 +78,60 @@ const messageSplitSchema: z.ZodType<ContextBreakdownMessageSplit> = z.object({
 
 const eventSchema: z.ZodType<ContextBreakdownEvent> = z.object({
   id: z.string(),
-  kind: z.enum(["compaction", "branch_summary", "model_switch"]),
+  kind: z.enum(["compaction", "branch_summary", "model_switch", "cache_miss"]),
   timestamp: z.number(),
   summary: z.string().optional(),
   tokensBefore: nonNegativeInt.optional(),
   tokensAfter: nonNegativeInt.optional(),
   fromModel: z.string().optional(),
   toModel: z.string().optional(),
+  entryId: z.string().optional(),
+  missedTokens: nonNegativeInt.optional(),
+  missedCost: z.number().finite().nonnegative().optional(),
+  idleMs: nonNegativeInt.optional(),
+  modelChanged: z.boolean().optional(),
+})
+
+const promptSectionSchema: z.ZodType<ContextBreakdownPromptSection> = z.object({
+  name: z.string(),
+  tokens: nonNegativeInt,
+})
+
+const systemToolSchema: z.ZodType<ContextBreakdownSystemTool> = z.object({
+  name: z.string(),
+  exposure: z.enum(["direct", "codemode", "deferred", "model-only"]),
+  loaded: z.boolean(),
+  tokens: nonNegativeInt,
+})
+
+const cacheWasteSchema: z.ZodType<ContextBreakdownCacheWaste> = z.object({
+  missedTokens: nonNegativeInt,
+  missedCost: z.number().finite().nonnegative(),
+  missCount: nonNegativeInt,
+})
+
+const trendStepSchema: z.ZodType<ContextBreakdownTrendStep> = z.object({
+  entryId: z.string(),
+  index: nonNegativeInt,
+  turn: nonNegativeInt,
+  role: z.enum(["assistant", "compaction"]),
+  label: z.string(),
+  timestamp: z.number(),
+  windowTokens: nonNegativeInt.nullable(),
+  delta: nonNegativeInt.nullable(),
+  prefixTokens: nonNegativeInt.nullable(),
+  assistantTokens: nonNegativeInt.nullable(),
+  toolResultTokens: nonNegativeInt.nullable(),
+  cacheReadTokens: nonNegativeInt.nullable(),
+  cacheWriteTokens: nonNegativeInt.nullable(),
+  uncachedInputTokens: nonNegativeInt.nullable(),
+  cacheHitPercent: z.number().finite().min(0).max(100).nullable(),
+  durationMs: nonNegativeInt.nullable(),
+  outputTokens: nonNegativeInt.nullable().optional(),
+  cost: z.number().finite().nonnegative().nullable(),
+  flag: z.enum(["compaction", "spike", "cache_miss"]).nullable(),
+  missedTokens: nonNegativeInt.optional(),
+  missedCost: z.number().finite().nonnegative().optional(),
 })
 
 export const sessionContextBreakdownSchema: z.ZodType<SessionContextBreakdown> = z.object({
@@ -96,4 +147,8 @@ export const sessionContextBreakdownSchema: z.ZodType<SessionContextBreakdown> =
   skills: z.array(skillSchema),
   messageBreakdown: messageSplitSchema.optional(),
   events: z.array(eventSchema).optional(),
+  systemPromptSections: z.array(promptSectionSchema).optional(),
+  systemTools: z.array(systemToolSchema).optional(),
+  cacheWaste: cacheWasteSchema.optional(),
+  trendSteps: z.array(trendStepSchema).optional(),
 })

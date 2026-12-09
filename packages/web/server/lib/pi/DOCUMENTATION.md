@@ -40,6 +40,7 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 | `ws-server.ts` | `/api/pi/ws`: upgrade auth and origin checks, zod frame validation, replay responses, welcome, pushes, ping/pong, and bounded close. |
 | `server-wiring.ts` | Composes the host, routes the RPC methods, mounts image routes, attaches the WebSocket, and owns shutdown order. |
 | `ws-method-schemas.ts` | Zod parameter schemas for the RPC methods `server-wiring.ts` parses, kept in their own module so the wiring file stays under the size limit. |
+| `ws-session-methods.ts` | The RPC methods that carry a session id, in their own module so the wiring file stays under the size limit. |
 | `host-routes.ts` | 处理模型、provider、自定义端点、宿主环境、缓存预热和全局会话默认模型的 RPC。 |
 | `ecosystem-wiring.ts` | Dispatches the Stage 5 method families to the MCP, governance and session-resource route modules, and the visualize state RPCs to `visualize/ws-routes.ts`. |
 | `web-ui-context.ts` | Pi extension UI bridge: select/confirm/input/editor dialogs, tool-call anchors, multi-client dismiss, timeout/abort handling, and headless safe stubs. |
@@ -108,7 +109,10 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 | `resources-routes.ts` | 会话资源快照、子智能体 transcript/stop，以及后台命令的 output/stop RPC。stop 等待结算，超时返回 `SESSION_BUSY`。 |
 | `governance-routes.ts` | Project trust, skills, packages and session-tree RPCs. Every package mutation publishes `catalog.changed` for its scope, except the two plugin switches that the delegation wiring already publishes. |
 | `todos/`, `todos-routes.ts`, `todos-host.ts` | 会话级 Todo 列表：分支派生、`TodoWrite` 工具、面板的只读 RPC，以及把它们装配进宿主的对象。契约与不变式见 `todos/DOCUMENTATION.md`。 |
-| `context-breakdown.ts` | 从在线或重附着的 `AgentSession` 计算上下文窗口各分类（系统提示词、指令文件、技能索引、活跃与延迟系统工具、活跃与延迟 MCP 工具、MCP 服务说明、对话消息及剩余空间）的 token 用量与下钻明细，支撑 `session.contextBreakdown`。对话分类另按内容估算四类权重并用同一配平函数对齐权威 `messages` 总量，输出前 5 大工具；分支扫描产出压缩、分支总结与模型切换事件。 |
+| `context-breakdown.ts` | 从在线或重附着的 `AgentSession` 计算上下文窗口各分类（系统提示词、指令文件、技能索引、活跃与延迟系统工具、活跃与延迟 MCP 工具、MCP 服务说明、对话消息及剩余空间）的 token 用量与下钻明细，支撑 `session.contextBreakdown`。对话分类另按内容估算四类权重并用同一配平函数对齐权威 `messages` 总量，输出前 5 大工具；分支扫描产出压缩、分支总结、模型切换与缓存失效事件，以及供概览使用的轻量分步趋势 `trendSteps`。 |
+| `context-cache-stats.ts` | 只读公开 `SessionEntry` 的分支扫描器：按上一步请求总量与 `cacheRead` 的差值识别缓存失效，记录缺失 Token、按模型缓存读取单价折算的成本、空闲时长与是否切模型。压缩、分支总结与 fork 边界只重置比较基线，保留“该供应商报过缓存”的锁存；fork 之后的统计丢弃父会话账单。 |
+| `context-request.ts` | `session.contextRequest` 的投影器：按口径 A 选择目标叶节点与对比基线，用公开 `buildSessionProjection` 构建实际请求，把图片转成引用、剥离非模型字段、单字段限 64 KiB，并在超帧预算时依次清 `raw`、截留尾部条目。 |
+| `session-context.ts` | 把上下文只读查询（`session.contextBreakdown` 与 `session.contextRequest`）从 `session-manager.ts` 收拢出来的读取器；负责目录规范化、历史会话附着与把 `AgentSession` 适配成两个构建器的输入。 |
 | `session-usage.ts` | 按 `getSessionStats()` 相同的条目范围累加已上报的 `usage.reasoning`，供 `session.getStats` 补齐可选推理总量；没有任何上报时返回 `undefined`。 |
 
 ## Invariants
@@ -396,13 +400,32 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 ## Context 面板的统计口径
 
 - `session.contextBreakdown` 的 `messageBreakdown` 只在未压缩且对话分类大于零时返回，四项之和严格等于 `messages` 分类；`topTools` 最多 5 项。配平复用分类拆解已有的 `allocateByWeight`，不做第二轮四舍五入。
-- `events` 最多保留最近 30 条，摘要截断到 160 字符。分支条目的 `timestamp` 是 ISO 字符串，统一用 `Date.parse` 转毫秒并在无效时落到 `0`；首条 `model_change` 没有前序模型，不产生切换事件。
+- `events` 最多保留最近 30 条结构性事件，摘要截断到 160 字符。缓存失效事件单独保留最新 10 条，两者的顺序按分支出现顺序合并，结构性事件不会被失效事件挤出。分支条目的 `timestamp` 是 ISO 字符串，统一用 `Date.parse` 转毫秒并在无效时落到 `0`；首条 `model_change` 没有前序模型，不产生切换事件。所有事件都带 `entryId`。
+- `trendSteps` 保留最近 60 步，`entryId` 来自分支条目而非前端合成的消息 ID；`cost` 取该条助手消息的 `usage.cost.total`，缺失时为 `null`，绝不以 `0` 冒充。
+- `session.contextRequest` 的 `stepId` 为历史助手步 `S` 时投影 `S.parentId`，因此不含 `S` 自身的回复，`totalTokens` 与趋势图的 `windowTokens` 对得上。历史快照的系统提示词、指令文件与工具声明取自投影内的 `SystemMessage`，只有 `"current"` 才合并运行态提示词与运行态工具；老会话没有 `system` 条目时回退到运行态工具集，保证 Schema 仍可查。不存在的 `stepId` 返回 `ENTRY_NOT_FOUND`，父条目缺失时按空基线处理而不是退化成当前叶节点。
+- 原始请求快照先按原文计算每个条目的 Token，再把消息正文与工具参数里的图片都换成引用并剥离 `structuredContent`、`details`、`nestedCalls` 与思考签名；前缀条目与对话条目的字符串都限 64 KiB，最终帧经分级退化严格不超过 `WIRE_FRAME_BUDGET_BYTES - WIRE_RPC_ENVELOPE_SLACK_BYTES`。
 - `session.getStats` 传入 `directory` 时先按目录附着历史会话；`reasoning` 只在模型或工具上报过时出现，绝不以 `0` 冒充缺失数据。
 - 压缩后尚未产生新回复时，`compacted: true`，不返回 `messageBreakdown`，也不输出过期的窗口百分比。
 
 ### 为什么按权重配平而不是逐条累加
 
 逐条估算的取整误差会在四项之间漂移，四项之和对不上权威的 `messages` 总量。配平以权威总量为目标，把估算值当作比例，客户端因此可以放心把四项当作完整拆解展示。
+
+### 为什么原始请求快照由 Pi 投影构建而不是抓包
+
+抓包只能看到前端已经加载的尾部消息，拿不到系统提示词分段、工具声明和压缩摘要，也无法按历史步骤重建当时的输入。投影直接复用 Pi 的 `buildSessionProjection`，所以检查器看到的就是模型收到的内容。
+
+### 为什么历史助手步骤投影父条目而不是包含自己的回复
+
+第 `S` 步请求发出时，`S` 的回复还不存在。投影 `S.parentId` 才能让快照的 `totalTokens` 与趋势图上的 `windowTokens` 对账，也才能让「当前（下一次请求）」与「最后一步」的含义不重复。压缩步骤不同，它本身就是活跃窗口的起点，所以投影 `C.id`。
+
+### 为什么缓存失效扫描只读公开条目
+
+扫描器要同时服务在线会话和重新附着的历史会话，不能依赖 `AgentSession` 的内部状态。它只看 `assistant` 的 `usage`、`compaction`、`branch_summary`、`usage(kind="cache_warm")` 与两种 fork 边界，因此测试可以直接喂条目数组，也不需要真实供应商。
+
+### 为什么 fork 边界清空统计而不是累加
+
+子会话的 fork 复制了父会话的前缀，但父会话已发生的失效不是子会话的账单。边界处清空累计值，只统计边界之后子会话自己的请求；`reportedCache` 保留，供应商是否报告过缓存不因 fork 改变。
 
 ### 为什么事件与对话拆分同一次响应返回
 

@@ -37,6 +37,8 @@ import { getRuntimeKey } from "@/lib/runtime-switch"
 import type {
   SessionContextBreakdown,
   SessionContextBreakdownScope,
+  SessionContextRequestScope,
+  SessionContextRequestSnapshot,
   SessionStats,
   SessionTodoScope,
   SessionTodosChangedPush,
@@ -509,6 +511,10 @@ export class PiClient {
 
   async getSessionContextBreakdown(scope: SessionContextBreakdownScope): Promise<SessionContextBreakdown> {
     return this.connect().request(WS_METHODS.sessionContextBreakdown, scope)
+  }
+
+  async getSessionContextRequest(scope: SessionContextRequestScope): Promise<SessionContextRequestSnapshot> {
+    return this.connect().request(WS_METHODS.sessionContextRequest, scope)
   }
 
   listProjects(): Promise<Project[]> { return this.compat.listProjects() }

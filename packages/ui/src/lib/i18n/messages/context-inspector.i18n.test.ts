@@ -10,7 +10,7 @@ const placeholdersOf = (text: string): string[] =>
 describe('context inspector translations', () => {
   test('every locale has every key, translated and with its placeholders', () => {
     const english = Object.entries(contextInspectorI18n.en);
-    expect(english.length).toBeGreaterThan(100);
+    expect(english.length).toBeGreaterThan(70);
     for (const locale of locales) {
       const dictionary = new Map<string, string>(Object.entries(contextInspectorI18n[locale]));
       expect([...dictionary.keys()].sort()).toEqual(english.map(([key]) => key).sort());

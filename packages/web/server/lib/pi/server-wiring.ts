@@ -15,6 +15,7 @@ import {
   type HostDefaultModelSetting,
   type HostPiSettings,
   type ServerWelcome,
+  type SessionContextRequestScope,
   type WireJson,
   type WsChannel,
   type WsMethodName,
@@ -115,6 +116,7 @@ import {
   type PiWsServerOptions,
 } from './ws-server.js';
 import { schemas } from './ws-method-schemas.js';
+import { SESSION_METHODS } from './ws-session-methods.js';
 import { createSessionSearchAdapter, type SessionSearchIndexLike } from './session-management-ops.js';
 export interface PiHostOptions {
   server: HttpServer;
@@ -192,30 +194,6 @@ function providerAuthCapabilitiesOf(
     apiKeyLogin: auth.apiKey?.login !== undefined && auth.apiKey?.login !== null,
   };
 }
-
-const SESSION_METHODS: ReadonlySet<WsMethodName> = new Set<WsMethodName>([
-  'session.list',
-  'session.create',
-  'session.getMessages',
-  'session.stateList',
-  'session.prompt',
-  'session.steer',
-  'session.followUp',
-  'session.clearQueue',
-  'session.removeQueued',
-  'session.abort',
-  'session.rename',
-  'session.move',
-  'session.updateMetadata',
-  'session.dispose',
-  'session.setModel',
-  'session.setThinkingLevel',
-  'session.compact',
-  'session.getStats',
-  'session.contextBreakdown',
-  'session.acknowledgeCompletion',
-  'session.reload',
-]);
 
 const SHUTDOWN_CASCADE_TIMEOUT_MS = 5_000;
 const DEFAULT_HEARTBEAT_ENV = 'PIALO_PI_WS_HEARTBEAT_MS';
@@ -891,6 +869,12 @@ export function createPiHost(options: PiHostOptions): PiHost {
       case 'session.contextBreakdown': {
         const input = parseParams(schemas.sessionContextBreakdown, request.params);
         return wireResult(await sessionManager.getContextBreakdown(input));
+      }
+      case 'session.contextRequest': {
+        const input = parseParams(schemas.sessionContextRequest, request.params);
+        const scope: SessionContextRequestScope = { directory: input.directory, sessionId: input.sessionId };
+        if (input.stepId !== undefined) scope.stepId = input.stepId;
+        return wireResult(await sessionManager.getContextRequest(scope));
       }
       case 'session.acknowledgeCompletion': {
         const input = parseParams(schemas.sessionAcknowledgeCompletion, request.params);

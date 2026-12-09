@@ -43,6 +43,7 @@ import { catalogRefreshSchema, githubSkillScanSchema, mcpImportRunSchema, mcpSca
 import { sessionTodosChangedPushSchema, sessionTodosSnapshotSchema } from "./ws-schemas-session-todos"
 import { visualizationStateRecordSchema } from "./ws-schemas-visualize"
 import { sessionContextBreakdownSchema } from "./ws-schemas-session-context-breakdown"
+import { sessionContextRequestSnapshotSchema } from "./ws-schemas-session-context-request"
 import { subagentExecutionRefSchema, subagentExecutionResultSchema, subagentSummarySchema } from "./ws-schemas-subagents"
 
 export const thinkingLevel = z.enum(["off", "minimal", "low", "medium", "high", "xhigh", "max"])
@@ -794,6 +795,7 @@ export const METHOD_RESULT_SCHEMAS = {
   [WS_METHODS.sessionCompact]: z.object({ compacted: z.literal(true) }),
   [WS_METHODS.sessionGetStats]: z.object({ stats: sessionStatsSchema }),
   [WS_METHODS.sessionContextBreakdown]: sessionContextBreakdownSchema,
+  [WS_METHODS.sessionContextRequest]: sessionContextRequestSnapshotSchema,
   [WS_METHODS.sessionAcknowledgeCompletion]: z.object({ record: sessionStateRecordSchema }),
   [WS_METHODS.sessionReload]: z.object({ reloaded: z.literal(true) }),
   [WS_METHODS.sessionExtUiReply]: z.object({ ok: z.literal(true) }),

@@ -11,6 +11,7 @@ type Props = {
   fallbackPercent?: number;
   fallbackColor?: string;
   className?: string;
+  barHeightClass?: string;
   reservePercent?: number;
   reserveTooltip?: React.ReactNode;
   focusedSegmentId?: string | null;
@@ -23,6 +24,7 @@ export const WorkStatusSegmentedMeter: React.FC<Props> = ({
   fallbackPercent = 0,
   fallbackColor = 'var(--muted-foreground)',
   className,
+  barHeightClass = 'h-1.5',
   reservePercent = 0,
   reserveTooltip,
   focusedSegmentId = null,
@@ -54,7 +56,8 @@ export const WorkStatusSegmentedMeter: React.FC<Props> = ({
   return (
     <div
       className={cn(
-        'relative flex h-1.5 w-auto gap-[1px] overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--foreground)_8%,transparent)] dark:bg-[color-mix(in_srgb,var(--foreground)_14%,transparent)]',
+        'relative flex w-auto gap-[1px] overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--foreground)_8%,transparent)] dark:bg-[color-mix(in_srgb,var(--foreground)_14%,transparent)]',
+        barHeightClass,
         className ?? trackMargin,
       )}
     >

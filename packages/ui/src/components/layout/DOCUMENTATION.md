@@ -40,22 +40,39 @@ the fixed session view once the fork exists.
 
 ## Context inspector
 
-`ContextSidebarTab.tsx` 是上下文面板的主体，四个页签由 `SortableTabsStrip`（`active-pill`、`intrinsicWidth`）切换：总览、浏览器、活动、家族。四个页签的视图分别在 `context-inspector/ContextOverviewTab.tsx`、`ContextBrowserTab.tsx`、`ContextActivityTab.tsx`、`ContextFamilyTab.tsx`；聚合计算集中在 `context-inspector/contextInspectorModel.ts`，数据读取由 `hooks/useSessionStats.ts` 与既有 `useSessionContextBreakdown` 负责。
+`ContextSidebarTab.tsx` 是上下文面板的主体，顶栏用 `SortableTabsStrip`（`active-pill`、`intrinsicWidth`、`pillSize="toolbar"`）在「概览」与「原始请求」之间切换。概览由 `context-inspector/ContextOverviewTab.tsx` 的三张卡组成：当前上下文、用量与趋势、局部活动；原始请求在 `ContextRequestTab.tsx`，聚合计算集中在 `context-inspector/contextInspectorModel.ts`。
 
 ### 数据来源
 
-- 会话累计严格来自 `session.getStats`。拉取失败时六项显示 `--`，不回退累加前端尾部消息。
-- 窗口构成优先使用服务端 `session.contextBreakdown`；缺失或失败时退回 `contextBreakdown.ts` 的内容估算，仍以同一张卡片呈现。
-- 演进时间线、文件排行与命令列表只覆盖已加载消息。`stats.totalMessages` 大于已加载条数时，这三个区块都标注「最近 N 条」。
-- 家族页签只在存在父会话、子会话、Pi 子智能体或待注入备注时出现。子会话的迷你占用条只来自排队备注里的真实 `contextUsage`，不额外请求 `contextBreakdown`。
+- 会话累计严格来自 `session.getStats`，最近一步来自服务端 `trendSteps` 的最后一项。拉取失败时显示 `--`，不回退累加前端尾部消息。
+- 窗口构成优先使用服务端 `session.contextBreakdown`；缺失或失败时退回 `contextBreakdown.ts` 的内容估算，只展示能分辨的粗分类。
+- `session.contextRequest` 只在「原始请求」视图打开时请求，概览与关闭的面板都不发这个 RPC。
+- 文件排行、命令列表与事件只覆盖已加载消息；`stats.totalMessages` 大于已加载条数时标注「最近 N 条」。
+- 家族内容作为活动卡的局部页签，只在存在父会话、子会话、Pi 子智能体或待注入备注时出现。
 
-### 压缩按钮
+### 顶栏与压缩
 
-停靠模式把会话标题和压缩按钮放进 `ContextPanelHeaderToolbar`；非停靠模式在同一行的 `<h2>` 右侧渲染同一个按钮。空会话、刚压缩且没有新回复、会话运行中、压缩进行中或请求在途时禁用。失败通过 `toast.error` 说明原因。
+停靠模式把双视图切换、标题、模型名与压缩入口放进 `ContextPanelHeaderToolbar`；容器宽度由 `@container/context-header` 控制，窄于 40rem 时隐藏标题与模型名，窄于 20rem 时压缩入口折叠为图标。非停靠模式在正文第一行渲染同一组控件。压缩浮层使用 `@base-ui/react/popover`，打开时挂起全局快捷键，把「保留重点」原样透传给 `compactSession`。空会话、刚压缩且没有新回复、会话运行中、压缩进行中或请求在途时禁用。
+
+### 原始请求检查器
+
+面板用 `ResizeObserver` 测量内容宽度，`>= 720px` 时挂载左右分栏：左侧条目流与右侧详情各自滚动，只挂载一份详情；更窄时点击条目在原行展开同一份详情。工具栏固定一行，包含历史快照选择、6 类筛选、仅看新增与按顺序/按体积排序。历史步骤不存在时 `ENTRY_NOT_FOUND` 触发一次回到 `"current"`，不会并发补发请求。
 
 ### 交互状态
 
-筛选、搜索、展开行与下钻展开都保存在组件局部 state。总览的下钻不复用 `workStatusExpandedSections`，避免和工作状态卡联动。切换会话或目录时，外壳重新挂载浏览器页签并清空聚焦消息。
+筛选、展开行、趋势模式、选中条目与压缩浮层输入都保存在组件局部 state。概览的下钻不复用 `workStatusExpandedSections`，避免和工作状态卡联动。外壳按会话与目录给内容组件换 `key`，切换时整棵子树重挂载，视图、步骤、跨视图焦点、筛选与压缩输入一起回到初始值。点击趋势柱会锁定该柱的 `stepId` 再切入原始请求，而不是只带一个条目焦点。原始请求在宿主重连后重新拉取一次当前快照。
+
+### 为什么原始请求按需拉取而不跟随上下文拆解
+
+`session.contextBreakdown` 会在每个工作状态卡刷新时被请求，把完整请求流塞进去会让普通对话也承担大帧序列化与图片投影的成本。检查器只在用户打开「原始请求」时才拉取一次，概览只消费轻量的 `trendSteps`。
+
+### 为什么宽窄布局只挂载一份详情
+
+同一份详情在左右分栏和行内展开里渲染两次会让复制按钮、标签页状态与滚动位置各有一份，并且让窄屏也保留一个不可见的右栏。用 `ResizeObserver` 选一种布局、只挂载一份详情，切换宽度时状态跟随同一个组件。
+
+### 为什么跨视图焦点只消费一次
+
+从概览点进某条命令时，用户要的是那一条结果；快照后续刷新不应把选中项拉回旧目标。父组件保存一次性目标，检查器在快照命中后立即清空，之后的刷新保留用户当前选择。
 
 ### 为什么会话累计不累加已加载消息
 

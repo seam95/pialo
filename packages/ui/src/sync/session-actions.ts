@@ -421,7 +421,7 @@ type CompactSelection = {
 export async function compactSession(
   sessionId: string,
   selection: CompactSelection | null,
-  directory?: string | null,
+  directory?: string | null, instructions?: string,
 ): Promise<void> {
   const isCurrentRuntime = captureRuntimeInstance()
   const queueTarget = createMessageQueueTarget(sessionId, directory)
@@ -439,7 +439,7 @@ export async function compactSession(
     }
   }
   if (!isCurrentRuntime()) throw new Error("Compaction was cancelled because the runtime changed.")
-  await piClient.compactSession(sessionId, directory)
+  await piClient.compactSession(sessionId, directory, instructions?.trim() || undefined)
   settleModelPick?.()
 }
 

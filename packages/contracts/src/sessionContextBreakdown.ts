@@ -61,7 +61,7 @@ export interface ContextBreakdownMessageSplit {
   topTools: ContextBreakdownToolFootprint[];
 }
 
-export type ContextBreakdownEventKind = "compaction" | "branch_summary" | "model_switch";
+export type ContextBreakdownEventKind = "compaction" | "branch_summary" | "model_switch" | "cache_miss";
 
 export interface ContextBreakdownEvent {
   id: string;
@@ -72,6 +72,55 @@ export interface ContextBreakdownEvent {
   tokensAfter?: number;
   fromModel?: string;
   toModel?: string;
+  entryId?: string;
+  missedTokens?: number;
+  missedCost?: number;
+  idleMs?: number;
+  modelChanged?: boolean;
+}
+
+export interface ContextBreakdownPromptSection {
+  name: string;
+  tokens: number;
+}
+
+export interface ContextBreakdownSystemTool {
+  name: string;
+  exposure: ContextBreakdownMcpToolExposure;
+  loaded: boolean;
+  tokens: number;
+}
+
+export interface ContextBreakdownCacheWaste {
+  missedTokens: number;
+  missedCost: number;
+  missCount: number;
+}
+
+export type ContextBreakdownTrendFlag = "compaction" | "spike" | "cache_miss";
+
+export interface ContextBreakdownTrendStep {
+  entryId: string;
+  index: number;
+  turn: number;
+  role: "assistant" | "compaction";
+  label: string;
+  timestamp: number;
+  windowTokens: number | null;
+  delta: number | null;
+  prefixTokens: number | null;
+  assistantTokens: number | null;
+  toolResultTokens: number | null;
+  cacheReadTokens: number | null;
+  cacheWriteTokens: number | null;
+  uncachedInputTokens: number | null;
+  cacheHitPercent: number | null;
+  durationMs: number | null;
+  outputTokens?: number | null;
+  cost: number | null;
+  flag: ContextBreakdownTrendFlag | null;
+  missedTokens?: number;
+  missedCost?: number;
 }
 
 export interface SessionContextBreakdownScope {
@@ -92,4 +141,8 @@ export interface SessionContextBreakdown {
   skills: ContextBreakdownSkill[];
   messageBreakdown?: ContextBreakdownMessageSplit;
   events?: ContextBreakdownEvent[];
+  systemPromptSections?: ContextBreakdownPromptSection[];
+  systemTools?: ContextBreakdownSystemTool[];
+  cacheWaste?: ContextBreakdownCacheWaste;
+  trendSteps?: ContextBreakdownTrendStep[];
 }
