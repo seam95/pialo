@@ -24,7 +24,19 @@ const RESOLVED = new Map([
   ['color-mix(in srgb, LinkText 60%, CanvasText)', 'rgb(102, 102, 138)'],
 ]);
 
-const channels = (value: string): [number, number, number, number] | null => {
+interface PixelSnapshot {
+  data: number[];
+}
+
+interface ProbeContext {
+  fillStyle: string;
+  pixel: number[];
+  clearRect: () => void;
+  fillRect: () => void;
+  getImageData: () => PixelSnapshot;
+}
+
+const channels = (value: string): number[] | null => {
   const match = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(value);
   if (match === null) return null;
   return [Number(match[1]), Number(match[2]), Number(match[3]), 255];
@@ -33,30 +45,28 @@ const channels = (value: string): [number, number, number, number] | null => {
 const probePaint = (): (() => void) => {
   const prototype = win.HTMLCanvasElement.prototype;
   const original = Object.getOwnPropertyDescriptor(prototype, 'getContext')?.value;
-  const probe = {
+  const context: ProbeContext = {
     fillStyle: '',
-    pixel: [0, 0, 0, 255] as [number, number, number, number],
+    pixel: [0, 0, 0, 255],
     clearRect: (): void => {},
-    fillRect(this: { fillStyle: string; pixel: [number, number, number, number] }): void {
-      const parsed = channels(this.fillStyle);
-      if (parsed !== null) this.pixel = parsed;
+    fillRect: (): void => {
+      const parsed = channels(context.fillStyle);
+      if (parsed !== null) context.pixel = parsed;
     },
-    getImageData(this: { pixel: [number, number, number, number] }): { data: [number, number, number, number] } {
-      return { data: this.pixel };
-    },
+    getImageData: (): PixelSnapshot => ({ data: context.pixel }),
   };
   const paint = {
     get fillStyle(): string {
-      return probe.fillStyle;
+      return context.fillStyle;
     },
     set fillStyle(next: string) {
       const resolved = RESOLVED.get(next);
-      if (resolved !== undefined) probe.fillStyle = resolved;
-      else if (/^(?:#|rgb)/.test(next)) probe.fillStyle = next;
+      if (resolved !== undefined) context.fillStyle = resolved;
+      else if (/^(?:#|rgb)/.test(next)) context.fillStyle = next;
     },
-    clearRect: probe.clearRect,
-    fillRect: probe.fillRect.bind(probe),
-    getImageData: probe.getImageData.bind(probe),
+    clearRect: context.clearRect,
+    fillRect: context.fillRect,
+    getImageData: context.getImageData,
   };
   Object.defineProperty(prototype, 'getContext', { value: () => paint, writable: true, configurable: true });
   return () => {
@@ -67,22 +77,16 @@ const probePaint = (): (() => void) => {
 
 test('a css system color keyword becomes a color ECharts can parse', () => {
   const restore = probePaint();
-  const variables = new Map([
-    ['--viz-series-1', 'LinkText'],
-    ['--viz-series-2', 'color-mix(in srgb, LinkText 60%, CanvasText)'],
-  ]);
   const element = document.createElement('div');
-  const readStyle = (name: string): string => variables.get(name) ?? '';
-  const original = globalThis.getComputedStyle;
-  globalThis.getComputedStyle = () => ({
-    getPropertyValue: readStyle,
-  });
+  element.style.setProperty('--viz-series-1', 'LinkText');
+  element.style.setProperty('--viz-series-2', 'color-mix(in srgb, LinkText 60%, CanvasText)');
+  document.body.append(element);
   try {
     const palette = resolveChartPalette(element);
     expect(palette.series[0]).toBe('#0000ee');
     expect(palette.series[1]).toBe('#66668a');
   } finally {
-    globalThis.getComputedStyle = original;
+    element.remove();
     restore();
   }
 });
