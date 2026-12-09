@@ -94,7 +94,7 @@ function VisualizationChrome({
   const { t } = useI18n();
   return (
     <div className="flex h-7 items-center gap-1">
-      <span className="min-w-0 flex-1 truncate typography-meta text-muted-foreground">{title}</span>
+      <span dir="auto" className="min-w-0 flex-1 truncate typography-meta text-muted-foreground">{title}</span>
       {tweak}
       <ToolbarTooltipButton
         label={t(wide ? 'chat.visualize.regular' : 'chat.visualize.wide')}
@@ -470,7 +470,9 @@ export function VisualizationFrame({
       />
       <Dialog open={fullscreen} onOpenChange={setFullscreen}>
         <DialogContent className="max-w-[min(72rem,100%)] gap-0 overflow-hidden bg-background p-0">
-          <DialogTitle dir="auto" className="truncate px-5 py-4 pe-12">{title}</DialogTitle>
+          <DialogTitle className="px-5 py-4 pe-12">
+            <span dir="auto" className="block truncate">{title}</span>
+          </DialogTitle>
           {fullscreen && provided ? (
             <VisualizationMirror
               provided={provided}
