@@ -125,7 +125,7 @@ export class FlameChartElement extends HTMLElement {
   #model: FlameChartModel | null = null;
   #ready = false;
   #needsStructure = true;
-  #resetView = false;
+  #pendingView: FlameViewState | null = null;
   #scheduled = false;
   #error = "";
   #inputErrors = new Map<string, string>();
@@ -151,7 +151,6 @@ export class FlameChartElement extends HTMLElement {
     else this.#inputErrors.set("frames", "frames: expected an array");
     this.#model = null;
     this.#needsStructure = true;
-    this.#resetView = true;
     this.#schedule();
   }
 
@@ -165,7 +164,6 @@ export class FlameChartElement extends HTMLElement {
     else this.#inputErrors.set("samples", "samples: expected an array");
     this.#model = null;
     this.#needsStructure = true;
-    this.#resetView = true;
     this.#schedule();
   }
 
@@ -175,7 +173,7 @@ export class FlameChartElement extends HTMLElement {
 
   set viewState(value: FlameViewState) {
     this.#view = { ...value };
-    this.#resetView = false;
+    this.#pendingView = { ...value };
     this.#schedule();
   }
 
@@ -276,9 +274,8 @@ export class FlameChartElement extends HTMLElement {
       }
       this.#model = result.model;
       this.#needsStructure = false;
-      if (this.#resetView) {
+      if (this.#pendingView === null) {
         this.#view = { ...this.#view, startMs: undefined, endMs: undefined };
-        this.#resetView = false;
       }
     }
     const model = this.#model;
@@ -291,6 +288,7 @@ export class FlameChartElement extends HTMLElement {
       if (queryFocused) this.#queryInput?.focus();
     }
     this.#syncView();
+    this.#pendingView = null;
   }
 
   #showError(message: string): void {
@@ -462,7 +460,7 @@ export class FlameChartElement extends HTMLElement {
     const limit = overview ? full.endMs : range.endMs;
     const span = Math.max(MIN_VIEW_MS, limit - origin);
     const rowHeight = overview
-      ? Math.max(2, Math.min(ROW_HEIGHT, height / Math.max(1, model.maxDepth)))
+      ? height / Math.max(1, model.maxDepth)
       : ROW_HEIGHT;
     const gap = overview ? 0 : 1;
     const needle = (query ?? "").trim().toLowerCase();
@@ -485,7 +483,7 @@ export class FlameChartElement extends HTMLElement {
       const color = colors[block.depth % SERIES_COUNT] ?? colors[0] ?? "#2563eb";
       context.globalAlpha = 0.85;
       context.fillStyle = color;
-      context.fillRect(x, y, blockWidth, Math.max(1, rowHeight - gap));
+      context.fillRect(x, y, blockWidth, Math.max(overview ? 0.5 : 1, rowHeight - gap));
       context.globalAlpha = 1;
       if (overview) continue;
       const frame = model.frames.get(block.frameId);

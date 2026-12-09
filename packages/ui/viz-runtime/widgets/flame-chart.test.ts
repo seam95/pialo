@@ -314,6 +314,41 @@ describe("<viz-flame-chart>", () => {
     expect(element.shadowRoot?.querySelector("[role='alert']")?.textContent ?? "").toContain("missing");
   });
 
+  test("a viewport set before the data in the same batch survives the first render", async () => {
+    const element = create();
+    document.body.append(element);
+    element.viewState = { startMs: 20, endMs: 25 };
+    element.frames = frames;
+    element.samples = samples;
+    await nextTask();
+
+    expect(element.getAttribute("data-viz-start")).toBe("20");
+    expect(element.getAttribute("data-viz-end")).toBe("25");
+  });
+
+  test("the overview keeps every depth inside its height", async () => {
+    const paint = recordPaint();
+    try {
+      const element = create();
+      document.body.append(element);
+      const deepFrames = Array.from({ length: 126 }, (_, index) => ({ id: `f${index}`, name: `f${index}` }));
+      element.frames = deepFrames;
+      element.samples = [{ stack: deepFrames.map((frame) => frame.id), durationMs: 10 }];
+      await nextTask();
+
+      const rects = paint.calls.filter((call) => call.canvas === "overview" && call.op === "fillRect").slice(0, 126);
+      expect(rects.length).toBe(126);
+      for (const rect of rects) {
+        const y = rect.args[1] ?? 0;
+        const height = rect.args[3] ?? 0;
+        expect(y).toBeLessThan(26);
+        expect(y + height).toBeLessThanOrEqual(26.5);
+      }
+    } finally {
+      paint.restore();
+    }
+  });
+
   test("samples that are not an array are refused instead of throwing", () => {
     // SAFETY: the model is called with a non-array on purpose; only the element setter guards against it.
     const result = buildFlameChartModel(frames, null as never);
