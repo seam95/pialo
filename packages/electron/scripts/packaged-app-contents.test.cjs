@@ -287,3 +287,69 @@ test('the physical check requires every unpacked native asset beside the archive
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+const shippedAssets = [
+  'charts.js',
+  'shell.css',
+  'shell-runtime.js',
+  'standalone-host-bridge.js',
+  'tailwind-browser.js',
+  'tweak.js',
+  'widgets-calendar.js',
+  'widgets-flame-chart.js',
+  'widgets-stack-trace.js',
+  'widgets-waterfall.js',
+];
+
+const writeShippedAssets = (resources, version, present = shippedAssets) => {
+  const directory = path.join(resources, 'web-dist', 'viz-assets', version);
+  fs.mkdirSync(directory, { recursive: true });
+  for (const name of present) fs.writeFileSync(path.join(directory, name), 'x');
+};
+
+const packagedResources = (architecture) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tr-asar-'));
+  const resources = path.join(directory, 'Resources');
+  fs.mkdirSync(resources, { recursive: true });
+  writeAsar(resources, asarHeader(completeApp(architecture)));
+  fs.mkdirSync(path.join(resources, 'ripgrep'), { recursive: true });
+  const arm64 = Buffer.alloc(8);
+  arm64.writeUInt32LE(0xfeedfacf, 0);
+  arm64.writeUInt32LE(0x0100000c, 4);
+  fs.writeFileSync(path.join(resources, 'ripgrep', 'rg'), arm64);
+  return { directory, resources };
+};
+
+test('the packaged viz assets must carry the version the server requests', () => {
+  const architecture = target('darwin', 'arm64');
+  const { directory, resources } = packagedResources(architecture);
+  try {
+    writeShippedAssets(resources, '1.0.0');
+    assert.throws(
+      () => verifyPackagedAppContents(resources, architecture),
+      (error) => {
+        assert.match(error.message, /viz-assets[\\/]1\.1\.0 is missing/);
+        return true;
+      },
+    );
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('the current viz asset version must hold every shipped file', () => {
+  const architecture = target('darwin', 'arm64');
+  const { directory, resources } = packagedResources(architecture);
+  try {
+    writeShippedAssets(resources, '1.1.0', shippedAssets.filter((name) => name !== 'charts.js'));
+    assert.throws(
+      () => verifyPackagedAppContents(resources, architecture),
+      (error) => {
+        assert.match(error.message, /charts\.js is missing/);
+        return true;
+      },
+    );
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});

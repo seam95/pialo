@@ -104,6 +104,15 @@ const BUILT_IN_SKILL_FILES = [
   'visualize/widgets/waterfall.md',
 ];
 
+const readVizAssetsVersion = () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', '..', 'contracts', 'src', 'visualization.ts'), 'utf8');
+  const match = /VIZ_ASSETS_VERSION = ['"]([^'"]+)['"]/.exec(source);
+  if (match === null) throw new Error('packaged-app-contents: VIZ_ASSETS_VERSION is missing from contracts');
+  return match[1];
+};
+
+const VIZ_ASSETS_VERSION = readVizAssetsVersion();
+
 const VIZ_ASSET_FILES = [
   'charts.js',
   'shell.css',
@@ -298,13 +307,12 @@ const verifyPackagedAppContents = (resourcesPath, target = { platform: process.p
       problems.push(`${file} is missing; run build:web-assets before packaging`);
     }
   }
-  const vizAssetsRoot = path.join(resourcesPath, 'web-dist', 'viz-assets');
-  const versions = fs.existsSync(vizAssetsRoot) ? fs.readdirSync(vizAssetsRoot) : [];
-  if (versions.length !== 1) {
-    problems.push(`${vizAssetsRoot} is missing or holds ${versions.length} versions; run build:web-assets before packaging`);
+  const vizVersionDirectory = path.join(resourcesPath, 'web-dist', 'viz-assets', VIZ_ASSETS_VERSION);
+  if (!fs.statSync(vizVersionDirectory, { throwIfNoEntry: false })?.isDirectory()) {
+    problems.push(`${vizVersionDirectory} is missing; run build:web-assets before packaging`);
   } else {
     for (const name of VIZ_ASSET_FILES) {
-      const file = path.join(vizAssetsRoot, versions[0], name);
+      const file = path.join(vizVersionDirectory, name);
       if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) {
         problems.push(`${file} is missing; run build:web-assets before packaging`);
       }
