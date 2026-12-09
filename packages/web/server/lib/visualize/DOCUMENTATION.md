@@ -104,6 +104,10 @@
 
 版本目录名和文件名都来自 URL。用正则要求版本是 `x.y.z`、文件名是字母数字开头且以 `.js`/`.css` 结尾，路径拼接就无法逃出资产根目录，也不需要 `realpath` 或额外的符号链接检查；版本与当前 `VIZ_ASSETS_VERSION` 不一致时返回 404，旧客户端不会拿到另一个版本的代码。
 
+### Why an asset change must raise `VIZ_ASSETS_VERSION`
+
+资产路由对每个响应发 `Cache-Control: public, max-age=31536000, immutable`：这是让浏览器一年内不再请求同一 URL 的承诺，前提是「URL 相同就意味着字节相同」。`charts.js`、`shell.css`、`tweak.js` 的内容会随每次修复变化，但 URL 只由版本号决定；如果不升版本，老用户在同一地址继续命中旧缓存，图表修复和微件兜底色都到不了他们那里，而新安装的用户看到的是新版本，同一个版本号因此对应两份内容。所以规则是：**任何 `dist/viz-assets/<version>/` 下的字节变化，都必须同时把 `VIZ_ASSETS_VERSION` 升一位**；`check-viz.mjs` 里的同名常量必须同步，离线导出用它拼资产 URL。
+
 ### Why the assets are served from `dist` and not from the UI package sources
 
 源文件是 TypeScript 与未压缩 CSS，而 iframe 需要零相对导入的打包产物（`data:` `importmap` 无法解析相对模块路径）。产物体积和内容由 `vite.viz-assets.config.ts` 固定，路由只负责按部署目录读取，不在请求期做转换。

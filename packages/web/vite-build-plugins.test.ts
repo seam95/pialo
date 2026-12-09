@@ -94,7 +94,7 @@ describe('locale slices', () => {
 
 describe('vizAssetRequestOf', () => {
   test('the query string is dropped before the path is matched', () => {
-    expect(vizAssetRequestOf('/1.0.0/charts.js?v=2&cache=1')).toEqual({ version: '1.0.0', asset: 'charts.js' });
+    expect(vizAssetRequestOf('/1.1.0/charts.js?v=2&cache=1')).toEqual({ version: '1.1.0', asset: 'charts.js' });
   });
 
   test('a css asset is served as text/css and every other asset as javascript', () => {
@@ -104,11 +104,11 @@ describe('vizAssetRequestOf', () => {
 
   test('a version that is not x.y.z, a file that is not a js or css asset, or a traversal is refused', () => {
     expect(vizAssetRequestOf('/latest/charts.js')).toBeNull();
-    expect(vizAssetRequestOf('/1.0.0/charts.map')).toBeNull();
-    expect(vizAssetRequestOf('/1.0.0/../charts.js')).toBeNull();
-    expect(vizAssetRequestOf('/1.0.0/charts.js/extra')).toBeNull();
-    expect(vizAssetRequestOf('/1.0.0/%E0%A4%A')).toBeNull();
-    expect(vizAssetRequestOf('/1.0.0/%2e%2e/charts.js')).toBeNull();
+    expect(vizAssetRequestOf('/1.1.0/charts.map')).toBeNull();
+    expect(vizAssetRequestOf('/1.1.0/../charts.js')).toBeNull();
+    expect(vizAssetRequestOf('/1.1.0/charts.js/extra')).toBeNull();
+    expect(vizAssetRequestOf('/1.1.0/%E0%A4%A')).toBeNull();
+    expect(vizAssetRequestOf('/1.1.0/%2e%2e/charts.js')).toBeNull();
   });
 });
 
@@ -158,7 +158,7 @@ describe('viz asset chunks', () => {
   test('the standalone bridge chunk must not export anything', () => {
     const bridge = (exportsList: string[]): TestChunk => ({
       type: 'chunk',
-      fileName: '1.0.0/standalone-host-bridge.js',
+      fileName: '1.1.0/standalone-host-bridge.js',
       imports: [],
       dynamicImports: [],
       code: 'globalThis.pialo = Object.freeze({});',

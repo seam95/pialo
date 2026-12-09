@@ -94,7 +94,7 @@ const READY_RESPONSE = {
   sourcePath: '/tmp/chart.html',
   snapshotId: 'snapshot-1',
   offlineOnly: false,
-  vizAssetsVersion: '1.0.0',
+  vizAssetsVersion: '1.1.0',
 };
 
 type ResolveBody = { directory: string; entryId: string; refIndex: number; path: string };

@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const MAX_BYTES = 1_000_000;
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
-const VIZ_ASSETS_VERSION = '1.0.0';
+const VIZ_ASSETS_VERSION = '1.1.0';
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const BRIDGE_MARKER = 'standalone-host-bridge';
 const USAGE = [

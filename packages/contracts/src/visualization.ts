@@ -3,7 +3,7 @@ import type { WireJson } from "./domain.js";
 export const VISUALIZATION_FENCE_LANGUAGE = "pialo-visualize";
 export const VISUALIZATION_MAX_BYTES = 1_000_000;
 export const VISUALIZATION_MAX_TITLE_LENGTH = 120;
-export const VIZ_ASSETS_VERSION = "1.0.0";
+export const VIZ_ASSETS_VERSION = "1.1.0";
 
 export const SUPPORTED_VIZ_MODULES = [
   "charts",

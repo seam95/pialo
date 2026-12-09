@@ -6,7 +6,7 @@ import { configureRuntimeUrlResolver } from '@/lib/runtime-url';
 
 import { loadVisualizationModuleDataUrls, loadVisualizationShellAssets } from './visualize-assets';
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const FILES = new Map([
   ['shell.css', '.viz-shell{display:block}'],
   ['shell-runtime.js', 'globalThis.__shell = true;'],
