@@ -24,6 +24,12 @@
     --chart-4: color-mix(in srgb, LinkText 60%, CanvasText);
     --chart-5: color-mix(in srgb, ActiveText 60%, CanvasText);
     --chart-6: color-mix(in srgb, VisitedText 60%, CanvasText);
+    --viz-series-1: var(--chart-1);
+    --viz-series-2: var(--chart-2);
+    --viz-series-3: var(--chart-3);
+    --viz-series-4: var(--chart-4);
+    --viz-series-5: var(--chart-5);
+    --viz-series-6: var(--chart-6);
     --tr-series-1: var(--viz-series-1, var(--chart-1));
     --tr-series-2: var(--viz-series-2, var(--chart-2));
     --tr-series-3: var(--viz-series-3, var(--chart-3));
@@ -322,7 +328,7 @@
     transition: background-color 0.15s;
   }
   .tr-input::placeholder { color: var(--muted-foreground); }
-  .tr-input:hover:not(:focus) { background-image: linear-gradient(var(--tr-hover), var(--tr-hover)); }
+  .tr-input:hover:not(:focus) { background-color: color-mix(in srgb, var(--foreground) 4%, var(--tr-field-bg)); }
   .tr-input:focus { --tr-edge: color-mix(in srgb, var(--foreground) 26%, transparent); --tr-edge-width: 1px; }
   .tr-input[aria-invalid="true"] { --tr-edge: var(--destructive); --tr-edge-width: 1px; }
   .tr-input:disabled { opacity: 0.5; cursor: default; }
@@ -379,7 +385,7 @@
   .tr-switch:checked::before { background-color: var(--primary-foreground); transform: translateX(16px); }
   .tr-switch:checked:dir(rtl)::before { transform: translateX(-16px); }
   .tr-switch:disabled { opacity: 0.5; cursor: default; }
-  .tr-switch:focus-visible { outline: none; }
+  .tr-switch:focus-visible { outline: none; border-color: var(--primary); }
 
   .tr-segmented {
     display: inline-flex;

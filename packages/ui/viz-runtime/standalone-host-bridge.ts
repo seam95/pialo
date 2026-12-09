@@ -7,7 +7,8 @@ type StandaloneWidgetState = {
 
 const WIDGET_STATE_MAX_BYTES = 16 * 1024;
 
-if (Object.hasOwn(globalThis, 'window') && globalThis.parent === globalThis.window) {
+(() => {
+  if (!Object.hasOwn(globalThis, 'window') || globalThis.parent !== globalThis.window) return;
   document.documentElement.setAttribute('data-pialo-standalone', '');
   let widgetState: StandaloneWidgetState = { modelContent: null, privateContent: null };
 
@@ -63,8 +64,10 @@ if (Object.hasOwn(globalThis, 'window') && globalThis.parent === globalThis.wind
     return null;
   };
 
+  const darkQuery = window.matchMedia?.('(prefers-color-scheme: dark)') ?? null;
+
   const announceGlobals = (): void => {
-    const appearance = window.matchMedia?.('(prefers-color-scheme: dark)').matches === true ? 'dark' : 'light';
+    const appearance = darkQuery?.matches === true ? 'dark' : 'light';
     try {
       window.dispatchEvent(new CustomEvent('pialo:set_globals', { detail: { appearance, variables: {} } }));
     } catch {
@@ -79,6 +82,9 @@ if (Object.hasOwn(globalThis, 'window') && globalThis.parent === globalThis.wind
     announceGlobals();
     return Promise.resolve(true);
   };
+
+  darkQuery?.addEventListener('change', () => announceGlobals());
+  announceGlobals();
 
   Object.defineProperty(globalThis, 'pialo', {
     configurable: true,
@@ -96,9 +102,10 @@ if (Object.hasOwn(globalThis, 'window') && globalThis.parent === globalThis.wind
     if (!(event.target instanceof Element)) return;
     const link = event.target.closest('a[href]');
     if (!link) return;
-    const href = link.getAttribute('href') ?? '';
+    const href = (link.getAttribute('href') ?? '').trim();
     if (!/^(?:https?:\/\/|mailto:)/i.test(href)) return;
     link.setAttribute('target', '_blank');
     link.setAttribute('rel', 'noopener noreferrer');
   }, true);
-}
+})();
+

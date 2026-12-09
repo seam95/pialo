@@ -292,6 +292,7 @@ describe('check-viz --export', () => {
     expect(html).toContain('src="data:image/png;base64,');
     expect(html).toContain('type="text/tailwindcss"');
     expect(html).toContain('--color-foreground:var(--foreground)');
+    expect(html).toContain('--color-viz-series-1:var(--viz-series-1)');
     expect(html).toContain('data-pialo-tailwind');
     expect(html).toContain('.export-shell');
     expect(html).toContain('__exportTailwind');

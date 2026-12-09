@@ -40,6 +40,7 @@ const TAILWIND_THEME = [
   'background', 'foreground', 'muted', 'muted-foreground', 'card', 'card-foreground', 'border',
   'primary', 'primary-foreground', 'destructive', 'warning', 'success', 'info',
   'code-background', 'code-foreground', 'chart-1', 'chart-2', 'chart-3', 'chart-4', 'chart-5', 'chart-6',
+  'viz-series-1', 'viz-series-2', 'viz-series-3', 'viz-series-4', 'viz-series-5', 'viz-series-6',
 ].map((name) => `--color-${name}:var(--${name});`).join('');
 const TAILWIND_CSS = `@import "tailwindcss";@theme inline{${TAILWIND_THEME}}`;
 

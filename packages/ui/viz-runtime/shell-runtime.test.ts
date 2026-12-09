@@ -71,6 +71,22 @@ describe('shell tooltips', () => {
     keydown(doc.body, 'Escape');
     expect(doc.querySelector('.viz-tooltip')).toBeNull();
   });
+
+  test('a tooltip never shifts the positioned ancestor it opens over', () => {
+    const win = new Window({ url: 'http://localhost/' });
+    const doc = mount(win, '<div class="layer" style="position:absolute;translate:11px 7px"><button type="button" data-tooltip="Save">S</button></div>');
+    const layer = doc.querySelector<HTMLElement>('.layer');
+    const trigger = doc.querySelector('button');
+    if (!layer || !trigger) throw new Error('missing layer');
+    Object.defineProperty(doc.documentElement, 'clientWidth', { value: 1024 });
+    Object.defineProperty(layer, 'getBoundingClientRect', {
+      value: () => ({ x: 4900, y: 10, left: 4900, right: 5000, top: 10, bottom: 40, width: 100, height: 30, toJSON: () => ({}) }),
+    });
+
+    mouse(trigger, 'mouseover');
+
+    expect(layer.style.translate).toBe('11px 7px');
+  });
 });
 
 describe('shell tabs', () => {
@@ -142,6 +158,16 @@ describe('shell carousel', () => {
     expect(carousel.querySelectorAll('[data-variant]').length).toBe(3);
   });
 
+  test('the carousel flips its arrows in a right-to-left document', () => {
+    const win = new Window({ url: 'http://localhost/' });
+    const doc = mount(win, markup.replace('class="viz-carousel"', 'class="viz-carousel" style="direction:rtl"'));
+    const previous = doc.querySelector('[data-viz-carousel-previous] svg');
+    const next = doc.querySelector('[data-viz-carousel-next] svg');
+
+    expect(previous?.getAttribute('data-lucide')).toBe('chevron-right');
+    expect(next?.getAttribute('data-lucide')).toBe('chevron-left');
+  });
+
   test('the variant dropdown selects a variant without detaching the others', () => {
     const win = new Window({ url: 'http://localhost/' });
     const doc = mount(win, markup);
@@ -170,6 +196,21 @@ describe('shell icons', () => {
     const icon = doc.querySelector('svg[data-lucide="copy"]');
     expect(icon).not.toBeNull();
     expect(icon?.parentElement?.tagName).toBe('BUTTON');
+    expect(doc.querySelector('span[data-lucide]')).toBeNull();
+  });
+
+  test('a placeholder mounted as the changed node itself is replaced', async () => {
+    const win = new Window({ url: 'http://localhost/' });
+    const doc = mount(win, '<div id="host"></div>');
+    const host = doc.getElementById('host');
+    if (!host) throw new Error('missing host');
+    const placeholder = doc.createElement('span');
+    placeholder.setAttribute('data-lucide', 'copy');
+    host.append(placeholder);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(doc.querySelector('#host > svg[data-lucide="copy"]')).not.toBeNull();
     expect(doc.querySelector('span[data-lucide]')).toBeNull();
   });
 });

@@ -56,7 +56,8 @@ const iconOf = (name: string): SVGElement | null => {
 };
 
 const replaceIconPlaceholders = (win: Window & typeof globalThis, scope: ParentNode): void => {
-  for (const placeholder of scope.querySelectorAll('[data-lucide]')) {
+  const self = scope instanceof win.Element && scope.hasAttribute('data-lucide') ? [scope] : [];
+  for (const placeholder of [...self, ...scope.querySelectorAll('[data-lucide]')]) {
     if (placeholder instanceof win.SVGElement) continue;
     const icon = iconOf(placeholder.getAttribute('data-lucide') ?? '');
     if (icon) placeholder.replaceWith(icon);
@@ -101,7 +102,8 @@ const upgradeCarousel = (win: Window & typeof globalThis, carousel: Element): vo
   previous.className = 'viz-carousel-step';
   previous.setAttribute('data-viz-carousel-previous', '');
   previous.setAttribute('aria-label', 'Previous variant');
-  const previousIcon = iconOf('chevron-left');
+  const rtl = win.getComputedStyle(carousel).direction === 'rtl';
+  const previousIcon = iconOf(rtl ? 'chevron-right' : 'chevron-left');
   if (previousIcon) previous.append(previousIcon);
 
   const select = doc.createElement('select');
@@ -119,7 +121,7 @@ const upgradeCarousel = (win: Window & typeof globalThis, carousel: Element): vo
   next.className = 'viz-carousel-step';
   next.setAttribute('data-viz-carousel-next', '');
   next.setAttribute('aria-label', 'Next variant');
-  const nextIcon = iconOf('chevron-right');
+  const nextIcon = iconOf(rtl ? 'chevron-left' : 'chevron-right');
   if (nextIcon) next.append(nextIcon);
 
   toolbar.append(previous, select, next);
@@ -222,6 +224,7 @@ const mountTooltips = (win: Window & typeof globalThis, listeners: ShellListener
       .then(({ x, y }) => {
         tooltip.style.left = `${Math.round(x)}px`;
         tooltip.style.top = `${Math.round(y)}px`;
+        keepPopoverInsideViewport(win, tooltip);
       })
       .catch(() => undefined);
   };
@@ -232,8 +235,6 @@ const mountTooltips = (win: Window & typeof globalThis, listeners: ShellListener
     const trigger = triggerOf(event.target);
     if (!trigger) return;
     show(trigger);
-    const target = elementOf(win, event.target);
-    if (target) keepPopoverInsideViewport(win, target);
   });
   listeners.onDocument('mouseout', (event) => {
     const trigger = active?.trigger;
@@ -246,7 +247,6 @@ const mountTooltips = (win: Window & typeof globalThis, listeners: ShellListener
     const trigger = triggerOf(event.target);
     if (!trigger) return;
     show(trigger);
-    keepPopoverInsideViewport(win, trigger);
   });
   listeners.onDocument('focusout', () => hide());
   listeners.onDocument('keydown', (event) => {

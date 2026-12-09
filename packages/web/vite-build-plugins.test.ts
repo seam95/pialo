@@ -5,6 +5,7 @@ import { escapeRegexLiterals, escapeRemainingWide } from './vite-one-byte-chunks
 import { dictionaryLocale, localeSliceId, sliceLocale } from './vite-locale-slices';
 import { chunkHasModule, preloadScript, staticImportClosure } from './vite-preload-app-graph';
 import { vizAssetRequestOf } from './vite-viz-assets-path';
+import { standaloneAssets } from './vite.viz-assets.config';
 
 const evaluate = (expression: string) => new Function(`return ${expression}`)();
 const WIDE = /[Ā-\u{10FFFF}]/u;
@@ -136,5 +137,33 @@ describe('preloadAppGraph', () => {
     expect(chunkHasModule(modules, 'D:\\a\\pialo\\packages\\ui\\src\\main.tsx')).toBe(true);
     expect(chunkHasModule(modules, 'D:\\a\\pialo\\packages\\ui\\src\\other.tsx')).toBe(false);
     expect(chunkHasModule({ '/repo/packages/ui/src/main.tsx': {} }, '/repo/packages/ui/src/main.tsx')).toBe(true);
+  });
+});
+
+describe('viz asset chunks', () => {
+  interface TestChunk {
+    type: string;
+    fileName: string;
+    imports: string[];
+    dynamicImports: string[];
+    code: string;
+    exports: string[];
+  }
+
+  test('the standalone bridge chunk must not export anything', () => {
+    const bridge = (exportsList: string[]): TestChunk => ({
+      type: 'chunk',
+      fileName: '1.0.0/standalone-host-bridge.js',
+      imports: [],
+      dynamicImports: [],
+      code: 'globalThis.pialo = Object.freeze({});',
+      exports: exportsList,
+    });
+    const hook = standaloneAssets().generateBundle;
+    // SAFETY: the factory always returns generateBundle as a function hook.
+    const run = hook as (options: Record<string, never>, bundle: Record<string, TestChunk>) => void;
+
+    expect(() => run({}, { bridge: bridge(['pialo']) })).toThrow(/standalone-host-bridge/);
+    expect(() => run({}, { bridge: bridge([]) })).not.toThrow();
   });
 });
