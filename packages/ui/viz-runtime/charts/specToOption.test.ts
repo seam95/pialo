@@ -35,6 +35,11 @@ const seriesOf = (option: EChartsCoreOption): JsonObject[] => {
   });
 };
 
+const valueOf = (entry: WireJson | undefined): WireJson => {
+  if (!isJsonObject(entry)) throw new Error("expected a data entry");
+  return entry.value ?? null;
+};
+
 const dataOf = (series: JsonObject): WireJson[] => {
   const data = series.data;
   if (!Array.isArray(data)) throw new Error("expected series data");
@@ -409,6 +414,84 @@ describe("buildEChartsOption", () => {
       data: { rows: [{ from: "a", to: "b", n: 2, region: "eu" }] },
     };
     expect(tooltipTextFor(sankey, expandChartRows(sankey.data), { data: { source: "a", target: "b", value: 2, rawIndex: 0 } })).toBe("<b>a → b</b><br/>from: a<br/>to: b<br/>n: 2<br/>region: eu");
+  });
+
+  test("a grouped tooltip keeps the extra fields of every hit", () => {
+    const config: SingleChartConfig = {
+      type: "bar",
+      x: "week",
+      y: "count",
+      series: "region",
+      tooltipFields: ["samples"],
+      data: { columns: ["week", "region", "count", "samples"], rows: [["W1", "eu", 12, 120], ["W1", "us", 7, 70]] },
+    };
+    const rows = expandChartRows(config.data);
+    const text = tooltipTextForParams(config, rows, [
+      { name: "W1", seriesName: "eu", value: 12, dataIndex: 0, data: { rawIndex: 0 } },
+      { name: "W1", seriesName: "us", value: 7, dataIndex: 1, data: { rawIndex: 1 } },
+    ]);
+    expect(text).toContain("eu: 12");
+    expect(text).toContain("samples: 120");
+    expect(text).toContain("us: 7");
+    expect(text).toContain("samples: 70");
+  });
+
+  test("a compact pie keeps its legend and title outside the sectors", () => {
+    const config: SingleChartConfig = {
+      type: "pie",
+      label: "name",
+      value: "value",
+      height: 120,
+      title: "Share",
+      subtitle: "by team",
+      data: { rows: [{ name: "a", value: 1 }, { name: "b", value: 2 }] },
+    };
+    const option = buildEChartsOption(config, palette);
+    const json = jsonOf(option);
+    const legend = json.legend;
+    const legendTop = Number.parseFloat(String(isJsonObject(legend) ? legend.top : 0));
+    const pie = seriesOf(option)[0];
+    const center = pie?.center;
+    if (!Array.isArray(center)) throw new Error("expected a center array");
+    const centerY = Number.parseFloat(String(center[1])) / 100 * 120;
+    const radius = Number.parseFloat(String(pie?.radius)) / 100 * 60;
+    expect(legendTop).toBeGreaterThanOrEqual(40);
+    expect(centerY - radius).toBeGreaterThanOrEqual(legendTop + 14);
+  });
+
+  test("a grouped uncertainty band follows its own series and breaks on a missing category", () => {
+    const config: SingleChartConfig = {
+      type: "line",
+      x: "month",
+      y: "p50",
+      series: "region",
+      uncertainty: { lower: "lo", upper: "hi" },
+      data: {
+        columns: ["month", "region", "p50", "lo", "hi"],
+        rows: [["Jan", "eu", 2, 1, 3], ["Jan", "us", 5, 4, 6], ["Feb", "eu", 3, 2, 4]],
+      },
+    };
+    const bands = seriesOf(buildEChartsOption(config, palette)).filter((entry) => entry.type === "custom");
+    expect(bands.length).toBe(2);
+    const eu = dataOf(bands[0] ?? {});
+    expect(eu.length).toBe(2);
+    expect(valueOf(eu[0])).toEqual([0, 1, 3, 2, 4]);
+    expect(valueOf(eu[1])).toEqual([1, 2, 4, null, null]);
+    const us = dataOf(bands[1] ?? {});
+    expect(valueOf(us[0])).toEqual([0, 4, 6, null, null]);
+    expect(valueOf(us[1])).toEqual([1, null, null, null, null]);
+  });
+
+  test("a sankey node tooltip does not borrow fields from an unrelated link", () => {
+    const config: SingleChartConfig = {
+      ...chartFor("sankey"),
+      tooltipFields: ["region"],
+      data: { rows: [{ from: "a", to: "b", n: 2, region: "eu" }, { from: "c", to: "d", n: 3, region: "us" }] },
+    };
+    const rows = expandChartRows(config.data);
+    const text = tooltipTextFor(config, rows, { name: "b", dataType: "node", dataIndex: 1, data: { name: "b" } });
+    expect(text).toContain("b");
+    expect(text).not.toContain("region");
   });
 
   test("sorted pie and ranking tooltips use the raw row", () => {

@@ -257,12 +257,10 @@ export function tooltipTextFor(
     case "sankey": {
       const data = isJsonObject(param.data) ? param.data : undefined;
       const nodeName = wireLabel(data?.name) || (param.name ?? "");
-      const fields = extraFieldLines(config, rows, param);
       if (param.dataType === "node") {
         return [
           `<b>${escapeHtml(nodeName)}</b>`,
           `total: ${formatValue(sankeyNodeTotal(config, rows, nodeName), config.valueFormat)}`,
-          ...fields,
         ].join("<br/>");
       }
       if (data === undefined) return escapeHtml(param.name ?? "");
@@ -271,7 +269,7 @@ export function tooltipTextFor(
         `${escapeHtml(config.source ?? "source")}: ${escapeHtml(wireLabel(data.source))}`,
         `${escapeHtml(config.target ?? "target")}: ${escapeHtml(wireLabel(data.target))}`,
         `${escapeHtml(config.value ?? "value")}: ${formatValue(isNumberValue(data.value) ? data.value : null, config.valueFormat)}`,
-        ...fields,
+        ...extraFieldLines(config, rows, param),
       ].join("<br/>");
     }
     default: {
@@ -292,9 +290,10 @@ export function tooltipTextForParams(
   if (hits.length <= 1) return tooltipTextFor(config, rows, first);
   return [
     `<b>${escapeHtml(first.name ?? "")}</b>`,
-    ...hits.map((param) => (
-      `${escapeHtml(param.seriesName ?? param.name ?? "")}: ${formatValue(numericValueOf(param), config.valueFormat)}`
-    )),
+    ...hits.flatMap((param) => [
+      `${escapeHtml(param.seriesName ?? param.name ?? "")}: ${formatValue(numericValueOf(param), config.valueFormat)}`,
+      ...extraFieldLines(config, rows, param),
+    ]),
   ].join("<br/>");
 }
 
@@ -376,6 +375,9 @@ const categoryWidth = (api: CustomSeriesRenderItemAPI): number => {
 };
 
 const TITLE_HEIGHT = 24;
+const SUBTITLE_HEIGHT = 16;
+const LEGEND_HEIGHT = 18;
+const DEFAULT_CHART_HEIGHT = 280;
 
 const gridOf = (hasTitle: boolean, top: number, edges: { left?: number; right?: number; bottom?: number } = {}) => ({
   left: 8,
@@ -387,33 +389,51 @@ const gridOf = (hasTitle: boolean, top: number, edges: { left?: number; right?: 
   outerBoundsContain: "axisLabel",
 });
 
-const uncertaintyBand = (
-  uncertainty: NonNullable<SingleChartConfig["uncertainty"]>,
+const uncertaintyBands = (
+  config: SingleChartConfig,
   rows: readonly ChartRow[],
-  color: string,
+  categories: readonly string[],
+  xName: string,
+  groupName: string | undefined,
+  colors: readonly string[],
 ) => {
+  const uncertainty = config.uncertainty;
+  if (uncertainty === undefined) return [];
   const lowerOf = (row: ChartRow | undefined): number | null => row === undefined ? null : numberOrNull(row[uncertainty.lower]);
   const upperOf = (row: ChartRow | undefined): number | null => row === undefined ? null : numberOrNull(row[uncertainty.upper]);
-  return {
-    type: "custom",
-    name: `${uncertainty.lower}–${uncertainty.upper}`,
-    coordinateSystem: "cartesian2d",
-    silent: true,
-    tooltip: { show: false },
-    encode: { x: 0, y: [1, 2] },
-    data: rows.map((row, index) => ({
-      value: [index, lowerOf(row), upperOf(row), lowerOf(rows[index + 1]), upperOf(rows[index + 1])],
-    })),
-    renderItem: (params: CustomSeriesRenderItemParams, api: CustomSeriesRenderItemAPI) => {
-      const lower = numericDimension(api, 1);
-      const upper = numericDimension(api, 2);
-      const nextLower = numericDimension(api, 3);
-      const nextUpper = numericDimension(api, 4);
-      if ([lower, upper, nextLower, nextUpper].some((bound) => Number.isNaN(bound))) return null;
-      const at = (offset: number, value: number): number[] => api.coord([params.dataIndex + offset, value]);
-      return zrenderElement("polygon", { points: [at(0, upper), at(1, nextUpper), at(1, nextLower), at(0, lower)] }, { fill: color, opacity: 0.14 });
-    },
-  };
+  const groups: (string | undefined)[] = groupName === undefined
+    ? [undefined]
+    : uniqueLabels(rows.map((row) => labelOf(row[groupName])));
+  return groups.map((group, groupIndex) => {
+    const byCategory = new Map<string, ChartRow>();
+    for (const row of rows) {
+      if (group !== undefined && labelOf(row[groupName ?? ""]) !== group) continue;
+      byCategory.set(labelOf(row[xName]), row);
+    }
+    return {
+      type: "custom",
+      name: group === undefined ? `${uncertainty.lower}–${uncertainty.upper}` : `${group} · ${uncertainty.lower}–${uncertainty.upper}`,
+      coordinateSystem: "cartesian2d",
+      silent: true,
+      tooltip: { show: false },
+      encode: { x: 0, y: [1, 2] },
+      data: categories.map((category, index) => {
+        const row = byCategory.get(category);
+        const next = byCategory.get(categories[index + 1] ?? "");
+        if (row === undefined || next === undefined) return { value: [index, lowerOf(row), upperOf(row), null, null] };
+        return { value: [index, lowerOf(row), upperOf(row), lowerOf(next), upperOf(next)] };
+      }),
+      renderItem: (params: CustomSeriesRenderItemParams, api: CustomSeriesRenderItemAPI) => {
+        const lower = numericDimension(api, 1);
+        const upper = numericDimension(api, 2);
+        const nextLower = numericDimension(api, 3);
+        const nextUpper = numericDimension(api, 4);
+        if ([lower, upper, nextLower, nextUpper].some((bound) => Number.isNaN(bound))) return null;
+        const at = (offset: number, value: number): number[] => api.coord([params.dataIndex + offset, value]);
+        return zrenderElement("polygon", { points: [at(0, upper), at(1, nextUpper), at(1, nextLower), at(0, lower)] }, { fill: colorAt(colors, groupIndex), opacity: 0.14 });
+      },
+    };
+  });
 };
 
 const lineSeries = (
@@ -525,10 +545,9 @@ const cartesianOption = (
       return seriesAt(`${group} · ${column}`, data, colorAt(colors, groupIndex * yColumns.length + columnIndex));
     }));
 
-  const uncertainty = config.uncertainty;
-  const band = uncertainty === undefined || yColumns.length === 0
+  const band = yColumns.length === 0
     ? []
-    : [uncertaintyBand(uncertainty, rows, colorAt(colors, 0))];
+    : uncertaintyBands(config, rows, categories, xName, groupName, colors);
 
   const allSeries = [...band, ...series.map((entry) => ({ ...entry, stack: config.stacked === true ? "viz-series" : undefined }))];
   const marks = buildMarks(config, palette);
@@ -540,19 +559,30 @@ const cartesianOption = (
   };
 };
 
+const headingHeight = (config: SingleChartConfig): number => {
+  if (config.title === undefined) return 0;
+  return config.subtitle === undefined || config.subtitle === "" ? TITLE_HEIGHT : TITLE_HEIGHT + SUBTITLE_HEIGHT;
+};
+
 const pieSeries = (config: SingleChartConfig, rows: readonly ChartRow[], palette: ResolvedChartPalette) => {
   const labelName = config.label ?? "";
   const valueName = config.value ?? "";
   const items = rows.map((row, rawIndex) => ({ name: labelOf(row[labelName]), value: numberOrNull(row[valueName]) ?? 0, rawIndex }));
   const sort = config.sort ?? "none";
   const sorted = sort === "none" ? items : [...items].sort((left, right) => sort === "asc" ? left.value - right.value : right.value - left.value);
+  const header = headingHeight(config);
+  const legendTop = header;
+  const height = config.height ?? DEFAULT_CHART_HEIGHT;
+  const plotTop = legendTop + LEGEND_HEIGHT;
+  const available = Math.max(40, height - plotTop);
+  const radius = Math.max(20, Math.min(68, Math.round((available / height) * 68)));
   return {
-    legend: { top: config.title === undefined ? 0 : TITLE_HEIGHT, right: 0, type: "scroll", textStyle: { color: palette.mutedForeground, fontSize: 11 } },
+    legend: { top: legendTop, right: 0, type: "scroll", textStyle: { color: palette.mutedForeground, fontSize: 11 } },
     series: [{
       type: "pie",
       name: config.title ?? "share",
-      radius: config.donut === true ? ["42%", "68%"] : "68%",
-      center: ["50%", "54%"],
+      radius: config.donut === true ? [`${Math.round(radius * 0.62)}%`, `${radius}%`] : `${radius}%`,
+      center: ["50%", `${Math.round(((plotTop + available / 2) / height) * 100)}%`],
       data: sorted,
       itemStyle: { borderColor: palette.card, borderWidth: 1 },
       label: { color: palette.foreground, fontSize: 11 },
