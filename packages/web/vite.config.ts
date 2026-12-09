@@ -10,7 +10,7 @@ import { cacheReactBabel } from './vite-react-babel-cache';
 import { localeSlicesPlugins } from './vite-locale-slices';
 import { oneByteChunksPlugin } from './vite-one-byte-chunks';
 import { preloadAppGraph } from './vite-preload-app-graph';
-import { vizAssetContentType, vizAssetRequestOf } from './vite-viz-assets-path';
+import { serveVizAsset } from './vite-viz-assets-serve';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const packageJson = JSON.parse(readFileSync(path.resolve(__dirname, 'package.json'), 'utf-8'));
@@ -46,29 +46,12 @@ const vizAssetsDevPlugin = (): Plugin => ({
     };
 
     server.middlewares.use('/api/viz-assets', async (req, res) => {
-      const request = vizAssetRequestOf(req.url ?? '');
-      if (request === null) {
-        res.statusCode = 400;
-        res.end('Invalid viz asset path');
-        return;
-      }
-      try {
-        await ensureBuilt();
-        const bytes = readFileSync(path.join(outputDirectory, request.version, request.asset));
-        res.setHeader('Content-Type', vizAssetContentType(request.asset));
-        res.setHeader('Cache-Control', 'no-store');
-        res.setHeader('X-Content-Type-Options', 'nosniff');
-        res.end(bytes);
-      } catch (error) {
-        if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-          res.statusCode = 404;
-          res.end('Visualization asset not found');
-          return;
-        }
-        server.config.logger.error(`viz-assets build failed: ${error instanceof Error ? error.message : String(error)}`);
-        res.statusCode = 500;
-        res.end('Visualization assets are unavailable');
-      }
+      await serveVizAsset(req.url ?? '', res, {
+        outputDirectory,
+        ensureBuilt,
+        read: readFileSync,
+        logError: (message: string) => { server.config.logger.error(message); },
+      });
     });
   },
 });

@@ -5,6 +5,7 @@ import { escapeRegexLiterals, escapeRemainingWide } from './vite-one-byte-chunks
 import { dictionaryLocale, localeSliceId, sliceLocale } from './vite-locale-slices';
 import { chunkHasModule, preloadScript, staticImportClosure } from './vite-preload-app-graph';
 import { vizAssetContentType, vizAssetRequestOf } from './vite-viz-assets-path';
+import { serveVizAsset } from './vite-viz-assets-serve';
 import { standaloneAssets } from './vite.viz-assets.config';
 
 const evaluate = (expression: string) => new Function(`return ${expression}`)();
@@ -100,6 +101,41 @@ describe('vizAssetRequestOf', () => {
   test('a css asset is served as text/css and every other asset as javascript', () => {
     expect(vizAssetContentType('shell.css')).toBe('text/css; charset=utf-8');
     expect(vizAssetContentType('charts.js')).toBe('text/javascript; charset=utf-8');
+  });
+
+  test('a request is answered with its file, its type and a build on first use', async () => {
+    const headers = new Map<string, string>();
+    const bodies: (string | Buffer)[] = [];
+    let builds = 0;
+    const dependencies = {
+      outputDirectory: '/assets',
+      ensureBuilt: async () => { builds += 1; },
+      read: (file: string): Buffer => Buffer.from(`// ${file}`),
+      logError: () => undefined,
+    };
+    const response = {
+      statusCode: 200,
+      setHeader: (name: string, value: string): void => { headers.set(name, value); },
+      end: (body: string | Buffer): void => { bodies.push(body); },
+    };
+
+    await serveVizAsset('/1.1.0/charts.js?v=2', response, dependencies);
+    expect(builds).toBe(1);
+    expect(response.statusCode).toBe(200);
+    expect(headers.get('Content-Type')).toBe('text/javascript; charset=utf-8');
+    expect(headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(String(bodies[0])).toContain('charts.js');
+
+    await serveVizAsset('/1.1.0/shell.css', response, dependencies);
+    expect(headers.get('Content-Type')).toBe('text/css; charset=utf-8');
+
+    const missing = Object.assign(new Error('missing'), { code: 'ENOENT' });
+    dependencies.read = () => { throw missing; };
+    await serveVizAsset('/1.1.0/shell.css', response, dependencies);
+    expect(response.statusCode).toBe(404);
+
+    await serveVizAsset('/latest/charts.js', response, dependencies);
+    expect(response.statusCode).toBe(400);
   });
 
   test('a version that is not x.y.z, a file that is not a js or css asset, or a traversal is refused', () => {
