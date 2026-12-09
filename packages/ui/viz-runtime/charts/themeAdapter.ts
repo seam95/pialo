@@ -10,21 +10,50 @@ interface VizThemeTokens {
 
 const FALLBACK_SERIES = ["#2563eb", "#0d9488", "#d97706", "#9333ea", "#dc2626", "#65a30d"];
 
+const UNRESOLVED_COLOR = "#010203";
+
+interface ColorProbe {
+  resolve: (value: string) => string;
+}
+
+const hexChannel = (value: number): string => value.toString(16).padStart(2, "0");
+
+const createColorProbe = (doc: Document): ColorProbe => {
+  const canvas = doc.createElement("canvas");
+  canvas.width = 1;
+  canvas.height = 1;
+  const context = canvas.getContext("2d");
+  return {
+    resolve: (value: string): string => {
+      if (value === "" || context === null) return value;
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = UNRESOLVED_COLOR;
+      context.fillStyle = value;
+      if (context.fillStyle === UNRESOLVED_COLOR && value.toLowerCase() !== UNRESOLVED_COLOR) return value;
+      context.fillRect(0, 0, 1, 1);
+      const [red = 0, green = 0, blue = 0, alpha = 255] = context.getImageData(0, 0, 1, 1).data;
+      if (alpha === 255) return `#${hexChannel(red)}${hexChannel(green)}${hexChannel(blue)}`;
+      return `rgba(${red}, ${green}, ${blue}, ${Number((alpha / 255).toFixed(3))})`;
+    },
+  };
+};
+
 const readVariable = (style: CSSStyleDeclaration, name: string, fallback: string): string => {
   const value = style.getPropertyValue(name).trim();
   return value === "" ? fallback : value;
 };
 
-const readVizTheme = (element: Element): VizThemeTokens => {
+const readVizTheme = (element: Element, probe: ColorProbe): VizThemeTokens => {
   const style = getComputedStyle(element);
-  const series = FALLBACK_SERIES.map((fallback, index) => readVariable(style, `--viz-series-${index + 1}`, fallback));
+  const color = (name: string, fallback: string): string => probe.resolve(readVariable(style, name, fallback));
+  const series = FALLBACK_SERIES.map((fallback, index) => color(`--viz-series-${index + 1}`, fallback));
   const media = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   return {
     series,
-    foreground: readVariable(style, "--foreground", "#111827"),
-    mutedForeground: readVariable(style, "--muted-foreground", "#6b7280"),
-    border: readVariable(style, "--border", "#d1d5db"),
-    card: readVariable(style, "--card", "#ffffff"),
+    foreground: color("--foreground", "#111827"),
+    mutedForeground: color("--muted-foreground", "#6b7280"),
+    border: color("--border", "#d1d5db"),
+    card: color("--card", "#ffffff"),
     fontFamily: readVariable(style, "--font-sans", "system-ui"),
     reducedMotion: media?.matches === true,
   };
@@ -42,7 +71,8 @@ export interface ResolvedChartPalette {
 }
 
 export const resolveChartPalette = (element: Element): ResolvedChartPalette => {
-  const theme = readVizTheme(element);
+  const probe = createColorProbe(element.ownerDocument ?? document);
+  const theme = readVizTheme(element, probe);
   return {
     series: theme.series,
     foreground: theme.foreground,
@@ -55,7 +85,8 @@ export const resolveChartPalette = (element: Element): ResolvedChartPalette => {
       const match = /^var\((--[a-z0-9-]+)\)$/.exec(color);
       if (match === null) return color;
       const value = getComputedStyle(element).getPropertyValue(match[1] ?? "").trim();
-      return value === "" ? theme.series[0] ?? "#2563eb" : value;
+      if (value === "") return theme.series[0] ?? "#2563eb";
+      return probe.resolve(value);
     },
   };
 };
