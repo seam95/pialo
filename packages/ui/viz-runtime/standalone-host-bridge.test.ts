@@ -13,6 +13,18 @@ Object.assign(globalThis, {
 let announced = 0;
 win.addEventListener('pialo:set_globals', () => { announced += 1; });
 
+const appearanceListeners: Array<() => void> = [];
+const appearanceQuery = win.matchMedia('(prefers-color-scheme: dark)');
+const addAppearanceListener = appearanceQuery.addEventListener.bind(appearanceQuery);
+Object.defineProperty(appearanceQuery, 'addEventListener', {
+  value: (type: string, listener: () => void): void => {
+    if (type === 'change') appearanceListeners.push(listener);
+    addAppearanceListener(type, listener);
+  },
+  configurable: true,
+});
+Object.defineProperty(win, 'matchMedia', { value: () => appearanceQuery, configurable: true });
+
 await import('./standalone-host-bridge');
 
 type StandaloneJson = null | boolean | number | string | StandaloneJson[] | { [key: string]: StandaloneJson };
@@ -49,10 +61,11 @@ describe('the standalone host bridge', () => {
     expect(announced).toBeGreaterThan(0);
   });
 
-  test('the bridge follows later system appearance changes', async () => {
-    const { readFile } = await import('node:fs/promises');
-    const source = await readFile(new URL('./standalone-host-bridge.ts', import.meta.url), 'utf8');
-    expect(source).toContain("addEventListener('change'");
+  test('the bridge follows later system appearance changes', () => {
+    const before = announced;
+    for (const listener of appearanceListeners) listener();
+    expect(appearanceListeners.length).toBeGreaterThan(0);
+    expect(announced).toBeGreaterThan(before);
   });
 
   test('a state change announces globals on the window', async () => {
