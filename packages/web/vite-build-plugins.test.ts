@@ -4,7 +4,7 @@ import { transformWithEsbuild } from 'vite';
 import { escapeRegexLiterals, escapeRemainingWide } from './vite-one-byte-chunks';
 import { dictionaryLocale, localeSliceId, sliceLocale } from './vite-locale-slices';
 import { chunkHasModule, preloadScript, staticImportClosure } from './vite-preload-app-graph';
-import { vizAssetRequestOf } from './vite-viz-assets-path';
+import { vizAssetContentType, vizAssetRequestOf } from './vite-viz-assets-path';
 import { standaloneAssets } from './vite.viz-assets.config';
 
 const evaluate = (expression: string) => new Function(`return ${expression}`)();
@@ -95,6 +95,11 @@ describe('locale slices', () => {
 describe('vizAssetRequestOf', () => {
   test('the query string is dropped before the path is matched', () => {
     expect(vizAssetRequestOf('/1.0.0/charts.js?v=2&cache=1')).toEqual({ version: '1.0.0', asset: 'charts.js' });
+  });
+
+  test('a css asset is served as text/css and every other asset as javascript', () => {
+    expect(vizAssetContentType('shell.css')).toBe('text/css; charset=utf-8');
+    expect(vizAssetContentType('charts.js')).toBe('text/javascript; charset=utf-8');
   });
 
   test('a version that is not x.y.z, a file that is not a js or css asset, or a traversal is refused', () => {

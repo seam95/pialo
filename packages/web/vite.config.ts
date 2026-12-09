@@ -10,7 +10,7 @@ import { cacheReactBabel } from './vite-react-babel-cache';
 import { localeSlicesPlugins } from './vite-locale-slices';
 import { oneByteChunksPlugin } from './vite-one-byte-chunks';
 import { preloadAppGraph } from './vite-preload-app-graph';
-import { vizAssetRequestOf } from './vite-viz-assets-path';
+import { vizAssetContentType, vizAssetRequestOf } from './vite-viz-assets-path';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const packageJson = JSON.parse(readFileSync(path.resolve(__dirname, 'package.json'), 'utf-8'));
@@ -55,7 +55,7 @@ const vizAssetsDevPlugin = (): Plugin => ({
       try {
         await ensureBuilt();
         const bytes = readFileSync(path.join(outputDirectory, request.version, request.asset));
-        res.setHeader('Content-Type', asset.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8');
+        res.setHeader('Content-Type', vizAssetContentType(request.asset));
         res.setHeader('Cache-Control', 'no-store');
         res.setHeader('X-Content-Type-Options', 'nosniff');
         res.end(bytes);

@@ -22,3 +22,7 @@ export const vizAssetRequestOf = (url: string): VizAssetRequest | null => {
   }
   return { version, asset };
 };
+
+export const vizAssetContentType = (asset: string): string => (
+  asset.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8'
+);
