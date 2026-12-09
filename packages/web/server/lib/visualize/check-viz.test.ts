@@ -456,6 +456,18 @@ describe('check-viz --export', () => {
     expect(fs.readFileSync(out, 'utf8')).toContain('"@pialo/viz/charts"');
   });
 
+  test('a file url keeps working with an upper-case scheme', () => {
+    const image = path.join(root, 'upper.png');
+    fs.writeFileSync(image, PNG);
+    const source = write('upper.html', `<div><img src="FILE://${image}" alt="shot"></div>`);
+    const out = path.join(root, 'upper-out.html');
+    const result = runWithAssets('--export', source, out);
+
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    expect(fs.readFileSync(out, 'utf8')).toContain('src="data:image/png;base64,');
+  });
+
   test('a file url image is inlined into the export', () => {
     fs.writeFileSync(path.join(root, 'shot.png'), PNG);
     const source = write('image-export.html', `<div><img src="${pathToFileURL(path.join(root, 'shot.png')).href}"></div>`);

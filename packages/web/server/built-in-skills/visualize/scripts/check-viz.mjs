@@ -598,15 +598,18 @@ const assetsDirectoryOf = () => {
   candidates.push(path.resolve(SCRIPT_DIR, '..', '..', '..', '..', '..', 'dist', 'viz-assets'));
   candidates.push(path.resolve(SCRIPT_DIR, '..', '..', '..', 'web-dist', 'viz-assets'));
   for (const candidate of candidates) {
-    if (fs.existsSync(candidate)) return candidate;
+    const version = path.join(candidate, VIZ_ASSETS_VERSION);
+    if (fs.existsSync(path.join(version, 'charts.js')) && fs.existsSync(path.join(version, 'shell.css')) && fs.existsSync(path.join(version, 'standalone-host-bridge.js'))) {
+      return candidate;
+    }
   }
   return null;
 };
 
 const imageSourceOf = (reference) => {
-  if (!reference.startsWith('file://')) return reference;
+  if (!/^file:/i.test(reference)) return reference;
   try {
-    return fileURLToPath(reference);
+    return fileURLToPath(reference.replace(/^file:/i, 'file:'));
   } catch {
     return null;
   }
