@@ -320,8 +320,8 @@ export function VisualizationFrame({
     if (diffs.length === 0) return;
     const formatted = formatTweakDiffPrompt(title, tweakEntry?.activeVariant ?? null, diffs);
     const context: JsonValue = JSON.parse(JSON.stringify(formatted.context));
-    const displayText = t('chat.visualize.tweak.appliedSummary', { count: diffs.length, title });
-    return followUp.request({ prompt: formatted.prompt, title: formatted.title, context, displayText });
+    const displayText = t(diffs.length === 1 ? 'chat.visualize.tweak.appliedSummary.one' : 'chat.visualize.tweak.appliedSummary', { count: diffs.length, title });
+    return followUp.request({ prompt: formatted.prompt, title: t('chat.visualize.tweak.confirmTitle', { title }), context, displayText });
   }, [followUp.request, title, tweakEntry?.activeVariant, tweakEdits, tweakGroups]);
   const ready = visualization.phase === 'ready';
   const provided = React.useMemo(() => (
@@ -447,7 +447,7 @@ export function VisualizationFrame({
       </div>
       {ready && hiddenImages > 0 ? (
         <p className="mt-1 typography-micro text-muted-foreground">
-          {t('chat.visualize.hiddenImages', { count: hiddenImages })}
+          {t(hiddenImages === 1 ? 'chat.visualize.hiddenImages.one' : 'chat.visualize.hiddenImages', { count: hiddenImages })}
         </p>
       ) : null}
       {readOnly ? null : (

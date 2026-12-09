@@ -3,7 +3,6 @@ import type { TweakDiffEntry, TweakTargetSnapshot, TweakValue } from '@pialo/con
 import { normalizeColor } from './tweakColor';
 
 export interface TweakDiffPrompt {
-  title: string;
   prompt: string;
   context: TweakDiffEntry[];
 }
@@ -51,7 +50,6 @@ export const formatTweakDiffPrompt = (
     ...diffs.map((diff) => `- ${oneLine(diff.group)} / ${oneLine(diff.label)}: ${valueText(diff.from)} -> ${valueText(diff.to)} (${oneLine(diff.reference)})`),
   ];
   return {
-    title: `Update ${cleanTitle}`,
     prompt: lines.join('\n'),
     context: [...diffs],
   };
