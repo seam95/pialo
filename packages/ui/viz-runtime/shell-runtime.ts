@@ -181,7 +181,8 @@ const mountTabs = (win: Window & typeof globalThis, listeners: ShellListeners): 
     const tabs = [...list.querySelectorAll<HTMLElement>('[role="tab"]')];
     const index = tabs.findIndex((item) => item === tab);
     if (index < 0) return;
-    const rtl = (list.getAttribute('dir') ?? win.document.documentElement.getAttribute('dir') ?? 'ltr').toLowerCase() === 'rtl';
+    const explicitDirection = list.closest('[dir]')?.getAttribute('dir') ?? win.document.documentElement.getAttribute('dir');
+    const rtl = win.getComputedStyle(list).direction === 'rtl' || (explicitDirection ?? 'ltr').toLowerCase() === 'rtl';
     const forward = rtl ? 'ArrowLeft' : 'ArrowRight';
     const backward = rtl ? 'ArrowRight' : 'ArrowLeft';
     let next = index;

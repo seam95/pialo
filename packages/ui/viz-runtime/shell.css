@@ -385,7 +385,7 @@
   .tr-switch:checked::before { background-color: var(--primary-foreground); transform: translateX(16px); }
   .tr-switch:checked:dir(rtl)::before { transform: translateX(-16px); }
   .tr-switch:disabled { opacity: 0.5; cursor: default; }
-  .tr-switch:focus-visible { outline: none; border-color: var(--primary); }
+  .tr-switch:focus-visible { outline: 2px solid var(--primary, currentColor); outline-offset: 2px; }
 
   .tr-segmented {
     display: inline-flex;

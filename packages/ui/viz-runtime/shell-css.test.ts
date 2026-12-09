@@ -26,5 +26,7 @@ test('hovering a field does not repaint the select arrow', async () => {
 test('the switch keeps a visible focus ring', async () => {
   const css = await read('./shell.css');
   const body = /\.tr-switch:focus-visible\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
-  expect(body.replace(/outline:\s*none;?/g, '').trim()).not.toBe('');
+  expect(/outline:\s*2px solid/.test(body)).toBe(true);
+  expect(body).toContain('outline-offset');
+  expect(body).not.toContain('border-color');
 });

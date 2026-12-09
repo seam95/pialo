@@ -103,6 +103,15 @@ describe('shell tabs', () => {
     expect(doc.getElementById('panel-a')?.hasAttribute('hidden')).toBe(true);
   });
 
+  test('arrow keys follow a direction inherited from an ancestor', () => {
+    const win = new Window({ url: 'http://localhost/' });
+    const doc = mount(win, `<div style="direction:rtl">${tabMarkup()}</div>`);
+    const tabs = doc.querySelectorAll('[role="tab"]');
+
+    keydown(tabs.item(0), 'ArrowLeft');
+    expect(tabs.item(1).getAttribute('aria-selected')).toBe('true');
+  });
+
   test('arrow keys move between tabs and follow the reading direction', () => {
     const win = new Window({ url: 'http://localhost/' });
     const doc = mount(win, tabMarkup());
