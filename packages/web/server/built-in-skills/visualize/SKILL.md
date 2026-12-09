@@ -17,11 +17,13 @@ A visualization is one HTML fragment file plus one reference block in the reply.
 
 4. **Use the theme.** `var(--viz-series-1)` through `var(--viz-series-6)` for series colors, `currentColor` for text and borders. Fixed colors break dark mode.
 
-5. **Use the shell runtime** instead of writing your own: `[data-tooltip="text"]` for tooltips, `.nav[role="tablist"]` with `[role="tab"]` buttons for tabs, `.viz-carousel` with `[data-variant]` children for variants, `[data-lucide="name"]` for icons.
+5. **Use the shell runtime** instead of writing your own: `[data-tooltip="text"]` for tooltips, `.nav[role="tablist"]` with `[role="tab"]` buttons for tabs, `.viz-carousel` with `[data-variant]` children for variants, `[data-lucide="name"]` for icons. Only these twelve icons ship: `check`, `chevron-down`, `chevron-left`, `chevron-right`, `circle-alert`, `copy`, `external-link`, `info`, `minus`, `plus`, `search`, `x`. Any other name renders nothing.
 
 6. **Keep widget state in the frame.** Read `window.pialo.widgetState` for the state the host restored. Listen for `pialo:set_globals` only to learn that the host applied a new state (another window, a replay, a theme change), then re-read `window.pialo.widgetState`. Do not write state back from inside that listener, or the frame and the host keep echoing each other. When a filter, tab or selection changes, call `window.pialo.setWidgetState({ modelContent, privateContent })`: `modelContent` is the part the assistant should see on the next turn, `privateContent` stays in the frame. The promise resolves only after the host saved it; a rejection means the frame is read-only or the write failed. A frame holds at most 16 KiB.
 
    Call `window.pialo.sendFollowUpMessage({ prompt, title, context })` from a click or key handler when the user should ask the assistant about this view. `prompt` is limited to 4000 characters, `title` to 250 and `context` (JSON reference data) to 16 KiB. The host asks the user to confirm before sending; the promise resolves `false` when the frame is read-only or the user declined. Without a user gesture the call rejects with an error instead of resolving. Never call it without a user gesture.
+
+   In a downloaded standalone page (`window.pialo.standalone === true`) there is no host: `setWidgetState` keeps the state in memory and still resolves `true`, so a refresh loses it, and `sendFollowUpMessage` resolves `false` without asking anyone. Both calls keep their usual signature, so the same fragment works in the app and in the file.
 
 7. **Stay offline.** The frame blocks `fetch`, sockets and form posts. Keep data inline. Reference local images inside the session directory or the project directory by absolute path; the host inlines them and hides anything outside.
 
