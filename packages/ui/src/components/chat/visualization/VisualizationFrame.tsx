@@ -322,7 +322,7 @@ export function VisualizationFrame({
     const context: JsonValue = JSON.parse(JSON.stringify(formatted.context));
     const displayText = t(diffs.length === 1 ? 'chat.visualize.tweak.appliedSummary.one' : 'chat.visualize.tweak.appliedSummary', { count: diffs.length, title });
     return followUp.request({ prompt: formatted.prompt, title: t('chat.visualize.tweak.confirmTitle', { title }), context, displayText });
-  }, [followUp.request, title, tweakEntry?.activeVariant, tweakEdits, tweakGroups]);
+  }, [followUp, t, title, tweakEntry?.activeVariant, tweakEdits, tweakGroups]);
   const ready = visualization.phase === 'ready';
   const provided = React.useMemo(() => (
     ready && visualization.response && visualization.shell && visualization.srcDoc
