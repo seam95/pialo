@@ -90,3 +90,16 @@ test('a css system color keyword becomes a color ECharts can parse', () => {
     restore();
   }
 });
+
+test('a value the canvas cannot read falls back to the palette default', () => {
+  const restore = probePaint();
+  const element = document.createElement('div');
+  element.style.setProperty('--viz-series-1', 'not-a-color');
+  document.body.append(element);
+  try {
+    expect(resolveChartPalette(element).series[0]).toBe('#2563eb');
+  } finally {
+    element.remove();
+    restore();
+  }
+});

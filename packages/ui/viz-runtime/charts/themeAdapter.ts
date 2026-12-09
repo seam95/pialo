@@ -13,7 +13,7 @@ const FALLBACK_SERIES = ["#2563eb", "#0d9488", "#d97706", "#9333ea", "#dc2626", 
 const UNRESOLVED_COLOR = "#010203";
 
 interface ColorProbe {
-  resolve: (value: string) => string;
+  resolve: (value: string) => string | null;
 }
 
 const hexChannel = (value: number): string => value.toString(16).padStart(2, "0");
@@ -24,12 +24,13 @@ const createColorProbe = (doc: Document): ColorProbe => {
   canvas.height = 1;
   const context = canvas.getContext("2d");
   return {
-    resolve: (value: string): string => {
-      if (value === "" || context === null) return value;
+    resolve: (value: string): string | null => {
+      if (context === null) return value;
+      if (value === "") return null;
       context.clearRect(0, 0, 1, 1);
       context.fillStyle = UNRESOLVED_COLOR;
       context.fillStyle = value;
-      if (context.fillStyle === UNRESOLVED_COLOR && value.toLowerCase() !== UNRESOLVED_COLOR) return value;
+      if (context.fillStyle === UNRESOLVED_COLOR && value.toLowerCase() !== UNRESOLVED_COLOR) return null;
       context.fillRect(0, 0, 1, 1);
       const [red = 0, green = 0, blue = 0, alpha = 255] = context.getImageData(0, 0, 1, 1).data;
       if (alpha === 255) return `#${hexChannel(red)}${hexChannel(green)}${hexChannel(blue)}`;
@@ -45,7 +46,7 @@ const readVariable = (style: CSSStyleDeclaration, name: string, fallback: string
 
 const readVizTheme = (element: Element, probe: ColorProbe): VizThemeTokens => {
   const style = getComputedStyle(element);
-  const color = (name: string, fallback: string): string => probe.resolve(readVariable(style, name, fallback));
+  const color = (name: string, fallback: string): string => probe.resolve(readVariable(style, name, fallback)) ?? fallback;
   const series = FALLBACK_SERIES.map((fallback, index) => color(`--viz-series-${index + 1}`, fallback));
   const media = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   return {
@@ -86,7 +87,7 @@ export const resolveChartPalette = (element: Element): ResolvedChartPalette => {
       if (match === null) return color;
       const value = getComputedStyle(element).getPropertyValue(match[1] ?? "").trim();
       if (value === "") return theme.series[0] ?? "#2563eb";
-      return probe.resolve(value);
+      return probe.resolve(value) ?? theme.series[0] ?? "#2563eb";
     },
   };
 };
