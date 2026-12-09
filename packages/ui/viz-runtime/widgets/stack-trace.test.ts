@@ -154,9 +154,10 @@ describe("<viz-stack-trace>", () => {
     await nextTask();
     expect(element.getAttribute("data-viz-selected")).toBe("0");
 
-    element.frames = [frames[3] ?? frames[0]!];
+    element.frames = [frames[3] ?? frames[0]!, frames[1]!, frames[2]!];
     await nextTask();
     expect(element.getAttribute("data-viz-selected")).toBeNull();
+    expect(element.shadowRoot?.querySelector('[data-viz-vendor-group][aria-expanded="true"]')).toBeNull();
     expect(element.shadowRoot?.querySelector('[aria-pressed="true"]')).toBeNull();
     expect(element.shadowRoot?.querySelector('[aria-expanded="true"]')).toBeNull();
   });

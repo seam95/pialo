@@ -4,6 +4,7 @@ import { expandChartRows } from "@pialo/contracts";
 import type { ChartRow, SingleChartConfig, StandardChartType, ValueFormat, WireJson } from "@pialo/contracts";
 
 import { buildEChartsOption, formatValue, tooltipRowFor, tooltipRowText, tooltipTextFor, tooltipTextForParams } from "./specToOption";
+import type { ChartTooltipParam } from "./specToOption";
 import type { ResolvedChartPalette } from "./themeAdapter";
 
 const palette: ResolvedChartPalette = {
@@ -359,6 +360,14 @@ describe("buildEChartsOption", () => {
     });
     expect(texts).toEqual(["5", "-12", "+3"]);
 
+    const formatted = buildEChartsOption({ ...config, valueFormat: { style: "duration", unit: "ms" } }, palette);
+    const formattedSeries = rawSeriesOf(formatted);
+    const formattedTexts = [0, 1, 2].map((index) => {
+      const rendered = renderItemOf(formattedSeries[0], index, rangeItemsOf(formattedSeries[0])[index]?.value ?? []);
+      return textOf(rendered);
+    });
+    expect(formattedTexts).toEqual(["5 ms", "-12 ms", "+3 ms"]);
+
     const rows = expandChartRows(config.data);
     expect(tooltipTextFor(config, rows, { name: "drop", data: { rawIndex: 1 }, value: [1, -7, 5, -12, -7] })).toBe("<b>drop</b><br/>delta: -12<br/>running: -7");
     expect(tooltipTextFor(config, rows, { name: "start", data: { rawIndex: 0, total: true }, value: [0, 0, 5, 5, 5] })).toBe("<b>start</b><br/>delta: 5<br/>running: 5");
@@ -414,6 +423,26 @@ describe("buildEChartsOption", () => {
       data: { rows: [{ from: "a", to: "b", n: 2, region: "eu" }] },
     };
     expect(tooltipTextFor(sankey, expandChartRows(sankey.data), { data: { source: "a", target: "b", value: 2, rawIndex: 0 } })).toBe("<b>a → b</b><br/>from: a<br/>to: b<br/>n: 2<br/>region: eu");
+  });
+
+  test("the chart entry point formats every group hit, not just the first", () => {
+    const config: SingleChartConfig = {
+      type: "bar",
+      x: "week",
+      y: "count",
+      series: "region",
+      data: { columns: ["week", "region", "count"], rows: [["W1", "eu", 12], ["W1", "us", 7]] },
+    };
+    const option = buildEChartsOption(config, palette);
+    // SAFETY: buildEChartsOption always sets a formatter function on the tooltip.
+    const formatter = (option.tooltip as { formatter?: (params: ChartTooltipParam[]) => string }).formatter;
+    if (formatter === undefined) throw new Error("expected a tooltip formatter");
+    const text = formatter([
+      { seriesName: "eu", dataIndex: 0, name: "W1", value: 12, data: { value: 12, rawIndex: 0 } },
+      { seriesName: "us", dataIndex: 1, name: "W1", value: 7, data: { value: 7, rawIndex: 1 } },
+    ]);
+    expect(text).toContain("eu: 12");
+    expect(text).toContain("us: 7");
   });
 
   test("a grouped tooltip keeps the extra fields of every hit", () => {

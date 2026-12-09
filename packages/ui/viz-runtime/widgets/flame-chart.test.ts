@@ -409,6 +409,30 @@ describe("<viz-flame-chart>", () => {
     }
   });
 
+  test("the overview draws at the device pixel ratio too", async () => {
+    Object.defineProperty(win, "devicePixelRatio", { value: 2, configurable: true, writable: true });
+    const paint = recordPaint();
+    try {
+      const element = create();
+      document.body.append(element);
+      element.frames = frames;
+      element.samples = samples;
+      await nextTask();
+      const overview = element.shadowRoot?.querySelector<HTMLCanvasElement>("[data-viz-overview]");
+      if (!overview) throw new Error("missing overview");
+      Object.defineProperty(overview, "getBoundingClientRect", { value: () => sizeRect(600, 26) });
+      element.viewState = {};
+      await nextTask();
+
+      expect(overview.style.height).toBe("26px");
+      expect(overview.width).toBe(1200);
+      expect(overview.height).toBe(52);
+      expect(paint.calls.some((call) => call.canvas === "overview" && call.op === "setTransform" && call.args[0] === 2)).toBe(true);
+    } finally {
+      paint.restore();
+    }
+  });
+
   test("frame labels are clipped to their own block", async () => {
     const paint = recordPaint();
     try {
