@@ -275,6 +275,10 @@ test('the physical check requires every unpacked native asset beside the archive
         assert.match(error.message, /is missing from app\.asar\.unpacked/);
         assert.match(error.message, /is x64, expected arm64/);
         assert.match(error.message, /built-in-skills\/visualize\/SKILL\.md is missing/);
+        assert.match(error.message, /built-in-skills\/visualize\/scripts\/chart-validator\.generated\.mjs is missing/);
+        assert.match(error.message, /built-in-skills\/visualize\/charts\/box-plot\.md is missing/);
+        assert.match(error.message, /built-in-skills\/visualize\/widgets\/flamechart\.md is missing/);
+        assert.match(error.message, /web-dist\/viz-assets[^ ]* is missing/);
         for (const helper of helpers) assert.equal(error.message.includes(helper), true, helper);
         return true;
       },
