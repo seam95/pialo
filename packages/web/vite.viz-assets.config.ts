@@ -29,7 +29,7 @@ const staticAssets = (): Plugin => ({
   },
 });
 
-const standaloneAssets = (): Plugin => ({
+export const standaloneAssets = (): Plugin => ({
   name: 'pialo-viz-standalone-assets',
   generateBundle(_options, bundle) {
     for (const file of Object.values(bundle)) {
@@ -42,6 +42,9 @@ const standaloneAssets = (): Plugin => ({
       }
       if (RELATIVE_IMPORT.test(file.code)) {
         throw new Error(`viz-assets: ${file.fileName} keeps a relative import, which a data: importmap cannot resolve`);
+      }
+      if (file.fileName.endsWith('standalone-host-bridge.js') && file.exports.length > 0) {
+        throw new Error(`viz-assets: standalone-host-bridge.js exports ${file.exports.join(', ')}`);
       }
       if (file.fileName.endsWith('shell-runtime.js') && file.code.length > SHELL_RUNTIME_BUDGET_BYTES) {
         throw new Error(`viz-assets: shell-runtime.js is ${file.code.length} bytes, over the ${SHELL_RUNTIME_BUDGET_BYTES}-byte budget`);

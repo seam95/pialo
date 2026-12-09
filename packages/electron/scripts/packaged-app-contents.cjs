@@ -79,6 +79,51 @@ const BUILT_IN_SKILL_FILES = [
   'visualize/maps.md',
   'visualize/technical-illustrations.md',
   'visualize/scripts/check-viz.mjs',
+  'visualize/scripts/chart-validator.generated.mjs',
+  'visualize/charts/annotations.md',
+  'visualize/charts/area.md',
+  'visualize/charts/bar.md',
+  'visualize/charts/box-plot.md',
+  'visualize/charts/cartesian-inputs.md',
+  'visualize/charts/composition.md',
+  'visualize/charts/controls.md',
+  'visualize/charts/funnel.md',
+  'visualize/charts/heatmap.md',
+  'visualize/charts/histogram.md',
+  'visualize/charts/instructions.md',
+  'visualize/charts/line.md',
+  'visualize/charts/pie.md',
+  'visualize/charts/ranking.md',
+  'visualize/charts/sankey.md',
+  'visualize/charts/scatter.md',
+  'visualize/charts/sparkline.md',
+  'visualize/charts/waterfall.md',
+  'visualize/widgets/calendar.md',
+  'visualize/widgets/flamechart.md',
+  'visualize/widgets/stacktrace.md',
+  'visualize/widgets/waterfall.md',
+];
+
+const readVizAssetsVersion = () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', '..', 'contracts', 'src', 'visualization.ts'), 'utf8');
+  const match = /VIZ_ASSETS_VERSION = ['"]([^'"]+)['"]/.exec(source);
+  if (match === null) throw new Error('packaged-app-contents: VIZ_ASSETS_VERSION is missing from contracts');
+  return match[1];
+};
+
+const VIZ_ASSETS_VERSION = readVizAssetsVersion();
+
+const VIZ_ASSET_FILES = [
+  'charts.js',
+  'shell.css',
+  'shell-runtime.js',
+  'standalone-host-bridge.js',
+  'tailwind-browser.js',
+  'tweak.js',
+  'widgets-calendar.js',
+  'widgets-flame-chart.js',
+  'widgets-stack-trace.js',
+  'widgets-waterfall.js',
 ];
 
 const REQUIRED_UNPACKED_FILES = [
@@ -260,6 +305,17 @@ const verifyPackagedAppContents = (resourcesPath, target = { platform: process.p
     const file = path.join(resourcesPath, 'built-in-skills', relative);
     if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) {
       problems.push(`${file} is missing; run build:web-assets before packaging`);
+    }
+  }
+  const vizVersionDirectory = path.join(resourcesPath, 'web-dist', 'viz-assets', VIZ_ASSETS_VERSION);
+  if (!fs.statSync(vizVersionDirectory, { throwIfNoEntry: false })?.isDirectory()) {
+    problems.push(`${vizVersionDirectory} is missing; run build:web-assets before packaging`);
+  } else {
+    for (const name of VIZ_ASSET_FILES) {
+      const file = path.join(vizVersionDirectory, name);
+      if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) {
+        problems.push(`${file} is missing; run build:web-assets before packaging`);
+      }
     }
   }
   if (problems.length > 0) {

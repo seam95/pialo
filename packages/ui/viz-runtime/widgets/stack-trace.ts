@@ -79,9 +79,13 @@ const isStringValue = (value: Primitive): value is string => (
   Object.prototype.toString.call(value) === "[object String]"
 );
 
-const isNumberValue = (value: Primitive): value is number => (
-  Object.prototype.toString.call(value) === "[object Number]" && Number.isFinite(value)
-);
+const activeElementOf = (shadow: ShadowRoot | null): Element | null => {
+  try {
+    return shadow?.activeElement ?? null;
+  } catch {
+    return null;
+  }
+};
 
 const isRecord = (value: Primitive | StackError | StackFrame | StackCause | StackFrame["context"] | StackContextLine): boolean => (
   Object.prototype.toString.call(value) === "[object Object]"
@@ -221,6 +225,10 @@ export class StackTraceElement extends HTMLElement {
 
   set frames(value: StackFrame[] | null) {
     this.#frames = Array.isArray(value) ? [...value] : [];
+    this.#selected = null;
+    this.#expanded.clear();
+    this.#focusTarget = null;
+    this.removeAttribute("data-viz-selected");
     if (Array.isArray(value)) this.#inputErrors.delete("frames");
     else this.#inputErrors.set("frames", "frames: expected an array");
     this.#schedule();
@@ -322,20 +330,34 @@ export class StackTraceElement extends HTMLElement {
     copy.type = "button";
     copy.setAttribute("data-viz-copy", "");
     copy.textContent = "Copy stack";
+    const framesAtCopy = this.#frames;
     copy.addEventListener("click", () => {
-      const text = condensedStackTrace(error, this.#frames);
+      const text = condensedStackTrace(error, framesAtCopy);
       const finish = (ok: boolean): void => { copy.textContent = ok ? "Copied" : "Copy failed"; };
       const fallback = (): void => {
+        const previous = activeElementOf(shadow);
         const area = document.createElement("textarea");
         area.value = text;
         area.setAttribute("readonly", "");
         area.style.position = "fixed";
         area.style.opacity = "0";
         document.body.append(area);
-        area.select();
-        const ok = document.execCommand?.("copy") === true;
-        area.remove();
+        let ok = false;
+        try {
+          area.focus();
+          area.select();
+          ok = document.execCommand?.("copy") === true;
+        } catch {
+          ok = false;
+        } finally {
+          area.remove();
+        }
         finish(ok);
+        try {
+          if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+        } catch {
+          return;
+        }
       };
       const clipboard = navigator.clipboard;
       if (clipboard === undefined) { fallback(); return; }

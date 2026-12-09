@@ -19,7 +19,7 @@ Reference lines, bands and annotations add context to a cartesian chart. They ma
 
 ## Reference bands
 
-`referenceBands` shades a range. Each entry has `axis`, `from`, `to` and an optional `label`; `from` must not exceed `to`:
+`referenceBands` shades a numeric range. Each entry has `axis`, `from`, `to` and an optional `label`; `from` must not exceed `to`. Both ends are numbers, so a band can only sit on a numeric coordinate: unlike `annotations`, it cannot name a category.
 
 `"referenceBands":[{"axis":"y","from":100,"to":180,"label":"target"}]`
 

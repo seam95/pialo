@@ -1,4 +1,4 @@
-import { BarChart, BoxplotChart, FunnelChart, HeatmapChart, LineChart, PieChart, SankeyChart, ScatterChart } from "echarts/charts";
+import { BarChart, BoxplotChart, CustomChart, FunnelChart, HeatmapChart, LineChart, PieChart, SankeyChart, ScatterChart } from "echarts/charts";
 import {
   GridComponent,
   LegendComponent,
@@ -9,7 +9,7 @@ import {
   TooltipComponent,
   VisualMapComponent,
 } from "echarts/components";
-import { use } from "echarts/core";
+import { use as registerECharts } from "echarts/core";
 import { CanvasRenderer, SVGRenderer } from "echarts/renderers";
 
 let registered = false;
@@ -17,7 +17,7 @@ let registered = false;
 export const ensureECharts = (): void => {
   if (registered) return;
   registered = true;
-  use([
+  registerECharts([
     LineChart,
     BarChart,
     PieChart,
@@ -26,6 +26,7 @@ export const ensureECharts = (): void => {
     FunnelChart,
     BoxplotChart,
     SankeyChart,
+    CustomChart,
     GridComponent,
     TooltipComponent,
     LegendComponent,

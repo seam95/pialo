@@ -22,5 +22,6 @@ A waterfall shows how sequential steps add up to a running total. Use it for cos
 ## Edges
 
 - A delta may be negative; the bar is drawn below the running value and colored as a decrease.
+- A step may cross zero: its bar spans from the value before the step to the value after it. Bar labels show a delta with a `+` or `-` sign and a `total` row without one.
 - The final row may be a `total` to show the resulting number, or a delta that leaves the running value implicit.
 - `null` deltas are refused: a step with no contribution is omitted, not treated as zero.

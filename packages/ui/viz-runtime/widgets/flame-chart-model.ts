@@ -111,15 +111,15 @@ const validateSamples = (
   frames: ReadonlyMap<string, FlameFrame>,
   errors: string[],
 ): boolean => {
+  if (!Array.isArray(samples)) {
+    errors.push("samples: expected an array");
+    return false;
+  }
   if (samples.length > MAX_FLAME_SAMPLES) {
     errors.push(`samples: expected at most ${MAX_FLAME_SAMPLES} samples`);
     return false;
   }
   let entries = 0;
-  if (!Array.isArray(samples)) {
-    errors.push("samples: expected an array");
-    return false;
-  }
   for (const [index, sample] of samples.entries()) {
     if (!isRecord(sample)) {
       errors.push(`samples[${index}]: expected an object`);

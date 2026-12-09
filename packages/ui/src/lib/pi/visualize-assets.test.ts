@@ -6,13 +6,14 @@ import { configureRuntimeUrlResolver } from '@/lib/runtime-url';
 
 import { loadVisualizationModuleDataUrls, loadVisualizationShellAssets } from './visualize-assets';
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const FILES = new Map([
   ['shell.css', '.viz-shell{display:block}'],
   ['shell-runtime.js', 'globalThis.__shell = true;'],
   ['tailwind-browser.js', 'globalThis.__tailwind = true;'],
   ['standalone-host-bridge.js', 'globalThis.pialo = Object.freeze({ standalone: true });'],
   ['charts.js', 'export const chart = true;'],
+  ['widgets-stack-trace.js', 'export const stackTrace = true;'],
 ]);
 
 const hits = new Map<string, number>();
@@ -81,6 +82,19 @@ describe('visualization asset loader', () => {
     expect((urls['@pialo/viz/charts'] ?? '').startsWith('data:text/javascript;base64,')).toBe(true);
     const encoded = (urls['@pialo/viz/charts'] ?? '').split(',').at(1) ?? '';
     expect(globalThis.atob(encoded)).toBe(FILES.get('charts.js'));
+  });
+
+  test('a module outside the published list is refused before any request', async () => {
+    hits.clear();
+    await expect(loadVisualizationModuleDataUrls(VERSION, ['@pialo/viz/widgets/unknown'])).rejects.toThrow('Unsupported visualization module');
+    expect(hits.size).toBe(0);
+  });
+
+  test('a widget module loads under the asset name the contract publishes', async () => {
+    const urls = await loadVisualizationModuleDataUrls(VERSION, ['@pialo/viz/widgets/stack-trace']);
+    expect(Object.keys(urls)).toEqual(['@pialo/viz/widgets/stack-trace']);
+    const encoded = (urls['@pialo/viz/widgets/stack-trace'] ?? '').split(',').at(-1) ?? '';
+    expect(globalThis.atob(encoded)).toBe(FILES.get('widgets-stack-trace.js'));
   });
 
   test('unknown specifiers and missing assets fail loudly', async () => {

@@ -23,7 +23,15 @@
         "src/**/*.bench.{ts,tsx}",
         "src/**/*.{test,spec}.{js,cjs,mjs,jsx,ts,tsx}",
         "src/**/__tests__/**/*.{js,cjs,mjs,jsx,ts,tsx}",
-        "viz-runtime/**/*.ts"
+        "viz-runtime/charts/index.ts",
+        "viz-runtime/shell-runtime.ts",
+        "viz-runtime/standalone-host-bridge.ts",
+        "viz-runtime/tweak.ts",
+        "viz-runtime/widgets/calendar.ts",
+        "viz-runtime/widgets/flame-chart.ts",
+        "viz-runtime/widgets/stack-trace.ts",
+        "viz-runtime/widgets/waterfall.ts",
+        "viz-runtime/**/*.test.ts"
       ],
       "project": [
         "src/**/*.{ts,tsx}",

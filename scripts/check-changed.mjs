@@ -251,7 +251,7 @@ const checkRatchet = (base, files, renames, deleted) => {
       writeFileSync(target, content);
       baseFiles.push(target);
     }
-    const baseCounts = countFindings(runOxlint(baseFiles, baseDir), (file) => path.relative(baseDir, path.resolve(baseDir, file)));
+    const baseCounts = countFindings(runOxlint(baseFiles, REPO_ROOT), (file) => path.relative(baseDir, path.resolve(baseDir, file)));
     return findRatchetViolations(baseCounts, current);
   } finally {
     rmSync(baseDir, { recursive: true, force: true });

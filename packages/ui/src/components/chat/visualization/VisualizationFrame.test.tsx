@@ -94,7 +94,7 @@ const READY_RESPONSE = {
   sourcePath: '/tmp/chart.html',
   snapshotId: 'snapshot-1',
   offlineOnly: false,
-  vizAssetsVersion: '1.0.0',
+  vizAssetsVersion: '1.1.0',
 };
 
 type ResolveBody = { directory: string; entryId: string; refIndex: number; path: string };
@@ -692,6 +692,33 @@ describe('fullscreen, wide mode, source and export', () => {
     await flush();
     expect(revealPageAnchor(partId, anchor)).toBe(true);
     expect(heightOf(host)).toBe(inlineHeight);
+  });
+
+  test('the toolbar title follows its own direction once the page is ready', async () => {
+    await renderFrame();
+    const iframe = iframeOf(host);
+    if (!iframe) throw new Error('Missing iframe');
+    await acceptReady(iframe);
+
+    const titleSpan = [...host.querySelectorAll('span')].find((node) => node.textContent === 'Latency distribution');
+    expect(titleSpan?.getAttribute('dir')).toBe('auto');
+  });
+
+  test('the fullscreen title keeps the close button clear of a right-to-left title', async () => {
+    await renderFrame();
+    const iframe = iframeOf(host);
+    if (!iframe) throw new Error('Missing iframe');
+    await acceptReady(iframe);
+
+    const fullscreen = host.querySelector<HTMLButtonElement>('button[aria-label="Open full screen"]');
+    if (!fullscreen) throw new Error('Missing fullscreen button');
+    await act(async () => { fullscreen.click(); });
+    await flush();
+
+    const heading = document.querySelector('[data-slot="dialog-title"]');
+    if (heading === null) throw new Error('Missing dialog title');
+    expect(heading.getAttribute('dir')).toBeNull();
+    expect(heading.querySelector('span[dir="auto"]')?.textContent).toBe('Latency distribution');
   });
 
   test('the fullscreen mirror hands its port to the document it renders', async () => {

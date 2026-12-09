@@ -16,6 +16,7 @@ interface FlameRange {
 }
 
 const ROW_HEIGHT = 16;
+const OVERVIEW_HEIGHT = 26;
 const TABLE_ROWS = 100;
 const MIN_VIEW_MS = 0.01;
 const DEFAULT_HEIGHT = 360;
@@ -28,7 +29,7 @@ const HOST_STYLE = `
 [data-viz-query]{min-width:0;flex:1;height:26px;padding:0 8px;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--foreground);font:inherit}
 [data-viz-query]:focus-visible{outline:2px solid var(--primary);outline-offset:1px}
 [data-viz-range]{flex:none;color:var(--muted-foreground);font-variant-numeric:tabular-nums}
-[data-viz-overview]{display:block;width:100%;height:26px;flex:none;border-radius:4px;background:var(--muted)}
+[data-viz-overview]{display:block;width:100%;height:${OVERVIEW_HEIGHT}px;flex:none;border-radius:4px;background:var(--muted)}
 [data-viz-main]{position:relative;flex:1;min-height:80px;overflow:auto;border:1px solid var(--border);border-radius:6px;background:var(--card)}
 [data-viz-canvas]{display:block;width:100%}
 [data-viz-totals]{flex:none;max-height:120px;overflow:auto;border-top:1px solid var(--border)}
@@ -124,6 +125,7 @@ export class FlameChartElement extends HTMLElement {
   #model: FlameChartModel | null = null;
   #ready = false;
   #needsStructure = true;
+  #pendingView: FlameViewState | null = null;
   #scheduled = false;
   #error = "";
   #inputErrors = new Map<string, string>();
@@ -171,6 +173,7 @@ export class FlameChartElement extends HTMLElement {
 
   set viewState(value: FlameViewState) {
     this.#view = { ...value };
+    this.#pendingView = { ...value };
     this.#schedule();
   }
 
@@ -241,10 +244,11 @@ export class FlameChartElement extends HTMLElement {
   #applyState(dispatch: boolean): void {
     if (this.#model !== null) this.#syncView();
     if (!dispatch) return;
+    const range = this.#model === null ? null : this.#visibleRange(this.#model);
     this.dispatchEvent(new CustomEvent("viz-state-change", {
       detail: {
-        startMs: this.#view.startMs ?? 0,
-        endMs: this.#view.endMs ?? 0,
+        startMs: range?.startMs ?? 0,
+        endMs: range?.endMs ?? 0,
         query: this.#view.query ?? "",
         selectedFrameId: this.#view.selectedFrameId ?? null,
       },
@@ -270,6 +274,9 @@ export class FlameChartElement extends HTMLElement {
       }
       this.#model = result.model;
       this.#needsStructure = false;
+      if (this.#pendingView === null) {
+        this.#view = { ...this.#view, startMs: undefined, endMs: undefined };
+      }
     }
     const model = this.#model;
     if (model === null) return;
@@ -281,6 +288,7 @@ export class FlameChartElement extends HTMLElement {
       if (queryFocused) this.#queryInput?.focus();
     }
     this.#syncView();
+    this.#pendingView = null;
   }
 
   #showError(message: string): void {
@@ -334,7 +342,8 @@ export class FlameChartElement extends HTMLElement {
 
     const overview = document.createElement("canvas");
     overview.setAttribute("data-viz-overview", "");
-    overview.height = 26;
+    overview.height = OVERVIEW_HEIGHT;
+    overview.style.height = `${OVERVIEW_HEIGHT}px`;
 
     const main = document.createElement("div");
     main.setAttribute("data-viz-main", "");
@@ -403,7 +412,6 @@ export class FlameChartElement extends HTMLElement {
     const model = this.#model;
     if (model === null) return;
     const range = this.#visibleRange(model);
-    this.#view = { ...this.#view, startMs: range.startMs, endMs: range.endMs };
     this.setAttribute("data-viz-start", attributeNumber(range.startMs));
     this.setAttribute("data-viz-end", attributeNumber(range.endMs));
     this.setAttribute("data-viz-query", this.#view.query ?? "");
@@ -434,35 +442,51 @@ export class FlameChartElement extends HTMLElement {
   ): void {
     const context = canvas.getContext("2d");
     if (context === null) return;
-    const width = Math.max(1, Math.floor(canvas.getBoundingClientRect().width || canvas.width || 600));
-    if (canvas.width !== width) canvas.width = width;
+    const ratio = Math.max(1, window.devicePixelRatio || 1);
+    const bounds = canvas.getBoundingClientRect();
+    const width = Math.max(1, Math.floor(bounds.width || canvas.width / ratio || 600));
+    const height = Math.max(1, Math.floor(bounds.height || Number.parseFloat(canvas.style.height) || canvas.height / ratio));
+    const pixelWidth = Math.round(width * ratio);
+    const pixelHeight = Math.round(height * ratio);
+    if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+      canvas.width = pixelWidth;
+      canvas.height = pixelHeight;
+    }
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    context.clearRect(0, 0, width, height);
     const colors = this.#colors.length > 0 ? this.#colors : readSeriesColors(this);
-    const span = Math.max(MIN_VIEW_MS, range.endMs - range.startMs);
-    context.clearRect(0, 0, width, canvas.height);
+    const overview = query === null;
+    const origin = overview ? full.startMs : range.startMs;
+    const limit = overview ? full.endMs : range.endMs;
+    const span = Math.max(MIN_VIEW_MS, limit - origin);
+    const rowHeight = overview
+      ? height / Math.max(1, model.maxDepth)
+      : ROW_HEIGHT;
+    const gap = overview ? 0 : 1;
     const needle = (query ?? "").trim().toLowerCase();
-    let startIndex = 0;
     let low = 0;
     let high = model.blocks.length;
     while (low < high) {
       const middle = Math.floor((low + high) / 2);
-      if ((model.blocks[middle]?.startMs ?? 0) < range.startMs) low = middle + 1;
+      if ((model.blocks[middle]?.startMs ?? 0) < origin) low = middle + 1;
       else high = middle;
     }
-    startIndex = low;
-    while (startIndex > 0 && (model.blocks[startIndex - 1]?.endMs ?? 0) > range.startMs) startIndex -= 1;
+    let startIndex = low;
+    while (startIndex > 0 && (model.blocks[startIndex - 1]?.endMs ?? 0) > origin) startIndex -= 1;
     for (let index = startIndex; index < model.blocks.length; index += 1) {
       const block = model.blocks[index];
-      if (block === undefined || block.startMs >= range.endMs) break;
-      if (block.endMs <= range.startMs) continue;
-      const x = ((block.startMs - range.startMs) / span) * width;
+      if (block === undefined || block.startMs >= limit) break;
+      if (block.endMs <= origin) continue;
+      const x = ((block.startMs - origin) / span) * width;
       const blockWidth = Math.max(1, ((block.endMs - block.startMs) / span) * width);
-      const frame = model.frames.get(block.frameId);
-      const y = block.depth * ROW_HEIGHT;
+      const y = block.depth * rowHeight;
       const color = colors[block.depth % SERIES_COUNT] ?? colors[0] ?? "#2563eb";
       context.globalAlpha = 0.85;
       context.fillStyle = color;
-      context.fillRect(x, y, blockWidth, ROW_HEIGHT - 1);
+      context.fillRect(x, y, blockWidth, Math.max(overview ? 0.5 : 1, rowHeight - gap));
       context.globalAlpha = 1;
+      if (overview) continue;
+      const frame = model.frames.get(block.frameId);
       const matches = needle !== "" && (frame?.name.toLowerCase().includes(needle) === true || (frame?.file ?? "").toLowerCase().includes(needle));
       if (matches || block.frameId === this.#view.selectedFrameId) {
         context.strokeStyle = matches ? colors[2] ?? color : colors[4] ?? color;
@@ -470,12 +494,17 @@ export class FlameChartElement extends HTMLElement {
         context.strokeRect(x + 1, y + 1, Math.max(1, blockWidth - 2), ROW_HEIGHT - 3);
       }
       if (blockWidth > 48) {
+        context.save();
+        context.beginPath();
+        context.rect(x, y, blockWidth, ROW_HEIGHT);
+        context.clip();
         context.fillStyle = textColorFor(color);
         context.font = "10px system-ui";
         context.fillText(flameFrameLabel(frame, block.frameId), x + 4, y + 11);
+        context.restore();
       }
     }
-    if (query === null) {
+    if (overview) {
       const overviewSpan = Math.max(MIN_VIEW_MS, full.endMs - full.startMs);
       context.globalAlpha = 0.35;
       context.fillStyle = colors[0] ?? "#2563eb";
@@ -483,7 +512,7 @@ export class FlameChartElement extends HTMLElement {
         ((range.startMs - full.startMs) / overviewSpan) * width,
         0,
         Math.max(1, ((range.endMs - range.startMs) / overviewSpan) * width),
-        canvas.height,
+        height,
       );
       context.globalAlpha = 1;
     }

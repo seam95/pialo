@@ -109,7 +109,7 @@ const TweakControl = ({ control, value, disabled, onChange }: TweakControlProps)
         className="max-w-[9rem] rounded-md border border-edge bg-background px-2 py-1 typography-meta text-foreground"
       >
         {options.map((option) => (
-          <option key={option} value={option}>{option}</option>
+          <option key={option} value={option} dir="auto">{option}</option>
         ))}
       </select>
     </label>

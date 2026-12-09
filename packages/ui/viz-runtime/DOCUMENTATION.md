@@ -30,6 +30,9 @@
 - **`var()` 颜色在交给 ECharts 前解析。** zrender 的 SVG `fill` 与 Canvas `fillStyle` 都不解析 CSS 变量；`ResolvedChartPalette.resolveColor` 用宿主元素的计算样式把 `var(--token)` 变成具体颜色，主题变化时重新解析。
 - **散点数据项也带 `rawIndex`。** ECharts 的 `dataIndex` 在按 `series` 分组后是组内索引，两个散点又可能落在相同坐标上；每个散点数据项携带 `rawIndex`，tooltip 与其它分组图一样用它回查原始行，而不是按坐标猜行。
 - **`viz-error` 的 detail 固定为 `{ message, errors }`。** 图表与四个微件都用同一形状；`errors` 是逐条消息，`message` 是给宿主日志用的合并文本。成功渲染后错误签名重置，同一错误在修复后再次出现会重新派发。
+- **网格用 `outerBoundsMode: 'same'` 容纳轴标签。** `containLabel` 在 ECharts 6 已弃用，未安装 `LegacyGridContainLabel` 时每次绘制都报错并忽略标签防裁切；带网格的图表统一经 `gridOf` 生成网格。
+- **轴触发的 tooltip 列出该轴位置命中的全部分组。** 多个系列同时命中时输出类目标题和每个系列的名称与数值；只有一个命中时回退到整行文本，`tooltipFields` 仍随之显示。直方图的频数是样本个数，不套 `valueFormat`。
+- **跨零的区间由 custom 系列直接画。** 瀑布图的每一步是「变化前到变化后」的区间，不确定带是相邻两点之间的梯形，都由 `renderItem` 按坐标画矩形或多边形，不经堆叠：ECharts 把一个堆里的正负值分别累加，堆叠表达不了从负到正的区间。箱线图 tooltip 取 `param.value` 的后 5 位，因为 ECharts 6 在第 0 位放类目下标。
 - **`null` 是缺口。** 折线、面积与散点的 `null` 保持为空点，`connectNulls` 固定为 `false`；零值仍然是 `0`。
 - **单图与对比图的高度来源不同。** 单图使用配置的 `height`（校验层已限制在 120 到 800），对比图的子图填满外层网格；窄屏下网格回落为单列。
 - **火焰图只在相邻样本的整个调用栈相同时合并。** 仅相同栈帧相邻并不足以合并：栈里任何一层不同都意味着调用路径变了，块必须在那一层断开。`startMs` 是累计样本时长，空栈只计入 `idleMs`，不生成块。
@@ -38,9 +41,9 @@
 - **火焰图数据结构变化时重建 DOM。** `frames` 或 `samples` 重新赋值后，画布高度、totals 列表和搜索框一起重建，搜索词与焦点保留；只有主题、缩放或搜索变化时才复用现有 DOM 重绘。
 - **火焰图块内文字按对比度选色。** 深色字 `#111827` 与白字分别对块背景计算 WCAG 对比度，取较高者；非 hex 的系列色先交给浏览器规范化成可解析颜色。
 - **火焰图的视图状态只通过属性触发重绘。** `.viewState` 恢复 `startMs` / `endMs` / `query` / `selectedFrameId`，用户缩放、平移、搜索或选择帧后派发 `viz-state-change`；程序化赋值不回发事件，避免宿主与元素互相触发。
-- **请求瀑布按 `startMs` 排序并共用一条时间标尺。** DNS/TLS/TTFB/Download 从 span 起点依次偏移，阶段总和不得超过 span 时长；负时长、未知父级或同 id 重复都会让整个模型被拒绝。关键路径从结束最晚的根 span 开始，每层选结束最晚且起点不早于当前 span 的子节点。标尺作为 sticky 表头放在同一个滚动容器里，纵向滚动条出现时标尺与行一起变窄，网格列始终对齐。
-- **调用栈默认折叠连续的框架帧。** 连续 `vendor: true` 帧合成一个可展开分组并显示数量；单个框架帧保持可见。应用帧点击后展开该帧的 `context.lines` 并高亮 `context.errorLine`；`causes` 以“Caused by”链展示，精简堆栈排除框架帧。
-- **日历按周一起始的本地日期布局。** 日视图 1 天、周视图 7 天、月视图覆盖完整自然周（最多 42 天）；重叠的定时事件按贪心分列，同一列内不重叠；全天事件只进入顶部全天栏，不再出现在定时区。
+- **请求瀑布按 `startMs` 排序并共用一条时间标尺。** DNS/TLS/TTFB/Download 从 span 起点依次偏移，阶段总和不得超过 span 时长；负时长、未知父级或同 id 重复都会让整个模型被拒绝。关键路径从结束最晚的根 span 开始，每层选结束最晚且起点不早于当前 span 的子节点。标尺作为 sticky 表头放在同一个滚动容器里，纵向滚动条出现时标尺与行一起变窄，网格列始终对齐。 恢复 `.viewState` 只重新套用过滤与选中，不重建模型。
+- **调用栈默认折叠连续的框架帧。** 连续 `vendor: true` 帧合成一个可展开分组并显示数量；单个框架帧保持可见。应用帧点击后展开该帧的 `context.lines` 并高亮 `context.errorLine`；`causes` 以“Caused by”链展示，精简堆栈排除框架帧。 替换 `frames` 会清空展开分组与选中行，因为两者都是旧数组的下标。
+- **日历按周一起始的本地日期布局。** 日视图 1 天、周视图 7 天、月视图覆盖完整自然周（最多 42 天）；重叠的定时事件按贪心分列，同一列内不重叠；全天事件只进入顶部全天栏，不再出现在定时区。 全天事件结束在起始日当天（`end === start`）时仍算这一天，不因区间为空被丢掉。
 - **日历键盘导航只移动焦点日期。** 左右方向键移动 1 天，上下方向键移动 7 天，每次移动派发 `viz-state-change`，携带 `date`、`view` 与当前选中事件；视图切换与事件选择同样派发该事件。日期移动重建 DOM 后焦点回到日历元素本身，连续按键仍然生效。
 - **`Tweak` 的通信只走宿主桥。** 构造时读取 `window.pialo.tweak`；没有桥（独立导出、测试或未装宿主）时 `supported` 为 `false`，所有链式调用直接返回 `this`，不校验也不抛错。
 - **`Tweak` 的上限在沙箱侧先拦一次。** 单容器 12 个控件、单 select 12 个选项、单页 64 个容器、单次注册 16 KiB；超限抛 `RangeError`，初始值类型或范围不符抛 `TypeError`。`addControl` 先按加入后的完整载荷校验 16 KiB 再改目标，任何注册异常都会把新控件与 `target[prop]` 一起恢复。宿主随后用 `validateTweakRegistration` 再校验一遍。
@@ -78,6 +81,14 @@ ECharts 只在含有 `@pialo/viz/charts` 的片段里需要。把它编进主应
 
 ECharts 的 Canvas 渲染器不解析 CSS 变量，SVG 渲染器也不把 `var(--x)` 当成颜色值。图表必须在每次绘制前把变量解析成实际颜色，主题切换后重新解析；否则明暗主题切换会保留旧色或画出透明系列。
 
+### Why grids use `outerBoundsMode` instead of registering `LegacyGridContainLabel`
+
+ECharts 6 把 `grid.containLabel` 标为弃用，未安装 `LegacyGridContainLabel` 时每次绘制都在控制台报错并忽略标签防裁切，长的 Y 轴标签被截断。官方给 `containLabel` 的等价写法是 `outerBoundsMode: 'same'` 加 `outerBoundsContain: 'axisLabel'`，按真实标签布局，不再靠抽样估算；遗留安装项只是兼容桥，后续大版本可能移除，所以带网格的图表统一经 `gridOf` 走新写法。
+
+### Why ranges are drawn by a custom series instead of stacked bars
+
+瀑布图原来靠透明基座加正高度柱堆叠，不确定带靠两条线堆叠。ECharts 把一个堆里的正负值分别累加，累计值一旦为负，柱子就画到 0 以上，带也错位一个下界的高度。custom 系列的 `renderItem` 直接把「起点到终点」换算成矩形或梯形的像素坐标，跨零不需要拆分或平移，标签和 tooltip 还能拿到原始带符号值。代价是 `echartsRegistry.ts` 多注册一个 `CustomChart`，单测则用坐标桩执行 `renderItem` 来固定矩形与多边形的顶点。
+
 ### Why theme changes listen to both an event and a style mutation
 
 沙箱里负责换主题的是引导脚本：它重写 `#pialo-viz-theme` 的文本，并派发 `pialo:set_globals`。只监听事件会把主题更新绑定在某个宿主实现上；只观察样式则拿不到 `prefers-reduced-motion` 的变化。两条信号都汇入同一个重绘调度，先到的那条生效，重复的那条被合并。
@@ -106,6 +117,22 @@ Vite/Rollup 会把两个入口共同导入的模块抽成共享 chunk，而每�
 
 火焰图的块表示“这段采样时间里调用路径没有变化”。只比较当前帧会让父帧跨过子帧切换继续延伸，画出不存在的连续区间；按整个栈比较，块边界与样本边界一致，任何一层的切换都会断开。
 
+### Why the overview strip and the detail canvas share one time origin
+
+缩略条画的是整条调用轨迹，被缩放的主画布只画可见区间。两者若各自用「自己的」起点换算 x，缩略条上的高亮框就和主画布不同源：缩放后框跑到左边、宽度失真。缩略条因此固定用全量区间做分母，高亮框用可见区间的绝对时间换算，主画布则用可见区间做分母；行高也按 `maxDepth` 自适应，保证长轨迹在同一高度里显示完整层级。缩略条不画标签，因为几十像素的总高度里塞文字既读不出也盖住色块。
+
+### Why both canvases scale by the device pixel ratio
+
+画布的 `width`/`height` 属性是像素，`style` 是 CSS 尺寸。只设属性会把 CSS 尺寸放大成像素尺寸（高分屏上溢出），只设样式会让浏览器拉伸位图（Retina 上发虚）。两者都写：像素 = CSS × DPR，再用 `setTransform(dpr, 0, 0, dpr, 0, 0)` 让绘制继续按 CSS 坐标计算，缩放、命中判断和鼠标坐标都不用跟着改。
+
+### Why replacing the flame chart samples resets the viewport
+
+视口是两个毫秒数值，含义依赖当前数据集。换数据集后保留旧的 `endMs`，新轨迹若更短就只剩一条缝、若更长就被截断，用户看不到全貌。重建模型时清掉显式视口，让 `#visibleRange` 重新按整条轨迹算默认值；缩放与搜索这类只改视图的操作不碰视口。
+
+### Why phase durations allow a nanosecond of slack
+
+请求瀑布的阶段是用户按毫秒写的十进制小数，四个阶段相加的浮点和可能比总时长多出 1 ULP（例如 `0.01 + 0.2 + 0.68 + 0.11` 得 `1.0000000000000002`）。严格 `>` 会因为这种误差把一份合法输入判成「阶段超过总时长」。容差取 `1e-9` 毫秒：远小于任何真实测量精度，又足以吸收双精度舍入。
+
 ### Why overlapping calendar events share a fixed set of columns per day
 
 把重叠事件按开始时间贪心放进最早结束的列，保证同一列内的区间不重叠、同一重叠簇使用同一列宽；如果每个事件各自计算列宽，两个重叠事件的宽度会相加超过 100%，在窄屏上互相覆盖。全天事件单独放在顶部栏，因为它们的持续时间以天为单位，无法与小时刻度共用纵轴。
@@ -116,7 +143,7 @@ Vite/Rollup 会把两个入口共同导入的模块抽成共享 chunk，而每�
 
 ### Why the dev server builds the assets on demand
 
-开发时没有主 `vite build` 产出 `dist/viz-assets`，而模型片段的展示依赖真实产物（尤其是 `tailwind-browser.js` 与打包后的 `shell-runtime.js`）。`vite.config.ts` 的中间件在第一次请求 `/api/viz-assets/` 时按同一份 `vite.viz-assets.config.ts` 构建并缓存结果，改动壳源码后重启 dev server 即可，不需要记得单独跑一次构建。
+开发时没有主 `vite build` 产出 `dist/viz-assets`，而模型片段的展示依赖真实产物（尤其是 `tailwind-browser.js` 与打包后的 `shell-runtime.js`）。`vite.config.ts` 的中间件在第一次请求 `/api/viz-assets/` 时按同一份 `vite.viz-assets.config.ts` 构建并缓存结果，改动壳源码后重启 dev server 即可，不需要记得单独跑一次构建。请求路径由 `vite-viz-assets-path.ts` 解析：先去掉 query string，再要求版本是 `x.y.z`、文件名是单个 `.js` 或 `.css`；生产路由由框架剥离 query，dev 中间件自己拿到的 `req.url` 带着它。
 
 ### Why the bundle keeps `preserveEntrySignatures: 'strict'`
 

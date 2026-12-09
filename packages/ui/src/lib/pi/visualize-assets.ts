@@ -1,3 +1,4 @@
+import { SUPPORTED_VIZ_MODULES, VIZ_MODULE_ASSET, VIZ_MODULE_SPECIFIER, type SupportedVizModule } from '@pialo/contracts';
 import { runtimeFetch } from '@/lib/runtime-fetch';
 import { getRuntimeKey } from '@/lib/runtime-switch';
 
@@ -15,8 +16,16 @@ const SHELL_FILES: ReadonlyMap<keyof VisualizationShellAssets, string> = new Map
   ['bridge', 'standalone-host-bridge.js'],
 ]);
 
-const MODULE_SPECIFIER = /^@pialo\/viz\/[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/;
 const MODULE_PREFIX = '@pialo/viz/';
+const SUPPORTED_MODULE_NAMES: readonly string[] = SUPPORTED_VIZ_MODULES;
+
+const isSupportedVizModule = (name: string): name is SupportedVizModule => SUPPORTED_MODULE_NAMES.includes(name);
+
+export const vizModuleOf = (specifier: string): SupportedVizModule | null => {
+  if (!VIZ_MODULE_SPECIFIER.test(specifier)) return null;
+  const name = specifier.slice(MODULE_PREFIX.length);
+  return isSupportedVizModule(name) ? name : null;
+};
 
 const shellCache = new Map<string, Promise<VisualizationShellAssets>>();
 const moduleCache = new Map<string, Promise<string>>();
@@ -49,11 +58,9 @@ const bytesToBase64 = (bytes: Uint8Array): string => {
   return btoa(binary);
 };
 
-const dataUrlOf = (specifier: string, source: string): string => (
+const dataUrlOf = (source: string): string => (
   `data:text/javascript;base64,${bytesToBase64(new TextEncoder().encode(source))}`
 );
-
-const moduleFileName = (specifier: string): string => `${specifier.slice(MODULE_PREFIX.length).replace(/\//g, '-')}.js`;
 
 export async function loadVisualizationShellAssets(version: string, signal?: AbortSignal): Promise<VisualizationShellAssets> {
   const cacheKey = `${getRuntimeKey()}::${version}`;
@@ -80,15 +87,18 @@ export async function loadVisualizationModuleDataUrls(
 ): Promise<Record<string, string>> {
   const urls: Record<string, string> = {};
   if (specifiers.length === 0) return urls;
+  const modules = new Map<string, SupportedVizModule>();
   for (const specifier of specifiers) {
-    if (!MODULE_SPECIFIER.test(specifier)) throw new Error(`Unsupported visualization module: ${specifier}`);
+    const vizModule = vizModuleOf(specifier);
+    if (vizModule === null) throw new Error(`Unsupported visualization module: ${specifier}`);
+    modules.set(specifier, vizModule);
   }
   const runtimeKey = getRuntimeKey();
-  await Promise.all(specifiers.map(async (specifier) => {
+  await Promise.all([...modules].map(async ([specifier, vizModule]) => {
     const cacheKey = `${runtimeKey}::${version}::${specifier}`;
     let pending = moduleCache.get(cacheKey);
     if (!pending) {
-      pending = fetchText(assetPath(version, moduleFileName(specifier))).then((source) => dataUrlOf(specifier, source));
+      pending = fetchText(assetPath(version, `${VIZ_MODULE_ASSET[vizModule]}.js`)).then(dataUrlOf);
       moduleCache.set(cacheKey, pending);
       pending.catch(() => {
         if (moduleCache.get(cacheKey) === pending) moduleCache.delete(cacheKey);

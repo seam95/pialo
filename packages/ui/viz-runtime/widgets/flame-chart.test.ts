@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 
 import { buildFlameChartModel, type FlameFrame, type FlameSample } from "./flame-chart-model";
@@ -46,6 +46,10 @@ const create = (): InstanceType<typeof FlameChartElement> => {
   return element;
 };
 
+afterEach(() => {
+  document.body.replaceChildren();
+});
+
 afterAll(() => {
   win.happyDOM.close();
 });
@@ -54,6 +58,62 @@ const nextTask = async (): Promise<void> => {
   await Promise.resolve();
   await Promise.resolve();
   await Promise.resolve();
+};
+
+// SAFETY: the painter reads only the box of this rect, and happy-dom cannot construct a DOMRect.
+const sizeRect = (width: number, height: number): DOMRect => ({
+  top: 0, left: 0, width, height, right: width, bottom: height, x: 0, y: 0, toJSON: () => ({}),
+} as DOMRect);
+
+interface PaintCall {
+  canvas: string;
+  op: string;
+  args: number[];
+}
+
+interface PaintLog {
+  calls: PaintCall[];
+  restore: () => void;
+}
+
+const recordPaint = (): PaintLog => {
+  const calls: PaintCall[] = [];
+  const prototype = win.HTMLCanvasElement.prototype;
+  const original = Object.getOwnPropertyDescriptor(prototype, "getContext")?.value;
+  const stub = function (this: HTMLCanvasElement, kind: string): CanvasRenderingContext2D | null {
+    if (kind !== "2d") return null;
+    const canvas = this.hasAttribute("data-viz-overview") ? "overview" : this.hasAttribute("data-viz-canvas") ? "main" : "color";
+    const record = (op: string) => (...args: number[]): void => { calls.push({ canvas, op, args }); };
+    // SAFETY: the widget only uses these members of a 2D context; the stand-in records them instead of drawing.
+    const recorder = {
+      fillStyle: "#000000",
+      strokeStyle: "",
+      lineWidth: 1,
+      globalAlpha: 1,
+      font: "",
+      fillRect: record("fillRect"),
+      clearRect: record("clearRect"),
+      strokeRect: record("strokeRect"),
+      fillText: (text: string, x: number, y: number): void => { calls.push({ canvas, op: "fillText", args: [x, y] }); },
+      rect: record("rect"),
+      setTransform: record("setTransform"),
+      scale: record("scale"),
+      save: (): void => {},
+      restore: (): void => {},
+      beginPath: (): void => {},
+      clip: (): void => { calls.push({ canvas, op: "clip", args: [] }); },
+    };
+    // SAFETY: every member the widget touches is listed above, so the recorder satisfies what the painter reads.
+    return recorder as CanvasRenderingContext2D;
+  };
+  Object.defineProperty(prototype, "getContext", { value: stub, writable: true, configurable: true });
+  return {
+    calls,
+    restore: () => {
+      if (original === undefined) Reflect.deleteProperty(prototype, "getContext");
+      else Object.defineProperty(prototype, "getContext", { value: original, writable: true, configurable: true });
+    },
+  };
 };
 
 describe("buildFlameChartModel", () => {
@@ -252,5 +312,175 @@ describe("<viz-flame-chart>", () => {
     expect(element.ready).toBe(false);
     expect(events).toEqual(["viz-error"]);
     expect(element.shadowRoot?.querySelector("[role='alert']")?.textContent ?? "").toContain("missing");
+  });
+
+  test("a viewport set before the data in the same batch survives the first render", async () => {
+    const element = create();
+    document.body.append(element);
+    element.viewState = { startMs: 20, endMs: 25 };
+    element.frames = frames;
+    element.samples = samples;
+    await nextTask();
+
+    expect(element.getAttribute("data-viz-start")).toBe("20");
+    expect(element.getAttribute("data-viz-end")).toBe("25");
+  });
+
+  test("the overview keeps every depth inside its height", async () => {
+    const paint = recordPaint();
+    try {
+      const element = create();
+      document.body.append(element);
+      const deepFrames = Array.from({ length: 126 }, (_, index) => ({ id: `f${index}`, name: `f${index}` }));
+      element.frames = deepFrames;
+      element.samples = [{ stack: deepFrames.map((frame) => frame.id), durationMs: 10 }];
+      await nextTask();
+
+      const rects = paint.calls.filter((call) => call.canvas === "overview" && call.op === "fillRect").slice(0, 126);
+      expect(rects.length).toBe(126);
+      for (const rect of rects) {
+        const y = rect.args[1] ?? 0;
+        const height = rect.args[3] ?? 0;
+        expect(y).toBeLessThan(26);
+        expect(y + height).toBeLessThanOrEqual(26.5);
+      }
+    } finally {
+      paint.restore();
+    }
+  });
+
+  test("samples that are not an array are refused instead of throwing", () => {
+    // SAFETY: the model is called with a non-array on purpose; only the element setter guards against it.
+    const result = buildFlameChartModel(frames, null as never);
+    expect(result.ok).toBe(false);
+    if (result.ok) throw new Error("expected a refusal");
+    expect(result.error).toContain("samples: expected an array");
+  });
+
+  test("a new dataset shows its whole range", async () => {
+    const element = create();
+    document.body.append(element);
+    element.frames = frames;
+    element.samples = samples;
+    await nextTask();
+    expect(element.getAttribute("data-viz-end")).toBe("60");
+
+    element.viewState = { startMs: 0, endMs: 10 };
+    await nextTask();
+    element.samples = [{ stack: ["root"], durationMs: 600 }];
+    await nextTask();
+
+    expect(element.getAttribute("data-viz-start")).toBe("0");
+    expect(element.getAttribute("data-viz-end")).toBe("600");
+  });
+
+  test("a viewport restored in the same batch as the data survives the first render", async () => {
+    const element = create();
+    document.body.append(element);
+    element.frames = frames;
+    element.samples = samples;
+    element.viewState = { startMs: 20, endMs: 25 };
+    await nextTask();
+
+    expect(element.getAttribute("data-viz-start")).toBe("20");
+    expect(element.getAttribute("data-viz-end")).toBe("25");
+  });
+
+  test("the overview shows the whole trace and the viewport box in the same coordinates", async () => {
+    const paint = recordPaint();
+    try {
+      const element = create();
+      document.body.append(element);
+      element.frames = frames;
+      element.samples = samples;
+      await nextTask();
+      const overview = element.shadowRoot?.querySelector<HTMLCanvasElement>("[data-viz-overview]");
+      if (!overview) throw new Error("missing overview");
+      Object.defineProperty(overview, "getBoundingClientRect", { value: () => ({ ...sizeRect(600, 26), height: 26, bottom: 26, y: 0 }) });
+      element.viewState = { startMs: 20, endMs: 25 };
+      await nextTask();
+
+      const boxes = paint.calls.filter((call) => call.canvas === "overview" && call.op === "fillRect");
+      expect(boxes.some((box) => Math.abs((box.args[0] ?? 0) - 200) < 1 && Math.abs((box.args[2] ?? 0) - 50) < 1)).toBe(true);
+      expect(boxes.some((box) => Math.abs((box.args[1] ?? 0) - 13) < 0.5)).toBe(true);
+      expect(paint.calls.some((call) => call.canvas === "overview" && call.op === "fillText")).toBe(false);
+    } finally {
+      paint.restore();
+    }
+  });
+
+  test("the overview draws at the device pixel ratio too", async () => {
+    Object.defineProperty(win, "devicePixelRatio", { value: 2, configurable: true, writable: true });
+    const paint = recordPaint();
+    try {
+      const element = create();
+      document.body.append(element);
+      element.frames = frames;
+      element.samples = samples;
+      await nextTask();
+      const overview = element.shadowRoot?.querySelector<HTMLCanvasElement>("[data-viz-overview]");
+      if (!overview) throw new Error("missing overview");
+      Object.defineProperty(overview, "getBoundingClientRect", { value: () => sizeRect(600, 26) });
+      element.viewState = {};
+      await nextTask();
+
+      expect(overview.style.height).toBe("26px");
+      expect(overview.width).toBe(1200);
+      expect(overview.height).toBe(52);
+      expect(paint.calls.some((call) => call.canvas === "overview" && call.op === "setTransform" && call.args[0] === 2)).toBe(true);
+    } finally {
+      paint.restore();
+    }
+  });
+
+  test("frame labels are clipped to their own block", async () => {
+    const paint = recordPaint();
+    try {
+      const element = create();
+      document.body.append(element);
+      element.frames = frames;
+      element.samples = samples;
+      await nextTask();
+      const canvas = element.shadowRoot?.querySelector<HTMLCanvasElement>("[data-viz-canvas]");
+      if (!canvas) throw new Error("missing canvas");
+      Object.defineProperty(canvas, "getBoundingClientRect", { value: () => sizeRect(600, 80) });
+      element.viewState = {};
+      await nextTask();
+
+      const texts = paint.calls.filter((call) => call.canvas === "main" && call.op === "fillText");
+      expect(texts.length).toBeGreaterThan(0);
+      for (const text of texts) {
+        expect(paint.calls[paint.calls.indexOf(text) - 1]?.op).toBe("clip");
+      }
+      const clips = paint.calls.filter((call) => call.canvas === "main" && call.op === "rect");
+      expect(clips.some((clip) => clip.args[0] === 0 && clip.args[1] === 0 && clip.args[2] === 200 && clip.args[3] === 16)).toBe(true);
+    } finally {
+      paint.restore();
+    }
+  });
+
+  test("the canvases draw at the device pixel ratio and keep their CSS size", async () => {
+    Object.defineProperty(win, "devicePixelRatio", { value: 2, configurable: true, writable: true });
+    const paint = recordPaint();
+    try {
+      const element = create();
+      document.body.append(element);
+      element.frames = frames;
+      element.samples = samples;
+      await nextTask();
+      const canvas = element.shadowRoot?.querySelector<HTMLCanvasElement>("[data-viz-canvas]");
+      if (!canvas) throw new Error("missing canvas");
+      Object.defineProperty(canvas, "getBoundingClientRect", { value: () => sizeRect(600, 80) });
+      element.viewState = {};
+      await nextTask();
+
+      expect(canvas.style.height).toBe("80px");
+      expect(canvas.width).toBe(1200);
+      expect(canvas.height).toBe(160);
+      expect(paint.calls.some((call) => call.canvas === "main" && call.op === "setTransform" && call.args[0] === 2 && call.args[3] === 2)).toBe(true);
+    } finally {
+      paint.restore();
+      Object.defineProperty(win, "devicePixelRatio", { value: 1, configurable: true, writable: true });
+    }
   });
 });

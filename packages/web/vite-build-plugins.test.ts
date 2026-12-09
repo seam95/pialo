@@ -4,6 +4,9 @@ import { transformWithEsbuild } from 'vite';
 import { escapeRegexLiterals, escapeRemainingWide } from './vite-one-byte-chunks';
 import { dictionaryLocale, localeSliceId, sliceLocale } from './vite-locale-slices';
 import { chunkHasModule, preloadScript, staticImportClosure } from './vite-preload-app-graph';
+import { vizAssetContentType, vizAssetRequestOf } from './vite-viz-assets-path';
+import { serveVizAsset } from './vite-viz-assets-serve';
+import { standaloneAssets } from './vite.viz-assets.config';
 
 const evaluate = (expression: string) => new Function(`return ${expression}`)();
 const WIDE = /[Ā-\u{10FFFF}]/u;
@@ -90,6 +93,61 @@ describe('locale slices', () => {
   });
 });
 
+describe('vizAssetRequestOf', () => {
+  test('the query string is dropped before the path is matched', () => {
+    expect(vizAssetRequestOf('/1.1.0/charts.js?v=2&cache=1')).toEqual({ version: '1.1.0', asset: 'charts.js' });
+  });
+
+  test('a css asset is served as text/css and every other asset as javascript', () => {
+    expect(vizAssetContentType('shell.css')).toBe('text/css; charset=utf-8');
+    expect(vizAssetContentType('charts.js')).toBe('text/javascript; charset=utf-8');
+  });
+
+  test('a request is answered with its file, its type and a build on first use', async () => {
+    const headers = new Map<string, string>();
+    const bodies: (string | Buffer)[] = [];
+    let builds = 0;
+    const dependencies = {
+      outputDirectory: '/assets',
+      ensureBuilt: async () => { builds += 1; },
+      read: (file: string): Buffer => Buffer.from(`// ${file}`),
+      logError: () => undefined,
+    };
+    const response = {
+      statusCode: 200,
+      setHeader: (name: string, value: string): void => { headers.set(name, value); },
+      end: (body: string | Buffer): void => { bodies.push(body); },
+    };
+
+    await serveVizAsset('/1.1.0/charts.js?v=2', response, dependencies);
+    expect(builds).toBe(1);
+    expect(response.statusCode).toBe(200);
+    expect(headers.get('Content-Type')).toBe('text/javascript; charset=utf-8');
+    expect(headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(String(bodies[0])).toContain('charts.js');
+
+    await serveVizAsset('/1.1.0/shell.css', response, dependencies);
+    expect(headers.get('Content-Type')).toBe('text/css; charset=utf-8');
+
+    const missing = Object.assign(new Error('missing'), { code: 'ENOENT' });
+    dependencies.read = () => { throw missing; };
+    await serveVizAsset('/1.1.0/shell.css', response, dependencies);
+    expect(response.statusCode).toBe(404);
+
+    await serveVizAsset('/latest/charts.js', response, dependencies);
+    expect(response.statusCode).toBe(400);
+  });
+
+  test('a version that is not x.y.z, a file that is not a js or css asset, or a traversal is refused', () => {
+    expect(vizAssetRequestOf('/latest/charts.js')).toBeNull();
+    expect(vizAssetRequestOf('/1.1.0/charts.map')).toBeNull();
+    expect(vizAssetRequestOf('/1.1.0/../charts.js')).toBeNull();
+    expect(vizAssetRequestOf('/1.1.0/charts.js/extra')).toBeNull();
+    expect(vizAssetRequestOf('/1.1.0/%E0%A4%A')).toBeNull();
+    expect(vizAssetRequestOf('/1.1.0/%2e%2e/charts.js')).toBeNull();
+  });
+});
+
 describe('preloadAppGraph', () => {
   const chunk = (imports: string[], dynamicImports: string[] = []) => ({ type: 'chunk' as const, imports, dynamicImports });
 
@@ -120,5 +178,33 @@ describe('preloadAppGraph', () => {
     expect(chunkHasModule(modules, 'D:\\a\\pialo\\packages\\ui\\src\\main.tsx')).toBe(true);
     expect(chunkHasModule(modules, 'D:\\a\\pialo\\packages\\ui\\src\\other.tsx')).toBe(false);
     expect(chunkHasModule({ '/repo/packages/ui/src/main.tsx': {} }, '/repo/packages/ui/src/main.tsx')).toBe(true);
+  });
+});
+
+describe('viz asset chunks', () => {
+  interface TestChunk {
+    type: string;
+    fileName: string;
+    imports: string[];
+    dynamicImports: string[];
+    code: string;
+    exports: string[];
+  }
+
+  test('the standalone bridge chunk must not export anything', () => {
+    const bridge = (exportsList: string[]): TestChunk => ({
+      type: 'chunk',
+      fileName: '1.1.0/standalone-host-bridge.js',
+      imports: [],
+      dynamicImports: [],
+      code: 'globalThis.pialo = Object.freeze({});',
+      exports: exportsList,
+    });
+    const hook = standaloneAssets().generateBundle;
+    // SAFETY: the factory always returns generateBundle as a function hook.
+    const run = hook as (options: Record<string, never>, bundle: Record<string, TestChunk>) => void;
+
+    expect(() => run({}, { bridge: bridge(['pialo']) })).toThrow(/standalone-host-bridge/);
+    expect(() => run({}, { bridge: bridge([]) })).not.toThrow();
   });
 });

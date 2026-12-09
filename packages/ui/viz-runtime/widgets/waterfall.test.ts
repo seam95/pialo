@@ -100,6 +100,13 @@ describe("buildWaterfallModel", () => {
     expect(result.error).toContain("negative");
   });
 
+  test("phase durations that add up to the span within floating point are accepted", () => {
+    const result = buildWaterfallModel([
+      { id: "sum", name: "sum", type: "fetch", startMs: 0, durationMs: 1, phases: { dnsMs: 0.01, tlsMs: 0.2, ttfbMs: 0.68, downloadMs: 0.11 } },
+    ]);
+    expect(result.ok).toBe(true);
+  });
+
   test("an unknown parent and phases longer than the span are refused", () => {
     const orphan = buildWaterfallModel([{ id: "a", name: "a", type: "fetch", startMs: 0, durationMs: 5, parentId: "missing" }]);
     expect(orphan.ok).toBe(false);
@@ -141,6 +148,22 @@ describe("<viz-waterfall>", () => {
     expect(element.getAttribute("data-viz-filter")).toBe("img");
     expect(element.getAttribute("data-viz-selected")).toBe("img");
     expect(element.shadowRoot?.querySelectorAll("[data-span-id]:not([hidden])").length).toBe(1);
+  });
+
+  test("restoring the view state does not rebuild the model", async () => {
+    let reads = 0;
+    const element = create();
+    document.body.append(element);
+    element.spans = [{ id: "a", name: "a", type: "fetch", startMs: 0, get durationMs(): number { reads += 1; return 10; } }];
+    await nextTask();
+    expect(element.ready).toBe(true);
+    const afterRender = reads;
+    expect(afterRender).toBeGreaterThan(0);
+
+    element.viewState = { typeFilter: "fetch", selectedId: null };
+    await nextTask();
+    expect(element.getAttribute("data-viz-filter")).toBe("fetch");
+    expect(reads).toBe(afterRender);
   });
 
   test("the ruler shares the scrolling rows container", async () => {

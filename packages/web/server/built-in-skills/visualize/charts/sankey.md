@@ -23,4 +23,4 @@ A Sankey shows flow between nodes. Use it for request paths, budget allocation o
 
 - Nodes are the union of source and target values in first-seen order; do not declare them separately.
 - A flow of zero is kept as a link but draws no width; negative values are refused by the validator.
-- Cycles are allowed by the renderer but are hard to read; break a cycle by introducing a named return node.
+- The validator refuses a cycle and names the node it closes through, because a cyclic flow draws an unreadable knot. Break a cycle by introducing a named return node for the flow that comes back.

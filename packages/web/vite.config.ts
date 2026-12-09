@@ -10,10 +10,9 @@ import { cacheReactBabel } from './vite-react-babel-cache';
 import { localeSlicesPlugins } from './vite-locale-slices';
 import { oneByteChunksPlugin } from './vite-one-byte-chunks';
 import { preloadAppGraph } from './vite-preload-app-graph';
+import { serveVizAsset } from './vite-viz-assets-serve';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const VIZ_ASSETS_VERSION_DIRECTORY = /^\d+\.\d+\.\d+$/;
-const VIZ_ASSET_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]*\.(?:js|css)$/;
 const packageJson = JSON.parse(readFileSync(path.resolve(__dirname, 'package.json'), 'utf-8'));
 const pwaDevEnabled = process.env.PIALO_DISABLE_PWA_DEV !== '1';
 const reactScanToggle = (process.env.VITE_ENABLE_REACT_SCAN ?? '').toLowerCase();
@@ -47,36 +46,12 @@ const vizAssetsDevPlugin = (): Plugin => ({
     };
 
     server.middlewares.use('/api/viz-assets', async (req, res) => {
-      let match: RegExpExecArray | null = null;
-      try {
-        match = /^\/([^/]+)\/([^/]+)$/.exec(decodeURI(req.url ?? ''));
-      } catch {
-        match = null;
-      }
-      const version = match?.[1];
-      const asset = match?.[2];
-      if (version === undefined || asset === undefined || !VIZ_ASSETS_VERSION_DIRECTORY.test(version) || !VIZ_ASSET_FILE.test(asset)) {
-        res.statusCode = 400;
-        res.end('Invalid viz asset path');
-        return;
-      }
-      try {
-        await ensureBuilt();
-        const bytes = readFileSync(path.join(outputDirectory, version, asset));
-        res.setHeader('Content-Type', asset.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8');
-        res.setHeader('Cache-Control', 'no-store');
-        res.setHeader('X-Content-Type-Options', 'nosniff');
-        res.end(bytes);
-      } catch (error) {
-        if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-          res.statusCode = 404;
-          res.end('Visualization asset not found');
-          return;
-        }
-        server.config.logger.error(`viz-assets build failed: ${error instanceof Error ? error.message : String(error)}`);
-        res.statusCode = 500;
-        res.end('Visualization assets are unavailable');
-      }
+      await serveVizAsset(req.url ?? '', res, {
+        outputDirectory,
+        ensureBuilt,
+        read: readFileSync,
+        logError: (message: string) => { server.config.logger.error(message); },
+      });
     });
   },
 });

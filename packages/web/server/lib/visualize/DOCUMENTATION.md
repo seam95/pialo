@@ -43,15 +43,16 @@
 - **解析目录的权威来源是会话，不是请求体。** 存储用宿主给出的 `directoryOf(sessionId)` 解析会话目录，要求它与请求体的 `directory` 规范化后相同；会话已删除或没有项目目录时返回 `forbidden`，请求体无法把信任根换到别的目录。
 - **片段里的模板内容是惰性的，且不会被误判结束。** `<template>` 按嵌套深度跳过，未闭合的模板直接判为非法；内部的 `script`/`style`/`textarea` 按原始文本处理，`svg`/`math` 里的同名标签不按原始文本处理（它们是外来内容，浏览器不会把后面的标记当作文本），模板里的 `</template>` 字符串不会提前结束模板；`title` 不再当作原始文本，片段里单独的 `<title>` 没有合法用途；注释按 HTML5 规则在 `-->`、`--!>`、`<!-->`、`<!--->` 处闭合；`meta` 与 `base` 和文档级标签一样被拒绝。
 - **内联图片只取自会话工作目录或项目目录。** `inspectLocalImage` 对词法上位于项目外的绝对路径返回 `outsideWorkspace: true`，仍会通过签名与体积检查；`inlineImages` 只在该路径的 `realpath` 落在会话工作目录内时才继续读取，否则记进 `hiddenImages`（`outside-workspace`）并保留原始标记。
-- **注释里的脚本和图表不参与校验。** `check-viz.mjs` 与 UI 的 `exportModules.ts` 先按脚本边界切分，只剥脚本之外的 HTML 注释；脚本里的 `<!--` 是数据。注释中的 `import`、`data-viz-chart` 或备用 fragment 不会被收集、计数或触发资产加载。
-- **模块说明符由一个小型扫描器提取。** 它跳过字符串、模板字符串与注释，识别 `import`/`export ... from`、`import "x"`、无空白的 `import"x"` 以及任意脚本里的动态 `import()`；普通字符串示例不会让 UI 去拉一个不存在的模块。
-- **图表校验覆盖 `<viz-chart>` 内所有 JSON 脚本。** 不再依赖 `data-viz-chart` 拼写正确；元素会读取任意 `script[type="application/json"]`，校验器按同一规则校验，`--export` 也会先跑一遍图表校验，非法 payload 不会写出文件。
+- **图片引用先解成本地路径再检查。** `file://` URL 过 `fileURLToPath`，带空格或中文的路径按解码后的路径检查；不是本地文件的 URL、不存在的路径、符号链接、目录（包括名字以 `.png` 结尾的目录）都在写文件前失败。`--export` 内联时走同一个转换。
+- **注释里的脚本和图表不参与校验。** `check-viz.mjs` 与 UI 的 `exportModules.ts` 用同一套规则剥掉脚本之外的 HTML 注释，与 `fragment-validator.ts` 一致：开标签大小写不敏感且 `script` 后面必须是词边界，`script`/`style`/`textarea` 整块保留，注释在 `<!-->`、`<!--->`、`-->`、`--!>` 处闭合。脚本里的 `<!--` 是数据；`<scripting>` 不会被当成脚本的开头。文档标签检测先移除惰性元素再剥注释，未闭合在脚本里的 `<!--` 吞不掉后面的 `<html>`。注释中的 `import`、`data-viz-chart` 或备用 fragment 不会被收集、计数或触发资产加载。
+- **模块说明符由一个小型词法扫描器提取。** 它跳过字符串、模板字符串、注释与正则字面量；`export` 声明在行尾或分号结束，只有花括号深度为 0 的 `from` 后面才是说明符；识别 `import`/`export ... from`、`import "x"`、无空白的 `import"x"`、任意脚本里的动态 `import()` 以及 `export const load = () => import("x")`。UI 一侧只放行契约 `VIZ_MODULE_SPECIFIER` 列出的模块。`check-viz.mjs` 不能导入契约，收集所有 `@pialo/viz/<name>` 形状的说明符，再把白名单之外的报成错误；两份实现同步修改，`check-viz.test.ts` 与 `exportModules.test.ts` 用相同的片段各自约束。
+- **图表校验覆盖 `<viz-chart>` 内所有 JSON 脚本。** 不再依赖 `data-viz-chart` 拼写正确；元素会读取任意 `script[type="application/json"]`，校验器按同一规则校验，`--export` 也会先跑一遍图表校验，非法 payload 不会写出文件。元素名大小写不敏感，且必须恰好是 `viz-chart`：`<VIZ-CHART>` 内的脚本照样校验，`<viz-chartography>` 里的不会被当成图表。
 - **图表校验只有一份来源。** `check-viz.mjs --check` 用 `@pialo/contracts` 的 `validateChartConfig` 校验 `data-viz-chart` 负载和 `--chart-state` 外部配置；打包态读取脚本旁边的 `chart-validator.generated.mjs`，dev 态回落 `packages/contracts/dist/vizCharts.js`，两者都不在源码树留下生成文件。
-- **校验脚本只接受已知可视化模块。** `@pialo/viz/*` 导入必须在白名单内（charts、四个 widgets 与 `tweak`），未知模块、`data-viz-chart` 缺少 `type="application/json"`、非法 JSON 都在写文件前失败。
+- **校验脚本只接受已知可视化模块。** `@pialo/viz/*` 导入必须在白名单内（charts、四个 widgets 与 `tweak`），未知模块、`data-viz-chart` 缺少 `type="application/json"`、非法 JSON 都在写文件前失败。`Tweak` 不挂在全局，脚本里写了 `new Tweak` 却没有 `import '@pialo/viz/tweak'` 时同样报错，字符串和注释里的这几个词不算。
 - **生成校验器写入前断言没有残留模块语法。** `build-viz-validator.mjs` 在合并后检查 `import`/`export ... from`、动态 `import()` 和 `require()`；命中直接让构建失败，`build-server.test.mjs` 再导入产物调一次 `validateChartConfig({})`。
 - **导出时内联的脚本与样式会被转义。** 壳运行时、Tailwind、桥脚本中的 `</script>`，以及壳 CSS 中的 `</style>`，在拼接前转义，避免资产内容提前闭合宿主标签。
 - **导出 CSP 与 UI 的离线策略保持一致。** `script-src`/`style-src`/`img-src`/`font-src`/`media-src` 允许 `blob: data:`，`worker-src blob:`，`connect-src blob: data:`，没有外部域名。
-- **`--export` 只内联真正导入的模块。** 导出文档的 `importmap` 把每个实际出现的 `@pialo/viz/*` 映射为 `data:` URL；未导入的模块不进入文件。资产目录依次读取 `PIALO_VIZ_ASSETS_DIR`、`PIALO_DIST_DIR/viz-assets`、`dist/viz-assets` 与 `Resources/web-dist/viz-assets`；目录或壳资产缺失时直接失败，不产出半离线文件。
+- **`--export` 只内联真正导入的模块。** 导出文档的 `importmap` 把每个实际出现的 `@pialo/viz/*` 映射为 `data:` URL；未导入的模块不进入文件。资产目录依次读取 `PIALO_VIZ_ASSETS_DIR`、`PIALO_DIST_DIR/viz-assets`、dev 布局（脚本上方 4 层）的 `dist/viz-assets`、npm 包布局（脚本在 `build/server/built-in-skills/` 下，上方 5 层）的 `dist/viz-assets` 与 `Resources/web-dist/viz-assets`；目录或壳资产缺失时直接失败，不产出半离线文件。
 - **导出 CSP 允许 `data:` 脚本。** 内联模块通过 `data:` URL 加载，`script-src` 必须同时允许 `'unsafe-inline'` 与 `data:`；其余指令保持离线锁（`connect-src blob: data:`、无外部域名）。
 - **校验脚本只能依赖 `node:*` 与自身。** `check-viz.mjs` 在打包态从 `Resources/built-in-skills/visualize/scripts/` 运行，旁边没有 `node_modules`；任何裸导入都会在用户的机器上变成 `ERR_MODULE_NOT_FOUND`，而 dev、测试与类型检查都不会发现。新增依赖前先把它内联，或改用 `node:` 内置模块。
 - **状态文件只由状态存储删除。** `states/<sessionId>.json` 的删除只发生在 `stateStore.removeSession`，`store.removeSession` 只删 `sessions/<id>` 与 `snapshots/<id>`；宿主删除会话时两个都调用，`store` 不再绕过状态存储的队列直删文件。写入走每会话串行队列，`revision` 在文件内单调递增（所有条目共用一个计数器），原子替换整份文件。每个条目另有 `modelRevision`，只在 `modelContent` 的 JSON 真正变化时前进。读取时 `ENOENT` 是空状态，损坏或不符合 schema 的文件记 warn 并按空状态处理，下一次写入重建；非 `ENOENT` 的 IO 错误抛 `io`，请求失败而不是落成空成功。单个条目的 `state` 仍要再经 `validateVisualizationStatePayload` 复核，非法条目被跳过而不影响同一文件里的其他条目。
@@ -102,6 +103,10 @@
 ### Why the asset route whitelists the version and the file name
 
 版本目录名和文件名都来自 URL。用正则要求版本是 `x.y.z`、文件名是字母数字开头且以 `.js`/`.css` 结尾，路径拼接就无法逃出资产根目录，也不需要 `realpath` 或额外的符号链接检查；版本与当前 `VIZ_ASSETS_VERSION` 不一致时返回 404，旧客户端不会拿到另一个版本的代码。
+
+### Why an asset change must raise `VIZ_ASSETS_VERSION`
+
+资产路由对每个响应发 `Cache-Control: public, max-age=31536000, immutable`：这是让浏览器一年内不再请求同一 URL 的承诺，前提是「URL 相同就意味着字节相同」。`charts.js`、`shell.css`、`tweak.js` 的内容会随每次修复变化，但 URL 只由版本号决定；如果不升版本，老用户在同一地址继续命中旧缓存，图表修复和微件兜底色都到不了他们那里，而新安装的用户看到的是新版本，同一个版本号因此对应两份内容。所以规则是：**任何 `dist/viz-assets/<version>/` 下的字节变化，都必须同时把 `VIZ_ASSETS_VERSION` 升一位**；`check-viz.mjs` 里的同名常量必须同步，离线导出用它拼资产 URL。
 
 ### Why the assets are served from `dist` and not from the UI package sources
 

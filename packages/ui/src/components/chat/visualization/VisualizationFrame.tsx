@@ -94,7 +94,7 @@ function VisualizationChrome({
   const { t } = useI18n();
   return (
     <div className="flex h-7 items-center gap-1">
-      <span className="min-w-0 flex-1 truncate typography-meta text-muted-foreground">{title}</span>
+      <span dir="auto" className="min-w-0 flex-1 truncate typography-meta text-muted-foreground">{title}</span>
       {tweak}
       <ToolbarTooltipButton
         label={t(wide ? 'chat.visualize.regular' : 'chat.visualize.wide')}
@@ -320,9 +320,9 @@ export function VisualizationFrame({
     if (diffs.length === 0) return;
     const formatted = formatTweakDiffPrompt(title, tweakEntry?.activeVariant ?? null, diffs);
     const context: JsonValue = JSON.parse(JSON.stringify(formatted.context));
-    const displayText = t('chat.visualize.tweak.appliedSummary', { count: diffs.length, title });
-    return followUp.request({ prompt: formatted.prompt, title: formatted.title, context, displayText });
-  }, [followUp.request, title, tweakEntry?.activeVariant, tweakEdits, tweakGroups]);
+    const displayText = t(diffs.length === 1 ? 'chat.visualize.tweak.appliedSummary.one' : 'chat.visualize.tweak.appliedSummary', { count: diffs.length, title });
+    return followUp.request({ prompt: formatted.prompt, title: t('chat.visualize.tweak.confirmTitle', { title }), context, displayText });
+  }, [followUp, t, title, tweakEntry?.activeVariant, tweakEdits, tweakGroups]);
   const ready = visualization.phase === 'ready';
   const provided = React.useMemo(() => (
     ready && visualization.response && visualization.shell && visualization.srcDoc
@@ -400,7 +400,7 @@ export function VisualizationFrame({
         />
       ) : (
         <div className="flex h-7 items-center">
-          <span className="min-w-0 flex-1 truncate typography-meta text-muted-foreground">{title}</span>
+          <span dir="auto" className="min-w-0 flex-1 truncate typography-meta text-muted-foreground">{title}</span>
         </div>
       )}
       <div
@@ -447,7 +447,7 @@ export function VisualizationFrame({
       </div>
       {ready && hiddenImages > 0 ? (
         <p className="mt-1 typography-micro text-muted-foreground">
-          {t('chat.visualize.hiddenImages', { count: hiddenImages })}
+          {t(hiddenImages === 1 ? 'chat.visualize.hiddenImages.one' : 'chat.visualize.hiddenImages', { count: hiddenImages })}
         </p>
       ) : null}
       {readOnly ? null : (
@@ -470,7 +470,9 @@ export function VisualizationFrame({
       />
       <Dialog open={fullscreen} onOpenChange={setFullscreen}>
         <DialogContent className="max-w-[min(72rem,100%)] gap-0 overflow-hidden bg-background p-0">
-          <DialogTitle className="truncate px-5 py-4 pe-12">{title}</DialogTitle>
+          <DialogTitle className="px-5 py-4 pe-12">
+            <span dir="auto" className="block truncate">{title}</span>
+          </DialogTitle>
           {fullscreen && provided ? (
             <VisualizationMirror
               provided={provided}

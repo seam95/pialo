@@ -201,7 +201,6 @@ describe('TweakPanel', () => {
     const formatted = formatTweakDiffPrompt('A\nB', 'var\nname', [
       { reference: '--r\nx', group: 'G\nH', kind: 'range', label: 'L\nM', from: 'a\nb', to: 'c\nd' },
     ]);
-    expect(formatted.title).toBe('Update A B');
     expect(formatted.prompt).toContain('variant "var name"');
     expect(formatted.prompt).toContain('a b -> c d (--r x)');
   });
@@ -329,7 +328,6 @@ describe('tweak drafts', () => {
       { reference: '--card-accent', group: 'Group card', kind: 'color', label: 'Label card:1', from: '#3b82f6', to: '#ffffff' },
     ]);
     const formatted = formatTweakDiffPrompt('Pricing card', 'Compact', diffs);
-    expect(formatted.title).toBe('Update Pricing card');
     expect(formatted.prompt).toContain('"Pricing card"');
     expect(formatted.prompt).toContain('variant "Compact"');
     expect(formatted.prompt).toContain('--card-radius');

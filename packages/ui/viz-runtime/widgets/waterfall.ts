@@ -10,10 +10,10 @@ import {
 
 const DEFAULT_HEIGHT = 340;
 const PHASE_COLORS = new Map<string, string>([
-  ["dns", "var(--viz-series-1)"],
-  ["tls", "var(--viz-series-2)"],
-  ["ttfb", "var(--viz-series-3)"],
-  ["download", "var(--viz-series-4)"],
+  ["dns", "var(--viz-series-1, var(--chart-1))"],
+  ["tls", "var(--viz-series-2, var(--chart-2))"],
+  ["ttfb", "var(--viz-series-3, var(--chart-3))"],
+  ["download", "var(--viz-series-4, var(--chart-4))"],
 ]);
 
 const HOST_STYLE = `
@@ -138,17 +138,21 @@ export class WaterfallElement extends HTMLElement {
       this.#showError(this.#inputError);
       return;
     }
-    const result = buildWaterfallModel(this.#spans);
-    if (!result.ok) {
-      this.#ready = false;
-      this.#showError(result.error);
-      return;
+    if (this.#model === null || this.#needsStructure) {
+      const result = buildWaterfallModel(this.#spans);
+      if (!result.ok) {
+        this.#ready = false;
+        this.#showError(result.error);
+        return;
+      }
+      this.#model = result.model;
     }
-    this.#model = result.model;
+    const model = this.#model;
+    if (model === null) return;
     this.#ready = true;
     this.#error = "";
     if (this.#needsStructure || this.#rowsHost === null) {
-      this.#renderDom(result.model);
+      this.#renderDom(model);
       this.#needsStructure = false;
     }
     this.#syncView();
@@ -257,7 +261,7 @@ export class WaterfallElement extends HTMLElement {
     bar.style.insetInlineStart = `${percentage(layout.startMs, startMs, span)}%`;
     bar.style.width = `${percentage(layout.endMs, startMs, span) - percentage(layout.startMs, startMs, span)}%`;
     if (layout.segments.length === 0) {
-      bar.style.background = "var(--viz-series-3)";
+      bar.style.background = "var(--viz-series-3, var(--chart-3))";
     }
     const layoutSpan = Math.max(Number.EPSILON, layout.endMs - layout.startMs);
     for (const segment of layout.segments) {
@@ -266,7 +270,7 @@ export class WaterfallElement extends HTMLElement {
       piece.className = "segment";
       piece.style.insetInlineStart = `${((segment.startMs - layout.startMs) / layoutSpan) * 100}%`;
       piece.style.width = `${(segment.durationMs / layoutSpan) * 100}%`;
-      piece.style.background = PHASE_COLORS.get(segment.phase) ?? "var(--viz-series-3)";
+      piece.style.background = PHASE_COLORS.get(segment.phase) ?? "var(--viz-series-3, var(--chart-3))";
       bar.append(piece);
     }
     track.append(bar);
