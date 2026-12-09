@@ -170,6 +170,59 @@ describe('check-viz --check', () => {
     expect(imported.status).toBe(0);
   });
 
+  test('a visualization module with the wrong case is refused instead of dropped', () => {
+    const result = run('--check', write('case.html', '<div><script type="module">import "@pialo/viz/Charts";</script></div>'));
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('@pialo/viz/Charts');
+  });
+
+  test('Tweak must be imported by the script block that constructs it', () => {
+    const twoBlocks = [
+      '<div>',
+      "  <script type=\"module\">import { Tweak } from '@pialo/viz/tweak';</script>",
+      '  <script type="module">const panel = new Tweak({ container, onChange: apply });</script>',
+      '</div>',
+    ].join('\n');
+    const result = run('--check', write('tweak-split.html', twoBlocks));
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('@pialo/viz/tweak');
+  });
+
+  test('a side-effect tweak import does not bind the Tweak name', () => {
+    const block = [
+      '<div>',
+      "  <script type=\"module\">import '@pialo/viz/tweak'; const panel = new Tweak({ container, onChange: apply });</script>",
+      '</div>',
+    ].join('\n');
+    const result = run('--check', write('tweak-side-effect.html', block));
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('@pialo/viz/tweak');
+  });
+
+  test('a document tag inside a nested template is template content, as the server reads it', () => {
+    const html = '<template><template><head></head></template><body></body></template><div>page</div>';
+    const result = run('--check', write('nested-template.html', html));
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+  });
+
+  test('meta and base count as document tags', () => {
+    const meta = run('--check', write('meta.html', '<div><meta http-equiv="refresh" content="0"></div>'));
+    expect(meta.status).toBe(1);
+    expect(meta.stderr).toContain('document-level <meta>');
+
+    const base = run('--check', write('base.html', '<div><base href="https://example.test"></div>'));
+    expect(base.status).toBe(1);
+    expect(base.stderr).toContain('document-level <base>');
+  });
+
+  test('a tag whose name only starts with script is not a script block', () => {
+    const html = '<div><script-demo>demo</script-demo><!-- </script> --></div>';
+    const result = run('--check', write('script-demo.html', html));
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+  });
+
   test('a fragment over one megabyte is refused', () => {
     const result = run('--check', write('huge.html', `<div>${'x'.repeat(1_000_000)}</div>`));
     expect(result.status).toBe(1);
@@ -346,6 +399,43 @@ describe('check-viz --export', () => {
     expect(Object.keys(imports)).toEqual(['@pialo/viz/charts', '@pialo/viz/widgets/waterfall']);
     expect(atob(imports['@pialo/viz/charts'].split(',')[1])).toContain('"charts"');
     expect(html).not.toContain('widgets-calendar');
+  });
+
+  test('a division after a string does not swallow the import on its line', () => {
+    const source = write('division.html', [
+      '<div>',
+      '  <script type="module">',
+      "    import '@pialo/viz/charts';",
+      '    const quoted = "12" / 3; import \'@pialo/viz/widgets/waterfall\';',
+      '  </script>',
+      '</div>',
+    ].join('\n'));
+    const out = path.join(root, 'division-out.html');
+    const result = runWithAssets('--export', source, out);
+
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    const html = fs.readFileSync(out, 'utf8');
+    const importmap = /<script type="importmap">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '';
+    expect(Object.keys(JSON.parse(importmap).imports)).toEqual(['@pialo/viz/charts', '@pialo/viz/widgets/waterfall']);
+  });
+
+  test('a dynamic import inside a template expression is exported', () => {
+    const source = write('template.html', [
+      '<div>',
+      '  <script type="module">',
+      "    const ready = `${await import('@pialo/viz/charts').then(() => 'ok')}`;",
+      '  </script>',
+      '</div>',
+    ].join('\n'));
+    const out = path.join(root, 'template-out.html');
+    const result = runWithAssets('--export', source, out);
+
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    const html = fs.readFileSync(out, 'utf8');
+    const importmap = /<script type="importmap">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '';
+    expect(Object.keys(JSON.parse(importmap).imports)).toEqual(['@pialo/viz/charts']);
   });
 
   test('the packaged layout finds the assets five levels above the script', () => {

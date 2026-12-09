@@ -14,7 +14,7 @@ const USAGE = [
   'check-viz --check <fragment.html> [--chart-state <config.json>]',
   'check-viz --export <fragment.html> <out.html>',
 ].join('\n');
-const DOCUMENT_TAG = /<(!doctype\b|html\b|head\b|body\b)/i;
+const DOCUMENT_TAG = /<(!doctype\b|html\b|head\b|body\b|meta\b|base\b)/i;
 const INERT_ELEMENTS = ['script', 'style', 'textarea', 'title', 'template'];
 const BLOCKED = [
   [/\bfetch\s*\(/, 'a fetch call'],
@@ -27,7 +27,7 @@ const IMAGE_MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/
 const SCRIPT_BLOCK = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
 const MODULE_ATTRIBUTE = /\btype\s*=\s*["']?module\b/i;
 const JSON_ATTRIBUTE = /\btype\s*=\s*["']?application\/json\b/i;
-const VIZ_SPECIFIER = /^@pialo\/viz\/[a-z0-9-]+(?:\/[a-z0-9-]+)*$/;
+const VIZ_SPECIFIER = /^@pialo\/viz\/.+$/;
 const SUPPORTED_VIZ_MODULES = new Set([
   '@pialo/viz/charts',
   '@pialo/viz/widgets/flame-chart',
@@ -73,8 +73,8 @@ const textOf = (file, bytes) => {
   }
 };
 
-const RAW_TEXT_OPEN = /<(?:script|style|textarea)\b/i;
-const RAW_TEXT_BLOCK = /<(script|style|textarea)\b[^>]*>[\s\S]*?<\/\1\s*>/iy;
+const RAW_TEXT_OPEN = /<(?:script|style|textarea)(?=[\s/>])/i;
+const RAW_TEXT_BLOCK = /<(script|style|textarea)(?=[\s/>])[^>]*>[\s\S]*?<\/\1\s*>/iy;
 const REGEX_KEYWORDS = new Set(['return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else', 'yield', 'await']);
 const CONTROL_KEYWORDS = new Set(['if', 'while', 'for', 'with']);
 
@@ -101,10 +101,49 @@ const withoutComments = (html) => {
   }
 };
 
+const templateEnd = (html, open) => {
+  let depth = 1;
+  let cursor = open + '<template'.length;
+  while (cursor < html.length) {
+    const next = html.indexOf('<', cursor);
+    if (next === -1) return html.length;
+    if (html.startsWith('<!--', next)) { cursor = skipComment(html, next); continue; }
+    const closing = html.charAt(next + 1) === '/';
+    const name = /^<\/?([a-z][a-z0-9-]*)/i.exec(html.slice(next, next + 32))?.[1]?.toLowerCase();
+    if (name === undefined) { cursor = next + 1; continue; }
+    const end = html.indexOf('>', next);
+    if (end === -1) return html.length;
+    if (name === 'template') {
+      depth += closing ? -1 : 1;
+      if (depth === 0) return end + 1;
+    }
+    cursor = end + 1;
+  }
+  return html.length;
+};
+
 const withoutInertMarkup = (html) => {
-  let text = html;
-  for (const element of INERT_ELEMENTS) {
-    text = text.replace(new RegExp(`<${element}\\b[^>]*>[\\s\\S]*?<\\/${element}\\s*>`, 'gi'), '');
+  let text = '';
+  let cursor = 0;
+  for (;;) {
+    const open = /<(script|style|textarea|title|template)(?=[\s/>])/i.exec(html.slice(cursor));
+    if (open === null) {
+      text += html.slice(cursor);
+      break;
+    }
+    const start = cursor + (open.index ?? 0);
+    text += html.slice(cursor, start);
+    const element = (open[1] ?? '').toLowerCase();
+    const tagEnd = html.indexOf('>', start);
+    if (tagEnd === -1) break;
+    const closing = new RegExp(`</${element}\\s*>`, 'i').exec(html.slice(tagEnd));
+    const close = element === 'template'
+      ? templateEnd(html, start)
+      : closing === null
+        ? html.length
+        : tagEnd + (closing.index ?? 0) + closing[0].length;
+    if (close <= 0) break;
+    cursor = close;
   }
   return withoutComments(text).replace(/"[^"\n]*"|'[^'\n]*'/g, '""');
 };
@@ -244,7 +283,7 @@ const startsRegex = (code, index) => {
   const before = spaceBefore(code, index - 1);
   const previous = code[before];
   if (previous === undefined) return true;
-  if (previous === ']') return false;
+  if (previous === ']' || isQuote(previous)) return false;
   if (isWordChar(previous)) return REGEX_KEYWORDS.has(wordBefore(code, before));
   if (previous !== ')') return true;
   let depth = 0;
@@ -260,8 +299,43 @@ const startsRegex = (code, index) => {
   return false;
 };
 
+const skipExpression = (code, index) => {
+  let cursor = index;
+  let depth = 0;
+  while (cursor < code.length) {
+    const literal = skipLiteral(code, cursor);
+    if (literal !== null) { cursor = literal; continue; }
+    const character = code[cursor];
+    if (character === '{') depth += 1;
+    else if (character === '}') {
+      if (depth === 0) return cursor + 1;
+      depth -= 1;
+    }
+    cursor += 1;
+  }
+  return cursor;
+};
+
+const scanTemplate = (code, index, onExpression) => {
+  let cursor = index + 1;
+  while (cursor < code.length) {
+    if (code[cursor] === '\\') { cursor += 2; continue; }
+    if (code[cursor] === '`') return cursor + 1;
+    if (code[cursor] === '$' && code[cursor + 1] === '{') {
+      const start = cursor + 2;
+      const end = skipExpression(code, start);
+      onExpression(start, end - 1);
+      cursor = end;
+      continue;
+    }
+    cursor += 1;
+  }
+  return cursor;
+};
+
 const skipLiteral = (code, index) => {
   const character = code[index];
+  if (character === '`') return scanTemplate(code, index, () => undefined);
   if (isQuote(character)) return skipString(code, index);
   if (character === '/') {
     if (code[index + 1] === '/') return lineEnd(code, index);
@@ -330,6 +404,12 @@ const clauseEnd = (code, from, endsAtLine, specifiers, seen) => {
 const collectSpecifiersFromCode = (code, specifiers, seen) => {
   let cursor = 0;
   while (cursor < code.length) {
+    if (code[cursor] === '`') {
+      cursor = scanTemplate(code, cursor, (start, end) => {
+        collectSpecifiersFromCode(code.slice(start, end), specifiers, seen);
+      });
+      continue;
+    }
     const literal = skipLiteral(code, cursor);
     if (literal !== null) { cursor = literal; continue; }
     const keyword = isWordAt(code, cursor, 'import') ? 'import' : isWordAt(code, cursor, 'export') ? 'export' : null;
@@ -366,6 +446,18 @@ const constructsTweak = (code) => {
   return false;
 };
 
+const namesTweak = (clause) => (clause.split(',').some((entry) => {
+  const parts = entry.trim().split(/\s+as\s+/);
+  return (parts[1] ?? parts[0] ?? '').trim() === 'Tweak';
+}));
+
+const importsNamedTweak = (code) => {
+  for (const match of code.matchAll(/\bimport\s*\{([^}]*)\}\s*from\s*['"]@pialo\/viz\/tweak['"]/g)) {
+    if (namesTweak(match[1] ?? '')) return true;
+  }
+  return false;
+};
+
 const checkModuleImports = (html, file) => {
   const scripts = inlineScripts(withoutCommentsOutsideRawText(html));
   const specifiers = [];
@@ -376,8 +468,10 @@ const checkModuleImports = (html, file) => {
       fail(`${file} imports the unsupported visualization module "${specifier}"; supported: ${[...SUPPORTED_VIZ_MODULES].join(', ')}`);
     }
   }
-  if (!specifiers.includes('@pialo/viz/tweak') && scripts.some((block) => constructsTweak(block.code))) {
-    fail(`${file} calls "new Tweak" without importing "@pialo/viz/tweak"; add import { Tweak } from '@pialo/viz/tweak' to that script`);
+  for (const block of scripts) {
+    if (constructsTweak(block.code) && !importsNamedTweak(block.code)) {
+      fail(`${file} calls "new Tweak" in a script that does not import it; add import { Tweak } from '@pialo/viz/tweak' to that script`);
+    }
   }
   return specifiers;
 };
