@@ -79,6 +79,14 @@ const isStringValue = (value: Primitive): value is string => (
   Object.prototype.toString.call(value) === "[object String]"
 );
 
+const activeElementOf = (shadow: ShadowRoot | null): Element | null => {
+  try {
+    return shadow?.activeElement ?? null;
+  } catch {
+    return null;
+  }
+};
+
 const isRecord = (value: Primitive | StackError | StackFrame | StackCause | StackFrame["context"] | StackContextLine): boolean => (
   Object.prototype.toString.call(value) === "[object Object]"
 );
@@ -322,10 +330,12 @@ export class StackTraceElement extends HTMLElement {
     copy.type = "button";
     copy.setAttribute("data-viz-copy", "");
     copy.textContent = "Copy stack";
+    const framesAtCopy = this.#frames;
     copy.addEventListener("click", () => {
-      const text = condensedStackTrace(error, this.#frames);
+      const text = condensedStackTrace(error, framesAtCopy);
       const finish = (ok: boolean): void => { copy.textContent = ok ? "Copied" : "Copy failed"; };
       const fallback = (): void => {
+        const previous = activeElementOf(shadow);
         const area = document.createElement("textarea");
         area.value = text;
         area.setAttribute("readonly", "");
@@ -343,6 +353,11 @@ export class StackTraceElement extends HTMLElement {
           area.remove();
         }
         finish(ok);
+        try {
+          if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+        } catch {
+          return;
+        }
       };
       const clipboard = navigator.clipboard;
       if (clipboard === undefined) { fallback(); return; }

@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 
 const win = new Window({ url: "http://localhost/" });
@@ -13,6 +13,11 @@ Object.assign(globalThis, {
   MouseEvent: win.MouseEvent,
   customElements: win.customElements,
   getComputedStyle: win.getComputedStyle.bind(win),
+  navigator: win.navigator,
+});
+
+beforeEach(() => {
+  Object.defineProperty(win.navigator, 'clipboard', { value: undefined, configurable: true });
 });
 
 const { StackTraceElement, collapseStackFrames, condensedStackTrace, registerStackTrace } = await import("./stack-trace");
@@ -154,6 +159,28 @@ describe("<viz-stack-trace>", () => {
     expect(element.getAttribute("data-viz-selected")).toBeNull();
     expect(element.shadowRoot?.querySelector('[aria-pressed="true"]')).toBeNull();
     expect(element.shadowRoot?.querySelector('[aria-expanded="true"]')).toBeNull();
+  });
+
+  test("the copy fallback returns focus to the copy button", async () => {
+    const element = create();
+    document.body.append(element);
+    element.error = error;
+    element.frames = frames;
+    await nextTask();
+    const copy = element.shadowRoot?.querySelector<HTMLButtonElement>("[data-viz-copy]");
+    if (copy === null || copy === undefined) throw new Error("missing copy button");
+    copy.focus();
+    const own = Object.prototype.hasOwnProperty.call(document, "execCommand");
+    const original = document.execCommand;
+    document.execCommand = () => false;
+    try {
+      copy.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await nextTask();
+      expect(element.shadowRoot?.activeElement).toBe(copy);
+    } finally {
+      if (own) document.execCommand = original;
+      else Reflect.deleteProperty(document, "execCommand");
+    }
   });
 
   test("copy falls back without throwing", async () => {

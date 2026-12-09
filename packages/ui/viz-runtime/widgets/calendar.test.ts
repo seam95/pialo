@@ -127,6 +127,21 @@ describe("<viz-calendar>", () => {
     expect(element.shadowRoot?.querySelector('[data-viz-month] [data-event-id="a"]')?.getAttribute("aria-pressed")).toBe("true");
   });
 
+  test("a selected month chip shows a visible outline", async () => {
+    const element = create();
+    document.body.append(element);
+    element.date = "2026-03-10";
+    element.events = events;
+    element.view = "month";
+    await nextTask();
+    element.shadowRoot?.querySelector<HTMLButtonElement>('[data-viz-month] [data-event-id="a"]')?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await nextTask();
+    const chip = element.shadowRoot?.querySelector<HTMLButtonElement>('[data-viz-month] [data-event-id="a"]');
+    if (chip === null || chip === undefined) throw new Error("missing month chip");
+    expect(chip.getAttribute("aria-pressed")).toBe("true");
+    expect(getComputedStyle(chip).outlineStyle).toBe("solid");
+  });
+
   test("arrow keys move the focused date and dispatch viz-state-change", async () => {
     const element = create();
     document.body.append(element);
