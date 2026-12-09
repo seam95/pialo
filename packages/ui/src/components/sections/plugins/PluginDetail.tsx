@@ -200,6 +200,10 @@ export const BuiltinPluginDetail: React.FC<BuiltinPluginDetailProps> = ({
         onToggle={control.toggle}
       />
 
+      {control.secondary !== null && control.secondary !== undefined ? (
+        <div className="mt-2">{control.secondary}</div>
+      ) : null}
+
       {error !== null ? (
         <p role="alert" className="mt-3 typography-meta break-all text-[var(--status-error)]">{error}</p>
       ) : null}

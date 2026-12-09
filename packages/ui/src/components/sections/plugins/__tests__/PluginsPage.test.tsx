@@ -424,6 +424,27 @@ describe('PluginsPage', () => {
     expect(container.textContent).toContain('Locked by the host, so it cannot be changed here.');
   });
 
+  test('keeps the offline-only switch inside the Visualize detail', async () => {
+    await setup({ directory: null, catalog: builtinCatalog() });
+    const container = await render();
+    await settle();
+    await openRow(container, 'Visualize');
+
+    expect(container.querySelector('[data-settings-item="plugins.visualize.offlineOnly"]')).not.toBeNull();
+    expect(isDisabled(switchFor(container, 'Load only local assets in visualizations'))).toBe(false);
+  });
+
+  test('finds Visualize through its offline-only setting', async () => {
+    await setup({ directory: null, catalog: builtinCatalog() });
+    const container = await render();
+    await settle();
+    await search(container, 'offline');
+
+    const row = container.querySelector('[data-settings-item="plugins.visualize"]');
+    expect(row?.textContent).toContain('Visualize');
+    expect(container.querySelector('[data-settings-item="plugins.schedule"]')).toBeNull();
+  });
+
   test('disables catalog-driven switches and hides the on-state while the catalog is missing', async () => {
     const client = await setup({ directory: null, catalog: catalogOf([], []) });
     client.listPackages.mockRejectedValue(new Error('offline'));
