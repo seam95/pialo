@@ -50,7 +50,7 @@ export const FollowUpConfirmDialog = ({
           <DialogDescription>{t('chat.visualize.followUp.description')}</DialogDescription>
         </DialogHeader>
         {heading ? (
-          <p className="rounded-lg bg-[var(--surface-muted)] px-3 py-2 typography-meta leading-relaxed break-words text-[var(--surface-foreground)]">
+          <p dir="auto" className="rounded-lg bg-[var(--surface-muted)] px-3 py-2 typography-meta leading-relaxed break-words text-[var(--surface-foreground)]">
             {heading}
           </p>
         ) : null}
@@ -60,6 +60,7 @@ export const FollowUpConfirmDialog = ({
           </p>
         ) : null}
         <textarea
+          dir="auto"
           aria-label={t('chat.visualize.followUp.promptAria')}
           value={prompt}
           placeholder={t('chat.visualize.followUp.placeholder')}

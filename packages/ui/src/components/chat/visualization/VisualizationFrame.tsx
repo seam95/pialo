@@ -400,7 +400,7 @@ export function VisualizationFrame({
         />
       ) : (
         <div className="flex h-7 items-center">
-          <span className="min-w-0 flex-1 truncate typography-meta text-muted-foreground">{title}</span>
+          <span dir="auto" className="min-w-0 flex-1 truncate typography-meta text-muted-foreground">{title}</span>
         </div>
       )}
       <div
@@ -470,7 +470,7 @@ export function VisualizationFrame({
       />
       <Dialog open={fullscreen} onOpenChange={setFullscreen}>
         <DialogContent className="max-w-[min(72rem,100%)] gap-0 overflow-hidden bg-background p-0">
-          <DialogTitle className="truncate px-5 py-4 pe-12">{title}</DialogTitle>
+          <DialogTitle dir="auto" className="truncate px-5 py-4 pe-12">{title}</DialogTitle>
           {fullscreen && provided ? (
             <VisualizationMirror
               provided={provided}
