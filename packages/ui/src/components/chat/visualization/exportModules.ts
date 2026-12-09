@@ -116,7 +116,7 @@ const startsRegex = (code: string, index: number): boolean => {
   const before = spaceBefore(code, index - 1);
   const previous = code[before];
   if (previous === undefined) return true;
-  if (previous === ']') return false;
+  if (previous === ']' || isQuote(previous)) return false;
   if (isWordChar(previous)) return REGEX_KEYWORDS.has(wordBefore(code, before));
   if (previous !== ')') return true;
   let depth = 0;
@@ -132,8 +132,45 @@ const startsRegex = (code: string, index: number): boolean => {
   return false;
 };
 
+const skipExpression = (code: string, index: number): number => {
+  let cursor = index;
+  let depth = 0;
+  while (cursor < code.length) {
+    const literal = skipLiteral(code, cursor);
+    if (literal !== null) { cursor = literal; continue; }
+    const character = code[cursor];
+    if (character === '{') depth += 1;
+    else if (character === '}') {
+      if (depth === 0) return cursor + 1;
+      depth -= 1;
+    }
+    cursor += 1;
+  }
+  return cursor;
+};
+
+const scanTemplate = (code: string, index: number, onExpression: (start: number, end: number) => void): number => {
+  let cursor = index + 1;
+  while (cursor < code.length) {
+    if (code[cursor] === '\\') { cursor += 2; continue; }
+    if (code[cursor] === '`') return cursor + 1;
+    if (code[cursor] === '$' && code[cursor + 1] === '{') {
+      const start = cursor + 2;
+      const end = skipExpression(code, start);
+      onExpression(start, end - 1);
+      cursor = end;
+      continue;
+    }
+    cursor += 1;
+  }
+  return cursor;
+};
+
+const skipTemplate = (code: string, index: number): number => scanTemplate(code, index, () => undefined);
+
 const skipLiteral = (code: string, index: number): number | null => {
   const character = code[index];
+  if (character === '`') return skipTemplate(code, index);
   if (isQuote(character)) return skipString(code, index);
   if (character === '/') {
     if (code[index + 1] === '/') return lineEnd(code, index);
@@ -202,6 +239,12 @@ const clauseEnd = (code: string, from: number, endsAtLine: boolean, specifiers: 
 const collectSpecifiersFromCode = (code: string, specifiers: string[], seen: Set<string>): void => {
   let cursor = 0;
   while (cursor < code.length) {
+    if (code[cursor] === '`') {
+      cursor = scanTemplate(code, cursor, (start, end) => {
+        collectSpecifiersFromCode(code.slice(start, end), specifiers, seen);
+      });
+      continue;
+    }
     const literal = skipLiteral(code, cursor);
     if (literal !== null) { cursor = literal; continue; }
     const keyword = isWordAt(code, cursor, 'import') ? 'import' : isWordAt(code, cursor, 'export') ? 'export' : null;

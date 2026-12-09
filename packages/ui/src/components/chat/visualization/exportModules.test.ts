@@ -118,6 +118,7 @@ describe("collectUsedVizSpecifiers", () => {
       "  import '@pialo/viz/charts';",
       "  const ratio = total / count;",
       "  import '@pialo/viz/widgets/waterfall';",
+      '  const quoted = "12" / 3; import \'@pialo/viz/widgets/stack-trace\';',
       "  if (missing) /'/.test(name);",
       "  import '@pialo/viz/widgets/calendar';",
       "</script>",
@@ -125,8 +126,19 @@ describe("collectUsedVizSpecifiers", () => {
     expect(collectUsedVizSpecifiers(html)).toEqual([
       "@pialo/viz/charts",
       "@pialo/viz/widgets/waterfall",
+      "@pialo/viz/widgets/stack-trace",
       "@pialo/viz/widgets/calendar",
     ]);
+  });
+
+  test("a dynamic import inside a template expression is collected", () => {
+    const html = [
+      '<script type="module">',
+      "  const ready = `${await import('@pialo/viz/charts').then(() => 'ok')}`;",
+      "  const nested = `outer ${`inner ${import('@pialo/viz/widgets/calendar')}`}`;",
+      "</script>",
+    ].join("\n");
+    expect(collectUsedVizSpecifiers(html)).toEqual(["@pialo/viz/charts", "@pialo/viz/widgets/calendar"]);
   });
 
   test("a from inside braces is a name, so the clause ends at the real from", () => {
