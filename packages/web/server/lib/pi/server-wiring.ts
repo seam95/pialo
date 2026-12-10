@@ -37,6 +37,7 @@ import { isAgentVisualizeEnabled, getVisualizeNetworkPolicy } from '../security/
 import { createDelegationWiring } from './delegation-wiring.js';
 import { PiHostError, errorMessageOf } from './errors.js';
 import { createExtensionsHost } from './extensions-host.js';
+import { createCodemodeExtension } from './codemode-extension.js';
 import { createCatalogResources } from './catalog-resources.js';
 import type { HostEnvironmentRuntime } from './host-env.js';
 import { createHostRoutes, type HostRoutes } from './host-routes.js';
@@ -493,6 +494,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
       // SAFETY: Pi accepts this object as an inline extension factory.
       leadExtension(sessionId, directory) as never,
       ...(options.extraExtensionFactories?.(sessionId, directory) ?? []),
+      createCodemodeExtension(),
     ],
     admitSkills: (directory, skills) => filterAdmittedSkills(directory, skills, trust, getAgentDir()),
     resourceEnabled: (directory, extensionPath) => (

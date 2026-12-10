@@ -49,7 +49,8 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 | `extensions/` | 内联 Pi 扩展：`pialo_schedule`、隐藏子智能体的 `subagents.ts`、可见子会话的 `subsessions.ts`，以及按设置开关撤下与恢复工具的 `tool-setting-gate.ts`。契约与不变式见 `extensions/DOCUMENTATION.md`。 |
 | `extensions-host.ts` | Builds each session's `DefaultResourceLoader`: inline ask-user-question, MCP, tool search, skill catalog/carryover, subagents, subsessions and background commands; records loaded extensions. |
 | `mcp-config.ts` | `mcp-grants.json` (`0600`, symlink-refusing), canonical entry fingerprints, target fingerprints, global/project switches and tool grants keyed by primary worktree storage directory. |
-| `mcp-host.ts` | Built-in MCP, tool-search and codemode factories, write-tool four-state approval, read-only passthrough, 64 KiB result trimming, OAuth lock and redacted log tail. `mcp` and `codemode` are always registered as replaceable builtins; only `tool-search` follows its resource switch. |
+| `mcp-host.ts` | Built-in MCP and tool-search factories, write-tool four-state approval, read-only passthrough, 64 KiB result trimming, OAuth lock and redacted log tail. `mcp` is always registered as a replaceable builtin; only `tool-search` follows its resource switch. |
+| `codemode-extension.ts` | Pi 的 codemode 扩展作为可替换内建插件，单独成模块以便由 `server-wiring.ts` 排到所有会改工具集的扩展之后。 |
 | `mcp-routes.ts` | MCP status/config CRUD/revoke/reload/sign-in/sign-out/log RPCs and worktree-aware status fan-out. |
 | `project-directory.ts` | Directory normalization (`normalizeDirectory`) and verified linked-worktree-to-primary-root resolution (`resolveProjectStorageDirectory`) shared by `project-trust.ts` and `mcp-config.ts`. |
 | `project-trust.ts` | `pi-trust.json` (`0600`, symlink-refusing): `.pi/` resource trust, alias-skill trust/acknowledgements, pending-resource summary with its deferred snapshot, skill switches and disabled package sources. `builtin:mcp` always reads as enabled and `builtin:tool-search` reads its global state only; a global resource write clears the same id's project override. |
@@ -322,12 +323,12 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
     survive. A file that is present but unparseable fails the write with its
     method's write error and is never replaced; reads return an error instead of
     Pi defaults.
-24. **Codemode mounts through Pi.** `mcp-host.ts` always registers
-    `builtin:codemode` as a builtin factory. Pi's `DefaultPackageManager`
-    decides whether it loads from the global and trusted-project
-    `extensions` overrides, and `session-manager.ts` activates the loaded tool
-    unless `defaultTools` names `-codemode`. Creating, attaching and reloading a
-    session each repeat that one decision.
+24. **Codemode mounts through Pi, after every tool gate.** `codemode-extension.ts`
+    always registers `builtin:codemode` as a builtin factory, mounted last in
+    `server-wiring.ts`. Pi's `DefaultPackageManager` decides whether it loads from
+    the global and trusted-project `extensions` overrides, and `session-manager.ts`
+    activates the loaded tool unless `defaultTools` names `-codemode`. Creating,
+    attaching and reloading a session each repeat that one decision.
 25. **A role file is read by precedence and saved by version.** A project's
     `.agents/agents` overrides its `.pi/agents`, which override
     `<agentDir>/agents` and then the built-in roles. Files of an untrusted
@@ -435,6 +436,10 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 ### 为什么 MCP 服务说明同时从 mcp_servers 和 codemode 两段解析
 
 Pi 1.9.0 起，codemode 工具的描述不再内联工具声明，可从脚本调用的命名空间改为列在系统提示的 `codemode` 段，MCP 服务器的说明跟着命名空间走。只读 `mcp_servers` 段会把已注册服务器的说明算进系统提示词，面板上的 MCP 服务说明分类只剩还没连上的服务器。
+
+### 为什么 codemode 排在接线最后
+
+1.9.0 把内联声明的生成从“所有 `before_agent_start` 跑完后的请求装配”挤进了 codemode 扩展自己的 `before_agent_start`。1.8.0 进不受顺序影响，现在读到的是“有多少工具、哪些在活动”的快照。待办、后台命令、worktree、角色工具上限都在 `before_agent_start` 里改工具集，它们跑在 codemode 后面时，`only` 模式会把本轮随后被撑下的工具列进声明，模型照着调用就找不到。所以 `codemode-extension.ts` 在 `server-wiring.ts` 的清单末尾挂载，新加改工具集的扩展要排到它前面；`codemode-extension.test.ts` 锁住“段里列的是最终活动集”。
 
 两段并不互斥。`builtin:mcp` 先于 `builtin:codemode` 注册，MCP 处理器运行时 `codemode` 段还没写入，于是 `mcp_servers` 列出全部间接服务器，随后 `codemode` 段又把它们的命名空间列一遍，模型收到的提示里也确实写了两遍。两处的 token 都真实占用上下文，所以相加；面板用服务器名作条目 id，所以合并成一行。
 

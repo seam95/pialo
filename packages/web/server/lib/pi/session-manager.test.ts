@@ -29,6 +29,7 @@ import { createDelegationSettingController } from './delegation-settings.js';
 import { createImageStore } from './image-store.js';
 import { createMcpConfigRuntime } from './mcp-config.js';
 import { createMcpHost } from './mcp-host.js';
+import { createCodemodeExtension } from './codemode-extension.js';
 import { promptMessageParams } from './prompt-display.js';
 import { createSessionDisk, discoverSessions } from './session-disk.js';
 import { appendSessionLineage } from './session-lineage.js';
@@ -184,6 +185,7 @@ function harness(
         ? [{ name: 'test-shutdown', factory: (pi: ExtensionAPI) => { pi.on('session_shutdown', async () => { await options.onSessionShutdown?.(); }); } }]
         : []),
       ...(options.inputExtension ? [{ name: 'test-input', factory: options.inputExtension }] : []),
+      createCodemodeExtension(),
     ],
   };
   if (options.delegationEnabled) {

@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import {
-  createCodemodeExtension,
   createMcpExtension,
   createToolSearchExtension,
   DefaultResourceLoader,
@@ -422,12 +421,6 @@ export function createMcpHost(dependencies: McpHostDependencies): McpHost {
     if (dependencies.isResourceEnabled?.(TOOL_SEARCH_PLUGIN_ID, directory) ?? true) {
       extensions.push({ name: 'tool-search', builtin: true, replaceable: true, factory: createToolSearchExtension() });
     }
-    extensions.push({
-      name: 'codemode',
-      builtin: true,
-      replaceable: true,
-      factory: createCodemodeExtension(),
-    });
     extensions.push({
       name: 'pialo-mcp-session-host',
       hidden: true,

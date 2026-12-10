@@ -53,15 +53,9 @@ function createHost() {
 }
 
 describe('McpHost factories', () => {
-  test('codemode is always registered as a replaceable builtin extension', () => {
-    const factories = createHost().factories('session-1', root);
-    const codemode = factories
-      .filter(isObjectExtension)
-      .find((factory) => factory.name === 'codemode');
-
-    expect(codemode).toMatchObject({ builtin: true, replaceable: true });
-    if (codemode === undefined) throw new Error('codemode factory is missing');
-    expect(codemode.factory).toBeDefined();
+  test('leaves codemode to the wiring, which mounts it after the tool gates', () => {
+    const names = createHost().factories('session-1', root).filter(isObjectExtension).map((factory) => factory.name);
+    expect(names).not.toContain('codemode');
   });
 
   test('mcp stays mounted while tool-search follows its resource switch', () => {
@@ -79,9 +73,9 @@ describe('McpHost factories', () => {
       },
     }).factories('session-1', root).filter(isObjectExtension).map((factory) => factory.name);
 
-    expect(host(() => false)).toEqual(expect.arrayContaining(['mcp', 'codemode']));
+    expect(host(() => false)).toContain('mcp');
     expect(host(() => false)).not.toContain('tool-search');
-    expect(host(() => true)).toEqual(expect.arrayContaining(['mcp', 'tool-search', 'codemode']));
+    expect(host(() => true)).toEqual(expect.arrayContaining(['mcp', 'tool-search']));
   });
 });
 
