@@ -206,6 +206,84 @@ describe('Providers settings components', () => {
     expect(container.textContent).not.toContain('DeepSeek');
   });
 
+  test('ProvidersListTab keeps the Google AI Ultra plan beside the other Google providers', async () => {
+    const { createRoot } = await import('react-dom/client');
+    const { I18nProvider } = await import('@/lib/i18n');
+    const { ProvidersListTab } = await import('./ProvidersListTab');
+
+    const status = (id: string, name: string): ProviderStatus => ({
+      id,
+      name,
+      authKind: 'other',
+      configured: false,
+      oauth: false,
+      apiKey: false,
+      loginSupported: true,
+      methods: ['oauth'],
+    });
+    const providers: ProviderStatus[] = [
+      status('zzz-aaa-first', 'Aaa First'),
+      status('google-ai-ultra', 'Google AI Ultra plan'),
+      status('google', 'Google'),
+      status('anthropic', 'Anthropic'),
+    ];
+    const auth: ProviderAuthController = {
+      providers,
+      loading: false,
+      error: null,
+      login: null,
+      refresh: async () => {},
+      start: async () => null,
+      reply: async () => {},
+      cancel: async () => {},
+      logout: async () => {},
+      dismiss: () => {},
+    };
+    const endpoints: CustomEndpointsController = {
+      endpoints: [],
+      loading: false,
+      probing: false,
+      error: null,
+      probe: null,
+      refresh: async () => {},
+      save: async () => null,
+      remove: async () => {},
+      clearError: () => {},
+      probeEndpoint: async () => ({ ok: true, models: [] }),
+      clearProbe: () => {},
+    };
+
+    const container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+    await act(async () => {
+      root?.render(
+        <I18nProvider>
+          <ProvidersListTab
+            auth={auth}
+            endpoints={endpoints}
+            catalog={emptyCatalog}
+            selectedProviderId={null}
+            onStartLogin={() => {}}
+            onDismissLogin={() => {}}
+            onAddCustom={() => {}}
+            onEditCustom={() => {}}
+            onRemoveCustom={() => {}}
+          />
+        </I18nProvider>,
+      );
+    });
+
+    const text = container.textContent ?? '';
+    const positionOf = (label: string) => {
+      const index = text.indexOf(label);
+      if (index < 0) throw new Error(`Missing provider tile ${label}`);
+      return index;
+    };
+    expect(positionOf('Google AI Ultra plan')).toBeGreaterThan(positionOf('Google'));
+    expect(positionOf('Aaa First')).toBeGreaterThan(positionOf('Google AI Ultra plan'));
+  });
+
   test('CustomEndpointDialog supports probing with endpointId, manual model entry, vision toggle, and clearing models', async () => {
     const { createRoot } = await import('react-dom/client');
     const { I18nProvider } = await import('@/lib/i18n');

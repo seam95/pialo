@@ -31,6 +31,7 @@ const POPULAR_PROVIDER_ORDER: readonly string[] = [
   'anthropic',
   'deepseek',
   'google',
+  'google-ai-ultra',
   'openrouter',
   'github-copilot',
   'kimi-coding',

@@ -9,4 +9,8 @@ describe('provider logo aliases', () => {
     test('aliases the copilot provider id to the bundled github-copilot logo', () => {
         expect(providerLogoIds('copilot')[1]).toBe('github-copilot');
     });
+
+    test('uses the bundled Google logo for the Google AI Ultra plan', () => {
+        expect(providerLogoIds('google-ai-ultra')[1]).toBe('google');
+    });
 });

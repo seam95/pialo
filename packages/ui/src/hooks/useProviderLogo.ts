@@ -33,6 +33,7 @@ const LOGO_ALIAS = new Map<string, string>([
     ['claude-agent', 'claude-code'],
     ['cline-pass', 'cline'],
     ['gemini', 'google'],
+    ['google-ai-ultra', 'google'],
     ['evroc-ai', 'evroc'],
     ['evrocai', 'evroc'],
     ['ollama-cloud', 'ollama'],
