@@ -172,6 +172,193 @@ describe('computeSessionContextBreakdown', () => {
     expect(result.categories.find((cat) => cat.id === 'system_tools_deferred')?.tokens).toBeGreaterThan(0);
   });
 
+  test('keeps MCP server instructions in the MCP category when the codemode section lists them', () => {
+    const codemodeSection = [
+      '<codemode>',
+      'Namespaces of tools scripts can call; a namespace is not a tool, api("<namespace>") shows its tools:',
+      '- mcp__docs: Documentation lookup',
+      '- session_management: Cross-session ops',
+      '</codemode>',
+    ].join('\n');
+    const serversSection = '<mcp_servers>\n- mcp__linear (tool_search): Issue tracking\n</mcp_servers>';
+    const linearCodemodeSection = '<codemode>\n- mcp__linear: Issue tracking\n</codemode>';
+    const tools = [
+      makeTool('codemode', 'model-only'),
+      makeTool('session_list', 'deferred', 'List sessions', { name: 'session_management' }),
+      makeTool('mcp__docs__search', 'codemode', 'Search docs', { name: 'mcp__docs', aliases: ['docs'] }),
+      makeTool('mcp__linear__issue', 'deferred', undefined, { name: 'mcp__linear' }),
+    ];
+    const run = (sections: Record<string, string>) => {
+      const manager = SessionManager.inMemory(cwd);
+      const systemMsg = {
+        role: 'system' as const,
+        content: '',
+        sections,
+        timestamp: 1,
+      };
+      const userMsg = {
+        role: 'user' as const,
+        content: [{ type: 'text' as const, text: 'Hello' }],
+        timestamp: 2,
+      };
+      const assistantMsg = {
+        role: 'assistant' as const,
+        content: [{ type: 'text' as const, text: 'Hi there' }],
+        api: 'anthropic-messages' as const,
+        provider: 'anthropic',
+        model: 'claude-sonnet-4-6',
+        usage: {
+          input: 1000,
+          output: 50,
+          cacheRead: 4000,
+          cacheWrite: 0,
+          totalTokens: 5050,
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+        },
+        stopReason: 'stop' as const,
+        timestamp: 3,
+      };
+      manager.appendMessage(systemMsg);
+      manager.appendMessage(userMsg);
+      manager.appendMessage(assistantMsg);
+      return computeSessionContextBreakdown({
+        model: { id: 'claude-sonnet-4-6', provider: 'anthropic', contextWindow: 200_000 },
+        routedModel: undefined,
+        systemPrompt: '',
+        messages: [systemMsg, userMsg, assistantMsg],
+        resourceLoader: {
+          getAgentsFiles: () => ({ agentsFiles: [] }),
+          getSkills: () => ({ skills: [], diagnostics: [] }),
+        },
+        sessionManager: manager,
+        getAllTools: () => tools,
+        getActiveToolNames: () => ['codemode'],
+        getContextUsage: () => ({ tokens: 5050, contextWindow: 200_000, percent: 2.525 }),
+      }, cwd);
+    };
+    const tokensOf = (result: { mcpInstructions: Array<{ serverName: string; tokens: number }> }, serverName: string) =>
+      result.mcpInstructions.find((item) => item.serverName === serverName)?.tokens ?? 0;
+
+    const result = run({ preamble: 'You are a coding assistant.', codemode: codemodeSection, mcp_servers: serversSection });
+    const serverNames = result.mcpInstructions.map((item) => item.serverName);
+    expect(serverNames).toContain('docs');
+    expect(serverNames).toContain('linear');
+    expect(serverNames).not.toContain('session_management');
+
+    const docsTokens = tokensOf(result, 'docs');
+    expect(docsTokens).toBeGreaterThan(0);
+    expect(result.categories.find((cat) => cat.id === 'mcp_instructions')?.tokens).toBe(
+      result.mcpInstructions.reduce((sum, item) => sum + item.tokens, 0),
+    );
+    const codemodeSectionTokens = result.systemPromptSections?.find((section) => section.name === 'codemode')?.tokens ?? 0;
+    expect(codemodeSectionTokens).toBeGreaterThan(docsTokens);
+    const usedSum = result.categories
+      .filter((cat) => cat.kind === 'used')
+      .reduce((sum, cat) => sum + cat.tokens, 0);
+    expect(usedSum).toBe(5050);
+
+    const fromServers = run({ mcp_servers: serversSection });
+    const fromCodemode = run({ codemode: linearCodemodeSection });
+    const both = run({ codemode: linearCodemodeSection, mcp_servers: serversSection });
+    expect(both.mcpInstructions.filter((item) => item.serverName === 'linear')).toHaveLength(1);
+    expect(tokensOf(both, 'linear')).toBe(tokensOf(fromServers, 'linear') + tokensOf(fromCodemode, 'linear'));
+
+    const plainPrompt = ['You are a coding assistant.', codemodeSection].join('\n\n');
+    const plain = computeSessionContextBreakdown({
+      model: { id: 'claude-sonnet-4-6', provider: 'anthropic', contextWindow: 200_000 },
+      routedModel: undefined,
+      systemPrompt: plainPrompt,
+      messages: [],
+      resourceLoader: {
+        getAgentsFiles: () => ({ agentsFiles: [] }),
+        getSkills: () => ({ skills: [], diagnostics: [] }),
+      },
+      sessionManager: SessionManager.inMemory(cwd),
+      getAllTools: () => tools,
+      getActiveToolNames: () => ['codemode'],
+      getContextUsage: () => ({ tokens: 5050, contextWindow: 200_000, percent: 2.525 }),
+    }, cwd);
+    expect(plain.mcpInstructions.map((item) => item.serverName)).toEqual(['docs']);
+    expect(plain.mcpInstructions[0]?.tokens).toBe(docsTokens);
+    expect(plain.categories.find((cat) => cat.id === 'system_prompt')?.tokens).toBeGreaterThan(docsTokens);
+
+    const exampleInProjectContext = [
+      'Base system instructions',
+      '<project_context>\n' + codemodeSection + '\n</project_context>',
+    ].join('\n\n');
+    const quoted = computeSessionContextBreakdown({
+      model: { id: 'claude-sonnet-4-6', provider: 'anthropic', contextWindow: 200_000 },
+      routedModel: undefined,
+      systemPrompt: exampleInProjectContext,
+      messages: [],
+      resourceLoader: {
+        getAgentsFiles: () => ({ agentsFiles: [] }),
+        getSkills: () => ({ skills: [], diagnostics: [] }),
+      },
+      sessionManager: SessionManager.inMemory(cwd),
+      getAllTools: () => tools,
+      getActiveToolNames: () => ['codemode'],
+      getContextUsage: () => ({ tokens: 5050, contextWindow: 200_000, percent: 2.525 }),
+    }, cwd);
+    expect(quoted.mcpInstructions).toEqual([]);
+  });
+
+  test('keeps inlined tool declarations and their descriptions out of the MCP instructions', () => {
+    const description = 'Search the docs.\n\n- mcp__docs__search: usage note inside a description';
+    const inlinedSection = [
+      '<codemode>',
+      'Namespaces of tools scripts can call; a namespace is not a tool, api("<namespace>") shows its tools:',
+      '- mcp__docs: Documentation lookup',
+      '',
+      '### `mcp__docs__search`',
+      description,
+      '',
+      'codemode tool declaration:',
+      '```ts',
+      'declare const tools: { mcp__docs__search(args: {',
+      '  // query',
+      '  q?: string;',
+      '}): Promise<string>; };',
+      '```',
+      '- session_management: Cross-session ops',
+      '</codemode>',
+    ].join('\n');
+    const tools = [
+      makeTool('codemode', 'model-only'),
+      makeTool('session_list', 'deferred', 'List sessions', { name: 'session_management' }),
+      makeTool(
+        'mcp__docs__search',
+        'codemode',
+        description,
+        { name: 'mcp__docs', aliases: ['docs'] },
+      ),
+    ];
+    const result = computeSessionContextBreakdown({
+      model: { id: 'claude-sonnet-4-6', provider: 'anthropic', contextWindow: 200_000 },
+      routedModel: undefined,
+      systemPrompt: '',
+      messages: [
+        {
+          role: 'system',
+          content: '',
+          sections: { codemode: inlinedSection },
+          timestamp: 1,
+        },
+      ],
+      resourceLoader: {
+        getAgentsFiles: () => ({ agentsFiles: [] }),
+        getSkills: () => ({ skills: [], diagnostics: [] }),
+      },
+      sessionManager: SessionManager.inMemory(cwd),
+      getAllTools: () => tools,
+      getActiveToolNames: () => ['codemode'],
+      getContextUsage: () => ({ tokens: 5050, contextWindow: 200_000, percent: 2.525 }),
+    }, cwd);
+    expect(result.mcpInstructions.map((item) => item.serverName)).toEqual(['docs']);
+    expect(result.categories.find((cat) => cat.id === 'mcp_instructions')?.tokens).toBeGreaterThan(0);
+    expect(result.systemPromptSections?.find((section) => section.name === 'codemode')?.tokens).toBeGreaterThan(0);
+  });
+
   test('splits the messages category into four reconciled parts and ranks tool footprints', () => {
     const manager = SessionManager.inMemory(cwd);
     const userMsg = {

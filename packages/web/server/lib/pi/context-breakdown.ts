@@ -158,6 +158,11 @@ function normalizeMcpExposure(exposure: ToolInfo['exposure']): ContextBreakdownM
   return 'direct';
 }
 
+function serverNameOfNamespace(rawName: string, namespaceToServerName: ReadonlyMap<string, string>): string {
+  return namespaceToServerName.get(rawName)
+    ?? (rawName.startsWith('mcp__') ? rawName.slice('mcp__'.length) : rawName);
+}
+
 function parseMcpInstructions(
   sectionText: string,
   namespaceToServerName: ReadonlyMap<string, string>,
@@ -172,9 +177,7 @@ function parseMcpInstructions(
       if (!match) return null;
       const rawName = match[1];
       if (!rawName) return null;
-      const serverName = namespaceToServerName.get(rawName)
-        ?? (rawName.startsWith('mcp__') ? rawName.slice('mcp__'.length) : rawName);
-      return { serverName, weight: line.length };
+      return { serverName: serverNameOfNamespace(rawName, namespaceToServerName), weight: line.length };
     })
     .filter((item): item is { serverName: string; weight: number } => item !== null);
 
@@ -184,8 +187,40 @@ function parseMcpInstructions(
     .map((item, index) => ({
       serverName: item.serverName,
       tokens: allocated[index] ?? 0,
-    }))
-    .sort((a, b) => b.tokens - a.tokens || a.serverName.localeCompare(b.serverName));
+    }));
+}
+
+interface CodemodeMcpInstructions {
+  instructions: ContextBreakdownMcpInstruction[];
+  otherTokens: number;
+}
+
+function parseCodemodeMcpInstructions(
+  sectionText: string,
+  namespaceToServerName: ReadonlyMap<string, string>,
+): CodemodeMcpInstructions {
+  if (!sectionText.trim()) return { instructions: [], otherTokens: 0 };
+  const totalTokens = estimateTextTokens(sectionText);
+  const serverLines: Array<{ serverName: string; weight: number }> = [];
+  let otherWeight = 0;
+  for (const line of sectionText.split('\n')) {
+    const trimmed = line.trim();
+    const rawName = trimmed.match(/^- ([A-Za-z0-9_.-]+)(?::\s*(.*))?$/)?.[1];
+    if (rawName !== undefined && namespaceToServerName.has(rawName)) {
+      serverLines.push({ serverName: serverNameOfNamespace(rawName, namespaceToServerName), weight: trimmed.length });
+    } else {
+      otherWeight += line.length;
+    }
+  }
+  if (serverLines.length === 0) return { instructions: [], otherTokens: totalTokens };
+  const allocated = allocateByWeight(totalTokens, [...serverLines.map((item) => item.weight), otherWeight]);
+  return {
+    instructions: serverLines.map((item, index) => ({
+      serverName: item.serverName,
+      tokens: allocated[index] ?? 0,
+    })),
+    otherTokens: allocated[serverLines.length] ?? 0,
+  };
 }
 
 interface BranchCompactionState {
@@ -515,6 +550,7 @@ export function computeSessionContextBreakdown(
   let projectContextText = '';
   let skillsSectionText = '';
   let mcpServersSectionText = '';
+  let codemodeSectionText = '';
   let systemPromptTokens = 0;
   let basePromptTokens = 0;
   const namedSectionTokens = new Map<string, number>();
@@ -531,6 +567,7 @@ export function computeSessionContextBreakdown(
       if (name === 'project_context') projectContextText = text;
       else if (name === 'skills') skillsSectionText = text;
       else if (name === 'mcp_servers') mcpServersSectionText = text;
+      else if (name === 'codemode') codemodeSectionText = text;
       else {
         const tokens = estimateTextTokens(text);
         systemPromptTokens += tokens;
@@ -541,28 +578,17 @@ export function computeSessionContextBreakdown(
     const fullPrompt = session.systemPrompt || '';
     projectContextText = extractXmlTag(fullPrompt, 'project_context');
     skillsSectionText = extractXmlTag(fullPrompt, 'skills');
-    mcpServersSectionText = extractXmlTag(fullPrompt, 'mcp_servers');
+    const outsideInstructionFiles = fullPrompt.replace(projectContextText, '').replace(skillsSectionText, '');
+    mcpServersSectionText = extractXmlTag(outsideInstructionFiles, 'mcp_servers');
+    codemodeSectionText = extractXmlTag(outsideInstructionFiles, 'codemode');
     systemPromptTokens = Math.max(
       0,
       estimateTextTokens(fullPrompt)
         - estimateTextTokens(projectContextText)
         - estimateTextTokens(skillsSectionText)
-        - estimateTextTokens(mcpServersSectionText),
+        - estimateTextTokens(mcpServersSectionText)
+        - estimateTextTokens(codemodeSectionText),
     );
-  }
-
-  const systemPromptSections: ContextBreakdownPromptSection[] = [];
-  if (systemMessage?.sections) {
-    if (basePromptTokens > 0) systemPromptSections.push({ name: 'base', tokens: basePromptTokens });
-    for (const [name, tokens] of namedSectionTokens) {
-      if (tokens <= 0) continue;
-      const existing = systemPromptSections.find((section) => section.name === name);
-      if (existing !== undefined) existing.tokens += tokens;
-      else systemPromptSections.push({ name, tokens });
-    }
-    systemPromptSections.sort((a, b) => b.tokens - a.tokens || a.name.localeCompare(b.name));
-  } else if (systemPromptTokens > 0) {
-    systemPromptSections.push({ name: 'base', tokens: systemPromptTokens });
   }
 
   const rawAgentsFiles = session.resourceLoader.getAgentsFiles().agentsFiles;
@@ -627,12 +653,40 @@ export function computeSessionContextBreakdown(
     (a, b) => Number(b.loaded) - Number(a.loaded) || b.tokens - a.tokens || a.name.localeCompare(b.name),
   );
 
-  const mcpInstructions = parseMcpInstructions(mcpServersSectionText, namespaceToServerName);
-  const mcpInstructionsTokens = mcpServersSectionText
-    ? (mcpInstructions.length > 0
-      ? mcpInstructions.reduce((sum, item) => sum + item.tokens, 0)
+  const serverInstructions = parseMcpInstructions(mcpServersSectionText, namespaceToServerName);
+  const mcpServersTokens = mcpServersSectionText
+    ? (serverInstructions.length > 0
+      ? serverInstructions.reduce((sum, item) => sum + item.tokens, 0)
       : estimateTextTokens(mcpServersSectionText))
     : 0;
+  const codemodeMcp = parseCodemodeMcpInstructions(codemodeSectionText, namespaceToServerName);
+  const instructionTokens = new Map<string, number>();
+  for (const item of [...serverInstructions, ...codemodeMcp.instructions]) {
+    instructionTokens.set(item.serverName, (instructionTokens.get(item.serverName) ?? 0) + item.tokens);
+  }
+  const mcpInstructions = [...instructionTokens]
+    .map(([serverName, tokens]) => ({ serverName, tokens }))
+    .sort((a, b) => b.tokens - a.tokens || a.serverName.localeCompare(b.serverName));
+  const mcpInstructionsTokens = mcpServersTokens
+    + codemodeMcp.instructions.reduce((sum, item) => sum + item.tokens, 0);
+  if (codemodeMcp.otherTokens > 0) {
+    systemPromptTokens += codemodeMcp.otherTokens;
+    namedSectionTokens.set('codemode', codemodeMcp.otherTokens);
+  }
+
+  const systemPromptSections: ContextBreakdownPromptSection[] = [];
+  if (systemMessage?.sections) {
+    if (basePromptTokens > 0) systemPromptSections.push({ name: 'base', tokens: basePromptTokens });
+    for (const [name, tokens] of namedSectionTokens) {
+      if (tokens <= 0) continue;
+      const existing = systemPromptSections.find((section) => section.name === name);
+      if (existing !== undefined) existing.tokens += tokens;
+      else systemPromptSections.push({ name, tokens });
+    }
+    systemPromptSections.sort((a, b) => b.tokens - a.tokens || a.name.localeCompare(b.name));
+  } else if (systemPromptTokens > 0) {
+    systemPromptSections.push({ name: 'base', tokens: systemPromptTokens });
+  }
 
   const visibleSkills = session.resourceLoader.getSkills().skills.filter((skill) => !skill.disableModelInvocation);
   const skillsTokens = skillsSectionText ? estimateTextTokens(skillsSectionText) : 0;

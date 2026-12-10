@@ -1,6 +1,6 @@
 # Pi Host (`server/lib/pi`)
 
-The in-process host for `@earendil-works/pi-coding-agent@1.8.0`. It owns the Pi
+The in-process host for `@earendil-works/pi-coding-agent@1.9.0`. It owns the Pi
 runtime, sessions, model and provider state, image references, and the
 `/api/pi/ws` gateway. `server/lib/shared`, `server/lib/git` and `@pialo/contracts` are its only
 shared layers; the deleted upstream runtime has no remaining dependency path.
@@ -109,7 +109,7 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 | `resources-routes.ts` | 会话资源快照、子智能体 transcript/stop，以及后台命令的 output/stop RPC。stop 等待结算，超时返回 `SESSION_BUSY`。 |
 | `governance-routes.ts` | Project trust, skills, packages and session-tree RPCs. Every package mutation publishes `catalog.changed` for its scope, except the two plugin switches that the delegation wiring already publishes. |
 | `todos/`, `todos-routes.ts`, `todos-host.ts` | 会话级 Todo 列表：分支派生、`TodoWrite` 工具、面板的只读 RPC，以及把它们装配进宿主的对象。契约与不变式见 `todos/DOCUMENTATION.md`。 |
-| `context-breakdown.ts` | 从在线或重附着的 `AgentSession` 计算上下文窗口各分类（系统提示词、指令文件、技能索引、活跃与延迟系统工具、活跃与延迟 MCP 工具、MCP 服务说明、对话消息及剩余空间）的 token 用量与下钻明细，支撑 `session.contextBreakdown`。对话分类另按内容估算四类权重并用同一配平函数对齐权威 `messages` 总量，输出前 5 大工具；分支扫描产出压缩、分支总结、模型切换与缓存失效事件，以及供概览使用的轻量分步趋势 `trendSteps`。 |
+| `context-breakdown.ts` | 从在线或重附着的 `AgentSession` 计算上下文窗口各分类（系统提示词、指令文件、技能索引、活跃与延迟系统工具、活跃与延迟 MCP 工具、取自 `mcp_servers` 与 `codemode` 两段的 MCP 服务说明、对话消息及剩余空间）的 token 用量与下钻明细，支撑 `session.contextBreakdown`。对话分类另按内容估算四类权重并用同一配平函数对齐权威 `messages` 总量，输出前 5 大工具；分支扫描产出压缩、分支总结、模型切换与缓存失效事件，以及供概览使用的轻量分步趋势 `trendSteps`。 |
 | `context-cache-stats.ts` | 只读公开 `SessionEntry` 的分支扫描器：按上一步请求总量与 `cacheRead` 的差值识别缓存失效，记录缺失 Token、按模型缓存读取单价折算的成本、空闲时长与是否切模型。压缩、分支总结与 fork 边界只重置比较基线，保留“该供应商报过缓存”的锁存；fork 之后的统计丢弃父会话账单。 |
 | `context-request.ts` | `session.contextRequest` 的投影器：按口径 A 选择目标叶节点与对比基线，用公开 `buildSessionProjection` 构建实际请求，把图片转成引用、剥离非模型字段、单字段限 64 KiB，并在超帧预算时依次清 `raw`、截留尾部条目。 |
 | `session-context.ts` | 把上下文只读查询（`session.contextBreakdown` 与 `session.contextRequest`）从 `session-manager.ts` 收拢出来的读取器；负责目录规范化、历史会话附着与把 `AgentSession` 适配成两个构建器的输入。 |
@@ -406,6 +406,7 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 - 原始请求快照先按原文计算每个条目的 Token，再把消息正文与工具参数里的图片都换成引用并剥离 `structuredContent`、`details`、`nestedCalls` 与思考签名；前缀条目与对话条目的字符串都限 64 KiB，最终帧经分级退化严格不超过 `WIRE_FRAME_BUDGET_BYTES - WIRE_RPC_ENVELOPE_SLACK_BYTES`。
 - `session.getStats` 传入 `directory` 时先按目录附着历史会话；`reasoning` 只在模型或工具上报过时出现，绝不以 `0` 冒充缺失数据。
 - 压缩后尚未产生新回复时，`compacted: true`，不返回 `messageBreakdown`，也不输出过期的窗口百分比。
+- `mcp_instructions` 取自两个系统提示段：`mcp_servers` 段的每一行，以及 `codemode` 段里指向已注册命名空间的 `- <namespace>: <说明>` 行。`codemode` 段的其余内容仍计入 `system_prompt`，并在提示段列表里显示为 `codemode`：发现机制的说明行、宿主自己工具的命名空间、内联的工具声明及其描述。两段按服务器名合并，同一服务器的 token 相加。无 `sections` 时两个段都只在指令文件和技能索引之外提取，用户 `AGENTS.md` 里的示例不会被当成真实段。
 
 ### 为什么按权重配平而不是逐条累加
 
@@ -430,6 +431,12 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 ### 为什么事件与对话拆分同一次响应返回
 
 面板在一次打开里同时需要窗口构成和演进事件，分两次请求会让两部分的截止时间不同。服务端已持有分支，扫描一次并截断到 30 条，比多一个 RPC 更省往返。
+
+### 为什么 MCP 服务说明同时从 mcp_servers 和 codemode 两段解析
+
+Pi 1.9.0 起，codemode 工具的描述不再内联工具声明，可从脚本调用的命名空间改为列在系统提示的 `codemode` 段，MCP 服务器的说明跟着命名空间走。只读 `mcp_servers` 段会把已注册服务器的说明算进系统提示词，面板上的 MCP 服务说明分类只剩还没连上的服务器。
+
+两段并不互斥。`builtin:mcp` 先于 `builtin:codemode` 注册，MCP 处理器运行时 `codemode` 段还没写入，于是 `mcp_servers` 列出全部间接服务器，随后 `codemode` 段又把它们的命名空间列一遍，模型收到的提示里也确实写了两遍。两处的 token 都真实占用上下文，所以相加；面板用服务器名作条目 id，所以合并成一行。
 
 ## Wire surface
 
