@@ -116,6 +116,276 @@ describe("SessionMessageLoader", () => {
     childStores.disposeAll()
   })
 
+  test("reconciles live and persisted compaction records across refresh and reconnect without duplicating", async () => {
+    const target = { directory: "/compact-repo", sessionID: "session-compact" }
+    const user = createRecord(target.sessionID, "pi:session-compact:10:user", 10, "user")
+    const beforeAssistant = createRecord(target.sessionID, "pi:session-compact:20:assistant", 20, "assistant")
+    const afterAssistant = createRecord(target.sessionID, "pi:session-compact:40:assistant", 40, "assistant")
+    const persistedCompaction: Message = {
+      id: "3abdf589",
+      entryID: "3abdf589",
+      sessionID: target.sessionID,
+      role: "compaction",
+      time: { created: 35 },
+      status: "completed",
+      reason: "manual",
+      summary: "Goal: ship cold reads",
+    }
+
+    // Case 1: authoritative live compaction_end followed by history refresh aligns timestamp and keeps one row.
+    {
+      const { childStores, loader } = createLoader(async () => response([
+        user,
+        beforeAssistant,
+        { info: persistedCompaction, parts: [] },
+        afterAssistant,
+      ]))
+      const store = childStores.ensureChild(target.directory, { bootstrap: false })
+      const liveAuthoritative: Message = {
+        ...persistedCompaction,
+        time: { created: 21 },
+        reason: "auto",
+      }
+      store.setState({ message: { [target.sessionID]: [user.info, beforeAssistant.info, liveAuthoritative, afterAssistant.info] } })
+      await loader.refreshTail(target, 30)
+      const compactions = store.getState().message[target.sessionID].filter((message) => message.role === "compaction")
+      expect(compactions).toHaveLength(1)
+      expect(compactions[0]).toMatchObject({ id: "3abdf589", entryID: "3abdf589", time: { created: 35 } })
+      loader.dispose()
+      childStores.disposeAll()
+    }
+
+    // Case 2: legacy host completed compaction without entryId (even with skewed local clock past next assistant) collapses into persisted copy.
+    {
+      const { childStores, loader } = createLoader(async () => response([
+        user,
+        beforeAssistant,
+        { info: persistedCompaction, parts: [] },
+        afterAssistant,
+      ]))
+      const store = childStores.ensureChild(target.directory, { bootstrap: false })
+      const legacyLiveCompleted: Message = {
+        id: "pi:session-compact:compaction:50",
+        sessionID: target.sessionID,
+        role: "compaction",
+        time: { created: 50 },
+        status: "completed",
+        reason: "auto",
+        summary: "Goal: ship cold reads",
+      }
+      store.setState({ message: { [target.sessionID]: [user.info, beforeAssistant.info, afterAssistant.info, legacyLiveCompleted] } })
+      await loader.refreshTail(target, 30)
+      const messages = store.getState().message[target.sessionID]
+      expect(messages.map((message) => message.id)).toEqual([
+        user.info.id,
+        beforeAssistant.info.id,
+        "3abdf589",
+        afterAssistant.info.id,
+      ])
+      loader.dispose()
+      childStores.disposeAll()
+    }
+
+    // Case 3: disconnected while compaction was running (missed compaction_end); reconnect refresh replaces running placeholder with persisted record.
+    {
+      const { childStores, loader } = createLoader(async () => response([
+        user,
+        beforeAssistant,
+        { info: persistedCompaction, parts: [] },
+        afterAssistant,
+      ]))
+      const store = childStores.ensureChild(target.directory, { bootstrap: false })
+      const liveRunning: Message = {
+        id: "pi:session-compact:compaction:21",
+        sessionID: target.sessionID,
+        role: "compaction",
+        time: { created: 21 },
+        status: "running",
+        reason: "auto",
+        summary: "",
+      }
+      store.setState({ message: { [target.sessionID]: [user.info, beforeAssistant.info, liveRunning] } })
+      await loader.ensure(target, { reason: "navigation" })
+      const compactions = store.getState().message[target.sessionID].filter((message) => message.role === "compaction")
+      expect(compactions).toHaveLength(1)
+      expect(compactions[0]).toMatchObject({ id: "3abdf589", entryID: "3abdf589", status: "completed" })
+      loader.dispose()
+      childStores.disposeAll()
+    }
+
+    // Case 4: running compaction not yet persisted stays intact when refresh returns only earlier history (including an older compaction).
+    {
+      const olderCompaction: Message = {
+        id: "1111aaaa",
+        entryID: "1111aaaa",
+        sessionID: target.sessionID,
+        role: "compaction",
+        time: { created: 15 },
+        status: "completed",
+        reason: "manual",
+        summary: "Earlier summary",
+      }
+      const { childStores, loader } = createLoader(async () => response([
+        user,
+        { info: olderCompaction, parts: [] },
+        beforeAssistant,
+      ]))
+      const store = childStores.ensureChild(target.directory, { bootstrap: false })
+      const liveRunning: Message = {
+        id: "pi:session-compact:compaction:21",
+        sessionID: target.sessionID,
+        role: "compaction",
+        time: { created: 21 },
+        status: "running",
+        reason: "auto",
+        summary: "",
+      }
+      store.setState({ message: { [target.sessionID]: [beforeAssistant.info, liveRunning] } })
+      await loader.refreshTail(target, 30)
+      const compactions = store.getState().message[target.sessionID].filter((message) => message.role === "compaction")
+      expect(compactions.map((message) => ({ id: message.id, status: message.status }))).toEqual([
+        { id: "1111aaaa", status: "completed" },
+        { id: "pi:session-compact:compaction:21", status: "running" },
+      ])
+      loader.dispose()
+      childStores.disposeAll()
+    }
+
+    // Case 5: two distinct persisted compactions in the same session are both preserved even if their summaries match.
+    {
+      const secondCompaction: Message = {
+        id: "9999ffff",
+        entryID: "9999ffff",
+        sessionID: target.sessionID,
+        role: "compaction",
+        time: { created: 55 },
+        status: "completed",
+        reason: "manual",
+        summary: "Goal: ship cold reads",
+      }
+      const { childStores, loader } = createLoader(async () => response([
+        user,
+        { info: persistedCompaction, parts: [] },
+        afterAssistant,
+        { info: secondCompaction, parts: [] },
+      ]))
+      const store = childStores.ensureChild(target.directory, { bootstrap: false })
+      const legacySecond: Message = {
+        id: "pi:session-compact:compaction:56",
+        sessionID: target.sessionID,
+        role: "compaction",
+        time: { created: 56 },
+        status: "completed",
+        reason: "auto",
+        summary: "Goal: ship cold reads",
+      }
+      store.setState({ message: { [target.sessionID]: [user.info, persistedCompaction, afterAssistant.info, legacySecond] } })
+      await loader.refreshTail(target, 30)
+      const compactions = store.getState().message[target.sessionID].filter((message) => message.role === "compaction")
+      expect(compactions.map((message) => message.id)).toEqual(["3abdf589", "9999ffff"])
+      loader.dispose()
+      childStores.disposeAll()
+    }
+
+    // Case 6: markHistoryStale skips unpersisted temporary compactions when picking the gap anchor, and loadOlder never drops a trailing running compaction.
+    {
+      const olderCompaction: Message = {
+        id: "0000aaaa",
+        entryID: "0000aaaa",
+        sessionID: target.sessionID,
+        role: "compaction",
+        time: { created: 5 },
+        status: "completed",
+        reason: "manual",
+        summary: "Ancient summary",
+      }
+      const requests: PageRequest[] = []
+      const { childStores, loader } = createLoader(async (input) => {
+        requests.push(input)
+        if (input.cursor === user.info.id) {
+          return response([{ info: olderCompaction, parts: [] }])
+        }
+        return response([user, beforeAssistant], user.info.id)
+      })
+      const store = childStores.ensureChild(target.directory, { bootstrap: false })
+      await loader.ensure(target, { reason: "navigation" })
+      const liveRunning: Message = {
+        id: "pi:session-compact:compaction:25",
+        sessionID: target.sessionID,
+        role: "compaction",
+        time: { created: 25 },
+        status: "running",
+        reason: "auto",
+        summary: "",
+      }
+      store.setState({
+        message: {
+          [target.sessionID]: [...store.getState().message[target.sessionID], liveRunning],
+        },
+      })
+
+      await loader.loadOlder(target)
+      expect(store.getState().message[target.sessionID].map((message) => message.id)).toEqual([
+        "0000aaaa",
+        user.info.id,
+        beforeAssistant.info.id,
+        "pi:session-compact:compaction:25",
+      ])
+
+      const beforeCount = requests.length
+      loader.markHistoryStale()
+      await loader.refreshTail(target, 30)
+      expect(requests.length - beforeCount).toBe(1)
+      expect(store.getState().message[target.sessionID].map((message) => message.id)).toEqual([
+        "0000aaaa",
+        user.info.id,
+        beforeAssistant.info.id,
+        "pi:session-compact:compaction:25",
+      ])
+      loader.dispose()
+      childStores.disposeAll()
+    }
+
+    // Case 7: opening a background session whose only in-memory record is a running compaction keeps it when history contains an earlier compaction followed by newer messages.
+    {
+      const olderCompaction: Message = {
+        id: "2222bbbb",
+        entryID: "2222bbbb",
+        sessionID: target.sessionID,
+        role: "compaction",
+        time: { created: 15 },
+        status: "completed",
+        reason: "manual",
+        summary: "Earlier summary",
+      }
+      const { childStores, loader } = createLoader(async () => response([
+        user,
+        { info: olderCompaction, parts: [] },
+        beforeAssistant,
+      ]))
+      const store = childStores.ensureChild(target.directory, { bootstrap: false })
+      const liveRunning: Message = {
+        id: "pi:session-compact:compaction:25",
+        sessionID: target.sessionID,
+        role: "compaction",
+        time: { created: 25 },
+        status: "running",
+        reason: "auto",
+        summary: "",
+      }
+      store.setState({ message: { [target.sessionID]: [liveRunning] } })
+      await loader.ensure(target, { reason: "navigation" })
+      expect(store.getState().message[target.sessionID].map((message) => message.id)).toEqual([
+        user.info.id,
+        "2222bbbb",
+        beforeAssistant.info.id,
+        "pi:session-compact:compaction:25",
+      ])
+      loader.dispose()
+      childStores.disposeAll()
+    }
+  })
+
   test("loads copied history when a fork notice arrived before navigation", async () => {
     const target = { directory: "/fork-repo", sessionID: "session-fork" }
     const prompt = createRecord(target.sessionID, "prompt", 1)

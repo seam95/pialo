@@ -574,6 +574,27 @@ test("compaction_end completes the running notice with the host summary", () => 
   })
 })
 
+test("compaction_end uses the host entryId when present so live and history ids match", () => {
+  const start = reducePiSessionEvent("session-1", asPiEvent({ type: "compaction_start", reason: "threshold" }), initialPiReducerState())
+  const end = reducePiSessionEvent("session-1", asPiEvent({
+    type: "compaction_end",
+    reason: "threshold",
+    result: { tokensBefore: 900, estimatedTokensAfter: 300, summary: "Decided to keep the retry loop." },
+    aborted: false,
+    willRetry: false,
+    entryId: "3abdf589",
+  }), start.state)
+  const completed = end.events.find((event) => event.type === "message.updated")
+  if (completed?.type !== "message.updated") throw new Error("expected message.updated")
+  expect(completed.properties.info).toMatchObject({
+    id: "3abdf589",
+    entryID: "3abdf589",
+    role: "compaction",
+    status: "completed",
+    summary: "Decided to keep the retry loop.",
+  })
+})
+
 test("a compaction that ends without a result leaves the summary empty", () => {
   const start = reducePiSessionEvent("session-1", asPiEvent({ type: "compaction_start", reason: "overflow" }), initialPiReducerState())
   const end = reducePiSessionEvent("session-1", asPiEvent({

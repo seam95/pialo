@@ -406,7 +406,7 @@ export class SessionMessageLoader {
     for (const entry of this.entries.values()) {
       if (!entry.snapshot.resolved || entry.verifiedEpoch < this.historyEpoch) continue
       const messages = this.childStores.getChild(entry.target.directory)?.getState().message[entry.target.sessionID] ?? []
-      const confirmed = messages.filter((message) => !entry.optimistic.has(message.id))
+      const confirmed = messages.filter((message) => !entry.optimistic.has(message.id) && !(message.role === "compaction" && message.entryID === undefined))
       entry.gapAnchorID = confirmed.at(-1)?.id ?? null
     }
     this.historyEpoch += 1

@@ -245,6 +245,9 @@ describe("Pi transcript projection", () => {
 
     expect(records.map((record) => record.info.role)).toEqual(["compaction", "compaction"])
     expect(records[0]?.info.id).toBe("branch")
+    expect(records[0]?.info.entryID).toBe("branch")
+    expect(records[1]?.info.id).toBe("compact")
+    expect(records[1]?.info.entryID).toBe("compact")
   })
 
   test("projects an inbox item into the pending message the transcript shows", () => {

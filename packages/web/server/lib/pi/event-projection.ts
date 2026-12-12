@@ -103,6 +103,7 @@ function wireToolResult(message: ToolResultMessage): WireToolResultMessage {
 
 function compactionEndEvent(
   event: Extract<AgentSessionEvent, { type: 'compaction_end' }>,
+  entryId: string | undefined,
 ): PiEvent {
   const result: CompactionEndResult | undefined = event.result
     ? { tokensBefore: event.result.tokensBefore, summary: event.result.summary }
@@ -118,13 +119,14 @@ function compactionEndEvent(
     willRetry: event.willRetry,
   };
   if (event.errorMessage !== undefined) projected.errorMessage = event.errorMessage;
+  if (!event.aborted && result !== undefined && entryId !== undefined) projected.entryId = entryId;
   return projected;
 }
 
-function allowlistedEvent(event: AgentSessionEvent, terminal: AgentSettlement | null, turnEntryId: string | undefined): PiEvent {
+function allowlistedEvent(event: AgentSessionEvent, terminal: AgentSettlement | null, entryId: string | undefined): PiEvent {
   if (event.type === 'agent_settled') return { type: 'agent_settled', terminal };
   if (event.type === 'entry_appended') return { type: 'entry_appended', entryType: event.entry.type };
-  if (event.type === 'compaction_end') return compactionEndEvent(event);
+  if (event.type === 'compaction_end') return compactionEndEvent(event, entryId);
   if (event.type === 'tool_execution_end') {
     return { ...event, result: stripStructuredContentFromResult(event.result) };
   }
@@ -157,7 +159,7 @@ function allowlistedEvent(event: AgentSessionEvent, terminal: AgentSettlement | 
       message: wireMessage(event.message),
       toolResults: event.toolResults.map(wireToolResult),
     };
-    if (turnEntryId !== undefined) projected.entryId = turnEntryId;
+    if (entryId !== undefined) projected.entryId = entryId;
     return projected;
   }
   return event;
@@ -168,7 +170,7 @@ export function projectSessionEvent(
   terminal: AgentSettlement | null,
   sessionId: string,
   images: ImageStore,
-  turnEntryId?: string,
+  entryId?: string,
 ): PiEvent {
-  return images.project(allowlistedEvent(event, terminal, turnEntryId), sessionId);
+  return images.project(allowlistedEvent(event, terminal, entryId), sessionId);
 }

@@ -45,7 +45,7 @@ Entry point: `src/index.ts`, re-exporting the runtime-agnostic modules:
 
 `session.getStats` 接受可选的 `directory`：宿主用它在历史会话尚未附着时按目录附着后再统计。`SessionStats.tokens.reasoning` 可选，只有模型或工具上报过推理用量时才出现。
 
-`compaction_end` 的 `result` 携带宿主写出的摘要 `summary`。实时时间线直接展开这份摘要，刷新后从历史加载的压缩摘要显示同一份内容。
+`compaction_end` 的 `result` 携带宿主写出的摘要 `summary`；成功落盘时事件顶层还携带可选的持久化条目 ID `entryId`，供实时时间线与历史记录复用同一消息 ID。旧宿主省略 `entryId` 时前端按临时记录兼容合并。
 
 发送提示词时可以附带 `PromptDisplay`。实时用户消息和历史消息使用同一结构。`contextParts` 保留用户附加的结构化上下文。会话引用只存标签需要的字段，引用全文随模型输入发送。图片名称按对应消息中保留的图片顺序排列。`session.navigateTree` 和 `session.prompt` 可携带预期叶节点；宿主核对分支后才执行，`null` 表示空根。提示词允许其后追加的模型、思考级别和会话标题记录，其他分支变更返回错误。
 

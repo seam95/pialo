@@ -147,6 +147,14 @@ function hasMessage(draft: State, sessionID: string | undefined, messageID: stri
   return messages.some((message) => message.id === messageID)
 }
 
+const findLatestCompaction = (messages: readonly Message[]): Extract<Message, { role: "compaction" }> | undefined => {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index]
+    if (message?.role === "compaction") return message
+  }
+  return undefined
+}
+
 const findRunningCompactionIndex = (messages: readonly Message[]): number => {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index]
@@ -441,12 +449,37 @@ export function applyDirectoryEvent(
         draft.message[info.sessionID] = [info]
         return true
       }
-      const runningCompaction = info.role === "compaction" && info.status !== "running"
-        ? findRunningCompactionIndex(messages)
-        : -1
-      if (runningCompaction >= 0) {
-        const running = messages[runningCompaction]
-        info = { ...info, id: running.id, time: { ...running.time } }
+      if (info.role === "compaction" && info.status !== "running") {
+        const runningCompaction = findRunningCompactionIndex(messages)
+        if (info.entryID !== undefined) {
+          const existingPersistedIndex = findMessageIndex(messages, info.id)
+          if (existingPersistedIndex >= 0) {
+            const existing = messages[existingPersistedIndex]
+            if (runningCompaction >= 0 && runningCompaction !== existingPersistedIndex) {
+              const next = [...messages]
+              next.splice(runningCompaction, 1)
+              draft.message[info.sessionID] = next
+              return true
+            }
+            if (existing?.role === "compaction" && existing.status === "completed" && existing.summary === info.summary) {
+              return false
+            }
+          } else if (runningCompaction >= 0) {
+            const running = messages[runningCompaction]
+            const next = [...messages]
+            next[runningCompaction] = { ...info, time: { ...running.time } }
+            draft.message[info.sessionID] = next
+            return true
+          }
+        } else if (runningCompaction >= 0) {
+          const running = messages[runningCompaction]
+          info = { ...info, id: running.id, time: { ...running.time } }
+        } else if (info.status === "completed" && info.summary.length > 0) {
+          const latest = findLatestCompaction(messages)
+          if (latest?.entryID !== undefined && latest.status === "completed" && latest.summary === info.summary) {
+            return false
+          }
+        }
       }
       const messageIndex = findMessageIndex(messages, info.id)
       if (messageIndex >= 0) {

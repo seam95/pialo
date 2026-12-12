@@ -295,6 +295,76 @@ function mergeMaterializedParts(
   return [...mergedParts, ...missingLiveParts]
 }
 
+const isTemporaryCompaction = (message: Message): message is Extract<Message, { role: "compaction" }> => (
+  message.role === "compaction" && message.entryID === undefined && message.status !== "failed"
+)
+
+const isAuthoritativeCompaction = (message: Message): message is Extract<Message, { role: "compaction" }> => (
+  message.role === "compaction" && message.entryID !== undefined && message.status === "completed"
+)
+
+function dropSupersededLiveCompactions(
+  currentMessages: Message[],
+  nextMessages: readonly Message[],
+): Message[] {
+  if (!currentMessages.some(isTemporaryCompaction)) return currentMessages
+
+  const existingIDs = new Set(currentMessages.map((message) => message.id))
+  const candidates: Array<{ message: Extract<Message, { role: "compaction" }>; nextIndex: number }> = []
+  for (let nextIndex = 0; nextIndex < nextMessages.length; nextIndex += 1) {
+    const message = nextMessages[nextIndex]
+    if (isAuthoritativeCompaction(message) && !existingIDs.has(message.id)) {
+      candidates.push({ message, nextIndex })
+    }
+  }
+  if (candidates.length === 0) return currentMessages
+
+  const nextIndexByID = new Map(nextMessages.map((message, index) => [message.id, index] as const))
+  const consumed = new Set<number>()
+  const dropped = new Set<number>()
+
+  for (let index = currentMessages.length - 1; index >= 0; index -= 1) {
+    const message = currentMessages[index]
+    if (!isTemporaryCompaction(message)) continue
+
+    let anchorBeforeIndex = -1
+    let prevServerTime: number | undefined
+    for (let cursor = index - 1; cursor >= 0; cursor -= 1) {
+      const prior = currentMessages[cursor]
+      if (anchorBeforeIndex < 0) {
+        const mapped = nextIndexByID.get(prior.id)
+        if (mapped !== undefined) anchorBeforeIndex = mapped
+      }
+      if (prevServerTime === undefined && !(prior.role === "compaction" && prior.entryID === undefined)) {
+        prevServerTime = prior.time.created
+      }
+      if (anchorBeforeIndex >= 0 && prevServerTime !== undefined) break
+    }
+
+    for (let candidateIndex = candidates.length - 1; candidateIndex >= 0; candidateIndex -= 1) {
+      const candidate = candidates[candidateIndex]
+      if (consumed.has(candidate.nextIndex)) continue
+      const matches = message.status === "completed"
+        ? candidate.message.summary === message.summary
+        : (message.summary.length === 0 || candidate.message.summary.startsWith(message.summary))
+          && (
+            anchorBeforeIndex >= 0
+              ? candidate.nextIndex > anchorBeforeIndex
+              : prevServerTime !== undefined
+                ? candidate.message.time.created >= prevServerTime
+                : candidate.nextIndex === nextMessages.length - 1
+          )
+      if (!matches) continue
+      consumed.add(candidate.nextIndex)
+      dropped.add(index)
+      break
+    }
+  }
+
+  if (dropped.size === 0) return currentMessages
+  return currentMessages.filter((_, index) => !dropped.has(index))
+}
+
 export function materializeSessionSnapshots(
   state: MaterializedState,
   sessionID: string,
@@ -311,29 +381,38 @@ export function materializeSessionSnapshots(
   const snapshots = nextMessages.map((message) => recordsByMessageID.get(message.id)!)
   const existingMessages = state.message[sessionID]
   const currentMessages = existingMessages ?? []
+  const isPrepend = options.mode === "prepend"
+  const withoutSuperseded = isPrepend ? currentMessages : dropSupersededLiveCompactions(currentMessages, nextMessages)
   const incomingByID = new Map(nextMessages.map((message) => [message.id, message] as const))
-  let reconciledCurrentMessages = currentMessages
-  let deliveredWhileAway = false
-  for (let index = 0; index < currentMessages.length; index += 1) {
-    const existing = currentMessages[index]
+  let reconciledCurrentMessages = withoutSuperseded
+  let reordered = false
+  for (let index = 0; index < withoutSuperseded.length; index += 1) {
+    const existing = withoutSuperseded[index]
     const incoming = incomingByID.get(existing.id)
     const delivered = existing.role === "synthetic" && existing.pending === true && incoming?.role === "synthetic"
     const completed = existing.role === "assistant"
       && incoming?.role === "assistant"
       && incoming.time.completed !== undefined
       && (existing.time.completed === undefined || existing.closedLocally === true)
-    if (!incoming || (!delivered && !completed)) continue
-    deliveredWhileAway ||= delivered
-    if (reconciledCurrentMessages === currentMessages) reconciledCurrentMessages = [...currentMessages]
+    const compactionAligned = existing.role === "compaction"
+      && incoming?.role === "compaction"
+      && (
+        existing.time.created !== incoming.time.created
+        || existing.summary !== incoming.summary
+        || existing.entryID !== incoming.entryID
+        || existing.status !== incoming.status
+      )
+    if (!incoming || (!delivered && !completed && !compactionAligned)) continue
+    reordered ||= delivered || (compactionAligned && existing.time.created !== incoming.time.created)
+    if (reconciledCurrentMessages === withoutSuperseded) reconciledCurrentMessages = [...withoutSuperseded]
     reconciledCurrentMessages[index] = incoming
   }
-  if (deliveredWhileAway) reconciledCurrentMessages = sortMessagesChronologically(reconciledCurrentMessages)
+  if (reordered) reconciledCurrentMessages = sortMessagesChronologically(reconciledCurrentMessages)
   const messages = mergeMessages(reconciledCurrentMessages, nextMessages)
   const messagesChanged = messages !== currentMessages || (existingMessages === undefined && snapshots.length === 0)
 
   let partsChanged = false
   let nextPartState = state.part
-  const isPrepend = options.mode === "prepend"
 
   for (const record of snapshots) {
     const messageID = record.info.id

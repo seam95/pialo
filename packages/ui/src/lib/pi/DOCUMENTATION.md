@@ -54,7 +54,7 @@ Enforced by `tools/oxlint/pialo/rules/pi-client-boundaries.ts`:
    - `piClient.probeHealth` and `checkHealth` report real WS readiness (with bounded wait while connecting) rather than returning hardcoded healthy stubs.
 4. **Message identity is stable across live and persisted transcripts**:
    - `projection.ts` derives a user or assistant message id from `sessionID`, `timestamp` and `role`, never from `entryId`: live Pi events carry no entry id.
-   - A history record carries its disk entry as `entryID`. Fork and transcript navigation send `entryID`; message lists, deduplication and pagination keys use `id`.
+   - A history record carries its disk entry as `entryID`. Fork and transcript navigation send `entryID`; message lists, deduplication and pagination keys use `id`. 历史投影出的压缩与分支总结记录同时把持久化条目 ID 写入 `id` 与 `entryID`，与不带 `entryID` 的实时临时压缩占位区分开。
    - 实时和历史助手消息都可带 Pi 测量的 `durationMs` 与宿主记录的 `firstTokenMs`。投影把 `durationMs` 与请求开始时间相加写到 `time.responseCompleted`（工具调用步骤）或 `time.completed`（最终回复），并把在时间窗内的 `firstTokenMs` 与开始时间相加写到 `time.firstToken`，供轮次统计计算 TTFT 与生成速度。
    - 对非 `pending` 的消息或已有后续块的 `text`/`reasoning` 块，投影也会补写 `time.end`（取 `responseEnd` 或请求开始时间），让工具执行期间与历史回放都能准确识别已结束的块；同时保持 `start === message.timestamp`，避免历史回放误算实时响应速度。
    - 成功和失败的工具结果都以 Pi 记录的结果时间为结束时间。工具开始时间用结果时间减去工具时长计算。

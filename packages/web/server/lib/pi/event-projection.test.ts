@@ -70,6 +70,47 @@ describe('projectSessionEvent', () => {
     });
   });
 
+  test('compaction_end attaches the persisted entry id only on completed compactions', () => {
+    const completed = projectSessionEvent(
+      // SAFETY: the fixture carries only the fields compaction_end projection reads.
+      {
+        type: 'compaction_end',
+        reason: 'threshold',
+        result: { tokensBefore: 900, estimatedTokensAfter: 300, summary: 'long text' },
+        aborted: false,
+        willRetry: false,
+      } as AgentSessionEvent,
+      null,
+      'session-1',
+      createImageStore(),
+      'entry-compact',
+    );
+    expect(completed).toEqual({
+      type: 'compaction_end',
+      reason: 'threshold',
+      result: { tokensBefore: 900, estimatedTokensAfter: 300, summary: 'long text' },
+      aborted: false,
+      willRetry: false,
+      entryId: 'entry-compact',
+    });
+
+    const aborted = projectSessionEvent(
+      // SAFETY: the fixture carries only the fields compaction_end projection reads.
+      {
+        type: 'compaction_end',
+        reason: 'overflow',
+        result: undefined,
+        aborted: true,
+        willRetry: false,
+      } as AgentSessionEvent,
+      null,
+      'session-1',
+      createImageStore(),
+      'entry-compact',
+    );
+    expect('entryId' in aborted).toBe(false);
+  });
+
   test('compaction_end without a result keeps result undefined', () => {
     // SAFETY: the fixture carries the fields the projection reads.
     const projected = project({

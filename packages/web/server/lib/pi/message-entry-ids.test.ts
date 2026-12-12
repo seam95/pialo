@@ -47,4 +47,51 @@ describe('appended message entry ids', () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  test('compaction_end resolves the persisted compaction entry id and omits it when aborted or missing', () => {
+    const root = tempRoot();
+    try {
+      const manager = managerOf(root, 'compact');
+      observeAppendedMessageEntryIds(manager);
+      const userId = manager.appendMessage(shared);
+      const compactionId = manager.appendCompaction('Goal summary', userId, 1200);
+
+      expect(turnEntryIdOf(manager, {
+        type: 'compaction_end',
+        reason: 'threshold',
+        result: { summary: 'Goal summary', firstKeptEntryId: userId, tokensBefore: 1200 },
+        aborted: false,
+        willRetry: false,
+      })).toBe(compactionId);
+
+      expect(turnEntryIdOf(manager, {
+        type: 'compaction_end',
+        reason: 'threshold',
+        result: { summary: 'Goal summary', firstKeptEntryId: userId, tokensBefore: 1200 },
+        aborted: true,
+        willRetry: false,
+      })).toBeUndefined();
+
+      expect(turnEntryIdOf(manager, {
+        type: 'compaction_end',
+        reason: 'threshold',
+        result: undefined,
+        aborted: false,
+        willRetry: false,
+      })).toBeUndefined();
+
+      const unobserved = managerOf(root, 'unobserved-compact');
+      const uUserId = unobserved.appendMessage(shared);
+      const uCompactId = unobserved.appendCompaction('Branch fallback summary', uUserId, 800);
+      expect(turnEntryIdOf(unobserved, {
+        type: 'compaction_end',
+        reason: 'manual',
+        result: { summary: 'Branch fallback summary', firstKeptEntryId: uUserId, tokensBefore: 800 },
+        aborted: false,
+        willRetry: false,
+      })).toBe(uCompactId);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

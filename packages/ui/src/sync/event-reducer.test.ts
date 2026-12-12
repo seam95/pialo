@@ -187,6 +187,84 @@ describe("compaction events", () => {
     expect(compactions).toHaveLength(1)
     expect(compactions[0]).toMatchObject({ id: "msg_compact", time: { created: 5 }, status: "completed", summary: "Done." })
   })
+
+  test("an authoritative compaction_end adopts the persisted entry id in place without leaving the temporary row", () => {
+    const draft = state({ message: { ses_1: [assistant(), running()] } })
+    apply(draft, {
+      type: "message.updated",
+      properties: {
+        info: {
+          id: "3abdf589",
+          entryID: "3abdf589",
+          sessionID: "ses_1",
+          role: "compaction",
+          time: { created: 9 },
+          status: "completed",
+          reason: "auto",
+          summary: "Done.",
+        },
+      },
+    })
+    const compactions = draft.message.ses_1.filter((message) => message.role === "compaction")
+    expect(compactions).toHaveLength(1)
+    expect(compactions[0]).toMatchObject({
+      id: "3abdf589",
+      entryID: "3abdf589",
+      time: { created: 5 },
+      status: "completed",
+      summary: "Done.",
+    })
+  })
+
+  test("a late compaction_end after history refresh neither duplicates nor overwrites persisted timestamps", () => {
+    const persisted: Message = {
+      id: "3abdf589",
+      entryID: "3abdf589",
+      sessionID: "ses_1",
+      role: "compaction",
+      time: { created: 20 },
+      status: "completed",
+      reason: "manual",
+      summary: "Done.",
+    }
+    const after: Message = assistant({ id: "msg_after", time: { created: 21, completed: 22 } })
+    const draft = state({ message: { ses_1: [assistant(), persisted, after] } })
+
+    expect(apply(draft, {
+      type: "message.updated",
+      properties: {
+        info: {
+          id: "3abdf589",
+          entryID: "3abdf589",
+          sessionID: "ses_1",
+          role: "compaction",
+          time: { created: 25 },
+          status: "completed",
+          reason: "auto",
+          summary: "Done.",
+        },
+      },
+    })).toBe(false)
+
+    expect(apply(draft, {
+      type: "message.updated",
+      properties: {
+        info: {
+          id: "pi:ses_1:compaction:25",
+          sessionID: "ses_1",
+          role: "compaction",
+          time: { created: 25 },
+          status: "completed",
+          reason: "auto",
+          summary: "Done.",
+        },
+      },
+    })).toBe(false)
+
+    const compactions = draft.message.ses_1.filter((message) => message.role === "compaction")
+    expect(compactions).toHaveLength(1)
+    expect(compactions[0]).toMatchObject({ id: "3abdf589", time: { created: 20 } })
+  })
 })
 
 describe("message events", () => {

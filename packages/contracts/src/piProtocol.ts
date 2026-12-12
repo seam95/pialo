@@ -122,6 +122,7 @@ export type PiEvent =
       aborted: boolean;
       willRetry: boolean;
       errorMessage?: string;
+      entryId?: string;
     }
   | {
       type: "auto_retry_start";

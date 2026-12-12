@@ -120,15 +120,20 @@ const compactionMessage = (
   summary: string,
   status: "running" | "completed" | "failed",
   reason: "manual" | "threshold" | "overflow",
-): CompactionMessage => ({
-  id,
-  sessionID: sessionId,
-  role: "compaction",
-  time: { created: Date.now() },
-  status,
-  reason: reason === "manual" ? "manual" : "auto",
-  summary,
-})
+  entryId?: string,
+): CompactionMessage => {
+  const message: CompactionMessage = {
+    id,
+    sessionID: sessionId,
+    role: "compaction",
+    time: { created: Date.now() },
+    status,
+    reason: reason === "manual" ? "manual" : "auto",
+    summary,
+  }
+  if (entryId !== undefined) message.entryID = entryId
+  return message
+}
 
 const closePriorOpenBlocks = (
   timings: Record<number, AssistantPartTiming>,
@@ -555,7 +560,10 @@ export function reducePiSessionEvent(
       return { events, state }
     }
     case "compaction_end": {
-      const id = state.compactionMessageId ?? `pi:${sessionId}:compaction:${Date.now()}`
+      const persistedId = !event.aborted && event.result !== undefined && typeof event.entryId === "string" && event.entryId.length > 0
+        ? event.entryId
+        : undefined
+      const id = persistedId ?? state.compactionMessageId ?? `pi:${sessionId}:compaction:${Date.now()}`
       state.compactionMessageId = undefined
       const info = compactionMessage(
         id,
@@ -563,6 +571,7 @@ export function reducePiSessionEvent(
         event.result?.summary ?? "",
         event.aborted ? "failed" : "completed",
         event.reason,
+        persistedId,
       )
       events.push({ type: "message.updated", properties: { info } })
       return { events, state }

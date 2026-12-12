@@ -233,6 +233,7 @@ const compactionRecord = (
   const id = message.entryId
   const info: CompactionMessage = {
     id,
+    entryID: id,
     sessionID: sessionId,
     role: "compaction",
     time: { created: message.timestamp },

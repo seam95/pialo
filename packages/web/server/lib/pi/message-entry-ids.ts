@@ -3,7 +3,13 @@ import type { AgentSession, AgentSessionEvent, SessionEntry } from '@earendil-wo
 
 import type { VisualizationCaptureMessage } from '../visualize/store.js';
 
+interface CapturedCompaction {
+  entryId: string;
+  summary: string;
+}
+
 const capturedEntryIds = new WeakMap<AgentSession['sessionManager'], WeakMap<AgentMessage, string>>();
+const capturedCompactions = new WeakMap<AgentSession['sessionManager'], CapturedCompaction>();
 const observedManagers = new WeakSet<AgentSession['sessionManager']>();
 
 export const appendedEntryIdOf = (
@@ -22,6 +28,12 @@ export function observeAppendedMessageEntryIds(manager: AgentSession['sessionMan
     ids.set(message, entryId);
     return entryId;
   };
+  const appendCompaction = manager.appendCompaction.bind(manager);
+  manager.appendCompaction = (summary, firstKeptEntryId, tokensBefore, details, fromHook, usage) => {
+    const entryId = appendCompaction(summary, firstKeptEntryId, tokensBefore, details, fromHook, usage);
+    capturedCompactions.set(manager, { entryId, summary });
+    return entryId;
+  };
 }
 
 export const assistantCaptureMessagesOf = (branch: readonly SessionEntry[]): VisualizationCaptureMessage[] => branch.flatMap(
@@ -30,11 +42,33 @@ export const assistantCaptureMessagesOf = (branch: readonly SessionEntry[]): Vis
     : []),
 );
 
+function persistedCompactionEntryIdOf(
+  manager: AgentSession['sessionManager'],
+  summary: string,
+): string | undefined {
+  const captured = capturedCompactions.get(manager);
+  if (captured !== undefined && captured.summary === summary) {
+    capturedCompactions.delete(manager);
+    return captured.entryId;
+  }
+  const branch = manager.getBranch();
+  for (let index = branch.length - 1; index >= 0; index -= 1) {
+    const entry = branch[index];
+    if (entry?.type !== 'compaction') continue;
+    return entry.summary === summary ? entry.id : undefined;
+  }
+  return undefined;
+}
+
 export function turnEntryIdOf(
   manager: AgentSession['sessionManager'],
   event: AgentSessionEvent,
 ): string | undefined {
-  return event.type === 'turn_end' ? persistedEntryIdOf(manager, event.message) : undefined;
+  if (event.type === 'turn_end') return persistedEntryIdOf(manager, event.message);
+  if (event.type === 'compaction_end' && !event.aborted && event.result !== undefined) {
+    return persistedCompactionEntryIdOf(manager, event.result.summary);
+  }
+  return undefined;
 }
 
 export function persistedEntryIdOf(
