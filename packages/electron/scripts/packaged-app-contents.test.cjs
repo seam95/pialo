@@ -328,7 +328,7 @@ test('the packaged viz assets must carry the version the server requests', () =>
     assert.throws(
       () => verifyPackagedAppContents(resources, architecture),
       (error) => {
-        assert.match(error.message, /viz-assets[\\/]1\.1\.0 is missing/);
+        assert.match(error.message, /viz-assets[\\/]1\.1\.1 is missing/);
         return true;
       },
     );
@@ -341,7 +341,7 @@ test('the current viz asset version must hold every shipped file', () => {
   const architecture = target('darwin', 'arm64');
   const { directory, resources } = packagedResources(architecture);
   try {
-    writeShippedAssets(resources, '1.1.0', shippedAssets.filter((name) => name !== 'charts.js'));
+    writeShippedAssets(resources, '1.1.1', shippedAssets.filter((name) => name !== 'charts.js'));
     assert.throws(
       () => verifyPackagedAppContents(resources, architecture),
       (error) => {

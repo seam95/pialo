@@ -30,3 +30,13 @@ test('the switch keeps a visible focus ring', async () => {
   expect(body).toContain('outline-offset');
   expect(body).not.toContain('border-color');
 });
+
+test('inline scroll containers keep overscroll chaining open to the host transcript', async () => {
+  const css = await read('./shell.css');
+  const standaloneRule = /html\[data-pialo-standalone\]\s*\{([^}]*)\}/.exec(css);
+  expect(standaloneRule).not.toBeNull();
+  expect(standaloneRule?.[1]).toContain('overscroll-behavior-x: none');
+
+  const inlineCss = css.replace(/html\[data-pialo-standalone\]\s*\{[^}]*\}/g, '');
+  expect(inlineCss).not.toContain('overscroll-behavior');
+});

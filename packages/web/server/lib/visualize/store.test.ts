@@ -393,7 +393,7 @@ describe('visualization store', () => {
     expect(resolved.status).toBe('ready');
     if (resolved.status !== 'ready') return;
     expect(resolved.offlineOnly).toBe(true);
-    expect(resolved.vizAssetsVersion).toBe('1.1.0');
+    expect(resolved.vizAssetsVersion).toBe('1.1.1');
   });
 
   test('a resolve whose directory does not belong to the session is refused', async () => {

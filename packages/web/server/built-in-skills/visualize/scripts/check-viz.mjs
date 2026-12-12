@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const MAX_BYTES = 1_000_000;
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
-const VIZ_ASSETS_VERSION = '1.1.0';
+const VIZ_ASSETS_VERSION = '1.1.1';
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const BRIDGE_MARKER = 'standalone-host-bridge';
 const USAGE = [
@@ -591,12 +591,14 @@ const readAsset = (directory, name) => {
 };
 
 const assetsDirectoryOf = () => {
-  const candidates = [];
-  if (process.env.PIALO_VIZ_ASSETS_DIR) candidates.push(process.env.PIALO_VIZ_ASSETS_DIR);
-  if (process.env.PIALO_DIST_DIR) candidates.push(path.join(process.env.PIALO_DIST_DIR, 'viz-assets'));
-  candidates.push(path.resolve(SCRIPT_DIR, '..', '..', '..', '..', 'dist', 'viz-assets'));
-  candidates.push(path.resolve(SCRIPT_DIR, '..', '..', '..', '..', '..', 'dist', 'viz-assets'));
-  candidates.push(path.resolve(SCRIPT_DIR, '..', '..', '..', 'web-dist', 'viz-assets'));
+  const candidates = process.env.PIALO_VIZ_ASSETS_DIR
+    ? [process.env.PIALO_VIZ_ASSETS_DIR]
+    : [
+      ...(process.env.PIALO_DIST_DIR ? [path.join(process.env.PIALO_DIST_DIR, 'viz-assets')] : []),
+      path.resolve(SCRIPT_DIR, '..', '..', '..', '..', 'dist', 'viz-assets'),
+      path.resolve(SCRIPT_DIR, '..', '..', '..', '..', '..', 'dist', 'viz-assets'),
+      path.resolve(SCRIPT_DIR, '..', '..', '..', 'web-dist', 'viz-assets'),
+    ];
   for (const candidate of candidates) {
     const version = path.join(candidate, VIZ_ASSETS_VERSION);
     if (fs.existsSync(path.join(version, 'charts.js')) && fs.existsSync(path.join(version, 'shell.css')) && fs.existsSync(path.join(version, 'standalone-host-bridge.js'))) {

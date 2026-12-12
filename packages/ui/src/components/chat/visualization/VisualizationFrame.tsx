@@ -403,47 +403,49 @@ export function VisualizationFrame({
           <span dir="auto" className="min-w-0 flex-1 truncate typography-meta text-muted-foreground">{title}</span>
         </div>
       )}
-      <div
-        data-visualization-viewport=""
-        className="relative w-full overflow-hidden rounded-xl border border-edge bg-card"
-        style={{ height: visualization.phase === 'notice' || visualization.phase === 'error' ? undefined : visualization.height }}
-      >
-        {visualization.srcDoc ? (
-          <iframe
-            key={visualization.frameKey}
-            ref={frameRef}
-            title={title}
-            srcDoc={visualization.srcDoc}
-            sandbox="allow-scripts allow-forms"
-            className={cn('block size-full border-0 bg-transparent transition-opacity duration-150', ready ? 'opacity-100' : 'opacity-0')}
-            onPointerEnter={() => visualization.postPointer(true)}
-            onPointerLeave={() => visualization.postPointer(false)}
-          />
-        ) : null}
-        {visualization.phase === 'loading' || visualization.phase === 'waiting' ? (
-          <VisualizationSkeleton label={t('chat.visualize.loading')} />
-        ) : null}
-        {visualization.phase === 'notice' || visualization.phase === 'error' ? (
-          <div className="flex flex-col gap-2 p-4" role="status">
-            <div className="flex items-start gap-2">
-              <Icon name="information" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-              <div className="min-w-0 flex-1">
-                <p className="typography-meta text-foreground">{noticeMessage ?? failureMessage}</p>
-                {visualization.errorMessage ? (
-                  <p className="mt-1 break-words typography-micro text-muted-foreground" dir="ltr">{visualization.errorMessage}</p>
-                ) : null}
+      <div className="overflow-hidden rounded-xl border border-edge bg-card">
+        <div
+          data-visualization-viewport=""
+          className="relative w-full"
+          style={{ height: visualization.phase === 'notice' || visualization.phase === 'error' ? undefined : visualization.height }}
+        >
+          {visualization.srcDoc ? (
+            <iframe
+              key={visualization.frameKey}
+              ref={frameRef}
+              title={title}
+              srcDoc={visualization.srcDoc}
+              sandbox="allow-scripts allow-forms"
+              className={cn('block size-full border-0 bg-transparent transition-opacity duration-150', ready ? 'opacity-100' : 'opacity-0')}
+              onPointerEnter={() => visualization.postPointer(true)}
+              onPointerLeave={() => visualization.postPointer(false)}
+            />
+          ) : null}
+          {visualization.phase === 'loading' || visualization.phase === 'waiting' ? (
+            <VisualizationSkeleton label={t('chat.visualize.loading')} />
+          ) : null}
+          {visualization.phase === 'notice' || visualization.phase === 'error' ? (
+            <div className="flex flex-col gap-2 p-4" role="status">
+              <div className="flex items-start gap-2">
+                <Icon name="information" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                <div className="min-w-0 flex-1">
+                  <p className="typography-meta text-foreground">{noticeMessage ?? failureMessage}</p>
+                  {visualization.errorMessage ? (
+                    <p className="mt-1 break-words typography-micro text-muted-foreground" dir="ltr">{visualization.errorMessage}</p>
+                  ) : null}
 
+                </div>
               </div>
+              {visualization.phase === 'error' ? (
+                <div>
+                  <Button variant="outline" size="sm" onClick={visualization.retry}>
+                    {t('chat.visualize.retry')}
+                  </Button>
+                </div>
+              ) : null}
             </div>
-            {visualization.phase === 'error' ? (
-              <div>
-                <Button variant="outline" size="sm" onClick={visualization.retry}>
-                  {t('chat.visualize.retry')}
-                </Button>
-              </div>
-            ) : null}
-          </div>
-        ) : null}
+          ) : null}
+        </div>
       </div>
       {ready && hiddenImages > 0 ? (
         <p className="mt-1 typography-micro text-muted-foreground">

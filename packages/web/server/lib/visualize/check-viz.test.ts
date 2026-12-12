@@ -34,7 +34,7 @@ const lineConfig: ChartFixture = {
 };
 
 const writeAssets = (directory: string): string => {
-  fs.mkdirSync(path.join(directory, '1.1.0'), { recursive: true });
+  fs.mkdirSync(path.join(directory, '1.1.1'), { recursive: true });
   const files = new Map([
     ['shell.css', '.export-shell{display:block}'],
     ['shell-runtime.js', 'globalThis.__exportShell = true;'],
@@ -43,7 +43,7 @@ const writeAssets = (directory: string): string => {
     ['charts.js', 'export const chart = "charts";'],
     ['widgets-waterfall.js', 'export const waterfall = "waterfall";'],
   ]);
-  for (const [name, content] of files) fs.writeFileSync(path.join(directory, '1.1.0', name), content);
+  for (const [name, content] of files) fs.writeFileSync(path.join(directory, '1.1.1', name), content);
   return directory;
 };
 
@@ -55,7 +55,7 @@ const runWithAssets = (...args: string[]) => spawnSync(process.execPath, [script
 });
 
 const assetsWithoutBridge = (): string => {
-  const directory = path.join(root, 'assets-no-bridge', '1.1.0');
+  const directory = path.join(root, 'assets-no-bridge', '1.1.1');
   fs.mkdirSync(directory, { recursive: true });
   const files: [string, string][] = [
     ['shell.css', '.export-shell{display:block}'],
@@ -366,9 +366,11 @@ describe('check-viz --export', () => {
   test('a missing host bridge fails instead of falling back', () => {
     const source = write('plain.html', '<div>plain</div>');
     const out = path.join(root, 'plain-out.html');
+    const distDir = path.join(root, 'dist');
+    writeAssets(path.join(distDir, 'viz-assets'));
     const result = spawnSync(process.execPath, [script, '--export', source, out], {
       encoding: 'utf8',
-      env: { ...process.env, PIALO_VIZ_ASSETS_DIR: assetsWithoutBridge(), PIALO_DIST_DIR: '' },
+      env: { ...process.env, PIALO_VIZ_ASSETS_DIR: assetsWithoutBridge(), PIALO_DIST_DIR: distDir },
     });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('PIALO_VIZ_ASSETS_DIR');

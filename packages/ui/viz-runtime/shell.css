@@ -89,6 +89,9 @@
     -webkit-font-smoothing: antialiased;
     -webkit-text-size-adjust: 100%;
     overflow-x: auto;
+  }
+
+  html[data-pialo-standalone] {
     overscroll-behavior-x: none;
   }
 
@@ -226,7 +229,6 @@
     margin-inline: auto;
     max-width: 100%;
     overflow: auto;
-    overscroll-behavior: contain;
   }
 
   .tr-box {
@@ -282,7 +284,6 @@
 
   .tr-table {
     overflow-x: auto;
-    overscroll-behavior-x: none;
     border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
     border-radius: calc(var(--tr-rem) * 0.5);
     background-color: var(--card);

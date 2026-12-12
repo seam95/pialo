@@ -34,6 +34,7 @@
 - **`entryId` 决定请求是否发出。** `entryId` 取 `message.info.entryID`（由 `turn_end.entryId` 回填）；流式未结束或围栏未闭合时只显示骨架，绝不向服务端发送前端合成的 `pi:...` ID。
 - **`refIndex` 只由契约决定。** 帧收到的 `refIndex` 来自 `@pialo/contracts` 对未过滤完整 `message.parts` 的逐块计数；帧不解析 Markdown，也不相信围栏 `meta` 里的任何索引。
 - **宽画布跟随聊天视口。** `.viz-wide-container` 只在 `@container chat-viewport (min-width: 52rem)` 且根节点没有 `data-chat-width="wider"|"full"` 时外扩，上限 `min(64rem, calc(100cqi - 3rem))`；`/btw`、子代理侧栏和窄屏自然回落列宽。
+- **内联帧的视口高度层不带边框。** 圆角边框留在外层包装节点，`[data-visualization-viewport]` 只负责承载测量高度，使内嵌 iframe 的实际高度严格等于上报内容高度。
 - **握手失败会降级。** 端口 8 秒内未建立时中止该次握手（注销 window 上的捕获监听，避免迟到的 ready 把端口交给无人持有的 `port1`）、进入错误卡并允许重试；骨架不会永久挂起。
 - **自导航按每帧的 `load` 次数识别。** 一个装配好的 iframe 只应有一个自身装载，第二个及以后的 `load` 说明帧换了文档，宿主用新的 `key` 以同一份快照重建帧。判定抽成纯函数 `loadMeansNavigation(loads)`，不绑定 ready 的先后：实测同一个 Chromium 轻量文档是 `load → ready`，带壳文档（18 KB 样式加 287 KB Tailwind）在 Electron dev 窗口里是 `ready → load`。状态更新走 `queueMicrotask`（`load` 可能在提交阶段同步触发），重建次数按每份快照上限 2 次封顶。
 - **跨源自导航在桌面端由 Electron 先拦，浏览器端只能事后恢复。** 桌面主进程的 `will-frame-navigate`（`preview-frame-navigation.mjs`）对不透明源子帧只放行 `about:` / `data:` / `blob:`，任何 http(s) 目标一律 `preventDefault`，请求不出进程也不会产生 `load`（实测：`http://localhost:5499/leak?d=1` 在 14 秒内没有到达本地服务器）。Web 与移动端没有这层网：`navigate-to` 已被浏览器弃用，`sandbox="allow-scripts allow-forms"` 也不阻止帧导航自己，所以不透明源帧自导航到 http(s) 无法被 CSP 或宿主阻止，宿主侧只能在导航之后恢复。
@@ -197,3 +198,7 @@ iframe 侧的 `isTrusted` + `source` + `nonce` 检查证明消息来自父窗口
 ### Why `resend` exists on the tweak bridge
 
 `<React.Activity>` 隐藏再显示、iframe 重挂或宿主补发状态时，页面里的 `Tweak` 实例不会重新构造，但宿主的控件列表可能已经丢失。`tweak-resend` 让宿主请求每个容器重新注册一次（`publishQuiet('register')`），不改变页面草稿，也不触发新的 `onChange`；它只在桥接恢复时使用。
+
+### Why the frame border wraps outside `[data-visualization-viewport]`
+
+样式表默认使用 `box-sizing: border-box`。如果把 1 像素上下边框和测量高度写在同一个元素上，内嵌 iframe 的高度会始终比文档内容矮 2 像素。Chromium 检测到这 1 到 2 像素的隐藏纵向滚动余量后，会把每次首次触控板滑动锁存进 iframe 内部消化，外层聊天列表停在原地，反向回滑时再次被吞。将边框外移一层后，iframe 高度与文档高度一致，纵向手势直接传递给聊天列表。

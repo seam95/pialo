@@ -53,6 +53,7 @@
 - **变体可见性由 DOM 观察得出。** 只把 `.viz-carousel` 的直接 `[data-variant]` 子元素当作变体，命中的子元素及其祖先带 `hidden` 即不可见；`.tr-button[data-variant]` 这类嵌套按钮不参与判断。`MutationObserver` 观察 `hidden`，只有 `(visible, activeVariant)` 确实变化且已有控件时才发 `tweak-update`。
 - **壳内文案是英文硬编码。** iframe 不加载宿主 i18n，chart 错误标题、微件按钮、搜索占位与 tooltip 文案都随资产发布；这与一期 `shell-runtime.ts` 的 “Previous variant” 等标签一致。宿主界面文案仍走 `visualize.i18n.ts`。
 - **主题变量缺失时有兜底色。** 独立导出单文件、测试或不完整主题下，图表与火焰图使用一小组固定兜底色，避免透明系列或黑块；宿主变量存在时始终以变量为准。
+- **内联滚动容器不阻断滚动传递。** `html`、`.viz-mockup` 与 `.tr-table` 不设置 `overscroll-behavior`，只在独立导出的 `html[data-pialo-standalone]` 上保留 `overscroll-behavior-x: none`。
 - **微件不新增共享打包模块。** 每个 `@pialo/viz/*` 资产必须单独成文件，两个入口共享一个模块会生成 `chunk-*.js`，而 `data:` `importmap` 无法解析它；主题读取器因此按 bundle 族各存一份。
 
 ## Decisions
@@ -152,3 +153,7 @@ Vite/Rollup 会把两个入口共同导入的模块抽成共享 chunk，而每�
 ### Why `addColorPicker` accepts eight-digit colors but the panel drops alpha
 
 页面可以写 `#RRGGBBAA`（CSS 支持），沙箱只校验它是合法色值并原样保存；宿主 `<input type="color">` 只支持六位十六进制，面板显示时归一化到 `#RRGGBB`。丢弃 alpha 发生在展示层，页面状态与模型看到的 diff 仍保留原值，避免一次预览就改写页面颜色。
+
+### Why inline shell containers omit `overscroll-behavior`
+
+Chromium 把任意设置了 `overflow: auto` 的节点视为滚动容器，哪怕内容在垂直方向没有溢出。`.viz-mockup` 上的 `overscroll-behavior: contain` 会直接掐断上下滚轮向聊天视口和全屏 iframe 的传递，导致长页面只能拖动滚动条；`html` 与 `.tr-table` 上的 `overscroll-behavior-x: none` 则会在触控板双指上下滑动带出哪怕 1 像素水平偏移时截断整次滚动。Pialo 宿主页面已经在根节点全局禁用回弹与横向翻页手势，因此仅在离线独立导出的 `html[data-pialo-standalone]` 保留横向边界限制。

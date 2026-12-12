@@ -94,7 +94,7 @@ const READY_RESPONSE = {
   sourcePath: '/tmp/chart.html',
   snapshotId: 'snapshot-1',
   offlineOnly: false,
-  vizAssetsVersion: '1.1.0',
+  vizAssetsVersion: '1.1.1',
 };
 
 type ResolveBody = { directory: string; entryId: string; refIndex: number; path: string };
@@ -516,6 +516,9 @@ describe('message port bridge', () => {
       await new Promise<void>((resolve) => { setImmediate(resolve); });
     });
     expect(heightOf(host)).toBe('456px');
+    const viewport = host.querySelector<HTMLElement>('[data-visualization-viewport]');
+    expect(/(?:^|\s)(?:border(?:-[^\s]+)?|p[ytb]?-[^\s]+)/.test(viewport?.className ?? '')).toBe(false);
+    expect(viewport?.parentElement?.classList.contains('border')).toBe(true);
 
     await act(async () => {
       port.postMessage({ type: 'pialo:viz:open-link', url: 'javascript:alert(1)' });
