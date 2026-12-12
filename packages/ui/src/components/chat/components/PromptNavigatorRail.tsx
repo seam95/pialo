@@ -87,6 +87,8 @@ export function PromptNavigatorRail({
     const setPromptNavigatorPanelOpen = useUIStore((state) => state.setPromptNavigatorPanelOpen);
     const navRef = React.useRef<HTMLElement | null>(null);
     const [hoveredIndex, setHoveredIndex] = React.useState<number | null>(null);
+    const hoveredIndexRef = React.useRef<number | null>(null);
+    hoveredIndexRef.current = hoveredIndex;
     const [highlightedIndex, setHighlightedIndex] = React.useState<number | null>(null);
 
     const entries = React.useMemo(
@@ -152,6 +154,10 @@ export function PromptNavigatorRail({
             return;
         }
         clearTimers();
+        if (hoveredIndexRef.current !== null) {
+            setHoveredIndex(index);
+            return;
+        }
         showTimerRef.current = window.setTimeout(() => {
             showTimerRef.current = null;
             setHoveredIndex(index);
@@ -246,6 +252,8 @@ export function PromptNavigatorRail({
     }
 
     const cardIndex = hoveredIndex ?? (isKeyboardNavOpen ? (highlightedIndex ?? currentIndex) : null);
+    const cardDotIndex = cardIndex !== null ? nearestPromptDotIndex(dotIndexes, cardIndex) : null;
+    const cardEntry = cardIndex !== null ? entries[cardIndex] : undefined;
     const currentPromptLabel = t('chat.promptNavigator.currentPrompt');
     const loadMoreLabel = t('chat.promptNavigator.loadMore');
 
@@ -260,7 +268,7 @@ export function PromptNavigatorRail({
             onBlur={handleBlur}
             onKeyDown={handleKeyDown}
         >
-            <div className="pointer-events-auto flex flex-col items-center gap-1.5">
+            <div className="pointer-events-auto flex flex-col items-center gap-0.5">
                 {canLoadEarlier ? (
                     <button
                         type="button"
@@ -269,7 +277,7 @@ export function PromptNavigatorRail({
                         title={loadMoreLabel}
                         disabled={isLoadingOlder}
                         className={cn(
-                            'flex size-4 items-center justify-center rounded-full text-muted-foreground hover:text-foreground',
+                            'flex h-4 w-3 items-center justify-center rounded-full text-muted-foreground hover:text-foreground',
                             isLoadingOlder && 'cursor-wait',
                         )}
                         onMouseDown={(event) => event.preventDefault()}
@@ -291,17 +299,16 @@ export function PromptNavigatorRail({
                         return null;
                     }
                     const isActive = index === activeDotIndex;
-                    const isCard = index === cardIndex;
-                    const time = formatPromptTime(timesByTurnId?.get(entry.turnId));
+                    const isCard = index === cardDotIndex && cardEntry !== undefined && cardIndex !== null;
+                    const cardTime = isCard ? formatPromptTime(timesByTurnId?.get(cardEntry.turnId)) : null;
                     return (
                         <div key={entry.turnId} className="relative">
                             <button
                                 type="button"
                                 tabIndex={-1}
-                                aria-label={entry.title}
+                                aria-label={isActive ? `${currentPromptLabel}: ${entry.title}` : entry.title}
                                 aria-current={isActive ? 'true' : undefined}
-                                title={isActive ? `${currentPromptLabel}: ${entry.title}` : entry.title}
-                                className="flex size-4 items-center justify-center"
+                                className="flex h-4 w-3 items-center justify-center"
                                 onMouseEnter={() => showDot(index)}
                                 onMouseDown={(event) => event.preventDefault()}
                                 onClick={() => handleSelect(index)}
@@ -324,16 +331,16 @@ export function PromptNavigatorRail({
                                     )}
                                 >
                                     <div dir="auto" className="tr-ui-start-align line-clamp-1 text-sm font-medium text-foreground">
-                                        {entry.title}
+                                        {cardEntry.title}
                                     </div>
-                                    {entry.body ? (
+                                    {cardEntry.body ? (
                                         <p dir="auto" className="tr-ui-start-align mt-1 line-clamp-3 whitespace-pre-wrap text-sm leading-snug text-muted-foreground">
-                                            {entry.body}
+                                            {cardEntry.body}
                                         </p>
                                     ) : null}
                                     <div className="mt-2 flex items-center justify-between typography-meta text-muted-foreground">
-                                        <span>{index + 1} / {entries.length}</span>
-                                        {time ? <span>{time}</span> : null}
+                                        <span>{cardIndex + 1} / {entries.length}</span>
+                                        {cardTime ? <span>{cardTime}</span> : null}
                                     </div>
                                 </div>
                             ) : null}

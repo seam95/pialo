@@ -20,8 +20,8 @@ This module owns turn headers, activity-fold presentation and motion, prompt nav
 - The sticky header's fade stays inside the user row's reserved gap so it cannot wash over following assistant content. The page and header background tokens agree; the desktop fade fits the 44 px reply gap and leaves 8 px of solid background below the bubble, while the mobile fade clears the always-visible actions.
 - Mobile sticky-header spacing lets taps reach content underneath the gap. Header data variants restyle the user row so changing the sticky setting rerenders turns without rerendering every message.
 - Pinned navigators leave the main chat's shortcut state unchanged. An open navigator retains browsing history because loading earlier prompts can otherwise trigger trimming while the reader uses the rail.
-- The rail shows one dot per prompt, capped at twelve; past that it samples the prompts evenly, so the current one always has the nearest dot marked. A dot's card names its prompt, shows up to three lines of its text, its position and the time it was sent.
-- Picking a prompt suppresses hover reopening until the pointer leaves the corner. Pointer departure leaves a keyboard-opened card available until selection, Escape, or blur.
+- 提示词导航贴近聊天视口起始边缘（`inset-inline-start: 0.125rem`），圆点按单条提问排布，最多显示 12 个点；超过 12 条时均匀取样，当前轮次与键盘高亮始终映射到最近的圆点并展示对应条目的真实序号、标题、正文与发送时间。
+- Picking a prompt suppresses hover reopening until the pointer leaves the rail. Pointer departure leaves a keyboard-opened card available until selection, Escape, or blur.
 - The navigator lets pointer events through outside its dots and card so unused navigation space cannot block the transcript.
 - The scroll pill shares the composer's input column and replaces the hidden status row away from the live edge. Its background-work action remains a sibling of the scroll button so the actions remain separate buttons, and both status presentations share the action label and shortcut.
 - The pill's desktop height includes its border and matches the 28 px status row. Minimum height permits the mobile 36 px touch-target floor to grow the pill, and the flexible arrow container keeps a bare widened button's icon centered. The status label keeps a 20 px line box because truncation at 16 px clips tall font descenders.
@@ -48,9 +48,9 @@ The dots carry the session's shape: a reader who sent nine prompts sees nine dot
 
 A card beside the dot the pointer is on names that prompt without moving the reader's eye away from the rail. A fixed list had to scroll for long sessions and covered more of the transcript than one card does.
 
-### Why give the navigator an opaque backing and not blur
+### 为什么导航圆点固定贴近视口起始边缘，而不是跟随消息列边缘
 
-The backing keeps transcript text from crossing through the dots. Blur would redraw as content streams beneath the indicator.
+消息列在较窄视口下左右内边距只有 12–16 px，如果按列外缘加固定偏移定位，圆点会直接盖住左侧正文与代码块边框。把圆点固定在视口起始边 2 px 处并收窄点击槽到 12 px，圆点视觉中心落在 8 px（5–11 px），既贴近外框又在正文留白之内；宽屏、全宽和宽可视化模式下位置也保持稳定，RTL 布局下通过 `inset-inline-start` 自动镜像到右侧。
 
 ### Why mirror status text and not reuse status-row animation
 
