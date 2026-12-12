@@ -333,7 +333,7 @@ export const AgentEditorDialog: React.FC<AgentEditorDialogProps> = ({
                   ariaLabel={t('settings.agents.editor.toolsInherit')}
                 />
                 <div className="ps-6">
-                  <div className={SETTINGS_OPTION_STACK_CLASS}>
+                  <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
                     {availableTools.map((tool) => (
                       <SettingsCheckboxRow
                         key={tool.name}
@@ -346,7 +346,7 @@ export const AgentEditorDialog: React.FC<AgentEditorDialogProps> = ({
                     ))}
                   </div>
                   {source !== null && source.tools !== undefined && source.tools.some((tool) => !SELECTABLE_TOOLS.some((entry) => entry.name === tool)) ? (
-                    <p className="typography-micro text-muted-foreground">
+                    <p className="mt-1.5 typography-micro text-muted-foreground">
                       {t('settings.agents.editor.toolsOtherKept', { tools: source.tools.filter((tool) => !SELECTABLE_TOOLS.some((entry) => entry.name === tool)).join(', ') })}
                     </p>
                   ) : null}
