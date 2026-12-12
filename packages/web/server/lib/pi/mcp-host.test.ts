@@ -210,10 +210,109 @@ describe('MCP call admission', () => {
     )).toBeUndefined();
 
     onServersChange?.({ servers: [{ name: 'ide-tools' }] });
-    expect(config.status(root).servers.find((server) => server.name === 'ide-tools')?.state).toBe('connected');
+    expect(config.status(root).servers.find((server) => server.name === 'ide-tools')).toMatchObject({
+      state: 'connected',
+      tools: ['read', 'edit'],
+    });
 
     onSessionStart?.();
     expect(activated).toEqual([]);
+  });
+
+  test('records connected state and active tools when the built-in mcp extension registers tools', async () => {
+    const script = path.join(root, 'echo-tools.mjs');
+    fs.writeFileSync(script, `
+import readline from 'node:readline';
+const rl = readline.createInterface({ input: process.stdin });
+rl.on('line', (line) => {
+  let message;
+  try { message = JSON.parse(line); } catch { return; }
+  if (message.method === 'initialize') {
+    process.stdout.write(JSON.stringify({
+      jsonrpc: '2.0',
+      id: message.id,
+      result: {
+        protocolVersion: '2024-11-05',
+        capabilities: { tools: {} },
+        serverInfo: { name: 'echo', version: '1.0.0' },
+      },
+    }) + '\\n');
+  } else if (message.method === 'tools/list') {
+    process.stdout.write(JSON.stringify({
+      jsonrpc: '2.0',
+      id: message.id,
+      result: {
+        tools: [
+          { name: 'search', description: 'Search docs', inputSchema: { type: 'object', properties: {} } },
+          { name: 'fetch', description: 'Fetch doc', inputSchema: { type: 'object', properties: {} } },
+        ],
+      },
+    }) + '\\n');
+  }
+});
+`);
+    fs.writeFileSync(
+      path.join(agentDir, 'mcp.json'),
+      `${JSON.stringify({ mcpServers: { docs: { command: process.execPath, args: [script] } } }, null, 2)}\n`,
+    );
+    const config = createMcpConfigRuntime({ dataDir, agentDir, isProjectTrusted: () => true });
+    const published: Array<{ directory: string | null; state: string | undefined; tools: string[] | undefined }> = [];
+    const host = createMcpHost({
+      config,
+      agentDir,
+      isProjectTrusted: () => true,
+      toolCallDialog: () => undefined,
+      publishStatus: (directory, snapshot) => {
+        const entry = snapshot.servers.find((server) => server.name === 'docs');
+        published.push({ directory, state: entry?.state, tools: entry?.tools });
+      },
+      publishLogin: () => {},
+      getGeneration: async () => {
+        throw new Error('the model runtime is not used when factories are built');
+      },
+    });
+    const mcpExtension = host.factories('session-1', root)
+      .filter(isObjectExtension)
+      .find((entry) => entry.name === 'mcp');
+    if (mcpExtension === undefined) throw new Error('mcp extension factory is missing');
+
+    type LifecycleHandler = (event: Record<string, never>, ctx: ExtensionContext) => Promise<void> | void;
+    const handlers = new Map<string, LifecycleHandler>();
+    const registered: Array<{ name: string; exposure?: string }> = [];
+    // SAFETY: only the extension surface used by createMcpExtension during startup and shutdown is exercised.
+    const pi = Object.assign({} as ExtensionAPI, {
+      on: (name: string, handler: LifecycleHandler) => { handlers.set(name, handler); },
+      registerTool: (definition: { name: string; exposure?: string }) => { registered.push(definition); },
+      registerToolRenderer: () => {},
+      registerCommand: () => {},
+      getMcpServers: () => [],
+      getAllTools: () => registered,
+      getActiveTools: () => [],
+      setActiveTools: () => {},
+    });
+    mcpExtension.factory(pi);
+    expect(config.status(root).servers.find((server) => server.name === 'docs')?.state).toBe('idle');
+
+    // SAFETY: session_start reads only cwd and ui.notify from the extension context.
+    const startCtx = Object.assign({} as ExtensionContext, { cwd: root, ui: { notify: () => {} } });
+    void handlers.get('session_start')?.({}, startCtx);
+
+    const deadline = Date.now() + 5_000;
+    while (Date.now() < deadline) {
+      const current = config.status(root).servers.find((server) => server.name === 'docs');
+      if (current?.state === 'connected') break;
+      await sleep(25);
+    }
+
+    try {
+      expect(config.status(root).servers.find((server) => server.name === 'docs')).toMatchObject({
+        state: 'connected',
+        tools: ['search', 'fetch'],
+      });
+      expect(published.some((event) => event.state === 'connected' && event.tools?.length === 2)).toBe(true);
+    } finally {
+      await handlers.get('session_shutdown')?.({}, startCtx);
+    }
   });
 });
 

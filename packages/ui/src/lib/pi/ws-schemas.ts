@@ -422,7 +422,7 @@ const mcpServerViewSchema = z.object({
   scope: z.enum(["user", "project"]),
   source: z.string(),
   transport: z.enum(["stdio", "http", "override"]),
-  state: z.enum(["connected", "connecting", "disabled", "failed", "needs-auth"]),
+  state: z.enum(["connected", "connecting", "idle", "disabled", "failed", "needs-auth"]),
   enabled: z.boolean(),
   globalEnabled: z.boolean().optional(),
   fingerprint: z.string(),

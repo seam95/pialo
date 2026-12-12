@@ -69,9 +69,10 @@ const setup = () => {
 };
 
 describe('MCP single-server probe', () => {
-  test('connects a local stdio server with no tools', async () => {
+  test('connects a local stdio server with no tools and records the probe status', async () => {
     const { config, host } = setup();
     const entry = config.status(project).servers.find((server) => server.name === 'zero');
+    expect(entry?.state).toBe('idle');
     expect(entry?.effectiveFingerprint).toBeDefined();
 
     const result = await host.testServer({
@@ -84,19 +85,21 @@ describe('MCP single-server probe', () => {
     expect(result.status).toBe('ok');
     expect(result.toolCount).toBe(0);
     expect(result.tools).toEqual([]);
+    expect(config.status(project).servers.find((server) => server.name === 'zero')?.state).toBe('connected');
   });
 
-  test('probes an enabled user server without a project directly and ignores untrusted project flag for user scope', async () => {
+  test('probes an enabled user server without a project directly, records global status, and ignores untrusted project flag for user scope', async () => {
     const { script } = setup();
     fs.writeFileSync(path.join(agent, 'mcp.json'), `${JSON.stringify({
       mcpServers: { zero: { command: process.execPath, args: [script] } },
     }, null, 2)}\n`);
     const config = createMcpConfigRuntime({ dataDir: data, agentDir: agent, isProjectTrusted: () => false });
+    const pushed: Array<string | null> = [];
     const host = createMcpHost({
       config,
       isProjectTrusted: () => false,
       toolCallDialog: () => undefined,
-      publishStatus: () => undefined,
+      publishStatus: (directory) => { pushed.push(directory); },
       publishLogin: () => undefined,
       agentDir: agent,
       getGeneration: () => new Promise(() => {}),
@@ -110,6 +113,8 @@ describe('MCP single-server probe', () => {
     });
     expect(direct.ok).toBe(true);
     expect(direct.directory).toBeNull();
+    expect(config.status(undefined).servers.find((server) => server.name === 'zero')?.state).toBe('connected');
+    expect(pushed).toEqual([null]);
 
     const inUntrusted = await host.testServer({
       scope: 'user',
@@ -177,5 +182,33 @@ describe('MCP single-server probe', () => {
     });
     expect(disabled.ok).toBe(false);
     expect(disabled.error).toBe('The server is disabled');
+    expect(config.status(project).servers.find((server) => server.name === 'zero')?.state).toBe('disabled');
+  });
+
+  test('records failed probe details when a server fails to start', async () => {
+    fs.writeFileSync(path.join(agent, 'mcp.json'), `${JSON.stringify({
+      mcpServers: { broken: { command: process.execPath, args: ['-e', 'process.exit(1)'] } },
+    }, null, 2)}\n`);
+    const config = createMcpConfigRuntime({ dataDir: data, agentDir: agent, isProjectTrusted: () => true });
+    const host = createMcpHost({
+      config,
+      isProjectTrusted: () => true,
+      toolCallDialog: () => undefined,
+      publishStatus: () => undefined,
+      publishLogin: () => undefined,
+      agentDir: agent,
+      getGeneration: () => new Promise(() => {}),
+    });
+    const entry = config.status(undefined).servers.find((server) => server.name === 'broken');
+    const result = await host.testServer({
+      scope: 'user',
+      name: 'broken',
+      expectedFingerprint: entry?.effectiveFingerprint ?? '',
+    });
+    expect(result.ok).toBe(false);
+    expect(config.status(undefined).servers.find((server) => server.name === 'broken')).toMatchObject({
+      state: 'failed',
+      detail: expect.any(String),
+    });
   });
 });

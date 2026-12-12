@@ -75,7 +75,7 @@ describe('MCP config runtime', () => {
     });
     const before = runtime.status(project);
     expect(before.servers).toHaveLength(1);
-    expect(before.servers[0]?.state).toBe('connecting');
+    expect(before.servers[0]?.state).toBe('idle');
     expect(runtime.enabledEntries(project, true).map((entry) => entry.name)).toEqual(['docs']);
 
     trusted = false;
@@ -186,7 +186,7 @@ describe('MCP config runtime', () => {
     // 全局重开后回到项目默认
     runtime.setServerEnabled(undefined, 'shared', true);
     const reopened = runtime.status(project).servers.find((server) => server.name === 'shared');
-    expect(reopened).toMatchObject({ enabled: true, globalEnabled: true, state: 'connecting' });
+    expect(reopened).toMatchObject({ enabled: true, globalEnabled: true, state: 'idle' });
   });
 
   test('a project server with its own connection config ignores the user global switch', () => {
@@ -271,7 +271,7 @@ describe('MCP config runtime', () => {
     const runtime = createMcpConfigRuntime({ dataDir: data, agentDir: agent });
     const before = runtime.status(project);
     expect(before.servers[0]?.scope).toBe('user');
-    expect(before.servers[0]?.state).toBe('connecting');
+    expect(before.servers[0]?.state).toBe('idle');
     expect(runtime.enabledEntries(project, false).map((entry) => entry.name)).toEqual(['globalwriter']);
   });
 
@@ -291,7 +291,7 @@ describe('MCP config runtime', () => {
         gone: { command: 'node', args: ['server.mjs'] },
       },
     });
-    expect(runtime.status(project).servers[0]?.state).toBe('connecting');
+    expect(runtime.status(project).servers[0]?.state).toBe('idle');
   });
 
   test('a disabled server shows disabled even when a connected state is cached', () => {
@@ -305,7 +305,7 @@ describe('MCP config runtime', () => {
     runtime.setServerEnabled(project, 'toggled', false);
     expect(runtime.status(project).servers[0]?.state).toBe('disabled');
     runtime.setServerEnabled(project, 'toggled', true);
-    expect(runtime.status(project).servers[0]?.state).toBe('connecting');
+    expect(runtime.status(project).servers[0]?.state).toBe('idle');
   });
 
   test('reads a legacy grants file containing approvals and shares overrides and tool grants across linked worktrees', () => {
@@ -350,7 +350,7 @@ describe('MCP config runtime', () => {
     runtime.setServerEnabled(repo, 'shared', true);
     expect(runtime.status(worktree).servers[0]).toMatchObject({
       enabled: true,
-      state: 'connecting',
+      state: 'idle',
     });
 
     runtime.revokeToolGrants(repo, 'shared');
@@ -474,5 +474,25 @@ describe('MCP config runtime', () => {
     expect(result.path).toBe(fs.realpathSync(path.join(project, '.agents', 'mcp.json')));
     expect(result.raw).toHaveProperty('mcpServers.fresh');
     expect(result.raw).toHaveProperty('mcpServers.legacy');
+  });
+
+  test('records per-scope status and invalidates cached status across directories on user-scope writes', () => {
+    writeJson(path.join(agent, 'mcp.json'), {
+      mcpServers: { docs: { command: 'node', args: ['v1.mjs'] } },
+    });
+    const runtime = createMcpConfigRuntime({ dataDir: data, agentDir: agent });
+    expect(runtime.status(undefined).servers[0]?.state).toBe('idle');
+    expect(runtime.status(project).servers[0]?.state).toBe('idle');
+
+    runtime.recordStatus(null, 'docs', { state: 'connected', tools: ['search', 'fetch'] });
+    runtime.recordStatus(project, 'docs', { state: 'failed', tools: [], detail: 'connection refused' });
+    expect(runtime.status(undefined).servers[0]).toMatchObject({ state: 'connected', tools: ['search', 'fetch'] });
+    expect(runtime.status(project).servers[0]).toMatchObject({ state: 'failed', detail: 'connection refused' });
+
+    const fingerprint = runtime.status(undefined).servers[0]?.fingerprint;
+    runtime.updateServer('user', undefined, 'docs', { command: 'node', args: ['v2.mjs'] }, fingerprint);
+    expect(runtime.status(undefined).servers[0]?.state).toBe('idle');
+    expect(runtime.status(project).servers[0]?.state).toBe('idle');
+    expect(runtime.status(project).servers[0]?.detail).toBeUndefined();
   });
 });

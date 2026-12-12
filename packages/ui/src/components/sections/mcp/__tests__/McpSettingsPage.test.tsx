@@ -333,6 +333,14 @@ describe('McpSettingsPage', () => {
     await settle();
   };
 
+  const expandServer = async (container: ParentNode, name: string) => {
+    const trigger = Array.from(container.querySelectorAll<HTMLButtonElement>('button[aria-expanded]'))
+      .find((entry) => entry.textContent?.includes(name));
+    if (!trigger) throw new Error(`Missing expand control for ${name}`);
+    await act(async () => { trigger.click(); });
+    await settle();
+  };
+
   const clickMenuItem = async (text: string) => {
     const item = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
       .find((entry) => entry.textContent?.trim() === text);
@@ -917,8 +925,7 @@ describe('McpSettingsPage', () => {
     await settle();
 
     expect(Array.from(container.querySelectorAll('button')).some((entry) => entry.textContent?.trim() === 'Approve')).toBe(false);
-    await act(async () => { button(container, 'user-server').click(); });
-    await settle();
+    await expandServer(container, 'user-server');
     await act(async () => { button(container, 'Test').click(); });
     await settle();
 
@@ -957,6 +964,22 @@ describe('McpSettingsPage', () => {
     expect(container.textContent).toContain('This host does not report the global switch');
     const toggle = container.querySelector('[role="switch"]');
     expect(toggle?.getAttribute('aria-disabled')).toBe('true');
+  });
+
+  test('renders idle, connected tool counts, and failed details cleanly on cards', async () => {
+    await setup({
+      servers: [
+        server({ name: 'idle-server', state: 'idle' }),
+        server({ name: 'ready-server', state: 'connected', tools: ['search', 'fetch'] }),
+        server({ name: 'broken-server', state: 'failed', detail: 'ECONNREFUSED' }),
+      ],
+    });
+    const container = await render({ workbench: true });
+    await settle();
+
+    expect(container.textContent).toContain('Not connected');
+    expect(container.textContent).toContain('2 tools');
+    expect(container.textContent).toContain('ECONNREFUSED');
   });
 });
 

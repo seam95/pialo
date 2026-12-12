@@ -10,6 +10,7 @@ import {
   createAgentSession,
   type ExtensionAPI,
   type ExtensionContext,
+  type ExtensionFactory,
   type ExtensionUIContext,
   type ExtensionUIDialogOptions,
   type InlineExtension,
@@ -36,7 +37,7 @@ import {
 import { isRecord, isString } from '../shared/object-guards.js';
 import { settleAllWithin, type BoundedSettleResult } from './bounded-settle.js';
 import { PiHostError } from './errors.js';
-import type { McpConfigRuntime } from './mcp-config.js';
+import type { McpConfigRuntime, McpServerStatusUpdate } from './mcp-config.js';
 import { fingerprintMcpEntry, mcpTargetOf } from './mcp-config.js';
 import { normalizeDirectory } from './project-directory.js';
 import { createPiSettings } from './settings-view.js';
@@ -381,17 +382,67 @@ export function createMcpHost(dependencies: McpHostDependencies): McpHost {
       serverVersion += 1;
       chatTools.clear();
       const allTools = pi.getAllTools();
-      const reachable = event.servers.filter((server) => {
+      const reachable = event.servers.flatMap((server) => {
         const prefix = `mcp__${sanitizeMcpServerName(server.name)}__`;
-        return allTools.some((tool) => (
-          tool.namespace?.aliases?.includes(server.name) === true
-          || tool.name.startsWith(prefix)
-        ));
+        const tools = allTools
+          .filter((tool) => tool.exposure !== 'hidden' && (
+            tool.namespace?.aliases?.includes(server.name) === true
+            || tool.name.startsWith(prefix)
+          ))
+          .map((tool) => shortToolOf(tool.name, server.name));
+        return tools.length > 0 ? [{ name: server.name, tools }] : [];
       });
-      dependencies.config.noteConnected(directory, reachable.map((server) => ({ name: server.name })));
+      dependencies.config.noteConnected(directory, reachable);
       ensureToolSearch();
       dependencies.publishStatus(directory, dependencies.config.status(directory));
     });
+  };
+
+  const trackMcpExtension = (factory: ExtensionFactory, directory: string): ExtensionFactory => (pi) => {
+    const toolsByServer = new Map<string, Set<string>>();
+    const dirty = new Set<string>();
+    let scheduled = false;
+
+    const flush = (): void => {
+      scheduled = false;
+      if (dirty.size === 0) return;
+      const names = [...dirty];
+      dirty.clear();
+      for (const name of names) {
+        const tools = [...(toolsByServer.get(name) ?? [])];
+        dependencies.config.recordStatus(directory, name, { state: 'connected', tools });
+      }
+      dependencies.publishStatus(directory, dependencies.config.status(directory));
+    };
+
+    const scheduleFlush = (serverName: string): void => {
+      dirty.add(serverName);
+      if (scheduled) return;
+      scheduled = true;
+      queueMicrotask(flush);
+    };
+
+    const registerTool: ExtensionAPI['registerTool'] = (definition) => {
+      pi.registerTool(definition);
+      if (!definition.name.startsWith('mcp__')) return;
+      const serverName = definition.namespace?.aliases?.[0];
+      if (!isString(serverName) || serverName.length === 0) return;
+      const current = toolsByServer.get(serverName) ?? new Set<string>();
+      const shortName = shortToolOf(definition.name, serverName);
+      if (definition.exposure === 'hidden') {
+        if (!current.delete(shortName)) return;
+      } else {
+        current.add(shortName);
+      }
+      toolsByServer.set(serverName, current);
+      scheduleFlush(serverName);
+    };
+    const trackedPi: ExtensionAPI = {
+      ...pi,
+      registerTool,
+    };
+
+    return factory(trackedPi);
   };
 
   const factories = (sessionId: string, directory: string): InlineExtension[] => {
@@ -400,23 +451,26 @@ export function createMcpHost(dependencies: McpHostDependencies): McpHost {
       name: 'mcp',
       builtin: true,
       replaceable: true,
-      factory: createMcpExtension({
-        loadConfig: loadConfigFor(directory),
-        openUrl: (url) => {
-          const loginId = `mcplogin_${randomUUID()}`;
-          dependencies.publishLogin(
-            {
-              loginId,
-              provider: `mcp:${sessionId}`,
-              method: 'oauth',
-              status: 'pending',
-              authUrl: url,
-              message: 'Complete the MCP sign-in in your browser.',
-            },
-            '',
-          );
-        },
-      }),
+      factory: trackMcpExtension(
+        createMcpExtension({
+          loadConfig: loadConfigFor(directory),
+          openUrl: (url) => {
+            const loginId = `mcplogin_${randomUUID()}`;
+            dependencies.publishLogin(
+              {
+                loginId,
+                provider: `mcp:${sessionId}`,
+                method: 'oauth',
+                status: 'pending',
+                authUrl: url,
+                message: 'Complete the MCP sign-in in your browser.',
+              },
+              '',
+            );
+          },
+        }),
+        directory,
+      ),
     });
     if (dependencies.isResourceEnabled?.(TOOL_SEARCH_PLUGIN_ID, directory) ?? true) {
       extensions.push({ name: 'tool-search', builtin: true, replaceable: true, factory: createToolSearchExtension() });
@@ -587,6 +641,26 @@ export function createMcpHost(dependencies: McpHostDependencies): McpHost {
         void closeClient();
       }, 15_000);
 
+      const recordProbe = (
+        state: 'connected' | 'failed' | 'needs-auth',
+        tools: readonly string[],
+        detail?: string,
+      ): void => {
+        const update: McpServerStatusUpdate = { state, tools };
+        if (detail !== undefined) update.detail = detail;
+        dependencies.config.recordStatus(directory, input.name, update);
+        dependencies.publishStatus(directory, dependencies.config.status(directory));
+      };
+      const recordFailed = (
+        probeStatus: McpTestServerResult['status'],
+        state: 'failed' | 'needs-auth',
+        message: string,
+      ): McpTestServerResult => {
+        const result = failure(probeStatus, message);
+        recordProbe(state, [], result.error);
+        return result;
+      };
+
       try {
         if (isString(config.url)) {
           const headers: Record<string, string> = {};
@@ -617,6 +691,7 @@ export function createMcpHost(dependencies: McpHostDependencies): McpHost {
         }
         const tools = client.serverCapabilities?.tools ? await client.listTools() : [];
         const names = tools.map((tool) => tool.name);
+        recordProbe('connected', names);
         return {
           scope: input.scope,
           directory,
@@ -630,11 +705,13 @@ export function createMcpHost(dependencies: McpHostDependencies): McpHost {
         };
       } catch (error) {
         if (signal.aborted) return failure('failed', 'The probe was cancelled');
-        if (timedOut || error instanceof McpTimeoutError) return failure('timeout', 'The server did not answer within 15 seconds');
-        if (error instanceof McpAuthRequiredError || (error instanceof McpHttpError && error.status === 401)) {
-          return failure('needs-auth', 'The server requires sign-in');
+        if (timedOut || error instanceof McpTimeoutError) {
+          return recordFailed('timeout', 'failed', 'The server did not answer within 15 seconds');
         }
-        return failure('failed', error instanceof Error ? error.message : String(error));
+        if (error instanceof McpAuthRequiredError || (error instanceof McpHttpError && error.status === 401)) {
+          return recordFailed('needs-auth', 'needs-auth', 'The server requires sign-in');
+        }
+        return recordFailed('failed', 'failed', error instanceof Error ? error.message : String(error));
       } finally {
         clearTimeout(timer);
         signal.removeEventListener('abort', onAbort);
@@ -655,6 +732,9 @@ export function createMcpHost(dependencies: McpHostDependencies): McpHost {
     signOut: async (directoryInput, name) => {
       if (!directoryInput) throw new PiHostError('INVALID_PARAMS', 'MCP sign-out needs a directory');
       await withLock(name, (signal) => runCommand(directoryInput, name, 'logout', '', `mcplogin_${randomUUID()}`, signal));
+      const directory = normalizeDirectory(directoryInput);
+      dependencies.config.clearStatus(directory, name);
+      dependencies.publishStatus(directory, dependencies.config.status(directory));
       return { ok: true };
     },
     replyPastedRedirectUrl: (loginId, value) => loginFlows.reply(loginId, value),

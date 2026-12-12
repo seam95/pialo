@@ -4,10 +4,8 @@ Most Settings pages have their own directory. `shared/` holds the page chrome
 and controls every page is built from. Page implementations render inside
 `SettingsPageLayout` and use `SettingsSection` for grouped rows.
 
-`shared/CapabilityWorkbench.tsx` owns the browse toolbar, the group header, and
-`CapabilityTable`, a run of same-shaped entities read down aligned columns. A
-column layout earns its place when two or more values per entity are worth
-comparing across the run; a single value worth a glance stays a card grid.
+`shared/CapabilityWorkbench.tsx` owns the browse toolbar and the group header,
+the two rows every capability list starts with.
 
 `lib/settings/metadata.ts` owns page slugs, sidebar groups, keywords and
 runtime availability. `providers`, `behavior`, `agents`, `skills.installed`,
@@ -51,20 +49,25 @@ its own directory, and reloads on reconnect. Rows group under User
 entry that still lives in the legacy `<directory>/.pi/mcp.json` shows its own
 file in the row detail, and editing it moves the entry into `.agents`.
 
-Each group is a `CapabilityTable`: name with a state dot, the command or URL the
-entry starts, the approved tool count, and the switch. The command stays visible
-because it is what tells two servers apart and what a person checks before
-toggling one; transport, exposure, the config path, approved tool names and the
-test result sit under the row that its name button expands. The group header
-already carries the config path, so a row does not repeat it.
+Each server is one `tr-tile` row: a transport icon in an inset square (`terminal`
+for a stdio command, `link` for an HTTP endpoint), the name, a state dot with
+its label, the reported tool count, and the command or URL on a second muted
+line. The command stays visible because it is what tells two servers apart and
+what a person checks before toggling one; transport, exposure, the config path,
+approved tool names and the test result sit under the row that its content
+expands. The group header already carries the config path, so a row does not
+repeat it.
 
-The states are `connected`, `connecting`, `needs-auth`, `disabled` and `failed`.
-Only a state other than `connected` adds its label beside the dot. A row shows a
-warning when an env or header value is a command, and the per-file `configErrors`
-appear above the list. A row whose
-server is off in the global scope says so and disables its switch; the row
-offers the global MCP page. A host snapshot without `globalEnabled` shows the
-host-version note and keeps project switches disabled.
+The states are `connected`, `connecting`, `idle`, `needs-auth`, `disabled` and
+`failed`. An enabled server with no recorded connection or probe yet reports
+`idle` instead of `connecting`. Every row names its state and colours the dot,
+so a server that reported tools reads differently from one that never connected,
+and a `failed` server surfaces its redacted error under the command. A row shows
+a warning when an env or header value is a command, and the per-file
+`configErrors` appear above the list. A row whose server is off in the global
+scope says so, offers the global MCP page, and disables its switch. A host
+snapshot without `globalEnabled` shows the host-version note and keeps project
+switches disabled.
 
 `McpImportPanel` scans other tools' MCP configuration files through
 `import.scanMcp`, groups candidates by their source tool, and imports selected
@@ -568,6 +571,12 @@ directly.
 ### Why the global skill switch stays on the global page and out of the project tab
 
 用户和内置技能的生效值是 `globalEnabled && (projectOverride ?? true)`。全局开关写的是 `pi-trust.json` 顶层的 `globalDisabledSkills`，影响所有项目。项目页只回答“这个项目要不要覆盖全局值”，所以用户和内置技能的行只放项目开关和恢复继承。在项目页放一个全局开关，用户在项目上下文里的一次点击会改到其他所有项目，行里两个同样粗细的开关也分不清该拨哪个。全局关闭时行内显示“已在全局关闭”并提供到全局技能页的入口，MCP 行是同样的做法。
+
+### 为什么 MCP 服务器用单列卡片而不是表格
+
+原来的表格横向排四个值：名称、命令、已批准工具数、开关。实际数据里只有名称和命令有内容，工具数在服务器连上之前一直是破折号，白占一列。名称格里还塞着状态词，面板一窄就折行，四行的行高对不齐。命令是最长的值，在固定列宽里被截成一段看不出是哪个包的哈希路径。
+
+改成单列 tile 后每行两行文字：标题行放名称、状态和工具数，第二行横跨整行放命令；传输方式用图标表示（终端或链接），不再占一列文字。这与模型提供商、插件页的行形态一致。表格留给那些多个值都短到能竖着对比的列表。
 
 ### Why notifications, Git identities and diagnostics live on the General page
 

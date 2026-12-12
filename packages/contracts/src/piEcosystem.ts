@@ -12,6 +12,7 @@ export type McpTransportKind = "stdio" | "http";
 export type McpServerState =
   | "connected"
   | "connecting"
+  | "idle"
   | "disabled"
   | "failed"
   | "needs-auth";

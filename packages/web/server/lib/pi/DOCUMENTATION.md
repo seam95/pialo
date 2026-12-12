@@ -207,7 +207,17 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
     rechecks its effective fingerprint, enable state, scope and project
     trust for project-scope entries, connects with a fresh client, lists tools,
     and closes the client and child process. It never opens OAuth, writes a tool
-    grant or reuses a chat connection.
+    grant or reuses a chat connection. A completed probe writes its outcome
+    (`connected` with discovered tools, `needs-auth`, or `failed` with redacted
+    error) into the in-memory status cache for its scope and publishes
+    `mcp.status`; rejected preconditions and cancelled probes leave the cache
+    untouched. Enabled servers without a recorded session connection or probe
+    report `idle` rather than `connecting`. In live sessions, the host wraps
+    the built-in `mcp` extension's `registerTool` surface so servers loaded from
+    `mcp.json` record `connected` and their active tool names as soon as they
+    register tools, since `mcp_servers_change` fires only for extension-registered
+    servers. `publishMcpStatus` emits `{ directory: null, status }` before
+    fanning out to active directories so the global MCP page receives updates.
 16. **Package identity is the switch key.** npm versions, Git refs and local
     paths in linked worktrees resolve to one identity, so a disable written
     under an older source still applies. Enabling removes every stale key for

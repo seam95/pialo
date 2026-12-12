@@ -129,6 +129,18 @@ export interface McpConfigRuntimeOptions {
   isProjectTrusted?: (directory: string) => boolean;
 }
 
+export interface McpServerStatusUpdate {
+  state: McpServerState;
+  tools?: readonly string[];
+  detail?: string;
+}
+
+interface CachedServerStatus {
+  tools: string[];
+  state: McpServerState;
+  detail?: string;
+}
+
 export interface McpConfigRuntime {
   status: (directory: string | null | undefined) => McpStatusSnapshot;
   getConfig: (scope: McpScope, directory: string | null | undefined) => McpScopeConfigResult;
@@ -169,11 +181,17 @@ export interface McpConfigRuntime {
   userConfigPath: () => string;
   projectConfigPath: (directory: string) => string;
   noteConnected: (directory: string | null | undefined, servers: readonly { name: string; tools?: readonly string[] }[]) => void;
+  recordStatus: (
+    directory: string | null | undefined,
+    name: string,
+    update: McpServerStatusUpdate,
+  ) => void;
+  clearStatus: (directory: string | null | undefined, name: string) => void;
 }
 
 export function createMcpConfigRuntime(options: McpConfigRuntimeOptions): McpConfigRuntime {
   const grantsPath = path.join(options.dataDir, MCP_GRANTS_FILE);
-  const statusCache = new Map<string, { tools: string[]; state: McpServerState; detail?: string }>();
+  const statusCache = new Map<string, CachedServerStatus>();
 
   const pruneStatusCache = (directory: string, entries: readonly McpEntry[]): void => {
     const names = new Set(entries.map((entry) => entry.name));
@@ -185,20 +203,37 @@ export function createMcpConfigRuntime(options: McpConfigRuntimeOptions): McpCon
     }
   };
 
-  const rememberStatus = (directory: string, name: string, state: McpServerState, tools: readonly string[]): void => {
-    statusCache.set(`${directory}\u0000${name}`, { state, tools: [...tools] });
+  const rememberStatus = (
+    directory: string,
+    name: string,
+    state: McpServerState,
+    tools: readonly string[],
+    detail?: string,
+  ): void => {
+    const entry: CachedServerStatus = {
+      state,
+      tools: [...tools],
+    };
+    if (detail !== undefined) entry.detail = detail;
+    statusCache.set(`${directory}\u0000${name}`, entry);
   };
 
   const storageKeyOf = (directory: string): string =>
     directory === '' ? '' : resolveProjectStorageDirectory(directory);
 
-  const invalidateStatus = (directory: string, name: string): void => {
+  const invalidateStatus = (directory: string | null, name: string): void => {
     for (const key of [...statusCache.keys()]) {
       const separator = key.indexOf('\u0000');
       const cachedDirectory = key.slice(0, separator);
       const cachedName = key.slice(separator + 1);
       if (cachedName !== name) continue;
-      if (sameProjectStorageDirectory(cachedDirectory, directory)) statusCache.delete(key);
+      if (directory === null) {
+        statusCache.delete(key);
+        continue;
+      }
+      if (cachedDirectory !== '' && sameProjectStorageDirectory(cachedDirectory, directory)) {
+        statusCache.delete(key);
+      }
     }
   };
 
@@ -389,7 +424,7 @@ export function createMcpConfigRuntime(options: McpConfigRuntimeOptions): McpCon
     const enabled = entryEnabled(directory, entry, grants);
     const cacheKey = `${directory}\u0000${entry.name}`;
     const cached = statusCache.get(cacheKey);
-    let state: McpServerState = 'connecting';
+    let state: McpServerState = 'idle';
     if (!enabled) state = 'disabled';
     else if (cached) state = cached.state;
     const target = mcpTargetOf(entry.config);
@@ -428,6 +463,7 @@ export function createMcpConfigRuntime(options: McpConfigRuntimeOptions): McpCon
     if (!directoryInput) {
       const errors: McpConfigError[] = [];
       const entries = entriesOf(readConfigFileSafe(userConfigPath(), 'user', errors), 'user', userConfigPath());
+      pruneStatusCache('', entries);
       return {
         directory: null,
         servers: entries.map((entry) => statusOfEntry('', entry, grants)),
@@ -538,7 +574,7 @@ export function createMcpConfigRuntime(options: McpConfigRuntimeOptions): McpCon
     servers[name] = config;
     writeConfigFile(filePath, { ...current, mcpServers: servers });
     if (legacyPath !== null && legacy !== undefined) dropEntryFromFile(legacyPath, name);
-    if (directory !== null) invalidateStatus(directory, name);
+    invalidateStatus(scope === 'user' ? null : directory, name);
     return { status: status(directory) };
   };
 
@@ -568,8 +604,8 @@ export function createMcpConfigRuntime(options: McpConfigRuntimeOptions): McpCon
     for (const probe of probes) {
       if (probe.servers[name] !== undefined) dropEntryFromFile(probe.filePath, name);
     }
+    invalidateStatus(scope === 'user' ? null : directory, name);
     if (directory !== null) {
-      invalidateStatus(directory, name);
       const key = storageKeyOf(directory);
       const grants = readGrants();
       delete grants.directories[key]?.toolGrants[name];
@@ -600,6 +636,7 @@ export function createMcpConfigRuntime(options: McpConfigRuntimeOptions): McpCon
         const grants = readGrants();
         grants.globalOverrides[name] = { enabled };
         writeGrants(grants);
+        invalidateStatus(null, name);
         return status(undefined);
       }
       if (!directoryInput) throw new PiHostError('INVALID_PARAMS', 'A project switch needs a directory');
@@ -662,6 +699,13 @@ export function createMcpConfigRuntime(options: McpConfigRuntimeOptions): McpCon
       for (const server of servers) {
         rememberStatus(directory, server.name, 'connected', server.tools ?? []);
       }
+    },
+    recordStatus: (directoryInput, name, update) => {
+      const directory = directoryInput ? normalizeDirectory(directoryInput) : '';
+      rememberStatus(directory, name, update.state, update.tools ?? [], update.detail);
+    },
+    clearStatus: (directoryInput, name) => {
+      invalidateStatus(directoryInput ? normalizeDirectory(directoryInput) : null, name);
     },
   };
 }

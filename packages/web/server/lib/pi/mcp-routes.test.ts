@@ -9,7 +9,7 @@ import type { CatalogRefreshResult } from '@pialo/contracts';
 import { createMcpConfigRuntime } from './mcp-config.js';
 import type { McpHost } from './mcp-host.js';
 import { createMcpRoutes, publishMcpStatus } from './mcp-routes.js';
-import { isRecord } from '../shared/object-guards.js';
+import { isRecord, isString } from '../shared/object-guards.js';
 
 let root = '';
 let project = '';
@@ -118,5 +118,28 @@ describe('MCP route notifications', () => {
       { directory: realRepo, enabled: false },
       { directory: realWorktree, enabled: false },
     ]);
+  });
+
+  test('publishMcpStatus emits the global snapshot before fanning out to active directories', () => {
+    const repo = path.join(root, 'repo');
+    fs.mkdirSync(repo, { recursive: true });
+    const realRepo = fs.realpathSync(repo);
+    const config = createMcpConfigRuntime({ dataDir: data, agentDir: agent, isProjectTrusted: () => true });
+    const pushes: Array<string | null> = [];
+    const globalStatus = config.status(undefined);
+
+    publishMcpStatus(
+      (payload) => {
+        if (isRecord(payload) && 'directory' in payload && (payload.directory === null || isString(payload.directory))) {
+          pushes.push(payload.directory);
+        }
+      },
+      (active) => config.status(active),
+      () => [realRepo],
+      null,
+      globalStatus,
+    );
+
+    expect(pushes).toEqual([null, realRepo]);
   });
 });

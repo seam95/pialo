@@ -92,6 +92,7 @@ export function publishMcpStatus(
     }
     return;
   }
+  push({ directory: null, status });
   for (const active of activeDirectories()) {
     push({ directory: active, status: statusOf(active) });
   }
