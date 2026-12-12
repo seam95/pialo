@@ -15,9 +15,15 @@ export interface ServedImage {
   bytes: Buffer;
 }
 
+export interface ImageSourceLookup {
+  found: ImageBlock | null;
+  discovered?: readonly ImageBlock[];
+}
+
 export interface ImageSource {
   isServable: (sessionId: string) => boolean;
   find: (sessionId: string, hash: string) => ImageBlock | null;
+  findAll?: (sessionId: string, hash: string) => ImageSourceLookup;
 }
 
 interface Memo {
@@ -138,7 +144,7 @@ export function imageDimensions(base64: string): ImageDimensions | undefined {
   }
 }
 
-function isImageBlock<Value>(value: Value): value is Value & ImageBlock {
+export function isImageBlock<Value>(value: Value): value is Value & ImageBlock {
   if (!isRecord(value)) return false;
   return value.type === 'image' && isString(value.data) && isString(value.mimeType);
 }
@@ -235,10 +241,14 @@ export function createImageStore(options: ImageStoreOptions = {}): ImageStore {
       touch(key, cached);
       return cached;
     }
-    const found = source?.find(sessionId, hash) ?? null;
-    if (!found || imageHash(found) !== hash) return null;
-    register(sessionId, rememberMemo(found));
-    return { sessionId, data: found.data, mimeType: found.mimeType };
+    if (!source) return null;
+    const result: ImageSourceLookup = source.findAll
+      ? source.findAll(sessionId, hash)
+      : { found: source.find(sessionId, hash) };
+    for (const block of result.discovered ?? []) register(sessionId, rememberMemo(block));
+    if (!result.found || imageHash(result.found) !== hash) return null;
+    register(sessionId, rememberMemo(result.found));
+    return { sessionId, data: result.found.data, mimeType: result.found.mimeType };
   };
 
   return {

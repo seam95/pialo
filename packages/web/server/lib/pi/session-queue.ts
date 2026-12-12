@@ -194,6 +194,9 @@ export interface SessionQueueDependencies {
   claimFirstInputTitle: (session: AgentSession, text: string, display?: PromptDisplay) => Promise<void>;
   startFirstTurnTitle: (session: AgentSession, text: string, isLive: () => boolean) => Promise<void>;
   onUserInputQueued?: ((sessionId: string) => void) | undefined;
+  ensureEntry?: ((sessionId: string) => Promise<PiSessionEntry>) | undefined;
+  hasKnownSession?: ((sessionId: string) => boolean) | undefined;
+  hasSessionOnDisk?: ((sessionId: string) => Promise<boolean>) | undefined;
 }
 
 export interface ScheduledPrompt {
@@ -241,6 +244,16 @@ export interface SessionQueue {
 export function createSessionQueue(dependencies: SessionQueueDependencies): SessionQueue {
   const { lifecycle, publishState, claimFirstInputTitle, startFirstTurnTitle } = dependencies;
   const startingScheduled = new Set<PiSessionEntry>();
+  const unknownSession = (sessionId: string): PiHostError => new PiHostError('SESSION_NOT_FOUND', `Unknown session: ${sessionId}`);
+  const entryOf = async (sessionId: string): Promise<PiSessionEntry> => (
+    dependencies.ensureEntry ? dependencies.ensureEntry(sessionId) : lifecycle.mustGet(sessionId)
+  );
+  const liveEntryOf = (sessionId: string): PiSessionEntry | undefined => lifecycle.get(sessionId);
+  const coldSessionExists = async (sessionId: string): Promise<boolean> => {
+    if (lifecycle.isDeleted(sessionId) || lifecycle.pendingDeletion(sessionId) !== null) return false;
+    if (dependencies.hasKnownSession?.(sessionId) === true) return true;
+    return dependencies.hasSessionOnDisk ? dependencies.hasSessionOnDisk(sessionId) : false;
+  };
   const publishQueue = (entry: PiSessionEntry): void => {
     dependencies.publishEvent?.({ sessionId: entry.session.sessionId, event: { type: 'queue_update', ...queueStateOf(entry) } });
     publishState(entry);
@@ -332,7 +345,7 @@ export function createSessionQueue(dependencies: SessionQueueDependencies): Sess
     options?: Pick<PromptOptions, 'expandPromptTemplates'> & { expectedLeafId?: string | null; turnOrigin?: TurnOrigin },
   ): Promise<{ accepted: true }> => {
     if (text.trim().length === 0) throw new PiHostError('INVALID_PARAMS', 'A prompt needs text');
-    const entry = lifecycle.mustGet(sessionId);
+    const entry = liveEntryOf(sessionId) ?? await entryOf(sessionId);
     const turnOrigin = options?.turnOrigin;
     noteManagedUserInterjection(entry, text, turnOrigin);
     requirePromptAdmission(entry);
@@ -415,7 +428,7 @@ export function createSessionQueue(dependencies: SessionQueueDependencies): Sess
     turnOrigin?: TurnOrigin,
   ): Promise<{ accepted: true; disposition: 'queued' | 'dropped' }> => {
     if (text.trim().length === 0) throw new PiHostError('INVALID_PARAMS', 'A message needs text');
-    const entry = lifecycle.mustGet(sessionId);
+    const entry = liveEntryOf(sessionId) ?? await entryOf(sessionId);
     noteManagedUserInterjection(entry, text, turnOrigin);
     requirePromptAdmission(entry);
     entry.webUi.cancelAll();
@@ -464,7 +477,7 @@ export function createSessionQueue(dependencies: SessionQueueDependencies): Sess
     text: string;
   }> => {
     if (text.trim().length === 0) throw new PiHostError('INVALID_PARAMS', 'A message needs text');
-    const entry = lifecycle.mustGet(sessionId);
+    const entry = liveEntryOf(sessionId) ?? await entryOf(sessionId);
     noteManagedUserInterjection(entry, text, turnOrigin);
     requirePromptAdmission(entry);
     const parked = parkInput(entry, 'followUp', text, images, inputDisplay, undefined, turnOrigin);
@@ -498,6 +511,7 @@ export function createSessionQueue(dependencies: SessionQueueDependencies): Sess
   };
 
   const clear = (sessionId: string, requireTextOnly = false): SessionQueueContent => {
+    if (!lifecycle.get(sessionId) && dependencies.hasKnownSession?.(sessionId) === true) return { steering: [], followUp: [] };
     const entry = lifecycle.mustGet(sessionId);
     const content = queueContentOf(entry);
     if (requireTextOnly) {
@@ -524,13 +538,21 @@ export function createSessionQueue(dependencies: SessionQueueDependencies): Sess
     index: number,
     expected: { queueRevision?: number; expectedText?: string } = {},
   ): Promise<RemovedQueuedMessage> => {
-    const entry = lifecycle.mustGet(sessionId);
+    const live = lifecycle.get(sessionId);
+    if (!live) {
+      if (!(await coldSessionExists(sessionId))) throw unknownSession(sessionId);
+      if (expected.queueRevision !== undefined && expected.queueRevision !== 0) {
+        throw new PiHostError('SESSION_BUSY', 'The queued messages changed before this removal');
+      }
+      return { removed: null, queue: { steering: [], followUp: [], queueRevision: 0 } };
+    }
+    const entry = live;
     admitRun(entry);
-    synchronizeQueue(entry);
-    if (expected.queueRevision !== undefined && expected.queueRevision !== entry.queueRevision) {
+    synchronizeQueue(live);
+    if (expected.queueRevision !== undefined && expected.queueRevision !== live.queueRevision) {
       throw new PiHostError('SESSION_BUSY', 'The queued messages changed before this removal');
     }
-    const lane = visibleLane(entry, kind);
+    const lane = visibleLane(live, kind);
     const expectedText = expected.expectedText;
     const selected = (expectedText === undefined ? undefined : lane.find((message) => matchesText(message, expectedText)))
       ?? lane[index];
@@ -581,8 +603,12 @@ export function createSessionQueue(dependencies: SessionQueueDependencies): Sess
   const abort = async (
     sessionId: string,
     restoreQueue = false,
-    entry = lifecycle.mustGet(sessionId),
+    entry = lifecycle.get(sessionId),
   ): Promise<SessionQueueContent | undefined> => {
+    if (!entry) {
+      if (!(await coldSessionExists(sessionId))) throw unknownSession(sessionId);
+      return restoreQueue ? { steering: [], followUp: [] } : undefined;
+    }
     if (entry.session.isStreaming) entry.cancelledRunId = entry.runId;
     const acceptedAnswers = entry.toolResponses.prepareAbort();
     if (acceptedAnswers.length > 0) await acceptedAnswerGrace(acceptedAnswers);
@@ -601,7 +627,7 @@ export function createSessionQueue(dependencies: SessionQueueDependencies): Sess
   };
 
   const startScheduledPrompt: SessionQueue['startScheduledPrompt'] = async (sessionId, text, signal, prepare) => {
-    const entry = lifecycle.mustGet(sessionId);
+    const entry = liveEntryOf(sessionId) ?? await entryOf(sessionId);
     const ready = () => !entry.heldInputs && !entry.awaitingSettlement && entry.session.isIdle && !entry.session.agent.hasQueuedMessages();
     if (!ready() || startingScheduled.has(entry)) return null;
     startingScheduled.add(entry);

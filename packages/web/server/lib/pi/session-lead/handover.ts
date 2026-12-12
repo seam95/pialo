@@ -11,8 +11,8 @@ export interface LeadHandOverDependencies {
   activeChildrenOf: (sessionId: string) => Promise<string[]>;
   sameProject: (left: string, right: string) => boolean;
   withTreeLock: <T>(sessionId: string, operation: () => Promise<T> | T) => Promise<T>;
-  appendManagedLineage: (childSessionId: string, leadSessionId: string) => void;
-  rollBackLineage: (childSessionId: string) => void;
+  appendManagedLineage: (childSessionId: string, leadSessionId: string) => Promise<void> | void;
+  rollBackLineage: (childSessionId: string) => Promise<void> | void;
   mirrorOperatorChild: (childSessionId: string, leadSessionId: string, directory: string) => Promise<void>;
   clearOperatorChild: (childSessionId: string, directory: string) => Promise<void>;
   registerDispatch: (childSessionId: string, leadSessionId: string) => void;
@@ -68,7 +68,7 @@ export function createLeadHandOver(dependencies: LeadHandOverDependencies) {
 
     const wasBusy = dependencies.isBusy(input.sessionId);
     await dependencies.withTreeLock(input.sessionId, async () => {
-      dependencies.appendManagedLineage(input.sessionId, input.leadSessionId);
+      await dependencies.appendManagedLineage(input.sessionId, input.leadSessionId);
       try {
         dependencies.registerDispatch(input.sessionId, input.leadSessionId);
         await dependencies.mirrorOperatorChild(input.sessionId, input.leadSessionId, target.directory);
@@ -76,7 +76,7 @@ export function createLeadHandOver(dependencies: LeadHandOverDependencies) {
       } catch (error) {
         await dependencies.releaseDispatch(input.sessionId).catch(() => undefined);
         await dependencies.clearOperatorChild(input.sessionId, target.directory).catch(() => undefined);
-        dependencies.rollBackLineage(input.sessionId);
+        await dependencies.rollBackLineage(input.sessionId);
         throw error;
       }
     });

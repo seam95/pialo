@@ -7,6 +7,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 
 import { createAssistantMessageEventStream, type AssistantMessage } from '@earendil-works/pi-ai';
 import { DefaultResourceLoader, ModelRuntime, SessionManager, type AgentSession, type ExtensionAPI } from '@earendil-works/pi-coding-agent';
+import type { TranscriptMessage } from '@pialo/contracts';
+import { isRecord, isString } from '../shared/object-guards.js';
 import type {
   ResolvedDelegationConfig,
   SessionEventPayload,
@@ -19,6 +21,7 @@ import type {
 
 import { buildSessionSettings } from './settings-view.js';
 import { createExtensionsHost } from './extensions-host.js';
+import { createLineageWriter } from './delegation-wiring.js';
 import {
   DELEGATION_CEILING_EXTENSION_NAME,
   DELEGATION_ROLE_INSTRUCTIONS_EXTENSION_NAME,
@@ -32,7 +35,8 @@ import { createMcpHost } from './mcp-host.js';
 import { createCodemodeExtension } from './codemode-extension.js';
 import { promptMessageParams } from './prompt-display.js';
 import { createSessionDisk, discoverSessions } from './session-disk.js';
-import { appendSessionLineage } from './session-lineage.js';
+import { appendSessionLineage, lineageOfManager } from './session-lineage.js';
+import { coldSessionManagerOpener } from './session-activity-collectors.js';
 import {
   SUBSESSION_FORK_ENTRY_TYPE,
   SUBSESSION_FORK_TOOL_RESULT,
@@ -41,6 +45,7 @@ import {
 import { createSessionDeletionRoutesFor } from './session-deletion-routes.js';
 import { createSessionLifecycle, type PiSessionEntry } from './session-lifecycle.js';
 import { createPiSessionManager } from './session-manager.js';
+import type { SessionIdleReaperOptions } from './session-idle-reaper.js';
 import type { SessionArchiveRead } from './session-summary-state.js';
 import { liveTranscriptProjection } from './session-projection.js';
 import { createSessionStateStore } from './session-state.js';
@@ -113,6 +118,9 @@ function harness(
     delegationEnabled?: () => boolean;
     claimFirstInput?: () => Promise<void>;
     inputExtension?: (pi: ExtensionAPI) => void;
+    stubAssistantReply?: AssistantMessage['content'];
+    idleReaper?: SessionIdleReaperOptions;
+    isSessionProtected?: (sessionId: string) => boolean;
     resourceLoaders?: DefaultResourceLoader[];
     readBriefOwed?: (sessionId: string) => boolean;
     onAfterSessionSettled?: (sessionId: string, info: { aborted: boolean }) => void;
@@ -126,7 +134,15 @@ function harness(
   const created: SessionSummary[] = [];
   const deleted: Array<{ sessionId: string; directory: string }> = [];
   const trashed: string[] = [];
-  const effectiveGeneration = generationOverride ?? generation;
+  const override = generationOverride ?? generation;
+  const reply = options.stubAssistantReply;
+  // SAFETY: the stub copies the real runtime and only replaces the model stream.
+  const effectiveGeneration: PiRuntimeGeneration = reply === undefined ? override : {
+    ...override,
+    runtime: Object.assign(Object.create(override.runtime) as typeof override.runtime, {
+      streamSimple: (model: NonNullable<AgentSession['model']>) => streamTurn(assistantMessage(model, reply, 'stop'), 'stop'),
+    }),
+  };
   const stateStore = createSessionStateStore({
     dataDir,
     publish: (record) => records.push(record),
@@ -146,6 +162,7 @@ function harness(
     getGeneration: async () => effectiveGeneration,
     lifecycle,
     readState: (sessionId) => stateStore.get(sessionId)?.state,
+    readProjectId: (sessionId) => stateStore.get(sessionId)?.projectId,
     readBriefOwed: (sessionId) => options.readBriefOwed?.(sessionId) ?? false,
     readArchivedSessions: async () => archive.read,
   });
@@ -250,6 +267,12 @@ function harness(
   }
   if (options.onAfterSessionSettled) {
     managerDependencies.onAfterSessionSettled = options.onAfterSessionSettled;
+  }
+  if (options.idleReaper) {
+    managerDependencies.idleReaper = options.idleReaper;
+  }
+  if (options.isSessionProtected) {
+    managerDependencies.isSessionProtected = options.isSessionProtected;
   }
   if (options.shouldEndTurn) {
     managerDependencies.shouldEndTurn = options.shouldEndTurn;
@@ -1065,7 +1088,7 @@ describe('session lifecycle through the manager', () => {
     expect(reported).toEqual([summary.sessionId]);
   });
 
-  test('a disk-only session is attached before it is read and can be deleted', async () => {
+  test('a disk-only session is read cold and can be deleted', async () => {
     const first = harness();
     const summary = await first.manager.create({ directory: projectDir });
     first.lifecycle.sessions.get(summary.sessionId)?.session.sessionManager.appendMessage({
@@ -1081,7 +1104,9 @@ describe('session lifecycle through the manager', () => {
       directory: projectDir,
       sessionId: summary.sessionId,
     });
-    expect(messages.summary.live).toBe(true);
+    expect(messages.summary.live).toBe(false);
+    expect(messages.messages.map((message) => ('content' in message ? message.content : null))).toEqual(['disk-only transcript']);
+    expect(second.lifecycle.get(summary.sessionId)).toBeUndefined();
     await expect(
       second.manager.delete({ directory: projectDir, sessionId: summary.sessionId }),
     ).resolves.toEqual({ deleted: true });
@@ -1142,17 +1167,18 @@ describe('session lifecycle through the manager', () => {
     });
     await first.manager.dispose(summary.sessionId);
 
-    await expect(first.manager.getStats(summary.sessionId)).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' });
-
-    const { stats } = await first.manager.getStats(summary.sessionId, projectDir);
-    expect(stats.totalMessages).toBe(1);
-    expect(stats.tokens).toMatchObject({
+    const withDirectory = await first.manager.getStats(summary.sessionId, projectDir);
+    const discovered = await first.manager.getStats(summary.sessionId);
+    expect(withDirectory.stats.totalMessages).toBe(1);
+    expect(withDirectory.stats.tokens).toMatchObject({
       input: 10,
       output: 5,
       cacheRead: 2,
       cacheWrite: 1,
       reasoning: 4,
     });
+    expect(discovered).toEqual(withDirectory);
+    expect(first.lifecycle.get(summary.sessionId)).toBeUndefined();
   });
 
   test('getContextRequest attaches a historical session and returns its projected request', async () => {
@@ -1256,6 +1282,429 @@ describe('session lifecycle through the manager', () => {
     if (restored !== null) {
       expect(restored.model.provider).toBe('anthropic');
     }
+  });
+});
+
+describe('cold session reading', () => {
+  const realpathProject = (): string => fs.realpathSync(projectDir);
+
+  test('reads a transcript and its summary from disk without attaching the session', async () => {
+    const first = harness();
+    const model = firstCatalogModel();
+    const summary = await first.manager.create({
+      directory: projectDir,
+      projectId: 'project-1',
+      model: { provider: model.provider, id: model.id },
+    });
+    const entry = first.lifecycle.mustGet(summary.sessionId);
+    const transcript = entry.session.sessionManager;
+    const thinkingLevel = entry.session.thinkingLevel;
+    transcript.appendMessage({ role: 'user', content: 'A cold question', timestamp: 1 });
+    transcript.appendMessage(assistantMessage(model, [{ type: 'text', text: 'A cold answer' }], 'stop'));
+    appendSessionLineage(transcript, { kind: 'subsession', parentSessionId: 'parent-1' });
+    transcript.appendSessionInfo('Cold title');
+    const pathname = transcript.getSessionFile();
+    if (!pathname) throw new Error('Expected a persisted transcript');
+    const mtimeMs = fs.statSync(pathname).mtimeMs;
+
+    const second = harness();
+    const page = await second.manager.getMessages({ directory: projectDir, sessionId: summary.sessionId });
+    expect(page.messages.map((message) => message.role)).toEqual(['user', 'assistant']);
+    expect(page.summary).toMatchObject({
+      sessionId: summary.sessionId,
+      directory: realpathProject(),
+      projectId: 'project-1',
+      title: 'Cold title',
+      firstPrompt: 'A cold question',
+      model: { provider: model.provider, id: model.id },
+      thinkingLevel,
+      live: false,
+      isStreaming: false,
+      messageCount: 2,
+      updatedAt: mtimeMs,
+      lastSettlement: null,
+      lineage: { kind: 'subsession', parentSessionId: 'parent-1' },
+    });
+    expect(page.summary.queue).toBeUndefined();
+    expect(second.lifecycle.get(summary.sessionId)).toBeUndefined();
+  });
+
+  test('reports an unavailable saved model as null and keeps the session cold', async () => {
+    const first = harness();
+    const summary = await first.manager.create({ directory: projectDir });
+    first.lifecycle.mustGet(summary.sessionId).session.sessionManager.appendMessage({
+      role: 'assistant',
+      api: 'anthropic-messages',
+      content: [{ type: 'text', text: 'a reply from a model that is now unavailable' }],
+      provider: 'anthropic',
+      model: 'claude-opus-4-1',
+      stopReason: 'stop',
+      usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+      timestamp: Date.now(),
+    });
+    const stubRuntime: typeof generation.runtime = Object.assign(Object.create(generation.runtime), { getModel: () => undefined });
+    const second = harness({ id: 2, runtime: stubRuntime, providerIds: new Set<string>() });
+
+    const page = await second.manager.getMessages({ directory: projectDir, sessionId: summary.sessionId });
+
+    expect(page.summary.model).toBeNull();
+    expect(page.summary.thinkingLevel).toBe('off');
+    expect(second.lifecycle.get(summary.sessionId)).toBeUndefined();
+  });
+
+  test('cold stats equal the live stats across the whole tree, after compaction, and for context usage', async () => {
+    const fixture = harness(authenticatedGeneration());
+    const model = firstCatalogModel();
+    const usage = (input: number, output: number, cacheRead: number, cacheWrite: number, reasoning: number, cost: number) => ({
+      input, output, cacheRead, cacheWrite, reasoning, totalTokens: input + output + cacheRead + cacheWrite,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: cost },
+    });
+
+    const compacted = await fixture.manager.create({ directory: projectDir, model: { provider: model.provider, id: model.id } });
+    const compactedManager = fixture.lifecycle.mustGet(compacted.sessionId).session.sessionManager;
+    compactedManager.appendMessage({ role: 'user', content: 'before compaction', timestamp: 1 });
+    const beforeCompaction = compactedManager.appendMessage(assistantMessage(model, [{ type: 'text', text: 'a reply' }], 'stop'));
+    compactedManager.appendCompaction('summary of the earlier turns', beforeCompaction, 100);
+    const hotCompacted = await fixture.manager.getStats(compacted.sessionId);
+    expect(hotCompacted.stats.contextUsage).toEqual({ tokens: null, contextWindow: model.contextWindow, percent: null });
+
+    const full = await fixture.manager.create({ directory: projectDir, model: { provider: model.provider, id: model.id } });
+    const fullManager = fixture.lifecycle.mustGet(full.sessionId).session.sessionManager;
+    fullManager.appendMessage({ role: 'user', content: 'full question', timestamp: 1 });
+    const firstUser = fullManager.getLeafId();
+    if (!firstUser) throw new Error('Expected a persisted user entry');
+    fullManager.appendUsage('cache_warm', model.provider, model.id, usage(3, 0, 0, 4, 0, 1));
+    fullManager.branchWithSummary(firstUser, 'summary of the abandoned path', undefined, undefined, usage(2, 2, 1, 0, 1, 1));
+    fullManager.appendMessage(assistantMessage(model, [{ type: 'toolCall', id: 'call-1', name: 'read', arguments: {} }], 'toolUse'));
+    fullManager.appendMessage({
+      role: 'toolResult', toolCallId: 'call-1', toolName: 'read', content: [{ type: 'text', text: 'ok' }], isError: false, timestamp: 2,
+      usage: usage(1, 1, 0, 0, 3, 1),
+    });
+    const hotFull = await fixture.manager.getStats(full.sessionId);
+    expect(hotFull.stats.totalMessages).toBe(3);
+    expect(hotFull.stats.tokens.reasoning).toBe(4);
+    expect(hotFull.stats.cost).toBe(3);
+    expect(hotFull.stats.contextUsage?.tokens).toBeGreaterThan(0);
+
+    await fixture.manager.dispose(compacted.sessionId);
+    await fixture.manager.dispose(full.sessionId);
+
+    expect((await fixture.manager.getStats(compacted.sessionId, projectDir)).stats).toEqual(hotCompacted.stats);
+    expect((await fixture.manager.getStats(full.sessionId, projectDir)).stats).toEqual(hotFull.stats);
+    expect((await fixture.manager.getStats(full.sessionId)).stats).toEqual(hotFull.stats);
+    expect(fixture.lifecycle.get(full.sessionId)).toBeUndefined();
+  });
+
+  test('a cold read that loses its file or meets a tombstone answers SESSION_NOT_FOUND', async () => {
+    const first = harness();
+    const summary = await first.manager.create({ directory: projectDir });
+    first.lifecycle.mustGet(summary.sessionId).session.sessionManager.appendMessage({ role: 'user', content: 'keep', timestamp: 1 });
+    await first.manager.dispose(summary.sessionId);
+    const directory = realpathProject();
+
+    const second = harness();
+    const findById = vi.spyOn(SessionManager, 'findById').mockReturnValue(path.join(root, 'gone.jsonl'));
+    try {
+      await expect(second.manager.getMessages({ directory: projectDir, sessionId: summary.sessionId })).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' });
+      await expect(second.manager.getStats(summary.sessionId, projectDir)).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' });
+    } finally {
+      findById.mockRestore();
+    }
+
+    second.lifecycle.installTombstone(summary.sessionId, directory);
+    await expect(second.manager.getMessages({ directory: projectDir, sessionId: summary.sessionId })).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' });
+    await expect(second.manager.getStats(summary.sessionId, projectDir)).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' });
+    second.lifecycle.clearTombstone(summary.sessionId);
+    expect((await second.manager.getStats(summary.sessionId, projectDir)).stats.totalMessages).toBe(1);
+  });
+
+  const imageVariants = (): string[] => {
+    const base = Buffer.from(PNG_BASE64, 'base64');
+    return [1, 2, 3].map((salt) => {
+      const bytes = Buffer.from(base);
+      bytes[bytes.length - 1] = (bytes[bytes.length - 1] ?? 0) ^ salt;
+      return bytes.toString('base64');
+    });
+  };
+  const hashOf = (base64: string): string => createHash('sha256').update('image/png').update('\0').update(base64).digest('hex');
+  const userTextsOf = (messages: readonly TranscriptMessage[]): string[] => messages.flatMap((message) => {
+    if (message.role !== 'user' || !('content' in message)) return [];
+    const content: unknown = message.content;
+    if (isString(content)) return [content];
+    if (!Array.isArray(content)) return [];
+    const blocks: readonly unknown[] = content;
+    return [blocks.flatMap((block) => (isRecord(block) && block.type === 'text' && isString(block.text) ? [block.text] : [])).join('\n').trim()];
+  });
+
+  test('serves the images of a cold session from disk with one transcript parse per cache miss', async () => {
+    const first = harness();
+    const summary = await first.manager.create({ directory: projectDir });
+    const images64 = imageVariants();
+    first.lifecycle.mustGet(summary.sessionId).session.sessionManager.appendMessage({
+      role: 'user',
+      content: images64.map((data) => ({ type: 'image' as const, data, mimeType: 'image/png' })),
+      timestamp: 1,
+    });
+    await first.manager.dispose(summary.sessionId);
+    expect(first.images.isServable(summary.sessionId)).toBe(false);
+
+    const second = harness();
+    const page = await second.manager.getMessages({ directory: projectDir, sessionId: summary.sessionId });
+    expect(page.summary.live).toBe(false);
+    expect(second.images.isServable(summary.sessionId)).toBe(true);
+    const open = vi.spyOn(SessionManager, 'open');
+    const parsedBefore = open.mock.calls.length;
+    second.images.forgetSession(summary.sessionId);
+    for (const data of images64) {
+      expect(second.images.serve(summary.sessionId, hashOf(data))?.mimeType).toBe('image/png');
+    }
+    expect(open.mock.calls.length).toBe(parsedBefore + 1);
+    open.mockRestore();
+
+    await expect(second.manager.delete({ directory: projectDir, sessionId: summary.sessionId })).resolves.toEqual({ deleted: true });
+    expect(second.images.isServable(summary.sessionId)).toBe(false);
+    expect(second.images.serve(summary.sessionId, hashOf(images64[0] ?? ''))).toBeNull();
+  });
+
+  test('keeps serving a relocated cold session from its new transcript', async () => {
+    const first = harness();
+    const summary = await first.manager.create({ directory: projectDir });
+    const [data] = imageVariants();
+    if (!data) throw new Error('Expected an image fixture');
+    first.lifecycle.mustGet(summary.sessionId).session.sessionManager.appendMessage({
+      role: 'user',
+      content: [{ type: 'image', data, mimeType: 'image/png' }],
+      timestamp: 1,
+    });
+    const moved = await first.manager.relocateSessionDirectory({
+      sessionId: summary.sessionId,
+      sourceDirectory: projectDir,
+      destinationDirectory: trashDir,
+    });
+    expect(first.lifecycle.get(summary.sessionId)).toBeUndefined();
+
+    expect(first.images.isServable(summary.sessionId)).toBe(true);
+    first.images.forgetSession(summary.sessionId);
+    expect(first.images.serve(summary.sessionId, hashOf(data))?.mimeType).toBe('image/png');
+    const page = await first.manager.getMessages({ directory: trashDir, sessionId: summary.sessionId });
+    expect(page.summary.directory).toBe(moved.to);
+    expect(page.summary.live).toBe(false);
+  });
+
+  test('write and run entry points attach a cold session on demand', async () => {
+    const first = harness();
+    const model = firstCatalogModel();
+    const summary = await first.manager.create({ directory: projectDir });
+    first.lifecycle.mustGet(summary.sessionId).session.sessionManager.appendMessage({ role: 'user', content: 'earlier', timestamp: 1 });
+    await first.manager.dispose(summary.sessionId);
+
+    const second = harness(authenticatedGeneration());
+    expect(second.lifecycle.get(summary.sessionId)).toBeUndefined();
+    await second.manager.sendHostMessage(summary.sessionId, { customType: 'note', content: 'a note', display: false, persistWhenIdle: true });
+    expect(second.lifecycle.get(summary.sessionId)).toBeDefined();
+    await expect(second.manager.setModel(summary.sessionId, { provider: model.provider, id: model.id })).resolves.toMatchObject({ model: { provider: model.provider, id: model.id } });
+    await expect(second.manager.setThinkingLevel(summary.sessionId, 'low')).resolves.toMatchObject({ level: 'low' });
+    await expect(second.manager.reload(summary.sessionId)).resolves.toEqual({ reloaded: true });
+    const entry = second.lifecycle.mustGet(summary.sessionId);
+    const replies: string[] = [];
+    entry.session.agent.streamFunction = (_model, context) => {
+      replies.push(JSON.stringify(context.messages));
+      return streamTurn(assistantMessage(model, [{ type: 'text', text: 'ok' }], 'stop'), 'stop');
+    };
+    await second.manager.prompt(summary.sessionId, 'after reattach');
+    await waitForSettled(entry.session);
+    expect(replies.at(-1)).toContain('earlier');
+    await second.manager.dispose(summary.sessionId);
+  });
+
+  test('a stale cached directory falls back to disk discovery before attaching', async () => {
+    const first = harness();
+    const summary = await first.manager.create({ directory: projectDir });
+    first.lifecycle.mustGet(summary.sessionId).session.sessionManager.appendMessage({ role: 'user', content: 'to be moved', timestamp: 1 });
+    await first.manager.dispose(summary.sessionId);
+
+    const second = harness();
+    await second.manager.getMessages({ directory: projectDir, sessionId: summary.sessionId });
+    const source = SessionManager.findById(fs.realpathSync(projectDir), summary.sessionId);
+    if (!source) throw new Error('Expected a persisted transcript');
+    const content = fs.readFileSync(source, 'utf8');
+    const newline = content.indexOf('\n');
+    const header = z.record(z.string(), z.unknown()).parse(JSON.parse(content.slice(0, newline)));
+    const destination = fs.realpathSync(fs.mkdtempSync(path.join(root, 'moved')));
+    const sessionDir = SessionManager.create(destination).getSessionDir();
+    fs.mkdirSync(sessionDir, { recursive: true });
+    fs.writeFileSync(path.join(sessionDir, path.basename(source)), `${JSON.stringify({ ...header, cwd: destination })}\n${content.slice(newline + 1)}`);
+    fs.unlinkSync(source);
+
+    await second.manager.ensureAttachedById(summary.sessionId);
+
+    expect(second.lifecycle.mustGet(summary.sessionId).directory).toBe(destination);
+    await second.manager.dispose(summary.sessionId);
+  });
+
+  test('queue operations on a cold session are empty no-ops that do not attach it', async () => {
+    const first = harness();
+    const summary = await first.manager.create({ directory: projectDir });
+    first.lifecycle.mustGet(summary.sessionId).session.sessionManager.appendMessage({ role: 'user', content: 'persisted', timestamp: 1 });
+    await first.manager.dispose(summary.sessionId);
+
+    const second = harness();
+    await expect(second.manager.abort(summary.sessionId, true)).resolves.toEqual({ steering: [], followUp: [] });
+    await expect(second.manager.abort(summary.sessionId)).resolves.toBeUndefined();
+    await expect(second.manager.removeQueued(summary.sessionId, 'followUp', 0)).resolves.toEqual({
+      removed: null,
+      queue: { steering: [], followUp: [], queueRevision: 0 },
+    });
+    await expect(second.manager.removeQueued(summary.sessionId, 'followUp', 0, { queueRevision: 1 })).rejects.toMatchObject({ code: 'SESSION_BUSY' });
+    await second.manager.getMessages({ directory: projectDir, sessionId: summary.sessionId });
+    expect(second.manager.clearQueue(summary.sessionId)).toEqual({ steering: [], followUp: [] });
+    expect(() => second.manager.clearQueue('ses_never_seen')).toThrow(expect.objectContaining({ code: 'SESSION_NOT_FOUND' }));
+    await expect(second.manager.abort('ses_never_seen')).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' });
+    await expect(second.manager.removeQueued('ses_never_seen', 'steering', 0)).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' });
+    expect(second.lifecycle.get(summary.sessionId)).toBeUndefined();
+  });
+
+  test('reattaching keeps the unread completion receipt, the project id, and the listed activity time', async () => {
+    const fixture = harness(authenticatedGeneration());
+    const model = firstCatalogModel();
+    const summary = await fixture.manager.create({
+      directory: projectDir,
+      projectId: 'project-1',
+      model: { provider: model.provider, id: model.id },
+    });
+    const entry = fixture.lifecycle.mustGet(summary.sessionId);
+    entry.session.agent.streamFunction = () => streamTurn(assistantMessage(model, [{ type: 'text', text: 'done' }], 'stop'), 'stop');
+    const settled = waitForSettled(entry.session);
+    await fixture.manager.prompt(summary.sessionId, 'finish this');
+    await settled;
+    expect(fixture.stateStore.get(summary.sessionId)).toMatchObject({
+      projectId: 'project-1',
+      state: { execution: 'idle', completionUnread: true, completion: { outcome: 'succeeded' } },
+    });
+
+    await fixture.lifecycle.dispose(summary.sessionId, undefined, async () => undefined);
+    expect(fixture.lifecycle.get(summary.sessionId)).toBeUndefined();
+    const listedCold = (await fixture.manager.list({ directory: projectDir })).sessions.find((item) => item.sessionId === summary.sessionId);
+    if (!listedCold) throw new Error('Expected the session to stay listed');
+    expect(listedCold.live).toBe(false);
+
+    const reattached = await fixture.manager.ensureAttachedById(summary.sessionId);
+    expect(reattached.projectId).toBe('project-1');
+    expect(fixture.stateStore.get(summary.sessionId)?.state).toMatchObject({ completionUnread: true, completion: { outcome: 'succeeded' } });
+    const page = await fixture.manager.getMessages({ directory: projectDir, sessionId: summary.sessionId });
+    expect(page.summary).toMatchObject({ live: true, projectId: 'project-1', state: { completionUnread: true }, updatedAt: listedCold.updatedAt });
+    await fixture.manager.dispose(summary.sessionId);
+  });
+
+  test('the Lead lineage writer reaches a cold subsession on disk and a live one in memory', async () => {
+    const fixture = harness();
+    const cold = await fixture.manager.create({ directory: projectDir });
+    fixture.lifecycle.mustGet(cold.sessionId).session.sessionManager.appendMessage({ role: 'user', content: 'cold child', timestamp: 1 });
+    await fixture.manager.dispose(cold.sessionId);
+    const live = await fixture.manager.create({ directory: projectDir });
+    fixture.lifecycle.mustGet(live.sessionId).session.sessionManager.appendMessage({ role: 'user', content: 'live child', timestamp: 1 });
+    const writer = createLineageWriter({ sessionEntry: (sessionId) => fixture.lifecycle.get(sessionId), coldManagerOf: coldSessionManagerOpener });
+
+    await writer.appendManagedLineage(cold.sessionId, 'lead-1');
+    await writer.appendManagedLineage(live.sessionId, 'lead-1');
+
+    expect((await discoverSessions()).find((item) => item.id === cold.sessionId)?.lineage).toMatchObject({
+      kind: 'subsession', parentSessionId: 'lead-1', ownership: 'managed',
+    });
+    expect(lineageOfManager(fixture.lifecycle.mustGet(live.sessionId).session.sessionManager)).toMatchObject({ parentSessionId: 'lead-1', ownership: 'managed' });
+
+    await writer.rollBackLineage(cold.sessionId);
+
+    expect((await discoverSessions()).find((item) => item.id === cold.sessionId)?.lineage).toBeUndefined();
+    expect(lineageOfManager(fixture.lifecycle.mustGet(live.sessionId).session.sessionManager)).toMatchObject({ parentSessionId: 'lead-1' });
+    await expect(writer.appendManagedLineage('ses_never_seen', 'lead-1')).rejects.toThrow('Unknown subsession');
+    await fixture.manager.dispose(live.sessionId);
+  });
+
+  test('an idle sweep releases the session and a later message resumes it without losing state', async () => {
+    const shutdowns: string[] = [];
+    const fixture = harness(authenticatedGeneration(), {
+      idleReaper: { idleTtlMs: 0 },
+      stubAssistantReply: [{ type: 'text', text: 'here you go' }],
+      inputExtension: (pi) => pi.on('session_shutdown', (_event, ctx) => { shutdowns.push(ctx.sessionManager.getSessionId()); }),
+    });
+    const summary = await fixture.manager.create({
+      directory: projectDir,
+      projectId: 'project-1',
+      model: { provider: firstCatalogModel().provider, id: firstCatalogModel().id },
+    });
+    await fixture.manager.prompt(summary.sessionId, 'show me a picture', [{ type: 'image', data: PNG_BASE64, mimeType: 'image/png' }]);
+    await vi.waitFor(() => expect(fixture.lifecycle.mustGet(summary.sessionId).lastSettlement).not.toBeNull());
+    const hash = hashOf(PNG_BASE64);
+    expect(fixture.images.serve(summary.sessionId, hash)?.mimeType).toBe('image/png');
+
+    expect(await fixture.manager.sweepIdleSessions()).toEqual([summary.sessionId]);
+    expect(shutdowns).toEqual([summary.sessionId]);
+    expect(fixture.lifecycle.get(summary.sessionId)).toBeUndefined();
+    expect(fixture.manager.knownDirectoryOf(summary.sessionId)).toBeDefined();
+    const cold = await fixture.manager.getMessages({ directory: projectDir, sessionId: summary.sessionId });
+    expect(cold.summary).toMatchObject({ live: false, projectId: 'project-1', state: { completionUnread: true } });
+    expect(fixture.images.serve(summary.sessionId, hash)?.mimeType).toBe('image/png');
+
+    await fixture.manager.prompt(summary.sessionId, 'and now continue');
+    await vi.waitFor(() => expect(fixture.lifecycle.mustGet(summary.sessionId).lastSettlement).not.toBeNull());
+    expect(fixture.lifecycle.mustGet(summary.sessionId).projectId).toBe('project-1');
+    expect(fixture.stateStore.get(summary.sessionId)?.projectId).toBe('project-1');
+    const resumed = await fixture.manager.getMessages({ directory: projectDir, sessionId: summary.sessionId });
+    expect(resumed.summary).toMatchObject({ live: true, projectId: 'project-1' });
+    expect(userTextsOf(resumed.messages)).toEqual(['show me a picture', 'and now continue']);
+    await fixture.manager.dispose(summary.sessionId);
+  });
+
+  test('input queued after the sweep chose the session cancels the eviction at the lock', async () => {
+    const fixture = harness(authenticatedGeneration(), { idleReaper: { idleTtlMs: 0 } });
+    const summary = await fixture.manager.create({ directory: projectDir });
+    const entry = fixture.lifecycle.mustGet(summary.sessionId);
+    const sweep = fixture.manager.sweepIdleSessions();
+    entry.queuedMessages.followUp.push({ id: 1, text: 'queued before the eviction locked' });
+    expect(await sweep).toEqual([]);
+    expect(fixture.lifecycle.get(summary.sessionId)).toBe(entry);
+    entry.queuedMessages.followUp.length = 0;
+    await fixture.manager.dispose(summary.sessionId);
+  });
+
+  test('a message sent in the same tick as the idle sweep is delivered and the sweep stands down', async () => {
+    const fixture = harness(authenticatedGeneration(), { idleReaper: { idleTtlMs: 0 }, stubAssistantReply: [{ type: 'text', text: 'done' }] });
+    const summary = await fixture.manager.create({ directory: projectDir });
+    const swept = fixture.manager.sweepIdleSessions();
+    const sending = fixture.manager.prompt(summary.sessionId, 'sent while the sweep starts');
+    await expect(sending).resolves.toEqual({ accepted: true });
+    expect(await swept).toEqual([]);
+    await vi.waitFor(() => expect(fixture.lifecycle.mustGet(summary.sessionId).lastSettlement).not.toBeNull());
+    const page = await fixture.manager.getMessages({ directory: projectDir, sessionId: summary.sessionId });
+    expect(userTextsOf(page.messages)).toEqual(['sent while the sweep starts']);
+    await fixture.manager.dispose(summary.sessionId);
+  });
+
+  test('a message sent during the idle teardown waits for it and resumes the session', async () => {
+    const gate = deferred<void>();
+    const fixture = harness(authenticatedGeneration(), {
+      idleReaper: { idleTtlMs: 0 },
+      stubAssistantReply: [{ type: 'text', text: 'done' }],
+      onSessionShutdown: () => gate.promise,
+    });
+    const summary = await fixture.manager.create({ directory: projectDir });
+    fixture.lifecycle.mustGet(summary.sessionId).session.sessionManager.appendMessage({ role: 'user', content: 'earlier', timestamp: 1 });
+
+    const sweep = fixture.manager.sweepIdleSessions();
+    await vi.waitFor(() => expect(fixture.lifecycle.tearingDownEntries.has(summary.sessionId)).toBe(true));
+    let sendError: Error | undefined;
+    const sent = fixture.manager.prompt(summary.sessionId, 'sent during teardown').catch((error: Error) => { sendError = error; });
+    const settled = vi.waitFor(() => expect(fixture.lifecycle.mustGet(summary.sessionId).lastSettlement).not.toBeNull());
+    gate.resolve();
+
+    expect(await sweep).toEqual([summary.sessionId]);
+    await sent;
+    expect(sendError).toBeUndefined();
+    await settled;
+    const resumed = fixture.lifecycle.mustGet(summary.sessionId);
+    expect(resumed.session.messages[resumed.session.messages.length - 1]?.role).toBe('assistant');
+    await fixture.manager.dispose(summary.sessionId);
   });
 });
 

@@ -12,10 +12,11 @@ import type {
   SettingsManager,
 } from '@earendil-works/pi-coding-agent';
 import type { Model } from '@earendil-works/pi-ai';
-import { getSupportedThinkingLevels } from '@earendil-works/pi-ai/models';
+import { clampThinkingLevel, getSupportedThinkingLevels } from '@earendil-works/pi-ai/models';
 import { SessionManager as PiSessionManager } from '@earendil-works/pi-coding-agent';
 import type {
   SessionState,
+  SessionStats,
   SessionSummary,
   ThinkingLevel,
   TranscriptMessage,
@@ -37,10 +38,12 @@ export { discoverSessions, discoverSessionsThrottled } from './session-scan.js';
 import type { PiSessionEntry, SessionLifecycle } from './session-lifecycle.js';
 import { stampListedSessions, stampOpenedSession, type SessionArchiveReader, type SessionMetadataReader } from './session-summary-state.js';
 import type { PiRuntimeGeneration } from './runtime-generation.js';
+import { computeSessionStatsOfManager, sumReportedReasoningTokens } from './session-usage.js';
 import { fitJsonToBudget, WIRE_MESSAGE_BUDGET_BYTES } from './wire-frame-budget.js';
 
 const PI_VIRTUAL_MODEL_API = 'pi-virtual';
 const RENAMED_PROVIDERS = new Map([['azure-openai-responses', 'azure']]);
+const THINKING_LEVELS: readonly ThinkingLevel[] = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 
 type DirectoryValidation =
   | { ok: true; directory: string }
@@ -59,6 +62,7 @@ export interface SessionDiskDependencies {
   readPendingTask?: (sessionId: string) => string | undefined;
   readBriefOwed?: (sessionId: string) => boolean;
   readMetadata?: SessionMetadataReader;
+  readProjectId?: (sessionId: string) => string | undefined;
   readArchivedSessions: SessionArchiveReader;
   interactiveToolNames?: () => ReadonlySet<string>;
 }
@@ -74,6 +78,19 @@ export interface OpenSessionManagerResult {
   model: Model<string> | undefined;
   unavailableSavedModel: SavedModelRef | undefined;
   sessionStartEvent: CreateAgentSessionOptions['sessionStartEvent'];
+}
+
+export interface ColdSessionData {
+  summary: SessionSummary;
+  transcript: TranscriptMessage[];
+  filePath: string;
+}
+
+interface OpenedColdSession {
+  manager: SessionManager;
+  filePath: string;
+  mtimeMs: number;
+  model: Model<string> | undefined;
 }
 
 interface SessionHeader {
@@ -489,6 +506,84 @@ export function createSessionDisk(dependencies: SessionDiskDependencies) {
     return { ref, model: undefined };
   };
 
+  const coldTranscriptPath = async (sessionId: string, directory: string): Promise<string | null> => {
+    if (lifecycle.isDeleted(sessionId) || lifecycle.pendingDeletion(sessionId)) return null;
+    const direct = PiSessionManager.findById(directory, sessionId);
+    if (direct !== undefined) return direct;
+    const info = (await listInfos(directory)).find((candidate) => candidate.id === sessionId);
+    return info?.path ?? null;
+  };
+
+  const locateColdTranscriptFileSync = (sessionId: string, directory: string): string | null => {
+    if (lifecycle.isDeleted(sessionId) || lifecycle.pendingDeletion(sessionId)) return null;
+    const located = PiSessionManager.findById(directory, sessionId);
+    return located !== undefined && fs.existsSync(located) ? located : null;
+  };
+
+  const openColdSession = async (sessionId: string, directory: string): Promise<OpenedColdSession | null> => {
+    const filePath = await coldTranscriptPath(sessionId, directory);
+    if (filePath === null) return null;
+    try {
+      const stats = await fs.promises.stat(filePath);
+      const header = await readHeader(filePath);
+      if (header.id !== sessionId || header.cwd !== directory) return null;
+      const manager = PiSessionManager.open(filePath);
+      if (manager.getSessionId() !== sessionId || manager.getCwd() !== directory) return null;
+      const generation = await dependencies.getGeneration();
+      return { manager, filePath, mtimeMs: stats.mtimeMs, model: savedModelOf(manager, generation)?.model };
+    } catch (error) {
+      if (isRecord(error) && error.code === 'ENOENT') return null;
+      throw error;
+    }
+  };
+
+  const coldThinkingLevelOf = (manager: SessionManager, model: Model<string> | undefined): ThinkingLevel => {
+    let recorded: ThinkingLevel = 'medium';
+    for (const entry of [...manager.getBranch()].reverse()) {
+      if (entry.type !== 'thinking_level_change') continue;
+      recorded = THINKING_LEVELS.find((level) => level === entry.thinkingLevel) ?? 'medium';
+      break;
+    }
+    return model ? clampThinkingLevel(model, recorded) : 'off';
+  };
+
+  const readColdSession = async (sessionId: string, directory: string): Promise<ColdSessionData | null> => {
+    const opened = await openColdSession(sessionId, directory);
+    if (!opened) return null;
+    const { manager, model } = opened;
+    const summary: SessionSummary = {
+      sessionId,
+      directory,
+      title: displayedTitle(manager.getSessionName()),
+      model: model ? wireModelOf(model, getSupportedThinkingLevels(model)) : null,
+      thinkingLevel: coldThinkingLevelOf(manager, model),
+      isStreaming: false,
+      messageCount: manager.buildSessionContext().messages.length,
+      updatedAt: opened.mtimeMs,
+      live: false,
+      lastSettlement: null,
+    };
+    const projectId = dependencies.readProjectId?.(sessionId);
+    if (projectId !== undefined) summary.projectId = projectId;
+    const firstPrompt = firstPromptOf(manager);
+    if (firstPrompt !== undefined) summary.firstPrompt = firstPrompt;
+    const lineage = lineageOfManager(manager);
+    if (lineage) summary.lineage = lineage;
+    const transcript = displayTranscriptOf(manager);
+    if (lifecycle.isDeleted(sessionId) || lifecycle.pendingDeletion(sessionId)) return null;
+    return { summary, transcript, filePath: opened.filePath };
+  };
+
+  const readColdStats = async (sessionId: string, directory: string): Promise<SessionStats | null> => {
+    const opened = await openColdSession(sessionId, directory);
+    if (!opened) return null;
+    const stats = computeSessionStatsOfManager(opened.manager, opened.model);
+    const reasoning = sumReportedReasoningTokens(opened.manager);
+    if (reasoning !== undefined) stats.tokens.reasoning = reasoning;
+    if (lifecycle.isDeleted(sessionId) || lifecycle.pendingDeletion(sessionId)) return null;
+    return stats;
+  };
+
   const readState = dependencies.readState ?? (() => undefined);
   const presentSummary = (summary: SessionSummary): Promise<SessionSummary> =>
     stampOpenedSession(summary, readState, dependencies.readArchivedSessions, dependencies.readPendingTask, dependencies.readMetadata, dependencies.readBriefOwed);
@@ -772,6 +867,9 @@ export function createSessionDisk(dependencies: SessionDiskDependencies) {
     listSessions,
     createManager,
     openManager,
+    locateColdTranscriptFileSync,
+    readColdSession,
+    readColdStats,
     readSessionBranch,
     piBranchSelection,
     savedModelOf,

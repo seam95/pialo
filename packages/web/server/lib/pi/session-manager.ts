@@ -24,6 +24,7 @@ import {
   type SessionLineage,
   type SessionQueueContent,
   type SessionStateRecord,
+  type SessionState,
   type SessionStats,
   type SessionSummary,
   type StopReason,
@@ -43,12 +44,16 @@ import { applyPromptDisplay, stampDeferredDelivery, turnOriginOf } from './promp
 import type { ExtensionsHost } from './extensions-host.js';
 import { type ImageSource, type ImageStore } from './image-store.js';
 import { createSessionImageSource } from './session-image-source.js';
+import { createSessionIdleReaper, type SessionIdleReaperOptions } from './session-idle-reaper.js';
 import { trashDeletionTranscript } from './session-deletion-journal.js';
 import type { SavedModelRef, SessionDisk } from './session-disk.js';
-import { paginateTranscript, sessionSummaryOf, type ReadTranscriptPageInput } from './session-disk.js';
+import { sessionSummaryOf, type ReadTranscriptPageInput } from './session-disk.js';
 import { listSessionsUnderRoots as listRoots } from './session-root-listing.js';
 import { deliverHostMessage, type HostMessageDelivery } from './session-host-message.js';
 import type { DisposeDirectoryOptions, PiSessionEntry, SessionLifecycle } from './session-lifecycle.js';
+import { createSessionReader } from './session-reader.js';
+import { createSessionAttacher } from './session-attacher.js';
+import { createSessionDirectoryIndex } from './session-directory-index.js';
 import { publishSessionModel, resolveSessionModel } from './session-model.js';
 import { scheduleDeferredReload } from './session-lifecycle.js';
 import { appendSessionLineage, hasAnySessionLineageHistory, lineageOfManager } from './session-lineage.js';
@@ -57,7 +62,6 @@ import type { VisualizationLifecyclePort } from '../visualize/store.js';
 import { isDanglingInteractiveToolCall } from './session-repair.js';
 import { applyActivityEvent } from './session-activity.js';
 import { applyQueueUpdate, createSessionQueue, queueStateOf, type SessionQueue } from './session-queue.js';
-import { sumReportedReasoningTokens } from './session-usage.js';
 import type { SessionTitleController } from './session-title.js';
 import type { PiRuntimeGeneration, PiRuntimeGenerationRuntime } from './runtime-generation.js';
 import { deriveSessionState, type SessionStateStore } from './session-state.js';
@@ -111,6 +115,8 @@ export interface PiSessionManagerDependencies {
   onUserMessageStarted?: (sessionId: string) => void;
   onUserInputQueued?: ((sessionId: string) => void) | undefined;
   hasBackgroundWork?: (sessionId: string) => boolean;
+  isSessionProtected?: (sessionId: string) => boolean;
+  idleReaper?: SessionIdleReaperOptions;
 }
 
 export interface CreateSessionInput {
@@ -146,7 +152,9 @@ export interface PiSessionManager {
   }>;
   stateList: (input: { directory?: string }) => SessionStateRecord[];
   directoryOf: (sessionId: string, directory?: string) => Promise<string | null>;
+  knownDirectoryOf: (sessionId: string) => string | undefined;
   ensureAttached: (sessionId: string, directory: string) => Promise<void>;
+  ensureAttachedById: (sessionId: string) => Promise<PiSessionEntry>;
   prompt: SessionQueue['prompt'];
   steer: SessionQueue['steer'];
   followUp: SessionQueue['followUp'];
@@ -158,6 +166,9 @@ export interface PiSessionManager {
   rename: (input: { directory: string; sessionId: string; title: string }) => Promise<{ title: string }>;
   delete: (input: { directory: string; sessionId: string }) => Promise<{ deleted: true }>;
   dispose: (sessionId: string) => Promise<{ disposed: true }>;
+  startIdleReaper: () => void;
+  stopIdleReaper: () => void;
+  sweepIdleSessions: () => Promise<string[]>;
   disposeDirectoryTree: (
     rootDirectory: string,
     options?: DisposeDirectoryOptions,
@@ -230,6 +241,7 @@ export function createPiSessionManager(
   const { lifecycle, disk, images, stateStore, generation } = dependencies;
   const subagentImageFallback = dependencies.subagentImageFallback;
   const attaching = new Map<string, Promise<void>>();
+  const knownSessionDirectories = createSessionDirectoryIndex();
   const sessionOps = new Map<string, Promise<unknown>>();
   const serializeSessionOp = <Result>(sessionId: string, operation: () => Promise<Result>): Promise<Result> => {
     const previous = sessionOps.get(sessionId) ?? Promise.resolve();
@@ -241,6 +253,16 @@ export function createPiSessionManager(
     });
     return next;
   };
+  const attacher = createSessionAttacher({
+    lifecycle,
+    disk,
+    index: knownSessionDirectories,
+    stateStore,
+    serialize: serializeSessionOp,
+    attaching,
+    openSession: (sessionId, directory) => attachOnce(sessionId, directory),
+  });
+  const { ensureAttached, ensureAttachedById } = attacher;
 
   const buildResourceLoader = async (
     cwd: string,
@@ -256,12 +278,19 @@ export function createPiSessionManager(
     dependencies.isPackageEnabled,
   );
 
+  const preserveUnreadReceipt = (entry: PiSessionEntry, state: SessionState): SessionState => {
+    if (entry.lastSettlement !== null || entry.runId !== null || entry.session.isStreaming) return state;
+    const persisted = stateStore.get(entry.session.sessionId)?.state;
+    if (!persisted?.completionUnread || !persisted.completion) return state;
+    return { ...state, completion: persisted.completion, completionUnread: true };
+  };
+
   const publishEntryState = (entry: PiSessionEntry): SessionStateRecord | undefined => {
     if (lifecycle.isDeleted(entry.session.sessionId)) return undefined;
     const handled = stateStore.handledCompletionId(entry.session.sessionId);
     const dialog = entry.webUi.pending();
     const toolCallId = entry.toolResponses.pendingToolCallId();
-    const state = deriveSessionState({
+    const state = preserveUnreadReceipt(entry, deriveSessionState({
       isStreaming: entry.session.isStreaming,
       pendingMessageCount: entry.session.pendingMessageCount + (entry.heldInputs?.steering.length ?? 0) + (entry.heldInputs?.followUp.length ?? 0),
       lastSettlement: entry.lastSettlement,
@@ -271,7 +300,7 @@ export function createPiSessionManager(
       pendingDialog: dialog,
       pendingToolCallId: toolCallId,
       backgroundWork: dependencies.hasBackgroundWork?.(entry.session.sessionId) === true,
-    });
+    }));
     try {
       return stateStore.record(
         entry.session.sessionId,
@@ -288,7 +317,7 @@ export function createPiSessionManager(
     }
   };
 
-  const queue = createSessionQueue({ lifecycle, publishState: publishEntryState, publishEvent: dependencies.publishEvent, claimFirstInputTitle: dependencies.titles.claimFirstInput, startFirstTurnTitle: dependencies.titles.startFirstTurn, onUserInputQueued: dependencies.onUserInputQueued });
+  const queue = createSessionQueue({ lifecycle, publishState: publishEntryState, publishEvent: dependencies.publishEvent, claimFirstInputTitle: dependencies.titles.claimFirstInput, startFirstTurnTitle: dependencies.titles.startFirstTurn, onUserInputQueued: dependencies.onUserInputQueued, ensureEntry: ensureAttachedById, hasKnownSession: attacher.hasKnownSession, hasSessionOnDisk: attacher.hasSessionOnDisk });
 
   const reloadDeferred = (entry: PiSessionEntry): void => scheduleDeferredReload(entry, () => {
     activateLoadedCodemode(entry.session); publishEntryState(entry); dependencies.notifyResourcesChanged?.(entry.directory);
@@ -301,6 +330,7 @@ export function createPiSessionManager(
     runtimeGeneration: PiRuntimeGeneration,
     unavailableSavedModel: SavedModelRef | undefined,
     canAttach: () => boolean,
+    openedAt?: number,
   ): Promise<PiSessionEntry> => {
     const sessionId = session.sessionId;
     let terminal: AgentSettlement | null = null;
@@ -318,7 +348,8 @@ export function createPiSessionManager(
       queuedMessages: { steering: [], followUp: [] },
       nextQueuedMessageId: 1,
       queueRevision: 0,
-      lastActivityAt: Date.now(),
+      lastActivityAt: openedAt ?? Date.now(),
+      lastTouchedAt: Date.now(),
       turnStartedAt: null, activeTools: new Map(), lastStreamingPulseAt: 0, toolCallsThisTurn: 0, userInterjections: [],
       lastSettlement: null,
       awaitingSettlement: false,
@@ -463,6 +494,8 @@ export function createPiSessionManager(
         throw new PiHostError('SESSION_NOT_FOUND', `Directory is unavailable: ${directory}`);
       }
       const entry = await attach(session, directory, input.projectId, runtimeGeneration, undefined, () => lifecycle.directoryAccepts(token));
+      knownSessionDirectories.remember(sessionId, directory);
+      idleReaper.requestSweep();
       const summary = await disk.presentSummary(sessionSummaryOf(entry));
       dependencies.publishCreated(summary);
       return summary;
@@ -504,33 +537,6 @@ export function createPiSessionManager(
     return errors.length === 0 ? { sessions } : { sessions, errors };
   };
 
-  const ensureAttached = (sessionId: string, directory: string): Promise<void> => serializeSessionOp(sessionId, async () => {
-    if (lifecycle.tearingDownEntries.has(sessionId)) throw new PiHostError('SESSION_BUSY', 'Session teardown is still in progress');
-    const live = lifecycle.get(sessionId);
-    if (live) {
-      if (live.directory !== directory) {
-        throw new PiHostError('SESSION_NOT_FOUND', `Unknown session: ${sessionId}`);
-      }
-      return;
-    }
-    const pending = attaching.get(sessionId);
-    if (pending) {
-      await pending;
-      const attached = lifecycle.get(sessionId);
-      if (attached && attached.directory === directory) return;
-      if (attached) {
-        throw new PiHostError('SESSION_NOT_FOUND', `Unknown session: ${sessionId}`);
-      }
-      return attachOnce(sessionId, directory);
-    }
-    const started = attachOnce(sessionId, directory);
-    const tracked = started.finally(() => {
-      if (attaching.get(sessionId) === tracked) attaching.delete(sessionId);
-    });
-    attaching.set(sessionId, tracked);
-    await tracked;
-  });
-
   const attachOnce = async (sessionId: string, directory: string): Promise<void> => {
     const token = lifecycle.captureDirectory(directory);
     if (!lifecycle.directoryAccepts(token) || lifecycle.isDeleted(sessionId) || lifecycle.pendingDeletion(sessionId)) {
@@ -541,6 +547,8 @@ export function createPiSessionManager(
     if (!lifecycle.directoryAccepts(token) || lifecycle.isDeleted(sessionId) || lifecycle.pendingDeletion(sessionId)) {
       throw new PiHostError('SESSION_NOT_FOUND', `Unknown session: ${sessionId}`);
     }
+    const sessionFile = opened.manager.getSessionFile();
+    const openedAt = sessionFile === undefined ? undefined : fs.statSync(sessionFile, { throwIfNoEntry: false })?.mtimeMs;
     lifecycle.markPreparing(sessionId);
     try {
       const settings = sessionSettings(directory);
@@ -562,38 +570,12 @@ export function createPiSessionManager(
         session.dispose();
         throw new PiHostError('SESSION_NOT_FOUND', `Directory is unavailable: ${directory}`);
       }
-      await attach(session, directory, undefined, runtimeGeneration, opened.unavailableSavedModel, () => lifecycle.directoryAccepts(token) && !lifecycle.isDeleted(sessionId));
+      await attach(session, directory, stateStore.get(sessionId)?.projectId, runtimeGeneration, opened.unavailableSavedModel, () => lifecycle.directoryAccepts(token) && !lifecycle.isDeleted(sessionId), openedAt);
+      knownSessionDirectories.remember(sessionId, directory, sessionFile);
+      idleReaper.requestSweep();
     } finally {
       lifecycle.unmarkPreparing(sessionId);
     }
-  };
-
-  const getMessages = async (input: {
-    directory: string;
-    sessionId: string;
-    beforeEntryId?: string;
-    limit?: number;
-    maxBytes?: number;
-  }): Promise<{
-    summary: SessionSummary;
-    messages: TranscriptMessage[];
-    hasMore: boolean;
-    oldestEntryId: string | null;
-  }> => {
-    const directory = await disk.normalizeDirectory(input.directory);
-    await ensureAttached(input.sessionId, directory);
-    const entry = lifecycle.mustGet(input.sessionId);
-    const projected = images.project(
-      disk.transcriptOf(entry.session.sessionManager),
-      input.sessionId,
-    );
-    const page = paginateTranscript(projected, input);
-    return {
-      summary: await disk.presentSummary(sessionSummaryOf(entry)),
-      messages: page.messages,
-      hasMore: page.hasMore,
-      oldestEntryId: page.oldestEntryId,
-    };
   };
 
   const rename = async (input: {
@@ -639,6 +621,7 @@ export function createPiSessionManager(
       await lifecycle.dispose(sessionId);
       dependencies.toolResponses.remove(sessionId);
       images.forgetSession(sessionId);
+      knownSessionDirectories.forget(sessionId);
       await dependencies.visualizations.removeSession(sessionId).catch(warnVisualizationFailure(sessionId));
       await dependencies.onSessionDeleted?.(sessionId, directory);
       stateStore.remove(sessionId);
@@ -652,6 +635,7 @@ export function createPiSessionManager(
     await dependencies.onSessionDisposed?.(sessionId, entry);
     dependencies.toolResponses.remove(sessionId);
     images.forgetSession(sessionId);
+    knownSessionDirectories.forget(sessionId);
     stateStore.remove(sessionId);
   };
 
@@ -661,6 +645,27 @@ export function createPiSessionManager(
     dependencies.toolResponses.remove(sessionId);
     images.forgetSession(sessionId);
   };
+  const finalizeIdleEviction = (entry: PiSessionEntry) => {
+    const { sessionId } = entry.session;
+    dependencies.toolResponses.remove(sessionId);
+    images.forgetSession(sessionId);
+  };
+
+  const evictIdle = async (sessionId: string): Promise<boolean> => serializeSessionOp(sessionId, async () => {
+    const entry = lifecycle.get(sessionId);
+    if (!entry || !idleReaper.isReapable(entry)) return false;
+    const settled = await lifecycle.dispose(sessionId, undefined, finalizeIdleEviction);
+    if (!settled) console.warn(`[pi] idle session ${sessionId} is still shutting down; its next request waits for teardown`);
+    return settled;
+  });
+
+  const idleReaper = createSessionIdleReaper({
+    lifecycle,
+    evict: evictIdle,
+    hasBackgroundWork: dependencies.hasBackgroundWork,
+    isSessionProtected: dependencies.isSessionProtected,
+  }, dependencies.idleReaper);
+
   const dispose = async (sessionId: string): Promise<{ disposed: true }> => {
     await lifecycle.dispose(sessionId, undefined, finalizeDisposal);
     return { disposed: true };
@@ -678,7 +683,7 @@ export function createPiSessionManager(
     sessionId: string,
     ref: ModelRef,
   ): Promise<{ model: WireModel }> => {
-    const entry = lifecycle.mustGet(sessionId);
+    const entry = await ensureAttachedById(sessionId);
     if (entry.treeNavigationInProgress) throw new PiHostError('SESSION_BUSY', 'The session is navigating its tree');
     const model = resolveSessionModel(entry.generation, ref);
     await entry.session.setModel(model);
@@ -690,7 +695,7 @@ export function createPiSessionManager(
     sessionId: string,
     level: ThinkingLevel,
   ): Promise<{ level: ThinkingLevel }> => {
-    const entry = lifecycle.mustGet(sessionId);
+    const entry = await ensureAttachedById(sessionId);
     if (entry.treeNavigationInProgress) throw new PiHostError('SESSION_BUSY', 'The session is navigating its tree');
     const model = entry.session.model;
     const clamped = model ? clampThinkingLevel(model, level) : level;
@@ -702,7 +707,7 @@ export function createPiSessionManager(
     sessionId: string,
     instructions?: string,
   ): Promise<{ compacted: true }> => {
-    const entry = lifecycle.mustGet(sessionId);
+    const entry = await ensureAttachedById(sessionId);
     lifecycle.admitRun(entry);
     if (entry.manualCompactionInProgress || entry.piCompactionInProgress || entry.treeNavigationInProgress || entry.delegationTransition) {
       throw new PiHostError('SESSION_BUSY', 'The session is compacting or applying the delegation setting');
@@ -718,24 +723,17 @@ export function createPiSessionManager(
     return { compacted: true };
   };
 
-  const getStats = async (sessionId: string, directory?: string) => {
-    if (directory !== undefined) {
-      await ensureAttached(sessionId, await disk.normalizeDirectory(directory));
-    }
-    const entry = lifecycle.mustGet(sessionId);
-    const stats = entry.session.getSessionStats();
-    const reasoning = sumReportedReasoningTokens(entry.session);
-    const tokens: SessionStats['tokens'] = { ...stats.tokens };
-    if (reasoning !== undefined) tokens.reasoning = reasoning;
-    const projected: SessionStats = {
-      sessionId: stats.sessionId,
-      totalMessages: stats.totalMessages,
-      tokens,
-      cost: stats.cost,
-    };
-    if (stats.contextUsage !== undefined) projected.contextUsage = stats.contextUsage;
-    return { stats: projected };
-  };
+  const reader = createSessionReader({
+    lifecycle,
+    disk,
+    images,
+    attaching,
+    resolveDirectory: attacher.resolveDirectory,
+    remember: knownSessionDirectories.remember,
+    touch: (entry) => {
+      entry.lastTouchedAt = Date.now();
+    },
+  });
 
   const acknowledgeCompletion = (
     sessionId: string,
@@ -746,12 +744,17 @@ export function createPiSessionManager(
     return { record };
   };
   const reload = async (sessionId: string): Promise<{ reloaded: true }> => {
-    const entry = lifecycle.mustGet(sessionId);
+    const entry = await ensureAttachedById(sessionId);
     lifecycle.admitRun(entry);
-    if (!entry.session.isIdle || entry.delegationTransition) {
+    if (!entry.session.isIdle || entry.delegationTransition || entry.reloadingInProgress) {
       throw new PiHostError('SESSION_BUSY', 'A running, compacting, or reloading session cannot reload');
     }
-    await entry.session.reload().then(() => activateLoadedCodemode(entry.session));
+    entry.reloadingInProgress = true;
+    try {
+      await entry.session.reload().then(() => activateLoadedCodemode(entry.session));
+    } finally {
+      delete entry.reloadingInProgress;
+    }
     return { reloaded: true };
   };
   const reloadDirectory = async (directory: string): Promise<{ reloaded: number; deferred: number }> => {
@@ -763,7 +766,12 @@ export function createPiSessionManager(
         deferred += 1;
         continue;
       }
-      await entry.session.reload().then(() => activateLoadedCodemode(entry.session));
+      entry.reloadingInProgress = true;
+      try {
+        await entry.session.reload().then(() => activateLoadedCodemode(entry.session));
+      } finally {
+        delete entry.reloadingInProgress;
+      }
       publishEntryState(entry);
       reloaded += 1;
     }
@@ -774,7 +782,7 @@ export function createPiSessionManager(
     sessionId: string,
     message: HostMessageDelivery,
   ): Promise<void> => {
-    const entry = lifecycle.mustGet(sessionId);
+    const entry = await ensureAttachedById(sessionId);
     await deliverHostMessage(entry, sessionId, message);
   };
 
@@ -783,29 +791,25 @@ export function createPiSessionManager(
     toolCallId: string,
     response: Record<string, WireJson>,
   ): Promise<{ handled: boolean }> => {
-    const entry = lifecycle.get(sessionId);
-    if (entry) {
-      const accepted = entry.toolResponses.accept(toolCallId, response);
-      if (accepted.handled) {
-        if (accepted.persisted) {
-          await Promise.race([
-            accepted.persisted,
-            new Promise<void>((resolve) => {
-              const timer = setTimeout(resolve, 30_000);
-              timer.unref?.();
-            }),
-          ]);
-        }
-        publishEntryState(entry);
-        return { handled: true };
+    const entry = await ensureAttachedById(sessionId);
+    const accepted = entry.toolResponses.accept(toolCallId, response);
+    if (accepted.handled) {
+      if (accepted.persisted) {
+        await Promise.race([
+          accepted.persisted,
+          new Promise<void>((resolve) => {
+            const timer = setTimeout(resolve, 30_000);
+            timer.unref?.();
+          }),
+        ]);
       }
+      publishEntryState(entry);
+      return { handled: true };
     }
-    const resolved = await entryForReply(sessionId);
-    if (!resolved) throw new PiHostError('SESSION_NOT_FOUND', `Unknown session: ${sessionId}`);
-    if (!isDanglingInteractiveToolCall(resolved, toolCallId, dependencies.extensions.interactiveToolNames())) {
+    if (!isDanglingInteractiveToolCall(entry, toolCallId, dependencies.extensions.interactiveToolNames())) {
       throw new PiHostError('INVALID_PARAMS', `The interactive tool call is not waiting for an answer: ${toolCallId}`);
     }
-    await resolved.session.sendCustomMessage(
+    await entry.session.sendCustomMessage(
       {
         customType: 'tool-response',
         content: toolResponseMessageText(toolCallId, response),
@@ -814,22 +818,16 @@ export function createPiSessionManager(
       },
       { triggerTurn: true },
     );
-    publishEntryState(resolved);
+    publishEntryState(entry);
     return { handled: true };
   };
 
-  const entryForReply = async (sessionId: string): Promise<PiSessionEntry> => {
-    const existing = lifecycle.get(sessionId);
-    if (existing) return existing;
-    const record = stateStore.get(sessionId);
-    if (!record) throw new PiHostError('SESSION_NOT_FOUND', `Unknown session: ${sessionId}`);
-    await ensureAttached(sessionId, record.directory);
-    const attached = lifecycle.get(sessionId);
-    if (!attached) throw new PiHostError('SESSION_NOT_FOUND', `Unknown session: ${sessionId}`);
-    return attached;
-  };
-
-  const imageSource = (): ImageSource => createSessionImageSource(lifecycle, subagentImageFallback);
+  const imageSource = (): ImageSource => createSessionImageSource(lifecycle, subagentImageFallback, (sessionId) => {
+    if (lifecycle.isDeleted(sessionId) || lifecycle.pendingDeletion(sessionId) !== null) return null;
+    const known = knownSessionDirectories.get(sessionId);
+    if (!known) return null;
+    return known.filePath && fs.existsSync(known.filePath) ? known.filePath : disk.locateColdTranscriptFileSync(sessionId, known.directory);
+  });
 
   const listSessionsUnderRoots = (roots: string[]) => listRoots(disk, lifecycle.sessions.values(), roots);
 
@@ -903,6 +901,7 @@ export function createPiSessionManager(
         }
       })();
       stateStore.relocateDirectory?.(moved.sessionId, moved.to);
+      knownSessionDirectories.remember(moved.sessionId, moved.to, moved.sessionFile || undefined);
       const changed: Parameters<NonNullable<PiSessionManagerDependencies['sessionDirectoryChanged']>>[0] = {
         sessionId: moved.sessionId,
         from: moved.from,
@@ -930,7 +929,7 @@ export function createPiSessionManager(
     relocateSessionDirectory,
     create,
     list,
-    getMessages,
+    getMessages: reader.getMessages,
     stateList: (input) => {
       if (input.directory === undefined) return stateStore.list();
       try {
@@ -940,7 +939,13 @@ export function createPiSessionManager(
       }
     },
     directoryOf: async (sessionId, directory) => disk.directoryOf(sessionId, directory === undefined ? undefined : await disk.normalizeDirectory(directory)),
+    knownDirectoryOf: (sessionId) => (
+      lifecycle.get(sessionId)?.directory
+      ?? knownSessionDirectories.get(sessionId)?.directory
+      ?? stateStore.get(sessionId)?.directory
+    ),
     ensureAttached,
+    ensureAttachedById,
     prompt: queue.prompt,
     steer: queue.steer,
     followUp: queue.followUp,
@@ -952,6 +957,9 @@ export function createPiSessionManager(
     rename,
     delete: deleteSession,
     dispose,
+    startIdleReaper: idleReaper.start,
+    stopIdleReaper: idleReaper.stop,
+    sweepIdleSessions: idleReaper.sweepNow,
     disposeDirectoryTree,
     readMessageByEntryId: dependencies.disk.readMessageByEntryId,
     readTranscriptPage: dependencies.disk.readTranscriptPage,
@@ -959,7 +967,7 @@ export function createPiSessionManager(
     setModel,
     setThinkingLevel,
     compact,
-    getStats,
+    getStats: reader.getStats,
     getContextBreakdown: contextReader.getContextBreakdown,
     getContextRequest: contextReader.getContextRequest,
     acknowledgeCompletion,
@@ -973,7 +981,10 @@ export function createPiSessionManager(
       const entry = lifecycle.get(sessionId);
       if (entry) publishEntryState(entry);
     },
-    shutdown: (timeoutMs) => lifecycle.shutdownAll(timeoutMs),
+    shutdown: async (timeoutMs) => {
+      idleReaper.stop();
+      await lifecycle.shutdownAll(timeoutMs);
+    },
     imageSource,
   };
 }

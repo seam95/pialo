@@ -33,7 +33,7 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 | `session-disk.ts` | `SessionManager.create/open/list`, readline header validation, directory scoping, saved-model resolution (virtual-model-aware branch selection, provider rename mapping, and an `unavailableSavedModel` gate), repair on open, rename, and trash-based deletion. |
 | `session-queue.ts` | Prompt/steer/follow-up with immediate acceptance, queue reconciliation, removal replay, and abort with queue restore. Each queued message carries its own internal `turnOrigin` (`user` or `agent`) so a programmatic prompt never overwrites the origin of a user message queued beside it. Steer reports `queued` unless Pi returned no disposition at all: an input handler that answers `handled` consumed the message, which is a delivery, so reporting it dropped would make clients resend it. A steer that arrives after the turn settled starts its own run, because nothing drains the steering lane while the agent is idle, and it still reports `queued` so the client does not resend it. The queue state reports each row's shown text (the display text, else the model text) so a client row carrying the same text keeps its attachments and send configuration; a removal finds the row by its expected text before falling back to the index, because a client may reorder its rows. The first prompt also claims a readable title and starts its generation in parallel. |
 | `session-title.ts` | Title policy: the composer text becomes the immediate title with reference links and image chips removed, one model title starts with the first turn and reads the prompt text, and a manual rename always wins. Parses the model's JSON title and ignores thinking. |
-| `session-manager.ts` | Public session facade: create/list/messages/state, queue operations, model and thinking changes, compact, stats, completion receipts, image source. After a session is created, attached or reloaded it activates a loaded `codemode` tool unless `defaultTools` disables it. It also clones visualization snapshots and widget state for a forked copy, backfills them before a directory relocation, and removes them when the session is deleted. |
+| `session-manager.ts` | Public session facade: create/list/messages/state, queue operations, model and thinking changes, compact, stats, completion receipts, image source. Reads go through `session-reader.ts` and every write or run entry point attaches a cold session through `session-attacher.ts`. After a session is created, attached or reloaded it activates a loaded `codemode` tool unless `defaultTools` disables it. It also clones visualization snapshots and widget state for a forked copy, backfills them before a directory relocation, and removes them when the session is deleted. |
 | `request-replay-cache.ts` | `(client, requestId)` idempotency with payload fingerprints and per-client plus global memory bounds. |
 | `held-snapshots.ts` | Coalesces stream snapshots while a socket is buffered and flushes them behind a per-session barrier. |
 | `socket-send.ts` | Outbound backpressure isolation over the `ws` socket captured from `handleUpgrade`; no private `_socket` access. |
@@ -114,7 +114,11 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 | `context-cache-stats.ts` | 只读公开 `SessionEntry` 的分支扫描器：按上一步请求总量与 `cacheRead` 的差值识别缓存失效，记录缺失 Token、按模型缓存读取单价折算的成本、空闲时长与是否切模型。压缩、分支总结与 fork 边界只重置比较基线，保留“该供应商报过缓存”的锁存；fork 之后的统计丢弃父会话账单。 |
 | `context-request.ts` | `session.contextRequest` 的投影器：按口径 A 选择目标叶节点与对比基线，用公开 `buildSessionProjection` 构建实际请求，把图片转成引用、剥离非模型字段、单字段限 64 KiB，并在超帧预算时依次清 `raw`、截留尾部条目。 |
 | `session-context.ts` | 把上下文只读查询（`session.contextBreakdown` 与 `session.contextRequest`）从 `session-manager.ts` 收拢出来的读取器；负责目录规范化、历史会话附着与把 `AgentSession` 适配成两个构建器的输入。 |
-| `session-usage.ts` | 按 `getSessionStats()` 相同的条目范围累加已上报的 `usage.reasoning`，供 `session.getStats` 补齐可选推理总量；没有任何上报时返回 `undefined`。 |
+| `session-usage.ts` | 按 `getSessionStats()` 相同的条目范围累加已上报的 `usage.reasoning`，供 `session.getStats` 补齐可选推理总量；没有任何上报时返回 `undefined`。`computeSessionStatsOfManager` 对没有附着的会话只用 `SessionManager` 算出同一份统计。 |
+| `session-reader.ts` | 会话读取门面：`session.getMessages` 与 `session.getStats` 对在线会话走内存，对其余会话直接读磁盘 JSONL；拆除进行中返回 `SESSION_BUSY`，并等待进行中的附着。 |
+| `session-attacher.ts` | 按需附着：把写入与运行入口对冷会话的附着串行化，等待同一会话进行中的拆除，复用进行中的附着，目录缓存过期时回退磁盘发现。 |
+| `session-directory-index.ts` | 会话目录的 LRU 索引（2048 条），供冷会话的提示词、图片回源和 Lead 谱系写入在不扫描磁盘的前提下定位会话目录。 |
+| `session-idle-reaper.ts` | 空闲会话回收器：每 60 秒扫描一次，回收完全空闲超过 10 分钟的会话，或在已附着会话超过 3 个时回收空闲满 2 分钟的最旧会话；并发拆除有上限，定时器不阻止进程退出。 |
 
 ## Invariants
 
@@ -1023,3 +1027,37 @@ Pi 在 run 开始时把 `session.agent.finishTurn` 捕获进本次循环的配�
 ### 为什么新工作树的起点用本地分支名
 
 `createWorktree` 会把远端引用解析与 fetch 混在一起。`skipFetch` 让创建完全不联网，同时仍以本地分支名作为起点，保持分支父记录可读；只有 detached HEAD 才退回到提交 SHA。
+
+## 会话冷读、按需附着与空闲回收
+
+浏览历史会话不会把它拉进内存。`session.getMessages` 与 `session.getStats` 对没有附着的会话直接读磁盘上的 JSONL：消息按文件当前叶节点投影，统计用与在线 `getSessionStats()` 相同的条目范围在全树上累加，压缩后的 `contextUsage` 也按同一口径计算。只有写入和运行入口才附着会话：提示词、队列操作、模型与思考级别切换、压缩、重载、树导航、宿主消息和工具响应都经过 `session-attacher.ts`，它把并发附着串行化，并在同一会话正在拆除时等待拆除结束再重试。
+
+空闲回收由 `session-idle-reaper.ts` 每 60 秒扫描一次，附着成功后也合并触发一次延迟扫描。完全空闲超过 10 分钟的会话被回收；已附着会话超过 3 个时，再回收空闲满 2 分钟的最旧会话，直到回到上限以内。回收走与会话拆除相同的流程，但保留 `session-state.ts` 里的状态记录、未读完成回执和项目归属，也保留目录索引。下一次写入入口按需重附着时沿用这些记录，所以重新附着后的会话仍带着未读回执和 `projectId`。
+
+### 为什么冷读不附着会话
+
+每个附着过的会话持有一个 `AgentSession`、扩展运行器和工具响应邮箱。浏览与预取历史会话时这些都用不上，却会在内存里常驻。冷读只打开 `SessionManager` 读文件，读完即丢弃。
+
+### 为什么写入口统一经过附着器
+
+冷会话的提示词必须先附着再入队，否则消息没有 `AgentSession` 可以接收。附着器把等待拆除、复用进行中的附着、目录缓存过期后回退磁盘发现集中在一处，各个入口不再各自处理这些分支。
+
+### 为什么冷会话的队列操作是空操作
+
+`session.abort`、`session.clearQueue` 和 `session.removeQueued` 对冷会话没有可操作的对象。它们返回空的队列状态并让会话保持冷态；未知的会话 ID 仍返回 `SESSION_NOT_FOUND`，带了非零 `queueRevision` 的请求仍返回 `SESSION_BUSY`。
+
+### 为什么回收的候选在锁内再校验一次
+
+扫描选出候选到真正拆除之间，用户可能刚好发来消息。回收在会话操作串行链里重新执行同一组保护条件，任何一条不满足就放弃本次回收。提示词、插话、追加输入和定时提示词命中在线会话时同步登记准入，中间不让出事件循环，所以同一轮事件循环里后启动的回收一定看得到这次登记。拆除已经开始时，提示词路径的附着会等待拆除结束再重附着，不返回 `SESSION_BUSY`。拆除在 3 秒预算内没有结束的会话不计入已回收，日志里有一条警告，它之后的请求照旧等待拆除结束。
+
+### 哪些会话不会被回收
+
+流式中、等待结算、手动或自动压缩进行中、树导航进行中、委派切换中、等待重载、重载进行中、Pi 队列或宿主持有的输入不为空、输入正在准入、有待应答的扩展对话框或工具响应、当前叶节点不在默认分支尾部、会话文件尚未落盘、有后台命令或子智能体在运行，以及宿主标记为受保护的会话（例如工作树有待处理操作）。最近一次阅读或附着记在 `lastTouchedAt` 上并计入空闲时长，所以长时间阅读回复的会话不会被回收。
+
+### 为什么非默认分支的会话不回收
+
+`SessionManager` 的叶节点只存在于内存，重新打开文件时回到文件末尾。用户切到历史节点后如果会话被回收，重附着会丢失这个选择。
+
+### 为什么尚未落盘的会话不回收
+
+Pi 在第一条消息写入时才创建会话文件。一个刚创建还没有消息的会话没有磁盘副本，回收等于删除它。

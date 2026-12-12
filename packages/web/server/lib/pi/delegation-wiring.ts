@@ -37,6 +37,7 @@ import type { ToolResponseRegistry } from './tool-responses.js';
 import { withSessionTreeLock } from './session-deletion-batches.js';
 import { sameProjectStorageDirectory } from './project-directory.js';
 import { appendDetachedSessionLineage } from './session-lineage.js';
+import { invalidateSessionDiscoveryCache } from './session-scan.js';
 import { attachSessionLead } from './session-lead/attach.js';
 import type { MetadataStore } from './session-lead/metadata-store.js';
 import { createSessionLeadRoutes } from './session-lead/routes.js';
@@ -50,6 +51,7 @@ export interface DelegationWiringDependencies {
   catalog: CatalogResources;
   isPackageEnabled: (declaration: PackageSource) => boolean;
   sessionEntry: (sessionId: string) => PiSessionEntry | undefined;
+  knownDirectoryOf?: ((sessionId: string) => string | undefined) | undefined;
   directoryOf: (sessionId: string, directory: string) => Promise<string | null>;
   sessions: () => Iterable<PiSessionEntry>;
   inputQueue: () => Pick<SessionQueue, 'holdInputs' | 'resumeInputs'>;
@@ -168,6 +170,36 @@ const subagentWorktreePort: SubagentWorktreePort = {
     }
   },
 };
+
+export interface LineageWriter {
+  appendManagedLineage: (childSessionId: string, leadSessionId: string) => Promise<void>;
+  rollBackLineage: (childSessionId: string) => Promise<void>;
+}
+
+export function createLineageWriter(dependencies: {
+  sessionEntry: (sessionId: string) => PiSessionEntry | undefined;
+  coldManagerOf?: ((sessionId: string) => Promise<SessionManager | null>) | undefined;
+}): LineageWriter {
+  const write = async (sessionId: string, writeLineage: (manager: SessionManager) => void): Promise<void> => {
+    const entry = dependencies.sessionEntry(sessionId);
+    if (entry) {
+      writeLineage(entry.session.sessionManager);
+      return;
+    }
+    const manager = dependencies.coldManagerOf ? await dependencies.coldManagerOf(sessionId) : null;
+    if (!manager) throw new Error(`Unknown subsession: ${sessionId}`);
+    writeLineage(manager);
+    invalidateSessionDiscoveryCache();
+  };
+  return {
+    appendManagedLineage: (childSessionId, leadSessionId) => write(childSessionId, (manager) => (
+      appendSessionLineage(manager, { kind: 'subsession', parentSessionId: leadSessionId, ownership: 'managed', depth: 1 })
+    )),
+    rollBackLineage: (childSessionId) => write(childSessionId, (manager) => (
+      appendDetachedSessionLineage(manager, { reason: 'handover_rollback' })
+    )),
+  };
+}
 
 export function createDelegationWiring(dependencies: DelegationWiringDependencies): DelegationWiring {
   const { trust, catalog } = dependencies;
@@ -362,14 +394,7 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
     activeChildrenOf: async (sessionId) => (await dependencies.listSessions()).filter((session) => session.lineage?.parentSessionId === sessionId && session.archivedAt === undefined).map((session) => session.sessionId),
     sameProject: (left, right) => sameProjectStorageDirectory(left, right),
     withTreeLock: async (sessionId, operation) => withSessionTreeLock(dependencies.dataDir, sessionId, async () => operation()),
-    appendManagedLineage: (childSessionId, leadSessionId) => {
-      const entry = dependencies.sessionEntry(childSessionId);
-      if (entry) appendSessionLineage(entry.session.sessionManager, { kind: 'subsession', parentSessionId: leadSessionId, ownership: 'managed', depth: 1 });
-    },
-    rollBackLineage: (childSessionId) => {
-      const entry = dependencies.sessionEntry(childSessionId);
-      if (entry) appendDetachedSessionLineage(entry.session.sessionManager, { reason: 'handover_rollback' });
-    },
+    ...createLineageWriter({ sessionEntry: dependencies.sessionEntry, coldManagerOf: dependencies.coldManagerOf }),
     registerDispatch: (childSessionId, leadSessionId) => {
       subsessions.registerManagedChild({ parentSessionId: leadSessionId, childSessionId });
     },
@@ -394,7 +419,7 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
       // SAFETY: the Lead carrier record is the JSON object the metadata channel carries.
       dependencies.publishMetadataChanged?.(sessionId, directory, metadata as Record<string, WireJson>);
     },
-    directoryOf: (sessionId) => dependencies.sessionEntry(sessionId)?.directory ?? '',
+    directoryOf: (sessionId) => dependencies.sessionEntry(sessionId)?.directory ?? dependencies.knownDirectoryOf?.(sessionId) ?? '',
   });
   const leadRoutes = createSessionLeadRoutes(lead);
 

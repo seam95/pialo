@@ -36,6 +36,7 @@ export interface PiSessionEntry {
   nextQueuedMessageId: number;
   queueRevision: number;
   lastActivityAt: number;
+  lastTouchedAt: number;
   turnStartedAt: number | null;
   activeTools: Map<string, ActiveToolSnapshot>;
   lastStreamingPulseAt: number;
@@ -49,6 +50,7 @@ export interface PiSessionEntry {
   manualCompactionInProgress: boolean;
   piCompactionInProgress: boolean;
   pendingReload: string | null;
+  reloadingInProgress?: boolean;
   disposed: boolean;
   toolResponses: ToolResponseMailbox;
   webUi: WebUiSessionContext;
@@ -114,9 +116,15 @@ export function scheduleDeferredReload(
   }
   if (entry.pendingReload === null) return;
   entry.pendingReload = null;
+  entry.reloadingInProgress = true;
   queueMicrotask(() => {
-    if (entry.disposed || entry.delegationTransition) return;
-    void entry.session.reload().then(onReloaded, onFailed);
+    if (entry.disposed || entry.delegationTransition) {
+      delete entry.reloadingInProgress;
+      return;
+    }
+    void entry.session.reload().then(onReloaded, onFailed).finally(() => {
+      delete entry.reloadingInProgress;
+    });
   });
 }
 
@@ -258,6 +266,13 @@ export function createSessionLifecycle(journal?: ReturnType<typeof import('./ses
     });
     sessionFinalizers.set(sessionId, task);
     return task;
+  };
+
+  const waitForTeardown = async (sessionId: string): Promise<void> => {
+    const teardown = sessionTeardowns.get(sessionId);
+    if (teardown) await teardown.catch(() => undefined);
+    const finalizer = sessionFinalizers.get(sessionId);
+    if (finalizer) await finalizer.catch(() => undefined);
   };
 
   const dispose = async (
@@ -403,6 +418,7 @@ export function createSessionLifecycle(journal?: ReturnType<typeof import('./ses
     mustGet,
     clearQueues,
     dispose,
+    waitForTeardown,
     closeDirectories,
     reopenDirectories,
     directoryTreeOf,

@@ -140,8 +140,7 @@ export function createSessionTreeRuntime(dependencies: SessionTreeDependencies):
       return { tree, leafId, safeForkEntryId };
     },
     navigateTree: async (sessionId, targetId, navigateOptions = {}) => {
-      const entry = dependencies.sessionManager.sessionEntry(sessionId);
-      if (!entry) throw new PiHostError('SESSION_NOT_FOUND', `Unknown session: ${sessionId}`);
+      const entry = dependencies.sessionManager.sessionEntry(sessionId) ?? await dependencies.sessionManager.ensureAttachedById(sessionId);
       if (entry.session.isStreaming || entry.session.pendingMessageCount > 0 || entry.manualCompactionInProgress || entry.piCompactionInProgress || entry.treeNavigationInProgress || (entry.inputAdmissions ?? 0) > 0) {
         throw new PiHostError('SESSION_BUSY', 'A running or compacting session cannot navigate the tree');
       }

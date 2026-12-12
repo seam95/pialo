@@ -398,6 +398,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
     isPackageEnabled,
     visualizations: visualizationForks,
     sessionEntry: (sessionId) => sessionManager?.sessionEntry(sessionId),
+    knownDirectoryOf: (sessionId) => sessionManager?.knownDirectoryOf(sessionId),
     directoryOf: (sessionId, directory) => sessionManager.directoryOf(sessionId, directory),
     createSession: (input) => sessionManager.create(input),
     attachSession: (sessionId, directory) => sessionManager.ensureAttached(sessionId, directory),
@@ -537,6 +538,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
     isPiResourceTrusted: (directory) => trust.isPiResourceTrusted(directory),
     isPackageEnabled,
     hasBackgroundWork,
+    isSessionProtected: (sessionId) => worktreeHost?.hasPending(sessionId) === true,
     onSessionDisposed: async (sessionId, entry) => {
       await subsessions.onSessionDisposed(sessionId, entry).catch((error: Error) => console.warn(`[pi] subsession disposal note failed for ${sessionId}`, error));
       const [backgroundOutcome] = await Promise.all([background.dispose(sessionId), subagents.stopAll(sessionId), todos.forgetSession(sessionId)]);
@@ -573,6 +575,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
     trash: (target) => trash.trash(target),
   });
   void sessionWaits.start();
+  sessionManager.startIdleReaper();
   void sessionManager.list({}).then(({ sessions }) => lead.resumeSleepTimers(sessions.map((session) => session.sessionId)), (error: Error) => log.warn(`lead sleep timer resume failed: ${error.message}`));
   images.setSource(sessionManager.imageSource());
   worktreeHost = createWorktreeHost({

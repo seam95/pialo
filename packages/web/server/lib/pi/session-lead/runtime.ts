@@ -26,8 +26,8 @@ export interface SessionLeadRuntimeDependencies {
   activeChildrenOf: (sessionId: string) => Promise<string[]>;
   sameProject: (left: string, right: string) => boolean;
   withTreeLock: <T>(sessionId: string, operation: () => Promise<T> | T) => Promise<T>;
-  appendManagedLineage: (childSessionId: string, leadSessionId: string) => void;
-  rollBackLineage: (childSessionId: string) => void;
+  appendManagedLineage: (childSessionId: string, leadSessionId: string) => Promise<void> | void;
+  rollBackLineage: (childSessionId: string) => Promise<void> | void;
   registerDispatch: (childSessionId: string, leadSessionId: string) => void;
   releaseDispatch: (childSessionId: string) => Promise<void>;
   reloadSession: (sessionId: string) => Promise<void>;

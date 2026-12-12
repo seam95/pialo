@@ -10,7 +10,7 @@ type SessionCall = 'prompt' | 'steer' | 'followUp';
 // SAFETY: createSessionQueue reads only the session members the stub below defines.
 const asEntry = <Value extends object>(value: Value): PiSessionEntry => value as PiSessionEntry;
 
-// SAFETY: the queue only calls mustGet, which this stub always answers.
+// SAFETY: the queue only calls mustGet and get, which this stub always answers.
 const asLifecycle = <Value extends object>(value: Value): SessionLifecycle => value as SessionLifecycle;
 
 const createQueue = (
@@ -58,7 +58,7 @@ const createQueue = (
     webUi: { cancelAll() {} },
     toolResponses: { supersede() {} },
   });
-  const lifecycle = asLifecycle({ mustGet: () => entry });
+  const lifecycle = asLifecycle({ mustGet: () => entry, get: () => entry });
   const startedTurns: string[] = [];
   const queue = createSessionQueue({
     lifecycle,
