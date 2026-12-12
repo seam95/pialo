@@ -82,9 +82,9 @@ own data fetching and reconciliation; the layout's right slot owns column width.
 - Presence reports clear on section unmount, so an absent section cannot keep the
   card visible. Hidden retained cards are inert so keyboard focus cannot reach
   invisible controls.
-- Overlay dismissal listeners run only while visible and let popups the panel
-  opened handle their own press. Otherwise a press can be swallowed or close and
-  immediately reopen it.
+- Overlay dismissal listeners run only while visible and ignore the header
+  toggle and popups the panel opened. Otherwise a press can be swallowed or
+  close and immediately reopen it.
 - The card clips its internal scroll shadows to its rounded edge and hides the
   scrollbar, which would consume trailing-value space. Horizontal margins leave
   room for its shadow, and the overlay stays outside flex flow so it cannot push
@@ -155,7 +155,8 @@ A pinned card that floats over the transcript while a side panel is open was
 weighed against it. Floating covers the transcript it reports on and needs an
 opaque surface over moving text plus a rule for narrow windows. Docking uses
 room the window already has and adds no setting: where the room is missing,
-the card yields exactly as it did before.
+the card yields exactly as it did before, and the header toggle still offers the
+overlay.
 
 ## Visibility
 
@@ -185,8 +186,9 @@ area reading is re-decided before paint.
 `ChatContainer` additionally suppresses it in expanded-input mode.
 
 The card mounts only once a session has started. A new-session draft, or a
-frame with no current session, mounts neither the card nor its overlay: there
-is no session to report on. A managed Chat passes
+frame with no current session, mounts neither the card nor its overlay, and the
+header offers no toggle: there is no session to report on. Full-page surfaces
+also omit the header toggle while hiding the card. A managed Chat passes
 no fallback directory to the panel, so an active project's branch cannot leak
 into it, and the Project section stays absent.
 
@@ -559,10 +561,14 @@ so project names and section summaries cannot push actions under settings.
 
 ## Switching it off
 
-A persisted preference (`workStatusPanelEnabled`) is set in Settings, and a
-dialog behind the equalizer icon switches individual sections off. Nothing in
-the chat header toggles the card. A new-session draft shows no card; the
-preference keeps its value and applies again with the next session. Hidden
+A persisted preference (`workStatusPanelEnabled`) drives a header toggle
+(`HeaderWorkStatusToggle`), and a dialog behind the equalizer icon switches
+individual sections off. Settings intentionally does not expose a toggle for
+`workStatusPanelEnabled`. When the row cannot fit the card, clicking the header
+toggle opens or closes the overlay, enabling the preference first if it was off
+so one click shows the overlay. The toggle is not rendered on a new-session
+draft or full-page surfaces; the preference keeps its value and the toggle
+returns with the next session. Hidden
 sections are stored rather than visible ones. Every section, including Turn
 stats, is enabled by default. UI-store v21 migration and server-list hydration
 remove the old automatic telemetry hiding unless `workStatusHiddenSectionsExplicit`

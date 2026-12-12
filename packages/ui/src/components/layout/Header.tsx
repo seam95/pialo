@@ -32,7 +32,7 @@ import { SessionMenuItemHint } from '@/components/session/SessionMenuItemHint';
 import { HeaderSessionActionsMenuItems } from './HeaderSessionActionsMenuItems';
 import { dropdownSessionMenuSlots } from '@/components/session/sidebar/sessions/sessionMenuSlots';
 import { useSessionMarkdownExport } from '@/components/session/sidebar/sessions/useSessionMarkdownExport';
-import { HeaderContextUsage } from './HeaderContextUsage'; import { HeaderProjectControls } from './HeaderProjectControls'; import { HeaderSearchButton } from './HeaderSearchButton'; import { HeaderWorkspaceIndicator } from './HeaderWorkspaceIndicator';
+import { HeaderContextUsage } from './HeaderContextUsage'; import { HeaderProjectControls } from './HeaderProjectControls'; import { HeaderSearchButton } from './HeaderSearchButton'; import { HeaderWorkStatusToggle } from './HeaderWorkStatusToggle'; import { HeaderWorkspaceIndicator } from './HeaderWorkspaceIndicator';
 import { invokeDesktop, isDesktopShell, startDesktopWindowDrag } from '@/lib/desktop';
 import { Icon } from "@/components/icon/Icon";
 import { getInlineStartSide, useI18n } from '@/lib/i18n';
@@ -165,6 +165,7 @@ export const Header: React.FC = () => {
 
   const shortcutOverrides = useUIStore((state) => state.shortcutOverrides);
   const workStatusPanelVisible = useUIStore((state) => state.workStatusPanelVisible);
+  const sessionStarted = Boolean(currentSessionId) && !isNewSessionDraftOpen;
 
   const currentSessionSnapshot = currentSessionId
     ? currentGlobalSession ?? null
@@ -860,6 +861,9 @@ export const Header: React.FC = () => {
             </>
           ) : null}
           <HeaderSearchButton className={DESKTOP_HEADER_ICON_BUTTON_CLASS} />
+          {!activeSurfaceHeader && !isMobile && sessionStarted ? (
+            <HeaderWorkStatusToggle className={DESKTOP_HEADER_ICON_BUTTON_CLASS} />
+          ) : null}
 
           <WindowsWindowControls visible={endEdgeOwnedByInWindowControls} position={windowControlsSide} />
         </div>
