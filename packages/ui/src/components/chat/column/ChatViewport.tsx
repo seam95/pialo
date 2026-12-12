@@ -125,7 +125,7 @@ export const ChatViewport = React.memo(({
         registerList(list, currentSessionKey);
     }, [currentSessionKey, registerList]);
     const showingTranscript = placeholder === undefined;
-    const { promptPreviewsByTurnId, promptTurnIds, railActiveTurnId } = usePromptRail({ renderedMessages, turnIds, activeTurnId });
+    const { promptPreviewsByTurnId, promptTimesByTurnId, promptTurnIds, railActiveTurnId } = usePromptRail({ renderedMessages, turnIds, activeTurnId });
     const focusScrollContainer = React.useCallback((event: React.MouseEvent<HTMLElement>) => {
         if (event.defaultPrevented || shouldIgnoreChatNavigationTarget(event.target)) {
             return;
@@ -268,6 +268,7 @@ export const ChatViewport = React.memo(({
                             directory={directory}
                             turnIds={promptTurnIds}
                             previewsByTurnId={promptPreviewsByTurnId}
+                            timesByTurnId={promptTimesByTurnId}
                             activeTurnId={railActiveTurnId}
                             onSelectTurn={onSelectTurn}
                             canLoadEarlier={canLoadEarlierPrompts}

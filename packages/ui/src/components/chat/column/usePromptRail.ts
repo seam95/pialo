@@ -12,6 +12,16 @@ export const usePromptRail = ({
     activeTurnId: string | null;
 }) => {
     const promptPreviewsByTurnIdRef = React.useRef<Map<string, Part[]>>(new Map());
+    const promptTimesByTurnId = React.useMemo(() => {
+        const times = new Map<string, number>();
+        for (const message of renderedMessages) {
+            if (message.info.role !== 'user') {
+                continue;
+            }
+            times.set(message.info.id, message.info.time.created);
+        }
+        return times;
+    }, [renderedMessages]);
     const promptPreviewsByTurnId = React.useMemo(() => {
         const next = buildPromptPreviewsByTurnId(renderedMessages);
         const prev = promptPreviewsByTurnIdRef.current;
@@ -47,5 +57,5 @@ export const usePromptRail = ({
         }
         return null;
     }, [activeTurnId, promptPreviewsByTurnId, turnIds]);
-    return { promptPreviewsByTurnId, promptTurnIds, railActiveTurnId };
+    return { promptPreviewsByTurnId, promptTimesByTurnId, promptTurnIds, railActiveTurnId };
 };

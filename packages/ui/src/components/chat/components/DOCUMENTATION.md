@@ -19,11 +19,10 @@ This module owns turn headers, activity-fold presentation and motion, prompt nav
 - 总摘要不统计最终回复或中间内容，只描述整轮工作时长；分段摘要仍负责描述每段被收起的工作步骤。
 - The sticky header's fade stays inside the user row's reserved gap so it cannot wash over following assistant content. The page and header background tokens agree; the desktop fade fits the 44 px reply gap and leaves 8 px of solid background below the bubble, while the mobile fade clears the always-visible actions.
 - Mobile sticky-header spacing lets taps reach content underneath the gap. Header data variants restyle the user row so changing the sticky setting rerenders turns without rerendering every message.
-- Pinned navigators leave the main chat's shortcut state unchanged. An open navigator retains browsing history because loading earlier prompts can otherwise trigger trimming while the reader uses the list.
-- Opening the navigator centers the current prompt once. Later active-prompt updates leave the open list stationary, and prepending history preserves the previous first row's screen position and the highlighted prompt.
-- Navigator row offsets are relative to its positioned list. Keyboard movement scrolls that list directly because `scrollIntoView` can also move the chat; loading earlier prompts preserves list focus.
-- Picking a prompt suppresses hover reopening until the pointer leaves the corner. Pointer departure leaves a keyboard-opened panel available until selection, Escape, or blur.
-- The navigator overlay lets pointer events through outside its indicator and panel so unused navigation space cannot block the transcript.
+- Pinned navigators leave the main chat's shortcut state unchanged. An open navigator retains browsing history because loading earlier prompts can otherwise trigger trimming while the reader uses the rail.
+- The rail shows one dot per prompt, capped at twelve; past that it samples the prompts evenly, so the current one always has the nearest dot marked. A dot's card names its prompt, shows up to three lines of its text, its position and the time it was sent.
+- Picking a prompt suppresses hover reopening until the pointer leaves the corner. Pointer departure leaves a keyboard-opened card available until selection, Escape, or blur.
+- The navigator lets pointer events through outside its dots and card so unused navigation space cannot block the transcript.
 - The scroll pill shares the composer's input column and replaces the hidden status row away from the live edge. Its background-work action remains a sibling of the scroll button so the actions remain separate buttons, and both status presentations share the action label and shortcut.
 - The pill's desktop height includes its border and matches the 28 px status row. Minimum height permits the mobile 36 px touch-target floor to grow the pill, and the flexible arrow container keeps a bare widened button's icon centered. The status label keeps a 20 px line box because truncation at 16 px clips tall font descenders.
 - 手动中断的轮次在总摘要追加本地化 stopped 标签，受影响的工具行显示中性 stopped，而不是错误块。
@@ -41,13 +40,17 @@ This module owns turn headers, activity-fold presentation and motion, prompt nav
 
 The virtualized list preserves the reader's position when rows above change size. Immediate collapse leaves that positioning to the list.
 
-### Why use a fixed navigator glyph and not scale it with prompt count
+### Why one dot per prompt and not a fixed glyph
 
-A bounded tick indicator gives approximate session position while the panel owns prompt selection. Its footprint stays stable as history grows, and a hover delay avoids opening it when the pointer merely crosses the corner.
+The dots carry the session's shape: a reader who sent nine prompts sees nine dots and knows where the sixth sits. A fixed five-tick glyph only approximated that position and hid the count. Twelve is the cap because a column taller than the transcript competes with it; past twelve the rail samples the prompts evenly and the card still names the true position.
+
+### Why hover opens one card and not a list
+
+A card beside the dot the pointer is on names that prompt without moving the reader's eye away from the rail. A fixed list had to scroll for long sessions and covered more of the transcript than one card does.
 
 ### Why give the navigator an opaque backing and not blur
 
-The backing keeps transcript text from crossing through the ticks. Blur would redraw as content streams beneath the indicator.
+The backing keeps transcript text from crossing through the dots. Blur would redraw as content streams beneath the indicator.
 
 ### Why mirror status text and not reuse status-row animation
 

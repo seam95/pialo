@@ -3,17 +3,18 @@ import type { Part } from '@/lib/pi/model';
 
 import { Icon } from '@/components/icon/Icon';
 import { handleDropdownNavigationKey } from '@/components/ui/dropdown-navigation';
-import { useI18n, type I18nKey, type I18nParams } from '@/lib/i18n';
+import { getCurrentIntlLocale, useI18n, type I18nKey, type I18nParams } from '@/lib/i18n';
 import { useUIStore } from '@/stores/useUIStore';
 import { useSessionMessageLoader } from '@/sync/sync-context';
 import { cn } from '@/lib/utils';
-import { getMessagePreview } from '../lib/messagePreview';
+import { getPromptPreviewText } from '../lib/messagePreview';
+import { buildPromptDotIndexes, nearestPromptDotIndex } from '../lib/promptNavigatorDots';
 import { useChatColumnActions } from '../chatColumnSession';
-import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
 
 type PromptEntry = {
     turnId: string;
-    preview: string;
+    title: string;
+    body: string;
 };
 
 type PromptNavigatorRailProps = {
@@ -21,6 +22,7 @@ type PromptNavigatorRailProps = {
     directory?: string;
     turnIds: string[];
     previewsByTurnId: Map<string, Part[]>;
+    timesByTurnId?: Map<string, number>;
     activeTurnId: string | null;
     onSelectTurn: (turnId: string) => void;
     canLoadEarlier: boolean;
@@ -28,39 +30,51 @@ type PromptNavigatorRailProps = {
     onLoadEarlier: () => void;
 };
 
-const PREVIEW_MAX_CHARS = 160;
-const INDICATOR_TICKS = 5;
+const TITLE_MAX_CHARS = 64;
+const BODY_MAX_CHARS = 240;
 const PANEL_SHOW_DELAY_MS = 120;
 const PANEL_HIDE_DELAY_MS = 160;
+
+const truncate = (text: string, maxLength: number): string =>
+    text.length > maxLength ? `${text.slice(0, maxLength)}…` : text;
 
 const buildPromptEntries = (
     turnIds: string[],
     previewsByTurnId: Map<string, Part[]>,
     t: (key: I18nKey, params?: I18nParams) => string,
-): PromptEntry[] => {
-    return turnIds.map((turnId) => {
-        const parts = previewsByTurnId.get(turnId) ?? [];
-        return {
-            turnId,
-            preview: getMessagePreview(parts, PREVIEW_MAX_CHARS, t),
-        };
-    });
-};
+): PromptEntry[] => turnIds.map((turnId) => {
+    const text = getPromptPreviewText(previewsByTurnId.get(turnId) ?? [], t).trim();
+    const lineBreak = text.indexOf('\n');
+    const title = truncate((lineBreak === -1 ? text : text.slice(0, lineBreak)).trim(), TITLE_MAX_CHARS);
+    const body = truncate(lineBreak === -1 ? '' : text.slice(lineBreak + 1).trim(), BODY_MAX_CHARS);
+    return {
+        turnId,
+        title: title.length > 0 ? title : t('chat.timeline.noTextContent'),
+        body,
+    };
+});
 
-const resolveIndicatorTick = (index: number, total: number, ticks: number): number => {
-    if (total <= 1 || ticks <= 1) {
-        return 0;
+const timeFormatters = new Map<string, Intl.DateTimeFormat>();
+
+const formatPromptTime = (timestamp: number | undefined): string | null => {
+    if (timestamp === undefined) {
+        return null;
     }
-    return Math.round((index / (total - 1)) * (ticks - 1));
+    const locale = getCurrentIntlLocale();
+    let formatter = timeFormatters.get(locale);
+    if (!formatter) {
+        formatter = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' });
+        timeFormatters.set(locale, formatter);
+    }
+    return formatter.format(timestamp);
 };
-
-const rowId = (turnId: string) => `prompt-navigator-row-${turnId}`;
 
 export function PromptNavigatorRail({
     sessionId,
     directory,
     turnIds,
     previewsByTurnId,
+    timesByTurnId,
     activeTurnId,
     onSelectTurn,
     canLoadEarlier,
@@ -71,10 +85,15 @@ export function PromptNavigatorRail({
     const { pinned } = useChatColumnActions();
     const isKeyboardNavOpen = useUIStore((state) => (pinned ? false : state.isPromptNavigatorPanelOpen));
     const setPromptNavigatorPanelOpen = useUIStore((state) => state.setPromptNavigatorPanelOpen);
-    const listRef = React.useRef<HTMLDivElement | null>(null);
-    const [isHoverOpen, setIsHoverOpen] = React.useState(false);
+    const navRef = React.useRef<HTMLElement | null>(null);
+    const [hoveredIndex, setHoveredIndex] = React.useState<number | null>(null);
     const [highlightedIndex, setHighlightedIndex] = React.useState<number | null>(null);
-    const isOpen = isHoverOpen || isKeyboardNavOpen;
+
+    const entries = React.useMemo(
+        () => buildPromptEntries(turnIds, previewsByTurnId, t),
+        [previewsByTurnId, t, turnIds],
+    );
+    const isOpen = hoveredIndex !== null || isKeyboardNavOpen;
 
     const messageLoader = useSessionMessageLoader();
     React.useEffect(() => {
@@ -84,21 +103,19 @@ export function PromptNavigatorRail({
         return messageLoader.retainSessionHistory({ directory, sessionID: sessionId }, 'browsing');
     }, [directory, isOpen, messageLoader, sessionId]);
 
-    const prompts = React.useMemo(
-        () => buildPromptEntries(turnIds, previewsByTurnId, t),
-        [previewsByTurnId, t, turnIds],
-    );
     const activeIndex = React.useMemo(() => {
         if (!activeTurnId) {
             return -1;
         }
-        return prompts.findIndex((prompt) => prompt.turnId === activeTurnId);
-    }, [activeTurnId, prompts]);
-    const currentIndex = activeIndex >= 0 ? activeIndex : prompts.length - 1;
+        return entries.findIndex((entry) => entry.turnId === activeTurnId);
+    }, [activeTurnId, entries]);
+    const currentIndex = activeIndex >= 0 ? activeIndex : entries.length - 1;
 
-    const emptyPreviewLabel = t('chat.timeline.noTextContent');
-    const currentPromptLabel = t('chat.promptNavigator.currentPrompt');
-    const loadMoreLabel = t('chat.promptNavigator.loadMore');
+    const dotIndexes = React.useMemo(() => buildPromptDotIndexes(entries.length), [entries.length]);
+    const activeDotIndex = React.useMemo(
+        () => nearestPromptDotIndex(dotIndexes, currentIndex),
+        [currentIndex, dotIndexes],
+    );
 
     const showTimerRef = React.useRef<number | null>(null);
     const hideTimerRef = React.useRef<number | null>(null);
@@ -115,120 +132,79 @@ export function PromptNavigatorRail({
     }, []);
     React.useEffect(() => clearTimers, [clearTimers]);
 
-    const closeKeyboardNav = React.useCallback(() => {
-        if (!pinned) setPromptNavigatorPanelOpen(false);
-    }, [pinned, setPromptNavigatorPanelOpen]);
-    React.useEffect(() => () => {
-        if (!pinned) setPromptNavigatorPanelOpen(false);
-    }, [pinned, setPromptNavigatorPanelOpen]);
-
     const close = React.useCallback(() => {
         clearTimers();
-        setIsHoverOpen(false);
+        setHoveredIndex(null);
         setHighlightedIndex(null);
-        closeKeyboardNav();
-    }, [clearTimers, closeKeyboardNav]);
+        if (!pinned) {
+            setPromptNavigatorPanelOpen(false);
+        }
+    }, [clearTimers, pinned, setPromptNavigatorPanelOpen]);
 
-    const handleIndicatorEnter = React.useCallback(() => {
+    React.useEffect(() => () => {
+        if (!pinned) {
+            setPromptNavigatorPanelOpen(false);
+        }
+    }, [pinned, setPromptNavigatorPanelOpen]);
+
+    const showDot = React.useCallback((index: number) => {
         if (suppressHoverRef.current) {
             return;
         }
         clearTimers();
         showTimerRef.current = window.setTimeout(() => {
             showTimerRef.current = null;
-            setIsHoverOpen(true);
+            setHoveredIndex(index);
         }, PANEL_SHOW_DELAY_MS);
     }, [clearTimers]);
 
-    const handleNavEnter = React.useCallback(() => {
+    const handleRailEnter = React.useCallback(() => {
         if (hideTimerRef.current !== null) {
             window.clearTimeout(hideTimerRef.current);
             hideTimerRef.current = null;
         }
     }, []);
 
-    const handleNavLeave = React.useCallback(() => {
+    const handleRailLeave = React.useCallback(() => {
         suppressHoverRef.current = false;
         clearTimers();
-        if (!isHoverOpen || isKeyboardNavOpen) {
+        if (isKeyboardNavOpen) {
             return;
         }
         hideTimerRef.current = window.setTimeout(() => {
             hideTimerRef.current = null;
-            setIsHoverOpen(false);
-            setHighlightedIndex(null);
+            setHoveredIndex(null);
         }, PANEL_HIDE_DELAY_MS);
-    }, [clearTimers, isHoverOpen, isKeyboardNavOpen]);
+    }, [clearTimers, isKeyboardNavOpen]);
 
     const handleSelect = React.useCallback((index: number) => {
-        const prompt = prompts[index];
-        if (!prompt) {
+        const entry = entries[index];
+        if (!entry) {
             return;
         }
-        onSelectTurn(prompt.turnId);
+        onSelectTurn(entry.turnId);
         suppressHoverRef.current = true;
-        close();
-    }, [close, onSelectTurn, prompts]);
+        setHoveredIndex(null);
+        setHighlightedIndex(null);
+        if (!pinned) {
+            setPromptNavigatorPanelOpen(false);
+        }
+    }, [entries, onSelectTurn, pinned, setPromptNavigatorPanelOpen]);
 
-    const currentIndexRef = React.useRef(currentIndex);
-    currentIndexRef.current = currentIndex;
-    React.useLayoutEffect(() => {
-        if (!isOpen) {
-            return;
-        }
-        const list = listRef.current;
-        const row = list?.querySelector<HTMLElement>(`[data-prompt-index="${currentIndexRef.current}"]`);
-        if (!list || !row) {
-            return;
-        }
-        list.scrollTop = row.offsetTop - (list.clientHeight - row.offsetHeight) / 2;
-    }, [isOpen]);
-
-    const firstTurnIdRef = React.useRef<string | undefined>(prompts[0]?.turnId);
-    const prevLengthRef = React.useRef(prompts.length);
-    React.useLayoutEffect(() => {
-        const previousFirst = firstTurnIdRef.current;
-        const added = prompts.length - prevLengthRef.current;
-        firstTurnIdRef.current = prompts[0]?.turnId;
-        prevLengthRef.current = prompts.length;
-        if (added <= 0 || !previousFirst || prompts[0]?.turnId === previousFirst) {
-            return;
-        }
-        setHighlightedIndex((index) => (index === null ? null : index + added));
-        const list = listRef.current;
-        const oldFirstRow = list ? document.getElementById(rowId(previousFirst)) : null;
-        const newFirstRow = list?.firstElementChild;
-        if (list && oldFirstRow && newFirstRow instanceof HTMLElement) {
-            list.scrollTop += oldFirstRow.offsetTop - newFirstRow.offsetTop;
-        }
-    }, [prompts]);
+    const moveHighlight = React.useCallback((index: number) => {
+        setHighlightedIndex(Math.max(0, Math.min(entries.length - 1, index)));
+    }, [entries.length]);
 
     React.useEffect(() => {
         if (!isKeyboardNavOpen) {
             return;
         }
-        listRef.current?.focus();
+        navRef.current?.focus();
         setHighlightedIndex((index) => index ?? currentIndex);
     }, [currentIndex, isKeyboardNavOpen]);
 
-    const moveHighlight = React.useCallback((index: number) => {
-        const next = Math.max(0, Math.min(prompts.length - 1, index));
-        setHighlightedIndex(next);
-        const list = listRef.current;
-        const prompt = prompts[next];
-        const row = list && prompt ? document.getElementById(rowId(prompt.turnId)) : null;
-        if (!list || !row) {
-            return;
-        }
-        if (row.offsetTop < list.scrollTop) {
-            list.scrollTop = row.offsetTop;
-        } else if (row.offsetTop + row.offsetHeight > list.scrollTop + list.clientHeight) {
-            list.scrollTop = row.offsetTop + row.offsetHeight - list.clientHeight;
-        }
-    }, [prompts]);
-
-    const handleKeyDown = React.useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
-        if (prompts.length === 0) {
+    const handleKeyDown = React.useCallback((event: React.KeyboardEvent<HTMLElement>) => {
+        if (entries.length === 0) {
             return;
         }
         const current = highlightedIndex ?? currentIndex;
@@ -242,7 +218,7 @@ export function PromptNavigatorRail({
         }
         if (event.key === 'Home' || event.key === 'End') {
             event.preventDefault();
-            moveHighlight(event.key === 'Home' ? 0 : prompts.length - 1);
+            moveHighlight(event.key === 'Home' ? 0 : entries.length - 1);
             return;
         }
         if (event.key === 'Enter' || event.key === ' ') {
@@ -253,11 +229,10 @@ export function PromptNavigatorRail({
         if (event.key === 'Escape') {
             event.preventDefault();
             close();
-            listRef.current?.blur();
         }
-    }, [close, currentIndex, handleSelect, highlightedIndex, moveHighlight, prompts.length]);
+    }, [close, currentIndex, entries.length, handleSelect, highlightedIndex, moveHighlight]);
 
-    const handleListBlur = React.useCallback((event: React.FocusEvent<HTMLDivElement>) => {
+    const handleBlur = React.useCallback((event: React.FocusEvent<HTMLElement>) => {
         if (event.currentTarget.contains(event.relatedTarget)) {
             return;
         }
@@ -266,128 +241,106 @@ export function PromptNavigatorRail({
         }
     }, [close, isKeyboardNavOpen]);
 
-    if (prompts.length === 0) {
+    if (entries.length === 0) {
         return null;
     }
 
-    const tickCount = Math.min(prompts.length, INDICATOR_TICKS);
-    const currentTick = resolveIndicatorTick(currentIndex, prompts.length, tickCount);
-    const highlightedPrompt = highlightedIndex !== null ? prompts[highlightedIndex] : undefined;
+    const cardIndex = hoveredIndex ?? (isKeyboardNavOpen ? (highlightedIndex ?? currentIndex) : null);
+    const currentPromptLabel = t('chat.promptNavigator.currentPrompt');
+    const loadMoreLabel = t('chat.promptNavigator.loadMore');
 
     return (
         <nav
+            ref={navRef}
             aria-label={t('chat.promptNavigator.aria')}
-            className="tr-prompt-navigator pointer-events-none absolute inset-y-3 inset-s-3 z-20 flex flex-col items-end"
-            onMouseEnter={handleNavEnter}
-            onMouseLeave={handleNavLeave}
+            tabIndex={-1}
+            className="tr-prompt-navigator pointer-events-none absolute inset-y-0 z-20 flex items-center outline-none"
+            onMouseEnter={handleRailEnter}
+            onMouseLeave={handleRailLeave}
+            onBlur={handleBlur}
+            onKeyDown={handleKeyDown}
         >
-            {isOpen ? (
-                <div
-                    className={cn(
-                        'pointer-events-auto flex max-h-[min(100%,24rem)] w-full max-w-80 flex-col overflow-hidden rounded-xl',
-                        'tr-glass-popover tr-glass-floating',
-                    )}
-                >
-                    {canLoadEarlier ? (
-                        <button
-                            type="button"
-                            tabIndex={-1}
-                            className={cn(
-                                'mx-1 mt-1 flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1.5 text-start',
-                                'typography-meta text-muted-foreground transition-colors hover:text-foreground',
-                                isLoadingOlder && 'cursor-wait',
-                            )}
-                            disabled={isLoadingOlder}
-                            onMouseDown={(event) => event.preventDefault()}
-                            onClick={() => {
-                                if (!isLoadingOlder) {
-                                    onLoadEarlier();
-                                }
-                            }}
-                        >
-                            {isLoadingOlder ? (
-                                <Icon name="loader-4" className="size-3.5 shrink-0 animate-spin" />
-                            ) : (
-                                <Icon name="arrow-up-s" className="size-3.5 shrink-0" />
-                            )}
-                            <span className="truncate">{loadMoreLabel}</span>
-                        </button>
-                    ) : null}
-                    <ScrollableOverlay
-                        ref={listRef}
-                        role="listbox"
+            <div className="pointer-events-auto flex flex-col items-center gap-1.5">
+                {canLoadEarlier ? (
+                    <button
+                        type="button"
                         tabIndex={-1}
-                        aria-label={t('chat.promptNavigator.aria')}
-                        aria-activedescendant={highlightedPrompt ? rowId(highlightedPrompt.turnId) : undefined}
-                        outerClassName="min-h-0"
-                        className="relative overscroll-contain p-1 outline-none"
-                        onKeyDown={handleKeyDown}
-                        onBlur={handleListBlur}
-                        disableHorizontal
+                        aria-label={loadMoreLabel}
+                        title={loadMoreLabel}
+                        disabled={isLoadingOlder}
+                        className={cn(
+                            'flex size-4 items-center justify-center rounded-full text-muted-foreground hover:text-foreground',
+                            isLoadingOlder && 'cursor-wait',
+                        )}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => {
+                            if (!isLoadingOlder) {
+                                onLoadEarlier();
+                            }
+                        }}
                     >
-                        {prompts.map((prompt, index) => {
-                            const isActive = index === activeIndex;
-                            const isHighlighted = index === highlightedIndex;
-                            const text = prompt.preview.trim() || emptyPreviewLabel;
-                            return (
-                                <div
-                                    key={prompt.turnId}
-                                    id={rowId(prompt.turnId)}
-                                    role="option"
-                                    aria-selected={isHighlighted}
-                                    aria-current={isActive ? 'true' : undefined}
-                                    data-prompt-index={index}
-                                    title={isActive ? `${currentPromptLabel}: ${text}` : text}
-                                    className={cn(
-                                        'cursor-pointer truncate rounded-lg px-2 py-1.5 typography-meta',
-                                        isActive
-                                            ? 'bg-interactive-selection text-interactive-selection-foreground'
-                                            : isHighlighted
-                                                ? 'text-foreground'
-                                                : 'tr-title-rest',
-                                    )}
-                                    onMouseMove={() => {
-                                        if (highlightedIndex !== index) {
-                                            setHighlightedIndex(index);
-                                        }
-                                    }}
-                                    onMouseDown={(event) => event.preventDefault()}
-                                    onClick={() => handleSelect(index)}
-                                >
-                                    {text}
-                                </div>
-                            );
-                        })}
-                    </ScrollableOverlay>
-                </div>
-            ) : (
-                <button
-                    type="button"
-                    tabIndex={-1}
-                    aria-label={t('chat.promptNavigator.aria')}
-                    aria-haspopup="listbox"
-                    aria-expanded={false}
-                    className="pointer-events-auto flex flex-col items-end gap-[3px] rounded-md bg-background/85 p-1"
-                    onMouseEnter={handleIndicatorEnter}
-                    onClick={() => {
-                        clearTimers();
-                        setIsHoverOpen(true);
-                    }}
-                >
-                    {Array.from({ length: tickCount }, (_, tick) => (
-                        <span
-                            key={tick}
-                            aria-hidden="true"
-                            className={cn(
-                                'block h-[1.5px] w-3 rounded-full',
-                                tick === currentTick
-                                    ? 'bg-muted-foreground'
-                                    : 'bg-muted-foreground/40',
-                            )}
+                        <Icon
+                            name={isLoadingOlder ? 'loader-4' : 'arrow-up-s'}
+                            className={cn('size-3', isLoadingOlder && 'animate-spin')}
                         />
-                    ))}
-                </button>
-            )}
+                    </button>
+                ) : null}
+                {dotIndexes.map((index) => {
+                    const entry = entries[index];
+                    if (!entry) {
+                        return null;
+                    }
+                    const isActive = index === activeDotIndex;
+                    const isCard = index === cardIndex;
+                    const time = formatPromptTime(timesByTurnId?.get(entry.turnId));
+                    return (
+                        <div key={entry.turnId} className="relative">
+                            <button
+                                type="button"
+                                tabIndex={-1}
+                                aria-label={entry.title}
+                                aria-current={isActive ? 'true' : undefined}
+                                title={isActive ? `${currentPromptLabel}: ${entry.title}` : entry.title}
+                                className="flex size-4 items-center justify-center"
+                                onMouseEnter={() => showDot(index)}
+                                onMouseDown={(event) => event.preventDefault()}
+                                onClick={() => handleSelect(index)}
+                            >
+                                <span
+                                    aria-hidden="true"
+                                    className={cn(
+                                        'block size-[6px] rounded-full',
+                                        isActive || isCard
+                                            ? 'bg-foreground'
+                                            : 'bg-muted-foreground/40',
+                                    )}
+                                />
+                            </button>
+                            {isCard ? (
+                                <div
+                                    className={cn(
+                                        'pointer-events-auto absolute top-1/2 start-full ms-2 w-80 max-w-[min(20rem,calc(100vw-3rem))] -translate-y-1/2 rounded-xl p-3',
+                                        'tr-glass-popover tr-glass-floating',
+                                    )}
+                                >
+                                    <div dir="auto" className="tr-ui-start-align line-clamp-1 text-sm font-medium text-foreground">
+                                        {entry.title}
+                                    </div>
+                                    {entry.body ? (
+                                        <p dir="auto" className="tr-ui-start-align mt-1 line-clamp-3 whitespace-pre-wrap text-sm leading-snug text-muted-foreground">
+                                            {entry.body}
+                                        </p>
+                                    ) : null}
+                                    <div className="mt-2 flex items-center justify-between typography-meta text-muted-foreground">
+                                        <span>{index + 1} / {entries.length}</span>
+                                        {time ? <span>{time}</span> : null}
+                                    </div>
+                                </div>
+                            ) : null}
+                        </div>
+                    );
+                })}
+            </div>
         </nav>
     );
 }
