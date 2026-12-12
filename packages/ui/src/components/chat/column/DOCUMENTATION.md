@@ -104,7 +104,7 @@ The scroll hook needs history loading while the timeline controller needs scroll
 
 ### Why jump between turns and not smooth-scroll across virtual rows
 
-Virtualized row remounts can cancel a long smooth scroll before its target. Prompt navigation uses an immediate jump; synthetic turns select the preceding real prompt to keep the rail stable, and its mark requires 3 real prompts because shorter rails look like a stray dash.
+Virtualized row remounts can cancel a long smooth scroll before its target. Prompt navigation uses an immediate jump; synthetic turns select the preceding real prompt to keep the rail stable, and 2 real prompts are enough to show the dots because two turns already need jumping back and forth.
 
 ### Why preserve layout capacity and not measure the visible work-status card
 

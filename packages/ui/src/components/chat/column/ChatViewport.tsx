@@ -262,7 +262,7 @@ export const ChatViewport = React.memo(({
                         observeMutations={false}
                         onThumbDragStart={onScrollbarDrag}
                     />
-                    {showPromptNavigator && promptTurnIds.length >= 3 ? (
+                    {showPromptNavigator && promptTurnIds.length >= 2 ? (
                         <PromptNavigatorRail
                             sessionId={currentSessionId}
                             directory={directory}
