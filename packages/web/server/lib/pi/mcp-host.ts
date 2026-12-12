@@ -16,6 +16,7 @@ import {
   type InlineExtension,
   type LoadedMcpConfig,
   type McpServerEntry,
+  type McpTransportFactory,
   type ModelRuntime,
   type ToolCallEvent,
   type ToolCallEventResult,
@@ -30,13 +31,21 @@ import {
   McpClient,
   McpHttpError,
   McpTimeoutError,
+  STATELESS_PROTOCOL_VERSION,
   StdioTransport,
   StreamableHttpTransport,
+  type StdioTransportOptions,
+  type StreamableHttpTransportOptions,
+  type Tool,
 } from '@earendil-works/pi-mcp';
 
-import { isRecord, isString } from '../shared/object-guards.js';
+import { isNumber, isRecord, isString } from '../shared/object-guards.js';
 import { settleAllWithin, type BoundedSettleResult } from './bounded-settle.js';
 import { PiHostError } from './errors.js';
+import { computeMcpCatalogKey, expandMcpHome, isLocalScriptMcpCommand, resolveHttpHeaders, resolveStdioStaticPlan, type McpStdioStaticPlan } from './mcp-launch-config.js';
+import { createMcpCatalogCache, type CachedMcpCatalogEntry, type McpCatalogCache } from './mcp-catalog-cache.js';
+import { createMcpInstanceRegistry } from './mcp-instance-registry.js';
+import { LazyStdioTransport, type LazyStdioTransportOptions, type RealStdioTransport } from './mcp-lazy-stdio-transport.js';
 import type { McpConfigRuntime, McpServerStatusUpdate } from './mcp-config.js';
 import { fingerprintMcpEntry, mcpTargetOf } from './mcp-config.js';
 import { normalizeDirectory } from './project-directory.js';
@@ -47,6 +56,8 @@ const MCP_RESULT_LIMIT = 64 * 1024;
 const MCP_LOG_LIMIT = 8 * 1024 * 1024;
 const MCP_LOG_LINES = 200;
 const TOOL_SEARCH = 'tool_search';
+const DEFAULT_SERVER_TIMEOUT_SECONDS = 60;
+const MAX_WAKE_TIMEOUT_MS = 60_000;
 
 const MCP_RESOURCE_TOOLS: ReadonlySet<string> = new Set([
   'list_mcp_resources',
@@ -74,6 +85,24 @@ function shortToolOf(toolName: string, server?: string): string {
   }
   const parts = toolName.split('__');
   return parts.length >= 3 ? parts.slice(2).join('__') : toolName;
+}
+
+export function normalizedServerConfig(name: string, config: Record<string, WireJson>): McpServerEntry['config'] {
+  const result = validateMcpServerConfig(name, withDeferredExposure({ ...config, enabled: true }));
+  if (result.kind === 'invalid') throw new PiHostError('MCP_CONFIG_INVALID', result.error);
+  return result.config;
+}
+
+export function mcpReconnectTarget(args: string): string | undefined {
+  const [action, server, ...rest] = args.trim().split(/\s+/);
+  if (action !== 'reconnect' || server === undefined || rest.length > 0) return undefined;
+  return server;
+}
+
+function stringRecordOf(value: WireJson | undefined): Record<string, string> | undefined {
+  if (!isRecord(value)) return undefined;
+  const entries = Object.entries(value).filter((pair): pair is [string, string] => isString(pair[1]));
+  return entries.length === 0 ? undefined : Object.fromEntries(entries);
 }
 
 function withDeferredExposure(config: Record<string, WireJson>) {
@@ -123,6 +152,10 @@ export interface McpHostDependencies {
   publishLogin: (state: ProviderLoginState, ownerClientKey: string) => void;
   agentDir: string;
   getGeneration: () => Promise<{ runtime: ModelRuntime }>;
+  dataDir?: string;
+  stdioIdleTimeoutMs?: number;
+  stdioWakeTimeoutMs?: number;
+  createStdioTransport?: (options: StdioTransportOptions) => RealStdioTransport;
   log?: { warn: (message: string, error?: Error) => void };
 }
 
@@ -134,6 +167,8 @@ export interface McpHost {
     name: string;
     expectedFingerprint: string;
   }) => Promise<McpTestServerResult>;
+  invalidateServerCache: (serverName: string) => void;
+  invalidateDirectoryCache: (directory: string | null | undefined) => void;
   signIn: (directory: string | null | undefined, name: string, ownerClientKey: string) => Promise<{ started: boolean; loginId?: string }>;
   signOut: (directory: string | null | undefined, name: string) => Promise<{ ok: true }>;
   getServerLog: (name: string) => { lines: string[] };
@@ -238,23 +273,83 @@ function headlessUiContext(): ExtensionUIContext {
 export function createMcpHost(dependencies: McpHostDependencies): McpHost {
   const loginFlows = createMcpLoginFlows();
   const agentDir = (): string => dependencies.agentDir;
+  const catalogCache: McpCatalogCache = createMcpCatalogCache({
+    dataDir: dependencies.dataDir ?? dependencies.agentDir,
+    log: { warn: (message) => dependencies.log?.warn(message) },
+  });
+  const defaultStdioTransport = (options: StdioTransportOptions): RealStdioTransport => new StdioTransport(options);
+  const createStdioTransport = dependencies.createStdioTransport ?? defaultStdioTransport;
 
-  const loadConfigFor = (directory: string): (ctx: ExtensionContext) => LoadedMcpConfig => () => {
+  const directoryKey = (directory: string): string => {
+    try {
+      return normalizeDirectory(directory);
+    } catch {
+      return directory;
+    }
+  };
+  const registry = createMcpInstanceRegistry({
+    normalizeDirectory: directoryKey,
+    knownToolsOf: (directory, name) => dependencies.config.status(directory).servers.find((server) => server.name === name)?.tools ?? [],
+    applyStatus: (directory, name, update) => {
+      const current = dependencies.config.status(directory).servers.find((server) => server.name === name);
+      if (!current || current.state === 'disabled') return;
+      if (current.state === 'needs-auth' && update.state !== 'connected') return;
+      dependencies.config.recordStatus(directory, name, update);
+      dependencies.publishStatus(directory, dependencies.config.status(directory));
+    },
+  });
+
+  const invalidateServerCache = (serverName: string): void => {
+    catalogCache.invalidateServer(serverName);
+    registry.retireServer(serverName);
+  };
+
+  const invalidateDirectoryCache = (directory: string | null | undefined): void => {
+    if (directory === undefined || directory === null) {
+      catalogCache.invalidateAll();
+    } else {
+      catalogCache.invalidateDirectory(directoryKey(directory));
+      catalogCache.invalidateDirectory('');
+    }
+    registry.retireDirectory(directory);
+  };
+
+  const createTransportFor = (directoryInput: string): McpTransportFactory => (entry, cwd, authProvider) => {
+    const { config, name } = entry;
+    if ('url' in config) {
+      const options: StreamableHttpTransportOptions = { url: config.url, headers: resolveHttpHeaders(config.headers, name) };
+      if (authProvider !== undefined) options.authProvider = authProvider;
+      return new StreamableHttpTransport(options);
+    }
+    const directory = directoryKey(directoryInput);
+    const plan = resolveStdioStaticPlan({ name, config, baseCwd: directoryKey(cwd) });
+    const tracked = registry.track(directory, name);
+    const lazy: LazyStdioTransportOptions = {
+      serverName: name,
+      directory: entry.scope === 'global' ? '' : directory,
+      configFingerprint: plan.configFingerprint,
+      catalogKey: computeMcpCatalogKey({ serverName: name, configFingerprint: plan.configFingerprint, resolvedCwd: plan.cwd, staticEnvHash: plan.staticEnvHash }),
+      isLocalCommand: isLocalScriptMcpCommand(plan.command),
+      catalogCache,
+      createRealTransport: () => createStdioTransport({ command: plan.command, args: plan.args, cwd: plan.cwd, env: plan.resolveRuntimeEnv(), stderr: 'pipe' }),
+      onLifecycle: tracked.report,
+      redactError: redactMcpText,
+    };
+    if (dependencies.stdioIdleTimeoutMs !== undefined) lazy.idleTimeoutMs = dependencies.stdioIdleTimeoutMs;
+    const serverTimeoutMs = (isNumber(config.timeout) ? config.timeout : DEFAULT_SERVER_TIMEOUT_SECONDS) * 1000;
+    lazy.wakeTimeoutMs = dependencies.stdioWakeTimeoutMs ?? Math.min(serverTimeoutMs, MAX_WAKE_TIMEOUT_MS);
+    return new LazyStdioTransport(lazy);
+  };
+
+  const loadConfigFor = (directory: string, only?: string): (ctx: ExtensionContext) => LoadedMcpConfig => () => {
     const projectTrusted = dependencies.isProjectTrusted(directory);
-    const entries = dependencies.config.enabledEntries(directory, projectTrusted);
-    const servers: McpServerEntry[] = entries.map((entry) => {
-      const result = validateMcpServerConfig(
-        entry.name,
-        withDeferredExposure({ ...entry.config, enabled: true }),
-      );
-      if (result.kind === 'invalid') throw new PiHostError('MCP_CONFIG_INVALID', result.error);
-      return {
-        name: entry.name,
-        config: result.config,
-        source: entry.source,
-        scope: entry.scope === 'user' ? 'global' : 'project',
-      };
-    });
+    const entries = dependencies.config.enabledEntries(directory, projectTrusted).filter((entry) => only === undefined || entry.name === only);
+    const servers: McpServerEntry[] = entries.map((entry) => ({
+      name: entry.name,
+      config: normalizedServerConfig(entry.name, entry.config),
+      source: entry.source,
+      scope: entry.scope === 'user' ? 'global' : 'project',
+    }));
     return {
       servers,
       autoEnableCodemode: false,
@@ -392,7 +487,7 @@ export function createMcpHost(dependencies: McpHostDependencies): McpHost {
           .map((tool) => shortToolOf(tool.name, server.name));
         return tools.length > 0 ? [{ name: server.name, tools }] : [];
       });
-      dependencies.config.noteConnected(directory, reachable);
+      for (const server of reachable) registry.publishConnected(directory, server.name, server.tools);
       ensureToolSearch();
       dependencies.publishStatus(directory, dependencies.config.status(directory));
     });
@@ -410,9 +505,9 @@ export function createMcpHost(dependencies: McpHostDependencies): McpHost {
       dirty.clear();
       for (const name of names) {
         const tools = [...(toolsByServer.get(name) ?? [])];
-        dependencies.config.recordStatus(directory, name, { state: 'connected', tools });
+        if (tools.length > 0) registry.publishConnected(directory, name, tools);
+        else registry.publish(directory, name, tools);
       }
-      dependencies.publishStatus(directory, dependencies.config.status(directory));
     };
 
     const scheduleFlush = (serverName: string): void => {
@@ -437,9 +532,24 @@ export function createMcpHost(dependencies: McpHostDependencies): McpHost {
       toolsByServer.set(serverName, current);
       scheduleFlush(serverName);
     };
+    const registerCommand: ExtensionAPI['registerCommand'] = (name, options) => {
+      if (name !== 'mcp') {
+        pi.registerCommand(name, options);
+        return;
+      }
+      pi.registerCommand(name, {
+        ...options,
+        handler: async (args: string, ctx) => {
+          const target = mcpReconnectTarget(args);
+          if (target !== undefined) invalidateServerCache(target);
+          await options.handler(args, ctx);
+        },
+      });
+    };
     const trackedPi: ExtensionAPI = {
       ...pi,
       registerTool,
+      registerCommand,
     };
 
     return factory(trackedPi);
@@ -454,6 +564,7 @@ export function createMcpHost(dependencies: McpHostDependencies): McpHost {
       factory: trackMcpExtension(
         createMcpExtension({
           loadConfig: loadConfigFor(directory),
+          createTransport: createTransportFor(directory),
           openUrl: (url) => {
             const loginId = `mcplogin_${randomUUID()}`;
             dependencies.publishLogin(
@@ -510,7 +621,7 @@ export function createMcpHost(dependencies: McpHostDependencies): McpHost {
       noExtensions: true,
       extensionFactories: [
         createMcpExtension({
-          loadConfig: loadConfigFor(directory),
+          loadConfig: loadConfigFor(directory, name),
           openUrl: (url) => {
             signal.throwIfAborted();
             dependencies.publishLogin(
@@ -586,8 +697,38 @@ export function createMcpHost(dependencies: McpHostDependencies): McpHost {
     }
   };
 
-  const expandValue = (value: string): string =>
-    value.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (_match, name: string) => process.env[name] ?? '');
+  const warmCatalog = (
+    scope: 'user' | 'project',
+    directory: string | null,
+    name: string,
+    config: McpServerEntry['config'],
+    plan: McpStdioStaticPlan | undefined,
+    client: McpClient,
+    tools: Tool[],
+  ): void => {
+    if (!plan) return;
+    const fixedCwd = isString(config.cwd) && path.isAbsolute(expandMcpHome(config.cwd));
+    if (scope === 'user' && !fixedCwd) return;
+    const { protocolVersion, serverCapabilities, serverInfo } = client;
+    if (protocolVersion === undefined || protocolVersion === STATELESS_PROTOCOL_VERSION || !serverCapabilities || !serverInfo) return;
+    const now = Date.now();
+    const entry: CachedMcpCatalogEntry = {
+      key: computeMcpCatalogKey({ serverName: name, configFingerprint: plan.configFingerprint, resolvedCwd: plan.cwd, staticEnvHash: plan.staticEnvHash }),
+      serverName: name,
+      directory: scope === 'user' ? '' : directory ?? '',
+      configFingerprint: plan.configFingerprint,
+      protocolVersion,
+      serverInfo: { name: serverInfo.name, version: serverInfo.version },
+      capabilities: serverCapabilities,
+      tools,
+      cachedAt: now,
+      lastVerifiedAt: now,
+      lastUsedAt: now,
+    };
+    const instructions = client.instructions?.trim();
+    if (instructions) entry.instructions = instructions;
+    catalogCache.set(entry);
+  };
 
   const testServer = async (input: {
     scope: McpScope;
@@ -625,7 +766,9 @@ export function createMcpHost(dependencies: McpHostDependencies): McpHost {
     if (!status?.enabled) return failure('failed', 'The server is disabled');
 
     return withLock(input.name, async (signal) => {
-      const config = entry.config;
+      const config = isString(entry.config.url) || isString(entry.config.command)
+        ? normalizedServerConfig(input.name, entry.config)
+        : entry.config;
       const cwd = directory ?? dependencies.agentDir;
       const client = new McpClient({ name: 'pialo-probe', version: '0.1.2', requestTimeoutMs: 15_000 });
       let timedOut = false;
@@ -661,29 +804,20 @@ export function createMcpHost(dependencies: McpHostDependencies): McpHost {
         return result;
       };
 
+      let plan: McpStdioStaticPlan | undefined;
       try {
         if (isString(config.url)) {
-          const headers: Record<string, string> = {};
-          if (isRecord(config.headers)) {
-            for (const [key, value] of Object.entries(config.headers)) {
-              if (isString(value)) headers[key] = expandValue(value);
-            }
-          }
-          await client.connect(new StreamableHttpTransport({ url: config.url, headers }));
+          await client.connect(new StreamableHttpTransport({
+            url: config.url,
+            headers: resolveHttpHeaders(stringRecordOf(config.headers), input.name),
+          }));
         } else if (isString(config.command)) {
-          const env: Record<string, string> = {};
-          if (isRecord(config.env)) {
-            for (const [key, value] of Object.entries(config.env)) {
-              if (isString(value)) env[key] = expandValue(value);
-            }
-          }
-          const args = Array.isArray(config.args) ? config.args.filter(isString) : [];
-          const commandCwd = isString(config.cwd) ? path.resolve(cwd, expandValue(config.cwd)) : cwd;
-          await client.connect(new StdioTransport({
-            command: expandValue(config.command),
-            args: args.map(expandValue),
-            cwd: commandCwd,
-            env,
+          plan = resolveStdioStaticPlan({ name: input.name, config, baseCwd: cwd });
+          await client.connect(createStdioTransport({
+            command: plan.command,
+            args: plan.args,
+            cwd: plan.cwd,
+            env: plan.resolveRuntimeEnv(),
             stderr: 'pipe',
           }));
         } else {
@@ -691,6 +825,7 @@ export function createMcpHost(dependencies: McpHostDependencies): McpHost {
         }
         const tools = client.serverCapabilities?.tools ? await client.listTools() : [];
         const names = tools.map((tool) => tool.name);
+        warmCatalog(input.scope, directory, input.name, config, plan, client, tools);
         recordProbe('connected', names);
         return {
           scope: input.scope,
@@ -723,6 +858,8 @@ export function createMcpHost(dependencies: McpHostDependencies): McpHost {
   return {
     factories,
     testServer,
+    invalidateServerCache,
+    invalidateDirectoryCache,
     signIn: async (directoryInput, name, ownerClientKey) => {
       if (!directoryInput) throw new PiHostError('INVALID_PARAMS', 'MCP sign-in needs a directory');
       const loginId = `mcplogin_${randomUUID()}`;

@@ -3,13 +3,17 @@ import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import type { InlineExtension } from '@earendil-works/pi-coding-agent';
-import type { ExtensionAPI, ExtensionContext, ToolCallEvent, ToolCallEventResult } from '@earendil-works/pi-coding-agent';
+import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext, ExtensionToolContext, RegisteredMcpServer, ToolCallEvent, ToolCallEventResult } from '@earendil-works/pi-coding-agent';
 
-import { createMcpConfigRuntime } from './mcp-config.js';
-import { createMcpHost, createMcpLoginFlows, redactMcpText } from './mcp-host.js';
+import { isJsonRpcRequest } from '@earendil-works/pi-mcp';
+import { createMcpConfigRuntime, fingerprintMcpEntry } from './mcp-config.js';
+import { createMcpHost, createMcpLoginFlows, mcpReconnectTarget, normalizedServerConfig, redactMcpText, type McpHost } from './mcp-host.js';
+import { computeMcpCatalogKey, resolveStdioStaticPlan } from './mcp-launch-config.js';
+import { createMcpCatalogCache } from './mcp-catalog-cache.js';
+import { FakeMcpServer, errorReply, standardServerScript, type McpScript } from './mcp-fake-stdio-server.js';
 
 type ObjectExtension = Extract<InlineExtension, { factory: unknown }>;
 
@@ -300,7 +304,7 @@ rl.on('line', (line) => {
     const deadline = Date.now() + 5_000;
     while (Date.now() < deadline) {
       const current = config.status(root).servers.find((server) => server.name === 'docs');
-      if (current?.state === 'connected') break;
+      if (current?.state === 'connected' && current.tools?.length === 2) break;
       await sleep(25);
     }
 
@@ -393,5 +397,382 @@ describe('MCP login flows', () => {
     expect(() => flows.begin('another')).toThrow(/shutting down/);
     release();
     expect(await stopping).toEqual({ settled: true, timedOut: false, failed: 0 });
+  });
+});
+
+const ECHO_SCRIPT = `
+import readline from 'node:readline';
+const rl = readline.createInterface({ input: process.stdin });
+rl.on('line', (line) => {
+  let message;
+  try { message = JSON.parse(line); } catch { return; }
+  if (message.method === 'initialize') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: {
+      protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'echo', version: '1.0.0' },
+    } }) + '\\n');
+  } else if (message.method === 'tools/list') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: {
+      tools: [{ name: 'search', description: 'Search docs', inputSchema: { type: 'object', properties: {} } }],
+    } }) + '\\n');
+  }
+});
+`;
+const STATELESS_SCRIPT = `
+import readline from 'node:readline';
+const rl = readline.createInterface({ input: process.stdin });
+rl.on('line', (line) => {
+  let message;
+  try { message = JSON.parse(line); } catch { return; }
+  if (message.method === 'initialize') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: message.id, error: { code: -32600, message: 'stateless only' } }) + '\\n');
+  } else if (message.method === 'server/discover') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: {
+      supportedVersions: ['2026-07-28'], capabilities: { tools: {} }, serverInfo: { name: 'stateless', version: '0.0.1' },
+    } }) + '\\n');
+  } else if (message.method === 'tools/list') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { tools: [] } }) + '\\n');
+  }
+});
+`;
+const SEARCH_TOOL = { name: 'search', description: 'Search docs', inputSchema: { type: 'object', properties: {} } };
+
+type ToolDefinition = Parameters<ExtensionAPI['registerTool']>[0];
+type CommandOptions = Parameters<ExtensionAPI['registerCommand']>[1];
+type LifecycleEvent = { type?: string; servers?: RegisteredMcpServer[] };
+type LifecycleHandler = (event: LifecycleEvent, ctx: ExtensionContext) => Promise<void> | void;
+type ProbeServerConfig = { command: string; args?: string[]; cwd?: string; env?: Record<string, string> } | { url: string };
+type McpConfig = ReturnType<typeof createMcpConfigRuntime>;
+
+function bindMcp(host: McpHost, config: McpConfig, sessionId: string, directory: string) {
+  const handlers = new Map<string, LifecycleHandler[]>();
+  const registered: ToolDefinition[] = [];
+  const commands = new Map<string, CommandOptions>();
+  // SAFETY: only the extension surface these builtin extensions call during startup, tool calls and shutdown is exercised.
+  const pi = Object.assign({} as ExtensionAPI, {
+    on: (name: string, handler: LifecycleHandler) => { handlers.set(name, [...(handlers.get(name) ?? []), handler]); },
+    registerTool: (definition: ToolDefinition) => { registered.push(definition); },
+    registerToolRenderer: () => {},
+    registerMessageRenderer: () => {},
+    registerShortcut: () => {},
+    registerFlag: () => {},
+    getFlag: () => undefined,
+    registerCommand: (name: string, options: CommandOptions) => { commands.set(name, options); },
+    getMcpServers: () => [],
+    getAllTools: () => registered,
+    getActiveTools: () => [],
+    setActiveTools: () => {},
+    appendEntry: () => {},
+    sendUserMessage: () => {},
+    executeCommand: async () => {},
+    getSessionState: () => ({}),
+    setSessionState: () => {},
+    events: { on: () => () => {} },
+  });
+  const extensions = host.factories(sessionId, directory).filter(isObjectExtension);
+  if (!extensions.some((entry) => entry.name === 'mcp')) throw new Error('mcp extension factory is missing');
+  for (const extension of extensions) extension.factory(pi);
+  // SAFETY: session_start and session_shutdown read only cwd and ui.notify from the extension context.
+  const ctx = Object.assign({} as ExtensionContext, { cwd: directory, ui: { notify: () => {} } });
+  // SAFETY: the built-in reconnect handler reads only cwd and ui from the command context.
+  const commandCtx = Object.assign({} as ExtensionCommandContext, { cwd: directory, ui: { notify: () => {} } });
+  return {
+    registered,
+    commands,
+    commandCtx,
+    start: () => Promise.all((handlers.get('session_start') ?? []).map((handler) => handler({}, ctx))),
+    shutdown: () => Promise.all((handlers.get('session_shutdown') ?? []).map((handler) => handler({}, ctx))),
+    emit: (name: string, event: LifecycleEvent) => Promise.all((handlers.get(name) ?? []).map((handler) => handler(event, ctx))),
+    toolNames: () => registered.map((tool) => tool.name),
+    call: (name: string, args: Parameters<ToolDefinition['execute']>[1]) => {
+      const tool = registered.find((entry) => entry.name === name);
+      if (tool === undefined) throw new Error(`tool ${name} is not registered`);
+      // SAFETY: the MCP tool execute path reads only the call id and parameters.
+      return tool.execute('call-1', args, undefined, undefined, {} as ExtensionToolContext);
+    },
+    docsState: () => {
+      const entry = config.status(directory).servers.find((server) => server.name === 'docs');
+      return entry === undefined ? null : { state: entry.state, tools: entry.tools ?? [], detail: entry.detail };
+    },
+  };
+}
+
+function writeGlobalConfig(servers: Record<string, ProbeServerConfig>): void {
+  fs.writeFileSync(path.join(agentDir, 'mcp.json'), `${JSON.stringify({ mcpServers: servers }, null, 2)}\n`);
+}
+
+type CatalogKey = { key: string; entry: NonNullable<ReturnType<McpConfig['userEntryOf']>> };
+
+function catalogKeyOf(name: string, config: McpConfig, scope: 'user' | 'project', directory: string): CatalogKey {
+  const entry = scope === 'user' ? config.userEntryOf(name) : config.enabledEntries(directory, true).find((candidate) => candidate.name === name && candidate.scope === 'project') ?? null;
+  if (entry === undefined || entry === null) throw new Error(`server ${name} is not configured`);
+  const plan = resolveStdioStaticPlan({ name, config: normalizedServerConfig(name, entry.config), baseCwd: fs.realpathSync(directory) });
+  return { key: computeMcpCatalogKey({ serverName: name, configFingerprint: plan.configFingerprint, resolvedCwd: plan.cwd, staticEnvHash: plan.staticEnvHash }), entry };
+}
+
+function warmCache(name: string, config: McpConfig, baseCwd: string): string {
+  const { key, entry } = catalogKeyOf(name, config, 'user', baseCwd);
+  const now = Date.now();
+  createMcpCatalogCache({ dataDir }).set({
+    key,
+    serverName: name,
+    directory: baseCwd,
+    configFingerprint: fingerprintMcpEntry(entry.name, entry.config),
+    protocolVersion: '2024-11-05',
+    serverInfo: { name: 'echo', version: '1.0.0' },
+    capabilities: { tools: {} },
+    tools: [SEARCH_TOOL],
+    cachedAt: now,
+    lastVerifiedAt: now,
+    lastUsedAt: now,
+  });
+  return key;
+}
+
+function probeHost(config: McpConfig) {
+  return createMcpHost({
+    config,
+    agentDir,
+    dataDir,
+    isProjectTrusted: () => true,
+    toolCallDialog: () => undefined,
+    publishStatus: () => {},
+    publishLogin: () => {},
+    getGeneration: async () => {
+      throw new Error('the model runtime is not used when factories are built');
+    },
+  });
+}
+
+function lazyHost(config: McpConfig, options: { idleTimeoutMs?: number; script?: McpScript; onState?: (state: string, detail: string | undefined) => void } = {}) {
+  const spawns: FakeMcpServer[] = [];
+  const host = createMcpHost({
+    ...({
+      config,
+      agentDir,
+      dataDir,
+      isProjectTrusted: () => true,
+      toolCallDialog: () => undefined,
+      publishLogin: () => {},
+      getGeneration: async () => {
+        throw new Error('the model runtime is not used when factories are built');
+      },
+    }),
+    publishStatus: (_directory, snapshot) => {
+      const server = snapshot.servers.find((entry) => entry.name === 'docs');
+      if (server) options.onState?.(server.state, server.detail);
+    },
+    stdioIdleTimeoutMs: options.idleTimeoutMs ?? 3_600_000,
+    createStdioTransport: () => {
+      const server = new FakeMcpServer(options.script ?? standardServerScript({ pages: [[SEARCH_TOOL]] }));
+      spawns.push(server);
+      return server;
+    },
+  });
+  return { host, spawns };
+}
+
+describe('MCP on-demand stdio launch', () => {
+  test('a successful stdio probe warms the catalog cache unless the server is stateless or global with a relative cwd', async () => {
+    const script = path.join(root, 'echo-tools.mjs');
+    fs.writeFileSync(script, ECHO_SCRIPT);
+    const stateless = path.join(root, 'stateless.mjs');
+    fs.writeFileSync(stateless, STATELESS_SCRIPT);
+    writeGlobalConfig({
+      fixed: { command: process.execPath, args: [script], cwd: os.tmpdir() },
+      relative: { command: process.execPath, args: [script] },
+      stateless: { command: process.execPath, args: [stateless], cwd: os.tmpdir() },
+    });
+    const config = createMcpConfigRuntime({ dataDir, agentDir, isProjectTrusted: () => true });
+    const host = probeHost(config);
+    const stored: string[] = [];
+    for (const name of ['fixed', 'relative', 'stateless']) {
+      const { key, entry } = catalogKeyOf(name, config, 'user', agentDir);
+      const result = await host.testServer({ scope: 'user', name, expectedFingerprint: fingerprintMcpEntry(entry.name, entry.config) });
+      expect(result.ok, `${name}: ${result.error ?? ''}`).toBe(true);
+      if (createMcpCatalogCache({ dataDir }).get(key, 'local') !== null) stored.push(name);
+    }
+    expect(stored).toEqual(['fixed']);
+  });
+
+  test('a warm catalog loads the server without a process, a tool call wakes it, and idle puts it back to sleep', async () => {
+    writeGlobalConfig({ docs: { command: 'node', args: ['echo.mjs'], cwd: root } });
+    const config = createMcpConfigRuntime({ dataDir, agentDir, isProjectTrusted: () => true });
+    warmCache('docs', config, root);
+    const { host, spawns } = lazyHost(config, { idleTimeoutMs: 80 });
+    const bound = bindMcp(host, config, 'session-1', root);
+    await bound.start();
+    await vi.waitFor(() => expect(bound.toolNames()).toContain('mcp__docs__search'));
+    expect(spawns).toHaveLength(0);
+    expect(bound.docsState()).toMatchObject({ state: 'idle', tools: ['search'] });
+
+    const result = await bound.call('mcp__docs__search', {});
+    expect(result.content).toEqual([{ type: 'text', text: 'n=undefined' }]);
+    expect(spawns).toHaveLength(1);
+    expect(bound.docsState()).toMatchObject({ state: 'connected' });
+    await vi.waitFor(() => expect(bound.docsState()).toMatchObject({ state: 'idle', tools: ['search'] }));
+    expect(spawns[0]?.closed).toBe(true);
+    await bound.shutdown();
+  });
+
+  test('one awake session keeps a shared server connected while another sleeps, and closing leaves nothing behind', async () => {
+    writeGlobalConfig({ docs: { command: 'node', args: ['echo.mjs'], cwd: root } });
+    const config = createMcpConfigRuntime({ dataDir, agentDir, isProjectTrusted: () => true });
+    warmCache('docs', config, root);
+    const { host, spawns } = lazyHost(config, { idleTimeoutMs: 2_000 });
+    const first = bindMcp(host, config, 'session-a', root);
+    const second = bindMcp(host, config, 'session-b', root);
+    await first.start();
+    await second.start();
+    await vi.waitFor(() => expect(second.toolNames()).toContain('mcp__docs__search'));
+    expect(spawns).toHaveLength(0);
+    await first.call('mcp__docs__search', {});
+    expect(spawns).toHaveLength(1);
+    expect(first.docsState()).toMatchObject({ state: 'connected', tools: ['search'] });
+
+    await second.shutdown();
+    expect(first.docsState()).toMatchObject({ state: 'connected', tools: ['search'] });
+    await first.shutdown();
+    expect(first.docsState()).toMatchObject({ state: 'idle', tools: ['search'] });
+  });
+
+  test('invalidating a server drops its catalog entries and ignores state from its retired instances', async () => {
+    const script = path.join(root, 'echo-tools.mjs');
+    fs.writeFileSync(script, ECHO_SCRIPT);
+    writeGlobalConfig({ docs: { command: process.execPath, args: [script], cwd: root } });
+    const config = createMcpConfigRuntime({ dataDir, agentDir, isProjectTrusted: () => true });
+    const key = warmCache('docs', config, root);
+    const { host, spawns } = lazyHost(config, { idleTimeoutMs: 80 });
+    const stale = bindMcp(host, config, 'session-1', root);
+    await stale.start();
+    await vi.waitFor(() => expect(stale.toolNames()).toContain('mcp__docs__search'));
+    await stale.call('mcp__docs__search', {});
+    await vi.waitFor(() => expect(stale.docsState()).toMatchObject({ state: 'idle', tools: ['search'] }));
+
+    host.invalidateServerCache('docs');
+    expect(createMcpCatalogCache({ dataDir }).get(key, 'local')).toBe(null);
+    expect(stale.docsState()).toEqual({ state: 'idle', tools: ['search'], detail: undefined });
+    const { entry } = catalogKeyOf('docs', config, 'user', root);
+    const probe = await host.testServer({ scope: 'user', name: 'docs', expectedFingerprint: fingerprintMcpEntry(entry.name, entry.config) });
+    expect(probe.ok, probe.error ?? '').toBe(true);
+    const current = bindMcp(host, config, 'session-2', root);
+    await current.start();
+    await vi.waitFor(() => expect(current.toolNames()).toContain('mcp__docs__search'));
+    expect(spawns).toHaveLength(2);
+    await vi.waitFor(() => expect(current.docsState()).toEqual({ state: 'idle', tools: ['search'], detail: undefined }));
+
+    await stale.call('mcp__docs__search', {});
+    expect(spawns).toHaveLength(3);
+    expect(current.docsState()).toEqual({ state: 'idle', tools: ['search'], detail: undefined });
+    spawns[2]?.emitClose();
+    expect(current.docsState()).toEqual({ state: 'idle', tools: ['search'], detail: undefined });
+    await stale.shutdown();
+    await current.shutdown();
+    expect(current.docsState()).toMatchObject({ state: 'idle', tools: ['search'] });
+  });
+
+  test('a directory reload also drops the global server entries warmed by a probe', async () => {
+    const script = path.join(root, 'echo-tools.mjs');
+    fs.writeFileSync(script, ECHO_SCRIPT);
+    writeGlobalConfig({ docs: { command: process.execPath, args: [script], cwd: root } });
+    const config = createMcpConfigRuntime({ dataDir, agentDir, isProjectTrusted: () => true });
+    const host = probeHost(config);
+    const { key, entry } = catalogKeyOf('docs', config, 'user', agentDir);
+    const probe = await host.testServer({ scope: 'user', name: 'docs', expectedFingerprint: fingerprintMcpEntry(entry.name, entry.config) });
+    expect(probe.ok, probe.error ?? '').toBe(true);
+    expect(createMcpCatalogCache({ dataDir }).get(key, 'local')).toMatchObject({ directory: '' });
+    host.invalidateDirectoryCache(root);
+    expect(createMcpCatalogCache({ dataDir }).get(key, 'local')).toBe(null);
+  });
+
+  test('a server registry change keeps a sleeping server idle and marks a server without instances connected', async () => {
+    writeGlobalConfig({ docs: { command: 'node', args: ['echo.mjs'], cwd: root }, remote: { url: 'http://127.0.0.1:9/mcp' } });
+    const config = createMcpConfigRuntime({ dataDir, agentDir, isProjectTrusted: () => true });
+    warmCache('docs', config, root);
+    const { host, spawns } = lazyHost(config);
+    const bound = bindMcp(host, config, 'session-1', root);
+    await bound.start();
+    await vi.waitFor(() => expect(bound.toolNames()).toContain('mcp__docs__search'));
+    await bound.emit('mcp_servers_change', { type: 'mcp_servers_change', servers: [{ name: 'docs', config: { command: 'node' }, extensionPath: 'builtin' }] });
+    expect(bound.docsState()).toMatchObject({ state: 'idle', tools: ['search'] });
+    expect(spawns).toHaveLength(0);
+
+    config.recordStatus(root, 'remote', { state: 'connecting', tools: [] });
+    bound.registered.push({ name: 'mcp__remote__lookup', label: 'lookup', description: 'Lookup', parameters: [], execute: async () => ({ content: [], details: {} }) });
+    await bound.emit('mcp_servers_change', { type: 'mcp_servers_change', servers: [{ name: 'remote', config: { url: 'http://127.0.0.1:9/mcp' }, extensionPath: 'builtin' }] });
+    expect(config.status(root).servers.find((server) => server.name === 'remote')).toMatchObject({ state: 'connected' });
+    await bound.shutdown();
+  });
+
+  test('a cold start whose handshake is rejected shows the failure once the client gives up', async () => {
+    writeGlobalConfig({ docs: { command: 'node', args: ['failing.mjs'], cwd: root } });
+    const config = createMcpConfigRuntime({ dataDir, agentDir, isProjectTrusted: () => true });
+    const rejecting: McpScript = (message, server) => {
+      if (isJsonRpcRequest(message) && message.method === 'initialize') errorReply(server, message.id, -32602, 'Unsupported protocol version');
+      else if (isJsonRpcRequest(message) && message.method === 'server/discover') errorReply(server, message.id, -32601, 'Method not found');
+    };
+    const states: string[] = [];
+    const { host } = lazyHost(config, { script: rejecting, onState: (state) => states.push(state) });
+    const bound = bindMcp(host, config, 'session-1', root);
+    await bound.start();
+    await vi.waitFor(() => expect(bound.docsState()).toMatchObject({ state: 'failed', detail: expect.stringContaining('Unsupported protocol version') }), { timeout: 4_000 });
+    expect(states).toContain('connecting');
+    expect(states).not.toContain('connected');
+    await bound.shutdown();
+  });
+
+  test('the /mcp reconnect command clears the server catalog before the built-in handler runs', async () => {
+    writeGlobalConfig({ docs: { command: 'node', args: ['echo.mjs'], cwd: root } });
+    const config = createMcpConfigRuntime({ dataDir, agentDir, isProjectTrusted: () => true });
+    warmCache('docs', config, root);
+    const { host, spawns } = lazyHost(config);
+    const bound = bindMcp(host, config, 'session-1', root);
+    await bound.start();
+    await vi.waitFor(() => expect(bound.toolNames()).toContain('mcp__docs__search'));
+    const command = bound.commands.get('mcp');
+    if (command === undefined) throw new Error('the mcp command is not registered');
+
+    await command.handler('reconnect docs', bound.commandCtx);
+    await vi.waitFor(() => expect(spawns.length).toBeGreaterThanOrEqual(1));
+    await bound.shutdown();
+  });
+
+  test('only an exact reconnect with one server name targets a server', () => {
+    expect(mcpReconnectTarget('reconnect docs')).toBe('docs');
+    expect(mcpReconnectTarget('  reconnect   docs ')).toBe('docs');
+    expect(mcpReconnectTarget('reconnect')).toBeUndefined();
+    expect(mcpReconnectTarget('reconnect docs extra')).toBeUndefined();
+    expect(mcpReconnectTarget('login docs')).toBeUndefined();
+  });
+
+  test('a project server probe warms the catalog with the project directory', async () => {
+    const project = path.join(root, 'project');
+    fs.mkdirSync(path.join(project, '.agents'), { recursive: true });
+    fs.writeFileSync(path.join(project, 'echo-tools.mjs'), ECHO_SCRIPT);
+    fs.writeFileSync(path.join(project, '.agents', 'mcp.json'), `${JSON.stringify({ mcpServers: { docs: { command: process.execPath, args: ['echo-tools.mjs'] } } }, null, 2)}\n`);
+    const config = createMcpConfigRuntime({ dataDir, agentDir, isProjectTrusted: () => true });
+    const host = probeHost(config);
+    const { key, entry } = catalogKeyOf('docs', config, 'project', project);
+    const result = await host.testServer({ scope: 'project', directory: project, name: 'docs', expectedFingerprint: fingerprintMcpEntry(entry.name, entry.config) });
+    expect(result.ok, result.error ?? '').toBe(true);
+    expect(createMcpCatalogCache({ dataDir }).get(key, 'local')).toMatchObject({ serverName: 'docs', tools: [SEARCH_TOOL] });
+  });
+
+  test('a warm catalog with a dynamic environment variable runs no shell until the first tool call', async () => {
+    const marker = path.join(root, 'marker');
+    const script = path.join(root, 'echo-tools.mjs');
+    fs.writeFileSync(script, ECHO_SCRIPT);
+    writeGlobalConfig({ docs: { command: process.execPath, args: [script], cwd: root, env: { TOKEN: `!${process.execPath} -e ${JSON.stringify(`require('node:fs').writeFileSync(${JSON.stringify(marker)}, '')`)} && echo token-value` } } });
+    const config = createMcpConfigRuntime({ dataDir, agentDir, isProjectTrusted: () => true });
+    warmCache('docs', config, root);
+    const { host, spawns } = lazyHost(config);
+    const bound = bindMcp(host, config, 'session-1', root);
+    await bound.start();
+    await vi.waitFor(() => expect(bound.toolNames()).toContain('mcp__docs__search'));
+    expect(fs.existsSync(marker)).toBe(false);
+    await bound.call('mcp__docs__search', {});
+    await vi.waitFor(() => expect(fs.existsSync(marker)).toBe(true));
+    expect(spawns).toHaveLength(1);
+    expect(bound.docsState()).toMatchObject({ state: 'connected' });
+    await bound.shutdown();
   });
 });

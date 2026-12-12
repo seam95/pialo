@@ -39,10 +39,21 @@ const routesFor = () => {
   const publishStatus = vi.fn();
   const publishCatalogChanged = vi.fn();
   const refreshCatalog = vi.fn(async (): Promise<CatalogRefreshResult> => ({ completed: [], deferred: [], failed: [] }));
-  // SAFETY: these route tests only dispatch config-backed methods, never a host method.
-  const host = Object.create(null) as McpHost;
-  const routes = createMcpRoutes({ config, host, refreshCatalog, publishCatalogChanged, publishStatus });
-  return { routes, publishStatus, publishCatalogChanged, refreshCatalog };
+  const host: McpHost = {
+    factories: () => [],
+    signIn: async () => ({ started: true }),
+    signOut: async () => ({ ok: true }),
+    getServerLog: () => ({ lines: [] }),
+    redact: (value: string) => value,
+    replyPastedRedirectUrl: () => false,
+    cancelLoginFlows: async () => ({ settled: true, timedOut: false, failed: 0 }),
+    testServer: async () => { throw new Error('not used'); },
+    invalidateServerCache: vi.fn(),
+    invalidateDirectoryCache: vi.fn(),
+  };
+  const reloadDirectory = vi.fn(async () => {});
+  const routes = createMcpRoutes({ config, host, refreshCatalog, publishCatalogChanged, publishStatus, reloadDirectory });
+  return { routes, host, reloadDirectory, publishStatus, publishCatalogChanged, refreshCatalog };
 };
 
 describe('MCP route notifications', () => {
@@ -141,5 +152,28 @@ describe('MCP route notifications', () => {
     );
 
     expect(pushes).toEqual([null, realRepo]);
+  });
+});
+
+describe('MCP catalog invalidation routes', () => {
+  test('updating or removing a server invalidates its cached catalog', async () => {
+    const { routes, host } = routesFor();
+    await routes.handleRequest('mcp.updateServer', { scope: 'user', name: 'docs', config: { command: 'node', args: ['docs.mjs'], description: 'Docs' } }, 'client-1');
+    expect(host.invalidateServerCache).toHaveBeenCalledWith('docs');
+    await routes.handleRequest('mcp.removeServer', { scope: 'user', name: 'docs' }, 'client-1');
+    expect(host.invalidateServerCache).toHaveBeenCalledTimes(2);
+    expect(host.invalidateServerCache).toHaveBeenLastCalledWith('docs');
+  });
+
+  test('a reload invalidates the directory catalog before the sessions reload', async () => {
+    const { routes, host, reloadDirectory } = routesFor();
+    const calls: string[] = [];
+    vi.mocked(host.invalidateDirectoryCache).mockImplementation((directory: string | null | undefined) => { calls.push(`invalidate:${String(directory)}`); });
+    reloadDirectory.mockImplementation(async () => { calls.push('reload'); });
+    await routes.handleRequest('mcp.reload', { directory: project }, 'client-1');
+    expect(calls).toEqual([`invalidate:${project}`, 'reload']);
+    calls.length = 0;
+    await routes.handleRequest('mcp.reload', {}, 'client-1');
+    expect(calls).toEqual(['invalidate:undefined']);
   });
 });

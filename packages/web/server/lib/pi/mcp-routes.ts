@@ -143,12 +143,14 @@ export function createMcpRoutes(dependencies: McpRoutesDependencies): McpRoutes 
           const input = parse(schemas.updateServer, params);
           const expected = input.expectedFingerprint;
           const result = dependencies.config.updateServer(input.scope, input.directory, input.name, input.config, expected);
+          dependencies.host.invalidateServerCache(input.name);
           await publishAndRefresh(input.scope, result.status.directory, result.status);
           return wire(result);
         }
         case 'mcp.removeServer': {
           const input = parse(schemas.removeServer, params);
           const result = dependencies.config.removeServer(input.scope, input.directory, input.name, input.expectedFingerprint);
+          dependencies.host.invalidateServerCache(input.name);
           await publishAndRefresh(input.scope, result.status.directory, result.status);
           return wire(result);
         }
@@ -167,6 +169,7 @@ export function createMcpRoutes(dependencies: McpRoutesDependencies): McpRoutes 
         }
         case 'mcp.reload': {
           const input = parse(schemas.reload, params);
+          dependencies.host.invalidateDirectoryCache(input.directory);
           if (input.directory !== undefined) await dependencies.reloadDirectory?.(input.directory);
           return wire(dependencies.config.reload(input.directory));
         }

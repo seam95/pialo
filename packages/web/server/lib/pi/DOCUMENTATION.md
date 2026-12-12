@@ -49,9 +49,14 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 | `extensions/` | 内联 Pi 扩展：`pialo_schedule`、隐藏子智能体的 `subagents.ts`、可见子会话的 `subsessions.ts`，以及按设置开关撤下与恢复工具的 `tool-setting-gate.ts`。契约与不变式见 `extensions/DOCUMENTATION.md`。 |
 | `extensions-host.ts` | Builds each session's `DefaultResourceLoader`: inline ask-user-question, MCP, tool search, skill catalog/carryover, subagents, subsessions and background commands; records loaded extensions. |
 | `mcp-config.ts` | `mcp-grants.json` (`0600`, symlink-refusing), canonical entry fingerprints, target fingerprints, global/project switches and tool grants keyed by primary worktree storage directory. |
-| `mcp-host.ts` | Built-in MCP and tool-search factories, write-tool four-state approval, read-only passthrough, 64 KiB result trimming, OAuth lock and redacted log tail. `mcp` is always registered as a replaceable builtin; only `tool-search` follows its resource switch. |
+| `mcp-host.ts` | Built-in MCP and tool-search factories, write-tool four-state approval, read-only passthrough, 64 KiB result trimming, OAuth lock and redacted log tail. `mcp` is always registered as a replaceable builtin; only `tool-search` follows its resource switch. stdio 服务经 `LazyStdioTransport` 按需启动，HTTP 服务走 `StreamableHttpTransport`；`testServer` 探测成功后预热目录缓存，`/mcp reconnect` 与配置变更让缓存失效。 |
 | `codemode-extension.ts` | Pi 的 codemode 扩展作为可替换内建插件，单独成模块以便由 `server-wiring.ts` 排到所有会改工具集的扩展之后。 |
-| `mcp-routes.ts` | MCP status/config CRUD/revoke/reload/sign-in/sign-out/log RPCs and worktree-aware status fan-out. |
+| `mcp-routes.ts` | MCP status/config CRUD/revoke/reload/sign-in/sign-out/log RPCs and worktree-aware status fan-out. 更新或删除服务后失效该服务的目录缓存，重载先失效目录缓存再重载会话。 |
+| `mcp-launch-config.ts` | stdio 服务的启动展开：`!command`、`${VAR}`、`$VAR`、`$$`、`$!` 与 `~` 的解析规则和上游一致；`resolveStdioStaticPlan` 只解析静态部分并算出配置指纹与缓存键，动态命令推迟到真正启动时才执行。 |
+| `mcp-catalog-cache.ts` | 持久化的 MCP 工具目录缓存 `mcp-catalog-cache.json`（`0600`，拒符号链接）：本地命令 1 小时、包命令 7 天两层 TTL，256 条 LRU，按服务名或目录失效；文件里只有协议信息与工具定义，不写环境变量与命令输出。 |
+| `mcp-lazy-stdio-transport.ts` | 继承 `StdioTransport` 的懒传输：缓存命中时用缓存的握手与工具列表应答上层而不起进程，第一次工具调用才唤醒真实子进程（single-flight），空闲 5 分钟后关闭子进程并回到休眠，上层客户端保持已连接。排队中被取消的请求不会再发给服务；唤醒握手被拒或超时会删掉缓存条目，下次走冷启动。 |
+| `mcp-instance-registry.ts` | 按目录和服务名收集懒传输实例，派生服务状态：有实例已唤醒是 `connected`，有实例在唤醒是 `connecting`，有休眠实例是 `idle` 并保留工具列表，没有实例且最近一次启动失败是 `failed`。配置变更时代次加一，旧代次实例的回调一律忽略。 |
+| `mcp-fake-stdio-server.ts` | 测试夹具：可脚本化的假 stdio 服务端，模拟握手、分页工具列表、慢调用、崩溃与无状态协议。 |
 | `project-directory.ts` | Directory normalization (`normalizeDirectory`) and verified linked-worktree-to-primary-root resolution (`resolveProjectStorageDirectory`) shared by `project-trust.ts` and `mcp-config.ts`. |
 | `project-trust.ts` | `pi-trust.json` (`0600`, symlink-refusing): `.pi/` resource trust, alias-skill trust/acknowledgements, pending-resource summary with its deferred snapshot, skill switches and disabled package sources. `builtin:mcp` always reads as enabled and `builtin:tool-search` reads its global state only; a global resource write clears the same id's project override. |
 | `skills-governance.ts` | Skill admission across project (`.pi/skills` and ancestor `.agents/skills` up to the Git root), builtin, user (`<agentDir>/skills` and `~/.agents/skills`) and alias scopes, 2% catalog budget, `skill_search`, distinctive-term hints and compaction carryover. |
@@ -1061,3 +1066,59 @@ Pi 在 run 开始时把 `session.agent.finishTurn` 捕获进本次循环的配�
 ### 为什么尚未落盘的会话不回收
 
 Pi 在第一条消息写入时才创建会话文件。一个刚创建还没有消息的会话没有磁盘副本，回收等于删除它。
+
+### 显式 dispose 与空闲回收的差别
+
+显式 `session.dispose` 是用户结束这个会话：状态记录、目录索引、图片缓存和工具响应邮箱一起清掉，之后这张会话只能从磁盘重新打开，图片按停服后的规则回源。空闲回收只是把内存让出来：状态记录、未读回执、项目归属和目录索引都保留，只清工具响应邮箱和图片缓存，所以下一条消息能原样接续，图片从磁盘重新注册。回收也不调用 `onSessionDisposed`，那条回调会向子会话宣布父会话已关闭。
+
+## MCP 按需懒启动
+
+每个附着过的会话都会为目录里的每个 stdio MCP 服务拉起一个子进程，会话数乘以服务数，这些进程在会话空闲时仍然常驻。现在服务的握手结果和工具列表缓存在 `mcp-catalog-cache.json` 里。会话启动时 `LazyStdioTransport` 命中缓存就直接用缓存的握手与工具列表应答 `McpClient`，不起进程，状态显示 `idle` 并带完整工具列表。第一次调用这个服务的工具时才启动它的子进程，状态变成 `connected`；连续空闲 5 分钟后子进程被关闭，传输回到休眠，上层客户端的连接状态不变。浏览和预取历史会话不再附着会话（见上一章），所以不会拉起任何 MCP 进程。
+
+握手缓存只在 `testServer` 探测成功或真实子进程完成握手与工具列表后写入。更新或删除服务的配置、`mcp.reload` 和 `/mcp reconnect <name>` 让对应缓存失效，下一次加载重新冷启并刷新工具列表。
+
+### 为什么 LazyStdioTransport 继承 StdioTransport 而不重写上游扩展
+
+上游扩展在连接失败时用 `instanceof StdioTransport` 读取子进程的 stderr 尾部放进错误信息。继承让这条路径原样保留，宿主只需要通过 `createMcpExtension({ createTransport })` 换掉传输工厂，升级上游时不用维护一份扩展副本。父类构造函数不启动任何进程，子类覆写 `start`、`send`、`close`、`pid` 与 `stderr`，唤醒时才创建真实的 `StdioTransport`。OAuth 登录的临时会话不接懒传输，它只加载目标服务并使用上游默认传输。
+
+### 为什么用实例集合加代次替代引用计数
+
+每个会话的扩展各自持有一条传输，同一目录同一服务可能同时有多个实例，有的休眠、有的在唤醒。宿主按目录和服务名收集全部实例，任一实例已唤醒时服务状态是 `connected`，没有已唤醒但有实例在唤醒时是 `connecting`，有休眠实例时是 `idle` 并保留最近一次的工具列表，没有存活实例且最近一次启动失败时是 `failed` 并带上原因。创建后还没有上报过状态的实例不参与派生，上游在失败后预先重建的空连接因此不会把 `failed` 冲成 `idle`。配置变更时代次加一，旧代次的实例从集合里移除，它们之后的状态回调一律忽略，所以旧进程的工具列表和连接状态不会写回新配置。引用计数做不到这一点：一条已经失效的连接仍然持有计数，服务看起来一直是连接状态。
+
+`mcp.json` 里的服务不经过注册表事件，它们的状态来自工具注册：上游扩展为某个服务注册或注销工具时，宿主用当时的工具列表走同一个出口。有工具的服务按“上游已连上”处理，有休眠实例的 stdio 服务仍按实例派生成 `idle`；HTTP 服务没有实例，于是注册工具后是 `connected`。`mcp_servers_change` 只在其它扩展调用 `pi.registerMcpServer` 注册或注销服务时发出，处理方式相同。
+
+### 冷启动什么时候算连接成功
+
+进程启动后传输先上报 `waking`，设置页显示 `connecting`，直到客户端的 `initialize` 得到成功应答才上报 `awake` 并显示 `connected`。握手被拒或一直没有应答时客户端关闭连接，传输在上报 `closed` 之前先上报 `failed`，原因是 `initialize` 的错误文本加子进程 stderr 的尾部，经脱敏。所以一次冷启动失败在设置页看到的是 `connecting`、然后 `failed` 和具体原因，中间不会出现 `connected`。无状态协议没有 `initialize` 应答，`server/discover` 成功就算连上，并且永远不空闲休眠，因为它的每次请求都要带完整上下文，休眠后再唤醒的握手会被服务拒绝。
+
+### 取消的请求
+
+上游 `McpClient` 在用户中止或请求超时时会中止传给传输的 signal，并发 `notifications/cancelled`。休眠和唤醒期间排队的请求带着这个 signal，唤醒完成后已中止的请求直接丢弃，不再发给服务；已发出的请求被取消时传输转发取消通知并立即释放它在空闲计数里的名额，服务不回应也不会阻止休眠。没有这一条，用户点了停止之后，慢启动的服务醒来仍会执行那次写操作。
+
+### 唤醒失败后的缓存
+
+唤醒时的握手被拒、超时或进程崩溃，说明缓存里的握手结果已经不可信，传输删掉这个条目并回到关闭状态，客户端下次请求走冷启动，由上游自己的回退和重试处理。本机启动环境失败（例如 `!command` 取不到 token）不删条目：服务本身没变，删了只会让每次调用都多一次冷启动。唤醒只有一个超时，覆盖进程启动加握手，时长是服务 `timeout`（默认 60 秒）与 60 秒里较小的那个。唤醒期间子进程崩溃只由唤醒这条路径上报一次失败，带上 stderr 尾部。
+
+### 并发列工具时只认一条分页链
+
+客户端可能同时发两次 `tools/list`（上游在收到 `tools/list_changed` 时会这样）。传输只把第一条从头发起、且当时没有其它列工具请求在途的分页链合并进缓存，之后的页要接上一页的 `nextCursor`，同一条游标只收一次；`nextCursor` 为 `null` 或空串表示最后一页，与上游一致。连接关闭时这条链的状态一起清掉。否则两条链的页会交错进缓存，直到 TTL 才被真实握手覆盖。
+
+### 为什么单服务空闲休眠而不跨会话共享有状态 stdio 进程
+
+stdio 服务把状态保存在自己的进程里，两个会话共用一个进程就会互相看到对方的工具调用副作用，取消和进度通知也无法按会话区分。懒传输只在单个会话内复用：会话 A 唤醒的服务对会话 B 仍然只是缓存里的工具列表，B 第一次调用时启动自己的进程。
+
+### 为什么无状态协议不进缓存
+
+MCP 2026-07-28 的服务不保留会话，每个请求都带完整上下文，握手结果对后续请求没有意义。冷启遇到无状态协议时不写缓存；缓存里出现无状态条目时传输忽略它，直接走冷路径；唤醒握手拿到无状态应答也按失败处理。
+
+### 为什么缓存键包含动态命令的文本但不执行它
+
+缓存键由服务名、规范化配置的指纹、解析后的工作目录和静态环境变量的哈希组成。`!command` 的输出在算键时绝不执行，否则每次会话启动都会同步跑一遍 shell，短期 token 也会让缓存键不停变化。命令的文本在配置指纹里，换了一条取 token 的命令就重新冷启校验一次。`!command` 的执行方式与上游一致：Windows 上先用用户配置的 shell（stdin、argv 或环境变量三种传递方式），找不到才回退默认 shell；其它平台直接用默认 shell。
+
+### 为什么全局服务的相对 cwd 不写缓存
+
+全局服务没有项目目录，配置里的相对 `cwd` 只能相对代理目录解析。会话加载时同一个服务相对会话目录解析，缓存键对不上，留下的条目只是占位。只有配置了绝对 `cwd` 的全局服务才写缓存，条目的目录记为空串。缓存键里的工作目录和实例目录都经过目录规范化，所以符号链接形式的会话路径和真实路径命中同一条目。在项目页重载会话时，全局服务的缓存一起失效，因为该项目目录下的会话也在用它们。
+
+### 缓存文件的几条约束
+
+文件用 `0600` 权限原子写入，目标是符号链接或非普通文件时拒绝读写。写入条目只保留已知字段，调用方把带环境变量的对象展开进条目也进不了文件；内存条目、落盘条目和读回条目经过同一组类型谓词校验。过期删除、写入、单条删除和失效立即落盘，只有访问时间戳的更新按 5 分钟节流。写盘失败只记一条警告，内存缓存照常可用。

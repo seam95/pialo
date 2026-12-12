@@ -344,6 +344,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
     toolCallDialog: (sessionId) => sessionManager?.sessionEntry(sessionId)?.webUi.toolCallDialog,
     config: mcpConfig,
     agentDir: getAgentDir(),
+    dataDir: options.dataDir,
     isProjectTrusted: (directory) => trust.isPiResourceTrusted(directory),
     isResourceEnabled: (id, directory) => trust.isResourceEnabled(id, directory),
     publishStatus: publishMcpStatusFor,
