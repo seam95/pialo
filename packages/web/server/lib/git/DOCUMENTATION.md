@@ -230,6 +230,7 @@ An identity is one repository's complete answer: signature (`user.name`, `user.e
 - `revertFile(directory, filePath, options)`: Revert a file. Default scope `all` discards staged and working-tree changes; scope `working` discards only unstaged/working-tree changes.
 - `stageFile(directory, filePath)`: Add one file path to the index.
 - `unstageFile(directory, filePath)`: Remove one file path from the index while preserving working-tree content.
+- 撤销、暂存、取消暂存与提交均以 `:(literal)<path>` 向 Git 声明精确路径，避免文件名中的 `[`、`*`、`?`、`\` 或前导 `:` 被当成通配符；`toGitPath` 仅在 Windows 上把 `\` 规范为 `/`；`buildGitEnv` 移除继承的 `GIT_LITERAL_PATHSPECS`，防止 `:(literal)` 前缀失效同时不污染用户 pre-commit 钩子。带 `stageFiles` 的部分提交通过 `index-snapshot.ts` 备份并经 `update-index -z --index-info` stdin 恢复其余已暂存条目的原始模式与 blob，超过 64 条路径时改用整树列表再由服务端过滤，并在路径含 NUL、U+FFFD 或未命中索引与 HEAD 时立即中止提交。
 - `applyHunk(directory, filePath, options)`: Apply a single-hunk patch via `git apply`. `options.action` is `stage` (`git apply --cached`), `unstage` (`git apply --cached --reverse`), or `discard` (`git apply --reverse` in the working tree). Inside the index mutation queue, the server verifies that the complete patch exactly matches one current three-context-line hunk for that file and scope, then runs `--check` before applying. Applicability alone cannot prove an unstaged change: old staged or committed hunks can reverse cleanly too. Stale, historical and multi-file patches fail with a refresh error. Temporary patch files are removed on success and failure; hunk content retains CRLF bytes.
 
 #### Why non-repository diffs fail explicitly
@@ -243,8 +244,8 @@ A stale status row can outlive its repository. Returning empty contents would re
 - Ordinary worktree validation and creation from a remote branch that has no local remote-tracking ref fetch that single branch first (`git fetch <remote> +refs/heads/<branch>:refs/remotes/<remote>/<branch>`), because the branch list offers never-fetched remote branches. A failed fetch reports `Remote branch not found`. Upstream setup is local-only.
 - `getUnpushedBranchCounts(directory, branchNames)`: Count commits ahead of each locally known upstream for up to five supplied local branches. This reads local refs only and omits branches without an upstream.
 - `createBranch(directory, branchName, options)`: Create and checkout a new branch.
-- `checkoutBranch(directory, branchName)`: Checkout an existing branch. A remote-tracking name (`origin/main`, or the `remotes/`-prefixed form) resolves to the local branch of that name, created with `--track` when it does not exist yet, because the branch selector offers remote branches as places to work rather than commits to inspect — a literal checkout of the remote ref would detach HEAD. A local branch whose own name looks like a remote ref wins over that resolution, and anything unresolvable is checked out as requested. The returned `branch` is the branch that was actually checked out, which callers should report instead of the requested name.
-- `deleteBranch(directory, branch, options)`: Delete a branch (supports force flag). Scheduled cleanup uses `ifExists: true` so recovery after a completed branch deletion succeeds; only a confirmed missing ref is ignored, while operational Git failures still throw.
+- `checkoutBranch(directory, branchName)`: Checkout an existing branch. A remote-tracking name (`origin/main`, or the `remotes/`-prefixed form) resolves to the local branch of that name, created with `--track` when it does not exist yet, because the branch selector offers remote branches as places to work rather than commits to inspect — a literal checkout of the remote ref would detach HEAD. A local branch whose own name looks like a remote ref wins over that resolution. 其余分支名拒绝以 `-` 开头并通过 `git checkout <name> --` 强制按引用解析，避免不存在的分支名撞上同名文件或目录时静默还原工作区修改。The returned `branch` is the branch that was actually checked out, which callers should report instead of the requested name.
+- `deleteBranch(directory, branch, options)`: Delete a branch (supports force flag). 删除前先拒绝空串、NUL、前导 `-` 并通过 `git check-ref-format refs/heads/<name>` 校验字面本地分支名，避免 `@{-1}` 等缩写或选项参数误删其他分支；非法分支名以 `statusCode: 400` 拒绝，探测超时或启动失败保持服务端错误。Scheduled cleanup uses `ifExists: true` so recovery after a completed branch deletion succeeds; only a confirmed missing ref is ignored, while operational Git failures still throw.
 - `renameBranch(directory, oldName, newName)`: Rename a branch and preserve upstream tracking.
 - `getRemotes(directory)`: Get list of configured remotes.
 
@@ -488,8 +489,20 @@ nothing can drift from git when branches are cleaned up by hand, and the ref
 keeps the snapshot from `gc` until the archive is deleted. `git stash` was the
 obvious alternative and was rejected: the stash stack is shared by every
 worktree of the repository, so another session could pop or drop the entry.
-Files git ignores (`node_modules`, `.env`) are not kept; the project's setup
-commands bring them back on restore.
+Files git ignores (`node_modules`, `.env`) and nobody staged are not kept; the
+project's setup commands bring them back on restore.
+
+#### 暂存区第二父提交与子模块归档设计
+
+- **暂存区第二父提交（`worktree-snapshot.ts`）**：当工作树索引与 `HEAD` 树不同时，归档快照会以第二父提交保存当前索引树，并把暂存但被 `.gitignore` 忽略的文件与暂存删除但仍在磁盘的文件纳入快照；冲突中的工作树（索引含 unmerged 条目）直接拒绝归档。还原时对含第二父提交的快照优先执行 `git -c apply.whitespace=nowarn stash apply --index`；若无法直接应用，仅在磁盘文件已完整承载全部暂存内容时退回 `cherry-pick -m 1 --no-commit` 并重新暂存被 Git 忽略或磁盘无法表达的索引条目（如 `ignore = all` 的子模块指针或 `core.fileMode=false` 下的可执行位）；否则返回 `WORKTREE_ARCHIVE_NOT_APPLIED` 并保留归档。
+- **子模块独立裸仓库归档（`worktree-archive-submodules.ts`）**：子模块未推送提交、分支、标签、stash、暂存与工作区更改以及嵌套子模块会复制到 `<git common dir>/pialo-archives/<id>` 的独立裸仓库（避开 `.git/pialo` 项目 ID 文件），元数据写入归档提交消息的 `submodules` 字段（不污染主仓库对象库或 `git log --all`）。若子模块存在其他未推送自定义引用导致无法完整保存，归档以 `WORKTREE_ARCHIVE_SUBMODULE`（HTTP 409）失败且不删除任何内容；还原或删除归档后连同清理该目录。
+- **还原前错误码语义**：`restoreWorktreeArchive` 在删除归档引用前的任何失败统一携带 `WORKTREE_ARCHIVE_NOT_FOUND` 或 `WORKTREE_ARCHIVE_NOT_APPLIED`，便于客户端区分“未应用可安全清理新检出”与“响应丢失需保留新检出”。
+- **建分支归属与回滚隔离**：`createWorktree` 通过 `branchCreated` 明确告知调用方本次是否新建了本地分支；`removeWorktree` 支持 `createdBranch` 指定待删分支，避免初始化脚本切走分支后回滚误删用户已有分支。
+- **非英文 Git 与启动告警隔离（`startup-warnings.ts`）**：`probeRepository` 在 `failOnGitError` 下强制设置 `LC_ALL=C` 并关闭 `GIT_TRACE*`，先剥离启动 `warning:` 行再判定 `not a git repository`；`getWorktrees` 复用该探测区分非 Git 目录与损坏仓库。
+- **合并冲突文件的 Diff 与 Hunk 保护（`conflict-diff.ts`）**：`readDiff` 对返回组合 `diff --cc` 或 `* Unmerged path` 的冲突路径改为相对 `HEAD` 读取工作区统一补丁（保留冲突标记）；`applyHunk` 对未合并路径直接拒绝，避免误写回冲突前版本。
+- **新建工作树源分支拉取限时**：`fetchRemoteBranchRef` 增加 30 秒超时，避免交互式 SSH agent 或凭据弹窗无限期阻塞创建流程，超时后走既有回退逻辑。
+- **远端已删上游分支的提交计数**：当分支 `tracking` 存在且 `ahead === 0 && behind === 0` 时，完整 `getStatus` 通过 `@{upstream}^{commit}` 识别远端已删分支（保持 `tracking` 原值），按无上游逻辑统计未推送提交数并填充 `aheadBase`；统计失败时直接报错，不伪报 `ahead: 0`。
+- **SSH 别名下划线与 Git LFS 过滤器加固**：所有 SCP 端点校验器允许 SSH Config 主机别名包含下划线；LFS 发现要求存在指针（或扫描未覆盖全量）时必须配置 `filter.lfs.clean`，缺失时在拉取前返回 `GIT_LFS_CLIENT_MISSING`（并保留安全 `endpoint` 供克隆修复）；非系统传输执行 `git lfs checkout` 时在命令行注入规范的 `filter.lfs.clean`（无 `lfs.extension.*` 时）。
 
 ### Worktree topology change tracking
 There is no filesystem watcher and no polling. The server notices worktree changes in two ways, and both scale with what users are doing rather than with the number of registered projects:
@@ -737,6 +750,7 @@ Web, Electron and mobile browsers share the connected server's Git runtime. Its 
 - `stashApply(directory, options)`: Apply a stash by ref without removing it.
 - `stashPop(directory, options)`: Apply a stash by ref and drop it only after a successful apply.
 - `stashDrop(directory, options)`: Drop a stash by ref.
+- `stash.ts` 中的 `stashApply`/`stashPop`/`stashDrop` 均支持完整提交哈希定位：同一仓库的所有工作树共享一份储藏列表，弹窗按哈希而非易漂移的 `stash@{N}` 发起操作；若该提交已不在列表或重复出现则直接拒绝；传入空串或畸形 `ref` 返回 400，只有完全省略 `ref` 才默认 `stash@{0}`。`listStashes` 将消息字段放在最后，避免消息内含分隔符破坏哈希解析。
 
 ## Git from any shell
 

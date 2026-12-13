@@ -18,6 +18,7 @@ through `runtimeFetch`, including relay.
   back to the queue and are sent as single GETs through the same two slots, and
   that runtime and space context skip the batch route from then on. Any other
   failure stays an error.
+- 单目录状态与批量状态行都先经过同一个状态 schema 解析。缺少 `GitStatus` 结构（例如旧版服务端对不再是仓库的目录漏掉 `current`）的响应会直接失败，不会写入状态 store 导致变更面板崩溃。
 - Each successful line resolves its directory immediately. A per-directory
   failure rejects only that directory. A truncated or malformed stream rejects
   remaining reads and preserves completed results.

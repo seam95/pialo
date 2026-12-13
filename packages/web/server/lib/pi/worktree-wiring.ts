@@ -238,15 +238,16 @@ export const createWorktreeHost = (dependencies: WorktreeHostDependencies): Work
     };
   };
 
-  const cleanupCreatedWorktree = async (primaryWorktree: string, directory: string) => {
+  const cleanupCreatedWorktree = async (primaryWorktree: string, created: Pick<WorktreeCreateResult, 'path' | 'branch' | 'branchCreated'>) => {
     const options: Parameters<typeof removeWorktree>[2] = {};
     if (dependencies.bootstrapStore !== undefined) options.bootstrapStore = dependencies.bootstrapStore;
     await removeWorktree(primaryWorktree, {
-      directory,
-      deleteLocalBranch: true,
+      directory: created.path,
+      deleteLocalBranch: created.branchCreated !== false,
+      createdBranch: created.branch,
       force: true,
     }, options).catch((error: Error) => {
-      dependencies.log?.warn(`[pi] failed to clean up worktree ${directory}`, error);
+      dependencies.log?.warn(`[pi] failed to clean up worktree ${created.path}`, error);
     });
   };
 
@@ -299,7 +300,7 @@ export const createWorktreeHost = (dependencies: WorktreeHostDependencies): Work
     await waitForActiveWorktreeBootstrap(created.path);
     const status = await getWorktreeBootstrapStatus(created.path, createOptions);
     if (status.status === 'failed' || status.phase !== 'setup-ready') {
-      await cleanupCreatedWorktree(projectPath, created.path);
+      await cleanupCreatedWorktree(projectPath, created);
       return { ok: false, message: status.error ?? 'The worktree setup did not finish' };
     }
 
@@ -317,7 +318,7 @@ export const createWorktreeHost = (dependencies: WorktreeHostDependencies): Work
           expectedBaseCommit: baseCommit,
         });
       } catch (error) {
-        await cleanupCreatedWorktree(projectPath, created.path);
+        await cleanupCreatedWorktree(projectPath, created);
         return { ok: false, message: error instanceof Error ? error.message : String(error) };
       }
     }

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { registerGitStatusBatchRoute } from './status-batch.js';
+import { registerGitStatusBatchRoute, type NonRepositoryStatus } from './status-batch.js';
 import { registerGitIntegrateRoutes, type IntegrateRoutesDependencies } from './integrate-routes.js';
 import { registerGitLogRoute } from './log-filter.js';
 import { isPlainObject, isString } from '../shared/guards.js';
@@ -180,13 +180,8 @@ export function registerGitRoutes(app: Application, {
   const unreadableRepositoryBody = <Cause>(error: Cause) => ({ error: messageOf(error), code: errorFields(error)?.code });
   const probeOptions = { failOnGitError: true };
 
-  const nonRepoStatusPayload = () => ({
-    isGitRepository: false,
-    files: [],
-    branch: null,
-    ahead: 0,
-    behind: 0,
-  });
+  const nonRepoStatus = (): NonRepositoryStatus => ({ current: '', tracking: null, ahead: 0, behind: 0, files: [], isClean: true });
+  const nonRepoStatusPayload = () => ({ isGitRepository: false, ...nonRepoStatus() });
 
   const worktreeTeardownCodeOf = <Cause>(error: Cause) => (errorFields(error)?.code === 'WORKTREE_TEARDOWN_FAILED' ? 'WORKTREE_TEARDOWN_FAILED' : undefined);
 
@@ -630,10 +625,7 @@ export function registerGitRoutes(app: Application, {
   registerGitStatusBatchRoute(app, async (directory, mode) => {
     const { getStatus, isGitRepository, observeWorktreeTopology } = await getGitLibraries();
     const isRepo = await isGitRepository(directory, probeOptions);
-    if (!isRepo) return {
-      isGitRepository: false,
-      status: { current: '', tracking: null, ahead: 0, behind: 0, files: [], isClean: true },
-    };
+    if (!isRepo) return { isGitRepository: false, status: nonRepoStatus() };
     void observeWorktreeTopology(directory);
     return { isGitRepository: true, status: await getStatus(directory, { mode }) };
   });
@@ -1085,7 +1077,7 @@ export function registerGitRoutes(app: Application, {
       res.json(await stashApply(directory, fieldsOf(req.body)));
     } catch (error) {
       console.error('Failed to apply stash:', error);
-      res.status(500).json({ error: messageOf(error) || 'Failed to apply stash' });
+      res.status(errorFields(error)?.statusCode === 400 ? 400 : 500).json({ error: messageOf(error) || 'Failed to apply stash' });
     }
   });
 
@@ -1097,7 +1089,7 @@ export function registerGitRoutes(app: Application, {
       res.json(await stashPop(directory, fieldsOf(req.body)));
     } catch (error) {
       console.error('Failed to pop stash:', error);
-      res.status(500).json({ error: messageOf(error) || 'Failed to pop stash' });
+      res.status(errorFields(error)?.statusCode === 400 ? 400 : 500).json({ error: messageOf(error) || 'Failed to pop stash' });
     }
   });
 
@@ -1109,7 +1101,7 @@ export function registerGitRoutes(app: Application, {
       res.json(await stashDrop(directory, fieldsOf(req.body)));
     } catch (error) {
       console.error('Failed to drop stash:', error);
-      res.status(500).json({ error: messageOf(error) || 'Failed to drop stash' });
+      res.status(errorFields(error)?.statusCode === 400 ? 400 : 500).json({ error: messageOf(error) || 'Failed to drop stash' });
     }
   });
 
@@ -1370,8 +1362,8 @@ export function registerGitRoutes(app: Application, {
       const result = await deleteBranch(directory, branch, { force });
       res.json(result);
     } catch (error) {
-      console.error('Failed to delete branch:', error);
-      res.status(500).json({ error: messageOf(error) || 'Failed to delete branch' });
+      if (errorFields(error)?.statusCode !== 400) console.error('Failed to delete branch:', error);
+      res.status(errorFields(error)?.statusCode === 400 ? 400 : 500).json({ error: messageOf(error) || 'Failed to delete branch' });
     }
   });
 
@@ -1705,7 +1697,7 @@ export function registerGitRoutes(app: Application, {
   const ARCHIVE_ERROR_STATUS = new Map<unknown, number>([
     ['WORKTREE_ARCHIVE_NOT_FOUND', 404],
     ['WORKTREE_ARCHIVE_IN_PROGRESS', 409],
-    ['WORKTREE_ARCHIVE_NOT_APPLIED', 409],
+    ['WORKTREE_ARCHIVE_NOT_APPLIED', 409], ['WORKTREE_ARCHIVE_SUBMODULE', 409],
   ]);
   const sendArchiveError = <Cause>(res: Response, error: Cause, fallback: string) => {
     const status = ARCHIVE_ERROR_STATUS.get(errorFields(error)?.code) ?? 500;

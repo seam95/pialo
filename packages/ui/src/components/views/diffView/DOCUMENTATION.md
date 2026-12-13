@@ -10,6 +10,8 @@
 - 容器宽度 `>= 560px`（非移动端）且用户开启文件列表（默认开启）时，工作区以左右分栏呈现：左栏为带选中态的 `ChangesPanel` 与固定底部的 `CommitSection`，右栏为选中文件的单文件 `MultiFileDiffEntry`。窄于 `560px` 或收起左栏时，工作区切换为按已暂存 / 未暂存分组的单列堆叠差异与底部可折叠 `CompactCommitBar`。
 - 单列工作区堆叠视图中，已暂存条目使用独立 `staged` 前缀 section key，避免同一文件处于部分暂存状态时在展开状态、滚动对齐和视口挂载上发生键冲突。
 - 工作区干净但仓库有效时，顶栏仍保持分支选择、同步操作与更多菜单中的仓库管理入口（历史、图谱、暂存栈、更新分支、合并 worktree 提交与作者身份）可达，不因变更文件数为 0 而隐藏。
+- 合并冲突文件（`U`/`AA`/`DD`）在已暂存与未暂存两处均展示工作区相对 `HEAD` 的内容，并且禁用 hunk 级暂存与丢弃操作。
+- 只要存在可选基线分支（`canChooseBase`），分支对比范围保持可开启状态，避免无法切换基线。
 - Hunk mutations require live working-tree or index data. Turn snapshots and
   comparison ranges never authorize stage or discard actions.
 - A live diff's refresh revision includes changes that preserve its status row's

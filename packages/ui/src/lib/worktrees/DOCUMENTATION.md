@@ -33,6 +33,7 @@ This module owns worktree topology, creation and bootstrap, archive recovery, re
 ### Removal and session moves
 
 - Removal state is client-local and clears on endpoint changes because different instances can use the same paths. A pending removal stays marked until Git answers, preventing cleanup and repeated actions from racing it.
+- 工作树删除与实例生命周期绑定：一旦运行时实例切换（包括切走再切回），删除流程立即终止，不再向新实例发送 teardown、删除请求或回滚会话；若删除已在服务端执行中，晚到的成功或失败不修改新实例的工作树列表、目录选择、草稿、会话标签与移除标记，失败 toast 上的跳过 teardown 重试按钮也仅在原实例生效。
 - Session membership includes subdirectories and live-store sessions absent from the global list. The global record wins when both contain the session. Retried removal actions include sessions created since the original attempt.
 - Activity checks read the host directly because unused directories can lose their cached statuses. Local activity is read after the host responds so activity started during the request counts. Session activity covers every child store because directory deduplication can omit the store carrying its live status; an unknown read prevents automatic cleanup and moves.
 - Tree moves group sessions by source folder and use parent links to move descendants before their root. Remaining source sessions are checked for idleness immediately before each move because setup and earlier moves can take long enough for them to start running.
@@ -46,7 +47,8 @@ This module owns worktree topology, creation and bootstrap, archive recovery, re
 
 - Repository archive refs are authoritative. Client listings reload on mount and mutation, retain previous entries while loading or on failure, and accept only the newest request for the current runtime so late reads cannot undo a mutation.
 - Sessions archive before their folder is removed because session mutations require that folder; reversing the order requires relocation and adds a moved note to each transcript. Failed session archival or worktree removal restores sessions already archived. A partial filesystem removal with a retained server archive keeps sessions archived and still reports the failure.
-- Concurrent restores of one archive join the same operation because subsessions and Archive-page actions can request it together. Failed snapshot restoration removes its newly created checkout and any newly created branch so a retry finds the branch free; pre-existing branches remain.
+- 删除确认弹窗（桌面端与移动端）在未提交更改检查完成前保持确认按钮禁用；状态读取失败按失败处理并提示风险与「仍然删除」，不按干净目录放行。桌面端弹窗把读回的状态写回组件状态时仅监听会话列表与工作树路径变化，避免写回触发重复检查。
+- 归档还原时仅在服务端明确返回未应用（`WORKTREE_ARCHIVE_NOT_APPLIED` / `WORKTREE_ARCHIVE_NOT_FOUND`）时清理新建检出；若网络响应丢失，重新查询归档列表，归档已消失则保留新检出并读取冲突状态，归档仍在或重查失败则保留检出并报错，防止误删唯一副本。
 - Archive deletion deletes its still-archived sessions first and stops on failure so the archive explaining them remains. Active sessions and sessions held by another archive are excluded.
 - Restored sessions relocate only after the server confirms their source directory missing. Archive restoration takes priority so sessions recover the changes they worked on; failed restoration reports the failure and still permits relocation to an available project root. Project metadata identifies ownership when the missing directory matches no known path. Availability is checked again after restoration because a subsession can already have restored the same worktree. Unknown availability leaves sessions in place, and a shared toast ID prevents duplicate restoration notices.
 

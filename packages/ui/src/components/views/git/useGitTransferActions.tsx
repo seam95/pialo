@@ -19,7 +19,7 @@ export function useGitTransferActions({ directory, git, status, remotes, enabled
   remotes: GitRemote[];
   enabled: boolean;
   disabled: boolean;
-  refresh: () => void;
+  refresh: (options?: { force?: boolean }) => Promise<void> | void;
 }) {
   const { t } = useI18n();
   const [action, setAction] = React.useState<'fetch' | 'pull' | 'sync' | 'publish' | null>(null);
@@ -93,7 +93,7 @@ export function useGitTransferActions({ directory, git, status, remotes, enabled
     feedback: enabled ? (
       <>
         {recovery.entry && (isGitOperationUnresolved(recovery.entry) || 'error' in recovery.entry.operation) ? (
-          <GitOperationStatus entry={recovery.entry} onRefresh={recovery.refresh} onCancel={recovery.cancel} className="mx-3 mb-2" />
+          <GitOperationStatus entry={recovery.entry} onRefresh={() => void recovery.refresh(() => refresh({ force: true }))} onCancel={recovery.cancel} className="mx-3 mb-2" />
         ) : null}
         <Dialog open={publishing !== null && publishing.directory === directory && publishing.isCurrent()}
           onOpenChange={(open) => { if (!open) setPublishing(null); }}>

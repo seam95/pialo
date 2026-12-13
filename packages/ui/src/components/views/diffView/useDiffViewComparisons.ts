@@ -5,7 +5,7 @@ import { useGitStore } from '@/stores/useGitStore';
 import { useGitBaseBranchStore } from '@/stores/useGitBaseBranchStore';
 import { useBranchComparisonBase } from '@/hooks/useBranchComparisonBase';
 import {
-    branchPathRevisions, coerceDiffScope, isBranchScopeAvailable, isBranchScopeDefinitelyUnavailable, useRangeKeyedCache,
+    branchPathRevisions, canChooseBranchBase, coerceDiffScope, isBranchScopeAvailable, isBranchScopeDefinitelyUnavailable, useRangeKeyedCache,
     useBoundedDirectoryRetry,
 } from '../branchDiffScope';
 import { statusToGitCode } from '../turnSnapshotDiff';
@@ -115,7 +115,8 @@ export function useDiffViewComparisons({
         visible && isGitRepo !== false,
         { branches, remoteNames, primaryRemote: null },
     );
-    const showBranchOption = isBranchScopeAvailable(currentBranch, qualifiedBranchBase);
+    const canChooseBase = canChooseBranchBase(activeDiffScope, currentBranch, qualifiedBranchBase, branches?.all);
+    const showBranchOption = isBranchScopeAvailable(currentBranch, qualifiedBranchBase) || canChooseBase;
     const isBranchStatusResolved = status !== null;
     const branchScopeDefinitelyUnavailable = isGitRepo === false
         || branchMetadataExhausted
@@ -123,7 +124,7 @@ export function useDiffViewComparisons({
             currentBranch,
             qualifiedBranchBase,
             isBranchStatusResolved,
-            isBranchBaseResolved
+            isBranchBaseResolved && !canChooseBase
         );
     const [comparisonRetryRevision, setComparisonRetryRevision] = React.useState(0);
 

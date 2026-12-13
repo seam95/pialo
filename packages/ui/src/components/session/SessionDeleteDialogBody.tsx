@@ -3,6 +3,7 @@ import { Icon } from "@/components/icon/Icon";
 import { cn, formatPathForDisplay } from '@/lib/utils';
 import type { Session } from '@/lib/pi/model';
 import type { WorktreeMetadata } from '@/types/worktree';
+import type { UncommittedChangesCheck } from '@/lib/worktrees/worktreeStatus';
 import { useI18n } from '@/lib/i18n';
 import { DeletionScope } from './sidebar/shell/ConfirmDialogs';
 import type { DeletionFlow } from './sidebar/sessions/sessionSubtreeActions';
@@ -10,11 +11,11 @@ import type { DeletionFlow } from './sidebar/sessions/sessionSubtreeActions';
 export const SessionDeleteDialogBody: React.FC<{
     sessions: Session[];
     worktree: WorktreeMetadata | null;
-    hasDirtyWorktrees: boolean;
+    uncommittedCheck: UncommittedChangesCheck['outcome'] | 'checking';
     homeDirectory: Parameters<typeof formatPathForDisplay>[1];
     isWorktreeDelete: boolean;
     flow: DeletionFlow | null;
-}> = ({ sessions, worktree, hasDirtyWorktrees, homeDirectory, isWorktreeDelete, flow }) => {
+}> = ({ sessions, worktree, uncommittedCheck, homeDirectory, isWorktreeDelete, flow }) => {
     const { t } = useI18n();
 
     return (
@@ -80,8 +81,11 @@ export const SessionDeleteDialogBody: React.FC<{
                         ? formatPathForDisplay(worktree.path, homeDirectory)
                         : t('sessions.sidebar.sessionDialogs.worktree.pathUnavailable')}
                 </p>
-                {hasDirtyWorktrees && (
+                {uncommittedCheck === 'dirty' && (
                     <p className="typography-micro text-status-warning">{t('sessions.sidebar.sessionDialogs.worktree.uncommittedWarning')}</p>
+                )}
+                {uncommittedCheck === 'failed' && (
+                    <p className="typography-micro text-status-warning">{t('sessions.sidebar.sessionDialogs.worktree.uncommittedCheckFailedWarning')}</p>
                 )}
 
             </div>

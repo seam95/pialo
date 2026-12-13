@@ -16,7 +16,7 @@ export type GitActionRecovery = {
   entry: GitOperationRead | null;
   blocked: boolean;
   start: () => GitOperationRecoverySession | null;
-  refresh: () => Promise<void>;
+  refresh: (afterwards?: () => Promise<void> | void) => Promise<void>;
   cancel: () => Promise<void>;
 };
 
@@ -131,7 +131,7 @@ export function useGitOperationRecovery(
     };
   }, [blocked, scope]);
 
-  const refresh = React.useCallback(async () => {
+  const refresh = React.useCallback(async (afterwards?: () => Promise<void> | void) => {
     if (!entry) return;
     const runtime = getRuntimeKey();
     if (entry.runtimeKey !== runtime) return;
@@ -152,6 +152,7 @@ export function useGitOperationRecovery(
       if (!mountedRef.current || !isCurrent()) return;
       setEntry({ ...entry, availability: 'unavailable' });
     }
+    if (afterwards && mountedRef.current && isCurrent()) await afterwards();
   }, [entry, git]);
 
   const cancel = React.useCallback(async () => {

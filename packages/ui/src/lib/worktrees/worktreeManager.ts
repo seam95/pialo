@@ -16,6 +16,7 @@ import {
 } from '@/lib/worktrees/worktreeBootstrap';
 import { invalidateResolvedProjectRootCache, resolveProjectRoot } from '@/lib/worktrees/worktreeStatus';
 import { clearWorktreeRemoval, markWorktreeRemoving } from '@/lib/worktrees/worktreeRemovalState';
+import { WorktreeKeepStoppedError } from '@/lib/worktrees/worktreeRemovalFlow';
 import { checkoutHoldsSubfolder } from '@/lib/worktrees/worktreePaths';
 import type {
   CreateGitWorktreePayload,
@@ -745,14 +746,15 @@ export async function archiveProjectWorktree(
   worktree: WorktreeMetadata,
   input: { id: string; sessionIds: string[]; title?: string },
 ): Promise<GitWorktreeArchive> {
-  markWorktreeRemoving(worktree.path);
+  const removal = markWorktreeRemoving(worktree.path);
   let archive: GitWorktreeArchive;
   try {
     archive = await git.worktree.archive(normalizePath(project.path), { directory: worktree.path, ...input });
   } catch (error) {
-    clearWorktreeRemoval(worktree.path);
+    removal.clear();
     throw error;
   }
+  if (!removal.isCurrent()) return archive;
   forgetRemovedWorktree(project, worktree);
   return archive;
 }
@@ -760,13 +762,14 @@ export async function archiveProjectWorktree(
 export async function removeProjectWorktree(project: ProjectRef, worktree: WorktreeMetadata, options?: {
   deleteLocalBranch?: boolean;
   skipTeardown?: boolean;
-}): Promise<void> {
+}): Promise<boolean> {
   const projectDirectory = normalizePath(project.path);
 
   const deleteLocalBranch = options?.deleteLocalBranch === true;
-  markWorktreeRemoving(worktree.path);
+  const removal = markWorktreeRemoving(worktree.path);
   try {
     const teardownCommand = options?.skipTeardown === true ? undefined : await resolveWorktreeTeardownCommand(project, worktree);
+    if (!removal.isCurrent()) throw new WorktreeKeepStoppedError('switched');
     const raw = await git.worktree.remove(projectDirectory, {
       directory: worktree.path,
       deleteLocalBranch,
@@ -776,9 +779,11 @@ export async function removeProjectWorktree(project: ProjectRef, worktree: Workt
       throw new Error('Worktree removal failed');
     }
   } catch (error) {
-    clearWorktreeRemoval(worktree.path);
+    removal.clear();
     throw error;
   }
 
+  if (!removal.isCurrent()) return false;
   forgetRemovedWorktree(project, worktree);
+  return true;
 }

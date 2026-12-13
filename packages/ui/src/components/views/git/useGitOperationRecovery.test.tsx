@@ -66,9 +66,11 @@ test('a clone transfer blocks a second start, can be checked, and clears once it
     expect(current().start()).toBeNull();
 
     nextOperation = cloneOperation('succeeded');
-    await act(async () => { await current().refresh(); });
+    let refreshedAfter = 0;
+    await act(async () => { await current().refresh(() => { refreshedAfter += 1; }); });
     expect(current().entry?.operation.state).toBe('succeeded');
     expect(current().blocked).toBe(false);
+    expect(refreshedAfter).toBe(1);
   } finally {
     await act(async () => root.unmount());
     dom.sessionStorage.clear();

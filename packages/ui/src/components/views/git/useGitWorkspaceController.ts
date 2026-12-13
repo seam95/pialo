@@ -34,6 +34,7 @@ import {
 } from './branchIntegration';
 import { deriveBaseBranch } from './baseBranch';
 import { isConflictedStatusFile } from './changeStatus';
+import { createRetryStash, type RetryStash } from './retryStash';
 import {
   createGitIndexMutationQueue,
   type GitIndexMutationDirection,
@@ -811,11 +812,11 @@ export function useGitWorkspaceController({
     await fetchLog(gitDirectory, git, logMaxCountLocal);
   }, [gitDirectory, git, fetchLog, logMaxCountLocal]);
 
-  const refreshAfterGitAction = React.useCallback(async (onBackgroundSettled?: () => void) => {
+  const refreshAfterGitAction = React.useCallback(async (onBackgroundSettled?: () => void, options?: { force?: boolean }) => {
     if (!gitDirectory) return;
     const background = Promise.allSettled([fetchBranches(gitDirectory, git), refreshLog()]);
     if (onBackgroundSettled) void background.then(onBackgroundSettled);
-    await fetchStatus(gitDirectory, git).catch(() => undefined);
+    await fetchStatus(gitDirectory, git, options?.force ? { force: true } : undefined).catch(() => undefined);
   }, [gitDirectory, git, fetchBranches, fetchStatus, refreshLog]);
 
   const refreshIdentity = React.useCallback(async () => {
@@ -1119,7 +1120,7 @@ export function useGitWorkspaceController({
     remotes,
     enabled: active && isGitRepo === true,
     disabled: isBusy || branchOperation !== null,
-    refresh: () => void refreshAfterGitAction(),
+    refresh: (options) => refreshAfterGitAction(undefined, options),
   });
   const { start: startTransferRecovery } = transfers.recovery;
 
@@ -1616,26 +1617,24 @@ export function useGitWorkspaceController({
       const branchLabel = stashDialogBranchLabel || targetBranch;
       const hadStagedChanges = (status?.files ?? []).some(isStagedGitStatusFile);
 
+      const retry = createRetryStash(git, gitDirectory, operation, branchLabel);
+      let stash: RetryStash;
       try {
-        await git.stash(gitDirectory, {
-          message: `Auto-stash before ${operation} with ${branchLabel}`,
-          includeUntracked: true,
-        });
+        stash = await retry.push(restoreAfter);
         if (hadStagedChanges) bumpIndexRevision(gitDirectory);
       } catch (stashErr) {
         toast.error(stashErr instanceof Error ? stashErr.message : 'Failed to stash changes');
+        if (await retry.mayHaveStashed()) toast.info(t('gitView.toast.restoreStashManually'));
         return;
       }
 
       let operationSucceeded = false;
-      let hasConflict = false;
 
       try {
         if (operation === 'merge') {
           if (!git.merge) throw new Error('Git merge is unavailable on this runtime');
           const result = await git.merge(gitDirectory, { branch: targetBranch });
           if (result.conflict) {
-            hasConflict = true;
             setConflictFiles(result.conflictFiles ?? []);
             setConflictOperation('merge');
             setConflictDialogOpen(true);
@@ -1647,7 +1646,6 @@ export function useGitWorkspaceController({
           if (!git.rebase) throw new Error('Git rebase is unavailable on this runtime');
           const result = await git.rebase(gitDirectory, { onto: targetBranch });
           if (result.conflict) {
-            hasConflict = true;
             setConflictFiles(result.conflictFiles ?? []);
             setConflictOperation('rebase');
             setConflictDialogOpen(true);
@@ -1657,30 +1655,26 @@ export function useGitWorkspaceController({
           }
         }
 
-        if (restoreAfter && operationSucceeded) {
+        if (restoreAfter && operationSucceeded && stash.pending && stash.hash) {
           try {
-            await git.stashPop(gitDirectory);
+            await git.popGitStash(gitDirectory, { ref: stash.hash });
             bumpIndexRevision(gitDirectory);
+            stash.pending = false;
             toast.success(t('gitView.toast.stashedRestored'));
           } catch (popErr) {
             toast.error(popErr instanceof Error ? popErr.message : t('gitView.toast.restoreStashFailed'));
           }
-        } else if (restoreAfter && hasConflict) {
-          toast.info(t('gitView.toast.restoreStashManually'));
         }
 
         await refreshStatusAndBranches();
         await refreshLog();
       } catch (err) {
-        if (restoreAfter) {
-          try {
-            await git.stashPop(gitDirectory);
-            bumpIndexRevision(gitDirectory);
-          } catch {
-            void 0;
-          }
+        if (restoreAfter && stash.pending && stash.hash) {
+          await git.popGitStash(gitDirectory, { ref: stash.hash }).then(() => { bumpIndexRevision(gitDirectory); stash.pending = false; }).catch(() => undefined);
         }
         throw err;
+      } finally {
+        if (restoreAfter && stash.pending) toast.info(t('gitView.toast.restoreStashManually'));
       }
     },
     [bumpIndexRevision, gitDirectory, git, status, stashDialogOperation, stashDialogBranch, stashDialogBranchLabel, refreshStatusAndBranches, refreshLog, t]

@@ -883,6 +883,7 @@ describe('Git network operations', () => {
   it.each([1, 3_000])('returns the stable missing git-lfs result for %i LFS files without starting an LFS transfer', async (count) => {
     const pointer = `version https://git-lfs.github.com/spec/v1\noid sha256:${'d'.repeat(64)}\nsize 12\n`;
     const files = Array.from({ length: count }, (_, index) => `assets/asset-${index}.bin`);
+    const lfsUrl = `${ENDPOINT}/info/lfs`;
     const batch = (child, separator) => child.stdin.read().toString().slice(0, -1).split(separator);
     const setupValue = setup({
       spawnResponder: ({ args }) => {
@@ -900,7 +901,8 @@ describe('Git network operations', () => {
         if (command.includes('cat-file --batch')) return { onSpawn: ({ child }) => {
           child.stdout.write(batch(child, '\n').map(() => `${SHA} blob ${Buffer.byteLength(pointer)}\n${pointer}\n`).join(''));
         } };
-        if (command.includes('HEAD:.lfsconfig') || command.includes('config --includes')) return { code: 1 };
+        if (command.includes('HEAD:.lfsconfig')) return { code: 1 };
+        if (command.includes('config --includes')) return { code: 0, stdout: 'filter.lfs.clean\ngit-lfs clean -- %f\0' };
         if (command.includes('lfs version')) return { code: 1, stderr: 'git-lfs is not installed at /private/bin' };
         return { code: 0 };
       },
@@ -916,7 +918,8 @@ describe('Git network operations', () => {
       submodules: [],
       lfs: [{
         path: '.', status: 'client-missing',
-        error: { code: 'GIT_LFS_CLIENT_MISSING', message: 'Git LFS is required for this checkout; install git-lfs and retry' },
+        endpoint: { displayUrl: lfsUrl, fingerprint: fingerprintRemoteUrl(lfsUrl) },
+        error: { code: 'GIT_LFS_CLIENT_MISSING', message: 'Install Git LFS on the server if needed, then run git lfs install and retry.' },
       }],
     });
     expect(setupValue.calls.some((call) => call.args.includes('fetch') && call.args.includes('lfs'))).toBe(false);

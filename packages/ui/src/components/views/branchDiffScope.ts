@@ -6,6 +6,23 @@ export const isBranchScopeAvailable = (
   base: string | null
 ): boolean => Boolean(currentBranch) && base !== null;
 
+export const canChooseBranchBase = (
+  activeScope: string,
+  currentBranch: string | null,
+  base: string | null,
+  allBranches: readonly string[] | undefined,
+): boolean => (
+  activeScope === 'branch'
+  && base === null
+  && currentBranch !== null
+  && currentBranch !== 'HEAD'
+  && (allBranches?.some((name) => {
+    if (!name.startsWith('remotes/')) return name !== currentBranch;
+    const slash = name.indexOf('/', 'remotes/'.length);
+    return slash !== -1 && name.slice(slash + 1) !== currentBranch;
+  }) ?? false)
+);
+
 export const isBranchScopeDefinitelyUnavailable = (
   currentBranch: string | null,
   base: string | null,

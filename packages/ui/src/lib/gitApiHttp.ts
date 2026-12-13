@@ -1,4 +1,4 @@
-import { readGitStatus } from './git-status/batch';
+import { parseGitStatus, readGitStatus } from './git-status/batch';
 import { z } from 'zod';
 import type {
   GitStatus,
@@ -176,7 +176,7 @@ const networkOperationTracking = new Map<string, NetworkOperationTracking>();
 
 const isSafeDisplayEndpoint = (value: string): boolean => {
   if (!value.includes('://')) {
-    const match = value.match(/^(?:[A-Za-z0-9._-]+@)?[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?:([^\s:\\]+)$/);
+    const match = value.match(/^(?:[A-Za-z0-9._-]+@)?[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?:([^\s:\\]+)$/);
     return Boolean(match && !/[?#]/.test(value) && !match[1].startsWith('-')
       && match[1].split('/').every((part) => part && part !== '.' && part !== '..'));
   }
@@ -1010,8 +1010,7 @@ export async function getGitStatus(directory: string, options?: { mode?: 'light'
         if (unreadable.success) throw new GitRepositoryUnreadableError(unreadable.data.error);
         throw new Error(`Failed to get git status: ${response.statusText}`);
       }
-      // SAFETY: `/api/git/status` is this app's own route; its body is a GitStatus.
-      return await response.json() as GitStatus;
+      return parseGitStatus(await response.json());
     });
     const payload = result.status;
     if (getStatusCacheVersion(runtimeKey, directory) === cacheVersion) {

@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { describe, expect, test } from 'bun:test';
 
 import {
+    canChooseBranchBase,
     coerceDiffScope,
     isBranchScopeAvailable,
     isBranchScopeDefinitelyUnavailable,
@@ -28,6 +29,17 @@ describe('coerceDiffScope', () => {
             expect(coerceDiffScope(scope, false)).toBe(scope);
             expect(coerceDiffScope(scope, true)).toBe(scope);
         }
+    });
+});
+
+describe('canChooseBranchBase', () => {
+    test('allows choosing a base in branch scope when another local or remote branch exists', () => {
+        expect(canChooseBranchBase('branch', 'main', null, ['main', 'develop'])).toBe(true);
+        expect(canChooseBranchBase('branch', 'main', null, ['main', 'remotes/origin/release'])).toBe(true);
+        expect(canChooseBranchBase('branch', 'main', null, ['main', 'remotes/origin/main'])).toBe(false);
+        expect(canChooseBranchBase('working', 'main', null, ['main', 'develop'])).toBe(false);
+        expect(canChooseBranchBase('branch', 'HEAD', null, ['main', 'develop'])).toBe(false);
+        expect(canChooseBranchBase('branch', 'main', 'origin/develop', ['main', 'develop'])).toBe(false);
     });
 });
 

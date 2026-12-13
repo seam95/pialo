@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, mock, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import type { Session } from '@/lib/pi/model';
 import type { WorktreeMetadata } from '@/types/worktree';
+import { GitWorktreeRequestError, type GitWorktreeArchive } from '@/lib/api/types';
+import { switchRuntimeEndpoint } from '@/lib/runtime-switch';
+import { WorktreeKeepStoppedError } from '@/lib/worktrees/worktreeRemovalFlow';
 
 const archivedSessionIds: string[][] = [];
 const restoredSessionIds: string[][] = [];
@@ -10,6 +13,11 @@ const teardowns: Array<{ projectDirectory: string; directory: string; teardownCo
 let runTeardown: () => Promise<void> = async () => undefined;
 const teardownAsks: Array<boolean | undefined> = [];
 let resolveTeardown: () => Promise<string | undefined> = async () => undefined;
+let canArchive = false;
+let restoreArchive: () => Promise<{ id: string; conflicts: boolean }> = async () => ({ id: 'a1', conflicts: false });
+let listArchives: () => Promise<GitWorktreeArchive[]> = async () => [];
+const removedWorktrees: string[] = [];
+let statusFiles: Array<{ path: string; index: string; working_dir: string }> = [];
 
 type ProjectRef = { id: string; path: string };
 
@@ -22,9 +30,11 @@ mock.module('@/lib/worktrees/worktreeManager', () => ({
     worktreeArchives.push({ sessionIds: input.sessionIds });
     return { id: 'a1' };
   },
-  createWorktree: mock(),
-  listProjectWorktrees: mock(),
-  removeProjectWorktree: mock(),
+  createWorktree: async () => restoredWorktree,
+  listProjectWorktrees: async () => [],
+  removeProjectWorktree: async (_project: ProjectRef, removed: WorktreeMetadata) => {
+    removedWorktrees.push(removed.path);
+  },
 }));
 
 const actualSessionActions = await import('@/sync/session-actions');
@@ -41,9 +51,12 @@ mock.module('@/sync/session-actions', () => ({
 }));
 
 mock.module('@/lib/gitApi', () => ({
-  canArchiveWorktrees: () => false,
+  canArchiveWorktrees: () => canArchive,
+  getGitStatus: async () => ({ files: statusFiles }),
   git: {
     worktree: {
+      listArchives: () => listArchives(),
+      restoreArchive: () => restoreArchive(),
       teardown: async (projectDirectory: string, payload: { directory: string; teardownCommand: string }) => {
         teardowns.push({ projectDirectory, ...payload });
         await runTeardown();
@@ -52,7 +65,7 @@ mock.module('@/lib/gitApi', () => ({
     },
   },
 }));
-mock.module('@/lib/sharedTrustConfirmation', () => ({ resolveWorktreeSetupCommandsOrCancel: mock() }));
+mock.module('@/lib/sharedTrustConfirmation', () => ({ resolveWorktreeSetupCommandsOrCancel: async () => [] }));
 
 // The module subscribes to runtime switches at import, which needs a window.
 const dom = new Window({ url: 'http://instance-a.test' });
@@ -60,10 +73,23 @@ for (const [name, value] of Object.entries({ window: dom, CustomEvent: dom.Custo
   Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
 }
 
-const { archiveWorktreeWork } = await import('./worktreeArchive');
+const { archiveWorktreeWork, restoreArchivedWorktree } = await import('./worktreeArchive');
 
 const project = { id: 'project', path: '/repo' };
 const worktree: WorktreeMetadata = { path: '/repo-feature', branch: 'feature', projectDirectory: '/repo', label: 'feature' };
+const restoredWorktree: WorktreeMetadata = { path: '/worktrees/notes', branch: 'notes', projectDirectory: '/repo', label: 'notes' };
+const archive: GitWorktreeArchive = {
+  id: 'a1',
+  ref: 'refs/pialo/archive/a1',
+  commit: 'c1',
+  head: 'h1',
+  path: '/worktrees/notes',
+  branch: 'notes',
+  branchExists: true,
+  title: '',
+  archivedAt: 1,
+  sessionIds: [],
+};
 const session: Session = {
   id: 'ses_1',
   projectID: 'project',
@@ -130,4 +156,74 @@ describe('archiveWorktreeWork teardown', () => {
     expect(teardowns).toEqual([]);
     expect(worktreeArchives).toEqual([{ sessionIds: ['ses_1'] }]);
   });
+
+  test('switching hosts during teardown aborts before archiving sessions or the worktree', async () => {
+    resolveTeardown = async () => 'echo bye';
+    runTeardown = async () => {
+      switchRuntimeEndpoint({ apiBaseUrl: 'http://instance-b.test', runtimeKey: 'instance-b' });
+    };
+
+    await expect(archiveWorktreeWork({ project, worktree, sessions: [session] }))
+      .rejects.toThrow(WorktreeKeepStoppedError);
+
+    expect(teardowns).toHaveLength(1);
+    expect(archivedSessionIds).toEqual([]);
+    expect(worktreeArchives).toEqual([]);
+  });
+});
+
+describe('restoreArchivedWorktree after a failed restore request', () => {
+  beforeEach(() => {
+    canArchive = true;
+    removedWorktrees.length = 0;
+    statusFiles = [];
+  });
+
+  test('a lost reply after the server consumed the archive keeps the restored worktree', async () => {
+    restoreArchive = () => Promise.reject(new TypeError('Failed to fetch'));
+    listArchives = async () => [];
+
+    const result = await restoreArchivedWorktree({ project, archive });
+
+    expect(result).toMatchObject({ outcome: 'restored', worktree: restoredWorktree, conflicts: false });
+    expect(removedWorktrees).toEqual([]);
+  });
+
+  test('a lost reply still reports the conflicts the server left in the restored worktree', async () => {
+    restoreArchive = () => Promise.reject(new TypeError('Failed to fetch'));
+    listArchives = async () => [];
+    statusFiles = [{ path: 'README.md', index: 'U', working_dir: 'U' }];
+
+    expect(await restoreArchivedWorktree({ project, archive })).toMatchObject({ outcome: 'restored', conflicts: true });
+  });
+
+  const cases: Array<[string, () => Promise<GitWorktreeArchive[]>]> = [
+    ['the archive is still listed', async () => [archive]],
+    ['the archives cannot be read', () => Promise.reject(new TypeError('Failed to fetch'))],
+  ];
+  for (const [when, list] of cases) {
+    test(`a lost reply keeps the worktree and reports the failure when ${when}`, async () => {
+      restoreArchive = () => Promise.reject(new TypeError('Failed to fetch'));
+      listArchives = list;
+
+      await expect(restoreArchivedWorktree({ project, archive })).rejects.toThrow('Failed to fetch');
+
+      expect(removedWorktrees).toEqual([]);
+    });
+  }
+
+  const refusals: Array<[string, GitWorktreeRequestError]> = [
+    ['could not apply the archive', new GitWorktreeRequestError('WORKTREE_ARCHIVE_NOT_APPLIED', 'The archive is kept.', 409)],
+    ['no longer has the archive', new GitWorktreeRequestError('WORKTREE_ARCHIVE_NOT_FOUND', 'Worktree archive not found', 404)],
+  ];
+  for (const [when, refusal] of refusals) {
+    test(`a server that ${when} gets the new checkout removed`, async () => {
+      restoreArchive = () => Promise.reject(refusal);
+      listArchives = async () => [archive];
+
+      await expect(restoreArchivedWorktree({ project, archive })).rejects.toThrow(refusal.message);
+
+      expect(removedWorktrees).toEqual(['/worktrees/notes']);
+    });
+  }
 });

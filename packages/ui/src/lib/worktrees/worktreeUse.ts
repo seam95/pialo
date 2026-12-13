@@ -7,6 +7,8 @@ import { useBackgroundShellsStore } from '@/sync/background-shells';
 import type { ChildStoreManager } from '@/sync/child-store';
 import { aggregateLiveSessions } from '@/sync/live-aggregate';
 import { useSessionUIStore } from '@/sync/session-ui-store';
+import { archiveSessionsThenRemoveWorktree, WorktreeKeepStoppedError } from '@/lib/worktrees/worktreeRemovalFlow';
+import { captureRuntimeInstance } from '@/lib/runtime-switch';
 
 const isInside = (directory: string | null | undefined, root: string): boolean => {
   const normalized = normalizePath(directory ?? null);
@@ -21,6 +23,23 @@ export const sessionsInWorktree = (sessions: readonly Session[], path: string): 
 export const withSessionsNowInWorktree = (sessionIds: readonly string[], path: string): string[] => [
   ...new Set([...sessionIds, ...sessionsInWorktree(useGlobalSessionsStore.getState().activeSessions, path).map((session) => session.id)]),
 ];
+
+export const archiveWorktreeSessionsThenRemove = (
+  _path: string,
+  options: Parameters<typeof archiveSessionsThenRemoveWorktree>[0],
+): ReturnType<typeof archiveSessionsThenRemoveWorktree> => {
+  const isCurrentRuntime = captureRuntimeInstance();
+  const onStartRuntime = <T>(run: (sessionIds: string[]) => Promise<T>) => async (sessionIds: string[]): Promise<T> => {
+    if (!isCurrentRuntime()) throw new WorktreeKeepStoppedError('switched');
+    return run(sessionIds);
+  };
+  return archiveSessionsThenRemoveWorktree({
+    ...options,
+    archiveSessions: onStartRuntime(options.archiveSessions),
+    removeWorktree: onStartRuntime(options.removeWorktree),
+    restoreSessions: onStartRuntime(options.restoreSessions),
+  });
+};
 
 export const activeSessionsInWorktreeNow = (path: string, liveSessions: readonly Session[]): Session[] => {
   const root = normalizePath(path);

@@ -26,12 +26,7 @@ import { InProgressOperationBanner } from '@/components/views/git/InProgressOper
 import { NestedRepoPicker } from '@/components/views/git/NestedRepoPicker';
 import { NestedRepoResolutionStates } from '@/components/views/git/NestedRepoResolutionStates';
 import { branchRefLabel, resolveBranchComparisonBase } from '@/components/views/git/baseBranch';
-import {
-  branchPathRevisions,
-  isBranchScopeAvailable,
-  isBranchScopeDefinitelyUnavailable,
-  useRangeKeyedCache,
-} from '@/components/views/branchDiffScope';
+import { branchPathRevisions, canChooseBranchBase, isBranchScopeAvailable, isBranchScopeDefinitelyUnavailable, useRangeKeyedCache } from '@/components/views/branchDiffScope';
 import { isConflictedStatusFile } from '@/components/views/git/changeStatus';
 import { gitRequestErrorMessage } from '@/components/views/git/gitRequestErrorMessage';
 import { useCommitCelebration } from '@/components/views/git/useCommitCelebration';
@@ -355,9 +350,10 @@ export const MobileChangesPane: React.FC<MobileChangesPaneProps> = ({ rootDirect
   }, [baseOverride, branches, currentBranch, detectedBase, detectedBaseSettled, primaryRemote, remoteNames]);
   const branchBase = branchResolution?.ref ?? null;
   const branchBaseSource = branchResolution?.source ?? null;
-  const showBranchOption = isBranchScopeAvailable(currentBranch, branchBase);
+  const canChooseBase = canChooseBranchBase(mode, currentBranch, branchBase, branches?.all);
+  const showBranchOption = isBranchScopeAvailable(currentBranch, branchBase) || canChooseBase;
   const branchUnavailable = isGitRepo === false
-    || isBranchScopeDefinitelyUnavailable(currentBranch, branchBase, status !== null, Boolean(branchResolution) || (detectedBaseSettled && branches !== null));
+    || isBranchScopeDefinitelyUnavailable(currentBranch, branchBase, status !== null, (Boolean(branchResolution) || (detectedBaseSettled && branches !== null)) && !canChooseBase);
   const branchRevision = JSON.stringify([runtimeKey, statusFetchedAt]);
 
   const currentSessionId = useSessionUIStore((state) => state.currentSessionId);
@@ -559,11 +555,11 @@ export const MobileChangesPane: React.FC<MobileChangesPaneProps> = ({ rootDirect
     return changeEntries.find((entry) => entry.path === route.path) ?? null;
   }, [changeEntries, route]);
 
-  const refreshStatusAndBranches = React.useCallback(async (showErrors = true) => {
+  const refreshStatusAndBranches = React.useCallback(async (showErrors = true, options?: { force?: boolean }) => {
     if (!currentDirectory) return;
     try {
       await Promise.all([
-        fetchStatus(currentDirectory, git),
+        fetchStatus(currentDirectory, git, options?.force ? { force: true } : undefined),
         fetchBranches(currentDirectory, git),
       ]);
     } catch (error) {
@@ -575,7 +571,7 @@ export const MobileChangesPane: React.FC<MobileChangesPaneProps> = ({ rootDirect
 
   const transfers = useGitTransferActions({
     directory: currentDirectory, git, status, remotes, enabled: visible && mode === 'working' && isGitRepo === true,
-    disabled: isLoadingStatus || commitAction !== null, refresh: () => void refreshStatusAndBranches(false),
+    disabled: isLoadingStatus || commitAction !== null, refresh: (options) => refreshStatusAndBranches(false, options),
   });
 
   const localBranches = React.useMemo(
@@ -598,10 +594,10 @@ export const MobileChangesPane: React.FC<MobileChangesPaneProps> = ({ rootDirect
       if (!git.checkoutBranch) throw new Error('Branch checkout is unavailable on this runtime');
       const result = await git.checkoutBranch(currentDirectory, normalized);
       toast.success(t('gitView.toast.checkedOut', { name: result.branch || normalized }));
-      await refreshStatusAndBranches();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('gitView.toast.checkoutFailed', { name: normalized }));
     }
+    await refreshStatusAndBranches();
   }, [currentDirectory, git, refreshStatusAndBranches, t]);
 
   const handleCheckoutBranch = React.useCallback((branch: string) => {
