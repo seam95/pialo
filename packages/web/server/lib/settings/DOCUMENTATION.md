@@ -6,10 +6,11 @@ This module owns Pialo's settings persistence: the instance and profile files, t
 
 ## Invariants
 
-- 所有 settings.json 与 preferences.json 的写入经过同一进程内串行队列和同一数据目录内的 `.settings-write.lock`。锁以独占创建获取，遗留超过 60 秒的锁视为失效；队列内任务重入时直接执行，不会自锁。
+- 所有 settings.json 与 preferences.json 的写入（服务端、桌面主进程、SSH 管理器与 CLI）共享同一数据目录内的 `.settings-write.lock`。锁以独占创建获取，遗留超过 60 秒的锁视为失效；同一调用链重入时直接执行，不会自锁。
 - 每次保存都在锁内重新读取磁盘文档与修订（内容哈希、大小），只把自己的顶层字段合并到最新磁盘状态之上，写前再次核对修订；修订变化时最多重试三次。因此两个进程或外部编辑器并发保存不会互相丢字段。
-- Preferences 的可用状态只来自本轮的读取结果，不再使用模块级标志；非空非法 JSON 的 settings.json 或 preferences.json 一律拒绝覆盖并抛出带未保存字段名的错误。
-- 仅含 NUL 或空白的 settings.json / preferences.json 视为损坏：重命名为 `<name>.damaged-<timestamp>` 后按缺失处理，并记入一次性 set-aside 列表，`GET /api/config/settings` 的首次响应带出该列表。
+- 设置与偏好文件的读取统一通过 `parseJsonFileText`（`shared/json-values.ts`）剥离前置 UTF-8 BOM，避免带 BOM 的外部编辑器保存后被误判为损坏。
+- Preferences 的可用状态只来自本轮的读取结果，不再使用模块级标志；非空非法 JSON 的 settings.json 或 preferences.json 一律拒绝覆盖并抛出带未保存字段名的错误。没有 `value` 也没有 `surfaces` 的空偏好条目会被跳过并在下次保存时清理，但畸形的 `surfaces` 仍会拒绝文件。
+- 仅含 NUL、空白或单独 BOM 的 settings.json / preferences.json 视为损坏：在获取 `.settings-write.lock` 后二次确认仍为空白时重命名为 `<name>.damaged-<timestamp>` 并按缺失处理，避免与并发写入竞态时误移走新文件；并记入一次性 set-aside 列表，`GET /api/config/settings` 的首次响应带出该列表。
 - 临时文件写入后先 `datasync`（不可用时 `sync`）再重命名；重命名失败会清理临时文件，旧文件保持可读。
 - Settings callers that regenerate persisted identity use the strict reader: only ENOENT means first run. Corrupt JSON, non-object content, and I/O errors throw so a transient read failure cannot replace pairing keys and orphan devices.
 - Settings writes replace complete files atomically because Electron and SSH readers can treat a partial JSON read as an empty document and then overwrite the user's settings. Only directories created by the write receive tightened permissions; existing administrator permissions and ACLs remain intact.

@@ -5,6 +5,9 @@ import path from 'node:path';
 
 const WINDOWS_RETRY_DELAYS_MS = [50, 100, 200, 400, 800, 1_000, 1_000];
 const READ_RETRY_DELAYS_MS = [50, 100, 200, 400];
+const BYTE_ORDER_MARK = '\uFEFF';
+
+export const parseJsonFileText = (text) => JSON.parse(text.startsWith(BYTE_ORDER_MARK) ? text.slice(1) : text);
 
 const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
@@ -158,11 +161,12 @@ const TRANSIENT_READ_CODES = new Set(['EBUSY', 'EACCES', 'EPERM']);
 export const readJsonFileWithRetry = (filePath, options = {}) => {
   const platform = options.platform ?? process.platform;
   const readFileSync = options.readFileSync ?? fs.readFileSync;
+  const parse = options.parse ?? parseJsonFileText;
   const wait = options.wait ?? syncWait;
 
   for (let attempt = 0; ; attempt += 1) {
     try {
-      return JSON.parse(readFileSync(filePath, 'utf8'));
+      return parse(readFileSync(filePath, 'utf8'));
     } catch (error) {
       if (error?.code === 'ENOENT') return {};
       const delay = READ_RETRY_DELAYS_MS[attempt];

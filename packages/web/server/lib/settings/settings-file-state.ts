@@ -3,6 +3,7 @@ import type fsModule from 'node:fs/promises';
 import type pathModule from 'node:path';
 
 import type { SettingsDocument } from './settings-helpers.js';
+import { parseJsonFileText, stripByteOrderMark } from '../shared/json-values.js';
 
 type StateFs = Pick<typeof fsModule, 'readFile' | 'rename' | 'stat'>;
 
@@ -24,6 +25,7 @@ export interface SettingsFileStateOptions {
   crypto: Pick<typeof cryptoModule, 'createHash'>;
   now?: () => number;
   onSetAside?: (damagedFileName: string) => void;
+  withRecoveryLock?: <Result>(filePath: string, task: () => Promise<Result>) => Promise<Result>;
 }
 
 const isErrorWithCode = (value: unknown): value is { code: string } => (
@@ -44,6 +46,7 @@ export const createSettingsFileState = ({
   crypto,
   now = Date.now,
   onSetAside = () => {},
+  withRecoveryLock = (_filePath, task) => task(),
 }: SettingsFileStateOptions) => {
   const setAside: string[] = [];
   const contents = new Map<string, string>();
@@ -60,32 +63,34 @@ export const createSettingsFileState = ({
     };
   };
 
-  const isBlankOrNull = (text: string) => text.replace(/\0/g, '').trim() === '';
+  const isBlankOrNull = (text: string) => stripByteOrderMark(text).replace(/\0/g, '').trim() === '';
 
   const setAsideIfDamaged = async (filePath: string, text: string): Promise<'ok' | 'missing' | 'recovered'> => {
     if (!isBlankOrNull(text)) return 'ok';
-    let confirmed: string;
-    try {
-      confirmed = (await fsPromises.readFile(filePath)).toString('utf8');
-    } catch (error) {
-      if (isErrorWithCode(error) && error.code === 'ENOENT') {
-        return 'missing';
+    return withRecoveryLock(filePath, async () => {
+      let confirmed: string;
+      try {
+        confirmed = (await fsPromises.readFile(filePath)).toString('utf8');
+      } catch (error) {
+        if (isErrorWithCode(error) && error.code === 'ENOENT') {
+          return 'missing';
+        }
+        throw error;
       }
-      throw error;
-    }
-    if (!isBlankOrNull(confirmed)) {
-      return 'recovered';
-    }
-    const damagedPath = `${filePath}.damaged-${damagedStamp(now())}`;
-    try {
-      await fsPromises.rename(filePath, damagedPath);
-      const name = path.basename(damagedPath);
-      setAside.push(name);
-      onSetAside(name);
-    } catch {
-      return 'ok';
-    }
-    return 'missing';
+      if (!isBlankOrNull(confirmed)) {
+        return 'recovered';
+      }
+      const damagedPath = `${filePath}.damaged-${damagedStamp(now())}`;
+      try {
+        await fsPromises.rename(filePath, damagedPath);
+        const name = path.basename(damagedPath);
+        setAside.push(name);
+        onSetAside(name);
+      } catch {
+        return 'ok';
+      }
+      return 'missing';
+    });
   };
 
   const read = async (filePath: string): Promise<SettingsFileRead> => {
@@ -121,7 +126,7 @@ export const createSettingsFileState = ({
       return { status: 'ok', text, document: structuredClone(cached), revision };
     }
     try {
-      const parsed: unknown = JSON.parse(text);
+      const parsed: unknown = parseJsonFileText(text);
       if (!isSettingsDocument(parsed)) {
         contents.delete(filePath);
         accepted.delete(filePath);

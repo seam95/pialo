@@ -311,4 +311,23 @@ describe('custom stt endpoint path setting', () => {
     expect(parseSettingsDocument({ sttEndpointPath: ' /speech_to_text ' })).toEqual({ sttEndpointPath: '/speech_to_text' });
     expect(parseSettingsDocument({ sttEndpointPath: `/${'a'.repeat(1024)}` })).toEqual({});
   });
+
+  test('a saved effort-map clear replaces populated client state while malformed maps leave it alone', () => {
+    const { recentEfforts, lastUsedEfforts } = useUIStore.getState();
+    try {
+      useUIStore.setState({
+        recentEfforts: { 'anthropic/claude': ['high'] },
+        lastUsedEfforts: { 'anthropic/claude': 'high' },
+      });
+      expect(parseSettingsDocument({ recentEfforts: { 'anthropic/claude': [3] }, lastUsedEfforts: { 'anthropic/claude': 3 } })).toEqual({});
+      const parsed = parseSettingsDocument({ recentEfforts: {}, lastUsedEfforts: {} });
+      expect(parsed).toEqual({ recentEfforts: {}, lastUsedEfforts: {} });
+      if (!parsed) throw new Error('Expected valid settings');
+      applySettingsToStores(parsed);
+      expect(useUIStore.getState().recentEfforts).toEqual({});
+      expect(useUIStore.getState().lastUsedEfforts).toEqual({});
+    } finally {
+      useUIStore.setState({ recentEfforts, lastUsedEfforts });
+    }
+  });
 });

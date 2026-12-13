@@ -177,4 +177,17 @@ describe('cli settings accessors', () => {
       expect(fs.existsSync(path.join(dir, 'relay-identity.json'))).toBe(false);
     });
   });
+
+  it('reads UTF-8 BOM settings and merges owned keys under the shared settings lock', async () => {
+    await withTempDir(async (dir) => {
+      const accessors = makeAccessors(dir);
+      const filePath = path.join(dir, 'settings.json');
+      fs.writeFileSync(filePath, '\uFEFF' + JSON.stringify({ theme: 'dark', relaySigningKey: { stale: true }, keepMe: 1 }));
+      expect(await accessors.readSettingsStrict()).toEqual({ theme: 'dark', relaySigningKey: { stale: true }, keepMe: 1 });
+      expect(await accessors.readSettingsFromDiskMigrated()).toEqual({ theme: 'dark', relaySigningKey: { stale: true }, keepMe: 1 });
+
+      await accessors.writeSettingsToDisk({ theme: 'stale-copy', keepMe: 999 }, { ownedKeys: ['relaySigningKey'] });
+      expect(JSON.parse(fs.readFileSync(filePath, 'utf8'))).toEqual({ theme: 'dark', keepMe: 1 });
+    });
+  });
 });

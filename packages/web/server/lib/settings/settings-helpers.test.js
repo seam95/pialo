@@ -777,6 +777,30 @@ describe('settings helpers', () => {
 
     });
 
+    it('preserves empty effort maps as valid clears while still rejecting non-record or malformed-only maps', () => {
+      const helpers = createTestHelpersWithRealSanitizers();
+
+      expect(helpers.sanitizeSettingsUpdate({
+        recentEfforts: {},
+        lastUsedEfforts: {},
+      })).toEqual({
+        recentEfforts: {},
+        lastUsedEfforts: {},
+      });
+
+      for (const bad of [[], null, 'bad', 42]) {
+        expect(helpers.sanitizeSettingsUpdate({
+          recentEfforts: bad,
+          lastUsedEfforts: bad,
+        })).toEqual({});
+      }
+
+      expect(helpers.sanitizeSettingsUpdate({
+        recentEfforts: { 'anthropic/claude': [3] },
+        lastUsedEfforts: { 'anthropic/claude': 3 },
+      })).toEqual({});
+    });
+
     it('survives a full settings.json payload containing all four previously-dropped fields (regression)', () => {
       const helpers = createTestHelpersWithRealSanitizers();
       const payload = {

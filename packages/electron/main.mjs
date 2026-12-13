@@ -594,8 +594,6 @@ const mutateSettingsRoot = (mutator) => {
   return next;
 };
 
-const writeSettingsRoot = async (root) => writeJsonFile(settingsFilePath(), root);
-
 const desktopDeviceMetadata = () => {
   const platformMap = { darwin: 'macos', win32: 'windows', linux: 'linux' };
   const devicePlatform = platformMap[process.platform];

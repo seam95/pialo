@@ -969,3 +969,128 @@ describe('settings runtime: notification templates', () => {
     }
   });
 });
+
+describe('settings runtime with the real sanitizer', () => {
+  const createRealSanitizerRuntime = async (settingsFilePath) => {
+    const { createSettingsHelpers } = await import('./settings-helpers.js');
+    const helpers = createSettingsHelpers({
+      normalizePathForPersistence: (value) => value,
+      normalizeTunnelBootstrapTtlMs: (value) => value,
+      normalizeTunnelSessionTtlMs: (value) => value,
+      normalizeTunnelProvider: (value) => value,
+      normalizeTunnelMode: (value) => value,
+      normalizeOptionalPath: (value) => value,
+      normalizeManagedRemoteTunnelHostname: (value) => value,
+      normalizeManagedRemoteTunnelPresets: () => undefined,
+      normalizeManagedRemoteTunnelPresetTokens: () => undefined,
+      normalizeStringArray: (input) => (Array.isArray(input) ? input : []),
+      sanitizeModelRefs: () => undefined,
+      sanitizeSkillCatalogs: () => undefined,
+      sanitizeProjects: (projects) => (Array.isArray(projects) ? projects : undefined),
+    });
+    return createSettingsRuntime({
+      fsPromises,
+      path,
+      crypto,
+      SETTINGS_FILE_PATH: settingsFilePath,
+      sanitizeProjects: (projects) => (Array.isArray(projects) ? projects : undefined),
+      sanitizeSettingsUpdate: helpers.sanitizeSettingsUpdate,
+      mergePersistedSettings: helpers.mergePersistedSettings,
+      normalizeSettingsPaths: (settings) => ({ settings, changed: false }),
+      normalizeStringArray: (values) => (Array.isArray(values) ? values.filter((v) => typeof v === 'string') : []),
+      formatSettingsResponse: helpers.formatSettingsResponse,
+      resolveDirectoryCandidate: (value) => value,
+      normalizeManagedRemoteTunnelHostname: (value) => value,
+      normalizeManagedRemoteTunnelPresets: (value) => value,
+      normalizeManagedRemoteTunnelPresetTokens: (value) => value,
+      syncManagedRemoteTunnelConfigWithPresets: async () => {},
+      upsertManagedRemoteTunnelToken: async () => {},
+    });
+  };
+
+  it('loads projects and allows clearing effort maps when settings.json and preferences.json have BOM and empty maps', async () => {
+    const tempRoot = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'pialo-settings-empty-efforts-'));
+    try {
+      const projectPath = path.join(tempRoot, 'project');
+      await fsPromises.mkdir(projectPath);
+      const settingsFilePath = path.join(tempRoot, 'settings.json');
+      const preferencesFilePath = path.join(tempRoot, 'preferences.json');
+      const projectId = createProjectIdFromPath(projectPath);
+
+      await fsPromises.writeFile(settingsFilePath, '\uFEFF' + JSON.stringify({
+        projects: [{ id: projectId, path: projectPath }],
+        activeProjectId: projectId,
+        recentEfforts: {},
+      }));
+      await fsPromises.writeFile(preferencesFilePath, '\uFEFF' + JSON.stringify({
+        version: 1,
+        fields: {
+          recentEfforts: { value: { 'anthropic/claude': ['high'] }, updatedAt: 1 },
+          lastUsedEfforts: { value: { 'anthropic/claude': 'high' }, updatedAt: 1 },
+        },
+      }));
+
+      const runtime = await createRealSanitizerRuntime(settingsFilePath);
+
+      const initial = await runtime.readSettingsFromDiskMigrated();
+      expect(initial.projects).toEqual([expect.objectContaining({ id: projectId, path: projectPath })]);
+
+      const malformed = await runtime.persistSettings({ recentEfforts: { 'anthropic/claude': 42 }, lastUsedEfforts: { 'anthropic/claude': 42 } });
+      expect(malformed.recentEfforts).toEqual({ 'anthropic/claude': ['high'] });
+      expect(malformed.lastUsedEfforts).toEqual({ 'anthropic/claude': 'high' });
+      const keptPreferences = JSON.parse(await fsPromises.readFile(preferencesFilePath, 'utf8'));
+      expect(keptPreferences.fields.recentEfforts.value).toEqual({ 'anthropic/claude': ['high'] });
+      expect(keptPreferences.fields.lastUsedEfforts.value).toEqual({ 'anthropic/claude': 'high' });
+
+      const saved = await runtime.persistSettings({ recentEfforts: {}, lastUsedEfforts: {} });
+      expect(saved.projects).toEqual([expect.objectContaining({ id: projectId, path: projectPath })]);
+      expect(saved.recentEfforts).toEqual({});
+      expect(saved.lastUsedEfforts).toEqual({});
+
+      const storedPreferences = JSON.parse(await fsPromises.readFile(preferencesFilePath, 'utf8'));
+      expect(storedPreferences.fields.recentEfforts.value).toEqual({});
+      expect(storedPreferences.fields.lastUsedEfforts.value).toEqual({});
+    } finally {
+      await fsPromises.rm(tempRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('saves again over a preferences.json entry left without a value while still rejecting malformed surfaces', async () => {
+    const tempRoot = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'pialo-settings-valueless-entry-'));
+    try {
+      const settingsFilePath = path.join(tempRoot, 'settings.json');
+      const preferencesFilePath = path.join(tempRoot, 'preferences.json');
+      await fsPromises.writeFile(settingsFilePath, JSON.stringify({ themeVariant: 'light', zenModel: 'openai/gpt-5' }));
+      await fsPromises.writeFile(preferencesFilePath, JSON.stringify({
+        version: 1,
+        fields: {
+          themeVariant: { value: 'light', updatedAt: 1 },
+          zenModel: { value: 'openai/gpt-5', updatedAt: 1 },
+          defaultModel: { updatedAt: 2 },
+        },
+      }));
+      const runtime = await createRealSanitizerRuntime(settingsFilePath);
+
+      const saved = await runtime.persistSettings({ themeVariant: 'dark' });
+      expect(saved.themeVariant).toBe('dark');
+      expect(saved.zenModel).toBe('openai/gpt-5');
+      const preferences = JSON.parse(await fsPromises.readFile(preferencesFilePath, 'utf8'));
+      expect(preferences.fields).toEqual({
+        themeVariant: { value: 'dark', updatedAt: expect.any(Number) },
+        zenModel: { value: 'openai/gpt-5', updatedAt: 1 },
+      });
+
+      const cleared = await runtime.persistSettings({ zenModel: '' });
+      expect(cleared).not.toHaveProperty('zenModel');
+      expect(JSON.parse(await fsPromises.readFile(preferencesFilePath, 'utf8')).fields).not.toHaveProperty('zenModel');
+
+      await fsPromises.writeFile(preferencesFilePath, JSON.stringify({
+        version: 1,
+        fields: { themeVariant: { updatedAt: 5, surfaces: 'web' } },
+      }));
+      await expect(runtime.persistSettings({ themeVariant: 'light' })).rejects.toThrow(/Preferences file is unreadable/);
+    } finally {
+      await fsPromises.rm(tempRoot, { recursive: true, force: true });
+    }
+  });
+});

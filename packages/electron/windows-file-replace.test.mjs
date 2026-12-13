@@ -128,6 +128,11 @@ test('treats only a missing file as empty and retries a half-written one', () =>
     platform: 'win32',
   }), {});
 
+  assert.deepEqual(readJsonFileWithRetry('/tmp/settings.json', {
+    readFileSync: () => '\uFEFF{"projects":["bom"]}',
+    platform: 'win32',
+  }), { projects: ['bom'] });
+
   const delays = [];
   let attempts = 0;
   const parsed = readJsonFileWithRetry('/tmp/settings.json', {

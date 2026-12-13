@@ -4,6 +4,8 @@ import type { SettingsProject, createSettingsNormalizationRuntime } from './sett
 import type { createManagedTunnelConfigRuntime } from '../tunnels/managed-config.js';
 import type { PreferenceFields, SettingsSurface } from './settings-files.js';
 import { isBoolean, isString } from '../shared/object-guards.js';
+import { parseJsonFileText } from '../shared/json-values.js';
+import { createSettingsLock } from './file-lock.js';
 import type fsModule from 'node:fs/promises';
 import type pathModule from 'node:path';
 import type cryptoModule from 'node:crypto';
@@ -103,7 +105,7 @@ export const createSettingsRuntime = (deps: SettingsRuntimeDependencies) => {
 
   const PROJECTS_ROOT_DIR = path.join(path.dirname(SETTINGS_FILE_PATH), 'projects');
   const PROJECT_ICONS_DIR = path.join(path.dirname(SETTINGS_FILE_PATH), 'project-icons');
-  const settingsFileState = createSettingsFileState({ fsPromises, path, crypto });
+  const settingsFileState = createSettingsFileState({ fsPromises, path, crypto, withRecoveryLock: createSettingsLock(SETTINGS_FILE_PATH, fsPromises) });
 
   const sha1Hex = (value: string) => crypto.createHash('sha1').update(value).digest('hex');
   const projectIconBaseName = (projectId: string) => `project-${sha1Hex(projectId)}`;
@@ -111,13 +113,10 @@ export const createSettingsRuntime = (deps: SettingsRuntimeDependencies) => {
 
   const readJsonFile = async (filePath: string) => {
     try {
-      const raw = await fsPromises.readFile(filePath, 'utf8');
-      const parsed: unknown = JSON.parse(raw);
+      const parsed: unknown = parseJsonFileText(await fsPromises.readFile(filePath, 'utf8'));
       return hasFields(parsed) ? parsed : null;
     } catch (error) {
-      if (hasErrorCode(error) && error.code === 'ENOENT') {
-        return null;
-      }
+      if (hasErrorCode(error) && error.code === 'ENOENT') return null;
       throw error;
     }
   };

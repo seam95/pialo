@@ -1,4 +1,4 @@
-import type { PreferenceFields, SettingsSurface } from './settings-files.js';
+import { flattenPreferences, type PreferenceFields, type SettingsSurface } from './settings-files.js';
 import type { SettingsDocument } from './settings-helpers.js';
 import type { SettingsFileState, SettingsFileRevision } from './settings-file-state.js';
 import type { SettingsWriteQueue } from './settings-write-queue.js';
@@ -108,7 +108,10 @@ export const createExclusiveSettingsSave = (dependencies: ExclusiveSettingsSaveD
 
         const preferences = await readPreferences();
         const disk = settingsRead.status === 'ok' ? settingsRead.document : (lastGood() ?? {});
-        const merged = mergeOwnedSettings(disk, input.settings, ownedKeys);
+        const base = preferences.status === 'ok'
+          ? { ...instancePartOf(disk), ...flattenPreferences(preferences.fields, input.surface ?? null) }
+          : disk;
+        const merged = mergeOwnedSettings(base, input.settings, ownedKeys);
         const snapshot = now();
 
         let nextFields: PreferenceFields | null = null;

@@ -176,4 +176,39 @@ describe('settings file state', () => {
     expect(setAside).toEqual([]);
     expect((await fs.readdir(root))).toEqual(['settings.json']);
   });
+
+  it('reads settings saved with a leading UTF-8 byte order mark', async () => {
+    const { root, state } = await setup();
+    const file = path.join(root, 'settings.json');
+    await fs.writeFile(file, '\uFEFF' + JSON.stringify({ lightThemeId: 'from-bom' }));
+
+    const read = await state.read(file);
+    expect(read.status).toBe('ok');
+    expect(read.status === 'ok' ? read.document : null).toEqual({ lightThemeId: 'from-bom' });
+  });
+
+  it('rechecks under the recovery lock before setting a blank file aside', async () => {
+    const { root, setAside } = await setup();
+    const file = path.join(root, 'preferences.json');
+    await fs.writeFile(file, '\0');
+    const replacement = { version: 1, fields: { darkThemeId: { value: 'replacement', updatedAt: 2 } } };
+    let lockCalls = 0;
+    const state = createSettingsFileState({
+      fsPromises: fs,
+      path,
+      crypto,
+      onSetAside: (name) => setAside.push(name),
+      withRecoveryLock: async (_filePath, task) => {
+        lockCalls += 1;
+        await fs.writeFile(file, JSON.stringify(replacement));
+        return task();
+      },
+    });
+
+    const read = await state.read(file);
+    expect(lockCalls).toBe(1);
+    expect(read.status).toBe('ok');
+    expect(read.status === 'ok' ? read.document : null).toEqual(replacement);
+    expect(setAside).toEqual([]);
+  });
 });

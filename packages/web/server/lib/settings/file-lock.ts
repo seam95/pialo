@@ -113,3 +113,15 @@ export const withFileLock = async <Result>(
     }
   }
 };
+
+export const createSettingsLock = (
+  settingsFilePath: string,
+  fsPromises: LockFs,
+) => {
+  const lockDirectory = path.dirname(settingsFilePath);
+  const lockPath = path.join(lockDirectory, '.settings-write.lock');
+  return async <Result>(_filePath: string, task: () => Promise<Result>): Promise<Result> => {
+    await fsPromises.mkdir(lockDirectory, { recursive: true, mode: 0o700 }).catch(() => undefined);
+    return withFileLock(lockPath, task, { fsPromises });
+  };
+};
