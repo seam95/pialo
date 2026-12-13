@@ -2,8 +2,6 @@ import React from 'react';
 import type {
   ManagedPromptView,
   ManagedSkillView,
-  SkillDocument,
-  PromptDocument,
   SkillUpdateCheckItem,
   SkillUpdateFromSourceResult,
   SkillUpdatesCheckResult,
@@ -12,19 +10,10 @@ import type {
 import { Icon } from '@/components/icon/Icon';
 import { Button } from '@/components/ui/button';
 import { useConfirmDialog } from '@/components/ui/confirm-dialog';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { SortableTabsStrip, type SortableTabsStripItem } from '@/components/ui/sortable-tabs-strip';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
-import { Textarea } from '@/components/ui/textarea';
+import { useCapabilityDetailReset } from '@/components/sections/shared/capabilityDetailReset';
 import {
   CapabilityEmptyState,
   CapabilityGroupHeader,
@@ -33,24 +22,30 @@ import {
   type CapabilityFilterOption,
 } from '@/components/sections/shared/CapabilityWorkbench';
 import { matchesCapabilityQuery } from '@/components/sections/shared/capabilityQuery';
-import { openGlobalCapabilitySettings, openProjectTrustSettings } from '@/components/sections/shared/capabilityTrustNavigation';
+import { openProjectTrustSettings } from '@/components/sections/shared/capabilityTrustNavigation';
 import {
   SettingsCardChip,
   SettingsCardPill,
 } from '@/components/sections/shared/SettingsCards';
 import { SettingsPageLayout } from '@/components/sections/shared/SettingsPageLayout';
-import { SettingsSection, SettingsStackedField } from '@/components/sections/shared/SettingsSection';
+import { SettingsSection } from '@/components/sections/shared/SettingsSection';
+import { SkillDetail, type SkillDetailTarget } from './SkillDetail';
 import { SkillImportPanel } from './SkillImportPanel';
+import { shortCommit, skillAnchorIcon, skillStatusOf } from './skillMeta';
 import { useSkillsSettings } from '@/hooks/useSkillsSettings';
 import { useSkillsTab, type SkillsTab } from '@/hooks/useSkillsTab';
 import { useI18n } from '@/lib/i18n';
+import { getRuntimeKey } from '@/lib/runtime-switch';
 import { useUIStore } from '@/stores/useUIStore';
 
 type ScopeFilter = 'all' | 'builtin' | 'user' | 'project';
-type EditorMode = 'create' | 'edit' | 'preview';
-type EditorState =
-  | { kind: 'skill'; mode: EditorMode; entry: ManagedSkillView | null; document: SkillDocument | null; scope: 'user' | 'project' }
-  | { kind: 'prompt'; mode: EditorMode; entry: ManagedPromptView | null; document: PromptDocument | null; scope: 'user' | 'project' };
+
+interface SkillDetailSelection {
+  directory: string | null;
+  runtimeKey: string;
+  tab: SkillsTab;
+  target: SkillDetailTarget;
+}
 
 const GROUP_ORDER = ['builtin', 'user', 'project', 'alias'] as const;
 
@@ -61,117 +56,7 @@ const GROUP_LABEL_KEYS = {
   alias: 'settings.skills.workbench.group.alias',
 } as const;
 
-const skillTemplate = '---\nname: my-skill\ndescription: Describe when this skill applies.\n---\n\nWrite the instructions here.\n';
-const promptTemplate = '---\ndescription: Describe the prompt.\n---\n\nWrite the prompt here. Use $1 and $@ for arguments.\n';
-
-const bytesOf = (content: string): number => new TextEncoder().encode(content).length;
-
-const shortCommit = (commit: string): string => commit.slice(0, 7);
-
-const skillAnchorIcon = (skill: ManagedSkillView): 'github' | 'sparkling' | 'book-open' | 'file-text' => {
-  if (skill.origin !== undefined) return 'github';
-  if (skill.scope === 'builtin') return 'sparkling';
-  if (skill.packageSource !== undefined) return 'book-open';
-  return 'file-text';
-};
-
 const errorMessage = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause));
-
-interface DocumentDialogProps {
-  open: boolean;
-  title: string;
-  mode: EditorMode;
-  kind: 'skill' | 'prompt';
-  name: string;
-  path?: string | null;
-  onNameChange: (name: string) => void;
-  content: string;
-  onContentChange: (content: string) => void;
-  saving: boolean;
-  error: string | null;
-  onOpenChange: (open: boolean) => void;
-  onSave: () => void;
-  onDelete?: () => void;
-}
-
-const DocumentDialog: React.FC<DocumentDialogProps> = ({
-  open,
-  title,
-  mode,
-  kind,
-  name,
-  path,
-  onNameChange,
-  content,
-  onContentChange,
-  saving,
-  error,
-  onOpenChange,
-  onSave,
-  onDelete,
-}) => {
-  const { t } = useI18n();
-  const bytes = bytesOf(content);
-  const nameValid = mode !== 'create' || /^[a-z0-9][a-z0-9_-]{0,63}$/.test(name);
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          {path ? (
-            <p dir="ltr" className="break-all font-mono typography-micro text-muted-foreground">{path}</p>
-          ) : null}
-          <DialogDescription>{t('settings.skills.workbench.editor.description')}</DialogDescription>
-        </DialogHeader>
-        <div className="space-y-4">
-          {mode === 'create' ? (
-            <SettingsStackedField
-              label={t('settings.skills.workbench.editor.name')}
-              description={t('settings.skills.workbench.editor.nameHint')}
-              descriptionPlacement="after"
-            >
-              <Input
-                value={name}
-                onChange={(event: React.ChangeEvent<HTMLInputElement>) => onNameChange(event.target.value)}
-                placeholder={t('settings.skills.workbench.editor.namePlaceholder')}
-                aria-label={t('settings.skills.workbench.editor.name')}
-              />
-            </SettingsStackedField>
-          ) : null}
-          <SettingsStackedField
-            label={kind === 'skill' ? 'SKILL.md' : t('settings.prompts.workbench.editor.content')}
-            description={t('settings.skills.workbench.editor.bytes', { bytes })}
-            descriptionPlacement="after"
-            controlClassName="w-full max-w-none"
-          >
-            <Textarea
-              dir="ltr"
-              rows={12}
-              outerClassName="min-h-64"
-              className="w-full font-mono typography-meta bg-transparent"
-              value={content}
-              readOnly={mode === 'preview'}
-              aria-label={kind === 'skill' ? 'SKILL.md' : t('settings.prompts.workbench.editor.content')}
-              onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) => onContentChange(event.target.value)}
-            />
-          </SettingsStackedField>
-          {error ? <p role="alert" className="typography-meta text-[var(--status-error)]">{error}</p> : null}
-        </div>
-        <DialogFooter>
-          {mode === 'edit' && onDelete ? (
-            <Button variant="ghost" onClick={onDelete}>{t('settings.mcp.workbench.actions.delete')}</Button>
-          ) : null}
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>{t('settings.mcp.workbench.editor.cancel')}</Button>
-          {mode !== 'preview' ? (
-            <Button onClick={onSave} disabled={saving || !nameValid}>
-              {saving ? t('settings.mcp.workbench.editor.saving') : t('settings.mcp.workbench.editor.save')}
-            </Button>
-          ) : null}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-};
 
 export interface SkillsWorkbenchProps {
   directory: string | null;
@@ -191,11 +76,7 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
   const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const [scopeFilter, setScopeFilter] = React.useState<ScopeFilter>('all');
   const [search, setSearch] = React.useState('');
-  const [editor, setEditor] = React.useState<EditorState | null>(null);
-  const [draftName, setDraftName] = React.useState('');
-  const [draftContent, setDraftContent] = React.useState('');
-  const [saving, setSaving] = React.useState(false);
-  const [editorError, setEditorError] = React.useState<string | null>(null);
+  const [selection, setSelection] = React.useState<SkillDetailSelection | null>(null);
   const [checkingUpdates, setCheckingUpdates] = React.useState(false);
   const [updateCheck, setUpdateCheck] = React.useState<SkillUpdatesCheckResult | null>(null);
   const [updateCheckDismissed, setUpdateCheckDismissed] = React.useState(false);
@@ -203,6 +84,14 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
   const [updatingId, setUpdatingId] = React.useState<string | null>(null);
   const [updateError, setUpdateError] = React.useState<string | null>(null);
   const previousUpdateDirectory = React.useRef(directory);
+  const runtimeKey = getRuntimeKey();
+
+  const backToList = (): void => { setSelection(null); };
+  useCapabilityDetailReset(backToList);
+
+  const openDetail = (target: SkillDetailTarget): void => {
+    setSelection({ directory, runtimeKey, tab, target });
+  };
 
   const skills = controller.skills;
   const prompts = controller.prompts;
@@ -246,105 +135,6 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
   const hasTrustNotice = controller.trust != null
     && (piResourcesUntrusted || controller.trust.pendingAliasSkills.length > 0);
 
-  const statusOf = (skill: ManagedSkillView) => {
-    const sharedSkill = skill.scope === 'user' || skill.scope === 'builtin';
-    if (sharedSkill && !skill.globalEnabled) {
-      return { label: t('settings.capability.globalDisabled'), tone: 'warning' as const };
-    }
-    if (!skill.admitted) return { label: t('settings.skills.workbench.status.untrusted'), tone: 'warning' as const };
-    if (!skill.enabled) return { label: t('settings.skills.workbench.status.disabled'), tone: 'neutral' as const };
-    if (skill.shadowed) return { label: t('settings.skills.workbench.status.shadowed'), tone: 'neutral' as const };
-    return { label: t('settings.skills.workbench.status.effective'), tone: 'success' as const };
-  };
-
-  const openSkillEditor = async (entry: ManagedSkillView | null, mode: EditorMode): Promise<void> => {
-    setEditorError(null);
-    if (entry === null) {
-      setDraftName('');
-      setDraftContent(skillTemplate);
-      setEditor({ kind: 'skill', mode: 'create', entry: null, document: null, scope: directory ? 'project' : 'user' });
-      return;
-    }
-    try {
-      const document = await controller.readSkill(entry.id);
-      setDraftName(entry.name);
-      setDraftContent(document.content);
-      setEditor({ kind: 'skill', mode, entry, document, scope: entry.scope === 'project' || entry.scope === 'alias' ? 'project' : 'user' });
-    } catch (cause) {
-      setEditorError(errorMessage(cause));
-    }
-  };
-
-  const openPromptEditor = async (entry: ManagedPromptView | null, mode: EditorMode): Promise<void> => {
-    setEditorError(null);
-    if (entry === null) {
-      setDraftName('');
-      setDraftContent(promptTemplate);
-      setEditor({ kind: 'prompt', mode: 'create', entry: null, document: null, scope: directory ? 'project' : 'user' });
-      return;
-    }
-    try {
-      const document = await controller.readPrompt(entry.id);
-      setDraftName(entry.name);
-      setDraftContent(document.content);
-      setEditor({ kind: 'prompt', mode, entry, document, scope: entry.scope });
-    } catch (cause) {
-      setEditorError(errorMessage(cause));
-    }
-  };
-
-  const saveEditor = async (): Promise<void> => {
-    if (!editor) return;
-    setSaving(true);
-    setEditorError(null);
-    try {
-      if (editor.kind === 'skill') {
-        if (editor.mode === 'create') {
-          await controller.saveSkill({ mode: 'create', scope: editor.scope, directory: directory ?? undefined, name: draftName, content: draftContent });
-        } else if (editor.document) {
-          await controller.saveSkill({ mode: 'edit', id: editor.document.id, directory: directory ?? undefined, content: draftContent, expectedMtimeMs: editor.document.metadata.mtimeMs });
-        }
-      } else if (editor.mode === 'create') {
-        await controller.savePrompt({ mode: 'create', scope: editor.scope, directory: directory ?? undefined, name: draftName, content: draftContent });
-      } else if (editor.document) {
-        await controller.savePrompt({ mode: 'edit', id: editor.document.id, directory: directory ?? undefined, content: draftContent, expectedMtimeMs: editor.document.metadata.mtimeMs });
-      }
-      setEditor(null);
-    } catch (cause) {
-      setEditorError(errorMessage(cause));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const removeEntry = async (): Promise<void> => {
-    if (!editor?.entry) return;
-    const skillName = editor.entry.name;
-    setEditor(null);
-    const removed = await confirm({
-      title: editor.kind === 'skill'
-        ? t('settings.skills.workbench.delete.title', { name: skillName })
-        : t('settings.prompts.workbench.delete.title', { name: skillName }),
-      message: editor.kind === 'skill'
-        ? t('settings.skills.workbench.delete.message')
-        : t('settings.prompts.workbench.delete.message'),
-      action: t('settings.mcp.workbench.actions.delete'),
-      destructive: true,
-    });
-    if (!removed) return;
-    try {
-      if (editor.kind === 'skill') {
-        const document = await controller.readSkill(editor.entry.id);
-        await controller.removeSkill({ id: editor.entry.id, expectedMtimeMs: document.metadata.mtimeMs });
-      } else {
-        const document = await controller.readPrompt(editor.entry.id);
-        await controller.removePrompt({ id: editor.entry.id, expectedMtimeMs: document.metadata.mtimeMs });
-      }
-    } catch (cause) {
-      setEditorError(errorMessage(cause));
-    }
-  };
-
   React.useEffect(() => {
     if (previousUpdateDirectory.current === directory) return;
     previousUpdateDirectory.current = directory;
@@ -384,8 +174,8 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
     });
   };
 
-  const updateFromSource = async (skill: ManagedSkillView): Promise<void> => {
-    if (skill.origin === undefined) return;
+  const updateFromSource = async (skill: ManagedSkillView): Promise<boolean> => {
+    if (skill.origin === undefined) return false;
     const scope = skill.scope === 'project' ? 'project' : 'user';
     setUpdatingId(skill.id);
     setUpdateError(null);
@@ -398,23 +188,86 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
           action: t('settings.skills.updates.update'),
           destructive: true,
         });
-        if (!approved) return;
+        if (!approved) return false;
         const forced = await controller.updateSkill({ id: skill.id, scope, overwriteLocalChanges: true });
         applyUpdateOutcome(forced);
-        if (forced.status !== 'local-changes-conflict') await controller.refresh();
-        return;
+        if (forced.status !== 'local-changes-conflict') {
+          await controller.refresh();
+          return forced.status === 'updated';
+        }
+        return false;
       }
       applyUpdateOutcome(outcome);
-      if (outcome.status === 'updated') await controller.refresh();
+      if (outcome.status === 'updated') {
+        await controller.refresh();
+        return true;
+      }
+      return false;
     } catch (cause) {
       setUpdateError(errorMessage(cause));
+      return false;
     } finally {
       setUpdatingId(null);
     }
   };
 
+  const activeTarget = selection !== null
+    && selection.directory === directory
+    && selection.runtimeKey === runtimeKey
+    && selection.tab === tab
+    ? selection.target
+    : null;
+
+  const selectedSkill = activeTarget?.kind === 'skill' && activeTarget.mode !== 'create'
+    ? skills.find((entry) => entry.id === activeTarget.skillId) ?? null
+    : null;
+  const selectedPrompt = activeTarget?.kind === 'prompt' && activeTarget.mode !== 'create'
+    ? prompts.find((entry) => entry.id === activeTarget.promptId) ?? null
+    : null;
+
+  const detailReady = activeTarget !== null && (
+    activeTarget.mode === 'create'
+    || (activeTarget.kind === 'skill' ? selectedSkill !== null : selectedPrompt !== null)
+  );
+
+  const tabItems = React.useMemo<Array<SortableTabsStripItem & { id: 'skills' | 'prompts' }>>(() => [
+    { id: 'skills', label: t('settings.skills.workbench.tab.skills') },
+    { id: 'prompts', label: t('settings.skills.workbench.tab.prompts') },
+  ], [t]);
+
+  if (detailReady && activeTarget !== null) {
+    const detailKey = activeTarget.mode === 'create'
+      ? `${activeTarget.kind}:create`
+      : activeTarget.kind === 'skill'
+        ? `skill:${activeTarget.skillId}`
+        : `prompt:${activeTarget.promptId}`;
+    return (
+      <>
+        <SkillDetail
+          key={detailKey}
+          target={activeTarget}
+          directory={directory}
+          skillEntry={selectedSkill}
+          promptEntry={selectedPrompt}
+          updateItem={selectedSkill ? updateItems.get(selectedSkill.id) : undefined}
+          updating={selectedSkill !== null && updatingId === selectedSkill.id}
+          onBack={backToList}
+          onReadSkill={controller.readSkill}
+          onReadPrompt={controller.readPrompt}
+          onSaveSkill={controller.saveSkill}
+          onSavePrompt={controller.savePrompt}
+          onRemoveSkill={controller.removeSkill}
+          onRemovePrompt={controller.removePrompt}
+          onSetSkillEnabled={controller.setSkillEnabled}
+          onUpdateFromSource={updateFromSource}
+        />
+        {confirmDialog}
+      </>
+    );
+  }
+
   const renderSkill = (skill: ManagedSkillView) => {
-    const status = statusOf(skill);
+    const status = skillStatusOf(skill, t);
     const updateItem = updateItems.get(skill.id);
     const updateAvailable = updateItem?.status === 'update-available';
     const updating = updatingId === skill.id;
@@ -430,16 +283,30 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
       />
     );
     const secondaryChips = skill.disableModelInvocation || skill.readOnly || skill.packageSource !== undefined;
+    const open = () => openDetail({
+      kind: 'skill',
+      mode: skill.readOnly ? 'preview' : 'edit',
+      skillId: skill.id,
+      scope: skill.scope === 'project' || skill.scope === 'alias' ? 'project' : 'user',
+    });
     return (
       <div
         key={skill.id}
-        className="tr-tile flex flex-col gap-2.5 rounded-lg px-4 py-3 @sm:flex-row @sm:items-center @sm:gap-3"
+        role="button"
+        tabIndex={0}
+        className="tr-tile tr-tile-hover group flex cursor-pointer items-center gap-3 rounded-lg px-3.5 py-2.5"
+        onClick={open}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          event.preventDefault();
+          open();
+        }}
       >
-        <span className="tr-tile-inset hidden size-8 shrink-0 items-center justify-center rounded-md @sm:flex">
+        <span className="tr-tile-inset flex size-8 shrink-0 items-center justify-center rounded-md">
           <Icon name={skillAnchorIcon(skill)} className="size-4 text-muted-foreground" />
         </span>
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex min-w-0 items-center gap-1.5">
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <span title={skill.name} className="min-w-0 truncate typography-ui-label font-medium text-foreground">{skill.name}</span>
             <SettingsCardPill tone={status.tone}>{status.label}</SettingsCardPill>
             {updateAvailable ? (
@@ -447,7 +314,7 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
             ) : null}
           </div>
           {skill.description ? (
-            <p title={skill.description} className="typography-meta text-muted-foreground line-clamp-2">{skill.description}</p>
+            <p title={skill.description} className="truncate typography-micro text-muted-foreground">{skill.description}</p>
           ) : null}
           {skill.origin !== undefined || secondaryChips ? (
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 typography-micro text-muted-foreground">
@@ -477,98 +344,82 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
             </div>
           ) : null}
         </div>
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-          {updateAvailable ? (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={updatingId !== null}
-              onClick={() => void updateFromSource(skill)}
-            >
-              {updating ? <Spinner className="size-3.5" aria-hidden /> : t('settings.skills.updates.update')}
-            </Button>
-          ) : null}
-          {!skill.packageSource ? (
-            <>
-              {globalScope && !directory ? (
-                <span className="inline-flex h-7 items-center gap-1.5 typography-micro text-muted-foreground">
-                  {t('settings.skills.workbench.global')}
-                  <Switch
-                    size="sm"
-                    checked={skill.globalEnabled}
-                    disabled={updating}
-                    aria-label={t('settings.skills.workbench.switch.global', { name: skill.name })}
-                    onCheckedChange={(checked: boolean) => void controller.setSkillEnabled(skill.id, 'global', checked)}
-                  />
-                </span>
-              ) : null}
-              {globalScope && directory ? (
-                <span className="inline-flex h-7 items-center gap-1.5 typography-micro text-muted-foreground">
-                  {t('settings.skills.workbench.project')}
-                  {projectSwitch}
-                </span>
-              ) : projectSwitch}
-              {globalScope && directory && skill.projectOverride !== null ? (
-                <Button
+        <span className="flex shrink-0 items-center text-muted-foreground group-hover:text-foreground">
+          <Icon name="arrow-right-s" className="size-3.5" />
+        </span>
+        {!skill.packageSource ? (
+          <div
+            className="flex shrink-0 items-center gap-1.5"
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => event.stopPropagation()}
+          >
+            {globalScope && !directory ? (
+              <span className="inline-flex h-7 items-center gap-1.5 typography-micro text-muted-foreground">
+                {t('settings.skills.workbench.global')}
+                <Switch
                   size="sm"
-                  variant="ghost"
+                  checked={skill.globalEnabled}
                   disabled={updating}
-                  onClick={() => void controller.setSkillEnabled(skill.id, 'project', null)}
-                >
-                  {t('settings.skills.workbench.inherit')}
-                </Button>
-              ) : null}
-              {directory && globallyLocked ? (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={updating}
-                  onClick={() => openGlobalCapabilitySettings('skills.installed')}
-                >
-                  {t('settings.capability.globalSettings')}
-                </Button>
-              ) : null}
-            </>
-          ) : null}
-          <Button size="sm" variant="ghost" disabled={updating} onClick={() => void openSkillEditor(skill, skill.readOnly ? 'preview' : 'edit')}>
-            {t('settings.mcp.workbench.actions.edit')}
-          </Button>
-        </div>
+                  aria-label={t('settings.skills.workbench.switch.global', { name: skill.name })}
+                  onCheckedChange={(checked: boolean) => void controller.setSkillEnabled(skill.id, 'global', checked)}
+                />
+              </span>
+            ) : null}
+            {globalScope && directory ? (
+              <span className="inline-flex h-7 items-center gap-1.5 typography-micro text-muted-foreground">
+                {t('settings.skills.workbench.project')}
+                {projectSwitch}
+              </span>
+            ) : projectSwitch}
+          </div>
+        ) : null}
       </div>
     );
   };
 
-  const renderPrompt = (prompt: ManagedPromptView) => (
-    <div
-      key={prompt.id}
-      className="tr-tile flex flex-col gap-2 rounded-lg px-3.5 py-2 @sm:flex-row @sm:items-center @sm:gap-3"
-    >
-      <div className="min-w-0 flex-1 space-y-0.5">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <span title={prompt.name} className="min-w-0 truncate typography-ui-label font-medium text-foreground">{prompt.name}</span>
-          {prompt.readOnly ? (
-            <SettingsCardChip>{t('settings.prompts.workbench.readOnly')}</SettingsCardChip>
-          ) : null}
-          {prompt.packageSource ? (
-            <SettingsCardChip>{prompt.packageSource}</SettingsCardChip>
+  const renderPrompt = (prompt: ManagedPromptView) => {
+    const open = () => openDetail({
+      kind: 'prompt',
+      mode: prompt.readOnly ? 'preview' : 'edit',
+      promptId: prompt.id,
+      scope: prompt.scope,
+    });
+    return (
+      <div
+        key={prompt.id}
+        role="button"
+        tabIndex={0}
+        className="tr-tile tr-tile-hover group flex cursor-pointer items-center gap-3 rounded-lg px-3.5 py-2.5"
+        onClick={open}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          event.preventDefault();
+          open();
+        }}
+      >
+        <span className="tr-tile-inset flex size-8 shrink-0 items-center justify-center rounded-md">
+          <Icon name="file-text" className="size-4 text-muted-foreground" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <span title={prompt.name} className="min-w-0 truncate typography-ui-label font-medium text-foreground">{prompt.name}</span>
+            {prompt.readOnly ? (
+              <SettingsCardChip>{t('settings.prompts.workbench.readOnly')}</SettingsCardChip>
+            ) : null}
+            {prompt.packageSource ? (
+              <SettingsCardChip>{prompt.packageSource}</SettingsCardChip>
+            ) : null}
+          </div>
+          {prompt.description ? (
+            <p title={prompt.description} className="mt-0.5 truncate typography-micro text-muted-foreground">{prompt.description}</p>
           ) : null}
         </div>
-        {prompt.description ? (
-          <p title={prompt.description} className="truncate typography-meta text-muted-foreground">{prompt.description}</p>
-        ) : null}
+        <span className="flex shrink-0 items-center text-muted-foreground group-hover:text-foreground">
+          <Icon name="arrow-right-s" className="size-3.5" />
+        </span>
       </div>
-      <div className="flex shrink-0 items-center gap-1.5">
-        <Button size="sm" variant="ghost" onClick={() => void openPromptEditor(prompt, prompt.readOnly ? 'preview' : 'edit')}>
-          {t('settings.mcp.workbench.actions.edit')}
-        </Button>
-      </div>
-    </div>
-  );
-
-  const tabItems = React.useMemo<Array<SortableTabsStripItem & { id: 'skills' | 'prompts' }>>(() => [
-    { id: 'skills', label: t('settings.skills.workbench.tab.skills') },
-    { id: 'prompts', label: t('settings.skills.workbench.tab.prompts') },
-  ], [t]);
+    );
+  };
 
   return (
     <>
@@ -629,7 +480,9 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
             <Button
               size="sm"
               data-settings-item={tab === 'skills' ? 'skills.create' : 'prompts.create'}
-              onClick={() => void (tab === 'skills' ? openSkillEditor(null, 'create') : openPromptEditor(null, 'create'))}
+              onClick={() => openDetail(tab === 'skills'
+                ? { kind: 'skill', mode: 'create', scope: directory ? 'project' : 'user' }
+                : { kind: 'prompt', mode: 'create', scope: directory ? 'project' : 'user' })}
             >
               <Icon name="add" className="me-1.5 size-3.5" />
               {tab === 'skills' ? t('settings.skills.workbench.create') : t('settings.prompts.workbench.create')}
@@ -739,27 +592,6 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
           )}
         </SettingsSection>
       )}
-
-      {editor ? (
-        <DocumentDialog
-          open
-          title={editor.mode === 'create'
-            ? (editor.kind === 'skill' ? t('settings.skills.workbench.editor.createTitle') : t('settings.prompts.workbench.editor.createTitle'))
-            : t('settings.skills.workbench.editor.editTitle', { name: draftName })}
-          mode={editor.mode}
-          kind={editor.kind}
-          name={draftName}
-          path={editor.entry?.path ?? null}
-          onNameChange={setDraftName}
-          content={draftContent}
-          onContentChange={setDraftContent}
-          saving={saving}
-          error={editorError}
-          onOpenChange={(open: boolean) => { if (!open) setEditor(null); }}
-          onSave={() => void saveEditor()}
-          onDelete={editor.mode === 'edit' ? () => void removeEntry() : undefined}
-        />
-      ) : null}
       {confirmDialog}
     </>
   );

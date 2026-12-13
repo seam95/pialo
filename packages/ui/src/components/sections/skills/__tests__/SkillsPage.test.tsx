@@ -78,6 +78,7 @@ describe('SkillsPage', () => {
       Element: dom.Element,
       HTMLElement: dom.HTMLElement,
       HTMLInputElement: dom.HTMLInputElement,
+      HTMLTextAreaElement: dom.HTMLTextAreaElement,
       Event: dom.Event,
       CustomEvent: dom.CustomEvent,
       MouseEvent: dom.MouseEvent,
@@ -386,18 +387,68 @@ describe('SkillsPage', () => {
     expect(client.setSkillEnabled).toHaveBeenCalledTimes(1);
   });
 
-  test('keeps the skill path out of the row and shows it in the editor', async () => {
+  const openRow = async (container: ParentNode, name: string) => {
+    const row = Array.from(container.querySelectorAll<HTMLElement>('.tr-tile')).find((entry) => (
+      Array.from(entry.querySelectorAll('span')).some((span) => span.textContent?.trim() === name)
+    ));
+    if (!row) throw new Error(`Missing row: ${name}`);
+    await act(async () => { row.click(); });
+    await settle();
+  };
+
+  test('keeps the skill path out of the row and shows it in the detail', async () => {
     await setup();
     const container = await render({ workbench: 'alpha' });
     await settle();
 
-    const row = Array.from(container.querySelectorAll('.tr-tile')).find((entry) => entry.textContent?.includes('review'));
+    const row = Array.from(container.querySelectorAll<HTMLElement>('.tr-tile')).find((entry) => entry.textContent?.includes('review'));
     if (!row) throw new Error('Missing review row');
     expect(row.textContent).not.toContain('/home/me/.pi/agent/skills/review/SKILL.md');
+    expect(row.querySelector('use[href="#tr-arrow-right-s"]')).not.toBeNull();
 
-    await act(async () => { button(row, 'Edit').click(); });
+    await openRow(container, 'review');
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.textContent).toContain('/home/me/.pi/agent/skills/review/SKILL.md');
+    expect(container.querySelector<HTMLTextAreaElement>('[aria-label="SKILL.md"]')?.value).toContain('name: review');
+  });
+
+  test('opens a read-only skill in read-only detail and confirms discarding unsaved edits on back', async () => {
+    await setup();
+    const { resetCapabilityDetails } = await import('@/components/sections/shared/capabilityDetailReset');
+    const container = await render({ workbench: 'alpha' });
     await settle();
-    expect(document.body.textContent).toContain('/home/me/.pi/agent/skills/review/SKILL.md');
+
+    await openRow(container, 'commit');
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.querySelector<HTMLTextAreaElement>('[aria-label="SKILL.md"]')?.readOnly).toBe(true);
+    expect(Array.from(container.querySelectorAll('button')).some((entry) => entry.textContent?.trim() === 'Save')).toBe(false);
+    await act(async () => { button(container, 'Skills').click(); });
+    await settle();
+    expect(container.textContent).toContain('Built-in skills');
+
+    await act(async () => { button(container, 'New skill').click(); });
+    await settle();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    const nameInput = container.querySelector<HTMLInputElement>('[aria-label="Slug"]');
+    if (!nameInput) throw new Error('Missing skill name input');
+    const setValue = Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, 'value')?.set;
+    if (!setValue) throw new Error('Missing input value setter');
+    await act(async () => {
+      setValue.call(nameInput, 'draft-skill');
+      nameInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { button(container, 'Skills').click(); });
+    await settle();
+    const confirmDialog = document.querySelector('[role="dialog"]');
+    expect(confirmDialog?.textContent).toContain('Discard unsaved changes?');
+    await act(async () => { button(confirmDialog as ParentNode, 'Discard').click(); });
+    await settle();
+    expect(container.textContent).toContain('Built-in skills');
+
+    await openRow(container, 'review');
+    await act(async () => { resetCapabilityDetails(); });
+    await settle();
+    expect(container.textContent).toContain('Built-in skills');
   });
 
   test('shows manual-only and read-only state without a switch on package-like rows', async () => {
@@ -442,8 +493,20 @@ describe('SkillsPage', () => {
     expect(client.projectTrustSummary).not.toHaveBeenCalled();
   });
 
-  test('switches to the prompt templates tab', async () => {
-    await setup({ prompts: [prompt({ name: 'release', description: 'Draft release notes' })] });
+  test('switches to the prompt templates tab and opens a prompt in detail', async () => {
+    const client = await setup({ prompts: [prompt({ name: 'release', description: 'Draft release notes' })] });
+    spies.push(spyOn(client.piClient, 'readPrompt').mockResolvedValue({
+      id: 'user:prompts/review.md',
+      content: '---\ndescription: Draft release notes\n---\n\nWrite release notes.\n',
+      metadata: {
+        name: 'release',
+        description: 'Draft release notes',
+        scope: 'user',
+        path: '/home/me/.pi/agent/prompts/review.md',
+        readOnly: false,
+        mtimeMs: 1,
+      },
+    }));
     const container = await render();
     await settle();
 
@@ -451,6 +514,10 @@ describe('SkillsPage', () => {
     expect(container.textContent).toContain('release');
     expect(container.textContent).toContain('Draft release notes');
     expect(container.querySelector('[data-settings-item="prompts.list"]')).not.toBeNull();
+
+    await openRow(container, 'release');
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.querySelector<HTMLTextAreaElement>('textarea')?.value).toContain('Write release notes.');
   });
 
   test('ignores stale skill responses after switching directories', async () => {
@@ -780,6 +847,7 @@ describe('SkillsPage', () => {
     expect(container.textContent).toContain('0123456 -> fedcba9');
     expect(container.textContent).toContain('1 skills can be updated');
 
+    await openRow(container, 'review');
     await act(async () => { button(container, 'Update').click(); });
     await settle();
     const dialog = document.body.querySelector('[data-slot="dialog-content"]');
