@@ -5,10 +5,12 @@
 Project directory activation and server-owned project config storage.
 `POST /api/pialo/directory` validates a path, adds it to Pialo's
 project list if needed, and saves `activeProjectId` and `lastDirectory`.
-`{ create: true }` creates the directory before validation, including outside
-the previously active workspace. It does not restart the agent. If creation
-succeeds but validation or settings persistence fails, the directory remains;
-the route reports failure rather than removing files it may not own.
+`{ create: true }` runs `validateDirectoryPath` first and creates the resolved
+directory only when validation fails with `reason: 'not-found'`, then validates
+again. Refused or invalid paths are never created on disk. It does not restart
+the agent. If creation succeeds but the second validation or settings
+persistence fails, the directory remains; the route reports failure rather than
+removing files it may not own.
 
 Server-owned storage for a project's per-user config file,
 `~/.config/pialo/projects/<projectId>.json`. The file holds two

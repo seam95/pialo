@@ -1,9 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import express from 'express';
 import request from 'supertest';
-import path from 'node:path';
 import { registerCommonRequestMiddleware } from '../server-frame/core-routes.js';
 import { registerProjectDirectoryRoutes } from './routes.js';
+
+const missingThenValid = (directory) => {
+  let calls = 0;
+  return vi.fn(async () => {
+    calls += 1;
+    return calls === 1
+      ? { ok: false, error: 'Directory not found', reason: 'not-found', requestedDirectory: directory }
+      : { ok: true, directory };
+  });
+};
 
 const createApp = (overrides = {}) => {
   const app = express();
@@ -22,15 +31,18 @@ const createApp = (overrides = {}) => {
 
 describe('Pialo project directory route', () => {
   it('creates and activates a requested project outside the active workspace', async () => {
-    const { app, dependencies } = createApp();
+    const { app, dependencies } = createApp({
+      validateDirectoryPath: missingThenValid('/projects/testing-one'),
+    });
 
     const response = await request(app)
       .post('/api/pialo/directory')
       .send({ path: '/projects/testing-one', create: true })
       .expect(200);
 
-    expect(dependencies.fsPromises.mkdir).toHaveBeenCalledWith(path.resolve('/projects/testing-one'), { recursive: true });
+    expect(dependencies.fsPromises.mkdir).toHaveBeenCalledWith('/projects/testing-one', { recursive: true });
     expect(dependencies.validateDirectoryPath).toHaveBeenCalledWith('/projects/testing-one');
+    expect(dependencies.validateDirectoryPath).toHaveBeenCalledTimes(2);
     expect(response.body).toMatchObject({
       success: true,
       restarted: false,
@@ -41,6 +53,47 @@ describe('Pialo project directory route', () => {
       },
     });
     expect(response.body.settings.activeProjectId).toBe(response.body.settings.projects[0].id);
+  });
+
+  it('does not create a directory that already validates', async () => {
+    const { app, dependencies } = createApp();
+
+    await request(app)
+      .post('/api/pialo/directory')
+      .send({ path: '/projects/existing', create: true })
+      .expect(200);
+
+    expect(dependencies.validateDirectoryPath).toHaveBeenCalledOnce();
+    expect(dependencies.fsPromises.mkdir).not.toHaveBeenCalled();
+  });
+
+  it('refuses a path the validator rejects without creating it', async () => {
+    const { app, dependencies } = createApp({
+      validateDirectoryPath: vi.fn(async () => ({ ok: false, error: 'Directory is not permitted' })),
+    });
+
+    const response = await request(app)
+      .post('/api/pialo/directory')
+      .send({ path: '/restricted/repo', create: true })
+      .expect(400);
+
+    expect(response.body).toEqual({ error: 'Directory is not permitted' });
+    expect(dependencies.validateDirectoryPath).toHaveBeenCalledOnce();
+    expect(dependencies.fsPromises.mkdir).not.toHaveBeenCalled();
+  });
+
+  it('creates the path that validation resolved', async () => {
+    const { app, dependencies } = createApp({
+      validateDirectoryPath: missingThenValid('/home/user/project'),
+    });
+
+    await request(app)
+      .post('/api/pialo/directory')
+      .send({ path: '~/project', create: true })
+      .expect(200);
+
+    expect(dependencies.fsPromises.mkdir).toHaveBeenCalledWith('/home/user/project', { recursive: true });
+    expect(dependencies.validateDirectoryPath).toHaveBeenLastCalledWith('~/project');
   });
 
   it('does not create a directory for the existing activation flow', async () => {
@@ -124,6 +177,7 @@ describe('Pialo project directory route', () => {
 
   it('reports persistence failure rather than successful activation', async () => {
     const { app, dependencies } = createApp({
+      validateDirectoryPath: missingThenValid('/projects/new'),
       persistSettings: vi.fn(async () => { throw new Error('Settings write failed'); }),
     });
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});

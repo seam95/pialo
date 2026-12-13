@@ -186,7 +186,7 @@ export interface ScheduledTaskStatePatch {
 
 export type DirectoryValidation =
   | { ok: true; directory: string }
-  | { ok: false; error: string; directory?: never };
+  | { ok: false; error: string; directory?: never; reason?: 'not-found'; requestedDirectory?: string };
 
 export interface SessionProjectDependencies {
   validateDirectoryPath: (directory: string) => Promise<DirectoryValidation>;

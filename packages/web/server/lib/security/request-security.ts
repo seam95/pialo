@@ -1,4 +1,7 @@
+import type http from 'node:http';
 import { sessionCookieNameForRequest } from '../ui-auth/session-cookie.js';
+import { readAdvertisedLanUrl } from './bind-host.js';
+import { guardServerHosts } from './host-guard.js';
 import type { Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
 
@@ -232,9 +235,35 @@ export const createRequestSecurityRuntime = (deps: RequestSecurityDependencies) 
     return candidates.origins.has(origin.origin) || candidates.hosts.has(origin.host.toLowerCase());
   };
 
+  const guardPasswordlessHosts = (
+    server: http.Server,
+    hasUiPassword: () => boolean,
+    getActiveTunnelOrigin?: () => string | null,
+  ) => {
+    const lanUrl = readAdvertisedLanUrl(process.env, { warn: () => undefined });
+    const parseOriginHostname = (origin: string | null | undefined) => {
+      if (!origin) return null;
+      try {
+        return new URL(origin).hostname.toLowerCase();
+      } catch {
+        return null;
+      }
+    };
+    const lanHostname = parseOriginHostname(lanUrl);
+    return guardServerHosts(server, {
+      isActive: () => !hasUiPassword(),
+      trustedHostnames: new Set(lanHostname ? [lanHostname] : []),
+      getExtraTrustedHostname: getActiveTunnelOrigin
+        ? () => parseOriginHostname(getActiveTunnelOrigin())
+        : undefined,
+      rejectUpgrade: rejectWebSocketUpgrade,
+    });
+  };
+
   return {
     getUiSessionTokenFromRequest,
     rejectWebSocketUpgrade,
     isRequestOriginAllowed,
+    guardPasswordlessHosts,
   };
 };
