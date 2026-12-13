@@ -1,5 +1,4 @@
 import React from 'react';
-import { toast } from 'sonner';
 
 import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
 import { SortableTabsStrip, type SortableTabsStripItem } from '@/components/ui/sortable-tabs-strip';
@@ -12,18 +11,14 @@ import { useI18n } from '@/lib/i18n';
 import { usePiSettingsStore } from '@/stores/usePiSettingsStore';
 import { useUIStore } from '@/stores/useUIStore';
 import { useConfigStore } from '@/stores/useConfigStore';
-import { useDirectorySync } from '@/sync/directory-sync-hooks';
 import { useSessionUIStore } from '@/sync/session-ui-store';
-import { compactSession } from '@/sync/session-actions';
 import { useSessions, useSessionMessageRecords } from '@/sync/sync-context';
-import type { State } from '@/sync/types';
 import type { AssistantMessage, Part } from '@/lib/pi/model';
 import { getDirectoryForFilePath } from '@/lib/path-utils';
 import { ContextPanelHeaderToolbar } from './contextPanelHeaderSlot';
 import { useInContextPanelHeader } from './contextPanelHeaderSlotContext';
 import { composeContextBreakdown, type ContextBuckets } from './contextBreakdown';
 import { ContextOverviewTab } from './context-inspector/ContextOverviewTab';
-import { ContextCompactPopover } from './context-inspector/ContextCompactPopover';
 import { ContextRequestTab } from './context-inspector/ContextRequestTab';
 import type { RequestInspectTarget } from './context-inspector/contextInspectorModel';
 import { useSubagentRows } from '@/components/chat/work-status/useSubagentRows';
@@ -134,18 +129,6 @@ const latestAssistantUsageTokens = (records: readonly SessionMessage[]): number 
   return null;
 };
 
-const isBusySelector = (sessionId: string | null) => (state: State): boolean => {
-  if (!sessionId) return false;
-  const type = state.session_status[sessionId]?.type;
-  return type === 'busy' || type === 'retry';
-};
-
-const hasRunningCompaction = (records: readonly SessionMessage[]): boolean => (
-  records.some((record) => (
-    record.info.role === 'compaction' && 'status' in record.info && record.info.status === 'running'
-  ))
-);
-
 const hasCompletedCompaction = (records: readonly SessionMessage[]): boolean => {
   for (let index = records.length - 1; index >= 0; index -= 1) {
     const info = records[index]?.info;
@@ -220,18 +203,20 @@ const FamilyList: React.FC<{
   onOpenPiSubagent: (childSessionId: string, label: string) => void;
 }> = ({ sessionTitle, parentTitle, subagentRows, piSubagents, queuedNotes, onOpenChild, onOpenPiSubagent }) => {
   const { t } = useI18n();
-  const hasRows = parentTitle !== null || subagentRows.length > 0 || piSubagents.length > 0 || (queuedNotes?.notes.length ?? 0) > 0;
-  if (!hasRows) {
-    return <div className="typography-micro text-muted-foreground">{t('contextInspector.family.empty')}</div>;
-  }
   return (
     <div className="space-y-0.5">
-      <div className="flex items-center gap-2 py-0.5 typography-micro text-muted-foreground">
-        <span className="min-w-0 flex-1 truncate">{t('contextInspector.family.current')}: {sessionTitle}</span>
+      <div className="flex items-center gap-2 px-1.5 py-1 typography-micro text-muted-foreground">
+        <span className="shrink-0">{t('contextInspector.family.current')}</span>
+        <span dir="auto" className="min-w-0 flex-1 truncate font-medium text-foreground tr-ui-start-align">
+          {sessionTitle}
+        </span>
       </div>
       {parentTitle !== null ? (
-        <div className="flex items-center gap-2 py-0.5 typography-micro text-muted-foreground">
-          <span className="min-w-0 flex-1 truncate">{t('contextInspector.family.parent')}: {parentTitle}</span>
+        <div className="flex items-center gap-2 px-1.5 py-1 typography-micro text-muted-foreground">
+          <span className="shrink-0">{t('contextInspector.family.parent')}</span>
+          <span dir="auto" className="min-w-0 flex-1 truncate text-foreground tr-ui-start-align">
+            {parentTitle}
+          </span>
         </div>
       ) : null}
       {subagentRows.map((row) => {
@@ -242,34 +227,56 @@ const FamilyList: React.FC<{
             : row.busy
               ? 'contextInspector.family.status.running'
               : 'contextInspector.family.status.waiting';
+        const dotColor = row.done
+          ? 'var(--status-success)'
+          : row.failed
+            ? 'var(--status-error)'
+            : row.busy
+              ? 'var(--status-info)'
+              : 'var(--status-warning)';
         return (
           <button
             key={row.child.id}
             type="button"
             aria-label={row.child.title}
             onClick={() => onOpenChild(row.child.id, row.child.title, row.child.directory)}
-            className="flex w-full items-center gap-2 py-0.5 text-start typography-micro text-muted-foreground hover:text-foreground"
+            className="flex w-full items-center gap-2 rounded-sm px-1.5 py-1 text-start typography-micro transition-colors hover:bg-interactive-hover"
           >
-            <span className="min-w-0 flex-1 truncate">{row.child.title}</span>
-            <span className="shrink-0">{t(status)}</span>
+            <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: dotColor }} />
+            <span dir="auto" className="min-w-0 flex-1 truncate text-foreground tr-ui-start-align">
+              {row.child.title}
+            </span>
+            <span className="shrink-0 text-muted-foreground">{t(status)}</span>
           </button>
         );
       })}
-      {piSubagents.map((subagent) => (
-        <button
-          key={subagent.childSessionId}
-          type="button"
-          aria-label={subagent.description}
-          onClick={() => onOpenPiSubagent(subagent.childSessionId, subagent.description)}
-          className="flex w-full items-center gap-2 py-0.5 text-start typography-micro text-muted-foreground hover:text-foreground"
-        >
-          <span className="min-w-0 flex-1 truncate">{subagent.description}</span>
-          <span className="shrink-0">{subagent.role}</span>
-        </button>
-      ))}
+      {piSubagents.map((subagent) => {
+        const dotColor = subagent.status === 'running'
+          ? 'var(--status-info)'
+          : subagent.status === 'failed'
+            ? 'var(--status-error)'
+            : 'var(--status-success)';
+        return (
+          <button
+            key={subagent.childSessionId}
+            type="button"
+            aria-label={subagent.description}
+            onClick={() => onOpenPiSubagent(subagent.childSessionId, subagent.description)}
+            className="flex w-full items-center gap-2 rounded-sm px-1.5 py-1 text-start typography-micro transition-colors hover:bg-interactive-hover"
+          >
+            <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: dotColor }} />
+            <span dir="auto" className="min-w-0 flex-1 truncate text-foreground tr-ui-start-align">
+              {subagent.description}
+            </span>
+            <span className="shrink-0 font-mono text-[0.72rem] text-muted-foreground">{subagent.role}</span>
+          </button>
+        );
+      })}
       {(queuedNotes?.notes ?? []).map((note) => (
-        <div key={note.noteId} className="flex items-center gap-2 py-0.5 typography-micro text-muted-foreground">
-          <span className="min-w-0 flex-1 truncate">{t('contextInspector.family.queuedNote', { title: note.title, excerpt: note.excerpt })}</span>
+        <div key={note.noteId} className="flex items-center gap-2 px-1.5 py-1 typography-micro text-muted-foreground">
+          <span className="min-w-0 flex-1 truncate">
+            {t('contextInspector.family.queuedNote', { title: note.title, excerpt: note.excerpt })}
+          </span>
         </div>
       ))}
     </div>
@@ -294,39 +301,18 @@ const ContextPanelContentInner: React.FC = () => {
   const [view, setView] = React.useState<ContextPanelView>('overview');
   const [stepId, setStepId] = React.useState('current');
   const [pendingFocus, setPendingFocus] = React.useState<RequestInspectTarget | null>(null);
-  const [compacting, setCompacting] = React.useState(false);
 
   const sectionRef = React.useRef<HTMLDivElement>(null);
   const contentWidth = useElementWidth(sectionRef);
   const isWideLayout = contentWidth >= 720;
-  const iconOnlyCompact = contentWidth > 0 && contentWidth < 320;
 
   const subagentRows = useSubagentRows(sessionId, directory);
   const piSubagents = usePiSubagents(sessionId);
   const queuedNotes = useSubsessionQueuedNotes(sessionId);
   const openChild = useOpenChildSession(directory, sessionId);
 
-  const sessionBusy = useDirectorySync(
-    React.useCallback((state: State) => isBusySelector(sessionId)(state), [sessionId]),
-    directory ?? undefined,
-  );
-
   const session = sessionId ? sessions.find((candidate) => candidate.id === sessionId) ?? null : null;
-  const isCompacting = hasRunningCompaction(records);
   const compacted = serverBreakdown?.compacted ?? hasCompletedCompaction(records);
-  const hasAssistant = records.some((record) => record.info.role === 'assistant');
-  const compactDisabled = !sessionId || !hasAssistant || compacted || sessionBusy || isCompacting || compacting;
-
-  const handleCompact = React.useCallback((instructions?: string) => {
-    if (!sessionId || compactDisabled) return;
-    setCompacting(true);
-    void compactSession(sessionId, null, directory, instructions).catch((error) => {
-      const reason = error instanceof Error ? error.message : String(error);
-      toast.error(t('contextInspector.compact.error.failed', { reason }));
-    }).finally(() => {
-      setCompacting(false);
-    });
-  }, [compactDisabled, directory, sessionId, t]);
 
   const title = session?.title || t('contextSidebar.session.untitled');
   const providerModel = resolveProviderAndModel(
@@ -338,7 +324,8 @@ const ContextPanelContentInner: React.FC = () => {
   const systemPrompt = systemMessage?.info.role === 'system' ? systemMessage.info.text : '';
   const liveTokens = latestAssistantUsageTokens(records);
   const contextWindow = providerModel.contextLimit ?? serverBreakdown?.contextWindow ?? DEFAULT_CONTEXT_LIMIT;
-  const reserveTokens = piSettings?.compaction.enabled ? piSettings.compaction.reserveTokens : null;
+  const autoCompactEnabled = piSettings === null ? null : piSettings.compaction.enabled;
+  const reserveTokens = autoCompactEnabled === true ? (piSettings?.compaction.reserveTokens ?? null) : null;
 
   const breakdownView = React.useMemo<ContextBreakdownView | null>(() => {
     if (!sessionId) return null;
@@ -358,7 +345,7 @@ const ContextPanelContentInner: React.FC = () => {
   }, [directory, openContextFile]);
 
   const inspectTarget = (target: RequestInspectTarget) => {
-    if (target.stepId !== undefined) setStepId(target.stepId);
+    setStepId(target.stepId ?? 'current');
     setPendingFocus(target);
     setView('request');
   };
@@ -392,16 +379,6 @@ const ContextPanelContentInner: React.FC = () => {
     setView(id);
   };
 
-  const compactPopover = (
-    <ContextCompactPopover
-      disabled={compactDisabled}
-      compacting={compacting || isCompacting}
-      keepRecentTokens={piSettings?.compaction.keepRecentTokens ?? null}
-      iconOnly={iconOnlyCompact}
-      onConfirm={handleCompact}
-    />
-  );
-
   if (!sessionId) {
     return (
       <div className="flex h-full items-center justify-center p-6 text-center typography-ui-label text-muted-foreground">
@@ -426,13 +403,12 @@ const ContextPanelContentInner: React.FC = () => {
               className="h-7 w-fit max-w-full"
             />
             <div className="min-w-0 flex-1" />
-            <span dir="auto" className="hidden min-w-0 max-w-56 truncate typography-ui-label text-foreground @[40rem]/context-header:block" title={title}>
+            <span dir="auto" className="hidden min-w-0 max-w-56 truncate typography-ui-label text-foreground @[36rem]/context-header:block" title={title}>
               {title}
             </span>
-            <span className="hidden shrink-0 typography-micro text-muted-foreground @[40rem]/context-header:block">
+            <span className="hidden shrink-0 typography-micro text-muted-foreground @[36rem]/context-header:block">
               {providerModel.providerName} / {providerModel.modelName}
             </span>
-            {compactPopover}
           </div>
         </ContextPanelHeaderToolbar>
       ) : (
@@ -450,7 +426,6 @@ const ContextPanelContentInner: React.FC = () => {
           <h2 dir="auto" className="min-w-0 flex-1 truncate typography-ui-header font-semibold text-foreground tr-ui-start-align">
             {title}
           </h2>
-          {compactPopover}
         </div>
       )}
       {view === 'overview' ? (
@@ -462,6 +437,7 @@ const ContextPanelContentInner: React.FC = () => {
               serverBreakdown={serverBreakdown}
               stats={stats}
               statsError={statsError}
+              autoCompactEnabled={autoCompactEnabled}
               reserveTokens={reserveTokens}
               contextWindow={contextWindow}
               loadedSkillCount={loadedSkills.length}
@@ -469,7 +445,7 @@ const ContextPanelContentInner: React.FC = () => {
               familySlot={familySlot}
               onInspectTarget={inspectTarget}
               onOpenFile={openFile}
-              onOpenSettings={(page) => openSettingsAt(page)}
+              onOpenSettings={(page, itemId) => openSettingsAt(page, itemId)}
             />
           </div>
         </ScrollableOverlay>

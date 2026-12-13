@@ -3,12 +3,9 @@ import { z } from 'zod';
 import type {
   ContextBreakdownEvent,
   ContextBreakdownEventKind,
-  ContextRequestItem,
-  ContextRequestItemCategory,
   SessionContextBreakdown,
-  SessionContextRequestSnapshot,
 } from '@pialo/contracts';
-import type { ContextBreakdownView } from '@/components/chat/work-status/contextBreakdownView';
+import type { ContextBreakdownRow, ContextBreakdownView } from '@/components/chat/work-status/contextBreakdownView';
 import type { AssistantMessage, JsonValue, Message, Part } from '@/lib/pi/model';
 import { isShellTool, normalizeToolName, toolFileDiffs, toolInputPath } from '@/lib/pi/tools';
 import { computeCacheHitRate } from '@/stores/utils/tokenUtils';
@@ -329,19 +326,46 @@ export type OverviewBreakdownGroup = {
   items: OverviewBreakdownItem[];
 };
 
-export type OverviewBreakdownModel = {
+export type OverviewResourceGroupId =
+  | 'loaded_mcp_tools'
+  | 'memory_files'
+  | 'skills'
+  | 'deferred_mcp_tools'
+  | 'deferred_system_tools';
+
+type OverviewResourceEntry = {
+  id: string;
+  name: string;
+  detail?: string;
+  path?: string;
+  scope?: 'global' | 'project' | 'builtin' | 'user' | 'alias';
+  tokens: number;
+  action: 'file' | 'mcp' | 'none';
+};
+
+export type OverviewResourceGroup = {
+  id: OverviewResourceGroupId;
+  count: number;
+  tokens: number;
+  items: OverviewResourceEntry[];
+};
+
+type OverviewBreakdownModel = {
   groups: OverviewBreakdownGroup[];
+  freeRow: ContextBreakdownRow | null;
+  deferredRows: ContextBreakdownRow[];
+  resources: OverviewResourceGroup[];
   sinceLastUpdateTokens: number;
   loadedSkillCount: number;
   fallback: boolean;
   compacted: boolean;
 };
 
-export const OVERVIEW_BREAKDOWN_COLORS = {
-  tool_results: 'var(--foreground)',
+const OVERVIEW_BREAKDOWN_COLORS = {
+  tool_results: 'var(--chart-3)',
   assistant: 'var(--chart-1)',
   system: 'var(--muted-foreground)',
-  tool_defs: 'var(--chart-3)',
+  tool_defs: 'var(--chart-5)',
   user: 'var(--chart-2)',
 } satisfies Record<OverviewBreakdownGroupId, string>;
 
@@ -358,17 +382,146 @@ const groupPercent = (tokens: number, contextWindow: number): number | null => (
   contextWindow > 0 ? (tokens / contextWindow) * 100 : null
 );
 
+const buildResourceGroups = (serverBreakdown: SessionContextBreakdown | null): OverviewResourceGroup[] => {
+  if (serverBreakdown === null) return [];
+  const groups: OverviewResourceGroup[] = [];
+
+  const loadedMcp = serverBreakdown.mcpTools.filter((tool) => tool.loaded);
+  if (loadedMcp.length > 0) {
+    groups.push({
+      id: 'loaded_mcp_tools',
+      count: loadedMcp.length,
+      tokens: loadedMcp.reduce((sum, tool) => sum + tool.tokens, 0),
+      items: loadedMcp.map((tool) => ({
+        id: `loaded-mcp:${tool.name}`,
+        name: tool.toolName,
+        detail: tool.serverName,
+        tokens: tool.tokens,
+        action: 'mcp',
+      })),
+    });
+  }
+
+  if (serverBreakdown.memoryFiles.length > 0) {
+    groups.push({
+      id: 'memory_files',
+      count: serverBreakdown.memoryFiles.length,
+      tokens: serverBreakdown.memoryFiles.reduce((sum, file) => sum + file.tokens, 0),
+      items: serverBreakdown.memoryFiles.map((file) => {
+        const parts = splitPath(file.path);
+        return {
+          id: `memory-file:${file.path}`,
+          name: parts.name || file.path,
+          detail: parts.directory || file.path,
+          path: file.path,
+          scope: file.scope,
+          tokens: file.tokens,
+          action: 'file',
+        };
+      }),
+    });
+  }
+
+  if (serverBreakdown.skills.length > 0) {
+    groups.push({
+      id: 'skills',
+      count: serverBreakdown.skills.length,
+      tokens: serverBreakdown.skills.reduce((sum, skill) => sum + skill.tokens, 0),
+      items: serverBreakdown.skills.map((skill) => ({
+        id: `resource-skill:${skill.path}`,
+        name: skill.name,
+        detail: skill.path,
+        path: skill.path,
+        scope: skill.scope,
+        tokens: skill.tokens,
+        action: 'file',
+      })),
+    });
+  }
+
+  const deferredMcp = serverBreakdown.mcpTools.filter((tool) => !tool.loaded);
+  if (deferredMcp.length > 0) {
+    groups.push({
+      id: 'deferred_mcp_tools',
+      count: deferredMcp.length,
+      tokens: deferredMcp.reduce((sum, tool) => sum + tool.tokens, 0),
+      items: deferredMcp.map((tool) => ({
+        id: `deferred-mcp:${tool.name}`,
+        name: tool.toolName,
+        detail: tool.serverName,
+        tokens: tool.tokens,
+        action: 'mcp',
+      })),
+    });
+  }
+
+  const deferredSystem = (serverBreakdown.systemTools ?? []).filter((tool) => !tool.loaded);
+  if (deferredSystem.length > 0) {
+    groups.push({
+      id: 'deferred_system_tools',
+      count: deferredSystem.length,
+      tokens: deferredSystem.reduce((sum, tool) => sum + tool.tokens, 0),
+      items: deferredSystem.map((tool) => ({
+        id: `deferred-sys:${tool.name}`,
+        name: tool.name,
+        tokens: tool.tokens,
+        action: 'none',
+      })),
+    });
+  }
+
+  return groups;
+};
+
+export function latestCompactionTimestamp(
+  serverBreakdown: SessionContextBreakdown | null,
+  records: readonly SessionMessageRecord[],
+): number | null {
+  let latest: number | null = null;
+  for (const event of serverBreakdown?.events ?? []) {
+    if (event.kind !== 'compaction' || !Number.isFinite(event.timestamp) || event.timestamp <= 0) continue;
+    if (latest === null || event.timestamp > latest) latest = event.timestamp;
+  }
+  for (const record of records) {
+    const info = record.info;
+    if (info.role !== 'compaction' || info.status !== 'completed') continue;
+    const timestamp = info.time.created;
+    if (!Number.isFinite(timestamp) || timestamp <= 0) continue;
+    if (latest === null || timestamp > latest) latest = timestamp;
+  }
+  return latest;
+}
+
 export function buildOverviewBreakdownGroups(
   view: ContextBreakdownView | null,
   serverBreakdown: SessionContextBreakdown | null,
   loadedSkillCount: number,
 ): OverviewBreakdownModel {
+  const resources = buildResourceGroups(serverBreakdown);
   if (view === null) {
-    return { groups: [], sinceLastUpdateTokens: 0, loadedSkillCount, fallback: true, compacted: false };
+    return {
+      groups: [],
+      freeRow: null,
+      deferredRows: [],
+      resources,
+      sinceLastUpdateTokens: 0,
+      loadedSkillCount,
+      fallback: true,
+      compacted: false,
+    };
   }
   const sinceLastUpdateTokens = Math.max(0, view.usedRows.find((row) => row.id === 'since_last_update')?.tokens ?? 0);
   if (view.compacted) {
-    return { groups: [], sinceLastUpdateTokens, loadedSkillCount, fallback: serverBreakdown === null, compacted: true };
+    return {
+      groups: [],
+      freeRow: view.freeRow,
+      deferredRows: view.deferredRows,
+      resources,
+      sinceLastUpdateTokens,
+      loadedSkillCount,
+      fallback: serverBreakdown === null,
+      compacted: true,
+    };
   }
   if (serverBreakdown === null) {
     const systemTokens = categoryTokens(view, ['system_prompt', 'memory_files', 'skills', 'mcp_instructions']);
@@ -399,6 +552,9 @@ export function buildOverviewBreakdownGroups(
     ];
     return {
       groups: groups.filter((group) => group.tokens > 0),
+      freeRow: view.freeRow,
+      deferredRows: view.deferredRows,
+      resources,
       sinceLastUpdateTokens,
       loadedSkillCount,
       fallback: true,
@@ -544,6 +700,9 @@ export function buildOverviewBreakdownGroups(
 
   return {
     groups: groups.filter((group) => group.tokens > 0 || group.items.length > 0),
+    freeRow: view.freeRow,
+    deferredRows: view.deferredRows,
+    resources,
     sinceLastUpdateTokens,
     loadedSkillCount,
     fallback: false,
@@ -686,66 +845,41 @@ export function buildTrendSeries(
   return points;
 }
 
-export type RequestItemFilter = 'all' | ContextRequestItemCategory;
-
-export type RequestItemSort = 'order' | 'size';
-
-export type RequestItemFilterOptions = {
-  filter: RequestItemFilter;
-  diffOnly: boolean;
-  sort: RequestItemSort;
+type LoadedStepsTimingSummary = {
+  totalDurationMs: number | null;
+  avgTokensPerSecond: number | null;
+  stepCount: number;
 };
 
-export type RequestInspectTarget = {
-  entryId?: string;
-  stepId?: string;
-  toolCallId?: string;
-  toolName?: string;
-  category?: ContextRequestItemCategory;
-  latestCacheMiss?: boolean;
-};
-
-export function filterAndSortRequestItems(
-  items: readonly ContextRequestItem[],
-  options: RequestItemFilterOptions,
-): ContextRequestItem[] {
-  const filtered = items.filter((item) => {
-    if (options.filter !== 'all' && item.category !== options.filter) return false;
-    if (options.diffOnly && !item.isNew) return false;
-    return true;
-  });
-  if (options.sort === 'size') {
-    return [...filtered].sort((left, right) => right.tokens - left.tokens || left.id.localeCompare(right.id));
-  }
-  return filtered;
-}
-
-export function resolveRequestTargetFocus(
-  snapshot: SessionContextRequestSnapshot,
-  target: RequestInspectTarget | null,
-): string | null {
-  if (target === null) return null;
-  if (target.toolCallId !== undefined) {
-    const match = snapshot.items.find((item) => item.toolCallId === target.toolCallId);
-    if (match !== undefined) return match.id;
-  }
-  if (target.entryId !== undefined) {
-    const match = snapshot.items.find((item) => item.entryId === target.entryId);
-    if (match !== undefined) return match.id;
-  }
-  if (target.toolName !== undefined) {
-    for (let index = snapshot.items.length - 1; index >= 0; index -= 1) {
-      const item = snapshot.items[index];
-      if (item?.category === 'tool_result' && item.toolName === target.toolName) return item.id;
+export function summarizeLoadedStepsTiming(steps: readonly TrendStepPoint[]): LoadedStepsTimingSummary {
+  let totalDurationMs = 0;
+  let timedSteps = 0;
+  let rateDurationMs = 0;
+  let rateOutputTokens = 0;
+  for (const step of steps) {
+    if (step.role !== 'assistant') continue;
+    if (step.durationMs !== null && step.durationMs > 0) {
+      totalDurationMs += step.durationMs;
+      timedSteps += 1;
+      if (step.outputTokens !== null && step.outputTokens > 0) {
+        rateDurationMs += step.durationMs;
+        rateOutputTokens += step.outputTokens;
+      }
     }
   }
-  if (target.latestCacheMiss === true) {
-    for (let index = snapshot.steps.length - 1; index >= 0; index -= 1) {
-      const step = snapshot.steps[index];
-      if (step?.flag !== 'cache_miss') continue;
-      const match = snapshot.items.find((item) => item.entryId === step.id);
-      if (match !== undefined) return match.id;
-    }
-  }
-  return null;
+  return {
+    totalDurationMs: timedSteps > 0 ? totalDurationMs : null,
+    avgTokensPerSecond: rateDurationMs > 0 ? Math.round((rateOutputTokens / rateDurationMs) * 1_000) : null,
+    stepCount: steps.filter((step) => step.role === 'assistant').length,
+  };
 }
+
+export {
+  filterAndSortRequestItems,
+  isRequestPrefixItem,
+  resolveRequestTargetFocus,
+  summarizeRequestItemPreview,
+  type RequestInspectTarget,
+  type RequestItemFilter,
+  type RequestItemSort,
+} from './contextRequestModel';

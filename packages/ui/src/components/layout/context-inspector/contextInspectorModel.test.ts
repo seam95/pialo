@@ -191,7 +191,10 @@ import {
   buildOverviewBreakdownGroups,
   buildTrendSeries,
   filterAndSortRequestItems,
+  latestCompactionTimestamp,
   resolveRequestTargetFocus,
+  summarizeLoadedStepsTiming,
+  summarizeRequestItemPreview,
 } from './contextInspectorModel';
 
 const richBreakdown = (): SessionContextBreakdown => ({
@@ -239,11 +242,17 @@ describe('overview breakdown model', () => {
       'user',
     ]);
     expect(model.groups.map((group) => group.color)).toEqual([
-      'var(--foreground)',
+      'var(--chart-3)',
       'var(--chart-1)',
       'var(--muted-foreground)',
-      'var(--chart-3)',
+      'var(--chart-5)',
       'var(--chart-2)',
+    ]);
+    expect(model.freeRow?.tokens).toBe(188_000);
+    expect(model.resources.map((group) => [group.id, group.count])).toEqual([
+      ['loaded_mcp_tools', 1],
+      ['memory_files', 1],
+      ['skills', 1],
     ]);
     expect(model.sinceLastUpdateTokens).toBe(2_000);
     expect(model.fallback).toBe(false);
@@ -270,6 +279,96 @@ describe('overview breakdown model', () => {
     const model = buildOverviewBreakdownGroups(view, breakdown, 0);
     expect(model.compacted).toBe(true);
     expect(model.groups).toEqual([]);
+  });
+
+  test('collects deferred categories, deferred tool groups, and latest compaction timestamp', () => {
+    const breakdown: SessionContextBreakdown = {
+      ...richBreakdown(),
+      categories: [
+        ...richBreakdown().categories,
+        { id: 'mcp_tools_deferred', kind: 'deferred', tokens: 27_800 },
+        { id: 'system_tools_deferred', kind: 'deferred', tokens: 3_900 },
+      ],
+      mcpTools: [
+        ...richBreakdown().mcpTools,
+        { name: 'mcp__github__list', serverName: 'github', toolName: 'list', exposure: 'deferred', loaded: false, tokens: 900 },
+      ],
+      systemTools: [
+        ...(richBreakdown().systemTools ?? []),
+        { name: 'docx_edit', exposure: 'deferred', loaded: false, tokens: 1_200 },
+      ],
+      events: [
+        { id: 'c1', kind: 'compaction', timestamp: 1_700_000_000_000 },
+        { id: 'c2', kind: 'compaction', timestamp: 1_700_100_000_000 },
+      ],
+    };
+    const view = buildContextBreakdownView(breakdown, null);
+    const model = buildOverviewBreakdownGroups(view, breakdown, 1);
+
+    expect(model.deferredRows.map((row) => [row.id, row.tokens])).toEqual([
+      ['mcp_tools_deferred', 27_800],
+      ['system_tools_deferred', 3_900],
+    ]);
+    expect(model.resources.map((group) => [group.id, group.count])).toEqual([
+      ['loaded_mcp_tools', 1],
+      ['memory_files', 1],
+      ['skills', 1],
+      ['deferred_mcp_tools', 1],
+      ['deferred_system_tools', 1],
+    ]);
+    expect(latestCompactionTimestamp(breakdown, [])).toBe(1_700_100_000_000);
+  });
+
+  test('summarizes loaded step duration and average decode rate', () => {
+    const summary = summarizeLoadedStepsTiming([
+      {
+        id: 'step:1',
+        stepId: 's1',
+        index: 0,
+        turn: 1,
+        role: 'assistant',
+        timestamp: 1_000,
+        windowTokens: 5_000,
+        delta: null,
+        prefixTokens: 2_000,
+        assistantTokens: 1_000,
+        toolResultTokens: 2_000,
+        cacheReadTokens: 4_000,
+        cacheWriteTokens: 0,
+        uncachedInputTokens: 1_000,
+        cacheHitPercent: 80,
+        durationMs: 2_000,
+        outputTokens: 100,
+        cost: 0.01,
+        flag: null,
+      },
+      {
+        id: 'step:2',
+        stepId: 's2',
+        index: 1,
+        turn: 1,
+        role: 'assistant',
+        timestamp: 4_000,
+        windowTokens: 6_000,
+        delta: 1_000,
+        prefixTokens: 2_000,
+        assistantTokens: 1_500,
+        toolResultTokens: 2_500,
+        cacheReadTokens: 5_000,
+        cacheWriteTokens: 0,
+        uncachedInputTokens: 1_000,
+        cacheHitPercent: 83.3,
+        durationMs: 3_000,
+        outputTokens: 150,
+        cost: 0.01,
+        flag: null,
+      },
+    ]);
+    expect(summary).toEqual({
+      totalDurationMs: 5_000,
+      avgTokensPerSecond: 50,
+      stepCount: 2,
+    });
   });
 
   test('keeps only distinguishable coarse groups when the server breakdown is missing', () => {
@@ -350,13 +449,32 @@ describe('request inspector model', () => {
     requestItem({ id: 'assistant-1', category: 'assistant', kind: 'assistant', tokens: 60 }),
   ];
 
-  test('filters by category and new-only, then sorts by size', () => {
+  test('filters by category, search query, and new-only, then sorts by size', () => {
     expect(filterAndSortRequestItems(items, { filter: 'user', diffOnly: false, sort: 'order' }).map((item) => item.id))
       .toEqual(['user-1']);
     expect(filterAndSortRequestItems(items, { filter: 'all', diffOnly: true, sort: 'order' }).map((item) => item.id))
       .toEqual(['user-1', 'tool-1', 'tool-2']);
     expect(filterAndSortRequestItems(items, { filter: 'all', diffOnly: false, sort: 'size' }).map((item) => item.id))
       .toEqual(['system', 'tool-1', 'tool-2', 'assistant-1', 'user-1']);
+    expect(filterAndSortRequestItems(items, { filter: 'all', diffOnly: false, sort: 'order', query: 'bash' }).map((item) => item.id))
+      .toEqual(['tool-1']);
+  });
+
+  test('extracts concise argument and result previews for tool items', () => {
+    const toolPreview = summarizeRequestItemPreview(requestItem({
+      id: 'tool-bash',
+      category: 'tool_result',
+      kind: 'tool_result',
+      title: 'bash',
+      toolName: 'bash',
+      toolArgs: { command: 'bun test src/a.test.ts' },
+      toolResult: '\n  12 pass\n  0 fail',
+    }));
+    expect(toolPreview).toEqual({
+      primary: 'bash',
+      secondary: 'bun test src/a.test.ts',
+      result: '12 pass',
+    });
   });
 
   test('resolves a tool call id precisely among several tools in one step', () => {

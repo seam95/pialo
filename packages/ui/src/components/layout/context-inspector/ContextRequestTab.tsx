@@ -1,9 +1,9 @@
 import React from 'react';
 
 import type { ContextRequestItem, SessionContextRequestSnapshot } from '@pialo/contracts';
-import { HighlightedCode } from '@/components/code/HighlightedCode';
 import { Icon } from '@/components/icon/Icon';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
@@ -11,16 +11,20 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { formatContextTokens } from '@/components/chat/work-status/contextUsage';
 import { useI18n, type I18nKey } from '@/lib/i18n';
 import { copyTextToClipboard } from '@/lib/clipboard';
+import { delay } from '@/lib/timing/delay';
 import { cn } from '@/lib/utils';
 import { useSessionContextRequest } from '@/hooks/useSessionContextRequest';
 import { useRequestInspectorState } from '@/hooks/useRequestInspectorState';
+import { useSplitPaneResize } from '@/hooks/useSplitPaneResize';
 import {
   filterAndSortRequestItems,
+  isRequestPrefixItem,
+  summarizeRequestItemPreview,
   type RequestInspectTarget,
   type RequestItemFilter,
 } from './contextInspectorModel';
-
-type DetailTab = 'overview' | 'args' | 'result' | 'schema' | 'text' | 'thinking' | 'json';
+import { SegmentedButton, SegmentedGroup } from './ContextOverviewPrimitives';
+import { CategoryBadge, RequestDetail } from './ContextRequestDetail';
 
 type Props = {
   sessionId: string | null;
@@ -32,13 +36,10 @@ type Props = {
   onFocusConsumed: () => void;
 };
 
-const CATEGORY_COLORS = {
-  system: 'var(--muted-foreground)',
-  tool_def: 'var(--chart-3)',
-  assistant: 'var(--chart-1)',
-  tool_result: 'var(--foreground)',
-  user: 'var(--chart-2)',
-} satisfies Record<ContextRequestItem['category'], string>;
+const COPY_FEEDBACK_MS = 1_500;
+const DEFAULT_LEFT_PERCENT = 46;
+const MIN_LEFT_PERCENT = 28;
+const MAX_LEFT_PERCENT = 68;
 
 const FILTER_KEYS = {
   all: 'contextInspector.request.filter.all',
@@ -51,129 +52,6 @@ const FILTER_KEYS = {
 
 const FILTERS: RequestItemFilter[] = ['all', 'system', 'tool_def', 'tool_result', 'assistant', 'user'];
 
-const DETAIL_TABS = {
-  overview: 'contextInspector.request.tab.overview',
-  args: 'contextInspector.request.tab.args',
-  result: 'contextInspector.request.tab.result',
-  schema: 'contextInspector.request.tab.schema',
-  text: 'contextInspector.request.tab.text',
-  thinking: 'contextInspector.request.tab.thinking',
-  json: 'contextInspector.request.tab.json',
-} satisfies Record<DetailTab, I18nKey>;
-
-const detailTabsFor = (item: ContextRequestItem): DetailTab[] => {
-  if (item.category === 'tool_result') return ['overview', 'args', 'result', 'schema', 'json'];
-  if (item.category === 'assistant') {
-    return item.thinking !== undefined && item.thinking.length > 0
-      ? ['overview', 'text', 'thinking', 'json']
-      : ['overview', 'text', 'json'];
-  }
-  return ['overview', 'text', 'json'];
-};
-
-const detailContent = (
-  item: ContextRequestItem,
-  tab: DetailTab,
-  snapshot: SessionContextRequestSnapshot,
-): string => {
-  if (tab === 'overview') {
-    return [
-      `${item.kind} · ${formatContextTokens(item.tokens)}`,
-      item.toolName !== undefined ? `tool: ${item.toolName}` : '',
-      item.toolCallId !== undefined ? `call: ${item.toolCallId}` : '',
-      item.isNew ? 'new' : '',
-    ].filter((line) => line.length > 0).join('\n');
-  }
-  if (tab === 'args') return item.toolArgs === undefined ? '' : JSON.stringify(item.toolArgs, null, 2);
-  if (tab === 'result') return item.toolResult ?? '';
-  if (tab === 'schema') {
-    const schema = item.toolName !== undefined ? snapshot.toolSchemas[item.toolName] : undefined;
-    return schema === undefined ? '' : JSON.stringify(schema, null, 2);
-  }
-  if (tab === 'text') return item.content ?? '';
-  if (tab === 'thinking') return item.thinking ?? '';
-  return JSON.stringify(item.raw ?? item, null, 2);
-};
-
-const RequestDetail: React.FC<{
-  item: ContextRequestItem;
-  snapshot: SessionContextRequestSnapshot;
-}> = ({ item, snapshot }) => {
-  const { t } = useI18n();
-  const [tab, setTab] = React.useState<DetailTab>('overview');
-  const [copied, setCopied] = React.useState(false);
-  const tabs = detailTabsFor(item);
-  const activeTab = tabs.includes(tab) ? tab : 'overview';
-  const content = detailContent(item, activeTab, snapshot);
-
-  const copy = async (): Promise<void> => {
-    const result = await copyTextToClipboard(content);
-    if (!result.ok) return;
-    setCopied(true);
-  };
-
-  return (
-    <div className="space-y-2">
-      <div className="flex items-center gap-1">
-        {tabs.map((entry) => (
-          <button
-            key={entry}
-            type="button"
-            aria-pressed={activeTab === entry}
-            onClick={() => setTab(entry)}
-            className={cn(
-              'rounded-sm px-2 py-0.5 typography-micro transition-colors',
-              activeTab === entry
-                ? 'bg-[var(--surface-elevated)] text-foreground'
-                : 'text-muted-foreground hover:text-foreground',
-            )}
-          >
-            {t(DETAIL_TABS[entry])}
-          </button>
-        ))}
-        <Tooltip delayDuration={200}>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              aria-label={copied ? t('contextInspector.action.copied') : t('contextInspector.action.copyJson')}
-              onClick={() => void copy()}
-              className="ms-auto rounded p-1 text-muted-foreground hover:text-foreground"
-            >
-              <Icon name={copied ? 'check' : 'file-copy'} className="size-3.5" />
-            </button>
-          </TooltipTrigger>
-          <TooltipContent side="top" sideOffset={4}>
-            {copied ? t('contextInspector.action.copied') : t('contextInspector.action.copyJson')}
-          </TooltipContent>
-        </Tooltip>
-      </div>
-      {snapshot.truncated || item.truncated === true ? (
-        <div className="typography-micro text-muted-foreground">{t('contextInspector.request.truncated')}</div>
-      ) : null}
-      {activeTab === 'json' || activeTab === 'args' || activeTab === 'schema' ? (
-        <ScrollableOverlay outerClassName="max-h-80 rounded-md bg-[var(--surface-subtle)]" disableHorizontal>
-          <HighlightedCode
-            language="json"
-            code={content}
-            style={{
-              margin: 0,
-              padding: '0.5rem',
-              background: 'transparent',
-              fontSize: 'var(--text-micro)',
-              lineHeight: '1.35',
-            }}
-            wrap
-          />
-        </ScrollableOverlay>
-      ) : (
-        <div dir="auto" className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-md bg-[var(--surface-subtle)] p-2 typography-micro text-muted-foreground">
-          {content.length > 0 ? content : t('contextInspector.request.empty')}
-        </div>
-      )}
-    </div>
-  );
-};
-
 const RequestRow: React.FC<{
   item: ContextRequestItem;
   selected: boolean;
@@ -181,36 +59,66 @@ const RequestRow: React.FC<{
   isWideLayout: boolean;
   snapshot: SessionContextRequestSnapshot;
   onSelect: () => void;
-}> = ({ item, selected, expanded, isWideLayout, snapshot, onSelect }) => (
-  <div data-request-item={item.id} className="border-b border-[var(--surface-subtle)] last:border-b-0">
-    <button
-      type="button"
-      aria-expanded={isWideLayout ? undefined : expanded}
-      onClick={onSelect}
-      className={cn(
-        'flex w-full items-center gap-2 px-3 py-1.5 text-start typography-micro',
-        selected ? 'bg-interactive-selection' : 'hover:bg-interactive-hover',
-      )}
-    >
-      <span
-        className="size-2 shrink-0 rounded-full"
-        style={{ backgroundColor: CATEGORY_COLORS[item.category] }}
-      />
-      <span dir="ltr" className="min-w-0 flex-1 truncate text-foreground tr-ui-start-align">
-        {item.title || item.kind}
-      </span>
-      {item.isNew ? (
-        <span className="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
+}> = ({ item, selected, expanded, isWideLayout, snapshot, onSelect }) => {
+  const preview = React.useMemo(() => summarizeRequestItemPreview(item), [item]);
+  const isMonoTitle = item.category === 'tool_def' || item.category === 'tool_result' || item.category === 'system';
+
+  return (
+    <div data-request-item={item.id} className="border-b border-edge-muted last:border-b-0">
+      <button
+        type="button"
+        aria-expanded={isWideLayout ? undefined : expanded}
+        onClick={onSelect}
+        className={cn(
+          'relative flex w-full items-center gap-2 px-3 py-1.5 text-start typography-micro transition-colors',
+          selected ? 'tr-selected' : 'hover:bg-interactive-hover',
+        )}
+      >
+        {selected ? (
+          <span className="absolute inset-y-0 inset-s-0 w-[2.5px] bg-primary" aria-hidden />
+        ) : null}
+        <CategoryBadge category={item.category} />
+        <span className="flex min-w-0 flex-1 items-baseline gap-1.5 overflow-hidden">
+          <span
+            dir={isMonoTitle ? 'ltr' : 'auto'}
+            className={cn(
+              'truncate font-medium text-foreground tr-ui-start-align',
+              isMonoTitle ? 'max-w-[46%] shrink-0 font-mono text-[0.75rem]' : 'min-w-0 shrink',
+            )}
+          >
+            {preview.primary}
+          </span>
+          {preview.secondary ? (
+            <span
+              dir="ltr"
+              className={cn(
+                'min-w-0 truncate text-muted-foreground tr-ui-start-align',
+                item.category === 'tool_result' ? 'font-mono text-[0.72rem]' : 'flex-1',
+              )}
+            >
+              {preview.secondary}
+            </span>
+          ) : null}
+          {preview.result ? (
+            <span dir="ltr" className="min-w-0 flex-1 truncate font-mono text-[0.72rem] text-muted-foreground tr-ui-start-align">
+              <span aria-hidden className="me-1 opacity-60">→</span>
+              {preview.result}
+            </span>
+          ) : null}
+        </span>
+        {item.isNew ? (
+          <span className="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
+        ) : null}
+        <span className="shrink-0 tabular-nums text-muted-foreground">{formatContextTokens(item.tokens)}</span>
+      </button>
+      {!isWideLayout && expanded ? (
+        <div className="px-3 py-2">
+          <RequestDetail key={item.id} item={item} snapshot={snapshot} inline />
+        </div>
       ) : null}
-      <span className="shrink-0 tabular-nums text-muted-foreground">{formatContextTokens(item.tokens)}</span>
-    </button>
-    {!isWideLayout && expanded ? (
-      <div className="px-3 pb-3">
-        <RequestDetail key={item.id} item={item} snapshot={snapshot} />
-      </div>
-    ) : null}
-  </div>
-);
+    </div>
+  );
+};
 
 export const ContextRequestTab: React.FC<Props> = ({
   sessionId,
@@ -223,6 +131,15 @@ export const ContextRequestTab: React.FC<Props> = ({
 }) => {
   const { t } = useI18n();
   const [copiedStep, setCopiedStep] = React.useState(false);
+  const [query, setQuery] = React.useState('');
+  const [prefixOpen, setPrefixOpen] = React.useState(true);
+  const [detailDismissed, setDetailDismissed] = React.useState(false);
+  const copySeqRef = React.useRef(0);
+  const { containerRef: splitRef, percent: leftPercent, handleProps } = useSplitPaneResize({
+    defaultPercent: DEFAULT_LEFT_PERCENT,
+    minPercent: MIN_LEFT_PERCENT,
+    maxPercent: MAX_LEFT_PERCENT,
+  });
 
   const { snapshot, loading, error } = useSessionContextRequest(sessionId, directory, {
     enabled: true,
@@ -244,13 +161,15 @@ export const ContextRequestTab: React.FC<Props> = ({
   } = useRequestInspectorState({ snapshot, pendingFocus, stepId, onFocusConsumed });
 
   const visible = React.useMemo(() => (
-    snapshot === null ? [] : filterAndSortRequestItems(snapshot.items, { filter, diffOnly, sort })
-  ), [diffOnly, filter, snapshot, sort]);
+    snapshot === null ? [] : filterAndSortRequestItems(snapshot.items, { filter, diffOnly, sort, query })
+  ), [diffOnly, filter, query, snapshot, sort]);
 
-  const selectedItem = React.useMemo(() => {
+  const activeCandidate = React.useMemo(() => {
     const id = selectedId ?? visible[0]?.id ?? null;
     return visible.find((item) => item.id === id) ?? visible[0] ?? null;
   }, [selectedId, visible]);
+
+  const selectedItem = detailDismissed && pendingFocus === null ? null : activeCandidate;
 
   const stepLabel = React.useCallback((id: string, label?: string): string => (
     id === 'current' ? t('contextInspector.request.current') : (label ?? id)
@@ -261,13 +180,28 @@ export const ContextRequestTab: React.FC<Props> = ({
     if (snapshot === null) return;
     const result = await copyTextToClipboard(JSON.stringify(snapshot, null, 2));
     if (!result.ok) return;
+    const sequence = ++copySeqRef.current;
     setCopiedStep(true);
+    await delay(COPY_FEEDBACK_MS);
+    if (copySeqRef.current === sequence) setCopiedStep(false);
+  };
+
+  const handleRowSelect = (id: string) => {
+    setDetailDismissed(false);
+    selectItem(id);
+    toggleExpanded(id);
   };
 
   const toolbar = (
-    <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto border-b border-border px-4 py-2">
-      <Select value={stepId ?? 'current'} onValueChange={(value) => onStepChange(value)}>
-        <SelectTrigger className="h-7 w-56 shrink-0" aria-label={t('contextInspector.request.snapshot')}>
+    <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto border-b border-edge bg-[var(--surface-elevated)] px-3 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <Select
+        value={stepId ?? 'current'}
+        onValueChange={(value) => {
+          setDetailDismissed(false);
+          onStepChange(value);
+        }}
+      >
+        <SelectTrigger className="w-auto min-w-32 max-w-48 shrink-0" aria-label={t('contextInspector.request.snapshot')}>
           <SelectValue placeholder={t('contextInspector.request.snapshot')}>
             {() => stepLabel(stepId ?? 'current', activeStep?.label)}
           </SelectValue>
@@ -275,56 +209,83 @@ export const ContextRequestTab: React.FC<Props> = ({
         <SelectContent>
           <SelectItem value="current">{t('contextInspector.request.current')}</SelectItem>
           {snapshot?.steps.map((step) => (
-            <SelectItem key={step.id} value={step.id}>{step.label}</SelectItem>
+            <SelectItem key={step.id} value={step.id}>
+              {step.label}
+              {step.windowTokens !== null ? ` · ${formatContextTokens(step.windowTokens)}` : ''}
+            </SelectItem>
           ))}
         </SelectContent>
       </Select>
-      <div className="flex shrink-0 items-center gap-0.5">
+
+      <SegmentedGroup className="shrink-0">
         {FILTERS.map((entry) => (
-          <button
-            key={entry}
-            type="button"
-            aria-pressed={filter === entry}
-            onClick={() => setFilter(entry)}
-            className={cn(
-              'rounded-sm px-1.5 py-0.5 typography-micro transition-colors',
-              filter === entry
-                ? 'bg-[var(--surface-elevated)] text-foreground'
-                : 'text-muted-foreground hover:text-foreground',
-            )}
-          >
+          <SegmentedButton key={entry} active={filter === entry} onClick={() => setFilter(entry)}>
             {t(FILTER_KEYS[entry])}
-          </button>
+          </SegmentedButton>
         ))}
-      </div>
-      <button
-        type="button"
+      </SegmentedGroup>
+
+      <Button
+        variant="chip"
+        size="sm"
         aria-pressed={diffOnly}
         onClick={toggleDiffOnly}
-        className={cn(
-          'shrink-0 rounded-sm px-1.5 py-0.5 typography-micro transition-colors',
-          diffOnly ? 'bg-[var(--surface-elevated)] text-foreground' : 'text-muted-foreground hover:text-foreground',
-        )}
+        className="shrink-0 px-2 typography-micro"
       >
         {t('contextInspector.request.diffOnly')}
-      </button>
-      <button
-        type="button"
-        aria-pressed={sort === 'order'}
-        onClick={toggleSort}
-        className="shrink-0 rounded-sm px-1.5 py-0.5 typography-micro text-muted-foreground hover:text-foreground"
-      >
-        {sort === 'order' ? t('contextInspector.request.sort.order') : t('contextInspector.request.sort.size')}
-      </button>
+      </Button>
+
       <Button
         variant="ghost"
         size="sm"
-        className="ms-auto h-7 shrink-0 px-2"
-        aria-label={copiedStep ? t('contextInspector.action.copied') : t('contextInspector.action.copyJson')}
-        onClick={() => void copySnapshot()}
+        aria-pressed={sort === 'size'}
+        onClick={toggleSort}
+        className={cn(
+          'shrink-0 px-2 typography-micro',
+          sort === 'size' ? 'bg-interactive-selection text-interactive-selection-foreground' : 'text-muted-foreground',
+        )}
       >
-        <Icon name={copiedStep ? 'check' : 'file-copy'} className="size-3.5" />
+        {sort === 'order' ? t('contextInspector.request.sort.order') : t('contextInspector.request.sort.size')}
       </Button>
+
+      <div className="relative ms-auto min-w-28 max-w-44 shrink-0">
+        <Icon name="search" className="pointer-events-none absolute inset-s-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          inputSize="compact"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder={t('contextInspector.request.searchPlaceholder')}
+          aria-label={t('contextInspector.request.searchPlaceholder')}
+          className="ps-7 pe-6 typography-micro"
+        />
+        {query.length > 0 ? (
+          <button
+            type="button"
+            aria-label={t('contextInspector.request.searchClear')}
+            onClick={() => setQuery('')}
+            className="absolute inset-e-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
+          >
+            <Icon name="close" className="size-3" />
+          </button>
+        ) : null}
+      </div>
+
+      <Tooltip delayDuration={200}>
+        <TooltipTrigger asChild>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="shrink-0 px-2 text-muted-foreground hover:text-foreground"
+            aria-label={copiedStep ? t('contextInspector.action.copied') : t('contextInspector.action.copyJson')}
+            onClick={() => void copySnapshot()}
+          >
+            <Icon name={copiedStep ? 'check' : 'file-copy'} className="size-3.5" />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="top" sideOffset={4}>
+          {copiedStep ? t('contextInspector.action.copied') : t('contextInspector.action.copyJson')}
+        </TooltipContent>
+      </Tooltip>
     </div>
   );
 
@@ -344,7 +305,7 @@ export const ContextRequestTab: React.FC<Props> = ({
     return (
       <div className="flex min-h-0 flex-1 flex-col">
         {toolbar}
-        <div className="p-4 typography-micro text-[var(--status-warning)]">
+        <div className="p-4 typography-micro text-[var(--status-warning-text)]">
           {t('contextInspector.request.error', { reason: error })}
         </div>
       </div>
@@ -355,26 +316,96 @@ export const ContextRequestTab: React.FC<Props> = ({
     return <div className="p-4 typography-micro text-muted-foreground">{t('contextInspector.request.empty')}</div>;
   }
 
+  const groupStructured = sort === 'order' && query.trim().length === 0 && !diffOnly;
+  const prefixItems = groupStructured ? visible.filter(isRequestPrefixItem) : [];
+  const conversationItems = groupStructured ? visible.filter((item) => !isRequestPrefixItem(item)) : [];
+  const showStructuredGroups = groupStructured && prefixItems.length > 0 && conversationItems.length > 0;
+
+  const prefixTokens = prefixItems.reduce((sum, item) => sum + item.tokens, 0);
+  const conversationTokens = conversationItems.reduce((sum, item) => sum + item.tokens, 0);
+
+  const renderConversationRows = (items: readonly ContextRequestItem[]) => {
+    const rows: React.ReactNode[] = [];
+    let currentTurn = -1;
+    for (const item of items) {
+      if (item.turn > 0 && item.turn !== currentTurn) {
+        currentTurn = item.turn;
+        rows.push(
+          <div
+            key={`turn-sep:${currentTurn}`}
+            className="border-b border-edge-muted bg-[var(--surface-background)] px-3 py-1 typography-micro font-medium text-muted-foreground"
+          >
+            {t('contextInspector.request.turnLabel', { turn: currentTurn })}
+          </div>,
+        );
+      }
+      rows.push(
+        <RequestRow
+          key={item.id}
+          item={item}
+          selected={selectedItem?.id === item.id}
+          expanded={expandedId === item.id}
+          isWideLayout={isWideLayout}
+          snapshot={snapshot}
+          onSelect={() => handleRowSelect(item.id)}
+        />,
+      );
+    }
+    return rows;
+  };
+
   const list = (
-    <div className="min-h-0 flex-1">
+    <div className="min-h-0 flex-1 bg-[var(--surface-elevated)]">
       {visible.length === 0 ? (
         <div className="p-4 typography-micro text-muted-foreground">{t('contextInspector.request.empty')}</div>
       ) : (
         <ScrollableOverlay outerClassName="h-full" disableHorizontal>
-          {visible.map((item) => (
-            <RequestRow
-              key={item.id}
-              item={item}
-              selected={selectedItem?.id === item.id}
-              expanded={expandedId === item.id}
-              isWideLayout={isWideLayout}
-              snapshot={snapshot}
-              onSelect={() => {
-                selectItem(item.id);
-                toggleExpanded(item.id);
-              }}
-            />
-          ))}
+          {showStructuredGroups ? (
+            <>
+              <button
+                type="button"
+                aria-expanded={prefixOpen}
+                onClick={() => setPrefixOpen((open) => !open)}
+                className="sticky top-0 z-10 flex w-full items-center gap-1.5 border-b border-edge-muted bg-[var(--surface-muted)] px-3 py-1.5 text-start typography-micro font-medium text-muted-foreground hover:text-foreground"
+              >
+                <Icon name={prefixOpen ? 'arrow-down-s' : 'arrow-right-s'} className="size-3.5 shrink-0" />
+                <span>{t('contextInspector.request.section.prefix')}</span>
+                <span className="ms-auto tabular-nums">
+                  {t('contextInspector.request.itemsCount', { count: prefixItems.length })} · {formatContextTokens(prefixTokens)}
+                </span>
+              </button>
+              {prefixOpen ? prefixItems.map((item) => (
+                <RequestRow
+                  key={item.id}
+                  item={item}
+                  selected={selectedItem?.id === item.id}
+                  expanded={expandedId === item.id}
+                  isWideLayout={isWideLayout}
+                  snapshot={snapshot}
+                  onSelect={() => handleRowSelect(item.id)}
+                />
+              )) : null}
+              <div className="flex items-center gap-1.5 border-b border-edge-muted bg-[var(--surface-muted)] px-3 py-1.5 typography-micro font-medium text-muted-foreground">
+                <span>{t('contextInspector.request.section.conversation')}</span>
+                <span className="ms-auto tabular-nums">
+                  {t('contextInspector.request.itemsCount', { count: conversationItems.length })} · {formatContextTokens(conversationTokens)}
+                </span>
+              </div>
+              {renderConversationRows(conversationItems)}
+            </>
+          ) : (
+            visible.map((item) => (
+              <RequestRow
+                key={item.id}
+                item={item}
+                selected={selectedItem?.id === item.id}
+                expanded={expandedId === item.id}
+                isWideLayout={isWideLayout}
+                snapshot={snapshot}
+                onSelect={() => handleRowSelect(item.id)}
+              />
+            ))
+          )}
         </ScrollableOverlay>
       )}
     </div>
@@ -384,19 +415,36 @@ export const ContextRequestTab: React.FC<Props> = ({
     <div className="flex min-h-0 flex-1 flex-col">
       {toolbar}
       {isWideLayout ? (
-        <div className="grid min-h-0 flex-1 grid-cols-[46%_54%]">
-          <div className="flex min-h-0 flex-col border-e border-border">{list}</div>
-          <div className="min-h-0">
-            <ScrollableOverlay outerClassName="h-full" disableHorizontal>
-              <div className="p-3">
-                {selectedItem !== null ? (
-                  <RequestDetail key={selectedItem.id} item={selectedItem} snapshot={snapshot} />
-                ) : (
-                  <div className="typography-micro text-muted-foreground">{t('contextInspector.request.empty')}</div>
-                )}
-              </div>
-            </ScrollableOverlay>
+        <div ref={splitRef} className="flex min-h-0 flex-1">
+          <div
+            className="flex min-h-0 min-w-0 flex-col"
+            style={selectedItem !== null ? { width: `${leftPercent}%`, flex: 'none' } : { flex: 1 }}
+          >
+            {list}
           </div>
+          {selectedItem !== null ? (
+            <>
+              <div
+                role="separator"
+                tabIndex={0}
+                aria-orientation="vertical"
+                aria-label={t('contextInspector.request.detail.resizeSplit')}
+                aria-valuemin={MIN_LEFT_PERCENT}
+                aria-valuemax={MAX_LEFT_PERCENT}
+                aria-valuenow={Math.round(leftPercent)}
+                {...handleProps}
+                className="relative w-1.5 shrink-0 cursor-col-resize touch-none select-none after:absolute after:inset-y-0 after:inset-s-1/2 after:w-px after:-translate-x-1/2 rtl:after:translate-x-1/2 after:bg-[var(--border)] hover:after:bg-primary"
+              />
+              <div className="min-h-0 min-w-0 flex-1">
+                <RequestDetail
+                  key={selectedItem.id}
+                  item={selectedItem}
+                  snapshot={snapshot}
+                  onClose={() => setDetailDismissed(true)}
+                />
+              </div>
+            </>
+          ) : null}
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col">{list}</div>

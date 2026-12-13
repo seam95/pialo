@@ -2,13 +2,11 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import React, { act } from 'react';
 import type { Root } from 'react-dom/client';
-import { toast } from 'sonner';
 import type { HostPiSettings, SessionContextBreakdown, SessionContextRequestSnapshot, SessionStats, SubsessionQueuedNotesSnapshot, WsPush } from '@pialo/contracts';
 
 import type { Message, Model, Part, Session, ToolPart } from '@/lib/pi/model';
 import { piClient } from '@/lib/pi/client';
 import { I18nProvider } from '@/lib/i18n';
-import { shortcutRegistry } from '@/lib/shortcuts';
 import { ThemeSystemProvider } from '@/contexts/ThemeSystemContext';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { usePiSettingsStore } from '@/stores/usePiSettingsStore';
@@ -20,7 +18,6 @@ import { getSyncChildStores } from '@/sync/sync-refs';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { ContextPanelHeaderSlotProvider } from './contextPanelHeaderSlot';
 import { ContextPanelContent } from './ContextSidebarTab';
-import { CompactPopoverForm } from './context-inspector/ContextCompactPopover';
 import { ContextRequestTab } from './context-inspector/ContextRequestTab';
 import { PiWsError } from '@/lib/pi/ws-client';
 
@@ -501,9 +498,6 @@ beforeEach(async () => {
     }),
     spyOn(piClient, 'subscribeStatus').mockImplementation(() => () => undefined),
     spyOn(piClient, 'clearSessionQueue').mockImplementation(async () => ({ steering: [], followUp: [] })),
-    spyOn(piClient, 'compactSession').mockImplementation(async () => undefined),
-    spyOn(shortcutRegistry, 'suspend').mockImplementation(() => () => undefined),
-    spyOn(toast, 'error').mockImplementation(() => ''),
     spyOn(globalThis, 'fetch').mockImplementation(async (input: RequestInfo | URL) => {
       const url = input instanceof Request ? input.url : String(input);
       return Response.json(url.includes('/api/fs/home') ? { home: '/home/test' } : {});
@@ -535,83 +529,82 @@ describe('context panel views', () => {
     expect(findButton('Overview')).toBeDefined();
   });
 
-  test('opens the compact popover and suspends global shortcuts', async () => {
+  test('omits an in-page compact button and shows auto-compact status with a settings link', async () => {
+    const openSettingsAt = spyOn(useUIStore.getState(), 'openSettingsAt');
+    spies.push(openSettingsAt);
     await render();
-    const trigger = findButton('Compact');
-    expect(trigger).toBeDefined();
-    await act(async () => trigger?.click());
-    expect(shortcutRegistry.suspend).toHaveBeenCalled();
+    expect(findButton('Compact')).toBeUndefined();
+    expect(harness.host.textContent).toContain('Auto-compact reserve 16.4K');
+
+    const settingsBtn = findTextButton('Settings');
+    expect(settingsBtn).toBeDefined();
+    await act(async () => clickButton(settingsBtn));
+    expect(openSettingsAt).toHaveBeenCalled();
+    expect(openSettingsAt.mock.calls[0]).toEqual(['behavior', 'sessions.compaction-auto']);
 
     await act(async () => harness.root?.unmount());
     harness.root = null;
-    const nextSession = sessionOf({ id: 'session-2', title: 'Next session' });
-    useSessionUIStore.setState({ currentSessionId: 'session-2' });
-    session = nextSession;
+    usePiSettingsStore.setState({
+      settings: { ...settings, compaction: { ...settings.compaction, enabled: false } },
+      status: 'ready',
+      saving: false,
+      error: null,
+    });
     await render();
-    expect(findButton('Compact')).toBeDefined();
-    expect(document.querySelector('input')).toBeNull();
+    expect(harness.host.textContent).toContain('Auto-compact off');
   });
 
-  test('submits the focus instructions from the popover form', async () => {
-    const onConfirm = spyOn({ confirm: (_instructions: string) => undefined }, 'confirm');
-    spies.push(onConfirm);
-    const { createRoot } = await import('react-dom/client');
-    harness.root = createRoot(harness.host);
-    await act(async () => {
-      harness.root?.render(
-        <ThemeSystemProvider>
-          <I18nProvider>
-            <CompactPopoverForm keepRecentTokens={20_000} onConfirm={onConfirm} onCancel={() => undefined} />
-          </I18nProvider>
-        </ThemeSystemProvider>,
-      );
+  test('renders deferred tool estimates, expandable resource counts, and latest compaction date', async () => {
+    currentBreakdown = breakdownOf({
+      categories: [
+        ...breakdownOf().categories,
+        { id: 'mcp_tools_deferred', kind: 'deferred', tokens: 27_800 },
+        { id: 'system_tools_deferred', kind: 'deferred', tokens: 3_900 },
+      ],
+      mcpTools: [
+        ...breakdownOf().mcpTools,
+        {
+          name: 'mcp__github__list_issues',
+          serverName: 'github',
+          toolName: 'list_issues',
+          exposure: 'deferred',
+          loaded: false,
+          tokens: 1_200,
+        },
+      ],
+      events: [{ id: 'c1', kind: 'compaction', timestamp: Date.UTC(2025, 10, 14, 12, 0, 0), entryId: 'c1', tokensBefore: 50_000, tokensAfter: 10_000 }],
     });
-    const input = document.querySelector('input');
-    expect(input).not.toBeNull();
-    await act(async () => {
-      if (input) {
-        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-        setter?.call(input, 'Keep the API contract');
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-      }
-    });
-    const confirm = findTextButton('Compact');
-    expect(confirm).toBeDefined();
-    await act(async () => confirm?.click());
-    expect(onConfirm).toHaveBeenCalled();
-    expect(onConfirm.mock.calls[0]).toEqual(['Keep the API contract']);
+    await render();
+    expect(harness.host.textContent).toContain('Free space');
+    expect(harness.host.textContent).toContain('MCP tools (deferred)');
+    expect(harness.host.textContent).toContain('27.8K');
+    expect(harness.host.textContent).toContain('System tools (deferred)');
+    expect(harness.host.textContent).toContain('3.9K');
+    expect(harness.host.textContent).toContain('Compacted');
+
+    const skillsResource = findButton('Skills');
+    expect(skillsResource).toBeDefined();
+    await act(async () => clickButton(skillsResource));
+    expect(harness.host.textContent).toContain('review');
   });
 
-  test('disables compact on an empty session, after compaction, and while running', async () => {
-    messages = [];
-    parts = new Map();
+  test('switches the trend card to the step metrics table and jumps to the selected step', async () => {
     await render();
-    expect(findButton('Compact')?.disabled).toBe(true);
-
-    await act(async () => harness.root?.unmount());
-    harness.root = null;
-    messages = [userRecord('u1').info, assistantRecord('a1', { input: 100, output: 10 }).info];
-    parts = new Map([['u1', [userRecord('u1').parts[0]!]]]);
-    currentBreakdown = breakdownOf({ compacted: true, usedTokens: 10_000 });
-    await render();
-    expect(findButton('Compact')?.disabled).toBe(true);
-
-    await act(async () => harness.root?.unmount());
-    harness.root = null;
-    currentBreakdown = breakdownOf();
-    await render();
-    const store = getSyncChildStores().ensureChild(DIRECTORY, { bootstrap: false });
-    await act(async () => {
-      store.setState((state) => ({
-        ...state,
-        session_status: { ...state.session_status, [SESSION_ID]: { type: 'busy' } },
-      }));
-    });
+    const tableTab = findTextButton('Step table');
+    expect(tableTab).toBeDefined();
+    await act(async () => clickButton(tableTab));
+    const stepRow = harness.host.querySelector('tr[data-trend-step="step:a1"]');
+    expect(stepRow).not.toBeNull();
+    await act(async () => stepRow?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
     await act(async () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(findButton('Compact')?.disabled).toBe(true);
+    expect(getRequestSpy.mock.calls[getRequestSpy.mock.calls.length - 1]?.[0]).toEqual({
+      directory: DIRECTORY,
+      sessionId: SESSION_ID,
+      stepId: 'a1',
+    });
   });
 
   test('renders five breakdown groups and expands tool results and system details in place', async () => {
@@ -696,8 +689,83 @@ describe('context panel views', () => {
 
     await act(async () => clickButton(findButton('Overview')));
     await act(async () => clickButton(findTextButton('Events')));
-    const event = harness.host.querySelector('button[aria-label="compaction"]');
+    const event = harness.host.querySelector('button[data-event-kind="compaction"]');
     expect(event).not.toBeNull();
+  });
+
+  test('resets to the current snapshot when jumping from overview after inspecting a historical step', async () => {
+    await render();
+    const bars = harness.host.querySelectorAll('[data-trend-step]');
+    await act(async () => bars[0]?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(getRequestSpy.mock.calls[getRequestSpy.mock.calls.length - 1]?.[0]).toEqual({
+      directory: DIRECTORY,
+      sessionId: SESSION_ID,
+      stepId: 'a1',
+    });
+
+    await act(async () => clickButton(findButton('Overview')));
+    await act(async () => clickButton(findTextButton('Commands')));
+    const command = harness.host.querySelector('button[aria-label="bun test"]');
+    await act(async () => clickButton(command));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(getRequestSpy.mock.calls[getRequestSpy.mock.calls.length - 1]?.[0]).toEqual({
+      directory: DIRECTORY,
+      sessionId: SESSION_ID,
+    });
+  });
+
+  test('renders fallback trend bars from window tokens when server trendSteps are absent', async () => {
+    currentBreakdown = breakdownOf({ trendSteps: undefined });
+    await render();
+    const rects = harness.host.querySelectorAll('svg [data-trend-step] rect[fill]:not([fill="transparent"])');
+    expect(rects.length).toBeGreaterThan(0);
+  });
+
+  test('hides auto-compact status until Pi settings finish loading', async () => {
+    usePiSettingsStore.setState({ settings: null, status: 'loading', saving: false, error: null });
+    await render();
+    expect(harness.host.textContent).not.toContain('Auto-compact off');
+    expect(harness.host.textContent).not.toContain('Auto-compact reserve');
+  });
+
+  test('keeps compaction summaries inside the conversation section rather than the request prefix', async () => {
+    currentRequest = requestOf({
+      items: [
+        ...requestOf().items.slice(0, 1),
+        {
+          id: 'compaction:c1',
+          entryId: 'c1',
+          category: 'system',
+          kind: 'compaction_summary',
+          title: 'Compaction summary',
+          tokens: 400,
+          isNew: false,
+          step: 0,
+          turn: 0,
+          timestamp: 900,
+          meta: {},
+          content: 'Summary of earlier work',
+        },
+        ...requestOf().items.slice(1),
+      ],
+    });
+    await render();
+    await act(async () => clickButton(findButton('Raw request')));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    const prefixToggle = allButtons().find((button) => button.textContent?.includes('Request prefix'));
+    await act(async () => clickButton(prefixToggle));
+    expect(harness.host.querySelector('[data-request-item="prefix:system"]')).toBeNull();
+    expect(harness.host.querySelector('[data-request-item="compaction:c1"]')).not.toBeNull();
   });
 
   test('hides the family tab without family members and shows it with a subagent', async () => {
@@ -855,7 +923,30 @@ describe('raw request inspector', () => {
     await act(async () => clickButton(command));
     await settle();
     expect(findTextButton('Overview')).toBeDefined();
-    expect(harness.host.textContent).toContain('tool: bash');
+    expect(harness.host.textContent).toContain('bun test');
+    expect(harness.host.textContent).toContain('passed');
+  });
+
+  test('filters request items with the live search input and collapses the request prefix', async () => {
+    await openRequest();
+    const prefixToggle = allButtons().find((button) => button.textContent?.includes('Request prefix'));
+    expect(prefixToggle).toBeDefined();
+    await act(async () => clickButton(prefixToggle));
+    expect(harness.host.querySelector('[data-request-item="prefix:system"]')).toBeNull();
+    await act(async () => clickButton(prefixToggle));
+    expect(harness.host.querySelector('[data-request-item="prefix:system"]')).not.toBeNull();
+
+    const search = harness.host.querySelector('input[placeholder="Filter items…"]');
+    expect(search).not.toBeNull();
+    await act(async () => {
+      if (search instanceof HTMLInputElement) {
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+        setter?.call(search, 'bun test');
+        search.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    });
+    const matched = Array.from(harness.host.querySelectorAll('[data-request-item]')).map((el) => el.getAttribute('data-request-item'));
+    expect(matched).toEqual(['tool:t1']);
   });
 
   test('shows the truncation notice for a truncated snapshot or item', async () => {
@@ -873,9 +964,9 @@ describe('raw request inspector', () => {
 
     const row = harness.host.querySelector('[data-request-item="tool:t1"] button');
     await act(async () => clickButton(row));
-    expect(harness.host.querySelector('[data-request-item="tool:t1"]')?.textContent).toContain('tool: bash');
+    expect(harness.host.querySelector('[data-request-item="tool:t1"]')?.textContent).toContain('Call ID');
     await act(async () => clickButton(row));
-    expect(harness.host.querySelector('[data-request-item="tool:t1"]')?.textContent).not.toContain('tool: bash');
+    expect(harness.host.querySelector('[data-request-item="tool:t1"]')?.textContent).not.toContain('Call ID');
   });
 });
 
