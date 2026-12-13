@@ -17,7 +17,7 @@ import {
   CapabilityDetailBackButton,
   CapabilityDetailHeader,
 } from '@/components/sections/shared/CapabilityDetail';
-import { useCapabilityDetailLeave } from '@/components/sections/shared/capabilityDetailReset';
+import { useCapabilityDetailLeave, useMountedRef } from '@/hooks/useCapabilityDetail';
 import { SettingsCardPill } from '@/components/sections/shared/SettingsCards';
 import { SettingsInfoHint } from '@/components/sections/shared/SettingsInfoHint';
 import {
@@ -114,6 +114,8 @@ export const AgentDetail: React.FC<AgentDetailProps> = ({
   const [tools, setTools] = React.useState<string[]>(initialTools);
   const [failure, setFailure] = React.useState<EditorFailure | null>(null);
   const [removing, setRemoving] = React.useState(false);
+  const mountedRef = useMountedRef();
+  const busy = saving || removing;
 
   const dirty = name !== initialName
     || description !== initialDescription
@@ -221,6 +223,7 @@ export const AgentDetail: React.FC<AgentDetailProps> = ({
       tools: toolsInherited ? null : selected,
     });
     const outcome = await onSave(input);
+    if (!mountedRef.current) return;
     if (outcome.kind === 'saved') {
       onBack();
       return;
@@ -260,6 +263,7 @@ export const AgentDetail: React.FC<AgentDetailProps> = ({
     if (!confirmed) return;
     setRemoving(true);
     const outcome = await onRemove(agentRemoveInputOf(target, removable, target.directory));
+    if (!mountedRef.current) return;
     setRemoving(false);
     if (outcome.kind === 'removed') {
       onBack();
@@ -272,7 +276,7 @@ export const AgentDetail: React.FC<AgentDetailProps> = ({
 
   return (
     <div>
-      <CapabilityDetailBackButton label={t('settings.page.agents.title')} onBack={requestLeave} />
+      <CapabilityDetailBackButton label={t('settings.page.agents.title')} disabled={busy} onBack={requestLeave} />
       <CapabilityDetailHeader
         icon="robot-2"
         title={source ? t('settings.agents.editor.editTitle', { name: source.name }) : t('settings.agents.editor.createTitle')}
@@ -442,8 +446,8 @@ export const AgentDetail: React.FC<AgentDetailProps> = ({
       </div>
 
       <div className="mt-6 flex flex-wrap items-center justify-end gap-2">
-        <Button size="sm" variant="ghost" onClick={requestLeave}>{t('settings.mcp.workbench.editor.cancel')}</Button>
-        <Button size="sm" disabled={saving || conflict || !nameValid || !promptValid} onClick={() => void save()}>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={requestLeave}>{t('settings.mcp.workbench.editor.cancel')}</Button>
+        <Button size="sm" disabled={busy || conflict || !nameValid || !promptValid} onClick={() => void save()}>
           {saving ? t('settings.mcp.workbench.editor.saving') : t('settings.mcp.workbench.editor.save')}
         </Button>
       </div>
@@ -455,7 +459,7 @@ export const AgentDetail: React.FC<AgentDetailProps> = ({
               ? t('settings.agents.editor.restore.message', { name: removable.name })
               : t('settings.agents.editor.delete.message')}
           </p>
-          <Button size="sm" variant="destructive" disabled={removing} onClick={() => void remove()}>
+          <Button size="sm" variant="destructive" disabled={busy} onClick={() => void remove()}>
             {overridesBuiltin ? t('settings.agents.editor.restore.action') : t('settings.agents.editor.delete.action')}
           </Button>
         </div>

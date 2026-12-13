@@ -351,7 +351,7 @@ that page.
 - `SettingsColorField`, `SettingsInfoHint`, `SettingsInlineLink`,
   `SettingsNewBadge` and `SettingsSidebarItem`.
 - `SettingsFieldRow`、`SettingsStackedField`、`SettingsCheckboxRow`、`SettingsRadioGroup` 和 `SettingsChipGroup` 是每个设置界面共用的行与选择控件，对话框也用它们。选项不是一个受控值时，用 `SettingsChipTrack` 和 `SettingsChip` 自己组合，它们是 `SettingsChipGroup` 的轨道和按钮。
-- `CapabilityDetail.tsx` 与 `capabilityDetailReset.ts` 为插件、智能体、技能与提示词、MCP 四个能力页提供统一的返回按钮、详情页头、未保存离开确认（`useCapabilityDetailLeave`）以及设置搜索复位通道（`resetCapabilityDetails` / `useCapabilityDetailReset`）。
+- `CapabilityDetail.tsx` 与 `hooks/useCapabilityDetail.ts` 为插件、智能体、技能与提示词、MCP 四个能力页提供统一的返回按钮、详情页头、未保存离开确认（`useCapabilityDetailLeave`）以及设置搜索复位通道（`resetCapabilityDetails` / `useCapabilityDetailReset`）。
 - `EnvironmentVariablesEditor`, shared by host, project and desktop
   environment sections.
 - `settingsScrollbarClearance.ts` for the content inset under the scrollbar.
@@ -432,6 +432,10 @@ writes and failure reporting. Project identity tests live beside
 ### 密码和局域网设置的位置
 
 外部隧道标签页集中提供桌面主机的网络访问设置。密码和局域网设置仅在本机桌面实例显示，设备配对入口也跳到这里。它们和通用页的 Linux 标题栏设置各自保存后重启。合并后这组设置在远程访问页的外部隧道标签上，同页的第一个标签是远程实例。
+
+### 为什么隧道列表在首次加载失败后隐藏而不是显示为空
+
+服务端把设置写入里的 `managedRemoteTunnelPresets` 视为完整集合，未列出的已保存隧道和令牌会被删除。因此只有新增、删除、切换选中已保存隧道或启动受管远程隧道时才提交该列表，切换隧道类型不再附带它。首次读取隧道状态成功前，页面隐藏已保存隧道列表，并在用户切换类型后重新尝试加载；重读完成前禁用“启动隧道”按钮，避免延迟返回的旧状态覆盖新建的隧道，同时在页内保存过的类型会保持选中。若失败后渲染空列表，用户点击新建会以单条列表覆盖磁盘上原本未读到的隧道。
 
 ### 为什么外观页只剩主题、字体和间距
 

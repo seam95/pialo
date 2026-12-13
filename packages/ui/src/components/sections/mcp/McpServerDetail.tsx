@@ -15,7 +15,7 @@ import {
   CapabilityDetailBackButton,
   CapabilityDetailHeader,
 } from '@/components/sections/shared/CapabilityDetail';
-import { useCapabilityDetailLeave } from '@/components/sections/shared/capabilityDetailReset';
+import { useCapabilityDetailLeave, useKeyedEffect, useMountedRef } from '@/hooks/useCapabilityDetail';
 import { openGlobalCapabilitySettings } from '@/components/sections/shared/capabilityTrustNavigation';
 import { ProviderLoginDialog } from '@/components/sections/shared/ProviderLoginDialog';
 import {
@@ -38,6 +38,7 @@ interface McpServerDetailProps {
   directory: string | null;
   test: McpTestServerResult | undefined;
   testing: boolean;
+  error: string | null;
   login: ProviderLoginState | null;
   onBack: () => void;
   onGetConfig: (scope: McpScope) => Promise<McpScopeConfigResult>;
@@ -64,6 +65,7 @@ export const McpServerDetail: React.FC<McpServerDetailProps> = ({
   directory,
   test,
   testing,
+  error,
   login,
   onBack,
   onGetConfig,
@@ -83,12 +85,20 @@ export const McpServerDetail: React.FC<McpServerDetailProps> = ({
   const [configState, setConfigState] = React.useState<{
     loading: boolean;
     rawConfig: WireJson;
+    fingerprint: string | undefined;
     error: string | null;
-  }>({ loading: true, rawConfig: undefined, error: null });
+  }>({ loading: true, rawConfig: undefined, fingerprint: server.fingerprint, error: null });
   const [formDirty, setFormDirty] = React.useState(false);
+  const [formSaving, setFormSaving] = React.useState(false);
   const [log, setLog] = React.useState<LogState | null>(null);
   const [removing, setRemoving] = React.useState(false);
   const configSeqRef = React.useRef(0);
+  const logSeqRef = React.useRef(0);
+  const mountedRef = useMountedRef();
+  const formDirtyRef = React.useRef(false);
+  formDirtyRef.current = formDirty;
+  const formSavingRef = React.useRef(false);
+  formSavingRef.current = formSaving;
   const getConfigRef = React.useRef(onGetConfig);
   getConfigRef.current = onGetConfig;
 
@@ -97,16 +107,17 @@ export const McpServerDetail: React.FC<McpServerDetailProps> = ({
     onLeave: onBack,
   });
 
-  React.useEffect(() => {
+  const loadConfig = React.useCallback((scope: McpScope, name: string, fingerprint: string | undefined) => {
     const seq = configSeqRef.current + 1;
     configSeqRef.current = seq;
-    setConfigState({ loading: true, rawConfig: undefined, error: null });
-    void getConfigRef.current(server.scope)
+    setConfigState({ loading: true, rawConfig: undefined, fingerprint, error: null });
+    void getConfigRef.current(scope)
       .then((result) => {
         if (configSeqRef.current !== seq) return;
         setConfigState({
           loading: false,
-          rawConfig: serverConfigOf(result.raw, server.name),
+          rawConfig: serverConfigOf(result.raw, name),
+          fingerprint,
           error: null,
         });
       })
@@ -115,20 +126,37 @@ export const McpServerDetail: React.FC<McpServerDetailProps> = ({
         setConfigState({
           loading: false,
           rawConfig: undefined,
+          fingerprint,
           error: cause instanceof Error ? cause.message : String(cause),
         });
       });
+  }, []);
+
+  const loadedIdentityRef = React.useRef<string | null>(null);
+  useKeyedEffect(`${server.scope}\0${server.name}\0${server.fingerprint ?? ''}`, () => {
+    const identity = `${server.scope}:${server.name}`;
+    const isInitialOrSwitched = loadedIdentityRef.current !== identity;
+    if (!isInitialOrSwitched && (formDirtyRef.current || formSavingRef.current)) {
+      return;
+    }
+    loadedIdentityRef.current = identity;
+    loadConfig(server.scope, server.name, server.fingerprint);
     return () => {
       configSeqRef.current += 1;
+      logSeqRef.current += 1;
     };
-  }, [server.name, server.scope]);
+  });
 
   const loadLog = async (): Promise<void> => {
+    const seq = logSeqRef.current + 1;
+    logSeqRef.current = seq;
     setLog({ lines: null, error: null });
     try {
       const result = await onReadLog(server.name);
+      if (logSeqRef.current !== seq) return;
       setLog({ lines: result.lines, error: null });
     } catch (cause) {
+      if (logSeqRef.current !== seq) return;
       setLog({ lines: [], error: cause instanceof Error ? cause.message : String(cause) });
     }
   };
@@ -137,11 +165,14 @@ export const McpServerDetail: React.FC<McpServerDetailProps> = ({
     setRemoving(true);
     try {
       const removed = await onRemove(server);
-      if (removed) onBack();
+      if (removed && mountedRef.current) onBack();
     } finally {
-      setRemoving(false);
+      if (mountedRef.current) setRemoving(false);
     }
   };
+
+  const busy = removing || formSaving;
+  const logLoading = log !== null && log.lines === null;
 
   const hostUnknown = directory !== null && server.globalEnabled === undefined;
   const globallyLocked = directory !== null && server.globalEnabled === false;
@@ -154,7 +185,7 @@ export const McpServerDetail: React.FC<McpServerDetailProps> = ({
 
   return (
     <div>
-      <CapabilityDetailBackButton label={t('settings.page.mcp.title')} onBack={requestLeave} />
+      <CapabilityDetailBackButton label={t('settings.page.mcp.title')} disabled={busy} onBack={requestLeave} />
       <CapabilityDetailHeader
         icon={MCP_TRANSPORT_ICON[server.transport]}
         title={server.name}
@@ -217,13 +248,17 @@ export const McpServerDetail: React.FC<McpServerDetailProps> = ({
             <Switch
               size="sm"
               checked={server.enabled}
-              disabled={globallyLocked || hostUnknown}
+              disabled={globallyLocked || hostUnknown || busy}
               aria-label={t('settings.mcp.workbench.enableAria', { name: server.name })}
               onCheckedChange={(checked: boolean) => void onSetEnabled(server.name, checked)}
             />
           </>
         )}
       />
+
+      {error ? (
+        <p role="alert" className="mt-3 typography-meta break-all text-[var(--status-error)]">{error}</p>
+      ) : null}
 
       {login ? (
         <div className="mt-5">
@@ -307,16 +342,19 @@ export const McpServerDetail: React.FC<McpServerDetailProps> = ({
 
       <SettingsSection title={t('settings.mcp.workbench.editor.editTitle')}>
         <McpServerForm
-          key={`${server.scope}:${server.name}:${configState.loading ? 'loading' : 'ready'}`}
+          key={`${server.scope}:${server.name}:${configState.fingerprint ?? ''}:${configState.loading ? 'loading' : 'ready'}`}
           mode="edit"
           server={server}
           rawConfig={configState.rawConfig}
+          expectedFingerprint={configState.fingerprint}
           loading={configState.loading}
           loadError={configState.error}
+          busy={removing}
           directory={directory}
           onCancel={requestLeave}
           onSaved={onBack}
           onDirtyChange={setFormDirty}
+          onSavingChange={setFormSaving}
           onSave={onSave}
         />
       </SettingsSection>
@@ -327,15 +365,15 @@ export const McpServerDetail: React.FC<McpServerDetailProps> = ({
           <div className="flex flex-wrap items-center gap-1.5">
             {directory ? (
               <>
-                <Button size="sm" variant="ghost" onClick={() => void onRevoke(server.name)}>
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => void onRevoke(server.name)}>
                   {t('settings.mcp.workbench.actions.revoke')}
                 </Button>
-                <Button size="sm" variant="ghost" onClick={() => void onSignOut(server.name)}>
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => void onSignOut(server.name)}>
                   {t('settings.mcp.workbench.actions.signOut')}
                 </Button>
               </>
             ) : null}
-            <Button size="sm" variant="outline" onClick={() => void loadLog()}>
+            <Button size="sm" variant="outline" disabled={logLoading} onClick={() => void loadLog()}>
               {t('settings.mcp.workbench.actions.viewLog')}
             </Button>
           </div>
@@ -359,7 +397,7 @@ export const McpServerDetail: React.FC<McpServerDetailProps> = ({
 
       <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-edge-muted pt-4">
         <p className={`${SETTINGS_HELPER_CLASS} max-w-[46ch]`}>{t('settings.mcp.workbench.delete.message')}</p>
-        <Button size="sm" variant="destructive" disabled={removing} onClick={() => void handleRemove()}>
+        <Button size="sm" variant="destructive" disabled={busy} onClick={() => void handleRemove()}>
           {t('settings.mcp.workbench.actions.delete')}
         </Button>
       </div>

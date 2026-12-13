@@ -4,7 +4,7 @@ import type { AgentDefinition } from '@pialo/contracts';
 import { Icon } from '@/components/icon/Icon';
 import { toast } from '@/components/ui';
 import { Button } from '@/components/ui/button';
-import { useCapabilityDetailReset } from '@/components/sections/shared/capabilityDetailReset';
+import { useCapabilityDetailReset, useRuntimeKey } from '@/hooks/useCapabilityDetail';
 import {
   CapabilityEmptyState,
   CapabilityGroupHeader,
@@ -23,7 +23,6 @@ import { useAgentDefinitions } from '@/hooks/useAgentDefinitions';
 import { useRuntimeAPIs } from '@/hooks/useRuntimeAPIs';
 import { isBrowserClientRuntime } from '@/lib/desktop';
 import { useI18n } from '@/lib/i18n';
-import { getRuntimeKey } from '@/lib/runtime-switch';
 
 type ScopeFilter = 'all' | 'builtin' | 'user' | 'project';
 type RoleScope = AgentDefinition['scope'];
@@ -84,7 +83,7 @@ export const AgentsWorkbench: React.FC<AgentsWorkbenchProps> = ({ directory, sco
   const [scopeFilter, setScopeFilter] = React.useState<ScopeFilter>('all');
   const [search, setSearch] = React.useState('');
   const [selection, setSelection] = React.useState<AgentDetailSelection | null>(null);
-  const runtimeKey = getRuntimeKey();
+  const runtimeKey = useRuntimeKey();
   const activeTarget = selection !== null
     && selection.directory === directory
     && selection.runtimeKey === runtimeKey
@@ -109,7 +108,7 @@ export const AgentsWorkbench: React.FC<AgentsWorkbenchProps> = ({ directory, sco
     setSelection(null);
   };
 
-  useCapabilityDetailReset(backToList);
+  useCapabilityDetailReset(backToList, `${directory ?? ''}\0${runtimeKey}`);
 
   const snapshot = controller.snapshot;
   const roles = snapshot?.definitions ?? [];

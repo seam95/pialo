@@ -5,8 +5,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { SettingsChipGroup, SettingsStackedField } from '@/components/sections/shared/SettingsSection';
+import { useMountedRef, useNotifyBoolean } from '@/hooks/useCapabilityDetail';
 import { useI18n } from '@/lib/i18n';
 import {
+  canonicalMcpConfigJson,
   configOf,
   draftFromConfig,
   isPlainHttpUrl,
@@ -31,13 +33,16 @@ interface McpServerFormProps {
   mode: 'create' | 'edit';
   server?: McpServerView | null;
   rawConfig?: WireJson | null;
+  expectedFingerprint?: string;
   loading?: boolean;
   loadError?: string | null;
+  busy?: boolean;
   directory: string | null;
   abortRef?: React.MutableRefObject<boolean>;
   onCancel: () => void;
   onSaved: () => void;
   onDirtyChange?: (dirty: boolean) => void;
+  onSavingChange?: (saving: boolean) => void;
   onSave: (input: McpServerSavePayload) => Promise<void>;
   footerClassName?: string;
   bodyClassName?: string;
@@ -70,6 +75,8 @@ const initialDraftOf = (
   return { ...EMPTY_DRAFT, scope: directory ? 'project' : 'user' };
 };
 
+const EMPTY_CANDIDATES: McpJsonCandidate[] = [];
+
 const sameDraft = (left: ServerDraft, right: ServerDraft): boolean => (
   left.scope === right.scope
   && left.name === right.name
@@ -85,13 +92,16 @@ export const McpServerForm: React.FC<McpServerFormProps> = ({
   mode,
   server,
   rawConfig,
+  expectedFingerprint,
   loading = false,
   loadError = null,
+  busy = false,
   directory,
   abortRef: externalAbortRef,
   onCancel,
   onSaved,
   onDirtyChange,
+  onSavingChange,
   onSave,
   footerClassName,
   bodyClassName,
@@ -101,10 +111,13 @@ export const McpServerForm: React.FC<McpServerFormProps> = ({
     () => initialDraftOf(mode, server, rawConfig, directory),
     [directory, mode, rawConfig, server],
   );
+  const initialConfigJson = React.useMemo(
+    () => canonicalMcpConfigJson(configOf(initialDraft, mode === 'edit' && rawConfig ? rawConfig : undefined)),
+    [initialDraft, mode, rawConfig],
+  );
   const [draft, setDraft] = React.useState<ServerDraft>(initialDraft);
   const [view, setView] = React.useState<'form' | 'json'>('form');
   const [jsonText, setJsonText] = React.useState('');
-  const [initialJsonText, setInitialJsonText] = React.useState('');
   const [jsonName, setJsonName] = React.useState('');
   const [jsonBase, setJsonBase] = React.useState<WireJson>(undefined);
   const [jsonResult, setJsonResult] = React.useState<JsonSaveResult | null>(null);
@@ -112,27 +125,16 @@ export const McpServerForm: React.FC<McpServerFormProps> = ({
   const [error, setError] = React.useState<string | null>(null);
   const localAbortRef = React.useRef(false);
   const abortRef = externalAbortRef ?? localAbortRef;
+  const mountedRef = useMountedRef();
 
-  const dirty = !loading && !loadError && (
-    view === 'json'
-      ? jsonText !== initialJsonText || (mode === 'create' && jsonName.trim().length > 0)
-      : !sameDraft(draft, initialDraft) || jsonBase !== undefined
-  );
-
-  React.useEffect(() => {
-    onDirtyChange?.(dirty);
-  }, [dirty, onDirtyChange]);
-
-  React.useEffect(() => () => {
-    onDirtyChange?.(false);
-  }, [onDirtyChange]);
+  useNotifyBoolean(saving, onSavingChange);
 
   const parsed = React.useMemo(() => {
-    if (!jsonText.trim()) return { candidates: [] as McpJsonCandidate[], error: null };
+    if (!jsonText.trim()) return { candidates: EMPTY_CANDIDATES, error: null };
     try {
       return { candidates: parseMcpJson(jsonText), error: null };
     } catch {
-      return { candidates: [] as McpJsonCandidate[], error: t('settings.mcp.import.json.invalid') };
+      return { candidates: EMPTY_CANDIDATES, error: t('settings.mcp.import.json.invalid') };
     }
   }, [jsonText, t]);
 
@@ -148,7 +150,7 @@ export const McpServerForm: React.FC<McpServerFormProps> = ({
   const formBase = jsonBase ?? (mode === 'edit' && rawConfig ? rawConfig : undefined);
   const overrideOnly = mode === 'edit' && draft.scope === 'project' && rawConfig != null && !hasServerTransport(rawConfig);
   const transportValid = overrideOnly || (draft.transport === 'http' ? draft.url.trim().length > 0 : draft.command.trim().length > 0);
-  const canSaveForm = !loading && !saving && nameValid && transportValid;
+  const canSaveForm = !loading && !saving && !busy && nameValid && transportValid;
 
   const jsonNamesValid = jsonCandidates.length > 0 && jsonCandidates.every((candidate) => isValidMcpServerName(candidate.name));
   const jsonConfigsValid = jsonCandidates.length > 0 && jsonCandidates.every((candidate) => Object.keys(candidate.config).length > 0);
@@ -159,6 +161,7 @@ export const McpServerForm: React.FC<McpServerFormProps> = ({
   const jsonEditNameMatches = mode === 'create' || jsonCandidates.every((candidate) => candidate.needsName || candidate.name === server?.name);
   const canSaveJson = !loading
     && !saving
+    && !busy
     && parsed.error === null
     && jsonNamesValid
     && jsonConfigsValid
@@ -171,6 +174,19 @@ export const McpServerForm: React.FC<McpServerFormProps> = ({
     && jsonCandidates.length <= 1
     && jsonEditNameMatches
   );
+
+  const dirty = !loading && !loadError && (
+    view === 'form'
+      ? !sameDraft(draft, initialDraft) || canonicalMcpConfigJson(configOf(draft, formBase)) !== initialConfigJson
+      : mode === 'edit'
+        ? parsed.error !== null
+          || jsonCandidates.length !== 1
+          || !jsonEditNameMatches
+          || canonicalMcpConfigJson(jsonCandidates[0]?.config ?? null) !== initialConfigJson
+        : jsonText.trim().length > 0 || jsonName.trim().length > 0
+  );
+
+  useNotifyBoolean(dirty, onDirtyChange);
 
   const switchView = (next: 'form' | 'json'): void => {
     if (next === view) return;
@@ -185,9 +201,6 @@ export const McpServerForm: React.FC<McpServerFormProps> = ({
         nextText = mcpJsonTextOf([entry], entry.name.length > 0);
       }
       setJsonText(nextText);
-      if (sameDraft(draft, initialDraft) && jsonBase === undefined) {
-        setInitialJsonText(nextText);
-      }
       setJsonName(draft.name);
       setJsonResult(null);
       setError(null);
@@ -207,6 +220,8 @@ export const McpServerForm: React.FC<McpServerFormProps> = ({
     setView('form');
   };
 
+  const lockedFingerprint = mode === 'edit' ? (expectedFingerprint ?? server?.fingerprint) : undefined;
+
   const saveForm = async (): Promise<void> => {
     if (!canSaveForm) return;
     setSaving(true);
@@ -216,14 +231,14 @@ export const McpServerForm: React.FC<McpServerFormProps> = ({
         scope: draft.scope,
         name,
         config: configOf(draft, formBase),
-        expectedFingerprint: mode === 'edit' && server ? server.fingerprint : undefined,
+        expectedFingerprint: lockedFingerprint,
         mode: mode === 'edit' ? 'update' : 'create',
       });
-      onSaved();
+      if (mountedRef.current) onSaved();
     } catch (cause) {
-      setError(messageOf(cause));
+      if (mountedRef.current) setError(messageOf(cause));
     } finally {
-      setSaving(false);
+      if (mountedRef.current) setSaving(false);
     }
   };
 
@@ -245,7 +260,7 @@ export const McpServerForm: React.FC<McpServerFormProps> = ({
           scope: draft.scope,
           name: target.name,
           config: target.config,
-          expectedFingerprint: mode === 'edit' && server ? server.fingerprint : undefined,
+          expectedFingerprint: lockedFingerprint,
           mode: mode === 'edit' ? 'update' : 'create',
         });
         saved.push(target.name);
@@ -253,6 +268,7 @@ export const McpServerForm: React.FC<McpServerFormProps> = ({
         failed.push({ name: target.name, reason: messageOf(cause) });
       }
     }
+    if (!mountedRef.current) return;
     setSaving(false);
     if (abortRef.current) return;
     if (failed.length === 0) {
@@ -585,7 +601,7 @@ export const McpServerForm: React.FC<McpServerFormProps> = ({
 
       {!loading && !loadError ? (
         <div className={footerClassName ?? 'mt-6 flex flex-wrap items-center justify-end gap-2'}>
-          <Button size="sm" variant="ghost" onClick={onCancel}>{t('settings.mcp.workbench.editor.cancel')}</Button>
+          <Button size="sm" variant="ghost" disabled={saving || busy} onClick={onCancel}>{t('settings.mcp.workbench.editor.cancel')}</Button>
           <Button size="sm" disabled={!canSave} onClick={() => void save()}>
             {saving
               ? t('settings.mcp.workbench.editor.saving')

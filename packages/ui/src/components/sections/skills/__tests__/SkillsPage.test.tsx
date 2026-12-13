@@ -392,7 +392,9 @@ describe('SkillsPage', () => {
       Array.from(entry.querySelectorAll('span')).some((span) => span.textContent?.trim() === name)
     ));
     if (!row) throw new Error(`Missing row: ${name}`);
-    await act(async () => { row.click(); });
+    const trigger = row.matches('button') ? row : row.querySelector<HTMLButtonElement>('button[type="button"]');
+    if (!trigger) throw new Error(`Missing trigger button in row: ${name}`);
+    await act(async () => { trigger.click(); });
     await settle();
   };
 
@@ -414,7 +416,7 @@ describe('SkillsPage', () => {
 
   test('opens a read-only skill in read-only detail and confirms discarding unsaved edits on back', async () => {
     await setup();
-    const { resetCapabilityDetails } = await import('@/components/sections/shared/capabilityDetailReset');
+    const { resetCapabilityDetails } = await import('@/hooks/useCapabilityDetail');
     const container = await render({ workbench: 'alpha' });
     await settle();
 
@@ -449,6 +451,70 @@ describe('SkillsPage', () => {
     await act(async () => { resetCapabilityDetails(); });
     await settle();
     expect(container.textContent).toContain('Built-in skills');
+  });
+
+  test('guards unsaved edits before updating from GitHub and shows toggle errors inside the detail', async () => {
+    const tracked = skill({
+      id: 'user:skills/review/SKILL.md',
+      name: 'review',
+      scope: 'user',
+      path: '/home/me/.pi/agent/skills/review/SKILL.md',
+      origin: {
+        kind: 'github',
+        repository: 'acme/skills',
+        ref: 'main',
+        commit: '0123456789abcdef0123456789abcdef01234567',
+        repoPath: 'skills/review',
+        importedAt: 1,
+        updatedAt: 1,
+      },
+    });
+    const client = await setup({
+      listed: [tracked],
+      updates: {
+        checkedAt: 2,
+        sourcesStatus: 'ok',
+        items: [{
+          id: tracked.id,
+          name: 'review',
+          scope: 'user',
+          repository: 'acme/skills',
+          ref: 'main',
+          currentCommit: '0123456789abcdef0123456789abcdef01234567',
+          latestCommit: 'fedcba9876543210fedcba9876543210fedcba98',
+          status: 'update-available',
+        }],
+      },
+    });
+    const container = await render({ workbench: 'alpha' });
+    await settle();
+    await act(async () => { button(container, 'Check for updates').click(); });
+    await settle();
+
+    await openRow(container, 'review');
+    const editor = container.querySelector<HTMLTextAreaElement>('[aria-label="SKILL.md"]');
+    if (!editor) throw new Error('Missing skill textarea');
+    const setTextarea = Object.getOwnPropertyDescriptor(dom.HTMLTextAreaElement.prototype, 'value')?.set;
+    if (!setTextarea) throw new Error('Missing textarea setter');
+    await act(async () => {
+      setTextarea.call(editor, '---\nname: review\n---\nlocal draft');
+      editor.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { button(container, 'Update').click(); });
+    await settle();
+    const confirmDialog = document.querySelector('[role="dialog"]');
+    expect(confirmDialog?.textContent).toContain('Discard unsaved changes?');
+    await act(async () => { button(confirmDialog as ParentNode, 'Cancel').click(); });
+    await settle();
+    expect(client.updateSkillFromSource).toHaveBeenCalledTimes(0);
+    expect(container.querySelector<HTMLTextAreaElement>('[aria-label="SKILL.md"]')?.value).toContain('local draft');
+
+    client.setSkillEnabled.mockRejectedValue(new Error('cannot save skill toggle'));
+    const toggle = container.querySelector<HTMLButtonElement>('[aria-label="Toggle review in this project"]');
+    if (!toggle) throw new Error('Missing detail skill switch');
+    await act(async () => { toggle.click(); });
+    await settle();
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('cannot save skill toggle');
   });
 
   test('shows manual-only and read-only state without a switch on package-like rows', async () => {

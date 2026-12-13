@@ -22,7 +22,7 @@ import {
   CapabilityDetailBackButton,
   CapabilityDetailHeader,
 } from '@/components/sections/shared/CapabilityDetail';
-import { useCapabilityDetailLeave } from '@/components/sections/shared/capabilityDetailReset';
+import { useCapabilityDetailLeave, useKeyedEffect, useMountedRef } from '@/hooks/useCapabilityDetail';
 import { openGlobalCapabilitySettings } from '@/components/sections/shared/capabilityTrustNavigation';
 import { SettingsCardChip, SettingsCardPill } from '@/components/sections/shared/SettingsCards';
 import {
@@ -52,6 +52,8 @@ interface SkillDetailProps {
   promptEntry: ManagedPromptView | null;
   updateItem: SkillUpdateCheckItem | undefined;
   updating: boolean;
+  error: string | null;
+  updateError: string | null;
   onBack: () => void;
   onReadSkill: (id: string) => Promise<SkillDocument>;
   onReadPrompt: (id: string) => Promise<PromptDocument>;
@@ -70,6 +72,8 @@ export const SkillDetail: React.FC<SkillDetailProps> = ({
   promptEntry,
   updateItem,
   updating,
+  error,
+  updateError,
   onBack,
   onReadSkill,
   onReadPrompt,
@@ -97,6 +101,8 @@ export const SkillDetail: React.FC<SkillDetailProps> = ({
   const [deleting, setDeleting] = React.useState(false);
   const [actionError, setActionError] = React.useState<string | null>(null);
   const loadSeqRef = React.useRef(0);
+  const mountedRef = useMountedRef();
+  const busy = saving || deleting || updating;
 
   const loadDocument = React.useCallback(async () => {
     if (target.mode === 'create') return;
@@ -120,12 +126,17 @@ export const SkillDetail: React.FC<SkillDetailProps> = ({
     }
   }, [onReadPrompt, onReadSkill, target]);
 
-  React.useEffect(() => {
+  const loadKey = target.mode === 'create'
+    ? `${target.kind}:create`
+    : target.kind === 'skill'
+      ? `skill:${target.skillId}`
+      : `prompt:${target.promptId}`;
+  useKeyedEffect(loadKey, () => {
     void loadDocument();
     return () => {
       loadSeqRef.current += 1;
     };
-  }, [loadDocument]);
+  });
 
   const dirty = !isPreview && !loading && (
     (isCreate && draftName.length > 0)
@@ -177,11 +188,11 @@ export const SkillDetail: React.FC<SkillDetailProps> = ({
           expectedMtimeMs: document.metadata.mtimeMs,
         });
       }
-      onBack();
+      if (mountedRef.current) onBack();
     } catch (cause) {
-      setActionError(errorMessage(cause));
+      if (mountedRef.current) setActionError(errorMessage(cause));
     } finally {
-      setSaving(false);
+      if (mountedRef.current) setSaving(false);
     }
   };
 
@@ -209,18 +220,27 @@ export const SkillDetail: React.FC<SkillDetailProps> = ({
         const latest = await onReadPrompt(entry.id);
         await onRemovePrompt({ id: entry.id, expectedMtimeMs: latest.metadata.mtimeMs });
       }
-      onBack();
+      if (mountedRef.current) onBack();
     } catch (cause) {
-      setActionError(errorMessage(cause));
+      if (mountedRef.current) setActionError(errorMessage(cause));
     } finally {
-      setDeleting(false);
+      if (mountedRef.current) setDeleting(false);
     }
   };
 
   const handleUpdateFromSource = async (): Promise<void> => {
     if (!skillEntry) return;
+    if (dirty) {
+      const discard = await confirm({
+        title: t('settings.capability.unsaved.title'),
+        message: t('settings.capability.unsaved.message'),
+        action: t('settings.capability.unsaved.discard'),
+        destructive: true,
+      });
+      if (!discard) return;
+    }
     const updated = await onUpdateFromSource(skillEntry);
-    if (updated) {
+    if (updated && mountedRef.current) {
       await loadDocument();
     }
   };
@@ -245,9 +265,9 @@ export const SkillDetail: React.FC<SkillDetailProps> = ({
       <Switch
         size="sm"
         checked={skillEntry.enabled}
-        disabled={globallyLocked || updating}
+        disabled={globallyLocked || busy}
         aria-label={t('settings.skills.workbench.switch.project', { name: skillEntry.name })}
-        onCheckedChange={(checked: boolean) => void onSetSkillEnabled(skillEntry.id, 'project', checked)}
+        onCheckedChange={(checked: boolean) => { void onSetSkillEnabled(skillEntry.id, 'project', checked).catch(() => {}); }}
       />
     );
     return (
@@ -256,8 +276,8 @@ export const SkillDetail: React.FC<SkillDetailProps> = ({
           <Button
             size="sm"
             variant="ghost"
-            disabled={updating}
-            onClick={() => void onSetSkillEnabled(skillEntry.id, 'project', null)}
+            disabled={busy}
+            onClick={() => { void onSetSkillEnabled(skillEntry.id, 'project', null).catch(() => {}); }}
           >
             {t('settings.skills.workbench.inherit')}
           </Button>
@@ -266,7 +286,7 @@ export const SkillDetail: React.FC<SkillDetailProps> = ({
           <Button
             size="sm"
             variant="ghost"
-            disabled={updating}
+            disabled={busy}
             onClick={() => openGlobalCapabilitySettings('skills.installed')}
           >
             {t('settings.capability.globalSettings')}
@@ -278,9 +298,9 @@ export const SkillDetail: React.FC<SkillDetailProps> = ({
             <Switch
               size="sm"
               checked={skillEntry.globalEnabled}
-              disabled={updating}
+              disabled={busy}
               aria-label={t('settings.skills.workbench.switch.global', { name: skillEntry.name })}
-              onCheckedChange={(checked: boolean) => void onSetSkillEnabled(skillEntry.id, 'global', checked)}
+              onCheckedChange={(checked: boolean) => { void onSetSkillEnabled(skillEntry.id, 'global', checked).catch(() => {}); }}
             />
           </span>
         ) : null}
@@ -296,7 +316,7 @@ export const SkillDetail: React.FC<SkillDetailProps> = ({
 
   return (
     <div>
-      <CapabilityDetailBackButton label={backLabel} onBack={requestLeave} />
+      <CapabilityDetailBackButton label={backLabel} disabled={busy} onBack={requestLeave} />
       <CapabilityDetailHeader
         icon={isSkill && skillEntry ? skillAnchorIcon(skillEntry) : 'file-text'}
         title={title}
@@ -329,6 +349,13 @@ export const SkillDetail: React.FC<SkillDetailProps> = ({
         )}
         actions={headerActions()}
       />
+
+      {error ? (
+        <p role="alert" className="mt-3 typography-meta break-all text-[var(--status-error)]">{error}</p>
+      ) : null}
+      {updateError ? (
+        <p role="alert" className="mt-3 typography-meta break-all text-[var(--status-error)]">{updateError}</p>
+      ) : null}
 
       {isSkill && skillEntry?.origin !== undefined ? (
         <SettingsSection title={t('settings.plugins.detail.source')}>
@@ -412,8 +439,8 @@ export const SkillDetail: React.FC<SkillDetailProps> = ({
 
       {!isPreview && !loading && !loadError ? (
         <div className="mt-6 flex flex-wrap items-center justify-end gap-2">
-          <Button size="sm" variant="ghost" onClick={requestLeave}>{t('settings.mcp.workbench.editor.cancel')}</Button>
-          <Button size="sm" onClick={() => void save()} disabled={saving || !nameValid}>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={requestLeave}>{t('settings.mcp.workbench.editor.cancel')}</Button>
+          <Button size="sm" onClick={() => void save()} disabled={busy || !nameValid}>
             {saving ? t('settings.mcp.workbench.editor.saving') : t('settings.mcp.workbench.editor.save')}
           </Button>
         </div>
@@ -424,7 +451,7 @@ export const SkillDetail: React.FC<SkillDetailProps> = ({
           <p className={`${SETTINGS_HELPER_CLASS} max-w-[46ch]`}>
             {isSkill ? t('settings.skills.workbench.delete.message') : t('settings.prompts.workbench.delete.message')}
           </p>
-          <Button size="sm" variant="destructive" disabled={deleting} onClick={() => void remove()}>
+          <Button size="sm" variant="destructive" disabled={busy} onClick={() => void remove()}>
             {t('settings.mcp.workbench.actions.delete')}
           </Button>
         </div>

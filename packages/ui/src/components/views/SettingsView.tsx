@@ -45,7 +45,7 @@ import { buildSettingsSearchResults, type SettingsSearchResult } from '@/lib/set
 import { acknowledgeNewSettingAnchors, acknowledgeNewSettingPage, getNewSettingPages } from '@/lib/settings/newSettings';
 import { isTabbedSettingsPage, settingsTabAnchors, type SettingsTabId } from '@/lib/settings/pageTabs';
 import { useSettingsTabsStore } from '@/stores/settingsTabsStore';
-import { resetCapabilityDetails } from '@/components/sections/shared/capabilityDetailReset';
+import { resetCapabilityDetails } from '@/hooks/useCapabilityDetail';
 import { MOBILE_HEADER_BUTTON_CLASS, MOBILE_HEADER_CLASS, MOBILE_HEADER_TITLE_CLASS } from '@/components/ui/mobileHeader';
 
 const CAPABILITY_DETAIL_PAGES = new Set<SettingsPageSlug>([
@@ -395,10 +395,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
     if (!settingsJumpRequest) {
       return;
     }
+    const targetSlug = resolveSettingsSlug(settingsJumpRequest.page);
     useUIStore.getState().clearSettingsJumpRequest();
-    if (settingsJumpRequest.itemId) openSettingsTabFor(settingsJumpRequest.itemId, resolveSettingsSlug(settingsJumpRequest.page));
+    if (CAPABILITY_DETAIL_PAGES.has(targetSlug)) {
+      resetCapabilityDetails();
+    }
+    if (targetSlug === 'plugins') {
+      useUIStore.getState().setPluginsDetailSelection(null);
+    }
+    if (settingsJumpRequest.itemId) openSettingsTabFor(settingsJumpRequest.itemId, targetSlug);
     setPendingSearchItemId(settingsJumpRequest.itemId);
-    openPage(resolveSettingsSlug(settingsJumpRequest.page));
+    openPage(targetSlug);
     if (isMobile) {
       setMobileStage('page-content');
     }

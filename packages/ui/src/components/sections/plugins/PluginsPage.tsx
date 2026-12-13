@@ -14,7 +14,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useConfirmDialog } from '@/components/ui/confirm-dialog';
-import { useCapabilityDetailReset } from '@/components/sections/shared/capabilityDetailReset';
+import { useCapabilityDetailReset, useRuntimeKey } from '@/hooks/useCapabilityDetail';
 import {
   CapabilityEmptyState,
   CapabilityRefreshButton,
@@ -26,7 +26,6 @@ import { openProjectTrustSettings } from '@/components/sections/shared/capabilit
 import { SettingsPageLayout } from '@/components/sections/shared/SettingsPageLayout';
 import { SettingsSection, SettingsStackedField } from '@/components/sections/shared/SettingsSection';
 import { usePluginsSettings } from '@/hooks/usePluginsSettings';
-import { getRuntimeKey } from '@/lib/runtime-switch';
 import { useI18n } from '@/lib/i18n';
 import { useUIStore } from '@/stores/useUIStore';
 import { BuiltinPluginsSection } from './BuiltinPluginsSection';
@@ -56,7 +55,7 @@ export const PluginsWorkbench: React.FC<PluginsWorkbenchProps> = ({ directory, s
   const [installError, setInstallError] = React.useState<string | null>(null);
   const detailSelection = useUIStore((state) => state.pluginsDetailSelection);
   const setDetailSelection = useUIStore((state) => state.setPluginsDetailSelection);
-  const runtimeKey = getRuntimeKey();
+  const runtimeKey = useRuntimeKey();
   const activeSelection = detailSelection !== null
     && detailSelection.directory === directory
     && detailSelection.runtimeKey === runtimeKey
@@ -173,7 +172,7 @@ export const PluginsWorkbench: React.FC<PluginsWorkbenchProps> = ({ directory, s
     : null;
 
   const backToList = (): void => { setDetailSelection(null); };
-  useCapabilityDetailReset(backToList);
+  useCapabilityDetailReset(backToList, `${directory ?? ''}\0${runtimeKey}`);
 
   if (selectedBuiltin !== null) {
     return (

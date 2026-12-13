@@ -327,10 +327,11 @@ describe('McpSettingsPage', () => {
   };
 
   const openServer = async (container: ParentNode, name: string) => {
-    const row = Array.from(container.querySelectorAll<HTMLElement>('.tr-tile[role="button"]'))
+    const row = Array.from(container.querySelectorAll<HTMLElement>('.tr-tile'))
       .find((entry) => Array.from(entry.querySelectorAll('span')).some((span) => span.textContent?.trim() === name));
-    if (!row) throw new Error(`Missing server row: ${name}`);
-    await act(async () => { row.click(); });
+    const trigger = row?.querySelector<HTMLButtonElement>('button[type="button"]');
+    if (!trigger) throw new Error(`Missing server row: ${name}`);
+    await act(async () => { trigger.click(); });
     await settle();
   };
 
@@ -394,7 +395,7 @@ describe('McpSettingsPage', () => {
     const container = await render();
     await settle();
 
-    const row = Array.from(container.querySelectorAll<HTMLElement>('.tr-tile[role="button"]'))
+    const row = Array.from(container.querySelectorAll<HTMLElement>('.tr-tile'))
       .find((entry) => entry.textContent?.includes('user-server'));
     expect(row?.querySelector('use[href="#tr-arrow-right-s"]')).not.toBeNull();
 
@@ -534,7 +535,7 @@ describe('McpSettingsPage', () => {
     spies.push(spyOn(client.piClient, 'mcpGetServerLog').mockResolvedValue({
       lines: ['started stdio bridge'],
     }));
-    const { resetCapabilityDetails } = await import('@/components/sections/shared/capabilityDetailReset');
+    const { resetCapabilityDetails } = await import('@/hooks/useCapabilityDetail');
     const container = await render();
     await settle();
 
@@ -564,6 +565,81 @@ describe('McpSettingsPage', () => {
     await act(async () => { resetCapabilityDetails(); });
     await settle();
     expect(container.textContent).toContain('User servers');
+  });
+
+  test('keeps the locked fingerprint across live status pushes while editing and tracks Form/JSON dirty state accurately', async () => {
+    const client = await setup();
+    const container = await render();
+    await settle();
+
+    await openServer(container, 'user-server');
+
+    await openJsonMode();
+    const formChip = Array.from(container.querySelectorAll<HTMLButtonElement>('#mcp-editor-mode button'))
+      .find((entry) => entry.textContent?.trim() === 'Form');
+    if (!formChip) throw new Error('Missing form mode');
+    await act(async () => { formChip.click(); });
+    await settle();
+    await act(async () => { button(container, 'MCP').click(); });
+    await settle();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.textContent).toContain('User servers');
+
+    await openServer(container, 'user-server');
+    const url = container.querySelector<HTMLInputElement>('#mcp-url');
+    if (!url) throw new Error('Missing URL field');
+    const setValue = Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, 'value')?.set;
+    if (!setValue) throw new Error('Missing input value setter');
+    await act(async () => {
+      setValue.call(url, 'https://mine.example/mcp');
+      url.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    await act(async () => {
+      pushHandler?.({
+        channel: 'mcp.status',
+        data: {
+          directory: null,
+          status: {
+            directory: null,
+            servers: [
+              server({
+                name: 'user-server',
+                scope: 'user',
+                transport: 'http',
+                fingerprint: 'external-fingerprint-v2',
+                target: 'https://external.example/mcp',
+              }),
+            ],
+            projectTrusted: true,
+          },
+        },
+      });
+      await Promise.resolve();
+    });
+    await settle();
+
+    await act(async () => { button(container, 'Save').click(); });
+    await settle();
+    expect(client.mcpUpdateServer.mock.calls[0]?.[0]?.expectedFingerprint).toBe('user-fingerprint');
+  });
+
+  test('surfaces removal failure inside the server detail', async () => {
+    const client = await setup();
+    client.mcpRemoveServer.mockRejectedValue(new Error('fingerprint mismatch on delete'));
+    const container = await render({ workbench: true });
+    await settle();
+
+    await openServer(container, 'project-server');
+    await act(async () => { button(container, 'Delete').click(); });
+    await settle();
+    const confirmDialog = document.querySelector('[role="dialog"]');
+    const confirm = confirmDialog?.querySelector<HTMLButtonElement>('[data-slot="dialog-footer"] button:last-child');
+    if (!confirm) throw new Error('Missing confirm button');
+    await act(async () => { confirm.click(); });
+    await settle();
+
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('fingerprint mismatch on delete');
   });
 
   test('handles an mcplogin_ push independently inside the MCP page', async () => {

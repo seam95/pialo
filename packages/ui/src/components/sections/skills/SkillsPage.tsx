@@ -13,7 +13,7 @@ import { useConfirmDialog } from '@/components/ui/confirm-dialog';
 import { SortableTabsStrip, type SortableTabsStripItem } from '@/components/ui/sortable-tabs-strip';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
-import { useCapabilityDetailReset } from '@/components/sections/shared/capabilityDetailReset';
+import { useCapabilityDetailReset, useRuntimeKey } from '@/hooks/useCapabilityDetail';
 import {
   CapabilityEmptyState,
   CapabilityGroupHeader,
@@ -35,7 +35,6 @@ import { shortCommit, skillAnchorIcon, skillStatusOf } from './skillMeta';
 import { useSkillsSettings } from '@/hooks/useSkillsSettings';
 import { useSkillsTab, type SkillsTab } from '@/hooks/useSkillsTab';
 import { useI18n } from '@/lib/i18n';
-import { getRuntimeKey } from '@/lib/runtime-switch';
 import { useUIStore } from '@/stores/useUIStore';
 
 type ScopeFilter = 'all' | 'builtin' | 'user' | 'project';
@@ -84,10 +83,10 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
   const [updatingId, setUpdatingId] = React.useState<string | null>(null);
   const [updateError, setUpdateError] = React.useState<string | null>(null);
   const previousUpdateDirectory = React.useRef(directory);
-  const runtimeKey = getRuntimeKey();
+  const runtimeKey = useRuntimeKey();
 
   const backToList = (): void => { setSelection(null); };
-  useCapabilityDetailReset(backToList);
+  useCapabilityDetailReset(backToList, `${directory ?? ''}\0${runtimeKey}\0${tab}`);
 
   const openDetail = (target: SkillDetailTarget): void => {
     setSelection({ directory, runtimeKey, tab, target });
@@ -251,6 +250,8 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
           promptEntry={selectedPrompt}
           updateItem={selectedSkill ? updateItems.get(selectedSkill.id) : undefined}
           updating={selectedSkill !== null && updatingId === selectedSkill.id}
+          error={controller.error}
+          updateError={updateError}
           onBack={backToList}
           onReadSkill={controller.readSkill}
           onReadPrompt={controller.readPrompt}
@@ -279,7 +280,7 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
         checked={skill.enabled}
         disabled={globallyLocked || updating}
         aria-label={t('settings.skills.workbench.switch.project', { name: skill.name })}
-        onCheckedChange={(checked: boolean) => void controller.setSkillEnabled(skill.id, 'project', checked)}
+        onCheckedChange={(checked: boolean) => { void controller.setSkillEnabled(skill.id, 'project', checked).catch(() => {}); }}
       />
     );
     const secondaryChips = skill.disableModelInvocation || skill.readOnly || skill.packageSource !== undefined;
@@ -292,67 +293,61 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
     return (
       <div
         key={skill.id}
-        role="button"
-        tabIndex={0}
-        className="tr-tile tr-tile-hover group flex cursor-pointer items-center gap-3 rounded-lg px-3.5 py-2.5"
-        onClick={open}
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter' && event.key !== ' ') return;
-          event.preventDefault();
-          open();
-        }}
+        className="tr-tile tr-tile-hover group flex items-center gap-3 rounded-lg px-3.5 py-2.5"
       >
-        <span className="tr-tile-inset flex size-8 shrink-0 items-center justify-center rounded-md">
-          <Icon name={skillAnchorIcon(skill)} className="size-4 text-muted-foreground" />
-        </span>
-        <div className="min-w-0 flex-1 space-y-0.5">
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-            <span title={skill.name} className="min-w-0 truncate typography-ui-label font-medium text-foreground">{skill.name}</span>
-            <SettingsCardPill tone={status.tone}>{status.label}</SettingsCardPill>
-            {updateAvailable ? (
-              <SettingsCardPill tone="info">{t('settings.skills.updates.available')}</SettingsCardPill>
+        <button
+          type="button"
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--interactive-focus-ring)] rounded-md"
+          onClick={open}
+        >
+          <span className="tr-tile-inset flex size-8 shrink-0 items-center justify-center rounded-md">
+            <Icon name={skillAnchorIcon(skill)} className="size-4 text-muted-foreground" />
+          </span>
+          <span className="min-w-0 flex-1 space-y-0.5">
+            <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+              <span title={skill.name} className="min-w-0 truncate typography-ui-label font-medium text-foreground">{skill.name}</span>
+              <SettingsCardPill tone={status.tone}>{status.label}</SettingsCardPill>
+              {updateAvailable ? (
+                <SettingsCardPill tone="info">{t('settings.skills.updates.available')}</SettingsCardPill>
+              ) : null}
+            </span>
+            {skill.description ? (
+              <span title={skill.description} className="block truncate typography-micro text-muted-foreground">{skill.description}</span>
             ) : null}
-          </div>
-          {skill.description ? (
-            <p title={skill.description} className="truncate typography-micro text-muted-foreground">{skill.description}</p>
-          ) : null}
-          {skill.origin !== undefined || secondaryChips ? (
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 typography-micro text-muted-foreground">
-              {skill.origin !== undefined ? (
-                <span className="inline-flex min-w-0 flex-wrap items-center gap-1">
-                  <Icon name="github" className="size-3 shrink-0" />
-                  <span dir="ltr" className="min-w-0 truncate">{skill.origin.repository}</span>
-                  <span dir="ltr" className="font-mono">@{skill.origin.ref}</span>
-                  <span dir="ltr" className="font-mono tabular-nums">
-                    {updateAvailable && updateItem?.latestCommit !== undefined
-                      ? `${shortCommit(skill.origin.commit)} -> ${shortCommit(updateItem.latestCommit)}`
-                      : shortCommit(skill.origin.commit)}
+            {skill.origin !== undefined || secondaryChips ? (
+              <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 typography-micro text-muted-foreground">
+                {skill.origin !== undefined ? (
+                  <span className="inline-flex min-w-0 flex-wrap items-center gap-1">
+                    <Icon name="github" className="size-3 shrink-0" />
+                    <span dir="ltr" className="min-w-0 truncate">{skill.origin.repository}</span>
+                    <span dir="ltr" className="font-mono">@{skill.origin.ref}</span>
+                    <span dir="ltr" className="font-mono tabular-nums">
+                      {updateAvailable && updateItem?.latestCommit !== undefined
+                        ? `${shortCommit(skill.origin.commit)} -> ${shortCommit(updateItem.latestCommit)}`
+                        : shortCommit(skill.origin.commit)}
+                    </span>
+                    <span dir="ltr" className="min-w-0 truncate font-mono opacity-70">{skill.origin.repoPath}</span>
                   </span>
-                  <span dir="ltr" className="min-w-0 truncate font-mono opacity-70">{skill.origin.repoPath}</span>
-                </span>
-              ) : null}
-              {updateItem?.status === 'error' && updateItem.error !== undefined ? (
-                <span className="text-[var(--status-error)]">{updateItem.error}</span>
-              ) : null}
-              {skill.disableModelInvocation ? (
-                <SettingsCardChip>{t('settings.skills.workbench.manualOnly')}</SettingsCardChip>
-              ) : null}
-              {skill.readOnly ? (
-                <SettingsCardChip>{t('settings.skills.workbench.status.readOnly')}</SettingsCardChip>
-              ) : null}
-              {skill.packageSource ? <SettingsCardChip>{skill.packageSource}</SettingsCardChip> : null}
-            </div>
-          ) : null}
-        </div>
-        <span className="flex shrink-0 items-center text-muted-foreground group-hover:text-foreground">
-          <Icon name="arrow-right-s" className="size-3.5" />
-        </span>
+                ) : null}
+                {updateItem?.status === 'error' && updateItem.error !== undefined ? (
+                  <span className="text-[var(--status-error)]">{updateItem.error}</span>
+                ) : null}
+                {skill.disableModelInvocation ? (
+                  <SettingsCardChip>{t('settings.skills.workbench.manualOnly')}</SettingsCardChip>
+                ) : null}
+                {skill.readOnly ? (
+                  <SettingsCardChip>{t('settings.skills.workbench.status.readOnly')}</SettingsCardChip>
+                ) : null}
+                {skill.packageSource ? <SettingsCardChip>{skill.packageSource}</SettingsCardChip> : null}
+              </span>
+            ) : null}
+          </span>
+          <span className="flex shrink-0 items-center text-muted-foreground group-hover:text-foreground">
+            <Icon name="arrow-right-s" className="size-3.5" />
+          </span>
+        </button>
         {!skill.packageSource ? (
-          <div
-            className="flex shrink-0 items-center gap-1.5"
-            onClick={(event) => event.stopPropagation()}
-            onKeyDown={(event) => event.stopPropagation()}
-          >
+          <div className="flex shrink-0 items-center gap-1.5">
             {globalScope && !directory ? (
               <span className="inline-flex h-7 items-center gap-1.5 typography-micro text-muted-foreground">
                 {t('settings.skills.workbench.global')}
@@ -361,7 +356,7 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
                   checked={skill.globalEnabled}
                   disabled={updating}
                   aria-label={t('settings.skills.workbench.switch.global', { name: skill.name })}
-                  onCheckedChange={(checked: boolean) => void controller.setSkillEnabled(skill.id, 'global', checked)}
+                  onCheckedChange={(checked: boolean) => { void controller.setSkillEnabled(skill.id, 'global', checked).catch(() => {}); }}
                 />
               </span>
             ) : null}
@@ -385,23 +380,17 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
       scope: prompt.scope,
     });
     return (
-      <div
+      <button
         key={prompt.id}
-        role="button"
-        tabIndex={0}
-        className="tr-tile tr-tile-hover group flex cursor-pointer items-center gap-3 rounded-lg px-3.5 py-2.5"
+        type="button"
+        className="tr-tile tr-tile-hover group flex w-full cursor-pointer items-center gap-3 rounded-lg px-3.5 py-2.5 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--interactive-focus-ring)]"
         onClick={open}
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter' && event.key !== ' ') return;
-          event.preventDefault();
-          open();
-        }}
       >
         <span className="tr-tile-inset flex size-8 shrink-0 items-center justify-center rounded-md">
           <Icon name="file-text" className="size-4 text-muted-foreground" />
         </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+        <span className="min-w-0 flex-1">
+          <span className="flex min-w-0 flex-wrap items-center gap-1.5">
             <span title={prompt.name} className="min-w-0 truncate typography-ui-label font-medium text-foreground">{prompt.name}</span>
             {prompt.readOnly ? (
               <SettingsCardChip>{t('settings.prompts.workbench.readOnly')}</SettingsCardChip>
@@ -409,15 +398,15 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
             {prompt.packageSource ? (
               <SettingsCardChip>{prompt.packageSource}</SettingsCardChip>
             ) : null}
-          </div>
+          </span>
           {prompt.description ? (
-            <p title={prompt.description} className="mt-0.5 truncate typography-micro text-muted-foreground">{prompt.description}</p>
+            <span title={prompt.description} className="mt-0.5 block truncate typography-micro text-muted-foreground">{prompt.description}</span>
           ) : null}
-        </div>
+        </span>
         <span className="flex shrink-0 items-center text-muted-foreground group-hover:text-foreground">
           <Icon name="arrow-right-s" className="size-3.5" />
         </span>
-      </div>
+      </button>
     );
   };
 

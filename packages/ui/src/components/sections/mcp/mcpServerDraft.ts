@@ -183,6 +183,17 @@ export function serverConfigOf(rawFile: WireJson, name: string): McpConfig {
   return isConfigObject(entry) ? entry : {}
 }
 
+export function canonicalMcpConfigJson(value: WireJson): string {
+  if (Array.isArray(value)) {
+    return `[${value.map((entry) => canonicalMcpConfigJson(entry)).join(',')}]`
+  }
+  if (isConfigObject(value)) {
+    const keys = Object.keys(value).sort()
+    return `{${keys.map((key) => `${JSON.stringify(key)}:${canonicalMcpConfigJson(value[key])}`).join(',')}}`
+  }
+  return JSON.stringify(value)
+}
+
 export function draftFromConfig(scope: McpScope, name: string, rawConfig: WireJson): ServerDraft {
   const raw = isConfigObject(rawConfig) ? rawConfig : {}
   const transport = isText(raw.url) || isConfigObject(raw.headers) ? 'http' : 'stdio'

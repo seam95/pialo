@@ -505,7 +505,7 @@ describe('AgentsPage', () => {
 
   test('asks before discarding unsaved edits on back and exits on detail reset', async () => {
     await setup();
-    const { resetCapabilityDetails } = await import('@/components/sections/shared/capabilityDetailReset');
+    const { resetCapabilityDetails } = await import('@/hooks/useCapabilityDetail');
     const container = await render();
     await settle();
 

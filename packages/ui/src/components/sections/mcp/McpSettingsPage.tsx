@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/icon/Icon';
 import { Switch } from '@/components/ui/switch';
 import { useConfirmDialog } from '@/components/ui/confirm-dialog';
-import { useCapabilityDetailReset } from '@/components/sections/shared/capabilityDetailReset';
+import { useCapabilityDetailReset, useRuntimeKey } from '@/hooks/useCapabilityDetail';
 import {
   CapabilityEmptyState,
   CapabilityGroupHeader,
@@ -31,7 +31,6 @@ import {
 import { useMcpSettings } from '@/hooks/useMcpSettings';
 import { piClient } from '@/lib/pi/client';
 import { useI18n } from '@/lib/i18n';
-import { getRuntimeKey } from '@/lib/runtime-switch';
 import { cn } from '@/lib/utils';
 
 type ScopeFilter = 'all' | 'user' | 'project';
@@ -54,10 +53,10 @@ export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory
   const [tests, setTests] = React.useState<Record<string, McpTestServerResult>>({});
   const [testing, setTesting] = React.useState<string | null>(null);
   const [reloading, setReloading] = React.useState(false);
-  const runtimeKey = getRuntimeKey();
+  const runtimeKey = useRuntimeKey();
 
   const backToList = (): void => { setSelection(null); };
-  useCapabilityDetailReset(backToList);
+  useCapabilityDetailReset(backToList, `${directory ?? ''}\0${runtimeKey}`);
 
   const servers = actions.status?.servers ?? [];
   const filtered = servers.filter((server) => (
@@ -143,6 +142,7 @@ export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory
           directory={directory}
           test={tests[key]}
           testing={testing === key}
+          error={actions.error}
           login={actions.login}
           onBack={backToList}
           onGetConfig={actions.getConfig}
@@ -190,70 +190,64 @@ export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory
     return (
       <div
         key={key}
-        role="button"
-        tabIndex={0}
-        className="tr-tile tr-tile-hover group flex cursor-pointer items-center gap-3 rounded-lg px-3.5 py-2.5"
-        onClick={open}
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter' && event.key !== ' ') return;
-          event.preventDefault();
-          open();
-        }}
+        className="tr-tile tr-tile-hover group flex items-center gap-3 rounded-lg px-3.5 py-2.5"
       >
-        <span className="tr-tile-inset flex size-8 shrink-0 items-center justify-center rounded-md">
-          <Icon name={MCP_TRANSPORT_ICON[server.transport]} className="size-4 text-muted-foreground" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-            <span className="min-w-0 truncate typography-ui-label font-medium text-foreground">
-              {server.name}
-            </span>
-            <span
-              aria-hidden
-              className={cn('size-1.5 shrink-0 rounded-full', MCP_STATE_DOT_CLASS[server.state])}
-            />
-            <span className={cn('typography-micro', MCP_STATE_TEXT_CLASS[server.state])}>{stateLabel}</span>
-            {toolCount > 0 ? (
-              <span className="typography-micro text-muted-foreground">
-                {`· ${t('settings.mcp.workbench.toolsCount', { count: toolCount })}`}
-              </span>
-            ) : null}
-            {globallyLocked ? (
-              <span className="typography-micro text-[var(--status-warning)]">
-                {t('settings.capability.globalDisabled')}
-              </span>
-            ) : null}
-            {hostUnknown ? (
-              <span className="typography-micro text-[var(--status-warning)]">
-                {t('settings.mcp.workbench.hostTooOld')}
-              </span>
-            ) : null}
-          </div>
-          <code
-            dir="ltr"
-            title={server.targetLabel}
-            className="mt-0.5 block truncate font-mono typography-micro text-muted-foreground"
-          >
-            {server.targetLabel}
-          </code>
-          {errorLine ? (
-            <span
-              dir="ltr"
-              title={errorLine}
-              className="mt-0.5 block truncate font-mono typography-micro text-[var(--status-error)]"
-            >
-              {errorLine}
-            </span>
-          ) : null}
-        </div>
-        <span className="flex shrink-0 items-center text-muted-foreground group-hover:text-foreground">
-          <Icon name="arrow-right-s" className="size-3.5" />
-        </span>
-        <div
-          className="flex shrink-0 items-center gap-1.5"
-          onClick={(event) => event.stopPropagation()}
-          onKeyDown={(event) => event.stopPropagation()}
+        <button
+          type="button"
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--interactive-focus-ring)]"
+          onClick={open}
         >
+          <span className="tr-tile-inset flex size-8 shrink-0 items-center justify-center rounded-md">
+            <Icon name={MCP_TRANSPORT_ICON[server.transport]} className="size-4 text-muted-foreground" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+              <span className="min-w-0 truncate typography-ui-label font-medium text-foreground">
+                {server.name}
+              </span>
+              <span
+                aria-hidden
+                className={cn('size-1.5 shrink-0 rounded-full', MCP_STATE_DOT_CLASS[server.state])}
+              />
+              <span className={cn('typography-micro', MCP_STATE_TEXT_CLASS[server.state])}>{stateLabel}</span>
+              {toolCount > 0 ? (
+                <span className="typography-micro text-muted-foreground">
+                  {`· ${t('settings.mcp.workbench.toolsCount', { count: toolCount })}`}
+                </span>
+              ) : null}
+              {globallyLocked ? (
+                <span className="typography-micro text-[var(--status-warning)]">
+                  {t('settings.capability.globalDisabled')}
+                </span>
+              ) : null}
+              {hostUnknown ? (
+                <span className="typography-micro text-[var(--status-warning)]">
+                  {t('settings.mcp.workbench.hostTooOld')}
+                </span>
+              ) : null}
+            </span>
+            <code
+              dir="ltr"
+              title={server.targetLabel}
+              className="mt-0.5 block truncate font-mono typography-micro text-muted-foreground"
+            >
+              {server.targetLabel}
+            </code>
+            {errorLine ? (
+              <span
+                dir="ltr"
+                title={errorLine}
+                className="mt-0.5 block truncate font-mono typography-micro text-[var(--status-error)]"
+              >
+                {errorLine}
+              </span>
+            ) : null}
+          </span>
+          <span className="flex shrink-0 items-center text-muted-foreground group-hover:text-foreground">
+            <Icon name="arrow-right-s" className="size-3.5" />
+          </span>
+        </button>
+        <div className="flex shrink-0 items-center gap-1.5">
           {globallyLocked ? (
             <Button
               size="xs"

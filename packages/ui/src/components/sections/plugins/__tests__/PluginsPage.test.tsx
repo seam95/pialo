@@ -997,7 +997,7 @@ describe('PluginsPage', () => {
 
   test('leaves the plugin detail when a search result targets the list', async () => {
     await setup({ directory: null, catalog: builtinCatalog() });
-    const { resetCapabilityDetails } = await import('@/components/sections/shared/capabilityDetailReset');
+    const { resetCapabilityDetails } = await import('@/hooks/useCapabilityDetail');
     const container = await render();
     await settle();
 
