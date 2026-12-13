@@ -7,8 +7,18 @@ interface ToolbarFit {
 }
 
 const DIFF_TOOLBAR_FIT: ToolbarFit = {
-  steps: ['data-diff-toolbar-compact'],
+  steps: [
+    'data-diff-toolbar-compact',
+    'data-git-header-branch-shrinks',
+    'data-git-header-compact',
+    'data-git-header-tight',
+  ],
   clippedText: '.truncate',
+  overflowSteps: [
+    'data-git-header-branch-shrinks',
+    'data-git-header-compact',
+    'data-git-header-tight',
+  ],
 };
 
 export const useToolbarFit = (ref: React.RefObject<HTMLElement | null>, fit: ToolbarFit): void => {

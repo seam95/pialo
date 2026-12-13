@@ -337,9 +337,49 @@ export const withoutForeignComparisons = (
     : panel]));
 };
 
+const legacyDirectoryEntrySchema = z.object({
+  activeTabId: z.string().nullable().optional().catch(null),
+  zones: z.unknown().optional(),
+  tabs: z.array(z.object({
+    id: z.string(),
+    mode: z.string(),
+  }).passthrough()).catch([]),
+  touchedAt: z.number().finite().optional().catch(undefined),
+}).passthrough();
+
+const legacyDirectoryMapSchema = z.record(z.string(), legacyDirectoryEntrySchema.catch({ tabs: [] }));
+
+export const collectLegacyZoneSizes = (value: unknown): LegacyZoneSizes[] => {
+  const parsed = legacyDirectoryMapSchema.safeParse(value);
+  if (!parsed.success) return [];
+  const legacySizes: LegacyZoneSizes[] = [];
+  for (const [rawDirectory, entry] of Object.entries(parsed.data)) {
+    const directory = normalizeDirectoryPath(rawDirectory);
+    if (!directory) continue;
+    const tabModes = new Map<string, string>();
+    for (const rawTab of entry.tabs) {
+      tabModes.set(rawTab.id, rawTab.mode);
+    }
+    const zones = zoneViewsSchema.parse(entry.zones);
+    const savedSizes = persistedZoneSizesSchema.parse(entry);
+    const sizes: Partial<Record<ContextZone, number>> = {};
+    for (const zone of CONTEXT_ZONES) {
+      let pixels = savedSizes.sizeByZone?.[zone];
+      if (!savedSizes.sizeByZone) {
+        const rawActiveId = zone === 'right' ? (entry.activeTabId ?? null) : zones[zone].activeTabId;
+        const mode = rawActiveId ? tabModes.get(rawActiveId) : undefined;
+        pixels = mode ? (zone === 'bottom' ? savedSizes.heightByMode : savedSizes.widthByMode)[mode] : undefined;
+      }
+      if (pixels !== undefined) sizes[zone] = clampContextZoneSize(zone, pixels);
+    }
+    const touchedAt = entry.touchedAt ?? Date.now();
+    legacySizes.push({ sizes, touchedAt });
+  }
+  return legacySizes;
+};
+
 export const sanitizeContextPanelByDirectory = (
   value: unknown,
-  legacySizes?: LegacyZoneSizes[],
 ): Record<string, ContextPanelDirectoryState> => {
   if (!value || typeof value !== 'object') {
     return {};
@@ -395,20 +435,6 @@ export const sanitizeContextPanelByDirectory = (
     const touchedAt = typeof candidate.touchedAt === 'number' && Number.isFinite(candidate.touchedAt)
       ? candidate.touchedAt
       : Date.now();
-    if (legacySizes) {
-      const savedSizes = persistedZoneSizesSchema.parse(rawState);
-      const sizes: Partial<Record<ContextZone, number>> = {};
-      for (const zone of CONTEXT_ZONES) {
-        let pixels = savedSizes.sizeByZone?.[zone];
-        if (!savedSizes.sizeByZone) {
-          const zoneTabId = zone === 'right' ? resolvedTabId : zones[zone].activeTabId;
-          const mode = clampedTabs.find((tab) => tab.id === zoneTabId)?.mode;
-          pixels = mode ? (zone === 'bottom' ? savedSizes.heightByMode : savedSizes.widthByMode)[mode] : undefined;
-        }
-        if (pixels !== undefined) sizes[zone] = clampContextZoneSize(zone, pixels);
-      }
-      legacySizes.push({ sizes, touchedAt });
-    }
 
     next[directory] = {
       isOpen: candidate.isOpen === true,

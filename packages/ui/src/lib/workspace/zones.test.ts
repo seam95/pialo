@@ -13,13 +13,13 @@ import {
   type ZonedPanel,
 } from './zones';
 
-const tab = (id: string, mode: 'file' | 'git' | 'terminal' | 'diff', touchedAt = 1) => ({ id, mode, touchedAt });
+const tab = (id: string, mode: 'file' | 'context' | 'terminal' | 'diff', touchedAt = 1) => ({ id, mode, touchedAt });
 
 const panel = (patch: Partial<ZonedPanel> = {}): ZonedPanel => ({
   isOpen: false,
   expanded: false,
   activeTabId: null,
-  tabs: [tab('git', 'git'), tab('file:a', 'file'), tab('terminal', 'terminal')],
+  tabs: [tab('diff', 'diff'), tab('file:a', 'file'), tab('terminal', 'terminal')],
   zones: { left: CLOSED_ZONE_VIEW, bottom: CLOSED_ZONE_VIEW },
   ...patch,
 });
@@ -38,11 +38,11 @@ describe('workspace zones', () => {
     const placement: ContextZonePlacement = { terminal: 'bottom' };
     const state = panel({
       isOpen: true,
-      activeTabId: 'git',
+      activeTabId: 'diff',
       zones: { left: CLOSED_ZONE_VIEW, bottom: { isOpen: true, expanded: false, activeTabId: 'terminal' } },
     });
 
-    expect([...shownContextModes(state, placement)].sort()).toEqual(['git', 'terminal']);
+    expect([...shownContextModes(state, placement)].sort()).toEqual(['diff', 'terminal']);
     expect(isZoneShown(state, placement, 'left')).toBe(false);
   });
 
@@ -62,12 +62,12 @@ describe('workspace zones', () => {
   });
 
   test('a surface off screen moves without opening anything', () => {
-    const state = panel({ isOpen: true, activeTabId: 'git' });
+    const state = panel({ isOpen: true, activeTabId: 'diff' });
     const moved = carrySurfaceToZone(state, 'terminal', 'right', 'bottom', { terminal: 'bottom' });
 
     expect(moved.zones.bottom.isOpen).toBe(false);
     expect(moved.isOpen).toBe(true);
-    expect(moved.activeTabId).toBe('git');
+    expect(moved.activeTabId).toBe('diff');
   });
 
   test('placement keeps known surfaces in a moved zone only', () => {
@@ -84,11 +84,11 @@ describe('workspace zones', () => {
   });
 
   test('stored zone views load closed when missing, malformed or pointing at a closed tab', () => {
-    const ids = new Set(['git']);
+    const ids = new Set(['diff']);
     expect(keepZoneViewsOnTabs(zoneViewsSchema.parse(undefined), ids)).toEqual({ left: CLOSED_ZONE_VIEW, bottom: CLOSED_ZONE_VIEW });
     expect(keepZoneViewsOnTabs(zoneViewsSchema.parse({ left: 'open' }), ids)).toEqual({ left: CLOSED_ZONE_VIEW, bottom: CLOSED_ZONE_VIEW });
     expect(keepZoneViewsOnTabs(zoneViewsSchema.parse({ left: { isOpen: true, expanded: true, activeTabId: 'gone' } }), ids).left).toEqual(CLOSED_ZONE_VIEW);
-    expect(keepZoneViewsOnTabs(zoneViewsSchema.parse({ bottom: { isOpen: true, expanded: false, activeTabId: 'git' } }), ids).bottom)
-      .toEqual({ isOpen: true, expanded: false, activeTabId: 'git' });
+    expect(keepZoneViewsOnTabs(zoneViewsSchema.parse({ bottom: { isOpen: true, expanded: false, activeTabId: 'diff' } }), ids).bottom)
+      .toEqual({ isOpen: true, expanded: false, activeTabId: 'diff' });
   });
 });

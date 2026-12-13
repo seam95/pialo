@@ -81,6 +81,7 @@ import { tooltipsChatI18n } from './tooltips-chat.i18n';
 import { forkDialogI18n } from './fork-dialog.i18n';
 import { workStepsI18n } from './work-steps.i18n';
 import { contextInspectorI18n } from './context-inspector.i18n';
+import { unifiedChangesI18n } from './unified-changes.i18n';
 
 export const dict = {
   'quota.family.zen': 'מודלי Zen',
@@ -3756,6 +3757,7 @@ export const dict = {
 ...forkDialogI18n['he'],
   ...workStepsI18n['he'],
   ...contextInspectorI18n['he'],
+  ...unifiedChangesI18n['he'],
   'settings.usage.page.state.claudeSignedOutTitle': 'לא מחובר ל-Claude Code',
   'settings.usage.page.state.claudeSignInCommand': 'יש להריץ את הפקודה הזו במסוף:',
   'settings.pialo.visual.field.openLinksInBrowserPanel': 'פתיחת קישורים בדפדפן המובנה',

@@ -4,7 +4,6 @@ import type { ContextPanelMode } from '@/lib/surfaces/modes';
 
 type BuiltInContextSurfaceId =
   | 'editor'
-  | 'git'
   | 'diff'
   | 'terminal'
   | 'context'
@@ -34,18 +33,10 @@ export const CONTEXT_SURFACES: readonly ContextSurfaceDescriptor[] = [
     availability: 'always',
   },
   {
-    id: 'git',
-    descriptionKey: 'contextRail.surface.git.description',
-    mode: 'git',
-    icon: 'git-branch',
-    labelKey: 'layout.rightSidebar.git',
-    availability: 'always',
-  },
-  {
     id: 'diff',
-    descriptionKey: 'contextRail.surface.diff.description',
+    descriptionKey: 'contextRail.surface.diff.unifiedDescription',
     mode: 'diff',
-    icon: 'layout-column',
+    icon: 'git-branch',
     labelKey: 'contextPanel.mode.diff',
     availability: 'always',
   },
@@ -87,7 +78,6 @@ type ContextSurfaceGroup = 'context' | 'changes' | 'tools' | 'workspace';
 
 const BUILT_IN_SURFACE_GROUPS = {
   context: 'context',
-  git: 'changes',
   diff: 'changes',
   editor: 'tools',
   terminal: 'tools',

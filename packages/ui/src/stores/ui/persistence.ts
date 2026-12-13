@@ -1,5 +1,5 @@
 import { createDeferredSafeJSONStorage } from '../utils/safeStorage';
-import { zonePlacementSchema } from '@/lib/workspace/zones';
+import { settleZones, zonePlacementSchema } from '@/lib/workspace/zones';
 import { sanitizeWorkStatusSectionOrder } from '@/components/chat/work-status/sections';
 import type { PersistOptions } from 'zustand/middleware';
 import {
@@ -7,14 +7,14 @@ import {
   normalizeFileEditorKeymap,
   DEFAULT_CONTEXT_EDITOR_TREE_WIDTH,
 } from './preferences';
-import { withoutForeignComparisons, sanitizeContextPanelByDirectory } from './contextPanelState';
-import { migrateContextPanelByDirectoryV35 } from './contextPanelMigration';
-import type { LegacyZoneSizes, UIStore } from './types';
+import { collectLegacyZoneSizes, withoutForeignComparisons, sanitizeContextPanelByDirectory } from './contextPanelState';
+import { migrateContextPanelByDirectoryV35, migrateUnifiedChangesStateV37 } from './contextPanelMigration';
+import type { UIStore } from './types';
 
 export const uiStorePersistOptions = {
   name: 'pialo.ui-store',
   storage: createDeferredSafeJSONStorage(),
-  version: 36,
+  version: 37,
   migrate: (persistedState, version) => {
     if (!persistedState || typeof persistedState !== 'object') {
       return persistedState;
@@ -133,14 +133,19 @@ export const uiStorePersistOptions = {
     delete state.rightSidebarWidth;
     delete state.rightSidebarTab;
 
-    const legacySizes: LegacyZoneSizes[] = [];
-    state.contextPanelByDirectory = sanitizeContextPanelByDirectory(state.contextPanelByDirectory, legacySizes);
     if (version < 26) {
+      const legacySizes = collectLegacyZoneSizes(state.contextPanelByDirectory);
       const latest = legacySizes
         .filter((entry) => Object.keys(entry.sizes).length > 0)
         .sort((a, b) => b.touchedAt - a.touchedAt)[0];
       state.contextZoneSizes = latest?.sizes ?? {};
     }
+
+    if (version < 37) {
+      migrateUnifiedChangesStateV37(state);
+    }
+
+    state.contextPanelByDirectory = sanitizeContextPanelByDirectory(state.contextPanelByDirectory);
 
     if (version < 5) {
       if (!state.shortcutOverrides || typeof state.shortcutOverrides !== 'object') {
@@ -201,14 +206,22 @@ export const uiStorePersistOptions = {
       state[key] = Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [];
     }
 
-    state.contextSurfaceZones = zonePlacementSchema.parse(state.contextSurfaceZones);
+    const parsedPlacement = zonePlacementSchema.parse(state.contextSurfaceZones);
+    state.contextSurfaceZones = parsedPlacement;
 
     if (version < 35) {
       const panels = sanitizeContextPanelByDirectory(state.contextPanelByDirectory);
       state.contextPanelByDirectory = migrateContextPanelByDirectoryV35(
         panels,
-        zonePlacementSchema.parse(state.contextSurfaceZones),
+        parsedPlacement,
         () => null,
+      );
+    }
+
+    if (version < 37) {
+      const panels = sanitizeContextPanelByDirectory(state.contextPanelByDirectory);
+      state.contextPanelByDirectory = Object.fromEntries(
+        Object.entries(panels).map(([directory, panel]) => [directory, settleZones(panel, parsedPlacement)]),
       );
     }
 

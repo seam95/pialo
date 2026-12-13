@@ -66,3 +66,100 @@ test('toolbar menu state stays local while view actions remain direct children',
         }
     }
 }, 30_000);
+
+test('toolbar keeps repository actions reachable when working tree is clean and toggles file list sidebar', async () => {
+    const dom = new Window({ url: 'http://localhost' });
+    const originals = new Map<string, PropertyDescriptor | undefined>();
+    const globals = {
+        window: dom, document: dom.document, navigator: dom.navigator, localStorage: dom.localStorage,
+        Element: dom.Element, HTMLElement: dom.HTMLElement, Node: dom.Node, DocumentFragment: dom.DocumentFragment,
+        Event: dom.Event, MouseEvent: dom.MouseEvent, PointerEvent: dom.PointerEvent,
+        MutationObserver: dom.MutationObserver, ResizeObserver: dom.ResizeObserver,
+        getComputedStyle: dom.getComputedStyle.bind(dom), requestAnimationFrame: dom.requestAnimationFrame.bind(dom),
+        cancelAnimationFrame: dom.cancelAnimationFrame.bind(dom), IS_REACT_ACT_ENVIRONMENT: true,
+    };
+    for (const [name, value] of Object.entries(globals)) {
+        originals.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
+        Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+    }
+    const { createRoot } = await import('react-dom/client');
+    const { I18nProvider } = await import('@/lib/i18n');
+    const { DiffViewToolbar } = await import('./DiffViewToolbar');
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    const modeChanges: Array<'flat' | 'tree'> = [];
+    let historyOpened = 0;
+
+    try {
+        await act(async () => root.render(
+            <I18nProvider>
+                <DiffViewToolbar
+                    hasFiles={false}
+                    isMobileLayout={false}
+                    showSidebarToggle
+                    diffFileListMode="tree"
+                    setDiffFileListMode={(next) => modeChanges.push(next)}
+                    diffWrapLines={false}
+                    diffWrapLinesStore={false}
+                    setDiffWrapLines={() => {}}
+                    diffHideWhitespace={false}
+                    setDiffHideWhitespace={() => {}}
+                    currentLayoutForAllFiles={null}
+                    handleHeaderLayoutChange={() => {}}
+                    repositoryMenu={{
+                        onOpenHistory: () => { historyOpened += 1; },
+                        onOpenStashes: () => {},
+                    }}
+                >
+                    <span />
+                </DiffViewToolbar>
+            </I18nProvider>
+        ));
+
+        expect(container.querySelector('button[aria-label="Toggle file list"]')).toBeNull();
+        const more = container.querySelector<HTMLButtonElement>('button[aria-label="More actions"]');
+        expect(more).not.toBeNull();
+        await act(async () => more?.click());
+        const menu = document.querySelector('[role="menu"]');
+        expect(menu?.textContent).toContain('History');
+        expect(menu?.textContent).toContain('Stashes');
+        const historyItem = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+            .find((el) => el.textContent?.includes('History'));
+        await act(async () => historyItem?.click());
+        expect(historyOpened).toBe(1);
+
+        await act(async () => root.render(
+            <I18nProvider>
+                <DiffViewToolbar
+                    hasFiles
+                    isMobileLayout={false}
+                    showSidebarToggle
+                    diffFileListMode="tree"
+                    setDiffFileListMode={(next) => modeChanges.push(next)}
+                    diffWrapLines={false}
+                    diffWrapLinesStore={false}
+                    setDiffWrapLines={() => {}}
+                    diffHideWhitespace={false}
+                    setDiffHideWhitespace={() => {}}
+                    currentLayoutForAllFiles="inline"
+                    handleHeaderLayoutChange={() => {}}
+                >
+                    <span />
+                </DiffViewToolbar>
+            </I18nProvider>
+        ));
+
+        const toggle = container.querySelector<HTMLButtonElement>('button[aria-label="Toggle file list"]');
+        expect(toggle?.getAttribute('aria-pressed')).toBe('true');
+        await act(async () => toggle?.click());
+        expect(modeChanges).toEqual(['flat']);
+    } finally {
+        await act(async () => root.unmount());
+        await dom.happyDOM.abort();
+        for (const [name, descriptor] of originals) {
+            if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+            else Reflect.deleteProperty(globalThis, name);
+        }
+    }
+}, 30_000);

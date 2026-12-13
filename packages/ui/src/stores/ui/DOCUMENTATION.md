@@ -51,7 +51,7 @@ Neighbouring stores still own terminal state and the files view's open paths.
   arrives after startup is migrated then, without waiting for a session switch.
   Rebuilt active references keep another valid surface already shown in the
   target zone. Running the migration twice yields the same tabs.
-- 本地偏好使用 `pialo.ui-store` 键。版本 35 迁移旧子智能体标签；版本 34 读取旧数据时把原 `verbose` 读作 `detailed`，
+- 本地偏好使用 `pialo.ui-store` 键。版本 37 将旧版独立 `git` 面板标签、停靠区归属、右侧栏排序与隐藏状态合并迁移到统一 `diff` 面板（仅在 `git` 与 `diff` 同时隐藏时才隐藏合并后的 `diff`），并将默认 `diffFileListMode` 升级为 `tree`；版本 35 迁移旧子智能体标签；版本 34 读取旧数据时把原 `verbose` 读作 `detailed`，
   删除已移除的 `activityCollapseTiming`，并丢弃回复范围偏好；v32 保存的 `compact` 不再被改写。
 - Context-tab actions retain their terminal and files-view side effects.
 - Browser tab IDs share one module-level sequence across user and agent tabs.

@@ -15,7 +15,7 @@ const HeaderWorkspaceIndicatorComponent: React.FC = () => {
   const openContextSurface = useUIStore((state) => state.openContextSurface);
   const gitShown = useUIStore((state) => (
     directoryKey !== ''
-    && shownContextModes(state.contextPanelByDirectory[directoryKey], state.contextSurfaceZones).has('git')
+    && shownContextModes(state.contextPanelByDirectory[directoryKey], state.contextSurfaceZones).has('diff')
   ));
 
   if (!workspaceInfo) {
@@ -50,7 +50,7 @@ const HeaderWorkspaceIndicatorComponent: React.FC = () => {
       <TooltipTrigger asChild>
         <button
           type="button"
-          onClick={() => openContextSurface(targetDirectory, 'git')}
+          onClick={() => openContextSurface(targetDirectory, 'diff')}
           aria-label={ariaLabel}
           aria-pressed={gitShown}
           className={cn(

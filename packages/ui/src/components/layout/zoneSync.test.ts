@@ -23,11 +23,11 @@ describe('zone placement across windows', () => {
   });
 
   test('a move saved by another window is adopted, and the surface on screen goes along', () => {
-    useUIStore.getState().openContextSurface('/repo', 'git');
+    useUIStore.getState().openContextSurface('/repo', 'diff');
     const stop = followZonePlacementOfOtherWindows();
     try {
-      window.dispatchEvent(new StorageEvent('storage', { key: 'pialo.ui-store', newValue: saved({ contextSurfaceZones: { git: 'left' } }) }));
-      expect(useUIStore.getState().contextSurfaceZones).toEqual({ git: 'left' });
+      window.dispatchEvent(new StorageEvent('storage', { key: 'pialo.ui-store', newValue: saved({ contextSurfaceZones: { diff: 'left' } }) }));
+      expect(useUIStore.getState().contextSurfaceZones).toEqual({ diff: 'left' });
       expect(useUIStore.getState().contextPanelByDirectory['/repo']?.zones.left.isOpen).toBe(true);
 
       window.dispatchEvent(new StorageEvent('storage', { key: 'pialo.ui-store', newValue: saved({ contextSurfaceZones: {} }) }));

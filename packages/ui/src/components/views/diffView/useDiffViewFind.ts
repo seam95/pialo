@@ -15,6 +15,12 @@ import {
 import { FULL_CONTEXT_DIFF_LINES, DEFAULT_CONTEXT_DIFF_LINES } from './diffContextLines';
 import type { GitAPI } from '@/lib/api/types';
 
+export interface WorkspaceDiffEntry {
+    file: FileEntry;
+    staged: boolean;
+    sectionKey: string;
+}
+
 interface DiffViewFindOptions {
     effectiveDirectory: string | undefined;
     git: GitAPI;
@@ -23,6 +29,7 @@ interface DiffViewFindOptions {
     workingTreeRevision: number;
     fileDiffRefreshNonce: Map<string, number>;
     displayFile: string | null;
+    displayFileStaged: boolean;
     setDisplayFile: React.Dispatch<React.SetStateAction<string | null>>;
     setDisplayFileStaged: React.Dispatch<React.SetStateAction<boolean>>;
     expandStackedFile: (path: string) => void;
@@ -32,6 +39,7 @@ interface DiffViewFindOptions {
     loadFullComparisonDiff: ((path: string) => Promise<ComparisonDiffResult>) | undefined;
     fetchComparisonDiffEntry: (path: string, fullContext?: boolean) => Promise<ComparisonDiffResult>;
     changedFiles: FileEntry[];
+    workspaceEntries?: readonly WorkspaceDiffEntry[];
     getLayoutForFile: (file: FileEntry) => 'inline' | 'side-by-side';
     getFileStaged: (path: string) => boolean;
     scrollToFile: (path: string) => boolean;
@@ -41,8 +49,8 @@ interface DiffViewFindOptions {
 
 export function useDiffViewFind({
     effectiveDirectory, git, diffHideWhitespace, getFileStaged, activeDiffScope, lastTurnDiffData, comparisonDiffData,
-    loadFullComparisonDiff, fetchComparisonDiffEntry, getLayoutForFile, changedFiles, workingTreeRevision,
-    fileDiffRefreshNonce, isTreeMode, displayFile, setDisplayFile, setDisplayFileStaged, expandStackedFile, scrollToFile,
+    loadFullComparisonDiff, fetchComparisonDiffEntry, getLayoutForFile, changedFiles, workspaceEntries, workingTreeRevision,
+    fileDiffRefreshNonce, isTreeMode, displayFile, displayFileStaged, setDisplayFile, setDisplayFileStaged, expandStackedFile, scrollToFile,
     visible, diffRootRef,
 }: DiffViewFindOptions) {
     const [findFullContextFiles, setFindFullContextFiles] = React.useState<ReadonlySet<string>>(() => new Set());
@@ -82,7 +90,7 @@ export function useDiffViewFind({
     }, [diffHideWhitespace, effectiveDirectory, git]);
 
     const [readFindDiffBatch] = React.useState(createFindDiffBatchReader);
-    const diffFindSourcesRef = React.useRef<readonly DiffFindSource[]>([]);
+    const diffFindEntriesRef = React.useRef<readonly { filePath: string; staged: boolean; revision: string }[]>([]);
     const readBatchedDiffForFind = React.useCallback((
         directory: string,
         filePath: string,
@@ -91,11 +99,11 @@ export function useDiffViewFind({
         fullContext: boolean,
     ): Promise<GitPathDiffBatchEntry | null> => {
         if (!git.getGitDiffs) return Promise.resolve(null);
-        const peers = diffFindSourcesRef.current
-            .filter((source) => !hasFileVersionsDiff(source.filePath)
-                && getFileStaged(source.filePath) === staged
-                && findFullContextFiles.has(source.filePath) === fullContext)
-            .map((source) => ({ filePath: source.filePath, revision: source.revision ?? '' }));
+        const peers = diffFindEntriesRef.current
+            .filter((entry) => !hasFileVersionsDiff(entry.filePath)
+                && entry.staged === staged
+                && findFullContextFiles.has(entry.filePath) === fullContext)
+            .map((entry) => ({ filePath: entry.filePath, revision: entry.revision }));
         return readFindDiffBatch({
             directory,
             filePath,
@@ -105,11 +113,12 @@ export function useDiffViewFind({
             peers,
             getGitDiffs: (target, options) => git.getGitDiffs?.(target, options) ?? Promise.resolve([]),
         });
-    }, [findFullContextFiles, getFileStaged, git, readFindDiffBatch]);
+    }, [findFullContextFiles, git, readFindDiffBatch]);
 
     const loadFileDiffForFind = React.useCallback(async (
         file: FileEntry,
         revision: string,
+        stagedOverride?: boolean,
     ): Promise<FileDiffMetadata | DiffFindNestedSources | null> => {
         const filePath = file.path;
         const fullContext = findFullContextFiles.has(filePath);
@@ -132,7 +141,7 @@ export function useDiffViewFind({
         if (!effectiveDirectory || hasFileVersionsDiff(filePath)) return null;
         if (!git.getGitDiff) return null;
         const getGitDiff = git.getGitDiff;
-        const staged = getFileStaged(filePath);
+        const staged = stagedOverride ?? getFileStaged(filePath);
         const contextLines = fullContext ? FULL_CONTEXT_DIFF_LINES : DEFAULT_CONTEXT_DIFF_LINES;
         const previousPath = file.previousPath;
         let response: Awaited<ReturnType<typeof getGitDiff>>;
@@ -159,43 +168,59 @@ export function useDiffViewFind({
         : null;
     const findTurnEntries = activeDiffScope === 'turn' ? lastTurnDiffData : null;
     const findUsesLocalRead = activeDiffScope === 'all' || activeDiffScope === 'working' || activeDiffScope === 'staged';
-    const diffFindSources = React.useMemo<DiffFindSource[]>(
-        () => changedFiles.map((file) => {
+    const resolvedEntries = React.useMemo<readonly WorkspaceDiffEntry[]>(() => {
+        if (workspaceEntries) return workspaceEntries;
+        return changedFiles.map((file) => ({
+            file,
+            staged: getFileStaged(file.path),
+            sectionKey: file.path,
+        }));
+    }, [changedFiles, getFileStaged, workspaceEntries]);
+
+    const { diffFindSources, diffFindEntries } = React.useMemo(() => {
+        const sources: DiffFindSource[] = [];
+        const entries: Array<{ filePath: string; staged: boolean; revision: string }> = [];
+        for (const entry of resolvedEntries) {
+            const { file, staged, sectionKey } = entry;
             const rangeEntry = findRangeEntries?.get(file.path);
             const content = findRangeEntries
                 ? `${rangeEntry?.status ?? 'absent'}:${findPayloadRevision(rangeEntry)}`
                 : findTurnEntries
                     ? findPayloadRevision(findTurnEntries.get(file.path))
                     : findUsesLocalRead
-                        ? `${getFileStaged(file.path) ? 'staged' : 'unstaged'}:${workingTreeRevision + (fileDiffRefreshNonce.get(file.path) ?? 0)}`
+                        ? `${staged ? 'staged' : 'unstaged'}:${workingTreeRevision + (fileDiffRefreshNonce.get(file.path) ?? 0)}`
                         : 'local';
             const revision = `${diffHideWhitespace ? 'hide' : 'show'}|${findFullContextFiles.has(file.path) ? 'full' : 'patch'}|${content}`;
-            return {
-                filePath: file.path,
+            entries.push({ filePath: file.path, staged, revision });
+            sources.push({
+                filePath: sectionKey,
                 layout: getLayoutForFile(file),
                 revision,
-                load: () => loadFileDiffForFindRef.current(file, revision),
-            };
-        }),
-        [changedFiles, diffHideWhitespace, fileDiffRefreshNonce, findFullContextFiles, findRangeEntries, findTurnEntries, findUsesLocalRead, getFileStaged, getLayoutForFile, workingTreeRevision],
-    );
+                load: () => loadFileDiffForFindRef.current(file, revision, staged),
+            });
+        }
+        return { diffFindSources: sources, diffFindEntries: entries };
+    }, [diffHideWhitespace, fileDiffRefreshNonce, findFullContextFiles, findRangeEntries, findTurnEntries, findUsesLocalRead, getLayoutForFile, resolvedEntries, workingTreeRevision]);
 
-    diffFindSourcesRef.current = diffFindSources;
+    diffFindEntriesRef.current = diffFindEntries;
     const diffFind = useDiffFind({ sources: diffFindSources });
 
     const [findReveal, setFindReveal] = React.useState<DiffFindReveal | null>(null);
-    const changedFilesRef = React.useRef(changedFiles);
-    changedFilesRef.current = changedFiles;
+    const resolvedEntriesRef = React.useRef(resolvedEntries);
+    resolvedEntriesRef.current = resolvedEntries;
     const revealFindMatch = React.useCallback((match: DiffFindMatch) => {
-        const rowPath = changedFilesRef.current.find((file) => isFindRevealFor(file.path, match.filePath))?.path ?? match.filePath;
+        const matchedEntry = resolvedEntriesRef.current.find((entry) => isFindRevealFor(entry.sectionKey, match.filePath));
+        const revealSectionKey = matchedEntry?.sectionKey ?? match.filePath;
+        const targetPath = matchedEntry?.file.path ?? match.filePath;
+        const targetStaged = matchedEntry?.staged ?? (activeDiffScope === 'staged');
         setFindReveal((previous) => ({ key: match.filePath, nonce: (previous?.nonce ?? 0) + 1 }));
-        if (isTreeMode && rowPath !== displayFile) {
-            setDisplayFile(rowPath);
-            setDisplayFileStaged(activeDiffScope === 'staged');
+        if (isTreeMode && (targetPath !== displayFile || targetStaged !== displayFileStaged)) {
+            setDisplayFile(targetPath);
+            setDisplayFileStaged(targetStaged);
         }
-        expandStackedFile(rowPath);
-        scrollToFile(rowPath);
-    }, [activeDiffScope, displayFile, expandStackedFile, isTreeMode, scrollToFile]);
+        expandStackedFile(revealSectionKey);
+        scrollToFile(revealSectionKey);
+    }, [activeDiffScope, displayFile, displayFileStaged, expandStackedFile, isTreeMode, scrollToFile]);
 
     const { registerViewer: registerViewerRef, openOnWord: handleFindWordRequest, focusNonce: findFocusNonce } = useDiffFindSurface({
         find: diffFind,

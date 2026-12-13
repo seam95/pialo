@@ -613,7 +613,7 @@ export const DirectoryExplorerDialog: React.FC<DirectoryExplorerDialogProps> = (
       openProjectDraft(project.id, project.path);
       if (setupRequired) {
         if (mobileActions) mobileActions.openChanges();
-        else openContextSurface(project.path, 'git');
+        else openContextSurface(project.path, 'diff');
         toast.warning(t('directoryExplorerDialog.clone.setupRequired'));
       }
     } catch (error) {

@@ -386,7 +386,7 @@ export const ContextPanelRail: React.FC = () => {
           {group.map((surface) => {
             orderNumber += 1;
             const label = surface.label ?? t(surface.labelKey);
-            const gitChangedCount = surface.id === 'git' && !workStatusPanelVisible ? changedFilesCount : 0;
+            const gitChangedCount = surface.id === 'diff' && !workStatusPanelVisible ? changedFilesCount : 0;
             const badgeCount = gitChangedCount > 0 ? gitChangedCount : null;
             return (
               <ContextPanelRailItem

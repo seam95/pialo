@@ -3,7 +3,6 @@ const CONTEXT_PANEL_MODES = [
   'file',
   'context',
   'chat',
-  'git',
   'terminal',
   'subagents',
 ] as const;

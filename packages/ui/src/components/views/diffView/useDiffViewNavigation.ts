@@ -6,6 +6,7 @@ import type { DiffScope } from './types';
 interface DiffViewNavigationOptions {
     visible: boolean;
     activeDiffScope: DiffScope;
+    requestedDiffScope: DiffScope | null;
     pendingDiffScope: PendingDiffScope | null;
     pendingDiffFile: string | null;
     pendingDiffStaged: boolean;
@@ -18,30 +19,36 @@ interface DiffViewNavigationOptions {
     expandStackedFile: (path: string) => void;
     setScrollRequestNonce: React.Dispatch<React.SetStateAction<number>>;
     targetFilePath: string | null;
+    resolveSectionKey?: (path: string, staged: boolean, scope: DiffScope) => string;
 }
 
 export function useDiffViewNavigation({
-    visible, activeDiffScope, pendingDiffScope, pendingDiffFile, setActiveDiffScope, setDisplayFile,
+    visible, activeDiffScope, requestedDiffScope, pendingDiffScope, pendingDiffFile, setActiveDiffScope, setDisplayFile,
     setDisplayFileStaged, pendingDiffStaged, setPendingDiffFile, shouldPinAfterAlignRef, pendingScrollTargetRef,
-    expandStackedFile, setScrollRequestNonce, targetFilePath,
+    expandStackedFile, setScrollRequestNonce, targetFilePath, resolveSectionKey,
 }: DiffViewNavigationOptions) {
     React.useEffect(() => {
         if (!visible || (activeDiffScope !== 'all' && !pendingDiffScope)) {
             return;
         }
         if (pendingDiffFile) {
+            const targetScope: DiffScope = pendingDiffScope
+                ? (pendingDiffScope === 'staged' ? 'working' : pendingDiffScope)
+                : activeDiffScope;
             if (pendingDiffScope) {
-                setActiveDiffScope(pendingDiffScope);
+                setActiveDiffScope(targetScope);
             }
+            const targetStaged = pendingDiffScope === 'staged' || (!pendingDiffScope && pendingDiffStaged);
+            const sectionKey = resolveSectionKey ? resolveSectionKey(pendingDiffFile, targetStaged, targetScope) : pendingDiffFile;
             setDisplayFile(pendingDiffFile);
-            setDisplayFileStaged(pendingDiffScope === 'staged' || (!pendingDiffScope && pendingDiffStaged));
+            setDisplayFileStaged(targetStaged);
             setPendingDiffFile(null);
             shouldPinAfterAlignRef.current = true;
-            pendingScrollTargetRef.current = pendingDiffFile;
-            expandStackedFile(pendingDiffFile);
+            pendingScrollTargetRef.current = sectionKey;
+            expandStackedFile(sectionKey);
             setScrollRequestNonce((value) => value + 1);
         }
-    }, [activeDiffScope, expandStackedFile, pendingDiffFile, pendingDiffScope, pendingDiffStaged, setPendingDiffFile, visible]);
+    }, [activeDiffScope, expandStackedFile, pendingDiffFile, pendingDiffScope, pendingDiffStaged, resolveSectionKey, setPendingDiffFile, visible]);
 
     React.useEffect(() => {
         if (activeDiffScope === 'all') {
@@ -51,11 +58,13 @@ export function useDiffViewNavigation({
         if (!normalizedTarget || isAbsoluteFilePath(normalizedTarget)) {
             return;
         }
+        const targetStaged = requestedDiffScope === 'staged' || activeDiffScope === 'staged';
+        const sectionKey = resolveSectionKey ? resolveSectionKey(normalizedTarget, targetStaged, activeDiffScope) : normalizedTarget;
         setDisplayFile(normalizedTarget);
-        setDisplayFileStaged(activeDiffScope === 'staged');
+        setDisplayFileStaged(targetStaged);
         shouldPinAfterAlignRef.current = true;
-        pendingScrollTargetRef.current = normalizedTarget;
-        expandStackedFile(normalizedTarget);
+        pendingScrollTargetRef.current = sectionKey;
+        expandStackedFile(sectionKey);
         setScrollRequestNonce((value) => value + 1);
-    }, [activeDiffScope, expandStackedFile, targetFilePath]);
+    }, [activeDiffScope, expandStackedFile, requestedDiffScope, resolveSectionKey, targetFilePath]);
 }

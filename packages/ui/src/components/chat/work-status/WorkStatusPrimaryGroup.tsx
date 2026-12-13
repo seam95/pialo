@@ -115,7 +115,7 @@ export const WorkStatusPrimaryGroup: React.FC<Props> = ({ sessionId, directory, 
   const openContextPanelTab = useUIStore((state) => state.openContextPanelTab);
 
   const openSurface = React.useCallback(() => {
-    if (directory) openContextSurface(directory, 'git');
+    if (directory) openContextSurface(directory, 'diff');
   }, [directory, openContextSurface]);
 
   const openChanges = React.useCallback(() => {

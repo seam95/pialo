@@ -30,6 +30,7 @@ interface ChangeRowProps {
   actionAtStart?: boolean;
   nameOnly?: boolean;
   showRevert?: boolean;
+  isSelected?: boolean;
 }
 
 export const ChangeRow = React.memo<ChangeRowProps>(function ChangeRow({
@@ -46,6 +47,7 @@ export const ChangeRow = React.memo<ChangeRowProps>(function ChangeRow({
   actionAtStart = false,
   nameOnly = false,
   showRevert = true,
+  isSelected = false,
 }) {
   const descriptor = useMemo(() => describeChange(file), [file]);
   const { t } = useI18n();
@@ -125,12 +127,16 @@ export const ChangeRow = React.memo<ChangeRowProps>(function ChangeRow({
   return (
     <div
       className={cn(
-        'group flex items-center gap-2 cursor-pointer',
+        'group flex items-center gap-2 cursor-pointer rounded-md transition-colors',
         rowPaddingClassName ?? 'px-3',
-        isMobile ? 'min-h-11 select-none rounded-md active:bg-interactive-hover' : 'py-1.5',
+        isMobile ? 'min-h-11 select-none active:bg-interactive-hover' : 'py-1.5',
+        isSelected
+          ? 'bg-interactive-selection text-interactive-selection-foreground'
+          : !isMobile && 'hover:bg-interactive-hover',
       )}
       role="button"
       tabIndex={0}
+      aria-current={isSelected ? 'true' : undefined}
       onClick={onViewDiff}
       onKeyDown={handleKeyDown}
       {...(isMobile && showRevert && !isReverting ? longPressHandlers(onRevert) : null)}

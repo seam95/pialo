@@ -43,6 +43,7 @@ interface MultiFileDiffEntryProps {
     visible?: boolean;
     directory: string;
     file: FileEntry;
+    sectionKey?: string;
     layout: 'inline' | 'side-by-side';
     wrapLines: boolean;
     hideWhitespace?: boolean;
@@ -56,6 +57,11 @@ interface MultiFileDiffEntryProps {
     isOpeningInEditor?: boolean;
     onOpenInEditor?: (filePath: string, diffData: DiffData | null, staged?: boolean) => void;
     staged?: boolean;
+    showStagedBadge?: boolean;
+    onStageFile?: (filePath: string) => void;
+    onUnstageFile?: (filePath: string) => void;
+    onRevertFile?: (filePath: string) => void;
+    isRevertingFile?: boolean;
     loadFullFiles?: boolean;
     initialDiffData?: DiffData | null;
     comparisonDiff?: ComparisonDiffResult;
@@ -75,6 +81,7 @@ export const MultiFileDiffEntry = React.memo<MultiFileDiffEntryProps>(({
     visible = true,
     directory,
     file,
+    sectionKey,
     layout,
     wrapLines,
     hideWhitespace = false,
@@ -88,6 +95,11 @@ export const MultiFileDiffEntry = React.memo<MultiFileDiffEntryProps>(({
     isOpeningInEditor = false,
     onOpenInEditor,
     staged = false,
+    showStagedBadge = false,
+    onStageFile,
+    onUnstageFile,
+    onRevertFile,
+    isRevertingFile = false,
     loadFullFiles: loadAllFullFiles = false,
     initialDiffData = null,
     comparisonDiff: rangeComparisonDiff,
@@ -186,26 +198,28 @@ export const MultiFileDiffEntry = React.memo<MultiFileDiffEntryProps>(({
         && diffData.fileDiff?.hunks.length === 0
     );
 
+    const resolvedSectionKey = sectionKey ?? file.path;
+
     const setSectionRef = React.useCallback((node: HTMLDivElement | null) => {
         sectionRef.current = node;
-        registerSectionRef(file.path, node);
-    }, [file.path, registerSectionRef]);
+        registerSectionRef(resolvedSectionKey, node);
+    }, [registerSectionRef, resolvedSectionKey]);
 
     const setViewerRef = React.useCallback((handle: PierreDiffViewerHandle | null) => {
-        registerViewerRef?.(file.path, handle);
-    }, [file.path, registerViewerRef]);
+        registerViewerRef?.(resolvedSectionKey, handle);
+    }, [registerViewerRef, resolvedSectionKey]);
 
     const handleFindWordRequest = React.useCallback((request: DiffFindWordRequest) => {
-        onFindWordRequest?.(file.path, request);
-    }, [file.path, onFindWordRequest]);
+        onFindWordRequest?.(resolvedSectionKey, request);
+    }, [onFindWordRequest, resolvedSectionKey]);
 
     const handleOpenChange = React.useCallback((open: boolean) => {
-        onExpandedChange(file.path, open);
-    }, [file.path, onExpandedChange]);
+        onExpandedChange(resolvedSectionKey, open);
+    }, [onExpandedChange, resolvedSectionKey]);
 
     const handleSelect = React.useCallback(() => {
-        onSelect(file.path);
-    }, [file.path, onSelect]);
+        onSelect(resolvedSectionKey);
+    }, [onSelect, resolvedSectionKey]);
 
     const appliedStagedRef = React.useRef(staged);
     React.useEffect(() => {
@@ -395,7 +409,19 @@ export const MultiFileDiffEntry = React.memo<MultiFileDiffEntryProps>(({
     const diffHunkActions = React.useMemo<DiffHunkActions | undefined>(() => hunkAnchors.length > 0
         ? { anchors: hunkAnchors, render: renderHunkActions } : undefined, [hunkAnchors, renderHunkActions]);
 
-    const actionsPinned = wholeFileComment.isOpen || isOpeningInEditor;
+    const handleRequestRevertFile = React.useCallback(async (event: React.MouseEvent) => {
+        event.stopPropagation();
+        if (!onRevertFile || isRevertingFile) return;
+        const confirmed = await confirmDiscard({
+            title: t('gitView.changes.revertFileDialogTitle'),
+            message: t('gitView.changes.revertFileDescription', { path: file.path }),
+            action: t('gitView.changes.revertFileConfirm'),
+            destructive: true,
+        });
+        if (confirmed) onRevertFile(file.path);
+    }, [confirmDiscard, file.path, isRevertingFile, onRevertFile, t]);
+
+    const actionsPinned = wholeFileComment.isOpen || isOpeningInEditor || isRevertingFile;
     const [fileActionsElement, setFileActionsElement] = React.useState<HTMLSpanElement | null>(null);
     React.useLayoutEffect(() => {
         if (!fileActionsElement) return;
@@ -408,6 +434,35 @@ export const MultiFileDiffEntry = React.memo<MultiFileDiffEntryProps>(({
     }, [fileActionsElement]);
     const fileActions = (
         <>
+            {!staged && onRevertFile ? (
+                <ToolbarTooltipButton
+                    label={t('gitView.changes.revertFileTooltip')}
+                    icon={isRevertingFile ? 'loader-4' : 'arrow-go-back'}
+                    iconClassName={isRevertingFile ? 'animate-spin' : undefined}
+                    onClick={(event) => { void handleRequestRevertFile(event); }}
+                    disabled={isRevertingFile}
+                />
+            ) : null}
+            {staged && onUnstageFile ? (
+                <ToolbarTooltipButton
+                    label={t('contextTooltips.git.unstageFile')}
+                    icon="subtract"
+                    onClick={(event) => {
+                        event.stopPropagation();
+                        onUnstageFile(file.path);
+                    }}
+                />
+            ) : null}
+            {!staged && onStageFile ? (
+                <ToolbarTooltipButton
+                    label={t('contextTooltips.git.stageFile')}
+                    icon="add"
+                    onClick={(event) => {
+                        event.stopPropagation();
+                        onStageFile(file.path);
+                    }}
+                />
+            ) : null}
             {showOpenInEditorAction && onOpenInEditor ? (
                 <ToolbarTooltipButton
                     label={t('diffView.actions.openFileInEditorAtChange')}
@@ -488,6 +543,11 @@ export const MultiFileDiffEntry = React.memo<MultiFileDiffEntryProps>(({
                                     from={file.previousPath}
                                     className="typography-ui-label"
                                 />
+                                {showStagedBadge && staged ? (
+                                    <span className="shrink-0 rounded-full bg-[var(--status-success-background)] px-1.5 py-0.5 typography-micro font-medium text-[var(--status-success-text)]">
+                                        {t('diffView.entry.stagedBadge')}
+                                    </span>
+                                ) : null}
                             </span>
                         </span>
                     </div>

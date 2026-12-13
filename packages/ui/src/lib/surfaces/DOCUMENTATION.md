@@ -240,7 +240,7 @@ chat/palette go through the `openContext*` actions in `useUIStore`.
   positions). Chat tab records stay open, but only the active chat tab's
   pinned chat column is mounted while the panel is open. A selected chat
   restores its state from the session stores. A closed panel mounts no chat.
-  Surfaces rendered by the zone (git, notes, context) remount on every switch.
+  桌面端 Git 面板已与更改面板合并为单一 keep-alive `diff` 表面；由停靠区直接渲染并在切换时重挂载的表面目前仅保留 `context`。
   These surfaces must restore their state from stores or snapshots.
 - Escape never closes a zone. It belongs to what has focus inside (a menu, a
   field, the editor, the terminal), and a stray press while dismissing one of

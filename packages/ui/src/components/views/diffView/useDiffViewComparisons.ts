@@ -69,6 +69,8 @@ export function useDiffViewComparisons({
         return map;
     }, [lastTurnDiffs]);
 
+    const workspaceFileCount = status?.files?.length ?? 0;
+
     const workingFileCount = React.useMemo(() => {
         if (!status?.files) return 0;
         return status.files.filter(isWorkingStatusFile).length;
@@ -114,9 +116,6 @@ export function useDiffViewComparisons({
         { branches, remoteNames, primaryRemote: null },
     );
     const showBranchOption = isBranchScopeAvailable(currentBranch, qualifiedBranchBase);
-    React.useEffect(() => {
-        if (diffScope === null && showBranchOption) setActiveDiffScope('branch');
-    }, [diffScope, showBranchOption]);
     const isBranchStatusResolved = status !== null;
     const branchScopeDefinitelyUnavailable = isGitRepo === false
         || branchMetadataExhausted
@@ -207,6 +206,40 @@ export function useDiffViewComparisons({
 
     const branchFileCount = branchFiles?.length ?? null;
 
+    const stagedFileEntries: FileEntry[] = React.useMemo(() => {
+        if (!status?.files) return [];
+        const diffStats = status.diffStats;
+        return status.files
+            .filter(isStagedStatusFile)
+            .map((file) => {
+                const stats = diffStats?.staged?.[file.path];
+                return {
+                    ...file,
+                    insertions: stats?.insertions ?? 0,
+                    deletions: stats?.deletions ?? 0,
+                    isNew: isNewStatusFile(file),
+                };
+            })
+            .sort((a, b) => a.path.localeCompare(b.path));
+    }, [status]);
+
+    const unstagedFileEntries: FileEntry[] = React.useMemo(() => {
+        if (!status?.files) return [];
+        const diffStats = status.diffStats;
+        return status.files
+            .filter(isWorkingStatusFile)
+            .map((file) => {
+                const stats = diffStats?.working?.[file.path];
+                return {
+                    ...file,
+                    insertions: stats?.insertions ?? 0,
+                    deletions: stats?.deletions ?? 0,
+                    isNew: isNewStatusFile(file),
+                };
+            })
+            .sort((a, b) => a.path.localeCompare(b.path));
+    }, [status]);
+
     const changedFiles: FileEntry[] = React.useMemo(() => {
         if (activeDiffScope === 'commit') {
             return (comparison.files ?? []).map((file) => ({
@@ -244,35 +277,15 @@ export function useDiffViewComparisons({
 
         if (!status?.files) return [];
         const diffStats = status.diffStats;
-        const includeFile = activeDiffScope === 'staged'
-            ? isStagedStatusFile
-            : activeDiffScope === 'working'
-                ? isWorkingStatusFile
-                : () => true;
-
-        const statsForFile = (filePath: string): { insertions: number; deletions: number } => {
-            const staged = diffStats?.staged?.[filePath];
-            const working = diffStats?.working?.[filePath];
-            if (activeDiffScope === 'staged') {
-                return { insertions: staged?.insertions ?? 0, deletions: staged?.deletions ?? 0 };
-            }
-            if (activeDiffScope === 'working') {
-                return { insertions: working?.insertions ?? 0, deletions: working?.deletions ?? 0 };
-            }
-            return {
-                insertions: (staged?.insertions ?? 0) + (working?.insertions ?? 0),
-                deletions: (staged?.deletions ?? 0) + (working?.deletions ?? 0),
-            };
-        };
 
         return status.files
-            .filter(includeFile)
             .map((file) => {
-                const stats = statsForFile(file.path);
+                const staged = diffStats?.staged?.[file.path];
+                const working = diffStats?.working?.[file.path];
                 return {
                     ...file,
-                    insertions: stats.insertions,
-                    deletions: stats.deletions,
+                    insertions: (staged?.insertions ?? 0) + (working?.insertions ?? 0),
+                    deletions: (staged?.deletions ?? 0) + (working?.deletions ?? 0),
                     isNew: isNewStatusFile(file),
                 };
             })
@@ -286,7 +299,8 @@ export function useDiffViewComparisons({
 
     return {
         lastTurnDiffs, turnFileCount, turnDiffLoaded, turnDiffSettled, turnDiffError, retryTurnDiff, lastTurnDiffData,
-        workingFileCount, stagedFileCount, currentBranch, commitComparison, selectedCommitHash, branches,
+        workspaceFileCount, workingFileCount, stagedFileCount, stagedFileEntries, unstagedFileEntries,
+        currentBranch, commitComparison, selectedCommitHash, branches,
         setBaseOverride, clearBaseOverride, qualifiedBranchBase, branchBaseSource, isBranchBaseResolved,
         showBranchOption, setComparisonRetryRevision, commentOrigin, comparison, commitFiles, commitFilesError,
         branchFiles, branchFilesError, fetchComparisonDiffEntry, loadFullComparisonDiff, comparisonDiffData,

@@ -220,7 +220,7 @@ test('renders main checkout label with branch and opens Git context surface on c
   });
 
   const directoryKey = normalizeContextPanelDirectoryKey(mainDir);
-  expect(useUIStore.getState().contextPanelByDirectory[directoryKey]?.tabs.some((tab) => tab.mode === 'git')).toBe(true);
+  expect(useUIStore.getState().contextPanelByDirectory[directoryKey]?.tabs.some((tab) => tab.mode === 'diff')).toBe(true);
 });
 
 test('renders worktree label with branch for sessions inside a worktree', async () => {
@@ -280,7 +280,7 @@ test('uses the session directory for the context surface key and aria-pressed in
 
   const subdirKey = normalizeContextPanelDirectoryKey(wtSubdir);
   const rootKey = normalizeContextPanelDirectoryKey(wtRoot);
-  expect(useUIStore.getState().contextPanelByDirectory[subdirKey]?.tabs.some((tab) => tab.mode === 'git')).toBe(true);
+  expect(useUIStore.getState().contextPanelByDirectory[subdirKey]?.tabs.some((tab) => tab.mode === 'diff')).toBe(true);
   expect(useUIStore.getState().contextPanelByDirectory[rootKey]).toBeUndefined();
   expect(document.querySelector('button')?.getAttribute('aria-pressed')).toBe('true');
 });

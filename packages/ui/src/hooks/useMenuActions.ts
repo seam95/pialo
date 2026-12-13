@@ -223,7 +223,7 @@ export const useMenuActions = (
           } else if (rightTabId) {
             uiState.setActiveContextPanelTab(directoryKey, rightTabId);
           } else {
-            uiState.openContextSurface(directoryKey, 'git');
+            uiState.openContextSurface(directoryKey, 'diff');
           }
           break;
         }
@@ -231,7 +231,7 @@ export const useMenuActions = (
         case 'open-right-sidebar-git': {
           const directory = useDirectoryStore.getState().currentDirectory;
           if (!directory) break;
-          useUIStore.getState().openContextSurface(normalizeContextPanelDirectoryKey(directory), 'git');
+          useUIStore.getState().openContextSurface(normalizeContextPanelDirectoryKey(directory), 'diff');
           break;
         }
 

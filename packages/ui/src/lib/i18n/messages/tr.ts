@@ -81,6 +81,7 @@ import { tooltipsChatI18n } from './tooltips-chat.i18n';
 import { forkDialogI18n } from './fork-dialog.i18n';
 import { workStepsI18n } from './work-steps.i18n';
 import { contextInspectorI18n } from './context-inspector.i18n';
+import { unifiedChangesI18n } from './unified-changes.i18n';
 
 export const dict = {
   'quota.family.zen': 'Zen Modelleri',
@@ -212,6 +213,7 @@ export const dict = {
 ...forkDialogI18n['tr'],
   ...workStepsI18n['tr'],
   ...contextInspectorI18n['tr'],
+  ...unifiedChangesI18n['tr'],
   'terminalView.actions.attachSelection': 'Seçili çıktıyı ekle',
   'terminalView.actions.copySelection': 'Seçili çıktıyı kopyala',
   'terminalView.toast.selectionCopied': 'Çıktı kopyalandı',

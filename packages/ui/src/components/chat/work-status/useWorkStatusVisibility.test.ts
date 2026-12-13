@@ -14,7 +14,7 @@ type PanelState = {
 
 let panelByDirectory: Record<string, PanelState> = {};
 /** The store's surface placement, as far as these tests move anything. */
-type SurfacePlacement = { git?: 'left' };
+type SurfacePlacement = { diff?: 'left' };
 let surfaceZones: SurfacePlacement = {};
 let panelEnabled = true;
 let effectiveDirectory: string | undefined = '/repo';
@@ -246,7 +246,7 @@ describe('useWorkStatusVisibility', () => {
     // reveals it. Stopping cost a frame: closing the context panel widened the
     // chat, and only then did the panel reappear and narrow it again.
     panelByDirectory = {
-      '/repo': { isOpen: true, tabs: [{ id: 'tab-1', mode: 'git' }], activeTabId: 'tab-1' },
+      '/repo': { isOpen: true, tabs: [{ id: 'tab-1', mode: 'diff' }], activeTabId: 'tab-1' },
     };
     const { result, rowNode, teardown } = renderVisibility(
       { isMobile: false },
@@ -260,10 +260,10 @@ describe('useWorkStatusVisibility', () => {
   test('stays beside the chat while a surface is open in the left zone', () => {
     // Only the right zone shares this card's slot.
     const closed = { isOpen: false, expanded: false, activeTabId: null };
-    surfaceZones = { git: 'left' };
+    surfaceZones = { diff: 'left' };
     panelByDirectory['/repo'] = {
       isOpen: false,
-      tabs: [{ id: 'tab-1', mode: 'git' }],
+      tabs: [{ id: 'tab-1', mode: 'diff' }],
       activeTabId: null,
       zones: { left: { isOpen: true, expanded: false, activeTabId: 'tab-1' }, bottom: closed },
     };
@@ -276,7 +276,7 @@ describe('useWorkStatusVisibility', () => {
   test('keeps reporting room for the column while the context panel covers it', () => {
     // The right slot keeps the card's column on this, so closing the context
     // panel narrows the slot straight to the card instead of to nothing first.
-    panelByDirectory['/repo'] = { isOpen: true, tabs: [{ id: 'tab-1', mode: 'git' }], activeTabId: 'tab-1' };
+    panelByDirectory['/repo'] = { isOpen: true, tabs: [{ id: 'tab-1', mode: 'diff' }], activeTabId: 'tab-1' };
     const { result, teardown } = renderVisibility({ isMobile: false }, REQUIRED);
     expect(result.fits).toBe(false);
     expect(result.roomy).toBe(true);
@@ -284,7 +284,7 @@ describe('useWorkStatusVisibility', () => {
   });
 
   test('stays beside the open context panel when the chat area fits both', () => {
-    panelByDirectory['/repo'] = { isOpen: true, tabs: [{ id: 'tab-1', mode: 'git' }], activeTabId: 'tab-1' };
+    panelByDirectory['/repo'] = { isOpen: true, tabs: [{ id: 'tab-1', mode: 'diff' }], activeTabId: 'tab-1' };
     const fitting = renderVisibility({ isMobile: false }, REQUIRED + CONTEXT_ZONE_DEFAULT_WIDTH);
     expect(fitting.result.visible).toBe(true);
     expect(fitting.result.roomyBesidePanel).toBe(true);
@@ -299,7 +299,7 @@ describe('useWorkStatusVisibility', () => {
 
   test('knows before the context panel opens whether the card will stay beside it', () => {
     // The slot decides its target width on the commit that opens the panel.
-    panelByDirectory['/repo'] = { isOpen: false, tabs: [{ id: 'tab-1', mode: 'git' }], activeTabId: 'tab-1' };
+    panelByDirectory['/repo'] = { isOpen: false, tabs: [{ id: 'tab-1', mode: 'diff' }], activeTabId: 'tab-1' };
     const { result, teardown } = renderVisibility({ isMobile: false }, REQUIRED + CONTEXT_ZONE_DEFAULT_WIDTH);
     expect(result.visible).toBe(true);
     expect(result.roomyBesidePanel).toBe(true);
@@ -308,7 +308,7 @@ describe('useWorkStatusVisibility', () => {
 
   test('measures the context panel at the width the user resized it to', () => {
     zoneSizes = { right: 400 };
-    panelByDirectory['/repo'] = { isOpen: true, tabs: [{ id: 'tab-1', mode: 'git' }], activeTabId: 'tab-1' };
+    panelByDirectory['/repo'] = { isOpen: true, tabs: [{ id: 'tab-1', mode: 'diff' }], activeTabId: 'tab-1' };
     const { result, rerender, teardown } = renderVisibility({ isMobile: false }, REQUIRED + 450);
     expect(result.visible).toBe(true);
 
@@ -328,7 +328,7 @@ describe('useWorkStatusVisibility', () => {
   });
 
   test('yields to an expanded context panel however wide the chat area is', () => {
-    panelByDirectory['/repo'] = { isOpen: true, expanded: true, tabs: [{ id: 'tab-1', mode: 'git' }], activeTabId: 'tab-1' };
+    panelByDirectory['/repo'] = { isOpen: true, expanded: true, tabs: [{ id: 'tab-1', mode: 'diff' }], activeTabId: 'tab-1' };
     const { result, teardown } = renderVisibility({ isMobile: false }, REQUIRED * 4);
     expect(result.visible).toBe(false);
     expect(result.roomyBesidePanel).toBe(false);
@@ -336,7 +336,7 @@ describe('useWorkStatusVisibility', () => {
   });
 
   test('decides from the width the area settles at while the sidebar unfolds', () => {
-    panelByDirectory['/repo'] = { isOpen: true, tabs: [{ id: 'tab-1', mode: 'git' }], activeTabId: 'tab-1' };
+    panelByDirectory['/repo'] = { isOpen: true, tabs: [{ id: 'tab-1', mode: 'diff' }], activeTabId: 'tab-1' };
     // Folded, the sidebar leaves the area room for the card beside the panel.
     sidebarOpen = false;
     sidebar = { drawn: 0, set: 0 };
@@ -383,7 +383,7 @@ describe('useWorkStatusVisibility', () => {
     // directory. The context panel is still keyed by the directory the app is
     // on, and looking it up under the chat's empty one answered "closed".
     panelByDirectory = {
-      '/repo': { isOpen: true, tabs: [{ id: 'tab-1', mode: 'git' }], activeTabId: 'tab-1' },
+      '/repo': { isOpen: true, tabs: [{ id: 'tab-1', mode: 'diff' }], activeTabId: 'tab-1' },
     };
     const { result, teardown } = renderVisibility({ isMobile: false }, REQUIRED);
     expect(result.visible).toBe(false);

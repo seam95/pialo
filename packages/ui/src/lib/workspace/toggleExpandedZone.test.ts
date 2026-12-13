@@ -15,7 +15,7 @@ beforeEach(() => {
 
 describe('toggleExpandedContextZone', () => {
   test('expands the zone on screen, then collapses it', () => {
-    useUIStore.getState().openContextSurface('/repo', 'git');
+    useUIStore.getState().openContextSurface('/repo', 'diff');
     toggleExpandedContextZone('/repo');
     expect(panel()?.expanded).toBe(true);
     toggleExpandedContextZone('/repo');
@@ -34,8 +34,8 @@ describe('toggleExpandedContextZone', () => {
     expect(panel()?.zones.left.expanded).toBe(true);
   });
 
-  test('with nothing open, opens Git where it is placed, expanded', () => {
-    useUIStore.getState().moveContextSurfaceToZone('git', 'left');
+  test('with nothing open, opens Changes where it is placed, expanded', () => {
+    useUIStore.getState().moveContextSurfaceToZone('diff', 'left');
 
     toggleExpandedContextZone('/repo');
 

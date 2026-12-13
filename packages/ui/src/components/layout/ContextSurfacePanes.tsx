@@ -340,7 +340,7 @@ export const ContextSurfacePanes: React.FC = () => {
             <React.Suspense fallback={null}>
               <ContextPanelHeaderSlotProvider value={headerSlotFor(diffZone.zone, active)}>
                 <DiffView
-                  directory={tab.targetDirectory ?? effectiveDirectory}
+                  directory={tab.targetDirectory}
                   visible={diffZone.isOpen && active}
                   hideStackedFileSidebar
                   stackedDefaultCollapsedAll

@@ -6,6 +6,9 @@ import type { FileEntry } from './types';
 interface DiffViewFileSelectionOptions {
     isTreeMode: boolean;
     changedFiles: FileEntry[];
+    workspaceNavigationEntries?: ReadonlyArray<{ path: string; staged: boolean; sectionKey: string }>;
+    onSelectWorkspaceEntry?: (path: string, staged: boolean) => void;
+    activeWorkspaceSelection?: { path: string; staged: boolean } | null;
     displayFile: string | null;
     expandedFiles: Set<string>;
     expandStackedFile: (path: string) => void;
@@ -23,7 +26,8 @@ interface DiffViewFileSelectionOptions {
 }
 
 export function useDiffViewFileSelection({
-    isTreeMode, changedFiles, displayFile, expandedFiles, expandStackedFile, cancelPendingScrollAlignment,
+    isTreeMode, changedFiles, workspaceNavigationEntries, onSelectWorkspaceEntry, activeWorkspaceSelection,
+    displayFile, expandedFiles, expandStackedFile, cancelPendingScrollAlignment,
     setDisplayFile, setDisplayFileStaged, diffScrollRef, shouldPinAfterAlignRef, pendingScrollTargetRef,
     setScrollRequestNonce, scrollToFile, visible, forcedStaged, displayFileStaged,
 }: DiffViewFileSelectionOptions) {
@@ -81,6 +85,21 @@ export function useDiffViewFileSelection({
             || target.closest('[role="dialog"]')
         )) {
             return false;
+        }
+        if (workspaceNavigationEntries && onSelectWorkspaceEntry) {
+            if (workspaceNavigationEntries.length === 0) return;
+            const currentPath = activeWorkspaceSelection?.path ?? displayFile;
+            const currentStaged = activeWorkspaceSelection?.staged ?? displayFileStaged;
+            const index = currentPath
+                ? workspaceNavigationEntries.findIndex((entry) => entry.path === currentPath && entry.staged === currentStaged)
+                : -1;
+            const nextIndex = index === -1
+                ? (delta > 0 ? 0 : workspaceNavigationEntries.length - 1)
+                : index + delta;
+            const next = workspaceNavigationEntries[nextIndex];
+            if (!next) return;
+            onSelectWorkspaceEntry(next.path, next.staged);
+            return;
         }
         if (navigationFiles.length === 0) return;
         const currentPath = isTreeMode ? treeSelectedFile?.path : displayFile;

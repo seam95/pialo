@@ -58,6 +58,8 @@ interface ChangesPanelProps {
   onVisiblePathsChange?: (paths: string[]) => void;
   onRevertAll?: (paths: string[]) => Promise<void> | void;
   onRevertDirectory?: (paths: string[]) => Promise<void> | void;
+  selectedPath?: string | null;
+  selectedGroupId?: string | null;
 }
 
 const CHANGE_LIST_VIRTUALIZE_THRESHOLD = 1000;
@@ -90,6 +92,8 @@ export const ChangesPanel: React.FC<ChangesPanelProps> = ({
   onVisiblePathsChange,
   onRevertAll,
   onRevertDirectory,
+  selectedPath = null,
+  selectedGroupId = null,
 }) => {
   const { t } = useI18n();
   const { isMobile } = useDeviceInfo();
@@ -490,6 +494,11 @@ export const ChangesPanel: React.FC<ChangesPanelProps> = ({
       }
 
       const file = row.file;
+      const isSelected = Boolean(
+        selectedPath
+        && selectedPath === file.path
+        && (selectedGroupId === null || selectedGroupId === group.id)
+      );
       return (
         <ChangeRow
           file={file}
@@ -505,10 +514,11 @@ export const ChangesPanel: React.FC<ChangesPanelProps> = ({
           actionAtStart={!isTreeView}
           nameOnly={isTreeView}
           showRevert={group.showRevertActions !== false}
+          isSelected={isSelected}
         />
       );
     },
-    [diffStats, isRevertingAll, isTreeView, renderDirectory, renderHeader, requestRevertFile, revertingPaths, t, visibleGroups]
+    [diffStats, isRevertingAll, isTreeView, renderDirectory, renderHeader, requestRevertFile, revertingPaths, selectedGroupId, selectedPath, t, visibleGroups]
   );
 
   const renderIndentGuides = (row: PanelRow) => {

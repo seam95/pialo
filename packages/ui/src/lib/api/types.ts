@@ -139,7 +139,7 @@ export interface TerminalAPI {
   forceKill?(options: ForceKillOptions): Promise<void>;
 }
 
-interface GitStatusFile {
+export interface GitStatusFile {
   path: string;
   index: string;
   working_dir: string;

@@ -41,7 +41,11 @@ export function useRouter(): void {
       if (route.tab && route.tab !== 'chat') {
         const directory = useDirectoryStore.getState().currentDirectory;
         if (directory) {
-          const mode: ContextPanelMode = route.tab === 'files' ? 'file' : route.tab;
+          const mode: ContextPanelMode = route.tab === 'files'
+            ? 'file'
+            : route.tab === 'git'
+              ? 'diff'
+              : route.tab;
           useUIStore.getState().openContextSurface(directory, mode);
         }
       }

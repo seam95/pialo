@@ -3,13 +3,13 @@ import { visibleContextRailSurfaces } from './registry';
 
 describe('visible context rail surfaces', () => {
   test('keeps context surfaces grouped in the order of their first visible surface', () => {
-    const surfaces = visibleContextRailSurfaces(['git', 'editor', 'browser', 'terminal', 'context'], [], []);
-    expect(surfaces.map((surface) => surface.id)).toEqual(['git', 'diff', 'editor', 'terminal', 'context']);
+    const surfaces = visibleContextRailSurfaces(['diff', 'editor', 'browser', 'terminal', 'context'], [], []);
+    expect(surfaces.map((surface) => surface.id)).toEqual(['diff', 'editor', 'terminal', 'context']);
   });
 
   test('uses the saved order within a group and omits explicitly hidden surfaces', () => {
-    const surfaces = visibleContextRailSurfaces(['diff', 'git', 'context'], ['terminal'], []);
-    expect(surfaces.map((surface) => surface.id)).toEqual(['diff', 'git', 'context', 'editor']);
+    const surfaces = visibleContextRailSurfaces(['diff', 'context', 'editor'], ['terminal'], []);
+    expect(surfaces.map((surface) => surface.id)).toEqual(['diff', 'context', 'editor']);
   });
 
   test('a summary shell alone does not offer the subagents surface', () => {

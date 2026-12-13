@@ -31,8 +31,8 @@ export const toggleExpandedContextZone = (directory: string | null): void => {
     ? resolveZoneActiveTabId(panel.tabs, state.contextSurfaceZones, 'right', getZoneView(panel, 'right').activeTabId)
     : null;
   if (rightTabId) state.setActiveContextPanelTab(key, rightTabId);
-  else state.openContextSurface(key, 'git');
-  const zone = rightTabId ? 'right' : zoneOfMode(state.contextSurfaceZones, 'git');
+  else state.openContextSurface(key, 'diff');
+  const zone = rightTabId ? 'right' : zoneOfMode(state.contextSurfaceZones, 'diff');
   const opened = useUIStore.getState();
   const openedPanel = opened.contextPanelByDirectory[key];
   if (openedPanel && canZoneExpand(openedPanel, opened, zone) && !getZoneView(openedPanel, zone).expanded) {

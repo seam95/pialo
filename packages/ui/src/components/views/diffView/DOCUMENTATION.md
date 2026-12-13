@@ -2,16 +2,14 @@
 
 ## Ownership
 
-`DiffView.tsx` owns the retained view state and composes its hooks, content
-states, file list and toolbar actions. This folder owns the comparison,
-refresh, navigation, selection, viewport, mounting, tree sizing and find
-mechanics, the toolbar's fit and options menu, and the per-file entry. The public
-`DiffView` and `MultiFileDiffEntry` exports remain at the original import path.
-Pierre rendering, comparison transports, file-tree rows and find mechanics
-remain in their existing neighbouring modules.
+`DiffView.tsx` 承载统一的「更改」面板（原桌面端 Git 面板与更改面板已融合），负责范围切换（上一轮、工作区、分支对比、提交记录）、宽窄自适应布局以及差异条目编排。工作区 Git 操作、分支管理、同步传输与弹窗状态由 `git/useGitWorkspaceController.ts` 与 `git/GitWorkspaceDialogs.tsx` 拥有；本目录拥有对比、刷新、导航、选中、视口懒挂载、文件栏调宽、查找、顶栏自适应及单文件差异条目。对外仍保留原有的 `DiffView` 和 `MultiFileDiffEntry` 导出路径。
 
 ## Invariants
 
+- 统一更改面板无显式范围（`diffScope: null`）时默认进入工作区（`working`），并同时展示已暂存与未暂存分组；旧入口传入的 `staged` 范围归一到工作区视图并定位到目标文件的已暂存侧。
+- 容器宽度 `>= 560px`（非移动端）且用户开启文件列表（默认开启）时，工作区以左右分栏呈现：左栏为带选中态的 `ChangesPanel` 与固定底部的 `CommitSection`，右栏为选中文件的单文件 `MultiFileDiffEntry`。窄于 `560px` 或收起左栏时，工作区切换为按已暂存 / 未暂存分组的单列堆叠差异与底部可折叠 `CompactCommitBar`。
+- 单列工作区堆叠视图中，已暂存条目使用独立 `staged` 前缀 section key，避免同一文件处于部分暂存状态时在展开状态、滚动对齐和视口挂载上发生键冲突。
+- 工作区干净但仓库有效时，顶栏仍保持分支选择、同步操作与更多菜单中的仓库管理入口（历史、图谱、暂存栈、更新分支、合并 worktree 提交与作者身份）可达，不因变更文件数为 0 而隐藏。
 - Hunk mutations require live working-tree or index data. Turn snapshots and
   comparison ranges never authorize stage or discard actions.
 - A live diff's refresh revision includes changes that preserve its status row's
@@ -68,3 +66,11 @@ and made the setup hook a second copy of the component's prologue.
 State setters, store actions and the refs passed by the retained view keep their
 identities for its lifetime. The lists retain the original reactive dependencies;
 including stable inputs would suggest changes that never occur.
+
+### 为什么融合为一个面板而不是保留两个侧栏入口或双子页签
+
+独立 Git 面板与更改面板各自渲染一套文件列表与树形切换，点文件看差异会覆盖当前 Git 面板，按块暂存后又要切回提交。双子页签虽然减少了侧栏图标，但点文件与提交仍需来回切换。融合视图在宽屏用左栏列表加提交框配合右侧 diff，一次完成审查、块级与文件级暂存和提交；窄栏自动退回单列堆叠与折叠提交条，避免压榨 diff 可视高度。
+
+### 为什么无显式范围时默认进入工作区而不是分支对比
+
+合并为单一入口后，用户通过侧栏角标、顶栏分支胶囊或快捷键打开面板时，主要诉求是查看当前未提交更改并完成暂存、提交或同步。默认落到工作区与角标计数语义一致，分支对比和提交记录仍可在顶栏下拉一键切换。

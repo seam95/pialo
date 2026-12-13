@@ -23,7 +23,7 @@ beforeEach(() => {
     sidebarFoldedForExpandedZone: false,
     sidebarWidth: 280,
   });
-  store().openContextPanelTab(directory, { mode: 'git' });
+  store().openContextPanelTab(directory, { mode: 'diff' });
 });
 
 afterEach(() => {

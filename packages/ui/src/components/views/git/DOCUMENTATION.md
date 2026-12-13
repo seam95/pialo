@@ -2,12 +2,7 @@
 
 ## Ownership
 
-This module owns the local Git panel controls, branch comparison helpers,
-operation recovery presentation and history graph. The surrounding views compose
-these controls. Shared view lifecycles, repository selection and comparison
-scopes are documented in [`../DOCUMENTATION.md`](../DOCUMENTATION.md). Git
-execution and transfer contracts belong to the runtime APIs and
-`lib/gitOperationRecovery.ts`.
+本目录拥有工作区 Git 状态控制器（`useGitWorkspaceController.ts`）、共享弹窗组合（`GitWorkspaceDialogs.tsx`）、窄栏折叠提交条（`CompactCommitBar.tsx`）、本地更改列表（`ChangesPanel.tsx`）、分支对比辅助、传输恢复卡片与提交图谱。桌面端统一的「更改」面板（`DiffView.tsx`）与移动端 `MobileChangesSurface` 复用这些控件；共享视图生命周期、仓库选择和对比范围见 [`../DOCUMENTATION.md`](../DOCUMENTATION.md)。Git 执行与传输契约属于运行时 API 和 `lib/gitOperationRecovery.ts`。
 
 ## Invariants
 

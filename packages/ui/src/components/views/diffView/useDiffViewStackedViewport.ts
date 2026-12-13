@@ -24,6 +24,7 @@ interface DiffViewStackedViewportOptions {
     diffLayoutPreference: 'dynamic' | 'inline' | 'side-by-side';
     screenWidth: number;
     changedFilePathsKey: string;
+    sectionKeys?: readonly string[];
     changedFiles: FileEntry[];
     stackedDefaultCollapsedAll: boolean;
     visible: boolean;
@@ -31,15 +32,20 @@ interface DiffViewStackedViewportOptions {
 }
 
 export function useDiffViewStackedViewport({
-    changedFilePathsKey, effectiveDirectory, activeDiffScope, stackedDefaultCollapsedAll,
+    changedFilePathsKey, sectionKeys, effectiveDirectory, activeDiffScope, stackedDefaultCollapsedAll,
     setExpandedFiles, setMountedStackedFiles, visible, diffScrollRef, fileSectionRefs,
     expandedFiles, lastScrollAnchorRef, changedFiles, diffFileLayout, diffLayoutPreference, screenWidth,
     cancelPendingScrollAlignment,
 }: DiffViewStackedViewportOptions) {
     const visibleSyncFrameRef = React.useRef<number | null>(null);
     const stackedStateScopeRef = React.useRef<string | null>(null);
+    const allSectionKeys = React.useMemo(
+        () => sectionKeys ?? (changedFilePathsKey ? changedFilePathsKey.split('\0') : []),
+        [changedFilePathsKey, sectionKeys],
+    );
+    const sectionKeysSignature = React.useMemo(() => allSectionKeys.join('\u0001'), [allSectionKeys]);
     React.useEffect(() => {
-        const paths = changedFilePathsKey ? changedFilePathsKey.split('\0') : [];
+        const paths = allSectionKeys;
         const pathSet = new Set(paths);
         const scopeKey = `${effectiveDirectory ?? ''}:${activeDiffScope}:${stackedDefaultCollapsedAll ? 'collapsed' : 'default'}`;
         const shouldInitialize = stackedStateScopeRef.current !== scopeKey;
@@ -81,7 +87,7 @@ export function useDiffViewStackedViewport({
             }
             return changed ? next : previous;
         });
-    }, [activeDiffScope, changedFilePathsKey, effectiveDirectory, stackedDefaultCollapsedAll]);
+    }, [activeDiffScope, allSectionKeys, effectiveDirectory, sectionKeysSignature, stackedDefaultCollapsedAll]);
 
     const syncVisibleStackedFiles = React.useCallback(() => {
         visibleSyncFrameRef.current = null;
@@ -213,11 +219,11 @@ export function useDiffViewStackedViewport({
             if (previous.size > 0) {
                 return new Set();
             }
-            return new Set(changedFiles.map((file) => file.path));
+            return new Set(allSectionKeys);
         });
         setMountedStackedFiles(new Set());
         queueVisibleStackedFilesSync();
-    }, [cancelPendingScrollAlignment, changedFiles, queueVisibleStackedFilesSync]);
+    }, [allSectionKeys, cancelPendingScrollAlignment, queueVisibleStackedFilesSync]);
 
     return { registerSectionRef, handleStackedEntryExpandedChange, handleExpandOrCollapseAll, getLayoutForFile, currentLayoutForAllFiles };
 }

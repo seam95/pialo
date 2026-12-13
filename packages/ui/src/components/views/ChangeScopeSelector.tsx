@@ -14,7 +14,8 @@ import type { PendingDiffScope } from '@/stores/useUIStore';
 interface ChangeScopeSelectorProps {
     scope: PendingDiffScope;
     workingCount: number;
-    stagedCount: number;
+    stagedCount?: number;
+    workspaceCount?: number;
     turnCount: number | null;
     branchCount: number | null;
     commitCount: number | null;
@@ -26,7 +27,7 @@ interface ChangeScopeSelectorProps {
 export const ChangeScopeSelector = React.memo<ChangeScopeSelectorProps>(({
     scope,
     workingCount,
-    stagedCount,
+    workspaceCount,
     turnCount,
     branchCount,
     commitCount,
@@ -36,14 +37,22 @@ export const ChangeScopeSelector = React.memo<ChangeScopeSelectorProps>(({
 }) => {
     const { t } = useI18n();
     const [open, setOpen] = React.useState(false);
-    const currentCount = scope === 'staged' ? stagedCount : scope === 'turn' ? turnCount : scope === 'branch' ? branchCount : scope === 'commit' ? commitCount : workingCount;
-    const currentLabel = scope === 'staged'
-        ? t('diffView.scope.staged')
-        : scope === 'turn'
-            ? t('diffView.scope.lastTurn')
-            : scope === 'branch'
-                ? t('diffView.scope.branch')
-                : scope === 'commit' ? t('commitComparison.mode') : t('diffView.scope.changed');
+    const normalizedScope: PendingDiffScope = scope === 'staged' ? 'working' : scope;
+    const effectiveWorkspaceCount = workspaceCount ?? workingCount;
+    const currentCount = normalizedScope === 'turn'
+        ? turnCount
+        : normalizedScope === 'branch'
+            ? branchCount
+            : normalizedScope === 'commit'
+                ? commitCount
+                : effectiveWorkspaceCount;
+    const currentLabel = normalizedScope === 'turn'
+        ? t('diffView.scope.lastTurn')
+        : normalizedScope === 'branch'
+            ? t('diffView.scope.branch')
+            : normalizedScope === 'commit'
+                ? t('commitComparison.mode')
+                : t('diffView.scope.workspace');
 
     return (
         <DropdownMenu open={open} onOpenChange={setOpen}>
@@ -61,11 +70,11 @@ export const ChangeScopeSelector = React.memo<ChangeScopeSelectorProps>(({
                     </button>
                 </DropdownMenuTrigger>
             </HoverTooltip>
-            <DropdownMenuContent align="start" className="w-40">
+            <DropdownMenuContent align="start" className="w-44">
                 <DropdownMenuRadioGroup
-                    value={scope}
+                    value={normalizedScope}
                     onValueChange={(value) => {
-                        if (value === 'working' || value === 'staged' || value === 'turn' || value === 'branch' || value === 'commit') {
+                        if (value === 'working' || value === 'turn' || value === 'branch' || value === 'commit') {
                             onScopeChange?.(value);
                             setOpen(false);
                         }
@@ -79,14 +88,8 @@ export const ChangeScopeSelector = React.memo<ChangeScopeSelectorProps>(({
                     </DropdownMenuRadioItem>
                     <DropdownMenuRadioItem value="working">
                         <span className="flex min-w-0 flex-1 items-center justify-between gap-3">
-                            <span>{t('diffView.scope.changed')}</span>
-                            <span className="typography-meta text-muted-foreground">{workingCount}</span>
-                        </span>
-                    </DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="staged">
-                        <span className="flex min-w-0 flex-1 items-center justify-between gap-3">
-                            <span>{t('diffView.scope.staged')}</span>
-                            <span className="typography-meta text-muted-foreground">{stagedCount}</span>
+                            <span>{t('diffView.scope.workspace')}</span>
+                            <span className="typography-meta text-muted-foreground">{effectiveWorkspaceCount}</span>
                         </span>
                     </DropdownMenuRadioItem>
                     {showCommitOption && (
