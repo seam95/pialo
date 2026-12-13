@@ -158,6 +158,8 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   var shadowRoots = new WeakSet();
   var lastSelection = '';
   var lastHeight = 0;
+  var overflowContent = -1;
+  var overflowHeight = 0;
   var selecting = false;
   var selectionTimer = 0;
   var rebuildTimer = 0;
@@ -620,7 +622,32 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   function measure() {
     var root = doc.documentElement;
     var body = doc.body;
-    var height = Math.max(root.scrollHeight, root.getBoundingClientRect().height, body ? body.getBoundingClientRect().height : 0);
+    if (!body) return;
+    var rootHeight = root.getBoundingClientRect().height;
+    var bodyRect = body.getBoundingClientRect();
+    var contentHeight = Math.max(rootHeight, bodyRect.height);
+    var bodyOverflow = window.getComputedStyle(body).overflowY;
+    if (!/^(?:hidden|clip|scroll|auto)$/.test(bodyOverflow)) {
+      var scale = body.offsetHeight ? bodyRect.height / body.offsetHeight : 1;
+      var bodyBottom = bodyRect.top + (window.scrollY || 0) + (body.clientTop + body.scrollHeight) * scale;
+      if (bodyBottom > contentHeight) contentHeight = bodyBottom;
+    }
+    var height = contentHeight;
+    if (root.scrollHeight > root.clientHeight) {
+      if (root.scrollHeight > contentHeight) {
+        height = root.scrollHeight;
+        overflowContent = contentHeight;
+        overflowHeight = height;
+      } else {
+        overflowContent = -1;
+        overflowHeight = 0;
+      }
+    } else if (overflowContent >= 0 && Math.abs(contentHeight - overflowContent) < 1 && root.clientHeight >= overflowHeight) {
+      height = overflowHeight;
+    } else {
+      overflowContent = -1;
+      overflowHeight = 0;
+    }
     var inset = window.innerHeight - root.clientHeight;
     if (inset > 0) height += inset;
     height = Math.max(1, Math.ceil(height));

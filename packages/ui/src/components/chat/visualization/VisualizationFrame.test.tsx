@@ -94,7 +94,7 @@ const READY_RESPONSE = {
   sourcePath: '/tmp/chart.html',
   snapshotId: 'snapshot-1',
   offlineOnly: false,
-  vizAssetsVersion: '1.1.1',
+  vizAssetsVersion: '1.1.2',
 };
 
 type ResolveBody = { directory: string; entryId: string; refIndex: number; path: string };
@@ -231,6 +231,9 @@ describe('visualization frame loading', () => {
     await renderFrame();
     expect(host.textContent).toContain('This visualization is no longer available.');
     expect(host.querySelector('iframe')).toBeNull();
+    const statusCard = host.querySelector<HTMLElement>('[role="status"]');
+    expect(statusCard?.classList.contains('border')).toBe(true);
+    expect(statusCard?.classList.contains('bg-card')).toBe(true);
 
     resolvePlan = () => ({ status: 'invalid', reason: 'broken' });
     await renderFrame();
@@ -254,6 +257,38 @@ describe('visualization frame loading', () => {
     const frameWindow = await acceptReady(iframe);
     expect(frameWindow.port).not.toBeNull();
     expect(host.querySelector('[data-visualization-frame]')?.getAttribute('data-visualization-phase')).toBe('ready');
+  });
+
+  test('unmounts the failed iframe when handshake fails so the error card renders without blank space above it', async () => {
+    const originalDescriptor = Object.getOwnPropertyDescriptor(windowInstance.HTMLIFrameElement.prototype, 'contentWindow');
+    let failHello = true;
+    Object.defineProperty(windowInstance.HTMLIFrameElement.prototype, 'contentWindow', {
+      configurable: true,
+      get(this: HTMLIFrameElement): Window | null {
+        const win = originalDescriptor?.get?.call(this) as Window | null;
+        if (win && failHello) {
+          failHello = false;
+          const originalPost = win.postMessage;
+          win.postMessage = () => {
+            win.postMessage = originalPost;
+            throw new Error('handshake transport failed');
+          };
+        }
+        return win;
+      },
+    });
+    try {
+      await renderFrame();
+      expect(host.querySelector('[data-visualization-frame]')?.getAttribute('data-visualization-phase')).toBe('error');
+      expect(host.querySelector('iframe')).toBeNull();
+      const statusCard = host.querySelector<HTMLElement>('[role="status"]');
+      expect(statusCard?.textContent).toContain('The visualization did not finish loading.');
+      expect(statusCard?.classList.contains('border')).toBe(true);
+    } finally {
+      if (originalDescriptor) {
+        Object.defineProperty(windowInstance.HTMLIFrameElement.prototype, 'contentWindow', originalDescriptor);
+      }
+    }
   });
 });
 
@@ -517,8 +552,8 @@ describe('message port bridge', () => {
     });
     expect(heightOf(host)).toBe('456px');
     const viewport = host.querySelector<HTMLElement>('[data-visualization-viewport]');
-    expect(/(?:^|\s)(?:border(?:-[^\s]+)?|p[ytb]?-[^\s]+)/.test(viewport?.className ?? '')).toBe(false);
-    expect(viewport?.parentElement?.classList.contains('border')).toBe(true);
+    expect(/(?:^|\s)(?:border(?:-[^\s]+)?|p[ytb]?-[^\s]+|bg-card)/.test(viewport?.className ?? '')).toBe(false);
+    expect(viewport?.parentElement?.getAttribute('data-visualization-frame')).toBe('');
 
     await act(async () => {
       port.postMessage({ type: 'pialo:viz:open-link', url: 'javascript:alert(1)' });
@@ -738,6 +773,8 @@ describe('fullscreen, wide mode, source and export', () => {
     const dialog = document.querySelector('[data-slot="dialog-content"]');
     const mirror = dialog?.querySelector<HTMLIFrameElement>('iframe') ?? null;
     if (!mirror) throw new Error('Missing mirror iframe');
+    expect(mirror.parentElement?.classList.contains('border')).toBe(false);
+    expect(mirror.parentElement?.classList.contains('bg-card')).toBe(false);
     expect(nonceOf(mirror.getAttribute('srcdoc') ?? '')).toBe(nonceOf(inline.getAttribute('srcdoc') ?? ''));
 
     const mirrorWindow = await acceptReady(mirror);

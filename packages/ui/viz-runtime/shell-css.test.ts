@@ -40,3 +40,21 @@ test('inline scroll containers keep overscroll chaining open to the host transcr
   const inlineCss = css.replace(/html\[data-pialo-standalone\]\s*\{[^}]*\}/g, '');
   expect(inlineCss).not.toContain('overscroll-behavior');
 });
+
+test('carousel controls use neutral elevated surfaces and a custom RTL-aware select arrow', async () => {
+  const css = await read('./shell.css');
+  const step = /\.viz-carousel-step\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+  expect(step).toContain('background-color: var(--card)');
+  expect(step).not.toContain('--tr-button-bg');
+
+  const select = /\.viz-carousel-select\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+  expect(select).toContain('appearance: none');
+  expect(select).toContain('padding-inline-end');
+  expect(select).toContain('background-image:');
+
+  const selectHover = /\.viz-carousel-select:hover:not\(:focus\)\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+  expect(selectHover).not.toContain('background-image');
+
+  const selectRtl = /\.viz-carousel-select:dir\(rtl\)\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+  expect(selectRtl).toContain('background-position');
+});

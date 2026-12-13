@@ -70,7 +70,7 @@ describe("visualization constants", () => {
     expect(VISUALIZATION_FENCE_LANGUAGE).toBe("pialo-visualize");
     expect(VISUALIZATION_MAX_BYTES).toBe(1_000_000);
     expect(VISUALIZATION_MAX_TITLE_LENGTH).toBe(120);
-    expect(VIZ_ASSETS_VERSION).toBe("1.1.1");
+    expect(VIZ_ASSETS_VERSION).toBe("1.1.2");
   });
 });
 

@@ -1141,4 +1141,130 @@ describe('visualization widget state', () => {
       { type: 'pialo:viz:tweak-dispose', groupId: 'group-1' },
     ]);
   });
+
+  test('the bootstrap shrinks reported height when content gets shorter than the viewport', async () => {
+    const harness = createHarness({ trusted: true, userActivation: false });
+    const { channel, messages } = channelWithMessages();
+    let contentHeight = 520;
+    let viewportHeight = 320;
+    let clientHeight = 320;
+    const rectOf = () => ({ top: 0, left: 0, right: 600, bottom: contentHeight, width: 600, height: contentHeight });
+    Object.defineProperty(harness.win, 'innerHeight', { configurable: true, get: () => viewportHeight });
+    Object.defineProperty(harness.win.document.documentElement, 'clientHeight', { configurable: true, get: () => clientHeight });
+    Object.defineProperty(harness.win.document.documentElement, 'scrollHeight', {
+      configurable: true,
+      get: () => Math.max(clientHeight, contentHeight),
+    });
+    harness.win.document.documentElement.getBoundingClientRect = rectOf as typeof harness.win.document.documentElement.getBoundingClientRect;
+    harness.win.document.body.getBoundingClientRect = rectOf as typeof harness.win.document.body.getBoundingClientRect;
+
+    const sizes = (): number[] => messages.flatMap((message) => {
+      const parsed = z.object({ type: z.literal('pialo:viz:size'), height: z.number() }).safeParse(message);
+      return parsed.success ? [parsed.data.height] : [];
+    });
+
+    try {
+      harness.run();
+      acceptPort(harness, channel.port2);
+      await flushPorts();
+      expect(sizes()).toEqual([520]);
+
+      viewportHeight = 520;
+      clientHeight = 520;
+      contentHeight = 240;
+      harness.win.dispatchEvent(new harness.win.Event('resize'));
+      await flushPorts();
+      expect(sizes()).toEqual([520, 240]);
+
+      viewportHeight = 240;
+      clientHeight = 240;
+      contentHeight = 680;
+      harness.win.dispatchEvent(new harness.win.Event('resize'));
+      await flushPorts();
+      expect(sizes()).toEqual([520, 240, 680]);
+
+      viewportHeight = 250;
+      clientHeight = 240;
+      contentHeight = 240;
+      harness.win.dispatchEvent(new harness.win.Event('resize'));
+      await flushPorts();
+      expect(sizes()).toEqual([520, 240, 680, 250]);
+    } finally {
+      channel.port1.close();
+      channel.port2.close();
+    }
+  });
+
+  test('the bootstrap stays stable when overflow exceeds the flow box and skips measuring before body exists', async () => {
+    const harness = createHarness({ trusted: true, userActivation: false });
+    const { channel, messages } = channelWithMessages();
+    const realBody = harness.win.document.body;
+    let bodyAvailable = false;
+    let flowHeight = 200;
+    let bodyOverflowHeight = 350;
+    let rootOverflowHeight = 350;
+    let viewportHeight = 320;
+    let clientHeight = 320;
+
+    Object.defineProperty(harness.win.document, 'body', {
+      configurable: true,
+      get: () => (bodyAvailable ? realBody : null),
+    });
+    Object.defineProperty(harness.win, 'innerHeight', { configurable: true, get: () => viewportHeight });
+    Object.defineProperty(harness.win.document.documentElement, 'clientHeight', { configurable: true, get: () => clientHeight });
+    Object.defineProperty(harness.win.document.documentElement, 'scrollHeight', {
+      configurable: true,
+      get: () => Math.max(clientHeight, rootOverflowHeight),
+    });
+    Object.defineProperty(realBody, 'scrollHeight', { configurable: true, get: () => bodyOverflowHeight });
+    Object.defineProperty(realBody, 'offsetHeight', { configurable: true, get: () => flowHeight });
+    const rectOf = () => ({ top: 0, left: 0, right: 600, bottom: flowHeight, width: 600, height: flowHeight });
+    harness.win.document.documentElement.getBoundingClientRect = rectOf as typeof harness.win.document.documentElement.getBoundingClientRect;
+    realBody.getBoundingClientRect = rectOf as typeof realBody.getBoundingClientRect;
+
+    const sizes = (): number[] => messages.flatMap((message) => {
+      const parsed = z.object({ type: z.literal('pialo:viz:size'), height: z.number() }).safeParse(message);
+      return parsed.success ? [parsed.data.height] : [];
+    });
+
+    try {
+      harness.run();
+      acceptPort(harness, channel.port2);
+      await flushPorts();
+      expect(sizes()).toEqual([]);
+
+      bodyAvailable = true;
+      harness.win.document.dispatchEvent(new harness.win.Event('DOMContentLoaded'));
+      await flushPorts();
+      expect(sizes()).toEqual([350]);
+
+      viewportHeight = 350;
+      clientHeight = 350;
+      harness.win.dispatchEvent(new harness.win.Event('resize'));
+      await flushPorts();
+      expect(sizes()).toEqual([350]);
+
+      bodyOverflowHeight = 200;
+      rootOverflowHeight = 420;
+      harness.win.dispatchEvent(new harness.win.Event('resize'));
+      await flushPorts();
+      expect(sizes()).toEqual([350, 420]);
+
+      viewportHeight = 420;
+      clientHeight = 420;
+      harness.win.dispatchEvent(new harness.win.Event('resize'));
+      await flushPorts();
+      expect(sizes()).toEqual([350, 420]);
+
+      flowHeight = 180;
+      bodyOverflowHeight = 180;
+      rootOverflowHeight = 180;
+      harness.win.dispatchEvent(new harness.win.Event('resize'));
+      await flushPorts();
+      expect(sizes()).toEqual([350, 420, 180]);
+    } finally {
+      channel.port1.close();
+      channel.port2.close();
+    }
+  });
 });

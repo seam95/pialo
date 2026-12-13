@@ -103,7 +103,7 @@ describe('the visualization resolve route', () => {
 
     expect(response.status).toBe(200);
     const body = await response.json();
-    expect(body).toMatchObject({ status: 'ready', html: '<div>chart</div>', vizAssetsVersion: '1.1.1' });
+    expect(body).toMatchObject({ status: 'ready', html: '<div>chart</div>', vizAssetsVersion: '1.1.2' });
   });
 
   it('refuses a session id outside the safe alphabet', async () => {
