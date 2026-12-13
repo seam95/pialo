@@ -70,6 +70,8 @@ export function SidebarHeader(props: Props): React.ReactNode {
 
   const detailedZoneRows = useSessionDisplayStore((state) => state.detailedZoneRows);
   const setDetailedZoneRows = useSessionDisplayStore((state) => state.setDetailedZoneRows);
+  const showSessionTime = useSessionDisplayStore((state) => state.showSessionTime);
+  const setShowSessionTime = useSessionDisplayStore((state) => state.setShowSessionTime);
   const worktreeNameByBranch = useSessionDisplayStore((state) => state.worktreeNameByBranch);
   const setWorktreeNameByBranch = useSessionDisplayStore((state) => state.setWorktreeNameByBranch);
   const projectSortOrder = useSessionDisplayStore((state) => state.projectSortOrder);
@@ -154,6 +156,10 @@ export function SidebarHeader(props: Props): React.ReactNode {
       {toggleItem({ labelKey: 'sessions.sidebar.header.displayMode.detailedZoneRows', icon: 'list-check-2' }, detailedZoneRows, () => {
         setDetailedZoneRows(!detailedZoneRows);
         void updateDesktopSettings({ sidebarDetailedZoneRows: !detailedZoneRows });
+      })}
+      {toggleItem({ labelKey: 'sessions.sidebar.header.displayMode.showSessionTime', icon: 'time' }, showSessionTime, () => {
+        setShowSessionTime(!showSessionTime);
+        void updateDesktopSettings({ sidebarShowSessionTime: !showSessionTime });
       })}
       {toggleItem({ labelKey: 'sessions.sidebar.header.displayMode.worktreeNameByBranch', icon: 'git-branch' }, worktreeNameByBranch, () => {
         setWorktreeNameByBranch(!worktreeNameByBranch);

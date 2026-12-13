@@ -1,8 +1,10 @@
 import React from 'react';
 import { Icon } from '@/components/icon/Icon';
+import { SessionRelativeTime } from '@/components/session/SessionRelativeTime';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
+import { useSessionDisplayStore } from '@/stores/useSessionDisplayStore';
 import type { SessionDraft } from '@/stores/useSessionDraftsStore';
 import { useProjectsStore } from '@/stores/useProjectsStore';
 import { useGitBranchLabel } from '@/stores/useGitStore';
@@ -33,6 +35,7 @@ export function SessionDraftRow({ draft, depth, detailed: detailedRequested, mix
     [detailedRequested, mixed, draft.projectId],
   ));
   const projectNamed = useZoneProjectNames();
+  const showSessionTime = useSessionDisplayStore((state) => state.showSessionTime);
   const branch = useGitBranchLabel(detailedRequested ? draft.directory : null);
   const detailed = detailedRequested && Boolean(project || branch || (firstLine && attachmentCount > 0));
   const discard = (event: React.MouseEvent): void => {
@@ -89,6 +92,11 @@ export function SessionDraftRow({ draft, depth, detailed: detailedRequested, mix
           alwaysShowActions ? 'pe-7' : 'group-hover/draft:opacity-0 group-has-[:focus-visible]/draft:opacity-0',
         )}>
           {!detailed && firstLine && attachmentCount > 0 ? <Icon name="attachment-2" className="h-3 w-3 text-muted-foreground" /> : null}
+          {showSessionTime && draft.updatedAt > 0 ? (
+            <span className="typography-micro leading-none text-muted-foreground tabular-nums">
+              <SessionRelativeTime timestamp={draft.updatedAt} className="typography-micro" />
+            </span>
+          ) : null}
         </span>
       </div>
       </div>

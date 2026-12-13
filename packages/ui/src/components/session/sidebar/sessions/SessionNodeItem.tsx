@@ -5,11 +5,12 @@ import { openContextMenuFromKeyboard } from '@/components/ui/contextMenuKeyboard
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Icon } from '@/components/icon/Icon';
 import { SessionActivityIndicator } from '@/components/session/SessionActivityIndicator';
-import { SessionActivityDuration } from '@/components/session/SessionActivityDuration';
+import { renderSessionRowTimeSlot } from '@/components/session/sessionRowTimeSlot';
 import { useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { isActiveLeadSession } from '@/lib/sessionLead';
 import { isSessionPinned } from '@/lib/sessionPins';
+import { useSessionDisplayStore } from '@/stores/useSessionDisplayStore';
 import { getSessionActivityTime } from '@/sync/session-ordering';
 import { streamPerfCount } from '@/stores/utils/streamDebug';
 
@@ -172,7 +173,9 @@ function SessionNodeItemComponent(props: SessionNodeItemProps): React.ReactNode 
   });
   const { isRowSelected, selectionModeEnabled } = interactions;
 
-  const sessionTimestamp = getSessionActivityTime(session) || Date.now();
+  const showSessionTime = useSessionDisplayStore((state) => state.showSessionTime);
+  const sessionActivityTime = getSessionActivityTime(session);
+  const sessionTimestamp = sessionActivityTime || Date.now();
   const sessionUpdatedLabel = formatSessionDateLabel(sessionTimestamp);
   const sessionCompactUpdatedLabel = formatSessionCompactDateLabel(sessionTimestamp);
 
@@ -271,9 +274,15 @@ function SessionNodeItemComponent(props: SessionNodeItemProps): React.ReactNode 
       branchLabel={tooltipBranchLabel}
       statusDot={rowStatusMark}
       pinnedMarker={isPinnedSession && !isMovingToWorktree && !hidePinnedMarker ? <PinnedMark /> : null}
-      timeSlot={showActivityDuration && !waitingOnUser
-        ? <SessionActivityDuration sessionId={session.id} running={isStreaming} className="typography-micro" />
-        : null}
+      timeSlot={renderSessionRowTimeSlot({
+        waitingOnUser,
+        running: isStreaming,
+        durationSessionId: session.id,
+        showActivityDuration,
+        showSessionTime,
+        timestamp: sessionActivityTime,
+        className: 'typography-micro',
+      })}
       directoryIndicator={!archivedBucket && sessionDirectory && renderContext !== 'project' ? <DirectoryActionIndicator directory={sessionDirectory} /> : null}
       zombieIndicator={isTimelineRow ? streamingIndicator : null}
       metaPaddingClass={isTimelineRow && alwaysShowActions ? alwaysActionPaddingClass : undefined}

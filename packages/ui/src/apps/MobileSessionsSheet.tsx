@@ -168,6 +168,8 @@ export const MobileSessionsSheet: React.FC<MobileSessionsSheetProps> = ({ open, 
   const setKeepWorkInPlace = useSessionDisplayStore((state) => state.setKeepWorkInPlace);
   const detailedZoneRows = useSessionDisplayStore((state) => state.detailedZoneRows);
   const setDetailedZoneRows = useSessionDisplayStore((state) => state.setDetailedZoneRows);
+  const showSessionTime = useSessionDisplayStore((state) => state.showSessionTime);
+  const setShowSessionTime = useSessionDisplayStore((state) => state.setShowSessionTime);
   const worktreeNameByBranch = useSessionDisplayStore((state) => state.worktreeNameByBranch);
   const setWorktreeNameByBranch = useSessionDisplayStore((state) => state.setWorktreeNameByBranch);
   const savedSections = useSessionDisplayStore((state) => state.sections);
@@ -330,6 +332,9 @@ export const MobileSessionsSheet: React.FC<MobileSessionsSheetProps> = ({ open, 
         })) : null}
         {renderMenuChoice('detailed', 'sessions.sidebar.header.displayMode.detailedZoneRows', detailedZoneRows, toggleSetting(detailedZoneRows, setDetailedZoneRows, (next) => {
           void updateDesktopSettings({ sidebarDetailedZoneRows: next });
+        }))}
+        {renderMenuChoice('session-time', 'sessions.sidebar.header.displayMode.showSessionTime', showSessionTime, toggleSetting(showSessionTime, setShowSessionTime, (next) => {
+          void updateDesktopSettings({ sidebarShowSessionTime: next });
         }))}
         {renderMenuChoice('branch-names', 'sessions.sidebar.header.displayMode.worktreeNameByBranch', worktreeNameByBranch, toggleSetting(worktreeNameByBranch, setWorktreeNameByBranch, (next) => {
           void updateDesktopSettings({ sidebarWorktreeNameByBranch: next });

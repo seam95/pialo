@@ -38,6 +38,7 @@ type SessionDisplayStore = {
   showWorkSection: boolean;
   showPinnedSection: boolean;
   detailedZoneRows: boolean;
+  showSessionTime: boolean;
   worktreeNameByBranch: boolean;
   sections: SidebarSectionEntry[];
   pinLists: SidebarPinList[];
@@ -52,6 +53,7 @@ type SessionDisplayStore = {
   setShowWorkSection: (show: boolean) => void;
   setShowPinnedSection: (show: boolean) => void;
   setDetailedZoneRows: (detailed: boolean) => void;
+  setShowSessionTime: (show: boolean) => void;
   setWorktreeNameByBranch: (byBranch: boolean) => void;
   setShowArchivedSessions: (show: boolean) => void;
   toggleArchivedSessions: () => void;
@@ -126,6 +128,7 @@ export const useSessionDisplayStore = create<SessionDisplayStore>()(
       showWorkSection: true,
       showPinnedSection: true,
       detailedZoneRows: getSettingsSurface() === 'mobile',
+      showSessionTime: true,
       worktreeNameByBranch: false,
       sections: [...DEFAULT_SIDEBAR_SECTIONS],
       pinLists: [],
@@ -140,6 +143,7 @@ export const useSessionDisplayStore = create<SessionDisplayStore>()(
       setShowWorkSection: (show) => set({ showWorkSection: show }),
       setShowPinnedSection: (show) => set({ showPinnedSection: show }),
       setDetailedZoneRows: (detailed) => set({ detailedZoneRows: detailed }),
+      setShowSessionTime: (show) => set({ showSessionTime: show }),
       setWorktreeNameByBranch: (byBranch) => set({ worktreeNameByBranch: byBranch }),
       setShowArchivedSessions: (show) => set({ showArchivedSessions: show }),
       toggleArchivedSessions: () => set((state) => ({ showArchivedSessions: !state.showArchivedSessions })),

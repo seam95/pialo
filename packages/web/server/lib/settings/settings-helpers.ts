@@ -209,7 +209,7 @@ type BooleanSettingsKey =
   | 'desktopLanAccessEnabled' | 'desktopKeepAwakeEnabled' | 'desktopMinimizeToTrayEnabled'
   | 'desktopLinuxNativeFrame'
   | 'sidebarKeepWorkInPlace' | 'sidebarShowChatsSection' | 'sidebarShowWorkSection'
-  | 'sidebarShowPinnedSection' | 'sidebarDetailedZoneRows' | 'sidebarWorktreeNameByBranch'
+  | 'sidebarShowPinnedSection' | 'sidebarDetailedZoneRows' | 'sidebarShowSessionTime' | 'sidebarWorktreeNameByBranch'
   | 'showReasoningTraces' | 'streamingAutoFollowEnabled' | 'expandReasoningWhileStreaming'
   | 'copyMessagesAsPlainText' | 'autoSaveEnabled' | 'fileEditorWrapLines'
   | 'openLinksInBrowserPanel' | 'agentBrowserSharesLogins'
@@ -643,6 +643,9 @@ export const createSettingsHelpers = (dependencies: SettingsHelpersDependencies)
     }
     if (candidate.sidebarDetailedZoneRows === true || candidate.sidebarDetailedZoneRows === false) {
       result.sidebarDetailedZoneRows = candidate.sidebarDetailedZoneRows;
+    }
+    if (candidate.sidebarShowSessionTime === true || candidate.sidebarShowSessionTime === false) {
+      result.sidebarShowSessionTime = candidate.sidebarShowSessionTime;
     }
     if (candidate.sidebarWorktreeNameByBranch === true || candidate.sidebarWorktreeNameByBranch === false) {
       result.sidebarWorktreeNameByBranch = candidate.sidebarWorktreeNameByBranch;

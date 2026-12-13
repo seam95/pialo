@@ -33,6 +33,7 @@ const { createRoot } = await import('react-dom/client');
 const { I18nProvider } = await import('@/lib/i18n');
 const { TooltipProvider } = await import('@/components/ui/tooltip');
 const { SidebarHeader } = await import('./SidebarHeader');
+const { useSessionDisplayStore } = await import('@/stores/useSessionDisplayStore');
 const { closeSectionsManager, useSidebarSectionsUiStore } = await import('../sections/sectionActions');
 
 type HeaderProps = React.ComponentProps<typeof SidebarHeader>;
@@ -87,10 +88,30 @@ describe('SidebarHeader', () => {
     await act(async () => { trigger?.click(); });
     const items = menuItems();
     expect(items[0]).toBe('Select sessions');
+    expect(items).toContain('Show session time');
     expect(items).toContain('Collapse all');
     expect(items).toContain('Mark all as read');
     for (const page of ['Issues and PRs', 'Scheduled tasks', 'Archive', 'Stats', 'Overview']) expect(items).not.toContain(page);
     expect(items.some((item) => item?.startsWith('Customize sections'))).toBe(false);
+  });
+
+  test('Show session time toggles the sidebar display store preference', async () => {
+    const previous = useSessionDisplayStore.getState().showSessionTime;
+    useSessionDisplayStore.getState().setShowSessionTime(true);
+    try {
+      await render(<SidebarHeader {...baseProps} />);
+      const trigger = document.querySelector<HTMLButtonElement>('[aria-label="Display mode"]');
+      await act(async () => { trigger?.click(); });
+      const toggle = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+        .find((item) => item.textContent?.trim() === 'Show session time');
+      expect(toggle).toBeTruthy();
+      await act(async () => { toggle?.click(); });
+      expect(useSessionDisplayStore.getState().showSessionTime).toBe(false);
+      await act(async () => { toggle?.click(); });
+      expect(useSessionDisplayStore.getState().showSessionTime).toBe(true);
+    } finally {
+      useSessionDisplayStore.getState().setShowSessionTime(previous);
+    }
   });
 
   test('the compact header has no search field', async () => {

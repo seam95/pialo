@@ -151,16 +151,16 @@
     "subsessionNewTaskPrompt": {
       "scope": "instance"
     },
-    "subsessionWaitsEnabled": {
-      "scope": "instance"
-    },
-    "subsessionLeadEnabled": {
-      "scope": "instance"
-    },
     "agentTodosToolEnabled": {
       "scope": "instance"
     },
     "agentWorktreeToolEnabled": {
+      "scope": "instance"
+    },
+    "subsessionWaitsEnabled": {
+      "scope": "instance"
+    },
+    "subsessionLeadEnabled": {
       "scope": "instance"
     },
     "autoDeleteEnabled": {
@@ -279,6 +279,10 @@
       "perSurface": true
     },
     "sidebarDetailedZoneRows": {
+      "scope": "profile",
+      "perSurface": true
+    },
+    "sidebarShowSessionTime": {
       "scope": "profile",
       "perSurface": true
     },

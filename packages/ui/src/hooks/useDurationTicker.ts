@@ -78,6 +78,42 @@ export const useDurationTickerNow = (active: boolean): number => {
 
 const MINUTE_MS = 60_000;
 
+type MinuteSubscriber = (now: number) => void;
+
+const minuteSubscribers = new Set<MinuteSubscriber>();
+let minuteTimerId: number | null = null;
+
+const onMinuteTimer = () => {
+    minuteTimerId = null;
+    const now = Date.now();
+    minuteSubscribers.forEach((notify) => notify(now));
+    syncMinuteTimer();
+};
+
+const syncMinuteTimer = () => {
+    if (typeof window === 'undefined') return;
+    if (minuteSubscribers.size === 0) {
+        if (minuteTimerId !== null) {
+            window.clearTimeout(minuteTimerId);
+            minuteTimerId = null;
+        }
+        return;
+    }
+    if (minuteTimerId !== null) return;
+    const delay = MINUTE_MS - (Date.now() % MINUTE_MS);
+    minuteTimerId = window.setTimeout(onMinuteTimer, delay);
+};
+
+const subscribeMinute = (notify: MinuteSubscriber): (() => void) => {
+    minuteSubscribers.add(notify);
+    notify(Date.now());
+    syncMinuteTimer();
+    return () => {
+        minuteSubscribers.delete(notify);
+        syncMinuteTimer();
+    };
+};
+
 export const useMinuteTickerNow = (active: boolean): number => {
     const paused = React.useContext(ClockPausedContext);
     const running = active && !paused;
@@ -85,10 +121,9 @@ export const useMinuteTickerNow = (active: boolean): number => {
 
     React.useEffect(() => {
         if (!running) return;
-        return subscribe({
-            rate: 'second',
-            notify: (next) => setNow((current) => (Math.floor(current / MINUTE_MS) === Math.floor(next / MINUTE_MS) ? current : next)),
-        });
+        return subscribeMinute((next) => (
+            setNow((current) => (Math.floor(current / MINUTE_MS) === Math.floor(next / MINUTE_MS) ? current : next))
+        ));
     }, [running]);
 
     return now;

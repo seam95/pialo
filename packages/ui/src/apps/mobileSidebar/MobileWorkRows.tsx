@@ -11,11 +11,13 @@ import { useZoneProjectNames } from '@/components/session/sidebar/sessions/useZo
 import { isPinnedZoneRowKey, type SessionSidebarRow } from '@/components/session/sidebar/sessionSidebarRowModel';
 import { useSessionDraftRow } from '@/components/session/sidebar/works/useSessionDraftRow';
 import { useWorktreeWork } from '@/components/session/sidebar/works/useWorktreeWork';
-import { SessionActivityDuration } from '@/components/session/SessionActivityDuration';
+import { SessionRelativeTime } from '@/components/session/SessionRelativeTime';
+import { renderSessionRowTimeSlot } from '@/components/session/sessionRowTimeSlot';
 import { useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { useGitBranchLabel } from '@/stores/useGitStore';
 import { useProjectsStore } from '@/stores/useProjectsStore';
+import { useSessionDisplayStore } from '@/stores/useSessionDisplayStore';
 import { MobileProjectIcon } from '../MobileProjectIcon';
 import { MobileSessionRenameForm } from '../MobileSessionRenameForm';
 import { MobileSwipeActionsRow, ROW_ACTION_SLOT_WIDTH } from '../MobileSessionSwipe';
@@ -78,9 +80,17 @@ export const MobileWorktreeRow: React.FC<{
       aria-label={t('sessions.sidebar.work.worktreeMark')}
     />
   );
-  const duration = work.durationSessionId
-    ? <SessionActivityDuration sessionId={work.durationSessionId} running={Boolean(work.runningSessionId)} className="shrink-0 typography-micro" />
-    : null;
+  const showSessionTime = useSessionDisplayStore((state) => state.showSessionTime);
+  const timeSlot = renderSessionRowTimeSlot({
+    waitingOnUser: work.waitingOnUser,
+    running: Boolean(work.runningSessionId),
+    busy: work.activityState === 'active',
+    durationSessionId: work.durationSessionId,
+    showActivityDuration: work.showActivityDuration,
+    showSessionTime,
+    timestamp: work.lastActivityAt,
+    className: 'shrink-0 typography-micro',
+  });
   const titleText = (
     <span
       dir="auto"
@@ -129,7 +139,7 @@ export const MobileWorktreeRow: React.FC<{
         chevron={toggle ? <MobileRowChevron expanded={expanded} kind="work" label={label} onToggle={toggle} /> : null}
         firstLine={renaming
           ? renameForm(0, 'h-[1lh] pe-0 typography-ui-label [&_button]:size-6 [&_button>svg]:size-3.5')
-          : <>{titleText}{missing}{pinMark}{directoryIndicator}{stateMark}{duration}</>}
+          : <>{titleText}{missing}{pinMark}{directoryIndicator}{stateMark}{timeSlot}</>}
         secondLine={<>
           {mixedProject ? <MobileProjectIcon project={mixedProject} size="xs" /> : null}
           {mixedProject && projectNamed ? <TimelineProjectName project={mixedProject} separated={false} /> : null}
@@ -156,7 +166,7 @@ export const MobileWorktreeRow: React.FC<{
           {pinMark}
           {directoryIndicator}
           {stateMark}
-          {duration}
+          {timeSlot}
         </button>
       )}
     </>;
@@ -257,8 +267,12 @@ export const MobileDraftRow: React.FC<{
   const { revealed } = useMobileRowSwipe(row.key);
   const { isOpen, firstLine, attachmentCount, label, open, discard } = useSessionDraftRow(draft, actions.close);
   const projectNamed = useZoneProjectNames();
+  const showSessionTime = useSessionDisplayStore((state) => state.showSessionTime);
   const mixedProject = useMixedRowProject(draft.projectId ?? null, row.detailed && row.mixed);
   const branch = useGitBranchLabel(row.detailed ? draft.directory : null);
+  const timeSlot = showSessionTime && draft.updatedAt > 0
+    ? <SessionRelativeTime timestamp={draft.updatedAt} className="shrink-0 typography-micro" />
+    : null;
   const setRevealed = (next: boolean) => useMobileSidebarRowsStore.getState().setRevealed(row.key, next);
   const select = () => {
     if (revealed) {
@@ -303,7 +317,7 @@ export const MobileDraftRow: React.FC<{
           onSelect={select}
           ariaLabel={ariaLabel}
           chevron={null}
-          firstLine={titleText}
+          firstLine={<>{titleText}{timeSlot}</>}
           secondLine={<>
             {mixedProject ? <MobileProjectIcon project={mixedProject} size="xs" /> : null}
           {mixedProject && projectNamed ? <TimelineProjectName project={mixedProject} separated={false} /> : null}
@@ -323,6 +337,7 @@ export const MobileDraftRow: React.FC<{
         >
           {titleText}
           {attachment}
+          {timeSlot}
         </button>
       </>}
     </MobileSwipeActionsRow>

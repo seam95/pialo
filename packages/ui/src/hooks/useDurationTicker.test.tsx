@@ -115,13 +115,15 @@ test('waiting indicators and live counters share one 1 s timer', async () => {
   setInterval.mockRestore();
 });
 
-test('a minute clock renders again only when the minute turns', async () => {
+test('a minute clock renders again only when the minute turns and starts no 1 s interval', async () => {
+  const setInterval = spyOn(window, 'setInterval');
   let renders = 0;
   const MinuteProbe: React.FC = () => {
     renders += 1;
     return <span data-id="minute">{useMinuteTickerNow(true)}</span>;
   };
   await render(<MinuteProbe />);
+  expect(setInterval.mock.calls.length).toBe(0);
   const first = renders;
   // The fake timers move Date.now() along with them.
   const untilMinute = 60_000 - (Date.now() % 60_000);
@@ -131,4 +133,6 @@ test('a minute clock renders again only when the minute turns', async () => {
 
   await advance(3000);
   expect(renders).toBe(first + 1);
+  expect(setInterval.mock.calls.length).toBe(0);
+  setInterval.mockRestore();
 });

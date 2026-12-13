@@ -32,9 +32,10 @@ import { SessionReadShortcut } from '@/components/session/SessionReadMenuItem';
 import { sessionEvents } from '@/lib/sessionEvents';
 import { cn, formatDirectoryName } from '@/lib/utils';
 import { useSessionFoldersStore } from '@/stores/useSessionFoldersStore';
+import { useSessionDisplayStore } from '@/stores/useSessionDisplayStore';
 import { DirectoryActionIndicator } from '../sessions/DirectoryActionIndicator';
 import { CollapsedActivityIndicator } from '../sessions/collapsedActivityIndicator';
-import { SessionActivityDuration } from '@/components/session/SessionActivityDuration';
+import { renderSessionRowTimeSlot } from '@/components/session/sessionRowTimeSlot';
 import { RowMarkTooltip } from '../sessions/RowMarkTooltip';
 import { isRowBoxClick } from '../sessions/rowBoxClick';
 import { TimelineProjectIcon, TimelineProjectName } from '../sessions/SessionTimelineRowBody';
@@ -117,8 +118,19 @@ export function WorktreeWorkRow(props: Props): React.ReactNode {
   const {
     worktree, directory, openDirectory: _openDirectory, worktreeRemoving, sessions, project, projectLabel, selected,
     title, branch, label, secondName, finishing, canArchive, canRename, canNewChat, pinned, canPin, activityState,
-    runningSessionId, durationSessionId,
+    waitingOnUser, runningSessionId, durationSessionId, showActivityDuration, lastActivityAt,
   } = work;
+  const showSessionTime = useSessionDisplayStore((state) => state.showSessionTime);
+  const timeSlot = renderSessionRowTimeSlot({
+    waitingOnUser,
+    running: Boolean(runningSessionId),
+    busy: activityState === 'active',
+    durationSessionId,
+    showActivityDuration,
+    showSessionTime,
+    timestamp: lastActivityAt,
+    className: 'typography-micro',
+  });
   const projectNamed = useZoneProjectNames();
   const namesProject = mixed && projectNamed && project !== null && project !== undefined;
   const lineName = namesProject && secondName === title ? null : secondName;
@@ -439,9 +451,7 @@ export function WorktreeWorkRow(props: Props): React.ReactNode {
                 {pinnedMark}
                 {group.directory ? <DirectoryActionIndicator directory={group.directory} /> : null}
                 {stateMark ? <span className="inline-flex">{stateMark}</span> : null}
-                {durationSessionId ? (
-                  <SessionActivityDuration sessionId={durationSessionId} running={Boolean(runningSessionId)} className="typography-micro" />
-                ) : null}
+                {timeSlot ? <span className="typography-micro leading-none text-muted-foreground tabular-nums">{timeSlot}</span> : null}
               </span>
             </div>
           </TooltipTrigger>

@@ -16,6 +16,7 @@ import { useUIStore } from '@/stores/useUIStore';
 import { getDeferredSafeStorage } from '@/stores/utils/safeStorage';
 import { useGitStore, useGitAllBranches, useGitRepoStatusMap } from '@/stores/useGitStore';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { PauseClock } from '@/components/ui/pause-clock';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/icon/Icon';
 import { NewWorktreeDialog } from './NewWorktreeDialog';
@@ -606,6 +607,7 @@ const SessionSidebarComponent: React.FC<SessionSidebarProps> = ({
   }, [worktreeRefreshDependencies]);
 
   const collection = (
+    <PauseClock paused={!isVisible}>
     <SessionProjectCollection
       topology={{
         projects: sortedProjects,
@@ -655,6 +657,7 @@ const SessionSidebarComponent: React.FC<SessionSidebarProps> = ({
         projectViewActions: projectView.actions,
       }}
     />
+    </PauseClock>
   );
   if (phone) return <div className="flex min-h-0 flex-1 flex-col">{collection}</div>;
 

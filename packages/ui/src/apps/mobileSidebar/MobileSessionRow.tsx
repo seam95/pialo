@@ -1,7 +1,7 @@
 import React from 'react';
 import { Icon } from '@/components/icon/Icon';
-import { SessionActivityDuration } from '@/components/session/SessionActivityDuration';
 import { SessionActivityIndicator } from '@/components/session/SessionActivityIndicator';
+import { renderSessionRowTimeSlot } from '@/components/session/sessionRowTimeSlot';
 import { SessionReadMenuItem } from '@/components/session/SessionReadMenuItem';
 import { ContextMenuItem } from '@/components/ui/context-menu';
 import { toast } from '@/components/ui';
@@ -29,8 +29,10 @@ import { takeOverSession } from '@/sync/session-take-over';
 import { collectSessionWorkInWork } from '@/components/session/sidebar/works/sidebarWorks';
 import { cn } from '@/lib/utils';
 import { useProjectsStore } from '@/stores/useProjectsStore';
+import { useSessionDisplayStore } from '@/stores/useSessionDisplayStore';
 import { useSessionPinnedStore } from '@/stores/useSessionPinnedStore';
 import { useSessionTurnActivity } from '@/sync/global-session-status';
+import { getSessionActivityTime } from '@/sync/session-ordering';
 import { useHasSessionTurnDuration } from '@/sync/session-turn-duration';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { useSessionMarkedUnread, useSessionUnread } from '@/sync/session-unread';
@@ -140,12 +142,19 @@ export const MobileSessionRow: React.FC<{
       flow: openDeletionFlow([session.id]),
     });
   };
+  const showSessionTime = useSessionDisplayStore((state) => state.showSessionTime);
   const waitingOnUser = pendingRequests.hasPermission || pendingRequests.hasForm;
   const liveState = (isStreaming || showUnread) && !waitingOnUser ? <SessionActivityIndicator state={turnActivity ?? 'unread'} /> : null;
   const unsentInputMark = hasUnsentInput && !waitingOnUser && !liveState ? <UnsentInputMark /> : null;
-  const timeSlot = showActivityDuration && !waitingOnUser
-    ? <SessionActivityDuration sessionId={session.id} running={isStreaming} className="shrink-0 typography-micro" />
-    : null;
+  const timeSlot = renderSessionRowTimeSlot({
+    waitingOnUser,
+    running: isStreaming,
+    durationSessionId: session.id,
+    showActivityDuration,
+    showSessionTime,
+    timestamp: getSessionActivityTime(session),
+    className: 'shrink-0 typography-micro',
+  });
   const pinMarker = pinned && !inPinnedZone
     ? <Icon name="pushpin" className="size-3 shrink-0 text-muted-foreground" aria-label={t('sessions.sidebar.session.status.pinned')} />
     : null;

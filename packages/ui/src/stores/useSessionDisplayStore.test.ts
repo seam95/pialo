@@ -28,6 +28,35 @@ describe('useSessionDisplayStore detailed rows', () => {
   });
 });
 
+describe('useSessionDisplayStore session time', () => {
+  test('defaults to showing session time and preserves an explicit off choice across rehydration', async () => {
+    const initialState = useSessionDisplayStore.getState();
+    const originalStorage = useSessionDisplayStore.persist.getOptions().storage;
+    let stored = JSON.stringify({ version: 13, state: { sidebarViewMode: 'timeline' } });
+    const storage = createJSONStorage<Partial<ReturnType<typeof useSessionDisplayStore.getState>>>(() => ({
+      getItem: () => stored,
+      setItem: (_name, value) => { stored = value; },
+      removeItem: () => { stored = ''; },
+    }));
+    useSessionDisplayStore.persist.setOptions({ storage });
+    try {
+      expect(useSessionDisplayStore.getInitialState().showSessionTime).toBe(true);
+      await useSessionDisplayStore.persist.rehydrate();
+      expect(useSessionDisplayStore.getState().showSessionTime).toBe(true);
+
+      useSessionDisplayStore.getState().setShowSessionTime(false);
+      const saved = stored;
+      useSessionDisplayStore.setState({ showSessionTime: true });
+      stored = saved;
+      await useSessionDisplayStore.persist.rehydrate();
+      expect(useSessionDisplayStore.getState().showSessionTime).toBe(false);
+    } finally {
+      useSessionDisplayStore.persist.setOptions({ storage: originalStorage });
+      useSessionDisplayStore.setState(initialState);
+    }
+  });
+});
+
 describe('useSessionDisplayStore project sorting', () => {
   test('defaults to manual ordering', () => {
     expect(useSessionDisplayStore.getState().projectSortOrder).toBe('manual');

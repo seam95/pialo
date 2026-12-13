@@ -356,10 +356,10 @@ no Shift.
   one-line row, over the second line's first icon of a two-line row, in a
   thumb-sized target. The live state sits on the right before the time on
   every row, and the marks before it come in the desktop's order (the done
-  hint, the goal, the PR, the requests waiting on the user, the pin). No row
-  shows a date, as on the
-  desktop: the list is ordered by recency; a turn's duration shows while it
-  runs and until it is read.
+  hint, the goal, the PR, the requests waiting on the user, the pin). A turn's
+  duration shows while it runs and until it is read; when `showSessionTime` is
+  on, idle read sessions, worktree works and drafts show a compact relative
+  activity time (`55m`, `12h`, `5d`) in that same slot.
 - Detailed rows are on by default on the phone (store v12; a phone that was on
   the old List keeps two lines). Rows start near the edge, as the desktop's
   do: a two-line row's text 12px in, a one-line row's slot there and its text
@@ -537,8 +537,11 @@ end repeated the same colour (maintainer decision 2026-10-31). A space's mark
 takes no tint, so a space keeps the PR mark at the end. Without a PR the end
 holds the issue its sessions follow, as a mark in its state's colour without
 its number (one line has no room for it; the mark's tooltip names it and a
-click opens it). It shows no date and no session
-count, like the rows around it: the room goes to the title. Every icon before a one-line title
+click opens it). It shows no session
+count, like the rows around it, and shares the right-hand time slot with
+session and draft rows: running or unread turn duration takes priority, and an
+idle work falls back to its latest session's compact relative time when
+`showSessionTime` is on. Every icon before a one-line title
 moves the hover mask in by its width (`--tr-actions-inset`), or the title's
 tail shows through the hover actions. A click opens the latest
 session that is not a review or a fork, else the latest of any kind, else a
@@ -1293,9 +1296,13 @@ decision, 2026-11-23).
   as a chat (maintainer, 2026-10-26). The move/rename spinner stays on the
   right before the time. Session rows use the
   one-line form of `SessionTimelineRowBody`: done hint, pin, any right-side
-  status mark and, while a turn runs or until it is read, the turn's duration
-  on the right. No row shows a date:
-  every list is ordered by recency and the whole-row tooltip has the time.
+  status mark and the right-hand time slot (`renderSessionRowTimeSlot`). The
+  slot stays empty while waiting on the user, shows the running or unread turn
+  duration next, and otherwise shows a compact relative activity time when
+  `showSessionTime` (`sidebarShowSessionTime`, on by default, per-surface) is
+  enabled. Worktree work rows and draft rows render the same slot so the
+  right-hand column stays aligned across all row kinds; hover fades the slot
+  for row actions as before.
   One-line rows (sessions, worktree works, drafts) are 34px: the 20px
   line, 6px above and below, a 1px margin each side (`SESSION_ESTIMATE`). The
   one-line Chats, Pinned, In work and list-by-time rows (`'tree-chat'`,
@@ -1602,9 +1609,14 @@ and neither said what the user was working on: a worktree was a folder of
 sessions, and the reviews, forks and dispatched sessions of one task were
 separate rows. The maintainer chose one view whose row is the work (a worktree
 or a session in the project root with what grew out of it), named for its task,
-with the grouping as its only choice (2026-10). Rows are one line with no
-project icon and no date: the order already says how recent a work is, the
-tooltip names its project and time, and the room goes to the title.
+with the grouping as its only choice (2026-10). Rows default to one line with
+no project icon so the title keeps the space; the right-hand time slot carries
+running/unread duration or an optional compact relative time, while the tooltip
+names the project and full date.
+
+### 为什么侧边栏相对时间共用右侧耗时位并跨语言使用统一短单位
+
+会话行、Worktree 工作行和草稿行复用同一个右侧时间位，按「等待确认留空 → 运行中或未读耗时 → 空闲相对时间」互斥切换，不再另起一列或抬高行高。运行中代表此刻、未读绿字延续已有的回合耗时反馈，读完后自动回落为灰色相对时间，鼠标悬停时随元信息一并淡出给快捷按钮让位。相对时间跨所有语言固定输出 `55m`、`12h`、`5d` 这类 2 到 3 字符的英文短单位（带 `dir="ltr"`），避免中文等本地化单位在窄侧边栏里额外挤占标题宽度；同时把 `useMinuteTickerNow` 订阅限制在 `SessionRelativeTime` 叶子组件内，并在 `useDurationTicker.ts` 中为分钟级订阅按下一整分钟边界独立调度（不拉起 1 秒轮询），同时由 `SessionSidebar` 用 `<PauseClock paused={!isVisible}>` 在侧边栏收起或移动端抽屉关闭时暂停时钟，重新展开时立即同步当前时间。开关关闭、等待用户或展示实时耗时时不挂载该组件，保持零订阅开销。
 
 ### Why a project lists a worktree's sessions and not a worktree row
 

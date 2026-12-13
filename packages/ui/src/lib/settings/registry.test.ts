@@ -6,6 +6,7 @@ import { z } from 'zod';
 
 import { useUIStore } from '@/stores/useUIStore';
 import { useConfigStore } from '@/stores/useConfigStore';
+import { useSessionDisplayStore } from '@/stores/useSessionDisplayStore';
 import { installHookTestDom } from '@/components/session/sidebar/test-utils/testDom';
 import {
   AUTO_SAVE_KEYS,
@@ -264,6 +265,24 @@ describe('settings registry', () => {
     const legacy = { activityCollapseTiming: 'next-input', activityFoldedReplies: 'final' } as const;
     expect(parseSettingsDocument(legacy)).toEqual({});
     expect(readAutoSaveSnapshot()).not.toHaveProperty('activityCollapseTiming');
+  });
+
+  test('sidebarShowSessionTime is a per-surface profile boolean that defaults on and preserves missing snapshots', () => {
+    const original = useSessionDisplayStore.getState().showSessionTime;
+    try {
+      expect(SETTINGS_REGISTRY.sidebarShowSessionTime.scope).toBe('profile');
+      expect(SETTINGS_REGISTRY.sidebarShowSessionTime.perSurface).toBe(true);
+      expect(parseSettingsDocument({ sidebarShowSessionTime: false })).toEqual({ sidebarShowSessionTime: false });
+      expect(parseSettingsDocument({ sidebarShowSessionTime: 'false' })).toEqual({});
+      applySettingsToStores({ sidebarShowSessionTime: false });
+      expect(useSessionDisplayStore.getState().showSessionTime).toBe(false);
+      applySettingsToStores({});
+      expect(useSessionDisplayStore.getState().showSessionTime).toBe(false);
+      applySettingsToStores({ sidebarShowSessionTime: true });
+      expect(useSessionDisplayStore.getState().showSessionTime).toBe(true);
+    } finally {
+      useSessionDisplayStore.getState().setShowSessionTime(original);
+    }
   });
 
   test('the checked-in JSON snapshots match the registry (run `bun run settings-registry:generate`)', () => {

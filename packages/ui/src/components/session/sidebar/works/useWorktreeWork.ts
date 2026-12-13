@@ -10,6 +10,8 @@ import { useSessionDraftsStore } from '@/stores/useSessionDraftsStore';
 import { useSessionDisplayStore } from '@/stores/useSessionDisplayStore';
 import { useUIStore } from '@/stores/useUIStore';
 import { useFirstSessionWithOpenTurn } from '@/sync/global-session-status';
+import { getSessionActivityTime } from '@/sync/session-ordering';
+import { useHasSessionTurnDuration } from '@/sync/session-turn-duration';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { markSessionRead } from '@/sync/notification-store';
 import { canSessionBeUnread, isSessionUnread, markSessionUnread } from '@/sync/session-unread';
@@ -151,6 +153,18 @@ export function useWorktreeWork({ group, projectId, collapsed, onNavigate }: Arg
   const unreadSessionId = useGlobalSessionsStore(React.useCallback((state) => (
     sessions.find(({ id }) => isSessionUnread(state.entityById.get(id), state.entityById))?.id ?? null
   ), [sessions]));
+  const waitingOnUser = activityState === 'permission' || activityState === 'form';
+  const durationSessionId = waitingOnUser ? null : runningSessionId ?? (activityState === 'active' ? null : unreadSessionId);
+  const hasActivityDuration = useHasSessionTurnDuration(durationSessionId ?? '', Boolean(runningSessionId));
+  const lastActivityAt = useGlobalSessionsStore(React.useCallback((state) => {
+    let latest = 0;
+    for (const session of sessions) {
+      const live = state.entityById.get(session.id) ?? session;
+      const activityTime = getSessionActivityTime(live);
+      if (activityTime > latest) latest = activityTime;
+    }
+    return latest;
+  }, [sessions]));
 
   const toggleRead = (): void => {
     const records = useGlobalSessionsStore.getState().entityById;
@@ -197,8 +211,11 @@ export function useWorktreeWork({ group, projectId, collapsed, onNavigate }: Arg
     pinned,
     canPin,
     activityState,
+    waitingOnUser,
     runningSessionId,
-    durationSessionId: runningSessionId ?? (activityState === 'active' ? null : unreadSessionId),
+    durationSessionId,
+    showActivityDuration: Boolean(durationSessionId) && hasActivityDuration,
+    lastActivityAt,
     hasUnread: unreadSessionId !== null,
     canMarkUnread: unreadSessionId !== null || workRootSessionIds.length > 0,
     toggleRead,
