@@ -326,26 +326,11 @@ describe('McpSettingsPage', () => {
     return found;
   };
 
-  const openActions = async (container: ParentNode, name: string) => {
-    const trigger = container.querySelector<HTMLButtonElement>(`[aria-label="More actions for ${name}"]`);
-    if (!trigger) throw new Error(`Missing actions for ${name}`);
-    await act(async () => { trigger.click(); });
-    await settle();
-  };
-
-  const expandServer = async (container: ParentNode, name: string) => {
-    const trigger = Array.from(container.querySelectorAll<HTMLButtonElement>('button[aria-expanded]'))
-      .find((entry) => entry.textContent?.includes(name));
-    if (!trigger) throw new Error(`Missing expand control for ${name}`);
-    await act(async () => { trigger.click(); });
-    await settle();
-  };
-
-  const clickMenuItem = async (text: string) => {
-    const item = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
-      .find((entry) => entry.textContent?.trim() === text);
-    if (!item) throw new Error(`Missing menu item: ${text}`);
-    await act(async () => { item.click(); });
+  const openServer = async (container: ParentNode, name: string) => {
+    const row = Array.from(container.querySelectorAll<HTMLElement>('.tr-tile[role="button"]'))
+      .find((entry) => Array.from(entry.querySelectorAll('span')).some((span) => span.textContent?.trim() === name));
+    if (!row) throw new Error(`Missing server row: ${name}`);
+    await act(async () => { row.click(); });
     await settle();
   };
 
@@ -404,16 +389,20 @@ describe('McpSettingsPage', () => {
     expect(container.textContent).toContain('project-server');
   });
 
-  test('loads raw config when editing and sends expectedFingerprint to mcpUpdateServer', async () => {
+  test('loads raw config inside the server detail and sends expectedFingerprint to mcpUpdateServer', async () => {
     const client = await setup();
     const container = await render();
     await settle();
 
-    await openActions(container, 'user-server');
-    await clickMenuItem('Edit');
+    const row = Array.from(container.querySelectorAll<HTMLElement>('.tr-tile[role="button"]'))
+      .find((entry) => entry.textContent?.includes('user-server'));
+    expect(row?.querySelector('use[href="#tr-arrow-right-s"]')).not.toBeNull();
+
+    await openServer(container, 'user-server');
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
 
     expect(client.mcpGetConfig).toHaveBeenCalledTimes(1);
-    const url = document.querySelector<HTMLInputElement>('#mcp-url');
+    const url = container.querySelector<HTMLInputElement>('#mcp-url');
     if (!url) throw new Error('Missing URL field');
     expect(url.value).toBe('https://old.example/mcp');
 
@@ -423,7 +412,7 @@ describe('McpSettingsPage', () => {
       setValue.call(url, 'https://new.example/mcp');
       url.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    const save = button(document, 'Save');
+    const save = button(container, 'Save');
     await act(async () => { save.click(); });
     await settle();
 
@@ -436,6 +425,7 @@ describe('McpSettingsPage', () => {
       toolExposure: { mode: 'full' },
       oauth: { clientId: 'x' },
     });
+    expect(container.textContent).toContain('User servers');
   });
 
   test('edits an override-only project entry without inventing a transport', async () => {
@@ -450,13 +440,12 @@ describe('McpSettingsPage', () => {
     const container = await render({ workbench: true });
     await settle();
 
-    await openActions(container, 'project-server');
-    await clickMenuItem('Edit');
-    expect(document.body.textContent).toContain('This project entry overrides the user-level server.');
-    const command = document.querySelector<HTMLInputElement>('#mcp-command');
+    await openServer(container, 'project-server');
+    expect(container.textContent).toContain('This project entry overrides the user-level server.');
+    const command = container.querySelector<HTMLInputElement>('#mcp-command');
     if (!command) throw new Error('Missing command field');
     expect(command.value).toBe('');
-    const env = document.querySelector<HTMLTextAreaElement>('#mcp-env');
+    const env = container.querySelector<HTMLTextAreaElement>('#mcp-env');
     if (!env) throw new Error('Missing env field');
     const setValue = Object.getOwnPropertyDescriptor(dom.HTMLTextAreaElement.prototype, 'value')?.set;
     if (!setValue) throw new Error('Missing textarea value setter');
@@ -464,7 +453,7 @@ describe('McpSettingsPage', () => {
       setValue.call(env, 'TOKEN=${TOKEN}');
       env.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    const save = button(document, 'Save');
+    const save = button(container, 'Save');
     expect(save.disabled).toBe(false);
     await act(async () => { save.click(); });
     await settle();
@@ -509,21 +498,22 @@ describe('McpSettingsPage', () => {
     expect(client.mcpStatus.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 
-  test('asks for confirmation before removing a server and passes expectedFingerprint', async () => {
+  test('asks for confirmation before removing a server from its detail and passes expectedFingerprint', async () => {
     const client = await setup();
     const container = await render({ workbench: true });
     await settle();
 
-    await openActions(container, 'project-server');
-    await clickMenuItem('Delete');
+    await openServer(container, 'project-server');
+    await act(async () => { button(container, 'Delete').click(); });
+    await settle();
     const dialog = document.querySelector('[role="dialog"]');
     expect(dialog?.textContent).toContain('Delete project-server?');
     if (!dialog) throw new Error('Missing delete dialog');
     await act(async () => { button(dialog, 'Cancel').click(); });
     expect(client.mcpRemoveServer).toHaveBeenCalledTimes(0);
 
-    await openActions(container, 'project-server');
-    await clickMenuItem('Delete');
+    await act(async () => { button(container, 'Delete').click(); });
+    await settle();
     const confirmDialog = document.querySelector('[role="dialog"]');
     const confirm = confirmDialog?.querySelector<HTMLButtonElement>('[data-slot="dialog-footer"] button:last-child');
     if (!confirm) throw new Error('Missing confirm button');
@@ -537,6 +527,43 @@ describe('McpSettingsPage', () => {
       name: 'project-server',
       expectedFingerprint: 'project-fingerprint',
     });
+  });
+
+  test('loads server logs inline, guards unsaved edits on back, and exits on detail reset', async () => {
+    const client = await setup();
+    spies.push(spyOn(client.piClient, 'mcpGetServerLog').mockResolvedValue({
+      lines: ['started stdio bridge'],
+    }));
+    const { resetCapabilityDetails } = await import('@/components/sections/shared/capabilityDetailReset');
+    const container = await render();
+    await settle();
+
+    await openServer(container, 'user-server');
+    await act(async () => { button(container, 'View log').click(); });
+    await settle();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.textContent).toContain('started stdio bridge');
+
+    const url = container.querySelector<HTMLInputElement>('#mcp-url');
+    if (!url) throw new Error('Missing URL field');
+    const setValue = Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, 'value')?.set;
+    if (!setValue) throw new Error('Missing input value setter');
+    await act(async () => {
+      setValue.call(url, 'https://unsaved.example/mcp');
+      url.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { button(container, 'MCP').click(); });
+    await settle();
+    const confirmDialog = document.querySelector('[role="dialog"]');
+    expect(confirmDialog?.textContent).toContain('Discard unsaved changes?');
+    await act(async () => { button(confirmDialog as ParentNode, 'Discard').click(); });
+    await settle();
+    expect(container.textContent).toContain('User servers');
+
+    await openServer(container, 'user-server');
+    await act(async () => { resetCapabilityDetails(); });
+    await settle();
+    expect(container.textContent).toContain('User servers');
   });
 
   test('handles an mcplogin_ push independently inside the MCP page', async () => {
@@ -601,8 +628,7 @@ describe('McpSettingsPage', () => {
     const container = await render({ workbench: true });
     await settle();
 
-    await openActions(container, 'project-server');
-    await clickMenuItem('Edit');
+    await openServer(container, 'project-server');
     await openJsonMode();
 
     const textarea = document.querySelector<HTMLTextAreaElement>('#mcp-json');
@@ -703,8 +729,7 @@ describe('McpSettingsPage', () => {
     const container = await render();
     await settle();
 
-    await openActions(container, 'user-server');
-    await clickMenuItem('Edit');
+    await openServer(container, 'user-server');
     await openJsonMode();
 
     const textarea = document.querySelector<HTMLTextAreaElement>('#mcp-json');
@@ -823,8 +848,7 @@ describe('McpSettingsPage', () => {
     const container = await render();
     await settle();
 
-    await openActions(container, 'user-server');
-    await clickMenuItem('Edit');
+    await openServer(container, 'user-server');
     await openJsonMode();
 
     const textarea = document.querySelector<HTMLTextAreaElement>('#mcp-json');
@@ -925,7 +949,7 @@ describe('McpSettingsPage', () => {
     await settle();
 
     expect(Array.from(container.querySelectorAll('button')).some((entry) => entry.textContent?.trim() === 'Approve')).toBe(false);
-    await expandServer(container, 'user-server');
+    await openServer(container, 'user-server');
     await act(async () => { button(container, 'Test').click(); });
     await settle();
 
