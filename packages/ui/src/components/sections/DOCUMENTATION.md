@@ -49,14 +49,7 @@ its own directory, and reloads on reconnect. Rows group under User
 entry that still lives in the legacy `<directory>/.pi/mcp.json` shows its own
 file in the row detail, and editing it moves the entry into `.agents`.
 
-Each server is one `tr-tile` row: a transport icon in an inset square (`terminal`
-for a stdio command, `link` for an HTTP endpoint), the name, a state dot with
-its label, the reported tool count, and the command or URL on a second muted
-line. The command stays visible because it is what tells two servers apart and
-what a person checks before toggling one; transport, exposure, the config path,
-approved tool names and the test result sit under the row that its content
-expands. The group header already carries the config path, so a row does not
-repeat it.
+每个服务器是一张可点击的 `tr-tile` 卡片行：左侧传输图标（stdio 为 `terminal`，HTTP 为 `link`），中间是名称、状态圆点与状态文字、工具数以及第二行目标命令或 URL（失败时附一行脱敏报错），右侧是 `>` 箭头与主开关（全局关闭时附“全局设置”入口，需要登录时附“登录”按钮，点击这些控件不触发进详情）。点击行主体进入页内详情 `McpServerDetail.tsx`：集中展示传输方式、配置文件来源、已授权工具、内联测试与工具清单、复用 `McpServerForm.tsx` 的表单/JSON 配置编辑、内联日志查看、撤销授权/登出以及底部删除确认区。`McpServerEditorDialog.tsx` 仅用于工具栏“添加服务器”的新建弹窗（含预设与批量 JSON 导入）。详情页在配置有未保存修改时点击返回会弹出放弃确认；切换目录、运行主机或从设置搜索跳转到列表锚点时自动退回列表。
 
 The states are `connected`, `connecting`, `idle`, `needs-auth`, `disabled` and
 `failed`. An enabled server with no recorded connection or probe yet reports
@@ -140,22 +133,7 @@ the project capability tab. `SkillsWorkbench` holds the shared list, editor,
 import panel and prompt templates; the project capability tab renders it with
 the project directory and without its own tab strip.
 
-The skills tab uses `skills.listManaged` and groups entries as Built-in, User
-(`~/.pi/agent/skills`), Project (`<directory>/.pi/skills`) and Alias
-(`.claude`, `.github`, `.gemini`). Each row starts with a 32×32 source mark
-(GitHub import, built-in, package, or local file), then the name with one
-status pill, a two-line description, and a muted metadata line that carries
-the GitHub origin and the secondary chips (`manualOnly`, `readOnly`,
-`packageSource`). The file path appears in the editor dialog, and the group
-header already names the folder. A pane narrower than 24rem (the project's
-three-column settings layout) stacks the switches under the text instead of
-pushing the name out. User and built-in entries have a global switch on
-the global page only; the project capability tab gives them a project switch
-plus Inherit global. A project switch is disabled while the global id is off,
-and the row shows Disabled globally with a link to the global Skills page.
-Project and alias entries have a project switch. Package entries show their
-package source and follow the package switch, so they have no row switch.
-Read-only entries open the editor in preview mode.
+技能标签页走 `skills.listManaged`，按内置、用户（`~/.pi/agent/skills`）、项目（`<directory>/.pi/skills`）和别名（`.claude`、`.github`、`.gemini`）分组。每张技能卡是整行可点击的 `tr-tile`：左侧来源图标，中间是名称、状态 pill、更新标记、单行描述与来源芯片（不显示磁盘路径），右侧是 `>` 箭头和开关（包来源技能无行开关；点击开关不触发进详情）。点击整行进入页内详情 `SkillDetail.tsx`，在详情里显示文件路径、主开关、项目覆盖“继承”或全局关闭跳转、GitHub 源码更新操作、Markdown 正文编辑（只读项以只读模式预览）以及底部删除区；点击工具栏“新建技能”或“新建提示词”同样进入同一页内表单。提示词行点击整行进入页内详情，右侧带 `>` 箭头。存在未保存修改时点击返回弹出放弃确认；切换目录、标签页、运行主机或点击设置搜索结果时自动退回列表。`SkillImportPanel` 继续保留为弹窗向导。
 
 A row with an `origin` shows `owner/repo`, `@ref` and the 7-character commit.
 Check for updates appears only while the list holds at least one tracked skill;
@@ -209,7 +187,7 @@ The workbench does not own the trust controls.
 `plugins/PluginsPage.tsx` 导出 `PluginsWorkbench`，并在 `host` 组里渲染全局内置插件和用户插件页（`directory={null}`，`scope="user"`）。项目安装的插件和本地项目扩展在 `ProjectCapabilityTab`（`scope="project"`），与 Skills、MCP、Prompt、Roles 一致。`BuiltinPluginsSection.tsx` 和 `InstalledPluginsSection.tsx` 渲染列表行，`PluginDetail.tsx` 渲染单个插件的详情，`builtinPluginControls.tsx` 统一决定每个内置插件开关的读写目标，列表和详情读同一份状态。`builtinPlugins.ts` 和 `installedPlugins.ts` 持有插件表、搜索匹配和分组，保持不依赖组件即可测试。
 
 - `packages.list` 填充两个列表。安装、更新、移除、启用分别对应 `packages.install`、`packages.update`、`packages.remove`、`packages.setEnabled`。本地插件的开关通过 `packages.setResourceEnabled` 写入 `extension:<path>`，作用域由文件所在位置决定。
-- 列表每行只放一个开关和该插件的能力数量：内置插件显示工具数（Visualize 没有工具，不计数量也没有工具列表），安装的包和本地扩展显示工具数与命令数。其余操作在详情页。点行的其他位置进入详情，点开关只切换状态，不离开列表。
+- 列表每行只放一个开关和该插件的能力数量：内置插件显示工具数（Visualize 没有工具，不计数量也没有工具列表，但右侧仍保留 `>` 箭头标明可进详情），安装的包和本地扩展显示工具数与命令数。其余操作在详情页。点行的其他位置进入详情，点开关只切换状态，不离开列表。
 - 每个内置插件只有一个开关，路由到拥有它的存储。`builtin:subagents`、`builtin:subsessions`、`builtin:tool-search` 走 `packages.setResourceEnabled`；Code Mode 走 `usePiSettingsStore.update`，写 `~/.pi/agent/settings.json`；Pialo 工具开关写 `useUIStore` 并自动保存。目录条目缺失时，三个目录驱动的开关禁用。行内只显示非稳定状态（`saving`、`applying`、`failed`、`loading`），开/关本身交给开关。来源标签说明 Code Mode 和工具搜索来自 Pi SDK，其余七个由本宿主注册；`builtinPlugins.ts` 的静态表持有这个划分，因为线上目录不报告 `builtin:` 条目来自哪一侧。
 - Visualize 卡片代表内置 `visualize` 技能，不列工具名，因此这一行既没有工具计数也不显示工具列表。它写 `useUIStore.agentVisualizeEnabled`，服务端据此在准入时隐藏或放行 `builtin:visualize`；Skills 页不再提供同一个开关。卡片只放这一个开关，`visualizeOfflineOnly` 不在这里出现。
 - 插件自己的设置放在详情页。会话管理在详情里放 `subsessionNewTaskPrompt`，插件关闭时禁用；子智能体在详情里链接到 Roles 页；Visualize 在详情里放离线开关。Code Mode 在详情里显示 store 的错误和重试，其他插件不受影响。
@@ -219,7 +197,7 @@ The workbench does not own the trust controls.
 - 目录的 `installFailures` 和扩展加载错误出现在列表上方的 attention 区。单个插件的错误同时出现在它的详情页。
 - 子智能体与子会话使用全局插件开关。无项目时仍可查看和切换。目录分别提供已保存的目标和宿主应用状态。插件页在 `catalog.changed` 或重连后重新读取目录。重载失败时，重试会重新提交已保存的目标。
 - 页面打开时自动运行 `packages.checkUpdates`，走服务端缓存。有更新的包在行上显示“可更新”，更新按钮在详情页；更新之后强制复查一次。检查失败、传输异常或离线模式时，已安装列表上方显示一行提示，不把失败当成“全部最新”。`plugins.updates` 不再是搜索锚点。
-- 详情选择存在 `useUIStore.pluginsDetailSelection`，并带上所属 `directory`，目录一变就回到列表。`SettingsView` 的搜索点击也会清空它，因此停在某个详情页时搜索其他插件仍能回到列表看到锚点。会话管理的新任务关键词、会话等待与 Lead 统筹子开关（`subsessionWaitsEnabled` / `subsessionLeadEnabled`）和 Visualize 的离线开关都并入各自插件行的 `searchKeys`；详情页里的设置不单独索引。
+- 详情选择存在 `useUIStore.pluginsDetailSelection`，并带上所属 `directory` 与 `runtimeKey`，目录或主机一变就回到列表；同时订阅共享的 `useCapabilityDetailReset`，`SettingsView` 的搜索点击会清空所有能力页的详情态，因此停在任意详情页时搜索其他项都能回到列表看到锚点。会话管理的新任务关键词、会话等待与 Lead 统筹子开关（`subsessionWaitsEnabled` / `subsessionLeadEnabled`）和 Visualize 的离线开关都并入各自插件行的 `searchKeys`；详情页里的设置不单独索引。
 - 工具区默认只显示工具名。目录条目带 `toolDetails` 时，节标题右侧出现“显示描述”，展开后每个工具一行、描述两行截断，再点收起。内置插件里只有子智能体和会话管理带描述：其余内置插件与 Pi SDK 的单工具没有描述来源，保持 chips。
 - `setPackageEnabled` 之后会跟一次 `listPackages(directory)`。服务端自己的响应在没有当前目录的情况下解析，可能丢掉项目包和扩展，所以工作台在 `directory` 存在时用权威的目录响应替换它。
 
@@ -294,18 +272,18 @@ SSH or Pialo password is stored in settings.
 
 ## Agents
 
-`agents/AgentsPage.tsx` 是“主机”组的一页，在 Behavior 之后。它列出 `Agent` 工具可以使用的角色，按内置和用户两组显示，并打开 `AgentEditorDialog.tsx` 编辑。`AgentsWorkbench` 是页面和项目能力页共用的列表：全局页传 `directory={null}` 和 `scope="user"`，项目页传项目目录和 `scope="project"`。
+`agents/AgentsPage.tsx` 是“主机”组的一页，在 Behavior 之后。它列出 `Agent` 工具可以使用的角色，按内置和用户两组显示，点击整行或“新建”进入页内详情 `AgentDetail.tsx` 编辑。`AgentsWorkbench` 是页面和项目能力页共用的列表：全局页传 `directory={null}` 和 `scope="user"`，项目页传项目目录和 `scope="project"`。
 
 - 全局页只管用户级角色，不跟随设置目录里的项目；项目角色在项目设置的能力标签里管理，入口是 `projects.capability.agents`。两边都通过 `agents.list` 读取，区别只在传不传 directory。
-- 一张卡对应一个角色名。同名的高优先级文件覆盖内置角色时，内置卡显示覆盖文件的描述和路径，并标出“已被用户角色覆盖”或“已被项目角色覆盖”，不再单独列出被覆盖的内置行。项目页上，内置角色只在被项目文件覆盖时出现；用户角色不属于项目页，不显示。快照里的 `diagnostics` 作为“配置问题”显示在列表上方，因为一个无效文件会让同名的角色无法运行。
-- 卡的排列和技能页一致：左侧是类型图标，名称一行截断，描述最多两行，路径和工具在下面。有文件的角色在右侧显示“在文件夹中显示”图标按钮，点击走运行时的 `files.revealPath` 打开文件所在文件夹，失败时提示。内置角色没有文件，不显示这个按钮；在浏览器里访问服务时也不显示，因为打开的文件夹在运行服务的那台机器上。
-- 编辑器编辑名称、描述、模型、思考强度、工具和提示词。顶部标题行收起大段磁盘保存与覆盖说明至单个 `SettingsInfoHint`（无障碍 `DialogDescription` 以 `sr-only` 保留），覆盖内置角色时在标题旁以 `SettingsCardPill` 标出“覆盖内置”。模型与思考强度在同一个 `ModelThinkingPicker` 里：触发按钮显示 `provider/model` 和当前档位，列表首项是“继承主会话”，其余来自 `model.list`；底部滑杆第一档是“继承主会话”，继承模型或目录未命中时列出全部 7 档（运行时由宿主钳位），选择具体推理模型时按 `WireModel.thinkingLevels` 展示，非推理模型只有 `off`，主动切换模型且新模型不支持当前强度时自动回退为继承并提示；编辑已有文件时不静默清空磁盘中已有的不匹配值，触发按钮照旧显示它，提示说明当前模型不支持。工具区第一项是“继承父聊天的工具”，选中时文件里不写 `tools`；取消后勾选允许的工具，一个也不勾就写入 `tools: []`。工具项在缩进内横向排成一行，放不下时折行，不再按单列拉高弹窗。候选是 Pi 自带的 7 个工具（`roleTools.ts`），不含 `codemode`、MCP 工具和宿主自己注册的 `TodoWrite`：子智能体的会话不挂 todos 扩展，列出来勾了也调不到。只读角色由快照的 `readOnly` 字段标出，宿主按角色名决定；编辑器对它们只列出 read、grep、find、ls 和受只读命令校验限制的 bash，并在工具区下方说明原因。宿主不带这个字段时编辑器按普通角色列出全部工具。
+- 一张卡对应一个角色名。同名的高优先级文件覆盖内置角色时，内置卡显示覆盖文件的描述并标出“已被用户角色覆盖”或“已被项目角色覆盖”，不再单独列出被覆盖的内置行。项目页上，内置角色只在被项目文件覆盖时出现；用户角色不属于项目页，不显示。快照里的 `diagnostics` 作为“配置问题”显示在列表上方，因为一个无效文件会让同名的角色无法运行。
+- 列表行与插件页保持同一单行扫视节奏：左侧是图标，名称和作用域/覆盖标签在第一行，描述（无描述时回退到相对路径）单行截断在第二行，右侧是工具数（如有）与 `>` 箭头。文件路径与“在文件夹中显示”按钮放在 `AgentDetail.tsx` 页头：有文件的角色点击按钮走运行时的 `files.revealPath` 打开所在文件夹，失败时提示；内置角色和浏览器访问服务时不显示该按钮。
+- 页内详情 `AgentDetail.tsx` 编辑名称、描述、模型、思考强度、工具和提示词。页头标题旁收起磁盘保存与覆盖说明至单个 `SettingsInfoHint`，覆盖内置角色时以 `SettingsCardPill` 标出“覆盖内置”。详情页在有未保存修改时点击返回或取消会弹放弃确认；切换目录、主机或从设置搜索进入时自动退回列表。模型与思考强度在同一个 `ModelThinkingPicker` 里：触发按钮显示 `provider/model` 和当前档位，列表首项是“继承主会话”，其余来自 `model.list`；底部滑杆第一档是“继承主会话”，继承模型或目录未命中时列出全部 7 档（运行时由宿主钳位），选择具体推理模型时按 `WireModel.thinkingLevels` 展示，非推理模型只有 `off`，主动切换模型且新模型不支持当前强度时自动回退为继承并提示；编辑已有文件时不静默清空磁盘中已有的不匹配值，触发按钮照旧显示它，提示说明当前模型不支持。工具区第一项是“继承父聊天的工具”，选中时文件里不写 `tools`；取消后勾选允许的工具，一个也不勾就写入 `tools: []`。工具项在缩进内横向排成一行，放不下时折行。候选是 Pi 自带的 7 个工具（`roleTools.ts`），不含 `codemode`、MCP 工具和宿主自己注册的 `TodoWrite`：子智能体的会话不挂 todos 扩展，列出来勾了也调不到。只读角色由快照的 `readOnly` 字段标出，宿主按角色名决定；编辑器对它们只列出 read、grep、find、ls 和受只读命令校验限制的 bash，并在工具区下方说明原因。宿主不带这个字段时编辑器按普通角色列出全部工具。
 - 文件里有候选清单之外的工具名时（MCP 工具、扩展工具），编辑器保留它们并在工具区下方列出，保存时原样写回。只读角色也一样：编辑器只把清单内的工具限制在五个只读项（bash 仅限只读命令），清单外的名字不动，因为宿主对只读角色也是这样处理的：直接调用的工具钉死在这五个之内，带只读标记的 MCP 工具按文件声明放行。
-- `agents/agentSaveInput.ts` 把编辑器的草稿变成 `agents.save` 或 `agents.remove` 的请求。对话框只收集表单里的值，请求里带哪些字段由这个纯函数决定。
-- 有文件的角色可以在编辑器里删除，删除前弹确认框。文件覆盖了内置角色时，按钮改为“还原”：同样是删掉文件，但文案说明内置角色会重新生效。内置角色本身没有文件，第一次编辑时只有“保存”。删除走 `agents.remove`，带上读取时的版本；宿主发现文件已被外部修改时返回 `SESSION_CONFLICT`，编辑器保持打开并显示原因。
+- `agents/agentSaveInput.ts` 把编辑器的草稿变成 `agents.save` 或 `agents.remove` 的请求。表单只收集用户输入，请求里带哪些字段由这个纯函数决定。
+- 有文件的角色在详情页底部危险区删除，删除前弹确认框。文件覆盖了内置角色时，按钮改为“还原”：同样是删掉文件，但文案说明内置角色会重新生效。内置角色本身没有文件，第一次编辑时只有“保存”。删除走 `agents.remove`，带上读取时的版本；宿主发现文件已被外部修改时返回 `SESSION_CONFLICT`，详情页保持打开并显示原因。
 - `agents.save` 和 `agents.remove` 之后，页面用宿主返回的快照替换列表。其余时候，列表只在手动刷新、重连和 `catalog.changed` 推送之后重新读取。
 - 角色页不读取子智能体与子会话插件的开关。插件关闭时角色照常保存，重新开启后在聊天的下一回合使用。
-- 手机端的全局角色页和项目设置页都在白名单里，两个入口都能到达；编辑弹窗在手机上是对话框而不是底部弹层，和现有的技能编辑器一致。
+- 手机端的全局角色页和项目设置页都在白名单里，两个入口都能到达，列表与页内详情自然随页面切换，不再叠加二层对话框。
 
 定时任务编辑器也用 `ModelThinkingPicker` 选模型和思考级别；`provider/model` 不再是手输文本。
 
@@ -373,6 +351,7 @@ that page.
 - `SettingsColorField`, `SettingsInfoHint`, `SettingsInlineLink`,
   `SettingsNewBadge` and `SettingsSidebarItem`.
 - `SettingsFieldRow`、`SettingsStackedField`、`SettingsCheckboxRow`、`SettingsRadioGroup` 和 `SettingsChipGroup` 是每个设置界面共用的行与选择控件，对话框也用它们。选项不是一个受控值时，用 `SettingsChipTrack` 和 `SettingsChip` 自己组合，它们是 `SettingsChipGroup` 的轨道和按钮。
+- `CapabilityDetail.tsx` 与 `capabilityDetailReset.ts` 为插件、智能体、技能与提示词、MCP 四个能力页提供统一的返回按钮、详情页头、未保存离开确认（`useCapabilityDetailLeave`）以及设置搜索复位通道（`resetCapabilityDetails` / `useCapabilityDetailReset`）。
 - `EnvironmentVariablesEditor`, shared by host, project and desktop
   environment sections.
 - `settingsScrollbarClearance.ts` for the content inset under the scrollbar.
@@ -522,6 +501,10 @@ Shell 退出关闭标签页和项目操作打开终端按用户要求保留。
 ### 为什么 Visualize 的离线开关在详情页而不是列表行
 
 离线开关曾内嵌在 Visualize 行里，理由是少一次点击。但列表里其余内置插件的设置都收在详情页，唯独这一行多出一个嵌套控件，把行高撑得和其他行不齐，且详情页里还会再渲染一次同一个开关。现在列表每行只留一个主开关，Visualize 的设置统一放在详情页。
+
+### 为什么四个能力设置页统一用页内详情而不是二层弹窗
+
+设置本身已经运行在浮层窗口里。过去插件页点行进页内详情，MCP 点行原地展开而编辑另开弹窗，技能与智能体则要点行尾按钮在设置窗口上再叠一层长正文编辑弹窗，四个共用同一卡片样式的能力页表现各不相同。统一后，四个页面的列表行都保持单行可扫视，点击整行并凭右侧 `>` 箭头进入页内详情，承接长正文、测试、日志与完整配置；只有轻量向导（安装插件、导入技能、添加 MCP 预设与批量 JSON、登录、删除与放弃确认）留在弹窗里。编辑型详情页保留显式保存按钮，并在未保存离开时弹确认，避免把未写完的配置自动落盘。
 
 ### Why the catalog-driven built-in switches are disabled while the entry is missing
 
