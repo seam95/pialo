@@ -62,12 +62,12 @@ export const BuiltinPluginsSection: React.FC<BuiltinPluginsSectionProps> = ({
                 </div>
                 <p className="mt-0.5 typography-micro truncate text-muted-foreground">{text.description}</p>
               </div>
-              {plugin.tools.length > 0 ? (
-                <span className="flex shrink-0 items-center gap-0.5 typography-micro tabular-nums text-muted-foreground group-hover:text-foreground">
-                  {t('settings.plugins.workbench.extensionTools', { count: plugin.tools.length })}
-                  <Icon name="arrow-right-s" className="size-3.5" />
-                </span>
-              ) : null}
+              <span className="flex shrink-0 items-center gap-0.5 typography-micro tabular-nums text-muted-foreground group-hover:text-foreground">
+                {plugin.tools.length > 0
+                  ? t('settings.plugins.workbench.extensionTools', { count: plugin.tools.length })
+                  : null}
+                <Icon name="arrow-right-s" className="size-3.5" />
+              </span>
               <div
                 className="shrink-0"
                 onClick={(event) => event.stopPropagation()}

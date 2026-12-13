@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useConfirmDialog } from '@/components/ui/confirm-dialog';
+import { useCapabilityDetailReset } from '@/components/sections/shared/capabilityDetailReset';
 import {
   CapabilityEmptyState,
   CapabilityRefreshButton,
@@ -172,6 +173,7 @@ export const PluginsWorkbench: React.FC<PluginsWorkbenchProps> = ({ directory, s
     : null;
 
   const backToList = (): void => { setDetailSelection(null); };
+  useCapabilityDetailReset(backToList);
 
   if (selectedBuiltin !== null) {
     return (

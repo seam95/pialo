@@ -4,10 +4,13 @@ import type { PackageUpdateEntry, WireToolDetail } from '@pialo/contracts';
 import { Icon } from '@/components/icon/Icon';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
+import {
+  CapabilityDetailBackButton,
+  CapabilityDetailHeader,
+} from '@/components/sections/shared/CapabilityDetail';
 import { SettingsCardChip, SettingsCardPill } from '@/components/sections/shared/SettingsCards';
 import {
   SETTINGS_HELPER_CLASS,
-  SETTINGS_SECTION_TITLE_CLASS,
   SettingsChipGroup,
   SettingsFieldRow,
   SettingsSection,
@@ -25,13 +28,6 @@ import {
   type InstalledItem,
   type InstalledScope,
 } from './installedPlugins';
-
-const PluginBackButton: React.FC<{ label: string; onBack: () => void }> = ({ label, onBack }) => (
-  <Button variant="ghost" size="sm" className="-ms-2 mb-4" onClick={onBack}>
-    <Icon name="arrow-left-s" className="size-4" />
-    {label}
-  </Button>
-);
 
 interface PluginHeadProps {
   icon: IconName;
@@ -58,31 +54,29 @@ const PluginHead: React.FC<PluginHeadProps> = ({
   disabled,
   onToggle,
 }) => (
-  <div className="flex items-start gap-3">
-    <span className="tr-tile-inset mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg">
-      <Icon name={icon} className="size-4 text-muted-foreground" />
-    </span>
-    <div className="min-w-0 flex-1">
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-        <h2 className={SETTINGS_SECTION_TITLE_CLASS}>{title}</h2>
+  <CapabilityDetailHeader
+    icon={icon}
+    title={title}
+    badges={(
+      <>
         {chips}
         {pill}
-      </div>
-      {description != null ? (
-        <div className="mt-1 typography-meta break-words text-muted-foreground">{description}</div>
-      ) : null}
-    </div>
-    <div className="flex shrink-0 items-center gap-1.5">
-      {control}
-      <Switch
-        size="sm"
-        checked={checked}
-        disabled={disabled}
-        aria-label={enableAria}
-        onCheckedChange={onToggle}
-      />
-    </div>
-  </div>
+      </>
+    )}
+    description={description}
+    actions={(
+      <>
+        {control}
+        <Switch
+          size="sm"
+          checked={checked}
+          disabled={disabled}
+          aria-label={enableAria}
+          onCheckedChange={onToggle}
+        />
+      </>
+    )}
+  />
 );
 
 const CapabilityChips: React.FC<{ values: readonly string[] }> = ({ values }) => (
@@ -198,7 +192,7 @@ export const BuiltinPluginDetail: React.FC<BuiltinPluginDetailProps> = ({
 
   return (
     <div>
-      <PluginBackButton label={t('settings.page.plugins.title')} onBack={onBack} />
+      <CapabilityDetailBackButton label={t('settings.page.plugins.title')} onBack={onBack} />
       <PluginHead
         icon={plugin.icon}
         title={text.title}
@@ -339,7 +333,7 @@ export const InstalledPluginDetail: React.FC<InstalledPluginDetailProps> = ({
 
   return (
     <div>
-      <PluginBackButton label={t('settings.page.plugins.title')} onBack={onBack} />
+      <CapabilityDetailBackButton label={t('settings.page.plugins.title')} onBack={onBack} />
       <PluginHead
         icon={isPackage ? 'box-3' : 'file-code'}
         title={title}

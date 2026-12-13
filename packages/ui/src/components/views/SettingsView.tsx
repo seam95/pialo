@@ -45,7 +45,16 @@ import { buildSettingsSearchResults, type SettingsSearchResult } from '@/lib/set
 import { acknowledgeNewSettingAnchors, acknowledgeNewSettingPage, getNewSettingPages } from '@/lib/settings/newSettings';
 import { isTabbedSettingsPage, settingsTabAnchors, type SettingsTabId } from '@/lib/settings/pageTabs';
 import { useSettingsTabsStore } from '@/stores/settingsTabsStore';
+import { resetCapabilityDetails } from '@/components/sections/shared/capabilityDetailReset';
 import { MOBILE_HEADER_BUTTON_CLASS, MOBILE_HEADER_CLASS, MOBILE_HEADER_TITLE_CLASS } from '@/components/ui/mobileHeader';
+
+const CAPABILITY_DETAIL_PAGES = new Set<SettingsPageSlug>([
+  'plugins',
+  'agents',
+  'skills.installed',
+  'mcp',
+  'projects',
+]);
 
 const SETTINGS_SPLIT_SIDEBAR_WIDTH = 280;
 const SETTINGS_CLOSE_BUTTON_CLEARANCE = 32;
@@ -284,6 +293,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
   const prepareSettingsSearchTarget = React.useCallback((result: SettingsSearchResult): string => {
     if (result.id === 'providers.connect') {
       useUIStore.getState().setSettingsProvidersConnectRequested(true);
+    }
+    if (CAPABILITY_DETAIL_PAGES.has(result.page)) {
+      resetCapabilityDetails();
     }
     if (result.page === 'plugins') {
       useUIStore.getState().setPluginsDetailSelection(null);

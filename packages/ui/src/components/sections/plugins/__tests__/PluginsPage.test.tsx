@@ -398,6 +398,7 @@ describe('PluginsPage', () => {
     const card = container.querySelector('[data-settings-item="plugins.visualize"]');
     expect(card?.textContent).toContain('Visualize');
     expect(card?.textContent).not.toContain('tools');
+    expect(card?.querySelector('use[href="#tr-arrow-right-s"]')).not.toBeNull();
     expect(card?.querySelector('[data-settings-item="plugins.visualize.offlineOnly"]')).toBeNull();
     expect(container.querySelector('[aria-label="Load only local assets in visualizations"]')).toBeNull();
   });
@@ -996,14 +997,14 @@ describe('PluginsPage', () => {
 
   test('leaves the plugin detail when a search result targets the list', async () => {
     await setup({ directory: null, catalog: builtinCatalog() });
-    const { useUIStore } = await import('@/stores/useUIStore');
+    const { resetCapabilityDetails } = await import('@/components/sections/shared/capabilityDetailReset');
     const container = await render();
     await settle();
 
     await openRow(container, 'Session management');
     expect(container.textContent).toContain('Ask me');
 
-    await act(async () => { useUIStore.getState().setPluginsDetailSelection(null); });
+    await act(async () => { resetCapabilityDetails(); });
     await settle();
     expect(container.textContent).toContain('Built-in plugins');
     expect(container.querySelector('[data-settings-item="plugins.codemode"]')).not.toBeNull();
