@@ -19,7 +19,7 @@ import { startSessionLoadPerformanceEvent } from "./session-load-performance"
 import { dropSessionCaches } from "./session-cache"
 import { SessionCacheRetention } from "./session-cache-retention"
 import { SESSION_CACHE_LIMIT } from "./types"
-import { withoutEchoedOptimisticRecords, withoutHistoryOutsideWindow } from "./session-message-window"
+import { extendInitialMessageWindow, needsInitialWindowExtension, withoutEchoedOptimisticRecords, withoutHistoryOutsideWindow } from "./session-message-window"
 
 const INITIAL_MESSAGE_PAGE_SIZE = 100
 const CONSTRAINED_INITIAL_MESSAGE_PAGE_SIZE = 50
@@ -581,7 +581,7 @@ export class SessionMessageLoader {
       let replacesCache = false
       if (previousCoverage) {
         const joinsCache = (window: FetchedPage) => window.session.some((message) => joinIDs.has(message.id))
-        const window = await this.extendWindow(normalized, page, {
+        const window = await this.extendWindowFor(normalized, page, {
           isSatisfied: (candidate) => joinsCache(candidate) || hasInitialTurns(candidate.session),
           targetTurns: INITIAL_USER_TURNS,
         }, isCurrent, performance)
@@ -838,61 +838,61 @@ export class SessionMessageLoader {
     const firstLimit = Math.max(entry.snapshot.limit, storeMessageCount, getInitialPageSize())
     const firstPage = await this.fetchPage(target, firstLimit, undefined, "initial-page", performance)
     if (!isCurrent()) return
-    const acceptedPage = await this.extendWindow(target, firstPage, coldNavigation
-      ? { isSatisfied: (window) => hasInitialTurns(window.session), targetTurns: INITIAL_USER_TURNS }
-      : { isSatisfied: (window) => hasUserMessage(window.session), targetTurns: 1 }, isCurrent, performance)
+    const goal = coldNavigation
+      ? { isSatisfied: (window: FetchedPage) => hasInitialTurns(window.session), targetTurns: INITIAL_USER_TURNS }
+      : { isSatisfied: (window: FetchedPage) => hasUserMessage(window.session), targetTurns: 1 }
+    const needsExtension = needsInitialWindowExtension(firstPage, goal, countUserMessages, getInitialWindowMaxRecords())
+    const publish = (page: FetchedPage, limit: number, status: "loading" | "ready") => {
+      entry.evicted = false
+      entry.verifiedEpoch = Math.max(entry.verifiedEpoch, epoch)
+      this.patchEntry(entry, {
+        status,
+        loadingKind: status === "loading" ? entry.snapshot.loadingKind : null,
+        error: null,
+        resolved: true,
+        limit,
+        cursor: page.cursor,
+        complete: page.complete,
+        updatedAt: Date.now(),
+      })
+      this.persistCoverage(target, entry.snapshot)
+    }
+    const provisional = seedInbox && needsExtension && firstPage.session.length > 0
+      ? this.commitPage(target, entry, store, firstPage, "merge", isCurrent)
+      : null
+    if (seedInbox && needsExtension && firstPage.session.length > 0 && (!provisional || !isCurrent())) return
+    if (provisional) publish(firstPage, provisional.messages.length, "loading")
+    let acceptedPage: FetchedPage | null = firstPage
+    if (needsExtension) {
+      try { acceptedPage = await this.extendWindowFor(target, firstPage, goal, isCurrent, performance) }
+      catch (error) {
+        if (!provisional || !isCurrent()) throw error
+        publish(firstPage, provisional.messages.length, "ready")
+        if (seedInbox) await this.seedPendingInbox(target, entry, store, isCurrent)
+        return
+      }
+    }
     if (!acceptedPage) return
-
-    const committed = this.commitPage(target, entry, store, acceptedPage, "merge", isCurrent)
+    const committed = acceptedPage === firstPage && provisional !== null
+      ? provisional
+      : this.commitPage(target, entry, store, acceptedPage, "merge", isCurrent)
     if (!committed || !isCurrent()) return
-    entry.evicted = false
-    entry.verifiedEpoch = Math.max(entry.verifiedEpoch, epoch)
-    this.patchEntry(entry, {
-      status: "ready",
-      loadingKind: null,
-      error: null,
-      resolved: true,
-      limit: committed.messages.length,
-      cursor: acceptedPage.cursor,
-      complete: acceptedPage.complete,
-      updatedAt: Date.now(),
-    })
-    this.persistCoverage(target, entry.snapshot)
+    publish(acceptedPage, committed.messages.length, "ready")
     if (seedInbox) await this.seedPendingInbox(target, entry, store, isCurrent)
   }
 
-  private async extendWindow(
+  private extendWindowFor(
     target: SessionMessageTarget,
     firstPage: FetchedPage,
     goal: { isSatisfied: (window: FetchedPage) => boolean; targetTurns: number },
     isCurrent: () => boolean,
     performance?: LoadPerformanceDetails,
   ): Promise<FetchedPage | null> {
-    let window = firstPage
-    const visited = new Set<string>()
-    while (!window.complete && !goal.isSatisfied(window)) {
-      const held = window.session.length
-      const turns = countUserMessages(window.session)
-      const remaining = getInitialWindowMaxRecords() - held
-      if (turns > 0 && remaining <= 0) break
-      const cursor = window.cursor
-      if (!cursor || visited.has(cursor)) break
-      visited.add(cursor)
-      const estimate = turns > 0
-        ? Math.ceil((held * goal.targetTurns * EXTENSION_ESTIMATE_HEADROOM) / turns) - held
-        : MAX_MESSAGE_PAGE_SIZE
-      const limit = turns > 0 ? Math.max(1, Math.min(estimate, remaining)) : estimate
-      const older = await this.fetchPage(target, limit, cursor, "initial-page", performance)
-      if (!isCurrent()) return null
-      if (older.session.length === 0 && !older.complete) break
-      window = {
-        session: [...older.session, ...window.session],
-        partsByMessageID: new Map([...window.partsByMessageID, ...older.partsByMessageID]),
-        cursor: older.cursor,
-        complete: older.complete,
-      }
-    }
-    return window
+    return extendInitialMessageWindow({
+      firstPage, goal, countTurns: countUserMessages, maxRecords: getInitialWindowMaxRecords(),
+      maxPageSize: MAX_MESSAGE_PAGE_SIZE, headroom: EXTENSION_ESTIMATE_HEADROOM, isCurrent,
+      fetchOlder: (limit, cursor) => this.fetchPage(target, limit, cursor, "initial-page", performance),
+    })
   }
 
   private async seedPendingInbox(

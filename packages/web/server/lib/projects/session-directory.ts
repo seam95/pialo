@@ -49,7 +49,7 @@ export const registerSessionProjectRoutes = (app: Application, {
       const validated = await validateDirectoryPath(parsed.data.directory);
       if (!validated.ok) return res.status(400).json({ error: validated.error });
       const directory = validated.directory;
-      const recorded = await resolveSessionDirectory(parsed.data.sessionId);
+      const recorded = await resolveSessionDirectory(parsed.data.sessionId, directory);
       if (!recorded) {
         return res.status(404).json({ error: 'Session not found' });
       }

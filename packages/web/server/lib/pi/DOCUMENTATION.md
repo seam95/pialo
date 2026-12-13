@@ -47,12 +47,12 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 | `tool-responses.ts` | Five-phase interactive tool mailbox: expected, waiting, accepted-uncommitted, superseded and stopped, with `turn_end` persistence confirmation and abort grace. |
 | `ask-user-question.ts` | Built-in `ask_user_question` inline extension; isolates parallel calls in one assistant message and pre-registers the first interactive call. |
 | `extensions/` | 内联 Pi 扩展：`pialo_schedule`、隐藏子智能体的 `subagents.ts`、可见子会话的 `subsessions.ts`，以及按设置开关撤下与恢复工具的 `tool-setting-gate.ts`。契约与不变式见 `extensions/DOCUMENTATION.md`。 |
-| `extensions-host.ts` | Builds each session's `DefaultResourceLoader`: inline ask-user-question, MCP, tool search, skill catalog/carryover, subagents, subsessions and background commands; records loaded extensions. |
+| `extensions-host.ts` | Builds each session's `DefaultResourceLoader`: inline ask-user-question, MCP, tool search, skill catalog/carryover, subagents, subsessions and background commands; records loaded extensions. Also provides `buildStaticResourceLoader` (`noExtensions`, `noPromptTemplates`, `noThemes`) so cold `session.contextBreakdown` reads `AGENTS.md` and admitted skills without launching extensions or MCP servers. |
 | `mcp-config.ts` | `mcp-grants.json` (`0600`, symlink-refusing), canonical entry fingerprints, target fingerprints, global/project switches and tool grants keyed by primary worktree storage directory. |
 | `mcp-host.ts` | Built-in MCP and tool-search factories, write-tool four-state approval, read-only passthrough, 64 KiB result trimming, OAuth lock and redacted log tail. `mcp` is always registered as a replaceable builtin; only `tool-search` follows its resource switch. stdio 服务经 `LazyStdioTransport` 按需启动，HTTP 服务走 `StreamableHttpTransport`；`testServer` 探测成功后预热目录缓存，`/mcp reconnect` 与配置变更让缓存失效。 |
 | `codemode-extension.ts` | Pi 的 codemode 扩展作为可替换内建插件，单独成模块以便由 `server-wiring.ts` 排到所有会改工具集的扩展之后。 |
 | `mcp-routes.ts` | MCP status/config CRUD/revoke/reload/sign-in/sign-out/log RPCs and worktree-aware status fan-out. 更新或删除服务后失效该服务的目录缓存，重载先失效目录缓存再重载会话。 |
-| `mcp-launch-config.ts` | stdio 服务的启动展开：`!command`、`${VAR}`、`$VAR`、`$$`、`$!` 与 `~` 的解析规则和上游一致；`resolveStdioStaticPlan` 只解析静态部分并算出配置指纹与缓存键，动态命令推迟到真正启动时才执行。 |
+| `mcp-launch-config.ts` | stdio 服务的启动展开：`!command`、`${VAR}`、`$VAR`、`$$`、`$!` 与 `~` 的解析规则和上游一致；`resolveStdioStaticPlan` 只解析静态部分并算出配置指纹与缓存键，动态命令推迟到真正启动时才执行；`isLocalScriptMcpCommand` 将包运行器以及指向 `node_modules`/包安装目录的解释器调用识别为包命令（7 天 TTL），`isCwdDependentMcpConfig` 识别显式相对 `cwd` 或相对路径参数。 |
 | `mcp-catalog-cache.ts` | 持久化的 MCP 工具目录缓存 `mcp-catalog-cache.json`（`0600`，拒符号链接）：本地命令 1 小时、包命令 7 天两层 TTL，256 条 LRU，按服务名或目录失效；文件里只有协议信息与工具定义，不写环境变量与命令输出。 |
 | `mcp-lazy-stdio-transport.ts` | 继承 `StdioTransport` 的懒传输：缓存命中时用缓存的握手与工具列表应答上层而不起进程，第一次工具调用才唤醒真实子进程（single-flight），空闲 5 分钟后关闭子进程并回到休眠，上层客户端保持已连接。排队中被取消的请求不会再发给服务；唤醒握手被拒或超时会删掉缓存条目，下次走冷启动。 |
 | `mcp-instance-registry.ts` | 按目录和服务名收集懒传输实例，派生服务状态：有实例已唤醒是 `connected`，有实例在唤醒是 `connecting`，有休眠实例是 `idle` 并保留工具列表，没有实例且最近一次启动失败是 `failed`。配置变更时代次加一，旧代次实例的回调一律忽略。 |
@@ -118,9 +118,9 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 | `context-breakdown.ts` | 从在线或重附着的 `AgentSession` 计算上下文窗口各分类（系统提示词、指令文件、技能索引、活跃与延迟系统工具、活跃与延迟 MCP 工具、取自 `mcp_servers` 与 `codemode` 两段的 MCP 服务说明、对话消息及剩余空间）的 token 用量与下钻明细，支撑 `session.contextBreakdown`。对话分类另按内容估算四类权重并用同一配平函数对齐权威 `messages` 总量，输出前 5 大工具；分支扫描产出压缩、分支总结、模型切换与缓存失效事件，以及供概览使用的轻量分步趋势 `trendSteps`。 |
 | `context-cache-stats.ts` | 只读公开 `SessionEntry` 的分支扫描器：按上一步请求总量与 `cacheRead` 的差值识别缓存失效，记录缺失 Token、按模型缓存读取单价折算的成本、空闲时长与是否切模型。压缩、分支总结与 fork 边界只重置比较基线，保留“该供应商报过缓存”的锁存；fork 之后的统计丢弃父会话账单。 |
 | `context-request.ts` | `session.contextRequest` 的投影器：按口径 A 选择目标叶节点与对比基线，用公开 `buildSessionProjection` 构建实际请求，把图片转成引用、剥离非模型字段、单字段限 64 KiB，并在超帧预算时依次清 `raw`、截留尾部条目。 |
-| `session-context.ts` | 把上下文只读查询（`session.contextBreakdown` 与 `session.contextRequest`）从 `session-manager.ts` 收拢出来的读取器；负责目录规范化、历史会话附着与把 `AgentSession` 适配成两个构建器的输入。 |
-| `session-usage.ts` | 按 `getSessionStats()` 相同的条目范围累加已上报的 `usage.reasoning`，供 `session.getStats` 补齐可选推理总量；没有任何上报时返回 `undefined`。`computeSessionStatsOfManager` 对没有附着的会话只用 `SessionManager` 算出同一份统计。 |
-| `session-reader.ts` | 会话读取门面：`session.getMessages` 与 `session.getStats` 对在线会话走内存，对其余会话直接读磁盘 JSONL；拆除进行中返回 `SESSION_BUSY`，并等待进行中的附着。 |
+| `session-context.ts` | 把上下文只读查询（`session.contextBreakdown` 与 `session.contextRequest`）从 `session-manager.ts` 收拢出来的读取器；`session.contextBreakdown` 对在线会话走内存，对冷会话直接只读磁盘分支与静态资源加载器（不触发附着），`session.contextRequest` 继续按需附着以获取完整原始请求快照。 |
+| `session-usage.ts` | 按 `getSessionStats()` 相同的条目范围累加已上报的 `usage.reasoning`，供 `session.getStats` 补齐可选推理总量；没有任何上报时返回 `undefined`。`computeSessionStatsOfManager` 与 `computeContextUsageOfManager` 对没有附着的会话只用 `SessionManager` 算出同一份统计与上下文占用。 |
+| `session-reader.ts` | 会话读取门面：`session.getMessages` 与 `session.getStats` 对在线会话走内存，对其余会话直接读磁盘 JSONL（不等待进行中的后台附着，仅在冷读缺失时兜底等待，且 `getMessages` 只对当前分页选中的消息执行图片投影、`getStats` 单次打开）；拆除进行中返回 `SESSION_BUSY`。 |
 | `session-attacher.ts` | 按需附着：把写入与运行入口对冷会话的附着串行化，等待同一会话进行中的拆除，复用进行中的附着，目录缓存过期时回退磁盘发现。 |
 | `session-directory-index.ts` | 会话目录的 LRU 索引（2048 条），供冷会话的提示词、图片回源和 Lead 谱系写入在不扫描磁盘的前提下定位会话目录。 |
 | `session-idle-reaper.ts` | 空闲会话回收器：每 60 秒扫描一次，回收完全空闲超过 10 分钟的会话，或在已附着会话超过 3 个时回收空闲满 2 分钟的最旧会话；并发拆除有上限，定时器不阻止进程退出。 |
@@ -1115,9 +1115,13 @@ MCP 2026-07-28 的服务不保留会话，每个请求都带完整上下文，�
 
 缓存键由服务名、规范化配置的指纹、解析后的工作目录和静态环境变量的哈希组成。`!command` 的输出在算键时绝不执行，否则每次会话启动都会同步跑一遍 shell，短期 token 也会让缓存键不停变化。命令的文本在配置指纹里，换了一条取 token 的命令就重新冷启校验一次。`!command` 的执行方式与上游一致：Windows 上先用用户配置的 shell（stdin、argv 或环境变量三种传递方式），找不到才回退默认 shell；其它平台直接用默认 shell。
 
-### 为什么全局服务的相对 cwd 不写缓存
+### 为什么冷读 `session.contextBreakdown` 不附着会话，且冷读不等待进行中的附着
 
-全局服务没有项目目录，配置里的相对 `cwd` 只能相对代理目录解析。会话加载时同一个服务相对会话目录解析，缓存键对不上，留下的条目只是占位。只有配置了绝对 `cwd` 的全局服务才写缓存，条目的目录记为空串。缓存键里的工作目录和实例目录都经过目录规范化，所以符号链接形式的会话路径和真实路径命中同一条目。在项目页重载会话时，全局服务的缓存一起失效，因为该项目目录下的会话也在用它们。
+工作状态面板和右侧上下文标签在切到任意历史会话时都会立刻请求 `session.contextBreakdown`。如果该接口调用 `ensureAttached`，每次浏览历史会话都会拉起完整的 `AgentSession` 与扩展绑定，不仅抵消冷读的内存优化，还会把并发到达的 `session.getMessages` 卡在 `attaching` 等待上。因此 `session.contextBreakdown` 对冷会话直接读取磁盘分支，经 `buildStaticResourceLoader` 读取 `AGENTS.md` 与已准入技能，并用 `createCodingTools`、`mcpHost.cachedToolsFor` 与 `formatSkillsForPrompt` 静态补齐工具和技能估算，不触发附着，同时在入口校验拆除态并在冷读缺失时兜底等待进行中的 `attaching`；只有用户显式查看“原始请求”时 `session.contextRequest` 才按需附着。`session-reader.ts` 遇到尚未上线的会话也直接冷读磁盘，仅当磁盘尚未落盘（例如新建会话）时才兜底等待 `attaching`，避免慢附着拖慢只读消息加载。
+
+### 为什么全局服务的无 cwd 配置共享缓存键，而显式相对 cwd 不写缓存
+
+用户级 `mcp.json` 中未配置 `cwd` 且命令参数不含相对路径的全局服务（例如 `npx`、`node .../node_modules/...` 或绝对路径二进制），其工具目录与当前打开的项目目录无关。如果把会话项目目录哈希进缓存键，每切换到一个历史项目目录就会全量冷启动一次全局 MCP。现在这类全局服务在缓存键里使用空目录串跨项目共享同一份工具目录缓存（唤醒真实子进程时仍传入当前会话目录）；只有显式配置相对 `cwd` 或相对路径参数的全局服务才按项目目录隔离键，且在无目录的全局 `testServer` 探测时跳过写缓存。在项目页重载会话时，全局服务的缓存一起失效，因为该项目目录下的会话也在用它们。
 
 ### 缓存文件的几条约束
 

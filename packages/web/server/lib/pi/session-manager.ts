@@ -94,6 +94,7 @@ export interface PiSessionManagerDependencies {
   isPiResourceTrusted: (directory: string) => boolean;
   isPackageEnabled?: (declaration: import('@earendil-works/pi-coding-agent').PackageSource, scope: 'user' | 'project') => boolean;
   extensions: ExtensionsHost;
+  readStaticMcpTools?: (directory: string) => import('./session-context.js').StaticContextToolInfo[];
   visualizations: VisualizationLifecyclePort;
   toolResponses: ToolResponseRegistry;
   webUiRuntime: WebUiRuntime;
@@ -920,8 +921,16 @@ export function createPiSessionManager(
   const contextReader = createSessionContextReader({
     ensureAttached,
     entryOf: (sessionId) => lifecycle.mustGet(sessionId),
+    liveEntryOf: (sessionId) => lifecycle.get(sessionId),
+    isTearingDown: (sessionId) => lifecycle.tearingDownEntries.has(sessionId),
+    attaching,
+    openColdSession: disk.openColdSession,
+    buildStaticResourceLoader: (directory) => dependencies.extensions.buildStaticResourceLoader(directory, sessionSettings(directory)),
+    readStaticMcpTools: (directory) => dependencies.readStaticMcpTools?.(directory) ?? [],
+    getModelRuntime: async () => (await generation.getGeneration()).runtime,
     normalizeDirectory: (directory) => disk.normalizeDirectory(directory),
     images,
+    touch: (entry) => { entry.lastTouchedAt = Date.now(); },
   });
 
   return {

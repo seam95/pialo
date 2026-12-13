@@ -311,6 +311,7 @@ export interface ReadTranscriptPageInput extends TranscriptPageInput {
 export function paginateTranscript(
   messages: readonly TranscriptMessage[],
   input: TranscriptPageInput,
+  project?: (message: TranscriptMessage) => TranscriptMessage,
 ): MessagePage {
   const budget = Math.max(1024, Math.min(input.maxBytes ?? DEFAULT_PAGE_BYTES, MAX_PAGE_BYTES));
   const limit = Math.max(1, Math.min(input.limit ?? DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT));
@@ -336,9 +337,13 @@ export function paginateTranscript(
       while (messages[first - 1]?.role === 'toolResult') first -= 1;
       if (messages[first - 1]?.role === 'assistant') first -= 1;
     }
-    const group = messages.slice(first, index + 1).map(fitTranscriptMessageForWire);
+    const groupCount = index - first + 1;
+    if (selected.length > 0 && selected.length + groupCount > limit) break;
+    const group = messages
+      .slice(first, index + 1)
+      .map((item) => fitTranscriptMessageForWire(project ? project(item) : item));
     let size = group.reduce((total, item) => total + item.bytes, 0);
-    if (selected.length > 0 && (bytes + size > budget || selected.length + group.length > limit)) break;
+    if (selected.length > 0 && bytes + size > budget) break;
     let page = group;
     if (size > budget) {
       const fitted = fitJsonToBudget(
@@ -451,32 +456,37 @@ export function createSessionDisk(dependencies: SessionDiskDependencies) {
     return PiSessionManager.create(directory, undefined, { id: sessionId });
   };
 
+  const transcriptPathOf = async (sessionId: string, directory: string): Promise<string | null> => {
+    const direct = PiSessionManager.findById(directory, sessionId);
+    if (direct !== undefined) return direct;
+    const info = (await listInfos(directory)).find((candidate) => candidate.id === sessionId);
+    return info?.path ?? null;
+  };
+
   const readSessionBranch = async (
     sessionId: string,
     directory: string,
   ): Promise<readonly SessionEntry[]> => {
-    const infos = await listInfos(directory);
-    const info = infos.find((candidate) => candidate.id === sessionId);
-    if (!info) throw new PiHostError('SESSION_NOT_FOUND', `Unknown session: ${sessionId}`);
-    const header = await readHeader(info.path);
-    if (header.id !== info.id || header.cwd !== directory) {
+    const filePath = await transcriptPathOf(sessionId, directory);
+    if (filePath === null) throw new PiHostError('SESSION_NOT_FOUND', `Unknown session: ${sessionId}`);
+    const header = await readHeader(filePath);
+    if (header.id !== sessionId || header.cwd !== directory) {
       throw new PiHostError('SESSION_NOT_FOUND', `Session transcript scope mismatch: ${sessionId}`);
     }
-    return PiSessionManager.open(info.path).getBranch();
+    return PiSessionManager.open(filePath).getBranch();
   };
 
   const openManager = async (
     sessionId: string,
     directory: string,
   ): Promise<OpenSessionManagerResult> => {
-    const infos = await listInfos(directory);
-    const info = infos.find((candidate) => candidate.id === sessionId);
-    if (!info) throw new PiHostError('SESSION_NOT_FOUND', `Unknown session: ${sessionId}`);
-    const header = await readHeader(info.path);
-    if (header.id !== info.id || header.cwd !== directory) {
+    const filePath = await transcriptPathOf(sessionId, directory);
+    if (filePath === null) throw new PiHostError('SESSION_NOT_FOUND', `Unknown session: ${sessionId}`);
+    const header = await readHeader(filePath);
+    if (header.id !== sessionId || header.cwd !== directory) {
       throw new PiHostError('SESSION_NOT_FOUND', `Session transcript scope mismatch: ${sessionId}`);
     }
-    const manager = PiSessionManager.open(info.path);
+    const manager = PiSessionManager.open(filePath);
     repairDanglingToolCalls(manager, new Set(), dependencies.interactiveToolNames?.() ?? new Set());
     const generation = await dependencies.getGeneration();
     const saved = savedModelOf(manager, generation);
@@ -508,10 +518,7 @@ export function createSessionDisk(dependencies: SessionDiskDependencies) {
 
   const coldTranscriptPath = async (sessionId: string, directory: string): Promise<string | null> => {
     if (lifecycle.isDeleted(sessionId) || lifecycle.pendingDeletion(sessionId)) return null;
-    const direct = PiSessionManager.findById(directory, sessionId);
-    if (direct !== undefined) return direct;
-    const info = (await listInfos(directory)).find((candidate) => candidate.id === sessionId);
-    return info?.path ?? null;
+    return transcriptPathOf(sessionId, directory);
   };
 
   const locateColdTranscriptFileSync = (sessionId: string, directory: string): string | null => {
@@ -643,10 +650,10 @@ export function createSessionDisk(dependencies: SessionDiskDependencies) {
       if (live.directory !== normalized) throw new PiHostError('SESSION_NOT_FOUND', `Unknown session: ${sessionId}`);
       return displayTranscriptOf(live.session.sessionManager);
     }
-    const info = (await listInfos(normalized)).find((candidate) => candidate.id === sessionId);
-    if (!info) return null;
-    const header = await readHeader(info.path);
-    return header.id === info.id && header.cwd === normalized ? displayTranscriptOf(PiSessionManager.open(info.path)) : null;
+    const filePath = await transcriptPathOf(sessionId, normalized);
+    if (filePath === null) return null;
+    const header = await readHeader(filePath);
+    return header.id === sessionId && header.cwd === normalized ? displayTranscriptOf(PiSessionManager.open(filePath)) : null;
   };
 
   const readMessageByEntryId = async (directory: string, sessionId: string, entryId: string): Promise<TranscriptMessage | null> =>
@@ -671,11 +678,11 @@ export function createSessionDisk(dependencies: SessionDiskDependencies) {
       if (live.directory !== normalized) return '';
       manager = live.session.sessionManager;
     } else {
-      const info = (await listInfos(normalized)).find((candidate) => candidate.id === sessionId);
-      if (!info) return '';
-      const header = await readHeader(info.path);
-      if (header.id !== info.id || header.cwd !== normalized) return '';
-      manager = PiSessionManager.open(info.path);
+      const filePath = await transcriptPathOf(sessionId, normalized);
+      if (filePath === null) return '';
+      const header = await readHeader(filePath);
+      if (header.id !== sessionId || header.cwd !== normalized) return '';
+      manager = PiSessionManager.open(filePath);
     }
     const messages = displayTranscriptOf(manager);
     for (let index = messages.length - 1; index >= 0; index -= 1) {
@@ -867,6 +874,7 @@ export function createSessionDisk(dependencies: SessionDiskDependencies) {
     listSessions,
     createManager,
     openManager,
+    openColdSession,
     locateColdTranscriptFileSync,
     readColdSession,
     readColdStats,

@@ -110,7 +110,7 @@ function projectedContextTokensOf(projection: SessionProjection, branch: readonl
   return tokens;
 }
 
-function contextUsageOf(manager: SessionManager, model: Model<string> | undefined): ContextUsage | undefined {
+export function computeContextUsageOfManager(manager: SessionManager, model: Model<string> | undefined): ContextUsage | undefined {
   const contextWindow = model?.contextWindow ?? 0;
   if (!model || contextWindow <= 0) return undefined;
   const projection = manager.buildSessionProjection();
@@ -155,7 +155,7 @@ export function computeSessionStatsOfManager(manager: SessionManager, model: Mod
     },
     cost: totals.cost,
   };
-  const contextUsage = contextUsageOf(manager, model);
+  const contextUsage = computeContextUsageOfManager(manager, model);
   if (contextUsage !== undefined) stats.contextUsage = contextUsage;
   return stats;
 }

@@ -9,6 +9,7 @@ import {
   computeMcpCatalogKey,
   createMcpShellRunner,
   expandMcpHome,
+  isCwdDependentMcpConfig,
   isDynamicMcpValue,
   isLocalScriptMcpCommand,
   resolveHttpHeaders,
@@ -108,9 +109,30 @@ describe('isLocalScriptMcpCommand', () => {
   });
 
   test('package runners and containers are package commands, wherever they live', () => {
-    for (const command of ['npx', 'uvx', 'pnpx', 'docker', '/usr/local/bin/npx']) {
+    for (const command of ['npx', 'uvx', 'pnpx', 'docker', 'bunx', 'pipx', '/usr/local/bin/npx']) {
       expect(isLocalScriptMcpCommand(command)).toBe(false);
     }
+  });
+
+  test('interpreters launching installed package paths are treated as package commands', () => {
+    expect(isLocalScriptMcpCommand('node', ['/Users/me/.config/magpie/mcp-npm/abc/node_modules/tavily-mcp/build/index.js'])).toBe(false);
+    expect(isLocalScriptMcpCommand('python3', ['/opt/venv/lib/python3.12/site-packages/my_mcp/server.py'])).toBe(false);
+    expect(isLocalScriptMcpCommand('node', ['./server.js'])).toBe(true);
+    expect(isLocalScriptMcpCommand('node', ['/Users/me/projects/my-mcp/dist/index.js'])).toBe(true);
+  });
+});
+
+describe('isCwdDependentMcpConfig', () => {
+  test('flags relative cwd, relative command, and relative flag arguments', () => {
+    expect(isCwdDependentMcpConfig({ command: 'node', args: ['/abs/server.js'] })).toBe(false);
+    expect(isCwdDependentMcpConfig({ command: 'npx', args: ['-y', '@pkg/server'] })).toBe(false);
+    expect(isCwdDependentMcpConfig({ command: 'node', args: ['/abs/server.js'], cwd: '/opt/mcp' })).toBe(false);
+    expect(isCwdDependentMcpConfig({ command: 'node', args: ['/abs/server.js'], cwd: './sub' })).toBe(true);
+    expect(isCwdDependentMcpConfig({ command: './bin/server' })).toBe(true);
+    expect(isCwdDependentMcpConfig({ command: 'node', args: ['./server.js'] })).toBe(true);
+    expect(isCwdDependentMcpConfig({ command: 'node', args: ['--root=.'] })).toBe(true);
+    expect(isCwdDependentMcpConfig({ command: 'node', args: ['--config=./mcp.json'] })).toBe(true);
+    expect(isCwdDependentMcpConfig({ command: 'node', args: ['--dir=../shared'] })).toBe(true);
   });
 });
 

@@ -20,6 +20,7 @@ import {
   type ModelRuntime,
   type ToolCallEvent,
   type ToolCallEventResult,
+  type ToolInfo,
   type ToolResultEvent,
   type ToolResultEventResult,
 } from '@earendil-works/pi-coding-agent';
@@ -42,7 +43,7 @@ import {
 import { isNumber, isRecord, isString } from '../shared/object-guards.js';
 import { settleAllWithin, type BoundedSettleResult } from './bounded-settle.js';
 import { PiHostError } from './errors.js';
-import { computeMcpCatalogKey, expandMcpHome, isLocalScriptMcpCommand, resolveHttpHeaders, resolveStdioStaticPlan, type McpStdioStaticPlan } from './mcp-launch-config.js';
+import { computeMcpCatalogKey, isCwdDependentMcpConfig, isLocalScriptMcpCommand, resolveHttpHeaders, resolveStdioStaticPlan, type McpStdioCwdConfig, type McpStdioStaticPlan } from './mcp-launch-config.js';
 import { createMcpCatalogCache, type CachedMcpCatalogEntry, type McpCatalogCache } from './mcp-catalog-cache.js';
 import { createMcpInstanceRegistry } from './mcp-instance-registry.js';
 import { LazyStdioTransport, type LazyStdioTransportOptions, type RealStdioTransport } from './mcp-lazy-stdio-transport.js';
@@ -161,6 +162,7 @@ export interface McpHostDependencies {
 
 export interface McpHost {
   factories: (sessionId: string, directory: string) => InlineExtension[];
+  cachedToolsFor: (directory: string) => Pick<ToolInfo, 'name' | 'description' | 'parameters' | 'exposure' | 'namespace'>[];
   testServer: (input: {
     scope: McpScope;
     directory?: string | undefined;
@@ -314,6 +316,27 @@ export function createMcpHost(dependencies: McpHostDependencies): McpHost {
     registry.retireDirectory(directory);
   };
 
+  const stdioCwdConfigOf = (config: McpServerEntry['config']): McpStdioCwdConfig | null => (
+    'command' in config && isString(config.command)
+      ? {
+          command: config.command,
+          args: Array.isArray(config.args) ? config.args.filter(isString) : undefined,
+          cwd: isString(config.cwd) ? config.cwd : undefined,
+        }
+      : null
+  );
+
+  const catalogCwdOf = (
+    scope: McpServerEntry['scope'],
+    config: McpStdioCwdConfig,
+    plan: McpStdioStaticPlan,
+  ): string => {
+    if (scope === 'global' && !isCwdDependentMcpConfig(config)) {
+      return config.cwd !== undefined && config.cwd.trim().length > 0 ? plan.cwd : '';
+    }
+    return plan.cwd;
+  };
+
   const createTransportFor = (directoryInput: string): McpTransportFactory => (entry, cwd, authProvider) => {
     const { config, name } = entry;
     if ('url' in config) {
@@ -324,12 +347,14 @@ export function createMcpHost(dependencies: McpHostDependencies): McpHost {
     const directory = directoryKey(directoryInput);
     const plan = resolveStdioStaticPlan({ name, config, baseCwd: directoryKey(cwd) });
     const tracked = registry.track(directory, name);
+    const stdioConfig = stdioCwdConfigOf(config);
+    const resolvedCwd = stdioConfig ? catalogCwdOf(entry.scope, stdioConfig, plan) : plan.cwd;
     const lazy: LazyStdioTransportOptions = {
       serverName: name,
       directory: entry.scope === 'global' ? '' : directory,
       configFingerprint: plan.configFingerprint,
-      catalogKey: computeMcpCatalogKey({ serverName: name, configFingerprint: plan.configFingerprint, resolvedCwd: plan.cwd, staticEnvHash: plan.staticEnvHash }),
-      isLocalCommand: isLocalScriptMcpCommand(plan.command),
+      catalogKey: computeMcpCatalogKey({ serverName: name, configFingerprint: plan.configFingerprint, resolvedCwd, staticEnvHash: plan.staticEnvHash }),
+      isLocalCommand: isLocalScriptMcpCommand(plan.command, plan.args),
       catalogCache,
       createRealTransport: () => createStdioTransport({ command: plan.command, args: plan.args, cwd: plan.cwd, env: plan.resolveRuntimeEnv(), stderr: 'pipe' }),
       onLifecycle: tracked.report,
@@ -707,13 +732,15 @@ export function createMcpHost(dependencies: McpHostDependencies): McpHost {
     tools: Tool[],
   ): void => {
     if (!plan) return;
-    const fixedCwd = isString(config.cwd) && path.isAbsolute(expandMcpHome(config.cwd));
-    if (scope === 'user' && !fixedCwd) return;
+    const stdioConfig = stdioCwdConfigOf(config);
+    if (!stdioConfig) return;
+    if (scope === 'user' && isCwdDependentMcpConfig(stdioConfig) && directory === null) return;
     const { protocolVersion, serverCapabilities, serverInfo } = client;
     if (protocolVersion === undefined || protocolVersion === STATELESS_PROTOCOL_VERSION || !serverCapabilities || !serverInfo) return;
     const now = Date.now();
+    const resolvedCwd = catalogCwdOf(scope === 'user' ? 'global' : 'project', stdioConfig, plan);
     const entry: CachedMcpCatalogEntry = {
-      key: computeMcpCatalogKey({ serverName: name, configFingerprint: plan.configFingerprint, resolvedCwd: plan.cwd, staticEnvHash: plan.staticEnvHash }),
+      key: computeMcpCatalogKey({ serverName: name, configFingerprint: plan.configFingerprint, resolvedCwd, staticEnvHash: plan.staticEnvHash }),
       serverName: name,
       directory: scope === 'user' ? '' : directory ?? '',
       configFingerprint: plan.configFingerprint,
@@ -855,8 +882,66 @@ export function createMcpHost(dependencies: McpHostDependencies): McpHost {
     });
   };
 
+  const toolExposureFor = (
+    config: McpServerEntry['config'],
+    toolName: string,
+  ): ToolInfo['exposure'] => {
+    const overrides = config.toolExposure ?? {};
+    const raw = overrides[toolName]
+      ?? Object.entries(overrides).find(([pattern]) => pattern.includes('*') && new RegExp(`^${pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`).test(toolName))?.[1]
+      ?? config.exposure;
+    if (raw === 'hidden') return 'hidden';
+    if (raw === 'direct') return 'direct';
+    return 'deferred';
+  };
+
+  const cachedToolsFor = (directoryInput: string): Pick<ToolInfo, 'name' | 'description' | 'parameters' | 'exposure' | 'namespace'>[] => {
+    const directory = directoryKey(directoryInput);
+    const projectTrusted = dependencies.isProjectTrusted(directory);
+    const tools: Pick<ToolInfo, 'name' | 'description' | 'parameters' | 'exposure' | 'namespace'>[] = [];
+    for (const entry of dependencies.config.enabledEntries(directory, projectTrusted)) {
+      let config: McpServerEntry['config'];
+      try {
+        config = normalizedServerConfig(entry.name, entry.config);
+      } catch {
+        continue;
+      }
+      const stdioConfig = stdioCwdConfigOf(config);
+      if (!stdioConfig) continue;
+      let plan: McpStdioStaticPlan;
+      try {
+        plan = resolveStdioStaticPlan({ name: entry.name, config, baseCwd: directory });
+      } catch {
+        continue;
+      }
+      const scope = entry.scope === 'user' ? 'global' : 'project';
+      const key = computeMcpCatalogKey({
+        serverName: entry.name,
+        configFingerprint: plan.configFingerprint,
+        resolvedCwd: catalogCwdOf(scope, stdioConfig, plan),
+        staticEnvHash: plan.staticEnvHash,
+      });
+      const ttlClass = isLocalScriptMcpCommand(plan.command, plan.args) ? 'local' : 'package';
+      const cached = catalogCache.get(key, ttlClass);
+      if (!cached) continue;
+      const safeServer = sanitizeMcpServerName(entry.name);
+      const namespaceName = `mcp__${safeServer}`;
+      for (const tool of cached.tools) {
+        tools.push({
+          name: `${namespaceName}__${tool.name.replace(/[^a-zA-Z0-9_-]/g, '_')}`,
+          description: tool.description ?? '',
+          parameters: tool.inputSchema,
+          exposure: toolExposureFor(config, tool.name),
+          namespace: { name: namespaceName, aliases: [entry.name] },
+        });
+      }
+    }
+    return tools;
+  };
+
   return {
     factories,
+    cachedToolsFor,
     testServer,
     invalidateServerCache,
     invalidateDirectoryCache,

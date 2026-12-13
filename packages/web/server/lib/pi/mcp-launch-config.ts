@@ -10,7 +10,8 @@ import { canonicalMcpJson, fingerprintMcpEntry } from './mcp-config.js';
 
 const ENV_VAR_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const ENV_VAR_NAME_PREFIX_RE = /^[A-Za-z_][A-Za-z0-9_]*/;
-const PACKAGE_RUNNER_COMMANDS = new Set(['npx', 'uvx', 'pnpx', 'docker']);
+const PACKAGE_RUNNER_COMMANDS = new Set(['npx', 'uvx', 'pnpx', 'docker', 'bunx', 'pipx']);
+const PACKAGE_PATH_SEGMENTS = ['/node_modules/', '/.npm/', '/.pnpm/', '/.bun/install/', '/site-packages/', '/dist-packages/', '/mcp-npm/'];
 const SHELL_COMMAND_TIMEOUT_MS = 10_000;
 
 export type McpCommandRunner = (command: string) => string | undefined;
@@ -197,8 +198,44 @@ export function isDynamicMcpValue(value: string): boolean {
   return value.startsWith('!');
 }
 
-export function isLocalScriptMcpCommand(command: string): boolean {
-  return !PACKAGE_RUNNER_COMMANDS.has(path.basename(command));
+function hasPackageInstallPath(value: string): boolean {
+  const normalized = value.replace(/\\/g, '/');
+  return PACKAGE_PATH_SEGMENTS.some((segment) => normalized.includes(segment));
+}
+
+export function isLocalScriptMcpCommand(command: string, args: readonly string[] = []): boolean {
+  if (PACKAGE_RUNNER_COMMANDS.has(path.basename(command))) return false;
+  if (hasPackageInstallPath(command) || args.some(hasPackageInstallPath)) return false;
+  return true;
+}
+
+function isRelativePathToken(token: string): boolean {
+  return token === '.'
+    || token === '..'
+    || token.startsWith('./')
+    || token.startsWith('../')
+    || token.startsWith('.\\')
+    || token.startsWith('..\\');
+}
+
+function hasRelativePathArgument(token: string): boolean {
+  if (isRelativePathToken(token)) return true;
+  const separator = token.indexOf('=');
+  return separator > 0 && isRelativePathToken(token.slice(separator + 1));
+}
+
+export interface McpStdioCwdConfig {
+  command: string;
+  args?: readonly string[] | undefined;
+  cwd?: string | undefined;
+}
+
+export function isCwdDependentMcpConfig(config: McpStdioCwdConfig): boolean {
+  if (config.cwd !== undefined && config.cwd.trim().length > 0) {
+    return !path.isAbsolute(expandMcpHome(config.cwd));
+  }
+  if (isRelativePathToken(config.command)) return true;
+  return (config.args ?? []).some(hasRelativePathArgument);
 }
 
 export function resolveHttpHeaders(

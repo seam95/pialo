@@ -38,6 +38,10 @@ export interface ExtensionsHost {
     delegation?: ResolvedDelegationConfig,
     lineage?: SessionLineage | null,
   ) => Promise<DefaultResourceLoader>;
+  buildStaticResourceLoader: (
+    cwd: string,
+    settings: SettingsManager,
+  ) => Promise<DefaultResourceLoader>;
 }
 
 export function createExtensionsHost(dependencies: ExtensionsHostDependencies): ExtensionsHost {
@@ -117,8 +121,37 @@ export function createExtensionsHost(dependencies: ExtensionsHostDependencies): 
     return loader;
   };
 
+  const buildStaticResourceLoader = async (
+    cwd: string,
+    settings: SettingsManager,
+  ): Promise<DefaultResourceLoader> => {
+    const options: ConstructorParameters<typeof DefaultResourceLoader>[0] = {
+      cwd,
+      agentDir: getAgentDir(),
+      settingsManager: settings,
+      noExtensions: true,
+      noPromptTemplates: true,
+      noThemes: true,
+    };
+    const aliasSkillPaths = dependencies.aliasSkillPaths?.(cwd);
+    const skillPaths = [...resolveBuiltInSkillDirs(), ...(aliasSkillPaths ?? [])];
+    if (skillPaths.length > 0) {
+      options.additionalSkillPaths = skillPaths;
+    }
+    if (dependencies.admitSkills !== undefined) {
+      options.skillsOverride = (base) => ({
+        skills: dependencies.admitSkills?.(cwd, base.skills) ?? base.skills,
+        diagnostics: base.diagnostics,
+      });
+    }
+    const loader = new DefaultResourceLoader(options);
+    await loader.reload();
+    return loader;
+  };
+
   return {
     interactiveToolNames: () => new Set([ASK_USER_QUESTION_TOOL]),
     buildResourceLoader,
+    buildStaticResourceLoader,
   };
 }

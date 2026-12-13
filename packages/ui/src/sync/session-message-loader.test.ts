@@ -1746,4 +1746,118 @@ describe("SessionMessageLoader before the host is ready", () => {
     loader.dispose()
     childStores.disposeAll()
   })
+
+  test("renders the first page immediately while extending older turns in the background", async () => {
+    const target = { directory: "/progressive-repo", sessionID: "session-progressive" }
+    const firstPage = deferred<MessagePage>()
+    const secondPage = deferred<MessagePage>()
+    const secondRequested = deferred<void>()
+    let calls = 0
+    const { childStores, loader } = createLoader(({ cursor }) => {
+      calls += 1
+      if (cursor) {
+        secondRequested.resolve()
+        return secondPage.promise
+      }
+      return firstPage.promise
+    })
+
+    const loading = loader.ensure(target, { reason: "navigation" })
+    firstPage.resolve(response([
+      createRecord(target.sessionID, "msg_recent_user", 10, "user"),
+      createRecord(target.sessionID, "msg_recent_assistant", 11, "assistant"),
+    ], "cursor_1"))
+
+    await secondRequested.promise
+    expect(calls).toBe(2)
+    expect(loader.coversHistory(target)).toBe(true)
+    expect(childStores.getChild(target.directory)?.getState().message[target.sessionID]?.map((m) => m.id)).toEqual([
+      "msg_recent_user",
+      "msg_recent_assistant",
+    ])
+
+    secondPage.resolve(response([
+      createRecord(target.sessionID, "msg_old_user", 1, "user"),
+    ]))
+    await loading
+
+    expect(loader.getSnapshot(target)).toMatchObject({ status: "ready", resolved: true, complete: true })
+    expect(childStores.getChild(target.directory)?.getState().message[target.sessionID]?.map((m) => m.id)).toEqual([
+      "msg_old_user",
+      "msg_recent_user",
+      "msg_recent_assistant",
+    ])
+    loader.dispose()
+    childStores.disposeAll()
+  })
+
+  test("keeps the first page ready with its cursor if background window extension fails", async () => {
+    const target = { directory: "/progressive-fallback", sessionID: "session-fallback" }
+    const { childStores, loader } = createLoader(async ({ cursor }) => {
+      if (!cursor) {
+        return response([createRecord(target.sessionID, "msg_recent", 10, "user")], "cursor_older")
+      }
+      throw Object.assign(new Error("transient failure"), { status: 400 })
+    })
+
+    await loader.ensure(target, { reason: "navigation" })
+
+    expect(loader.getSnapshot(target)).toMatchObject({
+      status: "ready",
+      resolved: true,
+      complete: false,
+      cursor: "cursor_older",
+      error: null,
+    })
+    expect(childStores.getChild(target.directory)?.getState().message[target.sessionID]?.map((m) => m.id)).toEqual([
+      "msg_recent",
+    ])
+    loader.dispose()
+    childStores.disposeAll()
+  })
+
+  test("promotes a multi-page prefetch to initial and seeds pending inbox when opened mid-extension", async () => {
+    const target = { directory: "/progressive-prefetch", sessionID: "session-progressive-prefetch" }
+    const firstPage = deferred<MessagePage>()
+    const secondPage = deferred<MessagePage>()
+    const secondRequested = deferred<void>()
+    let inboxReads = 0
+    const { childStores, loader } = createLoader(
+      ({ cursor }) => {
+        if (cursor) {
+          secondRequested.resolve()
+          return secondPage.promise
+        }
+        return firstPage.promise
+      },
+      async () => {
+        inboxReads += 1
+        return [{
+          id: "inbox_after_prefetch_promotion",
+          sessionID: target.sessionID,
+          time: { created: 20 },
+          type: "user",
+          payload: { text: "queued", files: [], agents: [] },
+          delivery: "queue",
+        }]
+      },
+    )
+
+    const prefetch = loader.prefetch(target)
+    firstPage.resolve(response([createRecord(target.sessionID, "msg_recent", 10, "user")], "cursor_1"))
+    await secondRequested.promise
+    expect(loader.coversHistory(target)).toBe(false)
+
+    const open = loader.ensure(target, { reason: "navigation" })
+    expect(loader.getSnapshot(target).loadingKind).toBe("initial")
+
+    secondPage.resolve(response([createRecord(target.sessionID, "msg_older", 1, "user")]))
+    await Promise.all([prefetch, open])
+
+    expect(inboxReads).toBe(1)
+    const ids = childStores.getChild(target.directory)?.getState().message[target.sessionID]?.map((m) => m.id) ?? []
+    expect(ids).toEqual(["msg_older", "msg_recent", "inbox_after_prefetch_promotion"])
+    loader.dispose()
+    childStores.disposeAll()
+  })
 })

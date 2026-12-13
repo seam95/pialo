@@ -39,26 +39,43 @@ type ReadTarget = { entry: PiSessionEntry; cold?: undefined } | { entry?: undefi
 export function createSessionReader(dependencies: SessionReaderDependencies): SessionReader {
   const { lifecycle, disk, images } = dependencies;
 
-  const targetOf = async (sessionId: string, directory: string | undefined): Promise<ReadTarget | null> => {
-    if (lifecycle.tearingDownEntries.has(sessionId)) {
-      throw new PiHostError('SESSION_BUSY', 'Session teardown is still in progress');
-    }
-    await dependencies.attaching.get(sessionId)?.catch(() => undefined);
+  const liveEntryOf = (sessionId: string, directory: string | undefined): PiSessionEntry | undefined => {
     const live = lifecycle.get(sessionId);
-    if (live) {
-      if (directory !== undefined && live.directory !== directory) {
-        throw new PiHostError('SESSION_NOT_FOUND', `Unknown session: ${sessionId}`);
-      }
-      dependencies.touch?.(live);
-      return { entry: live };
+    if (!live) return undefined;
+    if (directory !== undefined && live.directory !== directory) {
+      throw new PiHostError('SESSION_NOT_FOUND', `Unknown session: ${sessionId}`);
     }
+    dependencies.touch?.(live);
+    return live;
+  };
+
+  const resolveColdDirectory = async (sessionId: string, directory: string | undefined): Promise<string | null> => {
     const resolved = directory ?? await dependencies.resolveDirectory(sessionId);
     if (resolved === null) return null;
     if (lifecycle.isDeleted(sessionId) || lifecycle.pendingDeletion(sessionId) !== null) return null;
     const located = disk.locateColdTranscriptFileSync(sessionId, resolved);
     if (located !== null) dependencies.remember?.(sessionId, resolved, located);
-    const cold = await disk.readColdSession(sessionId, resolved);
-    return cold ? { cold } : null;
+    return resolved;
+  };
+
+  const targetOf = async (sessionId: string, directory: string | undefined): Promise<ReadTarget | null> => {
+    if (lifecycle.tearingDownEntries.has(sessionId)) {
+      throw new PiHostError('SESSION_BUSY', 'Session teardown is still in progress');
+    }
+    const live = liveEntryOf(sessionId, directory);
+    if (live) return { entry: live };
+    const resolved = await resolveColdDirectory(sessionId, directory);
+    if (resolved !== null) {
+      const cold = await disk.readColdSession(sessionId, resolved);
+      if (cold) return { cold };
+    }
+    const pendingAttach = dependencies.attaching.get(sessionId);
+    if (pendingAttach) {
+      await pendingAttach.catch(() => undefined);
+      const attached = liveEntryOf(sessionId, directory);
+      if (attached) return { entry: attached };
+    }
+    return null;
   };
 
   const requireTarget = async (sessionId: string, directory: string | undefined): Promise<ReadTarget> => {
@@ -70,8 +87,9 @@ export function createSessionReader(dependencies: SessionReaderDependencies): Se
   return {
     getMessages: async (input) => {
       const target = await requireTarget(input.sessionId, await disk.normalizeDirectory(input.directory));
+      const project = (message: TranscriptMessage): TranscriptMessage => images.project(message, input.sessionId);
       if (target.cold) {
-        const page = paginateTranscript(images.project(target.cold.transcript, input.sessionId), input);
+        const page = paginateTranscript(target.cold.transcript, input, project);
         return {
           summary: await disk.presentSummary(target.cold.summary),
           messages: page.messages,
@@ -79,8 +97,7 @@ export function createSessionReader(dependencies: SessionReaderDependencies): Se
           oldestEntryId: page.oldestEntryId,
         };
       }
-      const projected = images.project(disk.transcriptOf(target.entry.session.sessionManager), input.sessionId);
-      const page = paginateTranscript(projected, input);
+      const page = paginateTranscript(disk.transcriptOf(target.entry.session.sessionManager), input, project);
       return {
         summary: await disk.presentSummary(sessionSummaryOf(target.entry)),
         messages: page.messages,
@@ -89,24 +106,38 @@ export function createSessionReader(dependencies: SessionReaderDependencies): Se
       };
     },
     getStats: async (sessionId, directory) => {
-      const target = await requireTarget(sessionId, directory === undefined ? undefined : await disk.normalizeDirectory(directory));
-      if (target.cold) {
-        const stats = await disk.readColdStats(sessionId, target.cold.summary.directory);
-        if (!stats) throw new PiHostError('SESSION_NOT_FOUND', `Unknown session: ${sessionId}`);
-        return { stats };
+      if (lifecycle.tearingDownEntries.has(sessionId)) {
+        throw new PiHostError('SESSION_BUSY', 'Session teardown is still in progress');
       }
-      const stats = target.entry.session.getSessionStats();
-      const reasoning = sumReportedReasoningTokens(target.entry.session);
-      const tokens: SessionStats['tokens'] = { ...stats.tokens };
-      if (reasoning !== undefined) tokens.reasoning = reasoning;
-      const projected: SessionStats = {
-        sessionId: stats.sessionId,
-        totalMessages: stats.totalMessages,
-        tokens,
-        cost: stats.cost,
+      const normalized = directory === undefined ? undefined : await disk.normalizeDirectory(directory);
+      const liveStatsOf = (entry: PiSessionEntry) => {
+        const stats = entry.session.getSessionStats();
+        const reasoning = sumReportedReasoningTokens(entry.session);
+        const tokens: SessionStats['tokens'] = { ...stats.tokens };
+        if (reasoning !== undefined) tokens.reasoning = reasoning;
+        const projected: SessionStats = {
+          sessionId: stats.sessionId,
+          totalMessages: stats.totalMessages,
+          tokens,
+          cost: stats.cost,
+        };
+        if (stats.contextUsage !== undefined) projected.contextUsage = stats.contextUsage;
+        return { stats: projected };
       };
-      if (stats.contextUsage !== undefined) projected.contextUsage = stats.contextUsage;
-      return { stats: projected };
+      const live = liveEntryOf(sessionId, normalized);
+      if (live) return liveStatsOf(live);
+      const resolved = await resolveColdDirectory(sessionId, normalized);
+      if (resolved !== null) {
+        const stats = await disk.readColdStats(sessionId, resolved);
+        if (stats) return { stats };
+      }
+      const pendingAttach = dependencies.attaching.get(sessionId);
+      if (pendingAttach) {
+        await pendingAttach.catch(() => undefined);
+        const attached = liveEntryOf(sessionId, normalized);
+        if (attached) return liveStatsOf(attached);
+      }
+      throw new PiHostError('SESSION_NOT_FOUND', `Unknown session: ${sessionId}`);
     },
   };
 }

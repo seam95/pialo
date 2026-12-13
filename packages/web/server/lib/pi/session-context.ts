@@ -1,3 +1,10 @@
+import {
+  createCodingTools,
+  formatSkillsForPrompt,
+  type ResourceLoader,
+  type ToolInfo,
+} from '@earendil-works/pi-coding-agent';
+import { getCurrentSystemMessage } from '@earendil-works/pi-ai';
 import type {
   SessionContextBreakdown,
   SessionContextBreakdownScope,
@@ -6,15 +13,29 @@ import type {
 } from '@pialo/contracts';
 
 import { computeSessionContextBreakdown, type ContextBreakdownSessionInput } from './context-breakdown.js';
+import type { ModelPriceSource } from './context-cache-stats.js';
 import { buildSessionContextRequest, type ContextRequestSessionInput } from './context-request.js';
+import { PiHostError } from './errors.js';
 import type { ImageStore } from './image-store.js';
+import type { SessionDisk } from './session-disk.js';
 import type { PiSessionEntry } from './session-lifecycle.js';
+import { computeContextUsageOfManager } from './session-usage.js';
+
+export type StaticContextToolInfo = Pick<ToolInfo, 'name' | 'description' | 'parameters' | 'exposure' | 'namespace'>;
 
 export interface SessionContextReaderDependencies {
   ensureAttached: (sessionId: string, directory: string) => Promise<void>;
   entryOf: (sessionId: string) => PiSessionEntry;
+  liveEntryOf: (sessionId: string) => PiSessionEntry | undefined;
+  isTearingDown: (sessionId: string) => boolean;
+  attaching: ReadonlyMap<string, Promise<void>>;
+  openColdSession: SessionDisk['openColdSession'];
+  buildStaticResourceLoader: (directory: string) => Promise<Pick<ResourceLoader, 'getAgentsFiles' | 'getSkills'>>;
+  readStaticMcpTools?: (directory: string) => StaticContextToolInfo[];
+  getModelRuntime: () => Promise<ModelPriceSource>;
   normalizeDirectory: (directory: string) => Promise<string>;
   images: ImageStore;
+  touch?: (entry: PiSessionEntry) => void;
 }
 
 export interface SessionContextReader {
@@ -64,8 +85,62 @@ export function createSessionContextReader(dependencies: SessionContextReaderDep
 
   return {
     getContextBreakdown: async (input) => {
-      const entry = await attach(input.sessionId, input.directory);
-      return computeSessionContextBreakdown(breakdownInputOf(entry), entry.directory);
+      if (dependencies.isTearingDown(input.sessionId)) {
+        throw new PiHostError('SESSION_BUSY', 'Session teardown is still in progress');
+      }
+      const normalized = await dependencies.normalizeDirectory(input.directory);
+      const liveBreakdownOf = (entry: PiSessionEntry) => {
+        if (entry.directory !== normalized) {
+          throw new PiHostError('SESSION_NOT_FOUND', `Unknown session: ${input.sessionId}`);
+        }
+        dependencies.touch?.(entry);
+        return computeSessionContextBreakdown(breakdownInputOf(entry), entry.directory);
+      };
+      const live = dependencies.liveEntryOf(input.sessionId);
+      if (live) return liveBreakdownOf(live);
+      const opened = await dependencies.openColdSession(input.sessionId, normalized);
+      if (!opened) {
+        const pendingAttach = dependencies.attaching.get(input.sessionId);
+        if (pendingAttach) {
+          await pendingAttach.catch(() => undefined);
+          const attached = dependencies.liveEntryOf(input.sessionId);
+          if (attached) return liveBreakdownOf(attached);
+        }
+        throw new PiHostError('SESSION_NOT_FOUND', `Unknown session: ${input.sessionId}`);
+      }
+      const [resourceLoader, modelRuntime] = await Promise.all([
+        dependencies.buildStaticResourceLoader(normalized),
+        dependencies.getModelRuntime(),
+      ]);
+      const messages = opened.manager.buildSessionContext().messages;
+      const systemTools: StaticContextToolInfo[] = createCodingTools(normalized).map((tool) => ({
+        name: tool.name,
+        description: tool.description,
+        parameters: tool.parameters,
+        exposure: 'direct',
+      }));
+      const mcpTools = dependencies.readStaticMcpTools?.(normalized) ?? [];
+      const allTools = [...systemTools, ...mcpTools];
+      const activeToolNames = allTools
+        .filter((tool) => tool.exposure !== 'deferred' && tool.exposure !== 'hidden')
+        .map((tool) => tool.name);
+      const hasSystemMessage = getCurrentSystemMessage(messages) !== undefined;
+      const fallbackSystemPrompt = hasSystemMessage
+        ? ''
+        : formatSkillsForPrompt(resourceLoader.getSkills().skills);
+      const coldInput: ContextBreakdownSessionInput = {
+        model: opened.model,
+        routedModel: undefined,
+        systemPrompt: fallbackSystemPrompt,
+        messages,
+        resourceLoader,
+        sessionManager: opened.manager,
+        getAllTools: () => allTools,
+        getActiveToolNames: () => activeToolNames,
+        getContextUsage: () => computeContextUsageOfManager(opened.manager, opened.model),
+        modelRuntime,
+      };
+      return computeSessionContextBreakdown(coldInput, normalized);
     },
     getContextRequest: async (input) => {
       const entry = await attach(input.sessionId, input.directory);

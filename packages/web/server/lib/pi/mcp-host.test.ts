@@ -9,9 +9,10 @@ import type { InlineExtension } from '@earendil-works/pi-coding-agent';
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext, ExtensionToolContext, RegisteredMcpServer, ToolCallEvent, ToolCallEventResult } from '@earendil-works/pi-coding-agent';
 
 import { isJsonRpcRequest } from '@earendil-works/pi-mcp';
+import { isString } from '../shared/object-guards.js';
 import { createMcpConfigRuntime, fingerprintMcpEntry } from './mcp-config.js';
 import { createMcpHost, createMcpLoginFlows, mcpReconnectTarget, normalizedServerConfig, redactMcpText, type McpHost } from './mcp-host.js';
-import { computeMcpCatalogKey, resolveStdioStaticPlan } from './mcp-launch-config.js';
+import { computeMcpCatalogKey, isCwdDependentMcpConfig, resolveStdioStaticPlan } from './mcp-launch-config.js';
 import { createMcpCatalogCache } from './mcp-catalog-cache.js';
 import { FakeMcpServer, errorReply, standardServerScript, type McpScript } from './mcp-fake-stdio-server.js';
 
@@ -505,8 +506,18 @@ type CatalogKey = { key: string; entry: NonNullable<ReturnType<McpConfig['userEn
 function catalogKeyOf(name: string, config: McpConfig, scope: 'user' | 'project', directory: string): CatalogKey {
   const entry = scope === 'user' ? config.userEntryOf(name) : config.enabledEntries(directory, true).find((candidate) => candidate.name === name && candidate.scope === 'project') ?? null;
   if (entry === undefined || entry === null) throw new Error(`server ${name} is not configured`);
-  const plan = resolveStdioStaticPlan({ name, config: normalizedServerConfig(name, entry.config), baseCwd: fs.realpathSync(directory) });
-  return { key: computeMcpCatalogKey({ serverName: name, configFingerprint: plan.configFingerprint, resolvedCwd: plan.cwd, staticEnvHash: plan.staticEnvHash }), entry };
+  const normalized = normalizedServerConfig(name, entry.config);
+  if (!('command' in normalized) || !isString(normalized.command)) throw new Error(`server ${name} is not a stdio server`);
+  const stdioConfig = {
+    command: normalized.command,
+    args: Array.isArray(normalized.args) ? normalized.args.filter(isString) : undefined,
+    cwd: isString(normalized.cwd) ? normalized.cwd : undefined,
+  };
+  const plan = resolveStdioStaticPlan({ name, config: normalized, baseCwd: fs.realpathSync(directory) });
+  const resolvedCwd = scope === 'user' && !isCwdDependentMcpConfig(stdioConfig)
+    ? (stdioConfig.cwd !== undefined && stdioConfig.cwd.trim().length > 0 ? plan.cwd : '')
+    : plan.cwd;
+  return { key: computeMcpCatalogKey({ serverName: name, configFingerprint: plan.configFingerprint, resolvedCwd, staticEnvHash: plan.staticEnvHash }), entry };
 }
 
 function warmCache(name: string, config: McpConfig, baseCwd: string): string {
@@ -577,21 +588,57 @@ describe('MCP on-demand stdio launch', () => {
     fs.writeFileSync(script, ECHO_SCRIPT);
     const stateless = path.join(root, 'stateless.mjs');
     fs.writeFileSync(stateless, STATELESS_SCRIPT);
+    const subDir = path.join(agentDir, 'sub');
+    fs.mkdirSync(subDir, { recursive: true });
     writeGlobalConfig({
       fixed: { command: process.execPath, args: [script], cwd: os.tmpdir() },
-      relative: { command: process.execPath, args: [script] },
+      shared: { command: process.execPath, args: [script] },
+      relative: { command: process.execPath, args: [script], cwd: './sub' },
       stateless: { command: process.execPath, args: [stateless], cwd: os.tmpdir() },
     });
     const config = createMcpConfigRuntime({ dataDir, agentDir, isProjectTrusted: () => true });
     const host = probeHost(config);
     const stored: string[] = [];
-    for (const name of ['fixed', 'relative', 'stateless']) {
+    for (const name of ['fixed', 'shared', 'relative', 'stateless']) {
       const { key, entry } = catalogKeyOf(name, config, 'user', agentDir);
       const result = await host.testServer({ scope: 'user', name, expectedFingerprint: fingerprintMcpEntry(entry.name, entry.config) });
       expect(result.ok, `${name}: ${result.error ?? ''}`).toBe(true);
       if (createMcpCatalogCache({ dataDir }).get(key, 'local') !== null) stored.push(name);
     }
-    expect(stored).toEqual(['fixed']);
+    expect(stored).toEqual(['fixed', 'shared']);
+  });
+
+  test('a global stdio server without a relative cwd shares one warm catalog across different project directories', async () => {
+    const projectA = path.join(root, 'project-a');
+    const projectB = path.join(root, 'project-b');
+    fs.mkdirSync(projectA, { recursive: true });
+    fs.mkdirSync(projectB, { recursive: true });
+    const script = path.join(root, 'echo-tools.mjs');
+    fs.writeFileSync(script, ECHO_SCRIPT);
+    writeGlobalConfig({ docs: { command: process.execPath, args: [script] } });
+    const config = createMcpConfigRuntime({ dataDir, agentDir, isProjectTrusted: () => true });
+    const { host, spawns } = lazyHost(config);
+
+    const first = bindMcp(host, config, 'session-a', projectA);
+    await first.start();
+    await vi.waitFor(() => expect(first.toolNames()).toContain('mcp__docs__search'));
+    expect(spawns).toHaveLength(1);
+
+    const second = bindMcp(host, config, 'session-b', projectB);
+    await second.start();
+    await vi.waitFor(() => expect(second.toolNames()).toContain('mcp__docs__search'));
+    expect(spawns).toHaveLength(1);
+
+    expect(host.cachedToolsFor(projectB)).toEqual([
+      expect.objectContaining({
+        name: 'mcp__docs__search',
+        exposure: 'deferred',
+        namespace: { name: 'mcp__docs', aliases: ['docs'] },
+      }),
+    ]);
+
+    await first.shutdown();
+    await second.shutdown();
   });
 
   test('a warm catalog loads the server without a process, a tool call wakes it, and idle puts it back to sleep', async () => {

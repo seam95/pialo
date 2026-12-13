@@ -1116,13 +1116,11 @@ async function main(options: WebUiServerOptions = {}) {
   registerSessionProjectRoutes(app, {
     validateDirectoryPath,
     registerSessionProject: settingsRuntime.registerSessionProject,
-    resolveSessionDirectory: async (sessionID) => {
-      if (!piHost) return null;
-      const live = piHost.stateStore.get(sessionID)?.directory;
-      if (live) return live;
-      const { sessions } = await piHost.sessionManager.list({});
-      return sessions.find((session) => session.sessionId === sessionID)?.directory ?? null;
-    },
+    resolveSessionDirectory: async (sessionID, directoryHint) => piHost
+      ? (piHost.stateStore.get(sessionID)?.directory
+        ?? (directoryHint ? await piHost.sessionManager.directoryOf(sessionID, directoryHint) : null)
+        ?? await piHost.sessionManager.directoryOf(sessionID))
+      : null,
     emitWorktreeChanged: ({ directories, at }) => emitPialoEvent('pialo:worktree-changed', { directories, at }),
   });
   await featureRoutesRuntime.registerRoutes(app, {

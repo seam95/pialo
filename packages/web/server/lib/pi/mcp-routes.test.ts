@@ -41,6 +41,7 @@ const routesFor = () => {
   const refreshCatalog = vi.fn(async (): Promise<CatalogRefreshResult> => ({ completed: [], deferred: [], failed: [] }));
   const host: McpHost = {
     factories: () => [],
+    cachedToolsFor: () => [],
     signIn: async () => ({ started: true }),
     signOut: async () => ({ ok: true }),
     getServerLog: () => ({ lines: [] }),

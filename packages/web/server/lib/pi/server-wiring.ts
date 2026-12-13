@@ -530,6 +530,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
     stateStore,
     generation,
     extensions,
+    readStaticMcpTools: (directory) => mcpHost.cachedToolsFor(directory),
     visualizations: visualizationForks,
     toolResponses,
     webUiRuntime,

@@ -233,6 +233,7 @@ function harness(
       reset: () => {},
     },
     extensions,
+    readStaticMcpTools: (directory) => mcpHost.cachedToolsFor(directory),
     toolResponses,
     webUiRuntime,
     titles: {
@@ -2824,5 +2825,160 @@ describe('turn_end entry ids', () => {
     expect(turnEntryIds).toEqual(assistantIds);
     expect(turnEntryIds.some((entryId) => toolResultIds.includes(entryId ?? ''))).toBe(false);
     expect(turnEntryIds.some((entryId) => userIds.includes(entryId ?? ''))).toBe(false);
+  });
+});
+
+describe('cold context breakdown and non-blocking cold reads', () => {
+  test('getContextBreakdown reads a cold historical session without attaching an AgentSession', async () => {
+    const first = harness(authenticatedGeneration());
+    const model = firstCatalogModel();
+    const summary = await first.manager.create({
+      directory: projectDir,
+      model: { provider: model.provider, id: model.id },
+    });
+    const entry = first.lifecycle.mustGet(summary.sessionId);
+    entry.session.sessionManager.appendMessage({
+      role: 'user',
+      content: 'summarize this architecture',
+      timestamp: Date.now() - 1_000,
+    });
+    entry.session.sessionManager.appendMessage({
+      role: 'assistant',
+      api: 'anthropic-messages',
+      content: [{ type: 'text', text: 'Here is a breakdown of the module layout.' }],
+      provider: model.provider,
+      model: model.id,
+      stopReason: 'stop',
+      usage: {
+        input: 1200,
+        output: 300,
+        cacheRead: 400,
+        cacheWrite: 100,
+        totalTokens: 2000,
+        cost: { input: 0.01, output: 0.02, cacheRead: 0.001, cacheWrite: 0.002, total: 0.033 },
+      },
+      timestamp: Date.now(),
+    });
+    await first.manager.shutdown();
+
+    const second = harness(authenticatedGeneration());
+    const breakdown = await second.manager.getContextBreakdown({
+      directory: projectDir,
+      sessionId: summary.sessionId,
+    });
+    expect(second.lifecycle.sessions.has(summary.sessionId)).toBe(false);
+    expect(breakdown.model).toBe(`${model.provider}/${model.id}`);
+    expect(breakdown.usedTokens).toBe(2000);
+    expect(breakdown.measured).toBe(true);
+    expect(breakdown.compacted).toBe(false);
+    expect(breakdown.systemTools?.map((tool) => tool.name)).toEqual(expect.arrayContaining(['read', 'bash', 'edit', 'write']));
+    expect(breakdown.trendSteps).toHaveLength(1);
+    await second.manager.shutdown();
+  });
+
+  test('getContextBreakdown rejects with SESSION_BUSY while the session is tearing down', async () => {
+    const teardownStarted = deferred<void>();
+    const teardownGate = deferred<void>();
+    const fixture = harness(authenticatedGeneration(), {
+      onSessionShutdown: async () => {
+        teardownStarted.resolve();
+        await teardownGate.promise;
+      },
+    });
+    const summary = await fixture.manager.create({ directory: projectDir });
+
+    const disposing = fixture.manager.dispose(summary.sessionId);
+    await teardownStarted.promise;
+
+    await expect(
+      fixture.manager.getContextBreakdown({ directory: summary.directory, sessionId: summary.sessionId }),
+    ).rejects.toMatchObject({ code: 'SESSION_BUSY' });
+
+    teardownGate.resolve();
+    await disposing;
+    await fixture.manager.shutdown();
+  });
+
+  test('getMessages and getStats read from disk without waiting on an in-flight attach', async () => {
+    const first = harness();
+    const summary = await first.manager.create({ directory: projectDir });
+    const entry = first.lifecycle.mustGet(summary.sessionId);
+    entry.session.sessionManager.appendMessage({
+      role: 'user',
+      content: 'hello before restart',
+      timestamp: Date.now(),
+    });
+    await first.manager.shutdown();
+
+    const attachGate = deferred<void>();
+    const attachStarted = deferred<void>();
+    const second = harness(undefined, {
+      inputExtension: (pi) => {
+        pi.on('session_start', async () => {
+          attachStarted.resolve();
+          await attachGate.promise;
+        });
+      },
+    });
+
+    const attaching = second.manager.ensureAttached(summary.sessionId, summary.directory);
+    await attachStarted.promise;
+
+    const page = await second.manager.getMessages({
+      directory: summary.directory,
+      sessionId: summary.sessionId,
+      limit: 10,
+    });
+    const stats = await second.manager.getStats(summary.sessionId, summary.directory);
+    expect(page.messages).toHaveLength(1);
+    expect(stats.stats.totalMessages).toBe(1);
+    expect(second.lifecycle.sessions.has(summary.sessionId)).toBe(false);
+
+    attachGate.resolve();
+    await attaching;
+    expect(second.lifecycle.sessions.has(summary.sessionId)).toBe(true);
+    await second.manager.shutdown();
+  });
+
+  test('getMessages only projects images for messages selected into the returned page', async () => {
+    const first = harness();
+    const summary = await first.manager.create({ directory: projectDir });
+    const entry = first.lifecycle.mustGet(summary.sessionId);
+    const oldBytes = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082', 'hex').toString('base64');
+    const recentBytes = Buffer.from('89504e470d0a1a0a0000000d494844520000000200000002080600000072b60d240000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082', 'hex').toString('base64');
+    entry.session.sessionManager.appendMessage({
+      role: 'user',
+      content: [{ type: 'image', data: oldBytes, mimeType: 'image/png' }],
+      timestamp: Date.now() - 3_000,
+    });
+    entry.session.sessionManager.appendMessage({
+      role: 'user',
+      content: 'middle text',
+      timestamp: Date.now() - 2_000,
+    });
+    entry.session.sessionManager.appendMessage({
+      role: 'user',
+      content: [{ type: 'image', data: recentBytes, mimeType: 'image/png' }],
+      timestamp: Date.now() - 1_000,
+    });
+    await first.manager.shutdown();
+
+    const second = harness();
+    const projectedCalls: number[] = [];
+    const originalProject = second.images.project.bind(second.images);
+    second.images.project = (<Value,>(value: Value, sessionId: string): Value => {
+      projectedCalls.push(1);
+      return originalProject(value, sessionId);
+    });
+
+    const page = await second.manager.getMessages({
+      directory: projectDir,
+      sessionId: summary.sessionId,
+      limit: 1,
+    });
+    expect(page.messages).toHaveLength(1);
+    expect(page.hasMore).toBe(true);
+    expect(projectedCalls).toHaveLength(1);
+    await second.manager.shutdown();
   });
 });

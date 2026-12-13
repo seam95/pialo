@@ -1,8 +1,69 @@
-import type { Message } from "@/lib/pi/model"
+import type { Message, Part } from "@/lib/pi/model"
 import type { DirectoryStore } from "./child-store"
 import type { OptimisticItem } from "./optimistic"
 
 type MessageWindow = { session: Message[] }
+
+export type FetchedMessageWindow = {
+  session: Message[]
+  partsByMessageID: Map<string, Part[]>
+  cursor: string | undefined
+  complete: boolean
+}
+
+export type WindowExtensionGoal = {
+  isSatisfied: (window: FetchedMessageWindow) => boolean
+  targetTurns: number
+}
+
+export const needsInitialWindowExtension = (
+  page: FetchedMessageWindow,
+  goal: WindowExtensionGoal,
+  countTurns: (messages: Message[]) => number,
+  maxRecords: number,
+): boolean => (
+  !page.complete
+  && !goal.isSatisfied(page)
+  && Boolean(page.cursor)
+  && (countTurns(page.session) === 0 || maxRecords - page.session.length > 0)
+)
+
+export const extendInitialMessageWindow = async (input: {
+  firstPage: FetchedMessageWindow
+  goal: WindowExtensionGoal
+  countTurns: (messages: Message[]) => number
+  maxRecords: number
+  maxPageSize: number
+  headroom: number
+  isCurrent: () => boolean
+  fetchOlder: (limit: number, cursor: string) => Promise<FetchedMessageWindow>
+}): Promise<FetchedMessageWindow | null> => {
+  let window = input.firstPage
+  const visited = new Set<string>()
+  while (!window.complete && !input.goal.isSatisfied(window)) {
+    const held = window.session.length
+    const turns = input.countTurns(window.session)
+    const remaining = input.maxRecords - held
+    if (turns > 0 && remaining <= 0) break
+    const cursor = window.cursor
+    if (!cursor || visited.has(cursor)) break
+    visited.add(cursor)
+    const estimate = turns > 0
+      ? Math.ceil((held * input.goal.targetTurns * input.headroom) / turns) - held
+      : input.maxPageSize
+    const limit = turns > 0 ? Math.max(1, Math.min(estimate, remaining)) : estimate
+    const older = await input.fetchOlder(limit, cursor)
+    if (!input.isCurrent()) return null
+    if (older.session.length === 0 && !older.complete) break
+    window = {
+      session: [...older.session, ...window.session],
+      partsByMessageID: new Map([...window.partsByMessageID, ...older.partsByMessageID]),
+      cursor: older.cursor,
+      complete: older.complete,
+    }
+  }
+  return window
+}
 
 export const withoutHistoryOutsideWindow = (
   state: DirectoryStore,

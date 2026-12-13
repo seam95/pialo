@@ -191,7 +191,7 @@ export type DirectoryValidation =
 export interface SessionProjectDependencies {
   validateDirectoryPath: (directory: string) => Promise<DirectoryValidation>;
   registerSessionProject: (resolve: (projects: SessionProject[]) => Promise<SessionProject>) => Promise<SessionProject>;
-  resolveSessionDirectory: (sessionID: string) => Promise<string | null>;
+  resolveSessionDirectory: (sessionID: string, directoryHint?: string) => Promise<string | null>;
   emitWorktreeChanged?: (event: { directories: string[]; at: number }) => void;
   linkedWorktreeRoot?: (directory: string) => Promise<string | null>;
 }
