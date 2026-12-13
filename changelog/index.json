@@ -1,5 +1,71 @@
 [
   {
+    "version": "0.3.0",
+    "date": "2026-12-13",
+    "title": "Charts you can tweak in place",
+    "intro": null,
+    "app": {
+      "new": [
+        "**Charts in the reply.** Ask for a chart, a dashboard or a timeline and it renders in the conversation with hover details and real values. Bar, line, area, scatter, pie, heatmap, calendar, flame charts, request waterfalls and more draw from the data in the session.",
+        "**Tweak a chart in place.** A Tweak panel lists the sliders, color pickers and switches a chart exposes, and each change applies as you drag. The panel keeps what you set, and the chart comes back that way when the session reopens.",
+        "**Export a chart as one file.** Download a chart with its data and styling in one HTML file that opens without the app.",
+        "**Ask the model about a chart.** A chart can send a follow-up that quotes what it shows, behind a confirm dialog.",
+        "**A session can lead the others.** Make Lead turns a session into the supervisor of its subsessions. A digest row above the chat lists pending decisions, active work and suggestions, the decision chips answer in one click, and a brief dialog holds the full picture.",
+        "**Hand a session to its Lead.** The session menu hands over a same-project session, the phone app does the same from the sidebar, and Lead sessions carry a badge.",
+        "**Wait without spending a turn.** The model can wait for a countdown or a condition, and the composer bar shows each wait with its countdown and a stop button.",
+        "**Talk to a running subagent.** A managed subagent takes a message while it works, and a banner says the parent took over.",
+        "**Stop, archive and steer a subagent.** The parent can stop or archive a managed subagent, and a watchdog names one that stalled or runs long. A read-only role can run vetted read-only shell commands to check its work.",
+        "**Move a session into a worktree.** `enter_worktree` relocates the session when the turn ends and replays what was typed, and `integrate_worktree` asks before moving commits back and cleaning up.",
+        "**See the exact request the model gets.** The context panel has a request inspector with snapshots, category filters, a new-only view, size sorting, schema lookup and truncation notices.",
+        "**Git and Changes are one panel.** Staging, diff review, hunk actions, committing and branch sync happen on one surface: split view when there is room, a stacked list with a compact commit bar when there is not.",
+        "**The desktop app updates itself.** Builds check GitHub Releases and offer the new version in the update dialog. An unsigned or ad-hoc macOS bundle refuses in-place replacement and says why."
+      ],
+      "improvements": [
+        "Settings: MCP servers, skills, prompts and subagent roles open as in-page details with their status, logs, edits and delete actions.",
+        "Settings: each plugin row hints that it opens, and a tool shows its description.",
+        "Sidebar: every row shares one time slot, empty while a session waits on you, a blue duration while it runs, green while unread, and a short relative time such as 55m or 12h once you have read it. A Display option turns it off.",
+        "Chat: prompt navigator dots start at two prompts, and hovering one shows a preview of what it points at.",
+        "Context panel: the header, the three-card overview and the trend chart are rebuilt around what the next request will cost.",
+        "MCP: a stdio server starts on first use and keeps its catalog, so a project with many servers opens faster.",
+        "Performance: a cold history session opens from disk, and idle sessions are reaped.",
+        "Providers: the Google AI Ultra plan is listed beside the other Google providers.",
+        "Changes: the file list opens as a tree by default."
+      ],
+      "fixes": [
+        "Chat: a compaction notice no longer appears twice for the same compaction.",
+        "Chat: a folded turn no longer shows subagent rows inside it.",
+        "Chat: a new session takes its name from the first message.",
+        "Chat: the work-status panel header has its toggle back.",
+        "Chat: a long chart no longer blocks scrolling the page past it.",
+        "Files: creating a file, keeping a draft, opening a file with a BOM and autosaving a large file work again.",
+        "Files: a table edit keeps the content you typed.",
+        "Git: pathspecs, branch and stash targets, worktree cleanup, conflict handling, SSH remotes and LFS behave.",
+        "Settings: a file with a BOM loads, a CLI-owned value stays locked, a failed recovery write is reported, profile saves keep their values, and a tunnel loads again.",
+        "Desktop: a login shell that starts background jobs no longer blocks startup and quit.",
+        "Security: a server without a password rejects DNS rebinding, and a project folder is checked before it is created.",
+        "MCP: each server row reports its real connection status.",
+        "Mobile: the tweak sheet has its own scroll area.",
+        "Localization: model titles and typed text follow their own text direction."
+      ],
+      "sdk": [
+        "Waits: `session.listWaits` and `session.stopWait` manage waits, and `session.waitsChanged` announces them.",
+        "Sessions: `session.move` relocates a session to another folder, and `session.contextRequest` returns the request the model received.",
+        "Lead: `lead.readBrief`, `lead.dismissSuggestion` and `lead.handOverSession` drive the Lead workbench.",
+        "Subagents: `subagent_result` accepts a blocking wait, `session_stop` and `session_archive` control a managed child, and a read-only role can take a read-only bash tool.",
+        "Visualizations: a frame calls `window.pialo.setWidgetState`, registers tweaks and sends a follow-up, each validated against the contracts before it lands.",
+        "Charts: the contracts carry a validator for the standard chart families."
+      ],
+      "misc": [
+        "Bundled Pi updated to 1.9.0.",
+        "The quick-start pins on the new-session draft are gone.",
+        "Inline reply pages (`pialo_render`, `openui-lang`) are replaced by visualizations.",
+        "The context panel drops its separate browser tab.",
+        "The Windows installer builds on macOS."
+      ]
+    },
+    "vscode": null
+  },
+  {
     "version": "0.2.2",
     "date": "2026-11-30",
     "title": "Edit sent messages and branch",

@@ -1,6 +1,6 @@
 {
   "name": "pialo-monorepo",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "description": "Pialo monorepo workspace for web, ui, and desktop runtimes",
   "private": true,
   "type": "module",
