@@ -175,6 +175,10 @@ export const BuiltinPluginDetail: React.FC<BuiltinPluginDetailProps> = ({
 }) => {
   const { t } = useI18n();
   const text = builtinPluginText(plugin, t);
+  const visualizeOfflineOnly = useUIStore((state) => state.visualizeOfflineOnly);
+  const visualizeOfflineOnlyLocked = useUIStore((state) => state.visualizeOfflineOnlyLocked);
+  const visualizeOfflineOnlyLockReason = useUIStore((state) => state.visualizeOfflineOnlyLockReason);
+  const setVisualizeOfflineOnly = useUIStore((state) => state.setVisualizeOfflineOnly);
   const subsessionNewTaskPrompt = useUIStore((state) => state.subsessionNewTaskPrompt);
   const setSubsessionNewTaskPrompt = useUIStore((state) => state.setSubsessionNewTaskPrompt);
   const subsessionWaitsEnabled = useUIStore((state) => state.subsessionWaitsEnabled);
@@ -183,6 +187,14 @@ export const BuiltinPluginDetail: React.FC<BuiltinPluginDetailProps> = ({
   const setSubsessionLeadEnabled = useUIStore((state) => state.setSubsessionLeadEnabled);
   const isSubsessions = plugin.kind === 'catalog' && plugin.catalogId === 'subsessions';
   const isSubagents = plugin.kind === 'catalog' && plugin.catalogId === 'subagents';
+  const isVisualize = plugin.kind === 'instance' && plugin.instanceId === 'visualize';
+  const offlineOnlyReason = visualizeOfflineOnlyLocked
+    ? t(visualizeOfflineOnlyLockReason === 'env'
+      ? 'settings.plugins.visualize.offlineOnly.lockedEnv'
+      : 'settings.plugins.visualize.offlineOnly.locked')
+    : control.checked
+      ? null
+      : t('settings.plugins.visualize.offlineOnly.needsPlugin');
 
   return (
     <div>
@@ -199,10 +211,6 @@ export const BuiltinPluginDetail: React.FC<BuiltinPluginDetailProps> = ({
         disabled={control.disabled}
         onToggle={control.toggle}
       />
-
-      {control.secondary !== null && control.secondary !== undefined ? (
-        <div className="mt-2">{control.secondary}</div>
-      ) : null}
 
       {error !== null ? (
         <p role="alert" className="mt-3 typography-meta break-all text-[var(--status-error)]">{error}</p>
@@ -263,6 +271,24 @@ export const BuiltinPluginDetail: React.FC<BuiltinPluginDetailProps> = ({
             {t('settings.plugins.subagents.manage')}
             <Icon name="arrow-right-s" className="size-3.5" />
           </Button>
+        </SettingsSection>
+      ) : null}
+
+      {isVisualize ? (
+        <SettingsSection title={t('settings.plugins.detail.settings')}>
+          <SettingsFieldRow
+            label={t('settings.plugins.visualize.offlineOnly.title')}
+            description={offlineOnlyReason}
+            settingsItem="plugins.visualize.offlineOnly"
+          >
+            <Switch
+              size="sm"
+              checked={visualizeOfflineOnly || visualizeOfflineOnlyLocked}
+              disabled={visualizeOfflineOnlyLocked || !control.checked}
+              aria-label={t('settings.plugins.visualize.offlineOnly.enableAria')}
+              onCheckedChange={setVisualizeOfflineOnly}
+            />
+          </SettingsFieldRow>
         </SettingsSection>
       ) : null}
 

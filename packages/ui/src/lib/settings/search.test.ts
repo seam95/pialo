@@ -216,8 +216,8 @@ describe('settings search', () => {
     expect(plugins.some((entry) => entry.id === 'plugins.install' && entry.page === 'plugins')).toBe(true);
     expect(plugins.some((entry) => entry.id === 'plugins.packages' && entry.page === 'plugins')).toBe(true);
     expect(plugins.some((entry) => entry.id === 'plugins.extensions')).toBe(false);
-    expect(plugins.some((entry) => entry.id === 'plugins.visualize.offlineOnly' && entry.page === 'plugins')).toBe(true);
-    expect(ids('offline only').some((entry) => entry.id === 'plugins.visualize.offlineOnly')).toBe(true);
+    expect(plugins.some((entry) => entry.id === 'plugins.visualize.offlineOnly')).toBe(false);
+    expect(ids('offline only').some((entry) => entry.id === 'plugins.visualize')).toBe(true);
     for (const id of [
       'plugins.subagents', 'plugins.subsessions', 'plugins.codemode',
       'plugins.toolSearch', 'plugins.todos', 'plugins.visualize', 'plugins.schedule', 'plugins.backgroundCommands',

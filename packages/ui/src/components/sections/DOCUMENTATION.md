@@ -211,14 +211,15 @@ The workbench does not own the trust controls.
 - `packages.list` 填充两个列表。安装、更新、移除、启用分别对应 `packages.install`、`packages.update`、`packages.remove`、`packages.setEnabled`。本地插件的开关通过 `packages.setResourceEnabled` 写入 `extension:<path>`，作用域由文件所在位置决定。
 - 列表每行只放一个开关和该插件的能力数量：内置插件显示工具数（Visualize 没有工具，不计数量也没有工具列表），安装的包和本地扩展显示工具数与命令数。其余操作在详情页。点行的其他位置进入详情，点开关只切换状态，不离开列表。
 - 每个内置插件只有一个开关，路由到拥有它的存储。`builtin:subagents`、`builtin:subsessions`、`builtin:tool-search` 走 `packages.setResourceEnabled`；Code Mode 走 `usePiSettingsStore.update`，写 `~/.pi/agent/settings.json`；Pialo 工具开关写 `useUIStore` 并自动保存。目录条目缺失时，三个目录驱动的开关禁用。行内只显示非稳定状态（`saving`、`applying`、`failed`、`loading`），开/关本身交给开关。来源标签说明 Code Mode 和工具搜索来自 Pi SDK，其余七个由本宿主注册；`builtinPlugins.ts` 的静态表持有这个划分，因为线上目录不报告 `builtin:` 条目来自哪一侧。
-- Visualize 卡片代表内置 `visualize` 技能，不列工具名，因此这一行既没有工具计数也不显示工具列表。它写 `useUIStore.agentVisualizeEnabled`，服务端据此在准入时隐藏或放行 `builtin:visualize`；Skills 页不再提供同一个开关。卡片正文里内嵌 `visualizeOfflineOnly` 子开关，写同一个 store 并自动保存。主开关关闭时子开关禁用并说明要先开启 Visualize；`visualizeOfflineOnlyLocked` 为真（环境变量 `PIALO_VISUALIZE_OFFLINE_ONLY` 已设）时子开关同样禁用、显示为开启，并说明锁定来源。锁定标志由 `/api/config/settings` 的 `visualizeOfflineOnlyLocked` 写入 store，卡片只读它，不自行读环境变量。子开关是行内唯一嵌套控件，点击与键盘事件都停在这一层，不会带着行一起进入详情页。
-- 插件自己的设置放在详情页。会话管理在详情里放 `subsessionNewTaskPrompt`，插件关闭时禁用；子智能体在详情里链接到 Roles 页。Code Mode 在详情里显示 store 的错误和重试，其他插件不受影响。Visualize 的离线子开关是唯一放在列表行里的插件设置，因为它与主开关共同决定同一个能力能不能用，放进详情会让一个常用开关多出一次点击。
+- Visualize 卡片代表内置 `visualize` 技能，不列工具名，因此这一行既没有工具计数也不显示工具列表。它写 `useUIStore.agentVisualizeEnabled`，服务端据此在准入时隐藏或放行 `builtin:visualize`；Skills 页不再提供同一个开关。卡片只放这一个开关，`visualizeOfflineOnly` 不在这里出现。
+- 插件自己的设置放在详情页。会话管理在详情里放 `subsessionNewTaskPrompt`，插件关闭时禁用；子智能体在详情里链接到 Roles 页；Visualize 在详情里放离线开关。Code Mode 在详情里显示 store 的错误和重试，其他插件不受影响。
+- Visualize 详情里的 `visualizeOfflineOnly` 开关写 `useUIStore` 并自动保存。主开关关闭时开关禁用并说明要先开启 Visualize；`visualizeOfflineOnlyLocked` 为真（环境变量 `PIALO_VISUALIZE_OFFLINE_ONLY` 已设）时同样禁用、显示为开启，并说明锁定来源。锁定标志由 `/api/config/settings` 的 `visualizeOfflineOnlyLocked` 写入 store，详情页只读它，不自行读环境变量。
 - 已安装包和本地插件在同一列表里按名称排列，不再按启用状态分组。一个包认领 `packageSource` 和作用域都匹配的扩展，因此同一包装在两处不会认领另一作用域的文件；没有 `packageSource` 时回退到 `installedPath` 前缀匹配。被认领的扩展把工具和命令数量加到包行，不再作为本地插件出现。Pi 设置排除的本地文件显示为只读。
 - 全局页的作用域筛选统计内置和用户插件，`all` 是两者之和。项目 Capability 标签只显示 `project` 作用域的包、本地扩展、失败和更新。搜索只匹配当前显示的分组，并只留下命中项。
 - 目录的 `installFailures` 和扩展加载错误出现在列表上方的 attention 区。单个插件的错误同时出现在它的详情页。
 - 子智能体与子会话使用全局插件开关。无项目时仍可查看和切换。目录分别提供已保存的目标和宿主应用状态。插件页在 `catalog.changed` 或重连后重新读取目录。重载失败时，重试会重新提交已保存的目标。
 - 页面打开时自动运行 `packages.checkUpdates`，走服务端缓存。有更新的包在行上显示“可更新”，更新按钮在详情页；更新之后强制复查一次。检查失败、传输异常或离线模式时，已安装列表上方显示一行提示，不把失败当成“全部最新”。`plugins.updates` 不再是搜索锚点。
-- 详情选择存在 `useUIStore.pluginsDetailSelection`，并带上所属 `directory`，目录一变就回到列表。`SettingsView` 的搜索点击也会清空它，因此停在某个详情页时搜索其他插件仍能回到列表看到锚点。会话管理的新任务关键词、会话等待与 Lead 统筹子开关（`subsessionWaitsEnabled` / `subsessionLeadEnabled`）并入 `plugins.subsessions` 搜索项；详情页里的设置不单独索引。
+- 详情选择存在 `useUIStore.pluginsDetailSelection`，并带上所属 `directory`，目录一变就回到列表。`SettingsView` 的搜索点击也会清空它，因此停在某个详情页时搜索其他插件仍能回到列表看到锚点。会话管理的新任务关键词、会话等待与 Lead 统筹子开关（`subsessionWaitsEnabled` / `subsessionLeadEnabled`）和 Visualize 的离线开关都并入各自插件行的 `searchKeys`；详情页里的设置不单独索引。
 - 工具区默认只显示工具名。目录条目带 `toolDetails` 时，节标题右侧出现“显示描述”，展开后每个工具一行、描述两行截断，再点收起。内置插件里只有子智能体和会话管理带描述：其余内置插件与 Pi SDK 的单工具没有描述来源，保持 chips。
 - `setPackageEnabled` 之后会跟一次 `listPackages(directory)`。服务端自己的响应在没有当前目录的情况下解析，可能丢掉项目包和扩展，所以工作台在 `directory` 存在时用权威的目录响应替换它。
 
@@ -517,6 +518,10 @@ Shell 退出关闭标签页和项目操作打开终端按用户要求保留。
 ### 为什么每个插件有独立的详情页
 
 列表要能一次扫完八个内置插件和已安装项，所以行里只留来源、数量和一个开关。设置、工具清单、更新和移除都会把一个行撑高数倍，也会让“点哪里只是切换、点哪里会进详情”变得难以预料。详情页也让更新、移除和每项设置各归其位。代价是更新和移除多了一次点击，换来列表始终是一张可扫视的表。
+
+### 为什么 Visualize 的离线开关在详情页而不是列表行
+
+离线开关曾内嵌在 Visualize 行里，理由是少一次点击。但那一行整行可点击，嵌套的控件把卡片撑高，在窄容器里挤到描述文字上；同一个设置也同时在详情页里渲染，两个入口写同一个 store。现在列表每行只留一个开关，Visualize 的设置只放在详情页，和其他内置插件一致。
 
 ### Why the catalog-driven built-in switches are disabled while the entry is missing
 

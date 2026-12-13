@@ -3,7 +3,6 @@ import type { ActivationState, WireExtensionEntry } from '@pialo/contracts';
 import { useShallow } from 'zustand/react/shallow';
 
 import { Button } from '@/components/ui/button';
-import { Switch } from '@/components/ui/switch';
 import { SettingsCardPill } from '@/components/sections/shared/SettingsCards';
 import { usePiSettingsLoad } from '@/hooks/usePiSettingsLoad';
 import { useI18n } from '@/lib/i18n';
@@ -20,7 +19,6 @@ export interface BuiltinPluginControl {
   disabled: boolean;
   pill: React.ReactNode;
   retry: React.ReactNode;
-  secondary: React.ReactNode;
   toggle: (checked: boolean) => void;
 }
 
@@ -62,16 +60,11 @@ export function useBuiltinPluginControls({
     backgroundCommands: state.setAgentBackgroundCommandsToolEnabled,
     worktree: state.setAgentWorktreeToolEnabled,
   })));
-  const visualizeOfflineOnly = useUIStore((state) => state.visualizeOfflineOnly);
-  const visualizeOfflineOnlyLocked = useUIStore((state) => state.visualizeOfflineOnlyLocked);
-  const visualizeOfflineOnlyLockReason = useUIStore((state) => state.visualizeOfflineOnlyLockReason);
-  const setVisualizeOfflineOnly = useUIStore((state) => state.setVisualizeOfflineOnly);
-
   const catalogSwitch = (catalogId: CatalogPluginId): BuiltinPluginControl => {
     const entry = catalogDriven[catalogId];
     const busy = busyKey !== null;
     if (entry === null) {
-      return { checked: false, disabled: true, pill: null, retry: null, secondary: null, toggle: () => {} };
+      return { checked: false, disabled: true, pill: null, retry: null, toggle: () => {} };
     }
     const state: ActivationState = entry.activationState ?? (entry.enabled === false ? 'disabled' : 'enabled');
     const isSaving = busyKey === `resource:${CATALOG_PLUGIN_IDS[catalogId]}`;
@@ -97,7 +90,6 @@ export function useBuiltinPluginControls({
       disabled: busy || state === 'applying',
       pill,
       retry,
-      secondary: null,
       toggle: (checked: boolean) => { void onSetResourceEnabled(CATALOG_PLUGIN_IDS[catalogId], checked, 'user'); },
     };
   };
@@ -114,39 +106,8 @@ export function useBuiltinPluginControls({
           {t('settings.plugins.builtin.retry')}
         </Button>
       ) : null,
-      secondary: null,
       toggle: (checked: boolean) => { void piUpdate({ codemodeEnabled: checked }); },
     };
-  };
-
-  const offlineOnlySwitch = (pluginEnabled: boolean): React.ReactNode => {
-    const reason = visualizeOfflineOnlyLocked
-      ? t(visualizeOfflineOnlyLockReason === 'env'
-        ? 'settings.plugins.visualize.offlineOnly.lockedEnv'
-        : 'settings.plugins.visualize.offlineOnly.locked')
-      : pluginEnabled
-        ? null
-        : t('settings.plugins.visualize.offlineOnly.needsPlugin');
-    return (
-      <div
-        data-settings-item="plugins.visualize.offlineOnly"
-        className="flex items-start gap-2 ps-6"
-        onClick={(event) => event.stopPropagation()}
-        onKeyDown={(event) => event.stopPropagation()}
-      >
-        <Switch
-          size="sm"
-          checked={visualizeOfflineOnly || visualizeOfflineOnlyLocked}
-          disabled={visualizeOfflineOnlyLocked || !pluginEnabled}
-          aria-label={t('settings.plugins.visualize.offlineOnly.enableAria')}
-          onCheckedChange={setVisualizeOfflineOnly}
-        />
-        <div className="min-w-0">
-          <p className="typography-ui-label text-foreground">{t('settings.plugins.visualize.offlineOnly.title')}</p>
-          {reason !== null ? <p className="typography-micro text-muted-foreground">{reason}</p> : null}
-        </div>
-      </div>
-    );
   };
 
   const controlOf = (plugin: BuiltinPluginDefinition): BuiltinPluginControl => {
@@ -157,7 +118,6 @@ export function useBuiltinPluginControls({
       disabled: false,
       pill: null,
       retry: null,
-      secondary: plugin.instanceId === 'visualize' ? offlineOnlySwitch(instanceTools.visualize) : null,
       toggle: (checked: boolean) => { setters[plugin.instanceId](checked); },
     };
   };

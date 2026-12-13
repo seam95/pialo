@@ -44,13 +44,6 @@ export const PLUGIN_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     keywords: ['visualize', 'visualization', 'charts', 'diagrams', 'interactive', 'html', 'page', 'offline', 'offline only', 'PIALO_VISUALIZE_OFFLINE_ONLY', 'built-in', 'builtin'],
   },
   {
-    id: 'plugins.visualize.offlineOnly',
-    page: 'plugins',
-    titleKey: 'settings.plugins.visualize.offlineOnly.title',
-    descriptionKey: 'settings.plugins.visualize.offlineOnly.enableAria',
-    keywords: ['offline', 'offline only', 'network', 'cdn', 'PIALO_VISUALIZE_OFFLINE_ONLY', 'visualize', 'visualization'],
-  },
-  {
     id: 'plugins.schedule',
     page: 'plugins',
     titleKey: 'settings.plugins.schedule.title',

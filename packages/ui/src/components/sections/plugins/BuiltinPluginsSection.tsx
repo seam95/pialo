@@ -61,9 +61,6 @@ export const BuiltinPluginsSection: React.FC<BuiltinPluginsSectionProps> = ({
                   {control.pill}
                 </div>
                 <p className="mt-0.5 typography-micro truncate text-muted-foreground">{text.description}</p>
-                {control.secondary !== null ? (
-                  <div className="mt-2">{control.secondary}</div>
-                ) : null}
               </div>
               {plugin.tools.length > 0 ? (
                 <span className="flex shrink-0 items-center gap-0.5 typography-micro tabular-nums text-muted-foreground group-hover:text-foreground">

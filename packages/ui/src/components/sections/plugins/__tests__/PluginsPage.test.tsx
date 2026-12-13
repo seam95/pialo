@@ -390,21 +390,27 @@ describe('PluginsPage', () => {
     expect(container.textContent).toContain('integrate_worktree');
   });
 
-  test('embeds the offline-only switch in the Visualize card and explains why it is disabled', async () => {
+  test('keeps the offline-only switch out of the Visualize card', async () => {
     await setup({ directory: null, catalog: builtinCatalog() });
-    const { useUIStore } = await import('@/stores/useUIStore');
     const container = await render();
     await settle();
 
     const card = container.querySelector('[data-settings-item="plugins.visualize"]');
     expect(card?.textContent).toContain('Visualize');
     expect(card?.textContent).not.toContain('tools');
-    expect(card?.querySelector('[data-settings-item="plugins.visualize.offlineOnly"]')).not.toBeNull();
+    expect(card?.querySelector('[data-settings-item="plugins.visualize.offlineOnly"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Load only local assets in visualizations"]')).toBeNull();
+  });
 
-    const offline = switchFor(container, 'Load only local assets in visualizations');
-    expect(isDisabled(offline)).toBe(false);
-    expect(offline.getAttribute('aria-checked')).toBe('false');
-    await act(async () => { offline.click(); });
+  test('keeps the offline-only switch inside the Visualize detail and explains why it is disabled', async () => {
+    await setup({ directory: null, catalog: builtinCatalog() });
+    const { useUIStore } = await import('@/stores/useUIStore');
+    const container = await render();
+    await settle();
+    await openRow(container, 'Visualize');
+
+    expect(container.querySelector('[data-settings-item="plugins.visualize.offlineOnly"]')).not.toBeNull();
+    await act(async () => { switchFor(container, 'Load only local assets in visualizations').click(); });
     await settle();
     expect(useUIStore.getState().visualizeOfflineOnly).toBe(true);
 
@@ -422,16 +428,6 @@ describe('PluginsPage', () => {
 
     await act(async () => { useUIStore.setState({ visualizeOfflineOnlyLockReason: null }); });
     expect(container.textContent).toContain('Locked by the host, so it cannot be changed here.');
-  });
-
-  test('keeps the offline-only switch inside the Visualize detail', async () => {
-    await setup({ directory: null, catalog: builtinCatalog() });
-    const container = await render();
-    await settle();
-    await openRow(container, 'Visualize');
-
-    expect(container.querySelector('[data-settings-item="plugins.visualize.offlineOnly"]')).not.toBeNull();
-    expect(isDisabled(switchFor(container, 'Load only local assets in visualizations'))).toBe(false);
   });
 
   test('finds Visualize through its offline-only setting', async () => {
