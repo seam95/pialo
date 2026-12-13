@@ -4,6 +4,7 @@ import type { AgentDefinition } from '@pialo/contracts';
 import { Icon } from '@/components/icon/Icon';
 import { toast } from '@/components/ui';
 import { Button } from '@/components/ui/button';
+import { useCapabilityDetailReset } from '@/components/sections/shared/capabilityDetailReset';
 import {
   CapabilityEmptyState,
   CapabilityGroupHeader,
@@ -16,12 +17,13 @@ import { openProjectTrustSettings } from '@/components/sections/shared/capabilit
 import { SettingsCardChip } from '@/components/sections/shared/SettingsCards';
 import { SettingsPageLayout } from '@/components/sections/shared/SettingsPageLayout';
 import { SettingsSection } from '@/components/sections/shared/SettingsSection';
-import { AgentEditorDialog } from './AgentEditorDialog';
+import { AgentDetail } from './AgentDetail';
 import { agentEditorTargetOf, type AgentDefinitionFileScope, type AgentEditorTarget } from './agentSaveInput';
 import { useAgentDefinitions } from '@/hooks/useAgentDefinitions';
 import { useRuntimeAPIs } from '@/hooks/useRuntimeAPIs';
 import { isBrowserClientRuntime } from '@/lib/desktop';
 import { useI18n } from '@/lib/i18n';
+import { getRuntimeKey } from '@/lib/runtime-switch';
 
 type ScopeFilter = 'all' | 'builtin' | 'user' | 'project';
 type RoleScope = AgentDefinition['scope'];
@@ -29,6 +31,12 @@ type RoleScope = AgentDefinition['scope'];
 interface RoleCard {
   role: AgentDefinition;
   override: (AgentDefinition & { scope: AgentDefinitionFileScope }) | null;
+}
+
+interface AgentDetailSelection {
+  directory: string | null;
+  runtimeKey: string;
+  target: AgentEditorTarget;
 }
 
 const GROUP_ORDER: readonly RoleScope[] = ['builtin', 'user', 'project'];
@@ -75,7 +83,13 @@ export const AgentsWorkbench: React.FC<AgentsWorkbenchProps> = ({ directory, sco
   const controller = useAgentDefinitions(directory);
   const [scopeFilter, setScopeFilter] = React.useState<ScopeFilter>('all');
   const [search, setSearch] = React.useState('');
-  const [editor, setEditor] = React.useState<AgentEditorTarget | null>(null);
+  const [selection, setSelection] = React.useState<AgentDetailSelection | null>(null);
+  const runtimeKey = getRuntimeKey();
+  const activeTarget = selection !== null
+    && selection.directory === directory
+    && selection.runtimeKey === runtimeKey
+    ? selection.target
+    : null;
   const runtime = useRuntimeAPIs();
   const revealPath = runtime.files.revealPath?.bind(runtime.files);
   const canReveal = revealPath !== undefined && !isBrowserClientRuntime(runtime.runtime.platform);
@@ -86,6 +100,16 @@ export const AgentsWorkbench: React.FC<AgentsWorkbenchProps> = ({ directory, sco
       toast.error(t('sidebarFilesTree.toast.revealFailed'));
     });
   };
+
+  const openTarget = (target: AgentEditorTarget): void => {
+    setSelection({ directory, runtimeKey, target });
+  };
+
+  const backToList = (): void => {
+    setSelection(null);
+  };
+
+  useCapabilityDetailReset(backToList);
 
   const snapshot = controller.snapshot;
   const roles = snapshot?.definitions ?? [];
@@ -113,54 +137,63 @@ export const AgentsWorkbench: React.FC<AgentsWorkbenchProps> = ({ directory, sco
   ));
   const showTrustNotice = scope === 'project' && directory !== null && snapshot !== null && !projectTrusted;
 
+  if (activeTarget !== null) {
+    const detailKey = activeTarget.kind === 'create' ? 'create' : activeTarget.definition.source;
+    return (
+      <AgentDetail
+        key={detailKey}
+        target={activeTarget}
+        snapshot={snapshot}
+        saving={controller.saving}
+        onRevealFile={canReveal ? revealFile : null}
+        onBack={backToList}
+        onSave={controller.save}
+        onRemove={controller.remove}
+      />
+    );
+  }
+
   const renderCard = ({ role, override }: RoleCard) => {
     const shown = override ?? role;
-    const revealTarget = canReveal ? shown.path : null;
+    const toolCount = shown.tools?.length ?? 0;
+    const subtitle = shown.description || shown.file;
+    const subtitleIsFile = !shown.description && shown.file !== null;
     return (
       <div
         key={role.source}
-        className="tr-tile flex flex-col gap-2.5 rounded-lg px-4 py-3 @sm:flex-row @sm:items-center @sm:gap-3"
+        role="button"
+        tabIndex={0}
+        className="tr-tile tr-tile-hover group flex cursor-pointer items-center gap-3 rounded-lg px-3.5 py-2.5"
+        onClick={() => openTarget(agentEditorTargetOf(shown, scope, directory))}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          event.preventDefault();
+          openTarget(agentEditorTargetOf(shown, scope, directory));
+        }}
       >
-        <span className="tr-tile-inset hidden size-8 shrink-0 items-center justify-center rounded-md @sm:flex">
+        <span className="tr-tile-inset flex size-8 shrink-0 items-center justify-center rounded-md">
           <Icon name="robot-2" className="size-4 text-muted-foreground" />
         </span>
-        <div className="min-w-0 flex-1 space-y-1">
+        <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <span dir="ltr" title={shown.name} className="min-w-0 truncate typography-ui-label font-medium text-foreground">{shown.name}</span>
             <SettingsCardChip>{t(SCOPE_LABEL_KEYS[role.scope])}</SettingsCardChip>
             {override ? <SettingsCardChip>{t(OVERRIDE_LABEL_KEYS[override.scope])}</SettingsCardChip> : null}
           </div>
-          {shown.description ? (
-            <p title={shown.description} className="typography-meta text-muted-foreground line-clamp-2">{shown.description}</p>
-          ) : null}
-          {shown.file ? (
-            <p dir="ltr" className="typography-micro break-all font-mono text-muted-foreground">{shown.file}</p>
-          ) : null}
-          {shown.tools && shown.tools.length > 0 ? (
-            <p dir="ltr" className="typography-micro text-muted-foreground">{t('settings.agents.tools', { tools: shown.tools.join(', ') })}</p>
-          ) : null}
-        </div>
-        <div className="flex shrink-0 items-center justify-end gap-1.5">
-          {revealTarget ? (
-            <Button
-              size="icon"
-              variant="ghost"
-              className="size-7"
-              aria-label={t('settings.agents.actions.reveal', { name: shown.name })}
-              onClick={() => revealFile(revealTarget)}
+          {subtitle ? (
+            <p
+              dir={subtitleIsFile ? 'ltr' : undefined}
+              title={subtitle}
+              className={`mt-0.5 truncate typography-micro text-muted-foreground${subtitleIsFile ? ' font-mono' : ''}`}
             >
-              <Icon name="folder-received" className="size-3.5" />
-            </Button>
+              {subtitle}
+            </p>
           ) : null}
-          <Button
-            size="sm"
-            variant="ghost"
-            aria-label={t('settings.agents.actions.edit', { name: shown.name })}
-            onClick={() => setEditor(agentEditorTargetOf(shown, scope, directory))}
-          >
-            {t('settings.mcp.workbench.actions.edit')}
-          </Button>
         </div>
+        <span className="flex shrink-0 items-center gap-0.5 typography-micro tabular-nums text-muted-foreground group-hover:text-foreground">
+          {toolCount > 0 ? t('settings.plugins.workbench.extensionTools', { count: toolCount }) : null}
+          <Icon name="arrow-right-s" className="size-3.5" />
+        </span>
       </div>
     );
   };
@@ -214,7 +247,7 @@ export const AgentsWorkbench: React.FC<AgentsWorkbenchProps> = ({ directory, sco
             <Button
               size="sm"
               data-settings-item={scope === 'user' ? 'agents.create' : undefined}
-              onClick={() => setEditor({ kind: 'create', scope, directory })}
+              onClick={() => openTarget({ kind: 'create', scope, directory })}
             >
               {t('settings.agents.create')}
             </Button>
@@ -252,19 +285,9 @@ export const AgentsWorkbench: React.FC<AgentsWorkbenchProps> = ({ directory, sco
         </SettingsSection>
       ) : null}
 
-      <SettingsSection settingsItem={scope === 'project' ? 'projects.capability.agents' : 'agents.list'} className={problems.length > 0 ? 'pt-6' : undefined}>        {listBody()}
+      <SettingsSection settingsItem={scope === 'project' ? 'projects.capability.agents' : 'agents.list'} className={problems.length > 0 ? 'pt-6' : undefined}>
+        {listBody()}
       </SettingsSection>
-
-      {editor ? (
-        <AgentEditorDialog
-          target={editor}
-          snapshot={snapshot}
-          saving={controller.saving}
-          onClose={() => setEditor(null)}
-          onSave={controller.save}
-          onRemove={controller.remove}
-        />
-      ) : null}
     </>
   );
 };

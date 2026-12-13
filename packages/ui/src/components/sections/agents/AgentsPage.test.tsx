@@ -214,14 +214,17 @@ describe('AgentsPage', () => {
     return found;
   };
 
-  // A built-in role and the role that overrides it share a name, so a row is found by its file path.
-  const editButton = (scope: ParentNode, name: string, rowText?: string): HTMLButtonElement => {
-    const row = rowText === undefined
-      ? scope
-      : Array.from(scope.querySelectorAll<HTMLElement>('.tr-tile')).find((tile) => tile.textContent?.includes(rowText));
-    const found = row?.querySelector<HTMLButtonElement>(`[aria-label="Edit subagent ${name}"]`);
-    if (!found) throw new Error(`Missing edit button for ${name} in ${rowText ?? 'any row'}`);
+  const rowFor = (scope: ParentNode, name: string): HTMLElement => {
+    const found = Array.from(scope.querySelectorAll<HTMLElement>('.tr-tile')).find((tile) => (
+      Array.from(tile.querySelectorAll('span')).some((span) => span.textContent?.trim() === name)
+    ));
+    if (!found) throw new Error(`Missing role row: ${name}`);
     return found;
+  };
+
+  const openRole = async (scope: ParentNode, name: string): Promise<void> => {
+    await act(async () => { rowFor(scope, name).click(); });
+    await settle();
   };
 
   const dialog = (): HTMLElement => {
@@ -267,33 +270,32 @@ describe('AgentsPage', () => {
     expect(container.textContent).toContain('Built-in subagents');
     expect(container.textContent).not.toContain('User subagents');
     expect(container.textContent).toContain('Overridden by a user subagent');
-    expect(container.textContent).not.toContain('.agents/agents/auditor.md');
+    expect(container.textContent).not.toContain('auditor');
     expect(container.textContent).toContain('agents/broken.md');
     expect(container.textContent).toContain('the file has no prompt');
     expect(container.querySelector('[data-settings-item="agents.list"]')).not.toBeNull();
     expect(container.querySelector('[data-settings-item="agents.create"]')).not.toBeNull();
-    // 被覆盖的内置角色只有一张卡：显示覆盖文件的描述和路径，编辑打开的是覆盖文件
     const workerTiles = Array.from(container.querySelectorAll<HTMLElement>('.tr-tile')).filter((tile) => tile.textContent?.includes('worker'));
     expect(workerTiles).toHaveLength(1);
     expect(workerTiles[0]?.textContent).toContain('Fixes the fixture');
-    expect(workerTiles[0]?.textContent).toContain('agents/worker.md');
-    expect(container.querySelectorAll('[aria-label="Edit subagent worker"]')).toHaveLength(1);
+    expect(workerTiles[0]?.textContent).toContain('2 tools');
+    expect(workerTiles[0]?.querySelector('use[href="#tr-arrow-right-s"]')).not.toBeNull();
   });
 
-  test('reveals the file of a role in its folder and offers no reveal for a built-in role', async () => {
+  test('reveals the file of a role in its folder from the detail and offers no reveal for a built-in role', async () => {
     await setup();
     const container = await render();
     await settle();
 
-    const tile = (text: string): HTMLElement => {
-      const found = Array.from(container.querySelectorAll<HTMLElement>('.tr-tile')).find((entry) => entry.textContent?.includes(text));
-      if (!found) throw new Error(`Missing role card: ${text}`);
-      return found;
-    };
+    await openRole(container, 'scout');
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Show scout in its folder"]')).toBeNull();
+    await act(async () => { button(container, 'Subagents').click(); });
+    await settle();
 
-    expect(tile('scout').querySelector('[aria-label="Show scout in its folder"]')).toBeNull();
-
-    const reveal = tile('agents/worker.md').querySelector<HTMLButtonElement>('[aria-label="Show worker in its folder"]');
+    await openRole(container, 'worker');
+    expect(container.textContent).toContain('agents/worker.md');
+    const reveal = container.querySelector<HTMLButtonElement>('[aria-label="Show worker in its folder"]');
     if (!reveal) throw new Error('Missing reveal button for worker');
     await act(async () => { reveal.click(); });
     await settle();
@@ -312,11 +314,11 @@ describe('AgentsPage', () => {
     const container = await render();
     await settle();
 
-    await act(async () => { editButton(container, 'worker').click(); });
-    await settle();
-    await typeInto(dialog(), 'Description', 'Reviews the fixture');
-    await typeInto(dialog(), 'Prompt', 'REVIEW PROMPT');
-    await act(async () => { button(dialog(), 'Save').click(); });
+    await openRole(container, 'worker');
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    await typeInto(container, 'Description', 'Reviews the fixture');
+    await typeInto(container, 'Prompt', 'REVIEW PROMPT');
+    await act(async () => { button(container, 'Save').click(); });
     await settle();
 
     expect(client.saveAgentDefinition.mock.calls[0]?.[1]).toEqual({
@@ -333,8 +335,7 @@ describe('AgentsPage', () => {
         maxTurns: 12,
       },
     });
-    // 保存后页面显示宿主返回的角色，聊天的下一回合读到的就是它
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.textContent).toContain('Built-in subagents');
     expect(container.textContent).toContain('Reviews the fixture');
 
     const external: AgentDefinition = { ...userWorker, description: 'Edited elsewhere', prompt: 'EXTERNAL PROMPT', version: 'v9' };
@@ -344,22 +345,19 @@ describe('AgentsPage', () => {
       reason: 'conflict',
       message: 'The subagent "worker" changed on disk since it was read',
     });
-    await act(async () => { editButton(container, 'worker', 'agents/worker.md').click(); });
-    await settle();
-    await typeInto(dialog(), 'Prompt', 'MY PROMPT');
-    await act(async () => { button(dialog(), 'Save').click(); });
+    await openRole(container, 'worker');
+    await typeInto(container, 'Prompt', 'MY PROMPT');
+    await act(async () => { button(container, 'Save').click(); });
     await settle();
 
-    // 编辑器保持打开，草稿还在；列表与“已保存的版本”显示服务端当前内容
-    const open = dialog();
-    expect(open.querySelector<HTMLTextAreaElement>('[aria-label="Prompt"]')?.value).toBe('MY PROMPT');
-    expect(open.textContent).toContain('changed on disk');
-    expect(open.querySelector<HTMLTextAreaElement>('[aria-label="Saved version"]')?.value).toBe('EXTERNAL PROMPT');
+    expect(container.querySelector<HTMLTextAreaElement>('[aria-label="Prompt"]')?.value).toBe('MY PROMPT');
+    expect(container.textContent).toContain('changed on disk');
+    expect(container.querySelector<HTMLTextAreaElement>('[aria-label="Saved version"]')?.value).toBe('EXTERNAL PROMPT');
     expect(container.textContent).toContain('Edited elsewhere');
     expect(client.saveAgentDefinition).toHaveBeenCalledTimes(2);
   });
 
-  test('creates a user role with a tool selection and no scope switch', async () => {
+  test('creates a user role in-page with a tool selection and no scope switch', async () => {
     const client = await setup({
       directory: null,
       snapshot: { directory: null, projectTrusted: false, definitions: [builtinScout, role({})], diagnostics: [] },
@@ -371,27 +369,26 @@ describe('AgentsPage', () => {
 
     await act(async () => { button(container, 'New subagent').click(); });
     await settle();
-    const open = dialog();
-    expect(Array.from(open.querySelectorAll('button')).some((entry) => entry.textContent === 'Project')).toBe(false);
-    await typeInto(open, 'Name', 'librarian');
-    await typeInto(open, 'Prompt', 'LIBRARIAN PROMPT');
-    await act(async () => { button(open, 'Save').click(); });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(Array.from(container.querySelectorAll('button')).some((entry) => entry.textContent === 'Project')).toBe(false);
+    await typeInto(container, 'Name', 'librarian');
+    await typeInto(container, 'Prompt', 'LIBRARIAN PROMPT');
+    await act(async () => { button(container, 'Save').click(); });
     await settle();
-    // 不碰工具区：文件里不写 tools，角色继承父聊天的工具
     expect(client.saveAgentDefinition.mock.calls[0]?.[1]).toEqual({
       scope: 'user',
       definition: { name: 'librarian', description: '', prompt: 'LIBRARIAN PROMPT' },
     });
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.textContent).toContain('Built-in subagents');
 
     await act(async () => { button(container, 'New subagent').click(); });
-    const next = dialog();
-    await typeInto(next, 'Name', 'writer');
-    await typeInto(next, 'Prompt', 'WRITER PROMPT');
-    await act(async () => { checkbox(next, 'Inherit the tools of the parent chat').click(); });
-    await act(async () => { checkbox(next, 'bash').click(); });
-    await act(async () => { checkbox(next, 'edit').click(); });
-    await act(async () => { button(next, 'Save').click(); });
+    await settle();
+    await typeInto(container, 'Name', 'writer');
+    await typeInto(container, 'Prompt', 'WRITER PROMPT');
+    await act(async () => { checkbox(container, 'Inherit the tools of the parent chat').click(); });
+    await act(async () => { checkbox(container, 'bash').click(); });
+    await act(async () => { checkbox(container, 'edit').click(); });
+    await act(async () => { button(container, 'Save').click(); });
     await settle();
     expect(client.saveAgentDefinition.mock.calls[1]?.[1]).toEqual({
       scope: 'user',
@@ -424,20 +421,19 @@ describe('AgentsPage', () => {
     });
     await settle();
 
-    // 用户角色不属于项目页；内置角色只在被项目覆盖时出现；没有"用户"过滤项
     expect(container.textContent).not.toContain('User 0');
-    expect(container.textContent).not.toContain('agents/worker.md');
-    expect(container.textContent).toContain('.agents/agents/auditor.md');
+    expect(container.textContent).not.toContain('Fixes the fixture');
+    expect(container.textContent).toContain('auditor');
+    expect(container.textContent).toContain('Audits the fixture');
     expect(container.querySelector('[data-settings-item="projects.capability.agents"]')).not.toBeNull();
-    expect(container.querySelector('[data-settings-item="projects.capability.agents"] [aria-label="Edit subagent auditor"]')).not.toBeNull();
-    // 全局页的搜索锚点不在项目页重复出现
     expect(container.querySelector('[data-settings-item="agents.create"]')).toBeNull();
     expect(container.querySelector('[data-settings-item="agents.list"]')).toBeNull();
 
     await act(async () => { button(container, 'New subagent').click(); });
-    await typeInto(dialog(), 'Name', 'librarian');
-    await typeInto(dialog(), 'Prompt', 'LIBRARIAN PROMPT');
-    await act(async () => { button(dialog(), 'Save').click(); });
+    await settle();
+    await typeInto(container, 'Name', 'librarian');
+    await typeInto(container, 'Prompt', 'LIBRARIAN PROMPT');
+    await act(async () => { button(container, 'Save').click(); });
     await settle();
     expect(client.saveAgentDefinition.mock.calls[0]?.[1]).toEqual({
       scope: 'project',
@@ -451,14 +447,11 @@ describe('AgentsPage', () => {
     const container = await render();
     await settle();
 
-    await act(async () => { editButton(container, 'scout').click(); });
-    await settle();
-    const open = dialog();
-    expect(open.textContent).toContain('This subagent overrides the built-in one');
-    expect(open.querySelector<HTMLTextAreaElement>('[aria-label="Prompt"]')?.value).toBe('You are a read-only scout.');
-    // 还没有覆盖文件，所以没有还原按钮
-    expect(Array.from(open.querySelectorAll('button')).some((entry) => entry.textContent === 'Restore')).toBe(false);
-    await act(async () => { button(open, 'Save').click(); });
+    await openRole(container, 'scout');
+    expect(container.textContent).toContain('Overrides built-in');
+    expect(container.querySelector<HTMLTextAreaElement>('[aria-label="Prompt"]')?.value).toBe('You are a read-only scout.');
+    expect(Array.from(container.querySelectorAll('button')).some((entry) => entry.textContent === 'Restore')).toBe(false);
+    await act(async () => { button(container, 'Save').click(); });
     await settle();
 
     expect(client.saveAgentDefinition.mock.calls[0]?.[1]).toEqual({
@@ -471,18 +464,18 @@ describe('AgentsPage', () => {
     }));
     await act(async () => { button(container, 'Refresh').click(); });
     await settle();
-    await act(async () => { editButton(container, 'scout').click(); });
-    await settle();
-    await act(async () => { button(dialog(), 'Restore').click(); });
+    await openRole(container, 'scout');
+    await act(async () => { button(container, 'Restore').click(); });
     await settle();
     expect(lastDialog().textContent).toContain('Restore scout?');
     await act(async () => { button(lastDialog(), 'Restore').click(); });
     await settle();
     expect(client.removeAgentDefinition.mock.calls[0]?.[1]).toEqual({ scope: 'user', sourceName: 'scout', expectedVersion: 's1' });
     expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.textContent).toContain('Built-in subagents');
   });
 
-  test('deletes a self-made role after a confirmation and keeps the editor open on failure', async () => {
+  test('deletes a self-made role after a confirmation and keeps the detail open on failure', async () => {
     const helper = role({
       source: 'user:agents/helper.md',
       scope: 'user',
@@ -496,18 +489,46 @@ describe('AgentsPage', () => {
     const container = await render();
     await settle();
 
-    await act(async () => { editButton(container, 'helper').click(); });
-    await settle();
-    expect(dialog().textContent).not.toContain('This subagent overrides the built-in one');
-    await act(async () => { button(dialog(), 'Delete').click(); });
+    await openRole(container, 'helper');
+    expect(container.textContent).not.toContain('Overrides built-in');
+    await act(async () => { button(container, 'Delete').click(); });
     await settle();
     expect(lastDialog().textContent).toContain('Delete helper?');
     client.removeAgentDefinition.mockResolvedValue({ ok: false, reason: 'conflict', message: 'The subagent "helper" changed on disk since it was read' });
     await act(async () => { button(lastDialog(), 'Delete').click(); });
     await settle();
     expect(client.removeAgentDefinition.mock.calls[0]?.[1]).toEqual({ scope: 'user', sourceName: 'helper', expectedVersion: 'h1' });
-    expect(dialog().querySelector('[role="alert"]')?.textContent).toContain('changed on disk');
-    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('changed on disk');
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Prompt"]')).not.toBeNull();
+  });
+
+  test('asks before discarding unsaved edits on back and exits on detail reset', async () => {
+    await setup();
+    const { resetCapabilityDetails } = await import('@/components/sections/shared/capabilityDetailReset');
+    const container = await render();
+    await settle();
+
+    await openRole(container, 'worker');
+    await typeInto(container, 'Description', 'Unsaved draft');
+    await act(async () => { button(container, 'Subagents').click(); });
+    await settle();
+
+    expect(dialog().textContent).toContain('Discard unsaved changes?');
+    await act(async () => { button(dialog(), 'Cancel').click(); });
+    await settle();
+    expect(container.querySelector<HTMLInputElement>('[aria-label="Description"]')?.value).toBe('Unsaved draft');
+
+    await act(async () => { button(container, 'Subagents').click(); });
+    await settle();
+    await act(async () => { button(dialog(), 'Discard').click(); });
+    await settle();
+    expect(container.textContent).toContain('Built-in subagents');
+
+    await openRole(container, 'scout');
+    await act(async () => { resetCapabilityDetails(); });
+    await settle();
+    expect(container.textContent).toContain('Built-in subagents');
   });
 
   test('replaces the long header text with one info hint and an override badge', async () => {
@@ -515,20 +536,13 @@ describe('AgentsPage', () => {
     const container = await render();
     await settle();
 
-    await act(async () => { editButton(container, 'scout').click(); });
-    await settle();
+    await openRole(container, 'scout');
 
-    const open = dialog();
-    const header = open.querySelector('[data-slot="dialog-header"]');
-    if (!header) throw new Error('Missing dialog header');
-    // 标题行只有说明图标一处提示，标题旁标出覆盖内置
-    expect(header.textContent).toContain('Overrides built-in');
-    expect(header.querySelectorAll('button[aria-label="More information"]')).toHaveLength(1);
-    // 无障碍描述仍是对话框的 description，说明不再占正文
-    expect(open.querySelector('[data-slot="dialog-description"]')?.textContent)
-      .toContain('Saving writes a subagent file of the same name');
+    expect(container.textContent).toContain('Overrides built-in');
+    const hintButton = container.querySelector<HTMLButtonElement>('button[aria-label="More information"]');
+    if (!hintButton) throw new Error('Missing header info hint');
 
-    await act(async () => { header.querySelector<HTMLButtonElement>('button[aria-label="More information"]')?.click(); });
+    await act(async () => { hintButton.click(); });
     await settle();
     const hint = document.querySelector('[data-slot="tooltip-content"]');
     expect(hint?.textContent).toContain('Saving writes a subagent file of the same name');
@@ -547,28 +561,23 @@ describe('AgentsPage', () => {
     await setup({ snapshot: snapshotOf({ definitions: [builtinScout, overriddenWorker, helper, projectAuditor] }) });
     const container = await render();
     await settle();
-    await act(async () => { editButton(container, 'helper').click(); });
-    await settle();
+    await openRole(container, 'helper');
 
-    const open = dialog();
-    expect(open.querySelector('[data-slot="dialog-header"]')?.textContent).not.toContain('Overrides built-in');
-    expect(open.querySelectorAll('[data-slot="dialog-header"] button[aria-label="More information"]')).toHaveLength(1);
+    expect(container.textContent).not.toContain('Overrides built-in');
+    expect(container.querySelector('button[aria-label="More information"]')).not.toBeNull();
   });
 
   test('edits the thinking level next to the model and keeps it in the save request', async () => {
     const client = await setup();
     const container = await render();
     await settle();
-    await act(async () => { editButton(container, 'worker', 'agents/worker.md').click(); });
-    await settle();
+    await openRole(container, 'worker');
 
-    const open = dialog();
-    // 模型与思考强度在同一个选择器里：档位来自当前模型，并显示文件里的值
-    const model = open.querySelector('button[aria-label="Model"]');
+    const model = container.querySelector('button[aria-label="Model"]');
     expect(model?.textContent).toContain('fixture/child');
     expect(model?.textContent).toContain('Medium');
 
-    await act(async () => { button(open, 'Save').click(); });
+    await act(async () => { button(container, 'Save').click(); });
     await settle();
     expect(client.saveAgentDefinition.mock.calls[0]?.[1].definition.thinking).toBe('medium');
   });
@@ -586,16 +595,13 @@ describe('AgentsPage', () => {
     client.listAgentDefinitions.mockResolvedValue(snapshotOf({ definitions: [builtinScout, overriddenWorker, inherited, projectAuditor] }));
     const container = await render();
     await settle();
-    await act(async () => { editButton(container, 'helper').click(); });
-    await settle();
+    await openRole(container, 'helper');
 
-    const open = dialog();
-    const model = open.querySelector('button[aria-label="Model"]');
+    const model = container.querySelector('button[aria-label="Model"]');
     expect(model?.textContent).toContain('Inherit from the parent chat');
 
-    await act(async () => { button(open, 'Save').click(); });
+    await act(async () => { button(container, 'Save').click(); });
     await settle();
-    // 继承主会话时不写 thinking，由宿主决定
     expect(client.saveAgentDefinition.mock.calls[0]?.[1].definition).not.toHaveProperty('thinking');
   });
 
@@ -614,14 +620,12 @@ describe('AgentsPage', () => {
     client.listAgentDefinitions.mockResolvedValue(snapshotOf({ definitions: [builtinScout, overriddenWorker, plainRole, projectAuditor] }));
     const container = await render();
     await settle();
-    await act(async () => { editButton(container, 'plain').click(); });
-    await settle();
+    await openRole(container, 'plain');
 
-    const open = dialog();
-    expect(open.textContent).toContain('Low is not listed for this model');
-    expect(open.querySelector('button[aria-label="Model"]')?.textContent).toContain('Low');
+    expect(container.textContent).toContain('Low is not listed for this model');
+    expect(container.querySelector('button[aria-label="Model"]')?.textContent).toContain('Low');
 
-    await act(async () => { button(open, 'Save').click(); });
+    await act(async () => { button(container, 'Save').click(); });
     await settle();
     expect(client.saveAgentDefinition.mock.calls[0]?.[1].definition.thinking).toBe('low');
   });
@@ -641,15 +645,12 @@ describe('AgentsPage', () => {
     client.listAgentDefinitions.mockResolvedValue(snapshotOf({ definitions: [builtinScout, overriddenWorker, plainRole, projectAuditor] }));
     const container = await render();
     await settle();
-    await act(async () => { editButton(container, 'plain').click(); });
-    await settle();
+    await openRole(container, 'plain');
 
-    const open = dialog();
-    // 宿主对非推理模型报 off，界面不该说它未列出
-    expect(open.textContent).not.toContain('is not listed for this model');
-    expect(open.querySelector('button[aria-label="Model"]')?.textContent).toContain('Off');
+    expect(container.textContent).not.toContain('is not listed for this model');
+    expect(container.querySelector('button[aria-label="Model"]')?.textContent).toContain('Off');
 
-    await act(async () => { button(open, 'Save').click(); });
+    await act(async () => { button(container, 'Save').click(); });
     await settle();
     expect(client.saveAgentDefinition.mock.calls[0]?.[1].definition.thinking).toBe('off');
   });
@@ -658,20 +659,17 @@ describe('AgentsPage', () => {
     const client = await setup({ snapshot: snapshotOf({ definitions: [builtinScout, role({ name: 'Explore', source: 'user:agents/Explore.md', file: 'agents/Explore.md', tools: ['read', 'bash', 'edit', 'mcp__github__search'], readOnly: true, version: 'e1' })] }) });
     const container = await render();
     await settle();
-    await act(async () => { editButton(container, 'Explore').click(); });
+    await openRole(container, 'Explore');
+    expect(container.querySelector('[aria-label="bash"]')).not.toBeNull();
+    expect(checkedCheckbox(container, 'bash')).toBe(true);
+    expect(checkedCheckbox(container, 'read')).toBe(true);
+    expect(container.querySelector('[aria-label="edit"]')).toBeNull();
+    expect(container.querySelector('[aria-label="write"]')).toBeNull();
+    expect(container.textContent).toContain('Explore is a read-only subagent');
+    expect(container.textContent).toContain('bash limited to read-only commands');
+    expect(container.textContent).toContain('mcp__github__search');
+    await act(async () => { button(container, 'Save').click(); });
     await settle();
-    const open = dialog();
-    expect(open.querySelector('[aria-label="bash"]')).not.toBeNull();
-    expect(checkedCheckbox(open, 'bash')).toBe(true);
-    expect(checkedCheckbox(open, 'read')).toBe(true);
-    expect(open.querySelector('[aria-label="edit"]')).toBeNull();
-    expect(open.querySelector('[aria-label="write"]')).toBeNull();
-    expect(open.textContent).toContain('Explore is a read-only subagent');
-    expect(open.textContent).toContain('bash limited to read-only commands');
-    expect(open.textContent).toContain('mcp__github__search');
-    await act(async () => { button(open, 'Save').click(); });
-    await settle();
-    // 清单外的工具名原样写回；edit 不在只读清单里，被剥掉
     expect(client.saveAgentDefinition.mock.calls[0]?.[1].definition.tools).toEqual(['read', 'bash', 'mcp__github__search']);
   });
 
@@ -679,13 +677,11 @@ describe('AgentsPage', () => {
     await setup({ snapshot: snapshotOf({ definitions: [builtinScout, role({ name: 'Explore', source: 'user:agents/Explore.md', file: 'agents/Explore.md', version: 'e1' })] }) });
     const container = await render();
     await settle();
-    await act(async () => { editButton(container, 'Explore').click(); });
-    await settle();
-    const open = dialog();
-    expect(open.querySelector('[aria-label="bash"]')).not.toBeNull();
-    expect(open.querySelector('[aria-label="edit"]')).not.toBeNull();
-    expect(open.querySelector('[aria-label="write"]')).not.toBeNull();
-    expect(open.textContent).not.toContain('is a read-only subagent');
+    await openRole(container, 'Explore');
+    expect(container.querySelector('[aria-label="bash"]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="edit"]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="write"]')).not.toBeNull();
+    expect(container.textContent).not.toContain('is a read-only subagent');
   });
 
   test('a new role whose name is already on disk explains the existing file', async () => {
@@ -700,31 +696,29 @@ describe('AgentsPage', () => {
 
     await act(async () => { button(container, 'New subagent').click(); });
     await settle();
-    await typeInto(dialog(), 'Name', 'worker');
-    await typeInto(dialog(), 'Prompt', 'MY WORKER PROMPT');
-    await act(async () => { button(dialog(), 'Save').click(); });
+    await typeInto(container, 'Name', 'worker');
+    await typeInto(container, 'Prompt', 'MY WORKER PROMPT');
+    await act(async () => { button(container, 'Save').click(); });
     await settle();
 
-    const open = dialog();
-    expect(open.textContent).toContain('A subagent named worker already exists in this scope');
-    expect(open.textContent).toContain('A subagent file already exists: user:agents/worker.md');
-    expect(open.textContent).not.toContain('was changed on disk');
-    expect(open.querySelector<HTMLTextAreaElement>('[aria-label="Saved version"]')?.value).toBe('FIXER PROMPT');
-    expect(open.querySelector<HTMLInputElement>('[aria-label="Prompt"]')?.value).toBe('MY WORKER PROMPT');
-    expect(button(open, 'Save').disabled).toBe(true);
+    expect(container.textContent).toContain('A subagent named worker already exists in this scope');
+    expect(container.textContent).toContain('A subagent file already exists: user:agents/worker.md');
+    expect(container.textContent).not.toContain('was changed on disk');
+    expect(container.querySelector<HTMLTextAreaElement>('[aria-label="Saved version"]')?.value).toBe('FIXER PROMPT');
+    expect(container.querySelector<HTMLTextAreaElement>('[aria-label="Prompt"]')?.value).toBe('MY WORKER PROMPT');
+    expect(button(container, 'Save').disabled).toBe(true);
 
-    // Changing the name clears the collision so the user can save without reopening.
     client.saveAgentDefinition.mockResolvedValue({
       ok: true,
       definition: { ...userWorker, name: 'worker-two', source: 'user:agents/worker-two.md', file: 'agents/worker-two.md' },
       snapshot: snapshotOf(),
     });
-    await typeInto(open, 'Name', 'worker-two');
-    expect(button(open, 'Save').disabled).toBe(false);
-    expect(open.querySelector('[role="alert"]')).toBeNull();
-    await act(async () => { button(open, 'Save').click(); });
+    await typeInto(container, 'Name', 'worker-two');
+    expect(button(container, 'Save').disabled).toBe(false);
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    await act(async () => { button(container, 'Save').click(); });
     await settle();
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.textContent).toContain('Built-in subagents');
   });
 
   test('renaming an existing role onto a taken name shows nameTaken with the colliding role and unlocks on rename', async () => {
@@ -750,28 +744,26 @@ describe('AgentsPage', () => {
     const container = await render();
     await settle();
 
-    await act(async () => { editButton(container, 'helper', 'agents/helper.md').click(); });
-    await settle();
-    await typeInto(dialog(), 'Name', 'worker');
-    await act(async () => { button(dialog(), 'Save').click(); });
+    await openRole(container, 'helper');
+    await typeInto(container, 'Name', 'worker');
+    await act(async () => { button(container, 'Save').click(); });
     await settle();
 
-    const open = dialog();
-    expect(open.textContent).toContain('A subagent named worker already exists in this scope');
-    expect(open.textContent).not.toContain('was changed on disk');
-    expect(open.querySelector<HTMLTextAreaElement>('[aria-label="Saved version"]')?.value).toBe('FIXER PROMPT');
-    expect(button(open, 'Save').disabled).toBe(true);
+    expect(container.textContent).toContain('A subagent named worker already exists in this scope');
+    expect(container.textContent).not.toContain('was changed on disk');
+    expect(container.querySelector<HTMLTextAreaElement>('[aria-label="Saved version"]')?.value).toBe('FIXER PROMPT');
+    expect(button(container, 'Save').disabled).toBe(true);
 
     client.saveAgentDefinition.mockResolvedValue({
       ok: true,
       definition: { ...secondUserRole, name: 'helper-v2', source: 'user:agents/helper-v2.md', file: 'agents/helper-v2.md' },
       snapshot: initialSnapshot,
     });
-    await typeInto(open, 'Name', 'helper-v2');
-    expect(button(open, 'Save').disabled).toBe(false);
-    await act(async () => { button(open, 'Save').click(); });
+    await typeInto(container, 'Name', 'helper-v2');
+    expect(button(container, 'Save').disabled).toBe(false);
+    await act(async () => { button(container, 'Save').click(); });
     await settle();
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.textContent).toContain('Built-in subagents');
   });
 
   test('keeps the previous roles and shows the error when the list cannot be read', async () => {
@@ -790,17 +782,14 @@ describe('AgentsPage', () => {
 
   test('does not warn about a missing model while the catalog is still loading', async () => {
     const client = await setup();
-    const hostApi = await import('@/lib/pi/host-api');
     client.modelList.mockImplementation(() => new Promise(() => {}));
-    void hostApi;
     const container = await render();
     await settle();
 
-    await act(async () => { editButton(container, 'worker', 'agents/worker.md').click(); });
-    await settle();
+    await openRole(container, 'worker');
 
-    expect(dialog().textContent).not.toContain('is not in the model catalog');
-    expect(dialog().querySelector('button[aria-label="Model"]')?.textContent).toContain('fixture/child');
+    expect(container.textContent).not.toContain('is not in the model catalog');
+    expect(container.querySelector('button[aria-label="Model"]')?.textContent).toContain('fixture/child');
   });
 
   test('keeps the global list project-free and reloads it on refresh', async () => {
