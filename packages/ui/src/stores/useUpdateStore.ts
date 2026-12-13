@@ -268,9 +268,9 @@ export const useUpdateStore = create<UpdateStore>()((set, get) => ({
   },
 
   downloadUpdate: async () => {
-    const { available, runtimeType, downloading } = get();
+    const { available, runtimeType, downloading, info } = get();
 
-    if (runtimeType !== 'desktop' || !available || downloading) {
+    if (runtimeType !== 'desktop' || !available || downloading || info?.installBlocked === 'manual-install') {
       return;
     }
 
@@ -292,6 +292,11 @@ export const useUpdateStore = create<UpdateStore>()((set, get) => ({
           }
           : desktopInfo,
       }));
+
+      if (desktopInfo.installBlocked === 'manual-install') {
+        set({ downloading: false, downloaded: false, progress: null });
+        return;
+      }
 
       const ok = await downloadDesktopUpdate((progress) => {
         if (get().info?.version === desktopInfo.version && get().available) set({ progress });

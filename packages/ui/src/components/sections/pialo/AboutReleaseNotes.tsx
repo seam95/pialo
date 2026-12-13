@@ -6,7 +6,7 @@ import { ReleaseNotesBody } from '@/components/update/ReleaseNotesBody';
 import { getCurrentIntlLocale, useI18n } from '@/lib/i18n';
 import { formatCanaryBuild, parseCanaryVersion } from '@/lib/updateChannel';
 
-const GITHUB_RELEASES_URL = '';
+const GITHUB_RELEASES_URL = 'https://github.com/seam95/pialo/releases';
 
 const TITLE_KEYS = {
   installed: {

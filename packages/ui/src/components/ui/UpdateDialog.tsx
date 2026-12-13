@@ -36,7 +36,7 @@ interface UpdateDialogProps {
   runtimeType?: 'desktop' | 'web' | 'mobile' | null;
 }
 
-const GITHUB_RELEASES_URL = '';
+const GITHUB_RELEASES_URL = 'https://github.com/seam95/pialo/releases';
 
 type NotesGroup = { heading: string; bullets: string[] };
 
@@ -157,8 +157,9 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
   const [webUpdateState, setWebUpdateState] = useState<WebUpdateState>('idle');
   const [webError, setWebError] = useState<string | null>(null);
 
-  const releaseUrl = info?.version
-    ? (info.releaseUrl || `${GITHUB_RELEASES_URL}/tag/${parseCanaryVersion(info.version) ? 'canary' : `v${info.version}`}`)
+  const normalizedVersion = info?.version?.replace(/^v/, '') || '';
+  const releaseUrl = normalizedVersion
+    ? (info?.releaseUrl || `${GITHUB_RELEASES_URL}/tag/${parseCanaryVersion(normalizedVersion) ? 'canary' : `v${normalizedVersion}`}`)
     : GITHUB_RELEASES_URL;
   const describeChangeCount = (groups: NotesGroup[]) => {
     const count = groups.reduce((total, group) => total + group.bullets.length, 0);
@@ -176,8 +177,10 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
   const progressPercent = updateProgressPercent(progress);
 
   const isWebRuntime = runtimeType === 'web';
-  const desktopHostInstall = isWebRuntime && info?.installBlocked === 'desktop-host';
   const isMobileRuntime = runtimeType === 'mobile';
+  const desktopHostInstall = isWebRuntime && info?.installBlocked === 'desktop-host';
+  const manualDesktopInstall = info?.installBlocked === 'manual-install'
+    && ((!isWebRuntime && !isMobileRuntime) || (isWebRuntime && info?.packageManager === 'electron'));
   const updateCommand = info?.updateCommand || 'pialo update';
 
   useEffect(() => {
@@ -438,6 +441,12 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
             </p>
           )}
 
+          {manualDesktopInstall && (
+            <p className="mt-4 typography-meta text-muted-foreground">
+              {t('updateDialog.manualDesktopInstall', { version: info?.version || '' })}
+            </p>
+          )}
+
           {(error || webError) && (
             <div className="p-3 mt-4 bg-[var(--status-error-background)] border border-[var(--status-error-border)] rounded-lg">
               <p className="text-sm text-[var(--status-error)]">{error || webError}</p>
@@ -459,7 +468,17 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
           ) : <span />}
 
           <div className="flex-1 flex justify-end">
-            {!isWebRuntime && !isMobileRuntime && !downloaded && !downloading && (
+            {manualDesktopInstall && releaseUrl && (
+              <button
+                onClick={() => void handleOpenExternal(info?.downloadUrl || releaseUrl)}
+                className="flex items-center justify-center gap-2 px-5 py-2 rounded-md text-sm font-medium bg-[var(--primary-base)] text-[var(--primary-foreground)] hover:opacity-90 transition-opacity"
+              >
+                <Icon name="external-link" className="h-4 w-4" />
+                {t('updateDialog.actions.downloadUpdate')}
+              </button>
+            )}
+
+            {!isWebRuntime && !isMobileRuntime && !manualDesktopInstall && !downloaded && !downloading && (
               <button
                 onClick={onDownload}
                 className="flex items-center justify-center gap-2 px-5 py-2 rounded-md text-sm font-medium bg-[var(--primary-base)] text-[var(--primary-foreground)] hover:opacity-90 transition-opacity"
@@ -469,7 +488,7 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
               </button>
             )}
 
-            {!isWebRuntime && !isMobileRuntime && downloading && (
+            {!isWebRuntime && !isMobileRuntime && !manualDesktopInstall && downloading && (
               <button
                 disabled
                 className="flex items-center justify-center gap-2 px-5 py-2 rounded-md text-sm font-medium bg-[var(--primary-base)]/50 text-[var(--primary-foreground)] cursor-not-allowed"
@@ -479,7 +498,7 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
               </button>
             )}
 
-            {!isWebRuntime && !isMobileRuntime && downloaded && installing && (
+            {!isWebRuntime && !isMobileRuntime && !manualDesktopInstall && downloaded && installing && (
               <button
                 disabled
                 className="flex items-center justify-center gap-2 px-5 py-2 rounded-md text-sm font-medium bg-[var(--status-success)]/50 text-white cursor-not-allowed"
@@ -489,7 +508,7 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
               </button>
             )}
 
-            {!isWebRuntime && !isMobileRuntime && downloaded && !installing && (
+            {!isWebRuntime && !isMobileRuntime && !manualDesktopInstall && downloaded && !installing && (
               <button
                 onClick={onRestart}
                 className="flex items-center justify-center gap-2 px-5 py-2 rounded-md text-sm font-medium bg-[var(--status-success)] text-white hover:opacity-90 transition-opacity"
@@ -509,7 +528,7 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
               </Button>
             )}
 
-            {isWebRuntime && !isWebUpdating && !desktopHostInstall && (
+            {isWebRuntime && !isWebUpdating && !desktopHostInstall && !manualDesktopInstall && (
               <button
                 onClick={handleWebUpdate}
                 className="flex items-center justify-center gap-2 px-5 py-2 rounded-md text-sm font-medium bg-[var(--primary-base)] text-[var(--primary-foreground)] hover:opacity-90 transition-opacity disabled:cursor-not-allowed disabled:opacity-50"

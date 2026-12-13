@@ -17,6 +17,109 @@ export const describeCheckFailure = (error) => {
   return message.split('\n')[0].trim().slice(0, 200) || 'unknown error';
 };
 
+const HTML_TAG_HINT_RE = /<\/?(?:p|div|ul|ol|li|br|h[1-6]|a|strong|b|em|i|code|pre)\b/i;
+
+const NAMED_HTML_ENTITIES = {
+  nbsp: ' ',
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+};
+
+const isSafeUnicodeScalar = (codePoint) => (
+  Number.isInteger(codePoint)
+  && codePoint >= 0
+  && codePoint <= 0x10ffff
+  && (codePoint < 0xd800 || codePoint > 0xdfff)
+);
+
+const decodeHtmlEntities = (value) => value.replace(
+  /&(nbsp|amp|lt|gt|quot|apos|#(\d+)|#x([0-9a-f]+));/gi,
+  (match, named, decimal, hex) => {
+    if (decimal !== undefined) {
+      const codePoint = Number.parseInt(decimal, 10);
+      return isSafeUnicodeScalar(codePoint) ? String.fromCodePoint(codePoint) : match;
+    }
+    if (hex !== undefined) {
+      const codePoint = Number.parseInt(hex, 16);
+      return isSafeUnicodeScalar(codePoint) ? String.fromCodePoint(codePoint) : match;
+    }
+    return NAMED_HTML_ENTITIES[String(named).toLowerCase()] ?? match;
+  },
+);
+
+const normalizeReleaseNoteText = (raw) => {
+  const trimmed = String(raw ?? '').trim();
+  if (!trimmed) return '';
+  if (!HTML_TAG_HINT_RE.test(trimmed)) return trimmed;
+  const converted = trimmed
+    .replace(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi, (_, href, label) => {
+      const cleanLabel = label.replace(/<[^>]+>/g, '').trim();
+      return cleanLabel ? `[${cleanLabel}](${href})` : href;
+    })
+    .replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, (_, content) => `\`${content.replace(/<[^>]+>/g, '')}\``)
+    .replace(/<(?:strong|b)\b[^>]*>([\s\S]*?)<\/(?:strong|b)>/gi, (_, content) => `**${content.replace(/<[^>]+>/g, '')}**`)
+    .replace(/<(?:em|i)\b[^>]*>([\s\S]*?)<\/(?:em|i)>/gi, (_, content) => `*${content.replace(/<[^>]+>/g, '')}*`)
+    .replace(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi, (_, level, content) => (
+      `\n\n${'#'.repeat(Number(level))} ${content.replace(/<[^>]+>/g, '').trim()}\n\n`
+    ))
+    .replace(/<li\b[^>]*>([\s\S]*?)<\/li>/gi, (_, content) => (
+      `\n- ${content.replace(/<[^>]+>/g, '').trim()}`
+    ))
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(?:p|div|ul|ol|pre)>/gi, '\n\n')
+    .replace(/<[^>]+>/g, '');
+  return decodeHtmlEntities(converted)
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+};
+
+export const buildDesktopUpdateCheckResult = ({
+  available,
+  currentVersion,
+  nextVersion,
+  updateInfo,
+  body,
+  releaseUrl,
+  manualInstallRequired,
+}) => {
+  const response = {
+    available,
+    currentVersion,
+    version: available ? nextVersion : null,
+    body: body || null,
+    date: typeof updateInfo?.releaseDate === 'string' && updateInfo.releaseDate ? updateInfo.releaseDate : null,
+  };
+  if (available && releaseUrl) response.releaseUrl = releaseUrl;
+  if (available && manualInstallRequired) response.installBlocked = 'manual-install';
+  return response;
+};
+
+export const formatDesktopReleaseNotes = (releaseNotes) => {
+  if (typeof releaseNotes === 'string') {
+    return normalizeReleaseNoteText(releaseNotes) || null;
+  }
+  if (!Array.isArray(releaseNotes)) {
+    return null;
+  }
+  const sections = [];
+  for (const entry of releaseNotes) {
+    if (!entry || typeof entry !== 'object') continue;
+    const note = normalizeReleaseNoteText(entry.note);
+    if (!note) continue;
+    const version = typeof entry.version === 'string' ? entry.version.trim().replace(/^v/, '') : '';
+    if (version && !/^#{1,3}\s+(?:\[)?v?/m.test(note)) {
+      sections.push(`### v${version}\n\n${note}`);
+    } else {
+      sections.push(note);
+    }
+  }
+  return sections.length > 0 ? sections.join('\n\n') : null;
+};
+
 const releaseNumbers = (version) => String(version ?? '').replace(/^v/, '').split('-')[0].split('.')
   .map((part) => Number.parseInt(part, 10) || 0);
 

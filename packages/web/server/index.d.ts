@@ -24,7 +24,8 @@ export interface DesktopUpdateInfo {
   version?: string | null;
   body?: string | null;
   date?: string | null;
-  installBlocked?: 'desktop-host';
+  releaseUrl?: string | undefined;
+  installBlocked?: 'desktop-host' | 'manual-install';
 }
 
 export interface DesktopUpdater {

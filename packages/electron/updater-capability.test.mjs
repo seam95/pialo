@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { assertMacUpdaterWritable, assertUpdaterCapability, enableMacosDirectContentsUpdates, macAppBundlePath } from './updater-capability.mjs';
+import { assertMacUpdaterWritable, assertUpdaterCapability, enableMacosDirectContentsUpdates, inspectMacCodeSignature, macAppBundlePath } from './updater-capability.mjs';
 
 test('preserves updater behavior outside packaged Linux', () => {
   assert.doesNotThrow(() => assertUpdaterCapability({ platform: 'darwin', packaged: true }));
@@ -155,4 +155,67 @@ test('enables macOS direct Contents updates only when parent folder is protected
     list: () => 'drwxrwxrwt 3 root wheel - 96 Pialo.app\ndrwxr-xr-x 6 me staff - 192 Contents\n',
   }), false);
   assert.equal(defaults.has('SquirrelMacEnableDirectContentsWrite'), false);
+});
+
+test('classifies macOS ad-hoc, unsigned, and certificate-signed app bundles for auto-update support', () => {
+  assert.deepEqual(
+    inspectMacCodeSignature({ platform: 'win32', packaged: true }),
+    { supported: true, adhoc: false, signed: true },
+  );
+  assert.deepEqual(
+    inspectMacCodeSignature({ platform: 'darwin', packaged: false }),
+    { supported: true, adhoc: false, signed: true },
+  );
+  assert.deepEqual(
+    inspectMacCodeSignature({
+      platform: 'darwin',
+      packaged: true,
+      execPath: '/Applications/Pialo.app/Contents/MacOS/Pialo',
+      runCodesign: () => ({
+        status: 0,
+        stdout: '',
+        stderr: 'CodeDirectory v=20500 flags=0x10002(adhoc,runtime)\nSignature=adhoc\nTeamIdentifier=not set\n',
+      }),
+    }),
+    { supported: false, adhoc: true, signed: true },
+  );
+  assert.deepEqual(
+    inspectMacCodeSignature({
+      platform: 'darwin',
+      packaged: true,
+      execPath: '/Applications/Pialo.app/Contents/MacOS/Pialo',
+      runCodesign: () => ({
+        status: 1,
+        stdout: '',
+        stderr: '/Applications/Pialo.app: code object is not signed at all\n',
+      }),
+    }),
+    { supported: false, adhoc: false, signed: false },
+  );
+  assert.deepEqual(
+    inspectMacCodeSignature({
+      platform: 'darwin',
+      packaged: true,
+      execPath: '/Applications/Pialo.app/Contents/MacOS/Pialo',
+      runCodesign: () => ({
+        status: 1,
+        stdout: '',
+        stderr: '/Applications/Pialo.app: invalid signature (code or signature have been modified)\n',
+      }),
+    }),
+    { supported: false, adhoc: false, signed: false },
+  );
+  assert.deepEqual(
+    inspectMacCodeSignature({
+      platform: 'darwin',
+      packaged: true,
+      execPath: '/Applications/Pialo.app/Contents/MacOS/Pialo',
+      runCodesign: () => ({
+        status: 0,
+        stdout: '',
+        stderr: 'Authority=Apple Development: Example (TEAM123)\nTeamIdentifier=TEAM123\n',
+      }),
+    }),
+    { supported: true, adhoc: false, signed: true },
+  );
 });

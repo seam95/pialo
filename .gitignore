@@ -124,7 +124,10 @@ packages/web/oxlint.tmp-*.config.ts
 !/docs/references/badges/pialo-logo-*
 
 # Upstream repository automation, maintainer workflows and agent skills
-/.github/
+/.github/*
+!/.github/workflows/
+/.github/workflows/*
+!/.github/workflows/release.yml
 /.agents/
 /.claude/
 /.pialo/

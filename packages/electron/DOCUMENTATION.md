@@ -87,6 +87,9 @@ Electron owns native windows, privileged IPC, desktop host credentials, SSH and 
 - The in-process server gets its bounded stop before Electron exits. It owns terminals, Pi sessions, and other services. Update installation bounds all cleanup, including SSH, while preserving the backend's own grace period.
 - One pending update installation owns exit until handoff or failure. Duplicate restart clicks join it. Quit/install flags are set only after backend shutdown succeeds, so closing a window cannot bypass unfinished installation. The IPC result remains pending until quit or an installer error; failure after shutdown relaunches the current version because the embedded server cannot restart in place.
 - The installer error grace period starts after cleanup. Linux package installation detaches the updater error listener because an unrelated check failure during an administrator prompt must not relaunch beneath the running install. Ordinary relaunch defers until its IPC reply can flush; the dev launcher owns dev relaunches and keeps HMR alive.
+- 桌面端默认以 `seam95/pialo` 的公开 GitHub Releases 作为更新源，支持 `PIALO_RELEASE_REPO` 切换仓库、`PIALO_UPDATER_URL` 切换自定义静态源以及 `PIALO_DISABLE_UPDATER=1` 显式关闭。显式传入非法 `PIALO_UPDATER_URL` 或 `PIALO_RELEASE_REPO` 时保持禁用，不静默回退到默认仓库；E2E 构建下 `PIALO_E2E=1` 且 loopback 地址非法时同样不回退到 GitHub。
+- macOS 打包副本会在主进程检查自身代码签名类型。若处于临时签名（ad-hoc）或未签名状态，检查更新仍会返回新版本、更新说明与 GitHub Release 链接，但附带 `installBlocked: 'manual-install'`，并在主进程下载入口与嵌入式服务端安装路由同时拒绝执行 Squirrel.Mac 原地替换，避免下载完成后在重启阶段失败。
+- `GitHubProvider` 在 `fullChangelog` 下返回多版本更新说明数组及 Atom HTML 片段，主进程经 `formatDesktopReleaseNotes` 归一化为 Markdown 文本后再回退到仓库 changelog。
 - Checks preserve downloaded state for the same version and preserve pending state on feed failure. Only authoritative no-update clears it. The pending record is assigned before fetching notes because download completion can arrive during that await. Cached download completion is authoritative even without an event; an older download never marks a newer record ready.
 - Channel switches wait for the entire prior check, including GitHub fallback, before changing the shared feed. A mirror failure backs off for subsequent checks and downloads, and each running check keeps its own source identity. A missing Stable mirror feed is failure; an unpublished platform feed with no pending package remains no-update.
 - Canary defaults to its own feed unless the user chooses another channel. Stable after Canary permits the explicit downgrade, including package-manager downgrade flags; release builds do not downgrade. Changing channel discards the other channel's pending record.
@@ -193,6 +196,10 @@ A single high reading follows a garbage-heavy reply and would snapshot healthy w
 ### 为什么登录 Shell 探测在进程退出时结束而不是等待 stdout 关闭
 
 用户登录脚本里留下的后台任务（例如 `sleep 600 &`、端口转发或文件监听）会继承探测进程的 stdout 并在 Shell 退出后保持管道打开，只等 `close` 事件会让启动和退出一直卡在共享探测上。探测命令现在在 `env -0` 后输出结束标记，只要 Shell 正常退出且缓冲区收到结束标记就立刻结束；如果 Shell 退出时未输出结束标记，由探测自身超时收尾，确认退出时立即终止。结束后继续读取并丢弃后台任务的后续输出且取消对事件循环的引用，避免关闭读端导致持续打印日志的后台任务收到 SIGPIPE 退出。超时与退出路径统一发送 SIGKILL，因为交互式 Shell 会忽略 SIGTERM。
+
+### 为什么默认直连 GitHub Releases 且在临时签名 macOS 上禁止原地替换
+
+相比要求运维或用户手动配置 `PIALO_UPDATER_URL`，默认指向公开仓库 `seam95/pialo` 的 GitHub Releases 可以让直接分发的安装包开箱具备自动检查与更新能力，同时保留环境变量覆盖以支持日后切到对象存储。Squirrel.Mac 会在替换应用时校验新旧副本的代码签名身份一致性，拒绝临时签名或未签名的 macOS 副本；与其让用户下完整个更新包后再在重启阶段撞到底层签名拒绝，不如在检查阶段识别临时签名并直接通过 `installBlocked: 'manual-install'` 引导从 GitHub Releases 下载替换。
 
 ### Why packaged extension imports resolve through the archive URLs
 

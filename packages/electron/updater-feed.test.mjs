@@ -2,9 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  buildGitHubReleaseUrl,
+  DEFAULT_GITHUB_RELEASE_OWNER,
+  DEFAULT_GITHUB_RELEASE_REPO,
   isCanaryVersion,
   isUpdateChannel,
   normalizeUpdateChannel,
+  parseGitHubReleaseRepo,
   parseLoopbackUpdaterUrl,
   resolveUpdaterFeed,
 } from './updater-feed.mjs';
@@ -14,8 +18,41 @@ const overrideEnvironment = {
   PIALO_UPDATER_E2E_URL: 'http://127.0.0.1:49152/updates/',
 };
 
-test('an installation with no configured feed has no updater', () => {
-  assert.equal(resolveUpdaterFeed({ environment: {} }), null);
+test('an installation with no override defaults to the GitHub Releases feed', () => {
+  assert.deepEqual(resolveUpdaterFeed({ environment: {} }), {
+    provider: 'github',
+    owner: DEFAULT_GITHUB_RELEASE_OWNER,
+    repo: DEFAULT_GITHUB_RELEASE_REPO,
+    releaseType: 'release',
+  });
+  assert.deepEqual(resolveUpdaterFeed({ environment: {}, channel: 'canary' }), {
+    provider: 'generic',
+    url: `https://github.com/${DEFAULT_GITHUB_RELEASE_OWNER}/${DEFAULT_GITHUB_RELEASE_REPO}/releases/download/canary/`,
+  });
+});
+
+test('PIALO_DISABLE_UPDATER disables the updater regardless of defaults or overrides', () => {
+  assert.equal(resolveUpdaterFeed({ environment: { PIALO_DISABLE_UPDATER: '1' } }), null);
+  assert.equal(resolveUpdaterFeed({
+    environment: { PIALO_DISABLE_UPDATER: '1', PIALO_UPDATER_URL: 'https://updates.example.com/pialo/' },
+  }), null);
+  assert.equal(resolveUpdaterFeed({
+    environment: { ...overrideEnvironment, PIALO_DISABLE_UPDATER: '1' },
+    testBuild: true,
+  }), null);
+});
+
+test('PIALO_RELEASE_REPO selects another GitHub repository and rejects invalid slugs', () => {
+  assert.deepEqual(resolveUpdaterFeed({ environment: { PIALO_RELEASE_REPO: 'acme/desktop-app' } }), {
+    provider: 'github',
+    owner: 'acme',
+    repo: 'desktop-app',
+    releaseType: 'release',
+  });
+  for (const invalid of ['only-owner', 'a/b/c', '../repo', 'owner/..', 'owner/repo with space', 'https://github.com/a/b']) {
+    assert.equal(parseGitHubReleaseRepo(invalid), null, invalid);
+    assert.equal(resolveUpdaterFeed({ environment: { PIALO_RELEASE_REPO: invalid } }), null, invalid);
+  }
 });
 
 test('an explicit update URL becomes the generic feed', () => {
@@ -27,13 +64,21 @@ test('an explicit update URL becomes the generic feed', () => {
   });
 });
 
-test('invalid or non-HTTP update URLs stay disabled', () => {
-  for (const value of ['', '   ', 'not-a-url', 'ftp://updates.example.com/feed', 'file:///tmp/feed', 'https://user:secret@updates.example.com/feed']) {
+test('invalid or non-HTTP explicit update URLs stay disabled instead of falling back to GitHub', () => {
+  for (const value of ['not-a-url', 'ftp://updates.example.com/feed', 'file:///tmp/feed', 'https://user:secret@updates.example.com/feed']) {
     assert.equal(resolveUpdaterFeed({ environment: { PIALO_UPDATER_URL: value } }), null, value);
+  }
+  for (const empty of ['', '   ']) {
+    assert.deepEqual(resolveUpdaterFeed({ environment: { PIALO_UPDATER_URL: empty } }), {
+      provider: 'github',
+      owner: DEFAULT_GITHUB_RELEASE_OWNER,
+      repo: DEFAULT_GITHUB_RELEASE_REPO,
+      releaseType: 'release',
+    });
   }
 });
 
-test('the E2E loopback feed wins over the configured URL only in an explicit test build', () => {
+test('the E2E loopback feed wins over the default and configured URL only in an explicit test build', () => {
   assert.deepEqual(resolveUpdaterFeed({
     environment: overrideEnvironment,
     testBuild: true,
@@ -42,16 +87,27 @@ test('the E2E loopback feed wins over the configured URL only in an explicit tes
     url: 'http://127.0.0.1:49152/updates/',
   });
 
-  for (const input of [
-    { environment: overrideEnvironment },
-    { environment: { ...overrideEnvironment, PIALO_E2E: '0' }, testBuild: true },
-    { environment: { PIALO_UPDATER_E2E_URL: overrideEnvironment.PIALO_UPDATER_E2E_URL }, testBuild: true },
-  ]) {
-    assert.equal(resolveUpdaterFeed(input), null);
-  }
+  assert.deepEqual(resolveUpdaterFeed({ environment: overrideEnvironment }), {
+    provider: 'github',
+    owner: DEFAULT_GITHUB_RELEASE_OWNER,
+    repo: DEFAULT_GITHUB_RELEASE_REPO,
+    releaseType: 'release',
+  });
+  assert.deepEqual(resolveUpdaterFeed({ environment: { ...overrideEnvironment, PIALO_E2E: '0' }, testBuild: true }), {
+    provider: 'github',
+    owner: DEFAULT_GITHUB_RELEASE_OWNER,
+    repo: DEFAULT_GITHUB_RELEASE_REPO,
+    releaseType: 'release',
+  });
+  assert.deepEqual(resolveUpdaterFeed({ environment: { PIALO_UPDATER_E2E_URL: overrideEnvironment.PIALO_UPDATER_E2E_URL }, testBuild: true }), {
+    provider: 'github',
+    owner: DEFAULT_GITHUB_RELEASE_OWNER,
+    repo: DEFAULT_GITHUB_RELEASE_REPO,
+    releaseType: 'release',
+  });
 });
 
-test('an invalid E2E URL falls back to the configured feed, never to a built-in host', () => {
+test('an invalid E2E URL in E2E mode falls back to the configured feed, never to GitHub', () => {
   for (const url of ['https://example.com/feed', 'http://localhost/feed', '']) {
     assert.equal(resolveUpdaterFeed({
       environment: { ...overrideEnvironment, PIALO_UPDATER_E2E_URL: url },
@@ -70,6 +126,29 @@ test('an invalid E2E URL falls back to the configured feed, never to a built-in 
       url: 'https://updates.example.com/pialo/',
     });
   }
+});
+
+test('builds GitHub release URLs for default and custom repositories and omits them for generic feeds', () => {
+  assert.equal(
+    buildGitHubReleaseUrl('0.2.4', {}),
+    `https://github.com/${DEFAULT_GITHUB_RELEASE_OWNER}/${DEFAULT_GITHUB_RELEASE_REPO}/releases/tag/v0.2.4`,
+  );
+  assert.equal(
+    buildGitHubReleaseUrl('0.2.4-canary.20261206.1', {}),
+    `https://github.com/${DEFAULT_GITHUB_RELEASE_OWNER}/${DEFAULT_GITHUB_RELEASE_REPO}/releases/tag/canary`,
+  );
+  assert.equal(
+    buildGitHubReleaseUrl('0.2.4', { PIALO_RELEASE_REPO: 'acme/pialo' }),
+    'https://github.com/acme/pialo/releases/tag/v0.2.4',
+  );
+  assert.equal(
+    buildGitHubReleaseUrl('0.2.4', { PIALO_UPDATER_URL: 'https://updates.example.com/pialo/' }),
+    null,
+  );
+  assert.equal(
+    buildGitHubReleaseUrl('0.2.4', overrideEnvironment, { testBuild: true }),
+    null,
+  );
 });
 
 test('accepts only credential-free loopback HTTP(S) URLs', () => {

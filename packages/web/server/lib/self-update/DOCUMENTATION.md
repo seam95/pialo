@@ -59,7 +59,7 @@ within a ten-minute overall deadline.
       foreground server without a service manager `installBlocked:
       'service-manager'`, so clients show manual steps in place of an Update
       button.
-    - Desktop-managed hosts delegate authenticated Web update requests to the Electron main process, which checks, downloads, and applies the update through `electron-updater` before restarting the host. A host installed from a Linux `.deb` or `.rpm` asks for the administrator password on its own screen, so its check reports `installBlocked: 'desktop-host'` and the install route answers 409 `DESKTOP_UPDATE_LOCAL_ONLY` before anything stops; clients say to update on that computer.
+    - Desktop-managed hosts delegate authenticated Web update requests to the Electron main process, which checks, downloads, and applies the update through `electron-updater` before restarting the host. A host installed from a Linux `.deb` or `.rpm` asks for the administrator password on its own screen, so its check reports `installBlocked: 'desktop-host'` and the install route answers 409 `DESKTOP_UPDATE_LOCAL_ONLY` before anything stops; clients say to update on that computer. 若桌面宿主处于临时签名或未签名状态而无法原地替换（例如 ad-hoc 签名的 macOS 副本），检查返回 `installBlocked: 'manual-install'`，安装路由返回 409 `DESKTOP_UPDATE_MANUAL_INSTALL` 并不触发重启。
     - Foreground servers running under a systemd user unit queue installation in
       a separate transient unit and restart the configured service afterwards.
       `PIALO_SYSTEMD_UNIT` overrides the default `pialo.service`.

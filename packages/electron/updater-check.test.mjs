@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { checkForDesktopUpdate, describeCheckFailure, downloadPendingDesktopUpdate, isDowngrade, markDesktopUpdateDownloaded } from './updater-check.mjs';
+import { buildDesktopUpdateCheckResult, checkForDesktopUpdate, describeCheckFailure, downloadPendingDesktopUpdate, formatDesktopReleaseNotes, isDowngrade, markDesktopUpdateDownloaded } from './updater-check.mjs';
 
 test('signals failed checks without replacing an existing pending update', async () => {
   const pendingUpdate = { version: '2.0.0', electronUpdate: { id: 'existing' } };
@@ -188,4 +188,57 @@ test('a missing manifest on the mirror is a failed check, so GitHub is asked', a
     pendingUpdate: null,
     missingFeedIsError: true,
   }), /Unable to check for updates \(HTTP 404\)/);
+});
+
+test('formats GitHub multi-release notes arrays and HTML fragments into markdown text', () => {
+  assert.equal(formatDesktopReleaseNotes('## Highlights\n- Faster startup'), '## Highlights\n- Faster startup');
+  assert.equal(
+    formatDesktopReleaseNotes([
+      { version: '0.2.5', note: '<p><strong>Fixed</strong> crash &amp; added <a href="https://example.com">docs</a>.</p><ul><li><code>foo</code> <strong>bar</strong> &amp;lt;tag&amp;gt;</li><li>Edge &#999999999; &#xD800;</li></ul>' },
+      { version: '0.2.4', note: '   ' },
+      { version: '0.2.4', note: '## [0.2.4] - 2026-12-07\n- Already headed' },
+    ]),
+    '### v0.2.5\n\n**Fixed** crash & added [docs](https://example.com).\n\n- `foo` **bar** &lt;tag&gt;\n- Edge &#999999999; &#xD800;\n\n## [0.2.4] - 2026-12-07\n- Already headed',
+  );
+  assert.equal(formatDesktopReleaseNotes([{ version: '0.2.4', note: '' }]), null);
+  assert.equal(formatDesktopReleaseNotes(null), null);
+
+  assert.deepEqual(
+    buildDesktopUpdateCheckResult({
+      available: true,
+      currentVersion: '0.2.3',
+      nextVersion: '0.2.4',
+      updateInfo: { releaseDate: '2026-12-07T00:00:00Z' },
+      body: 'Notes',
+      releaseUrl: 'https://github.com/seam95/pialo/releases/tag/v0.2.4',
+      manualInstallRequired: true,
+    }),
+    {
+      available: true,
+      currentVersion: '0.2.3',
+      version: '0.2.4',
+      body: 'Notes',
+      date: '2026-12-07T00:00:00Z',
+      releaseUrl: 'https://github.com/seam95/pialo/releases/tag/v0.2.4',
+      installBlocked: 'manual-install',
+    },
+  );
+  assert.deepEqual(
+    buildDesktopUpdateCheckResult({
+      available: false,
+      currentVersion: '0.2.3',
+      nextVersion: '0.2.3',
+      updateInfo: null,
+      body: null,
+      releaseUrl: 'https://github.com/seam95/pialo/releases/tag/v0.2.3',
+      manualInstallRequired: true,
+    }),
+    {
+      available: false,
+      currentVersion: '0.2.3',
+      version: null,
+      body: null,
+      date: null,
+    },
+  );
 });

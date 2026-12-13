@@ -81,16 +81,19 @@ import { settleMainProcessCompileCache } from './compile-cache.mjs';
 import { probeDirectHostWithRetry } from './host-probe-policy.mjs';
 import { probeElectronHostWithDeadline } from './electron-host-probe.mjs';
 import { requestRemoteHostUpdate } from './remote-host-update.mjs';
-import { assertUpdaterCapability, enableMacosDirectContentsUpdates, readLinuxPackageType } from './updater-capability.mjs';
+import { assertUpdaterCapability, enableMacosDirectContentsUpdates, inspectMacCodeSignature, readLinuxPackageType } from './updater-capability.mjs';
 import { relaunchAfterExit } from './linux-relaunch.mjs';
 import { installLinuxPackage } from './linux-package-install.mjs';
-import { checkForDesktopUpdate, downloadPendingDesktopUpdate, markDesktopUpdateDownloaded } from './updater-check.mjs';
+import { buildDesktopUpdateCheckResult, checkForDesktopUpdate, downloadPendingDesktopUpdate, formatDesktopReleaseNotes, markDesktopUpdateDownloaded } from './updater-check.mjs';
 import { resolveUpdaterChannel } from './updater-channel.mjs';
 import { createContextMenuLabels, menuLabel, normalizeMenuLocale, roleMenuItem } from './menu-locales.mjs';
 import { menuAccelerator, normalizeMenuShortcuts } from './menu-shortcuts.mjs';
 import { createCopyLinkMenuHook } from './context-menu-clipboard.mjs';
 import { createCopyMenuAction } from './menu-copy-action.mjs';
 import {
+  buildGitHubReleaseUrl,
+  describeDisabledUpdaterReason,
+  describeUpdaterFeedTarget,
   isCanaryVersion,
   isUpdateChannel,
   normalizeUpdateChannel,
@@ -278,6 +281,7 @@ const state = {
   updaterChannel: null,
   updaterSource: null,
   updaterDisabled: true,
+  macUpdateSignature: null,
   updateCheck: null,
   updateDownloadPromise: null,
   updateDownloadVersion: null,
@@ -1190,11 +1194,13 @@ const spawnLocalServer = async () => {
     desktopUpdater: {
       check: async () => {
         const updateInfo = await handleInvoke(null, 'desktop_check_for_updates');
-        return isLinuxPackageInstall() ? { ...updateInfo, installBlocked: 'desktop-host' } : updateInfo;
+        return updateInfo.installBlocked || !isLinuxPackageInstall()
+          ? updateInfo
+          : { ...updateInfo, installBlocked: 'desktop-host' };
       },
       install: async () => {
         const updateInfo = await handleInvoke(null, 'desktop_check_for_updates');
-        if (!updateInfo.available) return updateInfo;
+        if (!updateInfo.available || updateInfo.installBlocked) return updateInfo;
         if (isLinuxPackageInstall()) return { ...updateInfo, installBlocked: 'desktop-host' };
         await handleInvoke(null, 'desktop_download_and_install_update');
         return updateInfo;
@@ -2427,24 +2433,27 @@ const UPDATER_E2E_BUILD = typeof __PIALO_UPDATER_E2E_BUILD__ !== 'undefined'
 
 const readUpdateChannel = () => normalizeUpdateChannel(readSettingsRoot().desktopUpdateChannel, APP_VERSION);
 
+const getMacUpdateSignature = () => (state.macUpdateSignature ??= inspectMacCodeSignature({ packaged: app.isPackaged }));
+
 const applyUpdaterChannel = (channel) => {
   if (state.updaterChannel !== null && state.updaterChannel !== channel) state.pendingUpdate = null;
-  const feed = resolveUpdaterFeed({ testBuild: UPDATER_E2E_BUILD });
+  const feed = resolveUpdaterFeed({ testBuild: UPDATER_E2E_BUILD, channel });
   state.updaterChannel = channel;
-  state.updaterSource = feed ? 'configured' : 'none';
+  state.updaterSource = feed ? feed.provider : 'none';
   if (!feed) {
     state.updaterDisabled = true;
-    log.info('[electron] updater disabled: no PIALO_UPDATER_URL configured');
+    log.info(`[electron] updater disabled: ${describeDisabledUpdaterReason()}`);
     return null;
   }
   state.updaterDisabled = false;
   autoUpdater.channel = resolveUpdaterChannel({ platform: process.platform, architecture: process.arch });
+  autoUpdater.allowPrerelease = false;
   autoUpdater.setFeedURL(feed);
   autoUpdater.allowDowngrade = channel === 'stable' && isCanaryVersion(APP_VERSION);
   log.info('[electron] updater feed configured', {
     channel,
     provider: feed.provider,
-    target: feed.url,
+    target: describeUpdaterFeedTarget(feed),
     manifest: autoUpdater.channel,
     allowDowngrade: autoUpdater.allowDowngrade,
   });
@@ -3449,25 +3458,14 @@ const handleInvoke = async (browserWindow, command, args = {}, senderFrame = nul
       }
       const { available, updateInfo, nextVersion, pendingUpdate } = result;
       state.pendingUpdate = pendingUpdate;
-      const body =
-        (typeof updateInfo?.releaseNotes === 'string' && updateInfo.releaseNotes.trim() ? updateInfo.releaseNotes : null) ||
-        await parseRelevantChangelogNotes(currentVersion, nextVersion);
-      return {
-        available,
-        currentVersion,
-        version: available ? nextVersion : null,
-        body: body || null,
-        date:
-          (typeof updateInfo?.releaseDate === 'string' && updateInfo.releaseDate) ||
-          null,
-      };
+      const body = formatDesktopReleaseNotes(updateInfo?.releaseNotes) || await parseRelevantChangelogNotes(currentVersion, nextVersion);
+      return buildDesktopUpdateCheckResult({ available, currentVersion, nextVersion, updateInfo, body, releaseUrl: buildGitHubReleaseUrl(nextVersion, process.env, { testBuild: UPDATER_E2E_BUILD }), manualInstallRequired: !getMacUpdateSignature().supported });
     }
 
     case 'desktop_download_and_install_update':
-      if (state.updaterDisabled) {
-        throw new Error('Updates are not configured for this installation');
-      }
+      if (state.updaterDisabled) throw new Error('Updates are not configured for this installation');
       assertUpdaterCapability({ packaged: app.isPackaged });
+      if (!getMacUpdateSignature().supported) throw new Error('This macOS build uses an ad-hoc or missing code signature and cannot install updates in place. Download the latest release from GitHub.');
       if (!state.pendingUpdate) {
         throw new Error('No pending update');
       }

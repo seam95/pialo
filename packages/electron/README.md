@@ -596,13 +596,15 @@ Add new native capabilities in this order:
 3. Gate privileged commands in main process logic so remote pages cannot access local filesystem or shell capabilities. A command added to `COMMANDS_SAFE_FOR_REMOTE` takes input from, and answers, another server's page: parse what it stores and strip credentials from what it returns (`remote-page-policy.mjs`). Splash colours, for example, end up in the trusted splash page, and `desktop_hosts_get` hands remote pages the host list without tokens or auth headers.
 4. Keep shared UI runtime contracts in `packages/ui` and server/runtime APIs in `packages/web` when the behavior is not inherently native.
 
-## Update channels and Canary
+## 自动更新与 GitHub Releases
 
-The desktop app updates from one of two channels, chosen under Settings → About → Updates and stored as `desktopUpdateChannel` in `settings.json`:
+桌面端默认通过 `electron-updater` 连接公开仓库 `seam95/pialo` 的 GitHub Releases 检查、下载和安装更新，按 `settings.json` 中的 `desktopUpdateChannel` 在 Stable 与 Canary 间切换：
 
-Both channels read the generic feed configured by `PIALO_UPDATER_URL`. The variable is read when the app starts; an empty or invalid value leaves the updater disabled, and the app then makes no feed request, offers no check and never installs an update. The loopback `PIALO_UPDATER_E2E_URL` is available only to an explicit E2E build.
-
-The release workflow publishes the desktop files and `latest*.yml` manifests to the distribution endpoint the operator configures. A build without that endpoint has no update source of its own.
+- 默认情况下无需任何环境变量，打包应用启动后会自动检查 `seam95/pialo` 的 GitHub Releases（Stable 读取最新正式 Release，Canary 读取滚动 `canary` 预发布标签下的清单文件）。
+- 可以通过环境变量覆盖行为：`PIALO_UPDATER_URL` 指向自定义 HTTPS 静态更新源（如对象存储镜像）；`PIALO_RELEASE_REPO` 切换目标 GitHub `owner/repo`；`PIALO_DISABLE_UPDATER=1` 显式关闭更新器；`PIALO_UPDATER_E2E_URL` 仅在 E2E 构建且 `PIALO_E2E=1` 时启用 loopback 夹具。
+- 打包配置已在 `packages/electron/package.json` 的 `build.publish` 声明 GitHub 发布目标，无论本地打包还是 CI 打包都会生成对应的 `latest-mac.yml`、`latest.yml`、`latest-arm64.yml`、`latest-linux.yml`、`latest-linux-arm64.yml` 与 `.blockmap` 文件。
+- 本地双端发布可直接运行 `bun run release:github`（支持 `--dry-run`、`--skip-build`、`--mac-only`、`--win-only`、`--mac-sign <auto|adhoc|证书名>`、`--draft`、`--update-existing`）。脚本会自动校验所有工作区版本号一致、构建 macOS 与 Windows x64 安装包、核对清单的字节大小与 SHA-512，再通过 `gh` 上传全部安装包和清单并在公开后验证 `releases/latest/download/latest*.yml` 返回 200。
+- macOS 原地自动更新需要稳定的代码签名身份（如 Apple Developer ID 或本机已受信任的代码签名证书）。若当前运行副本为临时签名或未签名，应用仍会提示新版本与更新内容，但会禁用原地替换并引导前往 GitHub Releases 下载安装。
 
 Picking Canary checks at once and offers the Canary build as an ordinary update; after it installs, the app is Canary and keeps updating from Canary. Picking Stable from a Canary build offers the latest release, which is older: `applyUpdaterChannel` (`main.mjs`) sets `allowDowngrade` for exactly that case, and `updater-check.mjs` takes electron-updater's verdict instead of comparing versions itself. A release build never downgrades. Without a stored pick the app follows its own build, so a Canary build downloaded from the canary pre-release stays on Canary and is not offered the older release on its first check. On a Linux .deb or .rpm install the downgrade tells the package manager the older package is wanted (`linux-package-install.mjs`), or it would keep the newer one. Every check re-reads the stored channel, so a switch needs no restart; a switch during a running check waits for that check first, because electron-updater answers a running check for the feed it started on.
 

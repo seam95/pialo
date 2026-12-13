@@ -4,7 +4,10 @@ import { Icon } from '@/components/icon/Icon';
 import { UpdateDialog } from '@/components/ui/UpdateDialog';
 import type { UpdateInfo } from '@/lib/desktop';
 import { useI18n } from '@/lib/i18n';
+import { openExternalUrl } from '@/lib/url';
 import { checkConnectedServerForUpdates } from '@/stores/useUpdateStore';
+
+const GITHUB_RELEASES_URL = 'https://github.com/seam95/pialo/releases';
 
 type UpdateOffer =
   | { kind: 'idle' }
@@ -30,6 +33,13 @@ export function OutdatedServerNotice({ version }: { version: string }) {
 
   const manual = offer.kind === 'manual' ? offer : null;
   const manualCommand = manual?.info?.updateCommand || 'pialo update';
+  const manualDesktopHostInstall = manual?.info?.installBlocked === 'manual-install'
+    && manual.info?.packageManager === 'electron';
+  const manualDesktopReleaseUrl = manual?.info?.downloadUrl
+    || manual?.info?.releaseUrl
+    || (manual?.info?.version
+      ? `${GITHUB_RELEASES_URL}/tag/v${manual.info.version.replace(/^v/, '')}`
+      : GITHUB_RELEASES_URL);
 
   return (
     <div className="flex w-full flex-col items-center gap-3">
@@ -51,6 +61,21 @@ export function OutdatedServerNotice({ version }: { version: string }) {
             <p className="typography-meta text-muted-foreground">
               {t('updateDialog.desktopHostInstall', { version: manual.info.version || '' })}
             </p>
+          ) : manualDesktopHostInstall ? (
+            <div className="space-y-2">
+              <p className="typography-meta text-muted-foreground">
+                {t('updateDialog.manualDesktopInstall', { version: manual.info?.version || '' })}
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void openExternalUrl(manualDesktopReleaseUrl)}
+              >
+                <Icon name="external-link" className="size-4" />
+                {t('updateDialog.actions.downloadUpdate')}
+              </Button>
+            </div>
           ) : (
             <>
               <p className="typography-meta text-muted-foreground">{t('onboarding.desktopRecovery.remoteIncompatible.manualUpdate')}</p>

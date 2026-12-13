@@ -265,4 +265,56 @@ describe('useUpdateStore checkForUpdates', () => {
     await secondRenderer.getState().restartToUpdate()
     expect(restartAttempts).toBe(0)
   })
+
+  test('does not invoke desktop download when the offered update requires manual installation', async () => {
+    let downloadCalled = false
+    downloadHandler = async () => {
+      downloadCalled = true
+      return true
+    }
+    useUpdateStore.setState({
+      ...downloadedState,
+      downloaded: false,
+      info: {
+        available: true,
+        currentVersion: '0.2.3',
+        version: '0.2.4',
+        installBlocked: 'manual-install',
+        releaseUrl: 'https://github.com/seam95/pialo/releases/tag/v0.2.4',
+      },
+    })
+
+    await useUpdateStore.getState().downloadUpdate()
+
+    expect(downloadCalled).toBe(false)
+    expect(useUpdateStore.getState().downloading).toBe(false)
+    expect(useUpdateStore.getState().downloaded).toBe(false)
+  })
+
+  test('stops before invoking desktop download if the re-check reports manual-install', async () => {
+    let downloadCalled = false
+    downloadHandler = async () => {
+      downloadCalled = true
+      return true
+    }
+    desktopCheckResult = {
+      available: true,
+      currentVersion: '0.2.3',
+      version: '0.2.4',
+      installBlocked: 'manual-install',
+      releaseUrl: 'https://github.com/seam95/pialo/releases/tag/v0.2.4',
+    }
+    useUpdateStore.setState({
+      ...downloadedState,
+      downloaded: false,
+      info: { available: true, currentVersion: '0.2.3', version: '0.2.4' },
+    })
+
+    await useUpdateStore.getState().downloadUpdate()
+
+    expect(downloadCalled).toBe(false)
+    expect(useUpdateStore.getState().downloading).toBe(false)
+    expect(useUpdateStore.getState().downloaded).toBe(false)
+    expect(useUpdateStore.getState().info?.installBlocked).toBe('manual-install')
+  })
 })

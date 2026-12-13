@@ -36,6 +36,15 @@ test('desktop packaging declares the pialo URL scheme', () => {
   assert.deepEqual(manifest.build?.protocols, [{ name: 'Pialo', schemes: ['pialo'] }]);
 });
 
+test('desktop packaging configures GitHub Releases as the publish provider', () => {
+  assert.deepEqual(manifest.build?.publish, [{
+    provider: 'github',
+    owner: 'seam95',
+    repo: 'pialo',
+    releaseType: 'release',
+  }]);
+});
+
 test('Linux package metadata carries a maintainer address', () => {
   assert.match(manifest.build?.linux?.maintainer ?? '', /^[^<>]+(?:\s+[^<>]+)*\s+<[^<>\s@]+@[^<>\s@]+\.[^<>\s@]+>$/);
 });
@@ -69,6 +78,7 @@ test('packaged smoke helpers read the bundle and isolation values', () => {
   assert.equal(env.PIALO_DATA_DIR, '/tmp/smoke/data');
   assert.equal(env.PI_CODING_AGENT_DIR, '/tmp/smoke/pi');
   assert.equal(env.PIALO_DESKTOP_USER_DATA_DIR, '/tmp/smoke/user-data');
+  assert.equal(env.PIALO_DISABLE_UPDATER, '1');
   assert.equal(env.HOME !== process.env.HOME || env.PIALO_DATA_DIR !== process.env.PIALO_DATA_DIR, true);
   assert.equal('NODE_OPTIONS' in env, false);
 });

@@ -143,15 +143,23 @@ const main = async () => {
 
   const version = JSON.parse(fs.readFileSync(path.join(packageDir, 'package.json'), 'utf8')).version;
 
-  run('bun', ['run', 'build:web-assets']);
-  run('bun', ['run', 'bundle:main']);
+  const skipWebAssets = process.env.PIALO_SKIP_WEB_ASSETS === '1'
+    && fs.existsSync(path.join(packageDir, 'resources', 'web-dist', 'index.html'))
+    && fs.existsSync(path.join(packageDir, 'dist-bundle', 'entry.mjs'))
+    && fs.existsSync(path.join(packageDir, 'dist-bundle', 'main.mjs'))
+    && fs.existsSync(path.join(packageDir, 'dist-bundle', 'early-startup.mjs'));
+
+  if (!skipWebAssets) {
+    run('bun', ['run', 'build:web-assets']);
+    run('bun', ['run', 'bundle:main']);
+  }
   await stageRipgrep();
 
   restoreNodePtyBuild = restoreNodePty;
   try {
     await stageSherpa();
     stageNodePty();
-    run(process.execPath, [path.join(__dirname, 'package.mjs'), '--win', 'nsis', `--${targetArch}`]);
+    run(process.execPath, [path.join(__dirname, 'package.mjs'), '--win', 'nsis', `--${targetArch}`, '--publish=never']);
   } finally {
     restoreNodePty();
     restoreNodePtyBuild = () => {};

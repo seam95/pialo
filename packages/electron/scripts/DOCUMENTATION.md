@@ -33,7 +33,8 @@ These scripts own desktop asset staging, Electron bundling and native-module rep
 - SignPath signs only app-owned executables. The two signing requests bracket the app build and installer build; upstream binaries keep their upstream signatures. The second pass reuses the unpacked app because the signed executable contains its ASAR hash. The sign hook swaps the uninstaller at the point between NSIS generation and embedding.
 - Pi, TypeBox, `jiti` and `@pialo/contracts` keep their only module identity inside `app.asar`. Package validation requires their archive entries, and runtime hooks resolve extension imports to those same URLs.
 - `sherpa-onnx-node` 1.13.8 publishes no Windows ARM64 binary. That target skips the addon check because voice degrades there; every other target must ship its addon and libraries.
-- Offline packaging (`PIALO_DISABLE_NOTARIZE=1`) uses a temporary working directory so electron-builder cannot load the project's `electron-builder.env`. The hook and entitlement files use absolute paths. The build uses an ad-hoc identity and disables the timestamp service and notarization.
+- 离线/免公证打包（`PIALO_DISABLE_NOTARIZE=1`）使用临时工作目录隔离项目内的 `electron-builder.env`，并统一使用绝对路径传入 hook 与 entitlements。默认仍保持临时签名（`-`）并关闭时间戳与公证；当传入 `PIALO_MAC_SIGN_IDENTITY=auto` 或指定证书名时，会使用本机受信任代码签名证书签名 `.app`（仅关闭公证），使本地打出的 macOS 包具备稳定签名身份以支持原地自动更新。
+- 本地一键发版脚本 `scripts/release-github.mjs`（`bun run release:github`）负责校验工作区版本一致、构建 macOS 与 Windows x64 产物、为 `latest-mac.yml` 补齐 `minimumSystemVersion: 22.0.0`、按字节与 SHA-512 校验清单与安装包一致性、上传全部安装包/清单/blockmap 到 GitHub Release，并在公开后拉取 `releases/latest/download/latest*.yml` 验证版本生效。
 
 ## Decisions
 
@@ -49,6 +50,6 @@ Installing with a Windows `--os` resolves the optional dependencies for that pla
 
 Electron Builder configuration changes can duplicate UI output or exclude a required runtime file. Checking the resulting ASAR header proves the package contains the intended runtime inputs independently of the pattern configuration.
 
-### Why offline packaging clears signing identities and not only the notarize flag
+### 为什么免公证打包拆分为默认临时签名与可选本机证书签名
 
-A leftover `CSC_*` or `APPLE_*` variable makes codesign look for a certificate or credentials that an offline machine cannot provide. Clearing them and selecting the ad-hoc identity makes the same `--dir --publish never` command succeed on a clean machine while still producing a signed, launchable macOS bundle.
+残留的 `CSC_*` 或 `APPLE_*` 环境变量会让无证书机器在打包时失败，因此 `PIALO_DISABLE_NOTARIZE=1` 默认继续清空它们并使用临时签名以保持既有离线构建行为。但在本机发版场景下，Squirrel.Mac 原地更新需要稳定的代码签名身份，仅关闭公证而保留本机代码签名证书即可在无需公证凭据的前提下打通自动更新，因此通过显式环境变量 `PIALO_MAC_SIGN_IDENTITY`（`auto` 或具体证书名）开启本机证书签名。

@@ -224,6 +224,12 @@ export const registerPialoRoutes = (app: Application, dependencies: PialoRouteDe
             error: 'Update Pialo on the computer it runs on.',
           });
         }
+        if (updateInfo.installBlocked === 'manual-install') {
+          return res.status(409).json({
+            code: 'DESKTOP_UPDATE_MANUAL_INSTALL',
+            error: 'This desktop copy cannot update itself. Download the latest release from GitHub.',
+          });
+        }
 
         res.json({
           success: true,

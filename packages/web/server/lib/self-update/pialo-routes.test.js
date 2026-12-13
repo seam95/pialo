@@ -220,6 +220,23 @@ describe('Pialo desktop host update route', () => {
     expect(desktopUpdater.restart).not.toHaveBeenCalled();
   });
 
+  it('refuses a desktop install blocked for manual installation without restarting', async () => {
+    const desktopUpdater = {
+      check: vi.fn(),
+      install: vi.fn(async () => ({ available: true, version: '0.2.4', installBlocked: 'manual-install' })),
+      restart: vi.fn(),
+    };
+    const { app } = createApp({ environment: { PIALO_RUNTIME: 'desktop' }, desktopUpdater });
+
+    await request(app).post('/api/pialo/update-install').expect(409, {
+      code: 'DESKTOP_UPDATE_MANUAL_INSTALL',
+      error: 'This desktop copy cannot update itself. Download the latest release from GitHub.',
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(desktopUpdater.restart).not.toHaveBeenCalled();
+  });
+
   it('fails safely when the Electron updater bridge is unavailable', async () => {
     const { app } = createApp({
       environment: {

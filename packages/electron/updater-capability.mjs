@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -72,6 +72,44 @@ export const macAppBundlePath = (execPath = process.execPath, separator = path.s
     }
   }
   return null;
+};
+
+export const inspectMacCodeSignature = ({
+  platform = process.platform,
+  packaged,
+  execPath = process.execPath,
+  runCodesign = (targetPath) => spawnSync('/usr/bin/codesign', ['-dv', '--verbose=2', '--', targetPath], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    timeout: 5000,
+  }),
+} = {}) => {
+  if (platform !== 'darwin' || !packaged) {
+    return { supported: true, adhoc: false, signed: true };
+  }
+  const bundlePath = macAppBundlePath(execPath);
+  if (!bundlePath) {
+    return { supported: false, adhoc: false, signed: false };
+  }
+  try {
+    const result = runCodesign(bundlePath);
+    if (!result || result.error) {
+      return { supported: true, adhoc: false, signed: true };
+    }
+    const output = `${result.stdout || ''}\n${result.stderr || ''}`;
+    if (result.status !== 0) {
+      return { supported: false, adhoc: false, signed: false };
+    }
+    if (/^Authority=/m.test(output)) {
+      return { supported: true, adhoc: false, signed: true };
+    }
+    if (/^Signature=adhoc\b/m.test(output) || /flags=[^(\n]*\([^)]*\badhoc\b/i.test(output)) {
+      return { supported: false, adhoc: true, signed: true };
+    }
+    return { supported: false, adhoc: false, signed: false };
+  } catch {
+    return { supported: true, adhoc: false, signed: true };
+  }
 };
 
 export const assertMacUpdaterWritable = ({

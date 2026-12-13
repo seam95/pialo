@@ -43,6 +43,7 @@ export const isolatedEnvironment = ({ home, data, piAgent, userData, tmp }) => (
   PIALO_DATA_DIR: data,
   PI_CODING_AGENT_DIR: piAgent,
   PIALO_DESKTOP_USER_DATA_DIR: userData,
+  PIALO_DISABLE_UPDATER: '1',
   NO_PROXY: 'localhost,127.0.0.1',
   no_proxy: 'localhost,127.0.0.1',
 });
@@ -461,7 +462,7 @@ const waitForUpdaterDisabledLog = async (home) => {
   return waitFor('updater disabled log', async () => {
     if (!fs.existsSync(logPath)) return null;
     const log = await fsp.readFile(logPath, 'utf8');
-    return log.includes('updater disabled: no PIALO_UPDATER_URL configured') ? logPath : null;
+    return log.includes('updater disabled: PIALO_DISABLE_UPDATER=1') ? logPath : null;
   }, 20_000);
 };
 
