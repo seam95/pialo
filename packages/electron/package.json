@@ -3,6 +3,7 @@
   "version": "0.3.0",
   "private": true,
   "description": "Electron desktop runtime for Pialo",
+  "homepage": "https://github.com/seam95/pialo",
   "author": "Pialo",
   "type": "module",
   "main": "./dist-bundle/entry.mjs",

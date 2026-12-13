@@ -49,6 +49,10 @@ test('Linux package metadata carries a maintainer address', () => {
   assert.match(manifest.build?.linux?.maintainer ?? '', /^[^<>]+(?:\s+[^<>]+)*\s+<[^<>\s@]+@[^<>\s@]+\.[^<>\s@]+>$/);
 });
 
+test('Linux package metadata carries a homepage for fpm', () => {
+  assert.match(manifest.homepage ?? '', /^https?:\/\/\S+$/);
+});
+
 test('packaged smoke helpers read the bundle and isolation values', () => {
   assert.deepEqual(parsePlistUrlSchemes([
     { CFBundleURLSchemes: ['pialo'] },
