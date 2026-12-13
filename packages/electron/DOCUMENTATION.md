@@ -12,7 +12,7 @@ Electron owns native windows, privileged IPC, desktop host credentials, SSH and 
 - Splash readiness has a deadline. A renderer that never becomes ready cannot prevent backend startup. Closing the early window records quit intent so main cannot recreate it during adoption.
 - Splash load rejection is harmless when backend resolution navigates the window to the application before the splash finishes loading.
 - One launch resolves startup once. Window requests and buffered launch events wait for that resolution because a second server initialization can replace process-global listener state even when binding fails. Port selection precedes server initialization for the same reason. Serverless background launches probe again when a window eventually opens.
-- The login-shell environment resolves before the backend is imported or shell-provided flags are read. Finder launches have a minimal PATH. Concurrent callers share the probe, including failure and fallback, so a missing shell is attempted once. Probe output is parsed only after its final marker because shell startup banners can corrupt the first environment entry.
+- The login-shell environment resolves before the backend is imported or shell-provided flags are read. Finder launches have a minimal PATH. Concurrent callers share the probe, including failure and fallback, so a missing shell is attempted once. Probe output is parsed only after its final marker because shell startup banners can corrupt the first environment entry. Each attempt ends within its deadline, including when a background job from a startup file keeps the shell's output open.
 - Desktop-injected server variables are set before importing the server and recorded through `assignInjectedEnv`, so terminal and agent shells can exclude them from startup services. The backend skips a duplicate shell snapshot except on Windows, where its registry-based snapshot contains more than the desktop PATH loader.
 - The built-in skills load from a real folder in both modes: packaged builds point `PIALO_BUILTIN_SKILLS_DIR` at `Resources/built-in-skills` (shipped by `extraResources` and staged by `build:web-assets`), while development leaves it unset so the server resolves the source `server/built-in-skills` folder. A packaged app that reads the dev path would find no skill and silently lose the built-in `visualize` contract.
 - Settings writes use atomic replacement and main-process read-modify-write operations are serialized across awaits. A rejected mutator leaves the queue usable. Only newly created settings directories receive tightened permissions; existing administrator permissions and ACLs survive.
@@ -189,6 +189,10 @@ The final name is the promise that the file is complete and belongs to this mach
 ### Why automatic heap snapshots wait for three high heartbeats
 
 A single high reading follows a garbage-heavy reply and would snapshot healthy windows. Three consecutive readings at or above 512 MiB, each within 4 seconds of the decision, describe a sustained heap, and the 15-minute cooldown bounds the cost of a wrong call. The threshold is a first-round value to calibrate against the idle, streaming and session-switch runs.
+
+### 为什么登录 Shell 探测在进程退出时结束而不是等待 stdout 关闭
+
+用户登录脚本里留下的后台任务（例如 `sleep 600 &`、端口转发或文件监听）会继承探测进程的 stdout 并在 Shell 退出后保持管道打开，只等 `close` 事件会让启动和退出一直卡在共享探测上。探测命令现在在 `env -0` 后输出结束标记，只要 Shell 正常退出且缓冲区收到结束标记就立刻结束；如果 Shell 退出时未输出结束标记，由探测自身超时收尾，确认退出时立即终止。结束后继续读取并丢弃后台任务的后续输出且取消对事件循环的引用，避免关闭读端导致持续打印日志的后台任务收到 SIGPIPE 退出。超时与退出路径统一发送 SIGKILL，因为交互式 Shell 会忽略 SIGTERM。
 
 ### Why packaged extension imports resolve through the archive URLs
 
