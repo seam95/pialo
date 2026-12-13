@@ -4,7 +4,7 @@ Lead 长程统筹会话的后端：身份与摘要存 `session-metadata-store` �
 
 ## 不变式
 
-- 只有用户能开/关 Lead（`lead.setEnabled`）；子会话与分叉继承一律拒绝，分叉时宿主剥离 `pialo.lead`。
+- 只有用户能开/关 Lead（`lead.setEnabled`）；子会话与分叉继承一律拒绝，在线与冷盘会话共用同一套 `pialo:session-lineage` 谱系检查（忽略非谱系 `custom` 条目），分叉时宿主剥离 `pialo.lead`。
 - `lead_digest` 永远要求已存在非空简报——几行摘要不能替代完整上下文。
 - 睡眠压缩严格零模型调用：无简报跳过、令牌期内简报读取失败必须 `{ cancel: true }`，绝不回落付费模型摘要。
 - `lead_brief` 的编辑原子性：任一 find 不唯一命中则整体拒绝，不落盘。

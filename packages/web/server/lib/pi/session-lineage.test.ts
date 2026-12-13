@@ -155,4 +155,27 @@ describe('session lineage detachment', () => {
 
     expect(published).toHaveLength(0);
   });
+
+  test('hasAnySessionLineageHistory ignores unrelated custom entries and rolled-back handovers, while keeping real subsession history', () => {
+    const directory = newDirectory('lead-history');
+    const topLevel = SessionManager.create(directory, undefined, { id: 'ses_top_custom' });
+    topLevel.appendMessage({ role: 'user', content: 'Hello', timestamp: Date.now() });
+    topLevel.appendCustomEntry('pialo:assistant-timing', { timestamp: Date.now(), firstTokenMs: 120 });
+    topLevel.appendCustomEntry('pialo-lead-tools', { suppressed: ['lead_brief', 'lead_digest'] });
+    expect(hasAnySessionLineageHistory(topLevel)).toBe(false);
+
+    appendSessionLineage(topLevel, { kind: 'subsession', parentSessionId: 'lead-1', ownership: 'managed', depth: 1 });
+    expect(hasAnySessionLineageHistory(topLevel)).toBe(true);
+    appendDetachedSessionLineage(topLevel, { reason: 'handover_rollback' });
+    expect(readSessionLineage(topLevel.getEntries())).toBeNull();
+    expect(hasAnySessionLineageHistory(topLevel)).toBe(false);
+
+    appendSessionLineage(topLevel, { kind: 'subsession', parentSessionId: 'lead-1', ownership: 'managed', depth: 1 });
+    expect(hasAnySessionLineageHistory(topLevel)).toBe(true);
+
+    const takenOver = createManager('ses_taken_over', directory);
+    appendDetachedSessionLineage(takenOver, { reason: 'user_takeover', parentSessionId: 'parent-1' });
+    appendDetachedSessionLineage(takenOver, { reason: 'handover_rollback' });
+    expect(hasAnySessionLineageHistory(takenOver)).toBe(true);
+  });
 });

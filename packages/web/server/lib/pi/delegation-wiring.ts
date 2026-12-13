@@ -29,14 +29,15 @@ import type { OperatorChildMetadataPortOption } from './subsession-takeover.js';
 import type { BoundedSettleResult } from './bounded-settle.js';
 import type { CreateSessionInput } from './session-manager.js';
 import {
+  appendDetachedSessionLineage,
   appendSessionLineage,
+  hasAnySessionLineageHistory,
   lineageOfManager,
 } from './session-lineage.js';
 import type { ProjectTrustRuntime } from './project-trust.js';
 import type { ToolResponseRegistry } from './tool-responses.js';
 import { withSessionTreeLock } from './session-deletion-batches.js';
 import { sameProjectStorageDirectory } from './project-directory.js';
-import { appendDetachedSessionLineage } from './session-lineage.js';
 import { invalidateSessionDiscoveryCache } from './session-scan.js';
 import { attachSessionLead } from './session-lead/attach.js';
 import type { MetadataStore } from './session-lead/metadata-store.js';
@@ -368,13 +369,10 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
   const lead = attachSessionLead({
     dataDir: leadDataDir,
     metadataStore: dependencies.leadMetadataStore ?? null,
-    lineageOf: (sessionId) => {
+    hasLineageHistory: async (sessionId) => {
       const entry = dependencies.sessionEntry(sessionId);
-      return entry ? lineageOfManager(entry.session.sessionManager) : null;
-    },
-    hasLineageHistory: (sessionId) => {
-      const entry = dependencies.sessionEntry(sessionId);
-      return entry ? entry.session.sessionManager.getEntries().some((branchEntry) => branchEntry.type === 'custom') : false;
+      const manager = entry ? entry.session.sessionManager : (dependencies.coldManagerOf ? await dependencies.coldManagerOf(sessionId) : null);
+      return manager ? hasAnySessionLineageHistory(manager) : false;
     },
     summaryOf: (sessionId) => {
       const entry = dependencies.sessionEntry(sessionId);

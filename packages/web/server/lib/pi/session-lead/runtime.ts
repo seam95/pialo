@@ -20,8 +20,7 @@ const DISMISSED_MAX = 50;
 export interface SessionLeadRuntimeDependencies {
   dataDir: string;
   metadataStore: MetadataStore | null;
-  lineageOf: (sessionId: string) => { kind: string; parentSessionId: string; ownership?: string } | null;
-  hasLineageHistory: (sessionId: string) => boolean;
+  hasLineageHistory: (sessionId: string) => Promise<boolean> | boolean;
   summaryOf: (sessionId: string) => SessionSummary | null;
   activeChildrenOf: (sessionId: string) => Promise<string[]>;
   sameProject: (left: string, right: string) => boolean;
@@ -95,7 +94,6 @@ export function createSessionLeadRuntime(dependencies: SessionLeadRuntimeDepende
 
   const handOverSession = createLeadHandOver({
     summaryOf: dependencies.summaryOf,
-    lineageOf: dependencies.lineageOf,
     metadataLeadOf: (sessionId) => leadMetadataOfSync(sessionId),
     hasLineageHistory: dependencies.hasLineageHistory,
     activeChildrenOf: dependencies.activeChildrenOf,
@@ -160,11 +158,8 @@ export function createSessionLeadRuntime(dependencies: SessionLeadRuntimeDepende
   return {
     briefStore,
     setEnabled: async ({ sessionId, directory, enabled }) => {
-      if (enabled) {
-        const lineage = dependencies.lineageOf(sessionId);
-        if (lineage !== null || dependencies.hasLineageHistory(sessionId)) {
-          throw new PiHostError('INVALID_PARAMS', 'A subsession cannot be a Lead.');
-        }
+      if (enabled && await dependencies.hasLineageHistory(sessionId)) {
+        throw new PiHostError('INVALID_PARAMS', 'A subsession cannot be a Lead.');
       }
       const metadata = await writeLeadPatch(sessionId, enabled ? enableLeadPatch(Date.now()) : disableLeadPatch());
       dependencies.publishMetadataChanged(sessionId, directory, metadata);

@@ -6,14 +6,13 @@ import type { LeadCarrierRecord, MetadataStore } from './metadata-store.js';
 export interface AttachSessionLeadDependencies {
   dataDir: string;
   metadataStore: MetadataStore | null;
-  lineageOf: (sessionId: string) => { kind: string; parentSessionId: string; ownership?: string } | null;
-  hasLineageHistory: (sessionId: string) => boolean;
+  hasLineageHistory: (sessionId: string) => Promise<boolean> | boolean;
   summaryOf: (sessionId: string) => SessionSummary | null;
   activeChildrenOf: (sessionId: string) => Promise<string[]>;
   sameProject: (left: string, right: string) => boolean;
   withTreeLock: <T>(sessionId: string, operation: () => Promise<T> | T) => Promise<T>;
-  appendManagedLineage: (childSessionId: string, leadSessionId: string) => void;
-  rollBackLineage: (childSessionId: string) => void;
+  appendManagedLineage: (childSessionId: string, leadSessionId: string) => Promise<void> | void;
+  rollBackLineage: (childSessionId: string) => Promise<void> | void;
   registerDispatch: (childSessionId: string, leadSessionId: string) => void;
   releaseDispatch: (childSessionId: string) => Promise<void>;
   reloadSession: (sessionId: string) => Promise<void>;
@@ -42,7 +41,6 @@ export function attachSessionLead(dependencies: AttachSessionLeadDependencies): 
   return createSessionLeadRuntime({
     dataDir: dependencies.dataDir,
     metadataStore: dependencies.metadataStore,
-    lineageOf: dependencies.lineageOf,
     hasLineageHistory: dependencies.hasLineageHistory,
     summaryOf: dependencies.summaryOf,
     activeChildrenOf: dependencies.activeChildrenOf,

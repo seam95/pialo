@@ -65,49 +65,42 @@ describe('lead handover', () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  const harness = () => {
-    const childLineage = (sessionId: string): SessionLineage | null => {
-      if (detachedBySession.has(sessionId)) return detachedBySession.get(sessionId) ?? null;
-      return lineageBySession.get(sessionId) ?? null;
-    };
-    return createLeadHandOver({
-      summaryOf: (sessionId) => sessions.get(sessionId) ?? null,
-      lineageOf: childLineage,
-      metadataLeadOf: (sessionId) => (sessionId === 'lead-1' ? { active: true } : metadataPatches.filter((entry) => entry.sessionId === sessionId).at(-1)?.patch.pialo?.lead),
-      hasLineageHistory: (sessionId) => lineageBySession.has(sessionId) || detachedBySession.has(sessionId),
-      activeChildrenOf: async (sessionId) => (sessionId === 'parent-of-children' ? ['child-1'] : []),
-      sameProject: (left, right) => !left.includes('/other-project') && left === right,
-      withTreeLock: async (_sessionId, operation) => {
-        lockCalls += 1;
-        return operation();
-      },
-      appendManagedLineage: (childSessionId, parentLeadId) => {
-        lineageBySession.set(childSessionId, managedLineage(parentLeadId));
-        detachedBySession.delete(childSessionId);
-      },
-      rollBackLineage: (childSessionId) => {
-        lineageBySession.delete(childSessionId);
-        detachedBySession.delete(childSessionId);
-      },
-      mirrorOperatorChild: async (childSessionId, parentLeadId) => {
-        metadataPatches.push({ sessionId: childSessionId, patch: { pialo: { kind: 'operator-child', parentID: parentLeadId } } });
-      },
-      clearOperatorChild: async (childSessionId) => {
-        metadataPatches.push({ sessionId: childSessionId, patch: { pialo: { kind: null, parentID: null } } });
-      },
-      registerDispatch: (childSessionId, leadId) => { registered.push({ child: childSessionId, parent: leadId }); },
-      releaseDispatch: async (childSessionId) => { released.push(childSessionId); },
-      reloadSession: async (sessionId) => { reloaded.push(sessionId); },
-      wakeLead: async (leadId, note) => {
-        if (failWakeOnce) {
-          failWakeOnce = false;
-          throw new Error('wake failed');
-        }
-        wakes.push({ leadId, note });
-      },
-      isBusy: () => false,
-    });
-  };
+  const harness = () => createLeadHandOver({
+    summaryOf: (sessionId) => sessions.get(sessionId) ?? null,
+    metadataLeadOf: (sessionId) => (sessionId === 'lead-1' ? { active: true } : metadataPatches.filter((entry) => entry.sessionId === sessionId).at(-1)?.patch.pialo?.lead),
+    hasLineageHistory: (sessionId) => lineageBySession.has(sessionId) || detachedBySession.has(sessionId),
+    activeChildrenOf: async (sessionId) => (sessionId === 'parent-of-children' ? ['child-1'] : []),
+    sameProject: (left, right) => !left.includes('/other-project') && left === right,
+    withTreeLock: async (_sessionId, operation) => {
+      lockCalls += 1;
+      return operation();
+    },
+    appendManagedLineage: (childSessionId, parentLeadId) => {
+      lineageBySession.set(childSessionId, managedLineage(parentLeadId));
+      detachedBySession.delete(childSessionId);
+    },
+    rollBackLineage: (childSessionId) => {
+      lineageBySession.delete(childSessionId);
+      detachedBySession.delete(childSessionId);
+    },
+    mirrorOperatorChild: async (childSessionId, parentLeadId) => {
+      metadataPatches.push({ sessionId: childSessionId, patch: { pialo: { kind: 'operator-child', parentID: parentLeadId } } });
+    },
+    clearOperatorChild: async (childSessionId) => {
+      metadataPatches.push({ sessionId: childSessionId, patch: { pialo: { kind: null, parentID: null } } });
+    },
+    registerDispatch: (childSessionId, leadId) => { registered.push({ child: childSessionId, parent: leadId }); },
+    releaseDispatch: async (childSessionId) => { released.push(childSessionId); },
+    reloadSession: async (sessionId) => { reloaded.push(sessionId); },
+    wakeLead: async (leadId, note) => {
+      if (failWakeOnce) {
+        failWakeOnce = false;
+        throw new Error('wake failed');
+      }
+      wakes.push({ leadId, note });
+    },
+    isBusy: () => false,
+  });
 
   test('rejects handover for cross-project session, archived session, lead, existing subsession, or session with active children', async () => {
     const handOver = harness();

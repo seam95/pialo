@@ -39,7 +39,7 @@ const detachedSchema = z.object({
 
 export type SessionLineageRecord =
   | { kind: 'subsession'; lineage: SessionLineage }
-  | { kind: 'detached' };
+  | { kind: 'detached'; reason: DetachedLineageInput['reason'] };
 
 interface LineageEntry {
   type: string;
@@ -50,7 +50,7 @@ interface LineageEntry {
 function lineageRecordOf(entry: LineageEntry): SessionLineageRecord | null {
   if (entry.type !== 'custom' || entry.customType !== SESSION_LINEAGE_ENTRY_TYPE) return null;
   const detached = detachedSchema.safeParse(entry.data);
-  if (detached.success) return { kind: 'detached' };
+  if (detached.success) return { kind: 'detached', reason: detached.data.reason };
   const parsed = lineageSchema.safeParse(entry.data);
   if (!parsed.success) return null;
   const lineage: SessionLineage = {
@@ -84,7 +84,23 @@ export function lineageOfManager(manager: Pick<SessionManager, 'getEntries'>): S
 }
 
 export function hasAnySessionLineageHistory(manager: Pick<SessionManager, 'getEntries'>): boolean {
-  return manager.getEntries().some((entry) => entry.type === 'custom' && lineageRecordOf(entry) !== null);
+  let pendingSubsession = false;
+  for (const entry of manager.getEntries()) {
+    if (entry.type !== 'custom') continue;
+    const record = lineageRecordOf(entry);
+    if (record === null) continue;
+    if (record.kind === 'subsession') {
+      if (pendingSubsession) return true;
+      pendingSubsession = true;
+      continue;
+    }
+    if (record.reason === 'handover_rollback' && pendingSubsession) {
+      pendingSubsession = false;
+      continue;
+    }
+    if (record.reason !== 'handover_rollback') return true;
+  }
+  return pendingSubsession;
 }
 
 interface LineagePayload {

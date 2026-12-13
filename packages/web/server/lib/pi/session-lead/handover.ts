@@ -5,9 +5,8 @@ const HANDOVER_NOTE_MAX = 600;
 
 export interface LeadHandOverDependencies {
   summaryOf: (sessionId: string) => SessionSummary | null;
-  lineageOf: (sessionId: string) => { kind: string; parentSessionId: string; ownership?: string } | null;
   metadataLeadOf: (sessionId: string) => { active?: boolean } | undefined;
-  hasLineageHistory: (sessionId: string) => boolean;
+  hasLineageHistory: (sessionId: string) => Promise<boolean> | boolean;
   activeChildrenOf: (sessionId: string) => Promise<string[]>;
   sameProject: (left: string, right: string) => boolean;
   withTreeLock: <T>(sessionId: string, operation: () => Promise<T> | T) => Promise<T>;
@@ -58,7 +57,7 @@ export function createLeadHandOver(dependencies: LeadHandOverDependencies) {
     if (dependencies.metadataLeadOf(input.sessionId)?.active === true || input.sessionId === input.leadSessionId) {
       throw new PiHostError('INVALID_PARAMS', 'A lead session cannot be handed over to itself.');
     }
-    if (dependencies.lineageOf(input.sessionId) !== null || dependencies.hasLineageHistory(input.sessionId)) {
+    if (await dependencies.hasLineageHistory(input.sessionId)) {
       throw new PiHostError('INVALID_PARAMS', 'A subsession cannot be handed over; only a top-level session.');
     }
     const children = await dependencies.activeChildrenOf(input.sessionId);
