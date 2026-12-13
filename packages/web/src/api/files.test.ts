@@ -209,6 +209,67 @@ describe('createWebFilesAPI', () => {
     });
   });
 
+  it('creates a file through the create-only route and reports a taken name as a conflict', async () => {
+    const { createWebFilesAPI } = await import('./files');
+    const api = createWebFilesAPI({ urls, getDirectory: () => '/workspace' });
+    runtimeFetchMock.mockResolvedValueOnce(Response.json(
+      { error: 'File already exists', reason: 'already-exists' },
+      { status: 409 },
+    ));
+
+    await expect(api.createFile?.('/workspace/.env')).rejects.toMatchObject({ reason: 'already-exists', status: 409 });
+    expect(runtimeFetchMock).toHaveBeenLastCalledWith('/api/fs/create', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-pialo-directory': '/workspace' },
+      body: JSON.stringify({ path: '/workspace/.env' }),
+    });
+  });
+
+  it.each([
+    ['a missing route', () => new Response('Not Found', { status: 404 })],
+    ['a page instead of a result', () => new Response('<!doctype html>', { status: 200, headers: { 'Content-Type': 'text/html' } })],
+  ])('reports %s as unsupported without writing the file', async (_case, respond) => {
+    const { createWebFilesAPI } = await import('./files');
+    const api = createWebFilesAPI({ urls, getDirectory: () => '/workspace' });
+    runtimeFetchMock.mockClear();
+    runtimeFetchMock.mockResolvedValueOnce(respond());
+
+    await expect(api.createFile?.('/workspace/.env')).rejects.toMatchObject({ reason: 'unsupported' });
+    expect(runtimeFetchMock).toHaveBeenCalledTimes(1);
+    expect(runtimeFetchMock.mock.calls[0]?.[0]).toBe('/api/fs/create');
+  });
+
+  it('reads X-File-Encoding and sends encoding on writeFile, surfacing typed encoding errors', async () => {
+    const { createWebFilesAPI } = await import('./files');
+    const api = createWebFilesAPI({ urls, getDirectory: () => '/workspace' });
+
+    runtimeFetchMock.mockResolvedValueOnce(new Response('Café 3,50 €\n', {
+      headers: { 'X-File-Encoding': 'windows-1252' },
+    }));
+    await expect(api.readFile?.('/workspace/prices.txt')).resolves.toEqual({
+      path: '/workspace/prices.txt',
+      content: 'Café 3,50 €\n',
+      encoding: 'windows-1252',
+    });
+
+    runtimeFetchMock.mockResolvedValueOnce(Response.json(
+      { error: 'windows-1252 cannot store "😀"', reason: 'unencodable', character: '😀', encoding: 'windows-1252' },
+      { status: 422 },
+    ));
+    await expect(api.writeFile?.('/workspace/prices.txt', 'Café 😀\n', { encoding: 'windows-1252' })).rejects.toMatchObject({
+      name: 'FilesystemError',
+      reason: 'unencodable',
+      status: 422,
+      character: '😀',
+      encoding: 'windows-1252',
+    });
+    expect(runtimeFetchMock).toHaveBeenLastCalledWith('/api/fs/write', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-pialo-directory': '/workspace' },
+      body: JSON.stringify({ path: '/workspace/prices.txt', content: 'Café 😀\n', encoding: 'windows-1252' }),
+    });
+  });
+
   it('reports a rename onto an existing name as a conflict', async () => {
     const { createWebFilesAPI } = await import('./files');
     const api = createWebFilesAPI({ urls, getDirectory: () => '/workspace' });

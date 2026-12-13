@@ -7,7 +7,9 @@ import type {
   FileSearchQuery,
   FileSearchResult,
   FilesAPI,
+  TextFileReadResult,
 } from '@pialo/ui/lib/api/types';
+import { parseFileTextEncoding } from '@pialo/ui/lib/api/files-api';
 import { runtimeFs, type ProjectFileSearchHit } from '@pialo/ui/lib/runtime-fs';
 import {
   FilesystemError,
@@ -55,6 +57,8 @@ type WebFileMutationResponse = {
   error?: string;
   reason?: FilesystemErrorReason;
   maxBytes?: number;
+  character?: unknown;
+  encoding?: unknown;
 };
 
 const toDirectoryListResult = (fallbackDirectory: string, payload: WebDirectoryListResponse): DirectoryListResult => {
@@ -286,7 +290,7 @@ export const createWebFilesAPI = ({ getDirectory, searchFiles = defaultSearchFil
     };
   },
 
-  async readFile(path: string, options): Promise<{ content: string; path: string }> {
+  async readFile(path: string, options): Promise<TextFileReadResult> {
     const target = normalizePath(path);
     const params = new URLSearchParams({ path: target });
     if (options?.allowOutsideWorkspace) {
@@ -311,20 +315,25 @@ export const createWebFilesAPI = ({ getDirectory, searchFiles = defaultSearchFil
     }
 
     const content = await response.text();
-    return { content, path: target };
+    return { content, path: target, encoding: parseFileTextEncoding(response.headers.get('x-file-encoding')) };
   },
 
-  async writeFile(path: string, content: string): Promise<{ success: boolean; path: string }> {
+  async writeFile(path: string, content: string, options): Promise<{ success: boolean; path: string }> {
     const target = normalizePath(path);
     const response = await runtimeFetch('/api/fs/write', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...directoryHeaders(getDirectory, undefined) },
-      body: JSON.stringify({ path: target, content }),
+      body: JSON.stringify({ path: target, content, encoding: options?.encoding }),
     });
 
     if (!response.ok) {
-      const error = await response.json().catch(() => ({ error: response.statusText }));
-      throw new Error((error as { error?: string }).error || 'Failed to write file');
+      const error: WebFileMutationResponse = await response.json().catch(() => ({ error: response.statusText }));
+      throw new FilesystemError(error.error || 'Failed to write file', {
+        reason: parseFilesystemErrorReason(error.reason),
+        status: response.status,
+        character: typeof error.character === 'string' ? error.character : undefined,
+        encoding: typeof error.encoding === 'string' ? parseFileTextEncoding(error.encoding) : undefined,
+      });
     }
 
     const result = await response.json().catch(() => ({}));
@@ -332,6 +341,30 @@ export const createWebFilesAPI = ({ getDirectory, searchFiles = defaultSearchFil
       success: Boolean((result as { success?: boolean }).success),
       path: typeof (result as { path?: string }).path === 'string' ? normalizePath((result as { path: string }).path) : target,
     };
+  },
+
+  async createFile(path: string): Promise<{ success: boolean; path: string }> {
+    const target = normalizePath(path);
+    const response = await runtimeFetch('/api/fs/create', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...directoryHeaders(getDirectory, undefined) },
+      body: JSON.stringify({ path: target }),
+    });
+
+    if (response.status === 404 || response.status === 405) {
+      throw new FilesystemError('This server cannot create files safely', { reason: 'unsupported', status: response.status });
+    }
+    const result: WebFileMutationResponse | null = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new FilesystemError(result?.error || 'Failed to create file', {
+        reason: parseFilesystemErrorReason(result?.reason),
+        status: response.status,
+      });
+    }
+    if (result?.success !== true) {
+      throw new FilesystemError('This server cannot create files safely', { reason: 'unsupported', status: response.status });
+    }
+    return { success: true, path: result.path ? normalizePath(result.path) : target };
   },
 
   async uploadFile(path: string, file: Blob, options): Promise<{ success: boolean; path: string }> {

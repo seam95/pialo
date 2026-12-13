@@ -53,13 +53,16 @@ render functions.
   text or draw.io edits and failed reads leave it pending. Text that becomes
   binary takes the full reload path so binary guards run before rendering.
 - Known binaries never load as UTF-8 because a later autosave could corrupt
-  them. Enterprise mode shows draw.io XML because its external frame would
+  them. 服务端返回 `X-File-Encoding: unknown` 的文本文件同样以只读模式打开并显示提示横幅，避免无法识别的字符在保存时被写回为替换字符；所有文本保存都携带读取时识别到的编码，服务端在磁盘编码已变化或出现目标编码无法表示的字符时拒绝覆盖。Enterprise mode shows draw.io XML because its external frame would
   receive document contents.
 - Virtualized code-preview keys include worker readiness and row height. The
   worker becoming ready or metrics changing must remount the file because Pierre
   reads those inputs at mount; pending highlights cannot stay on the main thread.
+- 未保存文本归属于各个文件，由 `editDraft` 同步到内存态的 `lib/fileDrafts`，保存成功后清除，重新打开文件时恢复覆盖读到的磁盘内容。从文件树、标签栏或行号跳转切换到其他文件时不再弹窗也不丢弃草稿；标签栏通过圆点标记存在未保存草稿的文件。重命名或移动文件时由 `filePathMoves` 联动迁移草稿路径，删除文件或目录时同步清理对应草稿。
+- 只有关闭标签页才会放弃未保存文本，所有用户关闭路径（标签关闭按钮、右键关闭其他/左/右/全部、关闭快捷键、编辑器内关闭）都经过 `closeFilesKeepingDrafts`。程序化关闭（`closeContextPanelTabs`）会在没有其他项目面板打开同一文件时一并清理草稿；持有草稿的预览标签会自动固定，不会被下一次点击替换。
+- 开启自动保存后，切换文件会先逐个写出滞留在其他文件中的草稿，关闭标签页会通过 `useFileDraftAutoSaver` 注册的保存器写出草稿并直接关闭，仅在写入失败或写入期间又有新输入时弹窗确认。同一文件的全部写入（包括编辑器保存与 draw.io 保存）通过 `queueFileWrite` 串行排队，且在轮到自己时读取最新草稿，防止旧写入覆盖新内容。
 - The unsaved-change prompt stays modal without a separate Cancel action.
-  Guarded save or discard permits one navigation without reopening the prompt.
+  关闭草稿标签页时弹窗会列出将受影响的文件名；画布修改驻留在画布中无法暂存到文本草稿，切离前仍先询问。Guarded save or discard permits one navigation without reopening the prompt.
 - Hooks run unconditionally in the order shown in `FilesView`, including mode
   defaults before pending navigation.
 - State, refs, effect dependencies, editor keys and lazy preview lifetimes
@@ -71,6 +74,14 @@ render functions.
   read or write. Moving an operation does not change its authority.
 
 ## Decisions
+
+### 为什么未保存文本按文件暂存且切换文件不弹窗
+
+文件树、标签栏和行号跳转都直接更新标签页 store 而不经过编辑器回调，原本挂在编辑器选择回调上的未保存弹窗无法拦截这些入口，导致切换时静默丢弃草稿。将未保存文本按文件保存在内存 store 中，所有切换入口都能安全保留编辑内容，仅在关闭标签页且无处可回时才提示确认。
+
+### 为什么暂存草稿优先于磁盘上的外部修改且仅保存在内存中
+
+切回已有暂存草稿的文件时优先展示用户草稿，与当前打开文件存在未保存修改时新鲜度轮询不覆盖草稿的行为保持一致；开启自动保存后切离文件即刻落盘，冲突窗口极短。`lib/fileDrafts` 刻意不做持久化，页面刷新或重启应用仍按既有语义丢弃未保存内容，避免把源代码静默存入浏览器本地存储。
 
 ### Why render functions preserve the element tree
 

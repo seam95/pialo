@@ -18,7 +18,7 @@ import { type useArtifactPreview } from './useArtifactPreview';
 import { type useFilePreviewRendering } from './useFilePreviewRendering';
 import { type useFileToolbar } from './useFileToolbar';
 import { type useFileFullscreen } from './useFileCanvas';
-import { type useFileDraft } from './useFileSaving';
+import { type useFileDraft, type useFileSaving } from './useFileSaving';
 import { type useFileComments } from './useFileComments';
 import { type useFileDocument } from './useFileDocument';
 import { type useFileMarkdownPreview } from './useFileMarkdownPreview';
@@ -27,9 +27,10 @@ import { type useFileNavigationMask } from './useFileNavigation';
 import { type useFileTabs } from './useFileTabs';
 import { useI18n } from '@/lib/i18n';
 
-export function renderFullscreenFileViewer({ artifacts, draft, editor, fileAssets, fileComments, fileDocument, fileEditorExtensions, fileKinds, filePreviewModes, filePreviewRendering, fileToolbar, fullscreen, markdownPreview, mobileKeyboard, navigationMask, tabs, viewModes, isMobile, mode, t }: {
+export function renderFullscreenFileViewer({ artifacts, draft, encodingNotice, editor, fileAssets, fileComments, fileDocument, fileEditorExtensions, fileKinds, filePreviewModes, filePreviewRendering, fileSaving, fileToolbar, fullscreen, markdownPreview, mobileKeyboard, navigationMask, tabs, viewModes, isMobile, mode, t }: {
   artifacts: Pick<ReturnType<typeof useArtifactPreview>, 'artifactPreview' | 'fileLoadingState' | 'renderFileErrorState'>;
-  draft: Pick<ReturnType<typeof useFileDraft>, 'draftContent' | 'setDraftContent'>;
+  draft: Pick<ReturnType<typeof useFileDraft>, 'draftContent'>;
+  encodingNotice: React.ReactNode;
   editor: Pick<ReturnType<typeof useFileEditor>, 'editorViewRef' | 'fileEditorKeymap' | 'isSymbolsOpen' | 'setIsSymbolsOpen'>;
   fileAssets: Pick<ReturnType<typeof useFileAssets>, 'isPdfAssetAuthLoading'>;
   fileComments: Pick<ReturnType<typeof useFileComments>, 'wholeFileCommentPanel'>;
@@ -38,6 +39,7 @@ export function renderFullscreenFileViewer({ artifacts, draft, editor, fileAsset
   fileKinds: Pick<ReturnType<typeof useFileKinds>, 'canEdit' | 'canUseShikiFileView' | 'isMarkdown'>;
   filePreviewModes: Pick<ReturnType<typeof useFilePreviewModes>, 'getMdViewMode'>;
   filePreviewRendering: Pick<ReturnType<typeof useFilePreviewRendering>, 'fullscreenViewVirtualizer' | 'isLargeFile' | 'markdownDocumentAssets' | 'renderShikiFileView' | 'restoreFullscreenCodeScroll' | 'setFullscreenMarkdownScroller' | 'setFullscreenPreviewScroller'>;
+  fileSaving: Pick<ReturnType<typeof useFileSaving>, 'editDraft'>;
   fileToolbar: Pick<ReturnType<typeof useFileToolbar>, 'renderFileToolbar'>;
   fullscreen: Pick<ReturnType<typeof useFileFullscreen>, 'isFullscreen'>;
   markdownPreview: Pick<ReturnType<typeof useFileMarkdownPreview>, 'focusMdPreviewContainer' | 'mdFullscreenPreviewContainerRef' | 'mdPreviewFindFocusNonce' | 'mdPreviewFindOpen' | 'mdPreviewOutlineOpen' | 'setMdPreviewFindOpen' | 'setMdPreviewOutlineOpen'>;
@@ -50,7 +52,8 @@ export function renderFullscreenFileViewer({ artifacts, draft, editor, fileAsset
   t: ReturnType<typeof useI18n>['t'];
 }) {
   const { artifactPreview, fileLoadingState, renderFileErrorState } = artifacts;
-  const { draftContent, setDraftContent } = draft;
+  const { draftContent } = draft;
+  const { editDraft } = fileSaving;
   const { editorViewRef, fileEditorKeymap, isSymbolsOpen, setIsSymbolsOpen } = editor;
   const { isPdfAssetAuthLoading } = fileAssets;
   const { wholeFileCommentPanel } = fileComments;
@@ -69,6 +72,7 @@ export function renderFullscreenFileViewer({ artifacts, draft, editor, fileAsset
 
   return mode === 'full' && isFullscreen && selectedFile && (
     <div className="absolute inset-0 z-50 flex flex-col bg-background">
+      {encodingNotice}
       {wholeFileCommentPanel}
       <div className="flex-1 min-h-0 min-w-0 relative">
         <div className="absolute inset-e-4 top-4 z-30">
@@ -151,7 +155,7 @@ export function renderFullscreenFileViewer({ artifacts, draft, editor, fileAsset
                 key={`${filePositionKey}:fullscreen`}
                 positionKey={`${filePositionKey}:fullscreen`}
                 value={draftContent}
-                onChange={setDraftContent}
+                onChange={editDraft}
                 readOnly={!canEdit}
                 vimMode={fileEditorKeymap === 'vim'}
                 extensions={editorExtensions}

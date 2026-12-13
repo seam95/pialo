@@ -9,13 +9,13 @@ import { type useFileViewModes } from './useFilePreviewModes';
 import { useRuntimeAPIs } from '@/hooks/useRuntimeAPIs';
 
 export function useFileKinds({ fileDocument, scope, tabs, viewModes, files }: {
-  fileDocument: Pick<ReturnType<typeof useFileDocument>, 'contentDetectedBinary' | 'fileContent'>;
+  fileDocument: Pick<ReturnType<typeof useFileDocument>, 'contentDetectedBinary' | 'fileContent' | 'loadedFileEncoding'>;
   scope: Pick<ReturnType<typeof useFileScope>, 'root'>;
   tabs: Pick<ReturnType<typeof useFileTabs>, 'selectedFile' | 'selectedFileIsOutsideWorkspace' | 'selectedFilePath'>;
   viewModes: Pick<ReturnType<typeof useFileViewModes>, 'drawioViewMode' | 'htmlViewMode' | 'jsonViewMode' | 'mdViewMode' | 'mermaidViewMode' | 'svgViewMode' | 'tableViewMode' | 'textViewMode'>;
   files: ReturnType<typeof useRuntimeAPIs>['files'];
 }) {
-  const { contentDetectedBinary, fileContent } = fileDocument;
+  const { contentDetectedBinary, fileContent, loadedFileEncoding } = fileDocument;
   const { root } = scope;
   const { selectedFile, selectedFileIsOutsideWorkspace, selectedFilePath } = tabs;
   const { drawioViewMode, htmlViewMode, jsonViewMode, mdViewMode, mermaidViewMode, svgViewMode, tableViewMode, textViewMode } = viewModes;
@@ -40,7 +40,8 @@ export function useFileKinds({ fileDocument, scope, tabs, viewModes, files }: {
 
   const canCopy = Boolean(selectedFile && (!isSelectedImage || isSelectedSvg) && !isSelectedPdf && !isUnsupportedBinary && fileContent.length > 0);
   const canCopyPath = Boolean(selectedFile && displaySelectedPath.length > 0);
-  const canEdit = Boolean(selectedFile && !selectedFileIsOutsideWorkspace && !isSelectedBinary && (!isSelectedImage || isSelectedSvg) && files.writeFile);
+  const hasUnknownEncoding = loadedFileEncoding === 'unknown';
+  const canEdit = Boolean(selectedFile && !selectedFileIsOutsideWorkspace && !isSelectedBinary && !hasUnknownEncoding && (!isSelectedImage || isSelectedSvg) && files.writeFile);
   const isTextFile = Boolean(selectedFile && !isSelectedBinary && (!isSelectedImage || isSvgSource));
   const isMarkdown = Boolean(selectedFile?.path && isMarkdownFile(selectedFile.path));
   const isJson = Boolean(selectedFile?.path && isJsonFile(selectedFile.path));
@@ -67,7 +68,7 @@ export function useFileKinds({ fileDocument, scope, tabs, viewModes, files }: {
   return {
   isUnsupportedBinary, isSelectedNonText, displaySelectedPath, canCopy,
   isSelectedImage, isSelectedSvg, isSvgSource, isSelectedPdf, isSelectedVideo, isSelectedMedia, isSelectedFont,
-  canCopyPath, canEdit, isTextFile, isMarkdown, isJson, isHtml, isDrawio, isMermaid,
+  canCopyPath, canEdit, hasUnknownEncoding, isTextFile, isMarkdown, isJson, isHtml, isDrawio, isMermaid,
   isTable, isNotebook, isTableView, canUseShikiFileView, sourceEditorShown,
   };
 }

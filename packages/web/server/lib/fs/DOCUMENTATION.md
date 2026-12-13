@@ -8,7 +8,10 @@ Own filesystem API behavior for the web server runtime, including workspace-boun
 - `windows-shell-open.ts` runs a Windows folder open by passing the target in `PIALO_OPEN_TARGET` to PowerShell `Start-Process`, and runs a file reveal directly via `explorer.exe /select,"<path>"` with verbatim arguments after rejecting quotes and control characters so spaces and commas stay intact.
 - `workspace-target.ts` owns workspace containment for mutating file routes: `containedPath` resolves the nearest existing ancestor, then checks both that real path and the missing tail against the canonical workspace root. `containedMkdirPath`, `containedWritePath` and `containedRenamePaths` wrap it for the four mutating routes, which answer `403 { error: 'Access denied' }` when a symlinked directory points outside the workspace.
 - `../directory-reachability/` answers whether a directory responds before `/api/fs/list` reads it. An unreachable mount answers `503 { reason: 'unreachable' }` instead of hanging the request; a missing directory keeps the existing 404.
-- `text-write.ts` owns text saves: an existing file is opened `r+`, written from offset 0 and truncated to the new byte length, which keeps its inode, permissions and hard links; a new file is opened `wx` so a dangling symlink cannot create its target. Saves to one path are serialized from request arrival, so the last request to arrive writes last.
+- `text-encoding.ts` 负责识别与编解码文本文件编码：合法 UTF-8 保持 UTF-8，符合 Windows-1252 特征（涵盖 ISO-8859-1，排除中欧 Windows-1250 字母误译及连续非 ASCII 字母等非西欧旧编码）的文件按 Windows-1252 解码并原样编码写回，其余不可识别字节流标记为 `unknown`。
+- `text-read.ts` 负责 `GET /api/fs/read` 的读取与空读重试，按识别出的编码解码并返回 `X-File-Encoding` 响应头。
+- `text-write.ts` 负责文本保存与新建：已存在文件以 `r+` 原地覆写并截断，保留 inode、权限与硬链接；保存时校验并沿用磁盘编码，若磁盘 UTF-8 文件带 BOM 而浏览器解码后省略了前导 BOM，写回时自动补回前导 BOM；`create` 以 `wx` 原子创建空文件，不覆盖已有文件、目录或符号链接。同一规范路径上的写/创建请求按到达顺序串行化。
+- `text-file-routes.ts` 注册 `POST /api/fs/write` 与 `POST /api/fs/create`，保持无外部依赖以便裸 Node 启动加载。
 - `exec-command.ts` owns child-process execution: a POSIX command gets its own process group, a timeout destroys the pipes and kills the whole tree, and `stopActiveCommands()` runs during shutdown. `exec-output.ts` collects stdout and stderr under `EXEC_JOB_MAX_OUTPUT_BYTES` (1 MiB) with UTF-8-safe truncation. `exec-jobs.ts` stores finished jobs with 64 entries, 16 MiB of results and a 30-minute TTL, evicting least-recently-used jobs.
 - `packages/web/server/lib/fs/search.ts`: fuzzy filesystem search for workspace supplements and project icon discovery.
 - `canonical-path.ts` resolves existing path aliases and missing descendants without creating folders. Filesystem authorization and chat-directory cleanup share it so a missing child cannot hide its existing ancestor's identity. Permission, symlink-loop and non-directory failures propagate.
@@ -33,7 +36,7 @@ A single command that prints without stopping would otherwise exhaust memory bef
   - Registers all filesystem routes:
     - `GET /api/fs/home`
     - `POST /api/fs/mkdir`
-    - `GET /api/fs/read`
+    - `GET /api/fs/read` 返回 UTF-8 文本并通过 `X-File-Encoding` 标明识别到的编码（`utf-8`、`windows-1252` 或 `unknown`）。
     - `GET /api/fs/raw`
     - `GET /api/fs/stat`
     - `GET /api/fs/directory-stat`
@@ -45,7 +48,8 @@ A single command that prints without stopping would otherwise exhaust memory bef
       Add project dialog uses it to show a link to an added project as added.
     - `POST /api/fs/preview`
     - `GET /api/fs/preview/:grant/:path(*)`
-    - `POST /api/fs/write`
+    - `POST /api/fs/write` 按磁盘既有编码原地保存 `{ path, content, encoding? }`。缺失文件按 `encoding`（默认 `utf-8`）创建；磁盘为纯 ASCII 时沿用客户端传入的 `encoding`；磁盘带 UTF-8 BOM 而保存文本无前导 BOM 时保留原 BOM。无法编码字符返回 `422`（`reason: 'unencodable'`、`encoding`、`character`），`unknown` 编码返回 `422`（`reason: 'unknown-encoding'`），磁盘编码与客户端读取时不一致返回 `409`（`reason: 'encoding-changed'`），拒绝写入均不改动原文件。
+    - `POST /api/fs/create` 专用于“新建文件”，仅在目标名称空闲时创建空文件（自动建缺失父目录）；已存在文件、目录或任意指向的符号链接均返回 `409`（`reason: 'already-exists'`）且保持原样。使用 `containedEntryPath` 校验父目录位于工作区内而不跟随末段符号链接。
     - `POST /api/fs/upload`
     - `POST /api/fs/delete`
     - `POST /api/fs/rename` — renames or moves within one workspace root and

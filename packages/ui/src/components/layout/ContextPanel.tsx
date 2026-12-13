@@ -10,6 +10,7 @@ import { SortableTabsStrip } from '@/components/ui/sortable-tabs-strip';
 import { isBrowserClientRuntime, isDesktopShell } from '@/lib/desktop';
 import { getDisambiguatingFolders } from '@/lib/path-utils';
 import { getRelativePathLabel } from './contextPanelPaths';
+import { useContextFileTabDrafts } from './useContextFileTabDrafts';
 import { copyTextToClipboard } from '@/lib/clipboard';
 import { useRuntimeAPIs } from '@/hooks/useRuntimeAPIs';
 import { toast } from '@/components/ui';
@@ -541,6 +542,7 @@ export const ContextPanel: React.FC<{ zone?: ContextZone }> = ({ zone = 'right' 
 
   const activeTabId = activeTab?.id;
   const activeBtwParentSessionId = activeTab?.mode === 'chat' ? parseBtwTabDedupeKey(activeTab.dedupeKey) : null;
+  const { closeTabsKeepingDrafts, unsavedMark } = useContextFileTabDrafts(directoryKey, visibleTabs);
   const tabItems = React.useMemo(() => {
     const fileFolders = getDisambiguatingFolders(activeModeTabs
       .filter((tab) => tab.mode === 'file')
@@ -561,9 +563,10 @@ export const ContextPanel: React.FC<{ zone?: ContextZone }> = ({ zone = 'right' 
           : undefined,
         closable: !isContextPanelSummaryTab(tab),
         preview: tab.preview,
+        accessory: unsavedMark(tab),
       };
     });
-  }, [activeModeTabs, activeTabId, effectiveDirectory, isOpen, piSubagentMetaByKey, sessionTitleById, t]);
+  }, [activeModeTabs, activeTabId, effectiveDirectory, isOpen, piSubagentMetaByKey, sessionTitleById, t, unsavedMark]);
 
   const activeNonChatContent = activeTab?.mode === 'context'
     ? <ContextPanelHeaderSlotProvider value={headerSlotEl}><ContextPanelContent /></ContextPanelHeaderSlotProvider>
@@ -571,7 +574,6 @@ export const ContextPanel: React.FC<{ zone?: ContextZone }> = ({ zone = 'right' 
 
   const isFileTabActive = activeTab?.mode === 'file';
 
-  const closeContextPanelTabs = useUIStore((state) => state.closeContextPanelTabs);
   const closeTabsById = React.useCallback((ids: readonly string[]) => {
     if (!directoryKey || ids.length === 0) return;
     const btwParentIds = ids
@@ -583,8 +585,8 @@ export const ContextPanel: React.FC<{ zone?: ContextZone }> = ({ zone = 'right' 
     }
     const otherIds = ids.filter((id) => !btwParentIds.some((parentSessionId) =>
       id === buildContextPanelTabID('chat', buildBtwTabDedupeKey(parentSessionId))));
-    if (otherIds.length > 0) closeContextPanelTabs(directoryKey, otherIds);
-  }, [closeContextPanelTabs, directoryKey, visibleTabs]);
+    if (otherIds.length > 0) closeTabsKeepingDrafts(otherIds);
+  }, [closeTabsKeepingDrafts, directoryKey, visibleTabs]);
 
   const editorClosesTab = isFileTabActive && Boolean(activeTab?.targetPath) && showsEditor;
   const shortcutClosableTabId = isOpen && activeTab && isMultiInstanceMode && !editorClosesTab

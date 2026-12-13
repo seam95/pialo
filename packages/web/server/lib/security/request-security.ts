@@ -80,7 +80,7 @@ export const resolveClientCorsHeaders = (
     'Access-Control-Allow-Credentials': 'true',
     'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
     'Access-Control-Allow-Headers': allowedHeaders,
-    'Access-Control-Expose-Headers': 'x-next-cursor',
+    'Access-Control-Expose-Headers': 'x-next-cursor,x-file-encoding',
     'Access-Control-Max-Age': '7200',
     'Vary': 'Origin, Access-Control-Request-Headers',
   };

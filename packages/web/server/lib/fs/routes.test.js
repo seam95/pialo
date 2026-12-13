@@ -551,17 +551,44 @@ describe('fs clone', () => {
 
 describe('fs write', () => {
   it('does not rewrite a file when content is unchanged', async () => {
+    for (const onDisk of ['same', '\uFEFFsame']) {
+      const fsPromises = {
+        readFile: vi.fn(async () => Buffer.from(onDisk)),
+        mkdir: vi.fn(async () => undefined),
+        open: vi.fn(),
+        writeFile: vi.fn(async () => undefined),
+      };
+      const handler = registerWrite(fsPromises);
+
+      const res = await callWrite(handler, { path: '/repo/file.txt', content: 'same' });
+
+      expect(res.body).toEqual({ success: true, path: '/repo/file.txt' });
+      expect(fsPromises.open).not.toHaveBeenCalled();
+      expect(fsPromises.writeFile).not.toHaveBeenCalled();
+    }
+  });
+
+  const utf8WithMark = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('Café 5€\n')]);
+  const unknownWithMark = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('\xcf\xf0\xe8\xe2\xb3\xf2 \xf1\xe2\xb3\xf2\n', 'latin1')]);
+  it.each([
+    ['a UTF-8 file with a byte order mark read as windows-1252', utf8WithMark, 'windows-1252'],
+    ['a file of unknown encoding that starts with a byte order mark', unknownWithMark, undefined],
+  ])('answers an unchanged save without the mark of %s and writes nothing', async (_name, bytes, encoding) => {
     const fsPromises = {
-      readFile: vi.fn(async () => 'same'),
+      readFile: vi.fn(async () => bytes),
       mkdir: vi.fn(async () => undefined),
       open: vi.fn(),
+      writeFile: vi.fn(async () => undefined),
     };
     const handler = registerWrite(fsPromises);
 
-    const res = await callWrite(handler, { path: '/repo/file.txt', content: 'same' });
+    const content = bytes.toString('utf8').slice(1);
+    const res = await callWrite(handler, { path: '/repo/file.txt', content, encoding });
 
+    expect(res.statusCode).toBe(200);
     expect(res.body).toEqual({ success: true, path: '/repo/file.txt' });
     expect(fsPromises.open).not.toHaveBeenCalled();
+    expect(fsPromises.writeFile).not.toHaveBeenCalled();
   });
 
   it('rejects existing symlinks that resolve outside the workspace', async () => {
@@ -587,6 +614,8 @@ describe('fs write', () => {
     let repo;
     let outside;
     let write;
+    let create;
+    let read;
 
     beforeEach(async () => {
       root = await mkdtemp(path.join(tmpdir(), 'pialo-fs-write-'));
@@ -607,10 +636,22 @@ describe('fs write', () => {
         resolveGitBinaryForSpawn: () => 'git',
         pialoUserConfigRoot: '/home/user/.config',
       });
-      const handler = getRoute('POST', '/api/fs/write');
-      write = async (filePath, content) => {
+      const writeHandler = getRoute('POST', '/api/fs/write');
+      const createHandler = getRoute('POST', '/api/fs/create');
+      const readHandler = getRoute('GET', '/api/fs/read');
+      write = async (filePath, content, encoding) => {
         const res = createMockResponse();
-        await handler({ body: { path: filePath, content } }, res);
+        await writeHandler({ body: { path: filePath, content, encoding } }, res);
+        return res;
+      };
+      create = async (filePath) => {
+        const res = createMockResponse();
+        await createHandler({ body: { path: filePath } }, res);
+        return res;
+      };
+      read = async (filePath) => {
+        const res = createMockResponse();
+        await readHandler({ query: { path: filePath } }, res);
         return res;
       };
     });
@@ -674,6 +715,147 @@ describe('fs write', () => {
 
       expect(res.statusCode).toBe(409);
       await expect(nativeFs.stat(outsideFile)).rejects.toMatchObject({ code: 'ENOENT' });
+    });
+
+    it('creates a new file only under a free name, and a save still updates it', async () => {
+      const existing = path.join(repo, '.env');
+      await nativeFs.writeFile(existing, 'TOKEN=keep\n');
+      await nativeFs.mkdir(path.join(repo, 'lib'));
+      const fresh = path.join(repo, 'src', 'deep', 'new.ts');
+
+      for (const taken of [existing, path.join(repo, 'lib')]) {
+        const refused = await create(taken);
+        expect(refused.statusCode).toBe(409);
+        expect(refused.body).toEqual({ error: 'File already exists', reason: 'already-exists' });
+      }
+      expect(await nativeFs.readFile(existing, 'utf8')).toBe('TOKEN=keep\n');
+
+      expect((await create(fresh)).body).toEqual({ success: true, path: fresh });
+      expect(await nativeFs.readFile(fresh, 'utf8')).toBe('');
+
+      expect((await write(existing, 'TOKEN=new\n')).body).toEqual({ success: true, path: existing });
+      expect(await nativeFs.readFile(existing, 'utf8')).toBe('TOKEN=new\n');
+    });
+
+    it.skipIf(process.platform === 'win32')('treats a link at the new name as taken, whatever it points to', async () => {
+      const outsideFile = path.join(outside, 'secret.txt');
+      await nativeFs.writeFile(outsideFile, 'keep');
+      const links = {
+        'out.txt': outsideFile,
+        'gone.txt': path.join(outside, 'missing.txt'),
+        'self.txt': path.join(repo, 'self.txt'),
+      };
+      for (const [name, target] of Object.entries(links)) {
+        await nativeFs.symlink(target, path.join(repo, name));
+      }
+
+      for (const [name, target] of Object.entries(links)) {
+        const refused = await create(path.join(repo, name));
+        expect(refused.statusCode).toBe(409);
+        expect(await nativeFs.readlink(path.join(repo, name))).toBe(target);
+      }
+      expect(await nativeFs.readdir(outside)).toEqual(['secret.txt']);
+      expect(await nativeFs.readFile(outsideFile, 'utf8')).toBe('keep');
+    });
+
+    it.each([
+      ['Windows-1252', Buffer.from('Price list\r\nCaf\xe9 au lait 3,50 \x80\r\nCr\xe8me br\xfbl\xe9e 4,00 \x80\r\nUpdated: 2026\r\n', 'latin1'), 'Price list\r\nCafé au lait 3,50 €\r\nCrème brûlée 4,00 €\r\nUpdated: 2026\r\n'],
+      ['ISO-8859-1', Buffer.from('Z\xfcrich \xa9 Ma\xf1ana\nl\xednea dos\n', 'latin1'), 'Zürich © Mañana\nlínea dos\n'],
+    ])('reads a %s file as its text and saves an edit in the same encoding', async (_name, bytes, text) => {
+      const file = path.join(repo, 'legacy.txt');
+      await nativeFs.writeFile(file, bytes);
+
+      const opened = await read(file);
+      expect(opened.body).toBe(text);
+      expect(opened.getHeader('x-file-encoding')).toBe('windows-1252');
+
+      const edited = text.replace(/\n$/, '-12\n');
+      expect(await write(file, edited)).toMatchObject({ body: { success: true } });
+      expect(await nativeFs.readFile(file)).toEqual(Buffer.concat([bytes.subarray(0, -1), Buffer.from('-12\n')]));
+    });
+
+    it('refuses a character the file encoding cannot store and leaves the file as it was', async () => {
+      const file = path.join(repo, 'prices.txt');
+      const bytes = Buffer.from('Caf\xe9 3,50 \x80\n', 'latin1');
+      await nativeFs.writeFile(file, bytes);
+
+      const res = await write(file, 'Café 3,50 € 😀\n');
+
+      expect(res.statusCode).toBe(422);
+      expect(res.body).toMatchObject({ reason: 'unencodable', encoding: 'windows-1252', character: '😀' });
+      expect(await nativeFs.readFile(file)).toEqual(bytes);
+    });
+
+    it.each([
+      ['Polish in Windows-1250', 'Lista zakup\xf3w\nza\xbf\xf3\xb3\xe6 g\xea\x9cl\xb9 ja\x9f\xf1\nmas\xb3o 5 z\xb3\n', 'unknown'],
+      ['Spanish and units in Windows-1252', '\xbfQu\xe9 tal? \xa3 5, 2 m\xb2\n', 'windows-1252'],
+    ])('reads %s as %s', async (_name, latin1, encoding) => {
+      const file = path.join(repo, 'legacy.txt');
+      await nativeFs.writeFile(file, Buffer.from(latin1, 'latin1'));
+
+      expect((await read(file)).getHeader('x-file-encoding')).toBe(encoding);
+    });
+
+    it('opens a file of unrecognized encoding but refuses to save over it', async () => {
+      const file = path.join(repo, 'cyrillic.txt');
+      const bytes = Buffer.from('\xcf\xf0\xe8\xe2\xb3\xf2 \xf1\xe2\xb3\xf2\n', 'latin1');
+      await nativeFs.writeFile(file, bytes);
+
+      expect((await read(file)).getHeader('x-file-encoding')).toBe('unknown');
+      const res = await write(file, 'replaced\n');
+
+      expect(res.statusCode).toBe(422);
+      expect(res.body).toMatchObject({ reason: 'unknown-encoding' });
+      expect(await nativeFs.readFile(file)).toEqual(bytes);
+    });
+
+    it('refuses a save in the encoding the file was read in when the file has another one now', async () => {
+      const file = path.join(repo, 'prices.txt');
+      const bytes = Buffer.from('Caf\xe9 3,50 \x80\n', 'latin1');
+      await nativeFs.writeFile(file, bytes);
+
+      const res = await write(file, 'CafÃ© 3,50 â‚¬ edited\n', 'utf-8');
+
+      expect(res.statusCode).toBe(409);
+      expect(res.body).toMatchObject({ reason: 'encoding-changed' });
+      expect(await nativeFs.readFile(file)).toEqual(bytes);
+    });
+
+    it('saves in the encoding the file was read in when the file on disk is plain ASCII', async () => {
+      const file = path.join(repo, 'prices.txt');
+      await nativeFs.writeFile(file, 'Cafe 3,50\n');
+
+      expect(await write(file, 'Café 3,50 €\n', 'windows-1252')).toMatchObject({ body: { success: true } });
+      expect(await nativeFs.readFile(file)).toEqual(Buffer.from('Caf\xe9 3,50 \x80\n', 'latin1'));
+    });
+
+    it('keeps reading and saving UTF-8 files as UTF-8, with their byte order mark', async () => {
+      const file = path.join(repo, 'notes.md');
+      await nativeFs.writeFile(file, '\uFEFFCafé 5€\n');
+
+      const opened = await read(file);
+      expect(opened.body).toBe('\uFEFFCafé 5€\n');
+      expect(opened.getHeader('x-file-encoding')).toBe('utf-8');
+
+      await write(file, '\uFEFFCafé 5€ 😀\n');
+      expect(await nativeFs.readFile(file, 'utf8')).toBe('\uFEFFCafé 5€ 😀\n');
+
+      await write(file, 'Café 5€ 😀 edited\n');
+      expect(await nativeFs.readFile(file, 'utf8')).toBe('\uFEFFCafé 5€ 😀 edited\n');
+    });
+
+    it.each([
+      ['a UTF-8 file with a byte order mark read as windows-1252', Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('Café 5€\n')]), 'windows-1252', 409, 'encoding-changed'],
+      ['a file of unknown encoding that starts with a byte order mark', Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('\xcf\xf0\xe8\xe2\xb3\xf2 \xf1\xe2\xb3\xf2\n', 'latin1')]), undefined, 422, 'unknown-encoding'],
+    ])('refuses an edited save without the mark of %s and leaves its bytes', async (_name, bytes, encoding, status, reason) => {
+      const file = path.join(repo, 'marked.txt');
+      await nativeFs.writeFile(file, bytes);
+
+      const res = await write(file, `${bytes.toString('utf8').slice(1)}edited\n`, encoding);
+
+      expect(res.statusCode).toBe(status);
+      expect(res.body).toMatchObject({ reason });
+      expect(await nativeFs.readFile(file)).toEqual(bytes);
     });
 
     it('serializes concurrent writes to one path in arrival order', async () => {
@@ -1110,7 +1292,7 @@ describe('fs read', () => {
         const res = createMockResponse();
         await getRoute('GET', '/api/fs/read')({ query: { path: filePath, allowOutsideWorkspace } }, res);
         expect(res.statusCode).toBe(200);
-        expect(readFile).toHaveBeenCalledWith(filePath, 'utf8');
+        expect(readFile).toHaveBeenCalledWith(filePath);
         const statRes = createMockResponse();
         await getRoute('GET', '/api/fs/stat')({ query: { path: filePath, allowOutsideWorkspace } }, statRes);
         expect(statRes.body.path).toBe(filePath);
@@ -1136,7 +1318,7 @@ describe('fs read', () => {
 
     expect(res.statusCode).toBe(200);
     expect(res.body).toBe('shared');
-    expect(fsPromises.readFile).toHaveBeenCalledWith('/shared/target.txt', 'utf8');
+    expect(fsPromises.readFile).toHaveBeenCalledWith('/shared/target.txt');
   });
 
   it('reads outside workspace files without a grant', async () => {
@@ -1150,7 +1332,7 @@ describe('fs read', () => {
 
     expect(res.statusCode).toBe(200);
     expect(res.body).toBe('secret');
-    expect(fsPromises.readFile).toHaveBeenCalledWith('/etc/passwd', 'utf8');
+    expect(fsPromises.readFile).toHaveBeenCalledWith('/etc/passwd');
   });
 
   it('allows outside workspace reads with an exact-path grant', async () => {
@@ -1197,7 +1379,7 @@ describe('fs read', () => {
 
     expect(res.statusCode).toBe(200);
     expect(res.body).toBe('secret');
-    expect(fsPromises.readFile).toHaveBeenCalledWith('/outside/b.txt', 'utf8');
+    expect(fsPromises.readFile).toHaveBeenCalledWith('/outside/b.txt');
   });
 
   it('reads outside raw files without a grant and sets no-referrer', async () => {
@@ -1364,7 +1546,7 @@ describe('fs read', () => {
 
     expect(res.statusCode).toBe(200);
     expect(res.body).toBe('hello');
-    expect(fsPromises.readFile).toHaveBeenCalledWith('/outside/shared/file.txt', 'utf8');
+    expect(fsPromises.readFile).toHaveBeenCalledWith('/outside/shared/file.txt');
   });
 
   it('rejects reads of canonical paths outside the workspace that no workspace symlink reaches', async () => {
@@ -1409,7 +1591,7 @@ describe('fs read', () => {
 
     expect(res.statusCode).toBe(200);
     expect(res.body).toBe('data');
-    expect(fsPromises.readFile).toHaveBeenCalledWith('/real/proj/file.txt', 'utf8');
+    expect(fsPromises.readFile).toHaveBeenCalledWith('/real/proj/file.txt');
     warn.mockRestore();
   });
 
@@ -2342,7 +2524,7 @@ describe('fs stat directory error handling', () => {
       await mkdir(path.join(directory, 'fs'));
       await mkdir(path.join(directory, 'git'));
       await mkdir(path.join(directory, 'shared'));
-      const helpers = ['routes', 'canonical-path', 'byte-range', 'preview-bridge', 'workspace-file-names', 'content-search', 'search', 'workspace-target', 'exec-output', 'exec-command', 'exec-jobs', 'windows-shell-open', 'text-write'];
+      const helpers = ['routes', 'canonical-path', 'byte-range', 'preview-bridge', 'workspace-file-names', 'content-search', 'search', 'workspace-target', 'exec-output', 'exec-command', 'exec-jobs', 'windows-shell-open', 'text-encoding', 'text-read', 'text-write', 'text-file-routes'];
       const require = createRequire(import.meta.url);
       const compiler = path.join(path.dirname(require.resolve('typescript/package.json')), 'bin/tsc');
       execFileSync(process.execPath, [

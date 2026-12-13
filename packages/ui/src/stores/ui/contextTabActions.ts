@@ -1,5 +1,6 @@
 import { directoryMayHaveActiveProjectAction, useTerminalStore } from '@/stores/useTerminalStore';
 import { useFilesViewTabsStore } from '../useFilesViewTabsStore';
+import { discardFileDrafts, readFileDraft } from '@/lib/fileDrafts';
 import { getZoneView, resolveZoneActiveTabId, withZoneView, zoneOfMode } from '@/lib/workspace/zones';
 import type { ContextPanelTab, UIStore, UIStoreSlice } from './types';
 import {
@@ -39,9 +40,11 @@ import {
 
 const openFileTab = (state: UIStore, directory: string, filePath: string, preview: boolean) => {
   const tabs = state.contextPanelByDirectory[directory]?.tabs ?? [];
-  const replacedPreviewPath = preview
-    ? tabs.find((tab) => tab.preview && tab.targetPath !== filePath)?.targetPath ?? null
-    : null;
+  const previewTab = preview ? tabs.find((tab) => tab.preview && tab.targetPath !== filePath) : undefined;
+  if (previewTab?.targetPath && readFileDraft(previewTab.targetPath)) {
+    state.pinContextPanelTab(directory, previewTab.id);
+  }
+  const replacedPreviewPath = previewTab?.targetPath && !readFileDraft(previewTab.targetPath) ? previewTab.targetPath : null;
   const alreadyOpen = tabs.some((tab) => tab.mode === 'file' && tab.targetPath === filePath);
   state.openContextPanelTab(directory, { mode: 'file', targetPath: filePath, preview });
   if (replacedPreviewPath && !alreadyOpen) {
@@ -472,6 +475,9 @@ export const createContextTabActions: UIStoreSlice<
     for (const tab of closedTabs) {
       if (tab.mode === 'file' && tab.targetPath) {
         useFilesViewTabsStore.getState().removeOpenPath(normalizedDirectory, tab.targetPath);
+        const openElsewhere = Object.values(get().contextPanelByDirectory)
+          .some((panel) => panel.tabs.some((other) => other.mode === 'file' && other.targetPath === tab.targetPath));
+        if (!openElsewhere) discardFileDrafts([tab.targetPath]);
       }
     }
   },

@@ -100,6 +100,8 @@ look like a new file on every poll and never reload after an external write
 (`fileStatSnapshotForRequestedPath`). Pruning stale open paths
 (`removeUnselectedOpenPath`) never removes the path on screen.
 
+从文本编辑器保存当前打开的文件不会触发重载。文件监听会回报本次保存自身带来的写入，而监听触发的新鲜度检查会跳过存在未保存改动的文件，因此保存流程在清除未保存标记之前先记录已写入文件的大小与修改时间，之后的检查就不会把刚保存的内容当成外部修改。若在后台延迟记录 stat，会在两者之间留下时间窗口：大于 200 KB 的文件只比对大小与时间，窗口内到达的监听检查会重新读取文件，导致编辑器卸载重挂、丢失焦点与期间输入。
+
 A pending line jump (`pendingFileNavigationStep`) selects its file only until
 that file has been on screen. If the user then switches tabs while it loads,
 the jump leaves the other tab alone and runs when its file is selected again.
@@ -448,8 +450,12 @@ An empty last column takes what is left of a wide pane. Without it the browser
 stretches every column past its width, and a drag starts from a width the column
 does not hold, so its edge jumps away from the pointer.
 
-A CSV edit replaces one field in the text (`setDelimitedField`) and goes through
-the editor's draft, so it saves and guards like typing. A workbook edit goes
+A CSV edit replaces its fields in one pass (`setDelimitedFields`) and goes through
+the editor's draft, so it saves and guards like typing. CSV 撤销与重做（`tableHistory.ts`）只回退用户自己的编辑：
+- 当磁盘上发生外部修改时，若文本与撤销步记录的一致则直接恢复精确副本；否则在最新文本上按单元格、行或列增量回放，并跳过已被外部修改过的单元格或整行其他列已变动的目标行，避免因行号位移把历史值写错位置。
+- 批量粘贴、清空及外部修改后的增量撤销均通过 `setDelimitedFields` 在单趟扫描内完成，保持与单单元格依次写入一致的引号、换行符与补齐语义。
+
+A workbook edit goes
 through `workbook/WorkbookSession`, and these must stay true:
 
 - A write changes only the cells it names. The archive keeps every other entry;
@@ -514,7 +520,7 @@ write, so the app never does that itself: it holds the sheet's text for the grid
 and small notes about its cells. These must stay true:
 
 - Rows cross in chunks (`CHUNK_ROWS`), so receiving them never blocks a frame.
-- An edit answers with the cells it changed (`CellPatch`), and a sheet is laid
+- An edit answers with the cells it changed (`CellPatch`) 以及每张工作表的总行数与当前网格展示到的最后一行（`SheetRows`）, and a sheet is laid
   out again only when one falls outside the grid or on its spare edge. What was
   typed shows at once; the answer or a new layout replaces it.
 - One worker lives for the app, because `cellTraces` does: unseen marks outlast a
@@ -563,6 +569,7 @@ every column can exceed CSS limits and collapse the table to its drawn cells.
 - A capped CSV has no spare editable row because that row would overwrite a
   record omitted from the preview. An empty loading draft does not replace the
   change-trace baseline.
+- 粘贴超出网格末行时，只有当文件后面不再存在未展示的数据行才继续追加；被行数上限截断的 CSV 或工作表会丢弃超出网格末行的粘贴行，防止覆写被省略的数据。工作表粘贴在进入串行队列时按最新 `SheetRows` 与同视图新增粘贴行集合（撤销移出、重做放回）实时判定可写上限。ODS 重复行超过 1,000 行展开上限后未读取的区间记录在 `unreadRows` 中，既不进入网格也不接受写入。
 
 ### Why workbook operations share a queue and not independent promises
 

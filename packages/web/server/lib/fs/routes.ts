@@ -4,7 +4,8 @@ import { redactGitText } from '../git/redaction.js';
 import { resolveByteRange } from './byte-range.js';
 import { injectPreviewBridge } from './preview-bridge.js';
 import { openWindowsShellTarget } from './windows-shell-open.js';
-import { createTextWriteRuntime, createTextWriteScheduler } from './text-write.js';
+import { registerTextFileRoutes } from './text-file-routes.js';
+import { readTextFile } from './text-read.js';
 import { directoryReachability } from '../directory-reachability/index.js';
 import { createWorkspaceFileNameIndex } from './workspace-file-names.js';
 import { createFsSearchRuntime, createGitCheckIgnoreTimeoutMs } from './search.js';
@@ -16,7 +17,6 @@ import {
   containedMkdirPath,
   containedPath,
   containedRenamePaths,
-  containedWritePath,
   isPathWithinRoot,
 } from './workspace-target.js';
 import {
@@ -667,8 +667,6 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
   });
 
   const execJobStore = createExecJobStore<ExecJob>();
-  const textWrite = createTextWriteRuntime({ fsPromises });
-  const enqueueWrite = createTextWriteScheduler();
   const commandTimeoutMs = createCommandTimeoutMs();
   const gitReadCacheTtlMs = createGitReadCacheTtlMs();
   const gitCheckIgnoreTimeoutMs = createGitCheckIgnoreTimeoutMs();
@@ -1269,18 +1267,9 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
         return res.status(400).json({ error: 'Specified path is not a file' });
       }
 
-      let content = await fsPromises.readFile(canonicalPath, 'utf8');
-      if (content.length === 0 && stats.size > 0) {
-        for (let attempt = 0; attempt < 3; attempt++) {
-          await new Promise((r) => setTimeout(r, 50 * (attempt + 1)));
-          content = await fsPromises.readFile(canonicalPath, 'utf8');
-          if (content.length > 0) break;
-        }
-        if (content.length === 0) {
-          console.warn(`Read retry exhausted for ${canonicalPath}: stat reported ${stats.size} bytes but content is empty`);
-        }
-      }
-      return res.type('text/plain').send(content);
+      const { encoding, text } = await readTextFile(fsPromises, canonicalPath, stats.size);
+      res.setHeader('X-File-Encoding', encoding);
+      return res.type('text/plain').send(text);
     } catch (error) {
       const err = error;
       if (isErrorObject(err) && err.code === 'ENOENT') {
@@ -1489,72 +1478,24 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
     }
   });
 
-  app.post('/api/fs/write', async (req, res) => {
-    const { path: filePath, content } = hasBodyFields(req.body) ? req.body : {};
-    if (!filePath || !isStringInput(filePath)) {
-      return res.status(400).json({ error: 'Path is required' });
-    }
-    if (!isStringInput(content)) {
-      return res.status(400).json({ error: 'Content is required' });
-    }
-
-    try {
-      let writeTask: Promise<Response> | undefined;
-      const preflight = await enqueueWrite.schedule('fs-write-preflight', async () => {
-        const resolved = await resolveWorkspacePathFromContext({
-          fsPromises,
-          req,
-          targetPath: filePath,
-          resolveProjectDirectory,
-          path,
-          os,
-          normalizeDirectoryPath,
-          managedRoots,
-          chatsRoots,
-        });
-        if (!resolved.ok) {
-          return res.status(400).json({ error: resolved.error });
-        }
-
-        const preCheck = await containedWritePath(resolved.resolved, resolved.base, { path, fsPromises, os });
-        if (!preCheck.ok) {
-          return res.status(403).json({ error: 'Access denied' });
-        }
-        const writeKey = platform === 'win32' ? preCheck.resolved.toLowerCase() : preCheck.resolved;
-
-        writeTask = textWrite.run(writeKey, async () => {
-          const containment = await containedWritePath(resolved.resolved, resolved.base, { path, fsPromises, os });
-          if (!containment.ok) {
-            return res.status(403).json({ error: 'Access denied' });
-          }
-          const writePath = containment.resolved;
-
-          const existing = await fsPromises.readFile(writePath, 'utf8').catch(() => null);
-          if (existing === content) {
-            return res.json({ success: true, path: resolved.resolved });
-          }
-
-          await fsPromises.mkdir(path.dirname(writePath), { recursive: true });
-          await textWrite.write(writePath, content);
-          return res.json({ success: true, path: resolved.resolved });
-        });
-        return undefined;
-      });
-      if (writeTask) {
-        return await writeTask;
-      }
-      return preflight;
-    } catch (error) {
-      const err = error;
-      if (isErrorObject(err) && err.code === 'EEXIST') {
-        return res.status(409).json({ error: 'File already exists' });
-      }
-      if (isOsPermissionError(err)) {
-        return sendOsPermissionDenied(res, 'Access denied');
-      }
-      console.error('Failed to write file:', error);
-      return res.status(500).json({ error: (error && errorFields(error)?.message) || 'Failed to write file' });
-    }
+  registerTextFileRoutes(app, {
+    fsPromises,
+    path,
+    os,
+    platform,
+    resolveWorkspaceTarget: (req, targetPath) => resolveWorkspacePathFromContext({
+      fsPromises,
+      req,
+      targetPath,
+      resolveProjectDirectory,
+      path,
+      os,
+      normalizeDirectoryPath,
+      managedRoots,
+      chatsRoots,
+    }),
+    isOsPermissionError,
+    sendOsPermissionDenied,
   });
 
   app.post('/api/fs/upload', async (req, res) => {

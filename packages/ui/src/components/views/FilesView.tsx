@@ -5,6 +5,7 @@ import { renderFileMarkdownPreview } from './files/view/renderFileMarkdownPrevie
 import { renderFileTabs } from './files/view/renderFileTabs';
 import { renderFileDiscardDialog } from './files/view/renderFileDiscardDialog';
 import React from 'react';
+import { Icon } from '@/components/icon/Icon';
 import { useI18n } from '@/lib/i18n';
 import { useRuntimeAPIs } from '@/hooks/useRuntimeAPIs';
 import { useDeviceInfo } from '@/lib/device';
@@ -108,7 +109,7 @@ export const FilesView: React.FC<FilesViewProps> = ({ mode = 'full', visible = t
   const fileEditorExtensions = useFileEditorExtensions({ editor, fileLanguage, mobileKeyboard, scope, tabs, themes, files, git, isMobile, t });
   const fileAssets = useFileAssets({ draft, fileDocument, fileKinds, fileSaving, scope, tabs, viewModes, files, isMobile, t });
   const artifacts = useArtifactPreview({
-    draft, fileAssets, fileDocument, fileFreshness, fileKinds, imageNavigation, layout, tabs, viewModes, files, t,
+    draft, fileAssets, fileDocument, fileFreshness, fileKinds, fileSaving, imageNavigation, layout, tabs, viewModes, files, t,
   });
   useFileImageLoading({ fileDocument, fileKinds, scope, tabs, files, t });
   const filePreviewRendering = useFilePreviewRendering({
@@ -126,16 +127,22 @@ export const FilesView: React.FC<FilesViewProps> = ({ mode = 'full', visible = t
   });
   const htmlContent = () => renderFileHtmlPreview({ fileAssets, tabs, t });
   const sourceEditor = () => renderFileSourceEditor({
-    draft, editor, fileComments, fileDocument, fileEditorExtensions, fileKinds, filePreviewRendering, fullscreen,
+    draft, editor, fileComments, fileDocument, fileEditorExtensions, fileKinds, filePreviewRendering, fileSaving, fullscreen,
     mobileKeyboard, navigationMask, isMobile, t, visible,
   });
+  const encodingNotice = fileKinds.hasUnknownEncoding ? (
+    <div className="flex flex-shrink-0 items-center gap-2 border-b border-edge-muted bg-[var(--surface-muted)] px-3 py-1.5 typography-ui text-muted-foreground">
+      <Icon name="information" className="size-4 shrink-0" />
+      <span className="min-w-0 flex-1">{t('filesView.editor.unknownEncoding')}</span>
+    </div>
+  ) : null;
   const content = renderFileContent({
     artifacts, diagram, draft, fileAssets, fileDocument, fileKinds, filePreviewModes, filePreviewRendering,
     tabs, viewModes, htmlContent, markdownContent, sourceEditor, t,
   });
   const fileViewer = renderFileViewer({
     commentPanel: !(mode === 'full' && fullscreen.isFullscreen) && fileComments.wholeFileCommentPanel, content,
-    discardDialog, hasFile: Boolean(tabs.selectedFile), isLargeFile: filePreviewRendering.isLargeFile,
+    discardDialog, encodingNotice, hasFile: Boolean(tabs.selectedFile), isLargeFile: filePreviewRendering.isLargeFile,
     previewScroller: filePreviewRendering.setMainPreviewScroller, showTabs: layout.showEditorTabsRow, tabsRow,
     toolbar: fileToolbar.renderFileToolbar({ layout: 'docked' }),
   });
@@ -143,8 +150,8 @@ export const FilesView: React.FC<FilesViewProps> = ({ mode = 'full', visible = t
     fileDirectory, fileOpening, fileTreeRendering, operations, scope, search, tabs, uploads, isMobile, t,
   });
   const fullscreenFileViewer = renderFullscreenFileViewer({
-    artifacts, draft, editor, fileAssets, fileComments, fileDocument, fileEditorExtensions, fileKinds,
-    filePreviewModes, filePreviewRendering, fileToolbar, fullscreen, markdownPreview, mobileKeyboard, navigationMask,
+    artifacts, draft, encodingNotice, editor, fileAssets, fileComments, fileDocument, fileEditorExtensions, fileKinds,
+    filePreviewModes, filePreviewRendering, fileSaving, fileToolbar, fullscreen, markdownPreview, mobileKeyboard, navigationMask,
     tabs, viewModes, isMobile, mode, t,
   });
   const { showMobilePageContent } = layout;

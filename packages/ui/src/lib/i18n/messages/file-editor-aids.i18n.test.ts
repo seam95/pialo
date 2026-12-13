@@ -24,6 +24,8 @@ describe('files editor aids translations', () => {
     for (const locale of locales) {
       expect(fileEditorAidsI18n[locale]['filesView.editor.importNotFound']).toContain('{path}');
       expect(fileEditorAidsI18n[locale]['filesView.editor.importLookupFailed']).toContain('{path}');
+      expect(fileEditorAidsI18n[locale]['filesView.toast.unencodableCharacter']).toContain('{encoding}');
+      expect(fileEditorAidsI18n[locale]['filesView.toast.unencodableCharacter']).toContain('{character}');
     }
   });
 });
