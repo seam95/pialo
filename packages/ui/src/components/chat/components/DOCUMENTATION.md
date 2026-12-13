@@ -21,6 +21,7 @@ This module owns turn headers, activity-fold presentation and motion, prompt nav
 - Mobile sticky-header spacing lets taps reach content underneath the gap. Header data variants restyle the user row so changing the sticky setting rerenders turns without rerendering every message.
 - Pinned navigators leave the main chat's shortcut state unchanged. An open navigator retains browsing history because loading earlier prompts can otherwise trigger trimming while the reader uses the rail.
 - 提示词导航贴近聊天视口起始边缘（`inset-inline-start: 0.125rem`），圆点按单条提问排布，最多显示 12 个点；超过 12 条时均匀取样，当前轮次与键盘高亮始终映射到最近的圆点并展示对应条目的真实序号、标题、正文与发送时间。
+- 圆点悬停波纹与淡光环在指针移入瞬间响应，不等待 120 ms 的卡片弹出延迟；波纹距离按采样后的圆点视觉序号计算，悬停其他圆点时当前激活点显示外定位环以区分位置。预览卡片只在首次打开时播放入场动效，连续在圆点间滑动切换时不重播。
 - Picking a prompt suppresses hover reopening until the pointer leaves the rail. Pointer departure leaves a keyboard-opened card available until selection, Escape, or blur.
 - The navigator lets pointer events through outside its dots and card so unused navigation space cannot block the transcript.
 - The scroll pill shares the composer's input column and replaces the hidden status row away from the live edge. Its background-work action remains a sibling of the scroll button so the actions remain separate buttons, and both status presentations share the action label and shortcut.
@@ -51,6 +52,10 @@ A card beside the dot the pointer is on names that prompt without moving the rea
 ### 为什么导航圆点固定贴近视口起始边缘，而不是跟随消息列边缘
 
 消息列在较窄视口下左右内边距只有 12–16 px，如果按列外缘加固定偏移定位，圆点会直接盖住左侧正文与代码块边框。把圆点固定在视口起始边 2 px 处并收窄点击槽到 12 px，圆点视觉中心落在 8 px（5–11 px），既贴近外框又在正文留白之内；宽屏、全宽和宽可视化模式下位置也保持稳定，RTL 布局下通过 `inset-inline-start` 自动镜像到右侧。
+
+### 为什么圆点即时波纹与卡片延迟拆开，并保持原地圆形缩放
+
+预览卡片保留 120 ms 延迟是为了避免指针路过时乱弹浮层，但圆点本身需要 0 ms 即时反馈，否则指上去会显得没有响应。导航槽宽度只有 12 px 且紧贴视口起始边，如果像刻度线那样横向拉长会顶到边缘或挤进正文留白，因此改为原地缩放加邻近波纹，并在悬停其他圆点时给当前激活点叠一层独立的淡定位环。圆点、光环、定位环与卡片入场都只动画 `transform` 和 `opacity`，避免重排和 `box-shadow` 重绘；卡片入场在 RTL 下反转水平位移，并在 `prefers-reduced-motion: reduce` 下退化为极短淡变或静止。
 
 ### Why mirror status text and not reuse status-row animation
 

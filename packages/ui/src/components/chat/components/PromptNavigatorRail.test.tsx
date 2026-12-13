@@ -163,6 +163,7 @@ describe('PromptNavigatorRail', () => {
 
         expect(container.textContent).toContain('Prompt 15');
         expect(container.textContent).toContain('15 / 15');
+        expect(container.querySelector('.tr-prompt-navigator__card')?.getAttribute('data-entering')).toBe('true');
 
         await act(async () => {
             nav!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
@@ -174,6 +175,11 @@ describe('PromptNavigatorRail', () => {
         const dotWrappers = [...container.querySelectorAll('div.relative')];
         expect(dotWrappers[9]?.textContent).toContain('Prompt 13');
         expect(dotWrappers[9]?.textContent).toContain('13 / 15');
+        expect(container.querySelector('.tr-prompt-navigator__card')?.getAttribute('data-entering')).toBeNull();
+        expect(dotWrappers[9]?.querySelector('button')?.getAttribute('data-dist')).toBe('0');
+        expect(dotWrappers[8]?.querySelector('button')?.getAttribute('data-dist')).toBe('1');
+        expect(dotWrappers[10]?.querySelector('button')?.getAttribute('data-dist')).toBe('1');
+        expect(dotWrappers[11]?.querySelector('.tr-prompt-navigator__active-ring')?.getAttribute('data-visible')).toBe('true');
 
         await act(async () => {
             nav!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
@@ -205,6 +211,7 @@ describe('PromptNavigatorRail', () => {
             );
         });
 
+        const nav = container.querySelector('nav');
         const buttons = [...container.querySelectorAll('button')];
         expect(buttons).toHaveLength(4);
 
@@ -212,13 +219,27 @@ describe('PromptNavigatorRail', () => {
             buttons[0]!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
         });
         expect(container.textContent).not.toContain('Prompt 1');
+        expect(buttons[0]?.getAttribute('data-dist')).toBe('0');
+        expect(buttons[1]?.getAttribute('data-dist')).toBe('1');
+        expect(buttons[2]?.getAttribute('data-dist')).toBeNull();
+        expect(buttons[3]?.querySelector('.tr-prompt-navigator__active-ring')?.getAttribute('data-visible')).toBe('true');
 
+        await act(async () => {
+            nav!.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
+        });
+        expect(buttons[0]?.getAttribute('data-dist')).toBeNull();
+        expect(buttons[3]?.querySelector('.tr-prompt-navigator__active-ring')?.getAttribute('data-visible')).toBeNull();
+
+        await act(async () => {
+            buttons[0]!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+        });
         await act(async () => {
             flushTimers();
         });
 
         expect(container.textContent).toContain('Prompt 1');
         expect(container.textContent).toContain('1 / 4');
+        expect(container.querySelector('.tr-prompt-navigator__card')?.getAttribute('data-entering')).toBe('true');
 
         await act(async () => {
             buttons[2]!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
@@ -226,6 +247,15 @@ describe('PromptNavigatorRail', () => {
 
         expect(container.textContent).toContain('Prompt 3');
         expect(container.textContent).toContain('3 / 4');
+        expect(container.querySelector('.tr-prompt-navigator__card')?.getAttribute('data-entering')).toBeNull();
+        expect(buttons[2]?.getAttribute('data-dist')).toBe('0');
+        expect(buttons[1]?.getAttribute('data-dist')).toBe('1');
+        expect(buttons[3]?.getAttribute('data-dist')).toBe('1');
+
+        await act(async () => {
+            useUIStore.setState({ isPromptNavigatorPanelOpen: true });
+        });
+        expect(container.querySelector('.tr-prompt-navigator__card')?.getAttribute('data-entering')).toBeNull();
 
         await act(async () => {
             buttons[2]!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -233,5 +263,89 @@ describe('PromptNavigatorRail', () => {
 
         expect(selected).toEqual(['turn-3']);
         expect(container.textContent).not.toContain('Prompt 3');
+        expect(buttons[2]?.getAttribute('data-dist')).toBeNull();
+        expect(buttons[3]?.querySelector('.tr-prompt-navigator__active-ring')?.getAttribute('data-visible')).toBeNull();
+    });
+
+    test('cancels pending hover timer on quick click or moving to load-earlier, and clears stale focus when prompts shrink', async () => {
+        const initial = buildPrompts(6);
+        const selected: string[] = [];
+
+        const renderRail = async (prompts: ReturnType<typeof buildPrompts>, canLoadEarlier: boolean) => {
+            await act(async () => {
+                root.render(
+                    <SyncRuntimeContext.Provider value={syncRuntime}>
+                        <I18nProvider>
+                            <PromptNavigatorRail
+                                sessionId="ses_1"
+                                turnIds={prompts.turnIds}
+                                previewsByTurnId={prompts.previewsByTurnId}
+                                activeTurnId={prompts.turnIds[prompts.turnIds.length - 1] ?? null}
+                                onSelectTurn={(id) => selected.push(id)}
+                                canLoadEarlier={canLoadEarlier}
+                                isLoadingOlder={false}
+                                onLoadEarlier={() => {}}
+                            />
+                        </I18nProvider>
+                    </SyncRuntimeContext.Provider>,
+                );
+            });
+        };
+
+        await renderRail(initial, true);
+
+        const nav = container.querySelector('nav');
+        const allButtons = [...container.querySelectorAll('button')];
+        const loadMoreButton = allButtons[0]!;
+        const dotButtons = allButtons.slice(1);
+
+        await act(async () => {
+            dotButtons[0]!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+        });
+        expect(dotButtons[0]?.getAttribute('data-dist')).toBe('0');
+
+        await act(async () => {
+            loadMoreButton.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+        });
+        expect(dotButtons[0]?.getAttribute('data-dist')).toBeNull();
+
+        await act(async () => {
+            flushTimers();
+        });
+        expect(container.querySelector('.tr-prompt-navigator__card')).toBeNull();
+        expect(dotButtons[0]?.getAttribute('data-dist')).toBeNull();
+
+        await act(async () => {
+            dotButtons[1]!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+        });
+        await act(async () => {
+            dotButtons[1]!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        });
+        await act(async () => {
+            flushTimers();
+        });
+        expect(selected).toEqual(['turn-2']);
+        expect(container.querySelector('.tr-prompt-navigator__card')).toBeNull();
+        expect(dotButtons[1]?.getAttribute('data-dist')).toBeNull();
+
+        await act(async () => {
+            nav!.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
+        });
+        await act(async () => {
+            dotButtons[5]!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+        });
+        await act(async () => {
+            flushTimers();
+        });
+        expect(container.textContent).toContain('Prompt 6');
+
+        await renderRail(buildPrompts(2), false);
+
+        const shorterTrack = container.querySelector('.tr-prompt-navigator__track');
+        const shorterDots = [...container.querySelectorAll('.tr-prompt-navigator__dot-btn')];
+        expect(shorterDots).toHaveLength(2);
+        expect(container.querySelector('.tr-prompt-navigator__card')).toBeNull();
+        expect(shorterTrack?.getAttribute('data-rail-active')).toBeNull();
+        expect(shorterDots[1]?.getAttribute('data-dist')).toBeNull();
     });
 });
