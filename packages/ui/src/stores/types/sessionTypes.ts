@@ -26,6 +26,7 @@ export interface AttachedFile {
     vscodeSource?: 'file' | 'selection';
     agentPath?: string;
     sourceDocumentId?: string;
+    draftAttachmentId?: string;
 }
 
 

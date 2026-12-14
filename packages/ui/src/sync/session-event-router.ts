@@ -1,7 +1,5 @@
-import type { SessionPatch, SyncEvent } from "@/lib/pi/events"
+import type { SyncEvent } from "@/lib/pi/events"
 import type { Session } from "@/lib/pi/model"
-import { compact } from "@/lib/pi/model"
-import { withSessionMetadata } from "@/lib/pi/projection"
 import {
   isGlobalSessionDeferrableUpdate,
   mergeSessionRecord,
@@ -11,6 +9,7 @@ import {
 } from "@/stores/useGlobalSessionsStore"
 import { getRuntimeKey, subscribeRuntimeEndpointWillChange } from "@/lib/runtime-switch"
 import { streamPerfCount, streamPerfMark } from "@/stores/utils/streamDebug"
+import { applySessionPatch } from "./event-reducer"
 import { stripSessionDiffSnapshots } from "./sanitize"
 import { shouldSkipStaleSessionEvent } from "./session-event-freshness"
 import { publishGlobalSessionMoves, type GlobalSessionMove } from "./session-moves"
@@ -84,40 +83,6 @@ const scheduleGlobalSessionUpdate = (base: Session, session: Session): void => {
 
 subscribeRuntimeEndpointWillChange(clearPendingGlobalSessionUpdates)
 
-const applyPatch = (session: Session, patch: SessionPatch): Session => {
-  const next: Session = patch.metadata === undefined ? { ...session } : withSessionMetadata(session, patch.metadata)
-  if (patch.title !== undefined) next.title = patch.title
-  if (patch.parentID === null) delete next.parentID
-  else if (patch.parentID !== undefined) next.parentID = patch.parentID
-  if (patch.kind === null) delete next.kind
-  else if (patch.kind !== undefined) next.kind = patch.kind
-  if (patch.wakeParentWhenDone === null) delete next.wakeParentWhenDone
-  else if (patch.wakeParentWhenDone !== undefined) next.wakeParentWhenDone = patch.wakeParentWhenDone
-  if (patch.directory !== undefined) next.directory = patch.directory
-  if (patch.projectID !== undefined) next.projectID = patch.projectID
-  if (patch.agent !== undefined) next.agent = patch.agent
-  if (patch.model !== undefined) next.model = patch.model
-  if (patch.cost !== undefined) next.cost = patch.cost
-  if (patch.tokens !== undefined) next.tokens = patch.tokens
-  if (patch.permissions !== undefined) next.permissions = patch.permissions
-  if (patch.outcome !== undefined) next.outcome = patch.outcome
-  if (patch.completion === null) delete next.completion
-  else if (patch.completion !== undefined) next.completion = patch.completion
-  if (patch.subpath === null) delete next.subpath
-  else if (patch.subpath !== undefined) next.subpath = patch.subpath
-  if (patch.revert === null) delete next.revert
-  else if (patch.revert !== undefined) next.revert = patch.revert
-  if (patch.time) {
-    const { archived, ...rest } = patch.time
-    next.time = compact({
-      ...session.time,
-      ...rest,
-      archived: archived === null ? undefined : (archived ?? session.time.archived),
-    })
-  }
-  return next
-}
-
 export const applySessionEventsToGlobalSessions = (payloads: readonly SyncEvent[]): void => {
   if (payloads.length === 0) return
   const runtimeKey = getRuntimeKey()
@@ -169,7 +134,7 @@ export const applySessionEventsToGlobalSessions = (payloads: readonly SyncEvent[
       if (!currentSession) continue
       const pending = pendingGlobalSessionUpdates.get(sessionID)
       const base = withDeferredGlobalUpdate(currentSession, pending?.runtimeKey === runtimeKey ? pending : undefined)
-      const session = stripSessionDiffSnapshots(applyPatch(base, patch))
+      const session = stripSessionDiffSnapshots(applySessionPatch(base, patch))
       if (shouldSkipStaleSessionEvent(currentSession, session)) continue
       const from = patch.directory === undefined ? null : resolveGlobalSessionDirectory(currentSession)
       const to = patch.directory === undefined ? null : resolveGlobalSessionDirectory(session)

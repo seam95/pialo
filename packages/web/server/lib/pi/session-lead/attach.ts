@@ -8,6 +8,7 @@ export interface AttachSessionLeadDependencies {
   metadataStore: MetadataStore | null;
   hasLineageHistory: (sessionId: string) => Promise<boolean> | boolean;
   summaryOf: (sessionId: string) => SessionSummary | null;
+  isArchived?: ((sessionId: string) => Promise<boolean> | boolean) | undefined;
   activeChildrenOf: (sessionId: string) => Promise<string[]>;
   sameProject: (left: string, right: string) => boolean;
   withTreeLock: <T>(sessionId: string, operation: () => Promise<T> | T) => Promise<T>;
@@ -43,6 +44,7 @@ export function attachSessionLead(dependencies: AttachSessionLeadDependencies): 
     metadataStore: dependencies.metadataStore,
     hasLineageHistory: dependencies.hasLineageHistory,
     summaryOf: dependencies.summaryOf,
+    isArchived: dependencies.isArchived,
     activeChildrenOf: dependencies.activeChildrenOf,
     sameProject: dependencies.sameProject,
     withTreeLock: dependencies.withTreeLock,

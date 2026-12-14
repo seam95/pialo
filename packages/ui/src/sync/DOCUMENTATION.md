@@ -65,7 +65,10 @@ the routing index, the event payload and the child stores. Events for a
 directory with no store still update global status, blocking requests, session
 moves and navigation state, and they schedule a catalog reload where needed.
 
-`event-reducer.ts` owns the decision whether a delta changes state. A full part
+`event-reducer.ts` owns the decision whether a delta changes state. Directory
+stores and the global sessions store apply `session.patched` through one shared
+function (`applySessionPatch`), so a restore event (`time.archived: null`)
+clears the archive stamp consistently across stores. A full part
 snapshot separates deltas queued before it from those queued after it. A text
 snapshot that extends streamed text marks the next delta for overlap removal.
 An ended text or reasoning snapshot keeps the start time that was already

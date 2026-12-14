@@ -160,11 +160,13 @@ export type ComposerAddress = {
 
 export type PendingInputMode = "replace" | "append" | "append-inline" | "slash-command"
 
+type RestoredAttachment = { url: string; mimeType: string; filename: string; draftAttachmentId?: string }
+
 export type InputState = {
   pendingComposerRestore: {
     target: ChatDraftIdentity
     text: string
-    files: Array<{ url: string; mimeType: string; filename: string }>
+    files: Array<RestoredAttachment>
   } | null
   consumePendingComposerRestore: (target: ChatDraftIdentity | null) => InputState["pendingComposerRestore"]
   pendingInputText: string | null
@@ -200,7 +202,7 @@ export type InputState = {
   getAttachedFiles: (target?: ChatDraftIdentity | null) => AttachedFile[]
   setAttachedFiles: (files: AttachedFile[], target?: ChatDraftIdentity | null) => void
   clearAttachedFiles: (target?: ChatDraftIdentity | null) => void
-  addRestoredAttachment: (file: { url: string; mimeType: string; filename: string }, target?: ChatDraftIdentity | null) => void
+  addRestoredAttachment: (file: RestoredAttachment, target?: ChatDraftIdentity | null) => void
 }
 
 export const useInputStore = create<InputState>()((set, get) => ({
@@ -397,7 +399,7 @@ export const useInputStore = create<InputState>()((set, get) => ({
 
   clearAttachedFiles: (target) => get().setAttachedFiles([], target),
 
-  addRestoredAttachment: ({ url, mimeType, filename }, target) => {
+  addRestoredAttachment: ({ url, mimeType, filename, draftAttachmentId }, target) => {
     const id = `restored-${Date.now()}-${Math.random().toString(36).slice(2)}`
     const basename = attachmentBasename(filename)
     const attached: AttachedFile = {
@@ -410,6 +412,7 @@ export const useInputStore = create<InputState>()((set, get) => ({
       size: getDataUrlByteSize(url),
       source: "local",
       serverPath: url,
+      draftAttachmentId,
     }
     set((state) => appendAttachedFiles(state, [attached], target))
   },

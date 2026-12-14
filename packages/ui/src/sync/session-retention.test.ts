@@ -7,6 +7,7 @@ import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
 import { useUIStore } from '@/stores/useUIStore';
 import { useSessionUIStore } from './session-ui-store';
 import { replaceGlobalSessionStatusById } from './global-session-status';
+import { applySessionEventToGlobalSessions } from './session-event-router';
 import { buildSessionRetentionCandidates, inWorkKeepsSessions, isSessionKeptByUser, recordSessionRetentionUse, runSessionRetentionCleanup, sessionRetentionCutoffTime, SESSION_RETENTION_USAGE_KEY, useSessionRetentionRunStore } from './session-retention';
 
 const now = Date.now();
@@ -195,6 +196,17 @@ describe('retention execution', () => {
     const archive = spyOn(sessionActions, 'archiveSession').mockResolvedValue(true);
     expect((await runSessionRetentionCleanup({ force: true })).completedIds).toEqual(['old']);
     expect(archive.mock.calls).toEqual([['old', 'retention-test']]);
+  });
+
+  test('moves a session restored by another client back into activeSessions via shared patch reducer', () => {
+    seed([archived('restored-elsewhere')]);
+    expect(useGlobalSessionsStore.getState().archivedSessions.some((item) => item.id === 'restored-elsewhere')).toBe(true);
+    applySessionEventToGlobalSessions({
+      type: 'session.patched',
+      properties: { sessionID: 'restored-elsewhere', patch: { time: { archived: null, updated: now } } },
+    });
+    expect(useGlobalSessionsStore.getState().activeSessions.some((item) => item.id === 'restored-elsewhere')).toBe(true);
+    expect(useGlobalSessionsStore.getState().archivedSessions.some((item) => item.id === 'restored-elsewhere')).toBe(false);
   });
 });
 

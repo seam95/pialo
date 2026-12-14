@@ -12,10 +12,12 @@ import {
     readChatDraft,
     readChatDraftClaimingFolderDraft,
     subscribeChatDraftDeletion,
+    workDraftIdOfComposerKey,
     writeChatDraft,
     type ChatDraftIdentity,
     type ChatDraftSnapshot,
 } from '@/lib/chatDraftPersistence';
+import { noteSessionDraftComposerAttachment } from '@/stores/useSessionDraftsStore';
 
 const PERSIST_DEBOUNCE_MS = 500;
 
@@ -187,7 +189,11 @@ export function useComposerDraft(options: ComposerDraftOptions): ComposerDraftCo
         setMessage(text);
         persistNow(pending.target, text);
         input.clearAttachedFiles();
-        for (const file of pending.files) input.addRestoredAttachment(file);
+        const pendingDraftId = workDraftIdOfComposerKey(pending.target.sessionId);
+        for (const file of pending.files) {
+            input.addRestoredAttachment(file);
+            if (pendingDraftId && file.draftAttachmentId) noteSessionDraftComposerAttachment(pendingDraftId, file.draftAttachmentId);
+        }
         requestAnimationFrame(() => {
             const current = currentIdentityRef.current;
             if (current && getChatDraftIdentityKey(current) === getChatDraftIdentityKey(pending.target)) {

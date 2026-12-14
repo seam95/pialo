@@ -451,6 +451,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
     publishMetadataChanged: (sessionId, directory, metadata) => ws?.pushChannel(WS_CHANNELS.sessionMetadataChanged, { sessionId, directory, metadata }),
     leadDataDir: options.dataDir,
     leadMetadataStore: leadMetadataAdapter,
+    isArchivedSession: async (sessionId) => { const archive = await options.readArchivedSessions(); return !archive.ok || archive.archivedAtById.has(sessionId); },
     metadata: operatorChildMetadata,
     coldManagerOf: coldSessionManagerOpener,
 

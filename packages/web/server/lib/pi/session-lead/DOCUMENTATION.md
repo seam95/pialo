@@ -12,4 +12,5 @@ Lead 长程统筹会话的后端：身份与摘要存 `session-metadata-store` �
 - 简报文件读写全部校验 `SAFE_ID`，`lstat` 拒绝符号链接；`ENOENT` 是空简报，其余读错误必须上抛，绝不当空文件覆写。
 - 睡眠压缩由 `session_before_compact` 触发，返回 Pi 1.9.0 `CompactionResult`（`firstKeptEntryId` 取自 preparation、`tokensBefore` 来自实时探针）；空闲判定按真实静默时长（now - lastTurnEndedAt >= TTL + 缓冲）。
 - `setEnabled(false)` 只取消该会话的睡眠定时器并刷新 leadCache；全局 `sleep.stop()` 仅在宿主关闭时调用。
+- `isActiveLead` 除校验 `pialo.lead.active` 外，还校验会话未归档（`summaryOf(id).archivedAt` 与宿主归档索引）；归档索引读取失败时按不可活跃处理，避免归档后的 Lead 被休眠压缩或工具钩子唤醒写盘。
 - 移交事务在树锁内执行：目标必须是同项目活跃未归档 Lead；回滚写入 `handover_rollback` 分离原因，与 `user_takeover` 区分以不污染 `hasLineageHistory`。

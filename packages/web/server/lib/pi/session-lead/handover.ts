@@ -5,6 +5,7 @@ const HANDOVER_NOTE_MAX = 600;
 
 export interface LeadHandOverDependencies {
   summaryOf: (sessionId: string) => SessionSummary | null;
+  isArchived?: ((sessionId: string) => Promise<boolean> | boolean) | undefined;
   metadataLeadOf: (sessionId: string) => { active?: boolean } | undefined;
   hasLineageHistory: (sessionId: string) => Promise<boolean> | boolean;
   activeChildrenOf: (sessionId: string) => Promise<string[]>;
@@ -44,10 +45,14 @@ export function createLeadHandOver(dependencies: LeadHandOverDependencies) {
   return async (input: LeadHandOverInput): Promise<LeadHandOverResult> => {
     const target = dependencies.summaryOf(input.sessionId);
     if (target === null) throw new PiHostError('SESSION_NOT_FOUND', `Unknown session: ${input.sessionId}`);
-    if (target.archivedAt !== undefined) throw new PiHostError('INVALID_PARAMS', 'An archived session cannot be handed over.');
+    if (target.archivedAt !== undefined || await dependencies.isArchived?.(input.sessionId)) {
+      throw new PiHostError('INVALID_PARAMS', 'An archived session cannot be handed over.');
+    }
     const leadSummary = dependencies.summaryOf(input.leadSessionId);
     if (leadSummary === null) throw new PiHostError('SESSION_NOT_FOUND', `Unknown Lead session: ${input.leadSessionId}`);
-    if (leadSummary.archivedAt !== undefined) throw new PiHostError('INVALID_PARAMS', 'An archived session cannot be the Lead.');
+    if (leadSummary.archivedAt !== undefined || await dependencies.isArchived?.(input.leadSessionId)) {
+      throw new PiHostError('INVALID_PARAMS', 'An archived session cannot be the Lead.');
+    }
     if (dependencies.metadataLeadOf(input.leadSessionId)?.active !== true) {
       throw new PiHostError('INVALID_PARAMS', 'The target session is not an active Lead.');
     }

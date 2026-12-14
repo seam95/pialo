@@ -867,7 +867,16 @@ clears the composer, which starts a fresh draft in the same place. A
 project draft switched to a new Chat takes its text along, and its row goes.
 Opening a row (`works/openSessionDraft.ts`) opens the draft at once with its
 text and server files through `pendingComposerRestore`; attachments stored on
-the server follow once downloaded, if the user is still on the draft. A draft
+the server follow once downloaded, if the user is still on the draft. A
+restored file keeps its stored attachment id (`draftAttachmentId`). Every save
+also names, by id only, each stored attachment no save from this window's
+composer has listed since the draft was opened (still downloading, failed to
+download, added on another device, or lost to a reload), so the server keeps
+it and recreates nothing; only an attachment a save listed and a later one
+leaves out counts as removed by the user. The list is taken when the save is
+called, not when its queued request runs. A composer emptied while such
+attachments exist saves instead of discarding the draft, and downloads from an
+earlier open of the same draft no longer add a duplicate chip. A draft
 this device failed to store (offline, or a 413 for attachments over the
 server's limit, which the user is told once) keeps this device's newer copy
 when reopened here. The first draft opened in a folder takes over the text

@@ -122,6 +122,7 @@ export interface DelegationWiringDependencies {
   reloadSession?: ((sessionId: string) => Promise<void>) | undefined;
   leadDataDir?: (string | undefined) | undefined;
   leadMetadataStore?: MetadataStore | null | undefined;
+  isArchivedSession?: ((sessionId: string) => Promise<boolean> | boolean) | undefined;
   compactSession?: ((sessionId: string) => Promise<void>) | undefined;
   contextTokensOf?: ((sessionId: string) => Promise<number | null>) | undefined;
   contextWindowOf?: ((sessionId: string) => Promise<number | null>) | undefined;
@@ -389,6 +390,7 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
         live: true,
       } satisfies SessionSummary;
     },
+    isArchived: dependencies.isArchivedSession,
     activeChildrenOf: async (sessionId) => (await dependencies.listSessions()).filter((session) => session.lineage?.parentSessionId === sessionId && session.archivedAt === undefined).map((session) => session.sessionId),
     sameProject: (left, right) => sameProjectStorageDirectory(left, right),
     withTreeLock: async (sessionId, operation) => withSessionTreeLock(dependencies.dataDir, sessionId, async () => operation()),

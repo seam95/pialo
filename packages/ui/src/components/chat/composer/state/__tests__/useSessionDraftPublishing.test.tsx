@@ -32,13 +32,13 @@ describe('useSessionDraftPublishing', () => {
       calls.push({ method, url, body });
       if (method === 'GET') return new Response(JSON.stringify({ drafts: [] }), { status: 200 });
       if (method === 'PUT') {
-        const incoming = (body as { attachments?: unknown[] }).attachments ?? [];
+        const incoming = (body as { attachments?: Array<{ id?: string }> }).attachments ?? [];
         return new Response(JSON.stringify({
           draft: {
             id: url.split('/').pop(), directory: '/repo', projectId: null, text: (body as { text?: string }).text ?? '',
             mentions: [],
-            attachments: incoming.map((_attachment, index) => ({
-              kind: 'data', id: `a${index}`, filename: 'image-1.png', mimeType: 'image/png', size: 4,
+            attachments: incoming.map((attachment, index) => ({
+              kind: 'data', id: attachment?.id ?? `a${index}`, filename: 'image-1.png', mimeType: 'image/png', size: 4,
             })),
             createdAt: 1, updatedAt: 1,
           },

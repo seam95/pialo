@@ -22,6 +22,7 @@ export interface SessionLeadRuntimeDependencies {
   metadataStore: MetadataStore | null;
   hasLineageHistory: (sessionId: string) => Promise<boolean> | boolean;
   summaryOf: (sessionId: string) => SessionSummary | null;
+  isArchived?: ((sessionId: string) => Promise<boolean> | boolean) | undefined;
   activeChildrenOf: (sessionId: string) => Promise<string[]>;
   sameProject: (left: string, right: string) => boolean;
   withTreeLock: <T>(sessionId: string, operation: () => Promise<T> | T) => Promise<T>;
@@ -94,6 +95,7 @@ export function createSessionLeadRuntime(dependencies: SessionLeadRuntimeDepende
 
   const handOverSession = createLeadHandOver({
     summaryOf: dependencies.summaryOf,
+    isArchived: dependencies.isArchived,
     metadataLeadOf: (sessionId) => leadMetadataOfSync(sessionId),
     hasLineageHistory: dependencies.hasLineageHistory,
     activeChildrenOf: dependencies.activeChildrenOf,
@@ -146,7 +148,10 @@ export function createSessionLeadRuntime(dependencies: SessionLeadRuntimeDepende
 
   const isActiveLead = async (sessionId: string): Promise<boolean> => {
     const lead = await refreshLeadCache(sessionId);
-    return lead?.active === true;
+    if (lead?.active !== true) return false;
+    if (dependencies.summaryOf(sessionId)?.archivedAt !== undefined) return false;
+    if (dependencies.isArchived && await dependencies.isArchived(sessionId)) return false;
+    return true;
   };
 
   const writeLeadPatch = async (sessionId: string, patch: LeadPatch): Promise<LeadCarrierRecord> => {
