@@ -108,6 +108,10 @@ The scroll hook needs history loading while the timeline controller needs scroll
 
 Virtualized row remounts can cancel a long smooth scroll before its target. Prompt navigation uses an immediate jump; synthetic turns select the preceding real prompt to keep the rail stable, and 2 real prompts are enough to show the dots because two turns already need jumping back and forth.
 
+### 为什么上下方向键只在用户自己的提问间步进，不经过其他会话发来的汇报
+
+其他会话通过 `session.send` 投递的汇报（带 `metadata.pialo.promptedBy`，由 `readPromptOrigin` 读取）以及后台汇报回合在消息流中表现为 `user` 回合或独立回合；若按全部 `turnIds` 步进，会停在用户从未输入过的汇报上。键盘步进与提示词导航条统一消费 `usePromptRail` 产出的 `promptTurnIds`（由 `buildPromptPreviewsByTurnId` 构建）：普通会话仅保留首个已加载提问（让代理创建的会话仍能跳回开篇任务）以及无 `promptedBy` 的用户提问，受管控子会话（`isOperatorChildSession`）保留上级发来的全部提问。当前视口停留在非用户提问回合内时视为位于前后两条用户提问之间，上键回到上一条、下键跳到下一条，位于最后一条用户提问下方时按不滚回底部的下键不触发跳回。
+
 ### Why preserve layout capacity and not measure the visible work-status card
 
 The containing row supplies width independently of panel visibility, preventing visibility from changing its own fit measurement. Eligible panels stay mounted for animation, the right slot reserves the column while the context panel covers it, and an enabled panel that cannot fit remains available as an overlay.

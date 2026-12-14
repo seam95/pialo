@@ -12,6 +12,7 @@ import { toast } from '@/components/ui';
 import { Icon } from "@/components/icon/Icon";
 import { HoverTooltip } from '@/components/ui/row-tooltip';
 import { useI18n } from '@/lib/i18n';
+import { isIMECompositionEvent } from '@/lib/ime';
 import { getTypeToCommentText } from '@/lib/typeToComment';
 import { useCommentImagePaste } from '@/components/comments/useCommentImagePaste';
 import { CommentTextEditor } from '@/components/comments/CommentTextEditor';
@@ -22,6 +23,7 @@ import {
 } from '../composer/comment/MobileCommentComposerContext';
 import { appendWithLineBreaks } from '../composer/text';
 import { SelectionApprovalButton } from './SelectionApprovalButton';
+import { useSelectionCommentState } from './useSelectionCommentState';
 import { rangeToMarkdown, trimSelectionValue, wrapMarkdownSelectionForChat } from './selectionMarkdown';
 import { resolveShadowSelectionRange } from './shadowSelection';
 import { registerActiveSelectionToolbar } from '@/lib/addSelectionToChat';
@@ -84,9 +86,7 @@ const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef,
   const [selectedMessageId, setSelectedMessageId] = React.useState<string | null>(null);
   const { isPlaying: isReading, play: playReading, stop: stopReading } = useMessageTTS(readingKey);
   const [selectedAnchor, setSelectedAnchor] = React.useState<ChatQuoteAnchor | null>(null);
-  const [commentMode, setCommentMode] = React.useState(false);
-  const commentModeRef = React.useRef(false);
-  const [commentText, setCommentText] = React.useState('');
+  const { commentMode, commentModeRef, commentText, setCommentMode, setCommentText, resetComment, isCommentProtected } = useSelectionCommentState();
 
   const [commentRects, setCommentRects] = React.useState<DOMRect[] | null>(null);
   const updateCommentRects = React.useCallback(() => {
@@ -122,6 +122,7 @@ const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef,
   const { attachCitedImages, discardPastedImages } = commentImagePaste;
   const isDraggingRef = React.useRef(false);
   const [isOpening, setIsOpening] = React.useState(false);
+  const [closeTooltipOpen, setCloseTooltipOpen] = React.useState(false);
   const menuRef = React.useRef<HTMLDivElement>(null);
   const menuWidthRef = React.useRef(DESKTOP_MENU_FALLBACK_WIDTH_PX);
   const menuHeightRef = React.useRef(DESKTOP_MENU_FALLBACK_HEIGHT_PX);
@@ -189,11 +190,9 @@ const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef,
     setSelectedTextMarkdown('');
     setSelectedMessageId(null);
     setSelectedAnchor(null);
-    setCommentMode(false);
-    commentModeRef.current = false;
-    setCommentText('');
+    resetComment();
     isMenuVisibleRef.current = false;
-  }, []);
+  }, [resetComment]);
 
   React.useEffect(() => hideMenu, [currentSessionId, newSessionDraftOpen, hideMenu]);
 
@@ -203,7 +202,7 @@ const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef,
     if (!mobileCommentActive && isMobile && commentModeRef.current) {
       hideMenu();
     }
-  }, [hideMenu, isMobile, mobileCommentActive]);
+  }, [commentModeRef, hideMenu, isMobile, mobileCommentActive]);
 
   const getDesktopPosition = React.useCallback((rect: DOMRect) => {
     const boundary = containerRef.current?.closest('[data-scrollbar="chat"], [data-selection-menu-boundary]');
@@ -397,7 +396,7 @@ const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef,
     if (!isDraggingRef.current) {
       showMenu();
     }
-  }, [containerRef, hideMenu, showMenu]);
+  }, [commentModeRef, containerRef, hideMenu, showMenu]);
 
   React.useEffect(() => {
     const container = containerRef.current;
@@ -406,12 +405,8 @@ const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef,
     const handleMouseDown = (event: MouseEvent) => {
       // SAFETY: a MouseEvent target inside the document is always a Node;
       // `contains` only needs that.
-      if (commentModeRef.current && menuRef.current?.contains(event.target as Node)) {
-        return;
-      }
-      if (mobileCommentActiveRef.current) {
-        return;
-      }
+      if (commentModeRef.current && menuRef.current?.contains(event.target as Node)) return;
+      if (mobileCommentActiveRef.current || isCommentProtected()) return;
       isDraggingRef.current = true;
       hideMenu();
     };
@@ -443,9 +438,7 @@ const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef,
     document.addEventListener('mouseup', handleMouseUp);
 
     const handleClickOutside = (e: MouseEvent) => {
-      if (mobileCommentActiveRef.current) {
-        return;
-      }
+      if (mobileCommentActiveRef.current || isCommentProtected()) return;
       if (
         menuRef.current &&
         !menuRef.current.contains(e.target as Node) &&
@@ -467,7 +460,7 @@ const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef,
       document.removeEventListener('mouseup', handleMouseUp);
       document.removeEventListener('mousedown', handleClickOutside);
     };
-  }, [containerRef, handleSelectionChange, hideMenu, showMenu]);
+  }, [commentModeRef, containerRef, handleSelectionChange, hideMenu, isCommentProtected, showMenu]);
 
   React.useEffect(() => {
     const container = containerRef.current;
@@ -476,7 +469,7 @@ const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef,
       const text = trimSelectionValue(selection.text);
       const isFrameSelection = Boolean(pendingSelectionRef.current && !pendingSelectionRef.current.range);
       if (!text && selection.dismiss) {
-        if (isFrameSelection) hideMenu();
+        if (isFrameSelection && !isCommentProtected()) hideMenu();
         return;
       }
       if (commentModeRef.current || mobileCommentActiveRef.current) return;
@@ -496,7 +489,7 @@ const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef,
       };
       showMenu();
     });
-  }, [containerRef, frameSelections, hideMenu, readingKey, showMenu]);
+  }, [commentModeRef, containerRef, frameSelections, hideMenu, isCommentProtected, readingKey, showMenu]);
 
   const handleAddToChat = React.useCallback(() => {
     if (!selectedTextMarkdown) return;
@@ -541,14 +534,15 @@ const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef,
 
   const openComment = React.useCallback((initialText: string) => {
     if (!selectedTextMarkdown) return;
+    activeAddToChatCleanupRef.current?.();
+    activeAddToChatCleanupRef.current = null;
     discardPastedImages();
     setSelectedAnchor(captureCommentAnchor());
     setCommentText(initialText);
     setCommentMode(true);
-    commentModeRef.current = true;
     updateCommentRects();
     window.getSelection()?.removeAllRanges();
-  }, [captureCommentAnchor, discardPastedImages, selectedTextMarkdown, updateCommentRects]);
+  }, [captureCommentAnchor, discardPastedImages, selectedTextMarkdown, setCommentMode, setCommentText, updateCommentRects]);
 
   const handleOpenComment = React.useCallback(() => openComment(''), [openComment]);
 
@@ -578,7 +572,6 @@ const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef,
     };
     setSelectedAnchor(quote.anchor);
     setCommentMode(true);
-    commentModeRef.current = true;
     updateCommentRects();
     window.getSelection()?.removeAllRanges();
     const opened = flushSync(() => (
@@ -587,7 +580,7 @@ const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef,
     if (!opened) {
       hideMenu();
     }
-  }, [captureCommentAnchor, hideMenu, mobileCommentController, selectedMessageId, selectedText, selectedTextMarkdown, updateCommentRects]);
+  }, [captureCommentAnchor, hideMenu, mobileCommentController, selectedMessageId, selectedText, selectedTextMarkdown, setCommentMode, updateCommentRects]);
 
   const handleAttachComment = React.useCallback(() => {
     const composerTarget = mobileCommentController?.getScope() ?? null;
@@ -652,6 +645,11 @@ const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef,
     ? <SelectionApprovalButton mobile={isMobile} getSelection={getApprovalSelection} onSuccess={finishApproval} />
     : null;
 
+  const hasCommentText = Boolean(commentText.trim());
+  const handleCommentTextChange = (value: string) => {
+    setCommentText(value);
+    if (!value.trim()) setCloseTooltipOpen(false);
+  };
   const commentInput = (
     <div
       className={cn(
@@ -661,10 +659,42 @@ const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef,
         'transition-[opacity,transform] duration-200 ease-out',
         isOpening ? 'opacity-0 translate-y-[4px]' : 'opacity-100 translate-y-0'
       )}
+      onKeyDown={(event) => {
+        if (event.defaultPrevented || isIMECompositionEvent(event)) return;
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          hideMenu();
+        }
+      }}
     >
+      <Tooltip open={hasCommentText && closeTooltipOpen} onOpenChange={(next) => setCloseTooltipOpen(hasCommentText && next)}>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              setCloseTooltipOpen(false);
+              hideMenu();
+            }}
+            onPointerDown={(event) => event.stopPropagation()}
+            onTouchStart={(event) => event.stopPropagation()}
+            disabled={!hasCommentText}
+            tabIndex={hasCommentText ? 0 : -1}
+            aria-hidden={!hasCommentText}
+            className={cn(
+              'tr-glass-popover tr-glass-floating absolute -start-1 -top-1 z-10 flex size-5 items-center justify-center rounded-full text-muted-foreground transition-[opacity,transform,color] duration-150 hover:text-foreground',
+              hasCommentText ? 'scale-100 opacity-100' : 'pointer-events-none scale-75 opacity-0',
+            )}
+            aria-label={t('inlineComment.actions.cancel')}
+          >
+            <Icon name="close" className="size-3" />
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="top" sideOffset={6}>{t('inlineComment.actions.cancel')}</TooltipContent>
+      </Tooltip>
       <CommentTextEditor
         value={commentText}
-        onChange={setCommentText}
+        onChange={handleCommentTextChange}
         onSubmit={handleAttachComment}
         onCancel={hideMenu}
         enterSubmits

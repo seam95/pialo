@@ -24,7 +24,6 @@ import { useMessageSelectionClicks } from '../messageSelection/useMessageSelecti
 import { useI18n } from '@/lib/i18n';
 import { CHAT_SCROLL_STYLE } from './chatScrollStyle';
 import { shouldIgnoreChatNavigationTarget } from './chatKeyboardNavigation';
-import { usePromptRail } from './usePromptRail';
 import { useTimelineReveal } from './useTimelineReveal';
 
 type SessionMessageRecord = { info: Message; parts: Part[] };
@@ -65,8 +64,10 @@ type ChatViewportProps = {
     isProgrammaticFollowActive: boolean;
     showLoadOlderButton: boolean;
     onLoadOlder: () => void;
-    turnIds: string[];
-    activeTurnId: string | null;
+    promptTurnIds: string[];
+    promptPreviewsByTurnId: Map<string, Part[]>;
+    promptTimesByTurnId: Map<string, number>;
+    railActiveTurnId: string | null;
     onSelectTurn: (turnId: string) => void;
     showPromptNavigator: boolean;
     canLoadEarlierPrompts: boolean;
@@ -107,8 +108,10 @@ export const ChatViewport = React.memo(({
     isProgrammaticFollowActive,
     showLoadOlderButton,
     onLoadOlder,
-    turnIds,
-    activeTurnId,
+    promptTurnIds,
+    promptPreviewsByTurnId,
+    promptTimesByTurnId,
+    railActiveTurnId,
     onSelectTurn,
     showPromptNavigator,
     canLoadEarlierPrompts,
@@ -125,7 +128,6 @@ export const ChatViewport = React.memo(({
         registerList(list, currentSessionKey);
     }, [currentSessionKey, registerList]);
     const showingTranscript = placeholder === undefined;
-    const { promptPreviewsByTurnId, promptTimesByTurnId, promptTurnIds, railActiveTurnId } = usePromptRail({ renderedMessages, turnIds, activeTurnId });
     const focusScrollContainer = React.useCallback((event: React.MouseEvent<HTMLElement>) => {
         if (event.defaultPrevented || shouldIgnoreChatNavigationTarget(event.target)) {
             return;
@@ -307,8 +309,10 @@ export const ChatViewport = React.memo(({
         && prev.isProgrammaticFollowActive === next.isProgrammaticFollowActive
         && prev.showLoadOlderButton === next.showLoadOlderButton
         && prev.onLoadOlder === next.onLoadOlder
-        && prev.turnIds === next.turnIds
-        && prev.activeTurnId === next.activeTurnId
+        && prev.promptTurnIds === next.promptTurnIds
+        && prev.promptPreviewsByTurnId === next.promptPreviewsByTurnId
+        && prev.promptTimesByTurnId === next.promptTimesByTurnId
+        && prev.railActiveTurnId === next.railActiveTurnId
         && prev.onSelectTurn === next.onSelectTurn
         && prev.showPromptNavigator === next.showPromptNavigator
         && prev.canLoadEarlierPrompts === next.canLoadEarlierPrompts

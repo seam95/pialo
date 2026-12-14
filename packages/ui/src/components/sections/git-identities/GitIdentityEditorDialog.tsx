@@ -73,10 +73,7 @@ export const GitIdentityEditorDialog: React.FC<GitIdentityEditorDialogProps> = (
   const updateProfile = useGitIdentitiesStore((s) => s.updateProfile);
   const deleteProfile = useGitIdentitiesStore((s) => s.deleteProfile);
 
-  const selectedProfile = React.useMemo(() =>
-    profileId && profileId !== 'new' ? getProfileById(profileId) : null,
-    [getProfileById, profileId]
-  );
+  const [selectedProfile, setSelectedProfile] = React.useState<GitIdentityProfile | null>(null);
   const isNewProfile = profileId === 'new';
   const isGlobalProfile = profileId === 'global';
 
@@ -95,6 +92,8 @@ export const GitIdentityEditorDialog: React.FC<GitIdentityEditorDialogProps> = (
 
   React.useEffect(() => {
     if (!open) return;
+    const profile = profileId && !isNewProfile ? getProfileById(profileId) ?? null : null;
+    setSelectedProfile(profile);
     if (isNewProfile) {
       setName('');
       setUserName('');
@@ -105,29 +104,18 @@ export const GitIdentityEditorDialog: React.FC<GitIdentityEditorDialogProps> = (
       setIcon('branch');
       setMethod('system');
       setSshCredentialId('');
-    } else if (selectedProfile) {
-      setName(selectedProfile.name);
-      setUserName(selectedProfile.userName);
-      setUserEmail(selectedProfile.userEmail);
-      setSignCommits(selectedProfile.signCommits === true);
-      setSigningKey(selectedProfile.signingKey || '');
-      setColor(selectedProfile.color || 'keyword');
-      setIcon(selectedProfile.icon || 'branch');
-      setMethod(selectedProfile.transport ?? 'system');
-      setSshCredentialId(selectedProfile.sshCredentialId ?? '');
-    } else if (isGlobalProfile) {
-      const global = getProfileById('global');
-      if (global) {
-        setName(global.name);
-        setUserName(global.userName);
-        setUserEmail(global.userEmail);
-        setSignCommits(false);
-        setSigningKey('');
-        setColor(global.color || 'keyword');
-        setIcon(global.icon || 'branch');
-      }
+    } else if (profile) {
+      setName(profile.name);
+      setUserName(profile.userName);
+      setUserEmail(profile.userEmail);
+      setSignCommits(profile.signCommits === true);
+      setSigningKey(profile.signingKey || '');
+      setColor(profile.color || 'keyword');
+      setIcon(profile.icon || 'branch');
+      setMethod(profile.transport ?? 'system');
+      setSshCredentialId(profile.sshCredentialId ?? '');
     }
-  }, [getProfileById, isGlobalProfile, isNewProfile, open, profileId, selectedProfile]);
+  }, [getProfileById, isNewProfile, open, profileId]);
 
   const handleSave = async () => {
     if (!userName.trim() || !userEmail.trim()) {

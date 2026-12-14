@@ -53,6 +53,17 @@
 
 @custom-variant dark (&:is(.dark *));
 
+@custom-variant hover {
+  &:hover {
+    @media (hover: hover) {
+      @slot;
+    }
+  }
+  &:hover:where(:root.device-desktop *) {
+    @slot;
+  }
+}
+
 /* The interface's own start edge and the way toward its end. Text whose
    direction differs from the interface (a dir="auto" title, a path truncated
    from its start with direction: rtl) aligns with tr-ui-start-align, so it lines up
@@ -200,6 +211,14 @@
       animation-range: calc(100% - 1rem) 100%;
     }
   }
+}
+
+@utility tr-truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-block: 0.25em;
+  margin-block: -0.25em;
 }
 
 /* A PR or issue mark coloured by its state (--tr-ref-tint). The mark alone
@@ -3062,6 +3081,8 @@ html.desktop-runtime .markdown-content [data-pialo-file-link="true"] {
    fade follows the title's available width, including when hover controls
    or an open menu reserve space at its end. */
 .session-tab-title {
+  padding-block: calc(0.8125rem / 4);
+  margin-block: calc(-0.8125rem / 4);
   -webkit-mask-image: linear-gradient(to right, black calc(100% - 14px), transparent);
   mask-image: linear-gradient(to right, black calc(100% - 14px), transparent);
 }

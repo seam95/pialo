@@ -1,4 +1,5 @@
 import type { Part } from '@/lib/pi/model';
+import { readPromptOrigin } from '@/lib/chat/prompt-origin';
 
 import { normalizeUserDisplayParts } from '../message/normalizeUserDisplayParts';
 import { attachSyntheticContext } from './attachSyntheticContext';
@@ -22,9 +23,13 @@ const normalizePromptParts = (parts: Part[]): Part[] => {
     return normalized;
 };
 
-export const buildPromptPreviewsByTurnId = (messages: ChatMessageEntry[]): Map<string, Part[]> => {
+const isSentByAnotherSession = (message: ChatMessageEntry, index: number, sessionPromptsAreOwn: boolean): boolean =>
+    index > 0 && !sessionPromptsAreOwn && readPromptOrigin(message.info) !== undefined;
+
+export const buildPromptPreviewsByTurnId = (messages: ChatMessageEntry[], sessionPromptsAreOwn = false): Map<string, Part[]> => {
     const previews = new Map<string, Part[]>();
-    for (const message of foldPromptEntries(messages)) {
+    for (const [index, message] of foldPromptEntries(messages).entries()) {
+        if (isSentByAnotherSession(message, index, sessionPromptsAreOwn)) continue;
         previews.set(message.info.id, normalizePromptParts(message.parts));
     }
     return previews;

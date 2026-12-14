@@ -11,6 +11,7 @@
 - An explicit stamp or `?surface=` override wins over the heuristic, and an override stops the resize watcher.
 - Rotating a phone never changes its surface, so it never reloads the document.
 - Tablets and fine-pointer touch desktops follow the viewport width: a coarse-pointer tablet is mobile up to 768 CSS px wide, so rotating it can still reload into the other shell.
+- 悬停样式跟随 `device.ts` 挂在根节点上的设备类名：`device-desktop` 布局下无论浏览器是否上报 `hover: none`，指针悬停元素都生效悬停样式；手机、平板或无设备类名时仍要求 `@media (hover: hover)`（见 `index.css` 中的 `@custom-variant hover`）。手写 CSS 的 `:hover` 规则保持相同双条件，且不得使用依赖取反的 `not-hover:` 变体。
 
 ## Decisions
 
@@ -25,6 +26,10 @@ A rotated phone's viewport and `screen.width` both report the long side, so a wi
 ### Why the short-side rule reads only `(pointer: coarse)` and not the wider touch check
 
 `hover: none` and touch points also match touch laptops driven by a mouse. On those the short side would keep the mobile shell at full width, so they stay on the viewport width rule.
+
+### 为什么桌面布局的悬停样式不单依赖 `@media (hover: hover)`
+
+Tailwind 默认将所有 `hover:` 包在 `@media (hover: hover)` 内，而 Windows 触控优先设备上即便用鼠标悬停，Chromium 也会上报 `hover: none`，导致列表行悬停高亮与快捷操作图标不可见（但 tooltip 仍会弹出）。桌面布局下对 `:root.device-desktop` 直接放行 `:hover`，手机与平板继续保留媒体查询限制以防点击后粘滞悬停态。
 
 # On-demand imports
 

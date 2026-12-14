@@ -1,4 +1,5 @@
 import type { Message, Part } from "@/lib/pi/model"
+import { readPromptOrigin } from "@/lib/chat/prompt-origin"
 import type { State } from './types';
 import { messagesBefore } from './message-ordering';
 
@@ -83,6 +84,7 @@ export const buildUserMessageHistorySnapshot = (
 
   const history: TranscriptPrompt[] = [];
   for (const record of records) {
+    if (readPromptOrigin(record.message)) continue;
     const text = getFirstTextFromParts(record.parts);
     if (text.length > 0) {
       history.push({ text, createdAt: record.message.time.created });

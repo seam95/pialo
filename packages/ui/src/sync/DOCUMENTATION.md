@@ -415,6 +415,7 @@ never offers.
 | `persist-cache.ts` | Per-directory and global session cache in storage |
 | `attachment-files.ts`, `document-attachments.ts` | Attachment normalization and Office/OpenDocument extraction |
 | `input-store.ts`, `selection-store.ts`, `viewport-store.ts` | Composer input, model picks, scroll anchors |
+| `user-message-history.ts` | 会话内输入框上下键历史回溯，仅收录用户自己输入的提问（过滤带 `metadata.pialo.promptedBy` 的跨会话投递消息）与回退边界之前的记录 |
 
 `event-pipeline.ts` still contains the old HTTP/SSE transport and its
 translator. Only `classifyStreamPayload` is used, from

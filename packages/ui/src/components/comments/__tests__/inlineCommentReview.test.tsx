@@ -104,7 +104,15 @@ describe('the comment field outside and inside a change request review', () => {
     test('a floating preview field keeps its round button and no footer', async () => {
         await mount({ floating: true, fileLabel: 'a.md', review: undefined });
 
-        expect(buttons()).toEqual(['Comment']);
+        expect(buttons()).toEqual(['Cancel', 'Comment']);
         expect(footer()).not.toContain('a.md');
+    });
+
+    test('hides and disables the floating cancel button until the field has text', async () => {
+        await mount({ floating: true, fileLabel: 'a.md', review: undefined, initialText: '' });
+
+        const cancel = document.querySelector<HTMLButtonElement>('[aria-label="Cancel"]');
+        expect(cancel?.disabled).toBe(true);
+        expect(cancel?.getAttribute('aria-hidden')).toBe('true');
     });
 });

@@ -270,7 +270,7 @@ const IdentityRow: React.FC<IdentityRowProps> = ({
               </span>
             )}
           </div>
-          <div className="typography-micro text-muted-foreground truncate leading-tight">
+          <div className="typography-micro text-muted-foreground tr-truncate leading-tight">
             {!isReadOnly && incomplete
               ? <span className="text-[var(--status-warning)]">{t('settings.gitIdentities.page.incomplete')}</span>
               : profile.userEmail}

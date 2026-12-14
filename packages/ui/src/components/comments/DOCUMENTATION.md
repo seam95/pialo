@@ -48,6 +48,7 @@ to the session that hosts the comments.
 - The click dispatched in the mouseup task after a drag counts as its release,
   even over the code or outside the gutter. Hosts must not clear selection as
   though that click starts an unrelated outside interaction.
+- 浮动评论弹窗（聊天选区、文件预览、Office/表格引用与 diff 行号点击）仅在输入为空时响应外部点击关闭；一旦用户输入非空文本，外部点击保持弹窗打开，并在浮动胶囊左上角（嵌入行内输入框在预留按钮位）浮现显式关闭按钮，按 Esc 或点击关闭才会丢弃未保存内容，避免误触丢失草稿且不引起按钮位移。进入聊天选区评论模式时立即释放选区工具栏的快捷键占用。
 
 ## Decisions
 

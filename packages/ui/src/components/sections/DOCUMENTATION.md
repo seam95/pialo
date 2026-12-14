@@ -250,6 +250,7 @@ embedded subsession setting and Code Mode all persist through it.
   renders a lightweight identity modal (name, color, icon) reusing
   `ProjectIconPreview` and `ProjectAppearancePicker`, with a link to open the
   full Projects settings page.
+- 切换项目时 `ProjectsPage` 保持挂载，前一个项目的异步保存可能在切换后才完成。`useProjectSetup` 的 `reload` 始终读取当前展示项目的最新引用，避免旧项目的保存完成回调把另一个项目的配置重新加载回当前页。
 
 ## Git identities
 
@@ -260,7 +261,7 @@ data rather than a page of its own. `useGitIdentitiesStore` loads profiles, the
 global identity and the default profile id. Creating, editing, deleting and
 setting the default profile each call the store and report success or failure
 with a toast. The editor dialog handles name, email, signing key and the
-profile fields the store accepts.
+profile fields the store accepts. `GitIdentityEditorDialog` 在开关之间保持挂载，每次打开时从 store 读取最新的身份快照并保存在局部状态中，既保证保存后重新打开能看到最新值，也避免编辑过程中后台 store 刷新冲掉用户输入。
 
 ## Remote instances
 

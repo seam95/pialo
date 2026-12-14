@@ -54,6 +54,7 @@ This folder owns runtime-independent controls and their Base UI integration, inc
 - On a phone `DialogContent` is a bottom sheet: `mobile.css` shapes every dialog through `data-slot`, so callers keep one markup for desktop and phone, and the layer's keyboard rider follows the whole keyboard. Tablet layouts and a dialog with `items-start` on its layer keep their centred window.
 - Every scroller a user sees draws the app's overlay scrollbar, never the native one: `ScrollableOverlay` for a scroller the caller renders, `AttachedOverlayScrollbar` for one a library creates (CodeMirror's `.cm-scroller`), `PopupOverlayScrollbar` for a popup that scrolls itself (`DialogContent`, `DropdownMenuContent`, `ContextMenuContent`, the framed `Textarea`). A new `overflow-auto` element goes through one of them. Only fallback screens after a crash keep the native bar, so they depend on nothing that may have failed.
 - `OverlayScrollbar` draws a thumb only on an axis whose computed overflow is `auto` or `scroll`: a scroller its owner switched to `hidden`, or a menu left at `visible`, overflows without scrolling and shows none.
+- 行高紧于字体的单行截断标签（例如 `leading-[1.2]` 的标签页标题、`leading-tight` 的侧栏描述、设置项字段标签与会话切换器标题）使用 `tr-truncate`（`index.css`），通过上下 `0.25em` 内边距配等量负外边距扩大裁切盒而不改变布局尺寸，避免 Noto Sans SC、Segoe UI 等字体里 `g`、`p`、`y` 的下伸部被切掉。带有自身垂直内/外边距或在普通块流中相邻边距会折叠的元素不适用该工具类。
 - Tab strips keep their scrollbar hidden. `SortableTabsStrip` maps vertical mouse wheels to horizontal scrolling only when `scrollWithWheel` is enabled and the layout is scrollable. Scrolling never selects a tab. Horizontal gestures, Shift+wheel and Ctrl/Cmd+wheel keep their native behavior. The shared `tab-strip-wheel.ts` handler also serves the header session tabs. With `intrinsicWidth` the strip keeps its content width (`flex: none`), so the caller's `className` sizes it and a flex row cannot grow it past that.
 - `AttachedOverlayScrollbar` needs a positioned ancestor sharing the library-owned scroller's top and right edges. Its track inset stays identical in rendering and drag calculations, and thumb drags notify the owner because the sibling thumb bypasses the scroller's gesture listeners.
 - Scrollbar bindings follow the current container node on every commit because virtualized timelines replace that node on session switches. Prop changes update the existing binding; mounting and unmounting own browser resources.
@@ -76,6 +77,10 @@ This folder owns runtime-independent controls and their Base UI integration, inc
 ### Why wheel scrolling checks the DOM target
 
 React wheel events from a tab's portalled context menu bubble through the strip even while the pointer is over the popup. The shared wheel handler checks DOM containment so scrolling the menu leaves the tabs behind it unchanged.
+
+### 为什么紧凑截断标签用内边距加负外边距，而不是放大行高或单轴裁切
+
+`truncate` 在内边距边缘裁切，`tr-truncate` 上下各扩 `0.25em` 再以等量负外边距抵消，既留出字母下伸部空间又保持原有行高与定位。若改用 `leading-normal` 会让双行列表项在各种字体下整体位移一两像素；若仅设 `overflow-x: clip` 则会让弹性子项失去 `min-width: 0` 的收缩条件，导致无法截断出省略号。
 
 ### Which tooltip a control takes
 

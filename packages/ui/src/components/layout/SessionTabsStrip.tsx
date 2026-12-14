@@ -187,7 +187,7 @@ const SessionTabItem: React.FC<{
                     >
                       {isActive ? children : (
                         <div className="flex min-w-0 flex-col justify-center">
-                          <span dir="auto" className="block max-w-full overflow-hidden whitespace-nowrap tr-ui-start-align text-[0.8125rem] font-medium leading-4">{title}</span>
+                          <span dir="auto" className="block max-w-full tr-ui-start-align text-[0.8125rem] font-medium leading-4">{title}</span>
                         </div>
                       )}
                     </div>
@@ -395,7 +395,7 @@ export const SessionTabsStrip: React.FC<{
             >
               <Icon name="edit" className="me-1.5 size-3.5 shrink-0" />
               <div className="session-tab-title min-w-0 flex-1 overflow-hidden whitespace-nowrap italic">
-                <span dir="auto" className="block max-w-full overflow-hidden whitespace-nowrap tr-ui-start-align text-[0.8125rem] font-medium leading-4">
+                <span dir="auto" className="block max-w-full tr-ui-start-align text-[0.8125rem] font-medium leading-4">
                   {draftFirstLine || t('sessions.switcher.draftTitle')}
                 </span>
               </div>
@@ -408,7 +408,7 @@ export const SessionTabsStrip: React.FC<{
               className="app-region-no-drag session-tab-slot flex h-7 w-44 shrink-0 items-center rounded-sm bg-[var(--surface-elevated)] px-2 text-foreground shadow-[inset_0_0_0_1px_var(--tr-edge)]"
               data-active="true"
             >
-              <div className="min-w-0 flex-1">{children}</div>
+              <div className="min-w-0 flex-1 overflow-hidden whitespace-nowrap">{children}</div>
             </div>
           ) : null}
         </div>
