@@ -37,7 +37,7 @@ export type TerminalShellChoice = {
 
 export interface TerminalShellResolution {
   id: TerminalShellPreference;
-  executables: string[];
+  executables: AsyncIterable<string> | string[];
 }
 
 const TERMINAL_SHELL_IDS: TerminalShellId[] = ['bash', 'zsh', 'sh', 'fish', 'pwsh', 'powershell', 'cmd', 'dash', 'ksh', 'nu'];
@@ -86,6 +86,13 @@ export const buildTerminalShellLaunch = (executable: string, { mode = 'interacti
   if (id === 'cmd') return { executable, args: ['/d', '/s', '/c', trimmedCommand] };
   return { executable, args: [...loginArgs, '-i', '-c', trimmedCommand] };
 };
+
+export async function* terminalShellLaunches(resolution: TerminalShellResolution, loginShell: boolean, platform = process.platform) {
+  for await (const executable of resolution.executables) {
+    const login = resolution.id === 'auto' ? loginShell && Boolean(getTerminalShellLoginArgs(executable, platform)) : loginShell;
+    yield { executable, loginShell: login };
+  }
+}
 
 export const createTerminalShellResolver = ({ fs, path, searchPathFor, isExecutable, probeExecutable, buildAugmentedPath = () => env.PATH || '', platform = process.platform, env = process.env }: TerminalShellResolverOptions) => {
   const isWindowsAppsPwsh = (candidate: string) => (
@@ -136,14 +143,22 @@ export const createTerminalShellResolver = ({ fs, path, searchPathFor, isExecuta
       ]
     : [env.PIALO_TERMINAL_SHELL, env.SHELL, '/bin/zsh', '/bin/bash', '/bin/sh', 'zsh', 'bash', 'sh'];
 
-  const resolveCandidates = async (candidates: (string | undefined)[]) => {
-    const seen = new Set<string>();
-    const resolved = await Promise.all(candidates.map(resolveExecutable));
-    return resolved
-      .filter((candidate): candidate is string => Boolean(candidate && !seen.has(candidate) && seen.add(candidate)));
+  const resolveCandidates = async function* (
+    candidates: (string | undefined)[],
+    cache = new Map<string | undefined, Promise<string | null>>(),
+    seen = new Set<string>(),
+  ) {
+    for (const candidate of candidates) {
+      if (!cache.has(candidate)) cache.set(candidate, resolveExecutable(candidate));
+      const executable = await cache.get(candidate);
+      if (executable && !seen.has(executable)) {
+        seen.add(executable);
+        yield executable;
+      }
+    }
   };
 
-  const list = async () => {
+  const candidatesForList = async () => {
     let configuredShells: string[] = [];
     if (platform !== 'win32') {
       try {
@@ -155,10 +170,18 @@ export const createTerminalShellResolver = ({ fs, path, searchPathFor, isExecuta
       } catch { configuredShells = []; }
     }
 
-    const candidates = platform === 'win32'
+    return platform === 'win32'
       ? [...defaultCandidates(), ...TERMINAL_SHELL_IDS]
       : [env.PIALO_TERMINAL_SHELL, env.SHELL, ...configuredShells, ...TERMINAL_SHELL_IDS, '/bin/zsh', '/bin/bash', '/bin/sh'];
-    const autoExecutable = (await resolveCandidates(defaultCandidates()))[0] ?? null;
+  };
+
+  const list = async () => {
+    const cache = new Map<string | undefined, Promise<string | null>>();
+    let autoExecutable: string | null = null;
+    for await (const executable of resolveCandidates(defaultCandidates(), cache)) {
+      autoExecutable = executable;
+      break;
+    }
     const byId = new Map<TerminalShellPreference, TerminalShellChoice>([
       ['auto', {
         id: 'auto',
@@ -167,7 +190,7 @@ export const createTerminalShellResolver = ({ fs, path, searchPathFor, isExecuta
         supportsLogin: Boolean(autoExecutable && getTerminalShellLoginArgs(autoExecutable, platform)),
       }],
     ]);
-    for (const executable of await resolveCandidates(candidates)) {
+    for await (const executable of resolveCandidates(await candidatesForList(), cache)) {
       const id = shellIdFromPath(executable);
       if (id && !byId.has(id)) {
         byId.set(id, { id, name: shellLabel(id), executable, supportsLogin: Boolean(getTerminalShellLoginArgs(executable, platform)) });
@@ -176,13 +199,24 @@ export const createTerminalShellResolver = ({ fs, path, searchPathFor, isExecuta
     return [...byId.values()];
   };
 
-  const resolve = async (preference: string | null | undefined): Promise<TerminalShellResolution> => {
+  const autoExecutables = async function* (loginShell: boolean) {
+    const candidates = defaultCandidates();
+    if (!loginShell) { yield* resolveCandidates(candidates); return; }
+    const cache = new Map<string | undefined, Promise<string | null>>();
+    const seen = new Set<string>();
+    yield* resolveCandidates(candidates.filter((candidate) => candidate && getTerminalShellLoginArgs(candidate, platform)), cache, seen);
+    yield* resolveCandidates(candidates, cache, seen);
+  };
+
+  const resolve = async (preference: string | null | undefined, { loginShell = false }: { loginShell?: boolean } = {}): Promise<TerminalShellResolution> => {
     const normalized = normalizeTerminalShell(preference ?? 'auto');
     if (!normalized) throw new Error('Invalid terminal shell');
-    if (normalized === 'auto') return { id: 'auto', executables: await resolveCandidates(defaultCandidates()) };
-    const selected = (await list()).find((shell): shell is Extract<TerminalShellChoice, { id: TerminalShellId }> => shell.id === normalized);
-    if (!selected) throw new Error(`Terminal shell "${normalized}" is not available`);
-    return { id: selected.id, executables: [selected.executable] };
+    if (normalized === 'auto') return { id: 'auto', executables: autoExecutables(loginShell) };
+    const candidates = (await candidatesForList()).filter((candidate) => candidate && shellIdFromPath(candidate) === normalized);
+    for await (const executable of resolveCandidates(candidates)) {
+      if (shellIdFromPath(executable) === normalized) return { id: normalized, executables: [executable] };
+    }
+    throw new Error(`Terminal shell "${normalized}" is not available`);
   };
 
   return { list, resolve };

@@ -42,6 +42,25 @@ Imports retry once by default. A dynamic-import failure in a browser can reload 
 
 Image capture still needs the page after its source fallback succeeds, so detached loading preserves the page. Screen recovery stays unchanged.
 
+# WSLg 拖拽笔事件中继
+
+## Ownership
+
+`penDragRelay.ts` 在每个应用入口（`main.tsx`、`renderMobileApp.tsx`）按窗口安装一次，把 WSLg 在鼠标拖拽期间发出的主笔移动事件（`pen`）转换回对应按下鼠标的 `pointermove`，让各拖拽处理器保持单指针写法。
+
+## Invariants
+
+- 中继仅在桌面 Linux 生效，仅在鼠标按键按下期间拦截主笔（`pointerType === 'pen' && isPrimary`）移动，其他指针事件原样放行。
+- 转发的 `pointermove` 沿用按下鼠标的 `pointerId` 与 `buttons`，投递到按下阶段取得该指针捕获的元素；若无捕获元素则投递到笔下方最内层元素。
+- 收到无按键的受信任鼠标移动、释放、取消或窗口失焦时立即结束中继，防止遗漏释放后残留拖拽状态。
+- 拖拽监听统一使用 `pointermove`，不使用兼容事件 `mousemove`。
+
+## Decisions
+
+### 为何在按下阶段固定接收者并集中于窗口级中继
+
+拖拽处理器的 `pointerdown` 在窗口冒泡阶段前已经执行并完成指针捕获，因此在窗口冒泡监听中记录捕获元素比每次移动时重新查询更可靠；集中于窗口级中继可一次性覆盖所有拖拽手柄、滚动条、行号选区与终端选区。
+
 # Shared library contracts
 
 ## Ownership

@@ -63,7 +63,40 @@ describe('terminal shell resolver', () => {
       executables: ['/custom/zsh', '/bin/bash'],
     });
 
-    await expect(resolver.resolve('auto')).resolves.toEqual({ id: 'auto', executables: ['/custom/zsh', '/bin/bash'] });
+    const resolved = await resolver.resolve('auto');
+    expect(resolved.id).toBe('auto');
+    expect(await Array.fromAsync(resolved.executables)).toEqual(['/custom/zsh', '/bin/bash']);
+  });
+
+  it('puts Auto shells with login mode first when login is requested', async () => {
+    const { resolver } = createResolver({
+      env: { PIALO_TERMINAL_SHELL: '/bin/sh', SHELL: '/custom/zsh' },
+      executables: ['/bin/sh', '/custom/zsh', '/bin/bash'],
+    });
+
+    const login = await resolver.resolve('auto', { loginShell: true });
+    expect(await Array.fromAsync(login.executables)).toEqual(['/custom/zsh', '/bin/bash', '/bin/sh']);
+    const plain = await resolver.resolve('auto');
+    expect(await Array.fromAsync(plain.executables)).toEqual(['/bin/sh', '/custom/zsh', '/bin/bash']);
+  });
+
+  it('starts cmd for an Auto login request without probing a later alias', async () => {
+    const cmd = 'C:\\Windows\\cmd.exe';
+    let probes = 0;
+    const { resolver } = createResolver({
+      platform: 'win32',
+      env: { ComSpec: cmd },
+      augmentedPath: 'C:\\Users\\me\\AppData\\Local\\Microsoft\\WindowsApps',
+      executables: [cmd],
+      searchPathFor: () => null,
+      probeExecutable: () => { probes += 1; return new Promise(() => {}); },
+    });
+
+    const auto = await resolver.resolve('auto', { loginShell: true });
+    const iterator = auto.executables[Symbol.asyncIterator]();
+    expect((await iterator.next()).value).toBe(cmd);
+    expect(probes).toBe(0);
+    await iterator.return?.();
   });
 
   it('uses only known platform-safe login arguments', () => {

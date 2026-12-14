@@ -15,9 +15,11 @@ import { I18nProvider } from '@/lib/i18n';
 import { preloadMarkdownRenderer } from '@/components/chat/markdownRendererLoader';
 import { SessionAuthGate } from '@/components/auth/SessionAuthGate';
 import { MobileApp } from './MobileApp';
+import { installPenDragRelay } from '@/lib/penDragRelay';
 
 export function renderMobileApp(apis: RuntimeAPIs) {
   window.__PIALO_SURFACE__ = 'mobile';
+  installPenDragRelay();
   preloadMarkdownRenderer();
   initializeSharedPreferences({
     logLabel: '[mobile-main]',

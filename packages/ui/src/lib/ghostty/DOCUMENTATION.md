@@ -97,6 +97,10 @@ A drag reports selection changes for every cell, and writing every value would q
 
 Chromium emits a paste event after middle-click even when the surface handled the pointer event. The local bridge timestamps both clicks it turns into PRIMARY paste and plain clicks it sends to a mouse-reporting TUI, so the TUI's mouse event is not followed by clipboard text in the PTY. `pointerup` refreshes the timestamp because Chromium may paste on release. A keyboard shortcut and a pointer cancel clear the timestamp so it cannot swallow a later paste. A terminal without the bridge and Ctrl or Meta middle clicks keep the browser's native paste.
 
+### 为何在 Linux 上阻止终端画布的中键 mousedown 默认行为
+
+在 Linux 上，未取消的中键 `mousedown` 会把焦点从隐藏输入框移走并落到终端外层容器，导致随后的中键释放粘贴在 Chromium 中不触发 `paste`、在 Firefox 中落到无监听器的容器。画布像处理左键一样取消中键的 `mousedown` 可保持隐藏输入框持有焦点，使浏览器原生的中键粘贴正常送达 `onPaste`；非 Linux 平台中键不是粘贴手势，保持默认行为不变。
+
 ### Why the terminal refuses a proportional face
 
 The grid places the cursor and selection on one cell advance. A proportional face draws its text narrower than its own cells and strands the cursor, so the probe refuses it and falls back to the default stack. An absent face or a probe that cannot run counts as monospace: the fallback chain decides what actually renders, not the probe.
