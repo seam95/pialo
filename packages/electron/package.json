@@ -9,7 +9,7 @@
   "main": "./dist-bundle/entry.mjs",
   "dependencies": {
     "@pialo/web": "workspace:*",
-    "electron-context-menu": "^4.1.2",
+    "electron-context-menu": "^5.1.0",
     "electron-log": "^5.4.3",
     "electron-updater": "^6.8.3",
     "zod": "^4.3.6"
@@ -143,7 +143,8 @@
         "NSCalendarsUsageDescription": "Lets commands that you or an agent run in Pialo read and create calendar events.",
         "NSCalendarsFullAccessUsageDescription": "Lets commands that you or an agent run in Pialo read and create calendar events.",
         "NSRemindersUsageDescription": "Lets commands that you or an agent run in Pialo read and create reminders.",
-        "NSRemindersFullAccessUsageDescription": "Lets commands that you or an agent run in Pialo read and create reminders."
+        "NSRemindersFullAccessUsageDescription": "Lets commands that you or an agent run in Pialo read and create reminders.",
+        "NSCameraUsageDescription": "Lets commands that you or an agent run in Pialo use your camera."
       },
       "hardenedRuntime": true,
       "gatekeeperAssess": false,

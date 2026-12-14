@@ -45,6 +45,38 @@ describe('browser host updates', () => {
     expect(result).toEqual({ status: 'failed', error: 'Signature rejected' });
   });
 
+  test('reports a failed package install with the version the restarted server still runs', async () => {
+    let requests = 0;
+    const result = await waitForUpdateApplied({ owner: 'package-manager' }, '1.22.2', {
+      intervalMs: 1, maxWaitMs: 1000,
+      fetchUpdate: async () => {
+        requests += 1;
+        if (requests === 1) throw new TypeError('Failed to fetch');
+        return Response.json({ code: 'UPDATE_INSTALL_FAILED', error: 'Update failed', currentVersion: '1.22.2' }, { status: 503 });
+      },
+    });
+    expect(result).toEqual({ status: 'install-failed', currentVersion: '1.22.2' });
+  });
+
+  test('settles when the server went down and came back on the version it ran before', async () => {
+    const answers = (down: () => Response) => {
+      let requests = 0;
+      return async () => {
+        requests += 1;
+        if (requests === 1) return down();
+        return Response.json({ available: true, currentVersion: '1.22.2' });
+      };
+    };
+    const refused = () => { throw new TypeError('Failed to fetch'); };
+    const badGateway = () => new Response('Bad Gateway', { status: 502 });
+    const slow = () => { throw new DOMException('The operation timed out.', 'TimeoutError'); };
+    const wait = (down: () => Response) =>
+      waitForUpdateApplied({ owner: 'package-manager' }, '1.22.2', { intervalMs: 1, maxWaitMs: 200, fetchUpdate: answers(down) });
+    expect(await wait(refused)).toEqual({ status: 'unchanged', currentVersion: '1.22.2' });
+    expect(await wait(badGateway)).toEqual({ status: 'unchanged', currentVersion: '1.22.2' });
+    expect(await wait(slow)).toEqual({ status: 'timeout' });
+  });
+
   test('does not accept authentication loss as native upgrade completion', async () => {
     const requests: string[] = [];
     const result = await waitForUpdateApplied({ owner: 'electron', version: '1.22.3' }, '1.22.2', {

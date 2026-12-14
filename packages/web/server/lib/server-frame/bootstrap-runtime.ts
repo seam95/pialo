@@ -195,6 +195,7 @@ export const createBootstrapRuntime = (dependencies: BootstrapDependencies) => {
       readSettingsFromDiskMigrated,
       readModelsMetadata,
       desktopUpdater,
+      gracefulShutdown,
     });
 
     return {

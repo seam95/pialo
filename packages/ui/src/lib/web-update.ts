@@ -12,13 +12,18 @@ const checkResponse = z.object({
   currentVersion: z.string().optional(),
   error: z.string().optional(),
 });
-const errorResponse = z.object({ error: z.string(), code: z.string().optional() });
+const errorResponse = z.object({ error: z.string(), code: z.string().optional(), currentVersion: z.string().optional() });
 
 type UpdateTarget = { owner: 'electron'; version: string } | { owner: 'package-manager' };
 type InstallResult =
   | { success: true; autoRestart: boolean; target: UpdateTarget }
   | { success: false; error?: string };
-type AppliedResult = { status: 'applied' } | { status: 'timeout' } | { status: 'failed'; error: string };
+type AppliedResult =
+  | { status: 'applied' }
+  | { status: 'timeout' }
+  | { status: 'failed'; error: string }
+  | { status: 'install-failed'; currentVersion?: string }
+  | { status: 'unchanged'; currentVersion: string };
 
 export async function installWebUpdate(fetchUpdate = runtimeFetch): Promise<InstallResult> {
   try {
@@ -44,13 +49,23 @@ export async function installWebUpdate(fetchUpdate = runtimeFetch): Promise<Inst
   }
 }
 
+type PollFailure = { code: string | undefined; status?: number } | { thrown: unknown };
+
+const wasRefused = (failure: PollFailure) => {
+  if ('thrown' in failure) {
+    return !(failure.thrown instanceof DOMException && (failure.thrown.name === 'TimeoutError' || failure.thrown.name === 'AbortError'));
+  }
+  return !failure.code && (failure.status === 502 || failure.status === 503 || failure.status === 504);
+};
+
 export async function waitForUpdateApplied(
   target: UpdateTarget,
   previousVersion?: string,
-  { fetchUpdate = runtimeFetch, maxWaitMs = 10 * 60 * 1000, intervalMs = 2000 } = {},
+  { fetchUpdate = runtimeFetch, maxWaitMs = 10 * 60 * 1000, intervalMs = 2000, wentDownWhen = wasRefused, signal: cancel }: { fetchUpdate?: typeof runtimeFetch; maxWaitMs?: number; intervalMs?: number; wentDownWhen?: (failure: PollFailure) => boolean; signal?: AbortSignal } = {},
 ): Promise<AppliedResult> {
   const deadline = Date.now() + maxWaitMs;
-  while (Date.now() < deadline) {
+  let wentDown = false;
+  while (Date.now() < deadline && !cancel?.aborted) {
     const signal = AbortSignal.timeout(Math.max(1, Math.min(10_000, deadline - Date.now())));
     try {
       const response = await fetchUpdate('/api/pialo/update-check?appType=web&updateStatus=true', {
@@ -64,19 +79,26 @@ export async function waitForUpdateApplied(
             ? data.currentVersion === target.version
             : data.available === false || (previousVersion !== undefined && data.currentVersion !== undefined && data.currentVersion !== previousVersion);
           if (applied) return { status: 'applied' };
+          if (wentDown && data.currentVersion !== undefined && data.currentVersion === previousVersion) {
+            return { status: 'unchanged', currentVersion: data.currentVersion };
+          }
         }
       } else {
         const parsed = errorResponse.safeParse(await response.json().catch(() => null));
+        if (wentDownWhen({ code: parsed.success ? parsed.data.code : undefined, status: response.status })) wentDown = true;
         if (parsed.success && parsed.data.code === 'DESKTOP_UPDATE_RESTART_FAILED') {
           return { status: 'failed', error: parsed.data.error };
+        }
+        if (parsed.success && parsed.data.code === 'UPDATE_INSTALL_FAILED') {
+          return { status: 'install-failed', currentVersion: parsed.data.currentVersion };
         }
         if (target.owner === 'package-manager' && (response.status === 401 || response.status === 403)) {
           const health = await fetchUpdate('/health', { headers: { Accept: 'application/json' }, signal });
           if (health.ok) return { status: 'applied' };
         }
       }
-    } catch {
-      // A restarting host can disconnect or time out; retry within the deadline.
+    } catch (error) {
+      if (wentDownWhen({ thrown: error })) wentDown = true;
     }
     const remaining = deadline - Date.now();
     if (remaining > 0) await new Promise(resolve => setTimeout(resolve, Math.min(intervalMs, remaining)));

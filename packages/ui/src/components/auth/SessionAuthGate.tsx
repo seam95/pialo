@@ -15,10 +15,11 @@ import { useI18n } from '@/lib/i18n';
 import { runtimeFetch } from '@/lib/runtime-fetch';
 import { installAuthSessionFocusWatch, useAuthSessionStore } from '@/lib/runtime-auth-expiry';
 import { AuthExpiredBanner } from './AuthExpiredBanner';
+import { applyDesktopClientToken, captureRuntimeIdentity, installRenewedClientTokenAdoption, isRuntimeIdentityActive } from './desktopClientToken';
 import { getRuntimeExtraHeadersSync } from '@/lib/runtime-auth';
-import { getRuntimeApiBaseUrl, getRuntimeKey, subscribeRuntimeEndpointChanged, switchRuntimeEndpoint } from '@/lib/runtime-switch';
-import { desktopHostsGet, desktopHostsSet, getDesktopHostApiUrl, normalizeHostUrl } from '@/lib/desktopHosts';
-import { runtimeIdentityMatches, type GateState, type RuntimeIdentity } from './sessionAuthGateState';
+import { getRuntimeApiBaseUrl, subscribeRuntimeEndpointChanged } from '@/lib/runtime-switch';
+import { normalizeHostUrl } from '@/lib/desktopHosts';
+import { type GateState, type RuntimeIdentity } from './sessionAuthGateState';
 import {
   authenticateWithPasskey,
   cancelPasskeyCeremony,
@@ -150,15 +151,6 @@ const shouldUseDesktopShellPasswordLogin = (): boolean => {
   return isDesktopShell() && !isLocalDesktopRuntime();
 };
 
-const captureRuntimeIdentity = (): RuntimeIdentity => ({
-  apiBaseUrl: getRuntimeApiBaseUrl(),
-  runtimeKey: getRuntimeKey(),
-});
-
-const isRuntimeIdentityActive = (identity: RuntimeIdentity): boolean => {
-  return runtimeIdentityMatches(identity, captureRuntimeIdentity());
-};
-
 type DesktopPasswordLoginResult = {
   token: string;
   status?: number;
@@ -188,57 +180,6 @@ const issueDesktopClientTokenViaShell = async (
     token: typeof token === 'string' ? token.trim() : '',
     ...(typeof status === 'number' ? { status } : {}),
   };
-};
-
-const persistDesktopClientToken = async (runtime: RuntimeIdentity, clientToken: string): Promise<boolean> => {
-  if (!isDesktopShell() || !clientToken || !isRuntimeIdentityActive(runtime)) return false;
-  const cfg = await desktopHostsGet().catch(() => null);
-  if (!cfg || !isRuntimeIdentityActive(runtime)) return false;
-  if (cfg.localOrigin && sameOrigin(cfg.localOrigin, runtime.apiBaseUrl)) {
-    await desktopHostsSet({
-      hosts: cfg.hosts,
-      defaultHostId: cfg.defaultHostId,
-      initialHostChoiceCompleted: cfg.initialHostChoiceCompleted,
-      localClientToken: clientToken,
-    }).catch(() => undefined);
-    return isRuntimeIdentityActive(runtime);
-  }
-  let changed = false;
-  const hosts = cfg.hosts.map((host) => {
-    if (!sameOrigin(getDesktopHostApiUrl(host), runtime.apiBaseUrl)) {
-      return host;
-    }
-    if (host.clientToken === clientToken) {
-      return host;
-    }
-    changed = true;
-    return { ...host, clientToken };
-  });
-  if (!changed) return true;
-  if (!isRuntimeIdentityActive(runtime)) return false;
-  await desktopHostsSet({
-    hosts,
-    defaultHostId: cfg.defaultHostId,
-    initialHostChoiceCompleted: cfg.initialHostChoiceCompleted,
-  }).catch(() => undefined);
-  return isRuntimeIdentityActive(runtime);
-};
-
-const applyDesktopClientToken = async (
-  clientToken: string,
-  runtime: RuntimeIdentity,
-  requestHeaders: Record<string, string>,
-): Promise<boolean> => {
-  if (!clientToken || !isRuntimeIdentityActive(runtime)) return false;
-  if (!await persistDesktopClientToken(runtime, clientToken)) return false;
-  if (!isRuntimeIdentityActive(runtime)) return false;
-  switchRuntimeEndpoint({
-    apiBaseUrl: runtime.apiBaseUrl,
-    clientToken,
-    requestHeaders: Object.keys(requestHeaders).length > 0 ? requestHeaders : null,
-    runtimeKey: runtime.runtimeKey,
-  });
-  return true;
 };
 
 const AuthShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -537,6 +478,7 @@ export const SessionAuthGate: React.FC<SessionAuthGateProps> = ({
   const authSessionState = useAuthSessionStore((store) => store.state);
   React.useEffect(() => {
     installAuthSessionFocusWatch();
+    installRenewedClientTokenAdoption();
   }, []);
   React.useEffect(() => {
     if (authSessionState === 'reauthenticating') {

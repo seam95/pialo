@@ -160,6 +160,7 @@ stdenv.mkDerivation {
         NSCalendarsFullAccessUsageDescription=package["build"]["mac"]["extendInfo"]["NSCalendarsFullAccessUsageDescription"],
         NSRemindersUsageDescription=package["build"]["mac"]["extendInfo"]["NSRemindersUsageDescription"],
         NSRemindersFullAccessUsageDescription=package["build"]["mac"]["extendInfo"]["NSRemindersFullAccessUsageDescription"],
+        NSCameraUsageDescription=package["build"]["mac"]["extendInfo"]["NSCameraUsageDescription"],
     )
     with open(path, "wb") as handle:
         plistlib.dump(info, handle)

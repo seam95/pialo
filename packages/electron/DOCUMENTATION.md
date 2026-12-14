@@ -53,12 +53,13 @@ Electron owns native windows, privileged IPC, desktop host credentials, SSH and 
 - Packaged runtime values are returned only to an app window's top frame through checked IPC. Scheme requests cannot identify the requesting frame, so shared scheme responses contain no credentials. Relative runtime API requests fail closed because the scheme cannot determine the owning window or host.
 - Empty startup headers remain unexposed until resolved: contextBridge globals are read-only and would otherwise block the real headers. Boot outcomes stay writable through the main-world initialization script so later host navigation can refresh them. Safe-start state is read synchronously before application scripts restore a crashing layout, and the splash never consumes it.
 - Persisted desktop identity deduplicates re-authentication on remote servers. Remote connections use the ordinary desktop client kind; only this machine's embedded server, including its own LAN interfaces on the listening port, receives desktop-local privileges. Display metadata never determines authorization.
+- 同一桌面端安装对每台服务端只维护一个客户端令牌，由该安装的全部应用窗口共享。任一窗口解锁并写入新令牌（`desktop_hosts_set` 携带 `renewedClientTokenServer`，见 `client-token-sharing.mjs`）后，主进程会通过 `pialo:client-token-renewed` 将新令牌广播给其他本地应用窗口，各窗口仅在当前连接同一服务端时采纳。未携带该标记的宿主配置写入不会广播令牌，避免把过期令牌覆盖到其他窗口；远程托管页面绝不接收该事件。
 - Host storage retains both direct and relay transports so renderer-selected direct addresses remain trusted. Relay public keys are checked at storage time; one-time pairing grants are never persisted. Relay-capable windows bootstrap local UI and let the renderer choose transport, because a failed direct leg does not make the relay unreachable.
 - Connect links require explicit consent before storing credentials or changing the destination of API traffic. Confirmed pairing and relay activation run in the main renderer, which owns the E2EE client. The queue hands one-time secrets only to that renderer.
 - Remote pages receive saved-host metadata without any host's tokens or authentication headers. Saved-host update commands accept a host id and obtain credentials and destination from storage, so a caller cannot redirect a token. Host URL path prefixes survive authentication requests.
 - Returning a remote-served page to Local reloads the Local UI because local CORS and token ownership do not permit that page to switch in place. That navigation is not awaited by the page it replaces.
 - A macOS update needs write access to the `.app` bundle itself, not to its parent directory. An app installed in `/Applications` with a read-only `/Applications` still updates without an administrator prompt, and a read-only bundle fails before installation with the bundle path in the error.
-- Calendar and Reminders usage strings and the calendar entitlement ship with the app because terminal commands and agents may call those apps; without them macOS denies the request with no prompt.
+- Calendar and Reminders usage strings and the calendar entitlement ship with the app because terminal commands and agents may call those apps; without them macOS denies the request with no prompt. 同样，macOS 打包配置启用了摄像头权限声明（`com.apple.security.device.camera` 与 `NSCameraUsageDescription`），确保终端和 agent 执行的命令可以触发系统授权弹窗，同时主进程在 `app-permissions.mjs` 中对默认 session 拒绝应用窗口自身的摄像头请求（保留麦克风供语音输入使用）。
 - Windows folder open and file reveal pass the target through `PIALO_OPEN_TARGET` to PowerShell instead of building a single-quoted command string, so a curly quote or command text in a folder name cannot truncate or extend the command.
 - External URL validation in main restricts automatic navigation, redirects and popups through `window-navigation-guards.mjs` to `http:` and `https:` only; confirmed application links via `desktop_open_external_url` and `external-url-policy.mjs` allow `http:`, `https:`, safe `mailto:` (RFC 6068 query fields only) and non-excluded confirmed schemes before the OS protocol handler runs, refusing failed opens without opening a browser window. Arbitrary filesystem reads additionally resolve beneath home or temporary directories and reject known credential paths, even for a compromised local renderer.
 - HTML previews run in opaque-origin frames. Main confines preview navigation to its grant. Only an empty direct child of the app qualifies for initial preview or PDF loading.
@@ -113,6 +114,10 @@ Electron owns native windows, privileged IPC, desktop host credentials, SSH and 
 In development the variable stays unset on purpose. The server then resolves the built-in skills from the checkout (`packages/web/server/built-in-skills`), so edits show up without rebuilding, while a packaged app points at `Resources/built-in-skills` copied there by `extraResources`.
 
 ## Decisions
+
+### 为何一次解锁共享令牌到全部窗口而非每窗口独立令牌
+
+每台服务端按桌面端安装维度去重并只保留一条客户端记录，这样设备列表只显示一台电脑且吊销后可一次性登出该设备的所有窗口。若一个窗口解锁后只更新自身令牌，其他窗口持有的旧令牌会立即失效并互锁。由主进程把续期后的令牌广播给同服务端的其他应用窗口，即可一次解锁全部窗口，且无需在令牌失效时回退到 Cookie（回退 Cookie 会让已吊销设备继续生效）。
 
 ### Why asynchronous discovery and not synchronous subprocess scans
 

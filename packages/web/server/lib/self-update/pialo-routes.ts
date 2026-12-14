@@ -17,6 +17,7 @@ export interface PialoRouteDependencies {
   readModelsMetadata: () => Promise<JsonValue>;
   readSettingsFromDiskMigrated: ReturnType<typeof import('../settings/settings-runtime.js').createSettingsRuntime>['readSettingsFromDiskMigrated'];
   desktopUpdater?: DesktopUpdater | null | undefined;
+  gracefulShutdown: (options: { exitProcess: boolean }) => Promise<void>;
 }
 
 type RouteUpdateInfo = Omit<UpdateCheckResult, 'currentVersion' | 'body'> & {
@@ -65,17 +66,23 @@ const escapeBatchEchoLine = (line: string) => {
   return `echo ${line.replace(/%/g, '%%').replace(/[&|<>()^]/g, '^$&')}`;
 };
 
-const buildWindowsUpdateScript = ({ logPreamble, updateCmd, restartCmd }: { logPreamble: string; updateCmd: string; restartCmd: string }) => [
+const UPDATE_FAILED_MARK = 'update-install.failed';
+const UPDATE_SHUTDOWN_LIMIT_MS = 15_000;
+
+const quoteBatchPath = (value: string) => `"${value.replace(/%/g, '%%')}"`;
+
+const buildWindowsUpdateScript = ({ logPreamble, updateCmd, restartCmd, failedMarkPath }: { logPreamble: string; updateCmd: string; restartCmd: string; failedMarkPath: string }) => [
   '@echo off',
   ...logPreamble.split('\n').map(escapeBatchEchoLine),
   'ping -n 3 127.0.0.1 >nul',
   `call ${updateCmd.replace(/%/g, '%%')}`,
   'if %ERRORLEVEL% EQU 0 (',
   '  echo Update successful, restarting Pialo...',
-  `  ${restartCmd ? restartCmd.replace(/%/g, '%%') : 'echo Service manager will restart Pialo.'}`,
   ') else (',
-  '  echo Update failed',
+  '  echo Update failed, starting the installed version again...',
+  `  type nul > ${quoteBatchPath(failedMarkPath)}`,
   ')',
+  restartCmd ? restartCmd.replace(/%/g, '%%') : 'echo Service manager will restart Pialo.',
   'del "%~f0"',
   '',
 ].join('\r\n');
@@ -92,8 +99,10 @@ export const registerPialoRoutes = (app: Application, dependencies: PialoRouteDe
     readSettingsFromDiskMigrated: _readSettingsFromDiskMigrated,
     readModelsMetadata,
     desktopUpdater,
+    gracefulShutdown,
   } = dependencies;
 
+  const failedMarkPath = path.join(pialoDataDir, UPDATE_FAILED_MARK);
   let desktopRestartError: string | null = null;
 
   const readLaunchState = async () => {
@@ -164,6 +173,14 @@ export const registerPialoRoutes = (app: Application, dependencies: PialoRouteDe
           updateOwner: 'electron-updater',
         };
       } else {
+        if (req.query.updateStatus === 'true' && fs.existsSync(failedMarkPath)) {
+          const { getCurrentVersion } = await import('../package-manager.js');
+          return res.status(503).json({
+            code: 'UPDATE_INSTALL_FAILED',
+            error: 'Update failed',
+            currentVersion: getCurrentVersion(),
+          });
+        }
         const { checkForUpdates, isUnmanagedInstall } = await import('../package-manager.js');
         updateInfo = await checkForUpdates(updateRequest);
         if (updateInfo?.available && updateRequest.appType === 'web') {
@@ -271,6 +288,8 @@ export const registerPialoRoutes = (app: Application, dependencies: PialoRouteDe
         });
       }
 
+      fs.rmSync(failedMarkPath, { force: true });
+
       const pmDetails = detectPackageManagerDetails();
       const pm = pmDetails.packageManager;
       const updateCmd = getUpdateCommand(pm, { targetVersion: updateInfo.version });
@@ -294,7 +313,8 @@ export const registerPialoRoutes = (app: Application, dependencies: PialoRouteDe
 
           const shell = process.platform === 'win32' ? (process.env.ComSpec || 'cmd.exe') : 'sh';
           const shellFlag = process.platform === 'win32' ? '/c' : '-c';
-          const child = spawnChild(shell, [shellFlag, updateCmd], {
+          const command = process.platform === 'win32' ? updateCmd : `${updateCmd} || : > ${quotePosixShell(failedMarkPath)}`;
+          const child = spawnChild(shell, [shellFlag, command], {
             detached: true,
             stdio: 'ignore',
             env: process.env,
@@ -319,7 +339,7 @@ export const registerPialoRoutes = (app: Application, dependencies: PialoRouteDe
           const updateLogPath = `journalctl --user-unit ${updateJobName}.service`;
           const updateScript = [
             'set -eu',
-            updateCmd,
+            `${updateCmd} || { : > ${quotePosixShell(failedMarkPath)}; exit 1; }`,
             `systemctl --user restart ${quotePosixShell(systemdServiceUnit)}`,
           ].join('\n');
           const systemdRun = spawnSync('systemd-run', [
@@ -421,7 +441,7 @@ export const registerPialoRoutes = (app: Application, dependencies: PialoRouteDe
       if (isWindows) {
         try {
           fs.mkdirSync(path.dirname(windowsScriptPath), { recursive: true });
-          fs.writeFileSync(windowsScriptPath, buildWindowsUpdateScript({ logPreamble, updateCmd, restartCmd }), 'utf8');
+          fs.writeFileSync(windowsScriptPath, buildWindowsUpdateScript({ logPreamble, updateCmd, restartCmd, failedMarkPath }), 'utf8');
         } catch (scriptError) {
           console.error('Failed to write the update script, update not started:', scriptError);
           return res.status(500).json({
@@ -439,34 +459,34 @@ export const registerPialoRoutes = (app: Application, dependencies: PialoRouteDe
         restartManager: isForegroundService ? 'service' : 'cli',
       });
 
-        setTimeout(() => {
-          console.log(`\nInstalling update using ${pm}...`);
-          console.log(`Running: ${updateCmd}`);
-          console.log(logPreamble);
+      setTimeout(async () => {
+        console.log(`\nInstalling update using ${pm}...`);
+        console.log(`Running: ${updateCmd}`);
+        console.log(logPreamble);
 
-          const script = isWindows
-            ? windowsScriptPath
+        const script = isWindows
+          ? windowsScriptPath
           : `
             printf '%s\n' ${quotePosix(logPreamble)}
             sleep 2
             ${updateCmd}
             if [ $? -eq 0 ]; then
               echo "Update successful, restarting Pialo..."
-              ${restartCmd || 'echo "Service manager will restart Pialo."'}
             else
-              echo "Update failed"
-              exit 1
+              echo "Update failed, starting the installed version again..."
+              : > ${quotePosix(failedMarkPath)}
             fi
+            ${restartCmd || 'echo "Service manager will restart Pialo."'}
           `;
 
-        let logFd: number | null = null;
-        try {
-          fs.mkdirSync(path.dirname(updateLogPath), { recursive: true });
-          logFd = fs.openSync(updateLogPath, 'a');
-        } catch (logError) {
-          console.warn('Failed to open update log file, continuing without log capture:', logError);
-        }
-
+        let shutdownLimit: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([
+          gracefulShutdown({ exitProcess: false }).catch((shutdownError) => {
+            console.warn('Failed to close the server before the update script:', shutdownError);
+          }),
+          new Promise<void>((resolve) => { shutdownLimit = setTimeout(resolve, UPDATE_SHUTDOWN_LIMIT_MS); }),
+        ]);
+        clearTimeout(shutdownLimit);
         if (isWindows) {
           try {
             server.close();
@@ -475,28 +495,41 @@ export const registerPialoRoutes = (app: Application, dependencies: PialoRouteDe
           }
         }
 
-        const child = spawnChild(shell, [shellFlag, script], {
-          detached: true,
-          stdio: logFd !== null ? ['ignore', logFd, logFd] : 'ignore',
-          env: storedOptions.uiPassword
-            ? withUserEnv(process.env, { PIALO_UI_PASSWORD: storedOptions.uiPassword })
-            : process.env,
-          windowsHide: true,
-        });
-        child.unref();
-
-        if (logFd !== null) {
+        let exitCode = 0;
+        try {
+          let logFd: number | null = null;
           try {
-            fs.closeSync(logFd);
-          } catch {
-            void 0;
+            fs.mkdirSync(path.dirname(updateLogPath), { recursive: true });
+            logFd = fs.openSync(updateLogPath, 'a');
+          } catch (logError) {
+            console.warn('Failed to open update log file, continuing without log capture:', logError);
           }
+
+          const child = spawnChild(shell, [shellFlag, script], {
+            detached: true,
+            stdio: logFd !== null ? ['ignore', logFd, logFd] : 'ignore',
+            env: storedOptions.uiPassword
+              ? withUserEnv(process.env, { PIALO_UI_PASSWORD: storedOptions.uiPassword })
+              : process.env,
+            windowsHide: true,
+          });
+          child.unref();
+
+          if (logFd !== null) {
+            try {
+              fs.closeSync(logFd);
+            } catch {
+              void 0;
+            }
+          }
+          console.log('Update process spawned, exiting...');
+        } catch (spawnError) {
+          exitCode = 1;
+          console.error('Failed to start the update script:', spawnError);
         }
 
-        console.log('Update process spawned, shutting down server...');
-
         setTimeout(() => {
-          process.exit(0);
+          process.exit(exitCode);
         }, 500);
       }, 500);
     } catch (error) {

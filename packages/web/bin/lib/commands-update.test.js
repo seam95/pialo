@@ -64,9 +64,11 @@ describe('update command', () => {
       serviceInstance: found = serviceInstance,
       findInstance = (running) => (running.includes(found) ? found : null),
       restart = () => {},
+      installResult = { success: true, exitCode: 0 },
+      serveCommand: providedServeCommand,
     }) {
       const calls = [];
-      const serveCommand = vi.fn();
+      const serveCommand = providedServeCommand ?? vi.fn();
       const updateCommand = createUpdateCommand({
         packageManagerPath: '/fake/package-manager.js',
         serveCommand,
@@ -87,7 +89,7 @@ describe('update command', () => {
           detectPackageManager: vi.fn(() => 'pnpm'),
           executeUpdate: vi.fn(() => {
             calls.push('install');
-            return { success: true, exitCode: 0 };
+            return installResult;
           }),
           getCurrentVersion: vi.fn(() => '1.0.0'),
         })),
@@ -190,6 +192,43 @@ describe('update command', () => {
       expect(calls).toEqual(['install']);
       expect(serveCommand).toHaveBeenCalledTimes(1);
       expect(serveCommand.mock.calls[0][0]).toMatchObject({ port: 1, explicitPort: true });
+    });
+
+    it('brings the stopped instances back on the installed version when the install fails', async () => {
+      const daemon = {
+        pid: 999999,
+        port: 1,
+        pidFilePath: '/fake/pid',
+        instanceFilePath: '/fake/instance',
+        launchMode: 'daemon',
+      };
+      const { calls, serveCommand, error } = await runUpdate({
+        serviceVersionReached: true,
+        instances: [daemon, serviceInstance],
+        installResult: { success: false, exitCode: 1, error: 'Package manager exited with code 1' },
+      });
+
+      expect(error?.message).toBe('Package manager exited with code 1. Pialo 1.0.0 is still running.');
+      expect(serveCommand).toHaveBeenCalledTimes(1);
+      expect(serveCommand.mock.calls[0][0]).toMatchObject({ port: 1, explicitPort: true });
+      expect(calls).toEqual(['install']);
+    });
+
+    it('keeps the install failure in the message when an instance does not start again', async () => {
+      const daemon = (port) => ({ pid: 999999, port, pidFilePath: '/fake/pid', instanceFilePath: '/fake/instance', launchMode: 'daemon' });
+      const serveCommand = vi.fn(async ({ port }) => {
+        if (port === 1) throw new Error('Port 1 is already in use');
+      });
+      const { error } = await runUpdate({
+        serviceVersionReached: true,
+        instances: [daemon(1), daemon(2)],
+        serviceInstance: null,
+        serveCommand,
+        installResult: { success: false, exitCode: 1, error: 'Package manager exited with code 1' },
+      });
+
+      expect(error?.message).toBe('Package manager exited with code 1. Pialo 1.0.0 is still installed, but did not start again on port 1. Run pialo serve to start it.');
+      expect(serveCommand).toHaveBeenCalledTimes(2);
     });
 
     it('starts a foreground instance itself when no service owns it', async () => {

@@ -6,6 +6,8 @@ This module owns Pialo's own update routes: the update check, release notes, ins
 
 ## Invariants
 
+- 更新安装失败时绝不让服务端保持停止状态。POSIX 与 Windows 的更新重启脚本无论安装成败都会执行重启命令，失败时拉起原已安装版本并写入 `<data dir>/update-install.failed` 标记；Linux 容器内原地更新和 systemd 任务失败时也会写入该标记。发起新安装时先清除标记；标记存在期间，`updateStatus=true` 轮询返回 503 `UPDATE_INSTALL_FAILED` 及当前运行的 `currentVersion`，使更新弹窗立即提示失败和仍在运行的版本。`pialo update` 失败时同样会重新启动此前停止的实例。
+- 在启动 detached 更新脚本前，服务端先调用 `gracefulShutdown({ exitProcess: false })`（最多等待 15 秒）释放监听与托管子进程；脚本启动失败时以退出码 1 退出，避免服务端关闭监听后空挂进程。
 - Restarted Pialo servers receive the existing UI password through the update child's environment because flags appear in process lists and logs. Batch log text escapes command syntax and percent expansion, and restart commands double literal percent characters so cmd preserves them.
 
 ## Modules
@@ -21,7 +23,7 @@ retry. Starting another installation clears the previous restart error.
 The shared UI's `lib/web-update.ts` parses install/check responses and waits
 for the installed native target version, rather than treating absence of a
 newer release as installation success. Poll requests have individual deadlines
-within a ten-minute overall deadline.
+within a ten-minute overall deadline. 服务端经历连接被拒后若以旧版本号重新应答，等待循环会立即以 `unchanged` 结束，避免更新弹窗空等十分钟；单次请求超时不计为重启。
 
 - `registerPialoRoutes(app, dependencies)`: registers Pialo endpoints:
   - `GET /api/pialo/update-check`
@@ -79,7 +81,7 @@ within a ten-minute overall deadline.
       detached child's stdin, and the file deletes itself on its last line
       because the restart command carries the server's flags. If the file
       cannot be written the route answers 500 and the server keeps running.
-      The listener is closed before the batch is spawned: on Windows the
+      The server is closed before the batch is spawned: on Windows the
       detached child inherits the listening socket and would hold the port
       for the whole batch, so the restart inside it failed with "port already
       in use" and the update ended with no server.

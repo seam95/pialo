@@ -59,6 +59,7 @@ const resetHarness = () => {
         return 0;
       },
       clearTimeout: () => undefined,
+      addEventListener: () => undefined,
     },
   });
 };
@@ -297,6 +298,7 @@ mock.module('@/stores/useDirectoryStore', () => ({
 }));
 
 mock.module('@/lib/runtime-auth', () => ({
+  getRuntimeBearerTokenSync: mock(() => ''),
   getRuntimeExtraHeadersSync: mock(() => ({})),
 }));
 

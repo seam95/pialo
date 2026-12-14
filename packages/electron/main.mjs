@@ -16,7 +16,10 @@ import { collectLocalFileDiagnostics, collectSshBufferDiagnostics } from '@pialo
 import { mutateJsonFileLocked, persistSettingRootQuietly, writeFileAtomicWithRetry } from './windows-file-replace.mjs';
 import { COMMANDS_SAFE_FOR_REMOTE, createLocalSender } from './local-sender.mjs';
 import { createRendererDiagnosticsHost } from './renderer-diagnostics-host.mjs';
-import { persistMainWindowState } from './window-state.mjs';
+import { persistMainWindowState, recordWindowedBounds } from './window-state.mjs';
+import { createWindowGeometryState } from './window-geometry-state.mjs';
+import { createClientTokenSharing } from './client-token-sharing.mjs';
+import { keepCameraFromAppWindows } from './app-permissions.mjs';
 import { attachWindowEvents, isNativeWindowVisible } from './window-events.mjs';
 import { createTrayController } from './tray.mjs';
 import { buildDockMenuTemplate, buildUnreadJumpList, isJumpListSessionId } from './dock-menu.mjs';
@@ -88,7 +91,8 @@ import { buildDesktopUpdateCheckResult, checkForDesktopUpdate, downloadPendingDe
 import { resolveUpdaterChannel } from './updater-channel.mjs';
 import { createContextMenuLabels, menuLabel, normalizeMenuLocale, roleMenuItem } from './menu-locales.mjs';
 import { menuAccelerator, normalizeMenuShortcuts } from './menu-shortcuts.mjs';
-import { createCopyLinkMenuHook } from './context-menu-clipboard.mjs';
+import { contextMenuItems, createCopyLinkMenuHook } from './context-menu-clipboard.mjs';
+import { cancelInterruptedDownloads } from './download-interrupt.mjs';
 import { createCopyMenuAction } from './menu-copy-action.mjs';
 import {
   buildGitHubReleaseUrl,
@@ -288,8 +292,6 @@ const state = {
   unreachableHosts: new Set(),
   windowCounter: 1,
   focusedWindowIds: new Set(),
-  windowGeometryRevisions: new Map(),
-  windowGeometryTimers: new Map(),
   sshStatuses: new Map(),
   sshLogs: new Map(),
   trayController: null,
@@ -445,7 +447,7 @@ const prepareForQuit = () => {
 
   setDesktopKeepAwakeActive(false);
 
-  return Promise.all([flushRendererStorage(), shutdownBackgroundServices()]);
+  return Promise.all([flushRendererStorage(), shutdownBackgroundServices(), windowGeometryState.settled()]);
 };
 
 const isLinuxPackageInstall = () => process.platform === 'linux'
@@ -758,33 +760,10 @@ const writeWindowState = async (browserWindow) => {
   });
 };
 
+const windowGeometryState = createWindowGeometryState({ persist: writeWindowState });
 const debounceWindowStatePersist = (browserWindow, immediate = false) => {
-  if (!browserWindow || browserWindow.isDestroyed()) return;
-  const key = String(browserWindow.id);
-  const revision = (state.windowGeometryRevisions.get(key) || 0) + 1;
-  state.windowGeometryRevisions.set(key, revision);
-
-  const existingTimer = state.windowGeometryTimers.get(key);
-  if (existingTimer) {
-    clearTimeout(existingTimer);
-    state.windowGeometryTimers.delete(key);
-  }
-
-  const persist = async () => {
-    if (state.windowGeometryRevisions.get(key) !== revision) return;
-    state.windowGeometryTimers.delete(key);
-    await writeWindowState(browserWindow);
-  };
-
-  if (immediate) {
-    void persist();
-    return;
-  }
-
-  const timer = setTimeout(() => {
-    void persist();
-  }, 300);
-  state.windowGeometryTimers.set(key, timer);
+  recordWindowedBounds(browserWindow);
+  return windowGeometryState.schedule(browserWindow, immediate);
 };
 
 const buildHealthUrl = (url) => {
@@ -1877,6 +1856,7 @@ const createBrowserWindow = ({ label, restoreGeometry, url, runtimeConfig = {}, 
     debounceWindowStatePersist(browserWindow, true);
   });
   browserWindow.on('closed', () => {
+    windowGeometryState.cancel(browserWindow);
     state.focusedWindowIds.delete(browserWindow.id);
     if (state.mainWindow && browserWindow.id === state.mainWindow.id) {
       mainWindowTrayActionsReady = false;
@@ -2826,6 +2806,14 @@ const runSpecChain = async (specs, appName) => {
   throw new Error(`Failed to open in ${appName}: ${failures.join('; ')}`);
 };
 
+const clientTokenSharing = createClientTokenSharing({
+  readLocalServer: () => ({ url: state.localOrigin || state.sidecarUrl || '', clientToken: readDesktopLocalClientToken() }),
+  readHostsConfig: readDesktopHostsConfig,
+  writeHostsConfig: writeDesktopHostsConfig,
+  appWindows: () => BrowserWindow.getAllWindows().filter((window) => !window.isDestroyed() && isLocalSender(window.webContents)),
+  emitToWindow,
+});
+
 const handleInvoke = async (browserWindow, command, args = {}, senderFrame = null) => {
   switch (command) {
     case 'desktop_collect_local_diagnostics':
@@ -3309,9 +3297,7 @@ const handleInvoke = async (browserWindow, command, args = {}, senderFrame = nul
     }
 
     case 'desktop_hosts_set': {
-      const nextConfigInput = args.input || args.config || {};
-      await writeDesktopHostsConfig(nextConfigInput);
-      const updatedConfig = readDesktopHostsConfig();
+      const { input: nextConfigInput, config: updatedConfig } = await clientTokenSharing.writeHostsConfig(args, browserWindow);
       const envTarget = normalizeHostUrl(process.env.PIALO_SERVER_URL || '');
       if (Object.prototype.hasOwnProperty.call(nextConfigInput, 'localClientToken') && isLocalRuntimeUrl(state.apiBaseUrl || state.sidecarUrl || state.localOrigin || '')) {
         state.clientToken = readDesktopLocalClientToken();
@@ -3961,10 +3947,9 @@ contextMenu({
     onError: () => log.warn('[context-menu] Failed to copy link to clipboard'),
   }),
   showInspectElement: isDev,
-  showSaveImageAs: true,
-  showCopyImage: true,
-  showCopyLink: true,
+  ...contextMenuItems,
 });
+cancelInterruptedDownloads(app, session);
 
 const isLocalSender = createLocalSender({
   getStartupState: () => state,
@@ -4352,6 +4337,7 @@ app.whenReady().then(async () => {
   });
   nativeTheme.themeSource = readThemeSource();
   registerPackagedUiProtocol();
+  keepCameraFromAppWindows({ session: session.defaultSession, log });
   setupAutoUpdater();
 
   applyApplicationMenu();

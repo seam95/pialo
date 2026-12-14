@@ -28,7 +28,18 @@ window options live in `early-startup.mjs` so the early window and any later
 main window are built from one definition; both bundles import that module at
 runtime rather than inlining it, or the handoff would see two copies.
 Window state is saved only while the main window is not minimized, so transient
-minimized bounds cannot replace the last normal size or maximized state.
+minimized bounds cannot replace the last normal size or maximized state. A
+maximized or fullscreen window saves the windowed size it had before, so
+un-maximizing after a restart returns to that size instead of the work area.
+State written by an older build while maximized or fullscreen holds only the
+maximized work-area or fullscreen display size and no `boundsSource`, so startup
+ignores that size once and opens the window at its default windowed size on the
+same display, picked by the saved rectangle; the next save records the windowed
+size again. On macOS Electron's `getNormalBounds()` keeps the frame from the
+app's last own resize, so a user resize followed by the green button or a
+title-bar zoom would report the older size; the windowed rectangle last read
+from the window wins there. Quit waits for a geometry write already started,
+including one from a window that has closed, before the process exits.
 
 Linux startup enables Chromium's speech-dispatcher backend before `ready` for
 Browser read-aloud. It uses the host's `libspeechd` and speech-dispatcher service
@@ -148,10 +159,24 @@ identify app documents because DevTools can have no `hostWebContents`.
 
 Native Copy link uses `context-menu-clipboard.mjs` to write URL text and bookmark
 metadata together through Electron's `ClipboardItem` API. `electron-context-menu`
-4.1.2 still uses the old object-shaped clipboard write. Inside its `prepend` hook,
+5.1.0 writes the same item but shows an error dialog when the write fails. Inside its `prepend` hook,
 `defaultActions.copyLink()` returns the existing item, so replacing that item's
 handler preserves menu order, visibility and live translations. Copy failures are
-logged without clipboard data.
+logged without clipboard data. `showFileUrlItems` keeps Copy Link on `file://`
+links, which the library hides by default since 5.0.
+
+Save Image As downloads through `electron-dl`, which since 5.0 resumes an
+interrupted download whenever Chromium reports it resumable. A server that
+answers the image with an error is asked again on every resume, thousands of
+times a second, until the app quits. `download-interrupt.mjs` cancels a download
+as soon as it is interrupted. With 4.x nothing resumed it either: the download
+stayed interrupted.
+
+Camera on macOS: the app is signed with the camera entitlement so commands run
+in its terminals and session shells can get the macOS camera prompt; without it
+macOS refuses them with no prompt. Pages in the app's own windows (the default
+session) are still refused the camera via `app-permissions.mjs`; the microphone
+stays allowed for dictation.
 
 Linux exposes a second clipboard, PRIMARY, that the web Clipboard API cannot
 reach. The local-page preload bridge publishes `clipboard.selection` only on
@@ -160,8 +185,10 @@ paste. Both commands stay out of `COMMANDS_SAFE_FOR_REMOTE`; remote pages never
 receive the bridge.
 
 `scripts/smoke-context-menu.mjs`, run with Electron on an isolated display and
-clipboard, checks the real dependency's menu identity, translations and native
-clipboard writes. On Linux, run it inside a disposable container with its own Xvfb
+clipboard, checks the real dependency's menu identity, translations, native
+clipboard writes and Save Image As: a window reloaded before the image arrives
+still saves it without a main-process error, and an image server that answers
+500 is asked once. On Linux, run it inside a disposable container with its own Xvfb
 display; it writes synthetic data to that display's clipboard and selection.
 The fixture clicks the built menu item programmatically. A live right-click,
 menu selection and paste in the app still need a separate interaction check.
