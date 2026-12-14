@@ -55,6 +55,9 @@ turn projection and scroll-follow policy.
   the fork is confirmed.
 - Image preview measurements belong to their URL. An effect-based reset can
   race the load event of a cached image and leave the viewer incorrectly sized.
+- 图片预览不会把小图放大超过原始分辨率。预览列保留 240 px 的最小宽度以容纳标题、下载和关闭按钮，图片自身按自然尺寸居中显示；只有标题栏和图片接收点击事件，小图两侧留白点击可穿透至背景关闭预览，标题栏与图片之间的间距属于标题栏底部内边距，点击该区域不会误关预览。
+- 全局 `isImagePreviewOpen` 标志由 `ToolOutputDialog` 自身的挂载与显隐生命周期同步，打开时置为真，关闭、卸载或随 `KeepAlive` 会话隐藏时自动复位，调用方无需重复维护该标志。
+- 纯空白或不含附件与提示来源的用户消息默认视为隐藏消息，不渲染空白气泡；带有文件附件或显式 `promptOrigin`（如计划模式提示）的消息仍保持可见。
 - A quote popover's shadow belongs to the outer box that hugs its card. Keeping
   it off the backdrop-filter element preserves the card's matching radius.
 - Image downloads read an owner-supplied loader or an inline data/object URL.
@@ -67,6 +70,10 @@ turn projection and scroll-follow policy.
 ### Why HTTP Mermaid sources use runtime URL classification
 
 A Mermaid source URL can name the UI origin, the active remote server or an external host. `runtimeFetch` owns that distinction so active-server reads retain authentication even when the UI has another origin; external URLs keep their destination without runtime credentials. Inline data/blob image reads use `fetchBypassingRuntimeBridge`.
+
+### 为什么小图预览保留最小列宽且只放行两侧穿透点击
+
+把小图拉大到视口尺寸会让低分辨率徽章或图标模糊失真，但直接把外层列缩到图片宽度又会挤扁标题栏和下载、关闭按钮。`imagePreviewLayout.ts` 将列宽下限固定为 240 px，图片自身保持不大于自然尺寸并在列内居中。列容器设为 `pointer-events-none`，仅标题栏和图片区域接收点击，这样小图左右两侧的空白区域可以直接把点击传递给背景以关闭预览；标题栏底部使用 `pb-2` 充当与图片之间的间隔，避免点到缝隙时意外关闭。
 
 ### Why selection overlays use text rectangles and not whole Range boxes
 

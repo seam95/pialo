@@ -737,8 +737,6 @@ export class SessionMessageLoader {
       snapshot: prefetched
         ? {
             ...createDefaultState(),
-            status: "ready",
-            resolved: true,
             limit: prefetched.limit,
             cursor: prefetched.cursor,
             complete: prefetched.complete,

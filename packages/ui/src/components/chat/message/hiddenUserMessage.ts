@@ -1,24 +1,29 @@
 import type { Message, Part } from '@/lib/pi/model';
+import { readPromptOrigin } from '@/lib/chat/prompt-origin';
 
 import { deriveMessageRole } from './messageRole';
-import { filterVisibleParts, normalizeParts } from './partUtils';
+import { isEmptyTextPart, normalizeParts } from './partUtils';
 import { normalizeUserDisplayParts } from './normalizeUserDisplayParts';
 
-const hiddenByParts = new WeakMap<Part[], boolean>();
+type UserMessageEntry = { info: Message; parts: Part[] };
+const hiddenByEntry = new WeakMap<UserMessageEntry, boolean>();
+
+export const hasVisibleUserMessageContent = (parts: Part[], hasPromptOrigin: boolean): boolean =>
+    hasPromptOrigin || parts.some((part) => !isEmptyTextPart(part));
 
 export const isHiddenUserMessage = (
-    entry: { info: Message; parts: Part[] } | null | undefined,
+    entry: UserMessageEntry | null | undefined,
 ): boolean => {
     if (!entry) return false;
     if (!deriveMessageRole(entry.info).isUser) return false;
 
-    const cached = hiddenByParts.get(entry.parts);
+    const cached = hiddenByEntry.get(entry);
     if (cached !== undefined) {
         return cached;
     }
 
     const parts = normalizeUserDisplayParts(normalizeParts(entry.parts));
-    const hidden = filterVisibleParts(parts, { includeReasoning: true }).length === 0;
-    hiddenByParts.set(entry.parts, hidden);
+    const hidden = !hasVisibleUserMessageContent(parts, Boolean(readPromptOrigin(entry.info)));
+    hiddenByEntry.set(entry, hidden);
     return hidden;
 };

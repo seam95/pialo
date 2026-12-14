@@ -1,7 +1,6 @@
 import React from 'react';
 import { lazyWithChunkRecovery } from '@/lib/chunkLoadRecovery';
 import { useDeviceInfo } from '@/lib/device';
-import { useUIStore } from '@/stores/useUIStore';
 import type { ChatMessageEntry } from '../lib/turns/types';
 import type { StreamPhase, ToolPopupContent } from '../message/types';
 import ReasoningPart from '../message/parts/ReasoningPart';
@@ -19,7 +18,6 @@ export function FoldedActivityGroupBody({
     activeStreamingPhase?: StreamPhase | null;
 }) {
     const { isMobile, isTablet } = useDeviceInfo();
-    const setImagePreviewOpen = useUIStore((state) => state.setImagePreviewOpen);
     const [expandedTools, setExpandedTools] = React.useState<ReadonlySet<string>>(() => new Set());
     const [popup, setPopup] = React.useState<ToolPopupContent | null>(null);
     const toggleTool = React.useCallback((partId: string) => {
@@ -29,17 +27,10 @@ export function FoldedActivityGroupBody({
             return next;
         });
     }, []);
-    const showPopup = React.useCallback((content: ToolPopupContent) => {
-        setPopup(content);
-        setImagePreviewOpen(content.open);
-    }, [setImagePreviewOpen]);
+    const showPopup = setPopup;
     const changePopup = React.useCallback((open: boolean) => {
         setPopup((previous) => previous && { ...previous, open });
-        setImagePreviewOpen(open);
-    }, [setImagePreviewOpen]);
-    React.useEffect(() => {
-        if (popup?.open) return () => { setImagePreviewOpen(false); };
-    }, [popup?.open, setImagePreviewOpen]);
+    }, []);
 
     return (
         <>

@@ -5,7 +5,8 @@ import { FileTypeIcon } from '@/components/icons/FileTypeIcon';
 import { PdfArtifact } from '@/components/views/files/previews/PdfArtifact';
 import { File as PierreFile, PatchDiff } from '@pierre/diffs/react';
 import { HighlightedCode } from '@/components/code/HighlightedCode';
-import { createPortal } from 'react-dom';
+import { OverlayPortal } from '@/components/ui/overlay-portal';
+import { useUIStore } from '@/stores/useUIStore';
 
 import { cn } from '@/lib/utils';
 import { SimpleMarkdownRenderer } from '../MarkdownRenderer';
@@ -42,6 +43,7 @@ import { saveFile } from './parts/saveFile';
 import { MermaidLoadFailure, getMermaidDataUrlSourcePromise, isCurrentMermaidLoadRequest, isMermaidLoadFailure, nextMermaidLoadRequestId } from './toolOutputDialogMermaid';
 import { PIERRE_DIFF_TINT_CSS, PIERRE_SEPARATOR_CSS } from '@/lib/shiki/pierreDiffTint';
 import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
+import { getImagePreviewLayout } from './imagePreviewLayout';
 
 interface ToolOutputDialogProps {
     popup: ToolPopupContent;
@@ -381,26 +383,10 @@ const ImagePreviewDialog: React.FC<{
         ? imageNaturalSize
         : null;
 
-    const imageDisplaySize = React.useMemo(() => {
-        const maxWidth = Math.max(160, viewport.width * (isMobile ? 0.86 : 0.75));
-        const maxHeight = Math.max(160, viewport.height * (isMobile ? 0.72 : 0.75));
-
-        if (!currentNaturalSize) {
-            return {
-                width: Math.round(maxWidth),
-                height: Math.round(maxHeight),
-            };
-        }
-
-        const widthScale = maxWidth / currentNaturalSize.width;
-        const heightScale = maxHeight / currentNaturalSize.height;
-        const scale = Math.min(widthScale, heightScale);
-
-        return {
-            width: Math.max(1, Math.round(currentNaturalSize.width * scale)),
-            height: Math.max(1, Math.round(currentNaturalSize.height * scale)),
-        };
-    }, [currentNaturalSize, isMobile, viewport.height, viewport.width]);
+    const imageDisplaySize = React.useMemo(
+        () => getImagePreviewLayout(currentNaturalSize, viewport, isMobile),
+        [currentNaturalSize, isMobile, viewport],
+    );
 
     if (!isRendered || !currentImage || typeof document === 'undefined') {
         return null;
@@ -459,13 +445,13 @@ const ImagePreviewDialog: React.FC<{
             >
                 <div
                     className={cn(
-                        'pointer-events-auto flex flex-col gap-2',
+                        'pointer-events-none flex flex-col',
                         isTransitioning && 'transition-opacity duration-150 ease-out',
                         isVisible ? 'opacity-100' : 'opacity-0'
                     )}
-                    style={{ width: `${imageDisplaySize.width}px` }}
+                    style={{ width: `${imageDisplaySize.columnWidth}px` }}
                 >
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="pointer-events-auto flex items-center justify-between gap-2 pb-2">
                         <div className="min-w-0 flex-1 text-foreground typography-ui-header font-semibold truncate" title={imageTitle}>
                             {imageTitle}
                         </div>
@@ -485,6 +471,7 @@ const ImagePreviewDialog: React.FC<{
                         src={currentImage.url}
                         alt={imageTitle}
                         variant="large"
+                        className="pointer-events-auto self-center"
                         style={{ width: `${imageDisplaySize.width}px`, height: `${imageDisplaySize.height}px` }}
                         imgClassName="block h-full w-full object-contain"
                         lazy
@@ -507,7 +494,7 @@ const ImagePreviewDialog: React.FC<{
         </div>
     );
 
-    return createPortal(content, document.body);
+    return <OverlayPortal>{content}</OverlayPortal>;
 };
 
 const DialogUnifiedDiff: React.FC<{
@@ -957,7 +944,7 @@ const MermaidPreviewDialog: React.FC<{
         </div>
     );
 
-    return createPortal(content, document.body);
+    return <OverlayPortal>{content}</OverlayPortal>;
 };
 
 const dataUrlBytes = (url: string): Uint8Array<ArrayBuffer> | null => {
@@ -1017,6 +1004,14 @@ const ToolOutputDialog: React.FC<ToolOutputDialogProps> = ({ popup, onOpenChange
     const [diffViewMode, setDiffViewMode] = React.useState<DiffViewMode>(defaultDiffViewMode);
     const pierreThemeConfig = usePierreThemeConfig();
     const popupToolName = typeof popup.metadata?.tool === 'string' ? popup.metadata.tool : null;
+
+    const setImagePreviewOpen = useUIStore((state) => state.setImagePreviewOpen);
+
+    React.useEffect(() => {
+        if (!popup.open) return;
+        setImagePreviewOpen(true);
+        return () => setImagePreviewOpen(false);
+    }, [popup.open, setImagePreviewOpen]);
 
     React.useEffect(() => {
         if (!popup.open) return;

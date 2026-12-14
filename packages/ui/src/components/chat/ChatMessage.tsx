@@ -18,7 +18,7 @@ import type { StreamPhase, ToolPopupContent } from './message/types';
 import { deriveMessageRole } from './message/messageRole';
 import { filterVisibleParts, normalizeParts } from './message/partUtils';
 import { normalizeUserDisplayParts } from './message/normalizeUserDisplayParts';
-import { isHiddenUserMessage } from './message/hiddenUserMessage';
+import { hasVisibleUserMessageContent, isHiddenUserMessage } from './message/hiddenUserMessage';
 import { flattenAssistantTextParts, flattenUserTextParts } from '@/lib/messages/messageText';
 import { assistantErrorNotice } from '@/lib/messages/assistantError';
 import { getProviderModelDisplayName } from '@/lib/modelDisplay';
@@ -272,7 +272,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
 
     const promptOrigin = React.useMemo(() => readPromptOrigin(message.info), [message.info]);
 
-    const shouldHideUserMessage = isUser && visibleParts.length === 0;
+    const shouldHideUserMessage = isUser && !hasVisibleUserMessageContent(visibleParts, Boolean(promptOrigin));
 
     const shouldAnimateMessage = React.useMemo(() => {
         if (isUser) return false;
@@ -453,17 +453,11 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
         hasEverStreamedRef.current = false;
     }, [message.info.id]);
 
-    const setImagePreviewOpen = useUIStore((state) => state.setImagePreviewOpen);
-
-    const handleShowPopup = React.useCallback((content: ToolPopupContent) => {
-        setPopupContent(content);
-        setImagePreviewOpen(true);
-    }, [setImagePreviewOpen]);
+    const handleShowPopup = setPopupContent;
 
     const handlePopupChange = React.useCallback((open: boolean) => {
         setPopupContent((prev) => ({ ...prev, open }));
-        setImagePreviewOpen(open);
-    }, [setImagePreviewOpen]);
+    }, []);
 
     const isAnimationSettled = Boolean(getMessageInfoProp(message.info, 'animationSettled'));
     const isStreamingPhase = streamPhase === 'streaming' || streamPhase === 'cooldown';
@@ -498,7 +492,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
             >
                 <div className="chat-message-column relative">
                     {isUser ? (
-                        visibleParts.length === 0 ? null : (
+                        visibleParts.length === 0 && !promptOrigin ? null : (
                             <FadeInOnReveal
                                 forceAnimation
                                 skipAnimation={!animateUserOnMount}

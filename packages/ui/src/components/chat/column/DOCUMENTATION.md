@@ -42,6 +42,8 @@ A cross-worktree worker can load its transcript through its parent's directory w
 
 A bounded hold avoids a skeleton flash between conversations while an uncached session loads. It ends when the target is renderable or the hold expires, and applies only when a previous session is visible and the target is not a newly materialized draft.
 
+历史记录为空时，无论会话是否处于运行中，加载占位与加载失败重试卡片都会正常显示，避免运行中会话的历史尚未加载完成时出现无法重试的空白页；一旦运行中会话已有实时消息行，失败的历史读取不会遮盖正在展示的实时回复，仅在会话空闲时由错误卡片覆盖。
+
 ### Why close search during render and not in a passive effect
 
 Search results belong to the session that opened them. Synchronous closure prevents a commit from focusing an old hit under a new session ID and producing a false missing-message notice.

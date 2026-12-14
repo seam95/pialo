@@ -291,7 +291,9 @@ messages, or 50 on mobile, extends backwards by pages,
 and trims the retained window around the newest user turns. Optimistic records
 stay shadowed until an authoritative page confirms them. `markHistoryStale`
 retires in-flight reads and makes the next view refresh. Cache retention keeps
-viewed and active sessions and releases derived caches for the rest.
+viewed and active sessions and releases derived caches for the rest. 预取覆盖记录仅保存分页游标和条数提示，不包含消息本体；因此据此新建的加载器条目保持未解析状态，首次打开会话时仍会拉取历史，避免仓库重建后仅收到单条实时助手消息就被误判为完整记录。
+
+流式状态判定把 `retry` 视为仍在当前回合内：当提供方调用失败触发自动重试时，尾部未完成助手消息继续保留流式标记，聊天列也保持 `data-live-tail` 状态，防止流式指示器闪烁中断。
 
 ## Catalog changes apply live
 

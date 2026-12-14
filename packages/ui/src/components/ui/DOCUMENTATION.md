@@ -65,6 +65,7 @@ This folder owns runtime-independent controls and their Base UI integration, inc
 - Exact Ctrl+N/P remain dropdown navigation commands during composition; other composing keys pass through. Physical key codes preserve those commands on non-Latin layouts.
 - Dates use local ISO dates, and a date picker that becomes disabled closes its calendar so an answer from another device cannot change a frozen field. Mobile sheet search stays above the list and avoids autofocus so the keyboard does not cover the choices.
 - CodeMirror read-only mode disables both direct editing and state-changing commands. Widget containers belong to the editor instance and survive viewport disposal; detached edits map the remembered scroll snapshot through document changes.
+- KeepAlive 为每个保留条目在 `document.body` 中分配专属浮层容器（`useOverlayContainer`、`OverlayContainerContext`），随条目同步隐藏并在条目被驱逐或卸载时移除。保留条目内的弹窗和全屏预览通过 `DialogContent` 或 `OverlayPortal` 挂载到该容器，避免直接挂在 `document.body` 导致切走后浮层残留。
 - KeepAlive hides a null key without creating a cache entry. Cache updates stay in component state so an abandoned concurrent render cannot evict committed entries or replace their stored JSX; recency promotion preserves DOM order because moving an iframe can reload it.
 - Code, JSON and file paths stay left-to-right in every locale. JSON chevrons follow the tree's local direction; an HTML-level RTL rotation would point them upward. Palette paths retain direction marks so leading dots and trailing slashes survive start truncation.
 - Context usage after compaction is unknown until a response reports tokens. Displayed percentages remain unrounded to agree with work status, while colour thresholds use the store's rounded value.
@@ -81,6 +82,10 @@ React wheel events from a tab's portalled context menu bubble through the strip 
 `Tooltip` is the base, for anything that is not a plain button, such as a whole row or a label. `ButtonTooltip` (`action-toolbar.tsx`) is one button that sits alone, disabled or not: its span takes the hover a disabled button refuses, and a menu trigger goes inside it. `HoverTooltip` (`row-tooltip.tsx`) is a button repeated in a list that mounts and unmounts rows, such as the transcript: it mounts a root only while hovered, adds no DOM, and needs no provider. `DelegatedTooltip` (`row-tooltip.tsx`) is the buttons of a list that keeps its rows mounted: controls carry `data-row-tooltip`, and one tooltip listens on the list. A `Tooltip` per row in either list would keep thousands of roots for a label that shows at most once.
 
 `HoverTooltip` and `DelegatedTooltip` run their own delay, 300 ms as in the app's `TooltipProvider`, because a tooltip with no trigger of its own never reads the provider.
+
+### 为什么 KeepAlive 条目拥有独立浮层容器而不是在隐藏时关闭弹窗
+
+React 的 `<Activity mode="hidden">` 会隐藏子树自身 DOM 并断开其 effect，但子树通过 portal 挂到 `document.body` 的弹窗和全屏预览仍会留在屏幕上，遮住新切入的会话，且因为隐藏子树不再运行 effect，Esc、点击外部和关闭按钮都会失效。在同一次提交里通过 `hidden` 属性同步隐藏该条目的浮层容器，可以让弹窗与条目保持一致的显隐生命周期：切走时消失，切回时恢复原状，且内部 iframe 不会重载；相比在隐藏时强行关闭弹窗，这种方式还能保留用户打开的预览状态和未提交输入。
 
 ### Why KeepAlive snapshots before hiding
 
