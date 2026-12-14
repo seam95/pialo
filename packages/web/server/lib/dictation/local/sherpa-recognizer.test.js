@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EventEmitter } from 'events';
 
-import { SherpaSegmentTranscriptionSession } from './sherpa-recognizer.js';
+import { SherpaOfflineRecognizerEngine, SherpaSegmentTranscriptionSession } from './sherpa-recognizer.js';
 
 /**
  * Regression guard for the dictation timeout bug:
@@ -90,5 +90,37 @@ describe('SherpaSegmentTranscriptionSession', () => {
     expect(first.pcm16.length).toBe(pcm(2).length);
     expect(second.pcm16.length).toBe(pcm(3).length);
     expect(first.segmentId).not.toBe(second.segmentId);
+  });
+});
+
+describe('SherpaOfflineRecognizerEngine', () => {
+  function decodeNativeResult(json) {
+    const stream = {
+      acceptWaveform() {},
+      setOption() {},
+      free() {},
+    };
+    const engine = Object.assign(Object.create(SherpaOfflineRecognizerEngine.prototype), {
+      type: 'nemo_transducer',
+      language: '',
+      sampleRate: 16000,
+      recognizer: {
+        createStream: () => stream,
+        decode() {},
+        getResult: () => JSON.parse(json),
+      },
+    });
+    return engine.decodePcm16(pcm(1));
+  }
+
+  it.each([
+    ['escaped controls', '{"text":"ok\\u0000\\tword\\r\\nnext\\r!  "}', 'ok word next !'],
+    ['ordinary text', '{"text":"  two  spaces  "}', 'two  spaces'],
+  ])('returns clean transcript text for %s', (_label, json, transcript) => {
+    expect(decodeNativeResult(json)).toBe(transcript);
+  });
+
+  it('still reports invalid JSON with truncated text', () => {
+    expect(() => decodeNativeResult('{"text":"truncated')).toThrow(SyntaxError);
   });
 });

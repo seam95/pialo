@@ -86,26 +86,6 @@ const stageRipgrep = async () => {
   console.log('[electron] staged resources/ripgrep/rg.exe');
 };
 
-const sherpaPackage = `sherpa-onnx-${targetPlatform === 'win32' ? 'win' : targetPlatform}-${targetArch}`;
-let stagedSherpaDir = null;
-
-const stageSherpa = async () => {
-  const destination = path.join(resolvedPackageDir('sherpa-onnx-node'), 'node_modules', sherpaPackage);
-  const unpacked = await unpackLockedPackage(sherpaPackage);
-  if (!fs.existsSync(path.join(unpacked, 'sherpa-onnx.node'))) {
-    fail(`${sherpaPackage} has no sherpa-onnx.node`);
-  }
-  stagedSherpaDir = destination;
-  fs.rmSync(destination, { recursive: true, force: true });
-  fs.cpSync(unpacked, destination, { recursive: true });
-  console.log(`[electron] staged ${path.relative(repoRoot, destination)}`);
-};
-
-const removeStagedSherpa = () => {
-  if (stagedSherpaDir) fs.rmSync(stagedSherpaDir, { recursive: true, force: true });
-  stagedSherpaDir = null;
-};
-
 const nodePtyDir = resolvedPackageDir('node-pty');
 const nodePtyBuildDir = path.join(nodePtyDir, 'build');
 const nodePtyBackupDir = path.join(cacheRoot, 'node-pty-build');
@@ -133,7 +113,6 @@ const restoreNodePty = () => {
 for (const [signal, exitCode] of [['SIGINT', 130], ['SIGTERM', 143]]) {
   process.on(signal, () => {
     restoreNodePtyBuild();
-    removeStagedSherpa();
     process.exit(exitCode);
   });
 }
@@ -157,13 +136,11 @@ const main = async () => {
 
   restoreNodePtyBuild = restoreNodePty;
   try {
-    await stageSherpa();
     stageNodePty();
     run(process.execPath, [path.join(__dirname, 'package.mjs'), '--win', 'nsis', `--${targetArch}`, '--publish=never']);
   } finally {
     restoreNodePty();
     restoreNodePtyBuild = () => {};
-    removeStagedSherpa();
   }
 
   console.log(`[electron] built ${path.join(packageDir, 'dist', `Pialo-${version}-win-${targetArch}.exe`)}`);

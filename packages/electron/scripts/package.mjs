@@ -58,6 +58,9 @@ if (offline) {
     mac: macConfig,
     dmg: { ...base.dmg, sign: false },
   };
+  if (base.beforePack) {
+    effectiveConfig.beforePack = path.resolve(packageDir, base.beforePack);
+  }
   const modeLabel = macIdentity === '-'
     ? 'ad-hoc macOS signature'
     : `local macOS signature (${macIdentity})`;

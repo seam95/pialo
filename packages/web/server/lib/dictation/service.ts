@@ -19,12 +19,18 @@ import {
   LOCAL_TTS_MODEL_CATALOG,
   LOCAL_TTS_MODEL_IDS,
   RETIRED_LOCAL_MODEL_DIRS,
-  getLocalSttModelDir,
+  getLocalSttModelSpec,
   isLocalModelId,
   isLocalSttModelId,
   isLocalTtsModelId,
 } from './local/model-catalog.js';
-import { ensureLocalSttModel, isLocalSttModelInstalled } from './local/model-downloader.js';
+import {
+  ensureLocalSttModel,
+  installedLocalSttModelDir,
+  isLocalSttModelCurrent,
+  isLocalSttModelInstalled,
+  removeReplacedLocalSttModelDirs,
+} from './local/model-downloader.js';
 import type { LocalModelCatalog } from './local/model-catalog.js';
 import type { DictationSessionResult, DictationStartOptions } from './stream-manager.js';
 
@@ -60,6 +66,9 @@ function hasMessage(value: unknown): value is { message?: unknown } {
 export function createDictationService({ modelsDir }: { modelsDir: string }) {
   for (const dir of RETIRED_LOCAL_MODEL_DIRS) {
     void rm(path.join(modelsDir, dir), { recursive: true, force: true }).catch(() => undefined);
+  }
+  for (const modelId of LOCAL_STT_MODEL_IDS) {
+    void removeReplacedLocalSttModelDirs(modelsDir, modelId);
   }
   const workerClient = new DictationWorkerClient();
   const downloadStates = new Map<string, 'downloading' | 'error'>();
@@ -143,11 +152,12 @@ export function createDictationService({ modelsDir }: { modelsDir: string }) {
 
     const modelId = await resolveLocalModelId(options.localModel);
     if (modelId === REPLACED_DEFAULT_LOCAL_STT_MODEL && !isLocalSttModelId(options.localModel)
+      && Boolean(getLocalSttModelSpec(DEFAULT_LOCAL_STT_MODEL).archiveUrl)
       && downloadStates.get(DEFAULT_LOCAL_STT_MODEL) !== 'error') {
       void startModelDownload(DEFAULT_LOCAL_STT_MODEL);
     }
-    const installed = await isLocalSttModelInstalled(modelsDir, modelId);
-    if (!installed) {
+    const modelDir = await installedLocalSttModelDir(modelsDir, modelId);
+    if (!modelDir) {
       const state = downloadStates.get(modelId);
       if (state === 'error') {
         const message = downloadErrors.get(modelId) || 'Model download failed';
@@ -166,31 +176,38 @@ export function createDictationService({ modelsDir }: { modelsDir: string }) {
       };
     }
 
-    const session = new WorkerBackedTranscriptionSession(workerClient, {
-      modelsDir,
-      modelId,
-      language: options.language,
-    });
-    try {
-      await session.connect();
-    } catch (error) {
-      const message = (hasMessage(error) && error.message) || String(error);
-      if (/Load model|Protobuf parsing failed/i.test(`${message}`)) {
-        await rm(getLocalSttModelDir(modelsDir, modelId), { recursive: true, force: true })
-          .catch(() => undefined);
+    if (Boolean(getLocalSttModelSpec(modelId).archiveUrl)
+      && !(await isLocalSttModelCurrent(modelsDir, modelId))
+      && downloadStates.get(modelId) !== 'error') {
+      void startModelDownload(modelId);
+    }
+
+    const connect = async (dir: string): Promise<DictationSessionResult> => {
+      const session = new WorkerBackedTranscriptionSession(workerClient, { modelDir: dir, modelId, language: options.language });
+      try {
+        await session.connect();
+        return { session };
+      } catch (error) {
+        const message = (hasMessage(error) && error.message) || String(error);
+        if (/Load model|Protobuf parsing failed/i.test(`${message}`)) {
+          await rm(dir, { recursive: true, force: true })
+            .catch(() => undefined);
+          return {
+            error: 'Dictation model files were corrupt and have been removed; retry to re-download',
+            retryable: true,
+            reasonCode: 'model_corrupt',
+          };
+        }
         return {
-          error: 'Dictation model files were corrupt and have been removed; retry to re-download',
+          error: message,
           retryable: true,
-          reasonCode: 'model_corrupt',
+          reasonCode: 'stt_unavailable',
         };
       }
-      return {
-        error: message,
-        retryable: true,
-        reasonCode: 'stt_unavailable',
-      };
-    }
-    return { session };
+    };
+    const result = await connect(modelDir);
+    const currentDir = result.session ? null : await installedLocalSttModelDir(modelsDir, modelId);
+    return currentDir && currentDir !== modelDir ? connect(currentDir) : result;
   };
 
   const getStatus = async (options: DictationStatusOptions = {}) => {
@@ -316,7 +333,10 @@ export function createDictationService({ modelsDir }: { modelsDir: string }) {
     if (downloadStates.get(modelId) === 'downloading') {
       return { ok: false, error: 'Model is downloading' };
     }
-    await rm(getLocalSttModelDir(modelsDir, modelId), { recursive: true, force: true });
+    const spec = getLocalSttModelSpec(modelId);
+    for (const dir of [spec.extractedDir, ...(spec.replacesDirs ?? [])]) {
+      await rm(path.join(modelsDir, dir), { recursive: true, force: true });
+    }
     downloadErrors.delete(modelId);
     return { ok: true };
   };

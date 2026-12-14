@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { readBinaryArchitecture } = require('./binary-architecture.mjs');
+const { SPEECH_NATIVE_PACKAGES, speechPlatformPackage } = require('./speech-native-packages.cjs');
 
 const WEB_PACKAGE = 'node_modules/@pialo/web';
 
@@ -69,9 +70,15 @@ const REQUIRED_ARCHIVE_PACKAGES = [
     pattern: /(?:^|\/)node_modules\/sherpa-onnx-node\/package\.json$/,
     mayBeUnpacked: true,
   },
+  {
+    label: 'piper-phonemize-node package',
+    pattern: /(?:^|\/)node_modules\/piper-phonemize-node\/package\.json$/,
+    mayBeUnpacked: true,
+  },
 ];
 
 const RIPGREP_PLATFORM_PACKAGE = /(?:^|\/)node_modules\/@vscode\/ripgrep-[^/]+\//;
+const SPEECH_PLATFORM_PACKAGE = /(?:^|\/)node_modules\/((?:sherpa-onnx|piper-phonemize)-(?:darwin|linux|win)-[^/]+)\//;
 
 const BUILT_IN_SKILL_FILES = [
   'visualize/SKILL.md',
@@ -131,6 +138,7 @@ const REQUIRED_UNPACKED_FILES = [
   `${WEB_PACKAGE}/build/server/lib/git/credential-helper-runtime.js`,
   `${WEB_PACKAGE}/build/server/lib/git/ssh-wrapper.js`,
   `${WEB_PACKAGE}/build/server/lib/git/ssh-wrapper-runtime.js`,
+  'node_modules/piper-phonemize-node/espeak-ng-data/phontab',
 ];
 
 const platformName = (platform) => (platform === 'win32' ? 'win' : platform);
@@ -163,24 +171,35 @@ const SHERPA_FILES = {
     'sherpa-onnx.node',
     'libonnxruntime.dylib',
     'libsherpa-onnx-c-api.dylib',
-    'libsherpa-onnx-cxx-api.dylib',
   ],
   linux: [
     'sherpa-onnx.node',
     'libonnxruntime.so',
     'libsherpa-onnx-c-api.so',
-    'libsherpa-onnx-cxx-api.so',
   ],
   win32: [
     'sherpa-onnx.node',
     'onnxruntime.dll',
     'sherpa-onnx-c-api.dll',
-    'sherpa-onnx-cxx-api.dll',
+  ],
+};
+
+const PIPER_FILES = {
+  darwin: [
+    'piper-phonemize.node',
+    'libpiper_phonemize_core.dylib',
+  ],
+  linux: [
+    'piper-phonemize.node',
+    'libpiper_phonemize_core.so',
+  ],
+  win32: [
+    'piper-phonemize.node',
+    'piper_phonemize_core.dll',
   ],
 };
 
 const sherpaRequirements = ({ platform, arch }, hasPath) => {
-  if (platform === 'win32' && arch === 'arm64') return [];
   const files = SHERPA_FILES[platform];
   if (!files) return [];
   const packageDir = `sherpa-onnx-${platformName(platform)}-${arch}`;
@@ -195,11 +214,27 @@ const sherpaRequirements = ({ platform, arch }, hasPath) => {
   }));
 };
 
+const piperRequirements = ({ platform, arch }, hasPath) => {
+  const files = PIPER_FILES[platform];
+  if (!files) return [];
+  const packageDir = `piper-phonemize-${platformName(platform)}-${arch}`;
+  const directories = [
+    `node_modules/${packageDir}`,
+    `node_modules/piper-phonemize-node/node_modules/${packageDir}`,
+  ];
+  const selected = directories.find((directory) => hasPath(`${directory}/piper-phonemize.node`)) ?? directories[0];
+  return files.map((file) => ({
+    label: `${packageDir}/${file}`,
+    paths: [`${selected}/${file}`],
+  }));
+};
+
 const nativeRequirements = (target, hasPath = () => false) => {
   const requirements = [
     ...REQUIRED_UNPACKED_FILES.map((file) => ({ label: file, paths: [file] })),
     ...nodePtyRequirements(target, hasPath),
     ...sherpaRequirements(target, hasPath),
+    ...piperRequirements(target, hasPath),
   ];
   if (target.platform === 'win32') {
     requirements.push({
@@ -251,6 +286,13 @@ const findPackagedAppContentProblems = (files, target = { platform: process.plat
   const platformPackageFiles = files.filter((file) => RIPGREP_PLATFORM_PACKAGE.test(file.path)).length;
   if (platformPackageFiles > 0) {
     problems.push(`@vscode/ripgrep platform packages must not be packaged (${platformPackageFiles} files found); the binary ships in Resources/ripgrep`);
+  }
+  const targetSpeechPackages = new Set(SPEECH_NATIVE_PACKAGES.map(({ prefix }) => speechPlatformPackage(prefix, target)));
+  const foreignSpeechPackages = new Set(files
+    .map((file) => SPEECH_PLATFORM_PACKAGE.exec(file.path)?.[1])
+    .filter((name) => name && !targetSpeechPackages.has(name)));
+  for (const name of foreignSpeechPackages) {
+    problems.push(`${name} must not be packaged; the speech worker loads only the target's addons`);
   }
   for (const required of REQUIRED_FILES) {
     if (!byPath.has(required)) problems.push(`${required} is missing`);

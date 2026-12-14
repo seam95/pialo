@@ -11,8 +11,8 @@ live transcript costs O(n^2) work for a result the final decode replaces. The
 composer shows no text while recording and inserts the full transcript on
 stop.
 
-Local TTS (Kokoro and Piper/VITS via sherpa-onnx OfflineTts) runs in the same
-worker process and is exposed as `POST /api/dictation/tts/speak` (JSON
+Local TTS (Kokoro and Piper/VITS via sherpa-onnx OfflineTts, with espeak-ng
+phonemes from `piper-phonemize-node`) runs in the same worker process and is exposed as `POST /api/dictation/tts/speak` (JSON
 `{text, speakerId?, speed?, model?, language?, languageSample?}` → WAV bytes; 503 with
 `reasonCode` while the model is downloading). TTS models live in the same
 catalog/downloader as STT models (`local/model-catalog.js`
@@ -61,8 +61,8 @@ response carries `X-Speech-Model` and `X-Speech-Language`.
     committed segment.
 - `local/` — worker process + client (IPC, idle shutdown TTL), sherpa
   recognizer engine and segment session (one decode per committed segment),
-  model catalog and downloader. The native `sherpa-onnx-node` addon is only
-  ever loaded inside the worker process.
+  model catalog and downloader. The native `sherpa-onnx-node` and
+  `piper-phonemize-node` addons are only ever loaded inside the worker process.
 - `audio.js` — PCM16 helpers: format parsing, peak, per-frame RMS, WAV
   wrapping, streaming linear resampler.
 
@@ -120,7 +120,7 @@ the user is still speaking, so only the tail is left to transcribe on stop.
   registers the source resolver before loading `worker-runtime.js`. Forked
   processes have their own resolver state even when the parent loaded the hook.
 
-- Never load `sherpa-onnx-node` in the main server process.
+- Never load `sherpa-onnx-node` or `piper-phonemize-node` in the main server process.
 - Transcription happens on commit only; sessions never emit non-final
   transcripts. The `partial` messages a client receives are the concatenation
   of already-committed segments, and exist so a dictation that fails partway
@@ -230,10 +230,16 @@ full release, away from it.
 To export another model of the Parakeet v3 architecture, run sherpa-onnx's
 `scripts/nemo/parakeet-tdt-0.6b-v3/export_onnx.py` on its `.nemo` in a Python
 3.11 venv with `nemo_toolkit[asr]`, `numpy<2`, `pyarrow<20`, `onnx==1.17.0`
-and `onnxruntime==1.17.1`. The encoder's `url` metadata must contain `tdt`,
-or sherpa-onnx 1.13 refuses the model. Pack it as a `.tar.bz2`, upload it to
-the `asr-models` pre-release, and point the entry's `archiveUrl` in
-`local/model-catalog.js` at it.
+and `onnxruntime==1.17.1`, then quantize the fp32 `encoder.onnx` with
+`quantize_dynamic(..., nodes_to_exclude=...)` excluding the 29 encoder `Conv`
+nodes (`/depthwise_conv/` and `/pre_encode/`). The encoder's `url` metadata
+must contain `tdt`, or sherpa-onnx refuses the model. Pack it as a `.tar.bz2`
+with a new top-level directory, and update `archiveUrl`, `archiveSha256`,
+`extractedDir` and `replacesDirs` in `local/model-catalog.ts`.
+
+### 为什么新版本模型使用独立目录且保留旧版本继续听写
+
+同 ID 模型重建后保留旧目录于 `replacesDirs`，下载器使用新 `extractedDir` 并校验 `archiveSha256`。用户已安装旧版本时直接继续听写并在后台下载新版本，worker 按服务解析的 `modelDir` 加载引擎；新版本就绪或下次服务启动时再删除旧目录。下载失败或校验不匹配会丢弃压缩包并继续保留旧版本，避免原地覆盖导致模型损坏不可用。
 
 The default applies only while the user has not picked a model (the client
 sends an empty `localModel`). Someone who already has v2 installed keeps v2:
@@ -290,11 +296,9 @@ A model removed from the catalog (`RETIRED_LOCAL_MODEL_DIRS`) no longer shows
 in Settings, so its files could not be deleted from there and would stay on
 disk forever.
 
-### Why `sherpa-onnx-node` stays on 1.x
+### 为什么 TTS 在 sherpa-onnx 外部进行音素化
 
-The sherpa-onnx 2.0 release removed espeak-ng and piper-phonemize (k2-fsa/sherpa-onnx#4055),
-which the Kokoro and Piper voices of local read-aloud use to turn text into
-phonemes (`files.espeakData`). An upgrade has to bring those voices back first.
+sherpa-onnx 2.0 移除了内置的 espeak-ng 与 piper-phonemize，要求调用方传入 `phonemeCodepoints`；但 1.x 的识别结果 JSON 不会转义控制字符，文本出现 NUL 会截断 JSON 并丢失整段听写。升级至 `sherpa-onnx-node` 2.0.3 后，worker 通过同维护方的 `piper-phonemize-node` 读取模型元数据中的 espeak 语音配置进行音素化（`local/espeak-phonemizer.ts`、`local/kokoro-frontend.ts`），使用包自带的 `espeak-ng-data` 而不再读取模型目录内的旧数据目录。
 
 ### Why the platform package is resolved from `sherpa-onnx-node`'s own tree
 

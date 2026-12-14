@@ -25,12 +25,12 @@ interface PendingRequest {
 
 type WorkerInput =
   | { type: 'tts.synthesize'; modelsDir: string; modelId: string; text: string; speakerId?: number | undefined; speed?: number | undefined }
-  | { type: 'session.create'; sessionId: string; modelsDir: string; modelId: string; language?: unknown }
+  | { type: 'session.create'; sessionId: string; modelDir: string; modelId: string; language?: unknown }
   | { type: 'session.append'; sessionId: string; audio: Buffer }
   | { type: 'session.commit' | 'session.clear' | 'session.close'; sessionId: string };
 
 export interface LocalModelConfig {
-  modelsDir: string;
+  modelDir: string;
   modelId: string;
   language?: unknown;
 }
@@ -131,14 +131,14 @@ export class DictationWorkerClient {
     };
   }
 
-  async createSession({ modelsDir, modelId, language }: LocalModelConfig, emitter: EventEmitter) {
+  async createSession({ modelDir, modelId, language }: LocalModelConfig, emitter: EventEmitter) {
     const sessionId = randomUUID();
     this.sessionEmitters.set(sessionId, emitter);
     try {
       const result = await this.sendRequest({
         type: 'session.create',
         sessionId,
-        modelsDir,
+        modelDir,
         modelId,
         language,
       });

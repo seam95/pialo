@@ -16,6 +16,7 @@ const helpers = [
   `${web}/build/server/lib/git/credential-helper-runtime.js`,
   `${web}/build/server/lib/git/ssh-wrapper.js`,
   `${web}/build/server/lib/git/ssh-wrapper-runtime.js`,
+  'node_modules/piper-phonemize-node/espeak-ng-data/phontab',
 ];
 
 const ARCHIVE_PACKAGES = [
@@ -30,6 +31,7 @@ const ARCHIVE_PACKAGES = [
   'node_modules/@pialo/contracts/dist/index.js',
   'node_modules/node-pty/package.json',
   'node_modules/sherpa-onnx-node/package.json',
+  'node_modules/piper-phonemize-node/package.json',
 ];
 
 const target = (platform = process.platform, arch = process.arch) => ({ platform, arch });
@@ -113,7 +115,8 @@ test('Linux and Windows use the target node-pty binaries', () => {
     'node_modules/sherpa-onnx-linux-arm64/sherpa-onnx.node',
     'node_modules/sherpa-onnx-linux-arm64/libonnxruntime.so',
     'node_modules/sherpa-onnx-linux-arm64/libsherpa-onnx-c-api.so',
-    'node_modules/sherpa-onnx-linux-arm64/libsherpa-onnx-cxx-api.so',
+    'node_modules/piper-phonemize-linux-arm64/piper-phonemize.node',
+    'node_modules/piper-phonemize-linux-arm64/libpiper_phonemize_core.so',
   ]);
   const windows = target('win32', 'x64');
   const windowsPaths = nativeRequirements(windows).map((requirement) => requirement.paths[0]);
@@ -122,11 +125,24 @@ test('Linux and Windows use the target node-pty binaries', () => {
   assert.equal(windowsPaths.some((file) => file.endsWith('spawn-helper')), false);
 });
 
-test('Windows ARM64 explicitly exempts the missing sherpa native package', () => {
+test('Windows arm64 packages require the arm64 speech addons and reject foreign ones', () => {
   const architecture = target('win32', 'arm64');
   assert.deepEqual(findPackagedAppContentProblems(completeApp(architecture), architecture), []);
-  const files = completeApp(architecture).filter((file) => !file.path.includes('sherpa-onnx-win-arm64'));
-  assert.deepEqual(findPackagedAppContentProblems(files, architecture), []);
+  const withoutAddons = completeApp(architecture).filter((file) => (
+    !file.path.endsWith('/sherpa-onnx.node') && !file.path.endsWith('/piper-phonemize.node')
+  ));
+  assert.deepEqual(findPackagedAppContentProblems(withoutAddons, architecture), [
+    'sherpa-onnx-win-arm64/sherpa-onnx.node is missing (checked node_modules/sherpa-onnx-win-arm64/sherpa-onnx.node)',
+    'piper-phonemize-win-arm64/piper-phonemize.node is missing (checked node_modules/piper-phonemize-win-arm64/piper-phonemize.node)',
+  ]);
+  const hostAddons = [
+    { path: 'node_modules/sherpa-onnx-win-x64/sherpa-onnx.node', unpacked: true },
+    { path: 'node_modules/piper-phonemize-win-x64/piper-phonemize.node', unpacked: true },
+  ];
+  assert.deepEqual(findPackagedAppContentProblems([...completeApp(architecture), ...hostAddons], architecture), [
+    'sherpa-onnx-win-x64 must not be packaged; the speech worker loads only the target\'s addons',
+    'piper-phonemize-win-x64 must not be packaged; the speech worker loads only the target\'s addons',
+  ]);
 });
 
 test('Windows packages require an unpacked decoder for the target architecture', () => {
@@ -184,6 +200,20 @@ test('packaging keeps only the target Windows decoder and no decoders on macOS o
         }
       }
       assert.equal(filter(path.join(appDir, 'node_modules/7zip-bin/index.js'), { isDirectory: () => false }), true);
+      const expectedSpeechOs = targetOs === 'mac' ? 'darwin' : targetOs;
+      for (const speechOs of ['win', 'darwin', 'linux']) {
+        for (const speechArch of ['ia32', 'x64', 'arm64']) {
+          for (const addon of [`sherpa-onnx-${speechOs}-${speechArch}/sherpa-onnx.node`, `piper-phonemize-${speechOs}-${speechArch}/piper-phonemize.node`]) {
+            assert.equal(
+              filter(path.join(appDir, 'node_modules', addon), { isDirectory: () => false }),
+              speechOs === expectedSpeechOs && speechArch === arch,
+              `${targetOs}/${arch}: ${addon}`,
+            );
+          }
+        }
+      }
+      assert.equal(filter(path.join(appDir, 'node_modules/sherpa-onnx-node/addon.js'), { isDirectory: () => false }), true);
+      assert.equal(filter(path.join(appDir, 'node_modules/piper-phonemize-node/addon.js'), { isDirectory: () => false }), true);
       for (const [file, included] of [
         [`${web}/build/server/index.js`, true],
         [`${web}/build/server/index.js.map`, true],

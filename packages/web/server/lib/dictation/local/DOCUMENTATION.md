@@ -29,7 +29,7 @@ provider selection and readiness.
 
 ### Why native loading does not promise wrapper constructors
 
-`sherpa-onnx-node` 1.13.8 has JavaScript and JSDoc but no declaration entry.
+`sherpa-onnx-node` has JavaScript and JSDoc but no declaration entry.
 The wrapper and raw addon both expose the native version string. The loader
 returns either module as-is and leaves the constructor fields unchecked.
 The raw addon exports `createOfflineRecognizer` and `createOfflineTts`; it
@@ -41,11 +41,10 @@ would for a non-constructor; TTS throws its own message that tells the pinned
 wrapper's class from the raw addon's missing export. The native recognizer,
 its streams and results are declared by the fields the engine reads and stay
 unchecked, as the TTS engine's are. Kokoro requires a speaker bank and can name
-additional catalog file roles for lexicons. VITS, including Piper, accepts an
-optional espeak-ng data directory. The catalog types file roles as a plain
+additional catalog file roles for lexicons. The catalog types file roles as a plain
 dictionary, so the worker builds the TTS configuration through `ttsConfigOf`,
 which refuses a model type other than VITS or Kokoro and a missing model,
-tokens, espeak or voices file by name; the recognizer refuses a missing role
+tokens or voices file by name; the recognizer refuses a missing role
 the same way instead of passing `undefined` to `path.join`.
 
 The recognizer decodes a whole segment at a time and raises the gain of a
@@ -118,3 +117,7 @@ Unknown Whisper language codes terminate the native process. Cantonese is
 enabled only for the large-v3 turbo export; Qwen3-ASR uses language names.
 The multi-language Kokoro model supports English and Chinese, with default
 speakers 0 and 3 respectively.
+
+### 为什么自建 Kokoro 音素前端并解包 espeak-ng-data
+
+sherpa-onnx 2.x 自带词典路径会跳过词典外词汇，因此 `kokoro-frontend.ts` 保留了中英文分片处理（中文按最长 10 字词典匹配、其余片段交由 `piper-phonemize-node` 的 espeak-ng，按 400 音素上限分句并在无有效音素时返回 0.2 秒静音 WAV）。由于 espeak-ng 使用原生文件 API 读取数据且无法穿透 `app.asar`，桌面打包配置将 `piper-phonemize-node/espeak-ng-data` 加入 `asarUnpack`，并在加载时改写至 `app.asar.unpacked`。

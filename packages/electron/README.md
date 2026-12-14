@@ -199,6 +199,13 @@ From the repository root inside that disposable container:
 xvfb-run -a packages/electron/node_modules/.bin/electron --no-sandbox packages/electron/scripts/smoke-context-menu.mjs
 ```
 
+`scripts/smoke-packaged-speech.mjs` 用于验证打包后的本地语音能力：通过打包应用的语音 worker 使用 Kokoro 朗读测试句并用 Whisper tiny 识别回传。运行方式如下（可选的最后一个参数用于校验实际运行架构）：
+
+```bash
+ELECTRON_RUN_AS_NODE=1 /Applications/Pialo.app/Contents/MacOS/Pialo \
+  packages/electron/scripts/smoke-packaged-speech.mjs /Applications/Pialo.app/Contents/Resources "$(mktemp -d)" arm64
+```
+
 The local diagnostics IPC combines the desktop log with the SSH manager's in-memory history. `main.mjs` classifies SSH messages in the native process before returning them; host names, stderr and other raw SSH output never cross to the renderer. Remote SSH files are not read.
 
 A window whose renderer crashes is reloaded (`renderer-recovery.mjs`). A crash

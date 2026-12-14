@@ -77,7 +77,8 @@
       "node_modules/@pialo/web/build/server/lib/git/credential-helper-runtime.js",
       "node_modules/@pialo/web/build/server/lib/git/ssh-wrapper.js",
       "node_modules/@pialo/web/build/server/lib/git/ssh-wrapper-runtime.js",
-      "node_modules/@pialo/web/build/server/lib/pi/session-waits-worker.js"
+      "node_modules/@pialo/web/build/server/lib/pi/session-waits-worker.js",
+      "**/node_modules/piper-phonemize-node/espeak-ng-data/**/*"
     ],
     "files": [
       "dist-bundle/entry.mjs",
@@ -97,6 +98,7 @@
       "!**/node_modules/7zip-bin/!(${os})/**/*",
       "!**/node_modules/7zip-bin/win/!(${arch}){,/**}",
       "!node_modules/node-pty/prebuilds/!(${platform}-${arch}){,/**}",
+      "!**/node_modules/{sherpa-onnx,piper-phonemize}-{darwin,linux,win}-!(${arch}){,/**}",
       "!**/node_modules/@vscode/ripgrep-*{,/**}"
     ],
     "extraResources": [
@@ -125,6 +127,7 @@
         "to": "ripgrep"
       }
     ],
+    "beforePack": "scripts/before-pack.cjs",
     "afterPack": "scripts/after-pack.cjs",
     "directories": {
       "buildResources": "resources/icons",
@@ -133,6 +136,9 @@
     "artifactName": "${productName}-${version}-${arch}.${ext}",
     "npmRebuild": false,
     "mac": {
+      "files": [
+        "!**/node_modules/{sherpa-onnx,piper-phonemize}-{linux,win}-*{,/**}"
+      ],
       "category": "public.app-category.developer-tools",
       "icon": "resources/icons/icon.icns",
       "artifactName": "${productName}-${version}-mac-${arch}.${ext}",
@@ -157,6 +163,9 @@
       ]
     },
     "win": {
+      "files": [
+        "!**/node_modules/{sherpa-onnx,piper-phonemize}-{darwin,linux}-*{,/**}"
+      ],
       "icon": "resources/icons/icon.ico",
       "target": [
         "nsis"
@@ -165,6 +174,9 @@
       "artifactName": "${productName}-${version}-win-${arch}.${ext}"
     },
     "linux": {
+      "files": [
+        "!**/node_modules/{sherpa-onnx,piper-phonemize}-{darwin,win}-*{,/**}"
+      ],
       "maintainer": "Pialo Contributors <86522349+seam95@users.noreply.github.com>",
       "target": [
         "AppImage",
