@@ -89,7 +89,7 @@ export function PromptNavigatorRail({
     const [hoveredIndex, setHoveredIndex] = React.useState<number | null>(null);
     const hoveredIndexRef = React.useRef<number | null>(null);
     hoveredIndexRef.current = hoveredIndex;
-    const [pointerDotPos, setPointerDotPos] = React.useState<number | null>(null);
+    const [pointerDotIndex, setPointerDotIndex] = React.useState<number | null>(null);
     const [highlightedIndex, setHighlightedIndex] = React.useState<number | null>(null);
     const [cardTransition, setCardTransition] = React.useState<{
         dotIndex: number | null;
@@ -144,7 +144,7 @@ export function PromptNavigatorRail({
 
     const close = React.useCallback(() => {
         clearTimers();
-        setPointerDotPos(null);
+        setPointerDotIndex(null);
         setHoveredIndex(null);
         setHighlightedIndex(null);
         if (!pinned) {
@@ -158,11 +158,11 @@ export function PromptNavigatorRail({
         }
     }, [pinned, setPromptNavigatorPanelOpen]);
 
-    const showDot = React.useCallback((index: number, dotPos: number) => {
+    const showDot = React.useCallback((index: number) => {
         if (suppressHoverRef.current) {
             return;
         }
-        setPointerDotPos(dotPos);
+        setPointerDotIndex(index);
         clearTimers();
         if (hoveredIndexRef.current !== null) {
             setHoveredIndex(index);
@@ -186,7 +186,7 @@ export function PromptNavigatorRail({
 
     const handleRailLeave = React.useCallback(() => {
         suppressHoverRef.current = false;
-        setPointerDotPos(null);
+        setPointerDotIndex(null);
         clearTimers();
         if (isKeyboardNavOpen) {
             return;
@@ -205,7 +205,7 @@ export function PromptNavigatorRail({
         onSelectTurn(entry.turnId);
         suppressHoverRef.current = true;
         clearTimers();
-        setPointerDotPos(null);
+        setPointerDotIndex(null);
         setHoveredIndex(null);
         setHighlightedIndex(null);
         if (!pinned) {
@@ -266,12 +266,10 @@ export function PromptNavigatorRail({
     const cardIndex = hoveredIndex ?? (isKeyboardNavOpen ? (highlightedIndex ?? currentIndex) : null);
     const cardEntry = cardIndex !== null ? entries[cardIndex] : undefined;
     const cardDotIndex = cardEntry !== undefined && cardIndex !== null ? nearestPromptDotIndex(dotIndexes, cardIndex) : null;
-    const rawCardDotPos = cardDotIndex !== null ? dotIndexes.indexOf(cardDotIndex) : -1;
-    const cardDotPos = rawCardDotPos >= 0 ? rawCardDotPos : null;
-    const validPointerDotPos =
-        pointerDotPos !== null && pointerDotPos < dotIndexes.length ? pointerDotPos : null;
-    const focusDotPos = validPointerDotPos ?? cardDotPos;
-    const isRailFocused = focusDotPos !== null;
+    const validPointerDotIndex =
+        pointerDotIndex !== null && dotIndexes.includes(pointerDotIndex) ? pointerDotIndex : null;
+    const focusDotIndex = validPointerDotIndex ?? cardDotIndex;
+    const isRailFocused = focusDotIndex !== null;
 
     let isCardEntering = cardTransition.entering;
     if (cardTransition.dotIndex !== cardDotIndex) {
@@ -314,7 +312,7 @@ export function PromptNavigatorRail({
                         )}
                         onMouseEnter={() => {
                             clearShowTimer();
-                            setPointerDotPos(null);
+                            setPointerDotIndex(null);
                         }}
                         onMouseDown={(event) => event.preventDefault()}
                         onClick={() => {
@@ -329,7 +327,7 @@ export function PromptNavigatorRail({
                         />
                     </button>
                 ) : null}
-                {dotIndexes.map((index, dotPos) => {
+                {dotIndexes.map((index) => {
                     const entry = entries[index];
                     if (!entry) {
                         return null;
@@ -337,10 +335,7 @@ export function PromptNavigatorRail({
                     const isActive = index === activeDotIndex;
                     const isCard = index === cardDotIndex && cardEntry !== undefined && cardIndex !== null;
                     const cardTime = isCard ? formatPromptTime(timesByTurnId?.get(cardEntry.turnId)) : null;
-                    const dist = focusDotPos === null ? null : Math.abs(dotPos - focusDotPos);
-                    const isFocusedDot = dist === 0;
-                    const isAdjacentDot = dist === 1;
-                    const showActiveRing = isActive && isRailFocused && !isFocusedDot;
+                    const isFocusedDot = index === focusDotIndex;
                     return (
                         <div key={entry.turnId} className="relative">
                             <button
@@ -348,20 +343,13 @@ export function PromptNavigatorRail({
                                 tabIndex={-1}
                                 aria-label={isActive ? `${currentPromptLabel}: ${entry.title}` : entry.title}
                                 aria-current={isActive ? 'true' : undefined}
-                                data-dist={isFocusedDot ? '0' : isAdjacentDot ? '1' : undefined}
+                                data-hovered={isFocusedDot ? 'true' : undefined}
                                 className="tr-prompt-navigator__dot-btn relative flex h-4 w-3 items-center justify-center"
-                                onMouseEnter={() => showDot(index, dotPos)}
+                                onMouseEnter={() => showDot(index)}
                                 onMouseDown={(event) => event.preventDefault()}
                                 onClick={() => handleSelect(index)}
                             >
                                 <span aria-hidden="true" className="tr-prompt-navigator__halo" />
-                                {isActive ? (
-                                    <span
-                                        aria-hidden="true"
-                                        data-visible={showActiveRing ? 'true' : undefined}
-                                        className="tr-prompt-navigator__active-ring"
-                                    />
-                                ) : null}
                                 <span
                                     aria-hidden="true"
                                     data-active={isActive ? 'true' : undefined}

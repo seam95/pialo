@@ -148,28 +148,9 @@
       transform var(--tr-motion-popup-duration, 251ms) var(--tr-prompt-dot-easing);
   }
 
-  .tr-prompt-navigator__dot-btn[data-dist="0"] .tr-prompt-navigator__halo {
+  .tr-prompt-navigator__dot-btn[data-hovered="true"] .tr-prompt-navigator__halo {
     opacity: 1;
-    transform: scale(1);
-  }
-
-  .tr-prompt-navigator__active-ring {
-    position: absolute;
-    width: 11px;
-    height: 11px;
-    border-radius: 9999px;
-    border: 1px solid color-mix(in srgb, var(--foreground) 34%, transparent);
-    opacity: 0;
-    transform: scale(0.75);
-    pointer-events: none;
-    transition:
-      opacity 160ms ease,
-      transform var(--tr-motion-popup-duration, 251ms) var(--tr-prompt-dot-easing);
-  }
-
-  .tr-prompt-navigator__active-ring[data-visible="true"] {
-    opacity: 1;
-    transform: scale(1);
+    transform: scale(1.05);
   }
 
   .tr-prompt-navigator__dot {
@@ -186,33 +167,20 @@
   }
 
   :where(.tr-prompt-navigator__track[data-rail-active="true"]) .tr-prompt-navigator__dot {
-    opacity: 0.4;
+    opacity: 0.44;
   }
 
   .tr-prompt-navigator__dot[data-active="true"] {
     opacity: 0.96;
   }
 
-  :where(.tr-prompt-navigator__track[data-rail-active="true"]) .tr-prompt-navigator__dot[data-active="true"] {
-    opacity: 0.85;
-  }
-
-  .tr-prompt-navigator__dot-btn[data-dist="1"] .tr-prompt-navigator__dot {
-    transform: scale(1.25);
-    opacity: 0.62;
-  }
-
-  .tr-prompt-navigator__dot-btn[data-dist="1"] .tr-prompt-navigator__dot[data-active="true"] {
-    opacity: 0.92;
-  }
-
-  .tr-prompt-navigator__dot-btn[data-dist="0"] .tr-prompt-navigator__dot {
-    transform: scale(1.55);
+  .tr-prompt-navigator__dot-btn[data-hovered="true"] .tr-prompt-navigator__dot {
+    transform: scale(1.42);
     opacity: 1;
   }
 
   .tr-prompt-navigator__dot-btn:active .tr-prompt-navigator__dot {
-    transform: scale(1.1);
+    transform: scale(1.05);
   }
 
   .tr-prompt-navigator__card[data-entering="true"] {
@@ -227,7 +195,6 @@
 
   @media (prefers-reduced-motion: reduce) {
     .tr-prompt-navigator__halo,
-    .tr-prompt-navigator__active-ring,
     .tr-prompt-navigator__dot {
       transition: opacity 80ms ease;
     }

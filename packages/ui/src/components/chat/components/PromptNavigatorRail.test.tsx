@@ -176,10 +176,9 @@ describe('PromptNavigatorRail', () => {
         expect(dotWrappers[9]?.textContent).toContain('Prompt 13');
         expect(dotWrappers[9]?.textContent).toContain('13 / 15');
         expect(container.querySelector('.tr-prompt-navigator__card')?.getAttribute('data-entering')).toBeNull();
-        expect(dotWrappers[9]?.querySelector('button')?.getAttribute('data-dist')).toBe('0');
-        expect(dotWrappers[8]?.querySelector('button')?.getAttribute('data-dist')).toBe('1');
-        expect(dotWrappers[10]?.querySelector('button')?.getAttribute('data-dist')).toBe('1');
-        expect(dotWrappers[11]?.querySelector('.tr-prompt-navigator__active-ring')?.getAttribute('data-visible')).toBe('true');
+        expect(dotWrappers[9]?.querySelector('button')?.getAttribute('data-hovered')).toBe('true');
+        expect(dotWrappers[8]?.querySelector('button')?.getAttribute('data-hovered')).toBeNull();
+        expect(dotWrappers[10]?.querySelector('button')?.getAttribute('data-hovered')).toBeNull();
 
         await act(async () => {
             nav!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
@@ -212,6 +211,7 @@ describe('PromptNavigatorRail', () => {
         });
 
         const nav = container.querySelector('nav');
+        const track = container.querySelector('.tr-prompt-navigator__track');
         const buttons = [...container.querySelectorAll('button')];
         expect(buttons).toHaveLength(4);
 
@@ -219,16 +219,15 @@ describe('PromptNavigatorRail', () => {
             buttons[0]!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
         });
         expect(container.textContent).not.toContain('Prompt 1');
-        expect(buttons[0]?.getAttribute('data-dist')).toBe('0');
-        expect(buttons[1]?.getAttribute('data-dist')).toBe('1');
-        expect(buttons[2]?.getAttribute('data-dist')).toBeNull();
-        expect(buttons[3]?.querySelector('.tr-prompt-navigator__active-ring')?.getAttribute('data-visible')).toBe('true');
+        expect(track?.getAttribute('data-rail-active')).toBe('true');
+        expect(buttons[0]?.getAttribute('data-hovered')).toBe('true');
+        expect(buttons[1]?.getAttribute('data-hovered')).toBeNull();
 
         await act(async () => {
             nav!.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
         });
-        expect(buttons[0]?.getAttribute('data-dist')).toBeNull();
-        expect(buttons[3]?.querySelector('.tr-prompt-navigator__active-ring')?.getAttribute('data-visible')).toBeNull();
+        expect(track?.getAttribute('data-rail-active')).toBeNull();
+        expect(buttons[0]?.getAttribute('data-hovered')).toBeNull();
 
         await act(async () => {
             buttons[0]!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
@@ -248,9 +247,9 @@ describe('PromptNavigatorRail', () => {
         expect(container.textContent).toContain('Prompt 3');
         expect(container.textContent).toContain('3 / 4');
         expect(container.querySelector('.tr-prompt-navigator__card')?.getAttribute('data-entering')).toBeNull();
-        expect(buttons[2]?.getAttribute('data-dist')).toBe('0');
-        expect(buttons[1]?.getAttribute('data-dist')).toBe('1');
-        expect(buttons[3]?.getAttribute('data-dist')).toBe('1');
+        expect(buttons[2]?.getAttribute('data-hovered')).toBe('true');
+        expect(buttons[1]?.getAttribute('data-hovered')).toBeNull();
+        expect(buttons[3]?.getAttribute('data-hovered')).toBeNull();
 
         await act(async () => {
             useUIStore.setState({ isPromptNavigatorPanelOpen: true });
@@ -263,8 +262,8 @@ describe('PromptNavigatorRail', () => {
 
         expect(selected).toEqual(['turn-3']);
         expect(container.textContent).not.toContain('Prompt 3');
-        expect(buttons[2]?.getAttribute('data-dist')).toBeNull();
-        expect(buttons[3]?.querySelector('.tr-prompt-navigator__active-ring')?.getAttribute('data-visible')).toBeNull();
+        expect(track?.getAttribute('data-rail-active')).toBeNull();
+        expect(buttons[2]?.getAttribute('data-hovered')).toBeNull();
     });
 
     test('cancels pending hover timer on quick click or moving to load-earlier, and clears stale focus when prompts shrink', async () => {
@@ -302,18 +301,18 @@ describe('PromptNavigatorRail', () => {
         await act(async () => {
             dotButtons[0]!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
         });
-        expect(dotButtons[0]?.getAttribute('data-dist')).toBe('0');
+        expect(dotButtons[0]?.getAttribute('data-hovered')).toBe('true');
 
         await act(async () => {
             loadMoreButton.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
         });
-        expect(dotButtons[0]?.getAttribute('data-dist')).toBeNull();
+        expect(dotButtons[0]?.getAttribute('data-hovered')).toBeNull();
 
         await act(async () => {
             flushTimers();
         });
         expect(container.querySelector('.tr-prompt-navigator__card')).toBeNull();
-        expect(dotButtons[0]?.getAttribute('data-dist')).toBeNull();
+        expect(dotButtons[0]?.getAttribute('data-hovered')).toBeNull();
 
         await act(async () => {
             dotButtons[1]!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
@@ -326,7 +325,7 @@ describe('PromptNavigatorRail', () => {
         });
         expect(selected).toEqual(['turn-2']);
         expect(container.querySelector('.tr-prompt-navigator__card')).toBeNull();
-        expect(dotButtons[1]?.getAttribute('data-dist')).toBeNull();
+        expect(dotButtons[1]?.getAttribute('data-hovered')).toBeNull();
 
         await act(async () => {
             nav!.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
@@ -346,6 +345,6 @@ describe('PromptNavigatorRail', () => {
         expect(shorterDots).toHaveLength(2);
         expect(container.querySelector('.tr-prompt-navigator__card')).toBeNull();
         expect(shorterTrack?.getAttribute('data-rail-active')).toBeNull();
-        expect(shorterDots[1]?.getAttribute('data-dist')).toBeNull();
+        expect(shorterDots[1]?.getAttribute('data-hovered')).toBeNull();
     });
 });
