@@ -93,6 +93,28 @@ describe('WebSocket proxy routing', () => {
     expect(createWebSocketProxyAgent('wss://relay.example/ws', { HTTPS_PROXY: 'proxy.local:8443' })).toBeNull();
   });
 
+  it.each([
+    ['wss://[fd00::1]:8443/ws', '[fd00::1]:8443', true],
+    ['wss://[fd00::1]:8443/ws', '[fd00::1]:9443', false],
+    ['wss://[fd00::1]:8443/ws', 'fd00::1:8443', false],
+    ['wss://[fd00::1]:8443/ws', '[FD00:0:0::1]:8443', true],
+    ['wss://[fd00::1]:8443/ws', 'fd00:0000:0000:0000:0000:0000:0000:0001', true],
+    ['wss://[fd00::1]:8443/ws', '[fd00::2]:8443', false],
+    ['wss://[fd00::1]:8443/ws', 'fe80::1%en0,[fd00::1]:8443', true],
+    ['wss://[fd00::1]:8443/ws', '[fe80::1%en0]:8443,fd00::1', true],
+    ['wss://relay.example.com/ws', 'fe80::1%en0', false],
+    ['wss://sub.internal.example:8443/ws', '*.internal.example:8443', true],
+    ['wss://sub.internal.example:9443/ws', '*.internal.example:8443', false],
+    ['wss://10.0.0.5:443/ws', '10.0.0.1-10.0.0.10', true],
+    ['wss://10.0.0.20:443/ws', '10.0.0.1-10.0.0.10', false],
+  ])('matches NO_PROXY host, port, canonical IPv6, and skips scoped IPv6 (%s against %s => %s)', (targetUrl, noProxy, bypassed) => {
+    const result = resolveWebSocketProxy(targetUrl, {
+      HTTPS_PROXY: 'http://proxy.local:8080',
+      NO_PROXY: noProxy,
+    });
+    expect(result === null).toBe(bypassed);
+  });
+
   it('uses https transport and Proxy-Authorization for authenticated HTTPS proxies', async () => {
     const https = await import('node:https');
     const spy = vi.spyOn(https.default, 'request').mockImplementation((options, _cb) => {

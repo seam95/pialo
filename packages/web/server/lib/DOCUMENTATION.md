@@ -31,6 +31,9 @@ belong to `../DOCUMENTATION.md`.
 - Outbound proxy environment resolution accepts uppercase and lowercase names,
   appends loopback bypasses and writes both NO_PROXY spellings. Node's optional
   global proxy API and Bun's environment-based fetch retain their own behavior.
+  WebSocket 代理匹配解析 `NO_PROXY` 时会将主机与端口分开比对：IPv6 地址按规范形式比较，
+  仅方括号形式（如 `[fd00::1]:8443`）携带端口，裸 `fd00::1:8443` 视为 IPv6 地址；
+  无法规范化的带作用域 IPv6（如 `fe80::1%en0`）会被跳过，不影响同一列表中的其他绕过规则。
 - Enterprise policy parses file JSON through its existing schema. Invalid or
   unreadable policy enables protection. Environment values cannot override a
   file that enables enterprise mode. Policy polling rewrites managed config

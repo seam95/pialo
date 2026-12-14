@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, jest, test } from 'bun:test';
 import {
   getRuntimeApiBaseUrl,
   getRuntimeKey,
@@ -8,7 +8,13 @@ import {
   subscribeRuntimeEndpointWillChange,
   switchRuntimeEndpoint,
 } from './runtime-switch';
-import { clearRuntimeUrlAuthToken, setRuntimeExtraHeaders } from './runtime-auth';
+import {
+  clearRuntimeAuthCredentialProvider,
+  clearRuntimeUrlAuthToken,
+  refreshRuntimeUrlAuthToken,
+  setRuntimeExtraHeaders,
+} from './runtime-auth';
+import { getRuntimeUrlResolver } from './runtime-url';
 import {
   activateRelayTunnel,
   deactivateRelayTunnel,
@@ -40,6 +46,7 @@ describe('runtime endpoint switching', () => {
       switchRuntimeEndpoint({ apiBaseUrl: forwarded, runtimeKey: 'host:ssh-1', clientToken: 'new-token' });
       expect(isSshForwardedRuntime()).toBe(true);
     } finally {
+      clearRuntimeAuthCredentialProvider();
       globalThis.fetch = previousFetch;
       if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
       else Reflect.deleteProperty(globalThis, 'window');
@@ -103,6 +110,7 @@ describe('runtime endpoint switching', () => {
       unsubscribeWillChange();
       unsubscribeChanged();
     } finally {
+      clearRuntimeAuthCredentialProvider();
       globalThis.fetch = previousFetch;
       if (previousWindow) {
         Object.defineProperty(globalThis, 'window', previousWindow);
@@ -112,7 +120,7 @@ describe('runtime endpoint switching', () => {
     }
   });
 
-  test('does not throw when Electron preload globals are read-only', () => {
+  test('refreshes path-prefixed remote URL tokens when Electron preload globals are read-only', async () => {
     const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
     const previousFetch = globalThis.fetch;
     const runtimeWindow = {
@@ -120,14 +128,20 @@ describe('runtime endpoint switching', () => {
       removeEventListener: () => undefined,
       dispatchEvent: () => true,
     };
+    const mints: Array<{ url: string; authorization: string | null }> = [];
+    jest.useFakeTimers();
 
     try {
       clearRuntimeUrlAuthToken();
       setRuntimeExtraHeaders(null);
-      globalThis.fetch = (async () => new Response(JSON.stringify({ token: 'url-token', expiresAt: Date.now() + 60_000 }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      })) as typeof fetch;
+      globalThis.fetch = Object.assign(
+        async (input: RequestInfo | URL, init?: RequestInit) => {
+          const headers = new Headers(init?.headers);
+          mints.push({ url: String(input), authorization: headers.get('Authorization') });
+          return Response.json({ token: `remote-${mints.length}`, expiresAt: Date.now() + 60_000 });
+        },
+        { preconnect: async () => {} },
+      );
       Object.defineProperty(runtimeWindow, '__PIALO_API_BASE_URL__', {
         configurable: true,
         value: 'http://127.0.0.1:3000',
@@ -148,19 +162,29 @@ describe('runtime endpoint switching', () => {
         value: runtimeWindow,
       });
 
-      let thrown: unknown = null;
-      try {
-        switchRuntimeEndpoint({
-          apiBaseUrl: 'https://remote.example',
-          clientToken: 'client-token',
-          requestHeaders: null,
-        });
-      } catch (error) {
-        thrown = error;
-      }
-      expect(thrown).toBeNull();
-      expect(getRuntimeApiBaseUrl()).toBe('https://remote.example');
+      const remote = 'https://remote.example/pialo';
+      switchRuntimeEndpoint({
+        apiBaseUrl: remote,
+        clientToken: 'client-token',
+        requestHeaders: null,
+      });
+      expect(getRuntimeApiBaseUrl()).toBe(remote);
+      await refreshRuntimeUrlAuthToken();
+
+      jest.advanceTimersByTime(61_000);
+      await refreshRuntimeUrlAuthToken();
+      const socket = new URL(getRuntimeUrlResolver().websocket('/api/dictation/ws'));
+
+      expect(mints).toEqual([
+        { url: 'https://remote.example/pialo/auth/url-token', authorization: 'Bearer client-token' },
+        { url: 'https://remote.example/pialo/auth/url-token', authorization: 'Bearer client-token' },
+      ]);
+      expect(socket.origin).toBe('wss://remote.example');
+      expect(socket.pathname).toBe('/pialo/api/dictation/ws');
+      expect(socket.searchParams.get('pl_url_token')).toBe('remote-2');
     } finally {
+      clearRuntimeAuthCredentialProvider();
+      jest.useRealTimers();
       globalThis.fetch = previousFetch;
       clearRuntimeUrlAuthToken();
       setRuntimeExtraHeaders(null);
@@ -169,6 +193,67 @@ describe('runtime endpoint switching', () => {
       } else {
         Reflect.deleteProperty(globalThis, 'window');
       }
+    }
+  });
+
+  test('drops a pending mint and does not carry preload credentials to a new host', async () => {
+    const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    const previousFetch = globalThis.fetch;
+    const runtimeWindow = Object.defineProperties(new EventTarget(), {
+      __PIALO_CLIENT_TOKEN__: { value: 'bootstrap-token' },
+      __PIALO_RUNTIME_HEADERS__: { value: { 'x-host-access': 'bootstrap-header' } },
+    });
+    const requests: Array<{ url: string; authorization: string | null; hostAccess: string | null }> = [];
+    try {
+      Object.defineProperty(globalThis, 'window', { configurable: true, value: runtimeWindow });
+      globalThis.fetch = Object.assign(
+        async (input: RequestInfo | URL, init?: RequestInit) => {
+          const headers = new Headers(init?.headers);
+          requests.push({ url: String(input), authorization: headers.get('Authorization'), hostAccess: headers.get('x-host-access') });
+          return Response.json({ token: 'url-token', expiresAt: Date.now() + 60_000 });
+        },
+        { preconnect: async () => {} },
+      );
+
+      switchRuntimeEndpoint({ apiBaseUrl: 'https://first.example', clientToken: 'first-token' });
+      switchRuntimeEndpoint({ apiBaseUrl: 'https://second.example' });
+      await refreshRuntimeUrlAuthToken();
+
+      expect(requests).toEqual([
+        { url: 'https://second.example/auth/url-token', authorization: null, hostAccess: null },
+      ]);
+    } finally {
+      clearRuntimeAuthCredentialProvider();
+      globalThis.fetch = previousFetch;
+      clearRuntimeUrlAuthToken();
+      if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+      else Reflect.deleteProperty(globalThis, 'window');
+    }
+  });
+
+  test('reconnecting to a host renews shared URL auth', async () => {
+    const previousFetch = globalThis.fetch;
+    const endpoint = {
+      apiBaseUrl: 'https://remote.example',
+      runtimeKey: 'host:remote',
+    };
+    let sharedMints = 0;
+    try {
+      globalThis.fetch = Object.assign(
+        async () => Response.json({ token: `shared-${++sharedMints}`, expiresAt: Date.now() + 60_000 }),
+        { preconnect: async () => {} },
+      );
+      switchRuntimeEndpoint(endpoint);
+      expect(await refreshRuntimeUrlAuthToken()).toBe('shared-1');
+
+      switchRuntimeEndpoint(endpoint);
+      expect(await refreshRuntimeUrlAuthToken()).toBe('shared-2');
+      switchRuntimeEndpoint({ ...endpoint, apiBaseUrl: 'https://remote-lan.example' });
+      expect(await refreshRuntimeUrlAuthToken()).toBe('shared-3');
+    } finally {
+      clearRuntimeAuthCredentialProvider();
+      globalThis.fetch = previousFetch;
+      clearRuntimeUrlAuthToken();
     }
   });
 });
@@ -207,6 +292,7 @@ describe('desktop renderer diagnostics target reporting', () => {
         'desktop_set_window_runtime_key:host:h1',
       ]);
     } finally {
+      clearRuntimeAuthCredentialProvider();
       globalThis.fetch = previousFetch;
       if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
       else Reflect.deleteProperty(globalThis, 'window');
@@ -228,6 +314,7 @@ describe('desktop renderer diagnostics target reporting', () => {
       Object.defineProperty(globalThis, 'window', { configurable: true, value: runtimeWindow });
       switchRuntimeEndpoint({ apiBaseUrl: 'https://runtime-c.example', runtimeKey: 'runtime-c' });
     } finally {
+      clearRuntimeAuthCredentialProvider();
       globalThis.fetch = previousFetch;
       if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
       else Reflect.deleteProperty(globalThis, 'window');

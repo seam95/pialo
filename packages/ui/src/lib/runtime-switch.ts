@@ -1,4 +1,4 @@
-import { refreshRuntimeUrlAuthToken, setRuntimeBearerToken, setRuntimeExtraHeaders } from '@/lib/runtime-auth';
+import { refreshRuntimeUrlAuthToken, setRuntimeAuthEndpoint } from '@/lib/runtime-auth';
 import { reportDesktopRendererDiagnosticsTarget, revokeDesktopRendererDiagnostics } from '@/lib/desktopDiagnosticsBridge';
 import { configureRuntimeUrlResolver } from '@/lib/runtime-url';
 import {
@@ -182,14 +182,17 @@ export const switchRuntimeEndpoint = (options: { apiBaseUrl: string; clientToken
     setWindowRuntimeValue(runtimeWindow, '__PIALO_RUNTIME_HEADERS__', options.requestHeaders || undefined);
   }
   configureRuntimeUrlResolver({ apiBaseUrl, realtimeBaseUrl: apiBaseUrl });
-  setRuntimeExtraHeaders(options.requestHeaders || null);
-  setRuntimeBearerToken(options.clientToken || null);
+  setRuntimeAuthEndpoint({
+    apiBaseUrl,
+    clientToken: options.clientToken,
+    requestHeaders: options.requestHeaders,
+  });
   if (options.relay) {
     activateRelayTunnel(options.relay);
   } else {
     deactivateRelayTunnel();
   }
-  void refreshRuntimeUrlAuthToken(apiBaseUrl).catch(() => {});
+  void refreshRuntimeUrlAuthToken().catch(() => {});
   reportDesktopRendererDiagnosticsTarget(runtimeKey);
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent<RuntimeEndpointChangedDetail>(RUNTIME_ENDPOINT_CHANGED_EVENT, {

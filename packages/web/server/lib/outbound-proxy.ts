@@ -50,12 +50,48 @@ export const applyOutboundProxyFromEnv = ({ env = process.env, httpModule = http
 
 const stripIpv6Brackets = (value: string) => value.replace(/^\[(.*)\]$/, '$1');
 
-const noProxyMatches = (hostname: string, noProxy: string) => {
-  const host = stripIpv6Brackets(hostname.toLowerCase());
-  return noProxy.split(',').map((entry) => entry.trim().toLowerCase()).filter(Boolean).some((entry) => {
-    if (entry === '*') return true;
-    const candidate = stripIpv6Brackets(entry.startsWith('.') ? entry.slice(1) : entry);
-    return host === candidate || host.endsWith(`.${candidate}`);
+const BRACKETED_HOST = /^\[([^\]]+)\](?::(\d+))?$/;
+
+const ipv4ToInt = (ip: string) => ip.split('.').reduce((total, part) => total * 256 + Number(part), 0);
+
+const canonicalIPv6 = (address: string): string | null => {
+  if (!net.isIPv6(address)) return address;
+  return URL.parse(`http://[${address}]`)?.hostname.slice(1, -1) ?? null;
+};
+
+const parseBypassEntry = (entry: string): { host: string; port: string | null } | null => {
+  const bracketed = BRACKETED_HOST.exec(entry);
+  if (bracketed) {
+    const host = canonicalIPv6(bracketed[1] ?? '');
+    return host === null ? null : { host, port: bracketed[2] ?? null };
+  }
+  if (net.isIPv6(entry)) {
+    const host = canonicalIPv6(entry);
+    return host === null ? null : { host, port: null };
+  }
+  const separator = entry.lastIndexOf(':');
+  if (separator === -1 || !/^\d+$/.test(entry.slice(separator + 1))) return { host: entry, port: null };
+  return { host: entry.slice(0, separator), port: entry.slice(separator + 1) };
+};
+
+const bypassHostMatches = (host: string, pattern: string): boolean => {
+  if (pattern === '*' || pattern === host) return true;
+  if (pattern.startsWith('.') && (host === pattern.slice(1) || host.endsWith(pattern))) return true;
+  if (pattern.startsWith('*.') && host.endsWith(pattern.slice(1))) return true;
+  if (!pattern.includes('-') || !net.isIPv4(host)) return false;
+  const [start = '', end = ''] = pattern.split('-').map((part) => part.trim());
+  return net.isIPv4(start) && net.isIPv4(end) && ipv4ToInt(host) >= ipv4ToInt(start) && ipv4ToInt(host) <= ipv4ToInt(end);
+};
+
+const noProxyMatches = (url: URL, noProxy: string) => {
+  const host = stripIpv6Brackets(url.hostname.toLowerCase());
+  const port = url.port || (url.protocol === 'wss:' || url.protocol === 'https:' ? '443' : '80');
+  return noProxy.split(',').some((raw) => {
+    const entry = raw.trim().toLowerCase();
+    if (!entry) return false;
+    const parsedEntry = parseBypassEntry(entry);
+    if (parsedEntry === null) return false;
+    return (parsedEntry.port === null || parsedEntry.port === port) && bypassHostMatches(host, parsedEntry.host);
   });
 };
 
@@ -69,7 +105,7 @@ export const resolveWebSocketProxy = (url: string, env: NodeJS.ProcessEnv = proc
   const forwarded = resolveOutboundProxyEnv(env);
   if (!forwarded) return null;
   const noProxy = forwarded.NO_PROXY;
-  if (noProxyMatches(parsed.hostname, noProxy)) return null;
+  if (noProxyMatches(parsed, noProxy)) return null;
   const proxyUrl = parsed.protocol === 'wss:'
     ? forwarded.HTTPS_PROXY || forwarded.HTTP_PROXY
     : forwarded.HTTP_PROXY;

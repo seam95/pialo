@@ -88,6 +88,8 @@ export class PiWsClient {
   private status: PiConnectionStatus = "idle"
   private closed = false
   private opening = false
+  private openAttempt = 0
+  private openAbort: AbortController | null = null
   private reconnectHandle: unknown = null
   private pending = new Map<string, PendingRequest>()
   private unsent: PendingRequest[] = []
@@ -124,19 +126,36 @@ export class PiWsClient {
     if (this.closed || this.socket || this.opening) return
     systemPiClock.clearTimeout(this.reconnectHandle)
     this.reconnectHandle = null
+    const attempt = ++this.openAttempt
     this.opening = true
-    void this.open().catch(() => this.disconnect("error")).finally(() => { this.opening = false })
+    void this.open(attempt)
+      .catch(() => {
+        if (this.openAttempt === attempt) this.disconnect("error")
+      })
+      .finally(() => {
+        if (this.openAttempt === attempt) this.opening = false
+      })
   }
 
-  private async open(): Promise<void> {
-    if (this.closed) return
+  private abortOpen(): void {
+    const controller = this.openAbort
+    this.openAbort = null
+    if (controller) controller.abort()
+  }
+
+  private async open(attempt: number): Promise<void> {
+    if (this.closed || this.openAttempt !== attempt) return
     this.setStatus("connecting")
+    const controller = new AbortController()
+    this.openAbort = controller
     try {
-      await refreshRuntimeUrlAuthToken()
+      await refreshRuntimeUrlAuthToken(undefined, { signal: controller.signal })
     } catch {
       void 0
+    } finally {
+      if (this.openAbort === controller) this.openAbort = null
     }
-    if (this.closed) return
+    if (this.closed || controller.signal.aborted || this.openAttempt !== attempt) return
     const url = getRuntimeUrlResolver().websocket(PI_WS_ROUTE, {
       client: this.clientKey,
       protocol: String(PROTOCOL_VERSION),
@@ -416,6 +435,9 @@ export class PiWsClient {
   }
 
   reconnect(): void {
+    this.abortOpen()
+    this.openAttempt += 1
+    this.opening = false
     this.closeSocket()
     this.setStatus("connecting")
     this.connect()
@@ -423,6 +445,9 @@ export class PiWsClient {
 
   close(): void {
     this.closed = true
+    this.abortOpen()
+    this.openAttempt += 1
+    this.opening = false
     if (this.reconnectHandle !== null) {
       systemPiClock.clearTimeout(this.reconnectHandle)
       this.reconnectHandle = null

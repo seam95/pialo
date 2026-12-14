@@ -67,6 +67,10 @@ Auth failures, a duplicate-client eviction, and the limit refusal also occur tra
 
 While the page is offline or hidden, recovery arrives through the `online` and `visibilitychange` events, so probing a dead network on the normal schedule only burns attempts. The longer cap holds the timed retry until that wake.
 
+### 为什么应用回到前台会重置重连退避
+
+后台期间的断线失败往往由系统限制网络引起，不能代表用户回到前台后的网络状态。如果只在通道建连后清零退避计数，回到前台后的首次失败仍会等待最长 30 秒。因此唤醒监听会一直保持到通道真正建立完成，页面变为 `visible` 时无论当前是否正在尝试建连都会重置连续失败计数；`online` 事件则保留计数以避免网络抖动时高频重试。同时，握手异步完成后若通道已关闭或已被新一轮建连取代，旧握手结果会被丢弃，不会把已失效的尝试误标为已连接。
+
 ### Why the pong deadline is a separate one-shot timer
 
 A pong wait that shares the ping interval is only noticed on the next cycle. A dedicated deadline catches a dead socket roughly `pingTimeoutMs` after an unanswered ping, and any received frame clears it.

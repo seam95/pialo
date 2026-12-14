@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { directoryReachability } from '../directory-reachability/index.js';
 import { createScheduledTasksRuntime } from './runtime.js';
 
 const tempDirs = [];
@@ -140,5 +141,82 @@ Run it.
       { sessionId: 'ses_drop', directory: '/other' },
       { sessionId: '', directory: projectPath },
     ])).resolves.toEqual([{ sessionId: 'ses_keep', directory: projectPath }]);
+  });
+
+  it('runs a scheduled task on time after the wall clock jumps forward from sleep', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+    const reachabilitySpy = vi.spyOn(directoryReachability, 'check').mockResolvedValue({ state: 'reachable' });
+    try {
+      vi.setSystemTime(Date.UTC(2026, 0, 1, 18, 45, 0));
+      const projectPath = makeProject();
+      const scheduledFor = Date.UTC(2026, 0, 2, 10, 0, 0);
+      let stored = task({
+        schedule: { kind: 'once', date: '2026-01-02', time: '10:00', timezone: 'UTC' },
+        state: { createdAt: 0, updatedAt: 0, lastStatus: 'idle', nextRunAt: scheduledFor },
+      });
+      const promptTimes = [];
+      const host = {
+        stateStore: {
+          get: () => ({ state: { execution: 'idle' } }),
+        },
+        sessionManager: {
+          create: vi.fn(async () => ({ sessionId: 'ses_wake_1' })),
+          rename: vi.fn(async ({ title }) => ({ title })),
+          startScheduledPrompt: vi.fn(async () => {
+            promptTimes.push(Date.now());
+            return {
+              completion: Promise.resolve({ outcome: 'succeeded' }),
+              cancelIfOwned: async () => false,
+            };
+          }),
+          setModel: vi.fn(async () => {}),
+          setThinkingLevel: vi.fn(async () => {}),
+          ensureAttached: vi.fn(async () => {}),
+          stateList: vi.fn(() => []),
+          disposeDirectoryTree: vi.fn(async () => ({ disposed: 0 })),
+        },
+      };
+      const { runtime } = createRuntime({
+        projectPath,
+        projectConfigRuntime: {
+          listScheduledTasks: vi.fn(async () => [stored]),
+          reconcileLoopTasks: vi.fn(async () => [stored]),
+          updateScheduledTaskStateIf: vi.fn(async (_projectID, _taskID, predicate, patch) => {
+            if (!await predicate(stored, {}, [stored])) return { task: stored, tasks: [stored], updated: false };
+            const resolvedPatch = typeof patch === 'function' ? patch(stored) : patch;
+            stored = { ...stored, state: { ...stored.state, ...resolvedPatch } };
+            return { task: stored, tasks: [stored], updated: true };
+          }),
+          listScheduledWorktreeCleanups: vi.fn(async () => []),
+          saveScheduledWorktreeCleanup: vi.fn(async () => {}),
+          finishScheduledWorktreeCleanup: vi.fn(async () => {}),
+        },
+        executorOptions: {
+          getPiHost: () => ({ generationId: 1, host }),
+          resolveSessionDefaults: async () => ({ providerID: 'openai', modelID: 'gpt-5', variant: null }),
+          worktreeBridge: {
+            create: vi.fn(),
+            remove: vi.fn(),
+            isGitRepository: vi.fn(async () => false),
+          },
+          publishScheduledTaskRan: vi.fn(),
+        },
+      });
+
+      await runtime.start();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(promptTimes).toEqual([]);
+
+      vi.setSystemTime(Date.UTC(2026, 0, 2, 9, 42, 0));
+      await vi.advanceTimersByTimeAsync(18 * 60_000);
+      await vi.waitFor(() => expect(promptTimes).toHaveLength(1));
+
+      expect(promptTimes[0]).toBeGreaterThanOrEqual(scheduledFor);
+      expect(promptTimes[0]).toBeLessThanOrEqual(scheduledFor + 3_000);
+      runtime.stop();
+    } finally {
+      reachabilitySpy.mockRestore();
+      vi.useRealTimers();
+    }
   });
 });

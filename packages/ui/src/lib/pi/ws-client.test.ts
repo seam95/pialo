@@ -3,9 +3,16 @@ import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test"
 import { PROTOCOL_VERSION, WS_METHODS, WS_MAX_FRAME_BYTES } from "@pialo/contracts"
 import type { RelayTunnelWebSocket } from "@/lib/relay/tunnel-client"
 import { switchRuntimeEndpoint } from "@/lib/runtime-switch"
+let refreshAuthTokenImpl: (
+  apiBaseUrl?: string | null,
+  options?: { signal?: AbortSignal },
+) => Promise<string | undefined> = async () => undefined
+
 mock.module("@/lib/runtime-auth", () => ({
-  refreshRuntimeUrlAuthToken: async () => undefined,
+  refreshRuntimeUrlAuthToken: (apiBaseUrl?: string | null, options?: { signal?: AbortSignal }) =>
+    refreshAuthTokenImpl(apiBaseUrl, options),
   refreshLocalRuntimeUrlAuthToken: async () => undefined,
+  setRuntimeAuthEndpoint: () => undefined,
   getRuntimeBearerTokenSync: () => "",
   getRuntimeExtraHeadersSync: () => ({}),
 }))
@@ -60,6 +67,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  refreshAuthTokenImpl = async () => undefined
   switchRuntimeEndpoint({ apiBaseUrl: "https://runtime.test", runtimeKey: "ws-test" })
 })
 
@@ -318,6 +326,69 @@ describe("Pi WebSocket client", () => {
         "session.resourcesChanged",
         "catalog.changed",
       ])
+    } finally {
+      client.close()
+    }
+  })
+
+  test("aborts a stalled URL auth mint on reconnect and close without opening the stale socket", async () => {
+    let calls = 0
+    let firstAborted = false
+    let thirdAborted = false
+    let markFirstStarted!: () => void
+    const firstStarted = new Promise<void>((resolve) => { markFirstStarted = resolve })
+    let markThirdStarted!: () => void
+    const thirdStarted = new Promise<void>((resolve) => { markThirdStarted = resolve })
+    const sockets: Array<ReturnType<typeof createSocket>> = []
+
+    refreshAuthTokenImpl = (_base, options) => {
+      calls += 1
+      if (calls === 1) {
+        markFirstStarted()
+        return new Promise<string | undefined>((_resolve, reject) => {
+          options?.signal?.addEventListener("abort", () => {
+            firstAborted = true
+            reject(new DOMException("Aborted", "AbortError"))
+          }, { once: true })
+        })
+      }
+      if (calls === 2) {
+        return Promise.resolve("fresh-token")
+      }
+      markThirdStarted()
+      return new Promise<string | undefined>((_resolve, reject) => {
+        options?.signal?.addEventListener("abort", () => {
+          thirdAborted = true
+          reject(new DOMException("Aborted", "AbortError"))
+        }, { once: true })
+      })
+    }
+
+    const client = new PiWsClient({
+      clientKey: "test-client",
+      webSocket: () => {
+        const next = createSocket()
+        sockets.push(next)
+        return asRelaySocket(next)
+      },
+    })
+    try {
+      client.connect()
+      await firstStarted
+      expect(sockets).toHaveLength(0)
+
+      client.reconnect()
+      for (let attempt = 0; attempt < 50 && sockets.length === 0; attempt += 1) await settle()
+      expect(firstAborted).toBe(true)
+      expect(calls).toBe(2)
+      expect(sockets).toHaveLength(1)
+
+      client.reconnect()
+      await thirdStarted
+      expect(calls).toBe(3)
+      client.close()
+      expect(thirdAborted).toBe(true)
+      expect(sockets).toHaveLength(1)
     } finally {
       client.close()
     }
