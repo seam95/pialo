@@ -216,11 +216,17 @@ The collapsed pill has no editor node, so preset and dictation submissions carry
 explicit text and read pending draft state. The kept CodeMirror view avoids
 rebuilding an editor inside the expansion tap before the browser can paint.
 
-### Why queued sends return to the live edge and not a user-row anchor
+### 为什么入队保持当前阅读位置而不跳回底部
 
-Queue acceptance creates no user row for an anchor to claim. Direct sends arm
-their anchor before the optimistic row can commit, while queued sends explicitly
-return the viewport to the live edge.
+入队消息直接展示在浮动输入框上方的队列条中，不会向聊天记录插入新行。直接发送仍保留 `scrollToBottom` 让新发出的消息进入视口，而入队操作保持用户当前的滚动位置，避免打断正在翻阅历史或阅读长回复开头的读者。
+
+### 为什么补全选中时先聚焦再在单次编辑器事务内替换
+
+会话引用、表情与文件补全在点击列表行时可能已让编辑器失焦，若先改草稿再等下一帧设光标，期间键入的字符会失去触发词或跳回文首。选中项统一先聚焦编辑器，再在同一次 `replaceRange` 事务中替换输入词并落定光标。
+
+### 为什么等待后恢复的发送或入队必须校验起始草稿
+
+当发送或入队因等待附件读取、输入读取或表单关闭而异步挂起后，通过 handler ref 恢复时屏幕上可能已切到另一个会话。恢复调用携带起始草稿键 `startedInDraft`，若当前草稿已变更则直接丢弃本次恢复，避免误把另一个会话未写完的草稿发出去；同时发送清空草稿前通过 `clearDraft` 校验文本未被新输入覆盖，发送失败或编辑队列消息时按所属草稿与运行时完整恢复文本、附件、评论与隐藏上下文（`useHeldQueuedSendStore` / `useHeldQueuedSendRestore`），并保留当前输入框里已写好的草稿内容。
 
 ### Why stable callbacks are event-only and not render helpers
 

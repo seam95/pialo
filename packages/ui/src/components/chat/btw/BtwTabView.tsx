@@ -102,7 +102,7 @@ export const BtwTabView: React.FC<{
           <BtwComposerOwnerContext.Provider value={{ owner: 'side', parentSessionId }}>
             <ChatColumnSessionContext.Provider value={{ sessionId: parentSessionId, directory }}>
               <ChatColumnActionsContext.Provider value={actions}>
-                <ChatInput active scrollToBottom={NOOP} scrollToLatest={NOOP} />
+                <ChatInput active scrollToBottom={NOOP} />
               </ChatColumnActionsContext.Provider>
             </ChatColumnSessionContext.Provider>
           </BtwComposerOwnerContext.Provider>

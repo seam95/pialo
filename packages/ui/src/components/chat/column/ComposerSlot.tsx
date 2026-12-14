@@ -117,7 +117,6 @@ export const ComposerSlot: React.FC<{
     sessionStatusType: string;
     active: boolean;
     scrollToBottomOnSend: () => void;
-    resumeToLatestInstant: () => void;
 }> = ({
     attachComposerSlot,
     floatingComposer,
@@ -140,7 +139,6 @@ export const ComposerSlot: React.FC<{
     sessionStatusType,
     active,
     scrollToBottomOnSend,
-    resumeToLatestInstant,
 }) => {
     const edit = React.useContext(MessageEditContext);
     const editDraft = !promptReadOnly && directory && edit.draft?.target.sessionId === currentSessionId ? edit.draft : null;
@@ -197,7 +195,6 @@ export const ComposerSlot: React.FC<{
             <ChatInput
                 active={active && !editDraft && !composerHidden}
                 scrollToBottom={scrollToBottomOnSend}
-                scrollToLatest={resumeToLatestInstant}
                 draftPresentationExiting={draftPresentationExiting}
             />
         </div>

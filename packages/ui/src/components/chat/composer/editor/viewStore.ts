@@ -5,6 +5,7 @@ import type { ComposerEditorProps } from './ComposerEditor';
 export interface ComposerEditorViewStore {
     view: EditorView | null;
     handlers: { current: ComposerEditorProps } | null;
+    historyResetKey?: { current: string | undefined };
 }
 
 export function createComposerEditorViewStore(): ComposerEditorViewStore {

@@ -1,8 +1,7 @@
 
 import React from 'react';
-import { useComposerHistoryReset } from '@/hooks/useComposerHistoryReset';
 import { history, historyKeymap, insertNewline, standardKeymap } from '@codemirror/commands';
-import { Annotation, Compartment, EditorState, Prec, Transaction, type ChangeDesc, type Extension } from '@codemirror/state';
+import { Annotation, Compartment, EditorState, Prec, StateEffect, StateField, Transaction, type ChangeDesc, type ChangeSet, type Extension } from '@codemirror/state';
 import {
     EditorView,
     drawSelection,
@@ -27,14 +26,18 @@ import { imeNewlineCleanup } from './imeNewline';
 import { composerWordBoundaries } from './wordBoundaries';
 import { restoreDeferredEnterModifiers } from '../keyboardPolicy';
 import { timerCaretBlink } from '@/lib/codemirror/caretBlink';
+import { scheduleNextFrame } from '@/lib/timing/nextFrame';
 
 export interface ComposerSelection {
     start: number;
     end: number;
 }
 
+export type PendingInput = 'none' | 'read' | 'gone';
+
 export interface ComposerChange {
     value: string;
+    settledValue: string;
     selection: ComposerSelection;
     changes: ChangeDesc;
     fromPaste: boolean;
@@ -47,6 +50,8 @@ export interface ComposerEditorHandle {
     blur(): void;
     isFocused(): boolean;
     getValue(): string;
+    getSettledValue(): string;
+    waitForPendingInput(): Promise<PendingInput>;
     getSelection(): ComposerSelection;
     setSelection(start: number, end?: number): void;
     selectAll(): void;
@@ -127,11 +132,110 @@ function placeholderContentAttributes(text: string) {
 
 const valuePropWrite = Annotation.define<true>();
 
+const emptyUndoHistory = (view: EditorView) => {
+    view.dispatch({ effects: historyCompartment.reconfigure([]) });
+    view.dispatch({ effects: historyCompartment.reconfigure(history()) });
+};
+
+type HeldValueWrite = { merge: ChangeSet } | { draft: string };
+const holdValueWrite = StateEffect.define<HeldValueWrite>();
+const heldValueWrite = StateField.define<HeldValueWrite | null>({
+    create: () => null,
+    update: (held, transaction) => {
+        for (const effect of transaction.effects) {
+            if (effect.is(holdValueWrite)) return effect.value;
+        }
+        if (!held || transaction.annotation(valuePropWrite)) return null;
+        return 'merge' in held && transaction.docChanged ? { merge: held.merge.map(transaction.changes) } : held;
+    },
+});
+const settledValueOf = (state: EditorState): string => {
+    const held = state.field(heldValueWrite);
+    if (!held) return state.doc.toString();
+    return 'merge' in held ? held.merge.apply(state.doc).toString() : held.draft;
+};
+const writeHeldValue = (view: EditorView) => {
+    const held = view.state.field(heldValueWrite);
+    if (!held || view.compositionStarted) return;
+    if ('merge' in held) {
+        view.dispatch({ changes: held.merge, annotations: [valuePropWrite.of(true), Transaction.addToHistory.of(false)] });
+        return;
+    }
+    view.dispatch({
+        ...replaceWithCaret(view.state, 0, view.state.doc.length, held.draft),
+        annotations: [valuePropWrite.of(true), Transaction.addToHistory.of(false)],
+    });
+    emptyUndoHistory(view);
+};
+// external: https://code.haverbeke.berlin/codemirror/view/src/tag/6.44.2/src/editorview.ts A transaction that changes the document drops the DOM change a composition left unread; an empty one reads it first.
+const scheduleHeldValueWrite = (view: EditorView) => view.requestMeasure({
+    key: heldValueWrite,
+    read: () => null,
+    write: () => queueMicrotask(() => {
+        if (!view.state.field(heldValueWrite) || view.compositionStarted) return;
+        view.dispatch({});
+        queueMicrotask(() => writeHeldValue(view));
+    }),
+});
+const unreadInput = new WeakSet<EditorView>();
+type InputWait = { resolve: (input: PendingInput) => void; cancel: () => void };
+const inputWaits = new WeakMap<EditorView, Set<InputWait>>();
+// external: https://code.haverbeke.berlin/codemirror/view/src/tag/6.44.2/src/domobserver.ts CodeMirror reads a DOM change it holds back (an Android key, Android Chrome's composition end, WebKit's composition deletion) in a frame callback it adds when the change or its event arrives (Chrome for Android announces Backspace only in beforeinput), so the wait's frame callback goes after the last of them.
+const settleInputWait = (view: EditorView, wait: InputWait) => {
+    wait.cancel = scheduleNextFrame(() => {
+        inputWaits.get(view)?.delete(wait);
+        unreadInput.delete(view);
+        wait.resolve('read');
+    });
+};
+const markUnreadInput = (view: EditorView) => {
+    unreadInput.add(view);
+    queueMicrotask(() => {
+        for (const wait of inputWaits.get(view) ?? []) {
+            wait.cancel();
+            settleInputWait(view, wait);
+        }
+    });
+};
+const releaseInputWaits = (view: EditorView) => {
+    for (const wait of inputWaits.get(view) ?? []) {
+        wait.cancel();
+        wait.resolve('gone');
+    }
+    inputWaits.delete(view);
+};
+const valueWritesAfterComposition: Extension = [
+    heldValueWrite,
+    EditorView.domEventObservers({
+        beforeinput: (_event, view) => markUnreadInput(view),
+        input: (_event, view) => markUnreadInput(view),
+        compositionend: (_event, view) => {
+            markUnreadInput(view);
+            scheduleHeldValueWrite(view);
+        },
+    }),
+    EditorView.updateListener.of((update) => {
+        unreadInput.delete(update.view);
+        if (!update.view.compositionStarted && update.state.field(heldValueWrite)) scheduleHeldValueWrite(update.view);
+    }),
+];
+
+function changesToValue(state: EditorState, value: string): ChangeSet {
+    const current = state.doc.toString();
+    let from = 0;
+    while (from < current.length && from < value.length && current[from] === value[from]) from += 1;
+    let end = 0;
+    while (end < current.length - from && end < value.length - from
+        && current[current.length - 1 - end] === value[value.length - 1 - end]) end += 1;
+    return state.changes({ from, to: current.length - end, insert: value.slice(from, value.length - end) });
+}
+
 export const ComposerEditor = React.memo(React.forwardRef<ComposerEditorHandle, ComposerEditorProps>(
     function ComposerEditor(props, ref) {
         const {
             value,
             valueRevision,
+            historyResetKey,
             languageContext,
             placeholder,
             editable = true,
@@ -150,7 +254,6 @@ export const ComposerEditor = React.memo(React.forwardRef<ComposerEditorHandle, 
         const hostRef = React.useRef<HTMLDivElement | null>(null);
         const viewRef = React.useRef<EditorView | null>(null);
         const [mountedView, setMountedView] = React.useState<EditorView | null>(null);
-        useComposerHistoryReset(mountedView, historyCompartment, props.historyResetKey);
 
         const lastRealEnterModsRef = React.useRef({ shiftKey: false, ctrlKey: false, metaKey: false, altKey: false });
         const deferredEnterModsTimeoutRef = React.useRef<number | null>(null);
@@ -179,6 +282,7 @@ export const ComposerEditor = React.memo(React.forwardRef<ComposerEditorHandle, 
                 viewRef.current = keptView;
                 setMountedView(keptView);
                 return () => {
+                    releaseInputWaits(keptView);
                     keptView.dom.remove();
                     viewRef.current = null;
                     setMountedView(null);
@@ -229,6 +333,7 @@ export const ComposerEditor = React.memo(React.forwardRef<ComposerEditorHandle, 
                             placeholderContentAttributes(handlersRef.current.placeholder ?? ''),
                         ),
                         composerEditorTheme,
+                        valueWritesAfterComposition,
                         EditorView.updateListener.of((update) => {
                             const handlers = handlersRef.current;
                             const selection = readSelection(update.state);
@@ -243,6 +348,7 @@ export const ComposerEditor = React.memo(React.forwardRef<ComposerEditorHandle, 
                                 }
                                 handlers.onChange({
                                     value: update.state.doc.toString(),
+                                    settledValue: settledValueOf(update.state),
                                     selection,
                                     changes: update.changes,
                                     fromPaste,
@@ -296,6 +402,7 @@ export const ComposerEditor = React.memo(React.forwardRef<ComposerEditorHandle, 
 
             return () => {
                 clearDeferredEnterModifiers();
+                releaseInputWaits(view);
                 viewRef.current = null;
                 setMountedView(null);
                 if (store) {
@@ -307,23 +414,40 @@ export const ComposerEditor = React.memo(React.forwardRef<ComposerEditorHandle, 
             // oxlint-disable-next-line react-hooks/exhaustive-deps
         }, []);
 
+        const localHistoryResetKeyRef = React.useRef(historyResetKey);
+        if (store && !store.historyResetKey) store.historyResetKey = { current: historyResetKey };
+        const historyResetKeyRef = store?.historyResetKey ?? localHistoryResetKeyRef;
+        const writtenValueRevision = React.useRef(valueRevision);
         React.useEffect(() => {
             const view = viewRef.current;
             if (!view) return;
+            const setByApp = writtenValueRevision.current !== valueRevision;
+            writtenValueRevision.current = valueRevision;
+            const otherDraft = historyResetKeyRef.current !== historyResetKey;
+            historyResetKeyRef.current = historyResetKey;
+            const held = view.state.field(heldValueWrite);
+            const heldDraft = held !== null && 'draft' in held;
+            if (view.compositionStarted) {
+                if (otherDraft || (setByApp && heldDraft)) view.dispatch({ effects: holdValueWrite.of({ draft: value }) });
+                else if (setByApp) view.dispatch({ effects: holdValueWrite.of({ merge: changesToValue(view.state, value) }) });
+                return;
+            }
+            if (held && !setByApp && !otherDraft) return;
             const current = view.state.doc.toString();
-            if (current === value) return;
-            if (view.compositionStarted) return;
-            view.dispatch({
-                ...replaceWithCaret(view.state, 0, current.length, value),
-                annotations: [valuePropWrite.of(true), Transaction.addToHistory.of(false)],
-            });
-            requestAnimationFrame(() => {
-                requestAnimationFrame(() => {
-                    if (viewRef.current !== view) return;
-                    view.scrollDOM.scrollTop = view.scrollDOM.scrollHeight;
+            if (current !== value) {
+                view.dispatch({
+                    ...replaceWithCaret(view.state, 0, current.length, value),
+                    annotations: [valuePropWrite.of(true), Transaction.addToHistory.of(false)],
                 });
-            });
-        }, [value, valueRevision]);
+                requestAnimationFrame(() => {
+                    requestAnimationFrame(() => {
+                        if (viewRef.current !== view) return;
+                        view.scrollDOM.scrollTop = view.scrollDOM.scrollHeight;
+                    });
+                });
+            }
+            if (otherDraft || heldDraft) emptyUndoHistory(view);
+        }, [value, valueRevision, historyResetKey, historyResetKeyRef]);
 
         React.useEffect(() => {
             viewRef.current?.dispatch({ effects: setLanguageContext.of(languageContext) });
@@ -433,6 +557,19 @@ export const ComposerEditor = React.memo(React.forwardRef<ComposerEditorHandle, 
             },
             getValue() {
                 return viewRef.current?.state.doc.toString() ?? '';
+            },
+            getSettledValue() {
+                return viewRef.current ? settledValueOf(viewRef.current.state) : '';
+            },
+            waitForPendingInput() {
+                const view = viewRef.current;
+                if (!view || !unreadInput.has(view)) return Promise.resolve('none');
+                return new Promise<PendingInput>((resolve) => {
+                    const wait: InputWait = { resolve, cancel: () => {} };
+                    const waits = inputWaits.get(view) ?? new Set<InputWait>();
+                    inputWaits.set(view, waits.add(wait));
+                    settleInputWait(view, wait);
+                });
             },
             getSelection() {
                 const view = viewRef.current;

@@ -119,7 +119,7 @@ export function MessageEditComposer({ draft, directory, cancel }: {
                 if (!payload || payload.kind === 'session' || payload.kind === 'session-message') return [];
                 return [createContextPart(payload, part.text)];
             });
-            const sessionParts = queuedContextToParts(buildComposerContext({ inlineComments: [], syntheticTexts: [], references }, null));
+            const sessionParts = queuedContextToParts(buildComposerContext({ inlineComments: [], synthetic: [], references }, null));
             const outcome = await sendMessageEdit(entryId, draft.position, {
                 readTree: () => piClient.getSessionTree(target.sessionId, directory),
                 navigate: (id, expectedLeafId) => piClient.navigateSessionTree({ sessionId: target.sessionId, targetId: id, expectedLeafId }),

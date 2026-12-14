@@ -125,7 +125,10 @@ export const selectCommandsForComposer = (
   return catalogOf(directory).commands
 }
 
-export const selectCommandsForDirectory = (directory?: string | null): Command[] => catalogOf(directory).commands
+export const selectCommandsForDirectory = (directory?: string | null): Command[] => {
+  const target = directory === undefined ? usePiCatalogStore.getState().currentDirectory : directory
+  return catalogOf(target).commands
+}
 export const isCommandOfferedInComposer = (_command?: Command): boolean => true
 
 export const selectAvailableSkillsForDirectory = (directory?: string | null): SkillCatalogEntry[] => {

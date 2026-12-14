@@ -35,7 +35,7 @@ const input = (overrides: Partial<OutgoingMessageInput> = {}): OutgoingMessageIn
     composerText: null,
     composerAttachments: [],
     inlineComments: [],
-    syntheticTexts: [],
+    synthetic: [],
     references: [],
     ...overrides,
 });
@@ -221,7 +221,7 @@ describe('context drafts', () => {
         const result = buildOutgoingMessage(input({
             composerText: 'body',
             inlineComments: [commentDraft()],
-            syntheticTexts: ['conflict note'],
+            synthetic: [{ text: 'conflict note' }],
         }), deps());
         expect(result.additionalParts.map((p) => p.text.startsWith('The user selected') ? 'comment' : p.text))
             .toEqual(['comment', 'conflict note']);
@@ -237,7 +237,7 @@ describe('synthetic context', () => {
     test('synthetic texts precede the linked references', () => {
         const result = buildOutgoingMessage(input({
             composerText: 'x',
-            syntheticTexts: ['conflict note'],
+            synthetic: [{ text: 'conflict note' }],
             references: [{ kind: 'session', sessionId: 'ses_1', title: 'Investigation', contextText: 'session body' }],
         }), deps());
         expect(result.additionalParts.map((p) => p.text))
@@ -312,7 +312,7 @@ describe('full assembly order', () => {
         const result = buildOutgoingMessage(input({
             queued: [{ text: 'q1' }, { text: 'q2' }],
             composerText: 'typed /deploy',
-            syntheticTexts: ['synthetic'],
+            synthetic: [{ text: 'synthetic' }],
             references: [
                 { kind: 'session', sessionId: 'ses_1', title: 'Investigation', contextText: 'session body' },
                 { kind: 'session-message', sessionId: 'ses_1', messageId: 'msg_1', sessionTitle: 'Investigation', excerpt: 'Finding', contextText: 'message body' },
@@ -332,7 +332,7 @@ describe('full assembly order', () => {
 describe('capturing composer context for the queue', () => {
     const contextInput = (overrides: Partial<ComposerContextInput> = {}): ComposerContextInput => ({
         inlineComments: [],
-        syntheticTexts: [],
+        synthetic: [],
         references: [],
         ...overrides,
     });
@@ -340,7 +340,7 @@ describe('capturing composer context for the queue', () => {
     test('captures everything attached, in send order, with the skill instruction last', () => {
         const context = buildComposerContext(contextInput({
             inlineComments: [commentDraft()],
-            syntheticTexts: ['conflict note'],
+            synthetic: [{ text: 'conflict note' }],
             references: [
                 { kind: 'session', sessionId: 'ses_1', title: 'Investigation', contextText: 'session body' },
                 { kind: 'session-message', sessionId: 'ses_1', messageId: 'msg_1', sessionTitle: 'Investigation', excerpt: 'Finding', contextText: 'message body' },
@@ -375,7 +375,7 @@ describe('capturing composer context for the queue', () => {
     test('delivering captured context reproduces the composer parts exactly', () => {
         const input = contextInput({
             inlineComments: [commentDraft()],
-            syntheticTexts: ['conflict note'],
+            synthetic: [{ text: 'conflict note' }],
             references: [{ kind: 'session', sessionId: 'ses_1', title: 'Investigation', contextText: 'session body' }],
         });
         // The skill instruction is the one intended difference: a direct send

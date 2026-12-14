@@ -130,6 +130,7 @@ export function useComposerDraftHistory({
         handoffDraft,
         restoreDraft,
         migrateDraft,
+        clearDraft,
     } = useComposerDraft({
         text: composerText,
         setMessage,
@@ -172,7 +173,7 @@ export function useComposerDraftHistory({
     });
 
     return {
-        restoreDraft, handoffDraft, persistDraftImmediately, messageHistory, migrateDraft, applyHistoryValue,
+        restoreDraft, handoffDraft, persistDraftImmediately, clearDraft, messageHistory, migrateDraft, applyHistoryValue,
         isPromptHistorySearchOpen, promptHistorySearchIdentity, cancelHistoryFocusFrame,
         promptHistorySearchIdentityRef, scheduleHistoryFocusFrame, historyValues,
     };

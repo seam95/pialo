@@ -406,6 +406,7 @@ never offers.
 | `directory-event-batch.ts` | One batched publication per directory event, including the optimistic user confirmation a delivery triggers |
 | `session-fork.ts` | Fork at a completed reply, at the branch leaf or at HEAD, fork draft restore and inherited fork state |
 | `session-ui-store.ts` | Selection, drafts, abort prompts, worktree metadata and send entrypoints |
+| `slash-invocation.ts` | 首行 `/` 命令与技能的大小写兼容解析：先查精确匹配，再按目录拉取实时命令与技能列表解析唯一不区分大小写变体（冲突时保持原文不误路由，技能拉取失败时仅放行精确命令匹配） |
 | `global-session-status.ts` | Live status index and active session ids |
 | `session-ordering.ts` | Lifecycle rank used by user-visible session lists; it moves when a session starts working, not when a turn ends |
 | `session-activity-timing.ts` | Turn start and elapsed time |

@@ -1,7 +1,6 @@
 export interface ChatInputProps {
     onOpenSettings?: () => void;
     scrollToBottom?: () => void;
-    scrollToLatest?: () => void;
     active?: boolean;
     draftPresentationExiting?: boolean;
 }
@@ -11,4 +10,6 @@ export type SubmitOptions = {
     queuedMessageId?: string;
     delivery?: 'steer';
     presetText?: string;
+    startedInDraft?: string | null;
+    composerTextAtStart?: string;
 };

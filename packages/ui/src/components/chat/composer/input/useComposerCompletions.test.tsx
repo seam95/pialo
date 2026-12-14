@@ -123,4 +123,79 @@ describe('handleCommandSelect', () => {
     expect(calls.messages).toEqual(['']);
     expect(calls.autocompleteUpdates).toEqual([{ value: '', cursor: 0 }]);
   });
+
+  test('file, session, and emoji picks focus the editor before editing in a single synchronous transaction', async () => {
+    const win = new Window({ url: 'http://localhost' });
+    const values = { window: win, document: win.document, navigator: win.navigator, localStorage: win.localStorage, Element: win.Element, IS_REACT_ACT_ENVIRONMENT: true };
+    const previous = new Map(Object.keys(values).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+    for (const [key, value] of Object.entries(values)) Object.defineProperty(globalThis, key, { configurable: true, value });
+
+    const events: string[] = [];
+    const editor = {
+      value: '@src',
+      selection: { start: 4, end: 4 },
+      getValue: () => editor.value,
+      getSelection: () => editor.selection,
+      replaceRange: (from: number, to: number, insert: string, caret?: number) => {
+        events.push(`replace:${insert}`);
+        editor.value = `${editor.value.slice(0, from)}${insert}${editor.value.slice(to)}`;
+        const next = caret ?? from + insert.length;
+        editor.selection = { start: next, end: next };
+      },
+      focus: () => { events.push('focus'); },
+    };
+    const setMessageCalls: string[] = [];
+    const dependencies = asDependencies({
+      editorState: { composerRef: { current: editor } },
+      autocompleteState: {
+        completingMentionRef: { current: false },
+        closeAutocomplete: () => { events.push('close'); },
+        openAutocomplete: () => {},
+        autocompleteQuery: 'smi',
+      },
+      draftText: {
+        confirmedMentionsRef: { current: new Set<string>() },
+        composerText: { get: () => editor.value },
+        setMessage: (value: string) => { setMessageCalls.push(value); },
+        currentChatDraftIdentityRef: { current: null },
+      },
+      i18n: { t: (key: string) => key },
+      mentionPaths: { toMentionPath: () => 'src/app.ts' },
+      language: { rememberSessionMentions: () => {} },
+      editorActions: { updateAutocompleteState: () => {} },
+      sessionScope: { currentSessionId: 'ses_1' },
+      sendHandlers: { handleSubmitRef: { current: async () => {} } },
+    });
+
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    let actions: ReturnType<typeof useComposerCompletions> | undefined;
+    const Host = () => {
+      actions = useComposerCompletions(dependencies);
+      return null;
+    };
+
+    try {
+      await act(async () => root.render(<Host />));
+      actions!.handleFileSelect({ name: 'app.ts', path: '/repo/src/app.ts', relativePath: 'src/app.ts' });
+      expect(events).toEqual(['focus', 'replace:@src/app.ts ', 'close']);
+      expect(editor.value).toBe('@src/app.ts ');
+
+      events.length = 0;
+      editor.value = 'hi :smi';
+      editor.selection = { start: 7, end: 7 };
+      actions!.handleEmojiSelect('😊');
+      expect(events).toEqual(['close', 'focus', 'replace:😊 ']);
+      expect(editor.value).toBe('hi 😊 ');
+      expect(editor.selection).toEqual({ start: 6, end: 6 });
+      expect(setMessageCalls).toEqual([]);
+    } finally {
+      await act(async () => root.unmount());
+      for (const [key, descriptor] of previous) {
+        if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+        else Reflect.deleteProperty(globalThis, key);
+      }
+      await win.happyDOM.close();
+    }
+  });
 });

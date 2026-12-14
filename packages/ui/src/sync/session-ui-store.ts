@@ -18,7 +18,7 @@ import { useGlobalSessionsStore, resolveGlobalSessionDirectory } from "@/stores/
 import { isDirectoryUnknown, useDirectoryStore } from "@/stores/useDirectoryStore"
 import { useSessionFoldersStore } from "@/stores/useSessionFoldersStore"
 import { useSessionTabsStore } from "@/stores/useSessionTabsStore"
-import { selectCommandsForDirectory, selectAvailableSkillsForDirectory } from "@/stores/piCatalog"
+import { parseLeadingSlash, resolveSlashInvocationForDirectory } from "./slash-invocation"
 import { getDeferredSafeStorage } from "@/stores/utils/safeStorage"
 import { markPendingUserSendAnimation } from "@/lib/userSendAnimation"
 import { prepareUserMessageResume } from "./user-message-resume"
@@ -155,20 +155,13 @@ export async function routeMessage(params: {
 
   const sendFiles = await filesForModel(params, [...(params.files ?? []), ...(params.additionalParts ?? []).flatMap((part) => part.files ?? [])], requestDirectory)
 
+  let promptContent = params.content
   let skills = params.skills
-  if (params.content.startsWith("/")) {
-    const [head, ...tail] = params.content.split(" ")
-    const cmdName = head.slice(1)
+  const parsedSlash = parseLeadingSlash(params.content)
+  if (parsedSlash) {
+    const resolved = await resolveSlashInvocationForDirectory(parsedSlash, requestDirectory, params.sessionId)
 
-    let matchedCommand = selectCommandsForDirectory().find((c) => c.name === cmdName)
-    const matchedSkill = selectAvailableSkillsForDirectory().find((s) => s.name === cmdName)
-
-    if (!matchedCommand && !matchedSkill) {
-      const liveCommands = await piClient.listCommands(requestDirectory)
-      matchedCommand = liveCommands.find((c) => c.name === cmdName)
-    }
-
-    if (matchedCommand) {
+    if (resolved.kind === "command") {
       await params.ready
       assertRuntimeCurrent()
       await waitForPendingRevert(params.sessionId, sendDirectory())
@@ -184,8 +177,8 @@ export async function routeMessage(params: {
         runtimeKey: params.runtimeKey,
         id: params.sessionId,
         model: selection.model,
-        command: cmdName,
-        arguments: tail.join(" "),
+        command: resolved.command.name,
+        arguments: parsedSlash.argumentsText,
         files: sendFiles,
         context: commandContext.length > 0 ? commandContext : undefined,
         delivery: params.delivery,
@@ -197,9 +190,10 @@ export async function routeMessage(params: {
       return 'command'
     }
 
-    if (matchedSkill) {
+    if (resolved.kind === "skill") {
+      promptContent = `/${resolved.skill.name}${parsedSlash.rest}`
       skills = {
-        names: [...new Set([matchedSkill.name, ...(params.skills?.names ?? [])])],
+        names: [...new Set([resolved.skill.name, ...(params.skills?.names ?? [])])],
         instructionFor: params.skills?.instructionFor ?? buildSkillMentionInstruction,
       }
     }
@@ -208,7 +202,7 @@ export async function routeMessage(params: {
   await optimisticSend({
     runtimeKey: params.runtimeKey,
     sessionId: params.sessionId,
-    content: params.content,
+    content: promptContent,
     directory: requestDirectory,
     files: sendFiles,
     context: contextItems,
@@ -224,7 +218,7 @@ export async function routeMessage(params: {
         id: params.sessionId,
         providerID: params.providerID,
         model: selection.model,
-        text: params.content,
+        text: promptContent,
         files: sendFiles,
         context: context.length > 0 ? context : undefined,
         metadata: params.metadata,

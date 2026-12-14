@@ -179,7 +179,7 @@ export function useComposerEditorActions({
         }, 700);
     }, [suppressNextFileMentionPasteRef, suppressNextFileMentionPasteTimeoutRef]);
 
-    const handleComposerChange = ({ value, selection, changes, fromPaste, insertedText, fromValueProp }: ComposerChange) => {
+    const handleComposerChange = ({ value, settledValue, selection, changes, fromPaste, insertedText, fromValueProp }: ComposerChange) => {
         const pastedSessionId = pastedSessionIds.applyChange({ value, changes, fromPaste, fromValueProp });
         if (pastedSessionId) void linkPastedSessionId(pastedSessionId);
         if (fromValueProp) {
@@ -202,7 +202,7 @@ export function useComposerEditorActions({
         }
         const inputSource: FileMentionAutocompleteInputSource = isPasteInput ? 'paste' : 'manual';
 
-        composerText.set(value);
+        composerText.set(settledValue);
         if (fromValueProp) {
             closeAutocomplete();
             return;

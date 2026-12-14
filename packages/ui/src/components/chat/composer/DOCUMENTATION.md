@@ -192,6 +192,10 @@ right-to-left text decline as well: a CJK character is left-to-right even inside
 an RTL paragraph, so moving by one does not match the visual direction there,
 and CodeMirror's bidi-aware command stays in charge.
 
+### Why a write during IME composition waits for its end and is not dropped
+
+输入法组字期间直接替换文档会打断输入法并丢失光标位置，但直接丢弃应用回写会导致发送失败恢复的文本在组字中被吞掉。`ComposerEditor` 在组字期间把带新 `valueRevision` 的写回暂存为 `heldValueWrite`（同草稿增量按 `ChangeSet` 映射到后续组字变更上，跨草稿切换按整篇草稿暂存），并在组字结束后通过空事务先刷出浏览器尚未读取的 DOM 变更再落盘，同时清空跨草稿的撤销历史。在落盘前，`settledValue` 与 `getSettledValue()` 反映合并后的文本；发送与入队前通过 `waitForPendingInput()` 等待浏览器与 CodeMirror 完成下一帧的延迟输入读取，确保最后提交的字符与恢复的失败消息一起发出。
+
 ### Why the large-paste choice inserts at the paste point
 
 The paste offer renders two buttons, and pressing one moves focus out of the

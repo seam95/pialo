@@ -5,6 +5,9 @@ import { createRoot } from 'react-dom/client';
 
 import type { MessageQueueTarget, QueuedMessage } from '@/stores/messageQueueStore';
 import type { AttachedFile } from '@/stores/types/sessionTypes';
+import { useHeldQueuedSendStore } from '@/stores/useHeldQueuedSendStore';
+import { useInlineCommentDraftStore } from '@/stores/useInlineCommentDraftStore';
+import { getChatDraftIdentityKey } from '@/lib/chatDraftPersistence';
 import { useInputStore } from '@/sync/input-store';
 
 import { useComposerQueueActions } from './useComposerQueueActions';
@@ -49,8 +52,7 @@ const renderSendQueued = async () => {
       prepareReadOnSendMentions: async () => ({ status: 'ok', prepared: [] }),
       extractInlineFileMentions: (text: string) => ({ sanitizedText: text, attachments: [] }),
     },
-    draftHistory: { restoreDraft: () => {} },
-    props: { scrollToLatest: () => {} },
+    draftHistory: { restoreDraft: () => {}, clearDraft: () => {} },
     preferences: { isMobile: false },
   });
   const container = document.createElement('div');
@@ -82,6 +84,8 @@ const mountQueueActions = async (overrides: {
   language?: Partial<QueueDependencies['language']>;
   mentionAttachments?: Partial<QueueDependencies['mentionAttachments']>;
   draftHistory?: Partial<QueueDependencies['draftHistory']>;
+  attachmentWork?: Partial<QueueDependencies['attachmentWork']>;
+  inlineContext?: Partial<QueueDependencies['inlineContext']>;
 } = {}) => {
   const win = new Window({ url: 'http://localhost' });
   const values = { window: win, document: win.document, navigator: win.navigator, localStorage: win.localStorage, Element: win.Element, Event: win.Event, IS_REACT_ACT_ENVIRONMENT: true };
@@ -110,10 +114,10 @@ const mountQueueActions = async (overrides: {
     extractInlineFileMentions: () => ({ sanitizedText: 'btw follow-up', attachments: [{ filename: 'main-note.txt' }] }),
   };
   const dependencies = asDependencies({
-    inlineContext: { isMobileCommentOpen: () => false, hasDrafts: false, attachmentsToSend: () => [], inlineDraftTarget: null, consumeDrafts: () => [] },
-    attachmentWork: { waitForPendingAttachments: async () => false },
+    inlineContext: { isMobileCommentOpen: () => false, hasDrafts: false, attachmentsToSend: () => [], inlineDraftTarget: null, consumeDrafts: () => [], ...overrides.inlineContext },
+    attachmentWork: { waitForPendingAttachments: async () => false, ...overrides.attachmentWork },
     i18n: { t: (key: string) => key },
-    draftText: { setMessage: () => {}, confirmedMentionsRef: { current: new Set<string>() }, composerText: { get: () => 'btw follow-up' } },
+    draftText: { setMessage: () => {}, composerText: { get: () => 'btw follow-up' } },
     editorState: { composerRef: { current: null } },
     sendHandlers: { handleQueueMessageRef: { current: async () => {} }, handleSubmitRef: { current: async () => {} } },
     sendAvailability: { getCurrentInputSnapshot: () => ({ message: 'btw follow-up', hasContent: true }) },
@@ -122,8 +126,7 @@ const mountQueueActions = async (overrides: {
     language: { ...forkLanguage, ...overrides.language },
     selection: { ...forkSelection, ...overrides.selection },
     mentionAttachments: { ...forkMentionAttachments, ...overrides.mentionAttachments },
-    draftHistory: { restoreDraft: () => {}, ...overrides.draftHistory },
-    props: { scrollToLatest: () => {} },
+    draftHistory: { restoreDraft: () => {}, clearDraft: () => {}, ...overrides.draftHistory },
     preferences: { isMobile: true },
   });
   const container = document.createElement('div');
@@ -201,5 +204,50 @@ describe('queued message send', () => {
     expect(submitCalls).toEqual([
       { queuedOnly: true, queuedMessageId: 'queued-1', delivery: 'steer' },
     ]);
+  });
+
+  test('drops a resumed queue call when another draft is open', async () => {
+    const draftA = { runtimeKey: 'local', directory: '/repo', sessionId: 'ses_a' } as const;
+    const draftB = { runtimeKey: 'local', directory: '/repo', sessionId: 'ses_b' } as const;
+    const { actions, queued, dispose } = await mountQueueActions({
+      sessionScope: { chatDraftIdentity: draftB, isBtwActive: false },
+    });
+
+    await act(async () => actions.handleQueueMessage(getChatDraftIdentityKey(draftA)));
+    expect(queued).toEqual([]);
+    await dispose();
+  });
+
+  test('restoreQueuedToDraft restores text, attachments, comments under owner runtime, and holds synthetic context per draft', async () => {
+    const draftOwner = { runtimeKey: 'runtime-old', directory: '/repo', sessionId: 'ses_fail' } as const;
+    const draftKey = getChatDraftIdentityKey(draftOwner);
+    const restored: Array<{ owner: unknown; text: string }> = [];
+    const { actions, dispose } = await mountQueueActions({
+      sessionScope: { chatDraftIdentity: draftOwner, isBtwActive: false },
+      inlineContext: { inlineDraftTarget: { directory: '/repo', sessionKey: 'ses_fail' } },
+      draftHistory: { restoreDraft: (owner: unknown, text: string) => { restored.push({ owner, text }); } },
+    });
+
+    actions.restoreQueuedToDraft([
+      {
+        id: 'queued-fail',
+        content: 'retry me',
+        text: 'retry me',
+        createdAt: 1,
+        context: [
+          { kind: 'synthetic', id: 'msg_ctx_1', text: 'hidden conflict context' },
+          { kind: 'synthetic', text: 'queued action note without id' },
+        ],
+      },
+    ], 'runtime-old');
+
+    expect(restored).toEqual([{ owner: draftOwner, text: 'retry me' }]);
+    const held = useHeldQueuedSendStore.getState().take(draftKey);
+    expect(held?.synthetic).toHaveLength(2);
+    expect(held?.synthetic[0]).toEqual({ id: 'msg_ctx_1', text: 'hidden conflict context', synthetic: true });
+    expect(held?.synthetic[1]).toMatchObject({ text: 'queued action note without id', synthetic: true });
+    expect(typeof held?.synthetic[1]?.id).toBe('string');
+    useInlineCommentDraftStore.getState().clearSessionDrafts('runtime-old', '/repo', 'ses_fail');
+    await dispose();
   });
 });

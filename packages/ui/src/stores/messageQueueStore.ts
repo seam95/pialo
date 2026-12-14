@@ -54,10 +54,7 @@ export type QueuedContextPart =
         kind: 'instruction';
         text: string;
     }
-    | {
-        kind: 'synthetic';
-        text: string;
-    };
+    | { kind: 'synthetic'; text: string; id?: string };
 
 export interface QueuedMessage {
     id: string;

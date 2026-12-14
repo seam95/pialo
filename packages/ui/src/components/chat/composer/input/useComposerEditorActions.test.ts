@@ -112,6 +112,7 @@ describe('composer editor actions shell trigger', () => {
         const actions = mountActions(deps);
         actions.handleComposerChange({
             value: '!ls',
+            settledValue: '!ls',
             selection: { start: 3, end: 3 },
             changes: ChangeSet.empty(3),
             fromPaste: false,
@@ -129,6 +130,7 @@ describe('composer editor actions shell trigger', () => {
         const actions = mountActions(deps);
         actions.handleComposerChange({
             value: 'hello',
+            settledValue: 'hello',
             selection: { start: 5, end: 5 },
             changes: ChangeSet.empty(5),
             fromPaste: false,

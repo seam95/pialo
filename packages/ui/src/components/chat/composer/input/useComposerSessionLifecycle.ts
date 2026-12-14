@@ -10,7 +10,8 @@ import React from 'react';
 import { useSelectionStore } from '@/sync/selection-store';
 import { useInputStore } from '@/sync/input-store';
 import { useInlineCommentDraftStore } from '@/stores/useInlineCommentDraftStore';
-import { createChatDraftIdentity, clearChatDraft } from '@/lib/chatDraftPersistence';
+import { createChatDraftIdentity, clearChatDraft, getChatDraftIdentityKey } from '@/lib/chatDraftPersistence';
+import { useHeldQueuedSendRestore } from '@/hooks/useHeldQueuedSendRestore';
 import { useBtwStore } from '@/stores/useBtwStore';
 import { btwPendingComposerKey } from '@/lib/btw';
 import { openBtwTab } from '../../btw/openBtwTab';
@@ -113,6 +114,9 @@ export function useComposerSessionLifecycle({
         }
         queueMicrotask(() => focusColumnInput());
     }, [btwPanelSessionId, btwSessionId, btwTakesComposer, chatDraftIdentity, consumePendingBtwComposerRequest, currentDirectory, currentSessionDirectoryForSync, focusColumnInput, handoffDraft, immediateBtwSubmitRef, isBtwActive, pendingBtwComposerRequest, restoreDraft]);
+
+    const draftKey = chatDraftIdentity ? getChatDraftIdentityKey(chatDraftIdentity) : null;
+    useHeldQueuedSendRestore(draftKey, mailboxTarget);
 
     const prevNewSessionDraftOpenRef = React.useRef(newSessionDraftOpen);
 
