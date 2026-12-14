@@ -305,7 +305,7 @@ export const resolveSplashBackgroundColor = (themeSource = nativeTheme.themeSour
 };
 
 const resolvePreloadPath = () => (
-  isDev ? path.join(__dirname, 'preload.mjs') : path.join(app.getAppPath(), 'preload.mjs')
+  isDev ? path.join(__dirname, 'preload.cjs') : path.join(app.getAppPath(), 'preload.cjs')
 );
 
 const resolveDevUiOrigin = () => (
@@ -365,7 +365,7 @@ export const buildMainWindowOptions = ({ bounds, backgroundColor, additionalArgu
       backgroundThrottling: false,
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
     },
   };
   if (Number.isFinite(bounds?.x) && Number.isFinite(bounds?.y)) {

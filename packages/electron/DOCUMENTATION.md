@@ -28,7 +28,7 @@ Electron owns native windows, privileged IPC, desktop host credentials, SSH and 
 
 ### Windows and navigation
 
-- App windows use the unsandboxed ESM preload with context isolation and Node integration disabled. Enabling the sandbox breaks that preload and removes the desktop bridge.
+- 应用窗口启用渲染进程沙箱（`sandbox: true`）、上下文隔离并关闭 Node 集成，使用 CommonJS 预加载脚本（`preload.cjs`）暴露桌面桥接；Electron 沙箱无法加载 ESM 预加载脚本，且该预加载仅依赖沙箱内置提供的 `contextBridge`、`ipcRenderer`、`webUtils` 与 `process.argv/platform/arch`，从而避免在渲染进程中启动完整 Node 运行时。
 - Native macOS control positions change together with the shared UI header. The plain hidden titlebar avoids the extra inset of `hiddenInset`; accepting the first mouse event lets a background window's controls work on the first click.
 - Revealing a live window preserves its renderer and navigation. macOS app activation precedes window restore/show/focus so the window can come forward from a backgrounded app. Native visibility events remain necessary when background throttling keeps Chromium's Page Visibility state visible.
 - Window runtime state and credentials belong to each window. Additional windows receive their own runtime bootstrap.

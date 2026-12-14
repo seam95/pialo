@@ -49,7 +49,7 @@
     "package:win:cross": "node ./scripts/package-windows-on-macos.mjs",
     "release:github": "node ./scripts/release-github.mjs",
     "finalize:latest-yml": "node ./scripts/finalize-latest-yml.mjs",
-    "type-check": "node --check ./entry.mjs && node --check ./early-startup.mjs && node --check ./main.mjs && node --check ./preload.mjs",
+    "type-check": "node --check ./entry.mjs && node --check ./early-startup.mjs && node --check ./main.mjs && node --check ./preload.cjs",
     "lint": "oxlint -c ../../oxlint.config.ts"
   },
   "build": {
@@ -84,7 +84,7 @@
       "dist-bundle/entry.mjs",
       "dist-bundle/main.mjs",
       "dist-bundle/early-startup.mjs",
-      "preload.mjs",
+      "preload.cjs",
       "!**/node_modules/**/*.{ts,mts,cts,tsx}",
       "!**/node_modules/!(@pialo)/**/*.map",
       "!**/node_modules/@pialo/!(web)/**/*.map",

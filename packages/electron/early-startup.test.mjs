@@ -131,3 +131,11 @@ test('keeps an older maximized window on its narrow display next to a wider one'
   });
   expect(resolveMainWindowBounds().bounds).toEqual({ x: -600, y: 0, width: 800, height: 800 });
 });
+
+test('configures app windows with sandbox enabled and the CommonJS preload', () => {
+  const options = mainWindowOptions();
+  expect(options.webPreferences.sandbox).toBe(true);
+  expect(options.webPreferences.contextIsolation).toBe(true);
+  expect(options.webPreferences.nodeIntegration).toBe(false);
+  expect(path.basename(options.webPreferences.preload)).toBe('preload.cjs');
+});

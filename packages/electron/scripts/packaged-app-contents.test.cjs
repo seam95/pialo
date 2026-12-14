@@ -37,7 +37,7 @@ const ARCHIVE_PACKAGES = [
 const target = (platform = process.platform, arch = process.arch) => ({ platform, arch });
 
 const completeApp = (architecture = target()) => [
-  ...['dist-bundle/entry.mjs', 'dist-bundle/main.mjs', 'dist-bundle/early-startup.mjs', 'preload.mjs', 'package.json'],
+  ...['dist-bundle/entry.mjs', 'dist-bundle/main.mjs', 'dist-bundle/early-startup.mjs', 'preload.cjs', 'package.json'],
   `${web}/package.json`,
   `${web}/build/server/index.js`,
   `${web}/build/server/index.js.map`,
@@ -274,12 +274,12 @@ test('reads nested files and the unpacked flag from an asar header', () => {
   try {
     const asarPath = writeAsar(directory, {
       files: {
-        'preload.mjs': { size: 1, offset: '0' },
+        'preload.cjs': { size: 1, offset: '0' },
         node_modules: { files: { pkg: { files: { 'index.js': { size: 1, unpacked: true } } } } },
       },
     });
     assert.deepEqual(readAsarFiles(asarPath), [
-      { path: 'preload.mjs', unpacked: false },
+      { path: 'preload.cjs', unpacked: false },
       { path: 'node_modules/pkg/index.js', unpacked: true },
     ]);
   } finally {
