@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { CONTEXT_ZONES } from '@/lib/workspace/zones';
+import { Icon } from '@/components/icon/Icon';
+import { CONTEXT_SURFACES } from '@/lib/surfaces/registry';
 import { useZoneDragStore } from './zoneDrag';
 
 const TARGET_LABEL_KEYS = {
@@ -37,6 +39,7 @@ export const ZoneDropOverlay: React.FC = () => {
   }, [drag]);
 
   if (!drag) return null;
+  const chipIcon = drag.icon ?? CONTEXT_SURFACES.find((surface) => surface.mode === drag.mode)?.icon;
 
   return createPortal(
     <div className="pointer-events-none fixed inset-0 z-[60]" aria-hidden="true">
@@ -70,9 +73,10 @@ export const ZoneDropOverlay: React.FC = () => {
       <div
         ref={chipRef}
         // oxlint-disable-next-line pialo/no-physical-sides -- follows the pointer through translate(clientX), which is physical
-        className="absolute left-0 top-0 rounded-md border border-border bg-background px-2 py-1 typography-meta text-foreground shadow-sm"
+        className="absolute left-0 top-0 flex items-center gap-1.5 rounded-md border border-border bg-background px-2 py-1 typography-meta text-foreground shadow-sm"
       >
-        {drag.label}
+        {chipIcon ? <Icon name={chipIcon} className="size-3.5 shrink-0 text-muted-foreground" /> : null}
+        <span>{drag.label}</span>
       </div>
     </div>,
     document.body,

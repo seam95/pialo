@@ -43,10 +43,14 @@ export const flushDeferredStorage = (): void => {
     for (const flush of deferredFlushers) flush();
 };
 
+export type DeferredPersistStorage<S> = PersistStorage<S> & {
+    hasPendingWrite: (name: string) => boolean;
+};
+
 const createDeferredJSONStorage = <S>(
     getStorage: () => StateStorage,
     options?: JsonStorageOptions,
-): PersistStorage<S> | undefined => {
+): DeferredPersistStorage<S> | undefined => {
     let storage: StateStorage;
     try {
         storage = getStorage();
@@ -130,6 +134,7 @@ const createDeferredJSONStorage = <S>(
             pendingDeletes.add(name);
             scheduleFlush();
         },
+        hasPendingWrite: (name) => pendingWrites.has(name),
     };
 };
 

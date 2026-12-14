@@ -1105,9 +1105,11 @@ Manual worktree order is gone (see "Why a worktree is listed among the
 project's sessions"); pinning is how a worktree stays on top. The pin lives in
 the branch's config beside the task title (`branch.<name>.pialoPinned`,
 `setWorktreePinned` in `web/server/lib/git`), so every client of the server
-sees it and a detached worktree, which has no branch, offers no pin. The row
+sees it and a detached worktree, which has no branch, offers no pin. 在 rebase 或 bisect 导致 worktree 临时处于分离 HEAD 时，服务端会从 worktree 自身的状态文件中恢复目标分支名，以便保留置顶与标题并支持在操作途中取消置顶；客户端侧在 `namedBranch` 中忽略 `HEAD`，避免把 worktree 行名改写为 `HEAD`。The row
 moves once the server's topology event lists the change, as a task rename
 does; there is no optimistic flip.
+
+worktree 工作项会同时归入自身置顶列表以及其顶层会话所置顶的列表（`buildSidebarWorkFacts` 中的 `pins`），避免通过单个会话菜单置顶后 worktree 仍掉回项目分组。worktree 行的置顶菜单展示当前所属列表；取消置顶会同时清除 worktree 置顶与下属顶层会话的置顶，改置顶到其他列表时若 worktree 位于分支上（或本身已置顶）则统一落到 worktree 上并清除会话级置顶，真正处于无分支分离 HEAD 且仅会话置顶时则直接迁移下属顶层会话的置顶列表，避免写分支配置报 409。
 
 A pin lives in the session's metadata (`pialo.pinned: { at }`,
 `lib/sessionPins.ts`), written through the metadata route like the work state,

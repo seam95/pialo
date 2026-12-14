@@ -139,6 +139,9 @@ export const createWorkspaceActions: UIStoreSlice<
   },
 
   moveContextSurfaceToZone: (mode, zone) => {
+    if (zoneOfMode(get().contextSurfaceZones, mode) === zone) {
+      return;
+    }
     set((state) => {
       const from = zoneOfMode(state.contextSurfaceZones, mode);
       if (from === zone) {

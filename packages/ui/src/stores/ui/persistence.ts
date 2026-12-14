@@ -1,4 +1,4 @@
-import { createDeferredSafeJSONStorage } from '../utils/safeStorage';
+import { createDeferredSafeJSONStorage, type DeferredPersistStorage } from '../utils/safeStorage';
 import { settleZones, zonePlacementSchema } from '@/lib/workspace/zones';
 import { sanitizeWorkStatusSectionOrder } from '@/components/chat/work-status/sections';
 import type { PersistOptions } from 'zustand/middleware';
@@ -11,9 +11,29 @@ import { collectLegacyZoneSizes, withoutForeignComparisons, sanitizeContextPanel
 import { migrateContextPanelByDirectoryV35, migrateUnifiedChangesStateV37 } from './contextPanelMigration';
 import type { UIStore } from './types';
 
-export const uiStorePersistOptions = {
+let adoptingDepth = 0;
+
+export const adoptWithoutSaving = (apply: () => void): void => {
+  adoptingDepth += 1;
+  try {
+    apply();
+  } finally {
+    adoptingDepth -= 1;
+  }
+};
+
+const skippingAdoptions = <S>(storage: DeferredPersistStorage<S> | undefined): DeferredPersistStorage<S> | undefined => (
+  storage && {
+    ...storage,
+    setItem: (name, value) => {
+      if (adoptingDepth > 0 && !storage.hasPendingWrite(name)) return;
+      return storage.setItem(name, value);
+    },
+  }
+);
+
+const uiStorePersistOptions = {
   name: 'pialo.ui-store',
-  storage: createDeferredSafeJSONStorage(),
   version: 37,
   migrate: (persistedState, version) => {
     if (!persistedState || typeof persistedState !== 'object') {
@@ -335,3 +355,8 @@ export const uiStorePersistOptions = {
     fileEditorVimMappings: state.fileEditorVimMappings,
   })
 } satisfies PersistOptions<UIStore, unknown>;
+
+export const createUIStorePersistOptions = (): PersistOptions<UIStore, unknown> => ({
+  ...uiStorePersistOptions,
+  storage: skippingAdoptions(createDeferredSafeJSONStorage()),
+});

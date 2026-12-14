@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { devtools, persist } from 'zustand/middleware';
 import type { UIStore } from './ui/types';
-import { uiStorePersistOptions } from './ui/persistence';
+import { createUIStorePersistOptions } from './ui/persistence';
 import { createInitialUIState } from './ui/initialState';
 import { createAppearanceActions } from './ui/appearanceActions';
 import { createWorkspaceActions } from './ui/workspaceActions';
@@ -39,7 +39,7 @@ export const useUIStore = create<UIStore>()(
         ...createNotificationActions(set, get, store),
         ...createAgentActions(set, get, store),
       }),
-      uiStorePersistOptions,
+      createUIStorePersistOptions(),
     ),
     { name: 'pialo.ui-store' },
   ),

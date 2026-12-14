@@ -105,6 +105,7 @@ the web and desktop header while `sessionTabsEnabled` is on.
 - A long title fades out at its end (`.session-tab-title` in `index.css`)
   rather than ending in an ellipsis, which read as clutter next to the state
   mark.
+- 所有标签页放在滚动容器内一个按自身宽度裁切的内容容器（`overflow-clip`）中，避免拖拽标签页的位移撑宽可滚动范围，导致边缘自动滚动一直滑进空白区域。
 - The running or unread mark sits at the tab's end and takes room only while
   shown. The project icon sits at the start; on hover or keyboard focus the
   close button takes its slot, so the tab reserves no room for a control.
@@ -169,7 +170,7 @@ so it survives the sidebar closing and reopening. A folder change remounts the t
   current owner releases it. Bookkeeping updates precede reentrant store writes.
 - Cross-window synchronization adopts placement without changing what each
   window has open. A save lacking placement carries no placement update, so
-  older clients cannot reset another window's moves.
+  older clients cannot reset another window's moves. 窗口始终从共享存储读取最新落盘值，并通过 `adoptWithoutSaving` 接纳而不再写回存储，避免两个窗口并发移动面板后互相覆盖循环乒乓。
 - The right slot interpolates one width for the context panel and work-status
   card. Card eligibility is calculated while the panel is closed too, so opening
   has its final destination immediately. Gutters belong to card margins and
@@ -494,4 +495,4 @@ right side reads as one surface with a column of icons instead of a separate
 strip. Icons sit on a single 10px rhythm with no extra gap between surface
 groups. Groups still bound drag targets and keep their surfaces contiguous,
 but they no longer read as separate blocks: the extra gap made a short rail
-look scattered and the group boundaries were hard to see anyway.
+look scattered and the group boundaries were hard to see anyway. 每个分组用独立的竖排容器包裹并配合 `restrictToVerticalRail`，拖拽排序时图标只在本组轨道内纵向移动，拖出轨道跨区停靠时预览芯片携带对应面板图标。

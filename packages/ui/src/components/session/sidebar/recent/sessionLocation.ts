@@ -2,7 +2,7 @@ import type { Session } from '@/lib/pi/model';
 import type { WorktreeMetadata } from '@/types/worktree';
 import type { DirectoryOwner } from '../sessions/sessionOwnership';
 import { formatDirectoryName } from '@/lib/utils';
-import { formatProjectLabel, normalizePath } from '../utils';
+import { formatProjectLabel, namedBranch, normalizePath } from '../utils';
 import { buildWorktreeByPathIndex, findPrefixWorktreeEntry, resolveBranchLiveFirst } from '../worktreeIndex';
 
 type SidebarSessionLocationProject = {
@@ -67,14 +67,13 @@ export const resolveSidebarSessionLocations = ({
     const rootBranch = normalizePath(owner.normalizedPath) === directory
       ? rootBranchByProjectId?.get(owner.id)?.trim() || null
       : null;
-    const branch = resolveBranchLiveFirst(
+    const branch = namedBranch(resolveBranchLiveFirst(
       directory,
       worktree ? normalizePath(worktree.path) : null,
       worktree?.branch,
       gitBranches,
-    ) ?? rootBranch;
+    ) ?? rootBranch);
     const hidden = !branch
-      || branch === 'HEAD'
       || (hideBranchMatchingProjectLabel && branch === projectLabel);
     locations.set(session.id, {
       projectId: owner.id,
