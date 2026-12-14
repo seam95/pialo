@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { expectedLipoArchitecture, isolatedEnvironment, parsePlistUrlSchemes, readDesktopLocalPort } from './scripts/smoke-packaged-app.mjs';
+
+const require = createRequire(import.meta.url);
 
 const packageRoot = path.dirname(fileURLToPath(import.meta.url));
 const manifest = JSON.parse(fs.readFileSync(path.join(packageRoot, 'package.json'), 'utf8'));
@@ -85,4 +88,80 @@ test('packaged smoke helpers read the bundle and isolation values', () => {
   assert.equal(env.PIALO_DISABLE_UPDATER, '1');
   assert.equal(env.HOME !== process.env.HOME || env.PIALO_DATA_DIR !== process.env.PIALO_DATA_DIR, true);
   assert.equal('NODE_OPTIONS' in env, false);
+});
+
+test('electron-builder file matchers keep stray project files out of app.asar and exclude foreign speech packages', async () => {
+  const builderRequire = createRequire(require.resolve('electron-builder/package.json'));
+  const { getConfig } = builderRequire('app-builder-lib/out/util/config/config');
+  const { getMainFileMatchers, getNodeModuleFileMatcher } = builderRequire('app-builder-lib/out/fileMatcher');
+  const { expandMacro } = builderRequire('app-builder-lib/out/util/macroExpander');
+  const config = await getConfig(packageRoot, null, null);
+  const packager = {
+    info: {
+      projectDir: packageRoot,
+      buildResourcesDir: 'resources/icons',
+      isPrepackedAppAsar: false,
+      config,
+      debugLogger: { isEnabled: false },
+    },
+  };
+  const fileStat = { isDirectory: () => false };
+
+  for (const [osKey, expectedSpeechOs] of [
+    ['mac', 'darwin'],
+    ['win', 'win'],
+    ['linux', 'linux'],
+  ]) {
+    for (const arch of ['arm64', 'x64']) {
+      const macroExpander = (pattern) => expandMacro(
+        pattern,
+        arch,
+        { productFilename: 'Pialo', name: '@pialo/electron', version: manifest.version },
+        { '/*': '{,/**/*}', os: osKey },
+      );
+      const platformConfig = config[osKey] ?? {};
+      const matchers = getMainFileMatchers(
+        packageRoot,
+        path.join(packageRoot, 'dist', 'app'),
+        macroExpander,
+        platformConfig,
+        packager,
+        path.join(packageRoot, 'dist'),
+        false,
+      );
+      const matchesAnyMain = (relPath) => matchers.some((matcher) => (
+        matcher.createFilter()(path.join(packageRoot, relPath), fileStat)
+      ));
+      for (const expected of ['package.json', 'preload.cjs', 'dist-bundle/entry.mjs', 'dist-bundle/main.mjs', 'dist-bundle/early-startup.mjs']) {
+        assert.equal(matchesAnyMain(expected), true, `${osKey}-${arch} should include ${expected}`);
+      }
+      for (const stray of ['.cache/builder-config.json', 'DOCUMENTATION.md', 'main.mjs', 'scripts/package.mjs']) {
+        assert.equal(matchesAnyMain(stray), false, `${osKey}-${arch} must exclude ${stray}`);
+      }
+
+      const nmMatcher = getNodeModuleFileMatcher(
+        packageRoot,
+        path.join(packageRoot, 'dist', 'app'),
+        macroExpander,
+        platformConfig,
+        packager.info,
+      );
+      const nmFilter = nmMatcher.createFilter();
+      for (const speechOs of ['darwin', 'win', 'linux']) {
+        for (const speechArch of ['ia32', 'x64', 'arm64']) {
+          const expectedIncluded = speechOs === expectedSpeechOs && speechArch === arch;
+          for (const addon of [
+            `sherpa-onnx-${speechOs}-${speechArch}/sherpa-onnx.node`,
+            `piper-phonemize-${speechOs}-${speechArch}/piper-phonemize.node`,
+          ]) {
+            assert.equal(
+              nmFilter(path.join(packageRoot, 'node_modules', addon), fileStat),
+              expectedIncluded,
+              `${osKey}-${arch}: ${addon}`,
+            );
+          }
+        }
+      }
+    }
+  }
 });

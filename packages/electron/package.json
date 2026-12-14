@@ -137,6 +137,7 @@
     "npmRebuild": false,
     "mac": {
       "files": [
+        "package.json",
         "!**/node_modules/{sherpa-onnx,piper-phonemize}-{linux,win}-*{,/**}"
       ],
       "category": "public.app-category.developer-tools",
@@ -164,6 +165,7 @@
     },
     "win": {
       "files": [
+        "package.json",
         "!**/node_modules/{sherpa-onnx,piper-phonemize}-{darwin,linux}-*{,/**}"
       ],
       "icon": "resources/icons/icon.ico",
@@ -175,6 +177,7 @@
     },
     "linux": {
       "files": [
+        "package.json",
         "!**/node_modules/{sherpa-onnx,piper-phonemize}-{darwin,win}-*{,/**}"
       ],
       "maintainer": "Pialo Contributors <86522349+seam95@users.noreply.github.com>",
