@@ -951,6 +951,10 @@ html:not(.dark) .chat-scroll {
   color-scheme: dark;
 }
 
+.chat-scroll[data-scroll-paused] > * {
+  pointer-events: none;
+}
+
 [data-scrollbar="chat"]::-webkit-scrollbar {
   width: 10px !important;
   height: 10px !important;

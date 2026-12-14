@@ -129,6 +129,10 @@ scripts in pnpm 10+. Update commands approve the existing `msgpackr-extract` and
 `node-pty` builds only from 10.4 onward, because earlier releases reject
 `--allow-build`.
 
+### 为什么重复检测包管理器不再执行外部命令
+
+包管理器探测使用 `spawnSync`，执行期间服务端会阻塞所有请求。每次更新检查都会读取包管理器类型，`detectPackageManager()` 直接命中首次检测缓存，仅 `detectPackageManagerDetails()` 在需要完整路径诊断时重新执行全局目录探测，避免重复阻塞服务端事件循环。
+
 ### Why WebSocket send accepts raw Buffer arrays
 
 The installed `ws` implementation forwards non-string send data through

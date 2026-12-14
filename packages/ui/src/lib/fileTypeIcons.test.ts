@@ -1,5 +1,9 @@
-import { expect, test } from 'bun:test';
+import { beforeEach, expect, test } from 'bun:test';
 import { Window } from 'happy-dom';
+
+import { ensureFileTypeSymbol, setFileTypeSpriteReader } from './fileTypeIcons';
+
+const spriteRead = import('../assets/icons/file-types/sprite.svg?raw').then((module) => module.default);
 
 const installDom = () => {
   const dom = new Window();
@@ -7,10 +11,13 @@ const installDom = () => {
   return dom;
 };
 
-// First: the sprite import resolves after the page is gone.
+beforeEach(() => {
+  setFileTypeSpriteReader(() => spriteRead);
+});
+
+// First: the sprite read resolves after the page is gone.
 test('a mount requested as the document goes away stays silent', async () => {
   installDom();
-  const { ensureFileTypeSymbol } = await import('./fileTypeIcons');
   const pending = ensureFileTypeSymbol('typescript');
   Reflect.deleteProperty(globalThis, 'document');
   Reflect.deleteProperty(globalThis, 'window');
@@ -22,7 +29,6 @@ test('a mount requested as the document goes away stays silent', async () => {
 
 test('a requested icon mounts only its own symbols and their paint servers', async () => {
   const dom = installDom();
-  const { ensureFileTypeSymbol } = await import('./fileTypeIcons');
   await ensureFileTypeSymbol('aurelia_light');
 
   const root = dom.document.getElementById('tr-file-type-icon-sprite-root');
@@ -42,7 +48,6 @@ test('a requested icon mounts only its own symbols and their paint servers', asy
 
 test('remounts a symbol after the sprite root element is removed from the DOM', async () => {
   const dom = installDom();
-  const { ensureFileTypeSymbol } = await import('./fileTypeIcons');
   await ensureFileTypeSymbol('typescript');
 
   const firstRoot = dom.document.getElementById('tr-file-type-icon-sprite-root');
@@ -53,4 +58,20 @@ test('remounts a symbol after the sprite root element is removed from the DOM', 
   await ensureFileTypeSymbol('typescript');
   const secondRoot = dom.document.getElementById('tr-file-type-icon-sprite-root');
   expect(secondRoot?.querySelector('symbol#typescript')).not.toBeNull();
+});
+
+test('retries after a response that contains no sprite symbols', async () => {
+  const dom = installDom();
+  let calls = 0;
+  setFileTypeSpriteReader(async () => {
+    calls += 1;
+    return calls === 1 ? '<!doctype html><html><body>fallback</body></html>' : spriteRead;
+  });
+
+  await ensureFileTypeSymbol('typescript');
+  expect(dom.document.getElementById('tr-file-type-icon-sprite-root')).toBeNull();
+
+  await ensureFileTypeSymbol('typescript');
+  expect(dom.document.getElementById('tr-file-type-icon-sprite-root')?.querySelector('symbol#typescript')).not.toBeNull();
+  expect(calls).toBe(2);
 });

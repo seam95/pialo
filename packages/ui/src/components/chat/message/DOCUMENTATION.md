@@ -44,6 +44,7 @@ turn projection and scroll-follow policy.
   neighbouring visible turns continuous. Linked-item display parts preserve
   their context identity and stay client-only; their backing data stays outside
   the ordinary file shape. Provider descriptor changes refresh chip labels.
+  文件行区间去重仅在消息确实包含代码评论时才读取文件附件 URL，避免在无评论时把大体积内联图片 `data:` URL 放入 `Set` 做哈希而在 V8 中摊平字符串。
 - Message comparison includes tool output, synthetic shell-action state and
   compaction summaries, so streamed state changes reach memoized rows.
 - 用户消息操作栏的编辑按钮属于当前聊天列，编辑目标使用持久化的树节点 ID；实时消息尚未带节点 ID 时在提交前重新读取。

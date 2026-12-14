@@ -7,9 +7,9 @@ This directory keeps the source file-type SVG icons and the generated sprite use
 - The UI resolves an icon id in `packages/ui/src/lib/fileTypeIcons.ts`.
 - Valid icon ids are loaded from `packages/ui/src/lib/fileTypeIconIds.ts`.
 - `packages/ui/src/components/icons/FileTypeIcon.tsx` renders the icon with `<use href="...#icon-id" />`.
-- `sprite.svg` is imported as raw text once, and the runtime builds an id-to-markup index from it instead of injecting the whole sprite. `ensureFileTypeSymbol(iconId)` mounts one `<symbol>` and the symbols its `<use>` elements reference, and moves the paint servers it paints with into a zero-sized `<defs>`. The root stays `tr-file-type-icon-sprite-root`.
+- `sprite.svg` 通过资源地址（`?url`）打包，并在运行时调用 `readBundledTextAsset`（位于 `lib/runtime-fetch.ts`，直接从应用自身源站读取，绕过运行时 fetch 桥）按需加载为文本。相比 `?raw` 同时把 0.92 MB 文本留在模块源码和字符串值两份内存中，文本按需读取只在内存中保留一份。索引为空（例如打包端对缺失静态资源返回 200 HTML 回退页）时视作失败并允许重试。`ensureFileTypeSymbol(iconId)` 按需挂载对应 `<symbol>` 及其引用的 `<use>` 符号和渐变/滤镜定义，根节点仍为 `tr-file-type-icon-sprite-root`。
 - Mounting one symbol per icon keeps a chat-only window at the icons it shows: the whole sprite is 2,086 symbols and about 5,800 SVG nodes, which the window used to hold before the first message.
-- Vite handles `sprite.svg` as a normal asset URL for the raw import.
+- Vite emits `sprite.svg` as a static asset URL for the `?url` import.
 
 The sprite generator rewrites internal SVG ids per icon (gradients, clip paths, filters) so ids do not collide after packing all icons into one file.
 

@@ -26,6 +26,8 @@ import { useWholeFileComment, WholeFileCommentButton } from '@/components/commen
 import type { FileEntry, DiffContextMode, DiffData, DiffLoadFailure, ComparisonDiffResult, DiffFindReveal } from './types';
 import { toAbsolutePath, createTextDiffDataFromPatch, formatDiffTotals } from './diffData';
 import { InlineDiffViewer } from './InlineDiffViewer';
+import { isDesktopShell } from '@/lib/desktop';
+import { ZoneClosingContext } from '@/components/layout/zoneInteractiveContext';
 import { NestedRepositoryChanges } from './NestedRepositoryChanges';
 import { LARGE_DIFF_CHANGED_LINES, FULL_CONTEXT_DIFF_LINES, DEFAULT_CONTEXT_DIFF_LINES } from './diffContextLines';
 
@@ -142,6 +144,7 @@ export const MultiFileDiffEntry = React.memo<MultiFileDiffEntryProps>(({
     const mutationInFlight = React.useRef(false);
     const [canonicalPatch, setCanonicalPatch] = React.useState<{ scope: string; patch: string; submodule: GitSubmoduleState | null } | null>(null);
     const [forceRenderLarge, setForceRenderLarge] = React.useState(false);
+    const zoneClosing = React.useContext(ZoneClosingContext);
     const [localDiffData, setLocalDiffData] = React.useState<DiffData | null>(null);
     const [stagedDiffData, setStagedDiffData] = React.useState<DiffData | null>(null);
     const [contextExpansion, setContextExpansion] = React.useState<ContextExpansionRequest | null>(null);
@@ -668,6 +671,7 @@ export const MultiFileDiffEntry = React.memo<MultiFileDiffEntryProps>(({
                                 renderSideBySide={renderSideBySide}
                                 wrapLines={wrapLines}
                                 hideWhitespace={hideWhitespace}
+                                suspended={isDesktopShell() ? !visible && !zoneClosing : undefined}
                                 hunkActions={diffHunkActions}
                                 onExpandContextRequest={canLoadFullFile ? setContextExpansion : undefined}
                                 pendingContextExpansion={contextExpansion}

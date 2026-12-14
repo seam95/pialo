@@ -34,7 +34,7 @@ import { useZoneHostsStore } from './zoneHosts';
 import { useRightSlotStore } from './rightSlot';
 import { useOpenUntilSettled, useOpenWhenSettled } from './useOpenUntilSettled';
 import { useClosingZoneTab } from './useClosingZoneTab';
-import { isZoneExposed, ZoneInteractiveContext } from './zoneInteractiveContext';
+import { isZoneExposed, ZoneClosingContext, ZoneInteractiveContext } from './zoneInteractiveContext';
 import { PauseClock } from '@/components/ui/pause-clock';
 import { DockedPanelSurfaceContext } from '@/hooks/usePageColors';
 
@@ -46,15 +46,18 @@ const ZonePane: React.FC<{
   isOpen: boolean;
   interactive: boolean;
   hidden: boolean;
+  active?: boolean;
   className?: string;
   children: React.ReactNode;
-}> = ({ zone, isOpen, interactive, hidden, className, children }) => {
+}> = ({ zone, isOpen, interactive, hidden, active = true, className, children }) => {
   return (
     <MovablePane zone={zone}>
       <div className={className}>
         <DockedPanelSurfaceContext.Provider value>
           <ZoneInteractiveContext.Provider value={interactive}>
-            <PauseClock paused={!isOpen || hidden}>{children}</PauseClock>
+            <ZoneClosingContext.Provider value={active && !isOpen && !hidden}>
+              <PauseClock paused={!isOpen || hidden}>{children}</PauseClock>
+            </ZoneClosingContext.Provider>
           </ZoneInteractiveContext.Provider>
         </DockedPanelSurfaceContext.Provider>
       </div>
@@ -332,6 +335,7 @@ export const ContextSurfacePanes: React.FC = () => {
           <ZonePane
             key={tab.id}
             zone={diffZone.zone}
+            active={active}
             interactive={interactive[diffZone.zone]}
             isOpen={diffZone.isOpen}
             hidden={contentHidden(diffZone.zone)}

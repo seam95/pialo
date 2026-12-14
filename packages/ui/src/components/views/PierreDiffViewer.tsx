@@ -89,6 +89,7 @@ const PierreDiffViewerBody: React.FC<
   renderSideBySide,
   wrapLines,
   layout = 'fill',
+  suspended,
   enableComments = true,
   hunkActions,
   onExpandContextRequest,
@@ -123,6 +124,7 @@ const PierreDiffViewerBody: React.FC<
   const diffInstanceRef = useRef<PierreFileDiff<DiffAnnotation> | null>(null);
   const sharedVirtualizerRef = useRef<SharedVirtualizer | null>(null);
   const instanceVirtualizerRef = useRef<Virtualizer | null>(null);
+  const pendingCodeScrollRef = useRef<number | null>(null);
 
   const {
     selection,
@@ -198,6 +200,7 @@ const PierreDiffViewerBody: React.FC<
   const fileDiff = useDiffSwapAfterHighlight(incomingFileDiff, workerPool);
 
   const scrollToLine = useDiffScrollToLine({
+    pendingCodeScrollRef,
     fileDiff,
     diffInstanceRef,
     diffContainerRef,
@@ -269,7 +272,11 @@ const PierreDiffViewerBody: React.FC<
     commentHostsRef,
   });
 
+  const effectiveSuspended = suspended === undefined ? undefined : suspended && !commentText.trim();
+
   useDiffInstance({
+    suspended: effectiveSuspended,
+    pendingCodeScrollRef,
     diffRootRef,
     diffContainerRef,
     diffInstanceRef,
@@ -296,6 +303,7 @@ const PierreDiffViewerBody: React.FC<
   });
 
   useShadowRootPass({
+    suspended: effectiveSuspended,
     diffContainerRef,
     forceUpdate,
     applyFindHighlights,
@@ -307,6 +315,7 @@ const PierreDiffViewerBody: React.FC<
   });
 
   useContextExpansion({
+    suspended: effectiveSuspended,
     diffContainerRef,
     diffInstanceRef,
     requestTrailingExpansionRef,

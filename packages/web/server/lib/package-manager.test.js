@@ -801,6 +801,20 @@ describe('detectPackageManagerDetails', () => {
     expect(detectPackageManagerDetails().reason).toBe('unmanaged-install');
     expect(isUnmanagedInstall()).toBe(true);
   });
+
+  it('answers a repeated detection without running a package manager', async () => {
+    vi.stubEnv('PIALO_RUNTIME', '');
+    vi.stubEnv('PIALO_PACKAGE_MANAGER', 'npm');
+    spawnSync.mockImplementation(() => ({ status: 0, stdout: '/usr/local/lib/node_modules', stderr: '' }));
+    vi.resetModules();
+    const { detectPackageManager: detectCachedPackageManager } = await import('./package-manager.js');
+    expect(detectCachedPackageManager()).toBe('npm');
+    expect(spawnSync).toHaveBeenCalled();
+    spawnSync.mockClear();
+
+    expect(detectCachedPackageManager()).toBe('npm');
+    expect(spawnSync).not.toHaveBeenCalled();
+  });
 });
 
 describe('CLI update exports', () => {

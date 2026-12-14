@@ -87,6 +87,7 @@ interface InlineDiffViewerProps {
   renderSideBySide: boolean;
   wrapLines: boolean;
   hideWhitespace: boolean;
+  suspended?: boolean;
   hunkActions?: DiffHunkActions;
   onExpandContextRequest?: (request: ContextExpansionRequest) => void;
   pendingContextExpansion?: ContextExpansionRequest | null;
@@ -103,6 +104,7 @@ export const InlineDiffViewer: React.FC<InlineDiffViewerProps> = React.memo<Inli
   renderSideBySide,
   wrapLines,
   hideWhitespace,
+  suspended,
   hunkActions,
   onExpandContextRequest,
   pendingContextExpansion,
@@ -138,6 +140,7 @@ export const InlineDiffViewer: React.FC<InlineDiffViewerProps> = React.memo<Inli
             renderSideBySide={renderSideBySide}
             wrapLines={wrapLines}
             hideWhitespace={hideWhitespace}
+            suspended={suspended}
           />
         )}
       />
@@ -168,6 +171,7 @@ export const InlineDiffViewer: React.FC<InlineDiffViewerProps> = React.memo<Inli
         wrapLines={wrapLines}
         hideWhitespace={hideWhitespace}
         layout="inline"
+        suspended={suspended}
         hunkActions={hunkActions}
         onExpandContextRequest={onExpandContextRequest}
         pendingContextExpansion={pendingContextExpansion}

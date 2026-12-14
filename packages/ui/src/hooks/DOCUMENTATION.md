@@ -59,6 +59,10 @@ A hook here owns the lifetime of what it subscribes to. Mechanics that another m
 - A remembered reading position is captured before the list is hidden, because ref cleanup can run after the hide when nothing measurable is left. An unknown at-end measurement never clears the record, and a hidden container never overwrites it.
 - A message link is an explicit request: it loads history until the message is found or the history ends. A remembered position is a convenience and gives up after a few batches.
 
+### 滚动悬停暂停
+
+- `useScrollHoverPause` 在聊天滚动容器因滚轮或触控板触发滚动（距 `wheel` 事件 100 ms 内，排除嵌套可滚容器内的滚轮与横向主导滚动）时标记 `data-scroll-paused`，并在最后一次滚轮滚动结束 150 ms 后清除；`index.css` 据此暂停滚动内容区的指针事件，避免静止指针下消息行持续切换 `:hover` 触发 Tailwind `group-hover` 的全子树重算。程序自动跟随、拖动滚动条、按键、触摸以及按住按键拖动选区不会触发暂停；任意指针移动或按下会立即解除暂停。
+
 ### Read-aloud, TTS and dictation
 
 - Mobile Safari only unlocks audio inside a user gesture. Playback uses one shared `AudioContext`, resumes it when suspended, and plays a silent buffer to unlock; preparation must happen before the first asynchronous step.

@@ -229,7 +229,7 @@ CodeMirror's measurement phase reads gutter and visible widths for unwrapped wid
 
 ### Why overlay scrollbars cache geometry and own their dynamic DOM
 
-React owns stable thumb elements while the binding owns their attributes and styles, avoiding React renders during scrolling. Cached conversions keep the scroll path to offset reads and transform writes; a read-before-write pass coalesces signals, resize callbacks measure immediately while layout is current, and writes skip unchanged values because `:has()` gutter styles invalidate even on redundant hidden writes.
+React owns stable thumb elements while the binding owns their attributes and styles, avoiding React renders during scrolling. Cached conversions keep the scroll path to offset reads and transform writes; a read-before-write pass coalesces signals, resize callbacks measure immediately while layout is current, and writes skip unchanged values because `:has()` gutter styles invalidate even on redundant hidden writes. 滑块位移按设备像素取整，并以数值缓存上一次写入位置（因为浏览器回读 `style.transform` 会重新序列化字符串），只有当位移跨过至少一个设备像素时才写入 `transform`，减少长会话滚动时不必要的重排与分层。
 
 ### Why scroll shadows have a hook outside their wrapper
 

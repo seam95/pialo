@@ -1,5 +1,7 @@
 import { getLanguageFromExtension } from '@/lib/toolHelpers';
 import { FILE_TYPE_ICON_IDS } from '@/lib/fileTypeIconIds';
+import { readBundledTextAsset } from '@/lib/runtime-fetch';
+import fileTypeSpriteUrl from '../assets/icons/file-types/sprite.svg?url';
 
 type ThemeVariant = 'light' | 'dark';
 
@@ -32,9 +34,16 @@ const buildSpriteIndex = (content: string): SpriteIndex => {
   return { symbols, paintServers };
 };
 
+let readSprite = (): Promise<string> => readBundledTextAsset(new URL(fileTypeSpriteUrl, import.meta.url).href);
+
 let spriteIndexPromise: Promise<SpriteIndex | null> | null = null;
 const mountedByRoot = new WeakMap<HTMLElement, { symbols: Set<string>; paintServers: Set<string> }>();
 const requestedSymbols = new Map<string, Promise<void>>();
+
+export const setFileTypeSpriteReader = (read: () => Promise<string>): void => {
+  readSprite = read;
+  spriteIndexPromise = null;
+};
 
 const mountedState = (root: HTMLElement) => {
   let state = mountedByRoot.get(root);
@@ -49,12 +58,14 @@ const loadSpriteIndex = (): Promise<SpriteIndex | null> => {
   if (!hasDocument()) return Promise.resolve(null);
   spriteIndexPromise ??= (async () => {
     try {
-      const module = await import('../assets/icons/file-types/sprite.svg?raw');
+      const content = await readSprite();
       if (!hasDocument()) {
         spriteIndexPromise = null;
         return null;
       }
-      return buildSpriteIndex(module.default);
+      const index = buildSpriteIndex(content);
+      if (index.symbols.size === 0) throw new Error('the icon sprite holds no symbols');
+      return index;
     } catch (error) {
       spriteIndexPromise = null;
       console.warn('[file-type-icons] failed to load the icon sprite', error);

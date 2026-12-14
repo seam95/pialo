@@ -4,6 +4,7 @@ import { LegendList, type LegendListRef } from '@legendapp/list/react';
 import { resolveTimelineIsAtEnd } from '../lib/scroll/timelineScrollAnchoring';
 import { estimateTimelineRowSize, type RowSizeMetrics } from '../lib/turns/rowSizeEstimate';
 import { useSelectionRowHold } from '../lib/scroll/selectionRowHold';
+import { useScrollHoverPause } from '@/hooks/useScrollHoverPause';
 import { isTouchLayout, readColumnWidth, readToolLineHeight } from './timelineMetrics';
 import { TimelineRow } from './TimelineRow';
 import { TimelineRowContext, type TimelineRowContextValue } from './timelineRowContext';
@@ -73,6 +74,7 @@ export const TimelineList = React.memo(({
         return size;
     }, [sizeMetrics]);
     const [scrollerNode, setScrollerNode] = React.useState<HTMLElement | null>(null);
+    useScrollHoverPause(scrollerNode);
     React.useEffect(() => {
         if (!scrollerNode) return;
         const observer = new ResizeObserver(() => {

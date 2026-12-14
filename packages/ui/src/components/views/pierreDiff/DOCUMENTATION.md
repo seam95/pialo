@@ -69,3 +69,7 @@ font scale.
 
 The injected diff styles omit `will-change` and `contain: paint` because those
 hints break resizing.
+
+### 为什么桌面端隐藏变更面板时要回收 Pierre 视图
+
+堆叠 diff 在隐藏时通过容器 `minHeight` 保持每段高度，使共享滚动条维持原有位置；同时调用 Pierre 的可回收清理（`cleanUp(true)`）释放渲染行 DOM 并保留展开的上下文。若有未保存的评论草稿则暂不回收；重新显示时 React 视图恢复行选区和横向滚动位置（除非查找定位已经主动滚动过）。

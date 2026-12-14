@@ -68,16 +68,11 @@ export const waitForDiffReady = (
     return Boolean(root?.querySelector('[data-line]'));
   };
 
-  if (isReady()) {
+  const initialRoot = getRoot();
+  if (isReady(initialRoot)) {
     finish();
   } else if (typeof MutationObserver !== 'undefined') {
-    observer = new MutationObserver(() => {
-      const root = getRoot();
-      if (!root) return;
-      if (isReady(root)) {
-        finish();
-        return;
-      }
+    const observeRoot = (root: ShadowRoot) => {
       observer?.disconnect();
       observer = new MutationObserver(() => {
         if (isReady(root)) {
@@ -85,8 +80,21 @@ export const waitForDiffReady = (
         }
       });
       observer.observe(root, { childList: true, subtree: true });
-    });
-    observer.observe(container, { childList: true, subtree: true });
+    };
+    if (initialRoot) {
+      observeRoot(initialRoot);
+    } else {
+      observer = new MutationObserver(() => {
+        const root = getRoot();
+        if (!root) return;
+        if (isReady(root)) {
+          finish();
+          return;
+        }
+        observeRoot(root);
+      });
+      observer.observe(container, { childList: true, subtree: true });
+    }
   } else {
     frameId = window.requestAnimationFrame(finish);
   }
