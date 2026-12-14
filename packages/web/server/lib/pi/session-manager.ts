@@ -192,11 +192,8 @@ export interface PiSessionManager {
     hasMore: boolean;
     oldestEntryId: string | null;
   }>;
-  readLastAssistantText: (
-    directory: string,
-    sessionId: string,
-    maxLength: number,
-  ) => Promise<string>;
+  readLastAssistantReply: (directory: string, sessionId: string, maxLength?: number) => Promise<{ text: string; messageId?: string }>;
+  readLastAssistantText: (directory: string, sessionId: string, maxLength?: number) => Promise<string>;
   setModel: (sessionId: string, model: ModelRef) => Promise<{ model: WireModel }>;
   setThinkingLevel: (sessionId: string, level: ThinkingLevel) => Promise<{ level: ThinkingLevel }>;
   compact: (sessionId: string, instructions?: string) => Promise<{ compacted: true }>;
@@ -972,6 +969,7 @@ export function createPiSessionManager(
     disposeDirectoryTree,
     readMessageByEntryId: dependencies.disk.readMessageByEntryId,
     readTranscriptPage: dependencies.disk.readTranscriptPage,
+    readLastAssistantReply: dependencies.disk.readLastAssistantReply,
     readLastAssistantText: dependencies.disk.readLastAssistantText,
     setModel,
     setThinkingLevel,

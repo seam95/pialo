@@ -21,8 +21,9 @@ import { toast } from '@/components/ui';
 import { copyTextToClipboard } from '@/lib/clipboard';
 import { MobileRowMenu } from './mobileSidebar/MobileRowMenu';
 import { MOBILE_HEADER_BUTTON_CLASS, MOBILE_HEADER_CLASS, MOBILE_HEADER_TITLE_CLASS } from '@/components/ui/mobileHeader';
+import { lazyWithChunkRecovery } from '@/lib/chunkLoadRecovery';
 
-const LazyFilesEditor = React.lazy(() =>
+const LazyFilesEditor = lazyWithChunkRecovery(() =>
   import('@/components/views/FilesView').then((module) => ({ default: module.FilesView })),
 );
 

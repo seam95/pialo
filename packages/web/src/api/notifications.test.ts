@@ -358,6 +358,39 @@ describe('web notifications API', () => {
     expect((shown[0]?.options as { data?: unknown } | undefined)?.data).toBeUndefined();
   });
 
+  it('opens the reply a notification is about, not just its session', async () => {
+    installWindowMock();
+    installFocusedDocument();
+    const showNotification = vi.fn(async () => undefined);
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: {
+        serviceWorker: {
+          getRegistration: vi.fn(async () => ({
+            active: {},
+            showNotification,
+          })),
+        },
+      },
+    });
+    installNotificationMock(() => undefined);
+
+    const { createWebNotificationsAPI } = await import('./notifications');
+    const api = createWebNotificationsAPI();
+
+    await expect(api.notifyAgentCompletion({
+      title: 'Ready',
+      body: 'Done',
+      tag: 'ready-ses_123',
+      sessionId: 'ses_123',
+      messageId: 'pi:ses_123:100:assistant',
+    })).resolves.toBe(true);
+
+    expect(showNotification).toHaveBeenCalledWith('Ready', expect.objectContaining({
+      data: { url: '/?session=ses_123&message=pi%3Ases_123%3A100%3Aassistant', sessionId: 'ses_123' },
+    }));
+  });
+
   it('forwards the owning runtime key through the desktop bridge', async () => {
     installWindowMock();
     installFocusedDocument();
@@ -376,12 +409,13 @@ describe('web notifications API', () => {
       body: 'Done',
       tag: 'ready-ses_123',
       sessionId: 'ses_123',
+      messageId: 'pi:ses_123:100:assistant',
       runtimeKey: 'host:abc123',
     })).resolves.toBe(true);
 
     expect(invoke).toHaveBeenCalledTimes(1);
     expect(invoke).toHaveBeenCalledWith('desktop_notify', {
-      payload: expect.objectContaining({ sessionId: 'ses_123', runtimeKey: 'host:abc123' }),
+      payload: expect.objectContaining({ sessionId: 'ses_123', messageId: 'pi:ses_123:100:assistant', runtimeKey: 'host:abc123' }),
     });
   });
 });

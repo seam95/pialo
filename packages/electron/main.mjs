@@ -77,7 +77,7 @@ import {
 } from './desktop-hosts-storage.mjs';
 import { isSplashColor, redactHostsConfigForRemote } from './remote-page-policy.mjs';
 import { connectDefaultSshInstanceAtStartup, resolveDefaultSshInstanceId } from './startup-ssh.mjs';
-import { findReusableHostWindowIndex, normalizeNotificationInput, readTrimmedString, resolveHostEntryForRuntimeKey, resolveSenderHostId, runtimeKeyForDeepLinkHost, stampForwardedNotification } from './notification-host-routing.mjs';
+import { findReusableHostWindowIndex, normalizeNotificationInput, notificationOpenSessionPayload, parseSessionRoute, readTrimmedString, resolveHostEntryForRuntimeKey, resolveSenderHostId, runtimeKeyForDeepLinkHost, stampForwardedNotification } from './notification-host-routing.mjs';
 import { isPackagedUiRuntimeRequest } from './packaged-ui-routing.mjs';
 import { RUNTIME_CONFIG_SCRIPT, RUNTIME_CONFIG_SCRIPT_PATHNAME, createRuntimeConfigGate, injectRuntimeConfig, isRuntimeConfigFrame } from './packaged-runtime-config.mjs';
 import { settleMainProcessCompileCache } from './compile-cache.mjs';
@@ -1032,9 +1032,6 @@ const maybeShowNativeNotification = (rawInput) => {
   const sessionId = typeof payload.sessionId === 'string' && payload.sessionId.trim()
     ? payload.sessionId.trim()
     : null;
-  const directory = typeof payload.directory === 'string' && payload.directory.trim()
-    ? payload.directory.trim()
-    : null;
   const runtimeKey = readTrimmedString(payload.runtimeKey) || null;
 
   const notificationId = globalThis.crypto.randomUUID();
@@ -1061,11 +1058,8 @@ const maybeShowNativeNotification = (rawInput) => {
     } else if (process.platform === 'darwin') {
       app.focus({ steal: true });
     }
-    if (sessionId) {
-      const openSessionPayload = { sessionId, directory };
-      if (runtimeKey) openSessionPayload.runtimeKey = runtimeKey;
-      emitToPrimaryWindow('pialo:open-session', openSessionPayload);
-    }
+    const sessionTarget = notificationOpenSessionPayload(payload);
+    if (sessionTarget) emitToPrimaryWindow('pialo:open-session', sessionTarget);
     release();
   });
   notification.on('close', release);
@@ -2117,14 +2111,6 @@ const openMainWindow = async () => {
     ? (shouldUsePackagedUi() ? buildPackagedUiUrl('/index.html') : host.url)
     : localUiUrl;
   return activateMainWindow(targetUrl, state.localOrigin, state.bootOutcome, { apiBaseUrl, clientToken, requestHeaders });
-};
-
-const SESSION_ROUTE_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
-const parseSessionRoute = (rawSessionId, rawMessageId) => {
-  const sessionId = typeof rawSessionId === 'string' ? rawSessionId.trim() : '';
-  if (!SESSION_ROUTE_ID_RE.test(sessionId)) return null;
-  const messageId = typeof rawMessageId === 'string' ? rawMessageId.trim() : '';
-  return SESSION_ROUTE_ID_RE.test(messageId) ? { sessionId, messageId } : { sessionId };
 };
 
 const sessionRouteFromUrl = (raw) => {

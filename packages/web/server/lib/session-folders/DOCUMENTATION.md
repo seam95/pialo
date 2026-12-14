@@ -53,8 +53,9 @@ owns the local cache, the queue of unsent changes and when to read again.
   still holds the folder cannot bring it back with its whole copy. A `create`
   with the same id clears the tombstone; only fixed ids (the archive's
   `archived:<scope>:<name>`) are ever created twice.
+- 成员（会话 ID 或 `worktree:<directory>`）因 `unassign`、`forget-sessions`、删文件夹（含导入墓碑）或清理作用域而移出该作用域所有文件夹后，会按作用域记入 `removedMemberIds[scope]` 并保留 30 天；在该作用域重新 `assign` 会清除该记录。`import` 会跳过这些已移出成员，防止尚未同步过的旧设备把另一台设备已移出的会话或 worktree 重新归入文件夹。
 - A stored snapshot written before tombstones existed, with no
-  `deletedFolderIds`, is valid and holds no deletions.
+  `deletedFolderIds` or `removedMemberIds`, is valid and holds no deletions.
 - A change carries ids up to 32,768 characters because a scope key is a
   directory path.
 - `import` places parents before their children. A copy with a parent cycle,
@@ -63,6 +64,7 @@ owns the local cache, the queue of unsent changes and when to read again.
 - `import` keeps what the server already has: its folders keep id, name and
   place, and a chat it already files stays where it is. The only thing it
   removes is a folder the device itself deleted, sent as a tombstone.
+- 旧客户端的整份覆盖写入（`POST`）原样保留已持久化的 `removedMemberIds`，不对旧客户端上报的文件夹应用该记录。
 - A file that exists but cannot be read is never treated as empty: `GET` and
   `PATCH` answer 500 and nothing is written. Only the older clients' whole-copy
   `POST` replaces it, since a valid copy is all such a file can be repaired from.

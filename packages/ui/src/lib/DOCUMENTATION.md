@@ -35,17 +35,31 @@ Tailwind 默认将所有 `hover:` 包在 `@media (hover: hover)` 内，而 Windo
 
 ## Ownership
 
-`chunkLoadRecovery.ts` owns import retries and recovery navigation; callers own their fallback.
+`chunkLoadRecovery.ts` 负责按需导入重试与分包加载失败信号；`usePartLoadFailedNotice` 在桌面与移动界面中将该信号转为带“重新加载”按钮的持久通知；`importWithChunkRecovery` 的调用方自行决定降级视图。
 
 ## Invariants
 
-Imports retry once by default. A dynamic-import failure in a browser can reload the window once per error signature; `reloadOnFailure: false` preserves retries and errors while leaving navigation to the caller.
+- 除 `views/files/view/LazyFileArtifacts.tsx`（详见 `views/files/DOCUMENTATION.md`）与仅开发态的动效面板外，所有按需视图均经由 `lazyWithChunkRecovery` 加载。
+- 动态导入失败时重试一次。重试后仍因缺失分包失败时，绝不自动刷新页面：发出一次通知提示用户保存后手动重新加载，且懒加载视图渲染为空，保留页面其余部分和未保存输入；非分包错误继续抛给最近的错误边界。
+- 入口文件（`packages/web/src/main.tsx`、`mobile-main.tsx`）通过 `startApp` 与 `importAtStartup` 启动；若应用尚未挂载就缺失分包，将 `#root` 替换为按当前语言显示的“Pialo 未能加载”与“重新加载”按钮，并仅记录一次错误日志而不产生未捕获拒绝。
 
 ## Decisions
 
-### Why detached work can opt out of recovery navigation
+### 为什么使用通知而不是自动刷新
 
-Image capture still needs the page after its source fallback succeeds, so detached loading preserves the page. Screen recovery stays unchanged.
+服务更新期间久留的标签页会请求旧构建已移除的分包。自动刷新会直接丢弃未发送草稿和尚未自动保存的编辑，而在服务宕机时还会循环刷新。展示带按钮的通知允许用户先保存再主动刷新；懒加载视图返回空组件避免触发顶层错误边界吞掉整个窗口。
+
+# Markdown 纯文本投影
+
+## Ownership
+
+`markdownText.ts` 负责把 Markdown 投影为单行纯文本，用于折叠后的推理摘要（`ReasoningPart.tsx`）。服务端的通知正文由于边界限制不能导入 `packages/ui`，在 `packages/web/server/lib/notifications/plainText.ts` 保留等价副本，并由 `plainText.test.js` 在固定样例与 400 条随机组合上校验双端输出一致。
+
+## Invariants
+
+- 输出为单行且折叠空白，保留行内代码与（`fences: 'keep'` 模式下）围栏代码正文，不保留围栏语言标记。
+- 使用按渲染器规则的分隔符栈剥离强调标记，保留词内下划线（`snake_case_name`）、通配符（`**/*.ts`）与算术星号（`2 * 3`）；统一将 `\r\n`/`\r` 规范为 `\n`，并移除嵌套无序列表项前缀。
+- `fences: 'drop'` 模式（通知正文）先从整段回复中线性移除围栏代码块，再按 `PLAIN_TEXT_SOURCE_CHARS`（4,000）截断剩余正文，避免长代码块挤占截断窗口导致后续总结句丢失。
 
 # WSLg 拖拽笔事件中继
 

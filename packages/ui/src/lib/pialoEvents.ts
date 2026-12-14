@@ -89,6 +89,7 @@ const notificationPropertiesSchema = z.object({
   tag: z.string().optional(),
   kind: z.string().optional(),
   sessionId: z.string().optional(),
+  messageId: z.string().optional(),
   directory: z.string().optional(),
   requireHidden: z.boolean().optional(),
   showWhenFocused: z.boolean().optional(),

@@ -52,8 +52,7 @@ window focus, acknowledgement deadlines, and document-navigation fallback.
 - Cold session opens may guess the directory before the global session list
   loads. The loaded list corrects selection only while the initial target remains
   selected. Only synchronous selection notifications during a redirect replace history.
-- Message-focus requests accept plain identifier characters because session and
-  message IDs pass through URLs into DOM attribute selectors.
+- Message-focus requests accept plain identifier characters including `:` (`[A-Za-z0-9_:-]{1,128}`) so Pi message IDs (`pi:<sessionId>:<timestamp>:<role>`) pass safely through URLs into quoted DOM attribute selectors without allowing quotes or selector metacharacters.
 - Legacy settings section IDs remain intact during parsing because route
   application owns their mapping. Legacy non-chat `tab` values open context-panel
   surfaces while chat retains the main area.

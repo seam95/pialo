@@ -667,27 +667,35 @@ export function createSessionDisk(dependencies: SessionDiskDependencies) {
     return paginateTranscript(messages, input);
   };
 
-  const readLastAssistantText = async (    directory: string,
+  const readLastAssistantReply = async (
+    directory: string,
     sessionId: string,
-    maxLength: number,
-  ): Promise<string> => {
+    maxLength = 0,
+  ): Promise<{ text: string; messageId?: string }> => {
     const normalized = await normalizeDirectory(directory);
     const live = lifecycle.get(sessionId);
     let manager: SessionManager;
     if (live) {
-      if (live.directory !== normalized) return '';
+      if (live.directory !== normalized) return { text: '' };
       manager = live.session.sessionManager;
     } else {
       const filePath = await transcriptPathOf(sessionId, normalized);
-      if (filePath === null) return '';
+      if (filePath === null) return { text: '' };
       const header = await readHeader(filePath);
-      if (header.id !== sessionId || header.cwd !== normalized) return '';
+      if (header.id !== sessionId || header.cwd !== normalized) return { text: '' };
       manager = PiSessionManager.open(filePath);
     }
     const messages = displayTranscriptOf(manager);
+    let latestAssistantId: string | undefined;
     for (let index = messages.length - 1; index >= 0; index -= 1) {
       const message = messages[index];
-      if (!message || message.role !== 'assistant' || !('content' in message)) continue;
+      if (!message) continue;
+      if (message.role === 'user') break;
+      if (message.role !== 'assistant') continue;
+      if (latestAssistantId === undefined) {
+        latestAssistantId = `pi:${sessionId}:${message.timestamp ?? 0}:assistant`;
+      }
+      if (!('content' in message)) continue;
       const content = message.content;
       if (!Array.isArray(content)) continue;
       const text = content
@@ -695,11 +703,20 @@ export function createSessionDisk(dependencies: SessionDiskDependencies) {
         .join('\n')
         .trim();
       if (text.length > 0) {
-        return text.length > maxLength ? text.slice(0, maxLength) : text;
+        return {
+          text: maxLength > 0 && text.length > maxLength ? text.slice(0, maxLength) : text,
+          messageId: latestAssistantId,
+        };
       }
     }
-    return '';
+    return latestAssistantId ? { text: '', messageId: latestAssistantId } : { text: '' };
   };
+
+  const readLastAssistantText = async (
+    directory: string,
+    sessionId: string,
+    maxLength = 0,
+  ): Promise<string> => (await readLastAssistantReply(directory, sessionId, maxLength)).text;
 
   const transcriptForDeletion = async (
     sessionId: string,
@@ -886,6 +903,7 @@ export function createSessionDisk(dependencies: SessionDiskDependencies) {
     presentSummary,
     readMessageByEntryId,
     readTranscriptPage,
+    readLastAssistantReply,
     readLastAssistantText,
     transcriptOf: displayTranscriptOf,
     firstPromptOf,

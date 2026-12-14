@@ -430,9 +430,9 @@ const addOrUpdatePushSubscription: typeof pushRuntime.addOrUpdatePushSubscriptio
 const removePushSubscription: typeof pushRuntime.removePushSubscription = (...args) => pushRuntime.removePushSubscription(...args);
 const sendPushToAllUiSessions: typeof pushRuntime.sendPushToAllUiSessions = (...args) => pushRuntime.sendPushToAllUiSessions(...args);
 let clearPendingPushBadge = () => {};
-const updateUiVisibility = (token: string, visible: boolean, platform?: string) => {
+const updateUiVisibility = (token: string, visible: boolean, platform?: string, clientId?: string) => {
   if (visible === true) clearPendingPushBadge();
-  return pushRuntime.updateUiVisibility(token, visible, platform);
+  return pushRuntime.updateUiVisibility(token, visible, platform, clientId);
 };
 const isAnyUiVisible: typeof pushRuntime.isAnyUiVisible = (...args) => pushRuntime.isAnyUiVisible(...args);
 const isAnyInteractiveClientVisible: typeof pushRuntime.isAnyInteractiveClientVisible = (...args) => pushRuntime.isAnyInteractiveClientVisible(...args);
@@ -482,7 +482,7 @@ const emitDesktopNotification: typeof notificationEmitterRuntime.emitDesktopNoti
 const broadcastUiNotification: typeof notificationEmitterRuntime.broadcastUiNotification = (...args) => notificationEmitterRuntime.broadcastUiNotification(...args);
 
 const sessionMetadataStore = createSessionMetadataStore({ dataDir: PIALO_DATA_DIR });
-const readStoredSessionMetadata = (sessionID: string | null) => sessionMetadataStore.get(sessionID);
+const readStoredSessionMetadata = (sessionID: string | null, options?: { signal?: AbortSignal }) => sessionMetadataStore.get(sessionID, options);
 
 const listSessionDescendants = async (sessionID: string) => {
   if (!piHost) return [];
@@ -690,7 +690,7 @@ const notificationTriggerRuntime = createNotificationTriggerRuntime({
   },
   isAnyInteractiveClientVisible,
   isAnyUiVisible,
-  readSessionMetadata: (sessionID) => readStoredSessionMetadata(sessionID),
+  readSessionMetadata: (sessionID, options) => readStoredSessionMetadata(sessionID, options),
   listSessionDescendants,
   readSessionSummary: async (sessionID, directory) => {
     if (!piHost) return null;
@@ -702,8 +702,8 @@ const notificationTriggerRuntime = createNotificationTriggerRuntime({
       modelLabel: session.model?.name ?? (session.model ? `${session.model.provider}/${session.model.id}` : 'Assistant'),
     };
   },
-  readLastAssistantText: async (directory, sessionID, maxLength) => (
-    piHost ? piHost.sessionManager.readLastAssistantText(directory, sessionID, maxLength) : ''
+  readLastAssistantReply: async (directory, sessionID) => (
+    piHost ? piHost.sessionManager.readLastAssistantReply(directory, sessionID, 0) : { text: '' }
   ),
 });
 clearPendingPushBadge = () => notificationTriggerRuntime.clearPendingPushBadge();

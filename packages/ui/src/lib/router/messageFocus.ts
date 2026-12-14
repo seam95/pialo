@@ -1,7 +1,7 @@
 
 const MESSAGE_FOCUS_TTL_MS = 60_000;
 
-const LINK_IDENTIFIER_RE = /^[A-Za-z0-9_-]{1,128}$/;
+const LINK_IDENTIFIER_RE = /^[A-Za-z0-9_:-]{1,128}$/;
 
 export const isLinkIdentifier = (value: string): boolean => LINK_IDENTIFIER_RE.test(value);
 

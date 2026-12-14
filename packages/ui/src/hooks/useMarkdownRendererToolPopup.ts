@@ -2,8 +2,9 @@ import * as React from 'react';
 
 import type { ToolPopupContent } from '@/components/chat/message/types';
 import { useUIStore } from '@/stores/useUIStore';
+import { lazyWithChunkRecovery } from '@/lib/chunkLoadRecovery';
 
-const ToolOutputDialog = React.lazy(() => import('@/components/chat/message/ToolOutputDialog'));
+const ToolOutputDialog = lazyWithChunkRecovery(() => import('@/components/chat/message/ToolOutputDialog'));
 
 export type MarkdownRendererToolPopup = {
   popup: ToolPopupContent | null;

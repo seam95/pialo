@@ -16,6 +16,7 @@ import { registerRuntimeAPIs } from '@/contexts/runtimeAPIRegistry';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { MobileToaster } from './MobileToaster';
 import { usePushVisibilityBeacon } from '@/hooks/usePushVisibilityBeacon';
+import { usePartLoadFailedNotice } from '@/hooks/usePartLoadFailedNotice';
 import { useWebNotificationStream } from '@/hooks/useWebNotificationStream';
 import { useKeepScreenAwake } from '@/hooks/useKeepScreenAwake';
 import { useRouter } from '@/hooks/useRouter';
@@ -622,6 +623,7 @@ function MobileAppContent({ apis }: MobileAppProps) {
 
   useAppFontEffects();
   usePushVisibilityBeacon({ enabled: true });
+  usePartLoadFailedNotice();
   useUpdatePolling();
   useWindowTitle();
   useRouter();

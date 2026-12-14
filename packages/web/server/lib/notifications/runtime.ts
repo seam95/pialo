@@ -3,6 +3,7 @@ import { sessionParentId } from '../session-lineage.js';
 import { genericNotificationTitle, truncateNotificationText } from './message.js';
 import { hasErrorMessage, isJsonObject, isString } from './inputs.js';
 import { createNeedsInputTracker, type NeedsInputNotification } from './needs-input.js';
+import { buildSessionDeepLinkUrl, resolveReplyTarget } from './session-target.js';
 import type { JsonValue, NotificationPayload, StoredSessionMetadata } from './contracts.js';
 import { createPushTags, keepNewest, OPEN_PUSH_TAGS_LIMIT, type PushClaim, type PushClaimSnapshot, type PushTagsStore } from './push-tags.js';
 import type { createNotificationEmitterRuntime } from './emitter-runtime.js';
@@ -29,6 +30,7 @@ interface TriggerPushPayload {
     type: NotificationKind;
     sessionId?: string | undefined;
     sessionName?: string;
+    messageId?: string | undefined;
     nid?: JsonValue;
   };
 }
@@ -60,8 +62,9 @@ export interface NotificationTriggerDependencies {
   listSessionDescendants?: ((sessionId: string) => Promise<readonly string[]>) | null;
   isAnyInteractiveClientVisible?: () => boolean;
   isAnyUiVisible?: () => boolean;
-  readSessionMetadata?: ((sessionId: string) => Promise<StoredSessionMetadata | undefined>) | null;
+  readSessionMetadata?: ((sessionId: string, options?: { signal?: AbortSignal }) => Promise<StoredSessionMetadata | undefined>) | null;
   readSessionSummary?: ((sessionId: string, directory: string) => Promise<SessionSummaryForNotification | null>) | null;
+  readLastAssistantReply?: ((directory: string, sessionId: string) => Promise<{ text: string; messageId?: string }>) | null;
   readLastAssistantText?: ((directory: string, sessionId: string, maxLength: number) => Promise<string>) | null;
   getIsWindowFocused?: WindowFocusResolver | null;
 }
@@ -72,8 +75,6 @@ const localeOf = (value: JsonField) => {
   if (jsonField(value, 'trim') != null) throw new TypeError('value?.trim is not a function');
   return isString(value) ? value : undefined;
 };
-
-const NOTIFICATION_BODY_MAX_CHARS = 1000;
 
 export const createNotificationTriggerRuntime = (deps: NotificationTriggerDependencies) => {
   const {
@@ -90,6 +91,7 @@ export const createNotificationTriggerRuntime = (deps: NotificationTriggerDepend
     isAnyUiVisible = () => false,
     readSessionMetadata = null,
     readSessionSummary = null,
+    readLastAssistantReply = null,
     readLastAssistantText = null,
   } = deps;
 
@@ -168,6 +170,7 @@ export const createNotificationTriggerRuntime = (deps: NotificationTriggerDepend
       tag: payload?.tag,
       data: {
         sessionId: data.sessionId,
+        messageId: data.messageId,
         tag: payload?.tag,
         nid: payload?.nid,
         clear: payload?.clear?.join(','),
@@ -216,12 +219,9 @@ export const createNotificationTriggerRuntime = (deps: NotificationTriggerDepend
     getIsWindowFocused = cb ?? null;
   };
 
-  const buildSessionDeepLinkUrl = (sessionId: string | undefined) => {
-    if (!sessionId) {
-      return '/';
-    }
-    return `/?session=${encodeURIComponent(sessionId)}`;
-  };
+  const readTargetMetadata = readSessionMetadata
+    ? (sessionId: string) => readSessionMetadata(sessionId, { signal: AbortSignal.timeout(2000) })
+    : null;
 
   const isSubtask = async (sessionId: string) => {
     if (!readSessionMetadata) return false;
@@ -233,17 +233,25 @@ export const createNotificationTriggerRuntime = (deps: NotificationTriggerDepend
     }
   };
 
-  const readSessionContext = async (record: SessionStateRecord) => {
+  const readSessionContext = async (record: SessionStateRecord, { includeReply = true } = {}) => {
     const summary = await readSessionSummary?.(record.sessionId, record.directory).catch(() => null) ?? null;
     let lastMessage = '';
-    if (readLastAssistantText) {
-      lastMessage = await readLastAssistantText(record.directory, record.sessionId, NOTIFICATION_BODY_MAX_CHARS)
-        .catch(() => '');
+    let messageId: string | undefined;
+    if (includeReply) {
+      if (readLastAssistantReply) {
+        const reply = await readLastAssistantReply(record.directory, record.sessionId).catch(() => ({ text: '', messageId: undefined }));
+        lastMessage = reply.text;
+        messageId = reply.messageId;
+      } else if (readLastAssistantText) {
+        lastMessage = await readLastAssistantText(record.directory, record.sessionId, 0)
+          .catch(() => '');
+      }
     }
     return {
       sessionTitle: summary?.title ?? '',
       modelLabel: summary?.modelLabel ?? 'Assistant',
       lastMessage,
+      messageId,
     };
   };
 
@@ -288,6 +296,10 @@ export const createNotificationTriggerRuntime = (deps: NotificationTriggerDepend
       const bodyText = renderNotificationText(texts.readyMessage, { model_name: context.modelLabel });
       const sessionName = context.sessionTitle;
       const reply = await prepareNotificationLastMessage({ message: context.lastMessage, settings }).catch(() => '');
+      const replyTarget = await resolveReplyTarget(
+        context.messageId,
+        readTargetMetadata ? () => readTargetMetadata(record.sessionId) : null,
+      );
 
       if (!isClaimCurrent(readyTag, claim)) return;
       if (!turnStillCurrent()) {
@@ -302,6 +314,7 @@ export const createNotificationTriggerRuntime = (deps: NotificationTriggerDepend
           tag: readyTag,
           kind: 'ready',
           sessionId: record.sessionId,
+          messageId: replyTarget,
           directory: record.directory,
           requireHidden: true,
         });
@@ -315,9 +328,10 @@ export const createNotificationTriggerRuntime = (deps: NotificationTriggerDepend
           claim,
           tag: readyTag,
           data: {
-            url: buildSessionDeepLinkUrl(record.sessionId),
+            url: buildSessionDeepLinkUrl(record.sessionId, replyTarget),
             sessionId: record.sessionId,
             sessionName,
+            messageId: replyTarget,
             type: 'ready',
           },
         },
@@ -345,6 +359,10 @@ export const createNotificationTriggerRuntime = (deps: NotificationTriggerDepend
     const sessionName = context.sessionTitle;
     const errorText = await prepareNotificationLastMessage({ message: context.lastMessage, settings }).catch(() => '');
     const bodyText = errorText || texts.errorBody;
+    const replyTarget = await resolveReplyTarget(
+      context.messageId,
+      readTargetMetadata ? () => readTargetMetadata(record.sessionId) : null,
+    );
 
     if (!isClaimCurrent(errorTag, claim)) return;
     if (!turnStillCurrent()) {
@@ -359,6 +377,7 @@ export const createNotificationTriggerRuntime = (deps: NotificationTriggerDepend
         tag: errorTag,
         kind: 'error',
         sessionId: record.sessionId,
+        messageId: replyTarget,
         directory: record.directory,
         requireHidden: true,
       });
@@ -372,9 +391,10 @@ export const createNotificationTriggerRuntime = (deps: NotificationTriggerDepend
         claim,
         tag: errorTag,
         data: {
-          url: buildSessionDeepLinkUrl(record.sessionId),
+          url: buildSessionDeepLinkUrl(record.sessionId, replyTarget),
           sessionId: record.sessionId,
           sessionName,
+          messageId: replyTarget,
           type: 'error',
         },
       },
@@ -405,7 +425,7 @@ export const createNotificationTriggerRuntime = (deps: NotificationTriggerDepend
       releaseClaim(tag, claim);
       return;
     }
-    const context = await readSessionContext(record);
+    const context = await readSessionContext(record, { includeReply: false });
     if (!isCurrent()) {
       releaseClaim(tag, claim);
       return;

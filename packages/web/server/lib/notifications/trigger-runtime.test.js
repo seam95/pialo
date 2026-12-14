@@ -216,11 +216,58 @@ describe('Pi session state notifications', () => {
     expect(sendPushToAllUiSessions).not.toHaveBeenCalled();
   });
 
-  it('reads only a bounded summary without attaching the session', async () => {
+  it('reads the whole reply without attaching the session so fenced code can be dropped before cutting', async () => {
     const readLastAssistantText = vi.fn(async () => 'All set');
     const { runtime } = createRuntime({ readLastAssistantText });
     await runtime.handleSessionState(record());
-    expect(readLastAssistantText).toHaveBeenCalledWith('/work', 'ses_1', 1000);
+    expect(readLastAssistantText).toHaveBeenCalledWith('/work', 'ses_1', 0);
+  });
+
+  it('names the reply it announces so web push, desktop, and APNs open at that message', async () => {
+    const sendApnsToAllUiSessions = vi.fn(async () => {});
+    const { runtime, emitDesktopNotification, sendPushToAllUiSessions } = createRuntime({
+      sendApnsToAllUiSessions,
+      readSessionMetadata: async () => ({}),
+      readLastAssistantReply: async () => ({ text: 'All set', messageId: 'pi:ses_1:100:assistant' }),
+    });
+
+    await runtime.handleSessionState(record());
+
+    expect(emitDesktopNotification).toHaveBeenCalledWith(expect.objectContaining({
+      sessionId: 'ses_1',
+      messageId: 'pi:ses_1:100:assistant',
+    }));
+    const web = sendPushToAllUiSessions.mock.calls[0][0];
+    expect(web.data).toMatchObject({
+      sessionId: 'ses_1',
+      messageId: 'pi:ses_1:100:assistant',
+      url: '/?session=ses_1&message=pi%3Ases_1%3A100%3Aassistant',
+    });
+    expect(sendApnsToAllUiSessions.mock.calls[0][0].data).toMatchObject({
+      sessionId: 'ses_1',
+      messageId: 'pi:ses_1:100:assistant',
+    });
+  });
+
+  it('omits reply messageId for /btw sessions and when metadata cannot be read', async () => {
+    const sendApnsToAllUiSessions = vi.fn(async () => {});
+    const btw = createRuntime({
+      sendApnsToAllUiSessions,
+      readSessionMetadata: async () => ({ pialo: { kind: 'btw', originalSessionID: 'ses_parent' } }),
+      readLastAssistantReply: async () => ({ text: 'Aside answer', messageId: 'pi:ses_1:100:assistant' }),
+    });
+    await btw.runtime.handleSessionState(record());
+    expect(btw.sendPushToAllUiSessions.mock.calls[0][0].data.messageId).toBeUndefined();
+    expect(btw.sendPushToAllUiSessions.mock.calls[0][0].data.url).toBe('/?session=ses_1');
+    expect(sendApnsToAllUiSessions.mock.calls[0][0].data.messageId).toBeUndefined();
+
+    const unreadable = createRuntime({
+      readSessionMetadata: async () => { throw new Error('offline'); },
+      readLastAssistantReply: async () => ({ text: 'Done', messageId: 'pi:ses_1:100:assistant' }),
+    });
+    await unreadable.runtime.handleSessionState(record());
+    expect(unreadable.sendPushToAllUiSessions.mock.calls[0][0].data.messageId).toBeUndefined();
+    expect(unreadable.sendPushToAllUiSessions.mock.calls[0][0].data.url).toBe('/?session=ses_1');
   });
 
   it('honors the question notification preference', async () => {

@@ -123,6 +123,7 @@ export type SyncEvent =
 export type PialoNotification = {
   kind?: string
   sessionId?: string
+  messageId?: string
   directory?: string
   title?: string
   body?: string

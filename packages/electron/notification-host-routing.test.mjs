@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { findReusableHostWindowIndex, resolveForwardedNotificationRuntimeKey, resolveHostEntryForRuntimeKey, resolveSenderHostId, runtimeKeyForDeepLinkHost, stampForwardedNotification } from './notification-host-routing.mjs';
+import { findReusableHostWindowIndex, notificationOpenSessionPayload, parseSessionRoute, resolveForwardedNotificationRuntimeKey, resolveHostEntryForRuntimeKey, resolveSenderHostId, runtimeKeyForDeepLinkHost, stampForwardedNotification } from './notification-host-routing.mjs';
 
 test('local runtime key resolves to a local host entry', () => {
   assert.deepEqual(resolveHostEntryForRuntimeKey('local', {
@@ -236,4 +236,35 @@ test('a deep link host id resolves like a notification runtime key', () => {
 test('a flat forwarded payload is stamped the same way', () => {
   const stamped = stampForwardedNotification({ title: 't', runtimeKey: 'host:x' }, null);
   assert.equal(stamped.runtimeKey, 'host:x');
+});
+
+test('a notification click opens the reply it announced', () => {
+  assert.deepEqual(notificationOpenSessionPayload({
+    sessionId: 'ses_1',
+    directory: '/work/project',
+    runtimeKey: 'local',
+    messageId: 'pi:ses_1:1734160000000:assistant',
+  }), {
+    sessionId: 'ses_1',
+    directory: '/work/project',
+    runtimeKey: 'local',
+    messageId: 'pi:ses_1:1734160000000:assistant',
+  });
+});
+
+test('a notification without a session opens nothing', () => {
+  assert.equal(notificationOpenSessionPayload({ title: 'Ready', body: 'Done' }), null);
+  assert.deepEqual(notificationOpenSessionPayload({ sessionId: 'ses_1', directory: '  ', messageId: '' }), {
+    sessionId: 'ses_1',
+    directory: null,
+  });
+});
+
+test('parseSessionRoute keeps colon-delimited Pi message ids while guarding session ids', () => {
+  assert.deepEqual(parseSessionRoute('ses_1', 'pi:ses_1:1734160000000:assistant'), {
+    sessionId: 'ses_1',
+    messageId: 'pi:ses_1:1734160000000:assistant',
+  });
+  assert.deepEqual(parseSessionRoute('ses_1', 'bad id'), { sessionId: 'ses_1' });
+  assert.equal(parseSessionRoute('bad:session', 'pi:ses_1:1:assistant'), null);
 });

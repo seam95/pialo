@@ -222,4 +222,29 @@ describe('relocating a session to another directory', () => {
       destinationDirectory: destination,
     })).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' });
   });
+
+  test('reads the current turn reply with its messageId and stops at a trailing user turn', async () => {
+    const manager = SessionManager.create(source);
+    const sessionId = manager.getSessionId();
+    manager.appendMessage({ role: 'user', content: 'first prompt', timestamp: 100 });
+    manager.appendMessage({
+      role: 'assistant',
+      content: [{ type: 'text', text: 'First **answer**' }],
+      api: 'openai-completions',
+      provider: 'custom',
+      model: 'test-model',
+      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+      stopReason: 'stop',
+      timestamp: 200,
+    });
+
+    const disk = createDisk();
+    expect(await disk.readLastAssistantReply(source, sessionId)).toEqual({
+      text: 'First **answer**',
+      messageId: `pi:${sessionId}:200:assistant`,
+    });
+
+    manager.appendMessage({ role: 'user', content: 'second prompt that fails before a reply', timestamp: 300 });
+    expect(await disk.readLastAssistantReply(source, sessionId)).toEqual({ text: '' });
+  });
 });

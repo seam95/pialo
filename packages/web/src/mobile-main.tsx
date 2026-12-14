@@ -3,7 +3,7 @@ import type { RuntimeAPIs } from '@pialo/ui/lib/api/types';
 import '@pialo/ui/index.css';
 import '@pialo/ui/styles/fonts';
 import '@pialo/ui/styles/katex-css';
-import { importWithChunkRecovery } from '@pialo/ui/lib/chunkLoadRecovery';
+import { importAtStartup, startApp } from '@pialo/ui/lib/chunkLoadRecovery';
 
 declare global {
   interface Window {
@@ -14,7 +14,7 @@ declare global {
 window.__PIALO_RUNTIME_APIS__ = createConfiguredWebAPIs();
 
 
-void importWithChunkRecovery(() => import('@pialo/ui/apps/renderMobileApp'))
+startApp(() => importAtStartup(() => import('@pialo/ui/apps/renderMobileApp'))
   .then(({ renderMobileApp }) => {
     renderMobileApp(window.__PIALO_RUNTIME_APIS__ ?? createConfiguredWebAPIs());
-  });
+  }));

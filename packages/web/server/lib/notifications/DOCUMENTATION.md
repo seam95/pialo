@@ -10,7 +10,8 @@ message.
 |---|---|
 | `runtime.ts` | Watches `SessionStateRecord` transitions, deduplicates terminal completions, resolves preferences, and fans out. |
 | `template-locales.ts` | Default titles/messages and per-locale text. |
-| `message.ts` | Truncation and the bounded last-message preparation shared by every channel. |
+| `message.ts`, `plainText.ts` | 通知文本截断与单行纯文本投影（与 `packages/ui/src/lib/markdownText.ts` 保持等价并通过一致性测试约束）。 |
+| `session-target.ts` | 构造会话/回复深链（`/?session=<id>&message=<id>`），并对 `/btw` 或元数据不可读会话屏蔽 `messageId`。 |
 | `emitter-runtime.ts` | Desktop/stdout delivery and the SSE notification event. |
 | `routes.ts` | Push subscription, APNs token, visibility and notification-stream routes. |
 | `push-runtime.ts`, `apns-runtime.ts`, `push-seal.ts` | Channel delivery, subscriptions, sealing, and badge state. |
@@ -42,8 +43,10 @@ receives the Pi state record that the host also pushes on `session.state`.
 - The window receives an event only when `nativeNotificationsEnabled` is on;
   push still follows its own preference.
 - The body is a bounded summary. `readSessionSummary` lists sessions without
-  attaching, and `readLastAssistantText` opens a transcript read-only when
-  needed. A cold session is never attached just to compose a notification.
+  attaching, and `readLastAssistantReply` / `readLastAssistantText` opens a transcript read-only when
+  needed and reads the complete last assistant reply before `prepareNotificationLastMessage` drops fenced code blocks and caps the plain text at 1,000 characters (keeping web push payloads within budget). A cold session is never attached just to compose a notification.
+- `ready` 与 `error` 通知在会话非 `/btw` 且元数据可读时携带最近一条助手回复的 `messageId`，通过原生桌面通知、Web Push `url` 与 APNs `data.messageId` 传递，点击后直接定位到该回复；若当前轮在生成助手消息前失败（回扫到 `user` 消息停止），则不携带上一轮的 `messageId`。
+- 推送可见性按“令牌 + 窗口 `clientId`”追踪（每个令牌最多保留 32 个最近活跃窗口槽位，旧客户端无 `clientId` 归入空槽位），避免同一令牌下某个窗口失焦覆盖其他仍在聚焦的窗口。
 
 ## Invariants
 

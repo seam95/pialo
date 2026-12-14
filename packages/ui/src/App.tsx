@@ -17,6 +17,7 @@ import { useTraySync } from '@/hooks/useTraySync';
 import { useGlobalSessionsPolling } from '@/hooks/useGlobalSessionsPolling';
 import { useRouter } from '@/hooks/useRouter';
 import { usePushVisibilityBeacon } from '@/hooks/usePushVisibilityBeacon';
+import { usePartLoadFailedNotice } from '@/hooks/usePartLoadFailedNotice';
 import { useWebNotificationStream } from '@/hooks/useWebNotificationStream';
 import { useRelayLimitToast } from '@/hooks/useRelayLimitToast';
 import { usePwaInstallPrompt } from '@/hooks/usePwaInstallPrompt';
@@ -277,6 +278,7 @@ function App({ apis }: AppProps) {
   }, []);
 
   useChatWidthAttribute();
+  usePartLoadFailedNotice();
 
   React.useEffect(() => {
     registerRuntimeAPIs(apis);
@@ -747,6 +749,7 @@ function App({ apis }: AppProps) {
               onLocalReady={handleDesktopBootDismiss}
             />
           </React.Suspense>
+          <AppToaster />
         </div>
       </ErrorBoundary>
     );

@@ -121,6 +121,7 @@ describe('Streamdown processing policy', () => {
     const links = render(source).querySelectorAll('a');
     for (let i = 0; i < sources.length; i++) expect(links[i]?.getAttribute('href')).toBe(i < 3 ? sources[i] : null);
     expect(render('Pasted pialo://session/ses_abc?message=msg_1.').querySelector('a')?.getAttribute('href')).toBe('pialo://session/ses_abc?message=msg_1');
+    expect(render('Pasted pialo://session/ses_abc?message=pi:ses_abc:1734160000000:assistant.').querySelector('a')?.getAttribute('href')).toBe('pialo://session/ses_abc?message=pi:ses_abc:1734160000000:assistant');
     const image = render('![local](file:///workspace/a.png)').querySelector('img');
     expect(image?.getAttribute('data-tr-media-source')).toBe('file:///workspace/a.png');
     expect(image?.getAttribute('src')).toBeNull();

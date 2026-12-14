@@ -92,6 +92,7 @@ const pialoNotificationSchema = z.object({
     .object({
       kind: z.string(),
       sessionId: z.string(),
+      messageId: z.string(),
       directory: z.string(),
       title: z.string(),
       body: z.string(),

@@ -81,6 +81,27 @@ export const normalizeNotificationInput = (raw) => {
   return payload.success ? { ...input, ...payload.data } : input;
 };
 
+const SESSION_ROUTE_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
+const MESSAGE_ROUTE_ID_RE = /^[A-Za-z0-9_:-]{1,128}$/;
+
+export const parseSessionRoute = (rawSessionId, rawMessageId) => {
+  const sessionId = readTrimmedString(rawSessionId);
+  if (!SESSION_ROUTE_ID_RE.test(sessionId)) return null;
+  const messageId = readTrimmedString(rawMessageId);
+  return MESSAGE_ROUTE_ID_RE.test(messageId) ? { sessionId, messageId } : { sessionId };
+};
+
+export const notificationOpenSessionPayload = (payload) => {
+  const sessionId = readTrimmedString(payload?.sessionId);
+  if (!sessionId) return null;
+  const target = { sessionId, directory: readTrimmedString(payload?.directory) || null };
+  const runtimeKey = readTrimmedString(payload?.runtimeKey);
+  const messageId = readTrimmedString(payload?.messageId);
+  if (runtimeKey) target.runtimeKey = runtimeKey;
+  if (messageId) target.messageId = messageId;
+  return target;
+};
+
 export const stampForwardedNotification = (rawInput, hostWindowId) => {
   const { payload: _nested, ...flat } = normalizeNotificationInput(rawInput);
   return {

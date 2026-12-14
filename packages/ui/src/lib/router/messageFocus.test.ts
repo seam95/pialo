@@ -65,7 +65,12 @@ describe('message focus requests', () => {
         if (request) settleMessageFocus(request);
     });
 
-    test('ignores identifiers outside the link alphabet', () => {
+    test('accepts Pi message identifiers and ignores identifiers outside the link alphabet', () => {
+        requestMessageFocus('ses_a', 'pi:ses_a:1734160000000:assistant');
+        const accepted = peekMessageFocus('ses_a');
+        expect(accepted?.messageId).toBe('pi:ses_a:1734160000000:assistant');
+        if (accepted) settleMessageFocus(accepted);
+
         requestMessageFocus('ses_a', 'msg"]');
         expect(peekMessageFocus('ses_a')).toBeNull();
     });

@@ -1149,10 +1149,10 @@ export interface PermissionsAPI {
 export interface NotificationPayload {
   title?: string;
   body?: string;
-
   tag?: string;
   kind?: string;
   sessionId?: string;
+  messageId?: string;
   directory?: string;
   runtimeKey?: string;
   requireHidden?: boolean;

@@ -1,6 +1,6 @@
 import { isRecord } from '../shared/guards.js';
 import { TOMBSTONE_TTL_MS, applyFolderChanges, folderChangesBodySchema } from './folder-changes.js';
-import type { FolderSnapshot, FolderTombstones, SessionFolder, SessionFoldersApp, SessionFoldersDependencies, SessionFoldersMap, StoredFolderSnapshot } from './contracts.js';
+import type { FolderSnapshot, FolderTombstones, MemberTombstones, SessionFolder, SessionFoldersApp, SessionFoldersDependencies, SessionFoldersMap, StoredFolderSnapshot } from './contracts.js';
 
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
 
@@ -36,6 +36,12 @@ const isFolderTombstones = (tombstones: unknown): tombstones is FolderTombstones
     && Object.values(tombstones).every(isDeletionTime))
 );
 
+const isMemberTombstones = (tombstones: unknown): tombstones is MemberTombstones | undefined => (
+  tombstones === undefined
+  || (isObjectRecord(tombstones)
+    && Object.values(tombstones).every((members) => members !== undefined && isFolderTombstones(members)))
+);
+
 const isStoredFolderSnapshot = (snapshot: unknown): snapshot is StoredFolderSnapshot => (
   isObjectRecord(snapshot)
   && 'version' in snapshot && snapshot.version === 1
@@ -43,6 +49,7 @@ const isStoredFolderSnapshot = (snapshot: unknown): snapshot is StoredFolderSnap
   && 'collapsedFolderIds' in snapshot && Array.isArray(snapshot.collapsedFolderIds)
   && snapshot.collapsedFolderIds.every(isSessionId)
   && (!('deletedFolderIds' in snapshot) || isFolderTombstones(snapshot.deletedFolderIds))
+  && (!('removedMemberIds' in snapshot) || isMemberTombstones(snapshot.removedMemberIds))
 );
 
 const EMPTY_SNAPSHOT: FolderSnapshot = Object.freeze({ version: 1, foldersMap: {}, collapsedFolderIds: [], updatedAt: 0 });
@@ -119,7 +126,7 @@ const mergeSnapshots = (current: StoredFolderSnapshot, incoming: StoredFolderSna
     hasFiniteRevision(current.updatedAt) ? current.updatedAt : 0,
     hasFiniteRevision(incoming.updatedAt) ? incoming.updatedAt : 0,
   );
-  return { version: 1, foldersMap: mergedScopes, collapsedFolderIds, deletedFolderIds, updatedAt };
+  return { version: 1, foldersMap: mergedScopes, collapsedFolderIds, deletedFolderIds, removedMemberIds: current.removedMemberIds, updatedAt };
 };
 
 const isMissingFileError = (error: unknown): error is { code: 'ENOENT' } => (
