@@ -3285,6 +3285,8 @@ export const dict: Record<I18nKey, string> = {
   'mobileUpdate.toast.available.description': 'Wersja {version} jest gotowa dla Androida.',
   'mobileUpdate.toast.actions.download': 'Pobierz',
   'updateDialog.fallback.updateViaTerminal': 'Lub zaktualizuj przez terminal:',
+  'updateDialog.fallback.runAsRoot': 'Uruchom na serwerze jako root:',
+  'updateDialog.error.npmPermissionDenied': 'Brak prawa zapisu do {directory}.',
   'updateDialog.desktopHostInstall': 'Pialo {version} jest dostępny. Zaktualizuj go na komputerze, na którym działa.',
   'updateDialog.header.updateAvailable': 'Dostępna aktualizacja',
   'updateDialog.header.updating': 'Aktualizowanie Pialo...',

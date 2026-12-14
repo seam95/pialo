@@ -3157,6 +3157,8 @@ export const dict: Record<I18nKey, string> = {
   'updateDialog.status.waitingForServer': 'في انتظار الخادم…',
   'updateDialog.status.autoReloadHint': 'ستُعاد تحميل الصفحة تلقائيًا عند اكتمال التحديث.',
   'updateDialog.fallback.updateViaTerminal': 'أو حدّث عبر الطرفية:',
+  'updateDialog.fallback.runAsRoot': 'نفّذ على الخادم بحساب root:',
+  'updateDialog.error.npmPermissionDenied': 'تعذّرت الكتابة في {directory}.',
   'updateDialog.desktopHostInstall': 'يتوفر Pialo {version}. حدّثه على الكمبيوتر الذي يعمل عليه.',
   'updateDialog.actions.copyCommand': 'نسخ الأمر',
   'updateDialog.actions.copied': 'تم النسخ!',

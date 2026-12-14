@@ -22,12 +22,13 @@ import {
 } from '../cli-output.js';
 import type { CliOptions } from './cli-args.js';
 import type { ServeOptions } from './commands-serve.js';
+import { readLaunchEnv } from './cli-launch-env.js';
 import type { JsonValue } from '../../server/lib/shared/json-values.js';
 
 export type RunningInstance = Awaited<ReturnType<typeof discoverRunningInstances>>[number];
 
 export interface UpdateDependencies {
-  importFromFilePath: (filePath: string) => Promise<Pick<typeof import('../../server/lib/package-manager.js'), 'checkForUpdates' | 'executeUpdate' | 'detectPackageManager' | 'getCurrentVersion'>>;
+  importFromFilePath: (filePath: string) => Promise<Pick<typeof import('../../server/lib/package-manager.js'), 'checkForUpdates' | 'executeUpdate' | 'detectPackageManager' | 'getCurrentVersion' | 'getNpmUpdatePermissionError'>>;
   packageManagerPath: string;
   serveCommand: (options: ServeOptions) => Promise<number>;
   discoverInstances?: () => Promise<RunningInstance[]>;
@@ -75,6 +76,7 @@ function createUpdateCommand({
       executeUpdate,
       detectPackageManager,
       getCurrentVersion,
+      getNpmUpdatePermissionError,
     } = await importFromFilePath(packageManagerPath);
 
     const runningInstances = await discoverInstances();
@@ -119,6 +121,16 @@ function createUpdateCommand({
       return;
     }
 
+    const pm = detectPackageManager();
+    const permissionError = getNpmUpdatePermissionError(pm);
+    if (permissionError) {
+      updateSpin?.error('Update stopped');
+      if (showOutput) {
+        clackOutro('update failed');
+      }
+      throw new Error(permissionError.message);
+    }
+
     if (showOutput && !updateSpin) {
       logStatus('info', `updating ${updateInfo.currentVersion || currentVersion} -> ${updateInfo.version || 'latest'}`);
     }
@@ -161,13 +173,14 @@ function createUpdateCommand({
         host: storedOptions.host,
         explicitPort: true,
         uiPassword: storedOptions.uiPassword,
+        apiOnly: storedOptions.apiOnly === true,
+        launchEnv: readLaunchEnv(storedOptions.launchEnv),
         suppressStartupSummary: true,
         suppressUiPasswordWarning: true,
         quiet: true,
       });
     };
 
-    const pm = detectPackageManager();
     const result = executeUpdate(pm, {
       targetVersion: updateInfo.version,
       silent: isJsonMode(options) || isQuietMode(options),

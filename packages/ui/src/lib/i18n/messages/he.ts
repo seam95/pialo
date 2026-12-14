@@ -3156,6 +3156,8 @@ export const dict = {
   'updateDialog.status.waitingForServer': 'ממתין לשרת…',
   'updateDialog.status.autoReloadHint': 'הדף ייטען מחדש אוטומטית כשהעדכון יסתיים.',
   'updateDialog.fallback.updateViaTerminal': 'או לעדכן דרך המסוף:',
+  'updateDialog.fallback.runAsRoot': 'יש להריץ בשרת בתור root:',
+  'updateDialog.error.npmPermissionDenied': 'אין הרשאת כתיבה אל {directory}.',
   'updateDialog.desktopHostInstall': 'Pialo {version} זמין. יש לעדכן אותו במחשב שבו הוא פועל.',
   'updateDialog.actions.copyCommand': 'העתק פקודה',
   'updateDialog.actions.copied': 'הועתק!',

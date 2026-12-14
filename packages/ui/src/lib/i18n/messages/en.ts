@@ -3258,6 +3258,8 @@ export const dict = {
   'updateDialog.status.waitingForServer': 'Waiting for server...',
   'updateDialog.status.autoReloadHint': 'The page will reload automatically when the update is complete.',
   'updateDialog.fallback.updateViaTerminal': 'Or update via terminal:',
+  'updateDialog.fallback.runAsRoot': 'Run on the server as root:',
+  'updateDialog.error.npmPermissionDenied': "Can't write to {directory}.",
   'updateDialog.desktopHostInstall': 'Pialo {version} is available. Update it on the computer it runs on.',
   'updateDialog.actions.copyCommand': 'Copy command',
   'updateDialog.actions.copied': 'Copied!',

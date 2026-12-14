@@ -23,6 +23,40 @@ async function withTempPialoDataDir(fn) {
 }
 
 describe('update command', () => {
+  it('reports the denied folder before trying to stop a running server', async () => {
+    const message = "Can't write to /usr/local/bin.\nRun the update as root: sudo pialo update";
+    const executeUpdate = vi.fn();
+    const serveCommand = vi.fn();
+    let shutdownRequests = 0;
+    const server = http.createServer((_req, res) => {
+      shutdownRequests += 1;
+      res.writeHead(503).end();
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const { port } = server.address();
+      const updateCommand = createUpdateCommand({
+        packageManagerPath: '/fake/package-manager.js',
+        serveCommand,
+        discoverInstances: async () => [{ port, pid: null, host: '127.0.0.1' }],
+        startupService: { findInstance: () => null, restart: vi.fn() },
+        importFromFilePath: async () => ({
+          checkForUpdates: async () => ({ available: true, version: '2.8.2' }),
+          detectPackageManager: () => 'npm',
+          getNpmUpdatePermissionError: () => ({ directory: '/usr/local/bin', message }),
+          getCurrentVersion: () => '2.8.1',
+          executeUpdate,
+        }),
+      });
+      await expect(updateCommand({ json: true })).rejects.toThrow(message);
+      expect(shutdownRequests).toBe(0);
+      expect(executeUpdate).not.toHaveBeenCalled();
+      expect(serveCommand).not.toHaveBeenCalled();
+    } finally {
+      await new Promise(resolve => server.close(resolve));
+    }
+  });
+
   it('uses the package-manager helpers on the update-available path', async () => {
     await withTempPialoDataDir(async () => {
       const originalWrite = process.stdout.write;
@@ -34,6 +68,7 @@ describe('update command', () => {
         importFromFilePath: vi.fn(async () => ({
           checkForUpdates: vi.fn(async () => ({ available: true, version: '9.9.9' })),
           detectPackageManager: vi.fn(() => 'npm'),
+          getNpmUpdatePermissionError: () => null,
           executeUpdate,
           getCurrentVersion: vi.fn(() => '1.0.0'),
         })),
@@ -87,6 +122,7 @@ describe('update command', () => {
         importFromFilePath: vi.fn(async () => ({
           checkForUpdates: vi.fn(async () => ({ available: true, version: '9.9.9' })),
           detectPackageManager: vi.fn(() => 'pnpm'),
+          getNpmUpdatePermissionError: () => null,
           executeUpdate: vi.fn(() => {
             calls.push('install');
             return installResult;
@@ -194,6 +230,23 @@ describe('update command', () => {
       expect(serveCommand.mock.calls[0][0]).toMatchObject({ port: 1, explicitPort: true });
     });
 
+    it('starts a daemon instance again with the launch settings it was started with', async () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pialo-update-instance-'));
+      const instanceFilePath = path.join(dir, 'pialo-1.json');
+      fs.writeFileSync(instanceFilePath, JSON.stringify({ port: 1, launchMode: 'daemon', apiOnly: true, launchEnv: { PIALO_NODE_BINARY: '/opt/node22/bin/node' } }));
+      try {
+        const { serveCommand, error } = await runUpdate({
+          serviceVersionReached: true,
+          instances: [{ pid: 999999, port: 1, pidFilePath: '/fake/pid', instanceFilePath, launchMode: 'daemon' }],
+          serviceInstance: null,
+        });
+        expect(error).toBeNull();
+        expect(serveCommand.mock.calls[0][0]).toMatchObject({ port: 1, apiOnly: true, launchEnv: { PIALO_NODE_BINARY: '/opt/node22/bin/node' } });
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
     it('brings the stopped instances back on the installed version when the install fails', async () => {
       const daemon = {
         pid: 999999,
@@ -262,6 +315,7 @@ describe('update command', () => {
         importFromFilePath: vi.fn(async () => ({
           checkForUpdates: vi.fn(async () => ({ available: true, version: '9.9.9' })),
           detectPackageManager: vi.fn(() => 'npm'),
+          getNpmUpdatePermissionError: () => null,
           executeUpdate,
           getCurrentVersion: vi.fn(() => '1.0.0'),
         })),

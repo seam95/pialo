@@ -2953,6 +2953,8 @@ export const dict = {
   'updateDialog.status.waitingForServer': 'En attente du serveur...',
   'updateDialog.status.autoReloadHint': 'La page se rechargera automatiquement une fois la mise à jour terminée.',
   'updateDialog.fallback.updateViaTerminal': 'Ou mettre à jour via le terminal :',
+  'updateDialog.fallback.runAsRoot': 'Exécuter sur le serveur en tant que root :',
+  'updateDialog.error.npmPermissionDenied': 'Écriture impossible dans {directory}.',
   'updateDialog.desktopHostInstall': 'Pialo {version} est disponible. Mettez-le à jour sur l’ordinateur où il s’exécute.',
   'updateDialog.actions.copyCommand': 'Commande Copier',
   'updateDialog.actions.copied': 'Copié!',

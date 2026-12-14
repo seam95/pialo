@@ -8,7 +8,10 @@ import { fetchUpdateNotes } from './changelog/update-notes.js';
 import { compareVersions } from './version-order.js';
 
 import { resolveNpmRegistryRequest } from './npm/npm-registry-config.js';
+import { getCommandOutput, getSpawnSyncBaseOptions } from './package-manager-probe.js';
 import { parseJsonFileText, type JsonObject, type JsonValue } from './shared/json-values.js';
+
+export { getNpmUpdatePermissionError } from './npm-update-permissions.js';
 
 type VersionValue = JsonValue | undefined;
 type PackageManager = 'npm' | 'pnpm' | 'yarn' | 'bun';
@@ -66,10 +69,6 @@ const RELEASE_REPO = process.env.PIALO_RELEASE_REPO?.trim() || '';
 const GITHUB_RELEASES_URL = RELEASE_REPO ? `https://github.com/${RELEASE_REPO}/releases` : '';
 const GITHUB_RELEASES_API_URL = RELEASE_REPO ? `https://api.github.com/repos/${RELEASE_REPO}/releases` : '';
 let cachedDetection: { packageManager: PackageManager; reason: DetectionReason } | null = null;
-
-function getSpawnSyncBaseOptions() {
-  return process.platform === 'win32' ? { windowsHide: true } : {};
-}
 const UPDATE_CHECK_URL = process.env.PIALO_UPDATE_API_URL?.trim() || '';
 
 function mapPlatform(value: string) {
@@ -249,26 +248,6 @@ function getUniquePaths(paths: string[]) {
     result.push(path.resolve(value));
   }
   return result;
-}
-
-function getCommandOutput(command: string, args: string[]) {
-  try {
-    const result = spawnSync(command, args, {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-      timeout: 10000,
-      ...getSpawnSyncBaseOptions(),
-    });
-
-    if (result.status !== 0) {
-      return null;
-    }
-
-    const stdout = result.stdout.trim();
-    return stdout || null;
-  } catch {
-    return null;
-  }
 }
 
 function getGlobalBinDirs(pm: string) {

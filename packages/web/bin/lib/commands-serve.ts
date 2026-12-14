@@ -23,6 +23,7 @@ import {
 } from '../cli-output.js';
 import type { CliOptions } from './cli-args.js';
 import type { CliNotice } from './cli-process.js';
+import { captureLaunchEnv, withRestoredLaunchEnv, type LaunchEnv } from './cli-launch-env.js';
 import { isString } from '../../server/lib/shared/object-guards.js';
 
 export interface ServeOptions extends Partial<Omit<CliOptions, 'port' | 'host' | 'uiPassword' | 'apiOnly'>> {
@@ -34,6 +35,7 @@ export interface ServeOptions extends Partial<Omit<CliOptions, 'port' | 'host' |
   suppressUiPasswordWarning?: boolean;
   suppressStartupSummary?: boolean;
   suppressQuietOutput?: boolean;
+  launchEnv?: LaunchEnv | undefined;
 }
 
 interface GeneratedPasswordResult {
@@ -76,6 +78,7 @@ function createServeCommand({
   setForegroundShutdown,
 }: ServeDependencies) {
 async function serveCommand(options: ServeOptions) {
+  return withRestoredLaunchEnv(process.env, options.launchEnv, async () => {
     const showOutput = shouldRenderHumanOutput(options);
     const jsonMessages: { level: string; code: string | undefined; message: string }[] = [];
     const emitNotice = (notice: CliNotice) => {
@@ -292,12 +295,13 @@ async function serveCommand(options: ServeOptions) {
     }
 
     const serveSpin = showOutput ? createSpinner(options) : null;
+    const childBaseEnv = withoutInjectedEnv(process.env);
 
     const child = spawn(runtimeBin, serverArgs, {
       detached: true,
       windowsHide: true,
       stdio: ['ignore', logFd, logFd, 'ipc'],
-      env: assignInjectedEnv({ ...withoutInjectedEnv(process.env) }, {
+      env: assignInjectedEnv({ ...childBaseEnv }, {
         PIALO_PORT: String(targetPort),
         PIALO_RUNTIME: 'web',
         PIALO_HOST: effectiveHost,
@@ -384,6 +388,7 @@ async function serveCommand(options: ServeOptions) {
       launchMode: 'daemon',
       uiPassword: effectiveUiPassword,
       apiOnly: options.apiOnly === true,
+      launchEnv: captureLaunchEnv(childBaseEnv),
     }, emitNotice);
 
     const serveResult = {
@@ -432,6 +437,7 @@ async function serveCommand(options: ServeOptions) {
     }
 
     return resolvedPort;
+  });
 }
 
   return serveCommand;

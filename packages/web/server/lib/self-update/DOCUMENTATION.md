@@ -49,6 +49,7 @@ within a ten-minute overall deadline. 服务端经历连接被拒后若以旧版
       alone. An empty list means the changelog has no notes for it; 502 means
       no source could be read, so the page never shows an outage as "no notes".
   - `POST /api/pialo/update-install`
+    - Linux 下通过 npm 更新且确认目录不可写时，会在清理失败标记、启动安装或停止服务端前返回 409 `UPDATE_NPM_PERMISSION_DENIED`，附带 `directory` 供弹窗本地化展示以及完整的终端提示 `error`（不自动执行 `sudo`）。
     - A copy no package manager installed answers 409 before any command
       runs: a global install would add a second copy and leave the running
       one as it is. Detection reports such a copy as `unmanaged-install` when

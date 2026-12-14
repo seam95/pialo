@@ -10,6 +10,7 @@ import { candidateUrlType, isLocalOnlyCandidateSet, isLoopbackCandidateUrl, norm
 import { isBoolean, isString } from '../shared/object-guards.js';
 import { hasRelayProvenance } from '../relay/provenance.js';
 import { createApiAuthGate } from './api-auth-gate.js';
+import { createBrowserSessionAuth } from './browser-session-auth.js';
 import { SERVER_COMPATIBILITY } from './health-route.js';
 import type { Application, ExpressFactory, NextFunction, Request, RequestHandler, Response } from '../shared/http-contracts.js';
 import type { DiagnosticJournal } from '../diagnostics/contracts.js';
@@ -427,35 +428,31 @@ export const registerAuthAndAccessRoutes = (app: Application, dependencies: Auth
   const PAIRING_REDEEM_RATE_LIMIT_MAX_ATTEMPTS = 10;
   const pairingRedeemAttempts = new Map<string, { count: number; firstAttemptAt: number }>();
 
-  const runWithUiAuth = async (req: Request, res: Response, next: NextFunction, handler: () => Promise<void | Response>, options: { sessionOnly?: boolean } = {}) => {
-    try {
-      const requireAuth = options.sessionOnly === true && uiAuthController.requireSessionAuth
-        ? uiAuthController.requireSessionAuth
-        : uiAuthController.requireAuth;
-      await requireAuth(req, res, async () => {
-        await handler();
-      });
-    } catch (error) {
-      next(error);
+  const requireBrowserSession = createBrowserSessionAuth({ tunnelAuthController, uiAuthController });
+
+  const resolveClientManagementContext = async (req: Request, res: Response): Promise<ManagementAuthContext | null> => {
+    const requestScope = tunnelAuthController.classifyRequestScope(req);
+    if (requestScope === 'tunnel' || requestScope === 'unknown-public') {
+      const bearerToken = getBearerTokenFromRequest(req);
+      const bearerAuth = bearerToken && remoteClientAuthRuntime.authenticateBearerToken
+        ? await remoteClientAuthRuntime.authenticateBearerToken(bearerToken, req)
+        : null;
+      return bearerAuth?.client ? { type: 'client', clientId: bearerAuth.client.id, client: bearerAuth.client } : null;
     }
+    return uiAuthController.resolveAuthContext
+      ? uiAuthController.resolveAuthContext(req, res, { allowClientAuth: true, allowUrlToken: false })
+      : null;
   };
 
   const runWithClientManagementAuth = async (req: Request, res: Response, next: NextFunction, handler: (context: ManagementAuthContext) => Promise<void | Response>) => {
     try {
-      if (uiAuthController.resolveAuthContext) {
-        const context = await uiAuthController.resolveAuthContext(req, res, {
-          allowClientAuth: true,
-          allowUrlToken: false,
-        });
-        if (context?.type === 'session' || context?.type === 'client') {
-          await handler(context);
-          return;
-        }
+      const context = await resolveClientManagementContext(req, res);
+      if (context?.type === 'session' || context?.type === 'client') {
+        await handler(context);
+        return;
       }
 
-      await runWithUiAuth(req, res, next, async () => {
-        await handler({ type: 'session' });
-      }, { sessionOnly: true });
+      await requireBrowserSession(req, res, () => handler({ type: 'session' }));
     } catch (error) {
       next(error);
     }
@@ -463,28 +460,21 @@ export const registerAuthAndAccessRoutes = (app: Application, dependencies: Auth
 
   const runWithClientCreateAuth = async (req: Request, res: Response, next: NextFunction, handler: (context: ManagementAuthContext) => Promise<void | Response>) => {
     try {
-      if (uiAuthController.resolveAuthContext) {
-        const context = await uiAuthController.resolveAuthContext(req, res, {
-          allowClientAuth: true,
-          allowUrlToken: false,
-        });
-        if (context?.type === 'session') {
-          await handler(context);
+      const context = await resolveClientManagementContext(req, res);
+      if (context?.type === 'session') {
+        await handler(context);
+        return;
+      }
+      if (context?.type === 'client') {
+        const client = await clientRecordFromAuthContext(context);
+        if (client?.clientKind === 'desktop-local') {
+          await handler({ ...context, client });
           return;
         }
-        if (context?.type === 'client') {
-          const client = await clientRecordFromAuthContext(context);
-          if (client?.clientKind === 'desktop-local') {
-            await handler({ ...context, client });
-            return;
-          }
-          return res.status(403).json({ error: 'Client tokens cannot create remote clients' });
-        }
+        return res.status(403).json({ error: 'Client tokens cannot create remote clients' });
       }
 
-      await runWithUiAuth(req, res, next, async () => {
-        await handler({ type: 'session' });
-      }, { sessionOnly: true });
+      await requireBrowserSession(req, res, () => handler({ type: 'session' }));
     } catch (error) {
       next(error);
     }

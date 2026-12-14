@@ -145,3 +145,7 @@ The upstream WebSocket receives an explicit HTTP origin derived from its target.
 The `ws` client makes origin optional, while protected upstreams require it.
 The pending queue checks that a shifted frame exists before reading its tuple;
 the synchronous queue loop guarantees occupancy during normal forwarding.
+
+### 为什么 Linux 下 npm 更新检查所在目录的写入权限
+
+npm 替换全局包和可执行链接前会移走旧包与旧链接，即使包文件本身可读，仍需要 scope 目录（`@pialo`）与全局 `bin` 目录的写和执行权限。当 npm 关闭了 bin 链接且不存在旧链接时，可以跳过 `bin` 目录检查。CLI 与 Web 更新路由在停止服务端前执行这项预检（`npm-update-permissions.ts`）；目录无法解析时交由 npm 自行处理，只有确认返回 `EACCES` 才触发 root 权限提示。

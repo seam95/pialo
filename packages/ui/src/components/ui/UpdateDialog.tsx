@@ -156,6 +156,7 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
   const [copied, setCopied] = useState(false);
   const [webUpdateState, setWebUpdateState] = useState<WebUpdateState>('idle');
   const [webError, setWebError] = useState<string | null>(null);
+  const [unwritableDirectory, setUnwritableDirectory] = useState<string | null>(null);
   const [stillRunningVersion, setStillRunningVersion] = useState<string | null>(null);
 
   const normalizedVersion = info?.version?.replace(/^v/, '') || '';
@@ -182,12 +183,13 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
   const desktopHostInstall = isWebRuntime && info?.installBlocked === 'desktop-host';
   const manualDesktopInstall = info?.installBlocked === 'manual-install'
     && ((!isWebRuntime && !isMobileRuntime) || (isWebRuntime && info?.packageManager === 'electron'));
-  const updateCommand = info?.updateCommand || 'pialo update';
+  const updateCommand = unwritableDirectory ? 'sudo pialo update' : (info?.updateCommand || 'pialo update');
 
   useEffect(() => {
     if (!open) {
       setWebUpdateState('idle');
       setWebError(null);
+      setUnwritableDirectory(null);
       setStillRunningVersion(null);
     }
   }, [open]);
@@ -206,12 +208,14 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
   const handleWebUpdate = useCallback(async () => {
     setWebUpdateState('updating');
     setWebError(null);
+    setUnwritableDirectory(null);
 
     const result = await installWebUpdate();
 
     if (!result.success) {
       setWebUpdateState('error');
       setWebError(result.error || t('updateDialog.error.updateFailed'));
+      setUnwritableDirectory(result.unwritableDirectory ?? null);
       return;
     }
 
@@ -243,6 +247,9 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
   const installFailure = webUpdateState === 'failed' && stillRunningVersion !== null
     ? t('updateDialog.error.installFailed', { version: describeVersion(stillRunningVersion, info?.version) })
     : null;
+  const updateError = unwritableDirectory
+    ? t('updateDialog.error.npmPermissionDenied', { directory: unwritableDirectory })
+    : error || webError || installFailure;
 
   const changelog = useMemo<ParsedChangelog | null>(() => {
     if (!info?.body) {
@@ -402,7 +409,7 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
             <div className="space-y-2 mt-4">
               <div className="flex items-center gap-2 typography-meta text-muted-foreground">
                 <Icon name="terminal" className="h-4 w-4" />
-                <span>{t('updateDialog.fallback.updateViaTerminal')}</span>
+                <span>{t(unwritableDirectory ? 'updateDialog.fallback.runAsRoot' : 'updateDialog.fallback.updateViaTerminal')}</span>
               </div>
               <div className="flex items-center gap-2 p-1 ps-3 bg-surface-elevated/50 rounded-md border border-border">
                 <ScrollableOverlay as="code" outerClassName="overlay-scrollbar-wrapper--no-gutter flex-1 min-w-0" fillContainer={false} className="font-mono text-sm text-foreground whitespace-nowrap">
@@ -455,9 +462,9 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
             </p>
           )}
 
-          {(error || webError || installFailure) && (
+          {updateError && (
             <div className="p-3 mt-4 bg-[var(--status-error-background)] border border-[var(--status-error-border)] rounded-lg">
-              <p className="text-sm text-[var(--status-error)]">{error || webError || installFailure}</p>
+              <p className="text-sm text-[var(--status-error)]">{updateError}</p>
             </div>
           )}
         </div>

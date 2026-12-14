@@ -1033,6 +1033,32 @@ describe('lifecycle commands with unmanaged explicit ports', () => {
     });
   });
 
+  it('restart starts the server with the launch settings it was started with, not the restarting shell\'s', async () => {
+    await withTempPialoDataDir(async () => {
+      const server = await startMockPialoServer();
+      const instanceFile = await getInstanceFilePath(server.port);
+      fs.writeFileSync(instanceFile, JSON.stringify({
+        port: server.port,
+        launchMode: 'daemon',
+        launchEnv: { PIALO_NODE_BINARY: '/opt/node22/bin/node' },
+      }));
+      const served = [];
+      try {
+        await captureStdout(() => commands.restart.call({
+          stop: async () => {},
+          serve: async (options) => {
+            served.push(options);
+            return options.port;
+          },
+        }, { explicitPort: true, port: server.port, host: '127.0.0.1', json: true }));
+        expect(served).toHaveLength(1);
+        expect(served[0].launchEnv).toEqual({ PIALO_NODE_BINARY: '/opt/node22/bin/node' });
+      } finally {
+        await server.close();
+      }
+    });
+  });
+
   it('restart --port restarts a live unmanaged server through the shared explicit-port discovery path', async () => {
     await withTempPialoDataDir(async () => {
       const server = await startMockPialoServer();

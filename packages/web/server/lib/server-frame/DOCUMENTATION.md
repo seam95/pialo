@@ -10,7 +10,7 @@ This module owns the frame around the feature runtimes: CLI options and the dire
 
 - Private diagnostic exports check the socket peer and reject relayed requests because forwarding headers do not prove that the caller is on this machine. Pairing redemption rate limits also use the socket peer because that endpoint is unauthenticated and forwarding headers can change a bucket.
 - Learned server addresses carry the stable signing-key identity so clients can verify an address before sending it a bearer token. Reachable non-loopback browser origins supplement interface discovery because a reverse-proxy domain may be the only usable direct address.
-- UI sessions and the desktop shell's local client can manage all devices; other client tokens are limited to their own record. Push registrations are removed before revoked device rows, while their ownership can still be identified; cleanup failure preserves rows for retry. A revocation already persisted remains successful if its later push cleanup fails.
+- UI 会话、隧道作用域内的隧道会话以及桌面外壳本地客户端可以管理所有设备；其余客户端 token 仅限操作自身记录。隧道作用域内未携带上述任一凭证的请求按已锁定隧道返回 401。Push registrations are removed before revoked device rows, while their ownership can still be identified; cleanup failure preserves rows for retry. A revocation already persisted remains successful if its later push cleanup fails.
 - Sandboxed preview reads rely on path grants, and MCP OAuth callbacks rely on issued state.
 - 可视化资产路由（`/api/viz-assets/:version/:asset`）按 `PIALO_DIST_DIR` → `webPackagePaths.dist` 读取 `viz-assets/<version>/`，因此 `--api-only` 与打包态 Electron 使用同一条注册路径；静态路由不参与，因为它只服务 `dist` 根下的页面。
 - 可视化解析路由取当前 Pi 宿主的存储（`visualizations()`）。宿主重启或目录迁移会整体替换存储，因此注册期不能缓存实例；宿主尚未就绪时返回 503，而不是用旧宿主的读取器继续回答。
@@ -46,12 +46,17 @@ The server port getter returns null before a port is known. The local-file
 collector accepts an optional number and selects a web log only for a positive
 integer, so omitting the null port preserves its source selection.
 
+### 为什么隧道会话可管理设备但通行密钥与认证重置仍拒绝隧道访问
+
+通过隧道进入的浏览器使用一次性连接链接登录，仅持有隧道会话，无法在隧道作用域内获取 UI 会话。`/api` 网关已向该隧道会话开放完整 API，因此设备管理路由此前单独要求 UI 会话会导致隧道内打开“连接到此服务器”时始终报 401。设备管理路由注册在 `/api` 网关之前，现在在隧道作用域内不接受 UI 会话（避免无密码模式自动签发会话或复用本地 UI Cookie 绕过隧道锁），仅接受客户端 token 或通过 `browser-session-auth.ts` 校验的有效隧道会话；通行密钥和认证重置会改变宿主本地登录方式，因此继续在隧道上返回 403。
+
 ## Modules
 
 - `cli-options.ts`: CLI and environment option parsing for server startup.
 - `cli-entry-runtime.ts`: direct-execution detection, option parsing and server bootstrap.
 - `bootstrap-runtime.ts`: base app route wiring.
 - `core-routes.ts`: status, auth, access and settings utility routes.
+- `browser-session-auth.ts`: 无 UI 会话或客户端 token 时设备管理路由使用的浏览器会话校验（隧道作用域内校验隧道会话，其余场景校验 UI 会话）。
 - `server-utils-runtime.ts`: augmented PATH for spawned Git, terminal, file search and exec commands.
 - `static-routes-runtime.ts`: static assets, SPA fallback and manifest route wiring.
 - `feature-routes-runtime.ts`: composes the retained Pialo feature routes: settings, themes, project context, session folders/drafts, session archive, Git/FS/environment/terminal-adjacent routes, scheduled-task config, markdown image grants, visualization resolve, visualization shell assets served from the deployed `dist`, Pi images and the global AGENTS.md editor. Git and worktree bootstrap share one durable store.
