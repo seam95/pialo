@@ -8,6 +8,7 @@ export const WORK_STATUS_SECTION_IDS = [
   'tasks',
   'telemetry',
   'subagents',
+  'backgroundCommands',
   'pinned',
 ] as const;
 
@@ -19,6 +20,7 @@ export const WORK_STATUS_SECTION_LABEL_KEYS = {
   tasks: 'chat.workStatus.section.tasks',
   telemetry: 'chat.workStatus.section.telemetry',
   subagents: 'chat.workStatus.section.subagents',
+  backgroundCommands: 'chat.workStatus.section.backgroundCommands',
   pinned: 'chat.workStatus.section.pinned',
 } as const satisfies Record<WorkStatusSectionId, I18nKey>;
 

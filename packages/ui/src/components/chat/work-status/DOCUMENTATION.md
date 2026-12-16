@@ -4,7 +4,7 @@ A card rendered to the right of the transcript, in the right slot it shares
 with the context panel. It reports the current session's context use,
 auto-compaction reserve and high-water compact action, cache hit, high-frequency
 turn telemetry (TTFT and generation speed), its Git work, its subagents, its
-pinned messages and the session's todo plan. Detailed category tables,
+running background commands, its pinned messages and the session's todo plan. Detailed category tables,
 instruction files, skills and MCP tool breakdowns live exclusively in the right
 Context panel.
 
@@ -63,6 +63,11 @@ own data fetching and reconciliation; the layout's right slot owns column width.
   ticker for the current turn's elapsed time. No timer is shown until the
   activity store has an observed start; blocked, settled, and collapsed rows do
   not mount a running counter.
+- The background commands section lists the running background commands and
+  image jobs of the session tree (the session and the subagent sessions under
+  it). Each command row stops its own command; the heading's stop-all acts on
+  commands only. Rows leave with the store once a command ends or the host
+  changes, and the section renders nothing while the tree runs nothing.
 - Pinned-message selectors retain only pinned text. Selecting the entire parts
   map would redraw on every stream update and retain evicted transcript parts
   through render closures.
@@ -281,6 +286,7 @@ and is shared with no other block.
 | Subagent activity and context | the child's own messages and parts in the directory store (`subagentActivity.ts`, `SubagentLive.tsx`), one leaf subscription per row | see *What a subagent is doing* below |
 | Subagent report | the newest `<subagent>` report in the parent: a report message for a background run, the call's own result for a foreground one (`useSubagentReports`) | recomputed when the parent's message list changes (per message, never per streamed part), with each message's and each part array's reports cached; nothing is read while the session has no subagents |
 | Subagent blockers | directory `permission` / `form` maps | one subscription covers every child |
+| Background commands and images | `useBackgroundShellsStore` and `useBackgroundImagesStore` through `sessionsInTree` | stops go through `stopBackgroundCommands` for `background_command` shells and `stopBackgroundShells` for legacy ones |
 | Turn stats | `telemetry.ts` over `useSessionMessagesSelector` while the prompt runs and `useSessionMessageRecords` once it settles | the running reading subscribes to the message list alone, whose reference changes at step boundaries, never per stream delta |
 | Pinned messages | `getContextObligatoryMessages` + `state.part`, else one `getSessionMessage` read | see below |
 | Session todos | `useSessionTodosStore` through `session.todosGet` and the `session.todosChanged` push | see *The Tasks section* |
@@ -320,6 +326,20 @@ scope, its entry and its pending sequence in one step.
 Presence is reported while the list has items or the load failed. 自动重试仍失败的读取会展示原因和一个再次读取的重试按钮。
 
 会话尚未在宿主创建时，本区块不读取待办。草稿发送先以客户端生成的 id 进入界面，宿主此时还不知道这个会话，首次读取因此得到“未知会话”，而面板会把这条错误保留整个会话。草稿发送报告 `sessionCreated: false` 期间，区块不持有 scope、不发请求；该标记变为 true 时才挂载读取。仍以 `SESSION_NOT_FOUND` 失败的读取（创建比标记更慢，或会话重开时 transcript 尚未可见）在 500ms 和 1500ms 后各重试一次，期间保持加载态，第三次失败才展示错误。
+
+### 后台命令区块（Background commands）
+
+`WorkStatusBackgroundCommandsSection` 读取会话树里正在运行的后台命令和图片任务，会话树指当前会话加上 `parentID` 指向它的子智能体会话。命令行在前、图片行在后，各组按开始时间排列。命令行显示截断的等宽命令文本、已运行时长和“停止”，悬停命令文本看全文；来自子智能体的命令在第二行标注来源。图片行显示“生成图片”和文件名，悬停看完整路径和模型。标题右侧的“全部停止”只在有命令时出现，图片任务没有停止入口。
+
+停止走的路径和消息流里命令卡片的一样：`background_command` 来源经 `stopBackgroundCommands`，宿主返回 false 时命令保留到重读结束；旧 `shell` 来源经 `stopBackgroundShells`。失败的请求恢复按钮并报一次错误。宿主变更清空行，挂起的停止请求以 `HOST_CHANGED` 结束时不报错。
+
+#### 为什么后台命令放在面板而不是输入框上方
+
+输入框上方那条把运行中的命令挤在用户正在打字的地方，一条命令占一行，多条时折叠成“后台命令： N”。面板本来就汇总会话正在发生的事，任务、子智能体和轮次统计都在这里，命令放进去以后 composer 顶部只剩与会话状态直接相关的行。代价是面板不在场的位置没有汇总入口：面板关掉、聊天区放不下面板，或者会话被固定到侧边列（固定列不挂载面板）。这些位置仍可在消息流里每条命令的卡片上停止和看输出。
+
+#### 为什么标题固定为“后台命令”
+
+旧条在只有图片任务时把标签换成“后台工作”。区块标题是用户在面板里找区块的锚点，区块设置对话框里的开关叫“后台命令”，两处叫法要一致。图片行自带“生成图片”前缀，区块不需要改名。
 
 ### Subagent rows
 
@@ -534,7 +554,7 @@ the row reflects the reset tree rather than a mid-creation snapshot.
 
 ## 区块排序（Section order）
 
-`WorkStatusSectionList` 按保存的顺序组合六个内置区块：**项目**（`repository`，关注提示、分支、领先/落后提交、子仓库与变更文件）、**会话**（`session`，上下文占用条、自动压缩预留与高水位压缩、缓存命中与费用）、**任务**（`tasks`）、**轮次统计**（`telemetry`，TTFT 与生成速度）、**子智能体**（`subagents`）、**固定消息**（`pinned`）。默认把项目环境信息置顶、会话状态紧随其后，再依次放置任务、统计与实时进展；旧版持久化中的 `contextSources` 会在排序和隐藏清单清理时自动剔除。
+`WorkStatusSectionList` 按保存的顺序组合七个内置区块：**项目**（`repository`，关注提示、分支、领先/落后提交、子仓库与变更文件）、**会话**（`session`，上下文占用条、自动压缩预留与高水位压缩、缓存命中与费用）、**任务**（`tasks`）、**轮次统计**（`telemetry`，TTFT 与生成速度）、**子智能体**（`subagents`）、**后台命令**（`backgroundCommands`，会话树里运行中的后台命令与图片任务）、**固定消息**（`pinned`）。默认把项目环境信息置顶、会话状态紧随其后，再依次放置任务、统计与实时进展；旧版持久化中的 `contextSources` 会在排序和隐藏清单清理时自动剔除。
 
 当用户的 `workStatusSectionOrderExplicit` 为 `false`（未曾手动拖拽排序）时，`sanitizeWorkStatusSectionOrder(order, false)` 直接采用最新默认顺序，UI store 升级到 v36 时也会据此自动迁移旧缓存；只有用户在对话框中显式调整过顺序，才会保留自定义顺序并把缺失区块按默认顺序追加到末尾。
 

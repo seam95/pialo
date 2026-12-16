@@ -3,6 +3,7 @@ import React from 'react';
 import { WorkStatusPrimaryGroup } from './WorkStatusPrimaryGroup';
 import { WorkStatusTelemetrySection } from './WorkStatusTelemetrySection';
 import { WorkStatusSubagentsSection } from './WorkStatusSubagentsSection';
+import { WorkStatusBackgroundCommandsSection } from './WorkStatusBackgroundCommandsSection';
 import { WorkStatusPinnedSection } from './WorkStatusPinnedSection';
 import { WorkStatusTasksSection } from './WorkStatusTasksSection';
 import { isWorkStatusSectionVisible, type WorkStatusSectionId } from './sections';
@@ -22,6 +23,7 @@ export const WorkStatusSectionList: React.FC<{
     tasks: <WorkStatusTasksSection sessionId={sessionId} directory={directory} />,
     telemetry: <WorkStatusTelemetrySection sessionId={sessionId} directory={directory} />,
     subagents: <WorkStatusSubagentsSection sessionId={sessionId} directory={directory} />,
+    backgroundCommands: <WorkStatusBackgroundCommandsSection sessionId={sessionId} directory={directory} />,
     pinned: <WorkStatusPinnedSection sessionId={sessionId} directory={directory} />,
   } satisfies Record<Exclude<WorkStatusSectionId, 'session' | 'repository'>, React.ReactNode>;
 

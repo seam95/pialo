@@ -3,15 +3,19 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { Window } from 'happy-dom';
 import type { Session } from '@/lib/pi/model';
+import type { SyncEvent } from '@/lib/pi/events';
 import type { SessionResourcesSnapshot, WireBackgroundCommand } from '@pialo/contracts';
 import { I18nProvider } from '@/lib/i18n';
 import { formatMessage, useI18nStore } from '@/lib/i18n/store';
 import { piClient } from '@/lib/pi/client';
 import { toast } from '@/components/ui';
-import { resetBackgroundShells, applySessionResourcesChanged } from '@/sync/background-shells';
+import { resetBackgroundShells, applyBackgroundShellEvents, applySessionResourcesChanged } from '@/sync/background-shells';
+import { resetBackgroundImages, replaceImageJobs } from '@/sync/background-images';
 import { resetBackgroundCommandStopping } from '@/sync/background-command-actions';
 import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
-import { BackgroundShellsStrip } from './BackgroundShellsStrip';
+import { useUIStore } from '@/stores/useUIStore';
+import { PresenceContext } from './presenceContext';
+import { WorkStatusBackgroundCommandsSection } from './WorkStatusBackgroundCommandsSection';
 
 const ROOT = 'ses_root';
 const CHILD = 'ses_child';
@@ -47,15 +51,19 @@ const must = <T,>(value: T | undefined): T => {
   return value;
 };
 
-describe('BackgroundShellsStrip', () => {
+describe('WorkStatusBackgroundCommandsSection', () => {
   let dom: Window;
   let root: Root;
   let host: HTMLDivElement;
   let restoreGlobals: () => void;
+  let previousExpanded: ReturnType<typeof useUIStore.getState>['workStatusExpandedSections'];
+  let reports: Array<[string, boolean]>;
   let stopCalls: Array<[string, string]>;
   let stopImpl: (sessionId: string, commandId: string) => Promise<boolean>;
-  let snapshotFor: (sessionId: string) => SessionResourcesSnapshot;
+  let stopShellsImpl: () => Promise<void>;
   let stopSpy: ReturnType<typeof spyOn>;
+  let stopShellsSpy: ReturnType<typeof spyOn>;
+  let shellsRequests: unknown[][];
   let resourcesSpy: ReturnType<typeof spyOn>;
   let toastSpy: ReturnType<typeof spyOn>;
 
@@ -95,26 +103,38 @@ describe('BackgroundShellsStrip', () => {
     host = document.createElement('div');
     document.body.append(host);
     root = createRoot(host);
+    previousExpanded = useUIStore.getState().workStatusExpandedSections;
+    useUIStore.setState({ workStatusExpandedSections: {} });
+    reports = [];
     resetBackgroundShells();
+    resetBackgroundImages();
     resetBackgroundCommandStopping();
     useGlobalSessionsStore.getState().upsertSessions([childSession]);
     stopCalls = [];
     stopImpl = async () => true;
-    snapshotFor = (sessionId) => resources(sessionId, []);
+    stopShellsImpl = async () => {};
+    shellsRequests = [];
     stopSpy = spyOn(piClient, 'stopBackgroundCommand').mockImplementation(async (sessionId, commandId) => {
       stopCalls.push([sessionId, commandId]);
       return stopImpl(sessionId, commandId);
     });
-    resourcesSpy = spyOn(piClient, 'sessionResources').mockImplementation(async (sessionId) => snapshotFor(sessionId));
+    stopShellsSpy = spyOn(piClient, 'stopBackgroundShells').mockImplementation(async (...args) => {
+      shellsRequests.push(args);
+      await stopShellsImpl();
+    });
+    resourcesSpy = spyOn(piClient, 'sessionResources').mockImplementation(async (sessionId) => resources(sessionId, []));
     toastSpy = spyOn(toast, 'error').mockImplementation(() => '');
   });
 
   afterEach(async () => {
     await act(async () => root.unmount());
+    await act(async () => useUIStore.setState({ workStatusExpandedSections: previousExpanded }));
     stopSpy.mockRestore();
+    stopShellsSpy.mockRestore();
     resourcesSpy.mockRestore();
     toastSpy.mockRestore();
     resetBackgroundShells();
+    resetBackgroundImages();
     resetBackgroundCommandStopping();
     useGlobalSessionsStore.getState().resetForRuntimeSwitch();
     host.remove();
@@ -125,7 +145,9 @@ describe('BackgroundShellsStrip', () => {
     await act(async () => {
       root.render(
         <I18nProvider>
-          <BackgroundShellsStrip sessionId={ROOT} directory="/repo" />
+          <PresenceContext.Provider value={(id, present) => { reports.push([id, present]); }}>
+            <WorkStatusBackgroundCommandsSection sessionId={ROOT} directory="/repo" />
+          </PresenceContext.Provider>
         </I18nProvider>,
       );
     });
@@ -150,9 +172,39 @@ describe('BackgroundShellsStrip', () => {
   const stopAll = (): HTMLButtonElement | undefined => (
     buttons().find((button) => button.textContent?.trim() === stopAllLabel())
   );
-  const expand = (): HTMLButtonElement | undefined => (
-    buttons().find((button) => button.hasAttribute('aria-expanded'))
-  );
+  const subagentLabel = (): string => formatMessage(useI18nStore.getState().dictionary, 'chat.backgroundShells.subagent');
+
+  const startLegacyShellInBackground = (shellID: string, text: string): void => {
+    const shell = { id: shellID, sessionID: ROOT, command: text, file: `/tmp/${shellID}.out`, startedAt: 1000 };
+    const events: SyncEvent[] = [
+      { type: 'shell.started', properties: { shell } },
+      {
+        type: 'message.tool.transition',
+        properties: {
+          sessionID: ROOT,
+          messageID: `msg_${shellID}`,
+          partID: `call_${shellID}`,
+          transition: { kind: 'success', output: '', metadata: { status: 'running', shellID }, executed: true, end: 2000 },
+        },
+      },
+    ];
+    applyBackgroundShellEvents('/repo', events);
+  };
+
+  test('renders nothing and reports no presence without commands', async () => {
+    await render();
+    expect(host.querySelector('section')).toBeNull();
+    expect(reports.at(-1)).toEqual(['backgroundCommands', false]);
+  });
+
+  test('lists a command with its count and reports presence', async () => {
+    applySessionResourcesChanged(ROOT, resources(ROOT, [command('bg_root', 'sleep 60')]), '/repo');
+    await render();
+    expect(host.textContent).toContain('sleep 60');
+    expect(host.textContent).toContain('Background commands');
+    expect(reports.at(-1)).toEqual(['backgroundCommands', true]);
+    expect(stopAll()).toBeDefined();
+  });
 
   test('stopping one command sends the request for its own session', async () => {
     applySessionResourcesChanged(ROOT, resources(ROOT, [command('bg_root', 'sleep 60')]), '/repo');
@@ -165,7 +217,8 @@ describe('BackgroundShellsStrip', () => {
     applySessionResourcesChanged(ROOT, resources(ROOT, [command('bg_root', 'sleep 60')]), '/repo');
     applySessionResourcesChanged(CHILD, resources(CHILD, [command('bg_child', 'sleep 30')]), '/repo');
     await render();
-    await click(must(expand()));
+    const marks = (host.textContent ?? '').split(subagentLabel()).length - 1;
+    expect(marks).toBe(1);
     await click(must(stopAll()));
     expect(stopCalls.sort((left, right) => (left[0] ?? '').localeCompare(right[0] ?? ''))).toEqual([
       [CHILD, 'bg_child'],
@@ -181,7 +234,6 @@ describe('BackgroundShellsStrip', () => {
       return true;
     };
     await render();
-    await click(must(expand()));
     await click(must(stopAll()));
     expect(stopCalls).toHaveLength(2);
     expect(toastSpy).toHaveBeenCalledTimes(1);
@@ -193,7 +245,6 @@ describe('BackgroundShellsStrip', () => {
     await render();
     await click(must(rowStop('sleep 60')));
     expect(stopCalls).toEqual([[ROOT, 'bg_root']]);
-    expect(useGlobalSessionsStore.getState().entityById.get(CHILD)?.parentID).toBe(ROOT);
     expect(toastSpy).not.toHaveBeenCalled();
   });
 
@@ -208,7 +259,7 @@ describe('BackgroundShellsStrip', () => {
     expect(stopCalls).toHaveLength(2);
   });
 
-  test('a host change clears the commands from the strip', async () => {
+  test('a host change clears the rows and the section', async () => {
     applySessionResourcesChanged(ROOT, resources(ROOT, [command('bg_root', 'sleep 60')]), '/repo');
     await render();
     expect(rowStop('sleep 60')).toBeDefined();
@@ -216,6 +267,8 @@ describe('BackgroundShellsStrip', () => {
       resetBackgroundShells();
     });
     expect(rowStop('sleep 60')).toBeUndefined();
+    expect(host.querySelector('section')).toBeNull();
+    expect(reports.at(-1)).toEqual(['backgroundCommands', false]);
   });
 
   test('a stop the host change ends reports no error and leaves the button usable', async () => {
@@ -237,5 +290,39 @@ describe('BackgroundShellsStrip', () => {
       await flush();
     });
     expect(must(rowStop('sleep 60')).disabled).toBe(false);
+  });
+
+  test('a collapsed section keeps its heading and count without the rows', async () => {
+    applySessionResourcesChanged(ROOT, resources(ROOT, [command('bg_root', 'sleep 60')]), '/repo');
+    await act(async () => useUIStore.setState({ workStatusExpandedSections: { backgroundCommands: false } }));
+    await render();
+    expect(host.textContent).not.toContain('sleep 60');
+    expect(host.textContent).toContain('Background commands');
+    expect(host.textContent).toContain('1');
+    expect(rowStop('sleep 60')).toBeUndefined();
+  });
+
+  test('a legacy shell stops through the host with the panel directory, and a failed request restores the button', async () => {
+    startLegacyShellInBackground('sh_legacy', 'run legacy');
+    stopShellsImpl = async () => { throw new Error('offline'); };
+    await render();
+    await click(must(rowStop('run legacy')));
+    expect(shellsRequests).toEqual([[{
+      sessionID: ROOT,
+      sessionDirectory: '/repo',
+      shells: [{ shellID: 'sh_legacy', shellDirectory: '/repo', command: 'run legacy' }],
+    }]]);
+    expect(toastSpy).toHaveBeenCalledTimes(1);
+    expect(must(rowStop('run legacy')).disabled).toBe(false);
+  });
+
+  test('an image job lists without a stop button and without stop all', async () => {
+    replaceImageJobs([{ id: 'img_1', sessionID: ROOT, path: '/repo/out/logo.png', model: 'gpt-image', startedAt: 1000 }], 0);
+    await render();
+    expect(host.textContent).toContain(formatMessage(useI18nStore.getState().dictionary, 'chat.backgroundImages.generating'));
+    expect(host.textContent).toContain('logo.png');
+    expect(reports.at(-1)).toEqual(['backgroundCommands', true]);
+    expect(rowStop('logo.png')).toBeUndefined();
+    expect(stopAll()).toBeUndefined();
   });
 });

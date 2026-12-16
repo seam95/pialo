@@ -18,7 +18,6 @@ import { ModelControls } from '../../ModelControls';
 import { ComposerContextRows } from '../../composer/ui/ComposerContextRows';
 import { RevertedMessagesStrip } from '../../RevertedMessagesStrip';
 import { SessionFolderMissingRow } from '../../SessionFolderMissingRow';
-import { BackgroundShellsStrip } from '@/components/chat/BackgroundShellsStrip';
 import { SessionWaitsStrip } from '@/components/chat/SessionWaitsStrip';
 import { ManagedSubsessionBanner } from '@/components/chat/column/ManagedSubsessionBanner';
 import { ComposerStatusStrip } from '@/components/chat/ComposerStatusStrip';
@@ -73,14 +72,6 @@ export function useComposerRows({
         <ComposerContextRows draftTarget={inlineDraftTarget} isMobile={isMobile} onOpenAttachment={openAttachmentByName} />
     ) : null;
 
-    const backgroundShellsRow = !isBtwActive && !newSessionDraftOpen ? (
-        <BackgroundShellsStrip
-            key={currentSessionId ?? ''}
-            sessionId={currentSessionId}
-            directory={currentSessionDirectoryForSync ?? currentDirectory}
-        />
-    ) : null;
-
     const sessionWaitsRow = !isBtwActive && !newSessionDraftOpen ? (
         <SessionWaitsStrip key={currentSessionId ?? ''} sessionId={currentSessionId} />
     ) : null;
@@ -122,13 +113,12 @@ export function useComposerRows({
         ? <SessionFolderMissingRow sessionId={currentSessionId} directory={currentSessionDirectoryForSync} />
         : null;
 
-    const composerTopRows = folderMissingRow || worktreeSetupRow || creatingSessionRow || managedSubsessionRow || backgroundShellsRow || sessionWaitsRow || revertRow || queueRow ? (
+    const composerTopRows = folderMissingRow || worktreeSetupRow || creatingSessionRow || managedSubsessionRow || sessionWaitsRow || revertRow || queueRow ? (
         <>
             {folderMissingRow}
                 {worktreeSetupRow}
             {creatingSessionRow}
             {managedSubsessionRow}
-            {backgroundShellsRow}
             {sessionWaitsRow}
             {revertRow}
             {queueRow}
