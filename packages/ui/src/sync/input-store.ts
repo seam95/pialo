@@ -6,7 +6,8 @@ import type { InlineCommentDraftTarget } from "@/stores/useInlineCommentDraftSto
 import { HeicConversionError, prepareAttachmentFiles } from "./attachment-files"
 import { getChatDraftIdentityKey, subscribeChatDraftDeletion, type ChatDraftIdentity } from "@/lib/chatDraftPersistence"
 import { pathForDroppedFile } from "@/lib/desktop"
-import { attachmentBasename } from "@/lib/attachmentIdentity"
+import { attachmentBasename, attachmentReferencePath } from "@/lib/attachmentIdentity"
+import { encodeTextDataUrl } from "@/lib/pi/user-projection"
 import { formatFileSize } from "@/lib/fileSize"
 import { formatMessage, useI18nStore } from "@/lib/i18n/store"
 import { piClient } from "@/lib/pi/client"
@@ -54,15 +55,18 @@ const readFileAsDataUrl = (file: File, mime: string): Promise<string> => new Pro
   reader.readAsDataURL(file)
 })
 
+const localReferencePath = (file: File): string | null => INTAKE_REDACTED_FILENAME.test(file.name) ? null : pathForDroppedFile(file)
+
 export const prepareLocalAttachments = async (
   file: File,
   reservedFilenames: Iterable<string> = [],
+  referencePath = localReferencePath(file),
 ): Promise<AttachedFile[] | undefined> => {
   const preparedOrPending = prepareAttachmentFiles(file, reservedFilenames)
   const preparedFiles = preparedOrPending instanceof Promise ? await preparedOrPending : preparedOrPending
   if (!preparedFiles || preparedFiles.length === 0) return
 
-  const agentPath = pathForDroppedFile(file) ?? undefined
+  if (referencePath && preparedFiles[0].mimeType === "application/pdf") return [await prepareFileReference(file, referencePath)]
 
   const sourceDocumentId = preparedFiles.length > 1
     ? `${Date.now()}-${Math.random().toString(36).slice(2)}`
@@ -81,8 +85,8 @@ export const prepareLocalAttachments = async (
       source: "local",
       sourceDocumentId,
     }
-    if (agentPath && attachedFiles.length === 0 && !INTAKE_REDACTED_FILENAME.test(file.name)) {
-      attached.agentPath = agentPath
+    if (referencePath && attachedFiles.length === 0) {
+      attached.agentPath = referencePath
       attached.filename = file.name
     }
     attachedFiles.push(attached)
@@ -90,12 +94,13 @@ export const prepareLocalAttachments = async (
   return attachedFiles
 }
 
+const fileReferenceNote = (path: string, size?: number): string => {
+  const detail = size === undefined ? "" : ` (${formatFileSize(size)})`
+  return `File on disk: ${path}${detail}. Its content is not in this message. Read what you need from it with your tools.\n`
+}
+
 const prepareFileReference = async (file: File, path: string): Promise<AttachedFile> => {
-  const note = new File(
-    [`File on disk: ${path} (${formatFileSize(file.size)}). Its content is not in this message. Read what you need from it with your tools.\n`],
-    file.name,
-    { type: "text/plain" },
-  )
+  const note = new File([fileReferenceNote(path, file.size)], file.name, { type: "text/plain" })
   return {
     id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
     file: note,
@@ -192,7 +197,7 @@ export type InputState = {
   setPendingSyntheticParts: (parts: SyntheticContextPart[] | null, target?: string | null) => void
   consumePendingSyntheticParts: (target?: string | null, only?: readonly SyntheticContextPart[]) => SyntheticContextPart[] | null
   getPendingSyntheticParts: (target?: string | null) => SyntheticContextPart[] | null
-  addAttachedFile: (file: File, target?: ChatDraftIdentity | null, onAttached?: (files: readonly AttachedFile[]) => void) => Promise<boolean>
+  addAttachedFile: (file: File, target?: ChatDraftIdentity | null, onAttached?: (files: readonly AttachedFile[]) => void, originalFile?: File) => Promise<boolean>
   removeAttachedFile: (id: string) => void
   getAttachedFiles: (target?: ChatDraftIdentity | null) => AttachedFile[]
   setAttachedFiles: (files: AttachedFile[], target?: ChatDraftIdentity | null) => void
@@ -256,7 +261,10 @@ export const useInputStore = create<InputState>()((set, get) => ({
     const key = target ? getChatDraftIdentityKey(target) : null
     const existing = key === state.attachmentDraftKey ? state.attachedFiles : (key && state.attachmentDrafts.get(key)) || []
     const present = new Set(existing.map((file) => file.id))
-    const missing = files.filter((file) => !present.has(file.id))
+    const missing = files.filter((file) => !present.has(file.id)).map((file) => {
+      const path = attachmentReferencePath(file)
+      return path && !file.dataUrl ? { ...file, dataUrl: encodeTextDataUrl(fileReferenceNote(path)) } : file
+    })
     if (missing.length) state.setAttachedFiles([...existing, ...missing], target)
   },
   moveAttachedFiles: (from, to) => {
@@ -320,9 +328,9 @@ export const useInputStore = create<InputState>()((set, get) => ({
     target === null ? get().pendingSyntheticParts : get().pinnedSyntheticParts.get(target) ?? null
   ),
 
-  addAttachedFile: async (file: File, target?: ChatDraftIdentity | null, onAttached?: (files: readonly AttachedFile[]) => void) => {
+  addAttachedFile: async (file, target, onAttached, originalFile = file) => {
     const generation = attachmentReadGeneration
-    const referencePath = INTAKE_REDACTED_FILENAME.test(file.name) ? null : pathForDroppedFile(file)
+    const referencePath = localReferencePath(originalFile)
     const attachReference = async (path: string): Promise<boolean> => {
       const reference = await prepareFileReference(file, path)
       if (generation !== attachmentReadGeneration) return false
@@ -346,7 +354,7 @@ export const useInputStore = create<InputState>()((set, get) => ({
       const reservedFilenames = attachedFilesFor(get(), target).map((attachment) => attachment.filename)
       let attachedFiles: AttachedFile[] | undefined
       try {
-        attachedFiles = await prepareLocalAttachments(file, reservedFilenames)
+        attachedFiles = await prepareLocalAttachments(file, reservedFilenames, referencePath)
       } catch (error) {
         if (!(error instanceof HeicConversionError) || generation !== attachmentReadGeneration) return false
         const path = referencePath ?? await saveWhereHostRuns(file, target?.directory)

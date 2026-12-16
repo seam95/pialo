@@ -192,6 +192,7 @@ export interface PromptDisplay {
   fileMentions?: readonly PromptFileMention[];
   imageNames?: readonly (string | null)[];
   textAttachmentNames?: readonly string[];
+  textAttachmentPaths?: readonly (string | null)[];
   contextParts?: readonly { text?: string; metadata: Record<string, WireJson> }[];
 }
 

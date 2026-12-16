@@ -18,13 +18,14 @@ mock.module('heic2any', () => ({
 // The store installs its `onload` as a closure over the reader, never as a
 // `this`-bound handler, so the stub only needs the no-argument shape.
 class ImmediateFileReader {
-  result: string | ArrayBuffer | null = 'data:text/plain;base64,aGVsbG8=';
+  result: string | ArrayBuffer | null = null;
   onload: (() => void) | null = null;
   onerror: (() => void) | null = null;
   onabort: (() => void) | null = null;
   error: DOMException | null = null;
-  readAsDataURL() {
-    queueMicrotask(() => { this.onload?.(); });
+  async readAsDataURL(file: Blob) {
+    this.result = `data:${file.type};base64,${Buffer.from(await file.arrayBuffer()).toString('base64')}`;
+    this.onload?.();
   }
 }
 
@@ -90,6 +91,47 @@ for (const [label, name, bytes] of [
     expect(await file?.file?.text()).toContain(`/Users/me/Documents/${name}`);
   });
 }
+
+test('a small desktop PDF sends its original path as text and keeps its citation label', async () => {
+  const { useInputStore } = await import('./input-store');
+  const { promptFileInput, optimisticPromptParts } = await import('./session-prompt-parts');
+  const { decodeDataUrlText, resolveAttachmentOpenTarget } = await import('@/lib/messages/attachmentPreview');
+  const { renameFileForAttachmentCitation } = await import('@/components/chat/attachmentCitations');
+  const store = useInputStore.getState();
+  const original = new File(['%PDF-1.7'], '方案 A.pdf', { type: 'application/pdf' });
+  for (const label of ['方案 A.pdf', '方案 A-2.pdf']) {
+    store.clearAttachedFiles();
+    const file = renameFileForAttachmentCitation(original, label);
+    expect(await store.addAttachedFile(file, undefined, undefined, original)).toBe(true);
+    const [attached] = useInputStore.getState().attachedFiles;
+    expect(attached.filename).toBe(label);
+    const input = promptFileInput(attached);
+    expect(input.mime).toBe('text/plain');
+    expect(input.filename).toBe(label);
+    const path = '/Users/me/Documents/方案 A.pdf';
+    const note = decodeDataUrlText(input.url);
+    expect(note).toContain(path);
+    expect(note).not.toContain('%PDF');
+    const files = optimisticPromptParts('session', 'message', '[' + label + ']', [input]).filter((part) => part.type === 'file');
+    expect(resolveAttachmentOpenTarget(files[0], files)).toEqual({ kind: 'file', path });
+  }
+});
+
+test('a desktop connected to a remote host prepares a PDF without exposing the local path', async () => {
+  const { useInputStore } = await import('./input-store');
+  const store = useInputStore.getState();
+  store.clearAttachedFiles();
+  Reflect.set(window, '__PIALO_API_BASE_URL__', 'https://remote.example');
+  try {
+    expect(await store.addAttachedFile(new File(['%PDF-1.7'], 'report.pdf', { type: 'application/pdf' }))).toBe(true);
+    const [file] = useInputStore.getState().attachedFiles;
+    expect(file.agentPath).toBeUndefined();
+    expect(file.mimeType).toBe('application/pdf');
+    expect(file.dataUrl).toBe('data:application/pdf;base64,' + btoa('%PDF-1.7'));
+  } finally {
+    Reflect.set(window, '__PIALO_API_BASE_URL__', origin);
+  }
+});
 
 test('a desktop reference survives prompt history and stops an @-mention of its path', async () => {
   const { useInputStore } = await import('./input-store');

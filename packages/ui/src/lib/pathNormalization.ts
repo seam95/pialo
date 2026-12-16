@@ -41,3 +41,25 @@ export const getNormalizedParentDirectory = (directory: string): string | null =
 };
 
 export const normalizeTerminalDirectory = (value: string): string => normalizePath(value) ?? '';
+
+export function encodeFilePath(filepath: string): string {
+  let normalized = filepath.replace(/\\/g, '/');
+  if (/^[A-Za-z]:/.test(normalized)) {
+    normalized = `/${normalized}`;
+  }
+  return normalized
+    .split('/')
+    .map((segment, index) => {
+      if (index === 1 && /^[A-Za-z]:$/.test(segment)) return segment;
+      return encodeURIComponent(segment);
+    })
+    .join('/');
+}
+
+export function toServerFileUrl(filepath: string): string {
+  const normalized = filepath.replace(/\\/g, '/').trim();
+  if (normalized.toLowerCase().startsWith('file://')) {
+    return normalized;
+  }
+  return `file://${encodeFilePath(normalized)}`;
+}

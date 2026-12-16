@@ -1,27 +1,7 @@
 
 const FILE_URI_PREFIX = 'file://';
 
-export function encodeFilePath(filepath: string): string {
-    let normalized = filepath.replace(/\\/g, '/');
-    if (/^[A-Za-z]:/.test(normalized)) {
-        normalized = `/${normalized}`;
-    }
-    return normalized
-        .split('/')
-        .map((segment, index) => {
-            if (index === 1 && /^[A-Za-z]:$/.test(segment)) return segment;
-            return encodeURIComponent(segment);
-        })
-        .join('/');
-}
-
-export function toServerFileUrl(filepath: string): string {
-    const normalized = filepath.replace(/\\/g, '/').trim();
-    if (normalized.toLowerCase().startsWith(FILE_URI_PREFIX)) {
-        return normalized;
-    }
-    return `file://${encodeFilePath(normalized)}`;
-}
+export { encodeFilePath, toServerFileUrl } from '@/lib/pathNormalization';
 
 export function isLikelyAbsolutePath(value: string): boolean {
     return value.startsWith('/')

@@ -31,13 +31,17 @@ const promptDisplaySchema = z.object({
   fileMentions: z.array(z.object({ name: z.string().min(1), path: z.string().min(1) })).optional(),
   imageNames: z.array(z.string().min(1).nullable()).optional(),
   textAttachmentNames: z.array(z.string().min(1)).optional(),
+  textAttachmentPaths: z.array(z.string().min(1).nullable()).optional(),
   contextParts: z.array(z.object({ text: z.string().optional(), metadata: z.record(z.string(), z.json()) })).optional(),
-}).transform(({ text, fileMentions, imageNames, textAttachmentNames, contextParts }): PromptDisplay => {
+}).transform(({ text, fileMentions, imageNames, textAttachmentNames, textAttachmentPaths, contextParts }): PromptDisplay => {
   const display: PromptDisplay = {};
   if (text !== undefined) display.text = text;
   if (fileMentions?.length) display.fileMentions = fileMentions;
   if (imageNames?.some(Boolean)) display.imageNames = imageNames;
   if (textAttachmentNames?.length) display.textAttachmentNames = textAttachmentNames;
+  if (textAttachmentPaths?.some(Boolean) && textAttachmentPaths.length === textAttachmentNames?.length) {
+    display.textAttachmentPaths = textAttachmentPaths;
+  }
   if (contextParts?.length) {
     display.contextParts = contextParts.map(({ text, metadata }) => text === undefined ? { metadata } : { text, metadata });
   }

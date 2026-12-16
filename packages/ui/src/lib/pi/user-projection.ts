@@ -1,5 +1,6 @@
 import type { WireImage, WireUserMessage } from "@pialo/contracts"
 import type { FilePart, Part, TextPart, UserMessage } from "./model"
+import { toServerFileUrl } from "@/lib/pathNormalization"
 import { stripBtwInstructionText } from "@/lib/btwInstruction"
 import { formatContextText, readContextPart } from "@/lib/messages/contextParts"
 import { stripTrailingSkillMentionInstruction } from "@/lib/skillMentionInstruction"
@@ -11,7 +12,7 @@ export const wireImageUrl = (image: WireImage): string => "ref" in image ? image
 const skillHeader = /^<skill name="([^"\s]+)" location="[^"\r\n]+">\nReferences are relative to [^\r\n]+\.\n\n/
 const leadingSkillPrefix = /^(\/skill:[^\s]+)(?: ([\s\S]*))?$/
 
-const encodeTextDataUrl = (text: string): string => {
+export const encodeTextDataUrl = (text: string): string => {
   const bytes = new TextEncoder().encode(text)
   const chunks: string[] = []
   for (let offset = 0; offset < bytes.length; offset += 0x8000) {
@@ -161,13 +162,14 @@ export const userRecord = (
   const textAttachmentContents = extractTextAttachments(firstText, expanded?.args, textAttachmentNames, display?.text)
   for (const [index, filename] of textAttachmentNames.entries()) {
     const content = textAttachmentContents[index]
+    const path = display?.textAttachmentPaths?.[index]
     parts.push({
       id: `${id}:attachment:${index}`,
       sessionID: sessionId,
       messageID: id,
       type: "file",
       mime: "text/plain",
-      url: content !== undefined ? encodeTextDataUrl(content) : "",
+      url: path ? toServerFileUrl(path) : content !== undefined ? encodeTextDataUrl(content) : "",
       filename,
     })
   }

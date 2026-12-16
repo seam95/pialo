@@ -2,6 +2,10 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 
 import type { QueuedMessageContent, RemovedQueuedMessage } from "@pialo/contracts"
 import { piClient } from "@/lib/pi/client"
+import { sendPiMessage } from "@/lib/pi/client-send"
+import type { PiWsClient } from "@/lib/pi/ws-client"
+import { promptFileInput } from "@/sync/session-prompt-parts"
+import { useInputStore } from "@/sync/input-store"
 import {
   createMessageQueueTarget,
   getMessageQueueKey,
@@ -282,6 +286,40 @@ describe("Pi message queue", () => {
     expect(message?.attachments?.map((file) => ({ filename: file.filename, dataUrl: file.dataUrl }))).toEqual([
       { filename: "pasted-context-1.txt", dataUrl: "" },
     ])
+  })
+
+  test("resends a stopped PDF once from either the queue or the editor", async () => {
+    const path = "/other/plan.pdf"
+    restoreAbortedQueueToStore(target(), {
+      steering: [{
+        text: "File: plan-2.pdf\n\nFile on disk: /other/plan.pdf\n\n[plan-2.pdf]",
+        inputDisplay: { text: "[plan-2.pdf]", textAttachmentNames: ["plan-2.pdf"], textAttachmentPaths: [path] },
+      }],
+      followUp: [],
+    })
+    const [message] = await useMessageQueueStore.getState().takeForSend(target())
+    const attachments = message.attachments ?? []
+    useInputStore.getState().clearAttachedFiles()
+    const sent: QueuedMessageContent[] = []
+    const client = new Proxy({} as PiWsClient, {
+      get: () => async (_method: string, prompt: QueuedMessageContent) => { sent.push(prompt) },
+    })
+    const draft = useInputStore.getState()
+    draft.restoreAttachedFiles(attachments, null)
+    const edited = useInputStore.getState().attachedFiles
+    draft.clearAttachedFiles()
+    for (const [files, context] of [
+      [edited, []],
+      [attachments, [{ text: "", modelText: message.modelText }]],
+    ] as const) {
+      await sendPiMessage(client, 1, () => 1, {
+        id: SESSION_ID, providerID: "fixture", text: message.content, files: files.map(promptFileInput), context,
+      })
+      const prompt = sent.at(-1)
+      expect(prompt?.text.split(path)).toHaveLength(2)
+      expect(prompt?.inputDisplay?.textAttachmentNames).toEqual(["plan-2.pdf"])
+      expect(prompt?.inputDisplay?.textAttachmentPaths).toEqual([path])
+    }
   })
 
   test("drops queues that belong to the previous runtime", () => {

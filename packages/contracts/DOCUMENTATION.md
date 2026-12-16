@@ -47,7 +47,7 @@ Entry point: `src/index.ts`, re-exporting the runtime-agnostic modules:
 
 `compaction_end` 的 `result` 携带宿主写出的摘要 `summary`；成功落盘时事件顶层还携带可选的持久化条目 ID `entryId`，供实时时间线与历史记录复用同一消息 ID。旧宿主省略 `entryId` 时前端按临时记录兼容合并。
 
-发送提示词时可以附带 `PromptDisplay`。实时用户消息和历史消息使用同一结构。`contextParts` 保留用户附加的结构化上下文。会话引用只存标签需要的字段，引用全文随模型输入发送。图片名称按对应消息中保留的图片顺序排列。`session.navigateTree` 和 `session.prompt` 可携带预期叶节点；宿主核对分支后才执行，`null` 表示空根。提示词允许其后追加的模型、思考级别和会话标题记录，其他分支变更返回错误。
+发送提示词时可以附带 `PromptDisplay`。实时用户消息和历史消息使用同一结构。`contextParts` 保留用户附加的结构化上下文。会话引用只存标签需要的字段，引用全文随模型输入发送。图片名称按对应消息中保留的图片顺序排列。`textAttachmentPaths` 按 `textAttachmentNames` 的顺序记录原文件路径，普通文本附件对应 `null`。没有路径时省略整个字段。`session.navigateTree` 和 `session.prompt` 可携带预期叶节点；宿主核对分支后才执行，`null` 表示空根。提示词允许其后追加的模型、思考级别和会话标题记录，其他分支变更返回错误。
 
 `session.steer` 接受可选的 `submitted: true`。宿主仍按 steering 规则交付已提交的消息，队列快照只公布待用户处理的条目。`session.removeQueued` 的索引指向快照中对应的队列。旧客户端省略该字段时，宿主继续公开该条目。
 

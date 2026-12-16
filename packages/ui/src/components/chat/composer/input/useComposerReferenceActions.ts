@@ -5,6 +5,8 @@ import type { useComposerAttachmentPreview } from './useComposerAttachmentPrevie
 import React from 'react';
 import { type ComposerChipTarget } from '../../composer/language/tokenize';
 import { useOpenAttachment } from '../../message/useOpenAttachment';
+import { attachmentReferencePath } from '@/lib/attachmentIdentity';
+import { toServerFileUrl } from '../attachments/filePaths';
 import { findAttachmentPart, resolveAttachmentOpenTarget } from '@/lib/messages/attachmentPreview';
 
 type Dependencies = {
@@ -33,7 +35,10 @@ export function useComposerReferenceActions({
             openAttachmentTarget({ kind: 'file', path: target.path });
             return;
         }
-        const files = sanitizeAttachmentsForSend(attachedFiles).map((file) => ({ filename: file.filename, mime: file.mimeType, url: file.dataUrl }));
+        const files = sanitizeAttachmentsForSend(attachedFiles).map((file) => {
+            const path = attachmentReferencePath(file);
+            return { filename: file.filename, mime: file.mimeType, url: path ? toServerFileUrl(path) : file.dataUrl };
+        });
         const opened = resolveAttachmentOpenTarget(findAttachmentPart(target.filename, files), files);
         if (opened) openAttachmentTarget(opened);
     };

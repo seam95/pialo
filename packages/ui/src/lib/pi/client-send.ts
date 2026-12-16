@@ -15,6 +15,7 @@ export type FileInputLite = {
   filename?: string
   url: string
   file?: Blob
+  referencePath?: string
   fileMentions?: readonly PromptFileMention[]
 }
 
@@ -176,7 +177,7 @@ export async function sendPiMessage(
   const preparedImages = await Promise.all(files.map(async (file) => ({ image: await fileImage(file), name: file.filename ?? null })))
   const preparedTexts = await Promise.all(files.map(async (file) => {
     const content = await fileText(file)
-    return content === null ? null : { filename: file.filename ?? "attachment.txt", content }
+    return content === null ? null : { filename: file.filename ?? "attachment.txt", content, path: file.referencePath ?? null }
   }))
   const textAttachments = preparedTexts.flatMap((attachment) => attachment ? [attachment] : [])
   const images: ImageContent[] = []
@@ -193,9 +194,9 @@ export async function sendPiMessage(
     return text?.trim() ? [text] : []
   })
   const attachmentContext = textAttachments.map(({ filename, content }) => `File: ${filename}\n\n${content}`)
-  const textAttachmentNames = [
-    ...textAttachments.map(({ filename }) => filename),
-    ...files.filter(isPlaceholderTextAttachment).flatMap((file) => [file.filename ?? "attachment.txt"]),
+  const displayedAttachments = [
+    ...textAttachments,
+    ...files.filter(isPlaceholderTextAttachment).map((file) => ({ filename: file.filename ?? "attachment.txt", path: file.referencePath ?? null })),
   ]
   assertPiImageBudget(images)
   const text = assembleText(params, [...modelContext, ...attachmentContext])
@@ -207,13 +208,14 @@ export async function sendPiMessage(
   })
   const fileMentions = files.flatMap((file) => file.fileMentions ?? [])
   const inputDisplay: PromptDisplay = {}
-  if (params.displayText !== undefined || contextParts.length || attachmentContext.length || textAttachmentNames.length
+  if (params.displayText !== undefined || contextParts.length || displayedAttachments.length
     || (modelContext.length && params.text.trim()) || leadingSkillCommand(params.text) || params.skills?.names.length) {
     inputDisplay.text = params.displayText ?? params.text
   }
   if (fileMentions.length) inputDisplay.fileMentions = fileMentions
   if (imageNames.some(Boolean)) inputDisplay.imageNames = imageNames
-  if (textAttachmentNames.length) inputDisplay.textAttachmentNames = textAttachmentNames
+  if (displayedAttachments.length) inputDisplay.textAttachmentNames = displayedAttachments.map(({ filename }) => filename)
+  if (displayedAttachments.some(({ path }) => path)) inputDisplay.textAttachmentPaths = displayedAttachments.map(({ path }) => path)
   if (contextParts.length) inputDisplay.contextParts = contextParts
   const prompt: WsParams<typeof WS_METHODS.sessionPrompt> = { sessionId: params.id, text }
   if (params.expectedLeafId !== undefined) prompt.expectedLeafId = params.expectedLeafId

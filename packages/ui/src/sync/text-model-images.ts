@@ -1,10 +1,11 @@
-import { attachmentWireName } from "@/lib/attachmentIdentity"
+import { attachmentBasename } from "@/lib/attachmentIdentity"
 import { piClient } from "@/lib/pi/client"
 import type { AttachedFile } from "@/stores/types/sessionTypes"
 import { useConfigStore } from "@/stores/useConfigStore"
 import { getAttachmentInputModality, getUnsupportedAttachmentInputs } from "./attachment-files"
+import { promptFileInput } from "./session-prompt-parts"
 
-type FilePart = { mime: string; url: string; filename: string }
+type FilePart = { mime: string; url: string; filename: string; referencePath?: string }
 
 export class ImageSaveForTextModelError extends Error {
   readonly filenames: string[]
@@ -56,7 +57,7 @@ const pathNoteUrl = (path: string): string => {
 }
 
 const savedPath = async (file: FilePart, directory: string | null | undefined): Promise<string | null> => {
-  const onDisk = fileUrlPath(file.url)
+  const onDisk = file.referencePath ?? fileUrlPath(file.url)
   if (onDisk) return onDisk
   const bytes = decodeDataUrl(file.url)
   if (!bytes) return null
@@ -70,7 +71,9 @@ export async function imagesAsPathNotes<T extends FilePart>(files: T[], director
   if (failed.length > 0) throw new ImageSaveForTextModelError(failed)
   return files.map((file, index) => {
     const path = paths[index]
-    return path ? { ...file, mime: "text/plain", url: pathNoteUrl(path) } : file
+    if (!path) return file
+    const filename = file.referencePath ? attachmentBasename(file.filename) : file.filename
+    return { ...file, filename, mime: "text/plain", url: pathNoteUrl(path) }
   })
 }
 
@@ -81,9 +84,14 @@ export const filesForModel = <T extends FilePart>(
 ): Promise<T[]> => (modelCannotReadImages(model.providerID, model.modelID) ? imagesAsPathNotes(files, directory) : Promise.resolve(files))
 
 export async function attachedImagesAsPathNotes(files: AttachedFile[], directory: string | null | undefined): Promise<AttachedFile[]> {
-  const parts = files.map((file) => ({ mime: file.mimeType, url: file.dataUrl, filename: attachmentWireName(file) }))
+  const parts = files.map(promptFileInput)
   const converted = await imagesAsPathNotes(parts, directory)
-  return files.map((file, index) => (
-    converted[index] === parts[index] ? file : { ...file, mimeType: converted[index].mime, dataUrl: converted[index].url }
-  ))
+  return files.map((file, index) => {
+    const part = converted[index]
+    if (part === parts[index]) return file
+    return {
+      ...file, mimeType: part.mime, dataUrl: part.url, serverPath: part.referencePath ?? file.serverPath,
+      file: new File([], file.filename, { type: part.mime }),
+    }
+  })
 }

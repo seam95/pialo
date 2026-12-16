@@ -1,7 +1,11 @@
 type AttachmentIdentity = {
   filename: string;
   agentPath?: string;
+  serverPath?: string;
 };
+
+export const attachmentReferencePath = (file: AttachmentIdentity): string | undefined =>
+  file.agentPath && file.agentPath === file.serverPath ? file.agentPath : undefined;
 
 export const attachmentWireName = (attachment: AttachmentIdentity): string =>
   attachment.agentPath ?? attachment.filename;

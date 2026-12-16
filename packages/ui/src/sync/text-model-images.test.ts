@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test"
 import { piClient } from "@/lib/pi/client"
 import { useConfigStore } from "@/stores/useConfigStore"
-import { ImageSaveForTextModelError, imagesAsPathNotes, modelCannotReadImages } from "./text-model-images"
+import { attachedImagesAsPathNotes, ImageSaveForTextModelError, imagesAsPathNotes, modelCannotReadImages } from "./text-model-images"
+import { promptFileInput } from "./session-prompt-parts"
 
 const restores: Array<() => void> = []
 afterEach(() => {
@@ -42,6 +43,25 @@ describe("images for a model that cannot read them", () => {
 
     expect(write).not.toHaveBeenCalled()
     expect(noteText(converted.url)).toContain("/Users/me/shots/a b.png")
+  })
+
+  test("immediate and queued sends use the desktop image's original path", async () => {
+    const path = "/Users/me/Documents/截图.png"
+    const file = new File(["png-bytes"], "截图.png", { type: "image/png" })
+    const attachment = {
+      id: "1", file, filename: file.name, mimeType: file.type, size: file.size, agentPath: path,
+      dataUrl: "data:image/png;base64," + btoa("png-bytes"), source: "local" as const,
+    }
+    const input = promptFileInput(attachment)
+    expect(input.mime).toBe("image/png")
+    const [immediate] = await imagesAsPathNotes([input], "/project")
+    const [queued] = await attachedImagesAsPathNotes([attachment], "/project")
+    for (const part of [immediate, promptFileInput(queued)]) {
+      expect(part.mime).toBe("text/plain")
+      expect(part.referencePath).toBe(path)
+      expect(noteText(part.url)).toContain(path)
+    }
+    expect(await queued.file.text()).not.toContain("png-bytes")
   })
 
   test("an image file VS Code attached by path counts as an image", async () => {

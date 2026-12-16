@@ -156,6 +156,10 @@ streamed; its own `start` names the end.
 
 ## Decisions
 
+### 桌面附件为什么保留原文件路径
+
+连接本机服务时，桌面端把 PDF、超出内联大小限制的文件和无法转换的二进制附件作为路径说明发送，供智能体按需读取。Pi 的消息只接收文本和图片，直接附上 PDF 会在发送时丢失。纯文本模型也会收到本机图片的原路径，支持图片的模型仍收到图片。Electron 只能从用户选中的原始 `File` 取得路径，给同名附件编号时要保留这个对象。HAR 和笔记本只发送处理过的内容，避免通过原文件路径绕过脱敏。停止后留在队列里的路径附件取回输入框时，用路径说明恢复发送正文，重新发送仍只附带一份说明。
+
 ### Why a starving session switch commits after 300 ms
 
 The chat column renders the session `useDeferredValue` last settled on. While another session streams, every store update is urgent and restarts the interruptible transition, so React only commits the target when its own expiration fires, about five seconds later. The column measures how long the deferred value has been behind and returns the target once that reaches 300 ms, which the same render path cannot be interrupted. A quiet switch settles well inside the window, so it keeps the smooth transition; a cleared selection is never forced, because the empty column has nothing to protect.

@@ -9,6 +9,7 @@ import {
   type InputHistoryScope,
 } from '@/lib/inputHistoryScope';
 import { normalizePath } from '@/lib/pathNormalization';
+import { attachmentReferencePath } from '@/lib/attachmentIdentity';
 import type { AttachedFile } from '@/stores/types/sessionTypes';
 
 export type InputHistoryIdentity = {
@@ -410,7 +411,7 @@ const buildAttachmentKey = (attachment: AttachedFile): string => {
 const toRestorableAttachment = (attachment: AttachedFile): InputHistoryAttachment | null => {
   const reference = getAttachmentReference(attachment);
   if (!reference) return null;
-  const path = attachment.agentPath && attachment.serverPath === attachment.agentPath ? attachment.agentPath : undefined;
+  const path = attachmentReferencePath(attachment);
   if (!path && !canRestoreReference(reference)) return null;
   if (attachment.source === 'vscode' && attachment.vscodeSource === 'file') {
     return {

@@ -10,7 +10,7 @@ import { createContextPart, readContextPart, type ContextPartMetadata } from '@/
 import { updateDesktopSettings } from '@/lib/persistence';
 import { getRuntimeKey } from '@/lib/runtime-switch';
 import { normalizePath } from '@/lib/pathNormalization';
-import { attachmentBasename } from '@/lib/attachmentIdentity';
+import { attachmentBasename, attachmentReferencePath } from '@/lib/attachmentIdentity';
 import { toServerFileUrl } from '@/components/chat/composer/attachments/filePaths';
 
 export type FollowUpBehavior = 'steer' | 'queue';
@@ -234,6 +234,7 @@ const dispatchMessage = async (
         filename: attachment.filename,
         url: attachment.dataUrl,
         file: attachment.file,
+        referencePath: attachmentReferencePath(attachment),
         fileMentions: attachment.fileMentions,
     }));
     const delivery: 'steer' | 'followUp' = lane === 'steering' ? 'steer' : 'followUp';
@@ -617,9 +618,10 @@ function restoreHostQueueMessage(queued: QueuedMessage, message: QueuedMessageCo
     }
     for (const [attachmentIndex, filename] of (message.inputDisplay?.textAttachmentNames ?? []).entries()) {
         const mimeType = 'text/plain';
+        const path = message.inputDisplay?.textAttachmentPaths?.[attachmentIndex] ?? undefined;
         attachments.push({
             id: `${id}:text-attachment:${attachmentIndex}`, file: new File([], filename, { type: mimeType }),
-            filename, mimeType, size: 0, source: 'local', dataUrl: '',
+            filename, mimeType, size: 0, source: 'local', dataUrl: '', agentPath: path, serverPath: path,
         });
     }
     if (attachments.length) restored.attachments = attachments;

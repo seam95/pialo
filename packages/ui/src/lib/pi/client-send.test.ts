@@ -3,6 +3,8 @@ import { WS_METHODS, type WsParams } from '@pialo/contracts';
 
 import { sendPiCommand, sendPiMessage } from './client-send';
 import type { PiWsClient } from './ws-client';
+import { userRecord } from './user-projection';
+import { resolveAttachmentOpenTarget } from '@/lib/messages/attachmentPreview';
 
 type PromptParams = WsParams<typeof WS_METHODS.sessionPrompt>;
 
@@ -161,6 +163,28 @@ describe('sendPiMessage with a leading skill command', () => {
 
     expect(requests[0]?.params.text).toBe(`File: pasted-context-1.txt\n\n${content}\n\n${text}`);
     expect(requests[0]?.params.inputDisplay).toEqual({ text, textAttachmentNames: ['pasted-context-1.txt'] });
+  });
+
+  test('opens a renamed PDF from disk after sending it alongside a pasted text attachment', async () => {
+    const { client, requests } = recordingClient();
+    const text = '查看 [notes.txt] [方案 A-2.pdf]';
+    const path = '/project/other/方案 A.pdf';
+    const url = (content: string) => 'data:text/plain;base64,' + Buffer.from(content).toString('base64');
+    await sendPiMessage(client, 1, () => 1, {
+      id: 'session-1', providerID: 'fixture', text,
+      files: [
+        { type: 'file', mime: 'text/plain', filename: 'notes.txt', url: url('notes') },
+        { type: 'file', mime: 'text/plain', filename: '方案 A-2.pdf', url: url('File on disk: ' + path), referencePath: path },
+      ],
+    });
+    const { text: content, inputDisplay } = requests[0].params;
+    expect(content).toContain(path);
+    expect(inputDisplay?.text).toBe(text);
+    const { parts } = userRecord({ role: 'user', timestamp: 1, content, inputDisplay }, 'session-1', 'message');
+    const files = parts.filter((part) => part.type === 'file');
+    expect(files.map((file) => file.filename)).toEqual(['notes.txt', '方案 A-2.pdf']);
+    expect(resolveAttachmentOpenTarget(files[0], files)).toMatchObject({ kind: 'popup', popup: { content: 'notes' } });
+    expect(resolveAttachmentOpenTarget(files[1], files)).toEqual({ kind: 'file', path });
   });
 
   test('does not send an empty file block for a file mention the host reads itself', async () => {

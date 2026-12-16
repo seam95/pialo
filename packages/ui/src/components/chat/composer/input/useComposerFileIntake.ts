@@ -184,7 +184,7 @@ export function useComposerFileIntake({
             try {
                 attached = (await addAttachedFile(file, undefined, ([landed]) => {
                     if (landed && landed.filename.toLowerCase() !== filename.toLowerCase()) renameCitation(filename, landed.filename);
-                })) || attached;
+                }, imageFiles[index])) || attached;
             } catch (error) {
                 console.error('Clipboard image attach failed', error);
                 toast.error(error instanceof Error ? error.message : t('chat.chatInput.toast.clipboardAttachFailed'));
@@ -201,12 +201,10 @@ export function useComposerFileIntake({
         let reported = false;
         const otherNames = assignFileAttachmentFilenames(otherFiles, usedNames());
         for (let index = 0; index < otherFiles.length; index += 1) {
-            const file = otherNames[index] === otherFiles[index].name
-                ? otherFiles[index]
-                : renameFileForAttachmentCitation(otherFiles[index], otherNames[index]);
+            const file = renameFileForAttachmentCitation(otherFiles[index], otherNames[index]);
             try {
                 let landedName = file.name;
-                if (await addAttachedFile(file, undefined, ([landed]) => { if (landed) landedName = landed.filename; })) {
+                if (await addAttachedFile(file, undefined, ([landed]) => { if (landed) landedName = landed.filename; }, otherFiles[index])) {
                     attached = true;
                     attachedOtherNames.push(landedName);
                 }
