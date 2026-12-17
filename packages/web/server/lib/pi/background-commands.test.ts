@@ -126,19 +126,22 @@ const harness = (options: {
     // SAFETY: Pi appends the entry to the session branch, which is what a reopened session reads back.
     appendEntry: (customType: string, data: Suppression) => { branch.push(entry(customType, data)); },
   });
-  for (const factory of runtime.factories('session-1', options.directory ?? process.cwd())) {
-    if ('factory' in factory) factory.factory(pi);
-    else factory(pi);
-  }
-  const execute = (command: string) => {
+  const register = (sessionId: string) => {
+    for (const factory of runtime.factories(sessionId, options.directory ?? process.cwd())) {
+      if ('factory' in factory) factory.factory(pi);
+      else factory(pi);
+    }
     const tool = tools.get('background_command');
     if (!tool) throw new Error('background_command is not registered');
+    return tool;
+  };
+  const tool = register('session-1');
+  const execute = (command: string, sessionId?: string) => {
+    const target = sessionId === undefined ? tool : register(sessionId);
     // SAFETY: the background tool reads no context fields on this path.
-    return tool.execute('call-1', { action: 'start', command }, undefined, undefined, {} as never);
+    return target.execute('call-1', { action: 'start', command }, undefined, undefined, {} as never);
   };
   const call = async (args: { action: string; command?: string; commandId?: string }) => {
-    const tool = tools.get('background_command');
-    if (!tool) throw new Error('background_command is not registered');
     // SAFETY: the background tool reads no context fields on this path.
     return tool.execute('call-1', args, undefined, undefined, {} as never);
   };
@@ -162,7 +165,7 @@ describe('background commands', () => {
     expect(output?.command.truncated).toBe(false);
   });
 
-  test('stops a running command and reports it', async () => {
+  test('reports a user stop and tells the agent to wait for a new request before restarting', async () => {
     const { runtime, execute, completions } = harness();
     const started = await execute(`${process.execPath} -e "setInterval(() => {}, 1000)"`);
     const commandId = commandIdOf(started);
@@ -171,12 +174,14 @@ describe('background commands', () => {
     expect(runtime.output('session-1', commandId)?.command.status).toBe('stopped');
     expect(runtime.output('session-1', commandId)?.command.truncated).toBe(false);
     expect(completions).toHaveLength(1);
-    expect(completions[0]?.text).toContain('stopped');
-    expect(completions[0]?.details).toMatchObject({ status: 'stopped' });
+    expect(completions[0]?.details).toEqual({ commandId, status: 'stopped', stoppedBy: 'user' });
+    expect(completions[0]?.text).toContain(`The user stopped background command ${commandId}.`);
+    expect(completions[0]?.text).toContain('Do not restart it unless the user explicitly asks you to.');
+    expect(completions[0]?.wake).toEqual({ wakeIfIdle: false });
   });
 
   test.skipIf(!isPosix)('shutdownAll escalates to SIGKILL and waits for the whole process group', async () => {
-    const { runtime, execute } = harness();
+    const { runtime, execute, completions } = harness();
     const pidFile = path.join(os.tmpdir(), `tr-bg-shutdown-${process.pid}-${Date.now()}.txt`);
     const command = `trap "" TERM; sleep 60 & printf '%s %s\n' $$ $! > '${pidFile}.tmp' && mv '${pidFile}.tmp' '${pidFile}'; wait`;
     const fileReady = waitForFile(pidFile);
@@ -192,16 +197,18 @@ describe('background commands', () => {
     expect(outcome.timedOut).toBe(true);
     expect(pids.every(pidGone)).toBe(true);
     expect(runtime.snapshot('session-1')).toEqual([]);
+    expect(completions).toEqual([]);
     fs.rmSync(pidFile, { force: true });
   }, 20_000);
 
   test('dispose waits for the session commands and clears them', async () => {
-    const { runtime, execute } = harness();
+    const { runtime, execute, completions } = harness();
     const started = await execute(`${process.execPath} -e "setInterval(() => {}, 1000)"`);
     expect(started).toBeDefined();
     const outcome = await runtime.dispose('session-1');
     expect(outcome).toMatchObject({ settled: true, failed: 0 });
     expect(runtime.snapshot('session-1')).toEqual([]);
+    expect(completions).toEqual([]);
   }, 15_000);
 
   test('sets wakeIfIdle=true when a background command exits naturally', async () => {
@@ -209,15 +216,31 @@ describe('background commands', () => {
     await execute(`${process.execPath} -e "console.log('done')"`);
     await waitForCompletions(1);
     expect(completions[0]?.wake).toEqual({ wakeIfIdle: true });
+    expect(completions[0]?.details).not.toHaveProperty('stoppedBy');
   });
 
-  test('sets wakeIfIdle=false when a background command is explicitly stopped', async () => {
-    const { runtime, execute, completions } = harness();
-    const started = await execute(`${process.execPath} -e "setInterval(() => {}, 1000)"`);
-    const commandId = commandIdOf(started);
-    await expect(runtime.stop('session-1', commandId)).resolves.toBe(true);
-    expect(completions).toHaveLength(1);
-    expect(completions[0]?.wake).toEqual({ wakeIfIdle: false });
+  test('a user stop blocks only the exact command in that session until a user message arrives', async () => {
+    const { runtime, execute, start } = harness();
+    const command = `${process.execPath} -e "setInterval(() => {}, 1000)"`;
+    try {
+      const commandId = commandIdOf(await execute(command));
+      const stopping = runtime.stop('session-1', commandId);
+      const immediate = await execute(command);
+      await expect(stopping).resolves.toBe(true);
+      expect(immediate?.isError).toBe(true);
+      expect(JSON.stringify(immediate?.content)).toContain('Do not restart');
+      await start();
+      runtime.onUserMessageStarted('session-1', 'agent');
+      runtime.onUserMessageStarted('session-2', 'user');
+      expect((await execute(command))?.isError).toBe(true);
+      expect(runtime.snapshot('session-1').map((item) => item.id)).toEqual([commandId]);
+      expect((await execute(`${command} `))?.isError).toBeUndefined();
+      expect((await execute(command, 'session-2'))?.isError).toBeUndefined();
+      runtime.onUserMessageStarted('session-1', 'user');
+      expect((await execute(command))?.isError).toBeUndefined();
+    } finally {
+      await runtime.shutdownAll();
+    }
   });
 });
 
@@ -251,6 +274,7 @@ describe('background command tool setting', () => {
     expect(runtime.output('session-1', commandId)?.command.status).toBe('stopped');
 
     enabled = true;
+    runtime.onUserMessageStarted('session-1', 'user');
     const again = await execute(`${process.execPath} -e "setInterval(() => {}, 1000)"`);
     expect(runtime.snapshot('session-1').map((command) => command.id)).toEqual([commandId, commandIdOf(again)]);
     await expect(runtime.dispose('session-1')).resolves.toMatchObject({ settled: true, failed: 0 });
@@ -397,6 +421,31 @@ describe('process groups outliving the shell', () => {
 });
 
 describe('confirmed stops', () => {
+  test('a stop during final output drain preserves a natural exit and allows the next start', async () => {
+    const child = fakeChild({ pid: 2_000_000_000, stdout: new PassThrough() });
+    const kill = vi.fn(() => true);
+    const { runtime, execute, completions } = harness({
+      spawn: () => {
+        queueMicrotask(() => child.emit('spawn'));
+        return asChild(child);
+      },
+      kill,
+    });
+    const id = commandIdOf(await execute('fixture'));
+    child.exitCode = 7;
+    child.emit('exit', 7, null);
+    const stop = runtime.stop('session-1', id);
+    child.emit('close', 7, null);
+    await expect(stop).resolves.toBe(false);
+    expect(kill).not.toHaveBeenCalled();
+    expect(completions[0]?.details).toEqual({ commandId: id, status: 'failed' });
+    expect(completions[0]?.wake).toEqual({ wakeIfIdle: true });
+    const retry = await execute('fixture');
+    child.emit('exit', 0, null);
+    child.emit('close', 0, null);
+    expect(retry?.isError).toBeUndefined();
+  });
+
   test('a stop that confirmed the exit is shared with later stops, and shutdown signals no group that is gone', async () => {
     const signals: NodeJS.Signals[] = [];
     let noteSignal: () => void = () => {};
@@ -414,11 +463,11 @@ describe('confirmed stops', () => {
       timings: { killGraceMs: 60, sigkillConfirmMs: 40, pipeDrainMs: 200, pollMs: 5 },
     });
     const commandId = commandIdOf(await execute('fixture'));
-    child.exitCode = 0;
-    child.emit('exit', 0, null);
     const signalled = new Promise<void>((resolve) => { noteSignal = resolve; });
     const first = runtime.stop('session-1', commandId);
     await signalled;
+    child.exitCode = 0;
+    child.emit('exit', 0, null);
     for (let turn = 0; turn < 5; turn += 1) await new Promise((resolve) => setImmediate(resolve));
     const second = runtime.stop('session-1', commandId);
     const outcome = await runtime.shutdownAll(15);
@@ -427,10 +476,10 @@ describe('confirmed stops', () => {
     expect(outcome).toMatchObject({ settled: true, failed: 0 });
   });
 
-  test('a stop that cannot confirm the exit keeps the command running and can be retried', async () => {
+  test.each(['user', 'agent'] as const)('a timed-out %s stop keeps the command running and credits a successful user retry', async (source: 'user' | 'agent') => {
     const signals: NodeJS.Signals[] = [];
     let blocking = true;
-    const { runtime, execute, completions } = harness({
+    const { runtime, execute, call, completions } = harness({
       kill: (pid, signal) => {
         signals.push(signal);
         if (blocking) return true;
@@ -445,12 +494,19 @@ describe('confirmed stops', () => {
     });
     const started = await execute(`${process.execPath} -e "setInterval(() => {}, 1000)"`);
     const commandId = commandIdOf(started);
-    await expect(runtime.stop('session-1', commandId)).rejects.toThrow('did not stop in time');
+    if (source === 'user') {
+      await expect(runtime.stop('session-1', commandId)).rejects.toThrow('did not stop in time');
+    } else {
+      const result = await call({ action: 'stop', commandId });
+      expect(result?.isError).toBe(true);
+      expect(JSON.stringify(result?.content)).toContain('did not stop in time');
+    }
     expect(runtime.snapshot('session-1')[0]?.status).toBe('running');
     expect(completions).toHaveLength(0);
     blocking = false;
     await expect(runtime.stop('session-1', commandId)).resolves.toBe(true);
     expect(signals).toEqual(['SIGTERM', 'SIGKILL', 'SIGTERM']);
+    expect(completions[0]?.details).toEqual({ commandId, status: 'stopped', stoppedBy: 'user' });
   }, 20_000);
 
   test.skipIf(!isPosix)('a stop waits for a redirected child that survives its shell', async () => {
@@ -555,10 +611,10 @@ describe('windows process tree', () => {
     expect(runtime.output('session-1', commandId)?.command.status).toBe('stopped');
   }));
 
-  test('a tree that ends on the first taskkill is signalled once', async () => withWindows(async () => {
+  test('an agent stop with no output signals the tree once and allows an immediate restart', async () => withWindows(async () => {
     const attempts: string[][] = [];
-    const tree = fakeTree();
-    const { runtime, execute } = harness({
+    let tree = fakeTree();
+    const { runtime, execute, call, completions } = harness({
       spawn: () => spawnTree(tree),
       spawnProcessTree: (_command, args) => {
         attempts.push([...args]);
@@ -567,9 +623,17 @@ describe('windows process tree', () => {
       timings: { killGraceMs: 40, sigkillConfirmMs: 40, pipeDrainMs: 30, pollMs: 5 },
     });
     const commandId = commandIdOf(await execute('fixture'));
-    await expect(runtime.stop('session-1', commandId)).resolves.toBe(true);
+    expect((await call({ action: 'stop', commandId }))?.details).toEqual({ stopped: true });
     expect(attempts).toEqual([['/pid', '4242', '/t']]);
-    expect(runtime.output('session-1', commandId)?.command.status).toBe('stopped');
+    expect(runtime.output('session-1', commandId)).toMatchObject({ command: { status: 'stopped' }, output: '' });
+    expect(completions).toHaveLength(1);
+    expect(completions[0]?.details).toEqual({ commandId, status: 'stopped', stoppedBy: 'agent' });
+    expect(completions[0]?.text).toBe(`The agent stopped background command ${commandId}.`);
+    expect(completions[0]?.wake).toEqual({ wakeIfIdle: false });
+    await expect(runtime.stop('session-1', commandId)).resolves.toBe(false);
+    tree = fakeTree();
+    expect(commandIdOf(await execute('fixture'))).not.toBe(commandId);
+    endTree(tree, 0);
   }));
 });
 

@@ -12,8 +12,8 @@ import { getDefaultTheme } from '@/lib/theme/themes';
 import { ChildStoreManager } from '@/sync/child-store';
 import { SessionMessageLoader } from '@/sync/session-message-loader';
 import { SyncRuntimeContext, type SyncRuntime } from '@/sync/sync-runtime-context';
-import { applySessionResourcesChanged, resetBackgroundShells } from '@/sync/background-shells';
-import { BackgroundCommandToolPartContent } from './BackgroundCommandToolPartContent';
+import { applySessionResourcesChanged, resetBackgroundShells, useBackgroundShellsStore } from '@/sync/background-shells';
+import ToolPartRow from '../ToolPart';
 
 const SESSION_ID = 'ses_1';
 const COMMAND_ID = 'bg-11111111-1111-4111-8111-111111111111';
@@ -48,7 +48,6 @@ const outputPart: ToolPart = {
     status: 'completed',
     input: { action: 'output', commandId: COMMAND_ID },
     output: 'FINAL_LOG',
-    metadata: { commandId: COMMAND_ID },
     time: { start: 2000, end: 2100 },
   },
 };
@@ -144,9 +143,8 @@ describe('BackgroundCommandToolPartContent', () => {
         <I18nProvider>
           <SyncRuntimeContext.Provider value={runtime}>
             <ThemeSystemContext.Provider value={themeContext}>
-              <BackgroundCommandToolPartContent
+              <ToolPartRow
                 part={part}
-                commandId={COMMAND_ID}
                 isExpanded={isExpanded}
                 isMobile={false}
                 onToggle={() => undefined}
@@ -168,13 +166,92 @@ describe('BackgroundCommandToolPartContent', () => {
     try {
       await render(false);
       expect(reads).toEqual([]);
+      expect(container.textContent).toContain('Status unavailable');
 
       await render(true);
       expect(reads).toEqual([COMMAND_ID]);
       expect(container.textContent).toContain('FINAL_LOG');
+      expect(container.textContent).toContain('Completed');
+      expect(container.textContent).not.toContain('in background');
       expect(container.textContent).not.toContain(START_TEXT);
     } finally {
       output.mockRestore();
+    }
+  });
+
+  test('a successful silent command has no launch receipt in its output', async () => {
+    const spy = spyOn(piClient, 'backgroundCommandOutput').mockResolvedValue({ command: exited, output: '' });
+    try {
+      await render(true);
+      expect(container.textContent).toContain('Completed');
+      expect(container.textContent).toContain('No output produced');
+      expect(container.textContent).not.toContain(START_TEXT);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test('an unindexed live command can be stopped and remains stopped without attributing the stop', async () => {
+    const running: WireBackgroundCommand = { id: COMMAND_ID, command: COMMAND, status: 'running', startedAt: 1000, truncated: false };
+    const read = spyOn(piClient, 'backgroundCommandOutput').mockResolvedValue({ command: running, output: 'LIVE' });
+    let finish: (success: boolean) => void = () => {};
+    const stops: string[][] = [];
+    const stop = spyOn(piClient, 'stopBackgroundCommand').mockImplementation((sessionId, commandId) => {
+      stops.push([sessionId, commandId]);
+      return new Promise((resolve) => { finish = resolve; });
+    });
+    const resources = spyOn(piClient, 'sessionResources').mockResolvedValue({
+      sessionId: SESSION_ID, subagents: [], backgroundCommands: [{ ...exited, status: 'stopped' }],
+    });
+    try {
+      await render(true);
+      expect(container.textContent).toContain('LIVE');
+      await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Stop command"]')?.click());
+      expect(stops).toEqual([[SESSION_ID, COMMAND_ID]]);
+      expect(container.textContent).toContain('Stopping');
+      await act(async () => { finish(true); });
+      expect(container.textContent).toContain('stopped');
+      expect(container.textContent).not.toContain('by you');
+      expect(container.textContent).not.toContain('in background');
+    } finally {
+      read.mockRestore();
+      stop.mockRestore();
+      resources.mockRestore();
+    }
+  });
+
+  test('a command no longer retained by the host leaves the running list', async () => {
+    applySessionResourcesChanged(SESSION_ID, {
+      sessionId: SESSION_ID, subagents: [], backgroundCommands: [{ ...exited, status: 'running' }],
+    });
+    const spy = spyOn(piClient, 'backgroundCommandOutput').mockRejectedValue(Object.assign(new Error('expired'), { code: 'SESSION_NOT_FOUND' }));
+    try {
+      await render(true);
+      expect(container.textContent).toContain('Status unavailable');
+      expect(useBackgroundShellsStore.getState().byId.has(COMMAND_ID)).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test('a failed log response supersedes a stale running row', async () => {
+    applySessionResourcesChanged(SESSION_ID, {
+      sessionId: SESSION_ID, subagents: [], backgroundCommands: [
+        { ...exited, status: 'running' }, { ...exited, id: 'other', status: 'running' },
+      ],
+    });
+    const spy = spyOn(piClient, 'backgroundCommandOutput').mockResolvedValue({ command: { ...exited, status: 'failed', exitCode: 7 }, output: 'FAIL_LOG' });
+    try {
+      await render(true);
+      expect(container.textContent).toContain('Failed');
+      expect(container.textContent).toContain('FAIL_LOG');
+      expect(container.textContent).not.toContain('in background');
+      expect(container.querySelector('button[aria-label="Stop command"]') === null).toBe(true);
+      expect([...useBackgroundShellsStore.getState().byId.keys()]).toEqual(['other']);
+      await render(false);
+      expect(container.textContent).toContain('Failed');
+    } finally {
+      spy.mockRestore();
     }
   });
 

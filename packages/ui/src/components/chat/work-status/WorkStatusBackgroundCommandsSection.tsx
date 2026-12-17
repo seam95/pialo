@@ -7,6 +7,8 @@ import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
 import { formatSessionActivityDuration } from '@/components/session/sessionActivityDurationFormat';
 import { useDurationTickerNow } from '@/hooks/useDurationTicker';
 import { useI18n } from '@/lib/i18n';
+import { isSubagentChildSession } from '@/lib/chat/subagentList';
+import { formatTime } from '@/lib/timeFormat';
 import type { RunningImageJob } from '@/lib/chat/background-image';
 import { piClient } from '@/lib/pi/client';
 import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
@@ -34,7 +36,10 @@ const useTreeIds = (sessionId: string, workingSessionIds: ReadonlySet<string>): 
   const treeKey = useGlobalSessionsStore(React.useCallback((state) => (
     workingSessionIds.size === 0
       ? ''
-      : sessionsInTree(workingSessionIds, sessionId, (id) => state.entityById.get(id)?.parentID ?? undefined).join('\n')
+      : sessionsInTree(workingSessionIds, sessionId, (id) => {
+        const session = state.entityById.get(id);
+        return isSubagentChildSession(session) ? session?.parentID ?? undefined : undefined;
+      }).join('\n')
   ), [sessionId, workingSessionIds]));
   return React.useMemo(() => new Set(treeKey ? treeKey.split('\n') : []), [treeKey]);
 };
@@ -124,6 +129,7 @@ const StopButton: React.FC<{
           variant="ghost"
           size="xs"
           disabled={disabled}
+          aria-busy={disabled || undefined}
           onClick={onClick}
           aria-label={ariaLabel}
           className={STOP_BUTTON_CLASS}
@@ -171,20 +177,29 @@ const ShellRow: React.FC<{
 }> = ({ shell, fromSubagent, stopping, onStop }) => {
   const { t } = useI18n();
   const stoppingFromRow = useForegroundShellStopping(shell.id);
+  const pending = stopping || stoppingFromRow;
+  const title = useGlobalSessionsStore((state) => fromSubagent ? state.entityById.get(shell.sessionID)?.title : undefined);
+  const start = formatTime(shell.startedAt, { precision: 'second' });
   return (
     <WorkStatusRow
       icon="terminal-box"
       labelDir="ltr"
       label={<CommandLabel command={shell.command} />}
-      detail={fromSubagent ? t('chat.backgroundShells.subagent') : undefined}
+      detail={(
+        <>
+          {start && <><time dir="auto" dateTime={new Date(shell.startedAt).toISOString()}>{start}</time> · </>}
+          {fromSubagent ? t('chat.backgroundShells.subagent') : t('chat.toolPart.background.currentSession')}
+          {title && <> · <bdi>{title}</bdi></>}
+        </>
+      )}
       value={(
         <>
           <ShellElapsed startedAt={shell.startedAt} />
           <StopButton
-            label={t('chat.backgroundShells.stop')}
+            label={pending ? t('chat.toolPart.background.stopping') : t('chat.backgroundShells.stop')}
             ariaLabel={t('chat.backgroundShells.stopAria', { command: shell.command })}
-            tooltip={t('contextTooltips.chat.shellStop')}
-            disabled={stopping || stoppingFromRow}
+            tooltip={pending ? t('chat.toolPart.background.stopping') : t('contextTooltips.chat.shellStop')}
+            disabled={pending}
             onClick={() => onStop(shell)}
           />
         </>
@@ -225,11 +240,12 @@ export const WorkStatusBackgroundCommandsSection: React.FC<Props> = ({ sessionId
 
   if (!sessionId || count === 0) return null;
 
-  const stopAll = shells.length > 0 ? (
+  const allStopping = shells.every((shell) => stoppingIds.has(shell.id) || foregroundStoppingIds.has(shell.id));
+  const stopAll = shells.length > 1 ? (
     <StopButton
-      label={t('chat.backgroundShells.stopAll')}
-      tooltip={t('contextTooltips.chat.shellStopAll')}
-      disabled={shells.every((shell) => stoppingIds.has(shell.id) || foregroundStoppingIds.has(shell.id))}
+      label={allStopping ? t('chat.toolPart.background.stopping') : t('chat.backgroundShells.stopAll')}
+      tooltip={allStopping ? t('chat.toolPart.background.stopping') : t('contextTooltips.chat.shellStopAll')}
+      disabled={allStopping}
       onClick={() => stop(shells)}
     />
   ) : undefined;

@@ -27,6 +27,14 @@ describe('readBackgroundCommandID', () => {
     expect(readBackgroundCommandID(call)).toBe(COMMAND_ID);
   });
 
+  test('only completed output and stop calls can take a host id from their input', () => {
+    for (const action of ['output', 'stop', 'list', 'start']) {
+      const input = { action, commandId: COMMAND_ID };
+      const part: ToolPart = { ...call, state: { ...completedState, metadata: {}, input } };
+      expect(readBackgroundCommandID(part)).toBe(action === 'output' || action === 'stop' ? COMMAND_ID : undefined);
+    }
+  });
+
   test('leaves an old numeric id to the transcript text', () => {
     const legacy: ToolPart = { ...call, state: { ...completedState, metadata: { commandId: 'bg-1' } } };
     expect(readBackgroundCommandID(legacy)).toBeUndefined();
@@ -82,6 +90,17 @@ describe('toBackgroundCommandPart', () => {
       output: '',
     }, 'Stopped by you.').state;
     expect(state).toMatchObject({ status: 'completed', output: 'Stopped by you.' });
+  });
+
+  test('the stop action keeps its own receipt when the command finished before the stop', () => {
+    const output = 'The command is not running.';
+    const stop: ToolPart = { ...call, state: { ...completedState, input: { action: 'stop', commandId: COMMAND_ID }, output } };
+    const result = toBackgroundCommandPart(stop, {
+      kind: 'ended',
+      command: { id: COMMAND_ID, command: 'sleep 60', status: 'exited', startedAt: 1000, endedAt: 2000, truncated: false },
+      output: 'earlier command log',
+    }, 'Stopped.');
+    expect(result.state).toMatchObject({ output });
   });
 
   test('an unknown command keeps the transcript text', () => {

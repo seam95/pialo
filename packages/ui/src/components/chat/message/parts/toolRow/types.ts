@@ -16,9 +16,18 @@ export interface ToolPartProps {
     failureReason?: string;
 }
 
+export const toolRowStatusKeys = {
+    running: 'chat.toolPart.background.label',
+    background: 'chat.toolPart.background.label',
+    stopped: 'chat.toolPart.background.stoppedLabel',
+    exited: 'chat.toolPart.background.completed',
+    failed: 'chat.toolPart.background.failed',
+    unknown: 'chat.toolPart.background.unavailable',
+} as const;
+
 export type ToolRowHeader = {
-    label?: 'background' | 'stopped';
+    label?: keyof typeof toolRowStatusKeys;
     durationUnknown?: boolean;
-    stop?: { onStop: () => void; ariaLabel: string };
+    stop?: { onStop: () => void; ariaLabel: string; pending?: boolean };
     command?: string;
 };

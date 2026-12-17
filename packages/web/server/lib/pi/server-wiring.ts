@@ -559,6 +559,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
     onUserMessageStarted: (sessionId) => {
       const origin = lifecycle.get(sessionId)?.activeTurnOrigin ?? 'user';
       lead.onTurnStarted(sessionId); subsessions.clearPendingTask(sessionId);
+      background.onUserMessageStarted(sessionId, origin);
       subsessions.onUserMessageStarted(sessionId, origin);
       const entry = lifecycle.get(sessionId);
       const pending = (entry?.session.pendingMessageCount ?? 0) + (entry?.heldInputs?.steering.length ?? 0) + (entry?.heldInputs?.followUp.length ?? 0);

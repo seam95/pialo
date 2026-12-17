@@ -47,7 +47,7 @@ The folder has 42 non-test modules at its root and 29 under `toolRow/`.
 | `toolResultContext.ts` | `RawToggleContext` for the raw-answer switch |
 | `useShellOutput.ts` | Polls `piClient.readShellOutput` for a running shell, starting from the last 64 KiB; the Pi client returns an empty page, so live output stays empty |
 | `backgroundCommandPart.ts` | `readBackgroundCommandID`, `inputCommandOf` and the running/ended projection of a `background_command` row |
-| `toolRow/BackgroundCommandToolPartContent.tsx` | Command row whose running and ended state comes from the resource snapshot and whose stop request is shared with the strip; its log comes from `hooks/useBackgroundCommandOutput` |
+| `toolRow/BackgroundCommandToolPartContent.tsx` | Command row whose running and ended state comes from the resource snapshot and whose stop request is shared with the work-status panel; its log comes from `hooks/useBackgroundCommandOutput` |
 | `useToolContentCompletion.ts` | Completes a shell result whose history copy was trimmed |
 
 ### Tool row modules
@@ -139,17 +139,8 @@ The folder has 42 non-test modules at its root and 29 under `toolRow/`.
   shell is listed as running. `piClient.readShellOutput` returns an empty page
   with the Pi client, so live output stays empty and a settled call shows the
   host's stored output.
-- A background command row takes its running and ended state from
-  `sync/background-shells.ts` while the index lists the command, and from the
-  host's `backgroundCommand.output` answer otherwise, so a card reopened after
-  a reload still shows the log the host kept. A command the host no longer
-  retains answers `SESSION_NOT_FOUND`, and the row keeps the transcript text.
-  The collapsed row shows the first line of the command and the expanded row
-  the whole command, in place of the `action` and `commandId` input. The text
-  comes from the same authority as the state: the resource snapshot (running,
-  ended, or dropped from the index), then the host's answer, then the
-  `command` input of a `start` call. An `output` or `stop` call whose command
-  neither the index nor the host retains shows no command.
+- 后台命令卡片区分运行中、完成、失败、停止和状态不可用。展开时读取宿主日志，终态在收起后保留。成功但没有输出的命令显示无输出，停止时不推测操作者，宿主已清理的历史记录保留原文。
+- 启动结果提供命令编号。查看输出和停止的调用成功后，也可以从输入读取符合宿主格式的命令编号。折叠时显示首行命令，展开时显示整条命令。日志和资源列表都找不到命令时，启动卡片仍可展示原始输入。
 - A subagent report whose child has a call row is dropped from the timeline.
   A report for a child with no call row renders as its own notice.
 - A subagent row reads the child session's state and report. The child

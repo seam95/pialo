@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { create } from 'zustand';
 import { readBackgroundShellIDFromMetadata, readShellCancellation, type RunningShell, type ShellEnd } from '@/lib/chat/background-shell';
-import type { SessionResourcesSnapshot, SessionStateRecord } from '@pialo/contracts';
+import type { SessionResourcesSnapshot, SessionStateRecord, WireBackgroundCommand } from '@pialo/contracts';
 import type { SyncEvent } from '@/lib/pi/events';
 import { normalizeProjectPath } from '@/lib/projectResolution';
 import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
@@ -29,6 +29,7 @@ type EndedShell = TrackedShell & {
 };
 
 type BackgroundShellsState = {
+  generation: number;
   byId: ReadonlyMap<string, TrackedShell>;
   sessionIds: ReadonlySet<string>;
   ended: ReadonlyMap<string, EndedShell>;
@@ -38,6 +39,7 @@ const EMPTY_SESSION_IDS: ReadonlySet<string> = new Set();
 export const ENDED_SHELLS_MAX = 200;
 
 export const useBackgroundShellsStore = create<BackgroundShellsState>(() => ({
+  generation: 0,
   byId: new Map(),
   sessionIds: EMPTY_SESSION_IDS,
   ended: new Map(),
@@ -48,7 +50,6 @@ const normalizeDirectory = (directory: string): string => normalizeProjectPath(d
 let revision = 0;
 const touchedAt = new Map<string, number>();
 const MAX_TOUCHED = 500;
-let generation = 0;
 
 const touch = (shellID: string): void => {
   revision += 1;
@@ -259,16 +260,14 @@ export const hasRunningShell = (sessionId: string): boolean => (
 );
 
 export const resetBackgroundShells = (): void => {
-  generation += 1;
   revision = 0;
   touchedAt.clear();
   settledInBackground.clear();
   stopNoted.clear();
   resourceRevisionBySession.clear();
   forgottenCommandSessions.clear();
-  inflightBackgroundCommandReads.clear();
   for (const waiter of [...settleWaiters.values()]) waiter.reject(new Error('The runtime changed.'));
-  useBackgroundShellsStore.setState({ byId: new Map(), sessionIds: EMPTY_SESSION_IDS, ended: new Map() });
+  useBackgroundShellsStore.setState((state) => ({ generation: state.generation + 1, byId: new Map(), sessionIds: EMPTY_SESSION_IDS, ended: new Map() }));
 };
 
 export const sessionsInTree = (
@@ -332,23 +331,57 @@ export const applySessionResourcesChanged = (
   if (forgottenCommandSessions.has(sessionId)) return;
   applyBackgroundSubagentResources(sessionId, resources);
   resourceRevisionBySession.set(sessionId, ++resourceRevision);
+  updateSessionCommands(sessionId, resources.backgroundCommands, fallbackDirectory);
+};
+
+export const observeBackgroundCommand = (
+  sessionId: string,
+  commandId: string,
+  generation: number,
+  command: WireBackgroundCommand | null,
+): void => {
+  const state = useBackgroundShellsStore.getState();
+  if (generation !== state.generation || forgottenCommandSessions.has(sessionId)) return;
+  const current = state.byId.get(commandId);
+  const ended = state.ended.get(commandId);
+  if (current && (current.sessionID !== sessionId || current.source !== 'background_command')) return;
+  if (ended && (ended.sessionID !== sessionId || ended.status !== 'unknown')) return;
+  if (command === null && !current) return;
+  if (command && (command.id !== commandId || (command.status === 'running' && (current || ended)))) return;
+  updateSessionCommands(sessionId, command ? [command] : [], undefined, commandId);
+};
+
+function updateSessionCommands(
+  sessionId: string,
+  commands: readonly WireBackgroundCommand[],
+  fallbackDirectory?: string,
+  onlyId?: string,
+): void {
   const state = useBackgroundShellsStore.getState();
   let draft: Map<string, TrackedShell> | null = null;
   const ended: EndedShell[] = [];
-  const listed = new Set(resources.backgroundCommands.map((command) => command.id));
+  let retained: Map<string, EndedShell> | undefined;
+  const listed = new Set(commands.map((command) => command.id));
   for (const [id, shell] of state.byId) {
+    if (onlyId !== undefined && id !== onlyId) continue;
     if (shell.sessionID !== sessionId || shell.source !== 'background_command' || listed.has(id)) continue;
     draft ??= new Map(state.byId);
     draft.delete(id);
     ended.push({ ...shell, status: 'unknown', endedAt: Date.now() });
   }
-  for (const command of resources.backgroundCommands) {
+  for (const command of commands) {
     const existing = (draft ?? state.byId).get(command.id);
     const sessionDirectory = useGlobalSessionsStore.getState().entityById.get(sessionId)?.directory;
     const directory = normalizeDirectory(
       command.directory ?? fallbackDirectory ?? sessionDirectory ?? existing?.directory ?? '',
     );
     if (command.status === 'running') {
+      const previous = state.ended.get(command.id);
+      if (previous) {
+        if (previous.status !== 'unknown') continue;
+        retained ??= new Map(state.ended);
+        retained.delete(command.id);
+      }
       const shell: TrackedShell = {
         id: command.id,
         sessionID: sessionId,
@@ -387,63 +420,37 @@ export const applySessionResourcesChanged = (
     });
   }
   if (draft || ended.length > 0) {
-    publish(draft ?? new Map(state.byId), ended.length > 0 ? withEnded(state.ended, ended) : null);
+    const history = retained ?? state.ended;
+    publish(draft ?? new Map(state.byId), ended.length > 0 ? withEnded(history, ended) : history);
   }
-};
+}
 
 type BackgroundCommandReader = (sessionId: string) => Promise<SessionResourcesSnapshot>;
-
-type InflightRead = {
-  promise: Promise<SessionResourcesSnapshot | undefined>;
-  generation: number;
-  revision: number;
-};
-
-const inflightBackgroundCommandReads = new Map<string, InflightRead>();
-
-const readBackgroundCommandsOnce = (
-  sessionId: string,
-  readResources: BackgroundCommandReader,
-  force = false,
-): Promise<SessionResourcesSnapshot | undefined> => {
-  const revision = backgroundCommandRevision(sessionId);
-  const existing = inflightBackgroundCommandReads.get(sessionId);
-  if (!force && existing && existing.generation === generation && existing.revision === revision) {
-    return existing.promise;
-  }
-  const started = runBackgroundNetworkTask(() => readResources(sessionId));
-  const entry: InflightRead = { promise: started, generation, revision };
-  inflightBackgroundCommandReads.set(sessionId, entry);
-  const clear = () => {
-    if (inflightBackgroundCommandReads.get(sessionId) === entry) inflightBackgroundCommandReads.delete(sessionId);
-  };
-  void started.then(clear, clear);
-  return started;
-};
 
 export const refreshSessionBackgroundCommands = async (
   sessionId: string,
   readResources: BackgroundCommandReader,
+  recovery?: { directory: string | undefined },
 ): Promise<void> => {
-  const generationAtStart = generation;
+  if (forgottenCommandSessions.has(sessionId)) return;
+  const generationAtStart = useBackgroundShellsStore.getState().generation;
   const revisionAtStart = backgroundCommandRevision(sessionId);
   let snapshot: SessionResourcesSnapshot | undefined;
   try {
-    snapshot = await readBackgroundCommandsOnce(sessionId, readResources, true);
+    snapshot = await runBackgroundNetworkTask(() => readResources(sessionId), recovery ? 'normal' : 'active-session');
   } catch {
     return;
   }
   if (snapshot === undefined || snapshot.sessionId !== sessionId) return;
-  if (generation !== generationAtStart) return;
+  if (useBackgroundShellsStore.getState().generation !== generationAtStart) return;
   if (backgroundCommandRevision(sessionId) !== revisionAtStart) return;
-  applySessionResourcesChanged(sessionId, snapshot);
+  applySessionResourcesChanged(sessionId, snapshot, recovery?.directory);
 };
 
 const recoverFromRecords = async (
   records: readonly SessionStateRecord[],
   readResources: BackgroundCommandReader,
 ): Promise<void> => {
-  const generationAtStart = generation;
   const directoryOf = new Map(records.map((record) => [record.sessionId, record.directory]));
   const sessionIds = new Set<string>();
   for (const record of records) {
@@ -455,21 +462,9 @@ const recoverFromRecords = async (
   for (const sessionId of useBackgroundSubagentsStore.getState().sessionIds) {
     sessionIds.add(sessionId);
   }
-  await Promise.all([...sessionIds].map(async (sessionId) => {
-    if (forgottenCommandSessions.has(sessionId)) return;
-    const revisionAtStart = backgroundCommandRevision(sessionId);
-    let snapshot: SessionResourcesSnapshot | undefined;
-    try {
-      snapshot = await readBackgroundCommandsOnce(sessionId, readResources, true);
-    } catch {
-      return;
-    }
-    if (snapshot === undefined || snapshot.sessionId !== sessionId) return;
-    if (generation !== generationAtStart) return;
-    if (backgroundCommandRevision(sessionId) !== revisionAtStart) return;
-    if (forgottenCommandSessions.has(sessionId)) return;
-    applySessionResourcesChanged(sessionId, snapshot, directoryOf.get(sessionId));
-  }));
+  await Promise.all([...sessionIds].map((sessionId) => (
+    refreshSessionBackgroundCommands(sessionId, readResources, { directory: directoryOf.get(sessionId) })
+  )));
 };
 
 export const hydrateBackgroundCommands = (

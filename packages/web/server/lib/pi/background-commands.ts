@@ -9,9 +9,11 @@ import { isString } from '../shared/object-guards.js';
 import { signalProcessTree, type ProcessTreeSpawn } from '../shared/terminate-process-tree.js';
 import { applyToolSettingGate } from './extensions/tool-setting-gate.js';
 import type { BoundedSettleResult } from './bounded-settle.js';
+import type { TurnOrigin } from './prompt-display.js';
 
 export const BACKGROUND_COMMAND_TOOL = 'background_command';
 const BACKGROUND_COMMANDS_TOOLS_ENTRY = 'pialo-background-commands-tools';
+const USER_STOP_GUIDANCE = 'Do not restart it unless the user explicitly asks you to.';
 
 const MAX_RUNNING = 8;
 const MAX_FINISHED = 20;
@@ -45,6 +47,13 @@ const DEFAULT_TIMINGS: BackgroundCommandTimings = {
   pollMs: GROUP_POLL_MS,
 };
 
+type StopSource = 'user' | 'agent';
+
+interface CommandSession {
+  records: Map<string, CommandRecord>;
+  userStoppedCommands: Set<string>;
+}
+
 interface CommandRecord {
   id: string;
   sessionId: string;
@@ -61,7 +70,7 @@ interface CommandRecord {
   exited: boolean;
   settled: boolean;
   settledSeq?: number;
-  requestedStop: boolean;
+  requestedStop?: StopSource | 'system';
   pipesClosed: boolean;
   abandoned: boolean;
   startupError: string | undefined;
@@ -91,6 +100,7 @@ export interface BackgroundCommandsRuntime {
   snapshot: (sessionId: string) => WireBackgroundCommand[];
   output: (sessionId: string, commandId: string) => { command: WireBackgroundCommand; output: string } | null;
   stop: (sessionId: string, commandId: string) => Promise<boolean>;
+  onUserMessageStarted: (sessionId: string, origin: TurnOrigin) => void;
   dispose: (sessionId: string) => Promise<BoundedSettleResult>;
   shutdownAll: (timeoutMs?: number) => Promise<BoundedSettleResult>;
 }
@@ -150,7 +160,7 @@ function appendTail(record: CommandRecord, chunk: string): void {
 export function createBackgroundCommandsRuntime(
   dependencies: BackgroundCommandsDependencies,
 ): BackgroundCommandsRuntime {
-  const sessions = new Map<string, Map<string, CommandRecord>>();
+  const sessions = new Map<string, CommandSession>();
   const disposals = new Map<string, Promise<BoundedSettleResult>>();
   const timings: BackgroundCommandTimings = { ...DEFAULT_TIMINGS, ...dependencies.timings };
   const spawnChild = dependencies.spawn ?? spawn;
@@ -166,10 +176,10 @@ export function createBackgroundCommandsRuntime(
   let shutdown: Promise<BoundedSettleResult> | undefined;
   let settleSequence = 0;
 
-  const recordsOf = (sessionId: string): Map<string, CommandRecord> => {
+  const sessionOf = (sessionId: string): CommandSession => {
     const existing = sessions.get(sessionId);
     if (existing) return existing;
-    const created = new Map<string, CommandRecord>();
+    const created: CommandSession = { records: new Map(), userStoppedCommands: new Set() };
     sessions.set(sessionId, created);
     return created;
   };
@@ -232,6 +242,24 @@ export function createBackgroundCommandsRuntime(
     && (!record.requestedStop || !groupAlive(record))
   );
 
+  const sendCompletion = (record: CommandRecord): void => {
+    const { id: commandId, status, requestedStop } = record;
+    const details: WireJson = { commandId, status };
+    let text: string;
+    if (requestedStop === 'user' || requestedStop === 'agent') {
+      details.stoppedBy = requestedStop;
+      text = `The ${requestedStop} stopped background command ${commandId}.`;
+      if (requestedStop === 'user') text += ` ${USER_STOP_GUIDANCE}`;
+    } else if (requestedStop === 'system') {
+      text = `Background command ${commandId} stopped.`;
+    } else {
+      const detail = record.exitCode === undefined ? '' : ` with exit code ${record.exitCode}`;
+      const outcome = status === 'exited' ? 'finished' : 'failed';
+      text = `Background command ${commandId} ${outcome}${detail}. Review its output with background_command output ${commandId}.`;
+    }
+    dependencies.sendCompletion(record.sessionId, text, details, { wakeIfIdle: !requestedStop });
+  };
+
   const settleRecord = (record: CommandRecord): void => {
     if (record.settled || record.abandoned) return;
     record.settled = true;
@@ -245,17 +273,8 @@ export function createBackgroundCommandsRuntime(
     if (record.requestedStop) record.status = 'stopped';
     else record.status = record.spawned && record.exitCode === 0 ? 'exited' : 'failed';
     record.child = null;
-    const records = recordsOf(record.sessionId);
-    trimFinished(records);
-    if (!isQuiet(record.sessionId)) {
-      const detail = record.exitCode === undefined ? '' : ` with exit code ${record.exitCode}`;
-      const text = record.requestedStop
-        ? `Background command ${record.id} stopped.`
-        : record.status === 'exited'
-          ? `Background command ${record.id} finished${detail}. Review its output with background_command output ${record.id}.`
-          : `Background command ${record.id} failed${detail}. Review its output with background_command output ${record.id}.`;
-      dependencies.sendCompletion(record.sessionId, text, { commandId: record.id, status: record.status }, { wakeIfIdle: !record.requestedStop });
-    }
+    trimFinished(sessionOf(record.sessionId).records);
+    if (!isQuiet(record.sessionId)) sendCompletion(record);
     dependencies.publishResources(record.sessionId);
   };
 
@@ -299,9 +318,9 @@ export function createBackgroundCommandsRuntime(
     record.groupTimer.unref?.();
   };
 
-  const startTermination = (record: CommandRecord): Promise<boolean> => {
+  const startTermination = (record: CommandRecord, source: StopSource | 'system'): Promise<boolean> => {
     if (record.termination) return record.termination;
-    record.requestedStop = true;
+    record.requestedStop = source;
     const termination = (async (): Promise<boolean> => {
       signalTree(record, 'SIGTERM');
       if (await waitForGroupGone(record, timings.killGraceMs)) {
@@ -320,14 +339,18 @@ export function createBackgroundCommandsRuntime(
     return termination;
   };
 
-  const stopRecord = async (record: CommandRecord): Promise<boolean> => {
+  const stopRecord = async (record: CommandRecord, source: StopSource): Promise<boolean> => {
     if (record.settled) return false;
-    startTermination(record);
+    const draining = !record.requestedStop && record.exited && !groupAlive(record);
+    if (!draining) {
+      if (source === 'user') sessionOf(record.sessionId).userStoppedCommands.add(record.command);
+      startTermination(record, source);
+    }
     const settled = await waitForSettled(
       record,
       timings.killGraceMs + timings.sigkillConfirmMs + timings.pipeDrainMs + STOP_SLACK_MS,
     );
-    if (settled) return true;
+    if (settled) return !draining;
     throw new Error(`Background command ${record.id} did not stop in time. Retry the stop request.`);
   };
 
@@ -337,7 +360,7 @@ export function createBackgroundCommandsRuntime(
   ): Promise<BoundedSettleResult> => {
     const active = records.filter((record) => !record.settled);
     if (active.length === 0) return { settled: true, timedOut: false, failed: 0 };
-    for (const record of active) void startTermination(record);
+    for (const record of active) void startTermination(record, 'system');
     const first = await Promise.all(active.map((record) => waitForSettled(record, timeoutMs)));
     const survivors = active.filter((_record, index) => first[index] !== true);
     if (survivors.length === 0) return { settled: true, timedOut: false, failed: 0 };
@@ -371,7 +394,7 @@ export function createBackgroundCommandsRuntime(
             } catch (error) {
               return toolError(`The background command tool is turned off in settings: ${error instanceof Error ? error.message : String(error)}`);
             }
-            const records = recordsOf(sessionId);
+            const { records, userStoppedCommands } = sessionOf(sessionId);
             switch (args.action) {
               case 'start': {
                 if (shutdown || disposals.has(sessionId)) {
@@ -379,6 +402,9 @@ export function createBackgroundCommandsRuntime(
                 }
                 if (!isString(args.command) || args.command.trim().length === 0) {
                   return toolError('A command is required.');
+                }
+                if (userStoppedCommands.has(args.command)) {
+                  return toolError(`The user requested a stop for this background command. ${USER_STOP_GUIDANCE}`);
                 }
                 if (runningCount(records) >= MAX_RUNNING) {
                   return toolError(`At most ${MAX_RUNNING} background commands may run at once.`);
@@ -397,7 +423,6 @@ export function createBackgroundCommandsRuntime(
                   spawned: false,
                   exited: false,
                   settled: false,
-                  requestedStop: false,
                   pipesClosed: false,
                   abandoned: false,
                   groupTimer: undefined,
@@ -508,7 +533,7 @@ export function createBackgroundCommandsRuntime(
                 const record = args.commandId === undefined ? undefined : records.get(args.commandId);
                 if (!record) return toolError('Unknown background command.');
                 try {
-                  const stopped = await stopRecord(record);
+                  const stopped = await stopRecord(record, 'agent');
                   return {
                     content: [{ type: 'text', text: stopped ? `Stopped ${record.id}.` : `${record.id} is not running.` }],
                     details: { stopped },
@@ -540,22 +565,25 @@ export function createBackgroundCommandsRuntime(
 
   return {
     factories,
-    snapshot: (sessionId) => [...(sessions.get(sessionId)?.values() ?? [])].map(viewOf),
+    snapshot: (sessionId) => [...(sessions.get(sessionId)?.records.values() ?? [])].map(viewOf),
     output: (sessionId, commandId) => {
-      const record = sessions.get(sessionId)?.get(commandId);
+      const record = sessions.get(sessionId)?.records.get(commandId);
       return record ? { command: viewOf(record), output: record.tail } : null;
     },
     stop: async (sessionId, commandId) => {
-      const record = sessions.get(sessionId)?.get(commandId);
+      const record = sessions.get(sessionId)?.records.get(commandId);
       if (!record) return false;
-      return stopRecord(record);
+      return stopRecord(record, 'user');
+    },
+    onUserMessageStarted: (sessionId, origin) => {
+      if (origin === 'user') sessions.get(sessionId)?.userStoppedCommands.clear();
     },
     dispose: async (sessionId) => {
       const inProgress = disposals.get(sessionId);
       if (inProgress) return inProgress;
-      const records = sessions.get(sessionId);
-      if (!records) return { settled: true, timedOut: false, failed: 0 };
-      const task = shutdownRecords([...records.values()], SESSION_DISPOSE_TIMEOUT_MS).then((outcome) => {
+      const session = sessions.get(sessionId);
+      if (!session) return { settled: true, timedOut: false, failed: 0 };
+      const task = shutdownRecords([...session.records.values()], SESSION_DISPOSE_TIMEOUT_MS).then((outcome) => {
         if (outcome.settled) sessions.delete(sessionId);
         return outcome;
       }).finally(() => disposals.delete(sessionId));
@@ -563,7 +591,7 @@ export function createBackgroundCommandsRuntime(
       return task;
     },
     shutdownAll: (timeoutMs = SHUTDOWN_TIMEOUT_MS) => {
-      shutdown ??= shutdownRecords([...sessions.values()].flatMap((records) => [...records.values()]), timeoutMs)
+      shutdown ??= shutdownRecords([...sessions.values()].flatMap(({ records }) => [...records.values()]), timeoutMs)
         .then((outcome) => {
           if (outcome.settled) sessions.clear();
           return outcome;

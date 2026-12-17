@@ -1,6 +1,7 @@
 import React from 'react';
 import type { WireBackgroundCommand } from '@pialo/contracts';
 import { piClient } from '@/lib/pi/client';
+import { observeBackgroundCommand, useBackgroundShellsStore } from '@/sync/background-shells';
 
 const POLL_INTERVAL_MS = 1_000;
 const MAX_POLL_INTERVAL_MS = 4_000;
@@ -32,7 +33,9 @@ export const useBackgroundCommandOutput = (
   enabled: boolean,
   scheduler: BackgroundCommandPollScheduler = defaultScheduler,
 ): BackgroundCommandOutputState => {
-  const [snapshot, setSnapshot] = React.useState<BackgroundCommandSnapshot | undefined>();
+  const generation = useBackgroundShellsStore((state) => state.generation);
+  const [page, setSnapshot] = React.useState<(BackgroundCommandSnapshot & { sessionId: string; generation: number }) | undefined>();
+  const snapshot = page?.sessionId === sessionId && page.generation === generation && page.command.id === commandId ? page : undefined;
   const scheduleTimeout = scheduler.setTimeout;
   const clearScheduledTimeout = scheduler.clearTimeout;
 
@@ -46,14 +49,19 @@ export const useBackgroundCommandOutput = (
     let delay = POLL_INTERVAL_MS;
     const read = async () => {
       try {
-        const page = await piClient.backgroundCommandOutput(sessionId, commandId);
-        if (cancelled) return;
-        setSnapshot(page);
-        if (page.command.status !== 'running') return;
+        const result = await piClient.backgroundCommandOutput(sessionId, commandId);
+        if (cancelled || result.command.id !== commandId) return;
+        observeBackgroundCommand(sessionId, commandId, generation, result.command);
+        setSnapshot({ ...result, sessionId, generation });
+        if (result.command.status !== 'running') return;
         delay = POLL_INTERVAL_MS;
       } catch (error) {
         if (cancelled) return;
-        if (piClient.errorCodeOf(error) === 'SESSION_NOT_FOUND') return;
+        if (piClient.errorCodeOf(error) === 'SESSION_NOT_FOUND') {
+          observeBackgroundCommand(sessionId, commandId, generation, null);
+          setSnapshot(undefined);
+          return;
+        }
         delay = Math.min(delay * 2, MAX_POLL_INTERVAL_MS);
       }
       if (!cancelled) timer = scheduleTimeout(read, delay);
@@ -63,7 +71,7 @@ export const useBackgroundCommandOutput = (
       cancelled = true;
       if (timer !== undefined) clearScheduledTimeout(timer);
     };
-  }, [clearScheduledTimeout, commandId, enabled, scheduleTimeout, sessionId]);
+  }, [clearScheduledTimeout, commandId, enabled, generation, scheduleTimeout, sessionId]);
 
   return {
     output: snapshot?.output ?? '',

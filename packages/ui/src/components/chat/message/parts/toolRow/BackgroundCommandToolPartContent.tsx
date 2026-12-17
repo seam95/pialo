@@ -3,7 +3,7 @@ import type { WireBackgroundCommand } from '@pialo/contracts';
 import { useI18n } from '@/lib/i18n';
 import { toast } from '@/components/ui';
 import { useBackgroundShellsStore } from '@/sync/background-shells';
-import { stopBackgroundCommand, useBackgroundCommandStopping } from '@/sync/background-command-actions';
+import { stopBackgroundCommands, useBackgroundCommandStopping } from '@/sync/background-command-actions';
 import type { ToolPartProps } from './types';
 import { ToolPartContent } from './ToolPartContent';
 import { toBackgroundCommandPart, inputCommandOf, type BackgroundCommandPhase } from '../backgroundCommandPart';
@@ -44,32 +44,36 @@ export const BackgroundCommandToolPartContent: React.FC<ToolPartProps & { comman
 
   const endedCommand = endedCommandOf(ended);
   const phase = React.useMemo((): BackgroundCommandPhase => {
-    if (running) return { kind: 'running', output: live.output };
     if (endedCommand) return { kind: 'ended', command: endedCommand, output: live.command?.status === endedCommand.status ? live.output : '' };
     if (live.command && live.command.status !== 'running') return { kind: 'ended', command: live.command, output: live.output };
+    if (running) return { kind: 'running', output: live.output };
     return { kind: 'unknown' };
   }, [endedCommand, live.command, live.output, running]);
   const command = phase.kind === 'ended' ? phase.command.command : running?.command ?? ended?.command ?? live.command?.command ?? inputCommandOf(props.part);
   const part = React.useMemo(
-    () => toBackgroundCommandPart(props.part, phase, t('chat.toolPart.background.stoppedNotice')),
+    () => toBackgroundCommandPart(props.part, phase, t('chat.toolPart.background.stoppedLabel')),
     [phase, props.part, t],
   );
 
   const stop = React.useCallback(() => {
-    if (!running) return;
-    void stopBackgroundCommand(props.part.sessionID, commandId).catch(() => {
+    if (phase.kind !== 'running' || stopping) return;
+    void stopBackgroundCommands([{ sessionId: props.part.sessionID, commandId }]).catch(() => {
       toast.error(t('chat.toolPart.background.stopFailed'));
     });
-  }, [commandId, props.part.sessionID, running, t]);
+  }, [commandId, phase.kind, props.part.sessionID, stopping, t]);
 
   return (
     <ToolPartContent
       {...props}
       part={part}
       header={{
-        label: endedCommand?.status === 'stopped' ? 'stopped' : 'background',
+        label: phase.kind === 'ended' ? phase.command.status : phase.kind,
         durationUnknown: phase.kind === 'unknown',
-        stop: running && !stopping ? { onStop: stop, ariaLabel: t('chat.toolPart.background.stop') } : undefined,
+        stop: phase.kind === 'running' ? {
+          onStop: stop,
+          pending: stopping,
+          ariaLabel: stopping ? t('chat.toolPart.background.stopping') : t('chat.toolPart.background.stop'),
+        } : undefined,
         command,
       }}
     />

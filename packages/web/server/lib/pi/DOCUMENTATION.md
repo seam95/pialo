@@ -495,6 +495,12 @@ a restored session omits it, exactly like one that was never archived.
 
 三者对同一记录调用 `startTermination`，共享已发出的 TERM 信号和 KILL 升级，每个调用方按自己的预算等待 `settled`。确认进程组已经消失的终止留在记录上，后来的停止请求复用它，不再向已经消失的进程组发信号；没有确认退出的终止被清除，再次请求会重新发信号。宿主关闭对超时的记录再发 `SIGKILL`，但只发给仍然存活的进程组，排空日志的记录只等结算。记录的公开状态保持 `running`，直到结算。停止成功后记录保留到结算完成，超时的记录留在表里供再次请求。单会话 `dispose` 在超时后仍等待 Pi 拆解完成并执行收尾，但不在调用方之后抛错。目录销毁让每个会话在拆解完成后立即执行自己的收尾，全部收尾后才删除工作树，一个会话的 `abort` 卡住不会挡住其他会话的收尾；收尾失败会阻止工作树删除，重试只重跑收尾。
 
+### 为什么停止后台命令后要等下一条用户消息
+
+`backgroundCommand.stop` 代表用户操作，`background_command` 的 `stop` 代表智能体操作。多个请求共享一次终止操作时，以发起者为准。若未确认退出，重试发出新信号时改记本次发起者。完成通知的英文正文标明来源，`details.stoppedBy` 取值为 `user` 或 `agent`，即使命令没有输出也一样。两种停止都不唤醒空闲会话。用户停止时，通知明确告诉智能体，只有用户再次要求才可重启。
+
+命令自然退出且进程组已消失时，停止请求只等待最后的输出，保留原有退出结果，也允许再次启动。宿主收到用户对仍在执行的命令的停止请求时，就在该会话内拒绝原文完全相同的 `start`，避免进程退出前被重新拉起。限制随会话保存在内存中，独立于最近 20 条完成记录。空闲回收保留限制，显式销毁会话或关闭宿主会清除限制。下一条来源为 `user` 的消息实际进入会话时解除限制。输入仅入队、智能体代发和自动唤醒都不会解除限制。智能体自行停止命令后可以直接重启。
+
 ### 插件工具描述与工具定义同源
 
 设置页要说明每个工具做什么，但工具名与描述只存在于扩展加载结果和工具注册处。`packages-catalog` 把 `extension.tools` 里每个 `definition.description` 写进 `WireExtensionEntry.toolDetails`，内置的 `builtin:subagents` 和 `builtin:subsessions` 条目直接引用注册时使用的 `DELEGATION_TOOL_DETAILS` 与 `SUBSESSIONS_TOOL_DETAILS`。另一种做法是在 UI 静态表里再抄一份描述，但 `codemode` 这类描述有几百字，两份文案迟早对不上，改一个工具还得记得改两处。代价是覆盖范围跟着来源走：Pi SDK 注册的 code mode 与 tool search 不在那两个内置条目里，它们的详情页只有工具名。
@@ -568,7 +574,7 @@ Pi 在用户提交时创建 steer 和 follow-up 的消息对象，两者要等�
   the abort and after the run settles — and merges both passes, so messages
   queued while the abort was in flight survive as restored content.
 - **已提交的 steering 消息移出输入框队列。** Pi 在下一个可交付时机前持有这些消息。宿主在 Pi 确认入队的事件中记录提交标记。输入钩子在独立上下文中运行，钩子触发的其他输入不会继承标记。按索引移除条目时使用公开的队列顺序，重放已提交的输入时保留标记和 Pi 已接纳的内容。压缩前清理队列时，若仍有已提交的消息等待交付，宿主拒绝清理。停止当前运行时，宿主仍可把尚未交付的消息恢复到队列。
-- **宿主通知由 Pi 管理。** 流式期间，`sendHostMessage` 传入 `triggerTurn: false`，Pi 在当前回合结束时写入通知。会话空闲时，唤醒类通知（子智能体完成、`<side-sessions-event>`）使用 `followUp` 和 `triggerTurn: true` 启动一轮请求，并在收到 `agent_start` 后立即返回，避免阻塞唤醒队列（在 Pi 的 `agent_settled` 回调窗口内由 Pi 排入回调后启动并立即返回）；启动前失败仍抛出以便调用方回滚状态。后台命令完成通知按自然退出/失败（`wakeIfIdle: true`）与手动停止（`wakeIfIdle: false`）区分，支持流式 `followUp` 与空闲 `triggerTurn: true`。删除排队消息时重放宿主通知会导致重复投递。
+- **宿主通知由 Pi 管理。** 流式期间，`sendHostMessage` 传入 `triggerTurn: false`，Pi 在当前回合结束时写入通知。会话空闲时，唤醒类通知（子智能体完成、`<side-sessions-event>`）使用 `followUp` 和 `triggerTurn: true` 启动一轮请求，并在收到 `agent_start` 后立即返回，避免阻塞唤醒队列（在 Pi 的 `agent_settled` 回调窗口内由 Pi 排入回调后启动并立即返回）；启动前失败仍抛出以便调用方回滚状态。后台命令完成通知按自然退出/失败（`wakeIfIdle: true`）与主动停止（`wakeIfIdle: false`）区分，支持流式 `followUp` 与空闲 `triggerTurn: true`。删除排队消息时重放宿主通知会导致重复投递。
 - **Frame budget on the serialized envelope.** A character count misses JSON
   escaping, and a per-field check misses the envelope and summary around a page.
   The gateway therefore measures `Buffer.byteLength` of the exact frame it sends

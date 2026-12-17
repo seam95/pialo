@@ -44,6 +44,7 @@ const TOOL_DISPLAY_NAME_KEYS = new Map<string, I18nKey>([
     ['patch', 'chat.toolPart.name.patch'],
     ['shell', 'chat.toolPart.name.shell'],
     ['bash', 'chat.toolPart.name.shell'],
+    ['background_command', 'chat.toolPart.background.name'],
     ['execute', 'chat.toolPart.name.execute'],
     ['codemode', 'chat.toolPart.name.execute'],
     ['grep', 'chat.toolPart.name.grep'],

@@ -11,6 +11,7 @@ import {
   directoriesWithRunningShells,
   forgetSessionBackgroundCommands,
   hydrateBackgroundCommands,
+  observeBackgroundCommand,
   recoverBackgroundCommands,
   refreshSessionBackgroundCommands,
   replaceDirectoryShells,
@@ -480,6 +481,25 @@ describe('live resource fallbacks', () => {
       exit: 0,
       endedAt: 2000,
     });
+  });
+
+  test('a missing log cannot hide a later running snapshot or replace a confirmed exit', () => {
+    const command = backgroundCommand('bg_live');
+    const snapshot = commandResources('ses_1', [command]);
+    const { generation } = useBackgroundShellsStore.getState();
+    applySessionResourcesChanged('ses_1', snapshot);
+    observeBackgroundCommand('ses_1', command.id, generation, null);
+    expect(backgroundCommandIds()).toEqual([]);
+    applySessionResourcesChanged('ses_1', snapshot);
+    expect(backgroundCommandIds()).toEqual([command.id]);
+    expect(useBackgroundShellsStore.getState().ended.has(command.id)).toBe(false);
+    observeBackgroundCommand('ses_1', command.id, generation, { ...command, status: 'failed', exitCode: 3 });
+    applySessionResourcesChanged('ses_1', snapshot);
+    expect(backgroundCommandIds()).toEqual([]);
+    expect(useBackgroundShellsStore.getState().ended.get(command.id)?.status).toBe('failed');
+    resetBackgroundShells();
+    observeBackgroundCommand('ses_1', command.id, generation, command);
+    expect(backgroundCommandIds()).toEqual([]);
   });
 
   test('a refresh that started before a terminal push cannot revive the command', async () => {

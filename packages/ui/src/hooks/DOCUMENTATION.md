@@ -80,7 +80,7 @@ A hook here owns the lifetime of what it subscribes to. Mechanics that another m
 - Notifications read the app's control stream; a separate `EventSource` would consume another HTTP/1.1 connection slot in every browser tab.
 - A hook that only reads a store leaves catalog loading and runtime switching to the surface that owns it.
 - A search drops an answer to anything but the current request. `useConversationSearch` never shows content from an earlier key, while `useMessageSearch` keeps the previous hits visible while the next query loads so the list does not flash empty.
-- A background command's log is read by `useBackgroundCommandOutput` only while its row is expanded: every second while it runs, once more at settlement, backing off to four seconds after a failed read, and never again after `SESSION_NOT_FOUND`. The row does not wait for the index to list the command, so a card reopened after a reload reads the log the host kept. The row's running and ended state comes from the resource snapshot while the index lists the command, and from the host's answer otherwise; the hook only supplies the text.
+- 展开后台命令卡片时立即读取日志，运行中每秒更新，读到终态后停止轮询。读取失败后最多退避至 4 秒，宿主明确返回 `SESSION_NOT_FOUND` 时停止读取。日志响应同时为同步模块提供该命令的状态，保证刷新后展开卡片仍能操作正在运行的命令。切换宿主、会话或命令时丢弃先前的日志。
 
 ### Read-aloud automation
 

@@ -8,6 +8,7 @@ import type { SessionResourcesSnapshot, WireBackgroundCommand } from '@pialo/con
 import { I18nProvider } from '@/lib/i18n';
 import { formatMessage, useI18nStore } from '@/lib/i18n/store';
 import { piClient } from '@/lib/pi/client';
+import { getBackgroundNetworkState, runBackgroundNetworkTask } from '@/lib/background-network';
 import { toast } from '@/components/ui';
 import { resetBackgroundShells, applyBackgroundShellEvents, applySessionResourcesChanged } from '@/sync/background-shells';
 import { resetBackgroundImages, replaceImageJobs } from '@/sync/background-images';
@@ -203,7 +204,8 @@ describe('WorkStatusBackgroundCommandsSection', () => {
     expect(host.textContent).toContain('sleep 60');
     expect(host.textContent).toContain('Background commands');
     expect(reports.at(-1)).toEqual(['backgroundCommands', true]);
-    expect(stopAll()).toBeDefined();
+    expect(host.querySelector('time')?.getAttribute('datetime')).toBe(new Date(1000).toISOString());
+    expect(stopAll()).toBeUndefined();
   });
 
   test('stopping one command sends the request for its own session', async () => {
@@ -218,12 +220,57 @@ describe('WorkStatusBackgroundCommandsSection', () => {
     applySessionResourcesChanged(CHILD, resources(CHILD, [command('bg_child', 'sleep 30')]), '/repo');
     await render();
     const marks = (host.textContent ?? '').split(subagentLabel()).length - 1;
+    expect(host.textContent).toContain(childSession.title);
     expect(marks).toBe(1);
     await click(must(stopAll()));
     expect(stopCalls.sort((left, right) => (left[0] ?? '').localeCompare(right[0] ?? ''))).toEqual([
       [CHILD, 'bg_child'],
       [ROOT, 'bg_root'],
     ]);
+  });
+
+  test('a collapsed stop all leaves an independent subsession and its descendants alone', async () => {
+    useGlobalSessionsStore.getState().upsertSessions([
+      { ...childSession, id: 'independent', kind: 'subsession' },
+      { ...childSession, id: 'nested', parentID: 'independent' },
+    ]);
+    applySessionResourcesChanged(ROOT, resources(ROOT, [command('first', 'build'), command('second', 'test')]));
+    for (const id of ['independent', 'nested']) {
+      applySessionResourcesChanged(id, resources(id, [command(id, 'serve')]));
+    }
+    await render();
+    expect(host.textContent).not.toContain('serve');
+    await click(must(host.querySelector<HTMLButtonElement>('button[aria-expanded]') ?? undefined));
+    await click(must(stopAll()));
+    expect(stopCalls).toEqual([[ROOT, 'first'], [ROOT, 'second']]);
+    expect(resourcesSpy).toHaveBeenCalledTimes(1);
+  });
+
+  test('a stop goes ahead of queued recovery reads and reports a lost connection', async () => {
+    applySessionResourcesChanged(ROOT, resources(ROOT, [command('bg_root', 'sleep 60')]));
+    await render();
+    const order: string[] = [];
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const busy = Array.from({ length: getBackgroundNetworkState().limit }, () => runBackgroundNetworkTask(() => gate));
+    const queued = runBackgroundNetworkTask(async () => { order.push('restore'); });
+    stopImpl = async () => {
+      order.push('stop');
+      throw Object.assign(new Error('offline'), { code: 'DISCONNECTED' });
+    };
+    try {
+      await click(must(rowStop('sleep 60')));
+      expect(host.textContent).toContain('Stopping');
+    } finally {
+      await act(async () => {
+        release();
+        await Promise.all([...busy, queued]);
+        await flush();
+      });
+    }
+    expect(order).toEqual(['stop', 'restore']);
+    expect(toastSpy).toHaveBeenCalledTimes(1);
+    expect(must(rowStop('sleep 60')).disabled).toBe(false);
   });
 
   test('one failed stop keeps the other request and reports it once', async () => {
@@ -317,7 +364,7 @@ describe('WorkStatusBackgroundCommandsSection', () => {
   });
 
   test('an image job lists without a stop button and without stop all', async () => {
-    replaceImageJobs([{ id: 'img_1', sessionID: ROOT, path: '/repo/out/logo.png', model: 'gpt-image', startedAt: 1000 }], 0);
+    replaceImageJobs([{ id: 'img_1', sessionID: ROOT, path: '/repo/out/logo.png', model: 'gpt-image', startedAt: Date.now() }], 0);
     await render();
     expect(host.textContent).toContain(formatMessage(useI18nStore.getState().dictionary, 'chat.backgroundImages.generating'));
     expect(host.textContent).toContain('logo.png');

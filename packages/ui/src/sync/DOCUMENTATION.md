@@ -115,11 +115,8 @@ streamed; its own `start` names the end.
   reread start a new request instead of reusing one issued on the old
   connection. A failed session leaves its last state alone while the other
   sessions apply their answers.
-- A stop request is a failure only when the current host answers with an
-  error. A request that a replaced host or runtime ends (`HOST_CHANGED`,
-  `DISCONNECTED`) resolves to `false` and reports nothing: its command is
-  already gone from the index, and the next welcome restores the new host's
-  state.
+- 用户的停止请求和后续状态核对优先于排队的后台恢复读取。面板和卡片共享同一个命令的等待状态，一批请求按会话各核对一次。当前连接断开或命令仍在运行时提示重试。已换宿主的请求结束时不打扰新会话。
+- 展开卡片获得单条命令的状态时，仅更新该命令。已知终态不能被迟到的运行中结果覆盖。宿主明确告知记录不存在时移除对应运行项，瞬时读取错误保留现状。
 - A terminal command seen for the first time is recorded as ended, so its tool
   card can still read the host's bounded log. A live push without a command
   directory falls back to the session directory from the session state or the

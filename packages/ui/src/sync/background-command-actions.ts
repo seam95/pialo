@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import { piClient } from '@/lib/pi/client';
 import { runBackgroundNetworkTask } from '@/lib/background-network';
-import { refreshSessionBackgroundCommands } from '@/sync/background-shells';
+import { captureRuntimeInstance } from '@/lib/runtime-switch';
+import { refreshSessionBackgroundCommands, useBackgroundShellsStore } from '@/sync/background-shells';
 
 type StoppingState = {
   ids: ReadonlySet<string>;
@@ -9,53 +10,47 @@ type StoppingState = {
 
 const useStoppingStore = create<StoppingState>(() => ({ ids: new Set() }));
 
-const requests = new Map<string, Promise<boolean>>();
-
-const requestKey = (sessionId: string, commandId: string): string => `${sessionId}\u0000${commandId}`;
-
-const markStopping = (commandId: string, stopping: boolean): void => {
-  useStoppingStore.setState((state) => {
-    const ids = new Set(state.ids);
-    if (stopping) ids.add(commandId);
-    else ids.delete(commandId);
-    return { ids };
-  });
-};
-
-const rereadSessionResources = (sessionId: string): Promise<void> => (
-  refreshSessionBackgroundCommands(sessionId, (target) => piClient.sessionResources(target))
-);
-
-export const stopBackgroundCommand = (sessionId: string, commandId: string): Promise<boolean> => {
-  const key = requestKey(sessionId, commandId);
-  const inFlight = requests.get(key);
-  if (inFlight) return inFlight;
-  const request = (async () => {
-    markStopping(commandId, true);
-    try {
-      const stopped = await runBackgroundNetworkTask(() => piClient.stopBackgroundCommand(sessionId, commandId));
-      if (stopped === undefined) return false;
-      await rereadSessionResources(sessionId).catch(() => undefined);
-      return stopped;
-    } catch (error) {
-      const code = piClient.errorCodeOf(error);
-      if (code === 'HOST_CHANGED' || code === 'DISCONNECTED') return false;
-      throw error;
-    } finally {
-      markStopping(commandId, false);
-      requests.delete(key);
-    }
-  })();
-  requests.set(key, request);
-  return request;
+const stopInSession = async (sessionId: string, ids: Set<string>): Promise<void> => {
+  const isCurrent = captureRuntimeInstance();
+  const results = await Promise.allSettled([...ids].map((id) => (
+    runBackgroundNetworkTask(() => piClient.stopBackgroundCommand(sessionId, id), 'active-session')
+  )));
+  if (!isCurrent()) return;
+  const answered = results.some((result) => result.status === 'fulfilled' && result.value !== undefined);
+  if (answered) {
+    await refreshSessionBackgroundCommands(sessionId, (target) => piClient.sessionResources(target));
+  }
+  if (!isCurrent()) return;
+  const failed = results.some((result) => result.status === 'rejected' && piClient.errorCodeOf(result.reason) !== 'HOST_CHANGED');
+  const { byId } = useBackgroundShellsStore.getState();
+  if (failed || (answered && [...ids].some((id) => byId.has(id)))) {
+    throw new Error('A background command could not be confirmed stopped.');
+  }
 };
 
 export const stopBackgroundCommands = async (
   commands: readonly { sessionId: string; commandId: string }[],
 ): Promise<void> => {
-  const results = await Promise.allSettled(
-    commands.map((command) => stopBackgroundCommand(command.sessionId, command.commandId)),
-  );
+  const pending = new Map<string, Set<string>>();
+  const ids = new Set(useStoppingStore.getState().ids);
+  for (const { sessionId, commandId } of commands) {
+    if (ids.has(commandId)) continue;
+    ids.add(commandId);
+    const group = pending.get(sessionId);
+    if (group) group.add(commandId);
+    else pending.set(sessionId, new Set([commandId]));
+  }
+  if (!pending.size) return;
+  useStoppingStore.setState({ ids });
+  const results = await Promise.allSettled([...pending].map(async ([sessionId, group]) => {
+    try {
+      await stopInSession(sessionId, group);
+    } finally {
+      const remaining = new Set(useStoppingStore.getState().ids);
+      for (const id of group) remaining.delete(id);
+      useStoppingStore.setState({ ids: remaining });
+    }
+  }));
   if (results.some((result) => result.status === 'rejected')) throw new Error('A background command did not stop.');
 };
 
@@ -68,6 +63,5 @@ export const useBackgroundCommandStoppingIds = (): ReadonlySet<string> => (
 );
 
 export const resetBackgroundCommandStopping = (): void => {
-  requests.clear();
   useStoppingStore.setState({ ids: new Set() });
 };

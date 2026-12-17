@@ -17,7 +17,7 @@ import { ApplyPatchFileButtons } from '../ApplyPatchFileButtons';
 import { QuietAction } from '../ToolResultParts';
 import { useToolContentCompletion } from '../useToolContentCompletion';
 import { DiffCount } from '@/components/ui/diff-count';
-import type { ToolStateWithMetadata, ToolPartProps, ToolRowHeader } from './types';
+import { toolRowStatusKeys, type ToolStateWithMetadata, type ToolPartProps, type ToolRowHeader } from './types';
 import { TOOL_ROW_TITLE_CLASS, TOOL_ROW_DESCRIPTION_CLASS, TOOL_ERROR_ICON_STYLE, TOOL_NORMAL_ICON_STYLE, TOOL_ERROR_TITLE_STYLE, TOOL_NORMAL_TITLE_STYLE } from './toolRowStyles';
 import { LiveDuration } from './LiveDuration';
 import { useDeferredExpandedContent } from './deferredExpandedContent';
@@ -331,9 +331,7 @@ export const ToolPartContent: React.FC<ToolPartProps & {
                         ) : null}
                         {header?.label ? (
                             <span className={cn('flex-shrink-0 text-[var(--tools-detail)]', TOOL_ROW_DESCRIPTION_CLASS)}>
-                                {header.label === 'stopped'
-                                    ? t('chat.toolPart.background.stoppedLabel')
-                                    : t('chat.toolPart.background.label')}
+                                {t(toolRowStatusKeys[header.label])}
                             </span>
                         ) : null}
                         {header?.stop ? (
@@ -345,9 +343,11 @@ export const ToolPartContent: React.FC<ToolPartProps & {
                                     onClick={(event) => { event.stopPropagation(); header.stop?.onStop(); }}
                                     className="-my-0.5 flex-shrink-0 text-[var(--status-error)] hover:text-[var(--status-error)]"
                                     aria-label={header.stop.ariaLabel}
+                                    aria-busy={header.stop.pending}
+                                    disabled={header.stop.pending}
                                 >
                                     <Icon name="stop" className="size-3" />
-                                    {t('chat.toolPart.background.stopLabel')}
+                                    {header.stop.pending ? t('chat.toolPart.background.stopping') : t('chat.toolPart.background.stopLabel')}
                                 </Button>
                             </HoverTooltip>
                         ) : null}

@@ -63,11 +63,7 @@ own data fetching and reconciliation; the layout's right slot owns column width.
   ticker for the current turn's elapsed time. No timer is shown until the
   activity store has an observed start; blocked, settled, and collapsed rows do
   not mount a running counter.
-- The background commands section lists the running background commands and
-  image jobs of the session tree (the session and the subagent sessions under
-  it). Each command row stops its own command; the heading's stop-all acts on
-  commands only. Rows leave with the store once a command ends or the host
-  changes, and the section renders nothing while the tree runs nothing.
+- 后台命令区块汇总当前会话及其子智能体正在执行的命令和图片任务。遇到独立子会话时停止向上追溯，父会话不能批量停止该子会话及其后代的命令。区块在最后一项结束或宿主切换后消失。
 - Pinned-message selectors retain only pinned text. Selecting the entire parts
   map would redraw on every stream update and retain evicted transcript parts
   through render closures.
@@ -329,9 +325,13 @@ Presence is reported while the list has items or the load failed. 自动重试�
 
 ### 后台命令区块（Background commands）
 
-`WorkStatusBackgroundCommandsSection` 读取会话树里正在运行的后台命令和图片任务，会话树指当前会话加上 `parentID` 指向它的子智能体会话。命令行在前、图片行在后，各组按开始时间排列。命令行显示截断的等宽命令文本、已运行时长和“停止”，悬停命令文本看全文；来自子智能体的命令在第二行标注来源。图片行显示“生成图片”和文件名，悬停看完整路径和模型。标题右侧的“全部停止”只在有命令时出现，图片任务没有停止入口。
+命令按启动时间排序，每行显示命令、启动时刻、来源、已运行时长和停止按钮。子智能体有标题时一并显示，便于区分命令文本相同的实例。图片任务排在命令之后，显示文件名和生成时长。至少有 2 条命令时才显示“全部停止”，折叠后停止范围不变，图片任务不参与停止。
 
-停止走的路径和消息流里命令卡片的一样：`background_command` 来源经 `stopBackgroundCommands`，宿主返回 false 时命令保留到重读结束；旧 `shell` 来源经 `stopBackgroundShells`。失败的请求恢复按钮并报一次错误。宿主变更清空行，挂起的停止请求以 `HOST_CHANGED` 结束时不报错。
+#### 为什么独立子会话单独管理后台命令
+
+用户可以在独立子会话中继续工作。仅按父会话编号查找会把它的服务标成子智能体任务，收起区块后一次点击就会误停。面板与子智能体列表共用身份判断，命令列表和批量停止使用同一份结果。
+
+面板与消息卡片共享停止进度，请求期间显示“正在停止”。多条命令中只有一部分停止成功时，成功的行随资源更新消失，保留失败的行供重试。旧 `shell` 仍按会话和目录停止。
 
 #### 为什么后台命令放在面板而不是输入框上方
 
