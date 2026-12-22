@@ -195,6 +195,37 @@ describe('WorkStatusSubagentsSection', () => {
     expect(host.textContent).toContain('Scan modules');
   });
 
+  test('places compact duration and tokens on the second line and omits duplicate completed text', async () => {
+    await act(async () => {
+      useUIStore.setState({ workStatusExpandedSections: { subagents: true } });
+      usePiSubagentsStore.setState({
+        bySession: {
+          [ROOT_ID]: {
+            subagents: [{
+              ...makePiSubagent('pi_done', 'Review work-status subagents UI diff', 'completed'),
+              durationMs: 466_000,
+              tokens: 727_000,
+            }],
+            resources: null,
+            loaded: true,
+            loading: false,
+            error: null,
+          },
+        },
+      });
+    });
+
+    await renderSection();
+
+    const text = host.textContent ?? '';
+    expect(text).toContain('Review work-status subagents UI diff');
+    expect(text).toContain('7m 46s · 727.0K');
+    expect(text).not.toContain('Completed');
+    const titleSpan = host.querySelector('.tr-title-rest');
+    const firstLine = titleSpan?.closest('[class*="items-center"]');
+    expect(firstLine?.textContent).toBe('Review work-status subagents UI diff');
+  });
+
   test('shows ActivityWave with busy/total when subagents are running while keeping blockers visible when collapsed', async () => {
     await act(async () => {
       usePiSubagentsStore.setState({

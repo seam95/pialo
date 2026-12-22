@@ -36,7 +36,7 @@ own data fetching and reconciliation; the layout's right slot owns column width.
 - The Project section reports attention, branch, ahead and behind, a nested
   repository's path, and changed files. Changed files come from Git status, not
   from the session.
-- “会话”区块（`WorkStatusSessionSection`）只展示当前最核心的状态与高频入口：标题栏右侧附带直达右侧“上下文”面板的操作按钮（仅桌面端），主体保留上下文使用率（80% / 90% 分别按警告与错误语义高亮）、`已用 / 上限 · 费用`（有子智能体费用时附带拆分说明）、带自动压缩预留线与悬停分类提示的多段占用条，以及“缓存命中率”行。当上下文未压缩且占用达到 80% 及以上时，进度条下方露出一行高水位提示（展示距自动压缩余量及一键“压缩”按钮，在忙碌、未就绪或压缩进行中禁用，失败时弹出错误 toast）。上下文窗口分类明细表与指令文件、技能、MCP 工具下钻列表不再放在工作状态卡内，统一在右侧“上下文”面板查看。
+- “会话”区块（`WorkStatusSessionSection`）只展示当前最核心的状态与高频入口：标题栏右侧附带直达右侧“上下文”面板的操作按钮（仅桌面端），主体采用与全卡一致的“左标签、右主值”节奏：第一行左侧固定为“上下文”、右侧显示使用率百分比（80% / 90% 分别按警告与错误语义高亮），下方使用单色主进度条搭配右侧淡灰斜纹与细刻度线表示自动压缩预留区（彩色分段条与图例保留在右侧“上下文”面板中，`WorkStatusSegmentedMeter` 仅供该面板复用），进度条下方以小字显示 `已用 / 上限` 与右侧费用（有子智能体费用时保留拆分说明），再往下是“缓存命中率”行。当上下文未压缩且占用达到 80% 及以上时，进度条下方露出一行高水位提示（展示距自动压缩余量及一键“压缩”按钮，在忙碌、未就绪或压缩进行中禁用，失败时弹出错误 toast）。上下文窗口分类明细表与指令文件、技能、MCP 工具下钻列表不再放在工作状态卡内，统一在右侧“上下文”面板查看。
 - Worktree bootstrap transiently holds setup files that the initial reset
   removes, so changed files stay hidden until the bootstrap settles; the panel
   then forces one status fetch before showing the row.
@@ -59,10 +59,11 @@ own data fetching and reconciliation; the layout's right slot owns column width.
 - Subagent permission and question requests remain visible in the work-status
   section because the parent transcript has no representation of those child
   blockers.
-- Subagent rows reuse `SessionActivityDuration` and its shared one-second
-  ticker for the current turn's elapsed time. No timer is shown until the
-  activity store has an observed start; blocked, settled, and collapsed rows do
-  not mount a running counter.
+- Subagent rows use the shared one-second ticker inside leaf duration
+  components (`PiSubagentStats` and `RunningDuration`) with compact
+  `formatCompactElapsed` formatting (`7m 46s`) matching turn telemetry. No
+  timer is shown until the activity store has an observed start; blocked,
+  settled, and collapsed rows do not mount a running counter.
 - 后台命令区块汇总当前会话及其子智能体正在执行的命令和图片任务。遇到独立子会话时停止向上追溯，父会话不能批量停止该子会话及其后代的命令。区块在最后一项结束或宿主切换后消失。
 - Pinned-message selectors retain only pinned text. Selecting the entire parts
   map would redraw on every stream update and retain evicted transcript parts
@@ -360,28 +361,29 @@ state first: blockers, then running, then unknown status, then finished (done
 or failed, with no pending blocker). Creation order holds within each group, so
 a fully finished list reads as it did at launch.
 
-Each row has a second line. A working subagent's is its agent and model, led
-by a retry or by how long it has been silent when either holds (the current
-tool call changes every few seconds, too fast to read in a row, so only the
-Subagents panel shows it); a finished one's is how long it ran, then its agent and
-model; any other row shows the agent and model. The figure that changes leads in
-both, so long agent and model names truncate before it does. The report never
-takes that line: who ran the work is what the row is scanned for, and the
-report's first line sits in the tooltip, the whole report in the panel. The
-value column adds the context fill while the subagent works or waits on the
-user, muted until the header's warning band.
+Each row has a second line. The first line keeps only the status icon and the
+title (plus a warning blocker label when the child needs permission or asked a
+question) so long titles are not squeezed. On the second line, the left side
+shows the identity metadata (omitting the redundant completed label for Pi
+subagents while keeping full status and model metadata in the tooltip) and the
+right side shows compact elapsed duration (`formatCompactElapsed`, matching
+turn telemetry such as `7m 46s`), tokens, and cost joined by middle dots. For a
+working subagent, the leading text on the second line shows retry or silence
+alerts when applicable; the report stays in the tooltip and Subagents panel.
+The one-second ticker remains isolated inside the duration leaf component
+(`PiSubagentStats` for Pi subagents, `RunningDuration` for child sessions) so
+other rows do not redraw each second. The heading's button opens the Subagents
+panel (`components/chat/subagents`) where a context panel exists; on the phone
+it is absent.
 
-A Pi subagent row (`WorkStatusSubagentsSection`, listed above the child-session
-rows) reads its role, status, model and thinking level on the second line and
-keeps how long it has run in the value column before tokens and cost, blue
-while it runs and muted once it settles. The one-second ticker lives in that
-value alone (`PiSubagentValue`), so the rest of the row does not redraw.
+### Why work-status durations use compact units instead of localized words
 
-Tokens in the value column are what the subagent spent on its own work: input,
-output, reasoning and cache writes, from its session record. Cache reads are
-left out, because each step re-reads the whole cached prompt. The heading's
-button opens the Subagents panel (`components/chat/subagents`) where a context
-panel exists; on the phone it is absent.
+Turn stats already renders elapsed durations as `14m 22s` and TTFT as `8.3s`.
+Subagent rows and live activity notices sit right beside it, so keeping
+localized words such as `7分46秒` mixed two formats inside one narrow card and
+squeezed the line. Work-status therefore formats elapsed time through
+`formatCompactElapsed` (`7m 46s`), while the sidebar, message stream, and
+Subagents panel keep `formatSessionActivityDuration`.
 
 A child session counts as a subagent when it has a `parentID` and no
 `kind: 'subsession'` (`isSubagentChildSession`). That keeps the agent worker
@@ -443,7 +445,7 @@ changes. So the activity leads and the identity truncates first.
 
 ### 轮次统计（Turn stats）
 
-该区块默认展开，展开区仅保留高频查看的 2 项指标（总耗时显示在标题栏右侧）；用户手动折叠后，标题栏改为展示 `TTFT · 生成速度` 摘要。会话处于 `busy` 或 `retry` 状态时读取本轮已加载的消息：进行中的步骤在首字到达前显示等待计时，首字到达后显示该步骤的实测 TTFT；生成速度显示本轮已完成步骤的累计值，本轮还没有完成步骤时该行显示“生成中”。会话权威空闲且存在前置用户消息及完整助手步骤时才计算整轮统计，最后一条仍是未回复用户消息时展示上一完整轮次并标注“上一轮”：
+该区块默认折叠，折叠态标题栏直接展示 `总耗时 · TTFT · 生成速度` 摘要（运行中显示 `TTFT · 生成速度或生成中`），展开后标题栏保留总耗时、展开区保留高频查看的 `TTFT` 和 `生成速度` 2 项指标。共享标题摘要宽度（`SUMMARY_CLASS`）放宽到 `max-w-[68%]` 以完整容纳三项数值，同时避免挤占右侧设置按钮空间。会话处于 `busy` 或 `retry` 状态时读取本轮已加载的消息：进行中的步骤在首字到达前显示等待计时，首字到达后显示该步骤的实测 TTFT；生成速度显示本轮已完成步骤的累计值，本轮还没有完成步骤时该行显示“生成中”。会话权威空闲且存在前置用户消息及完整助手步骤时才计算整轮统计，最后一条仍是未回复用户消息时展示上一完整轮次并标注“上一轮”：
 
 1. **TTFT（`turnTtftMs`）**：各步骤从发起请求到模型首次输出任意内容（文本、推理或工具调用）的平均等待时间。优先读取宿主通过 `pialo:assistant-timing` 持久化并经 `WireAssistantMessage.firstTokenMs` 投影的 `info.time.firstToken`（包含仅调用工具的步骤，并在重载后依然可用），缺失时回退到部分区块的 `part.time.start`；旧会话未采集到 TTFT 时显示破折号 `—`。运行中的当前步骤只读 `info.time.firstToken`，不回退到部分区块。
 2. **生成速度（`generationTokensPerSecond`）**：所有步骤生成的输出 token 总数（服务商拆分推理字段时取 `output + reasoning`，正常缺失 `reasoning` 时直接取合法 `output`），除以扣除工具并行合并区间以及每步 TTFT 首字等待时间后的纯生成耗时；当部分步骤缺少 TTFT、或扣除 TTFT 后的生成窗口过短或超出 5,000 tok/s 合理上限时，自动回退为扣除工具时间后的整轮速度。若任一步骤出现负数或非有限数值的损坏 token 数据，则仍隐藏对应速率行。运行中只累计已完成步骤，进行中的步骤在响应结束后计入；本轮尚无完成步骤时该行显示“生成中”。

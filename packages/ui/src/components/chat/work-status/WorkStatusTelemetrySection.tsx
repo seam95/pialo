@@ -58,7 +58,7 @@ const WaitingDuration: React.FC = () => {
 
 export const WorkStatusTelemetrySection: React.FC<Props> = ({ sessionId, directory }) => {
   const { t } = useI18n();
-  const expanded = useUIStore((state) => state.workStatusExpandedSections.telemetry ?? true);
+  const expanded = useUIStore((state) => state.workStatusExpandedSections.telemetry ?? false);
   const status = useDirectorySync(
     React.useCallback((state) => sessionId
       ? state.session_status[sessionId]?.type ?? (state.sessionStatusReady && !state.sessionStatusInvalidated?.[sessionId] ? 'idle' : 'unknown')
@@ -122,6 +122,7 @@ export const WorkStatusTelemetrySection: React.FC<Props> = ({ sessionId, directo
       ? (expanded
           ? (stats.elapsedDurationMs !== null ? formatTelemetryDuration(stats.elapsedDurationMs) : '')
           : [
+              stats.elapsedDurationMs !== null ? formatTelemetryDuration(stats.elapsedDurationMs) : null,
               stats.turnTtftMs !== null ? formatTelemetryDuration(stats.turnTtftMs) : null,
               stats.generationTokensPerSecond !== null ? formatThroughputRate(stats.generationTokensPerSecond) : null,
             ].filter((figure): figure is string => figure !== null).join(' · '))
@@ -142,7 +143,6 @@ export const WorkStatusTelemetrySection: React.FC<Props> = ({ sessionId, directo
       id="telemetry"
       title={t('chat.workStatus.section.telemetry')}
       icon="bar-chart-2"
-      defaultExpanded
       summary={summary}
     >
       {running || stats ? (

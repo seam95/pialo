@@ -4,6 +4,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/utils';
 import type { ContextBreakdownSegment } from './contextBreakdownView';
 import { WorkStatusTouchContext } from './touchContext';
+import { WorkStatusReserveOverlay } from './WorkStatusPrimitives';
 
 type Props = {
   segments: readonly ContextBreakdownSegment[];
@@ -34,24 +35,6 @@ export const WorkStatusSegmentedMeter: React.FC<Props> = ({
   const trackMargin = touch ? 'mx-2.5 mb-2' : 'mx-1.5 mt-1 mb-1.5';
   const totalPercent = segments.reduce((sum, segment) => sum + segment.percent, 0);
   const scale = totalPercent > 100 ? 100 / totalPercent : 1;
-  const reserve = Number.isFinite(reservePercent) ? Math.max(0, Math.min(100, reservePercent)) : 0;
-
-  const reserveBar = reserve > 0 ? (
-    <div
-      data-reserve-meter=""
-      className="absolute inset-y-0 end-0 overflow-hidden rounded-e-full"
-      style={{ width: `${reserve}%` }}
-    >
-      <div
-        className="h-full w-full opacity-70"
-        style={{
-          backgroundImage:
-            'repeating-linear-gradient(135deg, color-mix(in srgb, var(--muted-foreground) 35%, transparent) 0 1px, transparent 1px 4px)',
-        }}
-      />
-      <div className="absolute inset-y-0 start-0 w-[1.5px] bg-[var(--status-warning)]" />
-    </div>
-  ) : null;
 
   return (
     <div
@@ -97,16 +80,7 @@ export const WorkStatusSegmentedMeter: React.FC<Props> = ({
           );
         })
       )}
-      {reserveBar ? (
-        reserveTooltip ? (
-          <Tooltip delayDuration={200}>
-            <TooltipTrigger asChild>{reserveBar}</TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4} className="whitespace-nowrap">
-              {reserveTooltip}
-            </TooltipContent>
-          </Tooltip>
-        ) : reserveBar
-      ) : null}
+      <WorkStatusReserveOverlay reservePercent={reservePercent} tooltip={reserveTooltip} tone="warning" />
     </div>
   );
 };

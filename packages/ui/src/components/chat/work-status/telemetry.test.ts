@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { AssistantMessage, Part, SyntheticMessage, TextPart, TokenUsageInfo, UserMessage } from '@/lib/pi/model';
 import { projectPiMessage } from '@/lib/pi/projection';
-import { formatTelemetryDuration, formatTelemetryTokens, formatThroughputRate, getLatestCompletedTurnStats, getRunningTurnTelemetry, isSameRunningTurnTelemetry, mergeTimeIntervals, sumIntervalsDuration } from './telemetry';
+import { formatCompactElapsed, formatTelemetryDuration, formatTelemetryTokens, formatThroughputRate, getLatestCompletedTurnStats, getRunningTurnTelemetry, isSameRunningTurnTelemetry, mergeTimeIntervals, sumIntervalsDuration } from './telemetry';
 
 const user: UserMessage = { id: 'u1', sessionID: 'session-1', role: 'user', time: { created: 0 } };
 const baseTokens = (): TokenUsageInfo => ({ input: 100, output: 100, reasoning: 0, cache: { read: 0, write: 0 } });
@@ -36,6 +36,9 @@ describe('turn telemetry', () => {
     expect(formatTelemetryDuration(2796044)).toBe('46m 36s');
     expect(formatTelemetryDuration(119_600)).toBe('2m 0s');
     expect(formatTelemetryDuration(84600)).toBe('1m 25s');
+    expect(formatCompactElapsed(0)).toBe('0s');
+    expect(formatCompactElapsed(466_000)).toBe('7m 46s');
+    expect(formatCompactElapsed(3_720_000)).toBe('1h 2m');
     expect(formatTelemetryTokens(0)).toBe('0');
     expect(formatTelemetryTokens(500)).toBe('500');
     expect(formatTelemetryTokens(1234)).toBe('1.2K');

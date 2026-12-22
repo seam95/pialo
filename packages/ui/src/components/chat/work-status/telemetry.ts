@@ -94,6 +94,20 @@ export const formatTelemetryDuration = (ms: number): string => {
   return `${minutes}m ${seconds}s`;
 };
 
+export const formatCompactElapsed = (ms: number): string => {
+  if (!Number.isFinite(ms) || ms <= 0) {
+    return '0s';
+  }
+  const totalSeconds = Math.floor(ms / 1000);
+  if (totalSeconds < 60) {
+    return `${totalSeconds}s`;
+  }
+  if (totalSeconds < 3600) {
+    return `${Math.floor(totalSeconds / 60)}m ${totalSeconds % 60}s`;
+  }
+  return `${Math.floor(totalSeconds / 3600)}h ${Math.floor((totalSeconds % 3600) / 60)}m`;
+};
+
 export const formatTelemetryTokens = (tokens: number): string => {
   if (!Number.isFinite(tokens) || tokens <= 0) {
     return '0';

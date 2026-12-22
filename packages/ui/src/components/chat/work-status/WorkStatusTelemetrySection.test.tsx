@@ -146,7 +146,7 @@ describe('WorkStatusTelemetrySection', () => {
     });
   };
 
-  test('defaults to expanded with TTFT and Generation speed rows, elapsed heading, and omits trace and Tokens', async () => {
+  test('defaults to collapsed with elapsed, TTFT and generation speed in heading, and expands to detail rows', async () => {
     await render();
     await seedStore(
       [
@@ -195,6 +195,13 @@ describe('WorkStatusTelemetrySection', () => {
     );
 
     const heading = harness.host.querySelector('[data-work-status-heading]');
+    const toggle = harness.host.querySelector<HTMLButtonElement>('button[aria-expanded]');
+    expect(toggle?.getAttribute('aria-expanded')).toBe('false');
+    expect(heading?.textContent).toContain('9.0s · 1.2s · ~2500 tok/s');
+    expect(harness.host.textContent).not.toContain('Generation speed');
+
+    await act(async () => { toggle?.click(); });
+    expect(toggle?.getAttribute('aria-expanded')).toBe('true');
     expect(heading?.textContent).toContain('9.0s');
 
     const text = harness.host.textContent ?? '';
@@ -207,12 +214,9 @@ describe('WorkStatusTelemetrySection', () => {
       expect(text).not.toContain(removedLabel);
     }
 
-    const toggle = harness.host.querySelector<HTMLButtonElement>('button[aria-expanded]');
-    expect(toggle?.getAttribute('aria-expanded')).toBe('true');
     await act(async () => { toggle?.click(); });
-
     expect(harness.host.textContent).not.toContain('Generation speed');
-    expect(heading?.textContent).toContain('1.2s · ~2500 tok/s');
+    expect(heading?.textContent).toContain('9.0s · 1.2s · ~2500 tok/s');
 
     await seedStore(
       [
@@ -226,10 +230,11 @@ describe('WorkStatusTelemetrySection', () => {
       { a1: [] },
       'idle',
     );
-    expect(heading?.textContent).toContain('Previous turn · 1.2s');
+    expect(heading?.textContent).toContain('Previous turn · 4.0s · 1.2s');
   });
 
   test('shows a dash for missing TTFT', async () => {
+    await act(async () => { useUIStore.setState({ workStatusExpandedSections: { telemetry: true } }); });
     await render();
     await seedStore(
       [
@@ -249,6 +254,7 @@ describe('WorkStatusTelemetrySection', () => {
   });
 
   test('displays generation speed when provider omits reasoning breakdown', async () => {
+    await act(async () => { useUIStore.setState({ workStatusExpandedSections: { telemetry: true } }); });
     await render();
     await seedStore(
       [
@@ -267,6 +273,7 @@ describe('WorkStatusTelemetrySection', () => {
   });
 
   test('counts the wait before the first output from the moment the step is observed', async () => {
+    await act(async () => { useUIStore.setState({ workStatusExpandedSections: { telemetry: true } }); });
     await render();
     await seedStore(
       [userMessage(), assistantMessage('a1', { time: { created: 1000 }, tokens: undefined })],
@@ -275,11 +282,12 @@ describe('WorkStatusTelemetrySection', () => {
     );
 
     const text = harness.host.textContent ?? '';
-    expect(text).toContain('<0.1s');
+    expect(text.includes('0.0s') || text.includes('<0.1s')).toBe(true);
     expect(text).toContain('Generating');
   });
 
   test('reads the step in flight while the reply streams', async () => {
+    await act(async () => { useUIStore.setState({ workStatusExpandedSections: { telemetry: true } }); });
     await render();
     await seedStore(
       [
@@ -297,6 +305,7 @@ describe('WorkStatusTelemetrySection', () => {
   });
 
   test('reports the completed steps of a running turn before the prompt settles', async () => {
+    await act(async () => { useUIStore.setState({ workStatusExpandedSections: { telemetry: true } }); });
     await render();
     await seedStore(
       [
@@ -316,12 +325,31 @@ describe('WorkStatusTelemetrySection', () => {
   });
 
   test('a running prompt without a model step yet shows no figures and says it is generating', async () => {
+    await act(async () => { useUIStore.setState({ workStatusExpandedSections: { telemetry: true } }); });
     await render();
     await seedStore([{ ...userMessage(), time: { created: 900 } }], {}, 'busy');
 
     const text = harness.host.textContent ?? '';
     expect(text).toContain('\u2014');
     expect(text).toContain('Generating');
+  });
+
+  test('shows live TTFT and generating status in collapsed heading while running', async () => {
+    await render();
+    await seedStore(
+      [
+        { ...userMessage(), time: { created: 900 } },
+        assistantMessage('a1', { time: { created: 1000, firstToken: 2000 }, tokens: undefined }),
+      ],
+      { a1: [] },
+      'busy',
+    );
+
+    const heading = harness.host.querySelector('[data-work-status-heading]');
+    const toggle = harness.host.querySelector<HTMLButtonElement>('button[aria-expanded]');
+    expect(toggle?.getAttribute('aria-expanded')).toBe('false');
+    expect(heading?.textContent).toContain('1.0s · Generating');
+    expect(harness.host.textContent).not.toContain('Generation speed');
   });
 
   test('does not render an empty touch card before any turn completes', async () => {

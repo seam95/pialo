@@ -14,10 +14,10 @@ import { ActivityWave } from '@/components/ui/activity-wave';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { openPiSubagentTab, openSubagentsPanel, subagentModelLabel, subagentStatusLabelKey } from '@/components/chat/subagents/panel';
-import { isPiSubagentRunning, usePiSubagentDurationLabel } from '@/components/chat/subagents/subagentDuration';
-import { cn } from '@/lib/utils';
+import { isPiSubagentRunning } from '@/components/chat/subagents/subagentDuration';
+import { useDurationTickerNow } from '@/hooks/useDurationTicker';
 import { formatCost } from './subagentCost';
-import { formatTelemetryTokens } from './telemetry';
+import { formatCompactElapsed, formatTelemetryTokens } from './telemetry';
 import { WorkStatusCollapsibleSection, WorkStatusRow } from './WorkStatusPrimitives';
 import { SubagentStatusRow } from './SubagentStatusRow';
 import { useReportWorkStatusPresence } from './presenceContext';
@@ -59,29 +59,27 @@ function piSubagentLook(subagent: WireSubagentSummary): PiSubagentLook {
   }
 }
 
-const PiSubagentValue: React.FC<{ summary: WireSubagentSummary }> = ({ summary }) => {
-  const duration = usePiSubagentDurationLabel(summary);
+const PiSubagentStats: React.FC<{ summary: WireSubagentSummary }> = ({ summary }) => {
+  const running = isPiSubagentRunning(summary);
+  const now = useDurationTickerNow(running);
+  const durationMs = running
+    ? Math.max(0, now - summary.startedAt)
+    : summary.durationMs ?? (summary.endedAt !== undefined ? summary.endedAt - summary.startedAt : undefined);
+  const duration = durationMs === undefined ? null : formatCompactElapsed(durationMs);
+  const tokens = summary.tokens !== undefined && summary.tokens > 0 ? formatTelemetryTokens(summary.tokens) : null;
+  const cost = summary.cost !== undefined && summary.cost > 0 ? formatCost(summary.cost) : null;
+  const hasTrailing = tokens !== null || cost !== null;
+  if (!duration && !hasTrailing) return null;
   return (
-    <>
+    <span dir="ltr" className="shrink-0 tabular-nums whitespace-nowrap">
       {duration ? (
-        <span
-          dir="ltr"
-          className={cn('text-[0.6875rem] leading-4', isPiSubagentRunning(summary) ? 'text-[var(--status-info)]' : 'text-muted-foreground')}
-        >
-          {duration}
-        </span>
+        <span className={running ? 'text-[var(--status-info)]' : undefined}>{duration}</span>
       ) : null}
-      {summary.tokens !== undefined && summary.tokens > 0 ? (
-        <span dir="ltr" className="text-[0.6875rem] leading-4 text-muted-foreground">
-          {formatTelemetryTokens(summary.tokens)}
-        </span>
-      ) : null}
-      {summary.cost !== undefined && summary.cost > 0 ? (
-        <span dir="ltr" className="text-[0.6875rem] leading-4 text-muted-foreground">
-          {formatCost(summary.cost)}
-        </span>
-      ) : null}
-    </>
+      {duration && tokens ? ' · ' : null}
+      {tokens}
+      {(duration || tokens) && cost ? ' · ' : null}
+      {cost}
+    </span>
   );
 };
 
@@ -159,6 +157,14 @@ export const WorkStatusSubagentsSection: React.FC<Props> = ({ sessionId, directo
             }
           }
         : undefined;
+      const statusText = t(subagentStatusLabelKey(subagent.status));
+      const modelText = subagentModelLabel(subagent, providers);
+      const detailMeta = [
+        subagent.role,
+        subagent.status === 'completed' ? null : statusText,
+        modelText,
+      ].filter(Boolean).join(' · ');
+      const fullMeta = [subagent.role, statusText, modelText].filter(Boolean).join(' · ');
       return (
         <WorkStatusRow
           key={subagent.childSessionId}
@@ -171,12 +177,13 @@ export const WorkStatusSubagentsSection: React.FC<Props> = ({ sessionId, directo
           )}
           label={<span className={finished ? 'tr-title-rest' : 'text-foreground'}>{label}</span>}
           labelDir="auto"
+          tooltip={fullMeta || undefined}
           detail={(
-            <span dir="auto" className="tr-ui-start-align block truncate">
-              {[subagent.role, t(subagentStatusLabelKey(subagent.status)), subagentModelLabel(subagent, providers)].filter(Boolean).join(' · ')}
+            <span className="flex min-w-0 items-baseline justify-between gap-2">
+              <span dir="auto" className="tr-ui-start-align min-w-0 flex-1 truncate">{detailMeta}</span>
+              <PiSubagentStats summary={subagent} />
             </span>
           )}
-          value={<PiSubagentValue summary={subagent} />}
         />
       );
     }

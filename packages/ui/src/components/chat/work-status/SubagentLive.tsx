@@ -1,8 +1,8 @@
 import React from 'react';
 
-import { formatSessionActivityDuration } from '@/components/session/sessionActivityDurationFormat';
 import { useDurationTickerNow } from '@/hooks/useDurationTicker';
 import { useI18n } from '@/lib/i18n';
+import { formatCompactElapsed } from './telemetry';
 
 import { getLastConversationMessage } from '@/lib/pi/model';
 import { formatRetryCountdown, toRetryTargetTimestamp } from '@/lib/retryCountdown';
@@ -64,7 +64,7 @@ const useActivityText = (activity: SubagentActivity | null): ActivityText => {
       const call = toolCallText(activity);
       const elapsed = now - activity.since;
       return {
-        text: elapsed >= ACTION_ELAPSED_SHOWN_MS ? `${call} · ${formatSessionActivityDuration(elapsed, t)}` : call,
+        text: elapsed >= ACTION_ELAPSED_SHOWN_MS ? `${call} · ${formatCompactElapsed(elapsed)}` : call,
         tone: 'muted',
       };
     }
@@ -75,7 +75,7 @@ const useActivityText = (activity: SubagentActivity | null): ActivityText => {
     case 'waiting': {
       const quiet = now - activity.since;
       if (quiet >= SUBAGENT_SILENCE_MS) {
-        return { text: t('chat.workStatus.subagent.activity.silent', { time: formatSessionActivityDuration(quiet, t) }), tone: 'warning' };
+        return { text: t('chat.workStatus.subagent.activity.silent', { time: formatCompactElapsed(quiet) }), tone: 'warning' };
       }
       const last = activity.last ? toolCallText(activity.last) : '';
       return last ? { text: last, tone: 'muted' } : null;

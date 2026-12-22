@@ -17,7 +17,6 @@ import { compactSession } from '@/sync/session-actions';
 import { useDirectorySync, useSessionMessagesSelector } from '@/sync/sync-context';
 import type { State } from '@/sync/types';
 import {
-  CONTEXT_BREAKDOWN_LABEL_KEYS,
   buildContextBreakdownView,
   formatPercentNumber,
 } from './contextBreakdownView';
@@ -34,7 +33,6 @@ import {
   WorkStatusSection,
   WorkStatusValue,
 } from './WorkStatusPrimitives';
-import { WorkStatusSegmentedMeter } from './WorkStatusSegmentedMeter';
 
 type Props = {
   sessionId: string | null;
@@ -210,31 +208,21 @@ export const WorkStatusSessionSection: React.FC<Props> = ({ sessionId, directory
     ? `${formatContextTokens(effectiveUsed)} / ${formatContextTokens(effectiveLimit)}`
     : null;
 
-  const headlineLabel = effectivePercent !== null ? (
+  const headlineValue = effectivePercent !== null ? (
     <span
+      dir="auto"
       className={cn(
-        'font-medium',
         usageTone === 'critical'
           ? 'text-[var(--status-error-text)]'
           : usageTone === 'warn'
             ? 'text-[var(--status-warning-text)]'
-            : 'text-foreground',
+            : undefined,
       )}
     >
-      {t('chat.workStatus.context.percentUsed', { percent: formatPercentNumber(effectivePercent) })}
+      {`${formatPercentNumber(effectivePercent)}%`}
     </span>
-  ) : t('chat.workStatus.context.label');
-
-  const headlineValue = (
-    <>
-      <WorkStatusValue tone="muted">{tokensSummary ?? UNKNOWN_VALUE}</WorkStatusValue>
-      {cost !== null ? (
-        <>
-          <span aria-hidden className="font-normal text-muted-foreground/60">·</span>
-          <WorkStatusValue>{formatCost(cost)}</WorkStatusValue>
-        </>
-      ) : null}
-    </>
+  ) : (
+    <WorkStatusValue tone="muted">{UNKNOWN_VALUE}</WorkStatusValue>
   );
 
   const openContextAction = !touch && directory ? (
@@ -263,21 +251,26 @@ export const WorkStatusSessionSection: React.FC<Props> = ({ sessionId, directory
         iconColor={usageTone === 'critical' ? 'var(--status-error)' : usageTone === 'warn' ? 'var(--status-warning)' : undefined}
         onClick={!touch && directory ? openContext : undefined}
         ariaLabel={!touch && directory ? t('chat.workStatus.action.openContext') : undefined}
-        label={headlineLabel}
+        label={t('chat.workStatus.context.label')}
         value={headlineValue}
       />
-      {breakdownView && breakdownView.segments.length > 0 && !isCompacted ? (
-        <WorkStatusSegmentedMeter
-          segments={breakdownView.segments}
-          reservePercent={reservePercent}
-          reserveTooltip={t('contextInspector.window.reserve')}
-          formatTooltip={(segment) => (
-            `${t(CONTEXT_BREAKDOWN_LABEL_KEYS[segment.id])} · ${formatContextTokens(segment.tokens)} (${segment.percent.toFixed(1)}%)`
+      <WorkStatusMeter
+        percent={isCompacted ? 0 : (effectivePercent ?? 0)}
+        color={meterColor}
+        reservePercent={reservePercent}
+        reserveTooltip={t('contextInspector.window.reserve')}
+      />
+      {!isCompacted && (tokensSummary !== null || cost !== null) ? (
+        <div
+          className={cn(
+            'flex items-center justify-between gap-2 tabular-nums text-muted-foreground',
+            touch ? 'mx-2.5 mb-2 typography-meta' : 'mx-1.5 mb-1 text-[0.6875rem] leading-4',
           )}
-        />
-      ) : (
-        <WorkStatusMeter percent={effectivePercent ?? 0} color={meterColor} />
-      )}
+        >
+          <span dir="ltr" className="min-w-0 truncate">{tokensSummary ?? UNKNOWN_VALUE}</span>
+          {cost !== null ? <span dir="ltr" className="shrink-0">{formatCost(cost)}</span> : null}
+        </div>
+      ) : null}
       {showHighWaterCompact ? (
         <div
           data-high-water-compact=""

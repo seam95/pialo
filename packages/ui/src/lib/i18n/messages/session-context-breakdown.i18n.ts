@@ -1,6 +1,5 @@
 export const sessionContextBreakdownI18n = {
   en: {
-    'chat.workStatus.context.percentUsed': '{percent}% used',
     'chat.workStatus.context.category.messages': 'Messages',
     'chat.workStatus.context.category.skills': 'Skills',
     'chat.workStatus.context.category.systemPrompt': 'System prompt',
@@ -20,7 +19,6 @@ export const sessionContextBreakdownI18n = {
     'chat.workStatus.telemetry.generating': 'Generating',
   },
   de: {
-    'chat.workStatus.context.percentUsed': '{percent}% belegt',
     'chat.workStatus.context.category.messages': 'Nachrichten',
     'chat.workStatus.context.category.skills': 'Skills',
     'chat.workStatus.context.category.systemPrompt': 'System-Prompt',
@@ -40,7 +38,6 @@ export const sessionContextBreakdownI18n = {
     'chat.workStatus.telemetry.generating': 'Wird erzeugt',
   },
   fr: {
-    'chat.workStatus.context.percentUsed': '{percent}% utilisé',
     'chat.workStatus.context.category.messages': 'Messages',
     'chat.workStatus.context.category.skills': 'Compétences',
     'chat.workStatus.context.category.systemPrompt': 'Invite système',
@@ -60,7 +57,6 @@ export const sessionContextBreakdownI18n = {
     'chat.workStatus.telemetry.generating': 'Génération',
   },
   nl: {
-    'chat.workStatus.context.percentUsed': '{percent}% gebruikt',
     'chat.workStatus.context.category.messages': 'Berichten',
     'chat.workStatus.context.category.skills': 'Skills',
     'chat.workStatus.context.category.systemPrompt': 'Systeemprompt',
@@ -80,7 +76,6 @@ export const sessionContextBreakdownI18n = {
     'chat.workStatus.telemetry.generating': 'Genereren',
   },
   es: {
-    'chat.workStatus.context.percentUsed': '{percent}% usado',
     'chat.workStatus.context.category.messages': 'Mensajes',
     'chat.workStatus.context.category.skills': 'Habilidades',
     'chat.workStatus.context.category.systemPrompt': 'Prompt del sistema',
@@ -100,7 +95,6 @@ export const sessionContextBreakdownI18n = {
     'chat.workStatus.telemetry.generating': 'Generando',
   },
   ja: {
-    'chat.workStatus.context.percentUsed': '{percent}% 使用中',
     'chat.workStatus.context.category.messages': 'メッセージ',
     'chat.workStatus.context.category.skills': 'スキル',
     'chat.workStatus.context.category.systemPrompt': 'システムプロンプト',
@@ -120,7 +114,6 @@ export const sessionContextBreakdownI18n = {
     'chat.workStatus.telemetry.generating': '生成中',
   },
   'pt-BR': {
-    'chat.workStatus.context.percentUsed': '{percent}% usado',
     'chat.workStatus.context.category.messages': 'Mensagens',
     'chat.workStatus.context.category.skills': 'Habilidades',
     'chat.workStatus.context.category.systemPrompt': 'Prompt do sistema',
@@ -140,7 +133,6 @@ export const sessionContextBreakdownI18n = {
     'chat.workStatus.telemetry.generating': 'Gerando',
   },
   uk: {
-    'chat.workStatus.context.percentUsed': 'Використано {percent}%',
     'chat.workStatus.context.category.messages': 'Повідомлення',
     'chat.workStatus.context.category.skills': 'Навички',
     'chat.workStatus.context.category.systemPrompt': 'Системний промпт',
@@ -160,7 +152,6 @@ export const sessionContextBreakdownI18n = {
     'chat.workStatus.telemetry.generating': 'Генерування',
   },
   ko: {
-    'chat.workStatus.context.percentUsed': '{percent}% 사용됨',
     'chat.workStatus.context.category.messages': '메시지',
     'chat.workStatus.context.category.skills': '스킬',
     'chat.workStatus.context.category.systemPrompt': '시스템 프롬프트',
@@ -180,7 +171,6 @@ export const sessionContextBreakdownI18n = {
     'chat.workStatus.telemetry.generating': '생성 중',
   },
   pl: {
-    'chat.workStatus.context.percentUsed': 'Użyto {percent}%',
     'chat.workStatus.context.category.messages': 'Wiadomości',
     'chat.workStatus.context.category.skills': 'Umiejętności',
     'chat.workStatus.context.category.systemPrompt': 'Prompt systemowy',
@@ -200,7 +190,6 @@ export const sessionContextBreakdownI18n = {
     'chat.workStatus.telemetry.generating': 'Generowanie',
   },
   'zh-CN': {
-    'chat.workStatus.context.percentUsed': '已用 {percent}%',
     'chat.workStatus.context.category.messages': '对话消息',
     'chat.workStatus.context.category.skills': '技能索引',
     'chat.workStatus.context.category.systemPrompt': '系统提示词',
@@ -220,7 +209,6 @@ export const sessionContextBreakdownI18n = {
     'chat.workStatus.telemetry.generating': '生成中',
   },
   'zh-TW': {
-    'chat.workStatus.context.percentUsed': '已用 {percent}%',
     'chat.workStatus.context.category.messages': '對話訊息',
     'chat.workStatus.context.category.skills': '技能索引',
     'chat.workStatus.context.category.systemPrompt': '系統提示詞',
@@ -240,7 +228,6 @@ export const sessionContextBreakdownI18n = {
     'chat.workStatus.telemetry.generating': '生成中',
   },
   tr: {
-    'chat.workStatus.context.percentUsed': '%{percent} kullanıldı',
     'chat.workStatus.context.category.messages': 'Mesajlar',
     'chat.workStatus.context.category.skills': 'Beceriler',
     'chat.workStatus.context.category.systemPrompt': 'Sistem istemi',
@@ -260,7 +247,6 @@ export const sessionContextBreakdownI18n = {
     'chat.workStatus.telemetry.generating': 'Üretiliyor',
   },
   ar: {
-    'chat.workStatus.context.percentUsed': 'المستخدم {percent}%',
     'chat.workStatus.context.category.messages': 'الرسائل',
     'chat.workStatus.context.category.skills': 'المهارات',
     'chat.workStatus.context.category.systemPrompt': 'موجه النظام',
@@ -280,7 +266,6 @@ export const sessionContextBreakdownI18n = {
     'chat.workStatus.telemetry.generating': 'جارٍ التوليد',
   },
   he: {
-    'chat.workStatus.context.percentUsed': '{percent}% בשימוש',
     'chat.workStatus.context.category.messages': 'הודעות',
     'chat.workStatus.context.category.skills': 'מיומנויות',
     'chat.workStatus.context.category.systemPrompt': 'הנחיית מערכת',

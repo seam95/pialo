@@ -282,7 +282,7 @@ describe('WorkStatusSessionSection', () => {
     });
   };
 
-  test('renders headline usage, segmented bar with reserve, cache hit, open-context action, and omits duplicated breakdown tables', async () => {
+  test('renders headline usage, single meter with reserve, cache hit, open-context action, and omits duplicated breakdown tables', async () => {
     const openedOverviews: string[] = [];
     useUIStore.setState({ openContextOverview: (dir) => { openedOverviews.push(dir); } });
 
@@ -293,7 +293,8 @@ describe('WorkStatusSessionSection', () => {
     );
 
     const text = harness.host.textContent ?? '';
-    expect(text).toContain('57.0% used');
+    expect(text).toContain('Context');
+    expect(text).toContain('57.0%');
     expect(text).toContain('57K / 100K');
     expect(text).toContain('Cache hit');
     expect(text).toContain('80.4%');
@@ -303,15 +304,9 @@ describe('WorkStatusSessionSection', () => {
     expect(text).not.toContain('Free space');
     expect(text).not.toContain('MCP tools (deferred)');
 
-    const segments = harness.host.querySelectorAll('[data-breakdown-segment]');
-    expect(Array.from(segments).map((node) => node.getAttribute('data-breakdown-segment'))).toEqual([
-      'messages',
-      'skills',
-      'system_prompt',
-      'mcp_tools',
-      'memory_files',
-      'other',
-    ]);
+    expect(harness.host.querySelectorAll('[data-breakdown-segment]')).toHaveLength(0);
+    const fill = harness.host.querySelector<HTMLElement>('[data-context-fill]');
+    expect(Number.parseFloat(fill?.style.width ?? '')).toBeCloseTo(57, 5);
     const reserve = harness.host.querySelector<HTMLElement>('[data-reserve-meter]');
     expect(reserve).not.toBeNull();
     expect(reserve?.style.width).toBe('15%');
@@ -324,7 +319,7 @@ describe('WorkStatusSessionSection', () => {
     expect(harness.reports.at(-1)).toEqual(['session', true]);
   });
 
-  test('shows since_last_update segment in bar without rendering breakdown rows and avoids re-renders on text streaming', async () => {
+  test('renders a single context fill bar without breakdown rows and avoids re-renders on text streaming', async () => {
     await render();
     await setSessionMessages(
       [assistantMessage('a1', { input: 59_000, output: 1_000 }, 'stop')],
@@ -332,9 +327,10 @@ describe('WorkStatusSessionSection', () => {
     );
 
     const text = harness.host.textContent ?? '';
-    expect(text).toContain('60.0% used');
+    expect(text).toContain('60.0%');
     expect(text).toContain('60K / 100K');
-    expect(harness.host.querySelector('[data-breakdown-segment="since_last_update"]')).not.toBeNull();
+    expect(harness.host.querySelector<HTMLElement>('[data-context-fill]')?.style.width).toBe('60%');
+    expect(harness.host.querySelector('[data-breakdown-segment]')).toBeNull();
     expect(harness.host.querySelector('[data-session-breakdown]')).toBeNull();
 
     const rendersBeforeStreaming = harness.renders;
@@ -391,7 +387,7 @@ describe('WorkStatusSessionSection', () => {
     const warningBanner = harness.host.querySelector<HTMLElement>('[data-high-water-compact]');
     expect(warningBanner).not.toBeNull();
     expect(warningBanner?.style.backgroundColor).toBe('var(--status-warning-background)');
-    expect(harness.host.textContent).toContain('79.6% used');
+    expect(harness.host.textContent).toContain('79.6%');
 
     currentBreakdown = makeBreakdown({ usedTokens: 89_600 });
     await setSessionMessages(
@@ -416,7 +412,7 @@ describe('WorkStatusSessionSection', () => {
     await render();
     const text = harness.host.textContent ?? '';
     expect(text).toContain('Compacted');
-    expect(text).not.toContain('% used');
+    expect(text).not.toContain('%');
     expect(harness.host.querySelector('[data-high-water-compact]')).toBeNull();
     expect(harness.host.querySelector('[data-reserve-meter]')).toBeNull();
   });
@@ -443,7 +439,7 @@ describe('WorkStatusSessionSection', () => {
     );
 
     const text = harness.host.textContent ?? '';
-    expect(text).toContain('20.5% used');
+    expect(text).toContain('20.5%');
     expect(text).toContain('20.5K / 100K');
     expect(harness.host.querySelector('[data-session-breakdown]')).toBeNull();
   });

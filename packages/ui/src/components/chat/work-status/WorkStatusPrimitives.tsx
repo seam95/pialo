@@ -2,6 +2,7 @@ import React from 'react';
 import { cn } from '@/lib/utils';
 import { Icon } from '@/components/icon/Icon';
 import { HoverTooltip } from '@/components/ui/row-tooltip';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useUIStore } from '@/stores/useUIStore';
 import type { IconName } from '@/components/icon/icons';
 import { WorkStatusTouchContext } from './touchContext';
@@ -14,7 +15,7 @@ const SECTION_CLASS = cn(
 
 const HEADING_CLASS = 'text-[0.75rem] font-medium text-muted-foreground';
 const TOUCH_HEADING_CLASS = 'typography-meta font-semibold text-muted-foreground';
-const SUMMARY_CLASS = 'min-w-0 max-w-[60%] truncate text-end tabular-nums';
+const SUMMARY_CLASS = 'min-w-0 max-w-[68%] truncate text-end tabular-nums';
 const SUMMARY_DESKTOP_CLASS = 'text-[0.75rem] text-muted-foreground';
 const SUMMARY_TOUCH_CLASS = 'typography-meta text-muted-foreground';
 
@@ -282,14 +283,70 @@ export const WorkStatusCallout: React.FC<{ children: React.ReactNode }> = ({ chi
   );
 };
 
-export const WorkStatusMeter: React.FC<{ percent: number; color: string }> = ({ percent, color }) => {
-  const touch = React.useContext(WorkStatusTouchContext);
-  return (
-    <div className={cn('h-1 overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--foreground)_8%,transparent)] dark:bg-[color-mix(in_srgb,var(--foreground)_14%,transparent)]', touch ? 'mx-2.5 mb-2' : 'mx-1.5 mt-1 mb-1.5')}>
+export const WorkStatusReserveOverlay: React.FC<{
+  reservePercent: number;
+  tooltip?: React.ReactNode;
+  tone?: 'neutral' | 'warning';
+}> = ({ reservePercent, tooltip, tone = 'neutral' }) => {
+  const reserve = Number.isFinite(reservePercent) ? Math.max(0, Math.min(100, reservePercent)) : 0;
+  if (reserve <= 0) return null;
+  const bar = (
+    <div
+      data-reserve-meter=""
+      className="absolute inset-y-0 end-0 overflow-hidden rounded-e-full"
+      style={{ width: `${reserve}%` }}
+    >
       <div
-        className={cn('h-full rounded-full', percent > 0 && 'min-w-1')}
-        style={{ width: `${Math.max(0, Math.min(100, percent))}%`, backgroundColor: color }}
+        className={cn('h-full w-full', tone === 'warning' && 'opacity-70')}
+        style={{
+          backgroundImage: tone === 'warning'
+            ? 'repeating-linear-gradient(135deg, color-mix(in srgb, var(--muted-foreground) 35%, transparent) 0 1px, transparent 1px 4px)'
+            : 'repeating-linear-gradient(135deg, color-mix(in srgb, var(--muted-foreground) 32%, transparent) 0 1px, transparent 1px 4px)',
+        }}
       />
+      <div
+        className={cn(
+          'absolute inset-y-0 start-0',
+          tone === 'warning'
+            ? 'w-[1.5px] bg-[var(--status-warning)]'
+            : 'w-px bg-[color-mix(in_srgb,var(--muted-foreground)_45%,transparent)]',
+        )}
+      />
+    </div>
+  );
+  if (!tooltip) return bar;
+  return (
+    <Tooltip delayDuration={200}>
+      <TooltipTrigger asChild>{bar}</TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4} className="whitespace-nowrap">
+        {tooltip}
+      </TooltipContent>
+    </Tooltip>
+  );
+};
+
+export const WorkStatusMeter: React.FC<{
+  percent: number;
+  color: string;
+  reservePercent?: number;
+  reserveTooltip?: React.ReactNode;
+}> = ({ percent, color, reservePercent = 0, reserveTooltip }) => {
+  const touch = React.useContext(WorkStatusTouchContext);
+  const clampedPercent = Number.isFinite(percent) ? Math.max(0, Math.min(100, percent)) : 0;
+
+  return (
+    <div
+      className={cn(
+        'relative h-1.5 overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--foreground)_8%,transparent)] dark:bg-[color-mix(in_srgb,var(--foreground)_14%,transparent)]',
+        touch ? 'mx-2.5 mb-2' : 'mx-1.5 mt-1 mb-1.5',
+      )}
+    >
+      <div
+        data-context-fill=""
+        className={cn('h-full rounded-full', clampedPercent > 0 && 'min-w-1')}
+        style={{ width: `${clampedPercent}%`, backgroundColor: color }}
+      />
+      <WorkStatusReserveOverlay reservePercent={reservePercent} tooltip={reserveTooltip} />
     </div>
   );
 };
