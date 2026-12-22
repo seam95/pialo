@@ -438,6 +438,10 @@
       "scope": "profile",
       "perSurface": true
     },
+    "chatLineHeight": {
+      "scope": "profile",
+      "perSurface": true
+    },
     "uiFont": {
       "scope": "profile"
     },

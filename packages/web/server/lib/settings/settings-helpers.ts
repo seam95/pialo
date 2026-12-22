@@ -10,6 +10,7 @@ import { PROVIDER_LOGO_MIMES } from '../appearance/provider-logo-routes.js'; imp
 import { type ActivitySettings, sanitizeActivitySettings } from './sanitize-activity-settings.js';
 import { AGENT_TOOL_BOOLEAN_KEYS, VISUALIZE_BOOLEAN_KEYS, agentVisualizeEnabledOf } from './settings-agent-tools.js';
 import { getVisualizeNetworkPolicy } from '../security/visualize-policy.js'; import { mergePersistedProjects } from './settings-projects.js';
+import { sanitizeTypographySettings } from './settings-typography.js';
 
 const PERMISSION_MODES = ['ask', 'safety', 'auto'] as const;
 type PermissionMode = (typeof PERMISSION_MODES)[number];
@@ -248,7 +249,7 @@ type ClearableStringSettingsKey =
 type NumberSettingsKey =
   | 'inputHistoryLimit' | 'sidebarSessionBatchSize' | 'liveBrowserTabLimit' | 'sessionGoalMaxAutoTurns'
   | 'sessionGoalDefaultBudget' | 'summaryThreshold' | 'summaryLength' | 'maxLastMessageLength' | 'autoDeleteAfterDays'
-  | 'tunnelSessionTtlMs' | 'tunnelHttpsPort' | 'fontSize' | 'uiFontSize' | 'codeFontSize'
+  | 'tunnelSessionTtlMs' | 'tunnelHttpsPort' | 'fontSize' | 'uiFontSize' | 'codeFontSize' | 'chatLineHeight'
   | 'padding' | 'cornerRadius' | 'inputBarOffset';
 
 type StringArraySettingsKey =
@@ -995,15 +996,7 @@ export const createSettingsHelpers = (dependencies: SettingsHelpersDependencies)
     if (isBoolean(candidate.showSplitAssistantMessageActions)) {
       result.showSplitAssistantMessageActions = candidate.showSplitAssistantMessageActions;
     }
-    if (isNumber(candidate.fontSize) && Number.isFinite(candidate.fontSize)) {
-      result.fontSize = Math.max(50, Math.min(200, Math.round(candidate.fontSize)));
-    }
-    if (isNumber(candidate.uiFontSize) && Number.isFinite(candidate.uiFontSize)) {
-      result.uiFontSize = Math.max(8, Math.round(candidate.uiFontSize));
-    }
-    if (isNumber(candidate.codeFontSize) && Number.isFinite(candidate.codeFontSize)) {
-      result.codeFontSize = Math.max(9, Math.min(52, Math.round(candidate.codeFontSize)));
-    }
+    Object.assign(result, sanitizeTypographySettings(candidate));
     if (isString(candidate.terminalShell)) {
       const shell = candidate.terminalShell.trim().toLowerCase();
       if (TERMINAL_SHELL_VALUES.has(shell)) result.terminalShell = shell;

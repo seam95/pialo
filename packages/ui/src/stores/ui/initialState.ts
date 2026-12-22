@@ -1,4 +1,5 @@
 import { DEFAULT_MONO_FONT, DEFAULT_UI_FONT, DEFAULT_UI_FONT_WEIGHT } from '@/lib/fontOptions';
+import { DEFAULT_CHAT_LINE_HEIGHT } from '@/lib/typography';
 import { getStoredMobileKeyboardMode } from '@/lib/mobileKeyboardMode';
 import { sanitizeWorkStatusSectionOrder } from '@/components/chat/work-status/sections';
 import { DEFAULT_LARGE_TEXT_PASTE_BEHAVIOR, DEFAULT_CODE_FONT_SIZE, DEFAULT_CONTEXT_EDITOR_TREE_WIDTH, DEFAULT_UI_FONT_SIZE } from './preferences';
@@ -82,6 +83,7 @@ export const createInitialUIState = (): Pick<UIStore,
   | 'fontSize'
   | 'uiFontSize'
   | 'codeFontSize'
+  | 'chatLineHeight'
   | 'terminalShell'
   | 'terminalLoginShells'
   | 'terminalCloseOnExit'
@@ -228,6 +230,7 @@ export const createInitialUIState = (): Pick<UIStore,
   fontSize: 100,
   uiFontSize: DEFAULT_UI_FONT_SIZE,
   codeFontSize: DEFAULT_CODE_FONT_SIZE,
+  chatLineHeight: DEFAULT_CHAT_LINE_HEIGHT,
   terminalShell: 'auto',
   terminalLoginShells: [],
   terminalCloseOnExit: true,

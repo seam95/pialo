@@ -301,6 +301,7 @@ const uiStorePersistOptions = {
     fontSize: state.fontSize,
     uiFontSize: state.uiFontSize,
     codeFontSize: state.codeFontSize,
+    chatLineHeight: state.chatLineHeight,
     terminalShell: state.terminalShell,
     terminalLoginShells: state.terminalLoginShells,
     terminalCloseOnExit: state.terminalCloseOnExit,

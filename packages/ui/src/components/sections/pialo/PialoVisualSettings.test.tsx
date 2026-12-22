@@ -8,6 +8,8 @@ import { RuntimeAPIContext } from '@/contexts/runtimeAPIContext';
 import type { RuntimeAPIs } from '@/lib/api/types';
 import { I18nProvider } from '@/lib/i18n';
 
+import { useUIStore } from '@/stores/useUIStore';
+import { PialoSettingsPage } from './PialoSettingsPage';
 import { PialoVisualSettings } from './PialoVisualSettings';
 
 // SAFETY: This render path only reads the optional terminal methods, so no other runtime API can be called.
@@ -19,7 +21,7 @@ describe('PialoVisualSettings', () => {
   let root: Root;
   let globalDescriptors: Map<string, PropertyDescriptor | undefined>;
 
-  const globalNames = ['window', 'document', 'HTMLElement', 'Element', 'Node', 'Event', 'CustomEvent', 'localStorage', 'sessionStorage', 'IS_REACT_ACT_ENVIRONMENT', 'fetch'];
+  const globalNames = ['window', 'document', 'HTMLElement', 'Element', 'Node', 'Event', 'CustomEvent', 'ResizeObserver', 'localStorage', 'sessionStorage', 'IS_REACT_ACT_ENVIRONMENT', 'fetch'];
 
   beforeEach(() => {
     windowInstance = new Window();
@@ -32,6 +34,7 @@ describe('PialoVisualSettings', () => {
       Node: windowInstance.Node,
       Event: windowInstance.Event,
       CustomEvent: windowInstance.CustomEvent,
+      ResizeObserver: windowInstance.ResizeObserver,
       localStorage: windowInstance.localStorage,
       sessionStorage: windowInstance.sessionStorage,
       IS_REACT_ACT_ENVIRONMENT: true,
@@ -95,5 +98,48 @@ describe('PialoVisualSettings', () => {
     await act(async () => landscape.click());
     expect(pressed('pwa-orientation')).toEqual(['Landscape lock']);
     expect(reset()?.disabled).toBe(false);
+  });
+
+  test('renders chat line height and resets it to 100%', async () => {
+    const previous = useUIStore.getState().chatLineHeight;
+    useUIStore.getState().setChatLineHeight(125);
+    try {
+      await act(async () => root.render(
+        <RuntimeAPIContext.Provider value={runtimeAPIs}>
+          <ThemeSystemProvider>
+            <I18nProvider>
+              <PialoVisualSettings visibleSettings={['chatLineHeight']} />
+            </I18nProvider>
+          </ThemeSystemProvider>
+        </RuntimeAPIContext.Provider>,
+      ));
+
+      expect(host.querySelector('[data-settings-item="appearance.chat-line-height"]')).not.toBeNull();
+      const input = host.querySelector<HTMLInputElement>('[aria-label="Chat line height percentage"]');
+      const reset = host.querySelector<HTMLButtonElement>('[aria-label="Reset chat line height"]');
+      expect(input?.value).toBe('125');
+      expect(reset?.disabled).toBe(false);
+
+      await act(async () => reset?.click());
+      expect(useUIStore.getState().chatLineHeight).toBe(100);
+      expect(input?.value).toBe('100');
+      expect(reset?.disabled).toBe(true);
+    } finally {
+      useUIStore.getState().setChatLineHeight(previous);
+    }
+  });
+
+  test('includes chat line height on the appearance settings page', async () => {
+    await act(async () => root.render(
+      <RuntimeAPIContext.Provider value={runtimeAPIs}>
+        <ThemeSystemProvider>
+          <I18nProvider>
+            <PialoSettingsPage section="visual" />
+          </I18nProvider>
+        </ThemeSystemProvider>
+      </RuntimeAPIContext.Provider>,
+    ));
+
+    expect(host.querySelector('[data-settings-item="appearance.chat-line-height"]')).not.toBeNull();
   });
 });

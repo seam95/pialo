@@ -337,6 +337,7 @@ export const SETTINGS_REGISTRY = {
 
   fontSize: field({ scope: 'profile', perSurface: true, parse: parseFiniteNumber, ui: uiStore('fontSize', (v) => useUIStore.getState().setFontSize(v)) }),
   uiFontSize: field({ scope: 'profile', perSurface: true, parse: parseIntegerAtLeast(MIN_UI_FONT_SIZE), ui: uiStore('uiFontSize', (v) => useUIStore.getState().setUiFontSize(v)) }),
+  chatLineHeight: field({ scope: 'profile', perSurface: true, parse: parseFiniteNumber, ui: uiStore('chatLineHeight', (v) => useUIStore.getState().setChatLineHeight(v)) }),
   uiFont: field({ scope: 'profile', parse: parseUiFont, ui: uiStore('uiFont', (v) => useUIStore.getState().setUiFont(v)) }),
   monoFont: field({ scope: 'profile', parse: parseMonoFont, ui: uiStore('monoFont', (v) => useUIStore.getState().setMonoFont(v)) }),
   customUiFont: field({ scope: 'profile', parse: parseTextUpTo(100), ui: uiStore('customUiFont', (v) => useUIStore.getState().setCustomUiFont(v)) }),

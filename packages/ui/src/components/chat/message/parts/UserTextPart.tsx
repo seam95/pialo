@@ -286,6 +286,7 @@ const UserTextPart: React.FC<UserTextPartProps> = ({
                     isCollapsed && "line-clamp-2 max-h-[2lh]",
                     isTruncated && !messageExpanded && "cursor-pointer"
                 )}
+                data-user-text-part={part.id}
                 data-user-message-collapsed={isCollapsed ? '' : undefined}
                 ref={textRef}
                 onClick={handleClick}

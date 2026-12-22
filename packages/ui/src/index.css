@@ -286,6 +286,24 @@ button,
   line-height: round(1.625em, 1px);
 }
 
+[data-chat-line-height] :is(.message-content-text.leading-relaxed, .message-content-text .leading-relaxed, .tool-prose-text, .markdown-content) {
+  line-height: calc(1.625em * var(--chat-line-height-scale));
+}
+
+[data-chat-line-height] [data-user-message-bubble] [data-user-text-part] {
+  line-height: calc(var(--markdown-body-line-height) * var(--chat-line-height-scale));
+}
+
+@supports (line-height: round(1px, 1px)) {
+  [data-chat-line-height] :is(.message-content-text.leading-relaxed, .message-content-text .leading-relaxed, .tool-prose-text, .markdown-content) {
+    line-height: round(calc(1.625em * var(--chat-line-height-scale)), 1px);
+  }
+
+  [data-chat-line-height] [data-user-message-bubble] [data-user-text-part] {
+    line-height: round(calc(var(--markdown-body-line-height) * var(--chat-line-height-scale)), 1px);
+  }
+}
+
 /* Resolve prose per paragraph, including plain-text fallbacks. Keep direction
    off the message root: it also contains code, tables and their controls. */
 .markdown-content,

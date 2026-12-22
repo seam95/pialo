@@ -23,6 +23,7 @@ import { loadDesktopSettings, updateDesktopSettings } from '@/lib/persistence';
 import { CODE_FONT_OPTIONS, CUSTOM_FONT_ID, DEFAULT_MONO_FONT, DEFAULT_UI_FONT, UI_FONT_OPTIONS, UI_FONT_WEIGHT_OPTIONS, type MonoFontOption, type UiFontOption, type UiFontWeight } from '@/lib/fontOptions';
 import { useI18n } from '@/lib/i18n';
 import { useFontPreferences } from '@/hooks/useFontPreferences';
+import { ChatLineHeightSetting } from './ChatLineHeightSetting';
 import { normalizeMobileKeyboardMode, supportsMobileKeyboardResizeContent, type MobileKeyboardMode } from '@/lib/mobileKeyboardMode';
 import {
     SettingsSection,
@@ -87,7 +88,7 @@ const normalizePwaOrientation = (value: unknown): 'system' | 'portrait' | 'lands
     return value === 'portrait' || value === 'landscape' ? value : 'system';
 };
 
-type VisibleSetting = 'theme' | 'pwaInstallName' | 'pwaOrientation' | 'mobileKeyboardMode' | 'uiFontSize' | 'fontSize' | 'codeFontSize' | 'spacing' | 'inputBarOffset';
+type VisibleSetting = 'theme' | 'pwaInstallName' | 'pwaOrientation' | 'mobileKeyboardMode' | 'uiFontSize' | 'fontSize' | 'codeFontSize' | 'spacing' | 'chatLineHeight' | 'inputBarOffset';
 
 const UI_FONT_WEIGHT_LABEL_KEYS = {
     regular: 'settings.pialo.visual.option.uiFontWeight.regular',
@@ -133,7 +134,7 @@ export const PialoVisualSettings: React.FC<PialoVisualSettingsProps> = ({ visibl
     };
 
     const hasThemeSettings = shouldShow('theme');
-    const hasLayoutSettings = shouldShow('uiFontSize') || shouldShow('fontSize') || shouldShow('codeFontSize') || shouldShow('spacing') || (shouldShow('inputBarOffset') && isMobile);
+    const hasLayoutSettings = shouldShow('uiFontSize') || shouldShow('fontSize') || shouldShow('codeFontSize') || shouldShow('spacing') || shouldShow('chatLineHeight') || (shouldShow('inputBarOffset') && isMobile);
     const showPwaInstallNameSetting = shouldShow('pwaInstallName') && isWebRuntime() && browserTab && !isDesktopShell();
     const showPwaOrientationSetting = shouldShow('pwaOrientation') && isWebRuntime() && !isDesktopShell();
     const showMobileKeyboardModeSetting = shouldShow('mobileKeyboardMode') && isWebRuntime() && !isDesktopShell() && supportsMobileKeyboardResizeContent();
@@ -337,7 +338,7 @@ export const PialoVisualSettings: React.FC<PialoVisualSettingsProps> = ({ visibl
                             </SettingsTwoColumn>
                         ) : null}
 
-                        {(shouldShow('uiFontSize') && !isMobile) || shouldShow('codeFontSize') || shouldShow('spacing') || (shouldShow('inputBarOffset') && isMobile) ? (
+                        {(shouldShow('uiFontSize') && !isMobile) || shouldShow('codeFontSize') || shouldShow('spacing') || shouldShow('chatLineHeight') || (shouldShow('inputBarOffset') && isMobile) ? (
                             <SettingsTwoColumn>
                                 {shouldShow('uiFontSize') && !isMobile && (
                                     <SettingsStackedField
@@ -430,6 +431,7 @@ export const PialoVisualSettings: React.FC<PialoVisualSettingsProps> = ({ visibl
                                         </div>
                                     </SettingsStackedField>
                                 )}
+                                {shouldShow('chatLineHeight') && <ChatLineHeightSetting />}
                                 {shouldShow('inputBarOffset') && isMobile && (
                                     <SettingsStackedField
                                         label={t('settings.pialo.visual.field.inputBarOffset')}

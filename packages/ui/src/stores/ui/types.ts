@@ -183,6 +183,7 @@ export interface UIStore {
   fontSize: number;
   uiFontSize: number;
   codeFontSize: number;
+  chatLineHeight: number;
   terminalShell: TerminalShell;
   terminalLoginShells: TerminalShell[];
   terminalCloseOnExit: boolean;
@@ -357,6 +358,7 @@ export interface UIStore {
   setFontSize: (size: number) => void;
   setUiFontSize: (size: number) => void;
   setCodeFontSize: (size: number) => void;
+  setChatLineHeight: (percent: number) => void;
   setTerminalShell: (shell: TerminalShell) => void;
   setTerminalLoginShells: (shells: TerminalShell[]) => void;
   setTerminalCloseOnExit: (value: boolean) => void;

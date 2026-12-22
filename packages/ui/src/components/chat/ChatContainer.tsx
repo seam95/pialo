@@ -47,6 +47,7 @@ import { filterBtwTailMessages } from '@/lib/btw';
 import { ProjectTrustBanner } from '@/components/sections/projects/ProjectTrustBanner';
 import { SubsessionPendingTaskBanner } from './column/SubsessionPendingTaskBanner';
 import { useWorkStatusPlacement } from './column/useWorkStatusPlacement';
+import { clampChatLineHeight, getChatLineHeightStyle } from '@/lib/typography';
 
 type ChatContainerProps = {
     active?: boolean;
@@ -94,6 +95,11 @@ const SessionChatContainer: React.FC<Omit<ChatContainerProps, 'externalTranscrip
     const isExpandedInput = useUIStore((state) => (pinned ? false : state.isExpandedInput));
     const stickyUserHeader = useUIStore((state) => state.stickyUserHeader);
     const questionsInChat = useUIStore((state) => state.questionsInChat);
+    const chatLineHeight = useUIStore((state) => state.chatLineHeight);
+    const chatLineHeightStyle = React.useMemo(
+        () => getChatLineHeightStyle(chatLineHeight),
+        [chatLineHeight],
+    );
     const { columnRootRef, columnActions, isTimelineDialogOpen, setTimelineDialogOpen } = useChatColumnControls({
         pinned,
         setPinnedSelection,
@@ -392,6 +398,9 @@ const SessionChatContainer: React.FC<Omit<ChatContainerProps, 'externalTranscrip
             data-chat-column={pinned ? 'pinned' : 'main'}
             data-chat-session-id={pinned ? currentSessionId ?? undefined : undefined}
             data-chat-working={pinned && sessionIsWorking ? 'true' : undefined}
+            data-chat-line-height={chatLineHeightStyle ? clampChatLineHeight(chatLineHeight) : undefined}
+            // SAFETY: CSS custom properties are valid inline style keys omitted from React.CSSProperties.
+            style={chatLineHeightStyle as React.CSSProperties | undefined}
             className="flex h-full min-h-0 bg-background"
         >
             <ChatColumnProviders

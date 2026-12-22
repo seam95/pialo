@@ -174,6 +174,12 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     keywords: ['density', 'compact', 'comfortable', 'spacing'],
   },
   {
+    id: 'appearance.chat-line-height',
+    page: 'appearance',
+    titleKey: 'settings.pialo.visual.field.chatLineHeight',
+    keywords: ['line height', 'leading', 'line spacing', 'chat', '行高', '行距'],
+  },
+  {
     id: 'appearance.input-bar-offset',
     page: 'appearance',
     titleKey: 'settings.pialo.visual.field.inputBarOffset',

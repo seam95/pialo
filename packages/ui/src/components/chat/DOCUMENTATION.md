@@ -41,6 +41,12 @@ Pi host access.
   retains a parent ID. Only its presentation can make a review read-only.
 - Chat text-size variables stay scoped to the column so interface text outside
   the chat retains its configured size.
+- `chatLineHeight` (75% to 150%, default 100%) follows the same scoping: the
+  chat column sets `data-chat-line-height` and `--chat-line-height-scale` only
+  when the clamped value differs from 100%, leaving the default line-height
+  rules untouched. Replies and Markdown scale from `1.625em`; user text parts
+  marked with `data-user-text-part` scale from `--markdown-body-line-height`.
+  Engines without CSS `round()` fall back to the unrounded `calc(...)` value.
 - Message search mounts under a session key so an old hit cannot focus a
   message under a new session ID. Search reads the server index, including
   unloaded history, and navigation uses message links to load the target.

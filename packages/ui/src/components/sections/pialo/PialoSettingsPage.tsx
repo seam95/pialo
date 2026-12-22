@@ -30,6 +30,7 @@ const APPEARANCE_VISIBLE_SETTINGS = [
   'fontSize',
   'codeFontSize',
   'spacing',
+  'chatLineHeight',
   'inputBarOffset',
 ] as const;
 
