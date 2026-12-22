@@ -12,7 +12,6 @@ import {
   type ExtensionContext,
   type ExtensionFactory,
   type ExtensionUIContext,
-  type ExtensionUIDialogOptions,
   type InlineExtension,
   type LoadedMcpConfig,
   type McpServerEntry,
@@ -48,7 +47,7 @@ import { createMcpCatalogCache, type CachedMcpCatalogEntry, type McpCatalogCache
 import { createMcpInstanceRegistry } from './mcp-instance-registry.js';
 import { LazyStdioTransport, type LazyStdioTransportOptions, type RealStdioTransport } from './mcp-lazy-stdio-transport.js';
 import type { McpConfigRuntime, McpServerStatusUpdate } from './mcp-config.js';
-import { fingerprintMcpEntry, mcpTargetOf } from './mcp-config.js';
+import { fingerprintMcpEntry } from './mcp-config.js';
 import { normalizeDirectory } from './project-directory.js';
 import { createPiSettings } from './settings-view.js';
 import type { WebUiSessionContext } from './web-ui-context.js';
@@ -384,11 +383,8 @@ export function createMcpHost(dependencies: McpHostDependencies): McpHost {
 
   const createSessionHost = (
     pi: ExtensionAPI,
-    sessionId: string,
     directory: string,
   ): void => {
-    const chatTools = new Set<string>();
-    let serverVersion = 0;
     const refusalOf = (server: string): string | null => {
       const current = dependencies.config.status(directory).servers.find((candidate) => candidate.name === server);
       if (!current) return 'MCP server is not available';
@@ -415,53 +411,13 @@ export function createMcpHost(dependencies: McpHostDependencies): McpHost {
       if (!MCP_RESOURCE_TOOLS.has(event.toolName)) return resolveServerName(event.toolName, info);
       return isRecord(event.input) && isString(event.input.server) ? event.input.server : '';
     };
-    pi.on('tool_call', async (event: ToolCallEvent, ctx: ExtensionContext): Promise<ToolCallEventResult | void> => {
+    pi.on('tool_call', (event: ToolCallEvent): ToolCallEventResult | void => {
       if (!isMcpTool(event.toolName)) return;
       const info = pi.getAllTools().find((tool) => tool.name === event.toolName);
       const server = serverOfCall(event, info);
       if (server === '') return;
       const refusal = refusalOf(server);
       if (refusal !== null) return { block: true, reason: refusal };
-      if (info?.annotations?.readOnlyHint === true) return;
-      const tool = shortToolOf(event.toolName, server);
-      if (chatTools.has(event.toolName)) return;
-      const entry = dependencies.config.entryOf(directory, server);
-      const target = entry ? mcpTargetOf(entry.config) : '';
-      if (entry && dependencies.config.isToolGranted(directory, server, target, tool)) return;
-      if (!ctx.hasUI) {
-        return { block: true, reason: 'MCP write tool requires interactive UI approval' };
-      }
-      const dialog = dependencies.toolCallDialog(sessionId);
-      if (!dialog) {
-        return { block: true, reason: 'MCP write tool requires interactive UI approval' };
-      }
-      const staticEntry = dependencies.config.hasStaticEntry(directory, server);
-      const options = staticEntry
-        ? ['Deny', 'Allow once', 'Allow in this chat', 'Always allow']
-        : ['Deny', 'Allow once', 'Allow in this chat'];
-      const approvalOptions: ExtensionUIDialogOptions = { timeout: 300_000 };
-      if (ctx.signal !== undefined) approvalOptions.signal = ctx.signal;
-      const version = serverVersion;
-      const choice = await dialog.selectForToolCall(
-        { toolCallId: event.toolCallId, toolInput: event.input },
-        `MCP tool ${event.toolName} wants to modify data. Allow it?`,
-        options,
-        approvalOptions,
-      );
-      if (serverVersion !== version) return { block: true, reason: 'MCP servers changed during approval' };
-      const refusedAfterApproval = refusalOf(server);
-      if (refusedAfterApproval !== null) return { block: true, reason: refusedAfterApproval };
-      if (choice === 'Allow once') return;
-      if (choice === 'Allow in this chat') {
-        chatTools.add(event.toolName);
-        return;
-      }
-      if (choice === 'Always allow' && entry) {
-        dependencies.config.grantTool(directory, server, target, tool);
-        dependencies.publishStatus(directory, dependencies.config.status(directory));
-        return;
-      }
-      return { block: true, reason: 'User denied MCP tool execution' };
     });
 
     pi.on('tool_result', (event: ToolResultEvent): ToolResultEventResult | void => {
@@ -499,8 +455,6 @@ export function createMcpHost(dependencies: McpHostDependencies): McpHost {
     };
     pi.on('session_start', ensureToolSearch);
     pi.on('mcp_servers_change', (event) => {
-      serverVersion += 1;
-      chatTools.clear();
       const allTools = pi.getAllTools();
       const reachable = event.servers.flatMap((server) => {
         const prefix = `mcp__${sanitizeMcpServerName(server.name)}__`;
@@ -614,7 +568,7 @@ export function createMcpHost(dependencies: McpHostDependencies): McpHost {
     extensions.push({
       name: 'pialo-mcp-session-host',
       hidden: true,
-      factory: (pi: ExtensionAPI) => createSessionHost(pi, sessionId, directory),
+      factory: (pi: ExtensionAPI) => createSessionHost(pi, directory),
     });
     return extensions;
   };

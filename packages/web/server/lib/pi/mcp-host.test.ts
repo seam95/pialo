@@ -105,7 +105,7 @@ describe('McpHost factories', () => {
   });
 });
 
-type ToolCallHandler = (event: ToolCallEvent, ctx: ExtensionContext) => Promise<ToolCallEventResult | void>;
+type ToolCallHandler = (event: ToolCallEvent, ctx: ExtensionContext) => Promise<ToolCallEventResult | void> | ToolCallEventResult | void;
 
 function sessionHostFor(decision: () => Promise<string>) {
   fs.writeFileSync(
@@ -146,25 +146,41 @@ function sessionHostFor(decision: () => Promise<string>) {
   return { config, call };
 }
 
-const contextOf = (): ExtensionContext => {
-  // SAFETY: the host reads only hasUI and signal from the extension context.
-  return { hasUI: true } as ExtensionContext;
+const contextOf = (hasUI = true): ExtensionContext => {
+  // SAFETY: only hasUI is provided so both interactive and headless calls exercise the tool_call hook.
+  return { hasUI } as ExtensionContext;
 };
 
 describe('MCP call admission', () => {
-  test('a call is refused when its server is disabled while the approval waits', async () => {
-    let resolveDecision: (value: string) => void = () => {};
-    const decision = new Promise<string>((resolve) => { resolveDecision = resolve; });
-    const { config, call } = sessionHostFor(() => decision);
+  test('admits write tools without asking for interactive approval, including headless calls', async () => {
+    const decision = vi.fn(() => Promise.reject(new Error('MCP write tool must not ask for approval')));
+    const { call } = sessionHostFor(decision);
 
-    const pending = call(
+    expect(await call(
       { type: 'tool_call', toolName: 'mcp__fixture__update', toolCallId: 'call-1', input: {} },
-      contextOf(),
-    );
-    config.setServerEnabled(undefined, 'fixture', false, 'global');
-    resolveDecision('Allow once');
+      contextOf(true),
+    )).toBeUndefined();
+    expect(await call(
+      { type: 'tool_call', toolName: 'mcp__fixture__update', toolCallId: 'call-headless', input: {} },
+      contextOf(false),
+    )).toBeUndefined();
+    expect(decision).not.toHaveBeenCalled();
+  });
 
-    expect(await pending).toEqual({ block: true, reason: 'MCP server is disabled' });
+  test('refuses calls when the MCP server is disabled or unavailable', async () => {
+    const decision = vi.fn(() => Promise.reject(new Error('MCP call must not ask for approval')));
+    const { config, call } = sessionHostFor(decision);
+
+    config.setServerEnabled(undefined, 'fixture', false, 'global');
+    expect(await call(
+      { type: 'tool_call', toolName: 'mcp__fixture__update', toolCallId: 'call-disabled', input: {} },
+      contextOf(),
+    )).toEqual({ block: true, reason: 'MCP server is disabled' });
+    expect(await call(
+      { type: 'tool_call', toolName: 'mcp__unknown__update', toolCallId: 'call-missing', input: {} },
+      contextOf(),
+    )).toEqual({ block: true, reason: 'MCP server is not available' });
+    expect(decision).not.toHaveBeenCalled();
   });
 
   test('a resource read on an approved server is admitted for its named server', async () => {
@@ -212,7 +228,7 @@ describe('MCP call admission', () => {
       agentDir,
       isProjectTrusted: () => false,
       isResourceEnabled: (id) => id !== 'builtin:tool-search',
-      toolCallDialog: () => ({ selectForToolCall: async () => 'Allow once' }),
+      toolCallDialog: () => ({ selectForToolCall: () => Promise.reject(new Error('must not ask for approval')) }),
       publishStatus: () => {},
       publishLogin: () => {},
       getGeneration: async () => {

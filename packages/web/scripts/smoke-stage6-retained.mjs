@@ -642,20 +642,14 @@ async function main() {
   check(stub.requests.at(-1)?.tools?.some((entry) => entry.function?.name === 'mcp__stage6__write'), 'the approved MCP fixture is advertised to the model');
   stub.setTool({ name: 'mcp__stage6__write', arguments: {} });
   await rpc(socket, messages, 'session.prompt', { sessionId: notificationSessionId, text: 'update the smoke fixture' });
-  const approval = await messages.next((frame) => (
-    frame.channel === 'session.state' && frame.data?.sessionId === notificationSessionId
-    && frame.data.state.needsInput?.request?.purpose === 'approval'
-  )).catch((error) => { throw new Error(`MCP approval session state: ${error.message}`); });
-  const dialogId = approval.data.state.needsInput.request.id;
+  const writeEnd = await waitForEvent(messages, notificationSessionId, 'tool_execution_end');
+  check(writeEnd.toolName === 'mcp__stage6__write' && writeEnd.isError !== true, 'MCP write tool executes directly while approval is disabled');
+  await waitForEvent(messages, notificationSessionId, 'agent_settled');
   const permission = await notificationEvents.next((event) => (
     event?.type === 'pialo:notification' && event.properties?.kind === 'permission'
     && event.properties.sessionId === notificationSessionId
-  ));
-  check(permission.properties.tag === `input-${notificationSessionId}-${dialogId}`, 'MCP approval purpose reaches session state and the permission notification');
-  await rpc(socket, messages, 'session.extUiReply', { id: dialogId, value: 'Deny' });
-  await waitForEvent(messages, notificationSessionId, 'agent_settled');
-  await contextEvents.next((event) => event?.type === 'pialo:notification-cleared' && event.properties?.tags?.includes(permission.properties.tag));
-  log('PASS answering the MCP approval clears its notification');
+  ), 500).catch(() => null);
+  check(permission === null, 'MCP write tool sends no permission notification while approval is disabled');
   contextEvents.close();
   notificationEvents.close();
   const abortEvents = openSse(port, '/api/notifications/stream', cookie);

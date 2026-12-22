@@ -49,7 +49,7 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 | `extensions/` | 内联 Pi 扩展：`pialo_schedule`、隐藏子智能体的 `subagents.ts`、可见子会话的 `subsessions.ts`，以及按设置开关撤下与恢复工具的 `tool-setting-gate.ts`。契约与不变式见 `extensions/DOCUMENTATION.md`。 |
 | `extensions-host.ts` | Builds each session's `DefaultResourceLoader`: inline ask-user-question, MCP, tool search, skill catalog/carryover, subagents, subsessions and background commands; records loaded extensions. Also provides `buildStaticResourceLoader` (`noExtensions`, `noPromptTemplates`, `noThemes`) so cold `session.contextBreakdown` reads `AGENTS.md` and admitted skills without launching extensions or MCP servers. |
 | `mcp-config.ts` | `mcp-grants.json` (`0600`, symlink-refusing), canonical entry fingerprints, target fingerprints, global/project switches and tool grants keyed by primary worktree storage directory. |
-| `mcp-host.ts` | Built-in MCP and tool-search factories, write-tool four-state approval, read-only passthrough, 64 KiB result trimming, OAuth lock and redacted log tail. `mcp` is always registered as a replaceable builtin; only `tool-search` follows its resource switch. stdio 服务经 `LazyStdioTransport` 按需启动，HTTP 服务走 `StreamableHttpTransport`；`testServer` 探测成功后预热目录缓存，`/mcp reconnect` 与配置变更让缓存失效。 |
+| `mcp-host.ts` | 内置 MCP 与 tool-search 工厂、服务启用与存在性门禁（写工具交互审批暂时屏蔽）、64 KiB 结果裁剪、OAuth 锁与脱敏日志尾部。`mcp` 始终作为可替换内置扩展注册，仅 `tool-search` 跟随资源开关。stdio 服务经 `LazyStdioTransport` 按需启动，HTTP 服务走 `StreamableHttpTransport`；`testServer` 探测成功后预热目录缓存，`/mcp reconnect` 与配置变更让缓存失效。 |
 | `codemode-extension.ts` | Pi 的 codemode 扩展作为可替换内建插件，单独成模块以便由 `server-wiring.ts` 排到所有会改工具集的扩展之后。 |
 | `mcp-routes.ts` | MCP status/config CRUD/revoke/reload/sign-in/sign-out/log RPCs and worktree-aware status fan-out. 更新或删除服务后失效该服务的目录缓存，重载先失效目录缓存再重载会话。 |
 | `mcp-launch-config.ts` | stdio 服务的启动展开：`!command`、`${VAR}`、`$VAR`、`$$`、`$!` 与 `~` 的解析规则和上游一致；`resolveStdioStaticPlan` 只解析静态部分并算出配置指纹与缓存键，动态命令推迟到真正启动时才执行；`isLocalScriptMcpCommand` 将包运行器以及指向 `node_modules`/包安装目录的解释器调用识别为包命令（7 天 TTL），`isCwdDependentMcpConfig` 识别显式相对 `cwd` 或相对路径参数。 |
@@ -1134,3 +1134,7 @@ MCP 2026-07-28 的服务不保留会话，每个请求都带完整上下文，�
 ### 缓存文件的几条约束
 
 文件用 `0600` 权限原子写入，目标是符号链接或非普通文件时拒绝读写。写入条目只保留已知字段，调用方把带环境变量的对象展开进条目也进不了文件；内存条目、落盘条目和读回条目经过同一组类型谓词校验。过期删除、写入、单条删除和失效立即落盘，只有访问时间戳的更新按 5 分钟节流。写盘失败只记一条警告，内存缓存照常可用。
+
+### 为什么暂时跳过 MCP 写工具交互审批
+
+此前 `mcp-host.ts` 会在调用未声明 `readOnlyHint: true` 的 MCP 工具时弹出四选项审批框，并把 `Always allow` 按项目与工具名写入 `mcp-grants.json`。该拦截现已暂时屏蔽，已启用 MCP 服务的工具调用直接放行，只保留服务不存在或已禁用时的拒绝逻辑。后续将由统一的权限体系替代，因此 `mcp-grants.json` 读写、RPC 撤销接口与 `toolCallDialog` 注入依赖暂时保留不动。
