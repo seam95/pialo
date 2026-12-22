@@ -77,6 +77,7 @@ streamed; its own `start` names the end.
 ## Invariants
 
 - 切换会话分支后，以新分支的历史替换切换前已加载的消息。读取失败时保留原缓存，并向调用者报告失败。
+- `queued-compaction.ts` 在 `session.idle` 批次状态与阻塞请求发布完成后（以及 `/compact` 入队时若会话已空闲）检查会话空闲、无待处理阻塞请求且宿主普通消息队列为空后，原子取出一条本地 `action: 'compact'` 条目并按入队时捕获的模型配置与指令调用 `compactSession`，失败时提示错误而不自动重新入队。
 - The pipeline translates and coalesces wire events without reading store
   state. The reducer sees the state produced by every preceding event, so it
   owns snapshot-versus-delta decisions.

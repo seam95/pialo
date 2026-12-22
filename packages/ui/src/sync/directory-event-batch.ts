@@ -10,6 +10,8 @@ import { applyGlobalBlockingRequestEvents } from "./global-blocking-requests"
 import { applyBackgroundShellEvents } from "@/sync/background-shells"
 import { applyBackgroundImageEvents } from "@/sync/background-images"
 import { applySessionLiveWorkEvents } from "./session-live-work"
+import type { MessageQueueTarget } from "@/stores/messageQueueStore"
+import { drainQueuedCompactionForSession } from "./queued-compaction"
 import { dropOldestOptimisticUserMessage, type OptimisticUserTarget } from "./optimistic-user-message"
 import type { State } from "./types"
 
@@ -25,6 +27,7 @@ export type DirectoryEventBatch = {
   globalStatusEventsByDirectory: Map<string, SyncEvent[]>
   sessionMoves: SessionMove[]
   optimisticUserConfirmations: Map<string, OptimisticUserConfirmation>
+  idleCompactions: MessageQueueTarget[]
 }
 
 export const createDirectoryEventBatch = (): DirectoryEventBatch => ({
@@ -35,6 +38,7 @@ export const createDirectoryEventBatch = (): DirectoryEventBatch => ({
   globalStatusEventsByDirectory: new Map(),
   sessionMoves: [],
   optimisticUserConfirmations: new Map(),
+  idleCompactions: [],
 })
 
 export const getDirectoryEventState = (
@@ -66,4 +70,5 @@ export const publishDirectoryEventBatch = (batch: DirectoryEventBatch): void => 
     confirmOptimisticUserMessage(confirmation)
   }
   for (const move of batch.sessionMoves) adoptSessionMove(move.sessionID, move.from, move.to)
+  for (const target of batch.idleCompactions) drainQueuedCompactionForSession(target)
 }

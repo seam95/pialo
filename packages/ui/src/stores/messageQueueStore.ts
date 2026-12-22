@@ -69,6 +69,7 @@ export interface QueuedMessage {
     sendConfig?: QueuedMessageSendConfig;
     goal?: QueuedMessageGoal;
     scheduledTask?: z.infer<typeof scheduledTaskSchema>;
+    action?: 'compact';
     restoredLocally?: true;
 }
 
@@ -79,6 +80,7 @@ interface QueuedMessageInput {
     context?: QueuedContextPart[];
     sendConfig?: QueuedMessageSendConfig;
     goal?: QueuedMessageGoal;
+    action?: 'compact';
 }
 
 export type MessageQueueTarget = {
@@ -121,8 +123,11 @@ const withoutKey = <T,>(record: Record<string, T>, key: string): Record<string, 
 
 const laneOf = (message: QueuedMessage): QueueLane => message.lane ?? 'steering';
 
+const isLocalOnlyQueueMessage = (message: QueuedMessage): boolean =>
+    Boolean(message.restoredLocally || message.action);
+
 const hostLaneMessages = (queue: readonly QueuedMessage[], lane: QueueLane): QueuedMessage[] =>
-    queue.filter((message) => laneOf(message) === lane && !message.restoredLocally);
+    queue.filter((message) => laneOf(message) === lane && !isLocalOnlyQueueMessage(message));
 
 const removeMessageLocally = (
     state: Pick<MessageQueueState, 'queuedMessages'>,
@@ -188,6 +193,7 @@ interface MessageQueueActions {
     reorderQueue: (target: MessageQueueTarget, fromId: string, toId: string) => void;
     popToInput: (target: MessageQueueTarget, messageId: string) => Promise<QueuedMessage | null>;
     takeForSend: (target: MessageQueueTarget, messageId?: string) => Promise<QueuedMessage[]>;
+    takeQueuedAction: (target: MessageQueueTarget, action: 'compact') => QueuedMessage | null;
     clearQueue: (target: MessageQueueTarget, options?: ClearQueueOptions) => Promise<boolean>;
     forgetQueue: (target: MessageQueueTarget) => void;
     clearAllQueues: () => void;
@@ -286,7 +292,10 @@ export const useMessageQueueStore = create<MessageQueueStore>()(
             addToQueue: async (target, message) => {
                 const key = getMessageQueueKey(target);
                 const id = `queued-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
-                const preferredLane: QueueLane = get().followUpBehavior === 'steer' ? 'steering' : 'followUp';
+                const isCompactAction = message.action === 'compact';
+                const preferredLane: QueueLane = isCompactAction
+                    ? 'followUp'
+                    : get().followUpBehavior === 'steer' ? 'steering' : 'followUp';
                 const queuedMessage: QueuedMessage = {
                     id,
                     content: message.content,
@@ -295,13 +304,11 @@ export const useMessageQueueStore = create<MessageQueueStore>()(
                     createdAt: Date.now(),
                     sendConfig: message.sendConfig,
                 };
+                if (isCompactAction) queuedMessage.action = 'compact';
                 if (message.attachments && message.attachments.length > 0) queuedMessage.attachments = message.attachments;
                 if (message.context && message.context.length > 0) queuedMessage.context = message.context;
                 if (message.goal) queuedMessage.goal = message.goal;
 
-                // Insert before dispatch: a failed dispatch must leave the message
-                // visible for the composer's catch path to restore, and the server's
-                // queue_update echo reconciles it by text afterwards.
                 set((state) => ({
                     queuedMessages: trimQueues({
                         ...state.queuedMessages,
@@ -309,19 +316,21 @@ export const useMessageQueueStore = create<MessageQueueStore>()(
                     }),
                 }));
 
-                try {
-                    const lane = await dispatchMessage(target, queuedMessage, preferredLane);
-                    set((state) => ({
-                        queuedMessages: {
-                            ...state.queuedMessages,
-                            [key]: (state.queuedMessages[key] ?? []).map((entry) => (
-                                entry.id === id ? { ...entry, lane } : entry
-                            )),
-                        },
-                    }));
-                } catch (error) {
-                    set((state) => removeMessageLocally(state, key, id));
-                    throw error;
+                if (!isCompactAction) {
+                    try {
+                        const lane = await dispatchMessage(target, queuedMessage, preferredLane);
+                        set((state) => ({
+                            queuedMessages: {
+                                ...state.queuedMessages,
+                                [key]: (state.queuedMessages[key] ?? []).map((entry) => (
+                                    entry.id === id ? { ...entry, lane } : entry
+                                )),
+                            },
+                        }));
+                    } catch (error) {
+                        set((state) => removeMessageLocally(state, key, id));
+                        throw error;
+                    }
                 }
 
                 const historyIdentity = createInputHistoryIdentity(target.runtimeKey, target.directory, target.sessionId);
@@ -373,7 +382,7 @@ export const useMessageQueueStore = create<MessageQueueStore>()(
             takeForSend: async (target, messageId) => {
                 const key = getMessageQueueKey(target);
                 const queue = get().queuedMessages[key] ?? [];
-                const taken = queue.filter((message) => (messageId ? message.id === messageId : true));
+                const taken = queue.filter((message) => !message.action && (messageId ? message.id === messageId : true));
                 if (taken.length === 0) return [];
                 const restored = new Map<string, QueuedMessage>();
                 let revision = get().queueRevisions[key];
@@ -410,6 +419,27 @@ export const useMessageQueueStore = create<MessageQueueStore>()(
                         : { queuedMessages: withoutKey(state.queuedMessages, key) };
                 });
                 return taken.filter((message) => removedIds.has(message.id)).map((message) => restored.get(message.id) ?? message);
+            },
+
+            takeQueuedAction: (target, action) => {
+                const key = getMessageQueueKey(target);
+                const state = get();
+                const queue = state.queuedMessages[key] ?? [];
+                if (queue.some((message) => !isLocalOnlyQueueMessage(message))) return null;
+                if ((state.sendingIds[key]?.length ?? 0) > 0) return null;
+                const match = queue.find((message) => message.action === action);
+                if (!match) return null;
+                const remaining = queue.filter((message) => message.id !== match.id);
+                set((current) => ({
+                    queuedMessages: remaining.length > 0
+                        ? { ...current.queuedMessages, [key]: remaining }
+                        : withoutKey(current.queuedMessages, key),
+                    sendingIds: {
+                        ...current.sendingIds,
+                        [key]: [...(current.sendingIds[key] ?? []), match.id],
+                    },
+                }));
+                return match;
             },
 
             clearQueue: async (target, options = {}) => {
@@ -528,7 +558,7 @@ export const useMessageQueueStore = create<MessageQueueStore>()(
                     const current = state.queuedMessages[key] ?? [];
                     const steering = reconcileLane(current, queue.steering, 'steering', target.sessionId);
                     const followUp = reconcileLane(current, queue.followUp, 'followUp', target.sessionId);
-                    const next = [...steering, ...followUp, ...current.filter((message) => message.restoredLocally)];
+                    const next = [...steering, ...followUp, ...current.filter(isLocalOnlyQueueMessage)];
                     const queuedMessages = next.length > 0
                         ? { ...state.queuedMessages, [key]: next }
                         : withoutKey(state.queuedMessages, key);

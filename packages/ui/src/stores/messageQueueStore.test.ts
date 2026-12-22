@@ -337,4 +337,54 @@ describe("Pi message queue", () => {
     expect(useMessageQueueStore.getState().queuedMessages[getMessageQueueKey(current)]).toHaveLength(1)
     expect(useMessageQueueStore.getState().queuedMessages[getMessageQueueKey(previous)]).toBeUndefined()
   })
+
+  test("queues /compact locally, preserves it across host updates, skips it in takeForSend, and drains only when host queue is empty", async () => {
+    const sendCalls: unknown[] = []
+    piClient.sendMessage = (async (params) => {
+      sendCalls.push(params)
+      return "followUp"
+    }) as typeof piClient.sendMessage
+
+    await useMessageQueueStore.getState().addToQueue(target(), {
+      content: "/compact keep auth notes",
+      text: "keep auth notes",
+      action: "compact",
+      sendConfig: { providerID: "provider", modelID: "model", variant: "high" },
+    })
+
+    expect(sendCalls).toEqual([])
+    const key = getMessageQueueKey(target())
+    expect(useMessageQueueStore.getState().queuedMessages[key]?.[0]).toMatchObject({
+      action: "compact",
+      content: "/compact keep auth notes",
+      text: "keep auth notes",
+      lane: "followUp",
+      sendConfig: { providerID: "provider", modelID: "model", variant: "high" },
+    })
+
+    useMessageQueueStore.getState().applyPiQueueState(target(), {
+      steering: [],
+      followUp: ["server msg"],
+      queueRevision: 2,
+    })
+    expect(useMessageQueueStore.getState().queuedMessages[key]?.map((item) => item.action ?? item.text)).toEqual([
+      "server msg",
+      "compact",
+    ])
+
+    expect(useMessageQueueStore.getState().takeQueuedAction(target(), "compact")).toBeNull()
+
+    const taken = await useMessageQueueStore.getState().takeForSend(target())
+    expect(taken.map((item) => item.text)).toEqual(["server msg"])
+    expect(useMessageQueueStore.getState().queuedMessages[key]?.map((item) => item.action)).toEqual(["compact"])
+
+    const action = useMessageQueueStore.getState().takeQueuedAction(target(), "compact")
+    expect(action?.action).toBe("compact")
+    expect(useMessageQueueStore.getState().queuedMessages[key]).toBeUndefined()
+    expect(useMessageQueueStore.getState().sendingIds[key]).toEqual([action!.id])
+    expect(useMessageQueueStore.getState().takeQueuedAction(target(), "compact")).toBeNull()
+
+    useMessageQueueStore.getState().clearSending(target(), action!.id)
+    expect(useMessageQueueStore.getState().sendingIds[key]).toBeUndefined()
+  })
 })

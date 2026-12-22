@@ -88,6 +88,8 @@ const mountQueueActions = async (overrides: {
   attachmentWork?: Partial<QueueDependencies['attachmentWork']>;
   inlineContext?: Partial<QueueDependencies['inlineContext']>;
   sendHandlers?: Partial<QueueDependencies['sendHandlers']>;
+  sendAvailability?: Partial<QueueDependencies['sendAvailability']>;
+  draftText?: Partial<QueueDependencies['draftText']>;
 } = {}) => {
   const win = new Window({ url: 'http://localhost' });
   const values = { window: win, document: win.document, navigator: win.navigator, localStorage: win.localStorage, Element: win.Element, Event: win.Event, IS_REACT_ACT_ENVIRONMENT: true };
@@ -119,10 +121,10 @@ const mountQueueActions = async (overrides: {
     inlineContext: { isMobileCommentOpen: () => false, hasDrafts: false, attachmentsToSend: () => [], inlineDraftTarget: null, consumeDrafts: () => [], ...overrides.inlineContext },
     attachmentWork: { waitForPendingAttachments: async () => false, ...overrides.attachmentWork },
     i18n: { t: (key: string) => key },
-    draftText: { setMessage: () => {}, composerText: { get: () => 'btw follow-up' } },
+    draftText: { setMessage: () => {}, composerText: { get: () => 'btw follow-up' }, ...overrides.draftText },
     editorState: { composerRef: { current: null } },
     sendHandlers: { preparationsRef: { current: new Map() }, handleQueueMessageRef: { current: async () => {} }, handleSubmitRef: { current: async () => {} }, ...overrides.sendHandlers },
-    sendAvailability: { getCurrentInputSnapshot: () => ({ message: 'btw follow-up', hasContent: true }) },
+    sendAvailability: { getCurrentInputSnapshot: () => ({ message: 'btw follow-up', hasContent: true }), ...overrides.sendAvailability },
     sessionScope: { ...forkSessionScope, ...overrides.sessionScope },
     queueState: { ...forkQueueState, ...overrides.queueState },
     language: { ...forkLanguage, ...overrides.language },
@@ -283,5 +285,57 @@ describe('queued message send', () => {
     expect(queued).toHaveLength(1);
     expect(preparationsRef.current.size).toBe(0);
     await dispose();
+  });
+
+  test('queues /compact locally while retaining drafts and delegates other local commands to submit', async () => {
+    const submitted: unknown[] = [];
+    let consumedDrafts = 0;
+    let clearedAttachments = 0;
+    let clearedDraft = '';
+    const queuedEntries: unknown[] = [];
+    const { actions, dispose } = await mountQueueActions({
+      sessionScope: {
+        isBtwActive: false,
+        clearAttachedFiles: () => { clearedAttachments += 1; },
+      },
+      inlineContext: {
+        hasDrafts: true,
+        inlineDraftTarget: { directory: '/repo', sessionKey: 'ses_1' },
+        consumeDrafts: () => { consumedDrafts += 1; return []; },
+      },
+      draftText: { composerText: { get: () => '/compact keep auth notes', set: () => {}, subscribe: () => () => {} } },
+      sendAvailability: { getCurrentInputSnapshot: () => ({ message: '/compact keep auth notes', hasContent: true }) },
+      draftHistory: { clearDraft: (_identity: unknown, text: string) => { clearedDraft = text; } },
+      sendHandlers: { handleSubmitRef: { current: async (options?: unknown) => { submitted.push(options); } } },
+      queueState: { addToQueue: async (queueTarget, message) => { queuedEntries.push({ queueTarget, message }); } },
+    });
+
+    await act(async () => actions.handleQueueMessage());
+
+    expect(submitted).toEqual([]);
+    expect(consumedDrafts).toBe(0);
+    expect(clearedAttachments).toBe(0);
+    expect(clearedDraft).toBe('/compact keep auth notes');
+    expect(queuedEntries).toHaveLength(1);
+    expect(queuedEntries[0]).toMatchObject({
+      message: {
+        action: 'compact',
+        content: '/compact keep auth notes',
+        text: 'keep auth notes',
+        sendConfig: { providerID: 'main-provider', modelID: 'main-model' },
+      },
+    });
+    await dispose();
+
+    const undoSubmitted: unknown[] = [];
+    const undo = await mountQueueActions({
+      sessionScope: { isBtwActive: false },
+      draftText: { composerText: { get: () => '/undo', set: () => {}, subscribe: () => () => {} } },
+      sendAvailability: { getCurrentInputSnapshot: () => ({ message: '/undo', hasContent: true }) },
+      sendHandlers: { handleSubmitRef: { current: async (options?: unknown) => { undoSubmitted.push(options); } } },
+    });
+    await act(async () => undo.actions.handleQueueMessage());
+    expect(undoSubmitted).toEqual([{ startedInDraft: null }]);
+    await undo.dispose();
   });
 });

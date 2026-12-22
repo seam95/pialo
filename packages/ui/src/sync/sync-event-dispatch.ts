@@ -16,6 +16,7 @@ import { useBtwStore } from "@/stores/useBtwStore"
 import { syncDebug } from "./debug"
 import { piClient } from "@/lib/pi/client"
 import { createMessageQueueTarget, useMessageQueueStore } from "@/stores/messageQueueStore"
+import { drainQueuedCompactionForSession } from "./queued-compaction"
 import { forgetCompletionReceipts } from "./completion-receipts"
 import { usePermissionStore } from "@/stores/permissionStore"
 import { policySnapshotFromWire } from "@/stores/utils/permissionAutoAccept"
@@ -108,7 +109,12 @@ export function handleEvent(
   if (payload.type === "pi.queue") {
     if (expectedRuntimeKey !== getRuntimeKey()) return
     const target = createMessageQueueTarget(payload.properties.sessionID, directory, expectedRuntimeKey)
-    if (target) useMessageQueueStore.getState().applyPiQueueState(target, payload.properties.queue)
+    if (target) {
+      useMessageQueueStore.getState().applyPiQueueState(target, payload.properties.queue)
+      if (payload.properties.queue.steering.length === 0 && payload.properties.queue.followUp.length === 0) {
+        drainQueuedCompactionForSession(target)
+      }
+    }
     return
   }
 
@@ -257,6 +263,7 @@ export function handleEvent(
       scheduleCatalogReload(result.kind, childStores, directory)
     }
     deliverSessionMove(globalSessionMove(payload, globalMoveSource), batch)
+    scheduleIdleCompaction(batch, expectedRuntimeKey, directory, payload)
     return
   }
 
@@ -549,6 +556,20 @@ export function handleEvent(
   updateRoutingIndexFromEvent(routingIndex, resolvedDirectory, payload)
 
   deliverSessionMove(sessionMove ?? globalSessionMove(payload, globalMoveSource), batch)
+  scheduleIdleCompaction(batch, expectedRuntimeKey, resolvedDirectory, payload)
+}
+
+function scheduleIdleCompaction(
+  batch: DirectoryEventBatch | undefined,
+  runtimeKey: string,
+  directory: string,
+  payload: SyncEvent,
+): void {
+  if (payload.type !== "session.idle" || !directory || directory === "global" || runtimeKey !== getRuntimeKey()) return
+  const target = createMessageQueueTarget(payload.properties.sessionID, directory, runtimeKey)
+  if (!target) return
+  if (batch) batch.idleCompactions.push(target)
+  else drainQueuedCompactionForSession(target)
 }
 
 function globalSessionMove(payload: SyncEvent, from: string | null): SessionMove | null {

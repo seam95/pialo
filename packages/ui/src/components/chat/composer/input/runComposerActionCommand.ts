@@ -97,6 +97,7 @@ export async function runComposerActionCommand({
                         ? { providerID: currentProviderId, modelID: currentModelId, variant: currentVariant }
                         : null,
                     compactDirectory,
+                    commandPlan.command.argument || undefined,
                 );
             }
         } catch (error) {

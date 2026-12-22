@@ -34,6 +34,7 @@ import { withMissingCitations } from '@/lib/attachmentIdentity';
 import { filterMissingInlineAttachments } from '../../composer/attachments/inlineMentionAttachments';
 import { buildComposerContext } from '../../composer/submit/buildOutgoingMessage';
 import { planLocalSlashCommand } from '../../composer/submit/slashCommands';
+import { drainQueuedCompactionForSession } from '@/sync/queued-compaction';
 import { collectInlineSkillMentions } from './composerMentionTokens';
 
 type QueuedContextOwner = {
@@ -104,7 +105,8 @@ export function useComposerQueueActions({
         const inputSnapshot = getCurrentInputSnapshot();
         if (!inputSnapshot.hasContent || !messageQueueTarget) return;
 
-        if (planLocalSlashCommand(inputSnapshot.message, inputMode, hasDrafts, true)) {
+        const localCommand = planLocalSlashCommand(inputSnapshot.message, inputMode, hasDrafts, true);
+        if (localCommand && localCommand.command.name !== 'compact') {
             endPreparation();
             void handleSubmitRef.current({ startedInDraft: draftKey });
             return;
@@ -120,6 +122,40 @@ export function useComposerQueueActions({
             queueSessionId, queueProviderId, queueModelId, queueRuntimeKey,
         );
         const resumeAfterQueue = prepareUserMessageResume(queueSessionId, queueRuntimeKey);
+        if (localCommand?.command.name === 'compact') {
+            const compactContent = inputSnapshot.message.trim();
+            const compactInstructions = localCommand.command.argument;
+            endPreparation();
+            clearDraft(chatDraftIdentity, inputSnapshot.message);
+            if (!isMobile) composerRef.current?.focus();
+            try {
+                await addToQueue(queueTarget, {
+                    content: compactContent,
+                    text: compactInstructions,
+                    action: 'compact',
+                    sendConfig: queueProviderId && queueModelId ? {
+                        providerID: queueProviderId,
+                        modelID: queueModelId,
+                        variant: queueVariant ?? undefined,
+                    } : undefined,
+                });
+            } catch (error) {
+                console.warn('[queue] failed to queue message:', error);
+                toast.error(t('chat.queuedMessage.toast.queueFailed'));
+                if (chatDraftIdentity) {
+                    restoreDraft(chatDraftIdentity, compactContent, new Set());
+                } else {
+                    const currentInput = composerRef.current?.getSettledValue() ?? composerText.get();
+                    if (!currentInput) setMessage(compactContent);
+                    else useInputStore.getState().setPendingInputText(compactContent, 'append', mailboxTarget);
+                }
+                return;
+            }
+            if (inputMode !== 'shell') settleModelPick();
+            void resumeAfterQueue().catch(console.warn);
+            drainQueuedCompactionForSession(queueTarget);
+            return;
+        }
         const messageToQueue = inputSnapshot.message.replace(/^\n+|\n+$/g, '');
         if (!(await readSessionMentionsBeforeSend(messageToQueue))) return;
         const composerAttachments = sanitizeAttachmentsForSend(attachmentsToSend(messageToQueue));

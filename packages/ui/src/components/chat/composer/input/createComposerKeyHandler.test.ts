@@ -230,4 +230,20 @@ describe('composer key handler while the session runs', () => {
         expect(applied).toEqual([[{ text: 'old', attachments: [] }, 'start']]);
         expect(up.preventDefault).toHaveBeenCalledTimes(1);
     });
+
+    test('ArrowUp skips queued compact actions when picking the last editable queued message', () => {
+        const edited: string[] = [];
+        const { deps } = createDependencies({ currentSessionId: 'ses_1' });
+        Object.assign(deps.queueState, {
+            queuedMessages: [
+                { id: 'q-text', content: 'next prompt', text: 'next prompt', createdAt: 1 },
+                { id: 'q-compact', content: '/compact', text: '', action: 'compact', createdAt: 2 },
+            ],
+        });
+        Object.assign(deps.queueActions, { handleQueuedMessageEdit: (id: string) => { edited.push(id); } });
+        Object.assign(deps.draftHistory, { canBrowsePrompts: () => true });
+        const { handleKeyDown } = createComposerKeyHandler(deps);
+        handleKeyDown(keyEvent('ArrowUp'));
+        expect(edited).toEqual(['q-text']);
+    });
 });

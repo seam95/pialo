@@ -64,7 +64,7 @@ const QueuedMessageRow: React.FC<QueuedMessageRowProps> = ({ message, target, on
                     <span className="ms-1 text-muted-foreground">{t('chat.queuedMessage.attachments', { count: attachmentCount })}</span>
                 )}
             </span>
-            {!message.scheduledTask ? (
+            {!message.scheduledTask && !message.action ? (
                 <>
                     <Tooltip>
                         <TooltipTrigger asChild>

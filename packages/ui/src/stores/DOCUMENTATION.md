@@ -43,6 +43,8 @@ a normalized directory.
 
 停止运行时，Pi 宿主取出尚未交付的消息，并返回给当前客户端。消息队列存储保留这些本地条目，直到用户发送、编辑或移除它们。宿主推送只更新宿主持有的条目。
 
+Queue 模式下在忙碌会话输入 `/compact` 时，客户端将它存为本地 `action: 'compact'` 条目（保留已捕获的模型与指令参数），不经宿主消息队列发送也不消费行内评论或附件；宿主 `queue_update` 推送会保留这些本地动作条目，`takeForSend`、`ArrowUp` 与编辑器发送按钮也跳过它们。
+
 ### Catalog freshness
 
 The sync layer marks a catalog stale after a Pi catalog event.
