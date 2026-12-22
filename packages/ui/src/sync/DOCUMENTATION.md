@@ -78,6 +78,7 @@ streamed; its own `start` names the end.
 
 - 切换会话分支后，以新分支的历史替换切换前已加载的消息。读取失败时保留原缓存，并向调用者报告失败。
 - `queued-compaction.ts` 在 `session.idle` 批次状态与阻塞请求发布完成后（以及 `/compact` 入队时若会话已空闲）检查会话空闲、无待处理阻塞请求且宿主普通消息队列为空后，原子取出一条本地 `action: 'compact'` 条目并按入队时捕获的模型配置与指令调用 `compactSession`，失败时提示错误而不自动重新入队。
+- `draft-selection.ts` 按 `workDraftId` 和 runtime 在 `useSelectionStore` 中保存未发送草稿的手动模型与推理强度选择。切换草稿、关闭草稿、切换 runtime 或触发 `pagehide` 时仅在 `activeDirectoryKey` 仍属于该草稿目录时落盘；重新打开同一草稿或切换回 runtime 时优先恢复已保存的手动选择，未手动选择过的草稿继续跟随默认模型。worktree 草稿解析起始目录期间若用户已手动选择，激活目录时保留该选择。
 - The pipeline translates and coalesces wire events without reading store
   state. The reducer sees the state produced by every preceding event, so it
   owns snapshot-versus-delta decisions.

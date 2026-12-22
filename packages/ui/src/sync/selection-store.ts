@@ -9,19 +9,31 @@ type ModelSelection = { providerId: string; modelId: string }
 type ModelEffort = ModelSelection & { variant: string | null }
 type LastUsedProvider = { providerID: string; modelID: string }
 const modelSelectionSchema = z.object({ providerId: z.string(), modelId: z.string() })
+const draftSelectionSchema = z.object({
+  providerId: z.string(),
+  modelId: z.string(),
+  modelPicked: z.boolean(),
+  variant: z.string().nullable().optional(),
+  inheritedVariant: z.string().nullable().optional(),
+})
+type DraftSelection = z.infer<typeof draftSelectionSchema>
 const persistedSelectionSchema = z.object({
+  draftSelections: z.array(z.tuple([z.string(), draftSelectionSchema])).optional().catch(undefined),
   sessionModelSelections: z.array(z.tuple([z.string(), modelSelectionSchema])).optional().catch(undefined),
   sessionFollowedModels: z.array(z.tuple([z.string(), z.string()])).optional().catch(undefined),
   lastUsedProvider: z.object({ providerID: z.string(), modelID: z.string() }).nullable().optional().catch(undefined),
 })
 
 type SelectionState = {
+  draftSelections: Map<string, DraftSelection>
   sessionModelSelections: Map<string, ModelSelection>
   sessionPickedModels: Map<string, ModelSelection>
   sessionFollowedModels: Map<string, string>
   sessionModelEfforts: Map<string, ModelEffort>
   lastUsedProvider: LastUsedProvider | null
 
+  saveDraftSelection: (workDraftId: string, selection: DraftSelection | null) => void
+  getDraftSelection: (workDraftId: string) => DraftSelection | null
   saveSessionModelSelection: (sessionId: string, providerId: string, modelId: string) => void
   getSessionModelSelection: (sessionId: string) => { providerId: string; modelId: string } | null
   pickSessionModel: (sessionId: string, providerId: string, modelId: string) => void
@@ -40,11 +52,23 @@ const variantSessionKey = (sessionId: string) => JSON.stringify([getRuntimeKey()
 export const useSelectionStore = create<SelectionState>()(
   persist(
     (set, get) => ({
+      draftSelections: new Map(),
       sessionModelSelections: new Map(),
       sessionPickedModels: new Map(),
       sessionFollowedModels: new Map(),
       sessionModelEfforts: new Map(),
       lastUsedProvider: null,
+
+      saveDraftSelection: (workDraftId, selection) => set((state) => {
+        const key = variantSessionKey(workDraftId)
+        if (!selection && !state.draftSelections.has(key)) return state
+        const draftSelections = new Map(state.draftSelections)
+        draftSelections.delete(key)
+        if (selection) draftSelections.set(key, selection)
+        return { draftSelections }
+      }),
+
+      getDraftSelection: (workDraftId) => get().draftSelections.get(variantSessionKey(workDraftId)) ?? null,
 
       saveSessionModelSelection: (sessionId, providerId, modelId) =>
         set((s) => {
@@ -128,6 +152,7 @@ export const useSelectionStore = create<SelectionState>()(
         const followedModels = Array.from(state.sessionFollowedModels.entries()).slice(-MAX_PERSISTED_SESSIONS)
 
         return {
+          draftSelections: Array.from(state.draftSelections).slice(-MAX_PERSISTED_SESSIONS),
           sessionModelSelections: models,
           sessionFollowedModels: followedModels,
           lastUsedProvider: state.lastUsedProvider,
@@ -139,6 +164,7 @@ export const useSelectionStore = create<SelectionState>()(
         const persisted = parsed.data
         return {
           ...currentState,
+          draftSelections: persisted.draftSelections ? new Map(persisted.draftSelections) : currentState.draftSelections,
           lastUsedProvider: persisted?.lastUsedProvider ?? currentState.lastUsedProvider,
           sessionModelSelections: persisted.sessionModelSelections ? new Map(persisted.sessionModelSelections) : currentState.sessionModelSelections,
           sessionFollowedModels: persisted.sessionFollowedModels ? new Map(persisted.sessionFollowedModels) : currentState.sessionFollowedModels,

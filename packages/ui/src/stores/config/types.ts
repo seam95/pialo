@@ -41,6 +41,11 @@ export type CurrentVariantSelection = {
     inherited: string | null | undefined;
 };
 
+export type PickedSelection = Pick<
+    ConfigStore,
+    'currentProviderId' | 'currentModelId' | 'currentVariant' | 'currentVariantSelection' | 'selectionSource'
+>;
+
 export interface ConfigStore {
 
     activeDirectoryKey: string;
@@ -142,6 +147,7 @@ export interface ConfigStore {
     getCurrentModelVariants: () => string[];
     getDefaultVariantForModel: (providerId: string, modelId: string, directory?: string | null) => string | undefined;
     applyDefaultModelSelection: (options?: { projectDefaultModel?: string; projectDefaultVariant?: string }) => void;
+    restoreSelection: (selection: PickedSelection) => void;
     resolveDirectoryDefaultSelection: (directory: string) => Promise<DirectoryDefaultSelection | null>;
     dropStaleAutoSelection: () => void;
     applyHostConfigDefaults: (directory?: string | null, source?: string, config?: Config) => void;

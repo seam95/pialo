@@ -27,6 +27,7 @@ import { markStartupTrace } from '@/lib/startupTrace';
 export const createDefaultSelection: ConfigSlice<
     | 'dropStaleAutoSelection'
     | 'applyDefaultModelSelection'
+    | 'restoreSelection'
     | 'resolveDirectoryDefaultSelection'
     | 'applyHostConfigDefaults'
 > = (set, get) => ({
@@ -136,6 +137,17 @@ export const createDefaultSelection: ConfigSlice<
             };
         });
     },
+
+    restoreSelection: (selection) => set((state) => ({
+        ...selection,
+        directoryScoped: {
+            ...state.directoryScoped,
+            [state.activeDirectoryKey]: {
+                ...(state.directoryScoped[state.activeDirectoryKey] ?? createEmptyDirectoryScopedConfig(state.providers)),
+                ...selection,
+            },
+        },
+    })),
 
     resolveDirectoryDefaultSelection: async (directory) => {
         const runtimeContext = captureConfigRuntimeContext();
