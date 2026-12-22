@@ -220,6 +220,7 @@ export interface SubagentToolResult {
 }
 
 const unavailable = { content: [{ type: 'text' as const, text: 'Subagent delegation is unavailable for this turn.' }], details: {}, isError: true as const };
+const UNKNOWN_SUBAGENT_TARGET = 'Unknown subagent. Pass a subagent name or childSessionId, or call subagent_list to find it.';
 
 const fail = (text: string): SubagentToolResult => ({
   content: [{ type: 'text' as const, text }],
@@ -265,6 +266,20 @@ export function registerSubagentTools(
     });
   };
 
+  const backgroundReceiptLines = (run: SubagentRun, intro: string, waitNotice: string): string[] => {
+    const summary = run.summary;
+    const target = summary.name ?? run.childSessionId;
+    return [
+      intro,
+      'This receipt is internal metadata. Do not repeat these ids to the user.',
+      `childSessionId: ${run.childSessionId}`,
+      ...(summary.name !== undefined ? [`name: ${summary.name}`] : []),
+      `executionId: ${run.executionId}`,
+      waitNotice,
+      `Use target "${target}" with subagent_result for progress, subagent_send to correct it, and subagent_stop to stop it.`,
+    ];
+  };
+
   const awaitForeground = async (
     run: SubagentRun,
     signal: AbortSignal | undefined,
@@ -292,8 +307,11 @@ export function registerSubagentTools(
       return {
         content: [{
           type: 'text' as const,
-          text: `Subagent "${summary.description}" moved to the background because the user sent a new message.`
-            + ' A <task-notification> arrives when it settles; do not guess the outcome.',
+          text: backgroundReceiptLines(
+            run,
+            `Subagent "${summary.description}" moved to the background because the user sent a new message.`,
+            'A <task-notification> arrives when it settles; do not guess the outcome.',
+          ).join('\n'),
         }],
         details: {
           kind: 'subagent',
@@ -338,15 +356,6 @@ export function registerSubagentTools(
 
   const backgroundReceipt = (run: SubagentRun, resumed: boolean): SubagentToolResult => {
     const summary = run.summary;
-    const lines = [
-      `Subagent "${summary.description}" ${resumed ? 'resumed' : 'started'} in the background.`,
-      'This receipt is internal metadata. Do not repeat these ids to the user.',
-      `childSessionId: ${run.childSessionId}`,
-      ...(summary.name !== undefined ? [`name: ${summary.name}`] : []),
-      `executionId: ${run.executionId}`,
-      'No result exists yet. Read the final report with subagent_result once it settles, or wait for its <task-notification>. Do not guess the outcome.',
-      'Use subagent_result for progress, subagent_send to correct it, and subagent_stop to stop it.',
-    ];
     const details: SubagentToolDetails = {
       kind: 'subagent',
       childSessionId: run.childSessionId,
@@ -354,7 +363,17 @@ export function registerSubagentTools(
       background: true,
     };
     if (summary.name !== undefined) details.name = summary.name;
-    return { content: [{ type: 'text', text: lines.join('\n') }], details };
+    return {
+      content: [{
+        type: 'text',
+        text: backgroundReceiptLines(
+          run,
+          `Subagent "${summary.description}" ${resumed ? 'resumed' : 'started'} in the background.`,
+          'No result exists yet. Read the final report with subagent_result once it settles, or wait for its <task-notification>. Do not guess the outcome.',
+        ).join('\n'),
+      }],
+      details,
+    };
   };
 
   pi.registerTool<typeof agentParameters, unknown>({
@@ -451,7 +470,7 @@ export function registerSubagentTools(
         ? rawArguments.tail_steps
         : undefined;
       const summary = await dependencies.resolve(parentSessionId, target);
-      if (!summary) return fail('Unknown subagent.');
+      if (!summary) return fail(UNKNOWN_SUBAGENT_TARGET);
       const details: SubagentToolDetails = {
         childSessionId: summary.childSessionId,
         executionId: executionId ?? summary.executionId,
@@ -588,7 +607,7 @@ export function registerSubagentTools(
       const target = isRecord(rawArguments) && isString(rawArguments.target) ? rawArguments.target : '';
       const executionId = isRecord(rawArguments) && isString(rawArguments.execution_id) ? rawArguments.execution_id : undefined;
       const summary = await dependencies.resolve(parentSessionId, target);
-      if (!summary) return fail('Unknown subagent.');
+      if (!summary) return fail(UNKNOWN_SUBAGENT_TARGET);
       if (!activeStatus(summary)) {
         return {
           content: [{ type: 'text' as const, text: `Subagent "${summary.description}" already finished with status ${summary.status}.` }],
@@ -654,6 +673,9 @@ export function registerSubagentTools(
         });
       } catch (error) {
         if (foregroundTicket !== undefined) dependencies.releaseForeground('', foregroundTicket);
+        if (error instanceof PiHostError && error.code === 'SESSION_NOT_FOUND' && error.message === 'Unknown subagent') {
+          return fail(UNKNOWN_SUBAGENT_TARGET);
+        }
         return toolError(error instanceof Error ? error : String(error), 'The message could not be delivered.');
       }
       if (dependencies.disabled()) {

@@ -1597,6 +1597,7 @@ describe('subagent control tools', () => {
     const executionId = String(receipt.details.executionId);
     expect(textOf(receipt)).toContain(childSessionId);
     expect(textOf(receipt)).toContain(executionId);
+    expect(textOf(receipt)).toContain('Use target "alpha"');
     await provider.waitUntil(() => provider.waiting === 1);
     provider.releaseNext();
     await provider.waitUntil(() => provider.waiting === 1);
@@ -1626,6 +1627,40 @@ describe('subagent control tools', () => {
     expect(await restarted.resolve(session.sessionId, 'alpha')).toMatchObject({ childSessionId, name: 'alpha' });
     const otherParent = await openParent();
     expect(await restarted.resolve(otherParent.sessionId, 'alpha')).toBeNull();
+  });
+
+  test('unnamed background receipts point to childSessionId and unknown targets guide recovery', async () => {
+    writeRole('reporter', 'name: reporter\ndescription: Writes the fixture report\nmodel: fixture/child\n', 'REPORTER PROMPT');
+    const session = await openParent();
+    const tools = toolsFor(session.sessionId);
+    provider.hold = true;
+    provider.modelReplies.set('child', [{ text: 'UNNAMED REPORT' }]);
+
+    const description = 'Review work-status subagents UI diff';
+    const receipt = await runTool(tools, 'Agent', {
+      task: 'review the diff',
+      description,
+      role: 'reporter',
+      run_in_background: true,
+    });
+    const childSessionId = String(receipt.details.childSessionId);
+    const executionId = String(receipt.details.executionId);
+    expect(textOf(receipt)).toContain(`Use target "${childSessionId}"`);
+    await provider.waitUntil(() => provider.waiting === 1);
+
+    const missingResult = await runTool(tools, 'subagent_result', { target: description });
+    const missingStop = await runTool(tools, 'subagent_stop', { target: description });
+    const missingSend = await runTool(tools, 'subagent_send', { target: description, message: 'ping' });
+    for (const failed of [missingResult, missingStop, missingSend]) {
+      expect(failed.isError).toBe(true);
+      expect(textOf(failed)).toContain('Unknown subagent.');
+      expect(textOf(failed)).toContain('name or childSessionId');
+      expect(textOf(failed)).toContain('subagent_list');
+    }
+
+    provider.hold = false;
+    while (provider.waiting > 0) provider.releaseNext();
+    await settled(session.sessionId, childSessionId, executionId);
   });
 
   test('a bad or active duplicate name is rejected while a finished name is reused', async () => {
@@ -1840,6 +1875,9 @@ describe('foreground release', () => {
     const receipts = await Promise.all([first, second]);
     for (const receipt of receipts) {
       expect(receipt.details).toMatchObject({ background: true, backgrounded: true });
+      const childSessionId = String(receipt.details.childSessionId);
+      expect(textOf(receipt)).toContain(`childSessionId: ${childSessionId}`);
+      expect(textOf(receipt)).toContain(`Use target "${childSessionId}"`);
     }
     await drain();
     await waitFor(() => completions.length === 2);
