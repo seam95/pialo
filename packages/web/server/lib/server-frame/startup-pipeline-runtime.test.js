@@ -106,4 +106,34 @@ describe('startup pipeline runtime', () => {
 
     expect(order).toEqual(['listen']);
   });
+
+  it('forwards hasUiPassword to createServerStartupRuntime', async () => {
+    const createServerStartupRuntime = vi.fn(() => ({
+      resolveBindHost: () => '0.0.0.0',
+      startListeningAndMaybeTunnel: async () => ({ activePort: 3904 }),
+      attachProcessHandlers: vi.fn(),
+    }));
+    const hasUiPassword = () => false;
+    const runtime = createStartupPipelineRuntime({
+      createTerminalRuntime: () => ({}),
+      createDictationRuntime: () => ({}),
+      createServerStartupRuntime,
+    });
+
+    await runtime.run({
+      app: {},
+      broadcastUiEvent: vi.fn(),
+      staticRoutesRuntime: { registerStaticRoutes: vi.fn() },
+      apiOnly: false,
+      tunnelRuntimeContext: { setActivePort: vi.fn() },
+      process: {},
+      crypto: {},
+      server: {},
+      attachSignals: false,
+      hasUiPassword,
+      readSettingsFromDiskMigrated: async () => null,
+    });
+
+    expect(createServerStartupRuntime).toHaveBeenCalledWith(expect.objectContaining({ hasUiPassword }));
+  });
 });

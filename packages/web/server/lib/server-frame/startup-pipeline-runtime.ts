@@ -49,6 +49,7 @@ type PipelineOptions =
     apiOnly: boolean;
     dictationModelsDir: string;
     attachPiWebSocket?: (() => void) | null;
+    hasUiPassword?: (() => boolean) | undefined;
   };
 
 export const createStartupPipelineRuntime = (dependencies: StartupPipelineDependencies) => {
@@ -102,6 +103,7 @@ export const createStartupPipelineRuntime = (dependencies: StartupPipelineDepend
       apiOnly,
       dictationModelsDir,
       attachPiWebSocket = null,
+      hasUiPassword,
     } = options;
 
     await readSettingsFromDiskMigrated().catch((error: Error) => {
@@ -163,6 +165,7 @@ export const createStartupPipelineRuntime = (dependencies: StartupPipelineDepend
       TUNNEL_MODE_QUICK,
       TUNNEL_MODE_MANAGED_LOCAL,
       TUNNEL_MODE_MANAGED_REMOTE,
+      hasUiPassword,
     });
 
     const bindHost = serverStartupRuntime.resolveBindHost(host);

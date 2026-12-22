@@ -13,6 +13,7 @@ Pairing v2 is implemented by `packages/web/server/lib/client-auth/pairing.js`. I
 
 ## Entrypoints and structure
 - `packages/web/server/lib/ui-auth/ui-auth.ts`: UI auth controller runtime, cookie/session issuance, rate limiting keyed by `../security/client-address.ts`, and auth route handlers.
+- `packages/web/server/lib/ui-auth/session-status-response.ts`: 统一输出带 `Cache-Control: no-store`、`Content-Type: application/json; charset=utf-8` 和 `Content-Length` 的会话状态 JSON 响应，避免 `/auth/session` 在反向代理或隧道下被缓存或缺少响应长度。
 - `packages/web/server/lib/ui-auth/ui-passkeys.ts`: passkey store and WebAuthn registration/authentication verification helpers. Source imports retain `.js` specifiers.
 - `packages/web/server/lib/ui-auth/session-cookie.ts`: resolves the session cookie name from a request's `Host` port; shared by session issuance and validation in `ui-auth.js` and notification/session identity extraction in `packages/web/server/lib/security/request-security.js`. Source imports retain the `.js` specifier.
 - `packages/web/server/lib/client-auth/remote-clients.js`: trusted-device client token storage, bearer authentication, last-used tracking, and revocation. Revoking also stops the device's push notifications (`../notifications/DOCUMENTATION.md`, *Revoked and expired clients*).

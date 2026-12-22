@@ -53,7 +53,7 @@ function hasReadyMessageFields(value: unknown): value is { type?: unknown; port?
   return Boolean(value);
 }
 
-function isReadyMessage(value: unknown): value is { type: 'pialo:ready'; port: number } {
+function isReadyMessage(value: unknown): value is { type: 'pialo:ready'; port: number; unauthenticatedLan?: boolean } {
   return hasReadyMessageFields(value) && value.type === 'pialo:ready' && typeof value.port === 'number';
 }
 
@@ -313,7 +313,8 @@ async function serveCommand(options: ServeOptions) {
     child.unref();
     serveSpin?.start(`Starting Pialo on port ${targetPort === 0 ? 'auto' : targetPort}...`);
 
-    let resolvedPort;
+    let resolvedPort: number;
+    let unauthenticatedLan = false;
     try {
       resolvedPort = await new Promise<number>((resolve, reject) => {
         let settled = false;
@@ -327,6 +328,7 @@ async function serveCommand(options: ServeOptions) {
           if (settled) return;
           if (isReadyMessage(msg)) {
             settled = true;
+            unauthenticatedLan = msg.unauthenticatedLan === true;
             clearTimeout(timeout);
             resolve(msg.port);
           }
@@ -377,6 +379,14 @@ async function serveCommand(options: ServeOptions) {
     if (!isProcessRunning(child.pid)) {
       serveSpin?.error('Failed to start Pialo');
       throw new Error('Failed to start server in daemon mode');
+    }
+
+    if (unauthenticatedLan && !options.suppressUiPasswordWarning) {
+      emitNotice({
+        level: 'warning',
+        code: 'UI_PASSWORD_MISSING',
+        message: `PIALO_UI_PASSWORD is not set; server is bound to ${effectiveHost} and reachable on your network with no UI auth.`,
+      });
     }
 
     const pidFilePath = await getPidFilePath(resolvedPort);

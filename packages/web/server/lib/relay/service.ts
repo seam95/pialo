@@ -103,10 +103,11 @@ export const createRelayService = ({
     const settings = await readSettingsFromDiskMigrated();
     const rawStored = settings?.privateRelay;
     const stored = hasRelayConfigFields(rawStored) ? rawStored : null;
+    const pinnedRelayUrl = normalizeRelayUrl(process.env.PIALO_RELAY_URL);
     return {
       enabled: stored?.enabled === true,
-      relayUrl: normalizeRelayUrl(isString(stored?.relayUrl) ? stored.relayUrl : undefined),
-      relayUrlLocked: false,
+      relayUrl: pinnedRelayUrl || normalizeRelayUrl(isString(stored?.relayUrl) ? stored.relayUrl : undefined),
+      relayUrlLocked: Boolean(pinnedRelayUrl),
     };
   };
 
@@ -177,7 +178,8 @@ export const createRelayService = ({
 
   const start = async (relayUrl: string, { claim = 'try' }: { claim?: 'try' | 'force' } = {}) => {
     if (hostClient) return;
-    if (!relayUrl) {
+    const effectiveRelayUrl = normalizeRelayUrl(process.env.PIALO_RELAY_URL) || relayUrl;
+    if (!effectiveRelayUrl) {
       status = {
         state: 'disabled',
         lastError: 'relay URL is not configured',
@@ -203,7 +205,7 @@ export const createRelayService = ({
     }
     const identity = await identityRuntime.getRelayIdentity();
     const hostOptions = {
-      relayUrl,
+      relayUrl: effectiveRelayUrl,
       identity,
       getLocalPort,
       logger,
@@ -214,7 +216,7 @@ export const createRelayService = ({
     };
     hostClient = startRelayHost(hostOptions);
     status = hostClient.getStatus();
-    ensureClaimWatch(relayUrl);
+    ensureClaimWatch(effectiveRelayUrl);
   };
 
   const stop = () => {
@@ -339,7 +341,12 @@ export const createRelayService = ({
       try {
         const current = await readConfig();
         const rawRelayUrl = hasRelayUrlField(req.body) ? req.body.relayUrl : undefined;
-        const relayUrl = isString(rawRelayUrl) ? normalizeRelayUrl(rawRelayUrl) : current.relayUrl;
+        const requestedUrl = rawRelayUrl !== undefined ? normalizeRelayUrl(isString(rawRelayUrl) ? rawRelayUrl : undefined) : current.relayUrl;
+        if (current.relayUrlLocked && rawRelayUrl !== undefined && requestedUrl !== current.relayUrl) {
+          res.status(403).json({ error: 'Relay URL is locked by server configuration' });
+          return;
+        }
+        const relayUrl = current.relayUrlLocked ? current.relayUrl : requestedUrl;
         if (!relayUrl) {
           res.status(400).json({ error: 'relay URL is not configured' });
           return;

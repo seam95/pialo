@@ -1199,7 +1199,7 @@ async function main(options: WebUiServerOptions = {}) {
     express,
     fs,
     path,
-    uiAuthController,
+    uiAuthController, hasUiPassword: () => Boolean(isString(uiPassword) && uiPassword.trim().length > 0),
     buildAugmentedPath,
     searchPathFor,
     isExecutable,

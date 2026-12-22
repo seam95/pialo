@@ -5,6 +5,7 @@ import { registerThemeCatalogRoutes } from '../appearance/theme-catalog.js';
 import { collectLocalFileDiagnostics } from '../diagnostics/local-files.js';
 import { serverDiagnosticJournal } from '../diagnostics/server-journal.js';
 import { getBearerTokenFromRequest } from '../ui-auth/ui-auth.js';
+import { sendSessionStatus } from '../ui-auth/session-status-response.js';
 export { registerCommonRequestMiddleware, type CommonRequestDependencies } from './common-request-middleware.js';
 
 import { candidateUrlType, isLocalOnlyCandidateSet, isLoopbackCandidateUrl, normalizeCandidateUrl } from '../client-auth/pairing-candidates.js';
@@ -587,11 +588,9 @@ export const registerAuthAndAccessRoutes = (app: Application, dependencies: Auth
     const requestScope = tunnelAuthController.classifyRequestScope(req);
     if (requestScope === 'tunnel' || requestScope === 'unknown-public') {
       const tunnelSession = tunnelAuthController.getTunnelSessionFromRequest(req);
-      if (tunnelSession) {
-        return res.json({ authenticated: true, scope: 'tunnel' });
-      }
+      if (tunnelSession) return sendSessionStatus(res, 200, { authenticated: true, scope: 'tunnel' });
       tunnelAuthController.clearTunnelSessionCookie(req, res);
-      return res.status(401).json({ authenticated: false, locked: true, tunnelLocked: true });
+      return sendSessionStatus(res, 401, { authenticated: false, locked: true, tunnelLocked: true });
     }
 
     try {

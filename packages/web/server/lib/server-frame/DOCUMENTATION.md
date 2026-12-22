@@ -60,8 +60,8 @@ integer, so omitting the null port preserves its source selection.
 - `server-utils-runtime.ts`: augmented PATH for spawned Git, terminal, file search and exec commands.
 - `static-routes-runtime.ts`: static assets, SPA fallback and manifest route wiring.
 - `feature-routes-runtime.ts`: composes the retained Pialo feature routes: settings, themes, project context, session folders/drafts, session archive, Git/FS/environment/terminal-adjacent routes, scheduled-task config, markdown image grants, visualization resolve, visualization shell assets served from the deployed `dist`, Pi images and the global AGENTS.md editor. Git and worktree bootstrap share one durable store.
-- `startup-pipeline-runtime.ts`: startup orchestration for terminal, dictation, static routes, the Pi WebSocket and the listener.
-- `server-startup-runtime.ts`: listener startup, tunnel startup and process handlers.
+- `startup-pipeline-runtime.ts`: startup orchestration for terminal, dictation, static routes, the Pi WebSocket and the listener，并向 `server-startup-runtime` 透传 `hasUiPassword`。
+- `server-startup-runtime.ts`: listener startup, tunnel startup and process handlers。监听到非回环地址且 `hasUiPassword()` 为 `false` 时记录告警，并在 `pialo:ready` IPC 消息中携带 `unauthenticatedLan: true`，供 CLI 守护进程路径输出告警。
 - `shutdown-runtime.ts`: graceful teardown. It stops workspace commands still running, releases the Pi host first, then relays, tunnels, dictation, scheduled-task config and the HTTP listener.
 
 ## Public exports (bootstrap-runtime.js)

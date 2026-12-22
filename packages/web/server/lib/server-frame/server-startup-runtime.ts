@@ -1,6 +1,7 @@
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { isString } from '../shared/object-guards.js';
+import { isNetworkExposedBindHost } from '../security/bind-host.js';
 import type { createTunnelRoutesRuntime, NormalizedTunnelRouteRequest, TunnelRoutesDependencies } from '../tunnels/routes.js';
 
 type TunnelStart = ReturnType<typeof createTunnelRoutesRuntime>['startTunnelWithNormalizedRequest'];
@@ -19,6 +20,7 @@ export interface ServerStartupDependencies extends Pick<TunnelRoutesDependencies
   TUNNEL_MODE_QUICK: string;
   TUNNEL_MODE_MANAGED_LOCAL: string;
   TUNNEL_MODE_MANAGED_REMOTE: string;
+  hasUiPassword?: (() => boolean) | undefined;
 }
 
 export interface ListenOptions {
@@ -56,6 +58,7 @@ export const createServerStartupRuntime = (dependencies: ServerStartupDependenci
     TUNNEL_MODE_QUICK,
     TUNNEL_MODE_MANAGED_LOCAL,
     TUNNEL_MODE_MANAGED_REMOTE,
+    hasUiPassword = () => true,
   } = dependencies;
 
   const resolveBindHost = (host: string | undefined) =>
@@ -84,6 +87,7 @@ export const createServerStartupRuntime = (dependencies: ServerStartupDependenci
           const addressInfo = server.address();
           activePort = isSocketAddress(addressInfo) ? addressInfo.port : port;
 
+          const unauthenticatedLan = isNetworkExposedBindHost(bindHost) && !hasUiPassword();
           const send = process.send;
           if (isIpcSend(send)) {
             if (!process.connected) {
@@ -92,7 +96,7 @@ export const createServerStartupRuntime = (dependencies: ServerStartupDependenci
 
             await new Promise<void>((resolveReadyNotification, rejectReadyNotification) => {
               try {
-                send.call(process, { type: 'pialo:ready', port: activePort }, (error: Error | null) => {
+                send.call(process, { type: 'pialo:ready', port: activePort, unauthenticatedLan }, (error: Error | null) => {
                   if (error) {
                     rejectReadyNotification(error);
                     return;
@@ -111,6 +115,9 @@ export const createServerStartupRuntime = (dependencies: ServerStartupDependenci
           console.log(`Pialo server listening on ${bindHost}:${activePort}`);
           console.log(`Health check: http://${displayHost}:${activePort}/health`);
           console.log(`Web interface: http://${displayHost}:${activePort}`);
+          if (unauthenticatedLan) {
+            console.warn(`Warning: PIALO_UI_PASSWORD is not set; server is bound to ${bindHost} and reachable on your network with no UI auth.`);
+          }
 
           if (startupTunnelRequest) {
             const startupModeLabel = startupTunnelRequest.mode === TUNNEL_MODE_QUICK

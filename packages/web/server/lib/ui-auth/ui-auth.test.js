@@ -29,6 +29,10 @@ const createResponse = () => {
       body = payload;
       return this;
     },
+    end(payload) {
+      body = payload === undefined ? null : JSON.parse(String(payload));
+      return this;
+    },
     setHeader(name, value) {
       headers.set(name.toLowerCase(), value);
       return this;
@@ -605,5 +609,42 @@ describe('ui auth login rate limit', () => {
     for (let index = 0; index < 11; index += 1) statuses.push(await attempt(`198.51.100.${100 + index}`));
     expect(statuses.slice(0, 10)).toEqual(Array(10).fill(401));
     expect(statuses[10]).toBe(429);
+  });
+
+  it('sends no-store session status directly without ETag in passwordless and password modes', async () => {
+    const createUiAuth = await loadCreateUiAuth();
+    const callStatus = async (auth, req) => {
+      const headers = new Map();
+      let statusCode = 200;
+      let rawBody = '';
+      const res = {
+        status(code) { statusCode = code; return this; },
+        setHeader(name, value) { headers.set(name.toLowerCase(), value); return this; },
+        getHeader(name) { return headers.get(name.toLowerCase()); },
+        json(payload) { rawBody = JSON.stringify(payload); headers.set('etag', 'W/"auto"'); return this; },
+        end(payload) { rawBody = String(payload ?? ''); return this; },
+      };
+      await auth.handleSessionStatus(req, res);
+      return { statusCode, headers, body: rawBody ? JSON.parse(rawBody) : null };
+    };
+
+    const openAuth = createUiAuth();
+    const protectedAuth = createUiAuth({ password: 'secret' });
+    try {
+      const openRes = await callStatus(openAuth, { headers: { 'if-none-match': 'W/"auto"' } });
+      expect(openRes.statusCode).toBe(200);
+      expect(openRes.headers.get('cache-control')).toBe('no-store');
+      expect(openRes.headers.get('etag')).toBeUndefined();
+      expect(openRes.body).toEqual({ authenticated: true, disabled: true });
+
+      const lockedRes = await callStatus(protectedAuth, { headers: { 'if-none-match': 'W/"auto"' } });
+      expect(lockedRes.statusCode).toBe(401);
+      expect(lockedRes.headers.get('cache-control')).toBe('no-store');
+      expect(lockedRes.headers.get('etag')).toBeUndefined();
+      expect(lockedRes.body).toEqual({ authenticated: false, locked: true });
+    } finally {
+      openAuth.dispose();
+      protectedAuth.dispose();
+    }
   });
 });

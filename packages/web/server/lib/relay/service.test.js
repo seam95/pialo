@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import crypto from 'node:crypto';
+import express from 'express';
+import request from 'supertest';
 
 import { createRelayService } from './service.js';
 
@@ -115,6 +117,31 @@ describe('relay service passive hosting', () => {
       expect(hostLock.forceClaim).toHaveBeenCalled();
     } finally {
       service.stop();
+    }
+  });
+});
+
+describe('relay service pinned PIALO_RELAY_URL', () => {
+  it('reports relayUrlLocked and rejects overriding or invalid relayUrl with 403', async () => {
+    const previous = process.env.PIALO_RELAY_URL;
+    process.env.PIALO_RELAY_URL = 'wss://pinned.example/ws';
+    const { service, getSettings } = makeService({
+      settings: { privateRelay: { enabled: false, relayUrl: 'wss://stored.example/ws' } },
+    });
+    const app = express();
+    service.registerRoutes(app);
+    try {
+      const status = await request(app).get('/api/pialo/relay/status').expect(200);
+      expect(status.body.relayUrl).toBe('wss://pinned.example/ws');
+      expect(status.body.relayUrlLocked).toBe(true);
+
+      await request(app).post('/api/pialo/relay/enable').send({ relayUrl: 'wss://other.example/ws' }).expect(403);
+      await request(app).post('/api/pialo/relay/enable').send({ relayUrl: 'not-a-url' }).expect(403);
+      expect(getSettings().privateRelay.relayUrl).toBe('wss://stored.example/ws');
+    } finally {
+      service.stop();
+      if (previous === undefined) delete process.env.PIALO_RELAY_URL;
+      else process.env.PIALO_RELAY_URL = previous;
     }
   });
 });

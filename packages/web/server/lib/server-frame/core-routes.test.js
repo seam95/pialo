@@ -1346,4 +1346,48 @@ describe('client auth routes', () => {
     await request(shutdownApp).post('/api/system/shutdown').set('Origin', 'null').expect(403, { error: 'Cross-origin request denied' });
     expect(gracefulShutdown).not.toHaveBeenCalled();
   });
+
+  it('returns no-store auth session status without ETag or 304 in passwordless, password, and tunnel modes', async () => {
+    const tunnelAuthController = {
+      classifyRequestScope: () => 'tunnel',
+      getTunnelSessionFromRequest: () => ({ id: 'tun-1' }),
+      clearTunnelSessionCookie: vi.fn(),
+      requireTunnelSession: (_req, _res, next) => next(),
+      exchangeBootstrapToken: vi.fn(),
+    };
+    for (const password of [null, 'secret']) {
+      const app = express();
+      const uiAuthController = createUiAuth({ password, readSettingsFromDiskMigrated: async () => ({}) });
+      const localTunnel = { ...tunnelAuthController, classifyRequestScope: () => 'local' };
+      registerAuthAndAccessRoutes(app, {
+        express,
+        tunnelAuthController: localTunnel,
+        uiAuthController,
+        readSettingsFromDiskMigrated: async () => ({}),
+        normalizeTunnelSessionTtlMs: () => 1000,
+      });
+      const first = await request(app).get('/auth/session').set('If-None-Match', 'W/"abc"');
+      expect(first.status).toBe(password ? 401 : 200);
+      expect(first.headers['cache-control']).toBe('no-store');
+      expect(first.headers.etag).toBeUndefined();
+      expect(first.body.authenticated).toBe(!password);
+      uiAuthController.dispose();
+    }
+
+    const tunnelApp = express();
+    const uiAuthController = createUiAuth({ password: null, readSettingsFromDiskMigrated: async () => ({}) });
+    registerAuthAndAccessRoutes(tunnelApp, {
+      express,
+      tunnelAuthController,
+      uiAuthController,
+      readSettingsFromDiskMigrated: async () => ({}),
+      normalizeTunnelSessionTtlMs: () => 1000,
+    });
+    const tunnelRes = await request(tunnelApp).get('/auth/session').set('If-None-Match', 'W/"abc"');
+    expect(tunnelRes.status).toBe(200);
+    expect(tunnelRes.headers['cache-control']).toBe('no-store');
+    expect(tunnelRes.headers.etag).toBeUndefined();
+    expect(tunnelRes.body).toEqual({ authenticated: true, scope: 'tunnel' });
+    uiAuthController.dispose();
+  });
 });
