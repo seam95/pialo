@@ -2746,6 +2746,8 @@ export const dict: Record<I18nKey, string> = {
   'chat.modelControls.release': '发布时间',
   'chat.modelControls.model': '模型',
   'chat.modelControls.selectModel': '选择模型',
+  'chat.modelControls.copyId': "复制模型 ID",
+  'chat.modelControls.idCopied': "已复制模型 ID",
   'chat.modelControls.thinking': '思考',
   'chat.modelControls.thinkingLevel': '思考强度',
   'chat.modelControls.inheritedVariantTooltip': '思考：{variant}，此模型的默认值',

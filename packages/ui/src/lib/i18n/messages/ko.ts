@@ -2780,6 +2780,8 @@ export const dict: Record<I18nKey, string> = {
   'chat.modelControls.release': '릴리스',
   'chat.modelControls.model': '모델',
   'chat.modelControls.selectModel': '모델 선택',
+  'chat.modelControls.copyId': "모델 ID 복사",
+  'chat.modelControls.idCopied': "모델 ID를 복사했습니다",
   'chat.modelControls.thinking': '추론',
   'chat.modelControls.thinkingLevel': '추론 수준',
   'chat.modelControls.inheritedVariantTooltip': '추론: {variant}, 이 모델의 기본값',

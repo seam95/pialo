@@ -2608,6 +2608,8 @@ export const dict = {
   'chat.modelControls.release': 'Sürüm',
   'chat.modelControls.model': 'Model',
   'chat.modelControls.selectModel': 'Model seç',
+  'chat.modelControls.copyId': "Model kimliğini kopyala",
+  'chat.modelControls.idCopied': "Model kimliği kopyalandı",
   'chat.modelControls.thinking': 'Düşünme',
   'chat.modelControls.thinkingLevel': 'Düşünme düzeyi',
   'chat.modelControls.inheritedVariantTooltip': 'Düşünme: {variant}, bu modelin varsayılanı',

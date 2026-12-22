@@ -2736,6 +2736,8 @@ export const dict: Record<I18nKey, string> = {
   "chat.modelControls.release": "Lançamento",
   "chat.modelControls.model": "Modelo",
   "chat.modelControls.selectModel": "Selecionar modelo",
+  "chat.modelControls.copyId": "Copiar ID do modelo",
+  "chat.modelControls.idCopied": "ID do modelo copiado",
   "chat.modelControls.thinking": "Pensando",
   "chat.modelControls.thinkingLevel": "Nível de raciocínio",
   "chat.modelControls.inheritedVariantTooltip": "Pensando: {variant}, padrão deste modelo",

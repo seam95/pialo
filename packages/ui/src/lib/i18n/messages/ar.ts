@@ -2674,6 +2674,8 @@ export const dict: Record<I18nKey, string> = {
   'chat.modelControls.release': 'الإصدار',
   'chat.modelControls.model': 'النموذج',
   'chat.modelControls.selectModel': 'اختيار نموذج',
+  'chat.modelControls.copyId': "نسخ معرّف النموذج",
+  'chat.modelControls.idCopied': "تم نسخ معرّف النموذج",
   'chat.modelControls.thinking': 'التفكير',
   'chat.modelControls.thinkingLevel': 'مستوى التفكير',
   'chat.modelControls.inheritedVariantTooltip': 'التفكير: {variant}، الافتراضي لهذا النموذج',

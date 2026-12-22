@@ -2673,6 +2673,8 @@ export const dict = {
   'chat.modelControls.release': 'תאריך שחרור',
   'chat.modelControls.model': 'מודל',
   'chat.modelControls.selectModel': 'בחר מודל',
+  'chat.modelControls.copyId': "העתקת מזהה המודל",
+  'chat.modelControls.idCopied': "מזהה המודל הועתק",
   'chat.modelControls.thinking': 'חשיבה',
   'chat.modelControls.thinkingLevel': 'רמת חשיבה',
   'chat.modelControls.inheritedVariantTooltip': 'חשיבה: {variant}, ברירת המחדל של המודל הזה',

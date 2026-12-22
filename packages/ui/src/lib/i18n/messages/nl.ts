@@ -2780,6 +2780,8 @@ export const dict = {
   'chat.modelControls.release': 'Uitgave',
   'chat.modelControls.model': 'Model',
   'chat.modelControls.selectModel': 'Model kiezen',
+  'chat.modelControls.copyId': "Model-ID kopiëren",
+  'chat.modelControls.idCopied': "Model-ID gekopieerd",
   'chat.modelControls.thinking': 'Denken',
   'chat.modelControls.thinkingLevel': 'Denkniveau',
   'chat.modelControls.inheritedVariantTooltip': 'Denken: {variant}, standaard voor dit model',

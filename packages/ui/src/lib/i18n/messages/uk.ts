@@ -2736,6 +2736,8 @@ export const dict: Record<I18nKey, string> = {
   "chat.modelControls.release": "Реліз",
   "chat.modelControls.model": "Модель",
   "chat.modelControls.selectModel": "Вибрати модель",
+  "chat.modelControls.copyId": "Скопіювати ID моделі",
+  "chat.modelControls.idCopied": "ID моделі скопійовано",
   "chat.modelControls.thinking": "Мислення",
   "chat.modelControls.thinkingLevel": "Рівень мислення",
   "chat.modelControls.inheritedVariantTooltip": "Мислення: {variant}, типовий рівень цієї моделі",

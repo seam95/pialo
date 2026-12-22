@@ -2779,6 +2779,8 @@ export const dict: Record<I18nKey, string> = {
   'chat.modelControls.release': 'リリース',
   'chat.modelControls.model': 'モデル',
   'chat.modelControls.selectModel': 'モデルを選択',
+  'chat.modelControls.copyId': "モデルIDをコピー",
+  'chat.modelControls.idCopied': "モデルIDをコピーしました",
   'chat.modelControls.thinking': '思考',
   'chat.modelControls.thinkingLevel': '思考レベル',
   'chat.modelControls.inheritedVariantTooltip': '思考: {variant}（このモデルのデフォルト）',

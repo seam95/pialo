@@ -2496,6 +2496,8 @@ export const dict = {
   'chat.modelControls.release': 'Veröffentlichung',
   'chat.modelControls.model': 'Modell',
   'chat.modelControls.selectModel': 'Modell auswählen',
+  'chat.modelControls.copyId': "Modell-ID kopieren",
+  'chat.modelControls.idCopied': "Modell-ID kopiert",
   'chat.modelControls.thinking': 'Denken',
   'chat.modelControls.thinkingLevel': 'Denkstufe',
   'chat.modelControls.inheritedVariantTooltip': 'Denken: {variant}, Standard für dieses Modell',
