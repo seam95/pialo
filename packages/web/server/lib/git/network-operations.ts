@@ -7,6 +7,11 @@ import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import os from 'node:os';
 import { helperShellCommand } from './helper-launch.js';
+import {
+  MANAGED_TRANSPORT_ENV_NAMES as MANAGED_ENV_NAMES,
+  hasUrlRewriteConfig,
+  managedTransportConfigArgs,
+} from './managed-transport-hardening.js';
 import { terminateProcessTree } from '../shared/terminate-process-tree.js';
 import { normalizeGitRemoteEndpoint } from './credential-resolver.js';
 import { createNetworkOperationPlanner } from './network-operation-plan.js';
@@ -108,18 +113,6 @@ const SSH_WRAPPER_PATH = fileURLToPath(new URL('./ssh-wrapper.js', import.meta.u
 
 export const managedSshCommand = (privateKeyPath: string) =>
   `PIALO_GIT_SSH_KEY=${shellQuote(privateKeyPath)} ${helperShellCommand(SSH_WRAPPER_PATH)}`;
-const MANAGED_ENV_NAMES = new Set([
-  'GIT_ASKPASS', 'SSH_ASKPASS', 'SSH_ASKPASS_REQUIRE', 'GIT_CONFIG_COUNT',
-  'GIT_CONFIG', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM',
-  'GIT_SSH', 'GIT_SSH_COMMAND', 'GIT_SSH_VARIANT',
-  'GIT_PROXY_COMMAND', 'SSH_AUTH_SOCK', 'PIALO_GIT_SSH_KEY', 'PIALO_GIT_SSH_PASSPHRASE',
-  'PIALO_GIT_SSH_EXECUTABLE',
-  'GIT_SSL_CERT', 'GIT_SSL_KEY', 'GIT_SSL_CAINFO', 'GIT_SSL_CAPATH',
-  'GIT_SSL_CIPHER_LIST', 'GIT_SSL_VERSION', 'GIT_SSL_NO_VERIFY',
-  'GIT_SSL_CERT_PASSWORD_PROTECTED', 'CURL_CA_BUNDLE', 'SSL_CERT_FILE',
-  'SSL_CERT_DIR', 'SSLKEYLOGFILE', 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY',
-  'NO_PROXY', 'http_proxy', 'https_proxy', 'all_proxy', 'no_proxy', 'NETRC',
-]);
 const SHA_PATTERN = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i;
 const GITLINK_PATTERN = /^160000 commit ([0-9a-f]{40}(?:[0-9a-f]{24})?)(?: +-\t|\t)([^]+)$/;
 const INDEX_FILE_MODES = new Set(['100644', '100755', '120000', '160000']);
@@ -755,12 +748,7 @@ export function createNetworkOperations({
       env: { ...inheritedEnv }, configArgs: [], revoke: async () => {}, secrets: [],
     };
     const env = await managedGitEnvironment();
-    const configArgs = [
-      '-c', 'core.askPass=',
-      '-c', 'credential.helper=',
-      '-c', 'http.followRedirects=false',
-      '-c', `core.hooksPath=${platform === 'win32' ? 'NUL' : '/dev/null'}`,
-    ];
+    const configArgs = managedTransportConfigArgs(platform);
     if (anonymous) {
       for (const name of Object.keys(env)) {
         if (['HOME', 'USERPROFILE', 'XDG_CONFIG_HOME', 'HOMEDRIVE', 'HOMEPATH'].includes(name.toUpperCase())) delete env[name];
@@ -772,7 +760,7 @@ export function createNetworkOperations({
       const configuredKeys = await awaitPhase(
         () => enumerateManagedConfigKeysImpl(plan, controls, deadline, env), controls, deadline,
       );
-      if (configuredKeys.some((key) => /^url\./i.test(key))) {
+      if (hasUrlRewriteConfig(configuredKeys)) {
         throw operationError('RUNTIME_UNSUPPORTED', 'Anonymous transport does not support repository URL rewrites', 501);
       }
       if (plan.target.operation !== 'clone') await revalidate(existingTransport(plan), controls, deadline);
@@ -806,6 +794,12 @@ export function createNetworkOperations({
       }
       return { env, configArgs, revoke: async () => true, secrets: [] };
     }
+    const configuredKeys = await awaitPhase(
+      () => enumerateManagedConfigKeysImpl(plan, controls, deadline, env), controls, deadline,
+    );
+    if (hasUrlRewriteConfig(configuredKeys)) {
+      throw operationError('RUNTIME_UNSUPPORTED', 'Managed SSH transport does not support repository URL rewrites', 501);
+    }
     let credential;
     try {
       credential = managedCredential(await awaitPhase(() => occupied(credentialResolver).resolve({
@@ -829,6 +823,7 @@ export function createNetworkOperations({
     Object.assign(env, sshCredential.key.askpassEnv);
     env.GIT_SSH_COMMAND = helperShellCommand(SSH_WRAPPER_PATH);
     env.GIT_SSH_VARIANT = 'ssh';
+    env.GIT_ALLOW_PROTOCOL = 'ssh';
     controls.updateTransportMetadata({ fingerprint: sshCredential.key.fingerprint }, plan.transportRole);
     return {
       env,
@@ -1733,7 +1728,7 @@ export function createNetworkOperations({
       }
       const code = cleanupFailed ? 'UNKNOWN' : [
         'STALE_REPOSITORY', 'STALE_BINDING', 'STALE_CONFIG', 'REMOTE_CHANGED',
-        'AUTHENTICATION_REQUIRED', 'AUTHENTICATION_FAILED', 'GIT_LFS_CLIENT_MISSING', 'INVALID_REQUEST', 'UNKNOWN',
+        'AUTHENTICATION_REQUIRED', 'AUTHENTICATION_FAILED', 'GIT_LFS_CLIENT_MISSING', 'RUNTIME_UNSUPPORTED', 'INVALID_REQUEST', 'UNKNOWN',
       ].some((code) => code === error.code) ? knownErrorCode(error.code) : 'TRANSPORT_FAILED';
       const publicFailure = publicError(code, cleanupFailed ? 'Git sync operation cleanup failed'
         : `${redacted}`);

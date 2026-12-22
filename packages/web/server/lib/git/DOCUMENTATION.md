@@ -39,7 +39,8 @@ This module provides Git repository operations for the web server runtime, inclu
   lint suppression.
 - Redaction accepts arbitrary input and inspects subprocess output only after
   the existing `Error` check. An error's optional output fields remain
-  unchecked until the existing string filter runs.
+  unchecked until the existing string filter runs. 凭据脱敏除 `encodeURI`/`encodeURIComponent` 外，还通过 `URLSearchParams.toString().slice('value='.length)` 生成将空格编码为 `+` 的变体，避免表单编码日志漏脱敏。
+- 托管 Git 网络传输在 `MANAGED_ENV_NAMES` 中剥离宿主 `GIT_ALLOW_PROTOCOL`，并统一注入 `-c protocol.ext.allow=never`。托管 SSH 分支在解析凭证前先检查仓库配置中是否存在 `url.*` 重写（命中时直接抛出 `RUNTIME_UNSUPPORTED` / 501，sync 路径透传该错误码），并将 `GIT_ALLOW_PROTOCOL` 限定为 `ssh`，同时保留宿主 `HOME` 以读取原有 SSH 环境。
 - LFS discovery keeps its canonical filter names as a closed key set. The
   executable-config check still rejects inherited names such as `constructor`
   and `__proto__`; duplicate canonical-filter acceptance requires an own name.

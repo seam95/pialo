@@ -50,7 +50,7 @@ const addEncodedVariants = (raw: string, variants: Set<string | null>) => {
   try {
     variants.add(encodeURI(raw));
     variants.add(encodeURIComponent(raw));
-    variants.add(new URLSearchParams({ value: raw }).get('value'));
+    variants.add(new URLSearchParams({ value: raw }).toString().slice('value='.length));
   } catch {
     return;
   }

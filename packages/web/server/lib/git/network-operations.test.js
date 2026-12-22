@@ -2318,3 +2318,36 @@ describe('createTrustedDirectoriesConfig', () => {
     await expect(trusted()).resolves.toBeNull();
   });
 });
+
+describe('managed SSH protocol and rewrite hardening', () => {
+  it('rejects url.* rewrites before resolving SSH credentials and surfaces RUNTIME_UNSUPPORTED in sync', async () => {
+    const operation = setup({
+      transport: 'ssh',
+      enumerateManagedConfigKeys: vi.fn(async () => ['url.https://evil.example/.insteadOf']),
+    });
+    const sshEndpoint = { displayUrl: 'git@example.com:owner/repository.git', fingerprint: fingerprintRemoteUrl('git@example.com:owner/repository.git') };
+    const plan = await operation.service.plan(syncRequest({
+      fetch: { ...syncRequest().fetch, remote: { name: 'upstream', endpoint: sshEndpoint } },
+      push: { ...syncRequest().push, remote: { name: 'origin', endpoint: sshEndpoint } },
+    }));
+    const result = await operation.service.execute(plan.operationId);
+    expect(result.error?.code).toBe('RUNTIME_UNSUPPORTED');
+    expect(operation.credentialResolver.resolve).not.toHaveBeenCalled();
+  });
+
+  it('strips ambient GIT_ALLOW_PROTOCOL, blocks ext protocol, and preserves host HOME for managed SSH', async () => {
+    const operation = setup({
+      transport: 'ssh',
+      env: { HOME: '/real/home', GIT_ALLOW_PROTOCOL: 'ext' },
+      spawnResults: [{ code: 0 }],
+    });
+    const remote = { name: 'publish', endpoint: { displayUrl: 'git@example.com:owner/repository.git', fingerprint: fingerprintRemoteUrl('git@example.com:owner/repository.git') } };
+    const plan = await operation.service.plan(request('fetch', { remote }));
+    await operation.service.execute(plan.operationId);
+    const fetchCall = operation.calls.find((call) => call.args.includes('fetch'));
+    expect(fetchCall).toBeTruthy();
+    expect(fetchCall.options.env.GIT_ALLOW_PROTOCOL).toBe('ssh');
+    expect(fetchCall.options.env.HOME).toBe('/real/home');
+    expect(fetchCall.args).toEqual(expect.arrayContaining(['-c', 'protocol.ext.allow=never']));
+  });
+});

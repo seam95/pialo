@@ -39,4 +39,11 @@ describe('Git redaction', () => {
     expect(result.stdout).not.toContain('tail-secret');
     expect(result.stdout).toContain('[truncated]');
   });
+
+  it('redacts plus-encoded form-urlencoded credentials alongside percent-encoded forms', () => {
+    const token = 'my secret token';
+    const redactor = createGitRedactor({ secrets: [token] });
+    const safe = redactor.text('body=my+secret+token&alt=my%20secret%20token');
+    expect(safe).toBe('body=[redacted]&alt=[redacted]');
+  });
 });
