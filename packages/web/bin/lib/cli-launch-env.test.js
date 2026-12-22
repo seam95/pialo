@@ -8,6 +8,7 @@ describe('launch settings an instance keeps across restart and update', () => {
     expect(captureLaunchEnv({
       PIALO_NODE_BINARY: '/opt/node22/bin/node',
       PIALO_DATA_DIR: '/var/lib/pialo',
+      PIALO_UI_PASSWORD_FILE: '/run/secrets/ui-password',
       NODE_OPTIONS: '--max-old-space-size=4096',
       PIALO_UI_PASSWORD: 'hunter2',
       PIALO_AGENT_TOOL_TOKEN: 'token',
@@ -16,6 +17,7 @@ describe('launch settings an instance keeps across restart and update', () => {
     })).toEqual({
       PIALO_NODE_BINARY: '/opt/node22/bin/node',
       PIALO_DATA_DIR: '/var/lib/pialo',
+      PIALO_UI_PASSWORD_FILE: '/run/secrets/ui-password',
       NODE_OPTIONS: '--max-old-space-size=4096',
     });
   });

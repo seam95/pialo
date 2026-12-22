@@ -18,11 +18,17 @@ services:
       # Set this before starting, for example:
       #   PIALO_UI_PASSWORD="$(openssl rand -base64 24)" docker compose up -d
       PIALO_UI_PASSWORD: ${PIALO_UI_PASSWORD:?Set PIALO_UI_PASSWORD before exposing Pialo through Docker}
+      # Or mount a Docker secret / read-only file instead of passing the password in env:
+      # PIALO_UI_PASSWORD_FILE: /run/secrets/pialo_ui_password
     # PIALO_HOST: 0.0.0.0  # Bind address (default in Docker entrypoint: 0.0.0.0)
     # PIALO_TUNNEL_PROVIDER: cloudflare
     # PIALO_TUNNEL_MODE: quick  # quick | managed-remote | managed-local
     # PIALO_TUNNEL_HOSTNAME: app.example.com  # required for managed-remote
     # PIALO_TUNNEL_TOKEN: your_cloudflare_token  # required for managed-remote
     # PIALO_TUNNEL_CONFIG: /home/pialo/.cloudflared/config.yml  # optional for managed-local
+    # Compose inherits the image healthcheck. An unhealthy status alone does not trigger a restart.
     restart: unless-stopped
     stop_grace_period: 45s
+# secrets:
+#   pialo_ui_password:
+#     file: ./secrets/pialo_ui_password

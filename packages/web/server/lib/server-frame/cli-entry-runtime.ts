@@ -49,6 +49,7 @@ export const runCliEntryIfMain = (dependencies: CliEntryDependencies) => {
     attachSignals: true,
     exitOnShutdown: true,
     uiPassword: cliOptions.uiPassword,
+    uiPasswordFile: cliOptions.uiPasswordFile,
     apiOnly: cliOptions.apiOnly,
   }).catch((error) => {
     console.error('Failed to start server:', error);

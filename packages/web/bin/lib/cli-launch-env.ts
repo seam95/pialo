@@ -11,8 +11,9 @@ const launchEnvSchema = z.record(z.string(), z.string());
 export type LaunchEnv = z.infer<typeof launchEnvSchema>;
 
 const isLaunchSetting = (name: string) => (
-  (LAUNCH_SETTING_NAMES.has(name) || LAUNCH_SETTING_PREFIXES.some((prefix) => name.startsWith(prefix)))
-  && !SECRET_NAME.test(name)
+  name === 'PIALO_UI_PASSWORD_FILE'
+  || ((LAUNCH_SETTING_NAMES.has(name) || LAUNCH_SETTING_PREFIXES.some((prefix) => name.startsWith(prefix)))
+    && !SECRET_NAME.test(name))
 );
 
 const launchSettingsOf = (entries: [string, string | undefined][]) => launchEnvSchema.parse(Object.fromEntries(

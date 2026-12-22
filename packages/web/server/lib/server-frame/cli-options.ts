@@ -7,6 +7,7 @@ export const parseServeCliOptions = ({
 }: ServeCliInput): ServeCliOptions => {
   const args = Array.isArray(argv) ? [...argv] : [];
   const envPassword = env.PIALO_UI_PASSWORD || null;
+  const envPasswordFile = env.PIALO_UI_PASSWORD_FILE;
   const envCfTunnel = env.PIALO_TRY_CF_TUNNEL === 'true';
   const envTunnelProvider = env.PIALO_TUNNEL_PROVIDER || undefined;
   const envTunnelMode = env.PIALO_TUNNEL_MODE || undefined;
@@ -22,6 +23,7 @@ export const parseServeCliOptions = ({
     port: defaultPort,
     host: undefined,
     uiPassword: envPassword,
+    uiPasswordFile: envPasswordFile,
     tryCfTunnel: envCfTunnel,
     tunnelProvider: envTunnelProvider,
     tunnelMode: envTunnelMode,
@@ -147,6 +149,7 @@ export interface ServeCliOptions {
   port: number;
   host: string | undefined;
   uiPassword: string | null;
+  uiPasswordFile: string | undefined;
   tryCfTunnel: boolean;
   tunnelProvider: string | undefined;
   tunnelMode: string | undefined;

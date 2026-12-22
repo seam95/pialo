@@ -96,6 +96,7 @@ Generating a client token does not automatically password-protect the hosted bro
 ```yaml
 environment:
   UI_PASSWORD: your_secure_password
+  PIALO_UI_PASSWORD_FILE: /run/secrets/pialo_ui_password
   PIALO_TUNNEL_MODE: quick # quick | managed-remote | managed-local
   PIALO_TUNNEL_PROVIDER: cloudflare
 ```

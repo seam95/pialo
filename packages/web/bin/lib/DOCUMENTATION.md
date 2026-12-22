@@ -37,7 +37,7 @@ Command modules implement user-facing commands and preserve output contracts acr
 - `commands-lifecycle.ts`
   - Implements `pialo stop` and `pialo restart`.
   - Owns lifecycle stop/restart semantics, desktop-managed port rejection, unmanaged instance shutdown attempts, PID/instance cleanup, and restart reuse of stored instance options.
-  - 守护进程实例文件会保存启动时的非密钥环境配置（`launchEnv`，`cli-launch-env.ts`）：包含 `PIALO_*` 与 `NODE_BINARY` / `NODE_OPTIONS`，排除名称含 `PASSWORD`、`TOKEN`、`SECRET`、`KEY`、`CREDENTIAL` 的密钥变量。`restart` 与 `update` 重启前会精确还原这组配置，使 `PIALO_NODE_BINARY` 等设置不会因重启所在 shell 缺少它们而丢失，也不带入当前 shell 的无关配置，同时保留注入环境变量；旧版本实例文件缺少 `launchEnv` 时沿用当前 shell 环境。
+  - 守护进程实例文件会保存启动时的非密钥环境配置（`launchEnv`，`cli-launch-env.ts`）：包含 `PIALO_*`、`PIALO_UI_PASSWORD_FILE` 与 `NODE_BINARY` / `NODE_OPTIONS`，排除名称含 `PASSWORD`、`TOKEN`、`SECRET`、`KEY`、`CREDENTIAL` 的其他密钥变量。`restart` 与 `update` 重启前会精确还原这组配置，使 `PIALO_NODE_BINARY` 与密码文件路径等设置不会因重启所在 shell 缺少它们而丢失，也不带入当前 shell 的无关配置，同时保留注入环境变量；旧版本实例文件缺少 `launchEnv` 时沿用当前 shell 环境。
   - `restart` of a foreground instance stops it and records success. A process manager (systemd, Docker) starts it again; calling `serve()` here would race the manager with a second copy.
 
 - `commands-status.ts`
@@ -135,7 +135,10 @@ These modules hold reusable, non-presentational logic for commands.
 
 - `cli-network.ts`
   - Host resolution, URL building, LAN detection, unsafe browser port validation, and UI password/network exposure checks.
+  - 显式传入空白 `uiPassword` 或非注入的空白 `PIALO_UI_PASSWORD` 时，即使开启 `PIALO_ALLOW_UNAUTHENTICATED_LAN=true` 也会以 `AUTH_CONFIG_ERROR` 拒绝启动。配置 `PIALO_UI_PASSWORD_FILE` 时放行至服务端启动阶段，由 `server/lib/ui-auth/ui-password-file.ts` 严格校验并读取常规文件、去除末尾换行且拒绝空文件或空白密码。
   - Generated UI passwords use an alphabet without ambiguous characters so the printed password is easy to type from a phone or another machine.
+- `docker-health-target.ts`
+  - 容器启动时在 `PIALO_CONTAINER_HEALTH_FILE` 指定的路径以 `0600` 权限写入监听地址、端口与随机 `instanceId`；`scripts/docker-healthcheck.sh` 仅请求容器本机回环地址的 `/health`，校验 `status === 'ok'`、`runtime === 'web'` 与 `containerInstanceId` 匹配。
 
 - `cli-ports.ts`
   - Port availability checks and available-port resolution.

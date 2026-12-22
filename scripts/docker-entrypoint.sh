@@ -38,14 +38,18 @@ fi
 
 # Handle UI password environment variables. UI_PASSWORD is kept as a legacy
 # alias; PIALO_UI_PASSWORD is the canonical runtime variable.
-if [ -z "${PIALO_UI_PASSWORD:-}" ] && [ -n "${UI_PASSWORD:-}" ]; then
+if [ -z "${PIALO_UI_PASSWORD:-}" ] && [ "${UI_PASSWORD+x}" = x ]; then
   PIALO_UI_PASSWORD="$UI_PASSWORD"
   export PIALO_UI_PASSWORD
 fi
 
-if [ -n "${PIALO_UI_PASSWORD:-}" ]; then
+if [ "${PIALO_UI_PASSWORD_FILE+x}" != x ] && [ -n "${PIALO_UI_PASSWORD:-}" ]; then
   echo "[entrypoint] UI password set, enabling authentication"
 fi
+
+PIALO_CONTAINER_HEALTH_FILE="/home/pialo/.pialo-container-server"
+rm -f "${PIALO_CONTAINER_HEALTH_FILE}"
+export PIALO_CONTAINER_HEALTH_FILE
 
 # Docker containers need to listen on all interfaces for port mapping to work.
 PIALO_HOST="${PIALO_HOST:-0.0.0.0}"

@@ -157,7 +157,13 @@ function resolveServeUiPassword({ uiPassword, explicitUiPassword }: { uiPassword
 
 function assertAuthenticatedNetworkExposure({ host, uiPassword }: { host?: string; uiPassword?: unknown }) {
   const bindHost = resolveConfiguredBindHost(host);
-  if (hasUiPasswordConfigured(uiPassword)) {
+  const envPassword = process.env.PIALO_UI_PASSWORD;
+  const blankExplicitPassword = (isNetworkText(uiPassword) && !uiPassword.trim())
+    || (envPassword !== undefined && !envPassword.trim() && !injectedEnvKeys(process.env).has('PIALO_UI_PASSWORD'));
+  if (blankExplicitPassword) {
+    throw new TunnelCliError('PIALO_UI_PASSWORD is blank. Set a password or unset the variable.', EXIT_CODE.AUTH_CONFIG_ERROR);
+  }
+  if (hasUiPasswordConfigured(uiPassword) || process.env.PIALO_UI_PASSWORD_FILE !== undefined) {
     return;
   }
   if (!isNetworkExposedBindHost(bindHost)) {

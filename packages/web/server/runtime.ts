@@ -96,6 +96,8 @@ import { createNotificationEmitterRuntime } from './lib/notifications/emitter-ru
 import { createNotificationTriggerRuntime } from './lib/notifications/runtime.js';
 import { createPushRuntime } from './lib/notifications/push-runtime.js';
 import { createApnsRuntime } from './lib/notifications/apns-runtime.js';
+import { resolveStartupUiPassword } from './lib/ui-auth/ui-password-file.js';
+import { publishDockerHealthTarget } from '../bin/lib/docker-health-target.js';
 import { createGracefulShutdownRuntime } from './lib/server-frame/shutdown-runtime.js';
 import { createPairingTransportRuntime } from './lib/server-frame/pairing-transports-runtime.js';
 import { createHostEnvironmentRuntime } from './lib/pi/host-env.js';
@@ -118,7 +120,7 @@ type BootstrapInput = Parameters<ReturnType<typeof createBootstrapRuntime>['setu
 interface WebUiServerOptions {
   port?: number | undefined;
   host?: string | undefined;
-  uiPassword?: string | null | undefined;
+  uiPassword?: string | null | undefined; uiPasswordFile?: string | undefined;
   tryCfTunnel?: boolean | undefined;
   apiOnly?: boolean | undefined;
   tunnelMode?: string | undefined;
@@ -863,9 +865,7 @@ async function main(options: WebUiServerOptions = {}) {
     effectiveBindHost,
     getActivePort: () => tunnelRuntimeContext.getActivePort(),
   });
-  const uiPassword = isString(options.uiPassword)
-    ? options.uiPassword
-    : (isString(process.env.PIALO_UI_PASSWORD) ? process.env.PIALO_UI_PASSWORD : null);
+  const uiPassword = await resolveStartupUiPassword({ uiPassword: options.uiPassword, uiPasswordFile: options.uiPasswordFile ?? process.env.PIALO_UI_PASSWORD_FILE }, process.env.PIALO_UI_PASSWORD);
   if (
     isNetworkExposedBindHost(effectiveBindHost)
     && !(isString(uiPassword) && uiPassword.trim().length > 0)
@@ -966,7 +966,7 @@ async function main(options: WebUiServerOptions = {}) {
   server = requestSecurityRuntime.guardPasswordlessHosts(http.createServer(app), () => uiAuthController?.enabled === true, () => tunnelAuthController.getActiveTunnelOrigin());
   server.keepAliveTimeout = 125_000;
   server.headersTimeout = 126_000;
-  gracefulShutdownRuntime.trackServerConnections(server);
+  gracefulShutdownRuntime.trackServerConnections(server); const containerInstanceId = publishDockerHealthTarget(server, process.env.PIALO_CONTAINER_HEALTH_FILE);
   let tunnelRuntimeContextHolder: ReturnType<typeof tunnelWiringRuntime.initialize> | null = null;
 
   const bootstrapResult = bootstrapRuntime.setupBaseRoutes(app, {
@@ -979,7 +979,7 @@ async function main(options: WebUiServerOptions = {}) {
       piProtocolVersion: PROTOCOL_VERSION,
       piHostReady: Boolean(piHost),
       desktopNotifyEnabled: ENV_DESKTOP_NOTIFY,
-      apiOnly,
+      apiOnly, containerInstanceId,
     }),
     getServerPort: () => {
       const activePort = tunnelRuntimeContextHolder?.getActivePort?.();

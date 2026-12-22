@@ -54,6 +54,7 @@ ENV NODE_ENV=production
 ENV LANG=C.UTF-8
 
 COPY scripts/docker-entrypoint.sh /home/pialo/pialo-entrypoint.sh
+COPY scripts/docker-healthcheck.sh /home/pialo/pialo-healthcheck.sh
 
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/packages/web/node_modules ./packages/web/node_modules
@@ -65,5 +66,8 @@ COPY --from=builder /app/packages/web/build ./packages/web/build
 COPY --from=builder /app/packages/web/dist ./packages/web/dist
 
 EXPOSE 3100
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=45s --retries=3 \
+  CMD ["sh", "/home/pialo/pialo-healthcheck.sh"]
 
 ENTRYPOINT ["sh", "/home/pialo/pialo-entrypoint.sh"]
