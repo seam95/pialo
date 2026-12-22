@@ -13,11 +13,12 @@ describe('createRuntimeUrlResolver', () => {
     try {
       Object.defineProperty(globalThis, 'window', {
         configurable: true,
+        writable: true,
         value,
       });
       return callback();
     } finally {
-      Object.defineProperty(globalThis, 'window', { configurable: true, value: originalWindow });
+      Object.defineProperty(globalThis, 'window', { configurable: true, writable: true, value: originalWindow });
     }
   };
 
@@ -208,6 +209,64 @@ describe('createRuntimeUrlResolver', () => {
     expect(absolute.api('/api/source-control/github/issues/list', repeated)).toBe(
       'https://api.example/api/source-control/github/issues/list?label=bug&label=docs',
     );
+  });
+
+  test('keeps the URL auth token off absolute URLs the runtime does not own', () => {
+    setRuntimeUrlAuthToken('pl_url_secret', Date.now() + 60_000);
+    try {
+      const urls = createRuntimeUrlResolver({ apiBaseUrl: 'https://api.example' });
+
+      expect(urls.authenticatedAsset('https://attacker.example/img.png')).toBe('https://attacker.example/img.png');
+      expect(urls.assetWithUrlToken('https://attacker.example/img.png', 'pl_url_guest')).toBe('https://attacker.example/img.png');
+      expect(urls.authenticatedAsset('https://api.example/api/projects/p1/icon')).toBe(
+        'https://api.example/api/projects/p1/icon?pl_url_token=pl_url_secret',
+      );
+      expect(urls.sse('https://attacker.example/events')).toBe('https://attacker.example/events');
+      expect(urls.websocket('wss://evil.example/ws')).toBe('wss://evil.example/ws');
+    } finally {
+      setRuntimeUrlAuthToken(null, null);
+    }
+  });
+
+  test('keeps the URL auth token on runtime origins and off opaque or missing locations', () => {
+    setRuntimeUrlAuthToken('pl_url_secret', Date.now() + 60_000);
+    try {
+      withWindow({}, () => {
+        const urls = createRuntimeUrlResolver({
+          apiBaseUrl: 'https://api.example',
+          realtimeBaseUrl: 'https://realtime.example',
+        });
+
+        expect(urls.websocket('wss://realtime.example/api/global/event/ws')).toBe(
+          'wss://realtime.example/api/global/event/ws?pl_url_token=pl_url_secret',
+        );
+        expect(urls.sse('https://realtime.example/api/pialo/events')).toBe(
+          'https://realtime.example/api/pialo/events?pl_url_token=pl_url_secret',
+        );
+        expect(urls.authenticatedAsset('file:///tmp/a.png')).toBe('file:///tmp/a.png');
+      });
+    } finally {
+      setRuntimeUrlAuthToken(null, null);
+    }
+  });
+
+  test('keeps the URL auth token off protocol-relative URLs and dot-segment escapes', () => {
+    setRuntimeUrlAuthToken('pl_url_secret', Date.now() + 60_000);
+    try {
+      const urls = createRuntimeUrlResolver({ currentHref: () => 'https://app.example/chat' });
+      const traversal = '/api/source-control/gitlab/uploads/0123456789abcdef0123456789abcdef/../../../../..//evil.example/x.png';
+      const encoded = '/api/source-control/gitlab/uploads/0123456789abcdef0123456789abcdef/%2e%2e/%2e%2e/%2e%2e/%2e%2e/%2e%2e//evil.example/x.png';
+
+      expect(urls.authenticatedAsset('//evil.example/a.png')).toBe('//evil.example/a.png');
+      expect(urls.authenticatedAsset('/\\evil.example/a.png')).toBe('/\\evil.example/a.png');
+      expect(urls.authenticatedAsset(traversal)).toBe(traversal);
+      expect(urls.authenticatedAsset(encoded)).toBe(encoded);
+      expect(urls.assetWithUrlToken(traversal, 'pl_url_guest')).toBe(traversal);
+      expect(urls.sse('//evil.example/events')).toBe('//evil.example/events');
+      expect(urls.authenticatedAsset('/api/fs/raw?path=a.png')).toBe('/api/fs/raw?path=a.png&pl_url_token=pl_url_secret');
+    } finally {
+      setRuntimeUrlAuthToken(null, null);
+    }
   });
 
   test('does not put the long-lived client token in URLs', () => {
