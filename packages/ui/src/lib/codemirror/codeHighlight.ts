@@ -3,7 +3,7 @@ import type { Extension, Transaction } from '@codemirror/state';
 import { Compartment, RangeSetBuilder } from '@codemirror/state';
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view';
 
-import { highlightsLanguage, loadHighlights } from '@/components/chat/markdown/highlightsEngine';
+import { highlightsLanguage, loadHighlights, MAX_HIGHLIGHTED_LINE_LENGTH } from '@/components/chat/markdown/highlightsEngine';
 
 
 type CodeHighlightOptions = {
@@ -80,6 +80,7 @@ const liveHighlightPlugin = (createTokenizer: (code: string) => LiveTokenizer) =
         this.tokenizer.flush(end);
         for (let index = start; index < Math.min(end, this.tokenizer.lineCount); index += 1) {
           const line = doc.line(index + 1);
+          if (line.length >= MAX_HIGHLIGHTED_LINE_LENGTH) continue;
           for (const token of this.tokenizer.getLineTokens(index).tokens) {
             const fontStyle = token.fontStyle ?? 0;
             if (!token.color && !fontStyle) continue;
@@ -109,7 +110,7 @@ export const codeHighlightExtension = (options: CodeHighlightOptions): Extension
         const lang = highlightsLanguage(highlights, options.language);
         view.dispatch({
           effects: engine.reconfigure(liveHighlightPlugin((code) => (
-            new highlights.LiveTokenizer({ code, lang, theme: options.theme, renderRange: visibleLines(view) })
+            new highlights.LiveTokenizer({ code, lang, theme: options.theme, renderRange: visibleLines(view), tokenizeMaxLineLength: MAX_HIGHLIGHTED_LINE_LENGTH })
           ))),
         });
       });

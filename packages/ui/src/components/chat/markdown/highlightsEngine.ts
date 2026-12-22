@@ -2,6 +2,8 @@ import type { Lang } from '@pierre/highlights';
 import { LANGUAGE_RELATIVES } from '@/lib/shiki/languageRelatives';
 import { MARKDOWN_HIGHLIGHTS_THEME } from '@/lib/shiki/zedThemeFromAppTheme';
 
+export const MAX_HIGHLIGHTED_LINE_LENGTH = 1000;
+
 type HighlightsModule = typeof import('@pierre/highlights');
 
 type HighlightsInput = { highlights: HighlightsModule; lang: Lang; code: string };

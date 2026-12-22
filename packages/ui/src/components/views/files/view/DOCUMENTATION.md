@@ -30,6 +30,7 @@ render functions.
 - Position memory retains coordinates only, without editor instances or file
   contents. Editor positions are read before DOM teardown collapses offsets;
   preview cleanup keeps the last scroll event's coordinates.
+- 切换文件时，只要 `loadedFilePath !== selectedFile.path` 且不是同文件原地重命名（`pendingPathMoveRef.current?.to === selectedFile.path`），在 `fileError` 分支之后、`artifactPreview` 之前立即渲染加载占位，避免在新文件就绪前用上一份大文件内容驱动新文件类型的预览或编辑器。
 - Local open-in-app actions exist only for paths on this machine. Remote hosts,
   including WSL, cannot hand their paths to this machine's default application.
 - The unavailable-HTML action changes only the current file's mode. It cannot

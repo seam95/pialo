@@ -71,3 +71,18 @@ test('incremental colors match a full pass after typing and multi-range edits', 
   view.dispatch({ changes: [{ from: 0, to: 3 }, { from: view.state.doc.length, insert: '// end\nconst c = `t`;' }] });
   expect(paintedColors(view)).toEqual(expectedColors(view.state.doc.toString()));
 });
+
+test('skips syntax tokenization for lines at or above the line-length limit while highlighting short lines', async () => {
+  const longLine = `const data = "${'x'.repeat(1500)}";`;
+  const view = new EditorView({
+    doc: `${longLine}\nconst short = 42;\n`,
+    extensions: [codeHighlightExtension({ language: 'typescript', theme })],
+    parent: document.body,
+  });
+  views.push(view);
+  await loadHighlights();
+  jest.advanceTimersByTime(20);
+  const colors = paintedColors(view);
+  expect(colors[0]?.some(Boolean)).toBe(false);
+  expect(colors[1]?.some(Boolean)).toBe(true);
+});

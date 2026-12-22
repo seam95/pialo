@@ -29,6 +29,7 @@ const { useFileDiagram, useFileViewModes, useFilePreviewModes } = await import('
 const { useFileCloseState, useFileClosing } = await import('./useFileClosing');
 const { useFileOpening } = await import('./useFileOpening');
 const { useFileFreshness } = await import('./useFileFreshness');
+const { renderFileContent } = await import('./renderFileContent');
 const { notifyWatchedFileChanged } = await import('@/lib/watchedFiles');
 
 const ROOT = '/repo';
@@ -414,6 +415,64 @@ test('a tab without unsaved text closes without asking', async () => {
   closeFilesKeepingDrafts([A, B], () => { closed = true; });
   expect(closed).toBe(true);
   expect(useFileDraftsStore.getState().pendingClose).toBeNull();
+});
+
+test('shows loading instead of stale content while switching files, keeps in-place moves visible, and prefers errors', () => {
+  const loadingNode = <div data-testid="loading" />;
+  const errorNode = <div data-testid="error" />;
+  const markdownNode = <div data-testid="md" />;
+  let markdownCalls = 0;
+  const render = (overrides: {
+    selectedPath?: string;
+    loadedFilePath?: string | null;
+    fileError?: string | null;
+    fileLoading?: boolean;
+    pendingMoveTo?: string | null;
+  }) => renderFileContent({
+    artifacts: {
+      artifactPreview: null,
+      fileLoadingState: loadingNode,
+      renderFileErrorState: () => errorNode,
+    },
+    diagram: { diagramEditorRef: { current: null }, drawioRemountNonce: 0 },
+    draft: { draftContent: 'stale json' },
+    fileAssets: { isPdfAssetAuthLoading: false },
+    fileDocument: {
+      editorDocumentPath: overrides.loadedFilePath ?? null,
+      fileContent: 'stale json',
+      fileError: overrides.fileError ?? null,
+      fileLoading: overrides.fileLoading ?? false,
+      loadedFilePath: overrides.loadedFilePath ?? null,
+      pendingPathMoveRef: { current: overrides.pendingMoveTo ? { from: '/repo/old.md', to: overrides.pendingMoveTo } : null },
+    },
+    fileKinds: { canUseShikiFileView: false, isDrawio: false, isHtml: false, isJson: false, isMarkdown: true },
+    filePreviewModes: { diagramEditorXml: '', getMdViewMode: () => 'preview', handleDiagramChange: () => {} },
+    filePreviewRendering: {
+      // SAFETY: Markdown preview returns before reading or passing the code virtualizer.
+      mainViewVirtualizer: null as never,
+      renderShikiFileView: () => <div />,
+      restoreMainCodeScroll: () => {},
+    },
+    tabs: { selectedFile: { path: overrides.selectedPath ?? '/repo/README.md', name: 'README.md', extension: 'md', type: 'file' } },
+    viewModes: { drawioViewMode: 'edit', htmlViewMode: 'edit', jsonViewMode: 'text', textViewMode: 'view' },
+    htmlContent: () => null,
+    markdownContent: () => {
+      markdownCalls += 1;
+      return markdownNode;
+    },
+    sourceEditor: () => null,
+    // SAFETY: renderFileContent reads `t` only for the empty-selection state, which this test does not enter.
+    t: ((key: string) => key) as never,
+  });
+
+  expect(render({ selectedPath: '/repo/README.md', loadedFilePath: '/repo/bundle.json', fileLoading: false })).toBe(loadingNode);
+  expect(render({ selectedPath: '/repo/README.md', loadedFilePath: null, fileLoading: false })).toBe(loadingNode);
+  expect(markdownCalls).toBe(0);
+
+  expect(render({ selectedPath: '/repo/README.md', loadedFilePath: '/repo/old.md', pendingMoveTo: '/repo/README.md' })).toBe(markdownNode);
+  expect(markdownCalls).toBe(1);
+
+  expect(render({ selectedPath: '/repo/README.md', loadedFilePath: '/repo/bundle.json', fileError: 'ENOENT' })).toBe(errorNode);
 });
 
 process.on('exit', () => {
