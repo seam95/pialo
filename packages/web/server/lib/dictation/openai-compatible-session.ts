@@ -27,7 +27,8 @@ export class OpenAICompatibleTranscriptionSession extends EventEmitter<OpenAICom
   declare connected: boolean;
   declare segmentId: string;
   declare previousSegmentId: string | null;
-  declare pcm16: Buffer;
+  declare pcm16Chunks: Buffer[];
+  declare pcm16Bytes: number;
   declare endpointPath: string | undefined;
 
   constructor(config: OpenAICompatibleSessionConfig) {
@@ -37,7 +38,8 @@ export class OpenAICompatibleTranscriptionSession extends EventEmitter<OpenAICom
     this.connected = false;
     this.segmentId = randomUUID();
     this.previousSegmentId = null;
-    this.pcm16 = Buffer.alloc(0);
+    this.pcm16Chunks = [];
+    this.pcm16Bytes = 0;
     this.endpointPath = undefined;
   }
 
@@ -65,7 +67,8 @@ export class OpenAICompatibleTranscriptionSession extends EventEmitter<OpenAICom
       this.emit('error', new Error('STT session not connected'));
       return;
     }
-    this.pcm16 = this.pcm16.length === 0 ? chunk : Buffer.concat([this.pcm16, chunk]);
+    this.pcm16Chunks.push(chunk);
+    this.pcm16Bytes += chunk.length;
   }
 
   commit() {
@@ -76,10 +79,15 @@ export class OpenAICompatibleTranscriptionSession extends EventEmitter<OpenAICom
 
     const committedId = this.segmentId;
     const previousSegmentId = this.previousSegmentId;
-    const committedPcm16 = this.pcm16;
+    const committedPcm16 = this.pcm16Chunks.length === 0
+      ? Buffer.alloc(0)
+      : this.pcm16Chunks.length === 1
+        ? (this.pcm16Chunks[0] ?? Buffer.alloc(0))
+        : Buffer.concat(this.pcm16Chunks, this.pcm16Bytes);
     this.previousSegmentId = committedId;
     this.segmentId = randomUUID();
-    this.pcm16 = Buffer.alloc(0);
+    this.pcm16Chunks = [];
+    this.pcm16Bytes = 0;
     this.emit('committed', { segmentId: committedId, previousSegmentId });
 
     void (async () => {
@@ -106,12 +114,14 @@ export class OpenAICompatibleTranscriptionSession extends EventEmitter<OpenAICom
   }
 
   clear() {
-    this.pcm16 = Buffer.alloc(0);
+    this.pcm16Chunks = [];
+    this.pcm16Bytes = 0;
     this.segmentId = randomUUID();
   }
 
   close() {
     this.connected = false;
-    this.pcm16 = Buffer.alloc(0);
+    this.pcm16Chunks = [];
+    this.pcm16Bytes = 0;
   }
 }

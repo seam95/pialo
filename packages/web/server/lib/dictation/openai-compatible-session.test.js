@@ -80,4 +80,18 @@ describe('OpenAICompatibleTranscriptionSession endpoint path', () => {
 
     await expect(session.connect()).rejects.toThrow(/path, not a URL/i);
   });
+
+  it('appends many chunks without calling Buffer.concat per chunk', async () => {
+    const concatSpy = await import('vitest').then(({ vi }) => vi.spyOn(Buffer, 'concat'));
+    const session = new OpenAICompatibleTranscriptionSession({
+      baseURL: 'http://127.0.0.1:9/v1', model: 'whisper-1', language: 'en',
+    });
+    await session.connect();
+    for (let i = 0; i < 20; i += 1) {
+      session.appendPcm16(Buffer.alloc(320, i));
+    }
+    expect(concatSpy).toHaveBeenCalledTimes(0);
+    concatSpy.mockRestore();
+    session.close();
+  });
 });

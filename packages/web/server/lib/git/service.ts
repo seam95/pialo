@@ -30,6 +30,7 @@ import { decodeDetectedText } from '../fs/text-encoding.js';
 import { literalPathspec, readIndexEntries, restoreIndexEntries, unstageIndexEntries, type IndexEntrySnapshot } from './index-snapshot.js';
 import { assertValidBranchName } from './existing-branch-refs.js';
 import { createStashOperations } from './stash.js';
+import { buildUnpublishedBaseRefCandidates, pickExistingUnpublishedBaseRef } from './unpushed-count-candidates.js';
 import { createSubmoduleArchive } from './worktree-archive-submodules.js';
 import { createWorktreeSnapshots, type WorktreeState } from './worktree-snapshot.js';
 import {
@@ -2757,29 +2758,12 @@ async function readStatus(normalizedDirectory: string, lightMode: boolean) {
     }
 
     const selectBaseRefForUnpublished = async () => {
-      const candidates = [];
-
-      const originHead = await git
-        .raw(['symbolic-ref', '-q', 'refs/remotes/origin/HEAD'])
-        .then((value) => String(value || '').trim())
-        .catch(() => '');
-
-      if (originHead) {
-        candidates.push(originHead.replace(/^refs\/remotes\//, ''));
-      }
-
-      candidates.push('origin/main', 'origin/master', 'main', 'master');
-
-      for (const ref of candidates) {
-        if (ref === status.current) continue;
-        const exists = await git
-          .raw(['rev-parse', '--verify', ref])
-          .then((value) => String(value || '').trim())
-          .catch(() => '');
-        if (exists) return ref;
-      }
-
-      return null;
+      const originHead = await git.raw(['symbolic-ref', '-q', 'refs/remotes/origin/HEAD']).then((value) => String(value || '').trim()).catch(() => '');
+      const candidates = buildUnpublishedBaseRefCandidates(originHead, status.current ?? '');
+      if (candidates.length === 0) return null;
+      const output = await git.raw(['for-each-ref', '--format=%(refname)', ...candidates.map((item) => item.fullRef)]).catch(() => '');
+      const existing = new Set(String(output || '').split(/\r?\n/).filter(Boolean));
+      return pickExistingUnpublishedBaseRef(candidates, existing);
     };
 
     const tracking = status.tracking || null;

@@ -91,6 +91,22 @@ describe('SherpaSegmentTranscriptionSession', () => {
     expect(second.pcm16.length).toBe(pcm(3).length);
     expect(first.segmentId).not.toBe(second.segmentId);
   });
+
+  it('buffers chunks until takePendingSegment instead of concatenating on each append', async () => {
+    const { vi } = await import('vitest');
+    const concatSpy = vi.spyOn(Buffer, 'concat');
+    const engine = new RecordingEngine();
+    const session = new SherpaSegmentTranscriptionSession({ engine });
+    await session.connect();
+    for (let i = 0; i < 20; i += 1) {
+      session.appendPcm16(Buffer.alloc(160, i));
+    }
+    expect(concatSpy).toHaveBeenCalledTimes(0);
+    const pending = session.takePendingSegment();
+    expect(pending.pcm16.length).toBe(3200);
+    expect(concatSpy).toHaveBeenCalledTimes(1);
+    concatSpy.mockRestore();
+  });
 });
 
 describe('SherpaOfflineRecognizerEngine', () => {

@@ -7,8 +7,8 @@ import { getFileTypeIconHref } from '@/lib/fileTypeIcons';
 import { findAttachmentCitationRanges, findLocalFileLinks } from '../../attachmentCitations';
 import { resolveHighlightSegments, DEFAULT_HIGHLIGHT_CLASS, type HighlightRange } from '../../composerHighlight';
 import { findSessionLinks, sessionLinkKey } from '@/lib/sessionLinks';
-import { filterKnownTokens, scanSkillMentions } from '../language/prefixTokens';
-import { tokenizeComposer, tokenizeMentions, type ComposerLanguageContext } from '../language/tokenize';
+import { tokenizeComposerWithTokens, type ComposerLanguageContext, type ComposerSkillToken } from '../language/tokenize';
+import type { MentionRange } from '../../composerHighlight';
 
 const WEB_LINK = /https?:\/\/[^\s<>()"'`]+/gi;
 
@@ -141,7 +141,13 @@ const basename = (path: string): string => {
 
 type ReferenceChipDecorations = { chips: DecorationSet; glue: DecorationSet };
 
-function referenceChips(text: string, context: ComposerLanguageContext, typingEnd: number | null): ReferenceChipDecorations {
+function referenceChips(
+    text: string,
+    context: ComposerLanguageContext,
+    typingEnd: number | null,
+    mentions: readonly MentionRange[],
+    skills: readonly ComposerSkillToken[],
+): ReferenceChipDecorations {
     if (context.inputMode === 'shell' || !text) return { chips: Decoration.none, glue: Decoration.none };
     const themeVariant = context.fileIconVariant ?? 'dark';
     const chips: ChipRange[] = [];
@@ -183,15 +189,15 @@ function referenceChips(text: string, context: ComposerLanguageContext, typingEn
         const hint = context.mentionDismissal?.hint;
         const titleOf = (name: string) => (hint ? `@${name}\n${hint}` : `@${name}`);
         const dismissable = (name: string) => (context.mentionDismissal ? name : undefined);
-        for (const mention of tokenizeMentions(text, context)) {
+        for (const mention of mentions) {
             const name = text.slice(mention.start + 1, mention.end);
             const iconHref = /[\\/]$/.test(name) ? FOLDER_CHIP_ICON_HREF : getFileTypeIconHref(name, { themeVariant });
             addToken(mention.start, mention.end, new ReferenceChipWidget(basename(name), titleOf(name), iconHref, { dismissName: dismissable(name) }));
         }
     }
 
-    if (context.knownSkillNames) {
-        for (const token of filterKnownTokens(scanSkillMentions(text), context.knownSkillNames)) {
+    if (skills.length > 0) {
+        for (const token of skills) {
             const title = text.startsWith('/skill:', token.start)
                 ? text.slice(token.start, token.end)
                 : `$${token.name}`;
@@ -230,7 +236,7 @@ function referenceChips(text: string, context: ComposerLanguageContext, typingEn
 const chipGlue = Decoration.mark({ attributes: { style: 'white-space: nowrap' } });
 
 function buildDecorations(text: string, context: ComposerLanguageContext, typingEnd: number | null = null) {
-    const ranges = tokenizeComposer(text, context);
+    const { ranges, mentions, skills } = tokenizeComposerWithTokens(text, context);
     const builder = new RangeSetBuilder<Decoration>();
     for (const segment of resolveHighlightSegments(text, ranges)) {
         if (segment.className === DEFAULT_HIGHLIGHT_CLASS) continue;
@@ -238,7 +244,7 @@ function buildDecorations(text: string, context: ComposerLanguageContext, typing
     }
     return {
         highlights: builder.finish(),
-        ...referenceChips(text, context, typingEnd),
+        ...referenceChips(text, context, typingEnd, mentions, skills),
         isolates: context.inputMode === 'shell' && text.length > 0
             ? Decoration.set([ltrIsolate.range(0, text.length)])
             : technicalIsolates(ranges),

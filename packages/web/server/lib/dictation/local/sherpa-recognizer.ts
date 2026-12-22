@@ -228,7 +228,8 @@ export class SherpaSegmentTranscriptionSession extends EventEmitter {
   connected: boolean;
   currentSegmentId: string | null;
   previousSegmentId: string | null;
-  pcm16: Buffer;
+  pcm16Chunks: Buffer[];
+  pcm16Bytes: number;
 
   constructor({ engine }: { engine: Pick<SherpaOfflineRecognizerEngine, 'sampleRate' | 'decodePcm16'> }) {
     super();
@@ -237,7 +238,8 @@ export class SherpaSegmentTranscriptionSession extends EventEmitter {
     this.connected = false;
     this.currentSegmentId = null;
     this.previousSegmentId = null;
-    this.pcm16 = Buffer.alloc(0);
+    this.pcm16Chunks = [];
+    this.pcm16Bytes = 0;
   }
 
   async connect() {
@@ -253,7 +255,8 @@ export class SherpaSegmentTranscriptionSession extends EventEmitter {
       this.emit('error', new Error('Sherpa transcription session not connected'));
       return;
     }
-    this.pcm16 = this.pcm16.length === 0 ? chunk : Buffer.concat([this.pcm16, chunk]);
+    this.pcm16Chunks.push(chunk);
+    this.pcm16Bytes += chunk.length;
   }
 
   takePendingSegment(): PendingSegment | null {
@@ -263,11 +266,16 @@ export class SherpaSegmentTranscriptionSession extends EventEmitter {
     }
     const segmentId = this.currentSegmentId;
     const previousSegmentId = this.previousSegmentId;
-    const pcm16 = this.pcm16;
+    const pcm16 = this.pcm16Chunks.length === 0
+      ? Buffer.alloc(0)
+      : this.pcm16Chunks.length === 1
+        ? (this.pcm16Chunks[0] ?? Buffer.alloc(0))
+        : Buffer.concat(this.pcm16Chunks, this.pcm16Bytes);
 
     this.previousSegmentId = segmentId;
     this.currentSegmentId = randomUUID();
-    this.pcm16 = Buffer.alloc(0);
+    this.pcm16Chunks = [];
+    this.pcm16Bytes = 0;
 
     this.emit('committed', { segmentId, previousSegmentId });
 
@@ -299,13 +307,15 @@ export class SherpaSegmentTranscriptionSession extends EventEmitter {
     if (!this.connected) {
       return;
     }
-    this.pcm16 = Buffer.alloc(0);
+    this.pcm16Chunks = [];
+    this.pcm16Bytes = 0;
     this.currentSegmentId = randomUUID();
   }
 
   close() {
     this.connected = false;
     this.currentSegmentId = null;
-    this.pcm16 = Buffer.alloc(0);
+    this.pcm16Chunks = [];
+    this.pcm16Bytes = 0;
   }
 }

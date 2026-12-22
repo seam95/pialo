@@ -45,16 +45,25 @@ export function tokenizeMentions(
     return ranges;
 }
 
-export function tokenizeComposer(
+export type ComposerSkillToken = ReturnType<typeof scanSkillMentions>[number];
+
+export type ComposerTokenScan = {
+    ranges: HighlightRange[];
+    mentions: MentionRange[];
+    skills: ComposerSkillToken[];
+};
+
+export function tokenizeComposerWithTokens(
     text: string,
     context: ComposerLanguageContext,
-): HighlightRange[] {
-    if (!text || context.inputMode === 'shell') return [];
+): ComposerTokenScan {
+    if (!text || context.inputMode === 'shell') return { ranges: [], mentions: [], skills: [] };
 
+    const mentions = tokenizeMentions(text, context);
     const ranges: HighlightRange[] = [
         ...tokenizeMarkdown(text),
         ...highlightFencedCode(text),
-        ...mentionRangesToHighlightRanges(tokenizeMentions(text, context)),
+        ...mentionRangesToHighlightRanges(mentions),
         ...pathHighlightRanges(text),
     ];
 
@@ -62,12 +71,12 @@ export function tokenizeComposer(
         ranges.push({ start: token.start, end: token.end, style: 'mentionCommand' });
     }
 
-    if (context.knownSkillNames) {
-        for (const token of filterKnownTokens(scanSkillMentions(text), context.knownSkillNames)) {
-            ranges.push({ start: token.start, end: token.end, style: 'mentionCommand' });
-        }
+    const skills = context.knownSkillNames
+        ? filterKnownTokens(scanSkillMentions(text), context.knownSkillNames)
+        : [];
+    for (const token of skills) {
+        ranges.push({ start: token.start, end: token.end, style: 'mentionCommand' });
     }
-
 
     if (context.attachmentFilenames.length > 0 && text.includes('[')) {
         for (const range of findAttachmentCitationRanges(text, [...context.attachmentFilenames])) {
@@ -75,5 +84,12 @@ export function tokenizeComposer(
         }
     }
 
-    return ranges;
+    return { ranges, mentions, skills };
+}
+
+export function tokenizeComposer(
+    text: string,
+    context: ComposerLanguageContext,
+): HighlightRange[] {
+    return tokenizeComposerWithTokens(text, context).ranges;
 }

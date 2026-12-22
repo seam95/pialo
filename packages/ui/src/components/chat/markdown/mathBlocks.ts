@@ -36,6 +36,7 @@ function stripContainerPrefixes(line: string, listContentIndent: number | null) 
 }
 
 export function bracketMathBlocks(text: string): BracketMathBlock[] {
+  if (!text.includes('\\[')) return [];
   const blocks: BracketMathBlock[] = [];
   let fence: { char: string; length: number } | null = null;
   let listContentIndent: number | null = null;

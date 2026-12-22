@@ -38,6 +38,7 @@ import { usePaletteFileSearch } from '@/hooks/usePaletteFileSearch';
 import { ConversationSearchResults } from '@/components/ui/ConversationSearchResults';
 import { searchNotice, searchSettledEmpty } from '@/components/ui/searchNotice';
 import { paletteVisibility, type PaletteScope } from './paletteScopes';
+import { buildCommandPaletteMetadataItems, selectRecentPaletteSessions } from './commandPaletteSessions';
 import { openSearchTarget } from '@/lib/router/searchNavigation';
 import { cn } from '@/lib/utils';
 
@@ -160,15 +161,9 @@ export const CommandPalette: React.FC = () => {
     return entries;
   }, [run, setSettingsDialogOpen, setSettingsPage, t]);
 
-  const metadataItems = React.useMemo(() => [...sessions, ...archivedSessions].map((session) => ({
-    sessionId: session.id,
-    title: session.title ?? '',
-    projectLabel: null,
-    worktreeLabel: null,
-    directory: resolveGlobalSessionDirectory(session) ?? null,
-    archived: session.time.archived != null,
-    updatedAt: session.time.updated,
-  })), [archivedSessions, sessions]);
+  const metadataItems = React.useMemo(() => (
+    isOpen ? buildCommandPaletteMetadataItems(sessions, archivedSessions, resolveGlobalSessionDirectory) : []
+  ), [archivedSessions, isOpen, sessions]);
 
   const visibility = paletteVisibility(scope);
   const showCommands = visibility.commands;
@@ -197,10 +192,10 @@ export const CommandPalette: React.FC = () => {
   const visibleGroups = showConversations && query ? PALETTE_LIFECYCLES.map((lifecycle) => conversationSearch.state[lifecycle]) : [];
   const searchStatusNotice = searchNotice(visibleGroups.map((group) => group.status));
   const recentRows = React.useMemo(() => (
-    !query && showConversations
-      ? sessions.slice(0, SESSION_LIMIT).map((session) => ({ session, directory: resolveGlobalSessionDirectory(session) }))
+    isOpen && !query && showConversations
+      ? selectRecentPaletteSessions(sessions, SESSION_LIMIT, resolveGlobalSessionDirectory)
       : []
-  ), [query, sessions, showConversations]);
+  ), [isOpen, query, sessions, showConversations]);
   const showNoResults = filteredCommands.length + scoredFiles.length + recentRows.length === 0 && searchSettledEmpty(visibleGroups);
 
   const selectRow = (row: ConversationSearchRow) => {

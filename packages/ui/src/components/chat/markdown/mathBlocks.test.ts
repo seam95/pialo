@@ -33,4 +33,8 @@ describe('bracketMathBlocks', () => {
     expect(blocks).toHaveLength(1);
     expect(markdown.slice(blocks[0].start, blocks[0].end)).toBe('\\[\nreal + math\n\\]');
   });
+
+  test('returns empty immediately when text has no bracket math delimiter', () => {
+    expect(bracketMathBlocks('plain paragraph\nwith no math\n```ts\nconst a = 1;\n```')).toEqual([]);
+  });
 });

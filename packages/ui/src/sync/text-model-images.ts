@@ -1,4 +1,5 @@
 import { attachmentBasename } from "@/lib/attachmentIdentity"
+import { decodeBase64Bytes } from "@/lib/base64"
 import { piClient } from "@/lib/pi/client"
 import type { AttachedFile } from "@/stores/types/sessionTypes"
 import { useConfigStore } from "@/stores/useConfigStore"
@@ -35,7 +36,7 @@ const decodeDataUrl = (url: string): Uint8Array | null => {
   const payload = url.slice(comma + 1)
   try {
     if (!url.slice(0, comma).toLowerCase().endsWith(";base64")) return new TextEncoder().encode(decodeURIComponent(payload))
-    return Uint8Array.from(atob(payload), (char) => char.charCodeAt(0))
+    return decodeBase64Bytes(payload)
   } catch {
     return null
   }

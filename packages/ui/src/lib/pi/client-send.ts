@@ -1,6 +1,7 @@
 import type { ImageContent, PromptDisplay, PromptFileMention, WireJson, WireModel, WsParams } from "@pialo/contracts"
 import { WS_METHODS } from "@pialo/contracts"
 
+import { decodeBase64Bytes } from "@/lib/base64"
 import { readContextPart } from "@/lib/messages/contextParts"
 import { runtimeFetch } from "@/lib/runtime-fetch"
 import type { SyntheticContextInput } from "./client-types"
@@ -101,8 +102,7 @@ const decodeTextAttachment = async (file: FileInputLite): Promise<string | null>
   const payload = url.slice(comma + 1)
   if (!metadata.endsWith(";base64")) return decodeURIComponent(payload)
   try {
-    const binary = atob(payload)
-    return new TextDecoder().decode(Uint8Array.from(binary, (char) => char.charCodeAt(0)))
+    return new TextDecoder().decode(decodeBase64Bytes(payload))
   } catch {
     return null
   }
