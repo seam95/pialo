@@ -1,5 +1,5 @@
 import { BLOCK_PATH_TOKEN_RE, localPathFromFileUrl, normalizeReferencePath, parseFileReference } from '../fileReferenceParser';
-import { checkFileReference, fileReferenceExists, findUniqueFileByName, lookupFilesByName } from '../fileReferenceStat';
+import { checkFileReference, fileReferenceExists, findUniqueFileByName, isLookupableFilePath, lookupFilesByName } from '../fileReferenceStat';
 import { toastContextFileOpenFailure } from '@/lib/contextFileOpenGuard';
 import { isFilePathWithinDirectory, toAbsoluteFilePath } from '@/lib/path-utils';
 import { getRuntimeKey } from '@/lib/runtime-switch';
@@ -49,18 +49,18 @@ export function useOpenTappedMarkdownFile() {
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
-  return React.useCallback(async (raw: string) => {
-    const reference = resolveMarkdownFile(raw, directory);
+  return React.useCallback(async (raw: string, isActive: () => boolean = () => true, inputKind: FileReferenceSource = 'path') => {
+    const reference = resolveMarkdownFile(raw, directory, 'click', inputKind);
     if (!reference) return;
     const runtimeKey = getRuntimeKey();
     const check = await checkFileReference(reference.resolvedPath, directory);
-    const named = check === 'missing' && !/[\\/]/.test(reference.path)
+    const named = check === 'missing' && isLookupableFilePath(reference.path)
       ? await lookupFilesByName(reference.path, directory)
       : [];
-    if (!mounted.current || getRuntimeKey() !== runtimeKey) return;
+    if (!mounted.current || !isActive() || getRuntimeKey() !== runtimeKey) return;
     if (check === 'failed' || !named || named.length > 1) toastContextFileOpenFailure(reference.resolvedPath, { reason: 'unreadable', message: null });
     else if (check === 'missing' && named.length === 0) toastContextFileOpenFailure(reference.resolvedPath, { reason: 'missing' });
-    else await open(raw, named[0] ?? reference.resolvedPath);
+    else await open(raw, named[0] ?? reference.resolvedPath, false, inputKind);
   }, [directory, open]);
 }
 
@@ -119,7 +119,8 @@ export async function confirmMarkdownFile(raw: string, directory: string, inputK
   if (!reference) return null;
   if (!isFilePathWithinDirectory(reference.resolvedPath, directory)) return reference.resolvedPath;
   if (await fileReferenceExists(reference.resolvedPath, directory)) return reference.resolvedPath;
-  return !/[\\/]/.test(reference.path) ? findUniqueFileByName(reference.path, directory) : null;
+  if (!isLookupableFilePath(reference.path)) return null;
+  return findUniqueFileByName(reference.path, directory);
 }
 
 export async function confirmCodePaths(code: string, directory: string, limit: number, confirm: (raw: string) => Promise<string | null> = (raw) => confirmMarkdownFile(raw, directory)): Promise<ConfirmedCodePath[]> {

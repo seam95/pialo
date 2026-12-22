@@ -2559,7 +2559,7 @@ describe('fs stat directory error handling', () => {
       await mkdir(path.join(directory, 'fs'));
       await mkdir(path.join(directory, 'git'));
       await mkdir(path.join(directory, 'shared'));
-      const helpers = ['routes', 'canonical-path', 'byte-range', 'preview-bridge', 'file-response-headers', 'workspace-file-names', 'content-search', 'search', 'workspace-target', 'exec-output', 'exec-command', 'exec-jobs', 'windows-shell-open', 'text-encoding', 'text-read', 'text-write', 'text-file-routes', 'literal-ignore'];
+      const helpers = ['routes', 'canonical-path', 'byte-range', 'preview-bridge', 'file-response-headers', 'workspace-file-names', 'relative-path-query', 'content-search', 'search', 'workspace-target', 'exec-output', 'exec-command', 'exec-jobs', 'windows-shell-open', 'text-encoding', 'text-read', 'text-write', 'text-file-routes', 'literal-ignore'];
       const require = createRequire(import.meta.url);
       const compiler = path.join(path.dirname(require.resolve('typescript/package.json')), 'bin/tsc');
       execFileSync(process.execPath, [
@@ -3200,10 +3200,13 @@ describe('GET /api/fs/find-by-name', () => {
     };
 
     expect((await ask('Renderer.tsx')).body).toEqual({ paths: [path.join(repo, 'src/chat/Renderer.tsx')] });
+    expect((await ask('chat/Renderer.tsx')).body).toEqual({ paths: [path.join(repo, 'src/chat/Renderer.tsx')] });
     expect((await ask('util.ts')).body.paths.sort()).toEqual([path.join(repo, 'lib/util.ts'), path.join(repo, 'src/util.ts')].sort());
+    expect((await ask('src/util.ts')).body).toEqual({ paths: [path.join(repo, 'src/util.ts')] });
     expect((await ask('README.md')).body).toEqual({ paths: [path.join(repo, 'README.md')] });
     expect((await ask('Missing.ts')).body).toEqual({ paths: [] });
-    for (const bad of ['src/util.ts', '*.ts', '', '..']) {
+    expect((await ask('at/Renderer.tsx')).body).toEqual({ paths: [] });
+    for (const bad of ['/src/util.ts', 'src/../util.ts', 'src\\util.ts', 'src//util.ts', 'C:\\util.ts', '*.ts', '', '..']) {
       expect((await ask(bad)).statusCode, bad).toBe(400);
     }
   });

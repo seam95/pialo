@@ -9,6 +9,7 @@ import { registerTextFileRoutes } from './text-file-routes.js';
 import { readTextFile } from './text-read.js';
 import { directoryReachability } from '../directory-reachability/index.js';
 import { createWorkspaceFileNameIndex } from './workspace-file-names.js';
+import { parseFileNameQuery } from './relative-path-query.js';
 import { createFsSearchRuntime, createGitCheckIgnoreTimeoutMs } from './search.js';
 import { listLiteralIgnoredNames, splitIgnoreCheckNames } from './literal-ignore.js';
 import { EXEC_JOB_MAX_OUTPUT_BYTES } from './exec-output.js';
@@ -1003,9 +1004,10 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
 
   const workspaceFileNames = createWorkspaceFileNameIndex({ spawn, resolveGitBinary: resolveGitBinaryForSpawn });
   app.get('/api/fs/find-by-name', async (req, res) => {
-    const name = isStringInput(req.query.name) ? req.query.name.trim() : '';
-    if (!name || name.length > 255 || name === '.' || name === '..' || /[/\\*?[\]:]/.test(name)) {
-      return res.status(400).json({ error: 'A plain file name is required' });
+    const raw = isStringInput(req.query.name) ? req.query.name : '';
+    const name = parseFileNameQuery(raw);
+    if (!name) {
+      return res.status(400).json({ error: 'A plain file name or a relative path suffix is required' });
     }
     const project = await resolveProjectDirectory(req);
     if (!project.directory) {

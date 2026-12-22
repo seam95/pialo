@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 
-import { fileReferenceExists } from './fileReferenceStat';
+import { fileReferenceExists, isLookupableFilePath } from './fileReferenceStat';
 
 const originalFetch = globalThis.fetch;
 
@@ -73,5 +73,31 @@ describe('fileReferenceExists directory scoping (issue 3019)', () => {
 
     expect(warm).toBe(true);
     expect(calls).toHaveLength(1);
+  });
+});
+
+describe('isLookupableFilePath', () => {
+  test('accepts plain names and clean relative path suffixes', () => {
+    expect(isLookupableFilePath('util.ts')).toBe(true);
+    expect(isLookupableFilePath('chat/Renderer.tsx')).toBe(true);
+    expect(isLookupableFilePath('a/b/c.md')).toBe(true);
+  });
+
+  test('rejects empty, oversized, absolute, traversal, backslash, and glob paths', () => {
+    for (const invalid of [
+      '',
+      'a'.repeat(256),
+      '/src/util.ts',
+      '~/util.ts',
+      'C:\\util.ts',
+      'src\\util.ts',
+      'src/../util.ts',
+      './util.ts',
+      'src//util.ts',
+      'src/*.ts',
+      'src/util.ts:12',
+    ]) {
+      expect(isLookupableFilePath(invalid)).toBe(false);
+    }
   });
 });

@@ -69,6 +69,7 @@ A single command that prints without stopping would otherwise exhaust memory bef
        when omitted), `query`, `limit` (default 60, clamped to 1..500),
        `includeHidden=true` and `respectGitignore=false`. Paths stay under the
        requested root, including symlink aliases.
+    - `GET /api/fs/find-by-name` — 由 `relative-path-query.ts` 校验查询值为纯文件名或不含 `.`、`..`、盘符、前导斜杠、反斜杠与通配符的相对路径后缀，在 `workspace-file-names.ts` 缓存的相对路径列表上按精确相等或 `/${name}` 后缀匹配，去重并返回最多 20 条绝对路径。
     - `GET /api/fs/find-in-files` — find in files, see below.
     - `GET /api/fs/git-dirs` — shallow nested git repository discovery for the
       Git tab (breadth-first readdir walk, capped at depth 3 and 100 visited
