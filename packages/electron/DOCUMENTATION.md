@@ -107,6 +107,8 @@ Electron owns native windows, privileged IPC, desktop host credentials, SSH and 
 - The idle trim never exposes a global `gc`. It absorbs undelivered GC records before deciding, and remembers the slack a trim could not return so it does not repeat against memory V8 keeps.
 - Unpackaged Dock branch badges take precedence over unread counts so worktree copies remain distinguishable. The window's development tape ignores pointer input and is reapplied on document readiness because inserted CSS lasts only until reload.
 - Windows 下防休眠通过 `windows-stay-awake.mjs` 启动隐藏 PowerShell 辅助进程调用 `SetThreadExecutionState(0x80000001)`（`ES_CONTINUOUS | ES_SYSTEM_REQUIRED`）阻止空闲休眠，避免 Electron `prevent-app-suspension` 仅阻止应用挂起却仍允许系统进入睡眠；停止保活或进程退出时终止辅助进程。
+- SSH 连接生命周期由 `ssh-connect-attempts.mjs` 的 `SshConnectAttempts` 与 `AbortController` 托管：`disconnect` 或 `shutdownAll` 会中止等待中的延迟、本地转发健康探活与连接流程，并避免被取消的连接触发失败状态覆盖或误重启。
+- macOS 红绿灯按钮位置计算与刷新提取至 `macos-titlebar.mjs` 与 `window-traffic-lights.mjs`；缩放标题栏时按实际标题栏高度居中，离开全屏或主框架导航后重新应用并清理缓存高度。
 
 ### Why the desktop server environment lives in its own module
 

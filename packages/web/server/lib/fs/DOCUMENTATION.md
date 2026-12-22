@@ -113,6 +113,7 @@ The reads live only for the current
 query, so later queries see changed ignore rules and cannot share state across
 requested roots. Icon discovery retains per-directory `check-ignore` and its
 bounded walk. 文件名包含 `*`、`?`、`[` 或 `\` 时，`git check-ignore` 不支持 `--literal-pathspecs`，因此 `literal-ignore.ts` 会将这类名称拆分出来，改用 `git ls-files -z --others --ignored --exclude-standard --directory -- :(literal)<name>` 按字面量检查忽略状态，避免通配符误匹配。
+- Windows 打开文件夹（`windows-shell-open.ts`）在调用 `Start-Process` 后检查 `Directory`/`Folder` 默认关联是否仍为系统 Explorer，若是则通过 `Pialo.NativeWindow` 调用 `IsWindowVisible` 探测已有但被隐藏的 Explorer 窗口并调用 `Shell.Application.Open` 置前恢复。
 
 ### Find in files
 

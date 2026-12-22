@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 
+import { SshConnectAttempts, SshConnectCancelled, abortableDelay, waitLocalForwardReady } from './ssh-connect-attempts.mjs';
 import { mutateJsonFileLocked, parseJsonFileText, readJsonFileWithRetry, writeFileAtomicWithRetry } from './windows-file-replace.mjs';
 
 const LOCAL_HOST_ID = 'local';
@@ -20,7 +21,6 @@ const REMOTE_BIN_CANDIDATES = [
   '"${XDG_CACHE_HOME:-$HOME/.cache}/.bun/bin/pialo"',
 ];
 const DEFAULT_CONTROL_PERSIST_SEC = 300;
-const DEFAULT_READY_TIMEOUT_SEC = 30;
 const DEFAULT_RECONNECT_MAX_ATTEMPTS = 5;
 const MAX_LOG_LINES_PER_INSTANCE = 1200;
 
@@ -394,23 +394,6 @@ const isLocalTunnelReachable = async (localPort) => {
   });
 };
 
-const waitLocalForwardReady = async (localPort) => {
-  const deadline = Date.now() + (DEFAULT_READY_TIMEOUT_SEC * 1000);
-  let pollMs = 250;
-  while (Date.now() < deadline) {
-    try {
-      const response = await fetch(`http://127.0.0.1:${localPort}/health`, { signal: AbortSignal.timeout(1000) });
-      if (response.ok || response.status === 401) {
-        return;
-      }
-    } catch {
-    }
-    await new Promise((resolve) => setTimeout(resolve, pollMs));
-    pollMs = Math.min(pollMs * 2, 2000);
-  }
-  throw new Error('Timed out waiting for forwarded Pialo health');
-};
-
 const parseVersionToken = (raw) => {
   for (const token of String(raw).split(/\s+/)) {
     let candidate = token.trim().replace(/^v/, '');
@@ -444,7 +427,7 @@ export class ElectronSshManager {
     this.monitorTimers = new Map();
     this.reconnectAttempts = new Map();
     this.connectAttempts = new Map();
-    this.connecting = new Map();
+    this.connecting = new SshConnectAttempts();
     this.sshAuth = new WeakMap();
   }
 
@@ -1389,6 +1372,7 @@ export class ElectronSshManager {
   }
 
   async disconnectInternal(id, reportIdle) {
+    this.connecting.cancel(id);
     const timer = this.monitorTimers.get(id);
     if (timer) {
       clearTimeout(timer);
@@ -1435,11 +1419,13 @@ export class ElectronSshManager {
     }
   }
 
-  async connectBlocking(instance) {
+  async connectBlocking(instance, signal) {
     const id = instance.id;
+    signal?.throwIfAborted();
     this.setStatus(id, 'config_resolved', 'Resolving SSH command');
     const parsed = instance.sshParsed || parseSshCommand(instance.sshCommand);
     await this.resolveSshConfig(parsed);
+    signal?.throwIfAborted();
 
     this.setStatus(id, 'auth_check', 'Checking SSH connectivity');
     const sessionDir = this.ensureSessionDir(id);
@@ -1467,16 +1453,20 @@ export class ElectronSshManager {
     this.setStatus(id, 'master_connecting', this.usesControlMaster() ? 'Establishing SSH ControlMaster' : 'Checking SSH connectivity');
     if (this.usesControlMaster()) {
       session.master = await this.spawnMasterProcess(parsed, controlPath);
+      signal?.throwIfAborted();
       await this.waitForMasterReady(parsed, controlPath, instance.connectionTimeoutSec || DEFAULT_CONNECTION_TIMEOUT_SEC, session.master);
+      signal?.throwIfAborted();
     }
 
     this.setStatus(id, 'remote_probe', 'Probing remote platform');
     const remoteOs = (await this.runRemoteCommand(parsed, controlPath, 'uname -s', instance.connectionTimeoutSec || DEFAULT_CONNECTION_TIMEOUT_SEC)).trim().toLowerCase();
+    signal?.throwIfAborted();
     if (!['linux', 'darwin'].includes(remoteOs)) {
       throw new Error(`Unsupported remote OS: ${remoteOs}`);
     }
 
     const { remotePort, startedByUs, ownsRemoteServer, remoteBinPath } = await this.ensureRemoteServer(instance, parsed, controlPath);
+    signal?.throwIfAborted();
     session.remotePort = remotePort;
     session.startedByUs = startedByUs;
     session.ownsRemoteServer = ownsRemoteServer;
@@ -1494,8 +1484,9 @@ export class ElectronSshManager {
 
     const mainForward = await this.spawnMainForward(parsed, controlPath, bindHost, localPort, remotePort);
     session.mainForward = mainForward;
+    signal?.throwIfAborted();
     if (mainForward) {
-      await new Promise((resolve) => setTimeout(resolve, 250));
+      await abortableDelay(250, signal);
       if (typeof mainForward.exitCode === 'number' || childProcessDiagnostics.get(mainForward)?.error) {
         throw new Error(this.processErrorDetail(mainForward, `Failed to start main port forward (status: ${mainForward.exitCode ?? 'spawn error'})`));
       }
@@ -1505,21 +1496,24 @@ export class ElectronSshManager {
 
     const extraErrors = [];
     for (const forward of instance.portForwards.filter((item) => item.enabled)) {
+      signal?.throwIfAborted();
       try {
         const extraForward = await this.spawnExtraForward(parsed, controlPath, forward);
         if (extraForward) session.extraForwards.push({ id: forward.id, child: extraForward });
         if (forward.type === 'local' && forward.localPort) {
-          await new Promise((resolve) => setTimeout(resolve, 100));
+          await abortableDelay(100, signal);
           if (!(await isLocalTunnelReachable(forward.localPort))) {
             extraErrors.push(`${forward.id}: local listener 127.0.0.1:${forward.localPort} is not reachable`);
           }
         }
       } catch (error) {
+        if (error instanceof SshConnectCancelled || signal?.aborted) throw error;
         extraErrors.push(`${forward.id}: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
 
-    await waitLocalForwardReady(localPort);
+    await waitLocalForwardReady(localPort, signal);
+    signal?.throwIfAborted();
 
     const localUrl = `http://127.0.0.1:${localPort}`;
     const label = instance.nickname?.trim() || parsed.destination || id;
@@ -1616,6 +1610,7 @@ export class ElectronSshManager {
       try {
         await this.connect(id);
       } catch (error) {
+        if (error instanceof SshConnectCancelled) return;
         this.setStatus(id, 'error', error instanceof Error ? error.message : String(error), null, null, null, false, attempt, true);
       }
     };
@@ -1644,17 +1639,14 @@ export class ElectronSshManager {
     this.appendLog(trimmed, 'Starting SSH connection');
     await this.disconnectInternal(trimmed, false);
 
-    const task = this.connectBlocking(this.sanitizeInstance(instance))
-      .catch(async (error) => {
+    return this.connecting.start(
+      trimmed,
+      (signal) => this.connectBlocking(this.sanitizeInstance(instance), signal),
+      async (error) => {
         this.setStatus(trimmed, 'error', error instanceof Error ? error.message : String(error), null, null, null, false, 0, true);
         await this.disconnectInternal(trimmed, false);
-        throw error;
-      })
-      .finally(() => {
-        this.connecting.delete(trimmed);
-      });
-    this.connecting.set(trimmed, task);
-    return task;
+      },
+    );
   }
 
   async disconnect(id) {

@@ -33,6 +33,7 @@ import { hideWindow, isWindowHidePending, showWindow } from './window-hide.mjs';
 import { parseExternalUrl } from './external-url-policy.mjs';
 import { createWindowNavigationGuards } from './window-navigation-guards.mjs';
 import { createWindowsStayAwake } from './windows-stay-awake.mjs';
+import { attachMacTrafficLightRefreshers } from './window-traffic-lights.mjs';
 import { shouldBlockPreviewFrameNavigation } from './preview-frame-navigation.mjs';
 import {
   BACKGROUND_START_ARG,
@@ -49,7 +50,6 @@ import {
   installPackagedUiRequestHandler,
   installStartupMarkSink,
   isDev,
-  macTrafficLightPosition,
   macosMajorVersion,
   readLoginItemSettings,
   readSettingsRoot,
@@ -1783,24 +1783,7 @@ const createBrowserWindow = ({ label, restoreGeometry, url, runtimeConfig = {}, 
   });
   attachWindowEvents(browserWindow, emitToWindow);
 
-  if (process.platform === 'darwin') {
-    const refreshTrafficLights = () => {
-      if (browserWindow.isDestroyed()) return;
-      try {
-        browserWindow.setWindowButtonVisibility(true);
-        browserWindow.setTrafficLightPosition(macTrafficLightPosition());
-      } catch {}
-    };
-    browserWindow.on('minimize', () => {
-      refreshTrafficLights();
-    });
-    browserWindow.on('restore', () => {
-      refreshTrafficLights();
-      setTimeout(refreshTrafficLights, 250);
-    });
-    browserWindow.on('show', refreshTrafficLights);
-    browserWindow.on('focus', refreshTrafficLights);
-  }
+  attachMacTrafficLightRefreshers(browserWindow, { restore: true });
 
   browserWindow.on('resize', () => {
     debounceWindowStatePersist(browserWindow, false);

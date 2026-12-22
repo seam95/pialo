@@ -3,8 +3,9 @@ import { app, BrowserWindow, nativeTheme, protocol, screen } from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFile, spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { macTrafficLightPosition, macosMajorVersion } from './macos-titlebar.mjs';
 import { createShellEnvironmentLoader } from './shell-environment.mjs';
 import { savedWindowBoundsAreNormal } from './window-state.mjs';
 import { parseJsonFileText, readJsonFileWithRetry } from './windows-file-replace.mjs';
@@ -183,29 +184,7 @@ const clampWindowBoundsToVisibleWorkArea = (bounds, displayBounds = bounds) => {
   }
 };
 
-let cachedMacosMajorVersion = null;
-
-export const macosMajorVersion = () => {
-  if (process.platform !== 'darwin') return 0;
-  if (cachedMacosMajorVersion !== null) return cachedMacosMajorVersion;
-  const raw = typeof process.getSystemVersion === 'function'
-    ? process.getSystemVersion()
-    : (spawnSync('/usr/bin/sw_vers', ['-productVersion'], { encoding: 'utf8' }).stdout || '').trim();
-  const [majorRaw, minorRaw] = raw.split('.');
-  const major = Number.parseInt(majorRaw || '0', 10);
-  const minor = Number.parseInt(minorRaw || '0', 10);
-  cachedMacosMajorVersion = major === 10 ? minor : major;
-  return cachedMacosMajorVersion;
-};
-
-let cachedMacTrafficLightPosition = null;
-
-export const macTrafficLightPosition = () => {
-  if (!cachedMacTrafficLightPosition) {
-    cachedMacTrafficLightPosition = Object.freeze(macosMajorVersion() >= 26 ? { x: 14, y: 15 } : { x: 16, y: 17 });
-  }
-  return cachedMacTrafficLightPosition;
-};
+export { macosMajorVersion, macTrafficLightPosition };
 
 const SPLASH_DEFAULTS = { bgLight: '#fcfcfb', fgLight: '#161616', bgDark: '#151515', fgDark: '#f2f2f2' };
 

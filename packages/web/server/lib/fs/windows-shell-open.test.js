@@ -67,12 +67,12 @@ describe('windows-shell-open', () => {
     });
 
     expect(calls[0].command).toBe('powershell.exe');
-    expect(calls[0].args).toEqual([
-      '-NoProfile',
-      '-NonInteractive',
-      '-Command',
-      'Start-Process -FilePath $env:PIALO_OPEN_TARGET',
-    ]);
+    expect(calls[0].args.slice(0, 3)).toEqual(['-NoProfile', '-NonInteractive', '-Command']);
+    expect(calls[0].args[3]).toContain('$target = $env:PIALO_OPEN_TARGET');
+    expect(calls[0].args[3]).toContain('Start-Process -FilePath $target -ErrorAction Stop');
+    expect(calls[0].args[3]).toContain('Add-Type -Namespace Pialo -Name NativeWindow');
+    expect(calls[0].args[3]).toContain('IsWindowVisible');
+    expect(calls[0].args[3]).toContain('$shell.Open($target)');
     expect(calls[0].options.env).toEqual({
       SystemRoot: 'C:\\Windows',
       PIALO_OPEN_TARGET: 'C:\\Users\\Bob\\folder name',
