@@ -8,12 +8,14 @@ import { I18nProvider } from '@/lib/i18n';
 import { useUIStore } from '@/stores/useUIStore';
 import { SyncProvider } from '@/sync/sync-context';
 import { getSyncChildStores } from '@/sync/sync-refs';
+import { useSessionActivityTimingStore } from '@/sync/session-activity-timing';
 import { PresenceContext } from './presenceContext';
 import { WorkStatusTouchContext } from './touchContext';
 import { WorkStatusTelemetrySection } from './WorkStatusTelemetrySection';
 
 const DIRECTORY = '/repo/telemetry';
 const SESSION_ID = 'ses_telemetry_test';
+const originalNow = Date.now;
 
 const GLOBAL_NAMES = [
   'window',
@@ -33,6 +35,7 @@ interface Harness {
   root: Root | null;
   dom: Window;
   globals: Map<string, PropertyDescriptor | undefined>;
+  renders: number;
 }
 
 const createHarness = (): Harness => {
@@ -55,14 +58,15 @@ const createHarness = (): Harness => {
   }
   const host = document.createElement('div');
   document.body.append(host);
-  return { host, root: null, dom, globals };
+  return { host, root: null, dom, globals, renders: 0 };
 };
 
-const userMessage = (): UserMessage => ({
+const userMessage = (overrides: Partial<UserMessage> = {}): UserMessage => ({
   id: 'u1',
   sessionID: SESSION_ID,
   role: 'user',
   time: { created: 1000 },
+  ...overrides,
 });
 
 const assistantMessage = (
@@ -81,23 +85,42 @@ const assistantMessage = (
   ...overrides,
 });
 
+const toolPart = (messageID: string, callID: string, reportedDurationMs: number, start: number, end: number): Part => ({
+  id: callID,
+  sessionID: SESSION_ID,
+  messageID,
+  type: 'tool',
+  tool: 'bash',
+  callID,
+  reportedDurationMs,
+  state: { status: 'completed', input: {}, output: '', metadata: {}, time: { start, end } },
+});
+
 describe('WorkStatusTelemetrySection', () => {
   let harness: Harness;
   let previousExpanded: ReturnType<typeof useUIStore.getState>['workStatusExpandedSections'];
+  let previousStartedAt: ReadonlyMap<string, number>;
+  let previousSettledMs: ReadonlyMap<string, number>;
   let fetchSpy: ReturnType<typeof spyOn>;
 
   beforeEach(() => {
     harness = createHarness();
     previousExpanded = useUIStore.getState().workStatusExpandedSections;
     useUIStore.setState({ workStatusExpandedSections: {} });
+    previousStartedAt = useSessionActivityTimingStore.getState().startedAt;
+    previousSettledMs = useSessionActivityTimingStore.getState().settledMs;
+    useSessionActivityTimingStore.setState({ startedAt: new Map(), settledMs: new Map() });
+    Date.now = originalNow;
     fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ home: '/home/test' }));
   });
 
   afterEach(async () => {
     fetchSpy.mockRestore();
+    Date.now = originalNow;
     if (harness.root) await act(async () => harness.root?.unmount());
     await act(async () => {
       useUIStore.setState({ workStatusExpandedSections: previousExpanded });
+      useSessionActivityTimingStore.setState({ startedAt: previousStartedAt, settledMs: previousSettledMs });
     });
     await harness.dom.happyDOM.close();
     for (const [name, descriptor] of harness.globals) {
@@ -109,17 +132,30 @@ describe('WorkStatusTelemetrySection', () => {
   const seedStore = async (
     messages: Message[],
     parts: Record<string, Part[]>,
-    status: 'idle' | 'busy' = 'idle',
+    status: 'idle' | 'busy' | 'retry' = 'idle',
   ): Promise<void> => {
     const store = getSyncChildStores().ensureChild(DIRECTORY, { bootstrap: false });
+    const sessionStatus = status === 'retry'
+      ? { type: 'retry' as const, attempt: 1, message: 'retry', next: 10000 }
+      : { type: status };
     await act(async () => {
       store.setState((state) => ({
         ...state,
         sessionStatusReady: true,
-        session_status: { ...state.session_status, [SESSION_ID]: { type: status } },
+        session_status: { ...state.session_status, [SESSION_ID]: sessionStatus },
         message: { ...state.message, [SESSION_ID]: messages },
-        part: { ...state.part, ...parts },
+        part: { ...parts },
       }));
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+  };
+
+  const updateParts = async (parts: Record<string, Part[]>): Promise<void> => {
+    const store = getSyncChildStores().ensureChild(DIRECTORY, { bootstrap: false });
+    await act(async () => {
+      store.setState((state) => ({ ...state, part: { ...parts } }));
     });
     await act(async () => {
       await Promise.resolve();
@@ -135,7 +171,9 @@ describe('WorkStatusTelemetrySection', () => {
         <I18nProvider>
           <SyncProvider sdk={{}} directory={DIRECTORY}>
             <PresenceContext.Provider value={() => undefined}>
-              <WorkStatusTelemetrySection sessionId={SESSION_ID} directory={DIRECTORY} />
+              <React.Profiler id="telemetry-section" onRender={() => { harness.renders += 1; }}>
+                <WorkStatusTelemetrySection sessionId={SESSION_ID} directory={DIRECTORY} />
+              </React.Profiler>
             </PresenceContext.Provider>
           </SyncProvider>
         </I18nProvider>,
@@ -146,210 +184,277 @@ describe('WorkStatusTelemetrySection', () => {
     });
   };
 
-  test('defaults to collapsed with elapsed, TTFT and generation speed in heading, and expands to detail rows', async () => {
-    await render();
-    await seedStore(
-      [
-        userMessage(),
-        assistantMessage('a1', {
-          time: { created: 1000, firstToken: 2200, responseCompleted: 5000, completed: 5000 },
-          tokens: { input: 10_000, output: 4_000, reasoning: 0, cache: { read: 0, write: 0 } },
-        }),
-        assistantMessage('a2', {
-          time: { created: 6000, firstToken: 7200, completed: 10_000 },
-          tokens: { input: 14_700, output: 6_000, reasoning: 4_000, cache: { read: 20_000, write: 0 } },
-        }),
-      ],
-      {
-        a1: [
-          {
-            id: 't1',
-            sessionID: SESSION_ID,
-            messageID: 'a1',
-            type: 'tool',
-            tool: 'read',
-            callID: 't1',
-            state: { status: 'completed', input: {}, output: '', metadata: {}, time: { start: 5000, end: 5500 } },
-          },
-          {
-            id: 't2',
-            sessionID: SESSION_ID,
-            messageID: 'a1',
-            type: 'tool',
-            tool: 'grep',
-            callID: 't2',
-            state: { status: 'error', input: {}, error: 'miss', time: { start: 5100, end: 5700 } },
-          },
-          {
-            id: 't3',
-            sessionID: SESSION_ID,
-            messageID: 'a1',
-            type: 'tool',
-            tool: 'edit',
-            callID: 't3',
-            state: { status: 'completed', input: {}, output: '', metadata: {}, time: { start: 5700, end: 5900 } },
-          },
-        ],
-        a2: [{ id: 'txt2', sessionID: SESSION_ID, messageID: 'a2', type: 'text', text: 'Done', time: { start: 7200, end: 10_000 } }],
-      },
-    );
+  const rowTexts = (): string[] => [...harness.host.querySelectorAll('[data-work-status-section="telemetry"] [tabindex="0"]')]
+    .map((node) => node.textContent ?? '');
 
-    const heading = harness.host.querySelector('[data-work-status-heading]');
+  const heading = () => harness.host.querySelector('[data-work-status-heading]');
+
+  const seedNineRowTurn = async (status: 'idle' | 'busy' | 'retry' = 'idle') => {
+    const messages: Message[] = [
+      userMessage(),
+      assistantMessage('a1', {
+        time: { created: 2000, firstToken: 3000, responseCompleted: 8000 },
+        tokens: { input: 100, output: 400, reasoning: 100, cache: { read: 700, write: 0 } },
+      }),
+      assistantMessage('a2', {
+        time: { created: 11000, firstToken: 12000, completed: 16000 },
+        tokens: { input: 100, output: 100, reasoning: 0, cache: { read: 700, write: 0 } },
+      }),
+    ];
+    const parts = {
+      a1: [
+        { id: 'r1', sessionID: SESSION_ID, messageID: 'a1', type: 'reasoning', text: 'r'.repeat(100), time: { start: 3000 } },
+        toolPart('a1', 't1', 2000, 8000, 10000),
+      ],
+      a2: [{ id: 'txt2', sessionID: SESSION_ID, messageID: 'a2', type: 'text', text: 'Done', time: { start: 12000, end: 16000 } }],
+    } satisfies Record<string, Part[]>;
+    await seedStore(messages, parts, status);
+    return { messages, parts };
+  };
+
+  test('defaults to collapsed with response speed and elapsed, and expands to nine ordered rows', async () => {
+    await render();
+    await seedNineRowTurn();
+
     const toggle = harness.host.querySelector<HTMLButtonElement>('button[aria-expanded]');
     expect(toggle?.getAttribute('aria-expanded')).toBe('false');
-    expect(heading?.textContent).toContain('9.0s · 1.2s · ~2500 tok/s');
-    expect(harness.host.textContent).not.toContain('Generation speed');
+    expect(heading()?.textContent).toContain('~56 tok/s · 15.0s');
+    expect(harness.host.textContent).not.toContain('Whole turn');
+    expect(rowTexts()).toEqual([]);
 
     await act(async () => { toggle?.click(); });
     expect(toggle?.getAttribute('aria-expanded')).toBe('true');
-    expect(heading?.textContent).toContain('9.0s');
+    expect(heading()?.textContent).toContain('~56 tok/s · 15.0s');
+    expect(rowTexts()).toEqual([
+      'Response~56 tok/s',
+      'Whole turn~45 tok/s',
+      'Elapsed15.0s',
+      'Model time11.0s',
+      'Tool time2.0s',
+      'Average first output1.0s',
+      'Steps2',
+      'Tokens1.6K ↑ · 500 ↓',
+      'Cache87.5%',
+    ]);
 
     const text = harness.host.textContent ?? '';
-    expect(text).toContain('TTFT');
-    expect(text).toContain('1.2s');
-    expect(text).toContain('Generation speed');
-    expect(text).toContain('~2500 tok/s');
-
-    for (const removedLabel of ['Execution trace', 'Tokens', 'Elapsed', 'Model time', 'Tool time', 'Cache', 'Cost', 'Steps', 'Whole turn']) {
-      expect(text).not.toContain(removedLabel);
+    for (const removed of ['Average TTFT', 'Cost', '\u2014', '· ·']) {
+      expect(text).not.toContain(removed);
     }
 
     await act(async () => { toggle?.click(); });
-    expect(harness.host.textContent).not.toContain('Generation speed');
-    expect(heading?.textContent).toContain('9.0s · 1.2s · ~2500 tok/s');
+    expect(rowTexts()).toEqual([]);
+    expect(heading()?.textContent).toContain('~56 tok/s · 15.0s');
+    expect(useUIStore.getState().workStatusExpandedSections.telemetry).toBe(false);
 
-    await seedStore(
-      [
-        userMessage(),
-        assistantMessage('a1', {
-          time: { created: 1000, firstToken: 2200, responseCompleted: 5000, completed: 5000 },
-          tokens: { input: 10_000, output: 4_000, reasoning: 0, cache: { read: 0, write: 0 } },
-        }),
-        { id: 'u2', sessionID: SESSION_ID, role: 'user', time: { created: 11_000 } },
-      ],
-      { a1: [] },
-      'idle',
-    );
-    expect(heading?.textContent).toContain('Previous turn · 4.0s · 1.2s');
+    await act(async () => {
+      useUIStore.setState({ workStatusExpandedSections: { telemetry: true } });
+    });
+    expect(toggle?.getAttribute('aria-expanded')).toBe('true');
+    expect(heading()?.textContent).toContain('~56 tok/s · 15.0s');
+    expect(rowTexts()).toHaveLength(9);
   });
 
-  test('shows a dash for missing TTFT', async () => {
-    await act(async () => { useUIStore.setState({ workStatusExpandedSections: { telemetry: true } }); });
+  test('labels a trailing unanswered prompt as the previous turn and hides unavailable rows', async () => {
+    await act(async () => {
+      useUIStore.setState({ workStatusExpandedSections: { telemetry: true } });
+    });
     await render();
-    await seedStore(
-      [
-        userMessage(),
-        assistantMessage('a1', {
-          time: { created: 1000, completed: 5000 },
-          tokens: { input: 200, output: 100, reasoning: 0, cache: { read: 0, write: 0 } },
-        }),
-      ],
-      { a1: [] },
-    );
+    const { messages, parts } = await seedNineRowTurn();
+    await seedStore([...messages, userMessage({ id: 'u2', time: { created: 17000 } })], parts);
+    expect(heading()?.textContent).toContain('Previous turn · ~56 tok/s · 15.0s');
+    expect(rowTexts()).toHaveLength(9);
 
-    const text = harness.host.textContent ?? '';
-    expect(text).toContain('TTFT');
-    expect(text).toContain('\u2014');
-    expect(text).toContain('~25 tok/s');
+    await seedStore([
+      userMessage(),
+      assistantMessage('a1', { time: { created: 1000, completed: 5000 }, tokens: undefined }),
+    ], { a1: [] });
+    expect(heading()?.textContent).toContain('Turn stats4.0s');
+    expect(heading()?.textContent?.startsWith('·')).toBe(false);
+    expect(rowTexts()).toEqual(['Elapsed4.0s', 'Model time4.0s', 'Tool time0.0s', 'Steps1']);
+    expect(harness.host.textContent).not.toContain('\u2014');
+    expect(harness.host.textContent).not.toContain('Cost');
   });
 
-  test('displays generation speed when provider omits reasoning breakdown', async () => {
-    await act(async () => { useUIStore.setState({ workStatusExpandedSections: { telemetry: true } }); });
+  test('uses completed running steps with live elapsed, then matches settled rates', async () => {
+    Date.now = () => 17000;
+    useSessionActivityTimingStore.setState({ startedAt: new Map([[SESSION_ID, 5000]]), settledMs: new Map() });
+    await act(async () => {
+      useUIStore.setState({ workStatusExpandedSections: { telemetry: true } });
+    });
     await render();
-    await seedStore(
-      [
-        userMessage(),
-        assistantMessage('a1', {
-          time: { created: 1000, firstToken: 2000, completed: 5000 },
-          tokens: { input: 1_500, output: 300, cache: { read: 0, write: 0 } },
-        }),
-      ],
-      { a1: [] },
-    );
+    const messages: Message[] = [
+      userMessage(),
+      assistantMessage('a1', {
+        time: { created: 1000, firstToken: 2000, completed: 5000 },
+        tokens: { input: 100, output: 400, reasoning: 0, cache: { read: 0, write: 0 } },
+      }),
+    ];
+    await seedStore(messages, { a1: [] }, 'busy');
 
-    const text = harness.host.textContent ?? '';
-    expect(text).toContain('1.0s');
-    expect(text).toContain('~100 tok/s');
+    expect(heading()?.textContent).toContain('~133 tok/s · 12.0s');
+    expect(rowTexts()).toEqual([
+      'Response~133 tok/s',
+      'Whole turn~100 tok/s',
+      'Elapsed12.0s',
+      'Model time4.0s',
+      'Tool time0.0s',
+      'Average first output1.0s',
+      'Steps1',
+      'Tokens100 ↑ · 400 ↓',
+      'Cache0.0%',
+    ]);
+
+    await seedStore(messages, { a1: [] }, 'retry');
+    expect(heading()?.textContent).toContain('~133 tok/s · 12.0s');
+    expect(rowTexts()[0]).toBe('Response~133 tok/s');
+    expect(rowTexts()[1]).toBe('Whole turn~100 tok/s');
+
+    await seedStore(messages, { a1: [] }, 'idle');
+    expect(heading()?.textContent).toContain('~133 tok/s · 4.0s');
+    expect(rowTexts()).toEqual([
+      'Response~133 tok/s',
+      'Whole turn~100 tok/s',
+      'Elapsed4.0s',
+      'Model time4.0s',
+      'Tool time0.0s',
+      'Average first output1.0s',
+      'Steps1',
+      'Tokens100 ↑ · 400 ↓',
+      'Cache0.0%',
+    ]);
   });
 
-  test('counts the wait before the first output from the moment the step is observed', async () => {
-    await act(async () => { useUIStore.setState({ workStatusExpandedSections: { telemetry: true } }); });
+  test('shows generating before the first completed step and adds elapsed from a known start', async () => {
+    Date.now = () => 17000;
+    await act(async () => {
+      useUIStore.setState({ workStatusExpandedSections: { telemetry: true } });
+    });
     await render();
+    await seedStore([
+      userMessage(),
+      assistantMessage('a1', { time: { created: 1000 }, tokens: undefined }),
+    ], { a1: [] }, 'busy');
+
+    expect(heading()?.textContent).toContain('Generating');
+    expect(rowTexts()).toEqual([]);
+    expect(harness.host.textContent).not.toContain('\u2014');
+
+    await act(async () => {
+      useSessionActivityTimingStore.setState({ startedAt: new Map([[SESSION_ID, 15000]]), settledMs: new Map() });
+    });
+    expect(heading()?.textContent).toContain('Generating · 2.0s');
+    expect(rowTexts()).toEqual(['Elapsed2.0s']);
+  });
+
+  test('streaming active-step parts do not rerender, and late tool parts refresh at the next message boundary', async () => {
+    await act(async () => {
+      useUIStore.setState({ workStatusExpandedSections: { telemetry: true } });
+    });
+    await render();
+    const user = userMessage();
+    const done = assistantMessage('a1', {
+      time: { created: 1000, firstToken: 1500, responseCompleted: 3000 },
+      tokens: { input: 100, output: 200, reasoning: 0, cache: { read: 0, write: 0 } },
+    });
+    const active = assistantMessage('a2', { time: { created: 4000 }, tokens: undefined });
     await seedStore(
-      [userMessage(), assistantMessage('a1', { time: { created: 1000 }, tokens: undefined })],
-      { a1: [] },
+      [user, done, active],
+      { a1: [toolPart('a1', 't1', 500, 3000, 3500)], a2: [{ id: 'stream', sessionID: SESSION_ID, messageID: 'a2', type: 'text', text: 'Hi' }] },
       'busy',
     );
+    expect(rowTexts()).toContain('Tool time0.5s');
+    const renders = harness.renders;
 
-    const text = harness.host.textContent ?? '';
-    expect(text.includes('0.0s') || text.includes('<0.1s')).toBe(true);
-    expect(text).toContain('Generating');
-  });
+    await updateParts({
+      a1: [toolPart('a1', 't1', 700, 3000, 3500)],
+      a2: [{ id: 'stream', sessionID: SESSION_ID, messageID: 'a2', type: 'text', text: 'Hi there' }],
+    });
+    expect(harness.renders).toBe(renders);
+    expect(rowTexts()).toContain('Tool time0.5s');
 
-  test('reads the step in flight while the reply streams', async () => {
-    await act(async () => { useUIStore.setState({ workStatusExpandedSections: { telemetry: true } }); });
-    await render();
+    const completed = assistantMessage('a2', {
+      time: { created: 4000, firstToken: 4200, completed: 6000 },
+      tokens: { input: 100, output: 100, reasoning: 0, cache: { read: 0, write: 0 } },
+    });
+    const next = assistantMessage('a3', { time: { created: 7000 }, tokens: undefined });
     await seedStore(
-      [
-        { ...userMessage(), time: { created: 900 } },
-        assistantMessage('a1', { time: { created: 1000, firstToken: 2000 }, tokens: undefined }),
-      ],
-      { a1: [] },
+      [user, done, completed, next],
+      { a1: [toolPart('a1', 't1', 700, 3000, 3500)], a2: [], a3: [] },
       'busy',
     );
+    expect(harness.renders).toBeGreaterThan(renders);
+    expect(rowTexts()).toContain('Tool time0.7s');
+    expect(rowTexts()).toContain('Steps2');
 
-    const text = harness.host.textContent ?? '';
-    expect(text).toContain('TTFT');
-    expect(text).toContain('1.0s');
-    expect(text).toContain('Generating');
+    const rendersAtBoundary = harness.renders;
+    await updateParts({
+      a1: [toolPart('a1', 't1', 700, 3000, 3500)],
+      a2: [],
+      a3: [{ id: 'stream3', sessionID: SESSION_ID, messageID: 'a3', type: 'text', text: 'More' }],
+    });
+    expect(harness.renders).toBe(rendersAtBoundary);
   });
 
-  test('reports the completed steps of a running turn before the prompt settles', async () => {
-    await act(async () => { useUIStore.setState({ workStatusExpandedSections: { telemetry: true } }); });
+  test('shows tool time only when the measured batch range reads as one value', async () => {
+    await act(async () => {
+      useUIStore.setState({ workStatusExpandedSections: { telemetry: true } });
+    });
     await render();
-    await seedStore(
-      [
-        { ...userMessage(), time: { created: 900 } },
-        assistantMessage('a1', {
-          time: { created: 1000, firstToken: 2000, responseCompleted: 5000 },
-          tokens: { input: 100, output: 400, reasoning: 0, cache: { read: 0, write: 0 } },
-        }),
-        assistantMessage('a2', { time: { created: 6000 }, tokens: undefined }),
-      ],
-      { a1: [], a2: [] },
-      'busy',
-    );
+    const messages: Message[] = [
+      userMessage({ time: { created: 0 } }),
+      assistantMessage('a1', {
+        time: { created: 1000, responseCompleted: 5000 },
+        tokens: { input: 100, output: 100, reasoning: 0, cache: { read: 0, write: 0 } },
+      }),
+      assistantMessage('a2', {
+        time: { created: 6000, completed: 7000 },
+        tokens: { input: 100, output: 100, reasoning: 0, cache: { read: 0, write: 0 } },
+      }),
+    ];
 
-    const text = harness.host.textContent ?? '';
-    expect(text).toContain('~133 tok/s');
+    await seedStore(messages, {
+      a1: [toolPart('a1', 't1', 1000, 5000, 6000), toolPart('a1', 't2', 900, 5000, 6000)],
+      a2: [],
+    });
+    expect(rowTexts().some((row) => row.startsWith('Tool time'))).toBe(false);
+
+    await seedStore(messages, {
+      a1: [toolPart('a1', 't1', 472936, 5000, 6000), toolPart('a1', 't2', 288, 5000, 6000)],
+      a2: [],
+    });
+    expect(rowTexts()).toContain('Tool time7m 53s');
+
+    await seedStore(messages, {
+      a1: [toolPart('a1', 't1', 59960, 5000, 6000), toolPart('a1', 't2', 80, 5000, 6000)],
+      a2: [],
+    });
+    expect(rowTexts()).toContain('Tool time1m 0s');
   });
 
-  test('a running prompt without a model step yet shows no figures and says it is generating', async () => {
-    await act(async () => { useUIStore.setState({ workStatusExpandedSections: { telemetry: true } }); });
+  test('displays both speeds when provider omits reasoning breakdown', async () => {
+    await act(async () => {
+      useUIStore.setState({ workStatusExpandedSections: { telemetry: true } });
+    });
     await render();
-    await seedStore([{ ...userMessage(), time: { created: 900 } }], {}, 'busy');
-
-    const text = harness.host.textContent ?? '';
-    expect(text).toContain('\u2014');
-    expect(text).toContain('Generating');
-  });
-
-  test('shows live TTFT and generating status in collapsed heading while running', async () => {
-    await render();
-    await seedStore(
-      [
-        { ...userMessage(), time: { created: 900 } },
-        assistantMessage('a1', { time: { created: 1000, firstToken: 2000 }, tokens: undefined }),
-      ],
-      { a1: [] },
-      'busy',
-    );
-
-    const heading = harness.host.querySelector('[data-work-status-heading]');
-    const toggle = harness.host.querySelector<HTMLButtonElement>('button[aria-expanded]');
-    expect(toggle?.getAttribute('aria-expanded')).toBe('false');
-    expect(heading?.textContent).toContain('1.0s · Generating');
-    expect(harness.host.textContent).not.toContain('Generation speed');
+    await seedStore([
+      userMessage(),
+      assistantMessage('a1', {
+        time: { created: 1000, firstToken: 2000, completed: 5000 },
+        tokens: { input: 1_500, output: 300, cache: { read: 0, write: 0 } },
+      }),
+    ], { a1: [] });
+    expect(rowTexts()).toEqual([
+      'Response~100 tok/s',
+      'Whole turn~75 tok/s',
+      'Elapsed4.0s',
+      'Model time4.0s',
+      'Tool time0.0s',
+      'Average first output1.0s',
+      'Steps1',
+      'Tokens1.5K ↑ · 300 ↓',
+      'Cache0.0%',
+    ]);
   });
 
   test('does not render an empty touch card before any turn completes', async () => {

@@ -1,23 +1,23 @@
 import React from 'react';
-import type { IconName } from '@/components/icon/icons';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useDurationTickerNow } from '@/hooks/useDurationTicker';
 import { useI18n } from '@/lib/i18n';
 import type { Message } from '@/lib/pi/model';
-import { useUIStore } from '@/stores/useUIStore';
+import { useSessionActivityStartedAt } from '@/sync/session-activity-timing';
 import { useDirectorySync, useSessionMessageRecords, useSessionMessagesSelector } from '@/sync/sync-context';
+import type { State } from '@/sync/types';
 import {
   WorkStatusCollapsibleSection,
   WorkStatusRow,
-  WorkStatusValue,
 } from './WorkStatusPrimitives';
 import { useReportWorkStatusPresence } from './presenceContext';
 import {
   formatTelemetryDuration,
+  formatTelemetryTokens,
   formatThroughputRate,
   getLatestCompletedTurnStats,
   getRunningTurnTelemetry,
   isSameRunningTurnTelemetry,
+  type CompletedStepsSummary,
   type RunningTurnTelemetry,
 } from './telemetry';
 
@@ -26,39 +26,216 @@ type Props = {
   directory: string | null;
 };
 
-const UNKNOWN_VALUE = '\u2014';
+const selectRunningTurnTelemetry = (messages: Message[], state: State): RunningTurnTelemetry | null =>
+  getRunningTurnTelemetry(messages, (id) => state.part[id]);
 
-const selectRunningTurnTelemetry = (messages: Message[]): RunningTurnTelemetry | null =>
-  getRunningTurnTelemetry(messages);
+const formatExactTokens = (value: number): string => Math.round(value).toLocaleString('en-US');
 
-const TelemetryRow: React.FC<{ icon: IconName; label: string; description: string; value: React.ReactNode }> = ({
-  icon,
+const formatSeconds = (ms: number): string => (ms / 1000).toFixed(2);
+
+const TelemetryRow: React.FC<{ label: string; description: string; value: React.ReactNode }> = ({
   label,
   description,
   value,
 }) => (
-  <Tooltip delayDuration={300}>
-    <TooltipTrigger asChild>
-      <div tabIndex={0} className="min-w-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        <WorkStatusRow icon={icon} label={label} value={value} />
-      </div>
-    </TooltipTrigger>
-    <TooltipContent side="top" sideOffset={4} className="max-w-[min(320px,calc(100vw-24px))] whitespace-normal break-words text-start">
-      <p className="font-medium">{label}</p>
-      <p>{description}</p>
-    </TooltipContent>
-  </Tooltip>
+  <WorkStatusRow
+    label={label}
+    value={value}
+    tooltip={(
+      <>
+        <p className="font-medium">{label}</p>
+        <p>{description}</p>
+      </>
+    )}
+  />
 );
 
-const WaitingDuration: React.FC = () => {
+const LiveElapsedText: React.FC<{ startedAt: number }> = ({ startedAt }) => {
   const now = useDurationTickerNow(true);
-  const [startedAt] = React.useState(() => Date.now());
   return <>{formatTelemetryDuration(Math.max(0, now - startedAt))}</>;
+};
+
+const LiveElapsedRow: React.FC<{ startedAt: number }> = ({ startedAt }) => {
+  const { t } = useI18n();
+  const now = useDurationTickerNow(true);
+  const elapsed = Math.max(0, now - startedAt);
+  return (
+    <TelemetryRow
+      label={t('chat.workStatus.telemetry.elapsed')}
+      description={t('chat.workStatus.telemetry.elapsedDescription', { seconds: formatSeconds(elapsed) })}
+      value={<span dir="ltr">{formatTelemetryDuration(elapsed)}</span>}
+    />
+  );
+};
+
+const summaryWithSeparators = (pieces: readonly React.ReactNode[]): React.ReactNode => {
+  if (pieces.length === 0) return undefined;
+  return (
+    <>
+      {pieces.map((piece, index) => (
+        <React.Fragment key={index}>
+          {index > 0 ? ' · ' : null}
+          {piece}
+        </React.Fragment>
+      ))}
+    </>
+  );
+};
+
+const telemetryRows = (
+  shown: CompletedStepsSummary | null,
+  t: ReturnType<typeof useI18n>['t'],
+  elapsedRow: React.ReactNode,
+): React.ReactNode[] => {
+  const rows: React.ReactNode[] = [];
+  if (!shown) return elapsedRow ? [elapsedRow] : [];
+
+  if (shown.generationTokensPerSecond !== null
+    && shown.totalGeneratedTokens !== null
+    && shown.totalGenerationDurationMs !== null) {
+    rows.push(
+      <TelemetryRow
+        key="responseSpeed"
+        label={t('chat.workStatus.telemetry.responseSpeed')}
+        description={t('chat.workStatus.telemetry.responseSpeedDescription', {
+          output: formatExactTokens(shown.totalGeneratedTokens),
+          seconds: formatSeconds(shown.totalGenerationDurationMs),
+        })}
+        value={<span dir="ltr">{formatThroughputRate(shown.generationTokensPerSecond)}</span>}
+      />,
+    );
+  }
+
+  if (shown.tokensPerSecond !== null
+    && shown.totalGeneratedTokens !== null
+    && shown.totalLlmDurationMs !== null) {
+    rows.push(
+      <TelemetryRow
+        key="speed"
+        label={t('chat.workStatus.telemetry.speed')}
+        description={t('chat.workStatus.telemetry.speedDescription', {
+          output: formatExactTokens(shown.totalGeneratedTokens),
+          seconds: formatSeconds(shown.totalLlmDurationMs),
+        })}
+        value={<span dir="ltr">{formatThroughputRate(shown.tokensPerSecond)}</span>}
+      />,
+    );
+  }
+
+  if (elapsedRow) rows.push(elapsedRow);
+
+  if (shown.totalLlmDurationMs !== null) {
+    rows.push(
+      <TelemetryRow
+        key="llmDuration"
+        label={t('chat.workStatus.telemetry.llmDuration')}
+        description={t('chat.workStatus.telemetry.llmDurationDescription', {
+          steps: String(shown.stepsCount),
+          seconds: formatSeconds(shown.totalLlmDurationMs),
+        })}
+        value={<span dir="ltr">{formatTelemetryDuration(shown.totalLlmDurationMs)}</span>}
+      />,
+    );
+  }
+
+  const toolMin = shown.totalToolDurationMinMs;
+  const toolMax = shown.totalToolDurationMaxMs;
+  if (toolMin !== null && toolMax !== null
+    && formatTelemetryDuration(toolMin) === formatTelemetryDuration(toolMax)) {
+    const estimated = toolMin !== toolMax;
+    rows.push(
+      <TelemetryRow
+        key="toolDuration"
+        label={t('chat.workStatus.telemetry.toolDuration')}
+        description={estimated
+          ? t('chat.workStatus.telemetry.toolDurationEstimateDescription', {
+              calls: String(shown.toolCallsCount),
+              min: formatSeconds(toolMin),
+              max: formatSeconds(toolMax),
+            })
+          : t('chat.workStatus.telemetry.toolDurationDescription', {
+              calls: String(shown.toolCallsCount),
+              seconds: formatSeconds(toolMin),
+            })}
+        value={<span dir="ltr">{formatTelemetryDuration(toolMin)}</span>}
+      />,
+    );
+  }
+
+  if (shown.avgFirstOutputMs !== null) {
+    rows.push(
+      <TelemetryRow
+        key="firstOutput"
+        label={t('chat.workStatus.telemetry.firstOutput')}
+        description={t('chat.workStatus.telemetry.firstOutputDescription', {
+          samples: String(shown.firstOutputSampleCount),
+          seconds: formatSeconds(shown.avgFirstOutputMs),
+        })}
+        value={<span dir="ltr">{formatTelemetryDuration(shown.avgFirstOutputMs)}</span>}
+      />,
+    );
+  }
+
+  rows.push(
+    <TelemetryRow
+      key="steps"
+      label={t('chat.workStatus.telemetry.steps')}
+      description={t('chat.workStatus.telemetry.stepsDescription', { count: String(shown.stepsCount) })}
+      value={String(shown.stepsCount)}
+    />,
+  );
+
+  if (shown.requestInputTokens !== null && shown.totalGeneratedTokens !== null) {
+    const input = formatExactTokens(shown.requestInputTokens);
+    const output = formatExactTokens(shown.totalGeneratedTokens);
+    const reasoning = shown.reasoningTokens;
+    const description = reasoning !== null
+      && reasoning >= 0
+      && reasoning <= shown.totalGeneratedTokens
+      ? t('chat.workStatus.telemetry.tokensDescription', {
+          input,
+          output,
+          reasoning: formatExactTokens(reasoning),
+        })
+      : t('chat.workStatus.telemetry.tokensDescriptionNoReasoning', { input, output });
+    rows.push(
+      <TelemetryRow
+        key="tokens"
+        label={t('chat.workStatus.telemetry.tokens')}
+        description={description}
+        value={(
+          <span dir="ltr">
+            {t('chat.workStatus.telemetry.tokens.inOut', {
+              input: formatTelemetryTokens(shown.requestInputTokens),
+              output: formatTelemetryTokens(shown.totalGeneratedTokens),
+            })}
+          </span>
+        )}
+      />,
+    );
+  }
+
+  if (shown.cacheHitPercent !== null && shown.requestInputTokens !== null && shown.requestInputTokens > 0) {
+    const read = Math.round((shown.requestInputTokens * shown.cacheHitPercent) / 100);
+    rows.push(
+      <TelemetryRow
+        key="cacheHit"
+        label={t('chat.workStatus.telemetry.cacheHit')}
+        description={t('chat.workStatus.telemetry.cacheHitDescription', {
+          read: formatExactTokens(read),
+          input: formatExactTokens(shown.requestInputTokens),
+          percent: shown.cacheHitPercent.toFixed(2),
+        })}
+        value={<span dir="ltr">{`${shown.cacheHitPercent.toFixed(1)}%`}</span>}
+      />,
+    );
+  }
+
+  return rows;
 };
 
 export const WorkStatusTelemetrySection: React.FC<Props> = ({ sessionId, directory }) => {
   const { t } = useI18n();
-  const expanded = useUIStore((state) => state.workStatusExpandedSections.telemetry ?? false);
   const status = useDirectorySync(
     React.useCallback((state) => sessionId
       ? state.session_status[sessionId]?.type ?? (state.sessionStatusReady && !state.sessionStatusInvalidated?.[sessionId] ? 'idle' : 'unknown')
@@ -86,53 +263,48 @@ export const WorkStatusTelemetrySection: React.FC<Props> = ({ sessionId, directo
     return getLatestCompletedTurnStats(records);
   }, [settled, records]);
 
-  const activeStart = live?.activeStepStartMs ?? null;
-  const activeFirstToken = live?.activeStepFirstTokenMs ?? null;
-  const waiting = running && activeStart !== null && activeFirstToken === null;
-  const liveTtftMs = activeStart !== null && activeFirstToken !== null
-    ? Math.max(0, activeFirstToken - activeStart)
-    : live?.completed?.turnTtftMs ?? null;
-  const liveRate = live?.completed?.generationTokensPerSecond ?? null;
-  const liveRatePending = running && (live === null || live.completed === null);
+  const activityStartedAt = useSessionActivityStartedAt(sessionId ?? '');
+  const liveStart = running ? activityStartedAt : undefined;
+  const liveCompleted = running ? live?.completed ?? null : null;
+  const shown = running ? liveCompleted : stats;
+  const liveRate = liveCompleted?.generationTokensPerSecond ?? null;
+  const liveRatePending = running && liveCompleted === null;
 
-  const settledTtftMs = stats?.turnTtftMs ?? null;
-  const settledRate = stats?.generationTokensPerSecond ?? null;
-  const shownTtftMs = running ? liveTtftMs : settledTtftMs;
-  const shownRate = running ? liveRate : settledRate;
+  let summary: React.ReactNode;
+  if (running) {
+    const pieces: React.ReactNode[] = [];
+    if (liveRate !== null) pieces.push(<span key="rate" dir="ltr">{formatThroughputRate(liveRate)}</span>);
+    else if (liveRatePending) pieces.push(t('chat.workStatus.telemetry.generating'));
+    if (liveStart !== undefined) pieces.push(<LiveElapsedText key="elapsed" startedAt={liveStart} />);
+    summary = summaryWithSeparators(pieces);
+  } else if (stats) {
+    const figures = [
+      stats.generationTokensPerSecond !== null ? formatThroughputRate(stats.generationTokensPerSecond) : null,
+      stats.elapsedDurationMs !== null ? formatTelemetryDuration(stats.elapsedDurationMs) : null,
+    ].filter((figure): figure is string => figure !== null).join(' · ');
+    summary = stats.previousTurn
+      ? figures
+        ? t('chat.workStatus.telemetry.previousTurnRate', { rate: figures })
+        : t('chat.workStatus.telemetry.previousTurn')
+      : figures || undefined;
+  }
 
-  const ttftValue = waiting
-    ? <WaitingDuration key={activeStart} />
-    : shownTtftMs !== null
-      ? formatTelemetryDuration(shownTtftMs)
-      : UNKNOWN_VALUE;
-  const rateValue = shownRate !== null
-    ? formatThroughputRate(shownRate)
-    : running && liveRatePending
-      ? t('chat.workStatus.telemetry.generating')
-      : UNKNOWN_VALUE;
-
-  const liveFigures = [
-    liveTtftMs !== null ? formatTelemetryDuration(liveTtftMs) : null,
-    liveRate !== null ? formatThroughputRate(liveRate) : (liveRatePending ? t('chat.workStatus.telemetry.generating') : null),
-  ].filter((figure): figure is string => figure !== null).join(' · ');
-
-  const figures = running
-    ? (expanded ? '' : liveFigures)
-    : stats
-      ? (expanded
-          ? (stats.elapsedDurationMs !== null ? formatTelemetryDuration(stats.elapsedDurationMs) : '')
-          : [
-              stats.elapsedDurationMs !== null ? formatTelemetryDuration(stats.elapsedDurationMs) : null,
-              stats.turnTtftMs !== null ? formatTelemetryDuration(stats.turnTtftMs) : null,
-              stats.generationTokensPerSecond !== null ? formatThroughputRate(stats.generationTokensPerSecond) : null,
-            ].filter((figure): figure is string => figure !== null).join(' · '))
-      : '';
-  const previousTurn = !running && stats !== null && stats.previousTurn;
-  const summary = previousTurn
-    ? figures
-      ? t('chat.workStatus.telemetry.previousTurnRate', { rate: figures })
-      : t('chat.workStatus.telemetry.previousTurn')
-    : figures || undefined;
+  const settledElapsedMs = running ? null : stats?.elapsedDurationMs ?? null;
+  const elapsedRow = liveStart !== undefined
+    ? <LiveElapsedRow key="elapsed" startedAt={liveStart} />
+    : settledElapsedMs !== null
+      ? (
+          <TelemetryRow
+            key="elapsed"
+            label={t('chat.workStatus.telemetry.elapsed')}
+            description={t('chat.workStatus.telemetry.elapsedDescription', {
+              seconds: formatSeconds(settledElapsedMs),
+            })}
+            value={<span dir="ltr">{formatTelemetryDuration(settledElapsedMs)}</span>}
+          />
+        )
+      : null;
+  const rows = running || stats ? telemetryRows(shown, t, elapsedRow) : [];
 
   useReportWorkStatusPresence('telemetry', Boolean(sessionId));
 
@@ -145,31 +317,7 @@ export const WorkStatusTelemetrySection: React.FC<Props> = ({ sessionId, directo
       icon="bar-chart-2"
       summary={summary}
     >
-      {running || stats ? (
-        <>
-          <TelemetryRow
-            icon="timer"
-            label={t('chat.workStatus.telemetry.ttftLabel')}
-            description={t('chat.workStatus.telemetry.ttftLabelDescription')}
-            value={(
-              <WorkStatusValue tone={shownTtftMs === null && !waiting ? 'muted' : 'default'}>
-                {ttftValue}
-              </WorkStatusValue>
-            )}
-          />
-
-          <TelemetryRow
-            icon="speed-up"
-            label={t('chat.workStatus.telemetry.generationSpeed')}
-            description={t('chat.workStatus.telemetry.generationSpeedDescription')}
-            value={(
-              <WorkStatusValue tone={shownRate === null ? 'muted' : 'default'}>
-                {rateValue}
-              </WorkStatusValue>
-            )}
-          />
-        </>
-      ) : null}
+      {rows.length > 0 ? rows : null}
     </WorkStatusCollapsibleSection>
   );
 };

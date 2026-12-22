@@ -117,6 +117,34 @@ describe("Pi transcript projection", () => {
     })
   })
 
+  test("keeps measured tool duration separately from result timestamps", () => {
+    for (const isError of [false, true]) {
+      for (const durationMs of [0, 700]) {
+        const ended = projectToolExecutionEnd("session-1", "message-1", {
+          toolCallId: "call-1", toolName: "read", result: "done", isError, durationMs,
+        })
+        expect(ended.reportedDurationMs).toBe(durationMs)
+      }
+      const missing = projectToolExecutionEnd("session-1", "message-1", {
+        toolCallId: "call-1", toolName: "read", result: "done", isError,
+      })
+      expect(missing.reportedDurationMs).toBeNull()
+      for (const durationMs of [-1, Number.NaN, Number.POSITIVE_INFINITY]) {
+        const invalid = projectToolExecutionEnd("session-1", "message-1", {
+          toolCallId: "call-1", toolName: "read", result: "done", isError, durationMs,
+        })
+        expect(invalid.reportedDurationMs).toBeNull()
+      }
+    }
+
+    const result = {
+      entryId: "entry-tool", role: "toolResult", toolCallId: "call-1", toolName: "read",
+      content: [{ type: "text", text: "failed" }], isError: true, timestamp: 3000, durationMs: 0,
+    } satisfies TranscriptMessage
+    const records = projectPiTranscript([assistant, result], "session-1")
+    expect(records[0]?.parts[2]).toMatchObject({ reportedDurationMs: 0 })
+  })
+
   test("ends failed tool timing at the recorded result timestamp", () => {
     const result = {
       entryId: "entry-tool-error", role: "toolResult", toolCallId: "call-1", toolName: "read",

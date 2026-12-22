@@ -55,9 +55,9 @@ Enforced by `tools/oxlint/pialo/rules/pi-client-boundaries.ts`:
 4. **Message identity is stable across live and persisted transcripts**:
    - `projection.ts` derives a user or assistant message id from `sessionID`, `timestamp` and `role`, never from `entryId`: live Pi events carry no entry id.
    - A history record carries its disk entry as `entryID`. Fork and transcript navigation send `entryID`; message lists, deduplication and pagination keys use `id`. 历史投影出的压缩与分支总结记录同时把持久化条目 ID 写入 `id` 与 `entryID`，与不带 `entryID` 的实时临时压缩占位区分开。
-   - 实时和历史助手消息都可带 Pi 测量的 `durationMs` 与宿主记录的 `firstTokenMs`。投影把 `durationMs` 与请求开始时间相加写到 `time.responseCompleted`（工具调用步骤）或 `time.completed`（最终回复），并把在时间窗内的 `firstTokenMs` 与开始时间相加写到 `time.firstToken`，供轮次统计计算 TTFT 与生成速度。
+   - 实时和历史助手消息都可带 Pi 测量的 `durationMs` 与宿主记录的 `firstTokenMs`。投影把 `durationMs` 与请求开始时间相加写到 `time.responseCompleted`（工具调用步骤）或 `time.completed`（最终回复），并把在时间窗内的 `firstTokenMs` 与开始时间相加写到 `time.firstToken`，供轮次统计计算平均首次输出与两项速度。
    - 对非 `pending` 的消息或已有后续块的 `text`/`reasoning` 块，投影也会补写 `time.end`（取 `responseEnd` 或请求开始时间），让工具执行期间与历史回放都能准确识别已结束的块；同时保持 `start === message.timestamp`，避免历史回放误算实时响应速度。
-   - 成功和失败的工具结果都以 Pi 记录的结果时间为结束时间。工具开始时间用结果时间减去工具时长计算。
+   - 成功和失败的工具结果都以 Pi 记录的结果时间为结束时间，工具开始时间用结果时间减去工具时长计算。投影同时把合法的 `durationMs`（包括真实的 0）原样写到 `ToolPart.reportedDurationMs`，缺失或非法值写 `null`。结果时间戳在并行批次中会相同，因此轮次统计只用这个实测值估算工具耗时，不改动其他消费者依赖的 `state.time`。
    - 会话消息页的摘要可以确认宿主正在等待哪个工具调用。投影将对应的无结果调用恢复为运行中，让重载后的聊天仍可显示和提交待答页面。消息页已有工具结果时，投影采用该结果。
 5. **开头的 `/skill:` 命令保持在第一位**：
    - Pi 只在文本开头展开 `/skill:<name>`。`sendPiMessage` 把会话引用和其他上下文放到命令之后，并让同名技能不再进入行内技能提示。

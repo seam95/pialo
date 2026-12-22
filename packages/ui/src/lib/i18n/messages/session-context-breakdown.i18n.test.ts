@@ -9,7 +9,6 @@ const KEYS = Object.keys(sessionContextBreakdownI18n.en);
 const LITERAL_ALLOWED_KEYS = new Map<string, ReadonlySet<string>>([
   ['chat.workStatus.context.category.messages', new Set(['fr'])],
   ['chat.workStatus.context.category.skills', new Set(['de', 'nl'])],
-  ['chat.workStatus.telemetry.ttftLabel', new Set(locales)],
 ]);
 
 const placeholders = (text: string): string[] => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();

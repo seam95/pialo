@@ -479,6 +479,10 @@ const toolResultMetadata = (result: WireToolResultMessage): Metadata | undefined
   return base ? { ...base, details } : { details }
 }
 
+const measuredDurationMs = (durationMs: number | undefined): number | null => (
+  durationMs !== undefined && Number.isFinite(durationMs) && durationMs >= 0 ? durationMs : null
+)
+
 const toolResultPart = (
   wireResult: unknown,
   owner: { sessionID: string; messageID: string },
@@ -489,6 +493,7 @@ const toolResultPart = (
   const attachments = toolImageAttachments(result.toolCallId, owner, result.content)
   const metadata = toolResultMetadata(result)
   const time = { start: result.timestamp - (result.durationMs ?? 0), end: result.timestamp }
+  const reportedDurationMs = measuredDurationMs(result.durationMs)
   if (result.isError) {
     return {
       id: result.toolCallId,
@@ -498,6 +503,7 @@ const toolResultPart = (
       callID: result.toolCallId,
       tool: result.toolName,
       executed: true,
+      reportedDurationMs,
       state: {
         status: "error",
         input: {},
@@ -517,6 +523,7 @@ const toolResultPart = (
     callID: result.toolCallId,
     tool: result.toolName,
     executed: true,
+    reportedDurationMs,
     state: {
       status: "completed",
       input: {},
@@ -745,6 +752,7 @@ export function projectToolExecutionEnd(
   const output = textOf(event.result)
   const attachments = toolImageAttachments(event.toolCallId, { sessionID: sessionId, messageID: messageId }, toolResultContent(event.result))
   const metadata = mergeDetailsMetadata(undefined, toolDetailsSchema.parse(event.result ?? {}).details)
+  const reportedDurationMs = measuredDurationMs(event.durationMs)
   if (event.isError) {
     const errorState: ToolPart["state"] = {
       status: "error",
@@ -763,6 +771,7 @@ export function projectToolExecutionEnd(
       callID: event.toolCallId,
       tool: event.toolName,
       executed: true,
+      reportedDurationMs,
       state: errorState,
     }
   }
@@ -782,6 +791,7 @@ export function projectToolExecutionEnd(
     callID: event.toolCallId,
     tool: event.toolName,
     executed: true,
+    reportedDurationMs,
     state: completedState,
   }
 }

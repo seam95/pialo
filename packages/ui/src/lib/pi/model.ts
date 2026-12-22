@@ -559,6 +559,7 @@ export type ToolPart = PartBase & {
   tool: string
   state: ToolState
   executed?: boolean
+  reportedDurationMs?: number | null
 }
 
 export type Part = TextPart | ReasoningPart | FilePart | AgentPart | ToolPart

@@ -159,6 +159,30 @@ describe('i18n dictionaries', () => {
     }
   });
 
+  test('telemetry descriptions retain their numeric placeholders in every locale', () => {
+    const expected = [
+      ['responseSpeedDescription', ['output', 'seconds']],
+      ['speedDescription', ['output', 'seconds']],
+      ['elapsedDescription', ['seconds']],
+      ['llmDurationDescription', ['steps', 'seconds']],
+      ['toolDurationDescription', ['calls', 'seconds']],
+      ['toolDurationEstimateDescription', ['calls', 'min', 'max']],
+      ['firstOutputDescription', ['samples', 'seconds']],
+      ['stepsDescription', ['count']],
+      ['tokensDescription', ['input', 'output', 'reasoning']],
+      ['tokensDescriptionNoReasoning', ['input', 'output']],
+      ['cacheHitDescription', ['read', 'input', 'percent']],
+    ] as const;
+    for (const dictionary of Object.values(localeDictionaries)) {
+      for (const [key, parameters] of expected) {
+        const text = dictionary[`chat.workStatus.telemetry.${key}`];
+        for (const parameter of parameters) {
+          expect(text).toContain(`{${parameter}}`);
+        }
+      }
+    }
+  });
+
   test('all telemetry rows have translated explanations and compact labels', () => {
     const metrics = ['responseSpeed', 'speed', 'llmDuration', 'toolDuration', 'ttft', 'steps', 'tokens', 'cacheHit', 'cost'] as const;
     for (const [locale, dictionary] of Object.entries(localeDictionaries)) {
