@@ -5,6 +5,9 @@ export const createAgentActions: UIStoreSlice<
   | 'setAgentScheduleToolEnabled'
   | 'setAgentTodosToolEnabled'
   | 'setAgentWorktreeToolEnabled'
+  | 'setAgentPlanModeEnabled'
+  | 'setPlanModeDirectory'
+  | 'setPendingMarkdownPreviewPath'
   | 'setPermissionDefaultMode'
   | 'setAgentVisualizeEnabled'
   | 'setVisualizeOfflineOnly'
@@ -23,6 +26,18 @@ export const createAgentActions: UIStoreSlice<
 
   setAgentWorktreeToolEnabled: (value) => {
     set({ agentWorktreeToolEnabled: value });
+  },
+
+  setAgentPlanModeEnabled: (value) => {
+    set({ agentPlanModeEnabled: value });
+  },
+
+  setPlanModeDirectory: (value) => {
+    set({ planModeDirectory: value });
+  },
+
+  setPendingMarkdownPreviewPath: (path) => {
+    set({ pendingMarkdownPreviewPath: path });
   },
 
   setPermissionDefaultMode: (value) => {

@@ -236,6 +236,9 @@ export interface UIStore {
   agentScheduleToolEnabled: boolean;
   agentTodosToolEnabled: boolean;
   agentWorktreeToolEnabled: boolean;
+  agentPlanModeEnabled: boolean;
+  planModeDirectory: string;
+  pendingMarkdownPreviewPath: string | null;
   agentVisualizeEnabled: boolean;
   visualizeOfflineOnly: boolean;
   visualizeOfflineOnlyLocked: boolean;
@@ -421,6 +424,9 @@ export interface UIStore {
   setAgentScheduleToolEnabled: (value: boolean) => void;
   setAgentTodosToolEnabled: (value: boolean) => void;
   setAgentWorktreeToolEnabled: (value: boolean) => void;
+  setAgentPlanModeEnabled: (value: boolean) => void;
+  setPlanModeDirectory: (value: string) => void;
+  setPendingMarkdownPreviewPath: (path: string | null) => void;
   setAgentVisualizeEnabled: (value: boolean) => void;
   setVisualizeOfflineOnly: (value: boolean) => void;
   setAgentBackgroundCommandsToolEnabled: (value: boolean) => void;

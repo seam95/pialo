@@ -1,3 +1,4 @@
+import { DEFAULT_PLAN_MODE_DIRECTORY } from '@pialo/contracts';
 import { DEFAULT_MONO_FONT, DEFAULT_UI_FONT, DEFAULT_UI_FONT_WEIGHT } from '@/lib/fontOptions';
 import { getStoredMobileKeyboardMode } from '@/lib/mobileKeyboardMode';
 import { sanitizeWorkStatusSectionOrder } from '@/components/chat/work-status/sections';
@@ -130,6 +131,9 @@ export const createInitialUIState = (): Pick<UIStore,
   | 'agentScheduleToolEnabled'
   | 'agentTodosToolEnabled'
   | 'agentWorktreeToolEnabled'
+  | 'agentPlanModeEnabled'
+  | 'planModeDirectory'
+  | 'pendingMarkdownPreviewPath'
   | 'agentVisualizeEnabled'
   | 'visualizeOfflineOnly'
   | 'visualizeOfflineOnlyLocked'
@@ -276,6 +280,9 @@ export const createInitialUIState = (): Pick<UIStore,
   agentScheduleToolEnabled: true,
   agentTodosToolEnabled: true,
   agentWorktreeToolEnabled: true,
+  agentPlanModeEnabled: true,
+  planModeDirectory: DEFAULT_PLAN_MODE_DIRECTORY,
+  pendingMarkdownPreviewPath: null,
   agentVisualizeEnabled: true,
   visualizeOfflineOnly: false,
   visualizeOfflineOnlyLocked: false,

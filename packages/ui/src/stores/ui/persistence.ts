@@ -343,6 +343,8 @@ const uiStorePersistOptions = {
     agentScheduleToolEnabled: state.agentScheduleToolEnabled,
     agentTodosToolEnabled: state.agentTodosToolEnabled,
     agentWorktreeToolEnabled: state.agentWorktreeToolEnabled,
+    agentPlanModeEnabled: state.agentPlanModeEnabled,
+    planModeDirectory: state.planModeDirectory,
     agentVisualizeEnabled: state.agentVisualizeEnabled,
     visualizeOfflineOnly: state.visualizeOfflineOnly,
     agentBackgroundCommandsToolEnabled: state.agentBackgroundCommandsToolEnabled,

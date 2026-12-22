@@ -201,7 +201,7 @@ export const SETTINGS_REGISTRY = {
   subsessionNewTaskPrompt: field({ scope: 'instance', parse: parseOneOf(['ask', 'here', 'new_session']), ui: uiStore('subsessionNewTaskPrompt', (v) => useUIStore.getState().setSubsessionNewTaskPrompt(v)) }),
   agentTodosToolEnabled: field({ scope: 'instance', parse: parseBoolean, ui: uiStore('agentTodosToolEnabled', (v) => useUIStore.getState().setAgentTodosToolEnabled(v)) }),
   agentWorktreeToolEnabled: field({ scope: 'instance', parse: parseBoolean, ui: uiStore('agentWorktreeToolEnabled', (v) => useUIStore.getState().setAgentWorktreeToolEnabled(v)) }),
-  agentPlanModeEnabled: field({ scope: 'instance', parse: parseBoolean }),
+  agentPlanModeEnabled: field({ scope: 'instance', parse: parseBoolean, ui: uiStore('agentPlanModeEnabled', (v) => useUIStore.getState().setAgentPlanModeEnabled(v)) }),
   planModeDirectory: field({
     scope: 'instance',
     parse: (value) => {
@@ -209,6 +209,7 @@ export const SETTINGS_REGISTRY = {
       const normalized = normalizePlanModeDirectory(value);
       return normalized.ok ? normalized.value : undefined;
     },
+    ui: uiStore('planModeDirectory', (v) => useUIStore.getState().setPlanModeDirectory(v)),
   }),
   subsessionWaitsEnabled: field({ scope: 'instance', parse: parseBoolean, ui: uiStore('subsessionWaitsEnabled', (v) => useUIStore.getState().setSubsessionWaitsEnabled(v)) }),
   subsessionLeadEnabled: field({ scope: 'instance', parse: parseBoolean, ui: uiStore('subsessionLeadEnabled', (v) => useUIStore.getState().setSubsessionLeadEnabled(v)) }),

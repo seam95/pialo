@@ -603,3 +603,65 @@ test('keeps the message of a plain extension select dialog', () => {
   }
   expect(parseServerFrame(JSON.stringify(push))).toEqual({ kind: 'push', push })
 })
+
+test('validates session.planChanged pushes and plan RPC responses', () => {
+  const sampleState = {
+    sessionId: 'ses_plan',
+    directory: '/repo',
+    enabled: true,
+    status: 'planning',
+    branchEntryId: 'e1',
+    leafId: 'e2',
+    planDirectory: 'docs/plans',
+    planPath: 'docs/plans/auth.md',
+    planRevision: 2,
+    planHash: 'abc123',
+    planError: null,
+    updatedAt: 1700000000000,
+    approvalId: null,
+    approvedAt: null,
+    approvedPlanPath: null,
+    approvedPlanHash: null,
+    targetSessionId: null,
+    targetDirectory: null,
+    review: {
+      reviewId: 'r1',
+      branchEntryId: 'e1',
+      status: 'completed',
+      startedAt: 1700000000001,
+      finishedAt: 1700000000009,
+      planPath: 'docs/plans/auth.md',
+      planHash: 'abc123',
+      summary: 'One issue found.',
+      findings: [
+        { id: 'F-1', severity: 'high', title: 'Check expiry', detail: 'Enforce TTL.' },
+      ],
+    },
+    reviewStale: false,
+    revision: 3,
+  }
+  const push = { channel: 'session.planChanged', data: sampleState }
+  expect(parseServerFrame(JSON.stringify(push))).toEqual({ kind: 'push', push })
+  expect(parseMethodResult(WS_METHODS.sessionPlanGet, sampleState)).toEqual(sampleState)
+  expect(parseMethodResult(WS_METHODS.sessionPlanSetMode, sampleState)).toEqual(sampleState)
+  expect(parseMethodResult(WS_METHODS.sessionPlanReview, sampleState)).toEqual(sampleState)
+  expect(parseMethodResult(WS_METHODS.sessionPlanReviewStop, sampleState)).toEqual(sampleState)
+  const dirtyDecision = {
+    ok: false,
+    requiresDirtyDecision: true,
+    dirtyFiles: ['src/index.ts'],
+    totalDirtyFiles: 1,
+  }
+  expect(parseMethodResult(WS_METHODS.sessionPlanApprove, dirtyDecision)).toEqual(dirtyDecision)
+  expect(parseMethodResult(WS_METHODS.sessionPlanApprove, {
+    ok: true,
+    state: sampleState,
+    targetSessionId: 'ses_exec',
+    targetDirectory: '/repo-wt',
+  })).toEqual({
+    ok: true,
+    state: sampleState,
+    targetSessionId: 'ses_exec',
+    targetDirectory: '/repo-wt',
+  })
+})

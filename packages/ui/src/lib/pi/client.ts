@@ -35,10 +35,15 @@ import { runtimeFs } from "@/lib/runtime-fs"
 import type { DirectoryAvailability, PiHealthProbe, PiSessionStatusSnapshot } from "./client-types"
 import { getRuntimeKey } from "@/lib/runtime-switch"
 import type {
+  PlanApproveResult,
   SessionContextBreakdown,
   SessionContextBreakdownScope,
   SessionContextRequestScope,
   SessionContextRequestSnapshot,
+  SessionPlanApproveParams,
+  SessionPlanReviewParams,
+  SessionPlanReviewStopParams,
+  SessionPlanState,
   SessionStats,
   SessionTodoScope,
   SessionTodosChangedPush,
@@ -64,6 +69,7 @@ import type {
 import { projectSessionSummary } from "./projection"
 import { SessionSummaryCache } from "./session-summary-cache"
 import { createSessionTodosClient } from "./client-session-todos"
+import { createPlanClient } from "./client-plan"
 import { createVisualizationClient, type VisualizationStateWriteInput } from "./client-visualize"
 import { PiWsClient, type PiConnectionStatus } from "./ws-client"
 
@@ -174,6 +180,7 @@ export class PiClient {
   private statusListeners = new Set<(status: PiConnectionStatus) => void>()
   private readonly compat = createPiClientCompat(this)
   private readonly sessionTodos = createSessionTodosClient(this)
+  private readonly plan = createPlanClient(this)
   private readonly visualizations = createVisualizationClient(this)
 
   connect(): PiWsClient {
@@ -201,6 +208,18 @@ export class PiClient {
   subscribeSessionTodosChanged(listener: (payload: SessionTodosChangedPush) => void): () => void { return this.sessionTodos.subscribeSessionTodosChanged(listener) }
 
   subscribeSessionDeleted(listener: (sessionId: string) => void): () => void { return this.sessionTodos.subscribeSessionDeleted(listener) }
+
+  planGet(input: WsParams<typeof WS_METHODS.sessionPlanGet>): Promise<SessionPlanState> { return this.plan.planGet(input) }
+
+  planSetMode(input: WsParams<typeof WS_METHODS.sessionPlanSetMode>): Promise<SessionPlanState> { return this.plan.planSetMode(input) }
+
+  planReview(input: SessionPlanReviewParams): Promise<SessionPlanState> { return this.plan.planReview(input) }
+
+  planReviewStop(input: SessionPlanReviewStopParams): Promise<SessionPlanState> { return this.plan.planReviewStop(input) }
+
+  planApprove(input: SessionPlanApproveParams): Promise<PlanApproveResult> { return this.plan.planApprove(input) }
+
+  subscribePlanChanged(listener: (state: SessionPlanState) => void): () => void { return this.plan.subscribePlanChanged(listener) }
 
   listVisualizationStates(sessionId: string): Promise<VisualizationStateRecord[]> { return this.visualizations.listVisualizationStates(sessionId) }
 
@@ -323,7 +342,7 @@ export class PiClient {
   getSessionUnscoped(id: string): Promise<Session> { return this.getSession(id) }
 
   async createSession(
-    params?: { id?: string; title?: string; model?: ModelSelection; metadata?: Metadata },
+    params?: { id?: string; title?: string; model?: ModelSelection; metadata?: Metadata; planMode?: boolean },
     directory?: string | null,
   ): Promise<Session> {
     const target = directory ?? runtimeFs.getDirectory()
@@ -332,6 +351,7 @@ export class PiClient {
     if (params?.id) request.id = params.id
     const model = modelRefOf(params?.model)
     if (model) request.model = model
+    if (params?.planMode === true) request.planMode = true
     const result = await this.createSessionRequest(request)
     this.sessionCache.remember(result)
     if (params?.title) {
@@ -340,7 +360,7 @@ export class PiClient {
     return projectSessionSummary(result)
   }
 
-  private async createSessionRequest(input: { id?: string; directory: string; model?: WireModelRef }): Promise<SessionSummary> {
+  private async createSessionRequest(input: { id?: string; directory: string; model?: WireModelRef; planMode?: boolean }): Promise<SessionSummary> {
     const result = await this.connect().request(WS_METHODS.sessionCreate, input)
     return result.session
   }
