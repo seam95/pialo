@@ -3,6 +3,7 @@ import type { useComposerSessionScope } from './useComposerSessionScope';
 import type { useComposerSendAvailability } from './useComposerSendAvailability';
 import type { useComposerSelection } from './useComposerSelection';
 import type { useComposerQueueState } from './useComposerQueueState';
+import type { MobileComposerShell } from '../state/useMobileComposerShell';
 import type { useComposerPreferences } from './useComposerPreferences';
 import type { useComposerMentionAttachments } from './useComposerMentionAttachments';
 import type { useComposerLanguage } from './useComposerLanguage';
@@ -57,11 +58,12 @@ type Dependencies = {
     mentionAttachments: Pick<ReturnType<typeof useComposerMentionAttachments>, 'sanitizeAttachmentsForSend' | 'prepareReadOnSendMentions' | 'extractInlineFileMentions'>;
     draftHistory: Pick<ReturnType<typeof useComposerDraftHistory>, 'restoreDraft' | 'clearDraft'>;
     preferences: Pick<ReturnType<typeof useComposerPreferences>, 'isMobile'>;
+    mobileShell: { mobileShell: Pick<MobileComposerShell, 'holdSend'> };
 };
 
 export function useComposerQueueActions({
     inlineContext, attachmentWork, i18n, draftText, editorState, sendHandlers, sendAvailability,
-    sessionScope, queueState, language, selection, mentionAttachments, preferences, draftHistory,
+    sessionScope, queueState, language, selection, mentionAttachments, preferences, draftHistory, mobileShell: mobile,
 }: Dependencies) {
     const { isMobileCommentOpen, hasDrafts, attachmentsToSend, inlineDraftTarget, consumeDrafts } = inlineContext;
     const { waitForPendingAttachments } = attachmentWork;
@@ -85,6 +87,7 @@ export function useComposerQueueActions({
         extractInlineFileMentions,
     } = mentionAttachments;
     const { isMobile } = preferences;
+    const { holdSend } = mobile.mobileShell;
     const { restoreDraft, clearDraft } = draftHistory;
 
     const queueComposerRef = React.useRef<(startedInDraft: string | null | undefined, endPreparation: () => void) => Promise<void>>(async () => {});
@@ -94,7 +97,14 @@ export function useComposerQueueActions({
         const draftKey = chatDraftIdentity ? getChatDraftIdentityKey(chatDraftIdentity) : null;
         if (startedInDraft !== undefined && startedInDraft !== draftKey) return;
         const pendingPartsAtStart = readPendingPartsForSend(mailboxTarget, draftKey);
-        const input = await composerRef.current?.waitForPendingInput();
+        const editor = composerRef.current;
+        if (isMobile && editor) holdSend(true);
+        let input: Awaited<ReturnType<NonNullable<typeof editor>['waitForPendingInput']>> | undefined;
+        try {
+            input = await editor?.waitForPendingInput();
+        } finally {
+            if (isMobile && editor) holdSend(false);
+        }
         if (input === 'gone') return;
         if (input === 'read') {
             return queueComposerRef.current(draftKey, endPreparation);
@@ -258,7 +268,7 @@ export function useComposerQueueActions({
         if (inputMode !== 'shell') settleModelPick();
         void resumeAfterQueue().catch(console.warn);
         if (queueSessionId) actionsNote?.commit(queueSessionId);
-    }, [getCurrentInputSnapshot, messageQueueTarget, isBtwActive, isPromotedBtwSession, effectiveBtwSelection, inputMode, hasDrafts, attachmentsToSend, sanitizeAttachmentsForSend, prepareReadOnSendMentions, extractInlineFileMentions, availableSkills, consumePendingSyntheticParts, mailboxTarget, inlineDraftTarget, consumeDrafts, clearAttachedFiles, chatDraftIdentity, isMobile, isMobileCommentOpen, addToQueue, currentProviderId, currentModelId, currentVariant, t, readSessionMentionsBeforeSend, sessionMentionsIn, composerText, setMessage, restoreDraft, clearDraft, waitForPendingAttachments, projectActionsRef, handleSubmitRef, sendHeldByMissingFolderRef, composerRef]);
+    }, [getCurrentInputSnapshot, messageQueueTarget, isBtwActive, isPromotedBtwSession, effectiveBtwSelection, inputMode, hasDrafts, attachmentsToSend, sanitizeAttachmentsForSend, prepareReadOnSendMentions, extractInlineFileMentions, availableSkills, consumePendingSyntheticParts, mailboxTarget, inlineDraftTarget, consumeDrafts, clearAttachedFiles, chatDraftIdentity, isMobile, isMobileCommentOpen, addToQueue, currentProviderId, currentModelId, currentVariant, t, readSessionMentionsBeforeSend, sessionMentionsIn, composerText, setMessage, restoreDraft, clearDraft, waitForPendingAttachments, projectActionsRef, handleSubmitRef, sendHeldByMissingFolderRef, composerRef, holdSend]);
 
     queueComposerRef.current = queueComposer;
 

@@ -31,6 +31,7 @@ export interface MobileComposerShell {
     dictationActive: boolean;
     expand: () => void;
     onDictationActiveChange: (active: boolean) => void;
+    holdSend: (held: boolean) => void;
     holdDictationSend: (held: boolean) => void;
     onEditorFocus: () => void;
     onEditorBlur: () => void;
@@ -47,7 +48,7 @@ export function useMobileComposerShell(
     const [focused, setFocused] = React.useState(false);
     const [overlayHostBusy, setOverlayHostBusy] = React.useState(false);
     const [dictationActive, setDictationActive] = React.useState(false);
-    const [dictationSendHeld, setDictationSendHeld] = React.useState(false);
+    const [sendHeld, setSendHeld] = React.useState(false);
 
     const expandIntentRef = React.useRef<'focus' | null>(null);
     const lastBlurAtRef = React.useRef(0);
@@ -107,18 +108,50 @@ export function useMobileComposerShell(
         }
         window.setTimeout(() => {
             if (!expandedRef.current || alwaysExpandedRef.current) return;
-            if (dictationSendHeldRef.current) return;
+            if (sendHoldsRef.current > 0 || dictationSendHeldRef.current) return;
             if (editorRef.current?.isFocused()) return;
             setExpanded(false);
             setExpandedInput(false);
         }, 30);
     }, [editorRef, setExpandedInput]);
 
+    const collapse = React.useCallback(() => {
+        expandIntentRef.current = null;
+        morph.run('collapse', formRef.current, () => {
+            flushSync(() => {
+                setExpanded(false);
+                setExpandedInput(false);
+            });
+        });
+    }, [formRef, morph, setExpandedInput]);
+
+    const sendHoldsRef = React.useRef(0);
     const dictationSendHeldRef = React.useRef(false);
+    const collapseAfterSendRef = React.useRef(false);
+    const busyExceptSendRef = React.useRef(false);
+    const updateSendHold = React.useCallback(() => {
+        const held = sendHoldsRef.current > 0 || dictationSendHeldRef.current;
+        setSendHeld(held);
+        if (held || !collapseAfterSendRef.current) return;
+        queueMicrotask(() => {
+            if (!collapseAfterSendRef.current || sendHoldsRef.current > 0 || dictationSendHeldRef.current) return;
+            collapseAfterSendRef.current = false;
+            if (expandedRef.current && !alwaysExpandedRef.current && !busyExceptSendRef.current && !editorRef.current?.isFocused()) {
+                collapse();
+            }
+        });
+    }, [collapse, editorRef]);
+
+    const holdSend = React.useCallback((held: boolean) => {
+        sendHoldsRef.current = Math.max(0, sendHoldsRef.current + (held ? 1 : -1));
+        updateSendHold();
+    }, [updateSendHold]);
+
     const holdDictationSend = React.useCallback((held: boolean) => {
+        if (dictationSendHeldRef.current === held) return;
         dictationSendHeldRef.current = held;
-        setDictationSendHeld(held);
-    }, []);
+        updateSendHold();
+    }, [updateSendHold]);
 
     React.useEffect(() => {
         if (!isMobile || typeof document === 'undefined') return;
@@ -199,20 +232,21 @@ export function useMobileComposerShell(
         return () => window.clearTimeout(timer);
     }, [editorRef, focused, isMobile, overlayOpen]);
 
-    const busy = focused
+    const busyExceptSend = focused
         || overlayHostBusy
         || dictationActive
-        || dictationSendHeld
         || holders.controlsPanelOpen
         || holders.attachMenuOpen
         || holders.draftPickerOpen
         || holders.promptHistorySearchOpen
         || holders.isDragging;
+    const busy = busyExceptSend || sendHeld;
+    busyExceptSendRef.current = busyExceptSend;
 
     React.useEffect(() => {
         if (!isMobile || !expanded || busy || alwaysExpanded) return;
         const timer = window.setTimeout(() => {
-            if (editorRef.current?.isFocused()) return;
+            if (sendHoldsRef.current > 0 || dictationSendHeldRef.current || editorRef.current?.isFocused()) return;
             expandIntentRef.current = null;
             setExpanded(false);
             setExpandedInput(false);
@@ -248,18 +282,16 @@ export function useMobileComposerShell(
             const detail = (event as CustomEvent<{ open?: boolean }>).detail;
             if (!detail || detail.open !== false) return;
             if (!expandedRef.current || alwaysExpandedRef.current) return;
+            if (sendHoldsRef.current > 0 || dictationSendHeldRef.current) {
+                collapseAfterSendRef.current = true;
+                return;
+            }
             if (busyRef.current) return;
-            expandIntentRef.current = null;
-            morph.run('collapse', formRef.current, () => {
-                flushSync(() => {
-                    setExpanded(false);
-                    setExpandedInput(false);
-                });
-            });
+            collapse();
         };
         window.addEventListener('pialo:keyboard-intent', handleIntent);
         return () => window.removeEventListener('pialo:keyboard-intent', handleIntent);
-    }, [formRef, isMobile, morph, setExpandedInput]);
+    }, [collapse, isMobile]);
 
     const onEditorFocus = React.useCallback(() => {
         if (!isMobile) return;
@@ -269,6 +301,7 @@ export function useMobileComposerShell(
             blurTimerRef.current = null;
         }
         expandIntentRef.current = null;
+        collapseAfterSendRef.current = false;
         setFocused(true);
     }, [isMobile]);
 
@@ -316,6 +349,7 @@ export function useMobileComposerShell(
         dictationActive,
         expand,
         onDictationActiveChange,
+        holdSend,
         holdDictationSend,
         onEditorFocus,
         onEditorBlur,
@@ -328,6 +362,7 @@ export function useMobileComposerShell(
         dictationActive,
         expand,
         onDictationActiveChange,
+        holdSend,
         holdDictationSend,
         onEditorFocus,
         onEditorBlur,

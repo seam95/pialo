@@ -108,7 +108,7 @@ const ChatInputComponent: React.FC<ChatInputProps> = ({
         inlineContext, attachmentWork, i18n, draftText, editorState, sendAvailability, sessionScope,
         queueState, language, selection, mentionAttachments, props, preferences,
         historySearchState, column, expansion, permissionSettings,
-        draftHistory,
+        draftHistory, mobileShell,
     });
     const sendActions = useComposerSendActions({
         inlineContext, sendAvailability, sendHandlers: sending, sessionScope, sessionLifecycle,

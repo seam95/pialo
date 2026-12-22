@@ -47,6 +47,7 @@ import { planLocalSlashCommand } from '../../composer/submit/slashCommands';
 import { buildChatInputHistorySubmissions } from '../../inputHistory';
 import type { ChatInputProps, SubmitOptions } from './chatInputProps';
 import { runComposerActionCommand } from './runComposerActionCommand';
+import type { MobileComposerShell } from '../state/useMobileComposerShell';
 import { collectInlineSkillMentions } from './composerMentionTokens';
 import { handleComposerSendFailure } from './handleComposerSendFailure';
 import { createComposerSubmitErrorMessage } from './createComposerSubmitErrorMessage';
@@ -70,6 +71,7 @@ type Dependencies = {
     expansion: Pick<ReturnType<typeof useComposerExpansion>, 'setExpandedInput'>;
     permissionSettings: Pick<ReturnType<typeof useComposerPermissionSettings>, 'pendingBtwPermissionMode'>;
     draftHistory: Pick<ReturnType<typeof useComposerDraftHistory>, 'handoffDraft' | 'restoreDraft' | 'persistDraftImmediately' | 'clearDraft' | 'messageHistory' | 'migrateDraft'>;
+    mobileShell: { mobileShell: Pick<MobileComposerShell, 'holdSend'> };
     queueActions: Pick<ReturnType<typeof useComposerQueueActions>, 'restoreQueuedToDraft'>;
     props: Pick<ChatInputProps, 'scrollToBottom'>;
     mentionAttachments: Pick<ReturnType<typeof useComposerMentionAttachments>, 'prepareReadOnSendMentions' | 'extractInlineFileMentions' | 'sanitizeAttachmentsForSend'>;
@@ -78,7 +80,7 @@ type Dependencies = {
 export function useComposerSubmission({
     i18n, attachmentWork, draftText, historySearchState, editorState, column, sending, inlineContext,
     sendHandlers, sendAvailability, sessionScope, queueState, selection,
-    language, preferences, expansion, permissionSettings, draftHistory, queueActions, props,
+    language, preferences, expansion, permissionSettings, draftHistory, mobileShell: mobile, queueActions, props,
     mentionAttachments,
 }: Dependencies) {
     const { t } = i18n;
@@ -107,6 +109,7 @@ export function useComposerSubmission({
         readSessionMentionsBeforeSend, availableSkills, sessionMentionsIn,
     } = language;
     const { isMobile } = preferences;
+    const { holdSend } = mobile.mobileShell;
     const { setExpandedInput } = expansion;
     const { pendingBtwPermissionMode } = permissionSettings;
     const { handoffDraft, restoreDraft, persistDraftImmediately, clearDraft, messageHistory, migrateDraft } = draftHistory;
@@ -127,7 +130,14 @@ export function useComposerSubmission({
         const pendingPartsAtStart = readPendingPartsForSend(mailboxTarget, draftKey);
         const composerTextAtStart = options?.composerTextAtStart ?? composerText.get();
         const resumed = { ...options, startedInDraft: draftKey, composerTextAtStart };
-        const input = await composerRef.current?.waitForPendingInput();
+        const editor = composerRef.current;
+        if (isMobile && editor) holdSend(true);
+        let input: Awaited<ReturnType<NonNullable<typeof editor>['waitForPendingInput']>> | undefined;
+        try {
+            input = await editor?.waitForPendingInput();
+        } finally {
+            if (isMobile && editor) holdSend(false);
+        }
         if (input === 'gone') return;
         if (input === 'read') {
             return submitComposerRef.current({ ...options, startedInDraft: draftKey }, endPreparation);

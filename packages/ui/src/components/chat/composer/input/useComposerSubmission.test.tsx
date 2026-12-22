@@ -130,6 +130,7 @@ const createSendingDeps = (overrides: {
     expansion: { setExpandedInput: () => {} },
     permissionSettings: { pendingBtwPermissionMode: undefined },
     draftHistory: { handoffDraft: () => {}, restoreDraft: () => {}, persistDraftImmediately: () => {}, clearDraft: () => {}, messageHistory: emptyMessageHistory, migrateDraft: () => {} },
+    mobileShell: { mobileShell: { holdSend: () => {} } },
   };
 };
 

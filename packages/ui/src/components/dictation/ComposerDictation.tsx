@@ -173,8 +173,9 @@ const ComposerDictationView: React.FC<ComposerDictationViewProps> = ({
     const confirmWith = React.useCallback((action: 'insert' | 'send') => {
         const hidden = Boolean(composerMarkerRef.current?.closest('[data-composer-hidden]'));
         const resolved = action === 'send' && hidden ? 'insert' : action;
-        requestAction(resolved);
-        void confirmDictation();
+        void confirmDictation(() => {
+            requestAction(resolved);
+        });
     }, [confirmDictation, requestAction]);
 
     useComposerRecordingPublication({

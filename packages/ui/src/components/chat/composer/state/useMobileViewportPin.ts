@@ -3,6 +3,8 @@ import React from 'react';
 
 import { isCapacitorApp, isIPadDevice } from '@/lib/platform';
 import type { ComposerEditorHandle } from '../editor/ComposerEditor';
+import { getPinnedComposerVisibleHeight } from '../editor/heightLimit';
+import { MOBILE_COMPOSER_BOUND_GAP_PX } from '../input/composerInputLimits';
 
 const isAndroidBrowser = (): boolean => /Android/i.test(navigator.userAgent);
 
@@ -84,6 +86,59 @@ function listenForPinMoves(form: HTMLFormElement, vv: VisualViewport, wake: () =
     };
 }
 
+const MIN_ROWS_HEIGHT_PX = 44;
+
+interface RowsBound {
+    apply: (form: HTMLFormElement, editor: ComposerEditorHandle | null) => boolean;
+    release: () => void;
+}
+
+function createRowsBound(vv: VisualViewport): RowsBound {
+    let rows: HTMLElement | null = null;
+    let boundEditor: ComposerEditorHandle | null = null;
+    let lastVisible: number | undefined;
+    let lastBesideEditor: number | undefined;
+
+    const releaseRows = () => {
+        if (!rows) return;
+        rows.style.maxHeight = '';
+        rows.style.overflowY = '';
+        rows = null;
+    };
+    return {
+        apply: (form, editor) => {
+            const next = form.querySelector<HTMLElement>('[data-composer-rows]');
+            if (next !== rows) releaseRows();
+            rows = next;
+            const scroller = editor?.getScrollDOM();
+            if (!rows || !editor || !scroller) return false;
+
+            const visible = getPinnedComposerVisibleHeight({
+                viewportTop: vv.offsetTop,
+                viewportHeight: vv.height,
+                layoutHeight: document.documentElement.clientHeight,
+                boundTop: form.closest('[data-composer-bound]')?.getBoundingClientRect().top,
+            });
+            const rowsHeight = Math.max(MIN_ROWS_HEIGHT_PX, Math.floor(visible - (form.offsetHeight - rows.offsetHeight)));
+            const besideEditor = rows.scrollHeight - scroller.offsetHeight;
+            const maxHeight = `${rowsHeight}px`;
+            const changed = visible !== lastVisible || besideEditor !== lastBesideEditor || rows.style.maxHeight !== maxHeight;
+            lastVisible = visible;
+            lastBesideEditor = besideEditor;
+            rows.style.maxHeight = maxHeight;
+            rows.style.overflowY = 'auto';
+            boundEditor = editor;
+            editor.setHeightBound(rowsHeight - besideEditor - MOBILE_COMPOSER_BOUND_GAP_PX);
+            if (changed) editor.revealCaret();
+            return true;
+        },
+        release: () => {
+            releaseRows();
+            boundEditor?.setHeightBound(null);
+        },
+    };
+}
+
 export function useMobileViewportPin(options: MobileViewportPinOptions): void {
     const { isMobile, isFullscreen, isDraftScreen, isFocused, formRef, editorRef } = options;
 
@@ -145,10 +200,13 @@ export function useMobileViewportPin(options: MobileViewportPinOptions): void {
         form.style.background = 'var(--background)';
 
         let lastTop = Number.NaN;
+        const rowsBound = isAndroidBrowser() ? createRowsBound(vv) : null;
         const tracker = createPinTracker(() => {
+            const bounded = rowsBound?.apply(form, editorRef.current) ?? false;
             const layoutBottom = document.documentElement.clientHeight;
             const vvBottom = vv.offsetTop + vv.height;
-            const top = Math.max(0, Math.floor(Math.min(vvBottom, layoutBottom) - form.offsetHeight));
+            const bottomAligned = Math.floor(Math.min(vvBottom, layoutBottom) - form.offsetHeight);
+            const top = bounded ? bottomAligned : Math.max(0, bottomAligned);
             if (top === lastTop) return false;
             lastTop = top;
             form.style.top = `${top}px`;
@@ -160,9 +218,10 @@ export function useMobileViewportPin(options: MobileViewportPinOptions): void {
         return () => {
             stopListening();
             tracker.stop();
+            rowsBound?.release();
             releaseForm(form);
         };
-    }, [formRef, isDraftScreen, isFocused, isFullscreen, isMobile]);
+    }, [editorRef, formRef, isDraftScreen, isFocused, isFullscreen, isMobile]);
 
     React.useLayoutEffect(() => {
         if (isCapacitorApp() || !isIPadHomeScreenApp()) return;

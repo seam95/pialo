@@ -21,7 +21,7 @@ import type { ComposerEditorViewStore } from './viewStore';
 import { ComposerEditorView } from './ComposerEditorView';
 import { composerEditorTheme, composerSelectionExtension, isCodeMirrorIOSNavigator } from './theme';
 import { handleComposerHostMouseDown } from './hostMouseDown';
-import { getComposerHeightLimit, isComposerContentCapped } from './heightLimit';
+import { getComposerHeightLimit, getPinnedComposerHeightLimit, isComposerContentCapped } from './heightLimit';
 import { imeNewlineCleanup } from './imeNewline';
 import { composerWordBoundaries } from './wordBoundaries';
 import { restoreDeferredEnterModifiers } from '../keyboardPolicy';
@@ -59,6 +59,8 @@ export interface ComposerEditorHandle {
     replaceRange(from: number, to: number, text: string, selectionStart?: number, selectionEnd?: number): void;
     caretCoords(position?: number): { top: number; bottom: number; left: number } | null;
     getScrollDOM(): HTMLElement | null;
+    setHeightBound(height: number | null): void;
+    revealCaret(): void;
 }
 
 export interface ComposerEditorProps {
@@ -253,6 +255,9 @@ export const ComposerEditor = React.memo(React.forwardRef<ComposerEditorHandle, 
 
         const hostRef = React.useRef<HTMLDivElement | null>(null);
         const viewRef = React.useRef<EditorView | null>(null);
+        const heightBoundRef = React.useRef<number | null>(null);
+        const applyHeightLimitRef = React.useRef<(() => void) | null>(null);
+        const revealPendingRef = React.useRef(false);
         const [mountedView, setMountedView] = React.useState<EditorView | null>(null);
 
         const lastRealEnterModsRef = React.useRef({ shiftKey: false, ctrlKey: false, metaKey: false, altKey: false });
@@ -498,14 +503,17 @@ export const ComposerEditor = React.memo(React.forwardRef<ComposerEditorHandle, 
                     getComputedStyle(view.contentDOM).lineHeight || '',
                 );
                 if (!Number.isFinite(lineHeight) || lineHeight <= 0) return;
-                const cap = getComposerHeightLimit({
-                    maxLinesHeight: lineHeight * maxLines,
-                    boundHeight: boundEl?.clientHeight,
-                    surroundingHeight: branch
-                        ? branch.offsetHeight - view.scrollDOM.offsetHeight
-                        : undefined,
-                    boundGapPx,
-                });
+                const heightBound = heightBoundRef.current;
+                const cap = heightBound !== null
+                    ? getPinnedComposerHeightLimit(lineHeight * maxLines, heightBound, lineHeight)
+                    : getComposerHeightLimit({
+                        maxLinesHeight: lineHeight * maxLines,
+                        boundHeight: boundEl?.clientHeight,
+                        surroundingHeight: branch
+                            ? branch.offsetHeight - view.scrollDOM.offsetHeight
+                            : undefined,
+                        boundGapPx,
+                    });
                 const next = `${cap}px`;
                 if (view.scrollDOM.style.maxHeight !== next) {
                     view.scrollDOM.style.maxHeight = next;
@@ -521,13 +529,18 @@ export const ComposerEditor = React.memo(React.forwardRef<ComposerEditorHandle, 
             };
 
             applyLimit();
-            if (typeof ResizeObserver === 'undefined') return;
+            applyHeightLimitRef.current = applyLimit;
+            const stopApplying = () => { applyHeightLimitRef.current = null; };
+            if (typeof ResizeObserver === 'undefined') return stopApplying;
             const observer = new ResizeObserver(applyLimit);
             observer.observe(host);
             observer.observe(view.contentDOM);
             if (branch) observer.observe(branch);
             if (boundEl) observer.observe(boundEl);
-            return () => observer.disconnect();
+            return () => {
+                stopApplying();
+                observer.disconnect();
+            };
         }, [boundGapPx, boundSelector, fillContainer, maxLines]);
 
         React.useEffect(() => {
@@ -619,6 +632,25 @@ export const ComposerEditor = React.memo(React.forwardRef<ComposerEditorHandle, 
             },
             getScrollDOM() {
                 return viewRef.current?.scrollDOM ?? null;
+            },
+            setHeightBound(height) {
+                if (heightBoundRef.current === height) return;
+                heightBoundRef.current = height;
+                applyHeightLimitRef.current?.();
+            },
+            revealCaret() {
+                const view = viewRef.current;
+                if (!view || revealPendingRef.current) return;
+                revealPendingRef.current = true;
+                const reveal = () => {
+                    if (viewRef.current === view && view.compositionStarted) {
+                        view.contentDOM.addEventListener('compositionend', () => scheduleNextFrame(reveal), { once: true });
+                        return;
+                    }
+                    revealPendingRef.current = false;
+                    if (viewRef.current === view && view.hasFocus) view.dispatch({ scrollIntoView: true });
+                };
+                scheduleNextFrame(reveal);
             },
         }), []);
 

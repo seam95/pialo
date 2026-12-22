@@ -55,6 +55,7 @@ const renderSendQueued = async () => {
     },
     draftHistory: { restoreDraft: () => {}, clearDraft: () => {} },
     preferences: { isMobile: false },
+    mobileShell: { mobileShell: { holdSend: () => {} } },
   });
   const container = document.createElement('div');
   const root = createRoot(container);
@@ -132,6 +133,7 @@ const mountQueueActions = async (overrides: {
     mentionAttachments: { ...forkMentionAttachments, ...overrides.mentionAttachments },
     draftHistory: { restoreDraft: () => {}, clearDraft: () => {}, ...overrides.draftHistory },
     preferences: { isMobile: true },
+    mobileShell: { mobileShell: { holdSend: () => {} } },
   });
   const container = document.createElement('div');
   const root = createRoot(container);

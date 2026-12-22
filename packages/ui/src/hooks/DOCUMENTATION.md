@@ -70,6 +70,7 @@ A hook here owns the lifetime of what it subscribes to. Mechanics that another m
 - Local TTS synthesizes sentence chunks in a pipeline: the first chunk plays while the next synthesizes. Only the first chunk gets a clause split; splitting every sentence would chop prosody once playback hides synthesis time.
 - Dictation streams microphone chunks while recording and keeps the server's partial transcript plus the audio segments so a failed dictation can be salvaged or retried instead of recording again.
 - Cancelling dictation dismisses the overlay immediately. Tearing down the audio graph can take about a second on mobile WebViews and must not delay the visible response.
+- `useDictation.confirmDictation(onAccepted)` 仅在确认门允许停止录音后调用 `onAccepted`，避免重复点击或非录音态下误开启发送保持态。
 
 ### Polling and control-stream synchronization
 
