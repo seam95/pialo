@@ -69,3 +69,10 @@ test('invalid text and unsupported platforms never write PRIMARY', async () => {
   assert.equal(await createInvoke(selection, 'win32')(null, 'desktop_clipboard_write_selection', { text: 'text' }), false);
   assert.equal(await createInvoke(undefined)(null, 'desktop_clipboard_write_selection', { text: 'text' }), false);
 });
+
+test('the local app page cannot read files through a desktop command', async () => {
+  await assert.rejects(
+    createInvoke(undefined)(null, 'desktop_read_file', { path: path.join(directory, 'settings.json') }),
+    { message: 'Unknown desktop command: desktop_read_file' },
+  );
+});
