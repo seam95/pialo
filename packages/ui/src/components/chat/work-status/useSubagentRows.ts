@@ -7,16 +7,17 @@ import { getProviderModelDisplayName } from '@/lib/modelDisplay';
 import type { SubagentRun } from '@/lib/chat/subagent-run';
 import { useSubagentReports } from './useSubagentReports';
 import { useConfigStore } from '@/stores/useConfigStore';
-import { resolveGlobalSessionDirectory } from '@/stores/useGlobalSessionsStore';
+import { resolveGlobalSessionDirectory, useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
 import { useProjectsStore } from '@/stores/useProjectsStore';
 import { isSessionDirectoryAdmitted } from '@/sync/session-admission-rule';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { useGlobalBlockingRequestsStore } from '@/sync/global-blocking-requests';
 import { useGlobalSessionStatusStore } from '@/sync/global-session-status';
 import { useAllSessionStatuses, useDirectorySync } from '@/sync/sync-context';
+import { useSyncRuntime } from '@/sync/sync-runtime-context';
 import type { State } from '@/sync/types';
 import { reportFirstLine } from './subagentActivity';
-import { useSessionsWithListedChildren, useSubagentCostRollup } from './useSubagentCostRollup';
+import { useSubagentCostRollup } from './useSubagentCostRollup';
 import { isSubagentChildSession } from '@/lib/chat/subagentList';
 
 export type SubagentRow = {
@@ -55,18 +56,100 @@ export const subagentRowLook = (row: SubagentRow): SubagentRowLook => {
   return { icon: 'time', color: undefined, labelKey: null };
 };
 
+const EMPTY_CHILDREN: Session[] = [];
+const EMPTY_ROWS: SubagentRow[] = [];
+
+const areSameSessionRefs = (left: readonly Session[], right: readonly Session[]): boolean => {
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index += 1) {
+    if (left[index] !== right[index]) return false;
+  }
+  return true;
+};
+
+const noopUnsubscribe = () => () => undefined;
+
+const useDirectSubagentChildren = (sessionId: string | null): Session[] => {
+  const { childStores } = useSyncRuntime();
+  const cacheRef = React.useRef<Session[]>(EMPTY_CHILDREN);
+  const subscribe = React.useCallback((notify: () => void) => {
+    if (!sessionId) return noopUnsubscribe();
+    const unsubLive = childStores.subscribeAllSelected((state) => state.session, notify);
+    const unsubGlobal = useGlobalSessionsStore.subscribe((state, prev) => {
+      const nextIds = state.structure.activeChildrenByParentId.get(sessionId);
+      const prevIds = prev.structure.activeChildrenByParentId.get(sessionId);
+      if (nextIds !== prevIds) {
+        notify();
+        return;
+      }
+      if (!nextIds) return;
+      for (const id of nextIds) {
+        if (state.entityById.get(id) !== prev.entityById.get(id)) {
+          notify();
+          return;
+        }
+      }
+    });
+    return () => {
+      unsubLive();
+      unsubGlobal();
+    };
+  }, [childStores, sessionId]);
+
+  const getSnapshot = React.useCallback(() => {
+    if (!sessionId) {
+      cacheRef.current = EMPTY_CHILDREN;
+      return EMPTY_CHILDREN;
+    }
+    const globalState = useGlobalSessionsStore.getState();
+    const listedIds = globalState.structure.activeChildrenByParentId.get(sessionId);
+    const listedById = new Map<string, Session>();
+    if (listedIds) {
+      for (const id of listedIds) {
+        const listed = globalState.entityById.get(id);
+        if (listed) listedById.set(id, listed);
+      }
+    }
+    const next: Session[] = [];
+    for (const store of childStores.children.values()) {
+      for (const candidate of store.getState().session) {
+        if (candidate.parentID !== sessionId || !isSubagentChildSession(candidate)) continue;
+        const listed = listedById.get(candidate.id);
+        if (!listed) {
+          next.push(candidate);
+          continue;
+        }
+        listedById.delete(candidate.id);
+        next.push(candidate.model || !listed.model
+          ? candidate
+          : { ...candidate, agent: candidate.agent ?? listed.agent, model: listed.model });
+      }
+    }
+    for (const listed of listedById.values()) {
+      if (listed.parentID === sessionId && isSubagentChildSession(listed)) {
+        next.push(listed);
+      }
+    }
+    if (next.length === 0) {
+      cacheRef.current = EMPTY_CHILDREN;
+      return EMPTY_CHILDREN;
+    }
+    if (areSameSessionRefs(cacheRef.current, next)) {
+      return cacheRef.current;
+    }
+    cacheRef.current = next;
+    return next;
+  }, [childStores, sessionId]);
+
+  return React.useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+};
+
 export const useSubagentRows = (sessionId: string | null, directory: string | null): SubagentRow[] => {
   const providers = useConfigStore((state) => state.providers);
   const projects = useProjectsStore((state) => state.projects);
   const worktrees = useSessionUIStore((state) => state.availableWorktreesByProject);
   const statuses = useAllSessionStatuses();
-  const sessions = useSessionsWithListedChildren(sessionId);
-  const children = React.useMemo(
-    () => (sessionId ? sessions.filter((candidate) => (
-      candidate.parentID === sessionId && isSubagentChildSession(candidate)
-    )) : []),
-    [sessions, sessionId],
-  );
+  const children = useDirectSubagentChildren(sessionId);
 
   const { perChildCost } = useSubagentCostRollup(sessionId);
 
@@ -98,7 +181,7 @@ export const useSubagentRows = (sessionId: string | null, directory: string | nu
   const reports = useSubagentReports(sessionId, directory, children.length > 0);
 
   return React.useMemo(() => {
-    if (children.length === 0) return [];
+    if (children.length === 0) return EMPTY_ROWS;
     const observedById = new Map<string, string>();
     for (const line of observedChildren.split('\n')) {
       const [id, observed] = line.split('\t');

@@ -254,7 +254,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, isMobile, children, cl
                     // SAFETY: a CSS custom property, which `CSSProperties` has no key for.
                     ['--tr-peek-offset' as string]: direction === 'rtl' ? '100%' : '-100%',
                 }}
-                inert={(!isOpen && !peeking) || undefined}
+                inert={(contentSkipped && !peeking) || undefined}
                 onPointerEnter={peeking ? peek?.overlayHandlers.onPointerEnter : undefined}
                 onPointerLeave={peeking ? peek?.overlayHandlers.onPointerLeave : undefined}
                 onAnimationEnd={peeking ? peek?.overlayHandlers.onAnimationEnd : undefined}

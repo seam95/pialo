@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Window } from 'happy-dom';
+import { beginLayoutAnimation } from '@/lib/layoutAnimation';
 import { useScrollShadow } from './useScrollShadow';
 
 test('clears a retained scroller shadow on detach and restores it on reconnect', async () => {
@@ -9,6 +10,7 @@ test('clears a retained scroller shadow on detach and restores it on reconnect',
   const globals = {
     window: dom,
     document: dom.document,
+    Event: dom.Event,
     HTMLElement: dom.HTMLElement,
     ResizeObserver: dom.ResizeObserver,
     requestAnimationFrame: dom.requestAnimationFrame.bind(dom),
@@ -58,6 +60,68 @@ test('clears a retained scroller shadow on detach and restores it on reconnect',
       } else {
         Reflect.deleteProperty(globalThis, name);
       }
+    }
+    await dom.happyDOM.close();
+  }
+});
+
+test('defers initial overflow measurement while a layout animation runs and skips redundant dataset writes', async () => {
+  const dom = new Window();
+  const globals = {
+    window: dom,
+    document: dom.document,
+    Event: dom.Event,
+    HTMLElement: dom.HTMLElement,
+    ResizeObserver: dom.ResizeObserver,
+    requestAnimationFrame: dom.requestAnimationFrame.bind(dom),
+    cancelAnimationFrame: dom.cancelAnimationFrame.bind(dom),
+    matchMedia: () => ({ matches: false }),
+    IS_REACT_ACT_ENVIRONMENT: true,
+  };
+  const previous = Object.keys(globals).map((name) => (
+    [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const
+  ));
+  for (const [name, value] of Object.entries(globals)) {
+    Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+  }
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  const node = document.createElement('div');
+  host.append(node);
+  Object.defineProperties(node, {
+    scrollHeight: { value: 1000 },
+    clientHeight: { value: 500 },
+  });
+  let setAttributeCalls = 0;
+  const originalRemove = node.removeAttribute.bind(node);
+  node.removeAttribute = (name: string) => {
+    if (name.startsWith('data-')) setAttributeCalls += 1;
+    originalRemove(name);
+  };
+  const ref = { current: node };
+
+  function Shadow() {
+    useScrollShadow(ref, { observeMutations: false });
+    return null;
+  }
+
+  try {
+    beginLayoutAnimation(50);
+    await act(async () => root.render(<Shadow />));
+    expect(node.hasAttribute('data-bottom-scroll')).toBe(false);
+
+    node.scrollTop = 0;
+    node.dispatchEvent(new Event('scroll'));
+    const writesAfterFirst = setAttributeCalls;
+    node.dispatchEvent(new Event('scroll'));
+    expect(setAttributeCalls).toBe(writesAfterFirst);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    for (const [name, descriptor] of previous) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else Reflect.deleteProperty(globalThis, name);
     }
     await dom.happyDOM.close();
   }

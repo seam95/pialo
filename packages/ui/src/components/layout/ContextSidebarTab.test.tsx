@@ -799,6 +799,45 @@ describe('context panel views', () => {
     expect(harness.host.textContent).toContain('Review the diff');
   });
 
+  test('does not re-render when an unrelated session updates in the same directory', async () => {
+    let renders = 0;
+    const { createRoot } = await import('react-dom/client');
+    harness.root = createRoot(harness.host);
+    await act(async () => {
+      harness.root?.render(
+        <ThemeSystemProvider>
+          <I18nProvider>
+            <SyncProvider sdk={{}} directory={DIRECTORY}>
+              <ContextPanelHeaderSlotProvider value={null}>
+                <React.Profiler id="context-panel" onRender={() => { renders += 1; }}>
+                  <ContextPanelContent />
+                </React.Profiler>
+              </ContextPanelHeaderSlotProvider>
+            </SyncProvider>
+          </I18nProvider>
+        </ThemeSystemProvider>,
+      );
+    });
+    await setSessionData();
+    const store = getSyncChildStores().ensureChild(DIRECTORY, { bootstrap: false });
+    await act(async () => {
+      store.setState((state) => ({
+        ...state,
+        session: [session, sessionOf({ id: 'other-session', title: 'Other 0' })],
+      }));
+    });
+    const rendersBefore = renders;
+    await act(async () => {
+      store.setState((state) => ({
+        ...state,
+        session: state.session.map((candidate) => (
+          candidate.id === 'other-session' ? { ...candidate, title: 'Other 1' } : candidate
+        )),
+      }));
+    });
+    expect(renders).toBe(rendersBefore);
+  });
+
   test('shows a queued note range and the panel header layout', async () => {
     await render({ inPanelHeader: true });
     const toolbar = harness.headerSlot.querySelector('[data-context-panel-toolbar]');

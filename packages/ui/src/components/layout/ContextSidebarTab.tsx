@@ -12,7 +12,7 @@ import { usePiSettingsStore } from '@/stores/usePiSettingsStore';
 import { useUIStore } from '@/stores/useUIStore';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { useSessionUIStore } from '@/sync/session-ui-store';
-import { useSessions, useSessionMessageRecords } from '@/sync/sync-context';
+import { useSession, useSessionMessageRecords } from '@/sync/sync-context';
 import type { AssistantMessage, Part } from '@/lib/pi/model';
 import { getDirectoryForFilePath } from '@/lib/path-utils';
 import { ContextPanelHeaderToolbar } from './contextPanelHeaderSlot';
@@ -288,7 +288,8 @@ const ContextPanelContentInner: React.FC = () => {
   const inPanelHeader = useInContextPanelHeader();
   const sessionId = useSessionUIStore((state) => state.currentSessionId);
   const directory = useSessionUIStore((state) => state.currentSessionDirectory);
-  const sessions = useSessions(directory ?? undefined);
+  const session = useSession(sessionId, directory ?? undefined) ?? null;
+  const parentSession = useSession(session?.parentID ?? null, directory ?? undefined);
   const records = useSessionMessageRecords(sessionId ?? '', directory ?? undefined);
   const providers = useConfigStore((state) => state.providers);
   const openContextFile = useUIStore((state) => state.openContextFile);
@@ -311,7 +312,6 @@ const ContextPanelContentInner: React.FC = () => {
   const queuedNotes = useSubsessionQueuedNotes(sessionId);
   const openChild = useOpenChildSession(directory, sessionId);
 
-  const session = sessionId ? sessions.find((candidate) => candidate.id === sessionId) ?? null : null;
   const compacted = serverBreakdown?.compacted ?? hasCompletedCompaction(records);
 
   const title = session?.title || t('contextSidebar.session.untitled');
@@ -355,8 +355,7 @@ const ContextPanelContentInner: React.FC = () => {
     <FamilyList
       sessionTitle={title}
       parentTitle={session?.parentID
-        ? sessions.find((candidate) => candidate.id === session.parentID)?.title
-          ?? t('contextInspector.family.parent')
+        ? parentSession?.title ?? t('contextInspector.family.parent')
         : null}
       subagentRows={subagentRows}
       piSubagents={piSubagents.subagents}

@@ -368,6 +368,8 @@ separating these operations causes expensive accessibility rebuilds. Rendered
 files follow the ordinary deferred path, and self-focusing surfaces wait for
 interactivity. Inert alone supplies accessibility hiding without a second pass.
 
+`Sidebar.tsx` 同样在收起动画结束后才随 `contentSkipped` 切换 `inert`。`ContextSurfacePanes.tsx` 记录已经打开过的 `openedZones`，首次打开前不挂载 `FilesView`、`DiffView` 和 `TerminalView` 子树，并复用 `React.memo` 包装 `ZonePane`。`ContextSidebarTab.tsx` 改为通过叶级 `useSession` 分别订阅当前会话和父会话，避免同目录无关会话更新引发重渲染。
+
 ### Why a separate focus target and not focus on the zone
 
 An empty target outside the inert card receives opening focus. Focusing the

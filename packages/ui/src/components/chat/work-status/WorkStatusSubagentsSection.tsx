@@ -1,4 +1,5 @@
 import React from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import type { WireSubagentSummary } from '@pialo/contracts';
 
 import { Icon } from '@/components/icon/Icon';
@@ -20,7 +21,14 @@ import { WorkStatusCollapsibleSection, WorkStatusRow } from './WorkStatusPrimiti
 import { SubagentStatusRow } from './SubagentStatusRow';
 import { useReportWorkStatusPresence } from './presenceContext';
 import { useOpenChildSession } from './useOpenChildSession';
-import { useSubagentRows } from './useSubagentRows';
+import { useSubagentRows, type SubagentRow } from './useSubagentRows';
+
+const SUBAGENT_VIRTUAL_THRESHOLD = 24;
+const SUBAGENT_ROW_ESTIMATE_PX = 42;
+
+type WorkStatusSubagentItem =
+  | { kind: 'pi'; key: string; summary: WireSubagentSummary }
+  | { kind: 'session'; key: string; row: SubagentRow };
 
 type Props = {
   sessionId: string | null;
@@ -85,6 +93,28 @@ export const WorkStatusSubagentsSection: React.FC<Props> = ({ sessionId, directo
   const isMobile = useUIStore((state) => state.isMobile);
   const panelAvailable = !isMobile;
   const totalCount = rows.length + piSubagents.subagents.length;
+  const combinedItems = React.useMemo<WorkStatusSubagentItem[]>(() => [
+    ...piSubagents.subagents.map((summary): WorkStatusSubagentItem => ({
+      kind: 'pi',
+      key: `pi:${summary.childSessionId}`,
+      summary,
+    })),
+    ...rows.map((row): WorkStatusSubagentItem => ({
+      kind: 'session',
+      key: `session:${row.child.id}`,
+      row,
+    })),
+  ], [piSubagents.subagents, rows]);
+  const [scrollElement, setScrollElement] = React.useState<HTMLElement | null>(null);
+  const shouldVirtualize = combinedItems.length > SUBAGENT_VIRTUAL_THRESHOLD;
+  const virtualizer = useVirtualizer<HTMLElement, HTMLDivElement>({
+    count: shouldVirtualize ? combinedItems.length : 0,
+    enabled: shouldVirtualize && scrollElement !== null,
+    getScrollElement: () => scrollElement,
+    estimateSize: () => SUBAGENT_ROW_ESTIMATE_PX,
+    getItemKey: (index) => combinedItems[index]?.key ?? index,
+    overscan: 6,
+  });
 
   const hadChildren = React.useRef(totalCount > 0);
   React.useEffect(() => {
@@ -101,6 +131,56 @@ export const WorkStatusSubagentsSection: React.FC<Props> = ({ sessionId, directo
 
   const busyPi = piSubagents.subagents.filter((item) => item.status === 'running' || item.status === 'queued').length;
   const busyChildren = rows.filter((row) => row.busy).length + busyPi;
+
+  const renderItem = (item: WorkStatusSubagentItem) => {
+    if (item.kind === 'pi') {
+      const subagent = item.summary;
+      const label = subagent.description || t('chat.workStatus.subagent.untitled');
+      const look = piSubagentLook(subagent);
+      const finished = subagent.status === 'completed' || subagent.status === 'failed'
+        || subagent.status === 'stopped' || subagent.status === 'interrupted';
+      const handleOpen = sessionId
+        ? () => {
+            if (panelAvailable && directory) {
+              openPiSubagentTab(directory, { sessionId, childSessionId: subagent.childSessionId, label });
+            } else {
+              usePiSubagentsStore.getState().openModal(sessionId, subagent.childSessionId);
+            }
+          }
+        : undefined;
+      return (
+        <WorkStatusRow
+          key={subagent.childSessionId}
+          onClick={handleOpen}
+          ariaLabel={t('chat.workStatus.action.openSubagent', { name: label })}
+          leading={(
+            <span className="flex size-[13px] shrink-0 items-center justify-center">
+              <Icon name={look.icon} className="size-3" style={look.color ? { color: look.color } : undefined} />
+            </span>
+          )}
+          label={<span className={finished ? 'tr-title-rest' : 'text-foreground'}>{label}</span>}
+          labelDir="auto"
+          detail={(
+            <span dir="auto" className="tr-ui-start-align block truncate">
+              {[subagent.role, t(subagentStatusLabelKey(subagent.status)), subagentModelLabel(subagent, providers)].filter(Boolean).join(' · ')}
+            </span>
+          )}
+          value={<PiSubagentValue summary={subagent} />}
+        />
+      );
+    }
+    const row = item.row;
+    const label = row.child.title?.trim() || t('chat.workStatus.subagent.untitled');
+    return (
+      <SubagentStatusRow
+        key={row.child.id}
+        row={row}
+        directory={directory}
+        onClick={directory ? () => openChildSession(row.child.id, label, row.child.directory) : undefined}
+        ariaLabel={t('chat.workStatus.action.openSubagent', { name: label })}
+      />
+    );
+  };
 
   return (
     <WorkStatusCollapsibleSection
@@ -128,54 +208,36 @@ export const WorkStatusSubagentsSection: React.FC<Props> = ({ sessionId, directo
         </Tooltip>
       ) : undefined}
     >
-      <ScrollableOverlay outerClassName="max-h-[21rem]" disableHorizontal>
-        {piSubagents.subagents.map((subagent) => {
-          const label = subagent.description || t('chat.workStatus.subagent.untitled');
-          const look = piSubagentLook(subagent);
-          const finished = subagent.status === 'completed' || subagent.status === 'failed'
-            || subagent.status === 'stopped' || subagent.status === 'interrupted';
-          const handleOpen = sessionId
-            ? () => {
-                if (panelAvailable && directory) {
-                  openPiSubagentTab(directory, { sessionId, childSessionId: subagent.childSessionId, label });
-                } else {
-                  usePiSubagentsStore.getState().openModal(sessionId, subagent.childSessionId);
-                }
-              }
-            : undefined;
-          return (
-            <WorkStatusRow
-              key={subagent.childSessionId}
-              onClick={handleOpen}
-              ariaLabel={t('chat.workStatus.action.openSubagent', { name: label })}
-              leading={(
-                <span className="flex size-[13px] shrink-0 items-center justify-center">
-                  <Icon name={look.icon} className="size-3" style={look.color ? { color: look.color } : undefined} />
-                </span>
-              )}
-              label={<span className={finished ? 'tr-title-rest' : 'text-foreground'}>{label}</span>}
-              labelDir="auto"
-              detail={(
-                <span dir="auto" className="tr-ui-start-align block truncate">
-                  {[subagent.role, t(subagentStatusLabelKey(subagent.status)), subagentModelLabel(subagent, providers)].filter(Boolean).join(' · ')}
-                </span>
-              )}
-              value={<PiSubagentValue summary={subagent} />}
-            />
-          );
-        })}
-        {rows.map((row) => {
-          const label = row.child.title?.trim() || t('chat.workStatus.subagent.untitled');
-          return (
-            <SubagentStatusRow
-              key={row.child.id}
-              row={row}
-              directory={directory}
-              onClick={directory ? () => openChildSession(row.child.id, label, row.child.directory) : undefined}
-              ariaLabel={t('chat.workStatus.action.openSubagent', { name: label })}
-            />
-          );
-        })}
+      <ScrollableOverlay
+        ref={setScrollElement}
+        outerClassName="max-h-[21rem]"
+        className={shouldVirtualize ? '[overflow-anchor:none]' : undefined}
+        disableHorizontal
+      >
+        {shouldVirtualize && scrollElement ? (
+          <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
+            {virtualizer.getVirtualItems().map((virtualItem) => {
+              const item = combinedItems[virtualItem.index];
+              if (!item) return null;
+              return (
+                <div
+                  key={item.key}
+                  data-index={virtualItem.index}
+                  ref={virtualizer.measureElement}
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    width: '100%',
+                    transform: `translateY(${virtualItem.start}px)`,
+                  }}
+                >
+                  {renderItem(item)}
+                </div>
+              );
+            })}
+          </div>
+        ) : combinedItems.map(renderItem)}
       </ScrollableOverlay>
     </WorkStatusCollapsibleSection>
   );

@@ -63,13 +63,17 @@ export const useScrollShadow = (
   }: UseScrollShadowOptions = {},
 ): void => {
   const visibleRef = React.useRef<ScrollShadowVisibility>("none");
+  const appliedRef = React.useRef<{ hasBefore: boolean; hasAfter: boolean; enabled: boolean } | null>(null);
 
   const checkOverflow = React.useCallback(() => {
     const el = elementRef.current;
     if (!el) return;
 
     if (!isEnabled) {
-      clearScrollShadowAttributes(el);
+      if (appliedRef.current?.enabled !== false) {
+        clearScrollShadowAttributes(el);
+        appliedRef.current = { hasBefore: false, hasAfter: false, enabled: false };
+      }
       return;
     }
 
@@ -89,13 +93,22 @@ export const useScrollShadow = (
       hasAfter = false;
     }
 
-    setScrollShadowAttributes(
-      el,
-      effectiveHasBefore,
-      hasAfter,
-      orientation === "vertical" ? "top" : "left",
-      orientation === "vertical" ? "bottom" : "right",
-    );
+    const previous = appliedRef.current;
+    if (
+      !previous
+      || !previous.enabled
+      || previous.hasBefore !== effectiveHasBefore
+      || previous.hasAfter !== hasAfter
+    ) {
+      setScrollShadowAttributes(
+        el,
+        effectiveHasBefore,
+        hasAfter,
+        orientation === "vertical" ? "top" : "left",
+        orientation === "vertical" ? "bottom" : "right",
+      );
+      appliedRef.current = { hasBefore: effectiveHasBefore, hasAfter, enabled: true };
+    }
 
     const next: ScrollShadowVisibility = effectiveHasBefore && hasAfter
       ? "both"
@@ -132,7 +145,11 @@ export const useScrollShadow = (
     const mutationObserver =
       observeMutations && typeof MutationObserver !== "undefined" ? new MutationObserver(throttledCheck) : null;
 
-    checkOverflow();
+    if (isLayoutAnimating()) {
+      runWhenLayoutSettled(throttledCheck);
+    } else {
+      checkOverflow();
+    }
 
     el.addEventListener("scroll", handleScroll, { passive: true });
     resizeObserver?.observe(el);
@@ -149,6 +166,7 @@ export const useScrollShadow = (
       resizeObserver?.disconnect();
       mutationObserver?.disconnect();
       clearScrollShadowAttributes(el);
+      appliedRef.current = null;
     };
   }, [checkOverflow, elementRef, observeMutations]);
 };

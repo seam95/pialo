@@ -1,7 +1,7 @@
 import React from 'react';
 import { cn } from '@/lib/utils';
 import { Icon } from '@/components/icon/Icon';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { HoverTooltip } from '@/components/ui/row-tooltip';
 import { useUIStore } from '@/stores/useUIStore';
 import type { IconName } from '@/components/icon/icons';
 import { WorkStatusTouchContext } from './touchContext';
@@ -232,12 +232,14 @@ export const WorkStatusRow: React.FC<RowProps> = ({
   if (!tooltip) return row;
 
   return (
-    <Tooltip delayDuration={300}>
-      <TooltipTrigger asChild>{row}</TooltipTrigger>
-      <TooltipContent side="top" sideOffset={4} className="max-w-[min(320px,calc(100vw-24px))] whitespace-normal break-words text-start">
-        {tooltip}
-      </TooltipContent>
-    </Tooltip>
+    <HoverTooltip
+      side="top"
+      sideOffset={4}
+      contentClassName="max-w-[min(320px,calc(100vw-24px))] whitespace-normal break-words text-start"
+      label={tooltip}
+    >
+      {row}
+    </HoverTooltip>
   );
 };
 
@@ -308,11 +310,13 @@ export const WorkStatusNote: React.FC<{ children: React.ReactNode; truncate?: bo
   );
   if (!tooltip) return note;
   return (
-    <Tooltip delayDuration={300}>
-      <TooltipTrigger asChild>{note}</TooltipTrigger>
-      <TooltipContent side="top" sideOffset={4} className="max-w-[min(320px,calc(100vw-24px))] whitespace-normal break-words text-start">
-        {tooltip}
-      </TooltipContent>
-    </Tooltip>
+    <HoverTooltip
+      side="top"
+      sideOffset={4}
+      contentClassName="max-w-[min(320px,calc(100vw-24px))] whitespace-normal break-words text-start"
+      label={tooltip}
+    >
+      {note}
+    </HoverTooltip>
   );
 };

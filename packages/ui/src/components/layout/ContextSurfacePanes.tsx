@@ -41,7 +41,15 @@ import { DockedPanelSurfaceContext } from '@/hooks/usePageColors';
 const DiffView = lazyWithChunkRecovery(() => import('@/components/views/DiffView').then((m) => ({ default: m.DiffView })));
 const FilesView = lazyWithChunkRecovery(() => import('@/components/views/FilesView').then((m) => ({ default: m.FilesView })));
 
-const ZonePane: React.FC<{
+const ZonePane = React.memo(function ZonePane({
+  zone,
+  isOpen,
+  interactive,
+  hidden,
+  active = true,
+  className,
+  children,
+}: {
   zone: ContextZone;
   isOpen: boolean;
   interactive: boolean;
@@ -49,7 +57,7 @@ const ZonePane: React.FC<{
   active?: boolean;
   className?: string;
   children: React.ReactNode;
-}> = ({ zone, isOpen, interactive, hidden, active = true, className, children }) => {
+}) {
   return (
     <MovablePane zone={zone}>
       <div className={className}>
@@ -63,7 +71,7 @@ const ZonePane: React.FC<{
       </div>
     </MovablePane>
   );
-};
+});
 
 export const ContextSurfacePanes: React.FC = () => {
   const { t } = useI18n();
@@ -101,6 +109,22 @@ export const ContextSurfacePanes: React.FC = () => {
     };
     return { left: viewOf('left'), right: viewOf('right'), bottom: viewOf('bottom') };
   }, [chatCovered, ownerKey, ownerSessionId, panelState, placement]);
+  const [openedZones, setOpenedZones] = React.useState<{ left: boolean; right: boolean; bottom: boolean }>(() => ({
+    left: storedZones.left.isOpen,
+    right: storedZones.right.isOpen,
+    bottom: storedZones.bottom.isOpen,
+  }));
+  if (
+    (storedZones.left.isOpen && !openedZones.left)
+    || (storedZones.right.isOpen && !openedZones.right)
+    || (storedZones.bottom.isOpen && !openedZones.bottom)
+  ) {
+    setOpenedZones({
+      left: openedZones.left || storedZones.left.isOpen,
+      right: openedZones.right || storedZones.right.isOpen,
+      bottom: openedZones.bottom || storedZones.bottom.isOpen,
+    });
+  }
   const zones = {
     left: { ...storedZones.left, activeTab: useClosingZoneTab(storedZones.left.activeTab, storedZones.left.isOpen) },
     right: { ...storedZones.right, activeTab: useClosingZoneTab(storedZones.right.activeTab, storedZones.right.isOpen) },
@@ -244,7 +268,7 @@ export const ContextSurfacePanes: React.FC = () => {
 
   return (
     <>
-      {hasFileTabs ? (
+      {hasFileTabs && (openedZones[fileZone.zone] || fileZone.isOpen) ? (
         <ZonePane
           zone={fileZone.zone}
           interactive={interactive[fileZone.zone]}
@@ -329,7 +353,7 @@ export const ContextSurfacePanes: React.FC = () => {
           </section>
         </ZonePane>
       ) : null}
-      {diffTabs.map((tab) => {
+      {openedZones[diffZone.zone] || diffZone.isOpen ? diffTabs.map((tab) => {
         const active = diffZone.activeTab?.id === tab.id;
         return (
           <ZonePane
@@ -359,8 +383,8 @@ export const ContextSurfacePanes: React.FC = () => {
             </React.Suspense>
           </ZonePane>
         );
-      })}
-      {terminalTab ? (
+      }) : null}
+      {terminalTab && (openedZones[terminalZone.zone] || terminalZone.isOpen) ? (
         <ZonePane
           zone={terminalZone.zone}
           interactive={interactive[terminalZone.zone]}

@@ -16,6 +16,7 @@ import { useMarkdownPresentation } from './MarkdownPresentationContext';
 import { cn } from '@/lib/utils';
 import { ColumnResizeHandle } from '@/components/ui/ColumnResizeHandle';
 import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
+import { cancelWhenLayoutSettled, isLayoutAnimating, runWhenLayoutSettled } from '@/lib/layoutAnimation';
 import { loadColumnWidths, saveColumnWidths, type ColumnWidths } from '@/lib/columnWidthMemory';
 import {
   availableWidth,
@@ -196,10 +197,20 @@ export function MarkdownTable({ node, className, children, ...props }: React.Com
       setMeasurement(value);
       if (view.document.fonts?.status !== 'loading') rememberMeasurement(node, value);
     };
-    measure();
-    const observer = new ResizeObserver(measure);
+    const runMeasure = () => {
+      if (isLayoutAnimating()) {
+        runWhenLayoutSettled(runMeasure);
+        return;
+      }
+      measure();
+    };
+    runMeasure();
+    const observer = new ResizeObserver(runMeasure);
     observer.observe(container);
-    return () => observer.disconnect();
+    return () => {
+      cancelWhenLayoutSettled(runMeasure);
+      observer.disconnect();
+    };
   }, [node, dir, surface, measured, settled]);
   const tableId = tableWidthScope && !purpose ? `${tableWidthScope}#${tableHeadings(node)}` : null;
   const [userWidths, setUserWidths] = React.useState<ColumnWidths>(() => (tableId ? loadColumnWidths(tableId) : {}));

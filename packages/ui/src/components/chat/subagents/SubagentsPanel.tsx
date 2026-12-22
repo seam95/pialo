@@ -1,4 +1,5 @@
 import React from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import { toast } from 'sonner';
 
 import { formatCost } from '@/components/chat/work-status/subagentCost';
@@ -78,6 +79,9 @@ const ChildSessionRow: React.FC<{ session: Session; open: () => void }> = ({ ses
   );
 };
 
+const SUBAGENT_VIRTUAL_THRESHOLD = 24;
+const SUBAGENT_ESTIMATE_PX = 56;
+
 export const SubagentsPanel: React.FC<{ directory: string | null }> = ({ directory }) => {
   const { t } = useI18n();
   const sessionId = useSessionUIStore((state) => state.currentSessionId);
@@ -85,6 +89,16 @@ export const SubagentsPanel: React.FC<{ directory: string | null }> = ({ directo
   const rows = useSubagentRows(sessionId, directory);
   const permissions = useDirectorySync(React.useCallback((state: State) => state.permission, []));
   const forms = useDirectorySync(React.useCallback((state: State) => state.form, []));
+  const [scrollElement, setScrollElement] = React.useState<HTMLElement | null>(null);
+  const shouldVirtualize = list.entries.length > SUBAGENT_VIRTUAL_THRESHOLD;
+  const virtualizer = useVirtualizer<HTMLElement, HTMLDivElement>({
+    count: shouldVirtualize ? list.entries.length : 0,
+    enabled: shouldVirtualize && scrollElement !== null,
+    getScrollElement: () => scrollElement,
+    estimateSize: () => SUBAGENT_ESTIMATE_PX,
+    getItemKey: (index) => list.entries[index]?.key ?? index,
+    overscan: 6,
+  });
   const pendingRows = rows.filter((row) => (
     (permissions[row.child.id]?.length ?? 0) > 0 || (forms[row.child.id]?.length ?? 0) > 0
   ));
@@ -106,9 +120,52 @@ export const SubagentsPanel: React.FC<{ directory: string | null }> = ({ directo
     return <p className="px-4 py-6 typography-meta text-muted-foreground">{t('subagents.panel.empty')}</p>;
   }
 
+  const renderEntry = (entry: (typeof list.entries)[number]) => {
+    if (entry.kind === 'pi') {
+      return (
+        <PiSubagentListRow
+          key={entry.key}
+          summary={entry.summary}
+          open={() => {
+            if (!directory) return;
+            openPiSubagentTab(directory, {
+              sessionId,
+              childSessionId: entry.summary.childSessionId,
+              label: entry.summary.description,
+            });
+          }}
+          onStop={() => {
+            void list.stop(entry.summary.childSessionId, entry.summary.executionId)
+              .catch(() => toast.error(t('chat.toolPart.subagent.stopFailed')));
+          }}
+        />
+      );
+    }
+    return (
+      <ChildSessionRow
+        key={entry.key}
+        session={entry.session}
+        open={() => {
+          if (!directory) return;
+          openSubagentSessionTab(directory, {
+            parentSessionId: sessionId,
+            childSessionId: entry.session.id,
+            directory: entry.session.directory,
+            label: entry.session.title,
+          });
+        }}
+      />
+    );
+  };
+
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <ScrollableOverlay outerClassName="min-h-0 flex-1" className="px-3 py-3" disableHorizontal>
+      <ScrollableOverlay
+        ref={setScrollElement}
+        outerClassName="min-h-0 flex-1"
+        className={cn('px-3 py-3', shouldVirtualize && '[overflow-anchor:none]')}
+        disableHorizontal
+      >
         {pendingRows.map((row) => (
           <div key={row.child.id} className="mb-2 flex flex-col gap-2 rounded-lg px-3 py-2">
             {(forms[row.child.id] ?? []).map((form) => (
@@ -129,43 +186,30 @@ export const SubagentsPanel: React.FC<{ directory: string | null }> = ({ directo
             </Button>
           </div>
         ) : null}
-        {list.entries.map((entry) => {
-          if (entry.kind === 'pi') {
-            return (
-              <PiSubagentListRow
-                key={entry.key}
-                summary={entry.summary}
-                open={() => {
-                  if (!directory) return;
-                  openPiSubagentTab(directory, {
-                    sessionId,
-                    childSessionId: entry.summary.childSessionId,
-                    label: entry.summary.description,
-                  });
-                }}
-                onStop={() => {
-                  void list.stop(entry.summary.childSessionId, entry.summary.executionId)
-                    .catch(() => toast.error(t('chat.toolPart.subagent.stopFailed')));
-                }}
-              />
-            );
-          }
-          return (
-            <ChildSessionRow
-              key={entry.key}
-              session={entry.session}
-              open={() => {
-                if (!directory) return;
-                openSubagentSessionTab(directory, {
-                  parentSessionId: sessionId,
-                  childSessionId: entry.session.id,
-                  directory: entry.session.directory,
-                  label: entry.session.title,
-                });
-              }}
-            />
-          );
-        })}
+        {shouldVirtualize && scrollElement ? (
+          <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
+            {virtualizer.getVirtualItems().map((item) => {
+              const entry = list.entries[item.index];
+              if (!entry) return null;
+              return (
+                <div
+                  key={entry.key}
+                  data-index={item.index}
+                  ref={virtualizer.measureElement}
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    width: '100%',
+                    transform: `translateY(${item.start}px)`,
+                  }}
+                >
+                  {renderEntry(entry)}
+                </div>
+              );
+            })}
+          </div>
+        ) : list.entries.map(renderEntry)}
       </ScrollableOverlay>
       <div className="flex shrink-0 flex-wrap items-center gap-x-1.5 border-t border-edge px-3 py-2 typography-micro text-muted-foreground">
         <span className="tabular-nums" dir="auto">{t('subagents.panel.summary', { done: list.finished, total: list.count })}</span>
