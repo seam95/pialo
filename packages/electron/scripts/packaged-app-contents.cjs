@@ -4,6 +4,7 @@ const { readBinaryArchitecture } = require('./binary-architecture.mjs');
 const { SPEECH_NATIVE_PACKAGES, speechPlatformPackage } = require('./speech-native-packages.cjs');
 
 const WEB_PACKAGE = 'node_modules/@pialo/web';
+const conptyPath = (arch) => `${WEB_PACKAGE}/build/server/lib/terminal/conpty/win32-${arch}/conpty.node`;
 
 const FORBIDDEN_DIRECTORIES = [`${WEB_PACKAGE}/dist`, `${WEB_PACKAGE}/server`, `${WEB_PACKAGE}/bin`];
 
@@ -274,6 +275,15 @@ const readAsarFiles = (asarPath) => {
 const findPackagedAppContentProblems = (files, target = { platform: process.platform, arch: process.arch }) => {
   const byPath = new Map(files.map((file) => [file.path, file]));
   const problems = [];
+  for (const file of files) {
+    if (
+      file.path.startsWith(`${WEB_PACKAGE}/build/server/lib/terminal/conpty/`)
+      && file.path.endsWith('/conpty.node')
+      && (target.platform !== 'win32' || file.path !== conptyPath(target.arch))
+    ) {
+      problems.push(`Unexpected ConPTY binding: ${file.path}`);
+    }
+  }
   const strayAppFiles = files.filter((file) => !file.path.startsWith('node_modules/') && !APP_FILES.includes(file.path));
   if (strayAppFiles.length > 0) {
     const examples = strayAppFiles.slice(0, 5).map((file) => file.path).join(', ');
@@ -329,6 +339,16 @@ const verifyPackagedAppContents = (resourcesPath, target = { platform: process.p
     }
   };
   const present = new Set(files.map((file) => file.path));
+  if (target.platform === 'win32' && present.has(conptyPath(target.arch))) {
+    const physical = path.join(`${asarPath}.unpacked`, conptyPath(target.arch));
+    if (!fs.statSync(physical, { throwIfNoEntry: false })?.isFile()) {
+      problems.push(`${conptyPath(target.arch)} is missing from app.asar.unpacked`);
+    } else {
+      checkArchitecture(physical);
+      const { verifyBinding } = require('../../web/server/lib/terminal/conpty/loader.cjs');
+      verifyBinding(physical, target.arch, require('../../web/package.json').dependencies['node-pty']);
+    }
+  }
   for (const requirement of nativeRequirements(target, (candidate) => present.has(candidate))) {
     const found = requirement.paths.find((candidate) => present.has(candidate));
     if (!found) continue;

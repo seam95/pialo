@@ -53,3 +53,7 @@ Electron Builder configuration changes can duplicate UI output or exclude a requ
 ### 为什么免公证打包拆分为默认临时签名与可选本机证书签名
 
 残留的 `CSC_*` 或 `APPLE_*` 环境变量会让无证书机器在打包时失败，因此 `PIALO_DISABLE_NOTARIZE=1` 默认继续清空它们并使用临时签名以保持既有离线构建行为。但在本机发版场景下，Squirrel.Mac 原地更新需要稳定的代码签名身份，仅关闭公证而保留本机代码签名证书即可在无需公证凭据的前提下打通自动更新，因此通过显式环境变量 `PIALO_MAC_SIGN_IDENTITY`（`auto` 或具体证书名）开启本机证书签名。
+
+### Windows ConPTY 打包校验
+
+`packaged-app-contents.cjs` 拒绝非 Windows 目标或与当前架构不匹配的 `server/lib/terminal/conpty/**/conpty.node` 产物；若包含目标架构的 `conpty.node`，则要求位于 `app.asar.unpacked`、PE 架构一致且通过 `conpty/loader.cjs` 的 `verifyBinding` 校验。Windows 打包冒烟脚本为 `scripts/smoke-packaged-pty.mjs`。

@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 
 import { createTerminalRuntime, loadTerminalPtyProvider } from './runtime.js';
+import { windowsPty } from './pty-provider.js';
 import { createTerminalWsControlFrame, readTerminalWsControlFrame } from './terminal-ws-protocol.js';
 
 // Drives the raw upgrade handler by hand. A `ws` client hides the HTTP response
@@ -1726,5 +1727,34 @@ describe('terminal runtime', () => {
         await new Promise((resolve) => server.close(resolve));
       } finally { vi.useRealTimers(); }
     }
+  });
+});
+
+describe('windowsPty cleanup', () => {
+  it('releases ConPTY socket and worker handles on exit and kill and ignores post-close writes/resizes', () => {
+    const events = [];
+    let exitListener;
+    const raw = {
+      pid: 42,
+      _deferreds: [() => {}],
+      _agent: {
+        inSocket: { destroy: () => events.push('destroy') },
+        _conoutSocketWorker: { dispose: () => events.push('dispose') },
+        kill: () => events.push('kill'),
+      },
+      onData: () => ({ dispose: () => {} }),
+      onExit: (listener) => { exitListener = listener; return { dispose: () => {} }; },
+      write: (data) => events.push(`write:${data}`),
+      resize: (cols, rows) => events.push(`resize:${cols}x${rows}`),
+      kill: () => events.push('raw-kill'),
+    };
+    const wrapped = windowsPty(raw);
+    wrapped.kill();
+    expect(raw._deferreds).toEqual([]);
+    expect(events).toEqual(['kill', 'destroy', 'dispose']);
+    wrapped.write('ignored');
+    wrapped.resize(120, 40);
+    exitListener?.({ exitCode: 0 });
+    expect(events).toEqual(['kill', 'destroy', 'dispose']);
   });
 });

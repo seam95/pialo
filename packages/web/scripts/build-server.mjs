@@ -12,7 +12,7 @@ const compiler = path.join(path.dirname(require.resolve('typescript/package.json
 
 const isTestFile = (name) => /\.(?:test|spec|test-support|fixture)\./.test(name);
 const toPosix = (value) => value.split(path.sep).join('/');
-const copiedDirectories = ['server/built-in-extensions', 'server/built-in-skills'];
+const copiedDirectories = ['server/built-in-extensions', 'server/built-in-skills', 'server/lib/terminal/conpty'];
 const assetExtensions = new Set(['.json', '.txt', '.cjs']);
 
 export async function buildServer(outputDirectory = path.join(webRoot, 'build')) {

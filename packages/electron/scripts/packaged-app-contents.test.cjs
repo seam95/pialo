@@ -383,3 +383,22 @@ test('the current viz asset version must hold every shipped file', () => {
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('rejects foreign or non-Windows conpty.node bindings under terminal/conpty', () => {
+  const winX64 = target('win32', 'x64');
+  const wrongArch = `${web}/build/server/lib/terminal/conpty/win32-arm64/conpty.node`;
+  assert.deepEqual(
+    findPackagedAppContentProblems(completeApp(winX64).concat([{ path: wrongArch, unpacked: true }]), winX64),
+    [`Unexpected ConPTY binding: ${wrongArch}`],
+  );
+  const rightArch = `${web}/build/server/lib/terminal/conpty/win32-x64/conpty.node`;
+  assert.deepEqual(
+    findPackagedAppContentProblems(completeApp(winX64).concat([{ path: rightArch, unpacked: true }]), winX64),
+    [],
+  );
+  const mac = target('darwin', 'arm64');
+  assert.deepEqual(
+    findPackagedAppContentProblems(completeApp(mac).concat([{ path: rightArch, unpacked: true }]), mac),
+    [`Unexpected ConPTY binding: ${rightArch}`],
+  );
+});
