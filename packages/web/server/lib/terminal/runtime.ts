@@ -82,7 +82,7 @@ interface TerminalAppearanceInput {
   terminalForeground?: unknown;
 }
 
-interface TerminalRequestFields extends TerminalAppearanceInput {
+export interface TerminalRequestFields extends TerminalAppearanceInput {
   cwd?: unknown;
   sessionId?: unknown;
   sessionIds?: unknown;
@@ -140,7 +140,7 @@ interface TerminalSessionSeed {
   themeModeEnabled?: boolean;
 }
 
-interface TerminalSession extends TerminalSessionSeed {
+export interface TerminalSession extends TerminalSessionSeed {
   retired: boolean;
   cwd: string;
   cols: number;
