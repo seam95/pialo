@@ -47,8 +47,9 @@ The folder has 42 non-test modules at its root and 29 under `toolRow/`.
 | `ToolResultParts.tsx` | Shared result primitives: `Field`, `QuietAction`, `Actions`, `WebLinkRow`, `ListRow`, `List`, `Section` |
 | `toolResultContext.ts` | `RawToggleContext` for the raw-answer switch |
 | `useShellOutput.ts` | Polls `piClient.readShellOutput` for a running shell, starting from the last 64 KiB; the Pi client returns an empty page, so live output stays empty |
-| `backgroundCommandPart.ts` | `readBackgroundCommandID`, `inputCommandOf` and the running/ended projection of a `background_command` row |
-| `toolRow/BackgroundCommandToolPartContent.tsx` | Command row whose running and ended state comes from the resource snapshot and whose stop request is shared with the work-status panel; its log comes from `hooks/useBackgroundCommandOutput` |
+| `backgroundCommandPart.ts` | `readBackgroundCommandID`, `inputCommandOf` and the running/ended projection of a `background_command` `start` row; historical `output` and `stop` rows keep their saved snapshot |
+| `toolRow/BackgroundCommandToolPartContent.tsx` | Command row whose running and ended state comes from the resource snapshot and whose stop request is shared with the work-status panel; only `start` rows poll `hooks/useBackgroundCommandOutput` and expose line-paging controls |
+| `toolRow/BackgroundLogDialogContent.tsx` | Dialog viewer for `background_command` logs backed by `VirtualizedCodeBlock`, paging earlier lines in `2,000`-line / `64 KiB` steps without exposing host file paths |
 | `useToolContentCompletion.ts` | Completes a shell result whose history copy was trimmed |
 
 ### Tool row modules

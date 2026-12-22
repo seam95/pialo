@@ -16,7 +16,8 @@ import type {
   WireSlashCommand,
   WireSessionTreeNode,
   SessionResourcesSnapshot,
-  WireBackgroundCommand,
+  BackgroundCommandOutputOptions,
+  BackgroundCommandOutputResult,
   WireSubagentSummary,
   CatalogChangedPush,
   CatalogRefreshResult,
@@ -629,8 +630,8 @@ export interface WsMethodMap {
     result: { session: import("./piProtocol.js").SessionSummary };
   };
   "backgroundCommand.output": {
-    params: { sessionId: string; commandId: string };
-    result: { command: WireBackgroundCommand; output: string };
+    params: { sessionId: string; commandId: string } & BackgroundCommandOutputOptions;
+    result: BackgroundCommandOutputResult;
   };
   "backgroundCommand.stop": {
     params: { sessionId: string; commandId: string };

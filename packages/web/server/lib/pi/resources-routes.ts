@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { SessionResourcesSnapshot, WireJson, WsMethodName } from '@pialo/contracts';
 
+import { InvalidLogReadParamsError } from './background-command-log.js';
 import type { BackgroundCommandsRuntime } from './background-commands.js';
 import { PiHostError, errorMessageOf } from './errors.js';
 import type { SubagentsRuntime } from './subagents-host.js';
@@ -9,6 +10,18 @@ import type { SubsessionsRuntime } from './subsessions-host.js';
 const sessionId = z.string().min(1);
 const childSessionId = z.string().min(1);
 const commandId = z.string().min(1);
+const backgroundCommandOutputParams = z.object({
+  sessionId,
+  commandId,
+  beforeLine: z.number().int().safe().min(1).optional(),
+  fromLine: z.number().int().safe().min(1).optional(),
+  limit: z.number().int().safe().min(1).max(2000).optional(),
+  maxBytes: z.number().int().safe().min(256).max(65536).optional(),
+  ifTotalBytesChanged: z.number().int().safe().min(0).optional(),
+}).strict().refine(
+  (value) => value.beforeLine === undefined || value.fromLine === undefined,
+  { message: 'beforeLine and fromLine cannot be used together' },
+);
 
 export const RESOURCES_METHODS: ReadonlySet<WsMethodName> = new Set<WsMethodName>([
   'session.resources',
@@ -162,8 +175,26 @@ export function createResourcesRoutes(dependencies: ResourcesRoutesDependencies)
           return wire({ session });
         }
         case 'backgroundCommand.output': {
-          const input = parse(z.object({ sessionId, commandId }), params);
-          const output = dependencies.background.output(input.sessionId, input.commandId);
+          const input = parse(backgroundCommandOutputParams, params);
+          const options: import('@pialo/contracts').BackgroundCommandOutputOptions = {};
+          if (input.beforeLine !== undefined) options.beforeLine = input.beforeLine;
+          if (input.fromLine !== undefined) options.fromLine = input.fromLine;
+          if (input.limit !== undefined) options.limit = input.limit;
+          if (input.maxBytes !== undefined) options.maxBytes = input.maxBytes;
+          if (input.ifTotalBytesChanged !== undefined) options.ifTotalBytesChanged = input.ifTotalBytesChanged;
+          let output: import('@pialo/contracts').BackgroundCommandOutputResult | null;
+          try {
+            output = await dependencies.background.output(
+              input.sessionId,
+              input.commandId,
+              Object.keys(options).length > 0 ? options : undefined,
+            );
+          } catch (error) {
+            if (error instanceof InvalidLogReadParamsError) {
+              throw new PiHostError('INVALID_PARAMS', error.message);
+            }
+            throw new PiHostError('INTERNAL_ERROR', errorMessageOf(error));
+          }
           if (!output) throw new PiHostError('SESSION_NOT_FOUND', 'Unknown background command');
           return wire(output);
         }

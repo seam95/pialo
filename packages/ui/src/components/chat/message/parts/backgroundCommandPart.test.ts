@@ -103,6 +103,22 @@ describe('toBackgroundCommandPart', () => {
     expect(result.state).toMatchObject({ output });
   });
 
+  test('an output action keeps its historical snapshot across running, exited, and failed phases', () => {
+    const saved = 'FIRST_FAILURE';
+    const outputPart: ToolPart = { ...call, state: { ...completedState, input: { action: 'output', commandId: COMMAND_ID }, output: saved } };
+    expect(toBackgroundCommandPart(outputPart, { kind: 'running', output: 'NEW_LIVE' }, 'Stopped.')).toBe(outputPart);
+    expect(toBackgroundCommandPart(outputPart, {
+      kind: 'ended',
+      command: { id: COMMAND_ID, command: 'sleep 60', status: 'exited', startedAt: 1000, endedAt: 2000, truncated: false },
+      output: 'FINAL_LOG',
+    }, 'Stopped.')).toBe(outputPart);
+    expect(toBackgroundCommandPart(outputPart, {
+      kind: 'ended',
+      command: { id: COMMAND_ID, command: 'sleep 60', status: 'failed', startedAt: 1000, endedAt: 2000, exitCode: 1, truncated: false },
+      output: 'LATER_ERROR',
+    }, 'Stopped.')).toBe(outputPart);
+  });
+
   test('an unknown command keeps the transcript text', () => {
     expect(toBackgroundCommandPart(call, { kind: 'unknown' }, 'Stopped.')).toBe(call);
   });

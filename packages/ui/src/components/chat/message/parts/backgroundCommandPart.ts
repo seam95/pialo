@@ -33,6 +33,7 @@ export const toBackgroundCommandPart = (
 ): ToolPart => {
   const state = part.state;
   if (state.status !== 'completed') return part;
+  if (state.input?.action !== 'start') return part;
   const start = state.time.start;
   switch (phase.kind) {
     case 'running':
@@ -42,7 +43,6 @@ export const toBackgroundCommandPart = (
       };
     case 'ended': {
       const { command } = phase;
-      const output = state.input?.action === 'stop' ? state.output : phase.output;
       const end = Math.max(start, command.endedAt ?? Date.now());
       if (command.status === 'failed') {
         return {
@@ -51,13 +51,12 @@ export const toBackgroundCommandPart = (
             status: 'error',
             input: state.input,
             error: `exited (${command.exitCode ?? 'unknown'})`,
-            output,
+            output: phase.output,
             time: { start, end },
           },
         };
       }
-      const savedOutput = state.input?.action === 'output' ? state.output : '';
-      const text = output || savedOutput || (command.status === 'stopped' ? stoppedNotice : '');
+      const text = phase.output || (command.status === 'stopped' ? stoppedNotice : '');
       return { ...part, state: { ...state, output: text, time: { start, end } } };
     }
     case 'unknown':

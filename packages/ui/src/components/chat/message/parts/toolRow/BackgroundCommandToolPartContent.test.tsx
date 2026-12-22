@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { Window } from 'happy-dom';
-import type { WireBackgroundCommand } from '@pialo/contracts';
+import type { BackgroundCommandOutputOptions, WireBackgroundCommand } from '@pialo/contracts';
 
 import type { ToolPart } from '@/lib/pi/model';
 import { piClient } from '@/lib/pi/client';
@@ -269,27 +269,90 @@ describe('BackgroundCommandToolPartContent', () => {
     expect(expanded).not.toContain('Action:');
   });
 
-  test('an output row takes its command from the resource snapshot while the command runs and after it ends', async () => {
+  test('an output row keeps its saved snapshot without polling live output and takes command metadata from snapshots', async () => {
     const running: WireBackgroundCommand = { id: COMMAND_ID, command: COMMAND, status: 'running', startedAt: 1000, truncated: false };
     const listCommands = (commands: WireBackgroundCommand[]) => act(async () => {
       applySessionResourcesChanged(SESSION_ID, { sessionId: SESSION_ID, subagents: [], backgroundCommands: commands });
     });
-    await listCommands([running]);
-    spyOn(piClient, 'backgroundCommandOutput').mockImplementation(async () => ({ command: running, output: '' }));
+    const reads: string[] = [];
+    const outputSpy = spyOn(piClient, 'backgroundCommandOutput').mockImplementation(async (_sessionId, id) => {
+      reads.push(id);
+      return { command: { ...exited, status: 'failed', exitCode: 1 }, output: 'LIVE_OVERWRITE' };
+    });
+    try {
+      await listCommands([running]);
+      await render(false, outputPart);
+      expect(container.textContent).toContain('bun run changelog:check && bun run build');
+      expect(container.textContent).not.toContain('Command id');
 
-    await render(false, outputPart);
-    expect(container.textContent).toContain('bun run changelog:check && bun run build');
-    expect(container.textContent).not.toContain('Command id');
+      await listCommands([{ ...exited, status: 'failed', exitCode: 1 }]);
+      await render(true, outputPart);
+      const expanded = container.textContent ?? '';
+      expect(reads).toEqual([]);
+      expect(expanded).toContain(COMMAND);
+      expect(expanded).toContain('FINAL_LOG');
+      expect(expanded).not.toContain('LIVE_OVERWRITE');
+      expect(expanded).not.toContain('Action:');
+      expect(expanded).not.toContain('Command id');
+    } finally {
+      outputSpy.mockRestore();
+    }
+  });
 
-    await listCommands([exited]);
-    await render(false, outputPart);
-    expect(container.textContent).toContain('bun run changelog:check && bun run build');
-
-    await render(true, outputPart);
-    const expanded = container.textContent ?? '';
-    expect(expanded).toContain(COMMAND);
-    expect(expanded).toContain('FINAL_LOG');
-    expect(expanded).not.toContain('Action:');
-    expect(expanded).not.toContain('Command id');
+  test('a start row with earlier pages shows range controls, loads earlier lines, and jumps back to latest', async () => {
+    const calls: Array<BackgroundCommandOutputOptions | undefined> = [];
+    const outputSpy = spyOn(piClient, 'backgroundCommandOutput').mockImplementation(async (_sessionId, _id, options) => {
+      calls.push(options);
+      if (options?.beforeLine === 201) {
+        return {
+          command: { ...exited, truncated: true },
+          output: 'LINE_1\nLINE_200',
+          page: {
+            startLine: 1,
+            endLine: 200,
+            totalLines: 400,
+            totalBytes: 8_000,
+            hasMoreBefore: false,
+            hasMoreAfter: true,
+            truncated: true,
+            unchanged: false,
+          },
+        };
+      }
+      return {
+        command: { ...exited, truncated: true },
+        output: 'LINE_201\nLINE_400',
+        page: {
+          startLine: 201,
+          endLine: 400,
+          totalLines: 400,
+          totalBytes: 8_000,
+          hasMoreBefore: true,
+          hasMoreAfter: false,
+          truncated: true,
+          unchanged: false,
+        },
+      };
+    });
+    try {
+      await render(true, startPart);
+      expect(container.textContent).toContain('Lines 201-400 of 400');
+      expect(container.textContent).toContain('Load earlier logs');
+      const loadBtn = [...container.querySelectorAll('button')].find((btn) => btn.textContent?.includes('Load earlier logs'));
+      await act(async () => loadBtn?.click());
+      for (let turn = 0; turn < 6; turn += 1) await act(async () => { await Promise.resolve(); });
+      expect(container.textContent).toContain('LINE_1');
+      expect(container.textContent).toContain('LINE_400');
+      expect(container.textContent).toContain('Lines 1-400 of 400');
+      expect(container.textContent).toContain('Jump to latest');
+      const jumpBtn = [...container.querySelectorAll('button')].find((btn) => btn.textContent?.includes('Jump to latest'));
+      await act(async () => jumpBtn?.click());
+      for (let turn = 0; turn < 6; turn += 1) await act(async () => { await Promise.resolve(); });
+      expect(container.textContent).toContain('Lines 201-400 of 400');
+      expect(calls[0]).toEqual({ limit: 200, maxBytes: 16_384 });
+      expect(calls[1]).toEqual({ beforeLine: 201, limit: 200, maxBytes: 16_384 });
+    } finally {
+      outputSpy.mockRestore();
+    }
   });
 });

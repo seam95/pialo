@@ -1,14 +1,23 @@
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { StringDecoder } from 'node:string_decoder';
+import { z } from 'zod';
 
 import type { ExtensionAPI, InlineExtension, ToolDefinition } from '@earendil-works/pi-coding-agent';
-import type { BackgroundCommandStatus, WireBackgroundCommand, WireJson } from '@pialo/contracts';
+import type {
+  BackgroundCommandOutputOptions,
+  BackgroundCommandOutputResult,
+  BackgroundCommandStatus,
+  WireBackgroundCommand,
+  WireJson,
+} from '@pialo/contracts';
 
 import { isString } from '../shared/object-guards.js';
 import { signalProcessTree, type ProcessTreeSpawn } from '../shared/terminate-process-tree.js';
-import { applyToolSettingGate } from './extensions/tool-setting-gate.js';
+import { BackgroundCommandLog } from './background-command-log.js';
+import type { BackgroundCommandLogStore } from './background-command-log-store.js';
 import type { BoundedSettleResult } from './bounded-settle.js';
+import { applyToolSettingGate } from './extensions/tool-setting-gate.js';
 import type { TurnOrigin } from './prompt-display.js';
 
 export const BACKGROUND_COMMAND_TOOL = 'background_command';
@@ -17,8 +26,8 @@ const USER_STOP_GUIDANCE = 'Do not restart it unless the user explicitly asks yo
 
 const MAX_RUNNING = 8;
 const MAX_FINISHED = 20;
-const TAIL_BYTES = 4096;
-const TAIL_LINES = 40;
+const MAX_WAIT_MS = 30_000;
+const LOG_FLUSH_TIMEOUT_MS = 1_000;
 const KILL_GRACE_MS = 2_000;
 const SHUTDOWN_TIMEOUT_MS = 5_000;
 const SESSION_DISPOSE_TIMEOUT_MS = 1_500;
@@ -38,6 +47,7 @@ export interface BackgroundCommandTimings {
   sigkillConfirmMs: number;
   pipeDrainMs: number;
   pollMs: number;
+  logFlushMs: number;
 }
 
 const DEFAULT_TIMINGS: BackgroundCommandTimings = {
@@ -45,6 +55,7 @@ const DEFAULT_TIMINGS: BackgroundCommandTimings = {
   sigkillConfirmMs: SIGKILL_CONFIRM_MS,
   pipeDrainMs: PIPE_DRAIN_MS,
   pollMs: GROUP_POLL_MS,
+  logFlushMs: LOG_FLUSH_TIMEOUT_MS,
 };
 
 type StopSource = 'user' | 'agent';
@@ -52,6 +63,12 @@ type StopSource = 'user' | 'agent';
 interface CommandSession {
   records: Map<string, CommandRecord>;
   userStoppedCommands: Set<string>;
+}
+
+interface CommandWaiter {
+  resolve: () => void;
+  minRevision?: number;
+  onlyOnSettle?: boolean;
 }
 
 interface CommandRecord {
@@ -64,19 +81,23 @@ interface CommandRecord {
   startedAt: number;
   endedAt?: number;
   exitCode?: number;
-  tail: string;
-  truncated: boolean;
+  log: BackgroundCommandLog;
+  stdoutDecoder: StringDecoder | undefined;
+  stderrDecoder: StringDecoder | undefined;
   spawned: boolean;
   exited: boolean;
+  settling: boolean;
   settled: boolean;
   settledSeq?: number;
   requestedStop?: StopSource | 'system';
+  suppressNaturalCompletion: boolean;
   pipesClosed: boolean;
   abandoned: boolean;
   startupError: string | undefined;
   groupTimer: NodeJS.Timeout | undefined;
   drainTimer: NodeJS.Timeout | undefined;
   termination: Promise<boolean> | undefined;
+  waiters: Set<CommandWaiter>;
 }
 
 export interface BackgroundCommandsDependencies {
@@ -87,6 +108,7 @@ export interface BackgroundCommandsDependencies {
     details: WireJson,
     options?: { wakeIfIdle?: boolean },
   ) => void;
+  logStore?: Pick<BackgroundCommandLogStore, 'openFile' | 'markSettled' | 'disposeSession' | 'shutdown'>;
   spawn?: (command: string, options: BackgroundCommandSpawnOptions) => ChildProcess;
   kill?: (pid: number, signal: NodeJS.Signals) => boolean;
   spawnProcessTree?: ProcessTreeSpawn;
@@ -98,7 +120,11 @@ export interface BackgroundCommandsDependencies {
 export interface BackgroundCommandsRuntime {
   factories: (sessionId: string, directory: string) => InlineExtension[];
   snapshot: (sessionId: string) => WireBackgroundCommand[];
-  output: (sessionId: string, commandId: string) => { command: WireBackgroundCommand; output: string } | null;
+  output: (
+    sessionId: string,
+    commandId: string,
+    options?: BackgroundCommandOutputOptions,
+  ) => Promise<BackgroundCommandOutputResult | null>;
   stop: (sessionId: string, commandId: string) => Promise<boolean>;
   onUserMessageStarted: (sessionId: string, origin: TurnOrigin) => void;
   dispose: (sessionId: string) => Promise<BoundedSettleResult>;
@@ -111,6 +137,10 @@ const parameters = {
     action: { type: 'string', enum: ['start', 'list', 'output', 'stop'] },
     command: { type: 'string' },
     commandId: { type: 'string' },
+    waitMs: {
+      type: 'number',
+      description: 'Optional wait in milliseconds (0-30000). For start, returns early if the command exits. For output, waits for new output or exit.',
+    },
   },
   required: ['action'],
   additionalProperties: false,
@@ -124,7 +154,7 @@ function viewOf(record: CommandRecord): WireBackgroundCommand {
     command: record.command,
     status: record.status,
     startedAt: record.startedAt,
-    truncated: record.truncated,
+    truncated: record.log.isLegacyTruncated(),
     directory: record.directory,
   };
   if (record.endedAt !== undefined) view.endedAt = record.endedAt;
@@ -132,29 +162,103 @@ function viewOf(record: CommandRecord): WireBackgroundCommand {
   return view;
 }
 
-function trimTail(text: string) {
-  let tail = text;
-  let truncated = false;
-  if (Buffer.byteLength(tail, 'utf8') > TAIL_BYTES) {
-    const bytes = Buffer.from(tail, 'utf8');
-    let start = bytes.length - TAIL_BYTES;
-    while (start < bytes.length && ((bytes[start] ?? 0) & 0xc0) === 0x80) start += 1;
-    tail = bytes.subarray(start).toString('utf8');
-    truncated = true;
+const waitMsSchema = z.number().int().safe().min(0).max(MAX_WAIT_MS);
+
+function validateWaitMs(action: string | undefined, rawWaitMs: number | undefined): { ok: true; waitMs: number } | { ok: false; error: string } {
+  if (rawWaitMs === undefined) return { ok: true, waitMs: 0 };
+  if (action !== 'start' && action !== 'output') {
+    return { ok: false, error: 'waitMs is only supported for start and output actions.' };
   }
-  const lines = tail.split('\n');
-  if (lines.length > TAIL_LINES) {
-    tail = lines.slice(-TAIL_LINES).join('\n');
-    truncated = true;
+  const parsed = waitMsSchema.safeParse(rawWaitMs);
+  if (!parsed.success) {
+    return { ok: false, error: `waitMs must be an integer between 0 and ${MAX_WAIT_MS}.` };
   }
-  return { tail, truncated };
+  return { ok: true, waitMs: parsed.data };
 }
 
-function appendTail(record: CommandRecord, chunk: string): void {
-  if (chunk.length === 0) return;
-  const next = trimTail(record.tail + chunk);
-  record.tail = next.tail;
-  if (next.truncated) record.truncated = true;
+function pageToWire(page: import('@pialo/contracts').BackgroundCommandOutputPage): WireJson {
+  const wire: WireJson = {
+    startLine: page.startLine,
+    endLine: page.endLine,
+    totalLines: page.totalLines,
+    totalBytes: page.totalBytes,
+    hasMoreBefore: page.hasMoreBefore,
+    hasMoreAfter: page.hasMoreAfter,
+    truncated: page.truncated,
+    unchanged: page.unchanged,
+  };
+  if (page.issue !== undefined) wire.issue = page.issue;
+  if (page.retainedEndLine !== undefined) wire.retainedEndLine = page.retainedEndLine;
+  return wire;
+}
+
+function commandToWire(command: WireBackgroundCommand): WireJson {
+  const wire: WireJson = {
+    id: command.id,
+    command: command.command,
+    status: command.status,
+    startedAt: command.startedAt,
+    truncated: command.truncated,
+  };
+  if (command.endedAt !== undefined) wire.endedAt = command.endedAt;
+  if (command.exitCode !== undefined) wire.exitCode = command.exitCode;
+  if (command.directory !== undefined) wire.directory = command.directory;
+  return wire;
+}
+
+interface CommandRecordRef {
+  current: CommandRecord | undefined;
+}
+
+interface ToolDetailPayload {
+  command: WireBackgroundCommand;
+  output: string;
+  page: import('@pialo/contracts').BackgroundCommandOutputPage;
+  commandId?: string;
+  fullLogPath?: string;
+}
+
+function toWireDetails(value: ToolDetailPayload): WireJson {
+  const wire: WireJson = {
+    command: commandToWire(value.command),
+    output: value.output,
+    page: pageToWire(value.page),
+  };
+  if (value.commandId !== undefined) wire.commandId = value.commandId;
+  if (value.fullLogPath !== undefined) wire.fullLogPath = value.fullLogPath;
+  return wire;
+}
+
+function waitForRecord(
+  record: CommandRecord,
+  timeoutMs: number,
+  options: { signal?: AbortSignal | undefined; minRevision?: number | undefined; onlyOnSettle?: boolean | undefined },
+): Promise<void> {
+  if (timeoutMs <= 0 || record.settled || options.signal?.aborted) {
+    return Promise.resolve();
+  }
+  if (!options.onlyOnSettle && options.minRevision !== undefined && record.log.revision() > options.minRevision) {
+    return Promise.resolve();
+  }
+  return new Promise<void>((resolve) => {
+    let done = false;
+    const onAbort = (): void => finish();
+    const timer = setTimeout(() => finish(), timeoutMs);
+    timer.unref?.();
+    const waiter: CommandWaiter = { resolve: () => finish() };
+    if (options.minRevision !== undefined) waiter.minRevision = options.minRevision;
+    if (options.onlyOnSettle) waiter.onlyOnSettle = true;
+    const finish = (): void => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      record.waiters.delete(waiter);
+      options.signal?.removeEventListener('abort', onAbort);
+      resolve();
+    };
+    record.waiters.add(waiter);
+    options.signal?.addEventListener('abort', onAbort, { once: true });
+  });
 }
 
 export function createBackgroundCommandsRuntime(
@@ -192,13 +296,25 @@ export function createBackgroundCommandsRuntime(
     return running;
   };
 
+  const notifyWaiters = (record: CommandRecord, includeAll: boolean): void => {
+    const revision = record.log.revision();
+    for (const waiter of [...record.waiters]) {
+      if (includeAll || (!waiter.onlyOnSettle && waiter.minRevision !== undefined && revision > waiter.minRevision)) {
+        waiter.resolve();
+      }
+    }
+  };
+
   const trimFinished = (records: Map<string, CommandRecord>): void => {
     const finished = [...records.values()]
       .filter((record) => record.settled && !record.abandoned)
       .sort((left, right) => (left.settledSeq ?? 0) - (right.settledSeq ?? 0));
     while (finished.length > MAX_FINISHED) {
       const oldest = finished.shift();
-      if (oldest) records.delete(oldest.id);
+      if (oldest) {
+        records.delete(oldest.id);
+        void oldest.log.dispose();
+      }
     }
   };
 
@@ -254,16 +370,34 @@ export function createBackgroundCommandsRuntime(
       text = `Background command ${commandId} stopped.`;
     } else {
       const detail = record.exitCode === undefined ? '' : ` with exit code ${record.exitCode}`;
-      const outcome = status === 'exited' ? 'finished' : 'failed';
-      text = `Background command ${commandId} ${outcome}${detail}. Review its output with background_command output ${commandId}.`;
+      if (status === 'exited') {
+        text = `Background command ${commandId} finished${detail}. Review its output with background_command output ${commandId}.`;
+      } else {
+        const totalLines = record.log.totalLines();
+        const totalBytes = record.log.totalBytes();
+        const counts = `${totalLines.toLocaleString('en-US')} ${totalLines === 1 ? 'line' : 'lines'}, ${totalBytes.toLocaleString('en-US')} ${totalBytes === 1 ? 'byte' : 'bytes'}`;
+        text = `Background command ${commandId} failed${detail} (${counts}). Review its output with background_command output ${commandId}.`;
+      }
     }
     dependencies.sendCompletion(record.sessionId, text, details, { wakeIfIdle: !requestedStop });
   };
 
-  const settleRecord = (record: CommandRecord): void => {
+  const flushDecoders = (record: CommandRecord): void => {
+    if (record.stdoutDecoder) {
+      const tail = record.stdoutDecoder.end();
+      record.stdoutDecoder = undefined;
+      if (tail.length > 0) record.log.append(tail);
+    }
+    if (record.stderrDecoder) {
+      const tail = record.stderrDecoder.end();
+      record.stderrDecoder = undefined;
+      if (tail.length > 0) record.log.append(tail);
+    }
+  };
+
+  const finalizeSettle = (record: CommandRecord): void => {
     if (record.settled || record.abandoned) return;
     record.settled = true;
-    record.settledSeq = ++settleSequence;
     record.endedAt = Date.now();
     if (record.groupTimer) clearTimeout(record.groupTimer);
     if (record.drainTimer) clearTimeout(record.drainTimer);
@@ -273,13 +407,33 @@ export function createBackgroundCommandsRuntime(
     if (record.requestedStop) record.status = 'stopped';
     else record.status = record.spawned && record.exitCode === 0 ? 'exited' : 'failed';
     record.child = null;
+    dependencies.logStore?.markSettled(record.sessionId, record.id);
     trimFinished(sessionOf(record.sessionId).records);
-    if (!isQuiet(record.sessionId)) sendCompletion(record);
+    notifyWaiters(record, true);
+    const suppressed = record.suppressNaturalCompletion && !record.requestedStop;
+    if (!isQuiet(record.sessionId) && !suppressed) sendCompletion(record);
     dependencies.publishResources(record.sessionId);
   };
 
+  const settleRecord = (record: CommandRecord): void => {
+    if (record.settled || record.settling || record.abandoned) return;
+    record.settling = true;
+    record.settledSeq = ++settleSequence;
+    if (record.groupTimer) clearTimeout(record.groupTimer);
+    if (record.drainTimer) clearTimeout(record.drainTimer);
+    record.groupTimer = undefined;
+    record.drainTimer = undefined;
+    flushDecoders(record);
+    if (!record.log.needsAsyncFinish()) {
+      record.log.finishSync();
+      finalizeSettle(record);
+      return;
+    }
+    void record.log.finish(timings.logFlushMs).finally(() => finalizeSettle(record));
+  };
+
   const settleWhenDrained = (record: CommandRecord): void => {
-    if (record.settled || record.abandoned) return;
+    if (record.settled || record.settling || record.abandoned) return;
     if (!canSettle(record)) return;
     if (record.pipesClosed) {
       if (record.drainTimer) {
@@ -297,7 +451,7 @@ export function createBackgroundCommandsRuntime(
     }
     record.drainTimer = setTimeout(() => {
       record.drainTimer = undefined;
-      record.truncated = true;
+      record.log.markPipeTimedOut();
       child.stdout?.destroy();
       child.stderr?.destroy();
       if (canSettle(record)) settleRecord(record);
@@ -306,7 +460,7 @@ export function createBackgroundCommandsRuntime(
   };
 
   const watchGroup = (record: CommandRecord): void => {
-    if (record.settled || record.abandoned || record.groupTimer) return;
+    if (record.settled || record.settling || record.abandoned || record.groupTimer) return;
     if (!groupAlive(record)) {
       settleWhenDrained(record);
       return;
@@ -348,7 +502,7 @@ export function createBackgroundCommandsRuntime(
     }
     const settled = await waitForSettled(
       record,
-      timings.killGraceMs + timings.sigkillConfirmMs + timings.pipeDrainMs + STOP_SLACK_MS,
+      timings.killGraceMs + timings.sigkillConfirmMs + timings.pipeDrainMs + timings.logFlushMs + STOP_SLACK_MS,
     );
     if (settled) return !draining;
     throw new Error(`Background command ${record.id} did not stop in time. Retry the stop request.`);
@@ -366,7 +520,7 @@ export function createBackgroundCommandsRuntime(
     if (survivors.length === 0) return { settled: true, timedOut: false, failed: 0 };
     for (const record of survivors) if (groupAlive(record)) signalTree(record, 'SIGKILL');
     const afterKill = await Promise.all(survivors.map((record) => (
-      waitForSettled(record, timings.sigkillConfirmMs + timings.pipeDrainMs)
+      waitForSettled(record, timings.sigkillConfirmMs + timings.pipeDrainMs + timings.logFlushMs)
     )));
     const failed = afterKill.filter((settled) => !settled).length;
     return { settled: failed === 0, timedOut: true, failed };
@@ -384,16 +538,18 @@ export function createBackgroundCommandsRuntime(
           name: BACKGROUND_COMMAND_TOOL,
           label: 'Background command',
           description:
-            'Start and manage long-running shell commands in the background. Actions: start, list, output, stop.',
+            'Start and manage long-running shell commands in the background. Actions: start, list, output, stop. Optional waitMs (0-30000) waits on start/output. When output is truncated, fullLogPath points to the saved log file for read/grep.',
           parameters: toolParameters,
-          async execute(_toolCallId, rawArguments) {
+          async execute(_toolCallId, rawArguments, signal) {
             // SAFETY: the tool schema above validates these argument fields before execute runs.
-            const args = rawArguments as { action?: string; command?: string; commandId?: string };
+            const args = rawArguments as { action?: string; command?: string; commandId?: string; waitMs?: number };
             try {
               if (!(await isEnabled())) return toolError('The background command tool is turned off in settings.');
             } catch (error) {
               return toolError(`The background command tool is turned off in settings: ${error instanceof Error ? error.message : String(error)}`);
             }
+            const waitCheck = validateWaitMs(args.action, args.waitMs);
+            if (!waitCheck.ok) return toolError(waitCheck.error);
             const { records, userStoppedCommands } = sessionOf(sessionId);
             switch (args.action) {
               case 'start': {
@@ -410,6 +566,17 @@ export function createBackgroundCommandsRuntime(
                   return toolError(`At most ${MAX_RUNNING} background commands may run at once.`);
                 }
                 const id = `bg-${randomUUID()}`;
+                const stdoutDecoder = new StringDecoder('utf8');
+                const stderrDecoder = new StringDecoder('utf8');
+                const recordHolder: CommandRecordRef = { current: undefined };
+                const log = new BackgroundCommandLog({
+                  sessionId,
+                  commandId: id,
+                  store: dependencies.logStore,
+                  onChanged: () => {
+                    if (recordHolder.current) notifyWaiters(recordHolder.current, false);
+                  },
+                });
                 const record: CommandRecord = {
                   id,
                   sessionId,
@@ -418,18 +585,23 @@ export function createBackgroundCommandsRuntime(
                   child: null,
                   status: 'running',
                   startedAt: Date.now(),
-                  tail: '',
-                  truncated: false,
+                  log,
+                  stdoutDecoder,
+                  stderrDecoder,
                   spawned: false,
                   exited: false,
+                  settling: false,
                   settled: false,
+                  suppressNaturalCompletion: false,
                   pipesClosed: false,
                   abandoned: false,
                   groupTimer: undefined,
                   drainTimer: undefined,
                   termination: undefined,
                   startupError: undefined,
+                  waiters: new Set(),
                 };
+                recordHolder.current = record;
                 records.set(id, record);
                 let child: ChildProcess;
                 try {
@@ -443,43 +615,44 @@ export function createBackgroundCommandsRuntime(
                 } catch (error) {
                   record.abandoned = true;
                   records.delete(id);
+                  void record.log.dispose();
                   return toolError(`Background command ${id} could not start: ${error instanceof Error ? error.message : String(error)}`);
                 }
                 record.child = child;
-                const stdout = new StringDecoder('utf8');
-                const stderr = new StringDecoder('utf8');
                 child.stdout?.on('data', (chunk: Buffer) => {
-                  if (record.settled) return;
-                  appendTail(record, stdout.write(chunk));
+                  if (record.settled || record.settling) return;
+                  record.log.append(stdoutDecoder.write(chunk));
                 });
                 child.stdout?.on('end', () => {
-                  if (record.settled) return;
-                  appendTail(record, stdout.end());
+                  if (record.settled || record.settling) return;
+                  record.stdoutDecoder = undefined;
+                  record.log.append(stdoutDecoder.end());
                 });
                 child.stderr?.on('data', (chunk: Buffer) => {
-                  if (record.settled) return;
-                  appendTail(record, stderr.write(chunk));
+                  if (record.settled || record.settling) return;
+                  record.log.append(stderrDecoder.write(chunk));
                 });
                 child.stderr?.on('end', () => {
-                  if (record.settled) return;
-                  appendTail(record, stderr.end());
+                  if (record.settled || record.settling) return;
+                  record.stderrDecoder = undefined;
+                  record.log.append(stderrDecoder.end());
                 });
                 child.once('error', (error) => {
                   if (!record.spawned) {
                     record.startupError = error.message;
                     return;
                   }
-                  appendTail(record, `\n${error.message}\n`);
+                  record.log.append(`\n${error.message}\n`);
                   if (!record.exited) {
                     record.exited = true;
                     watchGroup(record);
                   }
                 });
-                child.once('exit', (code, signal) => {
+                child.once('exit', (code, signalName) => {
                   record.exited = true;
                   if (code !== null) record.exitCode = code;
-                  if (signal !== null) appendTail(record, `\nterminated by ${signal}\n`);
-                  if (record.settled || record.abandoned) return;
+                  if (signalName !== null) record.log.append(`\nterminated by ${signalName}\n`);
+                  if (record.settled || record.settling || record.abandoned) return;
                   if (canSettle(record)) {
                     settleWhenDrained(record);
                     return;
@@ -505,9 +678,38 @@ export function createBackgroundCommandsRuntime(
                   records.delete(id);
                   child.stdout?.destroy();
                   child.stderr?.destroy();
+                  notifyWaiters(record, true);
+                  void record.log.dispose();
                   return toolError(`Background command ${id} could not start: ${record.startupError ?? 'unknown error'}`);
                 }
                 dependencies.publishResources(sessionId);
+                if (waitCheck.waitMs > 0) {
+                  record.suppressNaturalCompletion = true;
+                  await waitForRecord(record, waitCheck.waitMs, { signal, onlyOnSettle: true });
+                  const fullLogPath = await record.log.ensurePersistedIfTruncated();
+                  const settledNow = record.settled;
+                  if (!settledNow) {
+                    record.suppressNaturalCompletion = false;
+                  }
+                  const view = viewOf(record);
+                  const preview = record.log.buildModelPreview(view, fullLogPath);
+                  const text = settledNow
+                    ? preview.text
+                    : record.log.totalLines() > 0
+                      ? `Started background command ${id}: ${args.command}\n\n${preview.text}`
+                      : `Started background command ${id}: ${args.command}`;
+                  const detailPayload: ToolDetailPayload = {
+                    commandId: id,
+                    command: view,
+                    output: preview.output,
+                    page: preview.page,
+                  };
+                  if (fullLogPath) detailPayload.fullLogPath = fullLogPath;
+                  return {
+                    content: [{ type: 'text', text }],
+                    details: toWireDetails(detailPayload),
+                  };
+                }
                 return {
                   content: [{ type: 'text', text: `Started background command ${id}: ${args.command}` }],
                   details: { commandId: id },
@@ -524,9 +726,24 @@ export function createBackgroundCommandsRuntime(
               case 'output': {
                 const record = args.commandId === undefined ? undefined : records.get(args.commandId);
                 if (!record) return toolError('Unknown background command.');
+                if (waitCheck.waitMs > 0 && !record.settled) {
+                  await waitForRecord(record, waitCheck.waitMs, {
+                    signal,
+                    minRevision: record.log.revision(),
+                  });
+                }
+                const fullLogPath = await record.log.ensurePersistedIfTruncated();
+                const view = viewOf(record);
+                const preview = record.log.buildModelPreview(view, fullLogPath);
+                const detailPayload: ToolDetailPayload = {
+                  command: view,
+                  output: preview.output,
+                  page: preview.page,
+                };
+                if (fullLogPath) detailPayload.fullLogPath = fullLogPath;
                 return {
-                  content: [{ type: 'text', text: record.tail || '(no output yet)' }],
-                  details: { command: viewOf(record), output: record.tail },
+                  content: [{ type: 'text', text: preview.text }],
+                  details: toWireDetails(detailPayload),
                 };
               }
               case 'stop': {
@@ -566,9 +783,15 @@ export function createBackgroundCommandsRuntime(
   return {
     factories,
     snapshot: (sessionId) => [...(sessions.get(sessionId)?.records.values() ?? [])].map(viewOf),
-    output: (sessionId, commandId) => {
+    output: async (sessionId, commandId, options) => {
       const record = sessions.get(sessionId)?.records.get(commandId);
-      return record ? { command: viewOf(record), output: record.tail } : null;
+      if (!record) return null;
+      const result = await record.log.readLines(options);
+      return {
+        command: viewOf(record),
+        output: result.output,
+        page: result.page,
+      };
     },
     stop: async (sessionId, commandId) => {
       const record = sessions.get(sessionId)?.records.get(commandId);
@@ -582,9 +805,16 @@ export function createBackgroundCommandsRuntime(
       const inProgress = disposals.get(sessionId);
       if (inProgress) return inProgress;
       const session = sessions.get(sessionId);
-      if (!session) return { settled: true, timedOut: false, failed: 0 };
-      const task = shutdownRecords([...session.records.values()], SESSION_DISPOSE_TIMEOUT_MS).then((outcome) => {
-        if (outcome.settled) sessions.delete(sessionId);
+      if (!session) {
+        await dependencies.logStore?.disposeSession(sessionId);
+        return { settled: true, timedOut: false, failed: 0 };
+      }
+      const task = shutdownRecords([...session.records.values()], SESSION_DISPOSE_TIMEOUT_MS).then(async (outcome) => {
+        if (outcome.settled) {
+          await Promise.all([...session.records.values()].map((record) => record.log.dispose()));
+          await dependencies.logStore?.disposeSession(sessionId);
+          sessions.delete(sessionId);
+        }
         return outcome;
       }).finally(() => disposals.delete(sessionId));
       disposals.set(sessionId, task);
@@ -592,8 +822,15 @@ export function createBackgroundCommandsRuntime(
     },
     shutdownAll: (timeoutMs = SHUTDOWN_TIMEOUT_MS) => {
       shutdown ??= shutdownRecords([...sessions.values()].flatMap(({ records }) => [...records.values()]), timeoutMs)
-        .then((outcome) => {
-          if (outcome.settled) sessions.clear();
+        .then(async (outcome) => {
+          const allRecords = [...sessions.values()].flatMap(({ records }) => [...records.values()]);
+          if (outcome.settled) {
+            await Promise.all(allRecords.map((record) => record.log.dispose()));
+            await dependencies.logStore?.shutdown();
+            sessions.clear();
+          } else {
+            await Promise.all(allRecords.filter((record) => record.settled).map((record) => record.log.dispose()));
+          }
           return outcome;
         });
       return shutdown;

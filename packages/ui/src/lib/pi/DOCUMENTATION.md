@@ -81,5 +81,6 @@ Enforced by `tools/oxlint/pialo/rules/pi-client-boundaries.ts`:
 - 可视化解析请求只接受持久化 `entryId` 与契约计算出的 `refIndex`；缺少任一输入就不发请求，响应形状在客户端再校验一次，服务端的 `missing`/`invalid`/`disabled` 与传输失败保持不同状态。
 
 - `moveSession(sessionId, directory, sourceDirectory?)` 走 `session.move` 并返回 `{ sessionId, from, to }`。源目录可以已经不在磁盘上：宿主用它定位记录后迁回目标目录，客户端不重复校验源路径。
+- `backgroundCommandOutput(sessionId, commandId, options?)` 透传可选的按行分页参数（`beforeLine`、`fromLine`、`limit`、`maxBytes`、`ifTotalBytesChanged`），响应中的 `page` 保持可选，旧宿主省略时退回替换式尾部展示。
 
 - `session.directoryChanged` 可以携带 `worktree` 描述符。同步层在派发 `session.patched` 与 `adoptSessionMove` 之前先把该工作树写进 `availableWorktreesByProject`，因此 `isSessionAdmitted(to)` 立即可用，当前会话不会被清空，侧边栏图标也不会等到下一次拓扑刷新。没有内联描述符的外部迁移由拓扑订阅触发的对账补齐。

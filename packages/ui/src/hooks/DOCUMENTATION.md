@@ -80,7 +80,7 @@ A hook here owns the lifetime of what it subscribes to. Mechanics that another m
 - Notifications read the app's control stream; a separate `EventSource` would consume another HTTP/1.1 connection slot in every browser tab.
 - A hook that only reads a store leaves catalog loading and runtime switching to the surface that owns it.
 - A search drops an answer to anything but the current request. `useConversationSearch` never shows content from an earlier key, while `useMessageSearch` keeps the previous hits visible while the next query loads so the list does not flash empty.
-- 展开后台命令卡片时立即读取日志，运行中每秒更新，读到终态后停止轮询。读取失败后最多退避至 4 秒，宿主明确返回 `SESSION_NOT_FOUND` 时停止读取。日志响应同时为同步模块提供该命令的状态，保证刷新后展开卡片仍能操作正在运行的命令。切换宿主、会话或命令时丢弃先前的日志。
+- 展开后台命令的 `start` 卡片时按 `200` 行、`16 KiB` 读取尾页，运行中每秒带 `ifTotalBytesChanged` 轮询，无变化不替换输出，读到终态（若终态帧标为 `unchanged` 则补一次无条件尾页读取）后停止轮询。读取失败后最多退避至 4 秒并保留已读内容，宿主明确返回 `SESSION_NOT_FOUND` 时停止读取。日志响应同时为同步模块提供该命令的状态，保证刷新后展开卡片仍能操作正在运行的命令。调用 `loadEarlier` 时暂停跟随并按 `beforeLine` 向上加载（卡片内上限 1,000 行），`followLatest` 恢复尾页追踪；历史 `output` 与 `stop` 卡片不订阅实时日志。切换宿主、会话、命令或折叠时丢弃过期响应。
 
 ### Read-aloud automation
 

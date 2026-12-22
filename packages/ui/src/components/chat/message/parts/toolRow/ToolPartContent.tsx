@@ -398,6 +398,7 @@ export const ToolPartContent: React.FC<ToolPartProps & {
                                         onShowPopup={onShowPopup}
                                         headerActionsSlot={headerActionsSlot}
                                         command={header?.command}
+                                        backgroundLog={header?.backgroundLog}
                                     />
                                 ) : contentCompletion.status === 'loading' ? (
                                     <div className="typography-meta text-muted-foreground">

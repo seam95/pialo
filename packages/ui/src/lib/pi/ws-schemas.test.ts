@@ -28,6 +28,38 @@ test("keeps a subagent's model and thinking level in list and transcript results
   expect(parseMethodResult(WS_METHODS.subagentTranscript, { summary, messages: [] })).toEqual({ summary, messages: [] })
 })
 
+test("decodes backgroundCommand.output with and without pagination metadata", () => {
+  const command = {
+    id: "bg-11111111-1111-4111-8111-111111111111",
+    command: "bun test",
+    status: "failed" as const,
+    startedAt: 1,
+    endedAt: 2,
+    exitCode: 1,
+    truncated: true,
+    directory: "/repo",
+  }
+  expect(parseMethodResult(WS_METHODS.backgroundCommandOutput, { command, output: "tail" })).toEqual({ command, output: "tail" })
+  const page = {
+    startLine: 201,
+    endLine: 400,
+    totalLines: 400,
+    totalBytes: 12000,
+    hasMoreBefore: true,
+    hasMoreAfter: false,
+    truncated: true,
+    unchanged: false,
+    issue: "command_limit" as const,
+    retainedEndLine: 300,
+  }
+  expect(parseMethodResult(WS_METHODS.backgroundCommandOutput, { command, output: "tail", page })).toEqual({ command, output: "tail", page })
+  expect(() => parseMethodResult(WS_METHODS.backgroundCommandOutput, {
+    command,
+    output: "tail",
+    page: { ...page, issue: "unknown_issue" },
+  })).toThrow()
+})
+
 test("decodes host Pi settings results and pushes", () => {
   const settings = {
     transport: "websocket",

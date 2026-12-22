@@ -61,6 +61,7 @@ import type { OperatorChildMetadataPort } from './subsession-takeover.js';
 import type { LeadCarrierRecord, MetadataStore } from './session-lead/metadata-store.js';
 import { createSessionWaitsExtension } from './extensions/waits.js';
 import { createSessionWakeBudget } from './session-wake-budget.js';
+import { createBackgroundCommandLogStoreForHost } from './background-command-log-store.js';
 import { createBackgroundCommandsRuntime, type BackgroundCommandsDependencies } from './background-commands.js';
 import { extensionResourceScope, isInternalExtensionPath } from './packages-catalog.js';
 import { createPackagesCatalogRuntime } from './packages-catalog.js';
@@ -375,6 +376,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
         wakeIfIdle: options?.wakeIfIdle === true,
       }).catch(() => undefined);
     },
+    logStore: createBackgroundCommandLogStoreForHost(options.dataDir, log),
     log,
   };
   if (options.isBackgroundCommandsToolEnabled) backgroundDependencies.isEnabled = options.isBackgroundCommandsToolEnabled;

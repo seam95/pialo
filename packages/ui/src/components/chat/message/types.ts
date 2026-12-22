@@ -1,7 +1,15 @@
+import type { BackgroundCommandOutputPage } from '@pialo/contracts';
+
 export type StreamPhase = 'streaming' | 'cooldown' | 'completed';
 
 export type DiffViewMode = 'side-by-side' | 'unified';
 
+export interface BackgroundLogPopupState {
+    sessionId: string;
+    commandId: string;
+    initialOutput: string;
+    initialPage: BackgroundCommandOutputPage;
+}
 
 export interface ToolPopupContent {
     open: boolean;
@@ -11,6 +19,7 @@ export interface ToolPopupContent {
     isDiff?: boolean;
     diffHunks?: Array<Record<string, unknown>>;
     metadata?: Record<string, unknown>;
+    backgroundLog?: BackgroundLogPopupState;
     image?: {
         url: string;
         mimeType?: string;

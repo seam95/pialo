@@ -704,7 +704,7 @@ export class PiClient {
       return false
     })
   }
-  backgroundCommandOutput(sessionId: string, commandId: string) { return backgroundCommandOutput(this.connect(), sessionId, commandId) }
+  backgroundCommandOutput(sessionId: string, commandId: string, options?: import("@pialo/contracts").BackgroundCommandOutputOptions) { return backgroundCommandOutput(this.connect(), sessionId, commandId, options) }
   stopBackgroundCommand(sessionId: string, commandId: string) { return stopBackgroundCommand(this.connect(), sessionId, commandId) }
   async moveSession(sessionId: string, directory: string, sourceDirectory?: string | null): Promise<{ sessionId: string; from: string; to: string }> {
     const params: WsParams<typeof WS_METHODS.sessionMove> = { sessionId, directory }

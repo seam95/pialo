@@ -81,6 +81,7 @@ import { tooltipsWorkspaceI18n } from './tooltips-workspace.i18n';
 import { tooltipsPanelI18n } from './tooltips-panel.i18n';
 import { tooltipsChatI18n } from './tooltips-chat.i18n';
 import { forkDialogI18n } from './fork-dialog.i18n';
+import { backgroundCommandLogI18n } from './background-command-log.i18n';
 import { workStepsI18n } from './work-steps.i18n';
 import { contextInspectorI18n } from './context-inspector.i18n';
 import { unifiedChangesI18n } from './unified-changes.i18n';
@@ -275,6 +276,7 @@ export const dict: Record<I18nKey, string> = {
   ...tooltipsPanelI18n['zh-TW'],
   ...tooltipsChatI18n['zh-TW'],
 ...forkDialogI18n['zh-TW'],
+  ...backgroundCommandLogI18n['zh-TW'],
   ...workStepsI18n['zh-TW'],
   ...contextInspectorI18n['zh-TW'],
   ...unifiedChangesI18n['zh-TW'],

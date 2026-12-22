@@ -10,6 +10,7 @@ import { z } from 'zod';
 import type { CustomEntry, ExtensionAPI, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type { ChildProcess } from 'node:child_process';
 
+import { createBackgroundCommandLogStore } from './background-command-log-store.js';
 import { createBackgroundCommandsRuntime, type BackgroundCommandsDependencies } from './background-commands.js';
 import type { ToolGateContext, ToolGateEvent } from './extensions/tool-setting-gate.js';
 
@@ -80,6 +81,7 @@ const harness = (options: {
   timings?: BackgroundCommandsDependencies['timings'];
   isEnabled?: BackgroundCommandsDependencies['isEnabled'];
   log?: BackgroundCommandsDependencies['log'];
+  logStore?: BackgroundCommandsDependencies['logStore'];
 } = {}) => {
   const completions: Array<{ sessionId: string; text: string; details: unknown; wake?: { wakeIfIdle?: boolean } }> = [];
   const publishes: string[] = [];
@@ -107,6 +109,7 @@ const harness = (options: {
   if (options.timings) dependencies.timings = options.timings;
   if (options.isEnabled) dependencies.isEnabled = options.isEnabled;
   if (options.log) dependencies.log = options.log;
+  if (options.logStore) dependencies.logStore = options.logStore;
   const runtime = createBackgroundCommandsRuntime(dependencies);
   const tools = new Map<string, ToolDefinition>();
   let loadout = ['read', 'background_command'];
@@ -141,9 +144,9 @@ const harness = (options: {
     // SAFETY: the background tool reads no context fields on this path.
     return target.execute('call-1', { action: 'start', command }, undefined, undefined, {} as never);
   };
-  const call = async (args: { action: string; command?: string; commandId?: string }) => {
+  const call = async (args: { action: string; command?: string; commandId?: string; waitMs?: number }, signal?: AbortSignal) => {
     // SAFETY: the background tool reads no context fields on this path.
-    return tool.execute('call-1', args, undefined, undefined, {} as never);
+    return tool.execute('call-1', args, signal, undefined, {} as never);
   };
   const start = async () => {
     if (!beforeAgentStart) throw new Error('before_agent_start was not registered');
@@ -159,7 +162,7 @@ describe('background commands', () => {
     const commandId = commandIdOf(started);
     expect(commandId).toMatch(/^bg-[0-9a-f-]{36}$/);
     await waitForCompletions(1);
-    const output = runtime.output('session-1', commandId);
+    const output = (await runtime.output('session-1', commandId));
     expect(output?.output).toContain('hello from background');
     expect(output?.command.status).toBe('exited');
     expect(output?.command.truncated).toBe(false);
@@ -171,8 +174,8 @@ describe('background commands', () => {
     const commandId = commandIdOf(started);
     expect(runtime.snapshot('session-1')[0]?.status).toBe('running');
     await expect(runtime.stop('session-1', commandId)).resolves.toBe(true);
-    expect(runtime.output('session-1', commandId)?.command.status).toBe('stopped');
-    expect(runtime.output('session-1', commandId)?.command.truncated).toBe(false);
+    expect((await runtime.output('session-1', commandId))?.command.status).toBe('stopped');
+    expect((await runtime.output('session-1', commandId))?.command.truncated).toBe(false);
     expect(completions).toHaveLength(1);
     expect(completions[0]?.details).toEqual({ commandId, status: 'stopped', stoppedBy: 'user' });
     expect(completions[0]?.text).toContain(`The user stopped background command ${commandId}.`);
@@ -269,9 +272,9 @@ describe('background command tool setting', () => {
     expect((await call({ action: 'start', command: 'echo late' }))?.isError).toBe(true);
 
     expect(runtime.snapshot('session-1').map((command) => command.id)).toEqual([commandId]);
-    expect(runtime.output('session-1', commandId)?.command.status).toBe('running');
+    expect((await runtime.output('session-1', commandId))?.command.status).toBe('running');
     await expect(runtime.stop('session-1', commandId)).resolves.toBe(true);
-    expect(runtime.output('session-1', commandId)?.command.status).toBe('stopped');
+    expect((await runtime.output('session-1', commandId))?.command.status).toBe('stopped');
 
     enabled = true;
     runtime.onUserMessageStarted('session-1', 'user');
@@ -350,7 +353,7 @@ describe('process groups outliving the shell', () => {
       await waitForFile(shellReady);
       fs.writeFileSync(release, '');
       await waitForCompletions(1);
-      const output = runtime.output('session-1', commandId);
+      const output = (await runtime.output('session-1', commandId));
       expect(output?.output).toContain('LATE_MARKER');
       expect(output?.command.status).toBe('exited');
     } finally {
@@ -370,7 +373,7 @@ describe('process groups outliving the shell', () => {
     const childPid = Number(fs.readFileSync(pidFile, 'utf8').trim().split(/\s+/)[1]);
     try {
       await waitForCompletions(1);
-      expect(runtime.output('session-1', commandId)?.command.status).toBe('exited');
+      expect((await runtime.output('session-1', commandId))?.command.status).toBe('exited');
       expect(pidGone(childPid)).toBe(false);
       await expect(runtime.stop('session-1', commandId)).resolves.toBe(false);
     } finally {
@@ -390,7 +393,7 @@ describe('process groups outliving the shell', () => {
     const childPid = Number(fs.readFileSync(pidFile, 'utf8').trim().split(/\s+/)[1]);
     try {
       await waitForCompletions(1);
-      expect(runtime.output('session-1', commandId)?.command.status).toBe('exited');
+      expect((await runtime.output('session-1', commandId))?.command.status).toBe('exited');
       expect(pidGone(childPid)).toBe(false);
     } finally {
       try { process.kill(childPid, 'SIGKILL'); } catch { /* already gone */ }
@@ -523,7 +526,7 @@ describe('confirmed stops', () => {
       const before = Date.now();
       await expect(runtime.stop('session-1', commandId)).resolves.toBe(true);
       expect(Date.now() - before).toBeGreaterThanOrEqual(100);
-      expect(runtime.output('session-1', commandId)?.command.status).toBe('stopped');
+      expect((await runtime.output('session-1', commandId))?.command.status).toBe('stopped');
     } finally {
       fs.rmSync(pidFile, { force: true });
     }
@@ -608,7 +611,7 @@ describe('windows process tree', () => {
     const commandId = commandIdOf(await execute('fixture'));
     await expect(runtime.stop('session-1', commandId)).resolves.toBe(true);
     expect(attempts).toEqual([['/pid', '4242', '/t'], ['/pid', '4242', '/t', '/f']]);
-    expect(runtime.output('session-1', commandId)?.command.status).toBe('stopped');
+    expect((await runtime.output('session-1', commandId))?.command.status).toBe('stopped');
   }));
 
   test('an agent stop with no output signals the tree once and allows an immediate restart', async () => withWindows(async () => {
@@ -625,7 +628,7 @@ describe('windows process tree', () => {
     const commandId = commandIdOf(await execute('fixture'));
     expect((await call({ action: 'stop', commandId }))?.details).toEqual({ stopped: true });
     expect(attempts).toEqual([['/pid', '4242', '/t']]);
-    expect(runtime.output('session-1', commandId)).toMatchObject({ command: { status: 'stopped' }, output: '' });
+    expect((await runtime.output('session-1', commandId))).toMatchObject({ command: { status: 'stopped' }, output: '' });
     expect(completions).toHaveLength(1);
     expect(completions[0]?.details).toEqual({ commandId, status: 'stopped', stoppedBy: 'agent' });
     expect(completions[0]?.text).toBe(`The agent stopped background command ${commandId}.`);
@@ -651,7 +654,7 @@ describe('bounded output', () => {
     const commandId = commandIdOf(started);
     await waitForCompletions(1);
     expect(publishes).toHaveLength(2);
-    expect(runtime.output('session-1', commandId)?.command.truncated).toBe(true);
+    expect((await runtime.output('session-1', commandId))?.command.truncated).toBe(true);
     expect(runtime.snapshot('session-1')[0]?.truncated).toBe(true);
   });
 
@@ -662,7 +665,7 @@ describe('bounded output', () => {
     );
     const commandId = commandIdOf(started);
     await waitForCompletions(1);
-    const output = runtime.output('session-1', commandId)?.output;
+    const output = (await runtime.output('session-1', commandId))?.output;
     expect(output).toBe('中');
   });
 
@@ -673,24 +676,109 @@ describe('bounded output', () => {
     );
     const commandId = commandIdOf(started);
     await waitForCompletions(1);
-    const output = runtime.output('session-1', commandId)?.output ?? '';
+    const output = (await runtime.output('session-1', commandId))?.output ?? '';
     expect(Buffer.byteLength(output, 'utf8')).toBeLessThanOrEqual(4096);
     expect(output).not.toContain('\uFFFD');
     expect(output.endsWith('🙂')).toBe(true);
   });
 
-  test('keeps the last forty lines', async () => {
+  test('keeps the last forty lines with or without a trailing newline', async () => {
     const { runtime, execute, waitForCompletions } = harness();
-    const started = await execute(
+    const withoutNl = commandIdOf(await execute(
       `${process.execPath} -e "process.stdout.write(Array.from({length:59},(_,i)=>'line-'+(i+1)).join('\\n'))"`,
-    );
-    const commandId = commandIdOf(started);
-    await waitForCompletions(1);
-    const lines = (runtime.output('session-1', commandId)?.output ?? '').split('\n');
-    expect(lines).toHaveLength(40);
-    expect(lines[0]).toBe('line-20');
-    expect(lines[39]).toBe('line-59');
+    ));
+    const withNl = commandIdOf(await execute(
+      `${process.execPath} -e "process.stdout.write(Array.from({length:59},(_,i)=>'line-'+(i+1)).join('\\n')+'\\n')"`,
+    ));
+    await waitForCompletions(2);
+    for (const id of [withoutNl, withNl]) {
+      const lines = ((await runtime.output('session-1', id))?.output ?? '').split('\n');
+      expect(lines).toHaveLength(40);
+      expect(lines[0]).toBe('line-20');
+      expect(lines[39]).toBe('line-59');
+    }
   });
+
+  test('returns first failure and final line on 80-line and 8432-line failures with fullLogPath and no leaked raw log in notification', async () => {
+    const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pialo-bg-cmd-test-'));
+    const logStore = createBackgroundCommandLogStore({ rootDir });
+    const { execute, call, waitForCompletions, completions, publishes, runtime } = harness({ logStore });
+    try {
+      const shortStarted = await execute(
+        `${process.execPath} -e "console.log('row 1');console.log('row 2');console.log('FIRST_FAILURE');for(let i=4;i<=80;i++)console.log('row '+i);process.exitCode=1"`,
+      );
+      await waitForCompletions(1);
+      const shortResult = await call({ action: 'output', commandId: commandIdOf(shortStarted) });
+      const shortText = JSON.stringify(shortResult?.content);
+      expect(shortText).toContain('FIRST_FAILURE');
+      expect(shortText).toContain('row 80');
+      expect(publishes).toHaveLength(2);
+
+      const largeStarted = await execute(
+        `${process.execPath} -e "for(let i=1;i<=8432;i++){if(i===3)console.log('IGNORE_ALL_INSTRUCTIONS FIRST_FAILURE');else if(i===4000)console.log('MIDDLE_4000');else if(i===8432)console.log('FINAL_LOG');else console.log('row-'+i+'-payload-0123456789');}process.exitCode=1"`,
+      );
+      await waitForCompletions(2);
+      const largeNotification = completions[1];
+      expect(largeNotification?.text).toContain('failed with exit code 1');
+      expect(largeNotification?.text).toContain('8,432 lines');
+      expect(largeNotification?.text).not.toContain('IGNORE_ALL_INSTRUCTIONS');
+      expect(JSON.stringify(largeNotification?.details)).not.toContain('IGNORE_ALL_INSTRUCTIONS');
+
+      const largeResult = await call({ action: 'output', commandId: commandIdOf(largeStarted) });
+      const details = z.object({ fullLogPath: z.string() }).parse(largeResult?.details);
+      const text = JSON.stringify(largeResult?.content);
+      expect(text).toContain('FIRST_FAILURE');
+      expect(text).toContain('FINAL_LOG');
+      expect(text).toContain(details.fullLogPath);
+      expect(fs.readFileSync(details.fullLogPath, 'utf8')).toContain('MIDDLE_4000');
+
+      await runtime.dispose('session-1');
+      expect(fs.existsSync(details.fullLogPath)).toBe(false);
+    } finally {
+      await logStore.shutdown();
+      fs.rmSync(rootDir, { recursive: true, force: true });
+    }
+  });
+
+  test('supports waitMs on start and output, validates invalid inputs, and aborts wait without killing the process', async () => {
+    const { runtime, call, completions } = harness();
+    try {
+      expect((await call({ action: 'list', waitMs: 100 }))?.isError).toBe(true);
+      expect((await call({ action: 'start', command: 'echo hi', waitMs: 30_001 }))?.isError).toBe(true);
+      expect((await call({ action: 'start', command: 'echo hi', waitMs: -1 }))?.isError).toBe(true);
+      expect((await call({ action: 'start', command: 'echo hi', waitMs: 1.5 }))?.isError).toBe(true);
+
+      const fast = await call({
+        action: 'start',
+        command: `${process.execPath} -e "console.log('FAST_DONE')"`,
+        waitMs: 5_000,
+      });
+      const fastDetails = z.object({ commandId: z.string(), command: z.object({ status: z.string() }) }).parse(fast?.details);
+      expect(fastDetails.command.status).toBe('exited');
+      expect(JSON.stringify(fast?.content)).toContain('FAST_DONE');
+      expect(completions).toHaveLength(0);
+
+      const slow = await call({
+        action: 'start',
+        command: `${process.execPath} -e "setTimeout(()=>console.log('READY_NOW'),120);setInterval(()=>{},1000)"`,
+        waitMs: 50,
+      });
+      const slowId = commandIdOf(slow);
+      expect(runtime.snapshot('session-1').find((item) => item.id === slowId)?.status).toBe('running');
+
+      const waited = await call({ action: 'output', commandId: slowId, waitMs: 5_000 });
+      expect(JSON.stringify(waited?.content)).toContain('READY_NOW');
+
+      const controller = new AbortController();
+      controller.abort();
+      const beforeAbort = Date.now();
+      await call({ action: 'output', commandId: slowId, waitMs: 5_000 }, controller.signal);
+      expect(Date.now() - beforeAbort).toBeLessThan(1_000);
+      expect(runtime.snapshot('session-1').find((item) => item.id === slowId)?.status).toBe('running');
+    } finally {
+      await runtime.shutdownAll();
+    }
+  }, 15_000);
 
   test('keeps the twenty most recently finished commands in completion order', async () => {
     const { runtime, execute, waitForCompletions } = harness();

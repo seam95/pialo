@@ -805,6 +805,41 @@ export interface SubagentExecutionResult {
 
 export type BackgroundCommandStatus = "running" | "exited" | "stopped" | "failed";
 
+export type BackgroundCommandLogIssue =
+  | "memory_limit"
+  | "command_limit"
+  | "session_limit"
+  | "write_failed"
+  | "expired"
+  | "pipe_timeout";
+
+export interface BackgroundCommandOutputOptions {
+  beforeLine?: number;
+  fromLine?: number;
+  limit?: number;
+  maxBytes?: number;
+  ifTotalBytesChanged?: number;
+}
+
+export interface BackgroundCommandOutputPage {
+  startLine: number;
+  endLine: number;
+  totalLines: number;
+  totalBytes: number;
+  hasMoreBefore: boolean;
+  hasMoreAfter: boolean;
+  truncated: boolean;
+  unchanged: boolean;
+  issue?: BackgroundCommandLogIssue;
+  retainedEndLine?: number;
+}
+
+export interface BackgroundCommandOutputResult {
+  command: WireBackgroundCommand;
+  output: string;
+  page?: BackgroundCommandOutputPage;
+}
+
 export interface WireBackgroundCommand {
   id: string;
   command: string;

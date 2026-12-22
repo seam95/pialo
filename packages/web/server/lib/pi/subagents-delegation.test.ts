@@ -1178,7 +1178,7 @@ describe('stopping an execution', () => {
   const routesOf = () => createResourcesRoutes({
     subagents,
     subsessions: { promoteSubagent: (input) => subagents.promoteSubagent(input) },
-    background: { snapshot: () => [], stop: async () => false, output: () => null },
+    background: { snapshot: () => [], stop: async () => false, output: async () => null },
   });
   const settled = async (sessionId: string, childSessionId: string, executionId: string) => {
     await vi.waitFor(async () => {

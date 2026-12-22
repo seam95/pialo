@@ -40,7 +40,8 @@ export const BackgroundCommandToolPartContent: React.FC<ToolPartProps & { comman
   const running = useBackgroundShellsStore((state) => state.byId.get(commandId));
   const ended = useBackgroundShellsStore((state) => state.ended.get(commandId));
   const stopping = useBackgroundCommandStopping(commandId);
-  const live = useBackgroundCommandOutput(props.part.sessionID, commandId, props.isExpanded);
+  const isStartAction = props.part.state.status !== 'pending' && props.part.state.input?.action === 'start';
+  const live = useBackgroundCommandOutput(props.part.sessionID, commandId, isStartAction && props.isExpanded);
 
   const endedCommand = endedCommandOf(ended);
   const phase = React.useMemo((): BackgroundCommandPhase => {
@@ -62,6 +63,42 @@ export const BackgroundCommandToolPartContent: React.FC<ToolPartProps & { comman
     });
   }, [commandId, phase.kind, props.part.sessionID, stopping, t]);
 
+  const backgroundLog = React.useMemo(() => {
+    if (!isStartAction || !props.isExpanded) return undefined;
+    const legacyTruncated = live.page === undefined && live.command?.truncated === true;
+    const showControls = live.page !== undefined
+      && (live.page.hasMoreBefore || live.page.issue !== undefined || live.page.truncated);
+    if (!showControls && live.following && !live.error && !legacyTruncated) return undefined;
+    const controls: import('./types').BackgroundLogControls = {
+      sessionId: props.part.sessionID,
+      commandId,
+      legacyTruncated,
+      following: live.following,
+      loadingEarlier: live.loadingEarlier,
+      error: live.error,
+      atCardLimit: live.atCardLimit,
+      onLoadEarlier: live.loadEarlier,
+      onFollowLatest: live.followLatest,
+      onRetry: live.retry,
+    };
+    if (live.page) controls.page = live.page;
+    return controls;
+  }, [
+    commandId,
+    isStartAction,
+    live.atCardLimit,
+    live.command?.truncated,
+    live.error,
+    live.followLatest,
+    live.following,
+    live.loadEarlier,
+    live.loadingEarlier,
+    live.page,
+    live.retry,
+    props.isExpanded,
+    props.part.sessionID,
+  ]);
+
   return (
     <ToolPartContent
       {...props}
@@ -75,6 +112,7 @@ export const BackgroundCommandToolPartContent: React.FC<ToolPartProps & { comman
           ariaLabel: stopping ? t('chat.toolPart.background.stopping') : t('chat.toolPart.background.stop'),
         } : undefined,
         command,
+        backgroundLog,
       }}
     />
   );

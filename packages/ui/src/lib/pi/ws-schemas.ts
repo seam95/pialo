@@ -20,6 +20,8 @@ import type {
   McpStatusSnapshot,
   ProjectTrustSummary,
   SessionResourcesSnapshot,
+  BackgroundCommandOutputPage,
+  BackgroundCommandOutputResult,
   WireBackgroundCommand,
   ModelContextSettings,
   ProviderLoginState,
@@ -466,6 +468,28 @@ const mcpSignInSchema = z.object({
 
 
 const mcpServerLogSchema = z.object({ lines: z.array(z.string()) }) satisfies z.ZodType<McpServerLogResult>
+
+const backgroundCommandLogIssueSchema = z.enum([
+  "memory_limit",
+  "command_limit",
+  "session_limit",
+  "write_failed",
+  "expired",
+  "pipe_timeout",
+])
+
+const backgroundCommandOutputPageSchema = z.object({
+  startLine: z.number().int().min(0),
+  endLine: z.number().int().min(0),
+  totalLines: z.number().int().min(0),
+  totalBytes: z.number().int().min(0),
+  hasMoreBefore: z.boolean(),
+  hasMoreAfter: z.boolean(),
+  truncated: z.boolean(),
+  unchanged: z.boolean(),
+  issue: backgroundCommandLogIssueSchema.optional(),
+  retainedEndLine: z.number().int().min(0).optional(),
+}) satisfies z.ZodType<BackgroundCommandOutputPage>
 
 const backgroundCommandSchema = z.object({
   id: z.string(),
@@ -920,7 +944,8 @@ export const METHOD_RESULT_SCHEMAS = {
   [WS_METHODS.backgroundCommandOutput]: z.object({
     command: backgroundCommandSchema,
     output: z.string(),
-  }),
+    page: backgroundCommandOutputPageSchema.optional(),
+  }) satisfies z.ZodType<BackgroundCommandOutputResult>,
   [WS_METHODS.backgroundCommandStop]: z.object({ stopped: z.boolean() }),
   [WS_METHODS.sessionTodosGet]: sessionTodosSnapshotSchema,
   [WS_METHODS.subsessionListProposals]: z.object({ proposals: z.array(subsessionProposalSchema) }),

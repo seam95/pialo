@@ -573,8 +573,18 @@ export async function backgroundCommandOutput(
   client: PiWsClient,
   sessionId: string,
   commandId: string,
-): Promise<{ command: import("@pialo/contracts").WireBackgroundCommand; output: string }> {
-  return client.request(WS_METHODS.backgroundCommandOutput, { sessionId, commandId })
+  options?: import("@pialo/contracts").BackgroundCommandOutputOptions,
+): Promise<import("@pialo/contracts").BackgroundCommandOutputResult> {
+  const params: { sessionId: string; commandId: string } & import("@pialo/contracts").BackgroundCommandOutputOptions = {
+    sessionId,
+    commandId,
+  }
+  if (options?.beforeLine !== undefined) params.beforeLine = options.beforeLine
+  if (options?.fromLine !== undefined) params.fromLine = options.fromLine
+  if (options?.limit !== undefined) params.limit = options.limit
+  if (options?.maxBytes !== undefined) params.maxBytes = options.maxBytes
+  if (options?.ifTotalBytesChanged !== undefined) params.ifTotalBytesChanged = options.ifTotalBytesChanged
+  return client.request(WS_METHODS.backgroundCommandOutput, params)
 }
 
 export async function stopBackgroundCommand(client: PiWsClient, sessionId: string, commandId: string): Promise<boolean> {

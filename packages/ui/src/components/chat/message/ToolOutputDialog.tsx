@@ -29,6 +29,7 @@ import { DiffViewToggle } from './DiffViewToggle';
 import { ToolbarTooltipButton } from '@/components/ui/action-toolbar';
 import { useDefaultDiffViewMode } from './useDefaultDiffViewMode';
 import { VirtualizedCodeBlock, type CodeLine } from './parts/VirtualizedCodeBlock';
+import { BackgroundLogDialogContent } from './parts/toolRow/BackgroundLogDialogContent';
 import { JsonTreeView } from '@/components/ui/JsonTreeView';
 import { StatusImage } from '@/components/ui/status-image';
 import { Icon } from "@/components/icon/Icon";
@@ -1128,7 +1129,7 @@ const ToolOutputDialog: React.FC<ToolOutputDialogProps> = ({ popup, onOpenChange
                             );
                             })() : null}
 
-                        {popup.isDiff ? (
+                        {popup.backgroundLog ? <BackgroundLogDialogContent key={`${popup.backgroundLog.sessionId}:${popup.backgroundLog.commandId}:${popup.backgroundLog.initialPage.startLine}:${popup.backgroundLog.initialPage.totalLines}`} state={popup.backgroundLog} /> : popup.isDiff ? (
                             <DialogUnifiedDiff
                                 popup={popup}
                                 diffViewMode={diffViewMode}

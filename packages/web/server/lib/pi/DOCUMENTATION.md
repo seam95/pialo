@@ -111,8 +111,11 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 | `subagent-fork.ts` | 隐藏子智能体的 fork 包装：复用 `session-fork-snapshot.ts` 在派发 assistant 条目截取父分支，闭合同批悬空工具调用并写入 `pialo:subagent-fork` 边界。`displaySubagentTranscriptOf` 在详情、目标窗口和搜索里隐藏继承前缀。 |
 | `subagent-worktree.ts` | Worktree lifecycle behind a small port: resolve the base commit, create or reuse a checkout, and settle it. A clean checkout is removed; changes, commits, ignored artifacts, probe failures and late writes keep it. A cold `active` record reads as `kept`. |
 | `subagent-promotion.ts` | `subagent.promote`：把已结算的子智能体转成普通子会话。预留固定目标 ID，副本在暂存目录逐条写入并跳过 `pialo:delegation-config`、`pialo:subagent-*` 与 `pialo:session-lineage`；补齐悬空工具调用后写入 `pialo:subsession-fork` 边界，再保存谱系，写完一次 rename 落位。保留的工作树是副本的目标目录。 |
-| `background-commands.ts` | `background_command` 的 start/list/output/stop：每会话 8 个活跃槽位，按完成顺序保留最近 20 条，4 KiB/40 行尾部缓冲，一次结算，完成通知与进程组清理。命令快照带启动时的规范化目录。 |
-| `resources-routes.ts` | 会话资源快照、子智能体 transcript/stop，以及后台命令的 output/stop RPC。stop 等待结算，超时返回 `SESSION_BUSY`。 |
+| `background-command-log-format.ts` | 后台命令日志纯格式化与 UTF-8 安全切片辅助（头尾选择、合并、问题提示与状态标题），供日志缓冲与存储复用。 |
+| `background-command-log.ts` | 后台命令规范化日志缓冲：分流解码后统一将 CRLF 转为 LF、剥离 ANSI CSI/OSC、在未结束行内处理 `\r` 覆写并按 64 KiB 安全折行；保留 40 行 / 8 KiB 头部与 64 KiB 滚动尾部，提供传统 `4 KiB / 40 行` 预览、模型 `16 KiB / 200 行` 尾部或头尾拼接预览及按行分页读取。 |
+| `background-command-log-store.ts` | 宿主私有临时日志存储：位于 `<dataDir>/background-command-logs/<instanceId>/`，`0700`/`0600` 与 `wx` 独占创建并拒符号链接；单条 64 MiB、单会话 256 MiB 配额与待写 4 MiB 放弃写盘保护，稀疏行索引流式按行读取，结算后 24 小时过期定时器与启动时已确认退出实例目录清理。 |
+| `background-commands.ts` | `background_command` 的 start/list/output/stop：每会话 8 个活跃槽位，按完成顺序保留最近 20 条，接入规范化日志与惰性落盘，`start`/`output` 支持可选 `waitMs`（0-30,000 ms），截断时透出 `fullLogPath` 供 `read`/`grep` 查阅；一次结算，失败完成通知只带行列字节统计而不附原始日志。命令快照带启动时的规范化目录。 |
+| `resources-routes.ts` | 会话资源快照、子智能体 transcript/stop，以及后台命令的按行分页 output/stop RPC。严格校验分页参数并拒绝未知字段，不向 UI 透出宿主机日志路径。stop 等待结算，超时返回 `SESSION_BUSY`。 |
 | `governance-routes.ts` | Project trust, skills, packages and session-tree RPCs. Every package mutation publishes `catalog.changed` for its scope, except the two plugin switches that the delegation wiring already publishes. |
 | `todos/`, `todos-routes.ts`, `todos-host.ts` | 会话级 Todo 列表：分支派生、`TodoWrite` 工具、面板的只读 RPC，以及把它们装配进宿主的对象。契约与不变式见 `todos/DOCUMENTATION.md`。 |
 | `context-breakdown.ts` | 从在线或重附着的 `AgentSession` 计算上下文窗口各分类（系统提示词、指令文件、技能索引、活跃与延迟系统工具、活跃与延迟 MCP 工具、取自 `mcp_servers` 与 `codemode` 两段的 MCP 服务说明、对话消息及剩余空间）的 token 用量与下钻明细，支撑 `session.contextBreakdown`。对话分类另按内容估算四类权重并用同一配平函数对齐权威 `messages` 总量，输出前 5 大工具；分支扫描产出压缩、分支总结、模型切换与缓存失效事件，以及供概览使用的轻量分步趋势 `trendSteps`。 |
@@ -502,6 +505,18 @@ a restored session omits it, exactly like one that was never archived.
 `backgroundCommand.stop` 代表用户操作，`background_command` 的 `stop` 代表智能体操作。多个请求共享一次终止操作时，以发起者为准。若未确认退出，重试发出新信号时改记本次发起者。完成通知的英文正文标明来源，`details.stoppedBy` 取值为 `user` 或 `agent`，即使命令没有输出也一样。两种停止都不唤醒空闲会话。用户停止时，通知明确告诉智能体，只有用户再次要求才可重启。
 
 命令自然退出且进程组已消失时，停止请求只等待最后的输出，保留原有退出结果，也允许再次启动。宿主收到用户对仍在执行的命令的停止请求时，就在该会话内拒绝原文完全相同的 `start`，避免进程退出前被重新拉起。限制随会话保存在内存中，独立于最近 20 条完成记录。空闲回收保留限制，显式销毁会话或关闭宿主会清除限制。下一条来源为 `user` 的消息实际进入会话时解除限制。输入仅入队、智能体代发和自动唤醒都不会解除限制。智能体自行停止命令后可以直接重启。
+
+### 为什么后台命令把模型回查交给 `read`/`grep`，而 UI 走按行分页 RPC
+
+模型工具与 Pi 宿主运行在同一执行环境内，前台 `bash` 已通过临时文件路径让模型直接复用 `read` 和 `grep`。后台命令在输出超出 `16 KiB / 200 行` 预览上限或流式超过 `64 KiB` 时惰性落盘，模型端只增 `waitMs` 并在截断时给出 `fullLogPath`，避免重复造一套弱于 ripgrep 的字节游标与字面量搜索接口；Web 与桌面端无法访问宿主机路径，因此继续通过 `backgroundCommand.output` 按 1-based 行号分页，且绝不向 UI 透出内部文件路径。
+
+### 为什么后台日志写盘不暂停子进程管道，且只落盘已结束行
+
+暂停 `stdout`/`stderr` 会把磁盘抖动传导成业务进程或测试挂起；异步写入队列出错或待写积压超 `4 MiB` 时直接停写、关闭句柄并标记 `write_failed`，内存头尾缓冲继续更新，进程退出码与停止语义保持不变。未遇到 `\n`（或未达 64 KiB 折行上限）的当前行留在 `openLine` 中就地处理 `\r` 覆写，使磁盘文件与内存预览的行号完全一致；结算时先将 `openLine` 落盘再发完成通知。
+
+### 为什么 `start` 与 `output` 的 `waitMs` 唤醒条件不同
+
+`start` 传入 `waitMs` 用于等待短命令结束并跳过重复的自然完成通知，因此仅在命令结算、超时或调用方 `AbortSignal` 取消时返回；`output` 传入 `waitMs` 用于等待常驻服务吐出就绪输出或结束，因此会在日志修订号变化、结算、超时或取消时立即返回。取消等待只结束当前工具等待，不会终止后台进程。
 
 ### 插件工具描述与工具定义同源
 

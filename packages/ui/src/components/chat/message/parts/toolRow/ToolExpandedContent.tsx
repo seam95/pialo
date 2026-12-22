@@ -26,7 +26,8 @@ import { parseWebSearchOutput, webSearchProviderOf } from '@/lib/chat/websearch'
 import { WebSearchResults } from '../WebSearchResults';
 import { TodoWriteList } from '../TodoWriteList';
 import { createPortal } from 'react-dom';
-import type { ToolStateWithMetadata } from './types';
+import type { BackgroundLogControls, ToolStateWithMetadata } from './types';
+import { formatBackgroundLogIssue } from './formatBackgroundLogIssue';
 import { TOOL_COLLAPSED_CUSTOM_STYLE, CODE_TAG_PROPS, TOOL_ERROR_TITLE_STYLE } from './toolRowStyles';
 import { getRelativePath } from './toolPaths';
 import { buildWritePreviewPatch } from './toolChangeSummary';
@@ -51,6 +52,7 @@ interface ToolExpandedContentProps {
     onShowPopup?: (content: ToolPopupContent) => void;
     headerActionsSlot: HTMLElement | null;
     command?: string;
+    backgroundLog?: BackgroundLogControls;
 }
 
 export const ToolExpandedContent: React.FC<ToolExpandedContentProps> = React.memo(({
@@ -61,6 +63,7 @@ export const ToolExpandedContent: React.FC<ToolExpandedContentProps> = React.mem
     onShowPopup,
     headerActionsSlot,
     command,
+    backgroundLog,
 }) => {
     const { t } = useI18n();
     const insideActivityScrollBox = useInsideActivityScrollBox();
@@ -435,10 +438,11 @@ export const ToolExpandedContent: React.FC<ToolExpandedContentProps> = React.mem
         || (isExecute && executeCode ? executeCode : '')
         || (hasInputText ? inputTextContent : '')
         || errorText;
+    const hasMoreBackgroundLog = Boolean(backgroundLog?.page?.hasMoreBefore || backgroundLog?.page?.issue);
     const handleOpenFullOutput = React.useCallback((event: React.MouseEvent<HTMLButtonElement>) => {
         event.stopPropagation();
         if (!onShowPopup || !popupText) return;
-        onShowPopup({
+        const popup: Parameters<typeof onShowPopup>[0] = {
             open: true,
             title: toolDisplayName(part.tool, t),
             content: popupText,
@@ -449,12 +453,21 @@ export const ToolExpandedContent: React.FC<ToolExpandedContentProps> = React.mem
                 tool: normalizeToolName(part.tool),
                 input,
             },
-        });
-    }, [input, metadata, onShowPopup, part, patchDiffText, popupText, t]);
+        };
+        if (backgroundLog?.page) {
+            popup.backgroundLog = {
+                sessionId: backgroundLog.sessionId,
+                commandId: backgroundLog.commandId,
+                initialOutput: outputString,
+                initialPage: backgroundLog.page,
+            };
+        }
+        onShowPopup(popup);
+    }, [backgroundLog, input, metadata, onShowPopup, outputString, part, patchDiffText, popupText, t]);
 
     return (
         <div className="relative space-y-2">
-            {insideActivityScrollBox && onShowPopup && popupText ? (
+            {(insideActivityScrollBox || hasMoreBackgroundLog) && onShowPopup && popupText ? (
                 <div className="flex justify-end">
                     <Button
                         type="button"
@@ -538,6 +551,65 @@ export const ToolExpandedContent: React.FC<ToolExpandedContentProps> = React.mem
                             maxHeightClass: isWriteLikeTool && writeLikeInputPatch && !writeReportedNoPatchDiff && isExpanded ? 'max-h-[50vh]' : 'max-h-60',
                             className: 'tool-input-surface',
                         }
+                    ) : null}
+
+                    {backgroundLog ? (
+                        <div className="flex flex-wrap items-center gap-2 typography-meta text-muted-foreground">
+                            {backgroundLog.page?.hasMoreBefore && !backgroundLog.atCardLimit ? (
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="xs"
+                                    disabled={backgroundLog.loadingEarlier}
+                                    onClick={backgroundLog.onLoadEarlier}
+                                >
+                                    {backgroundLog.loadingEarlier
+                                        ? t('chat.toolPart.background.loadingEarlier')
+                                        : t('chat.toolPart.background.loadEarlier')}
+                                </Button>
+                            ) : null}
+                            {!backgroundLog.following ? (
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="xs"
+                                    onClick={backgroundLog.onFollowLatest}
+                                >
+                                    {t('chat.toolPart.background.jumpToLatest')}
+                                </Button>
+                            ) : null}
+                            {backgroundLog.error ? (
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="xs"
+                                    onClick={backgroundLog.onRetry}
+                                >
+                                    {t('chat.toolPart.background.retry')}
+                                </Button>
+                            ) : null}
+                            {backgroundLog.page && backgroundLog.page.totalLines > 0 && backgroundLog.page.truncated ? (
+                                <span>
+                                    {t('chat.toolPart.background.rangeSummary', {
+                                        start: backgroundLog.page.startLine,
+                                        end: backgroundLog.page.endLine,
+                                        total: backgroundLog.page.totalLines,
+                                    })}
+                                </span>
+                            ) : null}
+                            {backgroundLog.atCardLimit ? (
+                                <span>{t('chat.toolPart.background.cardLimitHint')}</span>
+                            ) : null}
+                            {backgroundLog.legacyTruncated ? (
+                                <span>{t('chat.toolPart.background.previewLimited')}</span>
+                            ) : null}
+                            {backgroundLog.page?.issue ? (
+                                <span>{formatBackgroundLogIssue(t, backgroundLog.page.issue, backgroundLog.page.retainedEndLine)}</span>
+                            ) : null}
+                            {backgroundLog.error ? (
+                                <span>{t('chat.toolPart.background.readFailed')}</span>
+                            ) : null}
+                        </div>
                     ) : null}
 
                     {shouldRenderResult && (
