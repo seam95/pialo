@@ -30,6 +30,8 @@ type GlobalBlockingRequestsState = {
   bySession: ReadonlyMap<string, PendingBlockingRequests>;
 };
 
+export type BlockingRequestKinds = { hasPermission: boolean; hasForm: boolean };
+
 const EMPTY: readonly never[] = [];
 type BlockingRequestSettlement = Extract<SyncEvent, { type: 'permission.replied' | 'form.settled' | 'session.deleted' }>;
 const snapshotObservers = new Set<(event: BlockingRequestSettlement) => void>();

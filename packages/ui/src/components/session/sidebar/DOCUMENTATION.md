@@ -9,6 +9,7 @@ kept at this root in `types.ts` and `utils.tsx`.
 - `projects/` owns project zones, grouping, ordering, scroller behavior, project
   view state, repository state, and worktree presentation.
 - `sessions/` owns session rows, row actions, expansion, ownership, and activity indicators. Collapsed headers and Show more controls share one indicator for their hidden sessions: a pending permission (shield) outranks a pending question, which outranks a running turn, which outranks unread. Pending requests are read from the cross-directory `global-blocking-requests` index, so a project never opened in this launch still shows them; running and unread come from the global status index and the global session store. A Pi `ask_user_question` call waits in its own `questions` list there, because it produces no host `form.created` event, and it counts as a pending question for every such consumer.
+- `useSwitcherItems` 保留所有未归档子会话（含工作流代理与未准入目录中的后代），仅在 `listedChildren` 与展开控制中隐藏 `unlisted` 或工作流代理节点；`selectBlockingBadgeSessionScopes` 在父行展开时仅跳过 `listedChildren` 中的直属可见子行，保证不可见子会话的待审批权限与问题仍汇聚到父行。
 - `recent/` owns the In work and timeline row projections and session
   locations (the name predates the removal of Recent).
 - `folders/` owns folder DnD, bulk actions, archived folders, and folder UI.

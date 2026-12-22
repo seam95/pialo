@@ -2,43 +2,81 @@ import { describe, expect, test } from 'bun:test';
 import type { Session } from '@/lib/pi/model';
 
 import {
+  buildSwitcherNode,
+  collectSwitcherChildren,
   findSwitcherItemAncestorIds,
-  selectSwitcherParents,
   type SwitcherItem,
 } from './useSwitcherItems';
+import { listedChildren } from '../listedChildren';
+import { selectBlockingBadgeSessionScopes } from '../sessions/sessionNodeItemUtils';
 
-const session = (id: string, options: { parentID?: string; archived?: boolean; projectId?: string } = {}): Session => ({
-  id,
-  parentID: options.parentID,
-  time: options.archived ? { archived: Date.now() } : undefined,
-  projectId: options.projectId ?? 'project-a',
-} as unknown as Session);
+const session = (id: string, options: { parentID?: string; archived?: boolean; directory?: string } = {}): Session => {
+  const record: Session = {
+    id,
+    directory: options.directory ?? '/project-a',
+    projectID: 'pialo',
+    title: id,
+    cost: 0,
+    tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+    time: options.archived ? { created: 1, updated: 1, archived: 2 } : { created: 1, updated: 1 },
+  };
+  if (options.parentID) record.parentID = options.parentID;
+  return record;
+};
 
-const selectParents = (sessions: Session[], currentSessionId: string | null, scopeProjectId: string | null = null): Session[] => (
-  selectSwitcherParents(sessions, new Set(), new Map(), scopeProjectId, currentSessionId, (item) => (item as Session & { projectId: string }).projectId)
-);
+describe('switcher trees', () => {
+  const byId = (a: Session, b: Session) => a.id.localeCompare(b.id);
+  const workflowAgent = (id: string, parentID: string): Session => ({
+    ...session(id, { parentID }),
+    metadata: { pialo: { kind: 'workflow-agent' } },
+  } as Session);
 
-describe('session switcher initial selection', () => {
-  test('finds all local ancestors for a current child session', () => {
-    const items: SwitcherItem[] = [{
-      node: { session: session('root'), worktree: null, children: [{ session: session('parent', { parentID: 'root' }), worktree: null, children: [{ session: session('child', { parentID: 'parent' }), worktree: null, children: [] }] }] },
-      projectId: 'project-a', groupDirectory: null, secondaryMeta: null,
-    }];
+  test('keeps workflow agent children for badge rollup while hiding them from rows and ancestor lookup', () => {
+    const root = session('root');
+    const children = collectSwitcherChildren([root, workflowAgent('agent', 'root'), session('child', { parentID: 'root' })], byId);
+    const node = buildSwitcherNode(root, children, () => true);
 
-    expect(findSwitcherItemAncestorIds(items, 'child')).toEqual(['root', 'parent']);
-    expect(findSwitcherItemAncestorIds(items, 'missing')).toBeNull();
+    expect(node.children.map((child) => child.session.id)).toEqual(['agent', 'child']);
+    expect(listedChildren(node).map((child) => child.session.id)).toEqual(['child']);
+    expect(selectBlockingBadgeSessionScopes(node, false, '/project-a')).toEqual([
+      { directory: '/project-a', sessionIDs: ['root', 'agent', 'child'] },
+    ]);
+    const items: SwitcherItem[] = [{ node, projectId: null, groupDirectory: '/project-a', secondaryMeta: null }];
+    expect(findSwitcherItemAncestorIds(items, 'child')).toEqual(['root']);
+    expect(findSwitcherItemAncestorIds(items, 'agent')).toBeNull();
   });
 
-  test('replaces the final recent slot with the current root and excludes invalid current sessions', () => {
-    const roots = Array.from({ length: 8 }, (_, index) => session(`root-${index}`));
-    const child = session('child', { parentID: 'root-7' });
+  test('hides agent-only children so the parent row carries no chevron', () => {
+    const root = session('root');
+    const node = buildSwitcherNode(root, collectSwitcherChildren([root, workflowAgent('agent', 'root')], byId), () => true);
 
-    expect(selectParents([...roots, child], 'child').map((item) => item.id)).toEqual([
-      'root-0', 'root-1', 'root-2', 'root-3', 'root-4', 'root-5', 'root-7',
+    expect(node.children.map((child) => child.session.id)).toEqual(['agent']);
+    expect(listedChildren(node)).toEqual([]);
+  });
+
+  test('omits archived children', () => {
+    const root = session('root');
+    const children = collectSwitcherChildren([root, session('archived', { parentID: 'root', archived: true })], byId);
+
+    expect(buildSwitcherNode(root, children, () => true).children).toEqual([]);
+  });
+
+  test('marks non-admitted descendants unlisted while still counting them in expanded parent badge scopes', () => {
+    const root = session('root');
+    const children = collectSwitcherChildren([
+      root,
+      { ...workflowAgent('agent', 'root'), directory: '/elsewhere' },
+      session('worker', { parentID: 'root', directory: '/elsewhere' }),
+      session('nested', { parentID: 'worker' }),
+      session('child', { parentID: 'root' }),
+    ], byId);
+    const node = buildSwitcherNode(root, children, (item) => item.directory !== '/elsewhere');
+
+    expect(listedChildren(node).map((child) => child.session.id)).toEqual(['child']);
+    expect(node.children.find((child) => child.session.id === 'worker')?.unlisted).toBe(true);
+    expect(selectBlockingBadgeSessionScopes(node, true, '/project-a')).toEqual([
+      { directory: '/project-a', sessionIDs: ['root', 'nested'] },
+      { directory: '/elsewhere', sessionIDs: ['agent', 'worker'] },
     ]);
-    expect(selectParents([...roots, child], 'missing').map((item) => item.id)).toEqual(roots.slice(0, 7).map((item) => item.id));
-    expect(selectParents([...roots, child], 'child', 'project-b').map((item) => item.id)).toEqual([]);
-    expect(selectParents([...roots.slice(0, 7), session('archived', { archived: true })], 'archived').map((item) => item.id)).toEqual(roots.slice(0, 7).map((item) => item.id));
-    expect(selectParents([...roots, session('archived-child', { archived: true, parentID: 'root-7' })], 'archived-child').map((item) => item.id)).toEqual(roots.slice(0, 7).map((item) => item.id));
   });
 });
