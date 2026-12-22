@@ -8,8 +8,10 @@ import {
 } from '@earendil-works/pi-coding-agent';
 
 import { ASK_USER_QUESTION_TOOL, createAskUserQuestionExtension } from './ask-user-question.js';
+import { createCodemodeExtension } from './codemode-extension.js';
 import { readSessionLineage } from './session-lineage.js';
 import { createDelegationRoleInstructions, createDelegationToolCeiling } from './extensions/delegation.js';
+import { PLAN_MODE_EXTENSION_NAME } from './plan-mode/extension.js';
 import { resolveBuiltInSkillDirs } from './skills-governance.js';
 import { oversizedImageGuard } from './image-guard.js';
 import type { ToolResponseRegistry } from './tool-responses.js';
@@ -26,6 +28,7 @@ export interface ExtensionsHostDependencies {
   delegation?: (sessionId: string, directory: string) => InlineExtension;
   subsessions?: (sessionId: string, directory: string, lineage: SessionLineage | null) => InlineExtension;
   worktree?: (sessionId: string, directory: string, lineage: SessionLineage | null) => InlineExtension | null;
+  planMode?: (sessionId: string, directory: string) => InlineExtension;
   isDelegationEnabled?: (directory: string) => boolean;
 }
 
@@ -71,6 +74,9 @@ export function createExtensionsHost(dependencies: ExtensionsHostDependencies): 
     if (delegation) {
       factories.push(createDelegationToolCeiling(delegation.toolCeiling, { activation: 'limit' }));
     }
+    const planMode = dependencies.planMode?.(sessionId, directory);
+    if (planMode) factories.push(planMode);
+    factories.push(createCodemodeExtension());
     const extension = dependencies.delegation?.(sessionId, directory);
     if (extension) factories.push(extension);
     const subsessions = dependencies.subsessions?.(sessionId, directory, lineage ?? null);
@@ -99,17 +105,34 @@ export function createExtensionsHost(dependencies: ExtensionsHostDependencies): 
     if (skillPaths.length > 0) {
       options.additionalSkillPaths = skillPaths;
     }
-    if (dependencies.recordExtensions !== undefined || dependencies.resourceEnabled !== undefined) {
-      options.extensionsOverride = (base: LoadExtensionsResult): LoadExtensionsResult => {
-        dependencies.recordExtensions?.(cwd, base);
-        const enabled = dependencies.resourceEnabled;
-        if (enabled === undefined) return base;
-        return {
-          ...base,
-          extensions: base.extensions.filter((extension) => enabled(cwd, extension.resolvedPath || extension.path)),
-        };
+    const reorderForPlanAndCodemode = (base: LoadExtensionsResult): LoadExtensionsResult => {
+      const planExt = base.extensions.find((ext) => ext.path.includes(PLAN_MODE_EXTENSION_NAME) || ext.resolvedPath.includes(PLAN_MODE_EXTENSION_NAME));
+      const codemodeExt = base.extensions.find((ext) => ext.path === 'builtin:codemode' || ext.resolvedPath === 'builtin:codemode');
+      if (!planExt && !codemodeExt) return base;
+      const rest = base.extensions.filter((ext) => ext !== planExt && ext !== codemodeExt);
+      const isSystemPromptReturner = (ext: LoadExtensionsResult['extensions'][number]) => {
+        const key = ext.resolvedPath || ext.path;
+        return key === '<inline:pialo-lead>'
+          || key === '<inline:pialo-delegation>'
+          || key === '<inline:pialo-subsessions>'
+          || key === '<inline:pialo-delegation-role-instructions>';
       };
-    }
+      const insertAt = rest.findIndex(isSystemPromptReturner);
+      const ordered = insertAt === -1
+        ? [...rest, ...(planExt ? [planExt] : []), ...(codemodeExt ? [codemodeExt] : [])]
+        : [...rest.slice(0, insertAt), ...(planExt ? [planExt] : []), ...(codemodeExt ? [codemodeExt] : []), ...rest.slice(insertAt)];
+      return { ...base, extensions: ordered };
+    };
+    options.extensionsOverride = (base: LoadExtensionsResult): LoadExtensionsResult => {
+      dependencies.recordExtensions?.(cwd, base);
+      const filtered = dependencies.resourceEnabled === undefined
+        ? base
+        : {
+          ...base,
+          extensions: base.extensions.filter((extension) => dependencies.resourceEnabled?.(cwd, extension.resolvedPath || extension.path) ?? true),
+        };
+      return reorderForPlanAndCodemode(filtered);
+    };
     if (dependencies.admitSkills !== undefined) {
       options.skillsOverride = (base) => ({
         skills: dependencies.admitSkills?.(cwd, base.skills) ?? base.skills,

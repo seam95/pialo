@@ -145,6 +145,7 @@ export interface SubsessionsDependencies {
   publishLineageChanged?: ((payload: SessionLineageChangedPush) => void) | undefined;
   getSubsessionNewTaskPrompt?: () => Promise<SubsessionNewTaskPrompt>;
   readSessionMetadata?: ((sessionId: string) => Promise<Record<string, WireJson>>) | undefined;
+  isSessionInPlanMode?: ((sessionId: string) => boolean) | undefined;
 }
 
 export interface SubsessionsRuntime {
@@ -976,17 +977,19 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
       parentSentTurns.clear();
       wakeTurnStarts.clear();
     },
-    extension: (sessionId, directory, initialLineage) => createSubsessionsExtension({
-      isEnabled: () => trust.isSubsessionsEnabled(),
-      registerTools: (pi, turnContext) => registerTools(pi, sessionId, directory, turnContext),
-      systemPrompt: () => {
-        const entry = dependencies.getSessionEntry(sessionId);
-        const current = entry ? lineageOfManager(entry.session.sessionManager) : initialLineage;
-        return current !== null
-          ? subsessionSystemPrompt(current.sharedCheckout === true, current.ownership)
-          : startingSessionsPrompt(trust.isSubagentsEnabled());
-      },
-      onContext: (messages) => contextInjection(sessionId, messages),
-    }),
+    extension: (sessionId, directory, initialLineage) => {
+      const extDeps: Parameters<typeof createSubsessionsExtension>[0] = {
+        isEnabled: () => trust.isSubsessionsEnabled(),
+        registerTools: (pi, turnContext) => registerTools(pi, sessionId, directory, turnContext),
+        systemPrompt: () => {
+          const entry = dependencies.getSessionEntry(sessionId);
+          const current = entry ? lineageOfManager(entry.session.sessionManager) : initialLineage;
+          return current !== null ? subsessionSystemPrompt(current.sharedCheckout === true, current.ownership) : startingSessionsPrompt(trust.isSubagentsEnabled());
+        },
+        onContext: (messages) => contextInjection(sessionId, messages),
+      };
+      if (dependencies.isSessionInPlanMode) extDeps.isInPlanMode = () => dependencies.isSessionInPlanMode?.(sessionId) === true;
+      return createSubsessionsExtension(extDeps);
+    },
   };
 }

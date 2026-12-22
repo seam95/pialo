@@ -14,6 +14,7 @@ import {
 import { isRecord, isString } from '../shared/object-guards.js';
 import { PiHostError } from './errors.js';
 import { appendDetachedSessionLineage, lineageOfManager } from './session-lineage.js';
+import { PLAN_FORK_RESET_ENTRY_TYPE, derivePlanBranchState } from './plan-mode/state.js';
 import { appendSubsessionForkBoundary, cloneForkVisualizations } from './session-fork-snapshot.js';
 import type { VisualizationForkPort } from '../visualize/store.js';
 import { invalidateSessionDiscoveryCache } from './session-scan.js';
@@ -219,6 +220,10 @@ export function createSessionTreeRuntime(dependencies: SessionTreeDependencies):
       );
       const forkedManager = SessionManager.open(filePath);
       appendSubsessionForkBoundary(forkedManager);
+      const inheritedPlan = derivePlanBranchState(forkedManager.getBranch());
+      if (inheritedPlan.status !== 'off' || inheritedPlan.branchEntryId !== null || inheritedPlan.suppressedTools.length > 0) {
+        forkedManager.appendCustomEntry(PLAN_FORK_RESET_ENTRY_TYPE, { reset: true });
+      }
       const inherited = lineageOfManager(forkedManager);
       if (inherited) {
         appendDetachedSessionLineage(forkedManager, {

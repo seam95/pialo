@@ -10,6 +10,7 @@ import type { WsUpgradeTunnelAuth } from '../security/ws-upgrade-auth.js';
 import { readSessionArchive } from './session-summary-state.js';
 import type { createScheduledTaskService } from '../scheduled-tasks/service.js';
 import { createScheduleExtension } from './extensions/schedule.js';
+import { createPlanModeSettingsPort, type PlanModeSettingsSource } from './plan-mode/wiring.js';
 
 export interface PiHostIntegrationDependencies {
   server: HttpServer;
@@ -34,6 +35,7 @@ export interface PiHostIntegrationDependencies {
   isScheduleToolEnabled?: () => Promise<boolean>;
   isBackgroundCommandsToolEnabled?: () => Promise<boolean>;
   isTodosToolEnabled?: () => Promise<boolean>;
+  readSettings?: () => Promise<PlanModeSettingsSource | null | undefined>;
   worktree?: PiHostOptions['worktree'];
   getSubsessionNewTaskPrompt?: () => Promise<SubsessionNewTaskPrompt>;
   isSubsessionWaitsEnabled?: () => Promise<boolean>;
@@ -75,6 +77,9 @@ export const createPiHostIntegrations = (dependencies: PiHostIntegrationDependen
     if (dependencies.isBackgroundCommandsToolEnabled) options.isBackgroundCommandsToolEnabled = dependencies.isBackgroundCommandsToolEnabled;
     if (dependencies.getSubsessionNewTaskPrompt) options.getSubsessionNewTaskPrompt = dependencies.getSubsessionNewTaskPrompt;
     if (dependencies.worktree) options.worktree = dependencies.worktree;
+    if (dependencies.readSettings && dependencies.worktree?.readProjectSetup) {
+      options.planMode = createPlanModeSettingsPort(dependencies.readSettings, dependencies.worktree.readProjectSetup);
+    }
     if (dependencies.isSubsessionWaitsEnabled) options.isSubsessionWaitsEnabled = dependencies.isSubsessionWaitsEnabled;
     if (dependencies.isSubsessionLeadEnabled) options.isSubsessionLeadEnabled = dependencies.isSubsessionLeadEnabled;
     options.sessionTitleStore = createSessionTitleStore(dependencies.sessionMetadataStore);

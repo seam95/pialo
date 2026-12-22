@@ -12,6 +12,7 @@ export interface SubsessionTurnContext {
 
 export interface SubsessionsExtensionDependencies {
   isEnabled: () => boolean;
+  isInPlanMode?: () => boolean;
   registerTools: (pi: ExtensionAPI, turnContext: SubsessionTurnContext) => void;
   systemPrompt: () => string;
   onContext?: ((messages: readonly AgentMessage[]) => Promise<{ messages: AgentMessage[]; noteIds: string[] }>) | undefined;
@@ -74,7 +75,7 @@ export function createSubsessionsExtension(dependencies: SubsessionsExtensionDep
       pi.on('before_agent_start', (event) => {
         messageType = event.messageType;
         proposalTurnId = `turn:${randomUUID()}`;
-        if (!dependencies.isEnabled()) return;
+        if (!dependencies.isEnabled() || dependencies.isInPlanMode?.() === true) return;
         return { systemPrompt: `${event.systemPrompt}\n\n${dependencies.systemPrompt()}` };
       });
       pi.on('message_start', (event) => {

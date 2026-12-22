@@ -16,6 +16,7 @@ export interface TodosHostOptions {
   sessionDisk: Pick<SessionDisk, 'directoryOf' | 'normalizeDirectory' | 'readSessionBranch'>;
   publish: (channel: WsChannel, data: WsPushData) => void;
   isToolEnabled?: (() => Promise<boolean>) | undefined;
+  isInPlanMode?: ((sessionId: string) => boolean) | undefined;
 }
 
 export interface TodosHost {
@@ -51,6 +52,7 @@ export function createTodosHost(options: TodosHostOptions): TodosHost {
     const dependencies: TodosExtensionDependencies = { scope: { sessionId, directory }, todoService };
     const isToolEnabled = options.isToolEnabled;
     if (isToolEnabled) dependencies.isEnabled = isToolEnabled;
+    if (options.isInPlanMode) dependencies.isInPlanMode = () => options.isInPlanMode?.(sessionId) === true;
     return dependencies;
   };
   return {

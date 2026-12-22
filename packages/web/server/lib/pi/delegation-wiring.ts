@@ -114,6 +114,7 @@ export interface DelegationWiringDependencies {
   getSubsessionNewTaskPrompt: () => Promise<SubsessionNewTaskPrompt>;
   isSubsessionWaitsEnabled?: (() => Promise<boolean>) | undefined;
   isSubsessionLeadEnabled?: (() => Promise<boolean>) | undefined;
+  isSessionInPlanMode?: ((sessionId: string) => boolean) | undefined;
   sessionWakeBudget?: import('./session-wake-budget.js').SessionWakeBudget | undefined;
   onArchivedSessions?: ((ids: readonly string[]) => Promise<void>) | undefined;
   toolResponses: Pick<ToolResponseRegistry, 'forSession'>;
@@ -255,7 +256,7 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
     return current;
   };
   const completionAcknowledgement: CompletionAcknowledgement = { current: undefined };
-  const runtime = createSubagentsRuntime({
+  const subagentsDeps: Parameters<typeof createSubagentsRuntime>[0] = {
     dataDir: dependencies.dataDir,
     agentDir: dependencies.agentDir,
     trust,
@@ -280,7 +281,9 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
     loadDefinitions: (directory) => catalog.agents.load(directory),
     worktree: subagentWorktreePort,
     visualizations: dependencies.visualizations,
-  });
+  };
+  if (dependencies.isSessionInPlanMode) subagentsDeps.isParentInPlanMode = dependencies.isSessionInPlanMode;
+  const runtime = createSubagentsRuntime(subagentsDeps);
   const subagents = withOwnerTreeLock(dependencies.dataDir, runtime);
   const setting = createDelegationSettingController({
     isEnabled: {
@@ -301,7 +304,7 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
     const entry = dependencies.sessionEntry(sessionId);
     return entry ? lineageOfManager(entry.session.sessionManager) !== null : false;
   };
-  const subsessions = createSubsessionsRuntime({
+  const subsessionsDeps: Parameters<typeof createSubsessionsRuntime>[0] = {
     dataDir: dependencies.dataDir,
     trust,
     operations,
@@ -363,7 +366,9 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
     isSubsessionWaitsEnabled: dependencies.isSubsessionWaitsEnabled,
     budget: dependencies.sessionWakeBudget,
     onArchivedSessions: dependencies.onArchivedSessions,
-  });
+  };
+  if (dependencies.isSessionInPlanMode) subsessionsDeps.isSessionInPlanMode = dependencies.isSessionInPlanMode;
+  const subsessions = createSubsessionsRuntime(subsessionsDeps);
 
   const quietLeads = new Set<string>();
   const leadDataDir = dependencies.leadDataDir ?? dependencies.dataDir;
@@ -466,11 +471,17 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
       });
     },
     setting,
-    subagentsExtension: (sessionId, directory) => createDelegationExtension({
-      isEnabled: () => trust.isSubagentsEnabled(),
-      registerTools: (pi) => subagents.registerTools(pi, sessionId, directory),
-      announceRoles: (initialUserMessage) => subagents.beginTurn(sessionId, directory, initialUserMessage),
-    }),
+    subagentsExtension: (sessionId, directory) => {
+      const extDeps: Parameters<typeof createDelegationExtension>[0] = {
+        isEnabled: () => trust.isSubagentsEnabled(),
+        registerTools: (pi) => subagents.registerTools(pi, sessionId, directory),
+        announceRoles: (initialUserMessage) => subagents.beginTurn(sessionId, directory, initialUserMessage),
+      };
+      if (dependencies.isSessionInPlanMode) {
+        extDeps.isInPlanMode = () => dependencies.isSessionInPlanMode?.(sessionId) === true;
+      }
+      return createDelegationExtension(extDeps);
+    },
     subsessionsExtension: (sessionId, directory, lineage) => subsessions.extension(sessionId, directory, lineage),
   };
 }

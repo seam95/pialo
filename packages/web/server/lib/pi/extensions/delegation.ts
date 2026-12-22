@@ -5,6 +5,7 @@ import { z } from 'zod';
 
 import { isString } from '../../shared/object-guards.js';
 import { checkReadOnlyBashCommand } from '../read-only-bash.js';
+import { PLAN_DELEGATION_GUIDANCE } from '../plan-mode/guidance.js';
 import { roleChangeBlock } from '../subagent-control.js';
 
 export const DELEGATION_EXTENSION_NAME = 'pialo-delegation';
@@ -30,6 +31,7 @@ export interface RoleAnnouncement {
 
 export interface DelegationExtensionDependencies {
   isEnabled: () => boolean;
+  isInPlanMode?: () => boolean;
   registerTools: (pi: ExtensionAPI) => void;
   announceRoles: (initialUserMessage: boolean) => Promise<RoleAnnouncement>;
 }
@@ -59,7 +61,8 @@ export function createDelegationExtension(dependencies: DelegationExtensionDepen
         const announcement = await dependencies.announceRoles(event.messageType === 'user');
         const previous = announcedSignature(ctx.sessionManager);
         const changes = previous === null ? '' : roleChangeBlock(previous, announcement.signature);
-        const systemPrompt = `${event.systemPrompt}\n\n${DELEGATION_GUIDANCE}`;
+        const guidance = dependencies.isInPlanMode?.() === true ? PLAN_DELEGATION_GUIDANCE : DELEGATION_GUIDANCE;
+        const systemPrompt = `${event.systemPrompt}\n\n${guidance}`;
         if (previous !== null && changes.length === 0) return { systemPrompt };
         return {
           systemPrompt,

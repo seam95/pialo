@@ -324,6 +324,8 @@ const BUILTIN_DEFINITIONS: readonly AgentDefinition[] = BUILTIN_ROLE_LIST.map((r
   effective: true,
 }));
 
+export const BUILTIN_AGENT_DEFINITIONS: readonly AgentDefinition[] = BUILTIN_DEFINITIONS;
+
 const definitionOf = (file: ScannedFile): AgentDefinition => {
   const definition: AgentDefinition = {
     source: `${file.root.sourcePrefix}${file.fileName}`,

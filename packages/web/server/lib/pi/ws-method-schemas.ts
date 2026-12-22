@@ -19,6 +19,7 @@ export const schemas = {
     projectId: z.string().optional(),
     model: modelRef.optional(),
     thinkingLevel: thinkingLevel.optional(),
+    planMode: z.boolean().optional(),
   }),
   sessionGetMessages: z.object({
     directory: z.string().min(1),

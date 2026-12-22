@@ -5,8 +5,7 @@ import { randomUUID } from 'node:crypto';
 import {
   createAgentSession,
   type AgentSession,
-  type CreateAgentSessionOptions,
-  type SettingsManager,
+  type CreateAgentSessionOptions, type SessionManager, type SettingsManager,
 } from '@earendil-works/pi-coding-agent';
 import type { ToolResultMessage } from '@earendil-works/pi-ai';
 import { clampThinkingLevel } from '@earendil-works/pi-ai/models';
@@ -117,6 +116,7 @@ export interface PiSessionManagerDependencies {
   onUserInputQueued?: ((sessionId: string) => void) | undefined;
   hasBackgroundWork?: (sessionId: string) => boolean;
   isSessionProtected?: (sessionId: string) => boolean;
+  prepareCreatedSession?: (manager: SessionManager | null, input: CreateSessionInput) => Promise<void>;
   idleReaper?: SessionIdleReaperOptions;
 }
 
@@ -130,6 +130,7 @@ export interface CreateSessionInput {
   delegation?: ResolvedDelegationConfig;
   lineage?: SessionLineage;
   forkSnapshot?: SessionForkSnapshot;
+  planMode?: boolean;
 }
 
 export interface PiSessionManager {
@@ -160,7 +161,7 @@ export interface PiSessionManager {
   steer: SessionQueue['steer'];
   followUp: SessionQueue['followUp'];
   startScheduledPrompt: SessionQueue['startScheduledPrompt'];
-  inputQueue: Pick<SessionQueue, 'holdInputs' | 'resumeInputs'>;
+  inputQueue: Pick<SessionQueue, 'holdInputs' | 'resumeInputs' | 'startPlanExecutionTurn'>;
   clearQueue: (sessionId: string, requireTextOnly?: boolean) => SessionQueueContent;
   removeQueued: SessionQueue['remove'];
   abort: (sessionId: string, restoreQueue?: boolean) => Promise<SessionQueueContent | undefined>;
@@ -462,7 +463,8 @@ export function createPiSessionManager(
       throw new PiHostError('SESSION_NOT_FOUND', `Directory is unavailable: ${directory}`);
     }
     const runtimeGeneration = await generation.getGeneration();
-    const sessionManager = await disk.createManager(directory, input.id);
+    if (input.planMode === true) { if (!dependencies.prepareCreatedSession) throw new PiHostError('INTERNAL_ERROR', 'Plan mode host unavailable.'); await dependencies.prepareCreatedSession(null, input); }
+    const sessionManager = await disk.createManager(directory, input.id); if (input.planMode === true) await dependencies.prepareCreatedSession?.(sessionManager, input);
     const settings = sessionSettings(directory);
     const model = input.model ? resolveSessionModel(runtimeGeneration, input.model) : undefined;
     const sessionId = sessionManager.getSessionId();

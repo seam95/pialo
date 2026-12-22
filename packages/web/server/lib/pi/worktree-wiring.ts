@@ -57,6 +57,7 @@ export interface WorktreeHostDependencies {
   ) => Promise<{ ok: true; directory: string } | { ok: false; error: string }>;
   hasActiveClient: () => boolean;
   isWorktreeToolEnabled?: (() => Promise<boolean>) | undefined;
+  isInPlanMode?: ((sessionId: string) => boolean) | undefined;
   bootstrapStore?: BootstrapStore | undefined;
   readProjectSetup?: ((projectID: string | undefined) => Promise<WorktreeSetupInput>) | undefined;
   createWorktree?: ((directory: string, input: WorktreeCreateInput) => Promise<WorktreeCreateResult>) | undefined;
@@ -67,8 +68,34 @@ export interface WorktreeHostDependencies {
   log?: { warn: (message: string, error?: Error) => void } | undefined;
 }
 
+export interface PlanWorktreeInspection {
+  ok: true;
+  checkoutRoot: string;
+  projectPath: string;
+  baseCommit: string;
+  dirtyFiles: string[];
+  dirtySubmodules: boolean;
+}
+
+export interface PlanWorktreeCreated {
+  path: string;
+  branch: string;
+  projectPath: string;
+  baseCommit: string;
+  checkoutRoot: string;
+  targetDirectory: string;
+  branchCreated: boolean;
+}
+
 export interface WorktreeHost {
   moveSession: (input: SessionMoveInput) => Promise<{ sessionId: string; from: string; to: string }>;
+  inspectPlanWorktree: (directory: string, excludePlanPath: string) => Promise<PlanWorktreeInspection | { ok: false; reason: string }>;
+  createPlanWorktree: (input: {
+    directory: string;
+    branchName: string;
+    carryChanges: boolean;
+  }) => Promise<PlanWorktreeCreated>;
+  cleanupPlanWorktree: (created: Pick<PlanWorktreeCreated, 'projectPath' | 'path' | 'branch' | 'branchCreated'>) => Promise<void>;
   extensionFor: (
     sessionId: string,
     directory: string,
@@ -459,31 +486,157 @@ export const createWorktreeHost = (dependencies: WorktreeHostDependencies): Work
 
   const extensionFor = (sessionId: string, directory: string, lineage: SessionLineage | null) => {
     if (lineage?.kind === 'subsession') return null;
+    const extDeps: Parameters<typeof createWorktreeExtension>[0] = {
+      isEnabled: isWorktreeToolEnabled,
+      isAutomatedTurn: () => entryOf(sessionId)?.activeTurnOrigin === 'agent',
+      hasActiveClient: dependencies.hasActiveClient,
+      ui: {
+        select: (title, message, options) => entryOf(sessionId)?.webUi.selectWithMessage(title, message, options)
+          ?? Promise.resolve(undefined),
+        confirm: (title, message) => entryOf(sessionId)?.webUi.uiContext.confirm(title, message)
+          ?? Promise.resolve(false),
+      },
+      hasPendingTransition: () => transition.hasPending(sessionId),
+      inspect: () => inspect(sessionId, directory),
+      enter: (input) => enter(sessionId, directory, input),
+      planIntegrate: (input) => planIntegrate(sessionId, directory, input),
+      integrate: (plan, input) => integrate(sessionId, plan, input),
+      log: dependencies.log,
+    };
+    if (dependencies.isInPlanMode) extDeps.isInPlanMode = () => dependencies.isInPlanMode?.(sessionId) === true;
     return {
       name: WORKTREE_EXTENSION_NAME,
       hidden: true,
-      factory: createWorktreeExtension({
-        isEnabled: isWorktreeToolEnabled,
-        isAutomatedTurn: () => entryOf(sessionId)?.activeTurnOrigin === 'agent',
-        hasActiveClient: dependencies.hasActiveClient,
-        ui: {
-          select: (title, message, options) => entryOf(sessionId)?.webUi.selectWithMessage(title, message, options)
-            ?? Promise.resolve(undefined),
-          confirm: (title, message) => entryOf(sessionId)?.webUi.uiContext.confirm(title, message)
-            ?? Promise.resolve(false),
-        },
-        hasPendingTransition: () => transition.hasPending(sessionId),
-        inspect: () => inspect(sessionId, directory),
-        enter: (input) => enter(sessionId, directory, input),
-        planIntegrate: (input) => planIntegrate(sessionId, directory, input),
-        integrate: (plan, input) => integrate(sessionId, plan, input),
-        log: dependencies.log,
-      }),
+      factory: createWorktreeExtension(extDeps),
     };
+  };
+
+  const parsePorcelainZPaths = (raw: string): string[] => {
+    const entries = raw.split('\0').filter((item) => item.length > 0);
+    const files: string[] = [];
+    for (let index = 0; index < entries.length; index += 1) {
+      const entry = entries[index];
+      if (!entry || entry.length < 4) continue;
+      const status = entry.slice(0, 2);
+      const filePath = entry.slice(3).split(path.sep).join('/');
+      if (filePath.length > 0) files.push(filePath);
+      if (status.includes('R') || status.includes('C')) {
+        const next = entries[index + 1];
+        if (next) {
+          files.push(next.split(path.sep).join('/'));
+          index += 1;
+        }
+      }
+    }
+    return files;
+  };
+
+  const inspectPlanWorktree: WorktreeHost['inspectPlanWorktree'] = async (directory, excludePlanPath) => {
+    const paths = await resolveRepositoryGitPaths(directory).catch(() => null);
+    if (paths === null) return { ok: false, reason: 'This directory does not belong to a git repository.' };
+    if (!paths.supported) return { ok: false, reason: paths.reason };
+    if (paths.bare) return { ok: false, reason: 'A bare repository cannot create a worktree.' };
+    const port = integrateGit();
+    const head = await port.run(directory, ['rev-parse', '--verify', 'HEAD']);
+    if (!port.ok(head)) return { ok: false, reason: 'The repository has no commit yet.' };
+    if (await hasPendingGitOperation(directory)) {
+      return { ok: false, reason: 'Finish the merge, rebase, or cherry-pick before creating a plan worktree.' };
+    }
+    const checkoutRoot = await checkoutRootOf(directory);
+    const context = await resolveWorktreeProjectContext(directory).catch(() => null);
+    if (context === null) return { ok: false, reason: 'Could not resolve the git repository root.' };
+    const projectPath = canonicalPath(context.primaryWorktree);
+    const baseCommit = await headOf(directory);
+    const status = await port.run(checkoutRoot, ['status', '--porcelain=v1', '-z', '--untracked-files=all']);
+    const normalizedExclude = excludePlanPath.replaceAll('\\', '/');
+    const relFromCheckout = path.relative(checkoutRoot, path.resolve(canonicalPath(directory), normalizedExclude)).split(path.sep).join('/');
+    const dirtyFiles = parsePorcelainZPaths(port.stdout(status)).filter((file) => (
+      file !== relFromCheckout && file !== normalizedExclude
+    ));
+    const submodules = await submoduleStateOf(directory);
+    return {
+      ok: true,
+      checkoutRoot,
+      projectPath,
+      baseCommit,
+      dirtyFiles,
+      dirtySubmodules: submodules.dirty,
+    };
+  };
+
+  const createPlanWorktree: WorktreeHost['createPlanWorktree'] = async ({ directory, branchName, carryChanges }) => {
+    const context = await resolveWorktreeProjectContext(directory);
+    const projectPath = canonicalPath(context.primaryWorktree);
+    const baseCommit = await headOf(directory);
+    const sourceCheckoutRoot = await checkoutRootOf(directory);
+    const branch = await currentBranchOf(directory);
+    const startRef = branch === 'HEAD' ? baseCommit : branch;
+    const setup = dependencies.readProjectSetup === undefined
+      ? undefined
+      : await dependencies.readProjectSetup(createProjectIdFromPath(projectPath)).catch(() => undefined);
+    const commands = setup === undefined
+      ? { startCommand: '', createCommand: '' }
+      : worktreeSetupOf(setup, projectPath);
+    const createInput: Parameters<typeof createWorktree>[1] = {
+      mode: 'new',
+      startRef,
+      startCommand: commands.startCommand,
+      createCommand: commands.createCommand,
+      skipFetch: true,
+      branchName,
+    };
+    const createOptions: Parameters<typeof createWorktree>[2] = {};
+    if (dependencies.bootstrapStore !== undefined) createOptions.bootstrapStore = dependencies.bootstrapStore;
+    const created = dependencies.createWorktree === undefined
+      ? await createWorktree(directory, createInput, createOptions)
+      : await dependencies.createWorktree(directory, createInput);
+    await waitForActiveWorktreeBootstrap(created.path);
+    const status = await getWorktreeBootstrapStatus(created.path, createOptions);
+    if (status.status === 'failed' || status.phase !== 'setup-ready') {
+      await cleanupCreatedWorktree(projectPath, created);
+      throw new PiHostError('INTERNAL_ERROR', status.error ?? 'The worktree setup did not finish.');
+    }
+    if (carryChanges) {
+      try {
+        await carryWorkingTreeChanges({
+          sourceDirectory: sourceCheckoutRoot,
+          targetDirectory: created.path,
+          expectedBaseCommit: baseCommit,
+        });
+      } catch (error) {
+        await cleanupCreatedWorktree(projectPath, created);
+        throw error;
+      }
+    }
+    const relativeSubdir = path.relative(projectPath, canonicalPath(directory));
+    const mappedSubdir = relativeSubdir === '' || relativeSubdir.startsWith('..')
+      ? created.path
+      : path.join(created.path, relativeSubdir);
+    const targetDirectory = fs.existsSync(mappedSubdir) ? mappedSubdir : created.path;
+    return {
+      path: created.path,
+      branch: created.branch,
+      projectPath,
+      baseCommit,
+      checkoutRoot: sourceCheckoutRoot,
+      targetDirectory,
+      branchCreated: created.branchCreated !== false,
+    };
+  };
+
+  const cleanupPlanWorktree: WorktreeHost['cleanupPlanWorktree'] = async (created) => {
+    await cleanupCreatedWorktree(created.projectPath, {
+      path: created.path,
+      branch: created.branch,
+      branchCreated: created.branchCreated,
+    });
   };
 
   return {
     moveSession,
+    inspectPlanWorktree,
+    createPlanWorktree,
+    cleanupPlanWorktree,
     extensionFor,
     hasPending: transition.hasPending,
     hasPendingEnter: transition.hasPendingEnter,

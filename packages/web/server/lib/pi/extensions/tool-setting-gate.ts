@@ -23,6 +23,7 @@ export interface ToolSettingGate {
   enabled: Promise<boolean>;
   toolNames: readonly string[];
   entryType: string;
+  skipRestore?: () => boolean;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -65,6 +66,7 @@ export const applyToolSettingGate = async <Event extends ToolGateEvent>(
     return;
   }
 
+  if (gate.skipRestore?.() === true) return;
   const recorded = lastSuppressedNames(ctx.sessionManager.getBranch(), gate.entryType);
   if (recorded === null || recorded.length === 0) return;
   const registered = new Set(pi.getAllTools().map((tool) => tool.name));

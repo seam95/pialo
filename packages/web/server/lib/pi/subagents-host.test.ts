@@ -681,4 +681,82 @@ describe('subagents runtime', () => {
     const edited = await runtimeFor(dataDir).result('owner-1', childSessionId, 'execution-2');
     expect(edited?.report).toBe('EDITED REPORT');
   });
+
+  test('clamps subagents to read-only and blocks worktree isolation while parent is in Plan mode', async () => {
+    const { applyPlanModeToDelegationConfig, assertPlanModeAllowsLiveSend, assertPlanModeAllowsResume, assertPlanModeAllowsStart, clampCeilingForPlanMode, resolveHostReviewConfig } = await import('./plan-mode/subagent-policy.js');
+    expect(clampCeilingForPlanMode({ kind: 'names', names: ['read', 'write', 'edit', 'bash'] }))
+      .toEqual({ kind: 'readOnly', allowed: ['read', 'bash'] });
+    expect(clampCeilingForPlanMode({ kind: 'readOnly', allowed: ['read'] }))
+      .toEqual({ kind: 'readOnly', allowed: ['read'] });
+    expect(applyPlanModeToDelegationConfig({
+      role: { source: 'builtin:General-purpose', scope: 'builtin', file: null, path: null, name: 'General-purpose', description: 'general', prompt: 'p', version: null, effective: true },
+      model: { provider: 'openai', id: 'gpt-5' },
+      thinking: 'medium',
+      toolCeiling: { kind: 'names', names: ['read', 'write', 'edit'] },
+      maxTurns: undefined,
+    }, true).toolCeiling).toEqual({ kind: 'readOnly', allowed: ['read'] });
+    expect(() => assertPlanModeAllowsStart({ parentInPlanMode: true, isolation: 'worktree' })).toThrow(/worktree/i);
+    expect(() => assertPlanModeAllowsResume({
+      parentInPlanMode: true,
+      worktree: { path: '/tmp/wt', branch: 'b', baseCommit: 'abc', status: 'kept' },
+    })).toThrow(/worktree/i);
+    expect(() => assertPlanModeAllowsLiveSend({
+      parentInPlanMode: true,
+      toolCeiling: { kind: 'names', names: ['write'] },
+    })).toThrow(/writable/i);
+    expect(() => assertPlanModeAllowsLiveSend({
+      parentInPlanMode: false,
+      toolCeiling: { kind: 'readOnly', allowed: ['read'] },
+      isPlanReviewOrigin: true,
+    })).toThrow(/review/i);
+    expect(() => assertPlanModeAllowsResume({
+      parentInPlanMode: false,
+      isPlanReviewOrigin: true,
+    })).toThrow(/review/i);
+    const reviewConfig = resolveHostReviewConfig({
+      models: [{
+        id: 'gpt-5', name: 'GPT-5', api: 'openai-completions', provider: 'openai', baseUrl: 'https://example.invalid',
+        reasoning: true, input: ['text'], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 100000, maxTokens: 4096,
+      }],
+      parentModel: { provider: 'openai', id: 'gpt-5' },
+      parentThinking: 'high',
+      maxTurns: 20,
+    });
+    expect(reviewConfig.role.name).toBe('reviewer');
+    expect(reviewConfig.toolCeiling.kind).toBe('readOnly');
+    expect(reviewConfig.maxTurns).toBe(20);
+  });
+
+  test('startHostReviewSubagent bypasses disabled delegation and delivers untruncated raw report', async () => {
+    const dataDir = tempDir();
+    const { readPersistedSubagentRawReport } = await import('./subagents-persisted.js');
+    const { transcript } = childTranscript(dataDir, 'owner-1');
+    const bigText = `HEAD-${'x'.repeat(20 * 1024)}-TAIL`;
+    transcript.appendCustomEntry(SUBAGENT_EXECUTION_ENTRY_TYPE, {
+      version: 1, executionId: 'exec-big', phase: 'started', status: 'queued', startedAt: 1,
+    });
+    transcript.appendMessage({
+      role: 'assistant',
+      timestamp: 2,
+      api: 'openai-completions',
+      provider: 'openai',
+      model: 'fixture',
+      stopReason: 'stop',
+      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+      content: [{ type: 'text', text: bigText }],
+    });
+    transcript.appendCustomEntry(SUBAGENT_EXECUTION_ENTRY_TYPE, {
+      version: 1, executionId: 'exec-big', phase: 'settled', status: 'completed', startedAt: 1, endedAt: 3,
+    });
+    expect(readPersistedSubagentRawReport(transcript, 'exec-big')).toBe(bigText);
+
+    const disabledRuntime = runtimeFor(dataDir, undefined, () => false);
+    await expect(disabledRuntime.startHostReviewSubagent({
+      parentSessionId: 'owner-1',
+      directory: dataDir,
+      task: 'review',
+      description: 'Plan review',
+      onSettled: () => {},
+    })).rejects.toThrow(/parent session is not live/i);
+  });
 });

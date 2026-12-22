@@ -232,6 +232,12 @@ export interface SessionQueue {
   }>;
   clear: (sessionId: string, requireTextOnly?: boolean) => SessionQueueContent;
   startScheduledPrompt: (sessionId: string, text: string, signal: AbortSignal, prepare?: () => Promise<void>) => Promise<ScheduledPrompt | null>;
+  startPlanExecutionTurn: (
+    sessionId: string,
+    text: string,
+    expectedLeafId: string,
+    hooks: { authorize: () => void; rollback: () => void; onStarted?: () => void },
+  ) => Promise<{ started: true }>;
   remove: (
     sessionId: string,
     kind: QueueLane,
@@ -316,6 +322,7 @@ export function createSessionQueue(dependencies: SessionQueueDependencies): Sess
     inputDisplay?: PromptDisplay,
     replayOptions?: Pick<PromptOptions, 'expandPromptTemplates' | 'streamingBehavior'>,
     turnOrigin?: TurnOrigin,
+    onStarted?: () => void,
   ): Promise<'started' | 'queued' | 'handled'> => {
     let disposition: 'started' | 'queued' | 'handled' = 'started';
     let accept: () => void = () => {};
@@ -326,8 +333,11 @@ export function createSessionQueue(dependencies: SessionQueueDependencies): Sess
     });
     const options: PromptOptions = { ...replayOptions, preflightResult: (status) => {
       disposition = status;
-      if (status === 'started') startPromptCapture(entry.session, inputDisplay, promptImages, turnOrigin);
-      if (status === 'started') accept();
+      if (status === 'started') {
+        onStarted?.();
+        startPromptCapture(entry.session, inputDisplay, promptImages, turnOrigin);
+        accept();
+      }
     } };
     if (promptImages !== undefined) options.images = promptImages;
     await admitInput(entry, () => {
@@ -720,5 +730,47 @@ export function createSessionQueue(dependencies: SessionQueueDependencies): Sess
     }
   };
 
-  return { prompt, steer, followUp, clear, remove, abort, startScheduledPrompt, holdInputs, heldQueueState: (entry) => entry.heldInputs ? queueStateOf(entry) : undefined, resumeInputs };
+  const startPlanExecutionTurn: SessionQueue['startPlanExecutionTurn'] = async (
+    sessionId,
+    text,
+    expectedLeafId,
+    hooks,
+  ) => {
+    const entry = liveEntryOf(sessionId);
+    if (!entry || entry.disposed) throw unknownSession(sessionId);
+    if (entry.awaitingSettlement || entry.session.isStreaming || entry.session.pendingMessageCount > 0 || entry.heldInputs !== undefined) {
+      throw new PiHostError('SESSION_BUSY', 'The session is busy.');
+    }
+    if (entry.manualCompactionInProgress || entry.piCompactionInProgress || entry.treeNavigationInProgress || entry.delegationTransition) {
+      throw new PiHostError('SESSION_BUSY', 'The session is busy.');
+    }
+    requirePromptAdmission(entry);
+    return admitInput(entry, async () => {
+      const branch = entry.session.sessionManager.getBranch();
+      const leafId = branch.length > 0 ? branch[branch.length - 1]?.id ?? null : null;
+      if (leafId !== expectedLeafId) {
+        throw new PiHostError('SESSION_CONFLICT', 'The session branch changed before execution started.');
+      }
+      if (entry.session.isStreaming || entry.session.pendingMessageCount > 0 || entry.heldInputs !== undefined) {
+        throw new PiHostError('SESSION_BUSY', 'The session became busy before execution started.');
+      }
+      entry.cancelledRunId = null;
+      entry.webUi.cancelAll();
+      hooks.authorize();
+      try {
+        const disposition = await acceptedPrompt(entry, text, undefined, undefined, { expandPromptTemplates: false }, 'user', hooks.onStarted);
+        if (disposition !== 'started') {
+          hooks.rollback();
+          throw new PiHostError('SESSION_BUSY', 'Execution prompt could not start immediately.');
+        }
+      } catch (cause) {
+        hooks.rollback();
+        throw cause;
+      }
+      publishState(entry);
+      return { started: true as const };
+    });
+  };
+
+  return { prompt, steer, followUp, clear, remove, abort, startScheduledPrompt, startPlanExecutionTurn, holdInputs, heldQueueState: (entry) => entry.heldInputs ? queueStateOf(entry) : undefined, resumeInputs };
 }

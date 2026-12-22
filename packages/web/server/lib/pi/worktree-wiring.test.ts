@@ -75,6 +75,7 @@ const fixture = (options: {
       inputQueue: {
         holdInputs: () => undefined,
         resumeInputs: async () => undefined,
+        startPlanExecutionTurn: async () => ({ started: true as const }),
       },
     },
     hasBackgroundWork: options.hasBackgroundWork ?? (() => false),
@@ -272,6 +273,7 @@ const createEnterFixture = (options: {
       inputQueue: {
         holdInputs: (target) => { target.heldInputs = { steering: [], followUp: [] }; },
         resumeInputs: async () => undefined,
+        startPlanExecutionTurn: async () => ({ started: true as const }),
       },
     },
     hasBackgroundWork: options.hasBackgroundWork ?? (() => false),

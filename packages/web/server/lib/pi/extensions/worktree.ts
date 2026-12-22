@@ -87,6 +87,7 @@ export interface WorktreeToolUi {
 
 export interface WorktreeExtensionDependencies {
   isEnabled: () => Promise<boolean>;
+  isInPlanMode?: () => boolean;
   hasPendingTransition: () => boolean;
   isAutomatedTurn: () => boolean;
   hasActiveClient: () => boolean;
@@ -297,11 +298,13 @@ export const createWorktreeExtension = (dependencies: WorktreeExtensionDependenc
 
     pi.on('before_agent_start', async (event, ctx): Promise<void> => {
       try {
-        await applyToolSettingGate(pi, event, ctx, {
+        const gate: Parameters<typeof applyToolSettingGate>[3] = {
           enabled: isEnabled(),
           toolNames: [...WORKTREE_TOOL_NAMES],
           entryType: WORKTREE_TOOLS_ENTRY,
-        });
+        };
+        if (dependencies.isInPlanMode) gate.skipRestore = dependencies.isInPlanMode;
+        await applyToolSettingGate(pi, event, ctx, gate);
       } catch (error) {
         dependencies.log?.warn('Worktree tool gate failed', error instanceof Error ? error : new Error(String(error)));
       }

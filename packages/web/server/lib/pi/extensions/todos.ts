@@ -50,6 +50,7 @@ export interface TodosExtensionDependencies {
   scope: SessionTodoScope;
   todoService: SessionTodoService;
   isEnabled?: () => Promise<boolean>;
+  isInPlanMode?: () => boolean;
   log?: { warn: (message: string, error?: Error) => void };
 }
 
@@ -100,11 +101,18 @@ export const createTodosExtension = (dependencies: TodosExtensionDependencies) =
       delete event.systemPromptOptions.sections['pialo-todos'];
       const on = await enabled();
       try {
-        await applyToolSettingGate(pi, event, ctx, { enabled: Promise.resolve(on), toolNames: SESSION_TODO_TOOLS, entryType: TODOS_TOOLS_ENTRY });
+        const gate: Parameters<typeof applyToolSettingGate>[3] = {
+          enabled: Promise.resolve(on),
+          toolNames: SESSION_TODO_TOOLS,
+          entryType: TODOS_TOOLS_ENTRY,
+        };
+        if (dependencies.isInPlanMode) gate.skipRestore = dependencies.isInPlanMode;
+        await applyToolSettingGate(pi, event, ctx, gate);
       } catch (error) {
         dependencies.log?.warn('Session todo tool gate failed', error instanceof Error ? error : new Error(String(error)));
         return undefined;
       }
+      if (dependencies.isInPlanMode?.() === true) return undefined;
       if (!on || !event.systemPromptOptions.selectedTools.includes(TODO_WRITE_TOOL_NAME)) return undefined;
       return reminderFor(ctx.sessionManager.getBranch());
     });
@@ -123,6 +131,7 @@ export const createTodosExtension = (dependencies: TodosExtensionDependencies) =
         }
       }
       if (event.outcome !== 'completed' || event.toolResults.length === 0) return undefined;
+      if (dependencies.isInPlanMode?.() === true) return undefined;
       if (!(await enabled()) || !toolActive()) return undefined;
       const reminder = reminderFor(branch);
       if (!reminder?.message) return undefined;
@@ -130,6 +139,7 @@ export const createTodosExtension = (dependencies: TodosExtensionDependencies) =
     });
 
     pi.on('context', async (event, ctx) => {
+      if (dependencies.isInPlanMode?.() === true) return undefined;
       if (!(await enabled()) || !toolActive()) return undefined;
       const todos = todosNeedCompactionCarryover(ctx.sessionManager.getBranch());
       return todos === null ? undefined : withCarryover(event.messages, todos);

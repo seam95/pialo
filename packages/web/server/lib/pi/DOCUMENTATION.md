@@ -118,6 +118,7 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 | `resources-routes.ts` | 会话资源快照、子智能体 transcript/stop，以及后台命令的按行分页 output/stop RPC。严格校验分页参数并拒绝未知字段，不向 UI 透出宿主机日志路径。stop 等待结算，超时返回 `SESSION_BUSY`。 |
 | `governance-routes.ts` | Project trust, skills, packages and session-tree RPCs. Every package mutation publishes `catalog.changed` for its scope, except the two plugin switches that the delegation wiring already publishes. |
 | `todos/`, `todos-routes.ts`, `todos-host.ts` | 会话级 Todo 列表：分支派生、`TodoWrite` 工具、面板的只读 RPC，以及把它们装配进宿主的对象。契约与不变式见 `todos/DOCUMENTATION.md`。 |
+| `plan-mode/` | Plan 模式与计划评审：路径安全守卫、分支状态派生、静态规划指令与 `pialo-plan-mode` 扩展、子智能体只读收紧、手动 `reviewer` 评审协调器、三出口审批快照交接、`session.plan*` WS 路由及宿主装配。契约与不变式见 `plan-mode/DOCUMENTATION.md`。 |
 | `context-breakdown.ts` | 从在线或重附着的 `AgentSession` 计算上下文窗口各分类（系统提示词、指令文件、技能索引、活跃与延迟系统工具、活跃与延迟 MCP 工具、取自 `mcp_servers` 与 `codemode` 两段的 MCP 服务说明、对话消息及剩余空间）的 token 用量与下钻明细，支撑 `session.contextBreakdown`。对话分类另按内容估算四类权重并用同一配平函数对齐权威 `messages` 总量，输出前 5 大工具；分支扫描产出压缩、分支总结、模型切换与缓存失效事件，以及供概览使用的轻量分步趋势 `trendSteps`。 |
 | `context-cache-stats.ts` | 只读公开 `SessionEntry` 的分支扫描器：按上一步请求总量与 `cacheRead` 的差值识别缓存失效，记录缺失 Token、按模型缓存读取单价折算的成本、空闲时长与是否切模型。压缩、分支总结与 fork 边界只重置比较基线，保留“该供应商报过缓存”的锁存；fork 之后的统计丢弃父会话账单。 |
 | `context-request.ts` | `session.contextRequest` 的投影器：按口径 A 选择目标叶节点与对比基线，用公开 `buildSessionProjection` 构建实际请求，把图片转成引用、剥离非模型字段、单字段限 64 KiB，并在超帧预算时依次清 `raw`、截留尾部条目。 |

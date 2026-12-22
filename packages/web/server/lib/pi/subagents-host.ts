@@ -69,12 +69,14 @@ import type { ImageStore } from './image-store.js';
 import type { ProjectTrustRuntime } from './project-trust.js';
 import type { VisualizationForkPort } from '../visualize/store.js';
 import type { SettingsManager } from '@earendil-works/pi-coding-agent';
+import { applyPlanModeToDelegationConfig, assertPlanModeAllowsResume, assertPlanModeAllowsStart, emitHostReviewSettled, PLAN_REVIEW_MAX_TURNS, resolveHostReviewConfig, type HostReviewSettledOutcome, type StartHostReviewSubagentFn } from './plan-mode/subagent-policy.js';
 import {
   PERSISTED_SUBAGENT_CUSTOM_TYPE,
   appendSubagentExecution,
   executionFailureOf,
   isSubagentPromoted,
   listSafeSubagentFiles,
+  readPersistedSubagentRawReport,
   readPersistedSubagentSummary,
   type PersistedSubagentExecution,
 } from './subagents-persisted.js';
@@ -122,6 +124,7 @@ export interface SubagentsDependencies {
   isDeletionFrozen: (sessionId: string) => boolean;
   publishCreated: (summary: SessionSummary) => void;
   isDelegationEnabled?: () => boolean;
+  isParentInPlanMode?: (sessionId: string) => boolean;
   loadDefinitions: (directory: string) => Promise<AgentDefinitionsSnapshot>;
   rootSessionId: (sessionId: string) => string;
   worktree?: SubagentWorktreePort | undefined;
@@ -139,6 +142,8 @@ export interface SubagentsRuntime {
   registerTools: (pi: ExtensionAPI, sessionId: string, directory: string) => void;
   beginTurn: (sessionId: string, directory: string, initialUserMessage?: boolean) => Promise<RoleAnnouncement>;
   startSubagent: (input: StartSubagentInput) => Promise<SubagentExecutionRef>;
+  startHostReviewSubagent: StartHostReviewSubagentFn;
+  stopHostReviewSubagent: (sessionId: string, childSessionId: string, expectedExecutionId?: string) => boolean;
   resumeSubagent: (input: ResumeSubagentInput) => Promise<SubagentExecutionRef>;
   promoteSubagent: (input: PromoteSubagentInput) => Promise<SessionSummary>;
   result: (sessionId: string, childSessionId: string, executionId?: string) => Promise<SubagentExecutionResult | null>;
@@ -250,6 +255,7 @@ export function createSubagentsRuntime(dependencies: SubagentsDependencies): Sub
     recordsOf,
     root: (sessionId) => subagentRoot(dependencies.dataDir, sessionId),
     blocked,
+    isParentInPlanMode: dependencies.isParentInPlanMode,
     resume: (input) => resumeRecord(input),
     publish: dependencies.publishResources,
     dataDir: dependencies.dataDir,
@@ -331,6 +337,7 @@ export function createSubagentsRuntime(dependencies: SubagentsDependencies): Sub
       record.claimRelease?.();
       record.claimRelease = null;
       dependencies.publishResources(parentSessionId);
+      emitHostReviewSettled(record.onHostSettled, record.executionId, record.childSessionId, record.summary.status, readPersistedSubagentRawReport(record.manager, record.executionId), record.summary.error);
       await resultReader.notifyCompletion(parentSessionId, record, blocked(parentSessionId));
       return;
     }
@@ -346,6 +353,7 @@ export function createSubagentsRuntime(dependencies: SubagentsDependencies): Sub
         return;
       }
       record.summary.status = 'running';
+      record.config = applyPlanModeToDelegationConfig(record.config, dependencies.isParentInPlanMode?.(parentSessionId) === true);
       markSubagentRunning(record.activity);
       dependencies.publishResources(parentSessionId);
       const settings = dependencies.buildSettings(
@@ -469,6 +477,7 @@ export function createSubagentsRuntime(dependencies: SubagentsDependencies): Sub
       record.claimRelease?.();
       record.claimRelease = null;
       dependencies.publishResources(parentSessionId);
+      emitHostReviewSettled(record.onHostSettled, record.executionId, record.childSessionId, record.summary.status, readPersistedSubagentRawReport(record.manager, record.executionId), record.summary.error);
       await resultReader.notifyCompletion(parentSessionId, record, blocked(parentSessionId));
     }
   };
@@ -488,6 +497,8 @@ export function createSubagentsRuntime(dependencies: SubagentsDependencies): Sub
     contextMode?: SubagentContextMode | undefined;
     parentDirectory: string;
     worktree?: SubagentWorktreeInfo | undefined;
+    isPlanReviewOrigin?: boolean | undefined;
+    onHostSettled?: ((outcome: HostReviewSettledOutcome) => void) | undefined;
   }
 
   const createRecord = (input: ExecutionRecordInput): SubagentRecord => {
@@ -531,6 +542,8 @@ export function createSubagentsRuntime(dependencies: SubagentsDependencies): Sub
       pendingMessages: [],
       parentDirectory: input.parentDirectory,
       worktree: input.worktree,
+      isPlanReviewOrigin: input.isPlanReviewOrigin,
+      onHostSettled: input.onHostSettled,
     };
     input.manager.appendCustomEntry(PERSISTED_SUBAGENT_CUSTOM_TYPE, { ...summary });
     const started: PersistedSubagentExecution = {
@@ -552,6 +565,9 @@ export function createSubagentsRuntime(dependencies: SubagentsDependencies): Sub
   };
 
   const start = async (input: StartSubagentInput): Promise<SubagentRecord> => {
+    const parentInPlanMode = dependencies.isParentInPlanMode?.(input.parentSessionId) === true;
+    assertPlanModeAllowsStart({ parentInPlanMode, isolation: input.isolation });
+    const effectiveConfig = applyPlanModeToDelegationConfig(input.config, parentInPlanMode);
     if (input.name !== undefined) {
       const running = [...recordsOf(input.parentSessionId).values()].some((record) =>
         record.summary.name === input.name
@@ -603,7 +619,7 @@ export function createSubagentsRuntime(dependencies: SubagentsDependencies): Sub
       description,
       background: input.background,
       directory,
-      config: input.config,
+      config: effectiveConfig,
       manager,
       claimRelease: null,
       name: input.name,
@@ -611,6 +627,17 @@ export function createSubagentsRuntime(dependencies: SubagentsDependencies): Sub
       parentDirectory: input.directory,
       worktree,
     });
+  };
+
+  const startHostReviewSubagent: StartHostReviewSubagentFn = async (input) => {
+    if (shutdown !== undefined || dependencies.isDeletionFrozen(input.parentSessionId) || dependencies.isSessionRemoved(input.parentSessionId)) throw new PiHostError('SESSION_BUSY', 'Session cannot start a plan review right now.');
+    const parent = dependencies.getParent(input.parentSessionId);
+    if (!parent?.session.model) throw new PiHostError('SESSION_NOT_FOUND', 'The parent session is not live.');
+    const config = resolveHostReviewConfig({ models: parent.runtime.getAvailableSnapshot(), parentModel: { provider: parent.session.model.provider, id: parent.session.model.id }, parentThinking: parent.session.thinkingLevel, model: input.model, thinking: input.thinking, maxTurns: PLAN_REVIEW_MAX_TURNS });
+    const childSessionId = randomUUID(), manager = SessionManager.create(input.directory, subagentRoot(dependencies.dataDir, input.parentSessionId), { id: childSessionId });
+    manager.appendSessionInfo(input.description); appendDelegationConfig(manager, config);
+    const record = createRecord({ parentSessionId: input.parentSessionId, childSessionId, executionId: randomUUID(), task: input.task, description: input.description, background: false, directory: input.directory, config, manager, claimRelease: null, contextMode: 'fresh', parentDirectory: input.directory, isPlanReviewOrigin: true, onHostSettled: input.onSettled });
+    return { kind: 'subagent', childSessionId: record.childSessionId, executionId: record.executionId, status: record.summary.status };
   };
 
   const startSubagent = async (input: StartSubagentInput): Promise<SubagentExecutionRef> => {
@@ -669,6 +696,9 @@ export function createSubagentsRuntime(dependencies: SubagentsDependencies): Sub
         thinking: input.thinking,
       });
       const previous = readPersistedSubagentSummary(manager, Date.now(), BUILTIN_ROLES);
+      const parentInPlanMode = dependencies.isParentInPlanMode?.(input.parentSessionId) === true;
+      assertPlanModeAllowsResume({ parentInPlanMode, worktree: previous.worktree, isPlanReviewOrigin: live?.isPlanReviewOrigin });
+      const effectiveConfig = applyPlanModeToDelegationConfig(config, parentInPlanMode);
       const parentDirectory = parent.session.sessionManager.getCwd();
       let worktree = previous.worktree;
       if (worktree !== undefined && worktree.status !== 'cleaned') {
@@ -693,7 +723,7 @@ export function createSubagentsRuntime(dependencies: SubagentsDependencies): Sub
         description: input.description?.trim() || previous.description,
         background: input.background === true,
         directory: worktree !== undefined && worktree.status !== 'cleaned' ? worktree.path : parentDirectory,
-        config,
+        config: effectiveConfig,
         manager,
         claimRelease: () => claims.delete(claimKey),
         name: previous.name,
@@ -773,7 +803,7 @@ export function createSubagentsRuntime(dependencies: SubagentsDependencies): Sub
       releaseForeground: control.releaseForeground,
       stop: (sessionId, childSessionId, executionId, stoppedBy = 'agent') => {
         const record = recordsOf(sessionId).get(childSessionId);
-        if (!record) return false;
+        if (!record || (stoppedBy === 'agent' && record.isPlanReviewOrigin)) return false;
         return stopRecord(record, stoppedBy, executionId);
       },
       publishResources: dependencies.publishResources,
@@ -909,6 +939,8 @@ export function createSubagentsRuntime(dependencies: SubagentsDependencies): Sub
     registerTools,
     beginTurn,
     startSubagent,
+    startHostReviewSubagent,
+    stopHostReviewSubagent: (sessionId, childSessionId, expectedExecutionId) => { const record = recordsOf(sessionId).get(childSessionId); if (!record?.isPlanReviewOrigin) return false; const stopped = stopRecord(record, 'user', expectedExecutionId); if (stopped) dependencies.publishResources(sessionId); return stopped; },
     resumeSubagent,
     promoteSubagent,
     result: resultReader.result,

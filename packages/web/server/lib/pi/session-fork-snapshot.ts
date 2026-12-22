@@ -90,6 +90,7 @@ function copyEntry(
         || entry.customType === 'pialo:session-lineage'
         || entry.customType === 'pialo:delegation-config'
         || entry.customType === 'pialo:subsession-notified'
+        || entry.customType.startsWith('pialo:plan-')
         || entry.customType.startsWith('pialo:subagent')) return;
       remap.set(entry.id, target.appendCustomEntry(entry.customType, entry.data));
       return;

@@ -441,6 +441,15 @@ export function readSubagentPromotion(entries: readonly SessionEntry[]): Subagen
   return null;
 }
 
+export function readPersistedSubagentRawReport(
+  manager: SessionManager,
+  executionId?: string,
+): string {
+  const entries = manager.getEntries();
+  const range = executionRange(entries, executionId);
+  return reportWithin(entries, range);
+}
+
 export function readPersistedSubagentResult(
   manager: SessionManager,
   mtimeMs: number,

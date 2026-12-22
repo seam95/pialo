@@ -13,6 +13,7 @@ import type {
 
 import { BUILTIN_AGENT_ROLES as BUILTIN_ROLES } from './agent-definitions.js';
 import { PiHostError } from './errors.js';
+import { assertPlanModeAllowsLiveSend, assertPlanModeAllowsResume, type HostReviewSettledOutcome } from './plan-mode/subagent-policy.js';
 import { snapshotSubagentActivity, type SubagentActivityState } from './subagent-activity.js';
 import { listSafeSubagentFiles, readPersistedSubagentSummary } from './subagents-persisted.js';
 import type {
@@ -76,12 +77,15 @@ export interface SubagentRecord {
   pendingMessages: { delivery: 'steer' | 'follow_up'; message: string }[];
   parentDirectory: string;
   worktree?: import('@pialo/contracts').SubagentWorktreeInfo | undefined;
+  isPlanReviewOrigin?: boolean | undefined;
+  onHostSettled?: ((outcome: HostReviewSettledOutcome) => void) | undefined;
 }
 
 export interface SubagentControlDependencies {
   recordsOf: (sessionId: string) => Map<string, SubagentRecord>;
   root: (sessionId: string) => string;
   blocked: (sessionId?: string) => boolean;
+  isParentInPlanMode?: ((sessionId: string) => boolean) | undefined;
   resume: (input: ResumeSubagentInput) => Promise<SubagentRecord>;
   publish: (sessionId: string) => void;
   dataDir: string;
@@ -367,10 +371,21 @@ export function createSubagentControl(dependencies: SubagentControlDependencies)
     if (!target) throw new PiHostError('SESSION_NOT_FOUND', 'Unknown subagent');
     const live = dependencies.recordsOf(input.parentSessionId).get(target.childSessionId);
     if (live && (live.summary.status === 'queued' || live.summary.status === 'running')) {
+      assertPlanModeAllowsLiveSend({
+        parentInPlanMode: dependencies.isParentInPlanMode?.(input.parentSessionId) === true,
+        toolCeiling: live.config.toolCeiling,
+        isPlanReviewOrigin: live.isPlanReviewOrigin,
+      });
       if (input.model !== undefined || input.thinking !== undefined || input.background === false) {
         throw new PiHostError('INVALID_PARAMS', 'A running subagent keeps its model and cannot be awaited.');
       }
       return deliver(live, message, input.delivery);
+    }
+    if (live?.isPlanReviewOrigin) {
+      assertPlanModeAllowsResume({
+        parentInPlanMode: dependencies.isParentInPlanMode?.(input.parentSessionId) === true,
+        isPlanReviewOrigin: true,
+      });
     }
     const record = await dependencies.resume({
       parentSessionId: input.parentSessionId,
