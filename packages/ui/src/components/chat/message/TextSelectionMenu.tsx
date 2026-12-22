@@ -71,11 +71,19 @@ const messageIdOf = (node: Node): string | null => (
   (node instanceof Element ? node : node.parentElement)?.closest('[data-message-id]')?.getAttribute('data-message-id') ?? null
 );
 
+const addsNothingAfter = (container: HTMLElement, range: Range): boolean => {
+  if (range.endOffset !== 0) return false;
+  const tail = range.cloneRange();
+  tail.setStart(container, container.childNodes.length);
+  tail.setEnd(range.endContainer, range.endOffset);
+  return tail.toString().length === 0;
+};
+
 const ownsSelection = (container: HTMLElement, range: Range): boolean => {
   if (container.contains(range.commonAncestorContainer)) return true;
   if (!container.contains(range.startContainer)) return false;
   const messageId = messageIdOf(container);
-  return messageId !== null && messageId === messageIdOf(range.endContainer);
+  return (messageId !== null && messageId === messageIdOf(range.endContainer)) || addsNothingAfter(container, range);
 };
 
 const rowKeyOfNode = (node: Node | null | undefined): string | null => {

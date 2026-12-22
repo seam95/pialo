@@ -43,11 +43,12 @@ export const beginZoneDrag = (drag: Omit<ActiveZoneDrag, 'targets' | 'frames'>):
   const chatColumn = rectOf(document.querySelector('[data-workspace-chat]'));
   if (!row || !chatColumn) return false;
   const bottomZone = document.querySelector('[data-context-zone="bottom"][data-context-panel-open="true"]');
-  const targets = computeZoneDropTargets(row, chatColumn, rectOf(bottomZone));
+  const cards = { left: openZoneCard('left'), right: openZoneCard('right'), bottom: openZoneCard('bottom') };
+  const targets = computeZoneDropTargets(row, chatColumn, { left: Boolean(cards.left), right: Boolean(cards.right) }, rectOf(bottomZone));
   const frames = {
-    left: openZoneCard('left') ?? insetLikeCard(targets.left),
-    right: openZoneCard('right') ?? insetLikeCard(targets.right),
-    bottom: openZoneCard('bottom') ?? insetLikeCard(targets.bottom),
+    left: cards.left ?? insetLikeCard(targets.left),
+    right: cards.right ?? insetLikeCard(targets.right),
+    bottom: cards.bottom ?? insetLikeCard(targets.bottom),
   };
   useZoneDragStore.setState({ drag: { ...drag, targets, frames }, hovered: null });
   return true;

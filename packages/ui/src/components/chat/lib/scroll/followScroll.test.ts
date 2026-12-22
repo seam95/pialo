@@ -44,4 +44,8 @@ describe('resolvePageRevealTarget', () => {
     test('leaves a page already in view where it is', () => {
         expect(resolvePageRevealTarget({ top: 2600, bottom: 2800 }, 2300, 600, 50)).toBeNull();
     });
+
+    test('shows the end of a tall page when tallShows is end so form actions stay visible', () => {
+        expect(resolvePageRevealTarget({ top: 2600, bottom: 3600 }, 2550, 600, 50, 'end')).toBe(3000);
+    });
 });

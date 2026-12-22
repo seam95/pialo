@@ -39,6 +39,8 @@ export const useSessionAutoCleanup = ({ autoRun = true, enabled = true }: Cleanu
   const pinnedIds = useSessionPinnedStore((state) => state.ids);
   const workKeeps = useUIStore(inWorkKeepsSessions);
   const startedRef = React.useRef(false);
+  const backoffRef = React.useRef({ failedAt: 0 });
+  const attemptBackedOff = () => backoffRef.current.failedAt > 0 && Date.now() - backoffRef.current.failedAt < RETENTION_INTERVAL_MS;
 
   React.useEffect(() => {
     if (!needsGlobalSessions) return;
@@ -55,12 +57,19 @@ export const useSessionAutoCleanup = ({ autoRun = true, enabled = true }: Cleanu
     if (useGlobalSessionsStore.getState().status !== 'ready') return;
     if (useSessionRetentionRunStore.getState().isRunning) return;
     if (!isVisible()) return;
-    if (!isDue(settings.autoDeleteLastRunAt)) return;
+    if (!isDue(settings.autoDeleteLastRunAt) || attemptBackedOff()) return;
     startedRef.current = true;
+    const backoff = backoffRef.current;
     void runSessionRetentionCleanup().catch((error) => {
+      backoff.failedAt = Date.now();
+      startedRef.current = false;
       console.error('[SessionRetention] Cleanup failed', error);
     });
   }, [autoRun, enabled]);
+
+  React.useEffect(() => {
+    if (!autoDeleteEnabled) backoffRef.current = { failedAt: 0 };
+  }, [autoDeleteEnabled]);
 
   React.useEffect(() => {
     if (!needsGlobalSessions || status !== 'ready' || isLoading || isRunning) return;

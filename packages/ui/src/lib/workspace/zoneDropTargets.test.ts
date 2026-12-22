@@ -13,10 +13,17 @@ describe('zone drop targets', () => {
   test('an open bottom zone is the whole bottom target, and edge strips stop above it', () => {
     const row = { left: 300, top: 50, width: 1400, height: 800 };
     const bottomZone = { left: 300, top: 530, width: 1400, height: 320 };
-    const targets = computeZoneDropTargets(row, row, bottomZone);
+    const targets = computeZoneDropTargets(row, row, { left: false, right: false }, bottomZone);
     expect(targets.bottom).toEqual({ left: 300, top: 530, width: 1400, height: 320 });
     expect(targets.left.height).toBe(480);
     expect(targets.right.height).toBe(480);
+  });
+
+  test('a closed side panel gutter does not collapse the right drop target', () => {
+    const row = { left: 300, top: 50, width: 1400, height: 800 };
+    const chatColumn = { left: 300, top: 50, width: 1394, height: 800 };
+    const targets = computeZoneDropTargets(row, chatColumn, { left: false, right: false });
+    expect(targets.right).toEqual({ left: 1420, top: 50, width: 280, height: 560 });
   });
 
   test('whatever stands beside the chat takes its side, full height', () => {
@@ -24,7 +31,7 @@ describe('zone drop targets', () => {
     const row = { left: 0, top: 50, width: 1820, height: 800 };
     const chatColumn = { left: 540, top: 50, width: 800, height: 800 };
     const bottomZone = { left: 540, top: 530, width: 800, height: 320 };
-    const targets = computeZoneDropTargets(row, chatColumn, bottomZone);
+    const targets = computeZoneDropTargets(row, chatColumn, { left: true, right: true }, bottomZone);
     expect(targets.left).toEqual({ left: 0, top: 50, width: 540, height: 800 });
     expect(targets.right).toEqual({ left: 1340, top: 50, width: 480, height: 800 });
     expect(targets.bottom).toEqual({ left: 540, top: 530, width: 800, height: 320 });

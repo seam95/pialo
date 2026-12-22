@@ -41,9 +41,9 @@ import {
     type TimelineScrollMode,
 } from '@/components/chat/lib/scroll/timelineScrollAnchoring';
 import {
+    aimWaitingPageReveal,
     resolveFollowGlideTarget,
     resolveFollowStop,
-    resolvePageRevealTarget,
 } from '@/components/chat/lib/scroll/followScroll';
 import {
     isFollowReleaseKey,
@@ -840,17 +840,13 @@ export const useChatTimelineScroll = ({
                 pageRevealRef.current = null;
                 return;
             }
-            const offset = node.scrollTop - node.getBoundingClientRect().top;
-            const rect = reveal.block.getBoundingClientRect();
+            const aim = aimWaitingPageReveal(node, reveal.block, listFooterSizeRef.current, messageLinkOffsetTop(node));
+            if (aim === null) return;
             const viewportLength = node.clientHeight;
             const scroll = node.scrollTop;
-            const page = { top: rect.top + offset, bottom: rect.bottom + offset };
-            const topGap = messageLinkOffsetTop(node);
-            let target = resolvePageRevealTarget(page, scroll, viewportLength - listFooterSizeRef.current, topGap);
-            if (target === null) return;
-            const end = node.scrollHeight - viewportLength;
-            if (end - target <= TIMELINE_FOLLOW_REARM_THRESHOLD_PX && page.top - topGap >= end) {
-                target = end;
+            let target = aim.target;
+            if (aim.reachesEnd) {
+                target = node.scrollHeight - viewportLength;
                 resumeFollow(true);
             } else if (modeRef.current === 'following-end') {
                 releaseFollowAtStop();

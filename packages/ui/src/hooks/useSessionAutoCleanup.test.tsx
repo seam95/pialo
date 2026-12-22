@@ -111,3 +111,26 @@ test('a disabled setting never runs the cleanup', async () => {
   await pressAKey();
   expect(cleanup).not.toHaveBeenCalled();
 });
+
+test('retries a failed cleanup after the retry window instead of staying stuck', async () => {
+  spyOn(sessionsStore, 'ensureGlobalSessionsLoaded').mockResolvedValue({ activeSessions: [], archivedSessions: [] });
+  const cleanup = spyOn(retention, 'runSessionRetentionCleanup')
+    .mockRejectedValueOnce(new Error('transient'))
+    .mockResolvedValueOnce({ completedIds: [], failedIds: [] });
+  const { useUIStore } = await import('@/stores/useUIStore');
+  const nowSpy = spyOn(Date, 'now');
+  let clock = 10_000_000;
+  nowSpy.mockImplementation(() => clock);
+  useUIStore.setState({ autoDeleteLastRunAt: clock - 2 * retention.RETENTION_INTERVAL_MS });
+
+  await act(async () => root.render(React.createElement(CleanupHost)));
+  await flush();
+  expect(cleanup).toHaveBeenCalledTimes(1);
+
+  await pressAKey();
+  expect(cleanup).toHaveBeenCalledTimes(1);
+
+  clock += retention.RETENTION_INTERVAL_MS;
+  await pressAKey();
+  expect(cleanup).toHaveBeenCalledTimes(2);
+});

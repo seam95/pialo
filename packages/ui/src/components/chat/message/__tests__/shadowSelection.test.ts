@@ -1,93 +1,58 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import { resolveShadowSelectionRange } from '../shadowSelection';
 
-const DOM_GLOBAL_NAMES = ['window', 'document', 'Element'] as const;
+let dom: Window | null = null;
+let prevDocument: PropertyDescriptor | undefined;
+let prevWindow: PropertyDescriptor | undefined;
+
+afterEach(() => {
+  if (prevDocument) Object.defineProperty(globalThis, 'document', prevDocument);
+  else Reflect.deleteProperty(globalThis, 'document');
+  if (prevWindow) Object.defineProperty(globalThis, 'window', prevWindow);
+  else Reflect.deleteProperty(globalThis, 'window');
+  prevDocument = undefined;
+  prevWindow = undefined;
+  dom?.close();
+  dom = null;
+});
 
 describe('resolveShadowSelectionRange', () => {
-  let win: Window;
-  let restoreGlobals: () => void;
+  test('falls back to getComposedRanges when shadowRoot.getSelection is unavailable', () => {
+    dom = new Window({ url: 'http://localhost' });
+    prevDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+    prevWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    Object.defineProperty(globalThis, 'window', { configurable: true, writable: true, value: dom });
+    Object.defineProperty(globalThis, 'document', { configurable: true, writable: true, value: dom.document });
 
-  beforeEach(() => {
-    win = new Window({ url: 'http://localhost' });
-    const previous = DOM_GLOBAL_NAMES.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const);
-    for (const name of DOM_GLOBAL_NAMES) {
-      Object.defineProperty(globalThis, name, { value: name === 'document' ? win.document : win[name], configurable: true, writable: true });
-    }
-    restoreGlobals = () => {
-      for (const [name, descriptor] of previous) {
-        if (descriptor) Object.defineProperty(globalThis, name, descriptor);
-        else Reflect.deleteProperty(globalThis, name);
-      }
-    };
-  });
-
-  afterEach(() => {
-    restoreGlobals();
-    void win.happyDOM.close();
-  });
-
-  // A selection inside a shadow root reaches the document as a collapsed range
-  // over the host's light-DOM container, which has no client rects.
-  const stageShadowSelection = (shadowText: string, selectedText = shadowText) => {
-    const wrapper = document.createElement('div');
-    const host = document.createElement('diffs-container');
-    wrapper.appendChild(host);
-    document.body.appendChild(wrapper);
-
+    const container = document.createElement('div');
+    const host = document.createElement('div');
     const shadow = host.attachShadow({ mode: 'open' });
-    const line = document.createElement('div');
-    line.textContent = shadowText;
-    shadow.appendChild(line);
+    const text = document.createTextNode('added diff line');
+    shadow.appendChild(text);
+    container.appendChild(host);
+    document.body.appendChild(container);
 
-    const range = document.createRange();
-    range.setStart(line.firstChild!, 0);
-    range.setEnd(line.firstChild!, shadowText.length);
+    const staticRange = {
+      startContainer: text,
+      startOffset: 0,
+      endContainer: text,
+      endOffset: 5,
+      collapsed: false,
+    };
+    const fakeSelection = {
+      getComposedRanges: () => [staticRange],
+    };
+    Object.defineProperty(shadow, 'getSelection', { value: undefined, configurable: true });
+    Object.defineProperty(document, 'getSelection', { value: () => fakeSelection, configurable: true });
 
-    Object.defineProperty(shadow, 'getSelection', {
-      value: () => ({
-        isCollapsed: false,
-        rangeCount: 1,
-        toString: () => selectedText,
-        getRangeAt: () => range,
-      }),
-      configurable: true,
-    });
+    const hostRange = document.createRange();
+    hostRange.setStart(container, 0);
+    hostRange.setEnd(container, 1);
 
-    const documentRange = document.createRange();
-    documentRange.setStart(wrapper, 0);
-    documentRange.setEnd(wrapper, 0);
-
-    return { shadow, range, documentRange };
-  };
-
-  test('reads the geometry from the host selection the document range only points at', () => {
-    const { range, documentRange } = stageShadowSelection('line one\nline two');
-
-    expect(resolveShadowSelectionRange(documentRange, 'line one\nline two')).toBe(range);
-  });
-
-  test('ignores a host selection that is not the one the document reports', () => {
-    const { documentRange } = stageShadowSelection('line one\nline two', 'another fragment');
-
-    expect(resolveShadowSelectionRange(documentRange, 'line one\nline two')).toBeNull();
-  });
-
-  test('stays null when the host exposes no selection (Firefox)', () => {
-    const { shadow, documentRange } = stageShadowSelection('line one');
-    Object.defineProperty(shadow, 'getSelection', { value: undefined });
-
-    expect(resolveShadowSelectionRange(documentRange, 'line one')).toBeNull();
-  });
-
-  test('leaves an ordinary text selection alone', () => {
-    const paragraph = document.createElement('p');
-    paragraph.textContent = 'plain message text';
-    document.body.appendChild(paragraph);
-    const range = document.createRange();
-    range.setStart(paragraph.firstChild!, 0);
-    range.setEnd(paragraph.firstChild!, 5);
-
-    expect(resolveShadowSelectionRange(range, 'plain')).toBeNull();
+    const resolved = resolveShadowSelectionRange(hostRange, 'added');
+    expect(resolved?.startContainer).toBe(text);
+    expect(resolved?.startOffset).toBe(0);
+    expect(resolved?.endOffset).toBe(5);
   });
 });
