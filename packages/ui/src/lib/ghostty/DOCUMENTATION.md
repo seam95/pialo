@@ -145,6 +145,8 @@ On macOS 27 with Xcode 26+ SDKs the script works around a Zig 0.15.2 limitation:
 
 ## Verification
 
+`CapturedTerminalKeys` (`keyboardOwnership.ts`) consumes `preventDefault()`d shortcut presses, repeats, and matching releases before they reach the PTY encoder, while `isTerminalAltGraphText` keeps AltGraph printable characters out of shortcut capture.
+
 ```sh
 bun test packages/ui/src/lib/ghostty packages/ui/src/components/terminal
 bun run --cwd packages/ui type-check

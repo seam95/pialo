@@ -1,5 +1,6 @@
 import React from 'react';
 import { isVimEditorEventTarget } from '@/lib/editorFocus';
+import { isTerminalAltGraphText } from '@/lib/ghostty/keyboardOwnership';
 import { getTerminalFocusOwner, isTerminalEventTarget } from '@/lib/terminalFocus';
 import { isMobileSurfaceRuntime } from '@/lib/runtimeSurface';
 import { useSessionUIStore } from '@/sync/session-ui-store';
@@ -48,6 +49,7 @@ import {
   getActiveSelectionToolbarVersion,
   hasActiveSelectionToolbar,
   invokeActiveSelectionAddToChat,
+  readTerminalSelectionAttachment,
 } from '@/lib/addSelectionToChat';
 import { isIMECompositionEvent } from '@/lib/ime';
 import { useComposerAbortEscape } from './useComposerAbortEscape';
@@ -96,6 +98,7 @@ export const useKeyboardShortcuts = () => {
   const selectionToolbarDispatcherRef = React.useRef<ShortcutDispatcher | null>(null);
   const selectionToolbarVersionRef = React.useRef(-1);
   const heldKeysRef = React.useRef<Set<string>>(new Set());
+  const terminalSelectionKeysRef = React.useRef(new Map<string, EventTarget>());
   const inputRedirectRef = React.useRef<ComposerInputRedirect | null>(null);
   if (!inputRedirectRef.current) inputRedirectRef.current = createComposerInputRedirect();
   const inputRedirect = inputRedirectRef.current;
@@ -211,7 +214,12 @@ export const useKeyboardShortcuts = () => {
       });
     },
     open_settings: handleSettingsShortcut,
-    add_selection_to_chat: () => addSelectionToChat({ focusWhenEmpty: false }),
+    add_selection_to_chat: (event) => {
+      if (getTerminalFocusOwner(event.target) !== 'main') return addSelectionToChat({ focusWhenEmpty: false });
+      const attach = readTerminalSelectionAttachment(event.target);
+      if (!attach) return false;
+      attach();
+    },
     toggle_sidebar: () => {
       const state = useUIStore.getState();
       if (state.isMobile) state.setSessionSwitcherOpen(!state.isSessionSwitcherOpen);
@@ -321,12 +329,33 @@ export const useKeyboardShortcuts = () => {
       return handler ? handler(event) !== false : false;
     };
     const terminalZoomKeyCodes = new Set<string>();
+    const terminalSelectionKeys = terminalSelectionKeysRef.current;
+    const getBinding = (actionId: ShortcutActionId) => getEffectiveShortcutCombo(
+      actionId,
+      useUIStore.getState().shortcutOverrides,
+    );
+    const terminalSelectionDispatcher = new ShortcutDispatcher({
+      registry: shortcutRegistry,
+      getBinding,
+      actionIds: ['add_selection_to_chat'],
+      canStartSequence: (event) => readTerminalSelectionAttachment(event.target) !== null,
+    });
     const handleTerminalShortcutCapture = (event: KeyboardEvent) => {
-      if (!isTerminalEventTarget(event.target)) return;
-      const getBinding = (actionId: ShortcutActionId) => getEffectiveShortcutCombo(
-        actionId,
-        useUIStore.getState().shortcutOverrides,
-      );
+      const owner = getTerminalFocusOwner(event.target);
+      const target = event.target;
+      const terminalSelectionEligible = owner === 'main'
+        && target !== null && target === document.activeElement
+        && !event.defaultPrevented
+        && !isIMECompositionEvent(event)
+        && !isTerminalAltGraphText(event)
+        && !shortcutRegistry.isSuspended()
+        && !hasActiveSelectionToolbar();
+      const prefixTarget = terminalSelectionDispatcher.getActivePrefixTarget();
+      const completingSequence = terminalSelectionEligible && prefixTarget === event.target;
+      if (prefixTarget && !completingSequence) {
+        terminalSelectionDispatcher.clear();
+      }
+      if (!owner) return;
       const actionId = eventMatchesShortcut(event, getBinding('toggle_terminal')) ? 'toggle_terminal'
         : eventMatchesShortcut(event, getBinding('toggle_context_panel_expanded')) ? 'toggle_context_panel_expanded' : null;
       if (actionId && invokeRegistered(actionId, event)) {
@@ -334,7 +363,21 @@ export const useKeyboardShortcuts = () => {
         event.stopPropagation();
         return;
       }
-      if (getTerminalFocusOwner(event.target) === 'main' && !isDesktopShell() && !isMobileSurfaceRuntime() && !event.defaultPrevented && !isIMECompositionEvent(event)) {
+      if (terminalSelectionEligible) {
+        if (completingSequence && event.key === 'Escape' && !readTerminalSelectionAttachment(event.target)) {
+          terminalSelectionDispatcher.clear();
+          return;
+        }
+        const handled = completingSequence
+          ? terminalSelectionDispatcher.dispatchActivePrefix(event)
+          : terminalSelectionDispatcher.dispatch(event);
+        if (handled) {
+          terminalSelectionKeys.set(event.code, target);
+          event.preventDefault();
+          return;
+        }
+      }
+      if (owner === 'main' && !isDesktopShell() && !isMobileSurfaceRuntime() && !event.defaultPrevented && !isIMECompositionEvent(event)) {
         const zoom = eventMatchesShortcut(event, getBinding('zoom_in')) ? 'zoom-in'
           : eventMatchesShortcut(event, getBinding('zoom_out')) ? 'zoom-out'
           : eventMatchesShortcut(event, getBinding('zoom_reset')) ? 'zoom-reset' : null;
@@ -376,7 +419,7 @@ export const useKeyboardShortcuts = () => {
       }
     };
     const handleEscapeKeyDownCapture = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || (event.defaultPrevented && isTerminalEventTarget(event.target))) return;
       if (hasPreviewDismissLayer()) return;
       if (dispatcher.handleEscape()) {
         event.preventDefault();
@@ -517,7 +560,21 @@ export const useKeyboardShortcuts = () => {
         });
       });
     };
+    const handlePrefixPress = (event: PointerEvent) => {
+      if (isEditableEventTarget(event.target)) dispatcher.clear();
+      terminalSelectionDispatcher.clear();
+    };
+    const handleTerminalPrefixFocus = (event: FocusEvent) => {
+      const prefixTarget = terminalSelectionDispatcher.getActivePrefixTarget();
+      if (prefixTarget && prefixTarget !== event.target) terminalSelectionDispatcher.clear();
+    };
     const handleKeyHoldDown = (event: KeyboardEvent) => {
+      if (!event.repeat) terminalSelectionKeys.delete(event.code);
+      if (terminalSelectionKeys.has(event.code)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
       inputRedirect.clearPendingMiddleClick();
       heldKeysRef.current.add(event.key.toLowerCase());
       heldKeysRef.current.add(resolveShortcutEventKey(event).toLowerCase());
@@ -525,13 +582,21 @@ export const useKeyboardShortcuts = () => {
     const handleKeyUp = (event: KeyboardEvent) => {
       heldKeysRef.current.delete(event.key.toLowerCase());
       heldKeysRef.current.delete(resolveShortcutEventKey(event).toLowerCase());
+      const selectionKeyTarget = terminalSelectionKeys.get(event.code);
+      terminalSelectionKeys.delete(event.code);
+      if (selectionKeyTarget && selectionKeyTarget !== event.target) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
       if (terminalZoomKeyCodes.delete(event.code)) event.stopPropagation();
     };
     const handleBlur = () => {
       heldKeysRef.current.clear();
       terminalZoomKeyCodes.clear();
+      terminalSelectionKeys.clear();
       dispatcher.handleBlur();
       selectionToolbarDispatcher.handleBlur();
+      terminalSelectionDispatcher.handleBlur();
     };
     window.addEventListener('keydown', handleKeyHoldDown, true);
     window.addEventListener('keydown', handleSelectionToolbarKeyDownCapture, true);
@@ -542,10 +607,12 @@ export const useKeyboardShortcuts = () => {
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keydown', handleAbortEscapeKeyDown);
     window.addEventListener('blur', handleBlur);
+    window.addEventListener('pointerdown', handlePrefixPress, true);
     window.addEventListener('pointerdown', inputRedirect.rememberColumn, true);
     window.addEventListener('pointerup', inputRedirect.releaseMiddleClick, true);
     window.addEventListener('pointercancel', inputRedirect.releaseMiddleClick, true);
     window.addEventListener('focusin', inputRedirect.rememberColumn, true);
+    window.addEventListener('focusin', handleTerminalPrefixFocus, true);
     const captureMiddleClickPaste = isLinuxPlatform();
     const handleMiddleClickPaste = (event: ClipboardEvent) => {
       inputRedirect.captureMiddleClickPaste(event);
@@ -556,10 +623,12 @@ export const useKeyboardShortcuts = () => {
     window.addEventListener('paste', handlePaste);
     window.addEventListener('focus', handleWindowFocus);
     return () => {
+      window.removeEventListener('pointerdown', handlePrefixPress, true);
       window.removeEventListener('pointerdown', inputRedirect.rememberColumn, true);
       window.removeEventListener('pointerup', inputRedirect.releaseMiddleClick, true);
       window.removeEventListener('pointercancel', inputRedirect.releaseMiddleClick, true);
       window.removeEventListener('focusin', inputRedirect.rememberColumn, true);
+      window.removeEventListener('focusin', handleTerminalPrefixFocus, true);
       if (captureMiddleClickPaste) {
         window.removeEventListener('paste', handleMiddleClickPaste, true);
       }

@@ -33,6 +33,7 @@ A hook here owns the lifetime of what it subscribes to. Mechanics that another m
 ### Terminal keepalive
 
 - Terminals are touched once per directory. A terminal inside an isolated space is touched in that space, so its own runtime sees the activity and does not idle-reap a session whose tab is still open.
+- `useTerminalSelectionForChat` owns attaching the main terminal's selected output to chat and registers it with `addSelectionToChat.ts` so `useKeyboardShortcuts` only consumes `add_selection_to_chat` in the terminal when a selection exists; otherwise `Ctrl+L` reaches the shell unchanged.
 
 ### Catalog reads
 
