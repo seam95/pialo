@@ -242,7 +242,7 @@ type StringSettingsKey =
   | 'selectionApprovalText';
 
 type ClearableStringSettingsKey =
-  | 'managedRemoteTunnelHostname' | 'managedRemoteTunnelSelectedPresetId' | 'defaultModel' | 'defaultVariant'
+  | 'managedRemoteTunnelHostname' | 'managedRemoteTunnelSelectedPresetId' | 'defaultModel' | 'defaultVariant' | 'sessionTitleModel'
   | 'smallModelOverride' | 'smallModelVariant' | 'walkthroughModelOverride' | 'walkthroughModelVariant'
   | 'fallbackModel' | 'fallbackVariant' | 'defaultGitIdentityId' | 'zenModel';
 
@@ -880,6 +880,10 @@ export const createSettingsHelpers = (dependencies: SettingsHelpersDependencies)
     if (isString(candidate.defaultModel)) {
       const trimmed = candidate.defaultModel.trim();
       result.defaultModel = trimmed.length > 0 ? trimmed : undefined;
+    }
+    if (isString(candidate.sessionTitleModel)) {
+      const trimmed = candidate.sessionTitleModel.trim();
+      result.sessionTitleModel = trimmed.length > 0 ? trimmed : undefined;
     }
     const lastSelectedModel = lastSelectedModelSchema.safeParse(candidate.lastSelectedModel);
     if (lastSelectedModel.success) {

@@ -89,12 +89,7 @@ import { readSessionTranscript } from './session-projection.js';
 import { createSessionLifecycle } from './session-lifecycle.js';
 import type { SessionArchiveReader } from './session-summary-state.js';
 import { createPiSessionManager, type PiSessionManager } from './session-manager.js';
-import {
-  createSessionTitleController,
-  normalizeTitleInput,
-  parseGeneratedTitle,
-  SESSION_TITLE_SYSTEM_PROMPT,
-} from './session-title.js';
+import { createSessionTitleController, normalizeTitleInput, parseGeneratedTitle, resolveSessionTitleModel, SESSION_TITLE_SYSTEM_PROMPT } from './session-title.js';
 import type { SessionTitleStore } from '../host-sessions/session-title-store.js';
 import type { createSessionMetadataStore } from '../host-sessions/session-metadata-store.js';
 
@@ -147,6 +142,7 @@ export interface PiHostOptions {
   getSubsessionNewTaskPrompt?: () => Promise<SubsessionNewTaskPrompt>;
   isSubsessionWaitsEnabled?: () => Promise<boolean>;
   isSubsessionLeadEnabled?: () => Promise<boolean>;
+  getSessionTitleModel?: () => Promise<string | undefined>;
   fetchImpl?: typeof fetch;
   log?: { warn: (message: string, error?: Error) => void };
 }
@@ -271,7 +267,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
   });
   const images = createImageStore();
   const generation = createPiRuntimeGenerationRuntime();
-  const titles = createSessionTitleController<Model<string>>({
+  const titleDeps: Parameters<typeof createSessionTitleController<Model<string>>>[0] = {
     store: options.sessionTitleStore ?? null,
     generate: async (input, model, signal) => {
       const runtime = (await generation.getGeneration()).runtime;
@@ -285,7 +281,9 @@ export function createPiHost(options: PiHostOptions): PiHost {
       );
       return parseGeneratedTitle(textOfAssistantMessage(message));
     },
-  });
+  };
+  if (options.getSessionTitleModel) titleDeps.resolveModel = async (fallback) => resolveSessionTitleModel(await options.getSessionTitleModel?.(), (await generation.getGeneration()).runtime, fallback);
+  const titles = createSessionTitleController<Model<string>>(titleDeps);
   const modelsFile = createModelsFileRuntime();
   const trash = createTrashRuntime(options.trashFile);
   const toolResponses: ToolResponseRegistry = createToolResponseRegistry({

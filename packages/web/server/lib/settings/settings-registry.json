@@ -474,6 +474,9 @@
     "defaultVariant": {
       "scope": "profile"
     },
+    "sessionTitleModel": {
+      "scope": "profile"
+    },
     "accountSwitchProviders": {
       "scope": "profile"
     },

@@ -545,7 +545,9 @@ Pi 在用户提交时创建 steer 和 follow-up 的消息对象，两者要等�
   never waits on a model. That name comes from what the person typed, with
   session links and image chips removed; the message text would name the
   session after the attachment or the reference instead. As that turn starts,
-  one request with the session's own model runs in parallel and replaces the
+  one request with the configured `sessionTitleModel` (when it is available in
+  Pi's live snapshot, otherwise falling back to the session's own model) runs in
+  parallel and replaces the
   name with three to seven words. The request and its write guard both read the
   message text, because the display text holds only placeholders. Comparing the
   two, as an earlier version did, dropped the generated title for every

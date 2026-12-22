@@ -7,6 +7,7 @@ import { firstPartyIntegrationsI18n } from './first-party-integrations.i18n';
 import { thirdPartyIntegrationI18n } from './third-party-integrations.i18n';
 import { extensionCatalogI18n } from './extension-catalog.i18n';
 import { extensionPowersI18n } from './extension-powers.i18n';
+import { sessionTitleModelSettingsI18n } from './session-title-model-settings.i18n';
 export const settingsDict = {
   'settings.themeImport.selectAll': 'Tümünü seç',
   'settings.themeImport.deselectAll': 'Tümünün seçimini kaldır',
@@ -2333,6 +2334,7 @@ export const settingsDict = {
   ...thirdPartyIntegrationI18n.tr,
   ...extensionCatalogI18n.tr,
   ...extensionPowersI18n.tr,
+  ...sessionTitleModelSettingsI18n.tr,
   'settings.commands.page.field.subagent': 'Alt oturumda çalıştır',
   'settings.commands.page.field.subagentTooltip': 'Komut geçerli oturum yerine arka planda bir alt oturumda çalışır.',
   'settings.common.legacyFormat.note': 'Bu dosya hâlâ Pialo 1 biçimini kullanıyor. Sonraki kayıt onu Pialo 2 olarak yeniden yazacak.',

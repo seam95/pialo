@@ -152,9 +152,38 @@ function hasUserMessage(messages: readonly AgentMessage[]): boolean {
   return messages.some((message) => message.role === 'user');
 }
 
+export interface TitleModelRuntime<ModelHandle extends { provider: string; id: string } = Model<string>> {
+  getAvailableSnapshot: () => readonly ModelHandle[];
+}
+
+export function parseTitleModelIdentifier(raw: string | undefined): { provider: string; id: string } | null {
+  const trimmed = raw?.trim();
+  if (!trimmed) return null;
+  const slash = trimmed.indexOf('/');
+  if (slash <= 0 || slash === trimmed.length - 1) return null;
+  const provider = trimmed.slice(0, slash).trim();
+  const id = trimmed.slice(slash + 1).trim();
+  if (!provider || !id) return null;
+  return { provider, id };
+}
+
+export function resolveSessionTitleModel<ModelHandle extends { provider: string; id: string }>(
+  configured: string | undefined,
+  runtime: TitleModelRuntime<ModelHandle>,
+  fallback: ModelHandle | undefined,
+): ModelHandle | undefined {
+  const parsed = parseTitleModelIdentifier(configured);
+  if (!parsed) return fallback;
+  return runtime
+    .getAvailableSnapshot()
+    .find((candidate) => candidate.provider === parsed.provider && candidate.id === parsed.id)
+    ?? fallback;
+}
+
 interface SessionTitleControllerDependencies<ModelHandle> {
   store: SessionTitleStore | null;
   generate: SessionTitleGenerator<ModelHandle>;
+  resolveModel?: (fallback: ModelHandle | undefined) => Promise<ModelHandle | undefined>;
 }
 
 export function createSessionTitleController<ModelHandle>(
@@ -202,7 +231,15 @@ export function createSessionTitleController<ModelHandle>(
     if (!state) return;
     if (state.source === 'manual' || state.source === 'generated') return;
     if (charCount(normalizeTitleInput(input)) < MIN_GENERATED_TITLE_INPUT_CHARS) return;
-    const model = session.model;
+    let model = session.model;
+    if (dependencies.resolveModel) {
+      try {
+        model = await dependencies.resolveModel(session.model);
+      } catch (error) {
+        console.warn(`[pi] session title model resolution failed for ${sessionId}`, error);
+        model = session.model;
+      }
+    }
     if (!model) return;
     const currentName = session.sessionName?.trim() || null;
     if (state.source === undefined && currentName !== null && currentName !== titleFromInput(input)) return;

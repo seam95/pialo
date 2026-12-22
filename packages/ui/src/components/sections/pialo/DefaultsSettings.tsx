@@ -9,6 +9,7 @@ import { parseModelIdentifier } from '@/lib/modelIdentifier';
 import { ALL_THINKING_LEVELS } from '@/lib/modelEfforts';
 import { ModelThinkingPicker, type ModelThinkingValue } from '@/components/model-picker/ModelThinkingPicker';
 import { PermissionDefaultModeField } from './PermissionDefaultModeField';
+import { SessionTitleModelField } from './SessionTitleModelField';
 import { defaultModelUpdateFor, defaultThinkingUpdateFor } from './sessionDefaultPicks';
 
 export const DefaultsSettings: React.FC = () => {
@@ -85,6 +86,7 @@ export const DefaultsSettings: React.FC = () => {
             disabled={!loaded || unavailable || saving}
           />
         </SettingsFieldRow>
+        <SessionTitleModelField />
         <PermissionDefaultModeField />
       </div>
     </SettingsSection>

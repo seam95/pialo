@@ -16,7 +16,7 @@ branches in `SettingsView.tsx`.
 
 ## Behavior 与 AGENTS.md 自动保存
 
-`behavior/` 聚合智能体的默认执行行为，单页依次展示新会话默认（模型、思考级别、权限模式）、运行中消息调度（插话/排队及多条投递方式）、上下文自动压缩和全局 `AGENTS.md`。
+`behavior/` 聚合智能体的默认执行行为，单页依次展示新会话默认（模型、思考级别、会话标题模型、权限模式）、运行中消息调度（插话/排队及多条投递方式）、上下文自动压缩和全局 `AGENTS.md`。
 
 `behavior/AgentsMdEditor.tsx` 是唯一使用 `shared/SettingsAutosave.tsx` 的组件，同时服务于全局“行为”页和“项目 > 能力 > 指令”视图：
 

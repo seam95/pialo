@@ -327,6 +327,13 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     titleKey: 'settings.pialo.defaults.field.defaultModel',
     keywords: ['model', 'provider', 'new sessions', 'thinking', 'reasoning', 'variant'],
   },
+  {
+    id: 'sessions.title-model',
+    page: 'behavior',
+    titleKey: 'settings.pialo.defaults.titleModel.title',
+    descriptionKey: 'settings.pialo.defaults.titleModel.description',
+    keywords: ['session title', 'title model', 'auto title', 'rename', '会话标题', '标题模型'],
+  },
 
   {
     id: 'sessions.permission-default',

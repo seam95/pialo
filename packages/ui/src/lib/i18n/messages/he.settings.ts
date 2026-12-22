@@ -7,6 +7,7 @@ import { firstPartyIntegrationsI18n } from './first-party-integrations.i18n';
 import { thirdPartyIntegrationI18n } from './third-party-integrations.i18n';
 import { extensionCatalogI18n } from './extension-catalog.i18n';
 import { extensionPowersI18n } from './extension-powers.i18n';
+import { sessionTitleModelSettingsI18n } from './session-title-model-settings.i18n';
 export const settingsDict = {
   'settings.sourceControl.ssh.title': 'מפתחות SSH',
   'settings.sourceControl.ssh.load': 'הצג מפתחות',
@@ -2364,6 +2365,7 @@ export const settingsDict = {
   ...thirdPartyIntegrationI18n.he,
   ...extensionCatalogI18n.he,
   ...extensionPowersI18n.he,
+  ...sessionTitleModelSettingsI18n.he,
   ...guestIntegrationsI18n.he,
   ...extensionsSettingsI18n.he,
   ...settingsLayoutI18n.he,

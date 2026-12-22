@@ -11,6 +11,8 @@ import {
   firstUserText,
   normalizeTitleInput,
   parseGeneratedTitle,
+  parseTitleModelIdentifier,
+  resolveSessionTitleModel,
   titleFromInput,
   titleTextOf,
   type TitleSession,
@@ -455,5 +457,73 @@ describe('session title controller', () => {
 
     expect(name()).toBe('Manual title');
     expect(state('ses_1').source).toBe('manual');
+  });
+
+  it('resolves an available title model override and falls back safely', () => {
+    const override: TestModel = { provider: 'alt', id: 'fast' };
+    const runtime = { getAvailableSnapshot: () => [model, override] };
+
+    expect(parseTitleModelIdentifier('alt/fast')).toEqual({ provider: 'alt', id: 'fast' });
+    expect(parseTitleModelIdentifier('openrouter/vendor/fast')).toEqual({ provider: 'openrouter', id: 'vendor/fast' });
+    expect(parseTitleModelIdentifier('malformed')).toBeNull();
+    expect(resolveSessionTitleModel('alt/fast', runtime, model)).toEqual(override);
+    expect(resolveSessionTitleModel(undefined, runtime, model)).toEqual(model);
+    expect(resolveSessionTitleModel('malformed', runtime, model)).toEqual(model);
+    expect(resolveSessionTitleModel('missing/model', runtime, model)).toEqual(model);
+  });
+
+  it('uses the resolved model override, falls back when resolution throws, and skips when no model exists', async () => {
+    const override: TestModel = { provider: 'alt', id: 'fast' };
+    const usedModels: TestModel[] = [];
+    const { store } = fakeStore({ source: 'first_input', attempted: false });
+    const { session } = fakeSession({
+      name: 'Fix the login redirect',
+      messages: [userMessage('Fix the login redirect')],
+    });
+    const titles = createSessionTitleController<TestModel>({
+      store,
+      resolveModel: async () => override,
+      generate: async (_input, selectedModel) => {
+        usedModels.push(selectedModel);
+        return 'Fix login redirect';
+      },
+    });
+    await titles.afterSettled(session, () => true);
+    expect(usedModels).toEqual([override]);
+
+    const fallbackModels: TestModel[] = [];
+    const fallbackStore = fakeStore({ source: 'first_input', attempted: false });
+    const fallbackTitles = createSessionTitleController<TestModel>({
+      store: fallbackStore.store,
+      resolveModel: async () => {
+        throw new Error('registry unavailable');
+      },
+      generate: async (_input, selectedModel) => {
+        fallbackModels.push(selectedModel);
+        return 'Fix login redirect';
+      },
+    });
+    await fallbackTitles.afterSettled(session, () => true);
+    expect(fallbackModels).toEqual([model]);
+
+    let skippedCalls = 0;
+    const emptyStore = fakeStore({ source: 'first_input', attempted: false });
+    const noModelSession: TitleSession<TestModel> = {
+      sessionId: 'ses_1',
+      model: undefined,
+      messages: [userMessage('Fix the login redirect')],
+      sessionName: 'Fix the login redirect',
+      setSessionName: () => undefined,
+    };
+    const emptyTitles = createSessionTitleController<TestModel>({
+      store: emptyStore.store,
+      resolveModel: async () => undefined,
+      generate: async () => {
+        skippedCalls += 1;
+        return 'Fix login redirect';
+      },
+    });
+    await emptyTitles.afterSettled(noModelSession, () => true);
+    expect(skippedCalls).toBe(0);
   });
 });

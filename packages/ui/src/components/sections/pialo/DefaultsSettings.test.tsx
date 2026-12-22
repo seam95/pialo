@@ -14,6 +14,7 @@ type ProviderState = {
 type ConfigState = {
   providers: ProviderState[];
   modelsMetadata: Map<string, never>;
+  getModelMetadata: () => undefined;
   setProvider: () => void;
   setModel: () => void;
   setAgent: () => void;
@@ -34,6 +35,7 @@ type ConfigState = {
 const configState: ConfigState = {
   providers: [],
   modelsMetadata: new Map<string, never>(),
+  getModelMetadata: () => undefined,
   setProvider: () => undefined,
   setModel: () => undefined,
   setAgent: () => undefined,
@@ -138,14 +140,15 @@ mock.module('@/components/sections/shared/SettingsSection', () => ({
   ),
 }));
 
-const { DefaultsSettings } = await import('./DefaultsSettings');
+let DefaultsSettings: typeof import('./DefaultsSettings')['DefaultsSettings'];
 
 describe('DefaultsSettings', () => {
   let windowInstance: Window;
   let root: Root;
   let host: HTMLDivElement;
+  const globalDescriptors = new Map<string, PropertyDescriptor | undefined>();
 
-  beforeEach(() => {
+  beforeEach(async () => {
     configState.settingsDefaultsUnavailable = false;
     savedSettings = {
       defaultModel: 'sidecar/model',
@@ -154,23 +157,46 @@ describe('DefaultsSettings', () => {
     updateCalls.length = 0;
     savedUpdates.length = 0;
     configState.providers = [{ id: 'sidecar', name: 'Sidecar', models: [{ id: 'model', modelID: 'model', providerID: 'sidecar', name: 'Model', variants: [{ id: 'high' }, { id: 'low' }] }] }];
-    windowInstance = new Window({ url: 'http://localhost/' });
-    // SAFETY: the test installs a happy-dom Window for the component and restores the original global afterward.
-    Object.assign(globalThis, {
+    windowInstance = new Window({ url: 'http://localhost/', width: 1280, height: 800 });
+    const values = {
       window: windowInstance,
       document: windowInstance.document,
       navigator: windowInstance.navigator,
+      localStorage: windowInstance.localStorage,
+      sessionStorage: windowInstance.sessionStorage,
       Node: windowInstance.Node,
       Element: windowInstance.Element,
       HTMLElement: windowInstance.HTMLElement,
+      HTMLInputElement: windowInstance.HTMLInputElement,
+      HTMLButtonElement: windowInstance.HTMLButtonElement,
+      SVGElement: windowInstance.SVGElement,
+      Document: windowInstance.Document,
+      ShadowRoot: windowInstance.ShadowRoot,
       Event: windowInstance.Event,
       MouseEvent: windowInstance.MouseEvent,
+      PointerEvent: windowInstance.PointerEvent,
+      KeyboardEvent: windowInstance.KeyboardEvent,
+      FocusEvent: windowInstance.FocusEvent,
+      CustomEvent: windowInstance.CustomEvent,
+      ResizeObserver: windowInstance.ResizeObserver,
       MutationObserver: windowInstance.MutationObserver,
       getComputedStyle: windowInstance.getComputedStyle.bind(windowInstance),
       requestAnimationFrame: windowInstance.requestAnimationFrame.bind(windowInstance),
       cancelAnimationFrame: windowInstance.cancelAnimationFrame.bind(windowInstance),
       IS_REACT_ACT_ENVIRONMENT: true,
-    });
+    };
+    globalDescriptors.clear();
+    for (const [name, value] of Object.entries(values)) {
+      globalDescriptors.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
+      Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+    }
+    for (const [name, size] of [['clientHeight', 400], ['clientWidth', 380]] as const) {
+      Object.defineProperty(windowInstance.HTMLElement.prototype, name, {
+        configurable: true,
+        get(this: HTMLElement) { return this.classList.contains('overlay-scrollbar-target') ? size : 0; },
+      });
+    }
+    ({ DefaultsSettings } = await import('./DefaultsSettings'));
     host = document.createElement('div');
     document.body.appendChild(host);
     root = createRoot(host);
@@ -178,7 +204,13 @@ describe('DefaultsSettings', () => {
 
   afterEach(async () => {
     await act(async () => root.unmount());
+    await windowInstance.happyDOM.abort();
     windowInstance.close();
+    for (const [name, descriptor] of globalDescriptors) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else Reflect.deleteProperty(globalThis, name);
+    }
+    globalDescriptors.clear();
   });
 
   const triggers = () => Array.from(host.querySelectorAll<HTMLButtonElement>('button[aria-label="settings.pialo.defaults.field.model"]'));
@@ -217,5 +249,73 @@ describe('DefaultsSettings', () => {
     expect(defaultThinkingUpdateFor(null)).toEqual({ thinkingLevel: null });
     expect(defaultThinkingUpdateFor(undefined)).toEqual({ thinkingLevel: null });
     expect(defaultThinkingUpdateFor('sometimes')).toBeNull();
+  });
+
+  const titleTrigger = () => host.querySelector<HTMLButtonElement>('button[aria-label="settings.pialo.defaults.titleModel.title"]');
+
+  test('shows the default label when sessionTitleModel is unset and flags a missing saved model', async () => {
+    await act(async () => {
+      root.render(<DefaultsSettings />);
+      await Promise.resolve();
+    });
+    expect(titleTrigger()?.textContent).toContain('settings.pialo.defaults.titleModel.default');
+
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    savedSettings = {
+      defaultModel: 'sidecar/model',
+      defaultVariant: 'high',
+      sessionTitleModel: 'sidecar/model',
+    };
+    configState.providers = [];
+    await act(async () => {
+      root.render(<DefaultsSettings />);
+      await Promise.resolve();
+    });
+    expect(titleTrigger()?.textContent).toContain('sidecar/model');
+    expect(host.textContent).toContain('settings.pialo.defaults.field.modelUnavailable');
+  });
+
+  test('saves a selected session title model and resets it back to default', async () => {
+    await act(async () => {
+      root.render(<DefaultsSettings />);
+      await Promise.resolve();
+    });
+    const trigger = titleTrigger();
+    expect(trigger?.disabled).toBe(false);
+
+    await act(async () => {
+      trigger?.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    const modelOption = [...document.querySelectorAll<HTMLElement>('[role="option"]')]
+      .find((el) => el.getAttribute('aria-label') !== 'settings.pialo.defaults.titleModel.default' && el.textContent?.includes('Model'));
+    if (!modelOption) throw new Error('Missing model option in title model picker');
+    await act(async () => {
+      modelOption.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(updateCalls).toEqual([{ sessionTitleModel: 'sidecar/model' }]);
+    expect(titleTrigger()?.textContent).toContain('sidecar/model');
+
+    await act(async () => {
+      titleTrigger()?.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    const defaultOption = document.querySelector<HTMLElement>('[role="option"][aria-label="settings.pialo.defaults.titleModel.default"]');
+    if (!defaultOption) throw new Error('Missing default option in title model picker');
+    await act(async () => {
+      defaultOption.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(updateCalls).toEqual([
+      { sessionTitleModel: 'sidecar/model' },
+      { sessionTitleModel: '' },
+    ]);
+    expect(titleTrigger()?.textContent).toContain('settings.pialo.defaults.titleModel.default');
   });
 });

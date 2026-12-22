@@ -283,6 +283,7 @@ describe('settings search', () => {
     expect(find('字体大小')).toContain('appearance.ui-font-size');
     expect(find('字体大小')).not.toContain('appearance.interface-font-size');
     expect(find('行高')).toContain('appearance.chat-line-height');
+    expect(find('标题模型')).toContain('sessions.title-model');
   });
 
   test('does not index removed pages', () => {
