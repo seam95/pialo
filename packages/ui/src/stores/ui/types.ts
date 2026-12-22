@@ -123,6 +123,7 @@ export interface UIStore {
   contextEditorVisible: boolean;
   contextEditorTreeWidth: number;
   contextZoneSizes: Partial<Record<ContextZone, number>>;
+  expandedContextZone: ContextZone | null;
   contextZoneExpandedChatSizes: Partial<Record<ContextZone, number>>;
   workStatusExpandedSections: Record<string, boolean>;
   messageQueueExpanded: boolean;

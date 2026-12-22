@@ -171,4 +171,21 @@ describe('mergeSessionInputHistory', () => {
     expect(values.map((value) => value.text)).toEqual(['first', 'second', 'reverted', 'fourth']);
     expect(values[1]?.attachments[0]?.filename).toBe('server.txt');
   });
+
+  test('skips blank entries without restorable attachments when reading and merging history', () => {
+    const emptyEntry: InputHistoryEntry = {
+      text: '   ',
+      attachmentKeys: [],
+      restorableAttachments: [],
+      submittedAt: 1000,
+    };
+    const validEntry: InputHistoryEntry = {
+      text: 'keep me',
+      attachmentKeys: [],
+      restorableAttachments: [],
+      submittedAt: 2000,
+    };
+    expect(mapInputHistoryEntriesToValues([emptyEntry, validEntry]).map((value) => value.text)).toEqual(['keep me']);
+    expect(mergeSessionInputHistory([{ text: '  ', createdAt: 1 }, { text: 'from transcript', createdAt: 2 }], [emptyEntry, validEntry]).map((value) => value.text)).toEqual(['from transcript', 'keep me']);
+  });
 });

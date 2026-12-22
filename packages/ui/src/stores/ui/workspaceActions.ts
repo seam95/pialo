@@ -1,5 +1,5 @@
 import { shownMobileWorkspaceTabs, storedMobileWorkspaceTabOrder } from '@/lib/mobileWorkspaceTabs';
-import { carrySurfaceToZone, getZoneView, withZoneView, zoneOfMode, CONTEXT_ZONES } from '@/lib/workspace/zones';
+import { carrySurfaceToZone, getZoneView, withZoneView, zoneOfMode } from '@/lib/workspace/zones';
 import type { ContextZonePlacement } from '@/lib/workspace/zones';
 import { sanitizeWorkStatusSectionOrder } from '@/components/chat/work-status/sections';
 import { clampContextEditorTreeWidth } from './preferences';
@@ -112,21 +112,7 @@ export const createWorkspaceActions: UIStoreSlice<
       return;
     }
 
-    set((state) => {
-      const prev = state.contextPanelByDirectory[normalizedDirectory];
-      const current = touchContextPanelState(prev, state.contextSurfaceZones);
-      const expanded = !getZoneView(current, zone).expanded;
-      let next = current;
-      for (const other of CONTEXT_ZONES) {
-        next = withZoneView(next, other, { expanded: other === zone ? expanded : false });
-      }
-      const byDirectory = {
-        ...state.contextPanelByDirectory,
-        [normalizedDirectory]: next,
-      };
-
-      return { contextPanelByDirectory: clampContextPanelRoots(byDirectory, 20) };
-    });
+    set((state) => ({ expandedContextZone: state.expandedContextZone === zone ? null : zone }));
   },
 
   setContextZoneSize: (zone, size) => {
@@ -160,7 +146,11 @@ export const createWorkspaceActions: UIStoreSlice<
         byDirectory[directory] = carrySurfaceToZone(panel, mode, from, zone, placement);
       }
 
-      return { contextSurfaceZones: placement, contextPanelByDirectory: byDirectory };
+      return {
+        contextSurfaceZones: placement,
+        contextPanelByDirectory: byDirectory,
+        expandedContextZone: state.expandedContextZone === from ? null : state.expandedContextZone,
+      };
     });
   },
 

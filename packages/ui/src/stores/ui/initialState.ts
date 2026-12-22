@@ -23,6 +23,7 @@ export const createInitialUIState = (): Pick<UIStore,
   | 'contextEditorVisible'
   | 'contextEditorTreeWidth'
   | 'contextZoneSizes'
+  | 'expandedContextZone'
   | 'contextZoneExpandedChatSizes'
   | 'workStatusExpandedSections'
   | 'messageQueueExpanded'
@@ -168,6 +169,7 @@ export const createInitialUIState = (): Pick<UIStore,
   contextEditorVisible: true,
   contextEditorTreeWidth: DEFAULT_CONTEXT_EDITOR_TREE_WIDTH,
   contextZoneSizes: {},
+  expandedContextZone: null,
   contextZoneExpandedChatSizes: {},
   workStatusExpandedSections: {},
   messageQueueExpanded: false,

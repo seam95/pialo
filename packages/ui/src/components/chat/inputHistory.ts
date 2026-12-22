@@ -85,7 +85,7 @@ export function mapInputHistoryEntriesToValues(
     attachments: entry.restorableAttachments
       .map(materializeHistoryAttachment)
       .filter((attachment): attachment is AttachedFile => attachment !== null),
-  }));
+  })).filter((value) => value.attachments.length > 0 || value.text.trim().length > 0);
 }
 
 export function mergeSessionInputHistory(
@@ -95,10 +95,17 @@ export function mergeSessionInputHistory(
   const persistedTexts = new Set(entries.map((entry) => entry.text));
   const timed: Array<{ at: number; value: MessageHistoryValue<AttachedFile> }> = [
     ...transcript
-      .filter((prompt) => !persistedTexts.has(prompt.text))
+      .filter((prompt) => !persistedTexts.has(prompt.text) && prompt.text.trim().length > 0)
       .map((prompt) => ({ at: prompt.createdAt, value: { text: prompt.text, attachments: [] } })),
-    ...mapInputHistoryEntriesToValues(entries)
-      .map((value, index) => ({ at: Math.floor(entries[index]!.submittedAt / 1000), value })),
+    ...entries.map((entry) => ({
+      at: Math.floor(entry.submittedAt / 1000),
+      value: {
+        text: entry.text,
+        attachments: entry.restorableAttachments
+          .map(materializeHistoryAttachment)
+          .filter((attachment): attachment is AttachedFile => attachment !== null),
+      },
+    })).filter(({ value }) => value.attachments.length > 0 || value.text.trim().length > 0),
   ];
   return timed.sort((left, right) => left.at - right.at).map((item) => item.value);
 }

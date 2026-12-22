@@ -14,7 +14,9 @@ export const toggleExpandedContextZone = (directory: string | null): void => {
   const panel = state.contextPanelByDirectory[key];
   const expandable = (zone: ContextZone): boolean => canZoneExpand(panel, state, zone);
 
-  const expanded = panel ? ZONE_PREFERENCE.find((zone) => expandable(zone) && getZoneView(panel, zone).expanded) : undefined;
+  const expanded = state.expandedContextZone && expandable(state.expandedContextZone)
+    ? state.expandedContextZone
+    : undefined;
   if (expanded) {
     state.toggleContextPanelExpanded(key, expanded);
     return;
@@ -35,7 +37,7 @@ export const toggleExpandedContextZone = (directory: string | null): void => {
   const zone = rightTabId ? 'right' : zoneOfMode(state.contextSurfaceZones, 'diff');
   const opened = useUIStore.getState();
   const openedPanel = opened.contextPanelByDirectory[key];
-  if (openedPanel && canZoneExpand(openedPanel, opened, zone) && !getZoneView(openedPanel, zone).expanded) {
+  if (openedPanel && canZoneExpand(openedPanel, opened, zone) && opened.expandedContextZone !== zone) {
     opened.toggleContextPanelExpanded(key, zone);
   }
 };

@@ -3075,6 +3075,22 @@ html.desktop-runtime .markdown-content [data-pialo-file-link="true"] {
   height: 0;
 }
 
+html.desktop-runtime .session-tabs-scroll[data-tabs-overflow] {
+  -webkit-app-region: no-drag;
+}
+html.desktop-runtime .session-tabs-scroll[data-tabs-overflow] > *,
+html.desktop-runtime .session-tabs-scroll[data-tabs-overflow] .app-region-no-drag {
+  -webkit-app-region: initial;
+}
+html.desktop-runtime:not(.tr-dialog-open, .tr-menu-open) .session-tabs-scroll[data-tabs-overflow] .session-tab-slot[data-gap-in-view]::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 100%;
+  width: 0.375rem;
+  -webkit-app-region: drag;
+}
+
 /* Session tab titles: fade out instead of "..." — the ellipsis reads as
    clutter next to the tab's status dot and hover controls. Short titles
    never reach the fade zone (the span spans the tab, not the text). The

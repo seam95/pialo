@@ -139,12 +139,12 @@ mock.module('@/components/icon/Icon', () => ({
   Icon: ({ name, className }: { name: string; className?: string }) => React.createElement('span', { 'data-icon': name, className }),
 }));
 mock.module('@/components/ui/sortable-tabs-strip', () => ({
-  SortableTabsStrip: ({ items, onClose }: { items: Array<{ id: string; label: string; icon?: React.ReactNode }>; onClose?: (id: string) => void }) => React.createElement(
+  SortableTabsStrip: ({ items, activeId, onSelect, onClose }: { items: Array<{ id: string; label: string; icon?: React.ReactNode }>; activeId?: string | null; onSelect?: (id: string) => void; onClose?: (id: string) => void }) => React.createElement(
     'div',
     { 'data-tabs-strip': 'terminal' },
     items.map((item) => React.createElement(
       'div',
-      { key: item.id, 'data-tab-id': item.id },
+      { key: item.id, 'data-tab-id': item.id, role: 'tab', 'aria-selected': item.id === activeId, onClick: () => onSelect?.(item.id) },
       item.icon,
       React.createElement('span', { 'data-tab-label': item.id }, item.label),
       React.createElement('button', { type: 'button', 'data-tab-close': item.id, onClick: () => onClose?.(item.id) }),
@@ -717,5 +717,19 @@ describe('TerminalView project action tab indicator', () => {
       expect(useTerminalStore.getState().getActiveTab('/repo')!.isConnecting).toBe(false);
       expect(host.textContent).toContain('create refused');
     } finally { create.mockRestore(); }
+  });
+
+  test('clicking the active terminal tab keeps the live stream open', async () => {
+    const tabId = resetViewportScenario();
+    const closed: string[] = [];
+    connectBehavior = () => ({ close: () => { closed.push(tabId); } });
+    await act(async () => root.render(<TerminalView visible />));
+    await resizeViewport(tabId);
+    const activeTab = host.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+    expect(activeTab).not.toBeNull();
+    await act(async () => {
+      activeTab?.click();
+    });
+    expect(closed).toEqual([]);
   });
 });

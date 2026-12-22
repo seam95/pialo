@@ -86,7 +86,7 @@ const createDependencies = (overrides: {
                 : overrides.messageQueueTarget,
         },
         queueActions: { handleQueuedMessageEdit() {}, handleQueueMessage },
-        draftHistory: { messageHistory: { older: () => null, newer: () => null }, applyHistoryValue() {} },
+        draftHistory: { messageHistory: { older: () => null, newer: () => null }, applyHistoryValue() {}, canBrowsePrompts: () => false },
         sendAvailability: { pendingFirstSend: false, getCurrentInputSnapshot: () => ({ hasContent: overrides.hasContent ?? false }) },
         submission: { handleSubmit },
     };
@@ -190,5 +190,44 @@ describe('composer key handler while the session runs', () => {
         handleKeyDown(keyEvent('Enter'));
         expect(submitCalls).toEqual([undefined]);
         expect(queueCalls).toHaveLength(0);
+    });
+
+    test('protects drafts and inline comments from ArrowUp and ArrowDown history recall', () => {
+        const older = mock(() => ({ text: 'old', attachments: [] }));
+        const newer = mock(() => ({ text: 'new', attachments: [] }));
+        const applyHistoryValue = mock(() => {});
+        const { deps } = createDependencies();
+        Object.assign(deps.draftHistory, {
+            messageHistory: { older, newer },
+            applyHistoryValue,
+            canBrowsePrompts: () => false,
+        });
+        const { handleKeyDown } = createComposerKeyHandler(deps);
+        const up = keyEvent('ArrowUp');
+        const down = keyEvent('ArrowDown');
+        handleKeyDown(up);
+        handleKeyDown(down);
+        expect(older).not.toHaveBeenCalled();
+        expect(newer).not.toHaveBeenCalled();
+        expect(up.preventDefault).not.toHaveBeenCalled();
+        expect(down.preventDefault).not.toHaveBeenCalled();
+    });
+
+    test('recalls history when browsing is allowed in normal mode', () => {
+        const applied: unknown[] = [];
+        const older = mock(() => ({ text: 'old', attachments: [] }));
+        const applyHistoryValue = mock((value: { text: string; attachments: readonly string[] }, edge: string) => { applied.push([value, edge]); });
+        const { deps } = createDependencies();
+        Object.assign(deps.draftHistory, {
+            messageHistory: { older, newer: () => null },
+            applyHistoryValue,
+            canBrowsePrompts: () => true,
+        });
+        const { handleKeyDown } = createComposerKeyHandler(deps);
+        const up = keyEvent('ArrowUp');
+        handleKeyDown(up);
+        expect(older).toHaveBeenCalledTimes(1);
+        expect(applied).toEqual([[{ text: 'old', attachments: [] }, 'start']]);
+        expect(up.preventDefault).toHaveBeenCalledTimes(1);
     });
 });

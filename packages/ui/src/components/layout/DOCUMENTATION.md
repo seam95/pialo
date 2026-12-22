@@ -105,7 +105,7 @@ the web and desktop header while `sessionTabsEnabled` is on.
 - A long title fades out at its end (`.session-tab-title` in `index.css`)
   rather than ending in an ellipsis, which read as clutter next to the state
   mark. 仅外层 `.session-tab-title` 负责裁切标题，并通过上下扩展遮罩内边距配等量负外边距为字母下伸部留出空间且保持居中。
-- 所有标签页放在滚动容器内一个按自身宽度裁切的内容容器（`overflow-clip`）中，避免拖拽标签页的位移撑宽可滚动范围，导致边缘自动滚动一直滑进空白区域。
+- 所有标签页放在滚动容器内一个按自身宽度裁切的内容容器（`overflow-clip`）中，避免拖拽标签页的位移撑宽可滚动范围，导致边缘自动滚动一直滑进空白区域。当标签页溢出时（`data-tabs-overflow`），滚动视口作为单一的 `no-drag` 区域，并将直接子容器（`<div role="presentation">`）和内部 `.app-region-no-drag` 的 `-webkit-app-region` 重置为 `initial`，防止不可见宽度覆盖侧边栏顶部拖拽区；仅视口内可见的标签间距（`data-gap-in-view`）恢复 `drag`。
 - The running or unread mark sits at the tab's end and takes room only while
   shown. The project icon sits at the start; on hover or keyboard focus the
   close button takes its slot, so the tab reserves no room for a control.

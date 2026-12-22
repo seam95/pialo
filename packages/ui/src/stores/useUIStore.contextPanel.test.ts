@@ -23,7 +23,7 @@ const getTerminalTab = (directory: string) => getContextPanelTabs(directory).fin
 const originalPersistOptions = useUIStore.persist.getOptions();
 
 beforeEach(() => {
-  useUIStore.setState({ contextPanelByDirectory: {}, contextRailOrder: [], contextZoneSizes: {} });
+  useUIStore.setState({ contextPanelByDirectory: {}, expandedContextZone: null, contextRailOrder: [], contextZoneSizes: {} });
   useTerminalStore.getState().clearAll();
 });
 
@@ -1349,28 +1349,33 @@ describe('useUIStore workspace zones', () => {
     expect(panel()?.zones.left).toMatchObject({ isOpen: true, activeTabId: placeholder?.id });
   });
 
-  test('one zone is expanded at a time', () => {
+  test('one zone is expanded at a time and persists across directory switches without surviving reload', () => {
     const store = useUIStore.getState();
     store.moveContextSurfaceToZone('terminal', 'bottom');
     store.openContextSurface('/repo', 'diff');
+    store.openContextSurface('/other', 'diff');
     store.openContextSurface('/repo', 'terminal');
     store.toggleContextPanelExpanded('/repo');
     store.toggleContextPanelExpanded('/repo', 'bottom');
 
-    expect(panel()?.expanded).toBe(false);
-    expect(panel()?.zones.bottom.expanded).toBe(true);
+    expect(useUIStore.getState().expandedContextZone).toBe('bottom');
+    store.toggleContextPanelExpanded('/other', 'right');
+    expect(useUIStore.getState().expandedContextZone).toBe('right');
+    const persisted = originalPersistOptions.partialize?.(useUIStore.getState());
+    expect(Object.hasOwn(persisted ?? {}, 'expandedContextZone')).toBe(false);
   });
 
   test('a file opened expanded spreads the zone that shows files, and a second one keeps it spread', () => {
     const store = useUIStore.getState();
     store.openContextFile('/repo', '/repo/a.png', { expanded: true });
-    expect(panel()).toMatchObject({ isOpen: true, expanded: true });
+    expect(panel()?.isOpen).toBe(true);
+    expect(useUIStore.getState().expandedContextZone).toBe('right');
 
     store.moveContextSurfaceToZone('file', 'left');
     store.openContextFile('/repo', '/repo/b.png', { expanded: true });
     store.openContextFile('/repo', '/repo/c.png', { expanded: true });
-    expect(panel()?.zones.left).toMatchObject({ isOpen: true, expanded: true });
-    expect(panel()?.expanded).toBe(false);
+    expect(panel()?.zones.left.isOpen).toBe(true);
+    expect(useUIStore.getState().expandedContextZone).toBe('left');
   });
 
   test('state saved before zones loads with every surface on the right', async () => {

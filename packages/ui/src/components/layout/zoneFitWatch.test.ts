@@ -18,6 +18,7 @@ beforeEach(() => {
   rowWidth = 1600;
   useUIStore.setState({
     contextPanelByDirectory: {},
+    expandedContextZone: null,
     contextSurfaceZones: {},
     isSidebarOpen: true,
     sidebarFoldedForExpandedZone: false,
@@ -57,17 +58,25 @@ describe('watchZoneFit with an expanded zone', () => {
     expect(sidebar()).toEqual({ open: true, foldedForExpanded: false });
   });
 
-  test('after a restart the saved fold still comes back on collapse', () => {
-    watch();
+  test('a directory without a panel keeps the sidebar open without clearing window expansion', () => {
+    store().openContextSurface('/other', 'terminal');
+    const folded = { current: null };
+    const visit = (directoryKey: string) => {
+      stops.pop()?.();
+      stops.push(watchZoneFit({ directoryKey, folded, readRowWidth: () => rowWidth }));
+    };
+    visit(directory);
     toggleExpanded();
-    for (const stop of stops) stop();
-    stops = [];
-
-    // A new window: nothing in memory, the zone still expanded.
-    watch();
-    expect(sidebar()).toEqual({ open: false, foldedForExpanded: true });
-    toggleExpanded();
-    expect(sidebar()).toEqual({ open: true, foldedForExpanded: false });
+    visit('/fresh');
+    expect(sidebar().open).toBe(true);
+    expect(store().expandedContextZone).toBe('right');
+    visit('/other');
+    expect(sidebar().open).toBe(false);
+    expect(store().expandedContextZone).toBe('right');
+    store().toggleContextPanelExpanded('/other');
+    visit(directory);
+    expect(sidebar().open).toBe(true);
+    expect(store().expandedContextZone).toBeNull();
   });
 
   test('a side zone that needs the sidebar room keeps it folded after the collapse', () => {

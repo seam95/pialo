@@ -29,6 +29,8 @@ persistence versions.
 `utils/` holds shared helpers for storage, permissions, tokens and
 notifications. `types/sessionTypes.ts` holds shared session-side types.
 
+- `useUIStore` 将右侧/左侧/底部面板的展开态保存在窗口级非持久化字段 `expandedContextZone` 中，使展开后切换项目目录保持展开态，且重载页面后恢复正常面板宽度与侧边栏可见性。
+
 ## Architecture
 
 Every store that caches server state is scoped by the runtime key from
