@@ -13,6 +13,7 @@ This module owns shared Markdown parsing, sanitization, presentation, code highl
 - File links that reach system reveal use the Files tree's runtime restrictions. A browser has no matching system-file-manager action.
 - A chat link to `/api/fs/raw` with `download=true` saves through the active runtime's files API on the desktop, using the same download path as the Files tree. A browser leaves the link to its native download behavior.
 - Scheme parsing avoids constructing a URL for ordinary highlighted identifiers and paths. Malformed href escapes retain their literal spelling.
+- 外部 HTTP(S) 链接默认渲染无边框本地 SVG 图标（GitHub 域名使用 `github`，其余使用 `global`），不会在首屏向第三方 favicon 服务发起请求。`linkIcon.ts` 仅对不含 userinfo、非数字 IPv4/IPv6、非单标签、无尾部点号且不属于内网/保留后缀的公网域名返回 `publicHost`；只有节点进入视口后才通过 `IntersectionObserver` 以 `referrerPolicy="no-referrer"` 懒加载 favicon，加载完成时复核 `captureRuntimeInstance()`，失败时保留本地图标。
 - Unsafe or unsupported links remain inert after policy filtering.
 - A `#pialo-command:` link renders as a plain command mark with no anchor, so it never navigates or probes a file path.
 - Author-provided HTML cannot supply application navigation metadata or arbitrary utility classes. Only approved language classes survive on code; surviving inputs are disabled checkboxes. Validated generated links can restore their application URL after hardening changes custom schemes.

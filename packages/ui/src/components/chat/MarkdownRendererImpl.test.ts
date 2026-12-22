@@ -17,7 +17,7 @@ Object.assign(globalThis, { window: browser, document: browser.document, CustomE
 Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', { configurable: true, value: true });
 Object.defineProperty(globalThis, 'customElements', { configurable: true, value: browser.customElements });
 const state = { copyMessagesAsPlainText: false, openContextFile: (_directory: string, _path: string) => undefined, openContextFileAtLine: (_directory: string, _path: string, _line: number, _column: number) => undefined };
-mock.module('@/stores/useUIStore', () => ({ useUIStore: Object.assign((select: (value: typeof state) => never) => select(state), { getState: () => state, subscribe: () => () => undefined }), normalizeContextPanelDirectoryKey: (value: string) => value }));
+mock.module('@/stores/useUIStore', () => ({ MIN_UI_FONT_SIZE: 8, DEFAULT_UI_FONT_SIZE: 13, DEFAULT_CODE_FONT_SIZE: 14, DEFAULT_SELECTION_APPROVAL_TEXT: 'Sounds good', DEFAULT_CONTEXT_EDITOR_TREE_WIDTH: 208, clampContextEditorTreeWidth: (w: number) => Math.min(480, Math.max(200, Math.round(w))), useUIStore: Object.assign((select: (value: typeof state) => never) => select(state), { getState: () => state, subscribe: () => () => undefined }), normalizeContextPanelDirectoryKey: (value: string) => value }));
 mock.module('@/lib/router/openSessionFromRoute', () => ({
   openSession: async () => undefined,
   openSessionLink: async () => undefined,
@@ -219,13 +219,11 @@ test('links keep the old renderer behaviour: inert when unsafe, bare URLs LTR, f
   const bare = anchors.find((anchor) => anchor.textContent === 'https://example.com/docs');
   expect(bare?.getAttribute('dir')).toBe('ltr');
   expect(anchors.find((anchor) => anchor.textContent === 'named')?.hasAttribute('dir')).toBe(false);
-  // The favicon sits before its link in a frame, loads lazily and is not part of the link.
   const favicon = bare?.previousElementSibling;
   expect(favicon?.getAttribute('data-message-image-export-exclude')).toBe('true');
-  expect(favicon?.querySelector('img')?.getAttribute('loading')).toBe('lazy');
+  expect(favicon?.querySelector('svg')).not.toBeNull();
+  expect(favicon?.querySelector('img')).toBeNull();
   expect(bare?.querySelector('img')).toBeNull();
-  await act(async () => { favicon?.querySelector('img')?.dispatchEvent(new window.Event('error')); });
-  expect(bare?.previousElementSibling?.querySelector('img')).toBeFalsy();
   const footnote = anchors.find((anchor) => anchor.getAttribute('href')?.startsWith('#'));
   const click = new window.MouseEvent('click', { bubbles: true, cancelable: true });
   footnote?.dispatchEvent(click);

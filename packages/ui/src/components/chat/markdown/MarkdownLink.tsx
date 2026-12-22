@@ -3,7 +3,9 @@ import type { ExtraProps } from 'streamdown';
 import { Icon } from '@/components/icon/Icon';
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon';
 
-import { getExternalFaviconUrl, isAppLinkUrl, isExternalHttpUrl, isMailtoUrl } from '@/lib/url';
+import { isAppLinkUrl, isExternalHttpUrl, isMailtoUrl } from '@/lib/url';
+import { classifyLinkIcon, type LinkIconSpec } from './linkIcon';
+import { useLazyLinkFavicon } from '@/hooks/useLazyLinkFavicon';
 import { parseSessionLink } from '@/lib/sessionLinks';
 import { openSessionLink } from '@/lib/router/openSessionFromRoute';
 import { getRuntimeKey } from '@/lib/runtime-switch';
@@ -93,15 +95,35 @@ export function MarkdownLink(props: React.ComponentProps<'a'> & ExtraProps) {
   return <ScreenMarkdownLink {...props} />;
 }
 
-function LinkFavicon({ src }: { src: string }) {
-  const [failed, setFailed] = React.useState(false);
-  if (failed) return null;
+const FAVICON_ENDPOINT = 'https://t2.gstatic.com/faviconV2';
+
+const publicFaviconUrl = (publicHost: string): string => (
+  `${FAVICON_ENDPOINT}?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&nfrp=2&url=${encodeURIComponent(`https://${publicHost}`)}&size=32`
+);
+
+function LinkFavicon({ spec }: { spec: LinkIconSpec }) {
+  const src = spec.publicHost ? publicFaviconUrl(spec.publicHost) : null;
+  const { hostRef, loadedSrc, clearLoaded } = useLazyLinkFavicon(src);
+
   return (
     <span
+      ref={hostRef}
       data-message-image-export-exclude="true"
-      className="me-1 inline-flex size-[18px] items-center justify-center rounded border border-[var(--border)] bg-[var(--interactive-hover)] align-middle"
+      className="me-1 inline-flex size-[18px] items-center justify-center align-middle"
     >
-      <img src={src} alt="" aria-hidden="true" loading="lazy" decoding="async" className="size-3.5 rounded-sm" onError={() => setFailed(true)} />
+      {loadedSrc === src && src ? (
+        <img
+          src={src}
+          alt=""
+          aria-hidden="true"
+          referrerPolicy="no-referrer"
+          decoding="async"
+          className="size-3.5 rounded-sm"
+          onError={clearLoaded}
+        />
+      ) : (
+        <Icon name={spec.name} className="size-3.5 text-muted-foreground" />
+      )}
     </span>
   );
 }
@@ -157,7 +179,7 @@ function ScreenMarkdownHref({ href, children: originalChildren, node, ...props }
   const external = isExternalHttpUrl(href);
   const mail = isMailtoUrl(href);
   const reference = node?.properties.dataTrReference !== undefined;
-  const favicon = external && !path && !reference ? getExternalFaviconUrl(href) : null;
+  const linkIcon = external && !path && !reference ? classifyLinkIcon(href) : null;
   const handleClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
     if (media?.documentAssets && openMarkdownDocumentLink(event, media.documentAssets)) return;
     if (!modified(event) && startDesktopFileDownload(href)) {
@@ -233,7 +255,7 @@ function ScreenMarkdownHref({ href, children: originalChildren, node, ...props }
   }
   return (
     <>
-      {favicon && <LinkFavicon src={favicon} />}
+      {linkIcon && <LinkFavicon spec={linkIcon} />}
       <a
         {...props}
         href={href}
