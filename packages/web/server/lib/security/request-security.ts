@@ -44,7 +44,7 @@ export const allowsLocalDevOrigins = (env: NodeJS.ProcessEnv) => env.PIALO_ELECT
 export const isLocalDevClientOrigin = (origin: string) => /^https?:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin);
 
 const PACKAGED_FRAME_ANCESTORS = ['pialo-ui://app', 'capacitor://localhost', 'https://localhost'];
-const PACKAGED_CLIENT_CORS_ORIGINS = new Set(['pialo-ui://app', 'https://localhost']);
+const PACKAGED_CLIENT_CORS_ORIGINS = new Set(PACKAGED_FRAME_ANCESTORS);
 const CLIENT_ALLOWED_HEADERS = 'Content-Type,Authorization,Accept,X-Requested-With,Cache-Control,X-Pialo-Directory,X-Pialo-Directory-Encoding,Ngrok-Skip-Browser-Warning,CF-Access-Client-Id,CF-Access-Client-Secret,X-Pialo-Surface,X-Pialo-Provider,X-Pialo-Model,X-Pialo-Part-Shells,X-Base-URL,X-Model,X-Language,X-Endpoint-Path,X-STT-API-Key';
 const HTTP_TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 

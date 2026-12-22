@@ -48,8 +48,7 @@ administrator policy.
   consulted only when `PIALO_TRUSTED_PROXY_HOPS` is set and the peer is a
   loopback or private proxy, moving from the right. A request proven to come
   through the relay shares one bucket regardless of its forwarded chain.
-- CORS preflight answers only `pialo-ui://app`, `https://localhost` and, in
-  development, loopback UI origins. The desktop origin echoes request headers
+- CORS preflight and browser-write checks share `PACKAGED_CLIENT_CORS_ORIGINS` (`pialo-ui://app`, `capacitor://localhost`, `https://localhost`) and, in development, loopback UI origins. The desktop origin echoes request headers
   that pass the RFC 9110 token rule and refuses `*`; every other allowed origin
   receives the fixed app header list. `Vary` always names both `Origin` and
   `Access-Control-Request-Headers`.

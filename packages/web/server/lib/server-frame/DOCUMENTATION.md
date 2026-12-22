@@ -94,7 +94,8 @@ integer, so omitting the null port preserves its source selection.
 - `registerSettingsUtilityRoutes(app, dependencies)`: registers small settings utility endpoints:
   - `GET /api/config/themes`
   - `POST /api/config/reload` — asks the runtime to re-read settings and returns `requiresReload: true`. Pi reads model and settings files on demand, so this is a manual recovery path rather than a process restart.
-- `registerCommonRequestMiddleware(app, dependencies)`: registers shared request middleware stack:
+- `registerCommonRequestMiddleware(app, dependencies)`: registers shared request middleware stack before status routes and body parsing:
+  - cross-origin, `Origin: null`, and `Sec-Fetch-Site: cross-site` non-safe HTTP write rejection (`403 Cross-origin request denied`) unless allowed by `resolveClientCorsHeaders`, same-origin `Host`/`X-Forwarded-Host`, absent `Origin`, or a valid Bearer token
   - conditional JSON body parser behavior for `/api/*` vs non-API requests
   - URL-encoded parser setup
   - request logging middleware

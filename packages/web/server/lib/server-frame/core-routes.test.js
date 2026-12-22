@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 import { createTunnelAuth } from '../tunnels/tunnel-auth.js';
+import { createBootstrapRuntime } from './bootstrap-runtime.js';
 import { registerAuthAndAccessRoutes, registerCommonRequestMiddleware, registerHttpResponseDiagnostics, registerServerStatusRoutes, registerSettingsUtilityRoutes } from './core-routes.js';
 import { createServerDiagnosticJournal } from '../diagnostics/server-journal.js';
 import { createUiAuth } from '../ui-auth/ui-auth.js';
@@ -1223,5 +1224,126 @@ describe('client auth routes', () => {
     expect(response.body.pid).toBe(process.pid);
     expect(response.body).not.toHaveProperty('port');
     expect(response.body).not.toHaveProperty('tunnelUrl');
+  });
+
+  it('rejects cross-origin, opaque-origin, and cross-site HTTP writes before status routes and body parsing', async () => {
+    const app = express();
+    let reached = 0;
+    const authenticateBearerToken = vi.fn(async (token) => token === 'valid-token' ? { ok: true } : { ok: false });
+    registerCommonRequestMiddleware(app, {
+      express,
+      authenticateBearerToken,
+    });
+    app.all('/api/config/settings', (req, res) => {
+      reached += 1;
+      res.json({ ok: true, method: req.method });
+    });
+
+    for (const method of ['post', 'put', 'patch', 'delete']) {
+      await request(app)[method]('/api/config/settings').set('Origin', 'https://evil.example').expect(403, { error: 'Cross-origin request denied' });
+      await request(app)[method]('/api/config/settings').set('Origin', 'null').expect(403, { error: 'Cross-origin request denied' });
+      await request(app)[method]('/api/config/settings').set('Sec-Fetch-Site', 'Cross-Site').expect(403, { error: 'Cross-origin request denied' });
+    }
+    expect(reached).toBe(0);
+
+    await request(app).post('/api/config/settings').set('Origin', 'https://evil.example').set('Authorization', 'Bearer valid-token').expect(200);
+    await request(app).post('/api/config/settings').set('Origin', 'pialo-ui://app').expect(200);
+    await request(app).post('/api/config/settings').set('Origin', 'capacitor://localhost').expect(200);
+    await request(app).post('/api/config/settings').set('Origin', 'https://localhost').expect(200);
+    await request(app).post('/api/config/settings').expect(200);
+    await request(app).get('/api/config/settings').set('Origin', 'https://evil.example').expect(200);
+    await request(app).head('/api/config/settings').set('Origin', 'https://evil.example').expect(200);
+    await request(app).options('/api/config/settings').set('Origin', 'https://evil.example').expect(200);
+
+    const sameOriginApp = express();
+    registerCommonRequestMiddleware(sameOriginApp, { express, allowLocalDevOrigins: true });
+    sameOriginApp.post('/api/write', (_req, res) => res.json({ ok: true }));
+    await request(sameOriginApp).post('/api/write').set('Host', 'app.example').set('Origin', 'https://app.example').expect(200);
+    await request(sameOriginApp).post('/api/write').set('Host', 'internal:3000').set('X-Forwarded-Host', 'proxy.example').set('Origin', 'https://proxy.example').expect(200);
+    await request(sameOriginApp).post('/api/write').set('Origin', 'http://localhost:5173').expect(200);
+    await request(sameOriginApp).post('/api/write').set('Origin', 'http://127.0.0.1:5173').expect(200);
+    await request(sameOriginApp).post('/api/write').set('Sec-Fetch-Site', ['cross-site', 'same-origin']).expect(403, { error: 'Cross-origin request denied' });
+
+    const shutdownApp = express();
+    const gracefulShutdown = vi.fn(async () => {});
+    const bootstrap = createBootstrapRuntime({
+      createUiAuth: () => ({
+        enabled: false,
+        requireAuth: (_req, _res, next) => next(),
+        requireSessionAuth: (_req, _res, next) => next(),
+        resolveAuthContext: async () => ({ type: 'local' }),
+        handleSessionStatus: vi.fn(),
+        handleSessionCreate: vi.fn(),
+        handleUrlAuthToken: vi.fn(),
+        handlePasskeyStatus: vi.fn(),
+        handlePasskeyAuthenticationOptions: vi.fn(),
+        handlePasskeyAuthenticationVerify: vi.fn(),
+        handlePasskeyRegistrationOptions: vi.fn(),
+        handlePasskeyRegistrationVerify: vi.fn(),
+        handlePasskeyList: vi.fn(),
+        handlePasskeyRevoke: vi.fn(),
+        handleResetAuth: vi.fn(),
+      }),
+      registerServerStatusRoutes,
+      registerCommonRequestMiddleware,
+      registerAuthAndAccessRoutes: vi.fn(),
+      registerTtsRoutes: vi.fn(),
+      registerNotificationRoutes: vi.fn(),
+      registerPialoRoutes: vi.fn(),
+      express,
+    });
+    bootstrap.setupBaseRoutes(shutdownApp, {
+      process,
+      pialoVersion: '1.0.0',
+      runtimeName: 'test',
+      serverStartedAt: '2026-01-01T00:00:00.000Z',
+      gracefulShutdown,
+      getServerPort: () => 3000,
+      getTunnelUrl: () => null,
+      verboseRequestLogs: false,
+      uiPassword: null,
+      tunnelAuthController: { classifyRequestScope: () => 'local', requireTunnelSession: vi.fn() },
+      remoteClientAuthRuntime: { authenticateBearerToken: vi.fn(async () => ({ ok: false })) },
+      clientPairingRuntime: {},
+      getRelayPairingCandidate: () => null,
+      reconcileRelay: async () => {},
+      removeClientPushDevices: async () => {},
+      getPairingTransports: () => ({ local: null, lan: null, relayAvailable: false }),
+      getDirectCandidateUrls: () => [],
+      getServerId: async () => 'srv-1',
+      getServerLabel: () => 'test',
+      readSettingsFromDiskMigrated: async () => ({}),
+      normalizeTunnelSessionTtlMs: () => 1000,
+      sayTTSCapability: Promise.resolve({ available: false }),
+      resolveApiKey: async () => null,
+      ensurePushInitialized: async () => {},
+      getOrCreateVapidKeys: async () => ({}),
+      getUiSessionTokenFromRequest: () => null,
+      writeSettingsToDisk: async () => {},
+      addOrUpdatePushSubscription: async () => {},
+      removePushSubscription: async () => {},
+      addOrUpdateApnsToken: async () => {},
+      removeApnsToken: async () => {},
+      updateUiVisibility: () => {},
+      clearPendingPushBadge: () => {},
+      clearSessionPushNotifications: () => {},
+      isUiVisible: () => false,
+      getUiNotificationClients: () => new Set(),
+      writeSseEvent: () => {},
+      setPushInitialized: () => {},
+      fs: {},
+      os: {},
+      path: {},
+      server: null,
+      cliEntry: '',
+      pialoDataDir: '/tmp',
+      readModelsMetadata: async () => ({}),
+      isLocalOnlyPushRequest: () => true,
+      desktopUpdater: null,
+      getHealthSnapshot: () => ({}),
+    });
+    await request(shutdownApp).post('/api/system/shutdown').set('Origin', 'https://evil.example').expect(403, { error: 'Cross-origin request denied' });
+    await request(shutdownApp).post('/api/system/shutdown').set('Origin', 'null').expect(403, { error: 'Cross-origin request denied' });
+    expect(gracefulShutdown).not.toHaveBeenCalled();
   });
 });

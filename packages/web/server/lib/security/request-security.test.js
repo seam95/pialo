@@ -253,7 +253,14 @@ describe('desktop client CORS preflight', () => {
 
   test('answers nothing for unknown origins', () => {
     expect(resolveClientCorsHeaders(request({ origin: 'https://evil.example' }))).toBeNull();
+    expect(resolveClientCorsHeaders(request({ origin: 'null' }))).toBeNull();
     expect(resolveClientCorsHeaders(request({}))).toBeNull();
+  });
+
+  test('allows capacitor://localhost alongside desktop and Android packaged origins', () => {
+    for (const origin of ['capacitor://localhost', 'pialo-ui://app', 'https://localhost']) {
+      expect(resolveClientCorsHeaders(request({ origin }))?.['Access-Control-Allow-Origin']).toBe(origin);
+    }
   });
 });
 

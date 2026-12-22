@@ -35,7 +35,7 @@ interface BootstrapDependencies {
 type BaseRoutesOptions =
   & Required<Omit<ServerStatusDependencies, 'express' | 'uiAuthController' | 'tunnelAuthController'>>
   & Required<Omit<AuthAndAccessDependencies, 'express' | 'uiAuthController'>>
-  & Required<Omit<CommonRequestDependencies, 'express'>>
+  & Required<Omit<CommonRequestDependencies, 'express' | 'authenticateBearerToken' | 'allowLocalDevOrigins'>>
   & Required<Omit<Notifications, 'uiAuthController'>>
   & Required<Omit<PialoRouteDependencies, 'desktopUpdater'>>
   & { desktopUpdater: PialoRouteDependencies['desktopUpdater'] }
@@ -119,6 +119,12 @@ export const createBootstrapRuntime = (dependencies: BootstrapDependencies) => {
       console.log('UI password protection enabled for browser sessions');
     }
 
+    registerCommonRequestMiddleware(app, {
+      express,
+      verboseRequestLogs,
+      authenticateBearerToken: remoteClientAuthRuntime.authenticateBearerToken,
+    });
+
     registerServerStatusRoutes(app, {
       express,
       process,
@@ -140,8 +146,6 @@ export const createBootstrapRuntime = (dependencies: BootstrapDependencies) => {
       getServerId,
       tunnelAuthController,
     });
-
-    registerCommonRequestMiddleware(app, { express, verboseRequestLogs });
 
     registerAuthAndAccessRoutes(app, {
       express,
