@@ -132,12 +132,13 @@ describe('TitlebarLeftControls', () => {
   });
 
   test('publishes the header height to macOS Electron once --tr-header-height is set', async () => {
-    const calls: Array<{ cmd: string; args?: object }> = [];
+    type DesktopInvokeArgs = { height?: number; locale?: string };
+    const calls: Array<{ cmd: string; args?: DesktopInvokeArgs }> = [];
     Object.assign(window, {
       __PIALO_PLATFORM__: 'darwin',
       __PIALO_ELECTRON__: { runtime: 'electron' },
       __PIALO_DESKTOP__: {
-        invoke: async (cmd: string, args?: object): Promise<null> => {
+        invoke: async (cmd: string, args?: DesktopInvokeArgs): Promise<null> => {
           calls.push({ cmd, args });
           return null;
         },

@@ -208,7 +208,7 @@ describe('SubagentsPanel virtualized scrollMargin', () => {
       if (scrollEl) {
         Object.defineProperty(scrollEl, 'scrollTop', { configurable: true, writable: true, value: 900 });
         await act(async () => {
-          scrollEl.dispatchEvent(new dom.Event('scroll'));
+          scrollEl.dispatchEvent(new Event('scroll'));
         });
         await flushRaf();
       }
