@@ -22,6 +22,7 @@ import type { LargeTextPasteBehavior } from '@/stores/useUIStore';
 import { shouldWrapSelectionAsLink, withInlineInsertionBoundaries } from '../../composer/text';
 import { type LargeTextPasteChoiceAction } from '../../composer/ui/LargeTextPasteChoice';
 import { getFileMentionInputSourceForInsertedText } from './composerMentionTokens';
+import { richTextFromClipboard } from '../richTextPaste';
 
 type Dependencies = {
     sessionScope: Pick<ReturnType<typeof useComposerSessionScope>, 'inputMode' | 'isBtwActive' | 'currentSessionId' | 'newSessionDraftOpen' | 'addAttachedFile' | 'chatDraftIdentity'>;
@@ -61,8 +62,16 @@ export function useComposerPaste({
         if (chatDraftIdentity) useInputStore.getState().selectAttachmentDraft(chatDraftIdentity);
         const e = { ...event, clipboardData, preventDefault: () => event.preventDefault() };
 
+        const clipboardPlainText = e.clipboardData.getData('text');
+        const richText = inputMode === 'normal'
+            ? richTextFromClipboard(e.clipboardData, {
+                isReferenceLink: (url) => findSessionLinks(url, sessionLinkOrigins).length > 0,
+            })
+            : null;
+        const pastedText = richText ?? clipboardPlainText;
+
         if (inputMode === 'normal') {
-            const links = findSessionLinks(e.clipboardData.getData('text'), sessionLinkOrigins);
+            const links = findSessionLinks(pastedText, sessionLinkOrigins);
             if (links.length > 0) void resolveSessionLinks(links.map((range) => range.target), true);
         }
         const readLinksOfPaste = (_text: string) => {
@@ -73,8 +82,7 @@ export function useComposerPaste({
             const selStart = ta?.getSelection().start ?? -1;
             const selEnd = ta?.getSelection().end ?? -1;
             if (ta && selEnd > selStart) {
-                const clipboardText = e.clipboardData.getData('text');
-                const url = clipboardText.trim();
+                const url = clipboardPlainText.trim();
                 const message = composerText.get();
                 const selected = message.slice(selStart, selEnd);
                 if (shouldWrapSelectionAsLink(url, selected)) {
@@ -107,7 +115,6 @@ export function useComposerPaste({
 
         const imageFiles = Array.from(imageMap.values());
         const otherFiles = Array.from(otherFileMap.values());
-        const pastedText = e.clipboardData.getData('text');
         const sessionReady = Boolean(currentSessionId || newSessionDraftOpen);
 
         let conversion: LargeTextPasteCandidate | null = null;
@@ -142,6 +149,11 @@ export function useComposerPaste({
                 const sessionId = inputMode === 'normal' ? bareSessionId(pastedText) : null;
                 if (sessionId) pastedSessionIds.expect(sessionId);
                 readLinksOfPaste(pastedText);
+                const editor = composerRef.current;
+                if (richText !== null && editor && richText !== clipboardPlainText.replace(/\r\n?/g, '\n')) {
+                    e.preventDefault();
+                    editor.insertText(richText, { paste: true });
+                }
                 return;
             }
 

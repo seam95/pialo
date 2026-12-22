@@ -214,6 +214,14 @@ the chat container level and reads the session's ecosystem state. Keeping it
 inside the composer would unmount a waiting dialog whenever the composer
 changed shape.
 
+## Formatted paste
+
+当剪贴板带有 `text/markdown` 或 `text/html` 时，`useComposerPaste` 通过 `richTextPaste.ts` 将富文本默认转换为 Markdown 粘贴，并保留大文本粘贴提示、会话链接识别与 `@` 补全抑制。
+
+- 优先级：`vscode-editor-data` 或自身复制标记（`data-pialo-copy`）保留原始 `text/plain`；其次使用非空 `text/markdown`（仅解开参考链接）；再次转换 `text/html`；其余回退到编辑器原生的纯文本粘贴。
+- 转换覆盖加粗、斜体、链接、标题、列表、行内代码、代码块、换行、段落与非电子表格的表格行，并在代码编辑器来源及以 `!` 开头可能误触发 shell 模式的片段上保持纯文本。
+- `ComposerEditor.insertText` 支持 `{ paste: true }` 以发出 `input.paste` 事件，使整次富文本粘贴成为一次撤销步骤。
+
 ## Testing
 
 Run the composer suites with:

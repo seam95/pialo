@@ -262,6 +262,7 @@ test('whole-message plain copy retains Mermaid source after rich normalization',
   await act(async () => { output = await renderMarkdownForExport(`\`\`\`mermaid\n${source}\n\`\`\``, { purpose: 'copy' }); });
   expect(output?.querySelector('pre code')?.textContent).toBe(source);
   expect(output && serializeRenderedMarkdown(output, 'plain')).toBe(source);
+  expect(output?.querySelector('[data-pialo-copy]')).not.toBeNull();
 });
 
 test('code rows and selection preserve intentional trailing blank lines', async () => {

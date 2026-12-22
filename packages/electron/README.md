@@ -206,6 +206,8 @@ ELECTRON_RUN_AS_NODE=1 /Applications/Pialo.app/Contents/MacOS/Pialo \
   packages/electron/scripts/smoke-packaged-speech.mjs /Applications/Pialo.app/Contents/Resources "$(mktemp -d)" arm64
 ```
 
+The context menu (`context-menu-clipboard.mjs`) also exposes `showPasteAndMatchStyle: true` with localized labels for all 15 supported locales in `context-menu-locales.mjs` (re-exported by `menu-locales.mjs`), allowing users to paste formatted clipboard contents as plain text when desired.
+
 The local diagnostics IPC combines the desktop log with the SSH manager's in-memory history. `main.mjs` classifies SSH messages in the native process before returning them; host names, stderr and other raw SSH output never cross to the renderer. Remote SSH files are not read.
 
 A window whose renderer crashes is reloaded (`renderer-recovery.mjs`). A crash
