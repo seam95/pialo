@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { relaunchAfterExit } from './linux-relaunch.mjs';
+import { relaunchAfterExit, relaunchInstalledApp, runsFromAppImage } from './linux-relaunch.mjs';
 
 const waitFor = async (check, timeoutMs = 5_000) => {
   const deadline = Date.now() + timeoutMs;
@@ -36,4 +36,22 @@ test('starts the command only after the old process exits, with its arguments in
   old.stdin.end();
   assert.equal(await waitFor(() => exists(marker)), true);
   assert.equal(await fs.readFile(marker, 'utf8'), 'arg with "quotes" and $HOME');
+});
+
+test('relaunchInstalledApp starts env.APPIMAGE instead of the mounted executable', () => {
+  const launched = [];
+  let nativeRelaunched = 0;
+  const app = { isPackaged: true, relaunch: () => { nativeRelaunched += 1; } };
+  const isLinuxPackageInstall = () => false;
+  assert.equal(runsFromAppImage({ app, isLinuxPackageInstall, platform: 'linux', env: { APPIMAGE: '/opt/Pialo.AppImage' } }), true);
+  relaunchInstalledApp({
+    app,
+    isLinuxPackageInstall,
+    platform: 'linux',
+    env: { APPIMAGE: '/opt/Pialo.AppImage' },
+    argv: ['/tmp/.mount_Pialo/pialo', '--flag'],
+    relaunch: (opts) => launched.push(opts.command),
+  });
+  assert.deepEqual(launched, [['/opt/Pialo.AppImage', '--flag']]);
+  assert.equal(nativeRelaunched, 0);
 });

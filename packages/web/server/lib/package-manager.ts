@@ -9,6 +9,7 @@ import { compareVersions } from './version-order.js';
 
 import { resolveNpmRegistryRequest } from './npm/npm-registry-config.js';
 import { getCommandOutput, getSpawnSyncBaseOptions } from './package-manager-probe.js';
+import { getNpmGlobalNodeModulesRoot, getNpmPrefixArgs, quotePosixShellArg, resolveCustomNpmGlobalPrefix } from './npm-install-prefix.js';
 import { parseJsonFileText, type JsonObject, type JsonValue } from './shared/json-values.js';
 
 export { getNpmUpdatePermissionError } from './npm-update-permissions.js';
@@ -68,7 +69,7 @@ const PACKAGE_PATH_SEGMENTS = PACKAGE_NAME.split('/');
 const RELEASE_REPO = process.env.PIALO_RELEASE_REPO?.trim() || '';
 const GITHUB_RELEASES_URL = RELEASE_REPO ? `https://github.com/${RELEASE_REPO}/releases` : '';
 const GITHUB_RELEASES_API_URL = RELEASE_REPO ? `https://api.github.com/repos/${RELEASE_REPO}/releases` : '';
-let cachedDetection: { packageManager: PackageManager; reason: DetectionReason } | null = null;
+let cachedDetection: PackageManagerDetection | null = null;
 const UPDATE_CHECK_URL = process.env.PIALO_UPDATE_API_URL?.trim() || '';
 
 function mapPlatform(value: string) {
@@ -371,18 +372,25 @@ function packageManagerOwnsCurrentInstall(pm: string) {
 }
 
 function describeDetection(packageManager: PackageManager, reason: DetectionReason): PackageManagerDetection {
+  const packagePath = getCurrentPackagePath();
+  const packageManagerCommand = resolvePackageManagerCommand(packageManager);
+  const customNpmPrefix = packageManager === 'npm' && isCommandAvailable(packageManagerCommand)
+    ? resolveCustomNpmGlobalPrefix(packageManagerCommand, packagePath)
+    : null;
   return {
     packageManager,
     reason,
-    packagePath: getCurrentPackagePath(),
-    packageManagerCommand: resolvePackageManagerCommand(packageManager),
-    globalNodeModulesRoot: getGlobalNodeModulesRoots(packageManager)[0] || null,
+    packagePath,
+    packageManagerCommand,
+    globalNodeModulesRoot: customNpmPrefix
+      ? getNpmGlobalNodeModulesRoot(customNpmPrefix)
+      : (getGlobalNodeModulesRoots(packageManager)[0] || null),
   };
 }
 
 function rememberDetection(packageManager: PackageManager, reason: DetectionReason) {
-  cachedDetection = { packageManager, reason };
-  return describeDetection(packageManager, reason);
+  cachedDetection = describeDetection(packageManager, reason);
+  return { ...cachedDetection };
 }
 
 export function detectPackageManagerDetails(): PackageManagerDetection {
@@ -397,7 +405,7 @@ export function detectPackageManagerDetails(): PackageManagerDetection {
   }
 
   if (cachedDetection) {
-    return describeDetection(cachedDetection.packageManager, cachedDetection.reason);
+    return { ...cachedDetection };
   }
 
   const forcedPm = process.env.PIALO_PACKAGE_MANAGER?.trim();
@@ -560,7 +568,7 @@ function isCommandAvailable(command: string) {
   }
 }
 
-function getGlobalListArgs(pm: string) {
+function getGlobalListArgs(pm: string, pmCommand: string) {
   switch (pm) {
     case 'pnpm':
       return ['list', '-g', '--depth=0', PACKAGE_NAME];
@@ -569,14 +577,14 @@ function getGlobalListArgs(pm: string) {
     case 'bun':
       return ['pm', 'ls', '-g'];
     default:
-      return ['list', '-g', '--depth=0', PACKAGE_NAME];
+      return ['list', '-g', ...getNpmPrefixArgs(pmCommand, getCurrentPackagePath()), '--depth=0', PACKAGE_NAME];
   }
 }
 
 function isPackageInstalledWith(pm: string) {
   try {
     const pmCommand = resolvePackageManagerCommand(pm);
-    const args = getGlobalListArgs(pm);
+    const args = getGlobalListArgs(pm, pmCommand);
 
     const result = spawnSync(pmCommand, args, {
       encoding: 'utf8',
@@ -597,7 +605,7 @@ const GLOBAL_VERSION_PATTERN = /@pialo\/web[@\s]+v?(\d[\w.+-]*)/;
 function getInstalledGlobalVersion(pm: string) {
   try {
     const pmCommand = resolvePackageManagerCommand(pm);
-    const result = spawnSync(pmCommand, getGlobalListArgs(pm), {
+    const result = spawnSync(pmCommand, getGlobalListArgs(pm, pmCommand), {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
       timeout: 10000,
@@ -638,8 +646,10 @@ export function getUpdateCommand(pm: string = detectPackageManager(), options: U
       return `${pmCommand} global add ${PACKAGE_NAME}${versionSpec}`;
     case 'bun':
       return `${pmCommand} add -g ${PACKAGE_NAME}${versionSpec}`;
-    default:
-      return `${pmCommand} install -g ${PACKAGE_NAME}${versionSpec}`;
+    default: {
+      const prefixArgs = getNpmPrefixArgs(resolvedCommand, getCurrentPackagePath()).map(quotePosixShellArg);
+      return [pmCommand, 'install', '-g', ...prefixArgs, `${PACKAGE_NAME}${versionSpec}`].join(' ');
+    }
   }
 }
 

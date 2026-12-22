@@ -149,3 +149,7 @@ the synchronous queue loop guarantees occupancy during normal forwarding.
 ### 为什么 Linux 下 npm 更新检查所在目录的写入权限
 
 npm 替换全局包和可执行链接前会移走旧包与旧链接，即使包文件本身可读，仍需要 scope 目录（`@pialo`）与全局 `bin` 目录的写和执行权限。当 npm 关闭了 bin 链接且不存在旧链接时，可以跳过 `bin` 目录检查。CLI 与 Web 更新路由在停止服务端前执行这项预检（`npm-update-permissions.ts`）；目录无法解析时交由 npm 自行处理，只有确认返回 `EACCES` 才触发 root 权限提示。
+
+### 为什么 npm 自更新按运行中前缀定位并缓存完整探测结果
+
+SSH 或自定义 `--prefix` 安装场景下，`npm prefix -g` 可能与当前正在运行的 `@pialo/web` 安装目录不同。`npm-install-prefix.ts` 从运行包路径反推实际前缀，供 `package-manager.ts` 与 `npm-update-permissions.ts` 在列表探测、权限预检与更新命令中统一附带 `--prefix`；`detectPackageManagerDetails()` 缓存完整探测结果对象，避免后续读取重复触发 `spawnSync` 探测阻塞事件循环。

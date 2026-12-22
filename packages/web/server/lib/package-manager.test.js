@@ -778,15 +778,18 @@ describe('detectPackageManagerDetails', () => {
       root: packagePath,
     });
 
+    const expectedCustomPrefix = _name === 'npm install' && process.platform !== 'win32' ? '/usr/local' : null;
     expect(detectPackageManagerDetails()).toMatchObject({
       packageManager,
       packagePath,
       reason: 'hinted-visible-install',
-      globalNodeModulesRoot: null,
+      globalNodeModulesRoot: expectedCustomPrefix ? `${expectedCustomPrefix}/lib/node_modules` : null,
     });
     expect(getUpdateCommand()).toBe(packageManager === 'pnpm'
       ? 'pnpm add -g @pialo/web@latest'
-      : 'npm install -g @pialo/web@latest');
+      : expectedCustomPrefix
+        ? `npm install -g --prefix ${expectedCustomPrefix} @pialo/web@latest`
+        : 'npm install -g @pialo/web@latest');
   });
 
   it('keeps reporting a copy no package manager installed after the first detection', async () => {
@@ -814,6 +817,36 @@ describe('detectPackageManagerDetails', () => {
 
     expect(detectCachedPackageManager()).toBe('npm');
     expect(spawnSync).not.toHaveBeenCalled();
+  });
+
+  it('targets the running custom npm prefix and caches full detection details', async () => {
+    if (process.platform === 'win32') return;
+    vi.stubEnv('PIALO_RUNTIME', '');
+    vi.stubEnv('PIALO_PACKAGE_MANAGER', 'npm');
+    const customPrefix = '/opt/custom-pialo';
+    const packagePath = `${customPrefix}/lib/node_modules/@pialo/web`;
+    spawnSync.mockImplementation((_cmd, args) => {
+      if (args[0] === '--version') return { status: 0, stdout: '10.0.0', stderr: '' };
+      if (args[0] === 'prefix' && args[1] === '-g') return { status: 0, stdout: '/usr/local', stderr: '' };
+      if (args[0] === 'root' && args[1] === '-g') return { status: 0, stdout: '/usr/local/lib/node_modules', stderr: '' };
+      return { status: 0, stdout: '', stderr: '' };
+    });
+    vi.resetModules();
+    const packagePaths = await import('./web-package-paths.js');
+    vi.spyOn(packagePaths, 'getWebPackagePaths').mockReturnValue({
+      ...packagePaths.webPackagePaths,
+      root: packagePath,
+    });
+    const { detectPackageManagerDetails, getUpdateCommand: getCustomUpdateCommand } = await import('./package-manager.js');
+
+    const first = detectPackageManagerDetails();
+    expect(first.globalNodeModulesRoot).toBe(`${customPrefix}/lib/node_modules`);
+    spawnSync.mockClear();
+
+    const second = detectPackageManagerDetails();
+    expect(second).toEqual(first);
+    expect(spawnSync).not.toHaveBeenCalled();
+    expect(getCustomUpdateCommand('npm')).toBe(`npm install -g --prefix ${customPrefix} @pialo/web@latest`);
   });
 });
 

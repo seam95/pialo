@@ -209,3 +209,9 @@ A single high reading follows a garbage-heavy reply and would snapshot healthy w
 ### Why packaged extension imports resolve through the archive URLs
 
 Extensions run inside the app and may call native `import()` or `createRequire()`. Mapping the whitelisted names to the host's `app.asar` URL keeps one Pi and one TypeBox instance. The hook checks the current Pi agent directory and the saved Pi resource trust grant for project extensions at resolution time.
+
+### 为什么桌面更新采用旁路解压与原子替换
+
+- Windows NSIS（`installer-swap.nsh`、`installer-swap-templates.nsh`、`installer-user-folder.nsh`）：替代默认「先卸载旧版再解压新版」的流程，改为同盘 `.update-new` 旁路解压、校验体积并刷盘后通过 NTFS 事务一次性替换（非事务卷采用带 `RunOnce` 中断恢复的可回滚重命名），避免更新中断导致应用丢失；同时替换 `setInstallModePerUser` 规避首次安装缓冲区越界崩溃。
+- Linux AppImage（`appimage-install.mjs`、`linux-relaunch.mjs`）：校验下载文件 `sha512` 并刷盘后直接原子 `rename` 覆盖原启动路径（跨文件系统时先复制至同目录临时文件再 `rename`）；重启时直接使用 `env.APPIMAGE`，避免 `app.relaunch()` 指向已卸载挂载点内的二进制。
+- `electron-updater` 升级至 `^6.8.12`，避免多段增量更新下载中断时抛出未捕获错误弹窗，自动回退完整下载。

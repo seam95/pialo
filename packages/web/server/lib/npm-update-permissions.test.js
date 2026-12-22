@@ -63,4 +63,23 @@ describe.skipIf(process.platform !== 'linux' || process.getuid?.() === 0)('Linux
   it('does not refuse when the install folders do not exist yet', () => {
     expect(getNpmUpdatePermissionError('npm')).toBeNull();
   });
+
+  it('checks the running custom npm prefix instead of the default prefix', () => {
+    const customPrefix = fs.mkdtempSync(path.join(os.tmpdir(), 'pialo-custom-prefix-'));
+    const customBin = path.join(customPrefix, 'bin');
+    const customPackage = path.join(customPrefix, 'lib', 'node_modules', '@pialo', 'web');
+    fs.mkdirSync(customBin, { recursive: true });
+    fs.mkdirSync(customPackage, { recursive: true });
+    fs.writeFileSync(path.join(customBin, 'pialo'), '');
+    fs.chmodSync(customBin, 0o555);
+    try {
+      expect(getNpmUpdatePermissionError('npm', { packagePath: customPackage })).toEqual({
+        directory: customBin,
+        message: `Can't write to ${customBin}.\nRun the update as root: sudo pialo update`,
+      });
+    } finally {
+      fs.chmodSync(customBin, 0o755);
+      fs.rmSync(customPrefix, { recursive: true, force: true });
+    }
+  });
 });
