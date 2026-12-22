@@ -354,7 +354,7 @@ const createStreamingResponse = () => {
   Object.assign(res, {
     status(code) { statusCode = code; return res; },
     json(payload) { chunks.push(Buffer.from(JSON.stringify(payload))); return res; },
-    type() { return res; },
+    type(value) { headers.set('content-type', value); return res; },
     send(payload) { chunks.push(Buffer.from(payload)); return res; },
     setHeader(name, value) { headers.set(name.toLowerCase(), value); return res; },
     getHeader(name) { return headers.get(name.toLowerCase()); },
@@ -2072,6 +2072,41 @@ describe('fs raw download Content-Disposition', () => {
     expect(cd).toContain('filename="readme.txt"');
     expect(cd).toContain("filename*=UTF-8''readme.txt");
   });
+
+  it('forces attachment and sandbox headers on active raw documents while preserving frame-ancestors', async () => {
+    const fsPromises = {
+      realpath: vi.fn(async (targetPath) => targetPath),
+      stat: vi.fn(async () => ({ isFile: () => true, size: 7 })),
+      open: openBytes(Buffer.from('content')),
+    };
+    const handler = registerRaw(fsPromises);
+    const callWithCsp = async (query) => {
+      const response = createStreamingResponse();
+      response.res.setHeader('Content-Security-Policy', "frame-ancestors 'self'");
+      await handler({ query, headers: {} }, response.res);
+      await response.finished;
+      return response;
+    };
+
+    for (const filePath of ['/repo/a"\\b\r\n.html', '/repo/page.xhtml']) {
+      const res = await callWithCsp({ path: filePath });
+      expect(res.statusCode).toBe(200);
+      expect(res.res.getHeader('x-content-type-options')).toBe('nosniff');
+      expect(res.res.getHeader('content-security-policy')).toBe("sandbox; frame-ancestors 'self'");
+      const cd = res.res.getHeader('content-disposition');
+      expect(cd).toMatch(/^attachment; filename="[^"\r\n\\]+"; filename\*=UTF-8''/);
+    }
+    const xhtml = await callWithCsp({ path: '/repo/page.xhtml' });
+    expect(xhtml.res.getHeader('content-type')).toContain('application/xhtml+xml');
+
+    for (const filePath of ['/repo/icon.svg', '/repo/data.xml', '/repo/app.js', '/repo/app.mjs']) {
+      const res = await callWithCsp({ path: filePath });
+      expect(res.statusCode).toBe(200);
+      expect(res.res.getHeader('x-content-type-options')).toBe('nosniff');
+      expect(res.res.getHeader('content-security-policy')).toBe("sandbox; frame-ancestors 'self'");
+      expect(res.res.getHeader('content-disposition')).toBeUndefined();
+    }
+  });
 });
 
 describe('fs list symlink path space (issue 2627)', () => {
@@ -2524,7 +2559,7 @@ describe('fs stat directory error handling', () => {
       await mkdir(path.join(directory, 'fs'));
       await mkdir(path.join(directory, 'git'));
       await mkdir(path.join(directory, 'shared'));
-      const helpers = ['routes', 'canonical-path', 'byte-range', 'preview-bridge', 'workspace-file-names', 'content-search', 'search', 'workspace-target', 'exec-output', 'exec-command', 'exec-jobs', 'windows-shell-open', 'text-encoding', 'text-read', 'text-write', 'text-file-routes'];
+      const helpers = ['routes', 'canonical-path', 'byte-range', 'preview-bridge', 'file-response-headers', 'workspace-file-names', 'content-search', 'search', 'workspace-target', 'exec-output', 'exec-command', 'exec-jobs', 'windows-shell-open', 'text-encoding', 'text-read', 'text-write', 'text-file-routes'];
       const require = createRequire(import.meta.url);
       const compiler = path.join(path.dirname(require.resolve('typescript/package.json')), 'bin/tsc');
       execFileSync(process.execPath, [
@@ -3020,15 +3055,16 @@ describe('fs html preview grants', () => {
     const sibling = await serve(`/api/fs/preview/${grant}/workspace/data.json`);
     expect(sibling.statusCode).toBe(200);
     expect(sibling.body.toString()).toBe('{}');
+    expect(sibling.getHeader('cache-control')).toBe('no-store');
+    expect(sibling.getHeader('x-content-type-options')).toBe('nosniff');
     expect(sibling.getHeader('access-control-allow-origin')).toBe('null');
 
-    // Pialo's own folder can be embedded but never read from script.
     const managed = await serve(`/api/fs/preview/${grant}/home/user/.config/pialo/guest-auth.json`);
-    expect(managed.statusCode).toBe(200);
-    expect(managed.getHeader('access-control-allow-origin')).toBeUndefined();
+    expect(managed.statusCode).toBe(403);
+    expect(managed.body).toEqual({ error: 'File is outside preview read root' });
   });
 
-  it('refuses to inline a resource outside the granted read root', async () => {
+  it('refuses to serve a resource outside the granted read root regardless of inline flag', async () => {
     const { mint, serve } = register();
     const { grant } = (await mint('/workspace/site/index.html')).body;
 
@@ -3037,10 +3073,10 @@ describe('fs html preview grants', () => {
 
     const outside = await serve(`/api/fs/preview/${grant}/home/user/.config/pialo/guest-auth.json`, { inline: '1' });
     expect(outside.statusCode).toBe(403);
-    expect(outside.body).toEqual({ error: 'Inline preview is limited to the granted read root' });
+    expect(outside.body).toEqual({ error: 'File is outside preview read root' });
   });
 
-  it('limits a page inside the Pialo folder to reading its own folder', async () => {
+  it('limits a page inside the Pialo folder to its own folder and blocks parent secrets', async () => {
     const { mint, serve } = register();
     const { grant } = (await mint('/home/user/.config/pialo/projects/p1/canvases/c1/index.html')).body;
 
@@ -3049,7 +3085,56 @@ describe('fs html preview grants', () => {
     expect(data.getHeader('access-control-allow-origin')).toBe('null');
 
     const secret = await serve(`/api/fs/preview/${grant}/home/user/.config/pialo/guest-auth.json`);
-    expect(secret.getHeader('access-control-allow-origin')).toBeUndefined();
+    expect(secret.statusCode).toBe(403);
+    expect(secret.body).toEqual({ error: 'File is outside preview read root' });
+  });
+
+  it('preserves existing frame-ancestors alongside the preview sandbox policy and blocks symlink escapes', async () => {
+    const routes = [];
+    const app = {
+      get: (routePath, handler) => routes.push({ method: 'GET', routePath, handler }),
+      post: (routePath, handler) => routes.push({ method: 'POST', routePath, handler }),
+    };
+    registerFsRoutes(app, {
+      os: { homedir: () => '/home/user' },
+      path: path.posix,
+      fsPromises: {
+        realpath: async (targetPath) => targetPath === '/workspace/site/link.txt' ? '/home/user/.config/pialo/jwt-secret' : targetPath,
+        stat: async (targetPath) => {
+          if (targetPath !== '/workspace/site/index.html' && targetPath !== '/home/user/.config/pialo/jwt-secret') {
+            throw Object.assign(new Error('missing'), { code: 'ENOENT' });
+          }
+          return { isFile: () => true, size: 12 };
+        },
+        readFile: async () => Buffer.from('<h1>ok</h1>'),
+      },
+      spawn: vi.fn(),
+      crypto: { randomUUID: () => 'grant-csp' },
+      normalizeDirectoryPath: (p) => p,
+      resolveProjectDirectory: async () => ({ directory: '/workspace' }),
+      buildAugmentedPath: () => '/usr/bin',
+      resolveGitBinaryForSpawn: () => 'git',
+      pialoUserConfigRoot: '/home/user/.config/pialo',
+    });
+    const mintHandler = routes.find((route) => route.method === 'POST' && route.routePath === '/api/fs/preview').handler;
+    const serveRoute = routes.find((route) => route.method === 'GET' && route.routePath instanceof RegExp && route.routePath.test('/api/fs/preview/g/x'));
+    const mintRes = createMockResponse();
+    await mintHandler({ body: { path: '/workspace/site/index.html' }, query: {} }, mintRes);
+    const { grant } = mintRes.body;
+
+    const okRes = createMockResponse();
+    okRes.setHeader('Content-Security-Policy', "frame-ancestors 'self'");
+    const okMatch = `/api/fs/preview/${grant}/workspace/site/index.html`.match(serveRoute.routePath);
+    await serveRoute.handler({ params: okMatch.slice(1), query: {} }, okRes);
+    expect(okRes.statusCode).toBe(200);
+    expect(okRes.getHeader('content-security-policy')).toBe("sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads; frame-ancestors 'self'");
+    expect(okRes.getHeader('access-control-allow-origin')).toBe('null');
+
+    const escapeRes = createMockResponse();
+    const escapeMatch = `/api/fs/preview/${grant}/workspace/site/link.txt`.match(serveRoute.routePath);
+    await serveRoute.handler({ params: escapeMatch.slice(1), query: {} }, escapeRes);
+    expect(escapeRes.statusCode).toBe(403);
+    expect(escapeRes.body).toEqual({ error: 'File is outside preview read root' });
   });
 
   it('refuses unknown grants and files outside the workspace', async () => {
@@ -3057,7 +3142,7 @@ describe('fs html preview grants', () => {
     expect((await serve('/api/fs/preview/forged/workspace/site/index.html')).statusCode).toBe(403);
 
     const { grant } = (await mint('/workspace/site/index.html')).body;
-    expect((await serve(`/api/fs/preview/${grant}/etc/passwd`)).statusCode).toBe(400);
+    expect((await serve(`/api/fs/preview/${grant}/etc/passwd`)).statusCode).toBe(403);
     expect((await mint('/etc/passwd')).statusCode).toBe(400);
   });
 
@@ -3071,7 +3156,7 @@ describe('fs html preview grants', () => {
     expect(page.statusCode).toBe(200);
     expect(page.getHeader('access-control-allow-origin')).toBe('null');
 
-    expect((await serve(`/api/fs/preview/${grant}/workspace/data.json`)).statusCode).toBe(400);
+    expect((await serve(`/api/fs/preview/${grant}/workspace/data.json`)).statusCode).toBe(403);
   });
 });
 

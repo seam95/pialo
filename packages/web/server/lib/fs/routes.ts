@@ -3,6 +3,7 @@ import { canonicalDirectoryPath } from './canonical-path.js';
 import { redactGitText } from '../git/redaction.js';
 import { resolveByteRange } from './byte-range.js';
 import { injectPreviewBridge } from './preview-bridge.js';
+import { setPreviewHeaders, setRawFileHeaders } from './file-response-headers.js';
 import { openWindowsShellTarget } from './windows-shell-open.js';
 import { registerTextFileRoutes } from './text-file-routes.js';
 import { readTextFile } from './text-read.js';
@@ -168,7 +169,6 @@ const pruneOutsideFileGrants = () => {
 
 const PREVIEW_GRANT_IDLE_TTL_MS = 10 * 60 * 1000;
 const PREVIEW_GRANT_MAX_ENTRIES = 256;
-const PREVIEW_SANDBOX_POLICY = 'sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads';
 
 const createPreviewGrants = ({ crypto = globalThis.crypto, now = () => Date.now() }: {
   crypto?: Pick<Crypto, 'randomUUID'>; now?: () => number;
@@ -1320,20 +1320,8 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
       }
 
       const ext = path.extname(canonicalPath).toLowerCase();
-      const mimeType = FILE_MIME_MAP[ext] || 'application/octet-stream';
-
-      const download = req.query.download === 'true';
-      if (download) {
-        const fileName = path.basename(canonicalPath);
-        const asciiOnly = fileName.replace(/[^\p{ASCII}]/gu, '');
-        const fallback = asciiOnly || 'file';
-        const encoded = encodeURIComponent(fileName);
-        res.setHeader('Content-Disposition', `attachment; filename="${fallback}"; filename*=UTF-8''${encoded}`);
-      }
-
-      res.setHeader('Cache-Control', 'no-store');
-      res.setHeader('Referrer-Policy', 'no-referrer');
-      res.setHeader('Accept-Ranges', 'bytes');
+      const mimeType = ext === '.xhtml' ? 'application/xhtml+xml' : FILE_MIME_MAP[ext] || 'application/octet-stream';
+      setRawFileHeaders(res, mimeType, path.basename(canonicalPath), req.query.download === 'true');
 
       const range = resolveByteRange(req.headers?.range, stats.size);
       if (range.kind === 'unsatisfiable') {
@@ -1435,13 +1423,16 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
         path,
         os,
         normalizeDirectoryPath,
-        managedRoots,
+        managedRoots: [],
       });
       if (!resolved.ok) {
-        return res.status(400).json({ error: resolved.error });
+        return res.status(403).json({ error: 'File is outside preview read root' });
       }
 
       const canonicalPath = await fsPromises.realpath(resolved.resolved);
+      if (!isPathWithinRoot(canonicalPath, grant.readRoot, path, os)) {
+        return res.status(403).json({ error: 'File is outside preview read root' });
+      }
 
       const stats = await fsPromises.stat(canonicalPath);
       if (!stats.isFile()) {
@@ -1450,20 +1441,12 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
       if (stats.size > MAX_SERVE_BYTES) {
         return res.status(413).json({ error: 'File too large to serve' });
       }
-      if (req.query?.inline === '1' && !isPathWithinRoot(canonicalPath, grant.readRoot, path, os)) {
-        return res.status(403).json({ error: 'Inline preview is limited to the granted read root' });
-      }
 
       const ext = path.extname(canonicalPath).toLowerCase();
       const mimeType = FILE_MIME_MAP[ext] || 'application/octet-stream';
       const bytes = await fsPromises.readFile(canonicalPath);
       const content = mimeType === 'text/html' ? injectPreviewBridge(bytes) : bytes;
-      res.setHeader('Cache-Control', 'no-store');
-      res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.setHeader('Content-Security-Policy', PREVIEW_SANDBOX_POLICY);
-      if (isPathWithinRoot(canonicalPath, grant.readRoot, path, os) && !res.getHeader('Access-Control-Allow-Origin')) {
-        res.setHeader('Access-Control-Allow-Origin', 'null');
-      }
+      setPreviewHeaders(res);
       return res.type(mimeType).send(content);
     } catch (error) {
       const err = error;
