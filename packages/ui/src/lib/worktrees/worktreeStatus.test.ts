@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, mock, test } from 'bun:test';
+import { beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { switchRuntimeEndpoint } from '@/lib/runtime-switch';
 
 // Per-test controllable behaviour plus manual call tracking (the project's
@@ -88,9 +88,30 @@ describe('worktreeStatus.checkUncommittedChanges', () => {
   });
 
   test('reports dirty when any worktree has uncommitted changes, clean otherwise', async () => {
-    statusImpl = (directory) => ({ isClean: directory !== '/wt-b' });
-    expect((await checkUncommittedChanges(['/wt-a', '/wt-b'])).outcome).toBe('dirty');
-    expect((await checkUncommittedChanges(['/wt-a'])).outcome).toBe('clean');
+    const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(null, { status: 404 }));
+    try {
+      statusImpl = (directory) => ({ isClean: directory !== '/wt-b' });
+      expect((await checkUncommittedChanges(['/wt-a', '/wt-b'])).outcome).toBe('dirty');
+      expect((await checkUncommittedChanges(['/wt-a'])).outcome).toBe('clean');
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  test('falls back to empty submodule work on 404/405 and reports unpushed or dirty submodules', async () => {
+    const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(null, { status: 405 }));
+    statusImpl = () => ({ isClean: true });
+    try {
+      expect(await checkUncommittedChanges(['/wt-old'])).toMatchObject({ outcome: 'clean', unpushedSubmodules: [] });
+
+      fetchSpy.mockImplementation(async () => Response.json({ uncommitted: [], unpushed: ['vendor/lib'] }));
+      expect(await checkUncommittedChanges(['/wt-unpushed'])).toMatchObject({ outcome: 'clean', unpushedSubmodules: ['vendor/lib'] });
+
+      fetchSpy.mockImplementation(async () => Response.json({ uncommitted: ['vendor/lib'], unpushed: [] }));
+      expect(await checkUncommittedChanges(['/wt-dirty-sub'])).toMatchObject({ outcome: 'dirty', unpushedSubmodules: [] });
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });
 

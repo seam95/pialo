@@ -959,3 +959,9 @@ The subagent host reads the bootstrap status after that wait, refuses a `failed`
 ### 为什么分支删除用强制删除但仍保留保护
 
 整合使用 cherry-pick，源分支的提交与目标分支的新提交 SHA 不同，`git branch -d` 会把它当成未合并而拒绝。清理先检查远端默认分支，再以 `-D` 删除；Git 仍会拒绝删除当前分支或被其他 worktree 检出的分支，结果如实返回 `branchDeleted: false`。
+
+## SSH LFS 授权、子模块对象复用与安全删除
+
+- `lfs-ssh-authentication.ts` 与 `auxiliary-transfer.ts`：当系统 SSH 通道从 `git-remote` 推导 LFS 端点时，经 `pialo-ssh` 别名调用 `git-lfs-authenticate <path> download` 获取短期 HTTPS 端点与请求头；返回的替代端点必须通过 `currentAuxiliaryAuthority` 授权后才单独申请传输并附加 `extraHeader`，且把密钥值并入 `context.secrets` 供脱敏。
+- `submodule-checkout-clone.ts`：子模块首次检出时优先在公共 `.git/modules/<name>` 与同仓库前 16 个已登记 worktree 中查找同源对象库（1 秒探测上限），使用 `--reference-if-able --dissociate`、`fetch.negotiationAlgorithm=noop` 与临时目录暂存克隆并在完成后迁入 `.git`，失败时自动回退常规克隆。
+- `worktree-submodule-work.ts` 与 `worktree-git-removal.ts`：提供 `GET /api/git/worktrees/submodule-work`（经导出的 `runGitCommand` 扫描已检出子模块与 `.git/modules` 中存储仓库的未提交改动与未推送提交）；`DELETE /api/git/worktrees` 透传 `force: body?.force === true`，在 `force: false` 被 Git 以退出码 128 拒绝且非 Windows 占用时复核子模块，全部干净才自动补 `--force` 删除，否则保留工作树并列明子模块路径，同时保留 `overrideLock` 的双 `--force` 语义。

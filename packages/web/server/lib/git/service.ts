@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { simpleGit } from 'simple-git';
 import { createSerialRefresh } from './serial-refresh.js';
+import { createGitWorktreeRemoval, isWorktreeBusyError, WORKTREE_BUSY_MESSAGE, WORKTREE_BUSY_RETRY_DELAYS_MS } from './worktree-git-removal.js';
 import { probeStatusLayout } from './status-layout.js';
 import { stripGitStartupWarnings } from './startup-warnings.js';
 import { assertPathHasNoMergeConflict, isPathMergeConflicted, readPathDiffShowingConflictAgainstHead } from './conflict-diff.js';
@@ -1208,7 +1209,7 @@ const runExecFile = (
     })
 );
 
-const runGitCommand = async (cwd: string, args: string[], { env: envOverride, timeoutMs = 0, input }: GitCommandOptions = {}): Promise<GitCommandResult> => {
+export const runGitCommand = async (cwd: string, args: string[], { env: envOverride, timeoutMs = 0, input }: GitCommandOptions = {}): Promise<GitCommandResult> => {
   try {
     const options: import('node:child_process').ExecFileOptionsWithStringEncoding = {
       cwd,
@@ -5512,12 +5513,6 @@ export async function waitForWorktreeRemoval(directory: string) {
   await Promise.all(pending);
 }
 
-const WORKTREE_BUSY_RETRY_DELAYS_MS = [250, 500, 1000, 2000];
-const WORKTREE_BUSY_MESSAGE = 'The worktree folder is still in use by another process (a running session, terminal or editor). Stop it and try again.';
-
-const isWorktreeBusyError = <Text>(text: Text) => process.platform === 'win32'
-  && /Permission denied|EBUSY|EPERM|resource busy|being used by another process/i.test(String(text || ''));
-
 const removeBusyDirectory = async (targetDirectory: string) => {
   try {
     await fsp.rm(targetDirectory, { recursive: true, force: true, maxRetries: WORKTREE_BUSY_RETRY_DELAYS_MS.length, retryDelay: WORKTREE_BUSY_RETRY_DELAYS_MS[0] });
@@ -5684,34 +5679,15 @@ const replaceWorktreeGitDirectoryLink = async (primaryWorktree: string, worktree
   };
 };
 
-const removeGitWorktreeWhenFree = async (primaryWorktree: string, worktreePath: string, targetCanonical: string, releaseInstance: () => Promise<void>, overrideLock = false, force = true) => {
-  const removeArgs = ['-c', 'core.longpaths=true', 'worktree', 'remove', ...(force ? ['--force'] : []), ...(overrideLock ? ['--force'] : []), worktreePath];
-  for (let attempt = 0; ; attempt += 1) {
-    const result = await runGitCommand(primaryWorktree, removeArgs);
-    if (result.success) return true;
-    const busy = isWorktreeBusyError(result.message);
-    if (!busy && result.exitCode === 128) {
-      throw new Error(result.message || 'Failed to remove git worktree');
+const removeGitWorktreeWhenFree = createGitWorktreeRemoval({
+  runGit: runGitCommand,
+  isRegistered: async (primaryWorktree, targetCanonical) => {
+    for (const entry of await listWorktreeEntries(primaryWorktree)) {
+      if (entry?.worktree && await canonicalPath(entry.worktree) === targetCanonical) return true;
     }
-    const stillRegistered = await (async () => {
-      for (const entry of await listWorktreeEntries(primaryWorktree)) {
-        if (entry?.worktree && await canonicalPath(entry.worktree) === targetCanonical) return true;
-      }
-      return false;
-    })();
-    if (!stillRegistered) {
-      await releaseInstance();
-      return false;
-    }
-    if (!busy) {
-      throw new Error(result.message || 'Failed to remove git worktree');
-    }
-    const delay = WORKTREE_BUSY_RETRY_DELAYS_MS[attempt];
-    if (delay === undefined) throw new Error(WORKTREE_BUSY_MESSAGE);
-    await releaseInstance();
-    await wait(delay);
-  }
-};
+    return false;
+  },
+});
 
 const WORKTREE_TEARDOWN_TIMEOUT_MS = 5 * 60 * 1000;
 const WORKTREE_TEARDOWN_OUTPUT_MAX_CHARS = 2000;

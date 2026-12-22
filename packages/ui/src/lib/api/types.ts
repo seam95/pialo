@@ -865,7 +865,7 @@ export interface GitWorktreeCreateResult {
 
 export interface RemoveGitWorktreePayload {
   directory: string;
-  deleteLocalBranch?: boolean;
+  deleteLocalBranch?: boolean; force?: boolean;
   teardownCommand?: string;
 }
 

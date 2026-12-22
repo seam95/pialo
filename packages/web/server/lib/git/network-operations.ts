@@ -1,3 +1,5 @@
+import { createAuxiliaryTransfers, type AuxiliaryPlan } from './auxiliary-transfer.js';
+import { cloneSubmoduleCheckout } from './submodule-checkout-clone.js';
 import { isGitString as isString } from './input-guards.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -1028,7 +1030,7 @@ export function createNetworkOperations({
     && (left.transportRevision ?? null) === (right.transportRevision ?? null);
   const auxiliaryTransport = async (hydrationPlan: HydrationPlan, kind: 'submodule' | 'lfs', rawEndpoint: string, controls: ExecutionControls, deadline: number) => {
     const authority = await currentAuxiliaryAuthority(hydrationPlan, kind, rawEndpoint, controls, deadline);
-    const auxiliaryPlan: TransportPlan & { rawEndpoint: string; auxiliaryKind: 'submodule' | 'lfs' } = {
+    const auxiliaryPlan: AuxiliaryPlan = {
       operationId: hydrationPlan.operationId,
       directory: hydrationPlan.directory,
       rawEndpoint,
@@ -1049,6 +1051,13 @@ export function createNetworkOperations({
       throw error;
     }
   };
+  const { fetchLfsObjects } = createAuxiliaryTransfers({
+    currentAuxiliaryAuthority,
+    auxiliaryTransport,
+    commandResult,
+    run,
+    safeRevoke: (context) => safeRevoke(context),
+  });
 
   const nullConfigRecords = (output: string, pattern: RegExp) => output ? output.split('\0').filter(Boolean).flatMap((record) => {
     const separator = record.indexOf('\n');
@@ -1255,7 +1264,7 @@ export function createNetworkOperations({
           throw Object.assign(new Error('Submodule result limit exceeded'), { code: 'SUBMODULE_DISCOVERY_LIMIT_EXCEEDED' });
         }
         const resultPath = prefix ? `${prefix}/${module.path}` : module.path;
-        let endpoint;
+        let endpoint: ReturnType<typeof resolveGitRelativeEndpoint> | undefined;
         try {
           if (module.orphan || !parentEndpoint || !parentRemoteName) {
             submodules.push({ path: resultPath, status: module.orphan ? 'skipped' : 'authorization-required', error: module.orphan
@@ -1278,47 +1287,31 @@ export function createNetworkOperations({
             throw Object.assign(new Error('Existing submodule checkout does not match its gitlink'), { code: 'INVALID_SUBMODULE_GITLINK' });
           }
           const clonesChild = !childHead;
+          const submoduleEndpoint = endpoint.endpoint;
           if (clonesChild) {
-            const transfer = await auxiliaryTransport(
-              childPlan(directory), 'submodule', endpoint.endpoint, controls, deadline,
-            );
-            if (transfer.authority.transportMode === 'managed') await controls.markStepCompleted('authenticated');
-            let keepChild = childExists;
-            let childIdentity: string | undefined;
-            let childBirthtimeHolds = false;
-            try {
-              if (!childExists) {
-                await ensureSubmoduleParentDirectories(directory, module.path, controls, deadline);
-                await awaitMutation(() => fsImpl.mkdir(childDirectory), controls, deadline, async () => {
-                  const stats = await fsImpl.lstat(childDirectory);
-                  if (stats.isSymbolicLink() || !stats.isDirectory()) {
-                    throw operationError('CONFLICT', 'Submodule checkout path ownership changed', 409);
-                  }
-                  childBirthtimeHolds = await birthtimeHoldsStill(fsImpl, pathImpl, childDirectory);
-                  childIdentity = directoryIdentity(await fsImpl.lstat(childDirectory), childBirthtimeHolds);
-                });
-              }
-              await commandResult(transfer.auxiliaryPlan, controls, [
-                'clone', '--no-checkout', '--no-tags', '--', endpoint.endpoint, childDirectory,
-              ], { ...transfer.context, env: { ...transfer.context.env, GIT_LFS_SKIP_SMUDGE: '1' } }, deadline, { transfer: true });
-              await controls.markStepCompleted('transferred');
-              await localGit(childDirectory, ['checkout', '--force', '--detach', module.gitlink], controls, deadline, { disableLfsFilters: true });
-              childHead = (await localGit(childDirectory, ['rev-parse', '--verify', 'HEAD'], controls, deadline)).trim().toLowerCase();
-              if (childHead !== module.gitlink) {
-                throw Object.assign(new Error('Submodule checkout does not match its gitlink'), { code: 'INVALID_SUBMODULE_GITLINK' });
-              }
-              keepChild = true;
-            } finally {
-              const cleanupFailed = await safeRevoke(transfer.context);
-              if (!keepChild && childIdentity) {
-                const cleanup = await quarantineAndClean(childDirectory, hydrationPlan.operationId, async (moved) => {
-                  const stats = await fsImpl.lstat(moved);
-                  return stats.isDirectory() && directoryIdentity(stats, childBirthtimeHolds) === childIdentity;
-                });
-                if (!cleanup.removed) rethrow(operationError('UNKNOWN', 'Submodule checkout cleanup failed', 500));
-              }
-              if (cleanupFailed) rethrow(operationError('UNKNOWN', 'Submodule credential cleanup failed', 500));
-            }
+            await cloneSubmoduleCheckout({
+              operationId: hydrationPlan.operationId,
+              directory,
+              rootDirectory: hydrationPlan.directory,
+              submoduleName: module.name,
+              submodulePath: module.path,
+              childDirectory,
+              childExists,
+              gitlink: module.gitlink,
+              rawEndpoint: submoduleEndpoint,
+              platform,
+              controls,
+              deadline,
+              fsImpl,
+              pathImpl,
+              openTransport: (cwd) => auxiliaryTransport(childPlan(cwd), 'submodule', submoduleEndpoint, controls, deadline),
+              transferGit: (transfer, args, context, transferDeadline) => commandResult(
+                transfer.auxiliaryPlan, controls, args, context, transferDeadline, { transfer: true },
+              ),
+              localGit,
+              ensureParentDirectories: () => ensureSubmoduleParentDirectories(directory, module.path, controls, deadline),
+              safeRevoke, quarantineAndClean, directoryIdentity, operationError, rethrow, errorFields, phaseError, awaitPhase, awaitMutation,
+            });
           }
           submodules.push({ path: resultPath, status: 'succeeded', endpoint: publicEndpoint });
           await visit(childDirectory, endpoint.endpoint, 'origin', resultPath, depth + 1);
@@ -1372,7 +1365,8 @@ export function createNetworkOperations({
       });
       if (!discovery.needed) lfs.push({ path: lfsPath, status: 'not-needed' });
       else {
-        const rawEndpoint = resolvedLfsEndpoint(discovery.endpoint).candidate.endpoint;
+        const resolvedLfs = resolvedLfsEndpoint(discovery.endpoint);
+        const rawEndpoint = resolvedLfs.candidate.endpoint;
         const endpoint = { displayUrl: redactRemoteUrl(rawEndpoint), fingerprint: fingerprintRemoteUrl(rawEndpoint) };
         if (discovery.client.status === 'missing') {
           lfs.push({ path: lfsPath, status: 'client-missing', endpoint: isSafeDisplayEndpoint(endpoint.displayUrl) ? endpoint : undefined, error: LFS_CLIENT_MISSING_ERROR });
@@ -1382,10 +1376,9 @@ export function createNetworkOperations({
           const transfer = await auxiliaryTransport(childPlan(directory), 'lfs', rawEndpoint, controls, deadline);
           if (transfer.authority.transportMode === 'managed') await controls.markStepCompleted('authenticated');
           try {
+            const sshRemote = transfer.authority.transportMode === 'system' && resolvedLfs.source === 'git-remote' ? parentEndpoint : undefined;
             const context = { ...transfer.context, env: { ...transfer.context.env, GIT_LFS_SKIP_SMUDGE: '1' } };
-            await commandResult(transfer.auxiliaryPlan, controls, [
-              '-c', `lfs.url=${rawEndpoint}`, 'lfs', 'fetch', parentRemoteName, 'HEAD',
-            ], context, deadline, { transfer: true });
+            await fetchLfsObjects({ transfer, hydrationPlan, controls, remoteName: parentRemoteName, sshRemote, context, deadline });
             await controls.markStepCompleted('transferred');
             await commandResult(transfer.auxiliaryPlan, controls, [
               '-c', `lfs.url=${rawEndpoint}`, ...(discovery.cleanFilter ? ['-c', `filter.lfs.clean=${discovery.cleanFilter}`] : []), 'lfs', 'checkout',

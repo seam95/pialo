@@ -622,6 +622,36 @@ describe('useGitStore', () => {
     expect(storage.getItem(repoEntryKey)).toBe(repoEntry);
   });
 
+  for (const starter of ['strict', 'silent'] as const) {
+    test(`shared failed fetchStatus rejects only throwOnError callers when ${starter} starts first`, async () => {
+      const request = createDeferred<GitStatus>();
+      let statusCalls = 0;
+      const git = createGitApi(() => {
+        statusCalls += 1;
+        return request.promise;
+      });
+      const logged = spyOn(console, 'error').mockImplementation(() => undefined);
+      try {
+        const asks = {
+          strict: () => useGitStore.getState().fetchStatus('/repo', git, { silent: true, throwOnError: true }),
+          silent: () => useGitStore.getState().fetchStatus('/repo', git, { silent: true }),
+        };
+        const order = starter === 'strict' ? (['strict', 'silent'] as const) : (['silent', 'strict'] as const);
+        const settled = Promise.allSettled(order.map((name) => asks[name]()));
+        await Promise.resolve();
+        await Promise.resolve();
+        request.reject(new Error('offline'));
+        const results = new Map((await settled).map((result, index) => [order[index], result.status]));
+
+        expect(statusCalls).toBe(1);
+        expect(results.get('strict')).toBe('rejected');
+        expect(results.get('silent')).toBe('fulfilled');
+      } finally {
+        logged.mockRestore();
+      }
+    });
+  }
+
   test('asks the remotes only for an explicit live request, and a later local refresh keeps what they reported', async () => {
     const asked: Array<string | undefined> = [];
     const git = {

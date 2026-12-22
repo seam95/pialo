@@ -64,6 +64,7 @@ export const SessionDialogs: React.FC = () => {
     const [deleteDialogShouldDeleteLocalBranch, setDeleteDialogShouldDeleteLocalBranch] = React.useState(false);
     const [isProcessingDelete, setIsProcessingDelete] = React.useState(false);
     const [uncommittedCheck, setUncommittedCheck] = React.useState<UncommittedChangesCheck['outcome'] | 'checking'>('checking');
+    const [unpushedSubmodules, setUnpushedSubmodules] = React.useState<string[]>([]);
 
     const getWorktreeMetadata = useSessionUIStore((s) => s.getWorktreeMetadata);
     const setNewSessionDraftTarget = useSessionUIStore((s) => s.setNewSessionDraftTarget);
@@ -136,6 +137,7 @@ export const SessionDialogs: React.FC = () => {
         setDeleteDialogShouldDeleteLocalBranch(false);
         setIsProcessingDelete(false);
         setUncommittedCheck('checking');
+        setUnpushedSubmodules([]);
     }, []);
 
     React.useEffect(() => {
@@ -151,6 +153,7 @@ export const SessionDialogs: React.FC = () => {
             setDeleteDialogSummaries([]);
             setDeleteDialogShouldDeleteLocalBranch(false);
             setUncommittedCheck('checking');
+            setUnpushedSubmodules([]);
             return;
         }
 
@@ -163,6 +166,7 @@ export const SessionDialogs: React.FC = () => {
 
         setDeleteDialogSummaries(summaries);
         setUncommittedCheck('checking');
+        setUnpushedSubmodules([]);
 
         const pathByKey = new Map<string, string>();
         [deleteDialogWorktreePath, ...summaries.map(({ metadata }) => metadata.path)].forEach((path) => {
@@ -191,6 +195,7 @@ export const SessionDialogs: React.FC = () => {
             };
 
             setUncommittedCheck(check.outcome);
+            setUnpushedSubmodules(check.unpushedSubmodules);
 
             setDeleteDialog((prev) => {
                 if (!prev?.worktree?.path) {
@@ -242,6 +247,7 @@ export const SessionDialogs: React.FC = () => {
         deleteLocalBranch: boolean,
         toastId: string | number | undefined,
         skipTeardown: boolean,
+        discardChanges: boolean,
     ): Promise<boolean> => {
         const projectRef = getProjectRefForWorktree(worktree);
         const normalizedWorktreePath = normalizeProjectDirectory(worktree.path);
@@ -253,6 +259,7 @@ export const SessionDialogs: React.FC = () => {
                 {
                     deleteLocalBranch,
                     skipTeardown,
+                    discardChanges,
                 }
             );
 
@@ -294,6 +301,7 @@ export const SessionDialogs: React.FC = () => {
         worktree: WorktreeMetadata,
         sessionIds: string[],
         deleteLocalBranch: boolean,
+        discardChanges: boolean,
     ): Promise<void> => {
         const run = async (skipTeardown: boolean, attemptSessionIds: string[]): Promise<void> => {
             const toastId = toast.loading(t('sessions.sidebar.sessionDialogs.worktree.removingTitle', { name: getWorktreeDisplayName(worktree) }));
@@ -301,7 +309,7 @@ export const SessionDialogs: React.FC = () => {
             try {
                 const result = await archiveWorktreeSessionsThenRemove(worktree.path, {
                     sessionIds: attemptSessionIds,
-                    removeWorktree: () => removeSelectedWorktree(worktree, deleteLocalBranch, toastId, skipTeardown),
+                    removeWorktree: () => removeSelectedWorktree(worktree, deleteLocalBranch, toastId, skipTeardown, discardChanges),
                     restoreSessions: (ids) => unarchiveSessions(ids, { undo: true }),
                     archiveSessions: async (ids) => {
                         if (ids.length === 1) {
@@ -365,7 +373,7 @@ export const SessionDialogs: React.FC = () => {
                 openDeleteDialog({ sessions, mode: 'worktree', worktree });
                 return;
             }
-            await removeSelectedWorktreeInBackground(worktree, sessions.map((session) => session.id), true);
+            await removeSelectedWorktreeInBackground(worktree, sessions.map((session) => session.id), true, false);
         } finally {
             quickDeletePathsRef.current.delete(pathKey);
         }
@@ -401,6 +409,7 @@ export const SessionDialogs: React.FC = () => {
                     selectedWorktree,
                     deleteDialog.sessions.map((session) => session.id),
                     deleteDialogShouldDeleteLocalBranch && canDeleteBranch,
+                    uncommittedCheck !== 'clean' || unpushedSubmodules.length > 0,
                 );
                 closeDeleteDialog();
                 return;
@@ -483,6 +492,7 @@ export const SessionDialogs: React.FC = () => {
         removeSelectedWorktreeInBackground,
         t,
         uncommittedCheck,
+        unpushedSubmodules,
     ]);
 
     const targetWorktree = deleteDialog?.worktree ?? deleteDialogSummaries[0]?.metadata ?? null;
@@ -519,6 +529,7 @@ export const SessionDialogs: React.FC = () => {
             sessions={deleteDialog.sessions}
             worktree={targetWorktree}
             uncommittedCheck={uncommittedCheck}
+            unpushedSubmodules={unpushedSubmodules}
             homeDirectory={homeDirectory}
             isWorktreeDelete={isWorktreeDelete}
             flow={deleteFlow}

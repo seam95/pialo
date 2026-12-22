@@ -2,6 +2,7 @@ import { getGitBranches, getGitStatus, git, resolveGitPrimaryRoot } from '@/lib/
 import { normalizePath as normalizePathImpl } from '@/lib/pathNormalization';
 import type { WorktreeMetadata } from '@/types/worktree';
 import { captureRuntimeInstance } from '@/lib/runtime-switch';
+import { readWorktreeSubmoduleWork } from '@/lib/worktrees/submoduleWork';
 
 const normalizePath = (value: string | null | undefined): string => normalizePathImpl(value) ?? '';
 
@@ -20,22 +21,30 @@ export async function getWorktreeStatus(worktreePath: string): Promise<WorktreeM
 export type UncommittedChangesCheck = {
   outcome: 'clean' | 'dirty' | 'failed';
   statusByPath: Map<string, NonNullable<WorktreeMetadata['status']>>;
+  unpushedSubmodules: string[];
 };
 
 export async function checkUncommittedChanges(worktreePaths: Iterable<string>): Promise<UncommittedChangesCheck> {
   const statusByPath: UncommittedChangesCheck['statusByPath'] = new Map();
+  const unpushed = new Set<string>();
   let failed = false;
+  let dirtySubmodule = false;
   await Promise.all(Array.from(worktreePaths, async (path) => {
-    try {
-      const status = await getWorktreeStatus(path);
-      if (status) statusByPath.set(path, status);
-      else failed = true;
-    } catch {
+    const [statusResult, submoduleResult] = await Promise.allSettled([
+      getWorktreeStatus(path),
+      readWorktreeSubmoduleWork(path),
+    ]);
+    if (statusResult.status === 'fulfilled' && statusResult.value) statusByPath.set(path, statusResult.value);
+    else failed = true;
+    if (submoduleResult.status === 'fulfilled') {
+      if (submoduleResult.value.uncommitted.length > 0) dirtySubmodule = true;
+      for (const name of submoduleResult.value.unpushed) unpushed.add(name);
+    } else {
       failed = true;
     }
   }));
-  const dirty = Array.from(statusByPath.values()).some((status) => status.isDirty);
-  return { outcome: failed ? 'failed' : dirty ? 'dirty' : 'clean', statusByPath };
+  const dirty = dirtySubmodule || Array.from(statusByPath.values()).some((status) => status.isDirty);
+  return { outcome: failed ? 'failed' : dirty ? 'dirty' : 'clean', statusByPath, unpushedSubmodules: [...unpushed] };
 }
 
 export function canDeleteWorktreeWithoutConfirm(status: WorktreeMetadata['status']): boolean {

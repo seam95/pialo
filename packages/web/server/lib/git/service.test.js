@@ -6469,6 +6469,26 @@ describe('worktree archives', () => {
       expect(fs.existsSync(archiveStore(repo, 's1'))).toBe(false);
     });
 
+    it('removes a clean worktree with a clean submodule when force is false and refuses dirty or unpushed submodules', async () => {
+      if (!canRunGit()) return;
+      const library = createLibrary('lib-clean');
+      const repo = createTempDir();
+      runGit(repo, ['init', '-b', 'main']);
+      identify(repo);
+      gitFile(repo, ['submodule', 'add', library, 'vendor/lib']);
+      runGit(repo, ['commit', '-m', 'Add clean lib']);
+      const linked = path.join(createTempDir(), 'linked-clean');
+      runGit(repo, ['worktree', 'add', '-b', 'feature/clean-sub', linked]);
+      gitFile(linked, ['submodule', 'update', '--init']);
+
+      await expect(removeWorktree(repo, { directory: linked, force: false })).resolves.toBe(true);
+      expect(fs.existsSync(linked)).toBe(false);
+
+      const dirty = createWorktreeWithSubmoduleWork();
+      await expect(removeWorktree(dirty.repo, { directory: dirty.linked, force: false })).rejects.toThrow(/vendor\/lib/);
+      expect(fs.existsSync(dirty.linked)).toBe(true);
+    });
+
     it('keeps a staged pointer to an ignored nested submodule that is not checked out', async () => {
       if (!canRunGit()) return;
       const { library, repo, linked, sub } = createWorktreeWithSubmoduleWork();

@@ -15,6 +15,7 @@ import type { JsonValue } from '../shared/json-values.js';
 import type { createManagedSshInventory } from './credentials.js';
 import type { createNetworkOperations } from './network-operations.js';
 import { completeWorktreeCheckoutHydration } from './service.js';
+import { registerWorktreeSubmoduleWorkRoute } from './worktree-submodule-work.js';
 import type { createWorktreeBootstrapStore } from './worktree-bootstrap-storage.js'; import { registerCommitMessageRoute } from './commit-message-routes.js';
 
 export interface GitRouteDependencies {
@@ -1631,30 +1632,17 @@ export function registerGitRoutes(app: Application, {
     }
   });
 
+  registerWorktreeSubmoduleWorkRoute(app, { resolveDirectoryQuery, loadRunGit: async () => (await getGitLibraries()).runGitCommand });
   app.delete('/api/git/worktrees', userAction(async (req, res) => {
     const { removeWorktree } = await getGitLibraries();
     try {
       const directory = req.query.directory;
-      if (!directory || !isString(directory)) {
-        return res.status(400).json({ error: 'directory parameter is required' });
-      }
-
-      const worktreeDirectory = textOf(fieldsOf(req.body)?.directory) ?? '';
-      if (!worktreeDirectory) {
-        return res.status(400).json({ error: 'worktree directory is required' });
-      }
-      if (!(worktreeBootstrapStore?.remove instanceof Function)) {
-        return res.status(501).json({ error: 'Worktree bootstrap storage is not available' });
-      }
-
-      const result = await removeWorktree(directory, {
-        directory: worktreeDirectory,
-        deleteLocalBranch: fieldsOf(req.body)?.deleteLocalBranch === true,
-        teardownCommand: z.string().safeParse(fieldsOf(req.body)?.teardownCommand).data,
-        disposeInstance: instanceDisposer(),
-      }, {
-        bootstrapStore: worktreeBootstrapStore,
-      });
+      if (!directory || !isString(directory)) return res.status(400).json({ error: 'directory parameter is required' });
+      const body = fieldsOf(req.body);
+      const worktreeDirectory = textOf(body?.directory) ?? '';
+      if (!worktreeDirectory) return res.status(400).json({ error: 'worktree directory is required' });
+      if (!(worktreeBootstrapStore?.remove instanceof Function)) return res.status(501).json({ error: 'Worktree bootstrap storage is not available' });
+      const result = await removeWorktree(directory, { directory: worktreeDirectory, deleteLocalBranch: body?.deleteLocalBranch === true, force: body?.force === true, teardownCommand: z.string().safeParse(body?.teardownCommand).data, disposeInstance: instanceDisposer() }, { bootstrapStore: worktreeBootstrapStore });
       res.json({ success: Boolean(result) });
     } catch (error) {
       console.error('Failed to remove worktree:', error);

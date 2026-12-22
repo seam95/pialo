@@ -51,6 +51,7 @@ export const MobileDeleteWorktreeDialog: React.FC<MobileDeleteWorktreeDialogProp
 
   const [deleteLocalBranch, setDeleteLocalBranch] = React.useState(false);
   const [uncommittedCheck, setUncommittedCheck] = React.useState<UncommittedChangesCheck['outcome'] | 'checking'>('checking');
+  const [unpushedSubmodules, setUnpushedSubmodules] = React.useState<string[]>([]);
   const [isProcessing, setIsProcessing] = React.useState(false);
 
   const worktreePath = normalizePath(worktree?.path);
@@ -84,6 +85,7 @@ export const MobileDeleteWorktreeDialog: React.FC<MobileDeleteWorktreeDialogProp
     if (!open) {
       setDeleteLocalBranch(false);
       setUncommittedCheck('checking');
+      setUnpushedSubmodules([]);
       setIsProcessing(false);
       return;
     }
@@ -91,19 +93,22 @@ export const MobileDeleteWorktreeDialog: React.FC<MobileDeleteWorktreeDialogProp
     if (!path) return;
     let cancelled = false;
     setUncommittedCheck('checking');
-    void checkUncommittedChanges([path]).then(({ outcome }) => {
+    setUnpushedSubmodules([]);
+    void checkUncommittedChanges([path]).then(({ outcome, unpushedSubmodules: unpushed }) => {
       if (cancelled) return;
       setUncommittedCheck(outcome);
+      setUnpushedSubmodules(unpushed);
     });
     return () => {
       cancelled = true;
     };
   }, [open, worktree?.path]);
 
-  const removeWorktree = React.useCallback(async (target: WorktreeMetadata, skipTeardown: boolean): Promise<boolean> => {
+  const removeWorktree = React.useCallback(async (target: WorktreeMetadata, skipTeardown: boolean, discardChanges: boolean): Promise<boolean> => {
     const removedHere = await removeProjectWorktree(project, target, {
       deleteLocalBranch: canDeleteBranch && deleteLocalBranch,
       skipTeardown,
+      discardChanges,
     });
 
     if (removedHere && normalizePath(useDirectoryStore.getState().currentDirectory) === worktreePath && normalizePath(project.path)) {
@@ -111,7 +116,7 @@ export const MobileDeleteWorktreeDialog: React.FC<MobileDeleteWorktreeDialogProp
     }
     return true;
   }, [deleteLocalBranch, canDeleteBranch, project, worktreePath]);
-  const removeWorktreeInBackground = React.useCallback((target: WorktreeMetadata, sessionIds: string[]) => {
+  const removeWorktreeInBackground = React.useCallback((target: WorktreeMetadata, sessionIds: string[], discardChanges: boolean) => {
     const name = getWorktreeDisplayName(target);
     const run = async (skipTeardown: boolean, attemptSessionIds: string[]): Promise<void> => {
       const toastId = toast.loading(t('sessions.sidebar.sessionDialogs.worktree.removingTitle', { name }));
@@ -119,7 +124,7 @@ export const MobileDeleteWorktreeDialog: React.FC<MobileDeleteWorktreeDialogProp
       try {
         const result = await archiveWorktreeSessionsThenRemove(target.path, {
           sessionIds: attemptSessionIds,
-          removeWorktree: () => removeWorktree(target, skipTeardown),
+          removeWorktree: () => removeWorktree(target, skipTeardown, discardChanges),
           archiveSessions,
           restoreSessions: (ids) => unarchiveSessions(ids, { undo: true }),
         });
@@ -162,7 +167,7 @@ export const MobileDeleteWorktreeDialog: React.FC<MobileDeleteWorktreeDialogProp
 
   const handleConfirm = () => {
     if (!worktree || isProcessing || uncommittedCheck === 'checking') return;
-    removeWorktreeInBackground(worktree, linkedSessions.map((session) => session.id));
+    removeWorktreeInBackground(worktree, linkedSessions.map((session) => session.id), uncommittedCheck !== 'clean' || unpushedSubmodules.length > 0);
     onClose();
   };
 
@@ -210,6 +215,11 @@ export const MobileDeleteWorktreeDialog: React.FC<MobileDeleteWorktreeDialogProp
             {uncommittedCheck === 'dirty'
               ? t('mobile.projectEdit.deleteWorktreeDirty')
               : t('sessions.sidebar.sessionDialogs.worktree.uncommittedCheckFailedWarning')}
+          </p>
+        ) : null}
+        {unpushedSubmodules.length > 0 ? (
+          <p className="rounded-lg bg-[var(--status-warning-background)] px-3 py-2.5 typography-meta text-foreground">
+            {t('sessions.sidebar.sessionDialogs.worktree.unpushedSubmodulesWarning', { paths: unpushedSubmodules.join(', ') })}
           </p>
         ) : null}
 

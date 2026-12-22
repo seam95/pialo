@@ -762,6 +762,7 @@ export async function archiveProjectWorktree(
 export async function removeProjectWorktree(project: ProjectRef, worktree: WorktreeMetadata, options?: {
   deleteLocalBranch?: boolean;
   skipTeardown?: boolean;
+  discardChanges?: boolean;
 }): Promise<boolean> {
   const projectDirectory = normalizePath(project.path);
 
@@ -773,6 +774,7 @@ export async function removeProjectWorktree(project: ProjectRef, worktree: Workt
     const raw = await git.worktree.remove(projectDirectory, {
       directory: worktree.path,
       deleteLocalBranch,
+      force: options?.discardChanges !== false,
       teardownCommand,
     });
     if (!raw?.success) {

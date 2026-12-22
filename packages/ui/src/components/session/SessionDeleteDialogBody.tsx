@@ -7,15 +7,17 @@ import type { UncommittedChangesCheck } from '@/lib/worktrees/worktreeStatus';
 import { useI18n } from '@/lib/i18n';
 import { DeletionScope } from './sidebar/shell/ConfirmDialogs';
 import type { DeletionFlow } from './sidebar/sessions/sessionSubtreeActions';
+import { WorktreeRemovalWarnings } from './WorktreeRemovalWarnings';
 
 export const SessionDeleteDialogBody: React.FC<{
     sessions: Session[];
     worktree: WorktreeMetadata | null;
     uncommittedCheck: UncommittedChangesCheck['outcome'] | 'checking';
+    unpushedSubmodules: string[];
     homeDirectory: Parameters<typeof formatPathForDisplay>[1];
     isWorktreeDelete: boolean;
     flow: DeletionFlow | null;
-}> = ({ sessions, worktree, uncommittedCheck, homeDirectory, isWorktreeDelete, flow }) => {
+}> = ({ sessions, worktree, uncommittedCheck, unpushedSubmodules, homeDirectory, isWorktreeDelete, flow }) => {
     const { t } = useI18n();
 
     return (
@@ -81,12 +83,7 @@ export const SessionDeleteDialogBody: React.FC<{
                         ? formatPathForDisplay(worktree.path, homeDirectory)
                         : t('sessions.sidebar.sessionDialogs.worktree.pathUnavailable')}
                 </p>
-                {uncommittedCheck === 'dirty' && (
-                    <p className="typography-micro text-status-warning">{t('sessions.sidebar.sessionDialogs.worktree.uncommittedWarning')}</p>
-                )}
-                {uncommittedCheck === 'failed' && (
-                    <p className="typography-micro text-status-warning">{t('sessions.sidebar.sessionDialogs.worktree.uncommittedCheckFailedWarning')}</p>
-                )}
+                <WorktreeRemovalWarnings check={uncommittedCheck} unpushedSubmodules={unpushedSubmodules} />
 
             </div>
         ) : (
