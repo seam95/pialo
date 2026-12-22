@@ -626,13 +626,30 @@ no data still follows the presence reports and collapses as before.
 The scroll offset resets on session change: restoring one session's offset into
 another's shorter panel lands somewhere arbitrary.
 
-The Subagents section opens itself when subagents appear where there were none,
-on that edge only: re-expanding on every count change would fight a user who
-just collapsed it.
+The Subagents section defaults to collapsed and stays collapsed when subagents
+appear, leaving the user's manual toggle in charge. While collapsed, any child
+rows waiting on a permission or question remain visible below the heading so
+blockers are never hidden. When one or more subagents are running or queued, the
+heading summary renders `ActivityWave` beside `busy/total` with an accessible
+running count label (`chat.workStatus.subagent.runningProgress`) to distinguish
+it from the Tasks section's `done/total` completion count.
 
 Its expanded list is capped at eight two-line rows and scrolls independently,
 so a session with many subagents does not crowd every section below it out of
 the panel.
+
+### Why collapsible headings always show their chevron on desktop
+
+Earlier desktop headings rendered the section icon while collapsed and swapped
+to a chevron on hover. A collapsed Subagents row with a trailing external-link
+button then looked like a navigation row instead of a toggle. Showing the
+chevron in both states makes every collapsible heading recognizable without
+hovering; `icon`, `iconNode`, and `iconColor` remain for touch headings. The
+chevrons omit `rtl:-scale-x-100` because `Icon` already mirrors directional
+glyphs through `data-directional`, and adding it flipped `arrow-right-s` back in
+RTL. Both heading primitives also align inline action buttons to the trailing
+value column while keeping the icon-to-title gap at 8px and tightening the gap
+before the action button to 6px (`pe-0.5` plus `gap-1`).
 
 ## Persisted panel state
 

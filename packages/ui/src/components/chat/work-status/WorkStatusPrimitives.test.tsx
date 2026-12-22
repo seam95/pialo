@@ -4,9 +4,9 @@ import { createRoot } from 'react-dom/client';
 import { Window } from 'happy-dom';
 
 import { useUIStore } from '@/stores/useUIStore';
-import { WorkStatusCollapsibleSection } from './WorkStatusPrimitives.tsx';
+import { WorkStatusCollapsibleSection, WorkStatusSection } from './WorkStatusPrimitives.tsx';
 
-test('saved expansion overrides a section default and keeps below-title actions independent', async () => {
+test('saved expansion overrides a section default, keeps chevrons visible, and aligns inline actions', async () => {
   const dom = new Window({ url: 'http://status.test' });
   const originals = new Map<string, PropertyDescriptor | undefined>();
   for (const [key, value] of Object.entries({
@@ -28,25 +28,60 @@ test('saved expansion overrides a section default and keeps below-title actions 
   try {
     await act(async () => useUIStore.setState({ workStatusExpandedSections: { extension: false } }));
     await act(async () => root.render(
-      <WorkStatusCollapsibleSection
-        id="extension"
-        title="Extension"
-        defaultExpanded
-        actionLayout="below"
-        action={<button type="button">Guest action</button>}
-      >
-        <span>Frame body</span>
-      </WorkStatusCollapsibleSection>,
+      <>
+        <WorkStatusSection
+          title="Session"
+          icon="chat-4"
+          action={<button type="button">Open context</button>}
+        >
+          <span>Session body</span>
+        </WorkStatusSection>
+        <WorkStatusCollapsibleSection
+          id="extension"
+          title="Extension"
+          icon="ai-agent"
+          defaultExpanded
+          actionLayout="inline"
+          summary={6}
+          action={<button type="button">Open panel</button>}
+        >
+          <span>Frame body</span>
+        </WorkStatusCollapsibleSection>
+        <WorkStatusCollapsibleSection
+          id="below"
+          title="Below"
+          defaultExpanded={false}
+          actionLayout="below"
+          action={<button type="button">Guest action</button>}
+        >
+          <span>Below body</span>
+        </WorkStatusCollapsibleSection>
+      </>,
     ));
+
+    const headings = container.querySelectorAll<HTMLElement>('[data-work-status-heading]');
+    expect(headings[0]?.className).toContain('ps-1.5');
+    expect(headings[0]?.className).not.toContain('px-1.5');
+    const sessionGroup = headings[0]?.firstElementChild;
+    expect(sessionGroup?.className).toContain('gap-2');
+    expect(sessionGroup?.className).toContain('pe-0.5');
+
+    const extensionSection = container.querySelector<HTMLElement>('[data-work-status-section="extension"]');
+    const toggle = extensionSection?.querySelector<HTMLButtonElement>('button[aria-expanded]');
+    if (!toggle) throw new Error('Section toggle did not render');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.className).toContain('pe-0.5');
+    const chevron = toggle.querySelector('svg');
+    expect(chevron?.getAttribute('class') ?? '').not.toContain('opacity-0');
+    expect(chevron?.getAttribute('class') ?? '').not.toContain('rtl:-scale-x-100');
+    expect(chevron?.querySelector('use')?.getAttribute('href') ?? '').toContain('arrow-right-s');
 
     expect(container.textContent).toContain('Guest action');
     expect(container.textContent).not.toContain('Frame body');
-    expect(container.querySelector('button[aria-expanded]')?.getAttribute('aria-expanded')).toBe('false');
 
-    const toggle = container.querySelector<HTMLButtonElement>('button[aria-expanded]');
-    if (!toggle) throw new Error('Section toggle did not render');
     await act(async () => toggle.click());
-    expect(container.textContent).toContain('Frame body');
+    expect(extensionSection?.textContent).toContain('Frame body');
+    expect(toggle.querySelector('use')?.getAttribute('href') ?? '').toContain('arrow-down-s');
   } finally {
     await act(async () => useUIStore.setState({ workStatusExpandedSections: previous }));
     await act(async () => root.unmount());

@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { createDeferredSafeJSONStorage, type DeferredPersistStorage } from '../utils/safeStorage';
 import { settleZones, zonePlacementSchema } from '@/lib/workspace/zones';
 import { sanitizeWorkStatusSectionOrder } from '@/components/chat/work-status/sections';
@@ -34,12 +35,21 @@ const skippingAdoptions = <S>(storage: DeferredPersistStorage<S> | undefined): D
 
 const uiStorePersistOptions = {
   name: 'pialo.ui-store',
-  version: 37,
+  version: 38,
   migrate: (persistedState, version) => {
     if (!persistedState || typeof persistedState !== 'object') {
       return persistedState;
     }
     const state = persistedState as Record<string, unknown>;
+
+    if (version < 38) {
+      const parsedExpanded = z.record(z.string(), z.boolean()).safeParse(state.workStatusExpandedSections);
+      if (parsedExpanded.success) {
+        const { subagents: _legacySubagents, ...rest } = parsedExpanded.data;
+        void _legacySubagents;
+        state.workStatusExpandedSections = rest;
+      }
+    }
 
     if (version < 36 && state.workStatusSectionOrderExplicit !== true) {
       state.workStatusSectionOrder = sanitizeWorkStatusSectionOrder(

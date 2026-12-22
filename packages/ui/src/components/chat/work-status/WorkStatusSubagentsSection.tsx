@@ -10,6 +10,7 @@ import { useUIStore } from '@/stores/useUIStore';
 import { usePiSubagentsStore } from '@/stores/usePiSubagentsStore';
 import { usePiSubagents } from '@/hooks/usePiSubagents';
 import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
+import { ActivityWave } from '@/components/ui/activity-wave';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { openPiSubagentTab, openSubagentsPanel, subagentModelLabel, subagentStatusLabelKey } from '@/components/chat/subagents/panel';
@@ -89,7 +90,6 @@ export const WorkStatusSubagentsSection: React.FC<Props> = ({ sessionId, directo
   const providers = useConfigStore((state) => state.providers);
   const rows = useSubagentRows(sessionId, directory);
   const piSubagents = usePiSubagents(sessionId);
-  const setSectionExpanded = useUIStore((state) => state.setWorkStatusSectionExpanded);
   const isMobile = useUIStore((state) => state.isMobile);
   const panelAvailable = !isMobile;
   const totalCount = rows.length + piSubagents.subagents.length;
@@ -116,12 +116,10 @@ export const WorkStatusSubagentsSection: React.FC<Props> = ({ sessionId, directo
     overscan: 6,
   });
 
-  const hadChildren = React.useRef(totalCount > 0);
-  React.useEffect(() => {
-    const present = totalCount > 0;
-    if (present && !hadChildren.current) setSectionExpanded(SECTION_ID, true);
-    hadChildren.current = present;
-  }, [setSectionExpanded, totalCount]);
+  const blockingRows = React.useMemo(
+    () => rows.filter((row) => row.blocked || row.asked),
+    [rows],
+  );
 
   const openChildSession = useOpenChildSession(directory, sessionId);
 
@@ -131,6 +129,19 @@ export const WorkStatusSubagentsSection: React.FC<Props> = ({ sessionId, directo
 
   const busyPi = piSubagents.subagents.filter((item) => item.status === 'running' || item.status === 'queued').length;
   const busyChildren = rows.filter((row) => row.busy).length + busyPi;
+
+  const renderSessionRow = (row: SubagentRow) => {
+    const label = row.child.title?.trim() || t('chat.workStatus.subagent.untitled');
+    return (
+      <SubagentStatusRow
+        key={row.child.id}
+        row={row}
+        directory={directory}
+        onClick={directory ? () => openChildSession(row.child.id, label, row.child.directory) : undefined}
+        ariaLabel={t('chat.workStatus.action.openSubagent', { name: label })}
+      />
+    );
+  };
 
   const renderItem = (item: WorkStatusSubagentItem) => {
     if (item.kind === 'pi') {
@@ -169,26 +180,30 @@ export const WorkStatusSubagentsSection: React.FC<Props> = ({ sessionId, directo
         />
       );
     }
-    const row = item.row;
-    const label = row.child.title?.trim() || t('chat.workStatus.subagent.untitled');
-    return (
-      <SubagentStatusRow
-        key={row.child.id}
-        row={row}
-        directory={directory}
-        onClick={directory ? () => openChildSession(row.child.id, label, row.child.directory) : undefined}
-        ariaLabel={t('chat.workStatus.action.openSubagent', { name: label })}
-      />
-    );
+    return renderSessionRow(item.row);
   };
+
+  const summary = busyChildren > 0 ? (
+    <span
+      className="inline-flex items-center gap-1.5"
+      aria-label={t('chat.workStatus.subagent.runningProgress', { running: busyChildren, total: totalCount })}
+    >
+      <ActivityWave className="size-3 text-[var(--status-info)]" aria-hidden />
+      <span dir="ltr">{`${busyChildren}/${totalCount}`}</span>
+    </span>
+  ) : totalCount;
+
+  const collapsedContent = blockingRows.length > 0 ? (
+    <>{blockingRows.map(renderSessionRow)}</>
+  ) : undefined;
 
   return (
     <WorkStatusCollapsibleSection
       id={SECTION_ID}
       title={t('chat.workStatus.section.subagents')}
       icon="ai-agent"
-      defaultExpanded
-      summary={busyChildren > 0 ? `${busyChildren}/${totalCount}` : totalCount}
+      summary={summary}
+      collapsedContent={collapsedContent}
       action={panelAvailable && directory ? (
         <Tooltip>
           <TooltipTrigger asChild>

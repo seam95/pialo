@@ -32,16 +32,31 @@ export const WorkStatusSection: React.FC<{
 }> = ({ title, icon, subject, summary, action, children }) => {
   const touch = React.useContext(WorkStatusTouchContext);
   const trailing = summary ?? subject;
+  const headingContent = (
+    <>
+      {touch ? null : <Icon name={icon} className="size-[13px] shrink-0 text-muted-foreground" />}
+      <h3 className={cn(touch ? TOUCH_HEADING_CLASS : HEADING_CLASS, 'min-w-0 flex-1 truncate')}>
+        {title}
+      </h3>
+      {trailing !== undefined && trailing !== null ? (
+        <span dir="auto" className={cn(SUMMARY_CLASS, touch ? SUMMARY_TOUCH_CLASS : SUMMARY_DESKTOP_CLASS)}>{trailing}</span>
+      ) : null}
+    </>
+  );
   return (
     <section className={SECTION_CLASS}>
-      <div data-work-status-heading className={cn('flex items-center gap-2', touch ? 'mb-1.5 min-h-6 px-2.5' : 'mb-1 h-6 px-1.5')}>
-        {touch ? null : <Icon name={icon} className="size-[13px] shrink-0 text-muted-foreground" />}
-        <h3 className={cn(touch ? TOUCH_HEADING_CLASS : HEADING_CLASS, 'min-w-0 flex-1 truncate')}>
-          {title}
-        </h3>
-        {trailing !== undefined && trailing !== null ? (
-          <span dir="auto" className={cn(SUMMARY_CLASS, touch ? SUMMARY_TOUCH_CLASS : SUMMARY_DESKTOP_CLASS)}>{trailing}</span>
-        ) : null}
+      <div
+        data-work-status-heading
+        className={cn(
+          'flex items-center',
+          touch ? 'mb-1.5 min-h-6 gap-2 px-2.5' : cn('mb-1 h-6 gap-1', action ? 'ps-1.5' : 'px-1.5'),
+        )}
+      >
+        {touch ? headingContent : (
+          <div className={cn('flex min-w-0 flex-1 items-center gap-2', action && 'pe-0.5')}>
+            {headingContent}
+          </div>
+        )}
         {action}
       </div>
       {touch ? <TouchCard>{children}</TouchCard> : children}
@@ -68,6 +83,7 @@ export const WorkStatusCollapsibleSection: React.FC<{
   const setExpandedInStore = useUIStore((state) => state.setWorkStatusSectionExpanded);
   const touch = React.useContext(WorkStatusTouchContext);
   const expanded = stored ?? defaultExpanded;
+  const hasInlineAction = actionLayout === 'inline' && action !== undefined && action !== null && action !== false;
   return (
     <section data-work-status-section={id} className={SECTION_CLASS}>
       <div data-work-status-heading className={cn('flex items-center gap-1', touch ? 'mb-1.5 min-h-9 ps-2.5' : 'mb-1', actionLayout === 'inline' && !touch && 'h-6')}>
@@ -77,7 +93,7 @@ export const WorkStatusCollapsibleSection: React.FC<{
           onClick={() => setExpandedInStore(id, !expanded)}
           className={cn(
             'group/section flex min-w-0 flex-1 items-center gap-2 rounded-md text-start',
-            touch ? 'min-h-9' : 'px-1.5',
+            touch ? 'min-h-9' : hasInlineAction ? 'ps-1.5 pe-0.5' : 'px-1.5',
             'transition-colors hover:text-foreground',
           )}
         >
@@ -88,26 +104,10 @@ export const WorkStatusCollapsibleSection: React.FC<{
               style={iconColor ? { color: iconColor } : undefined}
             />
           ) : null)) : (
-            <span className="relative inline-flex size-[13px] shrink-0 items-center justify-center">
-              {iconNode || icon ? (
-                <span className={cn('inline-flex transition-opacity', expanded ? 'opacity-0' : 'group-hover/section:opacity-0 group-focus-visible/section:opacity-0')}>
-                  {iconNode ?? (icon ? (
-                    <Icon
-                      name={icon}
-                      className={cn('size-[13px] shrink-0', !iconColor && 'text-muted-foreground')}
-                      style={iconColor ? { color: iconColor } : undefined}
-                    />
-                  ) : null)}
-                </span>
-              ) : null}
-              <Icon
-                name={expanded ? 'arrow-down-s' : 'arrow-right-s'}
-                className={cn(
-                  'absolute inset-0 size-[13px] text-muted-foreground transition-opacity rtl:-scale-x-100',
-                  !(iconNode || icon) || expanded ? 'opacity-100' : 'opacity-0 group-hover/section:opacity-100 group-focus-visible/section:opacity-100',
-                )}
-              />
-            </span>
+            <Icon
+              name={expanded ? 'arrow-down-s' : 'arrow-right-s'}
+              className="size-[13px] shrink-0 text-muted-foreground transition-colors group-hover/section:text-foreground"
+            />
           )}
           <span className={cn(touch ? TOUCH_HEADING_CLASS : HEADING_CLASS, 'min-w-0 truncate transition-colors group-hover/section:text-foreground')}>{title}</span>
           <span className="flex-1" />
@@ -117,7 +117,7 @@ export const WorkStatusCollapsibleSection: React.FC<{
           {touch ? (
             <Icon
               name={expanded ? 'arrow-down-s' : 'arrow-right-s'}
-              className="me-2.5 size-3.5 shrink-0 text-muted-foreground rtl:-scale-x-100"
+              className="me-2.5 size-3.5 shrink-0 text-muted-foreground"
             />
           ) : null}
         </button>
