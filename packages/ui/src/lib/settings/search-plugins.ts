@@ -64,4 +64,11 @@ export const PLUGIN_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     descriptionKey: 'settings.plugins.backgroundCommands.description',
     keywords: ['background', 'command', 'background_command', 'shell', 'built-in', 'builtin'],
   },
+  {
+    id: 'plugins.planMode',
+    page: 'plugins',
+    titleKey: 'settings.plugins.planMode.title',
+    descriptionKey: 'settings.plugins.planMode.description',
+    keywords: ['plan', 'plan mode', 'review', 'docs/plans', 'planning', 'built-in', 'builtin'],
+  },
 ];

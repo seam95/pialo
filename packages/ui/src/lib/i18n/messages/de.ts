@@ -1,6 +1,7 @@
 import { settingsDict } from './de.settings';
 import { sessionLeadI18n } from './session-lead.i18n';
 import { sessionWaitsI18n } from './session-waits.i18n';
+import { planModeI18n } from './plan-mode.i18n';
 import { capabilitySettingsI18n } from './capability-settings.i18n';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
 import { referencePickerI18n } from './reference-picker.i18n';
@@ -136,6 +137,7 @@ export const dict = {
   ...capabilitySettingsI18n['de'],
   ...selectionApprovalI18n.de,
   ...sessionWaitsI18n.de,
+  ...planModeI18n.de,
   ...sessionLeadI18n.de,
   'gitView.operation.title': 'Git-Vorgang',
   'gitView.operation.recovery.storage': 'Pialo kann den Stand von Git-Übertragungen hier nicht speichern. Erlaube den Websitespeicher und lade neu; bis dahin sind Push und Pull pausiert.',

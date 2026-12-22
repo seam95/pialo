@@ -52,6 +52,7 @@ export function useBuiltinPluginControls({
     schedule: state.agentScheduleToolEnabled,
     backgroundCommands: state.agentBackgroundCommandsToolEnabled,
     worktree: state.agentWorktreeToolEnabled,
+    planMode: state.agentPlanModeEnabled,
   })));
   const setters = useUIStore(useShallow((state) => ({
     todos: state.setAgentTodosToolEnabled,
@@ -59,6 +60,7 @@ export function useBuiltinPluginControls({
     schedule: state.setAgentScheduleToolEnabled,
     backgroundCommands: state.setAgentBackgroundCommandsToolEnabled,
     worktree: state.setAgentWorktreeToolEnabled,
+    planMode: state.setAgentPlanModeEnabled,
   })));
   const catalogSwitch = (catalogId: CatalogPluginId): BuiltinPluginControl => {
     const entry = catalogDriven[catalogId];

@@ -428,6 +428,13 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     keywords: ['worktree', 'teardown', 'cleanup', 'delete', 'docker', 'stop'],
   },
   {
+    id: 'projects.planMode.directory',
+    page: 'projects',
+    titleKey: 'settings.projects.planMode.title',
+    descriptionKey: 'settings.projects.planMode.description',
+    keywords: ['plan', 'plan mode', 'docs/plans', 'directory', 'override'],
+  },
+  {
     id: 'projects.environment',
     page: 'projects',
     titleKey: 'settings.projects.environment.title',

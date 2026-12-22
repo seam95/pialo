@@ -1,6 +1,7 @@
 import { settingsDict } from './he.settings';
 import { sessionLeadI18n } from './session-lead.i18n';
 import { sessionWaitsI18n } from './session-waits.i18n';
+import { planModeI18n } from './plan-mode.i18n';
 import { capabilitySettingsI18n } from './capability-settings.i18n';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
 import { referencePickerI18n } from './reference-picker.i18n';
@@ -3686,6 +3687,7 @@ export const dict = {
   ...capabilitySettingsI18n['he'],
   ...selectionApprovalI18n.he,
   ...sessionWaitsI18n.he,
+  ...planModeI18n.he,
   ...sessionLeadI18n.he,
   ...linearIssuePickerI18n.he,
   ...referencePickerI18n.he,

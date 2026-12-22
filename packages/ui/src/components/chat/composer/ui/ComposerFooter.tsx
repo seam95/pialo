@@ -15,6 +15,7 @@ import { ModelControls } from '../../ModelControls';
 import { ComposerActionButtons } from './ComposerActionButtons';
 import { ComposerAttachmentControls } from './ComposerAttachmentControls';
 import { PermissionAutoAcceptButton } from './PermissionAutoAcceptButton';
+import { PlanModeToggleButton } from './PlanModeToggleButton';
 import type { PermissionMode } from '@/stores/utils/permissionAutoAccept';
 import type { BtwSelection } from '@/stores/useBtwStore';
 
@@ -153,6 +154,14 @@ function ComposerFooterView(props: ComposerFooterProps) {
                                 permissionMode={permissionMode}
                                 onSelectPermissionMode={onSelectPermissionMode}
                             />
+                            <PlanModeToggleButton
+                                triggerClassName={footerTextButtonClass}
+                                isMobile
+                                sessionId={currentSessionId}
+                                directory={_directory}
+                                newSessionDraftOpen={newSessionDraftOpen}
+                                isBtw={isBtw}
+                            />
                         </div>
                         <div className="flex items-center min-w-0 gap-x-1 justify-end">
                             <div className="flex items-center gap-x-1 flex-shrink-0">
@@ -205,6 +214,14 @@ function ComposerFooterView(props: ComposerFooterProps) {
                             isInteractive={isPermissionAutoAcceptInteractive}
                             permissionMode={permissionMode}
                             onSelectPermissionMode={onSelectPermissionMode}
+                        />
+                        <PlanModeToggleButton
+                            triggerClassName={footerTextButtonClass}
+                            isMobile={false}
+                            sessionId={currentSessionId}
+                            directory={_directory}
+                            newSessionDraftOpen={newSessionDraftOpen}
+                            isBtw={isBtw}
                         />
                     </div>
                     <div className="flex items-center flex-1 justify-end gap-x-2" data-dictation-chain="true">

@@ -47,6 +47,7 @@ const SEARCH_TARGET_TABS = new Map<string, ProjectSettingsTab>([
   ['projects.worktree.setup.wait', 'workflow'],
   ['projects.worktree.setup.replace', 'workflow'],
   ['projects.worktree.teardown', 'workflow'],
+  ['projects.planMode.directory', 'workflow'],
   ['projects.environment', 'environment'],
 ]);
 

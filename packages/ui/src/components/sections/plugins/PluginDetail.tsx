@@ -21,6 +21,7 @@ import type { IconName } from '@/components/icon/icons';
 import { useUIStore } from '@/stores/useUIStore';
 import { builtinPluginText, type BuiltinPluginDefinition } from './builtinPlugins';
 import type { BuiltinPluginControl } from './builtinPluginControls';
+import { PlanModeDirectoryField } from './PlanModeDirectoryField';
 import {
   basenameOf,
   capabilitiesOf,
@@ -182,6 +183,7 @@ export const BuiltinPluginDetail: React.FC<BuiltinPluginDetailProps> = ({
   const isSubsessions = plugin.kind === 'catalog' && plugin.catalogId === 'subsessions';
   const isSubagents = plugin.kind === 'catalog' && plugin.catalogId === 'subagents';
   const isVisualize = plugin.kind === 'instance' && plugin.instanceId === 'visualize';
+  const isPlanMode = plugin.kind === 'instance' && plugin.instanceId === 'planMode';
   const offlineOnlyReason = visualizeOfflineOnlyLocked
     ? t(visualizeOfflineOnlyLockReason === 'env'
       ? 'settings.plugins.visualize.offlineOnly.lockedEnv'
@@ -285,6 +287,8 @@ export const BuiltinPluginDetail: React.FC<BuiltinPluginDetailProps> = ({
           </SettingsFieldRow>
         </SettingsSection>
       ) : null}
+
+      {isPlanMode ? <PlanModeDirectoryField disabled={!control.checked} /> : null}
 
       {plugin.tools.length > 0 ? <PluginToolsSection tools={plugin.tools} details={toolDetails} /> : null}
     </div>

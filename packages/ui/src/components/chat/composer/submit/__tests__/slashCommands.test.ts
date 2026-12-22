@@ -42,7 +42,7 @@ describe('composerCommandNames', () => {
     test('keeps the Pialo commands beside the catalog ones', () => {
         const names = composerCommandNames([{ name: 'Review' }, { name: 'skill:brainstorming' }]);
 
-        for (const local of ['undo', 'redo', 'timeline', 'handoff-review', 'compact', 'fork', 'clone', 'btw']) {
+        for (const local of ['undo', 'redo', 'timeline', 'handoff-review', 'compact', 'fork', 'clone', 'btw', 'plan']) {
             expect(names.has(local)).toBe(true);
         }
         expect(names.has('review')).toBe(true);
@@ -103,6 +103,35 @@ describe('planLocalSlashCommand', () => {
     test('shell mode and server-owned commands stay outside local planning', () => {
         expect(planLocalSlashCommand('/compact', 'shell', true, true)).toBeNull();
         expect(planLocalSlashCommand('/project-command', 'normal', true, true)).toBeNull();
+    });
+
+    test('/plan handles toggle, idempotent on/off, and prompt mode for both drafts and existing sessions', () => {
+        expect(planLocalSlashCommand('/plan', 'normal', false, false)).toEqual({
+            command: { name: 'plan', argument: '' },
+            kind: 'action',
+            attachedContext: 'none',
+        });
+        expect(planLocalSlashCommand('/plan on', 'normal', true, true)).toEqual({
+            command: { name: 'plan', argument: 'on' },
+            kind: 'action',
+            attachedContext: 'retain',
+        });
+        expect(planLocalSlashCommand('/plan off', 'normal', false, true)).toEqual({
+            command: { name: 'plan', argument: 'off' },
+            kind: 'action',
+            attachedContext: 'none',
+        });
+        expect(planLocalSlashCommand('/plan design login flow', 'normal', true, false)).toEqual({
+            command: { name: 'plan', argument: 'design login flow' },
+            kind: 'prompt',
+            attachedContext: 'send',
+        });
+        expect(planLocalSlashCommand('/plan design login flow', 'normal', false, true)).toEqual({
+            command: { name: 'plan', argument: 'design login flow' },
+            kind: 'prompt',
+            attachedContext: 'none',
+        });
+        expect(planLocalSlashCommand('/plan', 'shell', false, true)).toBeNull();
     });
 
     test('the retired prompt commands stay outside local planning', () => {

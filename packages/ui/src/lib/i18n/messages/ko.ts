@@ -2,6 +2,7 @@ import type { I18nKey } from './en';
 import { settingsDict } from './ko.settings';
 import { sessionLeadI18n } from './session-lead.i18n';
 import { sessionWaitsI18n } from './session-waits.i18n';
+import { planModeI18n } from './plan-mode.i18n';
 import { capabilitySettingsI18n } from './capability-settings.i18n';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
 import { referencePickerI18n } from './reference-picker.i18n';
@@ -137,6 +138,7 @@ export const dict: Record<I18nKey, string> = {
   ...capabilitySettingsI18n['ko'],
   ...selectionApprovalI18n.ko,
   ...sessionWaitsI18n.ko,
+  ...planModeI18n.ko,
   ...sessionLeadI18n.ko,
   'gitView.operation.title': 'Git 작업',
   'gitView.operation.recovery.storage': 'Pialo가 여기에 Git 전송 상태를 저장할 수 없습니다. 사이트 저장소를 허용하고 새로 고치세요. 그때까지 push와 pull은 일시 중지됩니다.',

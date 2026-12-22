@@ -261,6 +261,9 @@ export const createContextTabActions: UIStoreSlice<
     openFileTab(get(), normalizedDirectory, normalizedFilePath, options?.preview === true);
     get().setPendingFileFocusPath(normalizedFilePath);
     get().setPendingFileNavigation(null);
+    if (options?.markdownPreview === true) {
+      get().setPendingMarkdownPreviewPath(normalizedFilePath);
+    }
     if (options?.expanded) {
       const zone = zoneOfMode(get().contextSurfaceZones, 'file');
       const panel = get().contextPanelByDirectory[normalizedDirectory];

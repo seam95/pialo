@@ -1018,7 +1018,7 @@ async function resolveBlockingRequestTarget(
 }
 
 
-export type SessionCreateSelection = { model?: ModelSelection }
+export type SessionCreateSelection = { model?: ModelSelection; planMode?: boolean }
 
 export async function createSession(
   title?: string,
@@ -1039,7 +1039,7 @@ export async function createSession(
     if (getRuntimeKey() !== runtimeKey || piClient.getSdkClient() !== runtimeClient) return null
     const sessionMetadata = title ? withUserWorkTitle(metadata ?? {}, title) : metadata
     const session = await piClient.createSession(
-      { id, title, metadata: sessionMetadata, model: selection?.model },
+      { id, title, metadata: sessionMetadata, model: selection?.model, planMode: selection?.planMode },
       effectiveDirectory,
     )
 

@@ -19,7 +19,8 @@ import { useEffectiveDirectory } from '@/hooks/useEffectiveDirectory';
 import { useComposerTextEffect } from '../../composer/state/composerText';
 import { useFolderMissing } from '@/components/session/sidebar/projects/useProjectFolderMissing';
 import { useMessageSelecting } from '@/stores/useMessageSelectionStore';
-import { useScopedBlockingForms, useScopedBlockingPermissions } from '@/sync/sync-context';
+import { useScopedBlockingForms, useScopedBlockingPermissions, useDirectorySync } from '@/sync/sync-context';
+import { useObserveSessionPlan } from '@/hooks/useObserveSessionPlan';
 import { resolveWorkDraftComposerKey, NEW_CHAT_DRAFT_DIRECTORY } from './composerDraftIdentity';
 
 const probeSessionLocation = async (directory: string) => {
@@ -90,6 +91,17 @@ export function useComposerSessionScope({
 
     const isBtwActive = Boolean(btwComposerSessionId) && btwTakesComposer
         && !btwPanel.destroying && (isSideBtw || !btwPanel.collapsed);
+    const planSessionId = isBtwActive ? null : currentSessionId;
+    const planSessionDirectory = currentSessionDirectoryForSync ?? currentDirectory ?? undefined;
+    const planSessionBusy = useDirectorySync(
+        (state) => {
+            if (!planSessionId) return false;
+            const statusType = state.session_status[planSessionId]?.type;
+            return statusType === 'busy' || statusType === 'retry';
+        },
+        planSessionDirectory,
+    );
+    useObserveSessionPlan(planSessionId, planSessionDirectory, planSessionBusy);
 
     useRetryModelPick(
         isBtwActive ? btwSessionId : currentSessionId,

@@ -92,10 +92,8 @@ import { clearLastActiveSession, persistLastActiveSession, readLastActiveSession
 import { createSessionDraftId, useSessionDraftsStore } from "@/stores/useSessionDraftsStore"
 import { persistWorktreeTopology, readPersistedWorktreeTopology } from "./worktree-topology-cache"
 import { rememberRuntimeLiveStatus } from "./runtime-live-memory"
-import {
-  createInputHistoryIdentity,
-  useInputHistoryStore,
-} from '@/stores/useInputHistoryStore'
+import { createDraftPlanGuard } from "./plan-mode-draft"
+import { createInputHistoryIdentity, useInputHistoryStore } from '@/stores/useInputHistoryStore'
 
 export async function routeMessage(params: {
   runtimeKey?: string
@@ -111,6 +109,7 @@ export async function routeMessage(params: {
   appendSubmissions?: () => void
   delivery?: SendMessageOptions['delivery']
   expectedLeafId?: string | null
+  readExpectedLeafId?: () => string | null | undefined
   skills?: SkillMentions
   metadata?: Metadata
   displayText?: string
@@ -185,7 +184,7 @@ export async function routeMessage(params: {
         directory: sendDirectory(),
         beforeSend: params.beforeSend,
         commitRevert: revertStaged ? () => commitSessionRevert(params.sessionId, sendDirectory()) : undefined,
-        expectedLeafId: params.expectedLeafId,
+        expectedLeafId: params.readExpectedLeafId?.() ?? params.expectedLeafId,
       })
       return 'command'
     }
@@ -224,7 +223,7 @@ export async function routeMessage(params: {
         metadata: params.metadata,
         displayText: params.displayText,
         delivery: params.delivery,
-        expectedLeafId: params.expectedLeafId,
+        expectedLeafId: params.readExpectedLeafId?.() ?? params.expectedLeafId,
         messageId: messageID,
         directory: sendDirectory(),
         skills,
@@ -1654,6 +1653,7 @@ export const useSessionUIStore = create<SessionUIState>()((set, get) => ({
       if (!capturedTarget && !options?.sessionId && draft?.open) {
         if (sentDraftIds.has(draft.draftId)) throw new Error("The session is still being created.")
         sentDraftIds.add(draft.draftId)
+        const draftPlan = createDraftPlanGuard(draft.draftId, options?.planMode)
         const selection: DraftSessionSelection = { providerID, modelID, variant }
         let directory: string | null = null
         let chatDirectoryCleanup: CapturedChatDirectoryCleanup | null = null
@@ -1690,7 +1690,7 @@ export const useSessionUIStore = create<SessionUIState>()((set, get) => ({
               createDirectory,
               undefined,
               undefined,
-              draftSessionCreateSelection(selection),
+              draftPlan.enabled ? { ...draftSessionCreateSelection(selection), planMode: true } : draftSessionCreateSelection(selection),
               "preserve",
               sessionId,
               capturedRuntimeKey,
@@ -1701,6 +1701,7 @@ export const useSessionUIStore = create<SessionUIState>()((set, get) => ({
               void deleteSessionAction(created.id).catch(() => undefined)
               throw new Error("Failed to create session")
             }
+            if (draftPlan.enabled) await draftPlan.verifyCreated(sessionId, createDirectory ?? undefined, capturedRuntimeKey, (sid) => deleteSessionAction(sid))
             setPendingDraftSend(sessionId, { draftId: draft.draftId, sessionCreated: true })
             if (draft.workDraftId) void useSessionDraftsStore.getState().discard(draft.workDraftId, { final: true }).catch(() => undefined)
             const createdDirectory = finishDraftSession(draft, created, createDirectory) ?? sessionDirectory
@@ -1748,6 +1749,7 @@ export const useSessionUIStore = create<SessionUIState>()((set, get) => ({
             skills: options?.skills,
             displayText: options?.displayText,
             ready: creation,
+            readExpectedLeafId: draftPlan.readExpectedLeafId,
             beforeSend: () => { releaseGate(); options?.progress?.requestLeaving?.() },
             onMessageMinted: options?.progress?.messageMinted,
             markBusy: false,
@@ -1761,6 +1763,7 @@ export const useSessionUIStore = create<SessionUIState>()((set, get) => ({
           if (draftRoute !== "shell" && options?.recordEffort && isCurrentRuntimeInstance()) {
             rememberEffort(providerID, modelID, variant ?? null, effortRevision)
           }
+          draftPlan.clearOnSuccess()
         } catch (error) {
           const sessionCreated = await sessionCreatedOutcome
           releaseGate()

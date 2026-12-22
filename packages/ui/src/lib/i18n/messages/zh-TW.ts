@@ -2,6 +2,7 @@ import type { I18nKey } from './en';
 import { settingsDict } from './zh-TW.settings';
 import { sessionLeadI18n } from './session-lead.i18n';
 import { sessionWaitsI18n } from './session-waits.i18n';
+import { planModeI18n } from './plan-mode.i18n';
 import { capabilitySettingsI18n } from './capability-settings.i18n';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
 import { referencePickerI18n } from './reference-picker.i18n';
@@ -136,6 +137,7 @@ export const dict: Record<I18nKey, string> = {
   ...settingsDict,
   ...capabilitySettingsI18n['zh-TW'],
   ...sessionWaitsI18n['zh-TW'],
+  ...planModeI18n['zh-TW'],
   ...sessionLeadI18n['zh-TW'],
   ...selectionApprovalI18n['zh-TW'],
   'gitView.operation.title': 'Git 操作',

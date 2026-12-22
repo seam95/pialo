@@ -27,6 +27,7 @@ export type SendMessageOptions = {
   draftSnapshot?: NewSessionDraftState
   delivery?: 'steer' | 'sendQueued'
   expectedLeafId?: string | null
+  planMode?: boolean
   skills?: SkillMentions
   metadata?: Metadata
   displayText?: string

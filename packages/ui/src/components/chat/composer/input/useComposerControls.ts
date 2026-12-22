@@ -16,6 +16,10 @@ import { useBtwStore } from '@/stores/useBtwStore';
 import { cn } from '@/lib/utils';
 import { toast } from '@/components/ui';
 import { usePermissionStore } from '@/stores/permissionStore';
+import { usePlanModeStore } from '@/stores/usePlanModeStore';
+import { getRuntimeKey } from '@/lib/runtime-switch';
+import { shouldShowPlanModeEntry } from '@/sync/plan-mode-draft';
+import { useSessionUIStore } from '@/sync/session-ui-store';
 import { applyPermissionMode } from '../../permissionAutoAccept';
 import { displayedPermissionMode, nextPermissionMode, type PermissionMode } from '@/stores/utils/permissionAutoAccept';
 import { useKeybind } from '@/hooks/useKeybind';
@@ -155,6 +159,39 @@ export function useComposerControls({
     useKeybind('toggle_permission_auto_accept', () => {
         if (!isPermissionAutoAcceptInteractive || isPromptHistorySearchOpen) return false;
         handlePermissionModeCycle();
+    });
+
+    useKeybind('toggle_plan_mode', () => {
+        if (isPromptHistorySearchOpen || isBtwActive) return false;
+        const ui = useUIStore.getState();
+        const sessionState = useSessionUIStore.getState();
+        const runtimeKey = getRuntimeKey();
+        const planStore = usePlanModeStore.getState();
+        const slice = planStore.getRuntimeSlice(runtimeKey);
+        const sessionPlan = currentSessionId ? slice.bySessionId[currentSessionId] ?? null : null;
+        if (!shouldShowPlanModeEntry({
+            isBtw: isBtwActive,
+            runtimeSupported: slice.supported,
+            pluginEnabled: ui.agentPlanModeEnabled,
+            status: sessionPlan?.status ?? null,
+            reviewRunning: sessionPlan?.review?.status === 'running',
+        })) {
+            return false;
+        }
+        if (!currentSessionId && newSessionDraftOpen) {
+            const draftId = sessionState.newSessionDraft.draftId;
+            planStore.setDraftPlanMode(draftId, !planStore.getDraftPlanMode(draftId));
+            return;
+        }
+        if (!currentSessionId) return false;
+        const active = sessionPlan?.status === 'planning';
+        const directory = sessionState.getDirectoryForSession(currentSessionId) ?? undefined;
+        void planStore.setSessionPlanMode(currentSessionId, !active, directory, runtimeKey).catch((error: unknown) => {
+            const message = error instanceof Error && error.message.trim().length > 0
+                ? error.message
+                : t('chat.planMode.toggleFailed');
+            toast.error(message);
+        });
     });
 
     const chatSurfaceMode = useChatSurfaceMode();

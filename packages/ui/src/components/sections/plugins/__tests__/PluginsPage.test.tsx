@@ -339,7 +339,7 @@ describe('PluginsPage', () => {
       expect(originOf(id)).toContain('Built into Pi');
       expect(originOf(id)).not.toContain('Pialo');
     }
-    for (const id of ['subagents', 'subsessions', 'todos', 'visualize', 'schedule', 'backgroundCommands', 'worktree']) {
+    for (const id of ['subagents', 'subsessions', 'todos', 'visualize', 'schedule', 'backgroundCommands', 'worktree', 'planMode']) {
       expect(originOf(id)).toContain('Built into Pialo');
     }
   });
@@ -440,6 +440,35 @@ describe('PluginsPage', () => {
     const row = container.querySelector('[data-settings-item="plugins.visualize"]');
     expect(row?.textContent).toContain('Visualize');
     expect(container.querySelector('[data-settings-item="plugins.schedule"]')).toBeNull();
+  });
+
+  test('validates and saves planModeDirectory inside the Plan Mode detail', async () => {
+    await setup({ directory: null, catalog: builtinCatalog() });
+    const { useUIStore } = await import('@/stores/useUIStore');
+    const container = await render();
+    await settle();
+    await openRow(container, 'Plan Mode');
+
+    const input = container.querySelector<HTMLInputElement>('input[aria-label="Plan directory"]');
+    expect(input).not.toBeNull();
+    if (!input) return;
+
+    const nativeSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    await act(async () => {
+      nativeSetter?.call(input, '../escape');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(container.textContent).toContain('without ".." segments');
+    const saveButton = [...container.querySelectorAll('button')].find((btn) => btn.textContent?.trim() === 'Save');
+    expect(saveButton?.hasAttribute('disabled')).toBe(true);
+
+    await act(async () => {
+      nativeSetter?.call(input, 'docs/design/plans');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(saveButton?.hasAttribute('disabled')).toBe(false);
+    await act(async () => { saveButton?.click(); });
+    expect(useUIStore.getState().planModeDirectory).toBe('docs/design/plans');
   });
 
   test('disables catalog-driven switches and hides the on-state while the catalog is missing', async () => {
@@ -602,8 +631,8 @@ describe('PluginsPage', () => {
 
     expect(container.querySelector('[aria-label="Switch project"]')).toBeNull();
     expect(container.textContent).not.toContain('npm:beta');
-    expect(button(container, 'All 10')).toBeDefined();
-    expect(button(container, 'Built-in 9')).toBeDefined();
+    expect(button(container, 'All 11')).toBeDefined();
+    expect(button(container, 'Built-in 10')).toBeDefined();
     expect(button(container, 'User 1')).toBeDefined();
     expect(Array.from(container.querySelectorAll('button')).some((entry) => entry.textContent?.startsWith('Project '))).toBe(false);
 
@@ -611,11 +640,11 @@ describe('PluginsPage', () => {
     expect(container.textContent).toContain('npm:alpha');
     expect(container.textContent).not.toContain('Built-in plugins');
 
-    await act(async () => { button(container, 'Built-in 9').click(); });
+    await act(async () => { button(container, 'Built-in 10').click(); });
     expect(container.textContent).toContain('Subagents');
     expect(container.textContent).not.toContain('npm:alpha');
 
-    await act(async () => { button(container, 'All 10').click(); });
+    await act(async () => { button(container, 'All 11').click(); });
     await search(container, 'alpha');
     expect(container.textContent).toContain('npm:alpha');
     expect(container.textContent).not.toContain('Subagents');
@@ -649,7 +678,7 @@ describe('PluginsPage', () => {
     expect(container.querySelector('[aria-label="Enable Code Mode"]')).toBeNull();
     expect(container.querySelector('[data-settings-item="plugins.builtin"]')).toBeNull();
 
-    await act(async () => { button(container, 'Built-in 9').click(); });
+    await act(async () => { button(container, 'Built-in 10').click(); });
     await search(container, 'npm:alpha');
     expect(container.textContent).toContain('No plugins match "npm:alpha".');
     expect(container.querySelector('[aria-label="Enable npm:alpha"]')).toBeNull();

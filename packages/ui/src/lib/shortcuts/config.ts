@@ -101,6 +101,13 @@ const SHORTCUT_GROUPS = {
         'settings.pialo.keyboardShortcuts.action.toggle_permission_auto_accept.label',
     },
     {
+      id: 'toggle_plan_mode',
+      defaultBinding: 'mod+alt+p',
+      customizable: true,
+      settingsLabelKey:
+        'settings.pialo.keyboardShortcuts.action.toggle_plan_mode.label',
+    },
+    {
       id: 'close_session_tab',
       defaultBinding: 'alt+w',
       customizable: true,

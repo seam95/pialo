@@ -57,6 +57,7 @@ const personalSchema = z.object({
   setupWorktreeMode: z.enum(['append', 'replace']),
   teardownWorktree: z.array(z.string()).default([]),
   createWorktreeCommand: z.string().default(''),
+  planModeDirectory: z.string().optional(),
   projectActions: z.array(projectActionSchema),
   projectActionsPrimaryId: z.string().nullable(),
   hiddenSharedActionIds: z.array(z.string()),
@@ -82,6 +83,7 @@ export type ProjectSetupPatch = Partial<{
   setupWorktreeMode: 'append' | 'replace';
   teardownWorktree: string[];
   createWorktreeCommand: string;
+  planModeDirectory: string | null;
   projectActions: PialoProjectAction[];
   projectActionsPrimaryId: string | null;
   hiddenSharedActionIds: string[];

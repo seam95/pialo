@@ -10,6 +10,8 @@ import type { useI18n } from '@/lib/i18n';
 import type { useComposerDraftHistory } from './useComposerDraftHistory';
 import { type QueuedMessage } from '@/stores/messageQueueStore';
 import { useSessionUIStore } from '@/sync/session-ui-store';
+import { usePlanModeStore } from '@/stores/usePlanModeStore';
+import { isPlanDraftModeAction } from '@/sync/plan-mode-draft';
 import { useInputStore } from '@/sync/input-store';
 import * as sessionActions from '@/sync/session-actions';
 import { getRuntimeKey } from '@/lib/runtime-switch';
@@ -34,7 +36,7 @@ type ActionCommandContext = Pick<ReturnType<typeof useComposerDraftText>, 'setMe
     & Pick<ReturnType<typeof useComposerSelection>, 'currentProviderId' | 'currentModelId' | 'currentVariant'>
     & {
     commandPlan: NonNullable<ReturnType<typeof planLocalSlashCommand>>;
-    currentSessionId: string;
+    currentSessionId: string | null;
     capturedSendConfig: QueuedMessage['sendConfig'];
     restoreComposerText: (target?: ChatDraftIdentity | null) => void;
     getSubmitErrorMessage: ReturnType<typeof createComposerSubmitErrorMessage>;
@@ -56,6 +58,22 @@ export async function runComposerActionCommand({
         if (!isBtwActive) setExpandedInput(false);
         if (isMobile) composerRef.current?.blur();
         try {
+            if (actionName === 'plan') {
+                const runtimeKey = getRuntimeKey();
+                const planStore = usePlanModeStore.getState();
+                if (!currentSessionId) {
+                    const draftId = useSessionUIStore.getState().newSessionDraft.draftId;
+                    planStore.setDraftPlanMode(draftId, isPlanDraftModeAction(commandPlan.command.argument, planStore.getDraftPlanMode(draftId)));
+                    return;
+                }
+                const currentActive = planStore.getSessionPlan(currentSessionId, runtimeKey)?.status === 'planning';
+                const nextActive = isPlanDraftModeAction(commandPlan.command.argument, currentActive);
+                if (nextActive === currentActive) return;
+                const planDirectory = useSessionUIStore.getState().getDirectoryForSession(currentSessionId) || currentDirectory || undefined;
+                await planStore.setSessionPlanMode(currentSessionId, nextActive, planDirectory, runtimeKey);
+                return;
+            }
+            if (!currentSessionId) return;
             if (actionName === 'undo') {
                 await useSessionUIStore.getState().handleSlashUndo(currentSessionId);
                 scrollToBottom?.();
@@ -107,6 +125,10 @@ export async function runComposerActionCommand({
                 toast.error(error instanceof sessionActions.NothingToForkError
                     ? t('chat.chatInput.toast.forkNothingToFork')
                     : getSubmitErrorMessage(error, t('chat.chatInput.toast.forkFailed')));
+                return;
+            }
+            if (actionName === 'plan') {
+                toast.error(getSubmitErrorMessage(error, t('chat.planMode.toggleFailed')));
                 return;
             }
             if (actionName !== 'compact') throw error;

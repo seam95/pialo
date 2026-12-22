@@ -42,6 +42,7 @@ import { MobileCommentComposer } from '../../composer/comment/MobileCommentCompo
 import { DraftTargetSelectors, MobileDraftTargetTriggers } from '../../composer/ui/DraftTargetSelectors';
 import { ComposerAutocompletePopups } from '../../composer/ui/ComposerAutocompletePopups';
 import { ComposerFooter } from '../../composer/ui/ComposerFooter';
+import { PlanModeStatusStrip } from '../../composer/ui/PlanModeStatusStrip';
 import { MobilePillComposer } from '../../composer/ui/MobilePillComposer';
 import { PromptHistorySearchPanel } from '../../composer/ui/PromptHistorySearchPanel';
 import { LargeTextPasteChoice } from '../../composer/ui/LargeTextPasteChoice';
@@ -389,6 +390,12 @@ export function renderComposerForm({
                     <div className={cn('relative flex flex-col', isComposerExpanded && 'flex-1 min-h-0')} data-dictation-chain="true">
                     <div className={cn("overflow-hidden", isComposerExpanded && 'flex flex-1 min-h-0 flex-col')}>
                         {composerTopRows}
+
+                        <PlanModeStatusStrip
+                            sessionId={currentSessionId}
+                            directory={currentSessionDirectoryForSync ?? currentDirectory}
+                            isBtw={isBtwActive}
+                        />
 
                         {contextRows ? <div className="relative z-10 px-1.5">{contextRows}</div> : null}
                         <div

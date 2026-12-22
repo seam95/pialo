@@ -2,6 +2,7 @@ import type { I18nKey } from './en';
 import { settingsDict } from './ar.settings';
 import { sessionLeadI18n } from './session-lead.i18n';
 import { sessionWaitsI18n } from './session-waits.i18n';
+import { planModeI18n } from './plan-mode.i18n';
 import { capabilitySettingsI18n } from './capability-settings.i18n';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
 import { referencePickerI18n } from './reference-picker.i18n';
@@ -3687,6 +3688,7 @@ export const dict: Record<I18nKey, string> = {
   ...capabilitySettingsI18n['ar'],
   ...selectionApprovalI18n.ar,
   ...sessionWaitsI18n.ar,
+  ...planModeI18n.ar,
   ...sessionLeadI18n.ar,
   ...linearIssuePickerI18n.ar,
   ...referencePickerI18n.ar,

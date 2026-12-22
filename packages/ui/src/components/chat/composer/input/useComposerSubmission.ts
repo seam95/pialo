@@ -32,6 +32,7 @@ import { useInlineCommentDraftStore, type InlineCommentDraft } from '@/stores/us
 import { getRuntimeKey } from '@/lib/runtime-switch';
 import { createChatDraftIdentity, getChatDraftIdentityKey, type ChatDraftIdentity } from '@/lib/chatDraftPersistence';
 import { useBtwStore } from '@/stores/useBtwStore';
+import { usePlanModeStore } from '@/stores/usePlanModeStore';
 import { BtwCreateCancelledError, buildBtwSyntheticTexts, btwPendingComposerKey, preparePendingBtwSend, startBtwSession } from '@/lib/btw';
 import { openBtwTab } from '../../btw/openBtwTab';
 import { toast } from '@/components/ui';
@@ -278,7 +279,7 @@ export function useComposerSubmission({
             deferredQuestions = forms.deferred;
         }
 
-        if (commandPlan?.kind === 'action' && currentSessionId) {
+        if (commandPlan?.kind === 'action' && (currentSessionId || commandPlan.command.name === 'plan')) {
             endPreparation();
             await runComposerActionCommand({
                 setMessage, confirmedMentionsRef, persistDraftImmediately, chatDraftIdentity, messageHistory,
@@ -288,6 +289,22 @@ export function useComposerSubmission({
                 commandPlan, capturedSendConfig, restoreComposerText,
             });
             return;
+        }
+
+        const planPromptMode = commandPlan?.kind === 'prompt' && commandPlan.command.name === 'plan';
+        const effectiveComposerMessage = planPromptMode && commandPlan ? commandPlan.command.argument : inputSnapshot.message;
+        if (planPromptMode && currentSessionId) {
+            const planStore = usePlanModeStore.getState();
+            const isPlanning = planStore.getSessionPlan(currentSessionId, submitRuntimeKey)?.status === 'planning';
+            if (!isPlanning) {
+                try {
+                    const planDirectory = currentSessionDirectoryForSync ?? currentDirectory ?? undefined;
+                    await planStore.setSessionPlanMode(currentSessionId, true, planDirectory, submitRuntimeKey);
+                } catch (error) {
+                    toast.error(getSubmitErrorMessage(error, t('chat.planMode.toggleFailed')));
+                    return;
+                }
+            }
         }
 
         let sendMessageOptions: SendMessageOptions | undefined;
@@ -304,6 +321,9 @@ export function useComposerSubmission({
         }
         if (delivery && sendMessageOptions) sendMessageOptions.delivery = queuedOnly ? 'sendQueued' : delivery;
         sendMessageOptions = { ...sendMessageOptions, userInitiated: true, recordEffort: !isBtwActive && !queuedOnly, effortRevision };
+        if (planPromptMode && !currentSessionId && newSessionDraftOpen) {
+            sendMessageOptions.planMode = true;
+        }
         let sent: SentMessage | undefined;
         if (deferredQuestions.length > 0) sendMessageOptions.onSent = (route) => { sent = route; };
 
@@ -387,7 +407,7 @@ export function useComposerSubmission({
         const _sentComposerText = !queuedOnly && inputSnapshot.hasContent ? inputSnapshot.message : '';
         const outgoing = buildOutgoingMessage({
             queued: queuedMessagesToSend,
-            composerText: !queuedOnly && inputSnapshot.hasContent ? inputSnapshot.message : null,
+            composerText: !queuedOnly && inputSnapshot.hasContent ? effectiveComposerMessage : null,
             composerAttachments: sentAttachedFiles,
             inlineComments: drafts,
             synthetic: [

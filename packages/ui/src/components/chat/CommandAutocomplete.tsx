@@ -154,6 +154,7 @@ export const CommandAutocomplete = React.forwardRef<CommandAutocompleteHandle, C
         ? [{ id: 'pialo:clone', name: 'clone', source: 'pialo' as const, description: t('chat.commandAutocomplete.command.cloneDescription') }]
         : []
       ),
+      { id: 'pialo:plan', name: 'plan', source: 'pialo' as const, description: t('chat.commandAutocomplete.command.planDescription') },
       ...(canUseReviewHandoffFlow
         ? [{ id: 'pialo:handoff-review', name: 'handoff-review', source: 'pialo' as const, description: t('chat.commandAutocomplete.command.handoffReviewDescription') }]
         : []
