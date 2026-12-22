@@ -9,7 +9,7 @@ export const notifyRendererDiagnosticsSettingsChanged = (settings: {
 
 type RendererDiagnosticsDesktopBridge = {
   revokeRendererDiagnostics?: (payload: { runtimeKey: string; apiBaseUrl?: string; reason: string }) => boolean;
-  invoke?: (command: 'desktop_set_window_runtime_key', args: { runtimeKey: string }) => Promise<void>;
+  invoke?: (command: 'desktop_set_window_runtime_key', args: { runtimeKey: string; privateRelay?: boolean }) => Promise<void>;
 };
 
 const readDesktopDiagnosticsBridge = (): RendererDiagnosticsDesktopBridge | null => {
@@ -27,8 +27,8 @@ export const revokeDesktopRendererDiagnostics = (runtimeKey: string, apiBaseUrl 
   }
 };
 
-export const reportDesktopRendererDiagnosticsTarget = (runtimeKey: string): void => {
+export const reportDesktopRendererDiagnosticsTarget = (runtimeKey: string, privateRelay = false): void => {
   const bridge = readDesktopDiagnosticsBridge();
   if (!bridge?.invoke || !runtimeKey) return;
-  void bridge.invoke('desktop_set_window_runtime_key', { runtimeKey }).catch(() => undefined);
+  void bridge.invoke('desktop_set_window_runtime_key', privateRelay ? { runtimeKey, privateRelay } : { runtimeKey }).catch(() => undefined);
 };

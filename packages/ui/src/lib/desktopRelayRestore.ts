@@ -1,7 +1,8 @@
 import { isElectronShell } from '@/lib/desktop';
 import { desktopHostProbe, desktopHostsGet, desktopHostsSet, getDesktopHostApiUrl, normalizeHostUrl } from '@/lib/desktopHosts';
+import { isRelayModeActive } from '@/lib/relay/runtime-tunnel';
 import { runtimeFetch } from '@/lib/runtime-fetch';
-import { getRuntimeKey, switchRuntimeEndpoint } from '@/lib/runtime-switch';
+import { captureRuntimeInstance, getRuntimeApiBaseUrl, getRuntimeKey, subscribeRuntimeEndpointChanged, switchRuntimeEndpoint } from '@/lib/runtime-switch';
 
 const CANDIDATE_REFRESH_DELAY_MS = 5_000;
 
@@ -94,64 +95,78 @@ export const restoreDesktopRelayRuntime = async (
   options?: { reconnectActive?: boolean },
 ): Promise<void> => {
   if (!isElectronShell()) return;
-  const config = await desktopHostsGet().catch(() => null);
-  if (!config) return;
-  const hostId = targetHostId || (config.defaultHostId !== 'local' ? config.defaultHostId : null);
-  if (!hostId) return;
-  const host = config.hosts.find((entry) => entry.id === hostId);
-  if (!host?.relay) return;
-  const runtimeKey = `host:${host.id}`;
-  if (getRuntimeKey() === runtimeKey && !options?.reconnectActive) return;
+  const startingRuntimeKey = getRuntimeKey();
+  let superseded = false;
+  const unsubscribe = subscribeRuntimeEndpointChanged(() => {
+    superseded = true;
+  });
+  const isSuperseded = (): boolean => superseded || getRuntimeKey() !== startingRuntimeKey;
 
-  const switchToDirect = (url: string) => {
-    switchRuntimeEndpoint({
-      apiBaseUrl: url,
-      clientToken: host.clientToken || null,
-      requestHeaders: host.requestHeaders || null,
-      runtimeKey,
-    });
-  };
-  const switchToRelay = () => {
-    switchRuntimeEndpoint({
-      apiBaseUrl: typeof window !== 'undefined' ? window.location.origin : '',
-      clientToken: host.clientToken || null,
-      runtimeKey,
-      relay: host.relay ?? undefined,
-    });
-    scheduleDesktopHostCandidateRefresh(host.id);
-  };
+  try {
+    const config = await desktopHostsGet().catch(() => null);
+    if (!config || isSuperseded()) return;
+    const hostId = targetHostId || (config.defaultHostId !== 'local' ? config.defaultHostId : null);
+    if (!hostId) return;
+    const host = config.hosts.find((entry) => entry.id === hostId);
+    if (!host?.relay) return;
+    const runtimeKey = `host:${host.id}`;
+    const alreadyConnected = getRuntimeKey() === runtimeKey && (Boolean(getRuntimeApiBaseUrl()) || isRelayModeActive());
+    if (alreadyConnected && !options?.reconnectActive) return;
 
-  const directUrl = host.apiUrl ? normalizeHostUrl(getDesktopHostApiUrl(host)) : null;
-  if (!directUrl) {
-    switchToRelay();
-    return;
-  }
+    const switchToDirect = (url: string) => {
+      switchRuntimeEndpoint({
+        apiBaseUrl: url,
+        clientToken: host.clientToken || null,
+        requestHeaders: host.requestHeaders || null,
+        runtimeKey,
+      });
+    };
+    const switchToRelay = () => {
+      switchRuntimeEndpoint({
+        apiBaseUrl: typeof window !== 'undefined' ? window.location.origin : '',
+        clientToken: host.clientToken || null,
+        runtimeKey,
+        relay: host.relay ?? undefined,
+      });
+      scheduleDesktopHostCandidateRefresh(host.id);
+    };
 
-  const probeOk = (probe: { status: string }) =>
-    probe.status !== 'unreachable' && probe.status !== 'wrong-service' && probe.status !== 'incompatible';
-  const probePromise = desktopHostProbe(directUrl, {
-    clientToken: host.clientToken || null,
-    requestHeaders: host.requestHeaders || null,
-    expectedServerId: host.relay.serverId,
-  }).catch(() => ({ status: 'unreachable' as const, latencyMs: 0 }));
-
-  const winner = await Promise.race([
-    probePromise,
-    new Promise<null>((resolve) => setTimeout(() => resolve(null), DIRECT_PROBE_HEADSTART_MS)),
-  ]);
-  if (winner) {
-    if (probeOk(winner)) {
-      switchToDirect(directUrl);
+    const directUrl = host.apiUrl ? normalizeHostUrl(getDesktopHostApiUrl(host)) : null;
+    if (!directUrl) {
+      switchToRelay();
       return;
     }
-    switchToRelay();
-    return;
-  }
 
-  switchToRelay();
-  void probePromise.then((probe) => {
-    if (!probeOk(probe)) return;
-    if (getRuntimeKey() !== runtimeKey) return;
-    switchToDirect(directUrl);
-  });
+    const probeOk = (probe: { status: string }) =>
+      probe.status !== 'unreachable' && probe.status !== 'wrong-service' && probe.status !== 'incompatible';
+    const probePromise = desktopHostProbe(directUrl, {
+      clientToken: host.clientToken || null,
+      requestHeaders: host.requestHeaders || null,
+      expectedServerId: host.relay.serverId,
+    }).catch(() => ({ status: 'unreachable' as const, latencyMs: 0 }));
+
+    const winner = await Promise.race([
+      probePromise,
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), DIRECT_PROBE_HEADSTART_MS)),
+    ]);
+    if (isSuperseded()) return;
+    if (winner) {
+      if (probeOk(winner)) {
+        switchToDirect(directUrl);
+        return;
+      }
+      switchToRelay();
+      return;
+    }
+
+    switchToRelay();
+    const isCurrentRelayInstance = captureRuntimeInstance();
+    void probePromise.then((probe) => {
+      if (!probeOk(probe)) return;
+      if (!isCurrentRelayInstance() || getRuntimeKey() !== runtimeKey) return;
+      switchToDirect(directUrl);
+    });
+  } finally {
+    unsubscribe();
+  }
 };

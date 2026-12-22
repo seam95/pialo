@@ -25,6 +25,10 @@ let storageWriteFails = false;
 let setCalls = 0;
 let probeUrls: string[] = [];
 let switches: Array<{ apiBaseUrl: string; runtimeKey: string }> = [];
+let pendingHostsGet: Promise<{ hosts: StoredHost[]; defaultHostId: string; initialHostChoiceCompleted: boolean }> | null = null;
+let activeApiBaseUrl = '';
+let activeRuntimeKey = 'host:host-1';
+const endpointChangedListeners = new Set<(detail: { runtimeKey: string }) => void>();
 const scheduledCallbacks: Array<() => void> = [];
 
 // The refresh path only reads `window.setTimeout`; the shim records the
@@ -70,7 +74,7 @@ mock.module('@/lib/desktopHosts', () => ({
     probeUrls.push(url);
     return { status: 'ok' as const, latencyMs: 3 };
   },
-  desktopHostsGet: async () => ({
+  desktopHostsGet: async () => (pendingHostsGet ?? {
     hosts: storedHosts,
     defaultHostId: 'host-1',
     initialHostChoiceCompleted: true,
@@ -94,13 +98,21 @@ mock.module('@/lib/runtime-fetch', () => ({
 
 mock.module('@/lib/runtime-switch', () => ({
   ...actualRuntimeSwitch,
-  getRuntimeKey: () => 'host:host-1',
+  getRuntimeApiBaseUrl: () => activeApiBaseUrl,
+  getRuntimeKey: () => activeRuntimeKey,
+  subscribeRuntimeEndpointChanged: (callback: (detail: { runtimeKey: string }) => void) => {
+    endpointChangedListeners.add(callback);
+    return () => { endpointChangedListeners.delete(callback); };
+  },
   switchRuntimeEndpoint: (config: { apiBaseUrl: string; runtimeKey: string }) => {
     switches.push({ apiBaseUrl: config.apiBaseUrl, runtimeKey: config.runtimeKey });
+    activeApiBaseUrl = config.apiBaseUrl;
+    activeRuntimeKey = config.runtimeKey;
+    for (const listener of endpointChangedListeners) listener({ runtimeKey: config.runtimeKey });
   },
 }));
 
-const { scheduleDesktopHostCandidateRefresh } = await import('./desktopRelayRestore');
+const { restoreDesktopRelayRuntime, scheduleDesktopHostCandidateRefresh } = await import('./desktopRelayRestore');
 
 const runScheduledRefresh = async () => {
   for (const callback of scheduledCallbacks.splice(0)) callback();
@@ -118,6 +130,9 @@ describe('desktop host candidate refresh', () => {
     setCalls = 0;
     probeUrls = [];
     switches = [];
+    activeApiBaseUrl = '';
+    activeRuntimeKey = 'host:host-1';
+    pendingHostsGet = null;
   });
 
   test('learns the slash-less LAN address, keeps it in storage, and hot-switches', async () => {
@@ -167,5 +182,24 @@ describe('desktop host candidate refresh', () => {
     expect(storedHosts).toEqual([previous]);
     expect(probeUrls).toEqual([]);
     expect(switches).toEqual([]);
+  });
+
+  test('cancels in-flight relay restore when the user switches back to Local', async () => {
+    let resolveHosts!: (value: { hosts: StoredHost[]; defaultHostId: string; initialHostChoiceCompleted: boolean }) => void;
+    pendingHostsGet = new Promise((resolve) => { resolveHosts = resolve; });
+    activeRuntimeKey = 'local';
+
+    const restorePromise = restoreDesktopRelayRuntime('host-1', { reconnectActive: true });
+    activeRuntimeKey = 'local';
+    for (const listener of endpointChangedListeners) listener({ runtimeKey: 'local' });
+    resolveHosts({
+      hosts: [{ id: 'host-1', url: 'relay://srv_123', relay: RELAY }],
+      defaultHostId: 'host-1',
+      initialHostChoiceCompleted: true,
+    });
+    await restorePromise;
+
+    expect(switches).toEqual([]);
+    expect(activeRuntimeKey).toBe('local');
   });
 });

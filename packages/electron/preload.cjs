@@ -45,7 +45,7 @@ if (clientToken && isLocalPage) {
   contextBridge.exposeInMainWorld('__PIALO_CLIENT_TOKEN__', clientToken);
 }
 
-if (currentOrigin === 'pialo-ui://app') {
+if (isLocalPage) {
   contextBridge.exposeInMainWorld('__PIALO_READ_RUNTIME_CONFIG__', () => ipcRenderer.sendSync('pialo:read-runtime-config'));
 }
 

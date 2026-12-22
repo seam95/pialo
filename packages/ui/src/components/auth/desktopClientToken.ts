@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { isDesktopShell } from '@/lib/desktop';
-import { getActiveRelayDescriptor } from '@/lib/relay/runtime-tunnel';
+import { isRelayModeActive } from '@/lib/relay/runtime-tunnel';
 import { getRuntimeBearerTokenSync, getRuntimeExtraHeadersSync } from '@/lib/runtime-auth';
 import { getRuntimeApiBaseUrl, getRuntimeKey, switchRuntimeEndpoint } from '@/lib/runtime-switch';
 import { desktopHostsGet, desktopHostsSet, getDesktopHostApiUrl, normalizeHostUrl } from '@/lib/desktopHosts';
@@ -38,7 +38,8 @@ const persistDesktopClientToken = async (runtime: RuntimeIdentity, clientToken: 
   if (!isDesktopShell() || !clientToken || !isRuntimeIdentityActive(runtime)) return false;
   const cfg = await desktopHostsGet().catch(() => null);
   if (!cfg || !isRuntimeIdentityActive(runtime)) return false;
-  if (cfg.localOrigin && sameServer(cfg.localOrigin, runtime.apiBaseUrl)) {
+  const relayed = isRelayModeActive();
+  if (!relayed && cfg.localOrigin && sameServer(cfg.localOrigin, runtime.apiBaseUrl)) {
     await desktopHostsSet({
       hosts: cfg.hosts,
       defaultHostId: cfg.defaultHostId,
@@ -50,7 +51,10 @@ const persistDesktopClientToken = async (runtime: RuntimeIdentity, clientToken: 
   }
   let changed = false;
   const hosts = cfg.hosts.map((host) => {
-    if (!sameServer(getDesktopHostApiUrl(host), runtime.apiBaseUrl)) {
+    const matches = relayed
+      ? `host:${host.id}` === runtime.runtimeKey
+      : sameServer(getDesktopHostApiUrl(host), runtime.apiBaseUrl);
+    if (!matches) {
       return host;
     }
     if (host.clientToken === clientToken) {
@@ -61,12 +65,13 @@ const persistDesktopClientToken = async (runtime: RuntimeIdentity, clientToken: 
   });
   if (!changed) return true;
   if (!isRuntimeIdentityActive(runtime)) return false;
-  await desktopHostsSet({
+  const payload = {
     hosts,
     defaultHostId: cfg.defaultHostId,
     initialHostChoiceCompleted: cfg.initialHostChoiceCompleted,
-    renewedClientTokenServer: runtime.apiBaseUrl,
-  }).catch(() => undefined);
+    renewedClientTokenServer: relayed ? undefined : runtime.apiBaseUrl,
+  };
+  await desktopHostsSet(payload).catch(() => undefined);
   return isRuntimeIdentityActive(runtime);
 };
 
@@ -83,12 +88,13 @@ export const applyDesktopClientToken = async (
     clientToken,
     requestHeaders: Object.keys(requestHeaders).length > 0 ? requestHeaders : null,
     runtimeKey: runtime.runtimeKey,
-    relay: getActiveRelayDescriptor(),
+    keepRelay: isRelayModeActive(),
   });
   return true;
 };
 
 const adoptRenewedClientToken = (event: Event): void => {
+  if (isRelayModeActive()) return;
   if (!(event instanceof CustomEvent)) return;
   const parsed = renewedClientTokenSchema.safeParse(event.detail);
   if (!parsed.success) return;
@@ -101,7 +107,6 @@ const adoptRenewedClientToken = (event: Event): void => {
     clientToken: parsed.data.clientToken,
     requestHeaders: Object.keys(requestHeaders).length > 0 ? requestHeaders : null,
     runtimeKey: getRuntimeKey(),
-    relay: getActiveRelayDescriptor(),
   });
 };
 

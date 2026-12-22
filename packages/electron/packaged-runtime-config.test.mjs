@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { RUNTIME_CONFIG_SCRIPT, RUNTIME_CONFIG_SCRIPT_PATHNAME, createRuntimeConfigGate, injectRuntimeConfig, isRuntimeConfigFrame } from './packaged-runtime-config.mjs';
+import { RUNTIME_CONFIG_SCRIPT, RUNTIME_CONFIG_SCRIPT_PATHNAME, createRuntimeConfigGate, injectRuntimeConfig, isRuntimeConfigFrame, readPackagedWindowRuntimeConfig, windowCredentials } from './packaged-runtime-config.mjs';
 
 const HTML = '<html><head><script type="module" src="/assets/main.js"></script></head><body><div id="initial-loading"></div><script>late()</script></body></html>';
 
@@ -39,6 +39,72 @@ describe('runtime config script', () => {
     vm.runInNewContext(RUNTIME_CONFIG_SCRIPT, { window });
     return window;
   };
+
+  it('keeps a tokenless window isolated from the main runtime', () => {
+    for (const clientToken of [null, '', undefined]) {
+      const config = { apiBaseUrl: 'https://other.example', clientToken };
+      const window = run({ __PIALO_READ_RUNTIME_CONFIG__: () => ({ ...config, ...windowCredentials(config, VALUES) }) });
+      assert.equal(window.__PIALO_CLIENT_TOKEN__, undefined);
+      assert.equal(window.__PIALO_RUNTIME_HEADERS__, undefined);
+    }
+    assert.equal(windowCredentials({ clientToken: null }, VALUES).clientToken, '');
+    assert.equal(windowCredentials({ clientToken: '' }, VALUES).clientToken, '');
+    assert.equal(windowCredentials({ clientToken: undefined }, VALUES).clientToken, VALUES.clientToken);
+    assert.equal(windowCredentials({}, VALUES).clientToken, VALUES.clientToken);
+    assert.equal(windowCredentials({ explicitRuntime: true }, VALUES).clientToken, '');
+    assert.equal(windowCredentials({ relayHostId: 'relay-1' }, VALUES).clientToken, '');
+    assert.equal(windowCredentials({ apiBaseUrl: 'https://other.example', clientToken: 'other' }, VALUES).clientToken, 'other');
+    assert.deepEqual(windowCredentials({ apiBaseUrl: 'https://other.example' }, VALUES).requestHeaders, {});
+  });
+
+  it('publishes window runtime metadata including relayHostId and explicitRuntime', () => {
+    const window = run({
+      __PIALO_READ_RUNTIME_CONFIG__: () => ({ ...VALUES, relayHostId: 'relay-1', explicitRuntime: true, runtimeKey: 'host:relay-1' }),
+    });
+    assert.equal(window.__PIALO_WINDOW_RUNTIME__.relayHostId, 'relay-1');
+    assert.equal(window.__PIALO_WINDOW_RUNTIME__.explicitRuntime, true);
+    assert.equal(window.__PIALO_WINDOW_RUNTIME__.runtimeKey, 'host:relay-1');
+  });
+
+  it('reads isolated per-window config without leaking global state.clientToken', () => {
+    const frame = { parent: null, origin: 'pialo-ui://app' };
+    const state = {
+      localOrigin: 'http://127.0.0.1:3000',
+      sidecarUrl: 'http://127.0.0.1:3000',
+      apiBaseUrl: 'http://127.0.0.1:3000',
+      clientToken: 'main-secret',
+      requestHeaders: { 'X-Main': '1' },
+    };
+    const otherWindow = {
+      __ocRuntimeConfig: {
+        apiBaseUrl: 'https://other.example',
+        clientToken: '',
+        requestHeaders: {},
+        runtimeKey: 'host:other',
+        explicitRuntime: true,
+      },
+    };
+    const other = readPackagedWindowRuntimeConfig(frame, otherWindow, state);
+    assert.equal(other.clientToken, '');
+    assert.deepEqual(other.requestHeaders, {});
+    assert.equal(other.runtimeKey, 'host:other');
+    assert.equal(other.explicitRuntime, true);
+
+    const relayWindow = {
+      __ocRuntimeConfig: {
+        apiBaseUrl: '',
+        clientToken: 'should-stay-empty',
+        requestHeaders: { 'X-Leak': '1' },
+        relayHostId: 'relay-1',
+        runtimeKey: 'host:relay-1',
+      },
+    };
+    const relay = readPackagedWindowRuntimeConfig(frame, relayWindow, state);
+    assert.equal(relay.apiBaseUrl, '');
+    assert.equal(relay.clientToken, '');
+    assert.deepEqual(relay.requestHeaders, {});
+    assert.equal(relay.relayHostId, 'relay-1');
+  });
 
   it('sets what the bridge returns', () => {
     const window = run({ __PIALO_READ_RUNTIME_CONFIG__: () => VALUES });

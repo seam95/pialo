@@ -28,9 +28,11 @@ declare global {
     __PIALO_LOCAL_ORIGIN__?: string;
     __PIALO_RELAY_HOST_ID__?: string;
     __PIALO_EXPLICIT_RUNTIME__?: boolean;
+    __PIALO_WINDOW_RUNTIME__?: Omit<RuntimeBootstrapConfig, 'runtimeHeaders'> & { requestHeaders?: Record<string, string> };
+    __PIALO_READ_RUNTIME_CONFIG__?: () => (Omit<RuntimeBootstrapConfig, 'runtimeHeaders'> & { requestHeaders?: Record<string, string> }) | null;
 
     __PIALO_DESKTOP__?: {
-      invoke?: (cmd: string, args?: Record<string, string>) => Promise<void>;
+      invoke?: (cmd: string, args?: Record<string, string | boolean>) => Promise<void>;
     };
   }
 }
@@ -42,9 +44,26 @@ type RuntimeBootstrapConfig = {
   runtimeHeaders?: Record<string, string>;
   relayHostId: string;
   explicitRuntime: boolean;
+  runtimeKey?: string;
+};
+
+const readWindowRuntimeSnapshot = () => {
+  if (window.__PIALO_WINDOW_RUNTIME__) return window.__PIALO_WINDOW_RUNTIME__;
+  const reader = window.__PIALO_READ_RUNTIME_CONFIG__;
+  if (!reader) return null;
+  try {
+    const snapshot = reader();
+    if (!snapshot) return null;
+    window.__PIALO_WINDOW_RUNTIME__ = snapshot;
+    return snapshot;
+  } catch {
+    return null;
+  }
 };
 
 export const readRuntimeBootstrapConfig = (): RuntimeBootstrapConfig => {
+  const packaged = readWindowRuntimeSnapshot();
+  if (packaged) return { ...packaged, runtimeHeaders: packaged.requestHeaders };
   const readString = (value: unknown): string => typeof value === 'string' ? value.trim() : '';
 
   return {
@@ -63,32 +82,27 @@ let desktopRelayRestoreReady: Promise<void> = Promise.resolve();
 export const getDesktopRelayRestoreReady = (): Promise<void> => desktopRelayRestoreReady;
 
 export const createConfiguredWebAPIs = () => {
-  const { apiBaseUrl, clientToken, localOrigin, runtimeHeaders, relayHostId, explicitRuntime } = readRuntimeBootstrapConfig();
+  const { apiBaseUrl, clientToken, localOrigin, runtimeHeaders, relayHostId, explicitRuntime, runtimeKey: bootstrapRuntimeKey } = readRuntimeBootstrapConfig();
   const bootOutcome = getInjectedBootOutcome();
   const desktopHostId = relayHostId || (bootOutcome?.target === 'remote' ? bootOutcome.hostId : '');
-
+  const resolvedRuntimeKey = bootstrapRuntimeKey || (sameOrigin(apiBaseUrl, localOrigin) ? 'local' : (desktopHostId ? `host:${desktopHostId}` : null));
   const urls = configureRuntimeUrlResolver({
-    apiBaseUrl: apiBaseUrl || undefined,
-    realtimeBaseUrl: apiBaseUrl || undefined,
+    apiBaseUrl: apiBaseUrl || (relayHostId ? '' : undefined),
+    realtimeBaseUrl: apiBaseUrl || (relayHostId ? '' : undefined),
   });
   initializeRuntimeEndpoint({
     apiBaseUrl,
-    runtimeKey: sameOrigin(apiBaseUrl, localOrigin) ? 'local' : (desktopHostId ? `host:${desktopHostId}` : null),
+    runtimeKey: resolvedRuntimeKey,
   });
 
-
-
-
-
-
-  const reportWindowRuntimeKey = (runtimeKey: string): void => {
+  const reportWindowRuntimeKey = (runtimeKey: string, privateRelay = false): void => {
     const key = runtimeKey.trim();
     const invoke = window.__PIALO_DESKTOP__?.invoke;
     if (!key || !invoke) return;
-    void invoke('desktop_set_window_runtime_key', { runtimeKey: key }).catch(() => {});
+    void invoke('desktop_set_window_runtime_key', privateRelay ? { runtimeKey: key, privateRelay } : { runtimeKey: key }).catch(() => {});
   };
-  reportWindowRuntimeKey(getRuntimeKey());
-  subscribeRuntimeEndpointChanged((detail) => reportWindowRuntimeKey(detail.runtimeKey));
+  reportWindowRuntimeKey(getRuntimeKey(), Boolean(relayHostId));
+  subscribeRuntimeEndpointChanged((detail) => reportWindowRuntimeKey(detail.runtimeKey, detail.privateRelay));
   setRuntimeBearerToken(clientToken || null);
   setRuntimeExtraHeaders(runtimeHeaders || null);
 

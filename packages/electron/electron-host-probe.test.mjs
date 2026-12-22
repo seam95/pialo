@@ -163,17 +163,52 @@ test('rejects Electron manual-redirect errors before bearer-bearing requests', a
   assert.equal(calls, 1);
 });
 
-for (const serverId of [undefined, null, 123, true, {}, [], '', '   ', ' server-a ']) {
-  test(`preserves optional health identity parsing for ${JSON.stringify(serverId)}`, async () => {
+for (const serverId of [undefined, null, 123, true, {}, [], '', '   ']) {
+  test(`fails closed without sending bearer headers when health identity is ${JSON.stringify(serverId)}`, async () => {
+    const calls = [];
     const result = await baseProbe({
       expectedServerId: ' server-a ',
-      chromiumFetch: async (url) => url.endsWith('/health')
-        ? response(200, { serverId })
-        : url.endsWith('/api/version') ? response(200, compatibleVersion) : response(200),
+      clientToken: 'secret-token',
+      chromiumFetch: async (url, options) => {
+        calls.push({ path: new URL(url).pathname, auth: options.headers.Authorization });
+        if (url.endsWith('/health')) return response(200, { serverId });
+        return url.endsWith('/api/version') ? response(200, compatibleVersion) : response(200);
+      },
     });
-    assert.equal(result.status, 'ok');
+    assert.equal(result.status, 'wrong-service');
+    assert.deepEqual(calls, [{ path: '/health', auth: undefined }]);
   });
 }
+
+test('fails closed without sending bearer headers when health returns 500 or fails', async () => {
+  for (const [fetchHealth, expectedStatus] of [
+    [async () => response(500, { serverId: 'server-a' }), 'wrong-service'],
+    [async () => { throw new Error('ECONNREFUSED'); }, 'unreachable'],
+  ]) {
+    const calls = [];
+    const result = await baseProbe({
+      expectedServerId: 'server-a',
+      clientToken: 'secret-token',
+      chromiumFetch: async (url, options) => {
+        calls.push({ path: new URL(url).pathname, auth: options.headers.Authorization });
+        if (url.endsWith('/health')) return fetchHealth();
+        return response(200, compatibleVersion);
+      },
+    });
+    assert.equal(result.status, expectedStatus);
+    assert.deepEqual(calls, [{ path: '/health', auth: undefined }]);
+  }
+});
+
+test('accepts matching trimmed health identity', async () => {
+  const result = await baseProbe({
+    expectedServerId: ' server-a ',
+    chromiumFetch: async (url) => url.endsWith('/health')
+      ? response(200, { serverId: ' server-a ' })
+      : url.endsWith('/api/version') ? response(200, compatibleVersion) : response(200),
+  });
+  assert.equal(result.status, 'ok');
+});
 
 test('malformed version JSON remains wrong-service', async () => {
   const result = await baseProbe({ chromiumFetch: async () => ({

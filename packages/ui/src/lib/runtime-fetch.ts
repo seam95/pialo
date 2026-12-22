@@ -1,6 +1,6 @@
 import { getActiveRelayTunnel } from './relay/runtime-tunnel';
 import { TUNNEL_PARSE_BASE } from './relay/tunnel-payloads';
-import { buildRuntimeAuthHeaders, getRuntimeExtraHeadersSync } from './runtime-auth';
+import { buildRuntimeAuthHeaders, getRuntimeExtraHeadersSync, isRuntimeRelayPending } from './runtime-auth';
 import { observeRuntimeAuthResponse } from './runtime-auth-expiry';
 import { getRuntimeUrlResolver, type RuntimeUrlQuery } from './runtime-url';
 
@@ -270,6 +270,9 @@ export const runtimeFetch = async (rawInput: string | URL | Request, init: Runti
     url = relayPath;
     method = String(requestInit.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
   } else {
+    if (isRuntimeRelayPending() && shouldResolveFetchInput(input instanceof Request ? input.url : input.toString())) {
+      throw new Error('Relay runtime is not connected');
+    }
     const resolvedInput = resolveRuntimeFetchInput(input, query);
     const inputHeaders = resolvedInput instanceof Request ? resolvedInput.headers : undefined;
     const attachAuth = shouldAttachRuntimeAuth(resolvedInput);
@@ -337,6 +340,9 @@ export const installRuntimeFetchBridge = (): void => {
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const relayResponse = await tryRelayFetch(input, init ?? {});
     if (relayResponse) return relayResponse;
+    if (isRuntimeRelayPending() && shouldResolveFetchInput(input instanceof Request ? input.url : input.toString())) {
+      throw new Error('Relay runtime is not connected');
+    }
     const hasExtraHeaders = hasRuntimeExtraHeaders();
     const fetchWithRuntimeAuth = (target: RequestInfo | URL, requestInit?: RequestInit): Promise<Response> =>
       originalFetch(target, hasExtraHeaders ? { ...requestInit, redirect: 'error' } : requestInit);

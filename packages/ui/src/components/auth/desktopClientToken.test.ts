@@ -36,4 +36,25 @@ describe('a token another window of this app renewed', () => {
     renew('https://proxy.example/a/', 'token-a-renewed');
     expect(getRuntimeBearerTokenSync()).toBe('token-a-renewed');
   });
+
+  test('does not adopt a server-address token while connected over a relay', async () => {
+    const { deactivateRelayTunnel } = await import('@/lib/relay/runtime-tunnel');
+    switchRuntimeEndpoint({
+      apiBaseUrl: 'pialo-ui://app',
+      clientToken: 'relay-token',
+      runtimeKey: 'host:relay-1',
+      relay: {
+        relayUrl: 'wss://relay.example.com',
+        serverId: 'server-1',
+        hostEncPubJwk: { kty: 'EC', crv: 'P-256', x: 'public-x', y: 'public-y' },
+      },
+    });
+    try {
+      installRenewedClientTokenAdoption();
+      renew('pialo-ui://app', 'local-token');
+      expect(getRuntimeBearerTokenSync()).toBe('relay-token');
+    } finally {
+      deactivateRelayTunnel();
+    }
+  });
 });

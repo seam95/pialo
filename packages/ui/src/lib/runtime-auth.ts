@@ -18,6 +18,7 @@ type RuntimeUrlAuthFlight = {
 
 let credentialProvider: RuntimeAuthCredentialProvider = () => null;
 let switchedApiBaseUrl: string | undefined;
+let runtimeRelayPending: boolean | null = null;
 let runtimeBearerToken = '';
 let runtimeExtraHeaders: Record<string, string> = {};
 let runtimeUrlAuthToken = '';
@@ -125,18 +126,80 @@ const normalizeBearerToken = (token: string | null | undefined): string => {
   return token.trim();
 };
 
-const readInjectedBearerToken = (): string => {
-  if (typeof window === 'undefined') return '';
-  // SAFETY: window hosts optional server-injected runtime globals in pre-rendered HTML.
-  const injected = (window as typeof window & { __PIALO_CLIENT_TOKEN__?: string }).__PIALO_CLIENT_TOKEN__;
-  return normalizeBearerToken(injected);
+const runtimeWindowBootstrapSchema = z.object({
+  apiBaseUrl: z.string().optional(),
+  clientToken: z.string().optional(),
+  requestHeaders: z.record(z.string(), z.string()).optional(),
+  relayHostId: z.string().optional(),
+});
+
+type RuntimeWindowBootstrap = z.infer<typeof runtimeWindowBootstrapSchema>;
+
+const runtimeWindowGlobalsSchema = z.object({
+  __PIALO_WINDOW_RUNTIME__: runtimeWindowBootstrapSchema.optional(),
+  __PIALO_READ_RUNTIME_CONFIG__: z.function({ input: [], output: runtimeWindowBootstrapSchema.nullable().optional() }).optional(),
+  __PIALO_RELAY_HOST_ID__: z.string().optional(),
+  __PIALO_API_BASE_URL__: z.string().optional(),
+  __PIALO_CLIENT_TOKEN__: z.string().optional(),
+  __PIALO_RUNTIME_HEADERS__: z.record(z.string(), z.string()).optional(),
+});
+
+const liveWindowRuntimeCache = new WeakMap<Window, RuntimeWindowBootstrap | null>();
+
+const readLiveWindowRuntime = (
+  win: Window,
+  reader?: () => RuntimeWindowBootstrap | null | undefined,
+): RuntimeWindowBootstrap | null => {
+  if (!reader) return null;
+  if (liveWindowRuntimeCache.has(win)) return liveWindowRuntimeCache.get(win) ?? null;
+  let resolved: RuntimeWindowBootstrap | null = null;
+  try {
+    const parsed = runtimeWindowBootstrapSchema.safeParse(reader());
+    if (parsed.success) resolved = parsed.data;
+  } catch {
+    resolved = null;
+  }
+  liveWindowRuntimeCache.set(win, resolved);
+  return resolved;
 };
 
-const readInjectedApiBaseUrl = (): string => {
-  if (typeof window === 'undefined') return '';
-  // SAFETY: window hosts optional server-injected runtime globals in pre-rendered HTML.
-  const injected = (window as typeof window & { __PIALO_API_BASE_URL__?: string }).__PIALO_API_BASE_URL__;
-  return typeof injected === 'string' ? injected.trim() : '';
+const readInjectedRuntimeSnapshot = () => {
+  if (!globalThis.window) return null;
+  const parsed = runtimeWindowGlobalsSchema.safeParse(globalThis.window);
+  if (!parsed.success) return null;
+  const data = parsed.data;
+  const bootstrap = data.__PIALO_WINDOW_RUNTIME__
+    ?? readLiveWindowRuntime(globalThis.window, data.__PIALO_READ_RUNTIME_CONFIG__);
+  if (bootstrap) {
+    const relayHostId = bootstrap.relayHostId?.trim() || '';
+    return {
+      relayHostId,
+      apiBaseUrl: relayHostId ? '' : (bootstrap.apiBaseUrl?.trim() || ''),
+      clientToken: relayHostId ? '' : normalizeBearerToken(bootstrap.clientToken),
+      requestHeaders: relayHostId ? {} : sanitizeRuntimeExtraHeaders(bootstrap.requestHeaders),
+    };
+  }
+  const relayHostId = data.__PIALO_RELAY_HOST_ID__?.trim() || '';
+  return {
+    relayHostId,
+    apiBaseUrl: relayHostId ? '' : (data.__PIALO_API_BASE_URL__?.trim() || ''),
+    clientToken: relayHostId ? '' : normalizeBearerToken(data.__PIALO_CLIENT_TOKEN__),
+    requestHeaders: relayHostId ? {} : sanitizeRuntimeExtraHeaders(data.__PIALO_RUNTIME_HEADERS__),
+  };
+};
+
+export const readInjectedRuntimeApiBaseUrl = (): string => readInjectedRuntimeSnapshot()?.apiBaseUrl ?? '';
+
+const readInjectedBearerToken = (): string => readInjectedRuntimeSnapshot()?.clientToken ?? '';
+
+const readInjectedExtraHeaders = (): RuntimeExtraHeaders => readInjectedRuntimeSnapshot()?.requestHeaders ?? {};
+
+const readInjectedApiBaseUrl = (): string => readInjectedRuntimeApiBaseUrl();
+
+export const isRuntimeRelayPending = (): boolean => {
+  if (getActiveRelayTunnel()) return false;
+  if (runtimeRelayPending !== null) return runtimeRelayPending;
+  return Boolean(readInjectedRuntimeSnapshot()?.relayHostId);
 };
 
 const buildAuthUrl = (base: string, path: string): string => {
@@ -210,18 +273,22 @@ export const setRuntimeAuthEndpoint = (options: {
   apiBaseUrl: string;
   clientToken?: string | null;
   requestHeaders?: Record<string, string> | null;
+  runtimeChanged?: boolean;
+  relayPending?: boolean;
 }): void => {
   switchedApiBaseUrl = options.apiBaseUrl;
+  if (options.relayPending !== undefined) {
+    runtimeRelayPending = options.relayPending;
+  } else if (options.apiBaseUrl.trim()) {
+    runtimeRelayPending = false;
+  }
   runtimeExtraHeaders = sanitizeRuntimeExtraHeaders(options.requestHeaders);
   setRuntimeBearerToken(options.clientToken);
 };
 
 export const getRuntimeExtraHeadersSync = (): RuntimeExtraHeaders => {
   if (switchedApiBaseUrl !== undefined || Object.keys(runtimeExtraHeaders).length > 0) return runtimeExtraHeaders;
-  if (typeof window === 'undefined') return {};
-  // SAFETY: window hosts optional server-injected runtime globals in pre-rendered HTML.
-  const injected = (window as typeof window & { __PIALO_RUNTIME_HEADERS__?: RuntimeExtraHeaders }).__PIALO_RUNTIME_HEADERS__;
-  return injected && typeof injected === 'object' ? sanitizeRuntimeExtraHeaders(injected) : {};
+  return readInjectedExtraHeaders();
 };
 
 export const getRuntimeBearerTokenSync = (): string =>
@@ -420,6 +487,9 @@ const postUrlAuthTokenMint = async (
     }
     const route = '/auth/url-token';
     const relay = getActiveRelayTunnel();
+    if (!relay && isRuntimeRelayPending()) {
+      throw new Error('Relay runtime is not connected');
+    }
     const suppliedBase = typeof apiBaseUrl === 'string' ? apiBaseUrl.trim() : '';
     const base = switchedApiBaseUrl ?? (suppliedBase || readInjectedApiBaseUrl());
     const response = relay

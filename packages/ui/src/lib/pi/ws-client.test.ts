@@ -15,6 +15,8 @@ mock.module("@/lib/runtime-auth", () => ({
   setRuntimeAuthEndpoint: () => undefined,
   getRuntimeBearerTokenSync: () => "",
   getRuntimeExtraHeadersSync: () => ({}),
+  isRuntimeRelayPending: () => false,
+  readInjectedRuntimeApiBaseUrl: () => "",
 }))
 
 const { PiWsClient, PiWsError } = await import("./ws-client")

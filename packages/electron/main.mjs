@@ -79,7 +79,7 @@ import { isSplashColor, redactHostsConfigForRemote } from './remote-page-policy.
 import { connectDefaultSshInstanceAtStartup, resolveDefaultSshInstanceId } from './startup-ssh.mjs';
 import { findReusableHostWindowIndex, normalizeNotificationInput, notificationOpenSessionPayload, parseSessionRoute, readTrimmedString, resolveHostEntryForRuntimeKey, resolveSenderHostId, runtimeKeyForDeepLinkHost, stampForwardedNotification } from './notification-host-routing.mjs';
 import { isPackagedUiRuntimeRequest } from './packaged-ui-routing.mjs';
-import { RUNTIME_CONFIG_SCRIPT, RUNTIME_CONFIG_SCRIPT_PATHNAME, createRuntimeConfigGate, injectRuntimeConfig, isRuntimeConfigFrame } from './packaged-runtime-config.mjs';
+import { RUNTIME_CONFIG_SCRIPT, RUNTIME_CONFIG_SCRIPT_PATHNAME, createRuntimeConfigGate, injectRuntimeConfig, readPackagedWindowRuntimeConfig, updateWindowRuntimeConfigForKey, windowCredentials } from './packaged-runtime-config.mjs';
 import { settleMainProcessCompileCache } from './compile-cache.mjs';
 import { probeDirectHostWithRetry } from './host-probe-policy.mjs';
 import { probeElectronHostWithDeadline } from './electron-host-probe.mjs';
@@ -648,8 +648,7 @@ const shouldUseSameOriginDevProxy = (uiUrl, apiBaseUrl) => (
 
 const buildRendererRuntimeConfig = (uiUrl, runtimeConfig = {}) => {
   const apiBaseUrl = typeof runtimeConfig.apiBaseUrl === 'string' ? runtimeConfig.apiBaseUrl : (state.apiBaseUrl || '');
-  const clientToken = typeof runtimeConfig.clientToken === 'string' ? runtimeConfig.clientToken : (state.clientToken || '');
-  const requestHeaders = sanitizeRuntimeRequestHeaders(runtimeConfig.requestHeaders || state.requestHeaders || {});
+  const { clientToken, requestHeaders } = windowCredentials(runtimeConfig, state);
   const relayHostId = typeof runtimeConfig.relayHostId === 'string' ? runtimeConfig.relayHostId : '';
   if (shouldUseSameOriginDevProxy(uiUrl, apiBaseUrl)) {
     return { apiBaseUrl: '', clientToken: '', requestHeaders: {}, relayHostId };
@@ -798,7 +797,7 @@ const resolveStoredClientTokenForUrl = (targetUrl, config = readDesktopHostsConf
     const hostUrl = normalizeHostUrl(host?.url || '');
     const apiUrl = normalizeHostUrl(host?.apiUrl || host?.url || '');
     if (normalizedTarget === hostUrl || normalizedTarget === apiUrl) {
-      return sanitizeClientTokenForStorage(host?.clientToken);
+      return sanitizeClientTokenForStorage(host?.clientToken) || '';
     }
   }
   return '';
@@ -2097,7 +2096,7 @@ const openMainWindow = async () => {
   const relayHost = host && host.relay && typeof host.relay === 'object' ? host : null;
   if (relayHost) {
     const localApiBaseUrl = state.sidecarUrl || state.apiBaseUrl || state.localOrigin || '';
-    const localToken = resolveStoredClientTokenForUrl(localApiBaseUrl, config) || state.clientToken || '';
+    const localToken = resolveStoredClientTokenForUrl(localApiBaseUrl, config);
     return activateMainWindow(localUiUrl, state.localOrigin, state.bootOutcome, {
       apiBaseUrl: localApiBaseUrl,
       clientToken: localToken,
@@ -2105,7 +2104,7 @@ const openMainWindow = async () => {
     });
   }
   const apiBaseUrl = host?.apiUrl || host?.url || state.sidecarUrl || state.apiBaseUrl || '';
-  const clientToken = host?.clientToken || resolveStoredClientTokenForUrl(apiBaseUrl, config) || state.clientToken || '';
+  const clientToken = host ? sanitizeClientTokenForStorage(host.clientToken) || '' : resolveStoredClientTokenForUrl(apiBaseUrl, config);
   const requestHeaders = sanitizeRuntimeRequestHeaders(host?.requestHeaders || {});
   const targetUrl = host?.url && apiBaseUrl && !state.unreachableHosts.has(apiBaseUrl)
     ? (shouldUsePackagedUi() ? buildPackagedUiUrl('/index.html') : host.url)
@@ -2190,8 +2189,8 @@ const openHostWindow = async (host, route = null, { reuseOpenWindow = false } = 
     windowUrl = shouldUsePackagedUi() ? buildPackagedUiUrl('/index.html') : (state.sidecarUrl || state.localOrigin);
     runtimeConfig = {
       apiBaseUrl: '',
-      clientToken: host.clientToken || '',
-      requestHeaders: sanitizeRuntimeRequestHeaders(host.requestHeaders || {}),
+      clientToken: '',
+      requestHeaders: {},
       relayHostId: host.id,
     };
   } else {
@@ -2339,11 +2338,10 @@ const resolveInitialUrl = async ({ onPlainLocalBoot = null } = {}) => {
     }
   }
 
-  const defaultHostRelayCapable = Boolean(
-    config.defaultHostId
-    && config.defaultHostId !== LOCAL_HOST_ID
-    && sanitizeHostRelayForStorage(config.hosts.find((entry) => entry.id === config.defaultHostId)?.relay),
-  );
+  const defaultHostRelay = config.defaultHostId && config.defaultHostId !== LOCAL_HOST_ID
+    ? sanitizeHostRelayForStorage(config.hosts.find((entry) => entry.id === config.defaultHostId)?.relay)
+    : null;
+  const expectedServerId = envTarget ? '' : defaultHostRelay?.serverId;
   if (apiBaseUrl && apiBaseUrl !== localUrl) {
     const remoteLabel = envTarget
       ? null
@@ -2355,11 +2353,11 @@ const resolveInitialUrl = async ({ onPlainLocalBoot = null } = {}) => {
       // A malformed stored URL fails the probe below; the label is cosmetic.
     }
     showSplashConnecting(remoteLabel || remoteHostName || apiBaseUrl);
-    remoteProbe = await probeHostWithTimeout(apiBaseUrl, 2_000, clientToken, requestHeaders);
-    if (remoteProbe.status === 'unreachable' && !defaultHostRelayCapable) {
+    remoteProbe = await probeHostWithTimeout(apiBaseUrl, 2_000, clientToken, requestHeaders, expectedServerId);
+    if (remoteProbe.status === 'unreachable' && !defaultHostRelay) {
       remoteProbe = await probeHostWithTimeout(apiBaseUrl, 10_000, clientToken, requestHeaders);
     }
-    if (remoteProbe.status !== 'ok' && defaultHostRelayCapable) {
+    if (remoteProbe.status !== 'ok' && defaultHostRelay) {
       apiBaseUrl = localUrl || '';
       clientToken = localUrl ? readDesktopLocalClientToken() : '';
       requestHeaders = {};
@@ -2962,6 +2960,7 @@ const handleInvoke = async (browserWindow, command, args = {}, senderFrame = nul
 
     case 'desktop_set_window_runtime_key': {
       if (browserWindow && !browserWindow.isDestroyed()) {
+        browserWindow.__ocRuntimeConfig = updateWindowRuntimeConfigForKey(browserWindow.__ocRuntimeConfig, args, state.localOrigin || state.sidecarUrl || '');
         rendererDiagnosticsHost.reportRuntimeKey(browserWindow, args.runtimeKey);
       }
       return null;
@@ -3451,7 +3450,7 @@ const handleInvoke = async (browserWindow, command, args = {}, senderFrame = nul
           targetUrl = shouldUsePackagedUi() ? buildPackagedUiUrl('/index.html') : host.url;
           runtimeConfig = {
             apiBaseUrl: normalizeHostUrl(apiUrl),
-            clientToken: sanitizeClientTokenForStorage(host.clientToken),
+            clientToken: sanitizeClientTokenForStorage(host.clientToken) || '',
             requestHeaders: sanitizeRuntimeRequestHeaders(host.requestHeaders),
           };
         }
@@ -3475,8 +3474,9 @@ const handleInvoke = async (browserWindow, command, args = {}, senderFrame = nul
         throw new Error('Invalid URL');
       }
       const config = readDesktopHostsConfig();
-      const providedToken = typeof args.clientToken === 'string' ? args.clientToken : '';
-      const clientToken = sanitizeClientTokenForStorage(providedToken) || resolveStoredClientTokenForUrl(targetUrl, config);
+      const clientToken = args.clientToken === undefined
+        ? resolveStoredClientTokenForUrl(targetUrl, config)
+        : sanitizeClientTokenForStorage(args.clientToken) || '';
       const hostForUrl = config.hosts.find((host) => normalizeHostUrl(host.apiUrl || host.url) === targetUrl);
       const requestHeaders = sanitizeRuntimeRequestHeaders(args.requestHeaders || hostForUrl?.requestHeaders || {});
       let windowUrl = targetUrl;
@@ -3919,14 +3919,7 @@ ipcMain.on('pialo:take-safe-start', (event) => {
 });
 
 ipcMain.on('pialo:read-runtime-config', (event) => {
-  event.returnValue = isRuntimeConfigFrame(event.senderFrame)
-    ? {
-      localOrigin: state.localOrigin || state.sidecarUrl || '',
-      apiBaseUrl: state.apiBaseUrl || state.sidecarUrl || '',
-      clientToken: state.clientToken || '',
-      requestHeaders: sanitizeRuntimeRequestHeaders(BrowserWindow.fromWebContents(event.sender)?.__ocRuntimeConfig?.requestHeaders || {}),
-    }
-    : null;
+  event.returnValue = readPackagedWindowRuntimeConfig(event.senderFrame, BrowserWindow.fromWebContents(event.sender), state);
 });
 
 ipcMain.handle('pialo:dialog:open', async (event, options) => {

@@ -76,6 +76,44 @@ describe('runtime endpoint switching', () => {
     }
   });
 
+  test('keeps the relay tunnel only for credential updates on the same runtime and endpoint', () => {
+    const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    const previousFetch = globalThis.fetch;
+    const relay = {
+      relayUrl: 'wss://relay.example.com',
+      serverId: 'server-1',
+      hostEncPubJwk: { kty: 'EC', crv: 'P-256', x: 'public-x', y: 'public-y' },
+    };
+    const page = 'pialo-ui://app';
+    try {
+      globalThis.fetch = Object.assign(async () => new Response(null, { status: 404 }), { preconnect: async () => {} });
+      Object.defineProperty(globalThis, 'window', { configurable: true, value: { dispatchEvent: () => true } });
+
+      switchRuntimeEndpoint({ apiBaseUrl: page, runtimeKey: 'host:relay-1', clientToken: 'revoked', relay });
+      expect(getActiveRelayDescriptor()).not.toBeNull();
+
+      switchRuntimeEndpoint({ apiBaseUrl: page, runtimeKey: 'host:relay-1', clientToken: 'renewed', keepRelay: true });
+      expect(getActiveRelayDescriptor()).not.toBeNull();
+
+      switchRuntimeEndpoint({ apiBaseUrl: page, runtimeKey: 'host:other', clientToken: 'renewed', keepRelay: true });
+      expect(getActiveRelayDescriptor()).toBeNull();
+
+      switchRuntimeEndpoint({ apiBaseUrl: page, runtimeKey: 'host:relay-1', clientToken: 'renewed', relay });
+      switchRuntimeEndpoint({ apiBaseUrl: 'http://192.168.1.5:3000', runtimeKey: 'host:relay-1', clientToken: 'renewed', keepRelay: true });
+      expect(getActiveRelayDescriptor()).toBeNull();
+
+      switchRuntimeEndpoint({ apiBaseUrl: page, runtimeKey: 'host:relay-1', clientToken: 'renewed', relay });
+      switchRuntimeEndpoint({ apiBaseUrl: page, runtimeKey: 'host:relay-1', clientToken: 'renewed' });
+      expect(getActiveRelayDescriptor()).toBeNull();
+    } finally {
+      deactivateRelayTunnel();
+      clearRuntimeAuthCredentialProvider();
+      globalThis.fetch = previousFetch;
+      if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+      else Reflect.deleteProperty(globalThis, 'window');
+    }
+  });
+
   test('notifies listeners before and after mutating the active endpoint', () => {
     const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
     const previousFetch = globalThis.fetch;

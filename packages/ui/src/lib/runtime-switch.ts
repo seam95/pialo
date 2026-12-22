@@ -1,9 +1,10 @@
-import { refreshRuntimeUrlAuthToken, setRuntimeAuthEndpoint } from '@/lib/runtime-auth';
+import { readInjectedRuntimeApiBaseUrl, refreshRuntimeUrlAuthToken, setRuntimeAuthEndpoint } from '@/lib/runtime-auth';
 import { reportDesktopRendererDiagnosticsTarget, revokeDesktopRendererDiagnostics } from '@/lib/desktopDiagnosticsBridge';
 import { configureRuntimeUrlResolver } from '@/lib/runtime-url';
 import {
   activateRelayTunnel,
   deactivateRelayTunnel,
+  isRelayModeActive,
   type RelayRuntimeDescriptor,
 } from '@/lib/relay/runtime-tunnel';
 
@@ -12,6 +13,7 @@ export type RuntimeEndpointChangedDetail = {
   previousApiBaseUrl: string;
   runtimeKey: string;
   previousRuntimeKey: string;
+  privateRelay: boolean;
 };
 
 const RUNTIME_ENDPOINT_CHANGED_EVENT = 'pialo:runtime-endpoint-changed';
@@ -60,11 +62,7 @@ export const isTransientRuntimeKey = (runtimeKey: string): boolean =>
   || runtimeKey === MOBILE_DISCONNECTED_RUNTIME_KEY
   || runtimeKey === UNINITIALIZED_RUNTIME_KEY;
 
-const readInjectedApiBaseUrl = (): string => {
-  if (typeof window === 'undefined') return '';
-  const injected = (window as typeof window & { __PIALO_API_BASE_URL__?: string }).__PIALO_API_BASE_URL__;
-  return typeof injected === 'string' ? injected.trim() : '';
-};
+const readInjectedApiBaseUrl = (): string => readInjectedRuntimeApiBaseUrl();
 
 const readInjectedLocalOrigin = (): string => {
   if (typeof window === 'undefined') return '';
@@ -81,7 +79,7 @@ const sameOrigin = (left: string, right: string): boolean => {
   }
 };
 
-export const getRuntimeApiBaseUrl = (): string => activeApiBaseUrl || readInjectedApiBaseUrl();
+export const getRuntimeApiBaseUrl = (): string => (activeApiBaseUrl || activeRuntimeKey ? activeApiBaseUrl : readInjectedApiBaseUrl());
 
 export const isSshForwardedRuntime = (): boolean => {
   if (activeSshForwarded !== null) return activeSshForwarded;
@@ -139,29 +137,32 @@ export const initializeRuntimeEndpoint = (options: { apiBaseUrl?: string | null;
     return;
   }
 
-  const apiBaseUrl = options.apiBaseUrl?.trim() || readInjectedApiBaseUrl();
+  const explicitRuntimeKey = options.runtimeKey?.trim() || '';
+  const hasExplicitEmptyBase = options.apiBaseUrl === '' && Boolean(explicitRuntimeKey);
+  const apiBaseUrl = hasExplicitEmptyBase ? '' : (options.apiBaseUrl?.trim() || readInjectedApiBaseUrl());
   const pageOrigin = globalThis.window?.location?.origin ?? '';
   const sameOriginBaseUrl = /^https?:\/\//.test(pageOrigin) ? pageOrigin : '';
-  if (!apiBaseUrl && !sameOriginBaseUrl) {
+  if (!apiBaseUrl && !sameOriginBaseUrl && !explicitRuntimeKey) {
     return;
   }
 
   const localOrigin = readInjectedLocalOrigin();
   const isLocal = localOrigin && (!apiBaseUrl || sameOrigin(apiBaseUrl, localOrigin));
   activeApiBaseUrl = apiBaseUrl;
-  activeRuntimeKey = options.runtimeKey?.trim() || (isLocal ? 'local' : normalizeRuntimeUrlKey(apiBaseUrl || sameOriginBaseUrl));
+  activeRuntimeKey = explicitRuntimeKey || (isLocal ? 'local' : normalizeRuntimeUrlKey(apiBaseUrl || sameOriginBaseUrl));
   reportDesktopRendererDiagnosticsTarget(activeRuntimeKey);
 };
 
-export const switchRuntimeEndpoint = (options: { apiBaseUrl: string; clientToken?: string | null; runtimeKey?: string | null; requestHeaders?: Record<string, string> | null; relay?: RelayRuntimeDescriptor | null; sshForwarded?: boolean }): void => {
+export const switchRuntimeEndpoint = (options: { apiBaseUrl: string; clientToken?: string | null; runtimeKey?: string | null; requestHeaders?: Record<string, string> | null; relay?: RelayRuntimeDescriptor | null; keepRelay?: boolean; sshForwarded?: boolean }): void => {
   const apiBaseUrl = options.apiBaseUrl.trim();
   const previousApiBaseUrl = getRuntimeApiBaseUrl();
   const previousRuntimeKey = getRuntimeKey();
   const runtimeKey = options.runtimeKey?.trim() || normalizeRuntimeUrlKey(apiBaseUrl);
-  const sshForwarded = options.sshForwarded ?? (
-    apiBaseUrl === previousApiBaseUrl && runtimeKey === previousRuntimeKey && isSshForwardedRuntime()
-  );
-  const detail = { apiBaseUrl, previousApiBaseUrl, runtimeKey, previousRuntimeKey };
+  const sameEndpoint = apiBaseUrl === previousApiBaseUrl && runtimeKey === previousRuntimeKey;
+  const sshForwarded = options.sshForwarded ?? (sameEndpoint && isSshForwardedRuntime());
+  const keepRelay = options.keepRelay === true && !options.relay && sameEndpoint && isRelayModeActive();
+  const privateRelay = Boolean(options.relay) || keepRelay;
+  const detail = { apiBaseUrl, previousApiBaseUrl, runtimeKey, previousRuntimeKey, privateRelay };
   revokeDesktopRendererDiagnostics(runtimeKey, apiBaseUrl);
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent<RuntimeEndpointChangedDetail>(RUNTIME_ENDPOINT_WILL_CHANGE_EVENT, { detail }));
@@ -182,18 +183,20 @@ export const switchRuntimeEndpoint = (options: { apiBaseUrl: string; clientToken
     setWindowRuntimeValue(runtimeWindow, '__PIALO_RUNTIME_HEADERS__', options.requestHeaders || undefined);
   }
   configureRuntimeUrlResolver({ apiBaseUrl, realtimeBaseUrl: apiBaseUrl });
+  const relayPending = !options.relay && !keepRelay && !apiBaseUrl && runtimeKey.startsWith('host:');
   setRuntimeAuthEndpoint({
     apiBaseUrl,
     clientToken: options.clientToken,
     requestHeaders: options.requestHeaders,
+    relayPending,
   });
   if (options.relay) {
     activateRelayTunnel(options.relay);
-  } else {
+  } else if (!keepRelay) {
     deactivateRelayTunnel();
   }
   void refreshRuntimeUrlAuthToken().catch(() => {});
-  reportDesktopRendererDiagnosticsTarget(runtimeKey);
+  reportDesktopRendererDiagnosticsTarget(runtimeKey, privateRelay);
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent<RuntimeEndpointChangedDetail>(RUNTIME_ENDPOINT_CHANGED_EVENT, {
       detail,

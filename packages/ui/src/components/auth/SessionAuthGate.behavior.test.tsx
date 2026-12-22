@@ -300,6 +300,8 @@ mock.module('@/stores/useDirectoryStore', () => ({
 mock.module('@/lib/runtime-auth', () => ({
   getRuntimeBearerTokenSync: mock(() => ''),
   getRuntimeExtraHeadersSync: mock(() => ({})),
+  isRuntimeRelayPending: () => false,
+  readInjectedRuntimeApiBaseUrl: () => '',
 }));
 
 mock.module('@/lib/runtime-switch', () => ({
