@@ -164,13 +164,13 @@ export function SessionSidebarRows({
     const revealKeys = new Set<string>();
     const ghosts: GhostRow[] = [];
     const slidingIndexes: number[] = [];
+    const delta = from - to;
     if (disclosure.opened) {
       for (let index = disclosure.blockStart; index < disclosure.blockEnd; index += 1) {
         const measured = after[index];
         if (!measured || !isInRange(measured.start, measured.end)) continue;
         revealKeys.add(rows[index].key);
       }
-      const delta = from - to;
       for (let index = followingIndex; index < after.length && after[index].start + delta < bottom; index += 1) {
         if (after[index].end + delta < top) continue;
         slidingIndexes.push(index);
@@ -180,6 +180,10 @@ export function SessionSidebarRows({
         const measured = before[index];
         if (!measured || !isInRange(measured.start + shift, measured.end + shift)) continue;
         ghosts.push({ row: last.model.rows[index], nextRow: last.model.rows[index + 1], start: measured.start + shift, end: measured.end + shift });
+      }
+      for (let index = followingIndex; index < after.length && after[index].start + delta < bottom; index += 1) {
+        if (after[index].end + delta < top) continue;
+        slidingIndexes.push(index);
       }
     }
     if (revealKeys.size === 0 && ghosts.length === 0 && slidingIndexes.length === 0) return;

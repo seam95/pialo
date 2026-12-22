@@ -90,6 +90,21 @@ export const SubagentsPanel: React.FC<{ directory: string | null }> = ({ directo
   const permissions = useDirectorySync(React.useCallback((state: State) => state.permission, []));
   const forms = useDirectorySync(React.useCallback((state: State) => state.form, []));
   const [scrollElement, setScrollElement] = React.useState<HTMLElement | null>(null);
+  const [listElement, setListElement] = React.useState<HTMLDivElement | null>(null);
+  const [scrollMargin, setScrollMargin] = React.useState(0);
+  const pendingRows = rows.filter((row) => (
+    (permissions[row.child.id]?.length ?? 0) > 0 || (forms[row.child.id]?.length ?? 0) > 0
+  ));
+  const pendingCardCount = pendingRows.length;
+  const hasErrorBanner = Boolean(list.error);
+  React.useLayoutEffect(() => {
+    if (!scrollElement || !listElement) {
+      setScrollMargin(0);
+      return;
+    }
+    const offset = listElement.getBoundingClientRect().top - scrollElement.getBoundingClientRect().top + scrollElement.scrollTop;
+    setScrollMargin(Math.max(0, Math.round(offset)));
+  }, [hasErrorBanner, listElement, pendingCardCount, scrollElement]);
   const shouldVirtualize = list.entries.length > SUBAGENT_VIRTUAL_THRESHOLD;
   const virtualizer = useVirtualizer<HTMLElement, HTMLDivElement>({
     count: shouldVirtualize ? list.entries.length : 0,
@@ -98,10 +113,8 @@ export const SubagentsPanel: React.FC<{ directory: string | null }> = ({ directo
     estimateSize: () => SUBAGENT_ESTIMATE_PX,
     getItemKey: (index) => list.entries[index]?.key ?? index,
     overscan: 6,
+    scrollMargin,
   });
-  const pendingRows = rows.filter((row) => (
-    (permissions[row.child.id]?.length ?? 0) > 0 || (forms[row.child.id]?.length ?? 0) > 0
-  ));
 
   if (!sessionId) {
     return <p className="px-4 py-6 typography-meta text-muted-foreground">{t('subagents.panel.empty')}</p>;
@@ -187,7 +200,7 @@ export const SubagentsPanel: React.FC<{ directory: string | null }> = ({ directo
           </div>
         ) : null}
         {shouldVirtualize && scrollElement ? (
-          <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
+          <div ref={setListElement} style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
             {virtualizer.getVirtualItems().map((item) => {
               const entry = list.entries[item.index];
               if (!entry) return null;
@@ -201,7 +214,7 @@ export const SubagentsPanel: React.FC<{ directory: string | null }> = ({ directo
                     top: 0,
                     left: 0,
                     width: '100%',
-                    transform: `translateY(${item.start}px)`,
+                    transform: `translateY(${item.start - scrollMargin}px)`,
                   }}
                 >
                   {renderEntry(entry)}

@@ -62,32 +62,38 @@ export const useVirtualFileTree = ({
   const measuredRowHeightRef = React.useRef<number | null>(null);
   const treeRowWidthsRef = React.useRef(new Map<string, number>());
   const treeWidthFrameRef = React.useRef<number | null>(null);
+  const waitingForWidthSettleRef = React.useRef(false);
   const writeTreeWidth = React.useCallback((list: HTMLElement) => {
     const widest = Math.max(0, ...treeRowWidthsRef.current.values());
     list.style.setProperty('--tr-file-tree-width', `${widest}px`);
   }, []);
+  const flushTreeWidth = React.useCallback(() => {
+    waitingForWidthSettleRef.current = false;
+    if (isLayoutAnimating()) {
+      waitingForWidthSettleRef.current = true;
+      runWhenLayoutSettled(flushTreeWidth);
+      return;
+    }
+    if (treeWidthFrameRef.current !== null) return;
+    treeWidthFrameRef.current = requestAnimationFrame(() => {
+      treeWidthFrameRef.current = null;
+      if (treeListRef.current) writeTreeWidth(treeListRef.current);
+    });
+  }, [treeListRef, writeTreeWidth]);
   const recordTreeRowWidth = React.useCallback((element: HTMLElement, width: number) => {
     const path = element.dataset.treeRowPath;
     const list = treeListRef.current;
     if (!path || !list || width <= list.clientWidth + 0.5) return;
     if (treeRowWidthsRef.current.get(path) === width) return;
     treeRowWidthsRef.current.set(path, width);
-    if (treeWidthFrameRef.current !== null) return;
-    const flush = () => {
-      if (isLayoutAnimating()) {
-        runWhenLayoutSettled(flush);
-        return;
-      }
-      treeWidthFrameRef.current = requestAnimationFrame(() => {
-        treeWidthFrameRef.current = null;
-        if (treeListRef.current) writeTreeWidth(treeListRef.current);
-      });
-    };
-    flush();
-  }, [treeListRef, writeTreeWidth]);
+    if (treeWidthFrameRef.current !== null || waitingForWidthSettleRef.current) return;
+    flushTreeWidth();
+  }, [flushTreeWidth, treeListRef]);
   React.useEffect(() => () => {
+    waitingForWidthSettleRef.current = false;
+    cancelWhenLayoutSettled(flushTreeWidth);
     if (treeWidthFrameRef.current !== null) cancelAnimationFrame(treeWidthFrameRef.current);
-  }, []);
+  }, [flushTreeWidth]);
   React.useLayoutEffect(() => {
     if (!treeListElement) return;
     const measure = () => {

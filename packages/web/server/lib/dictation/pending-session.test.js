@@ -9,7 +9,7 @@ const createFakeStt = (requiredSampleRate = 16000) => {
   emitter.appendPcm16 = (audio) => calls.push(['append', audio.toString('utf8')]);
   emitter.commit = () => calls.push(['commit']);
   emitter.clear = () => calls.push(['clear']);
-  emitter.close = () => calls.push(['close']);
+  emitter.close = (options) => calls.push(['close', options]);
   return { session: emitter, calls };
 };
 
@@ -51,7 +51,27 @@ describe('PendingTranscriptionSession', () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(fake.calls).toEqual([['close']]);
+    expect(fake.calls).toEqual([['close', undefined]]);
+  });
+
+  it('forwards releaseModel close options both before and after startup completes', async () => {
+    const lateReady = Promise.withResolvers();
+    const lateFake = createFakeStt(16000);
+    const latePending = new PendingTranscriptionSession({ connect: () => lateReady.promise });
+    latePending.close({ releaseModel: true });
+    lateReady.resolve({ session: lateFake.session });
+    await new Promise((resolve) => setImmediate(resolve));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(lateFake.calls).toEqual([['close', { releaseModel: true }]]);
+
+    const readyFake = createFakeStt(16000);
+    const readyPending = new PendingTranscriptionSession({ connect: async () => ({ session: readyFake.session }) });
+    await new Promise((resolve) => setImmediate(resolve));
+    await Promise.resolve();
+    await Promise.resolve();
+    readyPending.close({ releaseModel: true });
+    expect(readyFake.calls).toEqual([['close', { releaseModel: true }]]);
   });
 
   it('emits an error and closes the session on sample-rate mismatch', async () => {
@@ -63,6 +83,6 @@ describe('PendingTranscriptionSession', () => {
     const error = await new Promise((resolve) => pending.once('error', resolve));
     expect(error.message).toMatch(/24000 Hz/);
     expect(error.retryable).toBe(false);
-    expect(fake.calls).toEqual([['close']]);
+    expect(fake.calls).toEqual([['close', undefined]]);
   });
 });

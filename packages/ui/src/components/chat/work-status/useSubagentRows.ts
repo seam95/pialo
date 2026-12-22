@@ -72,6 +72,7 @@ const noopUnsubscribe = () => () => undefined;
 const useDirectSubagentChildren = (sessionId: string | null): Session[] => {
   const { childStores } = useSyncRuntime();
   const cacheRef = React.useRef<Session[]>(EMPTY_CHILDREN);
+  const mergedCacheRef = React.useRef(new Map<string, { candidate: Session; listed: Session; merged: Session }>());
   const subscribe = React.useCallback((notify: () => void) => {
     if (!sessionId) return noopUnsubscribe();
     const unsubLive = childStores.subscribeAllSelected((state) => state.session, notify);
@@ -98,6 +99,7 @@ const useDirectSubagentChildren = (sessionId: string | null): Session[] => {
 
   const getSnapshot = React.useCallback(() => {
     if (!sessionId) {
+      mergedCacheRef.current.clear();
       cacheRef.current = EMPTY_CHILDREN;
       return EMPTY_CHILDREN;
     }
@@ -110,25 +112,44 @@ const useDirectSubagentChildren = (sessionId: string | null): Session[] => {
         if (listed) listedById.set(id, listed);
       }
     }
+    const mergedCache = mergedCacheRef.current;
+    const seenIds = new Set<string>();
     const next: Session[] = [];
     for (const store of childStores.children.values()) {
       for (const candidate of store.getState().session) {
         if (candidate.parentID !== sessionId || !isSubagentChildSession(candidate)) continue;
+        if (seenIds.has(candidate.id)) continue;
+        seenIds.add(candidate.id);
         const listed = listedById.get(candidate.id);
         if (!listed) {
+          mergedCache.delete(candidate.id);
           next.push(candidate);
           continue;
         }
         listedById.delete(candidate.id);
-        next.push(candidate.model || !listed.model
-          ? candidate
-          : { ...candidate, agent: candidate.agent ?? listed.agent, model: listed.model });
+        if (candidate.model || !listed.model) {
+          mergedCache.delete(candidate.id);
+          next.push(candidate);
+          continue;
+        }
+        const cached = mergedCache.get(candidate.id);
+        if (cached && cached.candidate === candidate && cached.listed === listed) {
+          next.push(cached.merged);
+          continue;
+        }
+        const merged: Session = { ...candidate, agent: candidate.agent ?? listed.agent, model: listed.model };
+        mergedCache.set(candidate.id, { candidate, listed, merged });
+        next.push(merged);
       }
     }
     for (const listed of listedById.values()) {
-      if (listed.parentID === sessionId && isSubagentChildSession(listed)) {
+      if (listed.parentID === sessionId && isSubagentChildSession(listed) && !seenIds.has(listed.id)) {
+        seenIds.add(listed.id);
         next.push(listed);
       }
+    }
+    for (const id of mergedCache.keys()) {
+      if (!seenIds.has(id)) mergedCache.delete(id);
     }
     if (next.length === 0) {
       cacheRef.current = EMPTY_CHILDREN;

@@ -38,6 +38,7 @@ export class PendingTranscriptionSession extends EventEmitter<PendingSessionEven
   declare startupTimeoutMs: number;
   declare session: StreamingTranscriptionSession | null;
   declare closed: boolean;
+  declare closeOptions: { releaseModel?: boolean } | undefined;
   declare operations: PendingOperation[];
 
   constructor(options: {
@@ -51,6 +52,7 @@ export class PendingTranscriptionSession extends EventEmitter<PendingSessionEven
     this.startupTimeoutMs = options.startupTimeoutMs ?? DEFAULT_STARTUP_TIMEOUT_MS;
     this.session = null;
     this.closed = false;
+    this.closeOptions = undefined;
     this.operations = [];
     let connection: Promise<DictationSessionResult>;
     try {
@@ -128,7 +130,7 @@ export class PendingTranscriptionSession extends EventEmitter<PendingSessionEven
   }
 
   closeLateSession(result: DictationSessionResult | null | undefined) {
-    try { result?.session?.close(); } catch { void 0; }
+    try { result?.session?.close(this.closeOptions); } catch { void 0; }
   }
 
   appendPcm16(audio: Buffer) {
@@ -158,12 +160,13 @@ export class PendingTranscriptionSession extends EventEmitter<PendingSessionEven
     this.operations.push({ type: 'clear' });
   }
 
-  close() {
+  close(options?: { releaseModel?: boolean }) {
     if (this.closed) return;
     this.closed = true;
+    this.closeOptions = options;
     this.operations = [];
     const session = this.session;
     this.session = null;
-    session?.close();
+    session?.close(options);
   }
 }

@@ -291,4 +291,45 @@ describe('useSubagentCostRollup shared snapshot pool', () => {
     expect(buildCount).toBe(1);
     buildSpy.mockRestore();
   });
+
+  test('deduplicates duplicate child IDs across directory stores and keeps merged child references stable', async () => {
+    const childStores = new ChildStoreManager();
+    const firstStore = childStores.ensureChild('/project', { bootstrap: false });
+    const secondStore = childStores.ensureChild('/project-copy', { bootstrap: false });
+    const liveChild: Session = makeSession('dup-child', 2, 'root');
+    firstStore.setState((state) => ({ ...state, session: [makeSession('root', 1), liveChild] }));
+    secondStore.setState((state) => ({ ...state, session: [{ ...liveChild }] }));
+    useGlobalSessionsStore.getState().applySnapshot([
+      { ...liveChild, model: { providerID: 'anthropic', id: 'claude-sonnet-4' }, agent: 'build' },
+    ], []);
+
+    let observedRows: ReturnType<typeof useSubagentRows> = [];
+    let renders = 0;
+    const RowsProbe: React.FC = () => {
+      renders += 1;
+      observedRows = useSubagentRows('root', '/project');
+      return null;
+    };
+
+    const runtime = makeRuntime(childStores);
+    const { createRoot } = await import('react-dom/client');
+    root = createRoot(host);
+    await act(async () => {
+      root?.render(
+        React.createElement(
+          SyncRuntimeContext.Provider,
+          { value: runtime },
+          React.createElement(
+            SyncContext.Provider,
+            { value: { ...runtime, directory: '/project' } },
+            React.createElement(RowsProbe),
+          ),
+        ),
+      );
+    });
+
+    expect(observedRows).toHaveLength(1);
+    expect(observedRows[0]?.child.model?.id).toBe('claude-sonnet-4');
+    expect(renders).toBeLessThan(5);
+  });
 });

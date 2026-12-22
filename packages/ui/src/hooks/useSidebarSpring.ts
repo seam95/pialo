@@ -22,57 +22,77 @@ export function useSidebarSpring({
 }: UseSidebarSpringArgs): void {
   const runnerRef = React.useRef<PanelSpringRunner | null>(null);
   const previousOpenRef = React.useRef(isOpen);
+  const previousTargetWidthRef = React.useRef(targetWidth);
+  const latestRef = React.useRef({ isOpen, targetWidth, peeking, getTitlebarOverlay });
+  latestRef.current = { isOpen, targetWidth, peeking, getTitlebarOverlay };
+  const animatingRef = React.useRef(false);
 
-  React.useLayoutEffect(() => {
-    const apply = (size: number, opacity: number, settled: boolean, open: boolean) => {
-      const sidebar = sidebarRef.current;
-      const aside = asideRef.current;
-      const width = Math.max(0, Math.round(size));
-      if (sidebar) {
-        sidebar.style.width = `${width}px`;
-        sidebar.style.minWidth = `${width}px`;
-        sidebar.style.maxWidth = `${width}px`;
-        sidebar.dataset.targetWidth = String(isOpen ? Math.max(0, Math.round(targetWidth)) : 0);
-        if (settled) {
-          sidebar.removeAttribute('data-spring-animating');
-        } else {
-          sidebar.setAttribute('data-spring-animating', '');
-        }
-        sidebar.style.setProperty('--tr-left-sidebar-width', `${width}px`);
-        const overlay = getTitlebarOverlay();
-        if (overlay) {
-          overlay.style.setProperty('--tr-left-sidebar-width', `${width}px`);
-        }
+  const applyFrame = React.useCallback((size: number, opacity: number, settled: boolean, open: boolean) => {
+    const { isOpen: latestOpen, targetWidth: latestTarget, peeking: latestPeeking, getTitlebarOverlay: readOverlay } = latestRef.current;
+    const sidebar = sidebarRef.current;
+    const aside = asideRef.current;
+    const width = Math.max(0, Math.round(size));
+    animatingRef.current = !settled;
+    if (sidebar) {
+      sidebar.style.width = `${width}px`;
+      sidebar.style.minWidth = `${width}px`;
+      sidebar.style.maxWidth = `${width}px`;
+      sidebar.dataset.targetWidth = String(latestOpen ? Math.max(0, Math.round(latestTarget)) : 0);
+      if (settled) {
+        sidebar.removeAttribute('data-spring-animating');
+      } else {
+        sidebar.setAttribute('data-spring-animating', '');
       }
-      if (aside && !peeking) {
+      const overlay = readOverlay();
+      if (overlay) {
+        overlay.style.setProperty('--tr-left-sidebar-width', `${width}px`);
+      }
+    }
+    if (aside) {
+      if (latestPeeking) {
+        aside.style.opacity = '';
+        aside.style.contentVisibility = '';
+      } else {
         aside.style.opacity = String(opacity);
         aside.style.contentVisibility = settled && !open ? 'hidden' : '';
       }
-    };
+    }
+  }, [asideRef, sidebarRef]);
 
+  React.useLayoutEffect(() => {
     if (!runnerRef.current) {
       runnerRef.current = createPanelSpringRunner({
         initialSize: targetWidth,
         initialOpen: isOpen,
-        onFrame: (frame) => apply(frame.size, frame.opacity, frame.settled, frame.opening),
+        onFrame: (frame) => applyFrame(frame.size, frame.opacity, frame.settled, frame.opening),
       });
     }
 
     const runner = runnerRef.current;
+    const openChanged = previousOpenRef.current !== isOpen;
+    const widthChanged = previousTargetWidthRef.current !== targetWidth;
+    previousOpenRef.current = isOpen;
+    previousTargetWidthRef.current = targetWidth;
+
     if (isResizing) {
       runner.snap(targetWidth, isOpen);
-      previousOpenRef.current = isOpen;
       return;
     }
-
-    const openChanged = previousOpenRef.current !== isOpen;
-    previousOpenRef.current = isOpen;
-    if (openChanged) {
+    if (openChanged || (widthChanged && animatingRef.current)) {
       runner.start(targetWidth, isOpen);
-    } else {
-      runner.snap(targetWidth, isOpen);
+      return;
     }
-  }, [asideRef, getTitlebarOverlay, isOpen, isResizing, peeking, sidebarRef, targetWidth]);
+    if (widthChanged) {
+      runner.snap(targetWidth, isOpen);
+      return;
+    }
+    if (!animatingRef.current) {
+      applyFrame(targetWidth, isOpen ? 1 : 0, true, isOpen);
+    } else if (peeking && asideRef.current) {
+      asideRef.current.style.opacity = '';
+      asideRef.current.style.contentVisibility = '';
+    }
+  }, [applyFrame, asideRef, isOpen, isResizing, peeking, targetWidth]);
 
   React.useEffect(() => () => {
     runnerRef.current?.cancel();
