@@ -16,7 +16,7 @@ import { GitDirectoriesUnsupportedError, listGitDirectories } from '@/lib/gitApi
 import { notifyGitStatusInvalidated, subscribeGitStatusInvalidations } from '@/lib/gitStatusInvalidation';
 import { GitRepositoryUnreadableError } from '@/lib/gitRepositoryUnreadable';
 import { getWorktreeBootstrapState } from '@/lib/worktrees/worktreeBootstrap';
-import { answerStatusRead, type StatusReadOutcome } from './gitStatusRead';
+import { answerStatusRead, type StatusReadOutcome } from './gitStatusRead'; import { selectAutoNestedRepoExclusions } from './nestedRepoDiscovery';
 
 const LOG_STALE_THRESHOLD = 10000;
 const REPO_CHECK_STALE_THRESHOLD = 60_000;
@@ -916,7 +916,7 @@ export const useGitStore = create<GitStore>()(
       },
 
       moveStatusPathsOptimistically: (directory, paths, direction) => {
-        const normalizedPaths = new Set(paths.map((path) => path.trim()).filter(Boolean));
+        const normalizedPaths = new Set(paths.filter(Boolean));
         if (normalizedPaths.size === 0) {
           return null;
         }
@@ -1544,35 +1544,18 @@ export const useIsUnbornGitRepo = (directory: string | null) => {
   return useGitStore((state) => (directory ? isUnbornRepository(state.directories.get(directory)) : false));
 };
 
-export const useEffectiveGitDirectory = (root: string | null) => {
+export const useEffectiveGitDirectory = (root: string | null) => useGitStore((state) => (root ? state.nestedRepoSelection.get(root) ?? root : null));
+export const useNestedRepos = (root: string | null) => useGitStore((state) => (root ? state.nestedReposByRoot.get(root) : undefined));
+export const useNestedRepoSelection = (root: string | null) => useGitStore((state) => (root ? state.nestedRepoSelection.get(root) ?? null : null));
+export const useAutoNestedRepoSelection = (root: string | null) => useGitStore((state) => (root ? state.autoNestedRepoSelections.has(root) : false));
+export const useAutoNestedRepoExclusions = (root: string | null) => {
+  const cachedRef = React.useRef<ReadonlySet<string> | null>(null);
   return useGitStore((state) => {
-    if (!root) return null;
-    return state.nestedRepoSelection.get(root) ?? root;
-  });
-};
-
-export const useNestedRepos = (root: string | null) => {
-  return useGitStore((state) => {
-    if (!root) return undefined;
-    return state.nestedReposByRoot.get(root);
-  });
-};
-
-export const useNestedRepoSelection = (root: string | null) => {
-  return useGitStore((state) => {
-    if (!root) return null;
-    return state.nestedRepoSelection.get(root) ?? null;
-  });
-};
-
-export const useAutoNestedRepoSelection = (root: string | null) => {
-  return useGitStore((state) => (root ? state.autoNestedRepoSelections.has(root) : false));
-};
-
-export const useStaleClearedSelections = (root: string | null) => {
-  return useGitStore((state) => {
-    if (!root) return null;
-    return state.staleClearedSelections.get(root) ?? null;
+    const next = root ? selectAutoNestedRepoExclusions(state, root) : null;
+    const prev = cachedRef.current;
+    if (next === prev || (next && prev && next.size === prev.size && [...next].every((entry) => prev.has(entry)))) return prev;
+    cachedRef.current = next;
+    return next;
   });
 };
 

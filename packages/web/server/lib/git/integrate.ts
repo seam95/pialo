@@ -236,7 +236,7 @@ export async function getIntegrateConflictDetails<Path>(tmpDir: Path) {
   const target = normalizeIntegratePath(tmpDir, 'tempWorktreePath');
   const [status, unmerged, diff, meta, patch] = await Promise.all([
     port().run(target, ['status', '--porcelain']),
-    port().run(target, ['diff', '--name-only', '--diff-filter=U']),
+    port().run(target, ['diff', '--name-only', '-z', '--diff-filter=U']),
     port().run(target, ['diff', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/']),
     port().run(target, ['show', '--no-patch', '--pretty=fuller', 'CHERRY_PICK_HEAD']),
     port().run(target, ['show', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', 'CHERRY_PICK_HEAD']),
@@ -244,7 +244,7 @@ export async function getIntegrateConflictDetails<Path>(tmpDir: Path) {
 
   return {
     statusPorcelain: String(status.stdout || ''),
-    unmergedFiles: port().trimLines(unmerged.stdout),
+    unmergedFiles: String(unmerged.stdout || '').split('\0').filter(Boolean),
     diff: String(diff.stdout || diff.stderr || ''),
     currentPatchMeta: String(meta.stdout || meta.stderr || ''),
     currentPatch: String(patch.stdout || patch.stderr || ''),

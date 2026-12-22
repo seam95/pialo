@@ -751,7 +751,8 @@ Web, Electron and mobile browsers share the connected server's Git runtime. Its 
 - `stashApply(directory, options)`: Apply a stash by ref without removing it.
 - `stashPop(directory, options)`: Apply a stash by ref and drop it only after a successful apply.
 - `stashDrop(directory, options)`: Drop a stash by ref.
-- `stash.ts` 中的 `stashApply`/`stashPop`/`stashDrop` 均支持完整提交哈希定位：同一仓库的所有工作树共享一份储藏列表，弹窗按哈希而非易漂移的 `stash@{N}` 发起操作；若该提交已不在列表或重复出现则直接拒绝；传入空串或畸形 `ref` 返回 400，只有完全省略 `ref` 才默认 `stash@{0}`。`listStashes` 将消息字段放在最后，避免消息内含分隔符破坏哈希解析。
+- `stash.ts` 中的 `stashApply`/`stashPop`/`stashDrop` 均支持完整提交哈希定位：同一仓库的所有工作树共享一份储藏列表，弹窗按哈希而非易漂移的 `stash@{N}` 发起操作；若该提交已不在列表或重复出现则直接拒绝；传入空串或畸形 `ref` 返回 400，只有完全省略 `ref` 才默认 `stash@{0}`。`listStashes` 将消息字段放在最后，避免消息内含分隔符破坏哈希解析。单条储藏按哈希删除/弹出时通过 `git update-ref --stdin` 的两阶段 `prepare`/`commit` 锁住 `refs/stash`，在锁内复核列表后再提交删除或执行弹出；多条储藏保留按哈希定位并额外校验 `rev-parse --verify` 与预期哈希一致，不一致时拒绝并提示 `STASH_LIST_CHANGED`。
+- 冲突文件列表 `getConflictDetails` 与 `getIntegrateConflictDetails` 改用 `git diff --name-only -z --diff-filter=U` 按 `\0` 分割，保留文件名首尾空格。
 
 ## Git from any shell
 

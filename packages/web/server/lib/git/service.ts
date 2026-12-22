@@ -3790,7 +3790,7 @@ async function _collectDiffs(directory: string, files: string[] = []) {
   return results;
 }
 
-export const { listStashes, stashApply, stashDrop, stashPop } = createStashOperations(createRepositoryGitContext);
+export const { listStashes, stashApply, stashDrop, stashPop } = createStashOperations(createRepositoryGitContext, (dir, args) => spawn(getGitBinary(), args, { cwd: dir, windowsHide: true, stdio: 'pipe' }));
 
 export async function countStashFiles<Refs>(directory: string, refs?: Refs) {
   const { git } = await createRepositoryGitContext(directory);
@@ -6753,11 +6753,8 @@ export async function getConflictDetails(directory: string) {
   try {
     const statusPorcelain = await git.raw(['status', '--porcelain']).catch(() => '');
 
-    const unmergedFilesRaw = await git.raw(['diff', '--name-only', '--diff-filter=U']).catch(() => '');
-    const unmergedFiles = unmergedFilesRaw
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean);
+    const unmergedFilesRaw = await git.raw(['diff', '--name-only', '-z', '--diff-filter=U']).catch(() => '');
+    const unmergedFiles = unmergedFilesRaw.split('\0').filter(Boolean);
 
     const diff = await git.raw(['diff', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/']).catch(() => '');
 
