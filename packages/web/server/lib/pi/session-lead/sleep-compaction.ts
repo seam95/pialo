@@ -50,6 +50,7 @@ export interface SleepCompactionDependencies {
   modelFamilyOf: (sessionId: string) => string;
   cacheWarmingKeepsWarm: (sessionId: string) => Promise<boolean>;
   hasPendingDialog: (sessionId: string) => boolean;
+  hasPendingInput?: ((sessionId: string) => Promise<boolean> | boolean) | undefined;
 }
 
 export interface SleepCompactionRuntime {
@@ -78,9 +79,19 @@ export function createSleepCompaction(dependencies: SleepCompactionDependencies)
     }
   };
 
+  const hasPendingInputSafely = async (sessionId: string): Promise<boolean> => {
+    if (dependencies.hasPendingInput === undefined) return false;
+    try {
+      return await dependencies.hasPendingInput(sessionId);
+    } catch {
+      return true;
+    }
+  };
+
   const dueForSleep = async (sessionId: string): Promise<boolean> => {
     if (!(await dependencies.isActiveLead(sessionId))) return false;
     if (dependencies.isBusy(sessionId) || dependencies.hasPendingDialog(sessionId)) return false;
+    if (await hasPendingInputSafely(sessionId)) return false;
     if (await dependencies.cacheWarmingKeepsWarm(sessionId)) return false;
     const brief = await dependencies.briefStore.read(sessionId);
     if (brief === null) return false;
@@ -105,6 +116,7 @@ export function createSleepCompaction(dependencies: SleepCompactionDependencies)
         if (endedAt === null || dependencies.now() - endedAt < delay - AFTER_CACHE_BUFFER_MS) return;
         const brief = await dependencies.briefStore.read(sessionId);
         if (brief === null) return;
+        if (cancelled || dependencies.isBusy(sessionId) || dependencies.hasPendingDialog(sessionId) || await hasPendingInputSafely(sessionId)) return;
         tokens.set(sessionId, { sessionId, issuedAt: dependencies.now() });
         dependencies.markQuiet(sessionId);
         try {
@@ -136,6 +148,12 @@ export function createSleepCompaction(dependencies: SleepCompactionDependencies)
     handleBeforeCompact: async (sessionId, preparation) => {
       const token = tokens.get(sessionId);
       if (!tokenAlive(token, dependencies.now())) return {};
+      if (dependencies.isBusy(sessionId) || dependencies.hasPendingDialog(sessionId) || await hasPendingInputSafely(sessionId)) {
+        tokens.delete(sessionId);
+        dependencies.clearQuiet(sessionId);
+        dependencies.onCompactCancelled(sessionId);
+        return { cancel: true };
+      }
       const brief = await dependencies.briefStore.read(sessionId);
       if (brief === null) {
         tokens.delete(sessionId);

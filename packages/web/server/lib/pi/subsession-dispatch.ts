@@ -143,6 +143,7 @@ export interface SubsessionDispatchRuntime {
   releaseAndRemoveChild: (childSessionId: string) => Promise<void>;
   listQueuedNotes: (parentSessionId: string) => Promise<SubsessionQueuedNotesSnapshot>;
   pendingQueuedSummaries: (parentSessionId: string) => SubsessionQueuedNote[];
+  hasPendingDeliveryForParent: (parentSessionId: string) => boolean;
   trackedChildren: () => string[];
   ownershipOf: (childSessionId: string) => DispatchOwnership | undefined;
   consumeQueuedSummaries: (parentSessionId: string, noteIds: readonly string[]) => Promise<void>;
@@ -873,6 +874,13 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
 
     pendingQueuedSummaries: (parentSessionId) => (
       (document.queuedSummaries[parentSessionId] ?? []).map((record) => toQueuedNote(record, parentSessionId))
+    ),
+
+    hasPendingDeliveryForParent: (parentSessionId) => (
+      loadFailed || document.entries.some((entry) => (
+        entry.parentSessionId === parentSessionId
+        && (entry.pendingDelivery !== undefined || entry.queuedDelivery !== undefined)
+      ))
     ),
 
     trackedChildren: () => document.entries.map((entry) => entry.childSessionId),

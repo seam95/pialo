@@ -19,7 +19,12 @@ const flushEventLoop = async (): Promise<void> => {
   for (let round = 0; round < 30; round += 1) await Promise.resolve();
 };
 
-const harness = (_options: { now?: () => number } = {}) => {
+const harness = (options: {
+  now?: () => number;
+  hasPendingInput?: (sessionId: string) => Promise<boolean> | boolean;
+  isBusy?: (sessionId: string) => boolean;
+  hasPendingDialog?: (sessionId: string) => boolean;
+} = {}) => {
   let clock = 1_000_000;
   const timers: Array<{ at: number; fn: () => void }> = [];
   const schedule = (delayMs: number, fn: () => void): void => {
@@ -58,6 +63,8 @@ const harness = (_options: { now?: () => number } = {}) => {
   const compactions: string[] = [];
   const cancelled: string[] = [];
   const entrySyncs: string[] = [];
+  const quietMarks: string[] = [];
+  const quietClears: string[] = [];
   const hookOutcomes: Array<{ cancel?: true; compaction?: { summary: string; firstKeptEntryId: string; tokensBefore: number } }> = [];
   const runtime = createSleepCompaction({
     dataDir,
@@ -65,8 +72,8 @@ const harness = (_options: { now?: () => number } = {}) => {
     now: () => clock,
     schedule,
     isQuietCompaction: () => false,
-    markQuiet: () => {},
-    clearQuiet: () => {},
+    markQuiet: (sessionId) => { quietMarks.push(sessionId); },
+    clearQuiet: (sessionId) => { quietClears.push(sessionId); },
     compact: async (sessionId) => {
       compactions.push(sessionId);
       hookOutcomes.push(await runtime.handleBeforeCompact(sessionId, { firstKeptEntryId: 'entry-1' }));
@@ -74,13 +81,14 @@ const harness = (_options: { now?: () => number } = {}) => {
     onCompactCancelled: (sessionId) => { cancelled.push(sessionId); },
     syncEntrySnapshot: async (sessionId) => { entrySyncs.push(sessionId); },
     isActiveLead: async () => true,
-    isBusy: () => false,
+    isBusy: options.isBusy ?? (() => false),
     lastTurnEndedAtOf: () => clock - 10 * 60_000,
     contextTokensOf: async () => 210_000,
     contextWindowOf: async () => 1_000_000,
     modelFamilyOf: () => 'claude',
     cacheWarmingKeepsWarm: async () => false,
-    hasPendingDialog: () => false,
+    hasPendingDialog: options.hasPendingDialog ?? (() => false),
+    hasPendingInput: options.hasPendingInput,
   });
   return {
     runtime,
@@ -90,6 +98,8 @@ const harness = (_options: { now?: () => number } = {}) => {
     compactions,
     cancelled,
     entrySyncs,
+    quietMarks,
+    quietClears,
     hookOutcomes,
     clockNow: () => clock,
     dataDir,
@@ -178,5 +188,41 @@ describe('lead sleep compaction', () => {
     h.runtime.onTurnStarted('lead-1');
     await h.advance(DEFAULT_CACHE_TTL_MS + AFTER_CACHE_BUFFER_MS + 1);
     expect(h.compactions).toEqual([]);
+  });
+
+  test('skips sleep compaction while pending input exists and compacts once cleared on next idle', async () => {
+    let pending = true;
+    const h = harness({ hasPendingInput: () => pending });
+    await h.briefStore.applyUpdate('lead-1', { brief: '# Goal\nWait for pending.' });
+    h.runtime.armSleepTimer('lead-1');
+
+    await h.advance(CLAUDE_CACHE_TTL_MS + AFTER_CACHE_BUFFER_MS + 1);
+    expect(h.compactions).toEqual([]);
+    expect(h.quietMarks).toEqual([]);
+
+    pending = false;
+    h.runtime.armSleepTimer('lead-1');
+    await h.advance(CLAUDE_CACHE_TTL_MS + AFTER_CACHE_BUFFER_MS + 1);
+    expect(h.compactions).toEqual(['lead-1']);
+  });
+
+  test('fails closed when checking pending input throws and cancels before_compact if input arrives after token issuance', async () => {
+    const failing = harness({ hasPendingInput: async () => { throw new Error('dispatch unreadable'); } });
+    await failing.briefStore.applyUpdate('lead-1', { brief: '# Goal\nFail closed.' });
+    failing.runtime.armSleepTimer('lead-1');
+    await failing.advance(CLAUDE_CACHE_TTL_MS + AFTER_CACHE_BUFFER_MS + 1);
+    expect(failing.compactions).toEqual([]);
+    expect(failing.quietMarks).toEqual([]);
+
+    let latePending = false;
+    const late = harness({ hasPendingInput: () => latePending });
+    await late.briefStore.applyUpdate('lead-2', { brief: '# Goal\nCancel on late input.' });
+    const token = late.runtime.issueSleepToken('lead-2');
+    expect(token).not.toBeNull();
+    latePending = true;
+    const outcome = await late.runtime.handleBeforeCompact('lead-2', { firstKeptEntryId: 'entry-1' });
+    expect(outcome).toEqual({ cancel: true });
+    expect(late.cancelled).toEqual(['lead-2']);
+    expect(late.quietClears).toContain('lead-2');
   });
 });

@@ -30,7 +30,7 @@ import { registerFamilySessionTools } from './subsessions-family-tools.js';
 import { createSubsessionProposalStore } from './subsession-proposals.js';
 import { formatProposalStartedNote, formatHandOffTask } from './subsession-messages.js';
 import type { OfferShellResult } from './delegation-operations.js';
-import type { SubsessionTurnEnding } from './subsession-notes-format.js';
+import { subsessionCompletedStatusOf, subsessionEndingOf } from './subsession-notes-format.js';
 import {
   createSubsessionRoster,
   formatFamilyRoster,
@@ -180,6 +180,7 @@ export interface SubsessionsRuntime {
   newTaskPrompt: () => Promise<SubsessionNewTaskPrompt>;
   listProposals: (parentSessionId: string) => Promise<SubsessionProposal[]>;
   listQueuedNotes: (parentSessionId: string) => Promise<SubsessionQueuedNotesSnapshot>;
+  hasPendingDeliveryForParent: (parentSessionId: string) => boolean;
   resumeWake: (parentSessionId: string) => Promise<SubsessionQueuedNotesSnapshot>;
   startProposal: (input: { parentSessionId: string; proposalId: string; wakeWhenDone?: boolean | undefined; notifyParent?: boolean | undefined }) => Promise<SessionSummary>;
   dismissProposal: (input: { parentSessionId: string; proposalId: string }) => Promise<SubsessionProposal>;
@@ -206,16 +207,6 @@ const noteExcerptOf = (manager: import('@earendil-works/pi-coding-agent').Sessio
     .join('\n')
     .trim();
 };
-
-const endingOf = (settlement: AgentSettlement | null): SubsessionTurnEnding => {
-  if (settlement?.stopReason === 'aborted') return 'stopped';
-  if (settlement?.stopReason === 'error' || settlement?.stopReason === 'length') return 'failed';
-  return 'finished';
-};
-
-const completedStatusOf = (ending: SubsessionTurnEnding): 'completed' | 'failed' | 'aborted' => (
-  ending === 'failed' ? 'failed' : ending === 'stopped' ? 'aborted' : 'completed'
-);
 
 const RESERVED_SESSION_NAMES = new Set(['top', 'parent', 'main', 'user']);
 const SESSION_NAME = /^[a-z0-9][a-z0-9-]{0,23}$/;
@@ -443,9 +434,9 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
     if (dependencies.isDeletionFrozen(lineage.parentSessionId) || dependencies.isSessionRemoved(lineage.parentSessionId)) return;
     if (await isBtw(sessionId)) return;
     dispatch.onParentSettled(sessionId, settlement);
-    const ending = endingOf(settlement);
+    const ending = subsessionEndingOf(settlement);
     if (operations.acceptedOperationOf(sessionId) && operations.firstSettledAtOf(sessionId) === undefined) {
-      await operations.markFirstSettled(sessionId, completedStatusOf(ending));
+      await operations.markFirstSettled(sessionId, subsessionCompletedStatusOf(ending));
     }
     const userInterjections = [...(entry.userInterjections ?? [])];
     entry.userInterjections = [];
@@ -941,6 +932,7 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
     newTaskPrompt: () => dependencies.getSubsessionNewTaskPrompt?.() ?? Promise.resolve('ask'),
     listProposals: (parentSessionId) => proposals.list(parentSessionId),
     listQueuedNotes,
+    hasPendingDeliveryForParent: (parentSessionId) => dispatch.hasPendingDeliveryForParent(parentSessionId),
     resumeWake: async (parentSessionId) => {
       caps.resumeWake(familyRootOf(parentSessionId));
       await dispatch.resumeWake(parentSessionId);

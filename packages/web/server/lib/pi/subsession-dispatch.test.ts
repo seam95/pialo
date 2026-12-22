@@ -383,4 +383,25 @@ describe('subsession dispatch', () => {
     expect(document.entries.some((entry) => entry.childSessionId === 'extra-child')).toBe(true);
     expect(document.entries.some((entry) => entry.childSessionId === 'bulk-0')).toBe(false);
   });
+
+  test('reports pending or queued deliveries for a parent until delivered', async () => {
+    const h = harness();
+    h.runtime.registerChild({
+      parentSessionId: 'parent', parentDirectory: '/dirs/parent',
+      childSessionId: 'child-a', childDirectory: '/dirs/child-a',
+      ownership: 'collaborative', wakeWhenDone: true,
+    });
+    expect(h.runtime.hasPendingDeliveryForParent('parent')).toBe(false);
+    expect(h.runtime.hasPendingDeliveryForParent('other')).toBe(false);
+
+    h.setFailSends(true);
+    await h.runtime.onChildSettled(settledInput());
+    expect(h.runtime.hasPendingDeliveryForParent('parent')).toBe(true);
+    expect(h.runtime.hasPendingDeliveryForParent('other')).toBe(false);
+
+    h.setFailSends(false);
+    await h.advance(4_000);
+    expect(h.sends).toHaveLength(1);
+    expect(h.runtime.hasPendingDeliveryForParent('parent')).toBe(false);
+  });
 });

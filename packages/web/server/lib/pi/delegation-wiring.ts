@@ -401,8 +401,32 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
     releaseDispatch: (childSessionId) => subsessions.releaseManagedChild(childSessionId),
     reloadSession: dependencies.reloadSession ?? (async () => {}),
     wakeLead: (leadSessionId, note) => dependencies.sendHostReport(leadSessionId, note, { details: { kind: 'lead-handover' }, wakeIfIdle: true }),
-    isBusy: (sessionId) => dependencies.sessionEntry(sessionId)?.session.isStreaming === true,
-    hasPendingDialog: (sessionId) => dependencies.sessionEntry(sessionId)?.toolResponses.hasPending() === true,
+    isBusy: (sessionId) => {
+      const entry = dependencies.sessionEntry(sessionId);
+      return entry !== undefined && !entry.disposed && (
+        entry.session.isStreaming === true
+        || entry.awaitingSettlement === true
+        || entry.manualCompactionInProgress === true
+        || entry.piCompactionInProgress === true
+        || entry.treeNavigationInProgress === true
+        || entry.delegationTransition !== undefined
+      );
+    },
+    hasPendingDialog: (sessionId) => {
+      const entry = dependencies.sessionEntry(sessionId);
+      return entry !== undefined && !entry.disposed && (
+        entry.toolResponses.hasPending() || entry.webUi.pending() !== null
+      );
+    },
+    hasPendingInput: (sessionId) => {
+      const entry = dependencies.sessionEntry(sessionId);
+      if (entry !== undefined && !entry.disposed && (
+        entry.session.pendingMessageCount > 0
+        || entry.heldInputs !== undefined
+        || (entry.inputAdmissions ?? 0) > 0
+      )) return true;
+      return subsessions.hasPendingDeliveryForParent(sessionId);
+    },
     lastTurnEndedAtOf: dependencies.lastTurnEndedAtOf ?? (() => null),
     contextTokensOf: dependencies.contextTokensOf ?? (async () => null),
     contextWindowOf: dependencies.contextWindowOf ?? (async () => null),

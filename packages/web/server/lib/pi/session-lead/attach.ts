@@ -20,6 +20,7 @@ export interface AttachSessionLeadDependencies {
   wakeLead: (leadSessionId: string, note: string) => Promise<void>;
   isBusy: (sessionId: string) => boolean;
   hasPendingDialog: (sessionId: string) => boolean;
+  hasPendingInput?: ((sessionId: string) => Promise<boolean> | boolean) | undefined;
   lastTurnEndedAtOf: (sessionId: string) => number | null;
   contextTokensOf: (sessionId: string) => Promise<number | null>;
   contextWindowOf: (sessionId: string) => Promise<number | null>;
@@ -56,6 +57,7 @@ export function attachSessionLead(dependencies: AttachSessionLeadDependencies): 
     wakeLead: dependencies.wakeLead,
     isBusy: dependencies.isBusy,
     hasPendingDialog: dependencies.hasPendingDialog,
+    hasPendingInput: dependencies.hasPendingInput,
     lastTurnEndedAtOf: dependencies.lastTurnEndedAtOf,
     contextTokensOf: dependencies.contextTokensOf,
     contextWindowOf: dependencies.contextWindowOf,

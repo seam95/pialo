@@ -34,6 +34,7 @@ export interface SessionLeadRuntimeDependencies {
   wakeLead: (leadSessionId: string, note: string) => Promise<void>;
   isBusy: (sessionId: string) => boolean;
   hasPendingDialog: (sessionId: string) => boolean;
+  hasPendingInput?: ((sessionId: string) => Promise<boolean> | boolean) | undefined;
   lastTurnEndedAtOf: (sessionId: string) => number | null;
   contextTokensOf: (sessionId: string) => Promise<number | null>;
   contextWindowOf: (sessionId: string) => Promise<number | null>;
@@ -131,6 +132,7 @@ export function createSessionLeadRuntime(dependencies: SessionLeadRuntimeDepende
     modelFamilyOf: dependencies.modelFamilyOf,
     cacheWarmingKeepsWarm: dependencies.cacheWarmingKeepsWarm,
     hasPendingDialog: dependencies.hasPendingDialog,
+    hasPendingInput: dependencies.hasPendingInput,
   });
 
   function leadMetadataOfSync(sessionId: string): { active?: boolean } | undefined {

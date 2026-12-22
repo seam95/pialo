@@ -1,5 +1,17 @@
+import type { AgentSettlement } from '@pialo/contracts';
+
 export type SubsessionTurnEnding = 'finished' | 'failed' | 'stopped' | 'lost';
 export type SubsessionTurnOrigin = 'user' | 'agent';
+
+export const subsessionEndingOf = (settlement: AgentSettlement | null): SubsessionTurnEnding => {
+  if (settlement?.stopReason === 'aborted') return 'stopped';
+  if (settlement?.stopReason === 'error' || settlement?.stopReason === 'length') return 'failed';
+  return 'finished';
+};
+
+export const subsessionCompletedStatusOf = (ending: SubsessionTurnEnding): 'completed' | 'failed' | 'aborted' => (
+  ending === 'failed' ? 'failed' : ending === 'stopped' ? 'aborted' : 'completed'
+);
 
 export const SUBSESSION_NOTE_EXCERPT_MAX = 400;
 
