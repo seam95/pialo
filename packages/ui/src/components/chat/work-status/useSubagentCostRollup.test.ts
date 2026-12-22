@@ -1,6 +1,15 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { Window } from 'happy-dom';
+import React, { act } from 'react';
+import type { Root } from 'react-dom/client';
 import type { Session } from '@/lib/pi/model';
-import { computeRollup } from './useSubagentCostRollup';
+import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
+import { SyncContext, SyncRuntimeContext, type SyncRuntime } from '@/sync/sync-runtime-context';
+import { ChildStoreManager } from '@/sync/child-store';
+import { SessionMessageLoader } from '@/sync/session-message-loader';
+import * as subagentCost from './subagentCost';
+import { computeRollup, useSubagentCostRollup, type SubagentCostRollup } from './useSubagentCostRollup';
+import { useSubagentRows } from './useSubagentRows';
 
 function makeSession(id: string, cost: number, parentID?: string, kind?: 'subsession'): Session {
   return {
@@ -78,5 +87,208 @@ describe('computeRollup', () => {
     expect(result.totalCost).toBe(11);
     expect(result.subagentCount).toBe(3);
     expect(result.perChildCost.has('sub')).toBe(false);
+  });
+});
+
+const GLOBAL_NAMES = [
+  'window',
+  'document',
+  'navigator',
+  'HTMLElement',
+  'Element',
+  'Node',
+  'IS_REACT_ACT_ENVIRONMENT',
+] as const;
+
+describe('useSubagentCostRollup shared snapshot pool', () => {
+  let dom: Window;
+  let host: HTMLDivElement;
+  let root: Root | null;
+  let globals: Map<string, PropertyDescriptor | undefined>;
+  let previousGlobalState: ReturnType<typeof useGlobalSessionsStore.getState>;
+
+  beforeEach(() => {
+    dom = new Window({ url: 'http://rollup-pool.test' });
+    globals = new Map(GLOBAL_NAMES.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
+    const values = {
+      window: dom,
+      document: dom.document,
+      navigator: dom.navigator,
+      HTMLElement: dom.HTMLElement,
+      Element: dom.Element,
+      Node: dom.Node,
+      IS_REACT_ACT_ENVIRONMENT: true,
+    };
+    for (const [name, value] of Object.entries(values)) {
+      Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+    }
+    host = document.createElement('div');
+    document.body.append(host);
+    root = null;
+    previousGlobalState = useGlobalSessionsStore.getState();
+    useGlobalSessionsStore.getState().applySnapshot([], []);
+  });
+
+  afterEach(async () => {
+    if (root) {
+      await act(async () => {
+        root?.unmount();
+      });
+    }
+    useGlobalSessionsStore.getState().applySnapshot(
+      previousGlobalState.activeSessions,
+      previousGlobalState.archivedSessions,
+    );
+    await dom.happyDOM.close();
+    for (const [name, descriptor] of globals) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else Reflect.deleteProperty(globalThis, name);
+    }
+  });
+
+  const makeRuntime = (childStores: ChildStoreManager): SyncRuntime => ({
+    childStores,
+    messageLoader: new SessionMessageLoader(childStores, {
+      sdk: { getSessionMessages: async () => ({ items: [], cursor: {} }) },
+      runtimeKey: 'test-runtime',
+    }),
+    runtimeKey: 'test-runtime',
+    sdk: {},
+    currentDirectory: { get: () => '/project', subscribe: () => () => undefined },
+  });
+
+  test('skips recomputing subtree for 100 unrelated session updates and shares one snapshot across three consumers', async () => {
+    const childStores = new ChildStoreManager();
+    const dirStore = childStores.ensureChild('/project', { bootstrap: false });
+    const initialSessions: Session[] = [
+      makeSession('root', 1),
+      makeSession('child', 2, 'root'),
+      makeSession('grandchild', 3, 'child'),
+      makeSession('other', 10),
+    ];
+    dirStore.setState((state) => ({ ...state, session: initialSessions }));
+
+    const snapshots: Record<string, SubagentCostRollup | undefined> = {};
+    let rowCost: number | undefined;
+
+    const SectionConsumer: React.FC = () => {
+      snapshots.section = useSubagentCostRollup('root');
+      return null;
+    };
+    const RailConsumer: React.FC = () => {
+      snapshots.rail = useSubagentCostRollup('root');
+      return null;
+    };
+    const RowsConsumer: React.FC = () => {
+      const rows = useSubagentRows('root', '/project');
+      rowCost = rows.find((row) => row.child.id === 'child')?.cost;
+      snapshots.rows = useSubagentCostRollup('root');
+      return null;
+    };
+
+    let buildCount = 0;
+    const originalBuildChildrenIndex = subagentCost.buildChildrenIndex;
+    const buildSpy = spyOn(subagentCost, 'buildChildrenIndex').mockImplementation((items) => {
+      buildCount += 1;
+      return originalBuildChildrenIndex(items);
+    });
+    const runtime = makeRuntime(childStores);
+    const { createRoot } = await import('react-dom/client');
+    root = createRoot(host);
+
+    await act(async () => {
+      root?.render(
+        React.createElement(
+          SyncRuntimeContext.Provider,
+          { value: runtime },
+          React.createElement(
+            SyncContext.Provider,
+            { value: { ...runtime, directory: '/project' } },
+            React.createElement(SectionConsumer),
+            React.createElement(RailConsumer),
+            React.createElement(RowsConsumer),
+          ),
+        ),
+      );
+    });
+
+    expect(snapshots.section?.totalCost).toBe(6);
+    expect(snapshots.section).toBe(snapshots.rail);
+    expect(snapshots.section).toBe(snapshots.rows);
+    expect(rowCost).toBe(5);
+    expect(buildCount).toBe(1);
+
+    buildCount = 0;
+    await act(async () => {
+      for (let step = 1; step <= 100; step += 1) {
+        dirStore.setState((state) => ({
+          ...state,
+          session: state.session.map((session) => (
+            session.id === 'other'
+              ? { ...session, cost: 10 + step, time: { ...session.time, updated: step } }
+              : session
+          )),
+        }));
+      }
+    });
+    expect(buildCount).toBe(0);
+
+    await act(async () => {
+      dirStore.setState((state) => ({
+        ...state,
+        session: state.session.map((session) => (
+          session.id === 'grandchild' ? { ...session, cost: 7 } : session
+        )),
+      }));
+    });
+    expect(buildCount).toBe(1);
+    expect(snapshots.section?.totalCost).toBe(10);
+    expect(snapshots.section).toBe(snapshots.rail);
+    expect(snapshots.section).toBe(snapshots.rows);
+    expect(rowCost).toBe(9);
+
+    await act(async () => {
+      dirStore.setState((state) => ({
+        ...state,
+        session: [...state.session, makeSession('new-child', 4, 'root')],
+      }));
+    });
+    expect(snapshots.section?.totalCost).toBe(14);
+    expect(snapshots.section?.subagentCount).toBe(3);
+
+    await act(async () => {
+      dirStore.setState((state) => ({
+        ...state,
+        session: state.session.map((session) => (
+          session.id === 'child' ? { ...session, kind: 'subsession' } : session
+        )),
+      }));
+    });
+    expect(snapshots.section?.totalCost).toBe(5);
+    expect(snapshots.section?.subagentCount).toBe(1);
+
+    await act(async () => {
+      root?.unmount();
+    });
+    root = null;
+
+    buildCount = 0;
+    const secondRoot = createRoot(host);
+    root = secondRoot;
+    await act(async () => {
+      secondRoot.render(
+        React.createElement(
+          SyncRuntimeContext.Provider,
+          { value: runtime },
+          React.createElement(
+            SyncContext.Provider,
+            { value: { ...runtime, directory: '/project' } },
+            React.createElement(SectionConsumer),
+          ),
+        ),
+      );
+    });
+    expect(buildCount).toBe(1);
+    buildSpy.mockRestore();
   });
 });

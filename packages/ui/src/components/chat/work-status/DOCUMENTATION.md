@@ -278,7 +278,7 @@ and is shared with no other block.
 | Changed files | `useGitStore` status `files` + `diffStats` | working tree, not session-authored edits |
 | Project label | `resolveProjectForSessionDirectory` over the project list | worktree-aware resolution |
 | Session breakdown & compaction | `session.contextBreakdown` via `useSessionContextBreakdown`, `usePiSettingsStore`, `compactSession` | refetches on scope, idle transition, message count, model, MCP/catalog updates, or reconnect; never per stream chunk |
-| Subagents | child sessions from `useAllLiveSessions` (`parentID`, `kind !== 'subsession'`) + `useAllSessionStatuses`; per-row cost from `computeRollup`'s `perChildCost` (each child's own subtree total, so nested subagent-of-subagent cost rolls up under its immediate parent row); all of it in `useSubagentRows`, shared with the Subagents panel | |
+| Subagents | child sessions from `useAllLiveSessions` (`parentID`, `kind !== 'subsession'`) + `useAllSessionStatuses`; per-row cost from `useSubagentCostRollup`'s `perChildCost` (each child's own subtree total, so nested subagent-of-subagent cost rolls up under its immediate parent row); all of it in `useSubagentRows`, shared with the Subagents panel | |
 | Subagent activity and context | the child's own messages and parts in the directory store (`subagentActivity.ts`, `SubagentLive.tsx`), one leaf subscription per row | see *What a subagent is doing* below |
 | Subagent report | the newest `<subagent>` report in the parent: a report message for a background run, the call's own result for a foreground one (`useSubagentReports`) | recomputed when the parent's message list changes (per message, never per streamed part), with each message's and each part array's reports cached; nothing is read while the session has no subagents |
 | Subagent blockers | directory `permission` / `form` maps | one subscription covers every child |
@@ -286,6 +286,10 @@ and is shared with no other block.
 | Turn stats | `telemetry.ts` over `useSessionMessagesSelector` while the prompt runs and `useSessionMessageRecords` once it settles | the running reading subscribes to the message list alone, whose reference changes at step boundaries, never per stream delta |
 | Pinned messages | `getContextObligatoryMessages` + `state.part`, else one `getSessionMessage` read | see below |
 | Session todos | `useSessionTodosStore` through `session.todosGet` and the `session.todosChanged` push | see *The Tasks section* |
+
+### 为什么子智能体费用汇总使用按根节点引用计数的共享快照池
+
+`WorkStatusSessionSection`、`ContextRailUsage` 与 `useSubagentRows` 同时展示同一个根会话的费用汇总或子行费用。各自订阅全量会话列表并调用 `computeRollup` 时，任何无关会话更新都会触发 3 次全量子树扫描与 `Map` 构建。`useSubagentCostRollup` 改为按 `(childStores, rootSessionId)` 维护引用计数的 `useSyncExternalStore` 快照池：先用仅关注根节点与当前子树节点的轻量检查跳过无关更新，只在子树成员、父子关系、类型或费用变化时重算一次并共享同一快照引用，最后一个订阅者卸载时立即退订并删除池条目。
 
 ### The Tasks section
 
