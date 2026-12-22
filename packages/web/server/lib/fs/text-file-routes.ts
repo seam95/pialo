@@ -85,8 +85,8 @@ export const registerTextFileRoutes = (app: Application, {
           }
           const writePath = containment.resolved;
 
-          await textWrite.write(writePath, content, expectedEncoding);
-          return res.json({ success: true, path: resolved.resolved });
+          const written = await textWrite.write(writePath, content, expectedEncoding);
+          return res.json({ success: true, path: resolved.resolved, sha256: written.sha256 });
         });
         return undefined;
       });

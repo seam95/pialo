@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type fsModule from 'node:fs/promises';
 import type pathModule from 'node:path';
 
@@ -37,16 +38,18 @@ export const createTextWriteScheduler = () => {
   return { schedule };
 };
 
+const sha256Hex = (data: Buffer): string => createHash('sha256').update(data).digest('hex');
+
 export const createTextWriteRuntime = ({ fsPromises, path }: TextWriteRuntimeOptions) => {
   const scheduler = createTextWriteScheduler();
 
-  const writeNow = async (filePath: string, content: string, expectedEncoding?: TextEncoding) => {
+  const writeNow = async (filePath: string, content: string, expectedEncoding?: TextEncoding): Promise<{ sha256: string }> => {
     const rawExisting = await fsPromises.readFile(filePath).catch(() => null);
     const existing = rawExisting === null ? null : toBytes(rawExisting);
     const onDisk = existing ? decodeText(existing, detectTextEncoding(existing)) : null;
     // external: https://encoding.spec.whatwg.org/#utf-8-decode A browser's UTF-8 decode drops a leading byte order mark, so its save comes without the file's mark.
     const text = onDisk?.startsWith(BYTE_ORDER_MARK) && !content.startsWith(BYTE_ORDER_MARK) ? BYTE_ORDER_MARK + content : content;
-    if (onDisk === text) return;
+    if (onDisk === text) return { sha256: sha256Hex(existing ?? Buffer.alloc(0)) };
     const data = encodeText(text, resolveWriteEncoding(existing, expectedEncoding));
     await fsPromises.mkdir(path.dirname(filePath), { recursive: true });
     let handle;
@@ -63,6 +66,7 @@ export const createTextWriteRuntime = ({ fsPromises, path }: TextWriteRuntimeOpt
     } finally {
       await handle.close().catch(() => undefined);
     }
+    return { sha256: sha256Hex(data) };
   };
 
   const createNow = async (filePath: string) => {

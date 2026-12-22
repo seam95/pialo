@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type nodeFsPromises from 'node:fs/promises';
 
 import { decodeText, detectTextEncoding } from './text-encoding.js';
@@ -23,5 +24,5 @@ export const readTextFile = async (
     }
   }
   const encoding = detectTextEncoding(bytes);
-  return { encoding, text: decodeText(bytes, encoding) };
+  return { encoding, text: decodeText(bytes, encoding), sha256: createHash('sha256').update(bytes).digest('hex') };
 };

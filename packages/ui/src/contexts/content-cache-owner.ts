@@ -95,7 +95,7 @@ export function createContentCachedFiles(files: FilesAPI): { files: FilesAPI; di
         }
         cache.delete(key);
         cache.set(key, hit);
-        return { content: hit.content, path: hit.path, encoding: hit.encoding };
+        return { content: hit.content, path: hit.path, encoding: hit.encoding, sha256: hit.sha256 };
       }
     : undefined;
 

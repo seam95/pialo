@@ -18,6 +18,18 @@ import {
 } from '@pialo/ui/lib/api/files-errors';
 import { runtimeFetch } from '@pialo/ui/lib/runtime-fetch';
 
+interface FileWriteResult {
+  success: boolean;
+  path: string;
+  sha256?: string;
+}
+
+const fileWriteResponseSchema = z.object({
+  success: z.boolean().optional(),
+  path: z.string().optional(),
+  sha256: z.string().optional(),
+});
+
 const normalizePath = (path: string): string => path.replace(/\\/g, '/');
 
 type SearchFiles = (
@@ -315,10 +327,13 @@ export const createWebFilesAPI = ({ getDirectory, searchFiles = defaultSearchFil
     }
 
     const content = await response.text();
-    return { content, path: target, encoding: parseFileTextEncoding(response.headers.get('x-file-encoding')) };
+    const sha256 = response.headers.get('x-file-sha256') ?? undefined;
+    const readResult: TextFileReadResult = { content, path: target, encoding: parseFileTextEncoding(response.headers.get('x-file-encoding')) };
+    if (sha256) readResult.sha256 = sha256;
+    return readResult;
   },
 
-  async writeFile(path: string, content: string, options): Promise<{ success: boolean; path: string }> {
+  async writeFile(path: string, content: string, options): Promise<{ success: boolean; path: string; sha256?: string }> {
     const target = normalizePath(path);
     const response = await runtimeFetch('/api/fs/write', {
       method: 'POST',
@@ -336,11 +351,16 @@ export const createWebFilesAPI = ({ getDirectory, searchFiles = defaultSearchFil
       });
     }
 
-    const result = await response.json().catch(() => ({}));
-    return {
-      success: Boolean((result as { success?: boolean }).success),
-      path: typeof (result as { path?: string }).path === 'string' ? normalizePath((result as { path: string }).path) : target,
+    const raw = await response.json().catch(() => ({}));
+    const parsed = fileWriteResponseSchema.safeParse(raw);
+    const written: FileWriteResult = {
+      success: parsed.success ? Boolean(parsed.data.success) : false,
+      path: parsed.success && parsed.data.path !== undefined ? normalizePath(parsed.data.path) : target,
     };
+    if (parsed.success && parsed.data.sha256 !== undefined) {
+      written.sha256 = parsed.data.sha256;
+    }
+    return written;
   },
 
   async createFile(path: string): Promise<{ success: boolean; path: string }> {

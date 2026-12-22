@@ -20,7 +20,7 @@ interface FileReadOptions {
 
 export type FileTextEncoding = 'utf-8' | 'windows-1252' | 'unknown';
 
-export type TextFileReadResult = { content: string; path: string; encoding?: FileTextEncoding };
+export type TextFileReadResult = { content: string; path: string; encoding?: FileTextEncoding; sha256?: string };
 
 export const FILE_TEXT_ENCODING_LABELS = {
   'utf-8': 'UTF-8',
@@ -40,7 +40,7 @@ export interface FilesAPI {
   statFile?(path: string, options?: FileReadOptions): Promise<{ path: string; isFile: boolean; size: number; mtimeMs?: number }>;
   readFile?(path: string, options?: FileReadOptions): Promise<TextFileReadResult>;
   readFileBinary?(path: string, options?: FileReadOptions): Promise<{ dataUrl: string; path: string }>;
-  writeFile?(path: string, content: string, options?: { encoding?: FileTextEncoding }): Promise<{ success: boolean; path: string }>;
+  writeFile?(path: string, content: string, options?: { encoding?: FileTextEncoding }): Promise<{ success: boolean; path: string; sha256?: string }>;
   createFile?(path: string): Promise<{ success: boolean; path: string }>;
   uploadFile?(path: string, file: Blob, options?: { overwrite?: boolean; directory?: string }): Promise<{ success: boolean; path: string }>;
   delete?(path: string): Promise<{ success: boolean }>;

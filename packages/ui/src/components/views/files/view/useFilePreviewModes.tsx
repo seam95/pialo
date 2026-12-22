@@ -3,7 +3,9 @@ import { toast } from '@/components/ui';
 import { DiagramEditor } from '@/components/diagram';
 import { useRuntimeAPIs } from '@/hooks/useRuntimeAPIs';
 import { useFilesViewTabsStore } from '@/stores/useFilesViewTabsStore';
+import { useUIStore } from '@/stores/useUIStore';
 import { useI18n } from '@/lib/i18n';
+import { useConsumePendingMarkdownPreview } from '@/hooks/useConsumePendingMarkdownPreview';
 import { type TextViewMode, type PreviewViewMode } from './fileViewTypes';
 import { isFilePathMoveInFlight } from '@/lib/filePathMoves';
 import { type useFileSaving, type useFileDraft } from './useFileSaving';
@@ -85,6 +87,7 @@ export function useFilePreviewModes({ diagram, draft, fileDocument, fileKinds, f
   const MD_VIEWER_MODE_KEY = 'pialo:files:md-viewer-mode';
   const HTML_VIEWER_MODE_KEY = 'pialo:files:html-viewer-mode';
   const JSON_VIEWER_MODE_KEY = 'pialo:files:json-viewer-mode';
+  const pendingMarkdownPreviewPath = useUIStore((state) => state.pendingMarkdownPreviewPath);
 
   React.useEffect(() => {
     const selectedPath = selectedFile?.path;
@@ -131,6 +134,11 @@ export function useFilePreviewModes({ diagram, draft, fileDocument, fileKinds, f
     }
     setJsonViewMode(jsonDefault);
   }, [selectedFile?.path]);
+
+  useConsumePendingMarkdownPreview(selectedFile?.path, pendingMarkdownPreviewPath, (path) => {
+    mdViewModeByPathRef.current[path] = 'preview';
+    setMdViewMode('preview');
+  });
 
   const saveTextViewMode = React.useCallback((mode: TextViewMode) => {
     const selectedPath = selectedFile?.path;

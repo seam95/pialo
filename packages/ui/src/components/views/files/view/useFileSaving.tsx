@@ -19,6 +19,9 @@ import { fileEncodingSaveErrorMessage, fileEncodingToastId } from './fileEncodin
 import { sessionEvents } from '@/lib/sessionEvents';
 import { syncScheduledTaskLoops } from '@/lib/scheduledTasksApi';
 import { useProjectsStore } from '@/stores/useProjectsStore';
+import { getRuntimeKey } from '@/lib/runtime-switch';
+import { usePlanModeStore } from '@/stores/usePlanModeStore';
+import { useSessionUIStore } from '@/sync/session-ui-store';
 import { type useFileCanvasState } from './useFileCanvas';
 import { type useFileDiagram } from './useFilePreviewModes';
 import { type useFileDocument } from './useFileDocument';
@@ -42,7 +45,7 @@ export function useFileSaving({ canvasState, diagram, draft, fileDocument, scope
   canvasState: Pick<ReturnType<typeof useFileCanvasState>, 'binaryCanvasRef' | 'canvasDirty' | 'canvasEditorRef' | 'canvasLastEditAtRef' | 'setCanvasDirty' | 'setCanvasRemountNonce'>;
   diagram: Pick<ReturnType<typeof useFileDiagram>, 'diagramSavedXmlRef' | 'diagramXmlRef'>;
   draft: Pick<ReturnType<typeof useFileDraft>, 'autoSaveEnabled' | 'autoSaveTimerRef' | 'draftContent' | 'isSaving' | 'saveDraftRef' | 'setAutoSaveStatus' | 'setDraftContent' | 'setIsSaving'>;
-  fileDocument: Pick<ReturnType<typeof useFileDocument>, 'contentDetectedBinary' | 'fileContent' | 'fileLoading' | 'lastLoadedFileContentRef' | 'lastLoadedFileRevisionRef' | 'lastLoadedFileStatRef' | 'loadedFileEncoding' | 'loadedFileLineEnding' | 'loadedFilePath' | 'loadedFilePathRef' | 'pendingPathMoveRef' | 'setFileContent' | 'setFileContentRevision' | 'setLoadedFileLineEnding'>;
+  fileDocument: Pick<ReturnType<typeof useFileDocument>, 'contentDetectedBinary' | 'fileContent' | 'fileLoading' | 'lastLoadedFileContentRef' | 'lastLoadedFileRevisionRef' | 'lastLoadedFileStatRef' | 'loadedFileEncoding' | 'loadedFileLineEnding' | 'loadedFilePath' | 'loadedFilePathRef' | 'pendingPathMoveRef' | 'setFileContent' | 'setFileContentRevision' | 'setLoadedFileLineEnding' | 'setLoadedFileSha256'>;
   scope: Pick<ReturnType<typeof useFileScope>, 'root'>;
   tabs: Pick<ReturnType<typeof useFileTabs>, 'openPaths' | 'removeUnselectedOpenPath' | 'resolveFileReadOptions' | 'selectedFile' | 'selectedFilePathRef'>;
   files: ReturnType<typeof useRuntimeAPIs>['files'];
@@ -51,11 +54,11 @@ export function useFileSaving({ canvasState, diagram, draft, fileDocument, scope
   const { binaryCanvasRef, canvasDirty, canvasEditorRef, canvasLastEditAtRef, setCanvasDirty, setCanvasRemountNonce: _setCanvasRemountNonce } = canvasState;
   const { diagramSavedXmlRef, diagramXmlRef } = diagram;
   const { autoSaveEnabled, autoSaveTimerRef, draftContent, isSaving, saveDraftRef, setAutoSaveStatus, setDraftContent, setIsSaving } = draft;
-  const { contentDetectedBinary, fileContent, fileLoading, lastLoadedFileContentRef, lastLoadedFileRevisionRef, lastLoadedFileStatRef, loadedFileEncoding, loadedFileLineEnding, loadedFilePath, loadedFilePathRef, pendingPathMoveRef, setFileContent, setFileContentRevision, setLoadedFileLineEnding } = fileDocument;
+  const { contentDetectedBinary, fileContent, fileLoading, lastLoadedFileContentRef, lastLoadedFileRevisionRef, lastLoadedFileStatRef, loadedFileEncoding, loadedFileLineEnding, loadedFilePath, loadedFilePathRef, pendingPathMoveRef, setFileContent, setFileContentRevision, setLoadedFileLineEnding, setLoadedFileSha256 } = fileDocument;
   const { root } = scope;
   const { openPaths, removeUnselectedOpenPath, resolveFileReadOptions, selectedFile, selectedFilePathRef: _selectedFilePathRef } = tabs;
 
-  const readFile = React.useCallback(async (path: string, cacheOptions?: { fresh?: boolean }): Promise<{ content: string; encoding?: FileTextEncoding }> => {
+  const readFile = React.useCallback(async (path: string, cacheOptions?: { fresh?: boolean }): Promise<{ content: string; encoding?: FileTextEncoding; sha256?: string }> => {
     const options = resolveFileReadOptions(path);
     if (files.readFile) {
       const result = await files.readFile(path, {
@@ -63,7 +66,7 @@ export function useFileSaving({ canvasState, diagram, draft, fileDocument, scope
         directory: root || undefined,
         ...cacheOptions,
       });
-      return { content: result.content ?? '', encoding: result.encoding };
+      return { content: result.content ?? '', encoding: result.encoding, sha256: result.sha256 };
     }
 
     const params = new URLSearchParams({ path });
@@ -81,7 +84,11 @@ export function useFileSaving({ canvasState, diagram, draft, fileDocument, scope
       const error = await response.json().catch(() => ({ error: response.statusText }));
       throw new Error((error as { error?: string }).error || t('filesView.error.readFileFailed'));
     }
-    return { content: await response.text(), encoding: parseFileTextEncoding(response.headers.get('x-file-encoding')) };
+    return {
+      content: await response.text(),
+      encoding: parseFileTextEncoding(response.headers.get('x-file-encoding')),
+      sha256: response.headers.get('x-file-sha256') ?? undefined,
+    };
   }, [files, resolveFileReadOptions, root, t]);
 
   const readFileStat = React.useCallback(async (path: string): Promise<FileStatSnapshot | null> => {
@@ -158,6 +165,11 @@ export function useFileSaving({ canvasState, diagram, draft, fileDocument, scope
           toast.error(t('sessions.scheduledTasks.dialog.toast.updateFailed'));
         }
       }
+    }
+    const activeSessionId = useSessionUIStore.getState().currentSessionId;
+    const runtimeKey = getRuntimeKey();
+    if (activeSessionId && usePlanModeStore.getState().getSessionPlan(activeSessionId, runtimeKey)?.status === 'planning') {
+      void usePlanModeStore.getState().loadSessionPlan(activeSessionId, root ?? undefined, runtimeKey);
     }
   }, [root, t]);
 
@@ -280,6 +292,7 @@ export function useFileSaving({ canvasState, diagram, draft, fileDocument, scope
         }
         await recordWrittenStat(targetPath);
         if (loadedFilePathRef.current === targetPath) {
+          setLoadedFileSha256(result.sha256 ?? null);
           if (canvasSnapshot) {
             applyLoadedTextContent(contentToWrite, false);
             canvasEditorRef.current?.markSaved(canvasSnapshot.signature);

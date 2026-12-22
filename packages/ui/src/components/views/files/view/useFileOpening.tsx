@@ -4,6 +4,8 @@ import { isBinaryFile, isDelimitedTableFile, isDrawioFile, isImageFile, isMermai
 import { MAX_OPEN_FILE_BYTES } from '@/lib/fileOpenLimits';
 import { initialFileTextMode } from '../../fileEditorContent';
 import { getRuntimeKey } from '@/lib/runtime-switch';
+import { usePlanModeStore } from '@/stores/usePlanModeStore';
+import { useSessionUIStore } from '@/sync/session-ui-store';
 import { rebaseMovedPath, rebaseMovedPathKeys, subscribeToFilePathMoves } from '@/lib/filePathMoves';
 import { useFilesViewTabsStore } from '@/stores/useFilesViewTabsStore';
 import { getContextFileSizeLimitMessage } from '@/lib/contextFileOpenGuard';
@@ -31,7 +33,7 @@ export function useFileOpening({ canvasState, closeState, diagram, draft, fileDi
   diagram: Pick<ReturnType<typeof useFileDiagram>, 'diagramSavedXmlRef' | 'diagramXmlRef'>;
   draft: Pick<ReturnType<typeof useFileDraft>, 'setDraftContent'>;
   fileDirectory: Pick<ReturnType<typeof useFileDirectory>, 'loadDirectory' | 'loadedDirsRef'>;
-  fileDocument: Pick<ReturnType<typeof useFileDocument>, 'activeFileLoadIdRef' | 'editorDocumentPath' | 'fileContentRevision' | 'lastLoadedFileStatRef' | 'loadedFilePath' | 'loadedFilePathRef' | 'loadingFilePathRef' | 'missingSeenPathRef' | 'pendingPathMoveRef' | 'setContentDetectedBinary' | 'setDesktopImageSrc' | 'setDocumentPathAlias' | 'setFailedFilePath' | 'setFileContent' | 'setFileError' | 'setFileLoading' | 'setLoadedFileEncoding' | 'setLoadedFilePath'>;
+  fileDocument: Pick<ReturnType<typeof useFileDocument>, 'activeFileLoadIdRef' | 'editorDocumentPath' | 'fileContentRevision' | 'lastLoadedFileStatRef' | 'loadedFilePath' | 'loadedFilePathRef' | 'loadingFilePathRef' | 'missingSeenPathRef' | 'pendingPathMoveRef' | 'setContentDetectedBinary' | 'setDesktopImageSrc' | 'setDocumentPathAlias' | 'setFailedFilePath' | 'setFileContent' | 'setFileError' | 'setFileLoading' | 'setLoadedFileEncoding' | 'setLoadedFilePath' | 'setLoadedFileSha256'>;
   fileSaving: Pick<ReturnType<typeof useFileSaving>, 'applyLoadedTextContent' | 'readFile' | 'readFileStat' | 'saveDraftsLeftBehind'>;
   layout: Pick<ReturnType<typeof useFileLayout>, 'setShowMobilePageContent'>;
   scope: Pick<ReturnType<typeof useFileScope>, 'fileScopeRef' | 'root' | 'treeActive'>;
@@ -48,7 +50,7 @@ export function useFileOpening({ canvasState, closeState, diagram, draft, fileDi
   const { diagramSavedXmlRef, diagramXmlRef } = diagram;
   const { setDraftContent } = draft;
   const { loadDirectory, loadedDirsRef } = fileDirectory;
-  const { activeFileLoadIdRef, editorDocumentPath, fileContentRevision, lastLoadedFileStatRef, loadedFilePath, loadedFilePathRef, loadingFilePathRef, missingSeenPathRef, pendingPathMoveRef, setContentDetectedBinary, setDesktopImageSrc, setDocumentPathAlias, setFailedFilePath, setFileContent, setFileError, setFileLoading, setLoadedFileEncoding, setLoadedFilePath } = fileDocument;
+  const { activeFileLoadIdRef, editorDocumentPath, fileContentRevision, lastLoadedFileStatRef, loadedFilePath, loadedFilePathRef, loadingFilePathRef, missingSeenPathRef, pendingPathMoveRef, setContentDetectedBinary, setDesktopImageSrc, setDocumentPathAlias, setFailedFilePath, setFileContent, setFileError, setFileLoading, setLoadedFileEncoding, setLoadedFilePath, setLoadedFileSha256 } = fileDocument;
   const { applyLoadedTextContent, readFile, readFileStat, saveDraftsLeftBehind } = fileSaving;
   const { setShowMobilePageContent } = layout;
   const { fileScopeRef, root, treeActive } = scope;
@@ -78,6 +80,7 @@ export function useFileOpening({ canvasState, closeState, diagram, draft, fileDi
     setLoadedFilePath(null);
     setContentDetectedBinary(false);
     setLoadedFileEncoding(undefined);
+    setLoadedFileSha256(null);
     setFileLoading(true);
 
     const selectedIsImage = isImageFile(node.path);
@@ -142,7 +145,7 @@ export function useFileOpening({ canvasState, closeState, diagram, draft, fileDi
     }
 
     await readFile(node.path)
-      .then(async ({ content, encoding }) => {
+      .then(async ({ content, encoding, sha256 }) => {
         await whenLayoutSettled();
         if (!isCurrentLoad()) {
           return;
@@ -156,6 +159,11 @@ export function useFileOpening({ canvasState, closeState, diagram, draft, fileDi
         }
         const editorContent = applyLoadedTextContent(content);
         setLoadedFileEncoding(encoding);
+        setLoadedFileSha256(sha256 ?? null);
+        const activeSessionId = useSessionUIStore.getState().currentSessionId;
+        if (activeSessionId && usePlanModeStore.getState().getSessionPlan(activeSessionId, requestRuntime)?.status === 'planning') {
+          void usePlanModeStore.getState().loadSessionPlan(activeSessionId, root ?? undefined, requestRuntime);
+        }
         const kept = readFileDraft(node.path);
         if (kept) {
           setDraftContent(kept.draft);

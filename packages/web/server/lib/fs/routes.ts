@@ -1268,8 +1268,8 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
         return res.status(400).json({ error: 'Specified path is not a file' });
       }
 
-      const { encoding, text } = await readTextFile(fsPromises, canonicalPath, stats.size);
-      res.setHeader('X-File-Encoding', encoding);
+      const { encoding, text, sha256 } = await readTextFile(fsPromises, canonicalPath, stats.size);
+      res.setHeader('X-File-Encoding', encoding); res.setHeader('X-File-Sha256', sha256);
       return res.type('text/plain').send(text);
     } catch (error) {
       const err = error;

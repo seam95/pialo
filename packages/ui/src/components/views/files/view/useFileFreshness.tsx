@@ -7,6 +7,8 @@ import { subscribeToFileContentInvalidation } from '@/lib/fileContentInvalidatio
 import { isFilePathMoveInFlight } from '@/lib/filePathMoves';
 import { isFileMissingError } from '@/lib/api/files-errors';
 import { type FileTextEncoding } from '@/lib/api/types';
+import { usePlanModeStore } from '@/stores/usePlanModeStore';
+import { useSessionUIStore } from '@/sync/session-ui-store';
 import { watchFileOnScreen } from '@/lib/watchedFiles';
 import { normalizePath } from './fileViewPaths';
 import { type useFileSaving, type useFileDraft } from './useFileSaving';
@@ -22,7 +24,7 @@ const WATCHED_FILE_POLL_MS = 30_000;
 export function useFileFreshness({ diagram, draft, fileDocument, fileSaving, scope, tabs, t, visible, keepsPdfPreview = false }: {
   diagram: Pick<ReturnType<typeof useFileDiagram>, 'diagramSavedXmlRef' | 'diagramXmlRef'>;
   draft: Pick<ReturnType<typeof useFileDraft>, 'setDraftContent'>;
-  fileDocument: Pick<ReturnType<typeof useFileDocument>, 'activeFileLoadIdRef' | 'contentDetectedBinary' | 'failedFilePath' | 'lastLoadedFileContentRef' | 'lastLoadedFileRevisionRef' | 'lastLoadedFileStatRef' | 'loadedFilePath' | 'loadingFilePathRef' | 'missingSeenPathRef' | 'pendingPathMoveRef' | 'setDesktopImageSrc' | 'setFailedFilePath' | 'setFileContent' | 'setFileContentRevision' | 'setFileError' | 'setLoadedFileEncoding' | 'setLoadedFilePath'>;
+  fileDocument: Pick<ReturnType<typeof useFileDocument>, 'activeFileLoadIdRef' | 'contentDetectedBinary' | 'failedFilePath' | 'lastLoadedFileContentRef' | 'lastLoadedFileRevisionRef' | 'lastLoadedFileStatRef' | 'loadedFilePath' | 'loadingFilePathRef' | 'missingSeenPathRef' | 'pendingPathMoveRef' | 'setDesktopImageSrc' | 'setFailedFilePath' | 'setFileContent' | 'setFileContentRevision' | 'setFileError' | 'setLoadedFileEncoding' | 'setLoadedFilePath' | 'setLoadedFileSha256'>;
   fileSaving: Pick<ReturnType<typeof useFileSaving>, 'applyLoadedTextContent' | 'isDirty' | 'readFile' | 'readFileStat'>;
   scope: Pick<ReturnType<typeof useFileScope>, 'fileScopeRef' | 'root'>;
   tabs: Pick<ReturnType<typeof useFileTabs>, 'selectedFile'>;
@@ -32,7 +34,7 @@ export function useFileFreshness({ diagram, draft, fileDocument, fileSaving, sco
 }) {
   const { diagramSavedXmlRef, diagramXmlRef } = diagram;
   const { setDraftContent } = draft;
-  const { activeFileLoadIdRef, contentDetectedBinary, failedFilePath, lastLoadedFileContentRef, lastLoadedFileRevisionRef, lastLoadedFileStatRef, loadedFilePath, loadingFilePathRef, missingSeenPathRef, pendingPathMoveRef, setDesktopImageSrc, setFailedFilePath, setFileContent, setFileContentRevision, setFileError, setLoadedFileEncoding, setLoadedFilePath } = fileDocument;
+  const { activeFileLoadIdRef, contentDetectedBinary, failedFilePath, lastLoadedFileContentRef, lastLoadedFileRevisionRef, lastLoadedFileStatRef, loadedFilePath, loadingFilePathRef, missingSeenPathRef, pendingPathMoveRef, setDesktopImageSrc, setFailedFilePath, setFileContent, setFileContentRevision, setFileError, setLoadedFileEncoding, setLoadedFilePath, setLoadedFileSha256 } = fileDocument;
   const { applyLoadedTextContent, isDirty, readFile, readFileStat } = fileSaving;
   const { fileScopeRef, root } = scope;
   const { selectedFile } = tabs;
@@ -77,11 +79,13 @@ export function useFileFreshness({ diagram, draft, fileDocument, fileSaving, sco
       isDrawioFile(selectedPath) && diagramXmlRef.current !== diagramSavedXmlRef.current
     );
     let readEncoding: FileTextEncoding | undefined;
+    let readSha256: string | undefined;
     const contentPoller = !isBinaryFile(selectedPath) && !isImageFile(selectedPath) && !contentDetectedBinary
       ? createFileContentPoller({
           readContent: async () => {
             const text = await readFile(selectedPath, { fresh: true });
             readEncoding = text.encoding;
+            readSha256 = text.sha256;
             return text.content;
           },
           getLoadedContent: () => lastLoadedFileContentRef.current,
@@ -95,6 +99,11 @@ export function useFileFreshness({ diagram, draft, fileDocument, fileSaving, sco
             }
             applyLoadedTextContent(content);
             setLoadedFileEncoding(readEncoding);
+            setLoadedFileSha256(readSha256 ?? null);
+            const activeSessionId = useSessionUIStore.getState().currentSessionId;
+            if (activeSessionId && usePlanModeStore.getState().getSessionPlan(activeSessionId, requestRuntime)?.status === 'planning') {
+              void usePlanModeStore.getState().loadSessionPlan(activeSessionId, root ?? undefined, requestRuntime);
+            }
           },
         })
       : null;

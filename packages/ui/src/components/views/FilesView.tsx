@@ -46,6 +46,9 @@ import { useFileToolbar } from './files/view/useFileToolbar';
 import { renderFileViewer } from './files/view/renderFileViewer';
 import { renderFileTreePanel } from './files/view/renderFileTreePanel';
 import { renderFullscreenFileViewer } from './files/view/renderFullscreenFileViewer';
+import { PlanFileBar } from './files/view/PlanFileBar';
+import { PlanReviewDrawer } from './files/view/PlanReviewDrawer';
+import { useActiveSessionPlanFile } from './files/view/useActiveSessionPlanFile';
 
 export const FilesView: React.FC<FilesViewProps> = ({ mode = 'full', visible = true, onCloseFile }) => {
   const { t } = useI18n();
@@ -122,6 +125,16 @@ export const FilesView: React.FC<FilesViewProps> = ({ mode = 'full', visible = t
     fileAssets, draft, fileKinds, viewModes, fullscreen, diagram, editor, fileDocument, filePreviewModes,
     externalActions, fileSaving, markdownPreview, tabs, fileComments, files, isMobile, mode, t,
   });
+  const planFile = useActiveSessionPlanFile({
+    fileDocument,
+    fileSaving,
+    draft,
+    root: scope.root,
+    selectedFilePath: tabs.selectedFile?.path ?? null,
+  });
+  const planBarNode = planFile.showPlanBar ? <PlanFileBar state={planFile} /> : null;
+  const planReviewDrawerNode = planFile.showReviewDrawer ? <PlanReviewDrawer state={planFile} /> : null;
+  const isFullscreenActive = mode === 'full' && fullscreen.isFullscreen;
   const discardDialog = renderFileDiscardDialog({ closeState, draft, fileClosing, t });
   const tabsRow = () => renderFileTabs({ fileClosing, fileOpening, layout, scope, tabs, alwaysShowActions, isMobile, t });
   const markdownContent = () => renderFileMarkdownPreview({
@@ -143,8 +156,10 @@ export const FilesView: React.FC<FilesViewProps> = ({ mode = 'full', visible = t
     tabs, viewModes, htmlContent, markdownContent, sourceEditor, t,
   });
   const fileViewer = renderFileViewer({
-    commentPanel: !(mode === 'full' && fullscreen.isFullscreen) && fileComments.wholeFileCommentPanel, content,
+    commentPanel: !isFullscreenActive && fileComments.wholeFileCommentPanel, content,
     discardDialog, encodingNotice, hasFile: Boolean(tabs.selectedFile), isLargeFile: filePreviewRendering.isLargeFile,
+    planBar: !isFullscreenActive ? planBarNode : null,
+    planReviewDrawer: !isFullscreenActive ? planReviewDrawerNode : null,
     previewScroller: filePreviewRendering.setMainPreviewScroller, showTabs: layout.showEditorTabsRow, tabsRow,
     toolbar: fileToolbar.renderFileToolbar({ layout: 'docked' }),
   });
@@ -154,6 +169,8 @@ export const FilesView: React.FC<FilesViewProps> = ({ mode = 'full', visible = t
   const fullscreenFileViewer = renderFullscreenFileViewer({
     artifacts, draft, encodingNotice, editor, fileAssets, fileComments, fileDocument, fileEditorExtensions, fileKinds,
     filePreviewModes, filePreviewRendering, fileSaving, fileToolbar, fullscreen, markdownPreview, mobileKeyboard, navigationMask,
+    planBar: isFullscreenActive ? planBarNode : null,
+    planReviewDrawer: isFullscreenActive ? planReviewDrawerNode : null,
     tabs, viewModes, isMobile, mode, t,
   });
   const { showMobilePageContent } = layout;

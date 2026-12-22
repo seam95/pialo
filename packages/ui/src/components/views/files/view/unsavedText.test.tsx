@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import React, { act } from 'react';
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { Window } from 'happy-dom';
@@ -51,19 +52,21 @@ const stat = async (path: string) => {
   return { path, isFile: true, size: content.length, mtimeMs: writes.length };
 };
 const web = createWebAPIs();
+const hashOf = (text: string) => createHash('sha256').update(Buffer.from(text, 'utf8')).digest('hex');
 const files: Omit<typeof web.files, 'statFile'> & { statFile?: typeof stat } = {
   ...web.files,
   statFile: undefined,
   readFile: async (path: string) => {
     reads.push(path);
-    return { path, content: disk.get(path) ?? '' };
+    const content = disk.get(path) ?? '';
+    return { path, content, sha256: hashOf(content) };
   },
   writeFile: async (path: string, content: string) => {
     if (failWrites) return { success: false, path };
     if (holdWrites) await new Promise<void>((resolve) => heldWrites.push(resolve));
     writes.push([path, content]);
     disk.set(path, content);
-    return { success: true, path };
+    return { success: true, path, sha256: hashOf(content) };
   },
 };
 
@@ -473,6 +476,41 @@ test('shows loading instead of stale content while switching files, keeps in-pla
   expect(markdownCalls).toBe(1);
 
   expect(render({ selectedPath: '/repo/README.md', loadedFilePath: '/repo/bundle.json', fileError: 'ENOENT' })).toBe(errorNode);
+});
+
+test('local save, external freshness reload, and reopen keep loadedFileSha256 aligned with disk without pairing new hash to unsaved text', async () => {
+  files.statFile = stat;
+  await show(A);
+  expect(current().document.loadedFileSha256).toBe(hashOf('alpha\n'));
+
+  await type('alpha\nmanual-save\n');
+  expect(current().document.loadedFileSha256).toBe(hashOf('alpha\n'));
+  await act(async () => { await current().saving.saveDraft(); });
+  await settle();
+  expect(current().document.loadedFileSha256).toBe(hashOf('alpha\nmanual-save\n'));
+
+  const externalContent = 'alpha\nexternal-update\n';
+  disk.set(A, externalContent);
+  writes.push([A, externalContent]);
+  await act(async () => notifyWatchedFileChanged(A));
+  await settle();
+  expect(current().document.fileContent).toBe(externalContent);
+  expect(current().document.loadedFileSha256).toBe(hashOf(externalContent));
+
+  await type('alpha\nunsaved-local\n');
+  const newerDiskContent = 'alpha\nnewer-external\n';
+  disk.set(A, newerDiskContent);
+  writes.push([A, newerDiskContent]);
+  await act(async () => notifyWatchedFileChanged(A));
+  await settle();
+  expect(current().draft.draftContent).toBe('alpha\nunsaved-local\n');
+  expect(current().document.loadedFileSha256).toBe(hashOf(externalContent));
+
+  await show(B);
+  expect(current().document.loadedFileSha256).toBe(hashOf('bravo\n'));
+  await show(A);
+  expect(current().draft.draftContent).toBe('alpha\nunsaved-local\n');
+  expect(current().document.loadedFileSha256).toBe(hashOf(newerDiskContent));
 });
 
 process.on('exit', () => {
