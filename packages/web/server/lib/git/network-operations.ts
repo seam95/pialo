@@ -609,7 +609,7 @@ export function createNetworkOperations({
   const enumerateManagedConfigKeysImpl = enumerateManagedConfigKeys ?? (async (plan: TransportPlan, controls: ExecutionControls, deadline: number, env: NodeJS.ProcessEnv) => {
     const result = await run({
       cwd: plan.directory ?? pathImpl.dirname(occupied(plan.destination)),
-      args: ['config', '--includes', '--name-only', '--get-regexp', plan.transportMode === 'anonymous' ? '^(http|credential|url)\\.' : '^(http|credential)\\.'],
+      args: ['config', '--includes', '--name-only', '--get-regexp', '^(http|credential|url)\\.'],
       requireCompleteOutput: true,
       env,
       controls,

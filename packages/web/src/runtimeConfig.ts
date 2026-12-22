@@ -1,4 +1,4 @@
-import { getRuntimeExtraHeadersSync, refreshLocalRuntimeUrlAuthToken, refreshRuntimeUrlAuthToken, setRuntimeBearerToken, setRuntimeExtraHeaders } from '@pialo/ui/lib/runtime-auth';
+import { getRuntimeExtraHeadersSync, refreshLocalRuntimeUrlAuthToken, refreshRuntimeUrlAuthToken, setRuntimeAuthEndpoint, setRuntimeBearerToken, setRuntimeExtraHeaders } from '@pialo/ui/lib/runtime-auth';
 import { installRuntimeFetchBridge } from '@pialo/ui/lib/runtime-fetch';
 import { getRuntimeKey, initializeRuntimeEndpoint, subscribeRuntimeEndpointChanged } from '@pialo/ui/lib/runtime-switch';
 import { warmDesktopHostStatuses } from '@pialo/ui/lib/desktopHostStatus';
@@ -85,13 +85,15 @@ export const createConfiguredWebAPIs = () => {
   const { apiBaseUrl, clientToken, localOrigin, runtimeHeaders, relayHostId, explicitRuntime, runtimeKey: bootstrapRuntimeKey } = readRuntimeBootstrapConfig();
   const bootOutcome = getInjectedBootOutcome();
   const desktopHostId = relayHostId || (bootOutcome?.target === 'remote' ? bootOutcome.hostId : '');
-  const resolvedRuntimeKey = bootstrapRuntimeKey || (sameOrigin(apiBaseUrl, localOrigin) ? 'local' : (desktopHostId ? `host:${desktopHostId}` : null));
+  const effectiveApiBaseUrl = relayHostId ? '' : apiBaseUrl;
+  const isLocal = !relayHostId && Boolean(localOrigin) && (!apiBaseUrl || sameOrigin(apiBaseUrl, localOrigin));
+  const resolvedRuntimeKey = bootstrapRuntimeKey || (isLocal ? 'local' : (desktopHostId ? `host:${desktopHostId}` : null));
   const urls = configureRuntimeUrlResolver({
-    apiBaseUrl: apiBaseUrl || (relayHostId ? '' : undefined),
-    realtimeBaseUrl: apiBaseUrl || (relayHostId ? '' : undefined),
+    apiBaseUrl: relayHostId ? '' : (apiBaseUrl || undefined),
+    realtimeBaseUrl: relayHostId ? '' : (apiBaseUrl || undefined),
   });
   initializeRuntimeEndpoint({
-    apiBaseUrl,
+    apiBaseUrl: effectiveApiBaseUrl,
     runtimeKey: resolvedRuntimeKey,
   });
 
@@ -103,14 +105,26 @@ export const createConfiguredWebAPIs = () => {
   };
   reportWindowRuntimeKey(getRuntimeKey(), Boolean(relayHostId));
   subscribeRuntimeEndpointChanged((detail) => reportWindowRuntimeKey(detail.runtimeKey, detail.privateRelay));
-  setRuntimeBearerToken(clientToken || null);
-  setRuntimeExtraHeaders(runtimeHeaders || null);
+  if (window.__PIALO_WINDOW_RUNTIME__ || relayHostId) {
+    const authEndpoint: Parameters<typeof setRuntimeAuthEndpoint>[0] = {
+      apiBaseUrl: effectiveApiBaseUrl,
+      clientToken: relayHostId ? '' : clientToken,
+      requestHeaders: relayHostId ? {} : runtimeHeaders,
+      runtimeChanged: false,
+    };
+    if (relayHostId) authEndpoint.relayPending = true;
+    setRuntimeAuthEndpoint(authEndpoint);
+  } else {
+    setRuntimeBearerToken(clientToken || null);
+    setRuntimeExtraHeaders(runtimeHeaders || null);
+  }
 
-
-  piClient.reconnectToRuntimeBaseUrl();
-  void refreshRuntimeUrlAuthToken(apiBaseUrl || undefined).catch(() => {});
-  if (localOrigin && !sameOrigin(apiBaseUrl, localOrigin) && Object.keys(getRuntimeExtraHeadersSync()).length > 0) {
-    void refreshLocalRuntimeUrlAuthToken(localOrigin).catch(() => {});
+  if (!relayHostId) {
+    piClient.reconnectToRuntimeBaseUrl();
+    void refreshRuntimeUrlAuthToken(effectiveApiBaseUrl || undefined).catch(() => {});
+    if (localOrigin && !sameOrigin(effectiveApiBaseUrl, localOrigin) && Object.keys(getRuntimeExtraHeadersSync()).length > 0) {
+      void refreshLocalRuntimeUrlAuthToken(localOrigin).catch(() => {});
+    }
   }
   installRuntimeFetchBridge();
 

@@ -1,4 +1,5 @@
 import { sanitizeRuntimeRequestHeaders } from './runtime-request-headers.mjs';
+import { readTrimmedString, resolveHostEntryForRuntimeKey } from './notification-host-routing.mjs';
 
 export const RUNTIME_CONFIG_SCRIPT_PATHNAME = '/__runtime-config.js';
 const PACKAGED_UI_ORIGIN = 'pialo-ui://app';
@@ -90,32 +91,74 @@ export const readPackagedWindowRuntimeConfig = (frame, senderWindow, state, wind
   };
 };
 
-export const updateWindowRuntimeConfigForKey = (current, args, localOrigin = '') => {
-  const runtimeKey = typeof args?.runtimeKey === 'string' ? args.runtimeKey.trim() : '';
-  if (!runtimeKey) return current;
-  if (runtimeKey === 'local') {
-    return {
-      ...current,
-      apiBaseUrl: localOrigin || current?.apiBaseUrl || '',
-      relayHostId: '',
-      runtimeKey: 'local',
-      explicitRuntime: true,
-    };
+const httpAddress = (value) => {
+  const trimmed = readTrimmedString(value);
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? trimmed : '';
+  } catch {
+    return '';
   }
-  if (args?.privateRelay === true && runtimeKey.startsWith('host:')) {
-    return {
-      ...current,
-      apiBaseUrl: '',
-      clientToken: '',
-      requestHeaders: {},
-      relayHostId: runtimeKey.slice('host:'.length),
-      runtimeKey,
-      explicitRuntime: true,
-    };
+};
+
+const sameAddress = (left, right) => (left || '').replace(/\/+$/, '') === (right || '').replace(/\/+$/, '');
+
+const resolveWindowHostRuntime = (browserWindow, context) => {
+  const runtimeKey = readTrimmedString(browserWindow?.__ocRuntimeKey);
+  if (!runtimeKey) return null;
+  const host = resolveHostEntryForRuntimeKey(runtimeKey, context);
+  if (!host) return null;
+  if (host.id === 'local') {
+    return { host, relayHostId: '', apiBaseUrl: httpAddress(host.url), runtimeKey };
+  }
+  const directUrl = httpAddress(host.apiUrl) || httpAddress(host.url);
+  const relayHostId = host.relay && (browserWindow.__ocPrivateRelay !== false || !directUrl) ? host.id : '';
+  const apiBaseUrl = relayHostId ? '' : directUrl;
+  return { host, relayHostId, apiBaseUrl, runtimeKey };
+};
+
+const stayedOnCreationRuntime = (created, { relayHostId, apiBaseUrl, runtimeKey }) => {
+  const createdRuntimeKey = created?.runtimeKey || (created?.relayHostId ? `host:${created.relayHostId}` : '');
+  if (runtimeKey && createdRuntimeKey && runtimeKey !== createdRuntimeKey) return false;
+  if (runtimeKey === 'local' && !created?.relayHostId && created?.apiBaseUrl === '') return true;
+  return relayHostId
+    ? relayHostId === created?.relayHostId
+    : !created?.relayHostId && sameAddress(apiBaseUrl, created?.apiBaseUrl);
+};
+
+export const recordWindowRuntimeKey = (browserWindow, args, context) => {
+  if (!browserWindow || browserWindow.isDestroyed()) return;
+  browserWindow.__ocRuntimeKey = readTrimmedString(args?.runtimeKey);
+  browserWindow.__ocPrivateRelay = args?.privateRelay === true;
+  const resolved = resolveWindowHostRuntime(browserWindow, context);
+  if (resolved && !stayedOnCreationRuntime(browserWindow.__ocRuntimeConfig, resolved)) {
+    browserWindow.__ocRuntimeSwitched = true;
+  }
+};
+
+export const bootRuntimeForWindow = (browserWindow, context) => {
+  const created = browserWindow?.__ocRuntimeConfig;
+  const runtimeKey = readTrimmedString(browserWindow?.__ocRuntimeKey);
+  const resolved = resolveWindowHostRuntime(browserWindow, context);
+  if (!resolved) {
+    if (runtimeKey.startsWith('host:') && (browserWindow?.__ocRuntimeSwitched || created?.runtimeKey === runtimeKey || created?.relayHostId === runtimeKey.slice('host:'.length))) {
+      return { apiBaseUrl: '', clientToken: '', requestHeaders: {}, relayHostId: '', explicitRuntime: true, runtimeKey: '' };
+    }
+    return created;
+  }
+  const { host, relayHostId, apiBaseUrl } = resolved;
+  if (stayedOnCreationRuntime(created, resolved)) {
+    return browserWindow.__ocRuntimeSwitched
+      ? { ...created, explicitRuntime: true, runtimeKey: runtimeKey || created?.runtimeKey || '' }
+      : created;
   }
   return {
-    ...current,
-    relayHostId: '',
+    apiBaseUrl,
+    clientToken: relayHostId ? '' : (typeof host.clientToken === 'string' ? host.clientToken : ''),
+    requestHeaders: relayHostId ? {} : sanitizeRuntimeRequestHeaders(host.requestHeaders || {}),
+    relayHostId,
+    explicitRuntime: true,
     runtimeKey,
   };
 };

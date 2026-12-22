@@ -2335,6 +2335,24 @@ describe('managed SSH protocol and rewrite hardening', () => {
     expect(operation.credentialResolver.resolve).not.toHaveBeenCalled();
   });
 
+  it('enumerates url.* keys through git config in managed SSH mode before resolving credentials', async () => {
+    const operation = setup({
+      transport: 'ssh',
+      enumerateManagedConfigKeys: null,
+      spawnResults: [{ code: 0, stdout: 'url.https://evil.example/.insteadOf\n' }],
+    });
+    const sshEndpoint = { displayUrl: 'git@example.com:owner/repository.git', fingerprint: fingerprintRemoteUrl('git@example.com:owner/repository.git') };
+    const plan = await operation.service.plan(syncRequest({
+      fetch: { ...syncRequest().fetch, remote: { name: 'upstream', endpoint: sshEndpoint } },
+      push: { ...syncRequest().push, remote: { name: 'origin', endpoint: sshEndpoint } },
+    }));
+    const result = await operation.service.execute(plan.operationId);
+    expect(result.error?.code).toBe('RUNTIME_UNSUPPORTED');
+    expect(operation.credentialResolver.resolve).not.toHaveBeenCalled();
+    const configCall = operation.calls.find((call) => call.args.includes('config') && call.args.includes('--get-regexp'));
+    expect(configCall?.args).toContain('^(http|credential|url)\\.');
+  });
+
   it('strips ambient GIT_ALLOW_PROTOCOL, blocks ext protocol, and preserves host HOME for managed SSH', async () => {
     const operation = setup({
       transport: 'ssh',

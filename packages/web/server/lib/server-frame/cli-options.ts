@@ -6,7 +6,7 @@ export const parseServeCliOptions = ({
   managedLocalMode,
 }: ServeCliInput): ServeCliOptions => {
   const args = Array.isArray(argv) ? [...argv] : [];
-  const envPassword = env.PIALO_UI_PASSWORD || null;
+  const envPassword = isString(env.PIALO_UI_PASSWORD) ? env.PIALO_UI_PASSWORD : null;
   const envPasswordFile = env.PIALO_UI_PASSWORD_FILE;
   const envCfTunnel = env.PIALO_TRY_CF_TUNNEL === 'true';
   const envTunnelProvider = env.PIALO_TUNNEL_PROVIDER || undefined;

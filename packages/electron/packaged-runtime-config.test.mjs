@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { RUNTIME_CONFIG_SCRIPT, RUNTIME_CONFIG_SCRIPT_PATHNAME, createRuntimeConfigGate, injectRuntimeConfig, isRuntimeConfigFrame, readPackagedWindowRuntimeConfig, windowCredentials } from './packaged-runtime-config.mjs';
+import { RUNTIME_CONFIG_SCRIPT, RUNTIME_CONFIG_SCRIPT_PATHNAME, bootRuntimeForWindow, createRuntimeConfigGate, injectRuntimeConfig, isRuntimeConfigFrame, readPackagedWindowRuntimeConfig, recordWindowRuntimeKey, windowCredentials } from './packaged-runtime-config.mjs';
 
 const HTML = '<html><head><script type="module" src="/assets/main.js"></script></head><body><div id="initial-loading"></div><script>late()</script></body></html>';
 
@@ -104,6 +104,113 @@ describe('runtime config script', () => {
     assert.equal(relay.clientToken, '');
     assert.deepEqual(relay.requestHeaders, {});
     assert.equal(relay.relayHostId, 'relay-1');
+  });
+
+  it('isolates credentials across Local, direct host, and relay switches without leaking prior tokens or headers', () => {
+    const context = {
+      localUrl: 'http://127.0.0.1:3901',
+      localClientToken: 'local-token',
+      hosts: [
+        {
+          id: 'direct',
+          url: 'https://direct.example.test',
+          apiUrl: 'https://direct.example.test',
+          clientToken: 'direct-token',
+          requestHeaders: { 'X-Direct': 'secret' },
+        },
+        {
+          id: 'paired',
+          url: 'https://paired.example.test',
+          apiUrl: 'https://paired.example.test',
+          clientToken: 'paired-token',
+          requestHeaders: { 'X-Paired': 'secret' },
+          relay: { relayUrl: 'wss://relay.example.test', serverId: 'server-1' },
+        },
+      ],
+    };
+    const makeWindow = (initial) => ({ __ocRuntimeConfig: { ...initial }, isDestroyed: () => false });
+
+    const devLocal = makeWindow({ apiBaseUrl: '', clientToken: '', requestHeaders: {}, relayHostId: '', explicitRuntime: false, runtimeKey: '' });
+    recordWindowRuntimeKey(devLocal, { runtimeKey: 'local', privateRelay: false }, context);
+    assert.equal(bootRuntimeForWindow(devLocal, context).explicitRuntime, false);
+
+    recordWindowRuntimeKey(devLocal, { runtimeKey: 'host:direct', privateRelay: false }, context);
+    assert.deepEqual(bootRuntimeForWindow(devLocal, context), {
+      apiBaseUrl: 'https://direct.example.test',
+      clientToken: 'direct-token',
+      requestHeaders: { 'X-Direct': 'secret' },
+      relayHostId: '',
+      explicitRuntime: true,
+      runtimeKey: 'host:direct',
+    });
+
+    recordWindowRuntimeKey(devLocal, { runtimeKey: 'local', privateRelay: false }, context);
+    assert.deepEqual(bootRuntimeForWindow(devLocal, context), {
+      apiBaseUrl: '',
+      clientToken: '',
+      requestHeaders: {},
+      relayHostId: '',
+      explicitRuntime: true,
+      runtimeKey: 'local',
+    });
+
+    const directWindow = makeWindow({
+      apiBaseUrl: 'https://direct.example.test',
+      clientToken: 'direct-token',
+      requestHeaders: { 'X-Direct': 'secret' },
+      relayHostId: '',
+      explicitRuntime: true,
+      runtimeKey: 'host:direct',
+    });
+    recordWindowRuntimeKey(directWindow, { runtimeKey: 'local', privateRelay: false }, context);
+    assert.deepEqual(bootRuntimeForWindow(directWindow, context), {
+      apiBaseUrl: 'http://127.0.0.1:3901',
+      clientToken: 'local-token',
+      requestHeaders: {},
+      relayHostId: '',
+      explicitRuntime: true,
+      runtimeKey: 'local',
+    });
+
+    recordWindowRuntimeKey(directWindow, { runtimeKey: 'host:paired', privateRelay: true }, context);
+    assert.deepEqual(bootRuntimeForWindow(directWindow, context), {
+      apiBaseUrl: '',
+      clientToken: '',
+      requestHeaders: {},
+      relayHostId: 'paired',
+      explicitRuntime: true,
+      runtimeKey: 'host:paired',
+    });
+
+    recordWindowRuntimeKey(directWindow, { runtimeKey: 'host:paired', privateRelay: false }, context);
+    assert.deepEqual(bootRuntimeForWindow(directWindow, context), {
+      apiBaseUrl: 'https://paired.example.test',
+      clientToken: 'paired-token',
+      requestHeaders: { 'X-Paired': 'secret' },
+      relayHostId: '',
+      explicitRuntime: true,
+      runtimeKey: 'host:paired',
+    });
+
+    recordWindowRuntimeKey(directWindow, { runtimeKey: 'local', privateRelay: false }, context);
+    assert.deepEqual(bootRuntimeForWindow(directWindow, context), {
+      apiBaseUrl: 'http://127.0.0.1:3901',
+      clientToken: 'local-token',
+      requestHeaders: {},
+      relayHostId: '',
+      explicitRuntime: true,
+      runtimeKey: 'local',
+    });
+
+    recordWindowRuntimeKey(directWindow, { runtimeKey: 'host:deleted', privateRelay: false }, context);
+    assert.deepEqual(bootRuntimeForWindow(directWindow, context), {
+      apiBaseUrl: '',
+      clientToken: '',
+      requestHeaders: {},
+      relayHostId: '',
+      explicitRuntime: true,
+      runtimeKey: '',
+    });
   });
 
   it('sets what the bridge returns', () => {

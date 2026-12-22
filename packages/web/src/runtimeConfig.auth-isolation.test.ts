@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import {
   clearRuntimeAuthCredentialProvider,
   getRuntimeBearerTokenSync,
@@ -16,6 +16,7 @@ interface MockWindow {
   location: { origin: string; href: string };
   dispatchEvent: () => boolean;
   fetch: typeof fetch;
+  __PIALO_CLIENT_TOKEN__?: string | null;
   __PIALO_READ_RUNTIME_CONFIG__: () => {
     apiBaseUrl: string;
     clientToken: string;
@@ -79,5 +80,26 @@ describe('runtime auth isolation', () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+
+  test('ignores an unrelated null global without discarding the window runtime snapshot', async () => {
+    vi.resetModules();
+    const freshAuth = await import('@pialo/ui/lib/runtime-auth');
+    const windowValue = {
+      location: { origin: 'pialo-ui://app', href: 'pialo-ui://app/index.html' },
+      dispatchEvent: () => true,
+      fetch: globalThis.fetch,
+      __PIALO_CLIENT_TOKEN__: null,
+      __PIALO_READ_RUNTIME_CONFIG__: () => ({
+        apiBaseUrl: '',
+        clientToken: 'must-not-be-used',
+        requestHeaders: {},
+        relayHostId: 'relay-null-test',
+      }),
+    };
+    await withWindow(windowValue, () => {
+      expect(freshAuth.readInjectedRuntimeApiBaseUrl()).toBe('');
+      expect(freshAuth.isRuntimeRelayPending()).toBe(true);
+    });
   });
 });

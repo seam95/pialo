@@ -136,12 +136,12 @@ const runtimeWindowBootstrapSchema = z.object({
 type RuntimeWindowBootstrap = z.infer<typeof runtimeWindowBootstrapSchema>;
 
 const runtimeWindowGlobalsSchema = z.object({
-  __PIALO_WINDOW_RUNTIME__: runtimeWindowBootstrapSchema.optional(),
-  __PIALO_READ_RUNTIME_CONFIG__: z.function({ input: [], output: runtimeWindowBootstrapSchema.nullable().optional() }).optional(),
-  __PIALO_RELAY_HOST_ID__: z.string().optional(),
-  __PIALO_API_BASE_URL__: z.string().optional(),
-  __PIALO_CLIENT_TOKEN__: z.string().optional(),
-  __PIALO_RUNTIME_HEADERS__: z.record(z.string(), z.string()).optional(),
+  __PIALO_WINDOW_RUNTIME__: runtimeWindowBootstrapSchema.nullable().optional().catch(undefined),
+  __PIALO_READ_RUNTIME_CONFIG__: z.function({ input: [], output: runtimeWindowBootstrapSchema.nullable().optional() }).nullable().optional().catch(undefined),
+  __PIALO_RELAY_HOST_ID__: z.string().nullable().optional().catch(undefined),
+  __PIALO_API_BASE_URL__: z.string().nullable().optional().catch(undefined),
+  __PIALO_CLIENT_TOKEN__: z.string().nullable().optional().catch(undefined),
+  __PIALO_RUNTIME_HEADERS__: z.record(z.string(), z.string()).nullable().optional().catch(undefined),
 });
 
 const liveWindowRuntimeCache = new WeakMap<Window, RuntimeWindowBootstrap | null>();
@@ -169,7 +169,7 @@ const readInjectedRuntimeSnapshot = () => {
   if (!parsed.success) return null;
   const data = parsed.data;
   const bootstrap = data.__PIALO_WINDOW_RUNTIME__
-    ?? readLiveWindowRuntime(globalThis.window, data.__PIALO_READ_RUNTIME_CONFIG__);
+    ?? readLiveWindowRuntime(globalThis.window, data.__PIALO_READ_RUNTIME_CONFIG__ ?? undefined);
   if (bootstrap) {
     const relayHostId = bootstrap.relayHostId?.trim() || '';
     return {

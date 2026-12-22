@@ -22,7 +22,11 @@ export function useLazyLinkFavicon(src: string | null) {
   }, [src, shouldLoad]);
 
   React.useEffect(() => {
-    if (!src || !shouldLoad || loadedSrc === src) return;
+    setLoadedSrc(null);
+  }, [src]);
+
+  React.useEffect(() => {
+    if (!src || !shouldLoad) return;
     const isCurrentRuntime = captureRuntimeInstance();
     let cancelled = false;
     const image = new Image();
@@ -39,7 +43,8 @@ export function useLazyLinkFavicon(src: string | null) {
     return () => {
       cancelled = true;
     };
-  }, [src, shouldLoad, loadedSrc]);
+  }, [src, shouldLoad]);
 
-  return { hostRef, loadedSrc, clearLoaded: () => setLoadedSrc(null) };
+  const clearLoaded = React.useCallback(() => setLoadedSrc(null), []);
+  return { hostRef, loadedSrc, clearLoaded };
 }

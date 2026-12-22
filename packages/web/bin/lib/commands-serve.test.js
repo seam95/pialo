@@ -30,7 +30,7 @@ describe('commands-serve unauthenticated LAN warning', () => {
     vi.restoreAllMocks();
   });
 
-  const runWithReadyPayload = async (readyPayload) => {
+  const runWithReadyPayload = async (readyPayload, serveOverrides = {}) => {
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pialo-serve-test-'));
     tempDirs.push(dataDir);
     process.env.PIALO_DATA_DIR = dataDir;
@@ -61,15 +61,16 @@ describe('commands-serve unauthenticated LAN warning', () => {
       host: '127.0.0.1',
       uiPassword: 'secret-password',
       json: true,
+      ...serveOverrides,
     });
 
     const parsed = JSON.parse(output.join(''));
     if (Number.isInteger(parsed.pid)) childPids.push(parsed.pid);
-    return parsed;
+    return { parsed, dataDir };
   };
 
   it('emits UI_PASSWORD_MISSING when the daemon reports unauthenticatedLan: true', async () => {
-    const result = await runWithReadyPayload({
+    const { parsed: result } = await runWithReadyPayload({
       type: 'pialo:ready',
       port: 43211,
       unauthenticatedLan: true,
@@ -84,8 +85,42 @@ describe('commands-serve unauthenticated LAN warning', () => {
     );
   });
 
+  it('emits UI_PASSWORD_MISSING only once for a passwordless LAN start', async () => {
+    const originalAllow = process.env.PIALO_ALLOW_UNAUTHENTICATED_LAN;
+    process.env.PIALO_ALLOW_UNAUTHENTICATED_LAN = 'true';
+    try {
+      const { parsed: result } = await runWithReadyPayload(
+        { type: 'pialo:ready', port: 43213, unauthenticatedLan: true },
+        { host: '0.0.0.0', uiPassword: undefined },
+      );
+      expect(result.messages.filter((message) => message.code === 'UI_PASSWORD_MISSING')).toHaveLength(1);
+    } finally {
+      if (originalAllow === undefined) delete process.env.PIALO_ALLOW_UNAUTHENTICATED_LAN;
+      else process.env.PIALO_ALLOW_UNAUTHENTICATED_LAN = originalAllow;
+    }
+  });
+
+  it('records hasUiPassword and absolute PIALO_UI_PASSWORD_FILE without emitting UI_PASSWORD_MISSING', async () => {
+    const originalFile = process.env.PIALO_UI_PASSWORD_FILE;
+    process.env.PIALO_UI_PASSWORD_FILE = './relative-secret';
+    try {
+      const { parsed: result, dataDir } = await runWithReadyPayload(
+        { type: 'pialo:ready', port: 43214, unauthenticatedLan: false },
+        { host: '0.0.0.0', uiPassword: undefined },
+      );
+      expect(result.messages.filter((message) => message.code === 'UI_PASSWORD_MISSING')).toEqual([]);
+      const instance = JSON.parse(fs.readFileSync(path.join(dataDir, 'run', 'pialo-43214.json'), 'utf8'));
+      expect(instance.hasUiPassword).toBe(true);
+      expect(path.isAbsolute(instance.launchEnv.PIALO_UI_PASSWORD_FILE)).toBe(true);
+      expect(instance.launchEnv.PIALO_UI_PASSWORD_FILE).toBe(path.resolve('./relative-secret'));
+    } finally {
+      if (originalFile === undefined) delete process.env.PIALO_UI_PASSWORD_FILE;
+      else process.env.PIALO_UI_PASSWORD_FILE = originalFile;
+    }
+  });
+
   it('stays silent when the daemon reports unauthenticatedLan: false', async () => {
-    const result = await runWithReadyPayload({
+    const { parsed: result } = await runWithReadyPayload({
       type: 'pialo:ready',
       port: 43212,
       unauthenticatedLan: false,

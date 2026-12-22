@@ -38,7 +38,7 @@ fi
 
 # Handle UI password environment variables. UI_PASSWORD is kept as a legacy
 # alias; PIALO_UI_PASSWORD is the canonical runtime variable.
-if [ -z "${PIALO_UI_PASSWORD:-}" ] && [ "${UI_PASSWORD+x}" = x ]; then
+if [ "${PIALO_UI_PASSWORD+x}" != x ] && [ "${UI_PASSWORD+x}" = x ]; then
   PIALO_UI_PASSWORD="$UI_PASSWORD"
   export PIALO_UI_PASSWORD
 fi

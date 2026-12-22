@@ -42,10 +42,21 @@ describe('health route', () => {
   });
 
   it('hides the snapshot for tunnel scope and for proven relay traffic', async () => {
-    const tunneled = await request(createApp({ tunnelAuthController: { classifyRequestScope: () => 'tunnel' } }))
+    const tunnelSnapshot = vi.fn(() => ({ piHostReady: true, containerInstanceId: 'cid-secret' }));
+    const appWithTunnel = express();
+    registerHealthRoute(appWithTunnel, {
+      pialoVersion: '1.2.3',
+      runtimeName: 'web',
+      getHealthSnapshot: tunnelSnapshot,
+      getServerId: async () => 'server-1',
+      tunnelAuthController: { classifyRequestScope: () => 'tunnel' },
+    });
+    const tunneled = await request(appWithTunnel)
       .get('/health')
       .expect(200);
     expect(tunneled.body.piHostReady).toBeUndefined();
+    expect(tunneled.body.containerInstanceId).toBeUndefined();
+    expect(tunnelSnapshot).not.toHaveBeenCalled();
 
     const app = express();
     app.use((req, _res, next) => {
@@ -96,5 +107,26 @@ describe('health route', () => {
 
     await request(app).get('/health').set('x-forwarded-for', '198.51.100.2').expect(200);
     expect(snapshot).not.toHaveBeenCalled();
+  });
+
+  it('returns only containerInstanceId to a direct same-host non-loopback peer', async () => {
+    const app = express();
+    app.use((req, _res, next) => {
+      Object.defineProperty(req, 'socket', {
+        configurable: true,
+        value: { remoteAddress: '::ffff:172.17.0.2', localAddress: '172.17.0.2' },
+      });
+      next();
+    });
+    registerHealthRoute(app, {
+      pialoVersion: '1.2.3',
+      runtimeName: 'web',
+      getHealthSnapshot: () => ({ piHostReady: true, containerInstanceId: 'cid-123' }),
+      getServerId: async () => 'server-1',
+    });
+
+    const response = await request(app).get('/health').expect(200);
+    expect(response.body.containerInstanceId).toBe('cid-123');
+    expect(response.body.piHostReady).toBeUndefined();
   });
 });

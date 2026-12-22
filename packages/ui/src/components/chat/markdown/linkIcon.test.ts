@@ -37,6 +37,15 @@ describe('classifyLinkIcon', () => {
     ]) {
       expect(classifyLinkIcon(href)).toEqual({ name: 'global' });
     }
+    for (const href of [
+      'https://bad_host.example.org/',
+      'https://-leading.example.org/',
+      'https://trailing-.example.org/',
+      'https://host.123/',
+      `https://${'a'.repeat(64)}.example.org/`,
+    ]) {
+      expect(classifyLinkIcon(href)?.publicHost).toBeUndefined();
+    }
   });
 
   test('returns publicHost only for public HTTP(S) domains', () => {

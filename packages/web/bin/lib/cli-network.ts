@@ -145,6 +145,16 @@ function generateUiPassword(length = 16) {
   return password;
 }
 
+function resolveTunnelAutoStartPassword(hasUiPassword: boolean) {
+  if (process.env.PIALO_UI_PASSWORD_FILE !== undefined) {
+    throw new TunnelCliError(
+      'Tunnel start cannot auto-start a server with PIALO_UI_PASSWORD_FILE. Run `pialo serve`, sign in, and start the tunnel from the UI.',
+      EXIT_CODE.AUTH_CONFIG_ERROR,
+    );
+  }
+  return hasUiPassword ? null : generateUiPassword();
+}
+
 function resolveServeUiPassword({ uiPassword, explicitUiPassword }: { uiPassword?: unknown; explicitUiPassword?: boolean }) {
   if (hasUiPasswordConfigured(uiPassword)) {
     return { password: uiPassword, generated: false };
@@ -156,6 +166,9 @@ function resolveServeUiPassword({ uiPassword, explicitUiPassword }: { uiPassword
 }
 
 function assertAuthenticatedNetworkExposure({ host, uiPassword }: { host?: string; uiPassword?: unknown }) {
+  if (process.env.PIALO_UI_PASSWORD_FILE !== undefined) {
+    return;
+  }
   const bindHost = resolveConfiguredBindHost(host);
   const envPassword = process.env.PIALO_UI_PASSWORD;
   const blankExplicitPassword = (isNetworkText(uiPassword) && !uiPassword.trim())
@@ -163,7 +176,7 @@ function assertAuthenticatedNetworkExposure({ host, uiPassword }: { host?: strin
   if (blankExplicitPassword) {
     throw new TunnelCliError('PIALO_UI_PASSWORD is blank. Set a password or unset the variable.', EXIT_CODE.AUTH_CONFIG_ERROR);
   }
-  if (hasUiPasswordConfigured(uiPassword) || process.env.PIALO_UI_PASSWORD_FILE !== undefined) {
+  if (hasUiPasswordConfigured(uiPassword)) {
     return;
   }
   if (!isNetworkExposedBindHost(bindHost)) {
@@ -187,6 +200,7 @@ export {
   assertSafeBrowserPort,
   hasUiPasswordConfigured,
   generateUiPassword,
+  resolveTunnelAutoStartPassword,
   resolveServeUiPassword,
   assertAuthenticatedNetworkExposure,
 };

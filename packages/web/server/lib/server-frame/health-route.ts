@@ -1,5 +1,6 @@
 import { hasRelayProvenance } from '../relay/provenance.js';
 import type { Application, Request } from '../shared/http-contracts.js';
+import { isString } from '../shared/object-guards.js';
 import type { createTunnelAuth } from '../tunnels/tunnel-auth.js';
 
 const LOOPBACK_ADDRESSES = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
@@ -27,6 +28,20 @@ export interface HealthRouteDependencies {
   tunnelAuthController?: ReturnType<typeof createTunnelAuth> | null;
 }
 
+const normalizeAddress = (address: string | undefined) => (address ?? '').replace(/^::ffff:/i, '');
+
+const isSameHostHealthPeer = (
+  req: Pick<Request, 'headers' | 'socket'>,
+  tunnelAuthController: ReturnType<typeof createTunnelAuth> | null | undefined,
+) => {
+  const peer = req.socket?.remoteAddress ?? '';
+  if (!peer || LOOPBACK_ADDRESSES.has(peer) || hasRelayProvenance(req)) return false;
+  if (FORWARDING_HEADERS.some((name) => Boolean(req.headers[name]))) return false;
+  if (tunnelAuthController && tunnelAuthController.classifyRequestScope(req) === 'tunnel') return false;
+  const localAddress = req.socket?.localAddress ?? '';
+  return Boolean(localAddress) && normalizeAddress(peer) === normalizeAddress(localAddress);
+};
+
 export const isLocalHealthRequest = (
   req: Pick<Request, 'headers' | 'socket'>,
   tunnelAuthController: ReturnType<typeof createTunnelAuth> | null | undefined,
@@ -51,7 +66,16 @@ export const registerHealthRoute = (app: Application, dependencies: HealthRouteD
   app.get('/health', async (req, res) => {
     const serverId = await getServerId().catch(() => null);
     const identity = serverId ? { serverId } : {};
-    const snapshot = isLocalHealthRequest(req, tunnelAuthController) ? getHealthSnapshot() : {};
+    const snapshot = isLocalHealthRequest(req, tunnelAuthController)
+      ? getHealthSnapshot()
+      : isSameHostHealthPeer(req, tunnelAuthController)
+        ? (() => {
+          const raw = getHealthSnapshot();
+          return 'containerInstanceId' in raw && isString(raw.containerInstanceId) && raw.containerInstanceId
+            ? { containerInstanceId: raw.containerInstanceId }
+            : {};
+        })()
+        : {};
     res.json({
       status: 'ok',
       timestamp: new Date().toISOString(),

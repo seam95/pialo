@@ -80,7 +80,7 @@ import { isSplashColor, redactHostsConfigForRemote } from './remote-page-policy.
 import { connectDefaultSshInstanceAtStartup, resolveDefaultSshInstanceId } from './startup-ssh.mjs';
 import { findReusableHostWindowIndex, normalizeNotificationInput, notificationOpenSessionPayload, parseSessionRoute, readTrimmedString, resolveHostEntryForRuntimeKey, resolveSenderHostId, runtimeKeyForDeepLinkHost, stampForwardedNotification } from './notification-host-routing.mjs';
 import { isPackagedUiRuntimeRequest } from './packaged-ui-routing.mjs';
-import { RUNTIME_CONFIG_SCRIPT, RUNTIME_CONFIG_SCRIPT_PATHNAME, createRuntimeConfigGate, injectRuntimeConfig, readPackagedWindowRuntimeConfig, updateWindowRuntimeConfigForKey, windowCredentials } from './packaged-runtime-config.mjs';
+import { RUNTIME_CONFIG_SCRIPT, RUNTIME_CONFIG_SCRIPT_PATHNAME, bootRuntimeForWindow, createRuntimeConfigGate, injectRuntimeConfig, readPackagedWindowRuntimeConfig, recordWindowRuntimeKey, windowCredentials } from './packaged-runtime-config.mjs';
 import { settleMainProcessCompileCache } from './compile-cache.mjs';
 import { probeDirectHostWithRetry } from './host-probe-policy.mjs';
 import { probeElectronHostWithDeadline } from './electron-host-probe.mjs';
@@ -641,11 +641,19 @@ const buildRendererRuntimeConfig = (uiUrl, runtimeConfig = {}) => {
   const apiBaseUrl = typeof runtimeConfig.apiBaseUrl === 'string' ? runtimeConfig.apiBaseUrl : (state.apiBaseUrl || '');
   const { clientToken, requestHeaders } = windowCredentials(runtimeConfig, state);
   const relayHostId = typeof runtimeConfig.relayHostId === 'string' ? runtimeConfig.relayHostId : '';
+  const explicitRuntime = runtimeConfig.explicitRuntime === true;
+  const runtimeKey = typeof runtimeConfig.runtimeKey === 'string' ? runtimeConfig.runtimeKey : '';
   if (shouldUseSameOriginDevProxy(uiUrl, apiBaseUrl)) {
-    return { apiBaseUrl: '', clientToken: '', requestHeaders: {}, relayHostId };
+    return { apiBaseUrl: '', clientToken: '', requestHeaders: {}, relayHostId, explicitRuntime, runtimeKey };
   }
-  return { apiBaseUrl, clientToken, requestHeaders, relayHostId };
+  return { apiBaseUrl, clientToken, requestHeaders, relayHostId, explicitRuntime, runtimeKey };
 };
+
+const hostRoutingContext = () => ({
+  hosts: readDesktopHostsConfig()?.hosts || [],
+  localUrl: state.sidecarUrl || state.localOrigin || '',
+  localClientToken: readDesktopLocalClientToken(),
+});
 
 const readDesktopLocalClientToken = () => {
   return sanitizeClientTokenForStorage(readSettingsRoot().desktopLocalClientToken) || '';
@@ -1763,7 +1771,16 @@ const createBrowserWindow = ({ label, restoreGeometry, url, runtimeConfig = {}, 
     }),
   }));
   browserWindow.__ocLabel = label || nextWindowLabel();
-  browserWindow.__ocRuntimeConfig = { apiBaseUrl: desktopApiBaseUrl, clientToken: desktopClientToken, requestHeaders: desktopRequestHeaders, relayHostId: rendererRuntimeConfig.relayHostId || '' };
+  const initialRuntimeKey = rendererRuntimeConfig.runtimeKey
+    || (label === 'main' && !isLocalRuntimeUrl(desktopApiBaseUrl || state.sidecarUrl) && state.bootOutcome?.hostId ? `host:${state.bootOutcome.hostId}` : '');
+  browserWindow.__ocRuntimeConfig = {
+    apiBaseUrl: desktopApiBaseUrl,
+    clientToken: desktopClientToken,
+    requestHeaders: desktopRequestHeaders,
+    relayHostId: rendererRuntimeConfig.relayHostId || '',
+    explicitRuntime: rendererRuntimeConfig.explicitRuntime === true,
+    runtimeKey: initialRuntimeKey,
+  };
   rendererDiagnosticsHost.attachWindow(browserWindow, browserWindow.__ocRuntimeConfig);
   browserWindow.__ocInitScript = buildInitScript(desktopLocalOrigin, state.bootOutcome, desktopApiBaseUrl, desktopClientToken, desktopRequestHeaders);
   browserWindow.__ocTitleBarOverlayEnabled = titleBarOverlayEnabled;
@@ -2005,6 +2022,9 @@ const activateMainWindow = async (url, localOrigin, bootOutcome, runtimeConfig =
     apiBaseUrl: state.apiBaseUrl || '',
     clientToken: state.clientToken || '',
     requestHeaders: state.requestHeaders || {},
+    relayHostId: typeof runtimeConfig.relayHostId === 'string' ? runtimeConfig.relayHostId : '',
+    explicitRuntime: runtimeConfig.explicitRuntime === true,
+    runtimeKey: typeof runtimeConfig.runtimeKey === 'string' ? runtimeConfig.runtimeKey : '',
   });
   state.initScript = buildInitScript(
     localOrigin,
@@ -2935,7 +2955,7 @@ const handleInvoke = async (browserWindow, command, args = {}, senderFrame = nul
 
     case 'desktop_set_window_runtime_key': {
       if (browserWindow && !browserWindow.isDestroyed()) {
-        browserWindow.__ocRuntimeConfig = updateWindowRuntimeConfigForKey(browserWindow.__ocRuntimeConfig, args, state.localOrigin || state.sidecarUrl || '');
+        recordWindowRuntimeKey(browserWindow, args, hostRoutingContext());
         rendererDiagnosticsHost.reportRuntimeKey(browserWindow, args.runtimeKey);
       }
       return null;
@@ -3894,7 +3914,8 @@ ipcMain.on('pialo:take-safe-start', (event) => {
 });
 
 ipcMain.on('pialo:read-runtime-config', (event) => {
-  event.returnValue = readPackagedWindowRuntimeConfig(event.senderFrame, BrowserWindow.fromWebContents(event.sender), state);
+  const senderWindow = BrowserWindow.fromWebContents(event.sender);
+  event.returnValue = readPackagedWindowRuntimeConfig(event.senderFrame, senderWindow, state, bootRuntimeForWindow(senderWindow, hostRoutingContext()));
 });
 
 ipcMain.handle('pialo:dialog:open', async (event, options) => {

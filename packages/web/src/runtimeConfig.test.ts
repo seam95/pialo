@@ -5,6 +5,7 @@ vi.mock('@pialo/ui/lib/runtime-auth', () => ({
   getRuntimeExtraHeadersSync: vi.fn(() => ({})),
   refreshLocalRuntimeUrlAuthToken: vi.fn(() => Promise.resolve()),
   refreshRuntimeUrlAuthToken: vi.fn(() => Promise.resolve()),
+  setRuntimeAuthEndpoint: vi.fn(),
   setRuntimeBearerToken: vi.fn(),
   setRuntimeExtraHeaders: vi.fn(),
 }));
@@ -33,6 +34,7 @@ vi.mock('@pialo/ui/lib/runtime-url', () => ({
 }));
 vi.mock('./api', () => ({ createWebAPIs: vi.fn() }));
 
+import { refreshRuntimeUrlAuthToken, setRuntimeAuthEndpoint } from '@pialo/ui/lib/runtime-auth';
 import { initializeRuntimeEndpoint } from '@pialo/ui/lib/runtime-switch';
 import { restoreDesktopRelayRuntime } from '@pialo/ui/lib/desktopRelayRestore';
 import { createConfiguredWebAPIs, readRuntimeBootstrapConfig } from './runtimeConfig';
@@ -189,5 +191,53 @@ describe('createConfiguredWebAPIs', () => {
     installWindow(current);
 
     expect(() => createConfiguredWebAPIs()).not.toThrow();
+  });
+
+  test('marks relayPending and skips URL auth refresh when booting in relay mode', () => {
+    const current = makeWindow();
+    current.__PIALO_WINDOW_RUNTIME__ = {
+      apiBaseUrl: 'https://stale.example.test',
+      clientToken: 'stale-token',
+      requestHeaders: { 'X-Stale': '1' },
+      localOrigin: 'http://127.0.0.1:3901',
+      relayHostId: 'relay-host',
+      explicitRuntime: true,
+    };
+    installWindow(current);
+
+    createConfiguredWebAPIs();
+
+    expect(initializeRuntimeEndpoint).toHaveBeenCalledWith({
+      apiBaseUrl: '',
+      runtimeKey: 'host:relay-host',
+    });
+    expect(setRuntimeAuthEndpoint).toHaveBeenCalledWith({
+      apiBaseUrl: '',
+      clientToken: '',
+      requestHeaders: {},
+      runtimeChanged: false,
+      relayPending: true,
+    });
+    expect(refreshRuntimeUrlAuthToken).not.toHaveBeenCalled();
+  });
+
+  test('resolves dev-proxy local windows with empty apiBaseUrl to the local runtime key', () => {
+    const current = makeWindow();
+    current.__PIALO_WINDOW_RUNTIME__ = {
+      apiBaseUrl: '',
+      clientToken: '',
+      requestHeaders: {},
+      localOrigin: 'http://127.0.0.1:3901',
+      relayHostId: '',
+      explicitRuntime: false,
+    };
+    installWindow(current);
+
+    createConfiguredWebAPIs();
+
+    expect(initializeRuntimeEndpoint).toHaveBeenCalledWith({
+      apiBaseUrl: '',
+      runtimeKey: 'local',
+    });
   });
 });
