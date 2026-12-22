@@ -224,11 +224,19 @@ export const registerMarkdownImageGrantRoutes = (app: Application, dependencies:
         path,
       }).catch((): LocalImageInspection => ({ status: 'error' }));
 
+      const decodeComparablePath = (value: string) => {
+        try {
+          return decodeURIComponent(value);
+        } catch {
+          return value;
+        }
+      };
+
       const prepareResults = async (requested: string[], referenced: Set<string>) => {
         const results = [];
         for (const source of requested) {
           try {
-            const inspected = referenced.has(source) ? await inspect(source) : { status: 'error' as const };
+            const inspected = referenced.has(decodeComparablePath(source)) ? await inspect(source) : { status: 'error' as const };
             if (inspected.status !== 'ready') {
               results.push({ source, status: inspected.status });
               continue;
@@ -261,7 +269,7 @@ export const registerMarkdownImageGrantRoutes = (app: Application, dependencies:
           return res.status(404).json({ error: 'Assistant message not found' });
         }
         const messageBody = piMessageBody(message);
-        const referenced = new Set(markdownImageSources(messageBody));
+        const referenced = new Set(Array.from(markdownImageSources(messageBody), decodeComparablePath));
         return res.json({ results: await prepareResults(sources, referenced) });
       } catch (error) {
         console.warn('[MarkdownImageGrants] failed to prepare images:', (hasErrorMessage(error) && error.message) || error);

@@ -297,4 +297,48 @@ describe('toolDiffUtils', () => {
     test('returns no quick-open target without a primary path', () => {
         expect(resolveToolQuickOpenTarget('bash', { command: 'ls' }, undefined)).toBeNull();
     });
+
+    test('keeps hunk lines starting with ++, --, and --- inside the file hunk', () => {
+        const patch = [
+            '--- a/src/counter.ts',
+            '+++ b/src/counter.ts',
+            '@@ -1,4 +1,4 @@',
+            ' const start = 0;',
+            '--- divider',
+            '++counter;',
+            '--flag;',
+            '--- a/src/other.ts',
+            '+++ b/src/other.ts',
+            '@@ -10,1 +10,2 @@',
+            ' keep',
+            '+added',
+        ].join('\n');
+        const entries = getDiffPatchEntries(undefined, patch, identity);
+
+        expect(entries).toHaveLength(2);
+        expect(entries.map((entry) => entry.title)).toEqual(['src/counter.ts', 'src/other.ts']);
+        expect(entries[0]?.patch).toContain('++counter;');
+        expect(entries[0]?.patch).toContain('--flag;');
+        expect(entries[0]?.patch).toContain('--- divider');
+
+        const target = resolveToolQuickOpenTarget('patch', undefined, {
+            files: [{
+                filePath: '/workspace/project/src/counter.ts',
+                relativePath: 'src/counter.ts',
+                patch: [
+                    '--- a/src/counter.ts',
+                    '+++ b/src/counter.ts',
+                    '@@ -1,3 +1,3 @@',
+                    ' const start = 0;',
+                    '--- divider',
+                    '++counter;',
+                ].join('\n'),
+                type: 'update',
+            }],
+        });
+        expect(target).toEqual({
+            filePath: '/workspace/project/src/counter.ts',
+            line: 2,
+        });
+    });
 });

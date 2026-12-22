@@ -38,6 +38,7 @@ The folder has 42 non-test modules at its root and 29 under `toolRow/`.
 | `toolRenderUtils.ts` | `isStaticTool`, `isExpandableTool`, `isStandaloneTool` and the Pialo tool constants |
 | `toolPresentation.tsx` | `getToolIcon` for built-in and Pialo tool names |
 | `toolOutput.ts` | ANSI terminal rendering, output extraction, last-line and streaming append helpers |
+| `diffLines.ts` | 统一 diff 行遍历生成器 `readDiffLines`，追踪 hunk 剩余行数以区分 hunk 内正文（如 `++counter`、`--flag`、`---` 分隔线）与真实文件头 |
 | `toolDiffUtils.ts` | Patch parsing, diff entries, primary path, first changed line and quick-open target |
 | `toolDiffPreview.ts` | Bounded plain-text diff preview limits |
 | `ToolPartDiffPreview.tsx` | Lazy rich diff preview for a tool row |

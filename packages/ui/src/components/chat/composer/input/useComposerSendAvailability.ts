@@ -12,7 +12,7 @@ import { selectComposerQueue } from '../../composer/submit/buildOutgoingMessage'
 type Dependencies = {
     draftText: Pick<ReturnType<typeof useComposerDraftText>, 'hasText' | 'composerText'>;
     editorState: Pick<ReturnType<typeof useComposerEditorState>, 'composerRef'>;
-    sessionScope: Pick<ReturnType<typeof useComposerSessionScope>, 'attachedFiles' | 'isBtwActive' | 'currentSessionId' | 'btwPanel' | 'btwPanelSessionId'>;
+    sessionScope: Pick<ReturnType<typeof useComposerSessionScope>, 'isBtwActive' | 'currentSessionId' | 'btwPanel' | 'btwPanelSessionId'>;
     inlineContext: Pick<ReturnType<typeof useComposerInlineContext>, 'hasDrafts'>;
     queueState: Pick<ReturnType<typeof useComposerQueueState>, 'queuedMessages'>;
     sessionLifecycle: Pick<ReturnType<typeof useComposerSessionLifecycle>, 'sessionPhase'>;
@@ -23,12 +23,12 @@ export function useComposerSendAvailability({
 }: Dependencies) {
     const { hasText, composerText } = draftText;
     const { composerRef } = editorState;
-    const { attachedFiles, isBtwActive, currentSessionId, btwPanel, btwPanelSessionId } = sessionScope;
+    const { isBtwActive, currentSessionId, btwPanel, btwPanelSessionId } = sessionScope;
     const { hasDrafts } = inlineContext;
     const { queuedMessages } = queueState;
     const { sessionPhase } = sessionLifecycle;
 
-    const hasContent = hasText || attachedFiles.length > 0 || hasDrafts;
+    const hasContent = hasText || hasDrafts;
 
     const composerQueuedMessages = selectComposerQueue(queuedMessages);
 
@@ -46,9 +46,9 @@ export function useComposerSendAvailability({
         const currentMessage = composerRef.current?.getSettledValue() ?? composerText.get();
         return {
             message: currentMessage,
-            hasContent: currentMessage.trim().length > 0 || attachedFiles.length > 0 || hasDrafts,
+            hasContent: currentMessage.trim().length > 0 || hasDrafts,
         };
-    }, [attachedFiles.length, composerText, hasDrafts, composerRef]);
+    }, [composerText, hasDrafts, composerRef]);
 
 
     return {

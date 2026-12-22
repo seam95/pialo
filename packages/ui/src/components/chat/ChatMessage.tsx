@@ -396,11 +396,16 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
             return flattenUserTextParts(visibleParts);
         }
 
+        const assistantText = flattenAssistantTextParts(visibleParts);
+        if (assistantText.trim().length > 0) {
+            return assistantText;
+        }
+
         if (assistantErrorText && assistantErrorText.trim().length > 0) {
             return assistantErrorText;
         }
 
-        return flattenAssistantTextParts(visibleParts);
+        return assistantText;
     }, [assistantErrorText, visibleParts, isUser]);
 
     const hasTextContent = messageTextContent.length > 0;

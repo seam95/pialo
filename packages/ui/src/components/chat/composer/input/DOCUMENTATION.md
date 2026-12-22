@@ -45,6 +45,7 @@ preferences are inputs to these owners.
 - `useComposerSending` creates and publishes both outgoing handler refs. Queue
   and submission mechanics receive those refs, and external submit requests
   follow draft restoration. Dictation handles only recorded transcripts.
+- 发送与入队共享 `preparationsRef`（普通操作按草稿键加锁，`queuedOnly` 按 `[draftKey, queuedMessageId]` 加锁）。异步等待附件或输入期间重复触发或相互抢占只提交一次，不同队列项互不阻塞；内部续跑透传 `endPreparation`，在跨分支转交、执行动作命令或清空草稿前释放锁；待发内容统一由正文、引用附件与评论草稿决定，不再因残留 `attachedFiles` 误判可发送。
 - Abort prompt ownership follows the session being left. Abort acknowledgement
   and shortcut reach belong to controls; file-drop eligibility belongs to drop.
 

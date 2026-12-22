@@ -27,6 +27,11 @@ const messages = new Map<string, TranscriptMessage>([
     role: 'assistant',
     content: [{ type: 'text', text: '![two](two.png)' }],
   } as TranscriptMessage],
+  ['entry-utf8', {
+    entryId: 'entry-utf8',
+    role: 'assistant',
+    content: [{ type: 'text', text: '![cn](./截图%20测试.png) ![raw](./截图 测试.png) ![pct](./100%完成.png)' }],
+  } as TranscriptMessage],
 ]);
 
 let directory = '';
@@ -39,6 +44,8 @@ beforeAll(async () => {
   outsideDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'pialo-markdown-grants-outside-'));
   await fs.writeFile(path.join(directory, 'one.png'), PNG);
   await fs.writeFile(path.join(directory, 'two.png'), PNG);
+  await fs.writeFile(path.join(directory, '截图 测试.png'), PNG);
+  await fs.writeFile(path.join(directory, '100%完成.png'), PNG);
   await fs.writeFile(path.join(outsideDirectory, 'outside.png'), PNG);
   const app = express();
   registerMarkdownImageGrantRoutes(app, {
@@ -86,5 +93,15 @@ describe('markdown image grants on the Pi transcript', () => {
   it('returns 404 when the Pi entry does not exist', async () => {
     const result = await grant('missing', ['one.png']);
     expect(result.status).toBe(404);
+  });
+
+  it('matches percent-encoded, raw UTF-8, and malformed percent paths without throwing', async () => {
+    const result = await grant('entry-utf8', ['./截图 测试.png', './截图%20测试.png', './100%完成.png']);
+    expect(result.status).toBe(200);
+    expect(result.body.results).toEqual([
+      expect.objectContaining({ source: './截图 测试.png', status: 'ready' }),
+      expect.objectContaining({ source: './截图%20测试.png', status: 'ready' }),
+      expect.objectContaining({ source: './100%完成.png', status: 'ready' }),
+    ]);
   });
 });

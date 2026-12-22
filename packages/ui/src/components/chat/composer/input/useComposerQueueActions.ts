@@ -11,7 +11,7 @@ import type { useComposerEditorState } from './useComposerEditorState';
 import type { useComposerDraftText } from './useComposerDraftText';
 import type { useComposerDraftHistory } from './useComposerDraftHistory';
 import type { useComposerAttachmentWork } from './useComposerAttachmentWork';
-import type { ComposerSendHandlers } from './composerSendHandlers';
+import { beginPreparation, type ComposerSendHandlers } from './composerSendHandlers';
 import React from 'react';
 import { type QueuedContextPart, type QueuedMessage } from '@/stores/messageQueueStore';
 import { holdForDraft, readPendingPartsForSend, takeOwnPendingParts } from '@/stores/useHeldQueuedSendStore';
@@ -47,7 +47,7 @@ type Dependencies = {
     i18n: Pick<ReturnType<typeof useI18n>, 't'>;
     draftText: Pick<ReturnType<typeof useComposerDraftText>, 'setMessage' | 'composerText'>;
     editorState: Pick<ReturnType<typeof useComposerEditorState>, 'composerRef'>;
-    sendHandlers: Pick<ComposerSendHandlers, 'handleQueueMessageRef' | 'handleSubmitRef'>;
+    sendHandlers: Pick<ComposerSendHandlers, 'preparationsRef' | 'handleSubmitRef'>;
     sendAvailability: Pick<ReturnType<typeof useComposerSendAvailability>, 'getCurrentInputSnapshot'>;
     sessionScope: Pick<ReturnType<typeof useComposerSessionScope>, 'inputMode' | 'sendHeldByMissingFolderRef' | 'consumePendingSyntheticParts' | 'projectActionsRef' | 'clearAttachedFiles' | 'chatDraftIdentity' | 'isBtwActive' | 'isPromotedBtwSession'>;
     queueState: Pick<ReturnType<typeof useComposerQueueState>, 'messageQueueTarget' | 'addToQueue' | 'popQueuedToInput'>;
@@ -67,7 +67,7 @@ export function useComposerQueueActions({
     const { t } = i18n;
     const { setMessage, composerText } = draftText;
     const { composerRef } = editorState;
-    const { handleQueueMessageRef, handleSubmitRef } = sendHandlers;
+    const { preparationsRef, handleSubmitRef } = sendHandlers;
     const { getCurrentInputSnapshot } = sendAvailability;
     const {
         inputMode, sendHeldByMissingFolderRef, consumePendingSyntheticParts,
@@ -86,7 +86,9 @@ export function useComposerQueueActions({
     const { isMobile } = preferences;
     const { restoreDraft, clearDraft } = draftHistory;
 
-    const handleQueueMessage = React.useCallback(async (startedInDraft?: string | null) => {
+    const queueComposerRef = React.useRef<(startedInDraft: string | null | undefined, endPreparation: () => void) => Promise<void>>(async () => {});
+
+    const queueComposer = React.useCallback(async (startedInDraft: string | null | undefined, endPreparation: () => void) => {
         if (isMobileCommentOpen()) return;
         const draftKey = chatDraftIdentity ? getChatDraftIdentityKey(chatDraftIdentity) : null;
         if (startedInDraft !== undefined && startedInDraft !== draftKey) return;
@@ -94,17 +96,16 @@ export function useComposerQueueActions({
         const input = await composerRef.current?.waitForPendingInput();
         if (input === 'gone') return;
         if (input === 'read') {
-            void handleQueueMessageRef.current(draftKey);
-            return;
+            return queueComposerRef.current(draftKey, endPreparation);
         }
         if (await waitForPendingAttachments()) {
-            void handleQueueMessageRef.current(draftKey);
-            return;
+            return queueComposerRef.current(draftKey, endPreparation);
         }
         const inputSnapshot = getCurrentInputSnapshot();
         if (!inputSnapshot.hasContent || !messageQueueTarget) return;
 
         if (planLocalSlashCommand(inputSnapshot.message, inputMode, hasDrafts, true)) {
+            endPreparation();
             void handleSubmitRef.current({ startedInDraft: draftKey });
             return;
         }
@@ -174,6 +175,7 @@ export function useComposerQueueActions({
             references: isBtwActive ? [] : [...sessionMentionsIn(messageToQueue)],
         }, skillInstruction);
 
+        endPreparation();
         clearDraft(chatDraftIdentity, inputSnapshot.message);
         if (composerAttachments.length > 0) {
             clearAttachedFiles(chatDraftIdentity);
@@ -220,7 +222,22 @@ export function useComposerQueueActions({
         if (inputMode !== 'shell') settleModelPick();
         void resumeAfterQueue().catch(console.warn);
         if (queueSessionId) actionsNote?.commit(queueSessionId);
-    }, [getCurrentInputSnapshot, messageQueueTarget, isBtwActive, isPromotedBtwSession, effectiveBtwSelection, inputMode, hasDrafts, attachmentsToSend, sanitizeAttachmentsForSend, prepareReadOnSendMentions, extractInlineFileMentions, availableSkills, consumePendingSyntheticParts, mailboxTarget, inlineDraftTarget, consumeDrafts, clearAttachedFiles, chatDraftIdentity, isMobile, isMobileCommentOpen, addToQueue, currentProviderId, currentModelId, currentVariant, t, readSessionMentionsBeforeSend, sessionMentionsIn, composerText, setMessage, restoreDraft, clearDraft, waitForPendingAttachments, projectActionsRef, handleSubmitRef, handleQueueMessageRef, sendHeldByMissingFolderRef, composerRef]);
+    }, [getCurrentInputSnapshot, messageQueueTarget, isBtwActive, isPromotedBtwSession, effectiveBtwSelection, inputMode, hasDrafts, attachmentsToSend, sanitizeAttachmentsForSend, prepareReadOnSendMentions, extractInlineFileMentions, availableSkills, consumePendingSyntheticParts, mailboxTarget, inlineDraftTarget, consumeDrafts, clearAttachedFiles, chatDraftIdentity, isMobile, isMobileCommentOpen, addToQueue, currentProviderId, currentModelId, currentVariant, t, readSessionMentionsBeforeSend, sessionMentionsIn, composerText, setMessage, restoreDraft, clearDraft, waitForPendingAttachments, projectActionsRef, handleSubmitRef, sendHeldByMissingFolderRef, composerRef]);
+
+    queueComposerRef.current = queueComposer;
+
+    const handleQueueMessage = React.useCallback(async (startedInDraft?: string | null) => {
+        if (isMobileCommentOpen()) return;
+        const draftKey = chatDraftIdentity ? getChatDraftIdentityKey(chatDraftIdentity) : null;
+        if (startedInDraft !== undefined && startedInDraft !== draftKey) return;
+        if (preparationsRef.current.has(draftKey)) return;
+        const endPreparation = beginPreparation(preparationsRef.current, draftKey);
+        try {
+            await queueComposerRef.current(draftKey, endPreparation);
+        } finally {
+            endPreparation();
+        }
+    }, [chatDraftIdentity, isMobileCommentOpen, preparationsRef]);
 
     const restoreQueuedContext = React.useCallback((
         context: readonly QueuedContextPart[],

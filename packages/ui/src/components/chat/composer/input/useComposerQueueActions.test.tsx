@@ -28,13 +28,14 @@ const renderSendQueued = async () => {
   const handleSubmit = async (options?: unknown) => {
     submitCalls.push(options);
   };
+  const sendHandlers = { preparationsRef: { current: new Map() }, handleQueueMessageRef: { current: async () => {} }, handleSubmitRef: { current: handleSubmit } };
   const dependencies = asDependencies({
     inlineContext: { isMobileCommentOpen: () => false },
     attachmentWork: { waitForPendingAttachments: async () => false },
     i18n: { t: (key: string) => key },
     draftText: { setMessage: () => {}, confirmedMentionsRef: { current: new Set<string>() }, composerText: { get: () => '' } },
     editorState: { composerRef: { current: null } },
-    sendHandlers: { handleQueueMessageRef: { current: async () => {} }, handleSubmitRef: { current: handleSubmit } },
+    sendHandlers,
     sendAvailability: { getCurrentInputSnapshot: () => ({ message: '', hasContent: false }) },
     sessionScope: {
       currentSessionId: 'ses_1', inputMode: 'normal', sendHeldByMissingFolderRef: { current: () => false },
@@ -86,6 +87,7 @@ const mountQueueActions = async (overrides: {
   draftHistory?: Partial<QueueDependencies['draftHistory']>;
   attachmentWork?: Partial<QueueDependencies['attachmentWork']>;
   inlineContext?: Partial<QueueDependencies['inlineContext']>;
+  sendHandlers?: Partial<QueueDependencies['sendHandlers']>;
 } = {}) => {
   const win = new Window({ url: 'http://localhost' });
   const values = { window: win, document: win.document, navigator: win.navigator, localStorage: win.localStorage, Element: win.Element, Event: win.Event, IS_REACT_ACT_ENVIRONMENT: true };
@@ -119,7 +121,7 @@ const mountQueueActions = async (overrides: {
     i18n: { t: (key: string) => key },
     draftText: { setMessage: () => {}, composerText: { get: () => 'btw follow-up' } },
     editorState: { composerRef: { current: null } },
-    sendHandlers: { handleQueueMessageRef: { current: async () => {} }, handleSubmitRef: { current: async () => {} } },
+    sendHandlers: { preparationsRef: { current: new Map() }, handleQueueMessageRef: { current: async () => {} }, handleSubmitRef: { current: async () => {} }, ...overrides.sendHandlers },
     sendAvailability: { getCurrentInputSnapshot: () => ({ message: 'btw follow-up', hasContent: true }) },
     sessionScope: { ...forkSessionScope, ...overrides.sessionScope },
     queueState: { ...forkQueueState, ...overrides.queueState },
@@ -248,6 +250,38 @@ describe('queued message send', () => {
     expect(held?.synthetic[1]).toMatchObject({ text: 'queued action note without id', synthetic: true });
     expect(typeof held?.synthetic[1]?.id).toBe('string');
     useInlineCommentDraftStore.getState().clearSessionDrafts('runtime-old', '/repo', 'ses_fail');
+    await dispose();
+  });
+
+  test('queues once when triggered twice while pending attachments wait', async () => {
+    let releaseAttachments: () => void = () => {};
+    let waiting = true;
+    const preparationsRef = { current: new Map() };
+    const { actions, queued, dispose } = await mountQueueActions({
+      sendHandlers: { preparationsRef },
+      attachmentWork: {
+        waitForPendingAttachments: async () => {
+          if (!waiting) return false;
+          await new Promise<void>((resolve) => { releaseAttachments = resolve; });
+          waiting = false;
+          return true;
+        },
+      },
+    });
+
+    let first: Promise<void> | undefined;
+    let second: Promise<void> | undefined;
+    await act(async () => {
+      first = actions.handleQueueMessage();
+      second = actions.handleQueueMessage();
+      await Promise.resolve();
+      await Promise.resolve();
+      releaseAttachments();
+      await Promise.all([first, second]);
+    });
+
+    expect(queued).toHaveLength(1);
+    expect(preparationsRef.current.size).toBe(0);
     await dispose();
   });
 });
