@@ -303,10 +303,7 @@ The header carries the completed count over the total, and a completed row is
 struck through. The collapsed body names the item in progress. No meter, add
 field, remove control, group heading or summary is rendered.
 
-The row in progress takes an info tint and a 2px info edge, so the step being
-worked on reads apart from the completed rows at rest. It keeps the row height
-and the text weight, because a heavier label would reflow the truncated line
-while the list changes.
+进行中的任务行只用信息色圆点图标和前景色正文（`text-foreground`）与灰色的待办项、删除线已完成项区分，不再铺底色或画左侧竖线。这样可以和同面板里的运行中子智能体以及消息流里的任务列表保持一致，避免在无边框、透明底的右侧面板中，因为圆角和 2px 内阴影竖线叠加出现突兀的半边框感。行高和字重保持不变，防止截断后的文字在列表切换时抖动重排。
 
 Every push enters one merge: only a higher revision replaces the snapshot, and
 an equal or lower one is dropped. Reads are sequenced per scope. A server

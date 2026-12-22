@@ -27,8 +27,6 @@ const STATUS_ICON = {
   completed: { name: 'checkbox-circle', color: 'var(--status-success)' },
 } satisfies Record<SessionTodoItem['status'], { name: IconName; color?: string }>;
 
-const ACTIVE_ROW_CLASS = 'bg-[color-mix(in_srgb,var(--status-info)_11%,transparent)] text-foreground shadow-[inset_2px_0_0_0_var(--status-info)] rtl:shadow-[inset_-2px_0_0_0_var(--status-info)]';
-
 const StatusIcon: React.FC<{ icon: { name: IconName; color?: string }; className?: string }> = ({ icon, className }) => (
   <Icon
     name={icon.name}
@@ -101,7 +99,7 @@ export const WorkStatusTasksSection: React.FC<Props> = ({ sessionId, directory }
                 )}
                 tooltip={todo.content}
                 ariaCurrent={inProgress ? 'step' : undefined}
-                className={inProgress ? ACTIVE_ROW_CLASS : undefined}
+                className={inProgress ? 'text-foreground' : undefined}
               />
             );
           })}

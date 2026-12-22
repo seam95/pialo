@@ -149,6 +149,8 @@ describe('WorkStatusTasksSection', () => {
     const current = harness.host.querySelectorAll('[aria-current="step"]');
     expect(current).toHaveLength(1);
     expect(current[0]?.textContent).toContain('Writing parser');
+    expect(current[0]?.classList.contains('text-foreground')).toBe(true);
+    expect(/(?:^|\s)(?:bg-|shadow-)/.test(current[0]?.className ?? '')).toBe(false);
   });
 
   test('completed items are struck through', async () => {
