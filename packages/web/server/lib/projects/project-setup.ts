@@ -1,3 +1,4 @@
+import { DEFAULT_PLAN_MODE_DIRECTORY, normalizePlanModeDirectory } from '@pialo/contracts';
 import { isRecord } from '../shared/guards.js';
 import crypto from 'node:crypto';
 import { z } from 'zod';
@@ -88,11 +89,28 @@ const sanitizeIdList = z.unknown().transform((value): string[] => {
   return ids;
 }).parse;
 
+export const sanitizePlanModeDirectoryOverride = z.unknown().transform((value): string | undefined => {
+  if (!isText(value) || value.trim().length === 0) return undefined;
+  const parsed = normalizePlanModeDirectory(value);
+  return parsed.ok ? parsed.value : undefined;
+}).parse;
+
+export const planModeDirectoryOf = (
+  setup: PersonalProjectSetup | undefined,
+  globalDirectory: string | undefined,
+): string => {
+  const projectOverride = sanitizePlanModeDirectoryOverride(setup?.planModeDirectory);
+  if (projectOverride !== undefined) return projectOverride;
+  const globalOverride = sanitizePlanModeDirectoryOverride(globalDirectory);
+  if (globalOverride !== undefined) return globalOverride;
+  return DEFAULT_PLAN_MODE_DIRECTORY;
+};
+
 export const projectSetupViewOf = z.unknown().transform((raw): PersonalProjectSetup => {
   const document = isObjectRecord(raw) ? raw : {};
   const projectActions = sanitizeProjectActions(document.projectActions);
   const primaryRaw = trimmedString(document.projectActionsPrimaryId);
-  return {
+  const view: PersonalProjectSetup = {
     setupWorktree: sanitizeSetupCommands(document['setup-worktree']),
     setupWorktreeWait: isBoolean(document['setup-worktree-wait']) ? document['setup-worktree-wait'] : null,
     setupWorktreeMode: isWorktreeMode(document.setupWorktreeMode) ? document.setupWorktreeMode : 'append',
@@ -103,6 +121,9 @@ export const projectSetupViewOf = z.unknown().transform((raw): PersonalProjectSe
     hiddenSharedActionIds: sanitizeIdList(document.hiddenSharedActionIds),
     sharedTrust: sharedTrustOf(document.sharedTrust),
   };
+  const planModeDirectory = sanitizePlanModeDirectoryOverride(document.planModeDirectory);
+  if (planModeDirectory !== undefined) view.planModeDirectory = planModeDirectory;
+  return view;
 }).parse;
 
 const sharedTrustOf = z.unknown().transform((value): PersonalProjectSetup['sharedTrust'] => {
@@ -132,6 +153,17 @@ export const projectSetupPatchToStored = z.unknown().transform((patch): StoredPr
   if ('createWorktreeCommand' in patch) {
     if (!isText(patch.createWorktreeCommand)) throw new Error('createWorktreeCommand must be a string');
     stored.createWorktreeCommand = sanitizeCreateWorktreeCommand(patch.createWorktreeCommand) || undefined;
+  }
+  if ('planModeDirectory' in patch) {
+    const raw = patch.planModeDirectory;
+    if (raw !== null && !isText(raw)) throw new Error('planModeDirectory must be a string or null');
+    if (raw === null || raw.trim().length === 0) {
+      stored.planModeDirectory = undefined;
+    } else {
+      const parsed = normalizePlanModeDirectory(raw);
+      if (!parsed.ok) throw new Error(`planModeDirectory must be valid: ${parsed.error}`);
+      stored.planModeDirectory = parsed.value;
+    }
   }
   if ('projectActions' in patch) {
     if (!Array.isArray(patch.projectActions)) throw new Error('projectActions must be an array');

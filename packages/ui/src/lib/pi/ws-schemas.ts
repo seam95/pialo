@@ -43,6 +43,7 @@ import type {
 import { WS_CHANNELS, WS_METHODS } from "@pialo/contracts"
 import { catalogRefreshSchema, githubSkillScanSchema, mcpImportRunSchema, mcpScanSchema, mcpTestServerSchema, packagesUpdateCheckResultSchema, promptDocumentSchema, promptSettingsSnapshotSchema, skillDocumentSchema, skillImportRunSchema, skillScanSchema, skillSettingsSnapshotSchema, skillSettingsWithRefreshSchema, skillUpdateFromSourceSchema, skillUpdatesCheckSchema, wirePackagesSchema, wireSkillSchema } from "./ws-schemas-import"
 import { sessionTodosChangedPushSchema, sessionTodosSnapshotSchema } from "./ws-schemas-session-todos"
+import { planApproveResultSchema, sessionPlanStateSchema } from "./ws-schemas-plan"
 import { visualizationStateRecordSchema } from "./ws-schemas-visualize"
 import { sessionContextBreakdownSchema } from "./ws-schemas-session-context-breakdown"
 import { sessionContextRequestSnapshotSchema } from "./ws-schemas-session-context-request"
@@ -602,6 +603,7 @@ export const wsPushSchema = z.discriminatedUnion("channel", [
   z.object({ ...basePush, channel: z.literal(WS_CHANNELS.hostPiSettingsChanged), data: hostPiSettingsSchema.nullable() }),
   z.object({ ...basePush, channel: z.literal(WS_CHANNELS.catalogChanged), data: catalogChangedSchema }),
   z.object({ ...basePush, channel: z.literal(WS_CHANNELS.sessionTodosChanged), data: sessionTodosChangedPushSchema }),
+  z.object({ ...basePush, channel: z.literal(WS_CHANNELS.sessionPlanChanged), data: sessionPlanStateSchema }),
   z.object({ ...basePush, channel: z.literal(WS_CHANNELS.subsessionProposalsChanged), data: subsessionProposalsSchema }),
   z.object({ ...basePush, channel: z.literal(WS_CHANNELS.subsessionQueuedNotesChanged), data: subsessionQueuedNotesSnapshotSchema }),
   z.object({ ...basePush, channel: z.literal(WS_CHANNELS.visualizeStateChanged), data: visualizationStateRecordSchema }),
@@ -948,6 +950,11 @@ export const METHOD_RESULT_SCHEMAS = {
   }) satisfies z.ZodType<BackgroundCommandOutputResult>,
   [WS_METHODS.backgroundCommandStop]: z.object({ stopped: z.boolean() }),
   [WS_METHODS.sessionTodosGet]: sessionTodosSnapshotSchema,
+  [WS_METHODS.sessionPlanGet]: sessionPlanStateSchema,
+  [WS_METHODS.sessionPlanSetMode]: sessionPlanStateSchema,
+  [WS_METHODS.sessionPlanReview]: sessionPlanStateSchema,
+  [WS_METHODS.sessionPlanReviewStop]: sessionPlanStateSchema,
+  [WS_METHODS.sessionPlanApprove]: planApproveResultSchema,
   [WS_METHODS.subsessionListProposals]: z.object({ proposals: z.array(subsessionProposalSchema) }),
   [WS_METHODS.subsessionStartProposal]: z.object({ session: sessionSummarySchema }),
   [WS_METHODS.subsessionDismissProposal]: z.object({ dismissed: z.literal(true) }),

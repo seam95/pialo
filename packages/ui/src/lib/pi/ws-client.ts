@@ -237,6 +237,7 @@ export class PiWsClient {
       case "catalog.changed":
       case "session.resourcesChanged":
       case "session.todosChanged":
+      case "session.planChanged":
       case "visualize.stateChanged":
       case "session.waitsChanged":
       case "subsession.proposalsChanged":

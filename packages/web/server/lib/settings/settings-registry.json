@@ -157,6 +157,12 @@
     "agentWorktreeToolEnabled": {
       "scope": "instance"
     },
+    "agentPlanModeEnabled": {
+      "scope": "instance"
+    },
+    "planModeDirectory": {
+      "scope": "instance"
+    },
     "subsessionWaitsEnabled": {
       "scope": "instance"
     },

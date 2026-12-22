@@ -10,6 +10,8 @@ import {
   applySharedProjectSetupPatch,
   isSharedProjectConfigEmpty,
   mergeProjectSetup,
+  planModeDirectoryOf,
+  SHARED_SETUP_KEYS,
   serializeSharedProjectConfig,
   parseSharedProjectConfig,
   sharedTrustHashOf,
@@ -150,6 +152,19 @@ describe('project setup sanitizers', () => {
     expect(projectSetupPatchToStored({ sharedTrustHash: null })).toEqual({ sharedTrust: undefined });
     expect(projectSetupPatchToStored({ sharedTrustHash: 'sha256:x' }).sharedTrust).toMatchObject({ hash: 'sha256:x' });
     expect(() => projectSetupPatchToStored([])).toThrow('patch must be');
+    expect(projectSetupPatchToStored({ planModeDirectory: ' .pialo\\plans\\ ' })).toEqual({ planModeDirectory: '.pialo/plans' });
+    expect(projectSetupPatchToStored({ planModeDirectory: '   ' })).toEqual({ planModeDirectory: undefined });
+    expect(projectSetupPatchToStored({ planModeDirectory: null })).toEqual({ planModeDirectory: undefined });
+    expect(() => projectSetupPatchToStored({ planModeDirectory: '../outside' })).toThrow('planModeDirectory must be valid');
+    expect(() => projectSetupPatchToStored({ planModeDirectory: '/abs/plans' })).toThrow('planModeDirectory must be valid');
+    expect(() => projectSetupPatchToStored({ planModeDirectory: 42 })).toThrow('planModeDirectory must be a string');
+    expect(SHARED_SETUP_KEYS).not.toContain('planModeDirectory');
+    expect(planModeDirectoryOf({ ...emptyPersonal, planModeDirectory: 'custom/plans' }, 'global/plans')).toBe('custom/plans');
+    expect(planModeDirectoryOf(emptyPersonal, 'global/plans')).toBe('global/plans');
+    expect(planModeDirectoryOf(emptyPersonal, undefined)).toBe('docs/plans');
+    expect(planModeDirectoryOf(emptyPersonal, '../bad')).toBe('docs/plans');
+    expect(projectSetupViewOf({ planModeDirectory: 'custom\\plans\\' }).planModeDirectory).toBe('custom/plans');
+    expect(projectSetupViewOf({ planModeDirectory: '../escape' })).not.toHaveProperty('planModeDirectory');
   });
 });
 

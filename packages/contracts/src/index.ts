@@ -246,6 +246,30 @@ export type {
 } from "./sessionTodos.js";
 export { SESSION_TODO_STATUSES } from "./sessionTodos.js";
 
+export type {
+  PlanApproveDirtyDecisionResult,
+  PlanApproveMode,
+  PlanApproveResult,
+  PlanApproveSuccessResult,
+  PlanDirectoryValidationResult,
+  PlanDirtyPolicy,
+  PlanModeStatus,
+  PlanReviewFinding,
+  PlanReviewSeverity,
+  PlanReviewSnapshot,
+  PlanReviewStatus,
+  PlanVersion,
+  SessionPlanApproveParams,
+  SessionPlanReviewParams,
+  SessionPlanReviewStopParams,
+  SessionPlanState,
+} from "./planMode.js";
+export {
+  DEFAULT_PLAN_MODE_DIRECTORY,
+  PLAN_MODE_DIRECTORY_MAX_LENGTH,
+  normalizePlanModeDirectory,
+} from "./planMode.js";
+
 export type { WireError, WsErrorCode } from "./errors.js";
 export { isWsErrorCode, WS_ERROR_CODES } from "./errors.js";
 

@@ -8,7 +8,7 @@ import type { createSettingsNormalizationRuntime } from './settings-normalizatio
 import type { normalizeTunnelProvider, normalizeTunnelMode, normalizeOptionalPath } from '../tunnels/types.js';
 import { PROVIDER_LOGO_MIMES } from '../appearance/provider-logo-routes.js'; import { subsessionSettingsOf } from './subsession-settings.js';
 import { type ActivitySettings, sanitizeActivitySettings } from './sanitize-activity-settings.js';
-import { AGENT_TOOL_BOOLEAN_KEYS, VISUALIZE_BOOLEAN_KEYS, agentVisualizeEnabledOf } from './settings-agent-tools.js';
+import { agentVisualizeEnabledOf, sanitizeAgentToolSettings } from './settings-agent-tools.js';
 import { getVisualizeNetworkPolicy } from '../security/visualize-policy.js'; import { mergePersistedProjects } from './settings-projects.js';
 
 const PERMISSION_MODES = ['ask', 'safety', 'auto'] as const;
@@ -226,8 +226,7 @@ type BooleanSettingsKey =
   | 'showToolFileIcons' | 'collapsibleUserMessages' | 'stickyUserHeader'
   | 'promptNavigatorEnabled' | 'wideChatLayoutEnabled' | 'showSplitAssistantMessageActions' | 'directoryShowHidden'
   | 'filesViewShowGitignored' | 'dictationEnabled' | 'dictationAutoSend'
-  | (typeof AGENT_TOOL_BOOLEAN_KEYS)[number]
-  | (typeof VISUALIZE_BOOLEAN_KEYS)[number];
+  | 'agentScheduleToolEnabled' | 'agentTodosToolEnabled' | 'agentVisualizeEnabled' | 'agentBackgroundCommandsToolEnabled' | 'agentWorktreeToolEnabled' | 'agentPlanModeEnabled' | 'visualizeOfflineOnly';
 
 type StringSettingsKey =
   | 'themeId' | 'locale' | 'lightThemeId' | 'darkThemeId' | 'splashBgLight' | 'splashFgLight' | 'splashBgDark'
@@ -238,7 +237,7 @@ type StringSettingsKey =
   | 'terminalShell' | 'openInAppId' | 'globalBehaviorPrompt'
   | 'sttServerUrl' | 'sttModel' | 'sttEndpointPath' | 'sttLocalModel' | 'sttLanguage' | 'sidebarProjectDisplayMode'
   | 'sidebarViewMode' | 'sidebarListSessionGrouping' | 'sidebarGrouping' | 'sidebarProjectSortOrder'
-  | 'selectionApprovalText';
+  | 'selectionApprovalText' | 'planModeDirectory';
 
 type ClearableStringSettingsKey =
   | 'managedRemoteTunnelHostname' | 'managedRemoteTunnelSelectedPresetId' | 'defaultModel' | 'defaultVariant'
@@ -952,9 +951,7 @@ export const createSettingsHelpers = (dependencies: SettingsHelpersDependencies)
     if (candidate.mobileReturnKeySends === true || candidate.mobileReturnKeySends === false) {
       result.mobileReturnKeySends = candidate.mobileReturnKeySends;
     }
-    for (const key of [...AGENT_TOOL_BOOLEAN_KEYS, ...VISUALIZE_BOOLEAN_KEYS]) {
-      if (isBoolean(candidate[key])) result[key] = candidate[key];
-    }
+    sanitizeAgentToolSettings(candidate, result);
     if (isBoolean(candidate.showToolFileIcons)) {
       result.showToolFileIcons = candidate.showToolFileIcons;
     }

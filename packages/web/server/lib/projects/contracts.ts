@@ -28,6 +28,7 @@ export interface SharedProjectConfig {
 export interface PersonalProjectSetup extends SharedProjectConfig {
   setupWorktreeMode: 'append' | 'replace';
   createWorktreeCommand: string;
+  planModeDirectory?: string;
   projectActionsPrimaryId: string | null;
   hiddenSharedActionIds: string[];
   sharedTrust: { hash: string; trustedAt: number } | null;
@@ -43,6 +44,7 @@ export interface StoredProjectSetupPatch {
   'setup-worktree-wait'?: boolean;
   teardownWorktree?: string[];
   createWorktreeCommand?: string | undefined;
+  planModeDirectory?: string | undefined;
   projectActions?: ProjectAction[];
   projectActionsPrimaryId?: string | undefined;
   hiddenSharedActionIds?: string[];
@@ -59,6 +61,7 @@ export interface WorktreeSetupInput {
     setupWorktree: string[];
     setupWorktreeMode: PersonalProjectSetup['setupWorktreeMode'];
     createWorktreeCommand?: string;
+    planModeDirectory?: string;
   };
 }
 

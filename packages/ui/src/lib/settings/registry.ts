@@ -1,3 +1,4 @@
+import { normalizePlanModeDirectory } from '@pialo/contracts';
 import type { ProjectEntry, TerminalShell } from '@/lib/api/types';
 import { getDirectoryShowHidden, setDirectoryShowHidden } from '@/lib/directoryShowHidden';
 import { getFilesViewShowGitignored, setFilesViewShowGitignored } from '@/lib/filesViewShowGitignored';
@@ -200,6 +201,15 @@ export const SETTINGS_REGISTRY = {
   subsessionNewTaskPrompt: field({ scope: 'instance', parse: parseOneOf(['ask', 'here', 'new_session']), ui: uiStore('subsessionNewTaskPrompt', (v) => useUIStore.getState().setSubsessionNewTaskPrompt(v)) }),
   agentTodosToolEnabled: field({ scope: 'instance', parse: parseBoolean, ui: uiStore('agentTodosToolEnabled', (v) => useUIStore.getState().setAgentTodosToolEnabled(v)) }),
   agentWorktreeToolEnabled: field({ scope: 'instance', parse: parseBoolean, ui: uiStore('agentWorktreeToolEnabled', (v) => useUIStore.getState().setAgentWorktreeToolEnabled(v)) }),
+  agentPlanModeEnabled: field({ scope: 'instance', parse: parseBoolean }),
+  planModeDirectory: field({
+    scope: 'instance',
+    parse: (value) => {
+      if (typeof value !== 'string') return undefined;
+      const normalized = normalizePlanModeDirectory(value);
+      return normalized.ok ? normalized.value : undefined;
+    },
+  }),
   subsessionWaitsEnabled: field({ scope: 'instance', parse: parseBoolean, ui: uiStore('subsessionWaitsEnabled', (v) => useUIStore.getState().setSubsessionWaitsEnabled(v)) }),
   subsessionLeadEnabled: field({ scope: 'instance', parse: parseBoolean, ui: uiStore('subsessionLeadEnabled', (v) => useUIStore.getState().setSubsessionLeadEnabled(v)) }),
   autoDeleteEnabled: field({ scope: 'instance', parse: parseBoolean, ui: uiStore('autoDeleteEnabled', (v) => useUIStore.getState().setAutoDeleteEnabled(v)) }),

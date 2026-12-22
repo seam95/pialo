@@ -84,6 +84,13 @@ import type { SessionTodosChangedPush, SessionTodoScope, SessionTodosSnapshot } 
 import type { VisualizationStateRecord, VisualizationWidgetStatePayload } from "./visualization.js";
 import type { SessionContextBreakdown, SessionContextBreakdownScope } from "./sessionContextBreakdown.js";
 import type { SessionContextRequestScope, SessionContextRequestSnapshot } from "./sessionContextRequest.js";
+import type {
+  PlanApproveResult,
+  SessionPlanApproveParams,
+  SessionPlanReviewParams,
+  SessionPlanReviewStopParams,
+  SessionPlanState,
+} from "./planMode.js";
 
 export const PROTOCOL_VERSION = 1;
 export const WS_MAX_FRAME_BYTES = 16 * 1024 * 1024;
@@ -129,6 +136,11 @@ export const WS_METHODS = {
   sessionExtUiReply: "session.extUiReply",
   sessionRespondToTool: "session.respondToTool",
   sessionTodosGet: "session.todosGet",
+  sessionPlanGet: "session.planGet",
+  sessionPlanSetMode: "session.planSetMode",
+  sessionPlanReview: "session.planReview",
+  sessionPlanReviewStop: "session.planReviewStop",
+  sessionPlanApprove: "session.planApprove",
   sessionContextBreakdown: "session.contextBreakdown",
   sessionContextRequest: "session.contextRequest",
   mcpStatus: "mcp.status",
@@ -241,6 +253,7 @@ export const WS_CHANNELS = {
   mcpStatus: "mcp.status",
   sessionResourcesChanged: "session.resourcesChanged",
   sessionTodosChanged: "session.todosChanged",
+  sessionPlanChanged: "session.planChanged",
   hostDefaultsChanged: "host.defaultsChanged",
   hostPiSettingsChanged: "host.piSettingsChanged",
   catalogChanged: "catalog.changed",
@@ -267,6 +280,7 @@ export interface WsMethodMap {
       projectId?: string;
       model?: ModelRef;
       thinkingLevel?: ThinkingLevel;
+      planMode?: boolean;
     };
     result: { session: SessionSummary };
   };
@@ -718,6 +732,26 @@ export interface WsMethodMap {
     };
     result: { state: VisualizationStateRecord };
   };
+  "session.planGet": {
+    params: { sessionId: string; directory?: string };
+    result: SessionPlanState;
+  };
+  "session.planSetMode": {
+    params: { sessionId: string; directory?: string; enabled: boolean };
+    result: SessionPlanState;
+  };
+  "session.planReview": {
+    params: SessionPlanReviewParams;
+    result: SessionPlanState;
+  };
+  "session.planReviewStop": {
+    params: SessionPlanReviewStopParams;
+    result: SessionPlanState;
+  };
+  "session.planApprove": {
+    params: SessionPlanApproveParams;
+    result: PlanApproveResult;
+  };
 }
 
 export type WsMethodName = SameUnion<
@@ -781,6 +815,7 @@ export type WsPushData =
   | { directory: string | null; status: McpStatusSnapshot }
   | { sessionId: string; resources: SessionResourcesSnapshot }
   | SessionTodosChangedPush
+  | SessionPlanState
   | import("./piEcosystem.js").SubsessionProposalsChangedPush
   | import("./piEcosystem.js").SubsessionQueuedNotesChangedPush
   | import("./piEcosystem.js").SessionWaitsSnapshot

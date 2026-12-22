@@ -90,7 +90,7 @@ describe('settings helpers', () => {
     const active = {
       agentScheduleToolEnabled: true, agentTodosToolEnabled: false,
       agentVisualizeEnabled: true, agentBackgroundCommandsToolEnabled: false,
-      agentWorktreeToolEnabled: true,
+      agentWorktreeToolEnabled: true, agentPlanModeEnabled: false,
     };
     expect(helpers.sanitizeSettingsUpdate({ ...removed, ...active })).toEqual(active);
     const response = helpers.formatSettingsResponse({ ...removed, ...active });
@@ -100,6 +100,19 @@ describe('settings helpers', () => {
     }
   });
 
+
+  it('validates agentPlanModeEnabled and planModeDirectory without fabricating defaults', () => {
+    const helpers = createTestHelpers();
+    expect(helpers.sanitizeSettingsUpdate({ agentPlanModeEnabled: false, planModeDirectory: 'docs\\my-plans\\' }))
+      .toEqual({ agentPlanModeEnabled: false, planModeDirectory: 'docs/my-plans' });
+    expect(helpers.sanitizeSettingsUpdate({ agentPlanModeEnabled: 'yes', planModeDirectory: '../outside' }))
+      .toEqual({});
+    expect(helpers.sanitizeSettingsUpdate({ planModeDirectory: '/tmp/plans' })).toEqual({});
+    expect(helpers.sanitizeSettingsUpdate({ planModeDirectory: '   ' })).toEqual({ planModeDirectory: 'docs/plans' });
+    const empty = helpers.formatSettingsResponse({});
+    expect(empty).not.toHaveProperty('agentPlanModeEnabled');
+    expect(empty).not.toHaveProperty('planModeDirectory');
+  });
 
   it('keeps the visualize switch and the offline-only switch as booleans, inheriting the retired page-rendering switch', () => {
     const helpers = createTestHelpers();
@@ -896,7 +909,7 @@ describe('settings registry gate', () => {
     desktopLanAccessEnabled: true, desktopKeepAwakeEnabled: true, desktopMinimizeToTrayEnabled: true, desktopUpdateChannel: 'canary', serverUpdateChannel: 'canary', desktopLinuxNativeFrame: true, sidebarShowChatsSection: false, sidebarShowWorkSection: false, sidebarShowPinnedSection: true, sidebarDetailedZoneRows: true, sidebarShowSessionTime: false, sidebarWorktreeNameByBranch: true,
     desktopUiPassword: 'secret', skillCatalogs: [{ id: 'c', label: 'C', source: 'https://x' }],
     defaultGitIdentityId: 'global', permissionAutoAccept: { sessions: { s: true }, revision: 1 }, permissionDefaultMode: 'safety',
-    agentScheduleToolEnabled: true, agentTodosToolEnabled: true, agentVisualizeEnabled: true, visualizeOfflineOnly: false, agentBackgroundCommandsToolEnabled: true, agentWorktreeToolEnabled: true,
+    agentScheduleToolEnabled: true, agentTodosToolEnabled: true, agentVisualizeEnabled: true, visualizeOfflineOnly: false, agentBackgroundCommandsToolEnabled: true, agentWorktreeToolEnabled: true, agentPlanModeEnabled: true, planModeDirectory: 'docs/plans',
     subsessionNewTaskPrompt: 'new_session',
     autoDeleteEnabled: true, autoDeleteAfterDays: 30, sessionRetentionOnlyArchived: false, sessionRetentionIncludeInWork: true, sessionRetentionAction: 'archive', terminalShell: 'zsh', terminalLoginShells: ['zsh'], terminalCloseOnExit: false, terminalOpenOnProjectAction: false,
     openInAppId: 'vscode', dictationEnabled: true, dictationAutoSend: true, sttProvider: 'local', sttServerUrl: 'http://localhost:8001/v1', sttEndpointPath: '/speech_to_text', sttModel: 'm', sttLocalModel: 'm', sttLanguage: 'en', sttCorrectTranscript: true,
