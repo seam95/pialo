@@ -48,6 +48,7 @@ import { shownContextModes, zoneOfMode } from '@/lib/workspace/zones';
 import { ContextRailSurfacesDialog } from './ContextRailSurfacesDialog';
 import { ContextRailTooltipDetails } from './ContextRailUsage';
 import { ZoneMoveMenuItems } from './ZoneMoveMenuItems';
+import { preloadContextSurface } from './contextSurfaceLoaders';
 import { startZoneDragGesture, type ZoneDragGesture } from './zoneDrag';
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu';
 
@@ -121,6 +122,8 @@ const ContextPanelRailItem = React.memo(function ContextPanelRailItem({
             {...attributes}
             {...listeners}
             onClick={() => onSelect(surface)}
+            onPointerEnter={() => preloadContextSurface(surface.mode)}
+            onFocus={() => preloadContextSurface(surface.mode)}
             aria-label={badgeAriaLabel ?? label}
             aria-pressed={isActive}
             data-context-surface={surface.id}

@@ -304,10 +304,17 @@ function installToggleProbe(targets, isOpenOf) {
             current.resize.firstAt ??= now
             current.resize.lastAt = now
             // Without a declared transition there is no transitionend: the
-            // toggle ends once the width stopped changing.
+            // toggle ends once the width stopped changing and any spring finished.
             if (!(current.declaredMs > 0)) {
               clearTimeout(current.quietTimer)
-              current.quietTimer = setTimeout(() => settle(current, false), 150)
+              const trySettle = () => {
+                if (current.element?.hasAttribute("data-spring-animating")) {
+                  current.quietTimer = setTimeout(trySettle, 50)
+                  return
+                }
+                settle(current, false)
+              }
+              current.quietTimer = setTimeout(trySettle, 150)
             }
           }
           current.resize.last = width

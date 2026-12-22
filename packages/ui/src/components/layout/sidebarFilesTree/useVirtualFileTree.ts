@@ -2,6 +2,7 @@ import React from 'react';
 import { defaultRangeExtractor, measureElement, useVirtualizer, type Range } from '@tanstack/react-virtual';
 
 import { buildFileTreeRows, withPinnedRowIndexes } from '../fileTreeRows';
+import { cancelWhenLayoutSettled, isLayoutAnimating, runWhenLayoutSettled } from '@/lib/layoutAnimation';
 import type { FileNode } from './fileNode';
 
 const FILE_TREE_ROW_ESTIMATE_PX = 28;
@@ -72,32 +73,47 @@ export const useVirtualFileTree = ({
     if (treeRowWidthsRef.current.get(path) === width) return;
     treeRowWidthsRef.current.set(path, width);
     if (treeWidthFrameRef.current !== null) return;
-    treeWidthFrameRef.current = requestAnimationFrame(() => {
-      treeWidthFrameRef.current = null;
-      if (treeListRef.current) writeTreeWidth(treeListRef.current);
-    });
+    const flush = () => {
+      if (isLayoutAnimating()) {
+        runWhenLayoutSettled(flush);
+        return;
+      }
+      treeWidthFrameRef.current = requestAnimationFrame(() => {
+        treeWidthFrameRef.current = null;
+        if (treeListRef.current) writeTreeWidth(treeListRef.current);
+      });
+    };
+    flush();
   }, [treeListRef, writeTreeWidth]);
   React.useEffect(() => () => {
     if (treeWidthFrameRef.current !== null) cancelAnimationFrame(treeWidthFrameRef.current);
   }, []);
   React.useLayoutEffect(() => {
     if (!treeListElement) return;
-    const widths = treeRowWidthsRef.current;
-    for (const path of widths.keys()) {
-      if (!treeRowIndexByPath.has(path)) widths.delete(path);
+    const measure = () => {
+      const widths = treeRowWidthsRef.current;
+      for (const path of widths.keys()) {
+        if (!treeRowIndexByPath.has(path)) widths.delete(path);
+      }
+      const scrollLeft = treeScrollElement?.scrollLeft ?? 0;
+      treeListElement.style.removeProperty('--tr-file-tree-width');
+      const listWidth = treeListElement.clientWidth;
+      for (const row of treeListElement.children) {
+        const path = row instanceof HTMLElement ? row.dataset.treeRowPath : undefined;
+        if (!path) continue;
+        const width = row.getBoundingClientRect().width;
+        if (width > listWidth + 0.5) widths.set(path, width);
+        else widths.delete(path);
+      }
+      writeTreeWidth(treeListElement);
+      if (treeScrollElement) treeScrollElement.scrollLeft = scrollLeft;
+    };
+    if (isLayoutAnimating()) {
+      runWhenLayoutSettled(measure);
+      return () => cancelWhenLayoutSettled(measure);
     }
-    const scrollLeft = treeScrollElement?.scrollLeft ?? 0;
-    treeListElement.style.removeProperty('--tr-file-tree-width');
-    const listWidth = treeListElement.clientWidth;
-    for (const row of treeListElement.children) {
-      const path = row instanceof HTMLElement ? row.dataset.treeRowPath : undefined;
-      if (!path) continue;
-      const width = row.getBoundingClientRect().width;
-      if (width > listWidth + 0.5) widths.set(path, width);
-      else widths.delete(path);
-    }
-    writeTreeWidth(treeListElement);
-    if (treeScrollElement) treeScrollElement.scrollLeft = scrollLeft;
+    measure();
+    return undefined;
   }, [treeListElement, treeRowIndexByPath, treeScrollElement, writeTreeWidth]);
   const treeVirtualizer = useVirtualizer<HTMLElement, HTMLLIElement>({
     count: treeRows.length,

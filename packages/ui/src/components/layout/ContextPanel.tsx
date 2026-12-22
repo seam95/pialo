@@ -38,6 +38,7 @@ import { Icon } from "@/components/icon/Icon";
 import { CONTEXT_SURFACES } from '@/lib/surfaces/registry';
 import { beginLayoutAnimation, cancelWhenLayoutSettled, holdLayoutAnimation, LAYOUT_ANIMATION_EASING, runWhenLayoutSettled } from '@/lib/layoutAnimation';
 import { useLayoutAnimationMs } from '@/hooks/useLayoutAnimationMs';
+import { useContextPanelSpring } from '@/hooks/useContextPanelSpring';
 import { WORK_STATUS_COLUMN_WIDTH } from '@/components/chat/work-status/useWorkStatusVisibility';
 import { setWorkStatusHost, useRightSlotStore } from './rightSlot';
 import { sidebarPendingWidth } from './sidebarPendingWidth';
@@ -864,6 +865,21 @@ export const ContextPanel: React.FC<{ zone?: ContextZone }> = ({ zone = 'right' 
     sizeFromDragRef.current = false;
   });
 
+  const numericTargetSize = !isOpen
+    ? (workStatusColumn ? WORK_STATUS_COLUMN_WIDTH : 0)
+    : cardBesidePanel
+      ? size + WORK_STATUS_COLUMN_WIDTH
+      : size;
+  useContextPanelSpring({
+    panelRef,
+    cardRef,
+    targetSize: numericTargetSize,
+    isOpen,
+    isVertical,
+    isResizing: isResizing || sizeFromDragRef.current,
+    coverChanged,
+  });
+
   const contentHidden = !isZoneExposed(isOpen, useOpenWhenSettled(isOpen), activeTab?.mode);
   const contentShown = useOpenUntilSettled(isOpen);
   const panelStyle: React.CSSProperties = {
@@ -871,8 +887,6 @@ export const ContextPanel: React.FC<{ zone?: ContextZone }> = ({ zone = 'right' 
     ...(isVertical
       ? { height: slotSize, maxHeight: '100%' }
       : { width: slotSize, maxWidth: '100%' }),
-    transitionDuration: coverChanged || isResizing ? '0ms' : `${layoutAnimationMs}ms`,
-    transitionTimingFunction: LAYOUT_ANIMATION_EASING,
   };
 
   const cardSize = `calc(var(${geometry.sizeVariable}) - ${geometry.gutterSize})`;
@@ -895,8 +909,6 @@ export const ContextPanel: React.FC<{ zone?: ContextZone }> = ({ zone = 'right' 
         'flex min-h-0 flex-col overflow-clip bg-background',
         'isolate',
         isVertical ? 'relative w-full flex-shrink-0' : 'relative h-full flex-shrink-0',
-        isVertical ? 'transition-[height]' : 'transition-[width]',
-        'motion-reduce:transition-none',
       )}
       style={panelStyle}
     >
@@ -924,7 +936,7 @@ export const ContextPanel: React.FC<{ zone?: ContextZone }> = ({ zone = 'right' 
           zone === 'bottom' && (rightSlotFilled ? 'me-0' : 'me-1.5'),
           isVertical ? null : 'h-[calc(100%-0.5rem)]',
           'tr-panel-edge overflow-hidden rounded-[10px] bg-background',
-          isVertical ? 'transition-[height,opacity]' : 'transition-[width,opacity,margin-inline-start]',
+          isVertical ? 'transition-[height]' : 'transition-[width,margin-inline-start]',
           !isOpen && 'opacity-0',
           contentHidden && 'pointer-events-none select-none'
         )}

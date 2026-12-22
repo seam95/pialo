@@ -2,6 +2,7 @@ import React from 'react';
 
 import { TerminalView } from '@/components/views/TerminalView';
 import { lazyWithChunkRecovery } from '@/lib/chunkLoadRecovery';
+import { loadDiffView, loadFilesView } from './contextSurfaceLoaders';
 import { ChatView } from '@/components/views/ChatView';
 import { Icon } from '@/components/icon/Icon';
 import { useEffectiveDirectory } from '@/hooks/useEffectiveDirectory';
@@ -38,8 +39,8 @@ import { isZoneExposed, ZoneClosingContext, ZoneInteractiveContext } from './zon
 import { PauseClock } from '@/components/ui/pause-clock';
 import { DockedPanelSurfaceContext } from '@/hooks/usePageColors';
 
-const DiffView = lazyWithChunkRecovery(() => import('@/components/views/DiffView').then((m) => ({ default: m.DiffView })));
-const FilesView = lazyWithChunkRecovery(() => import('@/components/views/FilesView').then((m) => ({ default: m.FilesView })));
+const DiffView = lazyWithChunkRecovery(loadDiffView);
+const FilesView = lazyWithChunkRecovery(loadFilesView);
 
 const ZonePane = React.memo(function ZonePane({
   zone,

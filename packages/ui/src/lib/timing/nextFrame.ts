@@ -4,3 +4,10 @@ export function scheduleNextFrame(callback: () => void): () => void {
         cancelAnimationFrame(handle);
     };
 }
+
+export function scheduleAnimationFrame(callback: FrameRequestCallback): () => void {
+    const handle = requestAnimationFrame(callback);
+    return () => {
+        cancelAnimationFrame(handle);
+    };
+}

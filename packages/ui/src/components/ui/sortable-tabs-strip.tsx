@@ -27,6 +27,7 @@ import { Icon } from "@/components/icon/Icon";
 import { TooltipLabelWithShortcut } from '@/components/ui/action-toolbar';
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { cancelWhenLayoutSettled, isLayoutAnimating, runWhenLayoutSettled } from '@/lib/layoutAnimation';
 import { scrollTabsWithWheel } from './tab-strip-wheel';
 
 export type SortableTabsStripItem = {
@@ -265,12 +266,20 @@ export const SortableTabsStrip: React.FC<SortableTabsStripProps> = ({
       return;
     }
 
-    updateOverflow();
+    const scheduleOverflow = () => {
+      if (isLayoutAnimating()) {
+        runWhenLayoutSettled(updateOverflow);
+        return;
+      }
+      updateOverflow();
+    };
+    scheduleOverflow();
     element.addEventListener('scroll', updateOverflow, { passive: true });
-    const observer = new ResizeObserver(updateOverflow);
+    const observer = new ResizeObserver(scheduleOverflow);
     observer.observe(element);
 
     return () => {
+      cancelWhenLayoutSettled(updateOverflow);
       element.removeEventListener('scroll', updateOverflow);
       observer.disconnect();
     };

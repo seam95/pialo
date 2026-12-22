@@ -6,6 +6,7 @@ import { useUIStore } from '@/stores/useUIStore';
 import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
 import { beginLayoutAnimation, holdLayoutAnimation, LAYOUT_ANIMATION_EASING, runWhenLayoutSettled } from '@/lib/layoutAnimation';
 import { useLayoutAnimationMs } from '@/hooks/useLayoutAnimationMs';
+import { useSidebarSpring } from '@/hooks/useSidebarSpring';
 import type { SidebarPeek } from './useSidebarPeek';
 
 const SIDEBAR_CONTENT_WIDTH = 280;
@@ -32,7 +33,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, isMobile, children, cl
     const activeResizePointerIDRef = React.useRef<number | null>(null);
     const releaseResizeHoldRef = React.useRef<(() => void) | null>(null);
     const sidebarRef = React.useRef<HTMLDivElement | null>(null);
+    const asideRef = React.useRef<HTMLElement | null>(null);
     const titlebarOverlayRef = React.useRef<HTMLElement | null>(null);
+    const setAsideRef = React.useCallback((node: HTMLElement | null) => {
+        asideRef.current = node;
+        if (peek?.overlayRef) {
+            peek.overlayRef.current = node;
+        }
+    }, [peek?.overlayRef]);
 
     const clampSidebarWidth = React.useCallback((value: number) => {
         return Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, value));
@@ -124,6 +132,22 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, isMobile, children, cl
         }
     }, [isOpen, layoutAnimationMs]);
 
+    const peekState = !isOpen && peek ? peek.state : false;
+    const peeking = peekState !== false;
+    const peekAnimation = peeking && peek && peek.animationMs > 0
+        ? `${peekState === 'in' ? 'tr-sidebar-peek-in' : 'tr-sidebar-peek-out'} ${peek.animationMs}ms ${LAYOUT_ANIMATION_EASING} forwards`
+        : undefined;
+
+    useSidebarSpring({
+        sidebarRef,
+        asideRef,
+        getTitlebarOverlay,
+        targetWidth: currentWidth,
+        isOpen,
+        isResizing,
+        peeking,
+    });
+
     if (isMobile) {
         return null;
     }
@@ -185,12 +209,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, isMobile, children, cl
         releaseResizeHoldRef.current = null;
     };
 
-    const peekState = !isOpen && peek ? peek.state : false;
-    const peeking = peekState !== false;
-    const peekAnimation = peeking && peek && peek.animationMs > 0
-        ? `${peekState === 'in' ? 'tr-sidebar-peek-in' : 'tr-sidebar-peek-out'} ${peek.animationMs}ms ${LAYOUT_ANIMATION_EASING} forwards`
-        : undefined;
-
     return (
         <div
             ref={sidebarRef}
@@ -198,7 +216,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, isMobile, children, cl
             className={cn(
                 'relative flex h-full',
                 !peeking && 'overflow-hidden',
-                isResizing ? 'transition-none' : 'transition-[width,min-width,max-width] motion-reduce:transition-none',
                 'bg-sidebar',
                 className,
             )}
@@ -208,8 +225,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, isMobile, children, cl
                 maxWidth: `${currentWidth}px`,
                 ['--tr-left-sidebar-width' as string]: `${publishedWidth}px`,
                 overflowX: peeking ? undefined : 'clip',
-                transitionDuration: `${layoutAnimationMs}ms`,
-                transitionTimingFunction: LAYOUT_ANIMATION_EASING,
             }}
         >
             {isOpen && (
@@ -235,19 +250,18 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, isMobile, children, cl
                 />
             )}
             <aside
-                ref={peek?.overlayRef}
+                ref={setAsideRef}
                 data-sidebar-peek={peeking ? peekState : undefined}
                 className={cn(
                     'flex h-full shrink-0 flex-col',
                     peeking
                         ? 'absolute inset-s-0 top-0 z-[25] bg-sidebar shadow-xl'
-                        : 'relative z-10 transition-opacity ease-out motion-reduce:transition-none',
+                        : 'relative z-10',
                     isResizing && 'pointer-events-none',
                     !isOpen && !peeking && 'pointer-events-none select-none opacity-0'
                 )}
                 style={{
                     width: 'var(--tr-left-sidebar-width)',
-                    transitionDuration: `${layoutAnimationMs}ms`,
                     overflowX: 'hidden',
                     contentVisibility: contentSkipped && !peeking ? 'hidden' : undefined,
                     animation: peekAnimation,
