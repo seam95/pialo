@@ -1,6 +1,6 @@
 # Pi Host (`server/lib/pi`)
 
-The in-process host for `@earendil-works/pi-coding-agent@1.9.0`. It owns the Pi
+The in-process host for `@earendil-works/pi-coding-agent@1.11.0`. It owns the Pi
 runtime, sessions, model and provider state, image references, and the
 `/api/pi/ws` gateway. `server/lib/shared`, `server/lib/git` and `@pialo/contracts` are its only
 shared layers; the deleted upstream runtime has no remaining dependency path.
@@ -426,7 +426,7 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 - 原始请求快照先按原文计算每个条目的 Token，再把消息正文与工具参数里的图片都换成引用并剥离 `structuredContent`、`details`、`nestedCalls` 与思考签名；前缀条目与对话条目的字符串都限 64 KiB，最终帧经分级退化严格不超过 `WIRE_FRAME_BUDGET_BYTES - WIRE_RPC_ENVELOPE_SLACK_BYTES`。
 - `session.getStats` 传入 `directory` 时先按目录附着历史会话；`reasoning` 只在模型或工具上报过时出现，绝不以 `0` 冒充缺失数据。
 - 压缩后尚未产生新回复时，`compacted: true`，不返回 `messageBreakdown`，也不输出过期的窗口百分比。
-- `mcp_instructions` 取自两个系统提示段：`mcp_servers` 段的每一行，以及 `codemode` 段里指向已注册命名空间的 `- <namespace>: <说明>` 行。`codemode` 段的其余内容仍计入 `system_prompt`，并在提示段列表里显示为 `codemode`：发现机制的说明行、宿主自己工具的命名空间、内联的工具声明及其描述。两段按服务器名合并，同一服务器的 token 相加。无 `sections` 时两个段都只在指令文件和技能索引之外提取，用户 `AGENTS.md` 里的示例不会被当成真实段。
+- `mcp_instructions` 取自两个系统提示段：`mcp_servers` 段的每一行，以及 `codemode` 段里名字以 `mcp__` 开头且不带 `__<tool>` 后缀的 `- <namespace>: <说明>` 行，命名空间名后可带一段括号说明（Pi 1.10.0 起还在连的 MCP 服务器写成 `- mcp__x (connecting: ...): <说明>`，此时它还没有任何工具注册，所以判定看前缀而不看已注册工具；已注册工具的 namespace 别名仍用来把 `mcp__docs` 映射回服务器名 `docs`）。`codemode` 段的其余内容仍计入 `system_prompt`，并在提示段列表里显示为 `codemode`：发现机制的说明行、宿主自己工具的命名空间、内联的工具声明及其描述。两段按服务器名合并，同一服务器的 token 相加。无 `sections` 时两个段都只在指令文件和技能索引之外提取，用户 `AGENTS.md` 里的示例不会被当成真实段。
 
 ### 为什么按权重配平而不是逐条累加
 
@@ -455,6 +455,8 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 ### 为什么 MCP 服务说明同时从 mcp_servers 和 codemode 两段解析
 
 Pi 1.9.0 起，codemode 工具的描述不再内联工具声明，可从脚本调用的命名空间改为列在系统提示的 `codemode` 段，MCP 服务器的说明跟着命名空间走。只读 `mcp_servers` 段会把已注册服务器的说明算进系统提示词，面板上的 MCP 服务说明分类只剩还没连上的服务器。
+
+Pi 1.10.0 起还在连的 MCP 服务器也以 pending 命名空间列进这一段，行里在名字后面多一段括号说明（`- mcp__x (connecting: ...): 说明`），所以解析命名空间行时允许名字后带一段括号。这时的服务器一个工具都没注册，从工具表反查命名空间找不到它，所以判定 MCP 命名空间看的是 `mcp__` 前缀。
 
 ### 为什么 codemode 排在接线最后
 

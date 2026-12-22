@@ -124,8 +124,10 @@ function resolveSkillScope(skill: Skill, resolvedCwd: string): ContextBreakdownS
   return 'user';
 }
 
+const MCP_NAMESPACE_PREFIX = 'mcp__';
+
 function isMcpTool(name: string): boolean {
-  return name.startsWith('mcp__') || MCP_RESOURCE_TOOLS.has(name);
+  return name.startsWith(MCP_NAMESPACE_PREFIX) || MCP_RESOURCE_TOOLS.has(name);
 }
 
 interface McpToolIdentity {
@@ -142,7 +144,7 @@ function parseMcpToolIdentity(tool: Pick<ToolInfo, 'name' | 'namespace'>): McpTo
   const alias = tool.namespace?.aliases?.find((entry) => entry.trim().length > 0)?.trim();
   const nsName = tool.namespace?.name;
   const serverFromNs = nsName
-    ? (nsName.startsWith('mcp__') ? nsName.slice('mcp__'.length) : nsName)
+    ? (nsName.startsWith(MCP_NAMESPACE_PREFIX) ? nsName.slice(MCP_NAMESPACE_PREFIX.length) : nsName)
     : undefined;
   const serverName = alias || serverFromNs || (parts.length >= 3 ? (parts[1] || 'mcp') : 'mcp');
   const toolName = nsName && name.startsWith(`${nsName}__`)
@@ -160,7 +162,7 @@ function normalizeMcpExposure(exposure: ToolInfo['exposure']): ContextBreakdownM
 
 function serverNameOfNamespace(rawName: string, namespaceToServerName: ReadonlyMap<string, string>): string {
   return namespaceToServerName.get(rawName)
-    ?? (rawName.startsWith('mcp__') ? rawName.slice('mcp__'.length) : rawName);
+    ?? (rawName.startsWith(MCP_NAMESPACE_PREFIX) ? rawName.slice(MCP_NAMESPACE_PREFIX.length) : rawName);
 }
 
 function parseMcpInstructions(
@@ -195,6 +197,10 @@ interface CodemodeMcpInstructions {
   otherTokens: number;
 }
 
+function isMcpNamespaceName(name: string): boolean {
+  return name.startsWith(MCP_NAMESPACE_PREFIX) && !name.includes('__', MCP_NAMESPACE_PREFIX.length);
+}
+
 function parseCodemodeMcpInstructions(
   sectionText: string,
   namespaceToServerName: ReadonlyMap<string, string>,
@@ -205,8 +211,8 @@ function parseCodemodeMcpInstructions(
   let otherWeight = 0;
   for (const line of sectionText.split('\n')) {
     const trimmed = line.trim();
-    const rawName = trimmed.match(/^- ([A-Za-z0-9_.-]+)(?::\s*(.*))?$/)?.[1];
-    if (rawName !== undefined && namespaceToServerName.has(rawName)) {
+    const rawName = trimmed.match(/^- ([A-Za-z0-9_.-]+)(?: \([^)]*\))?(?::\s*(.*))?$/)?.[1];
+    if (rawName !== undefined && isMcpNamespaceName(rawName)) {
       serverLines.push({ serverName: serverNameOfNamespace(rawName, namespaceToServerName), weight: trimmed.length });
     } else {
       otherWeight += line.length;

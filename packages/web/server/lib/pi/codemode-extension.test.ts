@@ -21,6 +21,7 @@ interface ExtensionApi {
   on: (event: 'before_agent_start', handler: (event: { systemPromptOptions: { sections: Record<string, string> } }) => void) => void;
   getActiveTools: () => string[];
   getAllTools: () => RegisteredTool[];
+  getPendingNamespaces: () => never[];
   getSettings: () => { codemode: { mode: 'on' | 'only'; inlineBudget: number } };
 }
 
@@ -34,6 +35,7 @@ function fakeApi(tools: RegisteredTool[]) {
     },
     getActiveTools: () => active,
     getAllTools: () => tools,
+    getPendingNamespaces: () => [],
     getSettings: () => ({ codemode: { mode: 'only', inlineBudget: 0 } }),
   };
   return {

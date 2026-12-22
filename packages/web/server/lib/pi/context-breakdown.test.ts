@@ -180,6 +180,12 @@ describe('computeSessionContextBreakdown', () => {
       '- session_management: Cross-session ops',
       '</codemode>',
     ].join('\n');
+    const connectingCodemodeSection = [
+      '<codemode>',
+      '- mcp__blender (connecting: its tools are not listed yet; a call to one by name waits for it): Blender control',
+      '- mcp__docs: Documentation lookup',
+      '</codemode>',
+    ].join('\n');
     const serversSection = '<mcp_servers>\n- mcp__linear (tool_search): Issue tracking\n</mcp_servers>';
     const linearCodemodeSection = '<codemode>\n- mcp__linear: Issue tracking\n</codemode>';
     const tools = [
@@ -301,6 +307,13 @@ describe('computeSessionContextBreakdown', () => {
       getContextUsage: () => ({ tokens: 5050, contextWindow: 200_000, percent: 2.525 }),
     }, cwd);
     expect(quoted.mcpInstructions).toEqual([]);
+
+    const connecting = run({ codemode: connectingCodemodeSection });
+    expect(connecting.mcpInstructions.map((item) => item.serverName)).toEqual(['blender', 'docs']);
+    expect(connecting.mcpInstructions.every((item) => item.tokens > 0)).toBe(true);
+    const connectingSectionTokens = connecting.systemPromptSections?.find((section) => section.name === 'codemode')?.tokens ?? 0;
+    expect(connectingSectionTokens).toBeGreaterThan(0);
+    expect(connectingSectionTokens).toBeLessThan(connecting.mcpInstructions.reduce((sum, item) => sum + item.tokens, 0));
   });
 
   test('keeps inlined tool declarations and their descriptions out of the MCP instructions', () => {

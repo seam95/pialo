@@ -22,6 +22,27 @@ function isObjectExtension(value: InlineExtension): value is ObjectExtension {
   return 'factory' in value;
 }
 
+/**
+ * The two pending-namespace members the built-in mcp extension calls while a server with indirect tools connects.
+ * Mirrors Pi's loader: the declaration stays until `ready` settles, and a rejected `ready` is consumed, since a
+ * failed connect is an expected outcome in these tests and Pi's loader handles it the same way.
+ */
+function pendingNamespaceApi() {
+  const pending = new Map<string, { namespace: { name: string }; ready: Promise<unknown> }>();
+  return {
+    registerPendingNamespace: (namespace: { name: string }, ready: Promise<unknown>) => {
+      const entry = { namespace, ready: ready.then(() => undefined) };
+      const name = namespace.name;
+      pending.set(name, entry);
+      const end = () => {
+        if (pending.get(name) === entry) pending.delete(name);
+      };
+      entry.ready.then(end, end);
+    },
+    getPendingNamespaces: () => [...pending.values()],
+  };
+}
+
 let root = '';
 let agentDir = '';
 let dataDir = '';
@@ -294,6 +315,7 @@ rl.on('line', (line) => {
       getAllTools: () => registered,
       getActiveTools: () => [],
       setActiveTools: () => {},
+      ...pendingNamespaceApi(),
     });
     mcpExtension.factory(pi);
     expect(config.status(root).servers.find((server) => server.name === 'docs')?.state).toBe('idle');
@@ -457,6 +479,7 @@ function bindMcp(host: McpHost, config: McpConfig, sessionId: string, directory:
     registerShortcut: () => {},
     registerFlag: () => {},
     getFlag: () => undefined,
+    ...pendingNamespaceApi(),
     registerCommand: (name: string, options: CommandOptions) => { commands.set(name, options); },
     getMcpServers: () => [],
     getAllTools: () => registered,
