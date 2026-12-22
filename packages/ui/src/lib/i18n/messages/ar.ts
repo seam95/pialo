@@ -85,6 +85,7 @@ import { backgroundCommandLogI18n } from './background-command-log.i18n';
 import { workStepsI18n } from './work-steps.i18n';
 import { contextInspectorI18n } from './context-inspector.i18n';
 import { unifiedChangesI18n } from './unified-changes.i18n';
+import { workStatusLayoutI18n } from './work-status-layout.i18n';
 
 export const dict: Record<I18nKey, string> = {
   'quota.family.zen': 'نماذج Zen',
@@ -3769,6 +3770,7 @@ export const dict: Record<I18nKey, string> = {
   ...workStepsI18n['ar'],
   ...contextInspectorI18n['ar'],
   ...unifiedChangesI18n['ar'],
+  ...workStatusLayoutI18n['ar'],
   'settings.usage.page.state.claudeSignedOutTitle': 'لم يتم تسجيل الدخول إلى Claude Code',
   'settings.usage.page.state.claudeSignInCommand': 'شغّل هذا الأمر في الطرفية:',
   'settings.pialo.visual.field.openLinksInBrowserPanel': 'فتح الروابط في المتصفح المدمج',

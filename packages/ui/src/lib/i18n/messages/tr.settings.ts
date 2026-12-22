@@ -1147,6 +1147,7 @@ export const settingsDict = {
   'settings.pialo.keyboardShortcuts.action.toggle_context_panel_expanded.label': 'Paneli genişlet/daralt',
   'settings.pialo.keyboardShortcuts.action.add_selection_to_chat.label': 'Seçimi sohbete ekle',
   'settings.pialo.keyboardShortcuts.action.toggle_sidebar.label': 'Kenar çubuğunu aç/kapat',
+  'settings.pialo.keyboardShortcuts.action.toggle_work_status.label': "Çalışma durumu panelini aç/kapat",
   'settings.pialo.keyboardShortcuts.action.switch_context_surface.label': 'Bağlam paneli yüzeyini değiştir',
   'settings.pialo.keyboardShortcuts.action.switch_context_surface.suffix': ' + 1…0',
   'settings.pialo.keyboardShortcuts.action.new_chat.label': 'Yeni session',

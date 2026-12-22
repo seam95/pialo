@@ -266,4 +266,48 @@ describe('WorkStatusSubagentsSection', () => {
     expect(host.textContent).not.toContain('Running scan');
     expect(host.textContent).not.toContain('Already finished');
   });
+
+  test('keeps live rows visible and folds older finished rows past two with matching chevron direction', async () => {
+    await act(async () => {
+      useUIStore.setState({ workStatusExpandedSections: { subagents: true } });
+      usePiSubagentsStore.setState({
+        bySession: {
+          [ROOT_ID]: {
+            subagents: [
+              makePiSubagent('pi_done_1', 'Done one', 'completed'),
+              makePiSubagent('pi_done_2', 'Done two', 'completed'),
+              makePiSubagent('pi_done_3', 'Done three', 'completed'),
+              makePiSubagent('pi_done_4', 'Done four', 'failed'),
+              makePiSubagent('pi_run', 'Live worker', 'running'),
+            ],
+            resources: null,
+            loaded: true,
+            loading: false,
+            error: null,
+          },
+        },
+      });
+    });
+
+    await renderSection();
+
+    expect(host.textContent).toContain('Live worker');
+    expect(host.textContent).toContain('Done one');
+    expect(host.textContent).toContain('Done two');
+    expect(host.textContent).not.toContain('Done three');
+    expect(host.textContent).not.toContain('Done four');
+    expect(host.textContent).toContain('2 earlier');
+
+    const foldButton = Array.from(host.querySelectorAll<HTMLButtonElement>('button[aria-expanded]'))
+      .find((button) => button.getAttribute('aria-expanded') === 'false');
+    if (!foldButton) throw new Error('Fold button did not render');
+    const foldRow = foldButton.closest('div');
+    expect(foldRow?.querySelector('use')?.getAttribute('href') ?? '').toContain('arrow-down-s');
+
+    await act(async () => foldButton.click());
+    expect(host.textContent).toContain('Done three');
+    expect(host.textContent).toContain('Done four');
+    expect(host.textContent).toContain('Show less');
+    expect(foldRow?.querySelector('use')?.getAttribute('href') ?? '').toContain('arrow-up-s');
+  });
 });

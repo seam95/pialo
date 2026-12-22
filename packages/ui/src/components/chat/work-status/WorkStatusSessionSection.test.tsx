@@ -296,8 +296,7 @@ describe('WorkStatusSessionSection', () => {
     expect(text).toContain('Context');
     expect(text).toContain('57.0%');
     expect(text).toContain('57K / 100K');
-    expect(text).toContain('Cache hit');
-    expect(text).toContain('80.4%');
+    expect(text).toContain('Cache 80.4%');
 
     expect(harness.host.querySelector('[data-session-breakdown]')).toBeNull();
     expect(harness.host.querySelector('[data-session-group]')).toBeNull();

@@ -37,6 +37,8 @@ import {
 type Props = {
   sessionId: string | null;
   directory: string | null;
+  embedded?: boolean;
+  spacer?: 'before' | 'after';
 };
 
 type SessionContextSummary = {
@@ -67,7 +69,7 @@ const isSameContextSummary = (left: SessionContextSummary, right: SessionContext
   return true;
 };
 
-export const WorkStatusSessionSection: React.FC<Props> = ({ sessionId, directory }) => {
+export const WorkStatusSessionSection: React.FC<Props> = ({ sessionId, directory, embedded = false, spacer }) => {
   const { t } = useI18n();
   const touch = React.useContext(WorkStatusTouchContext);
   const openContextOverview = useUIStore((state) => state.openContextOverview);
@@ -244,8 +246,16 @@ export const WorkStatusSessionSection: React.FC<Props> = ({ sessionId, directory
     </Tooltip>
   ) : undefined;
 
-  return (
-    <WorkStatusSection title={t('chat.workStatus.section.session')} icon="chat-4" action={openContextAction}>
+  const cacheHitText = lastReplyCacheHit !== null ? `${lastReplyCacheHit.toFixed(1)}%` : null;
+  const costBreakdown = showCostBreakdown
+    ? t('chat.workStatus.cost.breakdown', {
+      session: formatCost(ownCost),
+      subagents: formatCost(subagentCost),
+    })
+    : null;
+
+  const content = (
+    <>
       <WorkStatusRow
         icon="donut-chart"
         iconColor={usageTone === 'critical' ? 'var(--status-error)' : usageTone === 'warn' ? 'var(--status-warning)' : undefined}
@@ -314,22 +324,50 @@ export const WorkStatusSessionSection: React.FC<Props> = ({ sessionId, directory
       {isCompacted ? (
         <WorkStatusNote tooltip={t('contextUsage.compacted.description')}>{t('contextUsage.compacted.short')}</WorkStatusNote>
       ) : null}
-      {showCostBreakdown ? (
-        <WorkStatusNote truncate>
-          {t('chat.workStatus.cost.breakdown', {
-            session: formatCost(ownCost),
-            subagents: formatCost(subagentCost),
-          })}
-        </WorkStatusNote>
+      {touch && costBreakdown ? (
+        <WorkStatusNote truncate>{costBreakdown}</WorkStatusNote>
       ) : null}
-
-      {lastReplyCacheHit !== null ? (
+      {!touch && (cacheHitText !== null || costBreakdown !== null) ? (
+        <div className="mx-1.5 mb-1 flex min-w-0 items-baseline gap-3 text-[0.6875rem] leading-4 tabular-nums text-muted-foreground">
+          {cacheHitText !== null ? (
+            <Tooltip delayDuration={300}>
+              <TooltipTrigger asChild>
+                <span tabIndex={0} className="shrink-0">{t('chat.workStatus.replyCacheShort', { value: cacheHitText })}</span>
+              </TooltipTrigger>
+              <TooltipContent side="top" sideOffset={4}>
+                <span className="flex flex-col gap-0.5">
+                  <span>{t('chat.workStatus.replyCacheHit')}</span>
+                  <span className="text-muted-foreground">{t('chat.workStatus.replyCacheHitDescription')}</span>
+                </span>
+              </TooltipContent>
+            </Tooltip>
+          ) : null}
+          {costBreakdown !== null ? <span className="min-w-0 flex-1 truncate text-end">{costBreakdown}</span> : null}
+        </div>
+      ) : null}
+      {touch && cacheHitText !== null ? (
         <WorkStatusRow
           icon="database-2"
           label={t('chat.workStatus.replyCacheHit')}
-          value={<WorkStatusValue>{`${lastReplyCacheHit.toFixed(1)}%`}</WorkStatusValue>}
+          value={<WorkStatusValue>{cacheHitText}</WorkStatusValue>}
         />
       ) : null}
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <>
+        {spacer === 'before' ? <div aria-hidden className="h-1.5 shrink-0" /> : null}
+        {content}
+        {spacer === 'after' ? <div aria-hidden className="h-1.5 shrink-0" /> : null}
+      </>
+    );
+  }
+
+  return (
+    <WorkStatusSection title={t('chat.workStatus.section.session')} icon="chat-4" action={openContextAction}>
+      {content}
     </WorkStatusSection>
   );
 };

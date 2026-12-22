@@ -12,9 +12,11 @@ import { cn } from '@/lib/utils';
 import { useSessionTodosEntry, useSessionTodosStore } from '@/stores/useSessionTodosStore';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 
-import { WorkStatusCollapsibleSection, WorkStatusRow } from './WorkStatusPrimitives';
+import { WorkStatusCollapsibleSection, WorkStatusRow, WorkStatusRowFold } from './WorkStatusPrimitives';
 import { useReportWorkStatusPresence } from './presenceContext';
 import { WorkStatusTouchContext } from './touchContext';
+
+const TASKS_LIMIT = 5;
 
 type Props = {
   sessionId: string | null;
@@ -86,23 +88,27 @@ export const WorkStatusTasksSection: React.FC<Props> = ({ sessionId, directory }
             </div>
           ) : null}
 
-          {todos.map((todo, index) => {
-            const inProgress = todo.status === 'in_progress';
-            return (
-              <WorkStatusRow
-                key={`${index}-${todo.content}`}
-                leading={<StatusIcon icon={STATUS_ICON[todo.status]} />}
-                label={(
-                  <span className={cn(todo.status === 'completed' && 'text-muted-foreground line-through')}>
-                    {inProgress ? todo.activeForm : todo.content}
-                  </span>
-                )}
-                tooltip={todo.content}
-                ariaCurrent={inProgress ? 'step' : undefined}
-                className={inProgress ? 'text-foreground' : undefined}
-              />
-            );
-          })}
+          <WorkStatusRowFold
+            resetKey={sessionId}
+            limit={TASKS_LIMIT}
+            rows={todos.map((todo, index) => {
+              const inProgress = todo.status === 'in_progress';
+              return (
+                <WorkStatusRow
+                  key={`${index}-${todo.content}`}
+                  leading={<StatusIcon icon={STATUS_ICON[todo.status]} />}
+                  label={(
+                    <span className={cn(todo.status === 'completed' && 'text-muted-foreground line-through')}>
+                      {inProgress ? todo.activeForm : todo.content}
+                    </span>
+                  )}
+                  tooltip={todo.content}
+                  ariaCurrent={inProgress ? 'step' : undefined}
+                  className={inProgress ? 'text-foreground' : undefined}
+                />
+              );
+            })}
+          />
         </div>
       </ScrollableOverlay>
     </WorkStatusCollapsibleSection>

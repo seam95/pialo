@@ -1142,6 +1142,7 @@ export const settingsDict = {
   "settings.pialo.keyboardShortcuts.action.toggle_context_panel_expanded.label": "Розгорнути або згорнути панель",
   "settings.pialo.keyboardShortcuts.action.add_selection_to_chat.label": "Додати виділення в чат",
   "settings.pialo.keyboardShortcuts.action.toggle_sidebar.label": "Перемкнути бічну панель",
+  "settings.pialo.keyboardShortcuts.action.toggle_work_status.label": "Перемкнути панель стану роботи",
     "settings.pialo.keyboardShortcuts.action.switch_session_tab.label": "Перемкнути вкладку сесії",
   "settings.pialo.keyboardShortcuts.action.switch_session_tab.suffix": " + 1…9",
   "settings.pialo.keyboardShortcuts.action.switch_context_surface.label": "Перемкнути поверхню панелі контексту",

@@ -1051,6 +1051,7 @@ export const settingsDict = {
   'settings.pialo.keyboardShortcuts.action.toggle_context_panel_expanded.label': 'Agrandir ou réduire le panneau',
   'settings.pialo.keyboardShortcuts.action.add_selection_to_chat.label': 'Ajouter la sélection au chat',
   'settings.pialo.keyboardShortcuts.action.toggle_sidebar.label': 'Afficher/masquer la barre latérale',
+  'settings.pialo.keyboardShortcuts.action.toggle_work_status.label': "Afficher/masquer le panneau d’état du travail",
     'settings.pialo.keyboardShortcuts.action.switch_session_tab.label': 'Basculer l’onglet de session',
   'settings.pialo.keyboardShortcuts.action.switch_session_tab.suffix': ' + 1…9',
   'settings.pialo.keyboardShortcuts.action.switch_context_surface.label': 'Basculer la surface du panneau contextuel',

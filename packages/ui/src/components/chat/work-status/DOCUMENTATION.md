@@ -660,6 +660,14 @@ attaches, and read through `useUIStore.getState()` rather than a subscription �
 subscribing would fight the user mid-scroll. Writes are coalesced to one per
 animation frame.
 
+## Card layout, folding, and toggle shortcut
+
+桌面端每个区块都作为独立的 `.tr-tile` 卡片直接渲染在聊天背景上，列本身不再带底色或侧边框；当“项目”与“会话”在排序中相邻且均可见时，两者合并进同一张无标题头的卡片，避免重复标题占用高度。面板在打开或关闭停靠列时调用 `useLayoutAnimationOnChange` 通知布局动画，避免对话记录逐帧重排；卡片高度通过 `useSettledHeightMorphRef(settleKey)` 仅在用户交互后或内容稳定 1500 ms 后才做高度缓动，折叠展开的新行使用 `.tr-status-reveal` 做可合成的透明度过渡。
+
+- 桌面端“会话”区块在进度条与 `已用 / 上限` 下方使用简短缓存文案（`Cache {value}`），鼠标悬停或键盘聚焦时展示完整的缓存命中名称与说明；移动端保持独立“缓存命中”行。
+- 子智能体列表将进行中与阻塞行始终置于顶部并保持可见，仅在已完成行超出 2 条且至少会隐藏 2 条时折叠其余已完成项（虚拟列表仅作用于可见集合）。待办列表超过 5 条、固定消息超过 3 条时使用 `WorkStatusRowFold` 折叠。折叠行箭头在收起时向下（`arrow-down-s`），展开后向上（`arrow-up-s`），与行移动方向一致。
+- `HeaderWorkStatusToggle` 通过 `useWorkStatusToggle` 与可配置的 `toggle_work_status` 快捷键（默认 `mod+alt+b`）共享同一切换逻辑，在提示气泡中展示当前绑定；窄视口下即使面板此前关闭，首次触发也会直接启用并打开浮层。
+
 ## Not implemented yet
 
 - Test/build/dev-server status and LSP diagnostics — a separate track.

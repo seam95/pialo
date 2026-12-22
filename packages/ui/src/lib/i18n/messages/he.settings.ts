@@ -1174,6 +1174,7 @@ export const settingsDict = {
   'settings.pialo.keyboardShortcuts.action.toggle_context_panel_expanded.label': 'הרחבה או כיווץ של החלונית',
   'settings.pialo.keyboardShortcuts.action.add_selection_to_chat.label': 'הוסף את הבחירה לצ\'אט',
   'settings.pialo.keyboardShortcuts.action.toggle_sidebar.label': 'הצג/הסתר את סרגל הצד',
+  'settings.pialo.keyboardShortcuts.action.toggle_work_status.label': "הצג/הסתר את חלונית מצב העבודה",
   'settings.pialo.keyboardShortcuts.action.switch_session_tab.label': 'מעבר בין כרטיסיות הפעלה',
   'settings.pialo.keyboardShortcuts.action.switch_session_tab.suffix': ' + 1…9',
   'settings.pialo.keyboardShortcuts.action.switch_context_surface.label': 'מעבר בין תצוגות בחלונית ההקשר',

@@ -84,6 +84,7 @@ import { backgroundCommandLogI18n } from './background-command-log.i18n';
 import { workStepsI18n } from './work-steps.i18n';
 import { contextInspectorI18n } from './context-inspector.i18n';
 import { unifiedChangesI18n } from './unified-changes.i18n';
+import { workStatusLayoutI18n } from './work-status-layout.i18n';
 
 export const dict = {
   'quota.family.zen': 'מודלי Zen',
@@ -3768,6 +3769,7 @@ export const dict = {
   ...workStepsI18n['he'],
   ...contextInspectorI18n['he'],
   ...unifiedChangesI18n['he'],
+  ...workStatusLayoutI18n['he'],
   'settings.usage.page.state.claudeSignedOutTitle': 'לא מחובר ל-Claude Code',
   'settings.usage.page.state.claudeSignInCommand': 'יש להריץ את הפקודה הזו במסוף:',
   'settings.pialo.visual.field.openLinksInBrowserPanel': 'פתיחת קישורים בדפדפן המובנה',

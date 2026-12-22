@@ -84,6 +84,7 @@ import { backgroundCommandLogI18n } from './background-command-log.i18n';
 import { workStepsI18n } from './work-steps.i18n';
 import { contextInspectorI18n } from './context-inspector.i18n';
 import { unifiedChangesI18n } from './unified-changes.i18n';
+import { workStatusLayoutI18n } from './work-status-layout.i18n';
 
 export const dict = {
   'quota.family.zen': 'Zen Models',
@@ -279,6 +280,7 @@ export const dict = {
   ...workStepsI18n['en'],
   ...contextInspectorI18n['en'],
   ...unifiedChangesI18n['en'],
+  ...workStatusLayoutI18n['en'],
   'terminalView.actions.attachSelection': 'Attach selected output',
   'terminalView.actions.copySelection': 'Copy selected output',
   'terminalView.toast.selectionCopied': 'Output copied',

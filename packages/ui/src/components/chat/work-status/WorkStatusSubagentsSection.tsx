@@ -18,18 +18,27 @@ import { isPiSubagentRunning } from '@/components/chat/subagents/subagentDuratio
 import { useDurationTickerNow } from '@/hooks/useDurationTicker';
 import { formatCost } from './subagentCost';
 import { formatCompactElapsed, formatTelemetryTokens } from './telemetry';
-import { WorkStatusCollapsibleSection, WorkStatusRow } from './WorkStatusPrimitives';
+import { shouldFoldRows, useListFold } from './listFold';
+import { WorkStatusCollapsibleSection, WorkStatusFoldRow, WorkStatusRow } from './WorkStatusPrimitives';
 import { SubagentStatusRow } from './SubagentStatusRow';
 import { useReportWorkStatusPresence } from './presenceContext';
 import { useOpenChildSession } from './useOpenChildSession';
 import { useSubagentRows, type SubagentRow } from './useSubagentRows';
 
 const SUBAGENT_VIRTUAL_THRESHOLD = 24;
+const FINISHED_SHOWN = 2;
 const SUBAGENT_ROW_ESTIMATE_PX = 42;
 
 type WorkStatusSubagentItem =
-  | { kind: 'pi'; key: string; summary: WireSubagentSummary }
-  | { kind: 'session'; key: string; row: SubagentRow };
+  | { kind: 'pi'; key: string; summary: WireSubagentSummary; finished: boolean }
+  | { kind: 'session'; key: string; row: SubagentRow; finished: boolean };
+
+const isPiSubagentFinished = (subagent: WireSubagentSummary): boolean => (
+  subagent.status === 'completed'
+  || subagent.status === 'failed'
+  || subagent.status === 'stopped'
+  || subagent.status === 'interrupted'
+);
 
 type Props = {
   sessionId: string | null;
@@ -91,26 +100,41 @@ export const WorkStatusSubagentsSection: React.FC<Props> = ({ sessionId, directo
   const isMobile = useUIStore((state) => state.isMobile);
   const panelAvailable = !isMobile;
   const totalCount = rows.length + piSubagents.subagents.length;
-  const combinedItems = React.useMemo<WorkStatusSubagentItem[]>(() => [
-    ...piSubagents.subagents.map((summary): WorkStatusSubagentItem => ({
-      kind: 'pi',
-      key: `pi:${summary.childSessionId}`,
-      summary,
-    })),
-    ...rows.map((row): WorkStatusSubagentItem => ({
-      kind: 'session',
-      key: `session:${row.child.id}`,
-      row,
-    })),
-  ], [piSubagents.subagents, rows]);
+  const combinedItems = React.useMemo<WorkStatusSubagentItem[]>(() => {
+    const all: WorkStatusSubagentItem[] = [
+      ...piSubagents.subagents.map((summary): WorkStatusSubagentItem => ({
+        kind: 'pi',
+        key: `pi:${summary.childSessionId}`,
+        summary,
+        finished: isPiSubagentFinished(summary),
+      })),
+      ...rows.map((row): WorkStatusSubagentItem => ({
+        kind: 'session',
+        key: `session:${row.child.id}`,
+        row,
+        finished: row.finished,
+      })),
+    ];
+    const live = all.filter((item) => !item.finished);
+    const finished = all.filter((item) => item.finished);
+    return [...live, ...finished];
+  }, [piSubagents.subagents, rows]);
+  const [foldOpen, toggleFold] = useListFold(sessionId);
+  const liveCount = React.useMemo(
+    () => combinedItems.filter((item) => !item.finished).length,
+    [combinedItems],
+  );
+  const foldLimit = liveCount + FINISHED_SHOWN;
+  const folds = shouldFoldRows(combinedItems.length, foldLimit);
+  const shownItems = folds && !foldOpen ? combinedItems.slice(0, foldLimit) : combinedItems;
   const [scrollElement, setScrollElement] = React.useState<HTMLElement | null>(null);
-  const shouldVirtualize = combinedItems.length > SUBAGENT_VIRTUAL_THRESHOLD;
+  const shouldVirtualize = shownItems.length > SUBAGENT_VIRTUAL_THRESHOLD;
   const virtualizer = useVirtualizer<HTMLElement, HTMLDivElement>({
-    count: shouldVirtualize ? combinedItems.length : 0,
+    count: shouldVirtualize ? shownItems.length : 0,
     enabled: shouldVirtualize && scrollElement !== null,
     getScrollElement: () => scrollElement,
     estimateSize: () => SUBAGENT_ROW_ESTIMATE_PX,
-    getItemKey: (index) => combinedItems[index]?.key ?? index,
+    getItemKey: (index) => shownItems[index]?.key ?? index,
     overscan: 6,
   });
 
@@ -239,7 +263,7 @@ export const WorkStatusSubagentsSection: React.FC<Props> = ({ sessionId, directo
         {shouldVirtualize && scrollElement ? (
           <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
             {virtualizer.getVirtualItems().map((virtualItem) => {
-              const item = combinedItems[virtualItem.index];
+              const item = shownItems[virtualItem.index];
               if (!item) return null;
               return (
                 <div
@@ -259,8 +283,15 @@ export const WorkStatusSubagentsSection: React.FC<Props> = ({ sessionId, directo
               );
             })}
           </div>
-        ) : combinedItems.map(renderItem)}
+        ) : shownItems.map(renderItem)}
       </ScrollableOverlay>
+      {folds ? (
+        <WorkStatusFoldRow
+          open={foldOpen}
+          onToggle={toggleFold}
+          label={t('chat.workStatus.list.earlier', { count: combinedItems.length - foldLimit })}
+        />
+      ) : null}
     </WorkStatusCollapsibleSection>
   );
 };

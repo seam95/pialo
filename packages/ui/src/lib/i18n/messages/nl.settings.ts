@@ -1175,6 +1175,7 @@ export const settingsDict = {
   'settings.pialo.keyboardShortcuts.action.toggle_context_panel_expanded.label': 'Paneel uit- of inklappen',
   'settings.pialo.keyboardShortcuts.action.add_selection_to_chat.label': 'Selectie aan chat toevoegen',
   'settings.pialo.keyboardShortcuts.action.toggle_sidebar.label': 'Zijbalk in-/uitschakelen',
+  'settings.pialo.keyboardShortcuts.action.toggle_work_status.label': "Werkstatuspaneel in-/uitschakelen",
     'settings.pialo.keyboardShortcuts.action.switch_session_tab.label': 'Sessietabblad wisselen',
   'settings.pialo.keyboardShortcuts.action.switch_session_tab.suffix': ' + 1…9',
   'settings.pialo.keyboardShortcuts.action.switch_context_surface.label': 'Contextpaneel wisselen',

@@ -1025,6 +1025,7 @@ export const settingsDict = {
   'settings.pialo.keyboardShortcuts.action.toggle_context_panel_expanded.label': '展開或收合面板',
   'settings.pialo.keyboardShortcuts.action.add_selection_to_chat.label': '將選取內容加入聊天',
   'settings.pialo.keyboardShortcuts.action.toggle_sidebar.label': '切換側邊欄',
+  'settings.pialo.keyboardShortcuts.action.toggle_work_status.label': "切換工作狀態面板",
     'settings.pialo.keyboardShortcuts.action.switch_session_tab.label': '切換工作階段分頁',
   'settings.pialo.keyboardShortcuts.action.switch_session_tab.suffix': ' + 1…9',
   'settings.pialo.keyboardShortcuts.action.switch_context_surface.label': '切換上下文面板介面',

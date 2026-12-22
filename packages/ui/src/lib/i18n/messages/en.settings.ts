@@ -1174,6 +1174,7 @@ export const settingsDict = {
   'settings.pialo.keyboardShortcuts.action.toggle_context_panel_expanded.label': 'Expand or collapse panel',
   'settings.pialo.keyboardShortcuts.action.add_selection_to_chat.label': 'Add selection to chat',
   'settings.pialo.keyboardShortcuts.action.toggle_sidebar.label': 'Toggle sidebar',
+  'settings.pialo.keyboardShortcuts.action.toggle_work_status.label': "Toggle work status panel",
     'settings.pialo.keyboardShortcuts.action.switch_session_tab.label': 'Switch session tab',
   'settings.pialo.keyboardShortcuts.action.switch_session_tab.suffix': ' + 1…9',
   'settings.pialo.keyboardShortcuts.action.switch_context_surface.label': 'Switch context panel surface',

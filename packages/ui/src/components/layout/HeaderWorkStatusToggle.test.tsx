@@ -268,4 +268,24 @@ describe('HeaderWorkStatusToggle', () => {
     });
     expect(useUIStore.getState().workStatusOverlayOpen).toBe(false);
   });
+
+  test('responds to the registered toggle_work_status shortcut handler', async () => {
+    const { shortcutRegistry } = await import('@/lib/shortcuts/registry');
+    useUIStore.setState({
+      workStatusPanelEnabled: false,
+      workStatusPanelFits: true,
+      workStatusOverlayOpen: false,
+    });
+
+    await act(async () => {
+      root.render(<OverlayHarness />);
+    });
+
+    const handlers = shortcutRegistry.getAll('toggle_work_status');
+    expect(handlers.length).toBeGreaterThan(0);
+    await act(async () => {
+      handlers[0]?.(new window.KeyboardEvent('keydown', { key: 'b', altKey: true, ctrlKey: true }));
+    });
+    expect(useUIStore.getState().workStatusPanelEnabled).toBe(true);
+  });
 });

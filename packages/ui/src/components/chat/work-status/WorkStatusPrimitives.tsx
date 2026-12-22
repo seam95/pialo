@@ -5,62 +5,87 @@ import { HoverTooltip } from '@/components/ui/row-tooltip';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useUIStore } from '@/stores/useUIStore';
 import type { IconName } from '@/components/icon/icons';
+import { useSettledHeightMorphRef } from '@/lib/motion/useSizeMorph';
+import { useI18n } from '@/lib/i18n';
+import { shouldFoldRows, useListFold } from './listFold';
+import { WorkStatusSettleKeyContext } from './settleContext';
 import { WorkStatusTouchContext } from './touchContext';
 
 
-const SECTION_CLASS = cn(
-  'flex flex-col',
-  '[&:not(:first-child)]:mt-4',
-);
+const TOUCH_SECTION_CLASS = 'flex flex-col [&:not(:first-child)]:mt-5';
+const CARD_CLASS = 'tr-tile flex flex-col rounded-xl p-1 *:shrink-0 [&:not(:first-child)]:mt-2';
 
-const HEADING_CLASS = 'text-[0.75rem] font-medium text-muted-foreground';
+const HEADING_CLASS = 'text-[0.8125rem] font-medium text-muted-foreground';
 const TOUCH_HEADING_CLASS = 'typography-meta font-semibold text-muted-foreground';
 const SUMMARY_CLASS = 'min-w-0 max-w-[68%] truncate text-end tabular-nums';
-const SUMMARY_DESKTOP_CLASS = 'text-[0.75rem] text-muted-foreground';
+const SUMMARY_DESKTOP_CLASS = 'text-[0.8125rem] text-muted-foreground';
 const SUMMARY_TOUCH_CLASS = 'typography-meta text-muted-foreground';
 
 const TouchCard: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <div className="flex flex-col rounded-xl bg-foreground/[0.03] py-0.5">{children}</div>
 );
 
+export const WorkStatusCard: React.FC<{
+  label: string;
+  sectionId?: string;
+  children: React.ReactNode;
+}> = ({ label, sectionId, children }) => {
+  const morph = useSettledHeightMorphRef(React.useContext(WorkStatusSettleKeyContext));
+  return (
+    <section ref={morph} aria-label={label} data-work-status-section={sectionId} className={CARD_CLASS}>
+      {children}
+    </section>
+  );
+};
+
 export const WorkStatusSection: React.FC<{
   title: string;
-  icon: IconName;
+  icon?: IconName;
   subject?: React.ReactNode;
   summary?: React.ReactNode;
   action?: React.ReactNode;
+  headless?: boolean;
   children: React.ReactNode;
-}> = ({ title, icon, subject, summary, action, children }) => {
+}> = ({ title, subject, summary, action, headless = false, children }) => {
   const touch = React.useContext(WorkStatusTouchContext);
   const trailing = summary ?? subject;
-  const headingContent = (
-    <>
-      {touch ? null : <Icon name={icon} className="size-[13px] shrink-0 text-muted-foreground" />}
-      <h3 className={cn(touch ? TOUCH_HEADING_CLASS : HEADING_CLASS, 'min-w-0 flex-1 truncate')}>
-        {title}
-      </h3>
-      {trailing !== undefined && trailing !== null ? (
-        <span dir="auto" className={cn(SUMMARY_CLASS, touch ? SUMMARY_TOUCH_CLASS : SUMMARY_DESKTOP_CLASS)}>{trailing}</span>
-      ) : null}
-    </>
-  );
-  return (
-    <section className={SECTION_CLASS}>
-      <div
-        data-work-status-heading
-        className={cn(
-          'flex items-center',
-          touch ? 'mb-1.5 min-h-6 gap-2 px-2.5' : cn('mb-1 h-6 gap-1', action ? 'ps-1.5' : 'px-1.5'),
-        )}
-      >
-        {touch ? headingContent : (
-          <div className={cn('flex min-w-0 flex-1 items-center gap-2', action && 'pe-0.5')}>
-            {headingContent}
+  const hasTrailing = trailing !== undefined && trailing !== null;
+  if (!touch) {
+    return (
+      <WorkStatusCard label={title}>
+        {headless ? null : (
+          <div
+            data-work-status-heading
+            className={cn('flex h-7 items-center gap-1', action ? 'ps-1.5' : 'px-1.5')}
+          >
+            <div className={cn('flex min-w-0 flex-1 items-center gap-2', action && 'pe-0.5')}>
+              <h3 className={cn(HEADING_CLASS, 'min-w-0 flex-1 truncate')}>{title}</h3>
+              {hasTrailing ? (
+                <span dir="auto" className={cn(SUMMARY_CLASS, SUMMARY_DESKTOP_CLASS)}>{trailing}</span>
+              ) : null}
+            </div>
+            {action}
           </div>
         )}
+        {children}
+      </WorkStatusCard>
+    );
+  }
+  return (
+    <section className={TOUCH_SECTION_CLASS}>
+      <div
+        data-work-status-heading
+        className="mb-1.5 flex min-h-6 items-center gap-2 px-2.5"
+      >
+        <h3 className={cn(TOUCH_HEADING_CLASS, 'min-w-0 flex-1 truncate')}>
+          {title}
+        </h3>
+        {hasTrailing ? (
+          <span dir="auto" className={cn(SUMMARY_CLASS, SUMMARY_TOUCH_CLASS)}>{trailing}</span>
+        ) : null}
         {action}
       </div>
-      {touch ? <TouchCard>{children}</TouchCard> : children}
+      <TouchCard>{children}</TouchCard>
     </section>
   );
 };
@@ -85,51 +110,69 @@ export const WorkStatusCollapsibleSection: React.FC<{
   const touch = React.useContext(WorkStatusTouchContext);
   const expanded = stored ?? defaultExpanded;
   const hasInlineAction = actionLayout === 'inline' && action !== undefined && action !== null && action !== false;
+  if (!touch) {
+    return (
+      <WorkStatusCard label={title} sectionId={id}>
+        <div data-work-status-heading className={cn('flex items-center gap-1', actionLayout === 'inline' && 'h-7')}>
+          <button
+            type="button"
+            aria-expanded={expanded}
+            onClick={() => setExpandedInStore(id, !expanded)}
+            className={cn(
+              'group/section flex min-w-0 flex-1 items-center gap-1 rounded-md text-start transition-colors hover:text-foreground',
+              hasInlineAction ? 'ps-1.5 pe-0.5' : 'px-1.5',
+            )}
+          >
+            <span className={cn(HEADING_CLASS, 'min-w-0 truncate transition-colors group-hover/section:text-foreground')}>{title}</span>
+            <Icon
+              name={expanded ? 'arrow-down-s' : 'arrow-right-s'}
+              aria-hidden
+              className="size-[13px] shrink-0 text-muted-foreground transition-colors group-hover/section:text-foreground"
+            />
+            <span className="flex-1" />
+            {summary !== undefined && summary !== null ? (
+              <span dir="auto" className={cn(SUMMARY_CLASS, SUMMARY_DESKTOP_CLASS)}>{summary}</span>
+            ) : null}
+          </button>
+          {actionLayout === 'inline' ? action : null}
+        </div>
+        {actionLayout === 'below' ? action : null}
+        {expanded ? children : collapsedContent}
+      </WorkStatusCard>
+    );
+  }
   return (
-    <section data-work-status-section={id} className={SECTION_CLASS}>
-      <div data-work-status-heading className={cn('flex items-center gap-1', touch ? 'mb-1.5 min-h-9 ps-2.5' : 'mb-1', actionLayout === 'inline' && !touch && 'h-6')}>
+    <section data-work-status-section={id} className={TOUCH_SECTION_CLASS}>
+      <div data-work-status-heading className="mb-1.5 flex min-h-9 items-center gap-1 ps-2.5">
         <button
           type="button"
           aria-expanded={expanded}
           onClick={() => setExpandedInStore(id, !expanded)}
-          className={cn(
-            'group/section flex min-w-0 flex-1 items-center gap-2 rounded-md text-start',
-            touch ? 'min-h-9' : hasInlineAction ? 'ps-1.5 pe-0.5' : 'px-1.5',
-            'transition-colors hover:text-foreground',
-          )}
+          className="group/section flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md text-start transition-colors hover:text-foreground"
         >
-          {touch ? (iconNode ?? (icon ? (
+          {iconNode ?? (icon ? (
             <Icon
               name={icon}
               className={cn('size-3.5 shrink-0', !iconColor && 'text-muted-foreground')}
               style={iconColor ? { color: iconColor } : undefined}
             />
-          ) : null)) : (
-            <Icon
-              name={expanded ? 'arrow-down-s' : 'arrow-right-s'}
-              className="size-[13px] shrink-0 text-muted-foreground transition-colors group-hover/section:text-foreground"
-            />
-          )}
-          <span className={cn(touch ? TOUCH_HEADING_CLASS : HEADING_CLASS, 'min-w-0 truncate transition-colors group-hover/section:text-foreground')}>{title}</span>
+          ) : null)}
+          <span className={cn(TOUCH_HEADING_CLASS, 'min-w-0 truncate transition-colors group-hover/section:text-foreground')}>{title}</span>
           <span className="flex-1" />
           {summary !== undefined && summary !== null ? (
-            <span dir="auto" className={cn(SUMMARY_CLASS, touch ? SUMMARY_TOUCH_CLASS : SUMMARY_DESKTOP_CLASS)}>{summary}</span>
+            <span dir="auto" className={cn(SUMMARY_CLASS, SUMMARY_TOUCH_CLASS)}>{summary}</span>
           ) : null}
-          {touch ? (
-            <Icon
-              name={expanded ? 'arrow-down-s' : 'arrow-right-s'}
-              className="me-2.5 size-3.5 shrink-0 text-muted-foreground"
-            />
-          ) : null}
+          <Icon
+            name={expanded ? 'arrow-down-s' : 'arrow-right-s'}
+            className="me-2.5 size-3.5 shrink-0 text-muted-foreground"
+          />
         </button>
         {actionLayout === 'inline' ? action : null}
       </div>
       {actionLayout === 'below' ? action : null}
-      {touch ? (
-        expanded
-          ? (children != null && children !== false ? <TouchCard>{children}</TouchCard> : null)
-          : (collapsedContent != null && collapsedContent !== false ? <TouchCard>{collapsedContent}</TouchCard> : null)
-      ) : (expanded ? children : collapsedContent)}
+      {expanded
+        ? (children != null && children !== false ? <TouchCard>{children}</TouchCard> : null)
+        : (collapsedContent != null && collapsedContent !== false ? <TouchCard>{collapsedContent}</TouchCard> : null)}
     </section>
   );
 };
@@ -348,6 +391,51 @@ export const WorkStatusMeter: React.FC<{
       />
       <WorkStatusReserveOverlay reservePercent={reservePercent} tooltip={reserveTooltip} />
     </div>
+  );
+};
+
+export const WorkStatusFoldRow: React.FC<{
+  open: boolean;
+  onToggle: () => void;
+  label: string;
+}> = ({ open, onToggle, label }) => {
+  const { t } = useI18n();
+  return (
+    <WorkStatusRow
+      leading={(
+        <Icon
+          name={open ? 'arrow-up-s' : 'arrow-down-s'}
+          className="size-[13px] shrink-0 text-muted-foreground"
+        />
+      )}
+      muted
+      label={open ? t('chat.workStatus.list.showLess') : label}
+      onClick={onToggle}
+      expanded={open}
+    />
+  );
+};
+
+export const WorkStatusRowFold: React.FC<{
+  rows: React.ReactNode[];
+  limit: number;
+  resetKey: string | null;
+  label?: (hidden: number) => string;
+}> = ({ rows, limit, resetKey, label }) => {
+  const { t } = useI18n();
+  const [open, toggle] = useListFold(resetKey);
+  const hidden = rows.length - limit;
+  if (!shouldFoldRows(rows.length, limit)) return <>{rows}</>;
+  return (
+    <>
+      {rows.slice(0, limit)}
+      {open ? <div className="tr-status-reveal flex flex-col">{rows.slice(limit)}</div> : null}
+      <WorkStatusFoldRow
+        open={open}
+        onToggle={toggle}
+        label={label ? label(hidden) : t('chat.workStatus.list.showMore', { count: hidden })}
+      />
+    </>
   );
 };
 

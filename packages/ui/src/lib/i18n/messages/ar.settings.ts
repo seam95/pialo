@@ -1174,6 +1174,7 @@ export const settingsDict = {
   'settings.pialo.keyboardShortcuts.action.toggle_context_panel_expanded.label': 'توسيع اللوحة أو تصغيرها',
   'settings.pialo.keyboardShortcuts.action.add_selection_to_chat.label': 'إضافة التحديد إلى المحادثة',
   'settings.pialo.keyboardShortcuts.action.toggle_sidebar.label': 'إظهار/إخفاء الشريط الجانبي',
+  'settings.pialo.keyboardShortcuts.action.toggle_work_status.label': "إظهار/إخفاء لوحة حالة العمل",
   'settings.pialo.keyboardShortcuts.action.switch_session_tab.label': 'التبديل بين علامات تبويب الجلسات',
   'settings.pialo.keyboardShortcuts.action.switch_session_tab.suffix': ' + 1…9',
   'settings.pialo.keyboardShortcuts.action.switch_context_surface.label': 'تبديل محتوى لوحة السياق',

@@ -615,6 +615,22 @@ button:enabled:hover > .tr-action-disc:not([data-idle]) {
 
 /* Cards and list tiles: elevated neutral surface framed by a crisp 1px hairline
    border and a single soft light-mode shadow. */
+.tr-status-reveal {
+  transition: opacity var(--tr-motion-layout-duration) cubic-bezier(0.217, 0.267, 0.068, 1.106);
+}
+
+@starting-style {
+  .tr-status-reveal {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tr-status-reveal {
+    transition: none;
+  }
+}
+
 .tr-tile {
   background-color: var(--surface-elevated);
   box-shadow:
