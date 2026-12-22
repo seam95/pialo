@@ -146,7 +146,7 @@ describe('useSubagentCostRollup shared snapshot pool', () => {
     }
   });
 
-  const makeRuntime = (childStores: ChildStoreManager): SyncRuntime => ({
+  const makeRuntime = (childStores: ChildStoreManager, directory = '/project'): SyncRuntime => ({
     childStores,
     messageLoader: new SessionMessageLoader(childStores, {
       sdk: { getSessionMessages: async () => ({ items: [], cursor: {} }) },
@@ -154,7 +154,7 @@ describe('useSubagentCostRollup shared snapshot pool', () => {
     }),
     runtimeKey: 'test-runtime',
     sdk: {},
-    currentDirectory: { get: () => '/project', subscribe: () => () => undefined },
+    currentDirectory: { get: () => directory, subscribe: () => () => undefined },
   });
 
   test('skips recomputing subtree for 100 unrelated session updates and shares one snapshot across three consumers', async () => {
@@ -331,5 +331,113 @@ describe('useSubagentCostRollup shared snapshot pool', () => {
     expect(observedRows).toHaveLength(1);
     expect(observedRows[0]?.child.model?.id).toBe('claude-sonnet-4');
     expect(renders).toBeLessThan(5);
+  });
+
+  test('picks the freshest duplicate session across directory stores without double-counting', async () => {
+    const staleChild: Session = {
+      ...makeSession('dup-fresh', 2, 'root-fresh'),
+      time: { created: 1, updated: 10 },
+    };
+    const freshChild: Session = {
+      ...makeSession('dup-fresh', 9, 'root-fresh'),
+      time: { created: 1, updated: 50 },
+    };
+    expect(computeRollup([makeSession('root-fresh', 1), staleChild, freshChild], 'root-fresh')).toMatchObject({
+      totalCost: 10,
+      subagentCost: 9,
+      subagentCount: 1,
+    });
+    expect(computeRollup([makeSession('root-fresh', 1), freshChild, staleChild], 'root-fresh')).toMatchObject({
+      totalCost: 10,
+      subagentCost: 9,
+      subagentCount: 1,
+    });
+
+    const childStores = new ChildStoreManager();
+    const firstStore = childStores.ensureChild('/project-fresh-a', { bootstrap: false });
+    const secondStore = childStores.ensureChild('/project-fresh-b', { bootstrap: false });
+    firstStore.setState((state) => ({ ...state, session: [makeSession('root-fresh', 1), staleChild] }));
+    secondStore.setState((state) => ({ ...state, session: [freshChild] }));
+
+    let snapshot: SubagentCostRollup | undefined;
+    let observedRows: ReturnType<typeof useSubagentRows> = [];
+    const Probe: React.FC = () => {
+      snapshot = useSubagentCostRollup('root-fresh');
+      observedRows = useSubagentRows('root-fresh', '/project-fresh-a');
+      return null;
+    };
+
+    const runtime = makeRuntime(childStores, '/project-fresh-a');
+    const { createRoot } = await import('react-dom/client');
+    root = createRoot(host);
+    await act(async () => {
+      root?.render(
+        React.createElement(
+          SyncRuntimeContext.Provider,
+          { value: runtime },
+          React.createElement(
+            SyncContext.Provider,
+            { value: { ...runtime, directory: '/project-fresh-a' } },
+            React.createElement(Probe),
+          ),
+        ),
+      );
+    });
+
+    expect(snapshot?.totalCost).toBe(10);
+    expect(snapshot?.subagentCount).toBe(1);
+    expect(observedRows).toHaveLength(1);
+    expect(observedRows[0]?.child.cost).toBe(9);
+  });
+
+  test('computes unsubscribed render snapshots without leaking pool entries across session switches', async () => {
+    const childStores = new ChildStoreManager();
+    const dirStore = childStores.ensureChild('/project', { bootstrap: false });
+    dirStore.setState((state) => ({
+      ...state,
+      session: [makeSession('root-1', 1), makeSession('c1', 2, 'root-1'), makeSession('root-2', 3), makeSession('c2', 4, 'root-2')],
+    }));
+
+    let buildCount = 0;
+    const originalBuildChildrenIndex = subagentCost.buildChildrenIndex;
+    const buildSpy = spyOn(subagentCost, 'buildChildrenIndex').mockImplementation((items) => {
+      buildCount += 1;
+      return originalBuildChildrenIndex(items);
+    });
+    const runtime = makeRuntime(childStores);
+    const { createRoot } = await import('react-dom/client');
+    root = createRoot(host);
+    try {
+      let currentSnapshot: SubagentCostRollup | undefined;
+      const Consumer: React.FC<{ id: string }> = ({ id }) => {
+        currentSnapshot = useSubagentCostRollup(id);
+        return null;
+      };
+      const renderFor = (id: string) => act(async () => {
+        root?.render(
+          React.createElement(
+            SyncRuntimeContext.Provider,
+            { value: runtime },
+            React.createElement(Consumer, { id }),
+          ),
+        );
+      });
+
+      await renderFor('root-1');
+      expect(currentSnapshot?.totalCost).toBe(3);
+      expect(buildCount).toBe(1);
+
+      buildCount = 0;
+      await renderFor('root-2');
+      expect(currentSnapshot?.totalCost).toBe(7);
+      expect(buildCount).toBe(1);
+
+      buildCount = 0;
+      await renderFor('root-1');
+      expect(currentSnapshot?.totalCost).toBe(3);
+      expect(buildCount).toBe(1);
+    } finally {
+      buildSpy.mockRestore();
+    }
   });
 });

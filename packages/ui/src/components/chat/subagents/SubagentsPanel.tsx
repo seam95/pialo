@@ -90,6 +90,7 @@ export const SubagentsPanel: React.FC<{ directory: string | null }> = ({ directo
   const permissions = useDirectorySync(React.useCallback((state: State) => state.permission, []));
   const forms = useDirectorySync(React.useCallback((state: State) => state.form, []));
   const [scrollElement, setScrollElement] = React.useState<HTMLElement | null>(null);
+  const [headerElement, setHeaderElement] = React.useState<HTMLDivElement | null>(null);
   const [listElement, setListElement] = React.useState<HTMLDivElement | null>(null);
   const [scrollMargin, setScrollMargin] = React.useState(0);
   const pendingRows = rows.filter((row) => (
@@ -102,9 +103,19 @@ export const SubagentsPanel: React.FC<{ directory: string | null }> = ({ directo
       setScrollMargin(0);
       return;
     }
-    const offset = listElement.getBoundingClientRect().top - scrollElement.getBoundingClientRect().top + scrollElement.scrollTop;
-    setScrollMargin(Math.max(0, Math.round(offset)));
-  }, [hasErrorBanner, listElement, pendingCardCount, scrollElement]);
+    const measure = () => {
+      const offset = listElement.getBoundingClientRect().top - scrollElement.getBoundingClientRect().top + scrollElement.scrollTop;
+      const next = Math.max(0, Math.round(offset));
+      setScrollMargin((prev) => (prev === next ? prev : next));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(scrollElement);
+    observer.observe(listElement);
+    if (headerElement) observer.observe(headerElement);
+    return () => observer.disconnect();
+  }, [hasErrorBanner, headerElement, listElement, pendingCardCount, scrollElement]);
   const shouldVirtualize = list.entries.length > SUBAGENT_VIRTUAL_THRESHOLD;
   const virtualizer = useVirtualizer<HTMLElement, HTMLDivElement>({
     count: shouldVirtualize ? list.entries.length : 0,
@@ -179,26 +190,28 @@ export const SubagentsPanel: React.FC<{ directory: string | null }> = ({ directo
         className={cn('px-3 py-3', shouldVirtualize && '[overflow-anchor:none]')}
         disableHorizontal
       >
-        {pendingRows.map((row) => (
-          <div key={row.child.id} className="mb-2 flex flex-col gap-2 rounded-lg px-3 py-2">
-            {(forms[row.child.id] ?? []).map((form) => (
-              <FormCard key={form.id} form={form} directory={directory ?? undefined} />
-            ))}
-            {(permissions[row.child.id] ?? []).map((permission) => (
-              <PermissionCard key={permission.id} permission={permission} />
-            ))}
-          </div>
-        ))}
-        {list.error ? (
-          <div className="mb-2 flex items-center gap-2 rounded-lg bg-[var(--status-error)]/10 px-3 py-2">
-            <span className="min-w-0 flex-1 typography-micro text-muted-foreground">
-              {t('chat.container.sessionLoadError.title')}
-            </span>
-            <Button size="xs" variant="ghost" onClick={() => { void list.retry(); }}>
-              {t('chat.container.sessionLoadError.retry')}
-            </Button>
-          </div>
-        ) : null}
+        <div ref={setHeaderElement}>
+          {pendingRows.map((row) => (
+            <div key={row.child.id} className="mb-2 flex flex-col gap-2 rounded-lg px-3 py-2">
+              {(forms[row.child.id] ?? []).map((form) => (
+                <FormCard key={form.id} form={form} directory={directory ?? undefined} />
+              ))}
+              {(permissions[row.child.id] ?? []).map((permission) => (
+                <PermissionCard key={permission.id} permission={permission} />
+              ))}
+            </div>
+          ))}
+          {list.error ? (
+            <div className="mb-2 flex items-center gap-2 rounded-lg bg-[var(--status-error)]/10 px-3 py-2">
+              <span className="min-w-0 flex-1 typography-micro text-muted-foreground">
+                {t('chat.container.sessionLoadError.title')}
+              </span>
+              <Button size="xs" variant="ghost" onClick={() => { void list.retry(); }}>
+                {t('chat.container.sessionLoadError.retry')}
+              </Button>
+            </div>
+          ) : null}
+        </div>
         {shouldVirtualize && scrollElement ? (
           <div ref={setListElement} style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
             {virtualizer.getVirtualItems().map((item) => {

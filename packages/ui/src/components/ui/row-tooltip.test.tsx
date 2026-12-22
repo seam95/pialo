@@ -188,3 +188,45 @@ test('hover: supports right side and sideOffset while mounting no tooltip DOM at
   await act(async () => { button?.dispatchEvent(pointer('pointerout')); });
   expect(tooltipText()).toBeNull();
 });
+
+test('hover: ignores bubbled focus from nested inputs', async () => {
+  await render(
+    <HoverTooltip label="Row tooltip">
+      <div role="button" tabIndex={0}>
+        <input type="text" aria-label="Rename" />
+      </div>
+    </HoverTooltip>,
+  );
+  const input = host?.querySelector('input');
+  await act(async () => {
+    input?.focus();
+    input?.dispatchEvent(new window.FocusEvent('focusin', { bubbles: true }));
+  });
+  await wait(DELAY_MS);
+  expect(tooltipText()).toBeNull();
+});
+
+test('hover: stays closed while disabled and closes immediately when disabled turns true', async () => {
+  await render(
+    <HoverTooltip label="Row tooltip">
+      <button type="button">Repo</button>
+    </HoverTooltip>,
+  );
+  const button = host?.querySelector('button');
+  await act(async () => { button?.dispatchEvent(pointer('pointerover')); });
+  await wait(DELAY_MS);
+  expect(tooltipText()).toBe('Row tooltip');
+
+  await act(async () => {
+    root?.render(
+      <HoverTooltip label="Row tooltip" disabled>
+        <button type="button">Repo</button>
+      </HoverTooltip>,
+    );
+  });
+  expect(tooltipText()).toBeNull();
+
+  await act(async () => { button?.dispatchEvent(pointer('pointerover')); });
+  await wait(DELAY_MS);
+  expect(tooltipText()).toBeNull();
+});

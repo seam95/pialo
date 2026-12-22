@@ -77,16 +77,30 @@ type ComputedRollup = {
   subtreeFacts: ReadonlyMap<string, SubtreeFact>;
 };
 
+const sessionFreshness = (session: Session): number => session.time?.updated ?? session.time?.created ?? 0;
+
+function dedupeSessionsById(sessions: readonly Session[]): Session[] {
+  const byId = new Map<string, Session>();
+  for (const session of sessions) {
+    const existing = byId.get(session.id);
+    if (!existing || sessionFreshness(session) > sessionFreshness(existing)) {
+      byId.set(session.id, session);
+    }
+  }
+  return Array.from(byId.values());
+}
+
 function computeRollupWithFacts(
   liveSessions: Session[],
   sessionId: string | null,
 ): ComputedRollup {
   if (!sessionId) return { snapshot: EMPTY_ROLLUP, subtreeFacts: EMPTY_FACTS };
 
-  const sessionsById = new Map(liveSessions.map((session) => [session.id, session]));
+  const deduped = dedupeSessionsById(liveSessions);
+  const sessionsById = new Map(deduped.map((session) => [session.id, session]));
   if (!sessionsById.has(sessionId)) return { snapshot: EMPTY_ROLLUP, subtreeFacts: EMPTY_FACTS };
 
-  const childrenByParent = subagentCost.buildChildrenIndex(liveSessions.filter(isSubagentChildSession));
+  const childrenByParent = subagentCost.buildChildrenIndex(deduped.filter(isSubagentChildSession));
   const totalCost = subagentCost.computeSubtreeCost(sessionId, sessionsById, childrenByParent);
 
   const perChildCost = new Map<string, number>();
@@ -114,24 +128,34 @@ export function computeRollup(liveSessions: Session[], sessionId: string | null)
 
 const NO_SESSIONS: Session[] = [];
 
+type RenderSeed = {
+  rootSessionId: string;
+  snapshot: SubagentCostRollup;
+  subtreeFacts: ReadonlyMap<string, SubtreeFact>;
+};
+
+const renderSeed = new WeakMap<ChildStoreManager, RenderSeed>();
+
 function mergeLiveAndListedSessions(childStores: ChildStoreManager, sessionId: string): Session[] {
-  const liveSessions: Session[] = [];
+  const byId = new Map<string, Session>();
   for (const store of childStores.children.values()) {
     for (const session of store.getState().session) {
-      liveSessions.push(session);
+      const existing = byId.get(session.id);
+      if (!existing || sessionFreshness(session) > sessionFreshness(existing)) {
+        byId.set(session.id, session);
+      }
     }
   }
   const globalState = useGlobalSessionsStore.getState();
   const childIds = globalState.structure.activeChildrenByParentId.get(sessionId);
-  if (!childIds || childIds.length === 0) return liveSessions;
+  if (!childIds || childIds.length === 0) return Array.from(byId.values());
 
-  const liveIds = new Set(liveSessions.map((session) => session.id));
   for (const id of childIds) {
-    if (liveIds.has(id)) continue;
+    if (byId.has(id)) continue;
     const listed = globalState.entityById.get(id);
-    if (listed) liveSessions.push(listed);
+    if (listed) byId.set(id, listed);
   }
-  return liveSessions;
+  return Array.from(byId.values());
 }
 
 function isRelevantSession(session: Session, rootSessionId: string, prevFacts: ReadonlyMap<string, SubtreeFact>): boolean {
@@ -139,19 +163,28 @@ function isRelevantSession(session: Session, rootSessionId: string, prevFacts: R
   return Boolean(session.parentID) && prevFacts.has(session.parentID!) && isSubagentChildSession(session);
 }
 
-function hasSubtreeInputChanged(entry: RollupPoolEntry): boolean {
-  if (!entry.hasComputed) return true;
-  const { childStores, rootSessionId, subtreeFacts: prevFacts } = entry;
-  const matched = new Map<string, SubtreeFact>();
+function hasFactsChanged(
+  childStores: ChildStoreManager,
+  rootSessionId: string,
+  prevFacts: ReadonlyMap<string, SubtreeFact>,
+): boolean {
+  const matched = new Map<string, { fact: SubtreeFact; freshness: number }>();
 
   for (const store of childStores.children.values()) {
     for (const session of store.getState().session) {
       if (!isRelevantSession(session, rootSessionId, prevFacts)) continue;
-      matched.set(session.id, {
-        cost: session.cost ?? 0,
-        parentID: session.parentID,
-        kind: session.kind,
-      });
+      const freshness = sessionFreshness(session);
+      const existing = matched.get(session.id);
+      if (!existing || freshness > existing.freshness) {
+        matched.set(session.id, {
+          fact: {
+            cost: session.cost ?? 0,
+            parentID: session.parentID,
+            kind: session.kind,
+          },
+          freshness,
+        });
+      }
     }
   }
 
@@ -163,21 +196,29 @@ function hasSubtreeInputChanged(entry: RollupPoolEntry): boolean {
       const listed = globalState.entityById.get(id);
       if (!listed || !isRelevantSession(listed, rootSessionId, prevFacts)) continue;
       matched.set(listed.id, {
-        cost: listed.cost ?? 0,
-        parentID: listed.parentID,
-        kind: listed.kind,
+        fact: {
+          cost: listed.cost ?? 0,
+          parentID: listed.parentID,
+          kind: listed.kind,
+        },
+        freshness: sessionFreshness(listed),
       });
     }
   }
 
   if (matched.size !== prevFacts.size) return true;
-  for (const [id, fact] of matched) {
+  for (const [id, { fact }] of matched) {
     const prev = prevFacts.get(id);
     if (!prev || prev.cost !== fact.cost || prev.parentID !== fact.parentID || prev.kind !== fact.kind) {
       return true;
     }
   }
   return false;
+}
+
+function hasSubtreeInputChanged(entry: RollupPoolEntry): boolean {
+  if (!entry.hasComputed) return true;
+  return hasFactsChanged(entry.childStores, entry.rootSessionId, entry.subtreeFacts);
 }
 
 function refreshEntry(entry: RollupPoolEntry, notifyListeners: boolean): void {
@@ -192,7 +233,11 @@ function refreshEntry(entry: RollupPoolEntry, notifyListeners: boolean): void {
   }
 }
 
-function getPoolEntry(childStores: ChildStoreManager, rootSessionId: string): RollupPoolEntry {
+function findPoolEntry(childStores: ChildStoreManager, rootSessionId: string): RollupPoolEntry | undefined {
+  return rollupPool.get(childStores)?.get(rootSessionId);
+}
+
+function getOrCreatePoolEntry(childStores: ChildStoreManager, rootSessionId: string): RollupPoolEntry {
   let bySession = rollupPool.get(childStores);
   if (!bySession) {
     bySession = new Map();
@@ -215,6 +260,9 @@ function getPoolEntry(childStores: ChildStoreManager, rootSessionId: string): Ro
 }
 
 function deletePoolEntry(entry: RollupPoolEntry): void {
+  if (renderSeed.get(entry.childStores)?.rootSessionId === entry.rootSessionId) {
+    renderSeed.delete(entry.childStores);
+  }
   const bySession = rollupPool.get(entry.childStores);
   if (!bySession || bySession.get(entry.rootSessionId) !== entry) return;
   bySession.delete(entry.rootSessionId);
@@ -237,9 +285,16 @@ function haveListedChildrenChanged(
 }
 
 function subscribePoolEntry(childStores: ChildStoreManager, rootSessionId: string, listener: () => void): () => void {
-  const entry = getPoolEntry(childStores, rootSessionId);
+  const entry = getOrCreatePoolEntry(childStores, rootSessionId);
   entry.listeners.add(listener);
   if (entry.unsubscribe === null) {
+    const seed = renderSeed.get(childStores);
+    if (seed && seed.rootSessionId === rootSessionId) {
+      entry.snapshot = seed.snapshot;
+      entry.subtreeFacts = seed.subtreeFacts;
+      entry.hasComputed = true;
+      renderSeed.delete(childStores);
+    }
     const unsubscribeLive = childStores.subscribeAllSelected(
       (state) => state.session,
       () => { refreshEntry(entry, true); },
@@ -297,9 +352,22 @@ export function useSubagentCostRollup(sessionId: string | null): SubagentCostRol
   );
   const getSnapshot = React.useCallback(() => {
     if (!sessionId) return getEmptySnapshot();
-    const entry = getPoolEntry(childStores, sessionId);
-    if (!entry.hasComputed) refreshEntry(entry, false);
-    return entry.snapshot;
+    const entry = findPoolEntry(childStores, sessionId);
+    if (entry) {
+      if (!entry.hasComputed) refreshEntry(entry, false);
+      return entry.snapshot;
+    }
+    const seed = renderSeed.get(childStores);
+    if (seed && seed.rootSessionId === sessionId && !hasFactsChanged(childStores, sessionId, seed.subtreeFacts)) {
+      return seed.snapshot;
+    }
+    const computed = computeRollupWithFacts(mergeLiveAndListedSessions(childStores, sessionId), sessionId);
+    renderSeed.set(childStores, {
+      rootSessionId: sessionId,
+      snapshot: computed.snapshot,
+      subtreeFacts: computed.subtreeFacts,
+    });
+    return computed.snapshot;
   }, [childStores, sessionId]);
   return React.useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }

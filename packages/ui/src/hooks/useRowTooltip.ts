@@ -10,7 +10,12 @@ export type RowTooltipTargetProps = {
   onBlur?: React.FocusEventHandler<HTMLElement>;
 };
 
-export function useRowTooltip(delayMs = DEFAULT_OPEN_DELAY_MS) {
+const isEditableFocusTarget = (target: EventTarget | null): boolean => (
+  target instanceof Element
+  && Boolean(target.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]'))
+);
+
+export function useRowTooltip(delayMs = DEFAULT_OPEN_DELAY_MS, disabled = false) {
   const [anchor, setAnchor] = React.useState<HTMLElement | null>(null);
   const timerRef = React.useRef<number | null>(null);
 
@@ -25,11 +30,14 @@ export function useRowTooltip(delayMs = DEFAULT_OPEN_DELAY_MS) {
   }, [clearTimer]);
 
   React.useEffect(() => clearTimer, [clearTimer]);
+  React.useEffect(() => {
+    if (disabled) close();
+  }, [close, disabled]);
 
   const bindTarget = React.useCallback((child: RowTooltipTargetProps): RowTooltipTargetProps => ({
     onPointerEnter: (event) => {
       child.onPointerEnter?.(event);
-      if (event.pointerType !== 'mouse') return;
+      if (disabled || event.pointerType !== 'mouse') return;
       const target = event.currentTarget;
       clearTimer();
       timerRef.current = window.setTimeout(() => setAnchor(target), delayMs);
@@ -44,13 +52,17 @@ export function useRowTooltip(delayMs = DEFAULT_OPEN_DELAY_MS) {
     },
     onFocus: (event) => {
       child.onFocus?.(event);
+      if (disabled || isEditableFocusTarget(event.target)) {
+        close();
+        return;
+      }
       if (event.target.matches(':focus-visible')) setAnchor(event.currentTarget);
     },
     onBlur: (event) => {
       child.onBlur?.(event);
       close();
     },
-  }), [clearTimer, close, delayMs]);
+  }), [clearTimer, close, delayMs, disabled]);
 
   return { anchor, close, bindTarget };
 }

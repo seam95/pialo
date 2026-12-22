@@ -5,45 +5,77 @@ type UseContextPanelSpringArgs = {
   panelRef: React.RefObject<HTMLElement | null>;
   cardRef: React.RefObject<HTMLDivElement | null>;
   targetSize: number;
+  cardSize: number;
+  slotSize: string;
+  sizeVariable: string;
+  cardOffsetPx: number;
   isOpen: boolean;
   isVertical: boolean;
   isResizing: boolean;
-  coverChanged: boolean;
+  skipAnimation: boolean;
 };
 
 export function useContextPanelSpring({
   panelRef,
   cardRef,
   targetSize,
+  cardSize,
+  slotSize,
+  sizeVariable,
+  cardOffsetPx,
   isOpen,
   isVertical,
   isResizing,
-  coverChanged,
+  skipAnimation,
 }: UseContextPanelSpringArgs): void {
   const runnerRef = React.useRef<PanelSpringRunner | null>(null);
   const previousOpenRef = React.useRef(isOpen);
   const previousTargetSizeRef = React.useRef(targetSize);
-  const latestRef = React.useRef({ isVertical });
-  latestRef.current = { isVertical };
+  const latestRef = React.useRef({
+    isVertical,
+    slotSize,
+    cardSize,
+    sizeVariable,
+    cardOffsetPx,
+    targetSize,
+  });
+  latestRef.current = {
+    isVertical,
+    slotSize,
+    cardSize,
+    sizeVariable,
+    cardOffsetPx,
+    targetSize,
+  };
   const animatingRef = React.useRef(false);
+  const animateCardSizeRef = React.useRef(false);
 
   const applyFrame = React.useCallback((size: number, opacity: number, settled: boolean, open: boolean) => {
+    const latest = latestRef.current;
     const panel = panelRef.current;
     const card = cardRef.current;
-    const px = `${Math.max(0, Math.round(size))}px`;
+    const rounded = Math.max(0, Math.round(size));
+    const prop = latest.isVertical ? 'height' : 'width';
     animatingRef.current = !settled;
     if (panel) {
+      panel.dataset.targetWidth = String(Math.max(0, Math.round(latest.targetSize)));
       if (settled) {
         panel.removeAttribute('data-spring-animating');
+        panel.style[prop] = latest.slotSize;
+        panel.style.setProperty(latest.sizeVariable, `${Math.max(0, Math.round(latest.cardSize))}px`);
       } else {
         panel.setAttribute('data-spring-animating', '');
+        panel.style[prop] = `${rounded}px`;
+        if (animateCardSizeRef.current) {
+          panel.style.setProperty(latest.sizeVariable, `${Math.max(0, rounded - latest.cardOffsetPx)}px`);
+        }
       }
-      if (latestRef.current.isVertical) panel.style.height = px;
-      else panel.style.width = px;
     }
     if (card) {
-      card.style.opacity = String(opacity);
-      card.style.contentVisibility = settled && !open ? 'hidden' : '';
+      card.style.opacity = animateCardSizeRef.current && open ? '1' : String(opacity);
+    }
+    if (settled) {
+      animateCardSizeRef.current = false;
     }
   }, [cardRef, panelRef]);
 
@@ -62,18 +94,34 @@ export function useContextPanelSpring({
     previousOpenRef.current = isOpen;
     previousTargetSizeRef.current = targetSize;
 
-    if (isResizing || coverChanged) {
+    if (isResizing) {
+      runner.cancel();
+      animatingRef.current = false;
+      animateCardSizeRef.current = false;
+      panelRef.current?.removeAttribute('data-spring-animating');
+      return;
+    }
+    if (skipAnimation) {
+      animateCardSizeRef.current = false;
       runner.snap(targetSize, isOpen);
       return;
     }
-    if (openChanged || (sizeChanged && animatingRef.current)) {
+    if (openChanged && !isOpen) {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && cardRef.current?.contains(active)) {
+        active.blur();
+      }
+    }
+    if (openChanged || (isOpen && sizeChanged) || (sizeChanged && animatingRef.current)) {
+      animateCardSizeRef.current = !openChanged && isOpen && sizeChanged;
       runner.start(targetSize, isOpen);
       return;
     }
     if (sizeChanged || !animatingRef.current) {
+      animateCardSizeRef.current = false;
       runner.snap(targetSize, isOpen);
     }
-  }, [applyFrame, coverChanged, isOpen, isResizing, isVertical, targetSize]);
+  }, [applyFrame, cardRef, isOpen, isResizing, isVertical, panelRef, skipAnimation, targetSize]);
 
   React.useEffect(() => () => {
     runnerRef.current?.cancel();

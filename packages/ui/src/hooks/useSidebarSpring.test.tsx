@@ -61,18 +61,21 @@ describe('useSidebarSpring', () => {
     }
   });
 
-  test('keeps aside width var intact, updates data-target-width, and clears hidden styles while peeking', async () => {
+  test('keeps aside width var intact, updates data-target-width, and clears overlay var at rest', async () => {
     const refs: HarnessRefs = { sidebar: null, aside: null };
     const overlayEl = document.createElement('div');
+    let settledClosedCalls = 0;
 
-    const Harness: React.FC<{ isOpen: boolean; targetWidth: number; peeking: boolean }> = ({
+    const Harness: React.FC<{ isOpen: boolean; targetWidth: number; peeking: boolean; isMobile?: boolean }> = ({
       isOpen,
       targetWidth,
       peeking,
+      isMobile = false,
     }) => {
       const sidebarRef = React.useRef<HTMLDivElement | null>(null);
       const asideRef = React.useRef<HTMLElement | null>(null);
       const getOverlay = React.useCallback(() => overlayEl, []);
+      const onSettledClosed = React.useCallback(() => { settledClosedCalls += 1; }, []);
       useSidebarSpring({
         sidebarRef,
         asideRef,
@@ -81,6 +84,8 @@ describe('useSidebarSpring', () => {
         isOpen,
         isResizing: false,
         peeking,
+        isMobile,
+        onSettledClosed,
       });
       const sidebarStyle: React.CSSProperties & { '--tr-left-sidebar-width': string } = {
         '--tr-left-sidebar-width': '280px',
@@ -113,6 +118,7 @@ describe('useSidebarSpring', () => {
     }
     expect(sidebar.dataset.targetWidth).toBe('280');
     expect(sidebar.style.getPropertyValue('--tr-left-sidebar-width')).toBe('280px');
+    expect(overlayEl.style.getPropertyValue('--tr-left-sidebar-width')).toBe('');
 
     await act(async () => {
       root.render(<Harness isOpen={false} targetWidth={0} peeking={false} />);
@@ -120,13 +126,118 @@ describe('useSidebarSpring', () => {
     expect(sidebar.dataset.targetWidth).toBe('0');
     expect(sidebar.style.getPropertyValue('--tr-left-sidebar-width')).toBe('280px');
     expect(aside.style.opacity).toBe('0');
-    expect(aside.style.contentVisibility).toBe('hidden');
-    expect(overlayEl.style.getPropertyValue('--tr-left-sidebar-width')).toBe('0px');
+    expect(aside.style.contentVisibility).toBe('');
+    expect(overlayEl.style.getPropertyValue('--tr-left-sidebar-width')).toBe('');
+    expect(settledClosedCalls).toBe(1);
 
     await act(async () => {
       root.render(<Harness isOpen={false} targetWidth={0} peeking />);
     });
     expect(aside.style.opacity).toBe('');
     expect(aside.style.contentVisibility).toBe('');
+  });
+
+  test('animates overlay width, blurs focus on close, clears overlay on mobile, and avoids opacity flash when pinning from peek', async () => {
+    const previousMatchMedia = globalThis.matchMedia;
+    const previousRaf = globalThis.requestAnimationFrame;
+    const previousCaf = globalThis.cancelAnimationFrame;
+    const frames = new Map<number, FrameRequestCallback>();
+    let nextId = 1;
+    Object.defineProperty(globalThis, 'matchMedia', { configurable: true, writable: true, value: () => ({ matches: false }) });
+    Object.defineProperty(globalThis, 'requestAnimationFrame', {
+      configurable: true,
+      writable: true,
+      value: (callback: FrameRequestCallback) => {
+        const id = nextId++;
+        frames.set(id, callback);
+        return id;
+      },
+    });
+    Object.defineProperty(globalThis, 'cancelAnimationFrame', {
+      configurable: true,
+      writable: true,
+      value: (id: number) => {
+        frames.delete(id);
+      },
+    });
+
+    const refs: HarnessRefs = { sidebar: null, aside: null };
+    const overlayEl = document.createElement('div');
+    let settledClosedCalls = 0;
+    const Harness: React.FC<{ isOpen: boolean; targetWidth: number; peeking: boolean; isMobile?: boolean }> = ({
+      isOpen,
+      targetWidth,
+      peeking,
+      isMobile = false,
+    }) => {
+      const sidebarRef = React.useRef<HTMLDivElement | null>(null);
+      const asideRef = React.useRef<HTMLElement | null>(null);
+      const getOverlay = React.useCallback(() => overlayEl, []);
+      const onSettledClosed = React.useCallback(() => { settledClosedCalls += 1; }, []);
+      useSidebarSpring({
+        sidebarRef,
+        asideRef,
+        getTitlebarOverlay: getOverlay,
+        targetWidth,
+        isOpen,
+        isResizing: false,
+        peeking,
+        isMobile,
+        onSettledClosed,
+      });
+      return (
+        <div ref={(node) => { sidebarRef.current = node; refs.sidebar = node; }}>
+          <aside ref={(node) => { asideRef.current = node; refs.aside = node; }}>
+            <button type="button">Inside</button>
+          </aside>
+        </div>
+      );
+    };
+
+    try {
+      await act(async () => {
+        root.render(<Harness isOpen targetWidth={280} peeking={false} />);
+      });
+      const button = refs.aside?.querySelector('button');
+      if (!button || !refs.aside) throw new Error('Expected button inside aside');
+      button.focus();
+      expect(document.activeElement).toBe(button);
+
+      await act(async () => {
+        root.render(<Harness isOpen={false} targetWidth={0} peeking={false} />);
+      });
+      expect(document.activeElement).not.toBe(button);
+      expect(overlayEl.style.getPropertyValue('--tr-left-sidebar-width')).toBe('280px');
+      expect(refs.aside.style.contentVisibility).toBe('');
+
+      await act(async () => {
+        root.render(<Harness isOpen={false} targetWidth={0} peeking={false} isMobile />);
+      });
+      expect(overlayEl.style.getPropertyValue('--tr-left-sidebar-width')).toBe('');
+
+      await act(async () => {
+        root.render(<Harness isOpen={false} targetWidth={0} peeking />);
+      });
+      await act(async () => {
+        root.render(<Harness isOpen targetWidth={280} peeking={false} />);
+      });
+      expect(refs.aside.style.opacity).toBe('1');
+
+      settledClosedCalls = 0;
+      await act(async () => {
+        root.render(<Harness isOpen={false} targetWidth={0} peeking={false} />);
+      });
+      const pending = [...frames.values()];
+      frames.clear();
+      for (const callback of pending) {
+        callback(performance.now() + 1000);
+      }
+      expect(settledClosedCalls).toBe(1);
+      expect(overlayEl.style.getPropertyValue('--tr-left-sidebar-width')).toBe('');
+    } finally {
+      Object.defineProperty(globalThis, 'matchMedia', { configurable: true, writable: true, value: previousMatchMedia });
+      Object.defineProperty(globalThis, 'requestAnimationFrame', { configurable: true, writable: true, value: previousRaf });
+      Object.defineProperty(globalThis, 'cancelAnimationFrame', { configurable: true, writable: true, value: previousCaf });
+    }
   });
 });

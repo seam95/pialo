@@ -36,7 +36,7 @@ import { useChildStoreManager } from '@/sync/sync-context';
 import { ContextPanelContent } from './ContextSidebarTab';
 import { Icon } from "@/components/icon/Icon";
 import { CONTEXT_SURFACES } from '@/lib/surfaces/registry';
-import { beginLayoutAnimation, cancelWhenLayoutSettled, holdLayoutAnimation, LAYOUT_ANIMATION_EASING, runWhenLayoutSettled } from '@/lib/layoutAnimation';
+import { beginLayoutAnimation, cancelWhenLayoutSettled, holdLayoutAnimation, runWhenLayoutSettled } from '@/lib/layoutAnimation';
 import { useLayoutAnimationMs } from '@/hooks/useLayoutAnimationMs';
 import { useContextPanelSpring } from '@/hooks/useContextPanelSpring';
 import { WORK_STATUS_COLUMN_WIDTH } from '@/components/chat/work-status/useWorkStatusVisibility';
@@ -874,10 +874,14 @@ export const ContextPanel: React.FC<{ zone?: ContextZone }> = ({ zone = 'right' 
     panelRef,
     cardRef,
     targetSize: numericTargetSize,
+    cardSize: size,
+    slotSize,
+    sizeVariable: geometry.sizeVariable,
+    cardOffsetPx: cardBesidePanel ? WORK_STATUS_COLUMN_WIDTH : 0,
     isOpen,
     isVertical,
-    isResizing: isResizing || sizeFromDragRef.current,
-    coverChanged,
+    isResizing,
+    skipAnimation: coverChanged || sizeFromDragRef.current,
   });
 
   const contentHidden = !isZoneExposed(isOpen, useOpenWhenSettled(isOpen), activeTab?.mode);
@@ -930,13 +934,12 @@ export const ContextPanel: React.FC<{ zone?: ContextZone }> = ({ zone = 'right' 
         ref={cardRef}
         data-zone-card=""
         className={cn(
-          'relative z-10 flex min-h-0 shrink-0 flex-col motion-reduce:transition-none',
+          'relative z-10 flex min-h-0 shrink-0 flex-col',
           geometry.gutter,
           zone === 'bottom' && (leftZoneShown ? 'ms-0' : 'ms-2'),
           zone === 'bottom' && (rightSlotFilled ? 'me-0' : 'me-1.5'),
           isVertical ? null : 'h-[calc(100%-0.5rem)]',
           'tr-panel-edge overflow-hidden rounded-[10px] bg-background',
-          isVertical ? 'transition-[height]' : 'transition-[width,margin-inline-start]',
           !isOpen && 'opacity-0',
           contentHidden && 'pointer-events-none select-none'
         )}
@@ -945,8 +948,7 @@ export const ContextPanel: React.FC<{ zone?: ContextZone }> = ({ zone = 'right' 
             ? { height: cardSize, width: `calc(100% - ${(leftZoneShown ? 0 : 0.5) + (rightSlotFilled ? 0 : 0.375)}rem)` }
             : { width: cardSize }),
           ...(zone === 'right' ? { marginInlineStart: `calc(0.5rem + ${panelOffset})` } : null),
-          transitionDuration: isResizing ? '0ms' : `${layoutAnimationMs}ms`,
-          transitionTimingFunction: LAYOUT_ANIMATION_EASING,
+          contentVisibility: contentHidden ? 'hidden' : undefined,
         }}
         inert={contentHidden || undefined}
       >

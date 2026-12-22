@@ -67,6 +67,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, isMobile, children, cl
         sidebar.style.minWidth = `${nextWidth}px`;
         sidebar.style.maxWidth = `${nextWidth}px`;
         sidebar.style.setProperty('--tr-left-sidebar-width', `${nextWidth}px`);
+        sidebar.dataset.targetWidth = String(Math.round(nextWidth));
         const overlay = getTitlebarOverlay();
         if (overlay) {
             overlay.style.setProperty('--tr-left-sidebar-width', `${nextWidth}px`);
@@ -138,6 +139,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, isMobile, children, cl
         ? `${peekState === 'in' ? 'tr-sidebar-peek-in' : 'tr-sidebar-peek-out'} ${peek.animationMs}ms ${LAYOUT_ANIMATION_EASING} forwards`
         : undefined;
 
+    const handleSettledClosed = React.useCallback(() => {
+        if (!isOpenRef.current) setContentSkipped(true);
+    }, []);
+
     useSidebarSpring({
         sidebarRef,
         asideRef,
@@ -146,6 +151,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, isMobile, children, cl
         isOpen,
         isResizing,
         peeking,
+        isMobile,
+        onSettledClosed: handleSettledClosed,
     });
 
     if (isMobile) {

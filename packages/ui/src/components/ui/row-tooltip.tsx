@@ -86,20 +86,21 @@ export function DelegatedTooltip({ containerRef, sideOffset = 6, className }: {
   );
 }
 
-export function HoverTooltip({ label, side = 'top', sideOffset = 6, contentClassName, children }: {
+export function HoverTooltip({ label, side = 'top', sideOffset = 6, contentClassName, disabled = false, children }: {
   label: React.ReactNode;
   side?: 'top' | 'right' | 'bottom' | 'left';
   sideOffset?: number;
   contentClassName?: string;
+  disabled?: boolean;
   children: React.ReactElement<RowTooltipTargetProps>;
 }) {
-  const { anchor, close, bindTarget } = useRowTooltip(OPEN_DELAY_MS);
+  const { anchor, close, bindTarget } = useRowTooltip(OPEN_DELAY_MS, disabled);
   const trigger = React.cloneElement(children, bindTarget(children.props));
 
   return (
     <>
       {trigger}
-      {anchor?.isConnected ? (
+      {!disabled && anchor?.isConnected ? (
         <Tooltip open onOpenChange={close}>
           <TooltipContent anchor={anchor} side={side} sideOffset={sideOffset} className={contentClassName}>{label}</TooltipContent>
         </Tooltip>

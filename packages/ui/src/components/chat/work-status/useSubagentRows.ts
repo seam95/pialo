@@ -67,6 +67,8 @@ const areSameSessionRefs = (left: readonly Session[], right: readonly Session[])
   return true;
 };
 
+const sessionFreshness = (session: Session): number => session.time?.updated ?? session.time?.created ?? 0;
+
 const noopUnsubscribe = () => () => undefined;
 
 const useDirectSubagentChildren = (sessionId: string | null): Session[] => {
@@ -112,35 +114,41 @@ const useDirectSubagentChildren = (sessionId: string | null): Session[] => {
         if (listed) listedById.set(id, listed);
       }
     }
-    const mergedCache = mergedCacheRef.current;
-    const seenIds = new Set<string>();
-    const next: Session[] = [];
+    const liveById = new Map<string, Session>();
     for (const store of childStores.children.values()) {
       for (const candidate of store.getState().session) {
         if (candidate.parentID !== sessionId || !isSubagentChildSession(candidate)) continue;
-        if (seenIds.has(candidate.id)) continue;
-        seenIds.add(candidate.id);
-        const listed = listedById.get(candidate.id);
-        if (!listed) {
-          mergedCache.delete(candidate.id);
-          next.push(candidate);
-          continue;
+        const existing = liveById.get(candidate.id);
+        if (!existing || sessionFreshness(candidate) > sessionFreshness(existing)) {
+          liveById.set(candidate.id, candidate);
         }
-        listedById.delete(candidate.id);
-        if (candidate.model || !listed.model) {
-          mergedCache.delete(candidate.id);
-          next.push(candidate);
-          continue;
-        }
-        const cached = mergedCache.get(candidate.id);
-        if (cached && cached.candidate === candidate && cached.listed === listed) {
-          next.push(cached.merged);
-          continue;
-        }
-        const merged: Session = { ...candidate, agent: candidate.agent ?? listed.agent, model: listed.model };
-        mergedCache.set(candidate.id, { candidate, listed, merged });
-        next.push(merged);
       }
+    }
+    const mergedCache = mergedCacheRef.current;
+    const seenIds = new Set<string>();
+    const next: Session[] = [];
+    for (const candidate of liveById.values()) {
+      seenIds.add(candidate.id);
+      const listed = listedById.get(candidate.id);
+      if (!listed) {
+        mergedCache.delete(candidate.id);
+        next.push(candidate);
+        continue;
+      }
+      listedById.delete(candidate.id);
+      if (candidate.model || !listed.model) {
+        mergedCache.delete(candidate.id);
+        next.push(candidate);
+        continue;
+      }
+      const cached = mergedCache.get(candidate.id);
+      if (cached && cached.candidate === candidate && cached.listed === listed) {
+        next.push(cached.merged);
+        continue;
+      }
+      const merged: Session = { ...candidate, agent: candidate.agent ?? listed.agent, model: listed.model };
+      mergedCache.set(candidate.id, { candidate, listed, merged });
+      next.push(merged);
     }
     for (const listed of listedById.values()) {
       if (listed.parentID === sessionId && isSubagentChildSession(listed) && !seenIds.has(listed.id)) {

@@ -427,6 +427,7 @@ export function WorktreeWorkRow(props: Props): React.ReactNode {
           side="right"
           sideOffset={8}
           contentClassName="max-w-xs text-start"
+          disabled={renaming}
           label={(
             <div className="flex min-w-44 flex-col gap-1.5 text-start text-xs">
               <span dir="auto" className="tr-ui-start-align min-w-0 truncate font-medium text-foreground">{title ?? label}</span>
