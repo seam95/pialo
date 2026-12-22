@@ -160,21 +160,29 @@ export function SessionSidebarRows({
 
     const top = scrollElement.scrollTop - scrollElement.clientHeight;
     const bottom = scrollElement.scrollTop + scrollElement.clientHeight * 2;
+    const isInRange = (start: number, end: number) => end >= top && start <= bottom;
     const revealKeys = new Set<string>();
     const ghosts: GhostRow[] = [];
     const slidingIndexes: number[] = [];
     if (disclosure.opened) {
-      for (let index = disclosure.blockStart; index < disclosure.blockEnd; index += 1) revealKeys.add(rows[index].key);
-      for (let index = followingIndex; index < after.length && after[index].start + from - to < bottom; index += 1) {
+      for (let index = disclosure.blockStart; index < disclosure.blockEnd; index += 1) {
+        const measured = after[index];
+        if (!measured || !isInRange(measured.start, measured.end)) continue;
+        revealKeys.add(rows[index].key);
+      }
+      const delta = from - to;
+      for (let index = followingIndex; index < after.length && after[index].start + delta < bottom; index += 1) {
+        if (after[index].end + delta < top) continue;
         slidingIndexes.push(index);
       }
     } else {
       for (let index = disclosure.blockStart; index < disclosure.blockEnd; index += 1) {
         const measured = before[index];
-        if (!measured || measured.end + shift < top || measured.start + shift > bottom) continue;
+        if (!measured || !isInRange(measured.start + shift, measured.end + shift)) continue;
         ghosts.push({ row: last.model.rows[index], nextRow: last.model.rows[index + 1], start: measured.start + shift, end: measured.end + shift });
       }
     }
+    if (revealKeys.size === 0 && ghosts.length === 0 && slidingIndexes.length === 0) return;
     motionIdRef.current += 1;
     setMotion({ id: motionIdRef.current, revealKeys, ghosts, followingIndex, from, to, slidingIndexes });
   }, [rows, scrollElement, virtualizer, heldRowRef]);

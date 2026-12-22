@@ -51,14 +51,23 @@ export const partitionSidebarSessions = (
 };
 
 
-const isKnownActiveSessionDirectory = (
-  session: Session,
-  knownDirectories: Set<string>,
-): boolean => {
-  const directory = normalizePath(resolveGlobalSessionDirectory(session));
-  if (!directory) return false;
-  if (knownDirectories.size === 0) return false;
-  return knownDirectories.has(directory) || [...knownDirectories].some((root) => directory.startsWith(root.endsWith('/') ? root : `${root}/`));
+const createKnownActiveSessionDirectoryChecker = (
+  knownDirectories: ReadonlySet<string>,
+): ((session: Session) => boolean) => {
+  if (knownDirectories.size === 0) return () => false;
+  const prefixes = Array.from(knownDirectories, (root) => (root.endsWith('/') ? root : `${root}/`));
+  const cache = new Map<string, boolean>();
+  return (session: Session): boolean => {
+    const rawDirectory = resolveGlobalSessionDirectory(session);
+    if (!rawDirectory) return false;
+    const cached = cache.get(rawDirectory);
+    if (cached !== undefined) return cached;
+    const directory = normalizePath(rawDirectory);
+    const matches = directory !== null
+      && (knownDirectories.has(directory) || prefixes.some((prefix) => directory.startsWith(prefix)));
+    cache.set(rawDirectory, matches);
+    return matches;
+  };
 };
 
 const keepKnownSessionsWithDescendants = (
@@ -95,9 +104,10 @@ export const projectSidebarActiveSessions = ({
   }
 
   const partition = partitionSidebarSessions(sessions);
+  const isKnownDirectory = createKnownActiveSessionDirectoryChecker(knownDirectories);
   return keepKnownSessionsWithDescendants(
     partition.projectSessions,
-    (session) => isKnownActiveSessionDirectory(session, knownDirectories),
+    isKnownDirectory,
     partition.chatSessions,
   );
 };
@@ -175,9 +185,10 @@ const buildSidebarSessionStructure = ({
   const indexedGlobalSessions = globalActiveSessions ?? [];
   const visibleSessions = mergeSidebarSessionSources(indexedGlobalSessions, liveSessions);
   const partition = partitionSidebarSessions(visibleSessions);
+  const isKnownDirectory = createKnownActiveSessionDirectoryChecker(knownDirectories);
   const projectSessions = keepKnownSessionsWithDescendants(
     partition.projectSessions,
-    (session) => isKnownActiveSessionDirectory(session, knownDirectories),
+    isKnownDirectory,
     partition.chatSessions,
   );
   const sessions = [...projectSessions, ...partition.chatSessions];
@@ -290,8 +301,9 @@ export const useSessionProjectCollection = ({
   const globalStructure = useGlobalSessionsStore((state) => state.structure);
   const rawArchivedSessions = useGlobalSessionsStore((state) => state.archivedSessions);
   const archivedSessions = React.useMemo(() => {
+    const isKnownDirectory = createKnownActiveSessionDirectoryChecker(knownDirectories);
     return rawArchivedSessions.filter((session) => (
-      isChatDirectoryPath(session.directory) || isKnownActiveSessionDirectory(session, knownDirectories)
+      isChatDirectoryPath(session.directory) || isKnownDirectory(session)
     ));
   }, [knownDirectories, rawArchivedSessions]);
   const hasAuthoritativeGlobalSessions = useGlobalSessionsStore((state) => state.status === 'ready');

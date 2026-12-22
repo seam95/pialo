@@ -127,7 +127,7 @@ export function useSessionMarkdownExport(): {
   }, [runExport]);
 
   const descendantCount = target ? countDescendants(target.tree) : 0;
-  const dialog = (
+  const dialog = dialogOpen ? (
     <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
       <DialogContent showCloseButton={false} className="max-w-sm gap-5">
         <DialogHeader>
@@ -164,7 +164,7 @@ export function useSessionMarkdownExport(): {
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  );
+  ) : null;
 
   return { requestExport, dialog };
 }

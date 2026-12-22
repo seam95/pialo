@@ -4,7 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 import type { Session } from '@/lib/pi/model';
 
 const EMPTY_FOLDERS: readonly never[] = [];
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { HoverTooltip } from '@/components/ui/row-tooltip';
 import { Button } from '@/components/ui/button';
 import { Icon } from "@/components/icon/Icon";
 import { Spinner } from "@/components/ui/spinner";
@@ -905,53 +905,45 @@ function SessionGroupSectionBase(props: SessionGroupSectionProps): React.ReactNo
           {!group.isArchivedBucket && group.directory ? <DirectoryActionIndicator directory={group.directory} className={cn('self-center', headerCoveredFadeClass)} /> : null}
         </div>
       </div>
-        <TooltipProvider delayDuration={400}>
         {group.isArchivedBucket && allGroupSessions.length > 0 ? (
           <div className={cn('absolute inset-e-0.5 top-1/2 -translate-y-1/2 z-10', alwaysShowActions ? 'opacity-100' : 'opacity-0 group-hover/gh:opacity-100 group-has-[:focus-visible]/gh:opacity-100')}>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    sessionEvents.requestDelete({
-                      sessions: allGroupSessions,
-                      mode: 'session',
-                    });
-                  }}
-                  className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:text-destructive hover:bg-interactive-hover/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  aria-label={t('sessions.sidebar.group.actions.deleteArchivedInGroupAria', { label: group.label })}
-                >
-                  <Icon name="delete-bin" className="h-3.5 w-3.5" />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent side="bottom" sideOffset={4}><p>{t('sessions.sidebar.group.actions.deleteArchivedSessions')}</p></TooltipContent>
-            </Tooltip>
+            <HoverTooltip side="bottom" sideOffset={4} label={<p>{t('sessions.sidebar.group.actions.deleteArchivedSessions')}</p>}>
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  sessionEvents.requestDelete({
+                    sessions: allGroupSessions,
+                    mode: 'session',
+                  });
+                }}
+                className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:text-destructive hover:bg-interactive-hover/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                aria-label={t('sessions.sidebar.group.actions.deleteArchivedInGroupAria', { label: group.label })}
+              >
+                <Icon name="delete-bin" className="h-3.5 w-3.5" />
+              </button>
+            </HoverTooltip>
           </div>
         ) : null}
         {group.directory ? (
           <div className={cn('absolute inset-e-0.5 top-1/2 -translate-y-1/2 z-10', alwaysShowActions ? 'opacity-100' : 'opacity-0 group-hover/gh:opacity-100 group-has-[:focus-visible]/gh:opacity-100')}>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    if (projectId && projectId !== activeProjectId) setActiveProjectIdOnly(projectId);
-                    if (mobileVariant) setSessionSwitcherOpen(false);
-                    openNewSessionDraft({ selectedProjectId: projectId, directoryOverride: group.directory });
-                  }}
-                  className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-interactive-hover/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  aria-label={t('sessions.sidebar.group.actions.newDraftInGroupAria', { label: group.label })}
-                 >
-                   <Icon name="add" className="h-4 w-4" />
-                 </button>
-               </TooltipTrigger>
-               <TooltipContent side="bottom" sideOffset={4}><p>{t('sessions.sidebar.project.actions.newDraftSession')}</p></TooltipContent>
-             </Tooltip>
-           </div>
-         ) : null}
-        </TooltipProvider>
+            <HoverTooltip side="bottom" sideOffset={4} label={<p>{t('sessions.sidebar.project.actions.newDraftSession')}</p>}>
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  if (projectId && projectId !== activeProjectId) setActiveProjectIdOnly(projectId);
+                  if (mobileVariant) setSessionSwitcherOpen(false);
+                  openNewSessionDraft({ selectedProjectId: projectId, directoryOverride: group.directory });
+                }}
+                className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-interactive-hover/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                aria-label={t('sessions.sidebar.group.actions.newDraftInGroupAria', { label: group.label })}
+              >
+                <Icon name="add" className="h-4 w-4" />
+              </button>
+            </HoverTooltip>
+          </div>
+        ) : null}
       </div>
       {!isCollapsed && renderBody ? <div className={cn('tr-group-body', groupBodyPaddingClass)}>{body}</div> : null}
     </div>{folderDeleteDialog}</>

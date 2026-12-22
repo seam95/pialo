@@ -2,7 +2,7 @@ import React from 'react';
 import { Icon } from '@/components/icon/Icon';
 import { toast } from '@/components/ui';
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from '@/components/ui/tooltip';
+import { HoverTooltip } from '@/components/ui/row-tooltip';
 import { useI18n } from '@/lib/i18n';
 import type { Session } from '@/lib/pi/model';
 import { formatShortcutForDisplay, getEffectiveShortcutCombo } from '@/lib/shortcuts';
@@ -105,31 +105,25 @@ export function SessionRowActions({
           ? 'opacity-100'
           : cn('opacity-0', revealOnHoverClass),
     )}>
-      <TooltipProvider delayDuration={400}>
       {quickPin ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              aria-pressed={quickPin.pinned}
-              aria-label={quickPin.pinned ? t('sessions.sidebar.session.menu.unpin') : t('sessions.sidebar.session.menu.pin')}
-              className={cn(
-                'inline-flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                quickPin.pinned && 'text-primary hover:text-primary',
-                actionButtonSizeClass,
-              )}
-              onPointerDown={handleRowActionPointerDown}
-              onMouseDown={handleRowActionMouseDown}
-              onClick={handleQuickPinClick}
-              onKeyDown={(event) => event.stopPropagation()}
-            >
-              <Icon name={quickPin.pinned ? 'unpin' : 'pushpin'} className={actionIconSizeClass} />
-            </button>
-          </TooltipTrigger>
-          <TooltipContent side="top" sideOffset={6}>
-            {quickPin.pinned ? t('sessions.sidebar.session.menu.unpin') : t('sessions.sidebar.session.menu.pin')}
-          </TooltipContent>
-        </Tooltip>
+        <HoverTooltip side="top" sideOffset={6} label={quickPin.pinned ? t('sessions.sidebar.session.menu.unpin') : t('sessions.sidebar.session.menu.pin')}>
+          <button
+            type="button"
+            aria-pressed={quickPin.pinned}
+            aria-label={quickPin.pinned ? t('sessions.sidebar.session.menu.unpin') : t('sessions.sidebar.session.menu.pin')}
+            className={cn(
+              'inline-flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              quickPin.pinned && 'text-primary hover:text-primary',
+              actionButtonSizeClass,
+            )}
+            onPointerDown={handleRowActionPointerDown}
+            onMouseDown={handleRowActionMouseDown}
+            onClick={handleQuickPinClick}
+            onKeyDown={(event) => event.stopPropagation()}
+          >
+            <Icon name={quickPin.pinned ? 'unpin' : 'pushpin'} className={actionIconSizeClass} />
+          </button>
+        </HoverTooltip>
       ) : null}
       {showQuickArchiveAction ? (
         <QuickSessionAction
@@ -167,7 +161,6 @@ export function SessionRowActions({
         </DropdownMenuTrigger>
         {menuContent}
       </DropdownMenu>
-      </TooltipProvider>
     </div>
   );
 }

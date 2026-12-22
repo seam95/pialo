@@ -23,7 +23,7 @@ import {
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
 import { Spinner } from '@/components/ui/spinner';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { HoverTooltip } from '@/components/ui/row-tooltip';
 import { FileTreeChevron } from '@/components/views/files/FileTreeRowParts';
 import { handleSessionRenameKeyDown } from '@/components/session/sessionRenameKeyboard';
 import { useShiftKeyHeld } from '@/hooks/useShiftKeyHeld';
@@ -423,39 +423,11 @@ export function WorktreeWorkRow(props: Props): React.ReactNode {
       >
         <div className={cn('flex w-full min-w-0 flex-1 items-center gap-1.5', detailed && 'h-5')}>
         {detailed ? null : slot}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <div
-              role="button"
-              tabIndex={0}
-              className={cn('@container relative flex h-5 min-w-0 flex-1 items-center gap-1 focus-visible:outline-none', actionsReserve)}
-              aria-label={t('sessions.sidebar.work.openAria', { label })}
-              onClick={openWork}
-              onDoubleClick={(event) => {
-                event.stopPropagation();
-                startRename();
-              }}
-              onKeyDown={(event) => {
-                if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return;
-                event.preventDefault();
-                openWork();
-              }}
-            >
-              {titleNode}
-              <span className={cn('ms-auto flex flex-shrink-0 items-center gap-1', renaming && 'hidden', alwaysShowActions ? 'pe-14' : hideOnHover)}>
-                {group.worktree?.worktreeStatus === 'missing' ? (
-                  <span className="inline-flex items-center text-status-warning" title={t('sessions.sidebar.group.worktreeMissing')} aria-label={t('sessions.sidebar.group.worktreeMissing')}>
-                    <Icon name="alert" className="h-3 w-3" />
-                  </span>
-                ) : null}
-                {pinnedMark}
-                {group.directory ? <DirectoryActionIndicator directory={group.directory} /> : null}
-                {stateMark ? <span className="inline-flex">{stateMark}</span> : null}
-                {timeSlot ? <span className="typography-micro leading-none text-muted-foreground tabular-nums">{timeSlot}</span> : null}
-              </span>
-            </div>
-          </TooltipTrigger>
-          <TooltipContent side="right" sideOffset={8} className="max-w-xs text-start">
+        <HoverTooltip
+          side="right"
+          sideOffset={8}
+          contentClassName="max-w-xs text-start"
+          label={(
             <div className="flex min-w-44 flex-col gap-1.5 text-start text-xs">
               <span dir="auto" className="tr-ui-start-align min-w-0 truncate font-medium text-foreground">{title ?? label}</span>
               {projectLabel ? (
@@ -471,8 +443,38 @@ export function WorktreeWorkRow(props: Props): React.ReactNode {
                 </div>
               ) : null}
             </div>
-          </TooltipContent>
-        </Tooltip>
+          )}
+        >
+          <div
+            role="button"
+            tabIndex={0}
+            className={cn('@container relative flex h-5 min-w-0 flex-1 items-center gap-1 focus-visible:outline-none', actionsReserve)}
+            aria-label={t('sessions.sidebar.work.openAria', { label })}
+            onClick={openWork}
+            onDoubleClick={(event) => {
+              event.stopPropagation();
+              startRename();
+            }}
+            onKeyDown={(event) => {
+              if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return;
+              event.preventDefault();
+              openWork();
+            }}
+          >
+            {titleNode}
+            <span className={cn('ms-auto flex flex-shrink-0 items-center gap-1', renaming && 'hidden', alwaysShowActions ? 'pe-14' : hideOnHover)}>
+              {group.worktree?.worktreeStatus === 'missing' ? (
+                <span className="inline-flex items-center text-status-warning" title={t('sessions.sidebar.group.worktreeMissing')} aria-label={t('sessions.sidebar.group.worktreeMissing')}>
+                  <Icon name="alert" className="h-3 w-3" />
+                </span>
+              ) : null}
+              {pinnedMark}
+              {group.directory ? <DirectoryActionIndicator directory={group.directory} /> : null}
+              {stateMark ? <span className="inline-flex">{stateMark}</span> : null}
+              {timeSlot ? <span className="typography-micro leading-none text-muted-foreground tabular-nums">{timeSlot}</span> : null}
+            </span>
+          </div>
+        </HoverTooltip>
         </div>
         {detailed ? (
           <div className="flex h-4 w-full min-w-0 items-center gap-1">
@@ -491,43 +493,36 @@ export function WorktreeWorkRow(props: Props): React.ReactNode {
           renaming && 'hidden',
           alwaysShowActions ? 'opacity-100' : 'opacity-0 group-hover/work:opacity-100 group-has-[:focus-visible]/work:opacity-100 has-[[data-popup-open]]:opacity-100',
         )}>
-          <TooltipProvider delayDuration={400}>
             {shiftArchive ? (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    type="button"
-                    className={actionButtonClass}
-                    aria-label={t('sessions.sidebar.work.menu.archive')}
-                    disabled={finishing}
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      void finish(true);
-                    }}
-                    onKeyDown={(event) => event.stopPropagation()}
-                  >
-                    <Icon name="archive" className={alwaysShowActions ? 'h-4 w-4' : 'h-3 w-3'} />
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent side="top" sideOffset={6}>{t('sessions.sidebar.work.menu.archive')}</TooltipContent>
-              </Tooltip>
+              <HoverTooltip side="top" sideOffset={6} label={t('sessions.sidebar.work.menu.archive')}>
+                <button
+                  type="button"
+                  className={actionButtonClass}
+                  aria-label={t('sessions.sidebar.work.menu.archive')}
+                  disabled={finishing}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    void finish(true);
+                  }}
+                  onKeyDown={(event) => event.stopPropagation()}
+                >
+                  <Icon name="archive" className={alwaysShowActions ? 'h-4 w-4' : 'h-3 w-3'} />
+                </button>
+              </HoverTooltip>
             ) : canNewChat ? (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    type="button"
-                    className={actionButtonClass}
-                    aria-label={t('sessions.sidebar.group.actions.newDraftInGroupAria', { label })}
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={newChat}
-                    onKeyDown={(event) => event.stopPropagation()}
-                  >
-                    <Icon name="add" className={alwaysShowActions ? 'h-4 w-4' : 'h-3 w-3'} />
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent side="top" sideOffset={6}>{t('sessions.sidebar.project.actions.newDraftSession')}</TooltipContent>
-              </Tooltip>
+              <HoverTooltip side="top" sideOffset={6} label={t('sessions.sidebar.project.actions.newDraftSession')}>
+                <button
+                  type="button"
+                  className={actionButtonClass}
+                  aria-label={t('sessions.sidebar.group.actions.newDraftInGroupAria', { label })}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onClick={newChat}
+                  onKeyDown={(event) => event.stopPropagation()}
+                >
+                  <Icon name="add" className={alwaysShowActions ? 'h-4 w-4' : 'h-3 w-3'} />
+                </button>
+              </HoverTooltip>
             ) : null}
             {(
               <DropdownMenu>
@@ -548,7 +543,6 @@ export function WorktreeWorkRow(props: Props): React.ReactNode {
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
-          </TooltipProvider>
         </div>
       </div>
     </ContextMenuTrigger>

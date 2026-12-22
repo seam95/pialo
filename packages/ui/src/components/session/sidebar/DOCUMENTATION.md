@@ -59,6 +59,10 @@ using their explicit archived boolean. It does not invent a full session or an
 archive timestamp. A complete session record takes precedence when one is
 present.
 
+### 为什么侧边栏行工具提示、导出弹窗与展开动画按需挂载
+
+侧边栏大列表下，每行常驻的 `TooltipProvider`、`Tooltip`、`DropdownMenuContent` 与导出确认 `Dialog` 会放大静止态组件树与 hook 成本。行内提示统一改用 `HoverTooltip`（悬停或键盘聚焦后才挂载），导出对话框仅在 `dialogOpen` 时挂载，`DropdownMenuContent` 在菜单打开前返回 `null`。展开或收起分组时，`SessionSidebarRows` 只将与视口扩展区间 `[top, bottom]` 重叠的行加入 `revealKeys` 与 `slidingIndexes`，若无可见行变化则跳过 `setMotion`。目录归属检查在 `projectSidebarActiveSessions` 与 `buildSidebarSessionStructure` 每轮构建内预计算一次前缀数组并按原始目录字符串缓存结果，避免每条会话重复展开 `knownDirectories`。
+
 ### Why the list rebuilds on structure and not on every session field
 
 A streaming turn updates `tokens`, `cost`, `time.idle` and `metadata.pialo.turn` on every flush, and the sidebar rebuilt its whole structure for each update even though none of those fields move a row. `sidebarStructureKey` keys each session on the fields that shape the list (id, directory, parent, title, project, archived, and `time.updated` only when the sidebar reads activity time), and the collection reuses the previous structure when the key, the live-gap list, the known directories and the global structure are unchanged. `countSyncPerformance('sidebarStructureReuses')` makes the reuse visible in the diagnostics.

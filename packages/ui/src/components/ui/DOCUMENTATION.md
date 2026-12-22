@@ -84,9 +84,11 @@ React wheel events from a tab's portalled context menu bubble through the strip 
 
 ### Which tooltip a control takes
 
-`Tooltip` is the base, for anything that is not a plain button, such as a whole row or a label. `ButtonTooltip` (`action-toolbar.tsx`) is one button that sits alone, disabled or not: its span takes the hover a disabled button refuses, and a menu trigger goes inside it. `HoverTooltip` (`row-tooltip.tsx`) is a button repeated in a list that mounts and unmounts rows, such as the transcript: it mounts a root only while hovered, adds no DOM, and needs no provider. `DelegatedTooltip` (`row-tooltip.tsx`) is the buttons of a list that keeps its rows mounted: controls carry `data-row-tooltip`, and one tooltip listens on the list. A `Tooltip` per row in either list would keep thousands of roots for a label that shows at most once.
+`Tooltip` is the base, for anything that is not a plain button, such as a whole row or a label. `ButtonTooltip` (`action-toolbar.tsx`) is one button that sits alone, disabled or not: its span takes the hover a disabled button refuses, and a menu trigger goes inside it. `HoverTooltip` (`row-tooltip.tsx`) is a button repeated in a list that mounts and unmounts rows, such as the transcript or the session sidebar: it delegates hover and focus state to `useRowTooltip` (`hooks/useRowTooltip.ts`), mounts a root only while hovered or keyboard-focused, adds no DOM, and needs no provider. `DelegatedTooltip` (`row-tooltip.tsx`) is the buttons of a list that keeps its rows mounted: controls carry `data-row-tooltip`, and one tooltip listens on the list. A `Tooltip` per row in either list would keep thousands of roots for a label that shows at most once.
 
 `HoverTooltip` and `DelegatedTooltip` run their own delay, 300 ms as in the app's `TooltipProvider`, because a tooltip with no trigger of its own never reads the provider.
+
+`DropdownMenuContent` 在菜单未打开且未处于退场动画时直接返回 `null`，避免大量折叠行在静止状态下预先挂载 `Portal`、高度过渡 hook 与滚动条监听。首次打开时同步挂载内部内容并保留完整键盘与指针行为。
 
 ### 为什么 KeepAlive 条目拥有独立浮层容器而不是在隐藏时关闭弹窗
 

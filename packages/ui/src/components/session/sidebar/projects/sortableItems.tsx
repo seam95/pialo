@@ -10,7 +10,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu';
-import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
+import { HoverTooltip } from '@/components/ui/row-tooltip';
 import { Icon } from '@/components/icon/Icon';
 import { cn, getRevealLabelKey } from '@/lib/utils';
 import { copyTextToClipboard } from '@/lib/clipboard';
@@ -381,8 +381,7 @@ export const SortableProjectItem: React.FC<SortableProjectItemProps> = ({
                     ))}
                   </DropdownMenuContent>
                 </DropdownMenu>
-              ) : <Tooltip>
-                <TooltipTrigger asChild>
+              ) : <HoverTooltip side="right" sideOffset={8} label={projectDescription}>
                     <button
                       type="button"
                       onClick={handleToggleClick}
@@ -421,19 +420,14 @@ export const SortableProjectItem: React.FC<SortableProjectItemProps> = ({
                     ) : null}
                     {projectDirectory ? <DirectoryActionIndicator directory={projectDirectory} className={cn('ms-auto', headerCoveredFadeClass)} /> : null}
                   </button>
-                </TooltipTrigger>
-                <TooltipContent side="right" sideOffset={8}>
-                  {projectDescription}
-                </TooltipContent>
-              </Tooltip>}
+              </HoverTooltip>}
 
               <div className={cn(
                 'absolute top-1/2 z-10 flex -translate-y-1/2 items-center gap-0.5',
                 showCreateButtons ? 'inset-e-8.5' : 'inset-e-1',
               )}>
                 {showCreateButtons && isRepo && !hideDirectoryControls && onNewWorktreeSession ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
+                  <HoverTooltip side="bottom" sideOffset={4} label={<p>{t('sessions.sidebar.project.actions.newWorktreeEllipsis')}</p>}>
                       <button
                         type="button"
                         onClick={(e) => {
@@ -448,11 +442,7 @@ export const SortableProjectItem: React.FC<SortableProjectItemProps> = ({
                       >
                         <Icon name="worktree" className="h-4 w-4" />
                       </button>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom" sideOffset={4}>
-                      <p>{t('sessions.sidebar.project.actions.newWorktreeEllipsis')}</p>
-                    </TooltipContent>
-                  </Tooltip>
+                  </HoverTooltip>
                 ) : null}
 
                 {!hideDirectoryControls ? (
@@ -489,31 +479,30 @@ export const SortableProjectItem: React.FC<SortableProjectItemProps> = ({
 
               {showCreateButtons && onNewSession ? (
                 <div className="absolute inset-e-1 top-1/2 z-10 -translate-y-1/2">
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onNewSession();
-                        }}
-                        className={cn(
-                          'inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-interactive-hover/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                          alwaysShowActions ? 'opacity-100' : 'opacity-0 pointer-events-none group-hover/project:opacity-100 group-hover/project:pointer-events-auto group-has-[:focus-visible]/project:opacity-100 group-has-[:focus-visible]/project:pointer-events-auto',
-                        )}
-                        aria-label={isRepo
-                          ? t('sessions.sidebar.project.actions.newDraftSession')
-                          : t('sessions.sidebar.project.actions.newSession')}
-                      >
-                        <Icon name="add" className="h-4 w-4" />
-                      </button>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom" sideOffset={4}>
-                      <p>{isRepo
+                  <HoverTooltip
+                    side="bottom"
+                    sideOffset={4}
+                    label={<p>{isRepo
+                      ? t('sessions.sidebar.project.actions.newDraftSession')
+                      : t('sessions.sidebar.project.actions.newSession')}</p>}
+                  >
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onNewSession();
+                      }}
+                      className={cn(
+                        'inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-interactive-hover/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                        alwaysShowActions ? 'opacity-100' : 'opacity-0 pointer-events-none group-hover/project:opacity-100 group-hover/project:pointer-events-auto group-has-[:focus-visible]/project:opacity-100 group-has-[:focus-visible]/project:pointer-events-auto',
+                      )}
+                      aria-label={isRepo
                         ? t('sessions.sidebar.project.actions.newDraftSession')
-                        : t('sessions.sidebar.project.actions.newSession')}</p>
-                    </TooltipContent>
-                  </Tooltip>
+                        : t('sessions.sidebar.project.actions.newSession')}
+                    >
+                      <Icon name="add" className="h-4 w-4" />
+                    </button>
+                  </HoverTooltip>
                 </div>
               ) : null}
             </div>

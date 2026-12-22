@@ -182,3 +182,29 @@ test('hover-opened menus still close on mouseleave, without affecting a later sh
   await leavePopup();
   expect(document.querySelector('[role="menu"]') !== null).toBe(true);
 });
+
+test('does not mount menu content children until the menu opens', async () => {
+  let mounts = 0;
+  const Probe = () => {
+    React.useEffect(() => {
+      mounts += 1;
+    }, []);
+    return <div>Lazy item</div>;
+  };
+  const { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } = menus;
+  await act(async () => root.render(
+    <DropdownMenu>
+      <DropdownMenuTrigger>Row menu</DropdownMenuTrigger>
+      <DropdownMenuContent>
+        <DropdownMenuItem><Probe /></DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>,
+  ));
+  expect(mounts).toBe(0);
+  expect(document.querySelector('[role="menu"]')).toBeNull();
+
+  const trigger = document.querySelector<HTMLButtonElement>('[data-slot="dropdown-menu-trigger"]');
+  await act(async () => { trigger?.click(); });
+  expect(mounts).toBe(1);
+  expect(document.querySelector('[role="menu"]')?.textContent).toContain('Lazy item');
+});

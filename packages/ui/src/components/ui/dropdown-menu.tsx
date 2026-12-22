@@ -21,6 +21,8 @@ type AsChildRenderProps = {
 type DropdownPortalContextValue = {
   portalContainer: HTMLElement | null;
   collisionBoundary: Element | null;
+  isOpen: boolean;
+  isMounted: boolean;
   setPortalContainer: (container: HTMLElement | null) => void;
   setCollisionBoundary: (boundary: Element | null) => void;
 };
@@ -50,20 +52,25 @@ function DropdownMenu({
   open,
   defaultOpen,
   onOpenChange,
+  onOpenChangeComplete,
   ...props
 }: DropdownMenuProps) {
   const [portalContainer, setPortalContainer] = React.useState<HTMLElement | null>(null);
   const [collisionBoundary, setCollisionBoundary] = React.useState<Element | null>(null);
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState(defaultOpen ?? false);
   const isOpen = open ?? uncontrolledOpen;
+  const [isMounted, setIsMounted] = React.useState(isOpen);
+  if (isOpen && !isMounted) setIsMounted(true);
   const openedOnHoverRef = React.useRef(false);
   const actionsRef = useMenuWindowDismiss(isOpen);
   const portalContextValue = React.useMemo<DropdownPortalContextValue>(() => ({
     portalContainer,
     collisionBoundary,
+    isOpen,
+    isMounted,
     setPortalContainer,
     setCollisionBoundary,
-  }), [collisionBoundary, portalContainer]);
+  }), [collisionBoundary, isMounted, isOpen, portalContainer]);
 
   React.useLayoutEffect(() => {
     if (!disableGlobalShortcuts || !isOpen) return;
@@ -82,8 +89,16 @@ function DropdownMenu({
     }
     onOpenChange?.(nextOpen, eventDetails);
     if (eventDetails.isCanceled) return;
-    if (nextOpen) openedOnHoverRef.current = eventDetails.reason === 'trigger-hover';
+    if (nextOpen) {
+      openedOnHoverRef.current = eventDetails.reason === 'trigger-hover';
+      setIsMounted(true);
+    }
     if (open === undefined) setUncontrolledOpen(nextOpen);
+  };
+
+  const handleOpenChangeComplete = (nextOpen: boolean) => {
+    if (!nextOpen) setIsMounted(false);
+    onOpenChangeComplete?.(nextOpen);
   };
 
   return (
@@ -94,6 +109,7 @@ function DropdownMenu({
         defaultOpen={defaultOpen}
         open={open}
         onOpenChange={handleOpenChange}
+        onOpenChangeComplete={handleOpenChangeComplete}
       />
     </DropdownPortalContext.Provider>
   )
@@ -149,7 +165,13 @@ type ContentProps = {
   onCloseAutoFocus?: (event: Event) => void;
 } & Omit<React.ComponentProps<typeof BaseMenu.Popup>, "style" | "className" | "children">
 
-function DropdownMenuContent({
+function DropdownMenuContent(props: ContentProps) {
+  const portalContext = React.useContext(DropdownPortalContext);
+  if (portalContext && !portalContext.isMounted && !portalContext.isOpen) return null;
+  return <DropdownMenuContentInner {...props} />;
+}
+
+function DropdownMenuContentInner({
   className,
   sideOffset = 4,
   align,

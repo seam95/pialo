@@ -173,3 +173,18 @@ test('hover: adds no DOM around the button, mounts no tooltip at rest, and keeps
   await act(async () => { button?.dispatchEvent(pointer('pointerdown')); });
   expect(pressed).toBe(1);
 });
+
+test('hover: supports right side and sideOffset while mounting no tooltip DOM at rest', async () => {
+  await render(
+    <HoverTooltip label="Project details" side="right" sideOffset={8}>
+      <button type="button">Repo</button>
+    </HoverTooltip>,
+  );
+  const button = host?.querySelector('button');
+  expect(tooltipText()).toBeNull();
+  await act(async () => { button?.dispatchEvent(pointer('pointerover')); });
+  await wait(DELAY_MS);
+  expect(tooltipText()).toBe('Project details');
+  await act(async () => { button?.dispatchEvent(pointer('pointerout')); });
+  expect(tooltipText()).toBeNull();
+});

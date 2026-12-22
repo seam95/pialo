@@ -94,6 +94,35 @@ describe('projectSidebarActiveSessions', () => {
       knownDirectories: new Set(['/workspace/known']),
     })).toEqual([]);
   });
+
+  test('iterates and checks known directories once per distinct directory across many sessions', () => {
+    let iteratorCalls = 0;
+    let hasCalls = 0;
+    class CountingSet extends Set<string> {
+      override [Symbol.iterator](): SetIterator<string> {
+        iteratorCalls += 1;
+        return super[Symbol.iterator]();
+      }
+      override has(value: string): boolean {
+        hasCalls += 1;
+        return super.has(value);
+      }
+    }
+    const knownDirectories = new CountingSet(['/workspace/root', '/workspace/other']);
+    const globalActiveSessions = Array.from({ length: 50 }, (_, index) => (
+      session(`s-${index}`, '/workspace/root/nested')
+    ));
+
+    const result = projectSidebarActiveSessions({
+      globalActiveSessions,
+      liveSessions: [],
+      knownDirectories,
+    });
+
+    expect(result).toHaveLength(50);
+    expect(iteratorCalls).toBe(1);
+    expect(hasCalls).toBe(1);
+  });
 });
 
 describe('projectSidebarCollection', () => {

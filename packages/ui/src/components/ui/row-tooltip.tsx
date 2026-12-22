@@ -1,6 +1,7 @@
 import React from 'react';
 
 import { Tooltip, TooltipContent } from '@/components/ui/tooltip';
+import { useRowTooltip, type RowTooltipTargetProps } from '@/hooks/useRowTooltip';
 
 const OPEN_DELAY_MS = 300;
 
@@ -85,65 +86,22 @@ export function DelegatedTooltip({ containerRef, sideOffset = 6, className }: {
   );
 }
 
-type HoverTargetProps = {
-  onPointerEnter?: React.PointerEventHandler<HTMLElement>;
-  onPointerLeave?: React.PointerEventHandler<HTMLElement>;
-  onPointerDown?: React.PointerEventHandler<HTMLElement>;
-  onFocus?: React.FocusEventHandler<HTMLElement>;
-  onBlur?: React.FocusEventHandler<HTMLElement>;
-};
-
-export function HoverTooltip({ label, side = 'top', children }: {
+export function HoverTooltip({ label, side = 'top', sideOffset = 6, contentClassName, children }: {
   label: React.ReactNode;
-  side?: 'top' | 'bottom';
-  children: React.ReactElement<HoverTargetProps>;
+  side?: 'top' | 'right' | 'bottom' | 'left';
+  sideOffset?: number;
+  contentClassName?: string;
+  children: React.ReactElement<RowTooltipTargetProps>;
 }) {
-  const [anchor, setAnchor] = React.useState<HTMLElement | null>(null);
-  const timerRef = React.useRef<number | null>(null);
-
-  const clearTimer = () => {
-    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    timerRef.current = null;
-  };
-  const close = () => {
-    clearTimer();
-    setAnchor(null);
-  };
-  React.useEffect(() => clearTimer, []);
-
-  const child = children.props;
-  const trigger = React.cloneElement(children, {
-    onPointerEnter: (event: React.PointerEvent<HTMLElement>) => {
-      child.onPointerEnter?.(event);
-      if (event.pointerType !== 'mouse') return;
-      const target = event.currentTarget;
-      clearTimer();
-      timerRef.current = window.setTimeout(() => setAnchor(target), OPEN_DELAY_MS);
-    },
-    onPointerLeave: (event: React.PointerEvent<HTMLElement>) => {
-      child.onPointerLeave?.(event);
-      close();
-    },
-    onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
-      child.onPointerDown?.(event);
-      close();
-    },
-    onFocus: (event: React.FocusEvent<HTMLElement>) => {
-      child.onFocus?.(event);
-      if (event.target.matches(':focus-visible')) setAnchor(event.currentTarget);
-    },
-    onBlur: (event: React.FocusEvent<HTMLElement>) => {
-      child.onBlur?.(event);
-      close();
-    },
-  });
+  const { anchor, close, bindTarget } = useRowTooltip(OPEN_DELAY_MS);
+  const trigger = React.cloneElement(children, bindTarget(children.props));
 
   return (
     <>
       {trigger}
       {anchor?.isConnected ? (
         <Tooltip open onOpenChange={close}>
-          <TooltipContent anchor={anchor} side={side} sideOffset={6}>{label}</TooltipContent>
+          <TooltipContent anchor={anchor} side={side} sideOffset={sideOffset} className={contentClassName}>{label}</TooltipContent>
         </Tooltip>
       ) : null}
     </>
