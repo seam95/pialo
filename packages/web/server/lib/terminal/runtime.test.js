@@ -241,6 +241,71 @@ describe('terminal runtime', () => {
     expect(importPty.mock.calls).toEqual([['bun-pty'], ['node-pty']]);
   });
 
+  it('releases Windows PTY pipes on exit and cancels a shell before its first output', async () => {
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+    const children = [];
+    const harness = createHarness({
+      loadPtyProvider: () => ({
+        backend: 'node-pty',
+        spawn() {
+          const events = new EventEmitter();
+          const child = {
+            pid: 0,
+            _deferreds: [],
+            resize() { this._deferreds.push(() => { throw new Error('Resize after exit'); }); },
+            _agent: {
+              inSocket: { destroy() { child.inputClosed = true; } },
+              _conoutSocketWorker: { dispose() { child.workerClosed = true; } },
+              kill() { child.cancelled = true; },
+            },
+            onData(fn) { events.on('data', fn); },
+            onExit(fn) { events.on('exit', fn); },
+            kill() { throw new Error('Waiting for first output'); },
+            events,
+          };
+          children.push(child);
+          return child;
+        },
+      }),
+    });
+    try {
+      Object.defineProperty(process, 'platform', { value: 'win32' });
+      const created = await harness.runtime.createSession({ cwd: '/repo' });
+      children[0].events.emit('data', 'last line');
+      children[0].events.emit('exit', { exitCode: 37 });
+      expect(harness.runtime.readTerminal(created.id)).toMatchObject({ text: 'last line', exitCode: 37 });
+      expect(children[0]).toMatchObject({ inputClosed: true, workerClosed: true });
+      expect(children[0].cancelled).toBeUndefined();
+      const second = await harness.runtime.createSession({ cwd: '/repo' });
+      children[1].resize(120, 42);
+      harness.routes.post.get('/api/terminal/force-kill')({ body: { sessionId: second.id } }, createResponse());
+      for (const resize of children[1]._deferreds) resize();
+      expect(children[1]).toMatchObject({ inputClosed: true, workerClosed: true, cancelled: true });
+    } finally {
+      Object.defineProperty(process, 'platform', platform);
+      await harness.runtime.shutdown();
+    }
+  });
+
+  it('rejects unverified or unsupported Windows ConPTY bindings in conpty/loader.cjs', async () => {
+    const { createRequire } = await import('node:module');
+    const fsModule = await import('node:fs');
+    const osModule = await import('node:os');
+    const pathModule = await import('node:path');
+    const require = createRequire(import.meta.url);
+    const { verifyBinding } = require('./conpty/loader.cjs');
+    const dir = fsModule.mkdtempSync(pathModule.join(osModule.tmpdir(), 'pialo-conpty-check-'));
+    try {
+      const dummy = pathModule.join(dir, 'conpty.node');
+      fsModule.writeFileSync(dummy, 'tampered');
+      expect(() => verifyBinding(dummy, 'x64', '0.0.0')).toThrow(/Unsupported node-pty version/);
+      expect(() => verifyBinding(dummy, 'ia32', '1.2.0-beta.19')).toThrow(/Unsupported Windows PTY architecture/);
+      expect(() => verifyBinding(dummy, 'x64', '1.2.0-beta.19')).toThrow(/Invalid Pialo ConPTY binding/);
+    } finally {
+      fsModule.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('replaces only exited action runs and keeps session capacity available across reruns', async () => {
     const harness = createHarness();
     try {

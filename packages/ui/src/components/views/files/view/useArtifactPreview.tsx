@@ -27,11 +27,12 @@ import { type useFileTabs } from './useFileTabs';
 import { type useFileViewModes } from './useFilePreviewModes';
 import { useRuntimeAPIs } from '@/hooks/useRuntimeAPIs';
 import { useI18n } from '@/lib/i18n';
+import { RAW_ASSET_READ_FAILED } from '../useRawAssetUrl';
 
 export function useArtifactPreview({ draft, fileSaving, fileAssets, fileDocument, fileFreshness, fileKinds, imageNavigation, layout, tabs, viewModes, files, t }: {
   draft: Pick<ReturnType<typeof useFileDraft>, 'draftContent'>;
   fileSaving: Pick<ReturnType<typeof useFileSaving>, 'editDraft'>;
-  fileAssets: Pick<ReturnType<typeof useFileAssets>, 'assetAuthErrorFallback' | 'binaryFileActions' | 'downloadButton' | 'imageSrc' | 'isPdfAssetAuthLoading' | 'loadDataBytes' | 'loadOfficeBytes' | 'maxDataBytes' | 'pdfSrc' | 'rawAsset' | 'saveOfficeBytes'>;
+  fileAssets: Pick<ReturnType<typeof useFileAssets>, 'assetAuthErrorFallback' | 'binaryFileActions' | 'downloadButton' | 'imageSrc' | 'isPdfAssetAuthLoading' | 'loadDataBytes' | 'loadOfficeBytes' | 'maxDataBytes' | 'pdfReloadKey' | 'pdfSrc' | 'pdfUpdateAvailable' | 'rawAsset' | 'reloadPdfAsset' | 'saveOfficeBytes'>;
   fileDocument: Pick<ReturnType<typeof useFileDocument>, 'artifactSize' | 'fileContent' | 'fileContentRevision' | 'fileError' | 'fileLoading'>;
   fileFreshness: Pick<ReturnType<typeof useFileFreshness>, 'reloadSelectedFile'>;
   fileKinds: Pick<ReturnType<typeof useFileKinds>, 'canEdit' | 'isMermaid' | 'isNotebook' | 'isSelectedFont' | 'isSelectedImage' | 'isSelectedMedia' | 'isSelectedPdf' | 'isSelectedVideo' | 'isSvgSource' | 'isTable' | 'isUnsupportedBinary'>;
@@ -44,7 +45,7 @@ export function useArtifactPreview({ draft, fileSaving, fileAssets, fileDocument
 }) {
   const { draftContent } = draft;
   const { editDraft } = fileSaving;
-  const { assetAuthErrorFallback, binaryFileActions, downloadButton, imageSrc, isPdfAssetAuthLoading, loadDataBytes, loadOfficeBytes, maxDataBytes, pdfSrc, rawAsset, saveOfficeBytes } = fileAssets;
+  const { assetAuthErrorFallback, binaryFileActions, downloadButton, imageSrc, isPdfAssetAuthLoading, loadDataBytes, loadOfficeBytes, maxDataBytes, pdfReloadKey, pdfSrc, pdfUpdateAvailable, rawAsset, reloadPdfAsset, saveOfficeBytes } = fileAssets;
   const { artifactSize, fileContent, fileContentRevision, fileError, fileLoading } = fileDocument;
   const { reloadSelectedFile } = fileFreshness;
   const { canEdit, isMermaid, isNotebook, isSelectedFont, isSelectedImage, isSelectedMedia, isSelectedPdf, isSelectedVideo, isSvgSource, isTable, isUnsupportedBinary } = fileKinds;
@@ -75,7 +76,17 @@ export function useArtifactPreview({ draft, fileSaving, fileAssets, fileDocument
       );
     }
     if (isSelectedPdf) {
-      return <PdfArtifact src={pdfSrc} name={file.name} sizeBytes={artifactSize} download={downloadButton} />;
+      return (
+        <PdfArtifact
+          src={pdfSrc}
+          name={file.name}
+          sizeBytes={artifactSize}
+          download={downloadButton}
+          reloadKey={pdfReloadKey}
+          updateAvailable={pdfUpdateAvailable}
+          onReload={reloadPdfAsset}
+        />
+      );
     }
     if (isSelectedMedia) {
       return (
@@ -173,7 +184,7 @@ export function useArtifactPreview({ draft, fileSaving, fileAssets, fileDocument
     <ContentState
       icon={<Icon name="error-warning" className="size-10 text-[color:var(--status-error)]" />}
       title={t('filesView.artifact.state.readFailed', { name: file.name })}
-      description={fileError && fileError !== assetAuthErrorFallback ? fileError : undefined}
+      description={fileError && fileError !== RAW_ASSET_READ_FAILED && fileError !== assetAuthErrorFallback ? fileError : undefined}
       actions={(
         <Tooltip>
           <TooltipTrigger asChild>

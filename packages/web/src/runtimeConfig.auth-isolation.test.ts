@@ -41,6 +41,7 @@ describe('runtime auth isolation', () => {
   test('reads isolated per-window runtime bootstrap and refuses sidecar requests while relay is pending', async () => {
     const fetchCalls: string[] = [];
     const originalFetch = globalThis.fetch;
+    // SAFETY: stub fetch captures requested URLs and returns a canned 200 response.
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       fetchCalls.push(String(input));
       return new Response('{}', { status: 200 });

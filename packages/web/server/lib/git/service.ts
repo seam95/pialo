@@ -3774,7 +3774,10 @@ async function _collectDiffs(directory: string, files: string[] = []) {
   return results;
 }
 
-export const { listStashes, stashApply, stashDrop, stashPop } = createStashOperations(createRepositoryGitContext, (dir, args) => spawn(getGitBinary(), args, { cwd: dir, windowsHide: true, stdio: 'pipe' }));
+export const { listStashes, stashApply, stashDrop, stashPop } = createStashOperations(
+  createRepositoryGitContext,
+  async (dir, args) => spawn(getGitBinary(), args, { cwd: dir, env: await buildGitEnv(dir), windowsHide: true, stdio: 'pipe' }),
+);
 
 export async function countStashFiles<Refs>(directory: string, refs?: Refs) {
   const { git } = await createRepositoryGitContext(directory);

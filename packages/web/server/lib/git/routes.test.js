@@ -829,6 +829,32 @@ describe('git worktree teardown routes', () => {
       consoleError.mockRestore();
     }
   });
+
+  it('defaults DELETE /api/git/worktrees force to true and honors explicit false', async () => {
+    gitLibraries.removeWorktree.mockResolvedValue(true);
+    const { app, getRoute } = createRouteRegistry();
+    registerGitRoutes(app, { worktreeBootstrapStore });
+
+    await getRoute('DELETE', '/api/git/worktrees')(
+      { query: { directory: '/repo' }, body: { directory: '/repo/wt' } },
+      createMockResponse(),
+    );
+    expect(gitLibraries.removeWorktree).toHaveBeenLastCalledWith(
+      '/repo',
+      expect.objectContaining({ directory: '/repo/wt', force: true }),
+      { bootstrapStore: worktreeBootstrapStore },
+    );
+
+    await getRoute('DELETE', '/api/git/worktrees')(
+      { query: { directory: '/repo' }, body: { directory: '/repo/wt', force: false } },
+      createMockResponse(),
+    );
+    expect(gitLibraries.removeWorktree).toHaveBeenLastCalledWith(
+      '/repo',
+      expect.objectContaining({ directory: '/repo/wt', force: false }),
+      { bootstrapStore: worktreeBootstrapStore },
+    );
+  });
 });
 
 describe('git worktree removal instance disposal', () => {
@@ -911,6 +937,7 @@ describe('git worktree removal instance disposal', () => {
     expect(gitLibraries.removeWorktree).toHaveBeenCalledWith('/repo', {
       directory: '/repo/wt',
       deleteLocalBranch: false,
+      force: true,
       disposeInstance: undefined,
     }, { bootstrapStore: worktreeBootstrapStore });
   });

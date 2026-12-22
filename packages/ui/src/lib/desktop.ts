@@ -129,8 +129,10 @@ export const invokeDesktop = async <T = unknown>(command: string, args?: Record<
   return bridge.invoke(command, args ?? {}) as Promise<T>;
 };
 
+export const isMacElectronDesktop = (): boolean => getElectronPlatform() === 'darwin' && canUseElectronDesktopIPC();
+
 export const clearDesktopSessionNotifications = (sessionId: string): void => {
-  if (getElectronPlatform() !== 'darwin' || !canUseElectronDesktopIPC()) return;
+  if (!isMacElectronDesktop()) return;
   void invokeDesktop('desktop_clear_session_notifications', { sessionId }).catch(() => {});
 };
 

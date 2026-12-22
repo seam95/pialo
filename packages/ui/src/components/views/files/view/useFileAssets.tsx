@@ -20,10 +20,11 @@ import { type useFileTabs } from './useFileTabs';
 import { type useFileViewModes } from './useFilePreviewModes';
 import { useRuntimeAPIs } from '@/hooks/useRuntimeAPIs';
 import { useI18n } from '@/lib/i18n';
+import { usePdfAssetUpdate } from './usePdfAssetUpdate';
 
 export function useFileAssets({ draft, fileDocument, fileKinds, fileSaving, scope, tabs, viewModes, files, isMobile, t }: {
   draft: Pick<ReturnType<typeof useFileDraft>, 'draftContent'>;
-  fileDocument: Pick<ReturnType<typeof useFileDocument>, 'desktopImageSrc' | 'fileContent' | 'fileContentRevision' | 'lastLoadedFileStatRef' | 'setFileError'>;
+  fileDocument: Pick<ReturnType<typeof useFileDocument>, 'desktopImageSrc' | 'fileContent' | 'fileContentRevision' | 'fileError' | 'lastLoadedFileStatRef' | 'setFileError'>;
   fileKinds: Pick<ReturnType<typeof useFileKinds>, 'isHtml' | 'isSelectedFont' | 'isSelectedImage' | 'isSelectedMedia' | 'isSelectedPdf' | 'isSelectedSvg' | 'isTable'>;
   fileSaving: Pick<ReturnType<typeof useFileSaving>, 'readFileStat'>;
   scope: Pick<ReturnType<typeof useFileScope>, 'root' | 'runtimeKey'>;
@@ -34,12 +35,22 @@ export function useFileAssets({ draft, fileDocument, fileKinds, fileSaving, scop
   t: ReturnType<typeof useI18n>['t'];
 }) {
   const { draftContent } = draft;
-  const { desktopImageSrc, fileContent, fileContentRevision, lastLoadedFileStatRef, setFileError } = fileDocument;
+  const { desktopImageSrc, fileContent, fileContentRevision, fileError, lastLoadedFileStatRef, setFileError } = fileDocument;
   const { isHtml, isSelectedFont, isSelectedImage, isSelectedMedia, isSelectedPdf, isSelectedSvg, isTable } = fileKinds;
   const { readFileStat } = fileSaving;
   const { root, runtimeKey } = scope;
   const { resolveFileReadOptions, selectedFile, selectedFilePathRef, selectedFileReadOptions } = tabs;
   const { htmlViewMode } = viewModes;
+
+  const pdfFileKey = isSelectedPdf && selectedFile?.path
+    ? JSON.stringify([runtimeKey, root, selectedFile.path])
+    : null;
+  const {
+    rawAssetRevision,
+    updateAvailable: pdfUpdateAvailable,
+    deferred: defersPdfUpdate,
+    reload: reloadPdfAsset,
+  } = usePdfAssetUpdate(pdfFileKey, String(fileContentRevision), Boolean(fileError));
 
   const usesRawAssetUrl = isSelectedPdf || isSelectedMedia || isSelectedFont;
   const rawAssetRequest = React.useMemo(
@@ -48,11 +59,11 @@ export function useFileAssets({ draft, fileDocument, fileKinds, fileSaving, scop
         runtime: runtimeKey,
         path: selectedFile.path,
         directory: root || '',
-        revision: String(fileContentRevision),
+        revision: rawAssetRevision,
         outsideWorkspace: selectedFileReadOptions.allowOutsideWorkspace,
       }
       : null),
-    [runtimeKey, selectedFile?.path, usesRawAssetUrl, root, fileContentRevision, selectedFileReadOptions.allowOutsideWorkspace],
+    [runtimeKey, selectedFile?.path, usesRawAssetUrl, root, rawAssetRevision, selectedFileReadOptions.allowOutsideWorkspace],
   );
 
   const htmlPreviewUsesRelay = runtimeAssetsNeedFetch();
@@ -73,7 +84,7 @@ export function useFileAssets({ draft, fileDocument, fileKinds, fileSaving, scop
   const assetAuthErrorFallback = t('filesView.error.readFileFailed');
   const htmlPreview = useHtmlPreviewUrl(htmlPreviewRequest, assetAuthErrorFallback);
   const htmlPreviewFrameRef = React.useRef<HTMLIFrameElement | null>(null);
-  const rawAsset = useRawAssetUrl(rawAssetRequest, setFileError, assetAuthErrorFallback);
+  const rawAsset = useRawAssetUrl(rawAssetRequest, setFileError);
   const isPdfAssetAuthLoading = rawAsset.loading;
 
   const imageSrc = selectedFile?.path && isSelectedImage
@@ -213,6 +224,8 @@ export function useFileAssets({ draft, fileDocument, fileKinds, fileSaving, scop
   return {
   assetAuthErrorFallback, htmlPreview, htmlPreviewFrameRef,
   rawAsset, isPdfAssetAuthLoading, imageSrc, pdfSrc, downloadButton,
+  pdfReloadKey: pdfFileKey ? `${pdfFileKey}:${rawAssetRevision}` : undefined,
+  pdfUpdateAvailable, reloadPdfAsset, keepsPdfPreview: defersPdfUpdate && Boolean(pdfSrc),
   loadCanvasBytes, maxDataBytes, loadOfficeBytes, loadDataBytes, exportDocument, saveOfficeBytes, binaryFileActions,
   };
 }

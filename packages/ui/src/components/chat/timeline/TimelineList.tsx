@@ -136,7 +136,7 @@ export const TimelineList = React.memo(({
     }, [rows, onTimelineDataChange]);
 
     const header = React.useMemo(() => (listHeader ? <>{listHeader}</> : undefined), [listHeader]);
-    const footer = React.useMemo(() => (listFooter ? <>{listFooter}</> : undefined), [listFooter]);
+    const footer = React.useMemo(() => (listFooter ? <div data-list-row="footer">{listFooter}</div> : undefined), [listFooter]);
 
     const held = useSelectionRowHold(listRef, onSelectionHoldChange);
     const alwaysRender = React.useMemo(() => {

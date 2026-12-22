@@ -108,40 +108,68 @@ describe('PdfArtifact', () => {
     expect(container?.querySelector('iframe')?.getAttribute('src')).toBe(SRC);
   });
 
-  test('keeps the displayed PDF mounted when src updates on disk and reloads only on click', async () => {
+  test('keeps the displayed PDF mounted when updateAvailable is true and reloads only on click', async () => {
     setPdfViewer(true);
     const updatedSrc = 'http://h/api/fs/raw?path=%2Frepo%2Fbook.pdf&rev=2&pl_url_token=t2';
-    const renewedTokenOnly = `${SRC}2`;
+    let reloads = 0;
     container = document.createElement('div');
     document.body.appendChild(container);
     reactRoot = createRoot(container);
     await act(async () => reactRoot?.render(
       <I18nProvider>
-        <PdfArtifact src={SRC} name="book.pdf" sizeBytes={2048} />
+        <PdfArtifact src={SRC} name="book.pdf" sizeBytes={2048} reloadKey="k1" updateAvailable={false} onReload={() => { reloads += 1; }} />
       </I18nProvider>,
     ));
-    expect(container.querySelector('iframe')?.getAttribute('src')).toBe(SRC);
+    const initialFrame = container.querySelector('iframe');
+    expect(initialFrame?.getAttribute('src')).toBe(SRC);
     expect(container.querySelector('[role="status"]')).toBeNull();
 
     await act(async () => reactRoot?.render(
       <I18nProvider>
-        <PdfArtifact src={renewedTokenOnly} name="book.pdf" sizeBytes={2048} />
+        <PdfArtifact src={SRC} name="book.pdf" sizeBytes={2048} reloadKey="k1" updateAvailable onReload={() => { reloads += 1; }} />
       </I18nProvider>,
     ));
-    expect(container.querySelector('[role="status"]')).toBeNull();
-
-    await act(async () => reactRoot?.render(
-      <I18nProvider>
-        <PdfArtifact src={updatedSrc} name="book.pdf" sizeBytes={2048} />
-      </I18nProvider>,
-    ));
-    expect(container.querySelector('iframe')?.getAttribute('src')).toBe(SRC);
+    expect(container.querySelector('iframe')).toBe(initialFrame);
+    expect(initialFrame?.getAttribute('src')).toBe(SRC);
     expect(container.querySelector('[role="status"]')?.textContent).toContain('changed on disk');
 
     await act(async () => {
       container?.querySelector('button')?.click();
     });
+    expect(reloads).toBe(1);
+
+    await act(async () => reactRoot?.render(
+      <I18nProvider>
+        <PdfArtifact src={updatedSrc} name="book.pdf" sizeBytes={2048} reloadKey="k2" updateAvailable={false} onReload={() => { reloads += 1; }} />
+      </I18nProvider>,
+    ));
+    expect(container.querySelector('iframe')).not.toBe(initialFrame);
     expect(container.querySelector('iframe')?.getAttribute('src')).toBe(updatedSrc);
+    expect(container.querySelector('[role="status"]')).toBeNull();
+  });
+
+  test('switches immediately between two files that share the same basename', async () => {
+    setPdfViewer(true);
+    const v1 = 'http://h/api/fs/raw?path=%2Frepo%2Fv1%2Freport.pdf';
+    const v2 = 'http://h/api/fs/raw?path=%2Frepo%2Fv2%2Freport.pdf';
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    reactRoot = createRoot(container);
+    await act(async () => reactRoot?.render(
+      <I18nProvider>
+        <PdfArtifact src={v1} name="report.pdf" sizeBytes={1024} reloadKey="/repo/v1/report.pdf:0" />
+      </I18nProvider>,
+    ));
+    const frame1 = container.querySelector('iframe');
+    expect(frame1?.getAttribute('src')).toBe(v1);
+
+    await act(async () => reactRoot?.render(
+      <I18nProvider>
+        <PdfArtifact src={v2} name="report.pdf" sizeBytes={1024} reloadKey="/repo/v2/report.pdf:0" />
+      </I18nProvider>,
+    ));
+    expect(container.querySelector('iframe')).not.toBe(frame1);
+    expect(container.querySelector('iframe')?.getAttribute('src')).toBe(v2);
     expect(container.querySelector('[role="status"]')).toBeNull();
   });
 });

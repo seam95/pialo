@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 
-import { SshConnectAttempts, SshConnectCancelled, abortableDelay, waitLocalForwardReady } from './ssh-connect-attempts.mjs';
+import { SshConnectAttempts, SshConnectCancelled, abortableDelay, reconnectAfterDrop, waitLocalForwardReady } from './ssh-connect-attempts.mjs';
 import { mutateJsonFileLocked, parseJsonFileText, readJsonFileWithRetry, writeFileAtomicWithRetry } from './windows-file-replace.mjs';
 
 const LOCAL_HOST_ID = 'local';
@@ -21,7 +21,6 @@ const REMOTE_BIN_CANDIDATES = [
   '"${XDG_CACHE_HOME:-$HOME/.cache}/.bun/bin/pialo"',
 ];
 const DEFAULT_CONTROL_PERSIST_SEC = 300;
-const DEFAULT_RECONNECT_MAX_ATTEMPTS = 5;
 const MAX_LOG_LINES_PER_INSTANCE = 1200;
 
 const MONITOR_INITIAL_POLL_MS = 2000;
@@ -333,8 +332,8 @@ if ($null -ne $value) {
 }
 `;
 
-const windowsAskpassWrapperContent = () => `@echo off\r
-"%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0askpass.ps1"\r
+const windowsAskpassWrapperContent = (scriptName = 'askpass.ps1') => `@echo off\r
+"%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0${scriptName}"\r
 `;
 
 const sanitizeProcessDiagnostic = (value, secret = '') => {
@@ -568,26 +567,32 @@ export class ElectronSshManager {
     }
   }
 
-  async writeAskpassFiles(sessionDir) {
+  async removeAskpassFiles(cleanupPaths) {
+    await Promise.allSettled((cleanupPaths || []).map((filePath) => fsp.rm(filePath, { force: true })));
+  }
+
+  async writeAskpassFiles(sessionDir, attempt) {
+    const suffix = attempt === undefined ? '' : `-${attempt}`;
     if (this.platform === 'win32') {
-      const scriptPath = path.join(sessionDir, 'askpass.ps1');
-      const wrapperPath = path.join(sessionDir, 'askpass.cmd');
+      const scriptPath = path.join(sessionDir, `askpass${suffix}.ps1`);
+      const wrapperPath = path.join(sessionDir, `askpass${suffix}.cmd`);
       try {
         await fsp.writeFile(scriptPath, windowsAskpassScriptContent());
-        await fsp.writeFile(wrapperPath, windowsAskpassWrapperContent());
+        await fsp.writeFile(wrapperPath, windowsAskpassWrapperContent(path.basename(scriptPath)));
       } catch (error) {
-        await Promise.allSettled([
-          fsp.rm(scriptPath, { force: true }),
-          fsp.rm(wrapperPath, { force: true }),
-        ]);
+        await this.removeAskpassFiles([scriptPath, wrapperPath]);
         throw error;
       }
       return { askpassPath: wrapperPath, cleanupPaths: [wrapperPath, scriptPath] };
     }
 
-    const askpassPath = path.join(sessionDir, 'askpass.sh');
+    const askpassPath = path.join(sessionDir, `askpass${suffix}.sh`);
     await writeAskpassScript(askpassPath);
     return { askpassPath, cleanupPaths: [askpassPath] };
+  }
+
+  remoteRunner(parsed, controlPath, signal) {
+    return async (script) => { signal?.throwIfAborted(); return this.runRemoteCommand(parsed, controlPath, script); };
   }
 
   appendLogWithLevel(id, level, message) {
@@ -1005,12 +1010,13 @@ export class ElectronSshManager {
     return base;
   }
 
-  controlPathForInstance(id) {
+  controlPathForInstance(id, attempt) {
     let hash = 0;
     for (const char of id) {
       hash = ((hash << 5) - hash + char.charCodeAt(0)) | 0;
     }
-    return path.join(os.tmpdir(), `ocssh-${Math.abs(hash).toString(16)}.sock`);
+    const suffix = attempt === undefined ? '' : `-${attempt}`;
+    return path.join(os.tmpdir(), `ocssh-${Math.abs(hash).toString(16)}${suffix}.sock`);
   }
 
   async spawnMasterProcess(parsed, controlPath) {
@@ -1024,10 +1030,11 @@ export class ElectronSshManager {
     });
   }
 
-  async waitForMasterReady(parsed, controlPath, timeoutSec, master) {
+  async waitForMasterReady(parsed, controlPath, timeoutSec, master, signal) {
     const deadline = Date.now() + (timeoutSec * 1000);
     let pollMs = 250;
     while (Date.now() < deadline) {
+      signal?.throwIfAborted();
       const { code } = await this.runSshOutput(parsed, [
         '-o', 'ControlMaster=no',
         '-o', `ControlPath=${controlPath}`,
@@ -1041,7 +1048,7 @@ export class ElectronSshManager {
       }
       const spawnError = childProcessDiagnostics.get(master)?.error;
       if (spawnError) throw new Error(this.processErrorDetail(master, 'Failed to start SSH master process'));
-      await new Promise((resolve) => setTimeout(resolve, pollMs));
+      await abortableDelay(pollMs, signal);
       pollMs = Math.min(pollMs * 2, 2000);
     }
     throw new Error('SSH ControlMaster connection timed out');
@@ -1052,7 +1059,7 @@ export class ElectronSshManager {
     return secret?.enabled && typeof secret.value === 'string' && secret.value.trim() ? secret.value.trim() : null;
   }
 
-  async resolveRemoteTool(parsed, controlPath, commandName, extraCandidates = []) {
+  async resolveRemoteTool(parsed, controlPath, commandName, extraCandidates = [], signal) {
     const candidateList = [...extraCandidates, `"$(command -v ${commandName} 2>/dev/null)"`].join(' ');
     const script = [
       `for candidate in ${candidateList}; do`,
@@ -1064,14 +1071,15 @@ export class ElectronSshManager {
     ].join(' ');
 
     try {
-      const output = await this.runRemoteCommand(parsed, controlPath, script);
+      const output = await this.remoteRunner(parsed, controlPath, signal)(script);
       return output.trim() || null;
-    } catch {
+    } catch (error) {
+      if (error instanceof SshConnectCancelled || signal?.aborted) throw error;
       return null;
     }
   }
 
-  async remotePialoCandidates(parsed, controlPath) {
+  async remotePialoCandidates(parsed, controlPath, signal) {
     const script = [
       `for candidate in ${REMOTE_BIN_CANDIDATES.join(' ')} "$(command -v pialo 2>/dev/null)"; do`,
       '  [ -n "$candidate" ] || continue;',
@@ -1082,8 +1090,9 @@ export class ElectronSshManager {
 
     let output = '';
     try {
-      output = await this.runRemoteCommand(parsed, controlPath, script);
-    } catch {
+      output = await this.remoteRunner(parsed, controlPath, signal)(script);
+    } catch (error) {
+      if (error instanceof SshConnectCancelled || signal?.aborted) throw error;
       return [];
     }
 
@@ -1099,12 +1108,12 @@ export class ElectronSshManager {
     return candidates;
   }
 
-  async installPialoManaged(parsed, controlPath, version, preferred) {
+  async installPialoManaged(parsed, controlPath, version, preferred, signal) {
     const bunPath = await this.resolveRemoteTool(parsed, controlPath, 'bun', [
       REMOTE_BUN_CANDIDATE,
       '"${XDG_CACHE_HOME:-$HOME/.cache}/.bun/bin/bun"',
-    ]);
-    const npmPath = await this.resolveRemoteTool(parsed, controlPath, 'npm', [`"${REMOTE_NVM_BIN}/npm"`]);
+    ], signal);
+    const npmPath = await this.resolveRemoteTool(parsed, controlPath, 'npm', [`"${REMOTE_NVM_BIN}/npm"`], signal);
 
     const bunCommand = bunPath ? `${shellQuote(bunPath)} add -g @pialo/web@${version}` : null;
     const npmCommand = npmPath
@@ -1127,20 +1136,21 @@ export class ElectronSshManager {
     let lastError = null;
     for (const command of commands) {
       try {
-        await this.runRemoteCommand(parsed, controlPath, command);
+        await this.remoteRunner(parsed, controlPath, signal)(command);
         return;
       } catch (error) {
+        if (error instanceof SshConnectCancelled || signal?.aborted) throw error;
         lastError = error;
       }
     }
     throw lastError || new Error('Failed to install Pialo on remote host');
   }
 
-  async probeRemoteSystemInfo(parsed, controlPath, port, pialoPassword) {
-    return (await this.probeRemoteServer(parsed, controlPath, port, pialoPassword)).info;
+  async probeRemoteSystemInfo(parsed, controlPath, port, pialoPassword, signal) {
+    return (await this.probeRemoteServer(parsed, controlPath, port, pialoPassword, { signal })).info;
   }
 
-  async probeRemoteServer(parsed, controlPath, port, pialoPassword, { environmentPassword = false } = {}) {
+  async probeRemoteServer(parsed, controlPath, port, pialoPassword, { environmentPassword = false, signal } = {}) {
     const authRequest = `curl -sS --max-time 3 -o /dev/null --write-out '%{http_code}' -c "$COOKIE_FILE"`;
     let authCommand = null;
     if (pialoPassword) {
@@ -1150,7 +1160,7 @@ export class ElectronSshManager {
     }
     const authEnabled = authCommand ? '1' : '0';
     const script = `AUTH_STATUS=0; INFO_STATUS=0; HEALTH_STATUS=0; BODY_FILE="$(mktemp)"; COOKIE_FILE="$(mktemp)"; cleanup(){ rm -f "$BODY_FILE" "$COOKIE_FILE"; }; trap cleanup EXIT; if command -v curl >/dev/null 2>&1; then if [ "${authEnabled}" = "1" ]; then AUTH_STATUS="$(${authCommand || 'true'} || true)"; if [ "$AUTH_STATUS" = "200" ]; then INFO_STATUS="$(curl -sS --max-time 3 -b "$COOKIE_FILE" -o "$BODY_FILE" --write-out '%{http_code}' http://127.0.0.1:${port}/api/system/info || true)"; else INFO_STATUS="$(curl -sS --max-time 3 -o "$BODY_FILE" --write-out '%{http_code}' http://127.0.0.1:${port}/api/system/info || true)"; fi; else INFO_STATUS="$(curl -sS --max-time 3 -o "$BODY_FILE" --write-out '%{http_code}' http://127.0.0.1:${port}/api/system/info || true)"; fi; HEALTH_STATUS="$(curl -sS --max-time 3 -o /dev/null --write-out '%{http_code}' http://127.0.0.1:${port}/health || true)"; elif command -v wget >/dev/null 2>&1; then wget -qO "$BODY_FILE" http://127.0.0.1:${port}/api/system/info >/dev/null 2>&1; if [ $? -eq 0 ]; then INFO_STATUS=200; fi; wget -qO- http://127.0.0.1:${port}/health >/dev/null 2>&1; if [ $? -eq 0 ]; then HEALTH_STATUS=200; fi; else exit 127; fi; printf 'INFO_STATUS=%s\\nAUTH_STATUS=%s\\nHEALTH_STATUS=%s\\n' "$INFO_STATUS" "$AUTH_STATUS" "$HEALTH_STATUS"; cat "$BODY_FILE" 2>/dev/null || true`;
-    const output = await this.runRemoteCommand(parsed, controlPath, script);
+    const output = await this.remoteRunner(parsed, controlPath, signal)(script);
     const lines = output.split(/\r?\n/);
     const infoStatus = parseProbeStatusLine(lines[0], 'INFO_STATUS=') || 0;
     const authStatus = parseProbeStatusLine(lines[1], 'AUTH_STATUS=') || 0;
@@ -1179,16 +1189,17 @@ export class ElectronSshManager {
     }
   }
 
-  async remoteServerRunning(parsed, controlPath, port, pialoPassword) {
+  async remoteServerRunning(parsed, controlPath, port, pialoPassword, signal) {
     try {
-      await this.probeRemoteSystemInfo(parsed, controlPath, port, pialoPassword);
+      await this.probeRemoteSystemInfo(parsed, controlPath, port, pialoPassword, signal);
       return true;
-    } catch {
+    } catch (error) {
+      if (error instanceof SshConnectCancelled || signal?.aborted) throw error;
       return false;
     }
   }
 
-  async startRemoteServerManaged(parsed, controlPath, instance, desiredPort, binPath) {
+  async startRemoteServerManaged(parsed, controlPath, instance, desiredPort, binPath, signal) {
     const secret = this.configuredPialoPassword(instance);
     const remoteBindHost = instance.remotePialo?.bindHost === '0.0.0.0' ? '0.0.0.0' : '127.0.0.1';
     if (remoteBindHost === '0.0.0.0' && !secret) {
@@ -1199,7 +1210,7 @@ export class ElectronSshManager {
     if (secret) {
       envPrefix += ` PIALO_UI_PASSWORD=${shellQuote(secret)}`;
     }
-    const output = await this.runRemoteCommand(parsed, controlPath, `${envPrefix} ${shellQuote(binPath)} serve --hostname ${remoteBindHost} --port ${desiredPort}`);
+    const output = await this.remoteRunner(parsed, controlPath, signal)(`${envPrefix} ${shellQuote(binPath)} serve --hostname ${remoteBindHost} --port ${desiredPort}`);
     const port = output.split(/\s+/).map((token) => Number.parseInt(token, 10)).find((value) => Number.isFinite(value));
     return port || desiredPort;
   }
@@ -1272,7 +1283,7 @@ export class ElectronSshManager {
       }));
   }
 
-  async adoptRunningRemoteServer(instance, parsed, controlPath, binPath) {
+  async adoptRunningRemoteServer(instance, parsed, controlPath, binPath, signal) {
     const password = this.configuredPialoPassword(instance);
     const preferredPort = instance.remotePialo.preferredPort || null;
     const wantsNetwork = instance.remotePialo.bindHost === '0.0.0.0';
@@ -1280,7 +1291,9 @@ export class ElectronSshManager {
     let servers = [];
     try {
       servers = await this.listRemoteServers(parsed, controlPath, binPath);
+      signal?.throwIfAborted();
     } catch (error) {
+      if (error instanceof SshConnectCancelled || signal?.aborted) throw error;
       this.appendLogWithLevel(instance.id, 'WARN', `Could not list Pialo servers on the remote host; an already running one will not be reused: ${error instanceof Error ? error.message : String(error)}`);
     }
     if (preferredPort) {
@@ -1291,8 +1304,10 @@ export class ElectronSshManager {
       const checksPassword = Boolean(password) || server.passwordProtected === true;
       let probe;
       try {
-        probe = await this.probeRemoteServer(parsed, controlPath, server.port, password, { environmentPassword: !password && checksPassword });
+        probe = await this.probeRemoteServer(parsed, controlPath, server.port, password, { environmentPassword: !password && checksPassword, signal });
+        signal?.throwIfAborted();
       } catch (error) {
+        if (error instanceof SshConnectCancelled || signal?.aborted) throw error;
         this.appendLogWithLevel(instance.id, 'INFO', `Not reusing the server on remote port ${server.port}: ${sanitizeProcessDiagnostic(error instanceof Error ? error.message : String(error), password)}`);
         continue;
       }
@@ -1316,7 +1331,7 @@ export class ElectronSshManager {
       }
       this.appendLogWithLevel(instance.id, 'INFO', `Replacing the managed server on remote port ${server.port}: ${otherVersion ? `it runs Pialo ${runningVersion}` : `it is bound to ${server.bindHost}`}`);
       await this.stopRemoteServerBestEffort(parsed, controlPath, server.port, binPath);
-      if (await this.remoteServerRunning(parsed, controlPath, server.port, password)) {
+      if (await this.remoteServerRunning(parsed, controlPath, server.port, password, signal)) {
         this.appendLogWithLevel(instance.id, 'WARN', `The managed server on remote port ${server.port} did not stop and keeps running`);
         if (server.port === preferredPort) return adopted;
       }
@@ -1324,20 +1339,21 @@ export class ElectronSshManager {
     return null;
   }
 
-  async ensureRemoteServer(instance, parsed, controlPath) {
+  async ensureRemoteServer(instance, parsed, controlPath, signal) {
     if (instance.remotePialo.mode === 'external') {
       if (!instance.remotePialo.preferredPort) {
         throw new Error('External mode requires a preferred remote Pialo port');
       }
       const port = instance.remotePialo.preferredPort;
       this.setStatus(instance.id, 'server_detecting', 'Probing external Pialo server', null, null, port, false, 0, false);
-      await this.probeRemoteSystemInfo(parsed, controlPath, port, this.configuredPialoPassword(instance));
+      await this.probeRemoteSystemInfo(parsed, controlPath, port, this.configuredPialoPassword(instance), signal);
       return { remotePort: port, startedByUs: false, ownsRemoteServer: false, remoteBinPath: null };
     }
 
     this.setStatus(instance.id, 'remote_probe', 'Checking remote Pialo installation');
-    const installed = await this.remotePialoCandidates(parsed, controlPath);
+    const installed = await this.remotePialoCandidates(parsed, controlPath, signal);
     let binary = installed.find((candidate) => candidate.version === this.appVersion) || null;
+    signal?.throwIfAborted();
 
     if (!binary) {
       const existing = installed[0] || null;
@@ -1346,9 +1362,10 @@ export class ElectronSshManager {
       } else {
         this.setStatus(instance.id, 'installing', 'Installing Pialo on remote host');
       }
-      await this.installPialoManaged(parsed, controlPath, this.appVersion, instance.remotePialo.installMethod);
+      await this.installPialoManaged(parsed, controlPath, this.appVersion, instance.remotePialo.installMethod, signal);
 
-      const afterInstall = await this.remotePialoCandidates(parsed, controlPath);
+      const afterInstall = await this.remotePialoCandidates(parsed, controlPath, signal);
+      signal?.throwIfAborted();
       binary = afterInstall.find((candidate) => candidate.version === this.appVersion) || afterInstall[0] || existing;
       if (!binary) {
         throw new Error('Pialo was installed on the remote host but no pialo binary could be found');
@@ -1356,23 +1373,24 @@ export class ElectronSshManager {
     }
 
     this.setStatus(instance.id, 'server_detecting', 'Detecting managed Pialo server');
-    const adopted = await this.adoptRunningRemoteServer(instance, parsed, controlPath, binary.binPath);
+    const adopted = await this.adoptRunningRemoteServer(instance, parsed, controlPath, binary.binPath, signal);
+    signal?.throwIfAborted();
     let remotePort = adopted?.port || null;
     let startedByUs = false;
     if (!remotePort) {
       this.setStatus(instance.id, 'server_starting', 'Starting managed Pialo server');
       const desiredPort = instance.remotePialo.preferredPort || randomPortCandidate(instance.id);
-      remotePort = await this.startRemoteServerManaged(parsed, controlPath, instance, desiredPort, binary.binPath);
+      remotePort = await this.startRemoteServerManaged(parsed, controlPath, instance, desiredPort, binary.binPath, signal);
+      signal?.throwIfAborted();
       startedByUs = true;
     }
-    if (!(await this.remoteServerRunning(parsed, controlPath, remotePort, this.configuredPialoPassword(instance)))) {
+    if (!(await this.remoteServerRunning(parsed, controlPath, remotePort, this.configuredPialoPassword(instance), signal))) {
       throw new Error('Managed Pialo server failed to become reachable');
     }
     return { remotePort, startedByUs, ownsRemoteServer: startedByUs || adopted?.daemon === true, remoteBinPath: binary.binPath };
   }
 
   async disconnectInternal(id, reportIdle) {
-    this.connecting.cancel(id);
     const timer = this.monitorTimers.get(id);
     if (timer) {
       clearTimeout(timer);
@@ -1404,23 +1422,19 @@ export class ElectronSshManager {
         await fsp.rm(session.controlPath, { force: true });
       } catch {
       }
-      for (const askpassFilePath of session.askpassCleanupPaths) {
-        try {
-          await fsp.rm(askpassFilePath, { force: true });
-        } catch {
-        }
-      }
+      await this.removeAskpassFiles(session.askpassCleanupPaths);
       this.sshAuth.delete(session.parsed);
     }
 
     this.clearRetryAttempt(id);
-    if (reportIdle) {
+    if (reportIdle && !this.connecting.has(id) && !this.sessions.has(id)) {
       this.setStatus(id, 'idle', null, null, null, null, false, 0, false);
     }
   }
 
-  async connectBlocking(instance, signal) {
+  async connectBlocking(instance, signal, attempt) {
     const id = instance.id;
+    await this.disconnectInternal(id, false);
     signal?.throwIfAborted();
     this.setStatus(id, 'config_resolved', 'Resolving SSH command');
     const parsed = instance.sshParsed || parseSshCommand(instance.sshCommand);
@@ -1429,9 +1443,11 @@ export class ElectronSshManager {
 
     this.setStatus(id, 'auth_check', 'Checking SSH connectivity');
     const sessionDir = this.ensureSessionDir(id);
-    const controlPath = this.controlPathForInstance(id);
+    const controlPath = this.controlPathForInstance(id, attempt);
     try { await fsp.rm(controlPath, { force: true }); } catch {}
-    const { askpassPath, cleanupPaths: askpassCleanupPaths } = await this.writeAskpassFiles(sessionDir);
+    const { askpassPath, cleanupPaths: askpassCleanupPaths } = await this.writeAskpassFiles(sessionDir, attempt);
+    if (signal?.aborted) await this.removeAskpassFiles(askpassCleanupPaths);
+    signal?.throwIfAborted();
     const sshPassword = instance.auth?.sshPassword?.enabled ? instance.auth.sshPassword.value?.trim() : null;
     this.sshAuth.set(parsed, { askpassPath, sshPassword, children: new Set() });
     const session = {
@@ -1454,7 +1470,7 @@ export class ElectronSshManager {
     if (this.usesControlMaster()) {
       session.master = await this.spawnMasterProcess(parsed, controlPath);
       signal?.throwIfAborted();
-      await this.waitForMasterReady(parsed, controlPath, instance.connectionTimeoutSec || DEFAULT_CONNECTION_TIMEOUT_SEC, session.master);
+      await this.waitForMasterReady(parsed, controlPath, instance.connectionTimeoutSec || DEFAULT_CONNECTION_TIMEOUT_SEC, session.master, signal);
       signal?.throwIfAborted();
     }
 
@@ -1465,7 +1481,7 @@ export class ElectronSshManager {
       throw new Error(`Unsupported remote OS: ${remoteOs}`);
     }
 
-    const { remotePort, startedByUs, ownsRemoteServer, remoteBinPath } = await this.ensureRemoteServer(instance, parsed, controlPath);
+    const { remotePort, startedByUs, ownsRemoteServer, remoteBinPath } = await this.ensureRemoteServer(instance, parsed, controlPath, signal);
     signal?.throwIfAborted();
     session.remotePort = remotePort;
     session.startedByUs = startedByUs;
@@ -1482,6 +1498,7 @@ export class ElectronSshManager {
       localPort = await pickUnusedLocalPort();
     }
 
+    signal?.throwIfAborted();
     const mainForward = await this.spawnMainForward(parsed, controlPath, bindHost, localPort, remotePort);
     session.mainForward = mainForward;
     signal?.throwIfAborted();
@@ -1518,10 +1535,13 @@ export class ElectronSshManager {
     const localUrl = `http://127.0.0.1:${localPort}`;
     const label = instance.nickname?.trim() || parsed.destination || id;
     const clientToken = await this.issueClientToken(localUrl, this.configuredPialoPassword(instance));
+    signal?.throwIfAborted();
     await this.updateHostRuntime(id, label, localUrl, clientToken);
+    signal?.throwIfAborted();
     if (instance.localForward?.preferredLocalPort !== localPort) {
       await this.persistLocalPort(id, localPort);
     }
+    signal?.throwIfAborted();
 
     session.localPort = localPort;
 
@@ -1586,6 +1606,7 @@ export class ElectronSshManager {
         }
       }
 
+      if (this.sessions.get(id) !== session) return;
       if (detachedNotice) {
         this.appendLogWithLevel(id, 'INFO', detachedNotice);
       }
@@ -1596,23 +1617,7 @@ export class ElectronSshManager {
         return;
       }
 
-      this.appendLogWithLevel(id, 'WARN', droppedReason);
-      await this.disconnectInternal(id, false);
-      const attempt = this.nextRetryAttempt(id);
-      if (attempt > DEFAULT_RECONNECT_MAX_ATTEMPTS) {
-        this.setStatus(id, 'error', `${droppedReason}. Retry limit reached`, null, null, null, false, attempt, true);
-        return;
-      }
-
-      this.setStatus(id, 'degraded', `${droppedReason}. Reconnecting`, null, null, null, false, attempt, false);
-      const delayMs = Math.min((2 ** Math.max(attempt - 1, 0)) * 1000 + (nowMillis() % 700) + 100, 30000);
-      await new Promise((resolve) => setTimeout(resolve, delayMs));
-      try {
-        await this.connect(id);
-      } catch (error) {
-        if (error instanceof SshConnectCancelled) return;
-        this.setStatus(id, 'error', error instanceof Error ? error.message : String(error), null, null, null, false, attempt, true);
-      }
+      await reconnectAfterDrop(this, id, droppedReason);
     };
     this.monitorTimers.set(id, setTimeout(tick, MONITOR_INITIAL_POLL_MS));
   }
@@ -1641,7 +1646,7 @@ export class ElectronSshManager {
 
     return this.connecting.start(
       trimmed,
-      (signal) => this.connectBlocking(this.sanitizeInstance(instance), signal),
+      (signal) => this.connectBlocking(this.sanitizeInstance(instance), signal, connectAttempt),
       async (error) => {
         this.setStatus(trimmed, 'error', error instanceof Error ? error.message : String(error), null, null, null, false, 0, true);
         await this.disconnectInternal(trimmed, false);
@@ -1654,6 +1659,7 @@ export class ElectronSshManager {
     if (!trimmed || trimmed === LOCAL_HOST_ID) {
       throw new Error('SSH instance id is required');
     }
+    this.connecting.cancel(trimmed);
     await this.disconnectInternal(trimmed, true);
   }
 
@@ -1668,8 +1674,7 @@ export class ElectronSshManager {
 
   async shutdownAll() {
     const ids = [...new Set([...this.sessions.keys(), ...this.connecting.keys(), ...this.monitorTimers.keys()])];
-    for (const id of ids) {
-      await this.disconnectInternal(id, false);
-    }
+    for (const id of ids) this.connecting.cancel(id);
+    for (const id of ids) await this.disconnectInternal(id, false);
   }
 }

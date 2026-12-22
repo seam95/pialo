@@ -130,4 +130,35 @@ describe('TitlebarLeftControls', () => {
     expect(button!.classList.contains('shrink-0')).toBe(true);
     expect(button!.querySelector('use')?.getAttribute('href')).toBe('#tr-edit-box');
   });
+
+  test('publishes the header height to macOS Electron once --tr-header-height is set', async () => {
+    const calls: Array<{ cmd: string; args?: object }> = [];
+    Object.assign(window, {
+      __PIALO_PLATFORM__: 'darwin',
+      __PIALO_ELECTRON__: { runtime: 'electron' },
+      __PIALO_DESKTOP__: {
+        invoke: async (cmd: string, args?: object): Promise<null> => {
+          calls.push({ cmd, args });
+          return null;
+        },
+      },
+    });
+    document.documentElement.style.setProperty('--tr-header-height', '52px');
+    const originalRect = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function rect() {
+      if (this.hasAttribute('data-titlebar-left-controls')) {
+        return { x: 0, y: 0, top: 0, left: 0, right: 120, bottom: 52, width: 120, height: 52, toJSON() {} };
+      }
+      return originalRect.call(this);
+    };
+    try {
+      await renderControls();
+      expect(calls.filter((call) => call.cmd === 'desktop_set_traffic_light_header_height')).toEqual([
+        { cmd: 'desktop_set_traffic_light_header_height', args: { height: 52 } },
+      ]);
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = originalRect;
+      document.documentElement.style.removeProperty('--tr-header-height');
+    }
+  });
 });

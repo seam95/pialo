@@ -3,7 +3,7 @@ import type { SimpleGit } from 'simple-git';
 import { isGitString } from './input-guards.js';
 
 type OpenRepository = (directory: string) => Promise<{ git: Pick<SimpleGit, 'raw'> }>;
-type StartGit = (directory: string, args: string[]) => ChildProcessWithoutNullStreams;
+type StartGit = (directory: string, args: string[]) => ChildProcessWithoutNullStreams | Promise<ChildProcessWithoutNullStreams>;
 
 const STASH_COMMIT_HASH = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const STASH_POSITION = /^stash@\{\d+\}$/;
@@ -54,7 +54,7 @@ export function createStashOperations(openRepository: OpenRepository, startGit?:
     runStartGit: StartGit,
     apply?: () => Promise<void>,
   ) {
-    const child = runStartGit(directory, ['update-ref', '--stdin']);
+    const child = await runStartGit(directory, ['update-ref', '--stdin']);
     let stdout = '';
     let stderr = '';
     let closed = false;

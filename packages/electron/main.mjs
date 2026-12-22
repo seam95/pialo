@@ -33,7 +33,7 @@ import { hideWindow, isWindowHidePending, showWindow } from './window-hide.mjs';
 import { parseExternalUrl } from './external-url-policy.mjs';
 import { createWindowNavigationGuards } from './window-navigation-guards.mjs';
 import { createWindowsStayAwake } from './windows-stay-awake.mjs';
-import { attachMacTrafficLightRefreshers } from './window-traffic-lights.mjs';
+import { attachMacTrafficLightRefreshers, setMacTrafficLightHeaderHeight } from './window-traffic-lights.mjs';
 import { shouldBlockPreviewFrameNavigation } from './preview-frame-navigation.mjs';
 import {
   BACKGROUND_START_ARG,
@@ -3890,7 +3890,20 @@ const isLocalSender = createLocalSender({
 
 rendererDiagnosticsHost.attachIpc({ ipcMain, isLocalSender });
 
+const appDocumentUrls = (browserWindow) => [
+  buildPackagedUiUrl('/index.html'),
+  state.localUiUrl,
+  state.localOrigin,
+  state.sidecarUrl,
+  browserWindow?.__ocRuntimeConfig?.apiBaseUrl,
+  ...(readDesktopHostsConfig()?.hosts || []).flatMap((host) => [host.url, host.apiUrl]),
+];
+
 ipcMain.handle('pialo:invoke', async (event, command, args) => {
+  if (command === 'desktop_set_traffic_light_header_height') {
+    const ownWindow = BrowserWindow.fromWebContents(event.sender);
+    return setMacTrafficLightHeaderHeight(ownWindow, event.senderFrame, args?.height, () => appDocumentUrls(ownWindow));
+  }
   if (rendererDiagnosticsHost.isLocalMainFrameCommand(command) && !rendererDiagnosticsHost.canAccessSettings({
     senderIsLocal: isLocalSender(event.sender),
     senderFrame: event.senderFrame,

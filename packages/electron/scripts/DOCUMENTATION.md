@@ -56,4 +56,4 @@ Electron Builder configuration changes can duplicate UI output or exclude a requ
 
 ### Windows ConPTY 打包校验
 
-`packaged-app-contents.cjs` 拒绝非 Windows 目标或与当前架构不匹配的 `server/lib/terminal/conpty/**/conpty.node` 产物；若包含目标架构的 `conpty.node`，则要求位于 `app.asar.unpacked`、PE 架构一致且通过 `conpty/loader.cjs` 的 `verifyBinding` 校验。Windows 打包冒烟脚本为 `scripts/smoke-packaged-pty.mjs`。
+`packaged-app-contents.cjs` 拒绝非 Windows 目标或与当前架构不匹配的 `server/lib/terminal/conpty/**/conpty.node` 产物；若包含目标架构的 `conpty.node`，则要求位于 `app.asar.unpacked`、PE 架构一致且通过 `conpty/loader.cjs` 的 `verifyBinding` 校验。`packages/electron/package.json` 已排除非目标平台/架构的 `conpty/**/*.node`。在 Windows CI 构建并向 `sha256.json` 写入自编译二进制哈希之前，仍保留 `node-pty/**/conpty.node` 作为回退；写入校验产物后再添加 `!**/node_modules/node-pty/**/conpty.node`。Windows 打包冒烟脚本为 `scripts/smoke-packaged-pty.mjs`，直接调用 `runtime.createSession` 与 `runtime.readTerminal` 验证命令输出、退出码、加载的 `conpty.node` 路径以及工作线程终止后的子进程退出清理。

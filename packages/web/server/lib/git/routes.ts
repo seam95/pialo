@@ -1642,7 +1642,7 @@ export function registerGitRoutes(app: Application, {
       const worktreeDirectory = textOf(body?.directory) ?? '';
       if (!worktreeDirectory) return res.status(400).json({ error: 'worktree directory is required' });
       if (!(worktreeBootstrapStore?.remove instanceof Function)) return res.status(501).json({ error: 'Worktree bootstrap storage is not available' });
-      const result = await removeWorktree(directory, { directory: worktreeDirectory, deleteLocalBranch: body?.deleteLocalBranch === true, force: body?.force === true, teardownCommand: z.string().safeParse(body?.teardownCommand).data, disposeInstance: instanceDisposer() }, { bootstrapStore: worktreeBootstrapStore });
+      const result = await removeWorktree(directory, { directory: worktreeDirectory, deleteLocalBranch: body?.deleteLocalBranch === true, force: body?.force !== false, teardownCommand: z.string().safeParse(body?.teardownCommand).data, disposeInstance: instanceDisposer() }, { bootstrapStore: worktreeBootstrapStore });
       res.json({ success: Boolean(result) });
     } catch (error) {
       console.error('Failed to remove worktree:', error);

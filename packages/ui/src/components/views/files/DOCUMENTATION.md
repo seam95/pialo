@@ -373,6 +373,21 @@ they open, so only media asks for ranges late, and the renewal covers it
 without changing any server check. A PDF still downloading when its token
 expires, a very large file over a slow link, is the case this leaves open.
 
+### Why a changed PDF keeps its place
+
+A built-in PDF frame keeps its scroll position inside its own document, so
+replacing its URL or unmounting it while a replacement asset loads resets the
+reader to page 1. `usePdfAssetUpdate` pins the requested `rawAssetRevision` to
+the loaded revision for the same `(runtimeKey, root, path)` key (never the
+basename alone, so switching `/v1/report.pdf` to `/v2/report.pdf` swaps
+immediately). Because `rawAssetRequest` does not change while the notice is
+shown, `useRawAssetUrl` keeps the preview mounted and never revokes an active
+relay `blob:` URL underneath it. `useFileFreshness` also preserves the preview
+when an atomic replace briefly removes and recreates the file, bumping
+`fileContentRevision` on reappearance so the Reload notice appears outside the
+frame. Clicking Reload advances `rawAssetRevision` and remounts the frame on
+the latest bytes even on passwordless local servers without URL tokens.
+
 ### Why PDFs keep the frame where they can, and pdf.js only where they cannot
 
 A PDF opens in a frame, and the runtime's own viewer draws it, with its zoom,

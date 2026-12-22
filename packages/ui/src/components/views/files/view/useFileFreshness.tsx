@@ -19,7 +19,7 @@ import { useI18n } from '@/lib/i18n';
 const MAX_CONTENT_POLL_BYTES = 200_000;
 const WATCHED_FILE_POLL_MS = 30_000;
 
-export function useFileFreshness({ diagram, draft, fileDocument, fileSaving, scope, tabs, t, visible }: {
+export function useFileFreshness({ diagram, draft, fileDocument, fileSaving, scope, tabs, t, visible, keepsPdfPreview = false }: {
   diagram: Pick<ReturnType<typeof useFileDiagram>, 'diagramSavedXmlRef' | 'diagramXmlRef'>;
   draft: Pick<ReturnType<typeof useFileDraft>, 'setDraftContent'>;
   fileDocument: Pick<ReturnType<typeof useFileDocument>, 'activeFileLoadIdRef' | 'contentDetectedBinary' | 'failedFilePath' | 'lastLoadedFileContentRef' | 'lastLoadedFileRevisionRef' | 'lastLoadedFileStatRef' | 'loadedFilePath' | 'loadingFilePathRef' | 'missingSeenPathRef' | 'pendingPathMoveRef' | 'setDesktopImageSrc' | 'setFailedFilePath' | 'setFileContent' | 'setFileContentRevision' | 'setFileError' | 'setLoadedFileEncoding' | 'setLoadedFilePath'>;
@@ -28,6 +28,7 @@ export function useFileFreshness({ diagram, draft, fileDocument, fileSaving, sco
   tabs: Pick<ReturnType<typeof useFileTabs>, 'selectedFile'>;
   t: ReturnType<typeof useI18n>['t'];
   visible: boolean;
+  keepsPdfPreview?: boolean;
 }) {
   const { diagramSavedXmlRef, diagramXmlRef } = diagram;
   const { setDraftContent } = draft;
@@ -127,6 +128,12 @@ export function useFileFreshness({ diagram, draft, fileDocument, fileSaving, sco
           }
 
           const sawMissing = missingSeenPathRef.current === selectedPath;
+          if (keepsPdfPreview && sawMissing && !showsFailure) {
+            missingSeenPathRef.current = null;
+            lastLoadedFileStatRef.current = latestStat;
+            setFileContentRevision((revision) => revision + 1);
+            return;
+          }
           const step = openFilePollStep({ stat: 'found', showsFailure, sawMissing, hasUnsavedChanges: hasUnsavedChanges(), moving: false });
           if (step === 'reload') {
             lastLoadedFileStatRef.current = null;
@@ -173,6 +180,7 @@ export function useFileFreshness({ diagram, draft, fileDocument, fileSaving, sco
             return;
           }
           missingSeenPathRef.current = selectedPath;
+          if (keepsPdfPreview && lastLoadedFileStatRef.current?.path === selectedPath) return;
           lastLoadedFileStatRef.current = null;
           setFileContent('');
           setDraftContent('');
@@ -207,7 +215,7 @@ export function useFileFreshness({ diagram, draft, fileDocument, fileSaving, sco
       watch?.stop();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [applyLoadedTextContent, contentDetectedBinary, failedFilePath, loadedFilePath, readFile, readFileStat, root, selectedFile?.path, t, visible]);
+  }, [applyLoadedTextContent, contentDetectedBinary, failedFilePath, keepsPdfPreview, loadedFilePath, readFile, readFileStat, root, selectedFile?.path, t, visible]);
   return {
   reloadSelectedFile,
   };

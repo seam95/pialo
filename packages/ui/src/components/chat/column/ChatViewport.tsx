@@ -171,6 +171,7 @@ export const ChatViewport = React.memo(({
 
             <div
                 ref={registerComposerInsetReader}
+                data-tail-reserve=""
                 className="relative flex-shrink-0"
                 style={{
                     height: floatingComposer

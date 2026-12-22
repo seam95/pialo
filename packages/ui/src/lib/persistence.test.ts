@@ -26,6 +26,7 @@ import {
   type SettingsSyncedDetail,
 } from './persistence';
 import { getRuntimeKey, switchRuntimeEndpoint } from './runtime-switch';
+import { createProjectIdFromPath } from './projectId';
 
 type TestWindow = {
   __PIALO_HOME__?: string;
@@ -1594,5 +1595,69 @@ describe('unload lifecycle flush (#2197)', () => {
     await delay(50);
 
     expect(saveCalls).toEqual([]);
+  });
+});
+
+describe('removedProjectIds cleanup', () => {
+  beforeEach(() => {
+    getWindow();
+    isolateRuntime();
+    registerRuntimeAPIs(null);
+    invalidateSettingsCache();
+  });
+
+  test('clears removedProjectIds when an update becomes redundant', async () => {
+    const project = { id: createProjectIdFromPath('/tmp/keep'), path: '/tmp/keep' };
+    const saves: Array<Partial<SettingsPayload>> = [];
+    registerSettingsApi(
+      async (changes) => {
+        saves.push(changes);
+        // SAFETY: test double echoes the partial settings payload it received.
+        return changes as SettingsPayload;
+      },
+      async () => ({
+        settings: { projects: [project] },
+        source: 'web',
+      }),
+    );
+
+    await syncDesktopSettings();
+    const redundant = await updateDesktopSettings(
+      { projects: [project] },
+      { removedProjectIds: ['proj-stale'] },
+    );
+    expect(redundant).toEqual({ ok: true });
+
+    await updateDesktopSettings({ terminalShell: 'zsh' });
+
+    expect(saves).toEqual([{ terminalShell: 'zsh' }]);
+  });
+
+  test('does not leak removedProjectIds across a runtime endpoint switch', async () => {
+    const runtimeASaves: Array<Partial<SettingsPayload>> = [];
+    const runtimeBSaves: Array<Partial<SettingsPayload>> = [];
+
+    switchRuntimeEndpoint({ apiBaseUrl: 'https://removed-a.example', runtimeKey: 'removed-a' });
+    registerSettingsSave(async (changes) => {
+      runtimeASaves.push(changes);
+      // SAFETY: test double echoes the partial settings payload it received.
+      return changes as SettingsPayload;
+    });
+    const pendingOnA = updateDesktopSettings(
+      { projects: [] },
+      { removedProjectIds: ['proj-a'] },
+    );
+
+    switchRuntimeEndpoint({ apiBaseUrl: 'https://removed-b.example', runtimeKey: 'removed-b' });
+    registerSettingsSave(async (changes) => {
+      runtimeBSaves.push(changes);
+      // SAFETY: test double echoes the partial settings payload it received.
+      return changes as SettingsPayload;
+    });
+    await pendingOnA;
+    await updateDesktopSettings({ terminalShell: 'fish' });
+
+    expect(runtimeASaves).toEqual([{ projects: [], removedProjectIds: ['proj-a'] }]);
+    expect(runtimeBSaves).toEqual([{ terminalShell: 'fish' }]);
   });
 });

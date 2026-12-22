@@ -442,6 +442,7 @@ const ensureSettingsRuntimeLifecycle = (): void => {
     _settingsCache = null;
     _settingsInflight = null;
     _serverKnownSettings = {};
+    _pendingRemovedProjectIds = [];
     dispatchSettingsSaveState('saved');
   });
 
@@ -759,6 +760,7 @@ export const updateDesktopSettings = async (
     }
     const waiters = _settingsFlushWaiters;
     _settingsFlushWaiters = [];
+    _pendingRemovedProjectIds = [];
     waiters.forEach((resolve) => resolve({ ok: true }));
     dispatchSettingsSaveState('saved');
     return { ok: true };

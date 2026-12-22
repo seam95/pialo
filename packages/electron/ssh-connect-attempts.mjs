@@ -69,3 +69,31 @@ export const waitLocalForwardReady = async (localPort, signal) => {
   }
   throw new Error('Timed out waiting for forwarded Pialo health');
 };
+
+const DEFAULT_RECONNECT_MAX_ATTEMPTS = 5;
+
+export const reconnectAfterDrop = async (manager, id, droppedReason) => {
+  manager.appendLogWithLevel(id, 'WARN', droppedReason);
+  await manager.disconnectInternal(id, false);
+  const attempt = manager.nextRetryAttempt(id);
+  if (attempt > DEFAULT_RECONNECT_MAX_ATTEMPTS) {
+    manager.setStatus(id, 'error', `${droppedReason}. Retry limit reached`, null, null, null, false, attempt, true);
+    return;
+  }
+
+  manager.setStatus(id, 'degraded', `${droppedReason}. Reconnecting`, null, null, null, false, attempt, false);
+  const delayMs = Math.min((2 ** Math.max(attempt - 1, 0)) * 1000 + (Date.now() % 700) + 100, 30000);
+  const existing = manager.monitorTimers.get(id);
+  if (existing) clearTimeout(existing);
+  const timer = setTimeout(async () => {
+    if (manager.monitorTimers.get(id) !== timer) return;
+    manager.monitorTimers.delete(id);
+    try {
+      await manager.connect(id);
+    } catch (error) {
+      if (error instanceof SshConnectCancelled) return;
+      manager.setStatus(id, 'error', error instanceof Error ? error.message : String(error), null, null, null, false, attempt, true);
+    }
+  }, delayMs);
+  manager.monitorTimers.set(id, timer);
+};

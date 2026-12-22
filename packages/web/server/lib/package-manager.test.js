@@ -782,7 +782,7 @@ describe('detectPackageManagerDetails', () => {
     expect(detectPackageManagerDetails()).toMatchObject({
       packageManager,
       packagePath,
-      reason: 'hinted-visible-install',
+      reason: expectedCustomPrefix ? 'install-path-owner' : 'hinted-visible-install',
       globalNodeModulesRoot: expectedCustomPrefix ? `${expectedCustomPrefix}/lib/node_modules` : null,
     });
     expect(getUpdateCommand()).toBe(packageManager === 'pnpm'
@@ -847,6 +847,35 @@ describe('detectPackageManagerDetails', () => {
     expect(second).toEqual(first);
     expect(spawnSync).not.toHaveBeenCalled();
     expect(getCustomUpdateCommand('npm')).toBe(`npm install -g --prefix ${customPrefix} @pialo/web@latest`);
+  });
+
+  it('detects custom npm prefix ownership without PIALO_PACKAGE_MANAGER set', async () => {
+    if (process.platform === 'win32') return;
+    vi.stubEnv('PIALO_RUNTIME', '');
+    vi.stubEnv('PIALO_PACKAGE_MANAGER', '');
+    vi.stubEnv('npm_config_user_agent', '');
+    vi.stubEnv('npm_execpath', '');
+    const customPrefix = '/opt/custom-pialo-owner';
+    const packagePath = `${customPrefix}/lib/node_modules/@pialo/web`;
+    spawnSync.mockImplementation((command, args) => {
+      if (command !== 'npm') return { status: 1, stdout: '', stderr: '' };
+      if (args[0] === '--version') return { status: 0, stdout: '10.0.0', stderr: '' };
+      if (args[0] === 'prefix' && args[1] === '-g') return { status: 0, stdout: '/usr/local', stderr: '' };
+      if (args[0] === 'root' && args[1] === '-g') return { status: 0, stdout: '/usr/local/lib/node_modules', stderr: '' };
+      return { status: 1, stdout: '', stderr: '' };
+    });
+    vi.resetModules();
+    const packagePaths = await import('./web-package-paths.js');
+    vi.spyOn(packagePaths, 'getWebPackagePaths').mockReturnValue({
+      ...packagePaths.webPackagePaths,
+      root: packagePath,
+    });
+    const { detectPackageManagerDetails } = await import('./package-manager.js');
+    expect(detectPackageManagerDetails()).toMatchObject({
+      packageManager: 'npm',
+      reason: 'install-path-owner',
+      globalNodeModulesRoot: `${customPrefix}/lib/node_modules`,
+    });
   });
 });
 

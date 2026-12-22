@@ -47,7 +47,7 @@ const refreshUrlToken = async () => {
 const reportError = (message: string | null) => { errors.push(message); };
 
 const Probe: React.FC<{ request: Request }> = ({ request: current }) => {
-  latest = useRawAssetUrl(current, reportError, 'read failed', refreshUrlToken);
+  latest = useRawAssetUrl(current, reportError, refreshUrlToken);
   return null;
 };
 

@@ -29,6 +29,17 @@ export const createGitWorktreeRemoval = ({ runGit, isRegistered }: Dependencies)
     return true;
   };
 
+  const assertCleanWorktree = async (worktreePath: string) => {
+    const work = await readSubmoduleWork(worktreePath);
+    if (work.present) {
+      const atRisk = `${lostIn('Uncommitted changes', work.uncommitted)}${lostIn('Unpushed commits', work.unpushed)}`;
+      if (atRisk) throw new Error(`${atRisk}The worktree was kept.`);
+    }
+    const status = await runGit(worktreePath, ['--no-optional-locks', 'status', '--porcelain', '--ignore-submodules=none']);
+    if (!status.success) throw new Error(status.message || 'Failed to read the worktree status');
+    if (status.stdout.trim()) throw new Error('The worktree has uncommitted changes. Its files were kept.');
+  };
+
   return async (
     primaryWorktree: string,
     worktreePath: string,
@@ -38,11 +49,13 @@ export const createGitWorktreeRemoval = ({ runGit, isRegistered }: Dependencies)
     initialForce = true,
   ) => {
     let force = initialForce;
+    if (overrideLock && !force) {
+      await assertCleanWorktree(worktreePath);
+    }
     for (let attempt = 0; ;) {
       const removeArgs = [
         '-c', 'core.longpaths=true', 'worktree', 'remove',
-        ...(force ? ['--force'] : []),
-        ...(overrideLock ? ['--force'] : []),
+        ...(overrideLock ? ['--force', '--force'] : force ? ['--force'] : []),
         worktreePath,
       ];
       const result = await runGit(primaryWorktree, removeArgs);

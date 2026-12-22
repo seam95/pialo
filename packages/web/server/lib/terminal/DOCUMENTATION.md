@@ -158,4 +158,4 @@ ConPTY and Linux Electron installer behavior were not exercised for this fix.
 
 - `pty-provider.ts` 集中托管 `loadTerminalPtyProvider` 与 `windowsPty` 包装器：Windows 下在 `exit` 与强制 `kill` 路径统一销毁 `inSocket` 并释放 `_conoutSocketWorker`，清空延迟回调 `_deferreds`，关闭后屏蔽后续 `write`/`resize`。
 - `conpty/loader.cjs` 通过 `conpty/sha256.json` 校验目标架构 `conpty.node` 与 `node-pty@1.2.0-beta.19` 版本；二进制缺失或校验失败时 `pty-provider.ts` 安全回退至 `node-pty`，`bun-pty` 与非 Windows 平台行为保持不变。
-- `win32-{x64,arm64}/conpty.node` 需在 Windows CI 运行 `scripts/windows-pty/build.mjs` 编译生成并写入 `conpty/sha256.json`（macOS 本地不预置未编译二进制）。
+- `win32-{x64,arm64}/conpty.node` 需在 Windows CI 运行 `scripts/windows-pty/build.mjs` 编译生成并写入 `conpty/sha256.json`（macOS 本地不预置未编译二进制）。在此之前 `packages/electron/package.json` 保留 `node-pty/**/conpty.node` 作为回退，写入校验产物后再排除。

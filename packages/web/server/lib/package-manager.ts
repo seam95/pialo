@@ -368,6 +368,13 @@ function packageManagerOwnsCurrentInstall(pm: string) {
     }
   }
 
+  if (pm === 'npm') {
+    const pmCommand = resolvePackageManagerCommand('npm');
+    if (isCommandAvailable(pmCommand) && resolveCustomNpmGlobalPrefix(pmCommand, getCurrentPackagePath()) !== null) {
+      return true;
+    }
+  }
+
   return false;
 }
 

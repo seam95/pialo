@@ -82,7 +82,11 @@ export const FilesView: React.FC<FilesViewProps> = ({ mode = 'full', visible = t
     canvasState, closeState, diagram, draft, fileDirectory, fileDocument, fileSaving, layout, scope, search, tabs,
     viewModes, isMobile, runtime, t, visible,
   });
-  const fileFreshness = useFileFreshness({ diagram, draft, fileDocument, fileSaving, scope, tabs, t, visible });
+  const fileKinds = useFileKinds({ fileDocument, scope, tabs, viewModes, files });
+  const fileAssets = useFileAssets({ draft, fileDocument, fileKinds, fileSaving, scope, tabs, viewModes, files, isMobile, t });
+  const fileFreshness = useFileFreshness({
+    diagram, draft, fileDocument, fileSaving, scope, tabs, t, visible, keepsPdfPreview: fileAssets.keepsPdfPreview,
+  });
   const fileClosing = useFileClosing({
     canvasState, closeState, draft, fileDocument, fileOpening, fileSaving, layout, scope, tabs, isMobile, onCloseFile,
     visible,
@@ -91,7 +95,6 @@ export const FilesView: React.FC<FilesViewProps> = ({ mode = 'full', visible = t
     externalActions, fileDirectory, fileOpening, operations, scope, tabs, uploads, alwaysShowActions, files,
     isBrowserClient, isMobile, t,
   });
-  const fileKinds = useFileKinds({ fileDocument, scope, tabs, viewModes, files });
   const imageNavigation = useFileImageNavigation({ fileDirectory, fileKinds, scope, tabs, files, visible });
   const navigationMask = useFileNavigationMask({ fileDocument, fileKinds, navigationRequests, tabs });
   useFileEditorPanels({ editor, fileKinds, isMobile });
@@ -107,7 +110,6 @@ export const FilesView: React.FC<FilesViewProps> = ({ mode = 'full', visible = t
   const mobileKeyboard = useFileMobileKeyboard({ editor, isMobile });
   useFileEditorKeybinds({ editor, fileKinds, viewModes, isMobile });
   const fileEditorExtensions = useFileEditorExtensions({ editor, fileLanguage, mobileKeyboard, scope, tabs, themes, files, git, isMobile, t });
-  const fileAssets = useFileAssets({ draft, fileDocument, fileKinds, fileSaving, scope, tabs, viewModes, files, isMobile, t });
   const artifacts = useArtifactPreview({
     draft, fileAssets, fileDocument, fileFreshness, fileKinds, fileSaving, imageNavigation, layout, tabs, viewModes, files, t,
   });

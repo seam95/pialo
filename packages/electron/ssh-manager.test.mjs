@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import http from 'node:http';
@@ -973,5 +973,97 @@ printf '4321\\n'`);
       expect(result.startedByUs).toBe(true);
       expect(manager.logsForInstance('ssh-reuse', 50).join('\n')).toContain('Could not list Pialo servers');
     });
+  });
+
+  test('disconnect cancels an in-flight connect without marking an error', async () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pialo-ssh-cancel-'));
+    tempDirs.push(tempDir);
+    const settingsFilePath = path.join(tempDir, 'settings.json');
+    await fsp.writeFile(settingsFilePath, JSON.stringify({
+      desktopSshInstances: [{ id: 'ssh-cancel', sshCommand: 'ssh user@example.test', remotePialo: { mode: 'external' } }],
+    }));
+    const statuses = [];
+    const manager = new ElectronSshManager({
+      settingsFilePath,
+      appVersion: '1.2.3',
+      emit: (_event, status) => statuses.push(status),
+    });
+    manager.resolveSshConfig = async () => undefined;
+    manager.spawnMasterProcess = async () => createChild();
+    manager.stopControlMasterBestEffort = async () => undefined;
+    let aborted = false;
+    let enteredWait;
+    const waiting = new Promise((resolve) => { enteredWait = resolve; });
+    manager.waitForMasterReady = (_parsed, _controlPath, _timeout, _master, signal) => new Promise((_resolve, reject) => {
+      enteredWait();
+      signal.addEventListener('abort', () => {
+        aborted = true;
+        reject(signal.reason);
+      }, { once: true });
+    });
+
+    const connectTask = manager.connect('ssh-cancel');
+    const connectError = connectTask.catch((error) => error);
+    await waiting;
+    await manager.disconnect('ssh-cancel');
+
+    expect((await connectError)?.message).toBe('SSH connection cancelled');
+    expect(aborted).toBe(true);
+    expect(statuses.some((status) => status.phase === 'error')).toBe(false);
+    expect(statuses.at(-1)?.phase).toBe('idle');
+  });
+
+  test('disconnect cancels a scheduled reconnect backoff timer', async () => {
+    const manager = new ElectronSshManager({
+      settingsFilePath: path.join(os.tmpdir(), 'unused-settings.json'),
+      appVersion: '1.2.3',
+      emit: () => undefined,
+    });
+    const fakeTimer = { id: 'backoff-timer' };
+    const clearedTimers = [];
+    const clearSpy = spyOn(globalThis, 'clearTimeout').mockImplementation((handle) => {
+      clearedTimers.push(handle);
+    });
+    manager.monitorTimers.set('ssh-backoff', fakeTimer);
+    try {
+      await manager.disconnect('ssh-backoff');
+    } finally {
+      clearSpy.mockRestore();
+    }
+
+    expect(clearedTimers).toEqual([fakeTimer]);
+    expect(manager.monitorTimers.has('ssh-backoff')).toBe(false);
+  });
+
+  test('shutdownAll cancels in-flight connects and clears sessions', async () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pialo-ssh-shutdown-'));
+    tempDirs.push(tempDir);
+    const settingsFilePath = path.join(tempDir, 'settings.json');
+    await fsp.writeFile(settingsFilePath, JSON.stringify({
+      desktopSshInstances: [{ id: 'ssh-shut', sshCommand: 'ssh user@example.test', remotePialo: { mode: 'external' } }],
+    }));
+    const manager = new ElectronSshManager({
+      settingsFilePath,
+      appVersion: '1.2.3',
+      emit: () => undefined,
+    });
+    manager.resolveSshConfig = async () => undefined;
+    manager.spawnMasterProcess = async () => createChild();
+    manager.stopControlMasterBestEffort = async () => undefined;
+    let enteredWait;
+    const waiting = new Promise((resolve) => { enteredWait = resolve; });
+    manager.waitForMasterReady = (_parsed, _controlPath, _timeout, _master, signal) => new Promise((_resolve, reject) => {
+      enteredWait();
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    });
+
+    const connectTask = manager.connect('ssh-shut');
+    const connectError = connectTask.catch((error) => error);
+    await waiting;
+    await manager.shutdownAll();
+
+    expect((await connectError)?.message).toBe('SSH connection cancelled');
+    expect(manager.connecting.has('ssh-shut')).toBe(false);
+    expect(manager.sessions.size).toBe(0);
   });
 });

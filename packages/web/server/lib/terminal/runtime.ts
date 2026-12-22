@@ -980,5 +980,5 @@ export function createTerminalRuntime({
     if (!shutdownPromise) shutdownPromise = stop();
     return shutdownPromise;
   };
-  return { shutdown, listTerminals, readTerminal };
+  return { shutdown, listTerminals, readTerminal, createSession };
 }

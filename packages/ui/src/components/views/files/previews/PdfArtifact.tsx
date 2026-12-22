@@ -7,13 +7,11 @@ import { useI18n } from '@/lib/i18n';
 import { ArtifactMetaBar } from './ArtifactMetaBar';
 import { formatArtifactSize } from './artifactMeta';
 import type { OpenedPdf, PdfDocument, PdfPage } from './pdfjs';
+import { hasBuiltInPdfViewer } from './pdfViewerSupport';
 
 type OpenPdf = (url: string) => Promise<OpenedPdf>;
 
 const openWithPdfJs: OpenPdf = async (url) => (await import('./pdfjs')).openPdf(url);
-
-// external: #5823 Android WebView and Chrome report no built-in PDF viewer and leave PDF frames empty.
-const hasBuiltInPdfViewer = (): boolean => navigator.pdfViewerEnabled !== false;
 
 const PAGE_GAP_PX = 8;
 
@@ -78,16 +76,6 @@ const PdfPageCanvas: React.FC<{
       <canvas ref={canvasRef} role="img" aria-label={label} className="block h-full w-full" />
     </div>
   );
-};
-
-const pdfContentKey = (url: string): string => {
-  try {
-    const parsed = new URL(url, 'http://localhost');
-    parsed.searchParams.delete('pl_url_token');
-    return parsed.toString();
-  } catch {
-    return url;
-  }
 };
 
 const PdfUpdatedBanner: React.FC<{ onReload: () => void }> = ({ onReload }) => {
@@ -209,39 +197,28 @@ export const PdfArtifact: React.FC<{
   sizeBytes: number | null;
   download?: React.ReactNode;
   openPdf?: OpenPdf;
+  reloadKey?: string;
   updateAvailable?: boolean;
   onReload?: () => void;
-}> = ({ src, name, sizeBytes, download, openPdf = openWithPdfJs, updateAvailable = false, onReload }) => {
-  const [displayed, setDisplayed] = React.useState({ name, src });
-  const isDifferentFile = displayed.name !== name;
-  if (isDifferentFile) {
-    setDisplayed({ name, src });
-  }
-  const activeSrc = isDifferentFile ? src : displayed.src;
-  const srcChanged = !isDifferentFile && pdfContentKey(src) !== pdfContentKey(displayed.src);
-  const showUpdateBanner = updateAvailable || srcChanged;
-  const handleReload = React.useCallback(() => {
-    setDisplayed({ name, src });
-    onReload?.();
-  }, [name, onReload, src]);
-
+}> = ({ src, name, sizeBytes, download, openPdf = openWithPdfJs, reloadKey, updateAvailable = false, onReload }) => {
   if (hasBuiltInPdfViewer()) {
     return (
       <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[var(--surface-background)]">
-        {showUpdateBanner && <PdfUpdatedBanner onReload={handleReload} />}
-        <iframe src={activeSrc} className="min-h-0 w-full flex-1 border-0" title={name} />
+        {updateAvailable && onReload ? <PdfUpdatedBanner onReload={onReload} /> : null}
+        <iframe key={reloadKey ?? 'viewer'} src={src} className="min-h-0 w-full flex-1 border-0" title={name} />
       </div>
     );
   }
   return (
     <PdfPages
-      src={activeSrc}
+      key={reloadKey ?? src}
+      src={src}
       name={name}
       sizeBytes={sizeBytes}
       download={download}
       openPdf={openPdf}
-      updateAvailable={showUpdateBanner}
-      onReload={handleReload}
+      updateAvailable={Boolean(updateAvailable && onReload)}
+      onReload={onReload ?? (() => {})}
     />
   );
 };
