@@ -1,5 +1,28 @@
+import type { IconName } from '@/components/icon/icons';
 import type { useI18n } from '@/lib/i18n';
 import type { LiveActivitySummary } from '../lib/turns/liveActivitySummary';
+
+export const fileBaseName = (filePath: string): string => {
+    const normalized = filePath.replace(/\\/g, '/');
+    const slash = normalized.lastIndexOf('/');
+    return slash >= 0 ? normalized.slice(slash + 1) : normalized;
+};
+
+export const resolveActivityGroupIcon = (summary: LiveActivitySummary): IconName => {
+    if (summary.files > 0) return 'pencil';
+    if (summary.commands > 0) return 'terminal-box';
+    if (summary.explored || summary.researched) return 'search';
+    if (
+        summary.toolCalls === 0
+        && summary.subagents === 0
+        && summary.pages === 0
+        && summary.notices === 0
+        && summary.intermediateReplies === 0
+    ) {
+        return 'brain';
+    }
+    return 'stack';
+};
 
 type Translate = ReturnType<typeof useI18n>['t'];
 

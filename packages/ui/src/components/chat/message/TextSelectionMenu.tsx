@@ -5,6 +5,7 @@ import { useSessionUIStore } from '@/sync/session-ui-store';
 import { useChatColumnActions, useChatSessionSelection } from '../chatColumnSession';
 import { BtwComposerOwnerContext } from '../btw/btwComposerScope';
 import { useInlineCommentDraftStore } from '@/stores/useInlineCommentDraftStore';
+import { TimelineRowContext } from '../timeline/timelineRowContext';
 import { useInputStore } from '@/sync/input-store';
 import { useUIStore } from '@/stores/useUIStore';
 import { cn } from '@/lib/utils';
@@ -77,8 +78,53 @@ const ownsSelection = (container: HTMLElement, range: Range): boolean => {
   return messageId !== null && messageId === messageIdOf(range.endContainer);
 };
 
+const rowKeyOfNode = (node: Node | null | undefined): string | null => {
+  const el = (node instanceof Element ? node : node?.parentElement)?.closest('[data-message-id]');
+  if (!el) return null;
+  const messageId = el.getAttribute('data-message-id');
+  if (!messageId) return null;
+  const slice = el.getAttribute('data-message-slice');
+  return slice ? `step:${messageId}:${slice}` : `step:${messageId}`;
+};
+
+const collectCommentRowKeys = (container: HTMLElement | null, range: Range | undefined): string[] => {
+  const keys = new Set<string>();
+  const scope = container?.closest('[data-scrollbar="chat"]') ?? null;
+  if (scope && range && typeof range.intersectsNode === 'function') {
+    for (const el of scope.querySelectorAll('[data-message-id]')) {
+      try {
+        if (range.intersectsNode(el)) {
+          const key = rowKeyOfNode(el);
+          if (key) keys.add(key);
+        }
+      } catch {
+        continue;
+      }
+    }
+  }
+  if (keys.size === 0) {
+    const startKey = rowKeyOfNode(range?.startContainer);
+    const endKey = rowKeyOfNode(range?.endContainer);
+    const containerKey = rowKeyOfNode(container);
+    if (startKey) keys.add(startKey);
+    if (endKey) keys.add(endKey);
+    if (keys.size === 0 && containerKey) keys.add(containerKey);
+  }
+  return [...keys];
+};
+
 const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef, readingKey, canReadAloud, frameSelections = false }) => {
   const { t } = useI18n();
+  const commentHoldOwnerKey = React.useId();
+  const onCommentHold = React.useContext(TimelineRowContext)?.onCommentHold;
+  const onCommentHoldRef = React.useRef(onCommentHold);
+  onCommentHoldRef.current = onCommentHold;
+  const hasCommentHoldRef = React.useRef(false);
+  const releaseCommentHold = React.useCallback(() => {
+    if (!hasCommentHoldRef.current) return;
+    hasCommentHoldRef.current = false;
+    onCommentHoldRef.current?.(commentHoldOwnerKey, null);
+  }, [commentHoldOwnerKey]);
   const [position, setPosition] = React.useState<MenuPosition>({ x: 0, y: 0, placement: 'above', show: false });
   const [anchorVisible, setAnchorVisible] = React.useState(true);
   const [selectedText, setSelectedText] = React.useState('');
@@ -152,6 +198,7 @@ const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef,
 
   React.useEffect(() => {
     return () => {
+      releaseCommentHold();
       activeAddToChatCleanupRef.current?.();
       activeAddToChatCleanupRef.current = null;
       if (openRafRef.current !== null) {
@@ -163,9 +210,10 @@ const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef,
         mouseUpTimeoutRef.current = null;
       }
     };
-  }, []);
+  }, [releaseCommentHold]);
 
   const hideMenu = React.useCallback(() => {
+    releaseCommentHold();
     const ended = pendingSelectionRef.current;
     pendingSelectionRef.current = null;
     anchorRectRef.current = null;
@@ -192,7 +240,7 @@ const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef,
     setSelectedAnchor(null);
     resetComment();
     isMenuVisibleRef.current = false;
-  }, [resetComment]);
+  }, [releaseCommentHold, resetComment]);
 
   React.useEffect(() => hideMenu, [currentSessionId, newSessionDraftOpen, hideMenu]);
 
@@ -540,9 +588,14 @@ const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef,
     setSelectedAnchor(captureCommentAnchor());
     setCommentText(initialText);
     setCommentMode(true);
+    const heldKeys = collectCommentRowKeys(containerRef.current, pendingSelectionRef.current?.range);
+    if (heldKeys.length > 0) {
+      hasCommentHoldRef.current = true;
+      onCommentHoldRef.current?.(commentHoldOwnerKey, heldKeys);
+    }
     updateCommentRects();
     window.getSelection()?.removeAllRanges();
-  }, [captureCommentAnchor, discardPastedImages, selectedTextMarkdown, setCommentMode, setCommentText, updateCommentRects]);
+  }, [captureCommentAnchor, commentHoldOwnerKey, containerRef, discardPastedImages, selectedTextMarkdown, setCommentMode, setCommentText, updateCommentRects]);
 
   const handleOpenComment = React.useCallback(() => openComment(''), [openComment]);
 
@@ -572,6 +625,11 @@ const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef,
     };
     setSelectedAnchor(quote.anchor);
     setCommentMode(true);
+    const heldKeys = collectCommentRowKeys(containerRef.current, pendingSelectionRef.current?.range);
+    if (heldKeys.length > 0) {
+      hasCommentHoldRef.current = true;
+      onCommentHoldRef.current?.(commentHoldOwnerKey, heldKeys);
+    }
     updateCommentRects();
     window.getSelection()?.removeAllRanges();
     const opened = flushSync(() => (
@@ -580,7 +638,7 @@ const TextSelectionMenuImpl: React.FC<TextSelectionMenuProps> = ({ containerRef,
     if (!opened) {
       hideMenu();
     }
-  }, [captureCommentAnchor, hideMenu, mobileCommentController, selectedMessageId, selectedText, selectedTextMarkdown, setCommentMode, updateCommentRects]);
+  }, [captureCommentAnchor, commentHoldOwnerKey, containerRef, hideMenu, mobileCommentController, selectedMessageId, selectedText, selectedTextMarkdown, setCommentMode, updateCommentRects]);
 
   const handleAttachComment = React.useCallback(() => {
     const composerTarget = mobileCommentController?.getScope() ?? null;

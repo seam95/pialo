@@ -16,6 +16,7 @@ import {
 } from '@/lib/pi/tools';
 import { isInvisibleText } from '@/lib/invisibleText';
 import { isStandaloneTool } from '../../message/parts/toolRenderUtils';
+import { isStandardExplorationTool } from './activityGroups';
 import type { ChatMessageEntry } from './types';
 
 const patchTextSchema = z.string().regex(/\S/);
@@ -72,7 +73,8 @@ export interface LiveActivitySummary {
 }
 
 export interface SummarizeLiveActivityOptions {
-        excludeFinalMessageId?: string;
+    excludeFinalMessageId?: string;
+    includePiExploration?: boolean;
 }
 
 function countPatch(patch: string | undefined): { additions: number; deletions: number } | undefined {
@@ -174,7 +176,9 @@ export function summarizeLiveActivity(
                 summary.commands++;
             }
             if (state.status !== 'completed') continue;
-            summary.explored ||= isExplorationTool(tool);
+            summary.explored ||= options?.includePiExploration
+                ? isStandardExplorationTool(tool)
+                : isExplorationTool(tool);
             summary.researched ||= isWebTool(tool);
             if (!isFileChangeTool(tool)) continue;
 

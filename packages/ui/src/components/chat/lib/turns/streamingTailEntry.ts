@@ -1,7 +1,9 @@
 import type { Part } from '@/lib/pi/model';
+import { isInvisibleText } from '@/lib/invisibleText';
 import { isSessionNoticePart, sessionNoticePlacement } from '@/lib/chat/session-notices';
 
 import { getNormalizedMessageForDisplay } from '../messageDisplayNormalization';
+import { isStandardStandaloneTool } from './activityGroups';
 import { projectTurnRecords } from './projectTurnRecords';
 import type { ChatMessageEntry, TurnRecord } from './types';
 
@@ -96,4 +98,34 @@ export const buildLiveStreamingEntry = <TEntry extends StreamingTailEntry>(
         ...entry,
         turn,
     };
+};
+
+export const liveTailStructureKey = (
+    entry: StreamingTailEntry | null | undefined,
+    showReasoningTraces: boolean,
+): string => {
+    if (!entry) return '';
+    if (entry.kind === 'ungrouped') return `u:${entry.message.info.id}`;
+    const tokens: string[] = [entry.key, entry.turn.outcome ?? ''];
+    for (const message of entry.turn.assistantMessages) {
+        const info = message.info;
+        const finish = info.role === 'assistant' ? (info.finish ?? '') : '';
+        const hasError = info.role === 'assistant' && info.error !== undefined ? '1' : '0';
+        const completed = info.role === 'assistant' && (info.time.completed ?? 0) > 0 ? '1' : '0';
+        tokens.push(`m:${info.id}:${finish}:${hasError}:${completed}`);
+        for (const part of message.parts) {
+            if (part.type === 'text') {
+                if (!isInvisibleText(part.text)) tokens.push(`t:${part.id}`);
+            } else if (part.type === 'file') {
+                tokens.push(`f:${part.id}`);
+            } else if (part.type === 'reasoning') {
+                if (showReasoningTraces && !isInvisibleText(part.text)) {
+                    tokens.push(`r:${part.id}:${part.time?.end !== undefined ? '1' : '0'}`);
+                }
+            } else if (part.type === 'tool') {
+                tokens.push(`x:${part.id}:${part.tool}:${part.state.status}:${isStandardStandaloneTool(part) ? '1' : '0'}`);
+            }
+        }
+    }
+    return tokens.join('|');
 };

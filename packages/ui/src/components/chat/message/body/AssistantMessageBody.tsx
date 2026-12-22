@@ -109,7 +109,7 @@ export const AssistantMessageBody = React.memo(({
     const slice = React.useContext(MessageSliceContext);
     const replyOnly = React.useContext(MessageReplyOnlyContext);
     const foldedDividersContext = React.useContext(MessageFoldedDividersContext);
-    const isSliceEnd = !slice?.to;
+    const isSliceEnd = slice?.endsMessage ?? !slice?.to;
     const filesDivider = isSliceEnd && parts.some((part) => part.type === 'file')
         ? foldedDividersContext?.dividers.get(foldedDividerKey(messageId, FOLDED_FILES_DIVIDER_PART_ID))
         : undefined;

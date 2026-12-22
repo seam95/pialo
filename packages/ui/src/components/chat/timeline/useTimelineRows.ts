@@ -21,9 +21,10 @@ export const useTimelineRows = (
         sessionTurnActive: boolean;
         activeStreamingMessageId: string | null;
         turnExpansion: Map<string, boolean>;
+        protectedRowKeys?: ReadonlySet<string>;
     },
 ) => {
-    const { showReasoningTraces, stickyUserHeader, activityRenderMode, sessionTurnActive, activeStreamingMessageId, turnExpansion } = options;
+    const { showReasoningTraces, stickyUserHeader, activityRenderMode, sessionTurnActive, activeStreamingMessageId, turnExpansion, protectedRowKeys } = options;
     const { projection, staticTurns, streamingTurn } = useTurnRecords(displayMessages, {
         sessionKey,
     });
@@ -89,9 +90,34 @@ export const useTimelineRows = (
         return entries;
     }), [hasStreamingTurn, projection.lastTurnId, staticEntryMessages, staticEntryUngroupedIds, staticTurns, trailingEntryFirstMessage, turnsWithLaterAssistant]);
 
+    const trailingKey = trailingStreamingEntry?.key ?? null;
+    const trailingGenerationRef = React.useRef(0);
+    const lastTrailingKeyRef = React.useRef<string | null>(trailingKey);
+    if (lastTrailingKeyRef.current !== trailingKey) {
+        trailingGenerationRef.current += 1;
+        lastTrailingKeyRef.current = trailingKey;
+    }
+    const [liveTailOverride, setLiveTailOverride] = React.useState<{ generation: number; baseKey: string; entry: RenderEntry } | null>(null);
+    const onLiveTailStructureChange = React.useCallback((baseEntry: RenderEntry, liveEntry: RenderEntry | null) => {
+        const generation = trailingGenerationRef.current;
+        setLiveTailOverride((previous) => {
+            if (!liveEntry) {
+                return previous && previous.baseKey === baseEntry.key ? null : previous;
+            }
+            if (previous && previous.generation === generation && previous.baseKey === baseEntry.key && previous.entry === liveEntry) {
+                return previous;
+            }
+            return { generation, baseKey: baseEntry.key, entry: liveEntry };
+        });
+    }, []);
+    const effectiveTrailingEntry = trailingStreamingEntry
+        && liveTailOverride?.generation === trailingGenerationRef.current
+        && liveTailOverride.baseKey === trailingStreamingEntry.key
+        ? liveTailOverride.entry
+        : trailingStreamingEntry;
     const allEntries = React.useMemo(() => {
-        return trailingStreamingEntry ? [...historyEntries, trailingStreamingEntry] : historyEntries;
-    }, [historyEntries, trailingStreamingEntry]);
+        return effectiveTrailingEntry ? [...historyEntries, effectiveTrailingEntry] : historyEntries;
+    }, [effectiveTrailingEntry, historyEntries]);
 
     const lastTurn = projection.turns[projection.turns.length - 1];
     const lastTurnStreaming = lastTurn !== undefined && activeStreamingMessageId !== null
@@ -111,10 +137,11 @@ export const useTimelineRows = (
             finishedTurnId,
             expandedTurns: turnExpansion,
             showReasoningTraces,
+            protectedRowKeys,
         }, previousRowsRef.current);
         previousRowsRef.current = next;
         return next;
-    }), [activityRenderMode, allEntries, finishedTurnId, runningTurnId, showReasoningTraces, turnExpansion]);
+    }), [activityRenderMode, allEntries, finishedTurnId, protectedRowKeys, runningTurnId, showReasoningTraces, turnExpansion]);
 
     const stickyRowIndices = React.useMemo(() => {
         if (!stickyUserHeader) return undefined;
@@ -125,5 +152,5 @@ export const useTimelineRows = (
         return indices.length > 0 ? indices : undefined;
     }, [rows, stickyUserHeader]);
 
-    return { projection, allEntries, trailingStreamingEntry, rows, stickyRowIndices };
+    return { projection, allEntries, trailingStreamingEntry, onLiveTailStructureChange, rows, stickyRowIndices };
 };

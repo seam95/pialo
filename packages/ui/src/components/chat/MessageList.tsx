@@ -77,15 +77,61 @@ const MessageList = React.forwardRef<MessageListHandle, MessageListProps>(({
         scrollToBottom?.();
     });
 
-    const { turnExpansion, toggleTurnActivity, expandTurnActivity } = useTurnExpansion(activityRenderMode);
+    const [selectionHold, setSelectionHold] = React.useState<{ sessionKey: string; keys: readonly string[] } | null>(null);
+    const commentHeldMapRef = React.useRef<{ sessionKey: string; entries: Map<string, string[]> }>({
+        sessionKey,
+        entries: new Map(),
+    });
+    const [commentHold, setCommentHold] = React.useState<{ sessionKey: string; keys: readonly string[] } | null>(null);
+    if (commentHeldMapRef.current.sessionKey !== sessionKey) {
+        commentHeldMapRef.current = { sessionKey, entries: new Map() };
+    }
+    const selectionHeldKeys = selectionHold?.sessionKey === sessionKey ? selectionHold.keys : null;
+    const commentHeldKeys = commentHold?.sessionKey === sessionKey ? commentHold.keys : null;
+    const handleSelectionHoldChange = React.useCallback((keys: readonly string[] | null) => {
+        setSelectionHold(keys && keys.length > 0 ? { sessionKey, keys } : null);
+    }, [sessionKey]);
+    const handleCommentHold = React.useCallback((ownerKey: string, rowKeys: string[] | null) => {
+        if (commentHeldMapRef.current.sessionKey !== sessionKey) {
+            commentHeldMapRef.current = { sessionKey, entries: new Map() };
+        }
+        const map = commentHeldMapRef.current.entries;
+        if (rowKeys && rowKeys.length > 0) {
+            map.set(ownerKey, rowKeys);
+        } else if (!map.delete(ownerKey)) {
+            return;
+        }
+        const merged = new Set<string>();
+        for (const keys of map.values()) {
+            for (const key of keys) merged.add(key);
+        }
+        const next = merged.size > 0 ? [...merged] : null;
+        setCommentHold((previous) => {
+            const prevKeys = previous?.sessionKey === sessionKey ? previous.keys : null;
+            if (prevKeys?.join('\n') === next?.join('\n')) return previous;
+            return next ? { sessionKey, keys: next } : null;
+        });
+    }, [sessionKey]);
+    const protectedRowKeys = React.useMemo<ReadonlySet<string> | undefined>(() => {
+        if ((!selectionHeldKeys || selectionHeldKeys.length === 0) && (!commentHeldKeys || commentHeldKeys.length === 0)) {
+            return undefined;
+        }
+        const set = new Set<string>();
+        selectionHeldKeys?.forEach((key) => set.add(key));
+        commentHeldKeys?.forEach((key) => set.add(key));
+        return set;
+    }, [commentHeldKeys, selectionHeldKeys]);
+
+    const { turnExpansion, toggleTurnActivity, expandTurnActivity } = useTurnExpansion(activityRenderMode, sessionKey);
     const { displayMessages } = useDisplayMessages(messages, sessionKey, directory, retryOverlay);
-    const { projection: _projection, allEntries, trailingStreamingEntry, rows, stickyRowIndices } = useTimelineRows(sessionKey, displayMessages, {
+    const { projection: _projection, allEntries, trailingStreamingEntry, onLiveTailStructureChange, rows, stickyRowIndices } = useTimelineRows(sessionKey, displayMessages, {
         showReasoningTraces,
         stickyUserHeader,
         activityRenderMode,
         sessionTurnActive,
         activeStreamingMessageId,
         turnExpansion,
+        protectedRowKeys,
     });
     const [liveTail] = React.useState(createLiveTailStore);
     const {
@@ -116,9 +162,11 @@ const MessageList = React.forwardRef<MessageListHandle, MessageListProps>(({
         sessionIsWorking,
         activeStreamingMessageId,
         activeStreamingPhase,
+        onCommentHold: handleCommentHold,
     }), [
         activeStreamingMessageId,
         activeStreamingPhase,
+        handleCommentHold,
         liveTail,
         onUserAnimationConsumed,
         sessionIsWorking,
@@ -130,7 +178,13 @@ const MessageList = React.forwardRef<MessageListHandle, MessageListProps>(({
 
     return (
         <FadeInDisabledProvider disabled>
-            <LiveTailSource entry={trailingStreamingEntry} directory={directory} store={liveTail} />
+            <LiveTailSource
+                entry={trailingStreamingEntry}
+                directory={directory}
+                store={liveTail}
+                showReasoningTraces={showReasoningTraces}
+                onStructureChange={onLiveTailStructureChange}
+            />
             <TimelineList
                 key={sessionKey}
                 rows={rows}
@@ -146,6 +200,8 @@ const MessageList = React.forwardRef<MessageListHandle, MessageListProps>(({
                 rowContext={rowContext}
                 endPinningReleased={endPinningReleased}
                 showReasoningTraces={showReasoningTraces}
+                onSelectionHoldChange={handleSelectionHoldChange}
+                extraHeldRowKeys={commentHeldKeys}
             />
         </FadeInDisabledProvider>
     );

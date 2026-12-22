@@ -7,7 +7,11 @@ export type RenderEntry = TimelineEntry;
 export type RenderRow = TimelineRowRecord;
 export type TurnEntry = Extract<RenderEntry, { kind: 'turn' }>;
 
-export type ToggleTurnActivity = (turnId: string, currentlyExpanded: boolean) => void;
+export type ToggleTurnActivity = (
+    turnId: string,
+    currentlyExpanded: boolean,
+    options?: { deep?: boolean },
+) => void;
 
 export type RetryOverlay = {
     sessionId: string;

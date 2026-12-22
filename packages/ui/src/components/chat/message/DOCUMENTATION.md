@@ -35,9 +35,18 @@ turn projection and scroll-follow policy.
   Quote anchors count the entire message text across slices. Page anchors count
   the page's own text and retain the source message and render-part identity.
 - Captured quotes survive native selection collapse while a comment input or
-  its voice overlay owns focus. Mobile composer comment mode keeps the quote
-  until attach, cancel or a scope change; changing sessions or starting a new
-  draft closes the menu even when no selection event fires.
+  its voice overlay owns focus. `TextSelectionMenu` reads
+  `TimelineRowContext.onCommentHold` (safely absent outside `TimelineList`, such
+  as the BTW panel), records the spanned `step:<messageId>` or
+  `step:<messageId>:<slice>` row keys immediately before clearing native
+  selection in desktop and mobile comment entry, and clears them in `hideMenu`
+  and unmount cleanup. Mobile composer comment mode keeps the quote until
+  attach, cancel or a scope change; changing sessions or starting a new draft
+  closes the menu even when no selection event fires.
+- `AssistantMessageBody` uses `slice?.endsMessage ?? !slice?.to` to decide where
+  message files, errors and footer controls render, keeping them off indented
+  standard-mode group child slices and preventing trailing hidden work from
+  hiding them.
 - Attachment focus belongs to the column's composer before comment images are
   attached. Images from an abandoned comment never enter the composer.
 - Hidden user continuations are determined by display normalization, keeping

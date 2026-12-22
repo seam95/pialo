@@ -10,11 +10,17 @@ This module owns turn headers, activity-fold presentation and motion, prompt nav
 - Final-answer identity comes from the projected rows. Live parts can finish an answer before the turn record supplies its row, so independently detecting completion here can fold content before an answer row exists.
 - Shown pages remain visible through folding, including turns that end without an answer. A message that carries a page, session notice or other in-place tool keeps a reply-only row in the collapsed turn, so the page stays in the message that drew it. Subagent rows are shown only while the turn is open; the collapsed total summary names how many ran.
 - 折叠行用图标和箭头标识活动，按钮的无障碍名称包含本地化标题和摘要。缺少具体统计时显示工具调用数。只有推理时显示思考状态。容器窄于 560 px 时，如果还有其他摘要，优先显示其他摘要。如果只有文件统计，保留文件标签。
-- 总摘要在展开态与收起态都显示「已工作 X 分 X 秒」（不再重复展示模型名，模型信息由最终回复底部的 footer 承载），只改变箭头方向；已结算收起态在后方追加整轮统计（修改文件数、`DiffCount`、步骤明细），展开态隐藏这组统计，与展开后分段内的 `FoldedActivityDivider` 互斥，避免重复展示。
-  运行中不显示整轮总摘要，用户只能单独开合某一段分段摘要。
-- 总摘要在展开态与收起态下方都保留一条低对比度的浅灰横线（`border-edge-muted`）与 12 px 留白，去掉左侧装饰图标并把箭头放在文案末尾；外层过程内容与最终回复保持在同一左基准线上，不额外整体缩进。
-- 分段摘要在仅包含单个普通工具调用且非实时运行态时直接渲染该工具行本体，避免二次折叠（纯推理分段仍保持折叠）；多步分段按包含的主要活动选择图标（修改文件、命令、探索/研究、推理或通用分组），箭头放在行尾且桌面端悬停或展开时才显示；仅包含文件修改的收起分段直接展示可点击打开文件或 Diff 的文件芯片。展开分段后，子步骤容器在左侧 8 px（对齐组头图标中心）画一条细竖线并内缩 16 px，同时隐藏组内子项图标和子块自身的左竖线、收紧行距并用轻底圆角卡片包裹展开的工具详情，使子项文字与组头文案垂直对齐且不叠双线。分段摘要不画底部横线。
-- 组摘要和运行中最新段共用 `ActivityScrollBox` 容器，其 DOM 观测、双节点尺寸监听与自动跟随状态机封装在 `hooks/useActivityScrollBox.ts`。因为传给 `ScrollableOverlay` 的 `fillContainer` 为 `false`，限高类直接落在实际滚动元素上。组摘要只控制本组的推理和工具调用，展开时关闭自动跟随，从顶部打开。运行中最新段默认开启自动跟随，标题栏显示「工作中」以及当前正在运行的工具描述或思考首行，两者都没有时回退为「N 步」，随后是文件标签和底部的未读回底提示。
+- 标准档 `TurnFold`（`variant="standard"`）不画底部横线，图标槽放在行首，悬停、键盘聚焦、触屏或展开时切换为方向箭头（`arrow-right-s` / `arrow-down-s`，`arrow-right-s` 在 RTL 下自动镜像）。
+  运行中显示 `Working`、`useWaitingBlink` 圆点和隐藏项数；已结算状态下，展开态和收起态都保留整轮工作时长与去重统计（修改文件数、`DiffCount`、步骤明细）。
+  只有当同一个 `turnId` 从未结算切到已结算、且 `hiddenItems > 0` 并处于收起态时，总摘要才播放一次 `.tr-fold-reveal`（`data-summary-settle`）。
+  按住 Alt 点击总摘要进入深展开，打开整轮和当前及后续全部活动组。
+- 简洁档默认 `TurnFold` 保持原有布局：展开态与收起态下方保留低对比度浅灰横线（`border-edge-muted`）与 12 px 留白，箭头放在文案末尾，展开态隐藏统计标签以与 `FoldedActivityDivider` 互斥。
+- 标准档 `ActivityGroupLine` 与 `FoldedActivityDivider` 共用 `ChangedFileChip`、`fileBaseName` 和 `resolveActivityGroupIcon`。
+  组头行首放活动图标槽，悬停、聚焦、触屏或展开时切换为方向箭头；统计口径传入 `includePiExploration: true`，把 Pi 的 `find`、`ls` 计入探索数。
+  纯文件修改且收起时，可点击打开文件或 Diff 的 `ChangedFileChip` 放在折叠触发按钮外侧，避免嵌套交互控件。
+  活跃组还有被预览窗口隐藏的更早步骤时，在左侧细竖线内渲染独立的 `data-activity-group-earlier="true"` 按钮，带 `aria-expanded` 和本地化文案。
+  展开后的组子步骤由 `TurnRow` 包裹在单层 `[data-standard-group-step="true"]` 缩进容器中，与 `[data-folded-activity-group-body="true"]` 共用 `typography.css` 里的竖线、隐藏子项图标和展开卡片样式，同时把内层 `.chat-message-column` 拉满并去掉水平内边距。
+- `ActivityScrollBox` 仅继续服务于简洁档的 `FoldedActivityDivider`，DOM 观测、双节点尺寸监听与自动跟随状态机封装在 `hooks/useActivityScrollBox.ts`。
   简洁档运行中的最新段在摘要行追加当前工具详情或思考首行；轮次结算或该段变为历史段后立即停止显示。
 - 总摘要不统计最终回复或中间内容，只描述整轮工作时长；分段摘要仍负责描述每段被收起的工作步骤。
 - The sticky header's fade stays inside the user row's reserved gap so it cannot wash over following assistant content. The page and header background tokens agree; the desktop fade fits the 44 px reply gap and leaves 8 px of solid background below the bubble, while the mobile fade clears the always-visible actions.

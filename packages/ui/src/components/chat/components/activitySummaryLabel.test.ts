@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { formatTemplate, type I18nParams } from '@/lib/i18n/format';
 import { dict, type I18nKey } from '@/lib/i18n/messages/en';
 import type { LiveActivitySummary } from '../lib/turns/liveActivitySummary';
-import { formatLiveActivityLabels } from './activitySummaryLabel';
+import { formatLiveActivityLabels, resolveActivityGroupIcon } from './activitySummaryLabel';
 
 const t = (key: I18nKey, params?: I18nParams): string => formatTemplate(dict[key], params);
 
@@ -58,5 +58,14 @@ describe('formatLiveActivityLabels', () => {
     test('keeps pages and notices visible without a file label', () => {
         expect(formatLiveActivityLabels(summary({ pages: 2, notices: 1 }), t).details)
             .toBe('2 pages · 1 notice');
+    });
+
+    test('picks group icons by primary activity', () => {
+        expect(resolveActivityGroupIcon(summary({ files: 1 }))).toBe('pencil');
+        expect(resolveActivityGroupIcon(summary({ commands: 1 }))).toBe('terminal-box');
+        expect(resolveActivityGroupIcon(summary({ explored: true }))).toBe('search');
+        expect(resolveActivityGroupIcon(summary({ researched: true }))).toBe('search');
+        expect(resolveActivityGroupIcon(summary())).toBe('brain');
+        expect(resolveActivityGroupIcon(summary({ toolCalls: 2 }))).toBe('stack');
     });
 });

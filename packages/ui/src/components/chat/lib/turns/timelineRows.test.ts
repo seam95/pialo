@@ -4,8 +4,14 @@ import { answerChunkCuts } from './answerChunks';
 import { bracketMathBlocks } from '@/components/chat/markdown/mathBlocks';
 import { projectTurnRecords } from './projectTurnRecords';
 import { attachSyntheticContext } from '../attachSyntheticContext';
-import { foldedDividerKey } from './foldedReplyDividers';
-import { buildTimelineRows, type TimelineRow, type TimelineRowsOptions } from './timelineRows';
+import {
+    buildTimelineRows,
+    groupExpansionKey,
+    groupPreviewAllKey,
+    turnDeepExpansionKey,
+    type TimelineRow,
+    type TimelineRowsOptions,
+} from './timelineRows';
 import type { TimelineEntry } from './timelineEntries';
 import type { ChatMessageEntry } from './types';
 
@@ -20,6 +26,14 @@ const textPart = (id: string, text: string, ended = true): Part => {
 const readPart = (id = 'read'): ToolPart => ({
     type: 'tool', tool: 'read', id, callID: id, sessionID: 'session', messageID: 'step',
     state: { status: 'completed', input: { filePath: '/project/a.ts' }, output: 'code', metadata: {}, time: { start: 1, end: 2 } },
+});
+const bashPart = (id = 'bash'): ToolPart => ({
+    type: 'tool', tool: 'bash', id, callID: id, sessionID: 'session', messageID: 'step',
+    state: { status: 'completed', input: { command: 'echo ok' }, output: 'ok', metadata: { exit: 0 }, time: { start: 1, end: 2 } },
+});
+const runningBashPart = (id = 'bash-run'): ToolPart => ({
+    type: 'tool', tool: 'bash', id, callID: id, sessionID: 'session', messageID: 'step',
+    state: { status: 'running', input: { command: 'sleep 1' }, time: { start: 1 } },
 });
 const editPart = (id = 'edit'): ToolPart => ({
     type: 'tool', tool: 'edit', id, callID: id, sessionID: 'session', messageID: 'step',
@@ -78,7 +92,6 @@ const messageRow = (rows: TimelineRow[], messageId: string) => {
     if (!row) throw new Error(`Missing message row ${messageId}`);
     return row;
 };
-const groupRows = (rows: TimelineRow[]) => rows.filter((row) => row.kind === 'turn-activity-group');
 
 describe('answerChunkCuts', () => {
     test('leaves a short text whole', () => {
@@ -117,66 +130,101 @@ describe('answerChunkCuts', () => {
 });
 
 describe('buildTimelineRows while running', () => {
-    test('standard collects initial steps into a leading live-activity row until the first visible content arrives', () => {
+    test('standard shows a single running step directly without a turn-fold or group header', () => {
         const entry = turnEntry([assistant('step', [readPart()], 'tool-calls')]);
         const rows = build(entry, { runningTurnId: 'user' });
-        expect(keys(rows)).toEqual(['turn:user', 'live-activity:user:leading']);
-        expect(rows[1]).toMatchObject({
-            kind: 'turn-live-activity',
-            position: 'leading',
-            anchorKey: 'leading',
-        });
-        expect(rows.some((row) => row.kind === 'turn-fold' || row.kind === 'turn-activity-group')).toBe(false);
+        expect(keys(rows)).toEqual(['turn:user', 'step:step']);
+        expect(rows[1]).toMatchObject({ kind: 'turn-message', standardStep: true, replyOnly: false });
+        expect(rows.some((row) => row.kind === 'turn-fold' || row.kind === 'turn-group' || row.kind === 'turn-activity-group')).toBe(false);
     });
 
-    test('standard keeps visible error messages outside leading live-activity', () => {
+    test('standard keeps visible error messages outside folded steps while running', () => {
         const entry = turnEntry([
-            assistant('err', [readPart()], 'error', { type: 'stream', message: 'stream failed' }),
+            assistant('err', [readPart('r1'), readPart('r2')], 'error', { type: 'stream', message: 'stream failed' }),
         ]);
         const rows = build(entry, { runningTurnId: 'user' });
-        expect(keys(rows)).toEqual(['turn:user', 'live-activity:user:leading', 'step:err']);
-        expect(messageRow(rows, 'err')).toMatchObject({ replyOnly: true });
+        expect(rows[1]).toMatchObject({ kind: 'turn-fold', settled: false });
+        expect(rows[2]).toMatchObject({ kind: 'turn-group', view: 'preview', stepCount: 2, earlierSteps: 0, isLiveGroup: true });
+        expect(rows[rows.length - 1]).toMatchObject({ kind: 'turn-message', messageId: 'err', slice: { endsMessage: true } });
     });
 
-    test('standard folds the steps above the first content into the leading segment and keeps reply-only content', () => {
-        const entry = turnEntry([assistant('step', [readPart(), textPart('a', 'A')], 'tool-calls')]);
+    test('standard keeps groups and intermediate prose inline with a turn-fold starting at 2 foldable items', () => {
+        const entry = turnEntry([assistant('step', [readPart('r1'), readPart('r2'), textPart('a', 'A')], 'tool-calls')]);
         const rows = build(entry, { runningTurnId: 'user' });
-        expect(keys(rows)).toEqual(['turn:user', 'group:user:leading', 'step:step']);
-        expect(messageRow(rows, 'step')).toMatchObject({ replyOnly: true });
-        expect(groupRows(rows)[0]?.runningDetail).toBeUndefined();
+        expect(rows.map((row) => row.kind)).toEqual(['turn-head', 'turn-fold', 'turn-group', 'turn-message']);
+        expect(rows[1]).toMatchObject({ kind: 'turn-fold', settled: false, hiddenItems: 0, activityState: 'preview' });
+        expect(rows[2]).toMatchObject({ kind: 'turn-group', groupKey: 'step:r1', view: 'closed', isLiveGroup: false });
+        expect(rows[3]).toMatchObject({ kind: 'turn-message', messageId: 'step', slice: { endsMessage: true } });
     });
 
-    test('standard collects trailing steps after the latest content inside one message into a trailing live-activity row', () => {
-        const entry = turnEntry([assistant('m', [
-            textPart('a', 'A'), readPart('read1'), textPart('b', 'B'), readPart('read2'),
-        ], 'tool-calls')]);
-        const rows = build(entry, { runningTurnId: 'user' });
-        expect(keys(rows)).toEqual(['turn:user', 'step:m', 'live-activity:user:m:b']);
-        const row = messageRow(rows, 'm');
-        expect(row).toMatchObject({ replyOnly: true });
-        expect(row.foldedDividers?.get(foldedDividerKey('m', 'b'))).toBeDefined();
-        expect(rows[2]).toMatchObject({
-            kind: 'turn-live-activity',
-            position: 'trailing',
-            anchorKey: 'm:b',
-        });
-    });
-
-    test('standard keeps earlier messages reply-only and moves trailing steps across messages into live-activity', () => {
+    test('standard keeps unfinalized trailing prose readable outside the 6-item window while running', () => {
         const entry = turnEntry([
-            assistant('m0', [textPart('a', 'A')], 'tool-calls'),
-            assistant('m1', [readPart('read1'), textPart('b', 'B')], 'tool-calls'),
-            assistant('m2', [readPart('read2')], 'tool-calls'),
+            assistant('m1', [editPart('e1'), editPart('e2')], 'tool-calls'),
+            assistant('m2', [bashPart('b1'), bashPart('b2')], 'tool-calls'),
+            assistant('m3', [editPart('e3'), editPart('e4')], 'tool-calls'),
+            assistant('m4', [bashPart('b3'), bashPart('b4')], 'tool-calls'),
+            assistant('m5', [editPart('e5'), editPart('e6')], 'tool-calls'),
+            assistant('m6', [bashPart('b5'), bashPart('b6')], 'tool-calls'),
+            assistant('m7', [textPart('live-note', 'Streaming draft', false)]),
         ]);
         const rows = build(entry, { runningTurnId: 'user' });
-        expect(keys(rows)).toEqual(['turn:user', 'step:m0', 'step:m1', 'live-activity:user:m1:b']);
-        expect(messageRow(rows, 'm0')).toMatchObject({ replyOnly: true });
-        expect(messageRow(rows, 'm1')).toMatchObject({ replyOnly: true });
-        expect(rows[3]).toMatchObject({
-            kind: 'turn-live-activity',
-            position: 'trailing',
-            anchorKey: 'm1:b',
-        });
+        expect(rows[1]).toMatchObject({ kind: 'turn-fold', settled: false, hiddenItems: 0, activityState: 'preview' });
+        expect(rows.filter((row) => row.kind === 'turn-group')).toHaveLength(6);
+        expect(rows[rows.length - 1]).toMatchObject({ kind: 'turn-message', messageId: 'm7' });
+    });
+
+    test('standard windows 0, 1, 2, 6, 7, and 8 foldable top-level items and previews last 7 of 1, 7, 8, and 10 steps', () => {
+        const makeRunOfGroups = (groupCount: number, lastStepCount: number) => {
+            const messages: ChatMessageEntry[] = [];
+            for (let i = 0; i < groupCount - 1; i += 1) {
+                const isEdit = (groupCount - 1 - i) % 2 === 1;
+                messages.push(assistant(`m${i}`, isEdit
+                    ? [editPart(`e${i}-1`), editPart(`e${i}-2`)]
+                    : [bashPart(`b${i}-1`), bashPart(`b${i}-2`)], 'tool-calls'));
+            }
+            const lastTools = Array.from({ length: lastStepCount }, (_, index) => (
+                index === lastStepCount - 1 ? runningBashPart(`lb-${index + 1}`) : bashPart(`lb-${index + 1}`)
+            ));
+            messages.push(assistant(`m${groupCount - 1}`, lastTools, 'tool-calls'));
+            return turnEntry(messages);
+        };
+
+        const zero = build(turnEntry([assistant('m0', [textPart('t0', 'Streaming', false)])]), { runningTurnId: 'user' });
+        expect(zero.some((row) => row.kind === 'turn-fold')).toBe(false);
+
+        const one = build(makeRunOfGroups(1, 1), { runningTurnId: 'user' });
+        expect(one.some((row) => row.kind === 'turn-fold')).toBe(false);
+        expect(one.some((row) => row.kind === 'turn-group')).toBe(false);
+
+        const two = build(makeRunOfGroups(2, 2), { runningTurnId: 'user' });
+        expect(two[1]).toMatchObject({ kind: 'turn-fold', hiddenItems: 0 });
+        expect(two.filter((row) => row.kind === 'turn-group')).toHaveLength(2);
+
+        const six = build(makeRunOfGroups(6, 7), { runningTurnId: 'user' });
+        expect(six[1]).toMatchObject({ kind: 'turn-fold', hiddenItems: 0 });
+        expect(six.filter((row) => row.kind === 'turn-group')).toHaveLength(6);
+        const sixLastGroup = six.filter((row) => row.kind === 'turn-group')[5];
+        expect(sixLastGroup).toMatchObject({ view: 'preview', stepCount: 7, earlierSteps: 0 });
+        expect(six.filter((row) => row.kind === 'turn-message' && row.groupKey)).toHaveLength(7);
+
+        const seven = build(makeRunOfGroups(7, 8), { runningTurnId: 'user' });
+        expect(seven[1]).toMatchObject({ kind: 'turn-fold', hiddenItems: 1 });
+        expect(seven.filter((row) => row.kind === 'turn-group')).toHaveLength(6);
+        expect(seven.filter((row) => row.kind === 'turn-group')[5]).toMatchObject({ view: 'preview', stepCount: 8, earlierSteps: 1 });
+        expect(seven.filter((row) => row.kind === 'turn-message' && row.groupKey)).toHaveLength(7);
+
+        const eight = build(makeRunOfGroups(8, 10), { runningTurnId: 'user' });
+        expect(eight[1]).toMatchObject({ kind: 'turn-fold', settled: false, hiddenItems: 2, activityState: 'preview' });
+        const eightGroups = eight.filter((row): row is Extract<TimelineRow, { kind: 'turn-group' }> => row.kind === 'turn-group');
+        expect(eightGroups).toHaveLength(6);
+        expect(eightGroups[0]?.groupKey).toBe('m2:e2-1');
+        expect(eightGroups[5]).toMatchObject({ groupKey: 'm7:lb-1', view: 'preview', stepCount: 10, earlierSteps: 3, isLiveGroup: true });
+        const previewSteps = eight.filter((row): row is Extract<TimelineRow, { kind: 'turn-message' }> => (
+            row.kind === 'turn-message' && row.groupKey === 'm7:lb-1'
+        ));
+        expect(previewSteps.map((row) => row.slice?.from?.partId)).toEqual([
+            'lb-4', 'lb-5', 'lb-6', 'lb-7', 'lb-8', 'lb-9', 'lb-10',
+        ]);
     });
 
     test('compact summarizes the first segment and keeps the latest segment summarized', () => {
@@ -196,27 +244,58 @@ describe('buildTimelineRows while running', () => {
         expect(rows[1]).toMatchObject({ kind: 'turn-activity-group', runningDetail: true });
     });
 
-    test('a file attachment anchors at its position and trails later steps into live-activity', () => {
-        const entry = turnEntry([assistant('m', [
-            filePart('f'), readPart('read1'), textPart('a', 'A'), readPart('read2'),
-        ], 'tool-calls')]);
-        const rows = build(entry, { runningTurnId: 'user' });
-        expect(keys(rows)).toEqual(['turn:user', 'step:m', 'live-activity:user:m:a']);
-        const row = messageRow(rows, 'm');
-        expect(row).toMatchObject({ replyOnly: true });
-        expect(row.foldedDividers?.get(foldedDividerKey('m', 'a'))).toBeDefined();
-    });
-
-    test('standard places trailing non-user-aborted error messages after live-activity', () => {
+    test('standard places trailing non-user-aborted error messages after the trailing group', () => {
         const error = { type: 'error', name: 'ToolError', message: 'Boom', status: 500 };
         const entry = turnEntry([
             assistant('m0', [textPart('a', 'Working')], 'tool-calls'),
-            assistant('m1', [readPart('read1')], 'tool-calls'),
-            assistant('m2', [readPart('read2')], 'error', error),
+            assistant('m1', [readPart('read1'), readPart('read2')], 'tool-calls'),
+            assistant('m2', [readPart('read3'), readPart('read4')], 'error', error),
         ]);
         const rows = build(entry, { runningTurnId: 'user' });
-        expect(keys(rows)).toEqual(['turn:user', 'step:m0', 'live-activity:user:m0:a', 'step:m2']);
-        expect(messageRow(rows, 'm2')).toMatchObject({ replyOnly: true });
+        expect(rows[rows.length - 1]).toMatchObject({ kind: 'turn-message', messageId: 'm2', slice: { endsMessage: true } });
+        const groupIndex = rows.findIndex((row) => row.kind === 'turn-group');
+        expect(groupIndex).toBeGreaterThan(0);
+        expect(groupIndex).toBeLessThan(rows.length - 1);
+    });
+
+    test('standard splits a single message across groups, text, and a trailing file without dropping the attachment or footer slot', () => {
+        const entry = turnEntry([
+            assistant('m', [
+                readPart('r1'), readPart('r2'),
+                textPart('intro', 'Mid note'),
+                editPart('e1'), editPart('e2'),
+                textPart('final', 'Done'),
+                filePart('f1'),
+            ], 'stop'),
+        ]);
+        const collapsed = build(entry);
+        expect(collapsed.map((row) => row.kind)).toEqual(['turn-head', 'turn-fold', 'turn-message']);
+        expect(collapsed[2]).toMatchObject({ kind: 'turn-message', messageId: 'm', slice: { from: { partId: 'final', offset: 0 }, endsMessage: true } });
+
+        const entryWithTrailingFile = turnEntry([
+            assistant('m', [
+                readPart('r1'), readPart('r2'),
+                textPart('final', 'Done'),
+                editPart('e1'), editPart('e2'),
+                filePart('f1'),
+            ], 'stop'),
+        ]);
+        const collapsedFile = build(entryWithTrailingFile);
+        const fileRows = collapsedFile.filter((row): row is Extract<TimelineRow, { kind: 'turn-message' }> => (
+            row.kind === 'turn-message' && row.messageId === 'm'
+        ));
+        expect(fileRows.filter((row) => row.slice?.endsMessage)).toHaveLength(1);
+        expect(fileRows[fileRows.length - 1]?.slice?.from?.partId).toBe('f1');
+
+        const entryWithTrailingHiddenWork = turnEntry([
+            assistant('m', [textPart('final', 'Done'), readPart('r1'), readPart('r2')], 'stop'),
+        ]);
+        const collapsedHiddenWork = build(entryWithTrailingHiddenWork);
+        const hiddenWorkMsg = collapsedHiddenWork.filter((row): row is Extract<TimelineRow, { kind: 'turn-message' }> => (
+            row.kind === 'turn-message' && row.messageId === 'm'
+        ));
+        expect(hiddenWorkMsg).toHaveLength(1);
+        expect(hiddenWorkMsg[0]).toMatchObject({ slice: { to: { partId: 'r1', offset: 0 }, endsMessage: true } });
     });
 
     test('detailed keeps every step and content open without summaries', () => {
@@ -226,7 +305,7 @@ describe('buildTimelineRows while running', () => {
         ]);
         const rows = build(entry, { activityRenderMode: 'detailed', runningTurnId: 'user' });
         expect(keys(rows)).toEqual(['turn:user', 'step:m0', 'step:m1']);
-        expect(rows.some((row) => row.kind === 'turn-fold' || row.kind === 'turn-activity-group' || row.kind === 'turn-live-activity')).toBe(false);
+        expect(rows.some((row) => row.kind === 'turn-fold' || row.kind === 'turn-activity-group' || row.kind === 'turn-group')).toBe(false);
     });
 });
 
@@ -247,10 +326,12 @@ describe('buildTimelineRows after the answer settles', () => {
         }
     });
 
-    test('a settled tool-only turn keeps just the total summary', () => {
+    test('a settled single tool-only turn omits turn-fold in standard mode and keeps turn-fold in compact and detailed', () => {
         const entry = turnEntry([assistant('step', [readPart()], 'tool-calls')]);
-        const rows = build(entry, { finishedTurnId: 'user' });
-        expect(keys(rows)).toEqual(['turn:user', 'fold:user']);
+        const standard = build(entry, { finishedTurnId: 'user' });
+        expect(keys(standard)).toEqual(['turn:user', 'step:step']);
+        expect(keys(build(entry, { activityRenderMode: 'compact', finishedTurnId: 'user' }))).toEqual(['turn:user', 'fold:user']);
+        expect(keys(build(entry, { activityRenderMode: 'detailed', finishedTurnId: 'user' }))).toEqual(['turn:user', 'fold:user']);
     });
 
     test('a collapsed turn drops a message that only carries subagent rows', () => {
@@ -297,25 +378,25 @@ describe('buildTimelineRows after the answer settles', () => {
         expect(messageRow(rows, 'answer')).toMatchObject({ final: true, replyOnly: true });
     });
 
-    test('standard expansion shows segment summaries and every content-bearing message', () => {
+    test('standard expansion shows group headers for multi-step groups and direct single steps', () => {
         const entry = turnEntry([
-            assistant('m0', [readPart('read0')], 'tool-calls'),
+            assistant('m0', [readPart('read0'), readPart('read0b')], 'tool-calls'),
             assistant('m1', [textPart('a', 'A'), readPart('read1')], 'tool-calls'),
             assistant('answer', [textPart('b', 'Done')], 'stop'),
         ]);
         const expanded = build(entry, { expandedTurns: new Map([['user', true]]) });
-        expect(keys(expanded)).toEqual(['turn:user', 'fold:user', 'group:user:leading', 'step:m1', 'step:answer']);
-        expect(expanded[1]).toMatchObject({ kind: 'turn-fold', activityExpanded: true });
-        expect(messageRow(expanded, 'm1')).toMatchObject({ replyOnly: true });
-        expect(messageRow(expanded, 'm1').foldedDividers?.get(foldedDividerKey('answer', 'b'))).toBeDefined();
-        expect(messageRow(expanded, 'answer')).toMatchObject({ final: true, replyOnly: true });
+        expect(expanded.map((row) => row.kind)).toEqual(['turn-head', 'turn-fold', 'turn-group', 'turn-message', 'turn-message', 'turn-message']);
+        expect(expanded[1]).toMatchObject({ kind: 'turn-fold', activityExpanded: true, activityState: 'all' });
+        expect(expanded[2]).toMatchObject({ kind: 'turn-group', groupKey: 'm0:read0', view: 'closed' });
+        expect(expanded[3]).toMatchObject({ kind: 'turn-message', messageId: 'm1', replyOnly: true });
+        expect(expanded[4]).toMatchObject({ kind: 'turn-message', messageId: 'm1', standardStep: true, replyOnly: false });
+        expect(expanded[5]).toMatchObject({ kind: 'turn-message', messageId: 'answer', final: true, replyOnly: true });
     });
 
-    test('compact expansion matches standard expansion', () => {
+    test('compact expansion keeps segment dividers', () => {
         const entry = stageAndAnswer();
-        const standard = build(entry, { expandedTurns: new Map([['user', true]]) });
         const compact = build(entry, { activityRenderMode: 'compact', expandedTurns: new Map([['user', true]]) });
-        expect(keys(compact)).toEqual(keys(standard));
+        expect(keys(compact)).toEqual(['turn:user', 'fold:user', 'group:user:leading', 'step:stage', 'step:answer']);
     });
 
     test('detailed expansion shows every message and step without segment summaries', () => {
@@ -339,6 +420,8 @@ describe('buildTimelineRows after the answer settles', () => {
             expect(expanded[1]).toMatchObject({ kind: 'turn-fold', settled: true, activityExpanded: true });
             if (activityRenderMode === 'detailed') {
                 expect(keys(expanded)).toEqual(['turn:user', 'fold:user', 'step:stage1', 'step:stage2']);
+            } else if (activityRenderMode === 'standard') {
+                expect(expanded.map((row) => row.kind)).toEqual(['turn-head', 'turn-fold', 'turn-message', 'turn-message', 'turn-message', 'turn-message']);
             } else {
                 expect(keys(expanded)).toEqual(['turn:user', 'fold:user', 'step:stage1', 'step:stage2', 'group:user:trailing']);
             }
@@ -358,9 +441,9 @@ describe('buildTimelineRows after the answer settles', () => {
             const expanded = build(entry, { activityRenderMode });
             expect(expanded[1]).toMatchObject({ kind: 'turn-fold', settled: true, activityExpanded: true });
             expect(keys(expanded)).toEqual(
-                activityRenderMode === 'detailed'
-                    ? ['turn:user', 'fold:user', 'step:step']
-                    : ['turn:user', 'fold:user', 'group:user:leading'],
+                activityRenderMode === 'compact'
+                    ? ['turn:user', 'fold:user', 'group:user:leading']
+                    : ['turn:user', 'fold:user', 'step:step'],
             );
 
             const collapsed = build(entry, { activityRenderMode, expandedTurns: new Map([['user', false]]) });
@@ -404,7 +487,7 @@ describe('buildTimelineRows after the answer settles', () => {
         ]);
         const expanded = build(entry);
         expect(expanded[1]).toMatchObject({ kind: 'turn-fold', settled: true, activityExpanded: true });
-        expect(keys(expanded)).toEqual(['turn:user', 'fold:user', 'step:step', 'group:user:trailing']);
+        expect(expanded.map((row) => row.kind)).toEqual(['turn-head', 'turn-fold', 'turn-message', 'turn-message']);
 
         const collapsed = build(entry, { expandedTurns: new Map([['user', false]]) });
         expect(keys(collapsed)).toEqual(['turn:user', 'fold:user']);
@@ -417,12 +500,12 @@ describe('buildTimelineRows after the answer settles', () => {
         ], 'user');
         const expanded = build(entry);
         expect(expanded[1]).toMatchObject({ kind: 'turn-fold', settled: true, activityExpanded: true });
-        expect(keys(expanded)).toEqual(['turn:user', 'fold:user', 'group:user:leading', 'step:stage', 'group:user:trailing', 'step:error']);
-        expect(messageRow(expanded, 'error')).toMatchObject({ replyOnly: true });
+        expect(expanded.map((row) => row.kind)).toEqual(['turn-head', 'turn-fold', 'turn-message', 'turn-message', 'turn-message', 'turn-message']);
+        expect(expanded[expanded.length - 1]).toMatchObject({ messageId: 'error', replyOnly: true, slice: { endsMessage: true } });
 
         const collapsed = build(entry, { expandedTurns: new Map([['user', false]]) });
-        expect(keys(collapsed)).toEqual(['turn:user', 'fold:user', 'step:error']);
-        expect(messageRow(collapsed, 'error')).toMatchObject({ replyOnly: true });
+        expect(collapsed.map((row) => row.kind)).toEqual(['turn-head', 'turn-fold', 'turn-message']);
+        expect(collapsed[2]).toMatchObject({ messageId: 'error', replyOnly: true, slice: { endsMessage: true } });
     });
 
     test('a manual stop does not keep an empty error row in either expanded or collapsed state', () => {
@@ -431,7 +514,7 @@ describe('buildTimelineRows after the answer settles', () => {
             assistant('stop', [readPart('read1')], 'tool-calls', { type: 'aborted', message: 'aborted' }),
         ], 'user');
         const expanded = build(entry);
-        expect(keys(expanded)).toEqual(['turn:user', 'fold:user', 'step:stage', 'group:user:trailing']);
+        expect(keys(expanded)).toEqual(['turn:user', 'fold:user', 'step:stage', 'step:stop']);
 
         const collapsed = build(entry, { expandedTurns: new Map([['user', false]]) });
         expect(keys(collapsed)).toEqual(['turn:user', 'fold:user']);
@@ -439,14 +522,14 @@ describe('buildTimelineRows after the answer settles', () => {
 
     test('an interrupted turn with edited files appends turn-changed-files in both expanded and collapsed states, unlike a stop finish', () => {
         const interrupted = turnEntry([
-            assistant('stage', [editPart()], 'tool-calls'),
+            assistant('stage', [editPart('e1'), editPart('e2')], 'tool-calls'),
             { info: { id: 'end', role: 'idle', sessionID: 'session', outcome: 'interrupted', time: { created: 4 } }, parts: [] },
         ]);
         const expanded = build(interrupted);
-        expect(keys(expanded)).toEqual(['turn:user', 'fold:user', 'group:user:leading', 'changed-files:user']);
+        expect(expanded.map((row) => row.kind)).toEqual(['turn-head', 'turn-fold', 'turn-group', 'turn-changed-files']);
         expect(expanded[3]).toMatchObject({
             kind: 'turn-changed-files',
-            files: [{ file: '/project/a.ts', additions: 2, deletions: 1, inTurnDiff: true }],
+            files: [{ file: '/project/a.ts', additions: 4, deletions: 2, inTurnDiff: true }],
         });
 
         const collapsed = build(interrupted, { expandedTurns: new Map([['user', false]]) });
@@ -482,17 +565,107 @@ describe('buildTimelineRows row reuse', () => {
         expect(build(entry, {}, first)).toBe(first);
     });
 
-    test('a changed group or reply-only flag replaces the live-activity row', () => {
-        const entry = turnEntry([assistant('m', [textPart('a', 'A'), readPart('read1')], 'tool-calls')]);
+    test('a changed group replaces the turn-group row', () => {
+        const entry = turnEntry([assistant('m', [textPart('a', 'A'), readPart('read1'), readPart('read2')], 'tool-calls')]);
         const standard = build(entry, { runningTurnId: 'user' });
         const updated = build(
-            turnEntry([assistant('m', [textPart('a', 'A'), readPart('read1'), readPart('read2')], 'tool-calls')]),
+            turnEntry([assistant('m', [textPart('a', 'A'), readPart('read1'), readPart('read2'), readPart('read3')], 'tool-calls')]),
             { runningTurnId: 'user' },
             standard,
         );
-        expect(standard[2]).toMatchObject({ kind: 'turn-live-activity', anchorKey: 'm:a' });
-        expect(updated[2]).toMatchObject({ kind: 'turn-live-activity', anchorKey: 'm:a' });
-        expect(updated[2]).not.toBe(standard[2]);
+        expect(standard[3]).toMatchObject({ kind: 'turn-group', groupKey: 'm:read1', stepCount: 2 });
+        expect(updated[3]).toMatchObject({ kind: 'turn-group', groupKey: 'm:read1', stepCount: 3 });
+        expect(updated[3]).not.toBe(standard[3]);
+    });
+
+    test('toggling a live group preview and closed state follows group expansion keys', () => {
+        const tools = Array.from({ length: 10 }, (_, index) => bashPart(`b-${index + 1}`));
+        const entry = turnEntry([assistant('m', tools, 'tool-calls')]);
+        const preview = build(entry, { runningTurnId: 'user' });
+        expect(preview[1]).toMatchObject({ kind: 'turn-group', view: 'preview', earlierSteps: 3 });
+
+        const all = build(entry, {
+            runningTurnId: 'user',
+            expandedTurns: new Map([[groupPreviewAllKey('user', 'm:b-1'), true]]),
+        });
+        expect(all[1]).toMatchObject({ kind: 'turn-group', view: 'all', earlierSteps: 0 });
+        expect(all.filter((row) => row.kind === 'turn-message' && row.groupKey)).toHaveLength(10);
+
+        const closed = build(entry, {
+            runningTurnId: 'user',
+            expandedTurns: new Map([
+                [groupPreviewAllKey('user', 'm:b-1'), true],
+                [groupExpansionKey('user', 'm:b-1'), false],
+            ]),
+        });
+        expect(closed[1]).toMatchObject({ kind: 'turn-group', view: 'closed', earlierSteps: 0 });
+        expect(closed.filter((row) => row.kind === 'turn-message' && row.groupKey)).toHaveLength(0);
+
+        const reopened = build(entry, {
+            runningTurnId: 'user',
+            expandedTurns: new Map([
+                [groupPreviewAllKey('user', 'm:b-1'), true],
+                [groupExpansionKey('user', 'm:b-1'), true],
+            ]),
+        });
+        expect(reopened[1]).toMatchObject({ kind: 'turn-group', view: 'all', earlierSteps: 0 });
+
+        const withNewStepStillClosed = build(
+            turnEntry([assistant('m', [...tools, bashPart('b-11')], 'tool-calls')]),
+            {
+                runningTurnId: 'user',
+                expandedTurns: new Map([
+                    [groupPreviewAllKey('user', 'm:b-1'), true],
+                    [groupExpansionKey('user', 'm:b-1'), false],
+                ]),
+            },
+        );
+        expect(withNewStepStillClosed[1]).toMatchObject({ kind: 'turn-group', view: 'closed', stepCount: 11 });
+
+        const settledWithPreviewOnly = build(
+            turnEntry([assistant('m', tools, 'tool-calls'), assistant('ans', [textPart('t', 'Done')], 'stop')]),
+            {
+                expandedTurns: new Map([
+                    ['user', true],
+                    [groupPreviewAllKey('user', 'm:b-1'), true],
+                ]),
+            },
+        );
+        expect(settledWithPreviewOnly[1]).toMatchObject({ kind: 'turn-group', view: 'closed' });
+
+        const deepExpanded = build(
+            turnEntry([
+                assistant('m0', [editPart('e1'), editPart('e2')], 'tool-calls'),
+                assistant('m1', [bashPart('b1'), bashPart('b2')], 'tool-calls'),
+                assistant('ans', [textPart('t', 'Done')], 'stop'),
+            ]),
+            {
+                expandedTurns: new Map([
+                    ['user', true],
+                    [turnDeepExpansionKey('user'), true],
+                    [groupExpansionKey('user', 'm1:b1'), false],
+                ]),
+            },
+        );
+        const deepGroups = deepExpanded.filter((row): row is Extract<TimelineRow, { kind: 'turn-group' }> => row.kind === 'turn-group');
+        expect(deepGroups.map((group) => group.view)).toEqual(['all', 'closed']);
+    });
+
+    test('a command group that absorbs a short trailing lookup preserves the first group toggle state', () => {
+        const entry = turnEntry([
+            assistant('m0', [bashPart('b1'), bashPart('b2')], 'tool-calls'),
+            assistant('m1', [readPart('r1')], 'tool-calls'),
+            assistant('ans', [textPart('t', 'Done')], 'stop'),
+        ]);
+        const rows = build(entry, {
+            expandedTurns: new Map([
+                ['user', true],
+                [groupExpansionKey('user', 'm0:b1'), true],
+                [groupExpansionKey('user', 'm1:r1'), false],
+            ]),
+        });
+        const group = rows.find((row) => row.kind === 'turn-group');
+        expect(group).toMatchObject({ groupKey: 'm0:b1', view: 'all', stepCount: 3 });
     });
 
     test('a changed running-detail flag creates a new segment row', () => {
@@ -512,8 +685,88 @@ describe('buildTimelineRows row reuse', () => {
         const collapsed = build(entry);
         const expanded = build(entry, { expandedTurns: new Map([['user', true]]) }, collapsed);
         const recollapsed = build(entry, {}, expanded);
-        expect(keys(expanded)).toContain('step:stage');
+        expect(expanded.some((row) => row.kind === 'turn-message' && row.messageId === 'stage')).toBe(true);
         expect(keys(recollapsed)).toEqual(keys(collapsed));
         expect(recollapsed[2]).not.toBe(expanded[2]);
+    });
+
+    test('selection and comment protection keeps rows past window limits, defers group merge, and defers auto-collapse', () => {
+        const groups = turnEntry([
+            assistant('m0', [editPart('e0-1'), editPart('e0-2')], 'tool-calls'),
+            assistant('m1', [bashPart('b1-1'), bashPart('b1-2')], 'tool-calls'),
+            assistant('m2', [editPart('e2-1'), editPart('e2-2')], 'tool-calls'),
+            assistant('m3', [bashPart('b3-1'), bashPart('b3-2')], 'tool-calls'),
+            assistant('m4', [editPart('e4-1'), editPart('e4-2')], 'tool-calls'),
+            assistant('m5', [bashPart('b5-1'), bashPart('b5-2')], 'tool-calls'),
+            assistant('m6', [editPart('e6-1'), editPart('e6-2')], 'tool-calls'),
+            assistant('m7', Array.from({ length: 10 }, (_, index) => bashPart(`lb-${index + 1}`)), 'tool-calls'),
+        ]);
+        const heldRows = build(groups, {
+            runningTurnId: 'user',
+            protectedRowKeys: new Set(['std-group:user:m0:e0-1', 'step:m7:lb-2:0']),
+        });
+        expect(heldRows.some((row) => row.kind === 'turn-group' && row.groupKey === 'm0:e0-1')).toBe(true);
+        expect(heldRows.some((row) => row.kind === 'turn-message' && row.key === 'step:m7:lb-2:0')).toBe(true);
+        const liveGroup = heldRows.find((row) => row.kind === 'turn-group' && row.groupKey === 'm7:lb-1');
+        expect(liveGroup).toMatchObject({ view: 'preview', earlierSteps: 2 });
+
+        const settledWithHold = turnEntry([
+            assistant('s0', [bashPart('sb1'), bashPart('sb2')], 'tool-calls'),
+            assistant('s1', [readPart('sr1')], 'tool-calls'),
+            assistant('ans', [textPart('t', 'Done')], 'stop'),
+        ]);
+        const deferred = build(settledWithHold, {
+            protectedRowKeys: new Set(['step:s1']),
+        });
+        expect(deferred.find((row) => row.kind === 'turn-fold')).toMatchObject({ activityState: 'all', settled: true });
+        expect(deferred.filter((row) => row.kind === 'turn-group')).toHaveLength(1);
+        expect(deferred.some((row) => row.kind === 'turn-message' && row.key === 'step:s1')).toBe(true);
+
+        const released = build(settledWithHold);
+        expect(released.find((row) => row.kind === 'turn-fold')).toBeUndefined();
+        expect(released.find((row) => row.kind === 'turn-group')).toMatchObject({ groupKey: 's0:sb1', stepCount: 3, view: 'closed' });
+    });
+
+    test('keeps a protected child step visible when its group closes, unless manually closed', () => {
+        const entry = turnEntry([
+            assistant('g', [bashPart('b1'), bashPart('b2')], 'tool-calls'),
+            assistant('ans', [textPart('t', 'Done')], 'stop'),
+        ]);
+        const held = build(entry, { protectedRowKeys: new Set(['step:g:b1:0']) });
+        expect(held.some((row) => row.kind === 'turn-message' && row.key === 'step:g:b1:0')).toBe(true);
+        const manualClosed = build(entry, {
+            protectedRowKeys: new Set(['step:g:b1:0']),
+            expandedTurns: new Map([['group:user:g:b1', false]]),
+        });
+        expect(manualClosed.some((row) => row.kind === 'turn-message' && row.key === 'step:g:b1:0')).toBe(false);
+    });
+
+    test('places trailing error rows after a collapsed group, numbers split prose slices globally, and marks lastInGroup', () => {
+        const errored: ChatMessageEntry = {
+            info: {
+                id: 'err', sessionID: 'session', role: 'assistant', time: { created: 2, completed: 3 },
+                modelID: 'model', providerID: 'provider', agent: 'build',
+                cost: 0, tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+                finish: 'error',
+                error: { type: 'UnknownError', message: 'boom' },
+            },
+            parts: [textPart('t0', 'Working'), readPart('r1'), readPart('r2')],
+        };
+        const errRows = build(turnEntry([errored]), { expandedTurns: new Map([['user', true]]) });
+        const groupIdx = errRows.findIndex((row) => row.kind === 'turn-group');
+        const errIdx = errRows.findIndex((row) => row.kind === 'turn-message' && row.key === 'step:err:__end__');
+        expect(groupIdx).toBeGreaterThan(-1);
+        expect(errIdx).toBeGreaterThan(groupIdx);
+
+        const split = turnEntry([
+            assistant('m', [textPart('a', 'First'), readPart('r1'), readPart('r2'), textPart('b', 'Second')], 'stop'),
+        ]);
+        const closedSplit = build(split, { expandedTurns: new Map([['user', true]]) });
+        const proseRows = closedSplit.filter((row): row is Extract<TimelineRow, { kind: 'turn-message' }> => row.kind === 'turn-message');
+        expect(proseRows.map((row) => `${row.slice?.index}/${row.slice?.count}`)).toEqual(['0/2', '1/2']);
+
+        const openSplit = build(split, { expandedTurns: new Map([['user', true], ['group:user:m:r1', true]]) });
+        const stepRows = openSplit.filter((row): row is Extract<TimelineRow, { kind: 'turn-message' }> => row.kind === 'turn-message' && row.groupKey === 'm:r1');
+        expect(stepRows.map((row) => Boolean(row.lastInGroup))).toEqual([false, true]);
     });
 });

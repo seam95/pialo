@@ -60,12 +60,22 @@ height estimates.
   estimates describe the content the list measures. Only visible user prompts
   supply sticky headers; notice-opened turns have no prompt to pin.
 - 工作步骤只有三档：简洁（`compact`）、标准（`standard`，默认）和详细（`detailed`），
-  收起时机不再单独保存。回答结束后三档统一收起：整轮总摘要、保留为仅回复行的消息、最终回复。
-- 运行中按可见内容切段。标准档在尚无可见内容时把运行中的连续推理和普通工具步骤放进独立的 `turn-live-activity`
-  列表行并限高滚动；出现内容后，内容上方的历史段收进分段摘要，最新一段继续由 `turn-live-activity` 承载并按高度上限滚动。
-  简洁档每一段都保持摘要，最新段显示当前步骤详情。详细档全部展开且不显示任何摘要。
-- 已结算展开态下，`TurnFold` 只显示工作时长并隐藏统计标签；标准和简洁档显示
-  按内容切分的分段摘要，详细档直接展开全部步骤与消息，不生成分段摘要。
+  收起时机不再单独保存。
+- 标准档把连续的推理和普通工具调用交给 `activityGroups.ts` 的 `segmentActivity` 按活动阶段分组，直接渲染在主虚拟列表里，不套组内滚动框。
+  Pi 的 `find`、`ls` 与现有探索、网页工具归为 `explore`，`edit`、`write`、`patch` 归为 `edit`，`bash`、`shell` 归为 `run`，其余归为 `other`。
+  会话通知、独立工具、原位展示、提问和后台命令或后台 shell 属于独立边界，会截断分组。
+  不超过 5 次调用的 `explore` 组优先并入紧随其后的 `edit` 组，否则在已结束时并入前面的 `edit` 或 `run` 组，最后再合并相邻同阶段组；合并保留首组的 `key`，运行中末尾仍在进行的 `explore` 组保持可见。
+  带有 `protectedRowKeys`（当前选区或评论模式）命中的 `key` 或 `messageId` 的组跳过吸收和相邻同阶段合并，防止受保护行被移出或重排。
+- 标准档运行中 `activityState` 默认为 `preview`，保留最后 6 个可折叠顶层项可见（`STANDARD_VISIBLE_ITEMS`），更早的项收进顶部无横线摘要并显示隐藏项数。
+  运行中最后一段活动组或含进行中步骤的活动组（`isLiveGroup`）默认预览最后 7 条工具或推理步骤（`LIVE_GROUP_PREVIEW_STEPS`），更早步骤由组头的独立按钮展开或收起。
+  未结束的末尾实时正文在出现工具调用或 `finish === 'tool-calls'` 之前视为必显项，不受 6 项窗口裁剪。
+- 标准档已结算且可折叠项达到 2 个时，或默认展开的最新中断无回复轮次至少有 1 个可折叠项时，显示整轮总摘要（`turn-fold`）。
+  只有单个多步组时直接显示它自己的组头，只有一个已完成或运行中步骤时直接渲染步骤行。
+  总摘要的 `activityExpanded` 反映当前真实视觉展开状态（`activityState === 'all' || (activityState === 'preview' && hiddenItems === 0)`），点击切换始终反转当前所见状态。
+  `preservedReply` 消息同时含中间叙述和工具时，含文件附件、包含该消息最后一段正文，或位于该消息最后一个非必显组或工具之后的文本段保持必显，更早的叙述参与折叠。
+- `MessageSlice.endsMessage` 把消息附件、错误和底部操作栏的渲染位置与 `!slice?.to` 解耦：缩进组子步骤行始终 `endsMessage: false`，避免尾部隐藏工作吞掉正文附件、错误或页脚。
+  `protectedRowKeys` 里的切片键只保护对应分片，只有不带分片后缀的整条消息键才写入 `messageIds`，避免保护单个切片时锁住整条消息。
+- 简洁档运行中每一段都保持摘要，最新段显示当前步骤详情；已结算展开态下显示分段摘要，`TurnFold` 展开时隐藏统计标签。详细档全部展开且不显示任何摘要。
 - 轮次是否结束由三件事共同决定：最后一轮的运行已停止且该轮有助手消息、同一会话中后续轮次已有助手消息，
   或已记录的结束结果。运行中的轮次只按当前流式助手消息关联，宿主发起的新运行在消息到达前不会把上一轮算作运行中。
   停止、失败和长度截断的轮次不再把 `finish === 'tool-calls'` 的中间文本或后续仍带普通工具调用的段落当作回答提拔到收起态；
@@ -76,16 +86,9 @@ height estimates.
 - 回复行和高度估算共享 `isReplyOnlyVisiblePart` 与 `isReplyOnlyVisibleToolPart`，两者都接受
   `turnCollapsed`：收起态不保留子智能体行，展开态保留。`TurnRow` 通过 `MessageTurnCollapsedContext`
   把 `row.activityExpanded` 传给消息体，`timelineRows` 在收起态生成行时传入同一个值。
-  `replyOnly` 行在展开态显示文本、会话通知、子智能体和原位工具输出，在收起态只显示文本、会话通知和原位工具输出；
-  推理和普通工具调用在运行中标准档归入
-  `turn-live-activity` 行（`leading` 或 `trailing`，由 `liveActivityRowHeight` 按桌面 540 px / 移动端 420 px 封顶），
-  结算后按边界收进分段或整轮摘要，不再使用消息内 `foldBeforePartId` 局部切段。
-  `hasReplyOnlyToolRow` 决定收起态保留哪些中间消息：消息里要有收起态仍显示的 `isReplyOnlyVisibleToolPart`
-  认可的工具行，即会话通知或原位展示（子会话提案、生成图片、密钥请求、工作流提案）；子智能体行和正文本身
-  都不构成保留理由。保留下来的行不带分段摘要。
-- `getFoldedReplyGroups` 按可见回复和文件附件划分连续的推理和普通工具调用，并返回
-  `lastVisibleContent` 锚点。每组保存自己的摘要和原始步骤，可以单独展开。历史分段摘要的高度计入它所在的列表行；
-  首段由 `leading` 承载，最新段由 `trailing` 承载；运行中的标准档由 `turn-live-activity` 行承接展开与限高滚动，简洁档把它渲染为摘要。
+  `replyOnly` 行在展开态显示文本、会话通知、子智能体和原位工具输出，在收起态只显示文本、会话通知和原位工具输出。
+  简洁档按 `getFoldedReplyGroups` 划分连续的推理和普通工具调用，首段由 `leading` 承载，最新段由 `trailing` 承载，历史分段摘要计入所在列表行。
+  `rowSizeEstimate.ts` 为标准档移除局部滚动框高度封顶，改为按 `STANDARD_FOLD_HEADER_PX`、`ACTIVITY_GROUP_HEADER_PX`、`GROUP_EARLIER_BUTTON_PX` 和 `GROUP_STEP_GAP_PX` 估算真实列表行高度；`slice.from` 未命中时返回空片段数组，并为 `EMPTY_MESSAGE_END_PART_ID` 尾部错误行预留占位高度。
 
 ## Decisions
 
@@ -134,6 +137,6 @@ Pi 只为最终回复写 `time.completed`，带工具调用的步骤把模型结
 同时仍可点击顶部折叠条手动收起；历史轮次默认收起且不再把 `tool-calls` 独白挂在横线下方。
 被停止但仍带非停止错误的消息在展开和收起态都保留为可见行，避免掩盖失败原因。
 
-### 为什么运行中未折叠工作步骤使用独立的 `turn-live-activity` 行
+### 为什么标准档把分组直接放进主虚拟列表并取消局部滚动框
 
-标准档运行中如果把连续的推理和普通工具调用拆散在消息行内逐条平铺，几十步轨迹会把当前回复和输入框挤出视线；之前通过 `foldBeforePartId` 在消息行内部跳过部分片段也会把列表行尺寸估算和真实局部滚动耦合在一起。改成在最新分段处投影一条独立的 `turn-live-activity` 行，渲染层统一交由 `ActivityScrollBox` 限高滚动并估算固定上限（桌面 540 px、移动端 420 px），既让未折叠工作区始终可滚动浏览，又把消息体过滤收敛回单一的 `replyOnly` 路径。
+局部滚动框让几十步过程挤在 540 px 或 420 px 窗口里，嵌套滚动与主列表高度估算和回底逻辑相互干扰，同时展开长步骤仍需在窄框里反复拖动。标准档改成按活动阶段（探索、修改、命令、其他）把连续工具和推理直接投影为 `turn-group` 标题行和单层缩进的 `turn-message` 子步骤行，运行时用 6 项顶层窗口和 7 步活跃组预览控制默认长度，全部展开时直接由主虚拟列表承载，不再出现组级滚动条。单条工具输出和长推理块自身的滚动能力保持不变。

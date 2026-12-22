@@ -349,24 +349,24 @@
   }
 }
 
-[data-folded-activity-group-body="true"] [data-activity-row-icon="true"],
-[data-folded-activity-group-body="true"] [data-activity-block-line="true"] {
+:is([data-folded-activity-group-body="true"], [data-standard-group-step="true"]) [data-activity-row-icon="true"],
+:is([data-folded-activity-group-body="true"], [data-standard-group-step="true"]) [data-activity-block-line="true"] {
   display: none;
 }
 
-[data-folded-activity-group-body="true"] [data-activity-row-trigger="true"] {
+:is([data-folded-activity-group-body="true"], [data-standard-group-step="true"]) [data-activity-row-trigger="true"] {
   padding-block: 0.25rem;
   padding-inline-start: 0;
 }
 
-[data-folded-activity-group-body="true"] [data-activity-block-body="true"] {
+:is([data-folded-activity-group-body="true"], [data-standard-group-step="true"]) [data-activity-block-body="true"] {
   margin-inline-start: 0;
   padding-inline-start: 0;
   padding-top: 0.375rem;
   padding-bottom: 0.5rem;
 }
 
-[data-folded-activity-group-body="true"] [data-tool-expanded-card="card"] {
+:is([data-folded-activity-group-body="true"], [data-standard-group-step="true"]) [data-tool-expanded-card="card"] {
   overflow: hidden;
   border-radius: 0.75rem;
   border: 1px solid var(--tr-edge-muted);
@@ -374,12 +374,17 @@
   padding: 0.625rem 0.875rem;
 }
 
-[data-folded-activity-group-body="true"] [data-tool-expanded-card="bare"] {
+:is([data-folded-activity-group-body="true"], [data-standard-group-step="true"]) [data-tool-expanded-card="bare"] {
   overflow: hidden;
 }
 
-[data-folded-activity-group-body="true"] [data-tool-expanded-card]:empty {
+:is([data-folded-activity-group-body="true"], [data-standard-group-step="true"]) [data-tool-expanded-card]:empty {
   display: none;
+}
+
+[data-standard-group-step="true"] .chat-message-column {
+  width: 100%;
+  padding-inline: 0;
 }
 
 @keyframes tr-step-enter {

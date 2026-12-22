@@ -32,6 +32,8 @@ type TimelineListProps = {
     scrollContainerProps?: TimelineScrollContainerProps;
     rowContext: TimelineRowContextValue;
     showReasoningTraces: boolean;
+    onSelectionHoldChange?: (keys: readonly string[] | null) => void;
+    extraHeldRowKeys?: readonly string[] | null;
 };
 
 export const TimelineList = React.memo(({
@@ -48,6 +50,8 @@ export const TimelineList = React.memo(({
     scrollContainerProps,
     rowContext,
     showReasoningTraces,
+    onSelectionHoldChange,
+    extraHeldRowKeys,
 }: TimelineListProps) => {
     const listRef = React.useRef<LegendListRef | null>(null);
     const isAtEndRef = React.useRef(true);
@@ -134,7 +138,15 @@ export const TimelineList = React.memo(({
     const header = React.useMemo(() => (listHeader ? <>{listHeader}</> : undefined), [listHeader]);
     const footer = React.useMemo(() => (listFooter ? <>{listFooter}</> : undefined), [listFooter]);
 
-    const alwaysRender = useSelectionRowHold(listRef);
+    const held = useSelectionRowHold(listRef, onSelectionHoldChange);
+    const alwaysRender = React.useMemo(() => {
+        const merged = new Set<string>();
+        if (held) held.keys.forEach((key) => merged.add(key));
+        if (extraHeldRowKeys) extraHeldRowKeys.forEach((key) => merged.add(key));
+        if (merged.size === 0) return undefined;
+        const available = rows.filter((row) => merged.has(row.key)).map((row) => row.key);
+        return available.length > 0 ? { keys: available } : undefined;
+    }, [extraHeldRowKeys, held, rows]);
 
     return (
         <TimelineRowContext.Provider value={rowContext}>

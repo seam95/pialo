@@ -10,7 +10,6 @@ import { useUIStore } from '@/stores/useUIStore';
 import { ChildStoreManager } from '@/sync/child-store';
 import { SessionMessageLoader } from '@/sync/session-message-loader';
 import { SyncContext, SyncRuntimeContext, type SyncSystem } from '@/sync/sync-runtime-context';
-import { loadMarkdownRendererModule } from '../markdownRendererLoader';
 import { buildTimelineRows, type TimelineRow, type TimelineRowsOptions } from '../lib/turns/timelineRows';
 import { projectTurnRecords } from '../lib/turns/projectTurnRecords';
 import type { ChatMessageEntry } from '../lib/turns/types';
@@ -93,8 +92,147 @@ afterAll(() => {
     browser.close();
 });
 
-test('a streaming step refreshes the live activity row while the settled rows keep their identity', async () => {
-    await loadMarkdownRendererModule();
+test('standard total summary keeps stats and drops divider, while compact keeps divider and hides stats when expanded', async () => {
+    const readPart = (id: string): Part => ({
+        type: 'tool', tool: 'read', id, callID: id, sessionID: 'session', messageID: 'm',
+        state: { status: 'completed', input: { filePath: '/fixture/a.ts' }, output: 'ok', metadata: {}, time: { start: 1, end: 2 } },
+    });
+    const grepPart = (id: string): Part => ({
+        type: 'tool', tool: 'grep', id, callID: id, sessionID: 'session', messageID: 'm',
+        state: { status: 'completed', input: { pattern: 'foo' }, output: 'ok', metadata: {}, time: { start: 1, end: 2 } },
+    });
+    const messages = [
+        assistantWith('m1', [readPart('read-1'), grepPart('grep-1')], 'tool-calls'),
+        assistantWith('m2', [shellPart('shell-1', 'completed'), readPart('read-2')], 'tool-calls'),
+        assistantWith('answer', [textPart('final-text', 'Done')], 'stop'),
+    ];
+
+    const stdCollapsedContainer = document.createElement('div');
+    document.body.append(stdCollapsedContainer);
+    const stdCollapsed = buildTurn(messages);
+    const stdCollapsedRoot = await renderInto(stdCollapsedContainer, renderRows(stdCollapsed.entry, stdCollapsed.rows.filter((row) => row.kind === 'turn-fold')));
+    expect(stdCollapsedContainer.querySelector('button')?.textContent).toContain('Worked for 0 sec');
+    expect(stdCollapsedContainer.querySelector('button')?.textContent).toContain('Ran 1 command');
+    expect(stdCollapsedContainer.querySelector('button')?.textContent).toContain('Explored codebase');
+    expect(stdCollapsedContainer.querySelector('[data-turn-summary-divider="true"]')).toBeNull();
+    await act(async () => stdCollapsedRoot.unmount());
+    stdCollapsedContainer.remove();
+
+    const stdExpandedContainer = document.createElement('div');
+    document.body.append(stdExpandedContainer);
+    const stdExpanded = buildTurn(messages, { expandedTurns: new Map([['prompt', true]]) });
+    const stdExpandedRoot = await renderInto(stdExpandedContainer, renderRows(stdExpanded.entry, stdExpanded.rows.filter((row) => row.kind !== 'turn-message')));
+    const stdExpandedButton = stdExpandedContainer.querySelector('button');
+    expect(stdExpandedButton?.textContent).toContain('Worked for 0 sec');
+    expect(stdExpandedButton?.textContent).toContain('Ran 1 command');
+    expect(stdExpandedButton?.textContent).toContain('Explored codebase');
+    expect(stdExpandedContainer.querySelector('[data-turn-summary-divider="true"]')).toBeNull();
+    const groups = Array.from(stdExpandedContainer.querySelectorAll<HTMLElement>('[data-activity-group-trigger]'));
+    expect(groups).toHaveLength(2);
+    expect(groups[0]?.textContent).toContain('Explored codebase');
+    expect(groups[0]?.textContent).not.toContain('Ran 1 command');
+    expect(groups[1]?.textContent).toContain('Ran 1 command');
+    expect(groups[1]?.textContent).toContain('Explored codebase');
+    expect(stdExpandedContainer.querySelector('[data-activity-scroll-box="true"]')).toBeNull();
+    await act(async () => stdExpandedRoot.unmount());
+    stdExpandedContainer.remove();
+
+    const compactContainer = document.createElement('div');
+    document.body.append(compactContainer);
+    const compactExpanded = buildTurn(messages, { activityRenderMode: 'compact', expandedTurns: new Map([['prompt', true]]) });
+    const compactRoot = await renderInto(compactContainer, renderRows(compactExpanded.entry, compactExpanded.rows.filter((row) => row.kind === 'turn-fold')));
+    expect(compactContainer.querySelector('button')?.textContent).toContain('Worked for 0 sec');
+    expect(compactContainer.querySelector('button')?.textContent).not.toContain('Ran 1 command');
+    expect(compactContainer.querySelector('[data-turn-summary-divider="true"]')?.className).toContain('border-b');
+    await act(async () => compactRoot.unmount());
+    compactContainer.remove();
+});
+
+test('standard turn-fold renders working state with hidden count and animates only on live-to-settled collapse', async () => {
+    const editPart = (id: string): Part => ({
+        type: 'tool', tool: 'edit', id, callID: id, sessionID: 'session', messageID: 'm0',
+        state: {
+            status: 'completed', input: { filePath: '/fixture/a.ts' }, output: 'ok',
+            metadata: { diff: '@@ -1,1 +1,2 @@\n-old\n+new\n+more' }, time: { start: 1, end: 2 },
+        },
+    });
+    const messages = [
+        assistantWith('m0', [editPart('e1'), editPart('e2')], 'tool-calls'),
+        assistantWith('m1', [shellPart('sh-1', 'completed'), shellPart('sh-2', 'completed')], 'tool-calls'),
+        assistantWith('m2', [shellPart('sh-3', 'running')], 'tool-calls'),
+    ];
+    const settledMessages = [
+        assistantWith('m0', [editPart('e1'), editPart('e2')], 'tool-calls'),
+        assistantWith('m1', [shellPart('sh-1', 'completed'), shellPart('sh-2', 'completed')], 'tool-calls'),
+        assistantWith('m2', [{
+            type: 'tool', tool: 'find', id: 'f1', callID: 'f1', sessionID: 'session', messageID: 'm2',
+            state: { status: 'completed', input: { pattern: '*.ts' }, output: 'a.ts', metadata: {}, time: { start: 1, end: 2 } },
+        }], 'tool-calls'),
+        assistantWith('m3', [textPart('done', 'Done')], 'stop'),
+    ];
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    const show = (entry: TurnEntry, rows: TimelineRow[]) => act(async () => root.render(
+        <I18nProvider><ThemeSystemProvider>{renderRows(entry, rows.filter((row) => row.kind === 'turn-fold'))}</ThemeSystemProvider></I18nProvider>,
+    ));
+
+    const history = buildTurn(settledMessages);
+    await show(history.entry, history.rows);
+    expect(container.querySelector('[data-live-turn-activity]')?.getAttribute('data-summary-settle')).toBeNull();
+    expect(container.querySelector('button')?.textContent).toContain('Explored codebase');
+
+    const running = buildTurn(messages, { runningTurnId: 'prompt' });
+    await show(running.entry, running.rows);
+    expect(container.querySelector('button')?.textContent).toContain('Working');
+    expect(container.querySelector('button')?.textContent).not.toContain('Ran 3 commands');
+
+    const settledNow = buildTurn(settledMessages);
+    await show(settledNow.entry, settledNow.rows);
+    expect(container.querySelector('[data-live-turn-activity]')?.getAttribute('data-summary-settle')).toBe('1');
+    expect(container.querySelector('button')?.textContent).toContain('Ran 2 commands');
+    expect(container.querySelector('button')?.textContent).toContain('Explored codebase');
+
+    await act(async () => root.unmount());
+    container.remove();
+});
+
+test('standard running group previews without ActivityScrollBox and offers independent earlier-steps toggle', async () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const tools = Array.from({ length: 10 }, (_, index) => shellPart(`sh-${index + 1}`, index === 9 ? 'running' : 'completed'));
+    const { entry, rows } = buildTurn([assistantWith('m', tools, 'tool-calls')], {
+        activityRenderMode: 'standard',
+        runningTurnId: 'prompt',
+    });
+    const groupRow = rows.find((row) => row.kind === 'turn-group');
+    if (!groupRow) throw new Error('Missing turn-group row');
+    const toggled: Array<[string, boolean]> = [];
+    const root = await renderInto(container, (
+        <TurnRow
+            row={groupRow}
+            entry={entry}
+            sessionIsWorking
+            onToggleTurnActivity={(key, expanded) => toggled.push([key, expanded])}
+            shouldAnimateUserMessage={() => false}
+            onUserAnimationConsumed={() => {}}
+        />
+    ));
+    expect(container.querySelector('[data-activity-scroll-box="true"]')).toBeNull();
+    const trigger = container.querySelector<HTMLButtonElement>('[data-activity-group-trigger]');
+    expect(trigger?.textContent).toContain('Ran 9 commands');
+    const earlier = container.querySelector<HTMLButtonElement>('[data-activity-group-earlier="true"]');
+    expect(earlier?.textContent).toContain('Show 3 earlier steps');
+    expect(earlier?.getAttribute('aria-expanded')).toBe('false');
+    await act(async () => {
+        earlier?.click();
+    });
+    expect(toggled).toEqual([['group-all:prompt:m:sh-1', false]]);
+    await act(async () => root.unmount());
+    container.remove();
+});
+
+test('standard file group chip opens the file without toggling the group', async () => {
     const childStores = new ChildStoreManager();
     const sdk = { getSessionMessages: async () => ({ items: [], cursor: {} }) };
     const runtime: SyncSystem = {
@@ -102,68 +240,56 @@ test('a streaming step refreshes the live activity row while the settled rows ke
         messageLoader: new SessionMessageLoader(childStores, { sdk, runtimeKey: 'test' }),
         currentDirectory: { get: () => '/fixture', subscribe: () => () => undefined },
     };
-    const settled = assistantWith('stage', [textPart('stage-text', 'Working'), shellPart('shell', 'completed')], 'tool-calls');
-    const firstStream = assistantWith('live', [shellPart('live-shell', 'running')], 'tool-calls');
+    const editPart = (id: string, filePath: string): Part => ({
+        type: 'tool', tool: 'edit', id, callID: id, sessionID: 'session', messageID: 'lead',
+        state: {
+            status: 'completed', input: { filePath }, output: 'ok',
+            metadata: { diff: '@@ -1,1 +1,2 @@\n-old\n+new\n+more' }, time: { start: 1, end: 2 },
+        },
+    });
+    const openFileSpy = spyOn(useUIStore.getState(), 'openContextFile').mockImplementation(() => undefined);
+    const previousDirectory = useDirectoryStore.getState().currentDirectory;
+    useDirectoryStore.setState({ currentDirectory: '/fixture' });
     const container = document.createElement('div');
     document.body.append(container);
-    const root = createRoot(container);
-    const show = (entry: TurnEntry, rows: TimelineRow[]) => act(async () => root.render(
+    const toggled: string[] = [];
+    const { entry, rows } = buildTurn([
+        assistantWith('lead', [
+            editPart('edit-1', '/fixture/src/target.ts'),
+            editPart('edit-2', '/fixture/src/target.ts'),
+        ], 'tool-calls'),
+        assistantWith('answer', [textPart('done', 'Done')], 'stop'),
+    ]);
+    const groupRow = rows.find((row) => row.kind === 'turn-group');
+    if (!groupRow) throw new Error('Missing turn-group row');
+    const root = await renderInto(container, (
         <SyncContext.Provider value={runtime}>
             <SyncRuntimeContext.Provider value={runtime}>
-                <I18nProvider><ThemeSystemProvider>{renderRows(entry, rows)}</ThemeSystemProvider></I18nProvider>
+                <TurnRow
+                    row={groupRow}
+                    entry={entry}
+                    sessionIsWorking={false}
+                    onToggleTurnActivity={(key) => toggled.push(key)}
+                    shouldAnimateUserMessage={() => false}
+                    onUserAnimationConsumed={() => {}}
+                />
             </SyncRuntimeContext.Provider>
-        </SyncContext.Provider>,
+        </SyncContext.Provider>
     ));
-
-    const first = buildTurn([settled, firstStream], { runningTurnId: 'prompt' });
-    await show(first.entry, first.rows);
-    expect(container.textContent).toContain('npm test');
-
-    const liveRow = first.rows.find((row) => row.kind === 'turn-live-activity');
-    expect(liveRow).toBeDefined();
-
-    const secondStream = assistantWith('live', [shellPart('live-shell', 'running'), shellPart('live-shell-2', 'running')], 'tool-calls');
-    const second = buildTurn([settled, secondStream], { runningTurnId: 'prompt' }, first.rows);
-    await show(second.entry, second.rows);
-
-    const nextLiveRow = second.rows.find((row) => row.kind === 'turn-live-activity');
-    expect(nextLiveRow).not.toBe(liveRow);
-    expect(container.textContent).toContain('npm test');
-
-    await act(async () => root.unmount());
-    container.remove();
-});
-
-test('the total summary includes outcome summary when collapsed and hides it when expanded', async () => {
-    const messages = [
-        assistantWith('stage', [textPart('stage-text', 'Working'), shellPart('shell', 'completed')], 'tool-calls'),
-        assistantWith('answer', [textPart('final-text', 'Done')], 'stop'),
-    ];
-    const container = document.createElement('div');
-    document.body.append(container);
-
-    const collapsed = buildTurn(messages);
-    const collapsedRoot = await renderInto(container, renderRows(collapsed.entry, collapsed.rows.filter((row) => row.kind === 'turn-fold')));
-    const collapsedButton = container.querySelector('button');
-    const collapsedText = collapsedButton?.textContent;
-    expect(collapsedText).toContain('Worked for 0 sec');
-    expect(collapsedText).toContain('Ran 1 command');
-    const divider = container.querySelector('[data-turn-summary-divider="true"]');
-    expect(divider?.className).toContain('border-b');
-    await act(async () => collapsedRoot.unmount());
-    container.remove();
-
-    const expandedContainer = document.createElement('div');
-    document.body.append(expandedContainer);
-    const expanded = buildTurn(messages, { expandedTurns: new Map([['prompt', true]]) });
-    const expandedRoot = await renderInto(expandedContainer, renderRows(expanded.entry, expanded.rows.filter((row) => row.kind === 'turn-fold')));
-    const expandedButton = expandedContainer.querySelector('button');
-    expect(expandedButton?.textContent).toContain('Worked for 0 sec');
-    expect(expandedButton?.textContent).not.toContain('Ran 1 command');
-    const expandedDivider = expandedContainer.querySelector('[data-turn-summary-divider="true"]');
-    expect(expandedDivider?.className).toContain('border-b');
-    await act(async () => expandedRoot.unmount());
-    expandedContainer.remove();
+    try {
+        const chip = container.querySelector<HTMLButtonElement>('[data-folded-file-chip="true"]');
+        expect(chip).not.toBeNull();
+        await act(async () => {
+            chip?.click();
+        });
+        expect(openFileSpy.mock.calls).toEqual([['/fixture', '/fixture/src/target.ts']]);
+        expect(toggled).toEqual([]);
+    } finally {
+        openFileSpy.mockRestore();
+        await act(async () => root.unmount());
+        useDirectoryStore.setState({ currentDirectory: previousDirectory });
+        container.remove();
+    }
 });
 
 test('the total summary shows minutes and seconds for longer turns', async () => {
@@ -181,7 +307,7 @@ test('the total summary shows minutes and seconds for longer turns', async () =>
     container.remove();
 });
 
-test('the running compact segment shows the current step detail', async () => {
+test('compact running segment shows the current step detail', async () => {
     const container = document.createElement('div');
     document.body.append(container);
     const { entry, rows } = buildTurn([assistantWith('step', [shellPart('shell', 'running')], 'tool-calls')], {
@@ -192,130 +318,6 @@ test('the running compact segment shows the current step detail', async () => {
     expect(group).toMatchObject({ kind: 'turn-activity-group', runningDetail: true });
     const root = await renderInto(container, renderRows(entry, rows.filter((row) => row.kind === 'turn-activity-group')));
     expect(container.querySelector('[data-folded-activity-trigger="true"]')?.textContent).toContain('npm test');
-    await act(async () => root.unmount());
-    container.remove();
-});
-
-test('the running live-activity header falls back to the step count when the live reasoning line is invisible', async () => {
-    useUIStore.setState({ showReasoningTraces: true });
-    const container = document.createElement('div');
-    document.body.append(container);
-    const reasoning: Part = {
-        type: 'reasoning', id: 'r-zw', text: '\u200B\nBody', sessionID: 'session', messageID: 'step', time: { start: 1 },
-    };
-    const { entry, rows } = buildTurn([assistantWith('step', [reasoning], 'tool-calls')], { runningTurnId: 'prompt' });
-    const root = await renderInto(container, renderRows(entry, rows.filter((row) => row.kind === 'turn-live-activity')));
-    const header = container.querySelector('[data-activity-header="true"]')?.textContent;
-    expect(header).toContain('Working');
-    expect(header).toContain('1 step');
-    expect(header).not.toContain('\u200B');
-    await act(async () => root.unmount());
-    container.remove();
-});
-
-test('running standard live-activity renders in ActivityScrollBox, updates with live entry, and falls back when anchor shifts ahead of rows', async () => {
-    useUIStore.setState({ showReasoningTraces: true });
-    const childStores = new ChildStoreManager();
-    const sdk = { getSessionMessages: async () => ({ items: [], cursor: {} }) };
-    const runtime: SyncSystem = {
-        directory: '/fixture', childStores, sdk, runtimeKey: 'test',
-        messageLoader: new SessionMessageLoader(childStores, { sdk, runtimeKey: 'test' }),
-        currentDirectory: { get: () => '/fixture', subscribe: () => () => undefined },
-    };
-    const container = document.createElement('div');
-    document.body.append(container);
-    const initial = buildTurn([assistantWith('step1', [shellPart('shell-1', 'completed')], 'tool-calls')], {
-        activityRenderMode: 'standard',
-        runningTurnId: 'prompt',
-    });
-    const liveRow = initial.rows.find((row) => row.kind === 'turn-live-activity');
-    if (!liveRow) throw new Error('Missing turn-live-activity row');
-
-    const wrap = (node: React.ReactNode) => (
-        <SyncContext.Provider value={runtime}>
-            <SyncRuntimeContext.Provider value={runtime}>
-                <I18nProvider><ThemeSystemProvider>{node}</ThemeSystemProvider></I18nProvider>
-            </SyncRuntimeContext.Provider>
-        </SyncContext.Provider>
-    );
-    const header = () => container.querySelector('[data-activity-header="true"]')?.textContent;
-
-    const root = createRoot(container);
-    await act(async () => {
-        root.render(wrap(
-            <TurnRow
-                row={liveRow}
-                entry={initial.entry}
-                sessionIsWorking
-                activeStreamingMessageId="step2"
-                activeStreamingPhase="streaming"
-                onToggleTurnActivity={() => {}}
-                shouldAnimateUserMessage={() => false}
-                onUserAnimationConsumed={() => {}}
-            />,
-        ));
-    });
-
-    const box = container.querySelector('[data-activity-scroll-box="true"]');
-    expect(box).not.toBeNull();
-    expect(container.textContent).toContain('1 step');
-
-    const updatedSameSegment = buildTurn([
-        assistantWith('step1', [shellPart('shell-1', 'completed')], 'tool-calls'),
-        assistantWith('step2', [{
-            type: 'reasoning', id: 'r-live', text: 'Inspecting files', sessionID: 'session', messageID: 'step2',
-            time: { start: 1 },
-        }], 'tool-calls'),
-    ], {
-        activityRenderMode: 'standard',
-        runningTurnId: 'prompt',
-    });
-
-    await act(async () => {
-        root.render(wrap(
-            <TurnRow
-                row={liveRow}
-                entry={updatedSameSegment.entry}
-                sessionIsWorking
-                activeStreamingMessageId="step2"
-                activeStreamingPhase="streaming"
-                onToggleTurnActivity={() => {}}
-                shouldAnimateUserMessage={() => false}
-                onUserAnimationConsumed={() => {}}
-            />,
-        ));
-    });
-    expect(header()).toContain('Working');
-    expect(header()).toContain('Inspecting files');
-    expect(header()).not.toContain('2 steps');
-    expect(container.querySelector('[data-reasoning-block-id="r-live"]')?.textContent).toContain('Thinking');
-    expect(box?.querySelector('[data-scrollable="true"]')).toBeNull();
-
-    const shiftedSegment = buildTurn([
-        assistantWith('step1', [shellPart('shell-1', 'completed')], 'tool-calls'),
-        assistantWith('step2', [textPart('reply-1', 'Intermediate update')], 'tool-calls'),
-    ], {
-        activityRenderMode: 'standard',
-        runningTurnId: 'prompt',
-    });
-
-    await act(async () => {
-        root.render(wrap(
-            <TurnRow
-                row={liveRow}
-                entry={shiftedSegment.entry}
-                sessionIsWorking
-                activeStreamingMessageId="step2"
-                activeStreamingPhase="streaming"
-                onToggleTurnActivity={() => {}}
-                shouldAnimateUserMessage={() => false}
-                onUserAnimationConsumed={() => {}}
-            />,
-        ));
-    });
-    expect(header()).toContain('1 step');
-    expect(container.textContent).toContain('npm test');
-
     await act(async () => root.unmount());
     container.remove();
 });
@@ -356,7 +358,7 @@ test('renders TurnChangedFilesCard for a turn-changed-files row on an interrupte
     container.remove();
 });
 
-test('single-step segments render inline while multi-step segments fold with clickable file chips and a rail body', async () => {
+test('compact single-step segments render inline while multi-step segments fold with clickable file chips and a rail body', async () => {
     const childStores = new ChildStoreManager();
     const sdk = { getSessionMessages: async () => ({ items: [], cursor: {} }) };
     const runtime: SyncSystem = {
@@ -405,7 +407,7 @@ test('single-step segments render inline while multi-step segments fold with cli
     const container = document.createElement('div');
     document.body.append(container);
     const expanded = buildTurn(messages, {
-        activityRenderMode: 'standard',
+        activityRenderMode: 'compact',
         expandedTurns: new Map([['prompt', true]]),
     });
     const root = await renderWithSync(container, renderRows(expanded.entry, expanded.rows));
@@ -453,7 +455,7 @@ test('single-step segments render inline while multi-step segments fold with cli
     }
 });
 
-test('a collapsed turn hides subagent rows and shows them once the turn is expanded', async () => {
+test('a compact turn hides subagent rows when collapsed and shows them once expanded', async () => {
     const childStores = new ChildStoreManager();
     const sdk = { getSessionMessages: async () => ({ items: [], cursor: {} }) };
     const runtime: SyncSystem = {

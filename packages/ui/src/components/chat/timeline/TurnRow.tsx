@@ -3,12 +3,10 @@ import React from 'react';
 import TurnItem from '../components/TurnItem';
 import { TurnFold } from '../components/LiveTurnActivity';
 import { currentTurnWorkStep } from '../lib/turns/currentWorkDetail';
-import { foldedDividerKey, getFoldedReplyGroups } from '../lib/turns/foldedReplyDividers';
-import { formatLiveActivityLabels } from '../components/activitySummaryLabel';
-import { ActivityScrollBox } from '../components/ActivityScrollBox';
+import { ActivityGroupLine } from '../components/ActivityGroupLine';
 import { FoldedActivityDivider } from '../components/FoldedActivityDivider';
-import { FoldedActivityGroupBody } from '../components/FoldedActivityGroupBody';
-import { DiffCount } from '@/components/ui/diff-count';
+import { groupMembersToMessages } from '../lib/turns/activityGroups';
+import { groupExpansionKey, groupPreviewAllKey } from '../lib/turns/timelineRows';
 import { MessageFoldedDividersContext } from '../message/messageFoldedDividersContext';
 import { MessageTurnCollapsedContext } from '../message/messageTurnCollapsedContext';
 import { MessageReplyOnlyContext } from '../message/messageReplyOnlyContext';
@@ -21,6 +19,7 @@ import { SyncRuntimeContext } from '@/sync/sync-runtime-context';
 import { useI18n } from '@/lib/i18n';
 import { useUIStore } from '@/stores/useUIStore';
 import { cn } from '@/lib/utils';
+import type { Message, Part } from '@/lib/pi/model';
 import type { TurnChangedFile } from '../lib/turns/types';
 import type { RenderRow, ToggleTurnActivity, TurnEntry } from './types';
 import { useTurnMessageRenderer, type TurnRendererInput } from './useTurnMessageRenderer';
@@ -29,6 +28,30 @@ import { isSameTurnMessageRow, turnMessageState } from './turnMessageRows';
 const SyncEffectiveChangedFilesCard = ({ files }: { files: TurnChangedFile[] }) => {
     const effectiveDirectory = useEffectiveDirectory();
     return <TurnChangedFilesCard files={files} directory={effectiveDirectory} />;
+};
+
+const resolveLiveGroupMessages = (
+    row: Extract<RenderRow, { kind: 'turn-group' }>,
+    entry: TurnEntry,
+) => {
+    if (entry === row.entry) return row.groupMessages;
+    const infoById = new Map<string, Message>();
+    const partByKey = new Map<string, Part>();
+    for (const message of entry.turn.assistantMessages) {
+        infoById.set(message.info.id, message.info);
+        for (const part of message.parts) {
+            partByKey.set(`${message.info.id}:${part.id}`, part);
+        }
+    }
+    let changed = false;
+    const members = row.members.map((member) => {
+        const livePart = partByKey.get(`${member.messageId}:${member.part.id}`);
+        if (!livePart || livePart === member.part) return member;
+        changed = true;
+        return { ...member, part: livePart };
+    });
+    if (!changed) return row.groupMessages;
+    return groupMembersToMessages(members, infoById);
 };
 
 const TurnChangedFilesRow = React.memo(({ files }: { files: TurnChangedFile[] }) => {
@@ -76,14 +99,13 @@ const TurnRowView = ({
         && !row.slice?.to
         && !row.gapBelow;
     const runningDetail = row.kind === 'turn-activity-group' && row.runningDetail === true;
-    const showsCurrentDetail = runningDetail || row.kind === 'turn-live-activity';
-    const currentStep = showsCurrentDetail ? currentTurnWorkStep(turn, showReasoningTraces, t) : undefined;
+    const currentStep = runningDetail ? currentTurnWorkStep(turn, showReasoningTraces, t) : undefined;
     const currentDetail = currentStep?.detail;
     const isThinking = runningDetail && row.kind === 'turn-activity-group' && row.group.messages.some((message) => (
         message.parts.some((part) => part.type === 'reasoning' && part.time?.end === undefined)
     ));
-    const handleToggleActivity = React.useCallback(() => {
-        onToggleTurnActivity(turn.turnId, row.activityExpanded);
+    const handleToggleActivity = React.useCallback((options?: { deep?: boolean }) => {
+        onToggleTurnActivity(turn.turnId, row.activityExpanded, options);
     }, [onToggleTurnActivity, row.activityExpanded, turn.turnId]);
     const rowFoldedDividers = row.kind === 'turn-message' ? row.foldedDividers : null;
     const foldedDividersContext = React.useMemo(
@@ -98,8 +120,15 @@ const TurnRowView = ({
     let content: React.ReactNode = null;
     if (row.kind === 'turn-fold') {
         content = (
-            <TurnFold turn={turn} settled={row.settled} expanded={isActivityExpanded}
-                finalMessageId={row.finalMessageId} onToggle={handleToggleActivity} />
+            <TurnFold
+                turn={turn}
+                settled={row.settled}
+                expanded={isActivityExpanded}
+                finalMessageId={row.finalMessageId}
+                hiddenItems={row.hiddenItems}
+                variant={row.activityState !== undefined ? 'standard' : 'default'}
+                onToggle={handleToggleActivity}
+            />
         );
     } else if (row.kind === 'turn-activity-group') {
         content = (
@@ -113,45 +142,22 @@ const TurnRowView = ({
                 />
             </div>
         );
-    } else if (row.kind === 'turn-live-activity') {
-        const liveGroups = getFoldedReplyGroups(turn, showReasoningTraces);
-        const expectedAnchor = liveGroups.lastVisibleContent
-            ? foldedDividerKey(liveGroups.lastVisibleContent.messageId, liveGroups.lastVisibleContent.partId)
-            : 'leading';
-        const liveGroup = (row.position === 'leading'
-            ? (liveGroups.lastVisibleContent === null ? liveGroups.leading : undefined)
-            : (expectedAnchor === row.anchorKey ? liveGroups.trailing : undefined)) ?? row.group;
-        const stepCount = liveGroup.messages.reduce((total, message) => total + message.parts.length, 0);
-        const { fileLabel } = formatLiveActivityLabels(liveGroup.summary, t);
-        const progressLabel = currentDetail ?? (stepCount === 1
-            ? t('chat.liveActivity.runningStepCountSingle', { count: stepCount })
-            : t('chat.liveActivity.runningStepCountPlural', { count: stepCount }));
-        const progressKey = currentStep?.key ?? `count:${stepCount}`;
-        const headerSummary = (
-            <>
-                <span>{t('chat.liveActivity.working')}</span>
-                <span aria-hidden="true">·</span>
-                <span key={progressKey} className={cn('tr-step-enter inline-block', currentDetail && 'truncate')}>{progressLabel}</span>
-                {fileLabel ? (
-                    <>
-                        <span aria-hidden="true">·</span>
-                        <span className="truncate text-foreground">{fileLabel}</span>
-                        {liveGroup.summary.hasCompleteDiff && (liveGroup.summary.additions > 0 || liveGroup.summary.deletions > 0) ? (
-                            <DiffCount added={liveGroup.summary.additions} removed={liveGroup.summary.deletions} />
-                        ) : null}
-                    </>
-                ) : null}
-            </>
-        );
+    } else if (row.kind === 'turn-group') {
+        const isOpen = row.view !== 'closed';
+        const isAll = row.view === 'all';
+        const groupMessages = resolveLiveGroupMessages(row, entry);
         content = (
             <div className="chat-message-column">
-                <ActivityScrollBox autoFollow stepCount={stepCount} headerSummary={headerSummary}>
-                    <FoldedActivityGroupBody
-                        messages={liveGroup.messages}
-                        activeStreamingMessageId={rendererInput.activeStreamingMessageId}
-                        activeStreamingPhase={rendererInput.activeStreamingPhase}
-                    />
-                </ActivityScrollBox>
+                <ActivityGroupLine
+                    groupKey={row.groupKey}
+                    groupMessages={groupMessages}
+                    view={row.view}
+                    earlierSteps={row.earlierSteps}
+                    stepCount={row.stepCount}
+                    isLiveGroup={row.isLiveGroup}
+                    onToggleGroup={() => onToggleTurnActivity(groupExpansionKey(turn.turnId, row.groupKey), isOpen)}
+                    onTogglePreview={() => onToggleTurnActivity(groupPreviewAllKey(turn.turnId, row.groupKey), isAll)}
+                />
             </div>
         );
     } else if (row.kind === 'turn-changed-files') {
@@ -159,7 +165,7 @@ const TurnRowView = ({
     } else {
         const message = turnMessageState(turn, rendererInput.activeStreamingMessageId).assistantById.get(row.messageId);
         if (message) {
-            content = (
+            const inner = (
                 <MessageFoldedDividersContext.Provider value={foldedDividersContext}>
                     <MessageTurnCollapsedContext.Provider value={row.turnCollapsed}>
                         <MessageReplyOnlyContext.Provider value={row.replyOnly}>
@@ -170,12 +176,25 @@ const TurnRowView = ({
                     </MessageTurnCollapsedContext.Provider>
                 </MessageFoldedDividersContext.Provider>
             );
+            content = row.groupKey ? (
+                <div className="chat-message-column">
+                    <div
+                        data-standard-group-step="true"
+                        className="relative ms-2 ps-4 before:pointer-events-none before:absolute before:inset-y-0 before:inset-s-0 before:border-s before:border-edge-muted"
+                    >
+                        {inner}
+                    </div>
+                </div>
+            ) : inner;
         }
     }
 
     return (
         <div
-            className={cn('relative w-full', (row.gapBelow || hasProcessBlockBottomGap) && 'pb-2')}
+            className={cn(
+                'relative w-full',
+                (row.gapBelow || hasProcessBlockBottomGap || (row.kind === 'turn-message' && row.lastInGroup)) && 'pb-2',
+            )}
             data-turn-row={turn.turnId}
         >
             {content}

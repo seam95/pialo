@@ -6,9 +6,18 @@ import {
     type MessageViewportAnchor,
     type ViewportAnchorAlignment,
 } from '../lib/scroll/messageViewportAnchor';
+import { groupExpansionKey, groupPreviewAllKey } from '../lib/turns/timelineRows';
 import type { MessageListHandle } from './types';
 import type { useTimelineRowIndexes } from './useTimelineRowIndexes';
-import { useNavigationSettle } from './useNavigationSettle';
+import { listenForNavigationCancel, useNavigationSettle } from './useNavigationSettle';
+
+type PendingReveal = {
+    sessionKey: string;
+    messageId: string;
+    slice?: string;
+    behavior: ScrollBehavior;
+    offsetTop: number;
+};
 
 export const useMessageListHandle = (
     ref: React.ForwardedRef<MessageListHandle>,
@@ -20,13 +29,21 @@ export const useMessageListHandle = (
         expandTurnActivity,
     }: {
         sessionKey: string;
-        listRef: React.MutableRefObject<LegendListRef | null>;
+        listRef: React.RefObject<Pick<LegendListRef, 'getScrollableNode' | 'scrollToIndex' | 'scrollToEnd'> | null>;
         rows: readonly unknown[];
         indexes: ReturnType<typeof useTimelineRowIndexes>;
         expandTurnActivity: (turnId: string) => boolean;
     },
 ) => {
-    const { messageIndexMap, turnIndexMap, rowIndexByKey, collapsibleTurnByMessageId } = indexes;
+    const {
+        messageIndexMap,
+        turnIndexMap,
+        rowIndexByKey,
+        collapsibleTurnByMessageId,
+        hiddenTargetByMessageId,
+        hiddenTargetBySliceKey,
+    } = indexes;
+    const pendingRevealRef = React.useRef<PendingReveal | null>(null);
 
     const resolveScrollContainer = React.useCallback((): HTMLElement | null => {
         return listRef.current?.getScrollableNode() ?? null;
@@ -37,18 +54,32 @@ export const useMessageListHandle = (
             ?? messageIndexMap.get(anchor.messageId)
     ), [messageIndexMap, rowIndexByKey]);
 
-    const revealFoldedMessage = React.useCallback((messageId: string): boolean => {
+    const revealFoldedTarget = React.useCallback((messageId: string, slice?: string): boolean => {
+        const sliceTarget = slice ? hiddenTargetBySliceKey.get(`step:${messageId}:${slice}`) : undefined;
+        const target = sliceTarget ?? hiddenTargetByMessageId.get(messageId);
+        if (target) {
+            if (target.groupKey) {
+                let opened = false;
+                if (expandTurnActivity(groupExpansionKey(target.turnId, target.groupKey))) opened = true;
+                if (target.showAllSteps && expandTurnActivity(groupPreviewAllKey(target.turnId, target.groupKey))) {
+                    opened = true;
+                }
+                return opened;
+            }
+            return expandTurnActivity(target.turnId);
+        }
         const turnId = collapsibleTurnByMessageId.get(messageId);
         if (!turnId) return false;
         return expandTurnActivity(turnId);
-    }, [collapsibleTurnByMessageId, expandTurnActivity]);
+    }, [collapsibleTurnByMessageId, expandTurnActivity, hiddenTargetByMessageId, hiddenTargetBySliceKey]);
 
     const findMessageElement = React.useCallback((messageId: string): HTMLElement | null => {
         const container = resolveScrollContainer();
         if (!container) {
             return null;
         }
-        return container.querySelector(`[data-message-id="${messageId}"]:not([data-message-slice])`);
+        return container.querySelector(`[data-message-id="${messageId}"]:not([data-message-slice])`)
+            ?? container.querySelector(`[data-message-id="${messageId}"]`);
     }, [resolveScrollContainer]);
 
     const findAnchorElement = React.useCallback((anchor: MessageViewportAnchor): HTMLElement | null => (
@@ -73,12 +104,29 @@ export const useMessageListHandle = (
 
     const { cancelNavigationRef, settleNavigationTarget } = useNavigationSettle(sessionKey, resolveScrollContainer);
 
-    const scrollMessageElementIntoView = React.useCallback((messageId: string, behavior: ScrollBehavior = 'auto') => {
+    const stopPendingCancelRef = React.useRef<(() => void) | null>(null);
+    const clearPendingReveal = React.useCallback(() => {
+        pendingRevealRef.current = null;
+        stopPendingCancelRef.current?.();
+        stopPendingCancelRef.current = null;
+    }, []);
+    const startPendingReveal = React.useCallback((reveal: PendingReveal) => {
+        clearPendingReveal();
+        pendingRevealRef.current = reveal;
+        const container = resolveScrollContainer();
+        if (!container) return;
+        const stop = listenForNavigationCancel(container, clearPendingReveal);
+        stopPendingCancelRef.current = stop;
+    }, [clearPendingReveal, resolveScrollContainer]);
+
+    const scrollMessageElementIntoView = React.useCallback((messageId: string, behavior: ScrollBehavior = 'auto', slice?: string) => {
         const container = resolveScrollContainer();
         if (!container) {
             return false;
         }
-        const messageElement = findMessageElement(messageId);
+        const messageElement = slice
+            ? container.querySelector<HTMLElement>(`[data-message-id="${messageId}"][data-message-slice="${slice}"]`) ?? findMessageElement(messageId)
+            : findMessageElement(messageId);
         if (!messageElement) {
             return false;
         }
@@ -97,7 +145,14 @@ export const useMessageListHandle = (
         if (index === undefined || !container) {
             return 'missing';
         }
-        if (revealFoldedMessage(anchor.messageId)) {
+        if (revealFoldedTarget(anchor.messageId, anchor.slice)) {
+            startPendingReveal({
+                sessionKey,
+                messageId: anchor.messageId,
+                slice: anchor.slice,
+                behavior: 'auto',
+                offsetTop: anchor.offsetTop,
+            });
             scrollHistoryIndexIntoView(index);
             return 'moved';
         }
@@ -115,9 +170,27 @@ export const useMessageListHandle = (
         const before = container.scrollTop;
         container.scrollTop += delta;
         return Math.abs(container.scrollTop - before) < 0.5 ? 'aligned' : 'moved';
-    }, [anchorRowIndex, findAnchorElement, resolveScrollContainer, revealFoldedMessage, scrollHistoryIndexIntoView]);
+    }, [anchorRowIndex, findAnchorElement, resolveScrollContainer, revealFoldedTarget, scrollHistoryIndexIntoView, sessionKey, startPendingReveal]);
 
     React.useLayoutEffect(() => {
+        const pending = pendingRevealRef.current;
+        if (pending) {
+            if (pending.sessionKey !== sessionKey) {
+                clearPendingReveal();
+            } else if (!revealFoldedTarget(pending.messageId, pending.slice)) {
+                clearPendingReveal();
+                const index = (pending.slice ? rowIndexByKey.get(`step:${pending.messageId}:${pending.slice}`) : undefined)
+                    ?? messageIndexMap.get(pending.messageId);
+                if (index !== undefined) {
+                    const findTarget = () => findAnchorElement({ messageId: pending.messageId, slice: pending.slice, offsetTop: pending.offsetTop });
+                    const didScroll = (pending.offsetTop === 50 && scrollMessageElementIntoView(pending.messageId, pending.behavior, pending.slice))
+                        || scrollHistoryIndexIntoView(index);
+                    if (didScroll && pending.behavior !== 'smooth') {
+                        settleNavigationTarget(findTarget, pending.offsetTop);
+                    }
+                }
+            }
+        }
         if (!ref) {
             return;
         }
@@ -125,6 +198,7 @@ export const useMessageListHandle = (
         const handle: MessageListHandle = {
             scrollToTurnId: (turnId: string, options?: { behavior?: ScrollBehavior }) => {
                 cancelNavigationRef.current?.();
+                clearPendingReveal();
                 const behavior = options?.behavior ?? 'auto';
                 const index = turnIndexMap.get(turnId);
                 if (index === undefined) {
@@ -152,13 +226,17 @@ export const useMessageListHandle = (
 
             scrollToMessageId: (messageId: string, options?: { behavior?: ScrollBehavior }) => {
                 cancelNavigationRef.current?.();
+                clearPendingReveal();
                 const behavior = options?.behavior ?? 'auto';
                 const index = messageIndexMap.get(messageId);
                 if (index === undefined) {
                     return false;
                 }
 
-                revealFoldedMessage(messageId);
+                if (revealFoldedTarget(messageId)) {
+                    startPendingReveal({ sessionKey, messageId, behavior, offsetTop: 50 });
+                    return true;
+                }
                 const didScroll = scrollMessageElementIntoView(messageId, behavior)
                     || scrollHistoryIndexIntoView(index);
                 if (didScroll && behavior !== 'smooth') {
@@ -185,6 +263,7 @@ export const useMessageListHandle = (
             hasMessageRow: (messageId) => messageIndexMap.has(messageId),
 
             scrollToBottom: () => {
+                clearPendingReveal();
                 const list = listRef.current;
                 if (list) {
                     void list.scrollToEnd({ animated: false });
@@ -208,5 +287,5 @@ export const useMessageListHandle = (
         return () => {
             if (objectRef.current === handle) objectRef.current = null;
         };
-    }, [alignViewportAnchor, cancelNavigationRef, findAnchorElement, findMessageElement, listRef, messageIndexMap, resolveScrollContainer, revealFoldedMessage, rowIndexByKey, scrollHistoryIndexIntoView, scrollMessageElementIntoView, settleNavigationTarget, turnIndexMap, ref]);
+    }, [alignViewportAnchor, cancelNavigationRef, clearPendingReveal, findAnchorElement, findMessageElement, indexes, listRef, messageIndexMap, resolveScrollContainer, revealFoldedTarget, rowIndexByKey, rows, scrollHistoryIndexIntoView, scrollMessageElementIntoView, sessionKey, settleNavigationTarget, startPendingReveal, turnIndexMap, ref]);
 };

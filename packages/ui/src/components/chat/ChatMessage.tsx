@@ -486,7 +486,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
                 data-message-id={message.info.id}
                 data-entry-id={message.info.entryID ?? undefined}
                 data-message-slice={sliceName}
-                data-message-continues={slice?.to ? '' : undefined}
+                data-message-continues={slice?.to && !slice.endsMessage ? '' : undefined}
                 data-message-row={slice ? `${slice.index}/${slice.count}` : undefined}
                 ref={messageContainerRef}
             >

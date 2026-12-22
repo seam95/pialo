@@ -105,33 +105,32 @@ test('reasoning always folds to one line in row size estimates', () => {
     expect(estimateTimelineRowSize(messageRow(rows, 'step'), metrics)).toBe(72);
 });
 
-test('live activity estimates each step and caps at desktop and mobile limits', () => {
+test('turn-group estimates header height and optional earlier-steps button without capped scrolling', () => {
     const few = rowsOf([assistant('m', [tool('t1', 'read'), tool('t2', 'grep')])], 'Explain', { activityRenderMode: 'standard' });
-    const fewRow = few.find((row) => row.kind === 'turn-live-activity');
-    if (!fewRow) throw new Error('Missing live-activity row');
-    expect(estimateTimelineRowSize({ ...fewRow, gapBelow: false }, metrics)).toBe(72);
-    expect(estimateTimelineRowSize({ ...fewRow, gapBelow: true }, metrics)).toBe(80);
+    const fewRow = few.find((row) => row.kind === 'turn-group');
+    if (!fewRow) throw new Error('Missing turn-group row');
+    expect(estimateTimelineRowSize({ ...fewRow, gapBelow: false }, metrics)).toBe(32);
 
-    const manyTools = Array.from({ length: 20 }, (_, index) => tool(`t${index}`, 'read'));
+    const manyTools = Array.from({ length: 10 }, (_, index) => tool(`t${index}`, 'read'));
     const many = rowsOf([assistant('m', manyTools)], 'Explain', { activityRenderMode: 'standard' });
-    const manyRow = many.find((row) => row.kind === 'turn-live-activity');
-    if (!manyRow) throw new Error('Missing live-activity row');
-    expect(estimateTimelineRowSize({ ...manyRow, gapBelow: false }, { ...metrics, lineHeight: 32 })).toBe(540);
-    expect(estimateTimelineRowSize({ ...manyRow, gapBelow: false }, { ...metrics, lineHeight: 36 })).toBe(420);
-    expect(estimateTimelineRowSize({ ...manyRow, gapBelow: true }, { ...metrics, lineHeight: 36 })).toBe(428);
+    const manyRow = many.find((row) => row.kind === 'turn-group');
+    if (!manyRow) throw new Error('Missing turn-group row');
+    expect(estimateTimelineRowSize({ ...manyRow, gapBelow: false }, { ...metrics, lineHeight: 32 })).toBe(60);
+    expect(estimateTimelineRowSize({ ...manyRow, gapBelow: false }, { ...metrics, lineHeight: 36 })).toBe(60);
+    expect(estimateTimelineRowSize({ ...manyRow, gapBelow: true }, { ...metrics, lineHeight: 36 })).toBe(68);
 });
 
-test('an expanded segment summary sits above the content that follows it', () => {
+test('an expanded compact segment summary sits above the content that follows it', () => {
     const messages = [assistant('stage', [text('stage-text', 'Stage reply'), tool('bash', 'bash')]), assistant('answer', [text('final-text', 'Done')])];
     const expanded = { expandedTurns: new Map([['user', true]]) };
-    const standard = messageRow(rowsOf(messages, 'Explain', { activityRenderMode: 'standard', ...expanded }), 'answer');
+    const compact = messageRow(rowsOf(messages, 'Explain', { activityRenderMode: 'compact', ...expanded }), 'answer');
     const detailed = messageRow(rowsOf(messages, 'Explain', { ...expanded }), 'answer');
-    expect(estimateTimelineRowSize(standard, metrics)! - estimateTimelineRowSize(detailed, metrics)!).toBe(34);
+    expect(estimateTimelineRowSize(compact, metrics)! - estimateTimelineRowSize(detailed, metrics)!).toBe(34);
 });
 
 test('a collapsed final answer estimates only its visible content', () => {
     const messages = [assistant('answer', [reasoning('thought', 'Long hidden thinking. '.repeat(100)), text('final-text', 'Done')])];
-    const collapsed = messageRow(rowsOf(messages, 'Explain', { activityRenderMode: 'standard', runningTurnId: null }), 'answer');
+    const collapsed = messageRow(rowsOf(messages, 'Explain', { activityRenderMode: 'compact', runningTurnId: null }), 'answer');
     const answerOnly = messageRow(rowsOf([assistant('answer', [text('final-text', 'Done')])]), 'answer');
     expect(collapsed.replyOnly).toBe(true);
     expect(estimateTimelineRowSize(collapsed, metrics))
@@ -165,12 +164,12 @@ test('intermediate reply-only rows include their bottom block gap without wideni
         assistant('answer', [text('final-text', body)]),
     ];
     const expandedRows = rowsOf(messages, 'Explain', {
-        activityRenderMode: 'standard',
+        activityRenderMode: 'compact',
         runningTurnId: null,
         expandedTurns: new Map([['user', true]]),
     });
     const collapsedRows = rowsOf(messages, 'Explain', {
-        activityRenderMode: 'standard',
+        activityRenderMode: 'compact',
         runningTurnId: null,
     });
     const detailedRows = rowsOf(messages, 'Explain', {
@@ -196,12 +195,12 @@ test('a non-leading folded divider inside a message adds its top spacing to the 
         ]),
     ];
     const expanded = rowsOf(messages, 'Explain', {
-        activityRenderMode: 'standard',
+        activityRenderMode: 'compact',
         runningTurnId: null,
         expandedTurns: new Map([['user', true]]),
     });
     const collapsed = rowsOf(messages, 'Explain', {
-        activityRenderMode: 'standard',
+        activityRenderMode: 'compact',
         runningTurnId: null,
     });
     const expandedHeight = estimateTimelineRowSize(messageRow(expanded, 'answer'), metrics)!;

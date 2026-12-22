@@ -6,7 +6,7 @@ import type { Root } from 'react-dom/client';
 import type { AssistantMessage, Metadata, Part, TextPart, ToolPart, UserMessage } from '@/lib/pi/model';
 
 import type { TimelineEntry } from '../lib/turns/timelineEntries';
-import { buildTimelineRows, type TimelineRow, type TimelineRowsOptions } from '../lib/turns/timelineRows';
+import { buildTimelineRows, groupExpansionKey, type TimelineRow, type TimelineRowsOptions } from '../lib/turns/timelineRows';
 import { projectTurnRecords } from '../lib/turns/projectTurnRecords';
 import type { ChatMessageEntry } from '../lib/turns/types';
 import { useTimelineRowIndexes } from './useTimelineRowIndexes';
@@ -143,7 +143,7 @@ describe('useTimelineRowIndexes', () => {
         const indexes = await render(rows, [entry]);
 
         expect(indexes.collapsibleTurnByMessageId.has('stage')).toBe(false);
-        expect(indexes.messageIndexMap.get('stage')).toBe(rows.findIndex((row) => row.key === 'step:stage'));
+        expect(indexes.messageIndexMap.get('stage')).toBe(rows.findIndex((row) => row.kind === 'turn-message' && row.messageId === 'stage' && row.replyOnly));
     });
 
     test('a hidden text reply joins the collapsible index while collapsed, and a notice keeps its row', async () => {
@@ -178,28 +178,76 @@ describe('useTimelineRowIndexes', () => {
         expect(indexes.messageIndexMap.get('intermediate')).toBeDefined();
     });
 
-    test('a live-activity row maps its grouped assistant messages and keeps them non-collapsible', async () => {
+    test('a live turn-group row maps its grouped assistant messages and keeps them non-collapsible while previewing', async () => {
         const { entry, rows } = buildRows([
             assistant('step1', [readPart], 'tool-calls'),
             assistant('step2', [readPart], 'tool-calls'),
         ], { ...baseOptions, runningTurnId: 'user' });
         const indexes = await render(rows, [entry]);
-        const liveIndex = rows.findIndex((row) => row.kind === 'turn-live-activity');
+        const groupIndex = rows.findIndex((row) => row.kind === 'turn-group');
 
-        expect(liveIndex).toBeGreaterThan(0);
-        expect(indexes.messageIndexMap.get('step1')).toBe(liveIndex);
-        expect(indexes.messageIndexMap.get('step2')).toBe(liveIndex);
+        expect(groupIndex).toBeGreaterThan(0);
+        expect(indexes.messageIndexMap.get('step1')).toBeDefined();
+        expect(indexes.messageIndexMap.get('step2')).toBeDefined();
         expect(indexes.collapsibleTurnByMessageId.has('step1')).toBe(false);
         expect(indexes.collapsibleTurnByMessageId.has('step2')).toBe(false);
     });
 
-    test('a hidden last tool message stays collapsible', async () => {
-        const { entry, rows } = buildRows([
+    test('a settled single tool-only turn renders directly in standard mode and stays collapsible in compact mode', async () => {
+        const standard = buildRows([
             assistant('step', [readPart], 'tool-calls'),
         ], { ...baseOptions, finishedTurnId: 'user' });
-        const indexes = await render(rows, [entry]);
+        const standardIndexes = await render(standard.rows, [standard.entry]);
+        expect(standard.rows.map((row) => row.kind)).toEqual(['turn-head', 'turn-message']);
+        expect(standardIndexes.collapsibleTurnByMessageId.has('step')).toBe(false);
 
-        expect(rows.map((row) => row.kind)).toEqual(['turn-head', 'turn-fold']);
-        expect(indexes.collapsibleTurnByMessageId.get('step')).toBe('user');
+        const compact = buildRows([
+            assistant('step', [readPart], 'tool-calls'),
+        ], { ...baseOptions, activityRenderMode: 'compact', finishedTurnId: 'user' });
+        const compactIndexes = await render(compact.rows, [compact.entry]);
+        expect(compact.rows.map((row) => row.kind)).toEqual(['turn-head', 'turn-fold']);
+        expect(compactIndexes.collapsibleTurnByMessageId.get('step')).toBe('user');
+    });
+
+    test('tracks hidden targets for closed groups, previewed earlier steps, and mixed visible/hidden messages', async () => {
+        const read = (id: string): ToolPart => ({
+            type: 'tool', id, callID: id, tool: 'read', sessionID: 'session', messageID: 'm',
+            state: { status: 'completed', input: { filePath: '/project/a.ts' }, output: 'code', metadata: {}, time: { start: 1, end: 2 } },
+        });
+        const closed = buildRows([
+            assistant('m0', [read('r1'), read('r2')], 'tool-calls'),
+            assistant('m1', [read('r3'), read('r4')], 'tool-calls'),
+            assistant('ans', [textPart('final', 'Done')], 'stop'),
+        ], { ...baseOptions, expandedTurns: new Map([['user', true]]) });
+        const closedIndexes = await render(closed.rows, [closed.entry]);
+        expect(closedIndexes.hiddenTargetByMessageId.get('m0')).toMatchObject({
+            turnId: 'user', groupKey: 'm0:r1', showAllSteps: false,
+        });
+        expect(closedIndexes.hiddenTargetBySliceKey.get('step:m0:r1:0')).toMatchObject({
+            turnId: 'user', groupKey: 'm0:r1', showAllSteps: false, slice: 'r1:0',
+        });
+
+        const tenReads = Array.from({ length: 10 }, (_, index) => read(`p-${index + 1}`));
+        const preview = buildRows([
+            assistant('live', tenReads, 'tool-calls'),
+        ], { ...baseOptions, runningTurnId: 'user' });
+        const previewIndexes = await render(preview.rows, [preview.entry]);
+        expect(previewIndexes.hiddenTargetBySliceKey.get('step:live:p-2:0')).toMatchObject({
+            turnId: 'user', groupKey: 'live:p-1', showAllSteps: true, slice: 'p-2:0',
+        });
+        expect(previewIndexes.hiddenTargetBySliceKey.has('step:live:p-10:0')).toBe(false);
+
+        const mixed = buildRows([
+            assistant('mix', [read('mr1'), read('mr2'), textPart('mix-text', 'Visible answer')], 'stop'),
+            assistant('other', [read('or1'), read('or2')], 'tool-calls'),
+        ], { ...baseOptions, expandedTurns: new Map([['user', true]]) });
+        const mixedIndexes = await render(mixed.rows, [mixed.entry]);
+        const textIndex = mixed.rows.findIndex((row) => row.kind === 'turn-message' && row.messageId === 'mix' && row.replyOnly);
+        expect(mixedIndexes.messageIndexMap.get('mix')).toBe(textIndex);
+        expect(mixedIndexes.hiddenTargetByMessageId.has('mix')).toBe(false);
+        expect(mixedIndexes.hiddenTargetBySliceKey.get('step:mix:mr1:0')).toMatchObject({
+            turnId: 'user', groupKey: 'mix:mr1', showAllSteps: false, slice: 'mr1:0',
+        });
+        expect(groupExpansionKey('user', 'mix:mr1')).toBe('group:user:mix:mr1');
     });
 });

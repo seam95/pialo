@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import type { Message, Part } from '@/lib/pi/model';
+import type { Message, Part, ReasoningPart, TextPart, ToolPart } from '@/lib/pi/model';
 
 import { isSessionNoticePart, readSessionNotice, sessionNoticePart } from '@/lib/chat/session-notices';
 
-import { buildLiveStreamingEntry, type StreamingTailEntry } from './streamingTailEntry';
+import { buildLiveStreamingEntry, liveTailStructureKey, type StreamingTailEntry } from './streamingTailEntry';
 import type { ChatMessageEntry, TurnRecord } from './types';
 
 const message = (id: string, role: 'user' | 'assistant', parentID?: string, parts: Part[] = []): ChatMessageEntry => ({
@@ -17,17 +17,22 @@ const message = (id: string, role: 'user' | 'assistant', parentID?: string, part
     parts,
 });
 
-const textPart = (id: string, text: string): Part => ({
+const textPart = (id: string, text: string): TextPart => ({
     id,
     type: 'text',
+    sessionID: 'ses_1',
+    messageID: 'asst_1',
     text,
-} as Part);
+});
 
-const reasoningPart = (id: string, text: string): Part => ({
+const reasoningPart = (id: string, text: string): ReasoningPart => ({
     id,
     type: 'reasoning',
+    sessionID: 'ses_1',
+    messageID: 'asst_1',
     text,
-} as Part);
+    time: { start: 1 },
+});
 
 const turnEntry = (assistant: ChatMessageEntry): StreamingTailEntry => {
     const user = message('user_1', 'user');
@@ -224,5 +229,52 @@ describe('buildLiveStreamingEntry reuse across publishes', () => {
 
         const changed = buildLiveStreamingEntry(entry, options([textPart('p1', 'newer text')]));
         expect(changed.kind === 'ungrouped' && first.kind === 'ungrouped' && changed.message !== first.message).toBe(true);
+    });
+});
+
+describe('liveTailStructureKey', () => {
+    const toolPart = (id: string, tool: string, status: 'pending' | 'running' | 'completed'): ToolPart => ({
+        id,
+        type: 'tool',
+        sessionID: 'ses_1',
+        messageID: 'asst_1',
+        tool,
+        callID: `call_${id}`,
+        state: status === 'completed'
+            ? { status, input: {}, output: 'ok', metadata: {}, time: { start: 1, end: 2 } }
+            : status === 'running'
+                ? { status, input: {}, time: { start: 1 } }
+                : { status, input: {}, raw: '' },
+    });
+
+    test('keeps the same key across text deltas and changes on structural transitions', () => {
+        const base = turnEntry(message('asst_1', 'assistant', 'user_1', [textPart('t1', 'hel')]));
+        const moreText = turnEntry(message('asst_1', 'assistant', 'user_1', [textPart('t1', 'hello world')]));
+        expect(liveTailStructureKey(moreText, false)).toBe(liveTailStructureKey(base, false));
+
+        const withTool = turnEntry(message('asst_1', 'assistant', 'user_1', [
+            textPart('t1', 'hello world'),
+            toolPart('x1', 'bash', 'running'),
+        ]));
+        expect(liveTailStructureKey(withTool, false)).not.toBe(liveTailStructureKey(moreText, false));
+
+        const toolDone = turnEntry(message('asst_1', 'assistant', 'user_1', [
+            textPart('t1', 'hello world'),
+            toolPart('x1', 'bash', 'completed'),
+        ]));
+        expect(liveTailStructureKey(toolDone, false)).not.toBe(liveTailStructureKey(withTool, false));
+
+        const withReasoning = turnEntry(message('asst_1', 'assistant', 'user_1', [
+            reasoningPart('r1', 'thinking'),
+            textPart('t1', 'hello world'),
+        ]));
+        expect(liveTailStructureKey(withReasoning, false)).toBe(liveTailStructureKey(moreText, false));
+        expect(liveTailStructureKey(withReasoning, true)).not.toBe(liveTailStructureKey(moreText, true));
+
+        const finishedReasoning = turnEntry(message('asst_1', 'assistant', 'user_1', [
+            { ...reasoningPart('r1', 'thinking'), time: { start: 1, end: 2 } },
+            textPart('t1', 'hello world'),
+        ]));
+        expect(liveTailStructureKey(finishedReasoning, true)).not.toBe(liveTailStructureKey(withReasoning, true));
     });
 });

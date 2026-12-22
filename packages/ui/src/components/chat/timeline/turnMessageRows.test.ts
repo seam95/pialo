@@ -49,6 +49,7 @@ const stableConsumed = () => {};
 
 const input = (turn: TurnRecord, messageRow: TurnMessageRow, overrides: Partial<TurnRowComparisonInput> = {}): TurnRowComparisonInput => ({
   row: messageRow,
+  // SAFETY: this fixture supplies the turn record and key shape read by the comparator.
   entry: { kind: 'turn', key: `turn:${turn.turnId}`, turn, isLastTurn: true } as TurnEntry,
   onToggleTurnActivity: stableToggle,
   sessionIsWorking: true,
@@ -78,16 +79,21 @@ test('a final row always renders', () => {
   expect(isSameTurnMessageRow(input(makeTurn('answer'), finalRow), input(makeTurn('answer'), finalRow))).toBe(false);
 });
 
-test('a live activity row always renders', () => {
-  // SAFETY: the comparator returns before it reads any group field.
-  const liveRow = {
+test('a turn group row always renders', () => {
+  // SAFETY: intentionally constructs a turn-group row to verify non-message rows always render.
+  const groupRow = {
     ...row(),
-    kind: 'turn-live-activity',
-    position: 'trailing',
-    anchorKey: 'leading',
-    group: {},
+    kind: 'turn-group',
+    groupKey: 'assistant-1:r1',
+    phase: 'explore',
+    members: [],
+    groupMessages: [],
+    view: 'preview',
+    earlierSteps: 0,
+    stepCount: 2,
+    isLiveGroup: true,
   } as never;
-  expect(isSameTurnMessageRow(input(makeTurn('answer'), liveRow), input(makeTurn('answer'), liveRow))).toBe(false);
+  expect(isSameTurnMessageRow(input(makeTurn('answer'), groupRow), input(makeTurn('answer'), groupRow))).toBe(false);
 });
 
 test('a different row object renders', () => {

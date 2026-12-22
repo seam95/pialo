@@ -37,10 +37,15 @@ const rowIndexOf = (state: ReturnType<LegendListRef['getState']>, node: Node | n
     return null;
 };
 
-export const useSelectionRowHold = (listRef: React.RefObject<LegendListRef | null>): { keys: string[] } | undefined => {
+export const useSelectionRowHold = (
+    listRef: React.RefObject<LegendListRef | null>,
+    onChange?: (keys: readonly string[] | null) => void,
+): { keys: string[] } | undefined => {
     const [held, setHeld] = React.useState<{ keys: string[] } | undefined>(undefined);
     const heldRef = React.useRef(held);
     heldRef.current = held;
+    const onChangeRef = React.useRef(onChange);
+    onChangeRef.current = onChange;
 
     React.useEffect(() => {
         let ends: SelectionEnd[] = [];
@@ -48,6 +53,7 @@ export const useSelectionRowHold = (listRef: React.RefObject<LegendListRef | nul
             if (heldRef.current?.keys.join('\n') === keys?.join('\n')) return;
             heldRef.current = keys && { keys };
             setHeld(heldRef.current);
+            onChangeRef.current?.(keys ?? null);
         };
         const release = () => {
             ends = [];

@@ -15,6 +15,7 @@ export type TimelineRowContextValue = {
     sessionIsWorking: boolean;
     activeStreamingMessageId: string | null;
     activeStreamingPhase: StreamPhase | null;
+    onCommentHold?: (ownerKey: string, rowKeys: string[] | null) => void;
 };
 
 export const TimelineRowContext = React.createContext<TimelineRowContextValue | null>(null);

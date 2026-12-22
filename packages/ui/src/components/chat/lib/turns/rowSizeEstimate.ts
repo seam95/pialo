@@ -4,7 +4,7 @@ import { filterVisibleParts, isEmptyTextPart } from '../../message/partUtils';
 import { isShownInPlace } from '@/lib/pi/tools';
 import { FOLDED_FILES_DIVIDER_PART_ID, foldedDividerKey } from './foldedReplyDividers';
 import { isReplyOnlyVisiblePart } from './replyOnlyParts';
-import type { TimelineRow } from './timelineRows';
+import { EMPTY_MESSAGE_END_PART_ID, LIVE_GROUP_PREVIEW_STEPS, type TimelineRow } from './timelineRows';
 import type { ChatMessageEntry } from './types';
 
 export type RowSizeMetrics = {
@@ -27,10 +27,12 @@ const TURN_END_PX = 76;
 const TURN_END_WITHOUT_ANSWER_PX = 8;
 const PROCESS_ROW_BOTTOM_GAP_PX = 8;
 const FOLD_HEADER_PX = 48;
+const STANDARD_FOLD_HEADER_PX = 32;
+const ACTIVITY_GROUP_HEADER_PX = 32;
+const GROUP_EARLIER_BUTTON_PX = 28;
+const GROUP_STEP_GAP_PX = 4;
 const FOLDED_ACTIVITY_DIVIDER_PX = 34;
 const FOLDED_ACTIVITY_DIVIDER_TOP_GAP_PX = 8;
-const LIVE_ACTIVITY_DESKTOP_MAX_HEIGHT_PX = 540;
-const LIVE_ACTIVITY_MOBILE_MAX_HEIGHT_PX = 420;
 const CHANGED_FILES_CARD_PX = 48;
 const UNGROUPED_PX = 120;
 const PATCH_FILE_CHIP_PX = 155;
@@ -138,13 +140,14 @@ const rowParts = (message: ChatMessageEntry, row: Extract<TimelineRow, { kind: '
         .filter((part) => !isEmptyTextPart(part));
     const parts = row.replyOnly ? visible.filter((part) => isReplyOnlyVisiblePart(part, row.turnCollapsed)) : visible;
     const start = row.slice?.from ? parts.findIndex((part) => part.id === row.slice?.from?.partId) : 0;
+    if (start < 0) return [];
     const endCut = row.slice?.to;
     let end = parts.length;
     if (endCut) {
         const index = parts.findIndex((part) => part.id === endCut.partId);
         if (index >= 0) end = endCut.offset > 0 ? index + 1 : index;
     }
-    const slice = parts.slice(Math.max(0, start), end);
+    const slice = parts.slice(start, end);
     return slice;
 };
 
@@ -179,7 +182,12 @@ const messageRowHeight = (row: TurnRowOf<'turn-message'>, metrics: RowSizeMetric
     if (!row.slice?.to && dividers?.has(foldedDividerKey(row.messageId, FOLDED_FILES_DIVIDER_PART_ID))) {
         height += FOLDED_ACTIVITY_DIVIDER_PX + (height > 0 ? FOLDED_ACTIVITY_DIVIDER_TOP_GAP_PX : 0);
     }
+    if (row.slice?.from?.partId === EMPTY_MESSAGE_END_PART_ID) {
+        return metrics.lineHeight + (row.gapBelow ? TURN_END_WITHOUT_ANSWER_PX : 0);
+    }
     if (row.gapBelow) height += hasText ? TURN_END_PX : TURN_END_WITHOUT_ANSWER_PX;
+    else if (row.lastInGroup) height += PROCESS_ROW_BOTTOM_GAP_PX;
+    else if (row.groupKey) height += GROUP_STEP_GAP_PX;
     else if (row.replyOnly && !row.final && !row.slice?.to) height += PROCESS_ROW_BOTTOM_GAP_PX;
     return height;
 };
@@ -193,22 +201,10 @@ const promptHeight = (message: ChatMessageEntry, metrics: RowSizeMetrics): numbe
     return height > 0 ? PROMPT_CHROME_PX + height : EMPTY_PROMPT_PX;
 };
 
-const liveActivityRowHeight = (row: TurnRowOf<'turn-live-activity'>, metrics: RowSizeMetrics): number => {
-    let height = 0;
-    for (const message of row.group.messages) {
-        for (const part of message.parts) {
-            if (part.type === 'reasoning') {
-                if (!part.text.trim()) continue;
-                height += metrics.lineHeight;
-            } else if (part.type === 'tool') {
-                height += toolHeight(part, metrics);
-            }
-        }
-    }
-    const maxHeight = metrics.lineHeight >= 36
-        ? LIVE_ACTIVITY_MOBILE_MAX_HEIGHT_PX
-        : LIVE_ACTIVITY_DESKTOP_MAX_HEIGHT_PX;
-    return Math.min(height, maxHeight) + (row.gapBelow ? TURN_END_WITHOUT_ANSWER_PX : 0);
+const turnGroupRowHeight = (row: TurnRowOf<'turn-group'>): number => {
+    const showsEarlierButton = (row.view === 'preview' && row.earlierSteps > 0)
+        || (row.view === 'all' && row.isLiveGroup && row.stepCount > LIVE_GROUP_PREVIEW_STEPS);
+    return ACTIVITY_GROUP_HEADER_PX + (showsEarlierButton ? GROUP_EARLIER_BUTTON_PX : 0);
 };
 
 export const estimateTimelineRowSize = (row: TimelineRow, metrics: RowSizeMetrics): number | undefined => {
@@ -217,14 +213,14 @@ export const estimateTimelineRowSize = (row: TimelineRow, metrics: RowSizeMetric
     switch (row.kind) {
         case 'ungrouped': return UNGROUPED_PX;
         case 'turn-head': height = promptHeight(row.entry.turn.userMessage, metrics); break;
-        case 'turn-fold': height = FOLD_HEADER_PX; break;
+        case 'turn-fold': height = row.activityState !== undefined ? STANDARD_FOLD_HEADER_PX : FOLD_HEADER_PX; break;
         case 'turn-activity-group': height = FOLDED_ACTIVITY_DIVIDER_PX; break;
-        case 'turn-live-activity': return Math.round(liveActivityRowHeight(row, metrics));
+        case 'turn-group': height = turnGroupRowHeight(row); break;
         case 'turn-changed-files': height = CHANGED_FILES_CARD_PX; break;
         case 'turn-message': {
             const message = messageRowHeight(row, metrics);
             return message === undefined ? undefined : Math.round(message);
         }
     }
-    return Math.round(height + (row.gapBelow ? TURN_END_PX : 0));
+    return Math.round(height + (row.gapBelow ? (row.kind === 'turn-group' ? TURN_END_WITHOUT_ANSWER_PX : TURN_END_PX) : 0));
 };

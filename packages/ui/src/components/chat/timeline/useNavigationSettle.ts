@@ -3,6 +3,20 @@ import React from 'react';
 import { onNavigationRelease } from '../lib/scroll/timelineScrollIntent';
 import { ANCHOR_HOLD_MAX_FRAMES, ANCHOR_HOLD_STABLE_FRAMES } from '../lib/scroll/messageViewportAnchor';
 
+export const listenForNavigationCancel = (
+    container: HTMLElement,
+    onCancel: () => void,
+): (() => void) => {
+    container.addEventListener('touchstart', onCancel, { passive: true });
+    container.addEventListener('wheel', onCancel, { passive: true });
+    const stopReleaseListener = onNavigationRelease(container, onCancel);
+    return () => {
+        container.removeEventListener('touchstart', onCancel);
+        container.removeEventListener('wheel', onCancel);
+        stopReleaseListener();
+    };
+};
+
 export const useNavigationSettle = (
     sessionKey: string,
     resolveScrollContainer: () => HTMLElement | null,
@@ -24,19 +38,15 @@ export const useNavigationSettle = (
         let stable = 0;
         let cancelled = false;
         let frame: number;
-        let stopReleaseListener: (() => void) | null = null;
+        let stopListeners = () => {};
         const cancelOnUserInput = () => {
             cancelled = true;
             window.cancelAnimationFrame(frame);
-            container.removeEventListener('touchstart', cancelOnUserInput);
-            container.removeEventListener('wheel', cancelOnUserInput);
-            stopReleaseListener?.();
+            stopListeners();
             if (cancelNavigationRef.current === cancelOnUserInput) cancelNavigationRef.current = null;
         };
         cancelNavigationRef.current = cancelOnUserInput;
-        container.addEventListener('touchstart', cancelOnUserInput, { passive: true });
-        container.addEventListener('wheel', cancelOnUserInput, { passive: true });
-        stopReleaseListener = onNavigationRelease(container, cancelOnUserInput);
+        stopListeners = listenForNavigationCancel(container, cancelOnUserInput);
         const step = () => {
             if (cancelled) return;
             const element = findElement();
