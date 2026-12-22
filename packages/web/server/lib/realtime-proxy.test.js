@@ -3,7 +3,7 @@ import express from 'express';
 import http from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 
-import { attachRealtimeProxy, buildRealtimeProxySseUrl, buildRealtimeProxyWsUrl } from './realtime-proxy.js';
+import { attachRealtimeProxy, buildRealtimeProxySseUrl, buildRealtimeProxyWsUrl, sendableCloseCode } from './realtime-proxy.js';
 import { createUiAuth } from './ui-auth/ui-auth.js';
 
 const servers = [];
@@ -383,6 +383,45 @@ describe('realtime proxy', () => {
     } finally {
       runtime.stop();
       uiAuthController.dispose?.();
+    }
+  });
+
+  it('normalizes reserved and out-of-range WebSocket close codes to 1000', async () => {
+    for (const code of [0, 1004, 1005, 1006, 1015, 1016, 2999]) {
+      expect(sendableCloseCode(code)).toBe(1000);
+    }
+    for (const code of [1000, 1001, 1008, 1011, 3000, 4999]) {
+      expect(sendableCloseCode(code)).toBe(code);
+    }
+
+    for (const action of ['bare-close', 'terminate']) {
+      const upstreamServer = http.createServer();
+      const upstreamWs = new WebSocketServer({ server: upstreamServer });
+      upstreamWs.on('connection', (socket) => {
+        socket.on('message', () => {
+          if (action === 'bare-close') socket.close();
+          else socket.terminate();
+        });
+      });
+      const upstreamOrigin = await listen(upstreamServer);
+      const { origin, runtime } = await startProxyServer({ apiBaseUrl: upstreamOrigin });
+      let client;
+      try {
+        const target = `${upstreamOrigin.replace(/^http:/, 'ws:')}/api/pi/ws`;
+        client = new WebSocket(buildRealtimeProxyWsUrl(origin, target), {
+          headers: { Origin: 'pialo-ui://app' },
+        });
+        const closeCode = await new Promise((resolve, reject) => {
+          client.once('open', () => client.send('trigger'));
+          client.once('close', (code) => resolve(code));
+          client.once('error', reject);
+        });
+        expect(closeCode).toBe(1000);
+      } finally {
+        client?.terminate();
+        upstreamWs.close();
+        runtime.stop();
+      }
     }
   });
 });

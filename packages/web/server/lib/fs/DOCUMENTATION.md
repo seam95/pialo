@@ -112,7 +112,7 @@ tracked descendants expanded, preserving their tracked exceptions.
 The reads live only for the current
 query, so later queries see changed ignore rules and cannot share state across
 requested roots. Icon discovery retains per-directory `check-ignore` and its
-bounded walk.
+bounded walk. 文件名包含 `*`、`?`、`[` 或 `\` 时，`git check-ignore` 不支持 `--literal-pathspecs`，因此 `literal-ignore.ts` 会将这类名称拆分出来，改用 `git ls-files -z --others --ignored --exclude-standard --directory -- :(literal)<name>` 按字面量检查忽略状态，避免通配符误匹配。
 
 ### Find in files
 

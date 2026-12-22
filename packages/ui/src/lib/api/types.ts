@@ -1121,7 +1121,7 @@ export interface SettingsLoadResult {
 
 export interface SettingsAPI {
   load(): Promise<SettingsLoadResult>;
-  save(changes: Partial<SettingsPayload>): Promise<SettingsPayload>;
+  save(changes: Partial<SettingsPayload> & { removedProjectIds?: string[] }): Promise<SettingsPayload>;
 
 }
 

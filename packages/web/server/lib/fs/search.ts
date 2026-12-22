@@ -1,6 +1,7 @@
 import type nodeFsPromises from 'node:fs/promises';
 import type nodePath from 'node:path';
 import type { spawn as nodeSpawn } from 'node:child_process';
+import { listLiteralIgnoredNames, splitIgnoreCheckNames } from './literal-ignore.js';
 
 interface FsSearchOptions {
   fsPromises: Pick<typeof nodeFsPromises, 'readdir'>;
@@ -138,15 +139,59 @@ export const createFsSearchRuntime = ({ fsPromises, path, spawn, resolveGitBinar
   const readIgnoredPaths = async (directory: string, names: string[], signal: AbortSignal | undefined) => {
     if ((!workspaceSearch && names.length === 0) || signal?.aborted) return new Set<string>();
     try {
+      if (!workspaceSearch) {
+        const { plain, literal } = splitIgnoreCheckNames(names);
+        const [plainOutput, literalIgnored] = await Promise.all([
+          plain.length === 0 ? Promise.resolve('') : new Promise<string>((resolve) => {
+            const child = spawn(resolveGitBinaryForSpawn(), ['check-ignore', '--stdin', '-z'], {
+              cwd: directory,
+              windowsHide: true,
+              stdio: ['pipe', 'pipe', 'ignore'],
+            });
+            let stdout = '';
+            let settled = false;
+            let timeout: ReturnType<typeof setTimeout> | null = null;
+            const finish = (value: string) => {
+              if (settled) return;
+              settled = true;
+              if (timeout) clearTimeout(timeout);
+              signal?.removeEventListener('abort', stop);
+              resolve(value);
+            };
+            const stop = () => {
+              try { child.kill('SIGKILL'); } catch { void 0; }
+              finish('');
+            };
+            if (gitCheckIgnoreTimeoutMs > 0) timeout = setTimeout(stop, gitCheckIgnoreTimeoutMs);
+            signal?.addEventListener('abort', stop, { once: true });
+            if (!child.stdout) throw new Error('Git stdout is unavailable');
+            child.stdout.setEncoding?.('utf8');
+            child.stdout.on('data', (data: string) => { stdout += data.toString(); });
+            child.on('close', () => finish(stdout));
+            child.on('error', () => finish(''));
+            if (!child.stdin) throw new Error('Git stdin is unavailable');
+            child.stdin.on('error', () => {});
+            child.stdin.end(`${plain.join('\0')}\0`);
+          }),
+          listLiteralIgnoredNames({
+            spawn,
+            gitBinary: resolveGitBinaryForSpawn(),
+            directory,
+            names: literal,
+            timeoutMs: gitCheckIgnoreTimeoutMs,
+            signal,
+          }),
+        ]);
+        const ignored = new Set(String(plainOutput).split('\0').filter(Boolean));
+        for (const name of literalIgnored) ignored.add(name);
+        return ignored;
+      }
       const result = await new Promise<string>((resolve) => {
-        const args = workspaceSearch
-          ? ['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z']
-          : ['check-ignore', '--stdin', '-z'];
-        const child = spawn(resolveGitBinaryForSpawn(), args, {
-          cwd: directory,
-          windowsHide: true,
-          stdio: [workspaceSearch ? 'ignore' : 'pipe', 'pipe', 'ignore'],
-        });
+        const child = spawn(
+          resolveGitBinaryForSpawn(),
+          ['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'],
+          { cwd: directory, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] },
+        );
 
         let stdout = '';
         let settled = false;
@@ -177,11 +222,6 @@ export const createFsSearchRuntime = ({ fsPromises, path, spawn, resolveGitBinar
         child.stdout.on('data', (data: string) => { stdout += data.toString(); });
         child.on('close', () => finish(stdout));
         child.on('error', () => finish(''));
-        if (!workspaceSearch) {
-          if (!child.stdin) throw new Error('Git stdin is unavailable');
-          child.stdin.on('error', () => {});
-          child.stdin.end(`${names.join('\0')}\0`);
-        }
       });
       return new Set(String(result).split('\0').filter(Boolean));
     } catch {

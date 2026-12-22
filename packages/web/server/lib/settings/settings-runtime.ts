@@ -587,8 +587,8 @@ export const createSettingsRuntime = (deps: SettingsRuntimeDependencies) => {
     const created = await fsPromises.mkdir(directory, { recursive: true, mode: 0o700 });
     if (created && process.platform !== 'win32') await fsPromises.chmod(directory, 0o700);
     try {
-      await writeSettingsFileAtomic({ filePath, text, fsPromises });
-      if (process.platform !== 'win32') await fsPromises.chmod(filePath, 0o600);
+      const targetPath = await writeSettingsFileAtomic({ filePath, text, fsPromises });
+      if (process.platform !== 'win32') await fsPromises.chmod(targetPath, 0o600);
     } catch (error) {
       console.warn(`Failed to write ${path.basename(filePath)}:`, error);
       throw error;
@@ -948,12 +948,10 @@ export const createSettingsRuntime = (deps: SettingsRuntimeDependencies) => {
           Reflect.deleteProperty(sanitized, key);
         }
       }
-      let next = mergePersistedSettings(current, sanitized);
-
+      const removedProjectIds = Array.isArray(changes.removedProjectIds) ? changes.removedProjectIds.filter(isString) : undefined;
+      let next = mergePersistedSettings(current, sanitized, removedProjectIds ? { removedProjectIds } : undefined);
       const normalizedState = normalizeSettingsPaths(next);
-      if (normalizedState.changed) {
-        next = normalizedState.settings;
-      }
+      if (normalizedState.changed) next = normalizedState.settings;
 
       const deterministicProjectIdMigration = await migrateSettingsToDeterministicProjectIds(next);
       if (deterministicProjectIdMigration.changed) {

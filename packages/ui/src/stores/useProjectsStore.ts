@@ -375,12 +375,20 @@ const cacheProjects = (projects: ProjectEntry[], activeProjectId: string | null)
   cacheActiveProjectId(activeProjectId);
 };
 
-const persistProjects = (projects: ProjectEntry[], activeProjectId: string | null, manualOrder?: string[]) => {
+const persistProjects = (
+  projects: ProjectEntry[],
+  activeProjectId: string | null,
+  manualOrder?: string[],
+  removedProjectIds?: readonly string[],
+) => {
   cacheProjects(projects, activeProjectId);
   if (manualOrder) {
     persistManualProjectOrder(manualOrder);
   }
-  void updateDesktopSettings({ projects, activeProjectId: activeProjectId ?? undefined });
+  void updateDesktopSettings(
+    { projects, activeProjectId: activeProjectId ?? undefined },
+    removedProjectIds?.length ? { removedProjectIds } : undefined,
+  );
 };
 
 const discoverIconsOnceSaved = async (get: () => ProjectsStore, entries: ProjectEntry[]) => {
@@ -560,7 +568,7 @@ export const useProjectsStore = create<ProjectsStore>()(
 
       const nextManualOrder = get().manualProjectOrder.filter((oid) => oid !== id);
       set({ projects: nextProjects, activeProjectId: nextActiveId, manualProjectOrder: nextManualOrder });
-      persistProjects(nextProjects, nextActiveId, nextManualOrder);
+      persistProjects(nextProjects, nextActiveId, nextManualOrder, [id]);
 
       if (project) {
         const normalizedPath = project.path.replace(/\\/g, '/').replace(/\/+$/, '') || '/';

@@ -1028,4 +1028,35 @@ describe('settings registry gate', () => {
     });
     expect(helpers.sanitizeSettingsUpdate({ largeTextPasteBehavior: 'maybe', fileEditorKeymap: 'emacs' })).toEqual({});
   });
+
+  it('preserves projects added elsewhere when saving a stale project list and removes explicit IDs', () => {
+    const helpers = createTestHelpers();
+    const current = {
+      projects: [
+        { id: 'proj-a', path: '/repo-a', addedAt: 10, lastOpenedAt: 50, iconImage: { mime: 'image/png', updatedAt: 20 } },
+        { id: 'proj-b', path: '/repo-b', addedAt: 20, lastOpenedAt: 60 },
+      ],
+    };
+    const merged = helpers.mergePersistedSettings(current, {
+      projects: [
+        { id: 'proj-a', path: '/repo-a', addedAt: 1, lastOpenedAt: 30, iconImage: { mime: 'image/png', updatedAt: 10 } },
+      ],
+    });
+    expect(merged.projects).toEqual([
+      { id: 'proj-a', path: '/repo-a', addedAt: 10, lastOpenedAt: 50, iconImage: { mime: 'image/png', updatedAt: 20 } },
+      { id: 'proj-b', path: '/repo-b', addedAt: 20, lastOpenedAt: 60 },
+    ]);
+
+    const afterRemoval = helpers.mergePersistedSettings(merged, {
+      projects: [{ id: 'proj-a', path: '/repo-a', addedAt: 10, lastOpenedAt: 50 }],
+    }, { removedProjectIds: ['proj-b'] });
+    expect(afterRemoval.projects.map((entry) => entry.id)).toEqual(['proj-a']);
+
+    const renamed = helpers.mergePersistedSettings(
+      { projects: [{ id: 'old-a', path: '/repo-a', addedAt: 10, lastOpenedAt: 50 }] },
+      { projects: [{ id: 'new-a', path: '/repo-a', addedAt: 10, lastOpenedAt: 50 }] },
+    );
+    expect(renamed.projects).toHaveLength(1);
+    expect(renamed.projects[0].id).toBe('new-a');
+  });
 });

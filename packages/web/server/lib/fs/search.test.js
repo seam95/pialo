@@ -34,6 +34,22 @@ describe('filesystem search', () => {
     }
   });
 
+  it('hides gitignored filenames containing glob metacharacters during per-directory checks', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'tr-fs-search-literal-'));
+    try {
+      execFileSync('git', ['init', '-q'], { cwd: root });
+      await fs.writeFile(path.join(root, '.gitignore'), '*.ignored\n');
+      for (const name of ['[foo].ignored', 'a*bar.ignored', '?baz.ignored', 'visible.txt']) {
+        await fs.writeFile(path.join(root, name), '');
+      }
+      const search = createFsSearchRuntime({ fsPromises: fs, path, spawn, resolveGitBinaryForSpawn: () => 'git' });
+      const files = await search.searchFilesystemFiles(root, { query: '', limit: 20, respectGitignore: true });
+      expect(files.map((file) => file.name)).toEqual(['visible.txt']);
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
   it('reaches an exact deep match after weak shallow subsequence matches', async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'tr-fs-search-'));
     try {

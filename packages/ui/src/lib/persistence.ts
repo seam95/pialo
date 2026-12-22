@@ -336,6 +336,7 @@ const applyServerSettings = (settings: DesktopSettings): void => {
 };
 let _settingsInflight: { promise: Promise<DesktopSettings | null>; context: SettingsRuntimeContext } | null = null;
 let _pendingSettingsChanges: Partial<DesktopSettings> | null = null;
+let _pendingRemovedProjectIds: string[] = [];
 let _pendingSettingsContext: SettingsRuntimeContext | null = null;
 let _settingsFlushTimer: ReturnType<typeof setTimeout> | null = null;
 let _settingsFlushWaiters: Array<(result: SettingsWriteResult) => void> = [];
@@ -621,10 +622,12 @@ export const syncDesktopSettings = async (options?: { bootstrap?: boolean; adopt
 async function _flushSettingsUpdate({ keepalive = false }: { keepalive?: boolean } = {}): Promise<void> {
   let ok = false;
   const changes = _pendingSettingsChanges;
+  const removedProjectIds = _pendingRemovedProjectIds;
   const context = _pendingSettingsContext;
   const revision = _pendingSettingsRevision;
   const waiters = _settingsFlushWaiters;
   _pendingSettingsChanges = null;
+  _pendingRemovedProjectIds = [];
   _pendingSettingsContext = null;
   _pendingSettingsRevision = 0;
   _settingsFlushTimer = null;
@@ -654,9 +657,10 @@ async function _flushSettingsUpdate({ keepalive = false }: { keepalive?: boolean
 
     try {
       const runtimeSettings = getRuntimeSettingsAPI();
+      const wireChanges = removedProjectIds.length > 0 ? { ...changes, removedProjectIds } : changes;
       if (runtimeSettings) {
         try {
-          const updated = sanitizeWebSettings(await runtimeSettings.save(changes));
+          const updated = sanitizeWebSettings(await runtimeSettings.save(wireChanges));
           if (!isSettingsRuntimeContextCurrent(context)) return;
           if (updated) ok = applyEcho(updated);
           if (!updated) forgetSentSettings();
@@ -677,7 +681,7 @@ async function _flushSettingsUpdate({ keepalive = false }: { keepalive?: boolean
             'Content-Type': 'application/json',
             Accept: 'application/json',
           },
-          body: JSON.stringify(changes),
+          body: JSON.stringify(wireChanges),
           keepalive,
         });
 
@@ -717,7 +721,10 @@ async function _flushSettingsUpdate({ keepalive = false }: { keepalive?: boolean
 
 export const loadDesktopSettings = (): Promise<DesktopSettings | null> => fetchWebSettings();
 
-export const updateDesktopSettings = async (changes: Partial<DesktopSettings>): Promise<SettingsWriteResult> => {
+export const updateDesktopSettings = async (
+  changes: Partial<DesktopSettings>,
+  options?: { removedProjectIds?: readonly string[] },
+): Promise<SettingsWriteResult> => {
   if (typeof window === 'undefined') {
     return { ok: false };
   }
@@ -732,6 +739,14 @@ export const updateDesktopSettings = async (changes: Partial<DesktopSettings>): 
   const writable: Partial<DesktopSettings> = {};
   for (const key of settingsKeysOf(changes)) {
     if (isWritableSettingsKey(key)) Object.assign(writable, { [key]: changes[key] });
+  }
+  if (options?.removedProjectIds?.length) {
+    const mergedRemoved = new Set([..._pendingRemovedProjectIds, ...options.removedProjectIds]);
+    _pendingRemovedProjectIds = [...mergedRemoved];
+  }
+  if (Array.isArray(writable.projects) && _pendingRemovedProjectIds.length > 0) {
+    const present = new Set(writable.projects.map((entry) => entry.id));
+    _pendingRemovedProjectIds = _pendingRemovedProjectIds.filter((id) => !present.has(id));
   }
   const revision = _settingsMutationTracker.record(writable);
   const pending = withoutRedundantSettings({ ...(_pendingSettingsChanges ?? {}), ...writable });

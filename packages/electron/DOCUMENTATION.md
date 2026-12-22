@@ -106,6 +106,7 @@ Electron owns native windows, privileged IPC, desktop host credentials, SSH and 
 - The main process sets `--no-sparkplug` and starts the idle heap trim before the server graph loads, and the renderer's default `js-flags` carry both the 4 MB semi-space cap and the 50% heap growth cap. A command-line `--js-flags` replaces the renderer default; the main process reads V8 flags only from its real command line.
 - The idle trim never exposes a global `gc`. It absorbs undelivered GC records before deciding, and remembers the slack a trim could not return so it does not repeat against memory V8 keeps.
 - Unpackaged Dock branch badges take precedence over unread counts so worktree copies remain distinguishable. The window's development tape ignores pointer input and is reapplied on document readiness because inserted CSS lasts only until reload.
+- Windows 下防休眠通过 `windows-stay-awake.mjs` 启动隐藏 PowerShell 辅助进程调用 `SetThreadExecutionState(0x80000001)`（`ES_CONTINUOUS | ES_SYSTEM_REQUIRED`）阻止空闲休眠，避免 Electron `prevent-app-suspension` 仅阻止应用挂起却仍允许系统进入睡眠；停止保活或进程退出时终止辅助进程。
 
 ### Why the desktop server environment lives in its own module
 

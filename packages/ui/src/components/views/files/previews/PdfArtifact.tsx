@@ -1,5 +1,6 @@
 import React from 'react';
 
+import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/icon/Icon';
 import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
 import { useI18n } from '@/lib/i18n';
@@ -79,13 +80,39 @@ const PdfPageCanvas: React.FC<{
   );
 };
 
+const pdfContentKey = (url: string): string => {
+  try {
+    const parsed = new URL(url, 'http://localhost');
+    parsed.searchParams.delete('pl_url_token');
+    return parsed.toString();
+  } catch {
+    return url;
+  }
+};
+
+const PdfUpdatedBanner: React.FC<{ onReload: () => void }> = ({ onReload }) => {
+  const { t } = useI18n();
+  return (
+    <div className="flex shrink-0 items-center justify-between gap-2 bg-[var(--status-info-background)] px-3 py-1">
+      <span role="status" className="typography-meta min-w-0 text-[var(--status-info-text)]">
+        {t('filesView.artifact.pdf.updated')}
+      </span>
+      <Button type="button" variant="outline" size="xs" className="min-h-9 shrink-0" onClick={onReload}>
+        {t('filesView.artifact.pdf.reload')}
+      </Button>
+    </div>
+  );
+};
+
 const PdfPages: React.FC<{
   src: string;
   name: string;
   sizeBytes: number | null;
   download?: React.ReactNode;
   openPdf: OpenPdf;
-}> = ({ src, name, sizeBytes, download, openPdf }) => {
+  updateAvailable: boolean;
+  onReload: () => void;
+}> = ({ src, name, sizeBytes, download, openPdf, updateAvailable, onReload }) => {
   const { t } = useI18n();
   const [state, setState] = React.useState<
     | { status: 'loading' }
@@ -138,6 +165,7 @@ const PdfPages: React.FC<{
 
   return (
     <div className="flex h-full min-h-0 flex-col">
+      {updateAvailable && <PdfUpdatedBanner onReload={onReload} />}
       <ArtifactMetaBar items={[pages, formatArtifactSize(sizeBytes)]} />
       {state.status === 'failed' ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
@@ -181,13 +209,39 @@ export const PdfArtifact: React.FC<{
   sizeBytes: number | null;
   download?: React.ReactNode;
   openPdf?: OpenPdf;
-}> = ({ src, name, sizeBytes, download, openPdf = openWithPdfJs }) => {
+  updateAvailable?: boolean;
+  onReload?: () => void;
+}> = ({ src, name, sizeBytes, download, openPdf = openWithPdfJs, updateAvailable = false, onReload }) => {
+  const [displayed, setDisplayed] = React.useState({ name, src });
+  const isDifferentFile = displayed.name !== name;
+  if (isDifferentFile) {
+    setDisplayed({ name, src });
+  }
+  const activeSrc = isDifferentFile ? src : displayed.src;
+  const srcChanged = !isDifferentFile && pdfContentKey(src) !== pdfContentKey(displayed.src);
+  const showUpdateBanner = updateAvailable || srcChanged;
+  const handleReload = React.useCallback(() => {
+    setDisplayed({ name, src });
+    onReload?.();
+  }, [name, onReload, src]);
+
   if (hasBuiltInPdfViewer()) {
     return (
-      <div className="h-full overflow-hidden bg-[var(--surface-background)]">
-        <iframe src={src} className="h-full w-full border-0" title={name} />
+      <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[var(--surface-background)]">
+        {showUpdateBanner && <PdfUpdatedBanner onReload={handleReload} />}
+        <iframe src={activeSrc} className="min-h-0 w-full flex-1 border-0" title={name} />
       </div>
     );
   }
-  return <PdfPages src={src} name={name} sizeBytes={sizeBytes} download={download} openPdf={openPdf} />;
+  return (
+    <PdfPages
+      src={activeSrc}
+      name={name}
+      sizeBytes={sizeBytes}
+      download={download}
+      openPdf={openPdf}
+      updateAvailable={showUpdateBanner}
+      onReload={handleReload}
+    />
+  );
 };

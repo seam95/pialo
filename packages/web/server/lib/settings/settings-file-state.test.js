@@ -5,6 +5,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { createSettingsFileState } from './settings-file-state.js';
+import { writeSettingsFileAtomic } from './settings-file-replace.js';
 
 const roots = [];
 afterEach(async () => {
@@ -210,5 +211,33 @@ describe('settings file state', () => {
     expect(read.status).toBe('ok');
     expect(read.status === 'ok' ? read.document : null).toEqual(replacement);
     expect(setAside).toEqual([]);
+  });
+
+  it('preserves a symbolic link when writing settings atomically', async () => {
+    const { root } = await setup();
+    const targetDir = path.join(root, 'dotfiles');
+    await fs.mkdir(targetDir, { recursive: true });
+    const target = path.join(targetDir, 'settings.json');
+    const link = path.join(root, 'settings.json');
+    await fs.writeFile(target, '{"theme":"light"}');
+    await fs.symlink(target, link);
+
+    const written = await writeSettingsFileAtomic({ filePath: link, text: '{"theme":"dark"}', fsPromises: fs });
+
+    expect(written).toBe(await fs.realpath(target));
+    expect((await fs.lstat(link)).isSymbolicLink()).toBe(true);
+    expect(await fs.readFile(target, 'utf8')).toBe('{"theme":"dark"}');
+  });
+
+  it('writes through a dangling symbolic link without replacing the link', async () => {
+    const { root } = await setup();
+    const target = path.join(root, 'nested', 'settings.json');
+    const link = path.join(root, 'settings.json');
+    await fs.symlink(path.join('nested', 'settings.json'), link);
+
+    await writeSettingsFileAtomic({ filePath: link, text: '{"theme":"dark"}', fsPromises: fs });
+
+    expect((await fs.lstat(link)).isSymbolicLink()).toBe(true);
+    expect(await fs.readFile(target, 'utf8')).toBe('{"theme":"dark"}');
   });
 });

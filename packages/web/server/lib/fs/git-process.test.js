@@ -80,4 +80,33 @@ describe('filesystem Git process ownership', () => {
       }
     }, 15_000);
   }
+
+  it('hides gitignored filenames containing glob metacharacters in /api/fs/list', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'tr-git-literal-list-'));
+    try {
+      const { execFileSync } = await import('node:child_process');
+      execFileSync('git', ['init', '-q'], { cwd: root });
+      await fs.writeFile(path.join(root, '.gitignore'), '*.ignored\n');
+      for (const name of ['[foo].ignored', 'a*bar.ignored', '?baz.ignored', 'visible.txt']) {
+        await fs.writeFile(path.join(root, name), '');
+      }
+      const routes = new Map();
+      registerFsRoutes(
+        { get(route, handler) { routes.set(route, handler); }, post() {}, put() {}, delete() {} },
+        {
+          fsPromises: fs, path, spawn, os, crypto,
+          resolveGitBinaryForSpawn: () => 'git',
+          normalizeDirectoryPath: (value) => value,
+          resolveProjectDirectory: async () => ({ directory: root }),
+          buildAugmentedPath: () => process.env.PATH,
+          pialoUserConfigRoot: root,
+        },
+      );
+      const response = { status() { return this; }, json(value) { this.body = value; } };
+      await routes.get('/api/fs/list')({ query: { path: root, respectGitignore: 'true' } }, response);
+      expect(response.body.entries.map((entry) => entry.name)).toEqual(['.git', '.gitignore', 'visible.txt']);
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
 });

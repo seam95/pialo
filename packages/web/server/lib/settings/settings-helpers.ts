@@ -9,7 +9,7 @@ import type { normalizeTunnelProvider, normalizeTunnelMode, normalizeOptionalPat
 import { PROVIDER_LOGO_MIMES } from '../appearance/provider-logo-routes.js'; import { subsessionSettingsOf } from './subsession-settings.js';
 import { type ActivitySettings, sanitizeActivitySettings } from './sanitize-activity-settings.js';
 import { AGENT_TOOL_BOOLEAN_KEYS, VISUALIZE_BOOLEAN_KEYS, agentVisualizeEnabledOf } from './settings-agent-tools.js';
-import { getVisualizeNetworkPolicy } from '../security/visualize-policy.js';
+import { getVisualizeNetworkPolicy } from '../security/visualize-policy.js'; import { mergePersistedProjects } from './settings-projects.js';
 
 const PERMISSION_MODES = ['ask', 'safety', 'auto'] as const;
 type PermissionMode = (typeof PERMISSION_MODES)[number];
@@ -1239,27 +1239,18 @@ export const createSettingsHelpers = (dependencies: SettingsHelpersDependencies)
     return result;
   };
 
-  const mergePersistedSettings = (current: SettingsDocument, changes: SettingsDocument) => {
-    const baseBookmarks = Array.isArray(changes.securityScopedBookmarks)
-      ? changes.securityScopedBookmarks
-      : Array.isArray(current.securityScopedBookmarks)
-        ? current.securityScopedBookmarks
-        : [];
-
+  const mergePersistedSettings = (current: SettingsDocument, changes: SettingsDocument, options?: { removedProjectIds?: readonly string[] }) => {
+    const baseBookmarks = Array.isArray(changes.securityScopedBookmarks) ? changes.securityScopedBookmarks
+      : Array.isArray(current.securityScopedBookmarks) ? current.securityScopedBookmarks : [];
     const next: SettingsDocument = {
       ...current,
       ...changes,
-      securityScopedBookmarks: Array.from(
-        new Set(
-          baseBookmarks.filter((entry) => isString(entry) && entry.length > 0)
-        )
-      ),
+      securityScopedBookmarks: Array.from(new Set(baseBookmarks.filter((entry) => isString(entry) && entry.length > 0))),
     };
-
     if (Array.isArray(changes.sidebarSections) && Array.isArray(current.sidebarSections)) {
       next.sidebarSections = keepOmittedBuiltinSections(sanitizeSidebarSections(current.sidebarSections), changes.sidebarSections);
     }
-
+    mergePersistedProjects(current, next, changes, options?.removedProjectIds);
     return next;
   };
 

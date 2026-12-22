@@ -46,7 +46,10 @@ const isAllowedWebSocketPath = (pathname: string) => {
 
 const PENDING_FRAME_LIMIT = 128;
 const PENDING_BYTE_LIMIT = 4 * 1024 * 1024;
-const wireCloseCode = (code: number) => code === 1005 ? 1000 : code === 1006 ? 1011 : code;
+const RESERVED_CLOSE_CODES = new Set([1004, 1005, 1006, 1015]);
+export const sendableCloseCode = (code: number) => (
+  (code >= 1000 && code <= 1014 && !RESERVED_CLOSE_CODES.has(code)) || (code >= 3000 && code <= 4999) ? code : 1000
+);
 
 const rawDataBytes = (data: RawData): number => {
   if (Buffer.isBuffer(data)) return data.byteLength;
@@ -297,7 +300,7 @@ export const attachRealtimeProxy = ({ app, server, getDesktopRuntimeConfig, getU
     });
     upstream.on('close', (code, reason) => {
       if (client.readyState === WebSocket.OPEN || client.readyState === WebSocket.CONNECTING) {
-        client.close(wireCloseCode(code), reason);
+        client.close(sendableCloseCode(code), reason);
       }
     });
     upstream.on('error', () => {

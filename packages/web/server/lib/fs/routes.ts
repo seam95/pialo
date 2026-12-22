@@ -10,6 +10,7 @@ import { readTextFile } from './text-read.js';
 import { directoryReachability } from '../directory-reachability/index.js';
 import { createWorkspaceFileNameIndex } from './workspace-file-names.js';
 import { createFsSearchRuntime, createGitCheckIgnoreTimeoutMs } from './search.js';
+import { listLiteralIgnoredNames, splitIgnoreCheckNames } from './literal-ignore.js';
 import { EXEC_JOB_MAX_OUTPUT_BYTES } from './exec-output.js';
 import { runCommandInDirectory } from './exec-command.js';
 import { createExecJobStore } from './exec-jobs.js';
@@ -1934,46 +1935,38 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
       const ignoredPaths = new Set<string>();
       if (respectGitignore) {
         try {
-          const pathsToCheck = dirents.map((d) => d.name);
-          if (pathsToCheck.length > 0) {
+          const { plain, literal } = splitIgnoreCheckNames(dirents.map((d) => d.name));
+          if (plain.length > 0 || literal.length > 0) {
             try {
-              const result = await new Promise<string>((resolve) => {
-                const child = spawn(resolveGitBinaryForSpawn(), ['check-ignore', '--', ...pathsToCheck], {
-                  cwd: resolvedPath,
-                  windowsHide: true,
-                  stdio: ['ignore', 'pipe', 'ignore'],
-                });
-
-                let stdout = '';
-                let settled = false;
-                let timeout: ReturnType<typeof setTimeout> | null = null;
-                const finish = (value: string) => {
-                  if (settled) return;
-                  settled = true;
-                  if (timeout) clearTimeout(timeout);
-                  resolve(value);
-                };
-
-                if (gitCheckIgnoreTimeoutMs > 0) {
-                  timeout = setTimeout(() => {
-                    try {
-                      child.kill('SIGKILL');
-                    } catch {
-                      void 0;
-                    }
-                    finish('');
-                  }, gitCheckIgnoreTimeoutMs);
-                }
-
-                child.stdout.on('data', (data) => { stdout += data.toString(); });
-                child.on('close', () => finish(stdout));
-                child.on('error', () => finish(''));
+              const [plainResult, literalIgnored] = await Promise.all([
+                plain.length === 0 ? Promise.resolve('') : new Promise<string>((resolve) => {
+                  const child = spawn(resolveGitBinaryForSpawn(), ['check-ignore', '--', ...plain], {
+                    cwd: resolvedPath, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
+                  });
+                  let stdout = '';
+                  let settled = false;
+                  let timeout: ReturnType<typeof setTimeout> | null = null;
+                  const finish = (value: string) => {
+                    if (settled) return;
+                    settled = true;
+                    if (timeout) clearTimeout(timeout);
+                    resolve(value);
+                  };
+                  if (gitCheckIgnoreTimeoutMs > 0) {
+                    timeout = setTimeout(() => { try { child.kill('SIGKILL'); } catch { void 0; } finish(''); }, gitCheckIgnoreTimeoutMs);
+                  }
+                  child.stdout.on('data', (data) => { stdout += data.toString(); });
+                  child.on('close', () => finish(stdout));
+                  child.on('error', () => finish(''));
+                }),
+                listLiteralIgnoredNames({
+                  spawn, gitBinary: resolveGitBinaryForSpawn(), directory: resolvedPath, names: literal, timeoutMs: gitCheckIgnoreTimeoutMs,
+                }),
+              ]);
+              plainResult.split('\n').filter(Boolean).forEach((name) => {
+                ignoredPaths.add(path.join(resolvedPath, name.trim()));
               });
-
-              result.split('\n').filter(Boolean).forEach((name) => {
-                const fullPath = path.join(resolvedPath, name.trim());
-                ignoredPaths.add(fullPath);
-              });
+              for (const name of literalIgnored) ignoredPaths.add(path.join(resolvedPath, name));
             } catch {
               void 0;
             }

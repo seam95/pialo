@@ -32,6 +32,7 @@ import { clearAppCache } from './app-cache.mjs';
 import { hideWindow, isWindowHidePending, showWindow } from './window-hide.mjs';
 import { parseExternalUrl } from './external-url-policy.mjs';
 import { createWindowNavigationGuards } from './window-navigation-guards.mjs';
+import { createWindowsStayAwake } from './windows-stay-awake.mjs';
 import { shouldBlockPreviewFrameNavigation } from './preview-frame-navigation.mjs';
 import {
   BACKGROUND_START_ARG,
@@ -301,28 +302,22 @@ const state = {
   keepAwakeBlockerId: null,
 };
 
+const keepAwakeBlocker = process.platform === 'win32' ? createWindowsStayAwake({ log }) : powerSaveBlocker;
 const setDesktopKeepAwakeActive = (enabled) => {
   const currentId = state.keepAwakeBlockerId;
-  const isActive = Number.isInteger(currentId) && powerSaveBlocker.isStarted(currentId);
-
+  const isActive = Number.isInteger(currentId) && keepAwakeBlocker.isStarted(currentId);
   if (enabled) {
-    if (!isActive) {
-      state.keepAwakeBlockerId = powerSaveBlocker.start('prevent-app-suspension');
-    }
-    return Number.isInteger(state.keepAwakeBlockerId) && powerSaveBlocker.isStarted(state.keepAwakeBlockerId);
+    if (!isActive) state.keepAwakeBlockerId = keepAwakeBlocker.start('prevent-app-suspension');
+    return Number.isInteger(state.keepAwakeBlockerId) && keepAwakeBlocker.isStarted(state.keepAwakeBlockerId);
   }
-
-  if (isActive) {
-    powerSaveBlocker.stop(currentId);
-  }
+  if (isActive) keepAwakeBlocker.stop(currentId);
   state.keepAwakeBlockerId = null;
   return false;
 };
-
 const readDesktopKeepAwakeStatus = () => {
   const enabled = readSettingsRoot().desktopKeepAwakeEnabled === true;
   const currentId = state.keepAwakeBlockerId;
-  const active = Number.isInteger(currentId) && powerSaveBlocker.isStarted(currentId);
+  const active = Number.isInteger(currentId) && keepAwakeBlocker.isStarted(currentId);
   return { supported: true, enabled, active };
 };
 

@@ -107,4 +107,41 @@ describe('PdfArtifact', () => {
     });
     expect(container?.querySelector('iframe')?.getAttribute('src')).toBe(SRC);
   });
+
+  test('keeps the displayed PDF mounted when src updates on disk and reloads only on click', async () => {
+    setPdfViewer(true);
+    const updatedSrc = 'http://h/api/fs/raw?path=%2Frepo%2Fbook.pdf&rev=2&pl_url_token=t2';
+    const renewedTokenOnly = `${SRC}2`;
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    reactRoot = createRoot(container);
+    await act(async () => reactRoot?.render(
+      <I18nProvider>
+        <PdfArtifact src={SRC} name="book.pdf" sizeBytes={2048} />
+      </I18nProvider>,
+    ));
+    expect(container.querySelector('iframe')?.getAttribute('src')).toBe(SRC);
+    expect(container.querySelector('[role="status"]')).toBeNull();
+
+    await act(async () => reactRoot?.render(
+      <I18nProvider>
+        <PdfArtifact src={renewedTokenOnly} name="book.pdf" sizeBytes={2048} />
+      </I18nProvider>,
+    ));
+    expect(container.querySelector('[role="status"]')).toBeNull();
+
+    await act(async () => reactRoot?.render(
+      <I18nProvider>
+        <PdfArtifact src={updatedSrc} name="book.pdf" sizeBytes={2048} />
+      </I18nProvider>,
+    ));
+    expect(container.querySelector('iframe')?.getAttribute('src')).toBe(SRC);
+    expect(container.querySelector('[role="status"]')?.textContent).toContain('changed on disk');
+
+    await act(async () => {
+      container?.querySelector('button')?.click();
+    });
+    expect(container.querySelector('iframe')?.getAttribute('src')).toBe(updatedSrc);
+    expect(container.querySelector('[role="status"]')).toBeNull();
+  });
 });
