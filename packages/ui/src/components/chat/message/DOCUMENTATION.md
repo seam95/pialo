@@ -67,16 +67,14 @@ turn projection and scroll-follow policy.
   one ` (fork)` suffix and sends a custom title only after the reader edits it
   to non-empty text; the server otherwise reads the latest source title when
   the fork is confirmed.
-- Image preview measurements belong to their URL. An effect-based reset can
-  race the load event of a cached image and leave the viewer incorrectly sized.
-- 图片预览不会把小图放大超过原始分辨率。预览列保留 240 px 的最小宽度以容纳标题、下载和关闭按钮，图片自身按自然尺寸居中显示；只有标题栏和图片接收点击事件，小图两侧留白点击可穿透至背景关闭预览，标题栏与图片之间的间距属于标题栏底部内边距，点击该区域不会误关预览。
+- 图片查看器分为桌面/平板缩放卡片（`ImagePreviewCard`）与手机全屏查看器（`ImagePreviewPhone`）两种视图，通过 `useTabletLayout()` 分流；多图时在下一帧延迟渲染缩略图胶片条（`ImagePreviewStrip`），由 `IntersectionObserver` 按视口可见范围触发解码，全局并发上限 3 路且单张源像素上限 1 亿。
+- 图片预览测量结果按 URL 归属；单张图片与受保护字节上限为 50 MB / 1 亿像素，超出后显示过大提示。受保护图片和 `/api/pi/images/...` 引用经 `normalizeGalleryItem` 自动标记为 `protected` 并由 `useGalleryImageLoads` 按需通过 loader 拉取字节（手机模式同时预拉相邻两张），运行时端点切换前自动中止并清空缓存。
+- Escape 与移动端返回层接入 `usePreviewDismissLayer(open, close, stepBack)`：放大状态下先回退至适应窗口并复位手机工具栏，已处适应状态时再关闭灯箱；`closeAllBackLayers()` 直接走 `onDismiss` 跳过分步回退。桌面端在灯箱打开期间接管 `pialo:zoom` 缩放命令，`useComposerAbortEscape` 在 `isImagePreviewOpen` 为真时重置中止计时器。
 - 全局 `isImagePreviewOpen` 标志由 `ToolOutputDialog` 自身的挂载与显隐生命周期同步，打开时置为真，关闭、卸载或随 `KeepAlive` 会话隐藏时自动复位，调用方无需重复维护该标志。
 - 纯空白或不含附件与提示来源的用户消息默认视为隐藏消息，不渲染空白气泡；带有文件附件或显式 `promptOrigin`（如计划模式提示）的消息仍保持可见。
 - A quote popover's shadow belongs to the outer box that hugs its card. Keeping
   it off the backdrop-filter element preserves the card's matching radius.
-- Image downloads read an owner-supplied loader or an inline data/object URL.
-  The viewer does not fetch arbitrary remote or runtime asset URLs. Export geometry and runtime save contracts are documented
-  in [message parts](parts/DOCUMENTATION.md#turn-footer-copy-and-image).
+- 图片下载与手持浏览器 Web Share 统一走 `usePictureActions`：读取条目自带的 `blob`、owner 提供的 `load`、`fetchPiImageBlob` 或内联 data/blob URL，不主动抓取任意远程 URL。导出几何与运行时保存契约见 [message parts](parts/DOCUMENTATION.md#turn-footer-copy-and-image)。
 - 用户消息正文中已经以 `[文件名]` 或匹配附件名的本地路径链接 `[文件名](/path)` 引用的附件（包括文本附件与图片），顶部 `MessageFilesDisplay` 不再重复绘制卡片，统一通过正文或可见评论上下文中的可点击 chip 打开预览弹窗。未在可见正文或评论中引用的附件（以及仅出现在代码块或行内代码中的字面文本）仍显示在顶部卡片区。
 - 划词工具栏的快捷回复组最多读取 5 条 `selectionQuickReplies` 预设（忽略空白文本项，全空时整组不渲染）。点击预设把选中内容与对应回复文本作为 `chat-quote` 草稿附加到当前聊天列的评论作用域并保留已有草稿和附件，绝不自动发送或入队；目标缺失、运行时不匹配或草稿槽已满时保留当前选区并提示错误。桌面端附加后聚焦输入框，移动端不主动拉起键盘且在 1 至 2 条时显示文字标签、3 至 5 条时改为等宽单行纯图标。
 
@@ -86,9 +84,13 @@ turn projection and scroll-follow policy.
 
 A Mermaid source URL can name the UI origin, the active remote server or an external host. `runtimeFetch` owns that distinction so active-server reads retain authentication even when the UI has another origin; external URLs keep their destination without runtime credentials. Inline data/blob image reads use `fetchBypassingRuntimeBridge`.
 
-### 为什么小图预览保留最小列宽且只放行两侧穿透点击
+### 为什么图片灯箱拆分为桌面卡片与手机全屏双视图并延迟解码缩略图
 
-把小图拉大到视口尺寸会让低分辨率徽章或图标模糊失真，但直接把外层列缩到图片宽度又会挤扁标题栏和下载、关闭按钮。`imagePreviewLayout.ts` 将列宽下限固定为 240 px，图片自身保持不大于自然尺寸并在列内居中。列容器设为 `pointer-events-none`，仅标题栏和图片区域接收点击，这样小图左右两侧的空白区域可以直接把点击传递给背景以关闭预览；标题栏底部使用 `pb-2` 充当与图片之间的间隔，避免点到缝隙时意外关闭。
+桌面和平板需要围绕图片居中的悬浮卡片、标题栏缩放控件与快捷键，手机需要全屏沉浸、安全区、单击切换工具栏、邻页跟随滑动与下拉关闭手势。把两套布局拆成独立组件可避免在一个视图里堆积平台分支。缩略图条在首帧后挂载并仅对视口附近条目做 `createImageBitmap` 限流解码，防止多图会话在打开灯箱瞬间同时解码大图卡住主线程。
+
+### 为什么受保护与 Pi 图片字节由 `useGalleryImageLoads` 统一管理
+
+受保护图片无法直接作为 `<img>` 的 `src` 发送认证头或跨过运行时桥接，统一由 loader 拉取 `Blob` 并交由 `useBlobImageUrl` 复用对象 URL，可以在切图、关闭和切换运行时端点时集中中止请求并释放内存。
 
 ### Why selection overlays use text rectangles and not whole Range boxes
 

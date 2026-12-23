@@ -655,6 +655,17 @@ button:enabled:hover > .tr-action-disc:not([data-idle]) {
   box-shadow: inset 0 0 0 1px var(--tr-edge-muted);
 }
 
+.tr-checkerboard {
+  background-color: var(--background);
+  background-image: conic-gradient(
+    color-mix(in srgb, var(--foreground) 14%, var(--background)) 25%,
+    transparent 0 50%,
+    color-mix(in srgb, var(--foreground) 14%, var(--background)) 0 75%,
+    transparent 0
+  );
+  background-size: var(--tr-checker-size, 16px) var(--tr-checker-size, 16px);
+}
+
 .tr-tile-hover:hover {
   background-color: color-mix(in srgb, var(--foreground) 4%, var(--surface-background));
 }

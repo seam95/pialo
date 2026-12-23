@@ -2,6 +2,7 @@ import React, { act } from 'react';
 import { expect, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import { ThemeProvider } from './ThemeProvider';
+import { claimZoomCommands, type ZoomCommand } from '@/lib/zoomCommands';
 import { useUIStore } from '@/stores/useUIStore';
 
 test('zoom works without App menu listeners and routes by focused content', async () => {
@@ -89,6 +90,15 @@ test('zoom works without App menu listeners and routes by focused content', asyn
     await act(async () => zoom('zoom-in'));
     expect(useUIStore.getState().fontSize).toBe(110);
     expect(useUIStore.getState().codeFontSize).toBe(13);
+    await act(async () => zoom('zoom-reset'));
+    const claimed: ZoomCommand[] = [];
+    const releaseZoom = claimZoomCommands((command) => claimed.push(command));
+    await act(async () => zoom('zoom-in'));
+    expect(claimed).toEqual(['zoom-in']);
+    expect(useUIStore.getState().fontSize).toBe(100);
+    releaseZoom();
+    await act(async () => zoom('zoom-in'));
+    expect(useUIStore.getState().fontSize).toBe(110);
     await act(async () => zoom('zoom-reset'));
     await act(async () => thirdRoot.unmount());
     mountedRoots.pop();

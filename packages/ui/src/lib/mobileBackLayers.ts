@@ -7,15 +7,15 @@ const OPEN_POPUP_SELECTOR = [
   '[data-open][role="presentation"]',
 ].join(', ');
 
-const overlayLayers: Array<{ close: () => void }> = [];
+const overlayLayers: Array<{ close: () => void; dismiss: () => void }> = [];
 const overlayListeners = new Set<() => void>();
 
 const notifyOverlayListeners = (): void => {
   overlayListeners.forEach((listener) => listener());
 };
 
-export function registerBackLayer(close: () => void): () => void {
-  const layer = { close };
+export function registerBackLayer(close: () => void, dismiss: () => void = close): () => void {
+  const layer = { close, dismiss };
   overlayLayers.push(layer);
   notifyOverlayListeners();
   return () => {
@@ -68,4 +68,8 @@ export function closeTopmostBackLayer(): boolean {
   if (!top) return false;
   top.close();
   return true;
+}
+
+export function closeAllBackLayers(): void {
+  [...overlayLayers].reverse().forEach((layer) => layer.dismiss());
 }
