@@ -10,7 +10,11 @@ describe('WorkStatusMcpSection', () => {
   let act: typeof import('react')['act'];
   let I18nProvider: typeof import('@/lib/i18n')['I18nProvider'];
   let piClient: typeof import('@/lib/pi/client')['piClient'];
-  let useMcpSwitchModeStore: typeof import('@/stores/useMcpSwitchModeStore')['useMcpSwitchModeStore'];
+  let useUIStore: typeof import('@/stores/useUIStore')['useUIStore'];
+  let useProjectsStore: typeof import('@/stores/useProjectsStore')['useProjectsStore'];
+  let useSessionUIStore: typeof import('@/sync/session-ui-store')['useSessionUIStore'];
+  let useMcpPendingSelectionStore: typeof import('@/components/sections/mcp/mcpPendingSelection')['useMcpPendingSelectionStore'];
+  let useProjectCapabilityViewStore: typeof import('@/components/sections/projects/projectSettingsTabs')['useProjectCapabilityViewStore'];
   let WorkStatusMcpSection: typeof import('./WorkStatusMcpSection')['WorkStatusMcpSection'];
   const descriptors = new Map<string, PropertyDescriptor | undefined>();
   const spies: Array<{ mockRestore: () => void }> = [];
@@ -41,23 +45,37 @@ describe('WorkStatusMcpSection', () => {
     const reactDomClient = await import('react-dom/client');
     const i18nModule = await import('@/lib/i18n');
     const clientModule = await import('@/lib/pi/client');
-    const modeStoreModule = await import('@/stores/useMcpSwitchModeStore');
+    const uiModule = await import('@/stores/useUIStore');
+    const projectsModule = await import('@/stores/useProjectsStore');
+    const sessionUiModule = await import('@/sync/session-ui-store');
+    const pendingModule = await import('@/components/sections/mcp/mcpPendingSelection');
+    const projectTabsModule = await import('@/components/sections/projects/projectSettingsTabs');
     const sectionModule = await import('./WorkStatusMcpSection');
     act = reactModule.act;
     I18nProvider = i18nModule.I18nProvider;
     piClient = clientModule.piClient;
-    useMcpSwitchModeStore = modeStoreModule.useMcpSwitchModeStore;
+    useUIStore = uiModule.useUIStore;
+    useProjectsStore = projectsModule.useProjectsStore;
+    useSessionUIStore = sessionUiModule.useSessionUIStore;
+    useMcpPendingSelectionStore = pendingModule.useMcpPendingSelectionStore;
+    useProjectCapabilityViewStore = projectTabsModule.useProjectCapabilityViewStore;
     WorkStatusMcpSection = sectionModule.WorkStatusMcpSection;
-    useMcpSwitchModeStore.setState({ runtimeOnly: false });
+    useMcpPendingSelectionStore.getState().clear();
+    useProjectsStore.setState({ projects: [{ id: 'proj-1', path: '/repo', label: 'Repo' }] });
+    useSessionUIStore.setState({
+      availableWorktreesByProject: new Map([
+        ['/repo', [{ path: '/repo-wt', projectDirectory: '/repo', branch: 'feat', label: 'wt' }]],
+      ]),
+    });
     host = document.createElement('div');
     document.body.append(host);
     root = reactDomClient.createRoot(host);
   });
 
   afterEach(async () => {
-    await act(async () => root.unmount());
+    if (root) await act(async () => root.unmount());
     for (const spy of spies.splice(0)) spy.mockRestore();
-    useMcpSwitchModeStore.setState({ runtimeOnly: false });
+    useMcpPendingSelectionStore.getState().clear();
     await dom.happyDOM.abort();
     dom.close();
     for (const [name, descriptor] of descriptors) {
@@ -67,28 +85,27 @@ describe('WorkStatusMcpSection', () => {
     descriptors.clear();
   });
 
-  test('shows active servers, folds disabled servers, and sends temporary toggles when enabled', async () => {
+  test('lists every server without switches and opens matching global or project settings detail', async () => {
     const snapshot: McpStatusSnapshot = {
-      directory: '/repo',
+      directory: '/repo-wt',
       projectTrusted: true,
       servers: [
+        {
+          name: 'engram',
+          scope: 'user',
+          source: '/home/.agents/mcp.json',
+          transport: 'stdio',
+          state: 'connected',
+          enabled: true,
+          globalEnabled: true,
+          fingerprint: 'fp-1',
+          target: 't-1',
+        },
         {
           name: 'docs',
           scope: 'project',
           source: '/repo/.agents/mcp.json',
           transport: 'http',
-          state: 'connected',
-          enabled: true,
-          globalEnabled: true,
-          temporary: true,
-          fingerprint: 'fp-1',
-          target: 't-1',
-        },
-        {
-          name: 'legacy',
-          scope: 'project',
-          source: '/repo/.agents/mcp.json',
-          transport: 'stdio',
           state: 'disabled',
           enabled: false,
           globalEnabled: true,
@@ -97,7 +114,6 @@ describe('WorkStatusMcpSection', () => {
         },
       ],
     };
-    const toggleCalls: Array<unknown[]> = [];
     const pushSpy = spyOn(piClient, 'subscribePushes');
     pushSpy.mockReturnValue(() => undefined);
     const statusSpy = spyOn(piClient, 'subscribeStatus');
@@ -106,46 +122,60 @@ describe('WorkStatusMcpSection', () => {
       spyOn(piClient, 'mcpStatus').mockResolvedValue(snapshot),
       pushSpy,
       statusSpy,
-      spyOn(piClient, 'mcpSetServerEnabled').mockImplementation(async (...args) => {
-        toggleCalls.push(args);
-        return snapshot;
-      }),
     );
-    useMcpSwitchModeStore.setState({ runtimeOnly: true });
+
+    const openSettingsAt = spyOn(useUIStore.getState(), 'openSettingsAt');
+    const setSelectedProject = spyOn(useUIStore.getState(), 'setSettingsProjectsSelectedId');
+    spies.push(openSettingsAt, setSelectedProject);
 
     await act(async () => {
       root.render(
         <I18nProvider>
-          <WorkStatusMcpSection sessionId="ses-1" directory="/repo" />
+          <WorkStatusMcpSection directory="/repo-wt" />
         </I18nProvider>,
       );
       await Promise.resolve();
       await Promise.resolve();
     });
 
+    expect(host.querySelector('[role="switch"]')).toBeNull();
+    expect(host.textContent).toContain('engram');
     expect(host.textContent).toContain('docs');
-    expect(host.textContent).toContain('Temporary');
-    expect(host.textContent).not.toContain('legacy');
-    expect(host.textContent).toContain('Show 1 disabled');
+    expect(host.textContent).toContain('Global');
+    expect(host.textContent).toContain('Project');
 
-    const docsSwitch = host.querySelector<HTMLButtonElement>('[aria-label="Toggle docs"]');
-    if (!docsSwitch) throw new Error('Missing MCP toggle switch');
-    await act(async () => {
-      docsSwitch.click();
-      await Promise.resolve();
+    const buttons = [...host.querySelectorAll<HTMLButtonElement>('button')];
+    const engramButton = buttons.find((button) => {
+      const labelledBy = button.getAttribute('aria-labelledby');
+      return labelledBy ? document.getElementById(labelledBy)?.textContent?.includes('engram') : false;
     });
-    expect(toggleCalls).toEqual([['/repo', 'docs', false, 'project', true]]);
+    const docsButton = buttons.find((button) => {
+      const labelledBy = button.getAttribute('aria-labelledby');
+      return labelledBy ? document.getElementById(labelledBy)?.textContent?.includes('docs') : false;
+    });
+    if (!engramButton || !docsButton) throw new Error('Missing MCP row buttons');
 
-    const expandButton = [...host.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')]
-      .find((button) => {
-        const labelledBy = button.getAttribute('aria-labelledby');
-        return labelledBy ? document.getElementById(labelledBy)?.textContent?.includes('Show 1 disabled') : false;
-      });
-    if (!expandButton) throw new Error('Missing disabled fold button');
     await act(async () => {
-      expandButton.click();
+      engramButton.click();
     });
-    expect(host.textContent).toContain('legacy');
+    expect(useMcpPendingSelectionStore.getState().pending).toEqual({
+      scope: 'user',
+      name: 'engram',
+      directory: null,
+    });
+    expect(openSettingsAt.mock.calls.at(-1)).toEqual(['mcp']);
+
+    await act(async () => {
+      docsButton.click();
+    });
+    expect(useMcpPendingSelectionStore.getState().pending).toEqual({
+      scope: 'project',
+      name: 'docs',
+      directory: '/repo',
+    });
+    expect(setSelectedProject.mock.calls.at(-1)).toEqual(['proj-1']);
+    expect(openSettingsAt.mock.calls.at(-1)).toEqual(['projects', 'projects.capability.mcp']);
+    expect(useProjectCapabilityViewStore.getState().view).toBe('mcp');
   });
 
   test('renders nothing when the directory has no MCP servers', async () => {
@@ -166,7 +196,7 @@ describe('WorkStatusMcpSection', () => {
     await act(async () => {
       root.render(
         <I18nProvider>
-          <WorkStatusMcpSection sessionId="ses-1" directory="/repo" />
+          <WorkStatusMcpSection directory="/repo" />
         </I18nProvider>,
       );
       await Promise.resolve();

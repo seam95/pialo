@@ -1116,6 +1116,54 @@ describe('McpSettingsPage', () => {
       });
     }
   });
+
+  test('opens pending server detail once the matching directory status arrives', async () => {
+    const { useMcpPendingSelectionStore } = await import('@/components/sections/mcp/mcpPendingSelection');
+    useMcpPendingSelectionStore.getState().request({
+      scope: 'project',
+      name: 'docs',
+      directory: '/repo/alpha',
+    });
+    try {
+      await setup({
+        servers: [
+          server({ name: 'docs', state: 'connected', scope: 'project' }),
+        ],
+      });
+      const container = await render({ workbench: true });
+      await settle();
+
+      expect(container.textContent).toContain('docs');
+      expect(useMcpPendingSelectionStore.getState().pending).toBeNull();
+      expect(container.textContent).toContain('Test');
+      expect(container.textContent).not.toContain('Add server');
+    } finally {
+      useMcpPendingSelectionStore.getState().clear();
+    }
+  });
+
+  test('clears a pending server that belongs to another directory after status loads', async () => {
+    const { useMcpPendingSelectionStore } = await import('@/components/sections/mcp/mcpPendingSelection');
+    useMcpPendingSelectionStore.getState().request({
+      scope: 'project',
+      name: 'docs',
+      directory: '/repo/other',
+    });
+    try {
+      await setup({
+        servers: [
+          server({ name: 'docs', state: 'connected', scope: 'project' }),
+        ],
+      });
+      const container = await render({ workbench: true });
+      await settle();
+
+      expect(useMcpPendingSelectionStore.getState().pending).toBeNull();
+      expect(container.textContent).toContain('Add server');
+    } finally {
+      useMcpPendingSelectionStore.getState().clear();
+    }
+  });
 });
 
 describe('useProviderAuth MCP login isolation', () => {

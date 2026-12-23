@@ -1,4 +1,5 @@
 import React from 'react';
+import type { SessionContextBreakdown } from '@pialo/contracts';
 import { toast } from 'sonner';
 import type { Message } from '@/lib/pi/model';
 
@@ -41,6 +42,7 @@ type Props = {
   directory: string | null;
   embedded?: boolean;
   spacer?: 'before' | 'after';
+  breakdown?: SessionContextBreakdown | null;
 };
 
 type SessionContextSummary = {
@@ -71,7 +73,7 @@ const isSameContextSummary = (left: SessionContextSummary, right: SessionContext
   return true;
 };
 
-export const WorkStatusSessionSection: React.FC<Props> = ({ sessionId, directory, embedded = false, spacer }) => {
+export const WorkStatusSessionSection: React.FC<Props> = ({ sessionId, directory, embedded = false, spacer, breakdown: providedBreakdown }) => {
   const { t } = useI18n();
   const touch = React.useContext(WorkStatusTouchContext);
   const openContextOverview = useUIStore((state) => state.openContextOverview);
@@ -114,7 +116,8 @@ export const WorkStatusSessionSection: React.FC<Props> = ({ sessionId, directory
   const cost = totalCost !== null && totalCost > 0 ? totalCost : null;
   const showCostBreakdown = cost !== null && subagentCount > 0 && subagentCost > 0;
 
-  const { breakdown } = useSessionContextBreakdown(sessionId, directory);
+  const ownBreakdown = useSessionContextBreakdown(sessionId, directory, { enabled: providedBreakdown === undefined });
+  const breakdown = providedBreakdown !== undefined ? providedBreakdown : ownBreakdown.breakdown;
   const effectiveBreakdown = React.useMemo(() => {
     if (!breakdown) return null;
     if (contextUsage?.state === 'compacted' && !breakdown.compacted) {
@@ -391,7 +394,7 @@ export const WorkStatusSessionSection: React.FC<Props> = ({ sessionId, directory
   }
 
   return (
-    <WorkStatusSection title={t('chat.workStatus.section.session')} icon="chat-4" action={openContextAction}>
+    <WorkStatusSection sectionId="session" title={t('chat.workStatus.section.session')} icon="chat-4" action={openContextAction}>
       {content}
     </WorkStatusSection>
   );

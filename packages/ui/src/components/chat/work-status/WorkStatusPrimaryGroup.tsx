@@ -1,4 +1,6 @@
 import React from 'react';
+import type { SessionContextBreakdown } from '@pialo/contracts';
+
 import { useI18n } from '@/lib/i18n';
 import { useGitStore } from '@/stores/useGitStore';
 import { useRuntimeAPIs } from '@/hooks/useRuntimeAPIs';
@@ -28,10 +30,11 @@ type Props = {
   showSession: boolean;
   showRepository: boolean;
   mergedAt: 'session' | 'repository' | null;
+  breakdown?: SessionContextBreakdown | null;
   children: (sections: { session: React.ReactNode; repository: React.ReactNode }) => React.ReactNode;
 };
 
-export const WorkStatusPrimaryGroup: React.FC<Props> = ({ sessionId, directory, showSession, showRepository, mergedAt, children }) => {
+export const WorkStatusPrimaryGroup: React.FC<Props> = ({ sessionId, directory, showSession, showRepository, mergedAt, breakdown, children }) => {
   const { t } = useI18n();
   const touch = React.useContext(WorkStatusTouchContext);
   const { git } = useRuntimeAPIs();
@@ -213,10 +216,11 @@ export const WorkStatusPrimaryGroup: React.FC<Props> = ({ sessionId, directory, 
         directory={directory}
         embedded
         spacer={mergedAt === 'repository' ? 'before' : 'after'}
+        breakdown={breakdown}
       />
     );
     const combined = (
-      <WorkStatusSection title={`${projectTitle} · ${sessionTitle}`} headless>
+      <WorkStatusSection sectionId={mergedAt} title={`${projectTitle} · ${sessionTitle}`} headless>
         {mergedAt === 'repository' ? (
           <>
             {repositoryRows}
@@ -234,9 +238,10 @@ export const WorkStatusPrimaryGroup: React.FC<Props> = ({ sessionId, directory, 
   }
 
   return children({
-    session: showSession ? <WorkStatusSessionSection sessionId={sessionId} directory={directory} /> : null,
+    session: showSession ? <WorkStatusSessionSection sessionId={sessionId} directory={directory} breakdown={breakdown} /> : null,
     repository: hasRepository ? (
       <WorkStatusSection
+        sectionId="repository"
         title={projectTitle}
         icon="folder"
         subject={touch ? projectLabel : undefined}

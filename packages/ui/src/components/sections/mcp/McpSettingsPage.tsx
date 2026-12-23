@@ -23,6 +23,7 @@ import { McpImportPanel } from './McpImportPanel';
 import { McpSwitchRuntimeOnlyCheckbox } from './McpSwitchRuntimeOnlyCheckbox';
 import { McpServerDetail } from './McpServerDetail';
 import { McpServerEditorDialog } from './McpServerEditorDialog';
+import { useMcpPendingSelection } from '@/hooks/useMcpPendingSelection';
 import {
   MCP_STATE_DOT_CLASS,
   MCP_STATE_LABEL_KEY,
@@ -58,6 +59,10 @@ export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory
 
   const backToList = (): void => { setSelection(null); };
   useCapabilityDetailReset(backToList, `${directory ?? ''}\0${runtimeKey}`);
+
+  useMcpPendingSelection(directory, actions.status, actions.loading, (scope, name) => {
+    setSelection({ directory, runtimeKey, scope, name });
+  });
 
   const servers = actions.status?.servers ?? [];
   const filtered = servers.filter((server) => (

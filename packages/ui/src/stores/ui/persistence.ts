@@ -37,12 +37,18 @@ const skippingAdoptions = <S>(storage: DeferredPersistStorage<S> | undefined): D
 
 const uiStorePersistOptions = {
   name: 'pialo.ui-store',
-  version: 40,
+  version: 41,
   migrate: (persistedState, version) => {
     if (!persistedState || typeof persistedState !== 'object') {
       return persistedState;
     }
     const state = persistedState as Record<string, unknown>;
+
+    if (version < 41 && state.workStatusHiddenSectionsExplicit !== true) {
+      const hidden = Array.isArray(state.workStatusHiddenSections) ? [...state.workStatusHiddenSections] : [];
+      if (!hidden.includes('mcp')) hidden.push('mcp');
+      state.workStatusHiddenSections = hidden;
+    }
 
     if (version < 40) {
       const replies = selectionQuickRepliesFromApprovalText(state.selectionApprovalText);

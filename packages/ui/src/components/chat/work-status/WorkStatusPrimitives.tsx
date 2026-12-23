@@ -8,12 +8,13 @@ import type { IconName } from '@/components/icon/icons';
 import { useSettledHeightMorphRef } from '@/lib/motion/useSizeMorph';
 import { useI18n } from '@/lib/i18n';
 import { shouldFoldRows, useListFold } from './listFold';
-import { WorkStatusSettleKeyContext } from './settleContext';
+import { WORK_STATUS_SECTION_CATEGORY, type WorkStatusCategory, type WorkStatusSectionId } from './sections';
 import { WorkStatusTouchContext } from './touchContext';
 
 
 const TOUCH_SECTION_CLASS = 'flex flex-col [&:not(:first-child)]:mt-5';
-const CARD_CLASS = 'tr-tile flex flex-col rounded-xl p-1 *:shrink-0 [&:not(:first-child)]:mt-2';
+const DESKTOP_SECTION_CLASS = 'flex flex-col *:shrink-0';
+const PANEL_CARD_CLASS = 'tr-tile tr-work-status-card flex flex-col rounded-xl p-1.5 *:shrink-0';
 
 const HEADING_CLASS = 'text-[0.8125rem] font-medium text-muted-foreground';
 const TOUCH_HEADING_CLASS = 'typography-meta font-semibold text-muted-foreground';
@@ -25,14 +26,33 @@ const TouchCard: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <div className="flex flex-col rounded-xl bg-foreground/[0.03] py-0.5">{children}</div>
 );
 
+export const WorkStatusPanelCard: React.FC<{
+  settleKey: string | null;
+  children: React.ReactNode;
+}> = ({ settleKey, children }) => {
+  const morph = useSettledHeightMorphRef(settleKey);
+  return (
+    <div ref={morph} className={PANEL_CARD_CLASS}>
+      {children}
+    </div>
+  );
+};
+
+const SECTION_CATEGORY_MAP = new Map<string, WorkStatusCategory>(Object.entries(WORK_STATUS_SECTION_CATEGORY));
+
 export const WorkStatusCard: React.FC<{
   label: string;
   sectionId?: string;
   children: React.ReactNode;
 }> = ({ label, sectionId, children }) => {
-  const morph = useSettledHeightMorphRef(React.useContext(WorkStatusSettleKeyContext));
+  const resolvedCategory = sectionId ? SECTION_CATEGORY_MAP.get(sectionId) : undefined;
   return (
-    <section ref={morph} aria-label={label} data-work-status-section={sectionId} className={CARD_CLASS}>
+    <section
+      aria-label={label}
+      data-work-status-section={sectionId}
+      data-work-status-category={resolvedCategory}
+      className={DESKTOP_SECTION_CLASS}
+    >
       {children}
     </section>
   );
@@ -40,19 +60,20 @@ export const WorkStatusCard: React.FC<{
 
 export const WorkStatusSection: React.FC<{
   title: string;
+  sectionId?: WorkStatusSectionId;
   icon?: IconName;
   subject?: React.ReactNode;
   summary?: React.ReactNode;
   action?: React.ReactNode;
   headless?: boolean;
   children: React.ReactNode;
-}> = ({ title, subject, summary, action, headless = false, children }) => {
+}> = ({ title, sectionId, subject, summary, action, headless = false, children }) => {
   const touch = React.useContext(WorkStatusTouchContext);
   const trailing = summary ?? subject;
   const hasTrailing = trailing !== undefined && trailing !== null;
   if (!touch) {
     return (
-      <WorkStatusCard label={title}>
+      <WorkStatusCard label={title} sectionId={sectionId}>
         {headless ? null : (
           <div
             data-work-status-heading

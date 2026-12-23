@@ -121,7 +121,7 @@ export const WorkStatusPinnedSection: React.FC<Props> = ({ sessionId, directory 
   if (pinned.length === 0) return null;
 
   return (
-    <WorkStatusSection title={t('chat.workStatus.section.pinned')} icon="pushpin">
+    <WorkStatusSection sectionId="pinned" title={t('chat.workStatus.section.pinned')} icon="pushpin">
       <WorkStatusRowFold
         resetKey={sessionId}
         limit={PINNED_LIMIT}
