@@ -26,6 +26,8 @@ import { useReportWorkStatusPresence } from './presenceContext';
 import { formatCost } from './subagentCost';
 import { WorkStatusTouchContext } from './touchContext';
 import { useSubagentCostRollup } from './useSubagentCostRollup';
+import { collectSessionImages, isSameSessionImageList } from './sessionImages';
+import { WorkStatusImages } from './WorkStatusImages';
 import {
   ContextRing,
   WorkStatusNote,
@@ -137,12 +139,24 @@ export const WorkStatusSessionSection: React.FC<Props> = ({ sessionId, directory
     [effectiveBreakdown, liveTotalTokens],
   );
 
+  const sessionImages = useSessionMessagesSelector(
+    sessionId ?? '',
+    directory ?? undefined,
+    React.useCallback(
+      (messages: Message[], state: State) => collectSessionImages(messages, state.part, directory),
+      [directory],
+    ),
+    isSameSessionImageList,
+    true,
+  );
+
   const scopeKey = `${directory ?? ''}\0${sessionId ?? ''}`;
   const [compactingScope, setCompactingScope] = React.useState<string | null>(null);
   const compacting = compactingScope === scopeKey;
 
   const hasContextReading = contextUsage !== null || breakdownView !== null;
-  const hasSession = hasContextReading;
+  const hasImages = Boolean(sessionId) && sessionImages.length > 0;
+  const hasSession = hasContextReading || hasImages;
 
   useReportWorkStatusPresence('session', hasSession);
 
@@ -269,92 +283,99 @@ export const WorkStatusSessionSection: React.FC<Props> = ({ sessionId, directory
 
   const content = (
     <>
-      <WorkStatusRow
-        leading={(
-          <span className="flex size-[13px] shrink-0 items-center justify-center">
-            <ContextRing
-              percent={isCompacted ? 0 : (effectivePercent ?? 0)}
-              arcColor={ringColor}
-              className="size-3.5 text-muted-foreground"
-            />
-          </span>
-        )}
-        onClick={!touch && directory ? openContext : undefined}
-        ariaLabel={!touch && directory ? t('chat.workStatus.action.openContext') : undefined}
-        label={t('chat.workStatus.context.label')}
-        value={headlineValue}
-        tooltip={contextMetaTooltip}
-      />
-      {showHighWaterCompact ? (
-        <div
-          data-high-water-compact=""
-          className={cn(
-            'flex items-center justify-between gap-2',
-            touch ? 'mx-2.5 my-1.5 rounded-lg px-2.5 py-1.5' : 'mx-1.5 my-1 rounded-md px-2 py-1',
-          )}
-          style={usageTone === 'critical'
-            ? { backgroundColor: 'var(--status-error-background)', color: 'var(--status-error-text)' }
-            : { backgroundColor: 'var(--status-warning-background)', color: 'var(--status-warning-text)' }}
-        >
-          <span className="flex min-w-0 items-center gap-1.5">
-            <Icon name="alert" className="size-[13px] shrink-0" />
-            <span className={cn('min-w-0 truncate tabular-nums', touch ? 'typography-meta' : 'text-[0.75rem]')}>
-              {autoCompactRemaining !== null
-                ? t('contextInspector.window.toAutoCompact', { tokens: formatContextTokens(autoCompactRemaining) })
-                : t('contextInspector.window.free', { tokens: formatContextTokens(freeRemaining ?? 0) })}
-            </span>
-          </span>
-          <Button
-            variant="outline"
-            size={touch ? 'lg' : 'xs'}
-            className="shrink-0"
-            disabled={compactDisabled}
-            aria-label={compacting || hasRunningCompaction
-              ? t('contextInspector.action.compacting')
-              : t('contextInspector.action.compact')}
-            onClick={() => void handleCompact()}
-          >
-            {compacting || hasRunningCompaction
-              ? <Spinner className="size-3" />
-              : <Icon name="fullscreen-exit" className="size-3" />}
-            <span>
-              {compacting || hasRunningCompaction
-                ? t('contextInspector.action.compacting')
-                : t('contextInspector.action.compact')}
-            </span>
-          </Button>
-        </div>
-      ) : null}
-      {isCompacted ? (
-        <WorkStatusNote tooltip={t('contextUsage.compacted.description')}>{t('contextUsage.compacted.short')}</WorkStatusNote>
-      ) : null}
-      {!touch && (cacheHitText !== null || trailingMeta.length > 0) ? (
-        <div className="mx-1.5 mb-1 flex min-w-0 items-baseline justify-between gap-3 text-[0.6875rem] leading-4 tabular-nums text-muted-foreground">
-          {cacheHitText !== null ? (
-            <Tooltip delayDuration={300}>
-              <TooltipTrigger asChild>
-                <span tabIndex={0} className="shrink-0">{t('chat.workStatus.replyCacheShort', { value: cacheHitText })}</span>
-              </TooltipTrigger>
-              <TooltipContent side="top" sideOffset={4}>
-                <span className="flex flex-col gap-0.5">
-                  <span>{t('chat.workStatus.replyCacheHit')}</span>
-                  <span className="text-muted-foreground">{t('chat.workStatus.replyCacheHitDescription')}</span>
+      {hasContextReading ? (
+        <>
+          <WorkStatusRow
+            leading={(
+              <span className="flex size-[13px] shrink-0 items-center justify-center">
+                <ContextRing
+                  percent={isCompacted ? 0 : (effectivePercent ?? 0)}
+                  arcColor={ringColor}
+                  className="size-3.5 text-muted-foreground"
+                />
+              </span>
+            )}
+            onClick={!touch && directory ? openContext : undefined}
+            ariaLabel={!touch && directory ? t('chat.workStatus.action.openContext') : undefined}
+            label={t('chat.workStatus.context.label')}
+            value={headlineValue}
+            tooltip={contextMetaTooltip}
+          />
+          {showHighWaterCompact ? (
+            <div
+              data-high-water-compact=""
+              className={cn(
+                'flex items-center justify-between gap-2',
+                touch ? 'mx-2.5 my-1.5 rounded-lg px-2.5 py-1.5' : 'mx-1.5 my-1 rounded-md px-2 py-1',
+              )}
+              style={usageTone === 'critical'
+                ? { backgroundColor: 'var(--status-error-background)', color: 'var(--status-error-text)' }
+                : { backgroundColor: 'var(--status-warning-background)', color: 'var(--status-warning-text)' }}
+            >
+              <span className="flex min-w-0 items-center gap-1.5">
+                <Icon name="alert" className="size-[13px] shrink-0" />
+                <span className={cn('min-w-0 truncate tabular-nums', touch ? 'typography-meta' : 'text-[0.75rem]')}>
+                  {autoCompactRemaining !== null
+                    ? t('contextInspector.window.toAutoCompact', { tokens: formatContextTokens(autoCompactRemaining) })
+                    : t('contextInspector.window.free', { tokens: formatContextTokens(freeRemaining ?? 0) })}
                 </span>
-              </TooltipContent>
-            </Tooltip>
-          ) : <span />}
-          {trailingMeta.length > 0 ? <span dir="auto" className="min-w-0 truncate text-end">{trailingMeta}</span> : null}
-        </div>
+              </span>
+              <Button
+                variant="outline"
+                size={touch ? 'lg' : 'xs'}
+                className="shrink-0"
+                disabled={compactDisabled}
+                aria-label={compacting || hasRunningCompaction
+                  ? t('contextInspector.action.compacting')
+                  : t('contextInspector.action.compact')}
+                onClick={() => void handleCompact()}
+              >
+                {compacting || hasRunningCompaction
+                  ? <Spinner className="size-3" />
+                  : <Icon name="fullscreen-exit" className="size-3" />}
+                <span>
+                  {compacting || hasRunningCompaction
+                    ? t('contextInspector.action.compacting')
+                    : t('contextInspector.action.compact')}
+                </span>
+              </Button>
+            </div>
+          ) : null}
+          {isCompacted ? (
+            <WorkStatusNote tooltip={t('contextUsage.compacted.description')}>{t('contextUsage.compacted.short')}</WorkStatusNote>
+          ) : null}
+          {!touch && (cacheHitText !== null || trailingMeta.length > 0) ? (
+            <div className="mx-1.5 mb-1 flex min-w-0 items-baseline justify-between gap-3 text-[0.6875rem] leading-4 tabular-nums text-muted-foreground">
+              {cacheHitText !== null ? (
+                <Tooltip delayDuration={300}>
+                  <TooltipTrigger asChild>
+                    <span tabIndex={0} className="shrink-0">{t('chat.workStatus.replyCacheShort', { value: cacheHitText })}</span>
+                  </TooltipTrigger>
+                  <TooltipContent side="top" sideOffset={4}>
+                    <span className="flex flex-col gap-0.5">
+                      <span>{t('chat.workStatus.replyCacheHit')}</span>
+                      <span className="text-muted-foreground">{t('chat.workStatus.replyCacheHitDescription')}</span>
+                    </span>
+                  </TooltipContent>
+                </Tooltip>
+              ) : <span />}
+              {trailingMeta.length > 0 ? <span dir="auto" className="min-w-0 truncate text-end">{trailingMeta}</span> : null}
+            </div>
+          ) : null}
+          {costBreakdown ? (
+            <WorkStatusNote truncate>{costBreakdown}</WorkStatusNote>
+          ) : null}
+          {touch && cacheHitText !== null ? (
+            <WorkStatusRow
+              icon="database-2"
+              label={t('chat.workStatus.replyCacheHit')}
+              value={<WorkStatusValue>{cacheHitText}</WorkStatusValue>}
+            />
+          ) : null}
+        </>
       ) : null}
-      {costBreakdown ? (
-        <WorkStatusNote truncate>{costBreakdown}</WorkStatusNote>
-      ) : null}
-      {touch && cacheHitText !== null ? (
-        <WorkStatusRow
-          icon="database-2"
-          label={t('chat.workStatus.replyCacheHit')}
-          value={<WorkStatusValue>{cacheHitText}</WorkStatusValue>}
-        />
+      {hasImages && sessionId ? (
+        <WorkStatusImages items={sessionImages} sessionId={sessionId} directory={directory} />
       ) : null}
     </>
   );

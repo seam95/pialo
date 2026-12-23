@@ -49,6 +49,7 @@ export const imageToolI18n = {
     'chat.imageViewer.annotation.attached': "Image added to chat",
     'chat.imageViewer.annotation.unavailable': "Open a writable chat to attach the image.",
     'chat.imageViewer.annotation.failed': "Couldn't attach the image. Your annotations are still here.",
+    'chat.workStatus.images.section': 'Images',
   },
   de: {
     'settings.pialo.tools.field.agentImageTool': 'Bild-Tool für Agenten',
@@ -99,6 +100,7 @@ export const imageToolI18n = {
     'chat.imageViewer.annotation.attached': "Bild zum Chat hinzugefügt",
     'chat.imageViewer.annotation.unavailable': "Öffne zum Anhängen einen Chat mit Schreibzugriff.",
     'chat.imageViewer.annotation.failed': "Das Bild konnte nicht angehängt werden. Deine Markierungen sind noch da.",
+    'chat.workStatus.images.section': 'Bilder',
   },
   fr: {
     'settings.pialo.tools.field.agentImageTool': 'Outil d’images pour les agents',
@@ -149,6 +151,7 @@ export const imageToolI18n = {
     'chat.imageViewer.annotation.attached': "Image ajoutée au chat",
     'chat.imageViewer.annotation.unavailable': "Ouvrez un chat où vous pouvez écrire pour joindre l’image.",
     'chat.imageViewer.annotation.failed': "Impossible de joindre l’image. Vos annotations sont toujours là.",
+    'chat.workStatus.images.section': 'Images',
   },
   nl: {
     'settings.pialo.tools.field.agentImageTool': 'Afbeeldingstool voor agents',
@@ -199,6 +202,7 @@ export const imageToolI18n = {
     'chat.imageViewer.annotation.attached': "Afbeelding toegevoegd aan chat",
     'chat.imageViewer.annotation.unavailable': "Open een chat waarin je kunt schrijven om de afbeelding toe te voegen.",
     'chat.imageViewer.annotation.failed': "De afbeelding kon niet worden toegevoegd. Je annotaties zijn er nog.",
+    'chat.workStatus.images.section': 'Afbeeldingen',
   },
   es: {
     'settings.pialo.tools.field.agentImageTool': 'Herramienta de imágenes para agentes',
@@ -249,6 +253,7 @@ export const imageToolI18n = {
     'chat.imageViewer.annotation.attached': "Imagen añadida al chat",
     'chat.imageViewer.annotation.unavailable': "Abre un chat donde puedas escribir para adjuntar la imagen.",
     'chat.imageViewer.annotation.failed': "No se pudo adjuntar la imagen. Tus anotaciones siguen aquí.",
+    'chat.workStatus.images.section': 'Imágenes',
   },
   ja: {
     'settings.pialo.tools.field.agentImageTool': 'エージェントの画像ツール',
@@ -299,6 +304,7 @@ export const imageToolI18n = {
     'chat.imageViewer.annotation.attached': "画像をチャットに追加しました",
     'chat.imageViewer.annotation.unavailable': "画像を添付するには、書き込み可能なチャットを開いてください。",
     'chat.imageViewer.annotation.failed': "画像を添付できませんでした。書き込みは残っています。",
+    'chat.workStatus.images.section': '画像',
   },
   'pt-BR': {
     'settings.pialo.tools.field.agentImageTool': 'Ferramenta de imagens para agentes',
@@ -349,6 +355,7 @@ export const imageToolI18n = {
     'chat.imageViewer.annotation.attached': "Imagem adicionada ao chat",
     'chat.imageViewer.annotation.unavailable': "Abra um chat em que você possa escrever para anexar a imagem.",
     'chat.imageViewer.annotation.failed': "Não foi possível anexar a imagem. Suas anotações continuam aqui.",
+    'chat.workStatus.images.section': 'Imagens',
   },
   uk: {
     'settings.pialo.tools.field.agentImageTool': 'Тул зображень для агентів',
@@ -399,6 +406,7 @@ export const imageToolI18n = {
     'chat.imageViewer.annotation.attached': "Зображення додано до чату",
     'chat.imageViewer.annotation.unavailable': "Щоб прикріпити зображення, відкрийте чат, у якому можна писати.",
     'chat.imageViewer.annotation.failed': "Не вдалося прикріпити зображення. Ваші позначки залишилися.",
+    'chat.workStatus.images.section': 'Зображення',
   },
   ko: {
     'settings.pialo.tools.field.agentImageTool': '에이전트 이미지 도구',
@@ -449,6 +457,7 @@ export const imageToolI18n = {
     'chat.imageViewer.annotation.attached': "이미지를 채팅에 추가했습니다",
     'chat.imageViewer.annotation.unavailable': "이미지를 첨부하려면 메시지를 작성할 수 있는 채팅을 여세요.",
     'chat.imageViewer.annotation.failed': "이미지를 첨부하지 못했습니다. 주석은 그대로 남아 있습니다.",
+    'chat.workStatus.images.section': '이미지',
   },
   pl: {
     'settings.pialo.tools.field.agentImageTool': 'Narzędzie obrazów dla agentów',
@@ -499,6 +508,7 @@ export const imageToolI18n = {
     'chat.imageViewer.annotation.attached': "Dodano obraz do czatu",
     'chat.imageViewer.annotation.unavailable': "Aby załączyć obraz, otwórz czat, w którym możesz pisać.",
     'chat.imageViewer.annotation.failed': "Nie udało się załączyć obrazu. Adnotacje nadal tu są.",
+    'chat.workStatus.images.section': 'Obrazy',
   },
   'zh-CN': {
     'settings.pialo.tools.field.agentImageTool': '智能体图像工具',
@@ -549,6 +559,7 @@ export const imageToolI18n = {
     'chat.imageViewer.annotation.attached': "图片已添加到聊天",
     'chat.imageViewer.annotation.unavailable': "请打开可输入消息的聊天再添加图片。",
     'chat.imageViewer.annotation.failed': "无法添加图片，标注仍保留在这里。",
+    'chat.workStatus.images.section': '图片',
   },
   'zh-TW': {
     'settings.pialo.tools.field.agentImageTool': '代理程式圖像工具',
@@ -599,6 +610,7 @@ export const imageToolI18n = {
     'chat.imageViewer.annotation.attached': "已將圖片加入聊天",
     'chat.imageViewer.annotation.unavailable': "請開啟可輸入訊息的聊天再加入圖片。",
     'chat.imageViewer.annotation.failed': "無法加入圖片，標註仍保留在這裡。",
+    'chat.workStatus.images.section': '圖片',
   },
   tr: {
     'settings.pialo.tools.field.agentImageTool': 'Ajan görsel aracı',
@@ -649,6 +661,7 @@ export const imageToolI18n = {
     'chat.imageViewer.annotation.attached': "Görsel sohbete eklendi",
     'chat.imageViewer.annotation.unavailable': "Görseli eklemek için yazabildiğiniz bir sohbet açın.",
     'chat.imageViewer.annotation.failed': "Görsel eklenemedi. İşaretlemeleriniz hâlâ burada.",
+    'chat.workStatus.images.section': 'Görseller',
   },
   ar: {
     'settings.pialo.tools.field.agentImageTool': 'أداة الصور للوكلاء',
@@ -699,6 +712,7 @@ export const imageToolI18n = {
     'chat.imageViewer.annotation.attached': "أُضيفت الصورة إلى المحادثة",
     'chat.imageViewer.annotation.unavailable': "افتح محادثة يمكنك الكتابة فيها لإرفاق الصورة.",
     'chat.imageViewer.annotation.failed': "تعذّر إرفاق الصورة. ما زالت تعليقاتك هنا.",
+    'chat.workStatus.images.section': 'الصور',
   },
   he: {
     'settings.pialo.tools.field.agentImageTool': 'כלי תמונות לסוכנים',
@@ -749,5 +763,6 @@ export const imageToolI18n = {
     'chat.imageViewer.annotation.attached': "התמונה נוספה לשיחה",
     'chat.imageViewer.annotation.unavailable': "כדי לצרף את התמונה יש לפתוח שיחה עם הרשאת כתיבה.",
     'chat.imageViewer.annotation.failed': "לא ניתן לצרף את התמונה. הסימונים עדיין כאן.",
+    'chat.workStatus.images.section': 'תמונות',
   },
 } as const;
