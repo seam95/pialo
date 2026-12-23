@@ -721,7 +721,11 @@ export const buildSessionSidebarRowModel = (args: SessionSidebarRowModelArgs): S
 
   const appendChats = (): void => {
     if (!args.chatGroup) return;
-    const chatsLoading = args.chatGroup.sessions.length === 0 && args.groupStatusByKey.get('activity:chats')?.state === 'loading';
+    const status = args.groupStatusByKey.get('activity:chats');
+    const hasFailedStatus = status !== undefined && status.state !== 'ready' && status.state !== 'loading';
+    const hasFolders = getSessionFolderScopes(args.chatGroup).some(({ scopeKey }) => (args.foldersMap[scopeKey] ?? EMPTY_FOLDERS).length > 0);
+    if (args.chatGroup.sessions.length === 0 && !hasFolders && !hasFailedStatus) return;
+    const chatsLoading = args.chatGroup.sessions.length === 0 && status?.state === 'loading';
     const collapsed = appendActivityHeader('chats', undefined, chatsLoading);
     if (collapsed) return;
     appendGroup(args.chatGroup, 'activity:chats', null, true, {

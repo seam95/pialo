@@ -126,6 +126,10 @@ name to keep in sync.
 
 ## Decisions
 
+### Why the draft target picker labels standalone chat and separates it from projects
+
+Listing standalone chat as a flat row labelled "Chat" above the projects with a trigger that fell back to "Choose project" made it look like a menu header or an unselected state. Both desktop and mobile pickers now label it "Standalone chat", show that same icon and label on the trigger when selected, separate standalone chat, the "Projects" group, and "Add project…" with dividers, and keep "Standalone chat" searchable by either the standalone label or chat terms while hiding non-matching segments during a search. `ProjectPickerSheet` keeps the flat layout when no chat entry is passed, so project-only pickers such as Settings stay unchanged.
+
 ### Why a slash command is a marked token and not a chip
 `@file` and `/skill:` become chips because they stand for an object the user picked. A slash command stays editable prose: the user retypes it or inserts an argument at the caret, and a chip would make the word atomic and unclickable inside. The decoration keeps the characters in place and adds only a colour, a light fill and a radius. It adds no horizontal padding either: inline padding on a CodeMirror mark shifts caret probing away from the character the user clicked.
 
