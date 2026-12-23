@@ -9,6 +9,18 @@ type WorkListener = (working: boolean) => void;
 const WORK_STREAM_HEARTBEAT_MS = 5_000;
 const WORK_STREAM_HEARTBEAT = Buffer.from([3]);
 
+export type UpdateIdleReason =
+  | 'running-session'
+  | 'background-work'
+  | 'pending-input'
+  | 'scheduled-task'
+  | 'relay-client';
+
+export interface UpdateIdleStatus {
+  state: 'idle' | 'busy';
+  reasons: UpdateIdleReason[];
+}
+
 export const hasActivePiSessionWork = (records: Iterable<SessionStateRecord>): boolean => {
   for (const record of records) {
     if (record.state.backgroundWork === true) return true;
@@ -17,16 +29,51 @@ export const hasActivePiSessionWork = (records: Iterable<SessionStateRecord>): b
   return false;
 };
 
+export const computeUpdateIdleStatus = ({
+  sessions,
+  hasRunningScheduledTasks,
+  connectedRelayClients,
+}: {
+  sessions: Iterable<SessionStateRecord>;
+  hasRunningScheduledTasks: boolean;
+  connectedRelayClients: number;
+}): UpdateIdleStatus => {
+  const reasons = new Set<UpdateIdleReason>();
+  for (const record of sessions) {
+    if (record.state.execution === 'running') reasons.add('running-session');
+    if (record.state.backgroundWork === true) reasons.add('background-work');
+    if (record.state.needsInput !== null) reasons.add('pending-input');
+  }
+  if (hasRunningScheduledTasks) reasons.add('scheduled-task');
+  if (connectedRelayClients > 0) reasons.add('relay-client');
+  return {
+    state: reasons.size > 0 ? 'busy' : 'idle',
+    reasons: [...reasons],
+  };
+};
+
 export function createDesktopWork({
   hasRunningSession,
   hasRunningScheduledTasks,
+  readSessions = () => [],
+  readConnectedRelayClients = async () => 0,
 }: {
   hasRunningSession: () => boolean;
   hasRunningScheduledTasks: () => boolean;
+  readSessions?: () => Iterable<SessionStateRecord>;
+  readConnectedRelayClients?: () => Promise<number>;
 }) {
   const listeners = new Set<WorkListener>();
   let last: boolean | null = null;
   const current = (): boolean => hasRunningSession() || hasRunningScheduledTasks();
+  const getUpdateIdleStatus = async (): Promise<UpdateIdleStatus> => {
+    const connectedRelayClients = await readConnectedRelayClients().catch(() => 0);
+    return computeUpdateIdleStatus({
+      sessions: readSessions(),
+      hasRunningScheduledTasks: hasRunningScheduledTasks(),
+      connectedRelayClients,
+    });
+  };
   const changed = (): void => {
     if (listeners.size === 0) return;
     const next = current();
@@ -76,5 +123,5 @@ export function createDesktopWork({
       });
     });
   };
-  return { subscribe, changed, registerRoute };
+  return { subscribe, changed, registerRoute, getUpdateIdleStatus };
 }

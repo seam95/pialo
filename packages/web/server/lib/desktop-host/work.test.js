@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { consumeRelayProof, relayProofHeaders } from '../relay/provenance.js';
-import { createDesktopWork, hasActivePiSessionWork } from './work.js';
+import { computeUpdateIdleStatus, createDesktopWork, hasActivePiSessionWork } from './work.js';
 
 const recordOf = (overrides = {}) => ({
   sessionId: 's1',
@@ -35,6 +35,35 @@ describe('hasActivePiSessionWork', () => {
     expect(hasActivePiSessionWork([recordOf({ execution: 'running', needsInput: waiting })])).toBe(false);
     expect(hasActivePiSessionWork([recordOf({ execution: 'running', needsInput: waiting, backgroundWork: true })])).toBe(true);
     expect(hasActivePiSessionWork([recordOf({ execution: 'idle', backgroundWork: true })])).toBe(true);
+  });
+});
+
+describe('computeUpdateIdleStatus', () => {
+  it('reports idle when no sessions, tasks, or relay clients are active', () => {
+    expect(computeUpdateIdleStatus({
+      sessions: [recordOf()],
+      hasRunningScheduledTasks: false,
+      connectedRelayClients: 0,
+    })).toEqual({ state: 'idle', reasons: [] });
+  });
+
+  it('collects deduplicated reasons across sessions, background work, pending input, scheduled tasks, and relay clients', () => {
+    const waiting = {
+      interactionId: 'dialog:1',
+      kind: 'dialog',
+      request: { id: '1', sessionId: 's2', method: 'confirm', title: 'Confirm', message: 'Proceed?' },
+    };
+    expect(computeUpdateIdleStatus({
+      sessions: [
+        recordOf({ execution: 'running' }),
+        recordOf({ sessionId: 's2', execution: 'running', backgroundWork: true, needsInput: waiting }),
+      ],
+      hasRunningScheduledTasks: true,
+      connectedRelayClients: 2,
+    })).toEqual({
+      state: 'busy',
+      reasons: ['running-session', 'background-work', 'pending-input', 'scheduled-task', 'relay-client'],
+    });
   });
 });
 

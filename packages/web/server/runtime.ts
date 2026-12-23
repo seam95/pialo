@@ -654,7 +654,7 @@ const scheduledTasksRuntime = createScheduledTasksRuntime({
   worktreeBridge: scheduledWorktreeBridge,
   publishScheduledTaskRan: (event) => { broadcastPialoUiEvent(scheduledTaskRanEvent(event)); desktopWork.changed(); },
   logger: console,
-}); const desktopWork = createDesktopWork({ hasRunningSession: () => (piHost ? hasActivePiSessionWork(piHost.stateStore.list()) : false), hasRunningScheduledTasks: () => scheduledTasksRuntime.getStatus().hasRunningScheduledTasks });
+}); const desktopWork = createDesktopWork({ hasRunningSession: () => (piHost ? hasActivePiSessionWork(piHost.stateStore.list()) : false), hasRunningScheduledTasks: () => scheduledTasksRuntime.getStatus().hasRunningScheduledTasks, readSessions: () => (piHost ? piHost.stateStore.list() : []), readConnectedRelayClients: () => (relayServiceInstance ? relayServiceInstance.getStatus().then((status) => status.connectedClients, () => 0) : Promise.resolve(0)) });
 const readPiModelCatalog = () => readHostModelCatalog(() => piHost);
 const scheduledTaskService = createScheduledTaskService({
   readSettingsFromDiskMigrated,
@@ -1264,7 +1264,7 @@ async function main(options: WebUiServerOptions = {}) {
         active: Boolean(tunnelService.getPublicUrl()),
       },
       scheduledTasks: scheduledTasksRuntime.getStatus(),
-    }), subscribeLocalWork: desktopWork.subscribe,
+    }), getUpdateIdleStatus: desktopWork.getUpdateIdleStatus, subscribeLocalWork: desktopWork.subscribe,
     stop: (shutdownOptions: { exitProcess?: boolean } = {}) => gracefulShutdown({ exitProcess: shutdownOptions.exitProcess ?? false }),
   };
 }
