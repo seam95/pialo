@@ -172,4 +172,32 @@ describe('dictation runtime boundaries', () => {
       await new Promise((resolve) => server.close(() => resolve()));
     }
   });
+
+  it('forwards acceptedLicense and download source from download route', async () => {
+    const { routes } = setup();
+    const download = routes.get('/api/dictation/models/:modelId/download');
+
+    const refused = response();
+    await download({ params: { modelId: 'supertonic-3' }, body: {} }, refused);
+    expect(refused.status).toHaveBeenCalledWith(400);
+    expect(refused.json).toHaveBeenCalledWith({
+      error: 'Accept the Supertonic 3 license in Voice settings.',
+    });
+
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
+    try {
+      const accepted = response();
+      await download({
+        params: { modelId: 'supertonic-3' },
+        body: { acceptedLicense: 'OpenRAIL-M-2022-08-18', source: 'modelscope' },
+      }, accepted);
+      expect(accepted.json).toHaveBeenCalledWith({ ok: true, installed: false });
+      await vi.waitFor(() => {
+        expect(fetchMock).toHaveBeenCalled();
+      });
+      expect(String(fetchMock.mock.calls[0][0])).toContain('https://modelscope.cn/');
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
 });

@@ -82,12 +82,34 @@ describe('local TTS catalog', () => {
   it('every TTS entry declares its languages and installable files', () => {
     for (const [id, spec] of Object.entries(LOCAL_TTS_MODEL_CATALOG)) {
       expect(spec.languages.length, id).toBeGreaterThan(0);
-      expect(spec.archiveUrl, id).toMatch(/^https:\/\/github\.com\/k2-fsa\/sherpa-onnx\/releases\/download\/tts-models\//);
+      if (spec.bundle) {
+        expect(spec.speakers?.length, id).toBeGreaterThan(0);
+      } else {
+        expect(spec.archiveUrl, id).toMatch(/^https:\/\/github\.com\/k2-fsa\/sherpa-onnx\/releases\/download\/tts-models\//);
+      }
       const resolved = getLocalSttModelSpec(id);
       expect(resolved.requiredFiles, id).toContain(spec.files.model);
       for (const key of spec.lexicon ?? []) {
         expect(spec.files[key], `${id} lexicon ${key}`).toBeTruthy();
       }
     }
+  });
+
+  it('selects MLX only on macOS 14+ Apple Silicon and isolates bundle directories by platform', async () => {
+    const { detectQwenBackend, speechModels, SUPERTONIC_LICENSE_ID } = await import('./speech-models.js');
+    expect(detectQwenBackend('darwin', 'arm64', '23.6.0')).toBe('mlx');
+    expect(detectQwenBackend('darwin', 'arm64', '22.6.0')).toBe('onnx');
+    expect(detectQwenBackend('darwin', 'x64', '24.0.0')).toBe('onnx');
+    expect(detectQwenBackend('linux', 'arm64', '6.8.0')).toBe('onnx');
+    expect(detectQwenBackend('win32', 'x64', '10.0.26100')).toBe('onnx');
+
+    const mlx = speechModels('mlx', 'darwin', 'arm64');
+    expect(mlx['supertonic-3'].extractedDir).toBe('supertonic-3-darwin-arm64');
+    expect(mlx['supertonic-3'].licenseId).toBe(SUPERTONIC_LICENSE_ID);
+    expect(mlx['qwen3-tts-0.6b'].extractedDir).toBe('qwen3-tts-0.6b-darwin-arm64-mlx');
+
+    const win = speechModels('onnx', 'win32', 'x64');
+    expect(win['supertonic-3'].files.python).toBe('python/python.exe');
+    expect(win['qwen3-tts-0.6b'].extractedDir).toBe('qwen3-tts-0.6b-win32-x64-onnx');
   });
 });

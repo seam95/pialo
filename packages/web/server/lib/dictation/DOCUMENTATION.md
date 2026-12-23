@@ -11,13 +11,18 @@ live transcript costs O(n^2) work for a result the final decode replaces. The
 composer shows no text while recording and inserts the full transcript on
 stop.
 
-Local TTS (Kokoro and Piper/VITS via sherpa-onnx OfflineTts, with espeak-ng
-phonemes from `piper-phonemize-node`) runs in the same worker process and is exposed as `POST /api/dictation/tts/speak` (JSON
-`{text, speakerId?, speed?, model?, language?, languageSample?}` → WAV bytes; 503 with
-`reasonCode` while the model is downloading). TTS models live in the same
-catalog/downloader as STT models (`local/model-catalog.js`
-`LOCAL_TTS_MODEL_CATALOG`) and are managed by the same status/download/delete
-routes.
+Local TTS (Kokoro and Piper/VITS via sherpa-onnx OfflineTts with espeak-ng
+phonemes from `piper-phonemize-node`, plus Supertonic 3 and Qwen3-TTS 0.6B via
+isolated CPython engines) runs behind `POST /api/dictation/tts/speak` (JSON
+`{text, speakerId?, speed?, pitch?, model?, language?, languageSample?, languageVoices?}` → WAV bytes; 503 with
+`reasonCode` while the model is downloading or missing). `supertonic-3`,
+`qwen3-tts-0.6b`, and Piper models are never downloaded silently during
+synthesis; users explicitly download them via `POST /api/dictation/models/:modelId/download`
+(optional JSON `{ source?: 'huggingface' | 'modelscope', acceptedLicense?: string }`).
+Supertonic 3 requires `acceptedLicense: 'OpenRAIL-M-2022-08-18'`, persisted in
+`.license-acceptances.json`. TTS models live in the same catalog/downloader as
+STT models (`local/model-catalog.ts` `LOCAL_TTS_MODEL_CATALOG`) and are managed
+by the same status/download/delete routes.
 
 Each TTS catalog entry declares the `languages` it speaks. With
 `language: 'auto'` the service detects the language of `languageSample` — the
@@ -62,8 +67,8 @@ each model entry so Settings can filter per-language voice choices.
     (`openai-compatible-session.js`, reuses `../tts/stt.js`). `connect()`
     runs the same URL check as every transcription
     (`normalizeCustomOpenAIBaseURL`) and the same endpoint path check
-    (`normalizeEndpointPath`), so a refused host or a malformed path — any
-    remote host in enterprise mode — fails before the user dictates. A
+    (`normalizeEndpointPath`), so a refused host or a malformed path fails
+    before the user dictates. A
     configured `endpointPath` replaces the fixed resource path on each
     committed segment.
 - `local/` — worker process + client (IPC, idle shutdown TTL), sherpa

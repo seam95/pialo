@@ -686,6 +686,17 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     keywords: ['tts', 'read aloud', 'automatic', 'auto', 'speech', 'finished', 'reply'],
   },
   {
+    id: 'voice.local-tts-models',
+    page: 'voice',
+    titleKey: 'settings.voice.page.localTts.modelsTitle',
+    descriptionKey: 'settings.voice.page.localTts.downloadSourceInfo',
+    keywords: ['tts', 'local', 'model', 'supertonic', 'qwen', 'kokoro', 'huggingface', 'modelscope', 'download'],
+    isAvailable: (ctx) => {
+      const state = ctx.voiceSettings ?? useConfigStore.getState();
+      return (state.showMessageTTSButtons || state.autoReadAloudEnabled) && state.voiceProvider === 'local';
+    },
+  },
+  {
     id: 'voice.speech-recognition',
     page: 'voice',
     titleKey: 'settings.voice.page.section.speechRecognition',

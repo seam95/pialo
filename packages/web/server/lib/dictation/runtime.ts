@@ -63,6 +63,7 @@ function hasSpeechFields(value: unknown): value is {
   model?: unknown;
   speakerId?: unknown;
   speed?: unknown;
+  pitch?: unknown;
   language?: unknown;
   languageSample?: unknown;
   languageVoices?: unknown;
@@ -119,6 +120,7 @@ export function createDictationRuntime({
         model: isString(body.model) ? body.model : undefined,
         speakerId: isInteger(body.speakerId) ? body.speakerId : undefined,
         speed: isNumber(body.speed) ? body.speed : undefined,
+        pitch: isNumber(body.pitch) ? body.pitch : undefined,
         language: body.language === 'auto' ? 'auto' : undefined,
         languageSample: isString(body.languageSample) ? body.languageSample.slice(0, 4000) : undefined,
         languageVoices: body.languageVoices === undefined ? undefined : languageVoicesSchema.safeParse(body.languageVoices).data,
@@ -152,9 +154,17 @@ export function createDictationRuntime({
     }
   });
 
-  app.post('/api/dictation/models/:modelId/download', async (req, res) => {
+  app.post('/api/dictation/models/:modelId/download', express.json({ limit: '4kb' }), async (req, res) => {
     try {
-      const result = await service.requestModelDownload(req.params.modelId);
+      const body = isMessageObject(req.body) ? req.body : {};
+      const acceptedLicense = isString(body.acceptedLicense) ? body.acceptedLicense : undefined;
+      const downloadSource = body.source === 'modelscope' || body.source === 'huggingface'
+        ? body.source
+        : undefined;
+      const result = await service.requestModelDownload(req.params.modelId, {
+        acceptedLicense,
+        downloadSource,
+      });
       if (!result.ok) {
         res.status(400).json({ error: result.error });
         return;

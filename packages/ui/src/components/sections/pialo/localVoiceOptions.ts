@@ -1,7 +1,12 @@
 export interface LocalTtsModelState {
     id: string;
     description?: string;
+    downloadBytes?: number;
+    speakers?: string[];
     languages?: string[];
+    licenseId?: string;
+    licenseUrl?: string;
+    licenseAccepted?: boolean;
     installed: boolean;
     downloading: boolean;
     downloadProgress: number | null;
@@ -118,9 +123,29 @@ export const LANGUAGE_PREVIEW_SAMPLES: ReadonlyMap<string, string> = new Map(Obj
     el: 'Βρήκα το πρόβλημα. Να ανοίξω το αρχείο;',
     he: 'מצאתי את הבעיה. לפתוח את הקובץ?',
     th: 'พบปัญหาแล้ว ให้เปิดไฟล์ไหม',
+    bg: 'Намерих проблема. Да отворя ли файла?',
+    da: 'Jeg fandt problemet. Skal jeg åbne filen?',
+    et: 'Leidsin probleemi. Kas avan faili?',
+    fi: 'Löysin ongelman. Avaanko tiedoston?',
+    hi: 'मुझे समस्या मिल गई। क्या मैं फ़ाइल खोलूँ?',
+    hr: 'Pronašao sam problem. Da otvorim datoteku?',
+    hu: 'Megtaláltam a problémát. Megnyissam a fájlt?',
+    id: 'Saya menemukan masalahnya. Apakah saya harus membuka berkasnya?',
+    lt: 'Radau problemą. Ar atidaryti failą?',
+    lv: 'Es atradu problēmu. Vai atvērt failu?',
+    ro: 'Am găsit problema. Să deschid fișierul?',
+    sk: 'Našiel som problém. Mám otvoriť súbor?',
+    sl: 'Našel sem težavo. Naj odprem datoteko?',
+    vi: 'Tôi đã tìm thấy vấn đề. Tôi có nên mở tệp không?',
 }));
 
 export const localTtsVoiceKey = (modelId: string, speakerId: number): string => `${modelId}:${speakerId}`;
+
+function localTtsModelShortName(model: LocalTtsModelState): string {
+    if (model.id === 'supertonic-3') return 'Supertonic 3';
+    if (model.id === 'qwen3-tts-0.6b') return 'Qwen3-TTS 0.6B';
+    return model.description ?? model.id;
+}
 
 export const buildLocalTtsVoiceOptions = (models: LocalTtsModelState[]): LocalTtsVoiceOption[] => {
     const options: LocalTtsVoiceOption[] = KOKORO_VOICE_OPTIONS.map((voice) => ({
@@ -138,6 +163,18 @@ export const buildLocalTtsVoiceOptions = (models: LocalTtsModelState[]): LocalTt
                     speakerId: voice.id,
                     label: `${voice.label} · Kokoro zh/en`,
                     language: voice.id < 3 ? 'en' : 'zh',
+                });
+            }
+            continue;
+        }
+        if (model.speakers && model.speakers.length > 0) {
+            const name = localTtsModelShortName(model);
+            for (const [index, speaker] of model.speakers.entries()) {
+                options.push({
+                    modelId: model.id,
+                    speakerId: index,
+                    label: `${speaker} · ${name}`,
+                    language: model.languages?.length === 1 ? model.languages[0] : undefined,
                 });
             }
             continue;

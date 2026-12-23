@@ -5,19 +5,88 @@ import { mkdir, rename, rm, stat } from 'fs/promises';
 import path from 'path';
 import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
-import { spawn } from 'child_process';
+import { execFile, spawn } from 'child_process';
+import { promisify } from 'node:util';
 
 import { getLocalSttModelSpec } from './model-catalog.js';
+import { normalizeModelDownloadSource, resolveAssetDownloadUrl, type ModelDownloadSource } from './model-download-source.js';
+import { speechAssets, type SpeechAssetEntry } from './speech-assets.js';
+import { speechRuntimeAssets } from './speech-runtime-assets.js';
 import type { NodeFetch } from './node-fetch.js';
 
 declare const fetch: NodeFetch;
+
+const execFileAsync = promisify(execFile);
+
+const INSTALL_RUNTIME_SCRIPT = `
+import pathlib, zipfile
+for wheel in pathlib.Path.cwd().glob("*.whl"):
+    with zipfile.ZipFile(wheel) as archive:
+        archive.extractall("runtime")
+    wheel.unlink()
+`;
 
 export type ModelDownloadProgress = (downloadedBytes: number, totalBytes: number | null) => void;
 
 export interface EnsureLocalSttModelOptions {
   modelsDir: string;
   modelId: string;
+  downloadSource?: ModelDownloadSource;
   onProgress?: ModelDownloadProgress;
+}
+
+export interface SpeechDownloadFile {
+  name: string;
+  url: string;
+  bytes: number;
+  sha256: string;
+}
+
+export function resolveSpeechDownloads(
+  spec: ReturnType<typeof getLocalSttModelSpec>,
+  source: ModelDownloadSource = normalizeModelDownloadSource(undefined),
+  host = `${process.platform}-${process.arch}`,
+  env: NodeJS.ProcessEnv = process.env,
+): SpeechDownloadFile[] {
+  if (!spec.bundle) return [];
+  const runtimeAssets: Record<string, Record<string, SpeechAssetEntry>> = speechRuntimeAssets;
+  const platform = runtimeAssets[host];
+  if (!platform) {
+    throw new Error(`Speech runtime unavailable on ${host}`);
+  }
+  const files: Record<string, SpeechAssetEntry> = {};
+  Object.assign(files, speechAssets[spec.bundle], platform);
+  const backend = spec.bundle === 'qwenMlx' ? 'mlx' : 'onnx';
+  const backendExtras = runtimeAssets[`${host}-${backend}`];
+  if (backendExtras) {
+    Object.assign(files, backendExtras);
+  }
+  if (backend === 'onnx' && runtimeAssets.onnxDeps) {
+    Object.assign(files, runtimeAssets.onnxDeps);
+  }
+  if (spec.bundle === 'qwenOnnx') {
+    const tokenizer = Object.entries(speechAssets.tokenizer).find(([name]) => name === host)?.[1];
+    if (!tokenizer) {
+      throw new Error(`Qwen tokenizer unavailable on ${host}`);
+    }
+    files['tokenizers.whl'] = tokenizer;
+  }
+  return Object.entries(files).map(([name, [url, bytes, sha256]]) => ({
+    name,
+    url: resolveAssetDownloadUrl(url, source, env),
+    bytes,
+    sha256,
+  }));
+}
+
+export function speechDownloadBytes(id: string): number | undefined {
+  const spec = getLocalSttModelSpec(id);
+  if (!spec.bundle) return undefined;
+  try {
+    return resolveSpeechDownloads(spec).reduce((sum, file) => sum + file.bytes, 0);
+  } catch {
+    return undefined;
+  }
 }
 
 async function hasRequiredFiles(modelDir: string, requiredFiles: string[]) {
@@ -103,7 +172,7 @@ async function extractTarArchive(archivePath: string, destDir: string) {
   await mkdir(destDir, { recursive: true });
 
   let tarPath = archivePath;
-  if (process.platform === 'win32') {
+  if (process.platform === 'win32' && archivePath.endsWith('.bz2')) {
     const { default: sevenZip } = await import('7zip-bin');
     const decoderPath = sevenZip.path7za.replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
     await runArchiveTool(decoderPath, ['x', '-tbzip2', '-y', '-bso0', '-bsp0', archivePath, `-o${destDir}`], (code, stderr) => {
@@ -161,10 +230,48 @@ export async function removeReplacedLocalSttModelDirs(modelsDir: string, modelId
   }
 }
 
-export async function ensureLocalSttModel({ modelsDir, modelId, onProgress }: EnsureLocalSttModelOptions) {
+export async function ensureLocalSttModel({ modelsDir, modelId, downloadSource, onProgress }: EnsureLocalSttModelOptions) {
   const spec = getLocalSttModelSpec(modelId);
   const modelDir = path.join(modelsDir, spec.extractedDir);
   if (await hasRequiredFiles(modelDir, spec.requiredFiles)) {
+    return modelDir;
+  }
+
+  if (spec.bundle) {
+    const resolvedSource = normalizeModelDownloadSource(downloadSource);
+    const downloads = resolveSpeechDownloads(spec, resolvedSource);
+    const total = downloads.reduce((sum, file) => sum + file.bytes, 0);
+    await rm(modelDir, { recursive: true, force: true }).catch(() => undefined);
+    const stagingDir = path.join(modelsDir, `.staging-${spec.extractedDir}-${Date.now()}`);
+    let completed = 0;
+    try {
+      for (const file of downloads) {
+        const target = path.join(stagingDir, file.name);
+        await downloadToFile(file.url, target, (bytes) => onProgress?.(completed + bytes, total));
+        const info = await stat(target);
+        if (info.size !== file.bytes || (await sha256Of(target)) !== file.sha256) {
+          throw new Error(`${file.name} does not match its checksum. Retry the download.`);
+        }
+        completed += file.bytes;
+      }
+      await extractTarArchive(path.join(stagingDir, 'python.tar.gz'), stagingDir);
+      await rm(path.join(stagingDir, 'python.tar.gz'));
+      const python = spec.files.python;
+      if (!python) {
+        throw new Error('Missing speech runtime');
+      }
+      await execFileAsync(path.join(stagingDir, python), ['-I', '-S', '-c', INSTALL_RUNTIME_SCRIPT], {
+        cwd: stagingDir,
+        windowsHide: true,
+        timeout: 120_000,
+      });
+      if (!(await hasRequiredFiles(stagingDir, spec.requiredFiles))) {
+        throw new Error('Incomplete speech model installation');
+      }
+      await rename(stagingDir, modelDir);
+    } finally {
+      await rm(stagingDir, { recursive: true, force: true }).catch(() => undefined);
+    }
     return modelDir;
   }
 
@@ -179,7 +286,8 @@ export async function ensureLocalSttModel({ modelsDir, modelId, onProgress }: En
   const archivePath = path.join(downloadsDir, archiveFilename);
 
   if (!(await isNonEmptyFile(archivePath))) {
-    await downloadToFile(spec.archiveUrl, archivePath, onProgress);
+    const archiveUrl = resolveAssetDownloadUrl(spec.archiveUrl, normalizeModelDownloadSource(downloadSource));
+    await downloadToFile(archiveUrl, archivePath, onProgress);
   }
 
   const stagingDir = path.join(modelsDir, `.staging-${spec.extractedDir}-${Date.now()}`);

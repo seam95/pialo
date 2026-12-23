@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtemp, mkdir, rm, writeFile } from 'fs/promises';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'fs/promises';
 import os from 'os';
 import path from 'path';
 
 import { createDictationService, languageVoicesSchema, preferredSpeaker } from './service.js';
 import { DictationWorkerClient } from './local/worker-client.js';
 import { getLocalSttModelSpec } from './local/model-catalog.js';
+import { SUPERTONIC_LICENSE_ID } from './local/speech-models.js';
 
 async function installModel(modelsDir, modelId, dirName = getLocalSttModelSpec(modelId).extractedDir) {
   const spec = getLocalSttModelSpec(modelId);
@@ -117,6 +118,79 @@ describe('dictation model choice', () => {
       }
     } finally {
       speak.mockRestore();
+    }
+  });
+
+  it('requires license acceptance for supertonic-3, persists it, and never silently downloads new TTS or Piper models', async () => {
+    const refused = await service.requestModelDownload('supertonic-3');
+    expect(refused).toEqual({
+      ok: false,
+      error: 'Accept the Supertonic 3 license in Voice settings.',
+    });
+
+    const missingSupertonic = await service.synthesizeSpeech({
+      text: 'Hello there',
+      model: 'supertonic-3',
+      speakerId: 0,
+    });
+    expect(missingSupertonic).toMatchObject({
+      reasonCode: 'models_missing',
+      retryable: false,
+    });
+
+    const missingQwen = await service.synthesizeSpeech({
+      text: '你好',
+      model: 'qwen3-tts-0.6b',
+      speakerId: 2,
+    });
+    expect(missingQwen).toMatchObject({
+      reasonCode: 'models_missing',
+      retryable: false,
+    });
+
+    const missingPiper = await service.synthesizeSpeech({
+      text: 'Привіт',
+      model: 'piper-uk_UA-lada-x_low',
+      speakerId: 0,
+    });
+    expect(missingPiper).toMatchObject({
+      reasonCode: 'models_missing',
+      retryable: false,
+    });
+
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('network disabled'));
+    try {
+      const accepted = await service.requestModelDownload('supertonic-3', {
+        acceptedLicense: SUPERTONIC_LICENSE_ID,
+        downloadSource: 'modelscope',
+      });
+      expect(accepted).toEqual({ ok: true, installed: false });
+      const raw = await readFile(path.join(modelsDir, '.license-acceptances.json'), 'utf8');
+      const parsed = JSON.parse(raw);
+      expect(parsed['supertonic-3'].license).toBe(SUPERTONIC_LICENSE_ID);
+
+      const status = await service.getStatus({ provider: 'local' });
+      const supertonic = status.ttsModels.find((entry) => entry.id === 'supertonic-3');
+      expect(supertonic?.licenseAccepted).toBe(true);
+      expect(supertonic?.downloadBytes).toBeGreaterThan(0);
+      expect(supertonic?.speakers).toHaveLength(10);
+      expect(status.defaultDownloadSource).toBe('huggingface');
+
+      expect(preferredSpeaker([{ language: 'zh', model: 'qwen3-tts-0.6b', speakerId: 2 }], 'zh'))
+        .toEqual({ language: 'zh', model: 'qwen3-tts-0.6b', speakerId: 2 });
+      expect(preferredSpeaker([{ language: 'zh', model: 'qwen3-tts-0.6b', speakerId: 99 }], 'zh'))
+        .toBeUndefined();
+      expect(preferredSpeaker([{ language: 'en', model: 'supertonic-3', speakerId: 9 }], 'en'))
+        .toEqual({ language: 'en', model: 'supertonic-3', speakerId: 9 });
+      expect(preferredSpeaker([{ language: 'en', model: 'supertonic-3', speakerId: 10 }], 'en'))
+        .toBeUndefined();
+
+      await vi.waitFor(() => {
+        expect(fetchMock).toHaveBeenCalled();
+      });
+      expect(String(fetchMock.mock.calls[0][0])).toContain('https://modelscope.cn/');
+    } finally {
+      fetchMock.mockRestore();
     }
   });
 });

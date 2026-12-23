@@ -121,3 +121,7 @@ speakers 0 and 3 respectively.
 ### 为什么自建 Kokoro 音素前端并解包 espeak-ng-data
 
 sherpa-onnx 2.x 自带词典路径会跳过词典外词汇，因此 `kokoro-frontend.ts` 保留了中英文分片处理（中文按最长 10 字词典匹配、其余片段交由 `piper-phonemize-node` 的 espeak-ng，按 400 音素上限分句并在无有效音素时返回 0.2 秒静音 WAV）。由于 espeak-ng 使用原生文件 API 读取数据且无法穿透 `app.asar`，桌面打包配置将 `piper-phonemize-node/espeak-ng-data` 加入 `asarUnpack`，并在加载时改写至 `app.asar.unpacked`。
+
+### 为什么 Supertonic 3 与 Qwen3-TTS 使用独立 CPython 与双源校验下载
+
+`supertonic-3` 与 `qwen3-tts-0.6b` 在 `speech-models.ts` 中按平台和架构隔离目录（Apple Silicon macOS 14+ 的 Qwen3-TTS 使用 `mlx`，其余平台使用 `onnx`），并由 `speech-runtime-assets.ts` 提供固定的 `python-build-standalone` 3.11 与校验过的 wheel，启动参数固定为 `-I -S -B`，不依赖用户系统 Python。`model-download-source.ts` 支持 `huggingface` 与 `modelscope` 下载源切换（默认 `huggingface`，可通过 `PIALO_MODEL_DOWNLOAD_SOURCE` 或请求体覆盖），每个文件下载完成后都强制核对字节数和 SHA-256，任一不匹配立刻抛错并删除整个 staging 目录。`speech-engine.ts` 管理常驻子进程并默认在空闲 300 秒后自动退出释放内存，`speech-controls.ts` 使用 WSOLA 变速和线性插值变调。
