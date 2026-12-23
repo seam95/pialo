@@ -726,12 +726,24 @@ export interface LeadQuestion {
   recommended?: string;
 }
 
+export type LeadDigestTaskStatus = 'active' | 'waiting' | 'blocked' | 'done' | 'failed';
+
+export interface LeadDigestTask {
+  title: string;
+  status?: LeadDigestTaskStatus;
+  dependsOn?: string[];
+  elapsedMs?: number;
+  evidence?: string[];
+  sessionId?: string;
+}
+
 export interface LeadDigest {
   updatedAt: number;
   needsYou: LeadQuestion[];
   now: string[];
   news: string[];
   suggestions: string[];
+  tasks?: LeadDigestTask[];
 }
 
 export interface SessionLeadMetadata {
@@ -739,6 +751,7 @@ export interface SessionLeadMetadata {
   at: number;
   digest?: LeadDigest;
   dismissedSuggestions?: string[];
+  approvedModels?: string[];
 }
 
 export interface SubsessionQueuedNotesSnapshot {

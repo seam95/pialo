@@ -365,6 +365,8 @@ const uiStorePersistOptions = {
     subsessionNewTaskPrompt: state.subsessionNewTaskPrompt,
     subsessionWaitsEnabled: state.subsessionWaitsEnabled,
     subsessionLeadEnabled: state.subsessionLeadEnabled,
+    subsessionLeadWakeImmediately: state.subsessionLeadWakeImmediately,
+    subsessionLeadModelApproval: state.subsessionLeadModelApproval,
     permissionDefaultMode: state.permissionDefaultMode,
     inputSpellcheckEnabled: state.inputSpellcheckEnabled,
     largeTextPasteBehavior: state.largeTextPasteBehavior,

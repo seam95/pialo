@@ -12,6 +12,8 @@ export const createAgentActions: UIStoreSlice<
   | 'setSubsessionNewTaskPrompt'
   | 'setSubsessionWaitsEnabled'
   | 'setSubsessionLeadEnabled'
+  | 'setSubsessionLeadWakeImmediately'
+  | 'setSubsessionLeadModelApproval'
 > = (set) => ({
   setAgentScheduleToolEnabled: (value) => {
     set({ agentScheduleToolEnabled: value });
@@ -51,5 +53,13 @@ export const createAgentActions: UIStoreSlice<
 
   setSubsessionLeadEnabled: (value: boolean) => {
     set({ subsessionLeadEnabled: value });
+  },
+
+  setSubsessionLeadWakeImmediately: (value: boolean) => {
+    set({ subsessionLeadWakeImmediately: value });
+  },
+
+  setSubsessionLeadModelApproval: (value: boolean) => {
+    set({ subsessionLeadModelApproval: value });
   },
 });

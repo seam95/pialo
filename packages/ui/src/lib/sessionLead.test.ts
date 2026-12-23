@@ -39,4 +39,40 @@ describe('sessionLead', () => {
     expect(leadMetadataOf(meta({ active: true, at: 3 }))?.at).toBe(3);
     expect(leadMetadataOf(undefined)).toBeNull();
   });
+
+  test('parses structured tasks and approvedModels while keeping legacy digests valid', () => {
+    const rich = JSON.parse(JSON.stringify({
+      pialo: {
+        lead: {
+          active: true,
+          at: 10,
+          approvedModels: ['anthropic/claude-sonnet-4'],
+          digest: {
+            updatedAt: 20,
+            needsYou: [],
+            now: [],
+            news: [],
+            suggestions: [],
+            tasks: [{
+              title: 'Wire batching',
+              status: 'blocked',
+              dependsOn: ['Schema'],
+              elapsedMs: 120_000,
+              evidence: ['dispatch tests 8/8'],
+              sessionId: 'child-9',
+            }],
+          },
+        },
+      },
+    })) satisfies Metadata;
+    expect(leadMetadataOf(rich)?.approvedModels).toEqual(['anthropic/claude-sonnet-4']);
+    expect(getLeadDigest(rich)?.tasks).toEqual([{
+      title: 'Wire batching',
+      status: 'blocked',
+      dependsOn: ['Schema'],
+      elapsedMs: 120_000,
+      evidence: ['dispatch tests 8/8'],
+      sessionId: 'child-9',
+    }]);
+  });
 });

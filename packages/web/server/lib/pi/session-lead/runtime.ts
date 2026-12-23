@@ -6,6 +6,7 @@ import { createLeadBriefStore, type LeadBriefStore } from './brief-store.js';
 import type { LeadCarrierRecord, MetadataStore } from './metadata-store.js';
 import type { LeadPatch } from './metadata.js';
 import {
+  approvedModelsPatch,
   disableLeadPatch,
   dismissedSuggestionsPatch,
   digestPatch,
@@ -16,6 +17,7 @@ import { createLeadHandOver } from './handover.js';
 import { createSleepCompaction, type SleepCompactionRuntime } from './sleep-compaction.js';
 
 const DISMISSED_MAX = 50;
+const APPROVED_MODELS_MAX = 32;
 
 export interface SessionLeadRuntimeDependencies {
   dataDir: string;
@@ -61,6 +63,8 @@ export interface SessionLeadRuntime {
   dismissSuggestion: (input: { sessionId: string; suggestion: string }) => Promise<{ dismissed: true }>;
   readBrief: (input: { sessionId: string }) => Promise<LeadBriefContent>;
   readDismissedSuggestions: (sessionId: string) => Promise<string[]>;
+  readApprovedModels: (sessionId: string) => Promise<string[]>;
+  approveModel: (sessionId: string, modelRef: string) => Promise<string[]>;
   writeDigest: (input: { sessionId: string; digest: LeadDigest; filteredSuggestions: string[] }) => Promise<void>;
   writeDismissedSuggestions: (input: { sessionId: string; dismissed: string[] }) => Promise<void>;
   isActiveLead: (sessionId: string) => Promise<boolean>;
@@ -191,6 +195,16 @@ export function createSessionLeadRuntime(dependencies: SessionLeadRuntimeDepende
       return { text: brief.text, chars: brief.chars, strands: briefStoreStrands(brief.text) };
     },
     readDismissedSuggestions: async (sessionId) => (await refreshLeadCache(sessionId))?.dismissedSuggestions ?? [],
+    readApprovedModels: async (sessionId) => (await refreshLeadCache(sessionId))?.approvedModels ?? [],
+    approveModel: async (sessionId, modelRef) => {
+      const lead = await refreshLeadCache(sessionId);
+      const approved = new Set(lead?.approvedModels ?? []);
+      approved.add(modelRef);
+      const list = [...approved].slice(-APPROVED_MODELS_MAX);
+      const metadata = await writeLeadPatch(sessionId, approvedModelsPatch(list));
+      dependencies.publishMetadataChanged(sessionId, dependencies.directoryOf(sessionId), metadata);
+      return list;
+    },
     writeDigest: async ({ sessionId, digest, filteredSuggestions }) => {
       const metadata = await writeLeadPatch(sessionId, digestPatch(digest));
       dependencies.publishMetadataChanged(sessionId, dependencies.directoryOf(sessionId), metadata);

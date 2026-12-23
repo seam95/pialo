@@ -169,6 +169,12 @@
     "subsessionLeadEnabled": {
       "scope": "instance"
     },
+    "subsessionLeadWakeImmediately": {
+      "scope": "instance"
+    },
+    "subsessionLeadModelApproval": {
+      "scope": "instance"
+    },
     "autoDeleteEnabled": {
       "scope": "instance"
     },

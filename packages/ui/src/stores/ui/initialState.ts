@@ -142,6 +142,8 @@ export const createInitialUIState = (): Pick<UIStore,
   | 'subsessionNewTaskPrompt'
   | 'subsessionWaitsEnabled'
   | 'subsessionLeadEnabled'
+  | 'subsessionLeadWakeImmediately'
+  | 'subsessionLeadModelApproval'
   | 'permissionDefaultMode'
   | 'inputSpellcheckEnabled'
   | 'largeTextPasteBehavior'
@@ -291,6 +293,8 @@ export const createInitialUIState = (): Pick<UIStore,
   subsessionNewTaskPrompt: 'ask',
   subsessionWaitsEnabled: true,
   subsessionLeadEnabled: true,
+  subsessionLeadWakeImmediately: false,
+  subsessionLeadModelApproval: false,
   permissionDefaultMode: 'ask',
   inputSpellcheckEnabled: false,
   largeTextPasteBehavior: DEFAULT_LARGE_TEXT_PASTE_BEHAVIOR,

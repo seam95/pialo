@@ -122,6 +122,7 @@ export interface StartSessionInput {
   ownWork?: boolean | undefined;
   wakeWhenDone?: boolean | undefined;
   startedBy?: 'user_asked' | 'offer' | 'own_initiative' | 'hand_off' | 'promoted' | undefined;
+  signal?: AbortSignal | undefined;
 }
 
 export interface SubsessionsToolsDependencies {
@@ -550,6 +551,7 @@ export function registerSubsessionTools(
             ownWork: value.ownWork,
             wakeWhenDone: value.wakeWhenDone !== false,
             startedBy: 'user_asked',
+            signal,
           });
           if (startedFromAutoWake) dependencies.noteWakeTurnStart?.();
           const details = sessionDetails(summary);

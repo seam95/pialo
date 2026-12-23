@@ -249,6 +249,8 @@ export interface UIStore {
   subsessionNewTaskPrompt: SubsessionNewTaskPrompt;
   subsessionWaitsEnabled: boolean;
   subsessionLeadEnabled: boolean;
+  subsessionLeadWakeImmediately: boolean;
+  subsessionLeadModelApproval: boolean;
   permissionDefaultMode: PermissionMode;
   inputSpellcheckEnabled: boolean;
   largeTextPasteBehavior: LargeTextPasteBehavior;
@@ -436,6 +438,8 @@ export interface UIStore {
   setSubsessionNewTaskPrompt: (value: SubsessionNewTaskPrompt) => void;
   setSubsessionWaitsEnabled: (value: boolean) => void;
   setSubsessionLeadEnabled: (value: boolean) => void;
+  setSubsessionLeadWakeImmediately: (value: boolean) => void;
+  setSubsessionLeadModelApproval: (value: boolean) => void;
   setPermissionDefaultMode: (value: PermissionMode) => void;
   setInputSpellcheckEnabled: (value: boolean) => void;
   setLargeTextPasteBehavior: (value: LargeTextPasteBehavior) => void;

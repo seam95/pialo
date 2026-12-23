@@ -111,6 +111,10 @@ describe('subsession dispatch', () => {
     streamingChildren?: string[];
     pendingDialog?: Record<string, string>;
     failSends?: boolean;
+    isLeadSession?: (sessionId: string) => boolean;
+    isLeadImmediateWake?: () => boolean;
+    leadBatchWindowMs?: number;
+    leadIdleSettleMs?: number;
   } = {}) => {
     let clock = 1_000_000;
     const timers: Array<{ at: number; fn: () => void }> = [];
@@ -161,6 +165,10 @@ describe('subsession dispatch', () => {
       parentBranchHasDelivery: async (_parentSessionId, deliveryId) => branchDeliveries.has(deliveryId),
       ownWorkProbe: async () => ownWork,
       onQueuedNotesChanged: () => {},
+      isLeadSession: options.isLeadSession,
+      isLeadImmediateWake: options.isLeadImmediateWake,
+      leadBatchWindowMs: options.leadBatchWindowMs,
+      leadIdleSettleMs: options.leadIdleSettleMs,
       now: () => clock,
       schedule,
     });
@@ -403,5 +411,94 @@ describe('subsession dispatch', () => {
     await h.advance(4_000);
     expect(h.sends).toHaveLength(1);
     expect(h.runtime.hasPendingDeliveryForParent('parent')).toBe(false);
+  });
+
+  test('batches routine managed Lead reports while siblings run and flushes on window or urgent events', async () => {
+    let immediate = false;
+    const h = harness({
+      streamingChildren: ['child-b'],
+      isLeadSession: (id) => id === 'parent',
+      isLeadImmediateWake: () => immediate,
+      leadBatchWindowMs: 10_000,
+      leadIdleSettleMs: 1_000,
+    });
+    h.runtime.registerChild({
+      parentSessionId: 'parent', parentDirectory: '/dirs/parent',
+      childSessionId: 'child-a', childDirectory: '/dirs/child-a',
+      ownership: 'managed', wakeWhenDone: true,
+    });
+    h.runtime.registerChild({
+      parentSessionId: 'parent', parentDirectory: '/dirs/parent',
+      childSessionId: 'child-b', childDirectory: '/dirs/child-b',
+      ownership: 'managed', wakeWhenDone: true,
+    });
+
+    await h.runtime.onChildSettled(settledInput({ childSessionId: 'child-a', ownership: 'managed', body: 'part A', leafId: 'a1' }));
+    expect(h.sends).toHaveLength(0);
+    expect(h.runtime.hasPendingDeliveryForParent('parent')).toBe(true);
+    expect((await h.runtime.listQueuedNotes('parent')).notes.map((n) => n.childSessionId)).toEqual(['child-a']);
+
+    await h.advance(2_000);
+    expect(h.sends).toHaveLength(0);
+
+    const childB = h.entries.get('child-b');
+    if (childB) childB.session.isStreaming = false;
+    await h.runtime.onChildSettled(settledInput({ childSessionId: 'child-b', ownership: 'managed', body: 'part B', leafId: 'b1' }));
+    expect(h.sends).toHaveLength(0);
+
+    await h.advance(1_000);
+    expect(h.sends).toHaveLength(1);
+    expect(h.sends[0]?.content).toContain('<subsession-report-batch count="2">');
+    expect(h.sends[0]?.content).toContain('part A');
+    expect(h.sends[0]?.content).toContain('part B');
+    expect(h.runtime.hasPendingDeliveryForParent('parent')).toBe(false);
+
+    await h.runtime.onChildSettled(settledInput({ childSessionId: 'child-a', ownership: 'managed', body: 'queued before fail', leafId: 'a2' }));
+    expect(h.sends).toHaveLength(1);
+    await h.runtime.onChildSettled(settledInput({ childSessionId: 'child-b', ownership: 'managed', ending: 'failed', body: 'boom', leafId: 'b2' }));
+    expect(h.sends).toHaveLength(3);
+    expect(h.sends[1]?.content).toContain('queued before fail');
+    expect(h.sends[2]?.content).toContain('boom');
+
+    await h.runtime.onChildSettled(settledInput({ childSessionId: 'child-a', ownership: 'managed', body: 'queued before watchdog', leafId: 'a3' }));
+    expect(h.sends).toHaveLength(3);
+    await h.runtime.enqueueWatchdogNotice('child-b', { kind: 'stalled', body: 'stuck 15m' });
+    expect(h.sends).toHaveLength(5);
+    expect(h.sends[3]?.content).toContain('queued before watchdog');
+    expect(h.sends[4]?.content).toContain('stuck 15m');
+
+    immediate = true;
+    await h.runtime.onChildSettled(settledInput({ childSessionId: 'child-a', ownership: 'managed', body: 'immediate report', leafId: 'a4' }));
+    expect(h.sends).toHaveLength(6);
+    expect(h.sends[5]?.content).toContain('immediate report');
+  });
+
+  test('restores persisted batched Lead reports on restart', async () => {
+    const first = harness({
+      streamingChildren: ['child-b'],
+      isLeadSession: (id) => id === 'parent',
+      leadBatchWindowMs: 5_000,
+      leadIdleSettleMs: 1_000,
+    });
+    first.runtime.registerChild({
+      parentSessionId: 'parent', parentDirectory: '/dirs/parent',
+      childSessionId: 'child-a', childDirectory: '/dirs/child-a',
+      ownership: 'managed', wakeWhenDone: true,
+    });
+    await first.runtime.onChildSettled(settledInput({ childSessionId: 'child-a', ownership: 'managed', body: 'saved across restart', leafId: 'a1' }));
+    await first.runtime.flushWrites();
+    first.runtime.stop();
+
+    const second = harness({
+      isLeadSession: (id) => id === 'parent',
+      leadBatchWindowMs: 5_000,
+      leadIdleSettleMs: 1_000,
+    });
+    second.runtime.start();
+    expect(second.runtime.hasPendingDeliveryForParent('parent')).toBe(true);
+    await second.advance(1_000);
+    expect(second.sends).toHaveLength(1);
+    expect(second.sends[0]?.content).toContain('saved across restart');
+    second.runtime.stop();
   });
 });

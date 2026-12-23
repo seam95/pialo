@@ -142,6 +142,8 @@ export interface PiHostOptions {
   getSubsessionNewTaskPrompt?: () => Promise<SubsessionNewTaskPrompt>;
   isSubsessionWaitsEnabled?: () => Promise<boolean>;
   isSubsessionLeadEnabled?: () => Promise<boolean>;
+  isSubsessionLeadWakeImmediately?: () => Promise<boolean>;
+  isSubsessionLeadModelApproval?: () => Promise<boolean>;
   getSessionTitleModel?: () => Promise<string | undefined>;
   fetchImpl?: typeof fetch;
   log?: { warn: (message: string, error?: Error) => void };
@@ -432,7 +434,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
     findSession: async (sessionId, directory) => ((await sessionManager.list({ directory })).sessions.find((session) => session.sessionId === sessionId) ?? null),
     sessions: () => lifecycle.sessions.values(), inputQueue: () => sessionManager.inputQueue,
     publishResources: (sessionId) => publishSessionResources(sessionId), publishSettingChanged: () => publishCatalogChanged('global', null),
-    isSubsessionWaitsEnabled: options.isSubsessionWaitsEnabled ?? (async () => true), isSubsessionLeadEnabled: options.isSubsessionLeadEnabled ?? (async () => true), getSubsessionNewTaskPrompt: options.getSubsessionNewTaskPrompt ?? (async () => 'ask'),
+    isSubsessionWaitsEnabled: options.isSubsessionWaitsEnabled ?? (async () => true), isSubsessionLeadEnabled: options.isSubsessionLeadEnabled ?? (async () => true), isSubsessionLeadWakeImmediately: options.isSubsessionLeadWakeImmediately ?? (async () => false), isSubsessionLeadModelApproval: options.isSubsessionLeadModelApproval ?? (async () => false), getSubsessionNewTaskPrompt: options.getSubsessionNewTaskPrompt ?? (async () => 'ask'),
     toolResponses,
     sendHostNote: (sessionId, content, noteOptions) => {
       const hostMessage: Parameters<PiSessionManager['sendHostMessage']>[1] = { customType: noteOptions?.customType ?? 'subsession-proposal-started', content, display: false };

@@ -8,6 +8,7 @@ import type { AgentSettlement } from '@pialo/contracts';
 import type { SessionWakeBudget } from './session-wake-budget.js';
 import { sanitizeNoteExcerpt, type SubsessionTurnEnding } from './subsession-notes-format.js';
 import { cleanReportText, deliveryStateOf, formatSubsessionReport, needsUserReport, REPORT_CHAR_LIMIT, type DispatchDeliveryState } from './subsession-report.js';
+import { createLeadReportBatcher, formatBatchedLeadReports, hasBatchedReports, isRoutineLeadSettlement, listAllBatchedNotes, toBatchedLeadReportRecord } from './lead-report-batch.js';
 import {
   DISPATCH_SAFE_ID,
   commitDispatchDocument,
@@ -115,6 +116,9 @@ export interface SubsessionDispatchDependencies {
   onQueuedNotesChanged: (parentSessionId: string) => void;
   onWakeDelivered?: ((parentSessionId: string) => void) | undefined;
   isLeadSession?: ((sessionId: string) => boolean) | undefined;
+  isLeadImmediateWake?: (() => Promise<boolean> | boolean) | undefined;
+  leadBatchWindowMs?: number | undefined;
+  leadIdleSettleMs?: number | undefined;
   now?: (() => number) | undefined;
   schedule?: ((delayMs: number, fn: () => void) => void) | undefined;
 }
@@ -636,6 +640,24 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
   };
 
   const needsUserTimers = new Map<string, { interactionId: string; cancel: () => void }>();
+  const leadBatcher = createLeadReportBatcher({
+    getBatches: () => document.batchedLeadReports,
+    setBatches: (next) => { document.batchedLeadReports = next; },
+    hasOtherActive: (parentSessionId, excludeChildId) => document.entries.some((entry) => {
+      if (entry.parentSessionId !== parentSessionId || entry.ownership !== 'managed' || entry.childSessionId === excludeChildId) return false;
+      const live = dependencies.getSessionEntry(entry.childSessionId);
+      return entry.held !== undefined || (live !== undefined && !live.disposed && live.session.isStreaming === true);
+    }),
+    later, now, windowMs: dependencies.leadBatchWindowMs, idleSettleMs: dependencies.leadIdleSettleMs,
+    onPersist: () => mutate(() => true), onNotify: notify,
+    onFlush: async (parentSessionId, records) => {
+      const last = records[records.length - 1];
+      const target = last ? (entryOf(last.childSessionId) ?? document.entries.find((item) => item.parentSessionId === parentSessionId)) : undefined;
+      if (!target || !last) { await mutate(() => true); notify(parentSessionId); return; }
+      await enqueueDelivery(target, { deliveryId: randomUUID(), kind: 'turn', payload: formatBatchedLeadReports(records), childTitle: records.length === 1 ? last.childTitle : `${records.length} batched reports`, state: 'completed', createdAt: now(), attempts: 0, leafId: last.leafId });
+      notify(parentSessionId);
+    },
+  });
 
   return {
     registerChild: (input) => {
@@ -707,6 +729,11 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
         bodies: [input.body],
         interjections: input.userInterjections,
       });
+      if (isRoutineLeadSettlement({ parentIsLead: isLead(input.parentSessionId), ownership: input.ownership, ending: input.ending, waitsOnUser: input.waitsOnUser, userInterjections: input.userInterjections }) && await dependencies.isLeadImmediateWake?.() !== true) {
+        await leadBatcher.enqueue(input.parentSessionId, toBatchedLeadReportRecord({ reportId: randomUUID(), childSessionId: input.childSessionId, childTitle, payload, leafId: input.leafId, createdAt: now(), name: input.name, worktreeBranch: input.worktreeBranch }));
+        return;
+      }
+      await leadBatcher.flush(input.parentSessionId);
       await enqueueDelivery(entry, {
         deliveryId: randomUUID(),
         kind: 'turn',
@@ -777,7 +804,7 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
         if (!live || current !== interactionId) return;
         if (now() - since < NEEDS_USER_DEBOUNCE_MS) return;
         live.notifiedInteractionIds = [...(live.notifiedInteractionIds ?? []), interactionId].slice(-64);
-        void mutate(() => true).then(() => enqueueDelivery(live, {
+        void mutate(() => true).then(() => leadBatcher.flush(live.parentSessionId)).then(() => enqueueDelivery(live, {
           deliveryId: randomUUID(),
           kind: 'needs_user',
           payload: needsUserReport(live.childSessionId, live.childSessionId, interactionId),
@@ -815,6 +842,7 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
         `  ${cleanReportText(notice.body).split('\n').map((line) => `  ${line}`).join('\n')}`,
         '</subsession-watchdog>',
       ].join('\n');
+      await leadBatcher.flush(entry.parentSessionId);
       await enqueueDelivery(entry, {
         deliveryId: randomUUID(),
         kind: 'watchdog',
@@ -838,6 +866,7 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
         else document.queuedSummaries[parentId] = remaining;
         notify(parentId);
       }
+      leadBatcher.removeChild(childSessionId, true);
       await mutate(() => true);
     },
 
@@ -865,6 +894,7 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
       for (const record of document.queuedSummaries[parentSessionId] ?? []) {
         notes.push(toQueuedNote(record, parentSessionId));
       }
+      notes.push(...listAllBatchedNotes(document.batchedLeadReports, parentSessionId));
       return {
         parentSessionId,
         notes,
@@ -877,7 +907,7 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
     ),
 
     hasPendingDeliveryForParent: (parentSessionId) => (
-      loadFailed || document.entries.some((entry) => (
+      loadFailed || hasBatchedReports(document.batchedLeadReports, parentSessionId) || document.entries.some((entry) => (
         entry.parentSessionId === parentSessionId
         && (entry.pendingDelivery !== undefined || entry.queuedDelivery !== undefined)
       ))
@@ -905,6 +935,7 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
     resumeWake: async (sessionId) => {
       dependencies.budget.resumeWake(sessionId);
       await mutate(() => true);
+      await leadBatcher.flush(sessionId);
       const pending = document.entries.filter((entry) => entry.parentSessionId === sessionId && entry.pendingDelivery);
       for (const entry of pending) {
         void deliverEntry(entry.id);
@@ -927,6 +958,8 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
         delete document.wakeStates[sessionId];
         changed = true;
       }
+      if (leadBatcher.removeParent(sessionId)) changed = true;
+      if (leadBatcher.removeChild(sessionId, false)) changed = true;
       dependencies.budget.forget(sessionId);
       if (!changed) return;
       await mutate(() => true);
@@ -946,12 +979,14 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
         if (entry.held) scheduleHeldRecheck(entry);
         if (entry.watchingBackground) scheduleWatch(entry.id);
       }
+      leadBatcher.scheduleAll();
     },
 
     stop: () => {
       stopped = true;
       for (const timer of timers) timer.cancel();
       timers.clear();
+      leadBatcher.stop();
       for (const timer of needsUserTimers.values()) timer.cancel();
       needsUserTimers.clear();
     },

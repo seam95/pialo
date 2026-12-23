@@ -38,6 +38,8 @@ export interface PiHostIntegrationDependencies {
   getSubsessionNewTaskPrompt?: () => Promise<SubsessionNewTaskPrompt>;
   isSubsessionWaitsEnabled?: () => Promise<boolean>;
   isSubsessionLeadEnabled?: () => Promise<boolean>;
+  isSubsessionLeadWakeImmediately?: () => Promise<boolean>;
+  isSubsessionLeadModelApproval?: () => Promise<boolean>;
   getSessionTitleModel?: () => Promise<string | undefined>;
   scheduledTaskService: Pick<
     ReturnType<typeof createScheduledTaskService>,
@@ -78,6 +80,8 @@ export const createPiHostIntegrations = (dependencies: PiHostIntegrationDependen
     if (dependencies.worktree) options.worktree = dependencies.worktree;
     if (dependencies.isSubsessionWaitsEnabled) options.isSubsessionWaitsEnabled = dependencies.isSubsessionWaitsEnabled;
     if (dependencies.isSubsessionLeadEnabled) options.isSubsessionLeadEnabled = dependencies.isSubsessionLeadEnabled;
+    if (dependencies.isSubsessionLeadWakeImmediately) options.isSubsessionLeadWakeImmediately = dependencies.isSubsessionLeadWakeImmediately;
+    if (dependencies.isSubsessionLeadModelApproval) options.isSubsessionLeadModelApproval = dependencies.isSubsessionLeadModelApproval;
     if (dependencies.getSessionTitleModel) options.getSessionTitleModel = dependencies.getSessionTitleModel;
     options.sessionTitleStore = createSessionTitleStore(dependencies.sessionMetadataStore);
     options.sessionMetadataStore = dependencies.sessionMetadataStore;

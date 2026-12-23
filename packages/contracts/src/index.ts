@@ -171,6 +171,8 @@ export type {
   SubsessionQueuedNotesSnapshot,
   LeadBriefContent,
   LeadQuestion,
+  LeadDigestTaskStatus,
+  LeadDigestTask,
   LeadDigest,
   SessionLeadMetadata,
   SubsessionWakePauseReason,
