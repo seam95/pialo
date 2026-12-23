@@ -88,7 +88,8 @@ export function useWorktreeWork({ group, projectId, collapsed, onNavigate }: Arg
   const ownName = branch;
   const label = (nameByBranch ? ownName ?? title : title ?? ownName) ?? group.label;
   const secondName = [title, ownName].find((name) => name && name !== label) ?? null;
-  const sessionToOpen = React.useMemo(() => pickWorkSessionToOpen(group.sessions), [group.sessions]);
+  const listed = group.listedSessions ?? group.sessions;
+  const sessionToOpen = React.useMemo(() => pickWorkSessionToOpen(listed), [listed]);
   const canRename = true;
   const canNewChat = true;
 

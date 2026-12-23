@@ -563,15 +563,14 @@ works toggled since), which the collection folds into the row model's
 collapsed groups. A root session row is in work when it or any nested non-subagent
 session is, and Done marks all of those done (`collectSessionWorkInWork`).
 
-Only a row that is a work of its own offers Track / Done (`ownsWork` on the
-session row): a top-level session of the project root, a folder or a zone. A
-session nested under one, and every session of a worktree or
-a space work, leaves it to the work above them, on desktop, web and the phone.
-Btw sessions and auto-reviews carry their own work state, and with a
-Track / Done of their own one group mixed tracked and finished sessions that
-looked alike at rest (maintainer decision 2026-10-26). Their state still
-counts toward the work's, and the composer's Mark done still closes the open
-session alone.
+Root sessions in a linked worktree own their own Track / Done state alongside
+the worktree header (`ownsWork: true`). Done on a root leaves sibling tasks
+and the worktree itself alone; inside `activity:work`, `worktreeForSection`
+hides completed roots via `listedSessions` unless a nested non-subagent task
+is still open, while keeping the full `sessions` list authoritative for
+worktree actions and selection. Other sections keep completed history. Nested
+sessions still leave Track / Done to their parent. The composer's Mark done
+closes the open session alone.
 
 Work that is done or removed leaves the working set on every path (Done on a
 session row or a worktree row, Mark done in the composer, removing a

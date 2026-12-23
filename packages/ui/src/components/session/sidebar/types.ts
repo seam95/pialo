@@ -27,4 +27,5 @@ export type SessionGroup = {
   draftTarget?: 'chat' | 'project';
   emptyMessage?: string;
   sessions: SessionNode[];
+  listedSessions?: SessionNode[];
 };

@@ -37,7 +37,6 @@ export const resolveSessionMenuPlacement = (session: Session, sources: Placement
   return {
     projectId: owner?.projectId ?? null,
     folderOwnerKey: resolveSessionFolderOwnerKey(session, owner, false),
-    ownsWork: (!owner || owner.kind === 'project')
-      && resolveSessionNestingParentId(session, sources.lookup) === null,
+    ownsWork: resolveSessionNestingParentId(session, sources.lookup) === null,
   };
 };
