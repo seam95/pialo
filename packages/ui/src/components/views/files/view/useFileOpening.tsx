@@ -161,8 +161,9 @@ export function useFileOpening({ canvasState, closeState, diagram, draft, fileDi
         setLoadedFileEncoding(encoding);
         setLoadedFileSha256(sha256 ?? null);
         const activeSessionId = useSessionUIStore.getState().currentSessionId;
-        if (activeSessionId && usePlanModeStore.getState().getSessionPlan(activeSessionId, requestRuntime)?.status === 'planning') {
-          void usePlanModeStore.getState().loadSessionPlan(activeSessionId, root ?? undefined, requestRuntime);
+        const activePlan = activeSessionId ? usePlanModeStore.getState().getSessionPlan(activeSessionId, requestRuntime) : null;
+        if (activeSessionId && activePlan?.status === 'planning') {
+          void usePlanModeStore.getState().loadSessionPlan(activeSessionId, activePlan.directory, requestRuntime);
         }
         const kept = readFileDraft(node.path);
         if (kept) {

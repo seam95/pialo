@@ -101,8 +101,9 @@ export function useFileFreshness({ diagram, draft, fileDocument, fileSaving, sco
             setLoadedFileEncoding(readEncoding);
             setLoadedFileSha256(readSha256 ?? null);
             const activeSessionId = useSessionUIStore.getState().currentSessionId;
-            if (activeSessionId && usePlanModeStore.getState().getSessionPlan(activeSessionId, requestRuntime)?.status === 'planning') {
-              void usePlanModeStore.getState().loadSessionPlan(activeSessionId, root ?? undefined, requestRuntime);
+            const activePlan = activeSessionId ? usePlanModeStore.getState().getSessionPlan(activeSessionId, requestRuntime) : null;
+            if (activeSessionId && activePlan?.status === 'planning') {
+              void usePlanModeStore.getState().loadSessionPlan(activeSessionId, activePlan.directory, requestRuntime);
             }
           },
         })

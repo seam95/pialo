@@ -302,4 +302,35 @@ describe('executePlanApproval', () => {
       mode: 'worktree',
     })).rejects.toThrow(/git repository/i);
   });
+
+  it('preserves the worktree without calling carryChangesBack or cleanup when carried plan conflicts', async () => {
+    const h = createHarness({ dirtyFiles: ['src/other.ts'] });
+    let carryBackCalls = 0;
+    const baseCreateWorktree = h.deps.createPlanWorktree;
+    h.deps.createPlanWorktree = async (input) => {
+      const created = await baseCreateWorktree(input);
+      mkdirSync(path.join(created.targetDirectory, 'docs', 'plans'), { recursive: true });
+      writeFileSync(path.join(created.targetDirectory, 'docs', 'plans', 'plan.md'), '# Conflicting carried content\n');
+      return created;
+    };
+    h.deps.carryChangesBack = async () => {
+      carryBackCalls += 1;
+    };
+
+    await expect(executePlanApproval(h.deps, {
+      sessionId: 'ses-1',
+      directory: h.root,
+      expected: { branchEntryId: 'm1', planPath: 'docs/plans/plan.md', planHash: h.hash },
+      expectedLeafId: 'm1',
+      mode: 'worktree',
+      dirtyPolicy: 'carry_all',
+    })).rejects.toMatchObject({
+      code: 'SESSION_CONFLICT',
+      message: expect.stringContaining(h.worktreeDir),
+    });
+
+    expect(carryBackCalls).toBe(0);
+    expect(h.cleanedWorktrees).toEqual([]);
+    expect(existsSync(path.join(h.worktreeDir, 'docs', 'plans', 'plan.md'))).toBe(true);
+  });
 });

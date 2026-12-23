@@ -168,8 +168,9 @@ export function useFileSaving({ canvasState, diagram, draft, fileDocument, scope
     }
     const activeSessionId = useSessionUIStore.getState().currentSessionId;
     const runtimeKey = getRuntimeKey();
-    if (activeSessionId && usePlanModeStore.getState().getSessionPlan(activeSessionId, runtimeKey)?.status === 'planning') {
-      void usePlanModeStore.getState().loadSessionPlan(activeSessionId, root ?? undefined, runtimeKey);
+    const activePlan = activeSessionId ? usePlanModeStore.getState().getSessionPlan(activeSessionId, runtimeKey) : null;
+    if (activeSessionId && activePlan?.status === 'planning') {
+      void usePlanModeStore.getState().loadSessionPlan(activeSessionId, activePlan.directory, runtimeKey);
     }
   }, [root, t]);
 

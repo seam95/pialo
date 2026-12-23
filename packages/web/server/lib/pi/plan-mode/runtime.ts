@@ -196,9 +196,6 @@ export const createPlanModeRuntime = (deps: PlanModeRuntimeDependencies): PlanMo
     }
     const live = deps.getSessionEntry(sessionId);
     if (live && !live.disposed) {
-      if (directoryHint !== undefined && directoryHint.trim().length > 0) {
-        return deps.normalizeDirectory(directoryHint);
-      }
       return live.directory;
     }
     const normalizedHint = directoryHint !== undefined && directoryHint.trim().length > 0

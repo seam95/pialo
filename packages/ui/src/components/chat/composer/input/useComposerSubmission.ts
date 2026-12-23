@@ -279,6 +279,12 @@ export function useComposerSubmission({
             deferredQuestions = forms.deferred;
         }
 
+        if (commandPlan?.kind === 'action' && commandPlan.command.name === 'plan' && isBtwActive) {
+            endPreparation();
+            toast.error(t('chat.planMode.toggleFailed'));
+            return;
+        }
+
         if (commandPlan?.kind === 'action' && (currentSessionId || commandPlan.command.name === 'plan')) {
             endPreparation();
             await runComposerActionCommand({
@@ -291,20 +297,38 @@ export function useComposerSubmission({
             return;
         }
 
-        const planPromptMode = commandPlan?.kind === 'prompt' && commandPlan.command.name === 'plan';
+        const planPromptMode = !isBtwActive && commandPlan?.kind === 'prompt' && commandPlan.command.name === 'plan';
+        if (isBtwActive && commandPlan?.kind === 'prompt' && commandPlan.command.name === 'plan') {
+            endPreparation();
+            toast.error(t('chat.planMode.toggleFailed'));
+            return;
+        }
         const effectiveComposerMessage = planPromptMode && commandPlan ? commandPlan.command.argument : inputSnapshot.message;
+        let confirmedPlanLeafId: string | undefined;
         if (planPromptMode && currentSessionId) {
             const planStore = usePlanModeStore.getState();
-            const isPlanning = planStore.getSessionPlan(currentSessionId, submitRuntimeKey)?.status === 'planning';
-            if (!isPlanning) {
+            const planDirectory = currentSessionDirectoryForSync ?? currentDirectory ?? undefined;
+            const existingPlan = planStore.getSessionPlan(currentSessionId, submitRuntimeKey);
+            let confirmedPlan = existingPlan?.status === 'planning'
+                ? existingPlan
+                : null;
+            if (!confirmedPlan) {
                 try {
-                    const planDirectory = currentSessionDirectoryForSync ?? currentDirectory ?? undefined;
-                    await planStore.setSessionPlanMode(currentSessionId, true, planDirectory, submitRuntimeKey);
+                    confirmedPlan = await planStore.setSessionPlanMode(currentSessionId, true, planDirectory, submitRuntimeKey);
                 } catch (error) {
+                    endPreparation();
                     toast.error(getSubmitErrorMessage(error, t('chat.planMode.toggleFailed')));
                     return;
                 }
+            } else if (!confirmedPlan.leafId) {
+                confirmedPlan = await planStore.loadSessionPlan(currentSessionId, planDirectory, submitRuntimeKey);
             }
+            if (!confirmedPlan || confirmedPlan.status !== 'planning' || !confirmedPlan.leafId) {
+                endPreparation();
+                toast.error(t('chat.planMode.toggleFailed'));
+                return;
+            }
+            confirmedPlanLeafId = confirmedPlan.leafId;
         }
 
         let sendMessageOptions: SendMessageOptions | undefined;
@@ -323,6 +347,9 @@ export function useComposerSubmission({
         sendMessageOptions = { ...sendMessageOptions, userInitiated: true, recordEffort: !isBtwActive && !queuedOnly, effortRevision };
         if (planPromptMode && !currentSessionId && newSessionDraftOpen) {
             sendMessageOptions.planMode = true;
+        }
+        if (confirmedPlanLeafId) {
+            sendMessageOptions.expectedLeafId = confirmedPlanLeafId;
         }
         let sent: SentMessage | undefined;
         if (deferredQuestions.length > 0) sendMessageOptions.onSent = (route) => { sent = route; };

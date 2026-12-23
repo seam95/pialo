@@ -505,6 +505,12 @@ describe('PlanFileBar interactions', () => {
       await clickEl(document.querySelector('[data-testid="plan-execute-worktree"]'));
       expect(document.querySelector('[data-testid="plan-dirty-worktree-dialog"]')).not.toBeNull();
 
+      await renderBar({ sessionId: 'ses-other', planState: makePlanState({ sessionId: 'ses-other' }) });
+      expect(document.querySelector('[data-testid="plan-dirty-worktree-dialog"]')).toBeNull();
+
+      await renderBar({ sessionId: 'ses-1', planState: makePlanState({ sessionId: 'ses-1' }) });
+      expect(document.querySelector('[data-testid="plan-dirty-worktree-dialog"]')).not.toBeNull();
+
       await clickEl(document.querySelector('[data-testid="plan-dirty-plan-only"]'));
       expect(calls).toHaveLength(2);
       expect(calls[1]?.dirtyPolicy).toBe('plan_only');

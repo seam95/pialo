@@ -308,6 +308,9 @@ describe('plan mode custom entry persistence check', () => {
       updatedAt: 2000,
     });
     const current = await busyRuntime.getState({ sessionId });
+    const mismatched = await busyRuntime.getState({ sessionId, directory: path.join(root, 'other-repo') });
+    expect(mismatched.directory).toBe(root);
+    expect(mismatched.planHash).toBe(current.planHash);
     await busyRuntime.startReview({
       sessionId,
       expected: {

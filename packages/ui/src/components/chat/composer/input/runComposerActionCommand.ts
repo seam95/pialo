@@ -10,6 +10,7 @@ import type { useI18n } from '@/lib/i18n';
 import type { useComposerDraftHistory } from './useComposerDraftHistory';
 import { type QueuedMessage } from '@/stores/messageQueueStore';
 import { useSessionUIStore } from '@/sync/session-ui-store';
+import { useUIStore } from '@/stores/useUIStore';
 import { usePlanModeStore } from '@/stores/usePlanModeStore';
 import { isPlanDraftModeAction } from '@/sync/plan-mode-draft';
 import { useInputStore } from '@/sync/input-store';
@@ -59,11 +60,22 @@ export async function runComposerActionCommand({
         if (isMobile) composerRef.current?.blur();
         try {
             if (actionName === 'plan') {
+                if (isBtwActive) {
+                    restoreComposerText();
+                    toast.error(t('chat.planMode.toggleFailed'));
+                    return;
+                }
                 const runtimeKey = getRuntimeKey();
                 const planStore = usePlanModeStore.getState();
                 if (!currentSessionId) {
                     const draftId = useSessionUIStore.getState().newSessionDraft.draftId;
-                    planStore.setDraftPlanMode(draftId, isPlanDraftModeAction(commandPlan.command.argument, planStore.getDraftPlanMode(draftId)));
+                    const nextEnabled = isPlanDraftModeAction(commandPlan.command.argument, planStore.getDraftPlanMode(draftId));
+                    if (nextEnabled && !useUIStore.getState().agentPlanModeEnabled) {
+                        restoreComposerText();
+                        toast.error(t('chat.planMode.toggleFailed'));
+                        return;
+                    }
+                    planStore.setDraftPlanMode(draftId, nextEnabled);
                     return;
                 }
                 const currentActive = planStore.getSessionPlan(currentSessionId, runtimeKey)?.status === 'planning';

@@ -5,6 +5,7 @@ import { createProjectIdFromPath } from '../../projects/project-id.js';
 import { sanitizePlanModeDirectoryOverride } from '../../projects/project-setup.js';
 import { agentPlanModeEnabledOf, globalPlanModeDirectoryOf } from '../../settings/settings-agent-tools.js';
 import { isRecord, isString } from '../../shared/object-guards.js';
+import { integrateGit } from '../../git/integrate-git-port.js';
 import { carryWorkingTreeChanges } from '../worktree-carry.js';
 import { createPlanModeRoutes, type PlanModeRoutes } from './routes.js';
 import { createPlanModeRuntime, type PlanModeRuntime, type PlanModeRuntimeDependencies } from './runtime.js';
@@ -100,6 +101,11 @@ export const createPlanModeHostBundle = (input: CreatePlanModeHostBundleInput): 
     getPlanDirectory: port.planDirectoryFor,
     isToolAllowedToRestore: port.isToolAllowedToRestore,
     carryChangesBack: async (carry) => {
+      const port = integrateGit();
+      const targetStatus = await port.run(carry.targetDirectory, ['status', '--porcelain', '--untracked-files=all']);
+      if (!port.ok(targetStatus) || port.stdout(targetStatus).trim() !== '') {
+        throw new Error('Source checkout is no longer clean; refusing to overwrite uncommitted changes.');
+      }
       await carryWorkingTreeChanges(carry);
     },
   });

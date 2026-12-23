@@ -106,7 +106,8 @@ export function createExtensionsHost(dependencies: ExtensionsHostDependencies): 
       options.additionalSkillPaths = skillPaths;
     }
     const reorderForPlanAndCodemode = (base: LoadExtensionsResult): LoadExtensionsResult => {
-      const planExt = base.extensions.find((ext) => ext.path.includes(PLAN_MODE_EXTENSION_NAME) || ext.resolvedPath.includes(PLAN_MODE_EXTENSION_NAME));
+      const planInlinePath = `<inline:${PLAN_MODE_EXTENSION_NAME}>`;
+      const planExt = base.extensions.find((ext) => ext.resolvedPath === planInlinePath || ext.path === planInlinePath);
       const codemodeExt = base.extensions.find((ext) => ext.path === 'builtin:codemode' || ext.resolvedPath === 'builtin:codemode');
       if (!planExt && !codemodeExt) return base;
       const rest = base.extensions.filter((ext) => ext !== planExt && ext !== codemodeExt);

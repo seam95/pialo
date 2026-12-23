@@ -332,6 +332,7 @@ export const executePlanApproval = (
     let createdSession: { sessionId: string; directory: string } | null = null;
     let createdWorktree: PlanWorktreeCreated | null = null;
     let changesCarried = false;
+    let preserveWorktreeOnFailure = false;
     let delivered = false;
     try {
       const parentModel = deps.getModelInfo(input.sessionId);
@@ -372,6 +373,7 @@ export const executePlanApproval = (
           if (fs.existsSync(targetPlanFile)) {
             const carried = readAndHashPlanFile(createdWorktree.targetDirectory, planDirectory, existingDerived.planPath);
             if (!carried.ok || carried.hash !== file.hash) {
+              preserveWorktreeOnFailure = true;
               throw new PiHostError(
                 'SESSION_CONFLICT',
                 `Carried plan file conflicts with approved snapshot. Preserved worktree at ${createdWorktree.path}.`,
@@ -463,6 +465,9 @@ export const executePlanApproval = (
           await deps.discardSession(createdSession.sessionId, createdSession.directory).catch(() => undefined);
         }
         if (createdWorktree !== null) {
+          if (preserveWorktreeOnFailure) {
+            throw cause;
+          }
           if (changesCarried) {
             if (deps.carryChangesBack) {
               try {

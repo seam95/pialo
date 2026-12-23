@@ -43,6 +43,8 @@ const THINKING_LEVEL_BY_ID = new Map<string, ThinkingLevel>([
 const toThinkingLevel = (value: string): ThinkingLevel | undefined => THINKING_LEVEL_BY_ID.get(value);
 
 interface PendingDirtyDecision {
+  sessionId: string;
+  directory: string;
   expected: PlanVersion;
   expectedLeafId: string;
   dirtyFiles: string[];
@@ -97,6 +99,9 @@ export const PlanFileBar: React.FC<{
   const sessionId = state.sessionId;
   const directory = state.directory;
   const { runningReview, pluginDisabledOnlyStop, expectedVersion, expectedLeafId } = state;
+  const activePendingDirty = pendingDirty && pendingDirty.sessionId === sessionId && pendingDirty.directory === directory
+    ? pendingDirty
+    : null;
 
   const handleStopReview = (): void => {
     if (!runningReview || pendingAction !== null) return;
@@ -160,6 +165,8 @@ export const PlanFileBar: React.FC<{
         const result = await usePlanModeStore.getState().approvePlan(params, state.runtimeKey);
         if (!result.ok) {
           setPendingDirty({
+            sessionId,
+            directory,
             expected,
             expectedLeafId: leafId,
             dirtyFiles: result.dirtyFiles,
@@ -189,8 +196,8 @@ export const PlanFileBar: React.FC<{
   };
 
   const handleDirtyPolicy = (policy: PlanDirtyPolicy): void => {
-    if (!pendingDirty) return;
-    runApprove('worktree', pendingDirty.expected, pendingDirty.expectedLeafId, policy);
+    if (!activePendingDirty) return;
+    runApprove('worktree', activePendingDirty.expected, activePendingDirty.expectedLeafId, policy);
   };
 
   if (pluginDisabledOnlyStop) {
@@ -376,9 +383,9 @@ export const PlanFileBar: React.FC<{
       </div>
 
       <PlanDirtyWorktreeDialog
-        open={pendingDirty !== null}
-        dirtyFiles={pendingDirty?.dirtyFiles ?? []}
-        totalDirtyFiles={pendingDirty?.totalDirtyFiles ?? 0}
+        open={activePendingDirty !== null}
+        dirtyFiles={activePendingDirty?.dirtyFiles ?? []}
+        totalDirtyFiles={activePendingDirty?.totalDirtyFiles ?? 0}
         submitting={pendingAction === 'execute'}
         onCancel={() => {
           if (pendingAction !== 'execute') setPendingDirty(null);
