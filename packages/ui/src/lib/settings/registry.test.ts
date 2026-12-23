@@ -245,6 +245,26 @@ describe('settings registry', () => {
     expect(useUIStore.getState().expandReasoningWhileStreaming).toBe(true);
   });
 
+  test('defaults groupWorktreeSessions off, marks it perSurface, and round-trips booleans', () => {
+    const previous = useSessionDisplayStore.getState().groupWorktreeSessions;
+    try {
+      expect(useSessionDisplayStore.getInitialState().groupWorktreeSessions).toBe(false);
+      expect(SETTINGS_REGISTRY.sidebarGroupWorktreeSessions.scope).toBe('profile');
+      expect(SETTINGS_REGISTRY.sidebarGroupWorktreeSessions.perSurface).toBe(true);
+      expect(parseSettingsDocument({ sidebarGroupWorktreeSessions: 'true' })).toEqual({});
+
+      const parsed = parseSettingsDocument({ sidebarGroupWorktreeSessions: true });
+      expect(parsed).toEqual({ sidebarGroupWorktreeSessions: true });
+      if (!parsed) throw new Error('Expected parsed settings');
+      applySettingsToStores(parsed);
+      expect(useSessionDisplayStore.getState().groupWorktreeSessions).toBe(true);
+      applySettingsToStores({});
+      expect(useSessionDisplayStore.getState().groupWorktreeSessions).toBe(true);
+    } finally {
+      useSessionDisplayStore.getState().setGroupWorktreeSessions(previous);
+    }
+  });
+
   test('defaults subagent error notifications off, round-trips booleans, and stays independent of agent errors', () => {
     const original = useUIStore.getState();
     try {

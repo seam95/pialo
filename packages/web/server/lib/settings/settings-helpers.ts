@@ -210,7 +210,7 @@ type BooleanSettingsKey =
   | 'desktopLanAccessEnabled' | 'desktopKeepAwakeEnabled' | 'desktopMinimizeToTrayEnabled'
   | 'desktopLinuxNativeFrame'
   | 'sidebarKeepWorkInPlace' | 'sidebarShowChatsSection' | 'sidebarShowWorkSection'
-  | 'sidebarShowPinnedSection' | 'sidebarDetailedZoneRows' | 'sidebarShowSessionTime' | 'sidebarWorktreeNameByBranch'
+  | 'sidebarShowPinnedSection' | 'sidebarDetailedZoneRows' | 'sidebarShowSessionTime' | 'sidebarGroupWorktreeSessions' | 'sidebarWorktreeNameByBranch'
   | 'showReasoningTraces' | 'streamingAutoFollowEnabled' | 'expandReasoningWhileStreaming'
   | 'copyMessagesAsPlainText' | 'mcpSwitchRuntimeOnly' | 'autoSaveEnabled' | 'fileEditorWrapLines'
   | 'openLinksInBrowserPanel' | 'agentBrowserSharesLogins'
@@ -631,23 +631,19 @@ export const createSettingsHelpers = (dependencies: SettingsHelpersDependencies)
     if (isSetMember(SIDEBAR_PROJECT_SORT_ORDER_VALUES, candidate.sidebarProjectSortOrder)) {
       result.sidebarProjectSortOrder = candidate.sidebarProjectSortOrder;
     }
-    if (isBoolean(candidate.sidebarShowChatsSection)) {
-      result.sidebarShowChatsSection = candidate.sidebarShowChatsSection;
-    }
-    if (isBoolean(candidate.sidebarShowWorkSection)) {
-      result.sidebarShowWorkSection = candidate.sidebarShowWorkSection;
-    }
-    if (candidate.sidebarShowPinnedSection === true || candidate.sidebarShowPinnedSection === false) {
-      result.sidebarShowPinnedSection = candidate.sidebarShowPinnedSection;
-    }
-    if (candidate.sidebarDetailedZoneRows === true || candidate.sidebarDetailedZoneRows === false) {
-      result.sidebarDetailedZoneRows = candidate.sidebarDetailedZoneRows;
-    }
-    if (candidate.sidebarShowSessionTime === true || candidate.sidebarShowSessionTime === false) {
-      result.sidebarShowSessionTime = candidate.sidebarShowSessionTime;
-    }
-    if (candidate.sidebarWorktreeNameByBranch === true || candidate.sidebarWorktreeNameByBranch === false) {
-      result.sidebarWorktreeNameByBranch = candidate.sidebarWorktreeNameByBranch;
+    const sidebarBooleanKeys = [
+      'sidebarShowChatsSection',
+      'sidebarShowWorkSection',
+      'sidebarShowPinnedSection',
+      'sidebarDetailedZoneRows',
+      'sidebarShowSessionTime',
+      'sidebarGroupWorktreeSessions',
+      'sidebarWorktreeNameByBranch',
+    ] as const;
+    for (const key of sidebarBooleanKeys) {
+      if (isBoolean(candidate[key])) {
+        result[key] = candidate[key];
+      }
     }
     if (Array.isArray(candidate.sidebarSections)) {
       result.sidebarSections = sanitizeSidebarSections(candidate.sidebarSections);

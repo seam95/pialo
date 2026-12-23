@@ -618,6 +618,16 @@ may replace that agent-owned seed. A session with explicit `workTitle.by: 'user'
 keeps user ownership in the worktree. No marker is required to seed the title.
 A move onto a branch that already exists keeps that branch's name.
 
+"Group sessions in worktrees" in the display menu (`groupWorktreeSessions`,
+`sidebarGroupWorktreeSessions`, off by default, per surface, on the phone too)
+decides whether non-empty worktrees render as grouped worktree rows in project
+lists. While off, project lists flatten local worktree sessions onto their own
+rows under the project; while on, `projectSections` renders each worktree as a
+collapsible group header row with its sessions nested underneath. Empty
+worktrees stay in `groupWorks` either way, and `buildSidebarWorkIndex` keeps
+`originGroup` on individual session refs so inherited worktree folder membership
+still resolves.
+
 ### Spaces
 
 An isolated space is a work like a worktree (`isGroupWork`, maintainer

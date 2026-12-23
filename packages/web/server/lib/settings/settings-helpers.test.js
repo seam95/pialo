@@ -901,7 +901,7 @@ describe('settings registry gate', () => {
     lastDirectory: '/home/testuser/project', homeDirectory: '/home/testuser',
     projects: [{ id: 'p', path: '/home/testuser/project' }], activeProjectId: 'p',
     securityScopedBookmarks: ['bookmark'], pinnedDirectories: ['/home/testuser/project'],
-    desktopLanAccessEnabled: true, desktopKeepAwakeEnabled: true, desktopKeepAwakeMode: 'working', desktopMinimizeToTrayEnabled: true, desktopUpdateChannel: 'canary', serverUpdateChannel: 'canary', desktopLinuxNativeFrame: true, sidebarShowChatsSection: false, sidebarShowWorkSection: false, sidebarShowPinnedSection: true, sidebarDetailedZoneRows: true, sidebarShowSessionTime: false, sidebarWorktreeNameByBranch: true,
+    desktopLanAccessEnabled: true, desktopKeepAwakeEnabled: true, desktopKeepAwakeMode: 'working', desktopMinimizeToTrayEnabled: true, desktopUpdateChannel: 'canary', serverUpdateChannel: 'canary', desktopLinuxNativeFrame: true, sidebarShowChatsSection: false, sidebarShowWorkSection: false, sidebarShowPinnedSection: true, sidebarDetailedZoneRows: true, sidebarShowSessionTime: false, sidebarGroupWorktreeSessions: false, sidebarWorktreeNameByBranch: true,
     desktopUiPassword: 'secret', skillCatalogs: [{ id: 'c', label: 'C', source: 'https://x' }],
     defaultGitIdentityId: 'global', permissionAutoAccept: { sessions: { s: true }, revision: 1 }, permissionDefaultMode: 'safety',
     agentScheduleToolEnabled: true, agentTodosToolEnabled: true, agentVisualizeEnabled: true, visualizeOfflineOnly: false, agentBackgroundCommandsToolEnabled: true, agentWorktreeToolEnabled: true,
@@ -1066,6 +1066,13 @@ describe('settings registry gate', () => {
     );
     expect(renamed.projects).toHaveLength(1);
     expect(renamed.projects[0].id).toBe('new-a');
+  });
+
+  it('sanitizes sidebarGroupWorktreeSessions as a boolean', () => {
+    const helpers = createTestHelpers();
+    expect(helpers.sanitizeSettingsUpdate({ sidebarGroupWorktreeSessions: true })).toEqual({ sidebarGroupWorktreeSessions: true });
+    expect(helpers.sanitizeSettingsUpdate({ sidebarGroupWorktreeSessions: false })).toEqual({ sidebarGroupWorktreeSessions: false });
+    expect(helpers.sanitizeSettingsUpdate({ sidebarGroupWorktreeSessions: 'false' })).toEqual({});
   });
 
   it('sanitizes notifyOnSubagentErrors as a boolean', () => {

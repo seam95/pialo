@@ -292,6 +292,10 @@
       "scope": "profile",
       "perSurface": true
     },
+    "sidebarGroupWorktreeSessions": {
+      "scope": "profile",
+      "perSurface": true
+    },
     "sidebarWorktreeNameByBranch": {
       "scope": "profile"
     },
