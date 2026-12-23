@@ -281,6 +281,7 @@ export type SanitizedSettings = Partial<Record<BooleanSettingsKey, boolean>>
   & {
     themeVariant?: 'light' | 'dark';
     inputHistoryScope?: 'session' | 'global';
+    desktopKeepAwakeMode?: 'off' | 'working' | 'plugged' | 'working-or-plugged' | 'always';
     desktopUpdateChannel?: 'stable' | 'canary';
     serverUpdateChannel?: 'stable' | 'canary';
     permissionAutoAccept?: { sessions: Record<string, PermissionMode | boolean>; revision: number };
@@ -562,14 +563,11 @@ export const createSettingsHelpers = (dependencies: SettingsHelpersDependencies)
         ...new Set(candidate.workStatusSectionOrder.filter((entry) => isString(entry) && entry.length > 0)),
       ];
     }
-    if (isBoolean(candidate.desktopLanAccessEnabled)) {
-      result.desktopLanAccessEnabled = candidate.desktopLanAccessEnabled;
+    for (const key of ['desktopLanAccessEnabled', 'desktopKeepAwakeEnabled', 'desktopMinimizeToTrayEnabled'] as const) {
+      if (isBoolean(candidate[key])) result[key] = candidate[key];
     }
-    if (isBoolean(candidate.desktopKeepAwakeEnabled)) {
-      result.desktopKeepAwakeEnabled = candidate.desktopKeepAwakeEnabled;
-    }
-    if (isBoolean(candidate.desktopMinimizeToTrayEnabled)) {
-      result.desktopMinimizeToTrayEnabled = candidate.desktopMinimizeToTrayEnabled;
+    if (candidate.desktopKeepAwakeMode === 'off' || candidate.desktopKeepAwakeMode === 'working' || candidate.desktopKeepAwakeMode === 'plugged' || candidate.desktopKeepAwakeMode === 'working-or-plugged' || candidate.desktopKeepAwakeMode === 'always') {
+      result.desktopKeepAwakeMode = candidate.desktopKeepAwakeMode;
     }
     if (candidate.desktopUpdateChannel === 'stable' || candidate.desktopUpdateChannel === 'canary') {
       result.desktopUpdateChannel = candidate.desktopUpdateChannel;

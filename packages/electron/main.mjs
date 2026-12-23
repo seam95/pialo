@@ -33,6 +33,7 @@ import { hideWindow, isWindowHidePending, showWindow } from './window-hide.mjs';
 import { parseExternalUrl } from './external-url-policy.mjs';
 import { createWindowNavigationGuards } from './window-navigation-guards.mjs';
 import { createWindowsStayAwake } from './windows-stay-awake.mjs';
+import { createKeepAwake, watchLocalWork } from './keep-awake.mjs';
 import { attachMacTrafficLightRefreshers, setMacTrafficLightHeaderHeight } from './window-traffic-lights.mjs';
 import { shouldBlockPreviewFrameNavigation } from './preview-frame-navigation.mjs';
 import {
@@ -299,27 +300,17 @@ const state = {
   trayController: null,
   trayFocusListener: null,
   lastFocusedWindowId: null,
-  keepAwakeBlockerId: null,
 };
 
 const keepAwakeBlocker = process.platform === 'win32' ? createWindowsStayAwake({ log }) : powerSaveBlocker;
-const setDesktopKeepAwakeActive = (enabled) => {
-  const currentId = state.keepAwakeBlockerId;
-  const isActive = Number.isInteger(currentId) && keepAwakeBlocker.isStarted(currentId);
-  if (enabled) {
-    if (!isActive) state.keepAwakeBlockerId = keepAwakeBlocker.start('prevent-app-suspension');
-    return Number.isInteger(state.keepAwakeBlockerId) && keepAwakeBlocker.isStarted(state.keepAwakeBlockerId);
-  }
-  if (isActive) keepAwakeBlocker.stop(currentId);
-  state.keepAwakeBlockerId = null;
-  return false;
-};
-const readDesktopKeepAwakeStatus = () => {
-  const enabled = readSettingsRoot().desktopKeepAwakeEnabled === true;
-  const currentId = state.keepAwakeBlockerId;
-  const active = Number.isInteger(currentId) && keepAwakeBlocker.isStarted(currentId);
-  return { supported: true, enabled, active };
-};
+const keepAwake = createKeepAwake({
+  blocker: keepAwakeBlocker,
+  power: powerMonitor,
+  watch: (report) => (typeof state.serverHandle?.subscribeLocalWork === 'function'
+    ? state.serverHandle.subscribeLocalWork(report)
+    : watchLocalWork(() => state.sidecarUrl, readDesktopLocalClientToken, report)),
+  save: (mutate) => mutateSettingsRoot(mutate),
+});
 
 const readDesktopMinimizeToTrayStatus = () => {
   const supported = process.platform === 'win32' || process.platform === 'linux';
@@ -368,7 +359,7 @@ const quitConfirmationMessage = () => {
 
 const shutdownBackgroundServices = () => {
   if (!state.backgroundShutdownPromise) {
-    setDesktopKeepAwakeActive(false);
+    keepAwake.dispose();
     shellEnvironmentAbort.abort();
     state.backgroundShutdownPromise = Promise.all([
       startShellEnvironmentProbe().catch(() => {}),
@@ -441,7 +432,7 @@ const prepareForQuit = () => {
     }
   }
 
-  setDesktopKeepAwakeActive(false);
+  keepAwake.dispose();
 
   return Promise.all([flushRendererStorage(), shutdownBackgroundServices(), windowGeometryState.settled()]);
 };
@@ -1110,7 +1101,6 @@ const spawnLocalServer = async () => {
   const settings = readSettingsRoot();
   const storedPort = Number.isFinite(settings.desktopLocalPort) ? settings.desktopLocalPort : null;
   const lanAccessEnabled = settings.desktopLanAccessEnabled === true;
-  setDesktopKeepAwakeActive(settings.desktopKeepAwakeEnabled === true);
   const desktopUiPassword = typeof settings.desktopUiPassword === 'string' ? settings.desktopUiPassword.trim() : '';
   const lanAccessBlockedByMissingPassword = lanAccessEnabled && !desktopUiPassword;
   const effectiveLanAccessEnabled = lanAccessEnabled && !lanAccessBlockedByMissingPassword;
@@ -2288,6 +2278,7 @@ const resolveInitialUrl = async ({ onPlainLocalBoot = null } = {}) => {
   }
 
   state.sidecarUrl = localUrl;
+  keepAwake.start(readSettingsRoot());
   state.localUiUrl = localUiUrl;
   const localAvailable = Boolean(localUrl);
 
@@ -2907,16 +2898,11 @@ const handleInvoke = async (browserWindow, command, args = {}, senderFrame = nul
     }
 
     case 'desktop_get_keep_awake': {
-      return readDesktopKeepAwakeStatus();
+      return keepAwake.status();
     }
 
     case 'desktop_set_keep_awake': {
-      const enabled = args.enabled === true;
-      await mutateSettingsRoot((root) => {
-        root.desktopKeepAwakeEnabled = enabled;
-      });
-      const active = setDesktopKeepAwakeActive(enabled);
-      return { supported: true, enabled, active };
+      return keepAwake.set(args.mode);
     }
 
     case 'desktop_save_markdown_file': {

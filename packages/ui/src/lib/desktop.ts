@@ -141,11 +141,22 @@ type LaunchAtLoginStatus = {
   enabled: boolean;
 };
 
-type KeepAwakeStatus = {
-  supported: boolean;
-  enabled: boolean;
-  active: boolean;
-};
+export const DESKTOP_KEEP_AWAKE_MODES = ['off', 'working', 'plugged', 'working-or-plugged', 'always'] as const;
+export type DesktopKeepAwakeMode = (typeof DESKTOP_KEEP_AWAKE_MODES)[number];
+
+const keepAwakeModeSchema = z.enum(DESKTOP_KEEP_AWAKE_MODES);
+const keepAwakeStatusSchema = z.object({
+  supported: z.boolean(),
+  supportsPowerSource: z.boolean(),
+  mode: keepAwakeModeSchema,
+  active: z.boolean(),
+});
+
+export const isDesktopKeepAwakeMode = (value: string): value is DesktopKeepAwakeMode => (
+  keepAwakeModeSchema.safeParse(value).success
+);
+
+type KeepAwakeStatus = z.infer<typeof keepAwakeStatusSchema>;
 
 type MinimizeToTrayStatus = {
   supported: boolean;
@@ -226,28 +237,22 @@ export const getDesktopKeepAwake = async (): Promise<KeepAwakeStatus | null> => 
   }
 
   try {
-    const result = await invokeDesktop<KeepAwakeStatus>('desktop_get_keep_awake');
-    if (!result || typeof result.supported !== 'boolean' || typeof result.enabled !== 'boolean' || typeof result.active !== 'boolean') {
-      return null;
-    }
-    return result;
+    const parsed = keepAwakeStatusSchema.safeParse(await invokeDesktop('desktop_get_keep_awake'));
+    return parsed.success ? parsed.data : null;
   } catch (error) {
     console.warn('Failed to get keep awake status', error);
     return null;
   }
 };
 
-export const setDesktopKeepAwake = async (enabled: boolean): Promise<KeepAwakeStatus | null> => {
+export const setDesktopKeepAwake = async (mode: DesktopKeepAwakeMode): Promise<KeepAwakeStatus | null> => {
   if (!canUseElectronDesktopIPC() || !isDesktopLocalOriginActive()) {
     return null;
   }
 
   try {
-    const result = await invokeDesktop<KeepAwakeStatus>('desktop_set_keep_awake', { enabled });
-    if (!result || typeof result.supported !== 'boolean' || typeof result.enabled !== 'boolean' || typeof result.active !== 'boolean') {
-      return null;
-    }
-    return result;
+    const parsed = keepAwakeStatusSchema.safeParse(await invokeDesktop('desktop_set_keep_awake', { mode }));
+    return parsed.success ? parsed.data : null;
   } catch (error) {
     console.warn('Failed to set keep awake status', error);
     return null;

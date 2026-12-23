@@ -27,6 +27,10 @@ branches in `SettingsView.tsx`.
 
 页面上其他控件不走 `useAutosave`，改变时直接调用对应 store 或宿主 RPC。
 
+## 桌面端防休眠模式
+
+`pialo/DesktopAppSettings.tsx` 通过 `getDesktopKeepAwake` 与 `setDesktopKeepAwake` 将防休眠控制从复选框改为五档下拉选择器（`off`、`working`、`plugged`、`working-or-plugged`、`always`）。`supportsPowerSource` 为 `false`（Linux）时仅展示 `off`、`working`、`always`；切换期间上报 `reportSettingsSaveState`，失败或返回空值时回滚到上一模式并展示错误提示。
+
 ## Providers
 
 `providers/ProvidersPage.tsx` splits provider settings into two tabs through `useSettingsTabsStore` and `pageTabs.ts`:

@@ -15,6 +15,7 @@ export interface WebUiServerController {
       runningScheduledTasksCount: number;
     };
   };
+  subscribeLocalWork: (listener: (working: boolean) => void) => () => void;
   stop: (options?: { exitProcess?: boolean }) => Promise<void>;
 }
 

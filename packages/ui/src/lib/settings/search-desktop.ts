@@ -34,7 +34,7 @@ export const DESKTOP_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     page: 'general',
     titleKey: 'settings.pialo.desktopNetwork.field.keepAwake',
     descriptionKey: 'settings.pialo.desktopNetwork.field.keepAwakeDescription',
-    keywords: ['desktop', 'sleep', 'awake', 'server', 'mobile', 'phone'],
+    keywords: ['desktop', 'sleep', 'awake', 'power', 'battery', 'plugged', 'working', 'server', 'mobile', 'phone'],
     isAvailable: (ctx) => ctx.isDesktopLocalOrigin,
   },
   {

@@ -170,6 +170,7 @@ export const SETTINGS_REGISTRY = {
   pinnedDirectories: field({ scope: 'instance', parse: parseStringSet }),
   desktopLanAccessEnabled: field({ scope: 'instance', surfaces: ['desktop'], parse: parseBoolean }),
   desktopKeepAwakeEnabled: field({ scope: 'instance', surfaces: ['desktop'], parse: parseBoolean }),
+  desktopKeepAwakeMode: field({ scope: 'instance', surfaces: ['desktop'], parse: parseOneOf(['off', 'working', 'plugged', 'working-or-plugged', 'always']) }),
   desktopMinimizeToTrayEnabled: field({ scope: 'instance', surfaces: ['desktop'], parse: parseBoolean }),
   desktopUpdateChannel: field({ scope: 'instance', surfaces: ['desktop'], parse: parseOneOf(['stable', 'canary']) }),
   desktopLinuxNativeFrame: field({ scope: 'instance', surfaces: ['desktop'], parse: parseBoolean }),

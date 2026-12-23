@@ -65,6 +65,12 @@
         "desktop"
       ]
     },
+    "desktopKeepAwakeMode": {
+      "scope": "instance",
+      "surfaces": [
+        "desktop"
+      ]
+    },
     "desktopMinimizeToTrayEnabled": {
       "scope": "instance",
       "surfaces": [

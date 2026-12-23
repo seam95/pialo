@@ -475,6 +475,14 @@ describe('settings helpers', () => {
     });
   });
 
+  it('accepts the five desktopKeepAwakeMode values and drops anything else', () => {
+    const helpers = createTestHelpers();
+    for (const mode of ['off', 'working', 'plugged', 'working-or-plugged', 'always']) {
+      expect(helpers.sanitizeSettingsUpdate({ desktopKeepAwakeMode: mode })).toEqual({ desktopKeepAwakeMode: mode });
+    }
+    expect(helpers.sanitizeSettingsUpdate({ desktopKeepAwakeMode: 'invalid' })).toEqual({});
+  });
+
   it('accepts the two update channels and drops anything else', () => {
     const helpers = createTestHelpers();
     expect(helpers.sanitizeSettingsUpdate({ desktopUpdateChannel: 'canary' })).toEqual({ desktopUpdateChannel: 'canary' });
@@ -893,7 +901,7 @@ describe('settings registry gate', () => {
     lastDirectory: '/home/testuser/project', homeDirectory: '/home/testuser',
     projects: [{ id: 'p', path: '/home/testuser/project' }], activeProjectId: 'p',
     securityScopedBookmarks: ['bookmark'], pinnedDirectories: ['/home/testuser/project'],
-    desktopLanAccessEnabled: true, desktopKeepAwakeEnabled: true, desktopMinimizeToTrayEnabled: true, desktopUpdateChannel: 'canary', serverUpdateChannel: 'canary', desktopLinuxNativeFrame: true, sidebarShowChatsSection: false, sidebarShowWorkSection: false, sidebarShowPinnedSection: true, sidebarDetailedZoneRows: true, sidebarShowSessionTime: false, sidebarWorktreeNameByBranch: true,
+    desktopLanAccessEnabled: true, desktopKeepAwakeEnabled: true, desktopKeepAwakeMode: 'working', desktopMinimizeToTrayEnabled: true, desktopUpdateChannel: 'canary', serverUpdateChannel: 'canary', desktopLinuxNativeFrame: true, sidebarShowChatsSection: false, sidebarShowWorkSection: false, sidebarShowPinnedSection: true, sidebarDetailedZoneRows: true, sidebarShowSessionTime: false, sidebarWorktreeNameByBranch: true,
     desktopUiPassword: 'secret', skillCatalogs: [{ id: 'c', label: 'C', source: 'https://x' }],
     defaultGitIdentityId: 'global', permissionAutoAccept: { sessions: { s: true }, revision: 1 }, permissionDefaultMode: 'safety',
     agentScheduleToolEnabled: true, agentTodosToolEnabled: true, agentVisualizeEnabled: true, visualizeOfflineOnly: false, agentBackgroundCommandsToolEnabled: true, agentWorktreeToolEnabled: true,

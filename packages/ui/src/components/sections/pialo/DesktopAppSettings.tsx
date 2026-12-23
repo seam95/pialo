@@ -2,22 +2,34 @@ import * as React from 'react';
 
 import { Button } from '@/components/ui/button';
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
   getDesktopKeepAwake,
   getDesktopLaunchAtLogin,
   getDesktopMinimizeToTray,
+  isDesktopKeepAwakeMode,
   isDesktopLocalOriginActive,
   isDesktopShell,
   restartDesktopApp,
   setDesktopKeepAwake,
   setDesktopLaunchAtLogin,
   setDesktopMinimizeToTray,
+  type DesktopKeepAwakeMode,
 } from '@/lib/desktop';
 import { useI18n } from '@/lib/i18n';
-import { loadDesktopSettings, updateDesktopSettings } from '@/lib/persistence';
+import { loadDesktopSettings, reportSettingsSaveState, updateDesktopSettings } from '@/lib/persistence';
 import {
   SettingsSection,
   SettingsCheckboxRow,
-  SETTINGS_OPTION_STACK_CLASS } from '@/components/sections/shared/SettingsSection';
+  SettingsFieldRow,
+  SETTINGS_OPTION_STACK_CLASS,
+  SETTINGS_SELECT_ROW_TRIGGER_CLASS,
+} from '@/components/sections/shared/SettingsSection';
 
 const SettingsErrorLine: React.FC<{ message: string | null }> = ({ message }) => (
   message ? <p className="typography-micro text-[var(--status-error)]">{message}</p> : null
@@ -40,7 +52,8 @@ export const DesktopAppSettings: React.FC = () => {
   const [savedLinuxNativeFrame, setSavedLinuxNativeFrame] = React.useState(false);
   const [draftLinuxNativeFrame, setDraftLinuxNativeFrame] = React.useState(false);
   const [keepAwakeSupported, setKeepAwakeSupported] = React.useState(false);
-  const [keepAwakeEnabled, setKeepAwakeEnabled] = React.useState(false);
+  const [keepAwakeSupportsPowerSource, setKeepAwakeSupportsPowerSource] = React.useState(false);
+  const [keepAwakeMode, setKeepAwakeMode] = React.useState<DesktopKeepAwakeMode>('off');
   const [isSavingKeepAwake, setIsSavingKeepAwake] = React.useState(false);
   const [appError, setAppError] = React.useState<string | null>(null);
 
@@ -135,7 +148,8 @@ export const DesktopAppSettings: React.FC = () => {
         return;
       }
       setKeepAwakeSupported(status?.supported === true);
-      setKeepAwakeEnabled(status?.enabled === true);
+      setKeepAwakeSupportsPowerSource(status?.supportsPowerSource === true);
+      setKeepAwakeMode(status?.mode ?? 'off');
     })();
 
     return () => {
@@ -194,29 +208,54 @@ export const DesktopAppSettings: React.FC = () => {
     }
   }, [isSavingMinimizeToTray, minimizeToTrayEnabled, minimizeToTraySupported, t]);
 
-  const handleKeepAwakeToggle = React.useCallback(async () => {
-    if (!keepAwakeSupported || isSavingKeepAwake) {
+  const keepAwakeOptions = React.useMemo(() => {
+    const options: Array<{ value: DesktopKeepAwakeMode; label: string }> = [
+      { value: 'off', label: t('settings.mobileApp.keepScreenAwake.option.off') },
+      { value: 'working', label: t('settings.mobileApp.keepScreenAwake.option.working') },
+    ];
+    if (keepAwakeSupportsPowerSource) {
+      options.push(
+        { value: 'plugged', label: t('settings.pialo.desktopNetwork.option.keepAwakePlugged') },
+        { value: 'working-or-plugged', label: t('settings.pialo.desktopNetwork.option.keepAwakeWorkingOrPlugged') },
+      );
+    }
+    options.push({ value: 'always', label: t('settings.mobileApp.keepScreenAwake.option.always') });
+    return options;
+  }, [keepAwakeSupportsPowerSource, t]);
+
+  const selectedKeepAwakeLabel = keepAwakeOptions.find((option) => option.value === keepAwakeMode)?.label
+    ?? t('settings.mobileApp.keepScreenAwake.option.off');
+
+  const handleKeepAwakeChange = React.useCallback(async (rawValue: string) => {
+    if (!keepAwakeSupported || isSavingKeepAwake || !isDesktopKeepAwakeMode(rawValue) || rawValue === keepAwakeMode) {
       return;
     }
 
-    const nextValue = !keepAwakeEnabled;
-    setKeepAwakeEnabled(nextValue);
+    const previousMode = keepAwakeMode;
+    setKeepAwakeMode(rawValue);
     setIsSavingKeepAwake(true);
     setAppError(null);
+    reportSettingsSaveState('saving');
 
     try {
-      const status = await setDesktopKeepAwake(nextValue);
-      if (!status?.supported) {
+      const status = await setDesktopKeepAwake(rawValue);
+      if (!status) {
+        throw new Error(t('settings.pialo.desktopNetwork.error.keepAwakeSaveFailed'));
+      }
+      if (!status.supported) {
         throw new Error(t('settings.pialo.desktopNetwork.error.keepAwakeUnsupported'));
       }
-      setKeepAwakeEnabled(status.enabled);
+      setKeepAwakeSupportsPowerSource(status.supportsPowerSource);
+      setKeepAwakeMode(status.mode);
+      reportSettingsSaveState('saved');
     } catch (cause) {
-      setKeepAwakeEnabled(!nextValue);
+      setKeepAwakeMode(previousMode);
       setAppError(cause instanceof Error ? cause.message : t('settings.pialo.desktopNetwork.error.keepAwakeSaveFailed'));
+      reportSettingsSaveState('error');
     } finally {
       setIsSavingKeepAwake(false);
     }
-  }, [isSavingKeepAwake, keepAwakeEnabled, keepAwakeSupported, t]);
+  }, [isSavingKeepAwake, keepAwakeMode, keepAwakeSupported, t]);
 
   const handleSaveAndRestart = React.useCallback(async () => {
     setIsSaving(true);
@@ -279,18 +318,33 @@ export const DesktopAppSettings: React.FC = () => {
         ) : null}
 
         {keepAwakeSupported ? (
-          <SettingsCheckboxRow
+          <SettingsFieldRow
             settingsItem="sessions.desktop-keep-awake"
-            checked={keepAwakeEnabled}
-            onChange={(checked) => {
-              if (checked === keepAwakeEnabled) return;
-              void handleKeepAwakeToggle();
-            }}
-            disabled={isSavingKeepAwake}
             label={t('settings.pialo.desktopNetwork.field.keepAwake')}
             info={t('settings.pialo.desktopNetwork.field.keepAwakeDescription')}
-            ariaLabel={t('settings.pialo.desktopNetwork.field.keepAwakeAria')}
-          />
+          >
+            <Select
+              value={keepAwakeMode}
+              onValueChange={(value) => {
+                void handleKeepAwakeChange(value);
+              }}
+              disabled={isSavingKeepAwake}
+            >
+              <SelectTrigger
+                aria-label={t('settings.pialo.desktopNetwork.field.keepAwakeAria')}
+                className={SETTINGS_SELECT_ROW_TRIGGER_CLASS}
+              >
+                <SelectValue>{selectedKeepAwakeLabel}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {keepAwakeOptions.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </SettingsFieldRow>
         ) : null}
 
         {isLinuxDesktop ? (

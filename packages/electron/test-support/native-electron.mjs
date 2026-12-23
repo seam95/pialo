@@ -70,7 +70,8 @@ export function installNativeElectron({ directory, app: appOverrides = {}, fetch
       setContextMenu() {}
     },
     nativeImage: { createFromPath: () => ({ isEmpty: () => true }) },
-    powerMonitor: new EventEmitter(), powerSaveBlocker: {},
+    powerMonitor: Object.assign(new EventEmitter(), { isOnBatteryPower: () => false }),
+    powerSaveBlocker: { start: () => 1, stop() {}, isStarted: () => false },
     protocol: { registerSchemesAsPrivileged() {}, handle() {} },
     screen: {
       getAllDisplays: () => [{ bounds: { x: 0, y: 0, width: 1920, height: 1080 } }],

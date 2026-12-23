@@ -822,12 +822,13 @@ describe('settings runtime: preferences.json split', () => {
 
       expect(await runtime.readSettingsFromDisk()).toEqual({ desktopLanAccessEnabled: true });
 
-      await expect(runtime.persistSettings({ fontSize: 130, desktopKeepAwakeEnabled: true }))
+      await expect(runtime.persistSettings({ fontSize: 130, desktopKeepAwakeEnabled: true, desktopKeepAwakeMode: 'working' }))
         .rejects.toThrow(/Preferences file is unreadable; unsaved fields/);
 
       expect(await fsPromises.readFile(preferencesPath, 'utf8')).toBe('{ not json');
       const settings = await readJson(settingsFilePath);
       expect(settings.desktopKeepAwakeEnabled).toBe(true);
+      expect(settings.desktopKeepAwakeMode).toBe('working');
       // The refused profile write must not land in the legacy copy either.
       expect(settings).not.toHaveProperty('fontSize');
     } finally {
