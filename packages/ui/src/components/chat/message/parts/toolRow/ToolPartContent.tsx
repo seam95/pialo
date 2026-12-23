@@ -18,7 +18,7 @@ import { QuietAction } from '../ToolResultParts';
 import { useToolContentCompletion } from '../useToolContentCompletion';
 import { DiffCount } from '@/components/ui/diff-count';
 import { toolRowStatusKeys, type ToolStateWithMetadata, type ToolPartProps, type ToolRowHeader } from './types';
-import { TOOL_ROW_TITLE_CLASS, TOOL_ROW_DESCRIPTION_CLASS, TOOL_ERROR_ICON_STYLE, TOOL_NORMAL_ICON_STYLE, TOOL_ERROR_TITLE_STYLE, TOOL_NORMAL_TITLE_STYLE } from './toolRowStyles';
+import { TOOL_ROW_TITLE_CLASS, TOOL_ROW_DESCRIPTION_CLASS, TOOL_ROW_COMMAND_CLASS, TOOL_ROW_ICON_CLASS, TOOL_ERROR_ICON_STYLE, TOOL_NORMAL_ICON_STYLE, TOOL_ERROR_TITLE_STYLE, TOOL_NORMAL_TITLE_STYLE } from './toolRowStyles';
 import { LiveDuration } from './LiveDuration';
 import { useDeferredExpandedContent } from './deferredExpandedContent';
 import { parseDiffStats, parseWriteLineCount } from './toolChangeSummary';
@@ -101,6 +101,8 @@ export const ToolPartContent: React.FC<ToolPartProps & {
     const scriptNamespace = isExecuteTool(part.tool) ? executeNamespace(metadata) : undefined;
     const plainDescription = header?.command ? stripLeadingCdCommand(header.command) : getToolDescription(normalizedPart, state, currentDirectory, t, scriptNamespace);
     const description = agentName && plainDescription === agentName ? undefined : plainDescription;
+    const isCommandRow = Boolean(header?.command)
+        || (isShellTool(normalizedPartTool) && !(typeof input?.description === 'string' && input.description.trim().length > 0));
     const rowTool = scriptNamespace ?? (normalizedPartTool || part.tool);
     const displayName = agentName ?? toolDisplayName(rowTool, t);
 
@@ -172,7 +174,7 @@ export const ToolPartContent: React.FC<ToolPartProps & {
             <div
                 data-activity-row-trigger="true"
                 className={cn(
-                    'group/tool flex gap-2 pe-2 py-1.5 rounded-xl',
+                    'group/tool flex gap-1.5 pe-2 py-1 min-h-8 rounded-xl',
                     isMultiFileApplyPatch ? 'flex-wrap items-start cursor-pointer' : 'items-center cursor-pointer',
                 )}
                 onClick={isMultiFileApplyPatch ? () => onToggle(part.id) : handleMainRowClick}
@@ -185,16 +187,16 @@ export const ToolPartContent: React.FC<ToolPartProps & {
                 role="button"
                 tabIndex={0}
             >
-                <div className={cn('flex gap-2', isMultiFileApplyPatch ? 'w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5' : 'items-center flex-shrink-0')}>
+                <div className={cn('flex gap-1.5', isMultiFileApplyPatch ? 'w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5' : 'items-center flex-shrink-0')}>
                     {isMultiFileApplyPatch ? (
                         <>
-                            <div className="flex h-5 flex-shrink-0 items-center gap-2">
+                            <div className="flex h-4 flex-shrink-0 items-center gap-1.5">
                                 <span
                                     data-activity-row-icon="true"
-                                    className="flex h-4 w-4 flex-shrink-0 items-center justify-center"
+                                    className="flex h-4 w-3.5 flex-shrink-0 items-center justify-center"
                                     style={iconStyle}
                                 >
-                                    {getToolIcon(rowTool)}
+                                    {getToolIcon(rowTool, TOOL_ROW_ICON_CLASS)}
                                 </span>
                                 <MinDurationShineText
                                     active={Boolean(isActive && !isError)}
@@ -226,12 +228,12 @@ export const ToolPartContent: React.FC<ToolPartProps & {
                         <>
                             <div
                                 data-activity-row-icon="true"
-                                className="flex h-5 w-4 flex-shrink-0 items-center justify-center"
+                                className="flex h-4 w-3.5 flex-shrink-0 items-center justify-center"
                                 style={iconStyle}
                             >
-                                {getToolIcon(rowTool)}
+                                {getToolIcon(rowTool, TOOL_ROW_ICON_CLASS)}
                             </div>
-                            <div className={cn('flex items-center min-w-0', quickOpenTarget ? 'gap-1' : 'gap-2')}>
+                            <div className={cn('flex items-center min-w-0', quickOpenTarget ? 'gap-1' : 'gap-1.5')}>
                                 {taskSessionId ? (
                                     <SubtaskTitle
                                         sessionId={taskSessionId}
@@ -284,7 +286,9 @@ export const ToolPartContent: React.FC<ToolPartProps & {
                                 ) : (
                                     <Text
                                         variant={animateTailText ? 'generate-effect' : 'static'}
-                                        className={cn('min-w-0 truncate font-sans', TOOL_ROW_DESCRIPTION_CLASS)}
+                                        className={isCommandRow
+                                            ? cn('min-w-0 truncate', TOOL_ROW_COMMAND_CLASS)
+                                            : cn('min-w-0 truncate font-sans', TOOL_ROW_DESCRIPTION_CLASS)}
                                         style={{ color: 'var(--tools-detail)' }}
                                         title={description}
                                     >

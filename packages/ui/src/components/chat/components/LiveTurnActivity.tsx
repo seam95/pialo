@@ -104,7 +104,7 @@ export function TurnFold({
     }, [expanded, onToggle]);
 
     if (isStandard) {
-        const headerClass = 'group/turn-fold h-auto min-h-6 w-fit max-w-full justify-start gap-2 normal-case !px-0 py-0.5 text-[var(--tools-description)] hover:text-foreground hover:!bg-transparent active:!bg-transparent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring';
+        const headerClass = 'group/turn-fold h-auto min-h-8 w-fit max-w-full justify-start gap-1.5 normal-case !px-0 py-1 text-[var(--tools-description)] hover:text-foreground hover:!bg-transparent active:!bg-transparent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring';
         return (
             <div
                 className={cn('relative z-0 pt-1 pb-1.5', settleGeneration > 0 && 'tr-fold-reveal')}
@@ -120,11 +120,11 @@ export function TurnFold({
                         aria-label={accessibleLabel}
                         aria-expanded={expanded}
                     >
-                        <span className="relative inline-flex size-4 shrink-0 items-center justify-center" aria-hidden="true">
+                        <span className="relative inline-flex size-3.5 shrink-0 items-center justify-center" aria-hidden="true">
                             {!settled ? (
                                 <span
                                     className={cn(
-                                        'inline-flex size-4 items-center justify-center transition-opacity',
+                                        'inline-flex size-3.5 items-center justify-center transition-opacity',
                                         expanded
                                             ? 'opacity-0'
                                             : 'opacity-100 group-hover/turn-fold:opacity-0 group-focus-visible/turn-fold:opacity-0 [@media(hover:none)]:opacity-0',
@@ -136,7 +136,7 @@ export function TurnFold({
                                 <Icon
                                     name="stack"
                                     className={cn(
-                                        'size-4 text-[var(--tools-icon)] transition-opacity',
+                                        'size-3.5 text-[var(--tools-icon)] transition-opacity',
                                         expanded
                                             ? 'opacity-0'
                                             : 'opacity-100 group-hover/turn-fold:opacity-0 group-focus-visible/turn-fold:opacity-0 [@media(hover:none)]:opacity-0',
@@ -146,7 +146,7 @@ export function TurnFold({
                             <Icon
                                 name={expanded ? 'arrow-down-s' : 'arrow-right-s'}
                                 className={cn(
-                                    'absolute inset-0 m-auto size-3.5 text-[var(--tools-detail)] transition-opacity group-hover/turn-fold:text-foreground',
+                                    'absolute inset-0 m-auto size-3 text-[var(--tools-detail)] transition-opacity group-hover/turn-fold:text-foreground',
                                     expanded
                                         ? 'opacity-100'
                                         : 'opacity-0 group-hover/turn-fold:opacity-100 group-focus-visible/turn-fold:opacity-100 [@media(hover:none)]:opacity-100',
@@ -180,7 +180,7 @@ export function TurnFold({
         );
     }
 
-    const headerClass = 'group/turn-fold h-auto min-h-6 w-fit max-w-full justify-start gap-1.5 normal-case !px-0 py-0.5 text-[var(--tools-description)] hover:text-foreground hover:!bg-transparent active:!bg-transparent';
+    const headerClass = 'group/turn-fold h-auto min-h-8 w-fit max-w-full justify-start gap-1.5 normal-case !px-0 py-1 text-[var(--tools-description)] hover:text-foreground hover:!bg-transparent active:!bg-transparent';
     return (
         <div className="relative z-0 pt-1 pb-3" data-live-turn-activity={turn.turnId}>
             <div className="chat-message-column @container">
@@ -209,7 +209,7 @@ export function TurnFold({
                         </span>
                         <Icon
                             name={expanded ? 'arrow-down-s' : 'arrow-right-s'}
-                            className="size-3.5 shrink-0 text-[var(--tools-detail)] transition-colors group-hover/turn-fold:text-foreground"
+                            className="size-3 shrink-0 text-[var(--tools-detail)] transition-colors group-hover/turn-fold:text-foreground"
                         />
                     </Button>
                 </div>

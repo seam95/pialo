@@ -292,6 +292,61 @@ test('standard file group chip opens the file without toggling the group', async
     }
 });
 
+test('standard file group shows one file and summarizes the remaining changed files', async () => {
+    const childStores = new ChildStoreManager();
+    const sdk = { getSessionMessages: async () => ({ items: [], cursor: {} }) };
+    const runtime: SyncSystem = {
+        directory: '/fixture', childStores, sdk, runtimeKey: 'test',
+        messageLoader: new SessionMessageLoader(childStores, { sdk, runtimeKey: 'test' }),
+        currentDirectory: { get: () => '/fixture', subscribe: () => () => undefined },
+    };
+    const editPart = (id: string, filePath: string): Part => ({
+        type: 'tool', tool: 'edit', id, callID: id, sessionID: 'session', messageID: 'lead',
+        state: {
+            status: 'completed', input: { filePath }, output: 'ok',
+            metadata: { diff: '@@ -1,1 +1,2 @@\n-old\n+new\n+more' }, time: { start: 1, end: 2 },
+        },
+    });
+    const previousDirectory = useDirectoryStore.getState().currentDirectory;
+    useDirectoryStore.setState({ currentDirectory: '/fixture' });
+    const container = document.createElement('div');
+    document.body.append(container);
+    const { entry, rows } = buildTurn([
+        assistantWith('lead', [
+            editPart('edit-1', '/fixture/src/sections.ts'),
+            editPart('edit-2', '/fixture/src/design-system.css'),
+            editPart('edit-3', '/fixture/src/WorkStatusSectionList.tsx'),
+            editPart('edit-4', '/fixture/src/initialState.ts'),
+        ], 'tool-calls'),
+        assistantWith('answer', [textPart('done', 'Done')], 'stop'),
+    ]);
+    const groupRow = rows.find((row) => row.kind === 'turn-group');
+    if (!groupRow) throw new Error('Missing turn-group row');
+    const root = await renderInto(container, (
+        <SyncContext.Provider value={runtime}>
+            <SyncRuntimeContext.Provider value={runtime}>
+                <TurnRow
+                    row={groupRow}
+                    entry={entry}
+                    sessionIsWorking={false}
+                    onToggleTurnActivity={() => {}}
+                    shouldAnimateUserMessage={() => false}
+                    onUserAnimationConsumed={() => {}}
+                />
+            </SyncRuntimeContext.Provider>
+        </SyncContext.Provider>
+    ));
+    try {
+        expect(container.querySelectorAll('[data-folded-file-chip="true"]')).toHaveLength(1);
+        expect(container.textContent).toContain('sections.ts');
+        expect(container.textContent).toContain('3 more');
+    } finally {
+        await act(async () => root.unmount());
+        useDirectoryStore.setState({ currentDirectory: previousDirectory });
+        container.remove();
+    }
+});
+
 test('the total summary shows minutes and seconds for longer turns', async () => {
     const container = document.createElement('div');
     document.body.append(container);

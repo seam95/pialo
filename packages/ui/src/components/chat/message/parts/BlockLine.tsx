@@ -11,7 +11,7 @@ export const BlockLine: React.FC<BlockLineProps> = ({ onToggle, topOffset = 0, b
         aria-hidden="true"
         data-activity-block-line="true"
         className="absolute cursor-pointer"
-        style={{ insetInlineStart: -6, top: topOffset, bottom: bottomOffset, width: 12 }}
+        style={{ insetInlineStart: -7, top: topOffset, bottom: bottomOffset, width: 12 }}
         onClick={(event) => {
             event.stopPropagation();
             if (onToggle) {

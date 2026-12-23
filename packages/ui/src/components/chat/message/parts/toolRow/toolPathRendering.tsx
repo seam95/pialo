@@ -46,7 +46,7 @@ export const renderAnimatedPathWithIcon = (path: string, animate = true, grow = 
                 <Text
                     variant={animate ? 'generate-effect' : 'static'}
                     className={cn('min-w-0 truncate whitespace-nowrap', textClassName, grow && 'flex-1')}
-                    style={{ color: 'var(--tools-title)' }}
+                    style={{ color: 'var(--activity-row-detail-color, var(--tools-title))' }}
                 >
                     {path}
                 </Text>
@@ -78,7 +78,7 @@ export const renderAnimatedPathWithIcon = (path: string, animate = true, grow = 
                 <Text
                     variant={animate ? 'generate-effect' : 'static'}
                     className="flex-shrink-0"
-                    style={{ color: 'var(--tools-title)' }}
+                    style={{ color: 'var(--activity-row-detail-color, var(--tools-title))' }}
                 >
                     {name}
                 </Text>

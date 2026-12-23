@@ -123,6 +123,7 @@ export const dict = {
   'chat.liveActivity.toolCalls': 'קריאות לכלים: {count}',
   'chat.liveActivity.changedFile': 'שונה קובץ {count}',
   'chat.liveActivity.changedFiles': 'שונו {count} קבצים',
+  'chat.liveActivity.moreChangedFiles': 'עוד {count}',
   'chat.liveActivity.explored': 'סקר את בסיס הקוד',
   'chat.liveActivity.ranCommand': 'הורצה פקודה {count}',
   'chat.liveActivity.ranCommands': 'הורצו {count} פקודות',

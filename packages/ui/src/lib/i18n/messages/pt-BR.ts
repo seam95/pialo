@@ -125,6 +125,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.liveActivity.toolCalls': 'Chamadas de ferramentas: {count}',
   'chat.liveActivity.changedFile': '{count} arquivo alterado',
   'chat.liveActivity.changedFiles': '{count} arquivos alterados',
+  'chat.liveActivity.moreChangedFiles': '{count} mais',
   'chat.liveActivity.explored': 'Base de código explorada',
   'chat.liveActivity.ranCommand': '{count} comando executado',
   'chat.liveActivity.ranCommands': '{count} comandos executados',

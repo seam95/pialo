@@ -125,6 +125,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.liveActivity.toolCalls': '呼叫了 {count} 次工具',
   'chat.liveActivity.changedFile': '變更了 {count} 個檔案',
   'chat.liveActivity.changedFiles': '變更了 {count} 個檔案',
+  'chat.liveActivity.moreChangedFiles': '另 {count} 個',
   'chat.liveActivity.explored': '探索了程式碼庫',
   'chat.liveActivity.ranCommand': '執行了 {count} 條命令',
   'chat.liveActivity.ranCommands': '執行了 {count} 條命令',

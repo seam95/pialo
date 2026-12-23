@@ -58,10 +58,10 @@ const CompactionNotice: React.FC<{ message: Extract<Message, { role: 'compaction
                 }}
             />
             {!running && !summary ? (
-                <div className="flex items-center gap-2 py-1.5 typography-meta" style={{ color: 'var(--tools-description)' }}>
+                <div className="flex min-h-8 items-center gap-1.5 py-1 typography-meta" style={{ color: 'var(--tools-description)' }}>
                     <Icon
                         name={failed ? 'error-warning' : 'scissors'}
-                        className={cn('h-4 w-4 shrink-0', failed && 'text-[var(--status-error)]')}
+                        className={cn('h-3.5 w-3.5 shrink-0', failed && 'text-[var(--status-error)]')}
                         style={failed ? undefined : { color: 'var(--tools-icon)' }}
                     />
                     <span>{title}</span>

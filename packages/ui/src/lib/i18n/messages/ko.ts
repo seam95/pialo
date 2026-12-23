@@ -125,6 +125,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.liveActivity.toolCalls': '도구 호출 {count}회',
   'chat.liveActivity.changedFile': '파일 {count}개 변경',
   'chat.liveActivity.changedFiles': '파일 {count}개 변경',
+  'chat.liveActivity.moreChangedFiles': '{count}개 더',
   'chat.liveActivity.explored': '코드베이스 탐색',
   'chat.liveActivity.ranCommand': '명령 {count}개 실행',
   'chat.liveActivity.ranCommands': '명령 {count}개 실행',

@@ -124,6 +124,7 @@ export const dict = {
   'chat.liveActivity.toolCalls': 'Toolaanroepen: {count}',
   'chat.liveActivity.changedFile': '{count} bestand gewijzigd',
   'chat.liveActivity.changedFiles': '{count} bestanden gewijzigd',
+  'chat.liveActivity.moreChangedFiles': '{count} meer',
   'chat.liveActivity.explored': 'Codebase verkend',
   'chat.liveActivity.ranCommand': '{count} opdracht uitgevoerd',
   'chat.liveActivity.ranCommands': '{count} opdrachten uitgevoerd',

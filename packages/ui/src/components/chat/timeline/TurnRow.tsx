@@ -180,7 +180,7 @@ const TurnRowView = ({
                 <div className="chat-message-column">
                     <div
                         data-standard-group-step="true"
-                        className="relative ms-2 ps-4 before:pointer-events-none before:absolute before:inset-y-0 before:inset-s-0 before:border-s before:border-edge-muted"
+                        className="relative ms-2 ps-4 before:pointer-events-none before:absolute before:inset-y-0 before:inset-s-[-1px] before:border-s before:border-edge-muted"
                     >
                         {inner}
                     </div>

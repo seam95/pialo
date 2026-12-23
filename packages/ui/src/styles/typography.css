@@ -347,7 +347,12 @@
   }
 }
 
-:is([data-folded-activity-group-body="true"], [data-standard-group-step="true"]) [data-activity-row-icon="true"],
+:is([data-folded-activity-group-body="true"], [data-standard-group-step="true"]) {
+  --activity-row-title-color: var(--tools-detail);
+  --activity-row-icon-color: var(--tools-detail);
+  --activity-row-detail-color: var(--tools-detail);
+}
+
 :is([data-folded-activity-group-body="true"], [data-standard-group-step="true"]) [data-activity-block-line="true"] {
   display: none;
 }

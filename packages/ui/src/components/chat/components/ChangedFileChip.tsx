@@ -1,6 +1,6 @@
 import React from 'react';
 import { useMobileAppActions } from '@/apps/mobileAppContext';
-import { FileTypeIcon } from '@/components/icons/FileTypeIcon';
+import { Icon } from '@/components/icon/Icon';
 import { isStagedStatusFile, isWorkingStatusFile } from '@/components/views/diffView/diffData';
 import { useEffectiveDirectory } from '@/hooks/useEffectiveDirectory';
 import { getRelativeFilePath, toAbsoluteFilePath } from '@/lib/path-utils';
@@ -40,10 +40,10 @@ const FileChipLink: React.FC<{ filePath: string; directory: string | undefined }
     if (!directory) {
         return (
             <span
-                className="inline-flex min-w-0 items-center gap-1.5 text-foreground"
+                className="inline-flex min-w-0 items-center gap-1.5 text-[var(--tools-description)]"
                 title={filePath}
             >
-                <FileTypeIcon filePath={filePath} className="size-4 shrink-0" />
+                <Icon name="file-text" className="size-3 shrink-0 text-[var(--tools-detail)]" />
                 <span className="min-w-0 truncate">{baseName}</span>
             </span>
         );
@@ -55,10 +55,10 @@ const FileChipLink: React.FC<{ filePath: string; directory: string | undefined }
             data-folded-file-chip="true"
             onClick={handleOpen}
             onMouseDown={(event) => event.stopPropagation()}
-            className="inline-flex min-w-0 cursor-pointer items-center gap-1.5 rounded-xs text-foreground hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
+            className="inline-flex min-w-0 cursor-pointer items-center gap-1.5 rounded-xs text-[var(--tools-description)] hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
             title={filePath}
         >
-            <FileTypeIcon filePath={filePath} className="size-4 shrink-0" />
+            <Icon name="file-text" className="size-3 shrink-0 text-[var(--tools-detail)]" />
             <span className="min-w-0 truncate">{baseName}</span>
         </button>
     );
