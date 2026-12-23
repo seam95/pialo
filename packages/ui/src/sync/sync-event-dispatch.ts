@@ -111,7 +111,11 @@ export function handleEvent(
     const target = createMessageQueueTarget(payload.properties.sessionID, directory, expectedRuntimeKey)
     if (target) {
       useMessageQueueStore.getState().applyPiQueueState(target, payload.properties.queue)
-      if (payload.properties.queue.steering.length === 0 && payload.properties.queue.followUp.length === 0) {
+      if (
+        payload.properties.queue.steering.length === 0
+        && payload.properties.queue.followUp.length === 0
+        && !payload.properties.queue.submittedSteering?.length
+      ) {
         drainQueuedCompactionForSession(target)
       }
     }

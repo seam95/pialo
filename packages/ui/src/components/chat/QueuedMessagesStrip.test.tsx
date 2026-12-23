@@ -32,11 +32,17 @@ describe('QueuedMessagesStrip', () => {
   let host: HTMLDivElement;
   let root: Root;
   let sent: string[];
+  let deferred: string[];
 
   const renderStrip = () => act(async () => {
     root.render(
       <I18nProvider><ThemeSystemContext.Provider value={themeContext}>
-        <QueuedMessagesStrip target={target}  onEditMessage={() => {}} onSendMessage={(id) => { sent.push(id); }} />
+        <QueuedMessagesStrip
+          target={target}
+          onEditMessage={() => {}}
+          onDeferMessage={(id) => { deferred.push(id); }}
+          onSendMessage={(id) => { sent.push(id); }}
+        />
       </ThemeSystemContext.Provider></I18nProvider>,
     );
   });
@@ -56,6 +62,7 @@ describe('QueuedMessagesStrip', () => {
       IS_REACT_ACT_ENVIRONMENT: true,
     });
     sent = [];
+    deferred = [];
     useMessageQueueStore.setState({ queuedMessages: {} });
     useUIStore.setState({ messageQueueExpanded: false });
     host = document.createElement('div');
@@ -100,5 +107,16 @@ describe('QueuedMessagesStrip', () => {
     expect(host.textContent).toContain('First');
     expect(host.textContent).toContain('Second');
     expect(buttons().filter((item) => item.getAttribute('aria-label') === 'Drag to reorder')).toHaveLength(2);
+  });
+
+  test('steering rows show a badge and replace Send with After reply', async () => {
+    await setQueue({ id: 'steer-1', content: 'Change direction', text: 'Change direction', lane: 'steering', submitted: true, createdAt: 1 });
+    expect(host.textContent).toContain('Steering');
+    expect(host.textContent).toContain('Change direction');
+    expect(button('send')).toBeUndefined();
+    expect(button('edit')).toBeDefined();
+    expect(button('Remove from queue')).toBeDefined();
+    await act(async () => button('After reply')?.click());
+    expect(deferred).toEqual(['steer-1']);
   });
 });

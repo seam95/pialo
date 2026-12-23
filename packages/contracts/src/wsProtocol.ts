@@ -309,6 +309,7 @@ export interface WsMethodMap {
       index: number;
       queueRevision?: number;
       expectedText?: string;
+      submitted?: boolean;
     };
     result: { removed: RemovedQueuedMessage };
   };

@@ -191,6 +191,7 @@ export const sessionStateSchema = z.object({
 
 export const sessionQueueStateSchema = z.object({
   steering: z.array(z.string()),
+  submittedSteering: z.array(z.string()).optional(),
   followUp: z.array(z.string()),
   hasImages: z.literal(true).optional(),
   queueRevision: z.number(),

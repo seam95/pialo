@@ -87,6 +87,7 @@ import { contextInspectorI18n } from './context-inspector.i18n';
 import { unifiedChangesI18n } from './unified-changes.i18n';
 import { workStatusLayoutI18n } from './work-status-layout.i18n';
 import { approvalDenyReasonI18n } from './approval-deny-reason.i18n';
+import { pendingSteerI18n } from './pending-steer.i18n';
 
 export const dict: Record<I18nKey, string> = {
   'quota.family.zen': 'Zen 모델',
@@ -284,6 +285,7 @@ export const dict: Record<I18nKey, string> = {
   ...unifiedChangesI18n['ko'],
   ...workStatusLayoutI18n['ko'],
   ...approvalDenyReasonI18n['ko'],
+  ...pendingSteerI18n['ko'],
   'terminalView.actions.attachSelection': '선택한 출력 첨부',
   'terminalView.actions.copySelection': '선택한 출력 복사',
   'terminalView.toast.selectionCopied': '출력을 복사했습니다',

@@ -114,6 +114,8 @@ const createSendingDeps = (overrides: {
       messageQueueTarget: overrides.messageQueueTarget,
       addToQueue: overrides.addToQueue ?? (async () => {}),
       popQueuedToInput: async () => null,
+      withdrawSteeringMessage: async () => ({ status: 'missing' }),
+      deferSteeringToFollowUp: async () => ({ status: 'missing' }),
       takeForSend: overrides.takeForSend ?? (async () => []),
     },
     language: { readSessionMentionsBeforeSend: async () => true, availableSkills: [], sessionMentionsIn: () => [], rememberSessionMentions: () => {} },

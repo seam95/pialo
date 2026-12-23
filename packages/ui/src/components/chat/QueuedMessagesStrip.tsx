@@ -27,17 +27,23 @@ import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
 
 const ROW_ACTION_CLASS = 'shrink-0 text-muted-foreground hover:bg-transparent hover:text-foreground';
 
+const isSteeringMessage = (message: QueuedMessage): boolean => (
+    message.lane === 'steering' || message.submitted === true
+);
+
 interface QueuedMessageRowProps {
     message: QueuedMessage;
     target: MessageQueueTarget;
     onEdit: (message: QueuedMessage) => void;
     onSend: (message: QueuedMessage) => void;
+    onDefer?: (message: QueuedMessage) => void;
     lead: React.ReactNode;
 }
 
-const QueuedMessageRow: React.FC<QueuedMessageRowProps> = ({ message, target, onEdit, onSend, lead }) => {
+const QueuedMessageRow: React.FC<QueuedMessageRowProps> = ({ message, target, onEdit, onSend, onDefer, lead }) => {
     const { t } = useI18n();
     const removeFromQueue = useMessageQueueStore((state) => state.removeFromQueue);
+    const steering = isSteeringMessage(message);
     const firstLine = getQueuedMessagePreview(message);
     const attachmentCount = message.attachments?.length ?? 0;
     const attachmentFilenames = React.useMemo(
@@ -56,6 +62,11 @@ const QueuedMessageRow: React.FC<QueuedMessageRowProps> = ({ message, target, on
                     aria-label={t('chat.queuedMessage.goal')}
                 >
                     <Icon name="target-fill" className="size-3.5" aria-hidden="true" />
+                </span>
+            ) : null}
+            {steering ? (
+                <span className="shrink-0 rounded-full bg-[var(--status-info-background)] px-1.5 py-0.5 text-[0.6875rem] font-medium leading-none text-[var(--status-info-text)]">
+                    {t('chat.queuedMessage.steeringBadge')}
                 </span>
             ) : null}
             <span className="min-w-0 flex-1 truncate text-sm text-foreground">
@@ -82,22 +93,41 @@ const QueuedMessageRow: React.FC<QueuedMessageRowProps> = ({ message, target, on
                         </TooltipTrigger>
                         <TooltipContent side="top" sideOffset={6}>{t('contextTooltips.chat.queueEdit')}</TooltipContent>
                     </Tooltip>
-                    <Tooltip>
-                        <TooltipTrigger asChild>
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => onSend(message)}
-                                onMouseDown={(event) => event.preventDefault()}
-                                className={ROW_ACTION_CLASS}
-                            >
-                                <Icon name="send-plane" className="size-3.5" aria-hidden="true" />
-                                {t('chat.queuedMessage.send')}
-                            </Button>
-                        </TooltipTrigger>
-                        <TooltipContent side="top" sideOffset={6}>{t('contextTooltips.chat.queueSend')}</TooltipContent>
-                    </Tooltip>
+                    {steering && onDefer ? (
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => onDefer(message)}
+                                    onMouseDown={(event) => event.preventDefault()}
+                                    className={ROW_ACTION_CLASS}
+                                >
+                                    <Icon name="time" className="size-3.5" aria-hidden="true" />
+                                    {t('chat.queuedMessage.deferToFollowUp')}
+                                </Button>
+                            </TooltipTrigger>
+                            <TooltipContent side="top" sideOffset={6}>{t('contextTooltips.chat.queueDefer')}</TooltipContent>
+                        </Tooltip>
+                    ) : !steering ? (
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => onSend(message)}
+                                    onMouseDown={(event) => event.preventDefault()}
+                                    className={ROW_ACTION_CLASS}
+                                >
+                                    <Icon name="send-plane" className="size-3.5" aria-hidden="true" />
+                                    {t('chat.queuedMessage.send')}
+                                </Button>
+                            </TooltipTrigger>
+                            <TooltipContent side="top" sideOffset={6}>{t('contextTooltips.chat.queueSend')}</TooltipContent>
+                        </Tooltip>
+                    ) : null}
                 </>
             ) : null}
             <Tooltip>
@@ -161,11 +191,12 @@ interface QueuedMessagesStripProps {
     target: MessageQueueTarget | null;
     onEditMessage: (messageId: string) => void;
     onSendMessage: (messageId: string) => void;
+    onDeferMessage?: (messageId: string) => void;
 }
 
 const EMPTY_QUEUE: QueuedMessage[] = [];
 
-export const QueuedMessagesStrip = memo(({ target, onEditMessage, onSendMessage }: QueuedMessagesStripProps) => {
+export const QueuedMessagesStrip = memo(({ target, onEditMessage, onSendMessage, onDeferMessage }: QueuedMessagesStripProps) => {
     const { t } = useI18n();
     const expanded = useUIStore((state) => state.messageQueueExpanded);
     const setMessageQueueExpanded = useUIStore((state) => state.setMessageQueueExpanded);
@@ -201,17 +232,30 @@ export const QueuedMessagesStrip = memo(({ target, onEditMessage, onSendMessage 
         onSendMessage(message.id);
     }, [onSendMessage]);
 
+    const handleDefer = React.useCallback((message: QueuedMessage) => {
+        onDeferMessage?.(message.id);
+    }, [onDeferMessage]);
+
     if (!target || queuedMessages.length === 0) return null;
 
     if (queuedMessages.length === 1) {
+        const single = queuedMessages[0];
+        const steering = isSteeringMessage(single);
         return (
             <div role="group" className={cn(ROW_CLASS, 'border-b border-edge')} aria-label={t('chat.queuedMessage.title')}>
                 <QueuedMessageRow
-                    message={queuedMessages[0]}
+                    message={single}
                     target={target}
-                                        onEdit={handleEdit}
+                    onEdit={handleEdit}
                     onSend={handleSend}
-                    lead={<Icon name="time" className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}
+                    onDefer={onDeferMessage ? handleDefer : undefined}
+                    lead={(
+                        <Icon
+                            name={steering ? 'send-plane' : 'time'}
+                            className={cn('size-3.5 shrink-0', steering ? 'text-[var(--status-info)]' : 'text-muted-foreground')}
+                            aria-hidden="true"
+                        />
+                    )}
                 />
             </div>
         );
@@ -258,8 +302,9 @@ export const QueuedMessagesStrip = memo(({ target, onEditMessage, onSendMessage 
                                     key={message.id}
                                     message={message}
                                     target={target}
-                                                                        onEdit={handleEdit}
+                                    onEdit={handleEdit}
                                     onSend={handleSend}
+                                    onDefer={onDeferMessage ? handleDefer : undefined}
                                 />
                             ))}
                         </ScrollableOverlay>

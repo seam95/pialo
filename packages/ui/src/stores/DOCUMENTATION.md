@@ -45,6 +45,8 @@ a normalized directory.
 
 Queue 模式下在忙碌会话输入 `/compact` 时，客户端将它存为本地 `action: 'compact'` 条目（保留已捕获的模型与指令参数），不经宿主消息队列发送也不消费行内评论或附件；宿主 `queue_update` 推送会保留这些本地动作条目，`takeForSend`、`ArrowUp` 与编辑器发送按钮也跳过它们。
 
+`messageQueueStore` 将 `submittedSteering`、`steering` 与 `followUp` 分开分区协调与重排，防止跨分区拖拽和索引错位。批量 `takeForSend` 跳过已提交的插话；`withdrawSteeringMessage` 通过带 `queueRevision` 的 `removeQueued` 撤回插话并区分 `withdrawn` 与 `delivered`；`deferSteeringToFollowUp` 撤回后强制写入 `followUp` 通道，即使当前默认偏好为 `steer`，并在缺少模型配置或重排失败时返回 `restore` 交由输入框恢复。
+
 ### Catalog freshness
 
 The sync layer marks a catalog stale after a Pi catalog event.

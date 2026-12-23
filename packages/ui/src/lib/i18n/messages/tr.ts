@@ -86,6 +86,7 @@ import { contextInspectorI18n } from './context-inspector.i18n';
 import { unifiedChangesI18n } from './unified-changes.i18n';
 import { workStatusLayoutI18n } from './work-status-layout.i18n';
 import { approvalDenyReasonI18n } from './approval-deny-reason.i18n';
+import { pendingSteerI18n } from './pending-steer.i18n';
 
 export const dict = {
   'quota.family.zen': 'Zen Modelleri',
@@ -222,6 +223,7 @@ export const dict = {
   ...unifiedChangesI18n['tr'],
   ...workStatusLayoutI18n['tr'],
   ...approvalDenyReasonI18n['tr'],
+  ...pendingSteerI18n['tr'],
   'terminalView.actions.attachSelection': 'Seçili çıktıyı ekle',
   'terminalView.actions.copySelection': 'Seçili çıktıyı kopyala',
   'terminalView.toast.selectionCopied': 'Çıktı kopyalandı',

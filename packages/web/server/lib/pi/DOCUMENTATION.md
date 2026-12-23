@@ -1165,3 +1165,7 @@ MCP 2026-07-28 的服务不保留会话，每个请求都带完整上下文，�
 ### 审批拒绝原因透传
 
 `ExtUiResponse` 新增可选的 `reason` 字段，`session.extUiReply` 校验其长度上限为 4000 字符。`web-ui-context.ts` 在 `reply()` 中裁剪空白并在非空时随 `dismiss()` 传回挂起对话框；`toolCallDialog.selectForToolCallWithReason()` 返回 `{ choice, reason? }`，原有的 `selectForToolCall()` 仍只返回选中项以保持向后兼容。
+
+### 已提交插话队列撤回
+
+`SessionQueueState` 和 `queue_update` 事件新增可选的 `submittedSteering` 列表，单独上报用户已经提交、尚未投递到当前轮次的插话，不改变原有 `steering` 列表的语义。`session.removeQueued` 支持 `submitted: true` 并带 `queueRevision` 与 `expectedText` 校验，仅从已提交插话分区原子撤回指定项，剩余消息按原 `submitted` 标记重放；若消息已投递则返回 `removed: null`。
