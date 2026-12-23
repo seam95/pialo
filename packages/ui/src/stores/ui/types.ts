@@ -9,7 +9,7 @@ import type { PermissionMode } from '../utils/permissionAutoAccept';
 import type { SubsessionNewTaskPrompt } from '@pialo/contracts';
 import type { ContextPanelMode } from '@/lib/surfaces/modes';
 import type { MobileWorkspaceTab } from '@/lib/mobileWorkspaceTabs';
-import type { ContextZone, ContextZonePlacement, MovedZoneViews } from '@/lib/workspace/zones';
+import type { ContextZone, ContextZonePlacement, MovedZoneViews, RailDock } from '@/lib/workspace/zones';
 import type { WorkStatusPanelSectionId } from '@/components/chat/work-status/sections';
 import type { StateCreator } from 'zustand';
 
@@ -294,6 +294,7 @@ export interface UIStore {
   setContextZoneSize: (zone: ContextZone, size: number) => void;
   setContextZoneExpandedChatSize: (zone: ContextZone, size: number) => void;
   moveContextSurfaceToZone: (mode: ContextPanelMode, zone: ContextZone) => void;
+  setContextRailDock: (dock: RailDock) => void;
   setWorkStatusSectionExpanded: (sectionId: string, expanded: boolean) => void;
   setMessageQueueExpanded: (expanded: boolean) => void;
   setWorkStatusScrollTop: (scrollTop: number) => void;

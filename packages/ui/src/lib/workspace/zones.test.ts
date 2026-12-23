@@ -1,10 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  carryShownSurfaces,
   carrySurfaceToZone,
   CLOSED_ZONE_VIEW,
   isZoneShown,
+  railDockOf,
   resolveZoneActiveTab,
   keepZoneViewsOnTabs,
+  withRailDock,
   zonePlacementSchema,
   zoneViewsSchema,
   settleZones,
@@ -70,7 +73,7 @@ describe('workspace zones', () => {
     expect(moved.activeTabId).toBe('diff');
   });
 
-  test('placement keeps known surfaces in a moved zone only', () => {
+  test('placement keeps known surfaces in a known zone only', () => {
     expect(zonePlacementSchema.parse({
       file: 'left',
       terminal: 'bottom',
@@ -79,8 +82,29 @@ describe('workspace zones', () => {
       'plugin:notes-x': 'left',
       'not a mode': 'left',
     })).toEqual({ file: 'left', terminal: 'bottom' });
+    expect(zonePlacementSchema.parse({ diff: 'right' })).toEqual({ diff: 'right' });
     expect(zonePlacementSchema.parse('left')).toEqual({});
     expect(zonePlacementSchema.parse(undefined)).toEqual({});
+  });
+
+  test('placement saved with the rail at the bottom keeps the rail and the surfaces placed elsewhere', () => {
+    expect(zonePlacementSchema.parse({ '*': 'bottom', diff: 'right', terminal: 'bottom', file: 'left' }))
+      .toEqual({ '*': 'bottom', diff: 'right', terminal: 'bottom', file: 'left' });
+    expect(zonePlacementSchema.parse({ '*': 'left', diff: 'left' })).toEqual({ diff: 'left' });
+    expect(railDockOf({})).toBe('right');
+    expect(railDockOf(withRailDock({}, 'bottom'))).toBe('bottom');
+    expect(withRailDock(withRailDock({ terminal: 'left' }, 'bottom'), 'right')).toEqual({ terminal: 'left' });
+  });
+
+  test('carryShownSurfaces moves active tabs to their new zones and clears expansion', () => {
+    const carried = carryShownSurfaces(
+      { '/repo': panel({ isOpen: true, expanded: true, activeTabId: 'diff', tabs: [tab('diff', 'diff')] }) },
+      {},
+      { '*': 'bottom' },
+    );
+    expect(carried['/repo']?.isOpen).toBe(false);
+    expect(carried['/repo']?.expanded).toBe(false);
+    expect(carried['/repo']?.zones.bottom).toEqual({ isOpen: true, expanded: false, activeTabId: 'diff' });
   });
 
   test('stored zone views load closed when missing, malformed or pointing at a closed tab', () => {

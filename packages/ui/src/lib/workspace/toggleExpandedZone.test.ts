@@ -43,4 +43,20 @@ describe('toggleExpandedContextZone', () => {
     expect(panel()?.zones.left.isOpen).toBe(true);
     expect(useUIStore.getState().expandedContextZone).toBe('left');
   });
+
+  test('with nothing open and the rail at the bottom, reopens the zone at the rail, expanded', () => {
+    const store = useUIStore.getState();
+    store.setContextRailDock('bottom');
+    store.moveContextSurfaceToZone('diff', 'right');
+    store.openContextSurface('/repo', 'diff');
+    store.openContextSurface('/repo', 'terminal');
+    store.closeContextZone('/repo', 'right');
+    store.closeContextZone('/repo', 'bottom');
+
+    toggleExpandedContextZone('/repo');
+
+    expect(panel()?.zones.bottom).toMatchObject({ isOpen: true, activeTabId: 'terminal' });
+    expect(panel()?.isOpen).toBe(false);
+    expect(useUIStore.getState().expandedContextZone).toBe('bottom');
+  });
 });
