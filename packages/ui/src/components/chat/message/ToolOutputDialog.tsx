@@ -41,8 +41,7 @@ import { runtimeFetch } from '@/lib/runtime-fetch';
 import { MermaidLoadFailure, getMermaidDataUrlSourcePromise, isCurrentMermaidLoadRequest, isMermaidLoadFailure, nextMermaidLoadRequestId } from './toolOutputDialogMermaid';
 import { PIERRE_DIFF_TINT_CSS, PIERRE_SEPARATOR_CSS } from '@/lib/shiki/pierreDiffTint';
 import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
-import { ImagePreviewCard } from './ImagePreviewCard';
-import { ImagePreviewPhone } from './ImagePreviewPhone';
+import { ImagePreview } from './ImagePreview';
 import { useImagePreviewGallery } from './useImagePreviewGallery';
 
 interface ToolOutputDialogProps {
@@ -758,9 +757,7 @@ const ToolOutputDialog: React.FC<ToolOutputDialogProps> = ({ popup, onOpenChange
 
     if (popup.image) {
         if (!imageGallery) return null;
-        return phoneLayout
-            ? <ImagePreviewPhone popup={popup} onOpenChange={onOpenChange} onOpenChangeComplete={onOpenChangeComplete} returnFocus={returnFocus} gallery={imageGallery} />
-            : <ImagePreviewCard popup={popup} onOpenChange={onOpenChange} onOpenChangeComplete={onOpenChangeComplete} returnFocus={returnFocus} gallery={imageGallery} />;
+        return <ImagePreview popup={popup} onOpenChange={onOpenChange} onOpenChangeComplete={onOpenChangeComplete} returnFocus={returnFocus} gallery={imageGallery} phone={phoneLayout} />;
     }
 
     if (popup.mermaid) {

@@ -10,7 +10,7 @@ function dismissTopLayer(): void {
 }
 
 const onEscape = (event: KeyboardEvent) => {
-  if (event.key !== 'Escape' || layers.length === 0) return;
+  if (event.key !== 'Escape' || event.isComposing || layers.length === 0) return;
   event.preventDefault();
   event.stopImmediatePropagation();
   if (event.repeat) return;
@@ -42,11 +42,16 @@ export function hasPreviewDismissLayer(): boolean {
   return layers.length > 0;
 }
 
-export function usePreviewDismissLayer(open: boolean, onDismiss: () => void, stepBack?: () => boolean): void {
-  const handlersRef = React.useRef({ onDismiss, stepBack });
+export function usePreviewDismissLayer(
+  open: boolean,
+  onDismiss: () => void,
+  stepBack?: () => boolean,
+  onNavigateAway: () => void = onDismiss,
+): void {
+  const handlersRef = React.useRef({ onDismiss, stepBack, onNavigateAway });
   React.useLayoutEffect(() => {
-    handlersRef.current = { onDismiss, stepBack };
-  }, [onDismiss, stepBack]);
+    handlersRef.current = { onDismiss, stepBack, onNavigateAway };
+  }, [onDismiss, onNavigateAway, stepBack]);
   React.useEffect(() => {
     if (!open) return;
     const back = () => {
@@ -54,7 +59,7 @@ export function usePreviewDismissLayer(open: boolean, onDismiss: () => void, ste
       if (handlers.stepBack?.()) return;
       handlers.onDismiss();
     };
-    const unregisterBack = registerBackLayer(back, () => handlersRef.current.onDismiss());
+    const unregisterBack = registerBackLayer(back, () => handlersRef.current.onNavigateAway());
     const unregisterEscape = pushPreviewDismissLayer(back);
     return () => {
       unregisterEscape();

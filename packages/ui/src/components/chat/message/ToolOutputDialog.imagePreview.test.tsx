@@ -64,6 +64,7 @@ beforeEach(async () => {
     HTMLCanvasElement: dom.HTMLCanvasElement,
     SVGElement: dom.SVGElement,
     Event: dom.Event,
+    CustomEvent: dom.CustomEvent,
     UIEvent: dom.UIEvent,
     MouseEvent: dom.MouseEvent,
     PointerEvent: dom.PointerEvent,
