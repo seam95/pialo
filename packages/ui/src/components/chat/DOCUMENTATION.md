@@ -324,7 +324,7 @@ step, because picking an option there may be followed by typing that answer.
 
 ## 会话内查找与子代理聚焦
 
-活动聊天列接管 `find_in_file`：焦点在文件编辑器、Diff 或其他查找表面时让渡。`useChatSearch` 按会话和目录隔离查询与游标，防抖 150 ms 调用单会话正文路由，上一条和下一条通过现有历史加载与消息滚动定位。`ChatSearchBar` 在合成输入期间不处理 Enter。
+活动聊天列接管 `find_in_file`：焦点在文件编辑器、Diff 或其他查找表面时让渡。`useChatSearch` 按会话和目录隔离查询与游标，防抖 150 ms 调用单会话正文路由，上一条和下一条通过现有历史加载与消息滚动定位。消息滚到视野后，`scrollSearchMatch.ts` 会先滚内层可滚动容器：纵向始终居中，横向（宽表或未换行的代码块）仅在匹配片段被截断时移动并忽略 `overflow-x: hidden` 容器，避免把已经可见的列挤出视线。`ChatSearchBar` 在合成输入期间不处理 Enter。
 
 统一面板和归档页的子代理命中会发布实例隔离的聚焦请求。`SubagentsPanel` 消费请求，通过 `piClient` 读取目标窗口；重启后在线列表为空时仍可渲染历史窗口。目标被移除时显示过期提示。
 

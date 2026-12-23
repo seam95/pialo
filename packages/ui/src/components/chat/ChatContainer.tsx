@@ -17,6 +17,7 @@ import { useKeybind } from '@/hooks/useKeybind';
 import { isForeignEditableFocus } from '@/components/views/diffFind/findShortcutClaim';
 import { useChatSearch } from '@/hooks/useChatSearch';
 import { ChatSearchBar } from './search/ChatSearchBar';
+import { revealSearchMatchInMessage } from './search/scrollSearchMatch';
 import { WorkStatusPanel } from './work-status/WorkStatusPanel';
 import { TimelineDialog } from './TimelineDialog';
 import { ExtUiPromptDialog } from './ExtUiPromptDialog';
@@ -273,15 +274,30 @@ const SessionChatContainer: React.FC<Omit<ChatContainerProps, 'externalTranscrip
         hasRenderableSessionSnapshot,
         loadStatus: sessionMessageLoadState.status,
     });
+    const chatSearchQueryRef = React.useRef('');
+    const chatSearchNavSeqRef = React.useRef(0);
+    const chatSearchScrollNodeRef = React.useRef<HTMLDivElement | null>(null);
+    chatSearchScrollNodeRef.current = scrollNode;
     const chatSearch = useChatSearch({
         sessionId: currentSessionId,
         directory: effectiveSessionDirectory,
         onNavigate: async (hit) => {
             if (hit.target.kind !== 'session') return false;
+            const seq = ++chatSearchNavSeqRef.current;
             await Promise.resolve(controllerLoadHistoryUntilMessage(hit.target.entryId, { maxBatches: 20 })).catch(() => false);
-            return Promise.resolve(timelineController.scrollToMessage(hit.target.entryId)).catch(() => false);
+            const scrolled = await Promise.resolve(timelineController.scrollToMessage(hit.target.entryId)).catch(() => false);
+            if (scrolled && typeof requestAnimationFrame !== 'undefined') {
+                requestAnimationFrame(() => {
+                    if (seq !== chatSearchNavSeqRef.current) return;
+                    const node = chatSearchScrollNodeRef.current;
+                    const query = chatSearchQueryRef.current;
+                    if (node && query) revealSearchMatchInMessage(node, hit.target.entryId, query);
+                });
+            }
+            return scrolled;
         },
     });
+    chatSearchQueryRef.current = chatSearch.state.query;
     const [chatSearchFocusNonce, setChatSearchFocusNonce] = React.useState(0);
     useKeybind('find_in_file', (event) => {
         if (!active || event.defaultPrevented) return false;
