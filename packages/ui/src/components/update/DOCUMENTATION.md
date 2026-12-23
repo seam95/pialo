@@ -17,6 +17,16 @@ This module owns update notifications, compatibility recovery, and the release-n
 - Release-note responses use `YYYY-MM-DD` dates, newest-first releases, and non-empty groups in changelog order with Markdown bullets. Unavailable notes return `null`; an empty list means the changelog has no notes for the requested range.
 - The Markdown parser accepts the group headings emitted by `packages/web/server/lib/changelog/update-notes.js`. Other formats, including arbitrary GitHub updater notes, remain unparsed.
 - Release-note links open in the external browser on desktop as well as web.
+- Optional `presentation` vector metadata is validated with Zod (`presentation.ts`)
+  against the shared `@pialo/contracts` limits: whitelisted icons, bounded path
+  commands and transforms, positive integer `viewBox` dimensions (`32..1024`),
+  the five semantic palette tokens, and a `12 KiB` UTF-8 ceiling. Any malformed
+  or out-of-range value is dropped silently so the notes fall back to plain
+  text without blocking update checks or installs.
+- `ReleaseIllustration` renders React SVG nodes directly from validated data
+  without raw HTML injection, SVG string concatenation, or external image loads.
+- During desktop downloads and web updates, `UpdateDialog` keeps the release
+  notes body visible and readable while showing transfer progress in the footer.
 
 ## Decisions
 

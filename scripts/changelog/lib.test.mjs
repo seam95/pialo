@@ -164,3 +164,30 @@ test('promoteUnreleased dates and titles the release, resets the template, and r
   fs.writeFileSync(path.join(directory, 'unreleased.md'), '## App\n\n### New\n- Untitled.\n');
   assert.throws(() => promoteUnreleased(directory, '2.0.1', '2026-03-02'), /has no title/);
 });
+
+test('validates, indexes, and promotes optional presentation front matter', () => {
+  const art = JSON.stringify({ icons: ['terminal'], paths: [{ d: 'M10 10 L50 50', stroke: 'accent' }], viewBox: { width: 220, height: 112 } });
+  const withArt = `---\nversion: 1.2.3\ndate: 2026-01-31\ntitle: Art release\npresentation: ${art}\n---\n\n## App\n\n### New\n- **Shell:** faster.\n`;
+  const parsed = parseRelease(withArt, 'changelog/1.2.3.md');
+  assert.equal(parsed.presentation, art);
+
+  const [entry] = JSON.parse(renderIndex({ releases: [parsed] }));
+  assert.equal(entry.presentation, art);
+
+  assert.throws(
+    () => parseRelease(withArt.replace('"terminal"', '"unknown"'), 'f.md'),
+    /invalid presentation/,
+  );
+  assert.throws(
+    () => parseRelease(withArt.replace('"icons":["terminal"]', '"icons":["terminal","code"]'), 'f.md'),
+    /one icon per bold App highlight/,
+  );
+
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'changelog-art-'));
+  fs.writeFileSync(
+    path.join(directory, 'unreleased.md'),
+    `---\ntitle: Art shipped\npresentation: ${art}\n---\n\n## App\n\n### New\n- **Shell:** faster.\n\n## VS Code\n`,
+  );
+  const created = promoteUnreleased(directory, '2.1.0', '2026-03-05');
+  assert.match(fs.readFileSync(created, 'utf8'), new RegExp(`presentation: ${art.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+});

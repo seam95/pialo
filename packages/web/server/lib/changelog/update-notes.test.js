@@ -219,3 +219,34 @@ describe('Canary notes', () => {
     expect(urls.at(-1)).toBe('https://github.com/pialo/pialo/releases/download/canary/canary-notes.json');
   });
 });
+
+describe('release presentation normalization', () => {
+  const validArt = JSON.stringify({
+    icons: ['terminal'],
+    paths: [{ d: 'M0 0 L10 10', stroke: 'accent' }],
+    viewBox: { width: 220, height: 112 },
+  });
+
+  it('preserves valid presentation in structured and markdown outputs', async () => {
+    const entries = [{ ...index[0], presentation: validArt }];
+    const ok = async () => ({ ok: true, json: async () => entries });
+    const [release] = await fetchReleaseNotes('1.2.3', undefined, compare, { fetch: ok });
+    expect(release.presentation).toBe(validArt);
+    expect(renderUpdateNotes(entries, '1.2.2', '1.2.3', compare)).toContain(`<!--pialo-art:${validArt}-->`);
+  });
+
+  it('silently drops invalid or oversized presentation without dropping the release', async () => {
+    const entries = [
+      { ...index[0], version: '1.2.4', presentation: JSON.stringify({ icons: ['nope'], paths: [{ d: 'M0 0' }] }) },
+      { ...index[0], version: '1.2.3', presentation: 'x'.repeat(13_000) },
+      { ...index[0], version: '1.2.2', presentation: JSON.stringify({ icons: ['sparkling'], viewBox: { width: 0, height: 100 }, paths: [{ d: 'M0 0' }] }) },
+    ];
+    const ok = async () => ({ ok: true, json: async () => entries });
+    const releases = await fetchReleaseNotes('1.2.4', '1.2.1', compare, { fetch: ok });
+    expect(releases.map((entry) => entry.version)).toEqual(['1.2.4', '1.2.3', '1.2.2']);
+    for (const release of releases) {
+      expect(release.presentation).toBeUndefined();
+    }
+    expect(renderUpdateNotes(entries, '1.2.1', '1.2.4', compare)).not.toContain('pialo-art');
+  });
+});

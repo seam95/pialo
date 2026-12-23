@@ -226,6 +226,7 @@ async function main() {
     env: {
       ...process.env,
       PIALO_ELECTRON_DEV: '1',
+      PIALO_SKIP_ONBOARDING: process.env.PIALO_SKIP_ONBOARDING ?? '1',
       NODE_OPTIONS: `${process.env.NODE_OPTIONS || ''} --conditions=pialo-source --import=${pathToFileURL(path.join(repoRoot, 'packages/web/scripts/register-server-sources.mjs')).href}`.trim(),
       PIALO_ELECTRON_DEV_RELAUNCH_EXIT_CODE: String(relaunchExitCode),
       PIALO_ELECTRON_HMR_START_FILE: hmrStartFile,
@@ -295,6 +296,7 @@ async function main() {
       env: {
         ...process.env,
         PIALO_ELECTRON_DEV: '1',
+        PIALO_SKIP_ONBOARDING: process.env.PIALO_SKIP_ONBOARDING ?? '1',
         PIALO_ELECTRON_DEV_DATA_DIR: process.env.PIALO_DATA_DIR,
         PIALO_HMR_UI_PORT: hmrUiPort,
         PIALO_HMR_API_PORT: hmrApiPort,

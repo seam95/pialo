@@ -428,3 +428,22 @@ export {
   SKILL_IMPORT_SLUG_MAX_LENGTH,
   skillImportSlug,
 } from "./pure.js";
+
+export type {
+  ReleasePresentation,
+  ReleasePresentationIcon,
+  ReleasePresentationPalette,
+  ReleasePresentationPath,
+  ReleasePresentationViewBox,
+} from "./releasePresentation.js";
+export {
+  parseReleasePresentation,
+  RELEASE_PRESENTATION_DEFAULT_VIEWBOX,
+  RELEASE_PRESENTATION_ICONS,
+  RELEASE_PRESENTATION_MAX_BYTES,
+  RELEASE_PRESENTATION_PALETTE,
+  RELEASE_PRESENTATION_PATH_RE,
+  RELEASE_PRESENTATION_TRANSFORM_RE,
+  RELEASE_PRESENTATION_VIEWBOX_MAX,
+  RELEASE_PRESENTATION_VIEWBOX_MIN,
+} from "./releasePresentation.js";

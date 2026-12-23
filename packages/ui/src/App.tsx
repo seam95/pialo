@@ -65,6 +65,7 @@ import { markStartupTrace, startupTraceEnabled } from '@/lib/startupTrace';
 import { fetchStartupDiagnostics, getInitRecoveryDescriptionKey, type StartupDiagnostics } from '@/lib/startupDiagnostics';
 import { fetchConnectedServerVersion, isServerBeforePialo2 } from '@/lib/serverCompatibility';
 import { OutdatedServerNotice } from '@/components/update/OutdatedServerNotice';
+import { useProductTour } from '@/hooks/useProductTour';
 
 // Lazy-loaded heavy views — loaded on demand to reduce initial bundle size.
 const OnboardingScreen = lazyWithChunkRecovery(() =>
@@ -91,6 +92,11 @@ const AboutDialogWrapper: React.FC = () => {
 const MemoryDebugPanelLoader: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const MemoryDebugPanel = useOnDemandComponent(true, loadMemoryDebugPanel, onClose);
   return MemoryDebugPanel ? <MemoryDebugPanel onClose={onClose} /> : null;
+};
+
+const ProductTourHost: React.FC<{ blocked: boolean; runtimeEpoch: number }> = ({ blocked, runtimeEpoch }) => {
+  const { Tour, hidden, close } = useProductTour({ blocked, runtimeEpoch });
+  return Tour ? <Tour hidden={hidden} onClose={close} /> : null;
 };
 
 const StartupInitializationRecovery: React.FC<{
@@ -788,6 +794,10 @@ function App({ apis }: AppProps) {
               <AppLinkConfirmDialog />
               <GlobalQuestionDialogs />
               <AboutDialogWrapper />
+              <ProductTourHost
+                blocked={isDesktopRuntime && !(bootOutcomeKnown && bootViewIsMain)}
+                runtimeEpoch={runtimeEndpointEpoch}
+              />
               {showMemoryDebug && (
                 <MemoryDebugPanelLoader onClose={() => setShowMemoryDebug(false)} />
               )}

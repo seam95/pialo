@@ -1,0 +1,55 @@
+.pialo-tour {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-background);
+  border-color: var(--interactive-border);
+}
+
+.pialo-tour-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+  gap: 1.75rem;
+  align-items: center;
+  padding: 0.75rem 1.75rem 0.5rem;
+  animation: pialo-tour-enter 180ms ease-out;
+}
+
+.pialo-tour-title {
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+
+.pialo-tour-dot {
+  transition: width 180ms ease-out, background-color 180ms ease-out;
+}
+
+@keyframes pialo-tour-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 722px) {
+  .pialo-tour-body {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 1.25rem;
+    padding: 0.5rem 1.25rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pialo-tour-body {
+    animation: none;
+  }
+  .pialo-tour-dot {
+    transition: none;
+  }
+}

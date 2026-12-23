@@ -785,6 +785,13 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     keywords: ['background', 'push'],
     isAvailable: (ctx) => ctx.isWeb && !ctx.isDesktop,
   },
+  {
+    id: 'about.tour',
+    page: 'about',
+    titleKey: 'tour.replay',
+    keywords: ['tour', 'onboarding', 'walkthrough', 'welcome', 'guide', '导览', '引导'],
+    isAvailable: (ctx) => !ctx.isMobile,
+  },
   ] as const;
 
 export const SETTINGS_ANCHOR_PAGES: ReadonlyMap<string, SettingsPageSlug> = new Map(
