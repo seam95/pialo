@@ -30,7 +30,7 @@ own data fetching and reconciliation; the layout's right slot owns column width.
 - The Project section reports attention, branch, ahead and behind, a nested
   repository's path, and changed files. Changed files come from Git status, not
   from the session.
-- “会话”区块（`WorkStatusSessionSection`）只展示当前最核心的状态与高频入口：标题栏右侧附带直达右侧“上下文”面板的操作按钮（仅桌面端），主体采用与全卡一致的“左标签、右主值”节奏：第一行左侧固定为“上下文”、右侧显示使用率百分比（80% / 90% 分别按警告与错误语义高亮），下方使用单色主进度条搭配右侧淡灰斜纹与细刻度线表示自动压缩预留区（彩色分段条与图例保留在右侧“上下文”面板中，`WorkStatusSegmentedMeter` 仅供该面板复用），进度条下方以小字显示 `已用 / 上限` 与右侧费用（有子智能体费用时保留拆分说明），再往下是“缓存命中率”行。当上下文未压缩且占用达到 80% 及以上时，进度条下方露出一行高水位提示（展示距自动压缩余量及一键“压缩”按钮，在忙碌、未就绪或压缩进行中禁用，失败时弹出错误 toast）。上下文窗口分类明细表与指令文件、技能、MCP 工具下钻列表不再放在工作状态卡内，统一在右侧“上下文”面板查看。
+- “会话”区块（`WorkStatusSessionSection`）只展示当前最核心的状态与高频入口：标题栏右侧附带直达右侧“上下文”面板的操作按钮（仅桌面端），主体采用紧凑双行布局：第一行复用 `ContextRing` 微环作为前导图标，左侧固定为“上下文”、右侧显示使用率百分比（80% / 90% 分别按警告与错误语义高亮）和 `已用 / 上限`（不再单独渲染占整行的空横条；彩色分段条与图例保留在右侧“上下文”面板中，`WorkStatusSegmentedMeter` 仅供该面板复用），悬停该行可查看距自动压缩余量；桌面端第二行左侧显示简短缓存命中率、右侧显示剩余空间与总费用（存在子智能体费用拆分时额外保留一行说明），手机端保留独立的“缓存命中率”行。当上下文未压缩且占用达到 80% 及以上时，第一行下方露出一行高水位提示（展示距自动压缩余量及一键“压缩”按钮，在忙碌、未就绪或压缩进行中禁用，失败时弹出错误 toast）。上下文窗口分类明细表与指令文件、技能、MCP 工具下钻列表不再放在工作状态卡内，统一在右侧“上下文”面板查看。`ContextRing` 定义在 `WorkStatusPrimitives.tsx` 并由 `ContextRailUsage.tsx` 继续导出，避免跨目录反向依赖。
 - Worktree bootstrap transiently holds setup files that the initial reset
   removes, so changed files stay hidden until the bootstrap settles; the panel
   then forces one status fetch before showing the row.

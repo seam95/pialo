@@ -27,7 +27,7 @@ import { formatCost } from './subagentCost';
 import { WorkStatusTouchContext } from './touchContext';
 import { useSubagentCostRollup } from './useSubagentCostRollup';
 import {
-  WorkStatusMeter,
+  ContextRing,
   WorkStatusNote,
   WorkStatusRow,
   WorkStatusSection,
@@ -186,16 +186,13 @@ export const WorkStatusSessionSection: React.FC<Props> = ({ sessionId, directory
   if (!hasSession) return null;
 
   const usageTone = effectivePercent === null ? null : resolveUsageTone(Math.round(effectivePercent));
-  const meterColor = usageTone === 'critical'
+  const ringColor = usageTone === 'critical'
     ? 'var(--status-error)'
     : usageTone === 'warn'
       ? 'var(--status-warning)'
-      : 'var(--muted-foreground)';
+      : 'var(--foreground)';
 
   const reserveTokens = piSettings?.compaction.enabled ? piSettings.compaction.reserveTokens : null;
-  const reservePercent = !isCompacted && reserveTokens !== null && effectiveLimit !== null && effectiveLimit > 0
-    ? (reserveTokens / effectiveLimit) * 100
-    : 0;
   const autoCompactRemaining = reserveTokens !== null && effectiveUsed !== null && effectiveLimit !== null
     ? Math.max(0, effectiveLimit - effectiveUsed - reserveTokens)
     : null;
@@ -211,18 +208,25 @@ export const WorkStatusSessionSection: React.FC<Props> = ({ sessionId, directory
     : null;
 
   const headlineValue = effectivePercent !== null ? (
-    <span
-      dir="auto"
-      className={cn(
-        usageTone === 'critical'
-          ? 'text-[var(--status-error-text)]'
-          : usageTone === 'warn'
-            ? 'text-[var(--status-warning-text)]'
-            : undefined,
-      )}
-    >
-      {`${formatPercentNumber(effectivePercent)}%`}
-    </span>
+    <>
+      <span
+        dir="auto"
+        className={cn(
+          usageTone === 'critical'
+            ? 'text-[var(--status-error-text)]'
+            : usageTone === 'warn'
+              ? 'text-[var(--status-warning-text)]'
+              : undefined,
+        )}
+      >
+        {`${formatPercentNumber(effectivePercent)}%`}
+      </span>
+      {tokensSummary !== null ? (
+        <span dir="ltr" className="text-[0.6875rem] font-normal leading-4 text-muted-foreground">
+          {tokensSummary}
+        </span>
+      ) : null}
+    </>
   ) : (
     <WorkStatusValue tone="muted">{UNKNOWN_VALUE}</WorkStatusValue>
   );
@@ -253,34 +257,34 @@ export const WorkStatusSessionSection: React.FC<Props> = ({ sessionId, directory
       subagents: formatCost(subagentCost),
     })
     : null;
+  const contextMetaTooltip = !isCompacted && autoCompactRemaining !== null
+    ? t('contextInspector.window.toAutoCompact', { tokens: formatContextTokens(autoCompactRemaining) })
+    : undefined;
+  const remainingText = !isCompacted && freeRemaining !== null
+    ? t('contextInspector.window.free', { tokens: formatContextTokens(freeRemaining) })
+    : null;
+  const trailingMeta = [remainingText, cost !== null ? formatCost(cost) : null]
+    .filter((item): item is string => item !== null)
+    .join(' · ');
 
   const content = (
     <>
       <WorkStatusRow
-        icon="donut-chart"
-        iconColor={usageTone === 'critical' ? 'var(--status-error)' : usageTone === 'warn' ? 'var(--status-warning)' : undefined}
+        leading={(
+          <span className="flex size-[13px] shrink-0 items-center justify-center">
+            <ContextRing
+              percent={isCompacted ? 0 : (effectivePercent ?? 0)}
+              arcColor={ringColor}
+              className="size-3.5 text-muted-foreground"
+            />
+          </span>
+        )}
         onClick={!touch && directory ? openContext : undefined}
         ariaLabel={!touch && directory ? t('chat.workStatus.action.openContext') : undefined}
         label={t('chat.workStatus.context.label')}
         value={headlineValue}
+        tooltip={contextMetaTooltip}
       />
-      <WorkStatusMeter
-        percent={isCompacted ? 0 : (effectivePercent ?? 0)}
-        color={meterColor}
-        reservePercent={reservePercent}
-        reserveTooltip={t('contextInspector.window.reserve')}
-      />
-      {!isCompacted && (tokensSummary !== null || cost !== null) ? (
-        <div
-          className={cn(
-            'flex items-center justify-between gap-2 tabular-nums text-muted-foreground',
-            touch ? 'mx-2.5 mb-2 typography-meta' : 'mx-1.5 mb-1 text-[0.6875rem] leading-4',
-          )}
-        >
-          <span dir="ltr" className="min-w-0 truncate">{tokensSummary ?? UNKNOWN_VALUE}</span>
-          {cost !== null ? <span dir="ltr" className="shrink-0">{formatCost(cost)}</span> : null}
-        </div>
-      ) : null}
       {showHighWaterCompact ? (
         <div
           data-high-water-compact=""
@@ -324,11 +328,8 @@ export const WorkStatusSessionSection: React.FC<Props> = ({ sessionId, directory
       {isCompacted ? (
         <WorkStatusNote tooltip={t('contextUsage.compacted.description')}>{t('contextUsage.compacted.short')}</WorkStatusNote>
       ) : null}
-      {touch && costBreakdown ? (
-        <WorkStatusNote truncate>{costBreakdown}</WorkStatusNote>
-      ) : null}
-      {!touch && (cacheHitText !== null || costBreakdown !== null) ? (
-        <div className="mx-1.5 mb-1 flex min-w-0 items-baseline gap-3 text-[0.6875rem] leading-4 tabular-nums text-muted-foreground">
+      {!touch && (cacheHitText !== null || trailingMeta.length > 0) ? (
+        <div className="mx-1.5 mb-1 flex min-w-0 items-baseline justify-between gap-3 text-[0.6875rem] leading-4 tabular-nums text-muted-foreground">
           {cacheHitText !== null ? (
             <Tooltip delayDuration={300}>
               <TooltipTrigger asChild>
@@ -341,9 +342,12 @@ export const WorkStatusSessionSection: React.FC<Props> = ({ sessionId, directory
                 </span>
               </TooltipContent>
             </Tooltip>
-          ) : null}
-          {costBreakdown !== null ? <span className="min-w-0 flex-1 truncate text-end">{costBreakdown}</span> : null}
+          ) : <span />}
+          {trailingMeta.length > 0 ? <span dir="auto" className="min-w-0 truncate text-end">{trailingMeta}</span> : null}
         </div>
+      ) : null}
+      {costBreakdown ? (
+        <WorkStatusNote truncate>{costBreakdown}</WorkStatusNote>
       ) : null}
       {touch && cacheHitText !== null ? (
         <WorkStatusRow

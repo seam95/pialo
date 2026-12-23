@@ -368,29 +368,48 @@ export const WorkStatusReserveOverlay: React.FC<{
   );
 };
 
-export const WorkStatusMeter: React.FC<{
-  percent: number;
-  color: string;
-  reservePercent?: number;
-  reserveTooltip?: React.ReactNode;
-}> = ({ percent, color, reservePercent = 0, reserveTooltip }) => {
-  const touch = React.useContext(WorkStatusTouchContext);
-  const clampedPercent = Number.isFinite(percent) ? Math.max(0, Math.min(100, percent)) : 0;
+const RING_SIZE = 18;
+const RING_STROKE = 2;
+const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
+export const ContextRing: React.FC<{ percent: number; arcColor?: string; className?: string }> = ({
+  percent: rawPercent,
+  arcColor = 'currentColor',
+  className,
+}) => {
+  const percent = Number.isFinite(rawPercent) ? Math.min(100, Math.max(0, rawPercent)) : 0;
   return (
-    <div
-      className={cn(
-        'relative h-1.5 overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--foreground)_8%,transparent)] dark:bg-[color-mix(in_srgb,var(--foreground)_14%,transparent)]',
-        touch ? 'mx-2.5 mb-2' : 'mx-1.5 mt-1 mb-1.5',
-      )}
+    <svg
+      viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}
+      data-context-ring=""
+      className={cn('shrink-0', className)}
+      aria-hidden="true"
     >
-      <div
-        data-context-fill=""
-        className={cn('h-full rounded-full', clampedPercent > 0 && 'min-w-1')}
-        style={{ width: `${clampedPercent}%`, backgroundColor: color }}
+      <circle
+        cx={RING_SIZE / 2}
+        cy={RING_SIZE / 2}
+        r={RING_RADIUS}
+        fill="none"
+        stroke="currentColor"
+        strokeOpacity={0.28}
+        strokeWidth={RING_STROKE}
       />
-      <WorkStatusReserveOverlay reservePercent={reservePercent} tooltip={reserveTooltip} />
-    </div>
+      {percent > 0 ? (
+        <circle
+          cx={RING_SIZE / 2}
+          cy={RING_SIZE / 2}
+          r={RING_RADIUS}
+          fill="none"
+          stroke={arcColor}
+          strokeWidth={RING_STROKE}
+          strokeLinecap="round"
+          strokeDasharray={RING_CIRCUMFERENCE}
+          strokeDashoffset={RING_CIRCUMFERENCE * (1 - percent / 100)}
+          transform={`rotate(-90 ${RING_SIZE / 2} ${RING_SIZE / 2})`}
+        />
+      ) : null}
+    </svg>
   );
 };
 
