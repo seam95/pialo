@@ -90,6 +90,7 @@ import { unifiedChangesI18n } from './unified-changes.i18n';
 import { workStatusLayoutI18n } from './work-status-layout.i18n';
 import { approvalDenyReasonI18n } from './approval-deny-reason.i18n';
 import { pendingSteerI18n } from './pending-steer.i18n';
+import { desktopServerServiceI18n } from './desktop-server-service.i18n';
 
 export const dict: Record<I18nKey, string> = {
   'quota.family.zen': 'Моделі Zen',
@@ -301,6 +302,7 @@ export const dict: Record<I18nKey, string> = {
   ...workStatusLayoutI18n['uk'],
   ...approvalDenyReasonI18n['uk'],
   ...pendingSteerI18n['uk'],
+  ...desktopServerServiceI18n['uk'],
   'terminalView.actions.attachSelection': 'Прикріпити вибраний вивід',
   'terminalView.actions.copySelection': 'Скопіювати вибраний вивід',
   'terminalView.toast.selectionCopied': 'Вивід скопійовано',

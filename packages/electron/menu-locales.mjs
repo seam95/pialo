@@ -66,6 +66,8 @@ export const MENU_LOCALE_DICTIONARIES = {
     'hide': 'Hide',
     'hideOthers': 'Hide Others',
     'quit': 'Quit',
+    'quitKeepServer': 'Quit App (Keep Server Running)',
+    'quitAndStopServer': 'Quit and Stop Server',
   },
   ar: {
     'dock.markAllRead': 'وضع علامة مقروء على الكل',
@@ -132,6 +134,8 @@ export const MENU_LOCALE_DICTIONARIES = {
     'hide': 'إخفاء',
     'hideOthers': 'إخفاء الآخرين',
     'quit': 'إنهاء',
+    'quitKeepServer': 'إنهاء التطبيق (إبقاء الخادم قيد التشغيل)',
+    'quitAndStopServer': 'إنهاء وإيقاف الخادم',
   },
   de: {
     'dock.markAllRead': 'Alle als gelesen markieren',
@@ -198,6 +202,8 @@ export const MENU_LOCALE_DICTIONARIES = {
     'hide': 'Ausblenden',
     'hideOthers': 'Andere ausblenden',
     'quit': 'Beenden',
+    'quitKeepServer': 'App beenden (Server weiterlaufen lassen)',
+    'quitAndStopServer': 'Beenden und Server stoppen',
   },
   es: {
     'dock.markAllRead': 'Marcar todo como leído',
@@ -264,6 +270,8 @@ export const MENU_LOCALE_DICTIONARIES = {
     'hide': 'Ocultar',
     'hideOthers': 'Ocultar otros',
     'quit': 'Salir',
+    'quitKeepServer': 'Salir de la aplicación (mantener el servidor activo)',
+    'quitAndStopServer': 'Salir y detener el servidor',
   },
   fr: {
     'dock.markAllRead': 'Tout marquer comme lu',
@@ -330,6 +338,8 @@ export const MENU_LOCALE_DICTIONARIES = {
     'hide': 'Masquer',
     'hideOthers': 'Masquer les autres',
     'quit': 'Quitter',
+    'quitKeepServer': 'Quitter l\'application (laisser le serveur actif)',
+    'quitAndStopServer': 'Quitter et arrêter le serveur',
   },
   he: {
     'dock.markAllRead': 'סימון הכול כנקרא',
@@ -396,6 +406,8 @@ export const MENU_LOCALE_DICTIONARIES = {
     'hide': 'הסתרה',
     'hideOthers': 'הסתרת האחרים',
     'quit': 'יציאה',
+    'quitKeepServer': 'יציאה מהיישום (השארת השרת פעיל)',
+    'quitAndStopServer': 'יציאה ועצירת השרת',
   },
   ja: {
     'dock.markAllRead': 'すべて既読にする',
@@ -462,6 +474,8 @@ export const MENU_LOCALE_DICTIONARIES = {
     'hide': '非表示',
     'hideOthers': 'ほかを非表示',
     'quit': '終了',
+    'quitKeepServer': 'アプリを終了（サーバーを実行し続ける）',
+    'quitAndStopServer': '終了してサーバーを停止',
   },
   ko: {
     'dock.markAllRead': '모두 읽음으로 표시',
@@ -528,6 +542,8 @@ export const MENU_LOCALE_DICTIONARIES = {
     'hide': '가리기',
     'hideOthers': '기타 가리기',
     'quit': '종료',
+    'quitKeepServer': '앱 종료(서버 계속 실행)',
+    'quitAndStopServer': '종료하고 서버 중지',
   },
   nl: {
     'dock.markAllRead': 'Alles als gelezen markeren',
@@ -594,6 +610,8 @@ export const MENU_LOCALE_DICTIONARIES = {
     'hide': 'Verbergen',
     'hideOthers': 'Andere verbergen',
     'quit': 'Stoppen',
+    'quitKeepServer': 'App afsluiten (server actief houden)',
+    'quitAndStopServer': 'Stoppen en server stoppen',
   },
   pl: {
     'dock.markAllRead': 'Oznacz wszystko jako przeczytane',
@@ -660,6 +678,8 @@ export const MENU_LOCALE_DICTIONARIES = {
     'hide': 'Ukryj',
     'hideOthers': 'Ukryj pozostałe',
     'quit': 'Zakończ',
+    'quitKeepServer': 'Zamknij aplikację (zostaw serwer uruchomiony)',
+    'quitAndStopServer': 'Zakończ i zatrzymaj serwer',
   },
   'pt-BR': {
     'dock.markAllRead': 'Marcar tudo como lido',
@@ -726,6 +746,8 @@ export const MENU_LOCALE_DICTIONARIES = {
     'hide': 'Ocultar',
     'hideOthers': 'Ocultar outros',
     'quit': 'Sair',
+    'quitKeepServer': 'Sair do aplicativo (manter o servidor ativo)',
+    'quitAndStopServer': 'Sair e parar o servidor',
   },
   tr: {
     'dock.markAllRead': 'Tümünü okundu olarak işaretle',
@@ -792,6 +814,8 @@ export const MENU_LOCALE_DICTIONARIES = {
     'hide': 'Gizle',
     'hideOthers': 'Diğerlerini Gizle',
     'quit': 'Çık',
+    'quitKeepServer': 'Uygulamadan çık (sunucuyu çalışır tut)',
+    'quitAndStopServer': 'Çık ve sunucuyu durdur',
   },
   uk: {
     'dock.markAllRead': 'Позначити все прочитаним',
@@ -858,6 +882,8 @@ export const MENU_LOCALE_DICTIONARIES = {
     'hide': 'Сховати',
     'hideOthers': 'Сховати інші',
     'quit': 'Вийти',
+    'quitKeepServer': 'Вийти з програми (залишити сервер запущеним)',
+    'quitAndStopServer': 'Вийти й зупинити сервер',
   },
   'zh-CN': {
     'dock.markAllRead': '全部标为已读',
@@ -924,6 +950,8 @@ export const MENU_LOCALE_DICTIONARIES = {
     'hide': '隐藏',
     'hideOthers': '隐藏其他',
     'quit': '退出',
+    'quitKeepServer': '退出界面（保持服务运行）',
+    'quitAndStopServer': '完全退出（含后台服务）',
   },
   'zh-TW': {
     'dock.markAllRead': '全部標為已讀',
@@ -990,6 +1018,8 @@ export const MENU_LOCALE_DICTIONARIES = {
     'hide': '隱藏',
     'hideOthers': '隱藏其他',
     'quit': '退出',
+    'quitKeepServer': '退出介面（保持服務執行）',
+    'quitAndStopServer': '完全退出（含背景服務）',
   },
 };
 

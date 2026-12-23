@@ -13,6 +13,7 @@ import { ServiceAlreadyRunning, startControlServer } from './control-server.mjs'
 import { PROTOCOL_VERSION } from './protocol.mjs';
 import { launchKeyFor, readServiceLaunch } from './launch.mjs';
 import { backgroundServerBlockedReason } from './background.mjs';
+import { checkDetachedDesktopUpdate } from './detached-update.mjs';
 import { closeInheritedDescriptors } from './inherited-descriptors.mjs';
 import { writeFileAtomicWithRetry } from '../windows-file-replace.mjs';
 import { mintOutsideFileGrant } from '@pialo/web/server/lib/fs/routes.js';
@@ -189,8 +190,11 @@ try {
     getIsWindowFocused: () => hostState.focused,
     getDesktopRuntimeConfig: () => hostState.runtimeConfig,
     desktopUpdater: {
-      check: () => askMain('updater.check', async () => ({ available: false })),
-      install: () => askMain('updater.install', async () => ({ available: false })),
+      check: () => askMain('updater.check', () => checkDetachedDesktopUpdate({
+        currentVersion: launch.appVersion,
+        savedChannel: readSettings().desktopUpdateChannel,
+      })),
+      install: () => askMain('updater.install', async () => ({ available: false, installBlocked: 'desktop-host' })),
       restart: () => askMain('updater.restart', async () => {}),
     },
   });

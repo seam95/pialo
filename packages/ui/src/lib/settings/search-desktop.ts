@@ -30,6 +30,14 @@ export const DESKTOP_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     isAvailable: (ctx) => ctx.isDesktopLocalOrigin && (ctx.isWindows || ctx.isLinux),
   },
   {
+    id: 'sessions.desktop-keep-server-running',
+    page: 'general',
+    titleKey: 'settings.pialo.desktopServer.field.keepRunning',
+    descriptionKey: 'settings.pialo.desktopServer.field.keepRunningDescription',
+    keywords: ['desktop', 'server', 'background', 'quit', 'keep', 'running', 'service', 'relay', '后台', '常驻'],
+    isAvailable: (ctx) => ctx.isDesktopLocalOrigin,
+  },
+  {
     id: 'sessions.desktop-keep-awake',
     page: 'general',
     titleKey: 'settings.pialo.desktopNetwork.field.keepAwake',

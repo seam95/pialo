@@ -776,6 +776,20 @@
       "surfaces": [
         "desktop"
       ]
+    },
+    "desktopKeepServerRunning": {
+      "scope": "instance",
+      "owner": "desktop-shell",
+      "surfaces": [
+        "desktop"
+      ]
+    },
+    "desktopAutoUpdateEnabled": {
+      "scope": "instance",
+      "owner": "desktop-shell",
+      "surfaces": [
+        "desktop"
+      ]
     }
   }
 }

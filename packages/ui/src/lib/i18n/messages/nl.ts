@@ -89,6 +89,7 @@ import { unifiedChangesI18n } from './unified-changes.i18n';
 import { workStatusLayoutI18n } from './work-status-layout.i18n';
 import { approvalDenyReasonI18n } from './approval-deny-reason.i18n';
 import { pendingSteerI18n } from './pending-steer.i18n';
+import { desktopServerServiceI18n } from './desktop-server-service.i18n';
 
 export const dict = {
   'quota.family.zen': 'Zen-modellen',
@@ -290,6 +291,7 @@ export const dict = {
   ...workStatusLayoutI18n['nl'],
   ...approvalDenyReasonI18n['nl'],
   ...pendingSteerI18n['nl'],
+  ...desktopServerServiceI18n['nl'],
   'terminalView.actions.attachSelection': 'Geselecteerde uitvoer toevoegen',
   'terminalView.actions.copySelection': 'Geselecteerde uitvoer kopiëren',
   'terminalView.toast.selectionCopied': 'Uitvoer gekopieerd',

@@ -12,14 +12,19 @@ import {
   getDesktopKeepAwake,
   getDesktopLaunchAtLogin,
   getDesktopMinimizeToTray,
+  getDesktopServerServiceStatus,
   isDesktopKeepAwakeMode,
   isDesktopLocalOriginActive,
   isDesktopShell,
+  quitAndStopDesktopServer,
   restartDesktopApp,
+  restartDesktopServerService,
   setDesktopKeepAwake,
+  setDesktopKeepServerRunning,
   setDesktopLaunchAtLogin,
   setDesktopMinimizeToTray,
   type DesktopKeepAwakeMode,
+  type DesktopServerServiceStatus,
 } from '@/lib/desktop';
 import { useI18n } from '@/lib/i18n';
 import { loadDesktopSettings, reportSettingsSaveState, updateDesktopSettings } from '@/lib/persistence';
@@ -55,6 +60,10 @@ export const DesktopAppSettings: React.FC = () => {
   const [keepAwakeSupportsPowerSource, setKeepAwakeSupportsPowerSource] = React.useState(false);
   const [keepAwakeMode, setKeepAwakeMode] = React.useState<DesktopKeepAwakeMode>('off');
   const [isSavingKeepAwake, setIsSavingKeepAwake] = React.useState(false);
+  const [serverStatus, setServerStatus] = React.useState<DesktopServerServiceStatus | null>(null);
+  const [isSavingKeepRunning, setIsSavingKeepRunning] = React.useState(false);
+  const [isRestartingServer, setIsRestartingServer] = React.useState(false);
+  const [serverNotice, setServerNotice] = React.useState<string | null>(null);
   const [appError, setAppError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
@@ -150,6 +159,25 @@ export const DesktopAppSettings: React.FC = () => {
       setKeepAwakeSupported(status?.supported === true);
       setKeepAwakeSupportsPowerSource(status?.supportsPowerSource === true);
       setKeepAwakeMode(status?.mode ?? 'off');
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isLocalDesktop]);
+
+  React.useEffect(() => {
+    if (!isLocalDesktop) {
+      setServerStatus(null);
+      return;
+    }
+
+    let cancelled = false;
+    void (async () => {
+      const status = await getDesktopServerServiceStatus();
+      if (!cancelled) {
+        setServerStatus(status);
+      }
     })();
 
     return () => {
@@ -257,6 +285,60 @@ export const DesktopAppSettings: React.FC = () => {
     }
   }, [isSavingKeepAwake, keepAwakeMode, keepAwakeSupported, t]);
 
+  const handleKeepRunningToggle = React.useCallback(async (nextValue: boolean) => {
+    if (!serverStatus?.supported || serverStatus.blockedReason !== null || isSavingKeepRunning) {
+      return;
+    }
+    const previous = serverStatus.keepRunning;
+    setServerStatus((current) => (current ? { ...current, keepRunning: nextValue } : current));
+    setIsSavingKeepRunning(true);
+    setAppError(null);
+    setServerNotice(null);
+    reportSettingsSaveState('saving');
+    try {
+      const result = await setDesktopKeepServerRunning(nextValue);
+      if (!result) {
+        throw new Error(t('settings.pialo.desktopServer.error.saveFailed'));
+      }
+      setServerStatus((current) => (current ? { ...current, keepRunning: result.keepRunning } : current));
+      reportSettingsSaveState('saved');
+    } catch (cause) {
+      setServerStatus((current) => (current ? { ...current, keepRunning: previous } : current));
+      setAppError(cause instanceof Error ? cause.message : t('settings.pialo.desktopServer.error.saveFailed'));
+      reportSettingsSaveState('error');
+    } finally {
+      setIsSavingKeepRunning(false);
+    }
+  }, [isSavingKeepRunning, serverStatus, t]);
+
+  const handleRestartServer = React.useCallback(async () => {
+    if (!serverStatus?.supported || isRestartingServer) {
+      return;
+    }
+    setIsRestartingServer(true);
+    setAppError(null);
+    setServerNotice(null);
+    try {
+      const restarted = await restartDesktopServerService();
+      if (!restarted) {
+        throw new Error(t('settings.pialo.desktopServer.error.restartFailed'));
+      }
+      setServerNotice(t('settings.pialo.desktopServer.status.restarted'));
+    } catch (cause) {
+      setAppError(cause instanceof Error ? cause.message : t('settings.pialo.desktopServer.error.restartFailed'));
+    } finally {
+      setIsRestartingServer(false);
+    }
+  }, [isRestartingServer, serverStatus, t]);
+
+  const handleQuitAndStopServer = React.useCallback(async () => {
+    if (!serverStatus?.supported) {
+      return;
+    }
+    setAppError(null);
+    await quitAndStopDesktopServer();
+  }, [serverStatus]);
+
   const handleSaveAndRestart = React.useCallback(async () => {
     setIsSaving(true);
     setAppError(null);
@@ -278,7 +360,8 @@ export const DesktopAppSettings: React.FC = () => {
     }
   }, [draftLinuxNativeFrame, t]);
 
-  const hasAppSettings = launchAtLoginSupported || isLinuxDesktop || minimizeToTraySupported || keepAwakeSupported;
+  const showServerSetting = Boolean(serverStatus && (serverStatus.supported || serverStatus.blockedReason === 'appimage'));
+  const hasAppSettings = launchAtLoginSupported || isLinuxDesktop || minimizeToTraySupported || keepAwakeSupported || showServerSetting;
 
   if (!hasAppSettings) {
     return null;
@@ -347,6 +430,21 @@ export const DesktopAppSettings: React.FC = () => {
           </SettingsFieldRow>
         ) : null}
 
+        {showServerSetting && serverStatus ? (
+          <SettingsCheckboxRow
+            settingsItem="sessions.desktop-keep-server-running"
+            checked={serverStatus.keepRunning}
+            onChange={(checked) => {
+              if (checked === serverStatus.keepRunning) return;
+              void handleKeepRunningToggle(checked);
+            }}
+            disabled={isSavingKeepRunning || serverStatus.blockedReason !== null}
+            label={t('settings.pialo.desktopServer.field.keepRunning')}
+            info={t('settings.pialo.desktopServer.field.keepRunningDescription')}
+            ariaLabel={t('settings.pialo.desktopServer.field.keepRunningAria')}
+          />
+        ) : null}
+
         {isLinuxDesktop ? (
           <SettingsCheckboxRow
             settingsItem="sessions.desktop-linux-native-frame"
@@ -360,7 +458,45 @@ export const DesktopAppSettings: React.FC = () => {
         ) : null}
       </div>
 
+      {serverStatus?.blockedReason === 'appimage' ? (
+        <p className="typography-micro text-muted-foreground">
+          {t('settings.pialo.desktopServer.blocked.appimage')}
+        </p>
+      ) : null}
+
+      {serverNotice ? (
+        <p className="typography-micro text-muted-foreground">{serverNotice}</p>
+      ) : null}
+
       <SettingsErrorLine message={appError} />
+
+      {serverStatus?.supported && serverStatus.running ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            onClick={() => { void handleRestartServer(); }}
+            disabled={isRestartingServer}
+            className="!font-normal"
+          >
+            {isRestartingServer
+              ? t('settings.pialo.desktopServer.actions.restartingServer')
+              : t('settings.pialo.desktopServer.actions.restartServer')}
+          </Button>
+          {serverStatus.keepRunning ? (
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              onClick={() => { void handleQuitAndStopServer(); }}
+              className="!font-normal"
+            >
+              {t('settings.pialo.desktopServer.actions.quitAndStop')}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
 
       {isLinuxDesktop ? (
         <Button

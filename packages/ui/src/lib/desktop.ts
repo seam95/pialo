@@ -259,6 +259,76 @@ export const setDesktopKeepAwake = async (mode: DesktopKeepAwakeMode): Promise<K
   }
 };
 
+const desktopServerServiceStatusSchema = z.object({
+  supported: z.boolean(),
+  keepRunning: z.boolean(),
+  blockedReason: z.enum(['unsupported', 'appimage']).nullable(),
+  running: z.boolean(),
+  startedAt: z.number().nullable(),
+});
+
+const desktopServerKeepRunningResultSchema = z.object({
+  keepRunning: z.boolean(),
+});
+
+export type DesktopServerServiceStatus = z.infer<typeof desktopServerServiceStatusSchema>;
+
+export const getDesktopServerServiceStatus = async (): Promise<DesktopServerServiceStatus | null> => {
+  if (!canUseElectronDesktopIPC() || !isDesktopLocalOriginActive()) {
+    return null;
+  }
+
+  try {
+    const parsed = desktopServerServiceStatusSchema.safeParse(await invokeDesktop('desktop_server_service_status'));
+    return parsed.success ? parsed.data : null;
+  } catch (error) {
+    console.warn('Failed to get desktop server service status', error);
+    return null;
+  }
+};
+
+export const setDesktopKeepServerRunning = async (enabled: boolean): Promise<{ keepRunning: boolean } | null> => {
+  if (!canUseElectronDesktopIPC() || !isDesktopLocalOriginActive()) {
+    return null;
+  }
+
+  try {
+    const parsed = desktopServerKeepRunningResultSchema.safeParse(
+      await invokeDesktop('desktop_server_set_keep_running', { enabled }),
+    );
+    return parsed.success ? parsed.data : null;
+  } catch (error) {
+    console.warn('Failed to set desktop server keep-running mode', error);
+    return null;
+  }
+};
+
+export const restartDesktopServerService = async (): Promise<boolean> => {
+  if (!canUseElectronDesktopIPC() || !isDesktopLocalOriginActive()) {
+    return false;
+  }
+
+  try {
+    return z.boolean().parse(await invokeDesktop('desktop_server_restart'));
+  } catch (error) {
+    console.warn('Failed to restart desktop server service', error);
+    return false;
+  }
+};
+
+export const quitAndStopDesktopServer = async (): Promise<boolean> => {
+  if (!canUseElectronDesktopIPC() || !isDesktopLocalOriginActive()) {
+    return false;
+  }
+
+  try {
+    return z.boolean().parse(await invokeDesktop('desktop_server_quit_and_stop'));
+  } catch (error) {
+    console.warn('Failed to quit and stop desktop server', error);
+    return false;
+  }
+};
+
 const normalizeOrigin = (raw: string): string | null => {
   const trimmed = raw.trim();
   if (!trimmed) return null;

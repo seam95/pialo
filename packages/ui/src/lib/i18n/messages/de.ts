@@ -89,6 +89,7 @@ import { unifiedChangesI18n } from './unified-changes.i18n';
 import { workStatusLayoutI18n } from './work-status-layout.i18n';
 import { approvalDenyReasonI18n } from './approval-deny-reason.i18n';
 import { pendingSteerI18n } from './pending-steer.i18n';
+import { desktopServerServiceI18n } from './desktop-server-service.i18n';
 
 export const dict = {
   'quota.family.zen': 'Zen-Modelle',
@@ -290,6 +291,7 @@ export const dict = {
   ...workStatusLayoutI18n['de'],
   ...approvalDenyReasonI18n['de'],
   ...pendingSteerI18n['de'],
+  ...desktopServerServiceI18n['de'],
   'common.language.german': 'Deutsch',
   'common.loading': 'Wird geladen...',
   'common.image.loading': 'Bild wird geladen',

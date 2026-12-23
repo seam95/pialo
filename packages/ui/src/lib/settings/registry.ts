@@ -458,6 +458,8 @@ export const DESKTOP_SHELL_KEYS = [
   'desktopLocalPort',
   'desktopSshInstances',
   'desktopWindowState',
+  'desktopKeepServerRunning',
+  'desktopAutoUpdateEnabled',
 ] as const;
 
 const isSettingsKey = (key: string): key is SettingsKey => Object.prototype.hasOwnProperty.call(SETTINGS_REGISTRY, key);
