@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { devtools } from 'zustand/middleware';
 import { getDeferredSafeStorage, getSafeStorage } from './utils/safeStorage';
 import { runtimeFetch } from '@/lib/runtime-fetch';
-import { getRuntimeKey } from '@/lib/runtime-switch';
+import { getRuntimeApiBaseUrl, getRuntimeEndpointGeneration, getRuntimeKey, isTransientRuntimeKey } from '@/lib/runtime-switch';
 import {
   applyFolderChange,
   applyFolderChanges,
@@ -332,15 +332,29 @@ type ServerResult =
   | { kind: 'rejected' }
   | { kind: 'failed' };
 
-const folderRequest = (init?: RequestInit, timeoutMs = FOLDER_REQUEST_TIMEOUT_MS): Promise<Response> => runtimeFetch(SESSION_FOLDERS_API_PATH, {
-  ...init,
-  signal: AbortSignal.timeout(timeoutMs),
-});
+const invalidUrlError = z.object({ code: z.literal('ERR_INVALID_URL') });
+const invalidUrlFailure = z.union([invalidUrlError, z.object({ cause: invalidUrlError })]);
 
-const readFolders = (): Promise<Response> => folderRequest({ cache: 'no-store' });
+const folderRequest = async (init: RequestInit, timeoutMs = FOLDER_REQUEST_TIMEOUT_MS): Promise<Response | null> => {
+  const endpoint = getRuntimeEndpointGeneration();
+  const generation = folderRuntimeGeneration;
+  try {
+    return await runtimeFetch(SESSION_FOLDERS_API_PATH, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+  } catch (error) {
+    if (generation !== folderRuntimeGeneration || endpoint !== getRuntimeEndpointGeneration()) return null;
+    const baseUrl = getRuntimeApiBaseUrl();
+    if (invalidUrlFailure.safeParse(error).success || (baseUrl && !URL.canParse(baseUrl))) {
+      invalidEndpoint = endpoint;
+      clearTimers();
+    }
+    return null;
+  }
+};
 
-const readServerResult = async (request: Promise<Response>): Promise<ServerResult> => {
-  const response = await request.catch(() => null);
+const readFolders = (): Promise<Response | null> => folderRequest({ cache: 'no-store' });
+
+const readServerResult = async (request: Promise<Response | null>): Promise<ServerResult> => {
+  const response = await request;
   if (!response) return { kind: 'failed' };
   if (response.status === 404 || response.status === 405) return { kind: 'legacy' };
   if (response.status === 400 || response.status === 413) return { kind: 'rejected' };
@@ -367,7 +381,7 @@ const sendLegacySnapshot = async (foldersMap: SessionFoldersMap, deletedFolderId
       deletedFolderIds,
       updatedAt: Date.now(),
     }),
-  }, WHOLE_COPY_TIMEOUT_MS).catch(() => null);
+  }, WHOLE_COPY_TIMEOUT_MS);
   return Boolean(response?.ok);
 };
 
@@ -385,7 +399,13 @@ let flushTimer: ReturnType<typeof setTimeout> | null = null;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let retryAttempt = 0;
 
-const isServerSyncAvailable = (): boolean => typeof window !== 'undefined';
+let syncOwner: { runtimeKey: string } | null = null;
+let invalidEndpoint: number | null = null;
+
+const isServerSyncAvailable = (): boolean => (
+  syncOwner?.runtimeKey === activeFolderRuntimeKey && activeFolderRuntimeKey === getRuntimeKey()
+  && invalidEndpoint !== getRuntimeEndpointGeneration()
+);
 
 const isCurrent = (runtimeKey: string, generation: number): boolean => (
   runtimeKey === activeFolderRuntimeKey && generation === folderRuntimeGeneration && runtimeKey === getRuntimeKey()
@@ -410,8 +430,18 @@ const clearTimers = (): void => {
   retryTimer = null;
 };
 
+const stopServerRequests = (): void => {
+  folderRuntimeGeneration += 1;
+  clearTimers();
+  inflightChanges = [];
+  hydrationInFlight = false;
+  refreshInFlight = false;
+  refreshAgain = false;
+  retryAttempt = 0;
+};
+
 const scheduleRetry = (): void => {
-  if (retryTimer) return;
+  if (retryTimer || !isServerSyncAvailable()) return;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   const delay = Math.min(1_000 * 2 ** retryAttempt, MAX_RETRY_DELAY_MS);
   retryAttempt += 1;
@@ -427,7 +457,7 @@ const scheduleRetry = (): void => {
 };
 
 const scheduleFlush = (): void => {
-  if (!serverHydrated || flushTimer) return;
+  if (!serverHydrated || flushTimer || !isServerSyncAvailable()) return;
   flushTimer = setTimeout(() => {
     flushTimer = null;
     void flushChanges();
@@ -435,14 +465,14 @@ const scheduleFlush = (): void => {
 };
 
 const enqueueChange = (change: FolderChange): void => {
-  if (!isServerSyncAvailable()) return;
+  if (typeof window === 'undefined') return;
   pendingChanges = [...pendingChanges, change];
   writePendingChanges(activeFolderRuntimeKey, pendingChanges);
   scheduleFlush();
 };
 
 const flushChanges = async (): Promise<void> => {
-  if (!serverHydrated || inflightChanges.length > 0 || pendingChanges.length === 0) return;
+  if (!serverHydrated || inflightChanges.length > 0 || pendingChanges.length === 0 || !isServerSyncAvailable()) return;
   const runtimeKey = activeFolderRuntimeKey;
   const generation = folderRuntimeGeneration;
   const batch = legacyServer ? pendingChanges : pendingChanges.slice(0, MAX_CHANGES_PER_REQUEST);
@@ -494,6 +524,7 @@ const flushChanges = async (): Promise<void> => {
 };
 
 const refreshFromServer = async (): Promise<void> => {
+  if (!isServerSyncAvailable()) return;
   if (!serverHydrated) {
     await hydrateFromServer();
     return;
@@ -515,7 +546,7 @@ const refreshFromServer = async (): Promise<void> => {
         adoptServerSnapshot(result.snapshot);
         if (pendingChanges.length === 0) retryAttempt = 0;
       }
-    } while (refreshAgain);
+    } while (refreshAgain && isServerSyncAvailable());
     if (refreshFailed) scheduleRetry();
   } finally {
     if (isCurrent(runtimeKey, generation)) refreshInFlight = false;
@@ -581,21 +612,29 @@ const hydrateFromServer = async (): Promise<void> => {
 };
 
 export const handleSessionFoldersChanged = (updatedAt: number): void => {
-  if (!isServerSyncAvailable()) return;
   if (serverHydrated && updatedAt <= serverRevision) return;
   void refreshFromServer();
 };
 
 export const handleSessionFoldersStreamReady = (): void => {
-  if (!isServerSyncAvailable()) return;
-  if (!serverHydrated) {
-    void hydrateFromServer();
-    return;
-  }
   void refreshFromServer();
   void flushChanges();
 };
 
+export const startSessionFoldersSync = (runtimeKey: string): (() => void) => {
+  if (!globalThis.window || isTransientRuntimeKey(runtimeKey) || runtimeKey !== getRuntimeKey()) return () => {};
+  if (runtimeKey !== activeFolderRuntimeKey) useSessionFoldersStore.getState().resetForRuntimeSwitch(runtimeKey);
+  const owner = { runtimeKey };
+  syncOwner = owner;
+  queueMicrotask(() => {
+    if (syncOwner === owner) handleSessionFoldersStreamReady();
+  });
+  return () => {
+    if (syncOwner !== owner) return;
+    syncOwner = null;
+    stopServerRequests();
+  };
+};
 
 export const useSessionFoldersStore = create<SessionFoldersStore>()(
   devtools(
@@ -617,25 +656,18 @@ export const useSessionFoldersStore = create<SessionFoldersStore>()(
 
         resetForRuntimeSwitch: (runtimeKey: string): void => {
           try { flushPendingBrowserPersistence(); } catch { /* deferred storage retains failed writes */ }
+          stopServerRequests();
           activeFolderRuntimeKey = runtimeKey;
-          folderRuntimeGeneration += 1;
-          clearTimers();
           pendingChanges = readPendingChanges(runtimeKey);
-          inflightChanges = [];
           serverRevision = 0;
           serverHydrated = false;
-          hydrationInFlight = false;
           importRejected = false;
           legacyServer = false;
-          refreshInFlight = false;
-          refreshAgain = false;
           refreshFailed = false;
-          retryAttempt = 0;
           set({
             foldersMap: readPersistedFolders(runtimeKey),
             collapsedFolderIds: readPersistedCollapsed(runtimeKey),
           });
-          queueMicrotask(() => void hydrateFromServer());
         },
 
         getFoldersForScope: (scopeKey: string): SessionFolder[] => {
@@ -738,5 +770,3 @@ export const useSessionFoldersStore = create<SessionFoldersStore>()(
     { name: 'pialo.session-folders-store' },
   ),
 );
-
-void hydrateFromServer();

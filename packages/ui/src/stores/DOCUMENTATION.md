@@ -39,6 +39,12 @@ Every store that caches server state is scoped by the runtime key from
 publish into another. Stores with directory-scoped data also key their maps by
 a normalized directory.
 
+### 会话文件夹为什么在订阅时才同步
+
+组件脚本也能提供 `window`。导入时就请求服务端会让脚本因重试定时器无法退出。文件夹存储在导入时读取本地数据，等应用订阅当前运行时后才与服务端同步。取消订阅会清除重试和延迟上传定时器，迟到的响应不能重启同步。
+
+超时和临时网络故障沿用退避重试。地址无效时暂停该端点的读写，保留本地文件夹和待上传修改。手机连接同一台设备时也可能更换服务地址，因此暂停只对当前端点配置生效。地址变更后，即使运行时标识相同，下一次同步也会继续处理队列。同源网页和中继连接可以使用空的 API 基址。
+
 ### 停止后恢复的消息
 
 停止运行时，Pi 宿主取出尚未交付的消息，并返回给当前客户端。消息队列存储保留这些本地条目，直到用户发送、编辑或移除它们。宿主推送只更新宿主持有的条目。

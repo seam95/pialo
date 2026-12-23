@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from 'bun:test';
+import { beforeEach, describe, expect, jest, test } from 'bun:test';
 import { directoryEnvironment } from './test-support/directoryEnvironment';
 import { switchRuntimeEndpoint } from '@/lib/runtime-switch';
 import { flushDeferredStorage } from './utils/safeStorage';
@@ -60,8 +60,16 @@ const activateRuntime = (key: string) => {
   switchRuntimeEndpoint({ apiBaseUrl: 'https://local.test', runtimeKey: key });
 };
 
+activateRuntime('runtime-a');
 const { useSessionFoldersStore, handleSessionFoldersChanged, handleSessionFoldersStreamReady } = await import('./useSessionFoldersStore');
+const { subscribeSessionFoldersSync } = await import('@/sync/session-folders-sync');
+await environment.settle();
+const requestsOnImport = requests.slice();
 Reflect.deleteProperty(globalThis, 'window');
+
+test('importing the folder store with a browser window does not contact the server', () => {
+  expect(requestsOnImport).toEqual([]);
+});
 
 const waitForPersist = () => new Promise((resolve) => setTimeout(resolve, 350));
 
@@ -176,13 +184,15 @@ describe('useSessionFoldersStore folder assignments', () => {
     expect(useSessionFoldersStore.getState().getFoldersForScope('/workspace/project').map((folder) => folder.name)).toEqual(['Browser folder']);
   });
 
-  // Server persistence and hydration only run in a browser.
+  let unsubscribe: (() => void) | undefined;
   const withWindow = (run: () => Promise<void>) => async () => {
     const original = Object.getOwnPropertyDescriptor(globalThis, 'window');
     Object.defineProperty(globalThis, 'window', { configurable: true, value: browserWindow });
     try {
       await run();
     } finally {
+      unsubscribe?.();
+      unsubscribe = undefined;
       if (original) Object.defineProperty(globalThis, 'window', original);
       else Reflect.deleteProperty(globalThis, 'window');
     }
@@ -195,10 +205,125 @@ describe('useSessionFoldersStore folder assignments', () => {
   const connect = async (local: TestFoldersMap | null, shared: boolean) => {
     if (local) storage.set('pialo.sessions.folders.v2:runtime-a', JSON.stringify(local));
     if (shared) storage.set('pialo.sessions.foldersShared.v2:runtime-a', '1');
+    unsubscribe?.();
     useSessionFoldersStore.getState().resetForRuntimeSwitch(runtimeKey);
-    await settle();
-    await settle();
+    unsubscribe = subscribeSessionFoldersSync(runtimeKey);
+    await environment.settle();
   };
+
+  const withSyncClock = (run: () => Promise<void>) => withWindow(async () => {
+    jest.useFakeTimers();
+    try {
+      await run();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  const advance = async (ms: number) => {
+    jest.advanceTimersByTime(ms);
+    await environment.settle();
+  };
+
+  test('starts reading on subscription and stops retrying after unsubscribe', withSyncClock(async () => {
+    respond = () => json({ error: 'down' }, 503);
+    await environment.settle();
+    expect(requests).toHaveLength(0);
+    unsubscribe = subscribeSessionFoldersSync(runtimeKey);
+    await environment.settle();
+    expect(requests.map((request) => request.method)).toEqual(['GET']);
+    unsubscribe();
+    await advance(1_100);
+    expect(requests).toHaveLength(1);
+  }));
+
+  test('an immediate remount sends one read and retries temporary network errors', withSyncClock(async () => {
+    respond = () => { throw new TypeError('Failed to fetch'); };
+    const stopFirst = subscribeSessionFoldersSync(runtimeKey);
+    stopFirst();
+    unsubscribe = subscribeSessionFoldersSync(runtimeKey);
+    await environment.settle();
+    expect(requests).toHaveLength(1);
+
+    respond = () => json({ exists: true, foldersMap: { '/repo': [folder('s', 'Server')] }, updatedAt: 10 });
+    await advance(1_100);
+    expect(names()).toEqual(['Server']);
+  }));
+
+  test('a request failing after unsubscribe cannot restart the retry loop', withSyncClock(async () => {
+    respond = () => {
+      unsubscribe?.();
+      return json({ error: 'down' }, 503);
+    };
+    await connect(null, true);
+    await advance(1_100);
+    expect(requests).toHaveLength(1);
+  }));
+
+  test('an invalid URL pauses reads until the endpoint changes', withSyncClock(async () => {
+    respond = () => { throw Object.assign(new TypeError('Invalid URL'), { code: 'ERR_INVALID_URL' }); };
+    await connect({ '/repo': [folder('l', 'Local')] }, true);
+    await advance(1_100);
+    handleSessionFoldersStreamReady();
+    await environment.settle();
+    expect(requests).toHaveLength(1);
+    expect(names()).toEqual(['Local']);
+
+    respond = () => json({ exists: true, foldersMap: { '/repo': [folder('s', 'Server')] }, updatedAt: 10 });
+    switchRuntimeEndpoint({ apiBaseUrl: 'https://fixed.test', runtimeKey });
+    handleSessionFoldersStreamReady();
+    await environment.settle();
+    expect(names()).toEqual(['Server']);
+  }));
+
+  test('a malformed base URL stops retries even when the browser provides no error code', withSyncClock(async () => {
+    const apiBaseUrl = 'not a url';
+    switchRuntimeEndpoint({ apiBaseUrl, runtimeKey });
+    const NativeURL = URL;
+    let failures = 0;
+    globalThis.URL = class extends NativeURL {
+      constructor(input: string | URL, base?: string | URL) {
+        if (input === apiBaseUrl) {
+          failures += 1;
+          throw new TypeError('Invalid URL');
+        }
+        super(input, base);
+      }
+    };
+    try {
+      await connect({ '/repo': [folder('l', 'Local')] }, true);
+      await advance(30_000);
+      handleSessionFoldersStreamReady();
+      await environment.settle();
+      expect(failures).toBe(1);
+      expect(names()).toEqual(['Local']);
+    } finally {
+      globalThis.URL = NativeURL;
+      activateRuntime('runtime-a');
+    }
+    respond = () => json({ exists: true, foldersMap: { '/repo': [folder('s', 'Server')] }, updatedAt: 10 });
+    handleSessionFoldersStreamReady();
+    await environment.settle();
+    expect(names()).toEqual(['Server']);
+  }));
+
+  test('an invalid URL on write leaves local edits queued for the corrected endpoint', withSyncClock(async () => {
+    await connect(null, true);
+    const cause = Object.assign(new TypeError('Invalid URL'), { code: 'ERR_INVALID_URL' });
+    respond = () => { throw new TypeError('Failed to parse URL', { cause }); };
+    useSessionFoldersStore.getState().createFolder('/repo', 'Local', null, 'l');
+    await advance(200);
+    await advance(1_100);
+    expect(requests.map((request) => request.method)).toEqual(['GET', 'PATCH']);
+    expect(storage.get('pialo.sessions.folderChanges.v2:runtime-a')).toContain('Local');
+
+    respond = () => json({ exists: true, foldersMap: { '/repo': [folder('l', 'Local')] }, updatedAt: 11 });
+    switchRuntimeEndpoint({ apiBaseUrl: 'https://fixed.test', runtimeKey });
+    handleSessionFoldersStreamReady();
+    await environment.settle();
+    expect(requests.filter((request) => request.method === 'PATCH')).toHaveLength(2);
+    expect(storage.has('pialo.sessions.folderChanges.v2:runtime-a')).toBe(false);
+  }));
 
   test('hands this device\'s own folders to the server once, then shows the server\'s', withWindow(async () => {
     storage.set('pialo.sessions.folderDeletions.v2:runtime-a', JSON.stringify({ gone: 5 }));
@@ -226,6 +351,7 @@ describe('useSessionFoldersStore folder assignments', () => {
     // Before the store reached the server, as the archive filing does on a fresh device.
     const local = useSessionFoldersStore.getState().createFolder('/repo', 'Bugs');
     useSessionFoldersStore.getState().addSessionToFolder('/repo', local.id, 'ses_1');
+    unsubscribe = subscribeSessionFoldersSync(runtimeKey);
     await settle();
     await settle(250);
 
