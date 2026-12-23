@@ -10,6 +10,7 @@ import { I18nProvider } from '@/lib/i18n';
 import { getRuntimeKey } from '@/lib/runtime-switch';
 import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
 import { usePiSubagentsStore } from '@/stores/usePiSubagentsStore';
+import { useSessionDisplayStore } from '@/stores/useSessionDisplayStore';
 import { useUIStore } from '@/stores/useUIStore';
 import { ChildStoreManager } from '@/sync/child-store';
 import { SessionMessageLoader } from '@/sync/session-message-loader';
@@ -187,7 +188,8 @@ describe('WorkStatusSubagentsSection', () => {
     expect(useUIStore.getState().workStatusExpandedSections.subagents).toBeUndefined();
     expect(host.textContent).not.toContain('Scan modules');
     expect(host.textContent).toContain('1');
-    expect(host.querySelector('[data-activity-wave]')).toBeNull();
+    expect(host.querySelector('[data-progress-glyph]')).toBeNull();
+    expect(host.querySelector('use[href="#tr-robot-2"]')).toBeNull();
 
     await act(async () => toggle?.click());
     expect(toggle?.getAttribute('aria-expanded')).toBe('true');
@@ -226,7 +228,7 @@ describe('WorkStatusSubagentsSection', () => {
     expect(firstLine?.textContent).toBe('Review work-status subagents UI diff');
   });
 
-  test('shows ActivityWave with busy/total when subagents are running while keeping blockers visible when collapsed', async () => {
+  test('shows a static subagent mark by default and switches to ProgressGlyph when animated indicators are enabled', async () => {
     await act(async () => {
       usePiSubagentsStore.setState({
         bySession: {
@@ -259,7 +261,11 @@ describe('WorkStatusSubagentsSection', () => {
 
     const toggle = host.querySelector<HTMLButtonElement>('button[aria-expanded]');
     expect(toggle?.getAttribute('aria-expanded')).toBe('false');
-    expect(host.querySelector('[data-activity-wave]')).not.toBeNull();
+    expect(host.querySelector('[data-progress-glyph]')).toBeNull();
+    expect(host.querySelector('use[href="#tr-robot-2"]')).not.toBeNull();
+    await act(async () => useSessionDisplayStore.setState({ animatedActivityIndicators: true }));
+    expect(host.querySelector('[data-progress-glyph="subagent"]')).not.toBeNull();
+    await act(async () => useSessionDisplayStore.setState({ animatedActivityIndicators: false }));
     expect(host.querySelector('[aria-label="1 of 3 running"]')).not.toBeNull();
     expect(toggle?.textContent).toContain('1/3');
     expect(host.textContent).toContain('Needs approval');

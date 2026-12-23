@@ -32,6 +32,7 @@ const APPEARANCE_VISIBLE_SETTINGS = [
   'spacing',
   'chatLineHeight',
   'inputBarOffset',
+  'animatedActivityIndicators',
 ] as const;
 
 export const PialoSettingsPage: React.FC<PialoSettingsPageProps> = ({ section }) => {

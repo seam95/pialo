@@ -624,7 +624,7 @@ The Subagents section defaults to collapsed and stays collapsed when subagents
 appear, leaving the user's manual toggle in charge. While collapsed, any child
 rows waiting on a permission or question remain visible below the heading so
 blockers are never hidden. When one or more subagents are running or queued, the
-heading summary renders `ActivityWave` beside `busy/total` with an accessible
+heading summary renders a subagent mark (`robot-2` by default, or `ProgressGlyph` when `animatedActivityIndicators` is enabled) beside `busy/total` with an accessible
 running count label (`chat.workStatus.subagent.runningProgress`) to distinguish
 it from the Tasks section's `done/total` completion count.
 

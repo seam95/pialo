@@ -3136,3 +3136,88 @@ html.desktop-runtime:not(.tr-dialog-open, .tr-menu-open) .session-tabs-scroll[da
   -webkit-mask-image: linear-gradient(to left, black calc(100% - 14px), transparent);
   mask-image: linear-gradient(to left, black calc(100% - 14px), transparent);
 }
+
+[data-tr-shimmer] {
+  -webkit-text-fill-color: var(--tools-title);
+  mask: url('./assets/sweep.png?inline') center / 100% 100% no-repeat;
+}
+
+[data-tr-shimmer]:where(:dir(rtl)) {
+  mask-image: url('./assets/sweep-rtl.png?inline');
+}
+
+@media (forced-colors: active) {
+  [data-tr-shimmer] {
+    mask: none;
+    -webkit-text-fill-color: currentColor;
+  }
+}
+
+[data-progress-glyph] * {
+  animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+  animation-iteration-count: infinite;
+}
+
+[data-progress-glyph][data-paused] * {
+  animation-play-state: paused;
+}
+
+@keyframes tr-glyph-pulse {
+  0%, 100% { transform: scale(0.39); opacity: 0.54; }
+  48%, 55% { transform: scale(1); opacity: 1; }
+}
+.tr-glyph-pulse { transform-origin: 12px 12px; animation-name: tr-glyph-pulse; animation-duration: 1.65s; }
+
+@keyframes tr-glyph-node {
+  0%, 42%, 100% { opacity: 0; }
+  12%, 24% { opacity: 1; }
+}
+.tr-glyph-node { opacity: 0; animation-name: tr-glyph-node; animation-duration: 2.4s; }
+
+@keyframes tr-glyph-eyes {
+  0%, 12%, 80%, 86%, 100% { transform: translate(0, 14px) scale(1, 1); }
+  20%, 42% { transform: translate(1.4px, 14px) scale(1, 1); }
+  52%, 74% { transform: translate(-1.4px, 14px) scale(1, 1); }
+  83% { transform: translate(0, 14px) scale(1, 0.14); }
+}
+.tr-glyph-eyes { transform-origin: 0 0; animation-name: tr-glyph-eyes; animation-duration: 3.8s; }
+
+@keyframes tr-glyph-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.23; }
+}
+.tr-glyph-blink { animation-name: tr-glyph-blink; animation-duration: 2s; }
+[data-progress-glyph="shell"] .tr-glyph-blink { animation-duration: 1.25s; }
+
+@keyframes tr-glyph-hand {
+  to { transform: rotate(360deg); }
+}
+.tr-glyph-hand { transform-origin: 12px 14px; animation-name: tr-glyph-hand; animation-duration: 4s; animation-timing-function: linear; }
+
+@keyframes tr-glyph-beat {
+  0%, 18%, 55%, 100% { transform: scale(1, 0.66); opacity: 0.72; }
+  27% { transform: scale(1, 1.1); opacity: 1; }
+  35% { transform: scale(1, 0.82); opacity: 0.82; }
+  43% { transform: scale(1, 1); opacity: 0.94; }
+}
+.tr-glyph-beat { transform-origin: 12px 12px; animation-name: tr-glyph-beat; animation-duration: 2s; }
+
+@keyframes tr-glyph-sway {
+  0%, 54%, 100% { transform: rotate(0); }
+  12% { transform: rotate(-16deg); }
+  28% { transform: rotate(14deg); }
+  42% { transform: rotate(-7deg); }
+}
+.tr-glyph-sway { transform-origin: 12px 12px; animation-name: tr-glyph-sway; animation-duration: 2.4s; }
+
+@keyframes tr-glyph-fill {
+  0% { transform: scale(0.12); }
+  55%, 100% { transform: scale(1); }
+}
+@keyframes tr-glyph-fade {
+  0%, 100% { opacity: 0; }
+  35% { opacity: 0.8; }
+  55% { opacity: 0.65; }
+}
+.tr-glyph-fill { transform-origin: 12px 12px; animation-name: tr-glyph-fill; animation-duration: 2.4s; }
+.tr-glyph-fade { opacity: 0; animation-name: tr-glyph-fade; animation-duration: 2.4s; }

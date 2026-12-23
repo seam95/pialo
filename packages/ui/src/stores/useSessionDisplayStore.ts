@@ -40,6 +40,7 @@ type SessionDisplayStore = {
   detailedZoneRows: boolean;
   showSessionTime: boolean;
   worktreeNameByBranch: boolean;
+  animatedActivityIndicators: boolean;
   sections: SidebarSectionEntry[];
   pinLists: SidebarPinList[];
   hiddenSections: string[];
@@ -55,6 +56,7 @@ type SessionDisplayStore = {
   setDetailedZoneRows: (detailed: boolean) => void;
   setShowSessionTime: (show: boolean) => void;
   setWorktreeNameByBranch: (byBranch: boolean) => void;
+  setAnimatedActivityIndicators: (enabled: boolean) => void;
   setShowArchivedSessions: (show: boolean) => void;
   toggleArchivedSessions: () => void;
   setProjectSortOrder: (order: ProjectSortOrder) => void;
@@ -130,6 +132,7 @@ export const useSessionDisplayStore = create<SessionDisplayStore>()(
       detailedZoneRows: getSettingsSurface() === 'mobile',
       showSessionTime: true,
       worktreeNameByBranch: false,
+      animatedActivityIndicators: false,
       sections: [...DEFAULT_SIDEBAR_SECTIONS],
       pinLists: [],
       hiddenSections: [],
@@ -145,6 +148,7 @@ export const useSessionDisplayStore = create<SessionDisplayStore>()(
       setDetailedZoneRows: (detailed) => set({ detailedZoneRows: detailed }),
       setShowSessionTime: (show) => set({ showSessionTime: show }),
       setWorktreeNameByBranch: (byBranch) => set({ worktreeNameByBranch: byBranch }),
+      setAnimatedActivityIndicators: (enabled) => set({ animatedActivityIndicators: enabled }),
       setShowArchivedSessions: (show) => set({ showArchivedSessions: show }),
       toggleArchivedSessions: () => set((state) => ({ showArchivedSessions: !state.showArchivedSessions })),
       setProjectSortOrder: (order) => set({ projectSortOrder: order }),

@@ -10,6 +10,7 @@ import { I18nProvider } from '@/lib/i18n';
 
 import { useUIStore } from '@/stores/useUIStore';
 import { PialoSettingsPage } from './PialoSettingsPage';
+import { useSessionDisplayStore } from '@/stores/useSessionDisplayStore';
 import { PialoVisualSettings } from './PialoVisualSettings';
 
 // SAFETY: This render path only reads the optional terminal methods, so no other runtime API can be called.
@@ -141,5 +142,30 @@ describe('PialoVisualSettings', () => {
     ));
 
     expect(host.querySelector('[data-settings-item="appearance.chat-line-height"]')).not.toBeNull();
+    expect(host.querySelector('[data-settings-item="appearance.animated-activity-indicators"]')).not.toBeNull();
+  });
+
+  test('renders animated running indicators off by default and toggles the session display store', async () => {
+    const previous = useSessionDisplayStore.getState().animatedActivityIndicators;
+    useSessionDisplayStore.setState({ animatedActivityIndicators: false });
+    try {
+      await act(async () => root.render(
+        <RuntimeAPIContext.Provider value={runtimeAPIs}>
+          <ThemeSystemProvider>
+            <I18nProvider>
+              <PialoVisualSettings visibleSettings={['animatedActivityIndicators']} />
+            </I18nProvider>
+          </ThemeSystemProvider>
+        </RuntimeAPIContext.Provider>,
+      ));
+
+      const row = host.querySelector<HTMLElement>('[data-settings-item="appearance.animated-activity-indicators"]');
+      expect(row?.getAttribute('aria-pressed')).toBe('false');
+      await act(async () => row?.click());
+      expect(useSessionDisplayStore.getState().animatedActivityIndicators).toBe(true);
+      expect(row?.getAttribute('aria-pressed')).toBe('true');
+    } finally {
+      useSessionDisplayStore.setState({ animatedActivityIndicators: previous });
+    }
   });
 });

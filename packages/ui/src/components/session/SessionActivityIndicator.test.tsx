@@ -1,16 +1,17 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 
 import { I18nProvider } from '@/lib/i18n';
+import { useSessionDisplayStore } from '@/stores/useSessionDisplayStore';
 import { SessionActivityIndicator } from './SessionActivityIndicator';
-
 
 describe('SessionActivityIndicator', () => {
   let windowInstance: Window;
   let host: HTMLDivElement;
   let root: Root;
+  let initialAnimated: boolean;
   let globalDescriptors: Map<string, PropertyDescriptor | undefined>;
 
   const globalNames = ['window', 'document', 'HTMLElement', 'Element', 'Node', 'IS_REACT_ACT_ENVIRONMENT'];
@@ -31,6 +32,8 @@ describe('SessionActivityIndicator', () => {
       Node: windowInstance.Node,
       IS_REACT_ACT_ENVIRONMENT: true,
     });
+    initialAnimated = useSessionDisplayStore.getState().animatedActivityIndicators;
+    useSessionDisplayStore.setState({ animatedActivityIndicators: false });
     host = document.createElement('div');
     document.body.append(host);
     root = createRoot(host);
@@ -40,6 +43,7 @@ describe('SessionActivityIndicator', () => {
     try {
       await act(async () => root.unmount());
     } finally {
+      useSessionDisplayStore.setState({ animatedActivityIndicators: initialAnimated });
       windowInstance.close();
       for (const [name, descriptor] of globalDescriptors) {
         if (descriptor) Object.defineProperty(globalThis, name, descriptor);
@@ -52,21 +56,7 @@ describe('SessionActivityIndicator', () => {
     .querySelector(`[data-session-activity-indicator="${state}"] use`)
     ?.getAttribute('href');
 
-  let reducedMotion = false;
-  const installMatchMedia = () => {
-    Object.defineProperty(globalThis, 'matchMedia', {
-      configurable: true,
-      value: (query: string) => ({
-        matches: query.includes('prefers-reduced-motion') && reducedMotion, media: query, onchange: () => undefined,
-        addListener: () => undefined, removeListener: () => undefined, addEventListener: () => undefined, removeEventListener: () => undefined, dispatchEvent: () => false,
-      }),
-    });
-  };
-
-  test('gives each state its own static icon when the OS asks for reduced motion', async () => {
-    reducedMotion = true;
-    installMatchMedia();
-
+  test('gives each state its own static icon when animated indicators are off', async () => {
     await renderIndicator({ state: 'running' });
     expect(iconHref('running')).toBe('#tr-circle');
     await renderIndicator({ state: 'subagent' });
@@ -78,12 +68,10 @@ describe('SessionActivityIndicator', () => {
     await renderIndicator({ state: 'unread' });
     expect(iconHref('unread')).toBe('#tr-checkbox-circle');
     expect(host.querySelector('[data-session-activity-indicator]')?.classList).toContain('shrink-0');
-    expect(host.querySelector('[data-activity-wave]')).toBeNull();
+    expect(host.querySelector('[data-progress-glyph]')).toBeNull();
   });
 
   test('a session waiting on its pull request shows the running circle under its own label', async () => {
-    reducedMotion = true;
-    installMatchMedia();
     await renderIndicator({ state: 'running' });
     const runningLabel = host.querySelector('[data-session-activity-indicator]')?.getAttribute('aria-label');
     await renderIndicator({ state: 'pullRequest' });
@@ -92,8 +80,6 @@ describe('SessionActivityIndicator', () => {
   });
 
   test('labels the state for assistive technology and hover', async () => {
-    reducedMotion = true;
-    installMatchMedia();
     await renderIndicator({ state: 'shell' });
     const indicator = host.querySelector('[data-session-activity-indicator="shell"]');
     expect(indicator?.getAttribute('aria-label')).toBe('Command running in the background');
@@ -101,8 +87,6 @@ describe('SessionActivityIndicator', () => {
   });
 
   test('a running subsession and a running hidden subagent carry different icons and labels', async () => {
-    reducedMotion = true;
-    installMatchMedia();
     await renderIndicator({ state: 'subagent' });
     const subagentLabel = host.querySelector('[data-session-activity-indicator="subagent"]')?.getAttribute('aria-label');
     await renderIndicator({ state: 'subsession' });
@@ -112,34 +96,20 @@ describe('SessionActivityIndicator', () => {
   });
 
   test('applies running-only classes to running kinds, never to unread', async () => {
-    reducedMotion = true;
-    installMatchMedia();
     await renderIndicator({ state: 'subagent', runningClassName: 'pulse' });
     expect(host.querySelector('svg')?.classList).toContain('pulse');
     await renderIndicator({ state: 'unread', runningClassName: 'pulse' });
     expect(host.querySelector('svg')?.classList).not.toContain('pulse');
   });
 
-  test('a wave replaces the running kinds when motion is allowed, a running subagent blinks its robot instead, and the unread icon stays', async () => {
-    reducedMotion = false;
-    installMatchMedia();
-    const setInterval = spyOn(window, 'setInterval');
-
-    for (const state of ['running', 'shell'] as const) {
+  test('renders compositor progress glyphs for every active state when enabled, leaving unread static', async () => {
+    useSessionDisplayStore.setState({ animatedActivityIndicators: true });
+    for (const state of ['running', 'workflow', 'subagent', 'subsession', 'shell', 'image', 'pullRequest', 'extensionWait'] as const) {
       await renderIndicator({ state });
-      expect(host.querySelector(`[data-session-activity-indicator="${state}"] [data-activity-wave]`)).not.toBeNull();
+      expect(host.querySelector(`[data-session-activity-indicator="${state}"] [data-progress-glyph="${state}"]`)).not.toBeNull();
     }
-    await renderIndicator({ state: 'subagent' });
-    expect(host.querySelector('[data-activity-wave]')).toBeNull();
-    expect(iconHref('subagent')).toBe('#tr-robot-2');
-    expect(host.querySelector('svg')?.classList).not.toContain('waiting-dim');
-    const tick = setInterval.mock.calls.at(-1)?.[0] as () => void;
-    await act(async () => tick());
-    expect(host.querySelector('svg')?.classList).toContain('waiting-dim');
-    setInterval.mockRestore();
-
     await renderIndicator({ state: 'unread' });
     expect(iconHref('unread')).toBe('#tr-checkbox-circle');
-    expect(host.querySelector('[data-activity-wave]')).toBeNull();
+    expect(host.querySelector('[data-progress-glyph]')).toBeNull();
   });
 });

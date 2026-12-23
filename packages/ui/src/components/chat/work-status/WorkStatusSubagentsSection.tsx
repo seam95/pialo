@@ -6,11 +6,12 @@ import { Icon } from '@/components/icon/Icon';
 import type { IconName } from '@/components/icon/icons';
 import { useI18n } from '@/lib/i18n';
 import { useConfigStore } from '@/stores/useConfigStore';
+import { useSessionDisplayStore } from '@/stores/useSessionDisplayStore';
 import { useUIStore } from '@/stores/useUIStore';
 import { usePiSubagentsStore } from '@/stores/usePiSubagentsStore';
 import { usePiSubagents } from '@/hooks/usePiSubagents';
 import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
-import { ActivityWave } from '@/components/ui/activity-wave';
+import { ProgressGlyph } from '@/components/ui/progress-glyph';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { openPiSubagentTab, openSubagentsPanel, subagentModelLabel, subagentStatusLabelKey } from '@/components/chat/subagents/panel';
@@ -95,6 +96,7 @@ const PiSubagentStats: React.FC<{ summary: WireSubagentSummary }> = ({ summary }
 export const WorkStatusSubagentsSection: React.FC<Props> = ({ sessionId, directory }) => {
   const { t } = useI18n();
   const providers = useConfigStore((state) => state.providers);
+  const animatedActivityIndicators = useSessionDisplayStore((state) => state.animatedActivityIndicators);
   const rows = useSubagentRows(sessionId, directory);
   const piSubagents = usePiSubagents(sessionId);
   const isMobile = useUIStore((state) => state.isMobile);
@@ -219,7 +221,11 @@ export const WorkStatusSubagentsSection: React.FC<Props> = ({ sessionId, directo
       className="inline-flex items-center gap-1.5"
       aria-label={t('chat.workStatus.subagent.runningProgress', { running: busyChildren, total: totalCount })}
     >
-      <ActivityWave className="size-3 text-[var(--status-info)]" aria-hidden />
+      {animatedActivityIndicators ? (
+        <ProgressGlyph state="subagent" className="size-3 text-[var(--status-info)]" />
+      ) : (
+        <Icon name="robot-2" className="size-3 text-[var(--status-info)]" aria-hidden="true" />
+      )}
       <span dir="ltr">{`${busyChildren}/${totalCount}`}</span>
     </span>
   ) : totalCount;

@@ -2,6 +2,7 @@ import React from 'react';
 import { ThemeAppearancePicker } from './ThemeAppearancePicker';
 
 import { DEFAULT_CODE_FONT_SIZE, DEFAULT_UI_FONT_SIZE, MIN_UI_FONT_SIZE, useUIStore } from '@/stores/useUIStore';
+import { useSessionDisplayStore } from '@/stores/useSessionDisplayStore';
 import { Button } from '@/components/ui/button';
 import { NumberInput } from '@/components/ui/number-input';
 import { Input } from '@/components/ui/input';
@@ -30,7 +31,9 @@ import {
     SettingsTwoColumn,
     SettingsStackedField,
     SettingsFieldRow,
+    SettingsCheckboxRow,
     SettingsChipGroup,
+    SETTINGS_OPTION_STACK_CLASS,
     SETTINGS_SELECT_TRIGGER_CLASS,
     SETTINGS_ICON_BUTTON_CLASS,
     SETTINGS_CONTROL_CLUSTER_CLASS,
@@ -88,7 +91,7 @@ const normalizePwaOrientation = (value: unknown): 'system' | 'portrait' | 'lands
     return value === 'portrait' || value === 'landscape' ? value : 'system';
 };
 
-type VisibleSetting = 'theme' | 'pwaInstallName' | 'pwaOrientation' | 'mobileKeyboardMode' | 'uiFontSize' | 'fontSize' | 'codeFontSize' | 'spacing' | 'chatLineHeight' | 'inputBarOffset';
+type VisibleSetting = 'theme' | 'pwaInstallName' | 'pwaOrientation' | 'mobileKeyboardMode' | 'uiFontSize' | 'fontSize' | 'codeFontSize' | 'spacing' | 'chatLineHeight' | 'inputBarOffset' | 'animatedActivityIndicators';
 
 const UI_FONT_WEIGHT_LABEL_KEYS = {
     regular: 'settings.pialo.visual.option.uiFontWeight.regular',
@@ -127,6 +130,8 @@ export const PialoVisualSettings: React.FC<PialoVisualSettingsProps> = ({ visibl
     const setInputBarOffset = useUIStore(state => state.setInputBarOffset);
     const mobileKeyboardMode = useUIStore(state => state.mobileKeyboardMode);
     const setMobileKeyboardMode = useUIStore(state => state.setMobileKeyboardMode);
+    const animatedActivityIndicators = useSessionDisplayStore(state => state.animatedActivityIndicators);
+    const setAnimatedActivityIndicators = useSessionDisplayStore(state => state.setAnimatedActivityIndicators);
 
     const shouldShow = (setting: VisibleSetting): boolean => {
         if (!visibleSettings) return true;
@@ -518,6 +523,23 @@ export const PialoVisualSettings: React.FC<PialoVisualSettingsProps> = ({ visibl
                                 )}
                             </SettingsTwoColumn>
                         ) : null}
+                    </SettingsSection>
+                )}
+
+                {shouldShow('animatedActivityIndicators') && (
+                    <SettingsSection
+                        title={t('settings.pialo.visual.section.sessionActivity')}
+                        settingsItem="appearance.session-activity"
+                        contentClassName={SETTINGS_OPTION_STACK_CLASS}
+                    >
+                        <SettingsCheckboxRow
+                            checked={animatedActivityIndicators}
+                            onChange={setAnimatedActivityIndicators}
+                            label={t('settings.pialo.visual.field.animatedActivityIndicators')}
+                            ariaLabel={t('settings.pialo.visual.field.animatedActivityIndicatorsAria')}
+                            info={t('settings.pialo.visual.field.animatedActivityIndicatorsInfo')}
+                            settingsItem="appearance.animated-activity-indicators"
+                        />
                     </SettingsSection>
                 )}
 

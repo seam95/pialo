@@ -168,6 +168,13 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     keywords: ['code', 'terminal', 'editor', 'font', 'text size'],
   },
   {
+    id: 'appearance.animated-activity-indicators',
+    page: 'appearance',
+    titleKey: 'settings.pialo.visual.field.animatedActivityIndicators',
+    descriptionKey: 'settings.pialo.visual.field.animatedActivityIndicatorsInfo',
+    keywords: ['animation', 'animated', 'running', 'indicator', 'spinner', 'glyph', 'shimmer', 'motion', 'energy', 'battery', '动画', '指示器'],
+  },
+  {
     id: 'appearance.spacing-density',
     page: 'appearance',
     titleKey: 'settings.pialo.visual.field.spacingDensity',

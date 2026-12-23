@@ -1,5 +1,6 @@
 import React from 'react';
 import { Icon } from '@/components/icon/Icon';
+import { PendingRequestIcon } from '@/components/session/PendingRequestIcon';
 import { useI18n } from '@/lib/i18n';
 import { RowMarkTooltip } from './RowMarkTooltip';
 
@@ -71,7 +72,7 @@ export function PendingRequestMark({ hasPermission, hasForm }: { hasPermission: 
   return (
     <RowMarkTooltip label={label}>
       <span className="inline-flex flex-shrink-0 items-center text-status-warning" aria-label={label}>
-        <Icon name={hasPermission ? 'shield' : 'question'} className="h-3 w-3" />
+        <PendingRequestIcon kind={hasPermission ? 'permission' : 'form'} />
       </span>
     </RowMarkTooltip>
   );
