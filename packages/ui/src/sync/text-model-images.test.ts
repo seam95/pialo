@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test"
 import { piClient } from "@/lib/pi/client"
 import { useConfigStore } from "@/stores/useConfigStore"
+import { useUIStore } from "@/stores/useUIStore"
 import { attachedFilesForModel, attachedImagesAsPathNotes, filesForModel, ImageSaveForTextModelError, imagesAsPathNotes, modelCannotReadImages, type FilePart } from "./text-model-images"
 import { PATH_NOTE_MEDIA_TYPE } from "./attachment-files"
 import { promptFileInput } from "./session-prompt-parts"
@@ -174,6 +175,94 @@ describe("images for a model that cannot read them", () => {
       caught = error
     }
     expect(caught).toBeInstanceOf(ImageSaveForTextModelError)
-    expect((caught as ImageSaveForTextModelError).toastKey).toBe("chat.chatInput.toast.textModelImageSaveFailed")
+    expect(caught instanceof ImageSaveForTextModelError ? caught.toastKey : null).toBe("chat.chatInput.toast.textModelImageSaveFailed")
+  })
+
+  test("attachmentSaveMode 'all' saves companion copies for inline uploads without duplicating linked or noted files", async () => {
+    const originalMode = useUIStore.getState().attachmentSaveMode
+    const originalMetadata = useConfigStore.getState().getModelMetadata
+    restores.push(() => {
+      useUIStore.setState({ attachmentSaveMode: originalMode })
+      useConfigStore.setState({ getModelMetadata: originalMetadata })
+    })
+    useConfigStore.setState({
+      getModelMetadata: (providerId, modelId) => ({
+        id: modelId,
+        providerId,
+        modalities: { input: ["text", "image"] },
+      }),
+    })
+    const write = spyOn(piClient, "writeHostTempFiles").mockImplementation(async (_directory, files) => (
+      files.map(({ filename }) => ({ filename, path: `/tmp/pialo/copy/${filename}` }))
+    ))
+    restores.push(() => write.mockRestore())
+
+    const model = { providerID: "provider", modelID: "vision" }
+    const reference: FilePart = { ...text, url: "file:///repo/guide.txt", filename: "guide.txt" }
+    const linkedImage: FilePart = { ...image, filename: "shot.png", url: `data:image/png;base64,${btoa("png")}` }
+    const files = [text, reference, linkedImage]
+
+    useUIStore.setState({ attachmentSaveMode: "none" })
+    expect(await filesForModel(model, files, "/repo")).toEqual(files)
+    useUIStore.setState({ attachmentSaveMode: "pasted-images" })
+    expect(await filesForModel(model, files, "/repo")).toEqual(files)
+    expect(write).not.toHaveBeenCalled()
+
+    useUIStore.setState({ attachmentSaveMode: "all" })
+    const sent = await filesForModel(model, files, "/repo", "See [shot.png](/tmp/pialo/already/shot.png)")
+    expect(sent).toHaveLength(4)
+    expect(sent[0]).toBe(text)
+    expect(noteText(sent[1].url)).toContain("[notes.txt](/tmp/pialo/copy/notes.txt)")
+    expect(sent[2]).toBe(reference)
+    expect(sent[3]).toBe(linkedImage)
+    expect(write).toHaveBeenCalledTimes(1)
+    expect(await filesForModel(model, sent, "/repo", "See [shot.png](/tmp/pialo/already/shot.png)")).toEqual(sent)
+    expect(write).toHaveBeenCalledTimes(1)
+
+    const upload = {
+      id: "upload-1",
+      file: new File(["notes"], text.filename, { type: text.mime }),
+      dataUrl: text.url,
+      mimeType: text.mime,
+      filename: text.filename,
+      size: 5,
+      source: "local" as const,
+    }
+    const queued = await attachedFilesForModel(model, [upload], "/repo")
+    expect(queued).toHaveLength(2)
+    expect(queued[0]).toBe(upload)
+    expect(queued[1].id).toBe("upload-1-saved-copy")
+    expect(noteText(queued[1].dataUrl)).toContain("[notes.txt](/tmp/pialo/copy/notes.txt)")
+    expect(await attachedFilesForModel(model, queued, "/repo")).toEqual(queued)
+    expect(write).toHaveBeenCalledTimes(2)
+  })
+
+  test("failed optional copy write under attachmentSaveMode 'all' uses imageCopySaveFailed toast", async () => {
+    const originalMode = useUIStore.getState().attachmentSaveMode
+    const originalMetadata = useConfigStore.getState().getModelMetadata
+    restores.push(() => {
+      useUIStore.setState({ attachmentSaveMode: originalMode })
+      useConfigStore.setState({ getModelMetadata: originalMetadata })
+    })
+    useUIStore.setState({ attachmentSaveMode: "all" })
+    useConfigStore.setState({
+      getModelMetadata: (providerId, modelId) => ({
+        id: modelId,
+        providerId,
+        modalities: { input: ["text", "image"] },
+      }),
+    })
+    const write = spyOn(piClient, "writeHostTempFiles").mockImplementation(async (_directory, files) => (
+      files.map(({ filename }) => ({ filename, error: new Error("disk full") }))
+    ))
+    restores.push(() => write.mockRestore())
+
+    let caught: unknown = null
+    try {
+      await filesForModel({ providerID: "provider", modelID: "vision" }, [text], "/repo")
+    } catch (error) {
+      caught = error
+    }
+    expect(caught instanceof ImageSaveForTextModelError ? caught.toastKey : null).toBe("chat.chatInput.toast.imageCopySaveFailed")
   })
 })

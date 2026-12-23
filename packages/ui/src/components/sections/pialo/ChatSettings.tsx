@@ -72,8 +72,8 @@ export const ChatSettings: React.FC = () => {
   const setQuestionsInChat = useUIStore((state) => state.setQuestionsInChat);
   const largeTextPasteBehavior = useUIStore((state) => state.largeTextPasteBehavior);
   const setLargeTextPasteBehavior = useUIStore((state) => state.setLargeTextPasteBehavior);
-  const savePastedImagesAsFiles = useUIStore((state) => state.savePastedImagesAsFiles);
-  const setSavePastedImagesAsFiles = useUIStore((state) => state.setSavePastedImagesAsFiles);
+  const attachmentSaveMode = useUIStore((state) => state.attachmentSaveMode);
+  const setAttachmentSaveMode = useUIStore((state) => state.setAttachmentSaveMode);
   const inputSpellcheckEnabled = useUIStore((state) => state.inputSpellcheckEnabled);
   const setInputSpellcheckEnabled = useUIStore((state) => state.setInputSpellcheckEnabled);
 
@@ -224,6 +224,23 @@ export const ChatSettings: React.FC = () => {
             ))}
           </SettingsRadioGroup>
         </SettingsControlGroup>
+        <SettingsControlGroup
+          title={t('settings.pialo.visual.field.attachmentSaveMode')}
+          info={t('settings.pialo.visual.field.savePastedImagesAsFilesInfo')}
+          settingsItem="chat.attachment-save-mode"
+        >
+          <SettingsRadioGroup aria-label={t('settings.pialo.visual.field.attachmentSaveMode')}>
+            {(['none', 'pasted-images', 'all'] as const).map((mode) => (
+              <SettingsRadioOption
+                key={mode}
+                selected={attachmentSaveMode === mode}
+                onSelect={() => setAttachmentSaveMode(mode)}
+                label={t(`settings.pialo.visual.field.attachmentSaveMode.${mode}`)}
+                description={mode === 'all' ? t('settings.pialo.visual.field.saveAllAttachmentsAsFilesInfo') : undefined}
+              />
+            ))}
+          </SettingsRadioGroup>
+        </SettingsControlGroup>
         <div className={SETTINGS_OPTION_STACK_CLASS}>
           {isMobile ? (
             <SettingsCheckboxRow
@@ -235,14 +252,6 @@ export const ChatSettings: React.FC = () => {
               settingsItem="chat.mobile-return-key-sends"
             />
           ) : null}
-          <SettingsCheckboxRow
-            checked={savePastedImagesAsFiles}
-            onChange={setSavePastedImagesAsFiles}
-            label={t('settings.pialo.visual.field.savePastedImagesAsFiles')}
-            ariaLabel={t('settings.pialo.visual.field.savePastedImagesAsFiles')}
-            info={t('settings.pialo.visual.field.savePastedImagesAsFilesInfo')}
-            settingsItem="chat.save-pasted-images"
-          />
           {isMobile ? null : (
             <SettingsCheckboxRow
               checked={inputSpellcheckEnabled}

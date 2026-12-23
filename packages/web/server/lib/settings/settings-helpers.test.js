@@ -70,6 +70,19 @@ const createTestHelpersWithRealSanitizers = () => {
 };
 
 describe('settings helpers', () => {
+  it('migrates the legacy attachment setting and persists one explicit mode', () => {
+    const helpers = createTestHelpers();
+    expect(helpers.formatSettingsResponse({ savePastedImagesAsFiles: true }).attachmentSaveMode).toBe('pasted-images');
+    expect(helpers.formatSettingsResponse({ savePastedImagesAsFiles: false }).attachmentSaveMode).toBe('none');
+    expect(helpers.sanitizeSettingsUpdate({ attachmentSaveMode: true })).not.toHaveProperty('attachmentSaveMode');
+    for (const attachmentSaveMode of ['none', 'pasted-images', 'all']) {
+      const changes = helpers.sanitizeSettingsUpdate({ attachmentSaveMode });
+      const persisted = helpers.mergePersistedSettings({ savePastedImagesAsFiles: true }, changes);
+      expect(persisted).not.toHaveProperty('savePastedImagesAsFiles');
+      expect(helpers.formatSettingsResponse(persisted).attachmentSaveMode).toBe(attachmentSaveMode);
+    }
+  });
+
   it('ignores removed settings from older clients and stored documents', () => {
     const helpers = createTestHelpers();
     const removed = {
@@ -924,7 +937,7 @@ describe('settings registry gate', () => {
     gitChangesViewMode: 'tree', directoryShowHidden: true, filesViewShowGitignored: true,
     fileEditorKeymap: 'vim', fileEditorVimMappings: 'inoremap jk <Esc>', autoSaveEnabled: true, fileEditorWrapLines: false, openLinksInBrowserPanel: true, liveBrowserTabLimit: 8, agentBrowserSharesLogins: true, openTrackerLinksOnBoard: true, autoCreateWorktree: true, sessionTabsEnabled: true,
     allowPromptingSubagentSessions: true, inputSpellcheckEnabled: true, enterToSend: true, enterToSendConfigured: true, mobileReturnKeySends: true,
-    largeTextPasteBehavior: 'attach', savePastedImagesAsFiles: true, followUpBehavior: 'steer', queueModeEnabled: true, inputHistoryScope: 'global', inputHistoryLimit: 40,
+    largeTextPasteBehavior: 'attach', attachmentSaveMode: 'all', followUpBehavior: 'steer', queueModeEnabled: true, inputHistoryScope: 'global', inputHistoryLimit: 40,
     fontSize: 100, uiFontSize: 16, codeFontSize: 14, uiFont: 'inter', monoFont: 'jetbrains-mono', customUiFont: 'Maple Mono NF CN', customMonoFont: 'Maple Mono', uiFontWeight: 'balanced', padding: 100, cornerRadius: 8,
     shortcutOverrides: { 'chat.send': 'mod+enter' },
     defaultModel: 'anthropic/claude', defaultVariant: 'high', defaultAgent: 'build', smallModelUseDefault: false, smallModelOverride: 'anthropic/haiku', smallModelVariant: 'high',

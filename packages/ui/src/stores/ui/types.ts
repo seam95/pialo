@@ -26,6 +26,8 @@ export type FileEditorKeymap = 'default' | 'vim';
 
 export type LargeTextPasteBehavior = 'ask' | 'attach' | 'inline' | 'inline-double-paste';
 
+export type AttachmentSaveMode = 'none' | 'pasted-images' | 'all';
+
 export type ChatWidth = 'default' | 'wider' | 'full';
 
 export type ContextPanelTab = {
@@ -255,7 +257,7 @@ export interface UIStore {
   chatWidth: ChatWidth;
   copyMessagesAsPlainText: boolean;
   stickyUserHeader: boolean;
-  savePastedImagesAsFiles: boolean;
+  attachmentSaveMode: AttachmentSaveMode;
   isExpandedInput: boolean;
   shortcutOverrides: Record<string, ShortcutCombo>;
   fileEditorKeymap: FileEditorKeymap;
@@ -441,7 +443,7 @@ export interface UIStore {
   setChatWidth: (value: ChatWidth) => void;
   setCopyMessagesAsPlainText: (value: boolean) => void;
   setStickyUserHeader: (value: boolean) => void;
-  setSavePastedImagesAsFiles: (value: boolean) => void;
+  setAttachmentSaveMode: (value: AttachmentSaveMode) => void;
   viewPagerPage: 'left' | 'center' | 'right';
   setViewPagerPage: (page: 'left' | 'center' | 'right') => void;
   toggleExpandedInput: () => void;

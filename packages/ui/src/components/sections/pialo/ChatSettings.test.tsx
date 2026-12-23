@@ -15,6 +15,7 @@ describe('ChatSettings', () => {
   let host: HTMLDivElement;
   let root: Root;
   let initialLargeTextPasteBehavior: ReturnType<typeof useUIStore.getState>['largeTextPasteBehavior'];
+  let initialAttachmentSaveMode: ReturnType<typeof useUIStore.getState>['attachmentSaveMode'];
   let initialActivityRenderMode: ReturnType<typeof useUIStore.getState>['activityRenderMode'];
   let initialStickyUserHeader: boolean;
   let initialCopyMessagesAsPlainText: boolean;
@@ -27,6 +28,7 @@ describe('ChatSettings', () => {
   beforeEach(async () => {
     windowInstance = new Window();
     initialLargeTextPasteBehavior = useUIStore.getState().largeTextPasteBehavior;
+    initialAttachmentSaveMode = useUIStore.getState().attachmentSaveMode;
     initialActivityRenderMode = useUIStore.getState().activityRenderMode;
     initialStickyUserHeader = useUIStore.getState().stickyUserHeader;
     initialCopyMessagesAsPlainText = useUIStore.getState().copyMessagesAsPlainText;
@@ -58,6 +60,7 @@ describe('ChatSettings', () => {
     } finally {
       useUIStore.setState({
         largeTextPasteBehavior: initialLargeTextPasteBehavior,
+        attachmentSaveMode: initialAttachmentSaveMode,
         activityRenderMode: initialActivityRenderMode,
         stickyUserHeader: initialStickyUserHeader,
         copyMessagesAsPlainText: initialCopyMessagesAsPlainText,
@@ -84,7 +87,13 @@ describe('ChatSettings', () => {
     expect(host.querySelector('[data-settings-item="chat.composer"]')).not.toBeNull();
     expect(host.querySelector('[data-settings-item="chat.sticky-user-header"] [role="checkbox"]')).not.toBeNull();
     expect(host.querySelector('[data-settings-item="chat.copy-plain-text"] [role="checkbox"]')).not.toBeNull();
-    expect(host.querySelector('[data-settings-item="chat.save-pasted-images"] [role="checkbox"]')).not.toBeNull();
+    const saveModeGroup = host.querySelector('[data-settings-item="chat.attachment-save-mode"]');
+    expect(saveModeGroup).not.toBeNull();
+    const saveModeRadios = saveModeGroup?.querySelectorAll<HTMLElement>('[role="radio"]') ?? [];
+    expect(saveModeRadios.length).toBe(3);
+    await act(async () => saveModeRadios[2]?.click());
+    expect(useUIStore.getState().attachmentSaveMode).toBe('all');
+    expect(saveModeRadios[2]?.getAttribute('aria-checked')).toBe('true');
 
     for (const removed of [
       'chat.session-assistance',

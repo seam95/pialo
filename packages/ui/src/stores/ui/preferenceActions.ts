@@ -37,7 +37,7 @@ export const createPreferenceActions: UIStoreSlice<
   | 'setChatWidth'
   | 'setCopyMessagesAsPlainText'
   | 'setStickyUserHeader'
-  | 'setSavePastedImagesAsFiles'
+  | 'setAttachmentSaveMode'
   | 'setShortcutOverride'
   | 'clearShortcutOverride'
   | 'resetAllShortcutOverrides'
@@ -189,8 +189,8 @@ export const createPreferenceActions: UIStoreSlice<
     set({ stickyUserHeader: value });
   },
 
-  setSavePastedImagesAsFiles: (value) => {
-    set({ savePastedImagesAsFiles: value });
+  setAttachmentSaveMode: (value) => {
+    set({ attachmentSaveMode: value });
   },
 
   setShortcutOverride: (actionId, combo) => {

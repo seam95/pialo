@@ -150,7 +150,7 @@ export const createInitialUIState = (): Pick<UIStore,
   | 'chatWidth'
   | 'copyMessagesAsPlainText'
   | 'stickyUserHeader'
-  | 'savePastedImagesAsFiles'
+  | 'attachmentSaveMode'
   | 'isExpandedInput'
   | 'shortcutOverrides'
   | 'fileEditorKeymap'
@@ -298,7 +298,7 @@ export const createInitialUIState = (): Pick<UIStore,
   chatWidth: 'default',
   copyMessagesAsPlainText: true,
   stickyUserHeader: false,
-  savePastedImagesAsFiles: false,
+  attachmentSaveMode: 'none',
   isExpandedInput: false,
   shortcutOverrides: {},
   fileEditorKeymap: 'default',

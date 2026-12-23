@@ -3,6 +3,8 @@ import { decodeBase64Bytes } from "@/lib/base64"
 import { piClient } from "@/lib/pi/client"
 import type { AttachedFile } from "@/stores/types/sessionTypes"
 import { useConfigStore } from "@/stores/useConfigStore"
+import { useUIStore } from "@/stores/useUIStore"
+import { findLocalFileLinks } from "@/components/chat/attachmentCitations"
 import {
   getAttachmentInputModality,
   isPathNoteDataUrl,
@@ -121,15 +123,17 @@ const partsForModel = async <T extends FilePart>(
   model: { providerID: string; modelID: string },
   files: T[],
   directory: string | null | undefined,
-  saveAll = false,
+  linkedText?: string,
 ): Promise<Array<{ parts: T[]; copy?: SavedCopy; path?: string }>> => {
   const input = useConfigStore.getState().getModelMetadata(model.providerID, model.modelID)?.modalities?.input
   const supported = input ? new Set(input.map((modality) => modality.toLowerCase())) : null
-  const noted = new Set(
-    files
+  const saveAll = useUIStore.getState().attachmentSaveMode === "all"
+  const noted = new Set([
+    ...files
       .filter((file) => isPathNoteDataUrl(withRestoredPathNoteMarker(file.url)))
       .map((file) => attachmentBasename(file.filename)),
-  )
+    ...findLocalFileLinks(linkedText ?? "").map((link) => attachmentBasename(link.name)),
+  ])
   const deliveries = files.map((file) => {
     const delivery = deliveryOf(file, supported, saveAll)
     return delivery === "file-and-path" && noted.has(attachmentBasename(file.filename)) ? "file" : delivery
@@ -168,9 +172,9 @@ export const filesForModel = async <T extends FilePart>(
   model: { providerID: string; modelID: string },
   files: T[],
   directory: string | null | undefined,
-  _linkedText?: string,
+  linkedText?: string,
 ): Promise<T[]> => {
-  const converted = await partsForModel(model, files, directory)
+  const converted = await partsForModel(model, files, directory, linkedText)
   return converted.flatMap(({ parts }) => parts)
 }
 
@@ -191,10 +195,10 @@ export async function attachedFilesForModel(
   model: { providerID: string; modelID: string },
   files: AttachedFile[],
   directory: string | null | undefined,
-  _linkedText?: string,
+  linkedText?: string,
 ): Promise<AttachedFile[]> {
   const parts = files.map(promptFileInput)
-  const converted = await partsForModel(model, parts, directory)
+  const converted = await partsForModel(model, parts, directory, linkedText)
   return files.flatMap((file, index): AttachedFile[] => {
     const { parts: [sent], copy, path } = converted[index]
     if (path !== undefined) {

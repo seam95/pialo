@@ -10,6 +10,7 @@ import {
 } from './preferences';
 import { collectLegacyZoneSizes, withoutForeignComparisons, sanitizeContextPanelByDirectory } from './contextPanelState';
 import { migrateContextPanelByDirectoryV35, migrateUnifiedChangesStateV37 } from './contextPanelMigration';
+import { parseAttachmentSaveMode } from '@/lib/settings/attachmentSaveMode';
 import type { UIStore } from './types';
 
 let adoptingDepth = 0;
@@ -35,12 +36,18 @@ const skippingAdoptions = <S>(storage: DeferredPersistStorage<S> | undefined): D
 
 const uiStorePersistOptions = {
   name: 'pialo.ui-store',
-  version: 38,
+  version: 39,
   migrate: (persistedState, version) => {
     if (!persistedState || typeof persistedState !== 'object') {
       return persistedState;
     }
     const state = persistedState as Record<string, unknown>;
+
+    if (version < 39) {
+      state.attachmentSaveMode = parseAttachmentSaveMode(state.attachmentSaveMode, state) ?? 'none';
+      delete state.savePastedImagesAsFiles;
+      delete state.saveAllAttachmentsAsFiles;
+    }
 
     if (version < 38) {
       const parsedExpanded = z.record(z.string(), z.boolean()).safeParse(state.workStatusExpandedSections);
@@ -361,7 +368,7 @@ const uiStorePersistOptions = {
     copyMessagesAsPlainText: state.copyMessagesAsPlainText,
     inputBarOffset: state.inputBarOffset,
     stickyUserHeader: state.stickyUserHeader,
-    savePastedImagesAsFiles: state.savePastedImagesAsFiles,
+    attachmentSaveMode: state.attachmentSaveMode,
     shortcutOverrides: state.shortcutOverrides,
     fileEditorKeymap: state.fileEditorKeymap,
     fileEditorVimMappings: state.fileEditorVimMappings,

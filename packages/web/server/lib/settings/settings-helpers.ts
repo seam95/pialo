@@ -11,6 +11,7 @@ import { type ActivitySettings, sanitizeActivitySettings } from './sanitize-acti
 import { AGENT_TOOL_BOOLEAN_KEYS, VISUALIZE_BOOLEAN_KEYS, agentVisualizeEnabledOf } from './settings-agent-tools.js';
 import { getVisualizeNetworkPolicy } from '../security/visualize-policy.js'; import { mergePersistedProjects } from './settings-projects.js';
 import { sanitizeTypographySettings } from './settings-typography.js';
+import { removeMigratedAttachmentSettings, sanitizeAttachmentSaveMode, type AttachmentSettings } from './attachment-save-mode.js';
 
 const PERMISSION_MODES = ['ask', 'safety', 'auto'] as const;
 type PermissionMode = (typeof PERMISSION_MODES)[number];
@@ -215,7 +216,7 @@ type BooleanSettingsKey =
   | 'copyMessagesAsPlainText' | 'mcpSwitchRuntimeOnly' | 'autoSaveEnabled' | 'fileEditorWrapLines'
   | 'openLinksInBrowserPanel' | 'agentBrowserSharesLogins'
   | 'openTrackerLinksOnBoard' | 'diffWrapLines' | 'diffHideWhitespace' | 'allowPromptingSubagentSessions'
-  | 'savePastedImagesAsFiles' | 'sessionTabsEnabled'
+  | 'sessionTabsEnabled'
   | 'terminalCloseOnExit' | 'terminalOpenOnProjectAction'
   | 'sessionWorkEnabled' | 'sessionReviewOfferEnabled' | 'sessionGoalEnabled' | 'sessionGoalDefaultBudgetEnabled'
   | 'collapsibleThinkingBlocks' | 'showTextJustificationActivity' | 'nativeNotificationsEnabled'
@@ -278,6 +279,7 @@ export type SanitizedSettings = Partial<Record<BooleanSettingsKey, boolean>>
   & Partial<Record<NumberSettingsKey, number>>
   & Partial<Record<StringArraySettingsKey, string[]>>
   & ActivitySettings
+  & AttachmentSettings
   & {
     themeVariant?: 'light' | 'dark';
     inputHistoryScope?: 'session' | 'global';
@@ -727,9 +729,7 @@ export const createSettingsHelpers = (dependencies: SettingsHelpersDependencies)
     if (isBoolean(candidate.allowPromptingSubagentSessions)) {
       result.allowPromptingSubagentSessions = candidate.allowPromptingSubagentSessions;
     }
-    if (candidate.savePastedImagesAsFiles === true || candidate.savePastedImagesAsFiles === false) {
-      result.savePastedImagesAsFiles = candidate.savePastedImagesAsFiles;
-    }
+    Object.assign(result, sanitizeAttachmentSaveMode(candidate));
     if (isBoolean(candidate.sessionTabsEnabled)) {
       result.sessionTabsEnabled = candidate.sessionTabsEnabled;
     }
@@ -1237,6 +1237,7 @@ export const createSettingsHelpers = (dependencies: SettingsHelpersDependencies)
       ...changes,
       securityScopedBookmarks: Array.from(new Set(baseBookmarks.filter((entry) => isString(entry) && entry.length > 0))),
     };
+    removeMigratedAttachmentSettings(next);
     if (Array.isArray(changes.sidebarSections) && Array.isArray(current.sidebarSections)) {
       next.sidebarSections = keepOmittedBuiltinSections(sanitizeSidebarSections(current.sidebarSections), changes.sidebarSections);
     }

@@ -420,6 +420,10 @@ never offers.
 | `persist-cache.ts` | Per-directory and global session cache in storage |
 | `attachment-files.ts`, `document-attachments.ts` | Attachment normalization, audio/video acceptance, path-note helpers (`PATH_NOTE_MEDIA_TYPE`), and Office/OpenDocument extraction |
 | `text-model-images.ts` | 发送与入队前将 Pi 无法直传的附件（纯文本模型的图片、`application/pdf`、`audio/*`、`video/*`、非 PNG/JPEG/GIF/WebP 图片）转为宿主临时文件或磁盘路径说明（`File saved on disk: [name](path)`）；支持 `PATH_NOTE_MEDIA_TYPE` 防重复转存，并在队列行以 `<id>-saved-copy` 伴生记录承载副本说明 |
+
+### 为什么 `attachmentSaveMode: 'all'` 基于待发送附件保存副本
+
+当用户在设置中选择「所有附件」时，Send 和 Queue 会把可直读的 `data:` 附件保存到运行 Pialo 的主机临时目录，并附带 `File saved on disk: [name](path)` 伴生说明，让智能体工具也能通过路径访问这些文件。保存准备后的待发送字节可以保留 HAR 脱敏与文档转换结果；`file://` 引用、已带路径说明的附件或正文里已有本地链接 `[name](/path)` 的粘贴图片不会重复写入副本。该选项默认关闭（`none`），旧版 `savePastedImagesAsFiles` 会迁移为 `pasted-images` 或 `none`，并在持久化时继续回写兼容字段供旧版本读取。
 | `input-store.ts`, `selection-store.ts`, `viewport-store.ts` | Composer input, model picks, scroll anchors |
 | `user-message-history.ts` | 会话内输入框上下键历史回溯，仅收录用户自己输入的提问（过滤带 `metadata.pialo.promptedBy` 的跨会话投递消息）与回退边界之前的记录 |
 

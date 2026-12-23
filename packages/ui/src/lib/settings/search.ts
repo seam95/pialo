@@ -279,11 +279,11 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     keywords: ['copy', 'clipboard', 'plain text', 'markdown', 'selection'],
   },
   {
-    id: 'chat.save-pasted-images',
+    id: 'chat.attachment-save-mode',
     page: 'chat',
-    titleKey: 'settings.pialo.visual.field.savePastedImagesAsFiles',
-    descriptionKey: 'settings.pialo.visual.field.savePastedImagesAsFilesInfo',
-    keywords: ['image', 'screenshot', 'paste', 'vision', 'text-only', 'model', 'path', 'attachment', 'file', 'link'],
+    titleKey: 'settings.pialo.visual.field.attachmentSaveMode',
+    descriptionKey: 'settings.pialo.visual.field.saveAllAttachmentsAsFilesInfo',
+    keywords: ['attachment', 'file', 'path', 'server', 'upload', 'pdf', 'text', 'image', 'tools', 'screenshot', 'paste', 'vision', 'text-only', 'model', 'link'],
   },
   {
     id: 'chat.follow-up-behavior',
