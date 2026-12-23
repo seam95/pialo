@@ -315,6 +315,7 @@ export type ExtUiRequest =
 export interface ExtUiResponse {
   id: string;
   value: string | boolean | null;
+  reason?: string;
 }
 
 export interface ToolResponsePendingDetails {

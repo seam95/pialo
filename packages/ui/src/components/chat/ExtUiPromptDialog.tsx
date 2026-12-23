@@ -30,21 +30,45 @@ const toolInputText = (dialog: ExtUiDialogRequest): string | null => {
   }
 }
 
+const DENY_OPTION_PATTERN = /^(deny|reject|decline|cancel|block|no)\b|^(拒绝|取消|否)/i
+
+const canAttachDenialReason = (dialog: ExtUiDialogRequest): boolean => (
+  dialog.purpose === 'approval' && (dialog.kind === 'select' || dialog.kind === 'confirm')
+)
+
+const isDenialReply = (dialog: ExtUiDialogRequest, value: string | boolean | null): boolean => {
+  if (value === null) return true
+  if (dialog.kind === 'confirm') return value === false
+  if (dialog.kind === 'select' && dialog.purpose === 'approval' && value !== true && value !== false && dialog.options.length > 1) {
+    if (dialog.options.some((option) => DENY_OPTION_PATTERN.test(option))) {
+      return DENY_OPTION_PATTERN.test(value)
+    }
+    return value === dialog.options[dialog.options.length - 1]
+  }
+  return false
+}
+
 const DialogBody: React.FC<{ dialog: ExtUiDialogRequest }> = ({ dialog }) => {
   const { t } = useI18n()
   const [text, setText] = React.useState(dialog.kind === 'input' ? '' : dialog.kind === 'editor' ? dialog.prefill ?? '' : '')
   const [responding, setResponding] = React.useState(false)
+  const [reasonOpen, setReasonOpen] = React.useState(false)
+  const [denyReason, setDenyReason] = React.useState('')
   const input = dialog.purpose === 'approval' ? toolInputText(dialog) : null
+  const supportsDenialReason = canAttachDenialReason(dialog)
 
   const settle = React.useCallback(async (value: string | boolean | null) => {
     if (responding) return
     setResponding(true)
     try {
-      await respondExtUiDialog(dialog, value)
+      const reason = supportsDenialReason && isDenialReply(dialog, value) ? denyReason : undefined
+      await respondExtUiDialog(dialog, value, reason)
+    } catch (error) {
+      console.warn('[ext-ui] failed to reply to dialog:', error)
     } finally {
       setResponding(false)
     }
-  }, [dialog, responding])
+  }, [denyReason, dialog, responding, supportsDenialReason])
 
   React.useEffect(() => {
     setText(dialog.kind === 'editor' ? dialog.prefill ?? '' : '')
@@ -69,6 +93,44 @@ const DialogBody: React.FC<{ dialog: ExtUiDialogRequest }> = ({ dialog }) => {
           <pre dir="ltr" className="max-h-60 overflow-auto rounded-pialo-sm bg-muted/30 p-2 typography-code text-muted-foreground">
             {input}
           </pre>
+        ) : null}
+        {supportsDenialReason ? (
+          reasonOpen ? (
+            <input
+              type="text"
+              value={denyReason}
+              disabled={responding}
+              aria-label={t('chat.approvalDialog.reasonLabel')}
+              placeholder={t('chat.approvalDialog.reasonPlaceholder')}
+              onChange={(event) => setDenyReason(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  event.nativeEvent.stopPropagation()
+                } else if (event.key === 'Escape') {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  event.nativeEvent.stopPropagation()
+                  setDenyReason('')
+                  event.currentTarget.blur()
+                }
+              }}
+              className={cn(
+                'w-full rounded-pialo-sm border border-border bg-transparent px-2 py-1.5',
+                'typography-meta text-foreground outline-none focus:border-primary',
+              )}
+            />
+          ) : (
+            <button
+              type="button"
+              disabled={responding}
+              onClick={() => setReasonOpen(true)}
+              className="self-start typography-meta text-muted-foreground underline-offset-2 hover:text-foreground hover:underline disabled:opacity-50"
+            >
+              {t('chat.approvalDialog.addReason')}
+            </button>
+          )
         ) : null}
         {dialog.kind === 'select' ? (
           <div className="flex flex-col gap-1.5 py-1">
@@ -126,6 +188,6 @@ export const ExtUiPromptDialog: React.FC<ExtUiPromptDialogProps> = ({ sessionId 
   const dialogs = usePiEcosystemStore((state) => state.dialogs)
   if (!sessionId) return null
   const dialog = [...dialogs.values()].find((candidate) => candidate.sessionId === sessionId)
-  if (dialog) return <DialogBody dialog={dialog} />
+  if (dialog) return <DialogBody key={dialog.id} dialog={dialog} />
   return null
 }

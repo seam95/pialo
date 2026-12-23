@@ -86,6 +86,7 @@ import { workStepsI18n } from './work-steps.i18n';
 import { contextInspectorI18n } from './context-inspector.i18n';
 import { unifiedChangesI18n } from './unified-changes.i18n';
 import { workStatusLayoutI18n } from './work-status-layout.i18n';
+import { approvalDenyReasonI18n } from './approval-deny-reason.i18n';
 
 export const dict: Record<I18nKey, string> = {
   'quota.family.zen': 'Zen モデル',
@@ -282,6 +283,7 @@ export const dict: Record<I18nKey, string> = {
   ...contextInspectorI18n['ja'],
   ...unifiedChangesI18n['ja'],
   ...workStatusLayoutI18n['ja'],
+  ...approvalDenyReasonI18n['ja'],
   'terminalView.actions.attachSelection': '選択した出力を添付',
   'terminalView.actions.copySelection': '選択した出力をコピー',
   'terminalView.toast.selectionCopied': '出力をコピーしました',

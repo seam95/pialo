@@ -1161,3 +1161,7 @@ MCP 2026-07-28 的服务不保留会话，每个请求都带完整上下文，�
 ### 为什么暂时跳过 MCP 写工具交互审批
 
 此前 `mcp-host.ts` 会在调用未声明 `readOnlyHint: true` 的 MCP 工具时弹出四选项审批框，并把 `Always allow` 按项目与工具名写入 `mcp-grants.json`。该拦截现已暂时屏蔽，已启用 MCP 服务的工具调用直接放行，只保留服务不存在或已禁用时的拒绝逻辑。后续将由统一的权限体系替代，因此 `mcp-grants.json` 读写、RPC 撤销接口与 `toolCallDialog` 注入依赖暂时保留不动。
+
+### 审批拒绝原因透传
+
+`ExtUiResponse` 新增可选的 `reason` 字段，`session.extUiReply` 校验其长度上限为 4000 字符。`web-ui-context.ts` 在 `reply()` 中裁剪空白并在非空时随 `dismiss()` 传回挂起对话框；`toolCallDialog.selectForToolCallWithReason()` 返回 `{ choice, reason? }`，原有的 `selectForToolCall()` 仍只返回选中项以保持向后兼容。

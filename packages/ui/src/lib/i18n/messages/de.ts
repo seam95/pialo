@@ -85,6 +85,7 @@ import { workStepsI18n } from './work-steps.i18n';
 import { contextInspectorI18n } from './context-inspector.i18n';
 import { unifiedChangesI18n } from './unified-changes.i18n';
 import { workStatusLayoutI18n } from './work-status-layout.i18n';
+import { approvalDenyReasonI18n } from './approval-deny-reason.i18n';
 
 export const dict = {
   'quota.family.zen': 'Zen-Modelle',
@@ -281,6 +282,7 @@ export const dict = {
   ...contextInspectorI18n['de'],
   ...unifiedChangesI18n['de'],
   ...workStatusLayoutI18n['de'],
+  ...approvalDenyReasonI18n['de'],
   'common.language.german': 'Deutsch',
   'common.loading': 'Wird geladen...',
   'common.image.loading': 'Bild wird geladen',

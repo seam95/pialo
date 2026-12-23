@@ -86,6 +86,7 @@ import { workStepsI18n } from './work-steps.i18n';
 import { contextInspectorI18n } from './context-inspector.i18n';
 import { unifiedChangesI18n } from './unified-changes.i18n';
 import { workStatusLayoutI18n } from './work-status-layout.i18n';
+import { approvalDenyReasonI18n } from './approval-deny-reason.i18n';
 
 export const dict: Record<I18nKey, string> = {
   'quota.family.zen': 'Modelos Zen',
@@ -292,6 +293,7 @@ export const dict: Record<I18nKey, string> = {
   ...contextInspectorI18n['pt-BR'],
   ...unifiedChangesI18n['pt-BR'],
   ...workStatusLayoutI18n['pt-BR'],
+  ...approvalDenyReasonI18n['pt-BR'],
   'terminalView.actions.attachSelection': 'Anexar saída selecionada',
   'terminalView.actions.copySelection': 'Copiar saída selecionada',
   'terminalView.toast.selectionCopied': 'Saída copiada',

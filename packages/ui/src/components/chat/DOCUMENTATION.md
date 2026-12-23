@@ -342,3 +342,7 @@ session composer and its writes.
 `btwBoundaryMessageID` trims a pinned `/btw` transcript to the messages after
 the fork's inherited-history boundary. The same column still owns its own
 composer and sends to the fork.
+
+## 审批对话框拒绝说明
+
+`ExtUiPromptDialog` 仅在 `purpose === 'approval'` 的 `select` 或 `confirm` 对话框中提供按需展开的拒绝说明输入框，默认折叠。用户点击同意或非拒绝项时不发送 `reason`，仅在拒绝或关闭（`null`）时裁剪并透传非空说明；输入框内按 Enter（非输入法合成期间）阻止提交和冒泡，按 Escape 清空并失焦而不关闭对话框；切换 `dialog.id` 时重置输入状态，请求失败时保留草稿便于重试。

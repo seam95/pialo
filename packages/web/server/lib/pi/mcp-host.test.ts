@@ -129,7 +129,10 @@ function sessionHostFor(decision: () => Promise<string>) {
     config,
     agentDir,
     isProjectTrusted: () => false,
-    toolCallDialog: () => ({ selectForToolCall: decision }),
+    toolCallDialog: () => ({
+      selectForToolCall: decision,
+      selectForToolCallWithReason: async () => ({ choice: await decision() }),
+    }),
     publishStatus: () => {},
     publishLogin: () => {},
     getGeneration: async () => {
@@ -228,7 +231,10 @@ describe('MCP call admission', () => {
       agentDir,
       isProjectTrusted: () => false,
       isResourceEnabled: (id) => id !== 'builtin:tool-search',
-      toolCallDialog: () => ({ selectForToolCall: () => Promise.reject(new Error('must not ask for approval')) }),
+      toolCallDialog: () => ({
+        selectForToolCall: () => Promise.reject(new Error('must not ask for approval')),
+        selectForToolCallWithReason: () => Promise.reject(new Error('must not ask for approval')),
+      }),
       publishStatus: () => {},
       publishLogin: () => {},
       getGeneration: async () => {
