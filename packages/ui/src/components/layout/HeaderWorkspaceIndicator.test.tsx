@@ -197,7 +197,7 @@ const renderIndicator = async (directory: string, session?: Session) => {
   });
 };
 
-test('renders main checkout label with branch and opens Git context surface on click', async () => {
+test('renders main checkout label with branch and opens Files context surface on click', async () => {
   const mainDir = '/Users/dev/repo';
   useGitStore.setState({ directories: new Map([[mainDir, gitDirectoryState(true, 'main')]]) });
   useGlobalSessionsStore.getState().upsertSession(makeSession('s-main', mainDir));
@@ -214,13 +214,14 @@ test('renders main checkout label with branch and opens Git context surface on c
   expect(button?.textContent).toContain('Main');
   expect(button?.textContent).toContain('main');
   expect(button?.getAttribute('aria-label')).toContain('Project main directory, branch main');
+  expect(button?.getAttribute('aria-label')).toContain('Click to open Files');
 
   await act(async () => {
     button?.click();
   });
 
   const directoryKey = normalizeContextPanelDirectoryKey(mainDir);
-  expect(useUIStore.getState().contextPanelByDirectory[directoryKey]?.tabs.some((tab) => tab.mode === 'diff')).toBe(true);
+  expect(useUIStore.getState().contextPanelByDirectory[directoryKey]?.tabs.some((tab) => tab.mode === 'file')).toBe(true);
 });
 
 test('renders worktree label with branch for sessions inside a worktree', async () => {
@@ -280,7 +281,7 @@ test('uses the session directory for the context surface key and aria-pressed in
 
   const subdirKey = normalizeContextPanelDirectoryKey(wtSubdir);
   const rootKey = normalizeContextPanelDirectoryKey(wtRoot);
-  expect(useUIStore.getState().contextPanelByDirectory[subdirKey]?.tabs.some((tab) => tab.mode === 'diff')).toBe(true);
+  expect(useUIStore.getState().contextPanelByDirectory[subdirKey]?.tabs.some((tab) => tab.mode === 'file')).toBe(true);
   expect(useUIStore.getState().contextPanelByDirectory[rootKey]).toBeUndefined();
   expect(document.querySelector('button')?.getAttribute('aria-pressed')).toBe('true');
 });

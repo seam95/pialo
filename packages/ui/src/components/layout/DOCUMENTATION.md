@@ -470,7 +470,9 @@ and branch visible in the header prevents editing the main checkout by mistake
 when the work-status panel is collapsed or covered by a context panel.
 Putting the distinction in the header's own title subtitle or duplicating it
 inside the work-status card would either hide behind session tabs and panel
-toggles or split the signal across two places.
+toggles or split the signal across two places. Clicking the indicator toggles
+the Files surface for the session checkout; Git changes open from the rail and
+the work-status card.
 
 ### Why Git decides the checkout type and the indicator never follows the Git tab
 
