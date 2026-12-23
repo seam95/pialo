@@ -224,3 +224,10 @@ Extensions run inside the app and may call native `import()` or `createRequire()
 - 打包版非 AppImage 默认通过 `server-service/service.mjs` 独立子进程托管 `@pialo/web` 与 Pi 运行时，使桌面壳重启或窗口退出不会强制连带结束服务端；`dist-bundle/server-build.json` 记录 `@pialo/web`、`@pialo/contracts` 与锁文件摘要，避免升级桌面端后误附着旧版本服务。
 - `desktopKeepServerRunning` 默认保持 `false`，延续用户关闭/退出即停服的既有心智；用户可在「设置 -> 常规 -> 桌面应用」显式开启常驻后台，开启后退出菜单与托盘拆分「退出界面（保持服务运行）」与「完全退出（含后台服务）」。
 - `desktop_server_*` IPC 命令仅对本地桌面页面开放，绝不加入 `COMMANDS_SAFE_FOR_REMOTE`；`mintOutsideFileGrant` 优先经控制通道转发至当前后台服务子进程签发，确保授权缓存与 HTTP 服务端进程一致。
+
+### 为什么后台自动下载默认开启且在常驻忙碌时延后安装
+
+- `auto-update.mjs` 默认在打包版且支持原地更新（非 Linux `.deb`/`.rpm`、macOS 位于 `/Applications` 且代码签名支持原地替换）时后台静默下载新版本（可通过 `desktopAutoUpdateEnabled` 关闭），并通过 `update-transfer.mjs` 向全部应用窗口广播 `pialo:update-transfer` 与 `pialo:update-downloaded`。
+- 退出时 `planQuitUpdate` 决定安装策略：关闭常驻后台时直接停止服务并安装；开启常驻后台时仅当 `getUpdateIdleStatus()` 明确返回 `idle` 才停服安装，忙碌、超时或不可达一律返回 `defer` 并写入 `<userData>/deferred-update`，避免打断在跑回合、后台命令、定时任务或远程中继。
+- `createSystemShutdownTracker` 监听 Windows `query-session-end`/`session-end` 与 macOS/Linux `powerMonitor` `shutdown`，在系统关机或注销期间抑制安装器拉起；`tryInstallUpdateOnQuit` 启动后设置 5 秒兜底计时器，若安装器未接管退出则记录日志并正常退出主进程。
+- `idle-update.mjs` 提供的空闲更新队列在挂起/恢复时重置倒计时，在目标版本变化或主进程退出时取消，防止在错误版本或休眠唤醒瞬间误装。

@@ -1,14 +1,33 @@
 import React from 'react';
 
+import { listenDesktopUpdateEvents } from '@/lib/desktopUpdates';
 import { useUpdateStore } from '@/stores/useUpdateStore';
 
 export function useUpdatePolling() {
   const checkForUpdates = useUpdateStore((state) => state.checkForUpdates);
+  const applyBackgroundTransfer = useUpdateStore((state) => state.applyBackgroundTransfer);
+  const markBackgroundDownloaded = useUpdateStore((state) => state.markBackgroundDownloaded);
   const checkForUpdatesRef = React.useRef(checkForUpdates);
 
   React.useEffect(() => {
     checkForUpdatesRef.current = checkForUpdates;
   }, [checkForUpdates]);
+
+  React.useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+    void listenDesktopUpdateEvents({
+      onTransfer: applyBackgroundTransfer,
+      onDownloaded: markBackgroundDownloaded,
+    }).then((cleanup) => {
+      if (disposed) cleanup();
+      else unlisten = cleanup;
+    });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [applyBackgroundTransfer, markBackgroundDownloaded]);
 
   React.useEffect(() => {
     const initialDelayMs = 3000;

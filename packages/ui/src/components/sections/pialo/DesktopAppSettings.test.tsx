@@ -23,8 +23,9 @@ type ServerServiceReply = {
   startedAt: number | null;
 };
 
+type AutoUpdateReply = { enabled: boolean; supported: boolean };
 type InvokeArgs = { mode?: string; enabled?: boolean };
-type InvokeReply = KeepAwakeReply | ServerServiceReply | { keepRunning: boolean } | { supported: boolean; enabled: boolean } | boolean | null;
+type InvokeReply = KeepAwakeReply | ServerServiceReply | AutoUpdateReply | { keepRunning: boolean } | { supported: boolean; enabled: boolean } | boolean | null;
 
 describe('DesktopAppSettings keep-awake selector', () => {
   let windowInstance: Window;
@@ -34,8 +35,10 @@ describe('DesktopAppSettings keep-awake selector', () => {
   let calls: Array<{ command: string; args?: InvokeArgs }>;
   let status: KeepAwakeReply;
   let serverStatus: ServerServiceReply;
+  let autoUpdateStatus: AutoUpdateReply;
   let setReply: (nextMode: string) => Promise<InvokeReply>;
   let setKeepRunningReply: (enabled: boolean) => Promise<InvokeReply>;
+  let setAutoUpdateReply: (enabled: boolean) => Promise<InvokeReply>;
   let restartServerReply: () => Promise<boolean>;
   let saveStates: string[];
   let saveStateListener: ((event: Event) => void) | null = null;
@@ -80,6 +83,10 @@ describe('DesktopAppSettings keep-awake selector', () => {
         return restartServerReply();
       case 'desktop_server_quit_and_stop':
         return true;
+      case 'desktop_get_auto_update':
+        return { ...autoUpdateStatus };
+      case 'desktop_set_auto_update':
+        return setAutoUpdateReply(args?.enabled === true);
       default:
         return null;
     }
@@ -137,6 +144,11 @@ describe('DesktopAppSettings keep-awake selector', () => {
       blockedReason: 'unsupported',
       running: false,
       startedAt: null,
+    };
+    autoUpdateStatus = { enabled: true, supported: false };
+    setAutoUpdateReply = async (enabled) => {
+      autoUpdateStatus = { ...autoUpdateStatus, enabled };
+      return { ...autoUpdateStatus };
     };
     setKeepRunningReply = async (enabled) => {
       serverStatus = { ...serverStatus, keepRunning: enabled };
@@ -325,5 +337,34 @@ describe('DesktopAppSettings keep-awake selector', () => {
     expect(saveStates).toEqual(['saving', 'error']);
     expect(host.textContent).toContain('Failed to update background server setting.');
     expect(host.textContent).not.toContain('Quit and stop server');
+  });
+
+  test('toggles automatic background downloads and rolls back on IPC failure', async () => {
+    autoUpdateStatus = { enabled: true, supported: true };
+    await render();
+    const checkbox = host.querySelector<HTMLElement>('[aria-label="Download updates automatically"]');
+    if (!checkbox) throw new Error('auto-update checkbox not found');
+    await act(async () => {
+      checkbox.click();
+    });
+    await act(async () => {});
+    expect(calls.filter((entry) => entry.command === 'desktop_set_auto_update')).toEqual([
+      { command: 'desktop_set_auto_update', args: { enabled: false } },
+    ]);
+    expect(saveStates).toEqual(['saving', 'saved']);
+
+    setAutoUpdateReply = async () => null;
+    await act(async () => {
+      checkbox.click();
+    });
+    await act(async () => {});
+    expect(saveStates).toEqual(['saving', 'saved', 'saving', 'error']);
+    expect(host.textContent).toContain('Failed to update automatic download setting.');
+  });
+
+  test('hides automatic background downloads when unsupported', async () => {
+    autoUpdateStatus = { enabled: true, supported: false };
+    await render();
+    expect(host.querySelector('[aria-label="Download updates automatically"]')).toBeNull();
   });
 });

@@ -38,6 +38,14 @@ export const DESKTOP_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     isAvailable: (ctx) => ctx.isDesktopLocalOrigin,
   },
   {
+    id: 'sessions.desktop-auto-update',
+    page: 'general',
+    titleKey: 'settings.pialo.desktopUpdate.field.autoDownload',
+    descriptionKey: 'settings.pialo.desktopUpdate.field.autoDownloadDescription',
+    keywords: ['desktop', 'update', 'download', 'auto', 'background', '更新', '自动下载'],
+    isAvailable: (ctx) => ctx.isDesktopLocalOrigin,
+  },
+  {
     id: 'sessions.desktop-keep-awake',
     page: 'general',
     titleKey: 'settings.pialo.desktopNetwork.field.keepAwake',

@@ -26,6 +26,7 @@ import {
   type DesktopKeepAwakeMode,
   type DesktopServerServiceStatus,
 } from '@/lib/desktop';
+import { getDesktopAutoUpdate, setDesktopAutoUpdate } from '@/lib/desktopUpdates';
 import { useI18n } from '@/lib/i18n';
 import { loadDesktopSettings, reportSettingsSaveState, updateDesktopSettings } from '@/lib/persistence';
 import {
@@ -64,6 +65,9 @@ export const DesktopAppSettings: React.FC = () => {
   const [isSavingKeepRunning, setIsSavingKeepRunning] = React.useState(false);
   const [isRestartingServer, setIsRestartingServer] = React.useState(false);
   const [serverNotice, setServerNotice] = React.useState<string | null>(null);
+  const [autoUpdateSupported, setAutoUpdateSupported] = React.useState(false);
+  const [autoUpdateEnabled, setAutoUpdateEnabled] = React.useState(true);
+  const [isSavingAutoUpdate, setIsSavingAutoUpdate] = React.useState(false);
   const [appError, setAppError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
@@ -178,6 +182,27 @@ export const DesktopAppSettings: React.FC = () => {
       if (!cancelled) {
         setServerStatus(status);
       }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isLocalDesktop]);
+
+  React.useEffect(() => {
+    if (!isLocalDesktop) {
+      setAutoUpdateSupported(false);
+      return;
+    }
+
+    let cancelled = false;
+    void (async () => {
+      const status = await getDesktopAutoUpdate();
+      if (cancelled) {
+        return;
+      }
+      setAutoUpdateSupported(status?.supported === true);
+      setAutoUpdateEnabled(status?.enabled !== false);
     })();
 
     return () => {
@@ -339,6 +364,32 @@ export const DesktopAppSettings: React.FC = () => {
     await quitAndStopDesktopServer();
   }, [serverStatus]);
 
+  const handleAutoUpdateToggle = React.useCallback(async (nextValue: boolean) => {
+    if (!autoUpdateSupported || isSavingAutoUpdate) {
+      return;
+    }
+    const previous = autoUpdateEnabled;
+    setAutoUpdateEnabled(nextValue);
+    setIsSavingAutoUpdate(true);
+    setAppError(null);
+    reportSettingsSaveState('saving');
+    try {
+      const result = await setDesktopAutoUpdate(nextValue);
+      if (!result) {
+        throw new Error(t('settings.pialo.desktopUpdate.error.saveFailed'));
+      }
+      setAutoUpdateSupported(result.supported);
+      setAutoUpdateEnabled(result.enabled);
+      reportSettingsSaveState('saved');
+    } catch (cause) {
+      setAutoUpdateEnabled(previous);
+      setAppError(cause instanceof Error ? cause.message : t('settings.pialo.desktopUpdate.error.saveFailed'));
+      reportSettingsSaveState('error');
+    } finally {
+      setIsSavingAutoUpdate(false);
+    }
+  }, [autoUpdateEnabled, autoUpdateSupported, isSavingAutoUpdate, t]);
+
   const handleSaveAndRestart = React.useCallback(async () => {
     setIsSaving(true);
     setAppError(null);
@@ -361,7 +412,7 @@ export const DesktopAppSettings: React.FC = () => {
   }, [draftLinuxNativeFrame, t]);
 
   const showServerSetting = Boolean(serverStatus && (serverStatus.supported || serverStatus.blockedReason === 'appimage'));
-  const hasAppSettings = launchAtLoginSupported || isLinuxDesktop || minimizeToTraySupported || keepAwakeSupported || showServerSetting;
+  const hasAppSettings = launchAtLoginSupported || isLinuxDesktop || minimizeToTraySupported || keepAwakeSupported || showServerSetting || autoUpdateSupported;
 
   if (!hasAppSettings) {
     return null;
@@ -442,6 +493,21 @@ export const DesktopAppSettings: React.FC = () => {
             label={t('settings.pialo.desktopServer.field.keepRunning')}
             info={t('settings.pialo.desktopServer.field.keepRunningDescription')}
             ariaLabel={t('settings.pialo.desktopServer.field.keepRunningAria')}
+          />
+        ) : null}
+
+        {autoUpdateSupported ? (
+          <SettingsCheckboxRow
+            settingsItem="sessions.desktop-auto-update"
+            checked={autoUpdateEnabled}
+            onChange={(checked) => {
+              if (checked === autoUpdateEnabled) return;
+              void handleAutoUpdateToggle(checked);
+            }}
+            disabled={isSavingAutoUpdate}
+            label={t('settings.pialo.desktopUpdate.field.autoDownload')}
+            info={t('settings.pialo.desktopUpdate.field.autoDownloadDescription')}
+            ariaLabel={t('settings.pialo.desktopUpdate.field.autoDownloadAria')}
           />
         ) : null}
 

@@ -317,4 +317,36 @@ describe('useUpdateStore checkForUpdates', () => {
     expect(useUpdateStore.getState().downloaded).toBe(false)
     expect(useUpdateStore.getState().info?.installBlocked).toBe('manual-install')
   })
+
+  test('applies background transfer and downloaded events only for the currently offered version', () => {
+    useUpdateStore.setState({
+      ...downloadedState,
+      downloading: false,
+      downloaded: false,
+      progress: null,
+      info: { available: true, currentVersion: '1.0.0', version: '2.0.0' },
+    })
+
+    useUpdateStore.getState().applyBackgroundTransfer({
+      version: '1.9.0',
+      status: 'downloading',
+      progress: { downloaded: 5, total: 10 },
+    })
+    expect(useUpdateStore.getState().downloading).toBe(false)
+
+    useUpdateStore.getState().applyBackgroundTransfer({
+      version: '2.0.0',
+      status: 'downloading',
+      progress: { downloaded: 15, total: 30 },
+    })
+    expect(useUpdateStore.getState().downloading).toBe(true)
+    expect(useUpdateStore.getState().progress).toEqual({ downloaded: 15, total: 30 })
+
+    useUpdateStore.getState().markBackgroundDownloaded({ version: '1.9.0', channel: 'stable' })
+    expect(useUpdateStore.getState().downloaded).toBe(false)
+
+    useUpdateStore.getState().markBackgroundDownloaded({ version: '2.0.0', channel: 'stable' })
+    expect(useUpdateStore.getState().downloading).toBe(false)
+    expect(useUpdateStore.getState().downloaded).toBe(true)
+  })
 })

@@ -90,7 +90,10 @@ import { assertUpdaterCapability, enableMacosDirectContentsUpdates, inspectMacCo
 import { makeAppImageInstallAtomic } from './appimage-install.mjs';
 import { relaunchInstalledApp, runsFromAppImage } from './linux-relaunch.mjs';
 import { installDownloadedDesktopUpdate } from './update-install.mjs';
-import { buildDesktopUpdateCheckResult, checkForDesktopUpdate, downloadPendingDesktopUpdate, formatDesktopReleaseNotes, markDesktopUpdateDownloaded } from './updater-check.mjs';
+import { buildDesktopUpdateCheckResult, checkForDesktopUpdate, formatDesktopReleaseNotes } from './updater-check.mjs';
+import { createSystemShutdownTracker, downloadDesktopUpdateWithProgress, handleDesktopUpdatePreferenceCommand, isAutoUpdateSupported, planQuitUpdate, readAutoUpdateEnabled, startBackgroundDesktopUpdateDownload, tryInstallUpdateOnQuit } from './auto-update.mjs';
+import { createUpdateTransfer } from './update-transfer.mjs';
+import { createIdleUpdateQueue } from './idle-update.mjs';
 import { resolveUpdaterChannel } from './updater-channel.mjs';
 import { createContextMenuLabels, menuLabel, normalizeMenuLocale, roleMenuItem } from './menu-locales.mjs';
 import { menuAccelerator, normalizeMenuShortcuts } from './menu-shortcuts.mjs';
@@ -437,6 +440,7 @@ const prepareForQuit = () => {
   }
 
   keepAwake.dispose();
+  idleUpdateQueue.stop();
 
   return Promise.all([flushRendererStorage(), shutdownBackgroundServices(), windowGeometryState.settled()]);
 };
@@ -449,27 +453,49 @@ const devRelaunchExitCode = Number(process.env.PIALO_ELECTRON_DEV_RELAUNCH_EXIT_
 
 const relaunchApp = () => devRelaunchExitCode || relaunchInstalledApp({ app, isLinuxPackageInstall });
 
-const performConfirmedQuit = async ({ relaunch = false } = {}) => {
+const systemShutdown = createSystemShutdownTracker({ log, onCommitted: () => { state.quitRequested = true; } });
+const deferredUpdateFile = () => path.join(app.getPath('userData'), 'deferred-update');
+const updateReleaseKey = (version) => `${APP_VERSION}:${state.updaterChannel}:${version}`;
+const isDesktopAutoUpdateEnabled = () => readAutoUpdateEnabled(readSettingsRoot);
+const isDesktopAutoUpdateSupported = () => isAutoUpdateSupported({
+  app,
+  isLinuxPackageInstall,
+  isMacSignatureSupported: () => getMacUpdateSignature().supported,
+});
+const quitUpdateCandidate = () => (
+  state.pendingUpdate?.downloaded && isDesktopAutoUpdateEnabled() && isDesktopAutoUpdateSupported()
+    ? state.pendingUpdate
+    : null
+);
+
+const performConfirmedQuit = async ({ relaunch = false, installOnQuit = true, candidate = quitUpdateCandidate(), deferred = false } = {}) => {
   if (state.updateInstallPending) {
     log.info('[electron] quit suppressed: update install owns the exit');
     return;
   }
   if (state.quitInProgress) return;
   state.quitInProgress = true;
-
+  const osShuttingDown = systemShutdown.isActive();
+  const release = !relaunch && installOnQuit && !osShuttingDown && candidate === quitUpdateCandidate() ? candidate : null;
+  const plan = deferred && release ? 'defer' : await planQuitUpdate({ release, keepRunning: keepsServerAfterQuit(), server: state.serverHandle });
+  const installAfterQuit = plan === 'install' && release === quitUpdateCandidate() && !systemShutdown.isActive();
+  if (plan === 'defer') {
+    log.info('[electron] update deferred on quit: background server not confirmed idle');
+    try { fs.writeFileSync(deferredUpdateFile(), updateReleaseKey(release.version)); } catch (error) { log.warn('[electron] could not save update deferral', error); }
+  }
+  if (installAfterQuit) state.stopServerOnQuit = true;
   try {
     await prepareForQuit();
   } catch (error) {
     log.warn('[electron] background shutdown failed:', error);
   } finally {
+    if (installAfterQuit && release === state.pendingUpdate && !systemShutdown.isActive() && tryInstallUpdateOnQuit({ app, autoUpdater, state, log, readAutoUpdateEnabled: isDesktopAutoUpdateEnabled, isLinuxPackageInstall, isMacSignatureSupported: () => getMacUpdateSignature().supported, onFallbackExit: () => app.exit(0) })) return;
     app.exit(relaunch ? relaunchApp() : 0);
   }
 };
 
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
-  process.on(signal, () => {
-    void performConfirmedQuit();
-  });
+  process.on(signal, () => void performConfirmedQuit({ installOnQuit: false }));
 }
 
 const macLoginAgent = process.platform === 'darwin' && app.isPackaged
@@ -509,15 +535,17 @@ const serverServiceCommands = createServerServiceCommands({
   },
 });
 
-const requestQuitWithConfirmation = async ({ stopServer = false } = {}) => {
-  if (!stopServer && keepsServerAfterQuit()) {
-    performConfirmedQuit();
+const requestQuitWithConfirmation = async ({ stopServer = false, relaunch = false, installOnQuit = true } = {}) => {
+  const candidate = !relaunch && installOnQuit ? quitUpdateCandidate() : null;
+  const plan = await planQuitUpdate({ release: candidate, keepRunning: !stopServer && keepsServerAfterQuit(), server: state.serverHandle });
+  if (!stopServer && plan !== 'install' && keepsServerAfterQuit()) {
+    await performConfirmedQuit({ relaunch, installOnQuit, candidate, deferred: plan === 'defer' });
     return;
   }
   await refreshQuitRiskFlags();
 
   if (!shouldRequireQuitConfirmation()) {
-    performConfirmedQuit();
+    await performConfirmedQuit({ relaunch, installOnQuit, candidate, deferred: plan === 'defer' });
     return;
   }
 
@@ -542,7 +570,7 @@ const requestQuitWithConfirmation = async ({ stopServer = false } = {}) => {
       buttons: ['Quit', 'Cancel'], defaultId: 1, cancelId: 1,
     });
     state.quitConfirmationPending = false;
-    if (result.response === 0) performConfirmedQuit();
+    if (result.response === 0) await performConfirmedQuit({ relaunch, installOnQuit, candidate, deferred: plan === 'defer' });
     else if (stopServer) state.stopServerOnQuit = false;
   } catch (error) {
     state.quitConfirmationPending = false;
@@ -2427,8 +2455,25 @@ const readUpdateChannel = () => normalizeUpdateChannel(readSettingsRoot().deskto
 
 const getMacUpdateSignature = () => (state.macUpdateSignature ??= inspectMacCodeSignature({ packaged: app.isPackaged }));
 
+const backgroundTransfer = createUpdateTransfer({ state, emitToAllWindows });
+const idleUpdateQueue = createIdleUpdateQueue({
+  readIdle: () => state.serverHandle?.getUpdateIdleStatus?.() ?? Promise.resolve({ state: 'busy' }),
+  install: () => installDownloadedUpdate(),
+});
+const maybeDownloadUpdateInBackground = () => {
+  void startBackgroundDesktopUpdateDownload({
+    app, autoUpdater, state, log, readAutoUpdateEnabled: isDesktopAutoUpdateEnabled,
+    isLinuxPackageInstall, isMacSignatureSupported: () => getMacUpdateSignature().supported,
+    onTransfer: backgroundTransfer.publish,
+  });
+};
+
 const applyUpdaterChannel = (channel) => {
-  if (state.updaterChannel !== null && state.updaterChannel !== channel) state.pendingUpdate = null;
+  if (state.updaterChannel !== null && state.updaterChannel !== channel) {
+    backgroundTransfer.reset();
+    state.pendingUpdate = null;
+    void idleUpdateQueue.noteRelease(null);
+  }
   const feed = resolveUpdaterFeed({ testBuild: UPDATER_E2E_BUILD, channel });
   state.updaterChannel = channel;
   state.updaterSource = feed ? feed.provider : 'none';
@@ -2453,9 +2498,7 @@ const applyUpdaterChannel = (channel) => {
 };
 
 const setupAutoUpdater = () => {
-  if (!app.isPackaged) {
-    return;
-  }
+  if (!app.isPackaged) return;
   enableMacosDirectContentsUpdates({ app, systemPreferences });
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = false;
@@ -2464,34 +2507,8 @@ const setupAutoUpdater = () => {
   autoUpdater.disableWebInstaller = false;
   autoUpdater.logger = log;
   if (runsFromAppImage({ app, isLinuxPackageInstall })) makeAppImageInstallAtomic({ updater: autoUpdater, log });
-  if (!applyUpdaterChannel(readUpdateChannel())) {
-    return;
-  }
-
-  autoUpdater.on('download-progress', (progress) => {
-    const total = Number(progress.total || 0);
-    const transferred = Number(progress.transferred || 0);
-    setTaskbarProgress(total > 0 ? Math.max(0, Math.min(1, transferred / total)) : 0.01);
-    emitToAllWindows('pialo:update-progress', mapUpdaterProgressEvent({
-      event: 'Progress',
-      data: {
-        chunkLength: Math.max(0, Math.round(progress.bytesPerSecond || 0)),
-        downloaded: Math.round(progress.transferred || 0),
-        total: Math.round(progress.total || 0),
-      },
-    }));
-  });
-
-  autoUpdater.on('update-downloaded', (info) => {
-    log.info(`[electron] update-downloaded version=${info?.version || 'unknown'}`);
-    setTaskbarProgress(-1);
-    markDesktopUpdateDownloaded(state.pendingUpdate, info);
-  });
-
-  autoUpdater.on('error', (err) => {
-    setTaskbarProgress(-1);
-    log.error('[electron] autoUpdater error', err);
-  });
+  if (!applyUpdaterChannel(readUpdateChannel())) return;
+  backgroundTransfer.attach({ autoUpdater, log, setTaskbarProgress, mapUpdaterProgressEvent, idleUpdateController: idleUpdateQueue });
 };
 
 const installDownloadedUpdate = () => installDownloadedDesktopUpdate({
@@ -3298,76 +3315,43 @@ const handleInvoke = async (browserWindow, command, args = {}, senderFrame = nul
       return null;
     }
 
-    case 'desktop_get_update_channel': {
-      return { channel: readUpdateChannel() };
-    }
-
-    case 'desktop_set_update_channel': {
-      if (!isUpdateChannel(args?.channel)) {
-        throw new Error('Unknown update channel');
-      }
-      const channel = args.channel;
-      await mutateSettingsRoot((root) => {
-        root.desktopUpdateChannel = channel;
+    case 'desktop_get_update_channel':
+    case 'desktop_set_update_channel':
+    case 'desktop_get_auto_update':
+    case 'desktop_set_auto_update':
+      return handleDesktopUpdatePreferenceCommand({
+        command,
+        args,
+        readUpdateChannel,
+        isUpdateChannel,
+        readAutoUpdateEnabled: isDesktopAutoUpdateEnabled,
+        isSupported: isDesktopAutoUpdateSupported,
+        mutateSettingsRoot,
+        onAutoUpdateEnabled: maybeDownloadUpdateInBackground,
       });
-      return { channel };
-    }
 
     case 'desktop_check_for_updates': {
-      if (state.updaterDisabled) {
-        return { available: false, currentVersion: APP_VERSION, disabled: true };
-      }
+      if (state.updaterDisabled) return { available: false, currentVersion: APP_VERSION, disabled: true };
       assertUpdaterCapability({ packaged: app.isPackaged });
-      if (state.updateCheck && readUpdateChannel() !== state.updaterChannel) {
-        await state.updateCheck.catch(() => null);
-      }
-      const channel = readUpdateChannel();
-      if (!applyUpdaterChannel(channel)) {
-        return { available: false, currentVersion: APP_VERSION, disabled: true };
-      }
+      if (state.updateCheck && readUpdateChannel() !== state.updaterChannel) await state.updateCheck.catch(() => null);
+      if (!applyUpdaterChannel(readUpdateChannel())) return { available: false, currentVersion: APP_VERSION, disabled: true };
       const currentVersion = APP_VERSION;
-      const check = checkForDesktopUpdate({
-        autoUpdater,
-        currentVersion,
-        pendingUpdate: state.pendingUpdate,
-      });
+      const check = checkForDesktopUpdate({ autoUpdater, currentVersion, pendingUpdate: state.pendingUpdate });
       state.updateCheck = check;
       let result;
-      try {
-        result = await check;
-      } finally {
-        if (state.updateCheck === check) state.updateCheck = null;
-      }
+      try { result = await check; } finally { if (state.updateCheck === check) state.updateCheck = null; }
       const { available, updateInfo, nextVersion, pendingUpdate } = result;
       state.pendingUpdate = pendingUpdate;
+      const manualInstallRequired = !getMacUpdateSignature().supported;
+      if (available && !manualInstallRequired) maybeDownloadUpdateInBackground();
       const body = formatDesktopReleaseNotes(updateInfo?.releaseNotes) || await parseRelevantChangelogNotes(currentVersion, nextVersion);
-      return buildDesktopUpdateCheckResult({ available, currentVersion, nextVersion, updateInfo, body, releaseUrl: buildGitHubReleaseUrl(nextVersion, process.env, { testBuild: UPDATER_E2E_BUILD }), manualInstallRequired: !getMacUpdateSignature().supported });
+      return buildDesktopUpdateCheckResult({ available, currentVersion, nextVersion, updateInfo, body, releaseUrl: buildGitHubReleaseUrl(nextVersion, process.env, { testBuild: UPDATER_E2E_BUILD }), manualInstallRequired });
     }
 
     case 'desktop_download_and_install_update':
       if (state.updaterDisabled) throw new Error('Updates are not configured for this installation');
-      assertUpdaterCapability({ packaged: app.isPackaged });
       if (!getMacUpdateSignature().supported) throw new Error('This macOS build uses an ad-hoc or missing code signature and cannot install updates in place. Download the latest release from GitHub.');
-      if (!state.pendingUpdate) {
-        throw new Error('No pending update');
-      }
-      setTaskbarProgress(0.01);
-      emitToAllWindows('pialo:update-progress', mapUpdaterProgressEvent({
-        event: 'Started',
-        data: {
-          contentLength: null,
-        },
-      }));
-      try {
-        await downloadPendingDesktopUpdate({ autoUpdater, state });
-        emitToAllWindows('pialo:update-progress', mapUpdaterProgressEvent({
-          event: 'Finished',
-          data: {},
-        }));
-        return null;
-      } finally {
-        setTaskbarProgress(-1);
-      }
+      return downloadDesktopUpdateWithProgress({ app, autoUpdater, state, assertUpdaterCapability, setTaskbarProgress, emitToAllWindows, mapUpdaterProgressEvent });
 
     case 'desktop_restart': {
       const applyUpdate = Boolean(state.pendingUpdate?.downloaded && app.isPackaged && !state.updaterDisabled);
@@ -4255,6 +4239,7 @@ app.whenReady().then(async () => {
   registerPackagedUiProtocol();
   keepCameraFromAppWindows({ session: session.defaultSession, log });
   setupAutoUpdater();
+  systemShutdown.attachApp({ app, BrowserWindow, powerMonitor });
 
   applyApplicationMenu();
   if (process.platform === 'darwin') {
@@ -4317,7 +4302,11 @@ app.whenReady().then(async () => {
   replayDeferredAppEvents();
   scheduleCompileCacheSettle();
 
+  powerMonitor.on('suspend', () => {
+    void idleUpdateQueue.noteSuspend();
+  });
   powerMonitor.on('resume', () => {
+    void idleUpdateQueue.noteResume();
     emitToAllWindows('pialo:system-resume', { timestamp: Date.now() });
   });
 }).catch((error) => {

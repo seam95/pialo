@@ -28,4 +28,5 @@
 - `getUpdateIdleStatus()` fails closed: control-channel errors, timeouts, or unrecognized payloads report `{ state: 'busy', reasons: ['unreachable'] }` so updates never kill active work.
 - Linux `systemd-run` probes are never cached on failure, so transient user-bus unavailability does not permanently disable OOM isolation.
 - When `desktopKeepServerRunning` is off or a stop is requested, the main process refuses to skip `getQuitRiskStatus` confirmation and stops the service before exiting.
+- When `desktopKeepServerRunning` is on and a downloaded update exists at quit time, the main process checks `getUpdateIdleStatus()` and defers installation (leaving the service running and writing `<userData>/deferred-update`) whenever the service is busy or unreachable.
 - Pialo has no enterprise mode; this directory never checks enterprise-mode flags or policy files.

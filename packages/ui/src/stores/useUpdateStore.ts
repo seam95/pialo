@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { z } from 'zod';
 import type { UpdateInfo, UpdateProgress } from '@/lib/desktop';
+import type { DesktopUpdateDownloaded, DesktopUpdateTransfer } from '@/lib/desktopUpdates';
 import { getDeviceInfo } from '@/lib/device';
 import {
   checkForDesktopUpdates,
@@ -36,6 +37,8 @@ interface UpdateStore extends UpdateState {
   checkForUpdates: () => Promise<number | null>;
   downloadUpdate: () => Promise<void>;
   restartToUpdate: () => Promise<void>;
+  applyBackgroundTransfer: (transfer: DesktopUpdateTransfer) => void;
+  markBackgroundDownloaded: (release: DesktopUpdateDownloaded) => void;
   dismiss: () => void;
   reset: () => void;
 }
@@ -331,6 +334,28 @@ export const useUpdateStore = create<UpdateStore>()((set, get) => ({
     } catch (error) {
       set({ installing: false, error: getUpdateInstallErrorMessage(error instanceof Error ? error : new Error(String(error))) });
     }
+  },
+
+  applyBackgroundTransfer: (transfer) => {
+    const { available, info } = get();
+    if (!available || info?.version !== transfer.version) return;
+    if (transfer.status === 'downloading') {
+      if (transfer.progress) {
+        set({ downloading: true, error: null, progress: transfer.progress });
+      } else {
+        set({ downloading: true, error: null });
+      }
+    } else if (transfer.status === 'ready') {
+      set({ downloading: false, downloaded: true });
+    } else {
+      set({ downloading: false });
+    }
+  },
+
+  markBackgroundDownloaded: (release) => {
+    const { available, info } = get();
+    if (!available || info?.version !== release.version) return;
+    set({ downloading: false, downloaded: true });
   },
 
   dismiss: () => {
