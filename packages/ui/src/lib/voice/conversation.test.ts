@@ -275,26 +275,36 @@ describe('Conversation', () => {
         ctx.conversation.end();
     });
 
-    test('stops worker without re-enqueueing trailing audio on draftFailed', async () => {
+    test('stops worker without re-enqueueing trailing audio on draftFailed and cancels active capture', async () => {
+        let rejectFirst: ((error: Error) => void) | undefined;
         const ctx = setup({
-            finish: async () => { throw new Error('offline'); },
+            finish: async (sender) => {
+                if (sender === ctx.senders[0]) {
+                    return new Promise((_, reject) => { rejectFirst = reject; });
+                }
+                return { text: 'unused' };
+            },
         });
         ctx.conversation.start();
         await flush();
 
         ctx.emitUtterance(ctx.workers[0]!);
-        for (let i = 0; i < 3; i += 1) {
+        for (let i = 0; i < 940; i += 1) {
             ctx.workers[0]?.emitFrame(new Int16Array(VAD_FRAME_SAMPLES).fill(80), 0.95);
         }
+        expect(ctx.senders).toHaveLength(2);
+        rejectFirst?.(new Error('offline'));
         await flush();
 
         expect(ctx.phases).toContain('draftFailed');
         expect(ctx.workers[0]?.terminated).toBe(true);
-        expect(ctx.senders).toHaveLength(1);
+        expect(ctx.senders[0]?.cleared).toBe(false);
+        expect(ctx.senders[1]?.cancelled).toBe(true);
+        expect(ctx.senders[1]?.cleared).toBe(true);
         ctx.conversation.end();
     });
 
-    test('does not trip MAX_BACKLOG_FRAMES during cold start with large initial chunks', async () => {
+    test('keeps cold-start warmup frames separate from steady-state MAX_BACKLOG_FRAMES', async () => {
         const ctx = setup();
         const chunk = int16ToBase64(new Int16Array(VAD_FRAME_SAMPLES).fill(5));
         const chunks = Array.from({ length: 140 }, () => chunk);
@@ -302,8 +312,18 @@ describe('Conversation', () => {
         ctx.conversation.start(() => ({ chunks }));
         await flush();
 
+        for (let i = 0; i < 50; i += 1) {
+            ctx.conversation.accept(new Int16Array(VAD_FRAME_SAMPLES).fill(5));
+        }
+        ctx.workers[0]?.onmessage?.(new MessageEvent('message', { data: 'ready' }));
         ctx.conversation.accept(new Int16Array(VAD_FRAME_SAMPLES).fill(5));
         expect(ctx.phases).not.toContain('failed');
+        expect(ctx.workers[0]?.posted.length).toBe(191);
+
+        for (let i = 0; i < 128; i += 1) {
+            ctx.conversation.accept(new Int16Array(VAD_FRAME_SAMPLES).fill(5));
+        }
+        expect(ctx.phases).toContain('failed');
         ctx.conversation.end();
     });
 });

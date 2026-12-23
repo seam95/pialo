@@ -184,6 +184,7 @@ test('handleDesktopUpdatePreferenceCommand validates channel and auto-update fla
   const settings = { desktopUpdateChannel: 'stable', desktopAutoUpdateEnabled: true };
   let enabledHook = 0;
   let disabledHook = 0;
+  const changedChannels = [];
   const run = (command, args) => handleDesktopUpdatePreferenceCommand({
     command,
     args,
@@ -192,11 +193,13 @@ test('handleDesktopUpdatePreferenceCommand validates channel and auto-update fla
     readAutoUpdateEnabled: () => settings.desktopAutoUpdateEnabled !== false,
     isSupported: () => true,
     mutateSettingsRoot: async (mutate) => { mutate(settings); },
+    onChannelChanged: (channel) => { changedChannels.push(channel); },
     onAutoUpdateEnabled: () => { enabledHook += 1; },
     onAutoUpdateDisabled: () => { disabledHook += 1; },
   });
   assert.deepEqual(await run('desktop_get_update_channel'), { channel: 'stable' });
   assert.deepEqual(await run('desktop_set_update_channel', { channel: 'canary' }), { channel: 'canary' });
+  assert.deepEqual(changedChannels, ['canary']);
   await assert.rejects(() => run('desktop_set_update_channel', { channel: 'nightly' }), /Unknown update channel/);
   assert.deepEqual(await run('desktop_get_auto_update'), { enabled: true, supported: true });
   assert.deepEqual(await run('desktop_set_auto_update', { enabled: false }), { enabled: false, supported: true });

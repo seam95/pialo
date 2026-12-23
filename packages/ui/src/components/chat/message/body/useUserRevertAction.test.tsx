@@ -102,7 +102,7 @@ beforeEach(() => {
   focusCount = 0;
   replaceCalls = [];
   loaderStatus = 'idle';
-  useInputStore.setState({ pendingInputText: '', pendingInputMode: 'append', pendingInputTarget: null });
+  useInputStore.setState({ pendingInputText: '', pendingInputMode: 'append', pendingInputTarget: null, pendingSessionRestores: new Map() });
   useSessionUIStore.setState({ currentSessionId: sessionId });
   const identity = createChatDraftIdentity(getRuntimeKey(), directory, sessionId);
   if (identity) clearChatDraft(identity);
@@ -153,8 +153,9 @@ describe('useUserRevertAction', () => {
       });
 
       expect(navigateSpy.mock.calls).toEqual([[{ sessionId, targetId: 'entry-1' }]]);
-      expect(useInputStore.getState().pendingInputText).toBe('Restored prompt');
-      expect(useInputStore.getState().pendingInputTarget).toBe(sessionId);
+      expect(useInputStore.getState().pendingSessionRestores.get(sessionId)).toBe('Restored prompt');
+      expect(useInputStore.getState().consumePendingSessionRestore('ses-other')).toBeNull();
+      expect(useInputStore.getState().consumePendingSessionRestore(sessionId)).toBe('Restored prompt');
       expect(replaceCalls).toEqual([{ target: { directory, sessionID: sessionId }, limit: 500 }]);
       expect(latestAction?.isRevertDialogOpen).toBe(false);
       expect(focusCount).toBe(1);
@@ -175,8 +176,9 @@ describe('useUserRevertAction', () => {
         await latestAction?.handleConfirmRevert();
       });
 
-      expect(useInputStore.getState().pendingInputText).toBe('Restored prompt');
-      expect(useInputStore.getState().pendingInputTarget).toBe(sessionId);
+      expect(useInputStore.getState().pendingSessionRestores.get(sessionId)).toBe('Restored prompt');
+      expect(useInputStore.getState().consumePendingSessionRestore('ses-other')).toBeNull();
+      expect(useInputStore.getState().consumePendingSessionRestore(sessionId)).toBe('Restored prompt');
       expect(focusCount).toBe(0);
     } finally {
       navigateSpy.mockRestore();
@@ -195,7 +197,7 @@ describe('useUserRevertAction', () => {
         await latestAction?.handleConfirmRevert();
       });
 
-      expect(useInputStore.getState().pendingInputText).toBe('');
+      expect(useInputStore.getState().pendingSessionRestores.get(sessionId)).toBeUndefined();
       expect(replaceCalls).toHaveLength(1);
       expect(latestAction?.isRevertDialogOpen).toBe(false);
     } finally {
@@ -235,7 +237,7 @@ describe('useUserRevertAction', () => {
         await latestAction?.handleConfirmRevert();
       });
       expect(latestAction?.isRevertDialogOpen).toBe(false);
-      expect(useInputStore.getState().pendingInputText).toBe('');
+      expect(useInputStore.getState().pendingSessionRestores.size).toBe(0);
       expect(replaceCalls).toEqual([]);
 
       navigateSpy.mockRejectedValueOnce(new Error('SESSION_BUSY'));
@@ -245,7 +247,7 @@ describe('useUserRevertAction', () => {
       });
       expect(latestAction?.isRevertDialogOpen).toBe(true);
       expect(errorSpy.mock.calls).toEqual([['SESSION_BUSY']]);
-      expect(useInputStore.getState().pendingInputText).toBe('');
+      expect(useInputStore.getState().pendingSessionRestores.size).toBe(0);
     } finally {
       navigateSpy.mockRestore();
       errorSpy.mockRestore();

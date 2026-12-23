@@ -3,6 +3,7 @@ import { useMobileAppActions } from '@/apps/mobileAppContext';
 import { canReplayTour, REPLAY_TOUR } from '@/components/onboarding/tour';
 import { useI18n } from '@/lib/i18n';
 import { isCapacitorApp } from '@/lib/platform';
+import { getRuntimeKey } from '@/lib/runtime-switch';
 import { useEnterprisePolicyStore } from '@/stores/useEnterprisePolicyStore';
 import { useUIStore } from '@/stores/useUIStore';
 import { useUpdateStore } from '@/stores/useUpdateStore';
@@ -30,17 +31,18 @@ export const AboutSettings: React.FC<{ initialUpdateDialogOpen?: boolean }> = ({
   const { t } = useI18n();
   const { isMobile } = useDeviceInfo();
   const mobileApp = useMobileAppActions();
-  const policyStatus = useEnterprisePolicyStore((state) => state.status);
+  const runtimeKey = getRuntimeKey();
   const tourAvailable = canReplayTour({
     isMobile,
     isCapacitor: isCapacitorApp(),
     isHostedMobile: Boolean(mobileApp),
   });
   React.useEffect(() => {
-    if (policyStatus === 'idle' || policyStatus === 'error') {
+    const status = useEnterprisePolicyStore.getState().status;
+    if (status === 'idle' || status === 'error') {
       void useEnterprisePolicyStore.getState().loadPolicy();
     }
-  }, [policyStatus]);
+  }, [runtimeKey]);
   const checking = useUpdateStore((state) => state.checking);
   const available = useUpdateStore((state) => state.available);
   const downloading = useUpdateStore((state) => state.downloading);

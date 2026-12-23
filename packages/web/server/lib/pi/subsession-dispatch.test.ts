@@ -521,12 +521,67 @@ describe('subsession dispatch', () => {
     });
 
     await h.runtime.onChildSettled(settledInput({ childSessionId: 'child-a', ownership: 'managed', body: 'part A', leafId: 'a1' }));
+    await h.advance(1_000);
+    expect(h.sends).toHaveLength(0);
     const childB = h.entries.get('child-b');
-    if (childB) childB.disposed = true;
+    if (!childB) throw new Error('expected child-b entry');
+    childB.disposed = true;
     await h.runtime.onChildDisposed('child-b');
 
     await h.advance(1_000);
     expect(h.sends.some((entry) => entry.content.includes('part A'))).toBe(true);
     h.runtime.stop();
+  });
+
+  test('reschedules parent batched Lead reports on onSessionDeleted and when a held child is disposed', async () => {
+    const deletedHarness = harness({
+      streamingChildren: ['child-b'],
+      isLeadSession: (id) => id === 'parent',
+      leadBatchWindowMs: 10_000,
+      leadIdleSettleMs: 1_000,
+    });
+    deletedHarness.runtime.registerChild({
+      parentSessionId: 'parent', parentDirectory: '/dirs/parent',
+      childSessionId: 'child-a', childDirectory: '/dirs/child-a',
+      ownership: 'managed', wakeWhenDone: true,
+    });
+    deletedHarness.runtime.registerChild({
+      parentSessionId: 'parent', parentDirectory: '/dirs/parent',
+      childSessionId: 'child-b', childDirectory: '/dirs/child-b',
+      ownership: 'managed', wakeWhenDone: true,
+    });
+    await deletedHarness.runtime.onChildSettled(settledInput({ childSessionId: 'child-a', ownership: 'managed', body: 'after delete', leafId: 'a1' }));
+    await deletedHarness.advance(1_000);
+    expect(deletedHarness.sends).toHaveLength(0);
+    await deletedHarness.runtime.onSessionDeleted('child-b');
+    await deletedHarness.advance(1_000);
+    expect(deletedHarness.sends.some((entry) => entry.content.includes('after delete'))).toBe(true);
+    deletedHarness.runtime.stop();
+
+    const heldHarness = harness({
+      isLeadSession: (id) => id === 'parent',
+      leadBatchWindowMs: 10_000,
+      leadIdleSettleMs: 1_000,
+    });
+    heldHarness.runtime.registerChild({
+      parentSessionId: 'parent', parentDirectory: '/dirs/parent',
+      childSessionId: 'child-a', childDirectory: '/dirs/child-a',
+      ownership: 'managed', wakeWhenDone: true,
+    });
+    heldHarness.runtime.registerChild({
+      parentSessionId: 'parent', parentDirectory: '/dirs/parent',
+      childSessionId: 'child-b', childDirectory: '/dirs/child-b',
+      ownership: 'managed', wakeWhenDone: true,
+    });
+    heldHarness.setOwnWork({ running: ['bg-cmd'], waitsOnAnswer: false });
+    await heldHarness.runtime.onChildSettled(settledInput({ childSessionId: 'child-b', ownership: 'managed', body: 'child-b held', leafId: 'b1' }));
+    heldHarness.setOwnWork(null);
+    await heldHarness.runtime.onChildSettled(settledInput({ childSessionId: 'child-a', ownership: 'managed', body: 'after held dispose', leafId: 'a1' }));
+    await heldHarness.advance(1_000);
+    expect(heldHarness.sends).toHaveLength(0);
+    await heldHarness.runtime.onChildDisposed('child-b');
+    await heldHarness.advance(1_000);
+    expect(heldHarness.sends.some((entry) => entry.content.includes('after held dispose'))).toBe(true);
+    heldHarness.runtime.stop();
   });
 });

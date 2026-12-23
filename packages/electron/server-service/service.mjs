@@ -17,6 +17,7 @@ import { checkDetachedDesktopUpdate } from './detached-update.mjs';
 import { closeInheritedDescriptors } from './inherited-descriptors.mjs';
 import { mutateJsonFileLocked, readJsonFileWithRetry, writeFileAtomicWithRetry } from '../windows-file-replace.mjs';
 import { mintOutsideFileGrant } from '@pialo/web/server/lib/fs/routes.js';
+import { defaultTrashFile } from '@pialo/web/server/lib/pi/trash.js';
 
 closeInheritedDescriptors();
 v8.setFlagsFromString('--no-sparkplug');
@@ -201,10 +202,11 @@ try {
     },
     getIsWindowFocused: () => hostState.focused,
     getDesktopRuntimeConfig: () => hostState.runtimeConfig,
-    trashFile: (targetPath) => askMain(
-      'shell.trashItem',
-      async () => { throw new Error('the desktop shell is not attached'); },
-      { targetPath },
+    trashFile: (targetPath) => (
+      control.hasMain()
+        ? control.requestMain('shell.trashItem', { targetPath }, { timeoutMs: 10 * 60_000 })
+          .catch((error) => (!control.hasMain() ? defaultTrashFile(targetPath) : Promise.reject(error)))
+        : defaultTrashFile(targetPath)
     ),
     desktopUpdater: {
       check: () => askMain('updater.check', () => checkDetachedDesktopUpdate({

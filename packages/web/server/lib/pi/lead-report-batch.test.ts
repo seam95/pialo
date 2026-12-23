@@ -114,4 +114,82 @@ describe('lead-report-batch', () => {
     expect(batcher.removeChild('c-active', true, 'lead-1')).toBe(false);
     expect(scheduled.length).toBe(1);
   });
+
+  test('cancels timers created by a prior flush before starting a queued flush and reschedules remaining after persist failure', async () => {
+    let batches: Record<string, BatchedLeadReportRecord[]> = {};
+    const scheduled: Array<{ cancelled: boolean; fn: () => void }> = [];
+    let persistShouldFail = false;
+    let releaseFirst: (() => void) | undefined;
+    let releaseSecond: (() => void) | undefined;
+    const flushCalls: string[][] = [];
+
+    const batcher = createLeadReportBatcher({
+      getBatches: () => batches,
+      setBatches: (next) => { batches = next; },
+      hasOtherActive: () => false,
+      later: (_delayMs, fn) => {
+        scheduled.push({ cancelled: false, fn });
+      },
+      now: () => 1_000,
+      onPersist: async () => {
+        if (persistShouldFail) throw new Error('disk full');
+      },
+      onNotify: () => {},
+      onFlush: async (_parentId, records) => {
+        const ids = records.map((item) => item.reportId);
+        flushCalls.push(ids);
+        if (ids.includes('r-1')) {
+          await new Promise<void>((resolve) => { releaseFirst = resolve; });
+        } else if (ids.includes('r-2')) {
+          await new Promise<void>((resolve) => { releaseSecond = resolve; });
+        }
+      },
+    });
+
+    await batcher.enqueue('lead-1', record({ reportId: 'r-1', childSessionId: 'c1' }));
+    const first = batcher.flush('lead-1');
+    const queued = batcher.flush('lead-1');
+    await batcher.enqueue('lead-1', record({ reportId: 'r-2', childSessionId: 'c2' }));
+    scheduled.length = 0;
+    releaseFirst?.();
+    await first;
+    const timerLeftByFirst = scheduled[0];
+    expect(timerLeftByFirst).toBeDefined();
+    await Promise.resolve();
+    await Promise.resolve();
+    timerLeftByFirst?.fn();
+    releaseSecond?.();
+    await queued;
+    expect(flushCalls).toEqual([['r-1'], ['r-2']]);
+    expect(batches['lead-1']).toBeUndefined();
+
+    persistShouldFail = true;
+    let releaseThird: (() => void) | undefined;
+    const batcher2 = createLeadReportBatcher({
+      getBatches: () => batches,
+      setBatches: (next) => { batches = next; },
+      hasOtherActive: () => false,
+      later: (_delayMs, fn) => { scheduled.push({ cancelled: false, fn }); },
+      now: () => 1_000,
+      onPersist: async () => {
+        if (persistShouldFail) throw new Error('disk full');
+      },
+      onNotify: () => {},
+      onFlush: async (_parentId, records) => {
+        if (records.some((item) => item.reportId === 'r-3')) {
+          await new Promise<void>((resolve) => { releaseThird = resolve; });
+        }
+      },
+    });
+    persistShouldFail = false;
+    await batcher2.enqueue('lead-1', record({ reportId: 'r-3', childSessionId: 'c3' }));
+    const runThree = batcher2.flush('lead-1');
+    await batcher2.enqueue('lead-1', record({ reportId: 'r-4', childSessionId: 'c4' }));
+    scheduled.length = 0;
+    persistShouldFail = true;
+    releaseThird?.();
+    await expect(runThree).rejects.toThrow('disk full');
+    expect(batches['lead-1']?.map((item) => item.reportId)).toEqual(['r-4']);
+    expect(scheduled.length).toBe(1);
+  });
 });

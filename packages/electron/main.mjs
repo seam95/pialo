@@ -457,7 +457,7 @@ const systemShutdown = createSystemShutdownTracker({ log, onCommitted: () => { s
 const deferredUpdateFile = () => path.join(app.getPath('userData'), 'deferred-update');
 const clearDeferredUpdateFile = () => { try { fs.rmSync(deferredUpdateFile(), { force: true }); } catch {} };
 const wasDeferredUpdate = (version) => { try { return fs.readFileSync(deferredUpdateFile(), 'utf8').trim() === updateReleaseKey(version); } catch { return false; } };
-const queueIfDeferred = (release) => { if (release && keepsServerAfterQuit() && wasDeferredUpdate(release.version)) void idleUpdateQueue.queue(release); };
+const queueIfDeferred = (release) => { if (release && keepsServerAfterQuit() && isDesktopAutoUpdateEnabled() && isDesktopAutoUpdateSupported() && wasDeferredUpdate(release.version)) void idleUpdateQueue.queue(release); };
 const updateReleaseKey = (version) => `${APP_VERSION}:${state.updaterChannel}:${version}`;
 const isDesktopAutoUpdateEnabled = () => readAutoUpdateEnabled(readSettingsRoot);
 const isDesktopAutoUpdateSupported = () => isAutoUpdateSupported({ app, isLinuxPackageInstall, isMacSignatureSupported: () => getMacUpdateSignature().supported });
@@ -514,16 +514,14 @@ const reconcileMacLoginItem = () => reconcileMacLoginItems({
   backgroundArg: BACKGROUND_START_ARG,
   log,
 });
-const quitAndStopServer = () => {
-  state.stopServerOnQuit = true;
-  void requestQuitWithConfirmation({ stopServer: true });
-};
+const quitAndStopServer = () => { state.stopServerOnQuit = true; void requestQuitWithConfirmation({ stopServer: true }); };
 const serverServiceCommands = createServerServiceCommands({
-  background: backgroundServer,
-  getHandle: () => state.serverHandle,
-  quitAndStopServer,
+  background: backgroundServer, getHandle: () => state.serverHandle, quitAndStopServer,
   onKeepRunningChanged: () => {
+    const keepRunning = backgroundServer.keepsRunning();
     applyApplicationMenu();
+    state.trayController?.refresh({ keepServerRunning: keepRunning, locale: readPreferredLocale() });
+    if (!keepRunning) { clearDeferredUpdateFile(); idleUpdateQueue.cancel(); }
     reconcileMacLoginItem();
   },
 });
@@ -564,9 +562,10 @@ const requestQuitWithConfirmation = async ({ stopServer = false, relaunch = fals
     });
     state.quitConfirmationPending = false;
     if (result.response === 0) await performConfirmedQuit({ relaunch, installOnQuit, candidate, deferred: plan === 'defer' });
-    else if (stopServer) state.stopServerOnQuit = false;
+    else { state.quitRequested = false; if (stopServer) state.stopServerOnQuit = false; }
   } catch (error) {
     state.quitConfirmationPending = false;
+    state.quitRequested = false;
     if (stopServer) state.stopServerOnQuit = false;
     log.warn('[electron] quit confirmation dialog failed:', error);
   }
@@ -1721,6 +1720,7 @@ const menuKey = (id, fallback) => menuAccelerator(menuShortcuts, id, fallback);
 
 const applyApplicationMenu = () => {
   Menu.setApplicationMenu(process.platform === 'darwin' ? buildMacMenu(appMenuLocale) : buildAutoHiddenMenu());
+  state.trayController?.refresh({ locale: appMenuLocale });
 };
 
 const getMenuTargetWindow = () => {
@@ -2451,7 +2451,7 @@ const getMacUpdateSignature = () => (state.macUpdateSignature ??= inspectMacCode
 
 const backgroundTransfer = createUpdateTransfer({ state, emitToAllWindows });
 const idleUpdateQueue = createIdleUpdateQueue({
-  readIdle: () => state.serverHandle?.getUpdateIdleStatus?.() ?? Promise.resolve({ state: 'busy' }),
+  readIdle: () => (BrowserWindow.getAllWindows().some((w) => !w.isDestroyed() && w.isVisible()) ? Promise.resolve({ state: 'busy', reasons: ['visible-window'] }) : (state.serverHandle?.getUpdateIdleStatus?.() ?? Promise.resolve({ state: 'busy' }))),
   onChange: (snapshot) => emitToAllWindows('pialo:idle-update-state', snapshot),
   install: () => installDownloadedUpdate(),
 });
@@ -2968,7 +2968,7 @@ const handleInvoke = async (browserWindow, command, args = {}, senderFrame = nul
     case 'desktop_tray_update':
       if (state.trayController) {
         try {
-          state.trayController.update({ ...(args || {}), keepServerRunning: backgroundServer.keepsRunning() });
+          state.trayController.update({ ...(args || {}), keepServerRunning: backgroundServer.keepsRunning(), locale: readPreferredLocale() });
         } catch (error) {
           log.warn('[electron] tray update failed', error);
         }
@@ -3320,6 +3320,7 @@ const handleInvoke = async (browserWindow, command, args = {}, senderFrame = nul
         readAutoUpdateEnabled: isDesktopAutoUpdateEnabled,
         isSupported: isDesktopAutoUpdateSupported,
         mutateSettingsRoot,
+        onChannelChanged: () => { clearDeferredUpdateFile(); idleUpdateQueue.cancel(); },
         onAutoUpdateEnabled: maybeDownloadUpdateInBackground,
         onAutoUpdateDisabled: () => { clearDeferredUpdateFile(); idleUpdateQueue.cancel(); },
       });
@@ -4008,7 +4009,7 @@ const setupTray = () => {
       ...assets,
       onAction: (action) => { void dispatchTrayAction(action); },
     });
-    state.trayController.update({ sessions: [], approvals: [] });
+    state.trayController.update({ sessions: [], approvals: [], keepServerRunning: backgroundServer.keepsRunning(), locale: readPreferredLocale() });
     if (!state.trayFocusListener) {
       state.trayFocusListener = (_event, browserWindow) => {
         if (browserWindow && !browserWindow.isDestroyed()) {

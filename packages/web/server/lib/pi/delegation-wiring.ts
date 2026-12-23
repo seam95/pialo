@@ -42,7 +42,7 @@ import { invalidateSessionDiscoveryCache } from './session-scan.js';
 import { attachSessionLead } from './session-lead/attach.js';
 import type { MetadataStore } from './session-lead/metadata-store.js';
 import { createSessionLeadRoutes } from './session-lead/routes.js';
-import { ensureLeadModelApproved } from './session-lead/model-approval.js';
+import { createLeadModelApprovalGate } from './session-lead/model-approval.js';
 import { registerLeadTools } from './session-lead/tools.js';
 
 export interface DelegationWiringDependencies {
@@ -208,6 +208,7 @@ export function createLineageWriter(dependencies: {
 
 export function createDelegationWiring(dependencies: DelegationWiringDependencies): DelegationWiring {
   const { trust, catalog } = dependencies;
+  const leadModelApprovalGate = createLeadModelApprovalGate();
   const appendLineage = (sessionId: string, lineage: Parameters<typeof appendSessionLineage>[1]): void => {
     const entry = dependencies.sessionEntry(sessionId);
     if (!entry) throw new Error(`Unknown subsession: ${sessionId}`);
@@ -369,7 +370,7 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
     beforeManagedStart: async ({ parentSessionId, toolCallId, title, modelRef, signal }) => {
       const currentLead = leadRuntimeRef;
       if (!currentLead) return;
-      await ensureLeadModelApproved({
+      await leadModelApprovalGate.ensureApproved({
         parentSessionId,
         toolCallId,
         title,

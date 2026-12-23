@@ -248,6 +248,7 @@ export const handleDesktopUpdatePreferenceCommand = async ({
   readAutoUpdateEnabled: isEnabled,
   isSupported,
   mutateSettingsRoot,
+  onChannelChanged,
   onAutoUpdateEnabled,
   onAutoUpdateDisabled,
 }) => {
@@ -258,6 +259,7 @@ export const handleDesktopUpdatePreferenceCommand = async ({
     if (!isUpdateChannel(args?.channel)) throw new Error('Unknown update channel');
     const channel = args.channel;
     await mutateSettingsRoot((root) => { root.desktopUpdateChannel = channel; });
+    onChannelChanged?.(channel);
     return { channel };
   }
   if (command === 'desktop_get_auto_update') {

@@ -143,6 +143,19 @@ export function removeChildFromBatchedReports(
   return changed;
 }
 
+export function filterEntriesForDeletedSession<T extends { parentSessionId: string; childSessionId: string }>(
+  entries: readonly T[],
+  sessionId: string,
+) {
+  const affectedParents = new Set<string>();
+  const remaining = entries.filter((entry) => {
+    if (entry.parentSessionId !== sessionId && entry.childSessionId !== sessionId) return true;
+    if (entry.childSessionId === sessionId && entry.parentSessionId !== sessionId) affectedParents.add(entry.parentSessionId);
+    return false;
+  });
+  return { remaining, changed: remaining.length !== entries.length, affectedParents };
+}
+
 export function listAllBatchedNotes(
   batches: Readonly<Record<string, readonly BatchedLeadReportRecord[] | undefined>> | undefined,
   parentSessionId: string,
@@ -203,6 +216,7 @@ export function createLeadReportBatcher(options: {
     while (flushingParents.has(parentSessionId)) {
       await flushingParents.get(parentSessionId)?.catch(() => undefined);
     }
+    cancel(parentSessionId);
     const records = [...(options.getBatches()?.[parentSessionId] ?? [])];
     if (records.length === 0) return;
     const deliveredIds = new Set(records.map((record) => record.reportId));
@@ -221,9 +235,12 @@ export function createLeadReportBatcher(options: {
         if (remaining.length === 0) delete next[parentSessionId];
         else next[parentSessionId] = remaining;
         options.setBatches(next);
-        await options.onPersist();
-        if (remaining.length > 0) schedule(parentSessionId);
-        options.onNotify(parentSessionId);
+        try {
+          await options.onPersist();
+        } finally {
+          if (remaining.length > 0) schedule(parentSessionId);
+          options.onNotify(parentSessionId);
+        }
       }
     })();
     flushingParents.set(parentSessionId, run);

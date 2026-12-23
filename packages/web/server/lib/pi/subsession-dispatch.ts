@@ -8,7 +8,7 @@ import type { AgentSettlement } from '@pialo/contracts';
 import type { SessionWakeBudget } from './session-wake-budget.js';
 import { sanitizeNoteExcerpt, type SubsessionTurnEnding } from './subsession-notes-format.js';
 import { cleanReportText, deliveryStateOf, formatSubsessionReport, needsUserReport, REPORT_CHAR_LIMIT, type DispatchDeliveryState } from './subsession-report.js';
-import { createLeadReportBatcher, formatBatchedLeadReports, hasBatchedReports, isRoutineLeadSettlement, listAllBatchedNotes, toBatchedLeadReportRecord } from './lead-report-batch.js';
+import { createLeadReportBatcher, filterEntriesForDeletedSession, formatBatchedLeadReports, hasBatchedReports, isRoutineLeadSettlement, listAllBatchedNotes, toBatchedLeadReportRecord } from './lead-report-batch.js';
 import {
   DISPATCH_SAFE_ID,
   commitDispatchDocument,
@@ -446,6 +446,7 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
     const held = entry.held;
     if (!held) return;
     delete entry.held;
+    leadBatcher.reschedule(entry.parentSessionId);
     const ending = held.ending ?? 'finished';
     const payload = formatSubsessionReport({
       childSessionId: entry.childSessionId,
@@ -945,22 +946,14 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
     },
 
     onSessionDeleted: async (sessionId) => {
-      let changed = false;
-      document.entries = document.entries.filter((entry) => {
-        if (entry.parentSessionId !== sessionId && entry.childSessionId !== sessionId) return true;
-        changed = true;
-        return false;
-      });
-      if (document.queuedSummaries[sessionId] !== undefined) {
-        delete document.queuedSummaries[sessionId];
-        changed = true;
-      }
-      if (document.wakeStates[sessionId] !== undefined) {
-        delete document.wakeStates[sessionId];
-        changed = true;
-      }
+      const deleted = filterEntriesForDeletedSession(document.entries, sessionId);
+      document.entries = deleted.remaining;
+      let changed = deleted.changed;
+      if (document.queuedSummaries[sessionId] !== undefined) { delete document.queuedSummaries[sessionId]; changed = true; }
+      if (document.wakeStates[sessionId] !== undefined) { delete document.wakeStates[sessionId]; changed = true; }
       if (leadBatcher.removeParent(sessionId)) changed = true;
       if (leadBatcher.removeChild(sessionId, false)) changed = true;
+      for (const parentId of deleted.affectedParents) leadBatcher.reschedule(parentId);
       dependencies.budget.forget(sessionId);
       if (!changed) return;
       await mutate(() => true);

@@ -32,4 +32,21 @@ describe('tray approval submenu', () => {
     expect(oneOff).not.toBe(savable);
     expect(trayMenuKey(snapshotWith(permission('p1', false)))).toBe(oneOff);
   });
+
+  test('localizes keep-running quit labels across locales and updates menu key on locale or flag changes', () => {
+    const labelsFor = (locale, keepServerRunning) => buildTrayMenuTemplate(
+      { instanceName: 'Pialo', sessions: [], approvals: [], keepServerRunning, locale },
+      { onAction: () => {}, statusIcons: {} },
+    ).filter((item) => item.label).map((item) => item.label);
+
+    expect(labelsFor('en', true).slice(-2)).toEqual(['Quit App (Keep Server Running)', 'Quit and Stop Server']);
+    expect(labelsFor('zh-CN', true).slice(-2)).toEqual(['退出界面（保持服务运行）', '完全退出（含后台服务）']);
+    expect(labelsFor('ja', true).slice(-2)).not.toEqual(['Quit App (Keep Server Running)', 'Quit and Stop Server']);
+
+    const baseKey = trayMenuKey({ instanceName: 'Pialo', sessions: [], approvals: [], keepServerRunning: false, locale: 'en' });
+    const keepKey = trayMenuKey({ instanceName: 'Pialo', sessions: [], approvals: [], keepServerRunning: true, locale: 'en' });
+    const zhKey = trayMenuKey({ instanceName: 'Pialo', sessions: [], approvals: [], keepServerRunning: true, locale: 'zh-CN' });
+    expect(keepKey).not.toBe(baseKey);
+    expect(zhKey).not.toBe(keepKey);
+  });
 });

@@ -65,7 +65,7 @@ export const useUserRevertAction = ({
       if (result.editorText) {
         const identity = createChatDraftIdentity(runtimeKey, directory, sessionId);
         if (identity && !readChatDraft(identity).text.trim()) {
-          useInputStore.getState().setPendingInputText(result.editorText, 'append', sessionId);
+          useInputStore.getState().setPendingSessionRestore(sessionId, result.editorText);
         }
       }
       if (directory) {

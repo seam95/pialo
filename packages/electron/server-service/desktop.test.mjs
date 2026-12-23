@@ -53,7 +53,7 @@ test('serviceBuildId changes with server-build.json and falls back when invalid'
   }
 });
 
-test('createRequestGate clears the webRequest hook on close', async () => {
+test('createRequestGate releases held requests on open and cancels after close', async () => {
   const calls = [];
   let listener = null;
   const webRequest = {
@@ -62,14 +62,25 @@ test('createRequestGate clears the webRequest hook on close', async () => {
       listener = args.length === 1 ? args[0] : args[1];
     },
   };
-  const gate = createRequestGate(webRequest, 4567);
-  assert.equal(typeof listener, 'function');
-  const verdict = await new Promise((resolve) => {
+  const openGate = createRequestGate(webRequest, 4567);
+  const allowed = await new Promise((resolve) => {
     listener({}, resolve);
-    gate.close();
+    openGate.open();
+  });
+  assert.deepEqual(allowed, {});
+  assert.equal(calls.at(-1)?.[0], null);
+
+  const closeGate = createRequestGate(webRequest, 4567);
+  const closeListener = listener;
+  const verdict = await new Promise((resolve) => {
+    closeListener({}, resolve);
+    closeGate.close();
   });
   assert.deepEqual(verdict, { cancel: true });
   assert.equal(calls.at(-1)?.[0], null);
-  gate.close();
-  assert.equal(calls.length, 2);
+  const late = await new Promise((resolve) => closeListener({}, resolve));
+  assert.deepEqual(late, { cancel: true });
+  const countAfterClose = calls.length;
+  closeGate.close();
+  assert.equal(calls.length, countAfterClose);
 });

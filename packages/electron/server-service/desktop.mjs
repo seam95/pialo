@@ -156,12 +156,19 @@ export const createDesktopServerService = ({
       userDataDir: launch.userDataDir,
       buildId: launch.buildId,
       launchKey: launchKeyFor(launch.settingsPath, launch.serverConfig),
-      spawnService: () => spawnServiceProcess({
-        execPath: process.execPath,
-        entryPath: launch.entryPath,
-        env: buildServiceLaunchEnv(process.env, launch, ensureRunDirectory(launch.userDataDir)),
-        logsDir,
-      }),
+      spawnService: () => {
+        const serviceEnv = buildServiceLaunchEnv(process.env, launch, ensureRunDirectory(launch.userDataDir));
+        return spawnServiceProcess({
+          execPath: process.execPath,
+          entryPath: launch.entryPath,
+          env: serviceEnv,
+          logsDir,
+        }).catch((error) => {
+          const snapshotPath = serviceEnv.PIALO_SERVICE_LOGIN_SHELL_ENV;
+          if (snapshotPath) fs.rmSync(snapshotPath, { force: true });
+          throw error;
+        });
+      },
       handlers: {
         'updater.check': () => updater.check(),
         'updater.install': () => updater.install(),

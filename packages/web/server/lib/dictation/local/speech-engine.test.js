@@ -80,15 +80,23 @@ describe('createSpeechEngine', () => {
       idleTimeoutMs: 5000,
       killTimeoutMs: 50,
     });
-    const childPid = await vi.waitFor(async () => {
-      const pid = Number((await readFile(pidFile, 'utf8')).trim());
-      expect(pid).toBeGreaterThan(0);
-      return pid;
-    }, { timeout: 2000 });
-    engine.close();
-    expect(engine.closed).toBe(true);
-    await vi.waitFor(() => {
-      expect(() => process.kill(childPid, 0)).toThrow();
-    }, { timeout: 2000 });
+    let childPid = 0;
+    try {
+      childPid = await vi.waitFor(async () => {
+        const pid = Number((await readFile(pidFile, 'utf8')).trim());
+        expect(pid).toBeGreaterThan(0);
+        return pid;
+      }, { timeout: 2000 });
+      engine.close();
+      expect(engine.closed).toBe(true);
+      await vi.waitFor(() => {
+        expect(() => process.kill(childPid, 0)).toThrow();
+      }, { timeout: 2000 });
+    } finally {
+      engine.close();
+      if (childPid > 0) {
+        try { process.kill(childPid, 'SIGKILL'); } catch {}
+      }
+    }
   });
 });

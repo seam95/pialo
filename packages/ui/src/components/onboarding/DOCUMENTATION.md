@@ -19,7 +19,10 @@ restart call; `useProductTour` coordinates tour scheduling and policy loading.
 - `PIALO_SKIP_ONBOARDING=1` (defaulted on in dev/HMR launch scripts unless
   overridden with `0`) suppresses automatic opening only. Manual replay from
   Settings > About or the `pialo:replay-tour` event ignores both
-  `pialo.tour.seen` and `PIALO_SKIP_ONBOARDING`.
+  `pialo.tour.seen` and `PIALO_SKIP_ONBOARDING`. `canReplayTour` keeps replay
+  available on desktop even if policy loading failed, `AboutSettings` checks
+  and retries policy loading once per mount or runtime key, and `shouldOpenTour`
+  opens a manually requested tour whenever policy loading is not in flight.
 - In enterprise mode, provider setup is removed from the tour and remote access
   is removed unless `PIALO_RELAY_URL` is configured.
 - The local setup screen polls `/health` every 1.2 seconds and continues by

@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'vitest';
 
+import type { WireJson } from '@pialo/contracts';
 import {
   APPROVE_MODEL_FOR_LEAD_OPTION,
+  createLeadModelApprovalGate,
   ensureLeadModelApproved,
   REJECT_MODEL_OPTION,
 } from './model-approval.js';
@@ -75,11 +77,16 @@ describe('ensureLeadModelApproved', () => {
     })).rejects.toThrow('Use a cheaper model');
   });
 
-  test('deduplicates concurrent approval requests for the same parent and model', async () => {
+  test('deduplicates concurrent approval requests, isolates per-waiter aborts, and allows retries after rejection or full abort', async () => {
+    const gate = createLeadModelApprovalGate();
     const approved = new Set<string>();
     let prompts = 0;
-    let releasePrompt: (() => void) | undefined;
-    const input = (toolCallId: string) => ({
+    let resolvePrompt: ((value: { choice: string | undefined; reason?: string }) => void) | undefined;
+    let promptEnteredResolve: (() => void) | undefined;
+    let lastSignal: AbortSignal | undefined;
+    let promptEntered = new Promise<void>((resolve) => { promptEnteredResolve = resolve; });
+
+    const makeInput = (toolCallId: string, signal?: AbortSignal) => ({
       parentSessionId: 'lead-concurrent',
       toolCallId,
       title: `Task ${toolCallId}`,
@@ -91,22 +98,60 @@ describe('ensureLeadModelApproved', () => {
         approved.add(model);
         return [...approved];
       },
-      requestApproval: async () => {
+      requestApproval: async (_anchor: { toolCallId: string; toolInput?: Record<string, WireJson> }, _title: string, _options: string[], reqSignal?: AbortSignal) => {
         prompts += 1;
-        await new Promise<void>((resolve) => { releasePrompt = resolve; });
-        return { choice: APPROVE_MODEL_FOR_LEAD_OPTION };
+        lastSignal = reqSignal;
+        promptEnteredResolve?.();
+        return new Promise<{ choice: string | undefined; reason?: string }>((resolve) => {
+          resolvePrompt = resolve;
+          reqSignal?.addEventListener('abort', () => resolve({ choice: undefined }), { once: true });
+        });
       },
+      signal,
     });
 
-    const first = ensureLeadModelApproved(input('c1'));
-    const second = ensureLeadModelApproved(input('c2'));
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
-    releasePrompt?.();
+    const first = gate.ensureApproved(makeInput('c1'));
+    const second = gate.ensureApproved(makeInput('c2'));
+    await promptEntered;
+    resolvePrompt?.({ choice: APPROVE_MODEL_FOR_LEAD_OPTION });
     await Promise.all([first, second]);
-
     expect(prompts).toBe(1);
     expect([...approved]).toEqual(['openai/gpt-5']);
+
+    approved.clear();
+    promptEntered = new Promise<void>((resolve) => { promptEnteredResolve = resolve; });
+    const rejectA = gate.ensureApproved(makeInput('r1'));
+    const rejectB = gate.ensureApproved(makeInput('r2'));
+    await promptEntered;
+    resolvePrompt?.({ choice: REJECT_MODEL_OPTION, reason: 'Too expensive' });
+    await expect(rejectA).rejects.toThrow('Too expensive');
+    await expect(rejectB).rejects.toThrow('Too expensive');
+
+    promptEntered = new Promise<void>((resolve) => { promptEnteredResolve = resolve; });
+    const ac1 = new AbortController();
+    const ac2 = new AbortController();
+    const abortA = gate.ensureApproved(makeInput('a1', ac1.signal));
+    const stayB = gate.ensureApproved(makeInput('a2', ac2.signal));
+    await promptEntered;
+    ac1.abort();
+    await expect(abortA).rejects.toThrow('cancelled');
+    expect(lastSignal?.aborted).toBe(false);
+    resolvePrompt?.({ choice: APPROVE_MODEL_FOR_LEAD_OPTION });
+    await stayB;
+    expect(prompts).toBe(3);
+
+    approved.clear();
+    promptEntered = new Promise<void>((resolve) => { promptEnteredResolve = resolve; });
+    const ac3 = new AbortController();
+    const ac4 = new AbortController();
+    const stayC = gate.ensureApproved(makeInput('b1', ac3.signal));
+    const abortD = gate.ensureApproved(makeInput('b2', ac4.signal));
+    await promptEntered;
+    ac4.abort();
+    await expect(abortD).rejects.toThrow('cancelled');
+    expect(lastSignal?.aborted).toBe(false);
+    ac3.abort();
+    await expect(stayC).rejects.toThrow('cancelled');
+    expect(lastSignal?.aborted).toBe(true);
   });
 });

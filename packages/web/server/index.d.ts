@@ -6,7 +6,9 @@ export type UpdateIdleReason =
   | 'background-work'
   | 'pending-input'
   | 'scheduled-task'
-  | 'relay-client';
+  | 'relay-client'
+  | 'relay-unreachable'
+  | 'active-tunnel';
 
 export interface UpdateIdleStatus {
   state: 'idle' | 'busy';

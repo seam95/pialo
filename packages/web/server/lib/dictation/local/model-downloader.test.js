@@ -316,22 +316,38 @@ describe('bundle speech downloads and source resolution', () => {
     }
   });
 
-  it('aborts oversized bundle downloads mid-stream and stalled downloads after idle timeout', async () => {
+  it('aborts oversized headers, oversized streams, and mid-stream stalls with cleanup', async () => {
     const { readdir } = await import('node:fs/promises');
     const root = await mkdtemp(path.join(tmpdir(), 'pialo-bundle-bounds-'));
     const spec = getLocalSttModelSpec('supertonic-3');
     const { resolveSpeechDownloads } = await import('./model-downloader.js');
     const [firstFile] = resolveSpeechDownloads(spec, 'modelscope');
+    let bodyCancelled = false;
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementationOnce(async () => new Response(
       new ReadableStream({
-        start(controller) {
-          controller.enqueue(new Uint8Array(firstFile.bytes + 64));
-          controller.close();
-        },
+        cancel() { bodyCancelled = true; },
       }),
-      { status: 200 },
+      { status: 200, headers: { 'content-length': String(firstFile.bytes + 1) } },
     ));
     try {
+      await expect(ensureLocalSttModel({
+        modelsDir: root,
+        modelId: 'supertonic-3',
+        downloadSource: 'modelscope',
+      })).rejects.toThrow(/exceeds expected size/);
+      expect(bodyCancelled).toBe(true);
+      expect(await readdir(root)).toEqual([]);
+
+      fetchMock.mockImplementationOnce(async () => new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new Uint8Array(Math.floor(firstFile.bytes / 2) + 16));
+            controller.enqueue(new Uint8Array(Math.floor(firstFile.bytes / 2) + 16));
+            controller.close();
+          },
+        }),
+        { status: 200 },
+      ));
       await expect(ensureLocalSttModel({
         modelsDir: root,
         modelId: 'supertonic-3',
@@ -339,9 +355,17 @@ describe('bundle speech downloads and source resolution', () => {
       })).rejects.toThrow(/exceeded expected size/);
       expect(await readdir(root)).toEqual([]);
 
-      fetchMock.mockImplementationOnce(async (_url, init) => new Promise((_resolve, reject) => {
-        init?.signal?.addEventListener('abort', () => reject(init.signal.reason), { once: true });
-      }));
+      fetchMock.mockImplementationOnce(async (_url, init) => new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new Uint8Array(16));
+            init?.signal?.addEventListener('abort', () => {
+              try { controller.error(init.signal.reason); } catch {}
+            }, { once: true });
+          },
+        }),
+        { status: 200 },
+      ));
       await expect(ensureLocalSttModel({
         modelsDir: root,
         modelId: 'supertonic-3',

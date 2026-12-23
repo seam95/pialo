@@ -82,12 +82,11 @@ describe('tour visibility gates', () => {
     })).toBe(false);
   });
 
-  test('allows replay on desktop even when policy has not loaded and opens requested tour once not loading', () => {
-    expect(canReplayTour({ known: true, isMobile: false, isCapacitor: false, isHostedMobile: false })).toBe(true);
-    expect(canReplayTour({ known: false, isMobile: false, isCapacitor: false, isHostedMobile: false })).toBe(true);
-    expect(canReplayTour({ known: true, isMobile: true, isCapacitor: false, isHostedMobile: false })).toBe(false);
-    expect(canReplayTour({ known: true, isMobile: false, isCapacitor: true, isHostedMobile: false })).toBe(false);
-    expect(canReplayTour({ known: true, isMobile: false, isCapacitor: false, isHostedMobile: true })).toBe(false);
+  test('allows replay on desktop and opens requested tour once not loading', () => {
+    expect(canReplayTour({ isMobile: false, isCapacitor: false, isHostedMobile: false })).toBe(true);
+    expect(canReplayTour({ isMobile: true, isCapacitor: false, isHostedMobile: false })).toBe(false);
+    expect(canReplayTour({ isMobile: false, isCapacitor: true, isHostedMobile: false })).toBe(false);
+    expect(canReplayTour({ isMobile: false, isCapacitor: false, isHostedMobile: true })).toBe(false);
     expect(shouldOpenTour({ requested: true, autoOpen: false, policyKnown: false, policyLoading: false })).toBe(true);
     expect(shouldOpenTour({ requested: true, autoOpen: false, policyKnown: false, policyLoading: true })).toBe(false);
     expect(shouldOpenTour({ requested: false, autoOpen: true, policyKnown: false, policyLoading: false })).toBe(false);

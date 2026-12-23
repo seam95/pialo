@@ -6,7 +6,7 @@ export interface TrashRuntime {
   trash: (target: string) => Promise<void>;
 }
 
-const defaultImplementation: TrashImplementation = async (target) => {
+export const defaultTrashFile: TrashImplementation = async (target) => {
   await trash(target, { glob: false });
 };
 
@@ -17,7 +17,7 @@ export function createTrashRuntime(
     ? async (target: string) => {
         await injected(target);
       }
-    : defaultImplementation;
+    : defaultTrashFile;
   return {
     trash: async (target: string) => {
       await implementation(target);

@@ -193,6 +193,13 @@ describe('dictation model choice', () => {
       expect(String(fetchMock.mock.calls[0][0])).toContain('https://modelscope.cn/');
       const retryAccepted = await service.requestModelDownload('supertonic-3');
       expect(retryAccepted).toEqual({ ok: true, installed: false });
+      await vi.waitFor(() => {
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+      });
+      await vi.waitFor(async () => {
+        const afterRetry = await service.getStatus({ provider: 'local' });
+        expect(afterRetry.ttsModels.find((entry) => entry.id === 'supertonic-3')?.downloading).toBe(false);
+      });
     } finally {
       fetchMock.mockRestore();
     }

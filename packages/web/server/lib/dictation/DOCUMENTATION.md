@@ -20,7 +20,7 @@ isolated CPython engines) runs behind `POST /api/dictation/tts/speak` (JSON
 synthesis; users explicitly download them via `POST /api/dictation/models/:modelId/download`
 (optional JSON `{ source?: 'huggingface' | 'modelscope', acceptedLicense?: string }`).
 Supertonic 3 requires `acceptedLicense: 'OpenRAIL-M-2022-08-18'`, persisted in
-`.license-acceptances.json`. TTS models live in the same catalog/downloader as
+`.license-acceptances.json`; subsequent download requests reuse the stored acceptance when `acceptedLicense` is omitted. TTS models live in the same catalog/downloader as
 STT models (`local/model-catalog.ts` `LOCAL_TTS_MODEL_CATALOG`) and are managed
 by the same status/download/delete routes.
 
@@ -34,9 +34,10 @@ checks that the model is valid, speaks the detected language, and (for
 `kokoro-multi-lang-v1_1`, where speakers `0..2` are English and `3..102` are
 Chinese) matches the speaker's language and index bounds before applying it
 when installed (or for the default English Kokoro model). Otherwise it keeps
-the caller's model when it speaks that language and the speaker matches, or
-switches to the catalog model and default speaker (`defaultSpeakerByLanguage`)
-for the language, downloading it on first use like any other model. Requests
+the caller's model when it speaks that language and the speaker matches, prefers
+an already-installed catalog model for that language, or falls back to the
+first catalog match and default speaker (`defaultSpeakerByLanguage`), downloading
+it on first use like any other non-bundle model. Requests
 without `language: 'auto'` ignore `languageVoices`, so manual previews always
 play the requested speaker. A language no catalog model covers keeps the
 caller's model, so text is always spoken. The response carries `X-Speech-Model`

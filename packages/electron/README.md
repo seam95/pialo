@@ -258,7 +258,7 @@ and the open chat stay; a crash they cause still stops at the fourth crash.
 | `scripts/ensure-electron.mjs` | Verifies the installed Electron binary is complete and repairs it via the postinstall under Bun |
 | `scripts/build-web-assets.mjs` | Builds `packages/web` and stages UI assets into `resources/web-dist` and the built-in skills into `resources/built-in-skills` |
 | `scripts/windows-executable.mjs` | Reads the CPU architecture of a Windows executable from its PE header |
-| `scripts/bundle-main.mjs` | Bundles Electron main code into `dist-bundle/{entry,main,early-startup}.mjs` for packaging |
+| `scripts/bundle-main.mjs` | Bundles Electron main code into `dist-bundle/{entry,main,early-startup,service}.mjs` and `dist-bundle/server-build.json` for packaging |
 | `scripts/rebuild-native.mjs` | Rebuilds native modules against the Electron runtime |
 | `scripts/package.mjs` | Runs `electron-builder`, with unsigned Windows builds when signing env is missing. With `PIALO_DESKTOP_CHANNEL=canary` it passes the configuration from `scripts/canary-build-config.mjs`, which swaps in the Canary icons |
 | `scripts/package-windows-on-macos.mjs` | Builds the Windows NSIS installer on macOS: stages the win32-x64 ripgrep binary, the sherpa-onnx Windows package and node-pty's prebuilds before `electron-builder` runs (see *Building the Windows installer on macOS*) |
@@ -358,7 +358,7 @@ That runs, in order:
 
 1. `build:web-assets` to build the web UI and copy it into `packages/electron/resources/web-dist`, and to copy the server's built-in skills into `packages/electron/resources/built-in-skills`.
 2. `prepare:ripgrep` to download/cache the target architecture's ripgrep and copy it into `packages/electron/resources/ripgrep`.
-3. `bundle:main` to create `packages/electron/dist-bundle/{entry,main,early-startup}.mjs`.
+3. `bundle:main` to create `packages/electron/dist-bundle/{entry,main,early-startup,service}.mjs` and `dist-bundle/server-build.json`.
 4. `rebuild:native` to rebuild native modules for Electron.
 5. `package.mjs` to run `electron-builder`; its `afterPack` hook stages the compiled macOS icon asset catalog and gives the macOS main executable its own UUID.
 

@@ -21,7 +21,6 @@ export function tourSteps(policy: TourPolicy): TourStep[] {
 }
 
 export function canReplayTour(context: {
-  known?: boolean;
   isMobile: boolean;
   isCapacitor: boolean;
   isHostedMobile: boolean;

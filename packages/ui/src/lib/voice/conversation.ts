@@ -27,6 +27,7 @@ const VOICE_INSTRUCTION = 'The user is speaking in hands-free voice conversation
 const STORAGE_KEY = 'pialo.conversation';
 const ECHO_TAIL_MS = 550;
 const MAX_BACKLOG_FRAMES = 128;
+const MAX_COLD_START_FRAMES = 512;
 const MAX_READING_QUEUE = 32;
 const PCM_CHUNK_SAMPLES = 16000;
 
@@ -206,6 +207,7 @@ export class Conversation {
     private workerReady = false;
     private recording?: ConversationSenderLike;
     private backlog = 0;
+    private warmupBacklog = 0;
     private finishing = false;
     private phase: Phase = 'starting';
     private generation = 0;
@@ -292,6 +294,7 @@ export class Conversation {
         this.senders.clear();
         this.turnQueue.clear();
         this.backlog = 0;
+        this.warmupBacklog = 0;
         this.recording = undefined;
         this.lastSpoken = '';
         this.echo = '';
@@ -317,9 +320,17 @@ export class Conversation {
         this.audio?.close();
         this.audio = undefined;
         void this.mic.stop();
+        if (this.recording) {
+            this.recording.cancel();
+            this.recording.clearAll();
+            this.senders.delete(this.recording);
+            this.recording = undefined;
+        }
+        this.capturing = false;
         this.worker?.terminate();
         this.worker = undefined;
         this.workerReady = false;
+        this.warmupBacklog = 0;
     }
 
     finish = () => {
@@ -420,7 +431,6 @@ export class Conversation {
                     this.selection = readSelection(this.target.sessionId);
                 }
             }),
-            this.deps.subscribeConnectionStatus(() => {}),
         );
         if (paused) {
             this.set('paused');
@@ -468,7 +478,6 @@ export class Conversation {
             }).catch(fail);
 
             let remaining = 0;
-            let historyBacklog = 0;
             const detect = speechTurns(
                 () => {
                     this.echo = this.phase === 'reading' || performance.now() < this.echoUntil ? this.lastSpoken : '';
@@ -501,7 +510,7 @@ export class Conversation {
                     return;
                 }
                 if (data === 'consumed') {
-                    if (historyBacklog > 0) historyBacklog -= 1;
+                    if (this.warmupBacklog > 0) this.warmupBacklog -= 1;
                     else if (this.backlog > 0) this.backlog -= 1;
                     return;
                 }
@@ -525,7 +534,7 @@ export class Conversation {
             for (const chunk of chunks) {
                 const frame = decodePcm(chunk);
                 remaining += frame.length;
-                historyBacklog += 1;
+                this.warmupBacklog += 1;
                 worker.postMessage(frame);
             }
         } catch {
@@ -535,9 +544,18 @@ export class Conversation {
 
     accept(frame: Int16Array) {
         if (!this.worker || this.finishing) return;
-        if (this.workerReady && this.backlog > MAX_BACKLOG_FRAMES) {
-            this.pause(true);
-            return;
+        if (!this.workerReady) {
+            if (this.warmupBacklog >= MAX_COLD_START_FRAMES) {
+                this.pause(true);
+                return;
+            }
+            this.warmupBacklog += 1;
+        } else {
+            if (this.backlog >= MAX_BACKLOG_FRAMES) {
+                this.pause(true);
+                return;
+            }
+            this.backlog += 1;
         }
         let peak = 0;
         for (const value of frame) {
@@ -546,7 +564,6 @@ export class Conversation {
         for (const listener of this.levels) {
             listener(peak / 32768);
         }
-        this.backlog += 1;
         this.worker.postMessage(frame);
     }
 
