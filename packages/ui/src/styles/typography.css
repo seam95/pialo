@@ -340,12 +340,10 @@
   width: 100%;
 }
 
-/* The message text clips horizontally; a wide frame overflows it, so the
-   clipping moves to the chat scroller on desktop. Unlayered so the utility
-   `.overflow-hidden` cannot win the cascade. */
-@media (min-width: 768px) {
-  .message-content-text:has(.viz-wide-container) {
-    overflow-x: visible;
+@container chat-viewport (min-width: 52rem) {
+  :root:not([data-chat-width="wider"]):not([data-chat-width="full"]) .message-content-text:has(.viz-wide-container) {
+    overflow: visible !important;
+    display: flow-root;
   }
 }
 

@@ -33,7 +33,7 @@
 - **非只读镜像可写。** 镜像透传同一份 `onWidgetStateWrite` 与 `onFollowUp`，全屏下交互微件能持久化状态，追问仍走同一个确认框；只读帧两侧都不注册写入回调。
 - **`entryId` 决定请求是否发出。** `entryId` 取 `message.info.entryID`（由 `turn_end.entryId` 回填）；流式未结束或围栏未闭合时只显示骨架，绝不向服务端发送前端合成的 `pi:...` ID。
 - **`refIndex` 只由契约决定。** 帧收到的 `refIndex` 来自 `@pialo/contracts` 对未过滤完整 `message.parts` 的逐块计数；帧不解析 Markdown，也不相信围栏 `meta` 里的任何索引。
-- **宽画布跟随聊天视口。** `.viz-wide-container` 只在 `@container chat-viewport (min-width: 52rem)` 且根节点没有 `data-chat-width="wider"|"full"` 时外扩，上限 `min(64rem, calc(100cqi - 3rem))`；`/btw`、子代理侧栏和窄屏自然回落列宽。
+- **宽画布跟随聊天视口。** `.viz-wide-container` 与放开 `.message-content-text` 裁切的规则共用 `@container chat-viewport (min-width: 52rem)` 且要求根节点没有 `data-chat-width="wider"|"full"`；外扩上限为 `min(64rem, calc(100cqi - 3rem))`，`/btw`、子代理侧栏和窄屏自然回落列宽。`.message-content-text:has(.viz-wide-container)` 在该条件下必须同时放开双轴 `overflow: visible !important` 并配 `display: flow-root`。
 - **内联帧与全屏镜像保持透明无框，视口高度层不带边框和内边距。** 只有加载骨架与提示/错误卡保留卡片边框和背景；正常渲染的 iframe 直接透出宿主背景，`[data-visualization-viewport]` 只承载测量高度，使内嵌 iframe 的实际高度严格等于上报内容高度。
 - **iframe 高度可随内容回缩且不在溢出内容上振荡。** `measure()` 在 `document.body` 尚未解析时不提前上报，避免加载期把高度压成 120px；计算内容高度时把未裁剪 `body` 的溢出底边（`body.scrollHeight` 经 `bodyRect.top` 与缩放换算）纳入 `contentHeight`，仅在 `root.scrollHeight > root.clientHeight` 时提升到 `root.scrollHeight` 并锚定对应的内容高度，避免根元素 `scrollHeight` 被视口托底导致无法回缩，也避免溢出元素触发扩高与回缩之间的振荡。
 - **握手失败会降级。** 端口 8 秒内未建立时中止该次握手（注销 window 上的捕获监听，避免迟到的 ready 把端口交给无人持有的 `port1`）、进入错误卡并允许重试；骨架不会永久挂起。
@@ -125,6 +125,10 @@ iframe 侧的 `isTrusted` + `source` + `nonce` 检查证明消息来自父窗口
 ### Why the wide canvas is a container query and not a message-column class
 
 聊天列始终停在 48rem；只有可视化向外扩，不能让正文、代码块和导航条一起变宽。容器查询读取聊天视口宽度，因此 `/btw`、子代理侧栏和手机自然不满足 `52rem`，无需按会话类型分支。根节点已有 `wider`/`full` 聊天宽度时也不外扩，避免和用户选择的列宽叠加。
+
+### Why the wide canvas releases both overflow axes on the same container query
+
+`AssistantMessageBody` 给 `.message-content-text` 挂了 `overflow-hidden`。如果只覆盖 `overflow-x: visible` 而保留 `overflow-y: hidden`，CSS 规范会把 `overflow-x` 强制算成 `auto`，让正文容器变成与列宽相等的横向滚动容器；宽画布的负 `margin-inline` 会把左侧标题拉进负坐标不可滚区域直接切掉，右侧溢出则会撑出一条横向滚动条。改为在 unlayered 的 `@container chat-viewport (min-width: 52rem)` 下同时设置 `overflow: visible !important` 与 `display: flow-root`（保持 BFC 外边距隔离），既压过 Tailwind `.overflow-hidden` 和触屏下 `mobile.css` 的 `!important` 覆盖，又避免旧的 `@media (min-width: 768px)` 在界面缩放调小时与 `52rem` 阈值脱节。
 
 ### Why the resolve request carries no title or mode
 
