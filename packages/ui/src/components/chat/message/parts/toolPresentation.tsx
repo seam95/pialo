@@ -2,7 +2,7 @@ import React from 'react';
 import { Icon } from "@/components/icon/Icon";
 
 export const getToolIcon = (toolName: string) => {
-    const iconClass = 'h-3.5 w-3.5 flex-shrink-0';
+    const iconClass = 'h-4 w-4 flex-shrink-0';
     const tool = toolName.toLowerCase();
     if (tool === 'reasoning') {
         return <Icon name="brain-ai-3" className={iconClass} />;

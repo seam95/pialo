@@ -379,18 +379,18 @@ export const ReasoningTimelineBlock: React.FC<ReasoningTimelineBlockProps> = ({
                 aria-controls={contentId}
                 aria-label={toggleAriaLabel}
                 className={cn(
-                    'group/tool flex gap-1.5 pe-2 ps-px py-1.5 rounded-xl cursor-pointer items-center',
+                    'group/tool flex gap-2 pe-2 py-1.5 rounded-xl cursor-pointer items-center',
                 )}
                 onClick={handleToggle}
                 onKeyDown={handleKeyDown}
             >
-                <div className={cn('flex items-center gap-1.5', presentation ? 'min-w-0 max-w-full' : 'flex-shrink-0')}>
+                <div className={cn('flex items-center gap-2', presentation ? 'min-w-0 max-w-full' : 'flex-shrink-0')}>
                     <div
                         data-activity-row-icon="true"
-                        className="flex h-3.5 w-3.5 flex-shrink-0 items-center justify-center"
+                        className="flex h-4 w-4 flex-shrink-0 items-center justify-center"
                         style={{ color: isStreaming ? 'var(--status-info)' : 'var(--tools-icon)' }}
                     >
-                        <Icon name={presentation?.icon ?? 'brain-ai-3'} className={cn('h-3.5 w-3.5', presentation?.iconClassName)} />
+                        <Icon name={presentation?.icon ?? 'brain-ai-3'} className={cn('h-4 w-4', presentation?.iconClassName)} />
                     </div>
 
                     {isStreaming ? (

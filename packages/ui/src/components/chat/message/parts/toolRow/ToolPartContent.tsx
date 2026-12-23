@@ -172,7 +172,7 @@ export const ToolPartContent: React.FC<ToolPartProps & {
             <div
                 data-activity-row-trigger="true"
                 className={cn(
-                    'group/tool flex gap-1.5 pe-2 ps-px py-1.5 rounded-xl',
+                    'group/tool flex gap-2 pe-2 py-1.5 rounded-xl',
                     isMultiFileApplyPatch ? 'flex-wrap items-start cursor-pointer' : 'items-center cursor-pointer',
                 )}
                 onClick={isMultiFileApplyPatch ? () => onToggle(part.id) : handleMainRowClick}
@@ -185,13 +185,13 @@ export const ToolPartContent: React.FC<ToolPartProps & {
                 role="button"
                 tabIndex={0}
             >
-                <div className={cn('flex gap-1.5', isMultiFileApplyPatch ? 'w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5' : 'items-center flex-shrink-0')}>
+                <div className={cn('flex gap-2', isMultiFileApplyPatch ? 'w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5' : 'items-center flex-shrink-0')}>
                     {isMultiFileApplyPatch ? (
                         <>
-                            <div className="flex h-5 flex-shrink-0 items-center gap-1.5">
+                            <div className="flex h-5 flex-shrink-0 items-center gap-2">
                                 <span
                                     data-activity-row-icon="true"
-                                    className="flex h-3.5 w-3.5 flex-shrink-0 items-center justify-center"
+                                    className="flex h-4 w-4 flex-shrink-0 items-center justify-center"
                                     style={iconStyle}
                                 >
                                     {getToolIcon(rowTool)}
@@ -226,7 +226,7 @@ export const ToolPartContent: React.FC<ToolPartProps & {
                         <>
                             <div
                                 data-activity-row-icon="true"
-                                className="flex h-5 w-3.5 flex-shrink-0 items-center justify-center"
+                                className="flex h-5 w-4 flex-shrink-0 items-center justify-center"
                                 style={iconStyle}
                             >
                                 {getToolIcon(rowTool)}

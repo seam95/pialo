@@ -1045,7 +1045,7 @@ const ToolOutputDialog: React.FC<ToolOutputDialogProps> = ({ popup, onOpenChange
                 <div className="flex-shrink-0 pb-1">
                     <div className="flex items-start gap-2 text-foreground typography-ui-header font-semibold">
                         {popupToolName ? getToolIcon(popupToolName) : (
-                            <Icon name="tools" className="h-3.5 w-3.5 text-foreground flex-shrink-0" />
+                            <Icon name="tools" className="h-4 w-4 text-foreground flex-shrink-0" />
                         )}
                         <span className="break-words flex-1 leading-tight">{popup.title}</span>
                         {popup.isDiff && (
