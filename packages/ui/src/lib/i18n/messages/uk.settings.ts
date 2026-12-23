@@ -1887,6 +1887,8 @@ export const settingsDict = {
   "settings.notifications.page.events.completionLabel": "Завершення агента",
   "settings.notifications.page.events.errorAria": "Помилки агента",
   "settings.notifications.page.events.errorLabel": "Помилки агента",
+  "settings.notifications.page.events.subagentErrorsAria": "Помилки субагентів",
+  "settings.notifications.page.events.subagentErrorsLabel": "Помилки субагентів",
   "settings.notifications.page.events.questionAria": "Питання агента",
   "settings.notifications.page.events.questionLabel": "Питання агента",
   "settings.notifications.page.summary.title": "AI-підсумки",

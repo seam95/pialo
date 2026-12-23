@@ -550,6 +550,9 @@
     "notifyOnError": {
       "scope": "profile"
     },
+    "notifyOnSubagentErrors": {
+      "scope": "profile"
+    },
     "notifyOnQuestion": {
       "scope": "profile"
     },

@@ -45,6 +45,7 @@ interface NotificationTriggerSettings extends NotificationMessageSettings {
   nativeNotificationsEnabled?: JsonField;
   notifyOnCompletion?: JsonField;
   notifyOnError?: JsonField;
+  notifyOnSubagentErrors?: JsonField;
   notifyOnQuestion?: JsonField;
 }
 
@@ -341,6 +342,8 @@ export const createNotificationTriggerRuntime = (deps: NotificationTriggerDepend
     }
 
     if (settings.notifyOnError === false) return;
+    if (settings.notifyOnSubagentErrors !== true && await isSubtask(record.sessionId)) return;
+    if (!turnStillCurrent()) return;
     if (getIsWindowFocused?.()) return;
 
     const now = Date.now();

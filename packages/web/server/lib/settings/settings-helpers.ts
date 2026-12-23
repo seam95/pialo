@@ -219,7 +219,7 @@ type BooleanSettingsKey =
   | 'terminalCloseOnExit' | 'terminalOpenOnProjectAction'
   | 'sessionWorkEnabled' | 'sessionReviewOfferEnabled' | 'sessionGoalEnabled' | 'sessionGoalDefaultBudgetEnabled'
   | 'collapsibleThinkingBlocks' | 'showTextJustificationActivity' | 'nativeNotificationsEnabled'
-  | 'notifyOnCompletion' | 'notifyOnPullRequests' | 'notifyOnError' | 'notifyOnQuestion'
+  | 'notifyOnCompletion' | 'notifyOnPullRequests' | 'notifyOnError' | 'notifyOnSubagentErrors' | 'notifyOnQuestion'
   | 'summarizeLastMessage' | 'autoDeleteEnabled'
   | 'smallModelUseDefault' | 'autoCreateWorktree'
   | 'inputSpellcheckEnabled' | 'enterToSend' | 'enterToSendConfigured'
@@ -788,20 +788,18 @@ export const createSettingsHelpers = (dependencies: SettingsHelpersDependencies)
     if (isBoolean(candidate.showTextJustificationActivity)) {
       result.showTextJustificationActivity = candidate.showTextJustificationActivity;
     }
-    if (isBoolean(candidate.nativeNotificationsEnabled)) {
-      result.nativeNotificationsEnabled = candidate.nativeNotificationsEnabled;
-    }
-    if (isBoolean(candidate.notifyOnCompletion)) {
-      result.notifyOnCompletion = candidate.notifyOnCompletion;
-    }
-    if (candidate.notifyOnPullRequests === true || candidate.notifyOnPullRequests === false) {
-      result.notifyOnPullRequests = candidate.notifyOnPullRequests;
-    }
-    if (isBoolean(candidate.notifyOnError)) {
-      result.notifyOnError = candidate.notifyOnError;
-    }
-    if (isBoolean(candidate.notifyOnQuestion)) {
-      result.notifyOnQuestion = candidate.notifyOnQuestion;
+    const notificationBooleanKeys = [
+      'nativeNotificationsEnabled',
+      'notifyOnCompletion',
+      'notifyOnPullRequests',
+      'notifyOnError',
+      'notifyOnSubagentErrors',
+      'notifyOnQuestion',
+    ] as const;
+    for (const key of notificationBooleanKeys) {
+      if (isBoolean(candidate[key])) {
+        result[key] = candidate[key];
+      }
     }
     if (isBoolean(candidate.summarizeLastMessage)) {
       result.summarizeLastMessage = candidate.summarizeLastMessage;

@@ -123,6 +123,7 @@ export const createInitialUIState = (): Pick<UIStore,
   | 'questionsInChat'
   | 'notifyOnCompletion'
   | 'notifyOnError'
+  | 'notifyOnSubagentErrors'
   | 'notifyOnQuestion'
   | 'summarizeLastMessage'
   | 'summaryThreshold'
@@ -270,6 +271,7 @@ export const createInitialUIState = (): Pick<UIStore,
   questionsInChat: false,
   notifyOnCompletion: true,
   notifyOnError: true,
+  notifyOnSubagentErrors: false,
   notifyOnQuestion: true,
   summarizeLastMessage: false,
   summaryThreshold: 200,

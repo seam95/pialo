@@ -1094,4 +1094,25 @@ describe('settings runtime with the real sanitizer', () => {
       await fsPromises.rm(tempRoot, { recursive: true, force: true });
     }
   });
+
+  it('defaults notifyOnSubagentErrors to false during migration without overriding true', async () => {
+    const tempRoot = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'pialo-settings-subagent-errors-'));
+    const explicitRoot = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'pialo-settings-subagent-errors-true-'));
+    try {
+      const settingsFilePath = path.join(tempRoot, 'settings.json');
+      await fsPromises.writeFile(settingsFilePath, JSON.stringify({ locale: 'en' }));
+      const runtime = await createRealSanitizerRuntime(settingsFilePath);
+      const defaulted = await runtime.readSettingsFromDiskMigrated();
+      expect(defaulted.notifyOnSubagentErrors).toBe(false);
+
+      const explicitSettingsPath = path.join(explicitRoot, 'settings.json');
+      await fsPromises.writeFile(explicitSettingsPath, JSON.stringify({ locale: 'en', notifyOnSubagentErrors: true }));
+      const explicitRuntime = await createRealSanitizerRuntime(explicitSettingsPath);
+      const explicit = await explicitRuntime.readSettingsFromDiskMigrated();
+      expect(explicit.notifyOnSubagentErrors).toBe(true);
+    } finally {
+      await fsPromises.rm(tempRoot, { recursive: true, force: true });
+      await fsPromises.rm(explicitRoot, { recursive: true, force: true });
+    }
+  });
 });

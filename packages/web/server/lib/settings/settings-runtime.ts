@@ -788,28 +788,22 @@ export const createSettingsRuntime = (deps: SettingsRuntimeDependencies) => {
   };
 
   const migrateSettingsNotificationDefaults = async (current: SettingsDocument) => {
-    const settings = current;
+    const next = { ...current };
     let changed = false;
-    const next = { ...settings };
-
-    if (!isBoolean(settings.notifyOnCompletion)) {
-      next.notifyOnCompletion = true;
-      changed = true;
+    const defaults = [
+      ['notifyOnCompletion', true],
+      ['notifyOnPullRequests', true],
+      ['notifyOnError', true],
+      ['notifyOnSubagentErrors', false],
+      ['notifyOnQuestion', true],
+    ] as const;
+    for (const [key, fallback] of defaults) {
+      if (!isBoolean(current[key])) {
+        next[key] = fallback;
+        changed = true;
+      }
     }
-    if (settings.notifyOnPullRequests !== true && settings.notifyOnPullRequests !== false) {
-      next.notifyOnPullRequests = true;
-      changed = true;
-    }
-    if (!isBoolean(settings.notifyOnError)) {
-      next.notifyOnError = true;
-      changed = true;
-    }
-    if (!isBoolean(settings.notifyOnQuestion)) {
-      next.notifyOnQuestion = true;
-      changed = true;
-    }
-
-    return { settings: changed ? next : settings, changed };
+    return { settings: changed ? next : current, changed };
   };
 
   const migrateSettingsFromLegacyNamedTunnelKeys = async (current: SettingsDocument) => {

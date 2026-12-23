@@ -1937,6 +1937,8 @@ export const settingsDict = {
   'settings.notifications.page.events.completionLabel': 'Agent completion',
   'settings.notifications.page.events.errorAria': 'Agent errors',
   'settings.notifications.page.events.errorLabel': 'Agent errors',
+  'settings.notifications.page.events.subagentErrorsAria': 'Subagent errors',
+  'settings.notifications.page.events.subagentErrorsLabel': 'Subagent errors',
   'settings.notifications.page.events.questionAria': 'Agent questions',
   'settings.notifications.page.events.questionLabel': 'Agent questions',
   'settings.notifications.page.summary.title': 'AI summarization',

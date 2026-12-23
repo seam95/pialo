@@ -1911,6 +1911,8 @@ export const settingsDict = {
   'settings.notifications.page.events.completionLabel': 'Voltooiing van de agent',
   'settings.notifications.page.events.errorAria': 'Fouten van de agent',
   'settings.notifications.page.events.errorLabel': 'Fouten van de agent',
+  'settings.notifications.page.events.subagentErrorsAria': 'Fouten van subagenten',
+  'settings.notifications.page.events.subagentErrorsLabel': 'Fouten van subagenten',
   'settings.notifications.page.events.questionAria': 'Vragen van de agent',
   'settings.notifications.page.events.questionLabel': 'Vragen van de agent',
   'settings.notifications.page.summary.title': 'AI-samenvatting',

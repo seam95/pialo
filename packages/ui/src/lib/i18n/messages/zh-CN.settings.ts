@@ -1887,6 +1887,8 @@ export const settingsDict = {
   'settings.notifications.page.events.completionLabel': '智能体完成',
   'settings.notifications.page.events.errorAria': '智能体错误',
   'settings.notifications.page.events.errorLabel': '智能体错误',
+  'settings.notifications.page.events.subagentErrorsAria': '子智能体错误',
+  'settings.notifications.page.events.subagentErrorsLabel': '子智能体错误',
   'settings.notifications.page.events.questionAria': '智能体提问',
   'settings.notifications.page.events.questionLabel': '智能体提问',
   'settings.notifications.page.summary.title': 'AI 摘要',

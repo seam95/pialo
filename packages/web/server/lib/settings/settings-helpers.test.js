@@ -933,7 +933,7 @@ describe('settings registry gate', () => {
     recentModels: [{ providerID: 'anthropic', modelID: 'claude' }], lastSelectedModel: 'anthropic/claude', recentAgents: ['build'], favoriteAgents: ['build'], recentEfforts: { 'anthropic/claude': ['high'] }, lastUsedEfforts: { 'anthropic/claude': 'high', 'openai/gpt-5': null }, providerOrder: ['anthropic'],
     sessionWorkEnabled: true, sessionReviewOfferEnabled: true, sessionGoalEnabled: true, sessionGoalChecker: 'small-model', sessionGoalMaxAutoTurns: 50, sessionGoalDefaultBudgetEnabled: true, sessionGoalDefaultBudget: 5,
     summarizeLastMessage: true, summaryThreshold: 100, summaryLength: 50, maxLastMessageLength: 200,
-    nativeNotificationsEnabled: true, notificationMode: 'always', notifyOnSubtasks: true, notifyOnCompletion: true, notifyOnPullRequests: true, notifyOnError: true, notifyOnQuestion: true,
+    nativeNotificationsEnabled: true, notificationMode: 'always', notifyOnSubtasks: true, notifyOnCompletion: true, notifyOnPullRequests: true, notifyOnError: true, notifyOnSubagentErrors: true, notifyOnQuestion: true,
     notificationTemplates: { completion: { title: 't', message: 'm' } },
     usageDisplayMode: 'usage', usageDropdownProviders: ['anthropic'], usageSelectedModels: { anthropic: ['claude'] }, usageCollapsedFamilies: { anthropic: ['f'] },
     usageExpandedFamilies: { anthropic: ['f'] }, usageModelGroups: { anthropic: { customGroups: [{ id: 'g', label: 'G', models: ['claude'], order: 0 }] } },
@@ -1066,5 +1066,12 @@ describe('settings registry gate', () => {
     );
     expect(renamed.projects).toHaveLength(1);
     expect(renamed.projects[0].id).toBe('new-a');
+  });
+
+  it('sanitizes notifyOnSubagentErrors as a boolean', () => {
+    const helpers = createTestHelpers();
+    expect(helpers.sanitizeSettingsUpdate({ notifyOnSubagentErrors: true })).toEqual({ notifyOnSubagentErrors: true });
+    expect(helpers.sanitizeSettingsUpdate({ notifyOnSubagentErrors: false })).toEqual({ notifyOnSubagentErrors: false });
+    expect(helpers.sanitizeSettingsUpdate({ notifyOnSubagentErrors: 'true' })).toEqual({});
   });
 });

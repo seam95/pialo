@@ -759,6 +759,12 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     keywords: ['completion', 'subtasks', 'errors', 'questions'],
   },
   {
+    id: 'notifications.subagentErrors',
+    page: 'general',
+    titleKey: 'settings.notifications.page.events.subagentErrorsLabel',
+    keywords: ['subagent', 'subagents', 'error', 'errors'],
+  },
+  {
     id: 'notifications.push',
     page: 'general',
     titleKey: 'settings.notifications.page.push.title',

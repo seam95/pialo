@@ -1908,6 +1908,8 @@ export const settingsDict = {
   'settings.notifications.page.events.completionLabel': 'סיום עבודת הסוכן',
   'settings.notifications.page.events.errorAria': 'שגיאות סוכן',
   'settings.notifications.page.events.errorLabel': 'שגיאות סוכן',
+  'settings.notifications.page.events.subagentErrorsAria': 'שגיאות סוכן המשנה',
+  'settings.notifications.page.events.subagentErrorsLabel': 'שגיאות סוכן המשנה',
   'settings.notifications.page.events.questionAria': 'שאלות של הסוכן',
   'settings.notifications.page.events.questionLabel': 'שאלות של הסוכן',
   'settings.notifications.page.summary.title': 'סיכום באמצעות AI',

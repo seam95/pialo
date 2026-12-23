@@ -226,6 +226,7 @@ export interface UIStore {
 
   notifyOnCompletion: boolean;
   notifyOnError: boolean;
+  notifyOnSubagentErrors: boolean;
   notifyOnQuestion: boolean;
 
   summarizeLastMessage: boolean;
@@ -415,6 +416,7 @@ export interface UIStore {
   setQuestionsInChat: (value: boolean) => void;
   setNotifyOnCompletion: (value: boolean) => void;
   setNotifyOnError: (value: boolean) => void;
+  setNotifyOnSubagentErrors: (value: boolean) => void;
   setNotifyOnQuestion: (value: boolean) => void;
   setSummarizeLastMessage: (value: boolean) => void;
   setSummaryThreshold: (value: number) => void;

@@ -245,6 +245,30 @@ describe('settings registry', () => {
     expect(useUIStore.getState().expandReasoningWhileStreaming).toBe(true);
   });
 
+  test('defaults subagent error notifications off, round-trips booleans, and stays independent of agent errors', () => {
+    const original = useUIStore.getState();
+    try {
+      expect(useUIStore.getInitialState().notifyOnSubagentErrors).toBe(false);
+      expect(SETTINGS_REGISTRY.notifyOnSubagentErrors.scope).toBe('profile');
+      expect(parseSettingsDocument({ notifyOnSubagentErrors: 'false' })).toEqual({});
+
+      const parsed = parseSettingsDocument(JSON.parse(JSON.stringify({ notifyOnSubagentErrors: true })));
+      expect(parsed).toEqual({ notifyOnSubagentErrors: true });
+      if (!parsed) throw new Error('Expected parsed settings');
+      applySettingsToStores(parsed);
+      expect(useUIStore.getState().notifyOnSubagentErrors).toBe(true);
+      expect(readAutoSaveSnapshot().notifyOnSubagentErrors).toBe(true);
+
+      useUIStore.getState().setNotifyOnError(false);
+      expect(useUIStore.getState().notifyOnSubagentErrors).toBe(true);
+      useUIStore.getState().setNotifyOnSubagentErrors(false);
+      expect(useUIStore.getState().notifyOnError).toBe(false);
+      expect(readAutoSaveSnapshot().notifyOnSubagentErrors).toBe(false);
+    } finally {
+      useUIStore.setState(original, true);
+    }
+  });
+
   test('applies the hidden-sections list together with its explicit marker', () => {
     applySettingsToStores({ workStatusHiddenSections: ['removed_section', 'telemetry'] });
     expect(useUIStore.getState().workStatusHiddenSections).toEqual([]);

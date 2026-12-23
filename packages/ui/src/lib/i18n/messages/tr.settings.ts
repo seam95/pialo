@@ -1775,6 +1775,8 @@ export const settingsDict = {
   'settings.notifications.page.events.completionLabel': 'Agent Tamamlama',
   'settings.notifications.page.events.errorAria': 'Agent hataları',
   'settings.notifications.page.events.errorLabel': 'Agent Hataları',
+  'settings.notifications.page.events.subagentErrorsAria': 'Alt Agent Hataları',
+  'settings.notifications.page.events.subagentErrorsLabel': 'Alt Agent Hataları',
   'settings.notifications.page.events.questionAria': 'Agent soruları',
   'settings.notifications.page.events.questionLabel': 'Agent Soruları',
   'settings.notifications.page.summary.title': 'Yapay Zekâ Özetleme',

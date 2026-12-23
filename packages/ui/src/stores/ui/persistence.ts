@@ -336,6 +336,7 @@ const uiStorePersistOptions = {
     questionsInChat: state.questionsInChat,
     notifyOnCompletion: state.notifyOnCompletion,
     notifyOnError: state.notifyOnError,
+    notifyOnSubagentErrors: state.notifyOnSubagentErrors,
     notifyOnQuestion: state.notifyOnQuestion,
     summarizeLastMessage: state.summarizeLastMessage,
     summaryThreshold: state.summaryThreshold,

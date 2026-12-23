@@ -38,6 +38,7 @@ const TAB_ANCHORS = {
       'appearance.session-tabs',
       'notifications.delivery',
       'notifications.events',
+      'notifications.subagentErrors',
       'notifications.push',
       'sessions.desktop-launch-at-login',
       'sessions.desktop-linux-native-frame',

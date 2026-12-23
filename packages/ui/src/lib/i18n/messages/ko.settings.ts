@@ -1887,6 +1887,8 @@ export const settingsDict = {
   'settings.notifications.page.events.completionLabel': '에이전트 완료',
   'settings.notifications.page.events.errorAria': '에이전트 오류',
   'settings.notifications.page.events.errorLabel': '에이전트 오류',
+  'settings.notifications.page.events.subagentErrorsAria': '서브에이전트 오류',
+  'settings.notifications.page.events.subagentErrorsLabel': '서브에이전트 오류',
   'settings.notifications.page.events.questionAria': '에이전트 질문',
   'settings.notifications.page.events.questionLabel': '에이전트 질문',
   'settings.notifications.page.summary.title': 'AI 요약',

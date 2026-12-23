@@ -1887,6 +1887,8 @@ export const settingsDict = {
   "settings.notifications.page.events.completionLabel": "Finalización del agente",
   "settings.notifications.page.events.errorAria": "Errores del agente",
   "settings.notifications.page.events.errorLabel": "Errores del agente",
+  "settings.notifications.page.events.subagentErrorsAria": "Errores de subagentes",
+  "settings.notifications.page.events.subagentErrorsLabel": "Errores de subagentes",
   "settings.notifications.page.events.questionAria": "Preguntas del agente",
   "settings.notifications.page.events.questionLabel": "Preguntas del agente",
   "settings.notifications.page.summary.title": "Resumen de IA",

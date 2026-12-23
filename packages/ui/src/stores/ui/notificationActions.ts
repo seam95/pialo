@@ -4,6 +4,7 @@ export const createNotificationActions: UIStoreSlice<
   | 'setNativeNotificationsEnabled'
   | 'setNotifyOnCompletion'
   | 'setNotifyOnError'
+  | 'setNotifyOnSubagentErrors'
   | 'setNotifyOnQuestion'
   | 'setSummarizeLastMessage'
   | 'setSummaryThreshold'
@@ -18,6 +19,8 @@ export const createNotificationActions: UIStoreSlice<
 
 
   setNotifyOnError: (value) => { set({ notifyOnError: value }); },
+
+  setNotifyOnSubagentErrors: (value) => { set({ notifyOnSubagentErrors: value }); },
 
   setNotifyOnQuestion: (value) => { set({ notifyOnQuestion: value }); },
 
