@@ -17,6 +17,7 @@ export interface UseDictationOptions {
 }
 
 export interface UseDictationResult {
+    takeRecording?: (reuseStream: boolean) => { chunks: readonly string[]; stream?: MediaStream };
     status: DictationStatus;
     isRecording: boolean;
     isProcessing: boolean;
@@ -445,7 +446,16 @@ export function useDictation(options: UseDictationOptions = {}): UseDictationRes
         };
     }, [stopDurationTracking, stopReconnecting]);
 
+    const takeRecording = useCallback((reuseStream: boolean) => {
+        const stream = reuseStream ? audio.detachStream() : undefined;
+        void audio.stop().catch(() => {});
+        const chunks = senderRef.current?.recordedSegments() ?? [];
+        void cancelDictation();
+        return { chunks, stream };
+    }, [audio, cancelDictation]);
+
     return {
+        takeRecording,
         status,
         isRecording: status === 'recording',
         isProcessing: status === 'uploading',

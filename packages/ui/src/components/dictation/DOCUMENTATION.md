@@ -7,6 +7,7 @@ This module owns composer and plain-field dictation controls, composer overlay i
 ## Invariants
 
 - Every composer recording publishes one snapshot (`lib/dictation/composerRecording.ts`) with its status, elapsed time, partial text and confirm/cancel/retry actions. Surfaces that hide the composer — the read-only banner and the message-selection bar — render `DictationStatusControls` from that snapshot, so a recording stays controllable when its editor is hidden.
+- Main chat `ComposerDictation` accepts an optional conversation mode via `ConversationProvider` (`allowConversation`); `FieldComposerDictation` and pinned columns stay plain dictation. Switching from active dictation to conversation passes `takeRecording` (recorded PCM chunks plus detached `MediaStream`) as the first turn without restarting microphone access. Conversation controls live in `ConversationOverlayControls.tsx`, and `BackgroundConversation` keeps the locked `(sessionId, directory)` active across chat switches.
 - `FieldComposerDictation` runs the same overlay on a field engine (`useFieldRecordingEngine`): the field registers a sink keyed by its draft, and a transcript that arrives after the panel closed is buffered until the field mounts again.
 - A composer rendered inside `[data-composer-hidden]` inserts the transcript instead of sending it, whatever the auto-send preference says: the user cannot see the composer, so a send there would be invisible.
 

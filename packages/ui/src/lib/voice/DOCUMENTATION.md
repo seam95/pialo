@@ -45,6 +45,10 @@ Sanitization supplies speakable text when server summarization is skipped. Fence
 
 `speechTurns.ts` segments 16 kHz / 32 ms frames (2 s initial lead buffer, 14-frame subsequent lead, 3-frame onset at 0.65, 0.38 continuation, 3 s end-of-turn silence) and flushes 1 s chunks after 30 s so long utterances never hit a five-minute cap. `finish()` drains trailing audio idempotently. `resemblesPlayback` filters speaker bleed and punctuation-only transcripts, `conversationVocabulary` extracts up to 12 recent words for optional local hotword hints, and `createPendingTurnQueue` caps queued turns at 4 while preserving failed audio for explicit retry or discard.
 
+### Why hands-free conversation isolates capture generations and strips approval payloads
+
+`speech.worker.ts` runs Silero v5.1.2 ONNX off the main thread (`onnxruntime-web/wasm`, 1 thread, 64-sample context + 512-sample frame) and flushes padded tail audio on `'finish'`. `conversation.ts` binds every capture run to an explicit generation counter invalidated on `pause()`, `end()`, `visibilitychange` (hidden), `pagehide`, and runtime endpoint changes so late transcripts never write into a newer session or draft. `ConversationSpeech` silences history on entry and only emits finalized assistant text parts (skipping tool output and thinking). `useConversationRequests` releases the microphone before speaking blocking requests and passes only localized action phrases for permissions and approval dialogs, never command arguments, file paths, or `toolInput`. `conversationAudio.ts` routes exclusively through Pialo endpoints (`/api/dictation/tts/speak`, `/api/tts/say/speak`, `/api/tts/speak`, or browser speech) under `activeReading` single ownership.
+
 ### Why speech keeps line boundaries and not flattened whitespace
 
 Headings and list items need their line breaks because TTS chunking uses them as hard boundaries. Lines ending in a letter or digit also receive a period because browser synthesis and macOS `say` can treat a bare newline as a space and run adjacent items together.

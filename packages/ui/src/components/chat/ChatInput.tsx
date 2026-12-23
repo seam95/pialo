@@ -14,6 +14,7 @@ import { useComposerCompletions } from './composer/input/useComposerCompletions'
 import { useComposerControls } from './composer/input/useComposerControls';
 import { useComposerDictation } from './composer/input/useComposerDictation';
 import { useComposerDictationState } from './composer/input/useComposerDictationState';
+import { useConversationDraft } from '@/hooks/useConversation';
 import { useComposerDraftHistory } from './composer/input/useComposerDraftHistory';
 import { useComposerDraftTarget } from './composer/input/useComposerDraftTarget';
 import { useComposerDraftText } from './composer/input/useComposerDraftText';
@@ -117,6 +118,12 @@ const ChatInputComponent: React.FC<ChatInputProps> = ({
     const dictation = useComposerDictation({
         draftText, i18n, dictationState, editorState, draftHistory, sendHandlers: sending,
     });
+    useConversationDraft(
+        draftText.currentChatDraftIdentityRef.current,
+        sessionScope.currentSessionId,
+        sessionScope.isBtwActive,
+        draftHistory.restoreDraft,
+    );
     useComposerExternalSubmits({ draftText, column, sendHandlers: sending, sendAvailability, sessionScope, submission: sending, selection });
     const editorActions = useComposerEditorActions({
         preferences, expansion, largePasteScope, autocompleteState, draftText, editorState, dropState,

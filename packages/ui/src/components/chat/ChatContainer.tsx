@@ -48,6 +48,8 @@ import { filterBtwTailMessages } from '@/lib/btw';
 import { ProjectTrustBanner } from '@/components/sections/projects/ProjectTrustBanner';
 import { SubsessionPendingTaskBanner } from './column/SubsessionPendingTaskBanner';
 import { useWorkStatusPlacement } from './column/useWorkStatusPlacement';
+import { ConversationProvider } from '@/components/dictation/ConversationProvider';
+import { ActiveConversationBridge } from './column/BackgroundConversation';
 import { clampChatLineHeight, getChatLineHeightStyle } from '@/lib/typography';
 
 type ChatContainerProps = {
@@ -432,6 +434,16 @@ const SessionChatContainer: React.FC<Omit<ChatContainerProps, 'externalTranscrip
                     loadHistoryUntilMessage={loadQuoteSource}
                     scrollToMessage={scrollToQuoteSource}
                 />
+                <ConversationProvider allowed={!pinned && !readOnly}>
+                <ActiveConversationBridge
+                    sessionId={currentSessionId}
+                    working={sessionIsWorking}
+                    blocked={promptReadOnly}
+                    messages={visibleSessionMessages}
+                    ready={hasRenderableSessionSnapshot && sessionMessageLoadState.status === 'ready'}
+                    streamingMessageId={streamingMessageId}
+                    directory={effectiveSessionDirectory}
+                />
                 <div
                     ref={chatRootRef}
                     data-composer-bound
@@ -511,6 +523,7 @@ const SessionChatContainer: React.FC<Omit<ChatContainerProps, 'externalTranscrip
                         onLoadEarlier={handleLoadOlderClick}
                     />
                 </div>
+                </ConversationProvider>
             </ChatColumnProviders>
             {workStatusPanelMountable && workStatusHost ? createPortal(
                 <WorkStatusPanel
