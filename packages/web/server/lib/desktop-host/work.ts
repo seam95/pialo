@@ -14,7 +14,9 @@ export type UpdateIdleReason =
   | 'background-work'
   | 'pending-input'
   | 'scheduled-task'
-  | 'relay-client';
+  | 'relay-client'
+  | 'relay-unreachable'
+  | 'active-tunnel';
 
 export interface UpdateIdleStatus {
   state: 'idle' | 'busy';
@@ -33,10 +35,12 @@ export const computeUpdateIdleStatus = ({
   sessions,
   hasRunningScheduledTasks,
   connectedRelayClients,
+  hasActiveTunnel = false,
 }: {
   sessions: Iterable<SessionStateRecord>;
   hasRunningScheduledTasks: boolean;
-  connectedRelayClients: number;
+  connectedRelayClients: number | null;
+  hasActiveTunnel?: boolean;
 }): UpdateIdleStatus => {
   const reasons = new Set<UpdateIdleReason>();
   for (const record of sessions) {
@@ -45,7 +49,9 @@ export const computeUpdateIdleStatus = ({
     if (record.state.needsInput !== null) reasons.add('pending-input');
   }
   if (hasRunningScheduledTasks) reasons.add('scheduled-task');
-  if (connectedRelayClients > 0) reasons.add('relay-client');
+  if (connectedRelayClients === null) reasons.add('relay-unreachable');
+  else if (connectedRelayClients > 0) reasons.add('relay-client');
+  if (hasActiveTunnel) reasons.add('active-tunnel');
   return {
     state: reasons.size > 0 ? 'busy' : 'idle',
     reasons: [...reasons],
@@ -55,11 +61,13 @@ export const computeUpdateIdleStatus = ({
 export function createDesktopWork({
   hasRunningSession,
   hasRunningScheduledTasks,
+  hasActiveTunnel = () => false,
   readSessions = () => [],
   readConnectedRelayClients = async () => 0,
 }: {
   hasRunningSession: () => boolean;
   hasRunningScheduledTasks: () => boolean;
+  hasActiveTunnel?: () => boolean;
   readSessions?: () => Iterable<SessionStateRecord>;
   readConnectedRelayClients?: () => Promise<number>;
 }) {
@@ -67,11 +75,12 @@ export function createDesktopWork({
   let last: boolean | null = null;
   const current = (): boolean => hasRunningSession() || hasRunningScheduledTasks();
   const getUpdateIdleStatus = async (): Promise<UpdateIdleStatus> => {
-    const connectedRelayClients = await readConnectedRelayClients().catch(() => 0);
+    const connectedRelayClients = await readConnectedRelayClients().catch(() => null);
     return computeUpdateIdleStatus({
       sessions: readSessions(),
       hasRunningScheduledTasks: hasRunningScheduledTasks(),
       connectedRelayClients,
+      hasActiveTunnel: hasActiveTunnel(),
     });
   };
   const changed = (): void => {

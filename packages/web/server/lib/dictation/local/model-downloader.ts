@@ -28,11 +28,14 @@ for wheel in pathlib.Path.cwd().glob("*.whl"):
 
 export type ModelDownloadProgress = (downloadedBytes: number, totalBytes: number | null) => void;
 
+const DEFAULT_DOWNLOAD_IDLE_TIMEOUT_MS = 60_000;
+
 export interface EnsureLocalSttModelOptions {
   modelsDir: string;
   modelId: string;
   downloadSource?: ModelDownloadSource;
   onProgress?: ModelDownloadProgress;
+  idleTimeoutMs?: number;
 }
 
 export interface SpeechDownloadFile {
@@ -106,35 +109,63 @@ async function hasRequiredFiles(modelDir: string, requiredFiles: string[]) {
   return results.every(Boolean);
 }
 
-async function downloadToFile(url: string, outputPath: string, onProgress: ModelDownloadProgress | undefined) {
-  const res = await fetch(url);
-  if (!res.ok) {
-    throw new Error(`Failed to download ${url}: ${res.status} ${res.statusText}`);
-  }
-  if (!res.body) {
-    throw new Error(`Failed to download ${url}: missing response body`);
-  }
-
-  const totalBytes = Number.parseInt(res.headers.get('content-length') || '', 10) || null;
-  let downloadedBytes = 0;
-
-  const tmpPath = `${outputPath}.tmp-${Date.now()}`;
-  await mkdir(path.dirname(outputPath), { recursive: true });
-
-  const nodeStream = Readable.fromWeb(res.body);
-  if (onProgress) {
-    nodeStream.on('data', (chunk: Buffer) => {
-      downloadedBytes += chunk.length;
-      onProgress(downloadedBytes, totalBytes);
-    });
-  }
-
+async function downloadToFile(
+  url: string,
+  outputPath: string,
+  onProgress: ModelDownloadProgress | undefined,
+  options: { expectedBytes?: number | undefined; idleTimeoutMs?: number | undefined } = {},
+) {
+  const idleTimeoutMs = options.idleTimeoutMs ?? DEFAULT_DOWNLOAD_IDLE_TIMEOUT_MS;
+  const controller = new AbortController();
+  let idleTimer: NodeJS.Timeout | undefined;
+  const resetIdle = () => {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      controller.abort(new Error(`Download timed out after ${idleTimeoutMs}ms of inactivity: ${url}`));
+    }, idleTimeoutMs);
+    idleTimer.unref?.();
+  };
+  resetIdle();
+  let tmpPath = '';
   try {
-    await pipeline(nodeStream, createWriteStream(tmpPath));
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) {
+      throw new Error(`Failed to download ${url}: ${res.status} ${res.statusText}`);
+    }
+    if (!res.body) {
+      throw new Error(`Failed to download ${url}: missing response body`);
+    }
+
+    const totalBytes = Number.parseInt(res.headers.get('content-length') || '', 10) || null;
+    if (options.expectedBytes !== undefined && totalBytes !== null && totalBytes > options.expectedBytes) {
+      await res.body.cancel().catch(() => undefined);
+      throw new Error(`Download size (${totalBytes}) exceeds expected size (${options.expectedBytes}) for ${url}`);
+    }
+    let downloadedBytes = 0;
+
+    tmpPath = `${outputPath}.tmp-${Date.now()}`;
+    await mkdir(path.dirname(outputPath), { recursive: true });
+
+    const nodeStream = Readable.fromWeb(res.body);
+    nodeStream.on('data', (chunk: Buffer) => {
+      resetIdle();
+      downloadedBytes += chunk.length;
+      if (options.expectedBytes !== undefined && downloadedBytes > options.expectedBytes) {
+        const error = new Error(`Download exceeded expected size (${options.expectedBytes}) for ${url}`);
+        controller.abort(error);
+        nodeStream.destroy(error);
+        return;
+      }
+      onProgress?.(downloadedBytes, totalBytes);
+    });
+
+    await pipeline(nodeStream, createWriteStream(tmpPath), { signal: controller.signal });
     await rename(tmpPath, outputPath);
   } catch (error) {
-    await rm(tmpPath, { force: true }).catch(() => undefined);
-    throw error;
+    if (tmpPath) await rm(tmpPath, { force: true }).catch(() => undefined);
+    throw controller.signal.aborted && controller.signal.reason instanceof Error ? controller.signal.reason : error;
+  } finally {
+    clearTimeout(idleTimer);
   }
 }
 
@@ -230,7 +261,7 @@ export async function removeReplacedLocalSttModelDirs(modelsDir: string, modelId
   }
 }
 
-export async function ensureLocalSttModel({ modelsDir, modelId, downloadSource, onProgress }: EnsureLocalSttModelOptions) {
+export async function ensureLocalSttModel({ modelsDir, modelId, downloadSource, onProgress, idleTimeoutMs }: EnsureLocalSttModelOptions) {
   const spec = getLocalSttModelSpec(modelId);
   const modelDir = path.join(modelsDir, spec.extractedDir);
   if (await hasRequiredFiles(modelDir, spec.requiredFiles)) {
@@ -247,7 +278,10 @@ export async function ensureLocalSttModel({ modelsDir, modelId, downloadSource, 
     try {
       for (const file of downloads) {
         const target = path.join(stagingDir, file.name);
-        await downloadToFile(file.url, target, (bytes) => onProgress?.(completed + bytes, total));
+        await downloadToFile(file.url, target, (bytes) => onProgress?.(completed + bytes, total), {
+          expectedBytes: file.bytes,
+          idleTimeoutMs,
+        });
         const info = await stat(target);
         if (info.size !== file.bytes || (await sha256Of(target)) !== file.sha256) {
           throw new Error(`${file.name} does not match its checksum. Retry the download.`);
@@ -287,7 +321,7 @@ export async function ensureLocalSttModel({ modelsDir, modelId, downloadSource, 
 
   if (!(await isNonEmptyFile(archivePath))) {
     const archiveUrl = resolveAssetDownloadUrl(spec.archiveUrl, normalizeModelDownloadSource(downloadSource));
-    await downloadToFile(archiveUrl, archivePath, onProgress);
+    await downloadToFile(archiveUrl, archivePath, onProgress, { idleTimeoutMs });
   }
 
   const stagingDir = path.join(modelsDir, `.staging-${spec.extractedDir}-${Date.now()}`);

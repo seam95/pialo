@@ -11,6 +11,7 @@ import { piClient } from '@/lib/pi/client';
 import { getRuntimeKey } from '@/lib/runtime-switch';
 import { ChildStoreManager } from '@/sync/child-store';
 import { useInputStore } from '@/sync/input-store';
+import { useSessionUIStore } from '@/sync/session-ui-store';
 import { SessionMessageLoader } from '@/sync/session-message-loader';
 import { SyncRuntimeContext, type SyncRuntime } from '@/sync/sync-runtime-context';
 import { useUserRevertAction } from './useUserRevertAction';
@@ -102,6 +103,7 @@ beforeEach(() => {
   replaceCalls = [];
   loaderStatus = 'idle';
   useInputStore.setState({ pendingInputText: '', pendingInputMode: 'append', pendingInputTarget: null });
+  useSessionUIStore.setState({ currentSessionId: sessionId });
   const identity = createChatDraftIdentity(getRuntimeKey(), directory, sessionId);
   if (identity) clearChatDraft(identity);
   replaceSpy = spyOn(messageLoader, 'replaceBranchHistory').mockImplementation(async (target, limit = 500) => {
@@ -152,9 +154,30 @@ describe('useUserRevertAction', () => {
 
       expect(navigateSpy.mock.calls).toEqual([[{ sessionId, targetId: 'entry-1' }]]);
       expect(useInputStore.getState().pendingInputText).toBe('Restored prompt');
+      expect(useInputStore.getState().pendingInputTarget).toBe(sessionId);
       expect(replaceCalls).toEqual([{ target: { directory, sessionID: sessionId }, limit: 500 }]);
       expect(latestAction?.isRevertDialogOpen).toBe(false);
       expect(focusCount).toBe(1);
+    } finally {
+      navigateSpy.mockRestore();
+    }
+  });
+
+  test('scopes restored draft to sessionId and skips stealing focus after switching sessions', async () => {
+    const navigateSpy = spyOn(piClient, 'navigateSessionTree').mockResolvedValue({ cancelled: false, editorText: 'Restored prompt' });
+    try {
+      await renderProbe({ entryId: 'entry-1', pinned: false });
+      await act(async () => {
+        useSessionUIStore.setState({ currentSessionId: 'ses-other' });
+      });
+      await act(async () => latestAction?.handleOpenRevertDialog());
+      await act(async () => {
+        await latestAction?.handleConfirmRevert();
+      });
+
+      expect(useInputStore.getState().pendingInputText).toBe('Restored prompt');
+      expect(useInputStore.getState().pendingInputTarget).toBe(sessionId);
+      expect(focusCount).toBe(0);
     } finally {
       navigateSpy.mockRestore();
     }

@@ -336,6 +336,10 @@ export function getLocalSttModelSpec(modelId: string) {
   };
 }
 
+export function listLocalTtsModelsForLanguage(language: string): string[] {
+  return LOCAL_TTS_MODEL_IDS.filter((modelId) => LOCAL_TTS_MODEL_CATALOG[modelId]?.languages?.includes(language) === true);
+}
+
 export function resolveLocalTtsModelForLanguage(language: string, preferredModelId?: string) {
   const speaks = (modelId: string) => LOCAL_TTS_MODEL_CATALOG[modelId]?.languages?.includes(language) === true;
   if (preferredModelId && speaks(preferredModelId)) return preferredModelId;

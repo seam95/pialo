@@ -183,6 +183,7 @@ test('downloadDesktopUpdateWithProgress emits progress boundaries and resets tas
 test('handleDesktopUpdatePreferenceCommand validates channel and auto-update flags', async () => {
   const settings = { desktopUpdateChannel: 'stable', desktopAutoUpdateEnabled: true };
   let enabledHook = 0;
+  let disabledHook = 0;
   const run = (command, args) => handleDesktopUpdatePreferenceCommand({
     command,
     args,
@@ -192,6 +193,7 @@ test('handleDesktopUpdatePreferenceCommand validates channel and auto-update fla
     isSupported: () => true,
     mutateSettingsRoot: async (mutate) => { mutate(settings); },
     onAutoUpdateEnabled: () => { enabledHook += 1; },
+    onAutoUpdateDisabled: () => { disabledHook += 1; },
   });
   assert.deepEqual(await run('desktop_get_update_channel'), { channel: 'stable' });
   assert.deepEqual(await run('desktop_set_update_channel', { channel: 'canary' }), { channel: 'canary' });
@@ -199,8 +201,10 @@ test('handleDesktopUpdatePreferenceCommand validates channel and auto-update fla
   assert.deepEqual(await run('desktop_get_auto_update'), { enabled: true, supported: true });
   assert.deepEqual(await run('desktop_set_auto_update', { enabled: false }), { enabled: false, supported: true });
   assert.equal(enabledHook, 0);
+  assert.equal(disabledHook, 1);
   assert.deepEqual(await run('desktop_set_auto_update', { enabled: true }), { enabled: true, supported: true });
   assert.equal(enabledHook, 1);
+  assert.equal(disabledHook, 1);
   await assert.rejects(() => run('desktop_set_auto_update', { enabled: 'yes' }), /Invalid auto-update flag/);
   assert.equal(await run('desktop_other'), undefined);
 });

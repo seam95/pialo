@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import {
   appendBatchedLeadReport,
   batchedRecordToQueuedNote,
+  createLeadReportBatcher,
   formatBatchedLeadReports,
   isRoutineLeadSettlement,
   LEAD_REPORT_BATCH_WINDOW_MS,
@@ -60,5 +61,57 @@ describe('lead-report-batch', () => {
     expect(note.noteId).toBe('r-1');
     expect(note.name).toBe('worker');
     expect(note.worktreeBranch).toBe('feat/a');
+  });
+
+  test('keeps records on flush failure, reports isFlushing, preserves concurrent enqueues, and reschedules fallback parent', async () => {
+    let batches: Record<string, BatchedLeadReportRecord[]> = {};
+    const scheduled: Array<{ delayMs: number; fn: () => void }> = [];
+    let shouldFail = true;
+    let resolveFlush: (() => void) | undefined;
+    let flushedIds: string[] = [];
+    const flushCalls: string[][] = [];
+
+    const batcher = createLeadReportBatcher({
+      getBatches: () => batches,
+      setBatches: (next) => { batches = next; },
+      hasOtherActive: () => false,
+      later: (delayMs, fn) => { scheduled.push({ delayMs, fn }); },
+      now: () => 1_000,
+      onPersist: async () => {},
+      onNotify: () => {},
+      onFlush: async (_parentId, records) => {
+        flushedIds = records.map((item) => item.reportId);
+        flushCalls.push(flushedIds);
+        if (shouldFail) throw new Error('delivery failed');
+        if (flushedIds.includes('r-1')) {
+          await new Promise<void>((resolve) => { resolveFlush = resolve; });
+        }
+      },
+    });
+
+    await batcher.enqueue('lead-1', record({ reportId: 'r-1', childSessionId: 'c1' }));
+    await expect(batcher.flush('lead-1')).rejects.toThrow('delivery failed');
+    expect(batches['lead-1']?.map((item) => item.reportId)).toEqual(['r-1']);
+    expect(batcher.isFlushing('lead-1')).toBe(false);
+    expect(scheduled.length).toBeGreaterThanOrEqual(2);
+
+    shouldFail = false;
+    flushCalls.length = 0;
+    const flushing = batcher.flush('lead-1');
+    expect(batcher.isFlushing('lead-1')).toBe(true);
+    const waiterA = batcher.flush('lead-1');
+    const waiterB = batcher.flush('lead-1');
+    await batcher.enqueue('lead-1', record({ reportId: 'r-2', childSessionId: 'c2' }));
+    resolveFlush?.();
+    await Promise.all([flushing, waiterA, waiterB]);
+
+    expect(flushCalls).toEqual([['r-1'], ['r-2']]);
+    expect(batcher.isFlushing('lead-1')).toBe(false);
+    expect(batches['lead-1']).toBeUndefined();
+
+    await batcher.enqueue('lead-1', record({ reportId: 'r-3', childSessionId: 'c3' }));
+    scheduled.length = 0;
+    expect(batcher.removeChild('c-active', true, 'lead-1')).toBe(false);
+    expect(scheduled.length).toBe(1);
   });
 });

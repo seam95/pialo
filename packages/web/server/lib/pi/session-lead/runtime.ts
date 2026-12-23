@@ -144,6 +144,7 @@ export function createSessionLeadRuntime(dependencies: SessionLeadRuntimeDepende
   }
 
   const leadCache = new Map<string, { active?: boolean } | undefined>();
+  const approveChains = new Map<string, Promise<unknown>>();
   const refreshLeadCache = async (sessionId: string): Promise<SessionLeadMetadata | null> => {
     if (dependencies.metadataStore === null) return null;
     const stored = await dependencies.metadataStore.get(sessionId);
@@ -197,13 +198,22 @@ export function createSessionLeadRuntime(dependencies: SessionLeadRuntimeDepende
     readDismissedSuggestions: async (sessionId) => (await refreshLeadCache(sessionId))?.dismissedSuggestions ?? [],
     readApprovedModels: async (sessionId) => (await refreshLeadCache(sessionId))?.approvedModels ?? [],
     approveModel: async (sessionId, modelRef) => {
-      const lead = await refreshLeadCache(sessionId);
-      const approved = new Set(lead?.approvedModels ?? []);
-      approved.add(modelRef);
-      const list = [...approved].slice(-APPROVED_MODELS_MAX);
-      const metadata = await writeLeadPatch(sessionId, approvedModelsPatch(list));
-      dependencies.publishMetadataChanged(sessionId, dependencies.directoryOf(sessionId), metadata);
-      return list;
+      const previous = approveChains.get(sessionId) ?? Promise.resolve();
+      const next = previous.catch(() => undefined).then(async () => {
+        const lead = await refreshLeadCache(sessionId);
+        const approved = new Set(lead?.approvedModels ?? []);
+        approved.add(modelRef);
+        const list = [...approved].slice(-APPROVED_MODELS_MAX);
+        const metadata = await writeLeadPatch(sessionId, approvedModelsPatch(list));
+        dependencies.publishMetadataChanged(sessionId, dependencies.directoryOf(sessionId), metadata);
+        return list;
+      });
+      approveChains.set(sessionId, next);
+      try {
+        return await next;
+      } finally {
+        if (approveChains.get(sessionId) === next) approveChains.delete(sessionId);
+      }
     },
     writeDigest: async ({ sessionId, digest, filteredSuggestions }) => {
       const metadata = await writeLeadPatch(sessionId, digestPatch(digest));

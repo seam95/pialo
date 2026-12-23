@@ -10,6 +10,7 @@ export type SpeechEngineBackend = 'supertonic' | 'qwenMlx' | 'qwenOnnx';
 export interface SpeechEngineOptions {
   idleTimeoutMs?: number;
   requestTimeoutMs?: number;
+  killTimeoutMs?: number;
   executable?: string;
   args?: string[];
 }
@@ -21,6 +22,7 @@ export interface SpeechEngineSynthesisTarget {
 
 const DEFAULT_IDLE_TIMEOUT_MS = 300_000;
 const DEFAULT_REQUEST_TIMEOUT_MS = 120_000;
+const DEFAULT_KILL_TIMEOUT_MS = 2_000;
 const MAX_PENDING_REQUESTS = 8;
 const MAX_TEXT_LENGTH = 4000;
 
@@ -32,6 +34,7 @@ export function createSpeechEngine(
 ) {
   const idleTimeoutMs = options.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS;
   const requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+  const killTimeoutMs = options.killTimeoutMs ?? DEFAULT_KILL_TIMEOUT_MS;
   const executable = options.executable ?? path.join(dir, pythonRelPath);
   const args = options.args ?? [
     '-I', '-S', '-B', '-c', multilingualProgram, backend, String(resolveEngineThreads()),
@@ -49,14 +52,30 @@ export function createSpeechEngine(
     timer: NodeJS.Timeout;
   }> = [];
   let closed = false;
+  let exited = false;
   let idle: NodeJS.Timeout | undefined;
+  let killTimer: NodeJS.Timeout | undefined;
+
+  function clearKillTimer() {
+    clearTimeout(killTimer);
+    killTimer = undefined;
+  }
 
   function close() {
     if (closed) return;
     closed = true;
     clearTimeout(idle);
     idle = undefined;
-    child.kill();
+    if (!exited && child.exitCode === null && child.signalCode === null) {
+      child.kill();
+      killTimer = setTimeout(() => {
+        killTimer = undefined;
+        if (!exited && child.exitCode === null && child.signalCode === null) {
+          child.kill('SIGKILL');
+        }
+      }, killTimeoutMs);
+      killTimer.unref?.();
+    }
     lines.close();
     for (const job of pending.splice(0)) {
       clearTimeout(job.timer);
@@ -64,8 +83,15 @@ export function createSpeechEngine(
     }
   }
 
-  child.once('error', close);
-  child.once('exit', close);
+  child.once('error', () => {
+    clearKillTimer();
+    close();
+  });
+  child.once('exit', () => {
+    exited = true;
+    clearKillTimer();
+    close();
+  });
   child.stdin.on('error', close);
 
   lines.on('line', (line) => {

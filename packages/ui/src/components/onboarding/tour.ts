@@ -21,12 +21,22 @@ export function tourSteps(policy: TourPolicy): TourStep[] {
 }
 
 export function canReplayTour(context: {
-  known: boolean;
+  known?: boolean;
   isMobile: boolean;
   isCapacitor: boolean;
   isHostedMobile: boolean;
 }): boolean {
-  return context.known && !context.isMobile && !context.isCapacitor && !context.isHostedMobile;
+  return !context.isMobile && !context.isCapacitor && !context.isHostedMobile;
+}
+
+export function shouldOpenTour(state: {
+  requested: boolean;
+  autoOpen: boolean;
+  policyKnown: boolean;
+  policyLoading: boolean;
+}): boolean {
+  if (state.policyKnown) return state.requested || state.autoOpen;
+  return state.requested && !state.policyLoading;
 }
 
 export function shouldAutoOpenTour(state: {

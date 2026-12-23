@@ -13,7 +13,9 @@ async function installModel(modelsDir, modelId, dirName = getLocalSttModelSpec(m
   const dir = path.join(modelsDir, dirName);
   await mkdir(dir, { recursive: true });
   for (const file of spec.requiredFiles) {
-    await writeFile(path.join(dir, file), 'x');
+    const target = path.join(dir, file);
+    await mkdir(path.dirname(target), { recursive: true });
+    await writeFile(target, 'x');
   }
 }
 
@@ -189,8 +191,30 @@ describe('dictation model choice', () => {
         expect(fetchMock).toHaveBeenCalled();
       });
       expect(String(fetchMock.mock.calls[0][0])).toContain('https://modelscope.cn/');
+      const retryAccepted = await service.requestModelDownload('supertonic-3');
+      expect(retryAccepted).toEqual({ ok: true, installed: false });
     } finally {
       fetchMock.mockRestore();
+    }
+  });
+
+  it('prefers an already-installed TTS model matching the detected language in auto mode', async () => {
+    await installModel(modelsDir, 'supertonic-3');
+    const spy = vi.spyOn(await import('./local/speech-engine.js'), 'createSpeechEngine').mockReturnValue({
+      close: () => {},
+      get closed() { return false; },
+      synthesize: async () => Buffer.from('RIFF'),
+    });
+    try {
+      const result = await service.synthesizeSpeech({
+        text: 'Привіт, як справи?',
+        model: 'kokoro-en-v0_19',
+        speakerId: 0,
+        language: 'auto',
+      });
+      expect(result).toMatchObject({ modelId: 'supertonic-3', language: 'uk', format: 'audio/wav' });
+    } finally {
+      spy.mockRestore();
     }
   });
 });

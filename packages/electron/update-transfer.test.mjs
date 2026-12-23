@@ -7,6 +7,7 @@ test('createUpdateTransfer publishes matching transfers, progress, downloaded re
   const events = [];
   const taskbar = [];
   const noted = [];
+  const downloaded = [];
   const state = {
     updaterChannel: 'stable',
     pendingUpdate: { version: '2.0.0' },
@@ -23,6 +24,7 @@ test('createUpdateTransfer publishes matching transfers, progress, downloaded re
     setTaskbarProgress: (value) => taskbar.push(value),
     mapUpdaterProgressEvent: (event) => event,
     idleUpdateController: { noteRelease: (release) => noted.push(release) },
+    onDownloaded: (release) => downloaded.push(release),
   });
 
   transfer.publish({ version: '1.9.0', status: 'downloading' });
@@ -41,6 +43,7 @@ test('createUpdateTransfer publishes matching transfers, progress, downloaded re
   autoUpdater.emit('update-downloaded', { version: '2.0.0', downloadedFile: '/tmp/pialo.zip' });
   assert.equal(state.pendingUpdate.downloaded, true);
   assert.deepEqual(noted, [{ version: '2.0.0', channel: 'stable' }]);
+  assert.deepEqual(downloaded, [{ version: '2.0.0', channel: 'stable' }]);
   assert.deepEqual(events.at(-1), {
     name: 'pialo:update-downloaded',
     payload: { version: '2.0.0', channel: 'stable' },

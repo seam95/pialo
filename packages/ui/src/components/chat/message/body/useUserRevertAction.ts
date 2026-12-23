@@ -65,7 +65,7 @@ export const useUserRevertAction = ({
       if (result.editorText) {
         const identity = createChatDraftIdentity(runtimeKey, directory, sessionId);
         if (identity && !readChatDraft(identity).text.trim()) {
-          useInputStore.getState().setPendingInputText(result.editorText, 'append', pinned ? sessionId : null);
+          useInputStore.getState().setPendingInputText(result.editorText, 'append', sessionId);
         }
       }
       if (directory) {
@@ -78,7 +78,9 @@ export const useUserRevertAction = ({
         }
       }
       setIsRevertDialogOpen(false);
-      if (!isMobile) scheduleNextFrame(focusInput);
+      if (!isMobile && (pinned || useSessionUIStore.getState().currentSessionId === sessionId)) {
+        scheduleNextFrame(focusInput);
+      }
     } catch (error) {
       if (!isCurrent()) return;
       toast.error(error instanceof Error && error.message ? error.message : t('chat.messageBody.revertDialog.toast.failed'));

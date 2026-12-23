@@ -144,7 +144,7 @@ it('downloads a Node fetch body through fromWeb and reports byte progress', asyn
     expect(modelDir).toBe(path.join(root, spec.extractedDir));
     expect(await isLocalSttModelInstalled(root, modelId)).toBe(true);
     expect(progress.at(-1)).toEqual([STT_ARCHIVE.length, null]);
-    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(spec.archiveUrl);
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(spec.archiveUrl, expect.objectContaining({ signal: expect.any(AbortSignal) }));
   } finally {
     fetchMock.mockRestore();
     await rm(root, { recursive: true, force: true });
@@ -310,6 +310,45 @@ describe('bundle speech downloads and source resolution', () => {
       expect(await readdir(root)).toEqual([]);
       expect(createHash('sha256').update('bad-payload').digest('hex')).not.toBe(firstFile.sha256);
       expect(previousBytes).toBeGreaterThan(0);
+    } finally {
+      fetchMock.mockRestore();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('aborts oversized bundle downloads mid-stream and stalled downloads after idle timeout', async () => {
+    const { readdir } = await import('node:fs/promises');
+    const root = await mkdtemp(path.join(tmpdir(), 'pialo-bundle-bounds-'));
+    const spec = getLocalSttModelSpec('supertonic-3');
+    const { resolveSpeechDownloads } = await import('./model-downloader.js');
+    const [firstFile] = resolveSpeechDownloads(spec, 'modelscope');
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementationOnce(async () => new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(new Uint8Array(firstFile.bytes + 64));
+          controller.close();
+        },
+      }),
+      { status: 200 },
+    ));
+    try {
+      await expect(ensureLocalSttModel({
+        modelsDir: root,
+        modelId: 'supertonic-3',
+        downloadSource: 'modelscope',
+      })).rejects.toThrow(/exceeded expected size/);
+      expect(await readdir(root)).toEqual([]);
+
+      fetchMock.mockImplementationOnce(async (_url, init) => new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal.reason), { once: true });
+      }));
+      await expect(ensureLocalSttModel({
+        modelsDir: root,
+        modelId: 'supertonic-3',
+        downloadSource: 'modelscope',
+        idleTimeoutMs: 40,
+      })).rejects.toThrow(/timed out/);
+      expect(await readdir(root)).toEqual([]);
     } finally {
       fetchMock.mockRestore();
       await rm(root, { recursive: true, force: true });

@@ -501,4 +501,32 @@ describe('subsession dispatch', () => {
     expect(second.sends[0]?.content).toContain('saved across restart');
     second.runtime.stop();
   });
+
+  test('reschedules parent batched Lead reports when another managed child is disposed', async () => {
+    const h = harness({
+      streamingChildren: ['child-b'],
+      isLeadSession: (id) => id === 'parent',
+      leadBatchWindowMs: 10_000,
+      leadIdleSettleMs: 1_000,
+    });
+    h.runtime.registerChild({
+      parentSessionId: 'parent', parentDirectory: '/dirs/parent',
+      childSessionId: 'child-a', childDirectory: '/dirs/child-a',
+      ownership: 'managed', wakeWhenDone: true,
+    });
+    h.runtime.registerChild({
+      parentSessionId: 'parent', parentDirectory: '/dirs/parent',
+      childSessionId: 'child-b', childDirectory: '/dirs/child-b',
+      ownership: 'managed', wakeWhenDone: true,
+    });
+
+    await h.runtime.onChildSettled(settledInput({ childSessionId: 'child-a', ownership: 'managed', body: 'part A', leafId: 'a1' }));
+    const childB = h.entries.get('child-b');
+    if (childB) childB.disposed = true;
+    await h.runtime.onChildDisposed('child-b');
+
+    await h.advance(1_000);
+    expect(h.sends.some((entry) => entry.content.includes('part A'))).toBe(true);
+    h.runtime.stop();
+  });
 });

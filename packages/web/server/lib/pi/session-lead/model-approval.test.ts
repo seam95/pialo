@@ -74,4 +74,39 @@ describe('ensureLeadModelApproved', () => {
       requestApproval: async () => ({ choice: REJECT_MODEL_OPTION, reason: 'Use a cheaper model' }),
     })).rejects.toThrow('Use a cheaper model');
   });
+
+  test('deduplicates concurrent approval requests for the same parent and model', async () => {
+    const approved = new Set<string>();
+    let prompts = 0;
+    let releasePrompt: (() => void) | undefined;
+    const input = (toolCallId: string) => ({
+      parentSessionId: 'lead-concurrent',
+      toolCallId,
+      title: `Task ${toolCallId}`,
+      modelRef: 'openai/gpt-5',
+      isEnabled: async () => true,
+      isActiveLead: async () => true,
+      readApprovedModels: async () => [...approved],
+      approveModel: async (_id: string, model: string) => {
+        approved.add(model);
+        return [...approved];
+      },
+      requestApproval: async () => {
+        prompts += 1;
+        await new Promise<void>((resolve) => { releasePrompt = resolve; });
+        return { choice: APPROVE_MODEL_FOR_LEAD_OPTION };
+      },
+    });
+
+    const first = ensureLeadModelApproved(input('c1'));
+    const second = ensureLeadModelApproved(input('c2'));
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    releasePrompt?.();
+    await Promise.all([first, second]);
+
+    expect(prompts).toBe(1);
+    expect([...approved]).toEqual(['openai/gpt-5']);
+  });
 });

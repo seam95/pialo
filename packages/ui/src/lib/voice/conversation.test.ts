@@ -274,4 +274,36 @@ describe('Conversation', () => {
         expect(ctx.phases).toContain('finishing');
         ctx.conversation.end();
     });
+
+    test('stops worker without re-enqueueing trailing audio on draftFailed', async () => {
+        const ctx = setup({
+            finish: async () => { throw new Error('offline'); },
+        });
+        ctx.conversation.start();
+        await flush();
+
+        ctx.emitUtterance(ctx.workers[0]!);
+        for (let i = 0; i < 3; i += 1) {
+            ctx.workers[0]?.emitFrame(new Int16Array(VAD_FRAME_SAMPLES).fill(80), 0.95);
+        }
+        await flush();
+
+        expect(ctx.phases).toContain('draftFailed');
+        expect(ctx.workers[0]?.terminated).toBe(true);
+        expect(ctx.senders).toHaveLength(1);
+        ctx.conversation.end();
+    });
+
+    test('does not trip MAX_BACKLOG_FRAMES during cold start with large initial chunks', async () => {
+        const ctx = setup();
+        const chunk = int16ToBase64(new Int16Array(VAD_FRAME_SAMPLES).fill(5));
+        const chunks = Array.from({ length: 140 }, () => chunk);
+
+        ctx.conversation.start(() => ({ chunks }));
+        await flush();
+
+        ctx.conversation.accept(new Int16Array(VAD_FRAME_SAMPLES).fill(5));
+        expect(ctx.phases).not.toContain('failed');
+        ctx.conversation.end();
+    });
 });

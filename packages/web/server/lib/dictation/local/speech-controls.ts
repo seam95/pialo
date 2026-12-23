@@ -76,7 +76,7 @@ export async function speechWav(pcm: Buffer, rate: number, speed?: number, pitch
   const input = toInt16Samples(pcm);
   const length = Math.round(input.length / tempo);
   const stretched = await stretch(input, Math.round(length * shift), rate);
-  if (shift === 1) return pcm16ToWav(Buffer.from(stretched.buffer), rate);
+  if (shift === 1) return pcm16ToWav(Buffer.from(stretched.buffer, stretched.byteOffset, stretched.byteLength), rate);
   const output = new Int16Array(length);
   for (let i = 0; i < length; i += 1) {
     const position = (i * stretched.length) / length;
@@ -84,5 +84,5 @@ export async function speechWav(pcm: Buffer, rate: number, speed?: number, pitch
     const left = stretched[index] ?? 0;
     output[i] = Math.round(left + ((stretched[index + 1] ?? left) - left) * (position - index));
   }
-  return pcm16ToWav(Buffer.from(output.buffer), rate);
+  return pcm16ToWav(Buffer.from(output.buffer, output.byteOffset, output.byteLength), rate);
 }

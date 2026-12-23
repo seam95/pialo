@@ -455,24 +455,16 @@ const relaunchApp = () => devRelaunchExitCode || relaunchInstalledApp({ app, isL
 
 const systemShutdown = createSystemShutdownTracker({ log, onCommitted: () => { state.quitRequested = true; } });
 const deferredUpdateFile = () => path.join(app.getPath('userData'), 'deferred-update');
+const clearDeferredUpdateFile = () => { try { fs.rmSync(deferredUpdateFile(), { force: true }); } catch {} };
+const wasDeferredUpdate = (version) => { try { return fs.readFileSync(deferredUpdateFile(), 'utf8').trim() === updateReleaseKey(version); } catch { return false; } };
+const queueIfDeferred = (release) => { if (release && keepsServerAfterQuit() && wasDeferredUpdate(release.version)) void idleUpdateQueue.queue(release); };
 const updateReleaseKey = (version) => `${APP_VERSION}:${state.updaterChannel}:${version}`;
 const isDesktopAutoUpdateEnabled = () => readAutoUpdateEnabled(readSettingsRoot);
-const isDesktopAutoUpdateSupported = () => isAutoUpdateSupported({
-  app,
-  isLinuxPackageInstall,
-  isMacSignatureSupported: () => getMacUpdateSignature().supported,
-});
-const quitUpdateCandidate = () => (
-  state.pendingUpdate?.downloaded && isDesktopAutoUpdateEnabled() && isDesktopAutoUpdateSupported()
-    ? state.pendingUpdate
-    : null
-);
+const isDesktopAutoUpdateSupported = () => isAutoUpdateSupported({ app, isLinuxPackageInstall, isMacSignatureSupported: () => getMacUpdateSignature().supported });
+const quitUpdateCandidate = () => (state.pendingUpdate?.downloaded && isDesktopAutoUpdateEnabled() && isDesktopAutoUpdateSupported() ? state.pendingUpdate : null);
 
 const performConfirmedQuit = async ({ relaunch = false, installOnQuit = true, candidate = quitUpdateCandidate(), deferred = false } = {}) => {
-  if (state.updateInstallPending) {
-    log.info('[electron] quit suppressed: update install owns the exit');
-    return;
-  }
+  if (state.updateInstallPending) { log.info('[electron] quit suppressed: update install owns the exit'); return; }
   if (state.quitInProgress) return;
   state.quitInProgress = true;
   const osShuttingDown = systemShutdown.isActive();
@@ -484,12 +476,13 @@ const performConfirmedQuit = async ({ relaunch = false, installOnQuit = true, ca
     try { fs.writeFileSync(deferredUpdateFile(), updateReleaseKey(release.version)); } catch (error) { log.warn('[electron] could not save update deferral', error); }
   }
   if (installAfterQuit) state.stopServerOnQuit = true;
-  try {
-    await prepareForQuit();
-  } catch (error) {
-    log.warn('[electron] background shutdown failed:', error);
-  } finally {
-    if (installAfterQuit && release === state.pendingUpdate && !systemShutdown.isActive() && tryInstallUpdateOnQuit({ app, autoUpdater, state, log, readAutoUpdateEnabled: isDesktopAutoUpdateEnabled, isLinuxPackageInstall, isMacSignatureSupported: () => getMacUpdateSignature().supported, onFallbackExit: () => app.exit(0) })) return;
+  try { await prepareForQuit(); } catch (error) { log.warn('[electron] background shutdown failed:', error); } finally {
+    if (installAfterQuit) {
+      if (release === state.pendingUpdate && !systemShutdown.isActive()) {
+        clearDeferredUpdateFile();
+        if (tryInstallUpdateOnQuit({ app, autoUpdater, state, log, readAutoUpdateEnabled: isDesktopAutoUpdateEnabled, isLinuxPackageInstall, isMacSignatureSupported: () => getMacUpdateSignature().supported, onFallbackExit: () => app.exit(0) })) return;
+      } else log.warn('[electron] skipped install-on-quit', { releaseChanged: release !== state.pendingUpdate, osShuttingDown: systemShutdown.isActive() });
+    }
     app.exit(relaunch ? relaunchApp() : 0);
   }
 };
@@ -1205,8 +1198,9 @@ const startServerService = async (config) => {
       requestHeaders: sanitizeRuntimeRequestHeaders(state.requestHeaders || {}),
     }),
     onNotification: (payload) => maybeShowNativeNotification({ ...payload, runtimeKey: 'local' }),
+    trashFile: (targetPath) => shell.trashItem(targetPath),
     updater: localDesktopUpdater,
-    onPortChanged: () => void handleInvoke(null, 'desktop_restart'),
+    onPortChanged: () => void performConfirmedQuit({ relaunch: true, installOnQuit: false }),
     onInstallChanged: () => void performConfirmedQuit({ relaunch: true }),
     onGaveUp: () => log.warn('[service] the Pialo server could not be restarted'),
     log,
@@ -2458,6 +2452,7 @@ const getMacUpdateSignature = () => (state.macUpdateSignature ??= inspectMacCode
 const backgroundTransfer = createUpdateTransfer({ state, emitToAllWindows });
 const idleUpdateQueue = createIdleUpdateQueue({
   readIdle: () => state.serverHandle?.getUpdateIdleStatus?.() ?? Promise.resolve({ state: 'busy' }),
+  onChange: (snapshot) => emitToAllWindows('pialo:idle-update-state', snapshot),
   install: () => installDownloadedUpdate(),
 });
 const maybeDownloadUpdateInBackground = () => {
@@ -2472,6 +2467,7 @@ const applyUpdaterChannel = (channel) => {
   if (state.updaterChannel !== null && state.updaterChannel !== channel) {
     backgroundTransfer.reset();
     state.pendingUpdate = null;
+    clearDeferredUpdateFile();
     void idleUpdateQueue.noteRelease(null);
   }
   const feed = resolveUpdaterFeed({ testBuild: UPDATER_E2E_BUILD, channel });
@@ -2508,19 +2504,16 @@ const setupAutoUpdater = () => {
   autoUpdater.logger = log;
   if (runsFromAppImage({ app, isLinuxPackageInstall })) makeAppImageInstallAtomic({ updater: autoUpdater, log });
   if (!applyUpdaterChannel(readUpdateChannel())) return;
-  backgroundTransfer.attach({ autoUpdater, log, setTaskbarProgress, mapUpdaterProgressEvent, idleUpdateController: idleUpdateQueue });
+  backgroundTransfer.attach({ autoUpdater, log, setTaskbarProgress, mapUpdaterProgressEvent, idleUpdateController: idleUpdateQueue, onDownloaded: queueIfDeferred });
 };
 
-const installDownloadedUpdate = () => installDownloadedDesktopUpdate({
-  state,
-  autoUpdater,
-  log,
-  shutdownBackgroundServices,
-  isLinuxPackageInstall,
-  installLinuxPackage,
-  readLinuxPackageType,
-  performConfirmedQuit,
-});
+const installDownloadedUpdate = () => {
+  clearDeferredUpdateFile();
+  return installDownloadedDesktopUpdate({
+    state, autoUpdater, log, shutdownBackgroundServices,
+    isLinuxPackageInstall, installLinuxPackage, readLinuxPackageType, performConfirmedQuit,
+  });
+};
 
 const parseRelevantChangelogNotes = (fromVersion, toVersion) => fetchUpdateNotes(fromVersion, toVersion, compareVersions);
 
@@ -3328,6 +3321,7 @@ const handleInvoke = async (browserWindow, command, args = {}, senderFrame = nul
         isSupported: isDesktopAutoUpdateSupported,
         mutateSettingsRoot,
         onAutoUpdateEnabled: maybeDownloadUpdateInBackground,
+        onAutoUpdateDisabled: () => { clearDeferredUpdateFile(); idleUpdateQueue.cancel(); },
       });
 
     case 'desktop_check_for_updates': {
@@ -3343,7 +3337,10 @@ const handleInvoke = async (browserWindow, command, args = {}, senderFrame = nul
       const { available, updateInfo, nextVersion, pendingUpdate } = result;
       state.pendingUpdate = pendingUpdate;
       const manualInstallRequired = !getMacUpdateSignature().supported;
-      if (available && !manualInstallRequired) maybeDownloadUpdateInBackground();
+      if (available && !manualInstallRequired) {
+        if (state.pendingUpdate?.downloaded) queueIfDeferred({ version: state.pendingUpdate.version, channel: state.updaterChannel });
+        else maybeDownloadUpdateInBackground();
+      }
       const body = formatDesktopReleaseNotes(updateInfo?.releaseNotes) || await parseRelevantChangelogNotes(currentVersion, nextVersion);
       return buildDesktopUpdateCheckResult({ available, currentVersion, nextVersion, updateInfo, body, releaseUrl: buildGitHubReleaseUrl(nextVersion, process.env, { testBuild: UPDATER_E2E_BUILD }), manualInstallRequired });
     }
@@ -4143,7 +4140,7 @@ app.on('before-quit', (event) => {
     return;
   }
 
-  if (process.platform === 'darwin' && !state.quitConfirmed) {
+  if (!state.quitConfirmed && !systemShutdown.isActive()) {
     event.preventDefault();
     void requestQuitWithConfirmation();
     return;

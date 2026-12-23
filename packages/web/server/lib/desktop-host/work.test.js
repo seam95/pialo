@@ -60,9 +60,29 @@ describe('computeUpdateIdleStatus', () => {
       ],
       hasRunningScheduledTasks: true,
       connectedRelayClients: 2,
+      hasActiveTunnel: true,
     })).toEqual({
       state: 'busy',
-      reasons: ['running-session', 'background-work', 'pending-input', 'scheduled-task', 'relay-client'],
+      reasons: ['running-session', 'background-work', 'pending-input', 'scheduled-task', 'relay-client', 'active-tunnel'],
+    });
+  });
+
+  it('treats unreachable relay status as busy', async () => {
+    expect(computeUpdateIdleStatus({
+      sessions: [],
+      hasRunningScheduledTasks: false,
+      connectedRelayClients: null,
+    })).toEqual({ state: 'busy', reasons: ['relay-unreachable'] });
+
+    const work = createDesktopWork({
+      hasRunningSession: () => false,
+      hasRunningScheduledTasks: () => false,
+      hasActiveTunnel: () => true,
+      readConnectedRelayClients: async () => { throw new Error('relay down'); },
+    });
+    expect(await work.getUpdateIdleStatus()).toEqual({
+      state: 'busy',
+      reasons: ['relay-unreachable', 'active-tunnel'],
     });
   });
 });

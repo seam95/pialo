@@ -173,14 +173,10 @@ export function createLeadReportBatcher(options: {
   onNotify: (parentSessionId: string) => void;
 }) {
   const timers = new Map<string, { cancel: () => void }>();
+  const flushingParents = new Map<string, Promise<void>>();
   const cancel = (parentSessionId: string): void => {
     timers.get(parentSessionId)?.cancel();
     timers.delete(parentSessionId);
-  };
-  const flush = async (parentSessionId: string): Promise<void> => {
-    cancel(parentSessionId);
-    const records = drainBatchedReports(options.getBatches(), parentSessionId);
-    if (records.length > 0) await options.onFlush(parentSessionId, records);
   };
   const schedule = (parentSessionId: string, excludeChildId?: string): void => {
     cancel(parentSessionId);
@@ -199,25 +195,68 @@ export function createLeadReportBatcher(options: {
     options.later(delay, () => {
       if (cancelled || timers.get(parentSessionId) !== handle) return;
       timers.delete(parentSessionId);
-      void flush(parentSessionId);
+      void flush(parentSessionId).catch(() => undefined);
     });
+  };
+  const flush = async (parentSessionId: string): Promise<void> => {
+    cancel(parentSessionId);
+    while (flushingParents.has(parentSessionId)) {
+      await flushingParents.get(parentSessionId)?.catch(() => undefined);
+    }
+    const records = [...(options.getBatches()?.[parentSessionId] ?? [])];
+    if (records.length === 0) return;
+    const deliveredIds = new Set(records.map((record) => record.reportId));
+    const run = (async () => {
+      try {
+        await options.onFlush(parentSessionId, records);
+      } catch (error) {
+        schedule(parentSessionId);
+        throw error;
+      }
+      const current = options.getBatches() ?? {};
+      const existing = current[parentSessionId];
+      if (existing) {
+        const remaining = existing.filter((record) => !deliveredIds.has(record.reportId));
+        const next = { ...current };
+        if (remaining.length === 0) delete next[parentSessionId];
+        else next[parentSessionId] = remaining;
+        options.setBatches(next);
+        await options.onPersist();
+        if (remaining.length > 0) schedule(parentSessionId);
+        options.onNotify(parentSessionId);
+      }
+    })();
+    flushingParents.set(parentSessionId, run);
+    try {
+      await run;
+    } finally {
+      if (flushingParents.get(parentSessionId) === run) flushingParents.delete(parentSessionId);
+    }
   };
   return {
     enqueue: async (parentSessionId: string, record: BatchedLeadReportRecord): Promise<void> => {
       const current = options.getBatches() ?? {};
       options.setBatches({ ...current, [parentSessionId]: appendBatchedLeadReport(current[parentSessionId], record) });
       await options.onPersist();
-      schedule(parentSessionId, record.childSessionId);
+      if (!flushingParents.has(parentSessionId)) schedule(parentSessionId, record.childSessionId);
       options.onNotify(parentSessionId);
     },
     flush,
+    isFlushing: (parentSessionId: string): boolean => flushingParents.has(parentSessionId),
+    reschedule: (parentSessionId: string): void => {
+      if (!flushingParents.has(parentSessionId)) schedule(parentSessionId);
+    },
     scheduleAll: (): void => {
       for (const parentId of Object.keys(options.getBatches() ?? {})) schedule(parentId);
     },
-    removeChild: (childSessionId: string, notify: boolean): boolean => {
+    removeChild: (childSessionId: string, notify: boolean, fallbackParentId?: string): boolean => {
       const parents = removeChildFromBatchedReports(options.getBatches(), childSessionId);
-      for (const parentId of parents) {
-        schedule(parentId);
+      const affected = new Set(parents);
+      if (fallbackParentId && hasBatchedReports(options.getBatches(), fallbackParentId)) {
+        affected.add(fallbackParentId);
+      }
+      for (const parentId of affected) {
+        if (!flushingParents.has(parentId)) schedule(parentId);
         if (notify) options.onNotify(parentId);
       }
       return parents.length > 0;

@@ -92,7 +92,7 @@ export const spawnServiceProcess = async ({ execPath, entryPath, env, logsDir })
   }
 };
 
-const createRequestGate = (webRequest, port) => {
+export const createRequestGate = (webRequest, port) => {
   const origin = `http://127.0.0.1:${port}`;
   let state = 'holding';
   let settle = () => {};
@@ -112,8 +112,10 @@ const createRequestGate = (webRequest, port) => {
       webRequest.onBeforeRequest(null);
     },
     close: () => {
+      if (state === 'closed') return;
       state = 'closed';
       settle(false);
+      webRequest.onBeforeRequest(null);
     },
   };
 };
@@ -126,6 +128,7 @@ export const createDesktopServerService = ({
   logsDir,
   getRuntimeConfig,
   onNotification,
+  trashFile,
   updater,
   onPortChanged,
   onInstallChanged = () => {},
@@ -163,6 +166,11 @@ export const createDesktopServerService = ({
         'updater.check': () => updater.check(),
         'updater.install': () => updater.install(),
         'updater.restart': () => updater.restart(),
+        'shell.trashItem': async (params) => {
+          if (typeof trashFile !== 'function') throw new Error('trashItem is not available');
+          if (typeof params?.targetPath !== 'string' || !params.targetPath) throw new Error('Invalid trash target');
+          return trashFile(params.targetPath);
+        },
       },
       onNotification,
       onClosed: () => onLost(connection),

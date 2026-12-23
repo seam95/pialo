@@ -15,7 +15,7 @@ import { launchKeyFor, readServiceLaunch } from './launch.mjs';
 import { backgroundServerBlockedReason } from './background.mjs';
 import { checkDetachedDesktopUpdate } from './detached-update.mjs';
 import { closeInheritedDescriptors } from './inherited-descriptors.mjs';
-import { writeFileAtomicWithRetry } from '../windows-file-replace.mjs';
+import { mutateJsonFileLocked, readJsonFileWithRetry, writeFileAtomicWithRetry } from '../windows-file-replace.mjs';
 import { mintOutsideFileGrant } from '@pialo/web/server/lib/fs/routes.js';
 
 closeInheritedDescriptors();
@@ -46,11 +46,23 @@ const readSettings = () => {
   }
 };
 
-const writePortToSettings = async (nextPort) => {
-  const root = readSettings();
-  root.desktopLocalPort = nextPort;
-  await writeFileAtomicWithRetry(launch.settingsPath, JSON.stringify(root, null, 2));
+const readSettingsStrict = () => {
+  const parsed = settingsRootSchema.safeParse(readJsonFileWithRetry(launch.settingsPath));
+  if (!parsed.success) {
+    throw new Error('settings.json does not contain a JSON object');
+  }
+  return parsed.data;
 };
+
+const writePortToSettings = async (nextPort) => mutateJsonFileLocked(
+  launch.settingsPath,
+  readSettingsStrict,
+  (nextRoot) => writeFileAtomicWithRetry(launch.settingsPath, JSON.stringify(nextRoot, null, 2)),
+  (root) => {
+    root.desktopLocalPort = nextPort;
+    return root;
+  },
+);
 
 const config = resolveLocalServerConfig(readSettings());
 const generation = `${process.pid}-${Date.now().toString(36)}`;
@@ -162,9 +174,9 @@ for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
 }
 stopWithoutMainLater();
 
-const askMain = (method, fallback) => (
+const askMain = (method, fallback, params = null) => (
   control.hasMain()
-    ? control.requestMain(method, null, { timeoutMs: 10 * 60_000 })
+    ? control.requestMain(method, params, { timeoutMs: 10 * 60_000 })
     : fallback()
 );
 
@@ -189,6 +201,11 @@ try {
     },
     getIsWindowFocused: () => hostState.focused,
     getDesktopRuntimeConfig: () => hostState.runtimeConfig,
+    trashFile: (targetPath) => askMain(
+      'shell.trashItem',
+      async () => { throw new Error('the desktop shell is not attached'); },
+      { targetPath },
+    ),
     desktopUpdater: {
       check: () => askMain('updater.check', () => checkDetachedDesktopUpdate({
         currentVersion: launch.appVersion,

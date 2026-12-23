@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { isServerServiceEnabled, resolveServiceEntry, serverServiceSwitch, serviceBuildId } from './desktop.mjs';
+import { createRequestGate, isServerServiceEnabled, resolveServiceEntry, serverServiceSwitch, serviceBuildId } from './desktop.mjs';
 
 test('server service runs by default only in packaged non-AppImage builds', () => {
   assert.equal(isServerServiceEnabled({ env: {}, packaged: true, platform: 'darwin' }), true);
@@ -51,4 +51,25 @@ test('serviceBuildId changes with server-build.json and falls back when invalid'
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('createRequestGate clears the webRequest hook on close', async () => {
+  const calls = [];
+  let listener = null;
+  const webRequest = {
+    onBeforeRequest: (...args) => {
+      calls.push(args);
+      listener = args.length === 1 ? args[0] : args[1];
+    },
+  };
+  const gate = createRequestGate(webRequest, 4567);
+  assert.equal(typeof listener, 'function');
+  const verdict = await new Promise((resolve) => {
+    listener({}, resolve);
+    gate.close();
+  });
+  assert.deepEqual(verdict, { cancel: true });
+  assert.equal(calls.at(-1)?.[0], null);
+  gate.close();
+  assert.equal(calls.length, 2);
 });

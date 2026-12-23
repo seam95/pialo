@@ -30,13 +30,17 @@ export const AboutSettings: React.FC<{ initialUpdateDialogOpen?: boolean }> = ({
   const { t } = useI18n();
   const { isMobile } = useDeviceInfo();
   const mobileApp = useMobileAppActions();
-  const policyKnown = useEnterprisePolicyStore((state) => state.status === 'known');
+  const policyStatus = useEnterprisePolicyStore((state) => state.status);
   const tourAvailable = canReplayTour({
-    known: policyKnown,
     isMobile,
     isCapacitor: isCapacitorApp(),
     isHostedMobile: Boolean(mobileApp),
   });
+  React.useEffect(() => {
+    if (policyStatus === 'idle' || policyStatus === 'error') {
+      void useEnterprisePolicyStore.getState().loadPolicy();
+    }
+  }, [policyStatus]);
   const checking = useUpdateStore((state) => state.checking);
   const available = useUpdateStore((state) => state.available);
   const downloading = useUpdateStore((state) => state.downloading);

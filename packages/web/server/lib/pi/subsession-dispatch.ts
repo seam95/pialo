@@ -754,6 +754,7 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
         await flushHeld(entry);
         return;
       }
+      leadBatcher.reschedule(entry.parentSessionId);
       if (entry.pendingDelivery) return;
       const payload = formatSubsessionReport({
         childSessionId: entry.childSessionId,
@@ -866,7 +867,7 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
         else document.queuedSummaries[parentId] = remaining;
         notify(parentId);
       }
-      leadBatcher.removeChild(childSessionId, true);
+      leadBatcher.removeChild(childSessionId, true, entry.parentSessionId);
       await mutate(() => true);
     },
 
@@ -907,7 +908,7 @@ export function createSubsessionDispatchRuntime(dependencies: SubsessionDispatch
     ),
 
     hasPendingDeliveryForParent: (parentSessionId) => (
-      loadFailed || hasBatchedReports(document.batchedLeadReports, parentSessionId) || document.entries.some((entry) => (
+      loadFailed || leadBatcher.isFlushing(parentSessionId) || hasBatchedReports(document.batchedLeadReports, parentSessionId) || document.entries.some((entry) => (
         entry.parentSessionId === parentSessionId
         && (entry.pendingDelivery !== undefined || entry.queuedDelivery !== undefined)
       ))

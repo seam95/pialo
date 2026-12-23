@@ -249,6 +249,7 @@ export const handleDesktopUpdatePreferenceCommand = async ({
   isSupported,
   mutateSettingsRoot,
   onAutoUpdateEnabled,
+  onAutoUpdateDisabled,
 }) => {
   if (command === 'desktop_get_update_channel') {
     return { channel: readUpdateChannel() };
@@ -267,6 +268,7 @@ export const handleDesktopUpdatePreferenceCommand = async ({
     const enabled = args.enabled;
     await mutateSettingsRoot((root) => { root.desktopAutoUpdateEnabled = enabled; });
     if (enabled) onAutoUpdateEnabled?.();
+    else onAutoUpdateDisabled?.();
     return { enabled, supported: isSupported() };
   }
   return undefined;

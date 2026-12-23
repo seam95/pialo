@@ -54,7 +54,6 @@ export interface ConversationSenderLike {
     getFinalSeq: () => number;
     enqueueSegment: (audio: string) => void;
     restartStream: () => Promise<void>;
-    resumeStream?: () => Promise<void>;
     resetStreamForReplay: () => void;
     finish: (finalSeq: number) => Promise<{ text: string }>;
     cancel: () => void;
@@ -204,6 +203,7 @@ export class Conversation {
     private readonly readings: SpokenUpdate[] = [];
     private audio?: ConversationAudioHandle;
     private worker?: ConversationWorkerLike;
+    private workerReady = false;
     private recording?: ConversationSenderLike;
     private backlog = 0;
     private finishing = false;
@@ -282,6 +282,7 @@ export class Conversation {
         this.announcing = false;
         this.worker?.terminate();
         this.worker = undefined;
+        this.workerReady = false;
         this.audio?.close();
         this.audio = undefined;
         void this.mic.stop();
@@ -308,6 +309,17 @@ export class Conversation {
     switchToDictation() {
         rememberConversation(false);
         this.end();
+    }
+
+    private stopCapture() {
+        this.finishing = true;
+        this.interrupt();
+        this.audio?.close();
+        this.audio = undefined;
+        void this.mic.stop();
+        this.worker?.terminate();
+        this.worker = undefined;
+        this.workerReady = false;
     }
 
     finish = () => {
@@ -408,14 +420,7 @@ export class Conversation {
                     this.selection = readSelection(this.target.sessionId);
                 }
             }),
-            this.deps.subscribeConnectionStatus((connected) => {
-                if (!connected) return;
-                for (const sender of this.senders) {
-                    if (sender.getDictationId() && sender.resumeStream) {
-                        void sender.resumeStream().catch(() => {});
-                    }
-                }
-            }),
+            this.deps.subscribeConnectionStatus(() => {}),
         );
         if (paused) {
             this.set('paused');
@@ -463,6 +468,7 @@ export class Conversation {
             }).catch(fail);
 
             let remaining = 0;
+            let historyBacklog = 0;
             const detect = speechTurns(
                 () => {
                     this.echo = this.phase === 'reading' || performance.now() < this.echoUntil ? this.lastSpoken : '';
@@ -477,6 +483,7 @@ export class Conversation {
             finishCapture = () => {
                 worker.terminate();
                 this.worker = undefined;
+                this.workerReady = false;
                 detect.finish();
                 if (this.turnQueue.size() === 0) {
                     this.end();
@@ -494,15 +501,20 @@ export class Conversation {
                     return;
                 }
                 if (data === 'consumed') {
-                    this.backlog -= 1;
+                    if (historyBacklog > 0) historyBacklog -= 1;
+                    else if (this.backlog > 0) this.backlog -= 1;
                     return;
                 }
-                if (data === 'ready') return;
+                if (data === 'ready') {
+                    this.workerReady = true;
+                    return;
+                }
                 const parsed = readWorkerFrame(data);
                 if (!parsed) {
                     fail();
                     return;
                 }
+                this.workerReady = true;
                 if (!received) {
                     received = true;
                     listen();
@@ -513,8 +525,8 @@ export class Conversation {
             for (const chunk of chunks) {
                 const frame = decodePcm(chunk);
                 remaining += frame.length;
+                historyBacklog += 1;
                 worker.postMessage(frame);
-                this.backlog += 1;
             }
         } catch {
             fail();
@@ -523,7 +535,7 @@ export class Conversation {
 
     accept(frame: Int16Array) {
         if (!this.worker || this.finishing) return;
-        if (this.backlog > MAX_BACKLOG_FRAMES) {
+        if (this.workerReady && this.backlog > MAX_BACKLOG_FRAMES) {
             this.pause(true);
             return;
         }
@@ -598,7 +610,7 @@ export class Conversation {
                 if (!valid()) return;
                 sender.cancel();
                 this.turnQueue.markFailed(error instanceof Error ? error.message : 'Transcription failed');
-                this.finish();
+                this.stopCapture();
                 this.set('draftFailed');
                 return;
             }

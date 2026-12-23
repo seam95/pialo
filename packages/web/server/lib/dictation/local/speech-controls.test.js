@@ -19,3 +19,12 @@ it.each([[1, 1], [1.5, 1], [2, 1], [1, 0.7], [1, 1.5], [0.5, 2], [2, 0.5]])(
     expect(Math.max(...new Int16Array(ending.buffer, ending.byteOffset + ending.length - 400, 200))).toBeGreaterThan(11000);
   },
 );
+
+it('does not leak surrounding bytes from a pooled Buffer when stretch returns the input view', async () => {
+  const pool = Buffer.alloc(1024, 0x7f);
+  const slice = pool.subarray(128, 128 + 200);
+  slice.fill(0);
+  const wav = await speechWav(slice, rate, 1.0001, 1);
+  expect(wav.length).toBe(44 + slice.length);
+  expect(wav.subarray(44).every((byte) => byte === 0)).toBe(true);
+});

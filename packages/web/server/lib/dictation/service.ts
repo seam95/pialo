@@ -18,6 +18,7 @@ import {
   PREVIOUS_DEFAULT_LOCAL_STT_MODEL,
   REPLACED_DEFAULT_LOCAL_STT_MODEL,
   getLocalTtsDefaultSpeaker,
+  listLocalTtsModelsForLanguage,
   resolveLocalTtsModelForLanguage,
   LOCAL_STT_MODEL_CATALOG,
   LOCAL_STT_MODEL_IDS,
@@ -351,7 +352,17 @@ export function createDictationService({ modelsDir }: { modelsDir: string }) {
     let resolvedLanguage = null;
     if (language === 'auto') {
       resolvedLanguage = detectTextLanguage(languageSample || text).language;
-      const forLanguage = resolveLocalTtsModelForLanguage(resolvedLanguage, requestedModelId);
+      const candidates = listLocalTtsModelsForLanguage(resolvedLanguage);
+      let forLanguage: string | null = candidates.includes(requestedModelId) ? requestedModelId : null;
+      if (!forLanguage) {
+        for (const candidate of candidates) {
+          if (await isLocalSttModelInstalled(modelsDir, candidate)) {
+            forLanguage = candidate;
+            break;
+          }
+        }
+      }
+      forLanguage ??= resolveLocalTtsModelForLanguage(resolvedLanguage, requestedModelId);
       const switchKokoro = forLanguage === 'kokoro-multi-lang-v1_1'
         && ((speakerId ?? 0) < 3 ? 'en' : 'zh') !== resolvedLanguage;
       const choice = languageVoices ? preferredSpeaker(languageVoices, resolvedLanguage) : undefined;
@@ -425,11 +436,15 @@ export function createDictationService({ modelsDir }: { modelsDir: string }) {
     if (!isLocalModelId(modelId)) {
       return { ok: false as const, error: 'Unknown model id' };
     }
-    if (modelId === 'supertonic-3' && options.acceptedLicense !== SUPERTONIC_LICENSE_ID) {
-      return { ok: false as const, error: 'Accept the Supertonic 3 license in Voice settings.' };
-    }
-    if (modelId === 'supertonic-3' && options.acceptedLicense === SUPERTONIC_LICENSE_ID) {
-      await saveLicenseAcceptance(modelsDir, modelId, SUPERTONIC_LICENSE_ID);
+    if (modelId === 'supertonic-3') {
+      const accepted = options.acceptedLicense === SUPERTONIC_LICENSE_ID
+        || (await readLicenseAcceptances(modelsDir))[modelId]?.license === SUPERTONIC_LICENSE_ID;
+      if (!accepted) {
+        return { ok: false as const, error: 'Accept the Supertonic 3 license in Voice settings.' };
+      }
+      if (options.acceptedLicense === SUPERTONIC_LICENSE_ID) {
+        await saveLicenseAcceptance(modelsDir, modelId, SUPERTONIC_LICENSE_ID);
+      }
     }
     if (await isLocalSttModelInstalled(modelsDir, modelId)) {
       return { ok: true as const, installed: true };

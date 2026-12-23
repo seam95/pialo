@@ -1,5 +1,5 @@
 import React from 'react';
-import { REPLAY_TOUR, shouldAutoOpenTour, shouldMarkExistingUserSeen, TOUR_SEEN } from '@/components/onboarding/tour';
+import { REPLAY_TOUR, shouldAutoOpenTour, shouldMarkExistingUserSeen, shouldOpenTour, TOUR_SEEN } from '@/components/onboarding/tour';
 import { useOnDemandComponent } from '@/hooks/useOnDemandComponent';
 import { getRuntimeKey } from '@/lib/runtime-switch';
 import { useEnterprisePolicyStore } from '@/stores/useEnterprisePolicyStore';
@@ -21,6 +21,7 @@ export function useProductTour({ blocked, runtimeEpoch = 0 }: { blocked: boolean
   const isMobile = useUIStore((state) => state.isMobile);
   const runtimeKey = getRuntimeKey();
   const policyKnown = policyStatus === 'known' && loadedRuntimeKey === runtimeKey;
+  const policyLoading = policyStatus === 'loading';
 
   React.useEffect(() => {
     void useEnterprisePolicyStore.getState().loadPolicy();
@@ -29,7 +30,9 @@ export function useProductTour({ blocked, runtimeEpoch = 0 }: { blocked: boolean
   React.useEffect(() => {
     const onReplay = () => {
       setRequested(true);
-      void useEnterprisePolicyStore.getState().loadPolicy();
+      if (useEnterprisePolicyStore.getState().status !== 'known') {
+        void useEnterprisePolicyStore.getState().loadPolicy();
+      }
     };
     window.addEventListener(REPLAY_TOUR, onReplay);
     return () => window.removeEventListener(REPLAY_TOUR, onReplay);
@@ -58,7 +61,7 @@ export function useProductTour({ blocked, runtimeEpoch = 0 }: { blocked: boolean
     isMobile,
   });
 
-  const needed = policyKnown && (requested || autoOpen);
+  const needed = shouldOpenTour({ requested, autoOpen, policyKnown, policyLoading });
   const Tour = useOnDemandComponent(needed, loadTour, () => {
     setRequested(false);
   });

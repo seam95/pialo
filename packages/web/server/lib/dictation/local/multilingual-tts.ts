@@ -1,6 +1,8 @@
 export const multilingualProgram = String.raw`
 import sys, os, json, base64, textwrap
-output = sys.stdout
+protocol_fd = os.dup(1)
+os.dup2(2, 1)
+output = os.fdopen(protocol_fd, "w", encoding="ascii", buffering=1)
 sys.stdout = sys.stderr
 sys.path[:0] = ["runtime", "."]
 os.environ.update(HF_HUB_OFFLINE="1", TOKENIZERS_PARALLELISM="false", HF_HOME=os.path.abspath("cache"))

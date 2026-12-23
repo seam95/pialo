@@ -7,7 +7,7 @@ export const createUpdateTransfer = ({ state, emitToAllWindows }) => {
     current = transfer;
     emitToAllWindows('pialo:update-transfer', transfer);
   };
-  const attach = ({ autoUpdater, log, setTaskbarProgress, mapUpdaterProgressEvent, idleUpdateController }) => {
+  const attach = ({ autoUpdater, log, setTaskbarProgress, mapUpdaterProgressEvent, idleUpdateController, onDownloaded }) => {
     autoUpdater.on('download-progress', (progress) => {
       const total = Number(progress.total || 0);
       const downloaded = Number(progress.transferred || 0);
@@ -31,6 +31,7 @@ export const createUpdateTransfer = ({ state, emitToAllWindows }) => {
       if (state.pendingUpdate?.downloaded && state.pendingUpdate.version === info?.version) {
         const release = { version: state.pendingUpdate.version, channel: state.updaterChannel };
         void idleUpdateController?.noteRelease(release);
+        onDownloaded?.(release);
         emitToAllWindows('pialo:update-downloaded', release);
       }
     });

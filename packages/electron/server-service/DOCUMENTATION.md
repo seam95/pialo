@@ -13,7 +13,7 @@
 - `oom-scope.mjs`: Linux `systemd-run --user --scope` wrapper with `OOMPolicy=continue` and uncached dynamic probing for `--expand-environment=no`.
 - `background.mjs`: `desktopKeepServerRunning` state helper (off by default) and IPC command adapter.
 - `desktop.mjs`: Electron main-process adapter that manages spawning, reattaching, request gating during restarts, app.asar identity checks, and `PIALO_DESKTOP_SERVICE` overrides.
-- `login-agent.mjs`: macOS `SMAppService` helper (`server-agent.json` stored at `0600`) that keeps login items synchronized with `desktopKeepServerRunning` without double registration.
+- `login-agent.mjs`: macOS `SMAppService` helper (`server-agent.json` stored at `0600`) that keeps login items synchronized with `desktopKeepServerRunning` without double registration. `createMacLoginAgent` stays inactive until packaged builds ship the corresponding `*.server.plist` and helper entrypoint.
 - `detached-update.mjs`: read-only release manifest check used by `service.mjs` when no desktop window is attached; honors `PIALO_DISABLE_UPDATER=1` and invalid feed fail-closed rules, and reports `installBlocked: 'desktop-host'`.
 - `probe.mjs`: observer-role handshake reader for inspecting a running service without disrupting attached windows.
 - `service.mjs`: daemon entrypoint that hosts `startWebUiServer` and honors lease-grace shutdown when keep-running is off.
