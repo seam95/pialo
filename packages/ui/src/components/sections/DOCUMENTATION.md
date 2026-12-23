@@ -40,7 +40,7 @@ branches in `SettingsView.tsx`.
 
 `mcp/McpSettingsPage.tsx` is a page in the `host` group with no project
 context: it reads `mcp.status` without a directory, so it lists user servers
-and offers the user-level actions. `McpWorkbench` holds the list, editor and
+and offers the user-level actions. `McpWorkbench` includes `McpSwitchRuntimeOnlyCheckbox` (`mcpSwitchRuntimeOnly`) so toggles can stay in memory until host restart without overwriting `mcp-grants.json`. `McpWorkbench` holds the list, editor and
 login flow, and the project capability tab renders the same workbench with
 the project directory. The workbench subscribes to `mcp.status` pushes only
 for its own directory, reloads on `catalog.changed` for the global scope or

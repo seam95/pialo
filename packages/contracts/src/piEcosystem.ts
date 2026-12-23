@@ -25,6 +25,7 @@ export interface McpServerView {
   state: McpServerState;
   enabled: boolean;
   globalEnabled?: boolean;
+  temporary?: boolean;
   fingerprint: string;
   target: string;
   targetLabel?: string;

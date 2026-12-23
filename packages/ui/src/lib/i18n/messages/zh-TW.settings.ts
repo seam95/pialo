@@ -8,6 +8,7 @@ import { thirdPartyIntegrationI18n } from './third-party-integrations.i18n';
 import { extensionCatalogI18n } from './extension-catalog.i18n';
 import { extensionPowersI18n } from './extension-powers.i18n';
 import { sessionTitleModelSettingsI18n } from './session-title-model-settings.i18n';
+import { mcpTemporaryI18n } from './mcp-temporary.i18n';
 export const settingsDict = {
   'settings.sourceControl.ssh.title': 'SSH 金鑰',
   'settings.sourceControl.ssh.load': '顯示金鑰',
@@ -2343,6 +2344,7 @@ export const settingsDict = {
   ...extensionCatalogI18n['zh-TW'],
   ...extensionPowersI18n['zh-TW'],
   ...sessionTitleModelSettingsI18n['zh-TW'],
+  ...mcpTemporaryI18n['zh-TW'],
   ...guestIntegrationsI18n['zh-TW'],
   ...extensionsSettingsI18n['zh-TW'],
   ...settingsLayoutI18n['zh-TW'],

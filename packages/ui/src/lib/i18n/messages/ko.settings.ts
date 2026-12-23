@@ -8,6 +8,7 @@ import { thirdPartyIntegrationI18n } from './third-party-integrations.i18n';
 import { extensionCatalogI18n } from './extension-catalog.i18n';
 import { extensionPowersI18n } from './extension-powers.i18n';
 import { sessionTitleModelSettingsI18n } from './session-title-model-settings.i18n';
+import { mcpTemporaryI18n } from './mcp-temporary.i18n';
 export const settingsDict = {
   'settings.sourceControl.ssh.title': 'SSH 키',
   'settings.sourceControl.ssh.load': '키 보기',
@@ -2343,6 +2344,7 @@ export const settingsDict = {
   ...extensionCatalogI18n.ko,
   ...extensionPowersI18n.ko,
   ...sessionTitleModelSettingsI18n.ko,
+  ...mcpTemporaryI18n.ko,
   ...guestIntegrationsI18n.ko,
   ...extensionsSettingsI18n.ko,
   ...settingsLayoutI18n.ko,

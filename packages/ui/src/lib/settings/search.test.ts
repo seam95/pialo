@@ -197,6 +197,7 @@ describe('settings search', () => {
 
     const mcp = ids('mcp');
     expect(mcp.some((entry) => entry.id === 'mcp.create' && entry.page === 'mcp')).toBe(true);
+    expect(mcp.some((entry) => entry.id === 'mcp.switchRuntimeOnly' && entry.page === 'mcp')).toBe(true);
     expect(mcp.some((entry) => entry.id === 'mcp.servers' && entry.page === 'mcp')).toBe(true);
     expect(mcp.some((entry) => entry.id === 'mcp.reload' && entry.page === 'projects')).toBe(true);
     expect(mcp.every((entry) => entry.page === 'mcp'

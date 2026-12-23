@@ -8,6 +8,7 @@ import { thirdPartyIntegrationI18n } from './third-party-integrations.i18n';
 import { extensionCatalogI18n } from './extension-catalog.i18n';
 import { extensionPowersI18n } from './extension-powers.i18n';
 import { sessionTitleModelSettingsI18n } from './session-title-model-settings.i18n';
+import { mcpTemporaryI18n } from './mcp-temporary.i18n';
 export const settingsDict = {
   'settings.sourceControl.ssh.title': 'SSH-sleutels',
   'settings.sourceControl.ssh.load': 'Sleutels tonen',
@@ -2333,6 +2334,7 @@ export const settingsDict = {
   ...extensionCatalogI18n.nl,
   ...extensionPowersI18n.nl,
   ...sessionTitleModelSettingsI18n.nl,
+  ...mcpTemporaryI18n.nl,
   ...guestIntegrationsI18n.nl,
   ...extensionsSettingsI18n.nl,
   ...settingsLayoutI18n.nl,

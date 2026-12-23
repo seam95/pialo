@@ -397,7 +397,7 @@ export interface WsMethodMap {
     result: McpMutationResult;
   };
   "mcp.setServerEnabled": {
-    params: { scope?: "global" | "project"; directory?: string; name: string; enabled: boolean };
+    params: { scope?: "global" | "project"; directory?: string; name: string; enabled: boolean; temporary?: boolean };
     result: McpStatusSnapshot;
   };
   "mcp.revokeToolGrants": {

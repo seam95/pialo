@@ -212,7 +212,7 @@ type BooleanSettingsKey =
   | 'sidebarKeepWorkInPlace' | 'sidebarShowChatsSection' | 'sidebarShowWorkSection'
   | 'sidebarShowPinnedSection' | 'sidebarDetailedZoneRows' | 'sidebarShowSessionTime' | 'sidebarWorktreeNameByBranch'
   | 'showReasoningTraces' | 'streamingAutoFollowEnabled' | 'expandReasoningWhileStreaming'
-  | 'copyMessagesAsPlainText' | 'autoSaveEnabled' | 'fileEditorWrapLines'
+  | 'copyMessagesAsPlainText' | 'mcpSwitchRuntimeOnly' | 'autoSaveEnabled' | 'fileEditorWrapLines'
   | 'openLinksInBrowserPanel' | 'agentBrowserSharesLogins'
   | 'openTrackerLinksOnBoard' | 'diffWrapLines' | 'diffHideWhitespace' | 'allowPromptingSubagentSessions'
   | 'savePastedImagesAsFiles' | 'sessionTabsEnabled'
@@ -705,6 +705,7 @@ export const createSettingsHelpers = (dependencies: SettingsHelpersDependencies)
     if (isBoolean(candidate.copyMessagesAsPlainText)) {
       result.copyMessagesAsPlainText = candidate.copyMessagesAsPlainText;
     }
+    if (isBoolean(candidate.mcpSwitchRuntimeOnly)) result.mcpSwitchRuntimeOnly = candidate.mcpSwitchRuntimeOnly;
     if (isBoolean(candidate.autoSaveEnabled)) {
       result.autoSaveEnabled = candidate.autoSaveEnabled;
     }

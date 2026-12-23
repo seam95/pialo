@@ -782,8 +782,9 @@ export class PiClient {
     name: string,
     enabled: boolean,
     scope?: 'global' | 'project',
+    temporary?: boolean,
   ) {
-    return mcpSetServerEnabled(this.connect(), directory, name, enabled, scope)
+    return mcpSetServerEnabled(this.connect(), directory, name, enabled, scope, temporary)
   }
 
   async mcpRevokeToolGrants(directory: string, name: string) {

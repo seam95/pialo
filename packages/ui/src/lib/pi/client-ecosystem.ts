@@ -221,13 +221,20 @@ export async function mcpSetServerEnabled(
   name: string,
   enabled: boolean,
   scope?: McpServerScope,
+  temporary?: boolean,
 ): Promise<McpStatusSnapshot> {
   const target = scope === undefined
     ? directoryParams(directory)
     : scope === 'project'
       ? { scope, ...directoryParams(directory) }
       : { scope }
-  return client.request(WS_METHODS.mcpSetServerEnabled, { ...target, name, enabled })
+  const params: WsParams<typeof WS_METHODS.mcpSetServerEnabled> = {
+    ...target,
+    name,
+    enabled,
+  }
+  if (temporary !== undefined) params.temporary = temporary
+  return client.request(WS_METHODS.mcpSetServerEnabled, params)
 }
 
 export async function mcpRevokeToolGrants(

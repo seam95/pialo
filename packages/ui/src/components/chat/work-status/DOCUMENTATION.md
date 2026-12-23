@@ -254,7 +254,9 @@ and a laptop are set up apart anyway, as the drawer's tabs already are.
 
 Everything except MCP status is read from already-warm caches. The panel adds
 no aggregated endpoint; its one direct read, `mcp.status`, feeds a single count
-and is shared with no other block.
+and is shared with no other block. The `mcp` card shares `useMcpSettings` for
+live status and toggles, folding disabled servers behind `WorkStatusFoldRow` and
+honoring `mcpSwitchRuntimeOnly` when switching servers in memory only.
 
 | Block | Source | Notes |
 |---|---|---|

@@ -20,6 +20,7 @@ import { SettingsPageLayout } from '@/components/sections/shared/SettingsPageLay
 import { SettingsSection } from '@/components/sections/shared/SettingsSection';
 import { ProviderLoginDialog } from '@/components/sections/shared/ProviderLoginDialog';
 import { McpImportPanel } from './McpImportPanel';
+import { McpSwitchRuntimeOnlyCheckbox } from './McpSwitchRuntimeOnlyCheckbox';
 import { McpServerDetail } from './McpServerDetail';
 import { McpServerEditorDialog } from './McpServerEditorDialog';
 import {
@@ -220,6 +221,11 @@ export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory
                   {t('settings.capability.globalDisabled')}
                 </span>
               ) : null}
+              {server.temporary ? (
+                <span className="typography-micro text-muted-foreground">
+                  {t('settings.mcp.workbench.temporaryBadge')}
+                </span>
+              ) : null}
               {hostUnknown ? (
                 <span className="typography-micro text-[var(--status-warning)]">
                   {t('settings.mcp.workbench.hostTooOld')}
@@ -351,6 +357,9 @@ export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory
       ) : null}
 
       <SettingsSection settingsItem="mcp.servers">
+        <div className="mb-3">
+          <McpSwitchRuntimeOnlyCheckbox />
+        </div>
         {actions.loading && !actions.status ? (
           <p className="typography-meta text-muted-foreground">{t('settings.capability.state.loading')}</p>
         ) : servers.length === 0 ? (

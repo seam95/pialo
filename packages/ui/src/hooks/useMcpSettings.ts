@@ -12,6 +12,7 @@ import type {
 
 import { piClient } from '@/lib/pi/client'
 import * as hostApi from '@/lib/pi/host-api'
+import { useMcpSwitchModeStore } from '@/stores/useMcpSwitchModeStore'
 
 export interface McpSettingsController {
   status: McpStatusSnapshot | null
@@ -117,9 +118,12 @@ export function useMcpSettings(directory: string | null): McpSettingsController 
   }, [apply])
 
   const setEnabled = React.useCallback(
-    (name: string, enabled: boolean) => runStatusAction(() => (
-      piClient.mcpSetServerEnabled(directory, name, enabled, directory === null ? 'global' : 'project')
-    )),
+    (name: string, enabled: boolean) => {
+      const temporary = useMcpSwitchModeStore.getState().runtimeOnly ? true : undefined
+      return runStatusAction(() => (
+        piClient.mcpSetServerEnabled(directory, name, enabled, directory === null ? 'global' : 'project', temporary)
+      ))
+    },
     [directory, runStatusAction],
   )
 

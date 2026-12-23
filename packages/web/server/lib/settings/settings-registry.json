@@ -344,6 +344,9 @@
     "copyMessagesAsPlainText": {
       "scope": "profile"
     },
+    "mcpSwitchRuntimeOnly": {
+      "scope": "profile"
+    },
     "toolJsonViewMode": {
       "scope": "profile"
     },

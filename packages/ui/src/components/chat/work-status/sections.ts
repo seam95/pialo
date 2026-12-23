@@ -10,6 +10,7 @@ export const WORK_STATUS_SECTION_IDS = [
   'subagents',
   'backgroundCommands',
   'pinned',
+  'mcp',
 ] as const;
 
 export type WorkStatusSectionId = (typeof WORK_STATUS_SECTION_IDS)[number];
@@ -22,6 +23,7 @@ export const WORK_STATUS_SECTION_LABEL_KEYS = {
   subagents: 'chat.workStatus.section.subagents',
   backgroundCommands: 'chat.workStatus.section.backgroundCommands',
   pinned: 'chat.workStatus.section.pinned',
+  mcp: 'chat.workStatus.section.mcp',
 } as const satisfies Record<WorkStatusSectionId, I18nKey>;
 
 export type WorkStatusPanelSectionId = WorkStatusSectionId;

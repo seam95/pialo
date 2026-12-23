@@ -427,6 +427,7 @@ const mcpServerViewSchema = z.object({
   state: z.enum(["connected", "connecting", "idle", "disabled", "failed", "needs-auth"]),
   enabled: z.boolean(),
   globalEnabled: z.boolean().optional(),
+  temporary: z.boolean().optional(),
   fingerprint: z.string(),
   target: z.string(),
   targetLabel: z.string().optional(),

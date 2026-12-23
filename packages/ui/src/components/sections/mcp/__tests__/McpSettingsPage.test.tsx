@@ -285,7 +285,7 @@ describe('McpSettingsPage', () => {
 
     return {
       piClient, hostApi, status, mcpStatus, mcpGetConfig, mcpUpdateServer, mcpAddServer,
-      mcpRemoveServer, mcpTestServer, mcpSignIn, providerLoginReply, providerLoginCancel, scanMcp,
+      mcpRemoveServer, mcpSetServerEnabled, mcpTestServer, mcpSignIn, providerLoginReply, providerLoginCancel, scanMcp,
     };
   };
 
@@ -1080,6 +1080,41 @@ describe('McpSettingsPage', () => {
     expect(container.textContent).toContain('Not connected');
     expect(container.textContent).toContain('2 tools');
     expect(container.textContent).toContain('ECONNREFUSED');
+  });
+
+  test('renders temporary badge and forwards temporary when runtime-only mode is checked', async () => {
+    const { useMcpSwitchModeStore } = await import('@/stores/useMcpSwitchModeStore');
+    const previous = useMcpSwitchModeStore.getState().runtimeOnly;
+    useMcpSwitchModeStore.setState({ runtimeOnly: false });
+    try {
+      const { mcpSetServerEnabled } = await setup({
+        servers: [
+          server({ name: 'temp-server', state: 'connected', temporary: true }),
+        ],
+      });
+      const container = await render({ workbench: true });
+      await settle();
+
+      expect(container.textContent).toContain('Temporary');
+      const checkbox = container.querySelector<HTMLButtonElement>('[data-settings-item="mcp.switchRuntimeOnly"] [role="checkbox"]');
+      if (!checkbox) throw new Error('Missing temporary switch checkbox');
+      await act(async () => {
+        checkbox.click();
+      });
+      expect(useMcpSwitchModeStore.getState().runtimeOnly).toBe(true);
+
+      const toggle = container.querySelector<HTMLButtonElement>('[role="switch"]');
+      if (!toggle) throw new Error('Missing MCP server toggle');
+      await act(async () => {
+        toggle.click();
+        await Promise.resolve();
+      });
+      expect(mcpSetServerEnabled.mock.calls).toEqual([['/repo/alpha', 'temp-server', false, 'project', true]]);
+    } finally {
+      await act(async () => {
+        useMcpSwitchModeStore.setState({ runtimeOnly: previous });
+      });
+    }
   });
 });
 

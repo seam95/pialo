@@ -5,6 +5,7 @@ import { WorkStatusTelemetrySection } from './WorkStatusTelemetrySection';
 import { WorkStatusSubagentsSection } from './WorkStatusSubagentsSection';
 import { WorkStatusBackgroundCommandsSection } from './WorkStatusBackgroundCommandsSection';
 import { WorkStatusPinnedSection } from './WorkStatusPinnedSection';
+import { WorkStatusMcpSection } from './WorkStatusMcpSection';
 import { WorkStatusTasksSection } from './WorkStatusTasksSection';
 import { isWorkStatusSectionVisible, type WorkStatusSectionId } from './sections';
 import { WorkStatusSettleKeyContext } from './settleContext';
@@ -33,6 +34,7 @@ export const WorkStatusSectionList: React.FC<{
     subagents: <WorkStatusSubagentsSection sessionId={sessionId} directory={directory} />,
     backgroundCommands: <WorkStatusBackgroundCommandsSection sessionId={sessionId} directory={directory} />,
     pinned: <WorkStatusPinnedSection sessionId={sessionId} directory={directory} />,
+    mcp: <WorkStatusMcpSection sessionId={sessionId} directory={directory} />,
   } satisfies Record<Exclude<WorkStatusSectionId, 'session' | 'repository'>, React.ReactNode>;
 
   return (

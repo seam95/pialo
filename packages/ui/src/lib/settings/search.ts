@@ -534,6 +534,13 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     keywords: ['reload', 'sessions', 'restart'],
   },
   {
+    id: 'mcp.switchRuntimeOnly',
+    page: 'mcp',
+    titleKey: 'settings.mcp.grid.switchRuntimeOnly',
+    descriptionKey: 'settings.mcp.grid.switchRuntimeOnlyInfo',
+    keywords: ['switch', 'toggle', 'temporary', 'runtime', 'session', 'mcp', '临时'],
+  },
+  {
     id: 'plugins.install',
     page: 'plugins',
     titleKey: 'settings.plugins.workbench.install',

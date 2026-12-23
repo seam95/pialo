@@ -23,6 +23,7 @@ const schemas = {
     directory,
     name: serverName,
     enabled: z.boolean(),
+    temporary: z.boolean().optional(),
   }),
   revokeToolGrants: z.object({ directory: z.string().min(1), name: serverName }),
   reload: z.object({ directory }),
@@ -156,7 +157,7 @@ export function createMcpRoutes(dependencies: McpRoutesDependencies): McpRoutes 
         }
         case 'mcp.setServerEnabled': {
           const input = parse(schemas.setServerEnabled, params);
-          const status = dependencies.config.setServerEnabled(input.directory, input.name, input.enabled, input.scope);
+          const status = dependencies.config.setServerEnabled(input.directory, input.name, input.enabled, input.scope, input.temporary);
           const target = input.scope ?? (input.directory === undefined ? 'global' : 'project');
           await publishAndRefresh(target === 'global' ? 'user' : 'project', status.directory, status);
           return wire(status);

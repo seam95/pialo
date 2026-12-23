@@ -8,6 +8,7 @@ import { thirdPartyIntegrationI18n } from './third-party-integrations.i18n';
 import { extensionCatalogI18n } from './extension-catalog.i18n';
 import { extensionPowersI18n } from './extension-powers.i18n';
 import { sessionTitleModelSettingsI18n } from './session-title-model-settings.i18n';
+import { mcpTemporaryI18n } from './mcp-temporary.i18n';
 export const settingsDict = {
   'settings.sourceControl.ssh.title': 'SSH キー',
   'settings.sourceControl.ssh.load': 'キーを表示',
@@ -2343,6 +2344,7 @@ export const settingsDict = {
   ...extensionCatalogI18n.ja,
   ...extensionPowersI18n.ja,
   ...sessionTitleModelSettingsI18n.ja,
+  ...mcpTemporaryI18n.ja,
   ...guestIntegrationsI18n.ja,
   ...extensionsSettingsI18n.ja,
   ...settingsLayoutI18n.ja,

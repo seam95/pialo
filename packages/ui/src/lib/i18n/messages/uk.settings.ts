@@ -8,6 +8,7 @@ import { thirdPartyIntegrationI18n } from './third-party-integrations.i18n';
 import { extensionCatalogI18n } from './extension-catalog.i18n';
 import { extensionPowersI18n } from './extension-powers.i18n';
 import { sessionTitleModelSettingsI18n } from './session-title-model-settings.i18n';
+import { mcpTemporaryI18n } from './mcp-temporary.i18n';
 export const settingsDict = {
   'settings.sourceControl.ssh.title': 'SSH-ключі',
   'settings.sourceControl.ssh.load': 'Показати ключі',
@@ -2343,6 +2344,7 @@ export const settingsDict = {
   ...extensionCatalogI18n.uk,
   ...extensionPowersI18n.uk,
   ...sessionTitleModelSettingsI18n.uk,
+  ...mcpTemporaryI18n.uk,
   ...guestIntegrationsI18n.uk,
   ...extensionsSettingsI18n.uk,
   ...settingsLayoutI18n.uk,

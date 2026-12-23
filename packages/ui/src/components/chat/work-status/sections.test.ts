@@ -35,7 +35,7 @@ describe('section registry', () => {
     expect(sanitizeWorkStatusSectionOrder(['session', 'repository', 'tasks'], false))
       .toEqual([...WORK_STATUS_SECTION_IDS]);
     expect(sanitizeWorkStatusSectionOrder(['session', 'repository', 'tasks'], true))
-      .toEqual(['session', 'repository', 'tasks', 'telemetry', 'subagents', 'backgroundCommands', 'pinned']);
+      .toEqual(['session', 'repository', 'tasks', 'telemetry', 'subagents', 'backgroundCommands', 'pinned', 'mcp']);
   });
 
   test('every section has a label, and every label a section', () => {
