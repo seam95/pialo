@@ -258,7 +258,7 @@ const GITHUB_FEATURE_REQUEST_URL = ISSUES_URL ? `${ISSUES_URL}/new?template=feat
 const DISCORD_INVITE_URL = process.env.PIALO_DISCORD_URL?.trim() || '';
 const INSTALLED_APPS_CACHE_TTL_SECS = 60 * 60 * 24;
 const INSTALLED_APPS_CACHE_FILE = 'discovered-apps.json';
-const INSTALLED_APPS_CACHE_VERSION = 4;
+const INSTALLED_APPS_CACHE_VERSION = 5;
 const LINUX_DESKTOP_ENTRIES_CACHE_TTL_MS = 30_000;
 const { autoUpdater } = updaterPkg;
 

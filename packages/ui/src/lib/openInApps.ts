@@ -20,6 +20,7 @@ export const OPEN_IN_APPS: OpenInApp[] = [
   { id: 'tabby', label: 'Tabby', appName: 'Tabby', icon: 'app-tabby' },
   { id: 'hyper', label: 'Hyper', appName: 'Hyper', icon: 'app-hyper' },
   { id: 'winc', label: 'Winc', appName: 'winc', icon: 'app-winc' },
+  { id: 'openidea', label: 'OpenIDEA', appName: 'OpenIDEA', icon: 'app-openidea' },
   { id: 'vscode', label: 'VS Code', appName: 'Visual Studio Code', icon: 'app-vscode' },
   { id: 'vscode-insiders', label: 'VS Code Insiders', appName: 'Visual Studio Code - Insiders', icon: 'app-vscode' },
   { id: 'intellij', label: 'IntelliJ', appName: 'IntelliJ IDEA', icon: 'app-intellij' },
