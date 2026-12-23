@@ -25,7 +25,7 @@ import { CONTAIN_LAYOUT_STYLE } from './messageBodyStyles';
 import { INLINE_TEXT_LINK_STYLE, USER_BUBBLE_TEXT_LINK_CLASS } from './userBubbleLinkStyle';
 import { PromptOriginLink } from './PromptOriginLink';
 
-export const UserMessageBody = React.memo(({ parts, messageCreatedAt, isMobile, alwaysShowActions = isMobile, hasTouchInput, hasTextContent, onCopyMessage, onEditMessage, copiedMessage, onShowPopup, onToggleContextPin, userMessagePart = 'bubble', extraActions, promptOrigin }: {
+export const UserMessageBody = React.memo(({ parts, messageCreatedAt, isMobile, alwaysShowActions = isMobile, hasTouchInput, hasTextContent, onCopyMessage, onEditMessage, onRevertMessage, copiedMessage, onShowPopup, onToggleContextPin, userMessagePart = 'bubble', extraActions, promptOrigin }: {
     parts: Part[];
     promptOrigin?: PromptOrigin;
     messageCreatedAt?: number | null;
@@ -35,6 +35,7 @@ export const UserMessageBody = React.memo(({ parts, messageCreatedAt, isMobile, 
     hasTextContent?: boolean;
     onCopyMessage?: () => void | boolean | Promise<void | boolean>;
     onEditMessage?: () => void;
+    onRevertMessage?: () => void;
     copiedMessage?: boolean;
     onSelectMessages?: () => void;
     onShowPopup: (content: ToolPopupContent) => void;
@@ -177,12 +178,16 @@ export const UserMessageBody = React.memo(({ parts, messageCreatedAt, isMobile, 
                 },
             });
         }
+        if (onRevertMessage) actions.push({
+            id: 'revert', label: t('chat.messageBody.actions.revertToHere'),
+            icon: <Icon name="arrow-go-back" className="h-4 w-4" />, onSelect: onRevertMessage,
+        });
         if (onEditMessage) actions.push({
             id: 'edit', label: t('chat.queuedMessage.edit'),
             icon: <Icon name="pencil" className="h-4 w-4" />, onSelect: onEditMessage,
         });
         return actions;
-    }, [canCopyMessage, hasCopyableText, onCopyMessage, onEditMessage, t]);
+    }, [canCopyMessage, hasCopyableText, onCopyMessage, onEditMessage, onRevertMessage, t]);
     const userMenuActions = userSheetActions.filter((action) => action.id !== 'copy' && action.id !== 'revert' && action.id !== 'edit');
     const timestamp = React.useMemo(() => {
         void locale;
@@ -191,7 +196,7 @@ export const UserMessageBody = React.memo(({ parts, messageCreatedAt, isMobile, 
         return formatted.length > 0 ? formatted : null;
     }, [locale, messageCreatedAt]);
     const hasExtraActions = Boolean(extraActions && extraActions.length > 0);
-    const actionsBlock = chatSurfaceMode !== 'peek' && ((canCopyMessage && hasCopyableText) || onEditMessage || onToggleContextPin || hasExtraActions) ? (
+    const actionsBlock = chatSurfaceMode !== 'peek' && ((canCopyMessage && hasCopyableText) || onEditMessage || onRevertMessage || onToggleContextPin || hasExtraActions) ? (
         <div data-user-message-actions="" className={cn(
             'group/user-actions flex items-start justify-end',
             isMobile ? 'h-11 pt-0 in-data-[turn-sticky-header]:h-9' : 'h-8 pt-2'
@@ -257,6 +262,24 @@ export const UserMessageBody = React.memo(({ parts, messageCreatedAt, isMobile, 
                     </>
                 ) : (
                     <>
+                    {onRevertMessage ? (
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-6 w-6 text-muted-foreground bg-transparent hover:text-foreground hover:!bg-transparent active:!bg-transparent focus-visible:!bg-transparent focus-visible:ring-2 focus-visible:ring-ring"
+                                    aria-label={t('chat.messageBody.actions.revertToHere')}
+                                    onPointerDown={(event) => event.stopPropagation()}
+                                    onClick={(event) => { event.stopPropagation(); onRevertMessage(); }}
+                                >
+                                    <Icon name="arrow-go-back" className="h-3 w-3" />
+                                </Button>
+                            </TooltipTrigger>
+                            <TooltipContent sideOffset={6}>{t('chat.messageBody.actions.revertToHere')}</TooltipContent>
+                        </Tooltip>
+                    ) : null}
                     {onEditMessage ? (
                         <Tooltip>
                             <TooltipTrigger asChild>

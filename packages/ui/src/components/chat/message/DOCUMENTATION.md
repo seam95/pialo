@@ -61,6 +61,7 @@ turn projection and scroll-follow policy.
 - Message comparison includes tool output, synthetic shell-action state and
   compaction summaries, so streamed state changes reach memoized rows.
 - 用户消息操作栏的编辑按钮属于当前聊天列，编辑目标使用持久化的树节点 ID；实时消息尚未带节点 ID 时在提交前重新读取。
+- 用户消息操作栏的回退按钮（桌面图标按钮与移动端操作菜单项）仅在非 `peek`、可编辑且存在 `sessionId` 时展示，点击后懒挂载轻量确认弹窗并明确告知工作区磁盘文件保持不变。确认后按消息 `entryID`（缺失时通过 `piClient.getSessionMessage` 补查）调用 `piClient.navigateSessionTree`；仅当未取消且当前输入框草稿为空时将返回的 `editorText` 追加到草稿，随后通过 `messageLoader.replaceBranchHistory(target, 500)` 刷新分支历史。每次异步返回后核对 `captureRuntimeInstance()`，出错时保留弹窗并弹错误提示。
 - A fork action appears only on a completed assistant reply whose finish is not
   `tool-calls`, outside peek surfaces. The dialog prefills the source title plus
   one ` (fork)` suffix and sends a custom title only after the reader edits it
@@ -77,6 +78,7 @@ turn projection and scroll-follow policy.
   The viewer does not fetch arbitrary remote or runtime asset URLs. Export geometry and runtime save contracts are documented
   in [message parts](parts/DOCUMENTATION.md#turn-footer-copy-and-image).
 - 用户消息正文中已经以 `[文件名]` 或匹配附件名的本地路径链接 `[文件名](/path)` 引用的附件（包括文本附件与图片），顶部 `MessageFilesDisplay` 不再重复绘制卡片，统一通过正文或可见评论上下文中的可点击 chip 打开预览弹窗。未在可见正文或评论中引用的附件（以及仅出现在代码块或行内代码中的字面文本）仍显示在顶部卡片区。
+- 划词工具栏的快捷回复组最多读取 5 条 `selectionQuickReplies` 预设（忽略空白文本项，全空时整组不渲染）。点击预设把选中内容与对应回复文本作为 `chat-quote` 草稿附加到当前聊天列的评论作用域并保留已有草稿和附件，绝不自动发送或入队；目标缺失、运行时不匹配或草稿槽已满时保留当前选区并提示错误。桌面端附加后聚焦输入框，移动端不主动拉起键盘且在 1 至 2 条时显示文字标签、3 至 5 条时改为等宽单行纯图标。
 
 ## Decisions
 

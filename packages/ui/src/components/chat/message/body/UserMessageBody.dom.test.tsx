@@ -264,3 +264,66 @@ test('opening an uncited top image card still includes cited inline images in th
   expect(popups[0]?.image?.gallery?.map((item) => item.filename)).toEqual(['cited.png', 'uncited.png']);
   expect(popups[0]?.image?.index).toBe(1);
 });
+
+test('user message actions expose rollback on desktop and mobile sheet, and hide it in peek mode', async () => {
+  const { TooltipProvider } = await import('@/components/ui/tooltip');
+  const { ChatSurfaceContext } = await import('@/components/chat/chatSurfaceContextValue');
+  let revertCalls = 0;
+
+  await act(async () => {
+    root.render(renderMessageBody(
+      <TooltipProvider>
+        <UserMessageBody
+          parts={[]}
+          isMobile={false}
+          userMessagePart="actions"
+          onRevertMessage={() => { revertCalls += 1; }}
+          onShowPopup={() => undefined}
+        />
+      </TooltipProvider>,
+    ));
+  });
+  const desktopButton = host.querySelector<HTMLButtonElement>('button[aria-label="Roll back to here"]');
+  expect(desktopButton).not.toBeNull();
+  await act(async () => desktopButton?.click());
+  expect(revertCalls).toBe(1);
+
+  await act(async () => {
+    root.render(renderMessageBody(
+      <TooltipProvider>
+        <UserMessageBody
+          parts={[]}
+          isMobile={true}
+          userMessagePart="actions"
+          onRevertMessage={() => { revertCalls += 1; }}
+          onShowPopup={() => undefined}
+        />
+      </TooltipProvider>,
+    ));
+  });
+  const moreButton = host.querySelector<HTMLButtonElement>('button[aria-label="More actions"]');
+  expect(moreButton).not.toBeNull();
+  await act(async () => moreButton?.click());
+  const mobileRow = [...document.querySelectorAll<HTMLButtonElement>('button')]
+    .find((candidate) => candidate.textContent?.includes('Roll back to here'));
+  expect(mobileRow ?? null).not.toBeNull();
+  await act(async () => mobileRow?.click());
+  expect(revertCalls).toBe(2);
+
+  await act(async () => {
+    root.render(renderMessageBody(
+      <TooltipProvider>
+        <ChatSurfaceContext.Provider value="peek">
+          <UserMessageBody
+            parts={[]}
+            isMobile={false}
+            userMessagePart="actions"
+            onRevertMessage={() => { revertCalls += 1; }}
+            onShowPopup={() => undefined}
+          />
+        </ChatSurfaceContext.Provider>
+      </TooltipProvider>,
+    ));
+  });
+  expect(host.querySelector('button[aria-label="Roll back to here"]')).toBeNull();
+});
