@@ -530,7 +530,10 @@ reads like a session row, its title where session titles start: the
 worktree mark tinted by the branch's PR in the slot, always, and the live
 state of its sessions (running, news, a waiting request) at the end before
 the time; the chevron replaces the mark while the row is hovered or focused,
-when there is something to open (touch layouts keep the chevron). The
+when there is something to open (touch layouts keep the worktree mark visible
+with the toggle hit target overlaid on it). Leading marks across desktop and
+mobile rows use a 12px glyph (`size-3`) centered in a 14px box (`size-3.5`),
+ordered as Lead, worktree, then unsent-input indicator. The
 title carries the state as a session's does (semibold for news or a waiting
 request, full strength while running, a step below otherwise), and the end shows the
 running turn's duration, or the last turn's until it is read. The title is

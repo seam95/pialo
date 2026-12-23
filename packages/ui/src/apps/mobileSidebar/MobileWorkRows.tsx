@@ -25,7 +25,7 @@ import type { MobileTreeGeometry } from './mobileSidebarGeometry';
 import { MobileRowMenu } from './MobileRowMenu';
 import { TakeOverWorktreeItem } from '@/components/session/sidebar/works/TakeOverWorktreeItem';
 import { useMobileRowSwipe, useMobileSidebarActions, useMobileSidebarRowsStore } from './mobileSidebarState';
-import { MOBILE_ACTIVE_ROW_CLASS, MOBILE_ACTIVE_TITLE_CLASS, MobileRowChevron, MobileSlotChevron, MobileSwipeAction, MobileTwoLineLayout } from './mobileRowParts';
+import { MOBILE_ACTIVE_ROW_CLASS, MOBILE_ACTIVE_TITLE_CLASS, MobileRowChevron, MobileSlotChevron, MobileSlotMark, MobileSwipeAction, MobileTwoLineLayout } from './mobileRowParts';
 
 const ONE_LINE_ROW_CLASS = 'flex h-9 min-w-0 flex-1 items-center gap-2.5 pe-3.5 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring';
 
@@ -33,12 +33,6 @@ const useMixedRowProject = (projectId: string | null, shown: boolean) => useProj
   (state) => (shown && projectId ? state.projects.find((entry) => entry.id === projectId) ?? null : null),
   [projectId, shown],
 ));
-
-const MobileSlotMark: React.FC<{ slotLeft: number; children: React.ReactNode }> = ({ slotLeft, children }) => (
-  <span className="pointer-events-none absolute inset-y-0 z-10 flex w-3.5 items-center justify-center" style={{ insetInlineStart: slotLeft }}>
-    {children}
-  </span>
-);
 
 export const MobileWorktreeRow: React.FC<{
   row: Extract<SessionSidebarRow, { kind: 'group-header' }>;
@@ -74,7 +68,7 @@ export const MobileWorktreeRow: React.FC<{
   const branchMark = (
     <Icon
       name="git-branch"
-      className="size-3.5 shrink-0 text-muted-foreground"
+      className="size-3 shrink-0 text-muted-foreground"
       aria-hidden={false}
       role="img"
       aria-label={t('sessions.sidebar.work.worktreeMark')}
@@ -161,6 +155,9 @@ export const MobileWorktreeRow: React.FC<{
           aria-label={t('sessions.sidebar.work.openAria', { label })}
           onClick={select}
         >
+          {toggle ? (
+            <span className="inline-flex size-3.5 shrink-0 items-center justify-center">{branchMark}</span>
+          ) : null}
           {titleText}
           {missing}
           {pinMark}

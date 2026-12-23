@@ -161,8 +161,18 @@ export const MobileSessionRow: React.FC<{
   const doneHint = showDoneHint
     ? <Icon name="check" className="size-3.5 shrink-0 text-muted-foreground" aria-label={t('sessions.sidebar.session.work.doneSuggested')} />
     : null;
+  const isLead = isActiveLeadSession(session);
+  const leadMark = isLead ? (
+    <span className="inline-flex size-3.5 shrink-0 items-center justify-center" role="img" aria-label={t('sessions.sidebar.session.status.lead')}>
+      <Icon name="chat-ai-3" className="size-3 text-muted-foreground" aria-hidden="true" />
+    </span>
+  ) : null;
   const worktreeMark = row.renderContext === 'project' && node.worktree
-    ? <Icon name="worktree" className="size-3.5 shrink-0 text-muted-foreground" aria-label={branch ?? t('sessions.sidebar.work.worktreeMark')} />
+    ? (
+      <span className="inline-flex size-3.5 shrink-0 items-center justify-center">
+        <Icon name="worktree" className="size-3 text-muted-foreground" aria-hidden={false} role="img" aria-label={branch ?? t('sessions.sidebar.work.worktreeMark')} />
+      </span>
+    )
     : null;
   const titleText = (
     <span dir="auto" className={cn('block min-w-0 flex-1 truncate tr-ui-start-align typography-ui-label', mobileSessionTitleClass({ active, repeat: row.repeat, unread: showUnread, running: isStreaming, pending: pendingRequests }))}>
@@ -182,7 +192,6 @@ export const MobileSessionRow: React.FC<{
     />
   );
 
-  const isLead = isActiveLeadSession(session);
   const isTopLevel = session.parentID === undefined;
   let content: React.ReactNode;
   if (detailed) {
@@ -199,9 +208,9 @@ export const MobileSessionRow: React.FC<{
         firstLine={renaming
           ? renameForm(0, 'h-[1lh] pe-0 typography-ui-label [&_button]:size-6 [&_button>svg]:size-3.5')
           : <>
-            {unsentInputMark}
+            {leadMark}
             {worktreeMark}
-            {isLead ? <Icon name="chat-ai-3" className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" /> : null}
+            {unsentInputMark}
             <MobileSessionPendingBadges {...pendingRequests} />
             {titleText}
             {doneHint}
@@ -232,8 +241,9 @@ export const MobileSessionRow: React.FC<{
           style={{ paddingInlineStart: geometry.textLeft(depth), touchAction: 'manipulation' }}
           onClick={select}
         >
-          {unsentInputMark}
+          {leadMark}
           {worktreeMark}
+          {unsentInputMark}
           <MobileSessionPendingBadges {...pendingRequests} />
           {titleText}
           {doneHint}
