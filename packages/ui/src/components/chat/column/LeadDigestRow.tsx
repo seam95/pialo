@@ -60,7 +60,7 @@ export const LeadDigestRow: React.FC<LeadDigestRowProps> = ({ sessionId, directo
           onClick={() => setExpanded((value) => !value)}
           onMouseDown={(event) => event.preventDefault()}
           aria-expanded={expanded}
-          className="min-w-0 flex-1 shrink justify-start gap-2 px-0 text-sm font-normal normal-case text-muted-foreground hover:!bg-transparent hover:text-foreground has-[>svg]:px-0"
+          className="min-w-0 flex-1 shrink justify-start gap-2 px-0 typography-meta font-normal normal-case text-muted-foreground hover:!bg-transparent hover:text-foreground has-[>svg]:px-0"
         >
           <Icon name="chat-ai-3" className="size-3.5 shrink-0" aria-hidden="true" />
           {digest.needsYou.length > 0 ? (

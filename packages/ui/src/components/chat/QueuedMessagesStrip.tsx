@@ -25,7 +25,7 @@ import { getQueuedMessagePreview } from '@/lib/messages/queuedMessagePreview';
 import { withAttachmentChips } from './message/parts/attachmentCitationChips';
 import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
 
-const ROW_ACTION_CLASS = 'shrink-0 text-muted-foreground hover:bg-transparent hover:text-foreground';
+const ROW_ACTION_CLASS = 'shrink-0 typography-meta text-muted-foreground hover:bg-transparent hover:text-foreground';
 
 const isSteeringMessage = (message: QueuedMessage): boolean => (
     message.lane === 'steering' || message.submitted === true
@@ -69,7 +69,7 @@ const QueuedMessageRow: React.FC<QueuedMessageRowProps> = ({ message, target, on
                     {t('chat.queuedMessage.steeringBadge')}
                 </span>
             ) : null}
-            <span className="min-w-0 flex-1 truncate text-sm text-foreground">
+            <span className="min-w-0 flex-1 truncate typography-meta text-foreground">
                 {firstLine ? withAttachmentChips(firstLine, attachmentFilenames, `queued-${message.id}`) : t('chat.queuedMessage.empty')}
                 {attachmentCount > 0 && (
                     <span className="ms-1 text-muted-foreground">{t('chat.queuedMessage.attachments', { count: attachmentCount })}</span>
@@ -274,7 +274,7 @@ export const QueuedMessagesStrip = memo(({ target, onEditMessage, onSendMessage,
                             onMouseDown={(event) => event.preventDefault()}
                             aria-expanded={expanded}
                             aria-controls={expanded ? listId : undefined}
-                            className="min-w-0 flex-1 shrink justify-start gap-2 px-0 text-sm font-normal normal-case text-muted-foreground hover:!bg-transparent hover:text-foreground has-[>svg]:px-0"
+                            className="min-w-0 flex-1 shrink justify-start gap-2 px-0 typography-meta font-normal normal-case text-muted-foreground hover:!bg-transparent hover:text-foreground has-[>svg]:px-0"
                         >
                             <Icon name="time" className="size-3.5 shrink-0" aria-hidden="true" />
                             <span className="min-w-0 flex-1 truncate text-start">
