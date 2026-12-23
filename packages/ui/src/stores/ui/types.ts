@@ -11,6 +11,7 @@ import type { ContextPanelMode } from '@/lib/surfaces/modes';
 import type { MobileWorkspaceTab } from '@/lib/mobileWorkspaceTabs';
 import type { ContextZone, ContextZonePlacement, MovedZoneViews, RailDock } from '@/lib/workspace/zones';
 import type { WorkStatusPanelSectionId } from '@/components/chat/work-status/sections';
+import type { SelectionQuickReply } from '@/lib/selectionQuickReplies';
 import type { StateCreator } from 'zustand';
 
 export type PendingDiffScope = 'working' | 'staged' | 'turn' | 'branch' | 'commit';
@@ -257,6 +258,7 @@ export interface UIStore {
   chatWidth: ChatWidth;
   copyMessagesAsPlainText: boolean;
   stickyUserHeader: boolean;
+  selectionQuickReplies: SelectionQuickReply[];
   attachmentSaveMode: AttachmentSaveMode;
   isExpandedInput: boolean;
   shortcutOverrides: Record<string, ShortcutCombo>;
@@ -443,6 +445,7 @@ export interface UIStore {
   setChatWidth: (value: ChatWidth) => void;
   setCopyMessagesAsPlainText: (value: boolean) => void;
   setStickyUserHeader: (value: boolean) => void;
+  setSelectionQuickReplies: (value: SelectionQuickReply[]) => void;
   setAttachmentSaveMode: (value: AttachmentSaveMode) => void;
   viewPagerPage: 'left' | 'center' | 'right';
   setViewPagerPage: (page: 'left' | 'center' | 'right') => void;

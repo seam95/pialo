@@ -37,6 +37,7 @@ export const createPreferenceActions: UIStoreSlice<
   | 'setChatWidth'
   | 'setCopyMessagesAsPlainText'
   | 'setStickyUserHeader'
+  | 'setSelectionQuickReplies'
   | 'setAttachmentSaveMode'
   | 'setShortcutOverride'
   | 'clearShortcutOverride'
@@ -187,6 +188,10 @@ export const createPreferenceActions: UIStoreSlice<
 
   setStickyUserHeader: (value) => {
     set({ stickyUserHeader: value });
+  },
+
+  setSelectionQuickReplies: (value) => {
+    set({ selectionQuickReplies: value });
   },
 
   setAttachmentSaveMode: (value) => {

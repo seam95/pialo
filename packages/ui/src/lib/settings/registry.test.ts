@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
 import { useUIStore } from '@/stores/useUIStore';
+import { DEFAULT_SELECTION_QUICK_REPLIES } from '@/lib/selectionQuickReplies';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { useSessionDisplayStore } from '@/stores/useSessionDisplayStore';
 import { installHookTestDom } from '@/components/session/sidebar/test-utils/testDom';
@@ -51,6 +52,53 @@ describe('settings registry', () => {
     } finally {
       useConfigStore.setState({ dictationAutoSend: original });
       dom.restore();
+    }
+  });
+
+  test('round-trips selection quick replies and migrates legacy selectionApprovalText', async () => {
+    const options = useUIStore.persist.getOptions();
+    const original = useUIStore.getState();
+    let saved: Parameters<NonNullable<typeof options.storage>['setItem']>[1] = { state: original, version: options.version };
+    try {
+      useUIStore.persist.setOptions({ storage: { getItem: () => saved, setItem: (_name, value) => { saved = value; }, removeItem: () => undefined } });
+      const lists = [
+        [{ icon: 'thumb-up', prompt: '认可此方案 👍' }, { icon: 'question-mark', prompt: 'What changed?' }],
+        [],
+      ] as const;
+      for (const replies of lists) {
+        const parsed = parseSettingsDocument(JSON.parse(JSON.stringify({ selectionQuickReplies: replies })));
+        expect(parsed).toEqual({ selectionQuickReplies: replies });
+        if (!parsed) throw new Error('Expected valid settings');
+        applySettingsToStores(parsed);
+        expect(readAutoSaveSnapshot().selectionQuickReplies).toEqual(replies);
+        const persisted = saved;
+        useUIStore.persist.setOptions({ storage: { getItem: () => persisted, setItem: () => undefined, removeItem: () => undefined } });
+        useUIStore.getState().setSelectionQuickReplies([{ icon: 'bug', prompt: 'other' }]);
+        await useUIStore.persist.rehydrate();
+        expect(useUIStore.getState().selectionQuickReplies).toEqual(replies);
+        useUIStore.persist.setOptions({ storage: { getItem: () => saved, setItem: (_name, value) => { saved = value; }, removeItem: () => undefined } });
+      }
+      expect(parseSettingsDocument({ selectionApprovalText: '  Keep this  ' })?.selectionQuickReplies).toEqual([
+        { icon: 'thumb-up', prompt: 'Keep this' },
+      ]);
+      expect(parseSettingsDocument({ selectionApprovalText: 'Keep this', selectionQuickReplies: [] })?.selectionQuickReplies).toEqual([]);
+      expect(parseSettingsDocument({ selectionApprovalText: 'x'.repeat(1500) })?.selectionQuickReplies?.[0]?.prompt).toHaveLength(1000);
+      expect(parseSettingsDocument({ selectionQuickReplies: [{ icon: 'unknown', prompt: 'x' }, { icon: 'bug', prompt: 42 }] })).toEqual({});
+      expect(parseSettingsDocument({ selectionQuickReplies: 42, selectionApprovalText: '' })).toEqual({ selectionApprovalText: '' });
+      expect(parseSettingsDocument({ selectionQuickReplies: 'thumb-up' })).toEqual({});
+
+      useUIStore.persist.setOptions({
+        storage: {
+          getItem: () => ({ state: { selectionApprovalText: '  Keep this offline  ' }, version: 39 }),
+          setItem: () => undefined,
+          removeItem: () => undefined,
+        },
+      });
+      await useUIStore.persist.rehydrate();
+      expect(useUIStore.getState().selectionQuickReplies).toEqual([{ icon: 'thumb-up', prompt: 'Keep this offline' }]);
+    } finally {
+      useUIStore.persist.setOptions(options);
+      useUIStore.setState({ ...original, selectionQuickReplies: [...DEFAULT_SELECTION_QUICK_REPLIES] }, true);
     }
   });
 

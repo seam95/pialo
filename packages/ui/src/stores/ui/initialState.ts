@@ -3,6 +3,7 @@ import { DEFAULT_CHAT_LINE_HEIGHT } from '@/lib/typography';
 import { getStoredMobileKeyboardMode } from '@/lib/mobileKeyboardMode';
 import { sanitizeWorkStatusSectionOrder } from '@/components/chat/work-status/sections';
 import { DEFAULT_LARGE_TEXT_PASTE_BEHAVIOR, DEFAULT_CODE_FONT_SIZE, DEFAULT_CONTEXT_EDITOR_TREE_WIDTH, DEFAULT_UI_FONT_SIZE } from './preferences';
+import { DEFAULT_SELECTION_QUICK_REPLIES } from '@/lib/selectionQuickReplies';
 import type { UIStore } from './types';
 
 const LEFT_SIDEBAR_DEFAULT_WIDTH = 280;
@@ -150,6 +151,7 @@ export const createInitialUIState = (): Pick<UIStore,
   | 'chatWidth'
   | 'copyMessagesAsPlainText'
   | 'stickyUserHeader'
+  | 'selectionQuickReplies'
   | 'attachmentSaveMode'
   | 'isExpandedInput'
   | 'shortcutOverrides'
@@ -298,6 +300,7 @@ export const createInitialUIState = (): Pick<UIStore,
   chatWidth: 'default',
   copyMessagesAsPlainText: true,
   stickyUserHeader: false,
+  selectionQuickReplies: [...DEFAULT_SELECTION_QUICK_REPLIES],
   attachmentSaveMode: 'none',
   isExpandedInput: false,
   shortcutOverrides: {},

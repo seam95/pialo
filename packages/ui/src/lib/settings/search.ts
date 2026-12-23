@@ -279,6 +279,13 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     keywords: ['copy', 'clipboard', 'plain text', 'markdown', 'selection'],
   },
   {
+    id: 'chat.selection-quick-replies',
+    page: 'chat',
+    titleKey: 'settings.pialo.visual.field.selectionQuickReplies',
+    descriptionKey: 'settings.pialo.visual.field.selectionQuickRepliesInfo',
+    keywords: ['quick reply', 'quick replies', 'selection', 'citation', 'comment', 'approval', 'lgtm', 'thumbs up', '👍'],
+  },
+  {
     id: 'chat.attachment-save-mode',
     page: 'chat',
     titleKey: 'settings.pialo.visual.field.attachmentSaveMode',

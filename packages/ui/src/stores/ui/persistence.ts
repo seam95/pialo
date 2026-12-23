@@ -11,6 +11,7 @@ import {
 import { collectLegacyZoneSizes, withoutForeignComparisons, sanitizeContextPanelByDirectory } from './contextPanelState';
 import { migrateContextPanelByDirectoryV35, migrateUnifiedChangesStateV37 } from './contextPanelMigration';
 import { parseAttachmentSaveMode } from '@/lib/settings/attachmentSaveMode';
+import { selectionQuickRepliesFromApprovalText } from '@/lib/selectionQuickReplies';
 import type { UIStore } from './types';
 
 let adoptingDepth = 0;
@@ -36,12 +37,18 @@ const skippingAdoptions = <S>(storage: DeferredPersistStorage<S> | undefined): D
 
 const uiStorePersistOptions = {
   name: 'pialo.ui-store',
-  version: 39,
+  version: 40,
   migrate: (persistedState, version) => {
     if (!persistedState || typeof persistedState !== 'object') {
       return persistedState;
     }
     const state = persistedState as Record<string, unknown>;
+
+    if (version < 40) {
+      const replies = selectionQuickRepliesFromApprovalText(state.selectionApprovalText);
+      if (replies && state.selectionQuickReplies === undefined) state.selectionQuickReplies = replies;
+      delete state.selectionApprovalText;
+    }
 
     if (version < 39) {
       state.attachmentSaveMode = parseAttachmentSaveMode(state.attachmentSaveMode, state) ?? 'none';
@@ -368,6 +375,7 @@ const uiStorePersistOptions = {
     copyMessagesAsPlainText: state.copyMessagesAsPlainText,
     inputBarOffset: state.inputBarOffset,
     stickyUserHeader: state.stickyUserHeader,
+    selectionQuickReplies: state.selectionQuickReplies,
     attachmentSaveMode: state.attachmentSaveMode,
     shortcutOverrides: state.shortcutOverrides,
     fileEditorKeymap: state.fileEditorKeymap,

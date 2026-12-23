@@ -184,6 +184,8 @@ describe('settings search', () => {
     expect(find('plain text')).toContain('chat.copy-plain-text');
     expect(find('input history scope')).not.toContain('chat.input-history-scope');
     expect(find('remember prompts')).not.toContain('chat.input-history-limit');
+    expect(find('quick replies')).toContain('chat.selection-quick-replies');
+    expect(find('lgtm')).toContain('chat.selection-quick-replies');
     expect(find('lgtm')).not.toContain('chat.selection-approval-text');
     expect(find('starter')).not.toContain('chat.draft-starters-visible');
     expect(find('mermaid')).not.toContain('chat.mermaid-rendering');

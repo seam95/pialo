@@ -12,6 +12,7 @@ import { AGENT_TOOL_BOOLEAN_KEYS, VISUALIZE_BOOLEAN_KEYS, agentVisualizeEnabledO
 import { getVisualizeNetworkPolicy } from '../security/visualize-policy.js'; import { mergePersistedProjects } from './settings-projects.js';
 import { sanitizeTypographySettings } from './settings-typography.js';
 import { removeMigratedAttachmentSettings, sanitizeAttachmentSaveMode, type AttachmentSettings } from './attachment-save-mode.js';
+import { sanitizeSelectionQuickReplies } from './settings-selection-quick-replies.js';
 
 const PERMISSION_MODES = ['ask', 'safety', 'auto'] as const;
 type PermissionMode = (typeof PERMISSION_MODES)[number];
@@ -291,6 +292,7 @@ export type SanitizedSettings = Partial<Record<BooleanSettingsKey, boolean>>
     projects?: NonNullable<ReturnType<Normalization['sanitizeProjects']>>;
     sidebarSections?: SidebarSection[];
     sidebarPinLists?: { id: string; name: string }[];
+    selectionQuickReplies?: { icon: string; prompt: string }[];
     largeTextPasteBehavior?: 'ask' | 'attach' | 'inline' | 'inline-double-paste';
     fileEditorKeymap?: 'default' | 'vim';
     sessionGoalChecker?: 'classifier' | 'small-model';
@@ -694,10 +696,9 @@ export const createSettingsHelpers = (dependencies: SettingsHelpersDependencies)
     if (isBoolean(candidate.expandReasoningWhileStreaming)) {
       result.expandReasoningWhileStreaming = candidate.expandReasoningWhileStreaming;
     }
-    const selectionApprovalText = z.string().transform((value) => value.slice(0, 1000)).safeParse(candidate.selectionApprovalText);
-    if (selectionApprovalText.success) {
-      result.selectionApprovalText = selectionApprovalText.data;
-    }
+    const legacyApprovalText = z.string().transform((value) => value.slice(0, 1000)).safeParse(candidate.selectionApprovalText);
+    if (legacyApprovalText.success) result.selectionApprovalText = legacyApprovalText.data;
+    sanitizeSelectionQuickReplies(candidate, result);
     if (isBoolean(candidate.copyMessagesAsPlainText)) {
       result.copyMessagesAsPlainText = candidate.copyMessagesAsPlainText;
     }

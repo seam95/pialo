@@ -13,6 +13,7 @@ import {
 import { useDeviceInfo } from '@/lib/device';
 import { useI18n, type I18nKey } from '@/lib/i18n';
 import { updateDesktopSettings } from '@/lib/persistence';
+import { SelectionQuickRepliesField } from './SelectionQuickRepliesField';
 import { useUIStore, type ActivityRenderMode, type ChatWidth, type LargeTextPasteBehavior } from '@/stores/useUIStore';
 
 type ChipOption<T extends string> = { id: T; labelKey: I18nKey };
@@ -176,6 +177,7 @@ export const ChatSettings: React.FC = () => {
         settingsItem="chat.composer"
         contentClassName="space-y-5"
       >
+        <SelectionQuickRepliesField />
         <div>
           {isMobile ? null : (
             <SettingsFieldRow

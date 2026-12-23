@@ -932,6 +932,7 @@ describe('settings registry gate', () => {
     chatRenderMode: 'live', activityRenderMode: 'summary', activityCollapseTiming: 'next-input', mermaidRenderingMode: 'svg', userMessageRenderingMode: 'markdown', collapsibleUserMessages: true,
     stickyUserHeader: true, promptNavigatorEnabled: true, chatWidth: 'wider', wideChatLayoutEnabled: true, showSplitAssistantMessageActions: true, showToolFileIcons: true,
     selectionApprovalText: 'Agreed.',
+    selectionQuickReplies: [{ icon: 'thumb-up', prompt: 'Agreed.' }],
     copyMessagesAsPlainText: true, toolJsonViewMode: 'raw',
     diffLayoutPreference: 'inline', diffWrapLines: true, diffHideWhitespace: true,
     gitChangesViewMode: 'tree', directoryShowHidden: true, filesViewShowGitignored: true,
@@ -956,6 +957,41 @@ describe('settings registry gate', () => {
     customProviderIcons: { 'campus-llm': 'cloud' },
     customProviderLogos: { acme: { mime: 'image/png', updatedAt: 1 } },
   };
+
+  it('keeps known selection quick reply icons, caps the list and drops malformed entries', () => {
+    const helpers = createTestHelpers();
+    expect(helpers.sanitizeSettingsUpdate({
+      selectionQuickReplies: [
+        { icon: 'thumb-up', prompt: 'Sounds good' },
+        { icon: 'question-mark', prompt: 'x'.repeat(1200) },
+        { icon: 'unknown', prompt: 'dropped' },
+        { icon: 'bug', prompt: 42 },
+        { icon: 'fire', prompt: 'a' },
+        { icon: 'book-open', prompt: 'b' },
+        { icon: 'search', prompt: 'c' },
+        { icon: 'sparkling', prompt: 'd' },
+      ],
+    })).toEqual({
+      selectionQuickReplies: [
+        { icon: 'thumb-up', prompt: 'Sounds good' },
+        { icon: 'fire', prompt: 'a' },
+        { icon: 'book-open', prompt: 'b' },
+        { icon: 'search', prompt: 'c' },
+        { icon: 'sparkling', prompt: 'd' },
+      ],
+    });
+    expect(helpers.sanitizeSettingsUpdate({ selectionQuickReplies: [] })).toEqual({ selectionQuickReplies: [] });
+    expect(helpers.sanitizeSettingsUpdate({ selectionQuickReplies: [{ icon: 'check', prompt: 'Use this version' }] }))
+      .toEqual({ selectionQuickReplies: [{ icon: 'check', prompt: 'Use this version' }] });
+    expect(helpers.sanitizeSettingsUpdate({ selectionQuickReplies: [{ icon: 'checkbox-circle', prompt: 'Use this version' }] }))
+      .toEqual({});
+    expect(helpers.sanitizeSettingsUpdate({ selectionQuickReplies: 'thumb-up' })).toEqual({});
+    const invalid = helpers.sanitizeSettingsUpdate({ selectionQuickReplies: null });
+    expect(helpers.mergePersistedSettings({ selectionQuickReplies: [{ icon: 'bug', prompt: 'previous' }] }, invalid).selectionQuickReplies)
+      .toEqual([{ icon: 'bug', prompt: 'previous' }]);
+    const legacy = helpers.sanitizeSettingsUpdate({ selectionApprovalText: 'Keep this' });
+    expect(helpers.formatSettingsResponse(JSON.parse(JSON.stringify(helpers.mergePersistedSettings({}, legacy)))).selectionApprovalText).toBe('Keep this');
+  });
 
   it('accepts a valid value for every persistable registry key (no server-side drift)', () => {
     // The shared test helpers stub the injected list sanitizers to `undefined`
