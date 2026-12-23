@@ -177,6 +177,7 @@ Settings sidebar order and search. Page implementations live in
 ## Invariants
 
 - Closing the last file tab leaves `contextEditorTreeVisible` unchanged. A tree the user hid stays hidden, and a visible one stays visible; the panel does not force it open.
+- `useSessionTabsStore.ensureTab` consumes a pending `pinTab` request even when the target session already exists as a preview tab in the entered scope, so `Open in` -> `New tab` asked for before a scope switch promotes that preview tab to a kept tab instead of dropping the pin.
 
 - One store instance serves every consumer. Compose new slices into the
   existing `useConfigStore` or `useUIStore` instead of creating a second store

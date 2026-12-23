@@ -96,6 +96,7 @@ the fixed session view once the fork exists.
 the web and desktop header while `sessionTabsEnabled` is on.
 关闭 `sessionTabsEnabled` 时，`Header.tsx` 显示会话标题。
 
+- A click in the session list opens a preview tab that the next click replaces. The session menu's `Open in` -> `New tab` opens the session as a kept tab, the same as a double-click on the preview tab or a sent message; the item hides when the session already has a kept tab in the tab set on screen or is archived, and for a session kept in another project's set it switches to that tab.
 - The store keeps ids and order only. An id whose session is not in the
   loaded list stays stored and does not render, so a partial session list
   never destroys the working set.

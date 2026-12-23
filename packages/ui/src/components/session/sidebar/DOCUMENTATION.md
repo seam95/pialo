@@ -440,7 +440,9 @@ Session-row permission and form badges read the relevant directory-store buckets
 
 A session row's menu and the header's session menus (a tab's, the title's)
 are one component, `sessions/SessionActionsMenuItems.tsx`; each surface
-supplies rename, its dialogs and where the session sits. A header menu has no
+supplies rename, its dialogs and where the session sits. `Open in` lists `New tab`
+(when session tabs are enabled, the session is not archived, and it does not
+already have a kept tab in the active tab set) before `Side panel`. A header menu has no
 row, so `sessions/sessionMenuPlacement.ts` resolves the row's placement with
 the ownership index and folder rule the row model uses
 (`resolveSessionFolderOwnerKey`), and `Move to` reads the worktree targets

@@ -19,6 +19,7 @@ import { DEFAULT_PIN_LIST } from '@/lib/sidebarSections';
 import { formatDirectoryName } from '@/lib/utils';
 import { useProjectsStore } from '@/stores/useProjectsStore';
 import { useSessionFoldersStore } from '@/stores/useSessionFoldersStore';
+import { useSessionTabsStore } from '@/stores/useSessionTabsStore';
 import { useUIStore } from '@/stores/useUIStore';
 import { setSessionPinList } from '@/sync/session-pins';
 import { useSessionUIStore } from '@/sync/session-ui-store';
@@ -207,7 +208,25 @@ export function SessionActionsMenuItems({
     );
   };
 
+  const sessionTabsEnabled = useUIStore((state) => state.sessionTabsEnabled);
+  const hasKeptTab = useSessionTabsStore((state) => state.tabIds.includes(session.id) && state.previewTabId !== session.id);
+  const canOpenInNewTab = !archived && sessionTabsEnabled && !hasKeptTab;
+  const openInNewTab = () => {
+    useUIStore.getState().closeMainSurfaces();
+    useSessionTabsStore.getState().pinTab(session.id);
+    if (!isCurrentSession) useSessionUIStore.getState().setCurrentSession(session.id, directory);
+  };
+
   const openTargets = [
+    canOpenInNewTab ? {
+      key: 'new-tab',
+      icon: <Icon name="add" className="me-1 h-4 w-4" />,
+      label: t('sessions.sidebar.session.menu.openInNewTabTarget'),
+      targetLabel: t('sessions.sidebar.session.menu.openInNewTabTarget'),
+      hint: t('sessions.sidebar.session.menuHint.openInNewTab'),
+      disabled: false,
+      run: openInNewTab,
+    } : null,
     {
       key: 'side-panel',
       icon: <Icon name="chat-4" className="me-1 h-4 w-4" />,
