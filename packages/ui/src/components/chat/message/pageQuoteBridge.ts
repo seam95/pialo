@@ -4,6 +4,16 @@ export interface PageQuoteMark {
   id: string
   anchor: ChatQuoteAnchor
   focused: boolean
+  number?: number
+  readOnly?: boolean
+}
+
+export interface PageMarkClickEvent {
+  partId: string
+  id: string
+  rect: { top: number; left: number; width: number; height: number }
+  frame: HTMLIFrameElement
+  portal?: HTMLElement | null
 }
 
 export interface PageFrameHandle {
@@ -14,6 +24,16 @@ export interface PageFrameHandle {
 }
 
 const frames = new Map<string, PageFrameHandle>()
+const markClickListeners = new Set<(event: PageMarkClickEvent) => void>()
+
+export function onPageMarkClick(listener: (event: PageMarkClickEvent) => void): () => void {
+  markClickListeners.add(listener)
+  return () => { markClickListeners.delete(listener) }
+}
+
+export function notifyPageMarkClick(event: PageMarkClickEvent): void {
+  for (const listener of markClickListeners) listener(event)
+}
 
 export function registerPageFrame(handle: PageFrameHandle): () => void {
   frames.set(handle.partId, handle)

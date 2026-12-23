@@ -13,6 +13,9 @@ turn projection and scroll-follow policy.
 - Quote highlights use the CSS Custom Highlight API without modifying rendered
   Markdown. Each column publishes and removes only its own marks; named browser
   highlights merge all owners because several columns can share a document.
+  待发送的聊天引用和已发送用户消息里的聊天引用都保留强调色下划线，已发送引用由 `useSentQuoteMarks` 以只读标记发布。
+- 待发送引用在 `ChatQuoteHighlightLayer` 中通过 `quoteCapsulePlacer` 在滚动容器内挂载绝对定位的编号胶囊叠加层；胶囊点击或鼠标悬停直接打开对应的 `ChatQuoteMarkPopover`，叠加层自身 DOM 变更被 `MutationObserver` 忽略以避免重排循环。
+- 只读（已发送）引用支持鼠标直接点击下划线打开评论浮层，浮层隐藏编辑与删除按钮并提供“跳转到用户消息”操作（按需加载历史并滚至所属用户消息）。
 - The highlight layer owns hover, popover and scroll-follow state so highlight
   activity does not re-render the chat column. Streaming mutation observation
   covers marked messages and row mounting, avoiding unrelated live text.

@@ -1,5 +1,7 @@
 import { VISUALIZATION_FOLLOW_UP_MAX_CONTEXT_BYTES } from '@pialo/contracts';
 
+import { createQuoteCapsulePlacer } from '../message/quoteCapsulePlacer';
+
 import {
   SIZE_MESSAGE,
   OPEN_LINK_MESSAGE,
@@ -162,8 +164,13 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   var overflowHeight = 0;
   var selecting = false;
   var selectionTimer = 0;
-  var rebuildTimer = 0;
   var flashTimer = 0;
+  var capsulePlacer = (${createQuoteCapsulePlacer.toString()})();
+  var capsuleContainer = null;
+  var capsuleObserver = null;
+  var capsuleKey = '';
+  var capsuleWork = 0;
+  var capsuleTimer = 0;
 
   function callNative(target, self, args) {
     return applyNative(target, self, args);
@@ -284,6 +291,118 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
     else callNative(highlightsDelete, highlightRegistry, [name]);
   }
 
+  function validMark(item) {
+    var anchor = item && item.anchor;
+    if (!anchor || typeof item.id !== 'string' || typeof anchor.text !== 'string' || typeof anchor.prefix !== 'string' || typeof anchor.suffix !== 'string' || typeof anchor.start !== 'number' || !callNative(numberIsFiniteFn, NumberCtor, [anchor.start])) return false;
+    if (item.readOnly !== undefined && typeof item.readOnly !== 'boolean') return false;
+    if (item.number === undefined) return true;
+    return typeof item.number === 'number' && callNative(numberIsFiniteFn, NumberCtor, [item.number]) && Math.floor(item.number) === item.number && item.number > 0;
+  }
+
+  function capsuleAnchors() {
+    var docEl = doc.documentElement;
+    var sx = window.scrollX || 0;
+    var sy = window.scrollY || 0;
+    var span = { left: -sx, right: Math.max(docEl.scrollWidth, docEl.clientWidth) - sx };
+    var limits = { top: -sy, bottom: Math.max(docEl.scrollHeight, window.innerHeight) - sy };
+    var list = [];
+    for (var i = 0; i < ranges.length; i++) {
+      var found = ranges[i].number && capsulePlacer.lineOf(ranges[i].range);
+      if (found) list.push({ id: ranges[i].id, number: ranges[i].number, line: found.line, rtl: found.rtl, text: span, column: span, limits: limits });
+    }
+    return list;
+  }
+
+  function sendMarkClick(id, rect) {
+    send({ type: '${MARK_CLICK_MESSAGE}', id: id, rect: { top: rect.top, left: rect.left, width: rect.width, height: rect.height } });
+  }
+
+  function buildCapsule(placement) {
+    var button = doc.createElement('button');
+    button.type = 'button';
+    button.className = 'tr-chat-quote-capsule';
+    button.setAttribute('data-tr-quote-capsule', placement.id);
+    button.style.left = (placement.left + (window.scrollX || 0)) + 'px';
+    button.style.top = (placement.top + (window.scrollY || 0)) + 'px';
+    button.style.width = placement.width + 'px';
+    button.textContent = String(placement.number);
+    button.addEventListener('click', function (event) {
+      event.stopPropagation();
+      for (var i = 0; i < ranges.length; i++) {
+        if (ranges[i].id === placement.id) {
+          sendMarkClick(placement.id, ranges[i].range.getBoundingClientRect());
+          break;
+        }
+      }
+    });
+    return button;
+  }
+
+  function placeCapsules(force) {
+    if (!doc.body) return;
+    var anchors = capsuleAnchors();
+    var sx = window.scrollX || 0;
+    var sy = window.scrollY || 0;
+    var nextKey = anchors.map(function (anchor) {
+      var line = anchor.line;
+      return [anchor.id, line.left + sx, line.top + sy, line.right + sx, line.bottom + sy, anchor.text.right + sx].map(function (value) {
+        return typeof value === 'number' ? Math.round(value * 10) : value;
+      }).join(' ');
+    }).join('\\n');
+    if (!force && nextKey === capsuleKey) return;
+    capsuleKey = nextKey;
+    var placed = capsulePlacer.place(doc.body, anchors);
+    var changedDom = false;
+    if (placed.length) {
+      if (!capsuleContainer) {
+        capsuleContainer = doc.createElement('div');
+        capsuleContainer.className = 'tr-chat-quote-capsules';
+        capsuleContainer.setAttribute('data-tr-quote-capsules', '');
+      }
+      capsuleContainer.replaceChildren.apply(capsuleContainer, placed.map(buildCapsule));
+      if (!capsuleContainer.isConnected) doc.documentElement.appendChild(capsuleContainer);
+      changedDom = true;
+    } else if (capsuleContainer) {
+      capsuleContainer.remove();
+      changedDom = true;
+    }
+    if (changedDom && capsuleObserver) capsuleObserver.takeRecords();
+  }
+
+  function scheduleCapsules(work) {
+    if (!marks.length) return;
+    capsuleWork |= work;
+    if (capsuleTimer) return;
+    capsuleTimer = setTimeout(function () {
+      var due = capsuleWork;
+      capsuleTimer = 0;
+      capsuleWork = 0;
+      if (!doc.body) return;
+      if (due & 1) rebuild();
+      placeCapsules(Boolean(due & 2));
+    }, 100);
+  }
+
+  function capsuleWorkFor(records) {
+    var work = 0;
+    var targets = new Set();
+    for (var i = 0; i < records.length; i++) {
+      var record = records[i];
+      var target = record.target && record.target.nodeType === 1 ? record.target : record.target && record.target.parentElement;
+      if (target && target.closest && target.closest('[data-tr-quote-capsules]')) continue;
+      if (record.type !== 'attributes') work |= 1;
+      if (target) targets.add(target);
+    }
+    if (targets.size > 20) return work | 2;
+    var anchors = capsuleAnchors();
+    if (anchors.length) {
+      targets.forEach(function (element) {
+        if (element && capsulePlacer.isWithinReach(element.getBoundingClientRect(), anchors)) work |= 2;
+      });
+    }
+    return work;
+  }
+
   function rebuild() {
     ranges = [];
     var all = [];
@@ -291,7 +410,7 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
     for (var index = 0; index < marks.length; index++) {
       var range = rangeOf(marks[index].anchor);
       if (!range) continue;
-      ranges.push({ id: marks[index].id, range: range });
+      ranges.push({ id: marks[index].id, number: marks[index].number, range: range });
       all.push(range);
       if (marks[index].focused) focused.push(range);
     }
@@ -533,8 +652,10 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
       return;
     }
     if (message.type === '${MARKS_MESSAGE}') {
-      marks = callNative(arrayIsArray, ArrayCtor, [message.marks]) ? message.marks : [];
+      var incomingMarks = callNative(arrayIsArray, ArrayCtor, [message.marks]) ? message.marks : [];
+      marks = incomingMarks.filter(validMark);
       rebuild();
+      placeCapsules(true);
       return;
     }
     if (message.type === '${CLEAR_SELECTION_MESSAGE}') {
@@ -620,6 +741,7 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
   }
 
   function measure() {
+    scheduleCapsules(0);
     var root = doc.documentElement;
     var body = doc.body;
     if (!body) return;
@@ -716,7 +838,7 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
         }
       }
     }
-    send({ type: '${MARK_CLICK_MESSAGE}', id: id, rect: rect });
+    sendMarkClick(id, rect);
   });
 
   function nestedScroll(target) {
@@ -752,11 +874,14 @@ export function buildVisualizationBootstrapScript({ nonce }: VisualizationBootst
     else if (!nestedScroll(event.target)) send({ type: '${SCROLL_MESSAGE}', direction: 'up' });
   }, { passive: true });
 
-  new MutationObserverCtor(function () {
+  capsuleObserver = new MutationObserverCtor(function (records) {
     if (!marks.length) return;
-    clearTimeout(rebuildTimer);
-    rebuildTimer = setTimeout(rebuild, 100);
-  }).observe(doc.documentElement, { subtree: true, childList: true, characterData: true });
+    scheduleCapsules(capsuleWorkFor(records));
+  });
+  capsuleObserver.observe(doc.documentElement, { subtree: true, childList: true, characterData: true, attributeFilter: ['style', 'class', 'hidden', 'open'] });
+  ['load', 'scroll', 'transitionend', 'animationend'].forEach(function (name) {
+    doc.addEventListener(name, function () { scheduleCapsules(0); }, { capture: true, passive: true });
+  });
 
   window.addEventListener('resize', measure);
   var ResizeObserverCtor = window.ResizeObserver;

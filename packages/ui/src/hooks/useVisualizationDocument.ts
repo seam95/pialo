@@ -17,6 +17,7 @@ import { dispatchFrameScroll } from '@/components/chat/lib/scroll/timelineScroll
 import { dispatchFrameSelection, type FrameSelection } from '@/components/chat/message/frameSelection';
 import {
   clearOtherPageSelections,
+  notifyPageMarkClick,
   registerPageFrame,
   type PageFrameHandle,
   type PageQuoteMark,
@@ -356,8 +357,16 @@ export function useVisualizationDocument({
         portRef.current?.port.postMessage(visualizationClearSelectionMessage());
         dispatchFrameSelection(frame, { text: '', rect: NO_RECT, dismiss: true });
       },
-      onMarkClick: (id) => {
-        if (id && quoteBridge) handlersRef.current.quoteApi?.focusMark(id);
+      onMarkClick: (id, rect) => {
+        if (!quoteBridge) return;
+        if (id) handlersRef.current.quoteApi?.focusMark(id);
+        notifyPageMarkClick({
+          partId,
+          id,
+          rect,
+          frame,
+          portal: frame.closest<HTMLElement>('[role="dialog"]'),
+        });
       },
       onScroll: (direction) => dispatchFrameScroll(frame, direction),
     };

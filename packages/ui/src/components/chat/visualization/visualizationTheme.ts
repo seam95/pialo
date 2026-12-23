@@ -152,7 +152,7 @@ export function visualizationTheme(theme: Theme, metrics: VisualizationMetrics):
       '--radius': `${metrics.rem * 0.5625}px`,
       '--font-sans': metrics.sans,
       '--font-mono': metrics.mono,
-      '--tr-quote-mark': interactive.selection,
+      '--tr-quote-mark': primary.base,
     },
   };
 }

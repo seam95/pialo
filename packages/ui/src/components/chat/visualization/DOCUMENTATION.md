@@ -29,7 +29,7 @@
 - **外链需要真实手势。** 只有 `isTrusted` 的点击且 `navigator.userActivation.isActive === true` 时才向宿主发 `open-link`；协议限 `http:`/`https:`/`mailto:`。宿主侧 `readVisualizationPortMessage` 再校验一次协议，`javascript:`、`file:`、`pialo-ui:` 一律丢弃。
 - **高度与选区都有上限。** 端口消息拒绝非有限、非正、超过 `VISUALIZATION_MAX_HEIGHT`（20 000）的高度，拒绝超长选区与非法矩形；锚点校验失败时降级为“无锚点的选区”，不丢整条消息。
 - **独立导出与 `srcdoc` 走不同装配。** 导出文档不带引导脚本与握手（没有宿主可握手），用离线 CSP 内联壳样式、`text/tailwindcss` 样式表与 `tailwind-browser.js`、壳运行时、`standalone-host-bridge`，以及片段实际导入的 `@pialo/viz/*` 模块。模块经 `runtimeFetch` 拉取后写成 `data:` URL，放进导出文档自己的 `importmap`；CSP 的 `script-src` 因此同时允许 `'unsafe-inline'` 与 `data:`。模型按技能用 Tailwind 类名写的片段在下载后必须与聊天里长得一样，且断网可交互。
-- **内联帧才登记划词引用。** 只有非 `readOnly` 的内联帧持有 `[data-html-render]`、`pageQuoteBridge` 注册、`rememberedHeights` 与 `[data-chat-viewport]` 的 `data-has-wide-viz` 计数；全屏 `<Dialog>` 里的 iframe 是镜像，使用独立 `MessagePort`，关闭时不会注销内联注册。镜像不复用内联端口，也不注册 `pageQuoteBridge` / `Tweak` 分组；它的端口只接收主题、微件状态与调参预览。
+- **内联帧才登记划词引用。** 只有非 `readOnly` 的内联帧持有 `[data-html-render]`、`pageQuoteBridge` 注册、`rememberedHeights` 与 `[data-chat-viewport]` 的 `data-has-wide-viz` 计数；全屏 `<Dialog>` 里的 iframe 是镜像，使用独立 `MessagePort`，关闭时不会注销内联注册。镜像不复用内联端口，也不注册 `pageQuoteBridge` / `Tweak` 分组；它的端口只接收主题、微件状态与调参预览。引导脚本按可选 `number` 在 iframe 内挂载 `.tr-chat-quote-capsule` 编号胶囊，点击下划线或胶囊通过 `pageQuoteBridge.notifyPageMarkClick` 把视口坐标交给宿主打开 `ChatQuoteMarkPopover`。
 - **非只读镜像可写。** 镜像透传同一份 `onWidgetStateWrite` 与 `onFollowUp`，全屏下交互微件能持久化状态，追问仍走同一个确认框；只读帧两侧都不注册写入回调。
 - **`entryId` 决定请求是否发出。** `entryId` 取 `message.info.entryID`（由 `turn_end.entryId` 回填）；流式未结束或围栏未闭合时只显示骨架，绝不向服务端发送前端合成的 `pi:...` ID。
 - **`refIndex` 只由契约决定。** 帧收到的 `refIndex` 来自 `@pialo/contracts` 对未过滤完整 `message.parts` 的逐块计数；帧不解析 Markdown，也不相信围栏 `meta` 里的任何索引。

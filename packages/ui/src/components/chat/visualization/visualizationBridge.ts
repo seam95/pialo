@@ -85,6 +85,8 @@ export interface VisualizationMark {
   id: string;
   anchor: ChatQuoteAnchor;
   focused: boolean;
+  number?: number;
+  readOnly?: boolean;
 }
 
 const rectSchema = z.object({
@@ -215,7 +217,12 @@ export const visualizationWidgetStateResultMessage = (requestId: string, ok: boo
 
 export const visualizationMarksMessage = (marks: readonly VisualizationMark[]) => ({
   type: MARKS_MESSAGE,
-  marks: marks.map(({ id, anchor, focused }) => ({ id, anchor: pageAnchor(anchor), focused })),
+  marks: marks.map(({ id, anchor, focused, number, readOnly }) => {
+    const mark: VisualizationMark = { id, anchor: pageAnchor(anchor), focused };
+    if (number !== undefined) mark.number = number;
+    if (readOnly !== undefined) mark.readOnly = readOnly;
+    return mark;
+  }),
 });
 
 export const visualizationRevealMessage = (anchor: ChatQuoteAnchor) => ({

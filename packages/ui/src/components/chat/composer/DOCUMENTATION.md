@@ -118,6 +118,7 @@ name to keep in sync.
 - The mobile pill and the full editor share the same draft. A morph between
   them keeps dictation and open panels mounted.
 - 移动端在发送与入队等待 `waitForPendingInput()` 期间通过 `useMobileComposerShell.holdSend` 保持展开态，防止首次点击发送或入队触发 `pialo:keyboard-intent` 收起键盘时在真正提交前折叠输入框；若释放前编辑器重新获得焦点，则取消延后折叠。
+- 聊天引用草稿在 `ComposerContextRows` 中按出现顺序分配从 1 开始的编号，折叠与展开行均用 `ChatQuoteNumberCapsule` 替换普通图标，并通过 `usePublishedChatQuoteMarks` 把同一份编号与编辑/删除回调发布到高亮层；未挂载高亮上下文时只渲染普通行而不分配编号。
 - Android 浏览器中 `useMobileViewportPin` 会约束 `[data-composer-rows]` 的 `maxHeight` 并调用 `ComposerEditor.setHeightBound` 与 `revealCaret()`，让长草稿和顶部上下文行停留在软键盘上方且底部操作栏紧贴键盘顶边。
 - The permission dock, form dock and BTW panel mount inside the composer form
   and outside both editor variants, so showing one does not resize the
